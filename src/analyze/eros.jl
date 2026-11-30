@@ -30,6 +30,7 @@ The two-slice layout mirrors erop() and allows comparison between phase-locked (
 - `:gh`: Gaussian and Hilbert transform
 - `:cwt`: continuous wavelet transformation
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
+- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`
 - `wlen::Int64=sr(obj)`: window length, default is 1 second
 - `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
@@ -53,6 +54,7 @@ function eros(
     pad::Int64 = 0,
     method::Symbol = :stft,
     nt::Int64 = 7,
+    fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     wlen::Int64 = sr(obj),
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
@@ -78,6 +80,7 @@ function eros(
         ch = ch, exclude_bad_channels = exclude_bad_channels,
         method = method,
         nt = nt,
+        fsmo = fsmo,
         pad = pad,
         db = db,
         wlen = wlen,

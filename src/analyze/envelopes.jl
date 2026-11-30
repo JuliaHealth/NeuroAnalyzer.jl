@@ -642,6 +642,7 @@ Calculate spectral envelope (dominant frequency over time) for a NEURO object.
 - `pad::Int64=0`: number of zeros to append
 - `db::Bool=true`: normalize powers to dB
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
+- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
@@ -665,6 +666,7 @@ function senv(
     method::Symbol = :stft,
     db::Bool = true,
     nt::Int64 = 7,
+    fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     gw::Real = 5,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     wt::T = wavelet(Morlet(2π); β = 2),
@@ -687,6 +689,11 @@ function senv(
     # sampling rate
     fs = sr(obj)
 
+    # tapers of each frequency are calculated once for all channels and epochs
+    mtk =
+        method === :mt && !isnothing(fsmo) ?
+        _mt_kernels(; fs = fs, wlen = wlen, fsmo = fsmo) : nothing
+
     # dry run to determine the spectrogram time vector
     if method === :stft
         spec_data = NeuroAnalyzer._spectrogram(
@@ -706,6 +713,8 @@ function senv(
             db = db,
             method = :mt,
             nt = nt,
+            fsmo = fsmo,
+            mtk = mtk,
             wlen = wlen,
             woverlap = woverlap,
             w = w,
@@ -769,6 +778,8 @@ function senv(
                 db = db,
                 method = :mt,
                 nt = nt,
+                fsmo = fsmo,
+                mtk = mtk,
                 wlen = wlen,
                 woverlap = woverlap,
                 w = w,
@@ -842,6 +853,7 @@ Calculate spectral envelope (mean and 95% CI) for a NEURO object.
 - `pad::Int64=0`: number of zeros to append
 - `db::Bool=true`: normalize powers to dB
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
+- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
@@ -868,6 +880,7 @@ function senv_mean(
     pad::Int64 = 0,
     db::Bool = true,
     nt::Int64 = 7,
+    fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     gw::Real = 5,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     wt::T = wavelet(Morlet(2π); β = 2),
@@ -900,6 +913,7 @@ function senv_mean(
         method = method,
         db = db,
         nt = nt,
+        fsmo = fsmo,
         gw = gw,
         ncyc = ncyc,
         wt = wt,
@@ -943,6 +957,7 @@ Calculate spectral envelope (median and 95% CI) for a NEURO object.
 - `pad::Int64=0`: number of zeros to append
 - `db::Bool=true`: normalize powers to dB
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
+- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
@@ -969,6 +984,7 @@ function senv_median(
     pad::Int64 = 0,
     db::Bool = true,
     nt::Int64 = 7,
+    fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     gw::Real = 5,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     wt::T = wavelet(Morlet(2π); β = 2),
@@ -1001,6 +1017,7 @@ function senv_median(
         method = method,
         db = db,
         nt = nt,
+        fsmo = fsmo,
         gw = gw,
         ncyc = ncyc,
         wt = wt,

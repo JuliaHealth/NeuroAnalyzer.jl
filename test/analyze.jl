@@ -3,7 +3,7 @@ using Test
 using Wavelets
 using ContinuousWavelets
 using DSP
-using NeuroAnalyzer.Statistics: mean, median, cor
+using NeuroAnalyzer.Statistics: mean, median, cor, std
 using NeuroAnalyzer.LinearAlgebra: dot, norm
 
 @info "Initializing"
@@ -890,6 +890,34 @@ sp, sf, st = NeuroAnalyzer.spectrogram(e10; ch = "Fp1", method = :mt)
 @test size(sp) == (129, 89, 1, 10)
 @test length(sf) == 129
 @test length(st) == 89
+# frequency-dependent multitaper smoothing
+# constant W = nw × fs / wlen reproduces nt = 2nw - 1 tapers (DSP.mt_spectrogram)
+sp_nt = NeuroAnalyzer.spectrogram(e10; ch = ["Fp1", "Fp2"], method = :mt, nt = 7, db = false)
+sp_w = NeuroAnalyzer.spectrogram(e10; ch = ["Fp1", "Fp2"], method = :mt, fsmo = 4, db = false)
+@test sp_w.f == sp_nt.f
+@test sp_w.t == sp_nt.t
+@test sp_w.p ≈ sp_nt.p
+x = randn(NeuroAnalyzer.Random.MersenneTwister(1), 2560)
+a = NeuroAnalyzer._spectrogram(x; fs = 256, method = :mt, nt = 3, wlen = 200, woverlap = 150, db = false)
+b = NeuroAnalyzer._spectrogram(x; fs = 256, method = :mt, fsmo = 2 * 256 / 200, wlen = 200, woverlap = 150, db = false)
+@test b.f == a.f
+@test b.p ≈ a.p
+# W = 0.4 × f: number of tapers per frequency (at least 1), K = 2 × W × wlen / fs - 1
+mtk = NeuroAnalyzer._mt_kernels(; fs = 256, wlen = 256, fsmo = (0, 0.4 * 128))
+@test mtk.f[[1, 6, 11, 41]] == [0, 5, 10, 40]
+@test mtk.nt[[1, 2, 6, 11, 41]] == [1, 1, 3, 7, 31]
+@test all(size(mtk.k[idx]) == (256, mtk.nt[idx]) for idx in eachindex(mtk.f))
+# broader smoothing at high frequencies: lower variance of white noise power over time
+a = NeuroAnalyzer._spectrogram(x; fs = 256, method = :mt, nt = 3, db = false)
+b = NeuroAnalyzer._spectrogram(x; fs = 256, method = :mt, fsmo = (0, 0.4 * 128), db = false)
+@test std(b.p[100, :]) / mean(b.p[100, :]) < std(a.p[100, :]) / mean(a.p[100, :])
+# total power is preserved (unit-energy tapers)
+@test isapprox(mean(b.p), mean(a.p); rtol = 0.05)
+@test size(NeuroAnalyzer._spectrogram(randn(2, 2560); fs = 256, method = :mt, fsmo = (1, 20)).p) == (129, 89, 2)
+@test_throws ArgumentError NeuroAnalyzer._mt_kernels(; fs = 256, wlen = 256, fsmo = 128)
+@test_throws ArgumentError NeuroAnalyzer._mt_kernels(; fs = 256, wlen = 256, fsmo = -1)
+@test size(eros(e10; ch = "Fp1", method = :mt, fsmo = (1, 20)).s, 1) == 129
+@test size(senv(e10; ch = "Fp1", method = :mt, fsmo = (1, 20)).e) == (1, 89, 10)
 sp, sf, st = NeuroAnalyzer.spectrogram(e10; ch = "Fp1", method = :mw)
 @test size(sp) == (129, 2560, 1, 10)
 @test length(sf) == 129

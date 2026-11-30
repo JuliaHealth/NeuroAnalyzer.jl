@@ -539,6 +539,7 @@ Plot a spectrogram or scalogram using various time-frequency analysis methods.
     - `:cwt`: continuous wavelet transformation
     - `:hht`: Hilbert-Huang transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
+- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`; one channel or `type = :topo` (several channels with `type = :normal` show a PSD, with `nt` tapers)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:stft` and `:mt`
 - `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window (to each segment for `:stft` and `:mt`; for several channels with `:mw` and `:gh`, to the whole signal before the PSD is calculated)
@@ -586,6 +587,7 @@ function plot_spectrogram(
     db::Bool = true,
     method::Symbol = :stft,
     nt::Int64 = 7,
+    fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     wlen::Int64 = sr(obj),
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
@@ -676,7 +678,7 @@ function plot_spectrogram(
         elseif method === :mt
             spec_data = NeuroAnalyzer._spectrogram(
                 signal; fs = fs, db = false, method = :mt,
-                nt = nt, wlen = wlen, woverlap = woverlap, w = w,
+                nt = nt, fsmo = fsmo, wlen = wlen, woverlap = woverlap, w = w,
             )
             sp, sf, st = spec_data.p, spec_data.f, spec_data.t
             title == "default" && (title = "Spectrogram (multi-tapered)$ep_suffix")

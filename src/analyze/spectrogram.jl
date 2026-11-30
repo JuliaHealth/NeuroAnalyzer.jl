@@ -12,6 +12,128 @@ function _pow2db_finite(p::AbstractArray)::Array{Float64}
     return pdb
 end
 
+# frequency-dependent multitaper smoothing: half-bandwidth W(f) in Hz for the frequencies `f`
+function _fsmo_hz(
+    fsmo::Union{Real, Tuple{Real, Real}},
+    f::AbstractVector{<:Real},
+    fs::Int64,
+)::Vector{Float64}
+    fsmo isa Real && return fill(Float64(fsmo), length(f))
+    # linear from fsmo[1] at 0 Hz to fsmo[2] at the Nyquist frequency
+    return @. fsmo[1] + (fsmo[2] - fsmo[1]) * f / (fs / 2)
+end
+
+"""
+    _mt_kernels(; <keyword arguments>)
+
+Calculate multitaper kernels with frequency-dependent spectral smoothing: for each frequency of the spectrogram, DPSS (Slepian) tapers of time-bandwidth product `NW = W(f) × wlen / fs` (`K = 2NW - 1` tapers).
+
+# Arguments
+
+- `fs::Int64`: sampling frequency
+- `wlen::Int64`: window length in samples
+- `fsmo::Union{Real, Tuple{Real, Real}}`: spectral smoothing (half-bandwidth W) in Hz: a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency; values below `fs / wlen` (one taper) are raised to `fs / wlen`
+
+# Returns
+
+Named tuple:
+
+- `k::Vector{Matrix{Float64}}`: tapers (wlen × K) for each frequency
+- `f::Vector{Float64}`: frequencies
+- `nt::Vector{Int64}`: number of tapers for each frequency
+"""
+function _mt_kernels(;
+    fs::Int64,
+    wlen::Int64,
+    fsmo::Union{Real, Tuple{Real, Real}},
+)::@NamedTuple{
+    k::Vector{Matrix{Float64}},
+    f::Vector{Float64},
+    nt::Vector{Int64},
+}
+    # validate
+    fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
+    wlen >= 2 || throw(ArgumentError("wlen must be ≥ 2."))
+    all(>=(0), fsmo) || throw(ArgumentError("fsmo must be ≥ 0."))
+    all(<(fs / 2), fsmo) || throw(ArgumentError("fsmo must be < $(fs / 2) Hz."))
+
+    # the same frequency grid as DSP.mt_spectrogram() (zero-padded to the next power of 2)
+    f = Vector{Float64}(DSP.rfftfreq(nextpow(2, wlen), fs))
+    # time-bandwidth products, at least 1 (one taper)
+    nw = max.(_fsmo_hz(fsmo, f, fs) .* wlen ./ fs, 1.0)
+    nt = max.(floor.(Int64, 2 .* nw .- 1), 1)
+
+    # unit-energy tapers
+    k = Vector{Matrix{Float64}}(undef, length(f))
+    @inbounds Threads.@threads :dynamic for idx in eachindex(f)
+        k[idx] = DSP.dpss(wlen, nw[idx], nt[idx])
+    end
+
+    return (; k, f, nt)
+end
+
+"""
+    _mt_spectrogram(s, mtk; <keyword arguments>)
+
+Calculate multitaper spectrogram with frequency-dependent spectral smoothing (kernels from `_mt_kernels()`); powers are scaled as in `DSP.mt_spectrogram()` (one-sided PSD).
+
+# Arguments
+
+- `s::AbstractVector`: signal vector
+- `mtk::NamedTuple`: tapers, frequencies and numbers of tapers from `_mt_kernels()`
+- `fs::Int64`: sampling frequency
+- `woverlap::Int64`: window overlap in samples
+
+# Returns
+
+Named tuple:
+
+- `p::Matrix{Float64}`: powers
+- `f::Vector{Float64}`: frequencies
+- `t::Vector{Float64}`: time points (window centers)
+"""
+function _mt_spectrogram(
+    s::AbstractVector,
+    mtk::NamedTuple;
+    fs::Int64,
+    woverlap::Int64,
+)::@NamedTuple{
+    p::Matrix{Float64},
+    f::Vector{Float64},
+    t::Vector{Float64},
+}
+    wlen = size(mtk.k[1], 1)
+    hop = wlen - woverlap
+    seg_n = div(length(s) - wlen, hop) + 1
+    # segments by columns
+    x = zeros(wlen, seg_n)
+    @inbounds for idx = 1:seg_n
+        x[:, idx] = @view(s[((idx - 1) * hop + 1):((idx - 1) * hop + wlen)])
+    end
+    t = collect(range(wlen / 2; step = hop, length = seg_n)) ./ fs
+
+    nfft = nextpow(2, wlen)
+    f = mtk.f
+    n = 0:(wlen - 1)
+    p = zeros(length(f), seg_n)
+    xr = similar(x)
+    xi = similar(x)
+    @inbounds for idx in eachindex(f)
+        # DFT bin of the tapered segments: tapers' × (segments × complex exponential)
+        e = cispi.(-2 .* f[idx] .* n ./ fs)
+        xr .= real.(e) .* x
+        xi .= imag.(e) .* x
+        yr = transpose(mtk.k[idx]) * xr
+        yi = transpose(mtk.k[idx]) * xi
+        # DC and (even nfft) Nyquist are not doubled in the one-sided PSD
+        sc = (idx == 1 || (idx == length(f) && iseven(nfft))) ? 1 : 2
+        p[idx, :] = sc .* vec(sum(abs2, yr; dims = 1) .+ sum(abs2, yi; dims = 1)) ./
+                    (fs * mtk.nt[idx])
+    end
+
+    return (; p, f, t)
+end
+
 """
     _spectrogram(s; <keyword arguments>)
 
@@ -26,6 +148,7 @@ Calculate spectrogram using STFT or multi-tapered method for a 1-D signal vector
 - `:stft`: short-time Fourier transform
 - `:mt`: multi-tapered periodogram
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
+- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * fs / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / fs - 1` tapers (at least 1: W below `fs / wlen` is raised to `fs / wlen`); if `nothing`, `nt` tapers are used for all frequencies
 - `wlen::Int64=fs`: window length in samples
 - `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply a Hanning window to each STFT segment (`:stft`; `:mt` uses Slepian tapers)
@@ -44,6 +167,8 @@ function _spectrogram(
     db::Bool = true,
     method::Symbol = :stft,
     nt::Int64 = 7,
+    fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
+    mtk::Union{Nothing, NamedTuple} = nothing,
     wlen::Int64 = fs,
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
@@ -67,6 +192,12 @@ function _spectrogram(
             woverlap = div(woverlap, 2)
         end
         spec_data = DSP.spectrogram(s, wlen, woverlap; fs = fs, window = win)
+    elseif method === :mt && !isnothing(fsmo)
+        # tapers of each frequency (`mtk`: precomputed for repeated calls)
+        isnothing(mtk) && (mtk = _mt_kernels(; fs = fs, wlen = wlen, fsmo = fsmo))
+        r = _mt_spectrogram(s, mtk; fs = fs, woverlap = woverlap)
+        p = db ? _pow2db_finite(r.p) : r.p
+        return (; p, f = r.f, t = r.t)
     elseif method === :mt
         # Slepian tapers are applied to each segment (2nw - 1 = nt)
         spec_data =
@@ -94,6 +225,7 @@ Calculate spectrogram for each channel of a matrix.
     - `:stft`: short-time Fourier transform
     - `:mt`: multi-tapered periodogram
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
+- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * fs / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / fs - 1` tapers (at least 1: W below `fs / wlen` is raised to `fs / wlen`); if `nothing`, `nt` tapers are used for all frequencies
 - `wlen::Int64=fs`: window length, default is 1 second
 - `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply a Hanning window to each STFT segment (`:stft`; `:mt` uses Slepian tapers)
@@ -112,6 +244,7 @@ function _spectrogram(
     db::Bool = true,
     method::Symbol = :stft,
     nt::Int64 = 7,
+    fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     wlen::Int64 = fs,
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
@@ -120,6 +253,11 @@ function _spectrogram(
     f::Vector{Float64},
     t::Vector{Float64},
 }
+    # tapers of each frequency are calculated once for all channels
+    mtk =
+        method === :mt && !isnothing(fsmo) ?
+        _mt_kernels(; fs = fs, wlen = wlen, fsmo = fsmo) : nothing
+
     # dry run to determine output frequency vector length
     spec_data = NeuroAnalyzer._spectrogram(
         @view(s[1, :]);
@@ -127,6 +265,8 @@ function _spectrogram(
         db = db,
         method = method,
         nt = nt,
+        fsmo = fsmo,
+        mtk = mtk,
         wlen = wlen,
         woverlap = woverlap,
         w = w,
@@ -147,6 +287,8 @@ function _spectrogram(
             db = db,
             method = method,
             nt = nt,
+            fsmo = fsmo,
+            mtk = mtk,
             wlen = wlen,
             woverlap = woverlap,
             w = w,
@@ -176,6 +318,7 @@ Calculate spectrogram for a NEURO object.
     - `:hht`: Hilbert-Huang transform
 - `db::Bool=true`: normalize powers to dB
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
+- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1: W below `fs / wlen` is raised to `fs / wlen`); if `nothing`, `nt` tapers are used for all frequencies
 - `gw::Real=10`: Gaussian width in Hz
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `wt::T where {T <: CWT}=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
@@ -190,6 +333,9 @@ Named tuple:
 - `p::Array{Float64, 4}`: powers (magnitudes for `:cwt`), shape `(freq, time, channels, epochs)`
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
+# Notes
+
+With `fsmo`, the multitaper spectrogram smooths each frequency over ±W(f) Hz (as `tapsmofrq` of FieldTrip `mtmconvol`, with one window length `wlen` for all frequencies): broader smoothing at high frequencies lowers the variance of broadband (e.g. gamma) power; the time resolution is `wlen` at all frequencies. A narrow-band peak is spread over ±W, and with W increasing with frequency the spread is asymmetric (the power density is higher on the low-frequency side), so the peak frequency is biased downwards: use a constant `fsmo` (or `nt`) to locate peaks. The number of tapers grows with `W × wlen`; for broad smoothing use shorter windows.
 """
 function spectrogram(
     obj::NeuroAnalyzer.NEURO;
@@ -198,6 +344,7 @@ function spectrogram(
     method::Symbol = :stft,
     db::Bool = true,
     nt::Int64 = 7,
+    fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     gw::Real = 10,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     wt::T = wavelet(Morlet(2π); β = 2),
@@ -224,6 +371,11 @@ function spectrogram(
     # sampling rate
     fs = sr(obj)
 
+    # tapers of each frequency are calculated once for all channels and epochs
+    mtk =
+        method === :mt && !isnothing(fsmo) ?
+        _mt_kernels(; fs = fs, wlen = wlen, fsmo = fsmo) : nothing
+
     # dry run to determine output dimensions
     if method === :stft
         spec_data = NeuroAnalyzer._spectrogram(
@@ -246,6 +398,8 @@ function spectrogram(
             db = db,
             method = :mt,
             nt = nt,
+            fsmo = fsmo,
+            mtk = mtk,
             wlen = wlen,
             woverlap = woverlap,
             w = w,
@@ -327,6 +481,8 @@ function spectrogram(
                 db = db,
                 method = :mt,
                 nt = nt,
+                fsmo = fsmo,
+                mtk = mtk,
                 wlen = wlen,
                 woverlap = woverlap,
                 w = w,
