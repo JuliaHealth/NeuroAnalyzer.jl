@@ -24,6 +24,7 @@ Calculate peak frequency within a frequency band for a 1-D signal vector.
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: Morlet wavelet cycles, for tuple a variable number of cycles is used per frequency: `ncyc=linspace(ncyc[1], ncyc[2], nfrq)`, where `nfrq` is the length of `0:(fs / 2)`
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()` and `_psd()`); `nothing`: the whole signal
 
 # Returns
 
@@ -40,6 +41,7 @@ function _peak_frq(
     w::Bool = true,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Float64
     # validate
     fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
@@ -56,6 +58,7 @@ function _peak_frq(
         w = w,
         ncyc = ncyc,
         demean = demean,
+        spans = spans,
     )
     pw = psd_data.p
     pf = psd_data.f
@@ -91,6 +94,7 @@ Calculate peak frequency within a frequency band for a 3-D signal array.
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: Morlet wavelet cycles, for tuple a variable number of cycles is used per frequency: `ncyc=linspace(ncyc[1], ncyc[2], nfrq)`, where `nfrq` is the length of `0:(fs / 2)`
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()` and `_psd()`); `nothing`: the whole signal
 
 # Returns
 
@@ -107,6 +111,7 @@ function _peak_frq(
     w::Bool = true,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Matrix{Float64}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s)
@@ -133,6 +138,7 @@ function _peak_frq(
             w = w,
             ncyc = ncyc,
             demean = demean,
+            spans = spans,
         )
     end
 
@@ -148,7 +154,7 @@ Calculate peak frequency within a frequency band for a NEURO object.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: their samples are removed and the remaining parts are joined (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: the PSD is computed within the good spans (between bad segments and discontinuities, markers of type `"boundary"`) and averaged, so that no window crosses a bad segment or a discontinuity; spans shorter than `wlen` are not used (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `flim::Tuple{Real, Real}`: lower and upper frequency bounds
 - `method::Symbol=:welch`: PSD estimation method:
@@ -186,7 +192,7 @@ function peak_frq(
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
     return _peak_frq(
-        _seg_data(obj, ch, exclude_bad_segments);
+        @view(obj.data[ch, :, :]);
         fs = sr(obj),
         flim = flim,
         method = method,
@@ -196,6 +202,7 @@ function peak_frq(
         w = w,
         ncyc = ncyc,
         demean = demean,
+        spans = _good_spans(obj, ch, exclude_bad_segments),
     )
 end
 
@@ -221,6 +228,7 @@ Calculate amplitude at the peak frequency within a frequency band.
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: Morlet wavelet cycles, for tuple a variable number of cycles is used per frequency: `ncyc=linspace(ncyc[1], ncyc[2], nfrq)`, where `nfrq` is the length of `0:(fs / 2)`
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()` and `_psd()`); `nothing`: the whole signal
 
 # Returns
 
@@ -237,6 +245,7 @@ function _peak_amp(
     w::Bool = true,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Float64
     # validate
     fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
@@ -253,6 +262,7 @@ function _peak_amp(
         w = w,
         ncyc = ncyc,
         demean = demean,
+        spans = spans,
     )
     pw = psd_data.p
     pf = psd_data.f
@@ -286,6 +296,7 @@ Calculate amplitude at peak frequency within a frequency band for a 3-D signal a
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: Morlet wavelet cycles, for tuple a variable number of cycles is used per frequency: `ncyc=linspace(ncyc[1], ncyc[2], nfrq)`, where `nfrq` is the length of `0:(fs / 2)`
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()` and `_psd()`); `nothing`: the whole signal
 
 # Returns
 
@@ -302,6 +313,7 @@ function _peak_amp(
     w::Bool = true,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Matrix{Float64}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s)
@@ -328,6 +340,7 @@ function _peak_amp(
             w = w,
             ncyc = ncyc,
             demean = demean,
+            spans = spans,
         )
     end
 
@@ -343,7 +356,7 @@ Calculate amplitude at peak frequency within a frequency band for a NEURO object
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: their samples are removed and the remaining parts are joined (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: the PSD is computed within the good spans (between bad segments and discontinuities, markers of type `"boundary"`) and averaged, so that no window crosses a bad segment or a discontinuity; spans shorter than `wlen` are not used (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `flim::Tuple{Real, Real}`: lower and upper frequency bounds
 - `method::Symbol=:welch`: PSD estimation method:
@@ -381,7 +394,7 @@ function peak_amp(
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
     return _peak_amp(
-        _seg_data(obj, ch, exclude_bad_segments);
+        @view(obj.data[ch, :, :]);
         fs = sr(obj),
         flim = flim,
         method = method,
@@ -391,6 +404,7 @@ function peak_amp(
         w = w,
         ncyc = ncyc,
         demean = demean,
+        spans = _good_spans(obj, ch, exclude_bad_segments),
     )
 end
 
@@ -416,6 +430,7 @@ Calculate power at the peak frequency within a frequency band.
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: Morlet wavelet cycles, for tuple a variable number of cycles is used per frequency: `ncyc=linspace(ncyc[1], ncyc[2], nfrq)`, where `nfrq` is the length of `0:(fs / 2)`
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()` and `_psd()`); `nothing`: the whole signal
 
 # Returns
 
@@ -432,6 +447,7 @@ function _peak_pow(
     w::Bool = true,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Float64
     # validate
     fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
@@ -448,6 +464,7 @@ function _peak_pow(
         w = w,
         ncyc = ncyc,
         demean = demean,
+        spans = spans,
     )
     pw = psd_data.p
     pf = psd_data.f
@@ -480,6 +497,7 @@ Calculate power at peak frequency within a frequency band for a 3-D signal array
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: Morlet wavelet cycles, for tuple a variable number of cycles is used per frequency: `ncyc=linspace(ncyc[1], ncyc[2], nfrq)`, where `nfrq` is the length of `0:(fs / 2)`
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()` and `_psd()`); `nothing`: the whole signal
 
 # Returns
 
@@ -496,6 +514,7 @@ function _peak_pow(
     w::Bool = true,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Matrix{Float64}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s)
@@ -522,6 +541,7 @@ function _peak_pow(
             w = w,
             ncyc = ncyc,
             demean = demean,
+            spans = spans,
         )
     end
 
@@ -537,7 +557,7 @@ Calculate power at peak frequency within a frequency band for a NEURO object.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: their samples are removed and the remaining parts are joined (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: the PSD is computed within the good spans (between bad segments and discontinuities, markers of type `"boundary"`) and averaged, so that no window crosses a bad segment or a discontinuity; spans shorter than `wlen` are not used (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `flim::Tuple{Real, Real}`: lower and upper frequency bounds
 - `method::Symbol=:welch`: PSD estimation method:
@@ -575,7 +595,7 @@ function peak_pow(
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
     return _peak_pow(
-        _seg_data(obj, ch, exclude_bad_segments);
+        @view(obj.data[ch, :, :]);
         fs = sr(obj),
         flim = flim,
         method = method,
@@ -585,5 +605,6 @@ function peak_pow(
         w = w,
         ncyc = ncyc,
         demean = demean,
+        spans = _good_spans(obj, ch, exclude_bad_segments),
     )
 end

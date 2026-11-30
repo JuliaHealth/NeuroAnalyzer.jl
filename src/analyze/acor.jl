@@ -11,6 +11,7 @@ Calculate auto-correlation for a 1-D signal vector.
 - `l::Int64=round(Int64, min(length(s) - 1, 10 * log10(length(s))))`: range of lags is `-l:l`
 - `demean::Bool=true`: subtract the mean before computing auto-correlation
 - `biased::Bool=true`: calculate biased or unbiased autocovariance
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): lagged products are computed only within the spans, see `_span_xcov()` (`method` is not used); `nothing`: the whole signal
 - `method::Symbol=:sum`: method of calculating auto-correlation:
     - `:sum`: `acf = sum(s[1:(end - l)] .* s[(1 + l):end])`, normalized to 1 at lag 0
     - `:cor`: `acf = cov(s[1:(end - l)], s[(1 + l):end])`, normalized to 1 at lag 0
@@ -26,9 +27,16 @@ function _acor(
     demean::Bool = true,
     biased::Bool = true,
     method::Symbol = :sum,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Vector{Float64}
     # reject any method symbol not in the supported set
     _check_var(method, [:sum, :cor, :stat], "method")
+
+    # good spans of a continuous signal: lagged products within the spans only
+    if !isnothing(spans)
+        autocov = _span_xcov(s, s, spans; l = l, demean = demean, biased = biased)
+        return autocov ./ autocov[l + 1]
+    end
 
     if method === :sum
 
@@ -82,6 +90,7 @@ Calculate auto-correlation for a 3-D signal array.
 - `l::Int64=round(Int64, min(size(s, 2) - 1, 10 * log10(size(s, 2))))`: range of lags is `-l:l`
 - `demean::Bool=true`: subtract the mean before computing auto-correlation
 - `biased::Bool=true`: calculate biased or unbiased autocovariance
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): lagged products are computed only within the spans, see `_span_xcov()` (`method` is not used); `nothing`: the whole signal
 - `method::Symbol=:sum`: method of calculating auto-correlation:
     - `:sum`: `acf = sum(s[1:(end - l)] .* s[(1 + l):end])`, normalized to 1 at lag 0
     - `:cor`: `acf = cov(s[1:(end - l)], s[(1 + l):end])`, normalized to 1 at lag 0
@@ -97,6 +106,7 @@ function _acor(
     demean::Bool = true,
     biased::Bool = true,
     method::Symbol = :sum,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Array{Float64, 3}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s)
@@ -118,6 +128,7 @@ function _acor(
             demean = demean,
             biased = biased,
             method = method,
+            spans = spans,
         )
     end
 
@@ -136,6 +147,7 @@ For ERP return trial-averaged auto-correlation.
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: the lagged products are computed only within the good spans (between bad segments and discontinuities, markers of type `"boundary"`), so that no lag crosses a bad segment or a discontinuity; `method` is not used (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 - `l::Int64=round(Int64, min(size(obj.data, 2) - 1, 10 * log10(size(obj.data, 2))))`: range of lags is `-l:l`
 - `demean::Bool=true`: subtract the mean before computing auto-correlation
 - `biased::Bool=true`: calculate biased or unbiased autocovariance
@@ -159,6 +171,7 @@ function acor(
     biased::Bool = true,
     method::Symbol = :sum,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::@NamedTuple{
     autocor::Array{Float64, 3},
     lags::Vector{Float64},
@@ -192,6 +205,7 @@ function acor(
             demean = demean,
             biased = biased,
             method = method,
+            spans = _good_spans(obj, ch, exclude_bad_segments),
         )
     end
 

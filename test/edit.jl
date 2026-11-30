@@ -699,6 +699,58 @@ epoch_reject!(e_bm; ch = "eeg", method = :flat, bad_markers = false)
 @test_throws ArgumentError epoch_reject(e_bad; ch = "eeg", method = :var, w = 1)
 @test_throws ArgumentError channel_reject(e_bad; ch = "eeg", method = :var, z = 0)
 
+@info "Test: segment_reject() / segment_reject!()"
+# continuous synthetic recording (as above) with injected faults
+e_seg = keep_channel(crop(eeg; seg = (0, 60)); ch = "eeg")
+load_locs!(
+    e_seg;
+    file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
+)
+e_seg.markers = e_seg.markers[1:0, :]
+fs_ = sr(e_seg)
+n_ = size(e_seg.data, 2)
+t_ = collect(0:(n_ - 1)) ./ fs_
+common = 20 .* sin.(2π .* 10 .* t_) .+ 10 .* sin.(2π .* 3 .* t_) .+ 5 .* randn(rng_, n_)
+for idx = 1:size(e_seg.data, 1)
+    e_seg.data[idx, :, 1] = common .+ 5 .* randn(rng_, n_)
+end
+ls_ = labels(e_seg)
+e_seg.data[findfirst(==("C3"), ls_), (10fs_ + 1):(12fs_), 1] .= 0.0         # flat 10-12 s
+e_seg.data[findfirst(==("O1"), ls_), (30fs_ + 128):end, 1] .+= 200          # jump at 30.5 s
+e_seg.data[findfirst(==("P3"), ls_), (45fs_ + 10):(45fs_ + 20), 1] .+= 500  # pop at 45 s
+e_seg.data[findfirst(==("O2"), ls_), (n_ - 384):n_, 1] .= 0.0              # flat end
+df = segment_reject(e_seg; ch = "eeg", method = :flat)
+@test df.start == [10.0, 59.0] && df.channel == [["C3"], ["O2"]]
+@test df.length[1] == 2.0 && df.start[2] + df.length[2] == e_seg.time_pts[end]
+df = segment_reject(e_seg; ch = "eeg", method = :amp, amp_t = 300)
+@test df.start == [45.0] && df.length == [1.0] && df.channel == [["P3"]]
+@test segment_reject(e_seg; ch = "eeg", method = :z).start == [45.0]
+@test 30.0 in segment_reject(e_seg; ch = "eeg", method = :p2p).start
+@test issubset([10.0, 30.0, 45.0], segment_reject(e_seg; ch = "eeg", method = :ransac).start)
+# 0.7-s segments: only the segments flat in their whole length are flagged
+df = segment_reject(e_seg; ch = "C3", method = :flat, seg_len = 0.7)
+@test nrow(df) == 1 && df.start[1] >= 10 && df.start[1] + df.length[1] <= 12
+@test nrow(segment_reject(e_seg; ch = "eeg", method = :flat, nbad = 2)) == 0
+e_sm = deepcopy(e_seg)
+segment_reject!(e_sm; ch = "eeg", method = [:flat, :amp], amp_t = 300)
+@test e_sm.markers.start == [10.0, 45.0, 59.0]
+@test all(==("BAD"), e_sm.markers.type) && all(==("auto"), e_sm.markers.value)
+@test all(isempty, e_sm.markers.channel)
+# identical markers are not added again
+segment_reject!(e_sm; ch = "eeg", method = [:flat, :amp], amp_t = 300)
+@test nrow(e_sm.markers) == 3
+segment_reject!(e_sm; ch = "eeg", method = :flat, ch_markers = true)
+@test nrow(e_sm.markers) == 5 && ["C3"] in e_sm.markers.channel
+# the markers are used by epoch() and epoch_reject!()
+@test nepochs(epoch(e_sm; ep_len = 2, exclude_bad_segments = true)) == 27
+@test !any(e_seg.markers.type .== "BAD")
+@test_throws ArgumentError segment_reject(e10; ch = "eeg")
+@test_throws ArgumentError segment_reject(e_seg; ch = "eeg", seg_len = 100)
+@test_throws ArgumentError segment_reject(e_seg; ch = "eeg", seg_len = 0.001)
+@test_throws ArgumentError segment_reject(e_seg; ch = "eeg", nbad = 0)
+@test_throws ArgumentError segment_reject(e_seg; ch = "eeg", method = :var, seg_len = 40)
+@test_throws ArgumentError segment_reject(e_seg; ch = ["Fp1", "Fp2"], method = :rmse)
+
 @info "Test: channel_reject() values"
 e_tmp = deepcopy(e10)
 e_tmp.data[2, 100, 3] = 1e4

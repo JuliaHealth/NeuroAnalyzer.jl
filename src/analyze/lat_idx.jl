@@ -33,6 +33,7 @@ Hemisphere channels are detected automatically via `channel_pick()`.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the compared channels) of a continuous signal are not used: the PSD is computed within the good spans common to both channel sets (between bad segments and discontinuities, markers of type `"boundary"`) and averaged; spans shorter than `wlen` are not used (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 
 # Returns
 
@@ -49,6 +50,7 @@ function lat_idx(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
+    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::Float64
     # validate
     # hemispheres are detected from 10-20 style EEG labels
@@ -78,6 +80,7 @@ function lat_idx(
         ncyc = ncyc,
         gw = gw,
         demean = demean,
+        spans = _good_spans(obj, vcat(ch_l, ch_r), exclude_bad_segments),
     )
 
     _log_off()

@@ -13,6 +13,7 @@ Multitaper PSD of a 1-D signal using Slepian (DPSS) tapers, optionally with Thom
 - `fs::Int64`: sampling rate in Hz
 - `nw::Real`: time-bandwidth product
 - `nt::Int64`: number of Slepian tapers
+- `nfft::Int64=0`: FFT length (zero padding); `0`: the next fast FFT length ≥ the signal length
 - `adaptive::Bool=true`: if `true`, combine eigenspectra using Thomson's adaptive weights; if `false`, use equal weights (identical to `DSP.mt_pgram()`)
 - `maxiter::Int64=100`: maximum number of iterations of the adaptive weighting
 - `tol::Float64=1e-10`: relative convergence tolerance of the adaptive weighting
@@ -39,6 +40,7 @@ function _mt_psd(
     nw::Real,
     nt::Int64,
     adaptive::Bool = true,
+    nfft::Int64 = 0,
     maxiter::Int64 = 100,
     tol::Float64 = 1e-10,
 )::@NamedTuple{
@@ -46,7 +48,8 @@ function _mt_psd(
     f::Vector{Float64},
 }
     n = length(s)
-    nfft = DSP.nextfastfft(n)
+    # nfft > n: zero padding (common frequency grid of spans of different lengths)
+    nfft = max(DSP.nextfastfft(n), nfft)
     nf = nfft ÷ 2 + 1
     tapers = DSP.dpss(n, nw, nt)
 
@@ -121,6 +124,8 @@ Default method is Welch's periodogram.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): the PSD is computed within each span ≥ `wlen` samples and the PSDs are averaged (see `_psd_spans()`); `nothing`: the whole signal
+- `nfft::Int64=0`: FFT length of `:fft` and `:mt` (zero padding); `0`: default
 
 # Returns
 
@@ -147,6 +152,8 @@ function _psd(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
+    nfft::Int64 = 0,
 )::@NamedTuple{
     p::Vector{Float64},
     f::Vector{Float64},
@@ -155,6 +162,23 @@ function _psd(
     _check_var(method, [:fft, :welch, :mt, :mw, :stft, :gh], "method")
     nt >= 1 || throw(ArgumentError("nt must be ≥ 1."))
     fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
+
+    # good spans of a continuous signal: PSD within each span, averaged
+    isnothing(spans) || return _psd_spans(
+        s,
+        spans;
+        fs = fs,
+        db = db,
+        method = method,
+        nt = nt,
+        adaptive = adaptive,
+        wlen = wlen,
+        woverlap = woverlap,
+        w = w,
+        ncyc = ncyc,
+        gw = gw,
+        demean = demean,
+    )
     # window parameters only matter for the segment-based methods
     if method in (:welch, :stft)
         wlen <= length(s) || throw(ArgumentError("wlen must be ≤ $(length(s))."))
@@ -168,7 +192,7 @@ function _psd(
     if method === :mt
         demean && (s = _remove_dc(s))
         # Slepian tapers already window the data; nw so that 2nw - 1 = nt
-        r = _mt_psd(s; fs = fs, nw = (nt + 1) / 2, nt = nt, adaptive = adaptive)
+        r = _mt_psd(s; fs = fs, nw = (nt + 1) / 2, nt = nt, adaptive = adaptive, nfft = nfft)
         p, f = r.p, r.f
 
     elseif method === :stft
@@ -189,7 +213,12 @@ function _psd(
     elseif method === :fft
         demean && (s = _remove_dc(s))
         win = w ? DSP.hanning : nothing
-        pg = DSP.periodogram(s; fs = fs, window = win)
+        pg = DSP.periodogram(
+            s;
+            fs = fs,
+            window = win,
+            nfft = max(DSP.nextfastfft(length(s)), nfft),
+        )
         f = Vector(freq(pg))
         p = power(pg)[1:length(f)]
 
@@ -204,6 +233,85 @@ function _psd(
 
     f = round.(f; digits = 3)
 
+    db && (p = pow2db.(p))
+
+    return (; p, f)
+end
+
+"""
+    _psd_spans(s, spans; <keyword arguments>)
+
+Power Spectral Density of a 1-D signal vector computed within good spans (continuous parts of the signal between bad segments and discontinuities, see `_good_spans()`) and averaged, so that no window crosses a bad segment or a discontinuity (as the Welch PSD of MNE-Python with `reject_by_annotation`, `spectopo()` of EEGLAB and FieldTrip with partial artifact rejection):
+
+- `:welch`, `:stft`: the windows of all spans are averaged (each span is weighted by its number of windows);
+- `:fft`, `:mt`: the spectrum of each span is zero-padded to the FFT length of the longest span (common frequencies, as `pad = 'maxperlen'` of FieldTrip) and the spectra are averaged weighted by the span lengths; the frequency resolution is that of the spans, not of the whole signal;
+- `:mw`, `:gh`: the spectra of the spans are averaged weighted by the span lengths (the Morlet power of each span is its median over time); short spans give edge-dominated estimates.
+
+Spans shorter than `wlen` samples are not used.
+
+# Arguments
+
+- `s::AbstractVector`: signal vector
+- `spans::Vector{UnitRange{Int64}}`: good spans (sample ranges)
+- other arguments as in `_psd()`
+
+# Returns
+
+Named tuple:
+
+- `p::Vector{Float64}`: powers
+- `f::Vector{Float64}`: frequencies
+"""
+function _psd_spans(
+    s::AbstractVector,
+    spans::Vector{UnitRange{Int64}};
+    fs::Int64,
+    db::Bool,
+    method::Symbol,
+    wlen::Int64,
+    woverlap::Int64,
+    kwargs...,
+)::@NamedTuple{
+    p::Vector{Float64},
+    f::Vector{Float64},
+}
+    sp = filter(r -> length(r) >= wlen, spans)
+    isempty(sp) && throw(
+        ArgumentError(
+            "No good span (between bad segments) is ≥ wlen ($wlen samples) long.",
+        ),
+    )
+    # common frequency grid of the whole-span methods
+    nfft = method in (:fft, :mt) ? DSP.nextfastfft(maximum(length, sp)) : 0
+    p = Float64[]
+    f = Float64[]
+    wsum = 0.0
+    for r in sp
+        # weight: number of windows (segment methods) or number of samples
+        wt = if method in (:welch, :stft)
+            (length(r) - wlen) ÷ (wlen - woverlap) + 1
+        else
+            length(r)
+        end
+        psd_data = _psd(
+            @view(s[r]);
+            fs = fs,
+            db = false,
+            method = method,
+            wlen = wlen,
+            woverlap = woverlap,
+            nfft = nfft,
+            kwargs...,
+        )
+        if isempty(p)
+            p = wt .* psd_data.p
+            f = psd_data.f
+        else
+            p .+= wt .* psd_data.p
+        end
+        wsum += wt
+    end
+    p ./= wsum
     db && (p = pow2db.(p))
 
     return (; p, f)
@@ -236,6 +344,7 @@ Default method is Welch's periodogram.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): the PSD is computed within each span ≥ `wlen` samples and the PSDs are averaged (see `_psd_spans()`); `nothing`: the whole signal
 
 # Returns
 
@@ -262,6 +371,7 @@ function _psd(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::@NamedTuple{
     p::Matrix{Float64},
     f::Vector{Float64},
@@ -282,6 +392,7 @@ function _psd(
         ncyc = ncyc,
         gw = gw,
         demean = demean,
+        spans = spans,
     )
 
     # first channel also determines the output data
@@ -325,6 +436,7 @@ Default method is Welch's periodogram.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): the PSD is computed within each span ≥ `wlen` samples and the PSDs are averaged (see `_psd_spans()`); `nothing`: the whole signal
 
 # Returns
 
@@ -351,6 +463,7 @@ function _psd(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::@NamedTuple{
     p::Array{Float64, 3},
     f::Vector{Float64},
@@ -376,6 +489,7 @@ function _psd(
         ncyc = ncyc,
         gw = gw,
         demean = demean,
+        spans = spans,
     )
 
     # first channel/epoch also determines the output data
@@ -467,7 +581,8 @@ function psd(
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
     psd_data = _psd(
-        _seg_data(obj, ch, exclude_bad_segments);
+        @view(obj.data[ch, :, :]);
+        spans = _good_spans(obj, ch, exclude_bad_segments),
         fs = sr(obj),
         db = db,
         method = method,

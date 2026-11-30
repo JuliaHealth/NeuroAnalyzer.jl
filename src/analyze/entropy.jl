@@ -24,14 +24,14 @@ Named tuple:
 - `ent::Float64`: entropy in bits
 - `shent::Float64`: Shanon entropy
 - `leent::Float64`: log energy entropy
-- `sent::Float64`: sample entropy
-- `nsent::Float64`: normalized sample entropy
+- `sent::Float64`: sample entropy (`NaN` if undefined, see Note)
+- `nsent::Float64`: normalized sample entropy (`NaN` if undefined, see Note)
 - `dent::Float64`: differential entropy
 
 # Note
 
 Histogram entropy uses Freedman-Diaconis binning: `p = n / sum(n)`, `ent = −Σ p·log₂(p)`. Shannon and log energy entropy use `Wavelets.coefentropy()`. Sample entropy approaches zero for completely regular signals and increases
-with irregularity.
+with irregularity; `sent` and `nsent` are `NaN` when sample entropy is undefined (Richman & Moorman, 2000): no pair of templates of length m + 1 = 3 matches within the tolerance r (0.2 × standard deviation of the signal), i.e. SampEn = −log(0/B), or no pair of templates of length m = 2 matches. This happens with short, irregular signals (e.g. about 0.3% of 100 samples of white noise); it is unlikely for EEG signals of usual lengths.
 """
 function _entropy(
     s::AbstractVector,
@@ -106,9 +106,13 @@ Named tuple:
 - `ent::Matrix{Float64}`: entropy in bits, shape (channels, epochs)
 - `shent::Matrix{Float64}`: Shanon entropy, shape (channels, epochs)
 - `leent::Matrix{Float64}`: log energy entropy, shape (channels, epochs)
-- `sent::Matrix{Float64}`: sample entropy, shape (channels, epochs)
-- `nsent::Matrix{Float64}`: normalized sample entropy, shape (channels, epochs)
+- `sent::Matrix{Float64}`: sample entropy, shape (channels, epochs) (`NaN` if undefined, see Note)
+- `nsent::Matrix{Float64}`: normalized sample entropy, shape (channels, epochs) (`NaN` if undefined, see Note)
 - `dent::Matrix{Float64}`: differential entropy, shape (channels, epochs)
+
+# Note
+
+Sample entropy approaches zero for completely regular signals and increases with irregularity; `sent` and `nsent` are `NaN` when sample entropy is undefined (Richman & Moorman, 2000): no pair of templates of length m + 1 = 3 matches within the tolerance r (0.2 × standard deviation of the signal), i.e. SampEn = −log(0/B), or no pair of templates of length m = 2 matches. This happens with short, irregular signals (e.g. about 0.3% of 100 samples of white noise); it is unlikely for EEG signals of usual lengths.
 """
 function _entropy(
     s::AbstractArray,
@@ -177,9 +181,13 @@ Named tuple:
 - `ent::Matrix{Float64}`: entropy in bits, shape (channels, epochs)
 - `shent::Matrix{Float64}`: Shanon entropy, shape (channels, epochs)
 - `leent::Matrix{Float64}`: log energy entropy, shape (channels, epochs)
-- `sent::Matrix{Float64}`: sample entropy, shape (channels, epochs)
-- `nsent::Matrix{Float64}`: normalized sample entropy, shape (channels, epochs)
+- `sent::Matrix{Float64}`: sample entropy, shape (channels, epochs) (`NaN` if undefined, see Note)
+- `nsent::Matrix{Float64}`: normalized sample entropy, shape (channels, epochs) (`NaN` if undefined, see Note)
 - `dent::Matrix{Float64}`: differential entropy, shape (channels, epochs)
+
+# Note
+
+Sample entropy approaches zero for completely regular signals and increases with irregularity; `sent` and `nsent` are `NaN` when sample entropy is undefined (Richman & Moorman, 2000): no pair of templates of length m + 1 = 3 matches within the tolerance r (0.2 × standard deviation of the signal), i.e. SampEn = −log(0/B), or no pair of templates of length m = 2 matches. This happens with short, irregular signals (e.g. about 0.3% of 100 samples of white noise); it is unlikely for EEG signals of usual lengths.
 """
 function entropy(
     obj::NeuroAnalyzer.NEURO;

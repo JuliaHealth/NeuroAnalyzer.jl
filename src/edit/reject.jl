@@ -2,6 +2,8 @@ export channel_reject
 export channel_reject!
 export epoch_reject
 export epoch_reject!
+export segment_reject
+export segment_reject!
 
 const _REJECT_METHODS =
     [:flat, :rmse, :rmsd, :euclid, :var, :p2p, :tkeo, :kurt, :z, :ransac, :amp]
@@ -165,9 +167,14 @@ function _reject_flags(
     ransac_r::Real,
     ransac_tr::Real,
     amp_t::Real,
+    data::Union{Nothing, AbstractArray{<:Real, 3}} = nothing,
 )::Matrix{Bool}
     ch_n = length(ch)
-    ep_n = nepochs(obj)
+    # signal of the selected channels (channels × samples × epochs); `data` replaces it,
+    # e.g. by the segments of a continuous recording (segment_reject())
+    x = isnothing(data) ? @view(obj.data[ch, :, :]) : data
+    size(x, 1) == ch_n || throw(ArgumentError("data must have $ch_n channels."))
+    ep_n = size(x, 3)
     # Matrix{Bool}, not a BitMatrix: elements are written from several threads, and
     # neighbouring bits of a BitMatrix share a machine word (concurrent writes are lost)
     flags = fill(false, ch_n, ep_n)
@@ -180,18 +187,18 @@ function _reject_flags(
         # computed from all epochs of the channel) > z; the epoch is flagged if the fraction
         # exceeds 1 - p
         Threads.@threads :static for ch_idx = 1:ch_n
-            x = @view(obj.data[ch[ch_idx], :, :])
-            xz = reshape(_robust_z(vec(x)), size(x))
+            xc = @view(x[ch_idx, :, :])
+            xz = reshape(_robust_z(vec(xc)), size(xc))
             for ep_idx = 1:ep_n
                 flags[ch_idx, ep_idx] =
-                    count(>(z), abs.(@view(xz[:, ep_idx]))) / size(x, 1) > 1 - p
+                    count(>(z), abs.(@view(xz[:, ep_idx]))) / size(xc, 1) > 1 - p
             end
         end
     elseif method in _REJECT_ROBUST
         st = zeros(ch_n, ep_n)
         Threads.@threads :static for ep_idx = 1:ep_n
             st[:, ep_idx] = _reject_stat(
-                @view(obj.data[ch, :, ep_idx]), method; w = w,
+                @view(x[:, :, ep_idx]), method; w = w,
                 tkeo_method = tkeo_method, z = z, threaded = inner,
             )
         end
@@ -219,7 +226,7 @@ function _reject_flags(
         rc = zeros(ch_n, ep_n)
         Threads.@threads :static for ep_idx = 1:ep_n
             rc[:, ep_idx] = _reject_neighbors(
-                @view(obj.data[ch, :, ep_idx]), xyz; w = w, threaded = inner,
+                @view(x[:, :, ep_idx]), xyz; w = w, threaded = inner,
             )
         end
         # abnormally low correlation compared with the other channels (or epochs) and below ransac_r
@@ -237,7 +244,7 @@ function _reject_flags(
     else
         Threads.@threads :static for ep_idx = 1:ep_n
             flags[:, ep_idx] = _reject_absolute(
-                @view(obj.data[ch, :, ep_idx]), method;
+                @view(x[:, :, ep_idx]), method;
                 w = w, flat_tol = flat_tol, flat_fr = flat_fr, amp_t = amp_t, z = z,
                 p = p, threaded = inner,
             )
@@ -275,7 +282,7 @@ Each method flags channels in each epoch; a channel is marked bad if any of the 
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `method::Union{Symbol, Vector{Symbol}}=[:flat, :rmse, :rmsd, :euclid, :var, :p2p, :tkeo, :kurt, :z, :ransac, :amp]`: one or more detection methods (see below); default: all available methods
+- `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods (see below): `:flat`, `:rmse`, `:rmsd`, `:euclid`, `:var`, `:p2p`, `:tkeo`, `:kurt`, `:z`, `:ransac`, `:amp`; default: flat signal, amplitude and jumps (peak-to-peak amplitude)
 - `w::Int64=sr(obj)`: window length in samples (default = 1 s), used by `:flat`, `:p2p` and `:ransac`
 - `flat_tol::Float64=0.1`: a window is flat if the standard deviation of the signal in it is < `flat_tol` (signal units)
 - `flat_fr::Float64=0.3`: a channel is flat if more than this fraction of its windows is flat
@@ -314,19 +321,7 @@ The other methods use absolute criteria:
 function channel_reject(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    method::Union{Symbol, Vector{Symbol}} = [
-        :flat,
-        :rmse,
-        :rmsd,
-        :euclid,
-        :var,
-        :p2p,
-        :tkeo,
-        :kurt,
-        :z,
-        :ransac,
-        :amp,
-    ],
+    method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
     w::Int64 = sr(obj),
     flat_tol::Float64 = 0.1,
     flat_fr::Float64 = 0.3,
@@ -381,19 +376,7 @@ Detect bad channels and mark them in the `:bad_channel` field of the object head
 function channel_reject!(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    method::Union{Symbol, Vector{Symbol}} = [
-        :flat,
-        :rmse,
-        :rmsd,
-        :euclid,
-        :var,
-        :p2p,
-        :tkeo,
-        :kurt,
-        :z,
-        :ransac,
-        :amp,
-    ],
+    method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
     w::Int64 = sr(obj),
     flat_tol::Float64 = 0.1,
     flat_fr::Float64 = 0.3,
@@ -457,19 +440,7 @@ See also `epoch_reject!()`, which marks the bad epochs in the epoch metadata (`o
 function epoch_reject(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    method::Union{Symbol, Vector{Symbol}} = [
-        :flat,
-        :rmse,
-        :rmsd,
-        :euclid,
-        :var,
-        :p2p,
-        :tkeo,
-        :kurt,
-        :z,
-        :ransac,
-        :amp,
-    ],
+    method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
     w::Int64 = sr(obj),
     flat_tol::Float64 = 0.1,
     flat_fr::Float64 = 0.3,
@@ -532,19 +503,7 @@ Epochs that contain a bad segment (a marker of type `"BAD"`, e.g. marked in the 
 function epoch_reject!(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    method::Union{Symbol, Vector{Symbol}} = [
-        :flat,
-        :rmse,
-        :rmsd,
-        :euclid,
-        :var,
-        :p2p,
-        :tkeo,
-        :kurt,
-        :z,
-        :ransac,
-        :amp,
-    ],
+    method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
     w::Int64 = sr(obj),
     flat_tol::Float64 = 0.1,
     flat_fr::Float64 = 0.3,
@@ -588,6 +547,185 @@ function epoch_reject!(
     obj.epochs[be, :reject] .= true
     _info("$(length(be)) epoch(s) marked as rejected ($(count(obj.epochs.reject)) in total)")
     _history!(obj, "epoch_reject!", (; ch, method, nbad, bad_markers, w, flat_tol, flat_fr, p, tc, tkeo_method, z, ransac_r, ransac_tr, ransac_t, amp_t))
+
+    return nothing
+end
+
+"""
+    segment_reject(obj; <keyword arguments>)
+
+Detect bad segments of a continuous recording using one or more artifact-detection methods.
+
+The recording is divided into consecutive segments of `seg_len` seconds (the last segment ends at the end of the recording, overlapping the previous one if the recording length is not a multiple of `seg_len`), which are tested as the epochs in `epoch_reject()`: each method flags channels in each segment; a segment is bad if at least `nbad` channels are flagged in it by any of the selected methods. The statistical methods compare each segment with the other segments of the same channel (robust z-score across segments). Consecutive bad segments are merged.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous, 1 epoch)
+- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
+- `seg_len::Real=1.0`: segment length in seconds
+- `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods, as in `channel_reject()`
+- `w::Int64=sr(obj)`: window length in samples (default = 1 s), used by `:flat`, `:p2p` and `:ransac`; a window longer than `seg_len` is the whole segment
+- `flat_tol`, `flat_fr`, `p`, `tkeo_method`, `z`, `ransac_r`, `amp_t`: as in `channel_reject()`; `flat_fr` is the fraction of flat windows within a segment
+- `nbad::Int64=1`: minimum number of flagged channels to mark a segment as bad; must be in `[1, number of selected channels]`
+
+# Detection methods
+
+As in `epoch_reject()`; the statistical methods need at least 3 segments. Each channel of each segment is tested, so with long recordings and many channels the statistical methods also flag some artifact-free segments (`:p2p` a few, `:kurt`, `:tkeo` and `:var` many more); increase `z` or `nbad` to make the detection stricter. `:amp` (absolute threshold) needs a signal without DC offsets (e.g. high-pass filtered).
+
+# Returns
+
+- `DataFrame`: bad segments, with columns `:start` (s), `:length` (s) and `:channel` (labels of the channels flagged in the segment)
+
+See also `segment_reject!()`, which adds the bad segments as markers of type `"BAD"`.
+"""
+function segment_reject(
+    obj::NeuroAnalyzer.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    seg_len::Real = 1.0,
+    method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
+    w::Int64 = sr(obj),
+    flat_tol::Float64 = 0.1,
+    flat_fr::Float64 = 0.3,
+    p::Float64 = 0.99,
+    tkeo_method::Symbol = :pow,
+    z::Real = 3.5,
+    ransac_r::Float64 = 0.6,
+    amp_t::Real = 400.0,
+    nbad::Int64 = 1,
+)::DataFrame
+    # validate
+    nepochs(obj) == 1 ||
+        throw(ArgumentError("segment_reject() requires a continuous object; use epoch_reject()."))
+    ch, method = _reject_check(obj, ch, method, p, 0.5, z, ransac_r, 0.5, w)
+    ch_n = length(ch)
+    nbad >= 1 || throw(ArgumentError("nbad must be ≥ 1."))
+    nbad <= ch_n || throw(ArgumentError("nbad must be ≤ $ch_n (number of channels)."))
+    fs = sr(obj)
+    n = epoch_len(obj)
+    l = round(Int64, seg_len * fs)
+    l >= 2 || throw(ArgumentError("seg_len must be ≥ $(2 / fs) s (2 samples)."))
+    l <= n || throw(ArgumentError("seg_len must be ≤ $(n / fs) s (signal length)."))
+
+    # segments: consecutive, the last one ends at the end of the signal
+    seg = [i:(i + l - 1) for i = 1:l:(n - l + 1)]
+    last(seg[end]) < n && push!(seg, (n - l + 1):n)
+    seg_n = length(seg)
+    for m in method
+        m in _REJECT_ROBUST && seg_n < 3 &&
+            throw(ArgumentError(":$m requires ≥ 3 segments."))
+        m in (:rmse, :rmsd, :euclid, :ransac) && ch_n < 3 &&
+            throw(ArgumentError(":$m requires ≥ 3 channels."))
+    end
+    x = Array{eltype(obj.data), 3}(undef, ch_n, l, seg_n)
+    for (seg_idx, r) in enumerate(seg)
+        x[:, :, seg_idx] = @view(obj.data[ch, r, 1])
+    end
+
+    # flagged channels × segments
+    bs = falses(ch_n, seg_n)
+    for m in method
+        _info("Using :$m method")
+        flags = _reject_flags(
+            obj, ch, m;
+            across = :epochs, w = w, flat_tol = flat_tol, flat_fr = flat_fr, p = p,
+            tkeo_method = tkeo_method, z = z, ransac_r = ransac_r, ransac_tr = 0.5,
+            amp_t = amp_t, data = x,
+        )
+        bs .|= flags
+    end
+    bad = vec(sum(bs; dims = 1)) .>= nbad
+
+    # consecutive (or overlapping) bad segments are merged
+    clabels = labels(obj)[ch]
+    t_end = obj.time_pts[end]
+    df = DataFrame(:start => Float64[], :length => Float64[], :channel => Vector{String}[])
+    seg_idx = 1
+    while seg_idx <= seg_n
+        if !bad[seg_idx]
+            seg_idx += 1
+            continue
+        end
+        last_idx = seg_idx
+        while last_idx < seg_n && bad[last_idx + 1]
+            last_idx += 1
+        end
+        s1 = first(seg[seg_idx])
+        s2 = last(seg[last_idx])
+        t1 = (s1 - 1) / fs
+        flagged = vec(any(@view(bs[:, seg_idx:last_idx]); dims = 2))
+        push!(df, (t1, min((s2 - s1 + 1) / fs, t_end - t1), clabels[flagged]))
+        seg_idx = last_idx + 1
+    end
+    _info("$(DataFrames.nrow(df)) bad segment(s), $(round(sum(df.length); digits = 2)) s in total")
+
+    return df
+end
+
+"""
+    segment_reject!(obj; <keyword arguments>)
+
+Detect bad segments of a continuous recording and add them as markers of type `"BAD"` (value `"auto"`) in-place. The bad segments are used like those marked manually: with `exclude_bad_segments = true`, `epoch()` skips the epochs overlapping them and the analyses of continuous signals (e.g. `psd()`, `band_power()`) leave them out; `epoch_reject!()` marks the epochs containing them as rejected; they are shown in the signal plot and can be edited in the interactive plot. Markers identical to existing ones (e.g. added by a previous run) are not added again. See `segment_reject()` for the methods and arguments.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous, 1 epoch)
+- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
+- `ch_markers::Bool=false`: if `true`, each marker applies to the channels flagged in the segment; if `false`, to all channels
+- other arguments as in `segment_reject()`
+
+# Returns
+
+- `Nothing`
+"""
+function segment_reject!(
+    obj::NeuroAnalyzer.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    seg_len::Real = 1.0,
+    method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
+    w::Int64 = sr(obj),
+    flat_tol::Float64 = 0.1,
+    flat_fr::Float64 = 0.3,
+    p::Float64 = 0.99,
+    tkeo_method::Symbol = :pow,
+    z::Real = 3.5,
+    ransac_r::Float64 = 0.6,
+    amp_t::Real = 400.0,
+    nbad::Int64 = 1,
+    ch_markers::Bool = false,
+)::Nothing
+    df = segment_reject(
+        obj;
+        ch = ch,
+        seg_len = seg_len,
+        method = method,
+        w = w,
+        flat_tol = flat_tol,
+        flat_fr = flat_fr,
+        p = p,
+        tkeo_method = tkeo_method,
+        z = z,
+        ransac_r = ransac_r,
+        amp_t = amp_t,
+        nbad = nbad,
+    )
+    m = obj.markers
+    added = 0
+    for r in eachrow(df)
+        mch = ch_markers ? r[:channel] : String[]
+        any(
+            i -> m[i, :type] == "BAD" && m[i, :value] == "auto" && m[i, :start] == r[:start] &&
+                m[i, :length] == r[:length] && sort(m[i, :channel]) == sort(mch),
+            1:DataFrames.nrow(m),
+        ) && continue
+        _markers_push!(
+            obj.markers,
+            (type = "BAD", start = r[:start], length = r[:length], value = "auto", channel = mch),
+        )
+        added += 1
+    end
+    sort!(obj.markers, :start)
+    _info("$added BAD marker(s) added")
+    _history!(obj, "segment_reject!", (; ch, seg_len, method, w, flat_tol, flat_fr, p, tkeo_method, z, ransac_r, amp_t, nbad, ch_markers))
 
     return nothing
 end

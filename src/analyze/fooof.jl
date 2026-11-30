@@ -519,6 +519,7 @@ Default PSD method is Welch's periodogram.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles (used by `:mw`)
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()` and `_psd()`); `nothing`: the whole signal
 - `peak_width_limits::Tuple{Real, Real}=(0.5, 12.0)`: limits on peak bandwidth in Hz
 - `max_n_peaks::Int64=typemax(Int64)`: maximum number of peaks
 - `min_peak_height::Real=0.0`: absolute threshold for peak height (log10 power above the aperiodic component)
@@ -554,6 +555,7 @@ function _fooof(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
     peak_width_limits::Tuple{Real, Real} = (0.5, 12.0),
     max_n_peaks::Int64 = typemax(Int64),
     min_peak_height::Real = 0.0,
@@ -592,6 +594,7 @@ function _fooof(
         ncyc = ncyc,
         gw = gw,
         demean = demean,
+        spans = spans,
     )
 
     f_idx = (psd_data.f .>= flim[1]) .& (psd_data.f .<= flim[2])
@@ -654,7 +657,7 @@ Default PSD method is Welch's periodogram.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: their samples are removed and the remaining parts are joined (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: the PSD is computed within the good spans (between bad segments and discontinuities, markers of type `"boundary"`) and averaged, so that no window crosses a bad segment or a discontinuity; spans shorter than `wlen` are not used (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `flim::Tuple{Real, Real}=(1, sr(obj) / 2)`: frequency range to fit (inclusive); `flim[1]` must be > 0
 - `method::Symbol=:welch`: PSD estimation method:
@@ -722,7 +725,7 @@ function fooof(
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
     return _fooof(
-        _seg_data(obj, ch, exclude_bad_segments);
+        @view(obj.data[ch, :, :]);
         fs = sr(obj),
         flim = flim,
         method = method,
@@ -733,6 +736,7 @@ function fooof(
         ncyc = ncyc,
         gw = gw,
         demean = demean,
+        spans = _good_spans(obj, ch, exclude_bad_segments),
         peak_width_limits = peak_width_limits,
         max_n_peaks = max_n_peaks,
         min_peak_height = min_peak_height,

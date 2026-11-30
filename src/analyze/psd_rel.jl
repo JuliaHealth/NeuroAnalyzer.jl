@@ -29,6 +29,7 @@ Default method is Welch's periodogram.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: Morlet wavelet cycles, for tuple a variable number of cycles is used per frequency: `ncyc=linspace(ncyc[1], ncyc[2], nfrq)`, where `nfrq` is the length of `0:(fs / 2)`
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()` and `_psd()`); `nothing`: the whole signal
 
 # Returns
 
@@ -50,6 +51,7 @@ function _psd_rel(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::@NamedTuple{
     p::Vector{Float64},
     f::Vector{Float64},
@@ -66,6 +68,7 @@ function _psd_rel(
         ncyc = ncyc,
         gw = gw,
         demean = demean,
+        spans = spans,
     )
 
     # compute the reference power: either within the specified band or broadband
@@ -111,6 +114,7 @@ Default method is Welch's periodogram.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: Morlet wavelet cycles, for tuple a variable number of cycles is used per frequency: `ncyc=linspace(ncyc[1], ncyc[2], nfrq)`, where `nfrq` is the length of `0:(fs / 2)`
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()` and `_psd()`); `nothing`: the whole signal
 
 # Returns
 
@@ -132,6 +136,7 @@ function _psd_rel(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::@NamedTuple{
     p::Matrix{Float64},
     f::Vector{Float64},
@@ -152,6 +157,7 @@ function _psd_rel(
         ncyc = ncyc,
         gw = gw,
         demean = demean,
+        spans = spans,
     )
 
     # first channel also determines the frequency vector
@@ -195,6 +201,7 @@ Default method is Welch's periodogram.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: Morlet wavelet cycles, for tuple a variable number of cycles is used per frequency: `ncyc=linspace(ncyc[1], ncyc[2], nfrq)`, where `nfrq` is the length of `0:(fs / 2)`
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 - `demean::Bool=true`: subtract DC component before estimating PSD
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()` and `_psd()`); `nothing`: the whole signal
 
 # Returns
 
@@ -216,6 +223,7 @@ function _psd_rel(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::@NamedTuple{
     p::Array{Float64, 3},
     f::Vector{Float64},
@@ -242,6 +250,7 @@ function _psd_rel(
         ncyc = ncyc,
         gw = gw,
         demean = demean,
+        spans = spans,
     )
 
     # first channel/epoch also determines the frequency vector
@@ -272,7 +281,7 @@ Default method is Welch's periodogram.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: their samples are removed and the remaining parts are joined (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: the PSD is computed within the good spans (between bad segments and discontinuities, markers of type `"boundary"`) and averaged, so that no window crosses a bad segment or a discontinuity; spans shorter than `wlen` are not used (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `db::Bool=false`: if `true`, convert power to dB
 - `flim::Union{Tuple{Real, Real}, Nothing}=nothing`: frequency range to calculate relative power to; if nothing, than calculate relative to total power
@@ -322,7 +331,7 @@ function psd_rel(
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
     return _psd_rel(
-        _seg_data(obj, ch, exclude_bad_segments);
+        @view(obj.data[ch, :, :]);
         fs = sr(obj),
         flim = flim,
         db = db,
@@ -334,5 +343,6 @@ function psd_rel(
         ncyc = ncyc,
         gw = gw,
         demean = demean,
+        spans = _good_spans(obj, ch, exclude_bad_segments),
     )
 end

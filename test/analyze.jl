@@ -3,6 +3,8 @@ using Test
 using Wavelets
 using ContinuousWavelets
 using DSP
+using NeuroAnalyzer.Statistics: mean, median, cor
+using NeuroAnalyzer.LinearAlgebra: dot, norm
 
 @info "Initializing"
 eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
@@ -128,7 +130,8 @@ ph, f = cph(e10, e10; ch1 = ["Fp1", "Fp2"], ch2 = ["Fp1", "Fp2"], ep1 = 1, ep2 =
 @test length(f) == 2049
 
 @info "Test: entropy()"
-e, sh, l, s, ns = NeuroAnalyzer._entropy(rand(100))
+# seeded: sample entropy is NaN (undefined) for some short random signals
+e, sh, l, s, ns = NeuroAnalyzer._entropy(rand(NeuroAnalyzer.Random.MersenneTwister(1), 100))
 @test e < l
 @test sh < l
 @test s > ns
@@ -2041,6 +2044,145 @@ p_ex = psd(e_bs; ch = "Fp1", exclude_bad_segments = true)
 @test size(p_ex.p) == size(p_in.p) && p_ex.p != p_in.p
 # epoched objects are not changed (see the reject column of the epoch metadata)
 @test psd(e10; ch = "Fp1", exclude_bad_segments = true).p == psd(e10; ch = "Fp1").p
+
+@info "Test: exclude_bad_segments (order-independent measures)"
+# bad segments: 2-5 s of all channels (obj 1), 10-11 s of F3 (obj 2)
+e_bs1 = keep_channel(crop(eeg; seg = (0, 20)); ch = ["Fp1", "Fp2", "F3"])
+remove_dc!(e_bs1; ch = "all")
+e_bs1.markers = e_bs1.markers[1:0, :]
+e_bs2 = deepcopy(e_bs1)
+rng_bs = NeuroAnalyzer.Random.MersenneTwister(3)
+e_bs2.data .= 2 .* e_bs2.data .+ randn(rng_bs, size(e_bs2.data))
+add_marker!(e_bs1; type = "BAD", start = 2, len = 3, value = "x")
+add_marker!(e_bs2; type = "BAD", start = 10, len = 1, value = "x", ch = "F3")
+g1 = .!NeuroAnalyzer._bad_samples(e_bs1, 1:3)
+g12 = g1 .& .!NeuroAnalyzer._bad_samples(e_bs2, 1:3)
+x = e_bs1.data[:, g1, 1]
+x1 = e_bs1.data[:, g12, 1]
+x2 = e_bs2.data[:, g12, 1]
+kw = (; exclude_bad_segments = true)
+kw2 = (; ch1 = "all", ch2 = "all", exclude_bad_segments = true)
+@test vec(rms(e_bs1; ch = "all", kw...)) ≈ [sqrt(mean(abs2, x[i, :])) for i = 1:3]
+@test rms(e_bs1; ch = "all", exclude_bad_segments = false) ≈
+      NeuroAnalyzer._rms(e_bs1.data)
+@test vec(rmse(e_bs1, e_bs2; kw2...)) ≈ [sqrt(mean(abs2, x2[i, :] .- x1[i, :])) for i = 1:3]
+@test corr(e_bs1; ch = "all", kw...)[1, 2, 1] ≈ cor(x[1, :], x[2, :])
+@test corr(e_bs1, e_bs2; kw2...)[3, 1] ≈ cor(x1[3, :], x2[3, :])
+@test cosim(e_bs1; ch = "all", kw...)[1, 3, 1] ≈
+      dot(x[1, :], x[3, :]) / (norm(x[1, :]) * norm(x[3, :]))
+@test cosim(e_bs1, e_bs2; kw2...)[2, 1] ≈
+      dot(x1[2, :], x2[2, :]) / (norm(x1[2, :]) * norm(x2[2, :]))
+@test size(mutual_information(e_bs1; ch = "all", kw...)) == (3, 3, 1)
+@test msci95(e_bs1, e_bs2; kw2...).sm[1] ≈ mean(x1[1, :]) - mean(x2[1, :])
+@test sym_idx(e_bs1; ch = "all", kw...)[1] ≈ count(>=(0), x[1, :]) / count(<(0), x[1, :])
+# differences are not computed across the joints of the good parts
+keep = g1[1:(end - 1)] .& g1[2:end]
+c_st = channel_stats(e_bs1; kw...)
+@test c_st.c_mean[1] ≈ mean(x[1, :])
+@test c_st.c_mean_diff[1] ≈ mean(diff(e_bs1.data[1, :, 1])[keep])
+e_st = epoch_stats(e_bs1; kw...)
+@test e_st.e_std[1] ≈ NeuroAnalyzer.Statistics.std(x)
+@test e_st.e_median_diff[1] ≈ median(diff(e_bs1.data[:, :, 1]; dims = 2)[:, keep])
+# epoched objects are not changed
+e_bs3 = epoch(e_bs1; ep_len = 5)
+@test rms(e_bs3; ch = "all", kw...) ≈ rms(e_bs3; ch = "all", exclude_bad_segments = false)
+
+@info "Test: exclude_bad_segments (good spans: spectral and lag-based analyses)"
+e_gs = keep_channel(crop(eeg; seg = (0, 20)); ch = ["Fp1", "Fp2", "F3", "F4"])
+remove_dc!(e_gs; ch = "all")
+e_gs.markers = e_gs.markers[1:0, :]
+fs_gs = sr(e_gs)
+n_gs = epoch_len(e_gs)
+# bad segment: samples 1025-1792
+add_marker!(e_gs; type = "BAD", start = 4, len = 3, value = "x")
+# a large artifact inside the bad segment
+e_art = deepcopy(e_gs)
+rng_gs = NeuroAnalyzer.Random.MersenneTwister(5)
+e_art.data[:, (4fs_gs + 100):(6fs_gs), 1] .+= 5000 .* randn(rng_gs, 4, 2fs_gs - 99)
+sp_gs = NeuroAnalyzer._good_spans(e_gs, 1:4, true)
+@test sp_gs == [1:1024, 1793:n_gs]
+@test isnothing(NeuroAnalyzer._good_spans(e_gs, 1:4, false))
+@test isnothing(NeuroAnalyzer._good_spans(e10, 1:4, true))
+# boundary markers (discontinuities) split the spans
+e_bd = deepcopy(e_gs)
+add_marker!(e_bd; type = "boundary", start = 10, value = "")
+@test NeuroAnalyzer._good_spans(e_bd, 1:4, true) == [1:1024, 1793:2560, 2561:n_gs]
+# Welch: average of the non-overlapping Hann windows within the spans
+x_gs = e_gs.data[1, :, 1]
+pw = Vector{Float64}[]
+for r in sp_gs
+    y = x_gs[r] .- mean(x_gs[r])
+    for i = 1:fs_gs:(length(r) - fs_gs + 1)
+        pg = DSP.periodogram(y[i:(i + fs_gs - 1)]; fs = fs_gs, window = hanning)
+        push!(pw, power(pg))
+    end
+end
+p = psd(e_gs; ch = "Fp1", exclude_bad_segments = true, woverlap = 0)
+@test vec(p.p) ≈ mean(pw)[1:length(p.f)]
+# the artifact inside the bad segment does not change the results
+kw = (; exclude_bad_segments = true)
+for m in (:welch, :stft, :fft, :mt, :mw, :gh)
+    a = psd(e_gs; ch = "all", method = m, kw...).p
+    @test a ≈ psd(e_art; ch = "all", method = m, kw...).p
+    pa = psd(e_art; ch = "all", method = m).p
+    @test size(pa) != size(a) || !(pa ≈ a)
+end
+@test total_power(e_gs; ch = "all", kw...) ≈ total_power(e_art; ch = "all", kw...)
+@test sef(e_gs; ch = "all", kw...) ≈ sef(e_art; ch = "all", kw...)
+for f in (peak_frq, peak_amp, peak_pow)
+    @test f(e_gs; ch = "all", flim = (2, 30), kw...) ≈
+          f(e_art; ch = "all", flim = (2, 30), kw...)
+end
+@test band_power(e_gs; ch = "all", flim = (8, 12), kw...) ≈
+      band_power(e_art; ch = "all", flim = (8, 12), kw...)
+@test band_mpower(e_gs; ch = "all", flim = (8, 12), kw...).mbp ≈
+      band_mpower(e_art; ch = "all", flim = (8, 12), kw...).mbp
+@test psd_rel(e_gs; ch = "all", kw...).p ≈ psd_rel(e_art; ch = "all", kw...).p
+@test psd_slope(e_gs; ch = "all", kw...).ls ≈ psd_slope(e_art; ch = "all", kw...).ls
+@test fooof(e_gs; ch = "Fp1", flim = (2, 40), kw...).ap ≈
+      fooof(e_art; ch = "Fp1", flim = (2, 40), kw...).ap
+@test asy_idx(e_gs; ch1 = "Fp1", ch2 = "Fp2", flim = (8, 12), kw...).asi ≈
+      asy_idx(e_art; ch1 = "Fp1", ch2 = "Fp2", flim = (8, 12), kw...).asi
+@test acov(e_gs; ch = "all", l = 20, kw...).autocov ≈
+      acov(e_art; ch = "all", l = 20, kw...).autocov
+@test acor(e_gs; ch = "all", l = 20, kw...).autocor ≈
+      acor(e_art; ch = "all", l = 20, kw...).autocor
+for m in (:yw, :reg)
+    @test pacor(e_gs; ch = "all", l = 0.05, method = m, kw...).pac ≈
+          pacor(e_art; ch = "all", l = 0.05, method = m, kw...).pac
+end
+@test acw(e_gs; ch = "all", kw...).acw50 ≈ acw(e_art; ch = "all", kw...).acw50
+for f in (xcor, xcov)
+    @test f(e_gs, e_gs; ch1 = "Fp1", ch2 = "F3", l = 0.1, kw...).xc ≈
+          f(e_art, e_art; ch1 = "Fp1", ch2 = "F3", l = 0.1, kw...).xc
+end
+# one span covering the whole signal reproduces the standard estimators
+full = [1:n_gs]
+y_gs = e_gs.data[3, :, 1]
+for b in (true, false)
+    @test NeuroAnalyzer._acov(x_gs; l = 30, biased = b, spans = full) ≈
+          NeuroAnalyzer._acov(x_gs; l = 30, biased = b)
+    @test NeuroAnalyzer._acor(x_gs; l = 30, biased = b, spans = full) ≈
+          NeuroAnalyzer._acor(x_gs; l = 30, biased = b)
+    @test NeuroAnalyzer._xcov(x_gs, y_gs; l = 30, biased = b, spans = full) ≈
+          NeuroAnalyzer._xcov(x_gs, y_gs; l = 30, biased = b)
+    @test NeuroAnalyzer._xcor(x_gs, y_gs; l = 30, biased = b, spans = full) ≈
+          NeuroAnalyzer._xcor(x_gs, y_gs; l = 30, biased = b)
+end
+for m in (:yw, :reg)
+    @test NeuroAnalyzer._pacor(x_gs; l = 15, method = m, spans = full) ≈
+          NeuroAnalyzer._pacor(x_gs; l = 15, method = m)
+end
+for m in (:welch, :stft, :fft, :mt, :mw, :gh)
+    @test NeuroAnalyzer._psd(x_gs; fs = fs_gs, method = m, spans = full).p ≈
+          NeuroAnalyzer._psd(x_gs; fs = fs_gs, method = m).p
+end
+# lagged products do not cross the spans (unbiased lag-1 auto-covariance)
+c = NeuroAnalyzer._span_xcov(x_gs, x_gs, sp_gs; l = 1, demean = false, biased = false)
+@test c[3] ≈ (sum(x_gs[1:1023] .* x_gs[2:1024]) +
+              sum(x_gs[1793:(n_gs - 1)] .* x_gs[1794:n_gs])) / (1023 + n_gs - 1793)
+# no span is as long as the window
+@test_throws ArgumentError psd(e_gs; ch = "Fp1", wlen = 15fs_gs, kw...)
 
 @info "Test: exclude_bad_channels in analyses, wrappers, single channels and ICA"
 e_bc = deepcopy(e10)

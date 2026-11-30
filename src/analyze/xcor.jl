@@ -12,6 +12,7 @@ Calculate cross-correlation between two 1-D signal vectors.
 - `l::Int64=round(Int64, min(length(s1) - 1, 10 * log10(length(s1))))`: maximum lag in samples; lags range is `−l : l`
 - `demean::Bool=true`: subtract the mean before computing cross-correlation
 - `biased::Bool=true`: use biased (÷ n) or unbiased (÷ n−lag) estimator
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): lagged products are computed only within the spans, see `_span_xcov()` (`method` is not used); `nothing`: the whole signal
 - `method::Symbol=:sum`: computation method:
     - `:sum`: manual lag-shifted dot product
     - `:cov`: use Julia's `cor()` (`biased` is ignored)
@@ -28,11 +29,21 @@ function _xcor(
     demean::Bool = true,
     biased::Bool = true,
     method::Symbol = :sum,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Array{Float64, 3}
     # validate
     _check_var(method, [:sum, :cov, :stat], "method")
     length(s1) == length(s2) ||
         throw(ArgumentError("Both signals must have the same length."))
+
+    # good spans of a continuous signal: lagged products within the spans only,
+    # normalized by the zero-lag auto-covariances (as :sum)
+    if !isnothing(spans)
+        xc = _span_xcov(s1, s2, spans; l = l, demean = demean, biased = biased)
+        v1 = _span_xcov(s1, s1, spans; l = 0, demean = demean)[1]
+        v2 = _span_xcov(s2, s2, spans; l = 0, demean = demean)[1]
+        return reshape(xc ./ sqrt(v1 * v2), 1, :, 1)
+    end
 
     # optionally remove the DC component (mean) from both signals before
     # computing cross-correlation to eliminate offset bias
@@ -101,6 +112,7 @@ Calculate cross-correlation for a pair of 2-D arrays.
 - `l::Int64=round(Int64, min(size(s1[1, :, 1], 1) - 1, 10 * log10(size(s1[1, :, 1], 1))))`: maximum lag in samples; lags range is `−l : l`
 - `demean::Bool=true`: subtract the mean before computing cross-correlation
 - `biased::Bool=true`: use biased (÷ n) or unbiased (÷ n−lag) estimator
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): lagged products are computed only within the spans, see `_span_xcov()` (`method` is not used); `nothing`: the whole signal
 - `method::Symbol=:sum`: computation method:
     - `:sum`: manual lag-shifted dot product
     - `:cov`: use Julia's `cor()` (`biased` is ignored)
@@ -117,6 +129,7 @@ function _xcor(
     demean::Bool = true,
     biased::Bool = true,
     method::Symbol = :sum,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Array{Float64, 3}
     # validate
     size(s1) == size(s2) || throw(ArgumentError("s1 and s2 must have the same size."))
@@ -135,6 +148,7 @@ function _xcor(
             demean = demean,
             biased = biased,
             method = method,
+            spans = spans,
         )
     end
 
@@ -153,6 +167,7 @@ Calculate cross-correlation for two 3-D signal arrays.
 - `l::Int64=round(Int64, min(size(s1[1, :, 1], 1) - 1, 10 * log10(size(s1[1, :, 1], 1))))`: maximum lag in samples; lags range is `−l : l`
 - `demean::Bool=true`: subtract the mean before computing cross-correlation
 - `biased::Bool=true`: use biased (÷ n) or unbiased (÷ n−lag) estimator
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): lagged products are computed only within the spans, see `_span_xcov()` (`method` is not used); `nothing`: the whole signal
 - `method::Symbol=:sum`: computation method:
     - `:sum`: manual lag-shifted dot product
     - `:cov`: use Julia's `cor()` (`biased` is ignored)
@@ -169,6 +184,7 @@ function _xcor(
     demean::Bool = true,
     biased::Bool = true,
     method::Symbol = :sum,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Array{Float64, 3}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s1)
@@ -194,6 +210,7 @@ function _xcor(
             demean = demean,
             biased = biased,
             method = method,
+            spans = spans,
         )
     end
 
@@ -223,6 +240,7 @@ For ERP/ERF objects the trial-averaged cross-correlation is prepended as epoch 1
     - `:cov`: use Julia's `cor()` (`biased` is ignored)
     - `:stat`: use `StatsBase.crosscor()` (`biased` is ignored)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of either object: of all channels or of the selected channels) of two continuous signals are not used: the lagged products are computed only within the good spans (between bad segments and discontinuities, markers of type `"boundary"`), so that no lag crosses a bad segment or a discontinuity; `method` is not used (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 
 # Returns
 
@@ -243,6 +261,7 @@ function xcor(
     biased::Bool = true,
     method::Symbol = :sum,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::@NamedTuple{
     xc::Array{Float64, 3},
     lags::Vector{Float64},
@@ -298,6 +317,7 @@ function xcor(
             demean = demean,
             biased = biased,
             method = method,
+            spans = _good_spans(obj1, ch1, obj2, ch2, exclude_bad_segments),
         )
     end
 

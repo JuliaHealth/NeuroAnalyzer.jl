@@ -13,6 +13,53 @@ function _pacf_reg(s::AbstractVector, l::Int64)::Vector{Float64}
     return [(X[(k + 1):n, 1:(k + 1)] \ s[(k + 1):n])[end] for k = 1:l]
 end
 
+# as _pacf_reg(), using only the samples within good spans: the regression of order k
+# uses the samples t whose k preceding samples are in the same span
+function _pacf_reg(
+    s::AbstractVector,
+    l::Int64,
+    spans::Vector{UnitRange{Int64}},
+)::Vector{Float64}
+    pac = fill(NaN, l)
+    for k = 1:l
+        t = reduce(
+            vcat,
+            [collect((first(r) + k):last(r)) for r in spans if length(r) > k + 1];
+            init = Int64[],
+        )
+        length(t) > k + 1 || continue
+        X = ones(length(t), k + 1)
+        for j = 1:k
+            X[:, j + 1] = @view(s[t .- j])
+        end
+        pac[k] = (X \ s[t])[end]
+    end
+    return pac
+end
+
+# PACF at lags 1:l from the auto-correlation r (lags 0:l) by the Durbin-Levinson recursion
+# (Yule-Walker equations), as StatsBase.pacf(; method = :yulewalker)
+function _pacf_dl(r::AbstractVector, l::Int64)::Vector{Float64}
+    pac = zeros(l)
+    phi = zeros(l)
+    phi_prev = zeros(l)
+    for k = 1:l
+        num = r[k + 1]
+        den = 1.0
+        for j = 1:(k - 1)
+            num -= phi_prev[j] * r[k - j + 1]
+            den -= phi_prev[j] * r[j + 1]
+        end
+        phi[k] = num / den
+        for j = 1:(k - 1)
+            phi[j] = phi_prev[j] - phi[k] * phi_prev[k - j]
+        end
+        pac[k] = phi[k]
+        phi_prev .= phi
+    end
+    return pac
+end
+
 """
     _pacor(s; <keyword arguments>)
 
@@ -26,6 +73,7 @@ Computes the partial auto-correlation function (PACF) of a 1-D signal vector ove
 - `s::AbstractVector`: signal vector
 - `l::Int64=round(Int64, min(size(s[1, :, 1], 1) - 1, 10 * log10(size(s[1, :, 1], 1))))`: symmetric lag range is `−l:l`
 - `demean::Bool=true`: subtract the mean before computing PACF
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): lagged products are computed only within the spans, see `_span_xcov()` (`method` is not used); `nothing`: the whole signal
 - `method::Symbol=:yw`
 - `:yw`: Yule-Walker equations
 - `:reg`: successive regression models
@@ -39,8 +87,28 @@ function _pacor(
     l::Int64 = round(Int64, min(length(s) - 1, 10 * log10(length(s)))),
     demean::Bool = true,
     method::Symbol = :yw,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Array{Float64, 3}
     _check_var(method, [:reg, :yw], "method")
+
+    # good spans of a continuous signal: PACF from the samples within the spans only
+    if !isnothing(spans)
+        good = reduce(vcat, collect.(spans))
+        s_tmp = demean ? s .- mean(@view(s[good])) : s
+        if method === :reg
+            n = length(s)
+            # reversed signal: reversed spans
+            spans_rev = [(n - last(r) + 1):(n - first(r) + 1) for r in reverse(spans)]
+            pac = vcat(1.0, _pacf_reg(s_tmp, l, spans))
+            pac_neg = vcat(1.0, _pacf_reg(reverse(s_tmp), l, spans_rev))
+        else
+            # the auto-correlation is symmetric: equal PACF at negative lags
+            ac = _span_xcov(s_tmp, s_tmp, spans; l = l, demean = false)[(l + 1):end]
+            pac = vcat(1.0, _pacf_dl(ac ./ ac[1], l))
+            pac_neg = pac
+        end
+        return reshape(vcat(reverse(pac_neg), pac[2:end]), 1, :, 1)
+    end
 
     s_tmp = demean ? _remove_dc(s) : s
 
@@ -74,6 +142,7 @@ Calculate partial auto-correlation function (PACF) for each epoch of a matrix ov
 - `s::AbstractMatrix`: signal matrix (samples × epochs)
 - `l::Int64=round(Int64, min(size(s[1, :, 1], 1) - 1, 10 * log10(size(s[1, :, 1], 1))))`: symmetric lag range is `−l:l`
 - `demean::Bool=true`: subtract the mean before computing PACF
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): lagged products are computed only within the spans, see `_span_xcov()` (`method` is not used); `nothing`: the whole signal
 - `method::Symbol=:yw`: method of calculating auto-correlation:
 - `:yw`: Yule-Walker equations
 - `:reg`: successive regression models
@@ -87,6 +156,7 @@ function _pacor(
     l::Int64 = round(Int64, min(size(s[:, 1], 1) - 1, 10 * log10(size(s[:, 1], 1)))),
     demean::Bool = true,
     method::Symbol = :yw,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Array{Float64, 3}
     # number of epochs
     ep_n = size(s, 2)
@@ -96,7 +166,15 @@ function _pacor(
 
     @inbounds for ep_idx = 1:ep_n
         pac[1, :, ep_idx] =
-            vec(_pacor(@view(s[:, ep_idx]), l = l, demean = demean, method = method))
+            vec(
+                _pacor(
+                    @view(s[:, ep_idx]);
+                    l = l,
+                    demean = demean,
+                    method = method,
+                    spans = spans,
+                ),
+            )
     end
 
     return pac
@@ -115,6 +193,7 @@ Calculate partial auto-correlation function (PACF) for a 3-D signal array over l
 - `s::AbstractArray`: signal array, shape (channels, samples, epochs)
 - `l::Int64=round(Int64, min(size(s[1, :, 1], 1) - 1, 10 * log10(size(s[1, :, 1], 1))))`: symmetric lag range is `−l:l`
 - `demean::Bool=true`: subtract the mean before computing PACF
+- `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): lagged products are computed only within the spans, see `_span_xcov()` (`method` is not used); `nothing`: the whole signal
 - `method::Symbol=:yw`: method of calculating auto-correlation:
 - `:yw`: Yule-Walker equations
 - `:reg`: successive regression models
@@ -128,6 +207,7 @@ function _pacor(
     l::Int64 = round(Int64, min(size(s[1, :, 1], 1) - 1, 10 * log10(size(s[1, :, 1], 1)))),
     demean::Bool = true,
     method::Symbol = :yw,
+    spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::Array{Float64, 3}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s)
@@ -146,7 +226,10 @@ function _pacor(
         pac[ch_idx, :, ep_idx] = vec(
             _pacor(
                 @view(s[ch_idx, :, ep_idx]),
-                l = l, demean = demean, method = method,
+                l = l,
+                demean = demean,
+                method = method,
+                spans = spans,
             ),
         )
     end
@@ -169,6 +252,7 @@ For ERP/ERF objects, the PACF is calculated for the single trials (epochs 2:end)
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: the PACF is computed from the auto-correlation (`:yw`) or from the regressions (`:reg`) of the samples within the good spans (between bad segments and discontinuities, markers of type `"boundary"`), so that no lag crosses a bad segment or a discontinuity (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 - `l::Real=1`: lag limit in seconds; lags vector is `−l:1/sr(obj):l`
 - `demean::Bool=true`: subtract the mean before computing PACF
 - `method::Symbol=:yw`: method of calculating auto-correlation:
@@ -189,6 +273,7 @@ function pacor(
     demean::Bool = true,
     method::Symbol = :yw,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::@NamedTuple{
     pac::Array{Float64, 3},
     lags::Vector{Float64},
@@ -222,6 +307,7 @@ function pacor(
             l = l_samp,
             demean = demean,
             method = method,
+            spans = _good_spans(obj, ch, exclude_bad_segments),
         )
     end
 

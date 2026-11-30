@@ -672,3 +672,154 @@ function _seg_data(
     _info("$(round(count(bad) / sr(obj); digits = 2)) s of bad segments excluded")
     return obj.data[ch, .!bad, :]
 end
+
+"""
+    _seg_data(obj1, ch1, ep1, obj2, ch2, ep2, exclude_bad_segments)
+
+Signals of the paired channels `ch1` of `obj1` (epochs `ep1`) and `ch2` of `obj2` (epochs `ep2`), shape (channels, samples, epochs) each. For two continuous objects of the same length with `exclude_bad_segments = true`, the samples of bad segments of either object (markers of type `"BAD"` of all channels or of any of the channels `ch1` / `ch2`) are removed from both signals, so that the samples stay paired, and the remaining parts are joined.
+
+# Returns
+
+- `Tuple`: signals of `obj1` and `obj2`
+"""
+function _seg_data(
+    obj1::NeuroAnalyzer.NEURO,
+    ch1::AbstractVector{<:Integer},
+    ep1::AbstractVector{<:Integer},
+    obj2::NeuroAnalyzer.NEURO,
+    ch2::AbstractVector{<:Integer},
+    ep2::AbstractVector{<:Integer},
+    exclude_bad_segments::Bool,
+)::Tuple{AbstractArray{Float64, 3}, AbstractArray{Float64, 3}}
+    s1 = @view(obj1.data[ch1, :, ep1])
+    s2 = @view(obj2.data[ch2, :, ep2])
+    (exclude_bad_segments && nepochs(obj1) == 1 && nepochs(obj2) == 1) || return s1, s2
+    epoch_len(obj1) == epoch_len(obj2) ||
+        throw(ArgumentError("OBJ1 and OBJ2 must have the same signal lengths."))
+    bad = _bad_samples(obj1, ch1) .| _bad_samples(obj2, ch2)
+    any(bad) || return s1, s2
+    all(bad) && throw(ArgumentError("All samples are in bad segments."))
+    _info("$(round(count(bad) / sr(obj1); digits = 2)) s of bad segments excluded")
+    return obj1.data[ch1, .!bad, ep1], obj2.data[ch2, .!bad, ep2]
+end
+
+"""
+    _seg_diff(obj, ch, exclude_bad_segments)
+
+Differences between consecutive samples of the channels `ch` (channel numbers), shape (channels, samples - 1, epochs). For a continuous object with `exclude_bad_segments = true`, the differences involving a sample of a bad segment (markers of type `"BAD"` of all channels or of any of the channels `ch`) are removed, so that no difference spans the joint of two good parts (see `_seg_data()`).
+"""
+function _seg_diff(
+    obj::NeuroAnalyzer.NEURO,
+    ch::AbstractVector{<:Integer},
+    exclude_bad_segments::Bool,
+)::Array{Float64, 3}
+    d = diff(obj.data[ch, :, :]; dims = 2)
+    (exclude_bad_segments && nepochs(obj) == 1) || return d
+    bad = _bad_samples(obj, ch)
+    any(bad) || return d
+    keep = .!bad[1:(end - 1)] .& .!bad[2:end]
+    any(keep) ||
+        throw(ArgumentError("No consecutive samples outside bad segments."))
+    return d[:, keep, :]
+end
+
+"""
+    _spans(good, cut)
+
+Maximal runs of consecutive `true` samples of `good`, split additionally before every sample with `cut[i] = true`.
+
+# Returns
+
+- `Vector{UnitRange{Int64}}`
+"""
+function _spans(good::AbstractVector{Bool}, cut::AbstractVector{Bool})::Vector{UnitRange{Int64}}
+    n = length(good)
+    spans = UnitRange{Int64}[]
+    i = 1
+    while i <= n
+        if !good[i]
+            i += 1
+            continue
+        end
+        j = i
+        while j < n && good[j + 1] && !cut[j + 1]
+            j += 1
+        end
+        push!(spans, i:j)
+        i = j + 1
+    end
+    return spans
+end
+
+"""
+    _boundary_cuts(obj)
+
+Samples at which a new continuous part of the signal begins: markers of type `"boundary"` (discontinuities, e.g. placed by `join_epoch()`).
+
+# Returns
+
+- `BitVector`: `true` for the first sample after each discontinuity
+"""
+function _boundary_cuts(obj::NeuroAnalyzer.NEURO)::BitVector
+    n = epoch_len(obj)
+    cut = falses(n)
+    for m in eachrow(obj.markers)
+        m[:type] == "boundary" || continue
+        s = t2s(m[:start], sr(obj))
+        1 < s <= n && (cut[s] = true)
+    end
+    return cut
+end
+
+"""
+    _good_spans(obj, ch, exclude_bad_segments)
+
+Good spans of a continuous signal: the continuous parts outside bad segments (markers of type `"BAD"` of all channels or of any of the channels `ch`), split also at discontinuities (markers of type `"boundary"`). Used by the spectral and lag-based analyses, which are computed within each span (no window or lag crosses a bad segment or a discontinuity) and averaged; the spans are a better alternative to joining the good parts (`_seg_data()`) for these analyses.
+
+# Returns
+
+- `Union{Nothing, Vector{UnitRange{Int64}}}`: sample ranges of the good spans; `nothing` if `exclude_bad_segments = false`, for epoched objects and if the whole signal is one span
+"""
+function _good_spans(
+    obj::NeuroAnalyzer.NEURO,
+    ch::AbstractVector{<:Integer},
+    exclude_bad_segments::Bool,
+)::Union{Nothing, Vector{UnitRange{Int64}}}
+    (exclude_bad_segments && nepochs(obj) == 1) || return nothing
+    bad = _bad_samples(obj, ch)
+    return _good_spans(bad, _boundary_cuts(obj), sr(obj))
+end
+
+"""
+    _good_spans(obj1, ch1, obj2, ch2, exclude_bad_segments)
+
+Good spans common to two continuous objects of the same length (paired signals): samples in bad segments of either object are not used, and the spans are split at the discontinuities of both objects. See `_good_spans(obj, ch, exclude_bad_segments)`.
+"""
+function _good_spans(
+    obj1::NeuroAnalyzer.NEURO,
+    ch1::AbstractVector{<:Integer},
+    obj2::NeuroAnalyzer.NEURO,
+    ch2::AbstractVector{<:Integer},
+    exclude_bad_segments::Bool,
+)::Union{Nothing, Vector{UnitRange{Int64}}}
+    (exclude_bad_segments && nepochs(obj1) == 1 && nepochs(obj2) == 1) || return nothing
+    epoch_len(obj1) == epoch_len(obj2) ||
+        throw(ArgumentError("OBJ1 and OBJ2 must have the same signal lengths."))
+    bad = _bad_samples(obj1, ch1) .| _bad_samples(obj2, ch2)
+    return _good_spans(bad, _boundary_cuts(obj1) .| _boundary_cuts(obj2), sr(obj1))
+end
+
+function _good_spans(
+    bad::AbstractVector{Bool},
+    cut::AbstractVector{Bool},
+    fs::Int64,
+)::Union{Nothing, Vector{UnitRange{Int64}}}
+    all(bad) && throw(ArgumentError("All samples are in bad segments."))
+    spans = _spans(.!bad, cut)
+    length(spans) == 1 && spans[1] == 1:length(bad) && return nothing
+    _info(
+        "$(round(count(bad) / fs; digits = 2)) s of bad segments excluded, " *
+        "$(length(spans)) good span(s)",
+    )
+    return spans
+end
