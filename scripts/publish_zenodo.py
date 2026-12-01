@@ -81,9 +81,20 @@ def main(args):
         print(f"Version {version} is already published: {latest['links']['html']}")
         return
 
-    # new version (an existing unpublished draft is returned instead of a new one)
-    dep = request("POST", f"{API}/deposit/depositions/{latest['id']}/actions/newversion", token)
-    draft = request("GET", dep["links"]["latest_draft"], token)
+    # an unpublished draft left by a previous run is reused; otherwise a new version is created
+    # (newversion does not return an existing draft that already has files); the status=draft
+    # filter also lists published depositions, hence the state check
+    drafts = request("GET", f"{API}/deposit/depositions?status=draft&size=100", token)
+    drafts = [
+        d
+        for d in drafts
+        if str(d.get("conceptrecid")) == CONCEPT_ID and d.get("state") != "done"
+    ]
+    if drafts:
+        draft = request("GET", drafts[0]["links"]["self"], token)
+    else:
+        dep = request("POST", f"{API}/deposit/depositions/{latest['id']}/actions/newversion", token)
+        draft = request("GET", dep["links"]["latest_draft"], token)
     draft_id = draft["id"]
     print(f"Draft: https://zenodo.org/deposit/{draft_id}")
 
@@ -110,6 +121,12 @@ def main(args):
     meta.pop("doi", None)
     meta["version"] = version
     meta["publication_date"] = datetime.date.today().isoformat()
+    # date entries without a date (e.g. {"type": "updated"}) are rejected by the API
+    dates = [d for d in meta.get("dates", []) if d.get("start") or d.get("end")]
+    if dates:
+        meta["dates"] = dates
+    else:
+        meta.pop("dates", None)
     request("PUT", f"{API}/deposit/depositions/{draft_id}", token, json_data={"metadata": meta})
 
     if draft_only:
