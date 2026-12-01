@@ -181,6 +181,9 @@ end
 # (not used) so that its exported names (e.g. attributes) do not clash with NeuroAnalyzer
 # and other dependencies
 using HDF5: HDF5
+# NIfTI files are read with NIfTI.jl, imported (not used): it exports voxel_size, which is
+# also a NeuroAnalyzer function (for MRI objects)
+using NIfTI: NIfTI
 
 # functions of Base and of dependencies that NeuroAnalyzer extends with methods
 # (for NEURO objects, etc.) instead of defining functions of the same name, so
@@ -534,6 +537,7 @@ include("io/import_bv.jl")
 include("io/import_cnt.jl")
 include("io/import_csv.jl")
 include("io/import_dat.jl")
+include("io/import_dicom.jl")
 include("io/import_digitrack.jl")
 include("io/import_dtee.jl")
 include("io/import_duomag.jl")
@@ -547,6 +551,7 @@ include("io/import.jl")
 include("io/import_locs.jl")
 include("io/import_montage.jl")
 include("io/import_ncs.jl")
+include("io/import_nifti.jl")
 include("io/import_nirs.jl")
 include("io/import_nirx.jl")
 include("io/import_npy.jl")

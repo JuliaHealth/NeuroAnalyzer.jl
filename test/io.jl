@@ -221,6 +221,115 @@ edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
 write(joinpath(tmp, "empty.stl"), "solid x\nendsolid x\n")
 @test_throws ArgumentError import_stl(joinpath(tmp, "empty.stl"))
 
+@info "Test: import_nifti()"
+# reference values from nibabel 5.4 (NEURO-testing-data/FORMATS/NIfTI/synthetic)
+# SPM inner skull mask: NIfTI-1, uint8 scaled by scl_slope (≈ 1/255), sform code 2 (aligned)
+mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti.nii"))
+@test size(mri.data) == (91, 109, 91, 1) && mri.frame === :unknown
+@test mri.affine == [2.0 0 0 -90; 0 2 0 -125; 0 0 2 -72; 0 0 0 1]
+@test voxel_size(mri) == [2.0, 2.0, 2.0] && mri.header[:affine_source] === :sform
+@test count(>(0.5), mri.data) == 255940 && maximum(mri.data) ≈ 1.0
+@test mri.header[:file_type] == "NIfTI-1" && mri.header[:description] == "spm - algebra"
+@test isnothing(mri.header[:tr])
+@test import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti.nii"); frame = :mni).frame === :mni
+# gzip, big-endian int16, 4D, qform only (rotation, qfac = -1), slope 2, intercept -1, TR in ms
+mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-qform.nii.gz"))
+@test size(mri.data) == (4, 5, 6, 3) && mri.frame === :ras
+@test mri.header[:affine_source] === :qform && isnothing(mri.header[:sform])
+@test mri.affine ≈ [
+    1.1099999749660487 -1.1928342604719482 0.7773618505128826 -10
+    0.7746256917776824 1.599999970197677 0.7636809457455381 20
+    0.6464171201424961 0.13094473037038656 -2.2499999925494194 -30
+    0 0 0 1
+] atol = 1e-6
+@test voxel_size(mri) ≈ [1.5, 2.0, 2.5] atol = 1e-6
+@test sum(Float64, mri.data) == 56880 && mri.data[1, 1, 1, 1] == -201
+@test mri.data[2, 3, 4, 3] == 417 && mri.data[4, 5, 6, 2] == 277
+@test mri.header[:tr] ≈ 2.0 && mri.header[:intent_name] == "test"
+# NIfTI-2, float64, oblique sform (MNI) in m → mm; qform differs
+mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti2.nii"))
+@test size(mri.data) == (3, 4, 5, 1) && mri.frame === :mni
+@test mri.header[:file_type] == "NIfTI-2" && mri.header[:affine_source] === :sform
+@test mri.affine ≈ [0.9 0.2 0 -50; -0.2 0.9 0.1 20; 0 -0.1 1.2 10; 0 0 0 1]
+@test mri.header[:qform] ≈ [1.0 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 1] atol = 1e-6
+@test mri.data[3, 4, 5, 1] ≈ -0.5555840578664938 && mri.data[2, 1, 3, 1] ≈ -0.23228277208327797
+@test sum(Float64, mri.data) ≈ 13.891659271266786 atol = 1e-5
+# no sform/qform: voxel size only
+mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-noxform.nii"))
+@test size(mri.data) == (2, 3, 4, 1) && mri.frame === :unknown
+@test mri.affine == [1.5 0 0 0; 0 2 0 0; 0 0 3 0; 0 0 0 1] && mri.header[:affine_source] === :pixdim
+@test vec(mri.data) == 0:23
+@test_throws ArgumentError import_nifti(joinpath(tmp, "no_such_file.nii"))
+@test_throws ArgumentError import_nifti(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+@test_throws ArgumentError import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti.nii"); frame = :xyz)
+write(joinpath(tmp, "bad.nii"), zeros(UInt8, 400))
+@test_throws ArgumentError import_nifti(joinpath(tmp, "bad.nii"))
+
+@info "Test: dicom_series(), import_dicom()"
+# synthetic series, expected values: NEURO-testing-data/FORMATS/DICOM/synthetic
+d_dcm = joinpath(testfiles_path, "mri", "mri-test-dicom")
+df = dicom_series(d_dcm)
+@test df.number == [1, 2] && df.description == ["T1 oblique", "BOLD"]
+@test df.files == [4, 6] && df.rows == [5, 4] && df.columns == [6, 3]
+@test_throws ArgumentError import_dicom(d_dcm)
+# oblique, int16, per-slice rescaling, instance numbers in reverse slice order
+mri = import_dicom(d_dcm; series = 1)
+@test size(mri.data) == (6, 5, 4, 1) && mri.frame === :ras
+@test mri.affine ≈ [
+    -0.9 0 0 2
+    0 -0.7517540966287268 -0.8550503583141718 1.5
+    0 -0.273616114660535 2.3492315519647713 3
+    0 0 0 1
+]
+@test voxel_size(mri) ≈ [0.9, 0.8, 2.5]
+@test sum(Float64, mri.data) == 722 && mri.data[1, 1, 1, 1] == 233
+@test mri.data[6, 5, 4, 1] == -261 && mri.data[3, 2, 2, 1] == 334
+@test mri.header[:series_description] == "T1 oblique" && mri.header[:files] == 4
+@test mri.header[:field_strength] == 3 && mri.header[:te] ≈ 0.03
+@test !any(v -> v isa AbstractString && occursin("Phantom", v), values(mri.header))
+@test import_dicom(d_dcm; series = df.uid[1]).data == mri.data
+# a file: its series
+f_dcm = first(filter(f -> startswith(f, "IM"), readdir(d_dcm)))
+@test size(import_dicom(joinpath(d_dcm, f_dcm)).data, 1) in (6, 3)
+# 3 slices × 2 time points, uint16
+mri = import_dicom(d_dcm; series = 2)
+@test size(mri.data) == (3, 4, 3, 2)
+@test mri.affine ≈ [-2.0 0 0 -10; 0 -2 0 -20; 0 0 3 -5; 0 0 0 1]
+@test sum(Float64, mri.data) == 31316 && mri.data[3, 4, 3, 2] == 363
+@test mri.data[1, 1, 1, 1] == 215 && mri.header[:tr] ≈ 2.0
+@test_throws ArgumentError import_dicom(d_dcm; series = 3)
+@test_throws ArgumentError import_dicom(d_dcm; series = "1.2.3")
+@test_throws ArgumentError import_dicom(joinpath(d_dcm, "README.txt"))
+@test_throws ArgumentError import_dicom(joinpath(tmp, "no_such_dir"))
+@test_throws ArgumentError dicom_series(mktempdir())
+# transfer syntaxes: implicit VR, explicit VR big endian (same as series 1); RLE: not supported
+d_dcm_ts = joinpath(testfiles_path, "mri", "mri-test-dicom-ts")
+mri = import_dicom(d_dcm; series = 1)
+@test import_dicom(d_dcm_ts; series = 11).data == mri.data
+@test import_dicom(d_dcm_ts; series = 12).data == mri.data
+@test import_dicom(d_dcm_ts; series = 12).affine ≈ mri.affine
+@test_throws ArgumentError import_dicom(d_dcm_ts; series = 13)
+# Siemens mosaic: not supported (dcm_qa_ts, BSD-2-Clause)
+@test_throws ArgumentError import_dicom(joinpath(testfiles_path, "mri", "dcm_qa_ts", "1.dcm"))
+# real data (dcm_qa_pdt2, BSD-2-Clause): Siemens PD + T2 (2 echoes) compared with the
+# dcm2niix conversions: the voxel grids must match (signed permutation of the axes and
+# integer shift, as dcm2niix flips the rows) and so must the voxel values
+d_pdt2 = joinpath(testfiles_path, "mri", "dcm_qa_pdt2")
+mri = import_dicom(joinpath(d_pdt2, "In"))
+@test size(mri.data) == (64, 64, 35, 2) && mri.header[:manufacturer] == "SIEMENS"
+for e = 1:2
+    ref = import_nifti(joinpath(d_pdt2, "Ref", "Siemens_pd+t2_tse_sag_ISO_1.8mm_3_e$e.nii"))
+    m = inv(ref.affine) * mri.affine
+    @test m[1:3, 1:3] ≈ round.(m[1:3, 1:3]) atol = 1e-4
+    @test m[1:3, 4] ≈ round.(m[1:3, 4]) atol = 1e-3
+    p = round.(Int, m[1:3, 1:3])
+    t = round.(Int, m[1:3, 4])
+    @test all(CartesianIndices(size(mri.data)[1:3])) do I
+        q = p * ([Tuple(I)...] .- 1) .+ t .+ 1
+        return mri.data[I, e] == ref.data[q..., 1]
+    end
+end
+
 @info "Test: import_edf_annotations()"
 # annotation-only EDF+: one "EDF Annotations" signal, data record duration 0
 function edf_annotations_file(f, recs)

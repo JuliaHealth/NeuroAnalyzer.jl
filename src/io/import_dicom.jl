@@ -1,0 +1,329 @@
+export import_dicom
+export dicom_series
+
+# DICOM tags (group, element)
+const _DCM_TRANSFER_SYNTAX = (0x0002, 0x0010)
+const _DCM_SOP_CLASS = (0x0008, 0x0016)
+const _DCM_IMAGE_TYPE = (0x0008, 0x0008)
+const _DCM_MODALITY = (0x0008, 0x0060)
+const _DCM_MANUFACTURER = (0x0008, 0x0070)
+const _DCM_STUDY_DESCRIPTION = (0x0008, 0x1030)
+const _DCM_SERIES_DESCRIPTION = (0x0008, 0x103e)
+const _DCM_MODEL = (0x0008, 0x1090)
+const _DCM_SLICE_THICKNESS = (0x0018, 0x0050)
+const _DCM_REPETITION_TIME = (0x0018, 0x0080)
+const _DCM_ECHO_TIME = (0x0018, 0x0081)
+const _DCM_ECHO_NUMBER = (0x0018, 0x0086)
+const _DCM_SLICE_SPACING = (0x0018, 0x0088)
+const _DCM_FIELD_STRENGTH = (0x0018, 0x0087)
+const _DCM_PROTOCOL = (0x0018, 0x1030)
+const _DCM_STUDY_UID = (0x0020, 0x000d)
+const _DCM_SERIES_UID = (0x0020, 0x000e)
+const _DCM_SERIES_NUMBER = (0x0020, 0x0011)
+const _DCM_ACQUISITION_NUMBER = (0x0020, 0x0012)
+const _DCM_INSTANCE_NUMBER = (0x0020, 0x0013)
+const _DCM_IPP = (0x0020, 0x0032)
+const _DCM_IOP = (0x0020, 0x0037)
+const _DCM_TEMPORAL_POSITION = (0x0020, 0x0100)
+const _DCM_SAMPLES_PER_PIXEL = (0x0028, 0x0002)
+const _DCM_FRAMES = (0x0028, 0x0008)
+const _DCM_ROWS = (0x0028, 0x0010)
+const _DCM_COLUMNS = (0x0028, 0x0011)
+const _DCM_PIXEL_SPACING = (0x0028, 0x0030)
+const _DCM_RESCALE_INTERCEPT = (0x0028, 0x1052)
+const _DCM_RESCALE_SLOPE = (0x0028, 0x1053)
+const _DCM_PIXEL_DATA = (0x7fe0, 0x0010)
+
+# uncompressed transfer syntaxes (implicit/explicit VR little endian, explicit VR big endian)
+const _DCM_UNCOMPRESSED = ("1.2.840.10008.1.2", "1.2.840.10008.1.2.1", "1.2.840.10008.1.2.2")
+
+# DICOM Part 10 file: "DICM" after the 128-byte preamble
+function _is_dicom(file_name::AbstractString)::Bool
+    filesize(file_name) >= 132 || return false
+    return open(file_name, "r") do io
+        seek(io, 128)
+        return read(io, 4) == b"DICM"
+    end
+end
+
+# DICOM files of a directory (searched recursively), of the directory of a DICOMDIR or a
+# single file
+function _dicom_files(path::AbstractString)::Vector{String}
+    ispath(path) || throw(ArgumentError("$path cannot be loaded."))
+    if isfile(path) && uppercase(basename(path)) != "DICOMDIR"
+        _is_dicom(path) || throw(ArgumentError("$path is not a DICOM file."))
+        return [path]
+    end
+    dir = isdir(path) ? path : dirname(path)
+    files = String[]
+    for (root, _, fs) in walkdir(dir)
+        for f in fs
+            p = joinpath(root, f)
+            uppercase(f) != "DICOMDIR" && _is_dicom(p) && push!(files, p)
+        end
+    end
+    isempty(files) && throw(ArgumentError("No DICOM files found in $dir."))
+    return sort(files)
+end
+
+_dcm_str(d, t) = strip(string(something(get(d, t, nothing), "")))
+_dcm_num(d, t, default) = (v = get(d, t, nothing); isnothing(v) || v isa AbstractString ? default : Float64(first(v)))
+
+# headers (up to group 0x0028: without the pixel data) of the image files; files that
+# cannot be parsed and files without an image are skipped
+function _dicom_headers(files::Vector{String})::Tuple{Vector{String}, Vector{Any}}
+    fs = String[]
+    hs = Any[]
+    for f in files
+        h = try
+            DICOM.dcm_parse(f; max_group = 0x0028)
+        catch
+            continue
+        end
+        haskey(h, _DCM_ROWS) && haskey(h, _DCM_SERIES_UID) || continue
+        push!(fs, f)
+        push!(hs, h)
+    end
+    isempty(fs) && throw(ArgumentError("No DICOM images found."))
+    return fs, hs
+end
+
+"""
+    dicom_series(path)
+
+List the image series of DICOM files.
+
+# Arguments
+
+- `path::String`: directory (searched recursively), `DICOMDIR` file (its directory is searched) or a DICOM file
+
+# Returns
+
+- `DataFrame`: one row per series: `number` (series number), `description`, `modality`, `files`, `rows`, `columns`, `uid` (series instance UID), sorted by series number
+"""
+function dicom_series(path::String)::DataFrame
+    _, hs = _dicom_headers(_dicom_files(path))
+    uids = [_dcm_str(h, _DCM_SERIES_UID) for h in hs]
+    rows = NamedTuple[]
+    for u in unique(uids)
+        h = hs[findfirst(==(u), uids)]
+        push!(
+            rows,
+            (
+                number = Int(_dcm_num(h, _DCM_SERIES_NUMBER, 0)),
+                description = String(_dcm_str(h, _DCM_SERIES_DESCRIPTION)),
+                modality = String(_dcm_str(h, _DCM_MODALITY)),
+                files = count(==(u), uids),
+                rows = Int(h[_DCM_ROWS]),
+                columns = Int(get(h, _DCM_COLUMNS, 0)),
+                uid = String(u),
+            ),
+        )
+    end
+    df = DataFrame(rows)
+    return sort!(df, [:number, :description])
+end
+
+"""
+    import_dicom(path; <keyword arguments>)
+
+Load a DICOM image series (e.g. MRI) and return a `NeuroAnalyzer.MRI` object.
+
+Slices are ordered by their position along the slice normal (`ImagePositionPatient`, `ImageOrientationPatient`), not by the file names or instance numbers; several images at the same position (e.g. echoes, time points of fMRI) are volumes, ordered by `EchoNumbers`, `TemporalPositionIdentifier`, `AcquisitionNumber` and `InstanceNumber`. Pixel values are scaled with the slope and intercept of each image (`RescaleSlope`, `RescaleIntercept`). The DICOM patient coordinates (LPS) are converted to RAS: the affine maps 0-based voxel indices (column, row, slice) to scanner RAS coordinates in mm (frame `:ras`). Patient data (name, ID, birth date) are not copied to the header.
+
+Only uncompressed single-frame images (one image per file, e.g. MR Image Storage) with equally spaced slices are supported; compressed (JPEG, JPEG-LS, JPEG 2000, RLE), multi-frame (enhanced) files and Siemens mosaics can be converted with e.g. `dcm2niix` and loaded with `import_nifti()`.
+
+# Arguments
+
+- `path::String`: directory (searched recursively), `DICOMDIR` file (its directory is searched) or a DICOM file (its series is loaded from its directory)
+- `series::Union{Nothing, Int64, String}=nothing`: series number or series instance UID (see `dicom_series()`); `nothing`: the only series
+
+# Returns
+
+- `NeuroAnalyzer.MRI`
+"""
+function import_dicom(
+    path::String;
+    series::Union{Nothing, Int64, String} = nothing,
+)::NeuroAnalyzer.MRI
+    # a file: its series, from its directory
+    if isfile(path) && uppercase(basename(path)) != "DICOMDIR"
+        _is_dicom(path) || throw(ArgumentError("$path is not a DICOM file."))
+        if isnothing(series)
+            h = try
+                DICOM.dcm_parse(path; max_group = 0x0028)
+            catch err
+                throw(ArgumentError("$path cannot be read: $(sprint(showerror, err))."))
+            end
+            series = String(_dcm_str(h, _DCM_SERIES_UID))
+        end
+        fs, hs = _dicom_headers(_dicom_files(dirname(path)))
+    else
+        fs, hs = _dicom_headers(_dicom_files(path))
+    end
+
+    # select the series
+    uids = [String(_dcm_str(h, _DCM_SERIES_UID)) for h in hs]
+    nums = [Int(_dcm_num(h, _DCM_SERIES_NUMBER, 0)) for h in hs]
+    if isnothing(series)
+        length(unique(uids)) == 1 || throw(
+            ArgumentError(
+                "$(length(unique(uids))) series found, series must be specified: " *
+                "series number or UID (see dicom_series()).",
+            ),
+        )
+        sel = trues(length(uids))
+    elseif series isa String
+        sel = uids .== series
+        any(sel) || throw(ArgumentError("Series $series not found."))
+    else
+        sel = nums .== series
+        any(sel) || throw(ArgumentError("Series $series not found."))
+        length(unique(uids[sel])) == 1 || throw(
+            ArgumentError("Several series have the number $series, use the series UID."),
+        )
+    end
+    fs = fs[sel]
+    hs = hs[sel]
+    h1 = hs[1]
+
+    # geometry: all images of the series must have the same size and orientation
+    for (f, h) in zip(fs, hs)
+        haskey(h, _DCM_IPP) && haskey(h, _DCM_IOP) && haskey(h, _DCM_PIXEL_SPACING) || throw(
+            ArgumentError("$f has no image position, orientation or pixel spacing."),
+        )
+        Int(_dcm_num(h, _DCM_FRAMES, 1)) == 1 ||
+            throw(ArgumentError("Multi-frame DICOM files are not supported ($f)."))
+        occursin("MOSAIC", uppercase(string(get(h, _DCM_IMAGE_TYPE, "")))) && throw(
+            ArgumentError(
+                "Siemens mosaic images are not supported ($f); convert them with e.g. dcm2niix.",
+            ),
+        )
+        Int(_dcm_num(h, _DCM_SAMPLES_PER_PIXEL, 1)) == 1 ||
+            throw(ArgumentError("Color DICOM images are not supported ($f)."))
+        String(_dcm_str(h, _DCM_TRANSFER_SYNTAX)) in _DCM_UNCOMPRESSED || throw(
+            ArgumentError(
+                "Compressed DICOM files are not supported ($f, transfer syntax " *
+                "$(_dcm_str(h, _DCM_TRANSFER_SYNTAX))); convert them with e.g. dcm2niix.",
+            ),
+        )
+        h[_DCM_ROWS] == h1[_DCM_ROWS] && h[_DCM_COLUMNS] == h1[_DCM_COLUMNS] ||
+            throw(ArgumentError("Images of the series have different sizes."))
+        isapprox(Float64.(h[_DCM_IOP]), Float64.(h1[_DCM_IOP]); atol = 1e-4) ||
+            throw(ArgumentError("Images of the series have different orientations."))
+        isapprox(Float64.(h[_DCM_PIXEL_SPACING]), Float64.(h1[_DCM_PIXEL_SPACING]); atol = 1e-4) ||
+            throw(ArgumentError("Images of the series have different pixel spacings."))
+    end
+    iop = Float64.(h1[_DCM_IOP])
+    rdir = iop[1:3]      # direction along a row (increasing column index)
+    cdir = iop[4:6]      # direction along a column (increasing row index)
+    ps = Float64.(h1[_DCM_PIXEL_SPACING])  # row spacing, column spacing
+    normal = LinearAlgebra.cross(rdir, cdir)
+    ipp = [Float64.(h[_DCM_IPP]) for h in hs]
+    dist = [LinearAlgebra.dot(p, normal) for p in ipp]
+
+    # slices: unique positions along the normal (tolerance 0.01 mm); images at the same
+    # position are volumes
+    order = sortperm(dist)
+    pos = Float64[]
+    slice_of = zeros(Int64, length(fs))
+    for i in order
+        if isempty(pos) || dist[i] - pos[end] > 0.01
+            push!(pos, dist[i])
+        end
+        slice_of[i] = length(pos)
+    end
+    nk = length(pos)
+    length(fs) % nk == 0 || throw(
+        ArgumentError("$(length(fs)) images cannot be split into $nk slices of equal number of volumes."),
+    )
+    nv = length(fs) ÷ nk
+    tkey(h) = (
+        _dcm_num(h, _DCM_ECHO_NUMBER, 0.0),
+        _dcm_num(h, _DCM_TEMPORAL_POSITION, 0.0),
+        _dcm_num(h, _DCM_ACQUISITION_NUMBER, 0.0),
+        _dcm_num(h, _DCM_INSTANCE_NUMBER, 0.0),
+    )
+    vol_of = zeros(Int64, length(fs))
+    for k = 1:nk
+        idx = findall(==(k), slice_of)
+        length(idx) == nv || throw(
+            ArgumentError("Slices of the series have different numbers of images (volumes)."),
+        )
+        vol_of[idx[sortperm([tkey(hs[i]) for i in idx])]] = 1:nv
+    end
+
+    # slice step: from the first to the last position (equal spacing required)
+    first_img = findfirst(i -> slice_of[i] == 1 && vol_of[i] == 1, eachindex(fs))
+    last_img = findfirst(i -> slice_of[i] == nk && vol_of[i] == 1, eachindex(fs))
+    if nk > 1
+        gaps = diff(pos)
+        sp = (pos[end] - pos[1]) / (nk - 1)
+        maximum(abs.(gaps .- sp)) <= 0.01 * sp + 1e-3 || throw(
+            ArgumentError(
+                "Slices are not equally spaced (spacing $(round(minimum(gaps); digits = 3))–" *
+                "$(round(maximum(gaps); digits = 3)) mm).",
+            ),
+        )
+        step = (ipp[last_img] - ipp[first_img]) ./ (nk - 1)
+    else
+        sp = _dcm_num(h1, _DCM_SLICE_SPACING, _dcm_num(h1, _DCM_SLICE_THICKNESS, 1.0))
+        step = normal .* sp
+    end
+
+    # affine (LPS → RAS) for voxel (column, row, slice)
+    affine = Matrix{Float64}(LinearAlgebra.I, 4, 4)
+    affine[1:3, 1] = rdir .* ps[2]
+    affine[1:3, 2] = cdir .* ps[1]
+    affine[1:3, 3] = step
+    affine[1:3, 4] = ipp[first_img]
+    affine = LinearAlgebra.Diagonal([-1.0, -1.0, 1.0, 1.0]) * affine
+
+    # voxels: columns × rows × slices × volumes
+    nr = Int(h1[_DCM_ROWS])
+    nc = Int(h1[_DCM_COLUMNS])
+    data = Array{Float32, 4}(undef, nc, nr, nk, nv)
+    dtype = nothing
+    for (i, f) in enumerate(fs)
+        d = try
+            DICOM.dcm_parse(f)
+        catch err
+            throw(ArgumentError("$f cannot be read: $(sprint(showerror, err))."))
+        end
+        px = get(d, _DCM_PIXEL_DATA, nothing)
+        px isa AbstractMatrix{<:Real} && size(px) == (nr, nc) ||
+            throw(ArgumentError("$f: pixel data cannot be read."))
+        dtype = eltype(px)
+        slope = _dcm_num(d, _DCM_RESCALE_SLOPE, 1.0)
+        inter = _dcm_num(d, _DCM_RESCALE_INTERCEPT, 0.0)
+        slope == 0 && (slope = 1.0)
+        @views data[:, :, slice_of[i], vol_of[i]] .= Float32.(permutedims(px) .* slope .+ inter)
+    end
+
+    tr = _dcm_num(h1, _DCM_REPETITION_TIME, NaN)
+    _info(
+        "Imported: series $(Int(_dcm_num(h1, _DCM_SERIES_NUMBER, 0))) " *
+        "\"$(_dcm_str(h1, _DCM_SERIES_DESCRIPTION))\": $nc × $nr × $nk voxels, " *
+        "$nv volume$(nv == 1 ? "" : "s") ($(length(fs)) files)",
+    )
+
+    header = Dict{Symbol, Any}(
+        :file_name => path,
+        :file_type => "DICOM",
+        :data_type => string(dtype),
+        :files => length(fs),
+        :modality => String(_dcm_str(h1, _DCM_MODALITY)),
+        :manufacturer => String(_dcm_str(h1, _DCM_MANUFACTURER)),
+        :model => String(_dcm_str(h1, _DCM_MODEL)),
+        :study_description => String(_dcm_str(h1, _DCM_STUDY_DESCRIPTION)),
+        :series_description => String(_dcm_str(h1, _DCM_SERIES_DESCRIPTION)),
+        :series_number => Int(_dcm_num(h1, _DCM_SERIES_NUMBER, 0)),
+        :series_uid => String(_dcm_str(h1, _DCM_SERIES_UID)),
+        :protocol => String(_dcm_str(h1, _DCM_PROTOCOL)),
+        :field_strength => _dcm_num(h1, _DCM_FIELD_STRENGTH, NaN),
+        :slice_thickness => _dcm_num(h1, _DCM_SLICE_THICKNESS, NaN),
+        :te => _dcm_num(h1, _DCM_ECHO_TIME, NaN) / 1000,
+        :tr => isnan(tr) ? nothing : tr / 1000,
+    )
+    return NeuroAnalyzer.MRI(data, Matrix(affine), :ras, header, String[])
+end
