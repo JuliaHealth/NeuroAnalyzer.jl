@@ -397,6 +397,24 @@ d = NeuroAnalyzer.DIPOLE((0, 0, 1), (1, 1, 1))
 p = plot_dipole3d(d)
 @test p isa GLMakie.Figure
 
+@info "Test: plot_slices()"
+# qform with rotation and qfac = -1, 3 volumes
+mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-qform.nii.gz"))
+v, a = NeuroAnalyzer._mri_ras(mri, 2)
+@test all(>(0), [a[d, d] for d = 1:3]) && sort(collect(size(v))) == [4, 5, 6]
+# every voxel keeps its coordinates and value
+@test all(CartesianIndices(v)) do I
+    ijk = round.(Int, (inv(mri.affine)*a*[[Tuple(I)...] .- 1; 1])[1:3]) .+ 1
+    return v[I] == mri.data[ijk..., 2]
+end
+p = plot_slices(mri; volume = 2, cb = true, title = "qform")
+@test p isa GLMakie.Figure
+p = plot_slices(mri; pos = [1000, 0, 0], crosshair = false, clim = (0, 100))
+@test p isa GLMakie.Figure
+@test_throws ArgumentError plot_slices(mri; volume = 4)
+@test_throws ArgumentError plot_slices(mri; pos = [0, 0])
+@test_throws ArgumentError plot_slices(mri; clim = (1, 0))
+
 @info "Test: plot_eros()"
 eros_data = eros(e10; ch = "Fp1")
 s, f, t = eros_data.s, eros_data.f, eros_data.t
