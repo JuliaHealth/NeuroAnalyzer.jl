@@ -1,7 +1,7 @@
 export plot_locs3d
 
 """
-    plot_locs3d_mesh(locs; <keyword arguments>)
+    plot_locs3d(locs; <keyword arguments>)
 
 3D interactive preview of channel locations with optional brain/head mesh visualization.
 
@@ -181,30 +181,8 @@ function plot_locs3d(
 
     head_labels && _draw_head_labels!(ax; font_size = font_size)
 
-    # mouse events
-    on(events(fig).keyboardbutton) do event
-        if event.action == Keyboard.press
-            new_pov = nothing
-            event.key == Keyboard.home && (new_pov = (20, 45))
-            event.key == Keyboard.r && (new_pov = (10, 10))
-            event.key == Keyboard.l && (new_pov = (10, 190))
-            event.key == Keyboard.f && (new_pov = (10, 100))
-            event.key == Keyboard.b && (new_pov = (10, 280))
-            event.key == Keyboard.t && (new_pov = (90, 270))
-            if event.key == Keyboard.s
-                save_dialog("Pick an image file", nothing, ["*.png"]) do file_name
-                    if file_name != ""
-                        GLMakie.save(file_name, fig.scene)
-                        _info("Image saved as $file_name")
-                    end
-                end
-            end
-            if !isnothing(new_pov)
-                ax.elevation[] = deg2rad(new_pov[1])
-                ax.azimuth[]   = deg2rad(new_pov[2])
-            end
-        end
-    end
+    # keyboard shortcuts: views and saving
+    _view_keys!(fig, ax)
 
     gui && wait(display(fig))
 

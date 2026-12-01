@@ -845,4 +845,36 @@ srf = NeuroAnalyzer.SURFACE(
 @test_throws ArgumentError NeuroAnalyzer.SURFACE([v_srf; NaN 0 0], f_srf)
 @test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, f_srf; frame = :xyz)
 
+@info "Test: scalp_surface()"
+# synthetic head: ellipsoid (semi-axes 30, 25, 20 voxels) with a dark cavity inside and a
+# separate small bright blob; 1.5 mm voxels, x axis flipped (affine determinant < 0)
+g = [(i, j, k) for i = 0:79, j = 0:69, k = 0:59]
+ell = [((i - 40) / 30)^2 + ((j - 35) / 25)^2 + ((k - 30) / 20)^2 <= 1 for (i, j, k) in g]
+cav = [(i - 40)^2 + (j - 35)^2 + (k - 30)^2 <= 8^2 for (i, j, k) in g]
+blob = [(i - 74)^2 + (j - 5)^2 + (k - 5)^2 <= 3^2 for (i, j, k) in g]
+vol = 100.0 .* (ell .& .!cav) .+ 100.0 .* blob
+aff_s = [-1.5 0 0 60; 0 1.5 0 -50; 0 0 1.5 -40; 0 0 0 1]
+mri = NeuroAnalyzer.MRI(vol; affine = aff_s, frame = :ras)
+srf = scalp_surface(mri; step = 1)
+@test srf.frame === :ras && srf.header[:surface] == "scalp" && srf.header[:threshold] ≈ 10
+# one closed surface (no cavity, no blob): every edge in two triangles in opposite
+# directions, Euler characteristic 2
+edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
+@test allunique(edg) && all(e -> (e[2], e[1]) in Set(edg), edg)
+@test size(srf.vertices, 1) - length(edg) ÷ 2 + size(srf.faces, 1) == 2
+# outward normals and the volume of the ellipsoid (mm³)
+sv = sum(eachrow(srf.faces)) do t
+    a, b, c = (srf.vertices[k, :] for k in t)
+    return NeuroAnalyzer.LinearAlgebra.dot(a, NeuroAnalyzer.LinearAlgebra.cross(b, c)) / 6
+end
+@test sv ≈ 4 / 3 * pi * (30 * 25 * 20) * 1.5^3 rtol = 0.05
+# extent along x (mm): 2 × 30 voxels × 1.5 mm
+@test maximum(srf.vertices[:, 1]) - minimum(srf.vertices[:, 1]) ≈ 90 atol = 3
+# coarser grid: fewer triangles, same volume
+srf2 = scalp_surface(mri; step = 2, smooth = 0)
+@test size(srf2.faces, 1) < size(srf.faces, 1) / 2 && srf2.header[:step] == 2
+@test_throws ArgumentError scalp_surface(mri; volume = 2)
+@test_throws ArgumentError scalp_surface(mri; step = 0)
+@test_throws ArgumentError scalp_surface(mri; threshold = 1000)
+
 true

@@ -1,0 +1,133 @@
+export plot_surface
+
+"""
+    plot_surface(srf; <keyword arguments>)
+
+Plot a triangulated surface (e.g. scalp, skull, brain), optionally colored by per-vertex values.
+
+With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button) and keyboard shortcuts: `HOME` (default view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG). Views assume RAS-oriented coordinates (x: right, y: anterior, z: superior).
+
+# Arguments
+
+- `srf::NeuroAnalyzer.SURFACE`: surface
+- `values::Union{Nothing, Symbol}=nothing`: per-vertex values to color the surface (key of `srf.values`); `nothing`: uniform `color`
+- `component::Int64=0`: component of multi-component values (e.g. a vector field); 0: magnitude (norm) of all components
+- `color::Symbol=:peachpuff`: surface color (if `values = nothing`)
+- `cmap::Symbol=:viridis`: color map (if `values` is given)
+- `clim::Union{Nothing, Tuple{Real, Real}}=nothing`: color limits; `nothing`: minimum and maximum of the values
+- `cb::Bool=true`: show colorbar (if `values` is given)
+- `cb_title::String=""`: colorbar title
+- `alpha::Float64=1.0`: opacity (0.0-1.0)
+- `axes::Bool=false`: show axes (coordinates in mm)
+- `cam::Tuple{Real, Real}=(20, 45)`: camera position as (elevation, azimuth) in degrees
+- `title::String=""`: plot title
+- `gui::Bool=true`: if `true`, keep window open and interactive
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_surface(
+    srf::NeuroAnalyzer.SURFACE;
+    values::Union{Nothing, Symbol} = nothing,
+    component::Int64 = 0,
+    color::Symbol = :peachpuff,
+    cmap::Symbol = :viridis,
+    clim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    cb::Bool = true,
+    cb_title::String = "",
+    alpha::Float64 = 1.0,
+    axes::Bool = false,
+    cam::Tuple{Real, Real} = (20, 45),
+    title::String = "",
+    gui::Bool = true,
+)::GLMakie.Figure
+    # validate
+    _in(alpha, (0.0, 1.0), "alpha")
+    isnothing(clim) || clim[1] < clim[2] ||
+        throw(ArgumentError("clim[1] must be < clim[2]."))
+    vals = nothing
+    if !isnothing(values)
+        haskey(srf.values, values) || throw(
+            ArgumentError(
+                "values must be one of: $(join(":" .* string.(sort(collect(keys(srf.values)))), ", ")).",
+            ),
+        )
+        x = srf.values[values]
+        0 <= component <= size(x, 2) ||
+            throw(ArgumentError("component must be in [0, $(size(x, 2))]."))
+        vals = if component > 0
+            x[:, component]
+        elseif size(x, 2) == 1
+            x[:, 1]
+        else
+            [LinearAlgebra.norm(r) for r in eachrow(x)]
+        end
+        isnothing(clim) && (clim = extrema(vals))
+        clim[1] < clim[2] || (clim = (clim[1], clim[1] + 1))
+    end
+
+    # prepare plot
+    GLMakie.activate!(; title = "plot_surface()")
+    fig = GLMakie.Figure(; size = (850, 850))
+    ax = GLMakie.Axis3(
+        fig[1, 1];
+        xlabel = "x [mm]",
+        ylabel = "y [mm]",
+        zlabel = "z [mm]",
+        title = title,
+        aspect = :data,
+        elevation = deg2rad(cam[1]),
+        azimuth = deg2rad(cam[2]),
+    )
+    axes || GLMakie.hidedecorations!(ax)
+    axes || GLMakie.hidespines!(ax)
+
+    if isnothing(vals)
+        GLMakie.mesh!(ax, srf.vertices, srf.faces; color = color, alpha = alpha)
+    else
+        m = GLMakie.mesh!(
+            ax,
+            srf.vertices,
+            srf.faces;
+            color = vals,
+            colormap = cmap,
+            colorrange = clim,
+            alpha = alpha,
+        )
+        cb && GLMakie.Colorbar(fig[1, 2], m; label = cb_title, labelsize = 16)
+    end
+
+    _view_keys!(fig, ax)
+    gui && wait(display(fig))
+
+    return fig
+end
+
+# keyboard shortcuts of the 3D plots: views (RAS-oriented coordinates) and saving
+function _view_keys!(fig::GLMakie.Figure, ax::GLMakie.Axis3)::Nothing
+    on(events(fig).keyboardbutton) do event
+        if event.action == Keyboard.press
+            new_pov = nothing
+            event.key == Keyboard.home && (new_pov = (20, 45))
+            event.key == Keyboard.r && (new_pov = (10, 10))
+            event.key == Keyboard.l && (new_pov = (10, 190))
+            event.key == Keyboard.f && (new_pov = (10, 100))
+            event.key == Keyboard.b && (new_pov = (10, 280))
+            event.key == Keyboard.t && (new_pov = (90, 270))
+            if event.key == Keyboard.s
+                save_dialog("Pick an image file", nothing, ["*.png"]) do file_name
+                    if file_name != ""
+                        GLMakie.save(file_name, fig.scene)
+                        _info("Image saved as $file_name")
+                    end
+                end
+            end
+            if !isnothing(new_pov)
+                ax.elevation[] = deg2rad(new_pov[1])
+                ax.azimuth[]   = deg2rad(new_pov[2])
+            end
+        end
+    end
+    return nothing
+end

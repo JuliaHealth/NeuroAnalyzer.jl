@@ -184,6 +184,8 @@ using HDF5: HDF5
 # NIfTI files are read with NIfTI.jl, imported (not used): it exports voxel_size, which is
 # also a NeuroAnalyzer function (for MRI objects)
 using NIfTI: NIfTI
+# marching cubes (MRI surfaces), imported (not used): its exported names (MC, march) are generic
+using MarchingCubes: MarchingCubes
 
 # functions of Base and of dependencies that NeuroAnalyzer extends with methods
 # (for NEURO objects, etc.) instead of defining functions of the same name, so
@@ -515,6 +517,7 @@ include("utils/view_header.jl")
 include("utils/wavelets.jl")
 include("utils/fwhm.jl")
 include("utils/mri.jl")
+include("utils/scalp_surface.jl")
 include("utils/mri_coordinates.jl")
 
 # io
@@ -772,6 +775,7 @@ include("plots/plot_tf.jl")
 include("plots/plot_dipole2d.jl")
 include("plots/plot_dipole3d.jl")
 include("plots/plot_slices.jl")
+include("plots/plot_surface.jl")
 include("plots/plot_erp.jl")
 include("plots/plot_mep.jl")
 include("plots/plot_phs.jl")

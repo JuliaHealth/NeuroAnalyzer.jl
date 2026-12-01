@@ -415,6 +415,21 @@ p = plot_slices(mri; pos = [1000, 0, 0], crosshair = false, clim = (0, 100))
 @test_throws ArgumentError plot_slices(mri; pos = [0, 0])
 @test_throws ArgumentError plot_slices(mri; clim = (1, 0))
 
+@info "Test: plot_surface()"
+# inner skull mask (binary) → closed surface
+srf = scalp_surface(import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti.nii")))
+c = sum(srf.vertices; dims = 1) ./ size(srf.vertices, 1)
+srf.values[:dist] = sqrt.(sum((srf.vertices .- c) .^ 2; dims = 2))
+srf.values[:vec] = srf.vertices .- c
+@test plot_surface(srf; gui = false) isa GLMakie.Figure
+@test plot_surface(srf; values = :dist, axes = true, title = "x", gui = false) isa GLMakie.Figure
+@test plot_surface(srf; values = :vec, gui = false) isa GLMakie.Figure
+p = plot_surface(srf; values = :vec, component = 3, clim = (-50, 50), alpha = 0.5, gui = false)
+@test p isa GLMakie.Figure
+@test_throws ArgumentError plot_surface(srf; values = :nope, gui = false)
+@test_throws ArgumentError plot_surface(srf; values = :vec, component = 4, gui = false)
+@test_throws ArgumentError plot_surface(srf; alpha = 2.0, gui = false)
+
 @info "Test: plot_eros()"
 eros_data = eros(e10; ch = "Fp1")
 s, f, t = eros_data.s, eros_data.f, eros_data.t
