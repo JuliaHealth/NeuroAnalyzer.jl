@@ -791,12 +791,9 @@ g, gl = NeuroAnalyzer._gradient([i + 2.0 * j for i = 1:3, j = 1:3])
 @test_throws ArgumentError NeuroAnalyzer._gdf_etp([0x01])
 
 # mesh scaling factors
-msh = NeuroAnalyzer.GeometryBasics.Mesh(
-    NeuroAnalyzer.GeometryBasics.Point3f[(1, -2, 0.5), (0, 0.5, -3), (-1.5, 1, 0)],
-    [NeuroAnalyzer.GeometryBasics.TriangleFace(1, 2, 3)],
-)
+msh = NeuroAnalyzer.SURFACE([1 -2 0.5; 0 0.5 -3; -1.5 1 0], [1 2 3])
 @test NeuroAnalyzer._mesh_normalize_xyz(msh) == 3.0
-@test NeuroAnalyzer._mesh_normalize_xy(msh) == 2.0f0
+@test NeuroAnalyzer._mesh_normalize_xy(msh) == 2.0
 
 # confusion matrix print-out
 cm_out = mktemp() do path, io

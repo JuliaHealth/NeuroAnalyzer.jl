@@ -172,6 +172,55 @@ a_am3 = import_amica(e_am; ch = "all", path = d_am3)
 write(joinpath(tmp, "amicaout", "S"), zeros(UInt8, 12))
 @test_throws ArgumentError import_amica(e_am; ch = "all", path = d_am)
 
+@info "Test: import_stl()"
+# binary STL (each triangle with its own vertices): identical vertices are merged into a
+# closed surface with outward normals
+srf = import_stl(joinpath(testfiles_path, "mesh", "head.stl"); unit = :cm, frame = :head)
+@test size(srf.vertices) == (3500, 3) && size(srf.faces) == (6996, 3)
+@test srf.frame === :head && srf.header[:file_type] == "STL (binary)" && isempty(srf.values)
+@test maximum(srf.vertices[:, 3]) - minimum(srf.vertices[:, 3]) ≈ 202.2 atol = 0.1
+# every edge is shared by two triangles, in opposite directions (closed, consistent winding)
+edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
+@test allunique(edg) && all(e -> (e[2], e[1]) in Set(edg), edg)
+# signed volume > 0: normals point outwards
+sv = sum(eachrow(srf.faces)) do t
+    a, b, c = (srf.vertices[k, :] for k in t)
+    return NeuroAnalyzer.LinearAlgebra.dot(a, NeuroAnalyzer.LinearAlgebra.cross(b, c)) / 6
+end
+@test sv > 0
+@test import_stl(joinpath(testfiles_path, "mesh", "head.stl")).vertices ≈ srf.vertices ./ 10
+# ASCII STL: tetrahedron; one triangle with a winding opposite to its normal (reversed), one
+# degenerate triangle (removed)
+f_stl = joinpath(tmp, "tetra.stl")
+open(f_stl, "w") do io
+    println(io, "solid tetra")
+    for (n, tri) in (
+        ((0, 0, -1), ((0, 0, 0), (0, 1, 0), (1, 0, 0))),
+        ((0, -1, 0), ((0, 0, 0), (1, 0, 0), (0, 0, 1))),
+        ((-1, 0, 0), ((0, 0, 0), (0, 1, 0), (0, 0, 1))),   # wrong winding
+        ((1, 1, 1), ((1, 0, 0), (0, 1, 0), (0, 0, 1))),
+        ((0, 0, 1), ((1, 0, 0), (1, 0, 0), (0, 0, 1))),    # degenerate
+    )
+        println(io, "  facet normal $(n[1]) $(n[2]) $(n[3])")
+        println(io, "    outer loop")
+        foreach(v -> println(io, "      vertex $(v[1]) $(v[2]) $(v[3])"), tri)
+        println(io, "    endloop")
+        println(io, "  endfacet")
+    end
+    println(io, "endsolid tetra")
+end
+srf = import_stl(f_stl; unit = :m)
+@test size(srf.vertices) == (4, 3) && size(srf.faces) == (4, 3)
+@test srf.header[:file_type] == "STL (ASCII)" && maximum(srf.vertices) == 1000.0
+edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
+@test allunique(edg) && all(e -> (e[2], e[1]) in Set(edg), edg)
+@test_throws ArgumentError import_stl(joinpath(tmp, "no_such_file.stl"))
+@test_throws ArgumentError import_stl(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+@test_throws ArgumentError import_stl(f_stl; unit = :km)
+@test_throws ArgumentError import_stl(f_stl; frame = :xyz)
+write(joinpath(tmp, "empty.stl"), "solid x\nendsolid x\n")
+@test_throws ArgumentError import_stl(joinpath(tmp, "empty.stl"))
+
 @info "Test: import_edf_annotations()"
 # annotation-only EDF+: one "EDF Annotations" signal, data record duration 0
 function edf_annotations_file(f, recs)

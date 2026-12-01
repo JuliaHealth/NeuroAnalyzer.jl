@@ -146,6 +146,7 @@ const _NA_REQUIRED_PACKAGES = [
     "LinRegOutliers",
     "Logging",
     "MAT",
+    "MeshIO",
     "MLJ",
     "NaturalNeighbours",
     "NPZ",
@@ -552,6 +553,7 @@ include("io/import_npy.jl")
 include("io/import_nwb.jl")
 include("io/import_set.jl")
 include("io/import_snirf.jl")
+include("io/import_stl.jl")
 include("io/import_thymatron.jl")
 include("io/import_xdf.jl")
 include("io/load_locs.jl")

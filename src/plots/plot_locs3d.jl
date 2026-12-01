@@ -49,17 +49,13 @@ function plot_locs3d(
 
     # load meshes
     if mesh_type !== :disabled
+        # no import messages for the built-in meshes
         if mesh_type === :brain
-            msh = FileIO.load(joinpath(res_path, "mesh/brain_hires.stl"))
+            msh = _silent(() -> import_stl(joinpath(res_path, "mesh/brain_hires.stl")))
+            msh.vertices .*= 0.95 / _mesh_normalize_xyz(msh)
         else
-            msh = FileIO.load(joinpath(res_path, "mesh/head.stl"))
-        end
-        if mesh_type === :brain
-            msh.position ./= _mesh_normalize_xyz(msh)
-            msh.position .*= 0.95
-        else
-            msh.position ./= _mesh_normalize_xy(msh)
-            msh.position .*= 1.1
+            msh = _silent(() -> import_stl(joinpath(res_path, "mesh/head.stl")))
+            msh.vertices .*= 1.1 / _mesh_normalize_xy(msh)
         end
     end
 
@@ -121,7 +117,12 @@ function plot_locs3d(
     )
 
     # draw mesh
-    mesh_type !== :disabled && GLMakie.mesh!(msh; alpha = effective_alpha, color = :gray)
+    mesh_type !== :disabled && GLMakie.mesh!(
+        msh.vertices,
+        msh.faces;
+        alpha = effective_alpha,
+        color = :gray,
+    )
 
     ch_n = length(ch)
     cmap = _trace_colors(ch_n; mono = mono)
