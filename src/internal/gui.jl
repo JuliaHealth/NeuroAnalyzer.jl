@@ -83,3 +83,23 @@ function _refresh_ica_can_set(
 
     return nothing
 end
+
+# show a figure (plots with gui = true) in a maximized GLMakie window and wait until it is
+# closed; `screen`: a screen created by the caller (e.g. with its own title)
+function _show_maximized(
+    fig::GLMakie.Figure;
+    screen::Union{Nothing, GLMakie.Screen} = nothing,
+)::Nothing
+    if isnothing(screen)
+        screen = display(fig)
+    else
+        display(screen, fig)
+    end
+    try
+        GLMakie.GLFW.MaximizeWindow(screen.glscreen)
+    catch err
+        _warn("Window could not be maximized: $(sprint(showerror, err))")
+    end
+    wait(screen)
+    return nothing
+end

@@ -5,13 +5,13 @@ export plot_volume
 
 Plot an MRI volume in 3D: three orthogonal slices, maximum intensity projection or volume rendering, optionally restricted to a mask (e.g. the brain) or showing a segmentation (label volume, e.g. FreeSurfer `aseg.mgz`).
 
-The volume is shown in the closest RAS orientation (voxel axes permuted and flipped, no resampling; coordinates in mm are approximate for oblique volumes). With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button), sliders to move the slices (`mode = :slices`) and keyboard shortcuts: `HOME` (default view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
+The volume is shown in the closest RAS orientation (voxel axes permuted and flipped, no resampling; coordinates in mm are approximate for oblique volumes). With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button), sliders to move the slices in the 3D and 2D views and a click in a 2D view to move the crosshair to the clicked point (`mode = :slices`) and keyboard shortcuts: `HOME` (default view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
 
 # Arguments
 
 - `mri::NeuroAnalyzer.MRI`: MRI volume(s)
 - `mode::Symbol=:slices`: plot type:
-    - `:slices`: sagittal, coronal and axial slices through `pos`
+    - `:slices`: sagittal, coronal and axial slices through `pos`, in 3D and in three 2D views (lateral, front, top)
     - `:mip`: maximum intensity projection (brightest voxel along each line of sight)
     - `:volume`: volume rendering (semi-transparent; low intensities and voxels outside `mask` are transparent)
 - `volume::Int64=1`: volume to plot
@@ -131,7 +131,10 @@ function plot_volume(
     # prepare plot
     GLMakie.activate!(; title = "plot_volume()")
     dark = mode !== :slices
-    fig = GLMakie.Figure(; size = (900, 900), backgroundcolor = dark ? :black : :white)
+    fig = GLMakie.Figure(;
+        size = mode === :slices ? (1200, 1100) : (900, 900),
+        backgroundcolor = dark ? :black : :white,
+    )
     ax = GLMakie.Axis3(
         fig[1, 1];
         xlabel = "x [mm] (L → R)",
@@ -162,31 +165,69 @@ function plot_volume(
             si = (sz .+ 1) .÷ 2
         end
         if labels
-            p = GLMakie.volumeslices!(
-                ax, ctr..., vi;
+            vd = vi
+            kw = (
                 colormap = GLMakie.cgrad(colors, length(colors); categorical = true),
                 colorrange = (0.5, length(colors) + 0.5),
-                interpolate = false,
-                bbox_visible = false,
             )
         else
-            vs = copy(v)
-            isnothing(m) || (vs[.!m] .= NaN32)
-            p = GLMakie.volumeslices!(
-                ax, ctr..., vs;
-                colormap = cmap,
-                colorrange = clim,
-                alpha = alpha,
-                nan_color = :transparent,
-                bbox_visible = false,
-            )
+            vd = copy(v)
+            isnothing(m) || (vd[.!m] .= NaN32)
+            kw = (colormap = cmap, colorrange = clim, alpha = alpha, nan_color = :transparent)
         end
-        p.yz_index[] = si[1]
-        p.xz_index[] = si[2]
-        p.xy_index[] = si[3]
+        p = GLMakie.volumeslices!(ax, ctr..., vd; kw..., interpolate = false, bbox_visible = false)
+        # slice indices, shared by the 3D view, the 2D views and the sliders
+        idx = [GLMakie.Observable(si[d]) for d = 1:3]
+        on(i -> (p.yz_index[] = i), idx[1]; update = true)
+        on(i -> (p.xz_index[] = i), idx[2]; update = true)
+        on(i -> (p.xy_index[] = i), idx[3]; update = true)
+        # move the slices to index i along axis d: via the slider (GUI) or directly
+        sliders = Ref{Any}(nothing)
+        function goto!(d::Int64, i::Int64)
+            i = clamp(i, 1, sz[d])
+            isnothing(sliders[]) ? (idx[d][] = i) : GLMakie.set_close_to!(sliders[][d], i)
+            return nothing
+        end
+        # 2D views: lateral (sagittal), front (coronal), top (axial)
+        lbl = ("x [mm] (L → R)", "y [mm] (P → A)", "z [mm] (I → S)")
+        views = (
+            (fig[1, 2], "lateral (sagittal)", 1, 2, 3),
+            (fig[2, 1], "front (coronal)", 2, 1, 3),
+            (fig[2, 2], "top (axial)", 3, 1, 2),
+        )
+        for (gp, vt, d, dx, dy) in views
+            ax2 = GLMakie.Axis(
+                gp;
+                title = vt,
+                xlabel = lbl[dx],
+                ylabel = lbl[dy],
+                aspect = DataAspect(),
+                _AXIS_LOCK_KWARGS...,
+            )
+            _style_axis!(ax2)
+            sl = GLMakie.lift(
+                i -> d == 1 ? vd[i, :, :] : d == 2 ? vd[:, i, :] : vd[:, :, i], idx[d]
+            )
+            GLMakie.heatmap!(ax2, ctr[dx], ctr[dy], sl; kw...)
+            GLMakie.vlines!(ax2, GLMakie.lift(i -> ctr[dx][i], idx[dx]);
+                            color = (:red, 0.6), linewidth = 1)
+            GLMakie.hlines!(ax2, GLMakie.lift(i -> ctr[dy][i], idx[dy]);
+                            color = (:red, 0.6), linewidth = 1)
+            # click: move the crosshair (and the other slices) to the clicked point
+            on(events(ax2).mousebutton) do event
+                if event.button == Mouse.left && event.action == Mouse.press &&
+                   GLMakie.is_mouseinside(ax2.scene)
+                    mp = GLMakie.mouseposition(ax2)
+                    goto!(dx, round(Int, (mp[1] - ctr[dx][1]) / a[dx, dx]) + 1)
+                    goto!(dy, round(Int, (mp[2] - ctr[dy][1]) / a[dy, dy]) + 1)
+                    return Consume(true)
+                end
+                return Consume(false)
+            end
+        end
         if gui
             sg = GLMakie.SliderGrid(
-                fig[2, 1],
+                fig[3, 1:2],
                 (label = "x [mm]", range = 1:sz[1], startvalue = si[1],
                  format = i -> string(round(ctr[1][i]; digits = 1))),
                 (label = "y [mm]", range = 1:sz[2], startvalue = si[2],
@@ -194,9 +235,10 @@ function plot_volume(
                 (label = "z [mm]", range = 1:sz[3], startvalue = si[3],
                  format = i -> string(round(ctr[3][i]; digits = 1))),
             )
-            on(i -> (p.yz_index[] = i), sg.sliders[1].value)
-            on(i -> (p.xz_index[] = i), sg.sliders[2].value)
-            on(i -> (p.xy_index[] = i), sg.sliders[3].value)
+            for d = 1:3
+                on(i -> (idx[d][] = i), sg.sliders[d].value)
+            end
+            sliders[] = sg.sliders
         end
     elseif labels
         p = GLMakie.volume!(
@@ -232,7 +274,7 @@ function plot_volume(
     end
     if cb && !labels
         GLMakie.Colorbar(
-            fig[1, 2];
+            mode === :slices ? fig[1:2, 3] : fig[1, 2];
             colormap = cmap,
             limits = clim,
             labelsize = 16,
@@ -241,7 +283,7 @@ function plot_volume(
     end
 
     _view_keys!(fig, ax)
-    gui && wait(display(fig))
+    gui && _show_maximized(fig)
 
     return fig
 end

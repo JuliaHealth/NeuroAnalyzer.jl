@@ -99,7 +99,7 @@ function plot_surface(
     end
 
     _view_keys!(fig, ax)
-    gui && wait(display(fig))
+    gui && _show_maximized(fig)
 
     return fig
 end

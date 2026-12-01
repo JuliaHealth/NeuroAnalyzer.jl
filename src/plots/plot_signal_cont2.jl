@@ -397,9 +397,7 @@ function plot_cont(
         colsize!(fig.layout, 2, GLMakie.Fixed(20))
         rowsize!(fig.layout, 2, GLMakie.Fixed(20))
 
-        screen = display(fig)
-        GLMakie.GLFW.MaximizeWindow(screen.glscreen)
-        wait(screen)
+        _show_maximized(fig)
     end
 
     return fig

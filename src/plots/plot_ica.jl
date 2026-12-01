@@ -514,9 +514,7 @@ function plot_ica(
     screen = GLMakie.Screen(; title = "NeuroAnalyzer: plot_ica()")
     on(_ -> close(screen), pv.ctl[:apply].clicks)
     on(_ -> close(screen), pv.ctl[:close].clicks)
-    display(screen, pv.fig)
-    GLMakie.GLFW.MaximizeWindow(screen.glscreen)
-    wait(screen)
+    _show_maximized(pv.fig; screen = screen)
 
     return pv.applied[] ? findall(pv.marked[]) : Int64[]
 end

@@ -184,7 +184,7 @@ function plot_locs3d(
     # keyboard shortcuts: views and saving
     _view_keys!(fig, ax)
 
-    gui && wait(display(fig))
+    gui && _show_maximized(fig)
 
     return fig
 end

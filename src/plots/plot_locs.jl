@@ -490,7 +490,7 @@ function plot_locs(
                 end
             end
         end
-        wait(display(fig))
+        _show_maximized(fig)
     end
 
     return fig
@@ -714,7 +714,7 @@ function _plot_locs_nirs_obj(
         mono        = mono,
         plane       = plane,
     )
-    gui && wait(display(fig))
+    gui && _show_maximized(fig)
 
     return fig
 end

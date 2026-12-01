@@ -578,9 +578,7 @@ function _edit_locs_gui(obj::NeuroAnalyzer.NEURO)::Union{Nothing, NeuroAnalyzer.
     screen = GLMakie.Screen(; title = "NeuroAnalyzer: edit_locs()")
     on(_ -> close(screen), ed.ctl[:apply].clicks)
     on(_ -> close(screen), ed.ctl[:cancel].clicks)
-    display(screen, ed.fig)
-    GLMakie.GLFW.MaximizeWindow(screen.glscreen)
-    wait(screen)
+    _show_maximized(ed.fig; screen = screen)
     ed.applied[] || return nothing
     _history!(
         ed.obj,

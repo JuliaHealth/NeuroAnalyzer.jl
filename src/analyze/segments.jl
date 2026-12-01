@@ -344,7 +344,7 @@ function seg_select(
         end
     end
 
-    wait(display(p))
+    _show_maximized(p)
 
     if length(points[]) == 0
         return nothing

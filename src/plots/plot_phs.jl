@@ -537,9 +537,7 @@ function plot_phs_topo(
             end
         end
 
-        screen = display(fig)
-        GLMakie.GLFW.MaximizeWindow(screen.glscreen)
-        wait(screen)
+        _show_maximized(fig)
     end
 
     return fig

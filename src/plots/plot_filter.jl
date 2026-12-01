@@ -447,7 +447,7 @@ function plot_filter(;
                 row += 1
             end
 
-            wait(display(fig))
+            _show_maximized(fig)
             return flt[]
         else
             return fig
