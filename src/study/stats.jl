@@ -79,7 +79,11 @@ function study_stats(
     within || factor in propertynames(d) ||
         throw(ArgumentError("Design table has no column $factor."))
     if !within && !isnothing(group)
-        throw(ArgumentError("group selects subjects of within-subject factors; use levels for $factor."))
+        throw(
+            ArgumentError(
+                "group selects subjects of within-subject factors; use levels for $factor.",
+            ),
+        )
     end
 
     # one condition: between-subject factors and sessions
@@ -97,14 +101,21 @@ function study_stats(
 
     if factor === :condition
         !isnothing(condition) &&
-            throw(ArgumentError("condition is not used with factor = :condition (see levels)."))
+            throw(
+                ArgumentError(
+                    "condition is not used with factor = :condition (see levels).",
+                ),
+            )
         lv = isnothing(levels) ? m.conditions : levels
         ci = _study_conditions(m, lv)
         sel = isnothing(group) ? trues(DataFrames.nrow(d)) : d.group .== group
         any(sel) || throw(ArgumentError("No recordings of group $(repr(group))."))
         # subjects × conditions × points
-        Y = cat([reshape(_study_subject_avg(selectdim(X, 2, c), d, sel, false),
-                         :, 1, rest...) for c in ci]...; dims = 2)
+        Y = cat(
+            [
+                reshape(_study_subject_avg(selectdim(X, 2, c), d, sel, false),
+                    :, 1, rest...) for c in ci
+            ]...; dims = 2)
         n = [size(Y, 1)]
     elseif factor === :session
         c = _one_condition()
@@ -115,7 +126,7 @@ function study_stats(
         Y = fill(NaN, length(subj), length(lv), rest...)
         for (k, s) in enumerate(subj), (l, ses) in enumerate(lv)
             r = findfirst(i -> sel[i] && d.subject[i] == s && d.session[i] == ses,
-                          1:DataFrames.nrow(d))
+                1:DataFrames.nrow(d))
             isnothing(r) && continue
             selectdim(selectdim(Y, 1, k), 1, l) .= selectdim(selectdim(X, 1, r), 1, c)
         end
@@ -130,17 +141,23 @@ function study_stats(
         # a subject must belong to one level
         for s in unique(d.subject)
             length(unique(col[d.subject .== s])) == 1 || throw(
-                ArgumentError("Subject $s has several levels of $factor (a within-subject factor?)."),
+                ArgumentError(
+                    "Subject $s has several levels of $factor (a within-subject factor?).",
+                ),
             )
         end
         G = [_study_subject_avg(selectdim(X, 2, c), d, col .== l, false) for l in lv]
         n = [size(g, 1) for g in G]
     end
-    length(lv) >= 2 || throw(ArgumentError("At least 2 levels are needed (levels: $(join(repr.(lv), ", ")))."))
+    length(lv) >= 2 || throw(
+        ArgumentError("At least 2 levels are needed (levels: $(join(repr.(lv), ", ")))."),
+    )
     if within
         # subjects with data of all levels
-        ok = [all(l -> !all(isnan, selectdim(selectdim(Y, 1, k), 1, l)), axes(Y, 2))
-              for k in axes(Y, 1)]
+        ok = [
+            all(l -> !all(isnan, selectdim(selectdim(Y, 1, k), 1, l)), axes(Y, 2))
+            for k in axes(Y, 1)
+        ]
         nd = count(.!ok)
         nd > 0 && _info("$nd subject(s) without data of all levels left out.")
         Y = Y[ok, ntuple(_ -> Colon(), ndims(Y) - 1)...]
@@ -150,27 +167,36 @@ function study_stats(
         )
     else
         all(>=(1), n) && sum(n) > length(n) ||
-            throw(ArgumentError("Not enough subjects (subjects per level: $(join(n, ", ")))."))
+            throw(
+                ArgumentError(
+                    "Not enough subjects (subjects per level: $(join(n, ", "))).",
+                ),
+            )
     end
-    test = within ? (length(lv) == 2 ? :ttest_paired : :anova_rm) :
-           (length(lv) == 2 ? :ttest : :anova)
+    test =
+        within ? (length(lv) == 2 ? :ttest_paired : :anova_rm) :
+        (length(lv) == 2 ? :ttest : :anova)
     test in (:anova, :anova_rm) && tail !== :both &&
         throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
 
     if correction === :cluster
         r = if test === :ttest
-            cluster_perm(G[1], G[2]; tail = tail, nperm = nperm, cluster_alpha = cluster_alpha,
-                         alpha = alpha, ch_adj = ch_adj, rng = rng)
+            cluster_perm(G[1], G[2]; tail = tail, nperm = nperm,
+                cluster_alpha = cluster_alpha,
+                alpha = alpha, ch_adj = ch_adj, rng = rng)
         elseif test === :ttest_paired
-            cluster_perm(selectdim(Y, 2, 1), selectdim(Y, 2, 2); paired = true, tail = tail,
-                         nperm = nperm, cluster_alpha = cluster_alpha, alpha = alpha,
-                         ch_adj = ch_adj, rng = rng)
+            cluster_perm(selectdim(Y, 2, 1), selectdim(Y, 2, 2); paired = true,
+                tail = tail,
+                nperm = nperm, cluster_alpha = cluster_alpha, alpha = alpha,
+                ch_adj = ch_adj, rng = rng)
         elseif test === :anova
-            cluster_perm(G...; test = :anova, nperm = nperm, cluster_alpha = cluster_alpha,
-                         alpha = alpha, ch_adj = ch_adj, rng = rng)
+            cluster_perm(G...; test = :anova, nperm = nperm,
+                cluster_alpha = cluster_alpha,
+                alpha = alpha, ch_adj = ch_adj, rng = rng)
         else
-            cluster_perm(Y; test = :anova_rm, nperm = nperm, cluster_alpha = cluster_alpha,
-                         alpha = alpha, ch_adj = ch_adj, rng = rng)
+            cluster_perm(Y; test = :anova_rm, nperm = nperm,
+                cluster_alpha = cluster_alpha,
+                alpha = alpha, ch_adj = ch_adj, rng = rng)
         end
         stat, p, p_adj, mask = r.stat, r.p, r.p_cluster, r.mask
         clusters, cluster_id = r.clusters, r.cluster_id
@@ -190,7 +216,7 @@ function study_stats(
         p_adj = correction === :none ? copy(p) : p_adjust(p; method = correction)
         mask = .!isnan.(p_adj) .& (p_adj .< alpha)
         clusters = DataFrame(:id => Int64[], :sign => Int64[], :mass => Float64[],
-                             :size => Int64[], :p => Float64[])
+            :size => Int64[], :p => Float64[])
         cluster_id = zeros(Int64, size(stat))
         null, threshold = Float64[], NaN
     end
@@ -237,10 +263,17 @@ Table of the clusters of a cluster-based permutation test of a study measure (`s
     - `peak`: statistic of largest magnitude in the cluster, `peak_channel` and `peak_t` (`:erp`, `:tf`) and/or `peak_f` (`:psd`, `:tf`): its point
 """
 function cluster_summary(st::NamedTuple)::DataFrame
-    all(k -> haskey(st, k), (:kind, :clusters, :cluster_id, :stat, :mask, :labels, :correction)) ||
+    all(
+        k -> haskey(st, k),
+        (:kind, :clusters, :cluster_id, :stat, :mask, :labels, :correction),
+    ) ||
         throw(ArgumentError("st must be a result of study_stats()."))
     st.correction === :cluster ||
-        throw(ArgumentError("st must be a result of study_stats() with correction = :cluster."))
+        throw(
+            ArgumentError(
+                "st must be a result of study_stats() with correction = :cluster.",
+            ),
+        )
     has_t = st.kind in (:erp, :tf)
     has_f = st.kind in (:psd, :tf)
     df = DataFrame(

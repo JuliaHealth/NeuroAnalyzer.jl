@@ -31,10 +31,15 @@ function plot_hb(
     rec = obj.header.recording
     all_pairs = [
         p for p in _nirs_pairs(obj) if
-        !isempty(_nirs_pair_ch(obj, p, "nirs_hbo")) || !isempty(_nirs_pair_ch(obj, p, "nirs_hbr"))
+        !isempty(_nirs_pair_ch(obj, p, "nirs_hbo")) ||
+            !isempty(_nirs_pair_ch(obj, p, "nirs_hbr"))
     ]
     isempty(all_pairs) &&
-        throw(ArgumentError("OBJ does not contain concentration channels, use od2conc() first."))
+        throw(
+            ArgumentError(
+                "OBJ does not contain concentration channels, use od2conc() first.",
+            ),
+        )
     sel = if isnothing(pair)
         all_pairs
     else
@@ -85,19 +90,19 @@ function plot_hb(
                 m2 = r[:start] + max(r[:length], 0)
                 (m2 < t[1] || m1 > t[end]) && continue
                 GLMakie.vspan!(ax, max(m1, t[1]), min(max(m2, m1 + 1 / sr(obj)), t[end]);
-                               color = (:gray, 0.2))
+                    color = (:gray, 0.2))
             end
         end
         nepochs(obj) > 1 && GLMakie.vlines!(ax, 0; color = :gray, linestyle = :dash)
         GLMakie.hlines!(ax, 0; color = :black, linewidth = 0.5)
 
         for (type, col, lbl) in (("nirs_hbo", :red, "HbO"), ("nirs_hbr", :blue, "HbR"),
-                                 ("nirs_hbt", :green, "HbT"))
+            ("nirs_hbt", :green, "HbT"))
             (type == "nirs_hbt" && !hbt) && continue
             c = _nirs_pair_ch(obj, p, type)
             isempty(c) && continue
             GLMakie.lines!(ax, t, obj.data[c[1], i1:i2, ep]; color = col, linewidth = 1.5,
-                           label = lbl)
+                label = lbl)
         end
         idx == 1 && GLMakie.Legend(fig[1, 2], ax; framevisible = false)
     end

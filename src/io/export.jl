@@ -94,13 +94,17 @@ function export_recording(
         isnothing(f) && throw(
             ArgumentError(
                 "Cannot determine export format from extension \"$ext\"; supported: " *
-                join(sort(collect(keys(_EXPORT_EXT_FORMAT))), ", ") * " (or use format).",
+                join(sort(collect(keys(_EXPORT_EXT_FORMAT))), ", ") *
+                " (or use format).",
             ),
         )
         f
     else
         format in _EXPORT_FORMATS || throw(
-            ArgumentError("format must be one of: " * join(":" .* string.(_EXPORT_FORMATS), ", ") * "."),
+            ArgumentError(
+                "format must be one of: " *
+                join(":" .* string.(_EXPORT_FORMATS), ", ") * ".",
+            ),
         )
         format
     end
@@ -126,13 +130,16 @@ function export_recording(
         base = replace(file_name, r"\.csv$"i => "")
         written = [file_name]
         for (k, sfx) in _CSV_SIDECARS
-            get(kwargs, k, false) === true && isfile(base * sfx) && push!(written, base * sfx)
+            get(kwargs, k, false) === true && isfile(base * sfx) &&
+                push!(written, base * sfx)
         end
         return written
     else
         bad = setdiff(keys(kwargs), (:compress,))
         isempty(bad) || throw(
-            ArgumentError("save_neuro() does not accept: " * join(string.(bad), ", ") * "."),
+            ArgumentError(
+                "save_neuro() does not accept: " * join(string.(bad), ", ") * ".",
+            ),
         )
         save_neuro(obj; file_name = file_name, overwrite = overwrite, kwargs...)
         return [file_name]

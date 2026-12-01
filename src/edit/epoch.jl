@@ -102,9 +102,10 @@ function epoch!(
     by_marker = !(marker_value isa String && marker_value == "")
     marker_value isa Vector && isempty(marker_value) &&
         throw(ArgumentError("marker_value must not be an empty list."))
-    overlap == 0 || (!by_marker && !isnothing(ep_len)) || throw(
-        ArgumentError("overlap can only be used for fixed-length epoching (ep_len)."),
-    )
+    overlap == 0 || (!by_marker && !isnothing(ep_len)) ||
+        throw(
+            ArgumentError("overlap can only be used for fixed-length epoching (ep_len)."),
+        )
     overlap == 0 || overlap < ep_len ||
         throw(ArgumentError("overlap must be < ep_len."))
 
@@ -114,12 +115,12 @@ function epoch!(
 
     # epoch metadata of the continuous signal: onset of its first sample in the original
     # recording and its source
-    ep_tbl   = _epochs_table(obj)
+    ep_tbl = _epochs_table(obj)
     # markers of the continuous signal (bad segments are checked against them)
-    mrk0     = copy(obj.markers)
-    onset0   = ep_tbl[1, :onset]
-    source   = ep_tbl[1, :source]
-    fs       = sr(obj)
+    mrk0   = copy(obj.markers)
+    onset0 = ep_tbl[1, :onset]
+    source = ep_tbl[1, :source]
+    fs     = sr(obj)
 
     if by_marker
         # marker-based epoching
@@ -158,8 +159,8 @@ function epoch!(
         mrk_smp = t2s.(mrk_start, fs)
         epochs, obj.markers = _make_epochs_bymarkers(
             obj.data;
-            marker  = "",
-            markers = deepcopy(obj.markers),
+            marker       = "",
+            markers      = deepcopy(obj.markers),
             marker_start = mrk_smp,
             offset       = t2n(offset, fs),
             ep_len       = t2n(ep_len, fs),
@@ -168,7 +169,8 @@ function epoch!(
         # first samples of the epochs kept by _make_epochs_bymarkers (epochs that fall,
         # even partially, outside the signal are dropped)
         ep_starts = mrk_smp .- t2n(offset, fs)
-        ep_keep = (ep_starts .>= 1) .& (ep_starts .+ t2n(ep_len, fs) .- 1 .<= signal_len(obj))
+        ep_keep =
+            (ep_starts .>= 1) .& (ep_starts .+ t2n(ep_len, fs) .- 1 .<= signal_len(obj))
         ep_starts = ep_starts[ep_keep]
         ep_cond = mrk_cond[mrk_idx][ep_keep]
 
@@ -196,7 +198,9 @@ function epoch!(
             )
         else
             ovl_n < ep_n_smp || throw(
-                ArgumentError("overlap must be < ep_len ($(ep_n_smp) samples after rounding)."),
+                ArgumentError(
+                    "overlap must be < ep_len ($(ep_n_smp) samples after rounding).",
+                ),
             )
             # windows start every (ep_len - overlap) samples; trailing samples that do not
             # fill a complete window are dropped
@@ -227,7 +231,21 @@ function epoch!(
     obj.time_pts, obj.epoch_time = _get_t(obj)
     obj.epoch_time .-= offset
 
-    _history!(obj, "epoch", (; marker_value, marker_type, offset, ep_len, overlap, condition, exclude_bad_segments, reject, flat))
+    _history!(
+        obj,
+        "epoch",
+        (;
+            marker_value,
+            marker_type,
+            offset,
+            ep_len,
+            overlap,
+            condition,
+            exclude_bad_segments,
+            reject,
+            flat,
+        ),
+    )
     # epochs skipped below are part of this call (not recorded as delete_epoch())
     n0 = length(obj.history)
 
@@ -251,7 +269,9 @@ function epoch!(
         drop = sort(unique(drop))
         rej = setdiff(unique(rej), drop)
         obj.epochs[rej, :reject] .= true
-        !isempty(rej) && _info("$(length(rej)) epoch(s) with bad segments of some channels marked as rejected")
+        !isempty(rej) && _info(
+            "$(length(rej)) epoch(s) with bad segments of some channels marked as rejected",
+        )
         if !isempty(drop)
             length(drop) < nepochs(obj) ||
                 throw(ArgumentError("All epochs overlap bad segments."))
@@ -315,7 +335,6 @@ Shift the epoch time axis by `ts` seconds in-place.
 - `Nothing`
 """
 function epoch_ts!(obj::NeuroAnalyzer.NEURO; ts::Real)::Nothing
-
     obj.epoch_time .+= ts
     _history!(obj, "epoch_ts", (; ts))
 

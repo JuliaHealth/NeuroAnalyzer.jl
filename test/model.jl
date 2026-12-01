@@ -114,7 +114,8 @@ c[:type].i_selected[] = 2
 c[:save].clicks[] += 1
 @test occursin("voice", read(f, String))
 c[:save].clicks[] += 1
-@test occursin("whisper", read(f, String)) && occursin("\"AVH language\",NA", read(f, String))
+@test occursin("whisper", read(f, String)) &&
+      occursin("\"AVH language\",NA", read(f, String))
 # taps: the last press has no release (still pressed at the end) and is dropped
 n_taps, t_ms, d_ms = NeuroAnalyzer._ftt_taps([0.1, 0.5, 0.9], [0.2, 0.65])
 @test n_taps == 2 && t_ms ≈ [100.0, 500.0] && d_ms ≈ [100.0, 150.0]

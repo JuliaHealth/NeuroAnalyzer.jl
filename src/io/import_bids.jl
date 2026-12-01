@@ -74,7 +74,11 @@ Sidecar files of a BIDS data file, by the inheritance principle: files named `<e
 
 - `Vector{String}`: from the least to the most specific (the dataset root first, the folder of the data file last; within a folder, fewer entities first)
 """
-function _bids_sidecars(file_name::AbstractString, suffix::String, ext::String)::Vector{String}
+function _bids_sidecars(
+    file_name::AbstractString,
+    suffix::String,
+    ext::String,
+)::Vector{String}
     ent = _bids_entities(file_name)
     root = _bids_root(file_name)
     dirs = String[]
@@ -187,7 +191,8 @@ function import_bids(
         rec[:line_frequency] = js["PowerLineFrequency"]
     end
     for k in ("EEGReference", "iEEGReference")
-        if haskey(js, k) && js[k] isa AbstractString && js[k] != "n/a" && haskey(rec, :reference)
+        if haskey(js, k) && js[k] isa AbstractString && js[k] != "n/a" &&
+           haskey(rec, :reference)
             rec[:reference] = js[k]
         end
     end
@@ -239,14 +244,19 @@ function import_bids(
     end
 
     # optodes.tsv
-    f = optodes && datatype(obj) == "nirs" ? _bids_sidecar(file_name, "optodes", ".tsv") : nothing
+    f =
+        optodes && datatype(obj) == "nirs" ? _bids_sidecar(file_name, "optodes", ".tsv") :
+        nothing
     if !isnothing(f)
         ot = _bids_tsv(f)
         has(c) = all(x -> x in names(ot), c)
-        if "name" in names(ot) && (has(("x", "y", "z")) || has(("template_x", "template_y", "template_z")))
+        if "name" in names(ot) &&
+           (has(("x", "y", "z")) || has(("template_x", "template_y", "template_z")))
             _bids_optodes!(obj, ot, _bids_coordsystem(file_name))
         else
-            _warn("$f has no name and x, y, z (or template_x, template_y, template_z) columns: optode positions are not imported.")
+            _warn(
+                "$f has no name and x, y, z (or template_x, template_y, template_z) columns: optode positions are not imported.",
+            )
         end
     end
 
@@ -309,27 +319,40 @@ function _bids_optodes!(obj::NeuroAnalyzer.NEURO, ot::DataFrame, cs::Dict)::Noth
     # rows of the optodes: by name, otherwise by the order of the sources and detectors
     row = [findfirst(==(lowercase(l)), lowercase.(nm)) for l in ol]
     if all(isnothing, row)
-        typ = "type" in cols ? [lowercase(string(coalesce(t, ""))) for t in ot.type] : fill("", n)
+        typ =
+            "type" in cols ? [lowercase(string(coalesce(t, ""))) for t in ot.type] :
+            fill("", n)
         rs = findall(==("source"), typ)
         rd = findall(==("detector"), typ)
         if isempty(rs) && isempty(rd)
-            _warn("No optode of optodes.tsv matches the optodes of the recording: optode positions are not imported.")
+            _warn(
+                "No optode of optodes.tsv matches the optodes of the recording: optode positions are not imported.",
+            )
             return nothing
         end
-        _info("Optode names of optodes.tsv do not match the recording: optodes are matched by their order.")
+        _info(
+            "Optode names of optodes.tsv do not match the recording: optodes are matched by their order.",
+        )
         row = Union{Nothing, Int64}[
             l in src ? get(rs, findfirst(==(l), src), nothing) :
             l in det ? get(rd, findfirst(==(l), det), nothing) : nothing for l in ol
         ]
     else
         um = Base.filter(x -> !(lowercase(x) in lowercase.(ol)), nm)
-        isempty(um) || _info("Optode$(_pl(um)) of optodes.tsv not in the recording: $(join(um, ", ")).")
+        isempty(um) || _info(
+            "Optode$(_pl(um)) of optodes.tsv not in the recording: $(join(um, ", ")).",
+        )
     end
     P = [isnothing(r) ? nothing : pos(r) for r in row]
     ok = .!isnothing.(P)
-    any(ok) || (_warn("optodes.tsv has no positions of the optodes of the recording."); return nothing)
+    any(ok) || (
+        _warn("optodes.tsv has no positions of the optodes of the recording.");
+        return nothing
+    )
     count(ok) < length(ol) &&
-        _warn("Positions of $(length(ol) - count(ok)) optode(s) are not in optodes.tsv: their positions are kept.")
+        _warn(
+            "Positions of $(length(ol) - count(ok)) optode(s) are not in optodes.tsv: their positions are kept.",
+        )
 
     x = [p[1] for p in P[ok]]
     y = [p[2] for p in P[ok]]
@@ -339,9 +362,10 @@ function _bids_optodes!(obj::NeuroAnalyzer.NEURO, ot::DataFrame, cs::Dict)::Noth
         p = P[ok][j]
         k = findfirst(==(l), locs.label)
         if isnothing(k)
-            push!(locs, (label = l, loc_radius = 0.0, loc_theta = 0.0, loc_x = x[j], loc_y = y[j],
-                         loc_z = p[3], loc_radius_sph = 0.0, loc_theta_sph = 0.0,
-                         loc_phi_sph = 0.0); cols = :subset)
+            push!(locs,
+                (label = l, loc_radius = 0.0, loc_theta = 0.0, loc_x = x[j], loc_y = y[j],
+                    loc_z = p[3], loc_radius_sph = 0.0, loc_theta_sph = 0.0,
+                    loc_phi_sph = 0.0); cols = :subset)
         else
             locs[k, :loc_x], locs[k, :loc_y], locs[k, :loc_z] = x[j], y[j], p[3]
         end
@@ -399,9 +423,13 @@ function _bids_apply_channels!(
             v = num(ct[i, :notch])
             if isnothing(v) && ct[i, :notch] isa AbstractString
                 # list of frequencies, e.g. "[50, 100]"
-                v = Float64[parse(Float64, m.match) for m in eachmatch(r"[0-9]*\.?[0-9]+", ct[i, :notch])]
+                v = Float64[
+                    parse(Float64, m.match) for
+                    m in eachmatch(r"[0-9]*\.?[0-9]+", ct[i, :notch])
+                ]
             end
-            !isnothing(v) && (rec[:notch][k] = Base.filter(x -> 0 < x < nyq, Float64.(vcat(v))))
+            !isnothing(v) &&
+                (rec[:notch][k] = Base.filter(x -> 0 < x < nyq, Float64.(vcat(v))))
         end
     end
     types && (rec[:channel_order] = _sort_channels(rec[:channel_type]))
@@ -419,8 +447,10 @@ function _bids_locs(
     for k in ("EEGCoordinateSystem", "iEEGCoordinateSystem")
         haskey(cs, k) && (sys = string(cs[k]))
     end
-    ok = [!ismissing(el[i, :x]) && !ismissing(el[i, :y]) && !ismissing(el[i, :z]) for
-          i = 1:DataFrames.nrow(el)]
+    ok = [
+        !ismissing(el[i, :x]) && !ismissing(el[i, :y]) && !ismissing(el[i, :z]) for
+        i = 1:DataFrames.nrow(el)
+    ]
     val(v) = v isa Real ? Float64(v) : parse(Float64, string(v))
     x = [val(v) for v in el.x[ok]]
     y = [val(v) for v in el.y[ok]]
@@ -509,7 +539,7 @@ function bids_files(
     )
     sel(v) = isnothing(v) ? nothing : v isa String ? [v] : v
     for (c, v) in ((:subject, subject), (:session, session), (:task, task), (:run, run),
-                   (:modality, modality))
+        (:modality, modality))
         isnothing(v) && continue
         df = df[in(sel(v)).(df[!, c]), :]
     end

@@ -42,11 +42,17 @@ p = plot_erp(e10_erp; ch = "Fp1", gui = false)
 @test p isa GLMakie.Figure
 # the time axis is in milliseconds
 @test NeuroAnalyzer._main_axis(p).xlabel[] == "Time [ms]"
-@test maximum(first.(only(filter(x -> x isa Lines, NeuroAnalyzer._main_axis(p).scene.plots))[1][])) ≈
+@test maximum(
+    first.(only(filter(x -> x isa Lines, NeuroAnalyzer._main_axis(p).scene.plots))[1][]),
+) ≈
       1000 * e10_erp.epoch_time[end]
 p = plot_erp(e10_erp; ch = "Fp1", tm = 200, peaks = false, gui = false)
-@test only(only(filter(x -> x isa VLines && x.linewidth[] == 0.5,
-                        NeuroAnalyzer._main_axis(p).scene.plots))[1][]) ≈ 200 atol = 1000 / sr(e10_erp)
+@test only(
+    only(
+        filter(x -> x isa VLines && x.linewidth[] == 0.5,
+            NeuroAnalyzer._main_axis(p).scene.plots),
+    )[1][],
+) ≈ 200 atol = 1000 / sr(e10_erp)
 p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], avg = true, gui = false)
 @test p isa GLMakie.Figure
 p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], avg = false, gui = false)
@@ -59,7 +65,7 @@ p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], ci95 = true, ci_over = :epochs, gui =
 @test p isa GLMakie.Figure
 @test_throws ArgumentError plot_erp(e10_erp; ch = "Fp1", ci_over = :x, gui = false)
 @test_throws ArgumentError plot_erp(extract_epoch(e10_erp; ep = 1); ch = "Fp1", ci95 = true,
-                                    gui = false)
+    gui = false)
 p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], type = :stack, gui = false)
 @test p isa GLMakie.Figure
 p = plot_erp(e10_erp; ch = "Fp1", type = :stack, gui = false)
@@ -308,7 +314,14 @@ p = plot_xac(xc[1, :, 1], lags)
 @info "Test: plot_acf()"
 p = plot_acf(e10; ch = ["Fz", "O2"], xlim = 0.2)
 @test p isa GLMakie.Figure
-p = plot_acf(e10; ch = "eeg", ep = 1:3, markers = [:acw50, :acwe, :acw0], mono = true, leg = false)
+p = plot_acf(
+    e10;
+    ch = "eeg",
+    ep = 1:3,
+    markers = [:acw50, :acwe, :acw0],
+    mono = true,
+    leg = false,
+)
 @test p isa GLMakie.Figure
 p = plot_acf(e10; ch = "Fz", markers = Symbol[])
 @test p isa GLMakie.Figure
@@ -520,7 +533,9 @@ mep = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.m"))
 p = plot_mep(mep; ch = "MEP1")
 # the time axis is in milliseconds
 @test NeuroAnalyzer._main_axis(p).xlabel[] == "Time [ms]"
-@test maximum(first.(only(filter(x -> x isa Lines, NeuroAnalyzer._main_axis(p).scene.plots))[1][])) ≈
+@test maximum(
+    first.(only(filter(x -> x isa Lines, NeuroAnalyzer._main_axis(p).scene.plots))[1][]),
+) ≈
       1000 * mep.epoch_time[end]
 @test p isa GLMakie.Figure
 p = plot_mep(mep; ch = ["MEP1", "MEP2"], avg = true)
@@ -660,17 +675,27 @@ p = plot_dwc(dc; t = t, n = 4)
 # interpolation every map value is one of the channel values at that time point
 tp_idx = 100
 p = plot_topo(e10_erp; ch = "eeg", tpos = e10_erp.epoch_time[tp_idx], nmethod = :none,
-              imethod = :nn)
+    imethod = :nn)
 hm_tp = only(filter(x -> x isa Heatmap, p.content[1].scene.plots))
 v_tp = Float32.(e10_erp.data[get_channel(e10_erp; ch = "eeg"), tp_idx, 1])
 @test all(x -> isnan(x) || any(isapprox(x; atol = 1e-3), v_tp), hm_tp[3][])
 # vector method with the default channels (all rows of locs)
-@test plot_topo(rand(NeuroAnalyzer.DataFrames.nrow(e10.locs)); locs = e10.locs) isa GLMakie.Figure
+@test plot_topo(rand(NeuroAnalyzer.DataFrames.nrow(e10.locs)); locs = e10.locs) isa
+      GLMakie.Figure
 # fixed color range
-p = plot_topo(rand(NeuroAnalyzer.DataFrames.nrow(e10.locs)); locs = e10.locs, nmethod = :none, crange = (-2, 2))
+p = plot_topo(
+    rand(NeuroAnalyzer.DataFrames.nrow(e10.locs));
+    locs = e10.locs,
+    nmethod = :none,
+    crange = (-2, 2),
+)
 hm_cr = only(filter(x -> x isa Heatmap, p.content[1].scene.plots))
 @test hm_cr.colorrange[] == [-2, 2]
-@test_throws ArgumentError plot_topo(rand(NeuroAnalyzer.DataFrames.nrow(e10.locs)); locs = e10.locs, crange = (1, 0))
+@test_throws ArgumentError plot_topo(
+    rand(NeuroAnalyzer.DataFrames.nrow(e10.locs));
+    locs = e10.locs,
+    crange = (1, 0),
+)
 @test plot_locs(e10; ch = "eeg", head_labels = true, gui = false) isa GLMakie.Figure
 @test plot_efield2d([1, -1], [-1.0, 1.0], [0.0, 0.0]) isa GLMakie.Figure
 f = collect(0.0:0.5:50.0)
@@ -797,22 +822,22 @@ r = nirs.header.recording
 # optodes are looked up by label (rows of locs in any order), each pair drawn once
 nl = nirs.locs[end:-1:1, :]
 f1 = plot_locs_nirs(nl, r[:optode_pairs], length(r[:src_labels]), length(r[:det_labels]);
-                    src_names = r[:src_labels], det_names = r[:det_labels])
+    src_names = r[:src_labels], det_names = r[:det_labels])
 @test f1 isa GLMakie.Figure
 nl_lines(f) = count(p -> p isa GLMakie.Lines, f.content[1].scene.plots)
 op2 = vcat(r[:optode_pairs], r[:optode_pairs])
 f2 = plot_locs_nirs(nl, op2, length(r[:src_labels]), length(r[:det_labels]);
-                    src_names = r[:src_labels], det_names = r[:det_labels], head = false)
+    src_names = r[:src_labels], det_names = r[:det_labels], head = false)
 f3 = plot_locs_nirs(nl, r[:optode_pairs][1:1, :], length(r[:src_labels]),
-                    length(r[:det_labels]);
-                    src_names = r[:src_labels], det_names = r[:det_labels], head = false)
+    length(r[:det_labels]);
+    src_names = r[:src_labels], det_names = r[:det_labels], head = false)
 @test nl_lines(f2) == 2
 @test nl_lines(f3) == 1
 @test_throws ArgumentError plot_locs_nirs(nl, r[:optode_pairs], 1, 2;
-                                          src_names = ["S9"], det_names = r[:det_labels])
+    src_names = ["S9"], det_names = r[:det_labels])
 @test_throws ArgumentError plot_locs_nirs(nl, r[:optode_pairs], 1, 2;
-                                          src_names = r[:src_labels], det_names = r[:det_labels],
-                                          weights = [1.0])
+    src_names = r[:src_labels], det_names = r[:det_labels],
+    weights = [1.0])
 @test plot_locs(nirs; ch = "all", sch = "S1_D1 690", weights = [1.0, -1.0], gui = false) isa
       GLMakie.Figure
 @test_throws ArgumentError plot_locs(nirs; ch = "AUX1", gui = false)
@@ -879,12 +904,15 @@ ax = axes_of(p)[1]
 @test any(d -> [q[1] for q in d] ≈ tg .* 1000, line_data(ax))
 @test any(d -> [q[1] for q in d] ≈ tg .* 1000, line_data(axes_of(plot_erp(tg, g))[1]))
 # response time (in milliseconds) between two samples is drawn at its time; outside the epoch it is not
-rt_vl(p) = [only(v[1][]) for v in axes_of(p)[1].scene.plots if v isa VLines && v.linewidth[] == 1.5]
+rt_vl(p) = [
+    only(v[1][]) for v in axes_of(p)[1].scene.plots if v isa VLines && v.linewidth[] == 1.5
+]
 @test rt_vl(plot_erp(tg, g; rt = 333)) == [333]
 @test rt_vl(plot_gfp(tg, g; rt = 333)) == [333]
 @test isempty(rt_vl(plot_erp(tg, g; rt = 2000)))
 p = plot_erp_stack(tg, repeat(g', 3); rt = [333, 505, 2000])
-@test sort([first(l[1][])[1] for l in axes_of(p)[1].scene.plots if l isa Lines]) == [333, 505]
+@test sort([first(l[1][])[1] for l in axes_of(p)[1].scene.plots if l isa Lines]) ==
+      [333, 505]
 # row i of the matrix must be drawn at y = i (the row labelled clabels[i])
 s_st = repeat([1.0, 2.0, 3.0], 1, length(tg))
 p = plot_erp_stack(tg, s_st; clabels = ["a", "b", "c"])
@@ -926,8 +954,9 @@ p = plot_psd_3d(fw, pw; clabels = labels(e10)[ch_eeg], db = false, flim = (0, 40
 @test_throws ArgumentError NeuroAnalyzer._log_freq_ticks(0, 40)
 for (fun, ff, v) in ((plot_psd_3d, fw, pw), (plot_phs_3d, fp_3d, ph_3d)),
     variant in (:w, :s)
+
     local p = fun(ff, v; clabels = labels(e10)[ch_eeg], flim = (0, 40), frq = :log,
-                  variant = variant)
+        variant = variant)
     local ax = only(filter(x -> x isa Axis3, p.content))
     local pl = ax.scene.plots[1]
     local x = variant === :w ? [pt[1] for pt in pl[1][]] : collect(pl[1][])
@@ -1102,17 +1131,41 @@ n_badlbl(f) = count(
     plots_of(f),
 )
 erp_bc = average_epochs(e_bc)
-@test n_badlbl(plot_erp(erp_bc; ch = "eeg", avg = true, exclude_bad_channels = true, gui = false)) == 2
-@test plot_erp(erp_bc; ch = "eeg", type = :gfp, exclude_bad_channels = true, gui = false) isa GLMakie.Figure
+@test n_badlbl(
+    plot_erp(erp_bc; ch = "eeg", avg = true, exclude_bad_channels = true, gui = false),
+) == 2
+@test plot_erp(
+    erp_bc;
+    ch = "eeg",
+    type = :gfp,
+    exclude_bad_channels = true,
+    gui = false,
+) isa GLMakie.Figure
 @test plot_erp(erp_bc; ch = "eeg", type = :topo, gui = false) isa GLMakie.Figure
-@test n_badlbl(plot_psd(e_bc; ch = "eeg", ep = 1, avg = true, exclude_bad_channels = true, gui = false)) == 2
+@test n_badlbl(
+    plot_psd(
+        e_bc;
+        ch = "eeg",
+        ep = 1,
+        avg = true,
+        exclude_bad_channels = true,
+        gui = false,
+    ),
+) == 2
 # butterfly average: the scale bar is not changed by the selection of the averaged channels
-scale_txt(f) = [t.text[] for t in plots_of(f) if t isa GLMakie.Makie.Text && occursin("μV", string(t.text[]))]
+scale_txt(f) = [
+    t.text[] for
+    t in plots_of(f) if t isa GLMakie.Makie.Text && occursin("μV", string(t.text[]))
+]
 eeg_bc = deepcopy(eeg)
 eeg_bc.header.recording[:bad_channel] .= e_bc.header.recording[:bad_channel]
 for o in (eeg_bc, e_bc)
-    sbar = [scale_txt(NeuroAnalyzer.plot(o; ch = "eeg", type = :butterfly, avg = true,
-                                         exclude_bad_channels = x, gui = false)) for x in (false, true)]
+    sbar = [
+        scale_txt(
+            NeuroAnalyzer.plot(o; ch = "eeg", type = :butterfly, avg = true,
+                exclude_bad_channels = x, gui = false),
+        ) for x in (false, true)
+    ]
     @test sbar[1] == sbar[2] && parse(Float64, split(only(only(sbar[1])))[1]) > 0
 end
 

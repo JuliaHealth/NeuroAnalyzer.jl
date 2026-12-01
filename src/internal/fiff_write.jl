@@ -26,8 +26,20 @@ const _FIFF_VERSION = Int32((1 << 16) | 3)
 _fiff_be_bytes(x::AbstractVector{T}) where {T} = reinterpret(UInt8, hton.(x))
 
 # tag header + payload
-function _fiff_write_tag(io::IO, kind::Integer, type::Integer, payload::AbstractVector{UInt8}; next::Integer = 0)::Nothing
-    write(io, hton(Int32(kind)), hton(Int32(type)), hton(Int32(length(payload))), hton(Int32(next)))
+function _fiff_write_tag(
+    io::IO,
+    kind::Integer,
+    type::Integer,
+    payload::AbstractVector{UInt8};
+    next::Integer = 0,
+)::Nothing
+    write(
+        io,
+        hton(Int32(kind)),
+        hton(Int32(type)),
+        hton(Int32(length(payload))),
+        hton(Int32(next)),
+    )
     write(io, payload)
     return nothing
 end
@@ -43,7 +55,11 @@ _fiff_write_string(io::IO, kind::Integer, s::AbstractString) =
 
 # colon-separated name list; literal colons are escaped as {COLON} (MNE-Python convention)
 _fiff_write_name_list(io::IO, kind::Integer, names::AbstractVector{<:AbstractString}) =
-    _fiff_write_string(io, kind, join([replace(String(n), ":" => "{COLON}") for n in names], ":"))
+    _fiff_write_string(
+        io,
+        kind,
+        join([replace(String(n), ":" => "{COLON}") for n in names], ":"),
+    )
 
 _fiff_start_block(io::IO, kind::Integer) =
     _fiff_write_int(io, _find_fiff_tag("block_start"), kind)
@@ -51,7 +67,12 @@ _fiff_end_block(io::IO, kind::Integer) =
     _fiff_write_int(io, _find_fiff_tag("block_end"), kind)
 
 # id_t: version, machine id (2 × Int32), time (seconds, microseconds)
-function _fiff_write_id(io::IO, kind::Integer, machid::NTuple{2, Int32}, t::NTuple{2, Int32})::Nothing
+function _fiff_write_id(
+    io::IO,
+    kind::Integer,
+    machid::NTuple{2, Int32},
+    t::NTuple{2, Int32},
+)::Nothing
     v = Int32[_FIFF_VERSION, machid[1], machid[2], t[1], t[2]]
     return _fiff_write_tag(io, kind, _FIFFT_ID_STRUCT, _fiff_be_bytes(v))
 end
@@ -95,21 +116,42 @@ function _fiff_write_ch_info(
 end
 
 # dig_point_t (20 B): kind, ident, r[3]
-function _fiff_write_dig_point(io::IO, kind::Integer, ident::Integer, r::AbstractVector{<:Real})::Nothing
+function _fiff_write_dig_point(
+    io::IO,
+    kind::Integer,
+    ident::Integer,
+    r::AbstractVector{<:Real},
+)::Nothing
     payload = vcat(_fiff_be_bytes(Int32[kind, ident]), _fiff_be_bytes(Float32.(r[1:3])))
-    return _fiff_write_tag(io, _find_fiff_tag("dig_point"), _FIFFT_DIG_POINT_STRUCT, payload)
+    return _fiff_write_tag(
+        io,
+        _find_fiff_tag("dig_point"),
+        _FIFFT_DIG_POINT_STRUCT,
+        payload,
+    )
 end
 
 # coord_trans_t (104 B): from, to, rot (row-major), move, invrot (row-major), invmove
-function _fiff_write_coord_trans(io::IO, from::Integer, to::Integer, t::AbstractMatrix{<:Real})::Nothing
-    size(t) == (4, 4) || throw(ArgumentError("Coordinate transform must be a 4 × 4 matrix."))
+function _fiff_write_coord_trans(
+    io::IO,
+    from::Integer,
+    to::Integer,
+    t::AbstractMatrix{<:Real},
+)::Nothing
+    size(t) == (4, 4) ||
+        throw(ArgumentError("Coordinate transform must be a 4 × 4 matrix."))
     ti = inv(Matrix{Float64}(t))
     payload = vcat(
         _fiff_be_bytes(Int32[from, to]),
         _fiff_be_bytes(Float32.(vcat(vec(permutedims(t[1:3, 1:3])), t[1:3, 4]))),
         _fiff_be_bytes(Float32.(vcat(vec(permutedims(ti[1:3, 1:3])), ti[1:3, 4]))),
     )
-    return _fiff_write_tag(io, _find_fiff_tag("coord_trans"), _FIFFT_COORD_TRANS_STRUCT, payload)
+    return _fiff_write_tag(
+        io,
+        _find_fiff_tag("coord_trans"),
+        _FIFFT_COORD_TRANS_STRUCT,
+        payload,
+    )
 end
 
 # file header: file_id, dir_pointer = -1 (no directory), free_list = -1

@@ -19,11 +19,12 @@ const _BIDS_FORMATS = Dict(
     "nirs" => [:snirf],
 )
 const _BIDS_EXT = Dict(:bv => ".vhdr", :edf => ".edf", :bdf => ".bdf", :nwb => ".nwb",
-                       :fiff => ".fif", :snirf => ".snirf")
+    :fiff => ".fif", :snirf => ".snirf")
 
 # NeuroAnalyzer channel types → BIDS channel types (channels.tsv)
 const _BIDS_EXPORT_TYPE = Dict(
-    "eeg" => "EEG", "csd" => "MISC", "ecog" => "ECOG", "seeg" => "SEEG", "ieeg" => "SEEG",
+    "eeg" => "EEG", "csd" => "MISC", "ecog" => "ECOG", "seeg" => "SEEG",
+    "ieeg" => "SEEG",
     "eog" => "EOG", "ecg" => "ECG", "emg" => "EMG", "ref" => "REF", "mrk" => "TRIG",
     "eda" => "GSR", "mag" => "MEGMAG", "grad" => "MEGGRADPLANAR", "meg" => "MEGMAG",
     "nirs_int" => "NIRSCWAMPLITUDE", "nirs_od" => "NIRSCWOPTICALDENSITY",
@@ -33,7 +34,11 @@ const _BIDS_EXPORT_TYPE = Dict(
 # BIDS entity label: letters and digits only
 function _bids_label(s::AbstractString, what::String)::String
     l = replace(string(s), r"[^A-Za-z0-9]" => "")
-    isempty(l) && throw(ArgumentError("$what $(repr(s)) has no letters or digits (BIDS labels are alphanumeric)."))
+    isempty(l) && throw(
+        ArgumentError(
+            "$what $(repr(s)) has no letters or digits (BIDS labels are alphanumeric).",
+        ),
+    )
     return l
 end
 
@@ -43,9 +48,10 @@ _bids_unit(u::AbstractString)::String =
 
 # TSV file with n/a for missing and NaN values
 function _bids_write_tsv(file::String, df::DataFrame)::Nothing
-    cell(v) = ismissing(v) || (v isa AbstractFloat && isnan(v)) ? "n/a" :
-              v isa AbstractString ? (isempty(v) ? "n/a" : replace(v, '\t' => ' ', '\n' => ' ')) :
-              string(v)
+    cell(v) =
+        ismissing(v) || (v isa AbstractFloat && isnan(v)) ? "n/a" :
+        v isa AbstractString ? (isempty(v) ? "n/a" : replace(v, '\t' => ' ', '\n' => ' ')) :
+        string(v)
     open(file, "w") do io
         println(io, join(names(df), '\t'))
         for r in eachrow(df)
@@ -137,8 +143,9 @@ function export_bids(
 
     # file names
     dir = joinpath(root, "sub-$sub", (isempty(ses) ? String[] : ["ses-$ses"])..., mod)
-    base = "sub-$sub" * (isempty(ses) ? "" : "_ses-$ses") * "_task-$tsk" *
-           (isempty(acq_l) ? "" : "_acq-$acq_l") * (isempty(run_l) ? "" : "_run-$run_l")
+    base =
+        "sub-$sub" * (isempty(ses) ? "" : "_ses-$ses") * "_task-$tsk" *
+        (isempty(acq_l) ? "" : "_acq-$acq_l") * (isempty(run_l) ? "" : "_run-$run_l")
     # electrodes, optodes and the coordinate system apply to all recordings of the session
     sbase = "sub-$sub" * (isempty(ses) ? "" : "_ses-$ses")
     data_file = joinpath(dir, base * "_$mod" * _BIDS_EXT[fmt])
@@ -165,7 +172,13 @@ function export_bids(
         export_bdf(o; file_name = data_file, overwrite = true, kwargs...)
         [data_file]
     elseif fmt === :nwb
-        export_nwb(o; file_name = data_file, overwrite = true, subject_id = "sub-$sub", kwargs...)
+        export_nwb(
+            o;
+            file_name = data_file,
+            overwrite = true,
+            subject_id = "sub-$sub",
+            kwargs...,
+        )
         [data_file]
     elseif fmt === :fiff
         export_fiff(o; file_name = data_file, overwrite = true, kwargs...)
@@ -186,8 +199,11 @@ function export_bids(
     js = Dict{String, Any}(
         "TaskName" => task,
         "SamplingFrequency" => fs,
-        "PowerLineFrequency" => (haskey(rec, :line_frequency) && rec[:line_frequency] isa Real &&
-                                 rec[:line_frequency] > 0) ? rec[:line_frequency] : "n/a",
+        "PowerLineFrequency" =>
+            (
+                haskey(rec, :line_frequency) && rec[:line_frequency] isa Real &&
+                rec[:line_frequency] > 0
+            ) ? rec[:line_frequency] : "n/a",
         "SoftwareFilters" => "n/a",
         "RecordingDuration" => round(signal_len(obj) * ep_n / fs; digits = 6),
         "RecordingType" => ep_n > 1 ? "epoched" : "continuous",
@@ -242,12 +258,18 @@ function export_bids(
         wl = rec[:wavelengths]
         wi = rec[:wavelength_index]
         np = size(pairs, 1)
-        chs[!, :source] = [i <= np && pairs[i, 1] > 0 ? rec[:src_labels][pairs[i, 1]] : "n/a"
-                           for i in eachindex(clabels)]
-        chs[!, :detector] = [i <= np && pairs[i, 2] > 0 ? rec[:det_labels][pairs[i, 2]] : "n/a"
-                             for i in eachindex(clabels)]
-        chs[!, :wavelength_nominal] = [i <= length(wi) && wi[i] > 0 ? Float64(wl[wi[i]]) : NaN
-                                       for i in eachindex(clabels)]
+        chs[!, :source] = [
+            i <= np && pairs[i, 1] > 0 ? rec[:src_labels][pairs[i, 1]] : "n/a"
+            for i in eachindex(clabels)
+        ]
+        chs[!, :detector] = [
+            i <= np && pairs[i, 2] > 0 ? rec[:det_labels][pairs[i, 2]] : "n/a"
+            for i in eachindex(clabels)
+        ]
+        chs[!, :wavelength_nominal] = [
+            i <= length(wi) && wi[i] > 0 ? Float64(wl[wi[i]]) : NaN
+            for i in eachindex(clabels)
+        ]
     end
     # (NIRS: units after the optode columns)
     chs[!, :units] = _bids_unit.(string.(rec[:unit]))
@@ -256,7 +278,10 @@ function export_bids(
         chs[!, :high_cutoff] = [l < nyq ? Float64(l) : NaN for l in rec[:lowpass]]
         # (notch is not a NIRS column)
         mod == "nirs" ||
-            (chs[!, :notch] = [isempty(n) ? "n/a" : join(string.(n), ",") for n in rec[:notch]])
+            (
+                chs[!, :notch] =
+                    [isempty(n) ? "n/a" : join(string.(n), ",") for n in rec[:notch]]
+            )
     end
     chs[!, :status] = [b ? "bad" : "good" for b in rec[:bad_channel]]
     f = joinpath(dir, base * "_channels.tsv")
@@ -269,15 +294,20 @@ function export_bids(
         ev = DataFrame(
             :onset => Float64.(m.start),
             :duration => Float64.(m.length),
-            :trial_type => [t == "stim" ? (isempty(v) ? "stim" : string(v)) : t for
-                            (t, v) in zip(m.type, m.value)],
+            :trial_type => [
+                t == "stim" ? (isempty(v) ? "stim" : string(v)) : t for
+                (t, v) in zip(m.type, m.value)
+            ],
             :value => string.(m.value),
             :sample => round.(Int64, m.start .* fs),
         )
         # event codes of imported BIDS events (`bids_value`) are written back as `value`
         if "bids_value" in names(m)
             for (k, v) in enumerate(m.bids_value)
-                (ismissing(v) || (v isa AbstractFloat && isnan(v)) || string(v) in ("", "n/a")) ||
+                (
+                    ismissing(v) || (v isa AbstractFloat && isnan(v)) ||
+                    string(v) in ("", "n/a")
+                ) ||
                     (ev.value[k] = string(v))
             end
         end
@@ -309,16 +339,19 @@ function export_bids(
             "sample" => "Onset sample (0-based)",
             "channel" => "Channels of the marker (comma-separated)",
         )
-        ej = Dict{String, Any}(c => Dict("Description" => get(desc, c, "Marker column $c"))
-                               for c in names(ev) if !(c in ("onset", "duration")))
+        ej = Dict{String, Any}(
+            c => Dict("Description" => get(desc, c, "Marker column $c"))
+            for c in names(ev) if !(c in ("onset", "duration"))
+        )
         f = joinpath(dir, base * "_events.json")
         _bids_write_json(f, ej)
         push!(files, f)
     end
 
     # electrodes / optodes and the coordinate system (iEEG: always, n/a without locations)
-    has_locs = DataFrames.nrow(obj.locs) > 0 &&
-               any(r -> r.loc_x != 0 || r.loc_y != 0 || r.loc_z != 0, eachrow(obj.locs))
+    has_locs =
+        DataFrames.nrow(obj.locs) > 0 &&
+        any(r -> r.loc_x != 0 || r.loc_y != 0 || r.loc_z != 0, eachrow(obj.locs))
     if has_locs || mod == "ieeg"
         lc = has_locs ? locs_coord(obj) : (system = "", unit = "", guessed = false)
         sys = isempty(lc.system) ? "Other" : lc.system
@@ -341,8 +374,9 @@ function export_bids(
         pfx = mod == "ieeg" ? "iEEG" : mod == "nirs" ? "NIRS" : "EEG"
         if mod == "nirs"
             src = string.(rec[:src_labels])
-            opt = DataFrame(:name => lbl, :type => [l in src ? "source" : "detector" for l in lbl],
-                            :x => x, :y => y, :z => z)
+            opt = DataFrame(:name => lbl,
+                :type => [l in src ? "source" : "detector" for l in lbl],
+                :x => x, :y => y, :z => z)
             f = joinpath(dir, sbase * "_optodes.tsv")
             _bids_write_tsv(f, opt)
         else
@@ -356,9 +390,12 @@ function export_bids(
             "$(pfx)CoordinateSystem" => sys,
             "$(pfx)CoordinateUnits" => isempty(lc.unit) ? "n/a" : lc.unit,
         )
-        sys == "Other" && (cs["$(pfx)CoordinateSystemDescription"] = has_locs ?
-            "Coordinates exported by NeuroAnalyzer (x: right, y: anterior, z: superior)" :
-            "Electrode positions not available")
+        sys == "Other" && (
+            cs["$(pfx)CoordinateSystemDescription"] =
+                has_locs ?
+                "Coordinates exported by NeuroAnalyzer (x: right, y: anterior, z: superior)" :
+                "Electrode positions not available"
+        )
         f = joinpath(dir, sbase * "_coordsystem.json")
         _bids_write_json(f, cs)
         push!(files, f)
@@ -390,7 +427,9 @@ function export_bids(
     # subjects with different labels must stay different after removing other characters
     for s in unique(subj)
         length(unique(d.subject[subj .== s])) == 1 || throw(
-            ArgumentError("Subjects $(join(unique(d.subject[subj .== s]), ", ")) have the same BIDS label $s."),
+            ArgumentError(
+                "Subjects $(join(unique(d.subject[subj .== s]), ", ")) have the same BIDS label $s.",
+            ),
         )
     end
     cov = setdiff(propertynames(d), [:subject, :session, :group, :file, :include])
@@ -398,18 +437,22 @@ function export_bids(
     files = String[]
     for (k, r) in enumerate(eachrow(d))
         obj = _silent(() -> load_neuro(_study_path(study, r.file)))
-        part = NamedTuple{Tuple(vcat(:group, cov))}(Tuple(vcat(r.group, [r[c] for c in cov])))
-        append!(files, export_bids(obj; root, subject = subj[k],
-                                   session = sessions ? string(r.session) : "",
-                                   task, acq, run, format, participant = part, name,
-                                   authors, license, overwrite, kwargs...))
+        part =
+            NamedTuple{Tuple(vcat(:group, cov))}(Tuple(vcat(r.group, [r[c] for c in cov])))
+        append!(
+            files,
+            export_bids(obj; root, subject = subj[k],
+                session = sessions ? string(r.session) : "",
+                task, acq, run, format, participant = part, name,
+                authors, license, overwrite, kwargs...),
+        )
     end
     return files
 end
 
 # dataset_description.json and README of a BIDS dataset (created if missing)
 function _bids_dataset!(root::String, name::String, authors::Vector{String} = String[],
-                        license::String = "")::Nothing
+    license::String = "")::Nothing
     mkpath(root)
     f = joinpath(root, "dataset_description.json")
     if !isfile(f)
@@ -417,7 +460,9 @@ function _bids_dataset!(root::String, name::String, authors::Vector{String} = St
             "Name" => isempty(name) ? "NeuroAnalyzer BIDS export" : name,
             "BIDSVersion" => _BIDS_VERSION,
             "DatasetType" => "raw",
-            "GeneratedBy" => [Dict("Name" => "NeuroAnalyzer", "Version" => string(NeuroAnalyzer.VER))],
+            "GeneratedBy" => [
+                Dict("Name" => "NeuroAnalyzer", "Version" => string(NeuroAnalyzer.VER)),
+            ],
         )
         isempty(authors) || (d["Authors"] = authors)
         isempty(license) || (d["License"] = license)
@@ -425,7 +470,11 @@ function _bids_dataset!(root::String, name::String, authors::Vector{String} = St
     end
     f = joinpath(root, "README")
     isfile(f) || isfile(f * ".md") ||
-        write(f, (isempty(name) ? "NeuroAnalyzer BIDS export" : name) * "\n\nDataset exported by NeuroAnalyzer.\n")
+        write(
+            f,
+            (isempty(name) ? "NeuroAnalyzer BIDS export" : name) *
+            "\n\nDataset exported by NeuroAnalyzer.\n",
+        )
     return nothing
 end
 

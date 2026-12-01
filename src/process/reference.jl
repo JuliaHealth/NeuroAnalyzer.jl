@@ -398,7 +398,11 @@ function reference_avg!(
     else
         weighted ? "sum (weighted)" : "sum"
     end
-    _history!(obj, "reference_avg", (; exclude_fpo, exclude_current, average, med, weighted))
+    _history!(
+        obj,
+        "reference_avg",
+        (; exclude_fpo, exclude_current, average, med, weighted),
+    )
 
     return nothing
 end
@@ -844,7 +848,9 @@ function _rest_matrix(
 )::Matrix{Float64}
     nch = size(U, 1)
     # three-shell head model (brain, skull, scalp) of Yao (2001), conductivity ratio 1:1/80:1
-    g = model === :shell3 ? _shell_factors([0.87, 0.92, 1.0], [0.33, 0.33 / 80, 0.33], nmax) : nothing
+    g =
+        model === :shell3 ?
+        _shell_factors([0.87, 0.92, 1.0], [0.33, 0.33 / 80, 0.33], nmax) : nothing
     # equivalent sources: layer of dipoles (3 orientations each) on a sphere inside the brain
     D = _fibonacci_sphere(ndip) .* rdip
     G = zeros(nch, 3 * ndip)
@@ -935,7 +941,11 @@ function reference_rest!(
 
     # unit vectors toward the electrodes
     locs = _locs_ch_order(obj, ch)
-    U = hcat(Float64.(locs[!, :loc_x]), Float64.(locs[!, :loc_y]), Float64.(locs[!, :loc_z]))
+    U = hcat(
+        Float64.(locs[!, :loc_x]),
+        Float64.(locs[!, :loc_y]),
+        Float64.(locs[!, :loc_z]),
+    )
     r = sqrt.(sum(abs2, U; dims = 2))
     any(iszero, r) && throw(
         ArgumentError(
@@ -951,8 +961,7 @@ function reference_rest!(
     end
 
     _append_label_suffix!(obj, obj, ch, "-rest")
-    obj.header.recording[:reference] =
-        "REST ($(model === :shell3 ? "3-shell" : "homogeneous") sphere, $ndip dipoles)"
+    obj.header.recording[:reference] = "REST ($(model === :shell3 ? "3-shell" : "homogeneous") sphere, $ndip dipoles)"
     _history!(obj, "reference_rest", (; ndip, rdip, model))
 
     return nothing
@@ -1127,15 +1136,18 @@ function reference_custom!(
     # its electrodes
     lp_new = [
         isnothing(b) ? rec0[:lowpass][lbl2idx[a]] :
-        min(rec0[:lowpass][lbl2idx[a]], rec0[:lowpass][lbl2idx[b]]) for (a, b) in entries
+        min(rec0[:lowpass][lbl2idx[a]], rec0[:lowpass][lbl2idx[b]]) for
+        (a, b) in entries
     ]
     hp_new = [
         isnothing(b) ? rec0[:highpass][lbl2idx[a]] :
-        max(rec0[:highpass][lbl2idx[a]], rec0[:highpass][lbl2idx[b]]) for (a, b) in entries
+        max(rec0[:highpass][lbl2idx[a]], rec0[:highpass][lbl2idx[b]]) for
+        (a, b) in entries
     ]
     notch_new = [
         isnothing(b) ? copy(rec0[:notch][lbl2idx[a]]) :
-        sort(unique(vcat(rec0[:notch][lbl2idx[a]], rec0[:notch][lbl2idx[b]]))) for (a, b) in entries
+        sort(unique(vcat(rec0[:notch][lbl2idx[a]], rec0[:notch][lbl2idx[b]]))) for
+        (a, b) in entries
     ]
     s = zeros(n_new, epoch_len(obj), ep_n)
     bad_new = zeros(Bool, n_new)

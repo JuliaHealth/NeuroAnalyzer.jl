@@ -14,8 +14,11 @@ function _ica_maps(
     locs = _locs_unit(obj.locs)
     rows = Int64[]
     for l in labels(obj)[chn]
-        r = "label" in names(locs) && DataFrames.nrow(locs) > 0 ? _find_bylabel(locs, l) : Int64[]
-        r isa Int64 || throw(ArgumentError("Channel $l has no location; add locations first."))
+        r =
+            "label" in names(locs) && DataFrames.nrow(locs) > 0 ? _find_bylabel(locs, l) :
+            Int64[]
+        r isa Int64 ||
+            throw(ArgumentError("Channel $l has no location; add locations first."))
         push!(rows, r)
     end
     loc_x = zeros(length(rows))
@@ -72,10 +75,16 @@ function _plot_ica_build(
     isempty(chn) && throw(ArgumentError("No channels selected."))
     size(ic_mw, 1) == length(chn) ||
         throw(
-            ArgumentError("ic_mw has $(size(ic_mw, 1)) rows, $(length(chn)) channels are selected."),
+            ArgumentError(
+                "ic_mw has $(size(ic_mw, 1)) rows, $(length(chn)) channels are selected.",
+            ),
         )
     size(ic, 1) == size(ic_mw, 2) ||
-        throw(ArgumentError("Dimension mismatch between ic $(size(ic)) and ic_mw $(size(ic_mw))."))
+        throw(
+            ArgumentError(
+                "Dimension mismatch between ic $(size(ic)) and ic_mw $(size(ic_mw)).",
+            ),
+        )
     size(ic, 2) == epoch_len(obj) ||
         throw(ArgumentError("ic has $(size(ic, 2)) samples, OBJ has $(epoch_len(obj))."))
     isnothing(ic_var) ||
@@ -95,7 +104,9 @@ function _plot_ica_build(
     sm = _ica_maps(obj, chn, ic_mw, imethod)
     # large map of the selected component (finer grid)
     lm = _ica_maps(obj, chn, ic_mw[:, 1:1], imethod; iter = 128)
-    big_map(i) = i == 1 ? lm.maps[1] : _ica_maps(obj, chn, ic_mw[:, i:i], imethod; iter = 128).maps[1]
+    big_map(i) =
+        i == 1 ? lm.maps[1] :
+        _ica_maps(obj, chn, ic_mw[:, i:i], imethod; iter = 128).maps[1]
 
     # state
     cur_ic = Observable(1)
@@ -109,7 +120,7 @@ function _plot_ica_build(
         get!(psd_cache, i) do
             r = _psd(ic[i, :]; fs = fs, db = true)
             keep = flim[1] .<= r.f .<= flim[2]
-            (r.f[keep], r.p[keep])
+            return (r.f[keep], r.p[keep])
         end
     end
 
@@ -299,7 +310,8 @@ function _plot_ica_build(
             GLMakie.autolimits!(ax)
             GLMakie.xlims!(ax, tt[1], tt[end])
         end
-        ax_ch.title[] = "Channel: $(clabels[c])" * (isempty(m) ? "" : " (removed: IC $(_v2s(m)))")
+        ax_ch.title[] =
+            "Channel: $(clabels[c])" * (isempty(m) ? "" : " (removed: IC $(_v2s(m)))")
         ax_ch.ylabel[] = "Amplitude [$(units[c])]"
         lab_time.text[] = "$(round(tt[1]; digits = 2))–$(round(tt[end]; digits = 2)) s"
         return nothing
@@ -318,7 +330,8 @@ function _plot_ica_build(
         lab_ic.text[] = "$i / $ic_n"
         bt_mark.label[] = marked[][i] ? "Unmark" : "Mark for removal"
         for (k, ax) in enumerate(map_axes)
-            ax.backgroundcolor[] = k == i ? GLMakie.RGBAf(0.85, 0.85, 0.85, 1) : GLMakie.RGBAf(1, 1, 1, 0)
+            ax.backgroundcolor[] =
+                k == i ? GLMakie.RGBAf(0.85, 0.85, 0.85, 1) : GLMakie.RGBAf(1, 1, 1, 0)
             ax.titlecolor[] = GLMakie.to_color(marked[][k] ? :red : :black)
             ax.title[] = marked[][k] ? "IC $k ✕" : "IC $k"
         end
@@ -358,7 +371,7 @@ function _plot_ica_build(
     on(_ -> step_ch!(-1), bt_ch_prev.clicks)
     on(_ -> step_ch!(1), bt_ch_next.clicks)
     on(cur_ch) do c
-        menu_ch.i_selected[] != c && (menu_ch.i_selected[] = c)
+        return menu_ch.i_selected[] != c && (menu_ch.i_selected[] = c)
     end
     on(menu_ch.selection) do s
         isnothing(s) && return nothing

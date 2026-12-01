@@ -267,9 +267,16 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
     # probes["probeInfo"]["probes"]["labels_o"]
     # optode labels from the probe (e.g. 10-20 positions); optodes without a label (e.g. the
     # detectors of short-separation channels) are named as in NIRx: S1, S2, … and D1, D2, …
-    _opt_label(l, prefix, idx) = l isa AbstractString && !isempty(strip(l)) ? string(strip(l)) : "$prefix$idx"
-    det_labels = [_opt_label(l, "D", idx) for (idx, l) in enumerate(probes["probeInfo"]["probes"]["labels_d"][:])]
-    src_labels = [_opt_label(l, "S", idx) for (idx, l) in enumerate(probes["probeInfo"]["probes"]["labels_s"][:])]
+    _opt_label(l, prefix, idx) =
+        l isa AbstractString && !isempty(strip(l)) ? string(strip(l)) : "$prefix$idx"
+    det_labels = [
+        _opt_label(l, "D", idx) for
+        (idx, l) in enumerate(probes["probeInfo"]["probes"]["labels_d"][:])
+    ]
+    src_labels = [
+        _opt_label(l, "S", idx) for
+        (idx, l) in enumerate(probes["probeInfo"]["probes"]["labels_s"][:])
+    ]
     opt_labels = vcat(src_labels, det_labels)
 
     clabels = [
@@ -388,7 +395,11 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
 
     obj = NeuroAnalyzer.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
     # unit of the optode positions (system unknown)
-    DataFrames.nrow(obj.locs) > 0 && _set_locs_coord!(obj, "", _locs_unit_name(string(obj.header.recording[:length_unit])))
+    DataFrames.nrow(obj.locs) > 0 && _set_locs_coord!(
+        obj,
+        "",
+        _locs_unit_name(string(obj.header.recording[:length_unit])),
+    )
 
     _info(
         "Imported: " *

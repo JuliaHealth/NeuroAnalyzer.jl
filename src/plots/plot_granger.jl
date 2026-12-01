@@ -40,7 +40,11 @@ function plot_granger(
     n = size(g.gc, 1)
     isnothing(labels) && (labels = hasproperty(g, :labels) ? g.labels : string.(1:n))
     length(labels) == n ||
-        throw(ArgumentError("Length of labels ($(length(labels))) must be equal to the number of channels ($n)."))
+        throw(
+            ArgumentError(
+                "Length of labels ($(length(labels))) must be equal to the number of channels ($n).",
+            ),
+        )
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
 
     if ndims(g.gc) == 2
@@ -121,7 +125,10 @@ function _plot_granger_matrix(
     for i = 1:n, j = 1:n
         i == j && continue
         star = sig && !isnothing(pv) && pv[i, j] < alpha ? "*" : ""
-        s = show_values ? _cb_label(m[i, j], max(2, ceil(Int64, -log10(max(hi, eps()))) + 2)) * star : star
+        s =
+            show_values ?
+            _cb_label(m[i, j], max(2, ceil(Int64, -log10(max(hi, eps()))) + 2)) * star :
+            star
         isempty(s) && continue
         # text color contrasting with the cell
         light = hi > lo && (m[i, j] - lo) / (hi - lo) > 0.6
@@ -136,7 +143,9 @@ function _plot_granger_matrix(
         )
     end
     if sig && !isnothing(pv)
-        src = hasproperty(g, :p_perm_adj) && !all(isnan, g.p_perm_adj) ? "permutation test" : "F-test"
+        src =
+            hasproperty(g, :p_perm_adj) && !all(isnan, g.p_perm_adj) ? "permutation test" :
+            "F-test"
         GLMakie.Label(
             fig[2, 1],
             "* p < $alpha ($src, FDR-adjusted)";
@@ -215,8 +224,10 @@ function _plot_granger_spectral(
             GLMakie.lines!(ax, f[fidx], y; linewidth = 4, color = mono ? :gray40 : :red)
         end
         # tick labels only on the outer panels
-        i == n || (i == n - 1 && j == n) || GLMakie.hidexdecorations!(ax; grid = false, ticks = false)
-        j == 1 || (j == 2 && i == 1) || GLMakie.hideydecorations!(ax; grid = false, ticks = false)
+        i == n || (i == n - 1 && j == n) ||
+            GLMakie.hidexdecorations!(ax; grid = false, ticks = false)
+        j == 1 || (j == 2 && i == 1) ||
+            GLMakie.hideydecorations!(ax; grid = false, ticks = false)
     end
     if sig && has_perm
         GLMakie.Label(

@@ -57,9 +57,12 @@ function study_measure!(
             "Powers are computed in linear units; dB conversion: study_average(; db = true).",
         ),
     )
-    kind === :erp && !isempty(kwargs) && throw(
-        ArgumentError("Unknown arguments for :erp: $(join(string.(keys(kwargs)), ", "))."),
-    )
+    kind === :erp && !isempty(kwargs) &&
+        throw(
+            ArgumentError(
+                "Unknown arguments for :erp: $(join(string.(keys(kwargs)), ", ")).",
+            ),
+        )
     bl != (0, 0) && kind !== :erp && throw(ArgumentError("bl is used only by :erp."))
     rows = findall(study.design.include)
     isempty(rows) && throw(ArgumentError("No recordings included."))
@@ -128,14 +131,15 @@ function study_measure!(
                 x = dropdims(mean(@view(obj.data[chi, :, ep]); dims = 3); dims = 3)
                 if bl != (0, 0)
                     _check_tuple(bl, (obj.epoch_time[1], obj.epoch_time[end]), "bl")
-                    b1, b2 = vsearch(bl[1], obj.epoch_time), vsearch(bl[2], obj.epoch_time)
+                    b1, b2 =
+                        vsearch(bl[1], obj.epoch_time), vsearch(bl[2], obj.epoch_time)
                     x .-= mean(x[:, b1:b2]; dims = 2)
                 end
                 x
             elseif kind === :psd
                 r = _silent(
                     () -> psd(o; ch = labels(obj)[chi], db = false,
-                              exclude_bad_channels = false, kwargs...),
+                        exclude_bad_channels = false, kwargs...),
                 )
                 isempty(f) && (f = r.f)
                 r.f ≈ f || throw(
@@ -147,7 +151,7 @@ function study_measure!(
             else
                 r = _silent(
                     () -> spectrogram(o; ch = labels(obj)[chi], db = false,
-                                      exclude_bad_channels = false, kwargs...),
+                        exclude_bad_channels = false, kwargs...),
                 )
                 if isempty(f)
                     f = r.f
@@ -172,8 +176,12 @@ function study_measure!(
 
     # conditions: as requested, otherwise in the order of their first appearance
     isnothing(condition) ||
-        (conds = [c for c in (condition isa String ? [condition] : condition) if c in conds])
-    isempty(conds) && throw(ArgumentError("No epochs of the condition(s) $(repr(condition))."))
+        (
+            conds =
+                [c for c in (condition isa String ? [condition] : condition) if c in conds]
+        )
+    isempty(conds) &&
+        throw(ArgumentError("No epochs of the condition(s) $(repr(condition))."))
 
     sz = size(first(v[1] for r in res for v in values(r)))
     data = fill(NaN, length(rows), length(conds), sz...)

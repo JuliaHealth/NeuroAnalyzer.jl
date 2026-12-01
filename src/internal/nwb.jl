@@ -54,7 +54,10 @@ List the NWB objects (groups and datasets with a `neurodata_type` attribute) of 
 
 - `DataFrame`: columns `path`, `type` (neurodata type), `namespace`
 """
-function _nwb_objects(f::HDF5.File; types::Union{Nothing, Vector{String}} = nothing)::DataFrame
+function _nwb_objects(
+    f::HDF5.File;
+    types::Union{Nothing, Vector{String}} = nothing,
+)::DataFrame
     out = DataFrame(:path => String[], :type => String[], :namespace => String[])
     seen = Set{Any}()
     function walk(g, prefix::String)
@@ -85,7 +88,8 @@ function _nwb_objects(f::HDF5.File; types::Union{Nothing, Vector{String}} = noth
 end
 
 # path of the object an HDF5 object reference points to
-_nwb_ref_path(f::HDF5.File, r::HDF5.Reference)::String = (o = f[r]; p = HDF5.name(o); close(o); p)
+_nwb_ref_path(f::HDF5.File, r::HDF5.Reference)::String =
+    (o = f[r]; p = HDF5.name(o); close(o); p)
 
 # is the dataset (or attribute) type an h5py Bool enumeration (FALSE = 0, TRUE = 1)?
 function _nwb_isbool(obj)::Bool
@@ -118,9 +122,11 @@ function _nwb_read(f::HDF5.File, ds::HDF5.Dataset)
     _nwb_check_filters(ds)
     _nwb_isbool(ds) && return Bool.(read(ds) .!= 0)
     v = read(ds)
-    conv(x) = x isa HDF5.Reference ? _nwb_ref_path(f, x) :
-              x isa NamedTuple ? map(conv, x) : x
-    if v isa AbstractArray && !isempty(v) && (eltype(v) <: HDF5.Reference || eltype(v) <: NamedTuple)
+    conv(x) =
+        x isa HDF5.Reference ? _nwb_ref_path(f, x) :
+        x isa NamedTuple ? map(conv, x) : x
+    if v isa AbstractArray && !isempty(v) &&
+       (eltype(v) <: HDF5.Reference || eltype(v) <: NamedTuple)
         return map(conv, v)
     end
     return conv(v)
@@ -134,9 +140,12 @@ function _nwb_check_filters(ds::HDF5.Dataset)::Nothing
         for i = 0:(n - 1)
             id = HDF5.API.h5p_get_filter(p, i, C_NULL, C_NULL, C_NULL, 0, C_NULL, C_NULL)
             Int(id) in _NWB_FILTERS_OK && continue
-            name = Int(id) == 32001 ? "Blosc" : Int(id) == 32015 ? "Zstandard" :
-                   Int(id) == 32000 ? "LZF" : Int(id) == 32004 ? "LZ4" :
-                   Int(id) == 32008 ? "Bitshuffle" : "filter $id"
+            name =
+                Int(id) == 32001 ? "Blosc" :
+                Int(id) == 32015 ? "Zstandard" :
+                Int(id) == 32000 ? "LZF" :
+                Int(id) == 32004 ? "LZ4" :
+                Int(id) == 32008 ? "Bitshuffle" : "filter $id"
             throw(
                 ArgumentError(
                     "$(HDF5.name(ds)) is compressed with $name, which cannot be read (supported: gzip/deflate, shuffle, Fletcher32, scale-offset, N-bit, SZIP).",
@@ -191,7 +200,8 @@ function _nwb_table(f::HDF5.File, g::HDF5.Group)::DataFrame
             idx *= "_index"
         end
         df[!, c] = v isa AbstractArray ? v : fill(v, max(DataFrames.nrow(df), 1))
-        tbl isa HDF5.Reference && DataFrames.colmetadata!(df, c, "table", _nwb_ref_path(f, tbl); style = :note)
+        tbl isa HDF5.Reference &&
+            DataFrames.colmetadata!(df, c, "table", _nwb_ref_path(f, tbl); style = :note)
         close(ds)
     end
     return df
@@ -236,7 +246,11 @@ function _nwb_series(f::HDF5.File, g::HDF5.Group; scaled::Bool = true)::NamedTup
         x = Float64.(data)
         if !isnothing(cc) && ndims(x) == 2
             size(x, 1) == length(cc) ||
-                throw(ArgumentError("$(HDF5.name(g)): channel_conversion does not match the channels."))
+                throw(
+                    ArgumentError(
+                        "$(HDF5.name(g)): channel_conversion does not match the channels.",
+                    ),
+                )
             x .*= cc
         end
         data = x .* conversion .+ offset
@@ -251,7 +265,8 @@ function _nwb_series(f::HDF5.File, g::HDF5.Group; scaled::Bool = true)::NamedTup
         isnothing(r) || (rate = Float64(r))
         close(st)
     end
-    haskey(g, "timestamps") && (ts = Float64.(read(g["timestamps"])); t0 = isempty(ts) ? 0.0 : ts[1])
+    haskey(g, "timestamps") &&
+        (ts = Float64.(read(g["timestamps"])); t0 = isempty(ts) ? 0.0 : ts[1])
     el = nothing
     el_tbl = ""
     if haskey(g, "electrodes")
@@ -310,7 +325,12 @@ Mark an HDF5 object as an NWB object: the attributes `neurodata_type`, `namespac
 
 - `Nothing`
 """
-function _nwb_attrs!(obj, neurodata_type::String; namespace::String = "core", attrs...)::Nothing
+function _nwb_attrs!(
+    obj,
+    neurodata_type::String;
+    namespace::String = "core",
+    attrs...,
+)::Nothing
     # (strings: variable-length UTF-8, as written by pynwb)
     _h5_vstr_attr!(obj, "neurodata_type", neurodata_type)
     _h5_vstr_attr!(obj, "namespace", namespace)
@@ -363,7 +383,7 @@ function _nwb_dataset!(
         chunks = (size(x)[1:(end - 1)]..., clamp(2^20 ÷ per, 1, size(x, ndims(x))))
     end
     ds = HDF5.create_dataset(parent, name, eltype(x), size(x); chunk = chunks,
-                             shuffle = shuffle, deflate = compress)
+        shuffle = shuffle, deflate = compress)
     ds[ntuple(_ -> Colon(), ndims(x))...] = x
     return ds
 end
@@ -372,7 +392,7 @@ end
 function _nwb_bool!(parent, name::String, x::AbstractArray{Bool})
     # (H5Tenum_create is not wrapped by HDF5.jl)
     id = ccall((:H5Tenum_create, HDF5.API.libhdf5), HDF5.API.hid_t, (HDF5.API.hid_t,),
-               HDF5.API.H5T_NATIVE_INT8)
+        HDF5.API.H5T_NATIVE_INT8)
     id < 0 && error("H5Tenum_create failed.")
     dt = HDF5.Datatype(id)
     try
@@ -381,7 +401,14 @@ function _nwb_bool!(parent, name::String, x::AbstractArray{Bool})
         end
         ds = HDF5.create_dataset(parent, name, dt, HDF5.dataspace(size(x)))
         vals = Int8.(collect(x))
-        HDF5.API.h5d_write(ds, dt, HDF5.API.H5S_ALL, HDF5.API.H5S_ALL, HDF5.API.H5P_DEFAULT, vals)
+        HDF5.API.h5d_write(
+            ds,
+            dt,
+            HDF5.API.H5S_ALL,
+            HDF5.API.H5S_ALL,
+            HDF5.API.H5P_DEFAULT,
+            vals,
+        )
         return ds
     finally
         close(dt)
@@ -389,7 +416,12 @@ function _nwb_bool!(parent, name::String, x::AbstractArray{Bool})
 end
 
 # write the object references to the given paths (e.g. the electrode `group` column)
-function _nwb_refs!(f::HDF5.File, parent, name::String, paths::AbstractVector{<:AbstractString})
+function _nwb_refs!(
+    f::HDF5.File,
+    parent,
+    name::String,
+    paths::AbstractVector{<:AbstractString},
+)
     parent[name] = [HDF5.Reference(f, string(p)) for p in paths]
     return parent[name]
 end
@@ -443,7 +475,7 @@ function _nwb_table!(
     g = HDF5.create_group(parent, name)
     cols = [c for c in names(df) if c != "id"]
     _nwb_attrs!(g, neurodata_type; namespace = namespace, description = description,
-                colnames = cols)
+        colnames = cols)
     ids = "id" in names(df) ? Int64.(df.id) : collect(0:(DataFrames.nrow(df) - 1))
     g["id"] = ids
     _nwb_attrs!(g["id"], "ElementIdentifiers"; namespace = "hdmf-common")
@@ -452,7 +484,12 @@ function _nwb_table!(
         desc = string(get(col_descriptions, c, c))
         if haskey(regions, c)
             ds = _nwb_dataset!(g, c, Int64.(v) .- 1)
-            _nwb_attrs!(ds, "DynamicTableRegion"; namespace = "hdmf-common", description = desc)
+            _nwb_attrs!(
+                ds,
+                "DynamicTableRegion";
+                namespace = "hdmf-common",
+                description = desc,
+            )
             _nwb_ref_attr!(f, ds, "table", regions[c])
         elseif c in references
             ds = _nwb_refs!(f, g, c, string.(v))
@@ -460,17 +497,20 @@ function _nwb_table!(
         elseif eltype(v) <: AbstractVector
             # ragged column: concatenated values and end positions
             vals = reduce(vcat, v; init = eltype(eltype(v))[])
-            ds = eltype(vals) <: Bool ? _nwb_bool!(g, c, vals) :
-                 eltype(vals) <: AbstractString ? (g[c] = string.(vals); g[c]) : _nwb_dataset!(g, c, vals)
+            ds =
+                eltype(vals) <: Bool ? _nwb_bool!(g, c, vals) :
+                eltype(vals) <: AbstractString ? (g[c] = string.(vals); g[c]) :
+                _nwb_dataset!(g, c, vals)
             _nwb_attrs!(ds, "VectorData"; namespace = "hdmf-common", description = desc)
             ix = _nwb_dataset!(g, c * "_index", cumsum(Int64.(length.(v))))
             _nwb_attrs!(ix, "VectorIndex"; namespace = "hdmf-common",
-                        description = "Index for VectorData '$c'")
+                description = "Index for VectorData '$c'")
             _nwb_ref_attr!(f, ix, "target", HDF5.name(ds))
         else
-            ds = eltype(v) <: Bool ? _nwb_bool!(g, c, Vector{Bool}(v)) :
-                 eltype(v) <: AbstractString ? (g[c] = string.(v); g[c]) :
-                 _nwb_dataset!(g, c, collect(v))
+            ds =
+                eltype(v) <: Bool ? _nwb_bool!(g, c, Vector{Bool}(v)) :
+                eltype(v) <: AbstractString ? (g[c] = string.(v); g[c]) :
+                _nwb_dataset!(g, c, collect(v))
             _nwb_attrs!(ds, "VectorData"; namespace = "hdmf-common", description = desc)
         end
     end

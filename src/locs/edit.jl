@@ -154,7 +154,12 @@ function edit_locs!(
     radius_sph !== nothing && (obj.locs[loc_idx, :loc_radius_sph] = radius_sph)
     phi_sph !== nothing && (obj.locs[loc_idx, :loc_phi_sph] = phi_sph)
 
-    _history!(obj, "edit_locs", (; ch = ch_lbl, x, y, z, theta, radius, theta_sph, radius_sph, phi_sph, name, type); from = n0)
+    _history!(
+        obj,
+        "edit_locs",
+        (; ch = ch_lbl, x, y, z, theta, radius, theta_sph, radius_sph, phi_sph, name, type);
+        from = n0,
+    )
 
     return nothing
 end

@@ -112,7 +112,10 @@ The object must be continuous (one epoch) and contain markers.
 """
 function nirs_glm(
     obj::NeuroAnalyzer.NEURO;
-    ch::Union{String, Vector{String}, Regex} = get_channel(obj; type = ["nirs_hbo", "nirs_hbr"]),
+    ch::Union{String, Vector{String}, Regex} = get_channel(
+        obj;
+        type = ["nirs_hbo", "nirs_hbr"],
+    ),
     cond::Union{Nothing, String, Vector{String}} = nothing,
     marker_type::String = "",
     condition::Union{String, AbstractDict} = "value",
@@ -153,7 +156,9 @@ function nirs_glm(
             (m_use[i] && m_cond[i] == c) || continue
             dur = isnothing(duration) ? r[:length] : duration
             dur > 0 || throw(
-                ArgumentError("Markers of condition $c have length 0: block duration must be given."),
+                ArgumentError(
+                    "Markers of condition $c have length 0: block duration must be given.",
+                ),
             )
             i1 = clamp(round(Int64, r[:start] * fs) + 1, 1, n)
             i2 = clamp(round(Int64, (r[:start] + dur) * fs), 1, n)
@@ -168,7 +173,8 @@ function nirs_glm(
     B_ols = X \ Matrix(obj.data[ch, :, 1]')
 
     # one row per channel and condition: (beta, se, t, df, p)
-    rows = Vector{Vector{Tuple{Float64, Float64, Float64, Int64, Float64}}}(undef, length(ch))
+    rows =
+        Vector{Vector{Tuple{Float64, Float64, Float64, Int64, Float64}}}(undef, length(ch))
     Threads.@threads :static for ch_idx in eachindex(ch)
         y = obj.data[ch[ch_idx], :, 1]
         b = B_ols[:, ch_idx]

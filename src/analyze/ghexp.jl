@@ -127,5 +127,9 @@ function ghexp(
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return _ghexp(_seg_data(obj, ch, exclude_bad_segments); tau_range = tau_range, q_range = q_range)
+    return _ghexp(
+        _seg_data(obj, ch, exclude_bad_segments);
+        tau_range = tau_range,
+        q_range = q_range,
+    )
 end

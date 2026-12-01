@@ -215,10 +215,16 @@ function _ptp_thresholds(
         st = unique(Base.filter(in(_SIGNAL_CH_TYPES), obj.header.recording[:channel_type]))
         length(st) == 1 || throw(
             ArgumentError(
-                "$name: OBJ has " * (isempty(st) ? "no signal channels" :
-                "signal channels of several types ($(join(st, ", ")))") *
+                "$name: OBJ has " *
+                (
+                    isempty(st) ? "no signal channels" :
+                    "signal channels of several types ($(join(st, ", ")))"
+                ) *
                 "; give the thresholds per channel type" *
-                (isempty(st) ? "." : ", e.g. Dict(" * join(["\"$t\" => …" for t in st], ", ") * ")."),
+                (
+                    isempty(st) ? "." :
+                    ", e.g. Dict(" * join(["\"$t\" => …" for t in st], ", ") * ")."
+                ),
             ),
         )
         d = Dict(st[1] => Float64(t))

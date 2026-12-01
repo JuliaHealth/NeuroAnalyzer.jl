@@ -73,7 +73,7 @@ function export_bv(
     any(v -> isfinite(v) && abs(v) > floatmax(Float32), x) &&
         throw(ArgumentError("Values out of the Float32 range cannot be exported."))
     open(files[2], "w") do io
-        write(io, htol.(Float32.(x)))
+        return write(io, htol.(Float32.(x)))
     end
 
     # ------------------------------------------------------------------ #
@@ -81,7 +81,10 @@ function export_bv(
     # ------------------------------------------------------------------ #
     hp = [rec[:highpass][i] > 0 ? _bv_num(rec[:highpass][i]) : "DC" for i = 1:ch_n]
     lp = [rec[:lowpass][i] < nyq ? _bv_num(rec[:lowpass][i]) : "Off" for i = 1:ch_n]
-    nt = [isempty(rec[:notch][i]) ? "Off" : join(_bv_num.(rec[:notch][i]), "/") for i = 1:ch_n]
+    nt = [
+        isempty(rec[:notch][i]) ? "Off" : join(_bv_num.(rec[:notch][i]), "/") for
+        i = 1:ch_n
+    ]
     w_l = max(6, maximum(length.(clabels)) + 2)
     open(files[1], "w") do io
         println(io, "Brain Vision Data Exchange Header File Version 1.0")
@@ -122,15 +125,21 @@ function export_bv(
         println(io)
         println(io, "Channels")
         println(io, "--------")
-        println(io, rpad("#", 6) * rpad("Name", w_l) * rpad("Phys. Chn.", 14) *
-                    rpad("Resolution / Unit", 20) * rpad("Low Cutoff [Hz]", 17) *
-                    rpad("High Cutoff [Hz]", 18) * "Notch [Hz]")
+        println(
+            io,
+            rpad("#", 6) * rpad("Name", w_l) * rpad("Phys. Chn.", 14) *
+            rpad("Resolution / Unit", 20) * rpad("Low Cutoff [Hz]", 17) *
+            rpad("High Cutoff [Hz]", 18) * "Notch [Hz]",
+        )
         for i = 1:ch_n
-            println(io, rpad(string(i), 6) * rpad(clabels[i], w_l) * rpad(string(i), 14) *
-                        # (a unit for every channel: readers split the rows at spaces)
-                        rpad("1 " * (isempty(units[i]) ? "n/a" : _bv_unit(units[i])), 20) *
-                        rpad(hp[i], 17) *
-                        rpad(lp[i], 18) * nt[i])
+            println(
+                io,
+                rpad(string(i), 6) * rpad(clabels[i], w_l) * rpad(string(i), 14) *
+                # (a unit for every channel: readers split the rows at spaces)
+                rpad("1 " * (isempty(units[i]) ? "n/a" : _bv_unit(units[i])), 20) *
+                rpad(hp[i], 17) *
+                rpad(lp[i], 18) * nt[i],
+            )
         end
     end
 
@@ -138,7 +147,7 @@ function export_bv(
     # markers                                                            #
     # ------------------------------------------------------------------ #
     mk = DataFrame(:type => String[], :value => String[], :pos => Int64[],
-                   :len => Int64[], :ch => Int64[])
+        :len => Int64[], :ch => Int64[])
     # epochs: a New Segment marker at the start of each epoch
     if ep_n > 1
         for e = 1:ep_n
@@ -161,7 +170,9 @@ function export_bv(
     sort!(mk, :pos)
     multi > 0 && _info("$multi marker(s) of several channels are written for all channels.")
     isempty(_marker_extra_cols(obj.markers)) ||
-        _info("Extra marker columns ($(join(_marker_extra_cols(obj.markers), ", "))) are not exported.")
+        _info(
+            "Extra marker columns ($(join(_marker_extra_cols(obj.markers), ", "))) are not exported.",
+        )
     open(files[3], "w") do io
         println(io, "Brain Vision Data Exchange Marker File, Version 1.0")
         println(io, "; Data exported by NeuroAnalyzer $(NeuroAnalyzer.VER)")
@@ -171,10 +182,19 @@ function export_bv(
         println(io, "DataFile=$(basename(files[2]))")
         println(io)
         println(io, "[Marker Infos]")
-        println(io, "; Each entry: Mk<Marker number>=<Type>,<Description>,<Position in data points>,")
-        println(io, "; <Size in data points>, <Channel number (0 = marker is related to all channels)>")
+        println(
+            io,
+            "; Each entry: Mk<Marker number>=<Type>,<Description>,<Position in data points>,",
+        )
+        println(
+            io,
+            "; <Size in data points>, <Channel number (0 = marker is related to all channels)>",
+        )
         for (i, m) in enumerate(eachrow(mk))
-            println(io, "Mk$i=$(_bv_escape(m.type)),$(_bv_escape(m.value)),$(m.pos),$(m.len),$(m.ch)")
+            println(
+                io,
+                "Mk$i=$(_bv_escape(m.type)),$(_bv_escape(m.value)),$(m.pos),$(m.len),$(m.ch)",
+            )
         end
     end
 

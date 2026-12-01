@@ -47,7 +47,9 @@ function import_markers(
     if "onset" in cols || ("sample" in cols && !("start" in cols))
         if !("onset" in cols)
             isnothing(fs) && throw(
-                ArgumentError("fs must be given for events with sample numbers but no onset."),
+                ArgumentError(
+                    "fs must be given for events with sample numbers but no onset.",
+                ),
             )
         end
         "onset" in cols && any(ismissing, df[!, :onset]) &&
@@ -64,13 +66,17 @@ function import_markers(
             "$file_name must contain the columns $(_MARKER_FIXED) (markers exported by export_markers()) or onset/sample (BIDS events.tsv); got $cols.",
         ),
     )
-    any(ismissing, df[!, :start]) && throw(ArgumentError("Column start contains missing values."))
+    any(ismissing, df[!, :start]) &&
+        throw(ArgumentError("Column start contains missing values."))
     # fixed columns first, extra columns after them
     df = DataFrames.select(df, _MARKER_FIXED, :)
 
     value = String[ismissing(v) ? "" : string(v) for v in df[!, :value]]
     df[!, :type] = if old_id
-        String[_marker_type_old(ismissing(t) ? "" : string(t), v) for (t, v) in zip(df[!, :type], value)]
+        String[
+            _marker_type_old(ismissing(t) ? "" : string(t), v) for
+            (t, v) in zip(df[!, :type], value)
+        ]
     else
         String[ismissing(t) ? "" : string(t) for t in df[!, :type]]
     end

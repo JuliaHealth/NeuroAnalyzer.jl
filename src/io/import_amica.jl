@@ -55,7 +55,9 @@ function import_amica(
         ),
     )
 
-    _info("AMICA: model $model of $(um.n_models) (weight $(round(um.gm; digits = 3))), $(um.nw) components, $nx channels")
+    _info(
+        "AMICA: model $model of $(um.n_models) (weight $(round(um.gm; digits = 3))), $(um.nw) components, $nx channels",
+    )
 
     # components of the signal minus the channel means
     x = obj.data[ch, :, 1] .- um.mean
@@ -81,7 +83,9 @@ function _amica_unmix(
     isdir(path) || throw(ArgumentError("AMICA output folder $path not found."))
     for f in ("W", "S", "mean", "gm")
         isfile(joinpath(path, f)) ||
-            throw(ArgumentError("File $f not found in $path (not an AMICA output folder?)."))
+            throw(
+                ArgumentError("File $f not found in $path (not an AMICA output folder?)."),
+            )
     end
 
     # number of models
@@ -104,15 +108,25 @@ function _amica_unmix(
         throw(ArgumentError("W does not match the number of models ($n_models)."))
     nw = isqrt(length(w_flat) ÷ n_models)
     nw^2 * n_models == length(w_flat) ||
-        throw(ArgumentError("W is not a set of square matrices ($(length(w_flat)) values)."))
-    nw <= nx || throw(ArgumentError("Number of components ($nw) > number of channels ($nx)."))
+        throw(
+            ArgumentError("W is not a set of square matrices ($(length(w_flat)) values)."),
+        )
+    nw <= nx ||
+        throw(ArgumentError("Number of components ($nw) > number of channels ($nx)."))
     w = reshape(w_flat, nw, nw, n_models)
 
     mn = _amica_read(joinpath(path, "mean"))
     length(mn) == nx ||
         throw(ArgumentError("mean has $(length(mn)) values, $nx channels expected."))
 
-    return (; unmix = w[:, :, model] * sph[1:nw, :], mean = mn, nx, nw, n_models, gm = gm[model])
+    return (;
+        unmix = w[:, :, model] * sph[1:nw, :],
+        mean = mn,
+        nx,
+        nw,
+        n_models,
+        gm = gm[model],
+    )
 end
 
 # values of an AMICA output file (raw little-endian Float64)

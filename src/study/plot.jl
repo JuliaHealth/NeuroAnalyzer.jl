@@ -122,7 +122,10 @@ function plot_study_erp(
         xlabel, ylabel, title,
         "Time [s]", "Amplitude [$unit]",
         "Grand average ERP, $ch_str, by $fl" *
-        (band === :none ? "" : band === :ci95 ? " (95% CI)" : band === :sd ? " (± SD)" : " (± SE)"),
+        (
+            band === :none ? "" :
+            band === :ci95 ? " (95% CI)" : band === :sd ? " (± SD)" : " (± SE)"
+        ),
     )
     ax = GLMakie.Axis(
         fig[1, 1];
@@ -142,8 +145,9 @@ function plot_study_erp(
     GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
 
     # categorical colors of the levels
-    colors = mono ? _trace_colors(length(lv); mono = true) :
-             GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
+    colors =
+        mono ? _trace_colors(length(lv); mono = true) :
+        GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
 
     # subjects behind the grand averages
     if subjects
@@ -280,7 +284,8 @@ function plot_study_psd(
     # frequencies
     f = m.f
     fsel = isnothing(flim) ? trues(length(f)) : (f .>= flim[1]) .& (f .<= flim[2])
-    isnothing(flim) || flim[1] < flim[2] || throw(ArgumentError("flim[1] must be < flim[2]."))
+    isnothing(flim) || flim[1] < flim[2] ||
+        throw(ArgumentError("flim[1] must be < flim[2]."))
     frq === :log && (fsel .&= f .> 0)
     count(fsel) >= 2 || throw(ArgumentError("flim must contain at least 2 frequencies."))
     fi = findall(fsel)
@@ -329,7 +334,10 @@ function plot_study_psd(
         xlabel, ylabel, title,
         "Frequency [Hz]", db ? "Power [dB $unit^2/Hz]" : "Power [$unit^2/Hz]",
         "Group PSD, $ch_str, by $fl" *
-        (band === :none ? "" : band === :ci95 ? " (95% CI)" : band === :sd ? " (± SD)" : " (± SE)"),
+        (
+            band === :none ? "" :
+            band === :ci95 ? " (95% CI)" : band === :sd ? " (± SD)" : " (± SE)"
+        ),
     )
     ax = GLMakie.Axis(
         fig[1, 1];
@@ -365,8 +373,9 @@ function plot_study_psd(
         isempty(runs) && _info("No significant frequencies at the plotted channel(s).")
     end
 
-    colors = mono ? _trace_colors(length(lv); mono = true) :
-             GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
+    colors =
+        mono ? _trace_colors(length(lv); mono = true) :
+        GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
     if subjects
         for (l, s) in enumerate(S), k in axes(s, 1)
             all(isnan, @view(s[k, :])) && continue
@@ -442,9 +451,12 @@ function _study_level_data(
     factor === :subject && throw(ArgumentError("factor must not be :subject."))
     within || factor in propertynames(d) ||
         throw(ArgumentError("Design table has no column $factor."))
-    !within && !isnothing(group) && throw(
-        ArgumentError("group selects subjects of within-subject factors; use levels for $factor."),
-    )
+    !within && !isnothing(group) &&
+        throw(
+            ArgumentError(
+                "group selects subjects of within-subject factors; use levels for $factor.",
+            ),
+        )
     gsel = isnothing(group) ? trues(DataFrames.nrow(d)) : d.group .== group
     any(gsel) || throw(ArgumentError("No recordings of group $(repr(group))."))
 
@@ -485,7 +497,9 @@ function _study_level_data(
         # (subject, channel, points...); with factor = :session each recording is one row
         S = _study_subject_avg(Xc, d, sel, factor === :session)
         rows = findall(sel)
-        ids = factor === :session ? string.(d.subject[rows]) : unique(string.(d.subject[rows]))
+        ids =
+            factor === :session ? string.(d.subject[rows]) :
+            unique(string.(d.subject[rows]))
         has = [!all(isnan, selectdim(S, 1, k)) for k in axes(S, 1)]
         push!(A, S[has, ntuple(_ -> Colon(), ndims(S) - 1)...])
         push!(subj, ids[has])
@@ -497,7 +511,8 @@ end
 function _ga_band(s::AbstractMatrix, band::Symbol)
     mu, sd, n = _nanstats(s)
     se = sd ./ sqrt.(max.(n, 1))
-    h = band === :ci95 ? se .* [nn > 1 ? quantile(TDist(nn - 1), 0.975) : NaN for nn in n] :
+    h =
+        band === :ci95 ? se .* [nn > 1 ? quantile(TDist(nn - 1), 0.975) : NaN for nn in n] :
         band === :se ? se : band === :sd ? sd : zero(sd)
     return (m = mu, ll = mu .- h, ul = mu .+ h, n = isempty(n) ? 0 : maximum(n))
 end
@@ -520,7 +535,9 @@ function _ga_band_welch(s1::AbstractMatrix, s2::AbstractMatrix, band::Symbol)
         se
     else
         # (the difference of the means of independent groups has no subject-level SD)
-        band === :sd && _info("band = :sd: the difference of independent groups is drawn without a band.")
+        band === :sd && _info(
+            "band = :sd: the difference of independent groups is drawn without a band.",
+        )
         zero(se)
     end
     return (m = mu, ll = mu .- h, ul = mu .+ h, n = 0)
@@ -628,7 +645,9 @@ function plot_study_stats(
 
     stat_name = is_t ? "t" : "F"
     vname = value === :stat ? stat_name : value === :p ? "-log₁₀(p)" : "-log₁₀(p adj.)"
-    lv = length(st.levels) == 2 ? "$(st.levels[1]) vs $(st.levels[2])" : join(st.levels, ", ")
+    lv =
+        length(st.levels) == 2 ? "$(st.levels[1]) vs $(st.levels[2])" :
+        join(st.levels, ", ")
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,
         st.kind === :psd ? "Frequency [Hz]" : "Time [s]",
@@ -796,8 +815,15 @@ function plot_study_topo(
             throw(ArgumentError("stats must be a result of study_stats()."))
         stats.kind === kind ||
             throw(ArgumentError("stats must be a result of study_stats() for :$kind."))
-        (stats.labels == m.labels && length(kind === :erp ? stats.t : stats.f) == length(x)) ||
-            throw(ArgumentError("stats and the :$kind measure have different channels or points."))
+        (
+            stats.labels == m.labels &&
+            length(kind === :erp ? stats.t : stats.f) == length(x)
+        ) ||
+            throw(
+                ArgumentError(
+                    "stats and the :$kind measure have different channels or points.",
+                ),
+            )
     end
 
     # windows
@@ -819,7 +845,7 @@ function plot_study_topo(
         p = findall(v -> a <= v < b || (v == b && v == x[end]), x)
         p = isempty(p) && b == x[end] ? [lastindex(x)] : p
         isempty(p) && throw(ArgumentError("Window ($a, $b) contains no points."))
-        p
+        return p
     end
     nw = length(windows)
 
@@ -829,14 +855,21 @@ function plot_study_topo(
         locs = obj.locs
     end
     DataFrames.nrow(locs) > 0 ||
-        throw(ArgumentError("Channel locations are empty: use load_locs() or the locs argument."))
+        throw(
+            ArgumentError(
+                "Channel locations are empty: use load_locs() or the locs argument.",
+            ),
+        )
     locs = _locs_unit(locs)
     lrow = indexin(m.labels, locs[!, :label])
     chi = findall(!isnothing, lrow)
-    length(chi) >= 3 || throw(ArgumentError("At least 3 channels with locations are needed."))
+    length(chi) >= 3 ||
+        throw(ArgumentError("At least 3 channels with locations are needed."))
     locs = locs[Int64.(lrow[chi]), :]
     length(unique(zip(locs.loc_radius, locs.loc_theta))) >= 3 || throw(
-        ArgumentError("Channel locations have no coordinates: use load_locs() or the locs argument."),
+        ArgumentError(
+            "Channel locations have no coordinates: use load_locs() or the locs argument.",
+        ),
     )
 
     # values of the subjects in the windows: (subject, channel, window)
@@ -855,9 +888,15 @@ function plot_study_topo(
 
     # maps: (name, values (channel, window), color range)
     unit = kind === :erp ? "[$(m.unit[chi[1]])]" : db ? "[dB]" : "[$(m.unit[chi[1]])²/Hz]"
-    sym(v) = (vm = maximum(abs, Base.filter(isfinite, v); init = 0.0); vm > 0 ? (-vm, vm) : (-1.0, 1.0))
-    rng(v) = (f = Base.filter(isfinite, v); isempty(f) ? (-1.0, 1.0) :
-              (e = extrema(f); e[1] < e[2] ? e : (e[1] - 1, e[2] + 1)))
+    sym(v) = (
+        vm = maximum(abs, Base.filter(isfinite, v); init = 0.0);
+        vm > 0 ? (-vm, vm) : (-1.0, 1.0)
+    )
+    rng(v) = (
+        f = Base.filter(isfinite, v);
+        isempty(f) ? (-1.0, 1.0) :
+        (e = extrema(f); e[1] < e[2] ? e : (e[1] - 1, e[2] + 1))
+    )
     ga = [_nanstats(w)[1] for w in W]
     # one color range for the levels
     cr = kind === :erp ? sym(reduce(vcat, vec.(ga))) : rng(reduce(vcat, vec.(ga)))
@@ -867,7 +906,8 @@ function plot_study_topo(
             common = intersect(subj[1], subj[2])
             length(common) >= 1 ||
                 throw(ArgumentError("diff requires subjects with data of both levels."))
-            D = W[1][Int64.(indexin(common, subj[1])), :, :] .-
+            D =
+                W[1][Int64.(indexin(common, subj[1])), :, :] .-
                 W[2][Int64.(indexin(common, subj[2])), :, :]
             dv = _nanstats(D)[1]
         else
@@ -884,16 +924,22 @@ function plot_study_topo(
             isempty(v) || (sv[j, w] = mean(v))
             any(@view stats.mask[c, pts[w]]) && push!(sig[w], j)
         end
-        sl = length(stats.levels) == 2 ? "$(stats.levels[1]) vs $(stats.levels[2])" :
-             join(stats.levels, ", ")
-        push!(rows, ("$(is_t ? "t" : "F")\n$sl", sv, is_t ? sym(sv) : (0.0, rng(sv)[2]), ""))
+        sl =
+            length(stats.levels) == 2 ? "$(stats.levels[1]) vs $(stats.levels[2])" :
+            join(stats.levels, ", ")
+        push!(
+            rows,
+            ("$(is_t ? "t" : "F")\n$sl", sv, is_t ? sym(sv) : (0.0, rng(sv)[2]), ""),
+        )
         all(isempty, sig) && _info("No significant channels in the windows.")
     end
 
     # window labels
     function _wlabel(a, b)
         kind === :erp && ((a, b) = (1000a, 1000b))
-        fmt(v) = isinteger(round(v; digits = 1)) ? string(round(Int64, v)) : string(round(v; digits = 1))
+        fmt(v) =
+            isinteger(round(v; digits = 1)) ? string(round(Int64, v)) :
+            string(round(v; digits = 1))
         return "$(fmt(a))–$(fmt(b)) $(kind === :erp ? "ms" : "Hz")"
     end
 
@@ -903,14 +949,24 @@ function plot_study_topo(
     nr = length(rows)
     fig = GLMakie.Figure(; size = (140 + nw * (ms + 10) + 90, 60 + nr * (ms + 30)))
     fl = factor === :condition ? "condition" : string(factor)
-    tt = title == "default" ?
-         (kind === :erp ? "Grand average ERP" : "Grand average PSD") * " by $fl" *
-         (isnothing(stats) ? "" : ", significant channels marked ($(stats.test), correction: $(stats.correction))") :
-         title
-    isempty(tt) || GLMakie.Label(fig[0, 1:(nw + 2)], tt; fontsize = 16, font = :bold, tellwidth = false)
+    tt =
+        title == "default" ?
+        (kind === :erp ? "Grand average ERP" : "Grand average PSD") * " by $fl" *
+        (
+            isnothing(stats) ? "" :
+            ", significant channels marked ($(stats.test), correction: $(stats.correction))"
+        ) :
+        title
+    isempty(tt) || GLMakie.Label(
+        fig[0, 1:(nw + 2)],
+        tt;
+        fontsize = 16,
+        font = :bold,
+        tellwidth = false,
+    )
     for (r, (name, v, crange, u)) in enumerate(rows)
         GLMakie.Label(fig[r, 1], name; fontsize = 12, rotation = 0, tellheight = false,
-                      halign = :right, justification = :right)
+            halign = :right, justification = :right)
         for w = 1:nw
             ok = findall(isfinite, @view v[:, w])
             ax = GLMakie.Axis(
@@ -980,8 +1036,14 @@ function _topo_image_xy(pl::GLMakie.Figure, img::AbstractMatrix, locs::DataFrame
     lim = ax.finallimits[]
     sc = size(img, 2) / pl.scene.viewport[].widths[1]
     xy = [pol2cart(r, t) for (r, t) in zip(locs.loc_radius, locs.loc_theta)]
-    px = [sc * (vp.origin[1] + (p[1] - lim.origin[1]) / lim.widths[1] * vp.widths[1]) for p in xy]
-    py = [sc * (vp.origin[2] + (p[2] - lim.origin[2]) / lim.widths[2] * vp.widths[2]) for p in xy]
+    px = [
+        sc * (vp.origin[1] + (p[1] - lim.origin[1]) / lim.widths[1] * vp.widths[1]) for
+        p in xy
+    ]
+    py = [
+        sc * (vp.origin[2] + (p[2] - lim.origin[2]) / lim.widths[2] * vp.widths[2]) for
+        p in xy
+    ]
     return px, py
 end
 
@@ -1073,21 +1135,24 @@ function plot_study_tf(
                 R[k, i, :] .-= isempty(v) ? NaN : mean(v)
             end
         end
-        R[:, fi, ti]
+        return R[:, fi, ti]
     end
     # subjects without data at these channels
     keep = [[!all(isnan, @view s[k, :, :]) for k in axes(s, 1)] for s in S]
     subj = [subj[l][keep[l]] for l in eachindex(S)]
     S = [S[l][keep[l], :, :] for l in eachindex(S)]
-    any(isempty, S) && throw(ArgumentError("A level has no subjects with data at the channel(s)."))
+    any(isempty, S) &&
+        throw(ArgumentError("A level has no subjects with data at the channel(s)."))
     maps = [_nanstats(s)[1] for s in S]
     if diff
         if factor in (:condition, :session)
             common = intersect(subj[1], subj[2])
             isempty(common) &&
                 throw(ArgumentError("diff requires subjects with data of both levels."))
-            dm = _nanstats(S[1][Int64.(indexin(common, subj[1])), :, :] .-
-                           S[2][Int64.(indexin(common, subj[2])), :, :])[1]
+            dm = _nanstats(
+                S[1][Int64.(indexin(common, subj[1])), :, :] .-
+                S[2][Int64.(indexin(common, subj[2])), :, :],
+            )[1]
         else
             dm = maps[1] .- maps[2]
         end
@@ -1099,7 +1164,11 @@ function plot_study_tf(
         (haskey(stats, :kind) && stats.kind === :tf && haskey(stats, :mask)) ||
             throw(ArgumentError("stats must be a result of study_stats() for :tf."))
         size(stats.mask)[2:3] == size(m.data)[4:5] ||
-            throw(ArgumentError("stats and the :tf measure have different frequencies or time points."))
+            throw(
+                ArgumentError(
+                    "stats and the :tf measure have different frequencies or time points.",
+                ),
+            )
         si = indexin(chs, stats.labels)
         any(isnothing, si) && throw(
             ArgumentError("Channels not in stats: $(join(chs[isnothing.(si)], ", "))."),
@@ -1123,10 +1192,12 @@ function plot_study_tf(
     all_m = reduce(vcat, vec.(maps))
     # diverging scale for changes from the baseline
     cr = isnothing(bl) ? rng(all_m) : sym(all_m)
-    pal = isnothing(bl) ? _palette(:viridis; mono = mono) : _palette(:bluesreds; mono = mono)
+    pal =
+        isnothing(bl) ? _palette(:viridis; mono = mono) : _palette(:bluesreds; mono = mono)
     unit = m.unit[chi[1]]
-    cb_lbl = db ? (isnothing(bl) ? "Power [dB $unit^2/Hz]" : "Power change [dB]") :
-             (isnothing(bl) ? "Power [$unit^2/Hz]" : "Power change [$unit^2/Hz]")
+    cb_lbl =
+        db ? (isnothing(bl) ? "Power [dB $unit^2/Hz]" : "Power change [dB]") :
+        (isnothing(bl) ? "Power [$unit^2/Hz]" : "Power change [$unit^2/Hz]")
 
     # prepare plot
     GLMakie.activate!(; title = "plot_study_tf()")
@@ -1134,10 +1205,14 @@ function plot_study_tf(
     fig = GLMakie.Figure(; size = (80 + np * 300 + (diff ? 160 : 80), 420))
     fl = factor === :condition ? "condition" : string(factor)
     ch_str = length(chs) == 1 ? chs[1] : "mean of $(length(chs)) channels"
-    tt = title == "default" ?
-         "Group time-frequency power, $ch_str, by $fl" *
-         (isnothing(stats) ? "" : "\nsignificant points outlined ($(stats.test), correction: $(stats.correction))") :
-         title
+    tt =
+        title == "default" ?
+        "Group time-frequency power, $ch_str, by $fl" *
+        (
+            isnothing(stats) ? "" :
+            "\nsignificant points outlined ($(stats.test), correction: $(stats.correction))"
+        ) :
+        title
     t = m.t[ti]
     f = m.f[fi]
     function _panel!(pos, M, name, crange, cmap, first)
@@ -1152,11 +1227,12 @@ function plot_study_tf(
         )
         _style_axis!(ax)
         first || GLMakie.hideydecorations!(ax; grid = false, ticks = false)
-        hm = GLMakie.heatmap!(ax, t, f, permutedims(M); colormap = cmap, colorrange = crange,
-                              nan_color = :lightgray)
+        hm =
+            GLMakie.heatmap!(ax, t, f, permutedims(M); colormap = cmap, colorrange = crange,
+                nan_color = :lightgray)
         if !isnothing(sig) && any(sig)
             GLMakie.contour!(ax, _mask_padded(t, f, permutedims(sig))...; levels = [0.5],
-                             color = :black, linewidth = 1.5)
+                color = :black, linewidth = 1.5)
         end
         t[1] < 0 < t[end] &&
             GLMakie.vlines!(ax, 0; color = :black, linestyle = :dash, linewidth = 1)
@@ -1167,16 +1243,22 @@ function plot_study_tf(
     for (l, M) in enumerate(maps)
         hm = _panel!(fig[1, l], M, "$(lv[l]) (n = $(length(subj[l])))", cr, pal, l == 1)
     end
-    GLMakie.Colorbar(fig[1, length(maps) + 1], hm; label = cb_lbl, ticks = _cb_tickfun(; n = 5))
+    GLMakie.Colorbar(
+        fig[1, length(maps) + 1],
+        hm;
+        label = cb_lbl,
+        ticks = _cb_tickfun(; n = 5),
+    )
     if diff
         hd = _panel!(fig[1, length(maps) + 2], dm, "$(lv[1]) − $(lv[2])", sym(dm),
-                     _palette(:bluesreds; mono = mono), false)
+            _palette(:bluesreds; mono = mono), false)
         GLMakie.Colorbar(fig[1, length(maps) + 3], hd;
-                         label = db ? "Difference [dB]" : "Difference [$unit^2/Hz]",
-                         ticks = _cb_tickfun(; n = 5))
+            label = db ? "Difference [dB]" : "Difference [$unit^2/Hz]",
+            ticks = _cb_tickfun(; n = 5))
     end
     # (after the panels: spans all columns)
-    isempty(tt) || GLMakie.Label(fig[0, :], tt; fontsize = 16, font = :bold, tellwidth = false)
+    isempty(tt) ||
+        GLMakie.Label(fig[0, :], tt; fontsize = 16, font = :bold, tellwidth = false)
 
     return fig
 end
@@ -1236,9 +1318,12 @@ function plot_study_clusters(
 
     GLMakie.activate!(; title = "plot_study_clusters()")
     fig = GLMakie.Figure(; size = (1100, 450))
-    lv = length(st.levels) == 2 ? "$(st.levels[1]) vs $(st.levels[2])" : join(st.levels, ", ")
-    tt = title == "default" ?
-         "Clusters, $lv ($(st.test), $(length(st.null)) permutations)" : title
+    lv =
+        length(st.levels) == 2 ? "$(st.levels[1]) vs $(st.levels[2])" :
+        join(st.levels, ", ")
+    tt =
+        title == "default" ?
+        "Clusters, $lv ($(st.test), $(length(st.null)) permutations)" : title
 
     # extent of the clusters
     x_name = st.kind === :psd ? "Frequency [Hz]" : "Time [s]"
@@ -1255,11 +1340,11 @@ function plot_study_clusters(
             dt = length(st.t) > 1 ? (st.t[2] - st.t[1]) / 2 : 0.5
             df = length(st.f) > 1 ? (st.f[2] - st.f[1]) / 2 : 0.5
             rect = GLMakie.Rect2f(r.t_start - dt, r.f_start - df,
-                                  r.t_end - r.t_start + 2dt, r.f_end - r.f_start + 2df)
+                r.t_end - r.t_start + 2dt, r.f_end - r.f_start + 2df)
             GLMakie.poly!(ax1, rect; color = col(r), strokecolor = :black, strokewidth = 1)
             GLMakie.text!(ax1, r.t_start - dt, r.f_end + df;
-                          text = "$(r.id): $(r.n_channels) ch, $(pstr(r.p))",
-                          align = (:left, :bottom), fontsize = 10)
+                text = "$(r.id): $(r.n_channels) ch, $(pstr(r.p))",
+                align = (:left, :bottom), fontsize = 10)
         end
         GLMakie.limits!(ax1, _cell_lims(st.t)..., _cell_lims(st.f)...)
     else
@@ -1269,19 +1354,19 @@ function plot_study_clusters(
         for (i, r) in enumerate(eachrow(cs))
             y = nc - i + 1
             GLMakie.lines!(ax1, [r[a] - dx, r[b] + dx], [y, y];
-                           color = col(r), linewidth = 14, linecap = :butt)
+                color = col(r), linewidth = 14, linecap = :butt)
             # (left of the bar if it ends in the right third of the axis)
             right = r[b] > x[1] + 2 * (x[end] - x[1]) / 3
             GLMakie.text!(ax1, right ? r[a] - dx : r[b] + dx, y;
-                          text = right ? "$(r.n_channels) ch, $(pstr(r.p))  " :
-                                 "  $(r.n_channels) ch, $(pstr(r.p))",
-                          align = (right ? :right : :left, :center), fontsize = 10)
+                text = right ? "$(r.n_channels) ch, $(pstr(r.p))  " :
+                       "  $(r.n_channels) ch, $(pstr(r.p))",
+                align = (right ? :right : :left, :center), fontsize = 10)
         end
         ax1.yticks = (collect(nc:-1:1), string.(cs.id))
         GLMakie.limits!(ax1, _cell_lims(x)..., 0.4, max(nc, 1) + 0.6)
     end
     nc == 0 && GLMakie.text!(ax1, 0.5, 0.5; text = "no clusters", space = :relative,
-                             align = (:center, :center))
+        align = (:center, :center))
 
     # null distribution and observed masses
     ax2 = GLMakie.Axis(
@@ -1301,21 +1386,26 @@ function plot_study_clusters(
         cnt[clamp(searchsortedlast(edges, v), 1, 40)] += 1
     end
     GLMakie.barplot!(ax2, collect(edges[1:(end - 1)]) .+ step(edges) / 2, cnt;
-                     width = step(edges), gap = 0, color = (:gray, 0.6),
-                     strokecolor = :gray30, strokewidth = 0.5, label = "null")
+        width = step(edges), gap = 0, color = (:gray, 0.6),
+        strokecolor = :gray30, strokewidth = 0.5, label = "null")
     ytop = maximum(cnt)
     q = quantile(st.null, 0.95)
     GLMakie.vlines!(ax2, q; color = :black, linestyle = :dash, linewidth = 1.5,
-                    label = "95th percentile")
+        label = "95th percentile")
     for (i, r) in enumerate(eachrow(cs))
         GLMakie.vlines!(ax2, abs(r.mass); color = (col(r)[1], r.significant ? 1.0 : 0.4),
-                        linewidth = 2)
+            linewidth = 2)
         # (labels in 3 staggered rows)
         GLMakie.text!(ax2, abs(r.mass), (1.03 + 0.07 * mod(i - 1, 3)) * ytop;
-                      text = string(r.id), align = (:center, :bottom), fontsize = 10)
+            text = string(r.id), align = (:center, :bottom), fontsize = 10)
     end
     GLMakie.ylims!(ax2, 0, 1.3 * ytop)
-    GLMakie.axislegend(ax2; position = :rc, labelsize = 10, backgroundcolor = (:white, 0.85))
+    GLMakie.axislegend(
+        ax2;
+        position = :rc,
+        labelsize = 10,
+        backgroundcolor = (:white, 0.85),
+    )
 
     GLMakie.Label(fig[0, :], tt; fontsize = 16, font = :bold, tellwidth = false)
 
@@ -1389,12 +1479,19 @@ function plot_study_values(
     m = _study_measure(study, kind)
     within = factor in (:condition, :session)
     factor === :subject && throw(ArgumentError("factor must not be :subject."))
-    !within && !isnothing(group) && throw(
-        ArgumentError("group selects subjects of within-subject factors; use levels for $factor."),
-    )
+    !within && !isnothing(group) &&
+        throw(
+            ArgumentError(
+                "group selects subjects of within-subject factors; use levels for $factor.",
+            ),
+        )
     if factor === :condition
         isnothing(condition) ||
-            throw(ArgumentError("condition is not used with factor = :condition (see levels)."))
+            throw(
+                ArgumentError(
+                    "condition is not used with factor = :condition (see levels).",
+                ),
+            )
     elseif isnothing(condition)
         length(m.conditions) == 1 || throw(
             ArgumentError(
@@ -1404,13 +1501,14 @@ function plot_study_values(
         condition = m.conditions[1]
     end
     v = _study_values(study, kind; ch, tlim, flim, stats, cluster, condition,
-                      db, sessions = factor === :session)
+        db, sessions = factor === :session)
     df = v.df
     factor in propertynames(df) ||
         throw(ArgumentError("Design table has no column $factor."))
     if !isnothing(group)
         df = df[df.group .== group, :]
-        DataFrames.nrow(df) > 0 || throw(ArgumentError("No subjects of group $(repr(group))."))
+        DataFrames.nrow(df) > 0 ||
+            throw(ArgumentError("No subjects of group $(repr(group))."))
     end
     df = df[.!ismissing.(df[!, factor]), :]
     col = string.(df[!, factor])
@@ -1427,7 +1525,9 @@ function plot_study_values(
         # a subject must belong to one level
         for s in unique(df.subject)
             length(unique(col[df.subject .== s])) == 1 || throw(
-                ArgumentError("Subject $s has several levels of $factor (a within-subject factor?)."),
+                ArgumentError(
+                    "Subject $s has several levels of $factor (a within-subject factor?).",
+                ),
             )
         end
     end
@@ -1435,7 +1535,9 @@ function plot_study_values(
     # points: x offsets of the subjects (the same in all levels, so that lines are parallel)
     subj = sort(unique(df.subject))
     ns = length(subj)
-    off = Dict(s => ns > 1 ? -0.15 + 0.3 * (k - 1) / (ns - 1) : 0.0 for (k, s) in enumerate(subj))
+    off = Dict(
+        s => ns > 1 ? -0.15 + 0.3 * (k - 1) / (ns - 1) : 0.0 for (k, s) in enumerate(subj)
+    )
     vals = [df.value[col .== l] for l in lv]
     ids = [df.subject[col .== l] for l in lv]
 
@@ -1455,24 +1557,29 @@ function plot_study_values(
         xlabel = xl,
         ylabel = yl,
         title = tt,
-        xticks = (collect(eachindex(lv)), ["$(l)\n(n = $(length(vals[i])))" for (i, l) in enumerate(lv)]),
+        xticks = (
+            collect(eachindex(lv)),
+            ["$(l)\n(n = $(length(vals[i])))" for (i, l) in enumerate(lv)],
+        ),
         _AXIS_LOCK_KWARGS...,
     )
     _style_axis!(ax)
     kind === :erp && GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
-    colors = mono ? _trace_colors(length(lv); mono = true) :
-             GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
+    colors =
+        mono ? _trace_colors(length(lv); mono = true) :
+        GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
 
     # distributions
     for (l, y) in enumerate(vals)
         isempty(y) && continue
         if type === :box
             GLMakie.boxplot!(ax, fill(l, length(y)), y; width = 0.5, show_outliers = false,
-                             color = (colors[l], 0.3), strokecolor = colors[l],
-                             strokewidth = 1, mediancolor = colors[l], whiskercolor = colors[l])
+                color = (colors[l], 0.3), strokecolor = colors[l],
+                strokewidth = 1, mediancolor = colors[l], whiskercolor = colors[l])
         elseif type === :violin && length(y) >= 2
-            GLMakie.violin!(ax, fill(l, length(y)), y; width = 0.7, color = (colors[l], 0.3),
-                            strokecolor = colors[l], strokewidth = 1)
+            GLMakie.violin!(ax, fill(l, length(y)), y; width = 0.7,
+                color = (colors[l], 0.3),
+                strokecolor = colors[l], strokewidth = 1)
         end
     end
 
@@ -1487,7 +1594,8 @@ function plot_study_values(
                 push!(xs, l + off[s])
                 push!(ys, vals[l][k])
             end
-            length(xs) >= 2 && GLMakie.lines!(ax, xs, ys; color = (:gray, 0.6), linewidth = 1)
+            length(xs) >= 2 &&
+                GLMakie.lines!(ax, xs, ys; color = (:gray, 0.6), linewidth = 1)
         end
     end
 
@@ -1495,9 +1603,9 @@ function plot_study_values(
     for (l, y) in enumerate(vals)
         isempty(y) && continue
         GLMakie.scatter!(ax, [l + off[s] for s in ids[l]], y; color = colors[l],
-                         markersize = 9, strokecolor = :black, strokewidth = 0.5)
+            markersize = 9, strokecolor = :black, strokewidth = 0.5)
         type === :strip && GLMakie.lines!(ax, [l - 0.25, l + 0.25], fill(mean(y), 2);
-                                          color = :black, linewidth = 2.5)
+            color = :black, linewidth = 2.5)
     end
     GLMakie.xlims!(ax, 0.4, length(lv) + 0.6)
 
@@ -1570,13 +1678,14 @@ function plot_study_covariate(
     isnothing(by) || by in propertynames(study.design) ||
         throw(ArgumentError("Design table has no column $by."))
     v = _study_values(study, kind; ch, tlim, flim, stats, cluster, condition, db,
-                      sessions = false)
+        sessions = false)
     df = v.df
     isnothing(group) || (df = df[df.group .== group, :])
     df = df[.!ismissing.(df[!, covariate]), :]
     isnothing(by) || (df = df[.!ismissing.(df[!, by]), :])
     df = df[isfinite.(Float64.(df[!, covariate])), :]
-    DataFrames.nrow(df) > 0 || throw(ArgumentError("No subjects with values of $covariate."))
+    DataFrames.nrow(df) > 0 ||
+        throw(ArgumentError("No subjects with values of $covariate."))
     x = Float64.(df[!, covariate])
     y = df.value
     lv = isnothing(by) ? ["all"] : unique(string.(df[!, by]))
@@ -1593,9 +1702,10 @@ function plot_study_covariate(
     )
     ax = GLMakie.Axis(fig[1, 1]; xlabel = xl, ylabel = yl, title = tt, _AXIS_LOCK_KWARGS...)
     _style_axis!(ax)
-    colors = isnothing(by) ? [mono ? :black : GLMakie.Makie.wong_colors()[1]] :
-             mono ? _trace_colors(length(lv); mono = true) :
-             GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
+    colors =
+        isnothing(by) ? [mono ? :black : GLMakie.Makie.wong_colors()[1]] :
+        mono ? _trace_colors(length(lv); mono = true) :
+        GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
 
     # regression line and its 95% confidence band
     n = length(x)
@@ -1608,7 +1718,8 @@ function plot_study_covariate(
             res = y .- (a .+ b .* x)
             s = sqrt(sum(abs2, res) / (n - 2))
             xs = collect(range(extrema(x)...; length = 100))
-            h = quantile(TDist(n - 2), 0.975) .* s .*
+            h =
+                quantile(TDist(n - 2), 0.975) .* s .*
                 sqrt.(1 / n .+ (xs .- mean(x)) .^ 2 ./ sum(abs2, x .- mean(x)))
             yf = a .+ b .* xs
             tv = abs(r) < 1 ? r * sqrt((n - 2) / (1 - r^2)) : sign(r) * Inf
@@ -1616,17 +1727,19 @@ function plot_study_covariate(
             pstr = p < 0.001 ? "p < 0.001" : "p = $(round(p; digits = 3))"
             GLMakie.band!(ax, xs, yf .- h, yf .+ h; color = (:gray, 0.2))
             GLMakie.lines!(ax, xs, yf; color = :black, linewidth = 2,
-                           label = "r = $(round(r; digits = 2)), $pstr (n = $n)")
+                label = "r = $(round(r; digits = 2)), $pstr (n = $n)")
             labelled = true
         else
-            _info("Fewer than 3 subjects or a constant covariate: regression line is not drawn.")
+            _info(
+                "Fewer than 3 subjects or a constant covariate: regression line is not drawn.",
+            )
         end
     end
     for (l, name) in enumerate(lv)
         sel = col .== name
         GLMakie.scatter!(ax, x[sel], y[sel]; color = colors[l], markersize = 10,
-                         strokecolor = :black, strokewidth = 0.5,
-                         label = isnothing(by) ? nothing : "$name (n = $(count(sel)))")
+            strokecolor = :black, strokewidth = 0.5,
+            label = isnothing(by) ? nothing : "$name (n = $(count(sel)))")
     end
 
     leg && labelled && _side_legend!(fig, ax)
@@ -1663,8 +1776,10 @@ function plot_study_overview(
     title::String = "default",
     mono::Bool = false,
 )::GLMakie.Figure
-    tt = title == "default" ? (isempty(study.name) ? "Study overview" : "Study $(study.name)") :
-         title
+    tt =
+        title == "default" ?
+        (isempty(study.name) ? "Study overview" : "Study $(study.name)") :
+        title
     return plot_study_overview(study_overview(study; all); all_channels, title = tt, mono)
 end
 
@@ -1702,8 +1817,10 @@ function plot_study_overview(
             s == x.session && (N[i, j] = NaN)
         end
     end
-    col_lbl = [multi_ses ? (length(cs) == 1 ? "ses $s" : "ses $s\n$(cname(c))") : cname(c)
-               for (s, c) in cols]
+    col_lbl = [
+        multi_ses ? (length(cs) == 1 ? "ses $s" : "ses $s\n$(cname(c))") : cname(c)
+        for (s, c) in cols
+    ]
 
     # bad channels: recording × channel
     rec_lbl = multi_ses ? r.subject .* "/" .* r.session : copy(r.subject)
@@ -1747,10 +1864,12 @@ function plot_study_overview(
         for i in axes(N, 1), j in axes(N, 2)
             v = N[i, j]
             txt = isnan(v) ? "–" : string(Int64(v))
-            c = isnan(v) ? :gray40 : v == 0 ? (mono ? :black : :red) :
+            c =
+                isnan(v) ? :gray40 :
+                v == 0 ? (mono ? :black : :red) :
                 v > 0.6 * mx ? :white : :black
             GLMakie.text!(ax1, j, i; text = txt, align = (:center, :center), fontsize = fs,
-                          color = c, font = v == 0 ? :bold : :regular)
+                color = c, font = v == 0 ? :bold : :regular)
         end
     end
     GLMakie.Colorbar(fig[1, 2], hm; label = "Epochs", width = 12)
@@ -1758,7 +1877,8 @@ function plot_study_overview(
     # bad channels
     ax2 = GLMakie.Axis(
         fig[1, 3];
-        title = "Bad channels" * (all_channels ? "" : " ($(length(bi))/$(length(ov.labels)))"),
+        title = "Bad channels" *
+                (all_channels ? "" : " ($(length(bi))/$(length(ov.labels)))"),
         xticks = (collect(eachindex(bi)), ov.labels[bi]),
         yticks = (collect(eachindex(rec_lbl)), rec_lbl .* " (" .* string.(r.n_bad) .* ")"),
         yreversed = true,
@@ -1772,7 +1892,7 @@ function plot_study_overview(
     ax2.ygridvisible = false
     if isempty(bi)
         GLMakie.text!(ax2, 0.5, 0.5; text = "no bad channels", space = :relative,
-                      align = (:center, :center))
+            align = (:center, :center))
         GLMakie.hidexdecorations!(ax2)
     else
         GLMakie.heatmap!(

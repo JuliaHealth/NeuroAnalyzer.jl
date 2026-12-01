@@ -572,16 +572,19 @@ function plot_cont(
                     end
 
                 elseif event.button == Mouse.left
-                    ctrl = ispressed(fig, Keyboard.left_control) ||
-                           ispressed(fig, Keyboard.right_control)
+                    ctrl =
+                        ispressed(fig, Keyboard.left_control) ||
+                        ispressed(fig, Keyboard.right_control)
                     if type === :normal && ctrl
                         # Ctrl + left click on a channel (label or signal): select / deselect
                         # it for a bad segment
                         row = round(Int64, ax1_y)
                         if ax1_x <= ax1.limits[][1][2] && 1 <= row <= ch_n &&
-                           ax1_y >= min(ax1.limits[][2]...) && ax1_y <= max(ax1.limits[][2]...)
+                           ax1_y >= min(ax1.limits[][2]...) &&
+                           ax1_y <= max(ax1.limits[][2]...)
                             c = ch_idx[row]
-                            sel_ch[] = c in sel_ch[] ? setdiff(sel_ch[], c) : vcat(sel_ch[], c)
+                            sel_ch[] =
+                                c in sel_ch[] ? setdiff(sel_ch[], c) : vcat(sel_ch[], c)
                         end
                     elseif type === :normal
                         # get channel info
@@ -650,8 +653,9 @@ function plot_cont(
                 alt && event.key == Keyboard.up && (gain[] *= 1.25)
                 alt && event.key == Keyboard.down && (gain[] /= 1.25)
                 if type === :normal
-                    sel_ok = !isnan(vmarker1[]) && !isnan(vmarker2[]) &&
-                             vmarker2[] > vmarker1[]
+                    sel_ok =
+                        !isnan(vmarker1[]) && !isnan(vmarker2[]) &&
+                        vmarker2[] > vmarker1[]
                     # d: delete the selected segment
                     if event.key == Keyboard.d && sel_ok
                         trim!(obj; seg = (marker_range[][1], marker_range[][2]))

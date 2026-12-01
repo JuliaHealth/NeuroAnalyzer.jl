@@ -463,8 +463,10 @@ The columns are found by their positions in the header line (other columns may f
 - `Union{Nothing, Vector{String}}`: filter description of each channel (as `_prefilter_freqs()` reads it), `nothing` if there is no table
 """
 function _bv_filter_table(vhdr::Vector{String}, ch_n::Int64)::Union{Nothing, Vector{String}}
-    h = findfirst(l -> startswith(strip(l), "#") && occursin("Low Cutoff", l) &&
-                       occursin("High Cutoff", l), vhdr)
+    h = findfirst(
+        l ->
+            startswith(strip(l), "#") && occursin("Low Cutoff", l) &&
+            occursin("High Cutoff", l), vhdr)
     isnothing(h) && return nothing
     # positions in characters (the table may contain non-ASCII characters, e.g. µ)
     hc = collect(vhdr[h])
@@ -474,7 +476,8 @@ function _bv_filter_table(vhdr::Vector{String}, ch_n::Int64)::Union{Nothing, Vec
     starts = [pos("Low Cutoff"), pos("High Cutoff"), pos("Notch")]
     (starts[1] == 0 || starts[2] == 0) && return nothing
     # column starts: a non-space character after at least 2 spaces
-    col_starts = [i for i = 3:length(hc) if hc[i] != ' ' && hc[i - 1] == ' ' && hc[i - 2] == ' ']
+    col_starts =
+        [i for i = 3:length(hc) if hc[i] != ' ' && hc[i - 1] == ' ' && hc[i - 2] == ' ']
     function col_end(s)
         k = findfirst(>(s), col_starts)
         return isnothing(k) ? typemax(Int64) : col_starts[k] - 1
@@ -491,8 +494,11 @@ function _bv_filter_table(vhdr::Vector{String}, ch_n::Int64)::Union{Nothing, Vec
         i = parse(Int64, m[1])
         1 <= i <= ch_n || continue
         lc = collect(l)
-        field(c) = (s = starts[c]; s == 0 || s > length(lc) ? "" :
-                    String(lc[s:min(length(lc), col_end(s))]))
+        field(c) = (
+            s = starts[c];
+            s == 0 || s > length(lc) ? "" :
+            String(lc[s:min(length(lc), col_end(s))])
+        )
         lo, hi, nt = field(1), field(2), field(3)
         parts = String[]
         v = num(lo)

@@ -9,7 +9,8 @@ function _tddr(s::AbstractVector, fs::Int64)::Vector{Float64}
 
     # low-pass (< 0.5 Hz) component is corrected; the high-frequency component is kept
     fc = 0.5
-    x_low = fc < fs / 2 ?
+    x_low =
+        fc < fs / 2 ?
         filtfilt(digitalfilter(Lowpass(fc), Butterworth(3); fs = fs), x) : copy(x)
     x_high = x .- x_low
 
@@ -91,7 +92,9 @@ function tddr!(
     ch = get_channel(obj; ch = ch)
     isempty(ch) && throw(ArgumentError("No channels selected."))
     any(==("nirs_int"), obj.header.recording[:channel_type][ch]) &&
-        _warn("TDDR should be applied to OD or concentration channels, not to the raw intensity.")
+        _warn(
+            "TDDR should be applied to OD or concentration channels, not to the raw intensity.",
+        )
 
     fs = sr(obj)
     Threads.@threads :static for idx in CartesianIndices((length(ch), nepochs(obj)))

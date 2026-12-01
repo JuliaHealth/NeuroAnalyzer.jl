@@ -81,28 +81,45 @@ function cluster_perm(
         length(xs) >= 2 || throw(ArgumentError("ANOVA requires at least two arrays."))
     else
         length(xs) == 1 ||
-            throw(ArgumentError("Repeated-measures ANOVA requires one array (subjects × conditions × points)."))
+            throw(
+                ArgumentError(
+                    "Repeated-measures ANOVA requires one array (subjects × conditions × points).",
+                ),
+            )
         ndims(xs[1]) >= 2 && size(xs[1], 2) >= 2 ||
             throw(ArgumentError("Repeated-measures ANOVA requires at least 2 conditions."))
     end
     ftest = test !== :ttest
-    ftest && tail !== :both && throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
+    ftest && tail !== :both &&
+        throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
     sz = test === :anova_rm ? size(xs[1])[3:end] : size(xs[1])[2:end]
     for x in xs
         (test === :anova_rm ? size(x)[3:end] : size(x)[2:end]) == sz ||
-            throw(ArgumentError("Data must have the same dimensions (except observations)."))
+            throw(
+                ArgumentError("Data must have the same dimensions (except observations)."),
+            )
     end
     if !isnothing(ch_adj)
-        length(sz) >= 2 || throw(ArgumentError("ch_adj requires points with at least 2 dimensions (channels × ...)."))
+        length(sz) >= 2 || throw(
+            ArgumentError(
+                "ch_adj requires points with at least 2 dimensions (channels × ...).",
+            ),
+        )
         size(ch_adj) == (sz[1], sz[1]) ||
-            throw(ArgumentError("ch_adj must be a $(sz[1]) × $(sz[1]) matrix (channels × channels)."))
+            throw(
+                ArgumentError(
+                    "ch_adj must be a $(sz[1]) × $(sz[1]) matrix (channels × channels).",
+                ),
+            )
     end
 
     # data and statistic of a permutation
     if test === :ttest && (length(xs) == 1 || paired)
         D = length(xs) == 1 ? _mt_mat(xs[1]) .- mu : _mt_mat(xs[1]) .- _mt_mat(xs[2])
         paired && size(xs[1], 1) != size(xs[2], 1) &&
-            throw(ArgumentError("Paired samples must have the same number of observations."))
+            throw(
+                ArgumentError("Paired samples must have the same number of observations."),
+            )
         n = size(D, 1)
         statf = perm -> _mt_t1(isnothing(perm) ? D : D .* perm, 0)
         permf = () -> rand(rng, (-1.0, 1.0), n)
@@ -110,15 +127,19 @@ function cluster_perm(
         A, B = _mt_mat(xs[1]), _mt_mat(xs[2])
         n1 = size(A, 1)
         AB = vcat(A, B)
-        statf = perm -> isnothing(perm) ? _mt_t2(A, B) :
-                        _mt_t2(AB[perm[1:n1], :], AB[perm[(n1 + 1):end], :])
+        statf =
+            perm ->
+                isnothing(perm) ? _mt_t2(A, B) :
+                _mt_t2(AB[perm[1:n1], :], AB[perm[(n1 + 1):end], :])
         permf = () -> randperm(rng, size(AB, 1))
     elseif test === :anova
         G = [_mt_mat(x) for x in xs]
         ns = cumsum([0; [size(M, 1) for M in G]])
         GG = vcat(G...)
-        statf = perm -> isnothing(perm) ? _mt_f1(G)[1:2] :
-                        _mt_f1([GG[perm[(ns[i] + 1):ns[i + 1]], :] for i in eachindex(G)])[1:2]
+        statf =
+            perm ->
+                isnothing(perm) ? _mt_f1(G)[1:2] :
+                _mt_f1([GG[perm[(ns[i] + 1):ns[i + 1]], :] for i in eachindex(G)])[1:2]
         permf = () -> randperm(rng, size(GG, 1))
     else
         X = reshape(collect(Float64, xs[1]), size(xs[1], 1), size(xs[1], 2), :)
@@ -139,16 +160,22 @@ function cluster_perm(
     if ftest
         st = statf(nothing)[1]
         d1 = test === :anova ? length(xs) - 1 : size(xs[1], 2) - 1
-        d2 = test === :anova ? sum(size(x, 1) for x in xs) - length(xs) :
-             (size(xs[1], 2) - 1) * (size(xs[1], 1) - 1)
+        d2 =
+            test === :anova ? sum(size(x, 1) for x in xs) - length(xs) :
+            (size(xs[1], 2) - 1) * (size(xs[1], 1) - 1)
         d2 > 0 || throw(ArgumentError("Not enough observations."))
         thr = quantile(Distributions.FDist(d1, d2), 1 - cluster_alpha)
         p = test === :anova ? vec(mass_anova(xs...).p) : vec(mass_anova_rm(xs[1]).p)
     else
         st, df = statf(nothing)
-        d = length(xs) == 1 || paired ? size(xs[1], 1) - 1 : size(xs[1], 1) + size(xs[2], 1) - 2
+        d =
+            length(xs) == 1 || paired ? size(xs[1], 1) - 1 :
+            size(xs[1], 1) + size(xs[2], 1) - 2
         d > 0 || throw(ArgumentError("Not enough observations."))
-        thr = quantile(Distributions.TDist(d), 1 - (tail === :both ? cluster_alpha / 2 : cluster_alpha))
+        thr = quantile(
+            Distributions.TDist(d),
+            1 - (tail === :both ? cluster_alpha / 2 : cluster_alpha),
+        )
         p = _mt_tp(st, df, tail)
     end
 
@@ -231,8 +258,9 @@ function _cp_label(
     nd = length(sz)
     # the first dimension is channels if the points have ≥ 2 dimensions
     chdim = nd >= 2
-    nbr_ch = chdim && !isnothing(ch_adj) ?
-             [Base.filter(!=(c), findall(@view ch_adj[c, :])) for c = 1:sz[1]] : nothing
+    nbr_ch =
+        chdim && !isnothing(ch_adj) ?
+        [Base.filter(!=(c), findall(@view ch_adj[c, :])) for c = 1:sz[1]] : nothing
     n = 0
     stack = Int64[]
     for i in eachindex(mask)
@@ -289,14 +317,20 @@ function channel_adjacency(
     dist::Union{Nothing, Real} = nothing,
 )::BitMatrix
     _has_locs(obj)
-    chi = ch isa Vector{String} ? [findfirst(==(c), labels(obj)) for c in ch] :
-          _get_ch(obj, ch, false)
-    any(isnothing, chi) && throw(ArgumentError("Channels not found: $(join(ch[isnothing.(chi)], ", "))."))
+    chi =
+        ch isa Vector{String} ? [findfirst(==(c), labels(obj)) for c in ch] :
+        _get_ch(obj, ch, false)
+    any(isnothing, chi) &&
+        throw(ArgumentError("Channels not found: $(join(ch[isnothing.(chi)], ", "))."))
     lbl = labels(obj)[chi]
     locs = _locs_unit(obj.locs)
     li = [findfirst(==(l), locs.label) for l in lbl]
     any(isnothing, li) &&
-        throw(ArgumentError("Channels without locations: $(join(lbl[isnothing.(li)], ", "))."))
+        throw(
+            ArgumentError(
+                "Channels without locations: $(join(lbl[isnothing.(li)], ", ")).",
+            ),
+        )
     xyz = hcat(locs.loc_x[li], locs.loc_y[li], locs.loc_z[li])
     n = length(li)
     d = [sqrt(sum((xyz[i, :] .- xyz[j, :]) .^ 2)) for i = 1:n, j = 1:n]

@@ -757,11 +757,13 @@ function _boundary_segments(obj::NeuroAnalyzer.NEURO)::Vector{Vector{UnitRange{I
         p = (s - 1) % l + 1
         1 <= ep <= nepochs(obj) && p > 1 && push!(cuts[ep], p)
     end
-    return [begin
-        c = sort(unique(cuts[ep]))
-        b = vcat(1, c, l + 1)
-        [b[k]:(b[k + 1] - 1) for k = 1:(length(b) - 1)]
-    end for ep = 1:nepochs(obj)]
+    return [
+        begin
+            c = sort(unique(cuts[ep]))
+            b = vcat(1, c, l + 1)
+            [b[k]:(b[k + 1] - 1) for k = 1:(length(b) - 1)]
+        end for ep = 1:nepochs(obj)
+    ]
 end
 
 """
@@ -886,7 +888,12 @@ function filter_apply!(
     # are given; band-stop and notch filters do not change them)
     _filters_update!(obj, ch, ftype, cutoff)
 
-    _history!(obj, "filter_apply", (; ch, dir, flt, report, ftype, cutoff, bw, fcheck, boundaries), note = "$(r.summary)")
+    _history!(
+        obj,
+        "filter_apply",
+        (; ch, dir, flt, report, ftype, cutoff, bw, fcheck, boundaries);
+        note = "$(r.summary)",
+    )
 
     return nothing
 end
@@ -1016,7 +1023,22 @@ function filter!(
 )::Union{Nothing, GLMakie.Figure}
     fs = sr(obj)
     # arguments as given (order may be resolved below)
-    hkw = (; ch, fprototype, ftype, cutoff, order, rp, rs, bw, w, window, dir, report, fcheck, boundaries)
+    hkw = (;
+        ch,
+        fprototype,
+        ftype,
+        cutoff,
+        order,
+        rp,
+        rs,
+        bw,
+        w,
+        window,
+        dir,
+        report,
+        fcheck,
+        boundaries,
+    )
 
     if preview
         _info("Previewing filter response, signal will not be filtered")
@@ -1137,11 +1159,16 @@ end
 
 Add the notch frequency `f` (Hz) to the notch frequencies (`:notch`) of the channels `ch`.
 """
-function _notch_add!(obj::NeuroAnalyzer.NEURO, ch::AbstractVector{<:Integer}, f::Real)::Nothing
+function _notch_add!(
+    obj::NeuroAnalyzer.NEURO,
+    ch::AbstractVector{<:Integer},
+    f::Real,
+)::Nothing
     rec = obj.header.recording
     _rec_filters!(rec)
     for c in ch
-        any(≈(f), rec[:notch][c]) || (rec[:notch][c] = sort(vcat(rec[:notch][c], Float64(f))))
+        any(≈(f), rec[:notch][c]) ||
+            (rec[:notch][c] = sort(vcat(rec[:notch][c], Float64(f))))
     end
     return nothing
 end

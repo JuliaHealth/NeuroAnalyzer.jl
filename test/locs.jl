@@ -459,19 +459,25 @@ out = mktemp() do path, io
 end
 @test occursin("Fp1", out)
 
-
 @info "Test: locs_coord(), set_locs_coord!()"
 # unit guessed from the head size (median distance from the origin)
 l1 = DataFrame(:label => ["a", "b", "c"], :loc_x => [0.08, 0.0, -0.08],
-               :loc_y => [0.0, 0.09, 0.0], :loc_z => [0.0, 0.0, 0.085])
+    :loc_y => [0.0, 0.09, 0.0], :loc_z => [0.0, 0.0, 0.085])
 @test NeuroAnalyzer._locs_guess_unit(l1) == "m"
-l1.loc_x .*= 100; l1.loc_y .*= 100; l1.loc_z .*= 100
+l1.loc_x .*= 100;
+l1.loc_y .*= 100;
+l1.loc_z .*= 100
 @test NeuroAnalyzer._locs_guess_unit(l1) == "cm"
-l1.loc_x .*= 10; l1.loc_y .*= 10; l1.loc_z .*= 10
+l1.loc_x .*= 10;
+l1.loc_y .*= 10;
+l1.loc_z .*= 10
 @test NeuroAnalyzer._locs_guess_unit(l1) == "mm"
-l1.loc_x ./= 85; l1.loc_y ./= 85; l1.loc_z ./= 85
+l1.loc_x ./= 85;
+l1.loc_y ./= 85;
+l1.loc_z ./= 85
 @test NeuroAnalyzer._locs_guess_unit(l1) == ""
-@test NeuroAnalyzer._locs_unit_name("millimeter") == "mm" && NeuroAnalyzer._locs_unit_name("n/a") == ""
+@test NeuroAnalyzer._locs_unit_name("millimeter") == "mm" &&
+      NeuroAnalyzer._locs_unit_name("n/a") == ""
 # no stored values: guessed (the .ced locations are on the unit sphere)
 e2 = deepcopy(eeg)
 c = locs_coord(e2)

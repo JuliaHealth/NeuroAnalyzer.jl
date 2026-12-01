@@ -84,7 +84,7 @@ function save_neuro(
 
             _h5_write(f, "markers", obj.markers)
             _h5_write(f, "epochs", obj.epochs)
-            _h5_write(f, "locs", obj.locs)
+            return _h5_write(f, "locs", obj.locs)
         end
         fs = round(filesize(tmp_file) / 1024^2; digits = 2)
         HDF5.h5open(f -> write(f["header/recording/file_size_mb"], fs), tmp_file, "r+")
@@ -181,7 +181,7 @@ function _load_neuro_hdf5(
 )::NeuroAnalyzer.NEURO
     _neuro_migrate(f, fmt)
     for k in ("data", "time_pts", "epoch_time", "history", "header", "markers", "epochs",
-              "locs")
+        "locs")
         haskey(f, k) || throw(ArgumentError("The file is damaged (no /$k)."))
     end
 
@@ -224,8 +224,9 @@ function _load_neuro_hdf5(
         all(e -> 1 <= e <= ep_n, ep_idx) ||
             throw(ArgumentError("ep must be in [1, $ep_n]."))
         if length(ep_idx) < ep_n
-            obj.epochs = DataFrames.nrow(obj.epochs) == ep_n ? obj.epochs[ep_idx, :] :
-                         DataFrame()
+            obj.epochs =
+                DataFrames.nrow(obj.epochs) == ep_n ? obj.epochs[ep_idx, :] :
+                DataFrame()
             _delete_epoch_markers!(
                 obj.markers, setdiff(1:ep_n, ep_idx), ep_len / sr(obj),
             )

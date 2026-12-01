@@ -31,9 +31,12 @@ function nirs_dpf(;
     # validate
     age >= 0 || throw(ArgumentError("age must be ≥ 0."))
     all(>(0), wl) || throw(ArgumentError("wl must be > 0."))
-    age > 72 && _warn("DPF equation was derived for ages 0-72 years; age = $age is extrapolated.")
+    age > 72 &&
+        _warn("DPF equation was derived for ages 0-72 years; age = $age is extrapolated.")
     any(w -> w < 690 || w > 832, wl) &&
-        _warn("DPF equation was derived for wavelengths 690-832 nm; other wavelengths are extrapolated.")
+        _warn(
+            "DPF equation was derived for wavelengths 690-832 nm; other wavelengths are extrapolated.",
+        )
 
     f(λ) = 223.3 + 0.05624 * age^0.8493 - 5.723e-7 * λ^3 + 0.001245 * λ^2 - 0.9025 * λ
 
@@ -230,7 +233,11 @@ function od2conc!(
         # filters: the lowest low-pass and the highest high-pass frequency of its OD channels
         append!(hb_lp, fill(minimum(rec[:lowpass][ch[vcat(idx1, other_wl(idx1))]]), 3))
         append!(hb_hp, fill(maximum(rec[:highpass][ch[vcat(idx1, other_wl(idx1))]]), 3))
-        nt = sort(unique(reduce(vcat, rec[:notch][ch[vcat(idx1, other_wl(idx1))]]; init = Float64[])))
+        nt = sort(
+            unique(
+                reduce(vcat, rec[:notch][ch[vcat(idx1, other_wl(idx1))]]; init = Float64[]),
+            ),
+        )
         append!(hb_notch, [copy(nt) for _ = 1:3])
         hb_pairs[(3 * idx - 2):(3 * idx), :] .= chp[idx1, :]'
     end

@@ -91,8 +91,9 @@ function _iavh_build(play::Function)
     # emotional valence; for other types the fixed non-speech sound
     function select_sound(type::String, lang::String, character::String, gender::String)
         if type == "voice"
-            idx_range = character == "negative" ? idx_negative :
-                        character == "positive" ? idx_positive : idx_neutral
+            idx_range =
+                character == "negative" ? idx_negative :
+                character == "positive" ? idx_positive : idx_neutral
             return voices[(lang, gender)][rand(idx_range)]
         end
         return type == "whisper" ? snd_whisper : type == "noise" ? snd_noise : snd_sine
@@ -270,7 +271,17 @@ function _iavh_build(play::Function)
         :status => status,
     )
 
-    return (; fig, ctl, vol, d_l, d_r, snd, source, place!, labels = (lb_lang, lb_gender, lb_character))
+    return (;
+        fig,
+        ctl,
+        vol,
+        d_l,
+        d_r,
+        snd,
+        source,
+        place!,
+        labels = (lb_lang, lb_gender, lb_character),
+    )
 end
 
 # play `snd` (as returned by wavread()) with the volume and channel weights; playback runs in

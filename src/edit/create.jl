@@ -245,9 +245,9 @@ function create_data!(
     obj.header.recording[:bad_channel]   = zeros(Bool, ch_n)
     obj.header.recording[:sampling_rate] = fs
     # low-pass and high-pass frequency of each channel: no filter
-    obj.header.recording[:lowpass]       = fill(fs / 2, ch_n)
-    obj.header.recording[:highpass]      = zeros(ch_n)
-    obj.header.recording[:notch]         = [Float64[] for _ = 1:ch_n]
+    obj.header.recording[:lowpass]  = fill(fs / 2, ch_n)
+    obj.header.recording[:highpass] = zeros(ch_n)
+    obj.header.recording[:notch]    = [Float64[] for _ = 1:ch_n]
 
     # per-channel fields specific to the data type
     rec = obj.header.recording

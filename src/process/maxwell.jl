@@ -1021,7 +1021,26 @@ function maxwell_filter!(
         :mc_interp => mc_interp,
     )
 
-    _history!(obj, "maxwell_filter", (; int_order, ext_order, origin = org, coord_frame, regularize, mag_scale, calibration, cross_talk, st_duration, st_correlation, st_overlap, head_pos, mc_interp, destination))
+    _history!(
+        obj,
+        "maxwell_filter",
+        (;
+            int_order,
+            ext_order,
+            origin = org,
+            coord_frame,
+            regularize,
+            mag_scale,
+            calibration,
+            cross_talk,
+            st_duration,
+            st_correlation,
+            st_overlap,
+            head_pos,
+            mc_interp,
+            destination,
+        ),
+    )
 
     return nothing
 end

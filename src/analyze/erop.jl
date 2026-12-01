@@ -73,7 +73,8 @@ function erop(
     # compute per-epoch power spectra for the selected channel
     psd_data = psd(
         obj;
-        ch = ch, exclude_bad_segments = exclude_bad_segments, exclude_bad_channels = exclude_bad_channels,
+        ch = ch, exclude_bad_segments = exclude_bad_segments,
+        exclude_bad_channels = exclude_bad_channels,
         db = db,
         method = method,
         nt = nt,

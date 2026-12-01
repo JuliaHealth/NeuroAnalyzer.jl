@@ -41,7 +41,7 @@ function study_apply!(
     dst = map(src) do s
         rel = relpath(abspath(s), study.root)
         startswith(rel, "..") && (rel = basename(s))
-        joinpath(od, splitext(rel)[1] * ".hdf")
+        return joinpath(od, splitext(rel)[1] * ".hdf")
     end
     allunique(dst) || throw(
         ArgumentError(
@@ -88,7 +88,9 @@ function study_apply!(
         ok[k] && (study.design.file[r] = _study_rel(study, dst[k]))
     end
     nf = count(.!ok)
-    nf > 0 && _warn("$nf of $(length(rows)) recordings could not be processed (see the returned table).")
+    nf > 0 && _warn(
+        "$nf of $(length(rows)) recordings could not be processed (see the returned table).",
+    )
     push!(
         study.history,
         "study_apply!(study, $(startswith(string(nameof(f)), "#") ? "<anonymous function>" : nameof(f)); out_dir = $(repr(out_dir)), all = $all)" *

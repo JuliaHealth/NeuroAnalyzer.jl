@@ -46,15 +46,15 @@ size/decorations — this is what actually goes above panels.
 Set `fullscreen=false` while developing so you keep window decorations
 and a manageable size.
 """
-function make_window(; fullscreen::Bool=true, bg=:gray)
-    GLMakie.activate!(decorated=!fullscreen, focus_on_show=true)
+function make_window(; fullscreen::Bool = true, bg = :gray)
+    GLMakie.activate!(; decorated = !fullscreen, focus_on_show = true)
 
     size_px = fullscreen ? primary_monitor_resolution() : (1200, 800)
 
-    fig = Figure(; size=size_px, backgroundcolor=bg, figure_padding=0)
-    ax = Axis(fig[1, 1],
-        backgroundcolor=bg,
-        aspect=DataAspect(),
+    fig = Figure(; size = size_px, backgroundcolor = bg, figure_padding = 0)
+    ax = Axis(fig[1, 1];
+        backgroundcolor = bg,
+        aspect = DataAspect(),
     )
     hidedecorations!(ax)   # no axis ticks/labels — this is a stimulus canvas
     hidespines!(ax)
@@ -125,9 +125,9 @@ timestamp; see the note on photodiode validation at the end of this
 file.
 """
 function wait_for_next_render(screen)
-    result = Ref{Union{Nothing,Float64}}(nothing)
+    result = Ref{Union{Nothing, Float64}}(nothing)
     listener = on(screen.render_tick) do _
-        result[] = time()
+        return result[] = time()
     end
     while result[] === nothing
         sleep(0.0005)
@@ -162,9 +162,9 @@ response as (key, rt_seconds) relative to `onset_time`, or `nothing`
 on timeout.
 """
 function wait_for_response(fig, onset_time::Float64;
-                            accepted_keys::Vector{Keyboard.Button}=[Keyboard.left, Keyboard.right],
-                            timeout::Float64=2.0)
-    result = Ref{Union{Nothing, Tuple{Keyboard.Button,Float64}}}(nothing)
+    accepted_keys::Vector{Keyboard.Button} = [Keyboard.left, Keyboard.right],
+    timeout::Float64 = 2.0)
+    result = Ref{Union{Nothing, Tuple{Keyboard.Button, Float64}}}(nothing)
     deadline = onset_time + timeout
 
     listener = on(events(fig.scene).keyboardbutton) do event
@@ -198,19 +198,20 @@ Replace `stim_obs` / the drawn primitive with your real stimuli
 (images via `image!`, gratings via `heatmap!` of a generated matrix,
 text via `text!`, etc.).
 """
-function run_experiment(; n_trials::Int=5, fullscreen::Bool=true)
-    fig, screen, ax = make_window(; fullscreen=fullscreen)
+function run_experiment(; n_trials::Int = 5, fullscreen::Bool = true)
+    fig, screen, ax = make_window(; fullscreen = fullscreen)
 
     # Pre-allocate the stimulus as an Observable so updates are cheap.
     stim_color = Observable(:gray)
-    poly!(ax, Rect(-0.5, -0.5, 1.0, 1.0); color=stim_color)
-    xlims!(ax, -1, 1); ylims!(ax, -1, 1)
+    poly!(ax, Rect(-0.5, -0.5, 1.0, 1.0); color = stim_color)
+    xlims!(ax, -1, 1)
+    ylims!(ax, -1, 1)
 
     wait_for_next_render(screen)  # let the initial blank/gray screen actually draw
 
     log = NamedTuple[]
 
-    for trial in 1:n_trials
+    for trial = 1:n_trials
         # Randomly choose the "correct" side for this toy trial.
         correct_key = rand([Keyboard.left, Keyboard.right])
         stim_color_value = correct_key == Keyboard.left ? :blue : :red
@@ -219,19 +220,39 @@ function run_experiment(; n_trials::Int=5, fullscreen::Bool=true)
         onset_time = show_stimulus!(screen, () -> stim_color[] = stim_color_value)
 
         # --- Wait for response ---
-        response = wait_for_response(fig, onset_time; timeout=2.0)
+        response = wait_for_response(fig, onset_time; timeout = 2.0)
 
         # --- Clear stimulus (ITI) ---
         show_stimulus!(screen, () -> stim_color[] = :gray)
 
         if response === nothing
-            push!(log, (trial=trial, key=missing, rt=missing, correct=false, timestamp=onset_time))
+            push!(
+                log,
+                (
+                    trial = trial,
+                    key = missing,
+                    rt = missing,
+                    correct = false,
+                    timestamp = onset_time,
+                ),
+            )
             println("Trial $trial: no response (timeout)")
         else
             key, rt = response
             correct = key == correct_key
-            push!(log, (trial=trial, key=key, rt=rt, correct=correct, timestamp=onset_time))
-            println("Trial $trial: key=$key rt=$(round(rt*1000, digits=1))ms correct=$correct")
+            push!(
+                log,
+                (
+                    trial = trial,
+                    key = key,
+                    rt = rt,
+                    correct = correct,
+                    timestamp = onset_time,
+                ),
+            )
+            println(
+                "Trial $trial: key=$key rt=$(round(rt*1000, digits=1))ms correct=$correct",
+            )
         end
 
         sleep(0.5)  # fixed ITI; replace with jittered ITI as needed
@@ -247,7 +268,7 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     # Set fullscreen=false during development.
-    log, fig, screen = run_experiment(; n_trials=5, fullscreen=true)
+    log, fig, screen = run_experiment(; n_trials = 5, fullscreen = true)
 
     # Save results
     open("results_$(Dates.format(now(), "yyyymmdd_HHMMSS")).csv", "w") do io

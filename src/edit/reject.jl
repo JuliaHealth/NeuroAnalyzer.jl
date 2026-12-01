@@ -70,7 +70,8 @@ function _reject_stat(
     elseif method === :p2p
         win = _reject_windows(n, w)
         return chmap(
-            i -> lg(maximum(maximum(@view(s[i, r])) - minimum(@view(s[i, r])) for r in win)),
+            i ->
+                lg(maximum(maximum(@view(s[i, r])) - minimum(@view(s[i, r])) for r in win)),
         )
     elseif method === :kurt
         # excess kurtosis; a flat signal (undefined kurtosis) gets the median of the other
@@ -143,7 +144,7 @@ function _reject_neighbors(
         r = [cor(@view(s[i, rw]), @view(pred[rw])) for rw in win]
         # a constant window (e.g. flat channel) has no correlation
         r[isnan.(r)] .= 0.0
-        median(r)
+        return median(r)
     end
     return Vector{Float64}(rc)
 end
@@ -406,7 +407,25 @@ function channel_reject!(
         amp_t = amp_t,
     )
     obj.header.recording[:bad_channel][get_channel(obj; ch = ch)] = bc
-    _history!(obj, "channel_reject!", (; ch, method, w, flat_tol, flat_fr, p, tc, tkeo_method, z, ransac_r, ransac_tr, ransac_t, amp_t))
+    _history!(
+        obj,
+        "channel_reject!",
+        (;
+            ch,
+            method,
+            w,
+            flat_tol,
+            flat_fr,
+            p,
+            tc,
+            tkeo_method,
+            z,
+            ransac_r,
+            ransac_tr,
+            ransac_t,
+            amp_t,
+        ),
+    )
 
     return nothing
 end
@@ -522,31 +541,57 @@ function epoch_reject!(
     no_det = method isa AbstractVector && isempty(method)
     no_det && !bad_markers &&
         throw(ArgumentError("method must not be empty if bad_markers is false."))
-    be = no_det ? Int64[] : epoch_reject(
-        obj;
-        ch = ch,
-        method = method,
-        w = w,
-        flat_tol = flat_tol,
-        flat_fr = flat_fr,
-        p = p,
-        tc = tc,
-        tkeo_method = tkeo_method,
-        z = z,
-        ransac_r = ransac_r,
-        ransac_tr = ransac_tr,
-        ransac_t = ransac_t,
-        amp_t = amp_t,
-        nbad = nbad,
-    )
+    be =
+        no_det ? Int64[] :
+        epoch_reject(
+            obj;
+            ch = ch,
+            method = method,
+            w = w,
+            flat_tol = flat_tol,
+            flat_fr = flat_fr,
+            p = p,
+            tc = tc,
+            tkeo_method = tkeo_method,
+            z = z,
+            ransac_r = ransac_r,
+            ransac_tr = ransac_tr,
+            ransac_t = ransac_t,
+            amp_t = amp_t,
+            nbad = nbad,
+        )
     # epochs with a bad segment of all channels or of the selected channels
-    bm = bad_markers ? _bad_marker_epochs(obj, labels(obj)[get_channel(obj; ch = ch)]) : Int64[]
+    bm =
+        bad_markers ? _bad_marker_epochs(obj, labels(obj)[get_channel(obj; ch = ch)]) :
+        Int64[]
     !isempty(bm) && _info("$(length(bm)) epoch(s) contain bad segments (BAD markers)")
     be = sort(unique(vcat(be, bm)))
     obj.epochs = copy(_epochs_table(obj))
     obj.epochs[be, :reject] .= true
-    _info("$(length(be)) epoch(s) marked as rejected ($(count(obj.epochs.reject)) in total)")
-    _history!(obj, "epoch_reject!", (; ch, method, nbad, bad_markers, w, flat_tol, flat_fr, p, tc, tkeo_method, z, ransac_r, ransac_tr, ransac_t, amp_t))
+    _info(
+        "$(length(be)) epoch(s) marked as rejected ($(count(obj.epochs.reject)) in total)",
+    )
+    _history!(
+        obj,
+        "epoch_reject!",
+        (;
+            ch,
+            method,
+            nbad,
+            bad_markers,
+            w,
+            flat_tol,
+            flat_fr,
+            p,
+            tc,
+            tkeo_method,
+            z,
+            ransac_r,
+            ransac_tr,
+            ransac_t,
+            amp_t,
+        ),
+    )
 
     return nothing
 end
@@ -595,7 +640,11 @@ function segment_reject(
 )::DataFrame
     # validate
     nepochs(obj) == 1 ||
-        throw(ArgumentError("segment_reject() requires a continuous object; use epoch_reject()."))
+        throw(
+            ArgumentError(
+                "segment_reject() requires a continuous object; use epoch_reject().",
+            ),
+        )
     ch, method = _reject_check(obj, ch, method, p, 0.5, z, ransac_r, 0.5, w)
     ch_n = length(ch)
     nbad >= 1 || throw(ArgumentError("nbad must be ≥ 1."))
@@ -656,7 +705,9 @@ function segment_reject(
         push!(df, (t1, min((s2 - s1 + 1) / fs, t_end - t1), clabels[flagged]))
         seg_idx = last_idx + 1
     end
-    _info("$(DataFrames.nrow(df)) bad segment(s), $(round(sum(df.length); digits = 2)) s in total")
+    _info(
+        "$(DataFrames.nrow(df)) bad segment(s), $(round(sum(df.length); digits = 2)) s in total",
+    )
 
     return df
 end
@@ -713,19 +764,45 @@ function segment_reject!(
     for r in eachrow(df)
         mch = ch_markers ? r[:channel] : String[]
         any(
-            i -> m[i, :type] == "BAD" && m[i, :value] == "auto" && m[i, :start] == r[:start] &&
+            i ->
+                m[i, :type] == "BAD" && m[i, :value] == "auto" &&
+                m[i, :start] == r[:start] &&
                 m[i, :length] == r[:length] && sort(m[i, :channel]) == sort(mch),
             1:DataFrames.nrow(m),
         ) && continue
         _markers_push!(
             obj.markers,
-            (type = "BAD", start = r[:start], length = r[:length], value = "auto", channel = mch),
+            (
+                type = "BAD",
+                start = r[:start],
+                length = r[:length],
+                value = "auto",
+                channel = mch,
+            ),
         )
         added += 1
     end
     sort!(obj.markers, :start)
     _info("$added BAD marker(s) added")
-    _history!(obj, "segment_reject!", (; ch, seg_len, method, w, flat_tol, flat_fr, p, tkeo_method, z, ransac_r, amp_t, nbad, ch_markers))
+    _history!(
+        obj,
+        "segment_reject!",
+        (;
+            ch,
+            seg_len,
+            method,
+            w,
+            flat_tol,
+            flat_fr,
+            p,
+            tkeo_method,
+            z,
+            ransac_r,
+            amp_t,
+            nbad,
+            ch_markers,
+        ),
+    )
 
     return nothing
 end

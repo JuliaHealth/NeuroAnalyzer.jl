@@ -25,7 +25,11 @@ function _nirs_pairs(obj::NeuroAnalyzer.NEURO)::Vector{NamedTuple}
 end
 
 # channels of `pair` of type `type`, ordered by wavelength index
-function _nirs_pair_ch(obj::NeuroAnalyzer.NEURO, pair::NamedTuple, type::String)::Vector{Int64}
+function _nirs_pair_ch(
+    obj::NeuroAnalyzer.NEURO,
+    pair::NamedTuple,
+    type::String,
+)::Vector{Int64}
     rec = obj.header.recording
     ch = [k for k in pair.ch if rec[:channel_type][k] == type]
 
@@ -50,7 +54,9 @@ Named tuple:
 - `ch::Vector{String}`: channel labels
 - `d::Vector{Float64}`: source-detector distances in mm
 """
-function nirs_distance(obj::NeuroAnalyzer.NEURO)::@NamedTuple{
+function nirs_distance(
+    obj::NeuroAnalyzer.NEURO,
+)::@NamedTuple{
     ch::Vector{String},
     d::Vector{Float64},
 }
@@ -65,7 +71,9 @@ function nirs_distance(obj::NeuroAnalyzer.NEURO)::@NamedTuple{
     # (a guessed unit is not used for distances)
     scale = lc.guessed ? nothing : _length_to_mm(lc.unit)
     if isnothing(scale)
-        _warn("Length unit of the optode positions is unknown; positions are assumed to be in mm.")
+        _warn(
+            "Length unit of the optode positions is unknown; positions are assumed to be in mm.",
+        )
         scale = 1.0
     end
 
@@ -78,11 +86,12 @@ function nirs_distance(obj::NeuroAnalyzer.NEURO)::@NamedTuple{
         di = findfirst(==(dl), obj.locs[!, :label])
         (isnothing(si) || isnothing(di)) &&
             throw(ArgumentError("Optode locations of $sl / $dl not found in OBJ locs."))
-        d[j] = scale * sqrt(
-            (obj.locs[si, :loc_x] - obj.locs[di, :loc_x])^2 +
-            (obj.locs[si, :loc_y] - obj.locs[di, :loc_y])^2 +
-            (obj.locs[si, :loc_z] - obj.locs[di, :loc_z])^2,
-        )
+        d[j] =
+            scale * sqrt(
+                (obj.locs[si, :loc_x] - obj.locs[di, :loc_x])^2 +
+                (obj.locs[si, :loc_y] - obj.locs[di, :loc_y])^2 +
+                (obj.locs[si, :loc_z] - obj.locs[di, :loc_z])^2,
+            )
     end
 
     return (; ch = rec[:label][1:n_opt], d)
@@ -157,7 +166,9 @@ Named tuple:
 - `ch::Vector{String}`: channel labels
 - `cv::Matrix{Float64}`: CV in %, shape (channels, epochs)
 """
-function nirs_cv(obj::NeuroAnalyzer.NEURO)::@NamedTuple{
+function nirs_cv(
+    obj::NeuroAnalyzer.NEURO,
+)::@NamedTuple{
     ch::Vector{String},
     cv::Matrix{Float64},
 }

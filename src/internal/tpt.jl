@@ -44,7 +44,8 @@ function _tpt_peaks(acc::AbstractMatrix, fs::Int64)::Vector{Int64}
     noise = 1.4826 * median(abs.(env .- base))
     prom = max(6 * noise, 0.2 * (quantile(env, 0.99) - base))
     prom > 0 || return Int64[]
-    p_idx, _ = findpeaks1d(env; prominence = prom, distance = max(1, round(Int64, 0.25 * fs)))
+    p_idx, _ =
+        findpeaks1d(env; prominence = prom, distance = max(1, round(Int64, 0.25 * fs)))
 
     return sort(p_idx)
 end

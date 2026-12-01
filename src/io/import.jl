@@ -132,7 +132,10 @@ function _hdf5_flavor(file_name::String)::Union{Nothing, Symbol}
     k, nt = try
         HDF5.h5open(file_name, "r") do f
             a = HDF5.attributes(f)
-            (keys(f), haskey(a, "neurodata_type") ? string(read(a["neurodata_type"])) : "")
+            return (
+                keys(f),
+                haskey(a, "neurodata_type") ? string(read(a["neurodata_type"])) : "",
+            )
         end
     catch
         return nothing
@@ -366,7 +369,11 @@ function import_recording(
     fmt === :nirx && return import_nirx(file_name)
     fmt === :duomag && return import_duomag(file_name)
     fmt === :dtee &&
-        return import_dtee(file_name; detect_type = detect_type, clean_labels = clean_labels)
+        return import_dtee(
+            file_name;
+            detect_type = detect_type,
+            clean_labels = clean_labels,
+        )
 
     # unreachable: every member of _FORMATS is handled above
     return throw(ErrorException("Internal error: unhandled format :$fmt."))

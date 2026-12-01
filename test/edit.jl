@@ -84,8 +84,10 @@ for f in (:channel_type, :unit, :bad_channel, :gain, :transducers, :lowpass)
     @test e_r.header.recording[f] ==
           e10.header.recording[f][[findfirst(==(l), lbl) for l in labels(e_r)]]
 end
-@test e_r.history[end] == "reorder_channel(obj; order=[\"Cz\", \"fp1\", \"XX\"], keep_rest=true)"
-@test channel_order(e_r) == NeuroAnalyzer._sort_channels(e_r.header.recording[:channel_type])
+@test e_r.history[end] ==
+      "reorder_channel(obj; order=[\"Cz\", \"fp1\", \"XX\"], keep_rest=true)"
+@test channel_order(e_r) ==
+      NeuroAnalyzer._sort_channels(e_r.header.recording[:channel_type])
 e_r = reorder_channel(e10; order = ["O2", "O1"], keep_rest = false)
 @test labels(e_r) == ["O2", "O1"] && size(e_r.data, 1) == 2
 @test length(e_r.history) == length(e10.history) + 1
@@ -128,8 +130,10 @@ nl = labels(n_r)
 n_opt = length(n_r.header.recording[:wavelength_index])
 n_r2 = reorder_channel(n_r; order = nl[[2, 1]])
 @test labels(n_r2)[1:2] == nl[[2, 1]]
-@test n_r2.header.recording[:optode_pairs][1, :] == n_r.header.recording[:optode_pairs][2, :]
-@test n_r2.header.recording[:wavelength_index][1:2] == n_r.header.recording[:wavelength_index][[2, 1]]
+@test n_r2.header.recording[:optode_pairs][1, :] ==
+      n_r.header.recording[:optode_pairs][2, :]
+@test n_r2.header.recording[:wavelength_index][1:2] ==
+      n_r.header.recording[:wavelength_index][[2, 1]]
 @test n_opt < length(nl)
 @test_throws ArgumentError reorder_channel(n_r; order = [nl[end]])
 
@@ -181,7 +185,7 @@ a_on = e_t.epochs.onset[e_t.epochs.condition .== "a"]
 @test length(a_on) == 3
 @test all(minimum(abs.(a_on .- b)) == 10 for b in [20.0, 50.0, 70.0])
 # order-preserving matching that minimizes the sum of onset differences
-tbl = DataFrame(source = fill("x", 6), onset = [0.0, 1.0, 2.0, 10.0, 11.0, 19.0])
+tbl = DataFrame(; source = fill("x", 6), onset = [0.0, 1.0, 2.0, 10.0, 11.0, 19.0])
 @test NeuroAnalyzer._mintime_match(tbl, [4], [1, 2, 3, 5, 6]) == [5]
 @test NeuroAnalyzer._mintime_match(tbl, [1, 4], [2, 3, 5, 6]) == [2, 5]
 # epochs of another source recording are not matched
@@ -289,21 +293,25 @@ e_bs2.markers = e_bs2.markers[1:0, :]
 add_marker!(e_bs2; type = "stim", start = 20.0, value = "A")
 add_marker!(e_bs2; type = "stim", start = 40.0, value = "A")
 add_marker!(e_bs2; type = "BAD", start = 18.0, len = 2.5, value = "x")
-ep_bs2 = epoch(e_bs2; marker_value = "A", offset = 0.5, ep_len = 2, exclude_bad_segments = true)
+ep_bs2 =
+    epoch(e_bs2; marker_value = "A", offset = 0.5, ep_len = 2, exclude_bad_segments = true)
 @test nepochs(ep_bs2) == 1 && ep_bs2.epochs.onset == [39.5]
 @test ep_bs2.epoch_time[1] ≈ -0.5
 @test nepochs(epoch(e_bs2; marker_value = "A", offset = 0.5, ep_len = 2)) == 2
 # all epochs overlap bad segments
 add_marker!(e_bs2; type = "BAD", start = 39.0, len = 2.0, value = "y")
 @test_throws ArgumentError epoch(e_bs2; marker_value = "A", offset = 0.5, ep_len = 2,
-                                 exclude_bad_segments = true)
+    exclude_bad_segments = true)
 
 @info "Test: epoch() with reject and flat (peak-to-peak thresholds)"
 e_rf = deepcopy(eeg)
 e_rf.markers = e_rf.markers[1:0, :]
 ep0 = epoch(e_rf; ep_len = 10)
 eeg_ch = get_channel(ep0; ch = "eeg")
-p2p0 = dropdims(maximum(ep0.data[eeg_ch, :, :]; dims = 2) .- minimum(ep0.data[eeg_ch, :, :]; dims = 2); dims = 2)
+p2p0 = dropdims(
+    maximum(ep0.data[eeg_ch, :, :]; dims = 2) .- minimum(ep0.data[eeg_ch, :, :]; dims = 2);
+    dims = 2,
+)
 thr_r = maximum(p2p0) + 1
 thr_f = minimum(p2p0) / 2
 fs_rf = sr(e_rf)
@@ -336,7 +344,8 @@ e_bad = deepcopy(eeg)
 e_bad.markers = e_bad.markers[1:0, :]
 NeuroAnalyzer._mark_bad!(e_bad, 2.0, 3.5, String[])
 NeuroAnalyzer._mark_bad!(e_bad, 5.0, 7.0, ["Fp1", "F7"])
-@test e_bad.markers[!, :type] == ["BAD", "BAD"] && e_bad.markers[!, :value] == ["manual", "manual"]
+@test e_bad.markers[!, :type] == ["BAD", "BAD"] &&
+      e_bad.markers[!, :value] == ["manual", "manual"]
 @test e_bad.markers[!, :start] == [2.0, 5.0] && e_bad.markers[!, :length] == [1.5, 2.0]
 @test e_bad.markers[!, :channel] == [String[], ["Fp1", "F7"]]
 @test_throws ArgumentError NeuroAnalyzer._mark_bad!(e_bad, 3.0, 2.0, String[])
@@ -347,7 +356,8 @@ add_marker!(e_bad; type = "stim", start = 6.0, value = "s1")
 @test e_bad.markers[!, :type] == ["BAD", "stim"]
 @test NeuroAnalyzer._unmark_bad!(e_bad, 10.0, 11.0) == 0
 # shading in the (non-interactive) plot
-@test NeuroAnalyzer.plot(e_bad; ch = "eeg", seg = (0, 10), gui = false) isa NeuroAnalyzer.GLMakie.Figure
+@test NeuroAnalyzer.plot(e_bad; ch = "eeg", seg = (0, 10), gui = false) isa
+      NeuroAnalyzer.GLMakie.Figure
 
 @info "Test: delete_marker()"
 eeg_mrk = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edfplus.edf"))
@@ -417,7 +427,8 @@ append_channel!(
 )
 @test size(e.data) == (2, 10, 1)
 # new channels: no filter (Nyquist frequency, 0 Hz)
-@test e.header.recording[:lowpass] == [5.0, 5.0] && e.header.recording[:highpass] == [0.0, 0.0]
+@test e.header.recording[:lowpass] == [5.0, 5.0] &&
+      e.header.recording[:highpass] == [0.0, 0.0]
 @test e.header.recording[:notch] == [Float64[], Float64[]]
 @test e.header.recording[:notch][1] !== e.header.recording[:notch][2]
 
@@ -443,7 +454,8 @@ r = e_m.header.recording
 @test sort(e_m.locs[!, :label]) ==
       sort(e_ab.locs[in(labels(e_m)).(e_ab.locs[!, :label]), :label])
 @test length(e_m.history) == length(e_a.history) + 1
-@test e_m.history[end] == "append_channel(obj, <not stored: NEURO>; ch=[\"O1\", \"O2\", \"ECG\"])"
+@test e_m.history[end] ==
+      "append_channel(obj, <not stored: NEURO>; ch=[\"O1\", \"O2\", \"ECG\"])"
 e_m = append_channel(e_a, e_b; ch = r"^O")
 @test labels(e_m)[4:end] == ["O1", "O2"]
 e_m = deepcopy(e_a)
@@ -457,9 +469,9 @@ n_m = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
 e_n = create_object(; data_type = "eeg")
 e_n.header.recording[:sampling_rate] = sr(n_m)
 append_channel!(e_n; data = rand(2, epoch_len(n_m), 1), label = ["Fp1", "Cz"],
-                type = ["eeg", "eeg"], unit = ["μV", "μV"])
+    type = ["eeg", "eeg"], unit = ["μV", "μV"])
 n_m2 = append_channel(n_m, e_n)
-@test labels(n_m2)[end-1:end] == ["Fp1", "Cz"] && datatype(n_m2) == "nirs"
+@test labels(n_m2)[(end - 1):end] == ["Fp1", "Cz"] && datatype(n_m2) == "nirs"
 @test n_m2.header.recording[:optode_pairs] == n_m.header.recording[:optode_pairs]
 @test_throws ArgumentError append_channel(n_m, n_m)
 # objects with channels of several types: header fields of all types are kept consistent
@@ -510,7 +522,7 @@ set_channel_type!(e_j3; ch = "Cz", type = "eog")
 lbl = labels(e10)
 d = rand(2, epoch_len(e10), nepochs(e10))
 e_i = insert_channel(e10; data = d, label = ["X1", "X2"], type = ["eeg", "eeg"],
-                     unit = ["μV", "μV"], pos = 3)
+    unit = ["μV", "μV"], pos = 3)
 @test labels(e_i) == vcat(lbl[1:2], ["X1", "X2"], lbl[3:end])
 @test e_i.data[3:4, :, :] == d
 @test e_i.data[[1, 2, 5], :, :] == e10.data[[1, 2, 3], :, :]
@@ -519,29 +531,39 @@ r = e_i.header.recording
 @test r[:lowpass][3] == sr(e10) / 2 && r[:highpass][3] == 0.0 && r[:gain][3] == 1.0
 @test r[:lowpass][5] == e10.header.recording[:lowpass][3]
 @test r[:bad_channel] == vcat(e10.header.recording[:bad_channel][1:2], [false, false],
-                              e10.header.recording[:bad_channel][3:end])
+    e10.header.recording[:bad_channel][3:end])
 @test channel_order(e_i) == NeuroAnalyzer._sort_channels(r[:channel_type])
 @test length(e_i.history) == length(e10.history) + 1
 @test startswith(e_i.history[end], "insert_channel(obj; label=[\"X1\", \"X2\"]")
 # first and last position
-e_i = insert_channel(e10; data = d[1:1, :, :], label = "X", type = "eeg", unit = "μV", pos = 1)
+e_i = insert_channel(
+    e10;
+    data = d[1:1, :, :],
+    label = "X",
+    type = "eeg",
+    unit = "μV",
+    pos = 1,
+)
 @test labels(e_i)[1] == "X" && labels(e_i)[2:end] == lbl
 e_i = insert_channel(e10; data = d[1:1, :, :], label = "X", type = "eeg", unit = "μV",
-                     pos = length(lbl) + 1)
+    pos = length(lbl) + 1)
 @test labels(e_i) == vcat(lbl, "X")
 e_i = deepcopy(e10)
 insert_channel!(e_i; data = d[1:1, :, :], label = "X", type = "eeg", unit = "μV", pos = 2)
 @test labels(e_i)[2] == "X"
-@test_throws ArgumentError insert_channel(e10; data = d[1:1, :, :], label = "X", type = "eeg",
-                                          unit = "μV", pos = 0)
-@test_throws ArgumentError insert_channel(e10; data = d[1:1, :, :], label = "X", type = "eeg",
-                                          unit = "μV", pos = length(lbl) + 2)
-@test_throws ArgumentError insert_channel(e10; data = d[1:1, :, :], label = "Fp1", type = "eeg",
-                                          unit = "μV", pos = 2)
+@test_throws ArgumentError insert_channel(e10; data = d[1:1, :, :], label = "X",
+    type = "eeg",
+    unit = "μV", pos = 0)
+@test_throws ArgumentError insert_channel(e10; data = d[1:1, :, :], label = "X",
+    type = "eeg",
+    unit = "μV", pos = length(lbl) + 2)
+@test_throws ArgumentError insert_channel(e10; data = d[1:1, :, :], label = "Fp1",
+    type = "eeg",
+    unit = "μV", pos = 2)
 # MEG: magnetometer list renumbered
 meg = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 m_i = insert_channel(meg; data = zeros(1, epoch_len(meg), nepochs(meg)), label = "MAGX",
-                     type = "mag", unit = "fT", pos = 1)
+    type = "mag", unit = "fT", pos = 1)
 @test labels(m_i)[m_i.header.recording[:magnetometers]] ==
       vcat("MAGX", labels(meg)[meg.header.recording[:magnetometers]])
 @test m_i.header.recording[:coil_loc][2:end, :] == meg.header.recording[:coil_loc]
@@ -693,7 +715,12 @@ epoch_reject!(e_bm; ch = "eeg", method = :flat)
 e_bm.epochs.reject .= false
 epoch_reject!(e_bm; ch = "eeg", method = :flat, bad_markers = false)
 @test findall(e_bm.epochs.reject) == [2]
-@test_throws ArgumentError epoch_reject!(e_bm; ch = "eeg", method = Symbol[], bad_markers = false)
+@test_throws ArgumentError epoch_reject!(
+    e_bm;
+    ch = "eeg",
+    method = Symbol[],
+    bad_markers = false,
+)
 @test_throws ArgumentError epoch_reject(e_bad; ch = "eeg", nbad = 0)
 @test_throws ArgumentError epoch_reject(e_bad; ch = "eeg", nbad = 20)
 @test_throws ArgumentError epoch_reject(e_bad; ch = "eeg", method = :var, w = 1)
@@ -726,7 +753,10 @@ df = segment_reject(e_seg; ch = "eeg", method = :amp, amp_t = 300)
 @test df.start == [45.0] && df.length == [1.0] && df.channel == [["P3"]]
 @test segment_reject(e_seg; ch = "eeg", method = :z).start == [45.0]
 @test 30.0 in segment_reject(e_seg; ch = "eeg", method = :p2p).start
-@test issubset([10.0, 30.0, 45.0], segment_reject(e_seg; ch = "eeg", method = :ransac).start)
+@test issubset(
+    [10.0, 30.0, 45.0],
+    segment_reject(e_seg; ch = "eeg", method = :ransac).start,
+)
 # 0.7-s segments: only the segments flat in their whole length are flagged
 df = segment_reject(e_seg; ch = "C3", method = :flat, seg_len = 0.7)
 @test nrow(df) == 1 && df.start[1] >= 10 && df.start[1] + df.length[1] <= 12
@@ -842,7 +872,8 @@ e_tmp2 = edit_marker(e_tmp; n = 1, start = 20.0, new_value = "x2")
       ["t", "z", "t"]
 @test edit_marker(e_tmp; new_value = Dict("x" => "1", "z" => "2")).markers[!, :value] ==
       ["1", "2", "y"]
-@test edit_marker(e_tmp; type = "c", new_value = "c1").markers[!, :value] == ["x", "c1", "y"]
+@test edit_marker(e_tmp; type = "c", new_value = "c1").markers[!, :value] ==
+      ["x", "c1", "y"]
 @test edit_marker(e_tmp; value = r"^[xy]$", new_type = "stim").markers[!, :type] ==
       ["stim", "c", "stim"]
 e_tmp2 = edit_marker(e_tmp; type = ["a", "b"], len = 0.25, ch = "Fp1")
@@ -854,7 +885,8 @@ e_tmp2 = edit_marker(e_tmp; type = ["a", "b"], len = 0.25, ch = "Fp1")
 @test edit_marker(e_tmp; shift = -2).markers[!, :value] == ["z", "y"]
 e_tmp2 = edit_marker(e_tmp; n = 3, shift = e_tmp.time_pts[end] - 12.6)
 @test e_tmp2.markers[3, :length] ≈ 0.1
-@test e_tmp2.history[end] == "edit_marker(obj; n=3, value=nothing, type=nothing, " *
+@test e_tmp2.history[end] ==
+      "edit_marker(obj; n=3, value=nothing, type=nothing, " *
       "new_value=nothing, new_type=nothing, start=nothing, len=nothing, ch=nothing, " *
       "shift=$(e_tmp.time_pts[end] - 12.6))"
 # no match: unchanged
@@ -881,9 +913,16 @@ e_tmp2 = edit_marker(e_tmp; n = 3, shift = e_tmp.time_pts[end] - 12.6)
 @test e_tmp.markers[!, :channel] == [String[], String[], String[]]
 e_tmp2 = add_marker(e_tmp; type = "BAD", start = 0.5, len = 1.0, value = "", ch = "Fp1")
 @test e_tmp2.markers[1, :channel] == ["Fp1"]
-e_tmp2 = add_marker(e_tmp; type = "BAD", start = 0.5, len = 1.0, value = "", ch = ["Fp1", "F7"])
+e_tmp2 =
+    add_marker(e_tmp; type = "BAD", start = 0.5, len = 1.0, value = "", ch = ["Fp1", "F7"])
 @test e_tmp2.markers[1, :channel] == ["Fp1", "F7"]
-@test_throws ArgumentError add_marker(e_tmp; type = "c", start = 2.0, value = "z", ch = "XX")
+@test_throws ArgumentError add_marker(
+    e_tmp;
+    type = "c",
+    start = 2.0,
+    value = "z",
+    ch = "XX",
+)
 e_tmp3 = edit_marker(e_tmp2; n = 1, ch = "O1")
 @test e_tmp3.markers[1, :channel] == ["O1"]
 out = mktemp() do path, io
@@ -918,10 +957,12 @@ e_mon = reference_custom(e_tmp3; ref_list = ["O1-O2"], ref_name = "bip")
 @test nrow(e_mon.markers) == 3
 # add_markers(): labels separated by ";" (as written by export_markers()) and channel numbers
 mrk2 = DataFrame(:type => ["a", "b", "c"], :start => [1.0, 2.0, 3.0], :length => zeros(3),
-                 :value => ["x", "y", "z"], :channel => ["", "Fp1;F7", "O1"])
-@test add_markers(eeg; markers = mrk2).markers[!, :channel] == [String[], ["Fp1", "F7"], ["O1"]]
+    :value => ["x", "y", "z"], :channel => ["", "Fp1;F7", "O1"])
+@test add_markers(eeg; markers = mrk2).markers[!, :channel] ==
+      [String[], ["Fp1", "F7"], ["O1"]]
 mrk2[!, :channel] = [0, 1, 2]
-@test add_markers(eeg; markers = mrk2).markers[!, :channel] == [String[], [labels(eeg)[1]], [labels(eeg)[2]]]
+@test add_markers(eeg; markers = mrk2).markers[!, :channel] ==
+      [String[], [labels(eeg)[1]], [labels(eeg)[2]]]
 mrk2[!, :channel] = [0, 1, 999]
 @test_throws ArgumentError add_markers(eeg; markers = mrk2)
 # export_markers() → CSV → add_markers() round trip
@@ -943,13 +984,17 @@ m_imp = import_markers(f_tmp)
 rm(f_tmp)
 # BIDS events.tsv: onset/duration in seconds, the other columns are kept
 f_tsv = tempname() * "_events.tsv"
-write(f_tsv, "onset\tduration\ttrial_type\tvalue\tresponse_time\n" *
-             "12.5\t0\tface\t71\t0.512\n2.0\tn/a\tresponse\t1\tn/a\n")
+write(
+    f_tsv,
+    "onset\tduration\ttrial_type\tvalue\tresponse_time\n" *
+    "12.5\t0\tface\t71\t0.512\n2.0\tn/a\tresponse\t1\tn/a\n",
+)
 m_bids = import_markers(f_tsv)
 @test m_bids[!, :start] == [2.0, 12.5] && m_bids[!, :length] == [0.0, 0.0]
 @test m_bids[!, :type] == ["response", "stim"]
 @test m_bids[!, :value] == ["1", "face"]
-@test m_bids[!, :bids_value] == ["1", "71"] && isequal(m_bids[!, :response_time], [missing, 0.512])
+@test m_bids[!, :bids_value] == ["1", "71"] &&
+      isequal(m_bids[!, :response_time], [missing, 0.512])
 @test nrow(add_markers(eeg; markers = m_bids).markers) == 2
 # events with sample numbers only (0-based) need the sampling rate
 # codes keep their leading zeros
@@ -998,7 +1043,7 @@ NeuroAnalyzer._markers_upgrade!(e_old)
 @test names(e_old.markers) == ["type", "start", "length", "value", "channel"]
 @test e_old.markers[!, :type] == ["boundary", "stim", "stim"]
 mrk_old = DataFrame(:id => ["Stimulus", "x"], :start => [1.0, 2.0], :length => zeros(2),
-                    :value => ["S  1", "y"], :channel => [0, 0])
+    :value => ["S  1", "y"], :channel => [0, 0])
 @test add_markers(eeg; markers = mrk_old).markers[!, :type] == ["stim", "other"]
 # trim(): the cut is marked by a boundary marker
 @test NeuroAnalyzer.trim(e_tmp; seg = (4, 6)).markers[!, :type] == ["a", "boundary", "b"]
@@ -1008,7 +1053,12 @@ e_ep = add_marker(e_ep; type = "stim", start = 30.0, value = "A")
 e_ep = add_marker(e_ep; type = "annotation", start = 50.0, value = "A")
 @test nepochs(epoch(e_ep; marker_value = "A", ep_len = 2)) == 3
 @test nepochs(epoch(e_ep; marker_value = "A", marker_type = "stim", ep_len = 2)) == 2
-@test_throws ArgumentError epoch(e_ep; marker_value = "A", marker_type = "response", ep_len = 2)
+@test_throws ArgumentError epoch(
+    e_ep;
+    marker_value = "A",
+    marker_type = "response",
+    ep_len = 2,
+)
 # epoching by several markers at once: condition labels in the epoch metadata
 e_mc = add_marker(eeg; type = "stim", start = 10.0, value = "s70")
 add_marker!(e_mc; type = "stim", start = 20.0, value = "s71")
@@ -1028,7 +1078,7 @@ ep_mc = epoch(e_mc; marker_value = r"^s", offset = 0.5, ep_len = 2, condition = 
 @test get_epochs(ep_mc) == 1:4
 # condition from a marker column (e.g. trial_type of BIDS events)
 @test epoch(e_mc; marker_value = r"^s", offset = 0.5, ep_len = 2,
-            condition = "trial_type").epochs.condition == ep_mc.epochs.condition
+    condition = "trial_type").epochs.condition == ep_mc.epochs.condition
 @test_throws ArgumentError epoch(e_mc; marker_value = r"^s", ep_len = 2, condition = "xx")
 @test_throws ArgumentError epoch(e_mc; marker_value = String[], ep_len = 2)
 @test_throws ArgumentError epoch(e_mc; marker_value = ["s1", "s2"], ep_len = 2)
@@ -1045,13 +1095,13 @@ a_mc = average_epochs(ep_mc; condition = "face")
 @test_throws ArgumentError average_epochs(ep_mc; condition = "car")
 # statistics: conditions compared within one object (paired tests need equal numbers of epochs)
 md = mdiff(ep_mc, ep_mc; ch1 = "Fp1", ch2 = "Fp1",
-           ep1 = get_epochs(ep_mc; condition = "face")[1:1],
-           ep2 = get_epochs(ep_mc; condition = "house"), n = 10)
+    ep1 = get_epochs(ep_mc; condition = "face")[1:1],
+    ep2 = get_epochs(ep_mc; condition = "house"), n = 10)
 @test all(0 .<= md.p .<= 1)
 # extra marker columns are kept by all marker functions (missing in markers added by NeuroAnalyzer)
 mrk_x = DataFrame(:type => ["stim", "stim"], :start => [10.0, 30.0], :length => zeros(2),
-                  :value => ["A", "B"], :channel => [String[], String[]],
-                  :trial_type => ["face", "house"], :response_time => [0.512, 0.634])
+    :value => ["A", "B"], :channel => [String[], String[]],
+    :trial_type => ["face", "house"], :response_time => [0.512, 0.634])
 e_x = add_markers(eeg; markers = mrk_x)
 @test names(e_x.markers)[6:7] == ["trial_type", "response_time"]
 add_marker!(e_x; type = "BAD", start = 20.0, len = 1.0, value = "", ch = "Fp1")
@@ -1065,7 +1115,8 @@ e_x2 = NeuroAnalyzer.trim(e_x; seg = (15, 16))
 @test count(ismissing, e_x2.markers[!, :trial_type]) == 2
 @test nrow(delete_channel(e_x; ch = "Fp1").markers) == 2
 @test "trial_type" in names(rename_channel(e_x; ch = "Fp1", name = "FP1").markers)
-@test epoch(e_x; marker_value = "B", offset = 1, ep_len = 2).markers[1, :response_time] == 0.634
+@test epoch(e_x; marker_value = "B", offset = 1, ep_len = 2).markers[1, :response_time] ==
+      0.634
 e_j = join_epoch(e_x, eeg)
 @test "trial_type" in names(e_j.markers) && nrow(e_j.markers) == 4
 @test count(==("boundary"), e_j.markers[!, :type]) == 1
@@ -1077,7 +1128,10 @@ out = mktemp() do path, io
     return read(path, String)
 end
 @test occursin("trial_type=face", out) && occursin("response_time=0.634", out)
-@test_throws ArgumentError add_markers(eeg; markers = mrk_x[!, [:start, :type, :length, :value, :channel]])
+@test_throws ArgumentError add_markers(
+    eeg;
+    markers = mrk_x[!, [:start, :type, :length, :value, :channel]],
+)
 # channel → markers: rising and falling edges of a pulse channel
 e_tmp = deepcopy(eeg)
 e_tmp.data[24, :, 1] .= 0.0
@@ -1153,7 +1207,7 @@ c1 = crop(eeg; seg = (0, 20))
 c2 = crop(eeg; seg = (100, 120))
 cj = join_epoch(c1, c2)
 fkw = (; ch = "Fp1", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4,
-       report = false)
+    report = false)
 f1 = NeuroAnalyzer.filter(c1; fkw...)
 f2 = NeuroAnalyzer.filter(c2; fkw...)
 fj = NeuroAnalyzer.filter(cj; fkw...)
@@ -1166,10 +1220,14 @@ fj2 = NeuroAnalyzer.filter(cj; fkw..., boundaries = false)
 # FIR: segments shorter than the filter are left unfiltered
 cs = join_epoch(c1, crop(eeg; seg = (100, 100.1)))
 fs_ = NeuroAnalyzer.filter(cs; ch = "Fp1", fprototype = :fir, ftype = :hp, cutoff = 1,
-                           bw = 0.5, report = false)
+    bw = 0.5, report = false)
 @test fs_.data[1, (n1 + 1):end, 1] == cs.data[1, (n1 + 1):end, 1]
 @test fs_.data[1, 1:n1, 1] ≈ NeuroAnalyzer.filter(c1; ch = "Fp1", fprototype = :fir,
-          ftype = :hp, cutoff = 1, bw = 0.5, report = false).data[1, :, 1]
+    ftype = :hp, cutoff = 1, bw = 0.5, report = false).data[
+    1,
+    :,
+    1,
+]
 # boundaries of trim()
 ct = NeuroAnalyzer.trim(cj; seg = (5, 6))
 @test length(NeuroAnalyzer._boundary_segments(ct)[1]) == 3
@@ -1182,14 +1240,15 @@ a = append_epoch(e1, e2)
 @test a.data == e10.data[:, :, 1:5]
 @test nrow(a.epochs) == 5
 @test a.epochs[!, :onset] == vcat(NeuroAnalyzer._epochs_table(e1)[!, :onset],
-                                  NeuroAnalyzer._epochs_table(e2)[!, :onset])
+    NeuroAnalyzer._epochs_table(e2)[!, :onset])
 @test a.epoch_time == e10.epoch_time && length(a.time_pts) == 5 * epoch_len(e10)
 @test a.history[end] == "append_epoch(obj, <not stored: NEURO>)"
 # several objects; markers shifted to their epochs
 e3 = add_marker(keep_epoch(e10; ep = 6); type = "stim", start = 1.0, value = "x")
 a = append_epoch(e1, e2, e3)
 @test nepochs(a) == 6
-@test a.markers[a.markers[!, :value] .== "x", :start][1] ≈ 5 * epoch_len(e10) / sr(e10) + 1.0
+@test a.markers[a.markers[!, :value] .== "x", :start][1] ≈
+      5 * epoch_len(e10) / sr(e10) + 1.0
 # continuous objects of the same length become epochs; source from the file name
 c3 = append_epoch(c1, crop(eeg; seg = (40, 60)))
 @test nepochs(c3) == 2 && all(!isempty, c3.epochs[!, :source])

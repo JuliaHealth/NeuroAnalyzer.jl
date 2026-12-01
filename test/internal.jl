@@ -243,7 +243,8 @@ hdr = NeuroAnalyzer._create_header(; subject = s, recording = r)
 @test hdr isa NeuroAnalyzer.HEADER && hdr.notes == ""
 hdr = NeuroAnalyzer._create_header(; subject = s, recording = r, notes = "a")
 @test hdr.notes == "a"
-@test NeuroAnalyzer._header_notes("Task" => "x", "" => " y ", "Design" => "") == "Task: x\ny"
+@test NeuroAnalyzer._header_notes("Task" => "x", "" => " y ", "Design" => "") ==
+      "Task: x\ny"
 @test NeuroAnalyzer._header_notes("Task" => "") == ""
 
 @info "Test: _h5_write(), _h5_read()"
@@ -256,7 +257,11 @@ vals = Dict{Symbol, Any}(
     :mis => [1, missing], :t => (1.0, "a"), :nt => (a = 1, b = [2]),
     :d => Dict{String, Tuple{Float64, Float64}}(), :d2 => Dict("a/b" => 1, "%" => 2),
     :any => Any[1, "a"], :r => r"^F"i, :date => Date(2026, 1, 2),
-    :df => DataFrame(:a => [1, 2], :b => [["x"], String[]], Symbol("c/d") => [missing, 1.0]),
+    :df => DataFrame(
+        :a => [1, 2],
+        :b => [["x"], String[]],
+        Symbol("c/d") => [missing, 1.0],
+    ),
 )
 NeuroAnalyzer.HDF5.h5open(h -> NeuroAnalyzer._h5_write(h, "v", vals), h5f, "w")
 rv = NeuroAnalyzer.HDF5.h5open(h -> NeuroAnalyzer._h5_read(h["v"]), h5f, "r")
@@ -670,7 +675,8 @@ e10_tmp.markers = DataFrame(:type => ["1", "1"],
 # epochs around markers: signal 1:20 at 10 Hz, markers at samples 5, 12 and 18
 s_tmp = reshape(collect(1.0:20), 1, 20, 1)
 mrk =
-    DataFrame(:type => ["1", "1", "2"], :start => [0.4, 1.1, 1.7], :length => [0.0, 0.0, 0.0],
+    DataFrame(:type => ["1", "1", "2"], :start => [0.4, 1.1, 1.7],
+        :length => [0.0, 0.0, 0.0],
         :value => ["a", "a", "b"], :channel => [0, 0, 0])
 ep_tmp, mrk_tmp = NeuroAnalyzer._make_epochs_bymarkers(
     s_tmp; marker = "a", markers = mrk, marker_start = [5, 12], offset = 2, ep_len = 5,
@@ -697,7 +703,8 @@ ep_tmp, _ = NeuroAnalyzer._make_epochs_bymarkers(
 ##
 
 mrk =
-    DataFrame(:type => ["1", "2", "3"], :start => [0.5, 1.5, 3.0], :length => [0.0, 0.0, 0.0],
+    DataFrame(:type => ["1", "2", "3"], :start => [0.5, 1.5, 3.0],
+        :length => [0.0, 0.0, 0.0],
         :value => ["a", "b", "c"], :channel => [0, 0, 0])
 @test NeuroAnalyzer._delete_markers(mrk, (1, 2))[!, :value] == ["a", "c"]
 @test NeuroAnalyzer._shift_markers(mrk, (1, 2))[!, :start] == [0.5, 1.5, 2.0]
@@ -1100,7 +1107,7 @@ P = NeuroAnalyzer._prefilter_freqs
 @test P("LowPass: 35 Hz HighPass: 0.5 Hz", 256) == (35.0, 0.5)
 # objects saved before v0.26.12: :prefiltering → :lowpass, :highpass
 rec_old = Dict{Symbol, Any}(:label => ["a", "b"], :sampling_rate => 200,
-                            :prefiltering => ["HP: 1 Hz", ""])
+    :prefiltering => ["HP: 1 Hz", ""])
 NeuroAnalyzer._rec_filters!(rec_old)
 @test rec_old[:lowpass] == [100.0, 100.0] && rec_old[:highpass] == [1.0, 0.0]
 @test rec_old[:notch] == [Float64[], Float64[]]
@@ -1113,7 +1120,11 @@ N = NeuroAnalyzer._prefilter_notch
 @test N("No filtering", 256) == Float64[] && N("N: 0 Hz", 256) == Float64[]
 @test N("N: 200 Hz", 256) == Float64[]
 @test c_tmp[:notch] == [Float64[]]
-rec_old = Dict{Symbol, Any}(:label => ["a"], :sampling_rate => 200, :prefiltering => ["HP:0.1Hz N:50Hz"])
+rec_old = Dict{Symbol, Any}(
+    :label => ["a"],
+    :sampling_rate => 200,
+    :prefiltering => ["HP:0.1Hz N:50Hz"],
+)
 NeuroAnalyzer._rec_filters!(rec_old)
 @test rec_old[:notch] == [[50.0]]
 r_tmp = NeuroAnalyzer._create_recording_nirs(; common..., wavelengths = [760.0, 850.0],

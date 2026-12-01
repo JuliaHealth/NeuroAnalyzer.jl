@@ -119,9 +119,12 @@ function import_dtee(
     m = match(r"<device\b[^>]*>", eef)
     device = isnothing(m) ? "" : something(_xml_attr(m.match, "name"), "")
     m = match(r"<application\b[^>]*type=\"recorder\"[^>]*>", eef)
-    recorder = isnothing(m) ? "" :
-        strip(something(_xml_attr(m.match, "name"), "") * " " *
-              something(_xml_attr(m.match, "version"), ""))
+    recorder =
+        isnothing(m) ? "" :
+        strip(
+            something(_xml_attr(m.match, "name"), "") * " " *
+            something(_xml_attr(m.match, "version"), ""),
+        )
 
     # ------------------------------------------------------------------ #
     # binary header of the signal file                                    #
@@ -175,7 +178,7 @@ function import_dtee(
     raw = Vector{UInt16}(undef, (ch_n + 1) * n_samples)
     open(sig_file) do io
         seek(io, hdr_size)
-        read!(io, raw)
+        return read!(io, raw)
     end
     raw .= ltoh.(raw)
     raw = reshape(raw, ch_n + 1, n_samples)
@@ -207,7 +210,11 @@ function import_dtee(
     if !isnothing(evx_file) && isfile(evx_file)
         evx = read(evx_file, String)
         for mt in eachmatch(r"<type\b([^>]*)>(.*?)</type>"s, evx)
-            sid = something(_xml_attr(mt.captures[1], "strId"), _xml_attr(mt.captures[1], "name"), "event")
+            sid = something(
+                _xml_attr(mt.captures[1], "strId"),
+                _xml_attr(mt.captures[1], "name"),
+                "event",
+            )
             for me in eachmatch(r"<event\b([^>]*?)(?:/>|>(.*?)</event>)"s, mt.captures[2])
                 t = _xml_attr(me.captures[1], "time")
                 isnothing(t) && continue
@@ -238,7 +245,9 @@ function import_dtee(
         else
             u = isnothing(start) ? nothing : _dtee_utc_us(start, evx)
             if isnothing(u)
-                _warn("Recording start not found in the event file; markers are relative to the first event.")
+                _warn(
+                    "Recording start not found in the event file; markers are relative to the first event.",
+                )
                 ev_t[1]
             else
                 u
@@ -267,7 +276,8 @@ function import_dtee(
     # pauses of the exam are discontinuities of the signal
     markers = DataFrame(
         :type => [
-            n in ("Technical_ExamPause", "Technical_ExamResume") ? "boundary" : "annotation"
+            n in ("Technical_ExamPause", "Technical_ExamResume") ? "boundary" :
+            "annotation"
             for n in m_name
         ],
         :start => m_start,
@@ -300,8 +310,8 @@ function import_dtee(
         recording = device,
         recording_date = isnothing(start) ? "" : Dates.format(start, "yyyy-mm-dd"),
         recording_time = isnothing(start) ? "" :
-            Dates.format(start, "HH:MM:SS") * "." *
-            lpad(Dates.millisecond(start) ÷ 10, 2, '0'),
+                         Dates.format(start, "HH:MM:SS") * "." *
+                         lpad(Dates.millisecond(start) ÷ 10, 2, '0'),
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
         reference = _detect_montage(clabels, ch_type, "eeg"),

@@ -71,20 +71,22 @@ function import_nwb(
         sel = _nwb_select_series(f, series)
         s = _nwb_series(f, f[sel.path])
         n = ndims(s.data) == 1 ? 1 : size(s.data, 1)
-        el = !isnothing(s.electrodes) && !isempty(s.electrodes_table) &&
-             length(s.electrodes) == n ?
-             _nwb_electrodes(f, s.electrodes_table, s.electrodes; detect_type, locs_axes) :
-             nothing
+        el =
+            !isnothing(s.electrodes) && !isempty(s.electrodes_table) &&
+            length(s.electrodes) == n ?
+            _nwb_electrodes(f, s.electrodes_table, s.electrodes; detect_type, locs_axes) :
+            nothing
         meta = _nwb_metadata(f)
         mrk = events ? _nwb_markers(f) : nothing
-        (series = s, path = sel.path, electrodes = el, meta = meta, markers = mrk)
+        return (series = s, path = sel.path, electrodes = el, meta = meta, markers = mrk)
     end
     s = r.series
 
     # data: (channels, time points), volts → μV
     x = s.data
     ndims(x) == 1 && (x = reshape(x, 1, :))
-    eltype(x) <: Real || throw(ArgumentError("Series $(r.path) does not contain numeric data."))
+    eltype(x) <: Real ||
+        throw(ArgumentError("Series $(r.path) does not contain numeric data."))
     x = Float64.(x)
     lowercase(s.unit) in ("volts", "volt", "v") && (x .*= 1e6)
 
@@ -95,9 +97,14 @@ function import_nwb(
     else
         ts = s.timestamps
         (isnothing(ts) || length(ts) < 2) &&
-            throw(ArgumentError("Series $(r.path) has neither a sampling rate nor timestamps."))
+            throw(
+                ArgumentError(
+                    "Series $(r.path) has neither a sampling rate nor timestamps.",
+                ),
+            )
         dt = diff(ts)
-        all(>(0), dt) || throw(ArgumentError("Timestamps of series $(r.path) are not increasing."))
+        all(>(0), dt) ||
+            throw(ArgumentError("Timestamps of series $(r.path) are not increasing."))
         fs = 1 / median(dt)
         if maximum(abs.(dt .- median(dt))) > 0.01 * median(dt)
             # (resampled to the nearest integer rate)
@@ -114,7 +121,8 @@ function import_nwb(
     # channels
     ch_n = size(data, 1)
     el = r.electrodes
-    clabels = !isnothing(el) && !isnothing(el.labels) ? el.labels : ["ch_$idx" for idx = 1:ch_n]
+    clabels =
+        !isnothing(el) && !isnothing(el.labels) ? el.labels : ["ch_$idx" for idx = 1:ch_n]
     ch_type = if !isnothing(el) && detect_type
         el.types
     elseif detect_type
@@ -125,7 +133,10 @@ function import_nwb(
     data_type = _nwb_datatype(ch_type)
     units = [_ch_units(t) for t in ch_type]
     bad = isnothing(el) ? zeros(Bool, ch_n) : el.bad
-    prefiltering = _nwb_filtering.(isnothing(el) || isnothing(el.filtering) ? repeat([s.filtering], ch_n) : el.filtering)
+    prefiltering = _nwb_filtering.(
+        isnothing(el) || isnothing(el.filtering) ? repeat([s.filtering], ch_n) :
+        el.filtering,
+    )
     reference = isnothing(el) ? "" : el.reference
 
     m = r.meta
@@ -156,7 +167,11 @@ function import_nwb(
     hdr = _create_header(;
         subject = sub,
         recording = rec,
-        notes = _header_notes(m.notes..., "Series" => r.path, "Series description" => s.description),
+        notes = _header_notes(
+            m.notes...,
+            "Series" => r.path,
+            "Series description" => s.description,
+        ),
     )
 
     # markers: times relative to the start of the series, within the signal
@@ -174,7 +189,15 @@ function import_nwb(
         markers = sort!(mk[inside, :], :start)
     end
 
-    obj = NeuroAnalyzer.NEURO(hdr, String[], markers, _initialize_locs(), time_pts, epoch_time, data)
+    obj = NeuroAnalyzer.NEURO(
+        hdr,
+        String[],
+        markers,
+        _initialize_locs(),
+        time_pts,
+        epoch_time,
+        data,
+    )
     _initialize_locs!(obj)
     if !isnothing(el) && DataFrames.nrow(el.locs) > 0
         obj.locs = el.locs
@@ -216,7 +239,8 @@ function _nwb_series_list(f::HDF5.File)::DataFrame
     o = _nwb_objects(f; types = _NWB_SIGNAL_TYPES)
     out = DataFrame(
         :path => String[], :name => String[], :type => String[], :channels => Int64[],
-        :samples => Int64[], :rate => Float64[], :unit => String[], :description => String[],
+        :samples => Int64[], :rate => Float64[], :unit => String[],
+        :description => String[],
     )
     for row in eachrow(o)
         g = f[row.path]
@@ -243,20 +267,25 @@ function _nwb_series_list(f::HDF5.File)::DataFrame
         end
     end
     # ElectricalSeries first, acquisition before other groups (otherwise in file order)
-    key = [(t != "ElectricalSeries", !startswith(p, "/acquisition/")) for
-           (t, p) in zip(out.type, out.path)]
+    key = [
+        (t != "ElectricalSeries", !startswith(p, "/acquisition/")) for
+        (t, p) in zip(out.type, out.path)
+    ]
     return out[sortperm(key; alg = Base.Sort.DEFAULT_STABLE), :]
 end
 
 # series to import: given by its path or name, otherwise the first ElectricalSeries
 function _nwb_select_series(f::HDF5.File, series::Union{Nothing, String})::DataFrameRow
     l = _nwb_series_list(f)
-    DataFrames.nrow(l) > 0 || throw(ArgumentError("The file contains no signals (TimeSeries)."))
+    DataFrames.nrow(l) > 0 ||
+        throw(ArgumentError("The file contains no signals (TimeSeries)."))
     avail() = join(["$(x.path) ($(x.type), $(x.channels) ch)" for x in eachrow(l)], ", ")
     if isnothing(series)
         es = findall(==("ElectricalSeries"), l.type)
         isempty(es) && throw(
-            ArgumentError("The file contains no ElectricalSeries; select a series (available: $(avail())).",),
+            ArgumentError(
+                "The file contains no ElectricalSeries; select a series (available: $(avail())).",
+            ),
         )
         length(es) > 1 && _info(
             "$(length(es)) ElectricalSeries in the file, importing $(l.path[es[1]]); others: " *
@@ -269,11 +298,14 @@ function _nwb_select_series(f::HDF5.File, series::Union{Nothing, String})::DataF
     if isnothing(k)
         kk = findall(==(series), l.name)
         length(kk) > 1 && throw(
-            ArgumentError("Several series are named $series: $(join(l.path[kk], ", ")); give the path."),
+            ArgumentError(
+                "Several series are named $series: $(join(l.path[kk], ", ")); give the path.",
+            ),
         )
         k = isempty(kk) ? nothing : kk[1]
     end
-    isnothing(k) && throw(ArgumentError("Series $series not found (available: $(avail()))."))
+    isnothing(k) &&
+        throw(ArgumentError("Series $series not found (available: $(avail()))."))
     return l[k, :]
 end
 
@@ -291,7 +323,9 @@ function _nwb_datetime(t::String)::Tuple{String, String}
     tz = m.captures[7]
     if !isnothing(tz) && tz != "Z"
         sgn = tz[1] == '-' ? -1 : 1
-        dt -= Dates.Minute(sgn * (60 * parse(Int64, tz[2:3]) + parse(Int64, tz[(end - 1):end])))
+        dt -= Dates.Minute(
+            sgn * (60 * parse(Int64, tz[2:3]) + parse(Int64, tz[(end - 1):end])),
+        )
     end
     return (Dates.format(dt, "yyyy-mm-dd"), Dates.format(dt, "HH:MM:SS"))
 end
@@ -330,10 +364,12 @@ function _nwb_electrodes(
             p isa AbstractString || continue
             gtext[i] = get!(cache, p) do
                 g = f[p]
-                t = join([basename(p), string(something(_nwb_attr(g, "description"), "")),
-                          string(something(_nwb_attr(g, "location"), ""))], " ")
+                t = join(
+                    [basename(p),
+                        string(something(_nwb_attr(g, "description"), "")),
+                        string(something(_nwb_attr(g, "location"), ""))], " ")
                 close(g)
-                t
+                return t
             end
         end
     elseif "group_name" in cols
@@ -349,8 +385,9 @@ function _nwb_electrodes(
         zeros(Bool, n)
     end
     filtering = "filtering" in cols ? string.(e.filtering) : nothing
-    reference = "reference" in cols && length(unique(e.reference)) == 1 ?
-                string(e.reference[1]) : ""
+    reference =
+        "reference" in cols && length(unique(e.reference)) == 1 ?
+        string(e.reference[1]) : ""
 
     # channel locations: finite x, y, z
     locs = _initialize_locs()
@@ -367,14 +404,15 @@ function _nwb_electrodes(
             locs = DataFrame(
                 :label => lab[ok], :loc_radius => zeros(k), :loc_theta => zeros(k),
                 :loc_x => x[ok], :loc_y => y[ok], :loc_z => z[ok],
-                :loc_radius_sph => zeros(k), :loc_theta_sph => zeros(k), :loc_phi_sph => zeros(k),
+                :loc_radius_sph => zeros(k), :loc_theta_sph => zeros(k),
+                :loc_phi_sph => zeros(k),
             )
             locs_cart2sph!(locs)
             locs_cart2pol!(locs)
         end
     end
     return (labels = labels, types = types, bad = bad, filtering = filtering,
-            reference = reference, locs = locs)
+        reference = reference, locs = locs)
 end
 
 # channel type from the label and the electrode group (name, description, location): labels
@@ -398,7 +436,8 @@ end
 
 # data type of a recording from its channel types
 function _nwb_datatype(types::Vector{String})::String
-    ne, ns, ni = count(==("ecog"), types), count(==("seeg"), types), count(==("ieeg"), types)
+    ne, ns, ni =
+        count(==("ecog"), types), count(==("seeg"), types), count(==("ieeg"), types)
     ne + ns + ni == 0 && return "eeg"
     ni == 0 && ns == 0 && return "ecog"
     ni == 0 && ne == 0 && return "seeg"
@@ -446,18 +485,24 @@ function _nwb_metadata(f::HDF5.File)::NamedTuple
     subj = rd("general/subject/subject_id")
     isempty(subj) && (subj = rd("identifier"))
     dev = _nwb_objects(f; types = ["Device"])
-    device = DataFrames.nrow(dev) == 0 ? "" : begin
-        g = f[dev.path[1]]
-        d = string(something(_nwb_attr(g, "description"), ""))
-        close(g)
-        isempty(d) ? basename(dev.path[1]) : basename(dev.path[1]) * " (" * d * ")"
-    end
-    subject = join(Base.filter(!isempty, [
-        (v = rd("general/subject/sex"); isempty(v) ? "" : "sex $v"),
-        (v = rd("general/subject/age"); isempty(v) ? "" : "age $v"),
-        (v = rd("general/subject/species"); isempty(v) ? "" : "species $v"),
-        rd("general/subject/description"),
-    ]), ", ")
+    device =
+        DataFrames.nrow(dev) == 0 ? "" :
+        begin
+            g = f[dev.path[1]]
+            d = string(something(_nwb_attr(g, "description"), ""))
+            close(g)
+            isempty(d) ? basename(dev.path[1]) : basename(dev.path[1]) * " (" * d * ")"
+        end
+    subject = join(
+        Base.filter(
+            !isempty,
+            [
+                (v = rd("general/subject/sex"); isempty(v) ? "" : "sex $v"),
+                (v = rd("general/subject/age"); isempty(v) ? "" : "age $v"),
+                (v = rd("general/subject/species"); isempty(v) ? "" : "species $v"),
+                rd("general/subject/description"),
+            ],
+        ), ", ")
     notes = [
         "" => rd("session_description"),
         "Experiment" => rd("general/experiment_description"),
@@ -476,7 +521,8 @@ end
 # ------------------------------------------------------------------------------
 
 # value of an extra marker column (ragged values joined)
-_nwb_cell(v) = v isa AbstractVector ? join(string.(v), ",") : v isa NamedTuple ? string(v) : v
+_nwb_cell(v) =
+    v isa AbstractVector ? join(string.(v), ",") : v isa NamedTuple ? string(v) : v
 
 # markers (fixed columns + extra columns) from vectors
 function _nwb_mk(type, start, len, value, extra::DataFrame = DataFrame())::DataFrame
@@ -506,7 +552,7 @@ Markers of the events of an NWB file (see `import_nwb()`), times relative to the
 """
 function _nwb_markers(f::HDF5.File)::DataFrame
     out = DataFrame(:type => String[], :start => Float64[], :length => Float64[],
-                    :value => String[], :channel => Vector{String}[])
+        :value => String[], :channel => Vector{String}[])
     objs = _nwb_objects(f)
     for o in eachrow(objs)
         name = basename(o.path)
@@ -514,40 +560,72 @@ function _nwb_markers(f::HDF5.File)::DataFrame
             if o.type == "TimeIntervals"
                 t = _nwb_table(f, f[o.path])
                 DataFrames.nrow(t) == 0 && continue
-                skip = ["id", "start_time", "stop_time", "timeseries", "timeseries_index"]
-                tags = "tags" in names(t) ? [join(string.(x), ",") for x in t.tags] : fill("", DataFrames.nrow(t))
+                skip =
+                    ["id", "start_time", "stop_time", "timeseries", "timeseries_index"]
+                tags =
+                    "tags" in names(t) ? [join(string.(x), ",") for x in t.tags] :
+                    fill("", DataFrames.nrow(t))
                 len = t.stop_time .- t.start_time
                 if name == "invalid_times"
-                    _nwb_mk("BAD", t.start_time, len, [isempty(g) ? "BAD" : "BAD_" * g for g in tags])
+                    _nwb_mk(
+                        "BAD",
+                        t.start_time,
+                        len,
+                        [isempty(g) ? "BAD" : "BAD_" * g for g in tags],
+                    )
                 elseif name == "epochs"
-                    _nwb_mk("epoch", t.start_time, len, [isempty(g) ? "epoch" : g for g in tags],
-                            t[:, setdiff(names(t), vcat(skip, "tags"))])
+                    _nwb_mk("epoch", t.start_time, len,
+                        [isempty(g) ? "epoch" : g for g in tags],
+                        t[:, setdiff(names(t), vcat(skip, "tags"))])
                 else
-                    vc = findfirst(c -> c in names(t), ["condition", "trial_type", "stimulus", "label", "type"])
-                    val = isnothing(vc) ? fill(name, DataFrames.nrow(t)) :
-                          string.(t[!, ["condition", "trial_type", "stimulus", "label", "type"][vc]])
+                    vc = findfirst(
+                        c -> c in names(t),
+                        ["condition", "trial_type", "stimulus", "label", "type"],
+                    )
+                    val =
+                        isnothing(vc) ? fill(name, DataFrames.nrow(t)) :
+                        string.(
+                            t[
+                                !,
+                                ["condition", "trial_type", "stimulus", "label", "type"][vc],
+                            ],
+                        )
                     _nwb_mk("stim", t.start_time, len, val, t[:, setdiff(names(t), skip)])
                 end
             elseif o.type == "EventsTable"
                 t = _nwb_table(f, f[o.path])
                 (DataFrames.nrow(t) == 0 || !("timestamp" in names(t))) && continue
-                len = "duration" in names(t) ? Float64.(t.duration) : zeros(DataFrames.nrow(t))
+                len =
+                    "duration" in names(t) ? Float64.(t.duration) :
+                    zeros(DataFrames.nrow(t))
                 other = setdiff(names(t), ["id", "timestamp", "duration"])
                 vc = findfirst(c -> eltype(t[!, c]) <: AbstractString, other)
                 val = isnothing(vc) ? fill(name, DataFrames.nrow(t)) : t[!, other[vc]]
                 # marker types: the type column (e.g. written by export_nwb()), otherwise
                 # from the table name
-                typ = "type" in names(t) ? string.(t.type) :
-                      occursin(r"response|button|press|key", lowercase(name)) ? "response" : "stim"
-                mk = _nwb_mk(typ, t.timestamp, len, val, t[:, setdiff(other, ["type", "channel"])])
+                typ =
+                    "type" in names(t) ? string.(t.type) :
+                    occursin(r"response|button|press|key", lowercase(name)) ?
+                    "response" : "stim"
+                mk = _nwb_mk(
+                    typ,
+                    t.timestamp,
+                    len,
+                    val,
+                    t[:, setdiff(other, ["type", "channel"])],
+                )
                 # channels of the markers (labels joined by ",")
                 if "channel" in names(t)
-                    mk.channel = [isempty(c) ? String[] : String.(split(c, ",")) for c in string.(t.channel)]
+                    mk.channel = [
+                        isempty(c) ? String[] : String.(split(c, ",")) for
+                        c in string.(t.channel)
+                    ]
                 end
                 mk
             elseif o.type == "AnnotationSeries"
                 g = f[o.path]
-                ts = haskey(g, "timestamps") ? Float64.(read(g["timestamps"])) : Float64[]
+                ts =
+                    haskey(g, "timestamps") ? Float64.(read(g["timestamps"])) : Float64[]
                 d = haskey(g, "data") ? string.(read(g["data"])) : String[]
                 close(g)
                 _nwb_mk("annotation", ts, zeros(length(ts)), d)
@@ -560,18 +638,24 @@ function _nwb_markers(f::HDF5.File)::DataFrame
                 codes = Int64.(read(d))
                 labs = string.(something(_nwb_attr(d, "labels"), String[]))
                 close(d)
-                lab(c) = 0 <= c < length(labs) && !isempty(labs[c + 1]) ? labs[c + 1] : string(c)
+                lab(c) =
+                    0 <= c < length(labs) && !isempty(labs[c + 1]) ? labs[c + 1] : string(c)
                 _nwb_mk("stim", ts, zeros(length(ts)), lab.(codes))
             elseif o.type == "AnnotatedEventsTable"
                 t = _nwb_table(f, f[o.path])
                 ("event_times" in names(t) && "label" in names(t)) || continue
-                other = setdiff(names(t), ["id", "event_times", "label", "event_times_index"])
+                other = setdiff(
+                    names(t),
+                    ["id", "event_times", "label", "event_times_index"],
+                )
                 rows = [(i, tm) for i = 1:DataFrames.nrow(t) for tm in t.event_times[i]]
                 isempty(rows) && continue
                 ri = first.(rows)
-                _nwb_mk([_marker_type(string(t.label[i]); default = "annotation") for i in ri],
-                        last.(rows), zeros(length(rows)), string.(t.label[ri]), t[ri, other])
-            elseif startswith(o.path, "/stimulus/presentation/") && haskey(f, o.path * "/timestamps")
+                _nwb_mk(
+                    [_marker_type(string(t.label[i]); default = "annotation") for i in ri],
+                    last.(rows), zeros(length(rows)), string.(t.label[ri]), t[ri, other])
+            elseif startswith(o.path, "/stimulus/presentation/") &&
+                   haskey(f, o.path * "/timestamps")
                 # stimulus times (stimulus signals with a sampling rate: see import_nwb(; series))
                 ts = Float64.(read(f[o.path * "/timestamps"]))
                 _nwb_mk("stim", ts, zeros(length(ts)), fill(name, length(ts)))

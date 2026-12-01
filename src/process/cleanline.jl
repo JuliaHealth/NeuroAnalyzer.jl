@@ -37,8 +37,9 @@ function _cleanline!(
     k >= 2 || throw(ArgumentError("wlen × bw must be ≥ 3 (at least 2 tapers)."))
 
     # the fundamental and its harmonics below the Nyquist frequency (scan band within it)
-    frqs = [h * fline for h in 1:floor(Int64, fs / 2 / fline) if h * fline + bw / 2 < fs / 2]
-    isempty(frqs) && throw(ArgumentError("pl_frq + bw / 2 must be < $(fs / 2) Hz (Nyquist)."))
+    frqs = [h * fline for h = 1:floor(Int64, fs / 2 / fline) if h * fline + bw / 2 < fs / 2]
+    isempty(frqs) &&
+        throw(ArgumentError("pl_frq + bw / 2 must be < $(fs / 2) Hz (Nyquist)."))
 
     clabels = labels(obj)
     df = DataFrame(
@@ -46,10 +47,13 @@ function _cleanline!(
         :reduction => Float64[],
     )
 
-    _info("Removing power line noise at $fline Hz and its harmonics (CleanLine, $(length(ch)) channel(s))")
+    _info(
+        "Removing power line noise at $fline Hz and its harmonics (CleanLine, $(length(ch)) channel(s))",
+    )
 
     res = Vector{Tuple{Vector{Float64}, Vector{Float64}}}(undef, length(ch))
-    progbar = Progress(length(ch); dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar =
+        Progress(length(ch); dt = 1, barlen = 20, color = :white, enabled = progress_bar)
     Threads.@threads :static for i in eachindex(ch)
         res[i] = _cleanline_channel(
             obj.data[ch[i], :, 1], fs, frqs, p, n_win, n_step, nw, k, maxiter,
@@ -105,7 +109,7 @@ function _cleanline_channel(
     f_crit = quantile(FDist(2, 2 * k - 2), 1 - p / n_ind)
     t = (0:(n_win - 1)) ./ fs
     # overlap-add weights (Hann without zeros)
-    w = [0.5 - 0.5 * cos(2π * i / (n_win + 1)) for i in 1:n_win]
+    w = [0.5 - 0.5 * cos(2π * i / (n_win + 1)) for i = 1:n_win]
 
     starts = collect(1:n_step:(n - n_win + 1))
     last(starts) == n - n_win + 1 || push!(starts, n - n_win + 1)
@@ -118,7 +122,7 @@ function _cleanline_channel(
     for s in starts
         r = x[s:(s + n_win - 1)]
         seg_fit = zeros(n_win)
-        for it in 1:maxiter
+        for it = 1:maxiter
             buf .= 0
             buf[1:n_win, :] .= V .* r
             J = plan * buf

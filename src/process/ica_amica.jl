@@ -144,16 +144,26 @@ function _ica_amica(
             end
         end
 
-        _info("AMICA: $n components of $nch channels, $models model(s), at most $iter iterations ($bin)")
+        _info(
+            "AMICA: $n components of $nch channels, $models model(s), at most $iter iterations ($bin)",
+        )
 
         # the AMICA output (one line per iteration) is shown if verbose
         cmd = `$bin $param_file`
         ok = success(
-            pipeline(cmd; stdout = NeuroAnalyzer.verbose ? stdout : log_file, stderr = log_file),
+            pipeline(
+                cmd;
+                stdout = NeuroAnalyzer.verbose ? stdout : log_file,
+                stderr = log_file,
+            ),
         )
         if !ok || !isfile(joinpath(out, "W"))
             msg = isfile(log_file) ? join(last(readlines(log_file), 10), "\n") : ""
-            throw(ErrorException("AMICA failed (see the output above)$(isempty(msg) ? "" : ":\n" * msg)"))
+            throw(
+                ErrorException(
+                    "AMICA failed (see the output above)$(isempty(msg) ? "" : ":\n" * msg)",
+                ),
+            )
         end
 
         um = _amica_unmix(out; model = 1)

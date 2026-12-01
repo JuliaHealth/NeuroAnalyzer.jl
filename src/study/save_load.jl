@@ -43,7 +43,7 @@ function save_study(
             f["root"] = study.root
             _h5_write(f, "design", study.design)
             _h5_write(f, "measures", study.measures)
-            f["history"] = Vector{String}(study.history)
+            return f["history"] = Vector{String}(study.history)
         end
         mv(tmp_file, file_name; force = true)
     finally
@@ -81,7 +81,7 @@ function load_study(
         d["root"]
     else
         _warn(
-            "Study folder $(d["root"]) does not exist; the folder of $file_name is used.",
+            "Study folder $(d["root"]) does not exist; the folder of $file_name is used."
         )
         dirname(abspath(file_name))
     end
@@ -98,7 +98,10 @@ function load_study(
     _info(
         "Loaded study" * (isempty(study.name) ? "" : " $(study.name)") *
         " ($(DataFrames.nrow(study.design)) recordings; measures: " *
-        (isempty(study.measures) ? "none" : join(sort(string.(keys(study.measures))), ", ")) *
+        (
+            isempty(study.measures) ? "none" :
+            join(sort(string.(keys(study.measures))), ", ")
+        ) *
         ")",
     )
 
@@ -111,7 +114,7 @@ function _study_read(file_name::String)::Dict{String, Any}
         throw(ArgumentError("$file_name is not a NeuroAnalyzer study (not an HDF5 file)."))
     fmt = HDF5.h5open(file_name, "r") do f
         a = HDF5.attributes(f)
-        haskey(a, "format") ? string(read(a["format"])) : ""
+        return haskey(a, "format") ? string(read(a["format"])) : ""
     end
     fmt == _NEURO_FORMAT && throw(
         ArgumentError(
@@ -127,7 +130,7 @@ function _study_read(file_name::String)::Dict{String, Any}
                 ),
             )
             hist = read(f["history"])
-            Dict{String, Any}(
+            return Dict{String, Any}(
                 "name" => read(f["name"]),
                 "notes" => read(f["notes"]),
                 "root" => read(f["root"]),
@@ -142,5 +145,5 @@ function _study_read(file_name::String)::Dict{String, Any}
             "$file_name is not a NeuroAnalyzer study of v0.26.12 or later (files saved with JLD2 by older versions of NeuroAnalyzer are not supported).",
         ),
     )
-    throw(ArgumentError("$file_name is not a NeuroAnalyzer study ($fmt)."))
+    return throw(ArgumentError("$file_name is not a NeuroAnalyzer study ($fmt)."))
 end

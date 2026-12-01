@@ -85,7 +85,10 @@ function reorder_channel!(
 end
 
 # channel indices in the requested order
-function _reorder_idx(obj::NeuroAnalyzer.NEURO, order::Union{Vector{String}, Symbol})::Vector{Int64}
+function _reorder_idx(
+    obj::NeuroAnalyzer.NEURO,
+    order::Union{Vector{String}, Symbol},
+)::Vector{Int64}
     clabels = labels(obj)
     if order isa Symbol
         _check_var(order, [:type, :locs], "order")
@@ -109,7 +112,8 @@ function _reorder_idx(obj::NeuroAnalyzer.NEURO, order::Union{Vector{String}, Sym
             push!(idx, i[1])
         end
     end
-    isempty(missing_lbl) || _warn("Labels not found in the channels (ignored): $missing_lbl")
+    isempty(missing_lbl) ||
+        _warn("Labels not found in the channels (ignored): $missing_lbl")
 
     return idx
 end

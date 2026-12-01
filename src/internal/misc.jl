@@ -335,7 +335,11 @@ Split the samples `1:n` of an epoch into contiguous blocks, so that blocks × ep
 
 - `Vector{UnitRange{Int64}}`
 """
-function _sample_blocks(n::Int64, ep_n::Int64; min_len::Int64 = 4096)::Vector{UnitRange{Int64}}
+function _sample_blocks(
+    n::Int64,
+    ep_n::Int64;
+    min_len::Int64 = 4096,
+)::Vector{UnitRange{Int64}}
     nb = clamp(cld(Threads.nthreads(), max(ep_n, 1)), 1, max(1, n ÷ min_len))
     len = cld(n, nb)
     return [i:min(i + len - 1, n) for i = 1:len:n]

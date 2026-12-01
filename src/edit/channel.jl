@@ -455,8 +455,8 @@ function append_channel!(
     _history!(
         obj, "append_channel",
         (; label = label isa String ? [label] : label,
-         type = lowercase.(type isa String ? [type] : type),
-         unit = unit isa String ? [unit] : unit, data),
+            type = lowercase.(type isa String ? [type] : type),
+            unit = unit isa String ? [unit] : unit, data),
     )
 
     return nothing
@@ -546,7 +546,8 @@ function _append_channel!(
     for (f, d) in _REC_CH_FIELDS
         _rec_has_ch_field(r, f, n_old) && (r[f] = vcat(r[f], fill(d, ch_n)))
     end
-    _rec_has_ch_field(r, :coil_loc, n_old) && (r[:coil_loc] = vcat(r[:coil_loc], zeros(ch_n, 12)))
+    _rec_has_ch_field(r, :coil_loc, n_old) &&
+        (r[:coil_loc] = vcat(r[:coil_loc], zeros(ch_n, 12)))
     # fields needed by the new channel types (e.g. :gain of EEG channels appended to a NIRS
     # object) and, for an empty object, by its data type
     need = unique(vcat(_rec_fields_for_type.(type_v)...))
@@ -743,7 +744,8 @@ function append_channel!(
     # wavelengths and optode labels, MEG device-to-head transform); differences are reported
     skip = Set([
         :label, :channel_type, :unit, :bad_channel, :lowpass, :highpass, :notch,
-        :channel_order, :coil_loc, :magnetometers, :gradiometers, :ssp_data, :ssp_labels,
+        :channel_order, :coil_loc, :magnetometers, :gradiometers, :ssp_data,
+        :ssp_labels,
         :wavelength_index, :optode_pairs, :data_type, :file_name, :file_size_mb,
         :file_type, :sampling_rate, keys(_REC_CH_FIELDS)...,
     ])
@@ -776,13 +778,15 @@ function append_channel!(
 
     # locations of the appended channels (NIRS optical channels: of their optodes)
     if DataFrames.nrow(obj2.locs) > 0
-        ll = isempty(opt) ? lbl :
-             vcat(lbl, get(r2, :optode_labels, String[]), get(r2, :src_labels, String[]),
-                  get(r2, :det_labels, String[]))
+        ll =
+            isempty(opt) ? lbl :
+            vcat(lbl, get(r2, :optode_labels, String[]), get(r2, :src_labels, String[]),
+                get(r2, :det_labels, String[]))
         l2 = obj2.locs[in(ll).(obj2.locs[!, :label]), :]
         l2 = l2[.!in(obj1.locs[!, :label]).(l2[!, :label]), :]
         if DataFrames.nrow(l2) > 0
-            obj1.locs = DataFrames.nrow(obj1.locs) == 0 ? copy(l2) :
+            obj1.locs =
+                DataFrames.nrow(obj1.locs) == 0 ? copy(l2) :
                 vcat(obj1.locs, l2; cols = :union)
         end
     end
@@ -821,7 +825,14 @@ function insert_channel(
     pos::Int64,
 )::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
-    insert_channel!(obj_new; data = data, label = label, type = type, unit = unit, pos = pos)
+    insert_channel!(
+        obj_new;
+        data = data,
+        label = label,
+        type = type,
+        unit = unit,
+        pos = pos,
+    )
 
     return obj_new
 end

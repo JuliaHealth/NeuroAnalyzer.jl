@@ -165,7 +165,13 @@ function pca_reconstruct(
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
-    pca_reconstruct!(obj_new; ch = ch, exclude_bad_channels = exclude_bad_channels, pc = pc, pc_model = pc_model)
+    pca_reconstruct!(
+        obj_new;
+        ch = ch,
+        exclude_bad_channels = exclude_bad_channels,
+        pc = pc,
+        pc_model = pc_model,
+    )
 
     return obj_new
 end

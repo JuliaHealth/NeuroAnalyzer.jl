@@ -32,7 +32,8 @@ function _zapline!(
     sigma > 0 || throw(ArgumentError("sigma must be > 0."))
     0 < max_prop <= 1 || throw(ArgumentError("max_prop must be in (0, 1]."))
     nfft >= 16 || throw(ArgumentError("nfft must be ≥ 16."))
-    length(ch) >= 2 || throw(ArgumentError("method = :zapline requires at least 2 channels."))
+    length(ch) >= 2 ||
+        throw(ArgumentError("method = :zapline requires at least 2 channels."))
     nremove isa Int64 && nremove >= length(ch) &&
         throw(ArgumentError("nremove must be < number of channels ($(length(ch)))."))
 
@@ -54,11 +55,14 @@ function _zapline!(
     nmax = max(1, floor(Int64, max_prop * length(ch)))
     fl_n = fline / fs
     df = DataFrame(
-        :start => Float64[], :stop => Float64[], :nremove => Int64[], :reduction => Float64[],
+        :start => Float64[], :stop => Float64[], :nremove => Int64[],
+        :reduction => Float64[],
         :prominence => Float64[],
     )
 
-    _info("Removing power line noise at $fline Hz and its harmonics (Zapline-plus, $(length(rngs)) chunk(s))")
+    _info(
+        "Removing power line noise at $fline Hz and its harmonics (Zapline-plus, $(length(rngs)) chunk(s))",
+    )
 
     # components needed in heavily contaminated chunks (nremove = :auto)
     k_need = Tuple{Int64, Float64}[]
@@ -109,7 +113,9 @@ function _zapline!(
     if n_left > 0
         msg = "Line noise peak (≥ $pr dB) remains in $n_left of $(nrow(df)) chunk(s)"
         if nremove !== :auto
-            _warn("$msg with nremove = $nremove; consider nremove = :auto or a larger nremove.")
+            _warn(
+                "$msg with nremove = $nremove; consider nremove = :auto or a larger nremove.",
+            )
         elseif isempty(k_need)
             _warn(
                 "$msg: removing more components does not reduce it (line noise in many components or not stationary); consider method = :iir.",
@@ -121,7 +127,10 @@ function _zapline!(
             pmax = maximum(last, k_need)
             _warn(
                 "$msg: heavily contaminated recording (up to $kmax of $(length(ch)) components needed, max_prop = $max_prop allows $nmax); consider max_prop = $mp" *
-                (pmax >= pr ? " (a peak of up to $(round(pmax; digits = 1)) dB would remain)" : "") *
+                (
+                    pmax >= pr ?
+                    " (a peak of up to $(round(pmax; digits = 1)) dB would remain)" : ""
+                ) *
                 ", or method = :iir.",
             )
         end
@@ -137,7 +146,10 @@ end
 # (the mean, not the maximum, of the peak bins: no bias from the variance of the spectrum)
 function _zl_prominence(Y::AbstractMatrix, fs::Int64, fline::Real)::Float64
     wl = min(size(Y, 1), 4 * fs)
-    ps = [_psd(@view(Y[:, j]); fs = fs, db = false, wlen = wl, woverlap = wl ÷ 2) for j in axes(Y, 2)]
+    ps = [
+        _psd(@view(Y[:, j]); fs = fs, db = false, wlen = wl, woverlap = wl ÷ 2) for
+        j in axes(Y, 2)
+    ]
     p = mean(q.p for q in ps)
     f = ps[1].f
     pk = findall(x -> abs(x - fline) <= 0.25, f)
@@ -166,7 +178,7 @@ function _zl_smooth(X::AbstractMatrix, T::Real)::Matrix{Float64}
     # at the edges the window (one full period) is shifted inside the signal, so that the line
     # frequency is still cancelled
     Tc = min(Float64(T), Float64(n))
-    for t in 1:n
+    for t = 1:n
         a = t - 0.5 - h
         a = clamp(a, 0.0, n - Tc)
         b = a + Tc
@@ -183,10 +195,12 @@ function _zl_bias(R::AbstractMatrix, fl::Real, nfft::Int64)::Matrix{Float64}
     n, c = size(R)
     nfft = min(nfft, n)
     w = DSP.hanning(nfft)
-    bins = unique([round(Int64, k * fl * nfft) + 1 for k in 1:floor(Int64, 0.5 / fl) if k * fl < 0.5])
+    bins = unique([
+        round(Int64, k * fl * nfft) + 1 for k = 1:floor(Int64, 0.5 / fl) if k * fl < 0.5
+    ])
     bins = Base.filter(b -> 2 <= b <= nfft ÷ 2 + 1, bins)
     c1 = zeros(c, c)
-    for s in 1:max(1, nfft ÷ 2):(n - nfft + 1)
+    for s = 1:max(1, nfft ÷ 2):(n - nfft + 1)
         Zf = FFTW.fft(w .* @view(R[s:(s + nfft - 1), :]), 1)
         for b in bins
             z = Zf[b, :]
@@ -198,7 +212,10 @@ end
 
 # DSS: components maximizing the ratio of the bias covariance `c1` to the covariance `c0`;
 # returns the unmixing matrix (columns: components, by decreasing score) and the scores
-function _zl_dss(c0::AbstractMatrix, c1::AbstractMatrix)::Tuple{Matrix{Float64}, Vector{Float64}}
+function _zl_dss(
+    c0::AbstractMatrix,
+    c1::AbstractMatrix,
+)::Tuple{Matrix{Float64}, Vector{Float64}}
     e0 = LinearAlgebra.eigen(LinearAlgebra.Symmetric(c0))
     # whitening (directions of negligible variance, e.g. after re-referencing, are dropped)
     keep = e0.values .> 1e-9 * maximum(e0.values)
@@ -230,7 +247,9 @@ function _zl_fixed_chunks(n::Int64, len::Int64)::Vector{UnitRange{Int64}}
     if length(starts) > 1 && n - starts[end] + 1 < len / 2
         pop!(starts)
     end
-    return [starts[i]:(i < length(starts) ? starts[i + 1] - 1 : n) for i in eachindex(starts)]
+    return [
+        starts[i]:(i < length(starts) ? starts[i + 1] - 1 : n) for i in eachindex(starts)
+    ]
 end
 
 # adaptive chunks (after Zapline-plus): boundaries at the largest changes (above the 95th
@@ -255,16 +274,16 @@ function _zl_adaptive_chunks(
             fs = fs,
             order = 4,
         )
-        reduce(hcat, [_filter_apply(@view(X[:, j]); flt = flt) for j in 1:c])
+        reduce(hcat, [_filter_apply(@view(X[:, j]); flt = flt) for j = 1:c])
     finally
         NeuroAnalyzer.verbose = verbose_tmp
     end
     seg = fs
     nseg = n ÷ seg
     nseg < 3 && return [1:n]
-    covs = [cov(@view(Xf[((k - 1) * seg + 1):(k * seg), :])) for k in 1:nseg]
+    covs = [cov(@view(Xf[((k - 1) * seg + 1):(k * seg), :])) for k = 1:nseg]
     # boundary k: between the segments k and k + 1 (sample k × seg + 1)
-    d = [sum(abs2, covs[k + 1] .- covs[k]) for k in 1:(nseg - 1)]
+    d = [sum(abs2, covs[k + 1] .- covs[k]) for k = 1:(nseg - 1)]
     thr = quantile(d, 0.95)
     bnd = Int64[]
     for k in sortperm(d; rev = true)
@@ -276,5 +295,7 @@ function _zl_adaptive_chunks(
     end
     sort!(bnd)
     starts = vcat(1, bnd)
-    return [starts[i]:(i < length(starts) ? starts[i + 1] - 1 : n) for i in eachindex(starts)]
+    return [
+        starts[i]:(i < length(starts) ? starts[i + 1] - 1 : n) for i in eachindex(starts)
+    ]
 end

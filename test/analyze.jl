@@ -685,7 +685,7 @@ pv, sd, phd, s1p, s2p = plv(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1
 @info "Test: channel pairs of two-object functions"
 # rows follow the pairs in the order given (ch1[i] with ch2[i]), not the object order
 for (f, get) in ((plv, x -> x.pv), (pli, x -> x.pv), (corr, identity), (cosim, identity),
-                 (aecor, identity), (NeuroAnalyzer.coherence, x -> x.msc))
+    (aecor, identity), (NeuroAnalyzer.coherence, x -> x.msc))
     rp = get(f(e10, e10; ch1 = ["O1", "F3"], ch2 = ["O2", "F4"], ep1 = 1:2, ep2 = 1:2))
     rp1 = get(f(e10, e10; ch1 = "O1", ch2 = "O2", ep1 = 1:2, ep2 = 1:2))
     rp2 = get(f(e10, e10; ch1 = "F3", ch2 = "F4", ep1 = 1:2, ep2 = 1:2))
@@ -892,14 +892,32 @@ sp, sf, st = NeuroAnalyzer.spectrogram(e10; ch = "Fp1", method = :mt)
 @test length(st) == 89
 # frequency-dependent multitaper smoothing
 # constant W = nw × fs / wlen reproduces nt = 2nw - 1 tapers (DSP.mt_spectrogram)
-sp_nt = NeuroAnalyzer.spectrogram(e10; ch = ["Fp1", "Fp2"], method = :mt, nt = 7, db = false)
-sp_w = NeuroAnalyzer.spectrogram(e10; ch = ["Fp1", "Fp2"], method = :mt, fsmo = 4, db = false)
+sp_nt =
+    NeuroAnalyzer.spectrogram(e10; ch = ["Fp1", "Fp2"], method = :mt, nt = 7, db = false)
+sp_w =
+    NeuroAnalyzer.spectrogram(e10; ch = ["Fp1", "Fp2"], method = :mt, fsmo = 4, db = false)
 @test sp_w.f == sp_nt.f
 @test sp_w.t == sp_nt.t
 @test sp_w.p ≈ sp_nt.p
 x = randn(NeuroAnalyzer.Random.MersenneTwister(1), 2560)
-a = NeuroAnalyzer._spectrogram(x; fs = 256, method = :mt, nt = 3, wlen = 200, woverlap = 150, db = false)
-b = NeuroAnalyzer._spectrogram(x; fs = 256, method = :mt, fsmo = 2 * 256 / 200, wlen = 200, woverlap = 150, db = false)
+a = NeuroAnalyzer._spectrogram(
+    x;
+    fs = 256,
+    method = :mt,
+    nt = 3,
+    wlen = 200,
+    woverlap = 150,
+    db = false,
+)
+b = NeuroAnalyzer._spectrogram(
+    x;
+    fs = 256,
+    method = :mt,
+    fsmo = 2 * 256 / 200,
+    wlen = 200,
+    woverlap = 150,
+    db = false,
+)
 @test b.f == a.f
 @test b.p ≈ a.p
 # W = 0.4 × f: number of tapers per frequency (at least 1), K = 2 × W × wlen / fs - 1
@@ -913,7 +931,9 @@ b = NeuroAnalyzer._spectrogram(x; fs = 256, method = :mt, fsmo = (0, 0.4 * 128),
 @test std(b.p[100, :]) / mean(b.p[100, :]) < std(a.p[100, :]) / mean(a.p[100, :])
 # total power is preserved (unit-energy tapers)
 @test isapprox(mean(b.p), mean(a.p); rtol = 0.05)
-@test size(NeuroAnalyzer._spectrogram(randn(2, 2560); fs = 256, method = :mt, fsmo = (1, 20)).p) == (129, 89, 2)
+@test size(
+    NeuroAnalyzer._spectrogram(randn(2, 2560); fs = 256, method = :mt, fsmo = (1, 20)).p,
+) == (129, 89, 2)
 @test_throws ArgumentError NeuroAnalyzer._mt_kernels(; fs = 256, wlen = 256, fsmo = 128)
 @test_throws ArgumentError NeuroAnalyzer._mt_kernels(; fs = 256, wlen = 256, fsmo = -1)
 @test size(eros(e10; ch = "Fp1", method = :mt, fsmo = (1, 20)).s, 1) == 129
@@ -1532,14 +1552,26 @@ gp_ch = NeuroAnalyzer._granger(x_ch)
 @test gp_ch.gc[1, 3] > 0.1
 # permutation test
 @test all(isnan, gp_ch.p_perm)
-gperm = NeuroAnalyzer._granger(x_ch[:, 1:2000, :]; order = 1, nperm = 99, conditional = true)
+gperm =
+    NeuroAnalyzer._granger(x_ch[:, 1:2000, :]; order = 1, nperm = 99, conditional = true)
 @test gperm.p_perm[1, 2] == 0.01 && gperm.p_perm[2, 3] == 0.01
 @test gperm.p_perm[1, 3] > 0.05
 @test all(0 .< gperm.p_perm .<= 1) && all(gperm.p_perm_adj .>= gperm.p_perm .- 1e-12)
 # reproducible (seed), independent of the number of threads
-@test NeuroAnalyzer._granger(x_ch[:, 1:2000, :]; order = 1, nperm = 99, conditional = true).p_perm ==
+@test NeuroAnalyzer._granger(
+    x_ch[:, 1:2000, :];
+    order = 1,
+    nperm = 99,
+    conditional = true,
+).p_perm ==
       gperm.p_perm
-gsp = NeuroAnalyzer._granger_spectral(x_ch[:, 1:2000, :]; fs = 100, order = 1, nfrq = 32, nperm = 49)
+gsp = NeuroAnalyzer._granger_spectral(
+    x_ch[:, 1:2000, :];
+    fs = 100,
+    order = 1,
+    nfrq = 32,
+    nperm = 49,
+)
 @test size(gsp.p_perm) == size(gsp.p_perm_max) == (3, 3, 32)
 @test all(gsp.p_perm_max .>= gsp.p_perm)
 @test minimum(gsp.p_perm_max[1, 2, :]) == 0.02
@@ -2060,7 +2092,8 @@ bad_s = NeuroAnalyzer._bad_samples(e_bs, fp1)
 # samples of the bad segments are removed
 @test amp(e_bs; ch = "Fp1", exclude_bad_segments = true) ==
       NeuroAnalyzer._amp(e_bs.data[fp1, .!bad_s, :])
-@test amp(e_bs; ch = "Fp1", exclude_bad_segments = false) == NeuroAnalyzer._amp(e_bs.data[fp1, :, :])
+@test amp(e_bs; ch = "Fp1", exclude_bad_segments = false) ==
+      NeuroAnalyzer._amp(e_bs.data[fp1, :, :])
 # a bad segment of another channel is not used
 add_marker!(e_bs; type = "BAD", start = 30.0, len = 5.0, value = "x", ch = "O1")
 @test amp(e_bs; ch = "Fp1", exclude_bad_segments = true) ==
@@ -2207,8 +2240,9 @@ for m in (:welch, :stft, :fft, :mt, :mw, :gh)
 end
 # lagged products do not cross the spans (unbiased lag-1 auto-covariance)
 c = NeuroAnalyzer._span_xcov(x_gs, x_gs, sp_gs; l = 1, demean = false, biased = false)
-@test c[3] ≈ (sum(x_gs[1:1023] .* x_gs[2:1024]) +
-              sum(x_gs[1793:(n_gs - 1)] .* x_gs[1794:n_gs])) / (1023 + n_gs - 1793)
+@test c[3] ≈
+      (sum(x_gs[1:1023] .* x_gs[2:1024]) +
+       sum(x_gs[1793:(n_gs - 1)] .* x_gs[1794:n_gs])) / (1023 + n_gs - 1793)
 # no span is as long as the window
 @test_throws ArgumentError psd(e_gs; ch = "Fp1", wlen = 15fs_gs, kw...)
 
@@ -2229,7 +2263,7 @@ end
 @test occursin("marked as bad", err_bc)
 # analysis selecting channels itself
 @test_throws ArgumentError asy_idx(e_bc; ch1 = "O1", ch2 = "O2", flim = (8, 12),
-                                   exclude_bad_channels = true)
+    exclude_bad_channels = true)
 @test asy_idx(e_bc; ch1 = "O1", ch2 = "O2", flim = (8, 12)).asi isa Float64
 # wrappers pass the argument on
 tm_all = tenv_mean(e_bc; ch = ["O1", "O2"], dims = 1)
@@ -2241,7 +2275,8 @@ e_ica.header.recording[:bad_channel][get_channel(e_ica; ch = "O1")[1]] = true
 ica_bc = ica_decompose(e_ica; ch = "eeg", n = 5, iter = 10, exclude_bad_channels = true)
 @test size(ica_bc.ic_mw, 1) == nchannels(e_ica) - 1
 e_ica2 = ica_remove(e_ica; ch = "eeg", ic = ica_bc.ic, ic_mw = ica_bc.ic_mw, ic_idx = 1,
-                    exclude_bad_channels = true)
-@test e_ica2.data[get_channel(e_ica; ch = "O1"), :, :] == e_ica.data[get_channel(e_ica; ch = "O1"), :, :]
+    exclude_bad_channels = true)
+@test e_ica2.data[get_channel(e_ica; ch = "O1"), :, :] ==
+      e_ica.data[get_channel(e_ica; ch = "O1"), :, :]
 
 true

@@ -265,27 +265,31 @@ e10_tmp = filter_poly(e10; ch = "all")
 @info "Test: filter()"
 # low-pass and high-pass frequencies of the channels follow the filters (EDF: HP 0.18 Hz, LP 104 Hz)
 rec0 = eeg.header.recording
-@test rec0[:lowpass][1] == 104.0 && rec0[:highpass][1] == 0.18 && !haskey(rec0, :prefiltering)
+@test rec0[:lowpass][1] == 104.0 && rec0[:highpass][1] == 0.18 &&
+      !haskey(rec0, :prefiltering)
 f_tmp = NeuroAnalyzer.filter(eeg; ch = "Fp1", fprototype = :butterworth, ftype = :lp,
-                             cutoff = 40, order = 4)
+    cutoff = 40, order = 4)
 i1, i2 = get_channel(f_tmp; ch = ["Fp1", "Fp2"])
 @test f_tmp.header.recording[:lowpass][i1] == 40.0
 @test f_tmp.header.recording[:lowpass][i2] == 104.0 && rec0[:lowpass][i1] == 104.0
 f_tmp = NeuroAnalyzer.filter(f_tmp; ch = "Fp1", fprototype = :butterworth, ftype = :bp,
-                             cutoff = (1, 80), order = 4)
-@test f_tmp.header.recording[:lowpass][i1] == 40.0 && f_tmp.header.recording[:highpass][i1] == 1.0
+    cutoff = (1, 80), order = 4)
+@test f_tmp.header.recording[:lowpass][i1] == 40.0 &&
+      f_tmp.header.recording[:highpass][i1] == 1.0
 @test all(isempty, rec0[:notch])
-f_tmp2 = NeuroAnalyzer.filter(f_tmp; ch = "Fp1", fprototype = :iirnotch, cutoff = 50, bw = 2)
+f_tmp2 =
+    NeuroAnalyzer.filter(f_tmp; ch = "Fp1", fprototype = :iirnotch, cutoff = 50, bw = 2)
 @test f_tmp2.header.recording[:lowpass] == f_tmp.header.recording[:lowpass]
 @test f_tmp2.header.recording[:highpass] == f_tmp.header.recording[:highpass]
 # notch filters are recorded in :notch (once per frequency)
-@test f_tmp2.header.recording[:notch][i1] == [50.0] && isempty(f_tmp2.header.recording[:notch][i2])
+@test f_tmp2.header.recording[:notch][i1] == [50.0] &&
+      isempty(f_tmp2.header.recording[:notch][i2])
 NeuroAnalyzer.filter!(f_tmp2; ch = "Fp1", fprototype = :iirnotch, cutoff = 50, bw = 2)
 @test f_tmp2.header.recording[:notch][i1] == [50.0]
 # resampling: notches above the new Nyquist frequency are dropped
 @test isempty(resample(f_tmp2; new_sr = 64).header.recording[:notch][i1])
 f_tmp2 = NeuroAnalyzer.filter(f_tmp; ch = "Fp1", fprototype = :butterworth, ftype = :hp,
-                             cutoff = 0.5, order = 4)
+    cutoff = 0.5, order = 4)
 @test f_tmp2.header.recording[:highpass][i1] == 1.0
 # resampling: no frequencies above the new Nyquist frequency
 @test all(==(64.0), resample(eeg; new_sr = 128).header.recording[:lowpass])
@@ -622,7 +626,7 @@ e10_bad.header.recording[:bad_channel][2] = true
 @test normalize_minmax(v1) == [-1.0, -0.5, 0.0, 0.5, 1.0]
 @test normalize_minmax(m1; bych = true) == [-1 0 1; -1 0 1]
 @test normalize_minmax(m1; bych = false) ==
-      [                         -1.0 -0.6 -0.19999999999999996;
+      [                            -1.0 -0.6 -0.19999999999999996;
     0.19999999999999996 0.6000000000000001 1.0]
 @test normalize_n(v1) == [0.0, 0.25, 0.5, 0.75, 1.0]
 @test normalize_n(m1; bych = true) == [0.0 0.5 1.0; 0.0 0.5 1.0]
@@ -707,10 +711,10 @@ e10_bad.header.recording[:bad_channel][2] = true
 @test normalize_invroot(v1) ==
       [1.0, 0.7071067811865475, 0.5773502691896258, 0.5, 0.4472135954999579]
 @test normalize_invroot(m1; bych = true) ==
-      [                         1.0 0.7071067811865475 0.5773502691896258;
+      [                            1.0 0.7071067811865475 0.5773502691896258;
     0.5 0.4472135954999579 0.4082482904638631]
 @test normalize_invroot(m1; bych = false) ==
-      [                         1.0 0.7071067811865475 0.5773502691896258;
+      [                            1.0 0.7071067811865475 0.5773502691896258;
     0.5 0.4472135954999579 0.4082482904638631]
 @test normalize_softmax(v1) ≈ [
     0.011656230956039607,
@@ -1061,7 +1065,8 @@ n_neg.data[1, :, :] .*= -1
 # their optode pairs (wavelength index 0)
 r2 = n_tmp2.header.recording
 n_opt = 8
-@test r2[:channel_type][(n_opt + 1):(n_opt + 6)] == repeat(["nirs_hbo", "nirs_hbr", "nirs_hbt"], 2)
+@test r2[:channel_type][(n_opt + 1):(n_opt + 6)] ==
+      repeat(["nirs_hbo", "nirs_hbr", "nirs_hbt"], 2)
 @test all(==("nirs_aux"), r2[:channel_type][(n_opt + 7):end])
 @test length(r2[:wavelength_index]) == n_opt + 6
 @test all(iszero, r2[:wavelength_index][(n_opt + 1):end])
@@ -1074,9 +1079,12 @@ n_opt = 8
 @test nirs_dpf(; age = 30, wl = [760, 850]) isa Vector{Float64}
 @test_throws ArgumentError nirs_dpf(; age = -1, wl = 760)
 # path length: ppf (or DPF) × source-detector distance (3-D, in mm) → μM
-src = n_tmp.locs[findfirst(==(r2[:src_labels][r2[:optode_pairs][5, 1]]), n_tmp.locs.label), :]
-det = n_tmp.locs[findfirst(==(r2[:det_labels][r2[:optode_pairs][5, 2]]), n_tmp.locs.label), :]
-rho = sqrt((src.loc_x - det.loc_x)^2 + (src.loc_y - det.loc_y)^2 + (src.loc_z - det.loc_z)^2)
+src =
+    n_tmp.locs[findfirst(==(r2[:src_labels][r2[:optode_pairs][5, 1]]), n_tmp.locs.label), :]
+det =
+    n_tmp.locs[findfirst(==(r2[:det_labels][r2[:optode_pairs][5, 2]]), n_tmp.locs.label), :]
+rho =
+    sqrt((src.loc_x - det.loc_x)^2 + (src.loc_y - det.loc_y)^2 + (src.loc_z - det.loc_z)^2)
 n_ppf = od2conc(n_tmp; ppf = [2.0, 2.0])
 @test n_ppf.data[n_opt + 1, :, 1] ≈ n_tmp2.data[n_opt + 1, :, 1] ./ (2 * rho)
 @test all(==("μM"), n_ppf.header.recording[:unit][(n_opt + 1):(n_opt + 6)])
@@ -1095,7 +1103,9 @@ q = nirs_quality(nirs)
 @test nirs_quality(nirs; sci_t = 0.99).bad == [true, true]
 # a pair whose wavelengths do not share the cardiac pulsation (one replaced by noise)
 n_q = deepcopy(nirs)
-n_q.data[3, :, 1] .= NeuroAnalyzer.Statistics.mean(n_q.data[3, :, 1]) .+ randn(NeuroAnalyzer.Random.MersenneTwister(1), size(n_q.data, 2))
+n_q.data[3, :, 1] .=
+    NeuroAnalyzer.Statistics.mean(n_q.data[3, :, 1]) .+
+    randn(NeuroAnalyzer.Random.MersenneTwister(1), size(n_q.data, 2))
 @test nirs_sci(n_q).sci[1] < 0.3
 
 @info "Test: tddr()"
@@ -1103,7 +1113,10 @@ n_m = deepcopy(n_tmp)
 # baseline shift (motion) in an OD channel: removed by TDDR
 n_m.data[5, 4000:end, 1] .+= 1.0
 n_t = tddr(n_m; ch = "S1_D1 690 OD")
-@test abs(NeuroAnalyzer.Statistics.mean(n_t.data[5, 4100:4500, 1]) - NeuroAnalyzer.Statistics.mean(n_t.data[5, 3500:3900, 1])) < 0.2
+@test abs(
+    NeuroAnalyzer.Statistics.mean(n_t.data[5, 4100:4500, 1]) -
+    NeuroAnalyzer.Statistics.mean(n_t.data[5, 3500:3900, 1]),
+) < 0.2
 @test n_t.data[6, :, :] == n_m.data[6, :, :]
 n_t2 = deepcopy(n_m)
 tddr!(n_t2; ch = "S1_D1 690 OD")
@@ -1160,8 +1173,10 @@ g_c = nirs_glm(n_c; condition = Dict("task_b" => "task"))
 @info "Test: nirs_ssr()"
 n_s = nirs_ssr(n_sim)
 # the short channels are not changed, the long channels are
-@test n_s.data[get_channel(n_s; ch = "S1_D2 HbO"), :, :] == n_sim.data[get_channel(n_sim; ch = "S1_D2 HbO"), :, :]
-@test n_s.data[get_channel(n_s; ch = "S1_D1 HbO"), :, :] != n_sim.data[get_channel(n_sim; ch = "S1_D1 HbO"), :, :]
+@test n_s.data[get_channel(n_s; ch = "S1_D2 HbO"), :, :] ==
+      n_sim.data[get_channel(n_sim; ch = "S1_D2 HbO"), :, :]
+@test n_s.data[get_channel(n_s; ch = "S1_D1 HbO"), :, :] !=
+      n_sim.data[get_channel(n_sim; ch = "S1_D1 HbO"), :, :]
 # the systemic signal is removed: smaller standard error of the activation
 g_s = nirs_glm(n_s)
 @test g_s.se[1] < g.se[1]
@@ -1195,7 +1210,8 @@ end
 @test r_s.header.recording[:channel_type] == n_s.header.recording[:channel_type]
 @test r_s.data ≈ n_s.data
 @test r_s.header.recording[:optode_pairs] == n_s.header.recording[:optode_pairs]
-@test r_s.markers[!, :start] == n_s.markers[!, :start] && all(==("task"), r_s.markers[!, :value])
+@test r_s.markers[!, :start] == n_s.markers[!, :start] &&
+      all(==("task"), r_s.markers[!, :value])
 @test_throws ArgumentError export_snirf(e_n; file_name = joinpath(mktempdir(), "e.snirf"))
 
 @info "Test: npl()"
@@ -1237,10 +1253,16 @@ e_tmp = ica_remove(
 rng_ica = NeuroAnalyzer.Random.MersenneTwister(7)
 n_ica = 20_000
 lap_ica() = (u = rand(rng_ica, n_ica) .- 0.5; -sign.(u) .* log.(1 .- 2 .* abs.(u)))
-src_ica = permutedims(hcat(lap_ica(), lap_ica(), rand(rng_ica, n_ica) .- 0.5,
-                           sin.(2π * 50 .* (0:(n_ica - 1)) ./ 500)))
+src_ica = permutedims(
+    hcat(lap_ica(), lap_ica(), rand(rng_ica, n_ica) .- 0.5,
+        sin.(2π * 50 .* (0:(n_ica - 1)) ./ 500)),
+)
 x_ica = randn(rng_ica, 6, 4) * src_ica
-best_r(ic) = [maximum(abs(NeuroAnalyzer.Statistics.cor(ic[i, :], src_ica[j, :])) for i in axes(ic, 1)) for j in 1:4]
+best_r(ic) = [
+    maximum(
+        abs(NeuroAnalyzer.Statistics.cor(ic[i, :], src_ica[j, :])) for i in axes(ic, 1)
+    ) for j = 1:4
+]
 # extended Infomax separates sub- and super-Gaussian sources (PCA reduction 6 → 4)
 r_ica = NeuroAnalyzer._ica_infomax(x_ica; n = 4)
 @test size(r_ica.ic) == (4, n_ica) && size(r_ica.ic_mw) == (6, 4)
@@ -1251,7 +1273,8 @@ r_ica = NeuroAnalyzer._ica_infomax(x_ica; n = 4)
 r_ica = NeuroAnalyzer._ica_infomax(x_ica; n = 4, extended = false)
 @test all(best_r(r_ica.ic)[1:2] .> 0.99) && minimum(best_r(r_ica.ic)[3:4]) < 0.9
 # reproducible
-@test NeuroAnalyzer._ica_infomax(x_ica; n = 4).ic == NeuroAnalyzer._ica_infomax(x_ica; n = 4).ic
+@test NeuroAnalyzer._ica_infomax(x_ica; n = 4).ic ==
+      NeuroAnalyzer._ica_infomax(x_ica; n = 4).ic
 # rank: 6 channels mixing 4 sources
 @test NeuroAnalyzer._data_rank(x_ica) == 4
 @test_throws ArgumentError NeuroAnalyzer._ica_infomax(x_ica; n = 5)
@@ -1278,7 +1301,7 @@ if isnothing(Sys.which("amica15ub"))
 else
     e_am = create_object(; data_type = "eeg")
     e_am.header.recording[:sampling_rate] = 500
-    for c in 1:6
+    for c = 1:6
         append_channel!(
             e_am;
             data = reshape(x_ica[c, :], 1, n_ica, 1),
@@ -1345,7 +1368,8 @@ pc, _, _, pc_model = NeuroAnalyzer._pca_decompose(x; n = 4)
 @info "Test: reference_custom()"
 e10_tmp = reference_custom(e10)
 @test size(e10_tmp) == (23, 2560, 10)
-@test length(e10_tmp.header.recording[:lowpass]) == length(e10_tmp.header.recording[:highpass]) == 23
+@test length(e10_tmp.header.recording[:lowpass]) ==
+      length(e10_tmp.header.recording[:highpass]) == 23
 
 @info "Test: normpower()"
 @test NeuroAnalyzer._rms(NeuroAnalyzer._normpower(1:10)) ≈ 1
@@ -2239,7 +2263,8 @@ amp_f(s, f) = (
 @test amp_f(e_out.data[1, :, 1], 10) > 0.95
 @test df_pl[1, :channel] == "Fp1" && df_pl[1, :frequency] == 50 && df_pl[1, :bandwidth] > 0
 # the removed frequencies are recorded in :notch
-@test e_out.header.recording[:notch][1] == Float64.(df_pl[df_pl.channel .== "Fp1", :frequency])
+@test e_out.header.recording[:notch][1] ==
+      Float64.(df_pl[df_pl.channel .== "Fp1", :frequency])
 @test isempty(e_out.header.recording[:notch][2])
 # only channels with a peak are filtered; no harmonic in this signal
 @test nrow(df_pl) == 1
@@ -2275,12 +2300,18 @@ ch_zl = get_channel(e_zl; ch = "eeg")
 rng_zl = NeuroAnalyzer.Random.MersenneTwister(5)
 n_zl = epoch_len(e_zl)
 tz = (0:(n_zl - 1)) ./ sr(e_zl)
-brain = NeuroAnalyzer._zl_smooth(randn(rng_zl, n_zl, 8), 8) * randn(rng_zl, 8, length(ch_zl))
-line = (sin.(2π * 50 .* tz) .+ 0.3 .* sin.(2π * 100 .* tz .+ 1)) * randn(rng_zl, 1, length(ch_zl))
+brain =
+    NeuroAnalyzer._zl_smooth(randn(rng_zl, n_zl, 8), 8) * randn(rng_zl, 8, length(ch_zl))
+line =
+    (sin.(2π * 50 .* tz) .+ 0.3 .* sin.(2π * 100 .* tz .+ 1)) *
+    randn(rng_zl, 1, length(ch_zl))
 e_zl.data[ch_zl, :, 1] = permutedims(brain .+ 3 .* line)
-rel_err(e) = LinearAlgebra.norm(permutedims(e.data[ch_zl, :, 1]) .- brain) / LinearAlgebra.norm(brain)
+rel_err(e) =
+    LinearAlgebra.norm(permutedims(e.data[ch_zl, :, 1]) .- brain) /
+    LinearAlgebra.norm(brain)
 @test rel_err(e_zl) > 1
-e_out, df_zl = remove_powerline(e_zl; ch = "eeg", pl_frq = 50, method = :zapline, chunk = :none)
+e_out, df_zl =
+    remove_powerline(e_zl; ch = "eeg", pl_frq = 50, method = :zapline, chunk = :none)
 @test rel_err(e_out) < 0.05
 @test nrow(df_zl) == 1 && df_zl[1, :nremove] == 1
 @test df_zl[1, :reduction] > 20 && df_zl[1, :prominence] < 2
@@ -2290,7 +2321,8 @@ e_out, df_zl = remove_powerline(e_zl; ch = "eeg", pl_frq = 50, method = :zapline
 ch_other = setdiff(1:nchannels(e_zl), ch_zl)
 @test e_out.data[ch_other, :, 1] == e_zl.data[ch_other, :, 1]
 # fixed chunks; a fixed number of components
-_, df_zl = remove_powerline(e_zl; ch = "eeg", method = :zapline, chunk = :fixed, chunk_len = 40)
+_, df_zl =
+    remove_powerline(e_zl; ch = "eeg", method = :zapline, chunk = :fixed, chunk_len = 40)
 @test df_zl.start == [0, 40, 80] && all(df_zl.nremove .== 1)
 _, df_zl = remove_powerline(e_zl; ch = "eeg", method = :zapline, chunk = :none, nremove = 2)
 @test df_zl[1, :nremove] == 2
@@ -2304,17 +2336,32 @@ remove_powerline!(e_tmp; ch = "eeg", method = :zapline, chunk = :none)
 @test rel_err(e_tmp) < 0.05
 # heavily contaminated: line noise in 6 components (amplitude-modulated sources); the default
 # max_prop = 0.2 allows 3 of 19 components, a larger max_prop removes more of the noise
-line6 = reduce(hcat, [(1 .+ 0.5 .* sin.(2π * 0.05 * k .* tz)) .* sin.(2π * 50 .* tz .+ k) for k in 1:6]) *
-        randn(rng_zl, 6, length(ch_zl))
+line6 =
+    reduce(
+        hcat,
+        [(1 .+ 0.5 .* sin.(2π * 0.05 * k .* tz)) .* sin.(2π * 50 .* tz .+ k) for k = 1:6],
+    ) *
+    randn(rng_zl, 6, length(ch_zl))
 e_tmp.data[ch_zl, :, 1] = permutedims(brain .+ 3 .* line6)
 e_out, df_zl = remove_powerline(e_tmp; ch = "eeg", method = :zapline, chunk = :none)
 @test df_zl[1, :nremove] == 3 && df_zl[1, :prominence] > 10
-e_out2, df_zl2 = remove_powerline(e_tmp; ch = "eeg", method = :zapline, chunk = :none, max_prop = 0.35)
+e_out2, df_zl2 =
+    remove_powerline(e_tmp; ch = "eeg", method = :zapline, chunk = :none, max_prop = 0.35)
 @test df_zl2[1, :nremove] > 3 && df_zl2[1, :prominence] < df_zl[1, :prominence]
 @test_throws ArgumentError remove_powerline(e_zl; ch = "Fp1", method = :zapline)
 @test_throws ArgumentError remove_powerline(e_zl; ch = "eeg", method = :zapline, chunk = :x)
-@test_throws ArgumentError remove_powerline(e_zl; ch = "eeg", method = :zapline, nremove = 19)
-@test_throws ArgumentError remove_powerline(e_zl; ch = "eeg", method = :zapline, nremove = :x)
+@test_throws ArgumentError remove_powerline(
+    e_zl;
+    ch = "eeg",
+    method = :zapline,
+    nremove = 19,
+)
+@test_throws ArgumentError remove_powerline(
+    e_zl;
+    ch = "eeg",
+    method = :zapline,
+    nremove = :x,
+)
 @test_throws ArgumentError remove_powerline(e_zl; ch = "eeg", method = :x)
 
 @info "Test: remove_powerline(method = :cleanline)"
@@ -2340,13 +2387,35 @@ e_out, df_cl = remove_powerline(e_cl; ch = "Fp2", pl_frq = 50, method = :cleanli
 @test all(df_cl.windows .< 0.2)
 # in-place
 e_tmp = deepcopy(e_cl)
-remove_powerline!(e_tmp; ch = "Fp1", pl_frq = 50, method = :cleanline, wlen = 2, wstep = 0.5)
+remove_powerline!(
+    e_tmp;
+    ch = "Fp1",
+    pl_frq = 50,
+    method = :cleanline,
+    wlen = 2,
+    wstep = 0.5,
+)
 @test amp_f(e_tmp.data[1, :, 1], 50) < 0.05
 @test_throws ArgumentError remove_powerline(e_cl; ch = "Fp1", method = :cleanline, p = 0)
-@test_throws ArgumentError remove_powerline(e_cl; ch = "Fp1", method = :cleanline, wstep = 5)
+@test_throws ArgumentError remove_powerline(
+    e_cl;
+    ch = "Fp1",
+    method = :cleanline,
+    wstep = 5,
+)
 @test_throws ArgumentError remove_powerline(e_cl; ch = "Fp1", method = :cleanline, wlen = 1)
-@test_throws ArgumentError remove_powerline(e_cl; ch = "Fp1", method = :cleanline, wlen = 100)
-@test_throws ArgumentError remove_powerline(e_cl; ch = "Fp1", method = :cleanline, maxiter = 0)
+@test_throws ArgumentError remove_powerline(
+    e_cl;
+    ch = "Fp1",
+    method = :cleanline,
+    wlen = 100,
+)
+@test_throws ArgumentError remove_powerline(
+    e_cl;
+    ch = "Fp1",
+    method = :cleanline,
+    maxiter = 0,
+)
 
 @info "Test: in-place and out-of-place versions"
 e_io = epoch(eeg; ep_len = 10)

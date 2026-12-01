@@ -16,7 +16,8 @@ Return the first lag at which an auto-correlation function drops to or below `le
 - `Float64`: interpolated lag (in the units of `lags`); `NaN` if the ACF does not reach `level`
 """
 function _acw(r::AbstractVector, lags::AbstractVector, level::Real)::Float64
-    length(r) == length(lags) || throw(ArgumentError("r and lags must have the same length."))
+    length(r) == length(lags) ||
+        throw(ArgumentError("r and lags must have the same length."))
     i = findfirst(<=(level), r)
     isnothing(i) && return NaN
     i == 1 && return Float64(lags[1])
@@ -43,7 +44,7 @@ function _acw_auc(r::AbstractVector, lags::AbstractVector)::Float64
     i = findfirst(<=(0), r)
     (isnothing(i) || i == 1) && return NaN
     auc = 0.0
-    for k in 2:(i - 1)
+    for k = 2:(i - 1)
         auc += (r[k - 1] + r[k]) / 2 * (lags[k] - lags[k - 1])
     end
     # last segment: from lag i - 1 to the zero crossing (a triangle)
@@ -132,7 +133,7 @@ function acw(
     acwe = zeros(ch_n, ep_n)
     auc = zeros(ch_n, ep_n)
 
-    @inbounds for ep_idx in 1:ep_n, ch_idx in 1:ch_n
+    @inbounds for ep_idx = 1:ep_n, ch_idx = 1:ch_n
         rr = @view r[ch_idx, :, ep_idx]
         acw50[ch_idx, ep_idx] = _acw(rr, lags, 0.5)
         acw0[ch_idx, ep_idx] = _acw(rr, lags, 0)

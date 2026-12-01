@@ -95,7 +95,7 @@ function export_csv(
                     println(f, key, ": ", value)
                 end
             end
-            isempty(obj.header.notes) || println(f, "notes: ", obj.header.notes)
+            return isempty(obj.header.notes) || println(f, "notes: ", obj.header.notes)
         end
     end
 

@@ -148,13 +148,13 @@ end
 s_am = randn(rng_am, 4, 4)
 w_am = cat(randn(rng_am, 4, 4), randn(rng_am, 4, 4); dims = 3)
 d_am = amica_out(joinpath(tmp, "amicaout"), w_am, s_am, [0.6, 0.4])
-for m in 1:2
+for m = 1:2
     a = import_amica(e_am; ch = "all", path = d_am, model = m)
     @test size(a.ic) == (4, size(x_am, 2)) && size(a.ic_mw) == (4, 4)
     @test issorted(a.ic_var; rev = true)
     # the components are those of model m (in VAF order) and reconstruct the data
     ic_ref = w_am[:, :, m] * s_am * (x_am .- mn_am)
-    @test all(any(isapprox(a.ic[i, :], ic_ref[j, :]) for j in 1:4) for i in 1:4)
+    @test all(any(isapprox(a.ic[i, :], ic_ref[j, :]) for j = 1:4) for i = 1:4)
     @test a.ic_mw * a.ic ≈ x_am .- mn_am
 end
 # PCA reduction: 3 components of 4 channels
@@ -163,7 +163,11 @@ a = import_amica(e_am; ch = "all", path = d_am3)
 @test size(a.ic) == (3, size(x_am, 2)) && size(a.ic_mw) == (4, 3)
 @test_throws ArgumentError import_amica(e_am; ch = "all", path = d_am, model = 3)
 @test_throws ArgumentError import_amica(e_am; ch = ["Fp1", "Fp2"], path = d_am)
-@test_throws ArgumentError import_amica(e_am; ch = "all", path = joinpath(tmp, "no_such_dir"))
+@test_throws ArgumentError import_amica(
+    e_am;
+    ch = "all",
+    path = joinpath(tmp, "no_such_dir"),
+)
 @test_throws ArgumentError import_amica(e_am; ch = "all", path = tmp)
 write(joinpath(tmp, "amicaout", "S"), zeros(UInt8, 12))
 @test_throws ArgumentError import_amica(e_am; ch = "all", path = d_am)
@@ -489,7 +493,7 @@ c_s, r_s = NeuroAnalyzer._fiff_fit_sphere(sp_pts)
 # MNE-Python: info["dev_head_t"], fit_sphere_to_headshape(info, dig_kinds = ("eeg", "extra"))
 R_t, t_t = NeuroAnalyzer._fiff_dev_head_t(mi)
 @test R_t ≈
-      [                                          0.9914199709892273 -0.039936363697052 -0.12446729093790054;
+      [                                             0.9914199709892273 -0.039936363697052 -0.12446729093790054;
     0.06066115200519562 0.984011709690094 0.1674562394618988;
     0.11578965932130814 -0.17356973886489868 0.9779911637306213] rtol = 1e-6
 @test t_t ≈ [-0.006129309069365263, 6.360560655593872e-05, 0.06474152207374573] rtol = 1e-6
@@ -984,7 +988,7 @@ e_hdf = load_neuro(joinpath(testfiles_path, "eeg", "eeg.hdf"))
 f_jld2 = joinpath(tmp, "legacy_jld2.hdf")
 NeuroAnalyzer.HDF5.h5open(f_jld2, "w") do h
     NeuroAnalyzer.HDF5.create_group(h, "_types")
-    h["single_stored_object"] = zeros(UInt8, 1)
+    return h["single_stored_object"] = zeros(UInt8, 1)
 end
 @test_throws "not supported" load_neuro(f_jld2)
 
@@ -1015,7 +1019,7 @@ m = NeuroAnalyzer.CSV.read(f, DataFrame; stringtype = String)
 src = joinpath(testfiles_path, "eeg", "eeg-test-edf.edf")
 e = import_edf(src)
 filter!(e; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4,
-        report = false)
+    report = false)
 reference_avg!(e)
 edit_channel!(e; ch = "Fp1-avg", field = :label, value = "FP1")
 keep_channel!(e; ch = r"^(FP1|F|C)")
@@ -1059,8 +1063,17 @@ f = joinpath(tmp, "meg_raw.fif")
 @test_throws ArgumentError export_fiff(meg; file_name = f)
 @test_throws ArgumentError export_fiff(meg; file_name = joinpath(tmp, "meg.edf"))
 @test_throws ArgumentError export_fiff(meg; file_name = f, overwrite = true, split_size = 3)
-@test_throws ArgumentError export_fiff(meg; file_name = f, overwrite = true, locs_unit = :km)
-@test_throws ArgumentError export_fiff(epoch(meg; ep_len = 2); file_name = f, overwrite = true)
+@test_throws ArgumentError export_fiff(
+    meg;
+    file_name = f,
+    overwrite = true,
+    locs_unit = :km,
+)
+@test_throws ArgumentError export_fiff(
+    epoch(meg; ep_len = 2);
+    file_name = f,
+    overwrite = true,
+)
 meg2 = import_fiff(f)
 r1, r2 = meg.header.recording, meg2.header.recording
 @test meg2.data ≈ meg.data rtol = 1e-6
@@ -1086,7 +1099,10 @@ fs = export_fiff(meg; file_name = f, split_size = 0.008)
 @test import_fiff(f).data ≈ meg.data rtol = 1e-6
 # EEG round trip: locations from OBJ.locs (unit sphere → meters), bad channels, long labels
 eeg_tmp = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
-load_locs!(eeg_tmp; file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
+load_locs!(
+    eeg_tmp;
+    file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
+)
 eeg_tmp.header.recording[:bad_channel][3] = true
 eeg_tmp.header.recording[:label][1] = "Fp1_very_long_channel_label"
 f = joinpath(tmp, "eeg_raw.fif")
@@ -1103,7 +1119,7 @@ eeg2 = import_fiff(f; clean_labels = false)
 # marker channels ↔ channels of MNE annotations (also long labels); marker types and values are
 # restored from the annotation extras (the description of a BAD marker is BAD_<value>)
 eeg_m = add_marker(eeg_tmp; type = "BAD", start = 1.0, len = 1.0, value = "x",
-                   ch = ["Fp1_very_long_channel_label", "F3"])
+    ch = ["Fp1_very_long_channel_label", "F3"])
 add_marker!(eeg_m; type = "stim", start = 2.0, value = "s1")
 eeg_m.markers[!, :rt] = [missing, 0.25]
 export_fiff(eeg_m; file_name = f, overwrite = true)
@@ -1120,21 +1136,42 @@ eeg2 = import_fiff(f; clean_labels = false)
 @test NeuroAnalyzer._fiff_short_names(["A"^20, "A"^20 * "x", "B"]) ==
       ["A"^15, "A"^13 * "-1", "B"]
 @test NeuroAnalyzer._fiff_meas_date("31.08.22", "12.32.53") ==
-      round(Int64, NeuroAnalyzer.datetime2unix(NeuroAnalyzer.DateTime(2022, 8, 31, 12, 32, 53)))
+      round(
+    Int64,
+    NeuroAnalyzer.datetime2unix(NeuroAnalyzer.DateTime(2022, 8, 31, 12, 32, 53)),
+)
 @test NeuroAnalyzer._fiff_meas_date("3-12-2002", "19:1:10") ==
-      round(Int64, NeuroAnalyzer.datetime2unix(NeuroAnalyzer.DateTime(2002, 12, 3, 19, 1, 10)))
+      round(
+    Int64,
+    NeuroAnalyzer.datetime2unix(NeuroAnalyzer.DateTime(2002, 12, 3, 19, 1, 10)),
+)
 @test isnothing(NeuroAnalyzer._fiff_meas_date("", ""))
 
 @info "Test: export_bv()"
 e_bv = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edfplus.edf"))
-NeuroAnalyzer.filter!(e_bv; ch = "all", fprototype = :butterworth, ftype = :hp, cutoff = 0.5, order = 4)
-add_marker!(e_bv; type = "response", start = 1.0, len = 0.5, value = "a, b", ch = labels(e_bv)[3])
+NeuroAnalyzer.filter!(
+    e_bv;
+    ch = "all",
+    fprototype = :butterworth,
+    ftype = :hp,
+    cutoff = 0.5,
+    order = 4,
+)
+add_marker!(
+    e_bv;
+    type = "response",
+    start = 1.0,
+    len = 0.5,
+    value = "a, b",
+    ch = labels(e_bv)[3],
+)
 add_marker!(e_bv; type = "BAD", start = 2.0, len = 1.0, value = "noise")
 rename_channel!(e_bv; ch = labels(e_bv)[2], name = "x,y")
 e_bv.header.recording[:notch][1] = [50.0, 60.0]
 f = joinpath(tmp, "bv_test.vhdr")
 fs_bv = export_bv(e_bv; file_name = f)
-@test fs_bv == [f, joinpath(tmp, "bv_test.eeg"), joinpath(tmp, "bv_test.vmrk")] && all(isfile, fs_bv)
+@test fs_bv == [f, joinpath(tmp, "bv_test.eeg"), joinpath(tmp, "bv_test.vmrk")] &&
+      all(isfile, fs_bv)
 @test filesize(fs_bv[2]) == 4 * nchannels(e_bv) * signal_len(e_bv)
 b = import_bv(f)
 @test labels(b) == labels(e_bv) && sr(b) == sr(e_bv)
@@ -1169,13 +1206,15 @@ b2 = import_bv(f2)
 @test_throws ArgumentError export_bv(e_bv; file_name = f)
 @test length(export_bv(e_bv; file_name = f, overwrite = true)) == 3
 @test_throws ArgumentError export_bv(e_bv; file_name = joinpath(tmp, "bv.eeg"))
-@test_throws ArgumentError export_bv(import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"));
-                                     file_name = joinpath(tmp, "n.vhdr"))
+@test_throws ArgumentError export_bv(
+    import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"));
+    file_name = joinpath(tmp, "n.vhdr"))
 # filter table: columns found by position, time constants, other columns, µ before the columns
-vh = ["#     Name      Phys. Chn.    Resolution / Unit   Low Cutoff [s]   High Cutoff [Hz]   Notch [Hz]    Series Res. [kOhm]",
-      "1     Fp1       1                0.1 µV             10               1000               50            0",
-      "2     Fp2       2                0.1 µV             DC               Off                Off           0",
-      ""]
+vh = [
+    "#     Name      Phys. Chn.    Resolution / Unit   Low Cutoff [s]   High Cutoff [Hz]   Notch [Hz]    Series Res. [kOhm]",
+    "1     Fp1       1                0.1 µV             10               1000               50            0",
+    "2     Fp2       2                0.1 µV             DC               Off                Off           0",
+    ""]
 ft = NeuroAnalyzer._bv_filter_table(vh, 2)
 @test NeuroAnalyzer._prefilter_freqs(ft[1], 5000) == (1000.0, 1 / (2π * 10))
 @test NeuroAnalyzer._prefilter_notch(ft[1], 5000) == [50.0]
@@ -1184,20 +1223,30 @@ ft = NeuroAnalyzer._bv_filter_table(vh, 2)
 
 @info "Test: export_edf(), export_bdf()"
 e_ed = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edfplus.edf"))
-NeuroAnalyzer.filter!(e_ed; ch = "all", fprototype = :butterworth, ftype = :hp, cutoff = 0.5, order = 4)
+NeuroAnalyzer.filter!(
+    e_ed;
+    ch = "all",
+    fprototype = :butterworth,
+    ftype = :hp,
+    cutoff = 0.5,
+    order = 4,
+)
 e_ed.header.recording[:notch][2] = [50.0]
 add_marker!(e_ed; type = "BAD", start = 2.0, len = 1.0, value = "noise")
 e_ed.data[5, :, :] .= 3.0   # constant channel
 n_ed = signal_len(e_ed)
 for (ext, exp_f, imp_f, steps) in ((".edf", export_edf, import_edf, 65535),
-                                   (".bdf", export_bdf, import_bdf, 16777215))
+    (".bdf", export_bdf, import_bdf, 16777215))
     local f, b, err, mb, me
     f = joinpath(tmp, "edf_test" * ext)
     exp_f(e_ed; file_name = f)
     b = imp_f(f)
     @test labels(b) == labels(e_ed) && sr(b) == sr(e_ed) && signal_len(b) == n_ed
     # quantization: at most half a step of the range of each channel
-    rng = [max(maximum(e_ed.data[i, :, :]) - minimum(e_ed.data[i, :, :]), 2) for i = 1:nchannels(e_ed)]
+    rng = [
+        max(maximum(e_ed.data[i, :, :]) - minimum(e_ed.data[i, :, :]), 2) for
+        i = 1:nchannels(e_ed)
+    ]
     err = vec(maximum(abs.(b.data .- e_ed.data); dims = (2, 3)))
     @test all(err .<= 0.5 .* rng ./ steps .* 1.001 .+ 1e-12)
     @test all(abs.(b.data[5, :, 1] .- 3.0) .< 1e-3)
@@ -1240,16 +1289,23 @@ b = import_edf(f)
 # errors
 @test_throws ArgumentError export_edf(e_ed; file_name = joinpath(tmp, "edf_test.edf"))
 @test_throws ArgumentError export_edf(e_ed; file_name = joinpath(tmp, "x.bdf"))
-@test_throws ArgumentError export_edf(e_ed; file_name = joinpath(tmp, "x.edf"), record_duration = 0.003)
-@test_throws ArgumentError export_bdf(import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"));
-                                      file_name = joinpath(tmp, "n.bdf"))
+@test_throws ArgumentError export_edf(
+    e_ed;
+    file_name = joinpath(tmp, "x.edf"),
+    record_duration = 0.003,
+)
+@test_throws ArgumentError export_bdf(
+    import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"));
+    file_name = joinpath(tmp, "n.bdf"))
 
 @info "Test: data types of the exporters"
 erp_o = average_epochs(epoch(e_p; ep_len = 2))
 @test datatype(erp_o) == "erp"
 @test length(export_bv(erp_o; file_name = joinpath(tmp, "erp.vhdr"))) == 3
 @test_throws ArgumentError export_fiff(erp_o; file_name = joinpath(tmp, "erp_raw.fif"))
-@test isfile(export_fiff(keep_epoch(erp_o; ep = 1); file_name = joinpath(tmp, "erp_raw.fif"))[1])
+@test isfile(
+    export_fiff(keep_epoch(erp_o; ep = 1); file_name = joinpath(tmp, "erp_raw.fif"))[1],
+)
 mep_o = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.ascii"))
 export_edf(mep_o; file_name = joinpath(tmp, "mep.edf"))
 @test isfile(joinpath(tmp, "mep.edf"))
@@ -1279,17 +1335,33 @@ f = joinpath(tmp, "rec.vhdr")
 f = joinpath(tmp, "rec.hdf")
 @test export_recording(eeg_tmp; file_name = f) == [f]
 @test load_neuro(f).data == eeg_tmp.data
-@test_throws ArgumentError export_recording(eeg_tmp; file_name = f, overwrite = true, locs = true)
+@test_throws ArgumentError export_recording(
+    eeg_tmp;
+    file_name = f,
+    overwrite = true,
+    locs = true,
+)
 nirs_tmp = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"))
 f = joinpath(tmp, "rec.snirf")
 @test export_recording(nirs_tmp; file_name = f) == [f]
 @test isfile(f)
 # format forced; extension still checked by the exporter
 @test_throws ArgumentError export_recording(eeg_tmp; file_name = joinpath(tmp, "rec.xyz"))
-@test_throws ArgumentError export_recording(eeg_tmp; file_name = joinpath(tmp, "rec.xyz"), format = :edf)
-@test_throws ArgumentError export_recording(eeg_tmp; file_name = joinpath(tmp, "rec.xyz"), format = :fiff)
+@test_throws ArgumentError export_recording(
+    eeg_tmp;
+    file_name = joinpath(tmp, "rec.xyz"),
+    format = :edf,
+)
+@test_throws ArgumentError export_recording(
+    eeg_tmp;
+    file_name = joinpath(tmp, "rec.xyz"),
+    format = :fiff,
+)
 # exporter-specific validation is kept
-@test_throws ArgumentError export_recording(nirs_tmp; file_name = joinpath(tmp, "nirs_raw.fif"))
+@test_throws ArgumentError export_recording(
+    nirs_tmp;
+    file_name = joinpath(tmp, "nirs_raw.fif"),
+)
 
 @info "Test: import_montage()"
 ref_list, ref_name =

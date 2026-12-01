@@ -66,8 +66,9 @@ function study_average(
     levels = DataFrame()
     row = 0
     for l = 1:nlv
-        sel = isempty(by) ? trues(DataFrames.nrow(d)) :
-              [all(d[r, b] == lv[l, b] for b in by) for r = 1:DataFrames.nrow(d)]
+        sel =
+            isempty(by) ? trues(DataFrames.nrow(d)) :
+            [all(d[r, b] == lv[l, b] for b in by) for r = 1:DataFrames.nrow(d)]
         for c in ci
             row += 1
             S = _study_subject_avg(selectdim(X, 2, c), d, sel, :session in by)
@@ -212,7 +213,18 @@ function study_values(
     db::Bool = true,
     sessions::Bool = false,
 )::DataFrame
-    return _study_values(study, kind; ch, tlim, flim, stats, cluster, condition, db, sessions).df
+    return _study_values(
+        study,
+        kind;
+        ch,
+        tlim,
+        flim,
+        stats,
+        cluster,
+        condition,
+        db,
+        sessions,
+    ).df
 end
 
 # subject-level values (see study_values()), the unit of the values and a description of
@@ -240,7 +252,9 @@ function _study_values(
 
     # rows of the design table of each subject (or recording)
     subj = unique(d.subject)
-    groups = sessions ? [[r] for r = 1:DataFrames.nrow(d)] : [findall(==(s), d.subject) for s in subj]
+    groups =
+        sessions ? [[r] for r = 1:DataFrames.nrow(d)] :
+        [findall(==(s), d.subject) for s in subj]
     cov = setdiff(propertynames(d), [:subject, :session, :group, :file, :include])
     cols = sessions ? [:subject, :session, :group] : [:subject, :group]
     # a value of the subject: the value if it is the same in all its recordings, the mean of
@@ -257,7 +271,9 @@ function _study_values(
         for (k, rr) in enumerate(groups)
             v = Base.filter(!isnan, selectdim(S, 1, k)[M])
             isempty(v) && continue
-            r = Dict{Symbol, Any}(col => _subject_value(d[rr, col]) for col in vcat(cols, cov))
+            r = Dict{Symbol, Any}(
+                col => _subject_value(d[rr, col]) for col in vcat(cols, cov)
+            )
             r[:condition] = m.conditions[c]
             r[:value] = mean(v)
             r[:n_points] = length(v)
@@ -287,7 +303,9 @@ function _study_value_mask(
         (haskey(stats, :kind) && stats.kind === kind && haskey(stats, :mask)) ||
             throw(ArgumentError("stats must be a result of study_stats() for :$kind."))
         (size(stats.mask) == sz && stats.labels == m.labels) || throw(
-            ArgumentError("stats and the :$kind measure have different channels or points."),
+            ArgumentError(
+                "stats and the :$kind measure have different channels or points.",
+            ),
         )
         if stats.correction === :cluster
             ids = stats.clusters.id
@@ -298,7 +316,9 @@ function _study_value_mask(
             )
             M = BitArray(stats.cluster_id .== id)
             p = stats.clusters.p[findfirst(==(id), ids)]
-            desc = "cluster $id (p " * (p < 0.001 ? "< 0.001" : "= $(round(p; digits = 3))") * ")"
+            desc =
+                "cluster $id (p " * (p < 0.001 ? "< 0.001" : "= $(round(p; digits = 3))") *
+                ")"
         else
             isnothing(cluster) ||
                 throw(ArgumentError("cluster requires stats with correction = :cluster."))
@@ -315,7 +335,9 @@ function _study_value_mask(
     isempty(chs) && throw(ArgumentError("No channels selected."))
     chi = indexin(chs, m.labels)
     any(isnothing, chi) && throw(
-        ArgumentError("Channels not in measure :$kind: $(join(chs[isnothing.(chi)], ", "))."),
+        ArgumentError(
+            "Channels not in measure :$kind: $(join(chs[isnothing.(chi)], ", ")).",
+        ),
     )
     function _sel(x, lim, name)
         isnothing(lim) && return trues(length(x))
@@ -331,12 +353,14 @@ function _study_value_mask(
     elseif kind === :psd
         M = chm .& reshape(_sel(m.f, flim, "flim"), 1, :)
     else
-        M = chm .& reshape(_sel(m.f, flim, "flim"), 1, :, 1) .&
+        M =
+            chm .& reshape(_sel(m.f, flim, "flim"), 1, :, 1) .&
             reshape(_sel(m.t, tlim, "tlim"), 1, 1, :)
     end
     _r(x) = round(x; digits = 3)
-    desc = isnothing(ch) ? "all channels" :
-           length(chs) == 1 ? chs[1] : "mean of $(length(chs)) channels"
+    desc =
+        isnothing(ch) ? "all channels" :
+        length(chs) == 1 ? chs[1] : "mean of $(length(chs)) channels"
     isnothing(flim) || (desc *= ", $(_r(flim[1]))–$(_r(flim[2])) Hz")
     isnothing(tlim) || (desc *= ", $(_r(tlim[1]))–$(_r(tlim[2])) s")
     return BitArray(M), desc
@@ -373,7 +397,9 @@ function _study_subject_avg(
     X::AbstractArray, d::DataFrame, sel::AbstractVector{Bool}, sessions::Bool,
 )::Array{Float64}
     rows = findall(sel)
-    keys_ = sessions ? collect(eachindex(rows)) : indexin(d.subject[rows], unique(d.subject[rows]))
+    keys_ =
+        sessions ? collect(eachindex(rows)) :
+        indexin(d.subject[rows], unique(d.subject[rows]))
     nk = maximum(keys_)
     S = fill(NaN, nk, size(X)[2:end]...)
     for k = 1:nk

@@ -10,7 +10,6 @@ export channel2marker!
 export add_markers
 export add_markers!
 
-
 """
     _check_marker_cols(markers)
 
@@ -19,7 +18,10 @@ Throw `ArgumentError` if `markers` does not start with the fixed marker columns 
 function _check_marker_cols(markers::DataFrame)::Nothing
     n = names(markers)
     k = length(_MARKER_FIXED)
-    (length(n) >= k && (n[1:k] == _MARKER_FIXED || n[1:k] == ["id"; _MARKER_FIXED[2:end]])) ||
+    (
+        length(n) >= k &&
+        (n[1:k] == _MARKER_FIXED || n[1:k] == ["id"; _MARKER_FIXED[2:end]])
+    ) ||
         throw(
             ArgumentError(
                 "Markers DataFrame must start with columns: $(_MARKER_FIXED) (extra columns may follow); got $n.",
@@ -38,12 +40,17 @@ function _marker_channels(markers::DataFrame, clabels::Vector{String})::DataFram
     # `id` column of NeuroAnalyzer before v0.26.12
     if "id" in names(m)
         DataFrames.rename!(m, :id => :type)
-        m[!, :type] = String[_marker_type_old(string(t), string(v)) for (t, v) in zip(m[!, :type], m[!, :value])]
+        m[!, :type] = String[
+            _marker_type_old(string(t), string(v)) for
+            (t, v) in zip(m[!, :type], m[!, :value])
+        ]
     end
     m[!, :channel] = Vector{String}[
         if c isa Integer
             0 <= c <= length(clabels) ||
-                throw(ArgumentError("Marker channel $c must be in [0, $(length(clabels))]."))
+                throw(
+                    ArgumentError("Marker channel $c must be in [0, $(length(clabels))]."),
+                )
             _mrk_ch(c, clabels)
         elseif c isa AbstractString
             _mrk_ch(String[strip(x) for x in split(c, ';') if strip(x) != ""], clabels)
@@ -52,7 +59,11 @@ function _marker_channels(markers::DataFrame, clabels::Vector{String})::DataFram
         elseif ismissing(c)
             String[]
         else
-            throw(ArgumentError("Marker channel must be a label, a vector of labels or a channel number; got $(typeof(c))."))
+            throw(
+                ArgumentError(
+                    "Marker channel must be a label, a vector of labels or a channel number; got $(typeof(c)).",
+                ),
+            )
         end for c in markers[!, :channel]
     ]
     return m
@@ -90,7 +101,10 @@ function view_marker(obj::NeuroAnalyzer.NEURO)::Nothing
             rpad(string(round(obj.markers[i, :start]; digits = 3)), 12) *
             rpad(string(round(obj.markers[i, :length]; digits = 3)), 12) *
             rpad("'" * obj.markers[i, :value] * "'", 24) *
-            (isempty(obj.markers[i, :channel]) ? "all" : _mrk_ch_str(obj.markers[i, :channel])) *
+            (
+                isempty(obj.markers[i, :channel]) ? "all" :
+                _mrk_ch_str(obj.markers[i, :channel])
+            ) *
             # extra columns: name=value
             join(["  $c=$(obj.markers[i, c])" for c in ex if !ismissing(obj.markers[i, c])]),
         )
@@ -242,7 +256,13 @@ function add_marker!(
     # extra marker columns get missing
     _markers_push!(
         obj.markers,
-        (type = type, start = Float64(start), length = Float64(len), value = value, channel = mch),
+        (
+            type = type,
+            start = Float64(start),
+            length = Float64(len),
+            value = value,
+            channel = mch,
+        ),
     )
     sort!(obj.markers, :start)
 
@@ -369,7 +389,9 @@ function edit_marker!(
     # validate
     _has_markers(obj) || throw(ArgumentError("OBJ has no markers."))
     all(isnothing, (new_value, new_type, start, len, ch, shift)) && throw(
-        ArgumentError("At least one of new_value, new_type, start, len, ch, shift must be given."),
+        ArgumentError(
+            "At least one of new_value, new_type, start, len, ch, shift must be given.",
+        ),
     )
     isnothing(start) || isnothing(shift) ||
         throw(ArgumentError("start and shift cannot be used together."))
@@ -383,7 +405,11 @@ function edit_marker!(
     m = obj.markers
     idx = _marker_idx(m, n, value, type)
     isnothing(start) || length(idx) == 1 ||
-        throw(ArgumentError("start can be set for one marker only ($(length(idx)) selected)."))
+        throw(
+            ArgumentError(
+                "start can be set for one marker only ($(length(idx)) selected).",
+            ),
+        )
     if !isnothing(start) || !isnothing(len)
         for i in idx
             s0 = isnothing(start) ? m[i, :start] : start
@@ -431,7 +457,11 @@ function edit_marker!(
     sort!(m, :start)
     length(idx) > 1 && _info("$(length(idx)) markers edited")
 
-    _history!(obj, "edit_marker", (; n, value, type, new_value, new_type, start, len, ch, shift))
+    _history!(
+        obj,
+        "edit_marker",
+        (; n, value, type, new_value, new_type, start, len, ch, shift),
+    )
 
     return nothing
 end

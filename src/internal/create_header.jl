@@ -111,10 +111,12 @@ function _common_recording_fields(;
 )::Dict
     # low-pass and high-pass frequency of each channel (Hz), from the filter descriptions
     # of the file (`prefiltering`); no filter: Nyquist frequency and 0
-    f = length(prefiltering) == length(clabels) ?
+    f =
+        length(prefiltering) == length(clabels) ?
         [_prefilter_freqs(p, sampling_rate) for p in prefiltering] :
         fill((sampling_rate / 2, 0.0), length(clabels))
-    notch = length(prefiltering) == length(clabels) ?
+    notch =
+        length(prefiltering) == length(clabels) ?
         Vector{Float64}[_prefilter_notch(p, sampling_rate) for p in prefiltering] :
         [Float64[] for _ in clabels]
     return Dict(

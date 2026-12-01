@@ -67,10 +67,13 @@ function equalize_epochs!(
     # validate
     _check_var(method, [:random, :mintime], "method")
     datatype(obj) in ("erp", "erf") && throw(
-        ArgumentError("equalize_epochs() requires epoched data, not $(datatype(obj)) (epoch 1 is the average)."),
+        ArgumentError(
+            "equalize_epochs() requires epoched data, not $(datatype(obj)) (epoch 1 is the average).",
+        ),
     )
     cond = isnothing(condition) ? epoch_conditions(obj) : unique(condition)
-    length(cond) >= 2 || throw(ArgumentError("At least 2 conditions are required (found: $(length(cond)))."))
+    length(cond) >= 2 ||
+        throw(ArgumentError("At least 2 conditions are required (found: $(length(cond)))."))
     for c in cond
         c in epoch_conditions(obj) || throw(ArgumentError("Condition $c not found."))
     end
@@ -79,7 +82,9 @@ function equalize_epochs!(
     ep_c = [get_epochs(obj; condition = c) for c in cond]
     n = minimum(length, ep_c)
     n > 0 || throw(
-        ArgumentError("Condition $(cond[argmin(length.(ep_c))]) has no epochs that are not rejected."),
+        ArgumentError(
+            "Condition $(cond[argmin(length.(ep_c))]) has no epochs that are not rejected.",
+        ),
     )
     all(==(n), length.(ep_c)) && return nothing # already equal
 
@@ -124,13 +129,14 @@ function _mintime_match(
     m = length(c)
     # epochs of different recordings: penalty larger than any onset difference
     pen = 1.0 + 2 * (maximum(ep_tbl.onset) - minimum(ep_tbl.onset))
-    d(i, j) = ep_tbl.source[r[i]] == ep_tbl.source[c[j]] ?
-              abs(ep_tbl.onset[r[i]] - ep_tbl.onset[c[j]]) : pen
+    d(i, j) =
+        ep_tbl.source[r[i]] == ep_tbl.source[c[j]] ?
+        abs(ep_tbl.onset[r[i]] - ep_tbl.onset[c[j]]) : pen
 
     # cost[i + 1, j + 1]: first i references matched within the first j candidates
     cost = fill(Inf, n + 1, m + 1)
     cost[1, :] .= 0.0
-    for i in 1:n, j in i:m
+    for i = 1:n, j = i:m
         skip = cost[i + 1, j]
         take = cost[i, j] + d(i, j)
         cost[i + 1, j + 1] = min(skip, take)

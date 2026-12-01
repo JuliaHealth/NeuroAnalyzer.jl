@@ -180,7 +180,13 @@ function trim!(
         s_cut = min(s1, size(obj.data, 2))
         _markers_push!(
             obj.markers,
-            (type = "boundary", start = s2t(s_cut, fs), length = 0.0, value = "DELETED", channel = String[]),
+            (
+                type = "boundary",
+                start = s2t(s_cut, fs),
+                length = 0.0,
+                value = "DELETED",
+                channel = String[],
+            ),
         )
         obj.markers = sort(unique(obj.markers), :start)
     end

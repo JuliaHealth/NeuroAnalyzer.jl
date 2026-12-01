@@ -93,7 +93,7 @@ function plot_ep(
         ch_order = collect(1:ch_n)
     end
     # object index of the channel shown in each row
-    ch_idx = ch[ch_order]
+    ch_idx  = ch[ch_order]
     clabels = labels(obj)[ch][ch_order]
     ctypes  = obj.header.recording[:channel_type][ch][ch_order]
     cunits  = obj.header.recording[:unit][ch][ch_order]

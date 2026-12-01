@@ -81,7 +81,7 @@ function load_neuro_jld2(file_name::String)::NeuroAnalyzer.NEURO
                     "$file_name must contain one object (found: $(length(k))).",
                 ),
             )
-            f[k[1]]
+            return f[k[1]]
         end
     catch e
         e isa ArgumentError && rethrow()
@@ -152,7 +152,7 @@ function jld2_kind(file_name::String)::Symbol
     NeuroAnalyzer.HDF5.ishdf5(file_name) || return :other
     fmt = NeuroAnalyzer.HDF5.h5open(file_name, "r") do f
         a = NeuroAnalyzer.HDF5.attributes(f)
-        haskey(a, "format") ? string(read(a["format"])) : ""
+        return haskey(a, "format") ? string(read(a["format"])) : ""
     end
     startswith(fmt, "NeuroAnalyzer") && return :new
     k = try

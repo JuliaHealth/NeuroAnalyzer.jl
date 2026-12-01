@@ -80,7 +80,11 @@ function export_nwb(
     )
     0 <= compress <= 9 || throw(ArgumentError("compress must be in [0, 9]."))
     _check_var(sex, ["M", "F", "O", "U"], "sex")
-    isempty(age) || occursin(r"^P(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(\d+H)?(\d+M)?(\d+S)?)?(/(P.*)?)?$", age) ||
+    isempty(age) ||
+        occursin(
+            r"^P(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(\d+H)?(\d+M)?(\d+S)?)?(/(P.*)?)?$",
+            age,
+        ) ||
         throw(ArgumentError("age must be an ISO 8601 duration, e.g. \"P30Y\"."))
     rec = obj.header.recording
     ch_n = nchannels(obj)
@@ -100,15 +104,21 @@ function export_nwb(
     isempty(el) && throw(ArgumentError("OBJ has no channels with voltage units."))
 
     # session start (UTC), file creation time
-    t0 = _fiff_meas_date(string(get(rec, :recording_date, "")), string(get(rec, :recording_time, "")))
-    start = isnothing(t0) ? "1900-01-01T00:00:00+00:00" :
-            Dates.format(unix2datetime(t0), "yyyy-mm-ddTHH:MM:SS") * "+00:00"
-    isnothing(t0) && _info("Recording date and time unknown: the session start is 1900-01-01.")
+    t0 = _fiff_meas_date(
+        string(get(rec, :recording_date, "")),
+        string(get(rec, :recording_time, "")),
+    )
+    start =
+        isnothing(t0) ? "1900-01-01T00:00:00+00:00" :
+        Dates.format(unix2datetime(t0), "yyyy-mm-ddTHH:MM:SS") * "+00:00"
+    isnothing(t0) &&
+        _info("Recording date and time unknown: the session start is 1900-01-01.")
     created = Dates.format(Dates.now(Dates.UTC), "yyyy-mm-ddTHH:MM:SS") * "+00:00"
     notes = strip(string(obj.header.notes))
-    desc = !isempty(session_description) ? session_description :
-           !isempty(notes) ? first(split(notes, '\n')) :
-           "NeuroAnalyzer export of " * basename(string(get(rec, :file_name, "")))
+    desc =
+        !isempty(session_description) ? session_description :
+        !isempty(notes) ? first(split(notes, '\n')) :
+        "NeuroAnalyzer export of " * basename(string(get(rec, :file_name, "")))
 
     isfile(file_name) && rm(file_name)
     HDF5.h5open(file_name, "w") do f
@@ -120,7 +130,7 @@ function export_nwb(
         _h5_vstr!(f, "session_start_time", start)
         _h5_vstr!(f, "timestamps_reference_time", start)
         for g in ("acquisition", "analysis", "processing", "stimulus/presentation",
-                  "stimulus/templates", "general/devices", "general/extracellular_ephys")
+            "stimulus/templates", "general/devices", "general/extracellular_ephys")
             HDF5.create_group(f, g)
         end
 
@@ -141,7 +151,11 @@ function export_nwb(
         isempty(species) || _h5_vstr!(subj, "species", species)
         dev = HDF5.create_group(f["general/devices"], "amplifier")
         equipment = string(get(rec, :recording, ""))
-        _nwb_attrs!(dev, "Device"; description = isempty(equipment) ? "recording device" : equipment)
+        _nwb_attrs!(
+            dev,
+            "Device";
+            description = isempty(equipment) ? "recording device" : equipment,
+        )
 
         # electrode groups (one per channel type), linked to the device
         gname = String[]
@@ -155,7 +169,7 @@ function export_nwb(
             g = HDF5.create_group(ee, n)
             _nwb_attrs!(g, "ElectrodeGroup"; description = d, location = l)
             HDF5.API.h5l_create_soft("/general/devices/amplifier", g, "device",
-                                     HDF5.API.H5P_DEFAULT, HDF5.API.H5P_DEFAULT)
+                HDF5.API.H5P_DEFAULT, HDF5.API.H5P_DEFAULT)
         end
 
         # electrodes table
@@ -184,27 +198,27 @@ function export_nwb(
         ref = string(get(rec, :reference, ""))
         isempty(ref) || (etab[!, :reference] = fill(ref, length(el)))
         _nwb_table!(f, ee, "electrodes", etab;
-                    neurodata_type = "ElectrodesTable", namespace = "core",
-                    description = "metadata about extracellular electrodes",
-                    references = ["group"],
-                    col_descriptions = Dict(
-                        "location" => "Location of the electrode (channel).",
-                        "group" => "Reference to the ElectrodeGroup.",
-                        "group_name" => "Name of the ElectrodeGroup.",
-                        "label" => "Channel label.",
-                        "x" => "x coordinate of the channel location (NeuroAnalyzer orientation, RAS: +x right).",
-                        "y" => "y coordinate of the channel location (RAS: +y anterior).",
-                        "z" => "z coordinate of the channel location (RAS: +z superior).",
-                        "filtering" => "Filters of the channel (HP: high-pass, LP: low-pass, N: notch).",
-                        "bad" => "Bad channel.",
-                        "reference" => "Reference of the channel.",
-                    ))
+            neurodata_type = "ElectrodesTable", namespace = "core",
+            description = "metadata about extracellular electrodes",
+            references = ["group"],
+            col_descriptions = Dict(
+                "location" => "Location of the electrode (channel).",
+                "group" => "Reference to the ElectrodeGroup.",
+                "group_name" => "Name of the ElectrodeGroup.",
+                "label" => "Channel label.",
+                "x" => "x coordinate of the channel location (NeuroAnalyzer orientation, RAS: +x right).",
+                "y" => "y coordinate of the channel location (RAS: +y anterior).",
+                "z" => "z coordinate of the channel location (RAS: +z superior).",
+                "filtering" => "Filters of the channel (HP: high-pass, LP: low-pass, N: notch).",
+                "bad" => "Bad channel.",
+                "reference" => "Reference of the channel.",
+            ))
 
         # signal: ElectricalSeries (volts via channel_conversion)
         es = HDF5.create_group(f["acquisition"], "ElectricalSeries")
         _nwb_attrs!(es, "ElectricalSeries";
-                    description = "signal exported by NeuroAnalyzer ($(uppercase(datatype(obj))))",
-                    comments = "no comments")
+            description = "signal exported by NeuroAnalyzer ($(uppercase(datatype(obj))))",
+            comments = "no comments")
         d = _nwb_dataset!(es, "data", Float32.(x[el, :]); compress = compress)
         a = HDF5.attributes(d)
         _h5_vstr_attr!(d, "unit", "volts")
@@ -218,17 +232,18 @@ function export_nwb(
         _h5_vstr_attr!(es["starting_time"], "unit", "seconds")
         r = _nwb_dataset!(es, "electrodes", collect(0:(length(el) - 1)))
         _nwb_attrs!(r, "DynamicTableRegion"; namespace = "hdmf-common",
-                    description = "electrodes of the signal")
+            description = "electrodes of the signal")
         _nwb_ref_attr!(f, r, "table", "/general/extracellular_ephys/electrodes")
 
         # auxiliary channels: one TimeSeries per unit
         for u in unique(units[aux])
             ks = aux[units[aux] .== u]
-            nm = "auxiliary_" * (isempty(u) ? "no_unit" : replace(u, r"[^A-Za-z0-9]" => "_"))
+            nm =
+                "auxiliary_" * (isempty(u) ? "no_unit" : replace(u, r"[^A-Za-z0-9]" => "_"))
             g = HDF5.create_group(f["acquisition"], nm)
             _nwb_attrs!(g, "TimeSeries";
-                        description = "channels " * join(clabels[ks], ", "),
-                        comments = "channel types: " * join(ch_type[ks], ", "))
+                description = "channels " * join(clabels[ks], ", "),
+                comments = "channel types: " * join(ch_type[ks], ", "))
             d = _nwb_dataset!(g, "data", Float32.(x[ks, :]); compress = compress)
             _h5_vstr_attr!(d, "unit", isempty(u) ? "n/a" : u)
             HDF5.attributes(d)["conversion"] = 1.0
@@ -252,30 +267,33 @@ function export_nwb(
             for c in _marker_extra_cols(m)
                 v = m[!, c]
                 T = nonmissingtype(eltype(v))
-                ev[!, c] = T <: Real && !(T <: Bool) ? Float64[ismissing(z) ? NaN : z for z in v] :
-                           T <: Bool ? Bool[coalesce(z, false) for z in v] :
-                           String[ismissing(z) ? "" : string(z) for z in v]
+                ev[!, c] =
+                    T <: Real && !(T <: Bool) ? Float64[ismissing(z) ? NaN : z for z in v] :
+                    T <: Bool ? Bool[coalesce(z, false) for z in v] :
+                    String[ismissing(z) ? "" : string(z) for z in v]
             end
             HDF5.create_group(f, "events")
             t = _nwb_table!(f, f["events"], "markers", ev;
-                            neurodata_type = "EventsTable", namespace = "core",
-                            description = "markers exported by NeuroAnalyzer",
-                            col_descriptions = Dict(
-                                "value" => "Marker value.", "type" => "Marker type.",
-                                "channel" => "Channels of the marker (labels joined by \",\"; empty: all channels)."))
+                neurodata_type = "EventsTable", namespace = "core",
+                description = "markers exported by NeuroAnalyzer",
+                col_descriptions = Dict(
+                    "value" => "Marker value.", "type" => "Marker type.",
+                    "channel" => "Channels of the marker (labels joined by \",\"; empty: all channels).",
+                ))
             _h5_vstr_attr!(t, "source_description", "NeuroAnalyzer markers")
             _nwb_attrs!(t["timestamp"], "TimestampVectorData";
-                        description = "The time that each event occurred, in seconds, from the session start time.",
-                        unit = "seconds")
+                description = "The time that each event occurred, in seconds, from the session start time.",
+                unit = "seconds")
             _nwb_attrs!(t["duration"], "DurationVectorData";
-                        description = "The duration of each event, in seconds. A value of NaN can be used for events without a duration.",
-                        unit = "seconds")
+                description = "The duration of each event, in seconds. A value of NaN can be used for events without a duration.",
+                unit = "seconds")
         end
 
         # epochs: trials
         if nepochs(obj) > 1
-            ep = DataFrames.nrow(obj.epochs) == nepochs(obj) ? obj.epochs :
-                 _epochs_table(obj)
+            ep =
+                DataFrames.nrow(obj.epochs) == nepochs(obj) ? obj.epochs :
+                _epochs_table(obj)
             el_s = epoch_len(obj) / fs
             tr = DataFrame(
                 :start_time => [(k - 1) * el_s for k = 1:nepochs(obj)],
@@ -285,13 +303,13 @@ function export_nwb(
             )
             HDF5.create_group(f, "intervals")
             _nwb_table!(f, f["intervals"], "trials", tr;
-                        neurodata_type = "TimeIntervals", namespace = "core",
-                        description = "epochs of the recording",
-                        col_descriptions = Dict(
-                            "start_time" => "Start time of epoch, in seconds",
-                            "stop_time" => "Stop time of epoch, in seconds",
-                            "condition" => "Condition of the epoch.",
-                            "reject" => "Rejected epoch."))
+                neurodata_type = "TimeIntervals", namespace = "core",
+                description = "epochs of the recording",
+                col_descriptions = Dict(
+                    "start_time" => "Start time of epoch, in seconds",
+                    "stop_time" => "Stop time of epoch, in seconds",
+                    "condition" => "Condition of the epoch.",
+                    "reject" => "Rejected epoch."))
         end
 
         # cached schema
@@ -307,7 +325,7 @@ function export_nwb(
                 end
             end
         end
-        _nwb_ref_attr!(f, f, ".specloc", "/specifications")
+        return _nwb_ref_attr!(f, f, ".specloc", "/specifications")
     end
 
     return nothing

@@ -138,7 +138,15 @@ function plot_mep(
         s_u = msci95_data.ul
         s_l = msci95_data.ll
         # draw 95% CI
-        GLMakie.band!(ax, t .* 1000, s_u, s_l; alpha = 0.25, color = :grey, strokewidth = 0.5)
+        GLMakie.band!(
+            ax,
+            t .* 1000,
+            s_u,
+            s_l;
+            alpha = 0.25,
+            color = :grey,
+            strokewidth = 0.5,
+        )
         # draw mean
         GLMakie.lines!(ax, t .* 1000, s_m; color = :black, linewidth = 2)
     else
@@ -250,7 +258,13 @@ function plot_mep_stack(
     zl && GLMakie.vlines!(ax, 0; color = :white, linestyle = :dash, linewidth = 2)
 
     # draw zero line if requested
-    cb && GLMakie.Colorbar(fig[1, 2], hm; label = cb_title, labelsize = 16, ticks = _cb_tickfun())
+    cb && GLMakie.Colorbar(
+        fig[1, 2],
+        hm;
+        label = cb_title,
+        labelsize = 16,
+        ticks = _cb_tickfun(),
+    )
 
     return fig
 end

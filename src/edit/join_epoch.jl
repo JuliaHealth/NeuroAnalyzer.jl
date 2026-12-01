@@ -25,7 +25,10 @@ The header is that of `obj1`; a channel marked as bad in either object is marked
 
 `append_epoch()` to append the epochs of other objects as new epochs.
 """
-function join_epoch(obj1::NeuroAnalyzer.NEURO, obj2::NeuroAnalyzer.NEURO)::NeuroAnalyzer.NEURO
+function join_epoch(
+    obj1::NeuroAnalyzer.NEURO,
+    obj2::NeuroAnalyzer.NEURO,
+)::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj1)
     join_epoch!(obj_new, obj2)
 
@@ -122,7 +125,10 @@ The epochs are separate segments of the signal: filters do not run across epochs
 
 `join_epoch()` to join objects in time.
 """
-function append_epoch(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)::NeuroAnalyzer.NEURO
+function append_epoch(
+    obj::NeuroAnalyzer.NEURO,
+    objs::NeuroAnalyzer.NEURO...,
+)::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
     append_epoch!(obj_new, objs...)
 
@@ -177,7 +183,9 @@ function append_epoch!(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)::
     end
     _merge_headers!(obj, objs...)
     any(o -> !(o.epoch_time ≈ obj.epoch_time), objs) &&
-        _warn("The epoch time axes of the objects differ; that of the first object is kept.")
+        _warn(
+            "The epoch time axes of the objects differ; that of the first object is kept.",
+        )
     data = cat(obj.data, (o.data for o in objs)...; dims = 3)
 
     obj.data = data
@@ -207,8 +215,9 @@ function _merge_headers!(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)
         o === obj && continue
         ro = o.header.recording
         _rec_filters!(ro)
-        filt_diff |= ro[:lowpass] != r[:lowpass] || ro[:highpass] != r[:highpass] ||
-                     ro[:notch] != r[:notch]
+        filt_diff |=
+            ro[:lowpass] != r[:lowpass] || ro[:highpass] != r[:highpass] ||
+            ro[:notch] != r[:notch]
         r[:bad_channel] = r[:bad_channel] .| ro[:bad_channel]
         # per-channel fields (e.g. gain of EEG channels, coil types of MEG channels)
         for f in keys(_REC_CH_FIELDS)
@@ -227,7 +236,8 @@ function _merge_headers!(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)
             haskey(r, k) && haskey(ro, k) && !_rec_empty(ro[k]) && !isequal(r[k], ro[k]) &&
                 push!(differ, k)
         end
-        DataFrames.nrow(obj.locs) == 0 && DataFrames.nrow(o.locs) > 0 && (obj.locs = copy(o.locs))
+        DataFrames.nrow(obj.locs) == 0 && DataFrames.nrow(o.locs) > 0 &&
+            (obj.locs = copy(o.locs))
     end
     filt_diff && _warn(
         "The low-pass, high-pass or notch frequencies of the objects differ; those of the first object are kept.",
@@ -247,7 +257,9 @@ function _check_compatible(obj1::NeuroAnalyzer.NEURO, obj2::NeuroAnalyzer.NEURO)
     nchannels(obj1) == nchannels(obj2) ||
         throw(ArgumentError("OBJ1 and OBJ2 must have the same number of channels."))
     labels(obj1) == labels(obj2) || throw(
-        ArgumentError("OBJ1 and OBJ2 must have the same channel labels (in the same order)."),
+        ArgumentError(
+            "OBJ1 and OBJ2 must have the same channel labels (in the same order).",
+        ),
     )
     obj1.header.recording[:channel_type] == obj2.header.recording[:channel_type] || throw(
         ArgumentError("OBJ1 and OBJ2 must have the same channel types."),

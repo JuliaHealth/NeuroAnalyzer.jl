@@ -86,12 +86,15 @@ function _edf_num(x::Real, n::Int64 = 8; down::Union{Nothing, Bool} = nothing)::
         v < 0 && (s = "-" * s)
         length(s) <= n && return s
     end
-    throw(ArgumentError("Value $x cannot be written in $n characters (EDF/BDF header)."))
+    return throw(
+        ArgumentError("Value $x cannot be written in $n characters (EDF/BDF header)."),
+    )
 end
 
 # patient and recording fields of EDF+ (subfields separated by spaces, spaces in a subfield
 # replaced by "_", unknown: "X")
-_edf_sub(s::AbstractString)::String = isempty(strip(s)) ? "X" : replace(strip(s), r"\s+" => "_")
+_edf_sub(s::AbstractString)::String =
+    isempty(strip(s)) ? "X" : replace(strip(s), r"\s+" => "_")
 
 function _export_edf(
     obj::NeuroAnalyzer.NEURO;
@@ -114,7 +117,9 @@ function _export_edf(
     fs = sr(obj)
     spr = fs * record_duration
     isapprox(spr, round(spr); atol = 1e-9) && spr >= 1 || throw(
-        ArgumentError("sampling rate × record_duration must be an integer (sampling rate: $fs Hz)."),
+        ArgumentError(
+            "sampling rate × record_duration must be an integer (sampling rate: $fs Hz).",
+        ),
     )
     spr = round(Int64, spr)
     rec = obj.header.recording
@@ -147,9 +152,14 @@ function _export_edf(
     phi = parse.(Float64, pmax)
 
     # channel labels (at most 16 characters, unique)
-    ll = [first(String([isascii(c) && isprint(c) ? c : '?' for c in l]), 16) for l in clabels]
-    any(length.(clabels) .> 16) && _warn("Channel labels longer than 16 characters are cut.")
-    allunique(ll) || throw(ArgumentError("Channel labels are not unique after cutting to 16 characters."))
+    ll = [
+        first(String([isascii(c) && isprint(c) ? c : '?' for c in l]), 16) for l in clabels
+    ]
+    any(length.(clabels) .> 16) &&
+        _warn("Channel labels longer than 16 characters are cut.")
+    allunique(ll) || throw(
+        ArgumentError("Channel labels are not unique after cutting to 16 characters."),
+    )
 
     # filters: high-pass, low-pass and notch frequencies
     nyq = fs / 2
@@ -162,8 +172,9 @@ function _export_edf(
         end
         return join(p, " ")
     end
-    transducers = haskey(rec, :transducers) && length(rec[:transducers]) == ch_n ?
-                  string.(rec[:transducers]) : fill("", ch_n)
+    transducers =
+        haskey(rec, :transducers) && length(rec[:transducers]) == ch_n ?
+        string.(rec[:transducers]) : fill("", ch_n)
 
     # ------------------------------------------------------------------ #
     # annotations (EDF+/BDF+): time-stamped annotation lists per record  #
@@ -187,7 +198,9 @@ function _export_edf(
         end
         n_ch > 0 && _info("Channels of $n_ch marker(s) are not stored by $fmt+.")
         isempty(_marker_extra_cols(obj.markers)) ||
-            _info("Extra marker columns ($(join(_marker_extra_cols(obj.markers), ", "))) are not exported.")
+            _info(
+                "Extra marker columns ($(join(_marker_extra_cols(obj.markers), ", "))) are not exported.",
+            )
         for a in eachrow(ann)
             r = clamp(floor(Int64, a.start / record_duration) + 1, 1, n_rec)
             txt = replace(a.text, '\x14' => ' ', '\x15' => ' ', '\0' => ' ')
@@ -196,8 +209,12 @@ function _export_edf(
         end
     end
     # time-keeping TAL first in each record
-    ann_bytes = [codeunits("+" * _edf_num((r - 1) * record_duration, 20) * "\x14\x14\0" *
-                           join(tals[r])) for r = 1:n_rec]
+    ann_bytes = [
+        codeunits(
+            "+" * _edf_num((r - 1) * record_duration, 20) * "\x14\x14\0" *
+            join(tals[r]),
+        ) for r = 1:n_rec
+    ]
     ann_spr = plus ? max(1, cld(maximum(length.(ann_bytes)), bps)) : 0
 
     # ------------------------------------------------------------------ #
@@ -205,27 +222,38 @@ function _export_edf(
     # ------------------------------------------------------------------ #
     ns = ch_n + (plus ? 1 : 0)
     subj = obj.header.subject
-    name = strip(string(get(subj, :last_name, "")) * " " * string(get(subj, :first_name, "")))
+    name =
+        strip(string(get(subj, :last_name, "")) * " " * string(get(subj, :first_name, "")))
     sid = string(get(subj, :id, ""))
-    t0 = _fiff_meas_date(string(get(rec, :recording_date, "")), string(get(rec, :recording_time, "")))
+    t0 = _fiff_meas_date(
+        string(get(rec, :recording_date, "")),
+        string(get(rec, :recording_time, "")),
+    )
     dt = isnothing(t0) ? nothing : unix2datetime(t0)
-    months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+    months =
+        ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
     equipment = string(get(rec, :recording, ""))
     patient, recording = if plus
         (
             join([_edf_sub(sid), "X", "X", _edf_sub(name)], " "),
-            join(["Startdate",
-                  isnothing(dt) ? "X" :
-                  lpad(day(dt), 2, '0') * "-" * months[month(dt)] * "-" * string(year(dt)),
-                  "X", "X", _edf_sub(equipment)], " "),
+            join(
+                ["Startdate",
+                    isnothing(dt) ? "X" :
+                    lpad(day(dt), 2, '0') * "-" * months[month(dt)] * "-" *
+                    string(year(dt)),
+                    "X", "X", _edf_sub(equipment)], " "),
         )
     else
         (strip(sid * " " * name), equipment)
     end
-    date_s = isnothing(dt) ? "01.01.85" :
-             lpad(day(dt), 2, '0') * "." * lpad(month(dt), 2, '0') * "." * lpad(year(dt) % 100, 2, '0')
-    time_s = isnothing(dt) ? "00.00.00" :
-             lpad(hour(dt), 2, '0') * "." * lpad(minute(dt), 2, '0') * "." * lpad(second(dt), 2, '0')
+    date_s =
+        isnothing(dt) ? "01.01.85" :
+        lpad(day(dt), 2, '0') * "." * lpad(month(dt), 2, '0') * "." *
+        lpad(year(dt) % 100, 2, '0')
+    time_s =
+        isnothing(dt) ? "00.00.00" :
+        lpad(hour(dt), 2, '0') * "." * lpad(minute(dt), 2, '0') * "." *
+        lpad(second(dt), 2, '0')
     isnothing(dt) && _info("Recording date and time unknown: 01.01.85 00.00.00 is written.")
 
     ann_label = bdf ? "BDF Annotations" : "EDF Annotations"
@@ -244,10 +272,18 @@ function _export_edf(
     write(h, _edf_field(string(n_rec), 8))
     write(h, _edf_field(_edf_num(record_duration), 8))
     write(h, _edf_field(string(ns), 4))
-    sigf(f) = (for i = 1:ch_n; write(h, f(i)); end; plus && write(h, f(0)))
+    sigf(f) = (for i = 1:ch_n
+        write(h, f(i))
+    end; plus && write(h, f(0)))
     sigf(i -> _edf_field(i == 0 ? ann_label : ll[i], 16))
     sigf(i -> _edf_field(i == 0 ? "" : transducers[i], 80))
-    sigf(i -> _edf_field(i == 0 ? "" : replace(units[i], "μ" => "u", "µ" => "u", "²" => "2", "°" => "deg"), 8))
+    sigf(
+        i -> _edf_field(
+            i == 0 ? "" :
+            replace(units[i], "μ" => "u", "µ" => "u", "²" => "2", "°" => "deg"),
+            8,
+        ),
+    )
     sigf(i -> _edf_field(i == 0 ? "-1" : pmin[i], 8))
     sigf(i -> _edf_field(i == 0 ? "1" : pmax[i], 8))
     sigf(i -> _edf_field(string(dmin), 8))
@@ -266,7 +302,8 @@ function _export_edf(
     dig = Matrix{Int32}(undef, ch_n, n_rec * spr)
     @inbounds for i = 1:ch_n, j = 1:(n_rec * spr)
         v = j <= n ? x[i, j] : 0.0
-        dig[i, j] = clamp(round(Int32, (v - plo[i]) * g[i] + dmin), Int32(dmin), Int32(dmax))
+        dig[i, j] =
+            clamp(round(Int32, (v - plo[i]) * g[i] + dmin), Int32(dmin), Int32(dmax))
     end
     open(file_name, "w") do io
         write(io, hdr)

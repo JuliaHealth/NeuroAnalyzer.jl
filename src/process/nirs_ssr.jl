@@ -29,7 +29,10 @@ The short channels are not changed.
 """
 function nirs_ssr(
     obj::NeuroAnalyzer.NEURO;
-    ch::Union{String, Vector{String}, Regex} = get_channel(obj; type = ["nirs_hbo", "nirs_hbr"]),
+    ch::Union{String, Vector{String}, Regex} = get_channel(
+        obj;
+        type = ["nirs_hbo", "nirs_hbr"],
+    ),
     short_t::Real = 15,
 )::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
@@ -55,7 +58,10 @@ Short-separation regression of NIRS signals. See `nirs_ssr()`.
 """
 function nirs_ssr!(
     obj::NeuroAnalyzer.NEURO;
-    ch::Union{String, Vector{String}, Regex} = get_channel(obj; type = ["nirs_hbo", "nirs_hbr"]),
+    ch::Union{String, Vector{String}, Regex} = get_channel(
+        obj;
+        type = ["nirs_hbo", "nirs_hbr"],
+    ),
     short_t::Real = 15,
 )::Nothing
     # validate
@@ -66,13 +72,18 @@ function nirs_ssr!(
     rec = obj.header.recording
     n_opt = size(rec[:optode_pairs], 1)
     all(<=(n_opt), ch) ||
-        throw(ArgumentError("Only NIRS optical channels (with optode pairs) can be corrected."))
+        throw(
+            ArgumentError(
+                "Only NIRS optical channels (with optode pairs) can be corrected.",
+            ),
+        )
 
     d = nirs_distance(obj).d
     ct = rec[:channel_type]
     wl = rec[:wavelength_index]
     short = [j for j = 1:n_opt if d[j] < short_t]
-    isempty(short) && throw(ArgumentError("No short-separation channels (distance < $short_t mm)."))
+    isempty(short) &&
+        throw(ArgumentError("No short-separation channels (distance < $short_t mm)."))
 
     # channel positions: midpoints of the source and detector (in the units of OBJ locs)
     function _mid(j)

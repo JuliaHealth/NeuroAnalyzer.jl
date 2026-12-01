@@ -179,7 +179,7 @@ end
 # HDF5 files (NeuroAnalyzer files, SNIRF, NWB) are read and written with HDF5.jl, imported
 # (not used) so that its exported names (e.g. attributes) do not clash with NeuroAnalyzer
 # and other dependencies
-import HDF5
+using HDF5: HDF5
 
 # functions of Base and of dependencies that NeuroAnalyzer extends with methods
 # (for NEURO objects, etc.) instead of defining functions of the same name, so

@@ -127,8 +127,10 @@ function _h5_write(parent, name::AbstractString, x; path::String = string(name))
         g = HDF5.create_group(parent, n)
         _h5_tag!(g, "Dict")
         K = keytype(x)
-        kt = K === Symbol ? "Symbol" : K <: AbstractString ? "String" :
-             K <: Integer ? "Int64" : ""
+        kt =
+            K === Symbol ? "Symbol" :
+            K <: AbstractString ? "String" :
+            K <: Integer ? "Int64" : ""
         if kt == ""
             # keys of other types: all keys must be of one of the supported types
             if all(k -> k isa Symbol, keys(x))
@@ -280,7 +282,8 @@ function _h5_read(obj)
         conv = kt == "Symbol" ? Symbol : kt == "Int64" ? (s -> parse(Int64, s)) : identity
         ks = K[conv(_h5_unname(k)) for k in keys(obj)]
         vs = Any[_h5_read(obj[k]) for k in keys(obj)]
-        V = haskey(HDF5.attributes(obj), "value_type") ?
+        V =
+            haskey(HDF5.attributes(obj), "value_type") ?
             _h5_type(string(HDF5.read_attribute(obj, "value_type"))) : nothing
         (isnothing(V) || !all(v -> v isa V, vs)) && (V = _h5_common_type(vs))
         return Dict{K, V}(zip(ks, vs))
@@ -345,7 +348,14 @@ function _h5_vstr_attr!(obj, name::AbstractString, s::AbstractString)::Nothing
     try
         HDF5.API.h5t_set_size(dt, HDF5.API.H5T_VARIABLE)
         HDF5.API.h5t_set_cset(dt, HDF5.API.H5T_CSET_UTF8)
-        a = HDF5.API.h5a_create(obj, name, dt, sp, HDF5.API.H5P_DEFAULT, HDF5.API.H5P_DEFAULT)
+        a = HDF5.API.h5a_create(
+            obj,
+            name,
+            dt,
+            sp,
+            HDF5.API.H5P_DEFAULT,
+            HDF5.API.H5P_DEFAULT,
+        )
         try
             GC.@preserve str HDF5.API.h5a_write(a, dt, Ref(pointer(str)))
         finally

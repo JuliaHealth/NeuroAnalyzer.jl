@@ -579,24 +579,24 @@ function plot_locs(
     all(==("ecog"), ct) && throw(ArgumentError("Use plot_locs_ecog() for ECoG channels."))
     _nirs_n_opt(obj.header.recording) > 0 && all(t -> startswith(t, "nirs"), ct) &&
         return _plot_locs_nirs_obj(
-        obj, ch;
-        sch          = sch,
-        ch_labels    = ch_labels,
-        src_labels   = src_labels,
-        det_labels   = det_labels,
-        opt_labels   = opt_labels,
-        head         = head,
-        head_labels  = head_labels,
-        mono         = mono,
-        grid         = grid,
-        ps           = ps,
-        cart         = cart,
-        plane        = plane,
-        connections  = connections,
-        weights      = weights,
-        schematic    = schematic,
-        gui          = gui,
-    )
+            obj, ch;
+            sch         = sch,
+            ch_labels   = ch_labels,
+            src_labels  = src_labels,
+            det_labels  = det_labels,
+            opt_labels  = opt_labels,
+            head        = head,
+            head_labels = head_labels,
+            mono        = mono,
+            grid        = grid,
+            ps          = ps,
+            cart        = cart,
+            plane       = plane,
+            connections = connections,
+            weights     = weights,
+            schematic   = schematic,
+            gui         = gui,
+        )
 
     ch_info = String[]
     for idx in eachindex(ch)
@@ -689,11 +689,13 @@ function _plot_locs_nirs_obj(
     if sch != ""
         sch_idx = get_channel(obj; ch = sch)
         sp = Set((opt_pairs[c, 1], opt_pairs[c, 2]) for c in sch_idx if c <= n_opt)
-        spairs = [k for (k, c) in enumerate(ch_opt) if (opt_pairs[c, 1], opt_pairs[c, 2]) in sp]
+        spairs =
+            [k for (k, c) in enumerate(ch_opt) if (opt_pairs[c, 1], opt_pairs[c, 2]) in sp]
     end
 
     fig = plot_locs_nirs(
-        obj.locs, opt_pairs[ch_opt, :], length(rec[:src_labels]), length(rec[:det_labels]);
+        obj.locs, opt_pairs[ch_opt, :], length(rec[:src_labels]),
+        length(rec[:det_labels]);
         src_names   = string.(rec[:src_labels]),
         det_names   = string.(rec[:det_labels]),
         short       = short,

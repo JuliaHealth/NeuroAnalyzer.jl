@@ -241,7 +241,11 @@ function _ica_vaf_sort(
         _info("Component $(lpad(i, 2)): VAF = $(round(ic_var[p[i]], digits = 2))%")
     end
 
-    return (; ic = Matrix{Float64}(ic[p, :]), ic_mw = Matrix{Float64}(ic_mw[:, p]), ic_var = ic_var[p])
+    return (;
+        ic = Matrix{Float64}(ic[p, :]),
+        ic_mw = Matrix{Float64}(ic_mw[:, p]),
+        ic_var = ic_var[p],
+    )
 end
 
 """
@@ -316,7 +320,15 @@ function ica_remove(
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
-    ica_remove!(obj_new; ch = ch, exclude_bad_channels = exclude_bad_channels, ic_idx = ic_idx, ic = ic, ic_mw = ic_mw, keep = keep)
+    ica_remove!(
+        obj_new;
+        ch = ch,
+        exclude_bad_channels = exclude_bad_channels,
+        ic_idx = ic_idx,
+        ic = ic,
+        ic_mw = ic_mw,
+        keep = keep,
+    )
 
     return obj_new
 end

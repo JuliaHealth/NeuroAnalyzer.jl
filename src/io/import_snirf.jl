@@ -353,10 +353,14 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
         opt_pairs[idx, :] = hcat(source_index[idx], detector_index[idx])
         # pair label from the optode labels of the probe (if present), e.g. "Tx3_Rx2"
         pair =
-            (src_labels === nothing ? "S" * string(source_index[idx]) :
-             string(src_labels[source_index[idx]])) * "_" *
-            (det_labels === nothing ? "D" * string(detector_index[idx]) :
-             string(det_labels[detector_index[idx]]))
+            (
+                src_labels === nothing ? "S" * string(source_index[idx]) :
+                string(src_labels[source_index[idx]])
+            ) * "_" *
+            (
+                det_labels === nothing ? "D" * string(detector_index[idx]) :
+                string(det_labels[detector_index[idx]])
+            )
         wl_i = length(wavelength_index) == ch_n ? wavelength_index[idx] : 0
         clabels[idx] = if wl_i > 0 && data_type_label[idx] in ("nirs_int", "nirs_od")
             # intensity: "S1_D1 760", OD: "S1_D1 760 OD" (as created by intensity2od())
@@ -365,8 +369,10 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
         elseif haskey(_SNIRF_LABELS, data_type_label[idx])
             # e.g. "S1_D1 HbO" (as created by od2conc())
             pair * " " * _SNIRF_LABELS[data_type_label[idx]] *
-            (wl_i > 0 && !(data_type_label[idx] in _SNIRF_NO_WL) ?
-             " " * string(wavelengths[wl_i]) : "")
+            (
+                wl_i > 0 && !(data_type_label[idx] in _SNIRF_NO_WL) ?
+                " " * string(wavelengths[wl_i]) : ""
+            )
         elseif wl_i > 0
             pair * " " * string(wavelengths[wl_i])
         else
@@ -415,8 +421,10 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
     )
     for s_idx = 1:stim_n
         s_id = "stim$s_idx"
-        stim_name = string(nirs["$n_id/$s_id/name"] isa AbstractVector ?
-                           nirs["$n_id/$s_id/name"][1] : nirs["$n_id/$s_id/name"])
+        stim_name = string(
+            nirs["$n_id/$s_id/name"] isa AbstractVector ?
+            nirs["$n_id/$s_id/name"][1] : nirs["$n_id/$s_id/name"],
+        )
         k = "$n_id/$s_id/data"
         k in keys(nirs) || continue
         stim_data = nirs[k]
@@ -424,7 +432,10 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
         # an empty stimulus group (no events)
         (isempty(stim_data) || size(stim_data, 1) < 2) && continue
         for e_idx in axes(stim_data, 2)
-            push!(markers, ("stim", stim_data[1, e_idx], stim_data[2, e_idx], stim_name, String[]))
+            push!(
+                markers,
+                ("stim", stim_data[1, e_idx], stim_data[2, e_idx], stim_name, String[]),
+            )
         end
     end
     sort!(markers, :start)
@@ -575,7 +586,11 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
 
     obj = NeuroAnalyzer.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
     # unit of the optode positions (system unknown)
-    DataFrames.nrow(obj.locs) > 0 && _set_locs_coord!(obj, "", _locs_unit_name(string(obj.header.recording[:length_unit])))
+    DataFrames.nrow(obj.locs) > 0 && _set_locs_coord!(
+        obj,
+        "",
+        _locs_unit_name(string(obj.header.recording[:length_unit])),
+    )
 
     _info(
         "Imported: " *

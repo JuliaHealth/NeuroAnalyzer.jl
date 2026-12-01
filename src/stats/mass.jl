@@ -104,13 +104,20 @@ function mass_ttest(
         t, df = _mt_t1(_mt_mat(x), mu)
     else
         size(y)[2:end] == sz ||
-            throw(ArgumentError("x and y must have the same dimensions (except the first)."))
+            throw(
+                ArgumentError("x and y must have the same dimensions (except the first)."),
+            )
         if paired
             size(y, 1) == size(x, 1) ||
-                throw(ArgumentError("Paired samples must have the same number of observations."))
+                throw(
+                    ArgumentError(
+                        "Paired samples must have the same number of observations.",
+                    ),
+                )
             t, df = _mt_t1(_mt_mat(x) .- _mt_mat(y), mu)
         else
-            mu == 0 || throw(ArgumentError("mu is used only by one-sample and paired tests."))
+            mu == 0 ||
+                throw(ArgumentError("mu is used only by one-sample and paired tests."))
             t, df = _mt_t2(_mt_mat(x), _mt_mat(y); equal_var = equal_var)
         end
     end
@@ -137,7 +144,12 @@ Named tuple:
 """
 function mass_anova(
     x1::AbstractArray{<:Real}, x2::AbstractArray{<:Real}, xs::AbstractArray{<:Real}...,
-)::@NamedTuple{f::Array{Float64}, df1::Array{Float64}, df2::Array{Float64}, p::Array{Float64}}
+)::@NamedTuple{
+    f::Array{Float64},
+    df1::Array{Float64},
+    df2::Array{Float64},
+    p::Array{Float64},
+}
     g = (x1, x2, xs...)
     sz = size(x1)[2:end]
     all(size(x)[2:end] == sz for x in g) ||
@@ -145,7 +157,7 @@ function mass_anova(
     f, df1, df2 = _mt_f1([_mt_mat(x) for x in g])
     p = _mt_fp(f, df1, df2)
     return (f = reshape(f, sz), df1 = reshape(df1, sz), df2 = reshape(df2, sz),
-            p = reshape(p, sz))
+        p = reshape(p, sz))
 end
 
 """
@@ -169,18 +181,25 @@ Named tuple:
 """
 function mass_anova_rm(
     x::AbstractArray{<:Real},
-)::@NamedTuple{f::Array{Float64}, df1::Array{Float64}, df2::Array{Float64}, p::Array{Float64}}
-    ndims(x) >= 2 || throw(ArgumentError("x must have at least 2 dimensions (subjects × conditions)."))
+)::@NamedTuple{
+    f::Array{Float64},
+    df1::Array{Float64},
+    df2::Array{Float64},
+    p::Array{Float64},
+}
+    ndims(x) >= 2 ||
+        throw(ArgumentError("x must have at least 2 dimensions (subjects × conditions)."))
     size(x, 2) >= 2 || throw(ArgumentError("x must have at least 2 conditions."))
     sz = size(x)[3:end]
     f, df1, df2 = _mt_frm(reshape(collect(Float64, x), size(x, 1), size(x, 2), :))
     p = _mt_fp(f, df1, df2)
     return (f = reshape(f, sz), df1 = reshape(df1, sz), df2 = reshape(df2, sz),
-            p = reshape(p, sz))
+        p = reshape(p, sz))
 end
 
 # observations × points matrix
-_mt_mat(x::AbstractArray{<:Real})::Matrix{Float64} = reshape(collect(Float64, x), size(x, 1), :)
+_mt_mat(x::AbstractArray{<:Real})::Matrix{Float64} =
+    reshape(collect(Float64, x), size(x, 1), :)
 
 # one-sample t statistic and degrees of freedom of every column
 function _mt_t1(M::AbstractMatrix{Float64}, mu::Real)
@@ -208,7 +227,11 @@ function _mt_t1(M::AbstractMatrix{Float64}, mu::Real)
 end
 
 # two-sample t statistic and degrees of freedom of every column
-function _mt_t2(A::AbstractMatrix{Float64}, B::AbstractMatrix{Float64}; equal_var::Bool = true)
+function _mt_t2(
+    A::AbstractMatrix{Float64},
+    B::AbstractMatrix{Float64};
+    equal_var::Bool = true,
+)
     np = size(A, 2)
     t = fill(NaN, np)
     df = fill(NaN, np)
@@ -242,7 +265,8 @@ function _mt_t2(A::AbstractMatrix{Float64}, B::AbstractMatrix{Float64}; equal_va
         return t, df
     end
     @inbounds for j = 1:np
-        t[j], df[j] = one(Base.filter(!isnan, @view A[:, j]), Base.filter(!isnan, @view B[:, j]))
+        t[j], df[j] =
+            one(Base.filter(!isnan, @view A[:, j]), Base.filter(!isnan, @view B[:, j]))
     end
     return t, df
 end
@@ -320,14 +344,19 @@ function _mt_tp(t::AbstractVector, df::AbstractVector, tail::Symbol)::Vector{Flo
     return map(t, df) do x, d
         (isnan(x) || isnan(d)) && return NaN
         dist = Distributions.TDist(d)
-        tail === :both ? 2 * ccdf(dist, abs(x)) : tail === :right ? ccdf(dist, x) : cdf(dist, x)
+        return tail === :both ? 2 * ccdf(dist, abs(x)) :
+               tail === :right ? ccdf(dist, x) : cdf(dist, x)
     end
 end
 
 # p-values of F statistics
-function _mt_fp(f::AbstractVector, df1::AbstractVector, df2::AbstractVector)::Vector{Float64}
+function _mt_fp(
+    f::AbstractVector,
+    df1::AbstractVector,
+    df2::AbstractVector,
+)::Vector{Float64}
     return map(f, df1, df2) do x, d1, d2
         (isnan(x) || isnan(d1) || isnan(d2)) && return NaN
-        ccdf(Distributions.FDist(d1, d2), x)
+        return ccdf(Distributions.FDist(d1, d2), x)
     end
 end

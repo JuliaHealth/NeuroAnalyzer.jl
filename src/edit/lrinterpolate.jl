@@ -72,7 +72,10 @@ function lrinterpolate_channel!(
     isempty(ch_idx) && throw(ArgumentError("No channels selected."))
     ch_idx = ch_idx[1]
     # signal channels of the type of ch
-    channels = Int64[findfirst(==(l), labels(obj)) for l in _signal_channels_like(obj, labels(obj)[ch_idx])]
+    channels = Int64[
+        findfirst(==(l), labels(obj)) for
+        l in _signal_channels_like(obj, labels(obj)[ch_idx])
+    ]
     ch_idx in channels ||
         throw(
             ArgumentError(

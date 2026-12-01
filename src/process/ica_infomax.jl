@@ -101,7 +101,9 @@ function _ica_infomax(
     degconst = 180 / π
     kurtsize = min(_INFOMAX_MAX_KURTSIZE, frames)
 
-    _info("Infomax ICA$(extended ? " (extended)" : ""): $n components, block = $block samples, learning rate = $(round(lrate0; sigdigits = 3))")
+    _info(
+        "Infomax ICA$(extended ? " (extended)" : ""): $n components, block = $block samples, learning rate = $(round(lrate0; sigdigits = 3))",
+    )
 
     w = Matrix{Float64}(LinearAlgebra.I, n, n)
     lrate = lrate0
@@ -135,7 +137,7 @@ function _ica_infomax(
         while step < iter
             perm = randperm(rg, frames)
             lastt = (frames ÷ block - 1) * block + 1
-            for t in 1:block:lastt
+            for t = 1:block:lastt
                 xb = @view x[:, perm[t:(t + block - 1)]]
                 # u = w × xb + bias
                 LinearAlgebra.mul!(u, w, xb)
@@ -167,7 +169,8 @@ function _ica_infomax(
                     m2 = vec(mean(pa .^ 2; dims = 2)) .^ 2
                     m4 = vec(mean(pa .^ 4; dims = 2))
                     kk = m4 ./ m2 .- 3.0
-                    kk = _INFOMAX_EXTMOMENTUM .* old_kk .+ (1.0 - _INFOMAX_EXTMOMENTUM) .* kk
+                    kk =
+                        _INFOMAX_EXTMOMENTUM .* old_kk .+ (1.0 - _INFOMAX_EXTMOMENTUM) .* kk
                     old_kk .= kk
                     signs .= sign.(kk .+ _INFOMAX_SIGNSBIAS)
                     if signs == oldsigns
@@ -198,7 +201,13 @@ function _ica_infomax(
             change = sum(abs2, delta)
             angledelta = 0.0
             if step > 2
-                angledelta = acos(clamp(LinearAlgebra.dot(delta, olddelta) / sqrt(change * oldchange), -1.0, 1.0))
+                angledelta = acos(
+                    clamp(
+                        LinearAlgebra.dot(delta, olddelta) / sqrt(change * oldchange),
+                        -1.0,
+                        1.0,
+                    ),
+                )
             end
             oldw .= w
             if step > 2 && degconst * angledelta > _INFOMAX_ANNEALDEG
@@ -222,8 +231,14 @@ function _ica_infomax(
         lrate0 *= _INFOMAX_RESTART_FAC
         lrate = lrate0
         lrate < _INFOMAX_MIN_LRATE &&
-            throw(ErrorException("Infomax ICA failed: weights blow up even with a learning rate < $(_INFOMAX_MIN_LRATE)."))
-        _info("Weights blow up: restarting with learning rate = $(round(lrate; sigdigits = 3))")
+            throw(
+                ErrorException(
+                    "Infomax ICA failed: weights blow up even with a learning rate < $(_INFOMAX_MIN_LRATE).",
+                ),
+            )
+        _info(
+            "Weights blow up: restarting with learning rate = $(round(lrate; sigdigits = 3))",
+        )
     end
     progress_bar && finish!(progbar)
 

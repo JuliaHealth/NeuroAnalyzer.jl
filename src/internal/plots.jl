@@ -241,7 +241,10 @@ Labels use a fixed number of decimals chosen from the tick step, so that neighbo
 
 - `Tuple{Vector{Float64}, Vector{String}}`: tick positions and labels
 """
-function _cb_ticks(crange::Tuple{Real, Real}; n::Int64 = 5)::Tuple{Vector{Float64}, Vector{String}}
+function _cb_ticks(
+    crange::Tuple{Real, Real};
+    n::Int64 = 5,
+)::Tuple{Vector{Float64}, Vector{String}}
     n < 2 && throw(ArgumentError("n must be ≥ 2."))
     lo, hi = Float64.(crange)
     # constant data: a single tick
@@ -250,9 +253,11 @@ function _cb_ticks(crange::Tuple{Real, Real}; n::Int64 = 5)::Tuple{Vector{Float6
     step = (hi - lo) / (n - 1)
     m = max(abs(lo), abs(hi))
     lab = if m >= 1e5 || m < 1e-3
-        [(r = round(x; sigdigits = 3) + 0.0;
-          isinteger(r) && abs(r) < 1e15 ? string(round(Int64, r)) : string(r))
-         for x in v]
+        [
+            (r = round(x; sigdigits = 3) + 0.0;
+                isinteger(r) && abs(r) < 1e15 ? string(round(Int64, r)) : string(r))
+            for x in v
+        ]
     else
         d = clamp(ceil(Int64, -log10(step)) + 1, 0, 6)
         [_cb_label(x, d) for x in v]
@@ -753,7 +758,9 @@ function _log_freq_ticks(lo::Real, hi::Real)::Tuple{Vector{Float64}, Vector{Stri
     length(v) < 3 && (v = pick(1:9))
     # very narrow range: the limits only
     length(v) < 2 && (v = unique([Float64(lo), Float64(hi)]))
-    lab = [(r = round(x; sigdigits = 3);
-            isinteger(r) ? string(round(Int64, r)) : string(r)) for x in v]
+    lab = [
+        (r = round(x; sigdigits = 3);
+            isinteger(r) ? string(round(Int64, r)) : string(r)) for x in v
+    ]
     return (log10.(v), lab)
 end

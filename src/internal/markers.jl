@@ -114,7 +114,8 @@ function _a2df(annotations::Vector{String})::DataFrame
         isnothing(m) && continue
         onset = parse(Float64, m.captures[1])
         dur = m.captures[2]
-        dur = (isnothing(dur) || isempty(dur)) ? 0.0 : something(tryparse(Float64, dur), 0.0)
+        dur =
+            (isnothing(dur) || isempty(dur)) ? 0.0 : something(tryparse(Float64, dur), 0.0)
         for txt in split(m.captures[3], '\x14')
             txt = strip(txt)
             isempty(txt) && continue
@@ -243,7 +244,8 @@ function _markers_relabel!(
     m = Dict(String(o) => String(n) for (o, n) in zip(old, new) if o != n)
     isempty(m) && return nothing
     # new vectors are assigned: rows may share one vector object
-    markers[!, :channel] = Vector{String}[[get(m, c, c) for c in ch] for ch in markers[!, :channel]]
+    markers[!, :channel] =
+        Vector{String}[[get(m, c, c) for c in ch] for ch in markers[!, :channel]]
     return nothing
 end
 
@@ -325,7 +327,8 @@ end
 # marker types: `type` is the kind of marker, `value` its code or condition (used by `epoch()`)
 
 """Standard marker types (the `type` column of `obj.markers`)."""
-const _MARKER_TYPES = ["stim", "response", "annotation", "BAD", "boundary", "epoch", "other"]
+const _MARKER_TYPES =
+    ["stim", "response", "annotation", "BAD", "boundary", "epoch", "other"]
 
 """
     _marker_type(t; <keyword arguments>)
@@ -408,7 +411,8 @@ end
 const _MARKER_FIXED = ["type", "start", "length", "value", "channel"]
 
 # names of the extra columns of a markers table
-_marker_extra_cols(markers::DataFrame)::Vector{String} = setdiff(names(markers), _MARKER_FIXED)
+_marker_extra_cols(markers::DataFrame)::Vector{String} =
+    setdiff(names(markers), _MARKER_FIXED)
 
 """
     _markers_push!(markers, row)
@@ -452,7 +456,8 @@ Markers from a BIDS `events.tsv` table.
 function _bids_events(events::DataFrame, fs::Real)::DataFrame
     n = DataFrames.nrow(events)
     cols = names(events)
-    col(c, default) = c in cols ? [ismissing(x) ? default : x for x in events[!, c]] : fill(default, n)
+    col(c, default) =
+        c in cols ? [ismissing(x) ? default : x for x in events[!, c]] : fill(default, n)
     start = if "onset" in cols
         Float64.(col("onset", 0.0))
     else
@@ -463,7 +468,8 @@ function _bids_events(events::DataFrame, fs::Real)::DataFrame
     ev = string.(col("value", ""))
     mtype = [_marker_type(t; default = "stim") for t in tt]
     mvalue = [
-        (isempty(t) || _marker_type(t; default = "") != "") ? (isempty(v) ? t : v) : t for
+        (isempty(t) || _marker_type(t; default = "") != "") ? (isempty(v) ? t : v) : t
+        for
         (t, v) in zip(tt, ev)
     ]
     markers = DataFrame(
@@ -477,8 +483,10 @@ function _bids_events(events::DataFrame, fs::Real)::DataFrame
         c in ("onset", "duration") && continue
         # channels of the markers (labels joined by ",")
         if c == "channel"
-            markers.channel = [ismissing(x) || isempty(string(x)) ? String[] :
-                               String.(strip.(split(string(x), ","))) for x in events[!, c]]
+            markers.channel = [
+                ismissing(x) || isempty(string(x)) ? String[] :
+                String.(strip.(split(string(x), ","))) for x in events[!, c]
+            ]
             continue
         end
         name = c in _MARKER_FIXED ? "bids_" * c : c
@@ -538,9 +546,10 @@ function _marker_idx(
     end
     required && isnothing(value) && isnothing(type) &&
         throw(ArgumentError("n, value or type must be given."))
-    m(x, s) = isnothing(s) ? true : s isa Regex ? occursin(s, x) : s isa Vector ? x in s : x == s
+    m(x, s) =
+        isnothing(s) ? true : s isa Regex ? occursin(s, x) : s isa Vector ? x in s : x == s
     return Int64[
-        i for i in 1:nn if
+        i for i = 1:nn if
         m(string(markers[i, :value]), value) && m(string(markers[i, :type]), type)
     ]
 end
@@ -565,7 +574,8 @@ function _marker_conditions(
             "Marker column $condition does not exist; available: $(join(names(markers), ", ")).",
         ),
     )
-    condition == "channel" && throw(ArgumentError("condition cannot be the channel column."))
+    condition == "channel" &&
+        throw(ArgumentError("condition cannot be the channel column."))
     return String[ismissing(x) ? "" : string(x) for x in markers[!, condition]]
 end
 
@@ -597,7 +607,8 @@ Delete the markers of type `"BAD"` overlapping the segment `t1`–`t2` (seconds)
 function _unmark_bad!(obj::NeuroAnalyzer.NEURO, t1::Real, t2::Real)::Int64
     m = obj.markers
     del = findall(
-        i -> m[i, :type] == "BAD" && m[i, :start] < t2 && m[i, :start] + m[i, :length] > t1,
+        i ->
+            m[i, :type] == "BAD" && m[i, :start] < t2 && m[i, :start] + m[i, :length] > t1,
         1:DataFrames.nrow(m),
     )
     isempty(del) || delete_marker!(obj; n = del)
@@ -732,7 +743,10 @@ Maximal runs of consecutive `true` samples of `good`, split additionally before 
 
 - `Vector{UnitRange{Int64}}`
 """
-function _spans(good::AbstractVector{Bool}, cut::AbstractVector{Bool})::Vector{UnitRange{Int64}}
+function _spans(
+    good::AbstractVector{Bool},
+    cut::AbstractVector{Bool},
+)::Vector{UnitRange{Int64}}
     n = length(good)
     spans = UnitRange{Int64}[]
     i = 1

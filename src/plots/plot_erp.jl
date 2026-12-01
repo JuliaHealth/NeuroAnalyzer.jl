@@ -354,7 +354,13 @@ function plot_erp_topo(
         # plot ERP with zero line
         GLMakie.hlines!(ax, 0; color = :black, linewidth = 1)
         zl && GLMakie.vlines!(ax, 0; color = :gray, linestyle = :dash, linewidth = 1)
-        GLMakie.lines!(ax, t .* 1000, s[idx, :]; linewidth = 1, color = bad[idx] ? :lightgray : :black)
+        GLMakie.lines!(
+            ax,
+            t .* 1000,
+            s[idx, :];
+            linewidth = 1,
+            color = bad[idx] ? :lightgray : :black,
+        )
 
         # plot response time if provided
         if !isnothing(rt) && t[1] <= rt / 1000 <= t[end]
@@ -733,8 +739,11 @@ function plot_erp(
     _check_var(type, [:normal, :topo, :stack, :gfp], "type")
     _check_var(ci_over, [:channels, :epochs], "ci_over")
     # the CI over epochs needs ≥ 2 epochs after the ERP
-    ci95 && type === :normal && (length(ch) == 1 || ci_over === :epochs) && nepochs(obj) < 3 &&
-        throw(ArgumentError("ci95 over epochs requires ≥ 2 epochs after the ERP (epoch 1)."))
+    ci95 && type === :normal && (length(ch) == 1 || ci_over === :epochs) &&
+        nepochs(obj) < 3 &&
+        throw(
+            ArgumentError("ci95 over epochs requires ≥ 2 epochs after the ERP (epoch 1)."),
+        )
     if tm_topo
         isnothing(tm) && throw(ArgumentError("tm must be specified for tm_topo."))
         type in (:normal, :gfp) ||
@@ -1033,8 +1042,12 @@ function plot_erp(
                 markersize = 15,
             )
 
-            _info("Positive peak: $(round(pos_time, digits = 0)) ms, $(round(pos_amp, digits = 2)) $units")
-            _info("Negative peak: $(round(neg_time, digits = 0)) ms, $(round(neg_amp, digits = 2)) $units")
+            _info(
+                "Positive peak: $(round(pos_time, digits = 0)) ms, $(round(pos_amp, digits = 2)) $units",
+            )
+            _info(
+                "Negative peak: $(round(neg_time, digits = 0)) ms, $(round(neg_amp, digits = 2)) $units",
+            )
 
         elseif length(ch) > 1 && type === :normal
 
@@ -1066,8 +1079,12 @@ function plot_erp(
                 markersize = 15,
             )
 
-            _info("Positive peak: $(round(pos_time, digits = 0)) ms, $(round(pos_amp, digits = 2)) $units")
-            _info("Negative peak: $(round(neg_time, digits = 0)) ms, $(round(neg_amp, digits = 2)) $units")
+            _info(
+                "Positive peak: $(round(pos_time, digits = 0)) ms, $(round(pos_amp, digits = 2)) $units",
+            )
+            _info(
+                "Negative peak: $(round(neg_time, digits = 0)) ms, $(round(neg_amp, digits = 2)) $units",
+            )
         end
     end
 
@@ -1101,8 +1118,9 @@ function _erp_topo_row!(
     # data rows of the location rows (matched by label)
     ch_idx = [findfirst(==(l), labels(obj)) for l in locs[!, :label]]
     bad_rows = findall(obj.header.recording[:bad_channel][ch_idx])
-    ch_rows = exclude_bad_channels ? setdiff(1:length(ch_idx), bad_rows) :
-              collect(1:length(ch_idx))
+    ch_rows =
+        exclude_bad_channels ? setdiff(1:length(ch_idx), bad_rows) :
+        collect(1:length(ch_idx))
     length(ch_rows) >= 3 || throw(
         ArgumentError(
             "tm_topo requires ≥ 3 channels of type $ch_type with locations (not bad).",
@@ -1182,7 +1200,11 @@ function _erp_topo_row!(
     for (i, ax_t) in enumerate(axs)
         # (the time axis of the plot is in milliseconds)
         tp = t[t_idx[i]] * 1000
-        pts = GLMakie.lift(ax_t.scene.viewport, ax.scene.viewport, ax.finallimits) do vt, vm, lim
+        pts = GLMakie.lift(
+            ax_t.scene.viewport,
+            ax.scene.viewport,
+            ax.finallimits,
+        ) do vt, vm, lim
             x = vm.origin[1] + (tp - lim.origin[1]) / lim.widths[1] * vm.widths[1]
             return [
                 Point2f(vt.origin[1] + vt.widths[1] / 2, vt.origin[2]),

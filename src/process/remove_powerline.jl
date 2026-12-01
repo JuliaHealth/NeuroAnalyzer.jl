@@ -238,7 +238,19 @@ function remove_powerline!(
         )
         _history!(
             obj, "remove_powerline",
-            (; ch, pl_frq, method, pr, nremove, chunk, chunk_len, min_chunk, sigma, max_prop, nfft),
+            (;
+                ch,
+                pl_frq,
+                method,
+                pr,
+                nremove,
+                chunk,
+                chunk_len,
+                min_chunk,
+                sigma,
+                max_prop,
+                nfft,
+            ),
         )
     else
         df = _cleanline!(
@@ -251,7 +263,11 @@ function remove_powerline!(
             bw = bw,
             maxiter = maxiter,
         )
-        _history!(obj, "remove_powerline", (; ch, pl_frq, method, p, wlen, wstep, bw, maxiter))
+        _history!(
+            obj,
+            "remove_powerline",
+            (; ch, pl_frq, method, p, wlen, wstep, bw, maxiter),
+        )
     end
 
     return df

@@ -497,16 +497,19 @@ function _nirs_schematic!(
     if ps === :l
         el = [
             GLMakie.MarkerElement(; marker = :diamond, color = col_src, markersize = 24,
-                                  strokewidth = 1, strokecolor = :black),
+                strokewidth = 1, strokecolor = :black),
             GLMakie.MarkerElement(; marker = :circle, color = col_det, markersize = 24,
-                                  strokewidth = 1, strokecolor = :black),
+                strokewidth = 1, strokecolor = :black),
             GLMakie.MarkerElement(; marker = :rect, color = col_ch, markersize = 24,
-                                  strokewidth = 1, strokecolor = :black),
+                strokewidth = 1, strokecolor = :black),
         ]
         lbl = ["Source", "Detector", "Channel"]
         if any(is_short)
-            push!(el, GLMakie.MarkerElement(; marker = :rect, color = col_ch, markersize = 14,
-                                            strokewidth = 1, strokecolor = :black))
+            push!(
+                el,
+                GLMakie.MarkerElement(; marker = :rect, color = col_ch, markersize = 14,
+                    strokewidth = 1, strokecolor = :black),
+            )
             push!(lbl, "Short channel")
         end
         GLMakie.axislegend(

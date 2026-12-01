@@ -11,7 +11,8 @@ const _FIFF_EXPORT_KIND = Dict{String, Int64}(
 
 # NeuroAnalyzer unit → (FIFF unit code, factor to SI)
 const _FIFF_EXPORT_UNIT = Dict{String, Tuple{Int64, Float64}}(
-    "fT" => (112, 1e-15), "pT" => (112, 1e-12), "nT" => (112, 1e-9), "μT" => (112, 1e-6),
+    "fT" => (112, 1e-15), "pT" => (112, 1e-12), "nT" => (112, 1e-9),
+    "μT" => (112, 1e-6),
     "T" => (112, 1.0),
     "fT/cm" => (201, 1e-13), "fT/m" => (201, 1e-15), "T/m" => (201, 1.0),
     "nV" => (107, 1e-9), "μV" => (107, 1e-6), "mV" => (107, 1e-3), "V" => (107, 1.0),
@@ -60,7 +61,9 @@ function _fiff_locs_scale(xyz::AbstractMatrix{<:Real}, unit::Symbol)::Float64
     if r < 0.5
         return 1.0
     elseif r <= 1.5
-        _info("Channel locations look normalized (unit sphere); scaled to a 95 mm head radius")
+        _info(
+            "Channel locations look normalized (unit sphere); scaled to a 95 mm head radius",
+        )
         return 0.095 / r
     elseif r < 30
         _info("Channel locations look like centimeters; converted to meters")
@@ -147,14 +150,17 @@ function export_fiff(
     # ------------------------------------------------------------------ #
     kinds = [get(_FIFF_EXPORT_KIND, t, 502) for t in ch_type]
     others = unique(ch_type[kinds .== 502])
-    isempty(others) || _info("Channels of type $(join(others, ", ")) are exported as FIFF misc channels")
+    isempty(others) ||
+        _info("Channels of type $(join(others, ", ")) are exported as FIFF misc channels")
 
     unit_code = Vector{Int64}(undef, ch_n)
     scale = Vector{Float64}(undef, ch_n)
     for idx = 1:ch_n
         u = get(_FIFF_EXPORT_UNIT, units[idx], nothing)
         if isnothing(u)
-            _warn("Channel $(clabels[idx]): unit $(units[idx]) has no FIFF equivalent; exported without unit and scaling.")
+            _warn(
+                "Channel $(clabels[idx]): unit $(units[idx]) has no FIFF equivalent; exported without unit and scaling.",
+            )
             u = (-1, 1.0)
         end
         unit_code[idx], scale[idx] = u
@@ -162,7 +168,9 @@ function export_fiff(
 
     has_geom = haskey(rec, :coil_loc) && size(rec[:coil_loc]) == (ch_n, 12)
     coil_id_ok = haskey(rec, :coil_id) && length(rec[:coil_id]) == ch_n
-    coil_cls = haskey(rec, :coil_type) && length(rec[:coil_type]) == ch_n ? String.(rec[:coil_type]) : fill("", ch_n)
+    coil_cls =
+        haskey(rec, :coil_type) && length(rec[:coil_type]) == ch_n ?
+        String.(rec[:coil_type]) : fill("", ch_n)
 
     coil = zeros(Int64, ch_n)
     meg_default = false
@@ -172,7 +180,9 @@ function export_fiff(
             if coil_id_ok && rec[:coil_id][idx] != 0
                 coil[idx] = rec[:coil_id][idx]
             else
-                cls = ch_type[idx] == "mag" ? "mag" : coil_cls[idx] in keys(_FIFF_DEFAULT_COIL) ? coil_cls[idx] : "pgrad"
+                cls =
+                    ch_type[idx] == "mag" ? "mag" :
+                    coil_cls[idx] in keys(_FIFF_DEFAULT_COIL) ? coil_cls[idx] : "pgrad"
                 coil[idx] = _FIFF_DEFAULT_COIL[cls]
                 meg_default = true
             end
@@ -183,7 +193,9 @@ function export_fiff(
             coil[idx] = ch_type[idx] == "csd" ? 6 : 1
         end
     end
-    meg_default && _warn("No FIFF coil types stored for some MEG channels; Vectorview coil types are assumed.")
+    meg_default && _warn(
+        "No FIFF coil types stored for some MEG channels; Vectorview coil types are assumed.",
+    )
 
     # ------------------------------------------------------------------ #
     # sensor geometry (loc: r0, ex, ey, ez)                              #
@@ -204,7 +216,9 @@ function export_fiff(
                 if kinds[idx] in (1, 301)
                     # unknown orientation: radial coil normal, tangential ex/ey
                     ez = normalize(loc[idx, 1:3])
-                    ex = normalize(cross(abs(ez[3]) < 0.9 ? [0.0, 0.0, 1.0] : [1.0, 0.0, 0.0], ez))
+                    ex = normalize(
+                        cross(abs(ez[3]) < 0.9 ? [0.0, 0.0, 1.0] : [1.0, 0.0, 0.0], ez),
+                    )
                     loc[idx, 4:12] .= vcat(ex, cross(ez, ex), ez)
                 end
             end
@@ -224,10 +238,16 @@ function export_fiff(
     # ------------------------------------------------------------------ #
     # metadata                                                           #
     # ------------------------------------------------------------------ #
-    meas_date = _fiff_meas_date(string(get(rec, :recording_date, "")), string(get(rec, :recording_time, "")))
+    meas_date = _fiff_meas_date(
+        string(get(rec, :recording_date, "")),
+        string(get(rec, :recording_time, "")),
+    )
     # FIFF stores one low-pass and one high-pass frequency: the lowest low-pass and the
     # highest high-pass frequency of the channels (as MNE-Python merges channel information)
-    rec_f = Dict(k => rec[k] for k in (:label, :sampling_rate, :lowpass, :highpass, :prefiltering) if haskey(rec, k))
+    rec_f = Dict(
+        k => rec[k] for
+        k in (:label, :sampling_rate, :lowpass, :highpass, :prefiltering) if haskey(rec, k)
+    )
     _rec_filters!(rec_f)
     lp = isempty(rec_f[:lowpass]) ? nothing : minimum(rec_f[:lowpass])
     hp = isempty(rec_f[:highpass]) ? nothing : maximum(rec_f[:highpass])
@@ -243,7 +263,8 @@ function export_fiff(
 
     # SSP projectors: rows of ssp_data, columns = channels marked in ssp_channels
     ssp = Tuple{String, Vector{String}, Vector{Float64}}[]
-    if haskey(rec, :ssp_data) && !isempty(rec[:ssp_data]) && length(get(rec, :ssp_channels, Bool[])) == ch_n
+    if haskey(rec, :ssp_data) && !isempty(rec[:ssp_data]) &&
+       length(get(rec, :ssp_channels, Bool[])) == ch_n
         sch = clabels[rec[:ssp_channels]]
         if size(rec[:ssp_data], 2) == length(sch)
             for row in axes(rec[:ssp_data], 1)
@@ -259,7 +280,10 @@ function export_fiff(
     mrk = obj.markers
     # description = value (or type, if the value is empty); bad segments are written as
     # "BAD_…" and discontinuities as "BAD boundary", which MNE-Python treats as bad segments
-    an_desc = [_fiff_an_desc(t, v) for (t, v) in zip(string.(mrk[!, :type]), string.(mrk[!, :value]))]
+    an_desc = [
+        _fiff_an_desc(t, v) for
+        (t, v) in zip(string.(mrk[!, :type]), string.(mrk[!, :value]))
+    ]
     # marker channels (MNE: JSON list of channel name lists, empty: all channels); written only
     # if a marker refers to some channels, as MNE-Python does
     an_ch = ""
@@ -279,10 +303,15 @@ function export_fiff(
     )
     length(ex_cols) < length(_marker_extra_cols(mrk)) &&
         _warn("Extra marker columns with names reserved by MNE-Python are not exported.")
-    ex_val(x) = ismissing(x) || isnothing(x) ? nothing : (x isa Union{AbstractString, Real} ? x : string(x))
+    ex_val(x) =
+        ismissing(x) || isnothing(x) ? nothing :
+        (x isa Union{AbstractString, Real} ? x : string(x))
     an_extra = JSON.json([
         merge(
-            Dict{String, Any}("type" => string(mrk[i, :type]), "value" => string(mrk[i, :value])),
+            Dict{String, Any}(
+                "type" => string(mrk[i, :type]),
+                "value" => string(mrk[i, :value]),
+            ),
             Dict{String, Any}(c => ex_val(mrk[i, c]) for c in ex_cols),
         ) for i = 1:DataFrames.nrow(mrk)
     ])
@@ -293,8 +322,10 @@ function export_fiff(
     buf_len = sr
     bytes_per_buf = 16 + 4 * ch_n * buf_len
     limit = floor(Int64, split_size * 1024^3) - 4096
-    est_info = 2048 + ch_n * (112 + (long_names ? 300 : 0)) + 64 * DataFrames.nrow(mrk) + ncodeunits(an_ch) + ncodeunits(an_extra) +
-               sum(x -> 4 * length(x[3]) + 32 * length(x[2]), ssp; init = 0) + 1024
+    est_info =
+        2048 + ch_n * (112 + (long_names ? 300 : 0)) + 64 * DataFrames.nrow(mrk) +
+        ncodeunits(an_ch) + ncodeunits(an_extra) +
+        sum(x -> 4 * length(x[3]) + 32 * length(x[2]), ssp; init = 0) + 1024
     max_bufs = max(1, (limit - est_info) ÷ bytes_per_buf)
     n_bufs = cld(n_samples, buf_len)
     n_parts = cld(n_bufs, max_bufs)
@@ -302,7 +333,9 @@ function export_fiff(
     part_names = [i == 1 ? file_name : base * "-$(i - 1)" * ext for i = 1:n_parts]
     for f in part_names
         isfile(f) && !overwrite &&
-            throw(ArgumentError("File $f cannot be saved, to overwrite use overwrite=true."))
+            throw(
+                ArgumentError("File $f cannot be saved, to overwrite use overwrite=true."),
+            )
     end
     n_parts > 1 && _info("Data are split into $n_parts files")
 
@@ -342,7 +375,10 @@ function export_fiff(
 
             # digitization (head frame): HPI coils, EEG electrodes
             dig_hpi = !isempty(hpi) && haskey(hpi, :dig) ? hpi[:dig] : zeros(0, 3)
-            el = [idx for idx = 1:ch_n if kinds[idx] in _FIFF_ELECTRODE_KINDS && any(!iszero, loc[idx, 1:3])]
+            el = [
+                idx for idx = 1:ch_n if
+                kinds[idx] in _FIFF_ELECTRODE_KINDS && any(!iszero, loc[idx, 1:3])
+            ]
             if size(dig_hpi, 1) > 0 || !isempty(el)
                 _fiff_start_block(io, blk("isotrak"))
                 for c in axes(dig_hpi, 1)
@@ -368,10 +404,12 @@ function export_fiff(
             _fiff_write_float(io, tag("sfreq"), sr)
             isnothing(lp) || _fiff_write_float(io, tag("lowpass"), lp)
             isnothing(hp) || _fiff_write_float(io, tag("highpass"), hp)
-            line_freq isa Real && line_freq > 0 && _fiff_write_float(io, tag("line_freq"), line_freq)
+            line_freq isa Real && line_freq > 0 &&
+                _fiff_write_float(io, tag("line_freq"), line_freq)
             _fiff_write_int(io, tag("data_pack"), _FIFFT_FLOAT)
             # re-referenced EEG: stops MNE-Python from adding an average reference projector
-            isempty(string(get(rec, :reference, ""))) || _fiff_write_int(io, tag("mne_custom_ref"), 1)
+            isempty(string(get(rec, :reference, ""))) ||
+                _fiff_write_int(io, tag("mne_custom_ref"), 1)
 
             # subject
             sid = string(get(subj, :id, ""))
@@ -384,7 +422,8 @@ function export_fiff(
             h = get(hand, lowercase(string(get(subj, :handedness, ""))), nothing)
             w = get(subj, :weight, -1)
             ht = get(subj, :height, -1)
-            if any(!isempty(last(x)) for x in fields) || !isnothing(h) || (w isa Real && w > 0) || (ht isa Real && ht > 0)
+            if any(!isempty(last(x)) for x in fields) || !isnothing(h) ||
+               (w isa Real && w > 0) || (ht isa Real && ht > 0)
                 _fiff_start_block(io, blk("subject"))
                 id_int = tryparse(Int32, sid)
                 isnothing(id_int) || _fiff_write_int(io, tag("subj_id"), id_int)
@@ -402,7 +441,11 @@ function export_fiff(
                 _fiff_start_block(io, blk("xfit_proj"))
                 for (desc, names, v) in ssp
                     _fiff_start_block(io, blk("xfit_proj_item"))
-                    _fiff_write_name_list(io, tag("proj_item_ch_name_list"), [name_map[n] for n in names])
+                    _fiff_write_name_list(
+                        io,
+                        tag("proj_item_ch_name_list"),
+                        [name_map[n] for n in names],
+                    )
                     _fiff_write_string(io, tag("name"), desc)
                     _fiff_write_int(io, tag("nchan"), length(names))
                     # FIFFV_PROJ_ITEM_FIELD
@@ -439,7 +482,11 @@ function export_fiff(
                     _fiff_write_int(io, tag("ch_unit_mul"), 0)
                     _fiff_write_string(io, tag("ch_dacq_name"), clabels[idx])
                     # FIFFV_COORD_DEVICE (MEG) / FIFFV_COORD_HEAD
-                    _fiff_write_int(io, tag("ch_coord_frame"), kinds[idx] in (1, 301) ? 1 : 4)
+                    _fiff_write_int(
+                        io,
+                        tag("ch_coord_frame"),
+                        kinds[idx] in (1, 301) ? 1 : 4,
+                    )
                     _fiff_end_block(io, blk("ch_info"))
                 end
             end
@@ -447,7 +494,11 @@ function export_fiff(
             # bad channels
             if !isempty(bads)
                 _fiff_start_block(io, blk("bad_channels"))
-                _fiff_write_name_list(io, tag("mne_ch_name_list"), [name_map[b] for b in bads])
+                _fiff_write_name_list(
+                    io,
+                    tag("mne_ch_name_list"),
+                    [name_map[b] for b in bads],
+                )
                 _fiff_end_block(io, blk("bad_channels"))
             end
 
@@ -457,7 +508,11 @@ function export_fiff(
             if DataFrames.nrow(mrk) > 0
                 _fiff_start_block(io, blk("mne_annotations"))
                 _fiff_write_float(io, tag("mne_baseline_min"), mrk[!, :start])
-                _fiff_write_float(io, tag("mne_baseline_max"), mrk[!, :start] .+ mrk[!, :length])
+                _fiff_write_float(
+                    io,
+                    tag("mne_baseline_max"),
+                    mrk[!, :start] .+ mrk[!, :length],
+                )
                 _fiff_write_name_list(io, tag("description"), an_desc)
                 isempty(an_ch) || _fiff_write_string(io, tag("mne_epochs_drop_log"), an_ch)
                 _fiff_write_string(io, tag("free_list"), an_extra)
@@ -495,7 +550,7 @@ function export_fiff(
             _fiff_end_block(io, raw_blk)
 
             _fiff_end_block(io, blk("meas"))
-            _fiff_end_file(io)
+            return _fiff_end_file(io)
         end
     end
 

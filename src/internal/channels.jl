@@ -122,7 +122,12 @@ const _SIGNAL_CH_TYPES =
 
 # channel types and type groups ("meg", "nirs", "sensors") expanded to channel types
 _ch_types_expand(type::Union{String, AbstractVector{String}})::Vector{String} =
-    unique(reduce(vcat, [get(_CH_TYPE_GROUPS, t, [t]) for t in (type isa String ? [type] : type)]))
+    unique(
+        reduce(
+            vcat,
+            [get(_CH_TYPE_GROUPS, t, [t]) for t in (type isa String ? [type] : type)],
+        ),
+    )
 
 # true if the object contains channels of the type(s)
 _has_chtype(obj::NeuroAnalyzer.NEURO, type::Union{String, AbstractVector{String}})::Bool =
@@ -136,7 +141,7 @@ function _check_chtype(
     _has_chtype(obj, type) && return nothing
     t = type isa String ? [type] : type
     ct = unique(obj.header.recording[:channel_type])
-    throw(
+    return throw(
         ArgumentError(
             "This function requires $(join(uppercase.(t), "/")) channels; OBJ has none (channel types: $(join(ct, ", "))).",
         ),
@@ -181,7 +186,8 @@ end
 
 # add the per-channel field `f` (default values for the `ch_n` channels) if it is missing
 function _rec_ensure_ch_field!(rec::Dict, f::Symbol, ch_n::Int64)::Nothing
-    (haskey(rec, f) && rec[f] isa AbstractVector && length(rec[f]) == ch_n) && return nothing
+    (haskey(rec, f) && rec[f] isa AbstractVector && length(rec[f]) == ch_n) &&
+        return nothing
     d = _REC_CH_FIELDS[f]
     rec[f] = fill(d, ch_n)
     return nothing
@@ -192,11 +198,14 @@ function _rec_scalar_defaults(t::String)::Dict{Symbol, Any}
     if t in _EEG_LIKE_TYPES || t in ("mag", "grad")
         d = Dict{Symbol, Any}(:reference => "", :line_frequency => 50)
         if t in ("mag", "grad")
-            merge!(d, Dict{Symbol, Any}(
-                :magnetometers => Int64[], :gradiometers => Int64[],
-                :ssp_labels => String[], :ssp_data => Matrix{Float64}(undef, 0, 0),
-                :maxshield => false, :sss => false, :tsss => false,
-            ))
+            merge!(
+                d,
+                Dict{Symbol, Any}(
+                    :magnetometers => Int64[], :gradiometers => Int64[],
+                    :ssp_labels => String[], :ssp_data => Matrix{Float64}(undef, 0, 0),
+                    :maxshield => false, :sss => false, :tsss => false,
+                ),
+            )
         end
         return merge!(d, _locs_coord_fields())
     end
@@ -214,7 +223,8 @@ function _signal_channels_like(obj::NeuroAnalyzer.NEURO, ch::String)::Vector{Str
 end
 
 # true for empty header values ("", empty vectors, matrices and dictionaries)
-_rec_empty(v)::Bool = (v isa AbstractString || v isa AbstractArray || v isa AbstractDict) && isempty(v)
+_rec_empty(v)::Bool =
+    (v isa AbstractString || v isa AbstractArray || v isa AbstractDict) && isempty(v)
 
 # number of NIRS optical channels described by optode pairs (the first channels)
 _nirs_n_opt(rec::Dict)::Int64 =
@@ -465,8 +475,10 @@ function _ch_pairs(
         keep = [!bad1[i1] && !bad2[i2] for (i1, i2) in zip(c1, c2)]
         if !all(keep)
             dropped = join(
-                [labels(obj1)[i1] * "-" * labels(obj2)[i2] for (i1, i2) in
-                 zip(c1[.!keep], c2[.!keep])],
+                [
+                    labels(obj1)[i1] * "-" * labels(obj2)[i2] for (i1, i2) in
+                    zip(c1[.!keep], c2[.!keep])
+                ],
                 ", ",
             )
             _warn("Pairs with bad channels removed: $dropped")
@@ -503,10 +515,11 @@ function _get_single_ch(
     c = get_channel(obj; ch = ch)
     isempty(c) && throw(ArgumentError("No channels selected."))
     length(c) == 1 || throw(ArgumentError("ch must resolve to exactly one channel."))
-    exclude_bad_channels && obj.header.recording[:bad_channel][c[1]] && throw(
-        ArgumentError(
-            "Channel $(labels(obj)[c[1]]) is marked as bad (exclude_bad_channels = true).",
-        ),
-    )
+    exclude_bad_channels && obj.header.recording[:bad_channel][c[1]] &&
+        throw(
+            ArgumentError(
+                "Channel $(labels(obj)[c[1]]) is marked as bad (exclude_bad_channels = true).",
+            ),
+        )
     return c[1]
 end

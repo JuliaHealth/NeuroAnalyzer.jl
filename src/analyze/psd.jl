@@ -192,7 +192,14 @@ function _psd(
     if method === :mt
         demean && (s = _remove_dc(s))
         # Slepian tapers already window the data; nw so that 2nw - 1 = nt
-        r = _mt_psd(s; fs = fs, nw = (nt + 1) / 2, nt = nt, adaptive = adaptive, nfft = nfft)
+        r = _mt_psd(
+            s;
+            fs = fs,
+            nw = (nt + 1) / 2,
+            nt = nt,
+            adaptive = adaptive,
+            nfft = nfft,
+        )
         p, f = r.p, r.f
 
     elseif method === :stft

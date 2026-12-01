@@ -55,7 +55,10 @@ function study_create(
     end
 
     bn = [splitext(basename(f))[1] for f in files]
-    bids(f, key) = (m = match(Regex("(?:^|_)$key-([A-Za-z0-9]+)"), f); isnothing(m) ? nothing : String(m[1]))
+    bids(f, key) = (
+        m = match(Regex("(?:^|_)$key-([A-Za-z0-9]+)"), f);
+        isnothing(m) ? nothing : String(m[1])
+    )
     isempty(subject) && (subject = [something(bids(b, "sub"), b) for b in bn])
     isempty(session) && (session = [something(bids(b, "ses"), "1") for b in bn])
     isempty(group) && (group = fill("all", n))
@@ -68,9 +71,14 @@ function study_create(
         :include => trues(n),
     )
     for (k, v) in pairs(covariates)
-        k in propertynames(design) && throw(ArgumentError("Covariate $k is a design column."))
+        k in propertynames(design) &&
+            throw(ArgumentError("Covariate $k is a design column."))
         length(v) == n ||
-            throw(ArgumentError("Length of covariate $k must equal the number of files ($n)."))
+            throw(
+                ArgumentError(
+                    "Length of covariate $k must equal the number of files ($n).",
+                ),
+            )
         design[!, k] = v
     end
 
@@ -108,7 +116,8 @@ function study_create(
     DataFrames.select!(d, _STUDY_COLS, DataFrames.Not(_STUDY_COLS))
 
     isdir(root) || throw(ArgumentError("Folder $root does not exist."))
-    study = NeuroAnalyzer.STUDY(name, notes, abspath(root), d, Dict{Symbol, Any}(), String[])
+    study =
+        NeuroAnalyzer.STUDY(name, notes, abspath(root), d, Dict{Symbol, Any}(), String[])
 
     # validate
     allunique(study_files(study; all = true)) ||
@@ -123,7 +132,10 @@ function study_create(
     isempty(missing_files) ||
         throw(ArgumentError("Files not found: $(join(missing_files, ", "))."))
 
-    push!(study.history, "study_create(design; root = $(repr(study.root)), name = $(repr(name)))")
+    push!(
+        study.history,
+        "study_create(design; root = $(repr(study.root)), name = $(repr(name)))",
+    )
 
     return study
 end
@@ -184,7 +196,10 @@ function study_bids(
     dup = nonunique(bf, [:subject, :session])
     if any(dup)
         k = unique(bf[dup, [:subject, :session]])
-        r = bf[[(x.subject, x.session) in zip(k.subject, k.session) for x in eachrow(bf)], :]
+        r = bf[
+            [(x.subject, x.session) in zip(k.subject, k.session) for x in eachrow(bf)],
+            :,
+        ]
         throw(
             ArgumentError(
                 "Several recordings of one subject and session; select them by task, run or modality: " *
@@ -200,8 +215,10 @@ function study_bids(
         string(group) in pcols ||
             throw(ArgumentError("participants.tsv has no column $group."))
     end
-    cov = isnothing(covariates) ? setdiff(pcols, isnothing(group) ? String[] : [string(group)]) :
-          string.(covariates)
+    cov =
+        isnothing(covariates) ?
+        setdiff(pcols, isnothing(group) ? String[] : [string(group)]) :
+        string.(covariates)
     miss = setdiff(cov, pcols)
     isempty(miss) || throw(
         ArgumentError(
@@ -238,7 +255,7 @@ function study_bids(
         :subject => bf.subject[ok],
         :session => bf.session[ok],
         :group   => isnothing(group) ? fill("all", count(ok)) :
-                    [ismissing(g) ? "n/a" : string(g) for g in bf[ok, string(group)]],
+        [ismissing(g) ? "n/a" : string(g) for g in bf[ok, string(group)]],
         :file    => hdf[ok],
     )
     for c in cov
@@ -249,10 +266,13 @@ function study_bids(
         isfile(dd) && (name = string(get(JSON.parsefile(dd), "Name", "")))
     end
     study = study_create(design; root = out_dir, name = name, notes = notes)
-    study.history[end] = "study_bids($(repr(root)); out_dir = $(repr(out_dir))" *
-        join([", $k = $(repr(v))" for (k, v) in
-              pairs((; subject, session, task, run, modality, group, covariates))
-              if !isnothing(v)]) * ")"
+    study.history[end] =
+        "study_bids($(repr(root)); out_dir = $(repr(out_dir))" *
+        join([
+            ", $k = $(repr(v))" for (k, v) in
+            pairs((; subject, session, task, run, modality, group, covariates))
+            if !isnothing(v)
+        ]) * ")"
     return study
 end
 
@@ -297,8 +317,10 @@ function Base.show(io::IO, ::MIME"text/plain", study::NeuroAnalyzer.STUDY)
         "  recordings: $(DataFrames.nrow(d)) ($(DataFrames.nrow(inc)) included), " *
         "subjects: $(length(unique(inc.subject))), sessions: $(length(unique(inc.session)))",
     )
-    grp = [g * " (" * string(count(==(g), unique(inc[!, [:subject, :group]]).group)) * ")"
-           for g in unique(inc.group)]
+    grp = [
+        g * " (" * string(count(==(g), unique(inc[!, [:subject, :group]]).group)) * ")"
+        for g in unique(inc.group)
+    ]
     println(io, "  groups: $(join(grp, ", "))")
     cov = setdiff(propertynames(d), _STUDY_COLS)
     isempty(cov) || println(io, "  covariates: $(join(string.(cov), ", "))")
@@ -459,7 +481,13 @@ function study_overview(study::NeuroAnalyzer.STUDY; all::Bool = true)::NamedTupl
         B[k, findfirst(==(b), labels_all)] = true
     end
 
-    return (recordings = recs, epochs = epochs, conditions = conds, bad = B, labels = labels_all)
+    return (
+        recordings = recs,
+        epochs = epochs,
+        conditions = conds,
+        bad = B,
+        labels = labels_all,
+    )
 end
 
 # properties of a recording that must match across the study
@@ -492,8 +520,10 @@ function _study_compat(ref, sig; time::Bool = true)::String
             )
         end
     end
-    if time && !(length(sig.epoch_time) == length(ref.epoch_time) &&
-                 isapprox(sig.epoch_time, ref.epoch_time; atol = 0.5 / ref.sr))
+    if time && !(
+        length(sig.epoch_time) == length(ref.epoch_time) &&
+        isapprox(sig.epoch_time, ref.epoch_time; atol = 0.5 / ref.sr)
+    )
         push!(
             iss,
             "epoch time axis $(round(sig.epoch_time[1]; digits = 3))…$(round(sig.epoch_time[end]; digits = 3)) s, $(length(sig.epoch_time)) samples (expected: $(round(ref.epoch_time[1]; digits = 3))…$(round(ref.epoch_time[end]; digits = 3)) s, $(length(ref.epoch_time)) samples; see epoch())",
@@ -511,14 +541,14 @@ function _silent(f::Function)
     lock(_SILENT_LOCK) do
         _SILENT_N[] == 0 && (_SILENT_V[] = NeuroAnalyzer.verbose)
         _SILENT_N[] += 1
-        NeuroAnalyzer.verbose = false
+        return NeuroAnalyzer.verbose = false
     end
     try
         return f()
     finally
         lock(_SILENT_LOCK) do
             _SILENT_N[] -= 1
-            _SILENT_N[] == 0 && (NeuroAnalyzer.verbose = _SILENT_V[])
+            return _SILENT_N[] == 0 && (NeuroAnalyzer.verbose = _SILENT_V[])
         end
     end
 end

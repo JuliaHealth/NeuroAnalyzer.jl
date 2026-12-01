@@ -600,7 +600,8 @@ function load_fiff(
             catch
                 nothing
             end
-            if p isa AbstractVector && length(p) == length(desc) && all(x -> x isa AbstractVector, p)
+            if p isa AbstractVector && length(p) == length(desc) &&
+               all(x -> x isa AbstractVector, p)
                 ch_names = [String[string(n) for n in x] for x in p]
             else
                 _warn("Invalid channel list of MNE annotations; ignored.")
@@ -937,7 +938,9 @@ function import_fiff(
         for k in eachindex(an[:onset])
             an_ch = String[]
             if !isnothing(an[:ch_names]) && !isempty(an[:ch_names][k])
-                an_ch = unique(String[name2lbl[n] for n in an[:ch_names][k] if haskey(name2lbl, n)])
+                an_ch = unique(
+                    String[name2lbl[n] for n in an[:ch_names][k] if haskey(name2lbl, n)],
+                )
                 # an annotation of channels that are not in the recording
                 isempty(an_ch) && (n_skip += 1; continue)
             end
@@ -949,9 +952,14 @@ function import_fiff(
             ex_value = isnothing(ex) ? nothing : get(ex, "value", nothing)
             # type and value from the extras (export_fiff()), unless the description was
             # changed afterwards (e.g. in MNE-Python)
-            use_ex = ex_type isa AbstractString && ex_value isa AbstractString &&
-                !isempty(ex_type) && _fiff_an_desc(String(ex_type), String(ex_value)) == desc
-            push!(m_id, use_ex ? String(ex_type) : _marker_type(desc; default = "annotation"))
+            use_ex =
+                ex_type isa AbstractString && ex_value isa AbstractString &&
+                !isempty(ex_type) &&
+                _fiff_an_desc(String(ex_type), String(ex_value)) == desc
+            push!(
+                m_id,
+                use_ex ? String(ex_type) : _marker_type(desc; default = "annotation"),
+            )
             push!(m_start, an[:onset][k] - t0)
             push!(m_len, an[:duration][k])
             push!(m_val, use_ex ? String(ex_value) : desc)
@@ -1181,7 +1189,11 @@ function import_fiff(
 
     # low-pass and high-pass frequencies of the recording as stored in the file (Hz, not
     # rounded; not stored: Nyquist frequency and 0), the same for all channels
-    r[:lowpass] = fill(isnothing(mi[:lowpass]) ? sampling_rate / 2 : min(Float64(mi[:lowpass]), sampling_rate / 2), ch_n)
+    r[:lowpass] = fill(
+        isnothing(mi[:lowpass]) ? sampling_rate / 2 :
+        min(Float64(mi[:lowpass]), sampling_rate / 2),
+        ch_n,
+    )
     r[:highpass] = fill(isnothing(mi[:highpass]) ? 0.0 : Float64(mi[:highpass]), ch_n)
 
     hdr = _create_header(;

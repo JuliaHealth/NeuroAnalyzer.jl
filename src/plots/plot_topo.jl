@@ -175,8 +175,12 @@ function plot_topo(
     s_interpolated = s_interpolated'[:, end:-1:1]
     # show the map only near the channels (no extrapolation over areas without channels)
     if mask && length(loc_x) > 1
-        nn = [minimum(hypot(loc_x[i] - loc_x[j], loc_y[i] - loc_y[j])
-                      for j in eachindex(loc_x) if j != i) for i in eachindex(loc_x)]
+        nn = [
+            minimum(
+                hypot(loc_x[i] - loc_x[j], loc_y[i] - loc_y[j])
+                for j in eachindex(loc_x) if j != i
+            ) for i in eachindex(loc_x)
+        ]
         md = 1.5 * median(nn[nn .> 0])
         for i in eachindex(interpolated_x), j in eachindex(interpolated_y)
             d = minimum(hypot.(loc_x .- interpolated_x[i], loc_y .- interpolated_y[j]))
@@ -386,9 +390,17 @@ function plot_topo(
     # bad channels (rows of locs, also if they are not interpolated): red ×
     if electrodes && !isempty(bad)
         for r in bad
-            bx, by = cart ? (locs.loc_x[r], locs.loc_y[r]) :
-                     pol2cart(locs.loc_radius[r], locs.loc_theta[r])
-            GLMakie.scatter!(ax, bx, by; marker = :xcross, markersize = hl_size, color = :red)
+            bx, by =
+                cart ? (locs.loc_x[r], locs.loc_y[r]) :
+                pol2cart(locs.loc_radius[r], locs.loc_theta[r])
+            GLMakie.scatter!(
+                ax,
+                bx,
+                by;
+                marker = :xcross,
+                markersize = hl_size,
+                color = :red,
+            )
         end
     end
 
@@ -405,8 +417,9 @@ function plot_topo(
     if ch_labels
         # bad channels that are not interpolated
         for r in setdiff(bad, ch)
-            bx, by = cart ? (locs.loc_x[r], locs.loc_y[r]) :
-                     pol2cart(locs.loc_radius[r], locs.loc_theta[r])
+            bx, by =
+                cart ? (locs.loc_x[r], locs.loc_y[r]) :
+                pol2cart(locs.loc_radius[r], locs.loc_theta[r])
             GLMakie.text!(
                 bx, by;
                 text = locs.label[r],
@@ -672,8 +685,9 @@ function plot_topo(
     # interpolation
     bad_lbl = Set(labels(obj)[ch][obj.header.recording[:bad_channel][ch]])
     bad_rows = findall(in(bad_lbl), locs[!, :label])
-    ch_rows = exclude_bad_channels ? setdiff(1:DataFrames.nrow(locs), bad_rows) :
-              collect(1:DataFrames.nrow(locs))
+    ch_rows =
+        exclude_bad_channels ? setdiff(1:DataFrames.nrow(locs), bad_rows) :
+        collect(1:DataFrames.nrow(locs))
     length(ch_rows) >= 2 ||
         throw(ArgumentError("plot_topo() requires ≥ 2 channels that are not bad."))
     # highlighted channels: positions among the interpolated channels

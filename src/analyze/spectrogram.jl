@@ -127,8 +127,9 @@ function _mt_spectrogram(
         yi = transpose(mtk.k[idx]) * xi
         # DC and (even nfft) Nyquist are not doubled in the one-sided PSD
         sc = (idx == 1 || (idx == length(f) && iseven(nfft))) ? 1 : 2
-        p[idx, :] = sc .* vec(sum(abs2, yr; dims = 1) .+ sum(abs2, yi; dims = 1)) ./
-                    (fs * mtk.nt[idx])
+        p[idx, :] =
+            sc .* vec(sum(abs2, yr; dims = 1) .+ sum(abs2, yi; dims = 1)) ./
+            (fs * mtk.nt[idx])
     end
 
     return (; p, f, t)

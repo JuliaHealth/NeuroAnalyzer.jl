@@ -96,9 +96,16 @@ function plot_acf(
         GLMakie.hlines!(ax, [levels[m] for m in markers]; color = :gray, linestyle = :dash)
 
     cmap = _trace_colors(ch_n; mono = mono)
-    for idx in 1:ch_n
+    for idx = 1:ch_n
         m = vec(mean(@view(r[idx, :, ep_idx]); dims = 2))
-        GLMakie.lines!(ax, lags_ms, m; color = cmap[idx], linewidth = 1.5, label = clabels[idx])
+        GLMakie.lines!(
+            ax,
+            lags_ms,
+            m;
+            color = cmap[idx],
+            linewidth = 1.5,
+            label = clabels[idx],
+        )
         for mk in markers
             # ACW per epoch, averaged across the epochs where the level is reached
             a = [_acw(@view(r[idx, :, e]), lags, levels[mk]) for e in ep_idx]

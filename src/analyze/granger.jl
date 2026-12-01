@@ -82,7 +82,14 @@ function _gc_gram(x::AbstractArray{<:Real, 3}, P::Int; block::Int = 4096)
         mul!(C, Z', Y, 1.0, 1.0)
         mul!(YY, Y', Y, 1.0, 1.0)
     end
-    return (G = (G + G') ./ 2, C = C, YY = (YY + YY') ./ 2, N = ep * (n - P), ch = ch, P = P)
+    return (
+        G = (G + G') ./ 2,
+        C = C,
+        YY = (YY + YY') ./ 2,
+        N = ep * (n - P),
+        ch = ch,
+        P = P,
+    )
 end
 
 # columns of the Gram design for channels `chs` at lags 1:p (lag-major, `chs` order kept)
@@ -268,7 +275,9 @@ end
 
 Exact minimum-phase factorization `S(ω) = H(ω) σ² H(ω)ᴴ` of a univariate spectrum (1 × 1 × N2, full unit circle) by the cepstral (Kolmogorov) method: `σ² = exp(mean(log S))`; same output as `_gc_wilson()`.
 """
-function _gc_cepstral(S::AbstractArray{<:Complex, 3})::Tuple{Array{ComplexF64, 3}, Matrix{Float64}}
+function _gc_cepstral(
+    S::AbstractArray{<:Complex, 3},
+)::Tuple{Array{ComplexF64, 3}, Matrix{Float64}}
     N2 = size(S, 3)
     c = real(ifft(log.(max.(real(vec(S)), floatmin(Float64)))))
     # causal part of the cepstrum (log of the minimum-phase factor), zero lag excluded:

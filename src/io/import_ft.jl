@@ -301,7 +301,8 @@ function import_ft(
         if "chanpos" in keys(dataset["grad"])
             sig_mask = ch_type .∈ Ref(["meg", "mag", "grad"])
             meg_labels = clabels[sig_mask]
-            meg_locs = _ft_sens_locs(dataset["grad"]["chanpos"], meg_labels, dataset["grad"])
+            meg_locs =
+                _ft_sens_locs(dataset["grad"]["chanpos"], meg_labels, dataset["grad"])
             locs = meg_locs
             push!(coords, _ft_coord(dataset["grad"]))
         else
@@ -312,7 +313,8 @@ function import_ft(
         if "elec" in keys(dataset)
             eeg_mask = ch_type .== "eeg"
             eeg_labels = clabels[eeg_mask]
-            eeg_locs = _ft_sens_locs(dataset["elec"]["chanpos"], eeg_labels, dataset["elec"])
+            eeg_locs =
+                _ft_sens_locs(dataset["elec"]["chanpos"], eeg_labels, dataset["elec"])
             locs = vcat(locs, eeg_locs)
             push!(coords, _ft_coord(dataset["elec"]))
         end

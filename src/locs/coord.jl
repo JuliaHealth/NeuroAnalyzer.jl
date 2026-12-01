@@ -106,7 +106,11 @@ end
 
 # store the coordinate system and unit of the current locations (with the locations they
 # describe, to detect later changes)
-function _set_locs_coord!(obj::NeuroAnalyzer.NEURO, system::AbstractString, unit::AbstractString)::Nothing
+function _set_locs_coord!(
+    obj::NeuroAnalyzer.NEURO,
+    system::AbstractString,
+    unit::AbstractString,
+)::Nothing
     rec = obj.header.recording
     rec[:coord_system] = string(system)
     rec[:length_unit] = string(unit)
@@ -126,10 +130,12 @@ function _locs_coord_valid(obj::NeuroAnalyzer.NEURO)::Tuple{Bool, Bool}
     ref = get(rec, :coord_ref, nothing)
     # no stored locations (e.g. objects saved before, or headers created with a unit):
     # a stored unit is kept, the system is unknown
-    (isnothing(ref) || isempty(ref)) && return (false, !isempty(string(get(rec, :length_unit, ""))))
+    (isnothing(ref) || isempty(ref)) &&
+        return (false, !isempty(string(get(rec, :length_unit, ""))))
     # scale
     dist(p) = sqrt(p[1]^2 + p[2]^2 + p[3]^2)
-    cur = [(Float64(r.loc_x), Float64(r.loc_y), Float64(r.loc_z)) for r in eachrow(obj.locs)]
+    cur =
+        [(Float64(r.loc_x), Float64(r.loc_y), Float64(r.loc_z)) for r in eachrow(obj.locs)]
     d1 = Base.filter(x -> isfinite(x) && x > 0, dist.(cur))
     d0 = Base.filter(x -> isfinite(x) && x > 0, dist.(collect(values(ref))))
     unit_ok = if isempty(d1) || isempty(d0)

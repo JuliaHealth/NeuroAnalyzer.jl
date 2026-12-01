@@ -34,9 +34,12 @@ function export_history(
     # validate
     lowercase(splitext(file_name)[2]) == ".jl" ||
         throw(ArgumentError("Filename extension must be .jl"))
-    isfile(file_name) && !overwrite && throw(
-        ArgumentError("File $file_name already exists; use overwrite=true to overwrite."),
-    )
+    isfile(file_name) && !overwrite &&
+        throw(
+            ArgumentError(
+                "File $file_name already exists; use overwrite=true to overwrite.",
+            ),
+        )
     isempty(obj.history) && _warn("The processing history is empty.")
 
     io = IOBuffer()
@@ -56,7 +59,8 @@ function export_history(
     println(io, "obj")
 
     write(file_name, take!(io))
-    n_skip > 0 && _warn("$n_skip history entr$(n_skip == 1 ? "y" : "ies") written as comments.")
+    n_skip > 0 &&
+        _warn("$n_skip history entr$(n_skip == 1 ? "y" : "ies") written as comments.")
 
     return nothing
 end

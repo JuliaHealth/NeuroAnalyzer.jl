@@ -38,7 +38,13 @@ function hmspectrum(
     _get_single_ch(obj, ch, exclude_bad_channels)
 
     # compute HHT time-frequency spectrogram (power, no dB scaling)
-    spec = NeuroAnalyzer.spectrogram(obj; ch = ch, exclude_bad_channels = exclude_bad_channels, method = :hht, db = false)
+    spec = NeuroAnalyzer.spectrogram(
+        obj;
+        ch = ch,
+        exclude_bad_channels = exclude_bad_channels,
+        method = :hht,
+        db = false,
+    )
 
     p = dropdims(spec.p; dims = 3)
     p = dropdims(sum(p; dims = 2); dims = 2)

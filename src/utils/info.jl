@@ -379,7 +379,9 @@ function _print_header(obj::NeuroAnalyzer.NEURO)
     println("         Recording date: $(rec[:recording_date])")
     println("         Recording time: $(rec[:recording_time])")
     isempty(obj.header.notes) ||
-        println("                  Notes: $(replace(obj.header.notes, "\n" => "\n" * " "^25))")
+        println(
+            "                  Notes: $(replace(obj.header.notes, "\n" => "\n" * " "^25))",
+        )
     println("     Sampling rate (Hz): $(sr(obj))")
     println("Signal length [samples]: $(signal_len(obj))")
     println("Signal length [seconds]: $(round(signal_len(obj) / sr(obj), digits = 4))")
@@ -387,7 +389,9 @@ function _print_header(obj::NeuroAnalyzer.NEURO)
 
     if !(datatype(obj) in ["mep", "sensors", "eda"])
         ep_cond = filter(!isempty, unique(_epochs_table(obj).condition))
-        println("       Epoch conditions: $(isempty(ep_cond) ? "none" : join(ep_cond, ", "))")
+        println(
+            "       Epoch conditions: $(isempty(ep_cond) ? "none" : join(ep_cond, ", "))",
+        )
         println("       Number of epochs: $(nepochs(obj))")
         println(" Epoch length [samples]: $(epoch_len(obj))")
         println(" Epoch length [seconds]: $(round(epoch_len(obj) / sr(obj), digits = 4))")
@@ -420,10 +424,15 @@ function _print_header(obj::NeuroAnalyzer.NEURO)
         println("                Markers: $(_has_markers(obj) ? "yes" : "no")")
         if DataFrames.nrow(obj.locs) > 0
             lc = locs_coord(obj)
-            c = join(Base.filter(!isempty, [
-                lc.system,
-                isempty(lc.unit) ? "unit unknown" : lc.guessed ? "$(lc.unit) (guessed)" : lc.unit,
-            ]), ", ")
+            c = join(
+                Base.filter(
+                    !isempty,
+                    [
+                        lc.system,
+                        isempty(lc.unit) ? "unit unknown" :
+                        lc.guessed ? "$(lc.unit) (guessed)" : lc.unit,
+                    ],
+                ), ", ")
             println("      Channel locations: yes ($c)")
         else
             println("      Channel locations: no")
@@ -493,8 +502,9 @@ function info(obj::NeuroAnalyzer.NEURO; df::Bool = false)::Union{Nothing, DataFr
         (n_opt > 0 ? " " * repeat("-", 12) : ""),
     )
     for idx in eachindex(rec[:label])
-        wl = idx <= n_opt && rec[:wavelength_index][idx] > 0 ?
-             string(rec[:wavelengths][rec[:wavelength_index][idx]]) : ""
+        wl =
+            idx <= n_opt && rec[:wavelength_index][idx] > 0 ?
+            string(rec[:wavelengths][rec[:wavelength_index][idx]]) : ""
         println(
             rpad(" $idx", 8) *
             rpad(rec[:label][idx], 16) *

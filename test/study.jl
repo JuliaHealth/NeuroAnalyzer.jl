@@ -13,7 +13,7 @@ keep_epoch!(e; ep = 1:20)
 e.epochs.condition = [isodd(i) ? "a" : "b" for i = 1:nepochs(e)]
 files = String[]
 for (s, ses, gain) in (("01", "1", 1), ("01", "2", 3), ("02", "1", 2), ("03", "1", 4),
-                       ("04", "1", 5))
+    ("04", "1", 5))
     local o, f
     o = deepcopy(e)
     o.data .*= gain
@@ -25,7 +25,7 @@ end
 
 @info "Test: study_create()"
 st = study_create(files; group = ["p", "p", "c", "p", "c"], root = root,
-                  covariates = (; age = [30, 30, 40, 50, 60]), name = "test", notes = "n")
+    covariates = (; age = [30, 30, 40, 50, 60]), name = "test", notes = "n")
 @test st isa NeuroAnalyzer.STUDY && st.notes == "n"
 @test st.design.subject == ["01", "01", "02", "03", "04"]
 @test st.design.session == ["1", "2", "1", "1", "1"]
@@ -45,7 +45,7 @@ s1 = study_create(["x.hdf"]; root = root)
 @test_throws ArgumentError study_create(files; root = root, covariates = (; group = 1:5))
 # from a design table
 d = DataFrame(:subject => ["01", "02"], :session => [1, 1], :group => ["p", "c"],
-              :file => files[[1, 3]])
+    :file => files[[1, 3]])
 s2 = study_create(d; root = root)
 @test s2.design.session == ["1", "1"] && all(s2.design.include)
 @test_throws ArgumentError study_create(select(d, Not(:file)); root = root)
@@ -68,9 +68,9 @@ c = study_check(s3)
 # lengths are not
 c1 = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 save_neuro(trim(c1; seg = (0, 100), keep = true);
-           file_name = joinpath(root, "c1.hdf"))
+    file_name = joinpath(root, "c1.hdf"))
 save_neuro(trim(c1; seg = (0, 200), keep = true);
-           file_name = joinpath(root, "c2.hdf"))
+    file_name = joinpath(root, "c2.hdf"))
 save_neuro(epoch(c1; ep_len = 2); file_name = joinpath(root, "c3.hdf"))
 save_neuro(epoch(c1; ep_len = 3); file_name = joinpath(root, "c4.hdf"))
 @test all(study_check(study_create(["c1.hdf", "c2.hdf"]; root = root)).ok)
@@ -79,7 +79,7 @@ c = study_check(study_create(["c3.hdf", "c4.hdf"]; root = root))
 
 @info "Test: study_apply!()"
 hp!(obj) = NeuroAnalyzer.filter!(obj; ch = "all", fprototype = :butterworth, ftype = :hp,
-                                 cutoff = 1, order = 4)
+    cutoff = 1, order = 4)
 s4 = deepcopy(st)
 r = study_apply!(s4, hp!; out_dir = "derivatives")
 @test all(r.ok)
@@ -88,7 +88,7 @@ r = study_apply!(s4, hp!; out_dir = "derivatives")
 o = load_neuro(study_files(s4)[1])
 @test startswith(o.history[end], "filter(obj; ch=\"all\", fprototype=:butterworth")
 @test o.data ≈ NeuroAnalyzer.filter(e; ch = "all", fprototype = :butterworth,
-                                    ftype = :hp, cutoff = 1, order = 4).data
+    ftype = :hp, cutoff = 1, order = 4).data
 @test occursin("study_apply!(study, hp!", s4.history[end])
 # existing output files
 @test_throws ArgumentError study_apply!(deepcopy(st), hp!; out_dir = "derivatives")
@@ -102,7 +102,7 @@ r = study_apply!(s5, obj -> keep_channel(obj; ch = ["Fp1", "Cz"]); out_dir = "d2
 s5 = deepcopy(st)
 # an error in one recording (the first one, gain 1)
 r = study_apply!(s5, obj -> obj.data[1, 1, 1] == e.data[1, 1, 1] ? error("first") : obj;
-                 out_dir = "d3")
+    out_dir = "d3")
 @test r.ok == [false, true, true, true, true]
 @test occursin("first", r.error[1])
 @test s5.design.file[1] == files[1] && s5.design.file[2] == joinpath("d3", files[2])
@@ -165,7 +165,7 @@ p = psd(keep_epoch(e; ep = collect(1:2:20)); ch = "all", flim = (0, 40))
 study_measure!(st, :tf; ch = ["Fp1", "Cz"], method = :stft, wlen = 128)
 m = st.measures[:tf]
 sp = spectrogram(keep_epoch(e; ep = collect(1:2:20)); ch = ["Fp1", "Cz"], db = false,
-                 method = :stft, wlen = 128)
+    method = :stft, wlen = 128)
 @test size(m.data) == (5, 2, 2, length(sp.f), length(sp.t))
 @test m.f == sp.f && m.t == sp.t
 @test m.data[1, 1, 1, :, :] ≈ dropdims(mean(sp.p[:, :, 1, :]; dims = 3); dims = 3)
@@ -249,8 +249,10 @@ r = study_stats(st, :erp; condition = "a", levels = ["c", "p"], correction = :no
 @test isequal(r.stat, -mt.t)
 # within subjects: conditions (paired)
 r = study_stats(st, :erp; factor = :condition, correction = :none)
-ya = permutedims(cat(s01a, x[3, 1, :, :], x[4, 1, :, :], x[5, 1, :, :]; dims = 3), (3, 1, 2))
-yb = permutedims(cat(s01b, x[3, 2, :, :], x[4, 2, :, :], x[5, 2, :, :]; dims = 3), (3, 1, 2))
+ya =
+    permutedims(cat(s01a, x[3, 1, :, :], x[4, 1, :, :], x[5, 1, :, :]; dims = 3), (3, 1, 2))
+yb =
+    permutedims(cat(s01b, x[3, 2, :, :], x[4, 2, :, :], x[5, 2, :, :]; dims = 3), (3, 1, 2))
 mt = mass_ttest(ya, yb; paired = true)
 @test r.test === :ttest_paired && r.levels == ["a", "b"] && r.n == [4]
 @test isequal(r.stat, mt.t)
@@ -258,14 +260,15 @@ r = study_stats(st, :erp; factor = :condition, group = "c", correction = :none)
 @test r.n == [2]
 # cluster-based permutation test
 r = study_stats(st, :erp; factor = :condition, nperm = 100, rng = Random.Xoshiro(1),
-                ch_adj = trues(4, 4))
+    ch_adj = trues(4, 4))
 @test r.correction === :cluster && isequal(r.stat, mt.t)
 @test DataFrames.nrow(r.clusters) == maximum(r.cluster_id)
 @test r.mask == (.!isnan.(r.p_adj) .& (r.p_adj .< 0.05))
 # spectra in dB
 r = study_stats(st, :psd; factor = :condition, correction = :none)
 xp = 10 .* log10.(st.measures[:psd].data)
-@test r.db && r.stat[1, 3] ≈ mass_ttest(
+@test r.db &&
+      r.stat[1, 3] ≈ mass_ttest(
     [(xp[1, 1, 1, 3] + xp[2, 1, 1, 3]) / 2; xp[3:5, 1, 1, 3]],
     [(xp[1, 2, 1, 3] + xp[2, 2, 1, 3]) / 2; xp[3:5, 2, 1, 3]]; paired = true).t[]
 r = study_stats(st, :tf; condition = "a", correction = :holm)
@@ -298,7 +301,7 @@ s8 = load_study(sf)
 f_jld2 = joinpath(root, "legacy_jld2.hdf")
 NeuroAnalyzer.HDF5.h5open(f_jld2, "w") do h
     NeuroAnalyzer.HDF5.create_group(h, "_types")
-    h["single_stored_object"] = zeros(UInt8, 1)
+    return h["single_stored_object"] = zeros(UInt8, 1)
 end
 @test_throws "not supported" load_study(f_jld2)
 # measures are still up to date
@@ -311,14 +314,14 @@ s9 = load_study(sf; root = root)
 @test_throws ArgumentError load_study(joinpath(root, files[1]))
 @test_throws ArgumentError load_neuro(sf)
 
-
 @info "Test: plot_study_erp()"
 x = st.measures[:erp].data
 m_erp = st.measures[:erp]
 d_erp, i_erp = NeuroAnalyzer._study_measure_rows(st, m_erp)
 # conditions (within subjects): subject 01 = mean of its 2 sessions
 lv, S, subj = NeuroAnalyzer._study_level_erps(
-    m_erp, d_erp, i_erp, [1]; factor = :condition, levels = nothing, condition = nothing,
+    m_erp, d_erp, i_erp, [1]; factor = :condition, levels = nothing,
+    condition = nothing,
     group = nothing,
 )
 @test lv == ["a", "b"] && subj[1] == ["01", "02", "03", "04"]
@@ -344,19 +347,19 @@ g = NeuroAnalyzer._ga_band(S[1], :sd)
 # plots
 @test plot_study_erp(st; ch = "Fp1") isa GLMakie.Figure
 @test plot_study_erp(st; ch = ["Fp1", "Fp2"], factor = :group, condition = "a",
-                     subjects = true, diff = true, band = :se) isa GLMakie.Figure
+    subjects = true, diff = true, band = :se) isa GLMakie.Figure
 r = study_stats(st, :erp; factor = :condition, correction = :none)
 @test plot_study_erp(st; ch = "Cz", diff = true, stats = r, yrev = true, mono = true) isa
       GLMakie.Figure
 @test plot_study_erp(st; ch = "Cz", factor = :session, condition = "a") isa GLMakie.Figure
 @test plot_study_erp(st; ch = "Cz", factor = :group, condition = "a", band = :sd,
-                     diff = true) isa GLMakie.Figure
+    diff = true) isa GLMakie.Figure
 @test plot_study_psd(st; ch = "Cz", band = :sd, diff = true) isa GLMakie.Figure
 @test_throws ArgumentError plot_study_erp(st; ch = "X")
 @test_throws ArgumentError plot_study_erp(st; ch = "Cz", factor = :group)
 @test_throws ArgumentError plot_study_erp(st; ch = "Cz", levels = ["a", "z"])
 @test_throws ArgumentError plot_study_erp(st; ch = "Cz", factor = :group, condition = "a",
-                                          levels = ["p"], diff = true)
+    levels = ["p"], diff = true)
 @test_throws ArgumentError plot_study_erp(st; ch = "Cz", stats = (kind = :psd,))
 
 @info "Test: plot_study_psd()"
@@ -370,10 +373,10 @@ lv, S, subj = NeuroAnalyzer._study_level_erps(
 @test plot_study_psd(st; ch = "Cz") isa GLMakie.Figure
 rp = study_stats(st, :psd; factor = :condition, correction = :none)
 @test plot_study_psd(st; ch = ["Fp1", "Cz"], diff = true, stats = rp, band = :ci95,
-                     subjects = true, flim = (1, 30), frq = :log, mono = true) isa
+    subjects = true, flim = (1, 30), frq = :log, mono = true) isa
       GLMakie.Figure
 @test plot_study_psd(st; ch = "Cz", factor = :group, condition = "a", diff = true,
-                     db = false) isa GLMakie.Figure
+    db = false) isa GLMakie.Figure
 @test_throws ArgumentError plot_study_psd(st; ch = "X")
 @test_throws ArgumentError plot_study_psd(st; ch = "Cz", frq = :x)
 @test_throws ArgumentError plot_study_psd(st; ch = "Cz", flim = (30, 1))
@@ -384,9 +387,9 @@ rp = study_stats(st, :psd; factor = :condition, correction = :none)
 @test plot_study_tf(st; ch = "Cz") isa GLMakie.Figure
 rt = study_stats(st, :tf; factor = :condition, correction = :none)
 @test plot_study_tf(st; ch = ["Fp1", "Cz"], diff = true, stats = rt, bl = (0, 0.5),
-                    flim = (2, 30), tlim = (0.25, 1.75), mono = true) isa GLMakie.Figure
+    flim = (2, 30), tlim = (0.25, 1.75), mono = true) isa GLMakie.Figure
 @test plot_study_tf(st; ch = "Cz", factor = :group, condition = "a", diff = true,
-                    db = false) isa GLMakie.Figure
+    db = false) isa GLMakie.Figure
 @test_throws ArgumentError plot_study_tf(st; ch = "O1")
 @test_throws ArgumentError plot_study_tf(st; ch = "Cz", flim = (30, 2))
 @test_throws ArgumentError plot_study_tf(st; ch = "Cz", bl = (5, 6))
@@ -395,7 +398,7 @@ rt = study_stats(st, :tf; factor = :condition, correction = :none)
 
 @info "Test: cluster_summary(), plot_study_clusters()"
 rc = study_stats(st, :erp; factor = :condition, nperm = 100, rng = Random.Xoshiro(1),
-                 ch_adj = trues(4, 4))
+    ch_adj = trues(4, 4))
 @test length(rc.null) == 100 && isfinite(rc.threshold)
 cs = cluster_summary(rc)
 @test cs.id == rc.clusters.id && cs.mass ≈ rc.clusters.mass
@@ -452,10 +455,17 @@ r = study_stats(st, :erp; factor = :condition, correction = :none)
 @test_throws ArgumentError plot_study_topo(st)
 l1020 = import_locs(joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
 @test plot_study_topo(st; locs = l1020) isa GLMakie.Figure
-@test plot_study_topo(st; diff = true, stats = r, width = 0.5, lim = (0, 1), locs = l1020) isa
+@test plot_study_topo(
+    st;
+    diff = true,
+    stats = r,
+    width = 0.5,
+    lim = (0, 1),
+    locs = l1020,
+) isa
       GLMakie.Figure
 @test plot_study_topo(st; factor = :group, condition = "a", windows = [(0, 0.2), (0.5, 1)],
-                      diff = true, mono = true, locs = l1020) isa GLMakie.Figure
+    diff = true, mono = true, locs = l1020) isa GLMakie.Figure
 rp = study_stats(st, :psd; factor = :condition, correction = :none)
 @test plot_study_topo(st, :psd; windows = [(4, 8), (8, 13)], stats = rp, locs = l1020) isa
       GLMakie.Figure
@@ -467,14 +477,14 @@ rp = study_stats(st, :psd; factor = :condition, correction = :none)
 @test_throws ArgumentError plot_study_topo(st; windows = [(0, 0.2)], width = 0.1)
 @test_throws ArgumentError plot_study_topo(st; condition = "a")
 
-
 @info "Test: study_values()"
 tw = (0.2, 0.4)
 ti = (m_erp.t .>= 0.2) .& (m_erp.t .<= 0.4)
 v = study_values(st, :erp; ch = ["Fp1", "Fp2"], tlim = tw)
 @test propertynames(v) == [:subject, :group, :condition, :value, :n_points, :age]
 @test nrow(v) == 8 && v.condition == repeat(["a", "b"]; inner = 4)
-@test v.subject == repeat(["01", "02", "03", "04"], 2) && v.age == repeat([30, 40, 50, 60], 2)
+@test v.subject == repeat(["01", "02", "03", "04"], 2) &&
+      v.age == repeat([30, 40, 50, 60], 2)
 # subject 01: mean of its 2 sessions; subject 03: Fp2 is bad
 @test v.value[1] ≈ mean((x[1, 1, 1:2, ti] .+ x[2, 1, 1:2, ti]) ./ 2)
 @test v.n_points[1] == 2 * count(ti)
@@ -511,36 +521,41 @@ vc = study_values(st, :erp; stats = rc)
 @info "Test: plot_study_values(), plot_study_covariate()"
 @test plot_study_values(st, :erp; ch = "Cz", tlim = tw) isa GLMakie.Figure
 @test plot_study_values(st, :erp; stats = rc, factor = :group, condition = "a",
-                        type = :violin, mono = true) isa GLMakie.Figure
+    type = :violin, mono = true) isa GLMakie.Figure
 @test plot_study_values(st, :psd; ch = "Cz", flim = (8, 13), factor = :session,
-                        condition = "a", type = :strip) isa GLMakie.Figure
+    condition = "a", type = :strip) isa GLMakie.Figure
 @test plot_study_values(st, :tf; ch = "Cz", group = "p", lines = false,
-                        levels = ["b", "a"]) isa GLMakie.Figure
+    levels = ["b", "a"]) isa GLMakie.Figure
 @test_throws ArgumentError plot_study_values(st, :erp; type = :x)
 @test_throws ArgumentError plot_study_values(st, :erp; factor = :group)
 @test_throws ArgumentError plot_study_values(st, :erp; factor = :group, condition = "a",
-                                             group = "p")
+    group = "p")
 @test_throws ArgumentError plot_study_values(st, :erp; condition = "a")
 @test_throws ArgumentError plot_study_values(st, :erp; levels = ["z"])
 @test_throws ArgumentError plot_study_values(st, :erp; factor = :x, condition = "a")
 @test plot_study_covariate(st, :erp; covariate = :age, ch = "Cz", condition = "a") isa
       GLMakie.Figure
 @test plot_study_covariate(st, :psd; covariate = :age, flim = (8, 13), condition = "b",
-                           by = nothing, mono = true) isa GLMakie.Figure
+    by = nothing, mono = true) isa GLMakie.Figure
 @test plot_study_covariate(st, :erp; covariate = :age, stats = rc, condition = "a",
-                           group = "p") isa GLMakie.Figure
+    group = "p") isa GLMakie.Figure
 @test_throws ArgumentError plot_study_covariate(st, :erp; covariate = :age)
-@test_throws ArgumentError plot_study_covariate(st, :erp; covariate = :group, condition = "a")
+@test_throws ArgumentError plot_study_covariate(
+    st,
+    :erp;
+    covariate = :group,
+    condition = "a",
+)
 @test_throws ArgumentError plot_study_covariate(st, :erp; covariate = :x, condition = "a")
 @test_throws ArgumentError plot_study_covariate(st, :erp; covariate = :age, condition = "a",
-                                                by = :x)
-
+    by = :x)
 
 @info "Test: study_overview(), plot_study_overview()"
 ov = study_overview(st)
 @test ov.conditions == ["a", "b"] && ov.labels == ["Fp1", "Fp2", "O1", "Cz"]
 # subject 02: 1 rejected epoch of condition "a"; subject 03: Fp2 bad
-@test ov.recordings.epochs == [20, 20, 19, 20, 20] && ov.recordings.rejected == [0, 0, 1, 0, 0]
+@test ov.recordings.epochs == [20, 20, 19, 20, 20] &&
+      ov.recordings.rejected == [0, 0, 1, 0, 0]
 @test ov.recordings.n_bad == [0, 0, 0, 1, 0] && ov.recordings.bad_channels[4] == "Fp2"
 @test all(ov.recordings.ok)
 @test ov.bad == ((1:5) .== 4) .& ([1 2 3 4] .== 2)
