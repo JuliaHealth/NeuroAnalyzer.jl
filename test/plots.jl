@@ -430,6 +430,35 @@ p = plot_surface(srf; values = :vec, component = 3, clim = (-50, 50), alpha = 0.
 @test_throws ArgumentError plot_surface(srf; values = :vec, component = 4, gui = false)
 @test_throws ArgumentError plot_surface(srf; alpha = 2.0, gui = false)
 
+@info "Test: plot_volume()"
+# oblique 4D volume; synthetic segmentation (two labelled boxes) and mask on one grid
+mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-qform.nii.gz"))
+aff = [1.0 0 0 -10; 0 1 0 -10; 0 0 1 -10; 0 0 0 1]
+lab = zeros(Float32, 20, 20, 20, 1)
+lab[3:8, 3:8, 3:8, 1] .= 17
+lab[12:18, 10:15, 5:9, 1] .= 53
+seg = NeuroAnalyzer.MRI(lab, aff, :ras, Dict{Symbol, Any}(), String[])
+t1 = NeuroAnalyzer.MRI(lab .+ 10, aff, :ras, Dict{Symbol, Any}(), String[])
+@test plot_volume(mri; volume = 2, cb = true, title = "slices", gui = false) isa GLMakie.Figure
+@test plot_volume(mri; mode = :mip, axes = false, gui = false) isa GLMakie.Figure
+@test plot_volume(mri; mode = :volume, clim = (0, 100), alpha = 0.5, gui = false) isa GLMakie.Figure
+@test plot_volume(t1; mask = seg, gui = false) isa GLMakie.Figure
+@test plot_volume(t1; mode = :volume, mask = lab[:, :, :, 1] .> 0, gui = false) isa GLMakie.Figure
+@test plot_volume(seg; labels = true, gui = false) isa GLMakie.Figure
+p = plot_volume(seg; mode = :volume, labels = true, lut = Dict(17 => :gold), select = [17], gui = false)
+@test p isa GLMakie.Figure
+@test_throws ArgumentError plot_volume(mri; mode = :surface, gui = false)
+@test_throws ArgumentError plot_volume(mri; volume = 4, gui = false)
+@test_throws ArgumentError plot_volume(mri; pos = [0, 0], gui = false)
+@test_throws ArgumentError plot_volume(mri; alpha = 2.0, gui = false)
+@test_throws ArgumentError plot_volume(seg; mode = :mip, labels = true, gui = false)
+@test_throws ArgumentError plot_volume(seg; select = [17], gui = false)
+@test_throws ArgumentError plot_volume(seg; labels = true, select = [99], gui = false)
+t1h = NeuroAnalyzer.MRI(lab .+ 0.5f0, aff, :ras, Dict{Symbol, Any}(), String[])
+@test_throws ArgumentError plot_volume(t1h; labels = true, gui = false)
+@test_throws ArgumentError plot_volume(t1; mask = mri, gui = false)
+@test_throws ArgumentError plot_volume(t1; mask = falses(20, 20, 20), gui = false)
+
 @info "Test: plot_eros()"
 eros_data = eros(e10; ch = "Fp1")
 s, f, t = eros_data.s, eros_data.f, eros_data.t

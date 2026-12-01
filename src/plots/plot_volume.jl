@@ -1,0 +1,247 @@
+export plot_volume
+
+"""
+    plot_volume(mri; <keyword arguments>)
+
+Plot an MRI volume in 3D: three orthogonal slices, maximum intensity projection or volume rendering, optionally restricted to a mask (e.g. the brain) or showing a segmentation (label volume, e.g. FreeSurfer `aseg.mgz`).
+
+The volume is shown in the closest RAS orientation (voxel axes permuted and flipped, no resampling; coordinates in mm are approximate for oblique volumes). With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button), sliders to move the slices (`mode = :slices`) and keyboard shortcuts: `HOME` (default view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
+
+# Arguments
+
+- `mri::NeuroAnalyzer.MRI`: MRI volume(s)
+- `mode::Symbol=:slices`: plot type:
+    - `:slices`: sagittal, coronal and axial slices through `pos`
+    - `:mip`: maximum intensity projection (brightest voxel along each line of sight)
+    - `:volume`: volume rendering (semi-transparent; low intensities and voxels outside `mask` are transparent)
+- `volume::Int64=1`: volume to plot
+- `pos::AbstractVector{<:Real}=[0, 0, 0]`: point (x, y, z in mm, in the frame of the volume) the slices pass through (`mode = :slices`); if it is outside the volume, the centre of the volume is used
+- `mask::Union{Nothing, NeuroAnalyzer.MRI, AbstractArray{Bool, 3}}=nothing`: show only the voxels inside the mask: an `MRI` on the same voxel grid (voxels > 0, e.g. `brainmask.mgz` or a binary NIfTI mask) or a Boolean array of the size of the volume
+- `labels::Bool=false`: the volume is a segmentation: voxel values are integer labels (0: background), each label is shown in its own color (`mode = :slices` or `:volume`)
+- `lut::Union{Nothing, AbstractDict}=nothing`: colors of the labels (label => color, e.g. `17 => :gold`); labels not in `lut` get colors of a categorical color map
+- `select::Union{Nothing, AbstractVector{<:Integer}}=nothing`: labels to show; `nothing`: all labels except 0
+- `cmap::Symbol=:grays`: color map (intensities)
+- `clim::Union{Nothing, Tuple{Real, Real}}=nothing`: intensity limits; `nothing`: minimum and maximum of the (masked) volume
+- `alpha::Float64=1.0`: opacity (0.0-1.0) of the slices; density of the volume rendering
+- `cb::Bool=false`: show colorbar (intensities)
+- `axes::Bool=true`: show axes (coordinates in mm)
+- `cam::Tuple{Real, Real}=(20, 45)`: camera position as (elevation, azimuth) in degrees
+- `title::String=""`: plot title
+- `gui::Bool=true`: if `true`, keep window open and interactive
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_volume(
+    mri::NeuroAnalyzer.MRI;
+    mode::Symbol = :slices,
+    volume::Int64 = 1,
+    pos::AbstractVector{<:Real} = [0, 0, 0],
+    mask::Union{Nothing, NeuroAnalyzer.MRI, AbstractArray{Bool, 3}} = nothing,
+    labels::Bool = false,
+    lut::Union{Nothing, AbstractDict} = nothing,
+    select::Union{Nothing, AbstractVector{<:Integer}} = nothing,
+    cmap::Symbol = :grays,
+    clim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    alpha::Float64 = 1.0,
+    cb::Bool = false,
+    axes::Bool = true,
+    cam::Tuple{Real, Real} = (20, 45),
+    title::String = "",
+    gui::Bool = true,
+)::GLMakie.Figure
+    # validate
+    _check_var(mode, [:slices, :mip, :volume], "mode")
+    1 <= volume <= size(mri.data, 4) ||
+        throw(ArgumentError("volume must be in [1, $(size(mri.data, 4))]."))
+    length(pos) == 3 || throw(ArgumentError("pos must have 3 coordinates (x, y, z)."))
+    _in(alpha, (0.0, 1.0), "alpha")
+    isnothing(clim) || clim[1] < clim[2] ||
+        throw(ArgumentError("clim[1] must be < clim[2]."))
+    labels && mode === :mip &&
+        throw(ArgumentError("labels cannot be shown with mode = :mip."))
+    !labels && (!isnothing(lut) || !isnothing(select)) &&
+        throw(ArgumentError("lut and select require labels = true."))
+
+    # voxels inside the mask (orientation of the file)
+    sz3 = size(mri.data)[1:3]
+    inside = if isnothing(mask)
+        nothing
+    elseif mask isa NeuroAnalyzer.MRI
+        size(mask.data)[1:3] == sz3 && isapprox(mask.affine, mri.affine; atol = 1e-3) ||
+            throw(ArgumentError("mask must have the voxel grid (size and affine) of mri."))
+        mask.data[:, :, :, 1] .> 0
+    else
+        size(mask) == sz3 ||
+            throw(ArgumentError("mask must have the size of the volume $(sz3)."))
+        BitArray(mask)
+    end
+    !isnothing(inside) && !any(inside) && throw(ArgumentError("mask contains no voxels."))
+
+    # reorient the volume and the mask to the closest RAS orientation
+    vox = mri.data[:, :, :, volume]
+    tmp(d) = NeuroAnalyzer.MRI(
+        reshape(Float32.(d), sz3..., 1), mri.affine, mri.frame, Dict{Symbol, Any}(), String[]
+    )
+    v, a = _mri_ras(tmp(vox), 1)
+    m = isnothing(inside) ? nothing : _mri_ras(tmp(inside), 1)[1] .> 0
+    # data and colors
+    if labels
+        lv = round.(Int64, v)
+        all(lv .== v) || throw(ArgumentError("labels = true requires integer voxel values."))
+        isnothing(m) || (lv[.!m] .= 0)
+        lbl = sort(setdiff(unique(lv), 0))
+        isnothing(select) || (lbl = intersect(lbl, select))
+        isempty(lbl) && throw(ArgumentError("no labels to show."))
+        length(lbl) <= 255 || throw(ArgumentError("at most 255 labels can be shown."))
+        # label → color index 2…K+1, everything else → 1 (transparent)
+        idx = Dict(l => i + 1 for (i, l) in enumerate(lbl))
+        vi = Float32[get(idx, l, 1) for l in lv]
+        pal = GLMakie.to_colormap(:tab20)
+        cols = [
+            GLMakie.RGBAf(GLMakie.to_color(haskey(something(lut, Dict()), l) ? lut[l] :
+                pal[mod1(i, length(pal))]), alpha) for (i, l) in enumerate(lbl)
+        ]
+        colors = [GLMakie.RGBAf(0, 0, 0, 0); cols]
+    else
+        vals = isnothing(m) ? v : v[m]
+        clim = isnothing(clim) ? extrema(vals) : clim
+        clim[1] < clim[2] || (clim = (clim[1], clim[1] + 1))
+    end
+
+    # crop to the shown voxels (mask, selected labels) with a margin of 2 voxels
+    shown = labels ? vi .> 1 : m
+    if !isnothing(shown)
+        ci = findall(shown)
+        lo = max.(Tuple(minimum(ci)) .- 2, 1)
+        hi = min.(Tuple(maximum(ci)) .+ 2, size(v))
+        r = ntuple(d -> lo[d]:hi[d], 3)
+        v = v[r...]
+        isnothing(m) || (m = m[r...])
+        labels && (vi = vi[r...])
+        a = copy(a)
+        a[1:3, 4] .+= a[1:3, 1:3] * collect(lo .- 1)
+    end
+    sz = size(v)
+    # voxel centres (slices) and edges (volume rendering) in mm along the display axes
+    ctr = [a[d, 4] .+ a[d, d] .* (0:(sz[d] - 1)) for d = 1:3]
+    edg = [(ctr[d][1] - a[d, d] / 2, ctr[d][end] + a[d, d] / 2) for d = 1:3]
+
+    # prepare plot
+    GLMakie.activate!(; title = "plot_volume()")
+    dark = mode !== :slices
+    fig = GLMakie.Figure(; size = (900, 900), backgroundcolor = dark ? :black : :white)
+    ax = GLMakie.Axis3(
+        fig[1, 1];
+        xlabel = "x [mm] (L → R)",
+        ylabel = "y [mm] (P → A)",
+        zlabel = "z [mm] (I → S)",
+        title = title,
+        aspect = :data,
+        elevation = deg2rad(cam[1]),
+        azimuth = deg2rad(cam[2]),
+        titlecolor = dark ? :white : :black,
+    )
+    if axes && dark
+        for d in (:x, :y, :z)
+            for p in (:labelcolor, :ticklabelcolor, :spinecolor_1, :spinecolor_2, :spinecolor_3)
+                hasproperty(ax, Symbol(d, p)) && setproperty!(ax, Symbol(d, p), :white)
+            end
+        end
+    end
+    axes || GLMakie.hidedecorations!(ax)
+    axes || GLMakie.hidespines!(ax)
+
+    p = nothing
+    if mode === :slices
+        # slice indices (1-based) of pos; outside the volume: centre
+        si = round.(Int, (inv(a) * [Float64.(pos); 1])[1:3]) .+ 1
+        if !all(1 .<= si .<= sz)
+            _info("pos is outside the volume, the centre of the volume is used")
+            si = (sz .+ 1) .÷ 2
+        end
+        if labels
+            p = GLMakie.volumeslices!(
+                ax, ctr..., vi;
+                colormap = GLMakie.cgrad(colors, length(colors); categorical = true),
+                colorrange = (0.5, length(colors) + 0.5),
+                interpolate = false,
+                bbox_visible = false,
+            )
+        else
+            vs = copy(v)
+            isnothing(m) || (vs[.!m] .= NaN32)
+            p = GLMakie.volumeslices!(
+                ax, ctr..., vs;
+                colormap = cmap,
+                colorrange = clim,
+                alpha = alpha,
+                nan_color = :transparent,
+                bbox_visible = false,
+            )
+        end
+        p.yz_index[] = si[1]
+        p.xz_index[] = si[2]
+        p.xy_index[] = si[3]
+        if gui
+            sg = GLMakie.SliderGrid(
+                fig[2, 1],
+                (label = "x [mm]", range = 1:sz[1], startvalue = si[1],
+                 format = i -> string(round(ctr[1][i]; digits = 1))),
+                (label = "y [mm]", range = 1:sz[2], startvalue = si[2],
+                 format = i -> string(round(ctr[2][i]; digits = 1))),
+                (label = "z [mm]", range = 1:sz[3], startvalue = si[3],
+                 format = i -> string(round(ctr[3][i]; digits = 1))),
+            )
+            on(i -> (p.yz_index[] = i), sg.sliders[1].value)
+            on(i -> (p.xz_index[] = i), sg.sliders[2].value)
+            on(i -> (p.xy_index[] = i), sg.sliders[3].value)
+        end
+    elseif labels
+        p = GLMakie.volume!(
+            ax, edg..., vi;
+            algorithm = :indexedabsorption,
+            colormap = colors,
+            interpolate = false,
+            absorption = 20 * alpha,
+        )
+    else
+        vv = copy(v)
+        isnothing(m) || (vv[.!m] .= clim[1])
+        if mode === :mip
+            p = GLMakie.volume!(
+                ax, edg..., vv;
+                algorithm = :mip,
+                colormap = cmap,
+                colorrange = clim,
+            )
+        else
+            # density increases with the intensity: background (low intensities) is transparent
+            cm = GLMakie.to_colormap(cmap)
+            cm = [GLMakie.RGBAf(GLMakie.RGBf(c), alpha * (i - 1) / (length(cm) - 1))
+                  for (i, c) in enumerate(cm)]
+            p = GLMakie.volume!(
+                ax, edg..., vv;
+                algorithm = :absorption,
+                colormap = cm,
+                colorrange = clim,
+                absorption = 12.0,
+            )
+        end
+    end
+    if cb && !labels
+        GLMakie.Colorbar(
+            fig[1, 2];
+            colormap = cmap,
+            limits = clim,
+            labelsize = 16,
+            ticklabelcolor = dark ? :white : :black,
+        )
+    end
+
+    _view_keys!(fig, ax)
+    gui && wait(display(fig))
+
+    return fig
+end
