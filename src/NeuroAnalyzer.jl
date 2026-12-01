@@ -333,6 +333,107 @@ DIPOLE(pos::NTuple{3, Real}, q::NTuple{3, Real}) = DIPOLE(
     1.0,
 )
 
+# coordinate frames of MRI volumes and surfaces: scanner RAS, FreeSurfer surface RAS
+# (tkregister), MNI space, EEG/MEG head frame, unknown
+const _MRI_FRAMES = (:ras, :tkr, :mni, :head, :unknown)
+
+# 4×4 affine transform: real, finite, last row [0 0 0 1]
+function _check_affine(a::AbstractMatrix)::Nothing
+    size(a) == (4, 4) || throw(ArgumentError("affine must be a 4×4 matrix."))
+    all(isfinite, a) || throw(ArgumentError("affine must be finite."))
+    a[4, :] == [0, 0, 0, 1] || throw(ArgumentError("The last row of affine must be [0 0 0 1]."))
+    return nothing
+end
+
+# MRI volume(s): voxel data in the orientation of the file (not resampled); the affine
+# maps 0-based voxel indices (i, j, k) to coordinates in mm in `frame`, as in NIfTI and
+# MGH files: [x, y, z, 1] = affine * [i, j, k, 1]; Julia index data[i + 1, j + 1, k + 1, v]
+mutable struct MRI
+    data::Array{Float32, 4}         # voxels: x × y × z × volumes (1 volume for anatomical images)
+    affine::Matrix{Float64}         # 4×4: 0-based voxel indices → mm in `frame`
+    frame::Symbol                   # coordinate frame, one of _MRI_FRAMES
+    header::Dict{Symbol, Any}       # file name, modality, original header fields
+    history::Vector{String}
+    function MRI(
+        data::Array{Float32, 4},
+        affine::Matrix{Float64},
+        frame::Symbol,
+        header::Dict{Symbol, Any},
+        history::Vector{String},
+    )
+        all(>(0), size(data)) || throw(ArgumentError("data must not be empty."))
+        _check_affine(affine)
+        abs(LinearAlgebra.det(affine[1:3, 1:3])) > 0 ||
+            throw(ArgumentError("affine must be invertible."))
+        frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
+        return new(data, affine, frame, header, history)
+    end
+end
+
+# volume(s) with an affine (default: 1 mm isotropic voxels, origin at the first voxel);
+# 3D data are one volume
+MRI(
+    data::AbstractArray{<:Real, 4};
+    affine::AbstractMatrix{<:Real} = Matrix{Float64}(LinearAlgebra.I, 4, 4),
+    frame::Symbol = :unknown,
+    header::Dict{Symbol, Any} = Dict{Symbol, Any}(),
+) = MRI(Array{Float32, 4}(data), Matrix{Float64}(affine), frame, header, String[])
+MRI(data::AbstractArray{<:Real, 3}; kwargs...) =
+    MRI(reshape(data, size(data)..., 1); kwargs...)
+
+# triangulated surface: vertex coordinates in mm in `frame` and triangles (1-based
+# vertex indices, counter-clockwise seen from outside: normals point outwards); values
+# defined at the vertices (e.g. curvature, thickness, source estimates, electric field)
+mutable struct SURFACE
+    vertices::Matrix{Float64}       # vertices × 3 (x, y, z)
+    faces::Matrix{Int64}            # triangles × 3 (vertex indices)
+    values::Dict{Symbol, Matrix{Float64}}  # per-vertex data: vertices × components (e.g. :magnE n × 1, :E n × 3)
+    frame::Symbol                   # coordinate frame, one of _MRI_FRAMES
+    header::Dict{Symbol, Any}       # file name, surface type (e.g. pial, scalp), original fields
+    history::Vector{String}
+    function SURFACE(
+        vertices::Matrix{Float64},
+        faces::Matrix{Int64},
+        values::Dict{Symbol, Matrix{Float64}},
+        frame::Symbol,
+        header::Dict{Symbol, Any},
+        history::Vector{String},
+    )
+        size(vertices, 2) == 3 || throw(ArgumentError("vertices must have 3 columns."))
+        size(faces, 2) == 3 || throw(ArgumentError("faces must have 3 columns."))
+        all(isfinite, vertices) || throw(ArgumentError("vertices must be finite."))
+        all(f -> 1 <= f <= size(vertices, 1), faces) ||
+            throw(ArgumentError("faces must be in [1, $(size(vertices, 1))]."))
+        for (k, v) in values
+            size(v, 1) == size(vertices, 1) && size(v, 2) >= 1 || throw(
+                ArgumentError(
+                    "values[:$k] must have $(size(vertices, 1)) rows (one per vertex) and ≥ 1 column.",
+                ),
+            )
+        end
+        frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
+        return new(vertices, faces, values, frame, header, history)
+    end
+end
+
+# surface with optional per-vertex values (a vector is one component: n × 1)
+SURFACE(
+    vertices::AbstractMatrix{<:Real},
+    faces::AbstractMatrix{<:Integer};
+    values::AbstractDict{Symbol} = Dict{Symbol, Matrix{Float64}}(),
+    frame::Symbol = :unknown,
+    header::Dict{Symbol, Any} = Dict{Symbol, Any}(),
+) = SURFACE(
+    Matrix{Float64}(vertices),
+    Matrix{Int64}(faces),
+    Dict{Symbol, Matrix{Float64}}(
+        k => Matrix{Float64}(v isa AbstractVector ? reshape(v, :, 1) : v) for (k, v) in values
+    ),
+    frame,
+    header,
+    String[],
+)
+
 # ------------------------------------------------------------------------------
 
 # load NA functions
@@ -409,6 +510,7 @@ include("utils/vector.jl")
 include("utils/view_header.jl")
 include("utils/wavelets.jl")
 include("utils/fwhm.jl")
+include("utils/mri.jl")
 include("utils/mri_coordinates.jl")
 
 # io

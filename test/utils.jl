@@ -800,4 +800,49 @@ f = cwtfrq(e10)
 @test tal2mni(mni2tal([10.0, -20.0, 30.0])) ≈ [10.0, -20.0, 30.0] atol = 1e-6
 @test tal2mni(mni2tal([10.0, 20.0, -30.0])) ≈ [10.0, 20.0, -30.0] atol = 1e-6
 
+@info "Test: MRI / SURFACE structures"
+# 3D data: one volume; default affine: 1 mm voxels, unknown frame
+mri = NeuroAnalyzer.MRI(rand(4, 5, 6))
+@test size(mri.data) == (4, 5, 6, 1) && eltype(mri.data) == Float32
+@test mri.frame === :unknown && voxel_size(mri) == [1.0, 1.0, 1.0] && isempty(mri.history)
+aff_mri = [0 0 -2.0 90; 1.5 0 0 -126; 0 1.5 0 -72; 0 0 0 1]
+mri = NeuroAnalyzer.MRI(
+    rand(Int16, 4, 5, 6, 2);
+    affine = aff_mri,
+    frame = :ras,
+    header = Dict{Symbol, Any}(:file_name => "t1.nii"),
+)
+@test size(mri.data) == (4, 5, 6, 2) && voxel_size(mri) ≈ [1.5, 1.5, 2.0]
+@test occursin("4 × 5 × 6 voxels, 2 volumes", repr(MIME("text/plain"), mri))
+@test occursin("t1.nii", repr(MIME("text/plain"), mri))
+@test repr(mri) == "MRI(4 × 5 × 6 × 2, ras)"
+@test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); frame = :xyz)
+@test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); affine = zeros(4, 4))
+@test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); affine = [zeros(3, 4); 0 0 0 1])
+@test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); affine = rand(3, 3))
+@test_throws ArgumentError NeuroAnalyzer.MRI(rand(0, 5, 6))
+# tetrahedron
+v_srf = [0.0 0 0; 1 0 0; 0 1 0; 0 0 1]
+f_srf = [1 3 2; 1 2 4; 1 4 3; 2 3 4]
+srf = NeuroAnalyzer.SURFACE(v_srf, f_srf; frame = :tkr)
+@test size(srf.vertices) == (4, 3) && size(srf.faces) == (4, 3) && srf.frame === :tkr
+@test repr(srf) == "SURFACE(4 vertices, 4 triangles, tkr)"
+@test occursin("vertices: 4, triangles: 4", repr(MIME("text/plain"), srf))
+@test isempty(srf.values) && occursin("values: none", repr(MIME("text/plain"), srf))
+# per-vertex values: a vector is one component
+srf = NeuroAnalyzer.SURFACE(
+    v_srf,
+    f_srf;
+    values = Dict(:magnE => [1.0, 2, 3, 4], :E => rand(4, 3)),
+)
+@test size(srf.values[:magnE]) == (4, 1) && size(srf.values[:E]) == (4, 3)
+@test occursin("values: E (3 components), magnE (1 component)", repr(MIME("text/plain"), srf))
+@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, f_srf; values = Dict(:x => rand(3)))
+@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, f_srf; values = Dict(:x => rand(4, 0)))
+@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, [1 2 5])
+@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, [1 2])
+@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf[:, 1:2], f_srf)
+@test_throws ArgumentError NeuroAnalyzer.SURFACE([v_srf; NaN 0 0], f_srf)
+@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, f_srf; frame = :xyz)
+
 true
