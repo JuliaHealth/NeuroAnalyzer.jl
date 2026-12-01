@@ -686,6 +686,7 @@ pv, sd, phd, s1p, s2p = plv(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1
 # rows follow the pairs in the order given (ch1[i] with ch2[i]), not the object order
 for (f, get) in ((plv, x -> x.pv), (pli, x -> x.pv), (corr, identity), (cosim, identity),
     (aecor, identity), (NeuroAnalyzer.coherence, x -> x.msc))
+    local rp, rp1, rp2
     rp = get(f(e10, e10; ch1 = ["O1", "F3"], ch2 = ["O2", "F4"], ep1 = 1:2, ep2 = 1:2))
     rp1 = get(f(e10, e10; ch1 = "O1", ch2 = "O2", ep1 = 1:2, ep2 = 1:2))
     rp2 = get(f(e10, e10; ch1 = "F3", ch2 = "F4", ep1 = 1:2, ep2 = 1:2))
@@ -2172,6 +2173,7 @@ add_marker!(e_bd; type = "boundary", start = 10, value = "")
 x_gs = e_gs.data[1, :, 1]
 pw = Vector{Float64}[]
 for r in sp_gs
+    local y, pg
     y = x_gs[r] .- mean(x_gs[r])
     for i = 1:fs_gs:(length(r) - fs_gs + 1)
         pg = DSP.periodogram(y[i:(i + fs_gs - 1)]; fs = fs_gs, window = hanning)
@@ -2183,6 +2185,7 @@ p = psd(e_gs; ch = "Fp1", exclude_bad_segments = true, woverlap = 0)
 # the artifact inside the bad segment does not change the results
 kw = (; exclude_bad_segments = true)
 for m in (:welch, :stft, :fft, :mt, :mw, :gh)
+    local a, pa
     a = psd(e_gs; ch = "all", method = m, kw...).p
     @test a ≈ psd(e_art; ch = "all", method = m, kw...).p
     pa = psd(e_art; ch = "all", method = m).p

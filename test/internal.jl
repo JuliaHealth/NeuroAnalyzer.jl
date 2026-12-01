@@ -595,6 +595,7 @@ sel = [3, 1]
 @test NeuroAnalyzer._fmem() > 0
 # sample blocks: contiguous, covering 1:n exactly once; ≥ min_len samples per block
 for (n, ep_n) in ((100_000, 1), (100_000, 64), (1_000, 1), (1, 1))
+    local b
     b = NeuroAnalyzer._sample_blocks(n, ep_n)
     @test reduce(vcat, collect.(b)) == collect(1:n)
     @test length(b) <= max(1, cld(Threads.nthreads(), ep_n))

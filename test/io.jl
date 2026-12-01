@@ -149,18 +149,18 @@ s_am = randn(rng_am, 4, 4)
 w_am = cat(randn(rng_am, 4, 4), randn(rng_am, 4, 4); dims = 3)
 d_am = amica_out(joinpath(tmp, "amicaout"), w_am, s_am, [0.6, 0.4])
 for m = 1:2
-    a = import_amica(e_am; ch = "all", path = d_am, model = m)
-    @test size(a.ic) == (4, size(x_am, 2)) && size(a.ic_mw) == (4, 4)
-    @test issorted(a.ic_var; rev = true)
+    a_am = import_amica(e_am; ch = "all", path = d_am, model = m)
+    @test size(a_am.ic) == (4, size(x_am, 2)) && size(a_am.ic_mw) == (4, 4)
+    @test issorted(a_am.ic_var; rev = true)
     # the components are those of model m (in VAF order) and reconstruct the data
     ic_ref = w_am[:, :, m] * s_am * (x_am .- mn_am)
-    @test all(any(isapprox(a.ic[i, :], ic_ref[j, :]) for j = 1:4) for i = 1:4)
-    @test a.ic_mw * a.ic ≈ x_am .- mn_am
+    @test all(any(isapprox(a_am.ic[i, :], ic_ref[j, :]) for j = 1:4) for i = 1:4)
+    @test a_am.ic_mw * a_am.ic ≈ x_am .- mn_am
 end
 # PCA reduction: 3 components of 4 channels
 d_am3 = amica_out(joinpath(tmp, "amicaout3"), randn(rng_am, 3, 3), s_am, [1.0])
-a = import_amica(e_am; ch = "all", path = d_am3)
-@test size(a.ic) == (3, size(x_am, 2)) && size(a.ic_mw) == (4, 3)
+a_am3 = import_amica(e_am; ch = "all", path = d_am3)
+@test size(a_am3.ic) == (3, size(x_am, 2)) && size(a_am3.ic_mw) == (4, 3)
 @test_throws ArgumentError import_amica(e_am; ch = "all", path = d_am, model = 3)
 @test_throws ArgumentError import_amica(e_am; ch = ["Fp1", "Fp2"], path = d_am)
 @test_throws ArgumentError import_amica(
@@ -567,6 +567,7 @@ ref = import_edf(dtee_base * ".edf")
 )
 # the EDF export places the events 0.151 s later (start time truncated to whole seconds)
 for row in eachrow(ref.markers)
+    local idx
     ev_lbl = replace(row[:value], "@value:+" => " ", "@value:-" => " ")
     idx = findall(==(ev_lbl), eeg.markers[!, :value])
     isempty(idx) && continue
@@ -860,6 +861,7 @@ for (f, fn, nr) in (("locs.elc", import_locs_elc, 68), ("locs.sfp", import_locs_
     ("locs.geo", import_locs_geo, 80),
     ("locs.mat", import_locs_mat, 63), ("locs.dat", import_locs_dat, 120),
     ("locs.asc", import_locs_asc, 128))
+    local lf
     lf = fn(joinpath(testfiles_path, "locs", f))
     @test lf isa DataFrame
     @test nrow(lf) == nr
@@ -913,6 +915,7 @@ u = NeuroAnalyzer._locs_unit(eeg.locs)
 @info "Test: export_locs()"
 @test_throws ArgumentError export_locs(eeg; file_name = joinpath(tmp, "locs_out.sfp"))
 for ext in ("ced", "locs", "tsv", "csv")
+    local f
     f = joinpath(tmp, "locs_out.$ext")
     export_locs(eeg; file_name = f)
     @test isfile(f)
@@ -1237,7 +1240,7 @@ e_ed.data[5, :, :] .= 3.0   # constant channel
 n_ed = signal_len(e_ed)
 for (ext, exp_f, imp_f, steps) in ((".edf", export_edf, import_edf, 65535),
     (".bdf", export_bdf, import_bdf, 16777215))
-    local f, b, err, mb, me
+    local f, b, err, mb, me, rng
     f = joinpath(tmp, "edf_test" * ext)
     exp_f(e_ed; file_name = f)
     b = imp_f(f)

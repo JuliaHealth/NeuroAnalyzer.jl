@@ -273,7 +273,7 @@ for (f, f!, kw) in ((locs_flipx, locs_flipx!, ()), (locs_flipy, locs_flipy!, ())
     (locs_cart2sph, locs_cart2sph!, ()), (locs_cart2pol, locs_cart2pol!, ()),
     (locs_sph2cart, locs_sph2cart!, ()), (locs_sph2pol, locs_sph2pol!, ()),
     (locs_generate, locs_generate!, ()))
-    l1 = f(locs; kw...)
+    local l1 = f(locs; kw...)
     local l2 = deepcopy(locs)
     f!(l2; kw...)
     @test Matrix(l2[!, 2:end]) ≈ Matrix(l1[!, 2:end])

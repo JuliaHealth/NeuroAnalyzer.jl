@@ -708,7 +708,6 @@ function __init__()
     # load preferences
     global progress_bar = @load_preference("progress_bar", true)
     global verbose = @load_preference("verbose", true)
-    # "exclude_bads": name of the preference before v0.26.12
     global exclude_bad_channels =
         @load_preference("exclude_bad_channels", @load_preference("exclude_bads", false))
     global exclude_bad_segments = @load_preference("exclude_bad_segments", false)

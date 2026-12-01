@@ -1698,6 +1698,7 @@ designs = Dict(
 for p in (:butterworth, :chebyshev1, :chebyshev2, :elliptic, :fir, :firls, :remez),
     (ft, (c, keep, stop)) in designs
 
+    local kw, lo
     kw =
         p in (:butterworth, :chebyshev1, :chebyshev2, :elliptic) ?
         (order = 6, rp = 0.5, rs = 40) :
@@ -2192,6 +2193,7 @@ for (f, f!, o, kw) in (
     (sort_epochs, sort_epochs!, erp, (s = collect(nepochs(erp):-1:2),)),
     (intensity2od, intensity2od!, nirs, ()),
 )
+    local o2
     o2 = deepcopy(o)
     f!(o2; kw...)
     @test cmpdata(o2, f(o; kw...))
