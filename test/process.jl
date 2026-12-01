@@ -1288,6 +1288,59 @@ ica_data = ica_decompose(e_rk; ch = "all", method = :infomax, iter = 10)
 @test size(ica_data.ic, 1) == 2
 @test_throws ArgumentError ica_decompose(eeg; ch = "all", n = 5, method = :x)
 
+@info "Test: ica_find_artifacts()"
+# synthetic components: IC 3 follows EOG1, IC 6 follows the ECG (with a little noise), the others are noise
+e_fa = crop(eeg; seg = (10, 70))
+rng_fa = NeuroAnalyzer.Random.MersenneTwister(1)
+ic_fa = randn(rng_fa, 12, epoch_len(e_fa))
+eog_fa = e_fa.data[get_channel(e_fa; ch = "EOG1")[1], :, 1]
+ecg_fa = e_fa.data[get_channel(e_fa; ch = "ECG")[1], :, 1]
+ic_fa[3, :] = eog_fa ./ NeuroAnalyzer.Statistics.std(eog_fa) .+ 0.05 .* ic_fa[3, :]
+ic_fa[6, :] = ecg_fa ./ NeuroAnalyzer.Statistics.std(ecg_fa) .+ 0.05 .* ic_fa[6, :]
+a_fa = ica_find_artifacts(e_fa; ic = ic_fa, eog = "EOG1", ecg = "ECG")
+@test a_fa.ic_idx == [3, 6] && a_fa.eog == [3] && a_fa.ecg == [6]
+@test size(a_fa.r_eog) == (12, 1) && size(a_fa.r_ecg) == (12, 1)
+@test a_fa.r_eog[3, 1] > 0.8 && a_fa.r_ecg[6, 1] > 0.8
+# reference channels by channel type (EOG1, EOG2, ECG)
+a_fa = ica_find_artifacts(e_fa; ic = ic_fa)
+@test size(a_fa.r_eog) == (12, 2) && 3 in a_fa.eog && a_fa.ecg == [6]
+# EOG only; absolute threshold only; the sign of a component is arbitrary
+ic_fa[3, :] .*= -1
+a_fa = ica_find_artifacts(e_fa; ic = ic_fa, eog = "EOG1", z = nothing, r = 0.5)
+@test a_fa.ic_idx == [3] && a_fa.r_eog[3, 1] < -0.8 && size(a_fa.r_ecg) == (12, 0)
+# no artifact components
+@test isempty(
+    ica_find_artifacts(
+        e_fa;
+        ic = randn(rng_fa, 12, epoch_len(e_fa)),
+        eog = "EOG1",
+        ecg = "ECG",
+    ).ic_idx,
+)
+# bad segments are not used
+e_fa2 = add_marker(e_fa; type = "BAD", start = 5.0, len = 20.0, value = "bad")
+@test ica_find_artifacts(e_fa2; ic = ic_fa, eog = "EOG1", exclude_bad_segments = true).r_eog !=
+      ica_find_artifacts(e_fa; ic = ic_fa, eog = "EOG1", exclude_bad_segments = true).r_eog
+@test ica_find_artifacts(e_fa2; ic = ic_fa, eog = "EOG1", exclude_bad_segments = false).r_eog ==
+      ica_find_artifacts(e_fa; ic = ic_fa, eog = "EOG1").r_eog
+# adaptive z-score: the second outlier is found after the first one is excluded
+@test NeuroAnalyzer._z_outliers([1.0; zeros(11)], 3) == [1]
+@test NeuroAnalyzer._z_outliers([1.0; 0.9; zeros(20)], 3) == [1, 2]
+@test NeuroAnalyzer._z_outliers([1.0; 0.9; zeros(20)], 3; max_iter = 1) == [1]
+@test isempty(NeuroAnalyzer._z_outliers(zeros(5), 3))
+@test_throws ArgumentError ica_find_artifacts(e_fa; ic = ic_fa[:, 1:100], eog = "EOG1")
+@test_throws ArgumentError ica_find_artifacts(e_fa; ic = ic_fa, eog = "EOG1", z = nothing)
+@test_throws ArgumentError ica_find_artifacts(e_fa; ic = ic_fa, eog = "EOG1", r = 1.5)
+@test_throws ArgumentError ica_find_artifacts(e_fa; ic = ic_fa, eog = "XX")
+@test_throws ArgumentError ica_find_artifacts(
+    e_fa;
+    ic = ic_fa,
+    eog = "EOG1",
+    eog_flim = (10, 1),
+)
+@test_throws ArgumentError ica_find_artifacts(keep_channel(e_fa; ch = "eeg"); ic = ic_fa)
+@test_throws ArgumentError ica_find_artifacts(e10; ic = ic_fa, eog = "EOG1")
+
 @info "Test: ica_decompose(method = :amica)"
 @test_throws ArgumentError ica_decompose(
     e_rk;

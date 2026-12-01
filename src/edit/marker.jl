@@ -293,7 +293,7 @@ Changes (at least one must be given):
 - `start::Union{Nothing, Real}=nothing`: new start time in seconds (one marker only)
 - `len::Union{Nothing, Real}=nothing`: new duration in seconds
 - `ch::Union{Nothing, String, Vector{String}}=nothing`: new channel label(s); `""` (or `String[]`) means all channels
-- `shift::Union{Nothing, Real}=nothing`: delay in seconds added to the start times (positive: markers are moved later), e.g. to correct the latency of a trigger measured with a photodiode; markers moved outside the signal are deleted (with a warning), markers ending after the signal end are shortened
+- `shift::Union{Nothing, Real, AbstractDict}=nothing`: delay in seconds added to the start times (positive: markers are moved later), e.g. to correct the trigger-to-stimulus lag of the monitor or audio measured with a photodiode or microphone; one delay for all edited markers, or a dictionary of marker value => delay (e.g. different delays of visual and auditory stimuli; values are looked up before `new_value` is applied, markers with values not in the dictionary are not shifted); markers moved outside the signal are deleted (with a warning), markers ending after the signal end are shortened
 
 # Returns
 
@@ -306,6 +306,7 @@ edit_marker(obj; n = 2, start = 45, len = 0.5)         # one marker
 edit_marker(obj; value = ["11", "12"], new_value = "target")    # merge values
 edit_marker(obj; new_value = Dict("1" => "std", "2" => "dev"))  # rename values
 edit_marker(obj; type = "stim", shift = 0.023)          # latency correction
+edit_marker(obj; shift = Dict("vis" => 0.023, "aud" => 0.008))  # latency per value
 ```
 """
 function edit_marker(
@@ -318,7 +319,7 @@ function edit_marker(
     start::Union{Nothing, Real} = nothing,
     len::Union{Nothing, Real} = nothing,
     ch::Union{Nothing, String, Vector{String}} = nothing,
-    shift::Union{Nothing, Real} = nothing,
+    shift::Union{Nothing, Real, AbstractDict} = nothing,
 )::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
     edit_marker!(
@@ -359,7 +360,7 @@ Changes (at least one must be given):
 - `start::Union{Nothing, Real}=nothing`: new start time in seconds (one marker only)
 - `len::Union{Nothing, Real}=nothing`: new duration in seconds
 - `ch::Union{Nothing, String, Vector{String}}=nothing`: new channel label(s); `""` (or `String[]`) means all channels
-- `shift::Union{Nothing, Real}=nothing`: delay in seconds added to the start times (positive: markers are moved later), e.g. to correct the latency of a trigger measured with a photodiode; markers moved outside the signal are deleted (with a warning), markers ending after the signal end are shortened
+- `shift::Union{Nothing, Real, AbstractDict}=nothing`: delay in seconds added to the start times (positive: markers are moved later), e.g. to correct the trigger-to-stimulus lag of the monitor or audio measured with a photodiode or microphone; one delay for all edited markers, or a dictionary of marker value => delay (e.g. different delays of visual and auditory stimuli; values are looked up before `new_value` is applied, markers with values not in the dictionary are not shifted); markers moved outside the signal are deleted (with a warning), markers ending after the signal end are shortened
 
 # Returns
 
@@ -372,6 +373,7 @@ edit_marker(obj; n = 2, start = 45, len = 0.5)         # one marker
 edit_marker(obj; value = ["11", "12"], new_value = "target")    # merge values
 edit_marker(obj; new_value = Dict("1" => "std", "2" => "dev"))  # rename values
 edit_marker(obj; type = "stim", shift = 0.023)          # latency correction
+edit_marker(obj; shift = Dict("vis" => 0.023, "aud" => 0.008))  # latency per value
 ```
 """
 function edit_marker!(
@@ -384,7 +386,7 @@ function edit_marker!(
     start::Union{Nothing, Real} = nothing,
     len::Union{Nothing, Real} = nothing,
     ch::Union{Nothing, String, Vector{String}} = nothing,
-    shift::Union{Nothing, Real} = nothing,
+    shift::Union{Nothing, Real, AbstractDict} = nothing,
 )::Nothing
     # validate
     _has_markers(obj) || throw(ArgumentError("OBJ has no markers."))
@@ -395,7 +397,13 @@ function edit_marker!(
     )
     isnothing(start) || isnothing(shift) ||
         throw(ArgumentError("start and shift cannot be used together."))
-    isnothing(shift) || isfinite(shift) || throw(ArgumentError("shift must be finite."))
+    if shift isa AbstractDict
+        isempty(shift) && throw(ArgumentError("shift dictionary must not be empty."))
+        all(v -> v isa Real && isfinite(v), values(shift)) ||
+            throw(ArgumentError("shift dictionary values must be finite numbers."))
+    else
+        isnothing(shift) || isfinite(shift) || throw(ArgumentError("shift must be finite."))
+    end
     t_end = obj.time_pts[end]
     isnothing(start) || 0 <= start <= t_end ||
         throw(ArgumentError("start must be in [0, $t_end]."))
@@ -423,6 +431,16 @@ function edit_marker!(
         return nothing
     end
 
+    # delays: one for all markers or per value (looked up before the values are changed)
+    if shift isa AbstractDict
+        ds = Dict{String, Float64}(string(k) => Float64(v) for (k, v) in shift)
+        dly = [get(ds, string(m[i, :value]), 0.0) for i in idx]
+        any(i -> haskey(ds, string(m[i, :value])), idx) ||
+            _warn("No edited marker has a value in the shift dictionary; no markers shifted.")
+    elseif !isnothing(shift)
+        dly = fill(Float64(shift), length(idx))
+    end
+
     # values: one new value (merging) or old => new values
     if new_value isa AbstractDict
         d = Dict{String, String}(string(k) => string(v) for (k, v) in new_value)
@@ -444,7 +462,7 @@ function edit_marker!(
 
     # shift: markers outside the signal are deleted, markers past the end shortened
     if !isnothing(shift)
-        m[idx, :start] .+= shift
+        m[idx, :start] .+= dly
         out = Base.filter(i -> m[i, :start] < 0 || m[i, :start] > t_end, idx)
         for i in setdiff(idx, out)
             m[i, :start] + m[i, :length] > t_end && (m[i, :length] = t_end - m[i, :start])

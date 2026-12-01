@@ -889,6 +889,19 @@ e_tmp2 = edit_marker(e_tmp; n = 3, shift = e_tmp.time_pts[end] - 12.6)
       "edit_marker(obj; n=3, value=nothing, type=nothing, " *
       "new_value=nothing, new_type=nothing, start=nothing, len=nothing, ch=nothing, " *
       "shift=$(e_tmp.time_pts[end] - 12.6))"
+# per-value delays: values not in the dictionary are not shifted; looked up before renaming
+@test edit_marker(e_tmp; shift = Dict("x" => 0.5, "y" => -0.5)).markers[!, :start] ==
+      [1.5, 5.0, 12.0]
+e_tmp2 = edit_marker(e_tmp; new_value = Dict("x" => "t"), shift = Dict("x" => 4.5))
+@test e_tmp2.markers[!, :value] == ["z", "t", "y"]
+@test e_tmp2.markers[!, :start] == [5.0, 5.5, 12.5]
+@test edit_marker(e_tmp; type = "a", shift = Dict("x" => 1, "z" => 1)).markers[!, :start] ==
+      [2.0, 5.0, 12.5]
+@test edit_marker(e_tmp; shift = Dict("x" => -2)).markers[!, :value] == ["z", "y"]
+@test edit_marker(e_tmp; shift = Dict("q" => 1)).markers == e_tmp.markers
+@test_throws ArgumentError edit_marker(e_tmp; shift = Dict{String, Float64}())
+@test_throws ArgumentError edit_marker(e_tmp; shift = Dict("x" => Inf))
+@test_throws ArgumentError edit_marker(e_tmp; shift = Dict("x" => "a"))
 # no match: unchanged
 @test edit_marker(e_tmp; value = "q", new_value = "w").markers == e_tmp.markers
 @test_throws ArgumentError edit_marker(e_tmp; n = 1)

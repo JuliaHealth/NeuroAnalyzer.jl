@@ -1,6 +1,7 @@
 export ica_decompose
 export ica_remove
 export ica_remove!
+export ica_find_artifacts
 
 """
     _ica_decompose(s; <keyword arguments>)
@@ -394,4 +395,178 @@ function ica_remove!(
     _history!(obj, "ica_remove", (; ch, ic_idx, keep, ic, ic_mw, exclude_bad_channels))
 
     return nothing
+end
+
+"""
+    ica_find_artifacts(obj; <keyword arguments>)
+
+Find independent components representing eye (EOG) and heart (ECG) artifacts by their correlation with reference channels. The components and the reference channels are band-pass filtered (zero-phase Butterworth, 4th order; EOG: `eog_flim`, ECG: `ecg_flim`) and the Pearson correlation of each component with each reference channel is calculated. A component is flagged if its absolute correlation is an outlier among all components (adaptive z-score: the z-scores of the absolute correlations are calculated, components with z > `z` are flagged and the z-scores of the remaining components are calculated again, at most twice; as `find_bads_eog()` and `find_bads_ecg(method = "correlation")` of MNE-Python) or if it is ≥ `r`. With several reference channels (e.g. vertical and horizontal EOG), the components flagged for any of them are returned.
+
+Any channel can be used as a reference, e.g. a frontal EEG channel (`"Fp1"`) when there is no EOG channel, or a bipolar EOG channel created with `vch()`.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous): the signal `ic` was calculated from
+- `ic::Matrix{Float64}`: independent components, shape (n, samples) (see `ica_decompose()`)
+- `eog::Union{Nothing, String, Vector{String}, Regex}=nothing`: EOG reference channel name(s)
+- `ecg::Union{Nothing, String, Vector{String}, Regex}=nothing`: ECG reference channel name(s); if both `eog` and `ecg` are `nothing`, the channels of type `"eog"` and `"ecg"` are used
+- `z::Union{Nothing, Real}=3.0`: z-score threshold; `nothing`: not used. With few components the threshold may be unreachable (the largest possible z-score of `n` components is √(n - 1), e.g. 3 for 10 components): use `r` instead
+- `r::Union{Nothing, Real}=nothing`: absolute correlation threshold (components with |r| ≥ `r` are flagged, e.g. 0.5); `nothing`: not used
+- `eog_flim::Tuple{Real, Real}=(1, 10)`: EOG frequency band in Hz
+- `ecg_flim::Tuple{Real, Real}=(8, 16)`: ECG frequency band in Hz (the QRS complex)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, samples in bad segments (markers of type `"BAD"` of all channels or of the reference channels) are not used for the correlations (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+
+# Returns
+
+Named tuple:
+
+- `ic_idx::Vector{Int64}`: numbers of all flagged components, in ascending order (e.g. for `ica_remove()`)
+- `eog::Vector{Int64}`: components flagged as EOG artifacts, by decreasing |r|
+- `ecg::Vector{Int64}`: components flagged as ECG artifacts, by decreasing |r|
+- `r_eog::Matrix{Float64}`: correlations of the components with the EOG channels, shape (n, EOG channels)
+- `r_ecg::Matrix{Float64}`: correlations of the components with the ECG channels, shape (n, ECG channels)
+
+# Examples
+
+```julia
+ic, ic_mw, ic_var = ica_decompose(obj; ch = "eeg")
+a = ica_find_artifacts(obj; ic = ic)                        # channels of type "eog" and "ecg"
+a = ica_find_artifacts(obj; ic = ic, eog = ["EOG1", "EOG2"])  # EOG only
+a = ica_find_artifacts(obj; ic = ic, eog = "Fp1", r = 0.6)    # frontal channel, |r| ≥ 0.6
+ica_remove!(obj; ch = "eeg", ic = ic, ic_mw = ic_mw, ic_idx = a.ic_idx)
+```
+
+# References
+
+1. Gramfort A, Luessi M, Larson E, et al. MEG and EEG data analysis with MNE-Python. Front Neurosci. 2013;7:267.
+"""
+function ica_find_artifacts(
+    obj::NeuroAnalyzer.NEURO;
+    ic::Matrix{Float64},
+    eog::Union{Nothing, String, Vector{String}, Regex} = nothing,
+    ecg::Union{Nothing, String, Vector{String}, Regex} = nothing,
+    z::Union{Nothing, Real} = 3.0,
+    r::Union{Nothing, Real} = nothing,
+    eog_flim::Tuple{Real, Real} = (1, 10),
+    ecg_flim::Tuple{Real, Real} = (8, 16),
+    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+)::@NamedTuple{
+    ic_idx::Vector{Int64},
+    eog::Vector{Int64},
+    ecg::Vector{Int64},
+    r_eog::Matrix{Float64},
+    r_ecg::Matrix{Float64},
+}
+    # validate
+    nepochs(obj) == 1 ||
+        throw(ArgumentError("ica_find_artifacts() must be applied to continuous object."))
+    size(ic, 2) == epoch_len(obj) ||
+        throw(ArgumentError("ic has $(size(ic, 2)) samples, OBJ has $(epoch_len(obj))."))
+    n = size(ic, 1)
+    n >= 2 || throw(ArgumentError("ic must have at least 2 components."))
+    isnothing(z) && isnothing(r) &&
+        throw(ArgumentError("At least one of z and r must be given."))
+    isnothing(z) || z > 0 || throw(ArgumentError("z must be > 0."))
+    isnothing(r) || 0 < r <= 1 || throw(ArgumentError("r must be in (0, 1]."))
+    fs = sr(obj)
+    for (flim, nm) in ((eog_flim, "eog_flim"), (ecg_flim, "ecg_flim"))
+        0 < flim[1] < flim[2] < fs / 2 ||
+            throw(ArgumentError("$nm must be increasing and in (0, $(fs / 2)) Hz."))
+    end
+    !isnothing(z) && sqrt(n - 1) <= z && _warn(
+        "With $n components, z-scores cannot exceed $(round(sqrt(n - 1); digits = 2)): " *
+        "z = $z is never reached, use r.",
+    )
+
+    # reference channels: given or by channel type
+    function ref_ch(c, type)
+        isnothing(c) && return Int64[]
+        idx = get_channel(obj; ch = c)
+        isempty(idx) && throw(ArgumentError("No $type channels selected."))
+        return idx
+    end
+    if isnothing(eog) && isnothing(ecg)
+        ch_eog = findall(==("eog"), obj.header.recording[:channel_type])
+        ch_ecg = findall(==("ecg"), obj.header.recording[:channel_type])
+        isempty(ch_eog) && isempty(ch_ecg) &&
+            throw(ArgumentError("OBJ has no EOG or ECG channels: specify eog or ecg."))
+    else
+        ch_eog = ref_ch(eog, "EOG")
+        ch_ecg = ref_ch(ecg, "ECG")
+    end
+
+    # samples outside bad segments
+    spans = _good_spans(obj, vcat(ch_eog, ch_ecg), exclude_bad_segments)
+    smp = isnothing(spans) ? collect(1:size(ic, 2)) : reduce(vcat, collect.(spans))
+
+    # correlations of the band-pass filtered components and reference channels
+    function ref_cor(chs, flim)
+        isempty(chs) && return zeros(n, 0)
+        flt = filter_create(;
+            fprototype = :butterworth,
+            ftype = :bp,
+            cutoff = (Float64(flim[1]), Float64(flim[2])),
+            fs = fs,
+            order = 4,
+        )
+        icf = similar(ic)
+        Threads.@threads :static for i = 1:n
+            icf[i, :] = _filter_apply(@view(ic[i, :]); flt = flt)
+        end
+        rc = zeros(n, length(chs))
+        for (j, c) in enumerate(chs)
+            x = _filter_apply(@view(obj.data[c, :, 1]); flt = flt)
+            std(@view(x[smp])) > 0 ||
+                throw(ArgumentError("Reference channel $(labels(obj)[c]) is flat."))
+            for i = 1:n
+                rc[i, j] = cor(@view(icf[i, smp]), @view(x[smp]))
+            end
+        end
+        return rc
+    end
+    r_eog = ref_cor(ch_eog, eog_flim)
+    r_ecg = ref_cor(ch_ecg, ecg_flim)
+
+    # flagged components: z-score outliers or |r| ≥ r, for any reference channel
+    function flagged(rc, chs, type)
+        idx = Int64[]
+        for j in axes(rc, 2)
+            a = abs.(rc[:, j])
+            isnothing(z) || append!(idx, _z_outliers(a, z))
+            isnothing(r) || append!(idx, findall(>=(r), a))
+        end
+        idx = unique(idx)
+        isempty(rc) || sort!(idx; by = i -> -maximum(abs, rc[i, :]))
+        for i in idx
+            j = argmax(abs.(rc[i, :]))
+            _info(
+                "IC $(lpad(i, 2)): $type, r = $(round(rc[i, j]; digits = 2)) " *
+                "with $(labels(obj)[chs[j]])",
+            )
+        end
+        return idx
+    end
+    ic_eog = flagged(r_eog, ch_eog, "EOG")
+    ic_ecg = flagged(r_ecg, ch_ecg, "ECG")
+    ic_idx = sort(union(ic_eog, ic_ecg))
+    isempty(ic_idx) && _info("No artifact components found")
+
+    return (; ic_idx, eog = ic_eog, ecg = ic_ecg, r_eog, r_ecg)
+end
+
+# indices of the outliers of `x`: adaptive z-score (values with z > thr are flagged and
+# the z-scores of the remaining values are calculated again, at most `max_iter` times)
+function _z_outliers(x::AbstractVector{<:Real}, thr::Real; max_iter::Int64 = 2)::Vector{Int64}
+    bad = falses(length(x))
+    for _ = 1:max_iter
+        g = findall(!, bad)
+        length(g) < 2 && break
+        m = mean(x[g])
+        s = std(x[g]; corrected = false)
+        s > 0 || break
+        new = g[abs.(x[g] .- m) ./ s .> thr]
+        isempty(new) && break
+        bad[new] .= true
+    end
+    return findall(bad)
 end
