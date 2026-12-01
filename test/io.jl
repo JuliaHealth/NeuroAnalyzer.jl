@@ -311,24 +311,37 @@ mri = import_dicom(d_dcm; series = 1)
 @test_throws ArgumentError import_dicom(d_dcm_ts; series = 13)
 # Siemens mosaic: not supported (dcm_qa_ts, BSD-2-Clause)
 @test_throws ArgumentError import_dicom(joinpath(testfiles_path, "mri", "dcm_qa_ts", "1.dcm"))
-# real data (dcm_qa_pdt2, BSD-2-Clause): Siemens PD + T2 (2 echoes) compared with the
-# dcm2niix conversions: the voxel grids must match (signed permutation of the axes and
-# integer shift, as dcm2niix flips the rows) and so must the voxel values
+# real data (dcm_qa, BSD-2-Clause) compared with the dcm2niix conversions: volume `va` of
+# `a` and volume `vb` of `b` must be on the same voxel grid (signed permutation of the axes
+# and integer shift, as dcm2niix flips the rows) with the same voxel values
+function same_volume(a, va, b, vb)
+    m = inv(b.affine) * a.affine
+    isapprox(m[1:3, 1:3], round.(m[1:3, 1:3]); atol = 1e-4) || return false
+    isapprox(m[1:3, 4], round.(m[1:3, 4]); atol = 1e-3) || return false
+    p = round.(Int, m[1:3, 1:3])
+    t = round.(Int, m[1:3, 4])
+    return all(CartesianIndices(size(a.data)[1:3])) do I
+        q = p * ([Tuple(I)...] .- 1) .+ t .+ 1
+        return a.data[I, va] == b.data[q..., vb]
+    end
+end
+# classic: Siemens PD + T2 (2 echoes)
 d_pdt2 = joinpath(testfiles_path, "mri", "dcm_qa_pdt2")
 mri = import_dicom(joinpath(d_pdt2, "In"))
 @test size(mri.data) == (64, 64, 35, 2) && mri.header[:manufacturer] == "SIEMENS"
 for e = 1:2
     ref = import_nifti(joinpath(d_pdt2, "Ref", "Siemens_pd+t2_tse_sag_ISO_1.8mm_3_e$e.nii"))
-    m = inv(ref.affine) * mri.affine
-    @test m[1:3, 1:3] ≈ round.(m[1:3, 1:3]) atol = 1e-4
-    @test m[1:3, 4] ≈ round.(m[1:3, 4]) atol = 1e-3
-    p = round.(Int, m[1:3, 1:3])
-    t = round.(Int, m[1:3, 4])
-    @test all(CartesianIndices(size(mri.data)[1:3])) do I
-        q = p * ([Tuple(I)...] .- 1) .+ t .+ 1
-        return mri.data[I, e] == ref.data[q..., 1]
-    end
+    @test same_volume(mri, e, ref, 1)
 end
+# enhanced (multi-frame): Siemens XA10 fMRI, 4 files of 6 frames (1 volume each)
+d_enh = joinpath(testfiles_path, "mri", "dcm_qa_enh")
+df = dicom_series(joinpath(d_enh, "In"))
+@test df.files == [4] && df.frames == [24]
+mri = import_dicom(joinpath(d_enh, "In"))
+@test size(mri.data) == (64, 64, 6, 4) && mri.header[:file_type] == "DICOM (enhanced)"
+@test mri.header[:frames] == 24 && mri.header[:tr] > 0
+ref = import_nifti(joinpath(d_enh, "Ref", "Siemens_REST1_w_SMS_PF7-8_6.nii"))
+@test all(v -> same_volume(mri, v, ref, v), 1:4)
 
 @info "Test: import_edf_annotations()"
 # annotation-only EDF+: one "EDF Annotations" signal, data record duration 0

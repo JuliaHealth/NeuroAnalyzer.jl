@@ -33,6 +33,17 @@ const _DCM_PIXEL_SPACING = (0x0028, 0x0030)
 const _DCM_RESCALE_INTERCEPT = (0x0028, 0x1052)
 const _DCM_RESCALE_SLOPE = (0x0028, 0x1053)
 const _DCM_PIXEL_DATA = (0x7fe0, 0x0010)
+const _DCM_EFFECTIVE_TE = (0x0018, 0x9082)
+const _DCM_TEMPORAL_INDEX = (0x0020, 0x9128)
+const _DCM_SHARED_FG = (0x5200, 0x9229)
+const _DCM_PER_FRAME_FG = (0x5200, 0x9230)
+const _DCM_FG_MR_TIMING = (0x0018, 0x9112)
+const _DCM_FG_MR_ECHO = (0x0018, 0x9114)
+const _DCM_FG_FRAME_CONTENT = (0x0020, 0x9111)
+const _DCM_FG_POSITION = (0x0020, 0x9113)
+const _DCM_FG_ORIENTATION = (0x0020, 0x9116)
+const _DCM_FG_PIXEL_MEASURES = (0x0028, 0x9110)
+const _DCM_FG_PIXEL_VALUE = (0x0028, 0x9145)
 
 # uncompressed transfer syntaxes (implicit/explicit VR little endian, explicit VR big endian)
 const _DCM_UNCOMPRESSED = ("1.2.840.10008.1.2", "1.2.840.10008.1.2.1", "1.2.840.10008.1.2.2")
@@ -67,6 +78,20 @@ function _dicom_files(path::AbstractString)::Vector{String}
 end
 
 _dcm_str(d, t) = strip(string(something(get(d, t, nothing), "")))
+# value of `tag` in the functional group (sequence) `seq` of a frame of an enhanced file:
+# per-frame item `pf` first, then the shared item `sh`
+function _dcm_fg(pf, sh, seq, tag)
+    for it in (pf, sh)
+        isnothing(it) && continue
+        s = get(it, seq, nothing)
+        s isa AbstractVector && !isempty(s) || continue
+        v = get(s[1], tag, nothing)
+        isnothing(v) || return v
+    end
+    return nothing
+end
+
+_dcm_val(v, default) = isnothing(v) || v isa AbstractString ? default : Float64(first(v))
 _dcm_num(d, t, default) = (v = get(d, t, nothing); isnothing(v) || v isa AbstractString ? default : Float64(first(v)))
 
 # headers (up to group 0x0028: without the pixel data) of the image files; files that
@@ -99,7 +124,7 @@ List the image series of DICOM files.
 
 # Returns
 
-- `DataFrame`: one row per series: `number` (series number), `description`, `modality`, `files`, `rows`, `columns`, `uid` (series instance UID), sorted by series number
+- `DataFrame`: one row per series: `number` (series number), `description`, `modality`, `files`, `frames` (images; enhanced files hold many), `rows`, `columns`, `uid` (series instance UID), sorted by series number
 """
 function dicom_series(path::String)::DataFrame
     _, hs = _dicom_headers(_dicom_files(path))
@@ -114,6 +139,7 @@ function dicom_series(path::String)::DataFrame
                 description = String(_dcm_str(h, _DCM_SERIES_DESCRIPTION)),
                 modality = String(_dcm_str(h, _DCM_MODALITY)),
                 files = count(==(u), uids),
+                frames = sum(Int(_dcm_num(hs[i], _DCM_FRAMES, 1)) for i in findall(==(u), uids)),
                 rows = Int(h[_DCM_ROWS]),
                 columns = Int(get(h, _DCM_COLUMNS, 0)),
                 uid = String(u),
@@ -129,9 +155,9 @@ end
 
 Load a DICOM image series (e.g. MRI) and return a `NeuroAnalyzer.MRI` object.
 
-Slices are ordered by their position along the slice normal (`ImagePositionPatient`, `ImageOrientationPatient`), not by the file names or instance numbers; several images at the same position (e.g. echoes, time points of fMRI) are volumes, ordered by `EchoNumbers`, `TemporalPositionIdentifier`, `AcquisitionNumber` and `InstanceNumber`. Pixel values are scaled with the slope and intercept of each image (`RescaleSlope`, `RescaleIntercept`). The DICOM patient coordinates (LPS) are converted to RAS: the affine maps 0-based voxel indices (column, row, slice) to scanner RAS coordinates in mm (frame `:ras`). Patient data (name, ID, birth date) are not copied to the header.
+Slices are ordered by their position along the slice normal (`ImagePositionPatient`, `ImageOrientationPatient`), not by the file names or instance numbers; several images at the same position (e.g. echoes, time points of fMRI) are volumes, ordered by `EchoNumbers`, `TemporalPositionIdentifier`, `AcquisitionNumber` and `InstanceNumber` (enhanced files: effective echo time, temporal position index and frame number). Pixel values are scaled with the slope and intercept of each image (`RescaleSlope`, `RescaleIntercept`). The DICOM patient coordinates (LPS) are converted to RAS: the affine maps 0-based voxel indices (column, row, slice) to scanner RAS coordinates in mm (frame `:ras`). Patient data (name, ID, birth date) are not copied to the header.
 
-Only uncompressed single-frame images (one image per file, e.g. MR Image Storage) with equally spaced slices are supported; compressed (JPEG, JPEG-LS, JPEG 2000, RLE), multi-frame (enhanced) files and Siemens mosaics can be converted with e.g. `dcm2niix` and loaded with `import_nifti()`.
+Classic (one image per file, e.g. MR Image Storage) and enhanced (multi-frame: a whole series in one file, e.g. Enhanced MR Image Storage; position, orientation, pixel spacing and rescaling of each frame from the per-frame and shared functional groups) files are supported, uncompressed, with equally spaced slices. Compressed files (JPEG, JPEG-LS, JPEG 2000, RLE) and Siemens mosaics can be converted with e.g. `dcm2niix` and loaded with `import_nifti()`.
 
 # Arguments
 
@@ -187,13 +213,11 @@ function import_dicom(
     hs = hs[sel]
     h1 = hs[1]
 
-    # geometry: all images of the series must have the same size and orientation
+    # frames: one per classic file, NumberOfFrames per enhanced (multi-frame) file
+    frames = NamedTuple[]
+    fg = (tr = NaN, te = NaN, thickness = NaN)    # enhanced: from the functional groups
+    enhanced = false
     for (f, h) in zip(fs, hs)
-        haskey(h, _DCM_IPP) && haskey(h, _DCM_IOP) && haskey(h, _DCM_PIXEL_SPACING) || throw(
-            ArgumentError("$f has no image position, orientation or pixel spacing."),
-        )
-        Int(_dcm_num(h, _DCM_FRAMES, 1)) == 1 ||
-            throw(ArgumentError("Multi-frame DICOM files are not supported ($f)."))
         occursin("MOSAIC", uppercase(string(get(h, _DCM_IMAGE_TYPE, "")))) && throw(
             ArgumentError(
                 "Siemens mosaic images are not supported ($f); convert them with e.g. dcm2niix.",
@@ -209,24 +233,113 @@ function import_dicom(
         )
         h[_DCM_ROWS] == h1[_DCM_ROWS] && h[_DCM_COLUMNS] == h1[_DCM_COLUMNS] ||
             throw(ArgumentError("Images of the series have different sizes."))
-        isapprox(Float64.(h[_DCM_IOP]), Float64.(h1[_DCM_IOP]); atol = 1e-4) ||
+        nf = Int(_dcm_num(h, _DCM_FRAMES, 1))
+        if nf == 1 && haskey(h, _DCM_IPP)
+            # classic: one image per file
+            haskey(h, _DCM_IOP) && haskey(h, _DCM_PIXEL_SPACING) || throw(
+                ArgumentError("$f has no image orientation or pixel spacing."),
+            )
+            push!(
+                frames,
+                (
+                    file = f,
+                    frame = 1,
+                    ipp = Float64.(h[_DCM_IPP]),
+                    iop = Float64.(h[_DCM_IOP]),
+                    ps = Float64.(h[_DCM_PIXEL_SPACING]),
+                    slope = _dcm_num(h, _DCM_RESCALE_SLOPE, 1.0),
+                    inter = _dcm_num(h, _DCM_RESCALE_INTERCEPT, 0.0),
+                    key = (
+                        _dcm_num(h, _DCM_ECHO_NUMBER, 0.0),
+                        _dcm_num(h, _DCM_TEMPORAL_POSITION, 0.0),
+                        _dcm_num(h, _DCM_ACQUISITION_NUMBER, 0.0),
+                        _dcm_num(h, _DCM_INSTANCE_NUMBER, 0.0),
+                    ),
+                ),
+            )
+        else
+            # enhanced: geometry of each frame in the functional groups (per-frame,
+            # otherwise shared)
+            enhanced = true
+            e = try
+                DICOM.dcm_parse(f; max_group = 0x5200)
+            catch err
+                throw(ArgumentError("$f cannot be read: $(sprint(showerror, err))."))
+            end
+            pf = get(e, _DCM_PER_FRAME_FG, nothing)
+            pf isa AbstractVector && length(pf) == nf || throw(
+                ArgumentError("$f has no image position, orientation or pixel spacing."),
+            )
+            sh = get(e, _DCM_SHARED_FG, nothing)
+            sh = sh isa AbstractVector && !isempty(sh) ? sh[1] : nothing
+            for k = 1:nf
+                ipp = _dcm_fg(pf[k], sh, _DCM_FG_POSITION, _DCM_IPP)
+                iop = _dcm_fg(pf[k], sh, _DCM_FG_ORIENTATION, _DCM_IOP)
+                ps = _dcm_fg(pf[k], sh, _DCM_FG_PIXEL_MEASURES, _DCM_PIXEL_SPACING)
+                (isnothing(ipp) || isnothing(iop) || isnothing(ps)) && throw(
+                    ArgumentError("$f, frame $k: no image position, orientation or pixel spacing."),
+                )
+                push!(
+                    frames,
+                    (
+                        file = f,
+                        frame = k,
+                        ipp = Float64.(ipp),
+                        iop = Float64.(iop),
+                        ps = Float64.(ps),
+                        slope = _dcm_val(
+                            _dcm_fg(pf[k], sh, _DCM_FG_PIXEL_VALUE, _DCM_RESCALE_SLOPE),
+                            1.0,
+                        ),
+                        inter = _dcm_val(
+                            _dcm_fg(pf[k], sh, _DCM_FG_PIXEL_VALUE, _DCM_RESCALE_INTERCEPT),
+                            0.0,
+                        ),
+                        key = (
+                            _dcm_val(_dcm_fg(pf[k], sh, _DCM_FG_MR_ECHO, _DCM_EFFECTIVE_TE), 0.0),
+                            _dcm_val(
+                                _dcm_fg(pf[k], sh, _DCM_FG_FRAME_CONTENT, _DCM_TEMPORAL_INDEX),
+                                0.0,
+                            ),
+                            0.0,
+                            Float64(k),
+                        ),
+                    ),
+                )
+            end
+            if isnan(fg.tr)
+                fg = (
+                    tr = _dcm_val(_dcm_fg(pf[1], sh, _DCM_FG_MR_TIMING, _DCM_REPETITION_TIME), NaN),
+                    te = _dcm_val(_dcm_fg(pf[1], sh, _DCM_FG_MR_ECHO, _DCM_EFFECTIVE_TE), NaN),
+                    thickness = _dcm_val(
+                        _dcm_fg(pf[1], sh, _DCM_FG_PIXEL_MEASURES, _DCM_SLICE_THICKNESS),
+                        NaN,
+                    ),
+                )
+            end
+        end
+    end
+    # geometry: all frames of the series must have the same orientation and pixel spacing
+    fr1 = frames[1]
+    for fr in frames
+        isapprox(fr.iop, fr1.iop; atol = 1e-4) ||
             throw(ArgumentError("Images of the series have different orientations."))
-        isapprox(Float64.(h[_DCM_PIXEL_SPACING]), Float64.(h1[_DCM_PIXEL_SPACING]); atol = 1e-4) ||
+        isapprox(fr.ps, fr1.ps; atol = 1e-4) ||
             throw(ArgumentError("Images of the series have different pixel spacings."))
     end
-    iop = Float64.(h1[_DCM_IOP])
-    rdir = iop[1:3]      # direction along a row (increasing column index)
-    cdir = iop[4:6]      # direction along a column (increasing row index)
-    ps = Float64.(h1[_DCM_PIXEL_SPACING])  # row spacing, column spacing
+    rdir = fr1.iop[1:3]  # direction along a row (increasing column index)
+    cdir = fr1.iop[4:6]  # direction along a column (increasing row index)
+    ps = fr1.ps          # row spacing, column spacing
     normal = LinearAlgebra.cross(rdir, cdir)
-    ipp = [Float64.(h[_DCM_IPP]) for h in hs]
+    ipp = [fr.ipp for fr in frames]
     dist = [LinearAlgebra.dot(p, normal) for p in ipp]
+    n = length(frames)
 
-    # slices: unique positions along the normal (tolerance 0.01 mm); images at the same
+    # slices: unique positions along the normal (tolerance 0.01 mm); frames at the same
     # position are volumes
     order = sortperm(dist)
     pos = Float64[]
-    slice_of = zeros(Int64, length(fs))
+    slice_of = zeros(Int64, n)
     for i in order
         if isempty(pos) || dist[i] - pos[end] > 0.01
             push!(pos, dist[i])
@@ -234,28 +347,22 @@ function import_dicom(
         slice_of[i] = length(pos)
     end
     nk = length(pos)
-    length(fs) % nk == 0 || throw(
-        ArgumentError("$(length(fs)) images cannot be split into $nk slices of equal number of volumes."),
+    n % nk == 0 || throw(
+        ArgumentError("$n images cannot be split into $nk slices of equal number of volumes."),
     )
-    nv = length(fs) ÷ nk
-    tkey(h) = (
-        _dcm_num(h, _DCM_ECHO_NUMBER, 0.0),
-        _dcm_num(h, _DCM_TEMPORAL_POSITION, 0.0),
-        _dcm_num(h, _DCM_ACQUISITION_NUMBER, 0.0),
-        _dcm_num(h, _DCM_INSTANCE_NUMBER, 0.0),
-    )
-    vol_of = zeros(Int64, length(fs))
+    nv = n ÷ nk
+    vol_of = zeros(Int64, n)
     for k = 1:nk
         idx = findall(==(k), slice_of)
         length(idx) == nv || throw(
             ArgumentError("Slices of the series have different numbers of images (volumes)."),
         )
-        vol_of[idx[sortperm([tkey(hs[i]) for i in idx])]] = 1:nv
+        vol_of[idx[sortperm([frames[i].key for i in idx])]] = 1:nv
     end
 
     # slice step: from the first to the last position (equal spacing required)
-    first_img = findfirst(i -> slice_of[i] == 1 && vol_of[i] == 1, eachindex(fs))
-    last_img = findfirst(i -> slice_of[i] == nk && vol_of[i] == 1, eachindex(fs))
+    first_img = findfirst(i -> slice_of[i] == 1 && vol_of[i] == 1, 1:n)
+    last_img = findfirst(i -> slice_of[i] == nk && vol_of[i] == 1, 1:n)
     if nk > 1
         gaps = diff(pos)
         sp = (pos[end] - pos[1]) / (nk - 1)
@@ -279,39 +386,46 @@ function import_dicom(
     affine[1:3, 4] = ipp[first_img]
     affine = LinearAlgebra.Diagonal([-1.0, -1.0, 1.0, 1.0]) * affine
 
-    # voxels: columns × rows × slices × volumes
+    # voxels: columns × rows × slices × volumes; each file is read once
     nr = Int(h1[_DCM_ROWS])
     nc = Int(h1[_DCM_COLUMNS])
     data = Array{Float32, 4}(undef, nc, nr, nk, nv)
     dtype = nothing
-    for (i, f) in enumerate(fs)
+    for f in unique(fr.file for fr in frames)
         d = try
             DICOM.dcm_parse(f)
         catch err
             throw(ArgumentError("$f cannot be read: $(sprint(showerror, err))."))
         end
         px = get(d, _DCM_PIXEL_DATA, nothing)
-        px isa AbstractMatrix{<:Real} && size(px) == (nr, nc) ||
+        px isa AbstractArray{<:Real} && size(px, 1) == nr && size(px, 2) == nc ||
             throw(ArgumentError("$f: pixel data cannot be read."))
         dtype = eltype(px)
-        slope = _dcm_num(d, _DCM_RESCALE_SLOPE, 1.0)
-        inter = _dcm_num(d, _DCM_RESCALE_INTERCEPT, 0.0)
-        slope == 0 && (slope = 1.0)
-        @views data[:, :, slice_of[i], vol_of[i]] .= Float32.(permutedims(px) .* slope .+ inter)
+        for i in findall(fr -> fr.file == f, frames)
+            fr = frames[i]
+            fr.frame <= size(px, 3) ||
+                throw(ArgumentError("$f: pixel data of frame $(fr.frame) missing."))
+            slope = fr.slope == 0 ? 1.0 : fr.slope
+            @views data[:, :, slice_of[i], vol_of[i]] .=
+                Float32.(permutedims(px[:, :, fr.frame]) .* slope .+ fr.inter)
+        end
     end
 
-    tr = _dcm_num(h1, _DCM_REPETITION_TIME, NaN)
+    tr = _dcm_num(h1, _DCM_REPETITION_TIME, fg.tr)
+    te = _dcm_num(h1, _DCM_ECHO_TIME, fg.te)
     _info(
         "Imported: series $(Int(_dcm_num(h1, _DCM_SERIES_NUMBER, 0))) " *
         "\"$(_dcm_str(h1, _DCM_SERIES_DESCRIPTION))\": $nc × $nr × $nk voxels, " *
-        "$nv volume$(nv == 1 ? "" : "s") ($(length(fs)) files)",
+        "$nv volume$(nv == 1 ? "" : "s") ($(length(fs)) file$(length(fs) == 1 ? "" : "s")" *
+        "$(enhanced ? ", enhanced, $n frames" : ""))",
     )
 
     header = Dict{Symbol, Any}(
         :file_name => path,
-        :file_type => "DICOM",
+        :file_type => enhanced ? "DICOM (enhanced)" : "DICOM",
         :data_type => string(dtype),
         :files => length(fs),
+        :frames => n,
         :modality => String(_dcm_str(h1, _DCM_MODALITY)),
         :manufacturer => String(_dcm_str(h1, _DCM_MANUFACTURER)),
         :model => String(_dcm_str(h1, _DCM_MODEL)),
@@ -321,8 +435,8 @@ function import_dicom(
         :series_uid => String(_dcm_str(h1, _DCM_SERIES_UID)),
         :protocol => String(_dcm_str(h1, _DCM_PROTOCOL)),
         :field_strength => _dcm_num(h1, _DCM_FIELD_STRENGTH, NaN),
-        :slice_thickness => _dcm_num(h1, _DCM_SLICE_THICKNESS, NaN),
-        :te => _dcm_num(h1, _DCM_ECHO_TIME, NaN) / 1000,
+        :slice_thickness => _dcm_num(h1, _DCM_SLICE_THICKNESS, fg.thickness),
+        :te => te / 1000,
         :tr => isnan(tr) ? nothing : tr / 1000,
     )
     return NeuroAnalyzer.MRI(data, Matrix(affine), :ras, header, String[])
