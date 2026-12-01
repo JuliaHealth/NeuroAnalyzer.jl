@@ -12,7 +12,7 @@ With `gui = true` the plot is shown in an interactive window: rotate (left mouse
 - `srf::NeuroAnalyzer.SURFACE`: surface
 - `values::Union{Nothing, Symbol}=nothing`: per-vertex values to color the surface (key of `srf.values`); `nothing`: uniform `color`
 - `component::Int64=0`: component of multi-component values (e.g. a vector field); 0: magnitude (norm) of all components
-- `color::Symbol=:peachpuff`: surface color (if `values = nothing`)
+- `color::Symbol=:gray`: surface color (if `values = nothing`)
 - `cmap::Symbol=:viridis`: color map (if `values` is given)
 - `clim::Union{Nothing, Tuple{Real, Real}}=nothing`: color limits; `nothing`: minimum and maximum of the values
 - `cb::Bool=true`: show colorbar (if `values` is given)
@@ -31,7 +31,7 @@ function plot_surface(
     srf::NeuroAnalyzer.SURFACE;
     values::Union{Nothing, Symbol} = nothing,
     component::Int64 = 0,
-    color::Symbol = :peachpuff,
+    color::Symbol = :gray,
     cmap::Symbol = :viridis,
     clim::Union{Nothing, Tuple{Real, Real}} = nothing,
     cb::Bool = true,
