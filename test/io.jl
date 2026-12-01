@@ -265,6 +265,63 @@ mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-noxform.nii")
 write(joinpath(tmp, "bad.nii"), zeros(UInt8, 400))
 @test_throws ArgumentError import_nifti(joinpath(tmp, "bad.nii"))
 
+@info "Test: import_mgh()"
+# reference values from FreeSurfer 'mri_info --vox2ras / --vox2ras-tkr' and nibabel 5.4
+# (NEURO-testing-data/FORMATS/MGH/synthetic); voxel indices are 0-based there
+# fsaverage aseg.mgz: conformed 256³ (LIA), FLOAT labels
+mri = import_mgh(joinpath(testfiles_path, "mri", "mri-test-mgh.mgz"))
+@test size(mri.data) == (256, 256, 256, 1) && mri.frame === :ras
+@test mri.affine == [-1.0 0 0 128; 0 0 1 -128; 0 -1 0 128; 0 0 0 1]
+@test mri.header[:vox2ras_tkr] == mri.affine && mri.header[:file_type] == "MGZ"
+@test mri.header[:data_type] == "FLOAT" && length(unique(mri.data)) == 44
+@test mri.data[129, 129, 129, 1] == 2 && mri.data[101, 141, 121, 1] == 41
+@test sum(Float64, mri.data) == 3.4640928e7
+# oblique, 3 frames, scan parameters
+mri = import_mgh(joinpath(testfiles_path, "mri", "mri-test-mgh-float.mgh"))
+@test size(mri.data) == (4, 5, 6, 3) && mri.frame === :ras && mri.header[:file_type] == "MGH"
+@test mri.affine ≈ [
+    -1.159110991546882 0.040449109974793 -0.6372175056104469 7.628751724988122
+    -0.3105828541230249 -0.15095813354686857 2.378128106410494 -18.385823277118263
+    0.0 -0.8863269777109872 -0.4341204441673258 23.518178776779447
+    0 0 0 1
+] atol = 1e-5
+@test voxel_size(mri) ≈ [1.2, 0.9, 2.5] atol = 1e-6
+@test mri.header[:vox2ras_tkr] ≈ [-1.2 0 0 2.4; 0 0 2.5 -7.5; 0 -0.9 0 2.25; 0 0 0 1] atol = 1e-6
+@test mri.header[:c_ras] ≈ [3.5, -12.25, 20.0]
+@test mri.data[1, 1, 1, 1] == 106.09434509277344f0 && mri.data[4, 5, 6, 3] == 97.04942321777344f0
+@test mri.data[2, 3, 4, 1] == 79.68841552734375f0
+@test mri.header[:tr] ≈ 2.3 && mri.header[:te] ≈ 0.00298 && mri.header[:ti] ≈ 0.9
+@test mri.header[:flip_angle] ≈ 9.0 atol = 1e-6
+@test mri.header[:fov] == 256
+# surface RAS (tkr)
+mri_tkr = import_mgh(joinpath(testfiles_path, "mri", "mri-test-mgh-float.mgh"); tkr = true)
+@test mri_tkr.frame === :tkr && mri_tkr.affine == mri.header[:vox2ras_tkr]
+@test mri_tkr.data == mri.data
+# data types
+for (f, t, v) in (
+    ("uchar.mgz", "UCHAR", (80, 214, 211)),
+    ("short.mgh", "SHORT", (-321, -1103, 2880)),
+    ("int.mgh", "INT", (-50744, 81420, -37222)),
+    ("ushrt.mgh", "USHRT", (61651, 64525, 59608)),
+)
+    local mri = import_mgh(joinpath(testfiles_path, "mri", "mri-test-mgh-$f"))
+    @test size(mri.data) == (4, 5, 6, 1) && mri.header[:data_type] == t
+    @test (mri.data[1, 1, 1, 1], mri.data[4, 5, 6, 1], mri.data[2, 3, 4, 1]) == v
+    @test isnothing(mri.header[:tr])
+end
+# no orientation (goodRASFlag = 0): FreeSurfer default, LIA, 1 mm, center at the origin
+mri = import_mgh(joinpath(testfiles_path, "mri", "mri-test-mgh-noras.mgh"))
+@test mri.frame === :unknown && !mri.header[:good_ras]
+@test mri.affine == [-1.0 0 0 2; 0 0 1 -3; 0 -1 0 2.5; 0 0 0 1]
+@test mri.header[:vox2ras_tkr] == mri.affine
+@test mri.data[1, 1, 1, 1] == 0.24903611838817596f0
+@test_throws ArgumentError import_mgh(joinpath(tmp, "no_such_file.mgh"))
+@test_throws ArgumentError import_mgh(joinpath(testfiles_path, "mri", "mri-test-nifti.nii"))
+write(joinpath(tmp, "bad.mgh"), zeros(UInt8, 400))
+@test_throws ArgumentError import_mgh(joinpath(tmp, "bad.mgh"))
+write(joinpath(tmp, "short.mgh"), read(joinpath(testfiles_path, "mri", "mri-test-mgh-float.mgh"))[1:500])
+@test_throws ArgumentError import_mgh(joinpath(tmp, "short.mgh"))
+
 @info "Test: dicom_series(), import_dicom()"
 # synthetic series, expected values: NEURO-testing-data/FORMATS/DICOM/synthetic
 d_dcm = joinpath(testfiles_path, "mri", "mri-test-dicom")

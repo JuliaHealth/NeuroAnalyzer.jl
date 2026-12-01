@@ -186,6 +186,8 @@ using HDF5: HDF5
 using NIfTI: NIfTI
 # marching cubes (MRI surfaces), imported (not used): its exported names (MC, march) are generic
 using MarchingCubes: MarchingCubes
+# gzip-compressed files (FreeSurfer .mgz)
+using CodecZlib: CodecZlib
 
 # functions of Base and of dependencies that NeuroAnalyzer extends with methods
 # (for NEURO objects, etc.) instead of defining functions of the same name, so
@@ -552,6 +554,7 @@ include("io/import_ft.jl")
 include("io/import_gdf.jl")
 include("io/import.jl")
 include("io/import_locs.jl")
+include("io/import_mgh.jl")
 include("io/import_montage.jl")
 include("io/import_ncs.jl")
 include("io/import_nifti.jl")
