@@ -816,6 +816,16 @@ mri = NeuroAnalyzer.MRI(
 @test occursin("4 × 5 × 6 voxels, 2 volumes", repr(MIME("text/plain"), mri))
 @test occursin("t1.nii", repr(MIME("text/plain"), mri))
 @test repr(mri) == "MRI(4 × 5 × 6 × 2, ras)"
+# voxel indices ↔ mm (affine: k → -x, i → y, j → z)
+@test vox2mm(mri, [0, 0, 0]) == [90.0, -126.0, -72.0]
+@test vox2mm(mri, [1, 2, 3]) == [84.0, -124.5, -69.0]
+@test mm2vox(mri, [84.0, -124.5, -69.0]) ≈ [1, 2, 3]
+@test mm2vox(mri, [0, 0, 0]) ≈ [84, 48, 45]
+ijk = [0 0 0; 1 2 3; 0.5 1.5 2.5]
+@test vox2mm(mri, ijk) == reduce(vcat, (vox2mm(mri, r)' for r in eachrow(ijk)))
+@test mm2vox(mri, vox2mm(mri, ijk)) ≈ ijk
+@test_throws ArgumentError vox2mm(mri, [1, 2])
+@test_throws ArgumentError mm2vox(mri, rand(2, 2))
 @test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); frame = :xyz)
 @test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); affine = zeros(4, 4))
 @test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); affine = [zeros(3, 4); 0 0 0 1])

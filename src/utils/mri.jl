@@ -1,4 +1,54 @@
 export voxel_size
+export vox2mm
+export mm2vox
+
+"""
+    vox2mm(mri, ijk)
+
+Convert voxel indices of an MRI volume to coordinates (mm, in the frame of the volume): `[x, y, z, 1] = affine * [i, j, k, 1]`.
+
+# Arguments
+
+- `mri::NeuroAnalyzer.MRI`: MRI volume(s)
+- `ijk::AbstractVecOrMat{<:Real}`: 0-based voxel indices (may be fractional): a vector (i, j, k) or a matrix of points × 3; the Julia index of voxel (i, j, k) is `data[i + 1, j + 1, k + 1, :]`
+
+# Returns
+
+- `Vector{Float64}` or `Matrix{Float64}`: coordinates (x, y, z) in mm, in the shape of `ijk`
+"""
+function vox2mm(mri::NeuroAnalyzer.MRI, ijk::AbstractVector{<:Real})::Vector{Float64}
+    length(ijk) == 3 || throw(ArgumentError("ijk must have 3 elements (i, j, k)."))
+    return mri.affine[1:3, 1:3] * ijk .+ mri.affine[1:3, 4]
+end
+
+function vox2mm(mri::NeuroAnalyzer.MRI, ijk::AbstractMatrix{<:Real})::Matrix{Float64}
+    size(ijk, 2) == 3 || throw(ArgumentError("ijk must have 3 columns (i, j, k)."))
+    return ijk * mri.affine[1:3, 1:3]' .+ mri.affine[1:3, 4]'
+end
+
+"""
+    mm2vox(mri, xyz)
+
+Convert coordinates (mm, in the frame of the volume) to voxel indices of an MRI volume: `[i, j, k, 1] = inv(affine) * [x, y, z, 1]`.
+
+# Arguments
+
+- `mri::NeuroAnalyzer.MRI`: MRI volume(s)
+- `xyz::AbstractVecOrMat{<:Real}`: coordinates in mm: a vector (x, y, z) or a matrix of points × 3
+
+# Returns
+
+- `Vector{Float64}` or `Matrix{Float64}`: 0-based voxel indices (fractional; round to get the nearest voxel), in the shape of `xyz`; the Julia index of voxel (i, j, k) is `data[i + 1, j + 1, k + 1, :]`
+"""
+function mm2vox(mri::NeuroAnalyzer.MRI, xyz::AbstractVector{<:Real})::Vector{Float64}
+    length(xyz) == 3 || throw(ArgumentError("xyz must have 3 elements (x, y, z)."))
+    return mri.affine[1:3, 1:3] \ (xyz .- mri.affine[1:3, 4])
+end
+
+function mm2vox(mri::NeuroAnalyzer.MRI, xyz::AbstractMatrix{<:Real})::Matrix{Float64}
+    size(xyz, 2) == 3 || throw(ArgumentError("xyz must have 3 columns (x, y, z)."))
+    return (mri.affine[1:3, 1:3] \ (xyz .- mri.affine[1:3, 4]')')'
+end
 
 """
     voxel_size(mri)
