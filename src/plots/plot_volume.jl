@@ -5,7 +5,7 @@ export plot_volume
 
 Plot an MRI volume in 3D: three orthogonal slices, maximum intensity projection or volume rendering, optionally restricted to a mask (e.g. the brain) or showing a segmentation (label volume, e.g. FreeSurfer `aseg.mgz`).
 
-The volume is shown in the closest RAS orientation (voxel axes permuted and flipped, no resampling; coordinates in mm are approximate for oblique volumes). With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button), sliders to move the slices in the 3D and 2D views and a click in a 2D view to move the crosshair to the clicked point (`mode = :slices`) and keyboard shortcuts: `HOME` (default view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
+The volume is shown in the closest RAS orientation (voxel axes permuted and flipped, no resampling; coordinates in mm are approximate for oblique volumes). With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button), sliders to move the slices in the 3D and 2D views and a click in a 2D view (or a drag with the left button held) to move the crosshair to the mouse position (`mode = :slices`) and keyboard shortcuts: `HOME` (default view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
 
 # Arguments
 
@@ -213,16 +213,31 @@ function plot_volume(
                             color = (:red, 0.6), linewidth = 1)
             GLMakie.hlines!(ax2, GLMakie.lift(i -> ctr[dy][i], idx[dy]);
                             color = (:red, 0.6), linewidth = 1)
-            # click: move the crosshair (and the other slices) to the clicked point
-            on(events(ax2).mousebutton) do event
-                if event.button == Mouse.left && event.action == Mouse.press &&
-                   GLMakie.is_mouseinside(ax2.scene)
-                    mp = GLMakie.mouseposition(ax2)
-                    goto!(dx, round(Int, (mp[1] - ctr[dx][1]) / a[dx, dx]) + 1)
-                    goto!(dy, round(Int, (mp[2] - ctr[dy][1]) / a[dy, dy]) + 1)
+            # click or drag (left button held): move the crosshair (and the other slices)
+            # to the mouse position
+            function follow!()
+                mp = GLMakie.mouseposition(ax2)
+                goto!(dx, round(Int, (mp[1] - ctr[dx][1]) / a[dx, dx]) + 1)
+                goto!(dy, round(Int, (mp[2] - ctr[dy][1]) / a[dy, dy]) + 1)
+                return nothing
+            end
+            dragging = Ref(false)
+            on(events(ax2).mousebutton; priority = 10) do event
+                event.button == Mouse.left || return Consume(false)
+                if event.action == Mouse.press && GLMakie.is_mouseinside(ax2.scene)
+                    dragging[] = true
+                    follow!()
+                    return Consume(true)
+                elseif event.action == Mouse.release && dragging[]
+                    dragging[] = false
                     return Consume(true)
                 end
                 return Consume(false)
+            end
+            on(events(ax2).mouseposition; priority = 10) do _
+                dragging[] || return Consume(false)
+                follow!()
+                return Consume(true)
             end
         end
         if gui
