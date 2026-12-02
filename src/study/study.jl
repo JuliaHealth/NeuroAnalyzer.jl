@@ -508,7 +508,7 @@ function _study_compat(ref, sig; time::Bool = true)::String
         push!(iss, "sampling rate $(sig.sr) Hz (expected: $(ref.sr) Hz; see resample())")
     if sig.labels != ref.labels
         if sort(sig.labels) == sort(ref.labels)
-            push!(iss, "channel order differs (see reorder_channel())")
+            push!(iss, "channel order differs (see reorder_channels())")
         else
             d1 = setdiff(ref.labels, sig.labels)
             d2 = setdiff(sig.labels, ref.labels)
@@ -516,7 +516,7 @@ function _study_compat(ref, sig; time::Bool = true)::String
                 iss,
                 "channels differ" * (isempty(d1) ? "" : "; missing: $(join(d1, ", "))") *
                 (isempty(d2) ? "" : "; extra: $(join(d2, ", "))") *
-                " (see reorder_channel(), keep_channel())",
+                " (see reorder_channels(), keep_channel())",
             )
         end
     end

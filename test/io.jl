@@ -283,6 +283,54 @@ _write_surf(f_srf; magic = 0xffffff)
 @test_throws ArgumentError import_surf(joinpath(tmp, "no_such_file"))
 @test_throws ArgumentError import_surf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 
+@info "Test: import_curv()"
+# fsaverage (MNE-Python): sulcal depth of the left hemisphere, new curv format
+sulc = import_curv(joinpath(testfiles_path, "mesh", "lh.sulc"))
+@test length(sulc) == 163842
+@test sulc[1] == Float64(reinterpret(Float32, 0xbf356d66))
+@test round.(extrema(sulc); digits = 3) == (-1.882, 1.779)
+@test length(import_curv(joinpath(testfiles_path, "mesh", "lh.curv"))) == 163842
+# old format (3-byte counts, Int16 / 100); new format with 2 values per vertex
+f_curv = joinpath(tmp, "rh.sulc")
+open(f_curv, "w") do io
+    write(io, UInt8[0, 0, 4, 0, 0, 4])
+    foreach(x -> write(io, hton(Int16(x))), [100, -250, 0, 7])
+end
+@test import_curv(f_curv) == [1.0, -2.5, 0.0, 0.07]
+f_curv2 = joinpath(tmp, "curv2")
+open(f_curv2, "w") do io
+    write(io, UInt8[0xff, 0xff, 0xff], hton(Int32(2)), hton(Int32(0)), hton(Int32(2)))
+    foreach(x -> write(io, hton(Float32(x))), 1:4)
+end
+@test_throws ArgumentError import_curv(f_curv2)
+@test_throws ArgumentError import_curv(joinpath(tmp, "no_such_file"))
+@test_throws ArgumentError import_curv(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+
+@info "Test: import_inflated()"
+f_infl = joinpath(testfiles_path, "mesh", "lh.inflated")
+infl = import_inflated(f_infl)
+raw = import_surf(f_infl; tkr = true)
+@test size(infl.vertices) == (163842, 3) && size(infl.faces) == (327680, 3)
+@test infl.frame === :unknown && infl.header[:hemisphere] == "lh"
+@test infl.header[:surface_type] == "inflated"
+@test sort(collect(keys(infl.values))) == [:curv, :sulc] && vec(infl.values[:sulc]) == sulc
+# left hemisphere shifted to x <= 0; y, z and the triangles unchanged
+@test maximum(infl.vertices[:, 1]) == 0
+@test infl.header[:offset] ≈ -41.509 atol = 1e-3
+@test infl.vertices[:, 1] ≈ raw.vertices[:, 1] .+ infl.header[:offset]
+@test infl.vertices[:, 2:3] == raw.vertices[:, 2:3] && infl.faces == raw.faces
+infl = import_inflated(f_infl; values = false, offset = false)
+@test isempty(infl.values) && infl.vertices == raw.vertices && infl.header[:offset] == 0
+# right hemisphere: shifted to x >= 0; values with another number of vertices not added
+cp(f_infl, joinpath(tmp, "rh.inflated"); force = true)
+infl = import_inflated(joinpath(tmp, "rh.inflated"))
+@test minimum(infl.vertices[:, 1]) == 0 && infl.header[:hemisphere] == "rh"
+@test isempty(infl.values)
+# hemisphere unknown: no offset, no values
+cp(f_infl, joinpath(tmp, "test.inflated"); force = true)
+infl = import_inflated(joinpath(tmp, "test.inflated"))
+@test infl.header[:hemisphere] == "" && infl.header[:offset] == 0 && isempty(infl.values)
+
 # every edge shared by two triangles in opposite directions, positive signed volume
 function _closed_outward(s)
     e = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(s.faces) for i = 1:3]
@@ -1505,8 +1553,12 @@ f3 = joinpath(tmp, "eeg3_raw.fif")
 export_fiff(eeg2; file_name = f3)
 mi2 = NeuroAnalyzer.load_fiff(f; read_data = false)[1][:meas_info]
 mi3 = NeuroAnalyzer.load_fiff(f3; read_data = false)[1][:meas_info]
-@test all(i -> mi3[:ch_info][i].loc[1:3] ≈ mi2[:ch_info][i].loc[1:3], eachindex(mi2[:ch_info]))
-@test any(i -> !all(iszero, mi2[:ch_info][i].loc[1:3]), eachindex(mi2[:ch_info]))
+# (EEG channels, FIFF kind 2: positions of other channels, e.g. EOG, are not imported)
+i_eeg = findall(ch -> ch.kind == 2 && !all(iszero, ch.loc[1:3]), mi2[:ch_info])
+@test length(i_eeg) >= 19
+@test all(i -> mi3[:ch_info][i].loc[1:3] ≈ mi2[:ch_info][i].loc[1:3], i_eeg)
+# channels without a position stay at (0, 0, 0)
+@test all(i -> all(iszero, mi3[:ch_info][i].loc[1:3]), setdiff(eachindex(mi3[:ch_info]), i_eeg))
 @test NeuroAnalyzer._fiff_an_desc("BAD", "x") == "BAD_x"
 @test NeuroAnalyzer._fiff_an_desc("BAD", "BAD_ACQ") == "BAD_ACQ"
 @test NeuroAnalyzer._fiff_an_desc("boundary", "DELETED") == "BAD boundary"

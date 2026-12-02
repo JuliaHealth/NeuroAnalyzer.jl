@@ -73,9 +73,9 @@ kept_channels = ["Fp1", "Fp2", "F3", "F4"]
 keep_channel!(e10_copy; ch = kept_channels)
 @test nchannels(e10_copy) == length(kept_channels)
 
-@info "Test: reorder_channel()"
+@info "Test: reorder_channels()"
 lbl = labels(e10)
-e_r = reorder_channel(e10; order = ["Cz", "fp1", "XX"])
+e_r = reorder_channels(e10; order = ["Cz", "fp1", "XX"])
 @test labels(e_r)[1:2] == ["Cz", "Fp1"]
 @test sort(labels(e_r)) == sort(lbl) && labels(e_r)[3:end] == setdiff(lbl, ["Cz", "Fp1"])
 @test e_r.data[1, :, :] == e10.data[findfirst(==("Cz"), lbl), :, :]
@@ -85,29 +85,29 @@ for f in (:channel_type, :unit, :bad_channel, :gain, :transducers, :lowpass)
           e10.header.recording[f][[findfirst(==(l), lbl) for l in labels(e_r)]]
 end
 @test e_r.history[end] ==
-      "reorder_channel(obj; order=[\"Cz\", \"fp1\", \"XX\"], keep_rest=true)"
+      "reorder_channels(obj; order=[\"Cz\", \"fp1\", \"XX\"], keep_rest=true)"
 @test channel_order(e_r) ==
       NeuroAnalyzer._sort_channels(e_r.header.recording[:channel_type])
-e_r = reorder_channel(e10; order = ["O2", "O1"], keep_rest = false)
+e_r = reorder_channels(e10; order = ["O2", "O1"], keep_rest = false)
 @test labels(e_r) == ["O2", "O1"] && size(e_r.data, 1) == 2
 @test length(e_r.history) == length(e10.history) + 1
-e_r = reorder_channel(e10; order = :type)
+e_r = reorder_channels(e10; order = :type)
 @test labels(e_r) == lbl[channel_order(e10)]
-e_r = reorder_channel(e10; order = :locs)
+e_r = reorder_channels(e10; order = :locs)
 @test labels(e_r)[1:nrow(e10.locs)] == e10.locs[!, :label][in(lbl).(e10.locs[!, :label])]
-e_r = reorder_channel(e10; order = reverse(lbl))
-@test reorder_channel(e_r; order = lbl).data == e10.data
-@test_throws ArgumentError reorder_channel(e10; order = ["Fp1", "Fp1"])
-@test_throws ArgumentError reorder_channel(e10; order = ["XX"])
-@test_throws ArgumentError reorder_channel(e10; order = :abc)
+e_r = reorder_channels(e10; order = reverse(lbl))
+@test reorder_channels(e_r; order = lbl).data == e10.data
+@test_throws ArgumentError reorder_channels(e10; order = ["Fp1", "Fp1"])
+@test_throws ArgumentError reorder_channels(e10; order = ["XX"])
+@test_throws ArgumentError reorder_channels(e10; order = :abc)
 e_r = deepcopy(e10)
-reorder_channel!(e_r; order = ["Pz"])
+reorder_channels!(e_r; order = ["Pz"])
 @test labels(e_r)[1] == "Pz"
 # MEG: sensor lists, coil geometry and SSP follow the channels
 meg = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 r0 = meg.header.recording
 ml = labels(meg)
-m_r = reorder_channel(meg; order = reverse(ml))
+m_r = reorder_channels(meg; order = reverse(ml))
 r1 = m_r.header.recording
 @test labels(m_r) == reverse(ml)
 @test sort(labels(m_r)[r1[:magnetometers]]) == sort(ml[r0[:magnetometers]])
@@ -117,7 +117,7 @@ r1 = m_r.header.recording
 meg = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
 r0 = meg.header.recording
 @test any(r0[:ssp_channels]) && !isempty(r0[:ssp_data])
-m_r = reorder_channel(meg; order = reverse(labels(meg)))
+m_r = reorder_channels(meg; order = reverse(labels(meg)))
 r1 = m_r.header.recording
 @test r1[:ssp_channels] == reverse(r0[:ssp_channels])
 @test r1[:ssp_data] == r0[:ssp_data][:, end:-1:1]
@@ -128,14 +128,14 @@ p1 = apply_ssp_projectors(m_r)
 n_r = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
 nl = labels(n_r)
 n_opt = length(n_r.header.recording[:wavelength_index])
-n_r2 = reorder_channel(n_r; order = nl[[2, 1]])
+n_r2 = reorder_channels(n_r; order = nl[[2, 1]])
 @test labels(n_r2)[1:2] == nl[[2, 1]]
 @test n_r2.header.recording[:optode_pairs][1, :] ==
       n_r.header.recording[:optode_pairs][2, :]
 @test n_r2.header.recording[:wavelength_index][1:2] ==
       n_r.header.recording[:wavelength_index][[2, 1]]
 @test n_opt < length(nl)
-@test_throws ArgumentError reorder_channel(n_r; order = [nl[end]])
+@test_throws ArgumentError reorder_channels(n_r; order = [nl[end]])
 
 @info "Test: create_data()"
 e = create_object(; data_type = "eda")

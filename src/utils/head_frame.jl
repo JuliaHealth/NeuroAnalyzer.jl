@@ -159,7 +159,7 @@ end
 """
     locs_transform(locs, T; <keyword arguments>)
 
-Transform channel locations with a 4×4 affine transform (mm), e.g. to the head frame of the landmarks of the montage (`head_frame()`). The locations keep their unit; Cartesian, spherical and polar coordinates are updated.
+Transform channel locations with a 4×4 affine transform (mm), e.g. to the head frame of the landmarks of the montage (`head_frame()`). The locations keep their unit; Cartesian, spherical and polar coordinates are updated. Channels without a position (all coordinates 0) are left unchanged.
 
 # Arguments
 
@@ -181,7 +181,10 @@ function locs_transform(
     _check_var(u, ["m", "cm", "mm"], "unit")
     s = u == "m" ? 1000.0 : u == "cm" ? 10.0 : 1.0
     locs_new = deepcopy(locs)
-    p = _apply_transform(T, s .* Float64.(Matrix(locs[:, [:loc_x, :loc_y, :loc_z]]))) ./ s
+    xyz = Float64.(Matrix(locs[:, [:loc_x, :loc_y, :loc_z]]))
+    p = _apply_transform(T, s .* xyz) ./ s
+    # channels without a position (0, 0, 0) are kept as they are
+    p[[all(iszero, r) for r in eachrow(xyz)], :] .= 0
     locs_new[!, :loc_x] = p[:, 1]
     locs_new[!, :loc_y] = p[:, 2]
     locs_new[!, :loc_z] = p[:, 3]

@@ -150,7 +150,7 @@ function study_erp(
     # header of the first recording of the selected subjects
     obj = _silent(() -> load_neuro(_study_path(study, d.file[findfirst(sel)])))
     _silent(() -> keep_channel!(obj; ch = m.labels))
-    labels(obj) == m.labels || _silent(() -> reorder_channel!(obj; order = m.labels))
+    labels(obj) == m.labels || _silent(() -> reorder_channels!(obj; order = m.labels))
     obj.data = cat(reshape(ga, size(ga)..., 1), permutedims(S, (2, 3, 1)); dims = 3)
     obj.time_pts, _ = _get_t(obj)
     obj.epoch_time = copy(m.t)

@@ -1,8 +1,8 @@
-export reorder_channel
-export reorder_channel!
+export reorder_channels
+export reorder_channels!
 
 """
-    reorder_channel(obj; <keyword arguments>)
+    reorder_channels(obj; <keyword arguments>)
 
 Return a copy of `obj` with the channels in a given order: the data and all per-channel header fields are reordered.
 
@@ -23,19 +23,19 @@ Return a copy of `obj` with the channels in a given order: the data and all per-
 
 Channel locations and markers refer to the channels by label and are not changed. For NIRS objects, the channels described by the optode pairs (intensity or OD) must stay the first channels.
 """
-function reorder_channel(
+function reorder_channels(
     obj::NeuroAnalyzer.NEURO;
     order::Union{Vector{String}, Symbol},
     keep_rest::Bool = true,
 )::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
-    reorder_channel!(obj_new; order = order, keep_rest = keep_rest)
+    reorder_channels!(obj_new; order = order, keep_rest = keep_rest)
 
     return obj_new
 end
 
 """
-    reorder_channel!(obj; <keyword arguments>)
+    reorder_channels!(obj; <keyword arguments>)
 
 Put the channels in a given order in-place: the data and all per-channel header fields are reordered.
 
@@ -56,7 +56,7 @@ Put the channels in a given order in-place: the data and all per-channel header 
 
 Channel locations and markers refer to the channels by label and are not changed. For NIRS objects, the channels described by the optode pairs (intensity or OD) must stay the first channels.
 """
-function reorder_channel!(
+function reorder_channels!(
     obj::NeuroAnalyzer.NEURO;
     order::Union{Vector{String}, Symbol},
     keep_rest::Bool = true,
@@ -79,7 +79,7 @@ function reorder_channel!(
     end
     idx == 1:nchannels(obj) || _select_channels!(obj, idx)
 
-    _history!(obj, "reorder_channel", (; order, keep_rest); from = n0)
+    _history!(obj, "reorder_channels", (; order, keep_rest); from = n0)
 
     return nothing
 end

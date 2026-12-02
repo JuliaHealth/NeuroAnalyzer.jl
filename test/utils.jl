@@ -908,6 +908,12 @@ locs_tmp = deepcopy(locs)
 locs_transform!(locs_tmp, T)
 @test locs_tmp == locs_h
 @test_throws ArgumentError locs_transform(locs, T; unit = "km")
+# channels without a position (0, 0, 0) are not moved
+locs_0 = deepcopy(locs)
+locs_0[1, [:loc_x, :loc_y, :loc_z]] .= 0.0
+locs_0h = locs_transform(locs_0, T)
+@test collect(locs_0h[1, [:loc_x, :loc_y, :loc_z]]) == zeros(3)
+@test locs_0h[2:end, :loc_x] ≈ locs_h[2:end, :loc_x]
 @test_throws ArgumentError locs_transform(locs, zeros(4, 4))
 # NEURO: unit of the locations kept, coordinate system set
 eeg_l = load_locs(eeg; file_name = joinpath(testfiles_path, "mesh", "standard_1020.elc"))
@@ -926,8 +932,12 @@ meg_fh = locs_head_frame(meg_f)
 @test !haskey(meg_fh.header.recording, :locs_origin)
 @test haskey(meg_f.header.recording, :locs_origin)
 o_f = meg_f.header.recording[:locs_origin]
-@test Matrix(meg_fh.locs[:, [:loc_x, :loc_y, :loc_z]]) ≈
-      Matrix(meg_f.locs[:, [:loc_x, :loc_y, :loc_z]]) .+ o_f' atol = 1e-9
+# channels with a position are shifted, channels without a position (0, 0, 0) stay
+xyz_f = Matrix(meg_f.locs[:, [:loc_x, :loc_y, :loc_z]])
+has_p = [!all(iszero, r) for r in eachrow(xyz_f)]
+@test !all(has_p)
+@test Matrix(meg_fh.locs[has_p, [:loc_x, :loc_y, :loc_z]]) ≈ xyz_f[has_p, :] .+ o_f' atol = 1e-9
+@test all(iszero, Matrix(meg_fh.locs[.!has_p, [:loc_x, :loc_y, :loc_z]]))
 @test Matrix(meg_fh.locs[:, 2:end]) ≈ Matrix(locs_cart2pol(locs_cart2sph(meg_fh.locs))[:, 2:end])
 # EEG electrodes: positions of the file (head frame, m)
 fif_f, _, _ = NeuroAnalyzer.load_fiff(f_fif; read_data = false)
@@ -953,6 +963,40 @@ meg_tmp.locs.loc_x .+= 0.05
 # MEG sensors in the device frame (no device → head transform), other formats
 @test !haskey(import_fiff(joinpath(testfiles_path, "meg", "empty_room_raw.fif")).header.recording, :locs_origin)
 @test_throws ArgumentError locs_head_frame(eeg)
+
+@info "Test: merge_surfaces()"
+t_v = [0.0 0 0; 1 0 0; 0 1 0; 0 0 1]
+t_f = [1 3 2; 1 2 4; 1 4 3; 2 3 4]
+s1 = NeuroAnalyzer.SURFACE(t_v, t_f; values = Dict(:a => [1.0, 2, 3, 4], :b => ones(4)),
+    frame = :tkr, header = Dict{Symbol, Any}(:file_name => "s1"))
+s2 = NeuroAnalyzer.SURFACE(t_v .+ 5, t_f; values = Dict(:a => [5.0, 6, 7, 8], :b => ones(4, 3)),
+    frame = :tkr)
+s3 = NeuroAnalyzer.SURFACE(t_v .+ 10, t_f; frame = :tkr)
+ms = merge_surfaces(s1, s2)
+@test size(ms.vertices) == (8, 3) && ms.vertices[5:8, :] == t_v .+ 5
+@test ms.faces == [t_f; t_f .+ 4] && ms.frame === :tkr
+# values: in all surfaces with the same number of components
+@test vec(ms.values[:a]) == 1:8 && !haskey(ms.values, :b)
+@test ms.header[:vertices] == [1:4, 5:8] && ms.header[:surfaces][1][:file_name] == "s1"
+@test vec(ms.values[:a])[ms.header[:vertices][2]] == [5, 6, 7, 8]
+@test ms.history == ["merge_surfaces(2 surfaces)"]
+ms = merge_surfaces([s1, s2, s3])
+@test size(ms.faces, 1) == 12 && isempty(ms.values) && ms.header[:vertices][3] == 9:12
+@test NeuroAnalyzer._mesh_signed_volume(ms.vertices, ms.faces) ≈ 3 / 6
+# the inputs are not changed
+@test s1.faces == t_f && s2.vertices == t_v .+ 5
+@test_throws ArgumentError merge_surfaces(s1)
+@test_throws ArgumentError merge_surfaces(s1, NeuroAnalyzer.SURFACE(t_v, t_f; frame = :ras))
+# inflated hemispheres side by side (right: the left one mirrored)
+lh_i = import_inflated(joinpath(testfiles_path, "mesh", "lh.inflated"))
+rh_i = deepcopy(lh_i)
+rh_i.vertices[:, 1] .*= -1
+rh_i.faces = rh_i.faces[:, [1, 3, 2]]
+hm = merge_surfaces(lh_i, rh_i)
+@test size(hm.vertices, 1) == 2 * 163842 && size(hm.faces, 1) == 2 * 327680
+@test sort(collect(keys(hm.values))) == [:curv, :sulc]
+@test maximum(hm.vertices[hm.header[:vertices][1], 1]) <= 0 <=
+      minimum(hm.vertices[hm.header[:vertices][2], 1])
 
 @info "Test: scalp_surface()"
 # synthetic head: ellipsoid (semi-axes 30, 25, 20 voxels) with a dark cavity inside and a

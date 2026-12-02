@@ -54,14 +54,14 @@ s2 = study_create(d; root = root)
 c = study_check(st)
 @test all(c.ok) && c.sr == fill(sr(e), 5) && c.conditions[1] == "a, b"
 o = deepcopy(e)
-reorder_channel!(o; order = ["Cz", "Fp1", "Fp2", "O1"])
+reorder_channels!(o; order = ["Cz", "Fp1", "Fp2", "O1"])
 save_neuro(o; file_name = joinpath(root, "sub-05_eeg.hdf"))
 o = resample(e; new_sr = 128)
 save_neuro(o; file_name = joinpath(root, "sub-06_eeg.hdf"))
 s3 = study_create([files[1], "sub-05_eeg.hdf", "sub-06_eeg.hdf"]; root = root)
 c = study_check(s3)
 @test c.ok == [true, false, false]
-@test occursin("reorder_channel()", c.issue[2])
+@test occursin("reorder_channels()", c.issue[2])
 @test occursin("resample()", c.issue[3])
 @test_throws ArgumentError study_measure!(s3, :erp; ch = "all")
 # continuous recordings of different lengths are compatible, epochs of different
