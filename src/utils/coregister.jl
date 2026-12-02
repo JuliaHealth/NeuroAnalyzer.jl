@@ -1,5 +1,7 @@
 export coregister
 export coreg_error
+export locs_project
+export locs_project!
 
 # landmarks used for the coregistration
 const _COREG_FIDUCIALS = ("nasion", "lpa", "rpa")
@@ -248,4 +250,164 @@ function _closest_point_triangle(
         return b .+ ((d4 - d3) / ((d4 - d3) + (d5 - d6))) .* (c .- b)
     den = 1 / (va + vb + vc)
     return a .+ ab .* (vb * den) .+ ac .* (vc * den)
+end
+
+"""
+    locs_project(locs, scalp, T; <keyword arguments>)
+
+Project channel locations (e.g. EEG electrodes of a template montage, or digitized positions) onto the scalp surface of an MRI. The locations are transformed with `T` to the frame of `scalp`, projected and transformed back, so they keep their frame and unit.
+
+- `:closest`: closest point of the scalp (as MNE-Python for the EEG forward model)
+- `:radial`: intersection of the scalp with the line from the center of the scalp through the location (keeps the arrangement of template montages)
+
+Typical transforms: `coregister()` (digitized positions, head frame → MRI) or `inv(head_frame(lm_mri))` (template positions in the head frame of their landmarks, e.g. `standard_1005.elc` moved with `locs_transform(locs, head_frame(lm_elc))`, → MRI of the subject, using the landmarks of the MRI).
+
+# Arguments
+
+- `locs::DataFrame`: channel locations
+- `scalp::NeuroAnalyzer.SURFACE`: scalp surface (e.g. `outer_skin.surf`, the scalp of a BEM model)
+- `T::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the frame of the locations to the frame of `scalp`
+- `method::Symbol=:closest`: `:closest` or `:radial`
+- `labels::Union{Nothing, Vector{String}}=nothing`: labels of the channels to project; `nothing`: all channels with a position
+- `unit::Union{Nothing, String}=nothing`: unit of the locations: `"m"`, `"cm"` or `"mm"`; `nothing`: guessed from the size of the head (see `locs_coord()`)
+
+# Returns
+
+- `DataFrame`
+"""
+function locs_project(
+    locs::DataFrame,
+    scalp::NeuroAnalyzer.SURFACE,
+    T::AbstractMatrix{<:Real};
+    method::Symbol = :closest,
+    labels::Union{Nothing, Vector{String}} = nothing,
+    unit::Union{Nothing, String} = nothing,
+)::DataFrame
+    _check_transform(T)
+    _check_var(method, [:closest, :radial], "method")
+    u = isnothing(unit) ? _locs_guess_unit(locs) : unit
+    _check_var(u, ["m", "cm", "mm"], "unit")
+    s = u == "m" ? 1000.0 : u == "cm" ? 10.0 : 1.0
+    xyz = Float64.(Matrix(locs[:, [:loc_x, :loc_y, :loc_z]]))
+    sel = [!all(iszero, r) for r in eachrow(xyz)]
+    isnothing(labels) || (sel .&= in(labels).(String.(locs[!, :label])))
+    any(sel) || throw(ArgumentError("No channels with a position to project."))
+
+    # → frame of the scalp (mm), project, → back
+    p = _apply_transform(T, s .* xyz[sel, :])
+    q = if method === :closest
+        _coreg_closest(p, scalp, _coreg_adjacency(scalp))
+    else
+        c = vec(sum(scalp.vertices; dims = 1)) ./ size(scalp.vertices, 1)
+        _surface_radial(p, c, scalp)
+    end
+    d = LinearAlgebra.norm.(eachrow(q .- p))
+    _info(
+        "$(count(sel)) channels projected onto the scalp ($method): mean distance " *
+        "$(round(sum(d) / length(d); digits = 2)) mm, max $(round(maximum(d); digits = 2)) mm",
+    )
+    xyz[sel, :] = _apply_transform(inv(Matrix{Float64}(T)), q) ./ s
+    locs_new = deepcopy(locs)
+    locs_new[!, :loc_x] = xyz[:, 1]
+    locs_new[!, :loc_y] = xyz[:, 2]
+    locs_new[!, :loc_z] = xyz[:, 3]
+    locs_cart2sph!(locs_new)
+    locs_cart2pol!(locs_new)
+    _locs_remove_nans!(locs_new)
+    return locs_new
+end
+
+"""
+    locs_project!(obj, scalp, T; <keyword arguments>)
+
+Project the locations of the EEG channels of `obj` onto the scalp surface of an MRI, see `locs_project()`. The unit and coordinate system of the locations are kept (`locs_coord()`).
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`
+- `scalp::NeuroAnalyzer.SURFACE`: scalp surface
+- `T::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the frame of the locations to the frame of `scalp`
+- `method::Symbol=:closest`: `:closest` or `:radial`
+
+# Returns
+
+- `Nothing`
+"""
+function locs_project!(
+    obj::NeuroAnalyzer.NEURO,
+    scalp::NeuroAnalyzer.SURFACE,
+    T::AbstractMatrix{<:Real};
+    method::Symbol = :closest,
+)::Nothing
+    DataFrames.nrow(obj.locs) > 0 || throw(ArgumentError("OBJ has no channel locations."))
+    c = locs_coord(obj)
+    isempty(c.unit) &&
+        throw(ArgumentError("The unit of the channel locations is unknown; set it with set_locs_coord!()."))
+    eeg = get_channel(obj; type = "eeg")
+    isempty(eeg) && throw(ArgumentError("OBJ has no EEG channels."))
+    obj.locs[!, :] = locs_project(obj.locs, scalp, T; method = method, labels = eeg, unit = c.unit)[!, :]
+    _history!(obj, "locs_project!", (; T = T, method = method))
+    return nothing
+end
+
+"""
+    locs_project(obj, scalp, T; <keyword arguments>)
+
+Return a copy of `obj` with the locations of the EEG channels projected onto the scalp surface of an MRI, see `locs_project!()`.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`
+- `scalp::NeuroAnalyzer.SURFACE`: scalp surface
+- `T::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the frame of the locations to the frame of `scalp`
+- `method::Symbol=:closest`: `:closest` or `:radial`
+
+# Returns
+
+- `NeuroAnalyzer.NEURO`
+"""
+function locs_project(
+    obj::NeuroAnalyzer.NEURO,
+    scalp::NeuroAnalyzer.SURFACE,
+    T::AbstractMatrix{<:Real};
+    method::Symbol = :closest,
+)::NeuroAnalyzer.NEURO
+    obj_new = deepcopy(obj)
+    locs_project!(obj_new, scalp, T; method = method)
+    return obj_new
+end
+
+# intersection of a closed surface with the rays from c through the points p (farthest
+# intersection; Möller-Trumbore); points without an intersection are kept
+function _surface_radial(
+    p::AbstractMatrix{<:Real},
+    c::AbstractVector{<:Real},
+    srf::NeuroAnalyzer.SURFACE,
+)::Matrix{Float64}
+    v = srf.vertices
+    q = Matrix{Float64}(p)
+    Threads.@threads for i in axes(p, 1)
+        d = p[i, :] .- c
+        LinearAlgebra.norm(d) > 0 || continue
+        d ./= LinearAlgebra.norm(d)
+        best = -Inf
+        for f in eachrow(srf.faces)
+            a = v[f[1], :]
+            e1 = v[f[2], :] .- a
+            e2 = v[f[3], :] .- a
+            h = LinearAlgebra.cross(d, e2)
+            det = LinearAlgebra.dot(e1, h)
+            abs(det) < 1e-12 && continue
+            s = c .- a
+            u = LinearAlgebra.dot(s, h) / det
+            (u < 0 || u > 1) && continue
+            qv = LinearAlgebra.cross(s, e1)
+            w = LinearAlgebra.dot(d, qv) / det
+            (w < 0 || u + w > 1) && continue
+            t = LinearAlgebra.dot(e2, qv) / det
+            t > best && (best = t)
+        end
+        isfinite(best) && best > 0 && (q[i, :] = c .+ best .* d)
+    end
+    return q
 end

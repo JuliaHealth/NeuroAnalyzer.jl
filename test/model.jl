@@ -20,6 +20,63 @@ r = efield2d([1, -1], [25, 75], [50, 50])
 @test tes_model(anode = "F3", cathode = "Fp2") isa GLMakie.Figure
 @test_throws ArgumentError tes_model(anode = "XX", cathode = "Fp2")
 
+@info "Test: forward(), forward_eeg()"
+# MEG + EEG of the MNE sample recording (measurement info), 36 sources, 3-layer BEM (320
+# triangles); reference: the forward solution of MNE-Python made from the same files
+tf = joinpath(testfiles_path, "mesh")
+fwd_ref = import_fwd(joinpath(tf, "mne-test-meg-eeg-fwd.fif"))
+src36 = import_src(joinpath(tf, "mne-test-surf-src.fif"))
+bem3 = import_bem(joinpath(tf, "sample-320-320-320-bem-sol.fif"))
+T_hm = import_trans(joinpath(tf, "sample_audvis_raw-trans.fif"))
+fw = forward(joinpath(tf, "mne-test-meg-eeg-info.fif"), src36, bem3, T_hm; mindist = 0)
+@test fw.labels == fwd_ref.labels && fw.channel_type == fwd_ref.channel_type
+@test fw.orientation === :free && fw.frame === :head && size(fw.gain) == (366, 108)
+for ty in ("grad", "mag", "eeg")
+    i = findall(==(ty), fw.channel_type)
+    @test maximum(abs.(fw.gain[i, :] .- fwd_ref.gain[i, :])) < 1e-6 * maximum(abs.(fwd_ref.gain[i, :]))
+end
+@test fw.src.pos ≈ fwd_ref.src.pos atol = 1e-3
+@test fw.header[:units][1] == "T/m/Am" && fw.header[:units][end] == "V/Am"
+# MEG only, 1-layer BEM (inner skull of the 3-layer model): EEG needs 3 layers
+bem1 = NeuroAnalyzer.BEM(bem3.surfaces[1:1], [0.3])
+@test_throws ArgumentError forward(joinpath(tf, "mne-test-meg-eeg-info.fif"), src36, bem1, T_hm)
+@test_throws ArgumentError forward(joinpath(tf, "mne-test-meg-eeg-info.fif"), src36, bem3, T_hm; meg = false, eeg = false)
+# EEG from positions (head frame) with the reference electrode of the recording
+fs, _, _ = load_fiff(joinpath(tf, "mne-test-meg-eeg-info.fif"); read_data = false)
+chs = fs[:meas_info][:ch_info]
+ie = [i for i in eachindex(chs) if NeuroAnalyzer._find_fiff_chtype(chs[i].kind) == "eeg"]
+el = DataFrame(:label => fs[:meas_info][:ch_names][ie],
+               :x => [1000 * chs[i].loc[1] for i in ie], :y => [1000 * chs[i].loc[2] for i in ie], :z => [1000 * chs[i].loc[3] for i in ie])
+fe = forward_eeg(el, src36, bem3, T_hm; mindist = 0, ref = 1000 .* chs[ie[1]].loc[4:6])
+@test fe.gain ≈ fwd_ref.gain[fwd_ref.channel_type .== "eeg", :] rtol = 1e-6
+# without reference: potentials against infinity differ by the potential at the reference
+fe0 = forward_eeg(el, src36, bem3, T_hm; mindist = 0)
+@test !(fe0.gain ≈ fe.gain)
+# sources closer than mindist to the inner skull are omitted
+@test size(forward_eeg(el, src36, bem3, T_hm; mindist = 20).src.pos, 1) < 36
+@test_throws ArgumentError forward_eeg(el, src36, NeuroAnalyzer.BEM(bem3.surfaces, bem3.conductivity), T_hm)
+@test_throws ArgumentError forward_eeg(el[:, [:label, :x]], src36, bem3, T_hm)
+
+@info "Test: noise_cov()"
+eeg_nc = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+e_nc = epoch(eeg_nc; ep_len = 2)
+keep_epoch!(e_nc; ep = 1:30)
+ch_nc = get_channel(e_nc; type = "eeg")
+x_nc = reduce(vcat, [permutedims(e_nc.data[get_channel(e_nc; ch = ch_nc), 1:256, ep]) for ep in 1:30])
+x_nc .-= sum(x_nc; dims = 1) ./ size(x_nc, 1)
+c = noise_cov(e_nc; ch = ch_nc, seg = (0, 255 / 256))
+@test c.n == 7680 && c.labels == ch_nc && c.cov ≈ (x_nc' * x_nc) ./ 7680
+@test c.shrinkage == 0 && all(==("eeg"), c.channel_type)
+# Ledoit-Wolf (reference: scikit-learn ledoit_wolf on the same samples)
+c = noise_cov(e_nc; ch = ch_nc, seg = (0, 255 / 256), method = :ledoit_wolf)
+@test c.shrinkage ≈ 0.00012017217816975952 rtol = 1e-6
+cr = noise_cov(e_nc; ch = ch_nc, reg = 0.1)
+ce = noise_cov(e_nc; ch = ch_nc)
+@test cr.cov[1, 1] - ce.cov[1, 1] ≈ 0.1 * sum(NeuroAnalyzer.LinearAlgebra.diag(ce.cov)) / length(ch_nc)
+@test cr.cov[1, 2] == ce.cov[1, 2]
+@test_throws ArgumentError noise_cov(e_nc; ch = ch_nc, method = :oas)
+@test_throws ArgumentError noise_cov(e_nc; ch = ch_nc, seg = (5, 6))
+
 @info "Test: dipole_fit()"
 # synthetic 64-channel cap on a 90 mm sphere centered at (0, 0, 10) mm
 rng = Random.Xoshiro(1)

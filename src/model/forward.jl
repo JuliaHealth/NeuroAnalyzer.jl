@@ -1,0 +1,446 @@
+export forward_eeg
+
+"""
+    forward_eeg(eeg, src, bem, head_mri; <keyword arguments>)
+
+Compute the EEG forward solution (lead field) with a boundary element model (linear collocation, BEM solution of `import_bem()`), as `make_forward_solution()` of MNE-Python:
+
+1. sources outside the inner skull or closer than `mindist` to it are omitted
+2. the potential of a unit dipole (x, y, z of the head frame) at each source is computed at the vertices of the BEM surfaces in an infinite homogeneous medium
+3. the BEM solution matrix turns these potentials into the potentials on the scalp surface
+4. the potential at each electrode is interpolated in the scalp triangle onto which the electrode projects
+
+# Arguments
+
+- `eeg::DataFrame`: electrodes: `:label` and positions `:x`, `:y`, `:z` (mm, head frame), e.g. the `"eeg"` points of `import_dig()` or EEG positions moved to the head frame (`locs_head_frame()`)
+- `src::NeuroAnalyzer.SOURCESPACE`: source space in the frame of the MRI (`:tkr`, `import_src()`, `source_space()`, `source_space_volume()`)
+- `bem::NeuroAnalyzer.BEM`: BEM model with its solution (`import_bem()` of a `*-bem-sol.fif` file), frame of the MRI
+- `head_mri::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the head frame to the MRI (`coregister()`, `import_trans()`)
+- `mindist::Real=5.0`: minimum distance of the sources to the inner skull (mm)
+- `ref::Union{Nothing, AbstractVector{<:Real}}=nothing`: position (x, y, z, mm, head frame) of the reference electrode of the recording: the potential at the reference is subtracted (as MNE-Python when the FIFF channels store the position of the reference); `nothing`: potentials against infinity (re-referencing, e.g. to the average, can be applied to the gain matrix)
+
+# Returns
+
+- `NeuroAnalyzer.FORWARD`: free orientation, head frame; gain in V per A·m
+"""
+function forward_eeg(
+    eeg::DataFrame,
+    src::NeuroAnalyzer.SOURCESPACE,
+    bem::NeuroAnalyzer.BEM,
+    head_mri::AbstractMatrix{<:Real};
+    mindist::Real = 5.0,
+    ref::Union{Nothing, AbstractVector{<:Real}} = nothing,
+)::NeuroAnalyzer.FORWARD
+    # validate
+    isnothing(ref) || length(ref) == 3 || throw(ArgumentError("ref must be a position (x, y, z)."))
+    all(c -> c in names(eeg), ("label", "x", "y", "z")) ||
+        throw(ArgumentError("eeg must have the columns label, x, y, z (mm, head frame)."))
+    DataFrames.nrow(eeg) > 0 || throw(ArgumentError("eeg has no electrodes."))
+    isempty(bem.solution) && throw(ArgumentError("bem has no solution (import a *-bem-sol.fif file)."))
+    bem.method === :linear || throw(ArgumentError("Only linear collocation BEM solutions are supported."))
+    src.frame === bem.frame ||
+        throw(ArgumentError("src (:$(src.frame)) and bem (:$(bem.frame)) must be in the same frame."))
+    _check_transform(head_mri)
+    mindist >= 0 || throw(ArgumentError("mindist must be ≥ 0."))
+
+    # sources inside the inner skull, at least mindist away
+    src = _src_inside(src, bem.surfaces[1], mindist)
+    n = size(src.pos, 1)
+
+    # all positions in m, frame of the MRI
+    bem_rr = reduce(vcat, [s.vertices for s in bem.surfaces]) ./ 1000
+    el = _apply_transform(head_mri, Float64.(Matrix(eeg[:, [:x, :y, :z]]))) ./ 1000
+    src_rr = src.pos ./ 1000
+    R = head_mri[1:3, 1:3]   # head → MRI rotation: MRI vector · R gives the head-frame components
+
+    # multipliers: source_mult / (4π) per surface (MNE-Python _add_gamma_multipliers)
+    σ = bem.conductivity
+    σ_out = [σ[2:end]; 0.0]
+    mults = reduce(vcat, [fill(2 / (σ[i] + σ_out[i]) / (4π), size(s.vertices, 1)) for (i, s) in enumerate(bem.surfaces)])
+
+    # electrodes: interpolation weights of the scalp rows of the BEM solution
+    scalp = bem.surfaces[end]
+    off = sum(size(s.vertices, 1) for s in bem.surfaces[1:(end - 1)]; init = 0)
+    # (reference: one more point, subtracted from all electrodes)
+    pts = isnothing(ref) ? el : [el; (_apply_transform(head_mri, reshape(Float64.(ref), 1, 3)) ./ 1000)]
+    w, tri = _project_tri(pts, scalp.vertices ./ 1000, scalp.faces)
+    solp = zeros(size(pts, 1), size(bem.solution, 2))
+    for i in axes(pts, 1)
+        for j in 1:3
+            solp[i, :] .+= w[i, j] .* bem.solution[off + scalp.faces[tri[i], j], :]
+        end
+    end
+    sol = isnothing(ref) ? solp : solp[1:(end - 1), :] .- solp[end:end, :]
+    sol .*= mults'
+
+    # infinite-medium potentials at the BEM vertices (3 orientations per source) × solution
+    gain = zeros(size(el, 1), 3 * n)
+    Threads.@threads for k in 1:n
+        local d, dn, v0
+        d = bem_rr .- src_rr[k, :]'
+        dn = sum(d .^ 2; dims = 2)
+        dn .*= sqrt.(dn)
+        dn[dn .== 0] .= 1
+        v0 = (d * R) ./ dn                     # BEM vertices × 3 (head-frame orientations)
+        gain[:, (3k - 2):(3k)] = sol * v0
+    end
+
+    # sources in the head frame
+    mri_head = inv(Matrix{Float64}(head_mri))
+    src_head = NeuroAnalyzer.SOURCESPACE(
+        _apply_transform(mri_head, src.pos),
+        src.normals * permutedims(mri_head[1:3, 1:3]),
+        src.space,
+        src.vertices,
+        src.spaces,
+        src.kind,
+        src.triangles,
+        :head,
+        src.header,
+        String[],
+    )
+    _info("EEG forward solution: $(size(el, 1)) electrodes, $n sources ($(length(bem.surfaces))-layer BEM)")
+    return NeuroAnalyzer.FORWARD(
+        gain,
+        String.(eeg.label),
+        fill("eeg", size(el, 1)),
+        src_head,
+        :free,
+        :head,
+        Dict{Symbol, Any}(
+            :methods => ["EEG"],
+            :units => fill("V/Am", size(el, 1)),
+            :mri_head_t => mri_head,
+            :mindist => mindist,
+            :ref => isnothing(ref) ? nothing : Float64.(collect(ref)),
+        ),
+        String[],
+    )
+end
+
+# sources inside a closed surface and at least mindist (mm) from its vertices (as MNE-Python);
+# triangles with omitted sources are dropped
+function _src_inside(
+    src::NeuroAnalyzer.SOURCESPACE,
+    srf::NeuroAnalyzer.SURFACE,
+    mindist::Real,
+)::NeuroAnalyzer.SOURCESPACE
+    keep = _inside_surface(src.pos, srf)
+    if mindist > 0
+        v = srf.vertices
+        idx = findall(keep)
+        d = zeros(length(idx))
+        Threads.@threads for i in eachindex(idx)
+            d[i] = sqrt(minimum(sum((v .- src.pos[idx[i], :]') .^ 2; dims = 2)))
+        end
+        keep[idx[d .< mindist]] .= false
+    end
+    all(keep) && return src
+    any(keep) || throw(ArgumentError("No sources inside the inner skull."))
+    _info("$(count(!, keep)) sources outside the inner skull or closer than $mindist mm omitted")
+    tris = Matrix{Int64}[]
+    for k in eachindex(src.spaces)
+        sk = findall(==(k), src.space)
+        remap = zeros(Int64, length(sk))
+        remap[keep[sk]] = 1:count(keep[sk])
+        t = src.triangles[k]
+        t2 = isempty(t) ? t : remap[t]
+        push!(tris, isempty(t2) ? t2 : t2[vec(all(!=(0), t2; dims = 2)), :])
+    end
+    return NeuroAnalyzer.SOURCESPACE(
+        src.pos[keep, :],
+        src.normals[keep, :],
+        src.space[keep],
+        src.vertices[keep],
+        src.spaces,
+        src.kind,
+        tris,
+        src.frame,
+        src.header,
+        copy(src.history),
+    )
+end
+
+# projection of points onto a triangle mesh, as MNE-Python _project_onto_surface (accurate,
+# reproject): triangle with the smallest distance (inside the triangle: to its plane; otherwise
+# to its edges) and the barycentric coordinates of the point projected on its plane
+function _project_tri(
+    p::AbstractMatrix{<:Real},
+    v::AbstractMatrix{<:Real},
+    f::AbstractMatrix{<:Integer},
+)::Tuple{Matrix{Float64}, Vector{Int64}}
+    nt = size(f, 1)
+    r1 = v[f[:, 1], :]
+    r12 = v[f[:, 2], :] .- r1
+    r13 = v[f[:, 3], :] .- r1
+    a = vec(sum(r12 .^ 2; dims = 2))
+    b = vec(sum(r13 .^ 2; dims = 2))
+    c = vec(sum(r12 .* r13; dims = 2))
+    det = a .* b .- c .^ 2
+    det[det .== 0] .= 1
+    nn = permutedims(reduce(hcat, [LinearAlgebra.normalize(LinearAlgebra.cross(r12[i, :], r13[i, :])) for i in 1:nt]))
+    w = zeros(size(p, 1), 3)
+    tri = zeros(Int64, size(p, 1))
+    trid(pp, qq, p0, q0, aa, bb, cc, dist) =
+        sqrt((pp - p0)^2 * aa + (qq - q0)^2 * bb + (pp - p0) * (qq - q0) * cc + dist^2)
+    Threads.@threads for i in axes(p, 1)
+        x = p[i, :]
+        best = Inf
+        bt = 1
+        for t in 1:nt
+            dr = x .- r1[t, :]
+            v1 = LinearAlgebra.dot(r12[t, :], dr)
+            v2 = LinearAlgebra.dot(r13[t, :], dr)
+            pp = (b[t] * v1 - c[t] * v2) / det[t]
+            qq = (a[t] * v2 - c[t] * v1) / det[t]
+            dist = LinearAlgebra.dot(dr, nn[t, :])
+            if pp >= 0 && qq >= 0 && pp <= 1 && qq <= 1 && pp + qq < 1
+                d = abs(dist)
+            else
+                # nearest point of the edges
+                p0 = clamp(pp + 0.5 * (qq * c[t]) / a[t], 0.0, 1.0)
+                d0 = trid(pp, qq, p0, 0.0, a[t], b[t], c[t], dist)
+                t1 = clamp(0.5 * ((2a[t] - c[t]) * (1 - pp) + (2b[t] - c[t]) * qq) / (a[t] + b[t] - c[t]), 0.0, 1.0)
+                d1 = trid(pp, qq, 1 - t1, t1, a[t], b[t], c[t], dist)
+                q2 = clamp(qq + 0.5 * (pp * c[t]) / b[t], 0.0, 1.0)
+                d2 = trid(pp, qq, 0.0, q2, a[t], b[t], c[t], dist)
+                d = min(abs(d0), abs(d1), abs(d2))
+            end
+            d < best && (best = d; bt = t)
+        end
+        # barycentric coordinates of the projection on the plane of the triangle
+        dr = x .- r1[bt, :]
+        v1 = LinearAlgebra.dot(dr, r12[bt, :])
+        v2 = LinearAlgebra.dot(dr, r13[bt, :])
+        xx = (b[bt] * v1 - c[bt] * v2) / det[bt]
+        yy = (a[bt] * v2 - c[bt] * v1) / det[bt]
+        w[i, :] = [1 - xx - yy, xx, yy]
+        tri[i] = bt
+    end
+    return w, tri
+end
+
+export forward
+
+# MEG coil definitions (MNE coil_def.dat): (coil type, accuracy) => (class, base, w, rr (m), nn)
+function _coil_defs(file_name::String)::Dict{Tuple{Int64, Int64}, NamedTuple}
+    isfile(file_name) || throw(ArgumentError("Coil definition file $file_name not found."))
+    defs = Dict{Tuple{Int64, Int64}, NamedTuple}()
+    lines = [l for l in readlines(file_name) if !isempty(strip(l)) && !startswith(strip(l), "#")]
+    i = 1
+    while i <= length(lines)
+        h = split(lines[i])
+        cls, id, acc, np = parse.(Int64, h[1:4])
+        base = parse(Float64, h[6])
+        pts = [parse.(Float64, split(lines[i + k])[1:7]) for k in 1:np]
+        m = permutedims(reduce(hcat, pts))
+        defs[(id, acc)] = (class = cls, base = base, w = m[:, 1], rr = m[:, 2:4], nn = m[:, 5:7])
+        i += np + 1
+    end
+    return defs
+end
+
+"""
+    forward(file_name, src, bem, head_mri; <keyword arguments>)
+
+Compute the MEG and EEG forward solution (lead field) of a FIFF measurement (Neuromag/MEGIN, MNE-Python; channel positions, MEG coil types and the device → head transform of the file) with a boundary element model, as `make_forward_solution()` of MNE-Python (`forward_eeg()` for EEG electrodes given as positions).
+
+- MEG: the magnetic field at the integration points of each coil (coil definitions of MNE-Python, `"accurate"`) of the primary currents (dipoles) and of the volume currents (potentials on the BEM surfaces, linear collocation; the 1-layer inner skull model is sufficient for MEG); units: T per A·m (magnetometers), T/m per A·m (gradiometers)
+- EEG: the potentials at the electrodes against the reference electrode stored in the file (`forward_eeg()`); units: V per A·m
+
+Rows: MEG channels, then EEG channels, in the order of the file.
+
+# Arguments
+
+- `file_name::String`: FIFF file with the measurement information (raw, epochs, evoked, `*-info.fif`)
+- `src::NeuroAnalyzer.SOURCESPACE`: source space in the frame of the MRI (`:tkr`)
+- `bem::NeuroAnalyzer.BEM`: BEM model with its solution (`import_bem()`), frame of the MRI
+- `head_mri::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the head frame to the MRI (`coregister()`, `import_trans()`)
+- `meg::Bool=true`: MEG channels
+- `eeg::Bool=true`: EEG channels (requires a 3-layer BEM model)
+- `mindist::Real=5.0`: minimum distance of the sources to the inner skull (mm)
+- `exclude_bads::Bool=false`: omit the bad channels of the file
+- `coil_def::String=joinpath(NeuroAnalyzer.res_path, "coil_def.dat")`: MEG coil definitions (file of MNE-Python)
+
+# Returns
+
+- `NeuroAnalyzer.FORWARD`: free orientation, head frame
+"""
+function forward(
+    file_name::String,
+    src::NeuroAnalyzer.SOURCESPACE,
+    bem::NeuroAnalyzer.BEM,
+    head_mri::AbstractMatrix{<:Real};
+    meg::Bool = true,
+    eeg::Bool = true,
+    mindist::Real = 5.0,
+    exclude_bads::Bool = false,
+    coil_def::String = joinpath(NeuroAnalyzer.res_path, "coil_def.dat"),
+)::NeuroAnalyzer.FORWARD
+    meg || eeg || throw(ArgumentError("meg and/or eeg must be true."))
+    isempty(bem.solution) && throw(ArgumentError("bem has no solution (import a *-bem-sol.fif file)."))
+    bem.method === :linear || throw(ArgumentError("Only linear collocation BEM solutions are supported."))
+    src.frame === bem.frame ||
+        throw(ArgumentError("src (:$(src.frame)) and bem (:$(bem.frame)) must be in the same frame."))
+    _check_transform(head_mri)
+    fs, _, _ = load_fiff(file_name; read_data = false)
+    mi = fs[:meas_info]
+    chs = mi[:ch_info]
+    names = mi[:ch_names]
+    bads = exclude_bads ? Set(mi[:bads]) : Set{String}()
+    meg_idx = meg ? [i for i in eachindex(chs) if _find_fiff_chtype(chs[i].kind) == "meg" && !(names[i] in bads)] : Int64[]
+    eeg_idx = eeg ? [i for i in eachindex(chs) if _find_fiff_chtype(chs[i].kind) == "eeg" && !(names[i] in bads)] : Int64[]
+    isempty(meg_idx) && isempty(eeg_idx) && throw(ArgumentError("$file_name has no MEG or EEG channels."))
+
+    src = _src_inside(src, bem.surfaces[1], mindist)
+    n = size(src.pos, 1)
+    hm = Matrix{Float64}(head_mri)
+    hm[1:3, 4] ./= 1000                      # head → MRI (m)
+    R = hm[1:3, 1:3]
+    mri_head = inv(hm)
+    src_mri = src.pos ./ 1000
+    src_head = _apply_transform(mri_head, src_mri)
+    bem_rr = reduce(vcat, [s.vertices for s in bem.surfaces]) ./ 1000
+    σ = bem.conductivity
+    σ_out = [σ[2:end]; 0.0]
+    mults = reduce(vcat, [fill(2 / (σ[i] + σ_out[i]) / (4π), size(s.vertices, 1)) for (i, s) in enumerate(bem.surfaces)])
+    offs = cumsum([0; [size(s.vertices, 1) for s in bem.surfaces]])
+
+    rows = Matrix{Float64}[]
+    labels = String[]
+    types = String[]
+    units = String[]
+
+    if !isempty(meg_idx)
+        defs = _coil_defs(coil_def)
+        dh = _fiff_dev_head_t(mi)
+        isnothing(dh) && throw(ArgumentError("$file_name has no device → head transform."))
+        dev_head = [dh[1] dh[2]; 0 0 0 1]
+        # integration points of all coils, head frame (m)
+        rmag = Matrix{Float64}[]
+        cosmag = Matrix{Float64}[]
+        ws = Float64[]
+        bins = Int64[]
+        for (k, i) in enumerate(meg_idx)
+            ch = chs[i]
+            key = (Int64(ch.coil_type) & 0xFFFF, 2)
+            haskey(defs, key) || throw(ArgumentError("No coil definition for coil type $(ch.coil_type) ($(names[i]))."))
+            d = defs[key]
+            l = ch.loc
+            ct = [l[4:6] l[7:9] l[10:12] l[1:3]; 0 0 0 1]
+            T = dev_head * ct
+            push!(rmag, _apply_transform(T, d.rr))
+            push!(cosmag, d.nn * permutedims(T[1:3, 1:3]))
+            append!(ws, d.w)
+            append!(bins, fill(k, length(d.w)))
+            push!(labels, names[i])
+            t = d.class == 1 ? "mag" : "grad"
+            push!(types, t)
+            push!(units, t == "mag" ? "T/Am" : "T/m/Am")
+        end
+        rmag = reduce(vcat, rmag)
+        cosmag = reduce(vcat, cosmag)
+        nc = length(meg_idx)
+        # coils in the frame of the MRI for the BEM coefficients
+        rmag_m = _apply_transform(hm, rmag)
+        cos_m = cosmag * permutedims(R)
+        wc = cos_m .* ws
+        sol = zeros(nc, size(bem.solution, 2))
+        for (si, s) in enumerate(bem.surfaces)
+            v = s.vertices ./ 1000
+            coeff = zeros(nc, size(v, 1))
+            fmult = σ[si] - σ_out[si]
+            # 3|r - r_v|³ for all vertices × integration points
+            for t in eachrow(s.faces)
+                tn = LinearAlgebra.cross(v[t[2], :] .- v[t[1], :], v[t[3], :] .- v[t[1], :])
+                ta = LinearAlgebra.norm(tn) / 2
+                tn ./= 2ta
+                for vi in t
+                    diff = rmag_m .- v[vi, :]'
+                    den = 3 .* sum(diff .^ 2; dims = 2) .^ 1.5
+                    cr = hcat(diff[:, 2] .* tn[3] .- diff[:, 3] .* tn[2],
+                              diff[:, 3] .* tn[1] .- diff[:, 1] .* tn[3],
+                              diff[:, 1] .* tn[2] .- diff[:, 2] .* tn[1])
+                    x = vec(sum(cr .* wc; dims = 2)) ./ (vec(den) ./ ta)
+                    for (p, b) in enumerate(bins)
+                        coeff[b, vi] += x[p]
+                    end
+                end
+            end
+            sol .+= (fmult .* coeff) * bem.solution[(offs[si] + 1):offs[si + 1], :]
+        end
+        sol .*= mults'
+        g = zeros(nc, 3 * n)
+        Threads.@threads for k in 1:n
+            local d, dn, gk, df, dd, c, x
+            # volume currents
+            d = bem_rr .- src_mri[k, :]'
+            dn = sum(d .^ 2; dims = 2)
+            dn .*= sqrt.(dn)
+            dn[dn .== 0] .= 1
+            gk = sol * ((d * R) ./ dn)
+            # primary currents (head frame)
+            df = rmag .- src_head[k, :]'
+            dd = sum(df .^ 2; dims = 2) .^ 1.5
+            dd[dd .== 0] .= 1
+            for o in 1:3
+                c = o == 1 ? (df[:, 2] .* cosmag[:, 3] .- df[:, 3] .* cosmag[:, 2]) :
+                    o == 2 ? (df[:, 3] .* cosmag[:, 1] .- df[:, 1] .* cosmag[:, 3]) :
+                             (df[:, 1] .* cosmag[:, 2] .- df[:, 2] .* cosmag[:, 1])
+                x = c ./ vec(dd) .* ws
+                for (p, b) in enumerate(bins)
+                    gk[b, o] += x[p]
+                end
+            end
+            g[:, (3k - 2):(3k)] = gk .* 1e-7
+        end
+        push!(rows, g)
+    end
+
+    if !isempty(eeg_idx)
+        length(bem.surfaces) == 3 || throw(ArgumentError("EEG requires a 3-layer BEM model."))
+        pos = permutedims(reduce(hcat, [1000 .* chs[i].loc[1:3] for i in eeg_idx]))
+        refs = permutedims(reduce(hcat, [1000 .* chs[i].loc[4:6] for i in eeg_idx]))
+        has_ref = any(!iszero, refs)
+        # one reference electrode for all channels (MNE-Python: per channel)
+        has_ref && !all(r -> r ≈ refs[1, :], eachrow(refs)) &&
+            throw(ArgumentError("EEG channels with different reference electrodes are not supported."))
+        el_df = DataFrame(:label => names[eeg_idx], :x => pos[:, 1], :y => pos[:, 2], :z => pos[:, 3])
+        fe = forward_eeg(el_df, src, bem, head_mri; mindist = 0, ref = has_ref ? refs[1, :] : nothing)
+        push!(rows, fe.gain)
+        append!(labels, names[eeg_idx])
+        append!(types, fill("eeg", length(eeg_idx)))
+        append!(units, fill("V/Am", length(eeg_idx)))
+    end
+
+    mh = inv(Matrix{Float64}(head_mri))
+    src_h = NeuroAnalyzer.SOURCESPACE(
+        _apply_transform(mh, src.pos),
+        src.normals * permutedims(mh[1:3, 1:3]),
+        src.space,
+        src.vertices,
+        src.spaces,
+        src.kind,
+        src.triangles,
+        :head,
+        src.header,
+        String[],
+    )
+    _info("Forward solution: $(length(meg_idx)) MEG + $(length(eeg_idx)) EEG channels, $n sources")
+    return NeuroAnalyzer.FORWARD(
+        reduce(vcat, rows),
+        labels,
+        types,
+        src_h,
+        :free,
+        :head,
+        Dict{Symbol, Any}(
+            :file_name => file_name,
+            :methods => [m for (m, c) in (("MEG", meg_idx), ("EEG", eeg_idx)) if !isempty(c)],
+            :units => units,
+            :mri_head_t => mh,
+            :mindist => mindist,
+        ),
+        String[],
+    )
+end

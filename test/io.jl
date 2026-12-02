@@ -537,6 +537,53 @@ dig = import_dig(joinpath(testfiles_path, "mesh", "mne-test-dig.fif"))
 @test_throws ArgumentError import_dig(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
 @test_throws ArgumentError import_dig(joinpath(tmp, "no_such_file.fif"))
 
+@info "Test: import_annot(), surface_annot!()"
+# fsaverage3 (642 vertices; reference: nibabel.freesurfer.read_annot, nibabel 5.4.2)
+a = import_annot(joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"))
+@test length(a.labels) == 642 && DataFrames.nrow(a.regions) == 36 && count(==(0), a.labels) == 0
+@test a.regions.name[a.labels[[1, 101, 501]]] == ["precentral", "inferiorparietal", "superiorfrontal"]
+@test a.regions.n[1:4] == [51, 4, 0, 13] && collect(a.regions[2, [:r, :g, :b]]) == [25, 100, 40]
+a = import_annot(joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.a2009s.annot"))
+@test DataFrames.nrow(a.regions) == 76 && a.regions.n[1:4] == [0, 9, 4, 11]
+@test a.regions.name[a.labels[[1, 101, 501]]] == ["G_precentral", "S_temporal_sup", "G_and_S_cingul-Ant"]
+srf = import_surf(joinpath(testfiles_path, "mesh", "fsaverage3", "surf", "lh.white"); tkr = true)
+surface_annot!(srf, joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"))
+surface_annot!(srf, joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.a2009s.annot"); name = :a2009s)
+@test size(srf.values[:aparc]) == (642, 1) && srf.values[:aparc][1] == 25
+@test DataFrames.nrow(srf.header[:regions][:a2009s]) == 76
+@test_throws ArgumentError surface_annot!(import_surf(joinpath(testfiles_path, "mesh", "sample-outer_skin.surf")), joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"))
+@test_throws ArgumentError import_annot(joinpath(testfiles_path, "mesh", "sample-fiducials.fif"))
+@test_throws ArgumentError import_annot(joinpath(tmp, "no_such_file.annot"))
+
+@info "Test: export_trans()"
+T = import_trans(joinpath(testfiles_path, "mesh", "sample_audvis_raw-trans.fif"))
+export_trans(joinpath(tmp, "out-trans.fif"), T)
+@test import_trans(joinpath(tmp, "out-trans.fif")) ≈ T atol = 1e-4
+@test import_trans(joinpath(tmp, "out-trans.fif"); from = :tkr, to = :head) ≈ inv(T) atol = 1e-4
+@test_throws ArgumentError export_trans(joinpath(tmp, "out-trans.fif"), T)
+export_trans(joinpath(tmp, "out-trans.fif"), inv(T); from = :tkr, to = :head, overwrite = true)
+@test import_trans(joinpath(tmp, "out-trans.fif")) ≈ T atol = 1e-4
+@test_throws ArgumentError export_trans(joinpath(tmp, "x-trans.fif"), T; from = :mni)
+@test_throws ArgumentError export_trans(joinpath(tmp, "x-trans.fif"), T; to = :head)
+@test_throws ArgumentError export_trans(joinpath(tmp, "x-trans.txt"), T)
+@test_throws ArgumentError export_trans(joinpath(tmp, "x-trans.fif"), zeros(4, 4))
+
+@info "Test: import_hpi(), hpi_dev_head()"
+# MNE sample recording (measurement info only): 4 coils, coil 2 not used (fit error > 5 mm)
+hpi = import_hpi(joinpath(testfiles_path, "mesh", "mne-test-info.fif"))
+@test DataFrames.nrow(hpi) == 4 && hpi.used == [true, false, true, true]
+@test hpi.label == ["hpi_2", "hpi_4", "hpi_3", "hpi_1"]
+@test collect(hpi[1, [:dev_x, :dev_y, :dev_z]]) ≈ [-57.9319, 68.8092, 23.3194] atol = 1e-3
+@test collect(hpi[4, [:x, :y, :z]]) ≈ [32.9227, 98.9798, 79.8433] atol = 1e-3
+@test hpi.goodness[1] ≈ 0.987718 atol = 1e-5
+r = hpi_dev_head(hpi)
+# the transform stored by the acquisition software
+@test r.T ≈ import_trans(joinpath(testfiles_path, "mesh", "mne-test-info.fif"); from = :device, to = :head) atol = 1e-3
+@test round.(r.error; digits = 2) == [0.89, 5.51, 1.69, 0.96]
+@test hpi_dev_head(hpi; used = false).error[2] < 5.51
+@test_throws ArgumentError hpi_dev_head(hpi[1:2, :])
+@test_throws ArgumentError import_hpi(joinpath(testfiles_path, "mesh", "mne-test-dig.fif"))
+
 @info "Test: import_landmarks()"
 # fsaverage (MNE-Python): MRI surface RAS; reference values from mne.io.read_fiducials()
 lm = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))

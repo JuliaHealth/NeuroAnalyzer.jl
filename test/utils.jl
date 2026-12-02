@@ -968,6 +968,57 @@ DataFrames.metadata!(dig_o, "frame", :head; style = :note)
 @test_throws ArgumentError coregister(scalp, lm, dig_syn[2:end, :])
 @test_throws ArgumentError coreg_error(scalp, dig_syn, zeros(4, 4))
 
+@info "Test: locs_project()"
+# template montage (standard_1020.elc) in the head frame of its landmarks → MRI of the sample
+# subject (landmarks of the MRI), projected onto the scalp
+locs_elc = import_locs(joinpath(testfiles_path, "mesh", "standard_1020.elc"))
+lm_elc = import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))
+locs_h = locs_transform(locs_elc, head_frame(lm_elc))
+T_tm = inv(head_frame(lm))
+adj = NeuroAnalyzer._coreg_adjacency(scalp)
+for m in (:closest, :radial)
+    lp = locs_project(locs_h, scalp, T_tm; method = m)
+    p_mri = NeuroAnalyzer._apply_transform(T_tm, Matrix(lp[:, [:loc_x, :loc_y, :loc_z]]))
+    @test maximum(NeuroAnalyzer._coreg_dist(p_mri, scalp, adj)) < 1e-6
+    @test DataFrames.nrow(lp) == DataFrames.nrow(locs_h) && lp.label == locs_h.label
+end
+# radial projection keeps the direction from the center of the scalp
+c = vec(sum(scalp.vertices; dims = 1)) ./ size(scalp.vertices, 1)
+p0 = NeuroAnalyzer._apply_transform(T_tm, Matrix(locs_h[:, [:loc_x, :loc_y, :loc_z]]))
+p1 = NeuroAnalyzer._apply_transform(T_tm, Matrix(locs_project(locs_h, scalp, T_tm; method = :radial)[:, [:loc_x, :loc_y, :loc_z]]))
+@test all(i -> NeuroAnalyzer.LinearAlgebra.normalize(p0[i, :] .- c) ≈ NeuroAnalyzer.LinearAlgebra.normalize(p1[i, :] .- c), axes(p0, 1))
+# selected channels only
+lp = locs_project(locs_h, scalp, T_tm; labels = ["Cz"])
+@test lp[lp.label .!= "Cz", :loc_x] == locs_h[locs_h.label .!= "Cz", :loc_x]
+@test_throws ArgumentError locs_project(locs_h, scalp, T_tm; method = :normal)
+@test_throws ArgumentError locs_project(locs_h, scalp, T_tm; labels = ["X1"])
+
+@info "Test: source_space(), source_space_volume()"
+# fsaverage3 (642 vertices per hemisphere; reference: mne.setup_source_space, MNE 1.13)
+fs3 = joinpath(testfiles_path, "mesh", "fsaverage3")
+src = source_space(fs3; spacing = "oct4")
+@test count(==(1), src.space) == 258 && count(==(2), src.space) == 258 && src.spaces == [:lh, :rh]
+@test src.vertices[1:6] == [1, 2, 10, 12, 14, 17] && src.vertices[end-2:end] == [635, 641, 642]
+@test src.pos[1, :] ≈ [-36.7855, -18.6004, 64.8213] atol = 1e-3
+@test src.normals[1, :] ≈ [-0.631497, -0.27111, 0.726437] atol = 1e-5
+@test size(src.triangles[1]) == (512, 3) && src.frame === :tkr
+src = source_space(fs3; spacing = "oct3")
+@test count(==(1), src.space) == 66 && src.vertices[1:6] == [1, 2, 10, 12, 24, 30]
+@test source_space(fs3; spacing = "ico2").vertices[1:162] == 1:162
+@test length(source_space(fs3; spacing = "all").vertices) == 1284
+@test_throws ArgumentError source_space(fs3; spacing = "oct9")
+@test_throws ArgumentError source_space(fs3; spacing = "5mm")
+@test_throws ArgumentError source_space(tmp)
+# grid inside the inner skull of the sample subject (320 triangles; reference:
+# mne.setup_volume_source_space(pos = 10.0, bem = "sample-320-bem.fif"))
+bem320 = import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
+vol = source_space_volume(bem320; pos = 10, mindist = 5)
+@test length(vol.vertices) == 1494 && vol.vertices[1:5] == [606, 607, 608, 609, 610]
+@test vol.pos[1, :] ≈ [-20.0, -50.0, -30.0] && vol.header[:spaces][1][:shape] == [15, 18, 17]
+@test vol.header[:spaces][1][:vox2mm][1:3, 4] == [-70.0, -90.0, -50.0] && vol.kind == [:volume]
+@test length(source_space_volume(bem320; pos = 10, mindist = 0, exclude = 30).vertices) == 1418
+@test_throws ArgumentError source_space_volume(bem320; pos = 0)
+
 @info "Test: head_frame()"
 # axes: x from LPA through RPA, y through the nasion, origin on the LPA–RPA line
 T = head_frame([10.0, 90, 5], [-70.0, 0, 0], [80.0, 0, 0])

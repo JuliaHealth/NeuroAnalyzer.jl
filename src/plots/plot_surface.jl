@@ -10,7 +10,7 @@ With `gui = true` the plot is shown in an interactive window: rotate (left mouse
 # Arguments
 
 - `srf::NeuroAnalyzer.SURFACE`: surface
-- `values::Union{Nothing, Symbol}=nothing`: per-vertex values to color the surface (key of `srf.values`); `nothing`: uniform `color`
+- `values::Union{Nothing, Symbol}=nothing`: per-vertex values to color the surface (key of `srf.values`); `nothing`: uniform `color`; atlas labels (`surface_annot!()`) are shown in the colors of the regions
 - `component::Int64=0`: component of multi-component values (e.g. a vector field); 0: magnitude (norm) of all components
 - `color::Symbol=:gray`: surface color (if `values = nothing`)
 - `cmap::Symbol=:viridis`: color map (if `values` is given)
@@ -83,8 +83,14 @@ function plot_surface(
     axes || GLMakie.hidedecorations!(ax)
     axes || GLMakie.hidespines!(ax)
 
+    # atlas labels (surface_annot!()): regions in their colors, vertices without a region gray
+    regions = isnothing(values) ? nothing : get(get(srf.header, :regions, Dict()), values, nothing)
     if isnothing(vals)
         GLMakie.mesh!(ax, srf.vertices, srf.faces; color = color, alpha = alpha)
+    elseif !isnothing(regions)
+        rc = [GLMakie.RGBAf(r / 255, g / 255, b / 255, alpha) for (r, g, b) in zip(regions.r, regions.g, regions.b)]
+        vc = [1 <= l <= length(rc) ? rc[Int(l)] : GLMakie.RGBAf(0.6, 0.6, 0.6, alpha) for l in vals]
+        GLMakie.mesh!(ax, srf.vertices, srf.faces; color = vc)
     else
         m = GLMakie.mesh!(
             ax,
