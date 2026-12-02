@@ -705,6 +705,49 @@ p = plot_locs3d(e10; ch = "eeg", mesh_type = :brain, gui = false)
 @test p isa GLMakie.Figure
 p = plot_locs3d(e10; ch = "eeg", mesh_type = :head, gui = false)
 @test p isa GLMakie.Figure
+# location DataFrame with the default head labels
+p = plot_locs3d(e10.locs; gui = false)
+@test p isa GLMakie.Figure
+# template: fit to the unit sphere (T7/T8, Oz/Fpz on the equator, Cz on top), cortex inside
+# the scalp
+f_1005 = joinpath(NeuroAnalyzer.PATH, "locs", "standard_1005.elc")
+l_1005 = locs_transform(import_locs(f_1005), head_frame(import_landmarks(f_1005)); unit = "mm")
+_q1005(l) = vec(NeuroAnalyzer._locs3d_sphere(Matrix(l_1005[l_1005.label .== l, [:loc_x, :loc_y, :loc_z]])))
+c = _q1005("Cz")[3]   # scale of the unit sphere (< 1: the scalp bulges out of the sphere)
+@test 0.9 < c < 1
+@test _q1005("T7")[1] ≈ -c && _q1005("T8")[1] ≈ c && _q1005("Oz")[2] ≈ -c && _q1005("Fpz")[2] ≈ c
+@test _q1005("T7")[3] + _q1005("T8")[3] + _q1005("Oz")[3] + _q1005("Fpz")[3] ≈ 0 atol = 1e-9
+tmpl = NeuroAnalyzer._locs3d_template()
+@test maximum(abs, tmpl.brain.vertices) < maximum(abs, tmpl.head.vertices)
+@test tmpl.landmarks["NAS"][2] > 0.8 && tmpl.landmarks["LPA"][1] < -0.8 < 0.8 < tmpl.landmarks["RPA"][1]
+# external surface with its landmarks (fsaverage scalp, MRI surface RAS) or in the head frame
+sk = import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"); tkr = true)
+lm = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
+p = plot_locs3d(e10; ch = "eeg", mesh = sk, landmarks = lm, head_labels = true, gui = false)
+@test p isa GLMakie.Figure
+v, l = NeuroAnalyzer._locs3d_external(sk, lm)
+@test v ≈ NeuroAnalyzer._locs3d_sphere(surface_transform(sk, head_frame(lm)).vertices)
+@test sort(collect(keys(l))) == ["LPA", "NAS", "RPA"]
+# the nasion is on the y axis of the head frame
+@test l["NAS"][1] ≈ NeuroAnalyzer._locs3d_sphere([0.0 0 0])[1]
+p = plot_locs3d(e10; ch = "eeg", mesh = surface_transform(sk, head_frame(lm)), gui = false)
+@test p isa GLMakie.Figure
+p = plot_locs3d(e10.locs; landmarks = lm, gui = false)
+@test p isa GLMakie.Figure
+# head frame: locations and surface with the same transform
+l_h = locs_transform(import_locs(joinpath(testfiles_path, "mesh", "standard_1020.elc")), head_frame(import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))))
+p = plot_locs3d(l_h; frame = :head, mesh = surface_transform(sk, head_frame(lm)), mesh_alpha = 0.6, ch_labels = false, gui = false)
+@test p isa GLMakie.Figure
+p = plot_locs3d(l_h; frame = :head, mesh_type = :head, gui = false)
+@test p isa GLMakie.Figure
+e_h = load_locs(e10; file_name = joinpath(testfiles_path, "mesh", "standard_1020.elc"))
+locs_transform!(e_h, head_frame(import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))))
+p = plot_locs3d(e_h; ch = "eeg", frame = :head, mesh_type = :head, gui = false)
+@test p isa GLMakie.Figure
+@test_throws ArgumentError plot_locs3d(l_h; frame = :xyz, gui = false)
+@test_throws ArgumentError plot_locs3d(l_h; frame = :head, unit = "km", gui = false)
+@test_throws ArgumentError plot_locs3d(e10; ch = "eeg", mesh = sk, gui = false)
+@test_throws ArgumentError plot_locs3d(e10; ch = "eeg", mesh = sk, landmarks = lm, mesh_type = :head, gui = false)
 
 @info "Test: plot_polezero()"
 p = plot_polezero(rand(ComplexF64, 2), rand(ComplexF64, 2))

@@ -1,33 +1,30 @@
 export plot_locs3d
 
-# template of plot_locs3d() (ICBM152 scalp and cortex, landmarks of the standard 10-05
-# montage), fitted to the unit sphere of the spherical head model; loaded once
+# fit of plot_locs3d() from the head frame (mm) to the unit sphere of the spherical head
+# model, and template (ICBM152 scalp and cortex, landmarks of the standard 10-05 montage) in
+# these coordinates; computed once
+const _LOCS3D_FIT = Ref{Any}(nothing)
 const _LOCS3D_TEMPLATE = Ref{Any}(nothing)
 const _LOCS3D_LOCK = ReentrantLock()
 
 """
-    _locs3d_template()
+    _locs3d_fit()
 
-Return the template of `plot_locs3d()` in the coordinates of the spherical head model (unit sphere) used for channel locations: the ICBM152 scalp (`:head`, `tess_head.mat`) and cortex (`:brain`, `tess_cortex_pial_low.mat`) of Brainstorm, and the landmarks of the standard 10-05 montage (`:landmarks`: `"NAS"`, `"IN"`, `"LPA"`, `"RPA"`).
+Return the transform of `plot_locs3d()` from the head frame (mm, `head_frame()`) to the coordinates of the spherical head model (unit sphere) used for channel locations: `p_sphere = (p .- o) .* s`.
 
-The surfaces are transformed to the head frame of their landmarks (`head_frame()`), then fitted to the unit sphere with the standard 10-05 positions (`locs/standard_1005.elc`, in the head frame of its own landmarks): each axis is scaled and shifted so that T7 and T8 are at x = ±1, Oz and Fpz at y = ±1, the equator (Fpz, T7, Oz, T8) at z = 0 and Cz at z = 1. The head is not a sphere: the real positions of the electrodes above the equator are at a distance of 0.98–1.10 from the center (the scalp is outside the unit sphere mostly over the parietal and occipital areas), so everything is then scaled down to put the 90th percentile of these distances on the unit sphere: electrodes drawn on the unit sphere lie on or slightly above the scalp. Surfaces and landmarks get the same transform, so the cortex stays inside the scalp.
+It is fitted with the standard 10-05 positions (`locs/standard_1005.elc`, in the head frame of its own landmarks): each axis is scaled and shifted so that T7 and T8 are at x = ±1, Oz and Fpz at y = ±1, the equator (Fpz, T7, Oz, T8) at z = 0 and Cz at z = 1. The head is not a sphere: the real positions of the electrodes above the equator are at a distance of 0.98–1.10 from the center (the scalp is outside the unit sphere mostly over the parietal and occipital areas), so the transform is then scaled down to put the 90th percentile of these distances on the unit sphere: electrodes drawn on the unit sphere lie on or slightly above the scalp.
 
 # Returns
 
 Named tuple:
 
-- `head::NeuroAnalyzer.SURFACE`
-- `brain::NeuroAnalyzer.SURFACE`
-- `landmarks::Dict{String, Vector{Float64}}`
+- `o::Vector{Float64}`: center (mm)
+- `s::Vector{Float64}`: scale of the x, y, z axes (1/mm)
 """
-function _locs3d_template()::NamedTuple
+function _locs3d_fit()::NamedTuple
     return lock(_LOCS3D_LOCK) do
-        isnothing(_LOCS3D_TEMPLATE[]) || return _LOCS3D_TEMPLATE[]
-        # no import messages for the built-in template
-        _LOCS3D_TEMPLATE[] = _silent() do
-            d = joinpath(res_path, "icbm152")
-            t_head = head_frame(import_landmarks(joinpath(d, "subjectimage_T1.mat")))
-            # standard 10-05 positions in the head frame (mm)
+        isnothing(_LOCS3D_FIT[]) || return _LOCS3D_FIT[]
+        _LOCS3D_FIT[] = _silent() do
             f_1005 = joinpath(NeuroAnalyzer.PATH, "locs", "standard_1005.elc")
             locs = locs_transform(
                 import_locs(f_1005),
@@ -44,16 +41,83 @@ function _locs3d_template()::NamedTuple
             q = (xyz .- o') .* s'
             r = [LinearAlgebra.norm(x) for x in eachrow(q) if x[3] >= 0]
             s ./= quantile(r, 0.9)
-            fit(v) = (v .- o') .* s'
+            return (; o, s)
+        end
+        return _LOCS3D_FIT[]
+    end
+end
+
+# points (n × 3, head frame, mm) → unit sphere of plot_locs3d()
+function _locs3d_sphere(p::AbstractMatrix{<:Real})::Matrix{Float64}
+    f = _locs3d_fit()
+    return (p .- f.o') .* f.s'
+end
+
+# landmarks (import_landmarks() labels, head frame, mm) → head labels of plot_locs3d()
+function _locs3d_landmarks(lm::DataFrame)::Dict{String, Vector{Float64}}
+    names = Dict("nasion" => "NAS", "inion" => "IN", "lpa" => "LPA", "rpa" => "RPA")
+    out = Dict{String, Vector{Float64}}()
+    for r in eachrow(lm)
+        n = get(names, lowercase(string(r.label)), nothing)
+        isnothing(n) && continue
+        out[n] = vec(_locs3d_sphere([r.x r.y r.z]))
+    end
+    return out
+end
+
+"""
+    _locs3d_template()
+
+Return the template of `plot_locs3d()` in the coordinates of the spherical head model (unit sphere, `_locs3d_fit()`): the ICBM152 scalp (`:head`, `tess_head.mat`) and cortex (`:brain`, `tess_cortex_pial_low.mat`) of Brainstorm, transformed to the head frame of their landmarks (`head_frame()`), and the landmarks of the standard 10-05 montage (`:landmarks`: `"NAS"`, `"IN"`, `"LPA"`, `"RPA"`). Surfaces and landmarks get the same transform, so the cortex stays inside the scalp.
+
+# Returns
+
+Named tuple:
+
+- `head::NeuroAnalyzer.SURFACE`
+- `brain::NeuroAnalyzer.SURFACE`
+- `landmarks::Dict{String, Vector{Float64}}`
+"""
+function _locs3d_template()::NamedTuple
+    return lock(_LOCS3D_LOCK) do
+        isnothing(_LOCS3D_TEMPLATE[]) || return _LOCS3D_TEMPLATE[]
+        # no import messages for the built-in template
+        _LOCS3D_TEMPLATE[] = _silent() do
+            d = joinpath(res_path, "icbm152")
+            t_head = head_frame(import_landmarks(joinpath(d, "subjectimage_T1.mat")))
             head = surface_transform(import_bst_surf(joinpath(d, "tess_head.mat")), t_head)
             brain = surface_transform(import_bst_surf(joinpath(d, "tess_cortex_pial_low.mat")), t_head)
-            head.vertices .= fit(head.vertices)
-            brain.vertices .= fit(brain.vertices)
-            lm = Dict(n => vec(fit(permutedims(p(l)))) for (n, l) in ("NAS" => "Nz", "IN" => "Iz", "LPA" => "LPA", "RPA" => "RPA"))
+            head.vertices .= _locs3d_sphere(head.vertices)
+            brain.vertices .= _locs3d_sphere(brain.vertices)
+            f_1005 = joinpath(NeuroAnalyzer.PATH, "locs", "standard_1005.elc")
+            lm = import_landmarks(f_1005)
+            lm = _locs3d_landmarks(landmarks_transform(lm, head_frame(lm)))
             return (; head, brain, landmarks = lm)
         end
         return _LOCS3D_TEMPLATE[]
     end
+end
+
+# external surface (and its landmarks) of plot_locs3d() → unit sphere: vertices and head
+# labels (nothing: no landmarks)
+function _locs3d_external(
+    mesh::NeuroAnalyzer.SURFACE,
+    landmarks::Union{Nothing, DataFrame},
+)::Tuple{Matrix{Float64}, Union{Nothing, Dict{String, Vector{Float64}}}}
+    if isnothing(landmarks)
+        mesh.frame === :head || throw(
+            ArgumentError(
+                "mesh must be in the head frame (frame = :head, see surface_transform()), or landmarks must be given.",
+            ),
+        )
+        return _locs3d_sphere(mesh.vertices), nothing
+    end
+    f_lm = landmarks_frame(landmarks)
+    f_lm !== mesh.frame && f_lm !== :unknown && mesh.frame !== :unknown &&
+        _warn("landmarks (frame :$f_lm) and mesh (frame :$(mesh.frame)) are in different frames")
+    t = head_frame(landmarks)
+    return _locs3d_sphere(_apply_transform(t, mesh.vertices)),
+           _locs3d_landmarks(landmarks_transform(landmarks, t))
 end
 
 """
@@ -61,7 +125,7 @@ end
 
 3D interactive preview of channel locations with optional brain/head mesh visualization.
 
-The meshes are the scalp and cortex of the ICBM152 template head (Brainstorm), fitted to the spherical head model of the channel locations (Fpz, T7, Oz, T8 on the equator, Cz on top) with the standard 10-05 positions, and scaled to the median distance of the channels from the center.
+The meshes are the scalp and cortex of the ICBM152 template head (Brainstorm), or an external surface (`mesh`, with its `landmarks`), in the head frame of their landmarks (`head_frame()`), fitted to the spherical head model of the channel locations (Fpz, T7, Oz, T8 on the equator, Cz on top) with the standard 10-05 positions, and scaled to the median distance of the channels from the center.
 
 # Arguments
 
@@ -78,6 +142,12 @@ The meshes are the scalp and cortex of the ICBM152 template head (Brainstorm), f
     - `:brain`: brain mesh (ICBM152 cortex)
     - `:head`: head mesh (ICBM152 scalp)
 - `mesh_alpha::Float64=0.95`: mesh opacity (0.0-1.0, higher = more opaque)
+- `mesh::Union{Nothing, NeuroAnalyzer.SURFACE}=nothing`: external surface to plot instead of the template meshes (`mesh_type` must be `:disabled`), e.g. the scalp or cortex of a subject (`import_surf()`, `import_bst_surf()`, `import_ft_surf()`, `import_stl()`); it is fitted to the channel locations as the template meshes, in the head frame of `landmarks`
+- `landmarks::Union{Nothing, DataFrame}=nothing`: anatomical landmarks of `mesh` (`import_landmarks()`: nasion, LPA, RPA, in the coordinates of `mesh`); `nothing`: `mesh` must be in the head frame (`frame = :head`, e.g. `surface_transform(mesh, head_frame(landmarks))`); the head labels are drawn at the landmarks (with `mesh`), otherwise at the landmarks of the template
+- `frame::Symbol=:sphere`: coordinates of the locations:
+    - `:sphere`: spherical head model (any unit, scaled to the unit sphere; Fpz, T7, Oz, T8 on the equator, Cz on top), the meshes are fitted to the locations
+    - `:head`: head frame of the anatomical landmarks (Cartesian, e.g. after `locs_transform()` with `head_frame()`, coordinate system `"CapTrak"`); locations and meshes get the same transform, so the locations are drawn at their real positions on the surface (`cart` is ignored)
+- `unit::Union{Nothing, String}=nothing`: unit of the locations with `frame = :head`: `"m"`, `"cm"` or `"mm"`; `nothing`: guessed from the size of the head (see `locs_coord()`)
 - `gui::Bool=true`: if `true`, keep window open and interactive
 
 # Returns
@@ -95,19 +165,41 @@ function plot_locs3d(
     cam::Tuple{Real, Real} = (20, 45),
     mesh_type::Symbol = :disabled,
     mesh_alpha::Float64 = 0.95,
+    mesh::Union{Nothing, NeuroAnalyzer.SURFACE} = nothing,
+    landmarks::Union{Nothing, DataFrame} = nothing,
+    frame::Symbol = :sphere,
+    unit::Union{Nothing, String} = nothing,
     gui::Bool = true,
 )::GLMakie.Figure
-    # locations are stored in their original units: scale the montage to the unit sphere
-    locs = _locs_unit(locs)
     # validate
+    _check_var(frame, [:sphere, :head], "frame")
+    # locations are stored in their original units: scale the montage to the unit sphere
+    # (head frame: transformed as the meshes below)
+    frame === :sphere && (locs = _locs_unit(locs))
     _check_var(mesh_type, [:disabled, :brain, :head], "mesh_type")
     _in(mesh_alpha, (0.0, 1.0), "mesh_alpha")
+    isnothing(mesh) || mesh_type === :disabled ||
+        throw(ArgumentError("Use either mesh_type or mesh (mesh_type = :disabled)."))
+    # external surface: vertices and head labels on the unit sphere (labels at the landmarks
+    # of the template without landmarks)
+    ext_v, ext_lm = isnothing(mesh) ? (nothing, nothing) : _locs3d_external(mesh, landmarks)
+    isnothing(mesh) && !isnothing(landmarks) &&
+        (ext_lm = _locs3d_landmarks(landmarks_transform(landmarks, head_frame(landmarks))))
 
     # set color palette
     pal = _palette(:darktest; mono = mono)
     effective_alpha = mesh_type === :head ? 1.0 : mesh_alpha
 
-    if cart
+    if frame === :head
+        # head frame (unit of the locations → mm) → unit sphere, as the meshes
+        u = isnothing(unit) ? _locs_guess_unit(locs) : unit
+        _check_var(u, ["m", "cm", "mm"], "unit")
+        sc = u == "m" ? 1000.0 : u == "cm" ? 10.0 : 1.0
+        p = _locs3d_sphere(sc .* Matrix{Float64}(locs[:, [:loc_x, :loc_y, :loc_z]]))
+        loc_x = p[:, 1]
+        loc_y = p[:, 2]
+        loc_z = p[:, 3]
+    elseif cart
         loc_x = locs.loc_x
         loc_y = locs.loc_y
         loc_z = locs.loc_z
@@ -127,16 +219,24 @@ function plot_locs3d(
     # the template head is fitted to the unit sphere: scaled to the median distance of the
     # channels from the center (e.g. montages with the ear electrodes at radius 1 and the
     # scalp electrodes at a smaller radius)
+    # (head frame: the locations and the meshes are already in the same coordinates)
     rd = [sqrt(loc_x[i]^2 + loc_y[i]^2 + loc_z[i]^2) for i in ch]
     rd = Base.filter(x -> isfinite(x) && x > 0, rd)
-    head_r = isempty(rd) ? 1.0 : median(rd)
+    head_r = frame === :head || isempty(rd) ? 1.0 : median(rd)
     msh = nothing
-    mesh_type !== :disabled &&
-        (msh = getproperty(_locs3d_template(), mesh_type).vertices .* head_r)
+    msh_faces = nothing
+    if !isnothing(mesh)
+        msh = ext_v .* head_r
+        msh_faces = mesh.faces
+    elseif mesh_type !== :disabled
+        tmpl = getproperty(_locs3d_template(), mesh_type)
+        msh = tmpl.vertices .* head_r
+        msh_faces = tmpl.faces
+    end
 
-    if maximum(abs.(locs.loc_x)) < 1.2 &&
-       maximum(abs.(locs.loc_y)) < 1.2 &&
-       maximum(abs.(locs.loc_z)) < 1.2
+    if maximum(abs, loc_x) < 1.2 &&
+       maximum(abs, loc_y) < 1.2 &&
+       maximum(abs, loc_z) < 1.2
         x_lim = (-1.4, 1.4)
         y_lim = (-1.4, 1.4)
         z_lim = (-1.4, 1.4)
@@ -171,10 +271,13 @@ function plot_locs3d(
     )
 
     # draw mesh
-    mesh_type !== :disabled && GLMakie.mesh!(
+    # (transparency: order-independent blending of a semi-transparent mesh, so that the
+    # channels inside it remain visible)
+    isnothing(msh) || GLMakie.mesh!(
         msh,
-        getproperty(_locs3d_template(), mesh_type).faces;
+        msh_faces;
         alpha = effective_alpha,
+        transparency = effective_alpha < 1,
         color = :gray,
     )
 
@@ -233,7 +336,12 @@ function plot_locs3d(
         end
     end
 
-    head_labels && _draw_head_labels!(ax; font_size = font_size, scale = head_r)
+    head_labels && _draw_head_labels!(
+        ax;
+        font_size = font_size,
+        scale = head_r,
+        landmarks = something(ext_lm, _locs3d_template().landmarks),
+    )
 
     # keyboard shortcuts: views and saving
     _view_keys!(fig, ax)
@@ -262,6 +370,9 @@ end
     - `:brain`: brain mesh (ICBM152 cortex)
     - `:head`: head mesh (ICBM152 scalp)
 - `mesh_alpha::Float64=0.95`: mesh opacity (0.0-1.0, higher = more opaque)
+- `mesh::Union{Nothing, NeuroAnalyzer.SURFACE}=nothing`: external surface to plot instead of the template meshes (`mesh_type` must be `:disabled`), e.g. the scalp or cortex of a subject (`import_surf()`, `import_bst_surf()`, `import_ft_surf()`, `import_stl()`); it is fitted to the channel locations as the template meshes, in the head frame of `landmarks`
+- `landmarks::Union{Nothing, DataFrame}=nothing`: anatomical landmarks of `mesh` (`import_landmarks()`: nasion, LPA, RPA, in the coordinates of `mesh`); `nothing`: `mesh` must be in the head frame (`frame = :head`, e.g. `surface_transform(mesh, head_frame(landmarks))`); the head labels are drawn at the landmarks (with `mesh`), otherwise at the landmarks of the template
+- `frame::Symbol=:sphere`: coordinates of the locations: `:sphere` (spherical head model) or `:head` (head frame of the anatomical landmarks, in the unit of `locs_coord()`), see `plot_locs3d(locs)`
 - `gui::Bool=true`: if `true`, keep window open and interactive
 
 # Returns
@@ -279,16 +390,25 @@ function plot_locs3d(
     cam::Tuple{Real, Real} = (20, 45),
     mesh_type::Symbol = :disabled,
     mesh_alpha::Float64 = 0.95,
+    mesh::Union{Nothing, NeuroAnalyzer.SURFACE} = nothing,
+    landmarks::Union{Nothing, DataFrame} = nothing,
+    frame::Symbol = :sphere,
     gui::Bool = true,
 )::GLMakie.Figure
     # validate
     # (currently EEG channels only)
     _check_chtype(obj, "eeg")
+    _check_var(frame, [:sphere, :head], "frame")
 
     # resolve channel names to integer indices
     ch   = get_channel(obj; ch = ch)
     chs  = intersect(obj.locs[!, :label], labels(obj)[ch])
-    locs = Base.filter(:label => in(chs), _locs_unit(obj.locs))
+    # head frame: the locations in their unit; otherwise scaled to the unit sphere (the whole
+    # montage, before selecting the channels)
+    unit = frame === :head ? locs_coord(obj).unit : nothing
+    frame === :head && isempty(unit) &&
+        throw(ArgumentError("The unit of the channel locations is unknown; set it with set_locs_coord!()."))
+    locs = Base.filter(:label => in(chs), frame === :head ? obj.locs : _locs_unit(obj.locs))
     ch   = collect(1:DataFrames.nrow(locs))
 
     sch_resolved = if sch == ""
@@ -310,6 +430,10 @@ function plot_locs3d(
         cam         = cam,
         mesh_type   = mesh_type,
         mesh_alpha  = mesh_alpha,
+        mesh        = mesh,
+        landmarks   = landmarks,
+        frame       = frame,
+        unit        = unit,
         gui         = gui,
     )
 end

@@ -42,16 +42,17 @@ function _draw_head_labels!(
     return nothing
 end
 
-# 3-D axis: labels at the landmarks of the template head of plot_locs3d() (unit sphere),
-# slightly outside the scalp
+# 3-D axis: labels at the landmarks of the head of plot_locs3d() (unit sphere), slightly
+# outside the scalp
 function _draw_head_labels!(
     ax::GLMakie.Axis3;
     font_size::Int64 = 8,
     scale::Real = 1.0,
+    landmarks::AbstractDict = _locs3d_template().landmarks,
 )::Nothing
-    lm = _locs3d_template().landmarks
     for name in ["NAS", "IN", "LPA", "RPA"]
-        pt = lm[name] .* (1.08 * scale)
+        haskey(landmarks, name) || continue
+        pt = landmarks[name] .* (1.08 * scale)
         GLMakie.text!(
             ax,
             pt[1], pt[2], pt[3];
