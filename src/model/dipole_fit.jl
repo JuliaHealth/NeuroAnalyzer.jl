@@ -275,3 +275,38 @@ function dipole_fit(
         return NeuroAnalyzer.DIPOLE(pos, Q, gof, c, R_loc)
     end
 end
+
+# numbers for display: 3 significant digits
+_show_r(x::Real)::String = string(round(x; sigdigits = 3))
+_show_v(v::AbstractVector{<:Real})::String = "[" * join(_show_r.(v), ", ") * "]"
+_show_gof(g::AbstractVector{<:Real}; mean::Bool = true)::String =
+    isempty(g) ? "none" : length(g) == 1 ? _show_r(g[1]) :
+    "$(_show_r(minimum(g)))–$(_show_r(maximum(g)))" *
+    (mean ? " (mean $(_show_r(sum(g) / length(g))))" : "")
+
+function Base.show(io::IO, ::MIME"text/plain", d::NeuroAnalyzer.DIPOLE)
+    np = size(d.pos, 1)
+    nt = size(d.q, 2)
+    qn = [LinearAlgebra.norm(c) for c in eachcol(d.q)]
+    println(io, "NeuroAnalyzer DIPOLE ($(np == 1 ? "fixed" : "moving"))")
+    if np == 1
+        println(io, "  position: $(_show_v(d.pos[1, :]))")
+    else
+        println(io, "  positions: $np (one per time point)")
+    end
+    println(io, "  time points: $nt")
+    if nt == 1
+        println(io, "  moment: $(_show_v(d.q[:, 1])) (magnitude $(_show_r(qn[1])))")
+    else
+        println(io, "  moment magnitude: $(_show_r(minimum(qn)))–$(_show_r(maximum(qn)))")
+    end
+    println(io, "  GOF: $(_show_gof(d.gof))")
+    print(io, "  sphere: center $(_show_v(d.sphere_center)), radius $(_show_r(d.sphere_radius))")
+    return nothing
+end
+
+Base.show(io::IO, d::NeuroAnalyzer.DIPOLE) = print(
+    io,
+    "DIPOLE($(size(d.pos, 1) == 1 ? "fixed" : "moving"), $(size(d.q, 2)) time point" *
+    "$(size(d.q, 2) == 1 ? "" : "s"), GOF $(_show_gof(d.gof; mean = false)))",
+)

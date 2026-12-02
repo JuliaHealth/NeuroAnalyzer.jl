@@ -369,6 +369,7 @@ mutable struct MRI
         header::Dict{Symbol, Any},
         history::Vector{String},
     )
+        # validate
         all(>(0), size(data)) || throw(ArgumentError("data must not be empty."))
         _check_affine(affine)
         abs(LinearAlgebra.det(affine[1:3, 1:3])) > 0 ||
@@ -407,6 +408,7 @@ mutable struct SURFACE
         header::Dict{Symbol, Any},
         history::Vector{String},
     )
+        # validate
         size(vertices, 2) == 3 || throw(ArgumentError("vertices must have 3 columns."))
         size(faces, 2) == 3 || throw(ArgumentError("faces must have 3 columns."))
         all(isfinite, vertices) || throw(ArgumentError("vertices must be finite."))
@@ -438,6 +440,91 @@ SURFACE(
         k => Matrix{Float64}(v isa AbstractVector ? reshape(v, :, 1) : v) for (k, v) in values
     ),
     frame,
+    header,
+    String[],
+)
+
+# closed and consistently oriented triangle mesh: each directed edge is used by exactly one
+# triangle and its reverse by exactly one other triangle
+function _check_closed(srf::SURFACE, name::String)::Nothing
+    e = Dict{Tuple{Int64, Int64}, Int64}()
+    for f in eachrow(srf.faces)
+        for (a, b) in ((f[1], f[2]), (f[2], f[3]), (f[3], f[1]))
+            e[(a, b)] = get(e, (a, b), 0) + 1
+        end
+    end
+    all(n -> n == 1, values(e)) && all(k -> get(e, (k[2], k[1]), 0) == 1, keys(e)) ||
+        throw(ArgumentError("$name must be a closed, consistently oriented triangle mesh."))
+    return nothing
+end
+
+# boundary element model (BEM): nested closed surfaces separating compartments of
+# constant conductivity, innermost first (1 layer: inner skull; 3 layers: inner skull,
+# outer skull, scalp); conductivity[i] is the conductivity of the compartment inside
+# surfaces[i] (and outside surfaces[i - 1]), outside the outermost surface is air (0);
+# solution: BEM solution matrix (potentials at the collocation points of all surfaces,
+# innermost first, from the infinite-medium potentials of the sources; dimensionless);
+# 0 × 0: model only, not solved
+const _BEM_METHODS = (:linear, :constant)
+mutable struct BEM
+    surfaces::Vector{SURFACE}       # innermost first, same frame
+    conductivity::Vector{Float64}   # S/m, one per surface (compartment inside it)
+    solution::Matrix{Float64}       # nsol × nsol or 0 × 0 (not solved)
+    method::Symbol                  # collocation: :linear (at vertices), :constant (at triangles)
+    frame::Symbol                   # coordinate frame of the surfaces, one of _MRI_FRAMES
+    header::Dict{Symbol, Any}       # file name, solver, original fields
+    history::Vector{String}
+    function BEM(
+        surfaces::Vector{SURFACE},
+        conductivity::Vector{Float64},
+        solution::Matrix{Float64},
+        method::Symbol,
+        frame::Symbol,
+        header::Dict{Symbol, Any},
+        history::Vector{String},
+    )
+        # validate
+        isempty(surfaces) && throw(ArgumentError("surfaces must not be empty."))
+        length(conductivity) == length(surfaces) ||
+            throw(ArgumentError("conductivity must have $(length(surfaces)) values (one per surface)."))
+        all(c -> isfinite(c) && c > 0, conductivity) ||
+            throw(ArgumentError("conductivity must be > 0."))
+        frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
+        all(s -> s.frame === frame, surfaces) ||
+            throw(ArgumentError("all surfaces must be in the frame of the model (:$frame)."))
+        for (i, s) in enumerate(surfaces)
+            _check_closed(s, "surfaces[$i]")
+        end
+        # normals outwards and nesting (necessary condition): enclosed volumes > 0, increasing
+        vol = [_mesh_signed_volume(s.vertices, s.faces) for s in surfaces]
+        all(>(0), vol) ||
+            throw(ArgumentError("surfaces must be oriented with the normals pointing outwards."))
+        issorted(vol; lt = <=) ||
+            throw(ArgumentError("surfaces must be ordered innermost first (increasing enclosed volume)."))
+        method in _BEM_METHODS || throw(ArgumentError("method must be one of $(_BEM_METHODS)."))
+        if !isempty(solution)
+            nsol = sum(s -> method === :linear ? size(s.vertices, 1) : size(s.faces, 1), surfaces)
+            size(solution) == (nsol, nsol) ||
+                throw(ArgumentError("solution must be $nsol × $nsol for method = :$method."))
+            all(isfinite, solution) || throw(ArgumentError("solution must be finite."))
+        end
+        return new(surfaces, conductivity, solution, method, frame, header, history)
+    end
+end
+
+# model (not solved) or solved model; the frame is taken from the surfaces
+BEM(
+    surfaces::AbstractVector{SURFACE},
+    conductivity::AbstractVector{<:Real};
+    solution::AbstractMatrix{<:Real} = zeros(0, 0),
+    method::Symbol = :linear,
+    header::Dict{Symbol, Any} = Dict{Symbol, Any}(),
+) = BEM(
+    Vector{SURFACE}(surfaces),
+    Vector{Float64}(conductivity),
+    Matrix{Float64}(solution),
+    method,
+    isempty(surfaces) ? :unknown : first(surfaces).frame,
     header,
     String[],
 )
@@ -539,6 +626,7 @@ include("io/export_snirf.jl")
 include("io/import_alice4.jl")
 include("io/import_amica.jl")
 include("io/import_bdf.jl")
+include("io/import_bem.jl")
 include("io/import_bids.jl")
 include("io/import_bv.jl")
 include("io/import_cnt.jl")
@@ -568,6 +656,7 @@ include("io/import_set.jl")
 include("io/import_snirf.jl")
 include("io/import_stl.jl")
 include("io/import_surf.jl")
+include("io/import_tri.jl")
 include("io/import_inflated.jl")
 include("io/import_bst_surf.jl")
 include("io/import_ft_surf.jl")

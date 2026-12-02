@@ -381,6 +381,80 @@ srf = import_ft_surf(f_ft; unit = :mm, frame = :unknown)
 @test_throws ArgumentError import_ft_surf(f_ft; frame = :xyz)
 @test_throws ArgumentError import_ft_surf(joinpath(testfiles_path, "mesh", "tess_head.mat"))
 
+@info "Test: import_bem()"
+# MNE-Python sample subject (reference values from mne.read_bem_solution, MNE 1.13)
+# 3 layers + solution: MNE order head, skull, brain → innermost first, solution blocks reordered
+bem = import_bem(joinpath(testfiles_path, "mesh", "sample-320-320-320-bem-sol.fif"))
+@test length(bem.surfaces) == 3 && bem.frame === :tkr && bem.method === :linear
+@test [s.header[:surface] for s in bem.surfaces] == ["inner_skull", "outer_skull", "scalp"]
+@test bem.header[:surface_ids] == [1, 3, 4] && bem.conductivity == [0.3, 0.006, 0.3]
+@test all(s -> size(s.vertices, 1) == 162 && size(s.faces, 1) == 320, bem.surfaces)
+@test bem.surfaces[1].vertices[1, :] ≈ [0.6140999612398446, -7.900900207459927, 102.72470116615295]
+@test bem.surfaces[3].vertices[1, :] ≈ [-1.3635000213980675, -0.8710999973118305, 115.84559828042984]
+@test bem.surfaces[2].faces[1, :] == [1, 45, 43]
+@test bem.surfaces[3].values[:normals][1, :] ≈ [-0.028582070730491904, -0.06498447851084319, 0.997476858270622] atol = 1e-6
+@test size(bem.solution) == (486, 486)
+@test sum(bem.solution) ≈ 174.9599609375 rtol = 1e-6
+@test bem.solution[1, 1:2] == [1.0249923467636108, -0.001957377651706338]
+@test bem.solution[325, 325:326] == [0.025429273024201393, -0.00018424808513373137]
+# 1 layer, no solution
+bem = import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
+@test length(bem.surfaces) == 1 && isempty(bem.solution) && bem.conductivity == [0.3]
+@test bem.surfaces[1].header[:surface] == "inner_skull"
+@test bem.surfaces[1].vertices[6, :] ≈ [19.889499992132187, -68.17799806594849, 77.85079628229141]
+@test_throws ArgumentError import_bem(joinpath(tmp, "no_such_file.fif"))
+@test_throws ArgumentError import_bem(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
+@test_throws ArgumentError import_bem(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
+# conductivities given
+@test import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"); conductivity = [0.33]).conductivity == [0.33]
+
+@info "Test: import_tri(), import_bem() (bem/ folder, surface files)"
+# MNE ASCII triangles: nested tetrahedra (scaled 1, 2, 3), triangles clockwise (MNE-C):
+# reoriented; with and without vertex/triangle numbers and normals
+tet_v = [0.0 0 0; 1 0 0; 0 1 0; 0 0 1] .- 0.25
+tet_f = [1 2 3; 1 4 2; 1 3 4; 2 4 3]
+bem_dir = mkpath(joinpath(tmp, "bem"))
+for (k, (n, numbered)) in enumerate((("inner_skull", true), ("outer_skull", false), ("outer_skin", true)))
+    open(joinpath(bem_dir, "$n.tri"), "w") do io
+        println(io, 4)
+        for i in 1:4
+            p = join(tet_v[i, :] .* k, " ")
+            println(io, numbered ? "$i $p 0 0 1" : p)
+        end
+        println(io, 4)
+        for i in 1:4
+            println(io, (numbered ? "$i " : "") * join(tet_f[i, :], " "))
+        end
+    end
+end
+t = import_tri(joinpath(bem_dir, "inner_skull.tri"))
+@test t.vertices == tet_v && t.faces == tet_f[:, [1, 3, 2]] && t.header[:reoriented]
+@test t.frame === :tkr && t.values[:normals] == repeat([0.0 0 1], 4)
+t = import_tri(joinpath(bem_dir, "outer_skull.tri"); frame = :head)
+@test t.vertices == 2 .* tet_v && t.frame === :head && isempty(t.values)
+write(joinpath(tmp, "bad.tri"), "4\n1 2\n")
+@test_throws ArgumentError import_tri(joinpath(tmp, "bad.tri"))
+@test_throws ArgumentError import_tri(joinpath(tmp, "no_such_file.tri"))
+# bem/ folder: 3 layers (MNE default conductivities) or 1 layer
+bem = import_bem(bem_dir)
+@test [s.header[:surface] for s in bem.surfaces] == ["inner_skull", "outer_skull", "scalp"]
+@test bem.conductivity == [0.3, 0.006, 0.3] && bem.header[:file_name] == bem_dir
+@test length(bem.header[:files]) == 3 && isempty(bem.solution)
+@test length(import_bem(bem_dir; layers = 1).surfaces) == 1
+@test_throws ArgumentError import_bem(bem_dir; layers = 2)
+@test_throws ArgumentError import_bem(tmp)
+# surface files, innermost first; FreeSurfer .surf
+f3 = joinpath.(bem_dir, ["inner_skull.tri", "outer_skull.tri", "outer_skin.tri"])
+@test import_bem(f3; conductivity = [0.33, 0.0042, 0.33]).conductivity == [0.33, 0.0042, 0.33]
+@test_throws ArgumentError import_bem(f3[[2, 1, 3]])
+@test_throws ArgumentError import_bem(f3[1:2])
+bem = import_bem([joinpath(testfiles_path, "mesh", "outer_skin.surf")])
+@test bem.surfaces[1].header[:surface] == "scalp" && bem.frame === :tkr
+# not BEM surfaces (cortex)
+@test_throws ArgumentError import_bem([joinpath(testfiles_path, "mesh", "lh.inflated")])
+cp(joinpath(bem_dir, "inner_skull.tri"), joinpath(tmp, "lh.white.tri"); force = true)
+@test_throws ArgumentError import_bem([joinpath(tmp, "lh.white.tri")])
+
 @info "Test: import_landmarks()"
 # fsaverage (MNE-Python): MRI surface RAS; reference values from mne.io.read_fiducials()
 lm = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))

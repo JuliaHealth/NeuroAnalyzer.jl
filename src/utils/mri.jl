@@ -98,3 +98,26 @@ Base.show(io::IO, srf::NeuroAnalyzer.SURFACE) = print(
     io,
     "SURFACE($(size(srf.vertices, 1)) vertices, $(size(srf.faces, 1)) triangles, $(srf.frame))",
 )
+
+function Base.show(io::IO, ::MIME"text/plain", bem::NeuroAnalyzer.BEM)
+    println(io, "NeuroAnalyzer BEM")
+    println(io, "  layers: $(length(bem.surfaces)) (innermost first)")
+    for (s, c) in zip(bem.surfaces, bem.conductivity)
+        # surface type, otherwise the file name (e.g. inner_skull.surf), otherwise "surface"
+        name = haskey(s.header, :surface) ? string(s.header[:surface]) :
+            haskey(s.header, :file_name) ? basename(string(s.header[:file_name])) : "surface"
+        println(io, "    $name: $(size(s.vertices, 1)) vertices, $(size(s.faces, 1)) triangles, σ = $c S/m")
+    end
+    sol = isempty(bem.solution) ? "not computed" :
+        "$(size(bem.solution, 1)) × $(size(bem.solution, 2)) ($(bem.method) collocation)"
+    println(io, "  solution: $sol")
+    print(io, "  frame: $(bem.frame)")
+    haskey(bem.header, :file_name) && print(io, "\n  file: $(bem.header[:file_name])")
+    return nothing
+end
+
+Base.show(io::IO, bem::NeuroAnalyzer.BEM) = print(
+    io,
+    "BEM($(length(bem.surfaces)) layer$(length(bem.surfaces) == 1 ? "" : "s"), " *
+    "$(isempty(bem.solution) ? "not solved" : "solved"), $(bem.frame))",
+)

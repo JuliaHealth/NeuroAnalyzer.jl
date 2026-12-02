@@ -1335,6 +1335,14 @@ sp_tmp = NeuroAnalyzer._smooth_path([0.0, 1.0, 2.0], [0.0, 1.0, 0.0]; n = 4)
 @test Tuple(sp_tmp[1]) == (0.0f0, 0.0f0) && Tuple(sp_tmp[5]) == (1.0f0, 1.0f0) &&
       Tuple(sp_tmp[9]) == (2.0f0, 0.0f0)
 dp = NeuroAnalyzer.DIPOLE([1.0 2.0 3.0], [1.0 2.0; 3.0 4.0; 5.0 6.0], [0.9], zeros(3), 1.0)
+# show(DIPOLE)
+@test repr(dp) == "DIPOLE(fixed, 2 time points, GOF 0.9)"
+@test occursin("position: [1.0, 2.0, 3.0]", repr(MIME("text/plain"), dp))
+@test occursin("moment magnitude: 5.92–7.48", repr(MIME("text/plain"), dp))
+dpm = NeuroAnalyzer.DIPOLE([0.0 0 1; 0 0 2], ones(3, 2), [0.8, 0.9], zeros(3), 1.0)
+@test repr(dpm) == "DIPOLE(moving, 2 time points, GOF 0.8–0.9)"
+@test occursin("GOF: 0.8–0.9 (mean 0.85)", repr(MIME("text/plain"), dpm))
+@test occursin("moment: [1.0, 2.0, 2.0] (magnitude 3.0)", repr(MIME("text/plain"), NeuroAnalyzer.DIPOLE((0, 0, 0), (1, 2, 2))))
 @test NeuroAnalyzer._dipole_at(dp, 2) == ([1.0, 2.0, 3.0], [2.0, 4.0, 6.0])
 @test_throws ArgumentError NeuroAnalyzer._dipole_at(dp, 3)
 # head outline (circle, nose, two ears) and fiducial labels

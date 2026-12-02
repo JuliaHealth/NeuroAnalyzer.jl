@@ -368,6 +368,17 @@ x2, f2 = areduce(x, f)
 @info "Test: info()"
 @test isa(info(e10, df = true), DataFrame)
 
+@info "Test: show(NEURO)"
+@test repr(eeg) == "NEURO(EEG, 24 ch, 256 Hz, 1205.0 s)"
+@test repr(e10) == "NEURO(EEG, 24 ch, 256 Hz, 10 epochs × 10.0 s)"
+s = repr(MIME("text/plain"), eeg)
+@test startswith(s, "NeuroAnalyzer NEURO (EEG)")
+@test occursin("channels: 24 (EEG 19, REF 2, EOG 2, ECG 1)", s)
+@test occursin("length: 1205.0 s (308480 samples)", s) && occursin("eeg-test-edf.edf", s)
+s = repr(MIME("text/plain"), e10)
+@test occursin("epochs: 10 × 10.0 s (2560 samples)", s)
+@test repr([eeg, e10]) == "NeuroAnalyzer.NEURO[NEURO(EEG, 24 ch, 256 Hz, 1205.0 s), NEURO(EEG, 24 ch, 256 Hz, 10 epochs × 10.0 s)]"
+
 @info "Test: describe()"
 @test isa(NeuroAnalyzer.describe(e10; df = true), DataFrame)
 
@@ -854,6 +865,38 @@ srf = NeuroAnalyzer.SURFACE(
 @test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf[:, 1:2], f_srf)
 @test_throws ArgumentError NeuroAnalyzer.SURFACE([v_srf; NaN 0 0], f_srf)
 @test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, f_srf; frame = :xyz)
+# BEM: 3 nested tetrahedra (innermost first)
+srf3 = [
+    NeuroAnalyzer.SURFACE(
+        (v_srf .- 0.25) .* s,
+        f_srf;
+        frame = :tkr,
+        header = Dict{Symbol, Any}(:surface => n),
+    ) for (s, n) in ((1, "inner_skull"), (2, "outer_skull"), (3, "scalp"))
+]
+bem = NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3])
+@test length(bem.surfaces) == 3 && bem.frame === :tkr && bem.method === :linear
+@test isempty(bem.solution) && repr(bem) == "BEM(3 layers, not solved, tkr)"
+@test occursin("outer_skull: 4 vertices, 4 triangles, σ = 0.006 S/m", repr(MIME("text/plain"), bem))
+@test occursin("solution: not computed", repr(MIME("text/plain"), bem))
+# solution: all vertices (linear) or all triangles (constant) of all surfaces
+bem = NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3]; solution = rand(12, 12))
+@test repr(bem) == "BEM(3 layers, solved, tkr)"
+@test occursin("solution: 12 × 12 (linear collocation)", repr(MIME("text/plain"), bem))
+@test NeuroAnalyzer.BEM(srf3[1:1], [0.3]; solution = rand(4, 4), method = :constant).method === :constant
+@test_throws ArgumentError NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3]; solution = rand(11, 11))
+@test_throws ArgumentError NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3]; solution = fill(NaN, 12, 12))
+@test_throws ArgumentError NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3]; method = :galerkin)
+@test_throws ArgumentError NeuroAnalyzer.BEM(srf3, [0.3, 0.006])
+@test_throws ArgumentError NeuroAnalyzer.BEM(srf3, [0.3, 0.0, 0.3])
+@test_throws ArgumentError NeuroAnalyzer.BEM(NeuroAnalyzer.SURFACE[], Float64[])
+# surfaces in different frames, open mesh, inconsistent orientation
+@test_throws ArgumentError NeuroAnalyzer.BEM([srf3[1], NeuroAnalyzer.SURFACE(v_srf .* 2, f_srf)], [0.3, 0.3])
+@test_throws ArgumentError NeuroAnalyzer.BEM([NeuroAnalyzer.SURFACE(v_srf, f_srf[1:3, :])], [0.3])
+@test_throws ArgumentError NeuroAnalyzer.BEM([NeuroAnalyzer.SURFACE(v_srf, [f_srf[1:3, :]; 2 4 3])], [0.3])
+# normals pointing inwards, surfaces not ordered innermost first
+@test_throws ArgumentError NeuroAnalyzer.BEM([NeuroAnalyzer.SURFACE(v_srf, f_srf[:, [1, 3, 2]])], [0.3])
+@test_throws ArgumentError NeuroAnalyzer.BEM(srf3[[2, 1, 3]], [0.3, 0.006, 0.3])
 
 @info "Test: head_frame()"
 # axes: x from LPA through RPA, y through the nasion, origin on the LPA–RPA line

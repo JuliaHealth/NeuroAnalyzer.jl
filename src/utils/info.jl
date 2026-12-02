@@ -1012,3 +1012,47 @@ function anonymize!(obj::NeuroAnalyzer.NEURO)::Nothing
 
     return nothing
 end
+
+# duration in seconds, rounded for display
+_show_s(n::Integer, fs::Real)::String = string(round(n / fs; digits = 2)) * " s"
+
+# continuous: length; epoched: number of epochs × epoch length
+function _show_len(obj::NeuroAnalyzer.NEURO)::String
+    fs = sr(obj)
+    ne = nepochs(obj)
+    ne == 1 && return "$(_show_s(signal_len(obj), fs)) ($(signal_len(obj)) samples)"
+    return "$ne × $(_show_s(epoch_len(obj), fs)) ($(epoch_len(obj)) samples)"
+end
+
+function Base.show(io::IO, ::MIME"text/plain", obj::NeuroAnalyzer.NEURO)
+    rec = obj.header.recording
+    println(io, "NeuroAnalyzer NEURO ($(uppercase(datatype(obj))))")
+    # channels by type, in order of appearance
+    ct = String.(rec[:channel_type])
+    types = [uppercase(t) * " " * string(count(==(t), ct)) for t in unique(ct)]
+    nbad = count(identity, get(rec, :bad_channel, Bool[]))
+    println(
+        io,
+        "  channels: $(nchannels(obj)) ($(join(types, ", ")))" *
+        (nbad > 0 ? ", $nbad bad" : ""),
+    )
+    println(io, "  sampling rate: $(sr(obj)) Hz")
+    println(io, "  ", nepochs(obj) == 1 ? "length" : "epochs", ": ", _show_len(obj))
+    if nepochs(obj) > 1
+        cond = filter(!isempty, unique(_epochs_table(obj).condition))
+        isempty(cond) || println(io, "  conditions: $(join(cond, ", "))")
+    end
+    println(io, "  markers: $(DataFrames.nrow(obj.markers))")
+    println(io, "  locations: $(DataFrames.nrow(obj.locs) == 0 ? "none" : "$(DataFrames.nrow(obj.locs)) channels")")
+    print(io, "  history: $(length(obj.history)) step$(length(obj.history) == 1 ? "" : "s")")
+    f = get(rec, :file_name, "")
+    isempty(f) || print(io, "\n  file: $f")
+    return nothing
+end
+
+Base.show(io::IO, obj::NeuroAnalyzer.NEURO) = print(
+    io,
+    "NEURO($(uppercase(datatype(obj))), $(nchannels(obj)) ch, $(sr(obj)) Hz, " *
+    (nepochs(obj) == 1 ? _show_s(signal_len(obj), sr(obj)) :
+        "$(nepochs(obj)) epochs × $(_show_s(epoch_len(obj), sr(obj)))") * ")",
+)
