@@ -1,0 +1,172 @@
+export import_landmarks
+export landmarks_frame
+
+# FIFF: cardinal points (kind 1) by identifier, coordinate frames
+const _FIFF_CARDINAL = Dict(1 => "lpa", 2 => "nasion", 3 => "rpa", 4 => "inion")
+const _FIFF_FRAMES = Dict(4 => :head, 5 => :tkr)
+# ASA .elc labels of the landmarks
+const _ELC_LANDMARKS = Dict(
+    "nz" => "nasion", "nas" => "nasion", "nasion" => "nasion",
+    "lpa" => "lpa", "rpa" => "rpa", "iz" => "inion", "inion" => "inion",
+)
+
+"""
+    import_landmarks(file_name; <keyword arguments>)
+
+Load anatomical landmarks (fiducials) and return them as a DataFrame with columns `:label`, `:x`, `:y`, `:z` (mm). Labels: `"nasion"`, `"lpa"`, `"rpa"` (left and right preauricular points), and if present `"inion"` and (Brainstorm) `"ac"`, `"pc"`, `"ih"` (anterior and posterior commissure, interhemispheric point). The coordinate frame is stored in the metadata of the DataFrame (`landmarks_frame()`).
+
+Supported files:
+
+- FIFF (`.fif`, e.g. MNE-Python `*-fiducials.fif`, raw files): cardinal digitization points; frame of the file (`:tkr`: MRI surface RAS, the frame of `import_surf(file_name; tkr = true)`; `:head`: Neuromag head frame)
+- Brainstorm MRI (`subjectimage_*.mat`): fiducials of the subject (`SCS`, `NCS`), converted to the frame of the Brainstorm surfaces of the subject (`import_bst_surf()`): SCS rotated to the NeuroAnalyzer orientation (x towards RPA, y towards the nasion), `:head`
+- ASA electrodes (`.elc`, e.g. FieldTrip/MNE-Python `standard_1005.elc`): positions labelled `Nz`, `LPA`, `RPA`, `Iz`; coordinates of the file, `:unknown` (the FieldTrip templates are in MNI space: use `frame = :mni`)
+
+# Arguments
+
+- `file_name::String`: name of the file to load
+- `frame::Union{Nothing, Symbol}=nothing`: coordinate frame (`:ras`, `:tkr`, `:mni`, `:head`, `:unknown`), overrides the frame of the file (the coordinates are not changed)
+
+# Returns
+
+- `DataFrame`
+"""
+function import_landmarks(
+    file_name::String;
+    frame::Union{Nothing, Symbol} = nothing,
+)::DataFrame
+    # validate
+    isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
+    isnothing(frame) || frame in _MRI_FRAMES ||
+        throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
+    ext = lowercase(splitext(file_name)[2])
+
+    lbl, pos, f, ftype = if ext in (".fif", ".fiff")
+        _landmarks_fiff(file_name)..., "FIFF"
+    elseif ext == ".mat"
+        _landmarks_bst(file_name)..., "Brainstorm MRI"
+    elseif ext == ".elc"
+        _landmarks_elc(file_name)..., "ASA electrodes"
+    else
+        throw(ArgumentError("$file_name: unsupported landmark file (.fif, .mat or .elc)."))
+    end
+    isempty(lbl) && throw(ArgumentError("$file_name contains no anatomical landmarks."))
+    isnothing(frame) || (f = frame)
+
+    df = DataFrame(:label => lbl, :x => pos[:, 1], :y => pos[:, 2], :z => pos[:, 3])
+    DataFrames.metadata!(df, "frame", f; style = :note)
+    DataFrames.metadata!(df, "file_name", file_name; style = :note)
+    DataFrames.metadata!(df, "file_type", ftype; style = :note)
+    _info("Imported: $(length(lbl)) landmarks ($(join(lbl, ", "))), frame: $f")
+    return df
+end
+
+"""
+    landmarks_frame(lm)
+
+Return the coordinate frame of landmarks loaded with `import_landmarks()`.
+
+# Arguments
+
+- `lm::DataFrame`: landmarks
+
+# Returns
+
+- `Symbol`: `:ras`, `:tkr`, `:mni`, `:head` or `:unknown`
+"""
+landmarks_frame(lm::DataFrame)::Symbol = DataFrames.metadata(lm, "frame", :unknown)
+
+# sorted as nasion, lpa, rpa, then the others
+function _landmarks_sort(lbl::Vector{String}, pos::Vector{Vector{Float64}})
+    order = ["nasion", "lpa", "rpa", "inion", "ac", "pc", "ih"]
+    p = sortperm(lbl; by = l -> something(findfirst(==(l), order), length(order) + 1))
+    m = isempty(pos) ? zeros(0, 3) : permutedims(reduce(hcat, pos[p]))
+    return lbl[p], m
+end
+
+# FIFF: cardinal digitization points (m → mm)
+function _landmarks_fiff(file_name::String)
+    _, _, _, fo = _fiff_read_tags(file_name)
+    lbl = String[]
+    pos = Vector{Float64}[]
+    for d in _fiff_getall(fo, "dig_point")
+        (d isa Tuple && d[1] == 1 && haskey(_FIFF_CARDINAL, d[2])) || continue
+        l = _FIFF_CARDINAL[d[2]]
+        l in lbl && continue
+        push!(lbl, l)
+        push!(pos, 1000 .* [d[3], d[4], d[5]])
+    end
+    # frame: MNE stores it with the points (no tag: head frame of a measurement)
+    cf = _fiff_get(fo, "mne_coord_frame")
+    cf isa AbstractArray && (cf = isempty(cf) ? nothing : first(cf))
+    f = isnothing(cf) ? :head : get(_FIFF_FRAMES, Int(cf), :unknown)
+    return _landmarks_sort(lbl, pos)..., f
+end
+
+# Brainstorm MRI: fiducials in MRI coordinates (mm) → SCS (R * p + T, mm) → RAS orientation
+function _landmarks_bst(file_name::String)
+    d = try
+        MAT.matread(file_name)
+    catch err
+        throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
+    end
+    scs = get(d, "SCS", nothing)
+    (scs isa AbstractDict && all(k -> haskey(scs, k), ("NAS", "LPA", "RPA", "R", "T"))) ||
+        throw(ArgumentError("$file_name is not a Brainstorm MRI with fiducials (SCS: NAS, LPA, RPA, R, T)."))
+    R = scs["R"]
+    T = scs["T"]
+    (R isa AbstractMatrix{<:Real} && size(R) == (3, 3) && T isa AbstractArray{<:Real} && length(T) == 3) ||
+        throw(ArgumentError("$file_name: the MRI → SCS transform (SCS.R, SCS.T) is not defined."))
+    lbl = String[]
+    pos = Vector{Float64}[]
+    add!(l, p) = p isa AbstractArray{<:Real} && length(p) == 3 &&
+        (push!(lbl, l); push!(pos, R * Float64.(vec(p)) .+ Float64.(vec(T))))
+    for (k, l) in ("NAS" => "nasion", "LPA" => "lpa", "RPA" => "rpa")
+        add!(l, scs[k])
+    end
+    ncs = get(d, "NCS", nothing)
+    if ncs isa AbstractDict
+        for (k, l) in ("AC" => "ac", "PC" => "pc", "IH" => "ih")
+            add!(l, get(ncs, k, nothing))
+        end
+    end
+    lbl, m = _landmarks_sort(lbl, pos)
+    return lbl, _als2ras(m), :head
+end
+
+# ASA .elc: positions (unit of the file → mm) labelled as landmarks
+function _landmarks_elc(file_name::String)
+    lines = strip.(readlines(file_name))
+    scale = 1.0
+    n = nothing
+    ip = nothing
+    il = nothing
+    for (i, l) in enumerate(lines)
+        if startswith(lowercase(l), "unitposition")
+            u = lowercase(last(split(l)))
+            scale = u == "m" ? 1000.0 : u == "cm" ? 10.0 : u == "mm" ? 1.0 :
+                throw(ArgumentError("$file_name: unknown unit $u."))
+        elseif startswith(lowercase(l), "numberpositions")
+            n = parse(Int64, last(split(l)))
+        elseif lowercase(l) == "positions"
+            ip = i
+        elseif lowercase(l) == "labels"
+            il = i
+        end
+    end
+    (isnothing(n) || isnothing(ip) || isnothing(il)) &&
+        throw(ArgumentError("$file_name is not an ASA electrode file (NumberPositions, Positions, Labels)."))
+    # positions may be written as "label: x y z" or "x y z"; labels may be several per line
+    pp = [split(last(split(l, ':'))) for l in lines[(ip + 1):(il - 1)] if !isempty(l)]
+    labels = reduce(vcat, [split(l) for l in lines[(il + 1):end] if !isempty(l)]; init = SubString{String}[])
+    (length(pp) >= n && length(labels) >= n) ||
+        throw(ArgumentError("$file_name: fewer positions or labels than NumberPositions ($n)."))
+    lbl = String[]
+    pos = Vector{Float64}[]
+    for i = 1:n
+        l = get(_ELC_LANDMARKS, lowercase(labels[i]), nothing)
+        (isnothing(l) || l in lbl) && continue
+        push!(lbl, l)
+        push!(pos, scale .* parse.(Float64, pp[i][1:3]))
+    end
+    return _landmarks_sort(lbl, pos)..., :unknown
+end

@@ -855,6 +855,67 @@ srf = NeuroAnalyzer.SURFACE(
 @test_throws ArgumentError NeuroAnalyzer.SURFACE([v_srf; NaN 0 0], f_srf)
 @test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, f_srf; frame = :xyz)
 
+@info "Test: head_frame()"
+# axes: x from LPA through RPA, y through the nasion, origin on the LPA–RPA line
+T = head_frame([10.0, 90, 5], [-70.0, 0, 0], [80.0, 0, 0])
+@test T[1:3, 1:3]' * T[1:3, 1:3] ≈ NeuroAnalyzer.LinearAlgebra.I(3) && NeuroAnalyzer.LinearAlgebra.det(T[1:3, 1:3]) ≈ 1
+@test T * [10.0, 90, 5, 1] ≈ [0, sqrt(90^2 + 5^2), 0, 1]
+@test T * [-70.0, 0, 0, 1] ≈ [-80, 0, 0, 1] && T * [80.0, 0, 0, 1] ≈ [70, 0, 0, 1]
+@test_throws ArgumentError head_frame([0.0, 90, 0], [10.0, 0, 0], [10.0, 0, 0])
+@test_throws ArgumentError head_frame([30.0, 0, 0], [-70.0, 0, 0], [80.0, 0, 0])
+@test_throws ArgumentError head_frame([0.0, 90], [-70.0, 0, 0], [80.0, 0, 0])
+# fsaverage: inverse = head → MRI transform of MNE-Python (fsaverage-trans.fif, mm)
+lm = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
+T = head_frame(lm)
+@test inv(T) ≈ [
+    0.9999938 -0.00355761 -0.00000057 1.87336
+    0.00355187 0.99838907 -0.05662654 -28.79576
+    0.00020204 0.05662593 0.99839538 -41.2941
+    0 0 0 1
+] atol = 1e-4
+lm_h = landmarks_transform(lm, T)
+@test landmarks_frame(lm_h) === :head && landmarks_frame(lm) === :tkr
+@test abs(lm_h.x[1]) < 1e-9 && abs(lm_h.z[1]) < 1e-9 && lm_h.y[1] > 0
+@test all(<(1e-9), abs.([lm_h.y[2], lm_h.z[2], lm_h.y[3], lm_h.z[3]]))
+@test_throws ArgumentError head_frame(lm[2:3, :])
+# surface: rigid transform (distances kept), frame set, history
+sk = import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"); tkr = true)
+sk_h = surface_transform(sk, T)
+@test sk_h.frame === :head && sk.frame === :tkr && length(sk_h.history) == 1
+@test NeuroAnalyzer.LinearAlgebra.norm(sk_h.vertices[1, :] - sk_h.vertices[2, :]) ≈
+      NeuroAnalyzer.LinearAlgebra.norm(sk.vertices[1, :] - sk.vertices[2, :])
+@test NeuroAnalyzer._mesh_signed_volume(sk_h.vertices, sk_h.faces) ≈
+      NeuroAnalyzer._mesh_signed_volume(sk.vertices, sk.faces)
+@test_throws ArgumentError surface_transform(sk, T; frame = :xyz)
+@test_throws ArgumentError surface_transform(sk, T[1:3, :])
+@test_throws ArgumentError surface_transform(sk, [-1.0 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 1])
+# standard 10-20 montage on the Colin27 BEM (MNI): electrodes on the scalp in the head frame
+locs = import_locs(joinpath(testfiles_path, "mesh", "standard_1020.elc"))
+lm = import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"); frame = :mni)
+T = head_frame(lm)
+locs_h = locs_transform(locs, T)
+@test locs_h[locs_h.label .== "Nz", [:loc_x, :loc_z]] |> Matrix |> vec ≈ [0, 0] atol = 1e-9
+@test locs_h[locs_h.label .== "LPA", :loc_x][1] < 0 < locs_h[locs_h.label .== "RPA", :loc_x][1]
+# spherical and polar coordinates follow the Cartesian ones
+@test Matrix(locs_h[:, 2:end]) ≈ Matrix(locs_cart2pol(locs_cart2sph(locs_h))[:, 2:end])
+sk = surface_transform(import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"); frame = :mni)[1], T)
+d = [minimum(sum(abs2, sk.vertices .- [r.loc_x r.loc_y r.loc_z]; dims = 2)) for r in eachrow(locs_h)]
+@test NeuroAnalyzer.median(sqrt.(d)) < 10
+# unit of the locations kept (cm → cm)
+locs_cm = locs_transform(locs_scale(locs; r = 0.1), T; unit = "cm")
+@test Matrix(locs_cm[:, [:loc_x, :loc_y, :loc_z]]) ≈ Matrix(locs_h[:, [:loc_x, :loc_y, :loc_z]]) ./ 10
+locs_tmp = deepcopy(locs)
+locs_transform!(locs_tmp, T)
+@test locs_tmp == locs_h
+@test_throws ArgumentError locs_transform(locs, T; unit = "km")
+@test_throws ArgumentError locs_transform(locs, zeros(4, 4))
+# NEURO: unit of the locations kept, coordinate system set
+eeg_l = load_locs(eeg; file_name = joinpath(testfiles_path, "mesh", "standard_1020.elc"))
+eeg_h = locs_transform(eeg_l, T)
+@test locs_coord(eeg_h).system == "CapTrak" && locs_coord(eeg_h).unit == locs_coord(eeg_l).unit
+@test eeg_h.locs == locs_transform(eeg_l.locs, T; unit = locs_coord(eeg_l).unit)
+@test eeg_h.history[end] != eeg_l.history[end]
+
 @info "Test: scalp_surface()"
 # synthetic head: ellipsoid (semi-axes 30, 25, 20 voxels) with a dark cavity inside and a
 # separate small bright blob; 1.5 mm voxels, x axis flipped (affine determinant < 0)

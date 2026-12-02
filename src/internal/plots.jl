@@ -42,6 +42,27 @@ function _draw_head_labels!(
     return nothing
 end
 
+# 3-D axis: labels at the landmarks of the template head of plot_locs3d() (unit sphere),
+# slightly outside the scalp
+function _draw_head_labels!(
+    ax::GLMakie.Axis3;
+    font_size::Int64 = 8,
+    scale::Real = 1.0,
+)::Nothing
+    lm = _locs3d_template().landmarks
+    for name in ["NAS", "IN", "LPA", "RPA"]
+        pt = lm[name] .* (1.08 * scale)
+        GLMakie.text!(
+            ax,
+            pt[1], pt[2], pt[3];
+            text     = name,
+            fontsize = font_size,
+            align    = (:center, :center),
+        )
+    end
+    return nothing
+end
+
 """
     _smooth_path(x, y; <keyword arguments>)
 

@@ -790,10 +790,15 @@ g, gl = NeuroAnalyzer._gradient([i + 2.0 * j for i = 1:3, j = 1:3])
 @test isnothing(NeuroAnalyzer._gdf_etp_desc(0x0999))
 @test_throws ArgumentError NeuroAnalyzer._gdf_etp([0x01])
 
-# mesh scaling factors
-msh = NeuroAnalyzer.SURFACE([1 -2 0.5; 0 0.5 -3; -1.5 1 0], [1 2 3])
-@test NeuroAnalyzer._mesh_normalize_xyz(msh) == 3.0
-@test NeuroAnalyzer._mesh_normalize_xy(msh) == 2.0
+# mesh helpers: signed volume and outward winding (unit tetrahedron, inward triangles)
+v_msh = [0.0 0 0; 1 0 0; 0 1 0; 0 0 1]
+f_msh = [1 2 3; 1 4 2; 1 3 4; 2 4 3]
+@test NeuroAnalyzer._mesh_signed_volume(v_msh, f_msh) ≈ -1 / 6
+f_out, flipped = NeuroAnalyzer._mesh_outward(v_msh, f_msh)
+@test flipped && NeuroAnalyzer._mesh_signed_volume(v_msh, f_out) ≈ 1 / 6
+@test NeuroAnalyzer._mesh_outward(v_msh, f_out) == (f_out, false)
+# ALS → RAS: x towards the nose → y, y to the left → -x
+@test NeuroAnalyzer._als2ras([1.0 2 3]) == [-2.0 1 3]
 
 # confusion matrix print-out
 cm_out = mktemp() do path, io

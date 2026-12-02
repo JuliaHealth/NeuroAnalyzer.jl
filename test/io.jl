@@ -173,12 +173,24 @@ write(joinpath(tmp, "amicaout", "S"), zeros(UInt8, 12))
 @test_throws ArgumentError import_amica(e_am; ch = "all", path = d_am)
 
 @info "Test: import_stl()"
-# binary STL (each triangle with its own vertices): identical vertices are merged into a
-# closed surface with outward normals
-srf = import_stl(joinpath(testfiles_path, "mesh", "head.stl"); unit = :cm, frame = :head)
-@test size(srf.vertices) == (3500, 3) && size(srf.faces) == (6996, 3)
+# binary STL written from the ICBM152 scalp (cm): each triangle with its own vertices and
+# its facet normal, every other triangle with the winding opposite to its normal; identical
+# vertices are merged into a closed surface with outward normals
+srf_ref = import_bst_surf(joinpath(testfiles_path, "mesh", "tess_head.mat"))
+f_bstl = joinpath(tmp, "head.stl")
+open(f_bstl, "w") do io
+    write(io, zeros(UInt8, 80), htol(UInt32(size(srf_ref.faces, 1))))
+    for (j, t) in enumerate(eachrow(srf_ref.faces))
+        a, b, c = (srf_ref.vertices[k, :] ./ 10 for k in t)
+        nrm = NeuroAnalyzer.LinearAlgebra.normalize(NeuroAnalyzer.LinearAlgebra.cross(b - a, c - a))
+        foreach(x -> write(io, htol(Float32(x))), [nrm; a; (iseven(j) ? (c, b) : (b, c))...])
+        write(io, UInt16(0))
+    end
+end
+srf = import_stl(f_bstl; unit = :cm, frame = :head)
+@test size(srf.vertices) == size(srf_ref.vertices) && size(srf.faces) == size(srf_ref.faces)
 @test srf.frame === :head && srf.header[:file_type] == "STL (binary)" && isempty(srf.values)
-@test maximum(srf.vertices[:, 3]) - minimum(srf.vertices[:, 3]) ≈ 202.2 atol = 0.1
+@test sortslices(srf.vertices; dims = 1) ≈ sortslices(srf_ref.vertices; dims = 1) atol = 1e-4
 # every edge is shared by two triangles, in opposite directions (closed, consistent winding)
 edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
 @test allunique(edg) && all(e -> (e[2], e[1]) in Set(edg), edg)
@@ -188,7 +200,7 @@ sv = sum(eachrow(srf.faces)) do t
     return NeuroAnalyzer.LinearAlgebra.dot(a, NeuroAnalyzer.LinearAlgebra.cross(b, c)) / 6
 end
 @test sv > 0
-@test import_stl(joinpath(testfiles_path, "mesh", "head.stl")).vertices ≈ srf.vertices ./ 10
+@test import_stl(f_bstl).vertices ≈ srf.vertices ./ 10
 # ASCII STL: tetrahedron; one triangle with a winding opposite to its normal (reversed), one
 # degenerate triangle (removed)
 f_stl = joinpath(tmp, "tetra.stl")
@@ -220,6 +232,133 @@ edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
 @test_throws ArgumentError import_stl(f_stl; frame = :xyz)
 write(joinpath(tmp, "empty.stl"), "solid x\nendsolid x\n")
 @test_throws ArgumentError import_stl(joinpath(tmp, "empty.stl"))
+
+@info "Test: import_surf()"
+# fsaverage scalp (MNE-Python BEM surface, ico-5): closed, outward normals; c_ras = 0
+srf = import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
+@test size(srf.vertices) == (10242, 3) && size(srf.faces) == (20480, 3)
+@test srf.frame === :ras && srf.header[:c_ras] == zeros(3) && isempty(srf.values)
+@test srf.header[:volume_dim] == [256, 256, 256] && srf.header[:voxel_size] == ones(3)
+@test round.(vec(maximum(srf.vertices; dims = 1)); digits = 1) == [85.9, 90.2, 104.9]
+edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
+@test allunique(edg) && all(e -> (e[2], e[1]) in Set(edg), edg)
+sv = sum(eachrow(srf.faces)) do t
+    a, b, c = (srf.vertices[k, :] for k in t)
+    return NeuroAnalyzer.LinearAlgebra.dot(a, NeuroAnalyzer.LinearAlgebra.cross(b, c)) / 6
+end
+@test sv > 0
+@test import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"); tkr = true).frame === :tkr
+# synthetic files: tetrahedron, with or without volume geometry (c_ras), useRealRAS
+function _write_surf(f; geom = true, real_ras = false, magic = 0xfffffe)
+    open(f, "w") do io
+        write(io, UInt8[(magic >> 16) & 0xff, (magic >> 8) & 0xff, magic & 0xff])
+        write(io, "created by test\n\n")
+        write(io, hton(Int32(4)), hton(Int32(4)))
+        foreach(x -> write(io, hton(Float32(x))), [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1])
+        foreach(x -> write(io, hton(Int32(x))), [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3])
+        write(io, hton(Int32(2)), hton(Int32(real_ras ? 1 : 0)))
+        if geom
+            write(io, hton(Int32(20)))
+            write(io, "valid = 1  # volume info valid\nfilename = T1.mgz\nvolume = 256 256 256\n")
+            write(io, "voxelsize = 1 1 1\nxras = -1 0 0\nyras = 0 0 -1\nzras = 0 1 0\n")
+            write(io, "cras = 1 2 3\n")
+        end
+    end
+end
+f_srf = joinpath(tmp, "lh.test")
+_write_surf(f_srf)
+srf = import_surf(f_srf)
+@test srf.frame === :ras && srf.vertices[1, :] == [1.0, 2.0, 3.0]
+@test srf.faces[1, :] == [1, 3, 2] && srf.header[:volume_file] == "T1.mgz"
+srf = import_surf(f_srf; tkr = true)
+@test srf.frame === :tkr && srf.vertices[1, :] == zeros(3)
+_write_surf(f_srf; geom = false)
+srf = import_surf(f_srf)
+@test srf.frame === :tkr && srf.vertices[1, :] == zeros(3) && isnothing(srf.header[:c_ras])
+_write_surf(f_srf; real_ras = true)
+srf = import_surf(f_srf; tkr = true)
+@test srf.frame === :ras && srf.vertices[1, :] == zeros(3) && srf.header[:use_real_ras]
+_write_surf(f_srf; magic = 0xffffff)
+@test_throws ArgumentError import_surf(f_srf)
+@test_throws ArgumentError import_surf(joinpath(tmp, "no_such_file"))
+@test_throws ArgumentError import_surf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+
+# every edge shared by two triangles in opposite directions, positive signed volume
+function _closed_outward(s)
+    e = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(s.faces) for i = 1:3]
+    return allunique(e) && all(x -> (x[2], x[1]) in Set(e), e) &&
+           NeuroAnalyzer._mesh_signed_volume(s.vertices, s.faces) > 0
+end
+
+@info "Test: import_bst_surf()"
+# ICBM152 2023b scalp: SCS (m, ALS) → head frame (mm, RAS); Brainstorm winding is reversed
+srf = import_bst_surf(joinpath(testfiles_path, "mesh", "tess_head.mat"))
+@test size(srf.vertices) == (1082, 3) && size(srf.faces) == (2160, 3)
+@test srf.frame === :head && srf.header[:comment] == "head" && isempty(srf.values)
+@test _closed_outward(srf)
+# nose in front (+y), ears at ±x
+@test round.(vec(maximum(srf.vertices; dims = 1))) == [88.0, 116.0, 149.0]
+@test_throws ArgumentError import_bst_surf(joinpath(testfiles_path, "mesh", "subjectimage_T1.mat"))
+@test_throws ArgumentError import_bst_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
+
+@info "Test: import_ft_surf()"
+# Colin27 3-layer BEM (dipoli): scalp, skull, brain; mm, no coordsys
+srf = import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"))
+@test length(srf) == 3 && [size(s.vertices, 1) for s in srf] == [500, 1000, 1500]
+@test all(s -> s.frame === :unknown && s.header[:unit] === :mm, srf)
+@test [s.header[:conductivity] for s in srf] ≈ [0.33, 0.004125, 0.33] atol = 1e-6
+@test all(_closed_outward, srf)
+@test all(s -> s.frame === :mni, import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"); frame = :mni))
+# synthetic mesh: tetrahedron in m, CTF (ALS) head coordinates, inward winding, per-vertex value
+f_ft = joinpath(tmp, "ft_mesh.mat")
+NeuroAnalyzer.MAT.matwrite(
+    f_ft,
+    Dict(
+        "mesh" => Dict(
+            "pos" => [0.0 0 0; 0.1 0 0; 0 0.1 0; 0 0 0.1],
+            "tri" => [1.0 2 3; 1 4 2; 1 3 4; 2 4 3],
+            "unit" => "m",
+            "coordsys" => "ctf",
+            "curv" => [1.0, 2.0, 3.0, 4.0],
+        ),
+    ),
+)
+srf = import_ft_surf(f_ft)
+@test length(srf) == 1 && srf[1].frame === :head && srf[1].header[:coord_system] == "ctf"
+@test srf[1].vertices[2, :] ≈ [0.0, 100.0, 0.0] && srf[1].vertices[3, :] ≈ [-100.0, 0.0, 0.0]
+@test _closed_outward(srf[1]) && srf[1].values[:curv] == reshape([1.0, 2.0, 3.0, 4.0], :, 1)
+srf = import_ft_surf(f_ft; unit = :mm, frame = :unknown)
+@test srf[1].frame === :unknown && srf[1].vertices[2, :] ≈ [0.1, 0.0, 0.0]
+@test_throws ArgumentError import_ft_surf(f_ft; unit = :km)
+@test_throws ArgumentError import_ft_surf(f_ft; frame = :xyz)
+@test_throws ArgumentError import_ft_surf(joinpath(testfiles_path, "mesh", "tess_head.mat"))
+
+@info "Test: import_landmarks()"
+# fsaverage (MNE-Python): MRI surface RAS; reference values from mne.io.read_fiducials()
+lm = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
+@test lm.label == ["nasion", "lpa", "rpa"] && landmarks_frame(lm) === :tkr
+@test Matrix(lm[:, [:x, :y, :z]]) ≈ [1.4676 85.0672 -34.8361; -80.6161 -29.0888 -41.3108; 84.3628 -28.5028 -41.2774] atol = 1e-3
+# landmarks on the scalp of the same subject (≤ 2.5 mm from a vertex)
+sk = import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"); tkr = true)
+@test all(r -> minimum(sum(abs2, sk.vertices .- [r.x r.y r.z]; dims = 2)) < 2.5^2, eachrow(lm))
+# ICBM152 (Brainstorm): MRI → SCS → head frame (RAS), the frame of import_bst_surf()
+lm = import_landmarks(joinpath(testfiles_path, "mesh", "subjectimage_T1.mat"))
+@test lm.label == ["nasion", "lpa", "rpa", "ac", "pc", "ih"] && landmarks_frame(lm) === :head
+@test lm[1, [:x, :y, :z]] |> collect ≈ [0.0, 101.605, 0.0] atol = 1e-3
+@test lm.x[2] ≈ -lm.x[3] && lm.y[2] ≈ -lm.y[3] && abs(lm.z[2]) < 1e-9
+# ASA .elc (FieldTrip standard_1020, MNI)
+lm = import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"); frame = :mni)
+@test lm.label == ["nasion", "lpa", "rpa", "inion"] && landmarks_frame(lm) === :mni
+@test lm[1, [:x, :y, :z]] |> collect ≈ [0.0083, 86.811, -39.983]
+@test landmarks_frame(import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))) === :unknown
+# measurement file: cardinal digitization points in the head frame
+lm = import_landmarks(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
+@test lm.label == ["nasion", "lpa", "rpa"] && landmarks_frame(lm) === :head
+@test abs(lm.x[1]) < 1e-3 && abs(lm.y[2]) < 1e-3 && lm.x[2] < 0 < lm.x[3]
+@test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
+@test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "mesh", "tess_head.mat"))
+@test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "locs", "locs.ced"))
+@test_throws ArgumentError import_landmarks(f_ft; frame = :xyz)
 
 @info "Test: import_nifti()"
 # reference values from nibabel 5.4 (NEURO-testing-data/FORMATS/NIfTI/synthetic)
@@ -387,7 +526,7 @@ d_pdt2 = joinpath(testfiles_path, "mri", "dcm_qa_pdt2")
 mri = import_dicom(joinpath(d_pdt2, "In"))
 @test size(mri.data) == (64, 64, 35, 2) && mri.header[:manufacturer] == "SIEMENS"
 for e = 1:2
-    ref = import_nifti(joinpath(d_pdt2, "Ref", "Siemens_pd+t2_tse_sag_ISO_1.8mm_3_e$e.nii"))
+    local ref = import_nifti(joinpath(d_pdt2, "Ref", "Siemens_pd+t2_tse_sag_ISO_1.8mm_3_e$e.nii"))
     @test same_volume(mri, e, ref, 1)
 end
 # enhanced (multi-frame): Siemens XA10 fMRI, 4 files of 6 frames (1 volume each)

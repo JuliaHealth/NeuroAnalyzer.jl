@@ -315,35 +315,9 @@ function _fiff_next_file(fo::Vector{Any}, file_name::String)::Union{Nothing, Str
     return nothing
 end
 
-"""
-    load_fiff(file_name)
-
-Load an Elekta/MEGIN Neuromag FIFF (Functional Image File Format) file and return the parsed FIFF structure.
-
-Tags are decoded according to their data type, so unknown tag kinds do not abort reading. Raw data are read from `raw_data`, `continuous_data` or MaxShield (`maxshield_raw_data`) blocks; skips and `first_sample` are handled. 
-
-Gzip-compressed files (`.fif.gz`) are not supported - decompress them first.
-
-# Arguments
-
-- `file_name::String`: path to the `.fif` or `.fiff` file
-- `read_data::Bool=true`: read raw data buffers; if `false`, only measurement info is read (`:raw_data` is `nothing`) and files without raw data (e.g. evoked) are accepted
-
-# Returns
-
-- `Dict{Symbol, Any}`: FIFF structure (`:meas_info`, `:raw_data`)
-- `Vector{Any}`: FIFF object (one `(index, tag, block, data, block_instance)` tuple per tag; data buffers are not decoded here)
-- `Matrix{Int64}`: FIFF blocks (tag position, kind, data type, size, block level, block type)
-
-# References
-
-1. Elekta Neuromag: Functional Image File Format Description. FIFF v1.3, 2011.
-2. MNE-Python FIFF reader (mne/_fiff), used as the reference implementation.
-"""
-function load_fiff(
-    file_name::String;
-    read_data::Bool = true,
-)::Tuple{Dict{Symbol, Any}, Vector{Any}, Matrix{Int64}}
+# read and decode all tags of a FIFF file (data buffers are not decoded): raw tag buffers,
+# blocks (see load_fiff()), block instances and the FIFF object
+function _fiff_read_tags(file_name::String)::Tuple{Vector{Vector{UInt8}}, Matrix{Int64}, Vector{Int64}, Vector{Any}}
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     endswith(lowercase(file_name), ".gz") && throw(
         ArgumentError(
@@ -401,6 +375,40 @@ function load_fiff(
             ),
         )
     end
+
+    return buf, fiff_blocks, insts, fiff_object
+end
+
+"""
+    load_fiff(file_name)
+
+Load an Elekta/MEGIN Neuromag FIFF (Functional Image File Format) file and return the parsed FIFF structure.
+
+Tags are decoded according to their data type, so unknown tag kinds do not abort reading. Raw data are read from `raw_data`, `continuous_data` or MaxShield (`maxshield_raw_data`) blocks; skips and `first_sample` are handled. 
+
+Gzip-compressed files (`.fif.gz`) are not supported - decompress them first.
+
+# Arguments
+
+- `file_name::String`: path to the `.fif` or `.fiff` file
+- `read_data::Bool=true`: read raw data buffers; if `false`, only measurement info is read (`:raw_data` is `nothing`) and files without raw data (e.g. evoked) are accepted
+
+# Returns
+
+- `Dict{Symbol, Any}`: FIFF structure (`:meas_info`, `:raw_data`)
+- `Vector{Any}`: FIFF object (one `(index, tag, block, data, block_instance)` tuple per tag; data buffers are not decoded here)
+- `Matrix{Int64}`: FIFF blocks (tag position, kind, data type, size, block level, block type)
+
+# References
+
+1. Elekta Neuromag: Functional Image File Format Description. FIFF v1.3, 2011.
+2. MNE-Python FIFF reader (mne/_fiff), used as the reference implementation.
+"""
+function load_fiff(
+    file_name::String;
+    read_data::Bool = true,
+)::Tuple{Dict{Symbol, Any}, Vector{Any}, Matrix{Int64}}
+    buf, fiff_blocks, insts, fiff_object = _fiff_read_tags(file_name)
 
     # ------------------------------------------------------------------ #
     # measurement info                                                   #
