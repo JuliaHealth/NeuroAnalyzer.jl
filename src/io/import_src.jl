@@ -84,7 +84,7 @@ function import_src(file_name::String)::NeuroAnalyzer.SOURCESPACE
                 kind = :discrete   # as MNE-Python: no grid information
             else
                 si[:shape] = Int64.(vec(dims))
-                si[:vox2mm] = [ct[1][3] 1000 .* ct[1][4]; 0 0 0 1]
+                si[:vox2mm] = [1000 .* ct[1][3] 1000 .* ct[1][4]; 0 0 0 1]
             end
         end
         name = kind === :surface ? get(_FIFF_SRC_HEMI, id, :surface) : kind

@@ -195,3 +195,24 @@ function _fiff_short_names(names::AbstractVector{<:AbstractString})::Vector{Stri
     end
     return short
 end
+
+# dense int32 matrix: data in row-major (C) order, then dims (reversed), then ndim
+function _fiff_write_int_matrix(io::IO, kind::Integer, m::AbstractMatrix{<:Integer})::Nothing
+    payload = vcat(
+        _fiff_be_bytes(Int32.(vec(permutedims(m)))),
+        _fiff_be_bytes(Int32[size(m, 2), size(m, 1), 2]),
+    )
+    return _fiff_write_tag(io, kind, _FIFFT_INT | _FIFFT_MATRIX, payload)
+end
+
+# file header and end of a new FIFF file of MNE-Python (no measurement)
+function _fiff_new_file(f::Function, file_name::String)::Nothing
+    machid = (rand(Int32), rand(Int32))
+    t_id = (Int32(round(Int64, datetime2unix(Dates.now(Dates.UTC)))), Int32(0))
+    open(file_name, "w") do io
+        _fiff_start_file(io, machid, t_id)
+        f(io)
+        _fiff_end_file(io)
+    end
+    return nothing
+end

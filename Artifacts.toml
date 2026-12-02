@@ -1,13 +1,13 @@
 [NeuroAnalyzer_resources]
-git-tree-sha1 = "aaf5f6da7a2ad8e259712a046b46473aa875d409"
+git-tree-sha1 = "260fe42aa6e802b447bd4cdbc0b1dec5187770ca"
 
     [[NeuroAnalyzer_resources.download]]
-    sha256 = "4ef942341f256b123361f8e1a24e2200b130b7819843133ac4e82d493a9a7c8d"
+    sha256 = "ec05fabe41b3fbe6f9632f535b80f03a15eb71885f512fb686b1e803265532cf"
     url = "https://neuroanalyzer.org/artifacts/neuroanalyzer-resources-dev.tar.gz"
 
 [NeuroAnalyzer_test-files]
-git-tree-sha1 = "e325cf9a40c7df59a80f2b5f38e03b66c8963ae6"
+git-tree-sha1 = "e0062f47b9cf0a7419de83e44970b00cbfa4b574"
 
     [[NeuroAnalyzer_test-files.download]]
-    sha256 = "fb84268214e8b2f3985c49c1474df6f161ffb9950857347255804e371692414f"
+    sha256 = "ed385bea12f607d9bcdccab6d33034a38552412bb16ebcc1b30febc7822c9a02"
     url = "https://neuroanalyzer.org/artifacts/neuroanalyzer-test-files-dev.tar.gz"

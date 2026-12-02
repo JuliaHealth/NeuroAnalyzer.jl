@@ -57,6 +57,40 @@ fe0 = forward_eeg(el, src36, bem3, T_hm; mindist = 0)
 @test_throws ArgumentError forward_eeg(el, src36, NeuroAnalyzer.BEM(bem3.surfaces, bem3.conductivity), T_hm)
 @test_throws ArgumentError forward_eeg(el[:, [:label, :x]], src36, bem3, T_hm)
 
+@info "Test: dipole_fit() (BEM)"
+# simulated dipole (MRI frame, not on the grid) in the 3-layer BEM of the sample subject
+model = NeuroAnalyzer._fwd_model_fiff(joinpath(tf, "mne-test-meg-eeg-info.fif"), bem3, T_hm)
+na = [NeuroAnalyzer._FWD_TO_NA[t] for t in model.types]
+x_mri = [23.7, -12.3, 41.9]
+q_true = [20e-9, -10e-9, 15e-9]
+d_sim = (NeuroAnalyzer._fwd_gain(model, reshape(x_mri ./ 1000, 1, 3)) .* na) * q_true
+x_head = vec(NeuroAnalyzer._apply_transform(inv(T_hm), reshape(x_mri, 1, 3)))
+for ty in ("grad", "eeg")
+    sel = model.types .== ty
+    dp = dipole_fit(reshape(d_sim[sel], :, 1), joinpath(tf, "mne-test-meg-eeg-info.fif"), bem3, T_hm; ch = model.labels[sel])
+    @test dp.frame === :head && dp.gof[1] > 0.9999
+    @test norm(dp.pos[1, :] .- x_head) < 0.05
+    @test dp.q[:, 1] ≈ q_true .* 1e9 rtol = 1e-3
+end
+# EEG electrodes given as positions (no reference: average-referenced data)
+ie_m = findall(==("eeg"), model.types)
+el_m = el[[findfirst(==(l), el.label) for l in model.labels[ie_m]], :]
+m_el = NeuroAnalyzer._fwd_model_eeg(Matrix(el_m[:, [:x, :y, :z]]), String.(el_m.label), bem3, T_hm)
+d_el = (NeuroAnalyzer._fwd_gain(m_el, reshape(x_mri ./ 1000, 1, 3)) .* 1e6) * q_true
+dp = dipole_fit(reshape(d_el, :, 1), el_m, bem3, T_hm)
+@test norm(dp.pos[1, :] .- x_head) < 0.05
+@test dp.q[:, 1] ≈ q_true .* 1e9 rtol = 1e-3
+# MEG + EEG: noise covariance needed (whitening); moving dipole
+nsd = [t == "eeg" ? 0.2 : t == "mag" ? 20.0 : 4.0 for t in model.types]
+nc_sim = NeuroAnalyzer.NOISECOV(Matrix(Diagonal(nsd .^ 2)), model.labels, model.types; nfree = 1000)
+@test_throws ArgumentError dipole_fit(d_sim[:, :], joinpath(tf, "mne-test-meg-eeg-info.fif"), bem3, T_hm; ch = model.labels)
+dp = dipole_fit(d_sim * ones(1, 2), joinpath(tf, "mne-test-meg-eeg-info.fif"), bem3, T_hm; ch = model.labels, noise = nc_sim, mode = :moving)
+@test size(dp.pos) == (2, 3) && all(i -> norm(dp.pos[i, :] .- x_head) < 0.1, 1:2) && all(>(0.999), dp.gof)
+@test occursin("frame: head", repr(MIME("text/plain"), dp))
+@test_throws ArgumentError dipole_fit(d_sim[1:5, :], joinpath(tf, "mne-test-meg-eeg-info.fif"), bem3, T_hm; ch = model.labels)
+@test_throws ArgumentError dipole_fit(reshape(d_sim[1:10], :, 1), joinpath(tf, "mne-test-meg-eeg-info.fif"), bem3, T_hm; ch = ["X$i" for i in 1:10])
+@test_throws ArgumentError dipole_fit(reshape(d_el, :, 1), el_m, bem3, T_hm; mode = :rotating)
+
 @info "Test: noise_cov()"
 eeg_nc = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 e_nc = epoch(eeg_nc; ep_len = 2)
@@ -65,7 +99,8 @@ ch_nc = get_channel(e_nc; type = "eeg")
 x_nc = reduce(vcat, [permutedims(e_nc.data[get_channel(e_nc; ch = ch_nc), 1:256, ep]) for ep in 1:30])
 x_nc .-= sum(x_nc; dims = 1) ./ size(x_nc, 1)
 c = noise_cov(e_nc; ch = ch_nc, seg = (0, 255 / 256))
-@test c.n == 7680 && c.labels == ch_nc && c.cov ≈ (x_nc' * x_nc) ./ 7680
+@test c isa NeuroAnalyzer.NOISECOV && c.nfree == 7679 && c.labels == ch_nc && c.cov ≈ (x_nc' * x_nc) ./ 7680
+@test c.method === :empirical && c.header[:n_samples] == 7680
 @test c.shrinkage == 0 && all(==("eeg"), c.channel_type)
 # Ledoit-Wolf (reference: scikit-learn ledoit_wolf on the same samples)
 c = noise_cov(e_nc; ch = ch_nc, seg = (0, 255 / 256), method = :ledoit_wolf)

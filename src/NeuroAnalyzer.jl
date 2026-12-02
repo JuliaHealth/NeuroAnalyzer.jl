@@ -335,7 +335,18 @@ mutable struct DIPOLE
     gof::Vector{Float64}            # goodness of fit (0–1), one value per fit
     sphere_center::Vector{Float64}  # center of the fitted head sphere
     sphere_radius::Float64          # radius of the fitted head sphere
+    frame::Symbol                   # coordinate frame of pos and q (:head: mm, nAm), one of _MRI_FRAMES
+    header::Dict{Symbol, Any}       # head model, channels, units, time points
 end
+
+# dipole without frame (spherical head model: positions in the units of the channel locations)
+DIPOLE(
+    pos::Matrix{Float64},
+    q::Matrix{Float64},
+    gof::Vector{Float64},
+    sphere_center::Vector{Float64},
+    sphere_radius::Float64,
+) = DIPOLE(pos, q, gof, sphere_center, sphere_radius, :unknown, Dict{Symbol, Any}())
 
 # single dipole with position `pos` and moment `q` in a unit sphere (no fit)
 DIPOLE(pos::NTuple{3, Real}, q::NTuple{3, Real}) = DIPOLE(
@@ -585,6 +596,68 @@ mutable struct SOURCESPACE
     end
 end
 
+# noise covariance (channels × channels) for source localization, in the units of the
+# channels (μV², fT², (fT/cm)²); nfree: degrees of freedom (number of samples - 1)
+mutable struct NOISECOV
+    cov::Matrix{Float64}            # channels × channels, symmetric
+    labels::Vector{String}          # channels
+    channel_type::Vector{String}    # channel types
+    units::Vector{String}           # units of the channels
+    nfree::Int64                    # degrees of freedom
+    method::Symbol                  # :empirical, :ledoit_wolf, :imported, :unknown
+    shrinkage::Float64              # Ledoit-Wolf shrinkage (0: none)
+    reg::Float64                    # regularization (fraction of the mean variance per channel type)
+    header::Dict{Symbol, Any}
+    history::Vector{String}
+    function NOISECOV(
+        cov::Matrix{Float64},
+        labels::Vector{String},
+        channel_type::Vector{String},
+        units::Vector{String},
+        nfree::Int64,
+        method::Symbol,
+        shrinkage::Float64,
+        reg::Float64,
+        header::Dict{Symbol, Any},
+        history::Vector{String},
+    )
+        n = length(labels)
+        n > 0 || throw(ArgumentError("labels must not be empty."))
+        size(cov) == (n, n) || throw(ArgumentError("cov must be $n × $n (one row and column per channel)."))
+        length(channel_type) == n && length(units) == n ||
+            throw(ArgumentError("channel_type and units must have one value per channel."))
+        allunique(labels) || throw(ArgumentError("labels must be unique."))
+        all(isfinite, cov) || throw(ArgumentError("cov must be finite."))
+        isapprox(cov, cov'; rtol = 1e-8, atol = 1e-12 * maximum(abs, cov; init = 0.0)) ||
+            throw(ArgumentError("cov must be symmetric."))
+        nfree >= 0 || throw(ArgumentError("nfree must be ≥ 0."))
+        0 <= shrinkage <= 1 || throw(ArgumentError("shrinkage must be in [0, 1]."))
+        reg >= 0 || throw(ArgumentError("reg must be ≥ 0."))
+        return new(cov, labels, channel_type, units, nfree, method, shrinkage, reg, header, history)
+    end
+end
+
+# covariance of channels with known types (e.g. a diagonal model of the sensor noise)
+NOISECOV(
+    cov::AbstractMatrix{<:Real},
+    labels::AbstractVector{<:AbstractString},
+    channel_type::AbstractVector{<:AbstractString};
+    units::AbstractVector{<:AbstractString} = [get(Dict("eeg" => "μV", "mag" => "fT", "grad" => "fT/cm"), t, "") for t in channel_type],
+    nfree::Integer = 0,
+    method::Symbol = :unknown,
+) = NOISECOV(
+    Matrix{Float64}(cov),
+    String.(labels),
+    String.(channel_type),
+    String.(units),
+    Int64(nfree),
+    method,
+    0.0,
+    0.0,
+    Dict{Symbol, Any}(),
+    String[],
+)
+
 # forward solution (lead field): signal at each channel produced by a unit dipole at each
 # source; free orientation: 3 columns per source (dipole along x, y, z of `frame`), fixed
 # orientation: 1 column per source (dipole along the normal of the source space); units: SI
@@ -726,6 +799,7 @@ include("io/import_alice4.jl")
 include("io/import_amica.jl")
 include("io/import_annot.jl")
 include("io/import_bdf.jl")
+include("io/import_cov.jl")
 include("io/import_bem.jl")
 include("io/import_bids.jl")
 include("io/import_bv.jl")
@@ -760,6 +834,8 @@ include("io/import_snirf.jl")
 include("io/import_stl.jl")
 include("io/import_src.jl")
 include("io/import_surf.jl")
+include("io/export_mne.jl")
+include("io/export_misc.jl")
 include("io/export_trans.jl")
 include("io/import_trans.jl")
 include("io/import_tri.jl")

@@ -584,6 +584,72 @@ r = hpi_dev_head(hpi)
 @test_throws ArgumentError hpi_dev_head(hpi[1:2, :])
 @test_throws ArgumentError import_hpi(joinpath(testfiles_path, "mesh", "mne-test-dig.fif"))
 
+@info "Test: import_cov(), export_cov()"
+# MNE sample noise covariance, 6 MEG + 10 EEG channels (reference: mne.read_cov, MNE 1.13; SI → μV², fT², (fT/cm)²)
+nc = import_cov(joinpath(testfiles_path, "mesh", "mne-test-cov.fif"))
+@test nc isa NeuroAnalyzer.NOISECOV && length(nc.labels) == 16 && nc.nfree == 15972 && nc.method === :imported
+@test nc.channel_type == [fill("grad", 2); "mag"; fill("grad", 2); "mag"; fill("eeg", 10)]
+@test nc.units[1] == "fT/cm" && nc.units[3] == "fT" && nc.units[end] == "μV"
+@test nc.cov[1, 1] ≈ 2.272355891906954e-23 * 1e26 && nc.cov[3, 1] ≈ 7.128527469430127e-25 * 1e28
+@test nc.cov[16, 16] ≈ 2.6879811258064514e-11 * 1e12 && nc.cov[16, 11] ≈ 1.4650316840374952e-11 * 1e12
+@test nc.cov ≈ nc.cov'
+@test import_cov(joinpath(testfiles_path, "mesh", "mne-test-cov.fif"); info = joinpath(testfiles_path, "mesh", "mne-test-meg-eeg-info.fif")).channel_type == nc.channel_type
+export_cov(joinpath(tmp, "x-cov.fif"), nc)
+nc2 = import_cov(joinpath(tmp, "x-cov.fif"))
+@test nc2.cov ≈ nc.cov rtol = 1e-12
+@test nc2.labels == nc.labels && nc2.nfree == nc.nfree
+@test_throws ArgumentError export_cov(joinpath(tmp, "x-cov.fif"), nc)
+@test_throws ArgumentError import_cov(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
+
+@info "Test: export_bem(), export_src(), export_fwd()"
+bem = import_bem(joinpath(testfiles_path, "mesh", "sample-320-320-320-bem-sol.fif"))
+export_bem(joinpath(tmp, "x-bem-sol.fif"), bem)
+bem2 = import_bem(joinpath(tmp, "x-bem-sol.fif"))
+@test bem2.solution == Float64.(Float32.(bem.solution)) && bem2.conductivity == bem.conductivity
+@test all(i -> bem2.surfaces[i].vertices ≈ bem.surfaces[i].vertices && bem2.surfaces[i].faces == bem.surfaces[i].faces, 1:3)
+@test [s.header[:surface] for s in bem2.surfaces] == ["inner_skull", "outer_skull", "scalp"]
+export_bem(joinpath(tmp, "x-bem.fif"), import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif")))
+@test isempty(import_bem(joinpath(tmp, "x-bem.fif")).solution)
+@test_throws ArgumentError export_bem(joinpath(tmp, "x-bem.fif"), bem)
+for f in ("mne-test-surf-src.fif", "mne-test-discrete-src.fif", "mne-test-vol-src.fif")
+    local src = import_src(joinpath(testfiles_path, "mesh", f))
+    export_src(joinpath(tmp, "x-" * f), src)
+    src2 = import_src(joinpath(tmp, "x-" * f))
+    @test src2.pos ≈ src.pos atol = 1e-4
+    @test src2.kind == src.kind && src2.triangles == src.triangles
+    if src.kind[1] === :volume
+        @test src2.vertices == src.vertices
+        @test src2.header[:spaces][1][:vox2mm] ≈ src.header[:spaces][1][:vox2mm]
+    end
+end
+fwd = import_fwd(joinpath(testfiles_path, "mesh", "mne-test-meg-eeg-fwd.fif"))
+export_fwd(joinpath(tmp, "x-fwd.fif"), fwd)
+fwd2 = import_fwd(joinpath(tmp, "x-fwd.fif"))
+@test fwd2.gain == fwd.gain && fwd2.labels == fwd.labels && fwd2.channel_type == fwd.channel_type
+@test fwd2.src.pos ≈ fwd.src.pos atol = 1e-3
+@test fwd2.header[:mri_head_t] ≈ fwd.header[:mri_head_t] atol = 1e-4
+
+@info "Test: export_dip(), export_nifti(), export_surf()"
+dp = NeuroAnalyzer.DIPOLE([1.0 2 3; 4 5 6], [10.0 20; 0 0; 0 5], [0.9, 0.8], zeros(3), 80.0, :head, Dict{Symbol, Any}())
+export_dip(joinpath(tmp, "x.dip"), dp; times = [0.1, 0.11])
+l = readlines(joinpath(tmp, "x.dip"))
+@test l[1] == "# CoordinateSystem \"Head\"" && length(l) == 4
+@test parse.(Float64, split(l[4])) == [110.0, 110.0, 4.0, 5.0, 6.0, 20.616, 20.0, 0.0, 5.0, 80.0]
+@test_throws ArgumentError export_dip(joinpath(tmp, "y.dip"), NeuroAnalyzer.DIPOLE((0, 0, 0), (1, 1, 1)))
+for f in ("mri-test-nifti-qform.nii.gz", "mri-test-nifti2.nii", "mri-test-nifti.nii")
+    m = import_nifti(joinpath(testfiles_path, "mri", f))
+    export_nifti(joinpath(tmp, "x.nii.gz"), m; overwrite = true)
+    m2 = import_nifti(joinpath(tmp, "x.nii.gz"))
+    @test m2.data == m.data && m2.frame === m.frame
+    @test m2.affine ≈ m.affine atol = 1e-5
+end
+srf = import_surf(joinpath(testfiles_path, "mesh", "sample-outer_skin.surf"); tkr = true)
+export_surf(joinpath(tmp, "x.surf"), srf)
+srf2 = import_surf(joinpath(tmp, "x.surf"))
+@test srf2.vertices == srf.vertices && srf2.faces == srf.faces && srf2.frame === :tkr
+export_surf(joinpath(tmp, "xr.surf"), NeuroAnalyzer.SURFACE(srf.vertices, srf.faces; frame = :ras))
+@test import_surf(joinpath(tmp, "xr.surf")).frame === :ras
+
 @info "Test: import_landmarks()"
 # fsaverage (MNE-Python): MRI surface RAS; reference values from mne.io.read_fiducials()
 lm = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))

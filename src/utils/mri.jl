@@ -155,3 +155,18 @@ Base.show(io::IO, fwd::NeuroAnalyzer.FORWARD) = print(
     io,
     "FORWARD($(length(fwd.labels)) channels, $(size(fwd.src.pos, 1)) sources, $(fwd.orientation), $(fwd.frame))",
 )
+
+function Base.show(io::IO, ::MIME"text/plain", nc::NeuroAnalyzer.NOISECOV)
+    println(io, "NeuroAnalyzer NOISECOV")
+    types = ["$(t) $(count(==(t), nc.channel_type))" for t in unique(nc.channel_type)]
+    println(io, "  channels: $(length(nc.labels)) ($(join(types, ", ")))")
+    println(io, "  degrees of freedom: $(nc.nfree)")
+    print(io, "  method: $(nc.method)")
+    nc.shrinkage > 0 && print(io, ", shrinkage $(round(nc.shrinkage; sigdigits = 3))")
+    nc.reg > 0 && print(io, ", regularization $(nc.reg)")
+    haskey(nc.header, :file_name) && print(io, "\n  file: $(nc.header[:file_name])")
+    return nothing
+end
+
+Base.show(io::IO, nc::NeuroAnalyzer.NOISECOV) =
+    print(io, "NOISECOV($(length(nc.labels)) channels, $(nc.method), nfree = $(nc.nfree))")

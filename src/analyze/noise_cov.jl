@@ -22,14 +22,7 @@ The covariance is in the units of the channels (μV², fT², (fT/cm)²); channel
 
 # Returns
 
-Named tuple:
-
-- `cov::Matrix{Float64}`: covariance matrix
-- `labels::Vector{String}`: channels
-- `channel_type::Vector{String}`: channel types
-- `units::Vector{String}`: units of the channels
-- `n::Int64`: number of samples
-- `shrinkage::Float64`: shrinkage (`:ledoit_wolf`; 0 for `:empirical`)
+- `NeuroAnalyzer.NOISECOV`: covariance (units of the channels), degrees of freedom (number of samples - 1), method, shrinkage, regularization
 """
 function noise_cov(
     obj::NeuroAnalyzer.NEURO;
@@ -37,7 +30,7 @@ function noise_cov(
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     method::Symbol = :empirical,
     reg::Real = 0.0,
-)::@NamedTuple{cov::Matrix{Float64}, labels::Vector{String}, channel_type::Vector{String}, units::Vector{String}, n::Int64, shrinkage::Float64}
+)::NeuroAnalyzer.NOISECOV
     _check_var(method, [:empirical, :ledoit_wolf], "method")
     reg >= 0 || throw(ArgumentError("reg must be ≥ 0."))
     ch = get_channel(obj; ch = ch)
@@ -84,12 +77,16 @@ function noise_cov(
         end
     end
     _info("Noise covariance ($method): $(length(ch)) channels, $n samples" * (method === :ledoit_wolf ? ", shrinkage $(round(shrinkage; digits = 4))" : ""))
-    return (
-        cov = c,
-        labels = labels(obj)[ch],
-        channel_type = String.(types),
-        units = String.(obj.header.recording[:unit][ch]),
-        n = n,
-        shrinkage = shrinkage,
+    return NeuroAnalyzer.NOISECOV(
+        c,
+        labels(obj)[ch],
+        String.(types),
+        String.(obj.header.recording[:unit][ch]),
+        n - 1,
+        method,
+        shrinkage,
+        Float64(reg),
+        Dict{Symbol, Any}(:n_samples => n, :seg => seg),
+        ["noise_cov(OBJ; method = :$method, reg = $reg, seg = $seg)"],
     )
 end

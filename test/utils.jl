@@ -1019,6 +1019,16 @@ vol = source_space_volume(bem320; pos = 10, mindist = 5)
 @test length(source_space_volume(bem320; pos = 10, mindist = 0, exclude = 30).vertices) == 1418
 @test_throws ArgumentError source_space_volume(bem320; pos = 0)
 
+@info "Test: NOISECOV structure"
+nc = NeuroAnalyzer.NOISECOV([2.0 0.5; 0.5 1.0], ["Fz", "Cz"], ["eeg", "eeg"]; nfree = 99)
+@test nc.units == ["μV", "μV"] && nc.method === :unknown && nc.shrinkage == 0
+@test repr(nc) == "NOISECOV(2 channels, unknown, nfree = 99)"
+@test occursin("channels: 2 (eeg 2)", repr(MIME("text/plain"), nc))
+@test_throws ArgumentError NeuroAnalyzer.NOISECOV([2.0 0.5; 0.4 1.0], ["Fz", "Cz"], ["eeg", "eeg"])
+@test_throws ArgumentError NeuroAnalyzer.NOISECOV([2.0 0.5; 0.5 1.0], ["Fz", "Fz"], ["eeg", "eeg"])
+@test_throws ArgumentError NeuroAnalyzer.NOISECOV(ones(3, 3), ["Fz", "Cz"], ["eeg", "eeg"])
+@test_throws ArgumentError NeuroAnalyzer.NOISECOV([2.0 0.5; 0.5 1.0], ["Fz", "Cz"], ["eeg"])
+
 @info "Test: head_frame()"
 # axes: x from LPA through RPA, y through the nasion, origin on the LPA–RPA line
 T = head_frame([10.0, 90, 5], [-70.0, 0, 0], [80.0, 0, 0])

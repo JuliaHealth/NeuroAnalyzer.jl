@@ -115,6 +115,7 @@ function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
     header = Dict{Symbol, Any}(
         :file_name => file_name,
         :file_type => "FIFF",
+        :ch_info => [get(chs, l, nothing) for l in labels],
         :methods => methods,
         :units => [get(_FWD_UNITS, t, "") for t in ch_type],
         :mri_head_t => mri_head,

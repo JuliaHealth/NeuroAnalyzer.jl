@@ -276,6 +276,218 @@ function dipole_fit(
     end
 end
 
+# ------------------------------------------------------------------------------
+# dipole fit with a BEM head model (MEG and/or EEG)
+# ------------------------------------------------------------------------------
+
+# lead field in the units of NeuroAnalyzer signals: μV (EEG), fT (magnetometers), fT/cm
+# (gradiometers) per A·m
+const _FWD_TO_NA = Dict("eeg" => 1e6, "mag" => 1e15, "grad" => 1e13)
+
+"""
+    dipole_fit(s, file_name, bem, head_mri; <keyword arguments>)
+
+Fit a single equivalent current dipole to MEG and/or EEG data with a boundary element head model (`import_bem()`), as `fit_dipole()` of MNE-Python. The lead field of the dipole is computed at any position inside the inner skull (`forward()`); the sensors (MEG coils, EEG electrodes and reference, device → head transform) are taken from a FIFF measurement file.
+
+1. EEG channels are average-referenced (data and lead field)
+2. the data and the lead field are whitened with the noise covariance (`noise_cov()`), which combines channels of different types and units; without it, a single channel type is fitted
+3. the cost (residual variance after the least-squares fit of the dipole moment) is evaluated on a grid of positions inside the inner skull (`grid` mm apart, at least `mindist` from the inner skull)
+4. the best grid positions are refined (Nelder-Mead), the dipole staying inside the inner skull, at least `mindist` from it
+
+# Arguments
+
+- `s::AbstractMatrix{<:Real}`: channels × time points, in the units of NeuroAnalyzer (μV, fT, fT/cm)
+- `file_name::String`: FIFF measurement file of the data (sensors, `forward()`)
+- `bem::NeuroAnalyzer.BEM`: BEM model with its solution (1 layer: MEG only; 3 layers: MEG and EEG)
+- `head_mri::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the head frame to the MRI (`coregister()`, `import_trans()`)
+- `ch::Vector{String}`: channels of the rows of `s` (MEG and EEG channels of the file)
+- `noise::Union{Nothing, NeuroAnalyzer.NOISECOV}=nothing`: noise covariance (`noise_cov()`, with all channels of `ch`)
+- `mode::Symbol=:fixed`: `:fixed` (one position for all time points, moment varies with time) or `:moving` (independent fit per time point)
+- `mindist::Real=5.0`: minimum distance of the dipole to the inner skull (mm)
+- `grid::Real=10.0`: spacing of the initial grid (mm)
+- `n_starts::Int64=5`: best grid positions refined
+- `coil_def::String=joinpath(NeuroAnalyzer.res_path, "coil_def.dat")`: MEG coil definitions
+
+# Returns
+
+- `NeuroAnalyzer.DIPOLE`: positions (mm) and moments (nAm) in the head frame (`frame = :head`), goodness of fit (fraction of the variance of the (whitened) data explained), `sphere_center` and `sphere_radius`: sphere fitted to the inner skull (head frame, mm, for `plot_dipole3d()`)
+"""
+function dipole_fit(
+    s::AbstractMatrix{<:Real},
+    file_name::String,
+    bem::NeuroAnalyzer.BEM,
+    head_mri::AbstractMatrix{<:Real};
+    ch::Vector{String},
+    noise::Union{Nothing, NeuroAnalyzer.NOISECOV} = nothing,
+    mode::Symbol = :fixed,
+    mindist::Real = 5.0,
+    grid::Real = 10.0,
+    n_starts::Int64 = 5,
+    coil_def::String = joinpath(NeuroAnalyzer.res_path, "coil_def.dat"),
+)::NeuroAnalyzer.DIPOLE
+    size(s, 1) == length(ch) || throw(ArgumentError("s must have one row per channel of ch."))
+    _check_transform(head_mri)
+    model = _fwd_model_fiff(file_name, bem, head_mri; coil_def = coil_def, ch = ch)
+    length(model.labels) == length(ch) ||
+        throw(ArgumentError("Channels not found in $file_name: $(join(setdiff(ch, model.labels), ", "))."))
+    # rows of s in the order of the model
+    order = [findfirst(==(l), ch) for l in model.labels]
+    return _dipole_fit_bem(Float64.(s[order, :]), model, bem, head_mri; noise = noise, mode = mode,
+                           mindist = mindist, grid = grid, n_starts = n_starts)
+end
+
+"""
+    dipole_fit(s, eeg, bem, head_mri; <keyword arguments>)
+
+Fit a single equivalent current dipole to EEG data with a 3-layer boundary element head model, see `dipole_fit(s, file_name, bem, head_mri)`; the electrodes are given by their positions.
+
+# Arguments
+
+- `s::AbstractMatrix{<:Real}`: channels × time points (μV)
+- `eeg::DataFrame`: electrodes (rows of `s`): `:label`, `:x`, `:y`, `:z` (mm, head frame)
+- `bem::NeuroAnalyzer.BEM`: 3-layer BEM model with its solution
+- `head_mri::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the head frame to the MRI
+- `noise::Union{Nothing, NeuroAnalyzer.NOISECOV}=nothing`: noise covariance (`noise_cov()`)
+- `mode::Symbol=:fixed`: `:fixed` or `:moving`
+- `mindist::Real=5.0`: minimum distance of the dipole to the inner skull (mm)
+- `grid::Real=10.0`: spacing of the initial grid (mm)
+- `n_starts::Int64=5`: best grid positions refined
+
+# Returns
+
+- `NeuroAnalyzer.DIPOLE`: head frame (mm, nAm)
+"""
+function dipole_fit(
+    s::AbstractMatrix{<:Real},
+    eeg::DataFrame,
+    bem::NeuroAnalyzer.BEM,
+    head_mri::AbstractMatrix{<:Real};
+    noise::Union{Nothing, NeuroAnalyzer.NOISECOV} = nothing,
+    mode::Symbol = :fixed,
+    mindist::Real = 5.0,
+    grid::Real = 10.0,
+    n_starts::Int64 = 5,
+)::NeuroAnalyzer.DIPOLE
+    all(c -> c in names(eeg), ("label", "x", "y", "z")) ||
+        throw(ArgumentError("eeg must have the columns label, x, y, z (mm, head frame)."))
+    size(s, 1) == DataFrames.nrow(eeg) || throw(ArgumentError("s must have one row per electrode of eeg."))
+    isempty(bem.solution) && throw(ArgumentError("bem has no solution (import a *-bem-sol.fif file)."))
+    _check_transform(head_mri)
+    model = _fwd_model_eeg(Float64.(Matrix(eeg[:, [:x, :y, :z]])), String.(eeg.label), bem, head_mri)
+    return _dipole_fit_bem(Float64.(s), model, bem, head_mri; noise = noise, mode = mode,
+                           mindist = mindist, grid = grid, n_starts = n_starts)
+end
+
+function _dipole_fit_bem(
+    D::Matrix{Float64},
+    model,
+    bem::NeuroAnalyzer.BEM,
+    head_mri::AbstractMatrix{<:Real};
+    noise::Union{Nothing, NeuroAnalyzer.NOISECOV},
+    mode::Symbol,
+    mindist::Real,
+    grid::Real,
+    n_starts::Int64,
+)::NeuroAnalyzer.DIPOLE
+    _check_var(mode, [:fixed, :moving], "mode")
+    mindist >= 0 || throw(ArgumentError("mindist must be ≥ 0."))
+    grid > 0 || throw(ArgumentError("grid must be > 0."))
+    n_starts >= 1 || throw(ArgumentError("n_starts must be ≥ 1."))
+    nch = length(model.labels)
+    nch >= 8 || throw(ArgumentError("Too few channels for a stable fit (≥ 8 needed)."))
+
+    # units of the data, average reference of the EEG rows
+    scale = [_FWD_TO_NA[t] for t in model.types]
+    H = Matrix{Float64}(LinearAlgebra.I, nch, nch)
+    ie = findall(==("eeg"), model.types)
+    length(ie) > 1 && (H[ie, ie] .-= 1 / length(ie))
+
+    # whitener: C^(-1/2) of the (average-referenced) noise covariance, rank-reduced
+    if isnothing(noise)
+        length(unique(model.types)) == 1 ||
+            throw(ArgumentError("Channels of different types need a noise covariance (noise_cov())."))
+        W = H
+    else
+        idx = [findfirst(==(l), noise.labels) for l in model.labels]
+        any(isnothing, idx) && throw(ArgumentError("noise must contain all channels."))
+        C = H * noise.cov[idx, idx] * H'
+        e = LinearAlgebra.eigen(LinearAlgebra.Symmetric(C))
+        keep = e.values .> 1e-10 * maximum(e.values)
+        W = (e.vectors[:, keep] ./ sqrt.(e.values[keep])')' * H
+    end
+    Dw = W * D
+
+    # inner skull: positions in the frame of the MRI (mm)
+    inner = bem.surfaces[1]
+    iv = inner.vertices
+    lf(x) = W * (_fwd_gain(model, reshape(x ./ 1000, 1, 3)) .* scale)
+    function cost(x, Dt)
+        local dmin, inside, L, Q
+        # outside the inner skull or closer than mindist: penalty growing with the distance
+        dmin = sqrt(minimum(sum((iv .- x') .^ 2; dims = 2)))
+        inside = _inside_surface(reshape(x, 1, 3), inner)[1]
+        (inside && dmin >= mindist) || return 1.0 + (inside ? mindist - dmin : mindist + dmin)
+        L = lf(x)
+        Q = L \ Dt
+        return sum(abs2, Dt .- L * Q) / sum(abs2, Dt)
+    end
+
+    # grid of starting positions
+    g = source_space_volume(inner; pos = grid, mindist = mindist).pos
+    Lg = W * (_fwd_gain(model, g ./ 1000) .* scale)
+    gcost(Dt) = [begin
+        local Lk = Lg[:, (3k - 2):(3k)]
+        sum(abs2, Dt .- Lk * (Lk \ Dt)) / sum(abs2, Dt)
+    end for k in axes(g, 1)]
+
+    function fit(Dt, seeds)
+        local gc, starts, best_x, best_f, res, Lb
+        gc = gcost(Dt)
+        starts = vcat(seeds, [g[i, :] for i in sortperm(gc)[1:min(n_starts, length(gc))]])
+        best_x, best_f = starts[1], Inf
+        for x0 in starts
+            res = Optim.optimize(x -> cost(x, Dt), x0, Optim.NelderMead(),
+                                 Optim.Options(; iterations = 1000, g_abstol = 1e-10))
+            Optim.minimum(res) < best_f && ((best_f, best_x) = (Optim.minimum(res), Optim.minimizer(res)))
+        end
+        Lb = lf(best_x)
+        return best_x, Lb \ Dt, 1 - best_f
+    end
+
+    mri_head = inv(Matrix{Float64}(head_mri))
+    R = mri_head[1:3, 1:3]
+    # sphere fitted to the inner skull (head frame) for dipole plots
+    sc, sr = _fit_sphere(_apply_transform(mri_head, iv))
+    header = Dict{Symbol, Any}(
+        :model => "BEM ($(length(bem.surfaces)) layer$(length(bem.surfaces) == 1 ? "" : "s"))",
+        :labels => model.labels,
+        :channel_type => model.types,
+        :whitened => !isnothing(noise),
+        :units => "pos: mm, q: nAm",
+    )
+    # moments: head-frame orientations (as the lead field), A·m → nAm
+    if mode === :fixed
+        x, Q, gf = fit(Dw, Vector{Float64}[])
+        pos = _apply_transform(mri_head, reshape(x, 1, 3))
+        _info("Dipole: position $(round.(vec(pos); digits = 1)) mm (head), GOF $(round(gf; digits = 3))")
+        return NeuroAnalyzer.DIPOLE(pos, Q .* 1e9, [gf], sc, sr, :head, header)
+    else
+        nt = size(D, 2)
+        pos = zeros(nt, 3)
+        Q = zeros(3, nt)
+        gof = zeros(nt)
+        prev = Vector{Float64}[]
+        for t in 1:nt
+            x, q, gf = fit(Dw[:, t:t], prev)
+            pos[t, :] = _apply_transform(mri_head, reshape(x, 1, 3))
+            Q[:, t] = vec(q) .* 1e9
+            gof[t] = gf
+            prev = [x]
+        end
+        return NeuroAnalyzer.DIPOLE(pos, Q, gof, sc, sr, :head, header)
+    end
+end
+
 # numbers for display: 3 significant digits
 _show_r(x::Real)::String = string(round(x; sigdigits = 3))
 _show_v(v::AbstractVector{<:Real})::String = "[" * join(_show_r.(v), ", ") * "]"
@@ -288,7 +500,7 @@ function Base.show(io::IO, ::MIME"text/plain", d::NeuroAnalyzer.DIPOLE)
     np = size(d.pos, 1)
     nt = size(d.q, 2)
     qn = [LinearAlgebra.norm(c) for c in eachcol(d.q)]
-    println(io, "NeuroAnalyzer DIPOLE ($(np == 1 ? "fixed" : "moving"))")
+    println(io, "NeuroAnalyzer DIPOLE ($(np == 1 ? "fixed" : "moving")$(d.frame === :unknown ? "" : ", frame: $(d.frame)"))")
     if np == 1
         println(io, "  position: $(_show_v(d.pos[1, :]))")
     else
