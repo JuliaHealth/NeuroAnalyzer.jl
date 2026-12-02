@@ -188,6 +188,8 @@ using NIfTI: NIfTI
 using MarchingCubes: MarchingCubes
 # gzip-compressed files (FreeSurfer .mgz)
 using CodecZlib: CodecZlib
+# large sparse matrices of FIFF files (e.g. MRI interpolators of volume source spaces)
+using SparseArrays: SparseArrays
 
 # functions of Base and of dependencies that NeuroAnalyzer extends with methods
 # (for NEURO objects, etc.) instead of defining functions of the same name, so
@@ -529,6 +531,101 @@ BEM(
     String[],
 )
 
+# source space: candidate source (dipole) locations in use, of one or more spaces (e.g. the
+# two cortical surfaces, a volume grid inside the inner skull, discrete points), concatenated
+# in the order of the spaces; the columns of a forward solution follow this order
+const _SRC_KINDS = (:surface, :volume, :discrete)
+mutable struct SOURCESPACE
+    pos::Matrix{Float64}            # sources × 3 (x, y, z), mm
+    normals::Matrix{Float64}        # sources × 3, unit vectors (surface: normal to the cortex)
+    space::Vector{Int64}            # space of each source (index into `spaces`)
+    vertices::Vector{Int64}         # index of each source in the full surface/grid of its space
+    spaces::Vector{Symbol}          # name of each space, e.g. :lh, :rh, :volume
+    kind::Vector{Symbol}            # kind of each space, one of _SRC_KINDS
+    triangles::Vector{Matrix{Int64}}  # per space: triangles between its sources (1-based indices into the sources of that space); 0 × 3 if none
+    frame::Symbol                   # coordinate frame, one of _MRI_FRAMES
+    header::Dict{Symbol, Any}       # file name, per-space information (e.g. volume grid)
+    history::Vector{String}
+    function SOURCESPACE(
+        pos::Matrix{Float64},
+        normals::Matrix{Float64},
+        space::Vector{Int64},
+        vertices::Vector{Int64},
+        spaces::Vector{Symbol},
+        kind::Vector{Symbol},
+        triangles::Vector{Matrix{Int64}},
+        frame::Symbol,
+        header::Dict{Symbol, Any},
+        history::Vector{String},
+    )
+        n = size(pos, 1)
+        n > 0 || throw(ArgumentError("pos must not be empty."))
+        size(pos, 2) == 3 || throw(ArgumentError("pos must have 3 columns."))
+        size(normals) == size(pos) || throw(ArgumentError("normals must have the size of pos."))
+        all(isfinite, pos) && all(isfinite, normals) ||
+            throw(ArgumentError("pos and normals must be finite."))
+        length(space) == n && length(vertices) == n ||
+            throw(ArgumentError("space and vertices must have one value per source."))
+        ns = length(spaces)
+        length(kind) == ns && length(triangles) == ns ||
+            throw(ArgumentError("kind and triangles must have one value per space."))
+        all(in(_SRC_KINDS), kind) || throw(ArgumentError("kind must be one of $(_SRC_KINDS)."))
+        all(s -> 1 <= s <= ns, space) || throw(ArgumentError("space must be in [1, $ns]."))
+        issorted(space) || throw(ArgumentError("sources must be ordered by space."))
+        for i in 1:ns
+            ni = count(==(i), space)
+            ni > 0 || throw(ArgumentError("space $(spaces[i]) has no sources."))
+            t = triangles[i]
+            size(t, 2) == 3 || throw(ArgumentError("triangles[$i] must have 3 columns."))
+            all(x -> 1 <= x <= ni, t) ||
+                throw(ArgumentError("triangles[$i] must be in [1, $ni] (sources of space $(spaces[i]))."))
+        end
+        frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
+        return new(pos, normals, space, vertices, spaces, kind, triangles, frame, header, history)
+    end
+end
+
+# forward solution (lead field): signal at each channel produced by a unit dipole at each
+# source; free orientation: 3 columns per source (dipole along x, y, z of `frame`), fixed
+# orientation: 1 column per source (dipole along the normal of the source space); units: SI
+# per A·m (EEG: V, magnetometers: T, gradiometers: T/m), see header[:units]
+const _FWD_ORIENTATIONS = (:free, :fixed)
+mutable struct FORWARD
+    gain::Matrix{Float64}           # channels × (3 × sources) or channels × sources
+    labels::Vector{String}          # channel labels (rows of gain)
+    channel_type::Vector{String}    # channel types: "eeg", "mag", "grad"
+    src::SOURCESPACE                # sources (columns of gain), in `frame`
+    orientation::Symbol             # :free or :fixed
+    frame::Symbol                   # coordinate frame of the sources and dipole orientations
+    header::Dict{Symbol, Any}       # file name, units, transforms (mm), bad channels
+    history::Vector{String}
+    function FORWARD(
+        gain::Matrix{Float64},
+        labels::Vector{String},
+        channel_type::Vector{String},
+        src::SOURCESPACE,
+        orientation::Symbol,
+        frame::Symbol,
+        header::Dict{Symbol, Any},
+        history::Vector{String},
+    )
+        nch = size(gain, 1)
+        nch > 0 || throw(ArgumentError("gain must not be empty."))
+        length(labels) == nch && length(channel_type) == nch ||
+            throw(ArgumentError("labels and channel_type must have one value per row of gain."))
+        orientation in _FWD_ORIENTATIONS ||
+            throw(ArgumentError("orientation must be one of $(_FWD_ORIENTATIONS)."))
+        ncol = (orientation === :free ? 3 : 1) * size(src.pos, 1)
+        size(gain, 2) == ncol ||
+            throw(ArgumentError("gain must have $ncol columns ($(orientation) orientation, $(size(src.pos, 1)) sources)."))
+        all(isfinite, gain) || throw(ArgumentError("gain must be finite."))
+        frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
+        src.frame === frame ||
+            throw(ArgumentError("src must be in the frame of the forward solution (:$frame)."))
+        return new(gain, labels, channel_type, src, orientation, frame, header, history)
+    end
+end
+
 # ------------------------------------------------------------------------------
 
 # load NA functions
@@ -607,6 +704,7 @@ include("utils/wavelets.jl")
 include("utils/fwhm.jl")
 include("utils/mri.jl")
 include("utils/head_frame.jl")
+include("utils/coregister.jl")
 include("utils/scalp_surface.jl")
 include("utils/merge_surfaces.jl")
 include("utils/mri_coordinates.jl")
@@ -635,11 +733,13 @@ include("io/import_dat.jl")
 include("io/import_dicom.jl")
 include("io/import_digitrack.jl")
 include("io/import_dtee.jl")
+include("io/import_dig.jl")
 include("io/import_duomag.jl")
 include("io/import_edf_annotations.jl")
 include("io/import_markers.jl")
 include("io/import_edf.jl")
 include("io/import_fiff.jl")
+include("io/import_fwd.jl")
 include("io/import_ft.jl")
 include("io/import_gdf.jl")
 include("io/import.jl")
@@ -655,7 +755,9 @@ include("io/import_nwb.jl")
 include("io/import_set.jl")
 include("io/import_snirf.jl")
 include("io/import_stl.jl")
+include("io/import_src.jl")
 include("io/import_surf.jl")
+include("io/import_trans.jl")
 include("io/import_tri.jl")
 include("io/import_inflated.jl")
 include("io/import_bst_surf.jl")

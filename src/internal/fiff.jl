@@ -283,7 +283,23 @@ const fiff_tags = _fiff_table(
         # MNE extensions (written by MNE-Python / MNE-C)
         3502 => "mne_row_names", 3503 => "mne_col_names", 3504 => "mne_nrow",
         3505 => "mne_ncol", 3506 => "mne_coord_frame", 3507 => "mne_ch_name_list",
-        3508 => "mne_file_name", 3552 => "mne_external_big_endian",
+        3508 => "mne_file_name",
+        # source spaces, forward solutions
+        3510 => "mne_source_space_points", 3511 => "mne_source_space_normals",
+        3512 => "mne_source_space_npoints", 3513 => "mne_source_space_selection",
+        3514 => "mne_source_space_nuse", 3515 => "mne_source_space_nearest",
+        3516 => "mne_source_space_nearest_dist", 3517 => "mne_source_space_id",
+        3518 => "mne_source_space_type", 3519 => "mne_source_space_vertices",
+        3520 => "mne_forward_solution", 3521 => "mne_source_orientation",
+        3522 => "mne_included_methods", 3523 => "mne_forward_solution_grad",
+        3550 => "mne_env_working_dir", 3551 => "mne_env_command_line",
+        3590 => "mne_source_space_ntri", 3591 => "mne_source_space_triangles",
+        3592 => "mne_source_space_nuse_tri", 3593 => "mne_source_space_use_triangles",
+        3594 => "mne_source_space_nneighbors", 3595 => "mne_source_space_neighbors",
+        3596 => "mne_source_space_voxel_dims", 3597 => "mne_source_space_interpolator",
+        3598 => "mne_source_space_mri_file", 3599 => "mne_source_space_dist",
+        3600 => "mne_source_space_dist_limit",
+        3552 => "mne_external_big_endian",
         3553 => "mne_external_little_endian", 3560 => "mne_proj_item_active",
         3561 => "mne_event_list", 3562 => "mne_hemi", 3563 => "mne_data_skip_nop",
         3564 => "mne_orig_ch_info", 3565 => "mne_event_trigger_mask",
@@ -605,7 +621,7 @@ Dense layout: data (row-major, C order), then dims (reversed), then ndim (Int32)
 
 Sparse layout: data[nnz], indices[nnz], pointers[ncol+1 (CCS) | nrow+1 (RCS)], then (nnz, nrow, ncol), then ndim.
 
-Returns a dense `Array` with the same axis order as the writer intended (e.g. `proj_item_vectors` → nvec × nchan).
+Returns a dense `Array` with the same axis order as the writer intended (e.g. `proj_item_vectors` → nvec × nchan); sparse matrices with more than 10⁷ elements are returned as `SparseMatrixCSC`.
 """
 function _fiff_matrix(dtype::Integer, buf::AbstractVector{UInt8})
     coding = dtype & 0xFFFF0000
@@ -652,17 +668,24 @@ function _fiff_matrix(dtype::Integer, buf::AbstractVector{UInt8})
                 "Sparse FIFF matrix with invalid pointers (possibly written by an old MNE-C with a byte-order bug); not supported.",
             ),
         )
-        m = zeros(eltype(vals), nrow, ncol)
+        # row and column of each stored value
+        rows = Vector{Int64}(undef, nnz)
+        cols = Vector{Int64}(undef, nnz)
         if ccs
             for c = 1:ncol, k = (ptr[c] + 1):ptr[c + 1]
-                m[idx[k] + 1, c] = vals[k]
+                rows[k] = idx[k] + 1
+                cols[k] = c
             end
         else
             for r = 1:nrow, k = (ptr[r] + 1):ptr[r + 1]
-                m[r, idx[k] + 1] = vals[k]
+                rows[k] = r
+                cols[k] = idx[k] + 1
             end
         end
-        return m
+        m = SparseArrays.sparse(rows, cols, vals, nrow, ncol)
+        # small matrices dense (as before); large ones (e.g. MRI interpolators of volume
+        # source spaces, voxels × sources) sparse
+        return nrow * ncol <= 10^7 ? Matrix(m) : m
     end
 
     _warn("Unknown FIFF matrix coding 0x$(string(coding; base = 16)).")

@@ -1,5 +1,6 @@
 using NeuroAnalyzer
 using Test
+using DataFrames
 
 @info "Initializing"
 eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
@@ -897,6 +898,75 @@ bem = NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3]; solution = rand(12, 12))
 # normals pointing inwards, surfaces not ordered innermost first
 @test_throws ArgumentError NeuroAnalyzer.BEM([NeuroAnalyzer.SURFACE(v_srf, f_srf[:, [1, 3, 2]])], [0.3])
 @test_throws ArgumentError NeuroAnalyzer.BEM(srf3[[2, 1, 3]], [0.3, 0.006, 0.3])
+
+@info "Test: SOURCESPACE structure"
+# two spaces: a surface (tetrahedron) and discrete points
+p_src = [v_srf; 5.0 5 5; 6 6 6]
+src = NeuroAnalyzer.SOURCESPACE(
+    p_src, repeat([0.0 0 1], 6), [1, 1, 1, 1, 2, 2], [1, 2, 3, 4, 7, 9],
+    [:lh, :discrete], [:surface, :discrete], [f_srf, zeros(Int64, 0, 3)],
+    :tkr, Dict{Symbol, Any}(), String[],
+)
+@test repr(src) == "SOURCESPACE(6 sources, lh + discrete, tkr)"
+@test occursin("discrete (discrete): 2 sources", repr(MIME("text/plain"), src))
+mk(; space = [1, 1, 1, 1, 2, 2], kind = [:surface, :discrete], tri = [f_srf, zeros(Int64, 0, 3)], frame = :tkr, nn = repeat([0.0 0 1], 6)) =
+    NeuroAnalyzer.SOURCESPACE(p_src, nn, space, [1, 2, 3, 4, 7, 9], [:lh, :discrete], kind, tri, frame, Dict{Symbol, Any}(), String[])
+@test_throws ArgumentError mk(space = [1, 2, 1, 1, 2, 2])
+@test_throws ArgumentError mk(space = [1, 1, 1, 1, 1, 1])
+@test_throws ArgumentError mk(kind = [:surface, :grid])
+@test_throws ArgumentError mk(tri = [[1 2 5], zeros(Int64, 0, 3)])
+@test_throws ArgumentError mk(frame = :xyz)
+@test_throws ArgumentError mk(nn = zeros(5, 3))
+
+@info "Test: FORWARD structure"
+# fixed (1 column per source) and free (3 columns per source) orientation
+fwd = NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
+@test repr(fwd) == "FORWARD(3 channels, 6 sources, fixed, tkr)"
+@test NeuroAnalyzer.FORWARD(rand(3, 18), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :free, :tkr, Dict{Symbol, Any}(), String[]).orientation === :free
+@test_throws ArgumentError NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :free, :tkr, Dict{Symbol, Any}(), String[])
+@test_throws ArgumentError NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
+@test_throws ArgumentError NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :rotating, :tkr, Dict{Symbol, Any}(), String[])
+@test_throws ArgumentError NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :head, Dict{Symbol, Any}(), String[])
+@test_throws ArgumentError NeuroAnalyzer.FORWARD(fill(NaN, 3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
+
+@info "Test: coregister(), coreg_error()"
+# synthetic digitization with a known head → MRI transform: points on the scalp of the sample
+# subject (upper part) and the MRI landmarks, moved to a "head" frame
+scalp = import_surf(joinpath(testfiles_path, "mesh", "sample-outer_skin.surf"); tkr = true)
+lm = import_landmarks(joinpath(testfiles_path, "mesh", "sample-fiducials.fif"))
+rz(a) = [cosd(a) -sind(a) 0; sind(a) cosd(a) 0; 0 0 1]
+rx(a) = [1 0 0; 0 cosd(a) -sind(a); 0 sind(a) cosd(a)]
+T_true = [rz(6) * rx(-4) [2.0, -3.0, 25.0]; 0 0 0 1]
+up = findall(>(lm.z[2] - 30), scalp.vertices[:, 3])[1:12:end]
+mri_pts = [Matrix(lm[:, [:x, :y, :z]]); scalp.vertices[up, :]]
+head_pts = NeuroAnalyzer._apply_transform(inv(T_true), mri_pts)
+dig_syn = DataFrame(
+    :label => [lm.label; "extra_" .* string.(1:length(up))],
+    :kind => [fill("cardinal", 3); fill("extra", length(up))],
+    :x => head_pts[:, 1], :y => head_pts[:, 2], :z => head_pts[:, 3],
+)
+DataFrames.metadata!(dig_syn, "frame", :head; style = :note)
+moved(T) = maximum(NeuroAnalyzer.LinearAlgebra.norm.(eachrow(NeuroAnalyzer._apply_transform(T, head_pts) .- mri_pts)))
+T = coregister(scalp, lm, dig_syn; fid_match = :matched)
+@test moved(T) < 0.5
+@test moved(coregister(scalp, lm, dig_syn)) < 3
+e = coreg_error(scalp, dig_syn, T; kinds = ["extra"])
+@test DataFrames.nrow(e) == length(up) && maximum(e.distance) < 0.5
+# scaling: head 5% smaller
+dig_s = copy(dig_syn)
+dig_s[!, :x] .*= 0.95; dig_s[!, :y] .*= 0.95; dig_s[!, :z] .*= 0.95
+DataFrames.metadata!(dig_s, "frame", :head; style = :note)
+Ts = coregister(scalp, lm, dig_s; fid_match = :matched, scale = true)
+@test NeuroAnalyzer.LinearAlgebra.det(Ts[1:3, 1:3])^(1 / 3) ≈ 1 / 0.95 atol = 0.01
+# outliers omitted
+dig_o = copy(dig_syn)
+dig_o[4, :z] += 30
+DataFrames.metadata!(dig_o, "frame", :head; style = :note)
+@test moved(coregister(scalp, lm, dig_o; fid_match = :matched, omit = 5)) < 0.5
+@test_throws ArgumentError coregister(scalp, lm, dig_syn; fid_match = :closest)
+@test_throws ArgumentError coregister(scalp, lm, dig_syn[1:4, :])
+@test_throws ArgumentError coregister(scalp, lm, dig_syn[2:end, :])
+@test_throws ArgumentError coreg_error(scalp, dig_syn, zeros(4, 4))
 
 @info "Test: head_frame()"
 # axes: x from LPA through RPA, y through the nasion, origin on the LPA–RPA line

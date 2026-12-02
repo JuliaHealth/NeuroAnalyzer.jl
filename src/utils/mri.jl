@@ -121,3 +121,37 @@ Base.show(io::IO, bem::NeuroAnalyzer.BEM) = print(
     "BEM($(length(bem.surfaces)) layer$(length(bem.surfaces) == 1 ? "" : "s"), " *
     "$(isempty(bem.solution) ? "not solved" : "solved"), $(bem.frame))",
 )
+
+function Base.show(io::IO, ::MIME"text/plain", src::NeuroAnalyzer.SOURCESPACE)
+    println(io, "NeuroAnalyzer SOURCESPACE")
+    println(io, "  sources: $(size(src.pos, 1))")
+    for (k, (n, t)) in enumerate(zip(src.spaces, src.kind))
+        ns = count(==(k), src.space)
+        nt = size(src.triangles[k], 1)
+        println(io, "    $n ($t): $ns sources" * (nt > 0 ? ", $nt triangles" : ""))
+    end
+    print(io, "  frame: $(src.frame)")
+    haskey(src.header, :file_name) && print(io, "\n  file: $(src.header[:file_name])")
+    return nothing
+end
+
+Base.show(io::IO, src::NeuroAnalyzer.SOURCESPACE) = print(
+    io,
+    "SOURCESPACE($(size(src.pos, 1)) sources, $(join(string.(src.spaces), " + ")), $(src.frame))",
+)
+
+function Base.show(io::IO, ::MIME"text/plain", fwd::NeuroAnalyzer.FORWARD)
+    println(io, "NeuroAnalyzer FORWARD")
+    types = ["$(t) $(count(==(t), fwd.channel_type))" for t in unique(fwd.channel_type)]
+    println(io, "  channels: $(length(fwd.labels)) ($(join(types, ", ")))")
+    println(io, "  sources: $(size(fwd.src.pos, 1)) ($(join(string.(fwd.src.spaces), ", "))), $(fwd.orientation) orientation")
+    println(io, "  gain: $(size(fwd.gain, 1)) × $(size(fwd.gain, 2))")
+    print(io, "  frame: $(fwd.frame)")
+    haskey(fwd.header, :file_name) && print(io, "\n  file: $(fwd.header[:file_name])")
+    return nothing
+end
+
+Base.show(io::IO, fwd::NeuroAnalyzer.FORWARD) = print(
+    io,
+    "FORWARD($(length(fwd.labels)) channels, $(size(fwd.src.pos, 1)) sources, $(fwd.orientation), $(fwd.frame))",
+)

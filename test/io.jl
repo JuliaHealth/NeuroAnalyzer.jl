@@ -455,6 +455,88 @@ bem = import_bem([joinpath(testfiles_path, "mesh", "outer_skin.surf")])
 cp(joinpath(bem_dir, "inner_skull.tri"), joinpath(tmp, "lh.white.tri"); force = true)
 @test_throws ArgumentError import_bem([joinpath(tmp, "lh.white.tri")])
 
+@info "Test: import_trans()"
+# MNE-Python sample subject (reference: mne.read_trans, MNE 1.13; m → mm)
+T = import_trans(joinpath(testfiles_path, "mesh", "sample_audvis_raw-trans.fif"))
+@test T ≈ [
+    0.99930954 0.01275934 0.0348942 2.06991
+    0.00998479 0.81240475 -0.58300853 11.30214
+    -0.03578702 0.58295429 0.81171638 -27.55522
+    0 0 0 1
+] atol = 1e-5
+@test import_trans(joinpath(testfiles_path, "mesh", "sample_audvis_raw-trans.fif"); from = :tkr, to = :head) ≈ inv(T)
+# several transforms: device → head, MRI → head
+Tdh = import_trans(joinpath(testfiles_path, "mesh", "all-trans.fif"); from = :device, to = :head)
+@test Tdh[1:3, 4] ≈ [-6.12931, 0.06361, 64.74152] atol = 1e-4
+@test import_trans(joinpath(testfiles_path, "mesh", "all-trans.fif"); from = :tkr, to = :head) ≈ inv(T) atol = 1e-4
+@test_throws ArgumentError import_trans(joinpath(testfiles_path, "mesh", "all-trans.fif"); from = :device, to = :tkr)
+@test_throws ArgumentError import_trans(joinpath(testfiles_path, "mesh", "all-trans.fif"); from = :head, to = :head)
+@test_throws ArgumentError import_trans(joinpath(testfiles_path, "mesh", "all-trans.fif"); from = :mni)
+@test_throws ArgumentError import_trans(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
+@test_throws ArgumentError import_trans(joinpath(tmp, "no_such_file.fif"))
+
+@info "Test: import_src()"
+# small MNE-Python source spaces (NEURO-testing-data/FORMATS/FIF/source-spaces, reference values
+# from mne.read_source_spaces, MNE 1.13; vertex numbers 1-based, mm)
+src = import_src(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
+@test size(src.pos) == (36, 3) && src.spaces == [:lh, :rh] && src.kind == [:surface, :surface]
+@test src.space == [fill(1, 18); fill(2, 18)] && src.vertices[1:3] == [1, 2, 3] && src.frame === :tkr
+@test src.pos[1, :] ≈ [-29.197003692388535, -69.52133774757385, 40.47296568751335] atol = 1e-4
+@test src.pos[19, :] ≈ [31.519930809736252, -69.44847851991653, 42.515501379966736] atol = 1e-4
+@test src.normals[1, :] ≈ [0.9691943526268005, -0.20279982686042786, -0.1397661566734314] atol = 1e-6
+@test size(src.triangles[1]) == (32, 3) && src.triangles[1][1:2, :] == [18 16 17; 16 8 9]
+@test src.triangles[2][1:2, :] == [18 16 14; 16 9 11]
+@test src.header[:subject] == "sample" && [s[:id] for s in src.header[:spaces]] == [101, 102]
+@test repr(src) == "SOURCESPACE(36 sources, lh + rh, tkr)"
+@test occursin("lh (surface): 18 sources, 32 triangles", repr(MIME("text/plain"), src))
+# discrete points (grid in a sphere without an MRI)
+src = import_src(joinpath(testfiles_path, "mesh", "mne-test-discrete-src.fif"))
+@test size(src.pos, 1) == 163 && src.kind == [:discrete] && src.vertices[1:3] == [104, 112, 113]
+@test src.pos[1, :] ≈ [0.0, -50.0, -25.0] atol = 1e-4
+@test isempty(src.triangles[1])
+# volume grid inside the inner skull
+src = import_src(joinpath(testfiles_path, "mesh", "mne-test-vol-src.fif"))
+@test size(src.pos, 1) == 155 && src.spaces == [:volume] && src.kind == [:volume]
+@test src.vertices[1:3] == [202, 203, 204]
+@test src.pos[1, :] ≈ [-20.0, -60.0, -20.0] atol = 1e-4
+@test src.header[:spaces][1][:shape] == [9, 10, 10]
+@test src.header[:spaces][1][:vox2mm][1:3, 4] ≈ [-80.0, -100.0, -60.0] atol = 1e-4
+@test_throws ArgumentError import_src(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
+@test_throws ArgumentError import_src(joinpath(tmp, "no_such_file.fif"))
+
+@info "Test: import_fwd()"
+# MEG + EEG forward solution of 36 sources (NEURO-testing-data/FORMATS/FIF/forward, reference values
+# from mne.read_forward_solution, MNE 1.13)
+fwd = import_fwd(joinpath(testfiles_path, "mesh", "mne-test-meg-eeg-fwd.fif"))
+@test size(fwd.gain) == (366, 108) && fwd.orientation === :free && fwd.frame === :head
+@test fwd.labels[1:2] == ["MEG 0113", "MEG 0112"] && fwd.labels[end] == "EEG 060"
+@test count(==("grad"), fwd.channel_type) == 204 && count(==("mag"), fwd.channel_type) == 102
+@test count(==("eeg"), fwd.channel_type) == 60 && fwd.header[:methods] == ["MEG", "EEG"]
+@test fwd.header[:units][1] == "T/m/Am" && fwd.header[:units][end] == "V/Am"
+@test fwd.gain[1, 1:3] == [1.975151008082321e-6, -2.7150706955580972e-5, -2.3142880309023894e-5]
+@test fwd.gain[end, end-2:end] == [9.614790916442871, -10.795208930969238, 12.003522872924805]
+@test sum(abs.(fwd.gain)) ≈ 246143.8125 rtol = 1e-6
+# sources in the head frame (MRI → head transform of the file)
+@test size(fwd.src.pos, 1) == 36 && fwd.src.frame === :head
+@test fwd.src.pos[1, :] ≈ [-34.486855443849954, -26.40298929084785, 101.24933125663792] atol = 1e-3
+@test fwd.src.normals[1, :] ≈ [0.9715021279144658, -0.23386656293662766, 0.03860280264423843] atol = 1e-5
+@test fwd.header[:mri_head_t][1:3, 4] ≈ [-3.167, 6.855, 28.884] atol = 1e-3
+@test repr(fwd) == "FORWARD(366 channels, 36 sources, free, head)"
+@test occursin("channels: 366 (grad 204, mag 102, eeg 60)", repr(MIME("text/plain"), fwd))
+@test_throws ArgumentError import_fwd(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
+@test_throws ArgumentError import_fwd(joinpath(tmp, "no_such_file.fif"))
+
+@info "Test: import_dig()"
+# digitization of the MNE sample recording (NEURO-testing-data/FORMATS/FIF/digitization)
+dig = import_dig(joinpath(testfiles_path, "mesh", "mne-test-dig.fif"))
+@test DataFrames.nrow(dig) == 146 && landmarks_frame(dig) === :head
+@test [count(==(k), dig.kind) for k in ("cardinal", "hpi", "eeg", "extra")] == [3, 4, 61, 78]
+@test dig.label[1:4] == ["lpa", "nasion", "rpa", "hpi_1"]
+@test [dig.x[1], dig.y[2], dig.x[3]] ≈ [-71.3766, 102.606, 75.2677] atol = 1e-3
+@test dig[4, [:x, :y, :z]] |> collect ≈ [32.9227, 98.9798, 79.8433] atol = 1e-3
+@test_throws ArgumentError import_dig(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
+@test_throws ArgumentError import_dig(joinpath(tmp, "no_such_file.fif"))
+
 @info "Test: import_landmarks()"
 # fsaverage (MNE-Python): MRI surface RAS; reference values from mne.io.read_fiducials()
 lm = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
