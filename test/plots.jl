@@ -744,6 +744,14 @@ e_h = load_locs(e10; file_name = joinpath(testfiles_path, "mesh", "standard_1020
 locs_transform!(e_h, head_frame(import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))))
 p = plot_locs3d(e_h; ch = "eeg", frame = :head, mesh_type = :head, gui = false)
 @test p isa GLMakie.Figure
+# FIFF: positions moved back to the head frame automatically (locs_head_frame())
+m_fif = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
+@test NeuroAnalyzer._locs_head_frame_t(m_fif) isa Matrix
+@test NeuroAnalyzer._locs_head_frame_t(locs_head_frame(m_fif)) isa String
+p = plot_locs3d(m_fif; ch = ["mag", "eeg"], sch = "eeg", frame = :head, mesh_type = :brain, ch_labels = false, gui = false)
+@test p isa GLMakie.Figure
+p = plot_locs3d(locs_head_frame(m_fif); ch = "mag", frame = :head, mesh_type = :head, gui = false)
+@test p isa GLMakie.Figure
 @test_throws ArgumentError plot_locs3d(l_h; frame = :xyz, gui = false)
 @test_throws ArgumentError plot_locs3d(l_h; frame = :head, unit = "km", gui = false)
 @test_throws ArgumentError plot_locs3d(e10; ch = "eeg", mesh = sk, gui = false)

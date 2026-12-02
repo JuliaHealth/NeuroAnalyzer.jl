@@ -82,7 +82,7 @@ Export a recording, or the included recordings of a study, to a BIDS dataset (Br
 - `*_channels.tsv`: channel names, BIDS types, units, high-pass and low-pass frequencies (`low_cutoff`, `high_cutoff`), notch, status (bad channels)
 - `*_events.tsv`: the markers (`onset`, `duration`; `trial_type`: the value of stimulus markers, the type of other markers; `value`: the event code of imported BIDS events, otherwise the marker value; `sample`, `channel` and the extra marker columns); read back by `import_bids()`
 - `*_events.json`: descriptions of the columns of `*_events.tsv`
-- `sub-<subject>[_ses-<session>]_electrodes.tsv` and `*_coordsystem.json` (EEG with channel locations, iEEG: always, `n/a` positions without locations; shared by the recordings of the session): the coordinates in the coordinate system and unit of `locs_coord()` (`"Other"` and `n/a` if unknown; systems with x towards the nose, e.g. EEGLAB, CTF, are written in their own orientation); `sub-<subject>[_ses-<session>]_optodes.tsv` (NIRS)
+- `sub-<subject>[_ses-<session>]_electrodes.tsv` and `*_coordsystem.json` (EEG with channel locations, iEEG: always, `n/a` positions without locations; shared by the recordings of the session): the coordinates in the coordinate system and unit of `locs_coord()` (`"Other"` and `n/a` if unknown; systems with x towards the nose, e.g. EEGLAB, CTF, are written in their own orientation; positions imported by `import_fiff()` in the head frame of the digitized landmarks, `"CapTrak"`, see `locs_head_frame()`); `sub-<subject>[_ses-<session>]_optodes.tsv` (NIRS); MEG: `*_coordsystem.json` always (`MEGCoordinateSystem`: `"ElektaNeuromag"` with the sensor geometry stored by `import_fiff()`, otherwise `"Other"`), `*_electrodes.tsv` with the EEG electrodes only (the MEG sensor positions are stored in the FIFF file)
 - dataset: `dataset_description.json` and `README` (created if missing), `participants.tsv` (one row per subject, the row of the subject is added or replaced)
 
 Personal data (subject names) are not written; the recording date is written only into the data file (BrainVision: not stored).
@@ -348,54 +348,76 @@ function export_bids(
         push!(files, f)
     end
 
-    # electrodes / optodes and the coordinate system (iEEG: always, n/a without locations)
+    # electrodes / optodes and the coordinate system (iEEG: always, n/a without locations;
+    # MEG: always, the EEG electrodes only - the MEG sensors are stored in the FIFF file)
+    l_exp = obj.locs
+    lc = DataFrames.nrow(l_exp) > 0 ? locs_coord(obj) : (system = "", unit = "", guessed = false)
+    t_hf = _locs_head_frame_t(obj)
+    if t_hf isa Matrix
+        # import_fiff(): positions centered on the head sphere → head frame of the landmarks
+        l_exp = locs_transform(l_exp, t_hf; unit = lc.unit)
+        lc = (system = "CapTrak", unit = lc.unit, guessed = lc.guessed)
+    end
+    mod == "meg" && (l_exp = Base.filter(:label => in(Set(clabels[ct .== "eeg"])), l_exp))
     has_locs =
-        DataFrames.nrow(obj.locs) > 0 &&
-        any(r -> r.loc_x != 0 || r.loc_y != 0 || r.loc_z != 0, eachrow(obj.locs))
-    if has_locs || mod == "ieeg"
-        lc = has_locs ? locs_coord(obj) : (system = "", unit = "", guessed = false)
-        sys = isempty(lc.system) ? "Other" : lc.system
-        if has_locs
-            lbl = string.(obj.locs.label)
-            x = Float64.(obj.locs.loc_x)
-            y = Float64.(obj.locs.loc_y)
-            z = Float64.(obj.locs.loc_z)
-            if lowercase(sys) in _BIDS_ALS
-                # NeuroAnalyzer orientation (RAS) → ALS (x: nose, y: left)
-                x, y = y, -x
+        DataFrames.nrow(l_exp) > 0 &&
+        any(r -> r.loc_x != 0 || r.loc_y != 0 || r.loc_z != 0, eachrow(l_exp))
+    if has_locs || mod in ("ieeg", "meg")
+        cs = Dict{String, Any}()
+        if has_locs || mod == "ieeg"
+            has_locs || (lc = (system = "", unit = "", guessed = false))
+            sys = isempty(lc.system) ? "Other" : lc.system
+            if has_locs
+                lbl = string.(l_exp.label)
+                x = Float64.(l_exp.loc_x)
+                y = Float64.(l_exp.loc_y)
+                z = Float64.(l_exp.loc_z)
+                if lowercase(sys) in _BIDS_ALS
+                    # NeuroAnalyzer orientation (RAS) → ALS (x: nose, y: left)
+                    x, y = y, -x
+                end
+            else
+                lbl = clabels[in.(ct, Ref(("ecog", "seeg", "ieeg")))]
+                isempty(lbl) && (lbl = clabels)
+                x = fill(NaN, length(lbl))
+                y = copy(x)
+                z = copy(x)
             end
-        else
-            lbl = clabels[in.(ct, Ref(("ecog", "seeg", "ieeg")))]
-            isempty(lbl) && (lbl = clabels)
-            x = fill(NaN, length(lbl))
-            y = copy(x)
-            z = copy(x)
+            pfx = mod == "ieeg" ? "iEEG" : mod == "nirs" ? "NIRS" : "EEG"
+            if mod == "nirs"
+                src = string.(rec[:src_labels])
+                opt = DataFrame(:name => lbl,
+                    :type => [l in src ? "source" : "detector" for l in lbl],
+                    :x => x, :y => y, :z => z)
+                f = joinpath(dir, sbase * "_optodes.tsv")
+                _bids_write_tsv(f, opt)
+            else
+                el = DataFrame(:name => lbl, :x => x, :y => y, :z => z)
+                mod == "ieeg" && (el[!, :size] = fill(NaN, DataFrames.nrow(el)))
+                f = joinpath(dir, sbase * "_electrodes.tsv")
+                _bids_write_tsv(f, el)
+            end
+            push!(files, f)
+            cs["$(pfx)CoordinateSystem"] = sys
+            cs["$(pfx)CoordinateUnits"] = isempty(lc.unit) ? "n/a" : lc.unit
+            sys == "Other" && (
+                cs["$(pfx)CoordinateSystemDescription"] =
+                    has_locs ?
+                    "Coordinates exported by NeuroAnalyzer (x: right, y: anterior, z: superior)" :
+                    "Electrode positions not available"
+            )
         end
-        pfx = mod == "ieeg" ? "iEEG" : mod == "nirs" ? "NIRS" : "EEG"
-        if mod == "nirs"
-            src = string.(rec[:src_labels])
-            opt = DataFrame(:name => lbl,
-                :type => [l in src ? "source" : "detector" for l in lbl],
-                :x => x, :y => y, :z => z)
-            f = joinpath(dir, sbase * "_optodes.tsv")
-            _bids_write_tsv(f, opt)
-        else
-            el = DataFrame(:name => lbl, :x => x, :y => y, :z => z)
-            mod == "ieeg" && (el[!, :size] = fill(NaN, DataFrames.nrow(el)))
-            f = joinpath(dir, sbase * "_electrodes.tsv")
-            _bids_write_tsv(f, el)
+        if mod == "meg"
+            # export_fiff(): the sensor geometry of import_fiff() (device frame and device →
+            # head transform, Neuromag), otherwise the positions of OBJ.locs (head frame)
+            geom = size(get(rec, :coil_loc, zeros(0, 0))) == (length(clabels), 12)
+            cs["MEGCoordinateSystem"] = geom ? "ElektaNeuromag" : "Other"
+            cs["MEGCoordinateUnits"] = "m"
+            geom || (
+                cs["MEGCoordinateSystemDescription"] =
+                    "MEG sensor positions exported by NeuroAnalyzer (head frame; x: right, y: anterior, z: superior)"
+            )
         end
-        push!(files, f)
-        cs = Dict{String, Any}(
-            "$(pfx)CoordinateSystem" => sys,
-            "$(pfx)CoordinateUnits" => isempty(lc.unit) ? "n/a" : lc.unit,
-        )
-        sys == "Other" && (
-            cs["$(pfx)CoordinateSystemDescription"] =
-                has_locs ?
-                "Coordinates exported by NeuroAnalyzer (x: right, y: anterior, z: superior)" :
-                "Electrode positions not available"
-        )
         f = joinpath(dir, sbase * "_coordsystem.json")
         _bids_write_json(f, cs)
         push!(files, f)

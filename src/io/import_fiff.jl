@@ -145,11 +145,20 @@ Build a NeuroAnalyzer `locs` DataFrame from FIFF channel information.
 - MEG sensor positions (`ch_info.loc[1:3]`, device frame) are transformed to the head frame using the device → head transform; without it (e.g. empty-room data) they stay in the device frame.
 - EEG/sEEG/ECoG/DBS electrode positions are stored in the head frame.
 - Reference MEG sensors and channels without a position (stim, misc, ...) are skipped.
-- Coordinates are kept in meters. With at least 10 head-shape digitisation points (extra and EEG points, nose region excluded, as in MNE-Python), they are centred on the fitted head sphere; otherwise on a sphere fitted to the channel positions. Functions that need coordinates on the unit sphere (plots, topographic interpolation) scale them internally.
+- Coordinates are kept in meters. With at least 10 head-shape digitisation points (extra and EEG points, nose region excluded, as in MNE-Python), they are centred on the fitted head sphere; otherwise on a sphere fitted to the channel positions. Functions that need coordinates on the unit sphere (plots, topographic interpolation) scale them internally. The center is stored by `import_fiff()` in the header (`:locs_origin`) and restored by `locs_head_frame()`.
 
 Both FIFF head and device frames are RAS (x → right, y → anterior, z → superior).
 """
 function _fiff_locs(mi::Dict{Symbol, Any}, labels::Vector{String})::DataFrame
+    return first(_fiff_locs_origin(mi, labels))
+end
+
+# _fiff_locs() and the center subtracted from the positions (head frame, m; empty if the
+# positions are not in the head frame: MEG sensors without the device → head transform)
+function _fiff_locs_origin(
+    mi::Dict{Symbol, Any},
+    labels::Vector{String},
+)::Tuple{DataFrame, Vector{Float64}}
     chs = mi[:ch_info]
     t = _fiff_dev_head_t(mi)
     meg_kinds = ("meg",)
@@ -188,7 +197,7 @@ function _fiff_locs(mi::Dict{Symbol, Any}, labels::Vector{String})::DataFrame
     )
     if isempty(idx)
         _info("FIFF data contain no channel positions")
-        return l
+        return l, Float64[]
     end
     # n × 3
     p = permutedims(reduce(hcat, pos))
@@ -209,7 +218,7 @@ function _fiff_locs(mi::Dict{Symbol, Any}, labels::Vector{String})::DataFrame
     locs_cart2sph!(l)
     locs_cart2pol!(l)
 
-    return l
+    return l, (has_meg && isnothing(t)) ? Float64[] : Vector{Float64}(c)
 end
 
 """
@@ -713,7 +722,7 @@ When accepted with `allow_maxshield = true`, the recording header contains `:max
 - `allow_maxshield::Bool=false`: import IAS (MaxShield) raw data instead of throwing an error
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
 - `channel_locs::Symbol=:fiff`: source of channel locations in `OBJ.locs`:
-    - `:fiff`: sensor/electrode positions stored in the file (see `import_locs_fiff()`); falls back to the bundled 306-channel layout if the file has no positions
+    - `:fiff`: sensor/electrode positions stored in the file (see `import_locs_fiff()`); falls back to the bundled 306-channel layout if the file has no positions; the positions are centered on the head sphere, `locs_head_frame()` moves them back to the head frame of the digitized landmarks
     - `:layout`: bundled flattened 306-channel Vectorview/TRIUX layout (`meg_306flattened.csv`)
     - `:none`: no locations
 
@@ -1214,11 +1223,13 @@ function import_fiff(
     obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
     _initialize_locs!(obj)
     is_306 = length(magnetometers) == 102 && length(gradiometers) == 204
-    l = channel_locs === :fiff ? _fiff_locs(mi, clabels) : nothing
+    l, l_origin = channel_locs === :fiff ? _fiff_locs_origin(mi, clabels) : (nothing, Float64[])
     if !isnothing(l) && nrow(l) > 0
         add_locs!(obj; locs = l)
         # head coordinates in meters (re-centered on the fitted head sphere)
         _set_locs_coord!(obj, "", "m")
+        # center subtracted from the head coordinates (m), for locs_head_frame()
+        isempty(l_origin) || (obj.header.recording[:locs_origin] = l_origin)
     elseif channel_locs !== :none && is_306
         # the bundled layout describes the 306-channel Vectorview/TRIUX helmet only
         channel_locs === :fiff &&
@@ -1247,7 +1258,7 @@ Load channel locations from a FIFF file (raw, evoked or any file with measuremen
 
 MEG sensor positions are transformed from the device to the head frame (when the device → head transform is present), EEG electrode positions are taken from the head frame.
 
-Coordinates are kept in meters, centered on a sphere fitted to the head-shape digitization (or to the channel positions). Functions that need coordinates on the unit sphere (plots, topographic interpolation) scale them internally. Reference MEG sensors and channels without positions are omitted.
+Coordinates are kept in meters, centered on a sphere fitted to the head-shape digitization (or to the channel positions). Functions that need coordinates on the unit sphere (plots, topographic interpolation) scale them internally (`locs_head_frame()` restores the head frame of the positions imported with the signals by `import_fiff()`). Reference MEG sensors and channels without positions are omitted.
 
 Sensor orientations (coil normals) are not stored.
 

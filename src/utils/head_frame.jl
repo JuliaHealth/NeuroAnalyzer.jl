@@ -3,6 +3,8 @@ export surface_transform
 export landmarks_transform
 export locs_transform
 export locs_transform!
+export locs_head_frame
+export locs_head_frame!
 
 """
     head_frame(nasion, lpa, rpa)
@@ -265,5 +267,67 @@ function locs_transform!(
     locs_transform!(obj.locs, T; unit = c.unit)
     _set_locs_coord!(obj, system, c.unit)
     _history!(obj, "locs_transform!", (; T = T, system = system))
+    return nothing
+end
+
+# transform of the locations of obj back to the head frame (mm), or the reason it is not
+# possible: the center subtracted by import_fiff() (`:locs_origin`, m), only while the
+# locations are the imported ones (coordinate system "" still valid, see locs_coord())
+function _locs_head_frame_t(obj::NeuroAnalyzer.NEURO)::Union{Matrix{Float64}, String}
+    DataFrames.nrow(obj.locs) > 0 || return "OBJ has no channel locations."
+    rec = obj.header.recording
+    o = get(rec, :locs_origin, Float64[])
+    length(o) == 3 ||
+        return "The head frame of the channel locations is unknown (no center stored by import_fiff())."
+    sys_ok, _ = _locs_coord_valid(obj)
+    (sys_ok && isempty(string(get(rec, :coord_system, "")))) ||
+        return "The channel locations have changed since import_fiff() (coordinate system: \"$(locs_coord(obj).system)\")."
+    isempty(locs_coord(obj).unit) &&
+        return "The unit of the channel locations is unknown; set it with set_locs_coord!()."
+    o = 1000 .* o
+    return [1.0 0 0 o[1]; 0 1 0 o[2]; 0 0 1 o[3]; 0 0 0 1]
+end
+
+"""
+    locs_head_frame(obj)
+
+Return a copy of `obj` with the channel locations moved back to the head frame of the digitized anatomical landmarks (Neuromag/MNE-Python head coordinates, BIDS `CapTrak`, see `head_frame()`), see `locs_head_frame!()`.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`
+
+# Returns
+
+- `NeuroAnalyzer.NEURO`
+"""
+function locs_head_frame(obj::NeuroAnalyzer.NEURO)::NeuroAnalyzer.NEURO
+    obj_new = deepcopy(obj)
+    locs_head_frame!(obj_new)
+    return obj_new
+end
+
+"""
+    locs_head_frame!(obj)
+
+Move the channel locations back to the head frame of the digitized anatomical landmarks (Neuromag/MNE-Python head coordinates, BIDS `CapTrak`, see `head_frame()`).
+
+`import_fiff()` stores the positions of MEG sensors and EEG electrodes in the head frame, centered on the sphere fitted to the digitized head shape (as needed by topographic maps, interpolation, CSD, etc.); the center is stored in the header. `locs_head_frame!()` adds it back, so the positions match the landmarks of the recording (`import_landmarks()`) and the surfaces in the same head frame (`surface_transform()`), e.g. for `plot_locs3d(obj; frame = :head)` or BIDS (`CapTrak`). The unit is kept and the coordinate system is set to `"CapTrak"`.
+
+It applies to the locations as imported by `import_fiff()`: an error is thrown if the center is not stored (other formats, MEG sensors in the device frame, e.g. empty-room recordings) or if most locations have been changed or transformed since the import (see `locs_coord()`).
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`
+
+# Returns
+
+- `Nothing`
+"""
+function locs_head_frame!(obj::NeuroAnalyzer.NEURO)::Nothing
+    t = _locs_head_frame_t(obj)
+    t isa String && throw(ArgumentError(t))
+    locs_transform!(obj, t; system = "CapTrak")
+    delete!(obj.header.recording, :locs_origin)
     return nothing
 end

@@ -337,6 +337,42 @@ nn = import_bids(fn[1])
 fnb = bids_files(br)
 @test sort(unique(fnb.modality)) == ["eeg", "ieeg", "nirs"]
 @test_throws ArgumentError export_bids(e_b; root = br, subject = "-", task = "rest")
+# FIFF EEG: positions in the head frame of the digitized landmarks (CapTrak)
+bf_ = mktempdir()
+f_ef = joinpath(bf_, "eeg_raw.fif")
+export_fiff(e_b; file_name = f_ef)
+e_f = import_fiff(f_ef)
+fe = export_bids(e_f; root = bf_, subject = "05", task = "rest")
+cs = NeuroAnalyzer.JSON.parsefile(joinpath(bf_, "sub-05", "eeg", "sub-05_coordsystem.json"))
+@test cs["EEGCoordinateSystem"] == "CapTrak" && cs["EEGCoordinateUnits"] == "m"
+el = CSV.read(joinpath(bf_, "sub-05", "eeg", "sub-05_electrodes.tsv"), DataFrame)
+e_fh = locs_head_frame(e_f)
+@test el.name == e_fh.locs.label
+@test el.x ≈ e_fh.locs.loc_x atol = 1e-6
+@test el.z ≈ e_fh.locs.loc_z atol = 1e-6
+bi = import_bids(fe[1])
+@test locs_coord(bi).system == "CapTrak"
+@test bi.locs.loc_y ≈ e_fh.locs.loc_y atol = 1e-6
+# MEG: coordsystem.json with MEG and EEG systems, electrodes.tsv with the EEG electrodes only
+m_b = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
+fm = export_bids(m_b; root = bf_, subject = "04", task = "rest")
+dm = joinpath(bf_, "sub-04", "meg")
+@test "sub-04_coordsystem.json" in basename.(fm) && "sub-04_electrodes.tsv" in basename.(fm)
+cs = NeuroAnalyzer.JSON.parsefile(joinpath(dm, "sub-04_coordsystem.json"))
+@test cs["MEGCoordinateSystem"] == "ElektaNeuromag" && cs["MEGCoordinateUnits"] == "m"
+@test cs["EEGCoordinateSystem"] == "CapTrak" && cs["EEGCoordinateUnits"] == "m"
+el = CSV.read(joinpath(dm, "sub-04_electrodes.tsv"), DataFrame)
+eeg_lab = labels(m_b)[m_b.header.recording[:channel_type] .== "eeg"]
+@test length(eeg_lab) == 60 && sort(el.name) == sort(intersect(eeg_lab, m_b.locs.label))
+m_bh = locs_head_frame(m_b)
+@test el.y ≈ m_bh.locs[indexin(el.name, m_bh.locs.label), :loc_y] atol = 1e-6
+# MEG without EEG positions: coordsystem.json only
+m_nl = deepcopy(m_b)
+NeuroAnalyzer.delete_channel!(m_nl; ch = "eeg")
+fm = export_bids(m_nl; root = bf_, subject = "06", task = "rest")
+@test "sub-06_coordsystem.json" in basename.(fm) && !("sub-06_electrodes.tsv" in basename.(fm))
+mb = import_bids(fm[1])
+@test datatype(mb) == "meg" && nrow(mb.locs) == nrow(m_nl.locs)
 # a study: subjects, groups and covariates
 sb = mktempdir()
 st = study_bids(d4; out_dir = mktempdir(), subject = ["001", "037"], group = :Group,

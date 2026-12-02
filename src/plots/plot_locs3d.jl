@@ -372,7 +372,7 @@ end
 - `mesh_alpha::Float64=0.95`: mesh opacity (0.0-1.0, higher = more opaque)
 - `mesh::Union{Nothing, NeuroAnalyzer.SURFACE}=nothing`: external surface to plot instead of the template meshes (`mesh_type` must be `:disabled`), e.g. the scalp or cortex of a subject (`import_surf()`, `import_bst_surf()`, `import_ft_surf()`, `import_stl()`); it is fitted to the channel locations as the template meshes, in the head frame of `landmarks`
 - `landmarks::Union{Nothing, DataFrame}=nothing`: anatomical landmarks of `mesh` (`import_landmarks()`: nasion, LPA, RPA, in the coordinates of `mesh`); `nothing`: `mesh` must be in the head frame (`frame = :head`, e.g. `surface_transform(mesh, head_frame(landmarks))`); the head labels are drawn at the landmarks (with `mesh`), otherwise at the landmarks of the template
-- `frame::Symbol=:sphere`: coordinates of the locations: `:sphere` (spherical head model) or `:head` (head frame of the anatomical landmarks, in the unit of `locs_coord()`), see `plot_locs3d(locs)`
+- `frame::Symbol=:sphere`: coordinates of the locations: `:sphere` (spherical head model) or `:head` (head frame of the anatomical landmarks, in the unit of `locs_coord()`), see `plot_locs3d(locs)`; locations imported by `import_fiff()` are moved back to the head frame of the digitized landmarks automatically (see `locs_head_frame()`)
 - `gui::Bool=true`: if `true`, keep window open and interactive
 
 # Returns
@@ -408,7 +408,14 @@ function plot_locs3d(
     unit = frame === :head ? locs_coord(obj).unit : nothing
     frame === :head && isempty(unit) &&
         throw(ArgumentError("The unit of the channel locations is unknown; set it with set_locs_coord!()."))
-    locs = Base.filter(:label => in(chs), frame === :head ? obj.locs : _locs_unit(obj.locs))
+    l_obj = obj.locs
+    if frame === :head
+        # positions imported by import_fiff() (centered on the head sphere): back to the head
+        # frame of the landmarks, see locs_head_frame()
+        t = _locs_head_frame_t(obj)
+        t isa Matrix && (l_obj = locs_transform(l_obj, t; unit = unit))
+    end
+    locs = Base.filter(:label => in(chs), frame === :head ? l_obj : _locs_unit(l_obj))
     ch   = collect(1:DataFrames.nrow(locs))
 
     sch_resolved = if sch == ""

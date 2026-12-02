@@ -1498,6 +1498,15 @@ eeg2 = import_fiff(f; clean_labels = false)
 @test eeg2.markers[!, :type] == ["BAD", "stim"]
 @test eeg2.markers[!, :value] == ["x", "s1"]
 @test isequal(eeg2.markers[!, :rt], [missing, 0.25])
+# EEG-only FIFF (positions centered on the head sphere by import_fiff()): re-exported in the
+# head frame, the positions of the file are kept
+@test haskey(eeg2.header.recording, :locs_origin)
+f3 = joinpath(tmp, "eeg3_raw.fif")
+export_fiff(eeg2; file_name = f3)
+mi2 = NeuroAnalyzer.load_fiff(f; read_data = false)[1][:meas_info]
+mi3 = NeuroAnalyzer.load_fiff(f3; read_data = false)[1][:meas_info]
+@test all(i -> mi3[:ch_info][i].loc[1:3] ≈ mi2[:ch_info][i].loc[1:3], eachindex(mi2[:ch_info]))
+@test any(i -> !all(iszero, mi2[:ch_info][i].loc[1:3]), eachindex(mi2[:ch_info]))
 @test NeuroAnalyzer._fiff_an_desc("BAD", "x") == "BAD_x"
 @test NeuroAnalyzer._fiff_an_desc("BAD", "BAD_ACQ") == "BAD_ACQ"
 @test NeuroAnalyzer._fiff_an_desc("boundary", "DELETED") == "BAD boundary"

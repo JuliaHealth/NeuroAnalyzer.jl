@@ -916,6 +916,44 @@ eeg_h = locs_transform(eeg_l, T)
 @test eeg_h.locs == locs_transform(eeg_l.locs, T; unit = locs_coord(eeg_l).unit)
 @test eeg_h.history[end] != eeg_l.history[end]
 
+@info "Test: locs_head_frame()"
+f_fif = joinpath(testfiles_path, "meg", "test_raw.fif")
+meg_f = import_fiff(f_fif)
+# center subtracted by import_fiff(): the head sphere (MEG with the device → head transform)
+@test meg_f.header.recording[:locs_origin] ≈ meg_f.header.recording[:head_origin]
+meg_fh = locs_head_frame(meg_f)
+@test locs_coord(meg_fh).system == "CapTrak" && locs_coord(meg_fh).unit == "m"
+@test !haskey(meg_fh.header.recording, :locs_origin)
+@test haskey(meg_f.header.recording, :locs_origin)
+o_f = meg_f.header.recording[:locs_origin]
+@test Matrix(meg_fh.locs[:, [:loc_x, :loc_y, :loc_z]]) ≈
+      Matrix(meg_f.locs[:, [:loc_x, :loc_y, :loc_z]]) .+ o_f' atol = 1e-9
+@test Matrix(meg_fh.locs[:, 2:end]) ≈ Matrix(locs_cart2pol(locs_cart2sph(meg_fh.locs))[:, 2:end])
+# EEG electrodes: positions of the file (head frame, m)
+fif_f, _, _ = NeuroAnalyzer.load_fiff(f_fif; read_data = false)
+mi_f = fif_f[:meas_info]
+lab_f = NeuroAnalyzer._fiff_labels(mi_f)
+i_f = findfirst(==("EEG 001"), lab_f)
+@test collect(meg_fh.locs[meg_fh.locs.label .== "EEG 001", [:loc_x, :loc_y, :loc_z]][1, :]) ≈
+      mi_f[:ch_info][i_f].loc[1:3] atol = 1e-6
+# in the head frame of the digitized landmarks: the nasion lies in front of the EEG electrodes
+lm_f = import_landmarks(f_fif)
+@test landmarks_frame(lm_f) === :head
+eeg_fh = meg_fh.locs[startswith.(meg_fh.locs.label, "EEG"), :]
+@test lm_f[lm_f.label .== "nasion", :y][1] > 1000 * NeuroAnalyzer.median(eeg_fh.loc_y)
+# in-place, once only
+meg_tmp = deepcopy(meg_f)
+locs_head_frame!(meg_tmp)
+@test meg_tmp.locs == meg_fh.locs
+@test_throws ArgumentError locs_head_frame!(meg_tmp)
+# locations changed since the import
+meg_tmp = deepcopy(meg_f)
+meg_tmp.locs.loc_x .+= 0.05
+@test_throws ArgumentError locs_head_frame(meg_tmp)
+# MEG sensors in the device frame (no device → head transform), other formats
+@test !haskey(import_fiff(joinpath(testfiles_path, "meg", "empty_room_raw.fif")).header.recording, :locs_origin)
+@test_throws ArgumentError locs_head_frame(eeg)
+
 @info "Test: scalp_surface()"
 # synthetic head: ellipsoid (semi-axes 30, 25, 20 voxels) with a dark cavity inside and a
 # separate small bright blob; 1.5 mm voxels, x axis flipped (affine determinant < 0)
