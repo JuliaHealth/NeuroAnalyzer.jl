@@ -289,10 +289,10 @@ const _FWD_TO_NA = Dict("eeg" => 1e6, "mag" => 1e15, "grad" => 1e13)
 
 Fit a single equivalent current dipole to MEG and/or EEG data with a boundary element head model (`import_bem()`), as `fit_dipole()` of MNE-Python. The lead field of the dipole is computed at any position inside the inner skull (`forward()`); the sensors (MEG coils, EEG electrodes and reference, device → head transform) are taken from a FIFF measurement file.
 
-1. EEG channels are average-referenced (data and lead field)
+1. EEG channels are average-referenced, and projectors (`proj`, e.g. SSP) are applied (data, lead field and noise covariance)
 2. the data and the lead field are whitened with the noise covariance (`noise_cov()`), which combines channels of different types and units; without it, a single channel type is fitted
 3. the cost (residual variance after the least-squares fit of the dipole moment) is evaluated on a grid of positions inside the inner skull (`grid` mm apart, at least `mindist` from the inner skull)
-4. the best grid positions are refined (Nelder-Mead), the dipole staying inside the inner skull, at least `mindist` from it
+4. the best grid positions are refined (Nelder-Mead), the dipole staying inside the inner skull, at least `mindist` from it; the moment is fitted by least squares, without the component of the lead field with a singular value < 0.2 of the largest (e.g. the radial component in MEG, as MNE-Python)
 
 # Arguments
 
@@ -302,6 +302,7 @@ Fit a single equivalent current dipole to MEG and/or EEG data with a boundary el
 - `head_mri::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the head frame to the MRI (`coregister()`, `import_trans()`)
 - `ch::Vector{String}`: channels of the rows of `s` (MEG and EEG channels of the file)
 - `noise::Union{Nothing, NeuroAnalyzer.NOISECOV}=nothing`: noise covariance (`noise_cov()`, with all channels of `ch`)
+- `proj::Union{Nothing, AbstractMatrix{<:Real}}=nothing`: projector (channels × channels, in the order of `ch` and the units of the data) applied to the data, the lead field and the noise covariance, e.g. the SSP projectors of the recording (`generate_ssp_projectors()`; the data may already be projected, e.g. `apply_ssp_projectors()`)
 - `mode::Symbol=:fixed`: `:fixed` (one position for all time points, moment varies with time) or `:moving` (independent fit per time point)
 - `mindist::Real=5.0`: minimum distance of the dipole to the inner skull (mm)
 - `grid::Real=10.0`: spacing of the initial grid (mm)
@@ -319,6 +320,7 @@ function dipole_fit(
     head_mri::AbstractMatrix{<:Real};
     ch::Vector{String},
     noise::Union{Nothing, NeuroAnalyzer.NOISECOV} = nothing,
+    proj::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     mode::Symbol = :fixed,
     mindist::Real = 5.0,
     grid::Real = 10.0,
@@ -332,8 +334,11 @@ function dipole_fit(
         throw(ArgumentError("Channels not found in $file_name: $(join(setdiff(ch, model.labels), ", "))."))
     # rows of s in the order of the model
     order = [findfirst(==(l), ch) for l in model.labels]
+    isnothing(proj) || size(proj) == (length(ch), length(ch)) ||
+        throw(ArgumentError("proj must be $(length(ch)) × $(length(ch)) (channels of ch)."))
     return _dipole_fit_bem(Float64.(s[order, :]), model, bem, head_mri; noise = noise, mode = mode,
-                           mindist = mindist, grid = grid, n_starts = n_starts)
+                           mindist = mindist, grid = grid, n_starts = n_starts,
+                           proj = isnothing(proj) ? nothing : Float64.(proj[order, order]))
 end
 
 """
@@ -348,6 +353,7 @@ Fit a single equivalent current dipole to EEG data with a 3-layer boundary eleme
 - `bem::NeuroAnalyzer.BEM`: 3-layer BEM model with its solution
 - `head_mri::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the head frame to the MRI
 - `noise::Union{Nothing, NeuroAnalyzer.NOISECOV}=nothing`: noise covariance (`noise_cov()`)
+- `proj::Union{Nothing, AbstractMatrix{<:Real}}=nothing`: projector (electrodes × electrodes, in the order of `eeg`) applied to the data, the lead field and the noise covariance
 - `mode::Symbol=:fixed`: `:fixed` or `:moving`
 - `mindist::Real=5.0`: minimum distance of the dipole to the inner skull (mm)
 - `grid::Real=10.0`: spacing of the initial grid (mm)
@@ -363,6 +369,7 @@ function dipole_fit(
     bem::NeuroAnalyzer.BEM,
     head_mri::AbstractMatrix{<:Real};
     noise::Union{Nothing, NeuroAnalyzer.NOISECOV} = nothing,
+    proj::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     mode::Symbol = :fixed,
     mindist::Real = 5.0,
     grid::Real = 10.0,
@@ -374,8 +381,23 @@ function dipole_fit(
     isempty(bem.solution) && throw(ArgumentError("bem has no solution (import a *-bem-sol.fif file)."))
     _check_transform(head_mri)
     model = _fwd_model_eeg(Float64.(Matrix(eeg[:, [:x, :y, :z]])), String.(eeg.label), bem, head_mri)
+    isnothing(proj) || size(proj) == (size(s, 1), size(s, 1)) ||
+        throw(ArgumentError("proj must be $(size(s, 1)) × $(size(s, 1)) (electrodes of eeg)."))
     return _dipole_fit_bem(Float64.(s), model, bem, head_mri; noise = noise, mode = mode,
-                           mindist = mindist, grid = grid, n_starts = n_starts)
+                           mindist = mindist, grid = grid, n_starts = n_starts,
+                           proj = isnothing(proj) ? nothing : Float64.(proj))
+end
+
+# least-squares dipole moment for a lead field L (channels × 3) and data D, as MNE-Python:
+# the component of the weakest singular value is omitted when it is < 0.2 of the strongest
+# (e.g. the radial component in MEG, poorly determined); returns the moments and the residual
+# variance fraction
+function _dip_lsq(L::AbstractMatrix{<:Real}, D::AbstractMatrix{<:Real})::Tuple{Matrix{Float64}, Float64}
+    F = LinearAlgebra.svd(L)
+    k = F.S[3] / (F.S[1] > 0 ? F.S[1] : 1.0) > 0.2 ? 3 : 2
+    one = F.U[:, 1:k]' * D
+    Q = F.V[:, 1:k] * (one ./ F.S[1:k])
+    return Q, 1 - sum(abs2, one) / sum(abs2, D)
 end
 
 function _dipole_fit_bem(
@@ -388,6 +410,7 @@ function _dipole_fit_bem(
     mindist::Real,
     grid::Real,
     n_starts::Int64,
+    proj::Union{Nothing, Matrix{Float64}} = nothing,
 )::NeuroAnalyzer.DIPOLE
     _check_var(mode, [:fixed, :moving], "mode")
     mindist >= 0 || throw(ArgumentError("mindist must be ≥ 0."))
@@ -401,6 +424,8 @@ function _dipole_fit_bem(
     H = Matrix{Float64}(LinearAlgebra.I, nch, nch)
     ie = findall(==("eeg"), model.types)
     length(ie) > 1 && (H[ie, ie] .-= 1 / length(ie))
+    # projectors (e.g. SSP) after the average reference
+    isnothing(proj) || (H = H * proj)
 
     # whitener: C^(-1/2) of the (average-referenced) noise covariance, rank-reduced
     if isnothing(noise)
@@ -427,18 +452,13 @@ function _dipole_fit_bem(
         dmin = sqrt(minimum(sum((iv .- x') .^ 2; dims = 2)))
         inside = _inside_surface(reshape(x, 1, 3), inner)[1]
         (inside && dmin >= mindist) || return 1.0 + (inside ? mindist - dmin : mindist + dmin)
-        L = lf(x)
-        Q = L \ Dt
-        return sum(abs2, Dt .- L * Q) / sum(abs2, Dt)
+        return _dip_lsq(lf(x), Dt)[2]
     end
 
     # grid of starting positions
     g = source_space_volume(inner; pos = grid, mindist = mindist).pos
     Lg = W * (_fwd_gain(model, g ./ 1000) .* scale)
-    gcost(Dt) = [begin
-        local Lk = Lg[:, (3k - 2):(3k)]
-        sum(abs2, Dt .- Lk * (Lk \ Dt)) / sum(abs2, Dt)
-    end for k in axes(g, 1)]
+    gcost(Dt) = [_dip_lsq(Lg[:, (3k - 2):(3k)], Dt)[2] for k in axes(g, 1)]
 
     function fit(Dt, seeds)
         local gc, starts, best_x, best_f, res, Lb
@@ -451,7 +471,7 @@ function _dipole_fit_bem(
             Optim.minimum(res) < best_f && ((best_f, best_x) = (Optim.minimum(res), Optim.minimizer(res)))
         end
         Lb = lf(best_x)
-        return best_x, Lb \ Dt, 1 - best_f
+        return best_x, _dip_lsq(Lb, Dt)[1], 1 - best_f
     end
 
     mri_head = inv(Matrix{Float64}(head_mri))
@@ -463,6 +483,7 @@ function _dipole_fit_bem(
         :labels => model.labels,
         :channel_type => model.types,
         :whitened => !isnothing(noise),
+        :projected => !isnothing(proj),
         :units => "pos: mm, q: nAm",
     )
     # moments: head-frame orientations (as the lead field), A·m → nAm

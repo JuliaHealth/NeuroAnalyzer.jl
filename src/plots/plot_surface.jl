@@ -25,7 +25,7 @@ With `gui = true` the plot is shown in an interactive window: rotate (left mouse
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_surface(
     srf::NeuroAnalyzer.SURFACE;
@@ -41,7 +41,7 @@ function plot_surface(
     cam::Tuple{Real, Real} = (20, 45),
     title::String = "",
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # validate
     _in(alpha, (0.0, 1.0), "alpha")
     isnothing(clim) || clim[1] < clim[2] ||
@@ -107,7 +107,7 @@ function plot_surface(
     _view_keys!(fig, ax)
     gui && _show_maximized(fig)
 
-    return fig
+    return gui ? nothing : fig
 end
 
 # keyboard shortcuts of the 3D plots: views (RAS-oriented coordinates) and saving

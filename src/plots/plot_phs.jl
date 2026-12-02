@@ -350,7 +350,7 @@ Plot a topographical map of phase spectrum across channel locations.
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_phs_topo(
     locs::DataFrame,
@@ -364,7 +364,7 @@ function plot_phs_topo(
     cart::Bool = false,
     head::Bool = true,
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # locations are stored in their original units: scale the montage to the unit sphere
     locs = _locs_unit(locs)
     # validate
@@ -540,7 +540,7 @@ function plot_phs_topo(
         _show_maximized(fig)
     end
 
-    return fig
+    return gui ? nothing : fig
 end
 
 """
@@ -579,7 +579,7 @@ Plot phase spectrum using various estimation methods with customizable visualiza
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_phs(
     obj::NeuroAnalyzer.NEURO;
@@ -602,7 +602,7 @@ function plot_phs(
     ch_locs::Bool = false,
     ch_locs_pos::Symbol = :outside,
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     _check_var(ch_locs_pos, [:outside, :rt, :lt, :rb, :lb], "ch_locs_pos")
 
     # validate

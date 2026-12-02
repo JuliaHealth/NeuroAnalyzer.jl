@@ -22,7 +22,7 @@ Plot two continuous signals overlayed for comparison.
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_cont(
     obj1::NeuroAnalyzer.NEURO,
@@ -37,7 +37,7 @@ function plot_cont(
     n_channels::Int64 = 20,
     res::Int64 = 1,
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # validate
     res >= 1 || throw(ArgumentError("res must be ≥ 1."))
     res > 10 && _warn("At res > 10 plot will be inaccurate.")
@@ -400,5 +400,5 @@ function plot_cont(
         _show_maximized(fig)
     end
 
-    return fig
+    return gui ? nothing : fig
 end

@@ -391,11 +391,27 @@ p = plot_locs(e10; weights = rand(19), ch = "eeg", gui = false)
 d = NeuroAnalyzer.DIPOLE((0, 0, 0), (1, 1, 1))
 p = plot_dipole2d(d)
 @test p isa GLMakie.Figure
+# moving dipole (mm, nAm) in the head frame of the sample subject: all time points; on the MRI
+bem_s = import_bem(joinpath(testfiles_path, "mesh", "sample-320-320-320-bem-sol.fif"))
+T_s = import_trans(joinpath(testfiles_path, "mesh", "sample_audvis_raw-trans.fif"))
+dm = NeuroAnalyzer.DIPOLE([10.0 -20 70; 0 -10 60], [20.0 15; -10 -5; 15 20], [0.95, 0.8], [0.0, 0, 40], 90.0, :head, Dict{Symbol, Any}())
+@test plot_dipole2d(dm; t = 0) isa GLMakie.Figure
+@test_throws ArgumentError plot_dipole2d(dm; t = 3)
+mri_d = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-qform.nii.gz"))
+dr = NeuroAnalyzer.DIPOLE([0.0 0 0], reshape([10.0, 0, 0], 3, 1), [0.9], [0.0, 0, 0], 90.0, mri_d.frame, Dict{Symbol, Any}())
+@test plot_dipole2d(dr; mri = mri_d) isa GLMakie.Figure
+@test_throws ArgumentError plot_dipole2d(dm; mri = mri_d)
 
 @info "Test: plot_dipole3d()"
 d = NeuroAnalyzer.DIPOLE((0, 0, 1), (1, 1, 1))
-p = plot_dipole3d(d)
+p = plot_dipole3d(d; gui = false)
 @test p isa GLMakie.Figure
+@test plot_dipole3d(dm; t = 0, gui = false) isa GLMakie.Figure
+@test plot_dipole3d(dm; surfaces = bem_s.surfaces, head_mri = T_s, gui = false) isa GLMakie.Figure
+@test_throws ArgumentError plot_dipole3d(dm; surfaces = bem_s.surfaces, gui = false)
+@test plot_dipole3d(dr; mri = mri_d, gui = false) isa GLMakie.Figure
+@test_throws ArgumentError plot_dipole3d(dm; mri = mri_d, gui = false)
+@test_throws ArgumentError plot_dipole3d(dm; mri = mri_d, surfaces = bem_s.surfaces, gui = false)
 
 @info "Test: plot_slices()"
 # qform with rotation and qfac = -1, 3 volumes

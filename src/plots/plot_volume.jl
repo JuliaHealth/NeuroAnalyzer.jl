@@ -31,7 +31,7 @@ The volume is shown in the closest RAS orientation (voxel axes permuted and flip
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_volume(
     mri::NeuroAnalyzer.MRI;
@@ -50,7 +50,7 @@ function plot_volume(
     cam::Tuple{Real, Real} = (20, 45),
     title::String = "",
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # validate
     _check_var(mode, [:slices, :mip, :volume], "mode")
     1 <= volume <= size(mri.data, 4) ||
@@ -300,5 +300,5 @@ function plot_volume(
     _view_keys!(fig, ax)
     gui && _show_maximized(fig)
 
-    return fig
+    return gui ? nothing : fig
 end

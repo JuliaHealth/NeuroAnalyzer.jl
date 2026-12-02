@@ -1,127 +1,98 @@
 export plot_dipole2d
 
+# positions (n × 3) and moments (3 × n) of time point t (0: all time points) and their goodness of fit
+function _dipole_points(d::NeuroAnalyzer.DIPOLE, t::Int64)
+    nt = size(d.q, 2)
+    0 <= t <= nt || throw(ArgumentError("t must be in [0, $nt] (0: all time points)."))
+    ts = t == 0 ? (1:nt) : (t:t)
+    pos = permutedims(reduce(hcat, [_dipole_at(d, k)[1] for k in ts]))
+    q = reduce(hcat, [_dipole_at(d, k)[2] for k in ts])
+    gof = length(d.gof) == nt ? d.gof[ts] : fill(isempty(d.gof) ? NaN : d.gof[1], length(ts))
+    return pos, q, gof
+end
+
+# positions and moments in the frame of an MRI or surfaces (head frame → MRI with head_mri)
+function _dipole_to(d::NeuroAnalyzer.DIPOLE, pos::AbstractMatrix, q::AbstractMatrix, frame::Symbol, head_mri)
+    d.frame === frame && return Matrix{Float64}(pos), Matrix{Float64}(q)
+    (d.frame === :head && !isnothing(head_mri)) || throw(
+        ArgumentError("The dipole (frame :$(d.frame)) and the anatomy (frame :$frame) are in different frames: head_mri (head → MRI transform) is needed."),
+    )
+    _check_transform(head_mri)
+    return _apply_transform(head_mri, pos), head_mri[1:3, 1:3] * q
+end
+
 """
     plot_dipole2d(d; <keyword arguments>)
 
-Plot a 3D dipole in 2D views (top, side, front).
+Plot a dipole in 2D views: on a schematic head (top, side and rear views, the head outlines of `plot_locs()`) or on the MRI of the subject (sagittal, coronal and axial slices through the dipole).
+
+The position is marked with a dot and the moment with a line (direction; length proportional to the amplitude, relative to the largest amplitude). On the schematic head, positions are normalized to the head sphere of the dipole (`(pos - sphere_center) / sphere_radius`: the fitted sphere of the electrodes of a spherical model, the sphere fitted to the inner skull of a BEM model). With `t = 0`, all time points of a dipole are shown (moving dipole: the trajectory), colored by the goodness of fit.
 
 # Arguments
 
-- `d::NeuroAnalyzer.DIPOLE`: dipole object with `pos` (position) and `q` (moment) fields
-- `t::Int64=1`: time point to plot (column of `q`; row of `pos` for a moving dipole)
-
-Position and moment must be normalized to the unit head (-1.0 to +1.0); for a fitted dipole (in `locs` units), use `(pos - sphere_center) / sphere_radius`.
+- `d::NeuroAnalyzer.DIPOLE`: dipole (`dipole_fit()`)
+- `t::Int64=1`: time point to plot; `0`: all time points
+- `mri::Union{Nothing, NeuroAnalyzer.MRI}=nothing`: MRI of the subject (e.g. `import_mgh(file_name; tkr = true)`); `nothing`: schematic head
+- `head_mri::Union{Nothing, AbstractMatrix{<:Real}}=nothing`: 4×4 transform (mm) from the head frame (dipoles of `dipole_fit()` with a BEM model) to the frame of `mri` (`coregister()`, `import_trans()`)
+- `qlength::Real=20`: length (mm) of the moment line of the largest amplitude on the MRI
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
-
-# Notes
-
-- Brain volume is within -1.0 to +1.0 for all axes (x, y, z).
-- The dipole position is marked with a red dot, and its magnitude is shown as a red line.
 """
-function plot_dipole2d(d::NeuroAnalyzer.DIPOLE; t::Int64 = 1)::GLMakie.Figure
-    # validate
-    pos, mag = _dipole_at(d, t)
-    all(-1.0 .≤ pos .≤ 1.0) ||
-        throw(ArgumentError("Position must be within [-1.0, 1.0]."))
-    all(-1.0 .≤ mag .≤ 1.0) ||
-        throw(ArgumentError("Magnitude must be within [-1.0, 1.0]."))
+function plot_dipole2d(
+    d::NeuroAnalyzer.DIPOLE;
+    t::Int64 = 1,
+    mri::Union{Nothing, NeuroAnalyzer.MRI} = nothing,
+    head_mri::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
+    qlength::Real = 20,
+)::GLMakie.Figure
+    pos, q, gof = _dipole_points(d, t)
+    qmax = maximum(LinearAlgebra.norm.(eachcol(q)))
+    qmax > 0 || (qmax = 1.0)
+    multi = size(pos, 1) > 1
+    color = multi && all(isfinite, gof) ? gof : fill(1.0, size(pos, 1))
+    crange = multi && all(isfinite, gof) && maximum(gof) > minimum(gof) ? extrema(gof) : (0.0, 1.0)
 
-    # extract position and magnitude
-    x, y, z = pos
-    mx, my, mz = mag
+    if !isnothing(mri)
+        # MRI slices through the (first) dipole
+        p, qm = _dipole_to(d, pos, q, mri.frame, head_mri)
+        fig = plot_slices(mri; pos = p[1, :], crosshair = false)
+        axs = filter(c -> c isa GLMakie.Axis, fig.content)
+        # (horizontal, vertical) coordinates of the sagittal, coronal and axial views
+        views = ((2, 3), (1, 3), (1, 2))
+        for (ax, (h, v)) in zip(axs, views)
+            GLMakie.scatter!(ax, p[:, h], p[:, v]; color = color, colormap = :plasma, colorrange = crange, markersize = 12, strokewidth = 1, strokecolor = :white)
+            for k in axes(p, 1)
+                e = p[k, :] .+ qlength .* qm[:, k] ./ qmax
+                GLMakie.lines!(ax, [p[k, h], e[h]], [p[k, v], e[v]]; color = :red, linewidth = 3)
+            end
+        end
+        return fig
+    end
 
-    # prepare plot
-    GLMakie.activate!(; title = "plot_dipole_2d()")
-    plot_size = (1200, 400)
-    fig = GLMakie.Figure(; size = plot_size)
+    # schematic head: normalized to the head sphere of the dipole
+    P = (pos .- d.sphere_center') ./ d.sphere_radius
+    Q = 0.5 .* q ./ qmax
 
-    # create three subplots: top (xy), side (yz), front (xz)
-
-    ax_xy = GLMakie.Axis(
-        fig[1, 1];
-        aspect = DataAspect(),
-        title = "Top view",
-        _AXIS_LOCK_KWARGS...,
-    )
-    hidedecorations!(ax_xy)
-    hidespines!(ax_xy)
-    GLMakie.xlims!(ax_xy, -1.2, 1.2)
-    GLMakie.ylims!(ax_xy, -1.2, 1.2)
-    _style_axis!(ax_xy)
-
-    ax_yz = GLMakie.Axis(
-        fig[1, 2];
-        aspect = DataAspect(),
-        title = "Side view",
-        _AXIS_LOCK_KWARGS...,
-    )
-    hidedecorations!(ax_yz)
-    hidespines!(ax_yz)
-    GLMakie.xlims!(ax_yz, -1.2, 1.2)
-    GLMakie.ylims!(ax_yz, -1.2, 1.2)
-    _style_axis!(ax_yz)
-
-    ax_xz = GLMakie.Axis(
-        fig[1, 3];
-        aspect = DataAspect(),
-        title = "Front view",
-        _AXIS_LOCK_KWARGS...,
-    )
-    hidedecorations!(ax_xz)
-    hidespines!(ax_xz)
-    GLMakie.xlims!(ax_xz, -1.2, 1.2)
-    GLMakie.ylims!(ax_xz, -1.2, 1.2)
-    _style_axis!(ax_xz)
-
-    # draw head outline (nose, ears, head)
-    lw = 2
-    # nose
-    GLMakie.lines!(ax_xy, [-0.2, 0], [0.98, 1.08]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [0.2, 0], [0.98, 1.08]; linewidth = lw, color = :black)
-    # left ear
-    GLMakie.lines!(ax_xy, [-0.995, -1.03], [0.1, 0.15]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [-1.03, -1.06], [0.15, 0.16]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [-1.06, -1.1], [0.16, 0.14]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [-1.1, -1.12], [0.14, 0.05]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [-1.12, -1.1], [0.05, -0.1]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [-1.1, -1.13], [-0.1, -0.3]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [-1.13, -1.09], [-0.3, -0.37]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [-1.09, -1.02], [-0.37, -0.39]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [-1.02, -0.98], [-0.39, -0.33]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [-0.98, -0.975], [-0.33, -0.22]; linewidth = lw, color = :black)
-    # right ear
-    GLMakie.lines!(ax_xy, [0.995, 1.03], [0.1, 0.15]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [1.03, 1.06], [0.15, 0.16]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [1.06, 1.1], [0.16, 0.14]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [1.1, 1.12], [0.14, 0.05]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [1.12, 1.1], [0.05, -0.1]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [1.1, 1.13], [-0.1, -0.3]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [1.13, 1.09], [-0.3, -0.37]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [1.09, 1.02], [-0.37, -0.39]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [1.02, 0.98], [-0.39, -0.33]; linewidth = lw, color = :black)
-    GLMakie.lines!(ax_xy, [0.98, 0.975], [-0.33, -0.22]; linewidth = lw, color = :black)
-    # head outline
-    GLMakie.arc!(ax_xy, (0, 0), 1, 0, 2pi; linewidth = lw, color = :black)
-
-    # head outline
-    GLMakie.arc!(ax_yz, (0, 0), 1, 0, pi; linewidth = lw, color = :black)
-
-    # head outline
-    GLMakie.arc!(ax_xz, (0, 0), 1, 0, pi; linewidth = lw, color = :black)
-
-    # draw dipole position and magnitude
-    dipole_size = sqrt(sum(mag .^ 2)) * 20
-    GLMakie.scatter!(ax_xy, x, y; markersize = dipole_size, color = :red)
-    GLMakie.scatter!(ax_yz, y, z; markersize = dipole_size, color = :red)
-    GLMakie.scatter!(ax_xz, x, z; markersize = dipole_size, color = :red)
-
-    # draw dipole magnitude vectors
-    GLMakie.lines!(ax_xy, [x, x + mx], [y, y + my]; color = :red)
-    GLMakie.lines!(ax_yz, [y, y + my], [z, z + mz]; color = :red)
-    GLMakie.lines!(ax_xz, [x, x + mx], [z, z + mz]; color = :red)
-
+    GLMakie.activate!(; title = "plot_dipole2d()")
+    fig = GLMakie.Figure(; size = (1200, 400))
+    # head outlines of plot_locs(): top view (nose up), side view from the right (nose on the
+    # right), rear view (subject's right on the right)
+    titles = ("Top view", "Side view", "Rear view")
+    views = ((1, 2, :xy), (2, 3, :yz), (1, 3, :xz))
+    for (n, (tt, (h, v, plane))) in enumerate(zip(titles, views))
+        ax = GLMakie.Axis(fig[1, n]; aspect = DataAspect(), title = tt, _AXIS_LOCK_KWARGS...)
+        hidedecorations!(ax)
+        hidespines!(ax)
+        GLMakie.xlims!(ax, -1.4, 1.4)
+        GLMakie.ylims!(ax, -1.4, 1.4)
+        _style_axis!(ax)
+        _draw_head_outline!(ax; plane = plane, lw = 2)
+        GLMakie.scatter!(ax, P[:, h], P[:, v]; color = color, colormap = :plasma, colorrange = crange, markersize = 15, strokewidth = 1, strokecolor = :black)
+        for k in axes(P, 1)
+            GLMakie.lines!(ax, [P[k, h], P[k, h] + Q[h, k]], [P[k, v], P[k, v] + Q[v, k]]; color = :red, linewidth = 2)
+        end
+    end
     return fig
 end

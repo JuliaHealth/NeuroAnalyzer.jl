@@ -36,7 +36,7 @@ Plot epoched signal with interactive editing.
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_ep(
     obj::NeuroAnalyzer.NEURO;
@@ -57,7 +57,7 @@ function plot_ep(
     res::Int64 = 1,
     gui::Bool = true,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # validate
     res >= 1 || throw(ArgumentError("res must be ≥ 1."))
     res > 10 && _warn("At res > 10 plot will be inaccurate.")
@@ -653,5 +653,5 @@ function plot_ep(
         _show_maximized(fig)
     end
 
-    return fig
+    return gui ? nothing : fig
 end

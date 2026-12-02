@@ -130,7 +130,7 @@ Preview channel locations with customizable visualization and connection mapping
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_locs(
     locs::DataFrame;
@@ -152,7 +152,7 @@ function plot_locs(
     ch_colors::Union{Nothing, AbstractVector} = nothing,
     bad::Union{Nothing, AbstractVector{Bool}} = nothing,
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # locations are stored in their original units: scale the montage to the unit sphere
     locs = _locs_unit(locs)
     # validate
@@ -493,7 +493,7 @@ function plot_locs(
         _show_maximized(fig)
     end
 
-    return fig
+    return gui ? nothing : fig
 end
 
 """
@@ -668,7 +668,7 @@ function _plot_locs_nirs_obj(
     weights::Union{Bool, Vector{<:Real}},
     schematic::Bool,
     gui::Bool,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     rec = obj.header.recording
     opt_pairs = rec[:optode_pairs]
     n_opt = size(opt_pairs, 1)
@@ -716,5 +716,5 @@ function _plot_locs_nirs_obj(
     )
     gui && _show_maximized(fig)
 
-    return fig
+    return gui ? nothing : fig
 end

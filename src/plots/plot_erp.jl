@@ -253,7 +253,7 @@ Plot topographical maps of Event-Related Potentials/Fields.
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_erp_topo(
     locs::DataFrame,
@@ -271,7 +271,7 @@ function plot_erp_topo(
     mono::Bool = false,
     gui::Bool = true,
     bad::AbstractVector{Bool} = falses(size(s, 1)),
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # locations are stored in their original units: scale the montage to the unit sphere
     locs = _locs_unit(locs)
     # validate
@@ -460,7 +460,7 @@ function plot_erp_topo(
         _show_maximized(fig)
     end
 
-    return fig
+    return gui ? nothing : fig
 end
 
 """
@@ -700,7 +700,7 @@ Plot Event-Related Potential/Field (ERP/ERF) from a NEURO object.
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_erp(
     obj::NeuroAnalyzer.NEURO;
@@ -729,7 +729,7 @@ function plot_erp(
     ch_locs_pos::Symbol = :outside,
     gui::Bool = true,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     _check_var(ch_locs_pos, [:outside, :rt, :lt, :rb, :lb], "ch_locs_pos")
 
     # validate

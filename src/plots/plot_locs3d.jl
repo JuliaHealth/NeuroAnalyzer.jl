@@ -152,7 +152,7 @@ The meshes are the scalp and cortex of the ICBM152 template head (Brainstorm), o
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_locs3d(
     locs::DataFrame;
@@ -170,7 +170,7 @@ function plot_locs3d(
     frame::Symbol = :sphere,
     unit::Union{Nothing, String} = nothing,
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # validate
     _check_var(frame, [:sphere, :head], "frame")
     # locations are stored in their original units: scale the montage to the unit sphere
@@ -348,7 +348,7 @@ function plot_locs3d(
 
     gui && _show_maximized(fig)
 
-    return fig
+    return gui ? nothing : fig
 end
 
 """
@@ -377,7 +377,7 @@ end
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_locs3d(
     obj::NeuroAnalyzer.NEURO;
@@ -394,7 +394,7 @@ function plot_locs3d(
     landmarks::Union{Nothing, DataFrame} = nothing,
     frame::Symbol = :sphere,
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # validate
     # (currently EEG channels only)
     _check_chtype(obj, "eeg")

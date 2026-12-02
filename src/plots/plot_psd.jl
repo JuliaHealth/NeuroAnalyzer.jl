@@ -356,7 +356,7 @@ On GLMakie, left-clicking a PSD opens a full plot of that channel in a new windo
 
 # Returns
 
-- `Makie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_psd_topo(
     locs::DataFrame,
@@ -370,7 +370,7 @@ function plot_psd_topo(
     cart::Bool = false,
     head::Bool = true,
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # locations are stored in their original units: scale the montage to the unit sphere
     locs = _locs_unit(locs)
     # validate
@@ -546,7 +546,7 @@ function plot_psd_topo(
         _show_maximized(fig)
     end
 
-    return fig
+    return gui ? nothing : fig
 end
 
 """
@@ -614,7 +614,7 @@ Plot Power Spectral Density (PSD) using various estimation methods with customiz
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_psd(
     obj::NeuroAnalyzer.NEURO;
@@ -648,7 +648,7 @@ function plot_psd(
     ch_locs_pos::Symbol = :outside,
     gui::Bool = true,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     _check_var(ch_locs_pos, [:outside, :rt, :lt, :rb, :lb], "ch_locs_pos")
 
     # validate

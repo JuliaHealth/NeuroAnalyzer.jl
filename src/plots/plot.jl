@@ -47,7 +47,7 @@ Plot signal from a NEURO object.
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot(
     obj::NeuroAnalyzer.NEURO;
@@ -82,7 +82,7 @@ function plot(
     ch_locs_pos::Symbol = :outside,
     gui::Bool = true,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # validate and clamp n_channels/n_epochs to object dimensions
     n_channels > nchannels(obj) && (n_channels = nchannels(obj))
     n_epochs > nepochs(obj) && (n_epochs = nepochs(obj))
@@ -208,7 +208,7 @@ Plot two signals from NEURO objects for comparison (e.g. before and after proces
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot(
     obj1::NeuroAnalyzer.NEURO,
@@ -223,7 +223,7 @@ function plot(
     n_channels::Int64 = 20,
     res::Int64 = 1,
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # validate
     _check_chtype(obj1, ["eeg", "meg"])
     _check_chtype(obj2, ["eeg", "meg"])
