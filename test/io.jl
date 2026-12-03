@@ -349,6 +349,23 @@ srf = import_bst_surf(joinpath(testfiles_path, "mesh", "tess_head.mat"))
 @test_throws ArgumentError import_bst_surf(joinpath(testfiles_path, "mesh", "subjectimage_T1.mat"))
 @test_throws ArgumentError import_bst_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
 
+@info "Test: import_bst_mri()"
+f_bmri = joinpath(testfiles_path, "mesh", "subjectimage_T1.mat")
+bmri = import_bst_mri(f_bmri)
+@test size(bmri.data) == (193, 229, 193, 1) && bmri.frame === :head
+@test bmri.header[:voxel_size] == ones(3) && bmri.header[:file_type] == "Brainstorm MRI"
+# the voxel of the nasion of Brainstorm (MRI mm = 1-based index × voxel size) is at the
+# nasion of import_landmarks() (same frame as the Brainstorm surfaces)
+bmat = NeuroAnalyzer.MAT.matread(f_bmri)
+lm_b = import_landmarks(f_bmri)
+for (k, l) in ("NAS" => "nasion", "LPA" => "lpa", "RPA" => "rpa")
+    ijk = vec(bmat["SCS"][k]) .- 1
+    @test (bmri.affine * [ijk; 1])[1:3] ≈ collect(lm_b[lm_b.label .== l, [:x, :y, :z]][1, :])
+end
+@test_throws ArgumentError import_bst_mri(joinpath(testfiles_path, "mesh", "tess_head.mat"))
+@test_throws ArgumentError import_bst_mri(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+@test_throws ArgumentError import_bst_mri(joinpath(tmp, "no_such_file.mat"))
+
 @info "Test: import_ft_surf()"
 # Colin27 3-layer BEM (dipoli): scalp, skull, brain; mm, no coordsys
 srf = import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"))

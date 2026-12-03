@@ -22,6 +22,10 @@ With `gui = true` the plot is shown in an interactive window: rotate (left mouse
 - `cam::Tuple{Real, Real}=(20, 45)`: camera position as (elevation, azimuth) in degrees
 - `title::String=""`: plot title
 - `gui::Bool=true`: if `true`, keep window open and interactive
+- `dipole::Union{Nothing, NeuroAnalyzer.DIPOLE}=nothing`: dipole (`dipole_fit()`) drawn with the surface: position (sphere) and moment (arrow, 12 mm for the largest moment); use `alpha < 1` to see dipoles inside the surface
+- `t::Int64=1`: time point of `dipole` (column of the moments; row of the positions of a moving dipole); 0: all time points (moving dipole: all positions, colored by the goodness of fit)
+- `trans::Union{Nothing, AbstractMatrix{<:Real}}=nothing`: 4×4 transform (mm) from the frame of `dipole` to the frame of the surface, e.g. the head → MRI transform of the coregistration (`coregister()`, `import_trans()`)
+- `landmarks::Union{Nothing, DataFrame}=nothing`: anatomical landmarks of the surface (`import_landmarks()`, in the frame of the surface), instead of `trans`: the head frame of the dipole is the head frame of these landmarks (`inv(head_frame(landmarks))`); without `trans` and `landmarks`, the dipole must be in the frame of the surface
 
 # Returns
 
@@ -41,9 +45,15 @@ function plot_surface(
     cam::Tuple{Real, Real} = (20, 45),
     title::String = "",
     gui::Bool = true,
+    dipole::Union{Nothing, NeuroAnalyzer.DIPOLE} = nothing,
+    t::Int64 = 1,
+    trans::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
+    landmarks::Union{Nothing, DataFrame} = nothing,
 )::GLMakie.Figure
     # validate
     _in(alpha, (0.0, 1.0), "alpha")
+    dp = isnothing(dipole) ? nothing :
+        _dipole_points(dipole, t, srf.frame; trans = trans, landmarks = landmarks)
     isnothing(clim) || clim[1] < clim[2] ||
         throw(ArgumentError("clim[1] must be < clim[2]."))
     vals = nothing
@@ -86,11 +96,11 @@ function plot_surface(
     # atlas labels (surface_annot!()): regions in their colors, vertices without a region gray
     regions = isnothing(values) ? nothing : get(get(srf.header, :regions, Dict()), values, nothing)
     if isnothing(vals)
-        GLMakie.mesh!(ax, srf.vertices, srf.faces; color = color, alpha = alpha)
+        GLMakie.mesh!(ax, srf.vertices, srf.faces; color = color, alpha = alpha, transparency = alpha < 1)
     elseif !isnothing(regions)
         rc = [GLMakie.RGBAf(r / 255, g / 255, b / 255, alpha) for (r, g, b) in zip(regions.r, regions.g, regions.b)]
         vc = [1 <= l <= length(rc) ? rc[Int(l)] : GLMakie.RGBAf(0.6, 0.6, 0.6, alpha) for l in vals]
-        GLMakie.mesh!(ax, srf.vertices, srf.faces; color = vc)
+        GLMakie.mesh!(ax, srf.vertices, srf.faces; color = vc, transparency = alpha < 1)
     else
         m = GLMakie.mesh!(
             ax,
@@ -100,8 +110,35 @@ function plot_surface(
             colormap = cmap,
             colorrange = clim,
             alpha = alpha,
+            transparency = alpha < 1,
         )
         cb && GLMakie.Colorbar(fig[1, 2], m; label = cb_title, labelsize = 16)
+    end
+
+    # dipole: position and moment
+    if !isnothing(dp)
+        col = _dipole_colors(size(dp.pos, 1), dp.gof)
+        arr = _dipole_arrows(dp.q, 12)
+        pts = GLMakie.Point3f.(eachrow(dp.pos))
+        GLMakie.meshscatter!(
+            ax,
+            pts;
+            markersize = 1.5,
+            color = col,
+            colormap = :viridis,
+            colorrange = (0, 1),
+        )
+        GLMakie.arrows3d!(
+            ax,
+            pts,
+            GLMakie.Vec3f.(eachrow(arr));
+            color = col,
+            colormap = :viridis,
+            colorrange = (0, 1),
+            shaftradius = 0.4,
+            tipradius = 1.2,
+            tiplength = 3,
+        )
     end
 
     _view_keys!(fig, ax)

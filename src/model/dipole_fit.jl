@@ -310,7 +310,7 @@ Fit a single equivalent current dipole to MEG and/or EEG data with a boundary el
 
 # Returns
 
-- `NeuroAnalyzer.DIPOLE`: positions (mm) and moments (nAm) in the head frame (`frame = :head`), goodness of fit (fraction of the variance of the (whitened) data explained), `sphere_center` and `sphere_radius`: sphere fitted to the inner skull (head frame, mm, for `plot_dipole3d()`)
+- `NeuroAnalyzer.DIPOLE`: positions (mm) and moments (nAm) in the head frame (`frame = :head`), goodness of fit (fraction of the variance of the (whitened) data explained), `sphere_center` and `sphere_radius`: sphere fitted to the inner skull (head frame, mm)
 """
 function dipole_fit(
     s::AbstractMatrix{<:Real},

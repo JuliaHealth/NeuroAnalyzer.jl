@@ -1,116 +1,191 @@
-export plot_dipole3d
+export plot_dipole
+
+# ICBM152 template of plot_dipole() in the head frame of its landmarks (mm): MRI volume,
+# cortex and scalp; loaded once
+const _DIPOLE_TEMPLATE = Ref{Any}(nothing)
+const _DIPOLE_LOCK = ReentrantLock()
+
+function _dipole_template()::NamedTuple
+    return lock(_DIPOLE_LOCK) do
+        isnothing(_DIPOLE_TEMPLATE[]) || return _DIPOLE_TEMPLATE[]
+        # no import messages for the built-in template
+        _DIPOLE_TEMPLATE[] = _silent() do
+            d = joinpath(res_path, "icbm152")
+            t_head = head_frame(import_landmarks(joinpath(d, "subjectimage_T1.mat")))
+            mri = import_bst_mri(joinpath(d, "subjectimage_T1.mat"))
+            mri.affine = t_head * mri.affine
+            push!(mri.history, "head_frame()")
+            brain = surface_transform(import_bst_surf(joinpath(d, "tess_cortex_pial_low.mat")), t_head)
+            head = surface_transform(import_bst_surf(joinpath(d, "tess_head.mat")), t_head)
+            return (; mri, brain, head)
+        end
+        return _DIPOLE_TEMPLATE[]
+    end
+end
+
+# positions (n × 3, mm) and moments (n × 3) of a dipole in `frame`, and the goodness of fit
+# of each position:
+# - t > 0: time point t (row t of the positions of a moving dipole)
+# - t = 0: all time points (moving dipole: all positions; fixed dipole: its position with
+#   the moment of the largest magnitude)
+# - frames: the same frame; `trans` (4×4, dipole frame → `frame`); `landmarks` of the
+#   anatomy (head frame of the dipole → `frame` of the landmarks)
+function _dipole_points(
+    d::NeuroAnalyzer.DIPOLE,
+    t::Int64,
+    frame::Symbol;
+    trans::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
+    landmarks::Union{Nothing, DataFrame} = nothing,
+)::NamedTuple
+    nt = size(d.q, 2)
+    np = size(d.pos, 1)
+    0 <= t <= nt || throw(ArgumentError("t must be in [0, $nt]."))
+    (np == 1 || np == nt) ||
+        throw(ArgumentError("The dipole has $np positions for $nt time points."))
+    isnothing(trans) || isnothing(landmarks) ||
+        throw(ArgumentError("Give trans or landmarks, not both."))
+
+    # selected positions and moments
+    if t > 0
+        r = np == 1 ? (1:1) : (t:t)
+        pos = d.pos[r, :]
+        q = permutedims(d.q[:, t:t])
+        gof = length(d.gof) == np ? d.gof[r] : Float64[]
+    elseif np == 1
+        k = argmax([LinearAlgebra.norm(c) for c in eachcol(d.q)])
+        pos = d.pos
+        q = permutedims(d.q[:, k:k])
+        gof = length(d.gof) == 1 ? d.gof : Float64[]
+    else
+        pos = d.pos
+        q = permutedims(d.q)
+        gof = length(d.gof) == np ? d.gof : Float64[]
+    end
+    pos = Matrix{Float64}(pos)
+    q = Matrix{Float64}(q)
+
+    # transform to `frame`
+    if !isnothing(trans)
+        _check_transform(trans)
+        pos = _apply_transform(trans, pos)
+        q = q * trans[1:3, 1:3]'
+    elseif !isnothing(landmarks)
+        d.frame === :head || throw(
+            ArgumentError(
+                "landmarks need a dipole in the head frame (frame = :head, dipole_fit() with a BEM model); dipole frame: :$(d.frame).",
+            ),
+        )
+        lf = landmarks_frame(landmarks)
+        lf === :unknown || lf === frame || frame === :unknown ||
+            _warn("landmarks (frame :$lf) and the anatomy (frame :$frame) are in different frames")
+        T = inv(head_frame(landmarks))
+        pos = _apply_transform(T, pos)
+        q = q * T[1:3, 1:3]'
+    elseif d.frame !== frame
+        throw(
+            ArgumentError(
+                "The dipole (frame :$(d.frame)) and the anatomy (frame :$frame) are in different frames: give the transform (trans, e.g. import_trans()) or the landmarks of the anatomy (landmarks).",
+            ),
+        )
+    end
+
+    return (; pos, q, gof)
+end
+
+# dipole of the spherical head model (frame :unknown: positions in the sphere of the fit)
+# mapped to the head frame of the template (mm) as the channel locations of plot_locs3d():
+# sphere of the fit → unit sphere → head frame; dipoles in the head frame are kept
+function _dipole_head(d::NeuroAnalyzer.DIPOLE)::NeuroAnalyzer.DIPOLE
+    d.frame === :head && return d
+    f = _locs3d_fit()
+    r = d.sphere_radius > 0 ? d.sphere_radius : 1.0
+    pos = ((d.pos .- d.sphere_center') ./ r) ./ f.s' .+ f.o'
+    q = d.q ./ f.s
+    c = vec(f.o)
+    # sphere of the template (mm): the unit sphere in the head frame
+    return NeuroAnalyzer.DIPOLE(pos, q, copy(d.gof), c, mean(1 ./ f.s), :head, deepcopy(d.header))
+end
+
+# arrow vectors (n × 3) of the moments: `len` mm for the largest moment
+function _dipole_arrows(q::AbstractMatrix{<:Real}, len::Real)::Matrix{Float64}
+    m = maximum([LinearAlgebra.norm(r) for r in eachrow(q)]; init = 0.0)
+    m > 0 || return zeros(size(q))
+    return q ./ m .* len
+end
+
+# colors of the dipoles: red, or the goodness of fit (several positions)
+function _dipole_colors(n::Int64, gof::Vector{Float64})
+    return n > 1 && length(gof) == n ? gof : fill(:red, n)
+end
 
 """
-    plot_dipole3d(d; <keyword arguments>)
+    plot_dipole(d; <keyword arguments>)
 
-Plot a 3D dipole inside a schematic brain model.
+Plot a dipole (position: dot, moment: arrow) in the ICBM152 template head (Brainstorm), in the head frame of its anatomical landmarks (`head_frame()`).
+
+- dipoles fitted with a BEM model (`dipole_fit()` with a head model, `frame = :head`) are drawn at their positions in the head frame of the recording: the template approximates the anatomy of the subject (use `plot_slices(mri; dipole = d)` and `plot_surface(srf; dipole = d)` for the MRI and the surfaces of the subject)
+- dipoles of the spherical head model (`dipole_fit()` with channel locations, `DIPOLE(pos, q)`: positions in the sphere of the fit, `sphere_center`, `sphere_radius`) are mapped from the sphere to the template head as the channel locations of `plot_locs3d()` (the sphere through the electrodes)
 
 # Arguments
 
-- `d::NeuroAnalyzer.DIPOLE`: dipole object with `pos` (position) and `q` (moment) fields
-- `t::Int64=1`: time point to plot (column of `q`; row of `pos` for a moving dipole)
-- `project::Bool=true`: if `true`, plot lines projecting the dipole onto the x, y, and z axes
+- `d::NeuroAnalyzer.DIPOLE`
+- `t::Int64=1`: time point (column of the moments; row of the positions of a moving dipole); 0: all time points (moving dipole: all positions, colored by the goodness of fit)
+- `type::Symbol=:surface`: `:surface` (cortex inside the semi-transparent scalp, 3D) or `:slices` (sagittal, coronal and axial slices of the template MRI through the dipole)
+- `alpha::Float64=0.3`: opacity of the cortex (`type = :surface`); the scalp is drawn with `alpha / 3`, `0`: no scalp
+- `cam::Tuple{Real, Real}=(20, 45)`: camera position as (elevation, azimuth) in degrees (`type = :surface`)
+- `title::String=""`: plot title
+- `gui::Bool=true`: if `true`, keep window open and interactive (`type = :surface`)
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
-
-# Notes
-
-- Brain volume is within -1.0 to +1.0 for all axes (x, y, z).
-- The dipole position is marked with a red dot.
-- If `project=true`, dashed lines show the dipole's projection onto the coordinate planes.
-- Position and moment must be normalized to the unit head; for a fitted dipole (in `locs` units), use `(pos - sphere_center) / sphere_radius`.
 """
-function plot_dipole3d(
+function plot_dipole(
     d::NeuroAnalyzer.DIPOLE;
     t::Int64 = 1,
-    project::Bool = true,
+    type::Symbol = :surface,
+    alpha::Float64 = 0.3,
+    cam::Tuple{Real, Real} = (20, 45),
+    title::String = "",
+    gui::Bool = true,
 )::GLMakie.Figure
-    _wip()
-
     # validate
-    pos, mag = _dipole_at(d, t)
-    all(-1.0 .≤ pos .≤ 1.0) ||
-        throw(ArgumentError("Position must be within [-1.0, 1.0]."))
-    all(-1.0 .≤ mag .≤ 1.0) ||
-        throw(ArgumentError("Magnitude must be within [-1.0, 1.0]."))
-
-    # define texture file paths (adjust as needed)
-    brain_top_texture_path = joinpath(NeuroAnalyzer.res_path, "brain_top.png")
-    brain_side_texture_path = joinpath(NeuroAnalyzer.res_path, "brain_side.png")
-    brain_front_texture_path = joinpath(NeuroAnalyzer.res_path, "brain_front.png")
-
-    # load textures (fallback to simple colors if files are missing)
-    brain_top_texture = nothing
-    brain_side_texture = nothing
-    brain_front_texture = nothing
-    try
-        brain_top_texture = FileIO.load(brain_top_texture_path)
-        brain_side_texture = FileIO.load(brain_side_texture_path)
-        brain_front_texture = FileIO.load(brain_front_texture_path)
-        brain_side_texture = brain_side_texture[:, end:-1:1]
-        brain_front_texture = rotr90(brain_front_texture)
-    catch e
-        @warn "Failed to load brain textures: $e. Using fallback colors."
-        brain_top_texture = rand(RGB, 100, 100)
-        brain_side_texture = rand(RGB, 100, 100)
-        brain_front_texture = rand(RGB, 100, 100)
-    end
-
-    # prepare meshes for brain surfaces (top, side, front)
-    brain_top_vertices =
-        Point3f[(-1.2, -1.2, -0.1), (1.2, -1.2, -0.1), (1.2, 1.2, -0.1), (-1.2, 1.2, -0.1)]
-    brain_top_uvs = Vec2f[(0, 0), (1, 0), (1, 1), (0, 1)]
-    brain_top_faces = [TriangleFace(1, 2, 3), TriangleFace(1, 3, 4)]
-    brain_top_mesh =
-        GeometryBasics.Mesh(brain_top_vertices, brain_top_faces; uv = brain_top_uvs)
-
-    brain_side_vertices =
-        Point3f[(-1.2, -1.2, -0.1), (-1.2, 1.2, -0.1), (-1.2, 1.2, 1.2), (-1.2, -1.2, 1.2)]
-    brain_side_uvs = Vec2f[(0, 0), (1, 0), (1, 1), (0, 1)]
-    brain_side_faces = [TriangleFace(1, 2, 3), TriangleFace(1, 3, 4)]
-    brain_side_mesh =
-        GeometryBasics.Mesh(brain_side_vertices, brain_side_faces; uv = brain_side_uvs)
-
-    brain_front_vertices =
-        Point3f[(-1.2, 1.2, -0.1), (-1.2, 1.2, 1.2), (1.2, 1.2, 1.2), (1.2, 1.2, -0.1)]
-    brain_front_uvs = Vec2f[(0, 0), (1, 0), (1, 1), (0, 1)]
-    brain_front_faces = [TriangleFace(1, 2, 3), TriangleFace(1, 3, 4)]
-    brain_front_mesh =
-        GeometryBasics.Mesh(brain_front_vertices, brain_front_faces; uv = brain_front_uvs)
-
-    # extract position and magnitude
-    x, y, z = pos
-    mx, my, mz = mag
-
-    # prepare plot
-    GLMakie.activate!(; title = "plot_dipole_3d()")
-    plot_size = (800, 800)
-    fig = Figure(;
-        backgroundcolor = :black,
-        size = plot_size,
+    _check_var(type, [:surface, :slices], "type")
+    _in(alpha, (0.0, 1.0), "alpha")
+    d.frame in (:head, :unknown) || throw(
+        ArgumentError(
+            "The dipole is in the :$(d.frame) frame: use plot_slices(mri; dipole = d) or plot_surface(srf; dipole = d) with the MRI or surfaces in that frame.",
+        ),
     )
-    ax = Axis3(fig[1, 1])
-    hidedecorations!(ax)
+    # positions in the head frame of the template
+    dh = _dipole_head(d)
+    tpl = _dipole_template()
 
-    # draw brain surfaces with textures
-    GLMakie.mesh!(ax, brain_top_mesh; color = brain_top_texture, shading = NoShading)
-    GLMakie.mesh!(ax, brain_side_mesh; color = brain_side_texture, shading = NoShading)
-    GLMakie.mesh!(ax, brain_front_mesh; color = brain_front_texture, shading = NoShading)
-
-    # draw dipole position
-    GLMakie.scatter!(ax, x, y, z; markersize = 20, color = :red)
-
-    # draw projection lines if requested
-    if project
-        # project onto top plane (z=-0.1)
-        GLMakie.lines!(ax, [x, x], [y, y], [z, -0.1]; linestyle = :dash, color = :red)
-        # project onto side plane (x=-1.2)
-        GLMakie.lines!(ax, [x, -1.2], [y, y], [z, z]; linestyle = :dash, color = :red)
-        # project onto front plane (y=1.2)
-        GLMakie.lines!(ax, [x, x], [y, 1.2], [z, z]; linestyle = :dash, color = :red)
+    if type === :slices
+        return plot_slices(tpl.mri; dipole = dh, t = t, title = title)
     end
+
+    fig = plot_surface(
+        tpl.brain;
+        dipole = dh,
+        t = t,
+        alpha = alpha,
+        cam = cam,
+        title = title,
+        gui = false,
+    )
+    if alpha > 0
+        ax = first(c for c in fig.content if c isa GLMakie.Axis3)
+        GLMakie.mesh!(
+            ax,
+            tpl.head.vertices,
+            tpl.head.faces;
+            color = :gray,
+            alpha = alpha / 3,
+            transparency = true,
+        )
+    end
+    gui && _show_maximized(fig)
 
     return fig
 end
