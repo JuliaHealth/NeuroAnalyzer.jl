@@ -758,6 +758,71 @@ SOURCEESTIMATE(
     String[],
 )
 
+# inverse operator of the minimum-norm methods (MNE, dSPM, sLORETA), as InverseOperator of
+# MNE-Python: the parts that do not depend on the data. The kernel of the minimum-norm estimate
+# is K = R^(1/2) V diag(s / (s² + λ)) Uᵀ W, with the whitener W (components × channels, in the
+# units of NeuroAnalyzer signals: μV, fT, fT/cm; projectors included), the SVD of the whitened
+# and weighted lead field W G R^(1/2) = U diag(s) Vᵀ and the source covariance R (diagonal);
+# the estimate is in A·m (number of averages 1, see apply_inverse())
+mutable struct INVERSE
+    labels::Vector{String}          # channels (columns of whitener)
+    channel_type::Vector{String}    # channel types: "eeg", "mag", "grad"
+    src::SOURCESPACE                # sources, in `frame`
+    orientation::Symbol             # :fixed (1 column per source) or :free (3 columns per source)
+    loose::Float64                  # weight of the tangential components: 0 (fixed), 0–1 (loose), 1 (free)
+    depth::Float64                  # exponent of the depth weighting (0: none; NaN: unknown, imported)
+    source_nn::Matrix{Float64}      # columns × 3: orientation of each column (in `frame`)
+    source_cov::Vector{Float64}     # columns: source covariance R (depth, orientation prior, scaling)
+    whitener::Matrix{Float64}       # components × channels: W (projectors included)
+    eigen_fields::Matrix{Float64}   # k × components: Uᵀ
+    sing::Vector{Float64}           # k: singular values s
+    eigen_leads::Matrix{Float64}    # columns × k: V
+    noise_cov::NOISECOV             # noise covariance of the channels
+    frame::Symbol                   # coordinate frame of the sources and orientations
+    header::Dict{Symbol, Any}       # file name, priors, projectors, transforms, rank
+    history::Vector{String}
+    function INVERSE(
+        labels::Vector{String},
+        channel_type::Vector{String},
+        src::SOURCESPACE,
+        orientation::Symbol,
+        loose::Float64,
+        depth::Float64,
+        source_nn::Matrix{Float64},
+        source_cov::Vector{Float64},
+        whitener::Matrix{Float64},
+        eigen_fields::Matrix{Float64},
+        sing::Vector{Float64},
+        eigen_leads::Matrix{Float64},
+        noise_cov::NOISECOV,
+        frame::Symbol,
+        header::Dict{Symbol, Any},
+        history::Vector{String},
+    )
+        nch = length(labels)
+        nch > 0 || throw(ArgumentError("labels must not be empty."))
+        length(channel_type) == nch || throw(ArgumentError("channel_type must have one value per channel."))
+        orientation in _FWD_ORIENTATIONS ||
+            throw(ArgumentError("orientation must be one of $(_FWD_ORIENTATIONS)."))
+        ncol = (orientation === :free ? 3 : 1) * size(src.pos, 1)
+        size(source_nn) == (ncol, 3) || throw(ArgumentError("source_nn must be $ncol × 3."))
+        length(source_cov) == ncol || throw(ArgumentError("source_cov must have $ncol values."))
+        size(whitener, 2) == nch || throw(ArgumentError("whitener must have one column per channel."))
+        k = length(sing)
+        size(eigen_fields) == (k, size(whitener, 1)) ||
+            throw(ArgumentError("eigen_fields must be $k × $(size(whitener, 1))."))
+        size(eigen_leads) == (ncol, k) || throw(ArgumentError("eigen_leads must be $ncol × $k."))
+        0 <= loose <= 1 || throw(ArgumentError("loose must be in [0, 1]."))
+        orientation === :fixed && loose != 0 && throw(ArgumentError("loose must be 0 for a fixed orientation."))
+        frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
+        src.frame === frame || throw(ArgumentError("src must be in the frame of the inverse operator (:$frame)."))
+        return new(
+            labels, channel_type, src, orientation, loose, depth, source_nn, source_cov,
+            whitener, eigen_fields, sing, eigen_leads, noise_cov, frame, header, history,
+        )
+    end
+end
+
 # ------------------------------------------------------------------------------
 
 # load NA functions
@@ -893,6 +958,7 @@ include("io/import_snirf.jl")
 include("io/import_stl.jl")
 include("io/import_src.jl")
 include("io/import_stc.jl")
+include("io/import_inv.jl")
 include("io/import_surf.jl")
 include("io/export_mne.jl")
 include("io/export_misc.jl")
@@ -1145,6 +1211,7 @@ include("stim/tes.jl")
 
 # modeling
 include("model/whitener.jl")
+include("model/inverse.jl")
 include("model/dipole_fit.jl")
 include("model/forward.jl")
 include("model/efield.jl")

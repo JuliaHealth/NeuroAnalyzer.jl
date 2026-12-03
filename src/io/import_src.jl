@@ -9,7 +9,7 @@ const _FIFF_SRC_HEMI = Dict(101 => :lh, 102 => :rh)
 
 Load a source space of MNE-Python (`*-src.fif`, e.g. `sample-oct-6-src.fif` made by `setup_source_space()`, `sample-vol-5-src.fif` made by `setup_volume_source_space()`) and return a `NeuroAnalyzer.SOURCESPACE` object.
 
-Only the sources in use are kept (e.g. 4098 of about 155000 vertices of each white matter surface for `oct-6`), in the order of the file (cortical surfaces: left, right hemisphere), the order of the columns of the forward solutions of MNE-Python. For each source: position (m converted to mm), normal (cortical surfaces: normal to the white matter surface), space and index of the vertex in the full surface or grid of its space (1-based; `vertno + 1` of MNE-Python). Triangles between the sources (cortical surfaces, `use_tris` of MNE-Python) are renumbered to the sources of their space; triangles with sources excluded after the triangulation (e.g. sources too close to the inner skull in forward solutions) are dropped. Volume grids: the grid size and the transform from the grid voxels to the coordinates (mm) are stored in `header[:spaces]`. The coordinate frame is `:tkr` (MRI surface RAS, the frame of the FreeSurfer surfaces and of `import_bem()`) or `:head`.
+Only the sources in use are kept (e.g. 4098 of about 155000 vertices of each white matter surface for `oct-6`), in the order of the file (cortical surfaces: left, right hemisphere), the order of the columns of the forward solutions of MNE-Python. For each source: position (m converted to mm), normal (cortical surfaces: normal to the white matter surface), space and index of the vertex in the full surface or grid of its space (1-based; `vertno + 1` of MNE-Python). Triangles between the sources (cortical surfaces, `use_tris` of MNE-Python) are renumbered to the sources of their space; triangles with sources excluded after the triangulation (e.g. sources too close to the inner skull in forward solutions) are dropped. Volume grids: the grid size and the transform from the grid voxels to the coordinates (mm) are stored in `header[:spaces]`. Source spaces with patch information (`mne_source_space_nearest`, e.g. computed with `add_dist` or by `make_forward_solution()` of MNE-Python) give the normals of the cortical patches (`header[:patch_normals]`: normalized sum of the normals of the vertices nearest to each source; `use_cps` of MNE-Python, used by `inverse_operator()`). The coordinate frame is `:tkr` (MRI surface RAS, the frame of the FreeSurfer surfaces and of `import_bem()`) or `:head`.
 
 # Arguments
 
@@ -38,6 +38,8 @@ function import_src(file_name::String)::NeuroAnalyzer.SOURCESPACE
     tris = Matrix{Int64}[]
     info = Dict{Symbol, Any}[]
     frames = Symbol[]
+    patch = Matrix{Float64}[]
+    has_patch = false
     for (k, i) in enumerate(insts)
         g(t) = _fiff_get(fo, t; block = "mne_source_space", inst = i)
         rr = g("mne_source_space_points")
@@ -54,6 +56,25 @@ function import_src(file_name::String)::NeuroAnalyzer.SOURCESPACE
         id = isnothing(id) ? -1 : Int64(first(id))
         cf = g("mne_coord_frame")
         push!(frames, isnothing(cf) ? :tkr : get(_FIFF_FRAMES, Int(first(cf)), :unknown))
+
+        # cortical patch statistics: normal of each source = normalized sum of the normals of
+        # the vertices of its patch (the vertices nearest to it), as use_cps of MNE-Python
+        nearest = g("mne_source_space_nearest")
+        pn = Float64.(n[used, :])
+        if !isnothing(nearest) && length(nearest) == npt
+            row = zeros(Int64, npt)
+            row[used] = 1:length(used)
+            acc = zeros(length(used), 3)
+            for (j, v) in enumerate(Int64.(vec(nearest)))
+                r = 0 <= v < npt ? row[v + 1] : 0
+                r > 0 && (acc[r, :] .+= n[j, :])
+            end
+            nrm = sqrt.(sum(abs2, acc; dims = 2))
+            ok = vec(nrm .> 0)
+            pn[ok, :] = acc[ok, :] ./ nrm[ok]
+            has_patch = true
+        end
+        push!(patch, pn)
 
         # triangles between the sources in use: vertex numbers of the full surface → sources
         ut = g("mne_source_space_use_triangles")
@@ -114,6 +135,8 @@ function import_src(file_name::String)::NeuroAnalyzer.SOURCESPACE
         :subject => isnothing(subj) ? "" : String(subj),
         :spaces => info,
     )
+    # patch normals (cortical patch statistics; normals for spaces without patch information)
+    has_patch && (header[:patch_normals] = reduce(vcat, patch))
     return NeuroAnalyzer.SOURCESPACE(
         reduce(vcat, pos),
         reduce(vcat, nn),

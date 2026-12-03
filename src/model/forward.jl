@@ -134,6 +134,8 @@ function _src_subset(src::NeuroAnalyzer.SOURCESPACE, keep::AbstractVector{Bool})
     header = copy(src.header)
     haskey(header, :spaces) && length(header[:spaces]) == length(src.spaces) &&
         (header[:spaces] = header[:spaces][used])
+    haskey(header, :patch_normals) && size(header[:patch_normals], 1) == length(keep) &&
+        (header[:patch_normals] = header[:patch_normals][keep, :])
     return NeuroAnalyzer.SOURCESPACE(
         src.pos[keep, :],
         src.normals[keep, :],
@@ -289,7 +291,7 @@ function forward(
         src.kind,
         src.triangles,
         :head,
-        src.header,
+        _src_header_rotated(src.header, mh[1:3, 1:3]),
         String[],
     )
     _info("Forward solution: $nmeg MEG + $neeg EEG channels, $n sources")
@@ -535,4 +537,13 @@ function _fwd_gain(model, pos_mri::AbstractMatrix{<:Real})::Matrix{Float64}
         gain[:, (3k - 2):(3k)] = gk
     end
     return gain
+end
+
+# header of a rotated source space: patch normals (cortical patch statistics) rotated as the
+# normals
+function _src_header_rotated(h::Dict{Symbol, Any}, R::AbstractMatrix{<:Real})::Dict{Symbol, Any}
+    haskey(h, :patch_normals) || return h
+    h2 = copy(h)
+    h2[:patch_normals] = h[:patch_normals] * permutedims(R)
+    return h2
 end

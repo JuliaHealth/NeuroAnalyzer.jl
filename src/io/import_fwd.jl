@@ -102,7 +102,7 @@ function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
             src.kind,
             src.triangles,
             frame,
-            src.header,
+            _src_header_rotated(src.header, R),
             src.history,
         )
     end

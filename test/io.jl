@@ -553,6 +553,27 @@ vstc = import_stc(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"), vsrc)
 @test_throws ArgumentError import_stc(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"), src)
 @test_throws ArgumentError import_stc(joinpath(tmp, "no_such_file.stc"), src)
 
+@info "Test: import_inv()"
+# MNE-Python inverse operators of the test forward solution (60 channels: 20 mag, 20 grad, 20 EEG;
+# SSP + EEG average reference; NEURO-testing-data/FORMATS/FIF/inverse, MNE 1.13)
+ref_inv = NeuroAnalyzer.JSON.parsefile(joinpath(testfiles_path, "mesh", "mne-test-inv-reference.json"))
+iop = import_inv(joinpath(testfiles_path, "mesh", "mne-test-loose-inv.fif"))
+@test iop.labels == String.(ref_inv["names"]) && count(==("eeg"), iop.channel_type) == 20
+@test iop.orientation === :free && iop.loose ≈ 0.2 && isnan(iop.depth) && iop.frame === :head
+@test size(iop.src.pos, 1) == 36 && size(iop.source_nn) == (108, 3) && length(iop.sing) == 58
+@test size(iop.whitener) == (58, 60) && size(iop.eigen_fields) == (58, 58) && size(iop.eigen_leads) == (108, 58)
+@test iop.sing[1:3] ≈ Float64.(ref_inv["inv"]["loose"]["sing"]) rtol = 1e-6
+@test sum(iop.source_cov) ≈ ref_inv["inv"]["loose"]["source_cov_sum"] rtol = 1e-6
+@test iop.header[:projs] == ["test-ssp", "Average EEG reference"] && rank(iop.header[:proj]) == 58
+@test repr(iop) == "INVERSE(60 channels, 36 sources, loose, head)"
+@test occursin("depth weighting: yes", repr(MIME("text/plain"), iop))
+iop = import_inv(joinpath(testfiles_path, "mesh", "mne-test-fixed-inv.fif"))
+@test iop.orientation === :fixed && iop.loose == 0 && size(iop.source_nn) == (36, 3) && length(iop.sing) == 36
+iop = import_inv(joinpath(testfiles_path, "mesh", "mne-test-nodepth-inv.fif"))
+@test iop.depth == 0 && isnothing(iop.header[:depth_prior])
+@test_throws ArgumentError import_inv(joinpath(testfiles_path, "mesh", "mne-test-60ch-cov.fif"))
+@test_throws ArgumentError import_inv(joinpath(tmp, "no_such_file.fif"))
+
 @info "Test: import_fwd()"
 # MEG + EEG forward solution of 36 sources (NEURO-testing-data/FORMATS/FIF/forward, reference values
 # from mne.read_forward_solution, MNE 1.13)

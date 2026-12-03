@@ -189,3 +189,23 @@ Base.show(io::IO, stc::NeuroAnalyzer.SOURCEESTIMATE) = print(
     "SOURCEESTIMATE($(size(stc.data, 1)) sources, $(length(stc.time)) time point$(_pl(stc.time)), " *
     "$(size(stc.data, 2) == 1 ? "scalar" : "vector"), $(stc.measure))",
 )
+
+function Base.show(io::IO, ::MIME"text/plain", inv::NeuroAnalyzer.INVERSE)
+    println(io, "NeuroAnalyzer INVERSE")
+    types = ["$(t) $(count(==(t), inv.channel_type))" for t in unique(inv.channel_type)]
+    println(io, "  channels: $(length(inv.labels)) ($(join(types, ", ")))")
+    ori = inv.orientation === :fixed ? "fixed" : inv.loose < 1 ? "loose ($(_show_r(inv.loose)))" : "free"
+    println(io, "  sources: $(size(inv.src.pos, 1)) ($(join(string.(inv.src.spaces), ", "))), $ori orientation")
+    dep = inv.depth == 0 ? "none" : isnan(inv.depth) ? "yes" : _show_r(inv.depth)
+    println(io, "  depth weighting: $dep")
+    println(io, "  rank: $(length(inv.sing))")
+    print(io, "  frame: $(inv.frame)")
+    haskey(inv.header, :file_name) && print(io, "\n  file: $(inv.header[:file_name])")
+    return nothing
+end
+
+Base.show(io::IO, inv::NeuroAnalyzer.INVERSE) = print(
+    io,
+    "INVERSE($(length(inv.labels)) channels, $(size(inv.src.pos, 1)) sources, " *
+    "$(inv.orientation === :fixed ? "fixed" : inv.loose < 1 ? "loose" : "free"), $(inv.frame))",
+)

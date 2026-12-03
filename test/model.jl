@@ -182,6 +182,59 @@ nc_w.header[:sss_rank] = 2
 @test_throws ArgumentError whitener(nc_w; rank = Dict("seeg" => 2))
 @test_throws ArgumentError whitener(nc_w; rank = Dict("eeg" => 5))
 
+@info "Test: inverse_operator(), apply_inverse()"
+# reference: make_inverse_operator() and apply_inverse() of MNE-Python 1.13 (λ = 1/9, nave = 10)
+# on the test forward solution, 60 channels (NEURO-testing-data/FORMATS/FIF/inverse); also
+# validated on the MNE sample data (oct-6 MEG + EEG, volume; MNE within 1e-14, dSPM within 3e-8)
+tm = testfiles_path
+ref_inv = NeuroAnalyzer.JSON.parsefile(joinpath(tm, "mesh", "mne-test-inv-reference.json"))
+ch_inv = String.(ref_inv["names"])
+fwd_inv = import_fwd(joinpath(tm, "mesh", "mne-test-meg-eeg-fwd.fif"))
+nc_inv = import_cov(joinpath(tm, "mesh", "mne-test-60ch-cov.fif"))
+P_inv = import_inv(joinpath(tm, "mesh", "mne-test-loose-inv.fif")).header[:proj]
+ty_inv = fwd_inv.channel_type[[findfirst(==(l), fwd_inv.labels) for l in ch_inv]]
+d_inv = permutedims(reduce(hcat, [Float64.(r) for r in ref_inv["data"]])) .* [Dict("eeg" => 1e6, "mag" => 1e15, "grad" => 1e13)[t] for t in ty_inv]
+t_inv = ref_inv["tmin"] .+ (0:4) ./ ref_inv["sfreq"]
+for (kind, kw) in (("loose", (loose = 0.2,)), ("free", (loose = 1.0,)), ("fixed", (fixed = true,)), ("nodepth", (loose = 0.2, depth = 0)))
+    r = ref_inv["inv"][kind]
+    for iop in (import_inv(joinpath(tm, "mesh", "mne-test-$kind-inv.fif")), inverse_operator(fwd_inv, nc_inv; ch = ch_inv, proj = P_inv, kw...))
+        @test iop.sing[1:3] ≈ Float64.(r["sing"]) rtol = 1e-5
+        @test sum(iop.source_cov) ≈ r["source_cov_sum"] rtol = 1e-5
+        for (key, v) in r["stc"]
+            m, o = split(key, "-")
+            stc = NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; method = Symbol(lowercase(m)), pick_ori = o == "None" ? nothing : Symbol(o), nave = 10)
+            o == "vector" || @test stc.data[11, 1, :] ≈ Float64.(v["src11"]) rtol = 1e-5
+            @test sum(abs, stc.data) ≈ v["abs_sum"] rtol = 1e-5
+        end
+    end
+end
+iop = inverse_operator(fwd_inv, nc_inv; ch = ch_inv, proj = P_inv)
+@test iop.orientation === :free && iop.loose == 0.2 && iop.depth == 0.8 && length(iop.sing) == 58
+@test iop.header[:noise_rank] == Dict("meg" => 39, "eeg" => 19)
+stc = NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; method = :mne)
+@test stc.measure === :amplitude && stc.units == "A·m" && size(stc.data) == (36, 1, 5)
+stc = NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; pick_ori = :vector)
+@test stc.measure === :dspm && size(stc.data) == (36, 3, 5)
+# dSPM scales with √nave, MNE does not depend on it
+@test NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; nave = 4).data ≈ 2 .* NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; nave = 1).data
+@test NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; method = :mne, nave = 4).data ≈ NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; method = :mne, nave = 1).data
+# NEURO object: channels by label; averaged data: nave = number of epochs
+obj_inv = create_object(; data_type = "meg")
+create_data!(obj_inv; data = cat(d_inv, zeros(60, 5, 10); dims = 3), fs = 1000, type = "mag")
+obj_inv.header.recording[:label] = ch_inv[[41:60; 1:40]]
+obj_inv.data = obj_inv.data[[41:60; 1:40], :, :]
+obj_inv.header.recording[:data_type] = "erf"
+stc = apply_inverse(iop, obj_inv)
+@test stc.data ≈ NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; nave = 10).data
+@test stc.time == obj_inv.epoch_time && stc.header[:nave] == 10 && length(stc.history) == 1
+@test apply_inverse(iop, obj_inv; ep = 2, method = :mne).data == zeros(36, 1, 5)
+@test_throws ArgumentError apply_inverse(iop, keep_channel(obj_inv; ch = ch_inv[1:30]))
+@test_throws ArgumentError NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; method = :eloreta)
+@test_throws ArgumentError NeuroAnalyzer._apply_inverse(iop, d_inv[1:10, :], t_inv)
+@test_throws ArgumentError NeuroAnalyzer._apply_inverse(import_inv(joinpath(tm, "mesh", "mne-test-fixed-inv.fif")), d_inv, t_inv; pick_ori = :normal)
+@test_throws ArgumentError inverse_operator(fwd_inv, nc_inv; ch = ["MEG 0111", "X"])
+@test_throws ArgumentError inverse_operator(fwd_inv, nc_inv; ch = ch_inv, loose = 1.5)
+
 @info "Test: dipole_fit()"
 # synthetic 64-channel cap on a 90 mm sphere centered at (0, 0, 10) mm
 rng = Random.Xoshiro(1)
