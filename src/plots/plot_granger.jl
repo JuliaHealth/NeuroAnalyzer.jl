@@ -109,14 +109,12 @@ function _plot_granger_matrix(
 
     # m[i, j] (from i, to j) is drawn at x = j, y = i
     hm = GLMakie.heatmap!(ax, 1:n, 1:n, m'; colormap = pal, nan_color = :white)
-    GLMakie.Colorbar(
+    _colorbar!(
         fig[1, 2],
         hm;
+        ax = ax,
         label = cb_title,
         labelsize = 16,
-        ticks = _cb_tickfun(),
-        height = GLMakie.lift(vp -> vp.widths[2], ax.scene.viewport),
-        tellheight = false,
     )
 
     # cell annotations: values and/or significance stars

@@ -572,7 +572,7 @@ function plot_erp_stack(
     end
 
     # add colorbar if requested
-    cb && Colorbar(fig[1, 2], hm; label = cb_title, labelsize = 16, ticks = _cb_tickfun())
+    cb && _colorbar!(fig[1, 2], hm; ax = ax, label = cb_title, labelsize = 16)
 
     return fig
 end
@@ -1181,17 +1181,18 @@ function _erp_topo_row!(
         GLMakie.image!(ax_t, rotr90(_figure_image(pl)))
         push!(axs, ax_t)
     end
-    GLMakie.Colorbar(
+    # (height: the head circle in the images of the maps)
+    _colorbar!(
         top[r, length(tm) + 1];
+        ax            = axs,
+        n             = 3,
         colormap      = pal,
         limits        = crange,
         label         = "[$units]",
         labelsize     = 10,
         ticklabelsize = 9,
-        ticks         = _cb_tickfun(; n = 3),
         height        = round(Int64, 0.8 * w),
         width         = 8,
-        tellheight    = false,
     )
 
     # lines from the bottom of each map to its time point at the top of the plot

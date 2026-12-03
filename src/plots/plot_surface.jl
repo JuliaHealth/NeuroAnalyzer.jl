@@ -112,7 +112,7 @@ function plot_surface(
             alpha = alpha,
             transparency = alpha < 1,
         )
-        cb && GLMakie.Colorbar(fig[1, 2], m; label = cb_title, labelsize = 16)
+        cb && _colorbar!(fig[1, 2], m; ax = ax, label = cb_title, labelsize = 16)
     end
 
     # dipole: position and moment

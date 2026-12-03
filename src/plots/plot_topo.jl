@@ -447,17 +447,15 @@ function plot_topo(
         # the colorbar is as high as the topomap (the plot area of the axis,
         # which is smaller than the layout cell because of aspect = 1); both
         # are centered vertically in the same layout row
-        GLMakie.Colorbar(
+        _colorbar!(
             fig[1, 2],
             hm;
+            ax = ax,
+            n = ps === :s ? 3 : 5,
             label = cb_title,
             labelsize = font_size - 4,
             ticklabelsize = font_size - 4,
-            # minimum, maximum and equally spaced values in between
-            ticks = _cb_tickfun(; n = ps === :s ? 3 : 5),
-            height = GLMakie.lift(vp -> vp.widths[2], ax.scene.viewport),
             width = ps === :l ? 20 : 10,
-            tellheight = false,
         )
         rowsize!(fig.layout, 1, ax.scene.viewport[].widths[2])
         colgap!(fig.layout, 10)

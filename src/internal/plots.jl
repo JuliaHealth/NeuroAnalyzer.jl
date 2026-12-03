@@ -307,6 +307,43 @@ Return a tick function for `GLMakie.Colorbar(...; ticks = _cb_tickfun())`: Makie
 """
 _cb_tickfun(; n::Int64 = 5)::Function = (vmin, vmax) -> _cb_ticks((vmin, vmax); n = n)
 
+"""
+    _colorbar!(pos, args...; ax, n, kwargs...)
+
+Draw a colorbar with the conventions of all NeuroAnalyzer colorbars (use it for every colorbar):
+
+- ticks at the minimum, the maximum and equally spaced values in between (`_cb_tickfun(; n)`), covering the actual color range
+- as high as the plot area of the axis `ax` (the largest of several axes, e.g. MRI slices), also when the axis has a fixed aspect ratio (topographical maps, slices) and is smaller than its layout cell; centered vertically in its layout row (`tellheight = false`); 3D axes (`Axis3`): as high as the layout cell (the cell may span several rows)
+
+# Arguments
+
+- `pos`: layout position (e.g. `fig[1, 2]`)
+- `args...`: plot object of the colors (e.g. a heatmap); none with `colormap` and `limits` in `kwargs`
+- `ax`: axis (or vector of axes) of the plot
+- `n::Int64=5`: number of ticks
+- `kwargs...`: other attributes of `GLMakie.Colorbar` (e.g. `label`, `labelsize`, `width`); they override the defaults (e.g. `height` of a colorbar next to images of topographical maps)
+
+# Returns
+
+- `GLMakie.Colorbar`
+"""
+function _colorbar!(pos, args...; ax, n::Int64 = 5, kwargs...)
+    axs = ax isa AbstractVector ? ax : [ax]
+    # 3D axes fill their layout cell (no aspect gap; a height linked to their viewport would
+    # feed back into the layout): the colorbar fills the cell as well
+    h = all(a -> a isa GLMakie.Axis, axs) ?
+        GLMakie.lift((vps...) -> maximum(vp.widths[2] for vp in vps), [a.scene.viewport for a in axs]...) :
+        GLMakie.Auto()
+    return GLMakie.Colorbar(
+        pos,
+        args...;
+        ticks = _cb_tickfun(; n = n),
+        height = h,
+        tellheight = false,
+        kwargs...,
+    )
+end
+
 # format x with exactly d decimals (no Printf dependency); -0.0 is shown as 0
 function _cb_label(x::Real, d::Int64)::String
     d == 0 && return string(round(Int64, x))

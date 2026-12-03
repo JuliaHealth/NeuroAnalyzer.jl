@@ -77,6 +77,7 @@ function plot_slices(
         ("axial", 1, 2, v[:, :, p[3]], "x [mm] (L → R)", "y [mm] (P → A)"),
     )
     hm = nothing
+    axs = GLMakie.Axis[]
     for (n, (vt, dx, dy, s, xl, yl)) in enumerate(views)
         ax = GLMakie.Axis(
             fig[1, n];
@@ -86,6 +87,7 @@ function plot_slices(
             aspect = DataAspect(),
             _AXIS_LOCK_KWARGS...,
         )
+        push!(axs, ax)
         _style_axis!(ax)
         # the diagonal of the reoriented affine is positive: mm increase with the index
         x = ax_mm[dx]
@@ -124,7 +126,7 @@ function plot_slices(
             )
         end
     end
-    cb && GLMakie.Colorbar(fig[1, 4], hm; labelsize = 16)
+    cb && _colorbar!(fig[1, 4], hm; ax = axs, labelsize = 16)
     title == "" || GLMakie.Label(fig[0, :], title; fontsize = 20)
 
     return fig

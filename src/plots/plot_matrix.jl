@@ -83,12 +83,12 @@ function plot_matrix(
     _style_axis!(ax)
 
     hm = GLMakie.heatmap!(m'; colormap = pal)
-    cb && GLMakie.Colorbar(
+    cb && _colorbar!(
         fig[1, 2],
         hm;
+        ax = ax,
         label = cb_title,
         labelsize = 16,
-        ticks = _cb_tickfun(),
     )
 
     return fig
@@ -223,12 +223,12 @@ function plot_heatmap(
     hm = GLMakie.heatmap!(x, y, m'; colormap = pal)
 
     # plot colorbar
-    cb && GLMakie.Colorbar(
+    cb && _colorbar!(
         fig[1, 2],
         hm;
+        ax = ax,
         label = cb_title,
         labelsize = 16,
-        ticks = _cb_tickfun(),
     )
 
     # apply thresholding

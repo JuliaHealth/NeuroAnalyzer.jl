@@ -723,7 +723,7 @@ function plot_study_stats(
     dy = length(y) > 1 ? (y[2] - y[1]) / 2 : 0.5
     GLMakie.limits!(ax, x[1] - dx, x[end] + dx, y[1] - dy, y[end] + dy)
 
-    GLMakie.Colorbar(fig[1, 2], hm; label = cb_title, ticks = _cb_tickfun(; n = 5))
+    _colorbar!(fig[1, 2], hm; ax = ax, label = cb_title)
 
     return fig
 end
@@ -967,6 +967,7 @@ function plot_study_topo(
     for (r, (name, v, crange, u)) in enumerate(rows)
         GLMakie.Label(fig[r, 1], name; fontsize = 12, rotation = 0, tellheight = false,
             halign = :right, justification = :right)
+        row_axs = GLMakie.Axis[]
         for w = 1:nw
             ok = findall(isfinite, @view v[:, w])
             ax = GLMakie.Axis(
@@ -981,6 +982,7 @@ function plot_study_topo(
                 backgroundcolor = :transparent,
                 _AXIS_LOCK_KWARGS...,
             )
+            push!(row_axs, ax)
             hidedecorations!(ax)
             hidespines!(ax)
             length(ok) >= 3 || continue
@@ -1008,17 +1010,18 @@ function plot_study_topo(
                 markersize = 8, color = :white, strokecolor = :black, strokewidth = 1.25,
             )
         end
-        GLMakie.Colorbar(
+        # (height: the head circle in the images of the maps)
+        _colorbar!(
             fig[r, nw + 2];
+            ax = row_axs,
+            n = 3,
             colormap = _palette(:bluesreds; mono = mono),
             limits = crange,
             label = u,
             labelsize = 10,
             ticklabelsize = 9,
-            ticks = _cb_tickfun(; n = 3),
             height = round(Int64, 0.8 * ms),
             width = 8,
-            tellheight = false,
         )
     end
     GLMakie.colgap!(fig.layout, 8)
@@ -1237,24 +1240,19 @@ function plot_study_tf(
         t[1] < 0 < t[end] &&
             GLMakie.vlines!(ax, 0; color = :black, linestyle = :dash, linewidth = 1)
         GLMakie.limits!(ax, _cell_lims(t)..., _cell_lims(f)...)
-        return hm
+        return hm, ax
     end
     hm = nothing
+    ax = nothing
     for (l, M) in enumerate(maps)
-        hm = _panel!(fig[1, l], M, "$(lv[l]) (n = $(length(subj[l])))", cr, pal, l == 1)
+        hm, ax = _panel!(fig[1, l], M, "$(lv[l]) (n = $(length(subj[l])))", cr, pal, l == 1)
     end
-    GLMakie.Colorbar(
-        fig[1, length(maps) + 1],
-        hm;
-        label = cb_lbl,
-        ticks = _cb_tickfun(; n = 5),
-    )
+    _colorbar!(fig[1, length(maps) + 1], hm; ax = ax, label = cb_lbl)
     if diff
-        hd = _panel!(fig[1, length(maps) + 2], dm, "$(lv[1]) − $(lv[2])", sym(dm),
+        hd, ax_d = _panel!(fig[1, length(maps) + 2], dm, "$(lv[1]) − $(lv[2])", sym(dm),
             _palette(:bluesreds; mono = mono), false)
-        GLMakie.Colorbar(fig[1, length(maps) + 3], hd;
-            label = db ? "Difference [dB]" : "Difference [$unit^2/Hz]",
-            ticks = _cb_tickfun(; n = 5))
+        _colorbar!(fig[1, length(maps) + 3], hd; ax = ax_d,
+            label = db ? "Difference [dB]" : "Difference [$unit^2/Hz]")
     end
     # (after the panels: spans all columns)
     isempty(tt) ||
@@ -1872,7 +1870,9 @@ function plot_study_overview(
                 color = c, font = v == 0 ? :bold : :regular)
         end
     end
-    GLMakie.Colorbar(fig[1, 2], hm; label = "Epochs", width = 12)
+    # whole numbers of epochs: number of ticks dividing the range
+    n_cb = something(findfirst(k -> isinteger(mx / (k - 1)), 5:-1:2), 4)
+    _colorbar!(fig[1, 2], hm; ax = ax1, n = (5:-1:2)[n_cb], label = "Epochs", width = 12)
 
     # bad channels
     ax2 = GLMakie.Axis(

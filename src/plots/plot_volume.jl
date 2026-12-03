@@ -288,8 +288,10 @@ function plot_volume(
         end
     end
     if cb && !labels
-        GLMakie.Colorbar(
+        # (slices: the cell spans both rows of the views)
+        _colorbar!(
             mode === :slices ? fig[1:2, 3] : fig[1, 2];
+            ax = ax,
             colormap = cmap,
             limits = clim,
             labelsize = 16,
