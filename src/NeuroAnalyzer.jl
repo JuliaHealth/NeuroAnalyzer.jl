@@ -699,6 +699,65 @@ mutable struct FORWARD
     end
 end
 
+# source estimate: activity of each source of a source space over time, the output of the
+# inverse methods (as SourceEstimate and VectorSourceEstimate of MNE-Python); scalar: 1
+# component per source (e.g. current along the normal, amplitude, dSPM, power), vector: 3
+# components per source (along x, y, z of the frame of the source space)
+const _STC_MEASURES = (:current, :amplitude, :dspm, :sloreta, :eloreta, :power, :unknown)
+mutable struct SOURCEESTIMATE
+    data::Array{Float64, 3}         # sources × components (1 or 3) × time points
+    src::SOURCESPACE                # sources (rows of data), in their frame
+    time::Vector{Float64}           # time points (s), e.g. epoch time (0: stimulus)
+    measure::Symbol                 # what the values are, one of _STC_MEASURES
+    units::String                   # units of the values, e.g. "nAm"; "" for unitless measures (dSPM, sLORETA)
+    header::Dict{Symbol, Any}       # inverse method, regularization, channels, file name, subject
+    history::Vector{String}
+    function SOURCEESTIMATE(
+        data::Array{Float64, 3},
+        src::SOURCESPACE,
+        time::Vector{Float64},
+        measure::Symbol,
+        units::String,
+        header::Dict{Symbol, Any},
+        history::Vector{String},
+    )
+        n = size(src.pos, 1)
+        size(data, 1) == n ||
+            throw(ArgumentError("data must have one row per source ($n sources)."))
+        size(data, 2) in (1, 3) ||
+            throw(ArgumentError("data must have 1 (scalar) or 3 (vector) components per source."))
+        size(data, 3) == length(time) ||
+            throw(ArgumentError("data must have one column per time point ($(length(time)) time points)."))
+        isempty(time) && throw(ArgumentError("time must not be empty."))
+        all(isfinite, time) || throw(ArgumentError("time must be finite."))
+        (length(time) == 1 || all(>(0), diff(time))) ||
+            throw(ArgumentError("time must be strictly increasing."))
+        all(isfinite, data) || throw(ArgumentError("data must be finite."))
+        measure in _STC_MEASURES || throw(ArgumentError("measure must be one of $(_STC_MEASURES)."))
+        return new(data, src, time, measure, units, header, history)
+    end
+end
+
+# source estimate from a matrix (sources × time points: scalar) or an array (sources × 3 ×
+# time points: vector)
+SOURCEESTIMATE(
+    data::AbstractArray{<:Real},
+    src::SOURCESPACE,
+    time::AbstractVector{<:Real};
+    measure::Symbol = :unknown,
+    units::AbstractString = "",
+) = SOURCEESTIMATE(
+    ndims(data) == 2 ? reshape(Array{Float64}(data), size(data, 1), 1, size(data, 2)) :
+    ndims(data) == 3 ? Array{Float64, 3}(data) :
+    throw(ArgumentError("data must be sources × time points or sources × 3 × time points.")),
+    src,
+    Vector{Float64}(time),
+    measure,
+    String(units),
+    Dict{Symbol, Any}(),
+    String[],
+)
+
 # ------------------------------------------------------------------------------
 
 # load NA functions
@@ -833,6 +892,7 @@ include("io/import_set.jl")
 include("io/import_snirf.jl")
 include("io/import_stl.jl")
 include("io/import_src.jl")
+include("io/import_stc.jl")
 include("io/import_surf.jl")
 include("io/export_mne.jl")
 include("io/export_misc.jl")
@@ -1084,6 +1144,7 @@ include("stim/ect.jl")
 include("stim/tes.jl")
 
 # modeling
+include("model/whitener.jl")
 include("model/dipole_fit.jl")
 include("model/forward.jl")
 include("model/efield.jl")

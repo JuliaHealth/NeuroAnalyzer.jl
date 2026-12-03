@@ -133,6 +133,54 @@ ce = noise_cov(e_nc; ch = ch_nc)
 @test cr.cov[1, 2] == ce.cov[1, 2]
 @test_throws ArgumentError noise_cov(e_nc; ch = ch_nc, method = :oas)
 @test_throws ArgumentError noise_cov(e_nc; ch = ch_nc, seg = (5, 6))
+@test c.header[:sss] == false
+
+@info "Test: whitener()"
+# validated against mne.cov.compute_whitener (MNE 1.13) on sample_audvis-cov.fif (364 channels,
+# 3 SSP projectors, EEG average reference): rank 360 (MEG 302, EEG 58), W'W within 5e-11
+rng_w = Random.Xoshiro(2)
+lab_w = ["E1", "E2", "E3", "E4", "M1", "M2", "G1", "G2", "G3"]
+typ_w = [fill("eeg", 4); fill("mag", 2); fill("grad", 3)]
+A_w = randn(rng_w, 9, 9)
+cov_w = A_w * A_w' + I
+nc_w = NeuroAnalyzer.NOISECOV(cov_w, lab_w, typ_w)
+blk = [1:4, 5:9]
+wt = whitener(nc_w)
+@test wt.rank == Dict("eeg" => 4, "meg" => 5) && size(wt.W) == (9, 9) && wt.labels == lab_w
+@test wt.group == [fill("eeg", 4); fill("meg", 5)]
+# whitened covariance: identity within the groups (covariance between groups ignored)
+for (g, b) in zip(("eeg", "meg"), blk)
+    local r = wt.group .== g
+    @test wt.W[r, b] * cov_w[b, b] * wt.W[r, b]' ≈ I
+    @test all(==(0), wt.W[r, setdiff(1:9, b)])
+end
+# magnetometers and gradiometers separately
+wt = whitener(nc_w; combine_meg = false)
+@test wt.rank == Dict("eeg" => 4, "mag" => 2, "grad" => 3)
+# average reference of the EEG: rank 3, whitened projected covariance = I
+wt = whitener(nc_w; avg_ref = true, ch = lab_w[1:4])
+P_w = I - ones(4, 4) ./ 4
+@test wt.rank == Dict("eeg" => 3) && size(wt.W) == (3, 4)
+@test wt.W * cov_w[1:4, 1:4] * wt.W' ≈ I(3) && maximum(abs, wt.W * ones(4)) < 1e-10
+# projector (e.g. SSP) of the MEG channels; channel order of ch
+u_w = normalize([1.0, 2, 0, 1, -1])
+P_m = I - u_w * u_w'
+ch_m = lab_w[[7, 5, 8, 6, 9]]
+wt = whitener(nc_w; ch = ch_m, proj = P_m)
+im_w = [findfirst(==(l), lab_w) for l in ch_m]
+@test wt.rank == Dict("meg" => 4) && wt.W * (P_m * cov_w[im_w, im_w] * P_m') * wt.W' ≈ I(4)
+@test maximum(abs, wt.W * u_w) < 1e-10
+# projector mixing mag and grad: whitened together even with combine_meg = false
+@test whitener(nc_w; ch = ch_m, proj = P_m, combine_meg = false).rank == Dict("meg" => 4)
+# given rank; Maxwell-filtered data: MEG rank at most the number of SSS components
+@test whitener(nc_w; rank = Dict("meg" => 3)).rank == Dict("eeg" => 4, "meg" => 3)
+nc_w.header[:sss] = true
+nc_w.header[:sss_rank] = 2
+@test whitener(nc_w; combine_meg = false).rank == Dict("eeg" => 4, "meg" => 2)
+@test_throws ArgumentError whitener(nc_w; ch = ["E1", "X1"])
+@test_throws ArgumentError whitener(nc_w; proj = I(3))
+@test_throws ArgumentError whitener(nc_w; rank = Dict("seeg" => 2))
+@test_throws ArgumentError whitener(nc_w; rank = Dict("eeg" => 5))
 
 @info "Test: dipole_fit()"
 # synthetic 64-channel cap on a 90 mm sphere centered at (0, 0, 10) mm

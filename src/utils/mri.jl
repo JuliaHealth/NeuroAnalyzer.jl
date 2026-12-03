@@ -170,3 +170,22 @@ end
 
 Base.show(io::IO, nc::NeuroAnalyzer.NOISECOV) =
     print(io, "NOISECOV($(length(nc.labels)) channels, $(nc.method), nfree = $(nc.nfree))")
+
+function Base.show(io::IO, ::MIME"text/plain", stc::NeuroAnalyzer.SOURCEESTIMATE)
+    println(io, "NeuroAnalyzer SOURCEESTIMATE")
+    kind = size(stc.data, 2) == 1 ? "scalar" : "vector (x, y, z)"
+    println(io, "  sources: $(size(stc.data, 1)) ($(join(string.(stc.src.spaces), ", "))), $kind")
+    t = stc.time
+    tr = length(t) == 1 ? "$(_show_r(t[1])) s" : "$(_show_r(t[1]))–$(_show_r(t[end])) s"
+    println(io, "  time point$(_pl(t)): $(length(t)) ($tr)")
+    println(io, "  measure: $(stc.measure)" * (isempty(stc.units) ? "" : " ($(stc.units))"))
+    print(io, "  frame: $(stc.src.frame)")
+    haskey(stc.header, :file_name) && print(io, "\n  file: $(stc.header[:file_name])")
+    return nothing
+end
+
+Base.show(io::IO, stc::NeuroAnalyzer.SOURCEESTIMATE) = print(
+    io,
+    "SOURCEESTIMATE($(size(stc.data, 1)) sources, $(length(stc.time)) time point$(_pl(stc.time)), " *
+    "$(size(stc.data, 2) == 1 ? "scalar" : "vector"), $(stc.measure))",
+)

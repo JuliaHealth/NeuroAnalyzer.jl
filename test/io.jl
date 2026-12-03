@@ -521,6 +521,38 @@ src = import_src(joinpath(testfiles_path, "mesh", "mne-test-vol-src.fif"))
 @test_throws ArgumentError import_src(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
 @test_throws ArgumentError import_src(joinpath(tmp, "no_such_file.fif"))
 
+@info "Test: import_stc()"
+# MNE-Python source estimates of the test source spaces (NEURO-testing-data/FORMATS/STC,
+# reference values from mne.read_source_estimate, MNE 1.13; vertex numbers 1-based)
+src = import_src(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
+# both hemispheres (the right one loaded with the left one); left: 12 of 18 sources
+stc = import_stc(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"), src; measure = :current, units = "A·m")
+@test size(stc.data) == (30, 1, 5) && stc.src.spaces == [:lh, :rh] && stc.src.space == [fill(1, 12); fill(2, 18)]
+@test stc.src.vertices[1:12] == [1, 2, 3, 5, 6, 8, 9, 11, 13, 14, 16, 18] && stc.src.vertices[13:end] == 1:18
+@test stc.time ≈ [-0.1, -0.09, -0.08, -0.07, -0.06] && stc.measure === :current && stc.units == "A·m"
+@test stc.data[1, 1, 1:2] ≈ [3.4558420014541014e-10, 8.216181623943442e-10]
+@test stc.data[end, 1, 1:2] ≈ [-4.20857015903664e-10, -2.285353711828364e-10]
+@test sum(stc.data) ≈ -1.2198071885904938e-08 rtol = 1e-6
+@test stc.src.pos[2, :] == src.pos[2, :] && stc.src.pos[4, :] == src.pos[5, :]
+@test all(t -> all(<=(12), t), eachrow(stc.src.triangles[1])) && size(stc.src.triangles[2]) == (32, 3)
+@test import_stc(joinpath(testfiles_path, "mesh", "mne-test-rh.stc"), src).data == stc.data
+@test length(stc.header[:files]) == 2 && stc.header[:file_type] == "STC"
+# w: first time point
+w = import_stc(joinpath(testfiles_path, "mesh", "mne-test-rh.w"), src)
+@test size(w.data) == (30, 1, 1) && w.time == [0.0] && w.data[:, 1, 1] ≈ stc.data[:, 1, 1]
+@test w.data[1:2, 1, 1] ≈ [3.4558420014541014e-10, 4.463745761906779e-10]
+# volume
+vsrc = import_src(joinpath(testfiles_path, "mesh", "mne-test-vol-src.fif"))
+vstc = import_stc(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"), vsrc)
+@test size(vstc.data) == (155, 1, 3) && vstc.src.vertices[1:3] == [202, 203, 204] && vstc.time ≈ [0.0, 0.005, 0.01]
+@test vstc.data[1, 1, :] ≈ [0.8333426117897034, -0.5904349684715271, -1.0560789108276367]
+@test sum(vstc.data) ≈ -12.593268394470215 rtol = 1e-6
+# a different source space, wrong file types
+@test_throws ArgumentError import_stc(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"), src)
+@test_throws ArgumentError import_stc(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"), vsrc)
+@test_throws ArgumentError import_stc(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"), src)
+@test_throws ArgumentError import_stc(joinpath(tmp, "no_such_file.stc"), src)
+
 @info "Test: import_fwd()"
 # MEG + EEG forward solution of 36 sources (NEURO-testing-data/FORMATS/FIF/forward, reference values
 # from mne.read_forward_solution, MNE 1.13)

@@ -22,7 +22,7 @@ The covariance is in the units of the channels (μV², fT², (fT/cm)²); channel
 
 # Returns
 
-- `NeuroAnalyzer.NOISECOV`: covariance (units of the channels), degrees of freedom (number of samples - 1), method, shrinkage, regularization
+- `NeuroAnalyzer.NOISECOV`: covariance (units of the channels), degrees of freedom (number of samples - 1), method, shrinkage, regularization; `header[:sss]`: the data were Maxwell-filtered (`maxwell_filter()`), `header[:sss_rank]`: number of SSS components (used by `whitener()`)
 """
 function noise_cov(
     obj::NeuroAnalyzer.NEURO;
@@ -76,6 +76,12 @@ function noise_cov(
             end
         end
     end
+    # Maxwell filtering (whitener(): MEG channels whitened together, rank of SSS)
+    rec = obj.header.recording
+    header = Dict{Symbol, Any}(:n_samples => n, :seg => seg, :sss => get(rec, :sss, false))
+    if header[:sss] && haskey(rec, :sss_info) && haskey(rec[:sss_info], :rank)
+        header[:sss_rank] = rec[:sss_info][:rank]
+    end
     _info("Noise covariance ($method): $(length(ch)) channels, $n samples" * (method === :ledoit_wolf ? ", shrinkage $(round(shrinkage; digits = 4))" : ""))
     return NeuroAnalyzer.NOISECOV(
         c,
@@ -86,7 +92,7 @@ function noise_cov(
         method,
         shrinkage,
         Float64(reg),
-        Dict{Symbol, Any}(:n_samples => n, :seg => seg),
+        header,
         ["noise_cov(OBJ; method = :$method, reg = $reg, seg = $seg)"],
     )
 end

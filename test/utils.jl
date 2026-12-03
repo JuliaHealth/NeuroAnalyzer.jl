@@ -929,6 +929,25 @@ fwd = NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src,
 @test_throws ArgumentError NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :head, Dict{Symbol, Any}(), String[])
 @test_throws ArgumentError NeuroAnalyzer.FORWARD(fill(NaN, 3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
 
+@info "Test: SOURCEESTIMATE structure"
+# scalar (sources × time points) and vector (sources × 3 × time points)
+t_stc = [-0.1, 0.0, 0.1, 0.2]
+stc = NeuroAnalyzer.SOURCEESTIMATE(rand(6, 4), src, t_stc; measure = :current, units = "nAm")
+@test size(stc.data) == (6, 1, 4) && stc.time == t_stc && stc.units == "nAm"
+@test repr(stc) == "SOURCEESTIMATE(6 sources, 4 time points, scalar, current)"
+@test occursin("time points: 4 (-0.1–0.2 s)", repr(MIME("text/plain"), stc))
+@test occursin("measure: current (nAm)", repr(MIME("text/plain"), stc))
+stc = NeuroAnalyzer.SOURCEESTIMATE(rand(6, 3, 1), src, [0.1])
+@test repr(stc) == "SOURCEESTIMATE(6 sources, 1 time point, vector, unknown)"
+@test occursin("vector (x, y, z)", repr(MIME("text/plain"), stc))
+@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(5, 4), src, t_stc)
+@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(6, 2, 4), src, t_stc)
+@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(6, 3), src, t_stc)
+@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(6, 4), src, [0.0, 0.1, 0.1, 0.2])
+@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(fill(NaN, 6, 4), src, t_stc)
+@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(6, 4), src, t_stc; measure = :lcmv)
+@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(6), src, [0.0])
+
 @info "Test: coregister(), coreg_error()"
 # synthetic digitization with a known head → MRI transform: points on the scalp of the sample
 # subject (upper part) and the MRI landmarks, moved to a "head" frame

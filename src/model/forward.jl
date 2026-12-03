@@ -110,8 +110,18 @@ function _src_inside(
     all(keep) && return src
     any(keep) || throw(ArgumentError("No sources inside the inner skull."))
     _info("$(count(!, keep)) sources outside the inner skull or closer than $mindist mm omitted")
+    return _src_subset(src, keep)
+end
+
+# sources of `src` with `keep` (in the order of `src`): triangles renumbered, triangles with
+# omitted sources dropped, spaces without sources dropped
+function _src_subset(src::NeuroAnalyzer.SOURCESPACE, keep::AbstractVector{Bool})::NeuroAnalyzer.SOURCESPACE
+    length(keep) == size(src.pos, 1) || throw(ArgumentError("keep must have one value per source."))
+    any(keep) || throw(ArgumentError("No sources selected."))
+    all(keep) && return src
+    used = [k for k in eachindex(src.spaces) if any(keep[src.space .== k])]
     tris = Matrix{Int64}[]
-    for k in eachindex(src.spaces)
+    for k in used
         sk = findall(==(k), src.space)
         remap = zeros(Int64, length(sk))
         remap[keep[sk]] = 1:count(keep[sk])
@@ -119,16 +129,21 @@ function _src_inside(
         t2 = isempty(t) ? t : remap[t]
         push!(tris, isempty(t2) ? t2 : t2[vec(all(!=(0), t2; dims = 2)), :])
     end
+    newspace = zeros(Int64, length(src.spaces))
+    newspace[used] = 1:length(used)
+    header = copy(src.header)
+    haskey(header, :spaces) && length(header[:spaces]) == length(src.spaces) &&
+        (header[:spaces] = header[:spaces][used])
     return NeuroAnalyzer.SOURCESPACE(
         src.pos[keep, :],
         src.normals[keep, :],
-        src.space[keep],
+        newspace[src.space[keep]],
         src.vertices[keep],
-        src.spaces,
-        src.kind,
+        src.spaces[used],
+        src.kind[used],
         tris,
         src.frame,
-        src.header,
+        header,
         copy(src.history),
     )
 end
