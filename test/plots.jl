@@ -387,31 +387,51 @@ p = plot_polar(s; m = (1, 1))
 p = plot_locs(e10; weights = rand(19), ch = "eeg", gui = false)
 @test p isa GLMakie.Figure
 
-@info "Test: plot_dipole2d()"
-d = NeuroAnalyzer.DIPOLE((0, 0, 0), (1, 1, 1))
-p = plot_dipole2d(d)
+@info "Test: plot_dipole()"
+# moving dipole in the head frame (mm, nAm): 3 time points, GOF per position
+dm = NeuroAnalyzer.DIPOLE([0.0 10 50; 0 20 50; 0 30 50], [10.0 0 0; 0 10 0; 0 0 20],
+    [0.5, 0.9, 0.7], zeros(3), 80.0, :head, Dict{Symbol, Any}())
+dp = NeuroAnalyzer._dipole_points(dm, 0, :head)
+@test dp.pos == dm.pos && dp.q == permutedims(dm.q) && dp.gof == dm.gof
+dp = NeuroAnalyzer._dipole_points(dm, 2, :head)
+@test dp.pos == dm.pos[2:2, :] && dp.q == [0.0 10 0] && dp.gof == [0.9]
+# fixed dipole: one position; t = 0: the moment of the largest magnitude
+df = NeuroAnalyzer.DIPOLE([5.0 0 40], [1.0 0 3; 0 2 0; 0 0 0], [0.8], zeros(3), 80.0,
+    :head, Dict{Symbol, Any}())
+dp = NeuroAnalyzer._dipole_points(df, 0, :head)
+@test dp.pos == df.pos && dp.q == [3.0 0 0] && dp.gof == [0.8]
+@test NeuroAnalyzer._dipole_points(df, 2, :head).pos == df.pos
+# head → other frame: transform, or landmarks of the anatomy
+T_d = [1.0 0 0 1; 0 1 0 2; 0 0 1 3; 0 0 0 1]
+dp = NeuroAnalyzer._dipole_points(dm, 1, :tkr; trans = T_d)
+@test dp.pos == [1.0 12 53] && dp.q == [10.0 0 0]
+lm_d = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
+dp = NeuroAnalyzer._dipole_points(dm, 1, :tkr; landmarks = lm_d)
+@test dp.pos ≈ NeuroAnalyzer._apply_transform(inv(head_frame(lm_d)), dm.pos[1:1, :])
+@test_throws ArgumentError NeuroAnalyzer._dipole_points(dm, 4, :head)
+@test_throws ArgumentError NeuroAnalyzer._dipole_points(dm, 1, :tkr)
+@test_throws ArgumentError NeuroAnalyzer._dipole_points(dm, 1, :tkr; trans = T_d, landmarks = lm_d)
+# arrows: 20 mm for the largest moment
+@test NeuroAnalyzer._dipole_arrows([3.0 4 0; 0 0 1], 20) ≈ [12.0 16 0; 0 0 4]
+# spherical model (unit sphere) → head frame of the template, as the locations of plot_locs3d()
+du = NeuroAnalyzer.DIPOLE((0, 0, 0.5), (1, 0, 0))
+dh = NeuroAnalyzer._dipole_head(du)
+@test dh.frame === :head && NeuroAnalyzer._locs3d_sphere(dh.pos) ≈ [0 0 0.5]
+@test NeuroAnalyzer._dipole_head(dm) === dm
+# ICBM152 template: MRI, cortex and scalp in the head frame of the landmarks
+tpl = NeuroAnalyzer._dipole_template()
+@test tpl.mri.frame === :head && tpl.brain.frame === :head && tpl.head.frame === :head
+p = plot_dipole(du; gui = false)
 @test p isa GLMakie.Figure
-# moving dipole (mm, nAm) in the head frame of the sample subject: all time points; on the MRI
-bem_s = import_bem(joinpath(testfiles_path, "mesh", "sample-320-320-320-bem-sol.fif"))
-T_s = import_trans(joinpath(testfiles_path, "mesh", "sample_audvis_raw-trans.fif"))
-dm = NeuroAnalyzer.DIPOLE([10.0 -20 70; 0 -10 60], [20.0 15; -10 -5; 15 20], [0.95, 0.8], [0.0, 0, 40], 90.0, :head, Dict{Symbol, Any}())
-@test plot_dipole2d(dm; t = 0) isa GLMakie.Figure
-@test_throws ArgumentError plot_dipole2d(dm; t = 3)
-mri_d = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-qform.nii.gz"))
-dr = NeuroAnalyzer.DIPOLE([0.0 0 0], reshape([10.0, 0, 0], 3, 1), [0.9], [0.0, 0, 0], 90.0, mri_d.frame, Dict{Symbol, Any}())
-@test plot_dipole2d(dr; mri = mri_d) isa GLMakie.Figure
-@test_throws ArgumentError plot_dipole2d(dm; mri = mri_d)
-
-@info "Test: plot_dipole3d()"
-d = NeuroAnalyzer.DIPOLE((0, 0, 1), (1, 1, 1))
-p = plot_dipole3d(d; gui = false)
+p = plot_dipole(dm; t = 0, alpha = 0.0, title = "moving", gui = false)
 @test p isa GLMakie.Figure
-@test plot_dipole3d(dm; t = 0, gui = false) isa GLMakie.Figure
-@test plot_dipole3d(dm; surfaces = bem_s.surfaces, head_mri = T_s, gui = false) isa GLMakie.Figure
-@test_throws ArgumentError plot_dipole3d(dm; surfaces = bem_s.surfaces, gui = false)
-@test plot_dipole3d(dr; mri = mri_d, gui = false) isa GLMakie.Figure
-@test_throws ArgumentError plot_dipole3d(dm; mri = mri_d, gui = false)
-@test_throws ArgumentError plot_dipole3d(dm; mri = mri_d, surfaces = bem_s.surfaces, gui = false)
+p = plot_dipole(df; type = :slices)
+@test p isa GLMakie.Figure
+@test_throws ArgumentError plot_dipole(du; type = :xyz, gui = false)
+@test_throws ArgumentError plot_dipole(du; t = 2, gui = false)
+d_tkr = NeuroAnalyzer.DIPOLE([0.0 0 50], [1.0; 0; 0;;], [0.9], zeros(3), 80.0, :tkr,
+    Dict{Symbol, Any}())
+@test_throws ArgumentError plot_dipole(d_tkr; gui = false)
 
 @info "Test: plot_slices()"
 # qform with rotation and qfac = -1, 3 volumes
@@ -430,6 +450,13 @@ p = plot_slices(mri; pos = [1000, 0, 0], crosshair = false, clim = (0, 100))
 @test_throws ArgumentError plot_slices(mri; volume = 4)
 @test_throws ArgumentError plot_slices(mri; pos = [0, 0])
 @test_throws ArgumentError plot_slices(mri; clim = (1, 0))
+# dipole: slices through its position (frame of the volume: transform)
+mri_d = NeuroAnalyzer.MRI(rand(20, 20, 20); affine = [2.0 0 0 -20; 0 2 0 -20; 0 0 2 -20; 0 0 0 1],
+    frame = :tkr)
+p = plot_slices(mri_d; dipole = dm, t = 0, trans = T_d)
+@test p isa GLMakie.Figure
+@test plot_slices(mri_d; dipole = df, trans = T_d, pos = [0, 0, 0]) isa GLMakie.Figure
+@test_throws ArgumentError plot_slices(mri_d; dipole = dm)
 
 @info "Test: plot_surface()"
 # inner skull mask (binary) → closed surface
@@ -445,6 +472,12 @@ p = plot_surface(srf; values = :vec, component = 3, clim = (-50, 50), alpha = 0.
 @test_throws ArgumentError plot_surface(srf; values = :nope, gui = false)
 @test_throws ArgumentError plot_surface(srf; values = :vec, component = 4, gui = false)
 @test_throws ArgumentError plot_surface(srf; alpha = 2.0, gui = false)
+# dipole: with the surface (frame of the surface: transform, or the same frame)
+srf_d = NeuroAnalyzer.SURFACE(srf.vertices, srf.faces; frame = :head)
+@test plot_surface(srf_d; dipole = dm, t = 0, alpha = 0.4, gui = false) isa GLMakie.Figure
+srf_d.frame = :tkr
+@test plot_surface(srf_d; dipole = df, trans = T_d, gui = false) isa GLMakie.Figure
+@test_throws ArgumentError plot_surface(srf_d; dipole = df, gui = false)
 
 @info "Test: plot_volume()"
 # oblique 4D volume; synthetic segmentation (two labelled boxes) and mask on one grid

@@ -10,13 +10,17 @@ The volume is shown in the closest RAS orientation: the voxel axes are permuted 
 # Arguments
 
 - `mri::NeuroAnalyzer.MRI`: MRI volume(s)
-- `pos::AbstractVector{<:Real}=[0, 0, 0]`: point (x, y, z in mm, in the frame of the volume) the slices pass through; if it is outside the volume, the centre of the volume is used
+- `pos::Union{Nothing, AbstractVector{<:Real}}=nothing`: point (x, y, z in mm, in the frame of the volume) the slices pass through; if it is outside the volume, the centre of the volume is used; `nothing`: the position of `dipole` (the first one with `t = 0`), otherwise `[0, 0, 0]`
 - `volume::Int64=1`: volume to plot
 - `cmap::Symbol=:grays`: color map
 - `clim::Union{Nothing, Tuple{Real, Real}}=nothing`: intensity limits; `nothing`: minimum and maximum of the volume
 - `crosshair::Bool=true`: mark `pos` in each slice
 - `cb::Bool=false`: show colorbar
 - `title::String=""`: plot title
+- `dipole::Union{Nothing, NeuroAnalyzer.DIPOLE}=nothing`: dipole (`dipole_fit()`) drawn in the slices: position (dot) and moment projected onto the slice (arrow, 20 mm for the largest moment)
+- `t::Int64=1`: time point of `dipole` (column of the moments; row of the positions of a moving dipole); 0: all time points (moving dipole: all positions, colored by the goodness of fit)
+- `trans::Union{Nothing, AbstractMatrix{<:Real}}=nothing`: 4×4 transform (mm) from the frame of `dipole` to the frame of the volume, e.g. the head → MRI transform of the coregistration (`coregister()`, `import_trans()`)
+- `landmarks::Union{Nothing, DataFrame}=nothing`: anatomical landmarks of the volume (`import_landmarks()`, in the frame of the volume), instead of `trans`: the head frame of the dipole is the head frame of these landmarks (`inv(head_frame(landmarks))`); without `trans` and `landmarks`, the dipole must be in the frame of the volume
 
 # Returns
 
@@ -24,15 +28,25 @@ The volume is shown in the closest RAS orientation: the voxel axes are permuted 
 """
 function plot_slices(
     mri::NeuroAnalyzer.MRI;
-    pos::AbstractVector{<:Real} = [0, 0, 0],
+    pos::Union{Nothing, AbstractVector{<:Real}} = nothing,
     volume::Int64 = 1,
     cmap::Symbol = :grays,
     clim::Union{Nothing, Tuple{Real, Real}} = nothing,
     crosshair::Bool = true,
     cb::Bool = false,
     title::String = "",
+    dipole::Union{Nothing, NeuroAnalyzer.DIPOLE} = nothing,
+    t::Int64 = 1,
+    trans::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
+    landmarks::Union{Nothing, DataFrame} = nothing,
 )::GLMakie.Figure
     # validate
+    dp = isnothing(dipole) ? nothing :
+        _dipole_points(dipole, t, mri.frame; trans = trans, landmarks = landmarks)
+    if isnothing(pos)
+        pos = isnothing(dp) ? [0, 0, 0] :
+            dp.pos[length(dp.gof) == size(dp.pos, 1) ? argmax(dp.gof) : 1, :]
+    end
     length(pos) == 3 || throw(ArgumentError("pos must have 3 coordinates (x, y, z)."))
     1 <= volume <= size(mri.data, 4) ||
         throw(ArgumentError("volume must be in [1, $(size(mri.data, 4))]."))
@@ -80,6 +94,34 @@ function plot_slices(
         if crosshair
             GLMakie.vlines!(ax, x[p[dx]]; color = (:red, 0.6), linewidth = 1)
             GLMakie.hlines!(ax, y[p[dy]]; color = (:red, 0.6), linewidth = 1)
+        end
+        # dipole: position and moment in the plane of the slice
+        if !isnothing(dp)
+            n_d = size(dp.pos, 1)
+            col = _dipole_colors(n_d, dp.gof)
+            arr = _dipole_arrows(dp.q, 20)
+            GLMakie.arrows2d!(
+                ax,
+                GLMakie.Point2f.(dp.pos[:, dx], dp.pos[:, dy]),
+                GLMakie.Vec2f.(arr[:, dx], arr[:, dy]);
+                color = col,
+                colormap = :viridis,
+                colorrange = (0, 1),
+                shaftwidth = 2,
+                tipwidth = 8,
+                tiplength = 8,
+            )
+            GLMakie.scatter!(
+                ax,
+                dp.pos[:, dx],
+                dp.pos[:, dy];
+                color = col,
+                colormap = :viridis,
+                colorrange = (0, 1),
+                markersize = 10,
+                strokewidth = 1,
+                strokecolor = :white,
+            )
         end
     end
     cb && GLMakie.Colorbar(fig[1, 4], hm; labelsize = 16)
