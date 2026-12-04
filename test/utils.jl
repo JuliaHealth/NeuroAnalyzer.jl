@@ -1191,6 +1191,60 @@ hm = merge_surfaces(lh_i, rh_i)
 @test maximum(hm.vertices[hm.header[:vertices][1], 1]) <= 0 <=
       minimum(hm.vertices[hm.header[:vertices][2], 1])
 
+@info "Test: stc_surface()"
+# MNE-Python test source estimate (NEURO-testing-data); full surfaces: all sources of the test
+# source space with their triangles (left: 12 of 18 vertices with values, right: all 18)
+src_t = import_src(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
+stc_t = import_stc(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"), src_t; measure = :current, units = "A·m")
+srf_t = [NeuroAnalyzer.SURFACE(src_t.pos[src_t.space .== h, :], src_t.triangles[h]; frame = src_t.frame) for h in 1:2]
+lh_s = findall(==(1), stc_t.src.space)
+v_lh = stc_t.src.vertices[lh_s]
+# 0 steps: values at the sources only
+s0 = stc_surface(stc_t, srf_t[1]; space = :lh, smooth = 0)
+@test s0.values[:stc][v_lh, 1] == stc_t.data[lh_s, 1, 1]
+@test all(iszero, s0.values[:stc][setdiff(1:18, v_lh), 1])
+@test s0.header[:stc][:space] === :lh && s0.header[:stc][:time] ≈ -0.1
+@test s0.history[end] == "stc_surface(STC, SURFACE; space=:lh, t=1, smooth=0, name=:stc)"
+@test !haskey(srf_t[1].values, :stc)
+# 1 step: mean of the neighbors with values (the vertex included), as MNE-Python
+s1 = stc_surface(stc_t, srf_t[1]; space = :lh, smooth = 1, t = 2)
+x = zeros(18); has = falses(18)
+x[v_lh] = stc_t.data[lh_s, 1, 2]; has[v_lh] .= true
+nb = [Set{Int}([i]) for i in 1:18]
+for f in eachrow(srf_t[1].faces), a in f, b in f
+    push!(nb[a], b)
+end
+for i in 1:18
+    n = [j for j in nb[i] if has[j]]
+    @test s1.values[:stc][i, 1] ≈ (isempty(n) ? 0.0 : sum(x[n]) / length(n))
+end
+# nearest source: sources keep their values, all vertices get the value of a source
+sn = stc_surface(stc_t, srf_t[1]; space = :lh, smooth = :nearest)
+@test sn.values[:stc][v_lh, 1] == stc_t.data[lh_s, 1, 1]
+@test all(in(stc_t.data[lh_s, 1, 1]), sn.values[:stc][:, 1])
+# right hemisphere: all vertices are sources, smoothing keeps them
+@test stc_surface(stc_t, srf_t[2]; space = :rh, smooth = :nearest).values[:stc][:, 1] ≈
+      stc_t.data[stc_t.src.space .== 2, 1, 1]
+# both hemispheres; the space from the hemisphere of the surface
+ss = stc_surface(stc_t, srf_t; t = 3, name = :x)
+@test length(ss) == 2 && [s.header[:stc][:space] for s in ss] == [:lh, :rh] && size(ss[2].values[:x]) == (18, 1)
+srf_h = deepcopy(srf_t[2]); srf_h.header[:hemisphere] = "rh"
+@test stc_surface(stc_t, srf_h; smooth = 0).values[:stc][:, 1] == stc_t.data[stc_t.src.space .== 2, 1, 1]
+# vector source estimate: components smoothed separately
+stc_v = NeuroAnalyzer.SOURCEESTIMATE(cat(stc_t.data, 2 .* stc_t.data, -stc_t.data; dims = 2), stc_t.src, stc_t.time)
+sv = stc_surface(stc_v, srf_t[1]; space = :lh, smooth = 2)
+@test size(sv.values[:stc]) == (18, 3) && sv.values[:stc][:, 2] ≈ 2 .* sv.values[:stc][:, 1]
+@test_throws ArgumentError stc_surface(stc_t, srf_t[1])                          # space not known
+@test_throws ArgumentError stc_surface(stc_t, srf_t[1]; space = :vol)
+@test_throws ArgumentError stc_surface(stc_t, srf_t[1]; space = :lh, t = 6)
+@test_throws ArgumentError stc_surface(stc_t, srf_t[1]; space = :lh, smooth = -1)
+@test_throws ArgumentError stc_surface(stc_t, srf_t[1]; space = :lh, smooth = :linear)
+@test_throws ArgumentError stc_surface(stc_t, srf_t[1:1])                        # one surface per space
+@test_throws ArgumentError stc_surface(stc_t, NeuroAnalyzer.SURFACE(srf_t[1].vertices[1:4, :], [1 2 3; 1 3 4; 1 4 2; 2 4 3]); space = :lh)
+vsrc_t = import_src(joinpath(testfiles_path, "mesh", "mne-test-vol-src.fif"))
+vstc_t = import_stc(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"), vsrc_t)
+@test_throws ArgumentError stc_surface(vstc_t, srf_t[1])                         # no cortical space
+
 @info "Test: scalp_surface()"
 # synthetic head: ellipsoid (semi-axes 30, 25, 20 voxels) with a dark cavity inside and a
 # separate small bright blob; 1.5 mm voxels, x axis flipped (affine determinant < 0)

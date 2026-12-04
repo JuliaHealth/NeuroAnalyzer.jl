@@ -553,6 +553,35 @@ vstc = import_stc(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"), vsrc)
 @test_throws ArgumentError import_stc(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"), src)
 @test_throws ArgumentError import_stc(joinpath(tmp, "no_such_file.stc"), src)
 
+@info "Test: export_stc()"
+# the files of MNE-Python are written again byte by byte
+d_stc = mktempdir()
+f_stc = export_stc(joinpath(d_stc, "x-lh.stc"), stc; overwrite = true)
+@test f_stc == joinpath.(d_stc, ["x-lh.stc", "x-rh.stc"])
+@test read(f_stc[1]) == read(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"))
+@test read(f_stc[2]) == read(joinpath(testfiles_path, "mesh", "mne-test-rh.stc"))
+stc2 = import_stc(f_stc[1], src)
+@test stc2.data ≈ stc.data rtol = 1e-6
+@test stc2.time ≈ stc.time && stc2.src.vertices == stc.src.vertices
+f_w = export_stc(joinpath(d_stc, "x.w"), w)
+@test read(f_w[1]) == read(joinpath(testfiles_path, "mesh", "mne-test-lh.w"))
+@test read(f_w[2]) == read(joinpath(testfiles_path, "mesh", "mne-test-rh.w"))
+f_v = export_stc(joinpath(d_stc, "v.stc"), vstc)
+@test f_v == [joinpath(d_stc, "v-vl.stc")] && read(f_v[1]) == read(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"))
+# one hemisphere: the other one is saved without vertices
+stc_lh = NeuroAnalyzer.SOURCEESTIMATE(stc.data[stc.src.space .== 1, :, :], NeuroAnalyzer._src_subset(stc.src, stc.src.space .== 1), stc.time)
+f_lh = export_stc(joinpath(d_stc, "lh_only.stc"), stc_lh)
+@test filesize(f_lh[2]) == 16
+@test import_stc(f_lh[1], src).data ≈ stc_lh.data rtol = 1e-6
+@test_throws ArgumentError export_stc(joinpath(d_stc, "x-lh.stc"), stc)            # exists
+@test_throws ArgumentError export_stc(joinpath(d_stc, "x.txt"), stc)
+@test_throws ArgumentError export_stc(joinpath(d_stc, "y.w"), stc)                 # 5 time points
+@test_throws ArgumentError export_stc(joinpath(d_stc, "y.w"), vstc)
+stc_v = NeuroAnalyzer.SOURCEESTIMATE(repeat(stc.data; inner = (1, 3, 1)), stc.src, stc.time)
+@test_throws ArgumentError export_stc(joinpath(d_stc, "y.stc"), stc_v)             # vector
+stc_u = NeuroAnalyzer.SOURCEESTIMATE(stc.data[:, 1, 1:3], stc.src, [0.0, 0.01, 0.03])
+@test_throws ArgumentError export_stc(joinpath(d_stc, "y.stc"), stc_u)             # uneven time
+
 @info "Test: import_inv()"
 # MNE-Python inverse operators of the test forward solution (60 channels: 20 mag, 20 grad, 20 EEG;
 # SSP + EEG average reference; NEURO-testing-data/FORMATS/FIF/inverse, MNE 1.13)

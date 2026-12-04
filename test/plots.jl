@@ -433,6 +433,21 @@ d_tkr = NeuroAnalyzer.DIPOLE([0.0 0 50], [1.0; 0; 0;;], [0.9], zeros(3), 80.0, :
     Dict{Symbol, Any}())
 @test_throws ArgumentError plot_dipole(d_tkr; gui = false)
 
+@info "Test: plot_stc()"
+src_p = import_src(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
+stc_p = import_stc(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"), src_p; measure = :current, units = "A·m")
+srf_p = [NeuroAnalyzer.SURFACE(src_p.pos[src_p.space .== h, :], src_p.triangles[h]; frame = src_p.frame) for h in 1:2]
+@test plot_stc(stc_p, srf_p; t = 2, gui = false) isa GLMakie.Figure
+srf_ph = deepcopy(srf_p[1]); srf_ph.header[:hemisphere] = "lh"
+@test plot_stc(stc_p, srf_ph; smooth = :nearest, cmap = :viridis, clim = (-1e-9, 1e-9), gui = false) isa GLMakie.Figure
+stc_pv = NeuroAnalyzer.SOURCEESTIMATE(repeat(stc_p.data; inner = (1, 3, 1)), stc_p.src, stc_p.time)
+@test plot_stc(stc_pv, srf_p; component = 0, gui = false) isa GLMakie.Figure
+@test plot_stc(stc_pv, srf_p; component = 2, gui = false) isa GLMakie.Figure
+@test NeuroAnalyzer._stc_label(stc_p) == "current [A·m]"
+@test NeuroAnalyzer._stc_label(stc_p; units = false) == "current"
+@test_throws ArgumentError plot_stc(stc_p, srf_p; component = 2, gui = false)
+@test_throws ArgumentError plot_stc(stc_pv, srf_p; component = 4, gui = false)
+
 @info "Test: plot_slices()"
 # qform with rotation and qfac = -1, 3 volumes
 mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-qform.nii.gz"))
