@@ -226,15 +226,20 @@ Orientations of free and loose inverse operators (`pick_ori`):
 - `method::Symbol=:dspm`: `:mne`, `:dspm`, `:sloreta` or `:eloreta`
 - `λ::Real=1/9`: regularization (`1 / SNR²`)
 - `pick_ori::Union{Nothing, Symbol}=nothing`: `nothing`, `:normal` or `:vector`
-- `ep::Int64=1`: epoch
-- `nave::Union{Nothing, Int64}=nothing`: number of averaged epochs; `nothing`: `nepochs(obj) - 1` for averaged data (`average_epochs()`, epoch 1), otherwise 1
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=1`: epoch, several epochs (e.g. `2:nepochs(obj)`) or `:all`; continuous data: 1
+- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time window (s, of the epoch time `obj.epoch_time`), e.g. a part of a continuous recording; `nothing`: whole epochs
+- `nave::Union{Nothing, Int64}=nothing`: number of averaged epochs (all epochs of `ep`); `nothing`: `nepochs(obj) - 1` for averaged data (`average_epochs()`, epoch 1), otherwise 1
 - `eloreta_iter::Int64=20`: maximum number of iterations of eLORETA
 - `eloreta_eps::Real=1e-6`: convergence of eLORETA (relative change of the weights)
 - `force_equal::Bool=false`: eLORETA: one weight for the three components of each source
 
 # Returns
 
-- `NeuroAnalyzer.SOURCEESTIMATE`: time of the epoch (`obj.epoch_time`)
+- `Union{NeuroAnalyzer.SOURCEESTIMATE, Vector{NeuroAnalyzer.SOURCEESTIMATE}}`: one source estimate (`ep`: one epoch) or one per epoch (`ep`: several epochs, `:all`), with the time of the epoch (`obj.epoch_time`, within `seg`)
+
+# Notes
+
+The inverse kernel is computed once and applied to all epochs. Single epochs and continuous data have a lower signal-to-noise ratio than averages: use `λ = 1` (as `apply_inverse_epochs()` and `apply_inverse_raw()` of MNE-Python). Source estimates of long recordings are large (sources × time points; e.g. 8000 sources × 600 s at 1000 Hz: 38 GB): use `seg` to estimate time windows, or downsample the data first (`resample()`).
 """
 function apply_inverse(
     inv::NeuroAnalyzer.INVERSE,
@@ -242,35 +247,61 @@ function apply_inverse(
     method::Symbol = :dspm,
     λ::Real = 1 / 9,
     pick_ori::Union{Nothing, Symbol} = nothing,
-    ep::Int64 = 1,
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = 1,
+    seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     nave::Union{Nothing, Int64} = nothing,
     eloreta_iter::Int64 = 20,
     eloreta_eps::Real = 1e-6,
     force_equal::Bool = false,
-)::NeuroAnalyzer.SOURCEESTIMATE
-    _check_epochs(obj, ep)
+)::Union{NeuroAnalyzer.SOURCEESTIMATE, Vector{NeuroAnalyzer.SOURCEESTIMATE}}
+    # validate
+    if ep isa Symbol
+        ep === :all || throw(ArgumentError("ep must be an epoch number, a vector of epochs or :all."))
+        eps_ = collect(1:nepochs(obj))
+    else
+        eps_ = collect(Int64, vcat(ep))
+        isempty(eps_) && throw(ArgumentError("ep must not be empty."))
+    end
+    _check_epochs(obj, eps_)
     idx = [findfirst(==(l), labels(obj)) for l in inv.labels]
     any(isnothing, idx) &&
         throw(ArgumentError("Channels of the inverse operator not in OBJ: $(join(inv.labels[isnothing.(idx)], ", "))."))
-    if isnothing(nave)
-        dt = get(obj.header.recording, :data_type, "")
-        nave = (dt in ("erp", "erf") && ep == 1 && nepochs(obj) > 1) ? nepochs(obj) - 1 : 1
+    t = obj.epoch_time
+    tidx = if isnothing(seg)
+        collect(eachindex(t))
+    else
+        seg[1] < seg[2] || throw(ArgumentError("seg[1] must be < seg[2]."))
+        findall(x -> seg[1] <= x <= seg[2], t)
     end
-    stc = _apply_inverse(
-        inv,
-        obj.data[idx, :, ep],
-        obj.epoch_time;
+    isempty(tidx) && throw(ArgumentError("No samples in seg $seg (epoch time $(t[1])-$(t[end]) s)."))
+    !isnothing(nave) && nave < 1 && throw(ArgumentError("nave must be ≥ 1."))
+    dt = get(obj.header.recording, :data_type, "")
+    nave_ep(e) = !isnothing(nave) ? nave : (dt in ("erp", "erf") && e == 1 && nepochs(obj) > 1) ? nepochs(obj) - 1 : 1
+
+    # kernel: once for all epochs
+    kern = _inverse_kernel(
+        inv;
         method = method,
         λ = λ,
         pick_ori = pick_ori,
-        nave = nave,
         eloreta_iter = eloreta_iter,
         eloreta_eps = eloreta_eps,
         force_equal = force_equal,
     )
     el = method === :eloreta ? ", eloreta_iter = $eloreta_iter, eloreta_eps = $eloreta_eps, force_equal = $force_equal" : ""
-    push!(stc.history, "apply_inverse(INV, OBJ; method = :$method, λ = $λ, pick_ori = $(repr(pick_ori)), ep = $ep, nave = $nave$el)")
-    return stc
+    stcs = NeuroAnalyzer.SOURCEESTIMATE[]
+    for e in eps_
+        stc = _apply_kernel(kern, inv, view(obj.data, idx, tidx, e), t[tidx], nave_ep(e))
+        stc.header[:epoch] = e
+        push!(
+            stc.history,
+            "apply_inverse(INV, OBJ; method = :$method, λ = $λ, pick_ori = $(repr(pick_ori)), ep = $e, seg = $seg, nave = $(nave_ep(e))$el)",
+        )
+        push!(stcs, stc)
+    end
+    length(eps_) > 1 && _info("Source estimates: $(length(eps_)) epochs, $(length(tidx)) time points")
+
+    return ep isa Integer ? stcs[1] : stcs
 end
 
 # source estimate of data (channels of the inverse operator × time points, NeuroAnalyzer units)
@@ -286,15 +317,35 @@ function _apply_inverse(
     eloreta_eps::Real = 1e-6,
     force_equal::Bool = false,
 )::NeuroAnalyzer.SOURCEESTIMATE
+    kern = _inverse_kernel(
+        inv;
+        method = method,
+        λ = λ,
+        pick_ori = pick_ori,
+        eloreta_iter = eloreta_iter,
+        eloreta_eps = eloreta_eps,
+        force_equal = force_equal,
+    )
+    return _apply_kernel(kern, inv, data, time, nave)
+end
+
+# inverse kernel K (rows: columns of the sources, or normal components; columns: channels) and
+# the noise normalization of each source for nave = 1 (dSPM, sLORETA; `nothing` otherwise):
+# computed once, applied to any number of epochs and time windows
+function _inverse_kernel(
+    inv::NeuroAnalyzer.INVERSE;
+    method::Symbol = :dspm,
+    λ::Real = 1 / 9,
+    pick_ori::Union{Nothing, Symbol} = nothing,
+    eloreta_iter::Int64 = 20,
+    eloreta_eps::Real = 1e-6,
+    force_equal::Bool = false,
+)
     # validate
     _check_var(method, [:mne, :dspm, :sloreta, :eloreta], "method")
     eloreta_iter >= 1 || throw(ArgumentError("eloreta_iter must be ≥ 1."))
     eloreta_eps > 0 || throw(ArgumentError("eloreta_eps must be > 0."))
     λ > 0 || throw(ArgumentError("λ must be > 0."))
-    nave >= 1 || throw(ArgumentError("nave must be ≥ 1."))
-    size(data, 1) == length(inv.labels) ||
-        throw(ArgumentError("data must have one row per channel of the inverse operator ($(length(inv.labels)))."))
-    size(data, 2) == length(time) || throw(ArgumentError("data must have one column per time point."))
     free = inv.orientation === :free
     isnothing(pick_ori) || pick_ori in (:normal, :vector) ||
         throw(ArgumentError("pick_ori must be nothing, :normal or :vector."))
@@ -334,16 +385,43 @@ function _apply_inverse(
     trans = (fields .* reginv) * inv.whitener
     K = w_leads .* (leads * trans)
     pick_ori === :normal && (K = K[3:3:end, :])
-    sol = K * Float64.(data)
 
-    # noise normalization (dSPM, sLORETA), per source; noise covariance of the average / nave
+    # noise normalization (dSPM, sLORETA), per source, for nave = 1
     noisenorm = nothing
     if method in (:dspm, :sloreta)
         weight = method === :dspm ? reginv : reginv .* sqrt.(1 .+ s .^ 2 ./ λ)
         nn2 = vec(sum(abs2, (sqrt.(inv.source_cov) .* inv.eigen_leads) .* weight'; dims = 2))
         free && (nn2 = vec(sum(reshape(nn2, 3, nsrc); dims = 1)))
-        noisenorm = sqrt(nave) ./ sqrt.(nn2)
+        noisenorm = 1 ./ sqrt.(nn2)
     end
+    return (
+        K = K,
+        noisenorm = noisenorm,
+        source_nn = source_nn,
+        free = free,
+        method = method,
+        λ = Float64(λ),
+        pick_ori = pick_ori,
+    )
+end
+
+# source estimate of data with a kernel of _inverse_kernel(); noise covariance of the average / nave
+function _apply_kernel(
+    kern::NamedTuple,
+    inv::NeuroAnalyzer.INVERSE,
+    data::AbstractMatrix{<:Real},
+    time::AbstractVector{<:Real},
+    nave::Int64,
+)::NeuroAnalyzer.SOURCEESTIMATE
+    nave >= 1 || throw(ArgumentError("nave must be ≥ 1."))
+    size(data, 1) == length(inv.labels) ||
+        throw(ArgumentError("data must have one row per channel of the inverse operator ($(length(inv.labels)))."))
+    size(data, 2) == length(time) || throw(ArgumentError("data must have one column per time point."))
+    src = inv.src
+    nsrc = size(src.pos, 1)
+    free, pick_ori, method = kern.free, kern.pick_ori, kern.method
+    sol = kern.K * Float64.(data)
+    noisenorm = isnothing(kern.noisenorm) ? nothing : sqrt(nave) .* kern.noisenorm
 
     if free && isnothing(pick_ori)
         sol = sqrt.(dropdims(sum(reshape(sol .^ 2, 3, nsrc, :); dims = 1); dims = 1))
@@ -354,7 +432,7 @@ function _apply_inverse(
         v = reshape(sol, 3, nsrc, :)
         data_out = zeros(nsrc, 3, size(sol, 2))
         for k in 1:nsrc
-            data_out[k, :, :] = source_nn[(3k - 2):(3k), :]' * v[:, k, :]
+            data_out[k, :, :] = kern.source_nn[(3k - 2):(3k), :]' * v[:, k, :]
         end
         isnothing(noisenorm) || (data_out .*= noisenorm)
     else
@@ -367,12 +445,12 @@ function _apply_inverse(
     stc = NeuroAnalyzer.SOURCEESTIMATE(
         data_out,
         src,
-        time;
+        collect(Float64, time);
         measure = measure,
         units = curr ? "A·m" : "",
     )
     stc.header[:method] = method
-    stc.header[:lambda2] = Float64(λ)
+    stc.header[:lambda2] = kern.λ
     stc.header[:nave] = nave
     stc.header[:pick_ori] = pick_ori
     return stc

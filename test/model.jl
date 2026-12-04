@@ -228,6 +228,24 @@ stc = apply_inverse(iop, obj_inv)
 @test stc.data ≈ NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; nave = 10).data
 @test stc.time == obj_inv.epoch_time && stc.header[:nave] == 10 && length(stc.history) == 1
 @test apply_inverse(iop, obj_inv; ep = 2, method = :mne).data == zeros(36, 1, 5)
+# several epochs (one kernel), time windows
+stcs = apply_inverse(iop, obj_inv; ep = :all, λ = 1)
+@test stcs isa Vector{NeuroAnalyzer.SOURCEESTIMATE} && length(stcs) == 11
+@test stcs[1].data ≈ NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; λ = 1, nave = 10).data
+@test stcs[1].header[:nave] == 10 && stcs[2].header[:nave] == 1 && stcs[3].header[:epoch] == 3
+@test occursin("ep = 3", stcs[3].history[end])
+stcs = apply_inverse(iop, obj_inv; ep = 1:2, method = :mne, nave = 1)
+@test length(stcs) == 2 && stcs[2].data == zeros(36, 1, 5)
+@test length(apply_inverse(iop, obj_inv; ep = [1])) == 1
+te = obj_inv.epoch_time
+stc_w = apply_inverse(iop, obj_inv; seg = (te[2], te[4]))
+@test stc_w.time == te[2:4] && stc_w.data ≈ stc.data[:, :, 2:4]
+@test_throws ArgumentError apply_inverse(iop, obj_inv; ep = :first)
+@test_throws ArgumentError apply_inverse(iop, obj_inv; ep = Int64[])
+@test_throws ArgumentError apply_inverse(iop, obj_inv; ep = 20)
+@test_throws ArgumentError apply_inverse(iop, obj_inv; seg = (te[3], te[2]))
+@test_throws ArgumentError apply_inverse(iop, obj_inv; seg = (10, 11))
+@test_throws ArgumentError apply_inverse(iop, obj_inv; nave = 0)
 @test_throws ArgumentError apply_inverse(iop, keep_channel(obj_inv; ch = ch_inv[1:30]))
 @test_throws ArgumentError NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; method = :lcmv)
 # eLORETA: reference apply_inverse(method = "eLORETA", method_params = dict(max_iter = 100)) of
