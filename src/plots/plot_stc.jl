@@ -156,7 +156,7 @@ function plot_stc(
 
     # interactive: time slider, play/pause, keys
     ctrl = fig[3, 1:2] = GLMakie.GridLayout()
-    bt_play = GLMakie.Button(ctrl[1, 1]; label = "▶", width = 40)
+    bt_play = GLMakie.Button(ctrl[1, 1]; label = "Play", width = 70)
     sl = GLMakie.Slider(ctrl[1, 2]; range = tt, startvalue = t0)
     GLMakie.Label(ctrl[1, 3], lift(i -> "$(ms(i)) ms", sl.value); width = 90)
     on(i -> (ti[] = i), sl.value)
@@ -164,11 +164,11 @@ function plot_stc(
     step!(d) = GLMakie.set_close_to!(sl, tt[mod1(something(findfirst(==(sl.value[]), tt), 1) + d, length(tt))])
     function toggle!()
         playing[] = !playing[]
-        bt_play.label = playing[] ? "⏸" : "▶"
         playing[] && @async while playing[] && events(fig).window_open[]
             step!(1)
             sleep(1 / fps)
         end
+        bt_play.label = playing[] ? "Pause" : "Play"
         return nothing
     end
     on(_ -> toggle!(), bt_play.clicks)
