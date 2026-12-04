@@ -25,6 +25,8 @@ pos(n) = [1, 2, 101, n ÷ 2 + 1, n]
 @test detect_format(joinpath(testfiles_path, "eeg", "eeg-test_txch.csv.gz")) === :csv_gz
 @test detect_format(joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip.mat")) === :ft
 @test detect_format(joinpath(testfiles_path, "mep", "mep-duomag.ascii")) === :duomag
+@test detect_format(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr")) === :besa
+@test detect_format(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul")) === :besa
 # content wins over the extension (with a warning); HDF5 flavor detected without an extension
 cp(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"), joinpath(tmp, "edf.bdf"))
 @test (@test_logs (:warn,) detect_format(joinpath(tmp, "edf.bdf"))) === :edf
@@ -1394,6 +1396,48 @@ end
 @test_throws ArgumentError import_dtee(joinpath(testfiles_path, "eeg"))
 @test_throws ArgumentError import_recording(dtee_base * ".1")
 
+@info "Test: import_besa(), import_bsa()"
+# BESA averaged data (EEG.jl test files): 64 channels × 20 points, TSB = DI = 0.12207 ms
+obj = import_besa(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr"))
+@test datatype(obj) == "erp" && size(obj.data) == (64, 20, 1) && sr(obj) == 8192
+@test labels(obj)[[1, 2, 64]] == ["Fp1", "AF7", "O2"] && all(==("eeg"), obj.header.recording[:channel_type])
+@test isapprox(obj.epoch_time[1], 0.12207e-3; atol = 1e-9) && isapprox(obj.epoch_time[end], 20 / 8192; atol = 1e-6)
+@test obj.data[1, 1:2, 1] == [0.247085, 0.258438] && obj.data[1, end, 1] == 0.412131 && obj.data[64, end, 1] == -0.091329
+@test import_recording(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr")).data == obj.data
+# without the line of labels: labels from the .elp file of the same name; negative TSB
+lns = readlines(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr"))
+write(joinpath(tmp, "b.avr"), "Npts= 20   TSB= -1.220700 DI= 0.122070 SB= 1.000 SC= 200.0 Nchan= 2\n" * lns[3] * "\n" * lns[4] * "\n")
+o = import_besa(joinpath(tmp, "b.avr"))
+@test labels(o) == ["ch-1", "ch-2"] && isapprox(o.epoch_time[1], -1.2207e-3; atol = 1e-9)
+cp(joinpath(testfiles_path, "locs", "locs.elp"), joinpath(tmp, "b.elp"))
+@test labels(import_besa(joinpath(tmp, "b.avr"))) == ["Fpz", "Fp2"]
+write(joinpath(tmp, "c.avr"), "Npts= 20   TSB= 0 DI= 0.122070 SB= 1.000 SC= 200.0 Nchan= 3\n" * lns[3] * "\n")
+@test_throws ArgumentError import_besa(joinpath(tmp, "c.avr"))
+@test_throws ArgumentError import_besa(joinpath(testfiles_path, "eeg", "eeg-test-besa.bsa"))
+# multiplexed (.mul; synthetic: the data of the .avr file, one line per time point)
+om = import_besa(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul"))
+@test om.data == obj.data && labels(om) == labels(obj) && om.epoch_time == obj.epoch_time && sr(om) == 8192
+@test om.header.recording[:recording_time] == "12:00:00" && om.header.recording[:recording] == "Synthetic"
+@test om.header.recording[:besa]["Bins/uV"] == "1.000" && datatype(om) == "erp"
+@test import_recording(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul")).data == obj.data
+lm = readlines(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul"))
+write(joinpath(tmp, "m.mul"), replace(lm[1], "BeginSweep[ms]= 0.122070" => "BeginSweep[ms]= -1.220700") * "\n" * join(lm[2:end], "\n"))
+@test isapprox(import_besa(joinpath(tmp, "m.mul")).epoch_time[1], -1.2207e-3; atol = 1e-9)
+write(joinpath(tmp, "n.mul"), replace(lm[1], "Channels= 64" => "Channels= 63") * "\n" * join(lm[2:end], "\n"))
+@test_throws ArgumentError import_besa(joinpath(tmp, "n.mul"))
+cp(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul"), joinpath(tmp, "m.txt"))
+@test_throws ArgumentError import_besa(joinpath(tmp, "m.txt"))
+# source configuration: two single dipoles
+d = import_bsa(joinpath(testfiles_path, "eeg", "eeg-test-besa.bsa"))
+@test nrow(d) == 2 && d.type == ["SngDip", "SngDip"] && metadata(d, "version") == "1.04.19990715"
+@test collect(d[1, [:x, :y, :z]]) ≈ [47.5, -3.779997, 6.809999] && collect(d[2, [:ori_x, :ori_y, :ori_z]]) ≈ [-0.873442, -0.458103, 0.165046]
+@test d.color == [49152, 192] && d.state == [4, 2] && d.size == [4.5, 4.5]
+@test_throws ArgumentError import_bsa(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr"))
+# BESA event file: time in μs, code 1 (trigger) → stim
+m = import_markers(joinpath(testfiles_path, "events", "eeg-test-besa.evt"))
+@test nrow(m) == 51 && all(==("stim"), m.type) && all(==(1), m.code)
+@test m.start[1:2] ≈ [0.428711, 1.452637] && m.value[1:2] == ["2", "1"] && m.start[end] ≈ 61.867676
+
 @info "Test: import_csv()"
 # both files: the EEGLAB recording, time in ms (256 Hz); Fp1 = 222.4075, 182.7696, …
 eeg = import_csv(joinpath(testfiles_path, "eeg", "eeg-test_txch.csv.gz"))
@@ -1703,6 +1747,15 @@ l = import_locs_geo(joinpath(testfiles_path, "locs", "locs.geo"))
 @test l[1, :label] == "Fp1" && l[1, :loc_x] < 0 && l[1, :loc_y] > 0
 l = import_locs_sfp(joinpath(testfiles_path, "locs", "locs.sfp"))
 @test l[1, :label] == "FidNz"
+# BESA .elp: spherical (theta from the vertex, signed by hemisphere; phi from the right)
+l = import_locs(joinpath(testfiles_path, "locs", "locs.elp"))
+@test l.label == ["Fpz", "Fp2"] && l.loc_theta == [90.0, 72.0]
+@test [l[2, :loc_x], l[2, :loc_y], l[2, :loc_z]] ≈ [sind(92) * cosd(72), sind(92) * sind(72), cosd(92)]
+write(joinpath(tmp, "std.elp"), "EEG T7 -90 0\nEEG Cz 0 0\nOz 90 -90\n")
+l = import_locs_elp(joinpath(tmp, "std.elp"))
+@test l.label == ["T7", "Cz", "Oz"] && [l.loc_x[1], l.loc_z[2], l.loc_y[3]] ≈ [-1, 1, -1]
+write(joinpath(tmp, "kit.elp"), "%N\tName\n3\t2\n")
+@test_throws ArgumentError import_locs_elp(joinpath(tmp, "kit.elp"))
 # generic importer: by extension
 @test import_locs(joinpath(testfiles_path, "locs", "locs.ced")) ==
       import_locs_ced(joinpath(testfiles_path, "locs", "locs.ced"))

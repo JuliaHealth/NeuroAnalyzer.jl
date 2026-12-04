@@ -102,7 +102,8 @@ function load_locs!(obj::NeuroAnalyzer.NEURO; file_name::String)::Nothing
     importers = Dict(
         ".ced" => import_locs_ced, ".elc" => import_locs_elc,
         ".locs" => import_locs_locs,
-        ".tsv" => import_locs_tsv, ".sfp" => import_locs_sfp, ".csd" => import_locs_csd,
+        ".tsv" => import_locs_tsv, ".sfp" => import_locs_sfp, ".elp" => import_locs_elp,
+        ".csd" => import_locs_csd,
         ".geo" => import_locs_geo, ".mat" => import_locs_mat, ".txt" => import_locs_txt,
         ".dat" => import_locs_dat, ".asc" => import_locs_asc, ".csv" => import_locs_csv,
     )

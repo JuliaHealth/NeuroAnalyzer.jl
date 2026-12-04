@@ -5,6 +5,7 @@ export import_locs_csd
 export import_locs_elc
 export import_locs_tsv
 export import_locs_sfp
+export import_locs_elp
 export import_locs_geo
 export import_locs_mat
 export import_locs_txt
@@ -17,7 +18,7 @@ export import_locs_csv
 
 Load channel locations from a file. The format is detected from the extension.
 
-Supported formats: CED, ELC, LOCS, TSV, SFP, CSD, GEO, MAT, TXT, DAT, ASC, CSV.
+Supported formats: CED, ELC, LOCS, TSV, SFP, CSD, GEO, MAT, TXT, DAT, ASC, CSV, ELP (BESA).
 
 Coordinates are kept in the units of the file (e.g. mm, cm or m); they are only converted to the NeuroAnalyzer head frame (axis orientation). Functions that need coordinates on the unit sphere (plots, topographic interpolation, spherical splines) scale them internally. Use `locs_normalize()` to scale the locations explicitly.
 
@@ -51,6 +52,8 @@ function import_locs(file_name::String)::DataFrame
         import_locs_tsv(file_name)
     elseif ext == ".sfp"
         import_locs_sfp(file_name)
+    elseif ext == ".elp"
+        import_locs_elp(file_name)
     elseif ext == ".csd"
         import_locs_csd(file_name)
     elseif ext == ".geo"
@@ -69,7 +72,7 @@ function import_locs(file_name::String)::DataFrame
         throw(
             ArgumentError(
                 "Unknown locations file format \"$ext\". " *
-                "Supported: .ced, .elc, .locs, .tsv, .sfp, .csd, .geo, " *
+                "Supported: .ced, .elc, .locs, .tsv, .sfp, .elp, .csd, .geo, " *
                 ".mat, .txt, .dat, .asc, .csv",
             ),
         )
@@ -839,6 +842,67 @@ function import_locs_csv(file_name::String)::DataFrame
         )
     locs = locs[:, expected]
     locs[!, :label] = string.(locs[!, :label])
+
+    return locs
+end
+
+"""
+    import_locs_elp(file_name)
+
+Load channel locations from a BESA spherical electrode file (`.elp`).
+
+Each line contains an optional channel type (`EEG`, `MEG`, `POL`, …), the label and the spherical coordinates of BESA in degrees: `theta`, the angle from the vertex (Cz), positive for the right hemisphere and negative for the left one, and `phi`, the angle in the horizontal plane from the right (T8) towards the front (`Fpz`: theta = 90, phi = 90). The positions are on the unit sphere: `x = sin(theta) cos(phi)` (right), `y = sin(theta) sin(phi)` (front), `z = cos(theta)` (up). Apostrophes of BESA labels (e.g. `Fpz'`) are removed. Polhemus/KIT `.elp` files (digitized points) are not BESA files.
+
+# Arguments
+
+- `file_name::String`
+
+# Returns
+
+- `DataFrame`
+"""
+function import_locs_elp(file_name::String)::DataFrame
+    # validate
+    isfile(file_name) || throw(ArgumentError("$file_name not found."))
+    lowercase(splitext(file_name)[2]) == ".elp" ||
+        throw(ArgumentError("$file_name is not an ELP file."))
+
+    clabels = String[]
+    theta = Float64[]
+    phi = Float64[]
+    for l in readlines(file_name)
+        w = split(strip(l))
+        isempty(w) && continue
+        (startswith(w[1], "%") || startswith(w[1], "//")) && throw(
+            ArgumentError("$file_name is not a BESA .elp file."),
+        )
+        # optional channel type before the label
+        i = length(w) >= 4 && tryparse(Float64, w[2]) === nothing ? 2 : 1
+        length(w) >= i + 2 || throw(ArgumentError("$file_name is not a BESA .elp file (line \"$l\": label, theta and phi expected)."))
+        t = tryparse(Float64, w[i + 1])
+        p = tryparse(Float64, w[i + 2])
+        (isnothing(t) || isnothing(p)) &&
+            throw(ArgumentError("$file_name is not a BESA .elp file (line \"$l\")."))
+        push!(clabels, replace(String(w[i]), "'" => ""))
+        push!(theta, t)
+        push!(phi, p)
+    end
+    isempty(clabels) && throw(ArgumentError("$file_name contains no channels."))
+
+    n = length(clabels)
+    locs = DataFrame(
+        :label => clabels,
+        :loc_radius => zeros(n),
+        :loc_theta => zeros(n),
+        :loc_x => sind.(theta) .* cosd.(phi),
+        :loc_y => sind.(theta) .* sind.(phi),
+        :loc_z => cosd.(theta),
+        :loc_radius_sph => zeros(n),
+        :loc_theta_sph => zeros(n),
+        :loc_phi_sph => zeros(n),
+    )
+    locs_cart2sph!(locs)
+    locs_cart2pol!(locs)
 
     return locs
 end
