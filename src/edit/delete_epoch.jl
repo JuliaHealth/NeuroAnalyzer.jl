@@ -13,7 +13,7 @@ Markers within deleted epochs are dropped; markers after deleted epochs are shif
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: epoch numbers to remove
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}`: epoch numbers to remove; `:all`: all epochs
 
 # Returns
 
@@ -21,8 +21,9 @@ Markers within deleted epochs are dropped; markers after deleted epochs are shif
 """
 function delete_epoch(
     obj::NeuroAnalyzer.NEURO;
-    ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::NeuroAnalyzer.NEURO
+    ep = _ep(obj, ep)
     obj_new = deepcopy(obj)
     delete_epoch!(obj_new; ep = ep)
 
@@ -37,7 +38,7 @@ Delete epoch(s) in-place.
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: epoch numbers to remove
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}`: epoch numbers to remove; `:all`: all epochs
 
 # Returns
 
@@ -45,8 +46,9 @@ Delete epoch(s) in-place.
 """
 function delete_epoch!(
     obj::NeuroAnalyzer.NEURO;
-    ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::Nothing
+    ep = _ep(obj, ep)
     # validate
     nepochs(obj) > 1 || throw(ArgumentError("You cannot delete the last epoch."))
     ep = _n2v(ep)
@@ -82,7 +84,7 @@ Implemented by computing the complement set and delegating to `delete_epoch`.
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: epoch numbers to keep
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}`: epoch numbers to keep; `:all`: all epochs
 
 # Returns
 
@@ -90,8 +92,9 @@ Implemented by computing the complement set and delegating to `delete_epoch`.
 """
 function keep_epoch(
     obj::NeuroAnalyzer.NEURO;
-    ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::NeuroAnalyzer.NEURO
+    ep = _ep(obj, ep)
     obj_new = deepcopy(obj)
     keep_epoch!(obj_new; ep = ep)
 

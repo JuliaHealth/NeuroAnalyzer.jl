@@ -65,7 +65,7 @@ Calculate Root Mean Square (RMS) for a NEURO object.
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: their samples are removed and the remaining parts are joined (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=_c(nepochs(obj))`: default use all epochs
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: `:all`: all epochs
 
 # Returns
 
@@ -74,10 +74,11 @@ Calculate Root Mean Square (RMS) for a NEURO object.
 function rms(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = _c(nepochs(obj)),
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
     exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::Matrix{Float64}
+    ep = _ep(obj, ep)
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -156,8 +157,8 @@ Calculate Root Mean Square Error (RMSE) for two NEURO objects.
 - `obj2::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch1::Union{String, Vector{String}, Regex}`: channel name(s) in `obj1`
 - `ch2::Union{String, Vector{String}, Regex}`: channel name(s) in `obj2`
-- `ep1::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=_c(nepochs(obj1))`: epoch number(s) in `obj1`
-- `ep2::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=_c(nepochs(obj2))`: epoch number(s) in `obj2`
+- `ep1::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj1`; `:all`: all epochs
+- `ep2::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj2`; `:all`: all epochs
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true` and both objects are continuous, the samples in bad segments of either object (markers of type `"BAD"` of all channels or of the selected channels) are removed from both signals, so that the samples stay paired (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 
@@ -170,11 +171,13 @@ function rmse(
     obj2::NeuroAnalyzer.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
-    ep1::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = _c(nepochs(obj1)),
-    ep2::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = _c(nepochs(obj2)),
+    ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
+    ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
     exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::Matrix{Float64}
+    ep1 = _ep(obj1, ep1)
+    ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
     ch1, ch2 = _ch_pairs(obj1, ch1, obj2, ch2, exclude_bad_channels)
     isempty(ch1) && throw(ArgumentError("No channels selected."))

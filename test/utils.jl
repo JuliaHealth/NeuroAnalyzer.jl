@@ -196,6 +196,11 @@ s = generate_morlet_fwhm(100, 10)
 @info "Test: get_channel()"
 @test length(get_channel(e10; type = ["eeg", "eeg", "ecg", "mrk"])) == 20
 @test length(get_channel(e10; ch = r"Fp.*")) == 2
+@test get_channel(e10; type = :all) == get_channel(e10; type = "all") == get_channel(e10) == labels(e10)
+@test_throws ArgumentError get_channel(e10; type = :eeg)
+@test NeuroAnalyzer._ep(e10, :all) == collect(1:10) && NeuroAnalyzer._ep(e10, 2:3) == [2, 3] && NeuroAnalyzer._ep(e10, 4) == 4
+@test isnothing(NeuroAnalyzer._ep(e10, nothing))
+@test_throws ArgumentError NeuroAnalyzer._ep(e10, :x)
 
 @info "Test: cwtfrq()"
 s = rand(100)

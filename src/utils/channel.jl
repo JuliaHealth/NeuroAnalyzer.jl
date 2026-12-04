@@ -9,7 +9,7 @@ Return list of channel names of specified type or their numbers if names are spe
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}=""`: channel name or list of channel names
-- `type::Union{String, Vector{String}}="all"`: channels types
+- `type::Union{String, Vector{String}, Symbol}=:all`: channel type(s); `:all` (or `"all"`): all channels
 - `wl::Real`: return NIRS channels for wavelength (in nm)
 - `exclude::Union{String, Vector{String}, Regex}=""`: channel name or list of channel names to exclude from the list
 
@@ -20,7 +20,7 @@ Return list of channel names of specified type or their numbers if names are spe
 function get_channel(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex} = "",
-    type::Union{String, Vector{String}} = "all",
+    type::Union{String, Vector{String}, Symbol} = :all,
     wl::Real = 0,
     exclude::Union{String, Vector{String}, Regex} = "",
 )::Union{Vector{String}, Vector{Int64}}
@@ -37,6 +37,10 @@ function get_channel(
 
     # return channel names
     ch = String[]
+    if type isa Symbol
+        type === :all || throw(ArgumentError("type must be a channel type, a vector of channel types or :all."))
+        type = "all"
+    end
     isa(type, String) && (type = [type])
     foreach(t -> _check_var(t, channel_types, "type"), type)
 

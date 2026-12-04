@@ -451,9 +451,10 @@ stc_pv = NeuroAnalyzer.SOURCEESTIMATE(repeat(stc_p.data; inner = (1, 3, 1)), stc
 p = plot_stc(stc_p, srf_p; t = 3, gui = false)
 @test length(p.content) == 3 && p.content[3] isa GLMakie.Axis && p.content[1].title[] == "current at $(round(1000 * stc_p.time[3]; digits = 1)) ms"
 @test length(plot_stc(stc_p, srf_p; timecourse = false, gui = false).content) == 2
-plot_stc(stc_p, srf_p; t = 1:2, file_name = joinpath(tmp, "stc.gif"), fps = 5)
-@test isfile(joinpath(tmp, "stc.gif"))
-@test_throws ArgumentError plot_stc(stc_p, srf_p; file_name = joinpath(tmp, "stc.png"))
+tmp_p = mktempdir()
+plot_stc(stc_p, srf_p; t = 1:2, file_name = joinpath(tmp_p, "stc.gif"), fps = 5)
+@test isfile(joinpath(tmp_p, "stc.gif"))
+@test_throws ArgumentError plot_stc(stc_p, srf_p; file_name = joinpath(tmp_p, "stc.png"))
 @test_throws ArgumentError plot_stc(stc_p, srf_p; t = [1, 1000], gui = false)
 @test_throws ArgumentError plot_stc(stc_p, srf_p; fps = 0, gui = false)
 

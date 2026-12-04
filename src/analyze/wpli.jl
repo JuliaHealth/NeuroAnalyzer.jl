@@ -115,8 +115,8 @@ Calculate weighted PLI (Phase Lag Index) for two NEURO objects.
 - `obj2::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch1::Union{String, Vector{String}, Regex}`: channel name(s) in `obj1`
 - `ch2::Union{String, Vector{String}, Regex}`: channel name(s) in `obj2`
-- `ep1::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=_c(nepochs(obj1))`: epoch number(s) in `obj1`
-- `ep2::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=_c(nepochs(obj2))`: epoch number(s) in `obj2`
+- `ep1::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj1`; `:all`: all epochs
+- `ep2::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj2`; `:all`: all epochs
 - `debiased::Bool=false`: if `true`, calculate debiased wPLI
 - `across_epochs::Bool=false`: if `true`, calculate wPLI across the selected epochs (the standard definition, Vinck et al. 2011; `pv` has one column); otherwise for each epoch separately (across its time points)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
@@ -140,8 +140,8 @@ function wpli(
     obj2::NeuroAnalyzer.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
-    ep1::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = _c(nepochs(obj1)),
-    ep2::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = _c(nepochs(obj2)),
+    ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
+    ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     debiased::Bool = false,
     across_epochs::Bool = false,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
@@ -152,6 +152,8 @@ function wpli(
     s1ph::Array{Float64, 3},
     s2ph::Array{Float64, 3},
 }
+    ep1 = _ep(obj1, ep1)
+    ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
     ch1, ch2 = _ch_pairs(obj1, ch1, obj2, ch2, exclude_bad_channels)
     isempty(ch1) && throw(ArgumentError("No channels selected."))

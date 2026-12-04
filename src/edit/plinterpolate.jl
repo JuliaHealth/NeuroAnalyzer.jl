@@ -20,7 +20,7 @@ Interpolate channel using planar interpolation.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::String`: channel to interpolate
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=_c(nepochs(obj))`: epoch number(s) within to interpolate; default: all epochs
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) within to interpolate; `:all`: all epochs
 - `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate, e.g. a short artifact in a continuous recording; default: the whole epoch(s)
 - `imethod::Symbol=:tp`: interpolation method:
     - `:sh`: Shepard
@@ -47,11 +47,12 @@ The channel is interpolated from the other good signal channels (bad channels ar
 function plinterpolate_channel(
     obj::NeuroAnalyzer.NEURO;
     ch::String,
-    ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = _c(nepochs(obj)),
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     imethod::Symbol = :tp,
     reset_bads::Bool = false,
 )::NeuroAnalyzer.NEURO
+    ep = _ep(obj, ep)
     obj_new = deepcopy(obj)
     plinterpolate_channel!(
         obj_new;
@@ -74,7 +75,7 @@ Interpolate channel using planar interpolation.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::String`: channel to interpolate
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=_c(nepochs(obj))`: epoch number(s) within to interpolate; default: all epochs
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) within to interpolate; `:all`: all epochs
 - `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate; default: the whole epoch(s)
 - `imethod::Symbol=:tp`: interpolation method Shepard (`:sh`), Multiquadratic (`:mq`), InverseMultiquadratic (`:imq`), ThinPlate (`:tp`), NearestNeighbour (`:nn`), Gaussian (`:ga`), Sibson (`:sib`), Sibson-1 (`:sib1`), Laplace (`:lap`), Farin (`:far`), Hiyoshi (`:hiy`), Triangle (`:tri`), spherical spline (`:sph`, uses `sphinterpolate_channel()`)
 - `reset_bads::Bool=false`: if `true`, unmark the interpolated channel(s) as bad (`obj.header.recording[:bad_channel]`)
@@ -86,11 +87,12 @@ Interpolate channel using planar interpolation.
 function plinterpolate_channel!(
     obj::NeuroAnalyzer.NEURO;
     ch::String,
-    ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = _c(nepochs(obj)),
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     imethod::Symbol = :tp,
     reset_bads::Bool = false,
 )::Nothing
+    ep = _ep(obj, ep)
     # validate
     _check_var(imethod, _IMETHODS, "imethod")
 

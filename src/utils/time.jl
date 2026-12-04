@@ -285,7 +285,7 @@ Return the time segment in seconds spanning a contiguous range of epoch indices.
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ep::Union{Int64, AbstractUnitRange{Int64}, Vector{Int64}}`: epoch index or vector of epoch indices
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}`: epoch index or vector of epoch indices; `:all`: all epochs
 
 # Returns
 
@@ -293,8 +293,9 @@ Return the time segment in seconds spanning a contiguous range of epoch indices.
 """
 function e2t(
     obj::NeuroAnalyzer.NEURO;
-    ep::Union{Int64, AbstractUnitRange{Int64}, Vector{Int64}},
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::Tuple{Float64, Float64}
+    ep = _ep(obj, ep)
     ep = _n2v(ep)
 
     # validate

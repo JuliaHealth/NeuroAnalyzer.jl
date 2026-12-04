@@ -98,7 +98,7 @@ function _check_channels(
     obj::NeuroAnalyzer.NEURO,
     ch::Union{String, Vector{String}, Regex},
 )::Nothing
-    _check_channels(get_channel(obj; type = "all"), ch)
+    _check_channels(get_channel(obj; type = :all), ch)
     return nothing
 end
 
@@ -138,16 +138,32 @@ end
 # epoch / segment checks
 # ------------------------------------------------------------------------------
 
-"""Assert that all epoch indices are within `[1, nepochs(obj)]`."""
+"""Assert that all epoch indices are within `[1, nepochs(obj)]` (`:all`: all epochs)."""
 function _check_epochs(
     obj::NeuroAnalyzer.NEURO,
-    epoch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
+    epoch::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::Nothing
+    epoch isa Symbol && (_ep(obj, epoch); return nothing)
     n = nepochs(obj)
     for idx in epoch
         (1 <= idx <= n) || throw(ArgumentError("epoch must be in [1, $n], got $idx."))
     end
     return nothing
+end
+
+"""
+Epochs of the argument `ep`: `:all` → all epochs of `obj` (`1:nepochs(obj)`); vectors and
+ranges → `Vector{Int64}`; one epoch number and `nothing` unchanged.
+"""
+function _ep(
+    obj::NeuroAnalyzer.NEURO,
+    ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol},
+)::Union{Nothing, Int64, Vector{Int64}}
+    if ep isa Symbol
+        ep === :all || throw(ArgumentError("ep must be an epoch number, a vector of epoch numbers or :all."))
+        return collect(1:nepochs(obj))
+    end
+    return ep isa AbstractVector ? collect(Int64, ep) : ep
 end
 
 """Assert that the time segment `seg` is valid for `obj`."""

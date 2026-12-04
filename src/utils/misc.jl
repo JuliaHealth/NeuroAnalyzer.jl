@@ -220,7 +220,7 @@ Return a single channel's signal in trials × time format.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::String`: channel name; must resolve to exactly one channel
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=_c(nepochs(obj))`: epoch numbers; default use all epochs
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch numbers; `:all`: all epochs
 
 # Returns
 
@@ -229,8 +229,9 @@ Return a single channel's signal in trials × time format.
 function trtm(
     obj::NeuroAnalyzer.NEURO;
     ch::String,
-    ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = _c(nepochs(obj)),
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
 )::Matrix{Float64}
+    ep = _ep(obj, ep)
 
     # validate
     _check_epochs(obj, ep)

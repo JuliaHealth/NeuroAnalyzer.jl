@@ -94,7 +94,7 @@ Optionally return the corresponding time vectors alongside the data.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=1:nepochs(obj)`: index of epochs, default is all epochs
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: index of epochs, default is all epochs; `:all`: all epochs
 - `time::Bool=false`: if `true`, also return `obj.time_pts`
 - `etime::Bool=false`: if `true`, also return `obj.epoch_time`
 
@@ -107,7 +107,7 @@ Optionally return the corresponding time vectors alongside the data.
 function extract_data(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = 1:nepochs(obj),
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     time::Bool = false,
     etime::Bool = false,
 )::Union{
@@ -115,6 +115,7 @@ function extract_data(
     Tuple{Array{Float64, 3}, Vector{Float64}},
     Tuple{Array{Float64, 3}, Vector{Float64}, Vector{Float64}},
 }
+    ep = _ep(obj, ep)
     # resolve channel names to integer indices
     ch = get_channel(obj; ch = ch)
     isempty(ch) && throw(ArgumentError("No channels selected."))

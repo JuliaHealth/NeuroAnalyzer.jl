@@ -1395,6 +1395,10 @@ ps = psa(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
 @info "Test: corr()"
 cr = corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
 @test size(cr) == (1, 1)
+# ep: :all, ranges and vectors
+@test corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = :all, ep2 = :all) == corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1:10, ep2 = collect(1:10))
+@test size(corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1:2:10, ep2 = 1:2:10)) == (1, 5)
+@test_throws ArgumentError corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = :first)
 
 @info "Test: psi()"
 pv = psi(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)

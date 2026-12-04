@@ -108,7 +108,7 @@ Selected channels and/or epochs may be loaded: only these signals are read from 
 
 - `file_name::String`: name of the file to load
 - `ch::Union{Nothing, String, Vector{String}, Regex}=nothing`: channel name(s) to load (default: all); NIRS: selecting an intensity or OD channel also loads the channels of the same optode pair at the other wavelengths
-- `ep::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}}=nothing`: epoch number(s) to load (default: all)
+- `ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) to load; `:all` (or `nothing`): all epochs
 
 # Returns
 
@@ -117,9 +117,14 @@ Selected channels and/or epochs may be loaded: only these signals are read from 
 function load_neuro(
     file_name::String;
     ch::Union{Nothing, String, Vector{String}, Regex} = nothing,
-    ep::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}} = nothing,
+    ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol} = :all,
 )::NeuroAnalyzer.NEURO
     # validate
+    if ep isa Symbol
+        ep === :all || throw(ArgumentError("ep must be an epoch number, a vector of epoch numbers or :all."))
+        ep = nothing
+    end
+    ep isa AbstractVector && (ep = collect(Int64, ep))
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
 
     fmt = _neuro_format_version(file_name)

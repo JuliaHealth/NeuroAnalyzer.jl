@@ -156,6 +156,9 @@ delete_epoch!(e10_tmp; ep = 1)
 @info "Test: keep_epoch()"
 e10_tmp = keep_epoch(e10; ep = 1:2)
 @test nepochs(e10_tmp) == 2
+@test nepochs(keep_epoch(e10; ep = :all)) == nepochs(e10)
+@test nepochs(keep_epoch(e10; ep = 1:3:10)) == 4
+@test_throws ArgumentError keep_epoch(e10; ep = :none)
 @test length(e10.time_pts) == 25600
 @test length(e10_tmp.time_pts) == 5120 # 2 × 2560
 e10_tmp = deepcopy(e10)

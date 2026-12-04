@@ -593,7 +593,7 @@ iop = import_inv(joinpath(testfiles_path, "mesh", "mne-test-loose-inv.fif"))
 @test size(iop.whitener) == (58, 60) && size(iop.eigen_fields) == (58, 58) && size(iop.eigen_leads) == (108, 58)
 @test iop.sing[1:3] ≈ Float64.(ref_inv["inv"]["loose"]["sing"]) rtol = 1e-6
 @test sum(iop.source_cov) ≈ ref_inv["inv"]["loose"]["source_cov_sum"] rtol = 1e-6
-@test iop.header[:projs] == ["test-ssp", "Average EEG reference"] && rank(iop.header[:proj]) == 58
+@test iop.header[:projs] == ["test-ssp", "Average EEG reference"] && NeuroAnalyzer.LinearAlgebra.rank(iop.header[:proj]) == 58
 @test repr(iop) == "INVERSE(60 channels, 36 sources, loose, head)"
 @test occursin("depth weighting: yes", repr(MIME("text/plain"), iop))
 iop = import_inv(joinpath(testfiles_path, "mesh", "mne-test-fixed-inv.fif"))
@@ -1766,6 +1766,8 @@ eeg.header.notes = "Task: test\nnotes"
 save_neuro(eeg; file_name = f, overwrite = true)
 new = load_neuro(f)
 @test new.header.notes == "Task: test\nnotes"
+@test load_neuro(f; ep = :all).data == new.data
+@test_throws ArgumentError load_neuro(f; ep = :first)
 eeg.header.notes = ""
 @test new.data == eeg.data
 @test new.header.recording == eeg.header.recording

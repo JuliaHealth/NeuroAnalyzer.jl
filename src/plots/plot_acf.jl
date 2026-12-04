@@ -12,7 +12,7 @@ ACW markers are the ACW values averaged across epochs (not the ACW of the averag
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `ep::Union{Nothing, Int64, AbstractRange{<:Integer}, Vector{<:Integer}}=nothing`: epoch(s) to average; default: all epochs (for ERP: the averaged epoch)
+- `ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol}=nothing`: epoch(s) to average (for ERP: the averaged epoch); `:all`: all epochs
 - `l::Real=1.0`: maximum lag in seconds (limited to the epoch length)
 - `xlim::Union{Nothing, Real}=nothing`: upper limit of the lag axis in seconds; default: `l`
 - `markers::Vector{Symbol}=[:acw50, :acw0]`: ACWs to mark: `:acw50`, `:acwe`, `:acw0`
@@ -28,7 +28,7 @@ ACW markers are the ACW values averaged across epochs (not the ACW of the averag
 function plot_acf(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ep::Union{Nothing, Int64, AbstractRange{<:Integer}, Vector{<:Integer}} = nothing,
+    ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol} = nothing,
     l::Real = 1.0,
     xlim::Union{Nothing, Real} = nothing,
     markers::Vector{Symbol} = [:acw50, :acw0],
@@ -38,6 +38,7 @@ function plot_acf(
     leg::Bool = true,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::GLMakie.Figure
+    ep = _ep(obj, ep)
     # validate
     l > 0 || throw(ArgumentError("l must be > 0."))
     isnothing(xlim) || xlim > 0 || throw(ArgumentError("xlim must be > 0."))

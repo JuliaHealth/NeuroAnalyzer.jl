@@ -45,7 +45,7 @@ The signal on the scalp is modelled as a spherical spline fitted to the good EEG
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"` with channel locations (Cartesian coordinates)
 - `ch::Union{String, Vector{String}, Regex}`: channel(s) to interpolate
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=_c(nepochs(obj))`: epoch number(s) within to interpolate; default: all epochs
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) within to interpolate; `:all`: all epochs
 - `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate, e.g. a short artifact in a continuous recording; default: the whole epoch(s)
 - `m::Int64=4`: spline flexibility constant; must be in `[2, 10]`; higher values give a smoother (stiffer) spline
 - `n::Int64=50`: number of Legendre terms; must be ≥ 1
@@ -63,13 +63,14 @@ Perrin F, Pernier J, Bertrand O, Echallier JF. Spherical splines for scalp poten
 function sphinterpolate_channel(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = _c(nepochs(obj)),
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     m::Int64 = 4,
     n::Int64 = 50,
     lambda::Real = 1e-5,
     reset_bads::Bool = false,
 )::NeuroAnalyzer.NEURO
+    ep = _ep(obj, ep)
     obj_new = deepcopy(obj)
     sphinterpolate_channel!(
         obj_new; ch = ch, ep = ep, seg = seg, m = m, n = n, lambda = lambda,
@@ -88,7 +89,7 @@ Interpolate EEG channel(s) using spherical splines in-place (see `sphinterpolate
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"` with channel locations
 - `ch::Union{String, Vector{String}, Regex}`: channel(s) to interpolate
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=_c(nepochs(obj))`: epoch number(s) within to interpolate; default: all epochs
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) within to interpolate; `:all`: all epochs
 - `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate; default: the whole epoch(s)
 - `m::Int64=4`: spline flexibility constant; must be in `[2, 10]`
 - `n::Int64=50`: number of Legendre terms; must be ≥ 1
@@ -102,13 +103,14 @@ Interpolate EEG channel(s) using spherical splines in-place (see `sphinterpolate
 function sphinterpolate_channel!(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = _c(nepochs(obj)),
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     m::Int64 = 4,
     n::Int64 = 50,
     lambda::Real = 1e-5,
     reset_bads::Bool = false,
 )::Nothing
+    ep = _ep(obj, ep)
     # validate
     _check_chtype(obj, "eeg")
     _has_locs(obj)
