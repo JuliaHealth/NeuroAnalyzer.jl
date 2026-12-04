@@ -229,7 +229,32 @@ stc = apply_inverse(iop, obj_inv)
 @test stc.time == obj_inv.epoch_time && stc.header[:nave] == 10 && length(stc.history) == 1
 @test apply_inverse(iop, obj_inv; ep = 2, method = :mne).data == zeros(36, 1, 5)
 @test_throws ArgumentError apply_inverse(iop, keep_channel(obj_inv; ch = ch_inv[1:30]))
-@test_throws ArgumentError NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; method = :eloreta)
+@test_throws ArgumentError NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; method = :lcmv)
+# eLORETA: reference apply_inverse(method = "eLORETA", method_params = dict(max_iter = 100)) of
+# MNE-Python 1.13 (λ = 1/9, nave = 10); all orientations, force_equal: within 1.2e-6
+for (kind, kw, fe, o, src11, total) in (
+    ("loose", (loose = 0.2,), false, nothing, [2.3793109856077833e-10, 3.6324917253135844e-9, 6.105909759519658e-9, 3.5070860062654995e-9, 1.462350700143442e-10], 1.0167965263506883e-7),
+    ("loose", (loose = 0.2,), true, nothing, [1.6393242338645633e-10, 3.6521818516303063e-9, 6.301450272090639e-9, 3.6054404070435947e-9, 1.5264186802713335e-10], 1.0405047181685215e-7),
+    ("fixed", (fixed = true,), false, nothing, [-3.510919440171308e-10, 4.079293175257826e-9, 7.717538164214607e-9, 4.221868013396011e-9, 1.8562286946758123e-10], 1.1875136322253025e-7),
+    ("loose", (loose = 0.2,), false, :normal, [-1.3690542557576695e-11, 3.624021758108796e-9, 6.074082961826876e-9, 3.5012972224752887e-9, 1.1728458900194218e-10], 8.172658550743216e-8),
+    ("free", (loose = 1.0,), false, :vector, [2.2646880873206203e-10, -4.694405028667935e-11, -1.8949207318826477e-10], 1.6847838257605328e-7))
+    for iop_e in (import_inv(joinpath(tm, "mesh", "mne-test-$kind-inv.fif")), inverse_operator(fwd_inv, nc_inv; ch = ch_inv, proj = P_inv, kw...))
+        stc_e = NeuroAnalyzer._apply_inverse(iop_e, d_inv, t_inv; method = :eloreta, pick_ori = o, nave = 10, force_equal = fe, eloreta_iter = 100)
+        @test (o === :vector ? stc_e.data[11, :, 1] : stc_e.data[11, 1, :]) ≈ src11 rtol = 1e-5
+        @test sum(abs, stc_e.data) ≈ total rtol = 1e-5
+        @test stc_e.measure === :eloreta && stc_e.units == "A·m"
+    end
+end
+# weights cached per λ; the estimate does not depend on nave; not converged: warning
+iop_e = import_inv(joinpath(tm, "mesh", "mne-test-loose-inv.fif"))
+a_e = NeuroAnalyzer._apply_inverse(iop_e, d_inv, t_inv; method = :eloreta, nave = 1).data
+@test length(iop_e.header[:eloreta]) == 1
+@test NeuroAnalyzer._apply_inverse(iop_e, d_inv, t_inv; method = :eloreta, nave = 10).data ≈ a_e
+@test length(iop_e.header[:eloreta]) == 1
+@test NeuroAnalyzer._apply_inverse(iop_e, d_inv, t_inv; method = :eloreta, eloreta_iter = 1) isa NeuroAnalyzer.SOURCEESTIMATE
+@test_throws ArgumentError NeuroAnalyzer._apply_inverse(iop_e, d_inv, t_inv; method = :eloreta, eloreta_iter = 0)
+@test_throws ArgumentError NeuroAnalyzer._apply_inverse(iop_e, d_inv, t_inv; method = :eloreta, eloreta_eps = 0)
+@test occursin("force_equal = false", apply_inverse(iop, obj_inv; method = :eloreta).history[end])
 @test_throws ArgumentError NeuroAnalyzer._apply_inverse(iop, d_inv[1:10, :], t_inv)
 @test_throws ArgumentError NeuroAnalyzer._apply_inverse(import_inv(joinpath(tm, "mesh", "mne-test-fixed-inv.fif")), d_inv, t_inv; pick_ori = :normal)
 @test_throws ArgumentError inverse_operator(fwd_inv, nc_inv; ch = ["MEG 0111", "X"])

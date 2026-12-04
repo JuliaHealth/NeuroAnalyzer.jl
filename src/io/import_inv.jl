@@ -212,6 +212,7 @@ function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
         :proj_items => projs,
         :proj => P .* scale ./ scale',
         :rank => k,
+        :n_nzero => rank,
         :mri_head_t => mri_head,
         :dev_head_t => dev_head,
         :ch_info => [get(chs, l, nothing) for l in labels],

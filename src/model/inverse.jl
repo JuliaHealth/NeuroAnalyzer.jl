@@ -154,6 +154,7 @@ function inverse_operator(
         :orient_prior => fixed ? nothing : repeat([loose, loose, 1.0], nsrc),
         :proj => isnothing(proj) ? nothing : Matrix{Float64}(proj),
         :rank => n_nzero,
+        :n_nzero => n_nzero,
         :noise_rank => wt.rank,
         :limit => Float64(limit),
         :mri_head_t => get(fwd.header, :mri_head_t, nothing),
@@ -206,6 +207,7 @@ Apply an inverse operator (`inverse_operator()`, `import_inv()`) to EEG/MEG data
 - `:mne`: minimum-norm estimate, `K = R^(1/2) V diag(s / (s² + λ)) Uᵀ W` (current, A·m)
 - `:dspm`: dynamic statistical parametric map: the MNE divided by its noise standard deviation at each source (noise-normalized, unitless)
 - `:sloreta`: standardized low-resolution electromagnetic tomography: the MNE divided by the square root of its resolution (unitless)
+- `:eloreta`: exact low-resolution electromagnetic tomography: a minimum-norm estimate with source weights fitted iteratively (as MNE-Python: up to `eloreta_iter` iterations, until the relative change of the weights is < `eloreta_eps`) so that the resolution is the same at all sources, without depth weighting (A·m); free and loose orientations: a 3 × 3 weight matrix per source, or one weight for its three components (`force_equal = true`); the weights depend on `λ` and are stored in the inverse operator for later calls
 
 `λ` is the regularization parameter (`lambda2` of MNE-Python), `1 / SNR²` for the expected signal-to-noise ratio (amplitude) of the data: 1/9 (SNR = 3) for averaged responses, 1 (SNR = 1) for single epochs and continuous data.
 
@@ -221,11 +223,14 @@ Orientations of free and loose inverse operators (`pick_ori`):
 
 - `inv::NeuroAnalyzer.INVERSE`
 - `obj::NeuroAnalyzer.NEURO`: data with all channels of the inverse operator (`inv.labels`), in μV (EEG), fT (magnetometers), fT/cm (gradiometers)
-- `method::Symbol=:dspm`: `:mne`, `:dspm` or `:sloreta`
+- `method::Symbol=:dspm`: `:mne`, `:dspm`, `:sloreta` or `:eloreta`
 - `λ::Real=1/9`: regularization (`1 / SNR²`)
 - `pick_ori::Union{Nothing, Symbol}=nothing`: `nothing`, `:normal` or `:vector`
 - `ep::Int64=1`: epoch
 - `nave::Union{Nothing, Int64}=nothing`: number of averaged epochs; `nothing`: `nepochs(obj) - 1` for averaged data (`average_epochs()`, epoch 1), otherwise 1
+- `eloreta_iter::Int64=20`: maximum number of iterations of eLORETA
+- `eloreta_eps::Real=1e-6`: convergence of eLORETA (relative change of the weights)
+- `force_equal::Bool=false`: eLORETA: one weight for the three components of each source
 
 # Returns
 
@@ -239,6 +244,9 @@ function apply_inverse(
     pick_ori::Union{Nothing, Symbol} = nothing,
     ep::Int64 = 1,
     nave::Union{Nothing, Int64} = nothing,
+    eloreta_iter::Int64 = 20,
+    eloreta_eps::Real = 1e-6,
+    force_equal::Bool = false,
 )::NeuroAnalyzer.SOURCEESTIMATE
     _check_epochs(obj, ep)
     idx = [findfirst(==(l), labels(obj)) for l in inv.labels]
@@ -248,8 +256,20 @@ function apply_inverse(
         dt = get(obj.header.recording, :data_type, "")
         nave = (dt in ("erp", "erf") && ep == 1 && nepochs(obj) > 1) ? nepochs(obj) - 1 : 1
     end
-    stc = _apply_inverse(inv, obj.data[idx, :, ep], obj.epoch_time; method = method, λ = λ, pick_ori = pick_ori, nave = nave)
-    push!(stc.history, "apply_inverse(INV, OBJ; method = :$method, λ = $λ, pick_ori = $(repr(pick_ori)), ep = $ep, nave = $nave)")
+    stc = _apply_inverse(
+        inv,
+        obj.data[idx, :, ep],
+        obj.epoch_time;
+        method = method,
+        λ = λ,
+        pick_ori = pick_ori,
+        nave = nave,
+        eloreta_iter = eloreta_iter,
+        eloreta_eps = eloreta_eps,
+        force_equal = force_equal,
+    )
+    el = method === :eloreta ? ", eloreta_iter = $eloreta_iter, eloreta_eps = $eloreta_eps, force_equal = $force_equal" : ""
+    push!(stc.history, "apply_inverse(INV, OBJ; method = :$method, λ = $λ, pick_ori = $(repr(pick_ori)), ep = $ep, nave = $nave$el)")
     return stc
 end
 
@@ -262,9 +282,14 @@ function _apply_inverse(
     λ::Real = 1 / 9,
     pick_ori::Union{Nothing, Symbol} = nothing,
     nave::Int64 = 1,
+    eloreta_iter::Int64 = 20,
+    eloreta_eps::Real = 1e-6,
+    force_equal::Bool = false,
 )::NeuroAnalyzer.SOURCEESTIMATE
     # validate
-    _check_var(method, [:mne, :dspm, :sloreta], "method")
+    _check_var(method, [:mne, :dspm, :sloreta, :eloreta], "method")
+    eloreta_iter >= 1 || throw(ArgumentError("eloreta_iter must be ≥ 1."))
+    eloreta_eps > 0 || throw(ArgumentError("eloreta_eps must be > 0."))
     λ > 0 || throw(ArgumentError("λ must be > 0."))
     nave >= 1 || throw(ArgumentError("nave must be ≥ 1."))
     size(data, 1) == length(inv.labels) ||
@@ -282,9 +307,16 @@ function _apply_inverse(
             throw(ArgumentError("pick_ori = :normal needs surface source spaces."))
     end
 
-    s = inv.sing
-    reginv = [x > 0 ? x / (x^2 + λ) : 0.0 for x in s]
-    leads = inv.eigen_leads
+    # eLORETA: SVD of the weighted lead field, eigen leads weighted by R^(1/2)
+    if method === :eloreta
+        fields, s, leads = _eloreta(inv, Float64(λ), eloreta_iter, Float64(eloreta_eps), force_equal)
+        w_leads = ones(size(leads, 1))
+    else
+        fields, s, leads = inv.eigen_fields, inv.sing, inv.eigen_leads
+        w_leads = sqrt.(inv.source_cov)
+    end
+    nz = min(length(s), get(inv.header, :rank, length(s)))
+    reginv = [i <= nz && s[i] > 0 ? s[i] / (s[i]^2 + λ) : 0.0 for i in eachindex(s)]
     source_nn = inv.source_nn
     # free orientation in x, y, z: rotated to the local surface frame for the normal component
     # (as MNE-Python)
@@ -299,14 +331,14 @@ function _apply_inverse(
             source_nn[r, :] = R
         end
     end
-    trans = (inv.eigen_fields .* reginv) * inv.whitener
-    K = sqrt.(inv.source_cov) .* (leads * trans)
+    trans = (fields .* reginv) * inv.whitener
+    K = w_leads .* (leads * trans)
     pick_ori === :normal && (K = K[3:3:end, :])
     sol = K * Float64.(data)
 
     # noise normalization (dSPM, sLORETA), per source; noise covariance of the average / nave
     noisenorm = nothing
-    if method !== :mne
+    if method in (:dspm, :sloreta)
         weight = method === :dspm ? reginv : reginv .* sqrt.(1 .+ s .^ 2 ./ λ)
         nn2 = vec(sum(abs2, (sqrt.(inv.source_cov) .* inv.eigen_leads) .* weight'; dims = 2))
         free && (nn2 = vec(sum(reshape(nn2, 3, nsrc); dims = 1)))
@@ -331,16 +363,127 @@ function _apply_inverse(
     end
 
     measure = method === :mne ? (free && isnothing(pick_ori) ? :amplitude : :current) : method
+    curr = method in (:mne, :eloreta)
     stc = NeuroAnalyzer.SOURCEESTIMATE(
         data_out,
         src,
         time;
         measure = measure,
-        units = method === :mne ? "A·m" : "",
+        units = curr ? "A·m" : "",
     )
     stc.header[:method] = method
     stc.header[:lambda2] = Float64(λ)
     stc.header[:nave] = nave
     stc.header[:pick_ori] = pick_ori
     return stc
+end
+
+# eLORETA (as _compute_eloreta() of MNE-Python, after Pascual-Marqui 2011 and the implementation
+# of G. Nolte): weights R of the sources fitted iteratively on the whitened lead field G with the
+# orientation prior and without the depth prior; returns the SVD of G R^(1/2) (eigen fields,
+# singular values) and the eigen leads weighted by R^(1/2); cached in inv.header[:eloreta]
+function _eloreta(
+    inv::NeuroAnalyzer.INVERSE,
+    λ::Float64,
+    max_iter::Int64,
+    eps::Float64,
+    force_equal::Bool,
+)::Tuple{Matrix{Float64}, Vector{Float64}, Matrix{Float64}}
+    cache = get!(inv.header, :eloreta, Dict{Any, Any}())
+    key = (λ, max_iter, eps, force_equal)
+    haskey(cache, key) && return cache[key]
+
+    # whitened lead field (components × columns) with the orientation prior
+    G = (permutedims(inv.eigen_fields) .* inv.sing') * permutedims(inv.eigen_leads)
+    G ./= sqrt.(inv.source_cov)'
+    op = get(inv.header, :orient_prior, nothing)
+    source_std = isnothing(op) ? ones(size(G, 2)) : sqrt.(Float64.(op))
+    G .*= source_std'
+    nsrc = size(inv.src.pos, 1)
+    no = size(G, 2) ÷ nsrc
+    no in (1, 3) || throw(ArgumentError("inv: $(size(G, 2)) columns for $nsrc sources."))
+    # rank of the noise covariance (compute_rank_inverse() of MNE-Python)
+    n_nzero = get(inv.header, :n_nzero, size(inv.whitener, 1))
+    blocks = no == 3 && !force_equal
+    # weights: diagonal (vector) or 3 × 3 per source (nsrc × 3 × 3)
+    R_prior = blocks ? [source_std[3k - 3 + i] * source_std[3k - 3 + j] for k in 1:nsrc, i in 1:3, j in 1:3] : source_std .^ 2
+    R = blocks ? [Float64(i == j) for _ in 1:nsrc, i in 1:3, j in 1:3] .* R_prior : copy(R_prior)
+    Gb(k) = view(G, :, (3k - 2):(3k))
+    function normalize!(R)
+        GRG = if blocks
+            # G R Gᵀ with R block diagonal: G × (R_k G_kᵀ stacked)
+            RGt = similar(G, size(G, 2), size(G, 1))
+            for k in 1:nsrc
+                RGt[(3k - 2):(3k), :] = R[k, :, :] * Gb(k)'
+            end
+            G * RGt
+        else
+            (G .* R') * G'
+        end
+        c = LinearAlgebra.tr(GRG) / n_nzero
+        R ./= c
+        return GRG ./ c
+    end
+    GRG = normalize!(R)
+    converged = false
+    for _ in 1:max_iter
+        F = LinearAlgebra.eigen(LinearAlgebra.Symmetric(GRG))
+        sv = abs.(F.values)
+        idx = sortperm(sv; rev = true)[1:min(n_nzero, length(sv))]
+        sv = [x > 0 ? 1 / (x + λ) : 0.0 for x in sv[idx]]
+        U = F.vectors[:, idx]
+        N = (U .* sv') * U'
+        R_last = copy(R)
+        if no == 1
+            R .= 1 ./ sqrt.(vec(sum((N * G) .* G; dims = 1)))
+        else
+            NG = N * G
+            for k in 1:nsrc
+                M = Gb(k)' * NG[:, (3k - 2):(3k)]
+                if force_equal
+                    _, sm = _sqrtm_sym(M; inv = true)
+                    R[(3k - 2):(3k)] .= 1 / (sum(sm) / 3)
+                else
+                    R[k, :, :] = first(_sqrtm_sym(M; inv = true))
+                end
+            end
+        end
+        R .*= R_prior
+        GRG = normalize!(R)
+        if LinearAlgebra.norm(vec(R) .- vec(R_last)) / LinearAlgebra.norm(vec(R_last)) < eps
+            converged = true
+            break
+        end
+    end
+    converged || _warn("eLORETA weights did not converge in $max_iter iterations (eps = $eps).")
+
+    # without the orientation prior; normalized; SVD of G R^(1/2)
+    G ./= source_std'
+    normalize!(R)
+    Rs = similar(R)
+    if blocks
+        for k in 1:nsrc
+            Rs[k, :, :] = first(_sqrtm_sym(R[k, :, :]))
+        end
+    else
+        Rs .= sqrt.(R)
+    end
+    # X × R^(1/2) (block diagonal or diagonal)
+    rmul = blocks ? (X -> reduce(hcat, [X[:, (3k - 2):(3k)] * Rs[k, :, :] for k in 1:nsrc])) : (X -> X .* Rs')
+    F = LinearAlgebra.svd(rmul(G))
+    out = (Matrix(F.U'), F.S, permutedims(rmul(Matrix(F.Vt))))
+    cache[key] = out
+    return out
+end
+
+# square root (or inverse square root) of a symmetric positive semi-definite matrix and the square
+# roots of its eigenvalues (as sqrtm_sym() of MNE-Python: eigenvalues ≤ rcond × the largest: 0)
+function _sqrtm_sym(A::AbstractMatrix{<:Real}; inv::Bool = false, rcond::Float64 = 1e-7)::Tuple{Matrix{Float64}, Vector{Float64}}
+    F = LinearAlgebra.eigen(LinearAlgebra.Symmetric(Matrix{Float64}(A)))
+    s = copy(F.values)
+    lim = s[end] * rcond
+    s[s .<= lim] .= inv ? Inf : 0.0
+    s = sqrt.(s)
+    u = inv ? 1 ./ s : s
+    return (F.vectors .* u') * F.vectors', s
 end
