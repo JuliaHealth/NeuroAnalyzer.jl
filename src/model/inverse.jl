@@ -157,6 +157,8 @@ function inverse_operator(
         :noise_rank => wt.rank,
         :limit => Float64(limit),
         :mri_head_t => get(fwd.header, :mri_head_t, nothing),
+        :dev_head_t => get(fwd.header, :dev_head_t, nothing),
+        :ch_info => haskey(fwd.header, :ch_info) ? fwd.header[:ch_info][rows] : nothing,
         :use_cps => use_cps && haskey(src.header, :patch_normals),
         :units => "A·m",
     )

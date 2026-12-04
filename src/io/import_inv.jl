@@ -156,11 +156,13 @@ function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
 
     # source spaces, in the frame of the inverse operator
     mri_head = nothing
+    dev_head = nothing
     for t in _fiff_getall(fo, "coord_trans")
         t isa Tuple && length(t) == 6 || continue
         T = [t[3] 1000 .* t[4]; 0 0 0 1]
         (t[1], t[2]) == (5, 4) && (mri_head = T)
         (t[1], t[2]) == (4, 5) && (mri_head = inv(T))
+        (t[1], t[2]) == (1, 4) && (dev_head = T)
     end
     src = _src_to_frame(import_src(file_name), frame, mri_head, file_name)
     # as MNE-Python: source spaces of inverse operators without patch statistics
@@ -207,9 +209,12 @@ function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
         :depth_prior => depth_prior,
         :orient_prior => orient_prior,
         :projs => [p.description for p in projs],
+        :proj_items => projs,
         :proj => P .* scale ./ scale',
         :rank => k,
         :mri_head_t => mri_head,
+        :dev_head_t => dev_head,
+        :ch_info => [get(chs, l, nothing) for l in labels],
         :units => "A·m",
     )
     return NeuroAnalyzer.INVERSE(

@@ -603,6 +603,41 @@ iop = import_inv(joinpath(testfiles_path, "mesh", "mne-test-nodepth-inv.fif"))
 @test_throws ArgumentError import_inv(joinpath(testfiles_path, "mesh", "mne-test-60ch-cov.fif"))
 @test_throws ArgumentError import_inv(joinpath(tmp, "no_such_file.fif"))
 
+@info "Test: export_inv()"
+# round trip of the MNE-Python inverse operators and of inverse_operator() (also validated with
+# read_inverse_operator() and apply_inverse() of MNE-Python 1.13: within 3e-7 of the files of MNE-Python)
+d_x = randn(60, 5) .* 100
+t_x = collect(0:4) ./ 1000
+fwd_x = import_fwd(joinpath(testfiles_path, "mesh", "mne-test-meg-eeg-fwd.fif"))
+nc_x = import_cov(joinpath(testfiles_path, "mesh", "mne-test-60ch-cov.fif"))
+iop_l = import_inv(joinpath(testfiles_path, "mesh", "mne-test-loose-inv.fif"))
+for iop in (iop_l, import_inv(joinpath(testfiles_path, "mesh", "mne-test-fixed-inv.fif")), inverse_operator(fwd_x, nc_x; ch = iop_l.labels, proj = iop_l.header[:proj]))
+    f = joinpath(tmp, "x-inv.fif")
+    export_inv(f, iop; overwrite = true)
+    iop2 = import_inv(f)
+    @test iop2.labels == iop.labels && iop2.orientation === iop.orientation && iop2.src.vertices == iop.src.vertices
+    @test iop2.sing ≈ iop.sing rtol = 1e-6
+    for m in (:mne, :dspm, :sloreta)
+        a = NeuroAnalyzer._apply_inverse(iop, d_x, t_x; method = m, nave = 10).data
+        @test NeuroAnalyzer._apply_inverse(iop2, d_x, t_x; method = m, nave = 10).data ≈ a rtol = 1e-5
+    end
+end
+# projectors of the file kept; of inverse_operator(): its projector and the EEG average reference
+export_inv(joinpath(tmp, "x-inv.fif"), iop_l; overwrite = true)
+@test import_inv(joinpath(tmp, "x-inv.fif")).header[:projs] == ["test-ssp", "Average EEG reference"]
+export_inv(joinpath(tmp, "x-inv.fif"), inverse_operator(fwd_x, nc_x; ch = iop_l.labels); overwrite = true)
+@test import_inv(joinpath(tmp, "x-inv.fif")).header[:projs] == ["Average EEG reference"]
+# vertex numbers of the full surfaces kept
+iop_v = deepcopy(iop_l)
+iop_v.src.vertices .= 3 .* iop_v.src.vertices
+foreach(s -> s[:npoints] = 60, iop_v.src.header[:spaces])
+export_inv(joinpath(tmp, "x-inv.fif"), iop_v; overwrite = true)
+@test import_inv(joinpath(tmp, "x-inv.fif")).src.vertices == iop_v.src.vertices
+@test_throws ArgumentError export_inv(joinpath(tmp, "x-inv.fif"), iop_l)
+@test_throws ArgumentError export_inv(joinpath(tmp, "x-inv.stc"), iop_l)
+iop_v.header[:mri_head_t] = nothing
+@test_throws ArgumentError export_inv(joinpath(tmp, "y-inv.fif"), iop_v)
+
 @info "Test: import_fwd()"
 # MEG + EEG forward solution of 36 sources (NEURO-testing-data/FORMATS/FIF/forward, reference values
 # from mne.read_forward_solution, MNE 1.13)
