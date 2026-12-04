@@ -44,28 +44,7 @@ function stc_surface(
 )::NeuroAnalyzer.SURFACE
     # validate
     _in(t, (1, length(stc.time)), "t")
-    (smooth === :nearest || (smooth isa Int64 && smooth >= 0)) ||
-        throw(ArgumentError("smooth must be ≥ 0 or :nearest."))
-    cortical = findall(==(:surface), stc.src.kind)
-    isempty(cortical) && throw(ArgumentError("stc has no cortical (surface) source space."))
-    k = _stc_space(stc, srf, space, cortical)
-    s = findall(==(k), stc.src.space)
-    nv = size(srf.vertices, 1)
-    v = stc.src.vertices[s]
-    maximum(v) <= nv || throw(
-        ArgumentError(
-            "The surface has $nv vertices, the sources of space :$(stc.src.spaces[k]) vertex numbers up to $(maximum(v)): use the surface of the source space (e.g. ?h.white, ?h.pial, ?h.inflated of the subject).",
-        ),
-    )
-
-    # vertices × sources of the space
-    m = if smooth === :nearest
-        _stc_nearest_mat(srf.faces, nv, v)
-    elseif smooth == 0
-        SparseArrays.sparse(v, 1:length(v), 1.0, nv, length(v))
-    else
-        _stc_smooth_mat(srf.faces, nv, v, smooth)
-    end
+    m, s, k = _stc_surface_mat(stc, srf, space, smooth)
     srf_new = deepcopy(srf)
     srf_new.values[name] = Matrix(m * stc.data[s, :, t])
     srf_new.header[:stc] = Dict{Symbol, Any}(
@@ -97,6 +76,37 @@ function stc_surface(
         stc_surface(stc, srf; space = stc.src.spaces[k], t = t, smooth = smooth, name = name)
         for (srf, k) in zip(srfs, cortical)
     ]
+end
+
+# vertices × sources of the space of the surface (sparse), the sources of that space (rows of
+# stc.data) and the space (index of stc.src.spaces)
+function _stc_surface_mat(
+    stc::NeuroAnalyzer.SOURCEESTIMATE,
+    srf::NeuroAnalyzer.SURFACE,
+    space::Union{Nothing, Symbol},
+    smooth::Union{Int64, Symbol},
+)::Tuple{SparseArrays.SparseMatrixCSC{Float64, Int64}, Vector{Int64}, Int64}
+    (smooth === :nearest || (smooth isa Int64 && smooth >= 0)) ||
+        throw(ArgumentError("smooth must be ≥ 0 or :nearest."))
+    cortical = findall(==(:surface), stc.src.kind)
+    isempty(cortical) && throw(ArgumentError("stc has no cortical (surface) source space."))
+    k = _stc_space(stc, srf, space, cortical)
+    s = findall(==(k), stc.src.space)
+    nv = size(srf.vertices, 1)
+    v = stc.src.vertices[s]
+    maximum(v) <= nv || throw(
+        ArgumentError(
+            "The surface has $nv vertices, the sources of space :$(stc.src.spaces[k]) vertex numbers up to $(maximum(v)): use the surface of the source space (e.g. ?h.white, ?h.pial, ?h.inflated of the subject).",
+        ),
+    )
+    m = if smooth === :nearest
+        _stc_nearest_mat(srf.faces, nv, v)
+    elseif smooth == 0
+        SparseArrays.sparse(v, 1:length(v), 1.0, nv, length(v))
+    else
+        _stc_smooth_mat(srf.faces, nv, v, smooth)
+    end
+    return m, s, k
 end
 
 # space of stc (index) of the surface: given, hemisphere of the surface, or the only one

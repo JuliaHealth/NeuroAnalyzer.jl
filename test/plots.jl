@@ -447,6 +447,15 @@ stc_pv = NeuroAnalyzer.SOURCEESTIMATE(repeat(stc_p.data; inner = (1, 3, 1)), stc
 @test NeuroAnalyzer._stc_label(stc_p; units = false) == "current"
 @test_throws ArgumentError plot_stc(stc_p, srf_p; component = 2, gui = false)
 @test_throws ArgumentError plot_stc(stc_pv, srf_p; component = 4, gui = false)
+# over time: time course of the peak source, animation
+p = plot_stc(stc_p, srf_p; t = 3, gui = false)
+@test length(p.content) == 3 && p.content[3] isa GLMakie.Axis && p.content[1].title[] == "current at $(round(1000 * stc_p.time[3]; digits = 1)) ms"
+@test length(plot_stc(stc_p, srf_p; timecourse = false, gui = false).content) == 2
+plot_stc(stc_p, srf_p; t = 1:2, file_name = joinpath(tmp, "stc.gif"), fps = 5)
+@test isfile(joinpath(tmp, "stc.gif"))
+@test_throws ArgumentError plot_stc(stc_p, srf_p; file_name = joinpath(tmp, "stc.png"))
+@test_throws ArgumentError plot_stc(stc_p, srf_p; t = [1, 1000], gui = false)
+@test_throws ArgumentError plot_stc(stc_p, srf_p; fps = 0, gui = false)
 
 @info "Test: plot_slices()"
 # qform with rotation and qfac = -1, 3 volumes
