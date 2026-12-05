@@ -823,3 +823,80 @@ function _log_freq_ticks(lo::Real, hi::Real)::Tuple{Vector{Float64}, Vector{Stri
     ]
     return (log10.(v), lab)
 end
+
+# rows of the signal viewers with a scale bar and the amplitude of one row (signal units at
+# gain 1) and its unit: the first channel of each channel type (`:normal`) or the row of each
+# channel type (`:butterfly`); channels scaled separately (NaN) have no scale
+function _scale_rows(
+    type::Symbol,
+    r::AbstractVector{<:Real},
+    ctypes_uni_pos::AbstractVector{<:Integer},
+    ctypes::AbstractVector,
+    ctypes_uni::AbstractVector,
+    cunits::AbstractVector,
+)::Vector{Tuple{Int64, Float64, String}}
+    out = Tuple{Int64, Float64, String}[]
+    if type === :butterfly
+        for idx in eachindex(ctypes_uni)
+            isnan(r[idx]) && continue
+            push!(out, (idx, Float64(r[idx]), String(cunits[findfirst(==(ctypes_uni[idx]), ctypes)])))
+        end
+    else
+        idx2 = 1
+        for idx1 in eachindex(ctypes_uni_pos)
+            ctypes_uni_pos[idx1] == 1 || continue
+            isnan(r[idx2]) || push!(out, (idx1, Float64(r[idx2]), String(cunits[idx1])))
+            idx2 += 1
+        end
+    end
+    return out
+end
+
+# scale values of the signal viewers: the amplitude of one row at the current gain (red), drawn
+# in the figure scene directly below the channel label (y-tick label) of the rows with a scale
+# bar; the positions follow the axis limits (scrolling) and the plot area, a value is hidden when
+# its row is outside the y limits; n: maximum number of rows (length of the vectors of the text
+# plot); returns the text plot and its listeners
+function _scale_labels!(
+    fig::GLMakie.Figure,
+    ax::GLMakie.Axis,
+    rows::Observable{Vector{Tuple{Int64, Float64, String}}},
+    gain::Observable,
+    n::Int64,
+)
+    pos = Observable(fill(GLMakie.Point2f(NaN, NaN), n))
+    txt = Observable(fill("", n))
+    fs = ax.yticklabelsize[]
+    function _update(rws, g, vp, lim)
+        p = fill(GLMakie.Point2f(NaN, NaN), n)
+        t = fill("", n)
+        y0, h = lim.origin[2], lim.widths[2]
+        # right edge of the tick labels
+        x = vp.origin[1] - ax.yticklabelpad[] -
+            (ax.yticksvisible[] ? ax.yticksize[] * (1 - ax.ytickalign[]) : 0)
+        for (k, (row, r, u)) in enumerate(rws)
+            k > n && break
+            t[k] = string(round(r / g; sigdigits = 3)) * " " * u
+            y0 <= row <= y0 + h || continue
+            fy = (row - y0) / h
+            ax.yreversed[] && (fy = 1 - fy)
+            # top of the value at the bottom of the label (label centered at its tick)
+            p[k] = GLMakie.Point2f(x, vp.origin[2] + fy * vp.widths[2] - fs / 2)
+        end
+        txt.val = t
+        pos[] = p
+        return nothing
+    end
+    _update(rows[], gain[], ax.scene.viewport[], ax.finallimits[])
+    listeners = onany(_update, rows, gain, ax.scene.viewport, ax.finallimits)
+    plt = GLMakie.text!(
+        fig.scene,
+        pos;
+        text = txt,
+        color = :red,
+        fontsize = round(0.7 * fs),
+        align = (:right, :top),
+        space = :pixel,
+    )
+    return plt, listeners
+end

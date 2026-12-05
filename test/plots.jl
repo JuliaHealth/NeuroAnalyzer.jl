@@ -1379,9 +1379,10 @@ erp_bc = average_epochs(e_bc)
     ),
 ) == 2
 # butterfly average: the scale bar is not changed by the selection of the averaged channels
+# scale values: text plot in the figure scene (one string per row with a scale bar)
 scale_txt(f) = [
-    t.text[] for
-    t in plots_of(f) if t isa GLMakie.Makie.Text && occursin("μV", string(t.text[]))
+    filter(!isempty, t.text[]) for
+    t in f.scene.plots if t isa GLMakie.Makie.Text && occursin("μV", string(t.text[]))
 ]
 eeg_bc = deepcopy(eeg)
 eeg_bc.header.recording[:bad_channel] .= e_bc.header.recording[:bad_channel]

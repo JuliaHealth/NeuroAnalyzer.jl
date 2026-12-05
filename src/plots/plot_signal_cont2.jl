@@ -144,7 +144,7 @@ function plot_cont(
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
-        yticklabelspace = let ml = maximum(length, clabels)
+        yticklabelspace = let ml = max(maximum(length, clabels), scale ? 8 : 0)
             ml <= 5 ? 60.0 : ml >= 10 ? 100.0 : 80.0
         end,
     )
@@ -187,32 +187,21 @@ function plot_cont(
                 s_rectangle = lift(seg_pos) do seg_pos
                     return Rect(seg_pos, (idx1 - 0.49), sb_w, 0.98)
                 end
-                l_pos = lift(seg_pos) do seg_pos
-                    return (seg_pos + sb_w, idx1 + 0.49)
-                end
                 GLMakie.poly!(
                     ax1, s_rectangle;
                     color = :red,
                     strokecolor = :red,
                     strokewidth = 2,
                 )
-                # amplitude of one row at the current gain
-                r_k = r[][idx2]
-                GLMakie.text!(
-                    ax1, l_pos;
-                    markerspace = :pixel,
-                    text = lift(
-                        g -> string(round(r_k / g; sigdigits = 3)) * " " * cunits[idx1],
-                        gain,
-                    ),
-                    fontsize = 10,
-                    color = :red,
-                    align = (:left, :bottom),
-                    offset = (5, 0),
-                )
                 idx2 += 1
             end
         end
+        # scale values below the channel labels, updated with the gain
+        _scale_labels!(
+            fig, ax1,
+            lift(rr -> _scale_rows(:normal, rr, ctypes_uni_pos, ctypes, ctypes_uni, cunits), r),
+            gain, length(ctypes_uni),
+        )
     end
 
     if gui

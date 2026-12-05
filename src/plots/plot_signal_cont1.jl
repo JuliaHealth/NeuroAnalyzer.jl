@@ -189,7 +189,7 @@ function plot_cont(
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
-        yticklabelspace = let ml = maximum(length, clabels)
+        yticklabelspace = let ml = max(maximum(length, clabels), scale ? 8 : 0)
             ml <= 5 ? 60.0 : ml >= 10 ? 100.0 : 80.0
         end,
     )
@@ -273,6 +273,8 @@ function plot_cont(
 
     # listeners of observables lifted by _draw!(), removed before redrawing
     draw_listeners = GLMakie.Makie.Observables.ObserverFunction[]
+    # scale values (text plot in the figure scene, not removed by empty!(ax1))
+    scale_txt = Ref{Any}(nothing)
     function _draw_lift(f, obs...)
         out = Observable(f(map(o -> o[], obs)...))
         append!(draw_listeners, onany((v...) -> (out[] = f(v...)), obs...))
@@ -387,29 +389,12 @@ function plot_cont(
                         s_rectangle = _draw_lift(seg_pos) do sp
                             return Rect(sp, (idx1 - 0.49), sb_w, 0.98)
                         end
-                        l_pos = _draw_lift(seg_pos) do sp
-                            return (sp + sb_w, idx1 + 0.49)
-                        end
                         GLMakie.poly!(
                             ax1,
                             s_rectangle;
                             color = :red,
                             strokecolor = :red,
                             strokewidth = 2,
-                        )
-                        # amplitude of one row at the current gain
-                        r_k = r[idx2]
-                        GLMakie.text!(
-                            ax1, l_pos;
-                            markerspace = :pixel,
-                            text        = _draw_lift(
-                            g -> string(round(r_k / g; sigdigits = 3)) * " " * cunits[idx1],
-                            gain
-    ),
-                            fontsize    = 10,
-                            color       = :red,
-                            align       = (:left, :bottom),
-                            offset      = (5, 0),
                         )
                         idx2 += 1
                     end
@@ -420,9 +405,6 @@ function plot_cont(
                     s_rectangle = _draw_lift(seg_pos) do sp
                         return Rect(sp, (idx - 0.475), sb_w, 0.975)
                     end
-                    l_pos = _draw_lift(seg_pos) do sp
-                        return (sp, idx + 0.5)
-                    end
                     GLMakie.poly!(
                         ax1,
                         s_rectangle;
@@ -430,21 +412,12 @@ function plot_cont(
                         strokecolor = :red,
                         strokewidth = 2,
                     )
-                    u_k = cunits[ctypes .== ctypes_uni[idx]][1]
-                    GLMakie.text!(
-                        ax1, l_pos;
-                        text        = _draw_lift(
-                        g -> string(round(r[idx] / g; sigdigits = 3)) * " " * u_k,
-                        gain
-    ),
-                        markerspace = :pixel,
-                        fontsize    = 10,
-                        color       = :red,
-                        align       = (:left, :bottom),
-                        offset      = (5, 0),
-                    )
                 end
             end
+            # scale values below the channel labels, updated with the gain
+            sc_rows = Observable(_scale_rows(type, r, ctypes_uni_pos, ctypes, ctypes_uni, cunits))
+            scale_txt[], sc_listeners = _scale_labels!(fig, ax1, sc_rows, gain, length(ctypes_uni))
+            append!(draw_listeners, sc_listeners)
         end
 
         # draw event markers
@@ -517,6 +490,7 @@ function plot_cont(
         _prepare_data!()
         empty!(ax1)
         empty!(ax2)
+        isnothing(scale_txt[]) || (delete!(fig.scene, scale_txt[]); scale_txt[] = nothing)
         _draw!()
         return nothing
     end

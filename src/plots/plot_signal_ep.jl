@@ -197,7 +197,7 @@ function plot_ep(
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
-        yticklabelspace = let ml = maximum(length, clabels)
+        yticklabelspace = let ml = max(maximum(length, clabels), scale ? 8 : 0)
             ml <= 5 ? 60.0 : ml >= 10 ? 100.0 : 80.0
         end,
     )
@@ -304,27 +304,12 @@ function plot_ep(
                     s_rectangle = lift(seg_pos) do sp
                         return Rect(sp * ep_len, (idx1 - 0.49), sb_w, 0.98)
                     end
-                    l_pos = lift(seg_pos) do sp
-                        return (sp * ep_len + sb_w, idx1 + 0.49)
-                    end
                     GLMakie.poly!(
                         ax1,
                         s_rectangle;
                         color = :red,
                         strokecolor = :red,
                         strokewidth = 2,
-                    )
-                    # amplitude of one row at the current gain
-                    r_k = r[][idx2]
-                    u_k = cunits[idx1]
-                    GLMakie.text!(
-                        ax1, l_pos;
-                        markerspace = :pixel,
-                        text = @lift(string(round(r_k / $gain; sigdigits = 3)) * " " * u_k),
-                        fontsize = 10,
-                        color = :red,
-                        align = (:left, :bottom),
-                        offset = (5, 0),
                     )
                     idx2 += 1
                 end
@@ -335,9 +320,6 @@ function plot_ep(
                 s_rectangle = lift(seg_pos) do sp
                     return Rect(sp * ep_len, (idx - 0.475), sb_w, 0.975)
                 end
-                l_pos = lift(seg_pos) do sp
-                    return (sp * ep_len, idx + 0.5)
-                end
                 GLMakie.poly!(
                     ax1,
                     s_rectangle;
@@ -345,19 +327,14 @@ function plot_ep(
                     strokecolor = :red,
                     strokewidth = 2,
                 )
-                r_k = r[][idx]
-                u_k = cunits[ctypes .== ctypes_uni[idx]][1]
-                GLMakie.text!(
-                    ax1, l_pos;
-                    text = @lift(string(round(r_k / $gain; sigdigits = 3)) * " " * u_k),
-                    markerspace = :pixel,
-                    fontsize = 10,
-                    color = :red,
-                    align = (:left, :bottom),
-                    offset = (5, 0),
-                )
             end
         end
+        # scale values below the channel labels, updated with the gain
+        _scale_labels!(
+            fig, ax1,
+            lift(rr -> _scale_rows(type, rr, ctypes_uni_pos, ctypes, ctypes_uni, cunits), r),
+            gain, length(ctypes_uni),
+        )
     end
 
     # draw event markers
