@@ -1355,6 +1355,51 @@ e_tmp = delete_epoch(e10; ep = [2, 5])
 e_tmp = epoch_ts(e10; ts = -0.5)
 @test e_tmp.epoch_time ≈ e10.epoch_time .- 0.5
 
+@info "Test: repair_boundaries()"
+# smooth channel (5 Hz sine), two cuts, a step of 100 at the first cut, a marker between the cuts
+rb_eeg = deepcopy(eeg)
+rb_fs = sr(rb_eeg)
+rb_eeg.data[1, :, 1] .= 20 .* sin.(2π * 5 .* rb_eeg.time_pts)
+add_marker!(rb_eeg; start = 50, value = "rb_x")
+rb_t = trim(trim(rb_eeg; seg = (10, 20.03)); seg = (40, 41))
+rb_b = NeuroAnalyzer.t2s(rb_t.markers[rb_t.markers.type .== "boundary", :start][1], rb_fs)
+rb_t.data[1, rb_b:end, 1] .+= 100
+rb_n = round(Int64, 0.1 * rb_fs)
+# :offset: step removed locally, length and data outside the windows unchanged
+rb_o = repair_boundaries(rb_t; method = :offset, wlen = 0.1)
+@test abs(rb_t.data[1, rb_b, 1] - rb_t.data[1, rb_b - 1, 1]) > 100
+@test abs(rb_o.data[1, rb_b, 1] - rb_o.data[1, rb_b - 1, 1]) < 3
+@test signal_len(rb_o) == signal_len(rb_t) && rb_o.markers == rb_t.markers
+@test rb_o.data[:, 1:(rb_b - rb_n - 1), :] == rb_t.data[:, 1:(rb_b - rb_n - 1), :]
+@test rb_o.data[:, (rb_b + rb_n):(rb_b + 500), :] == rb_t.data[:, (rb_b + rb_n):(rb_b + 500), :]
+# :crossfade: n samples removed per boundary, markers shifted, boundary in the middle of the crossfade
+rb_c = repair_boundaries(rb_t; method = :crossfade, wlen = 0.1)
+@test signal_len(rb_c) == signal_len(rb_t) - 2rb_n && length(rb_c.time_pts) == signal_len(rb_c)
+@test rb_c.data[:, 1:(rb_b - rb_n - 1), :] == rb_t.data[:, 1:(rb_b - rb_n - 1), :]
+@test rb_c.data[:, rb_b:(rb_b + 500), :] == rb_t.data[:, (rb_b + rb_n):(rb_b + rb_n + 500), :]
+@test maximum(abs.(diff(rb_c.data[1, (rb_b - 2rb_n):(rb_b + rb_n), 1]))) < 8
+@test rb_c.markers[rb_c.markers.type .== "boundary", :start][1] ≈
+      NeuroAnalyzer.s2t(rb_b - rb_n + rb_n ÷ 2, rb_fs)
+@test rb_t.markers[rb_t.markers.value .== "rb_x", :start][1] -
+      rb_c.markers[rb_c.markers.value .== "rb_x", :start][1] ≈ rb_n / rb_fs
+@test rb_c.history[end] == "repair_boundaries(obj; method=:crossfade, wlen=0.1)"
+# crossfade of the trends and residuals: continuous level, equal power
+rb_l = randn(1000)
+rb_r = randn(1000) .+ 5
+rb_x = NeuroAnalyzer._rb_crossfade(rb_l, rb_r)
+@test abs(rb_x[1] - rb_l[1]) < 0.5 && abs(rb_x[end] - rb_r[end]) < 0.5
+@test 0.85 < sum(abs2, rb_x[400:600] .- NeuroAnalyzer._rb_linfit(rb_x[400:600])) / 201 < 1.15
+# in-place, epoched objects, errors
+rb_i = deepcopy(rb_t)
+repair_boundaries!(rb_i; method = :offset)
+@test rb_i.data == rb_o.data
+@test size(repair_boundaries(epoch(rb_t; ep_len = 10); method = :offset).data) ==
+      size(epoch(rb_t; ep_len = 10).data)
+@test_throws ArgumentError repair_boundaries(epoch(rb_t; ep_len = 10); method = :crossfade)
+@test_throws ArgumentError repair_boundaries(rb_t; method = :spline)
+@test_throws ArgumentError repair_boundaries(rb_t; wlen = 0)
+@test repair_boundaries(eeg).data == eeg.data
+
 @info "Test: remove_pops()"
 # synthetic: 10 Hz sine + noise (σ = 2), a positive pop (200, τ = 40 samples) and a negative pop (-150, τ = 20 samples)
 fs_p = 256

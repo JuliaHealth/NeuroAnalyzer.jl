@@ -220,8 +220,10 @@ if abspath(PROGRAM_FILE) == @__FILE__
         k = convert_jld2(ARGS[1], ARGS[2])
         println("Converted ($k): $(ARGS[1]) → $(ARGS[2])")
     elseif length(ARGS) == 1 && isdir(ARGS[1])
-        show(convert_jld2_dir(ARGS[1]); allrows = true, truncate = 200)
-        println()
+        # one line per file (a table would be cut to the terminal width)
+        for r in eachrow(convert_jld2_dir(ARGS[1]))
+            println(rpad(r.status, 10), " ", rpad(string(r.kind), 6), " ", r.file)
+        end
     else
         println("Usage: julia neuroanalyzer_jld2_convert.jl old.hdf new.hdf | folder")
     end
