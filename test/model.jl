@@ -72,6 +72,7 @@ q_true = q_true .- dot(q_true, r_hat) .* r_hat
 G_sim = NeuroAnalyzer._fwd_gain(model, reshape(x_mri ./ 1000, 1, 3)) .* na
 d_sim = G_sim * q_true
 for ty in ("grad", "eeg")
+    local sel, dp
     sel = model.types .== ty
     dp = dipole_fit(reshape(d_sim[sel], :, 1), joinpath(tf, "mne-test-meg-eeg-info.fif"), bem3, T_hm; ch = model.labels[sel])
     @test dp.frame === :head && dp.gof[1] > 0.9999
@@ -196,11 +197,13 @@ ty_inv = fwd_inv.channel_type[[findfirst(==(l), fwd_inv.labels) for l in ch_inv]
 d_inv = permutedims(reduce(hcat, [Float64.(r) for r in ref_inv["data"]])) .* [Dict("eeg" => 1e6, "mag" => 1e15, "grad" => 1e13)[t] for t in ty_inv]
 t_inv = ref_inv["tmin"] .+ (0:4) ./ ref_inv["sfreq"]
 for (kind, kw) in (("loose", (loose = 0.2,)), ("free", (loose = 1.0,)), ("fixed", (fixed = true,)), ("nodepth", (loose = 0.2, depth = 0)))
+    local r
     r = ref_inv["inv"][kind]
     for iop in (import_inv(joinpath(tm, "mesh", "mne-test-$kind-inv.fif")), inverse_operator(fwd_inv, nc_inv; ch = ch_inv, proj = P_inv, kw...))
         @test iop.sing[1:3] ≈ Float64.(r["sing"]) rtol = 1e-5
         @test sum(iop.source_cov) ≈ r["source_cov_sum"] rtol = 1e-5
         for (key, v) in r["stc"]
+            local m, o, stc
             m, o = split(key, "-")
             stc = NeuroAnalyzer._apply_inverse(iop, d_inv, t_inv; method = Symbol(lowercase(m)), pick_ori = o == "None" ? nothing : Symbol(o), nave = 10)
             o == "vector" || @test stc.data[11, 1, :] ≈ Float64.(v["src11"]) rtol = 1e-5

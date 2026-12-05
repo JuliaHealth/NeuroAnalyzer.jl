@@ -620,8 +620,8 @@ for iop in (iop_l, import_inv(joinpath(testfiles_path, "mesh", "mne-test-fixed-i
     @test iop2.labels == iop.labels && iop2.orientation === iop.orientation && iop2.src.vertices == iop.src.vertices
     @test iop2.sing ≈ iop.sing rtol = 1e-6
     for m in (:mne, :dspm, :sloreta)
-        a = NeuroAnalyzer._apply_inverse(iop, d_x, t_x; method = m, nave = 10).data
-        @test NeuroAnalyzer._apply_inverse(iop2, d_x, t_x; method = m, nave = 10).data ≈ a rtol = 1e-5
+        stc_x = NeuroAnalyzer._apply_inverse(iop, d_x, t_x; method = m, nave = 10).data
+        @test NeuroAnalyzer._apply_inverse(iop2, d_x, t_x; method = m, nave = 10).data ≈ stc_x rtol = 1e-5
     end
 end
 # projectors of the file kept; of inverse_operator(): its projector and the EEG average reference
@@ -773,11 +773,11 @@ l = readlines(joinpath(tmp, "x.dip"))
 @test parse.(Float64, split(l[4])) == [110.0, 110.0, 4.0, 5.0, 6.0, 20.616, 20.0, 0.0, 5.0, 80.0]
 @test_throws ArgumentError export_dip(joinpath(tmp, "y.dip"), NeuroAnalyzer.DIPOLE((0, 0, 0), (1, 1, 1)))
 for f in ("mri-test-nifti-qform.nii.gz", "mri-test-nifti2.nii", "mri-test-nifti.nii")
-    m = import_nifti(joinpath(testfiles_path, "mri", f))
-    export_nifti(joinpath(tmp, "x.nii.gz"), m; overwrite = true)
-    m2 = import_nifti(joinpath(tmp, "x.nii.gz"))
-    @test m2.data == m.data && m2.frame === m.frame
-    @test m2.affine ≈ m.affine atol = 1e-5
+    mri_x = import_nifti(joinpath(testfiles_path, "mri", f))
+    export_nifti(joinpath(tmp, "x.nii.gz"), mri_x; overwrite = true)
+    mri_x2 = import_nifti(joinpath(tmp, "x.nii.gz"))
+    @test mri_x2.data == mri_x.data && mri_x2.frame === mri_x.frame
+    @test mri_x2.affine ≈ mri_x.affine atol = 1e-5
 end
 srf = import_surf(joinpath(testfiles_path, "mesh", "sample-outer_skin.surf"); tkr = true)
 export_surf(joinpath(tmp, "x.surf"), srf)

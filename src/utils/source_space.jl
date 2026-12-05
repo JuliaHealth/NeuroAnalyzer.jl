@@ -279,7 +279,8 @@ end
 function _inside_surface(p::AbstractMatrix{<:Real}, srf::NeuroAnalyzer.SURFACE)::BitVector
     v = srf.vertices
     f = srf.faces
-    inside = falses(size(p, 1))
+    # Vector{Bool}, not BitVector: threads writing bits of the same 64-bit chunk would race
+    inside = zeros(Bool, size(p, 1))
     Threads.@threads for i in axes(p, 1)
         x = p[i, :]
         tot = 0.0
@@ -294,5 +295,5 @@ function _inside_surface(p::AbstractMatrix{<:Real}, srf::NeuroAnalyzer.SURFACE):
         end
         inside[i] = abs(tot) > 2π
     end
-    return inside
+    return BitVector(inside)
 end

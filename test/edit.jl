@@ -599,11 +599,11 @@ delete_optode!(n; opt = 1)
 n2 = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
 intensity2od!(n2)
 od2conc!(n2)
-has(o, l) = l in labels(o)
+has_label(o, l) = l in labels(o)
 nlab(o) = length(o.header.recording[:wavelength_index])
 # a single channel is deleted with the other wavelengths of its optode pair
 d2 = delete_channel(n2; ch = "S1_D2 690")
-@test !has(d2, "S1_D2 690") && !has(d2, "S1_D2 830") && has(d2, "S1_D2 690 OD")
+@test !has_label(d2, "S1_D2 690") && !has_label(d2, "S1_D2 830") && has_label(d2, "S1_D2 690 OD")
 @test nchannels(d2) == nchannels(n2) - 2
 @test nlab(d2) == nlab(n2) - 2 && size(d2.header.recording[:optode_pairs], 1) == nlab(d2)
 @test od2conc(d2) isa NeuroAnalyzer.NEURO

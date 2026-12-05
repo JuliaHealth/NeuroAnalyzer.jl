@@ -1434,7 +1434,7 @@ e10_erp = average_epochs(e10)
 e = sort_epochs(e10_erp; s = collect((nepochs(e10_erp)):-1:2))
 @test size(e.data) == (19, 2560, 11)
 
-@info "Test: denoise_cwd())"
+@info "Test: denoise_cwd()"
 s = NeuroAnalyzer._denoise_cwd(rand(100); fs = 10, nf = 2)
 @test length(s) == 100
 e10_tmp = denoise_cwd(e10; ch = "all", nf = 50)
@@ -2139,11 +2139,11 @@ cp_ = NeuroAnalyzer._chpi_coil_points(
 )
 @test size(cp_[1], 2) == 3
 # dipole forward model and fit quality: the exact field of a dipole has goodness of fit 1
-fwd(rq) = NeuroAnalyzer._chpi_mag_dipole_fwd(rq, cp_..., 30)
+chpi_fwd(rq) = NeuroAnalyzer._chpi_mag_dipole_fwd(rq, cp_..., 30)
 rq = [0.0, 0.0, 0.04]
-b = fwd(rq) * [1e-8, 0.0, 2e-8]
-@test NeuroAnalyzer._chpi_gof(rq, b, fwd) ≈ 1.0
-@test NeuroAnalyzer._chpi_gof([0.0, 0.03, 0.0], b, fwd) < 1.0
+b = chpi_fwd(rq) * [1e-8, 0.0, 2e-8]
+@test NeuroAnalyzer._chpi_gof(rq, b, chpi_fwd) ≈ 1.0
+@test NeuroAnalyzer._chpi_gof([0.0, 0.03, 0.0], b, chpi_fwd) < 1.0
 
 @info "Test: SSS basis and helpers"
 # a magnetic dipole at the expansion origin is a pure l = 1 internal multipole: its field on the

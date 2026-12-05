@@ -395,6 +395,7 @@ wc = NeuroAnalyzer._wcoherence(s1, s2; fs = 200, flim = (5, 40))
 s1 = randn(2, 400, 20)
 s2 = randn(2, 400, 20)
 for ep_idx in 1:20
+    local x
     x = sin.(2π * 10 .* t[1:400] .+ 2π * rand())
     s1[1, :, ep_idx] .+= 2 .* x
     s2[1, :, ep_idx] .+= 2 .* x

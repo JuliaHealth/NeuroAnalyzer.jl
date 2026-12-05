@@ -914,14 +914,14 @@ src = NeuroAnalyzer.SOURCESPACE(
 )
 @test repr(src) == "SOURCESPACE(6 sources, lh + discrete, tkr)"
 @test occursin("discrete (discrete): 2 sources", repr(MIME("text/plain"), src))
-mk(; space = [1, 1, 1, 1, 2, 2], kind = [:surface, :discrete], tri = [f_srf, zeros(Int64, 0, 3)], frame = :tkr, nn = repeat([0.0 0 1], 6)) =
+mk_srcspace(; space = [1, 1, 1, 1, 2, 2], kind = [:surface, :discrete], tri = [f_srf, zeros(Int64, 0, 3)], frame = :tkr, nn = repeat([0.0 0 1], 6)) =
     NeuroAnalyzer.SOURCESPACE(p_src, nn, space, [1, 2, 3, 4, 7, 9], [:lh, :discrete], kind, tri, frame, Dict{Symbol, Any}(), String[])
-@test_throws ArgumentError mk(space = [1, 2, 1, 1, 2, 2])
-@test_throws ArgumentError mk(space = [1, 1, 1, 1, 1, 1])
-@test_throws ArgumentError mk(kind = [:surface, :grid])
-@test_throws ArgumentError mk(tri = [[1 2 5], zeros(Int64, 0, 3)])
-@test_throws ArgumentError mk(frame = :xyz)
-@test_throws ArgumentError mk(nn = zeros(5, 3))
+@test_throws ArgumentError mk_srcspace(space = [1, 2, 1, 1, 2, 2])
+@test_throws ArgumentError mk_srcspace(space = [1, 1, 1, 1, 1, 1])
+@test_throws ArgumentError mk_srcspace(kind = [:surface, :grid])
+@test_throws ArgumentError mk_srcspace(tri = [[1 2 5], zeros(Int64, 0, 3)])
+@test_throws ArgumentError mk_srcspace(frame = :xyz)
+@test_throws ArgumentError mk_srcspace(nn = zeros(5, 3))
 
 @info "Test: FORWARD structure"
 # fixed (1 column per source) and free (3 columns per source) orientation
@@ -1220,6 +1220,7 @@ for f in eachrow(srf_t[1].faces), a in f, b in f
     push!(nb[a], b)
 end
 for i in 1:18
+    local n
     n = [j for j in nb[i] if has[j]]
     @test s1.values[:stc][i, 1] ≈ (isempty(n) ? 0.0 : sum(x[n]) / length(n))
 end
