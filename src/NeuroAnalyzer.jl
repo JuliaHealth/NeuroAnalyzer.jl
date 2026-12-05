@@ -1260,6 +1260,7 @@ function __init__()
     _info("Exclude bad segments: $exclude_bad_segments")
     _info("System info:")
     _info("  Free memory: $(round(Sys.free_memory() / 2^20, digits = 1)) MB")
+    _info("      Threads: $(Threads.nthreads()) (CPU threads: $(Sys.CPU_THREADS))")
 
     # set package options
     # FFTW: one thread - most transforms are small (Welch / STFT segments, wavelets) and many run

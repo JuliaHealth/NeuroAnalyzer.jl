@@ -185,30 +185,46 @@ function convert_jld2(src::String, dst::String; overwrite::Bool = false)::Symbol
 end
 
 """
-    convert_jld2_dir(dir; backup = true)
+    convert_jld2_dir(dir; backup = true, progress = true)
 
-Convert all `.hdf` files saved with JLD2 in `dir` and its subfolders in place; with `backup = true` the original files are kept as `<name>.hdf.jld2`. Files already in the current format and other files are skipped. Returns a table: `file`, `kind`, `status`.
+Convert all `.hdf` files saved with JLD2 in `dir` and its subfolders in place; with `backup = true` the original files are kept as `<name>.hdf.jld2`. Files already in the current format and other files are skipped. With `progress = true` a line is printed for each file (`[i/n] status kind file`). Returns a table: `file`, `kind`, `status`.
 """
-function convert_jld2_dir(dir::String; backup::Bool = true)::DataFrame
+function convert_jld2_dir(dir::String; backup::Bool = true, progress::Bool = true)::DataFrame
     isdir(dir) || throw(ArgumentError("Folder $dir does not exist."))
     out = DataFrame(:file => String[], :kind => Symbol[], :status => String[])
-    for (root, _, files) in walkdir(dir), f in files
-        lowercase(splitext(f)[2]) == ".hdf" || continue
-        p = joinpath(root, f)
+    # all .hdf files first: the total is known for the progress
+    paths = [
+        joinpath(root, f) for (root, _, files) in walkdir(dir) for
+        f in files if lowercase(splitext(f)[2]) == ".hdf"
+    ]
+    n = length(paths)
+    progress && println("Files to check: $n")
+    w = ndigits(n)
+    for (i, p) in enumerate(paths)
         kind = jld2_kind(p)
         if !(kind in (:neuro, :study))
-            push!(out, (p, kind, "skipped"))
-            continue
+            status = "skipped"
+        else
+            tmp = p * ".converting.hdf"
+            status = try
+                convert_jld2(p, tmp; overwrite = true)
+                backup && cp(p, p * ".jld2"; force = true)
+                mv(tmp, p; force = true)
+                "converted"
+            catch e
+                rm(tmp; force = true)
+                "error: " * sprint(showerror, e)
+            end
         end
-        tmp = p * ".converting.hdf"
-        try
-            convert_jld2(p, tmp; overwrite = true)
-            backup && cp(p, p * ".jld2"; force = true)
-            mv(tmp, p; force = true)
-            push!(out, (p, kind, "converted"))
-        catch e
-            rm(tmp; force = true)
-            push!(out, (p, kind, "error: " * sprint(showerror, e)))
+        push!(out, (p, kind, status))
+        if progress
+            err = startswith(status, "error")
+            println(
+                "[", lpad(i, w), "/", n, "] ", rpad(err ? "error" : status, 9), " ",
+                rpad(string(kind), 6), " ", p,
+                # the error message on its own line
+                err ? "\n    " * chopprefix(status, "error: ") : "",
+            )
         end
     end
     return out
@@ -220,10 +236,12 @@ if abspath(PROGRAM_FILE) == @__FILE__
         k = convert_jld2(ARGS[1], ARGS[2])
         println("Converted ($k): $(ARGS[1]) → $(ARGS[2])")
     elseif length(ARGS) == 1 && isdir(ARGS[1])
-        # one line per file (a table would be cut to the terminal width)
-        for r in eachrow(convert_jld2_dir(ARGS[1]))
-            println(rpad(r.status, 10), " ", rpad(string(r.kind), 6), " ", r.file)
-        end
+        # progress is printed per file; summary at the end
+        r = convert_jld2_dir(ARGS[1])
+        n_conv = count(==("converted"), r.status)
+        n_skip = count(==("skipped"), r.status)
+        n_err = count(startswith("error"), r.status)
+        println("Converted: $n_conv, skipped: $n_skip, errors: $n_err")
     else
         println("Usage: julia neuroanalyzer_jld2_convert.jl old.hdf new.hdf | folder")
     end
