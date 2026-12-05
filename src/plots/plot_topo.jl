@@ -164,7 +164,7 @@ function plot_topo(
         sw = 2
     elseif ps === :s
         plot_size   = (100, 100)
-        marker_size = length(ch) > 64 ? 4 : length(ch) > 32 ? 5 : 6
+        marker_size = length(ch) > 64 ? 3 : length(ch) > 32 ? 4 : 5
         iter        = 128
         font_size   = 5
         label_size  = 4
