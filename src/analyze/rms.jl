@@ -188,18 +188,8 @@ function rmse(
     _check_epochs(obj2, ep2)
     ep1 = _n2v(ep1)
     ep2 = _n2v(ep2)
-    length(ch1) == length(ch2) ||
-        throw(
-            ArgumentError(
-                "Lengths of ch1 ($(length(ch1))) and ch2 ($(length(ch2))) must be equal.",
-            ),
-        )
-    length(ep1) == length(ep2) ||
-        throw(
-            ArgumentError(
-                "Lengths of ep1 ($(length(ep1))) and ep2 ($(length(ep2))) must be equal.",
-            ),
-        )
+    _check_channels(ch1, ch2)
+    _check_epochs(ep1, ep2)
     epoch_len(obj1) == epoch_len(obj2) ||
         throw(ArgumentError("OBJ1 and OBJ2 must have the same epoch lengths."))
 

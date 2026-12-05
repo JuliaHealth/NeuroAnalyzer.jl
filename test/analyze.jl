@@ -373,6 +373,53 @@ coh_data = NeuroAnalyzer.coherence(
 @test size(coh_data.msc) == (1, 129)
 @test length(coh_data.f) == 129
 
+@info "Test: wcoherence()"
+# 10 Hz coupled with a 90° lag in the second half only
+t = collect(0:1999) ./ 200
+s1 = randn(2000)
+s2 = randn(2000)
+s1[1001:end] .+= 2 .* sin.(2π * 10 .* t[1001:end])
+s2[1001:end] .+= 2 .* sin.(2π * 10 .* t[1001:end] .+ π / 2)
+wc = NeuroAnalyzer._wcoherence(s1, s2; fs = 200)
+f_idx = argmin(abs.(wc.f .- 10))
+@test size(wc.msc) == (length(wc.f), 2000)
+@test length(wc.t) == 2000
+@test all(0 .<= wc.msc .<= 1 + 1e-10)
+@test mean(wc.msc[f_idx, 1200:1800]) > 0.9
+@test mean(wc.msc[f_idx, 200:800]) < 0.6
+@test mean(wc.imcoh[f_idx, 1200:1800]) < -0.9
+wc = NeuroAnalyzer._wcoherence(s1, s2; fs = 200, flim = (5, 40))
+@test all(5 .<= wc.f .<= 40)
+@test_throws ArgumentError NeuroAnalyzer._wcoherence(s1, s2; fs = 200, ts = 0)
+# across epochs without smoothing: phase-consistent coupling in channel 1 only
+s1 = randn(2, 400, 20)
+s2 = randn(2, 400, 20)
+for ep_idx in 1:20
+    x = sin.(2π * 10 .* t[1:400] .+ 2π * rand())
+    s1[1, :, ep_idx] .+= 2 .* x
+    s2[1, :, ep_idx] .+= 2 .* x
+end
+wc = NeuroAnalyzer._wcoherence(s1, s2; fs = 200, smooth = false)
+f_idx = argmin(abs.(wc.f .- 10))
+@test size(wc.msc) == (2, length(wc.f), 400)
+@test mean(wc.msc[1, f_idx, 100:300]) > 0.8
+@test mean(wc.msc[2, f_idx, 100:300]) < 0.3
+@test_throws ArgumentError NeuroAnalyzer._wcoherence(
+    s1[:, :, 1:1],
+    s2[:, :, 1:1];
+    fs = 200,
+    smooth = false,
+)
+wc = wcoherence(e10, e10; ch1 = ["Fp1", "O1"], ch2 = ["Fp2", "O2"], ep1 = 1:2, ep2 = 1:2)
+@test size(wc.coh) == (2, length(wc.f), 2560)
+@test size(wc.imcoh) == size(wc.coh)
+@test size(wc.msc) == size(wc.coh)
+@test length(wc.t) == 2560
+wc = NeuroAnalyzer._wcoherence(s1, s1; fs = 200)
+@test all(isapprox.(wc.msc, 1; atol = 1e-8))
+@test_throws ArgumentError wcoherence(e10, e10; ch1 = "O1", ch2 = "O2", ep1 = 1:2, ep2 = 1:3)
+@test_throws ArgumentError wcoherence(e10, e10; ch1 = ["O1", "O2"], ch2 = "O2")
+
 @info "Test: frqinst()"
 f = NeuroAnalyzer._frqinst(rand(100))
 @test length(f) == 100

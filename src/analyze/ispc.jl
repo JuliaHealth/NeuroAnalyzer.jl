@@ -172,11 +172,7 @@ function ispc(
     ch1, ch2 = _ch_pairs(obj1, ch1, obj2, ch2, exclude_bad_channels)
     isempty(ch1) && throw(ArgumentError("No channels selected."))
     isempty(ch2) && throw(ArgumentError("No channels selected."))
-    (length(ch1) == length(ch2)) || throw(
-        ArgumentError(
-            "Lengths of ch1 ($(length(ch1))) and ch2 ($(length(ch2))) must be equal.",
-        ),
-    )
+    _check_channels(ch1, ch2)
 
     # validate epoch indices and ensure both objects have matching epoch structure
     _check_epochs(obj1, ep1)
@@ -184,11 +180,7 @@ function ispc(
     # normalize scalar epoch arguments to vectors so indexing is uniform
     ep1 = _n2v(ep1)
     ep2 = _n2v(ep2)
-    (length(ep1) == length(ep2)) || throw(
-        ArgumentError(
-            "Lengths of ep1 ($(length(ep1))) and ep2 ($(length(ep2))) must be equal.",
-        ),
-    )
+    _check_epochs(ep1, ep2)
     epoch_len(obj1) == epoch_len(obj2) ||
         throw(ArgumentError("OBJ1 and OBJ2 must have the same epoch lengths."))
 

@@ -463,11 +463,7 @@ function _ch_pairs(
     c2 = _resolve(obj2, ch2)
     isempty(c1) && throw(ArgumentError("No channels selected in ch1."))
     isempty(c2) && throw(ArgumentError("No channels selected in ch2."))
-    length(c1) == length(c2) || throw(
-        ArgumentError(
-            "Lengths of ch1 ($(length(c1))) and ch2 ($(length(c2))) must be equal.",
-        ),
-    )
+    _check_channels(c1, c2)
 
     if exclude_bad_channels
         bad1 = obj1.header.recording[:bad_channel]

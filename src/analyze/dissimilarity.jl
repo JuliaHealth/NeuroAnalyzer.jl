@@ -138,12 +138,7 @@ function diss(
     ch1, ch2 = _ch_pairs(obj1, ch1, obj2, ch2, exclude_bad_channels)
     isempty(ch1) && throw(ArgumentError("No channels selected."))
     isempty(ch2) && throw(ArgumentError("No channels selected."))
-    length(ch1) == length(ch2) ||
-        throw(
-            ArgumentError(
-                "Lengths of ch1 ($(length(ch1))) and ch2 ($(length(ch2))) must be equal.",
-            ),
-        )
+    _check_channels(ch1, ch2)
 
     return _diss(
         @view(obj1.data[ch1, :, 1]),

@@ -151,6 +151,29 @@ function _check_epochs(
     return nothing
 end
 
+"""Assert that the channel pairs `ch1` and `ch2` (indices in two objects) have equal lengths."""
+function _check_channels(ch1::Vector{Int64}, ch2::Vector{Int64})::Nothing
+    length(ch1) == length(ch2) || throw(
+        ArgumentError(
+            "Lengths of ch1 ($(length(ch1))) and ch2 ($(length(ch2))) must be equal.",
+        ),
+    )
+    return nothing
+end
+
+"""Assert that the epoch selections `ep1` and `ep2` (of two objects) have equal lengths."""
+function _check_epochs(
+    ep1::Union{Int64, AbstractVector{<:Integer}},
+    ep2::Union{Int64, AbstractVector{<:Integer}},
+)::Nothing
+    length(ep1) == length(ep2) || throw(
+        ArgumentError(
+            "Lengths of ep1 ($(length(ep1))) and ep2 ($(length(ep2))) must be equal.",
+        ),
+    )
+    return nothing
+end
+
 """
 Epochs of the argument `ep`: `:all` → all epochs of `obj` (`1:nepochs(obj)`); vectors and
 ranges → `Vector{Int64}`; one epoch number and `nothing` unchanged.
