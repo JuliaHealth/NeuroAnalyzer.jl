@@ -9,13 +9,15 @@ Load NPY file (exported from MNE) and return `NeuroAnalyzer.NEURO` object. Data 
 
 - `file_name::String`: name of the file to load
 - `sampling_rate::Int64`: NPY file contains only signal data, therefore its sampling rate must be provided upon importing
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
 - `NeuroAnalyzer.NEURO`
 """
-function import_npy(file_name::String; sampling_rate::Int64)::NeuroAnalyzer.NEURO
+function import_npy(file_name::String; sampling_rate::Int64, line_frequency::Real = 50)::NeuroAnalyzer.NEURO
     # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     detect_format(file_name) === :npy ||
         throw(ArgumentError("$file_name is not an NPY file."))
@@ -77,7 +79,7 @@ function import_npy(file_name::String; sampling_rate::Int64)::NeuroAnalyzer.NEUR
         transducers = repeat([""], ch_n),
         units = repeat(["μV"], ch_n),
         prefiltering = repeat([""], ch_n),
-        line_frequency = 50,
+        line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = repeat([1.0], ch_n),
         bad_channels = zeros(Bool, ch_n),

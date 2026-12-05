@@ -176,7 +176,6 @@ function plot_cont(
     end
 
     # draw scale bars
-    # TO DO: place scale values on the left side, below channel label
     if scale
         # scale bar width as a fixed fraction of the displayed segment, so its
         # on-screen width does not depend on the segment length

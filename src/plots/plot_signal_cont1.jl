@@ -1,10 +1,3 @@
-# TO DO:
-
-# types by colors
-# add marker start : end
-# time format (SS:MS HH:MM:SS)
-# change scaling
-
 export plot_cont
 
 """
@@ -193,7 +186,6 @@ function plot_cont(
         title = tt,
         _TIME_AXIS_KWARGS...,
         yticks = (1:ch_n, clabels),
-        # TO DO: yticklabelcolor = ytc
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
@@ -381,7 +373,6 @@ function plot_cont(
         end
 
         # draw scale bars
-        # TO DO: place scale values on the left side, below channel label
         if scale
             # scale bar width as a fixed fraction of the displayed segment, so its
             # on-screen width does not depend on the segment length

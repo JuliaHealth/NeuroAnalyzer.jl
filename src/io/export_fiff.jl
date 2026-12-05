@@ -82,14 +82,14 @@ Export an EEG, ECoG, sEEG, iEEG, CSD, MEG, ERP (as EEG) or ERF (as MEG) object (
 Written:
 
 - signals as 32-bit floats in SI units (V, T, T/m), sample-major data buffers of 1 s
-- channel information: FIFF channel kind (from channel type), coil type, unit and the 12-element `loc` vector (sensor position and orientation); channel names longer than 15 characters are stored as MNE-Python does (short unique names in `ch_info` + full names in per-channel blocks)
+- channel information: FIFF channel kind (from channel type), coil type, unit and the 12-element `loc` vector (sensor position and orientation); channel names longer than 15 characters are stored as short unique names in `ch_info` + full names in per-channel blocks)
 - MEG geometry stored by `import_fiff()` (`:coil_loc`, `:coil_id`, `:dev_head_t`): MEG sensors in the device frame, EEG electrodes in the head frame; without it, positions come from `OBJ.locs` (head frame, meters; positions imported by `import_fiff()` are moved back from the head sphere to the head frame, see `locs_head_frame()`) and MEG sensors get default coil types and orientations
 - EEG/sEEG/ECoG electrode positions also as digitization points; cHPI coil frequencies and digitized positions
 - SSP projectors (inactive), bad channels, sampling rate, line frequency, low-pass/high-pass frequency (the lowest `:lowpass` and the highest `:highpass` of the channels), measurement date, subject (ID, names, handedness, weight, height), recording description and project name (the `Project: ` line of the header notes)
 - markers as MNE annotations (onset relative to the first sample, duration, description = marker value, or the type if the value is empty; `BAD` markers are written as `BAD_<value>` and `boundary` markers as `BAD boundary`, which MNE-Python treats as bad segments); marker channels as the channels of the annotations (`ch_names` in MNE-Python); marker types, values and extra marker columns as the annotation extras (`extras` in MNE-Python), read back by `import_fiff()`
 - MEG `first_time` as `first_samp`; IAS (MaxShield) objects as MaxShield raw data
 
-Recordings larger than `split_size` are split as MNE-Python does: `name_raw.fif`, `name_raw-1.fif`, `name_raw-2.fif`, … (each part links to the next one; `import_fiff()` and MNE-Python read them as one recording).
+Recordings larger than `split_size` are split into `name_raw.fif`, `name_raw-1.fif`, `name_raw-2.fif`, … (each part links to the next one; `import_fiff()` and MNE-Python read them as one recording).
 
 The object must be continuous (one epoch).
 

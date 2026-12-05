@@ -17,6 +17,7 @@ Image properties:
 # Arguments
 
 - `file_name::Union{String, Vector{String}}`: name(s) of the file(s) to load; all images must have the same width
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
@@ -26,7 +27,9 @@ Image properties:
 
 1. Wysokiński A. EEG_ADC: Digitizer and Analyzer of Electroconvulsive Therapy Paper Electroencephalogram Recordings. JECT 2022; 4: 255-256
 """
-function import_thymatron(file_name::Union{String, Vector{String}})::NeuroAnalyzer.NEURO
+function import_thymatron(file_name::Union{String, Vector{String}}; line_frequency::Real = 50)::NeuroAnalyzer.NEURO
+    # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     data_tmp = Vector{Vector{Float64}}()
     sampling_rate = 100 # = DPI
 
@@ -83,7 +86,6 @@ function import_thymatron(file_name::Union{String, Vector{String}})::NeuroAnalyz
         end
 
         # interpolate
-        # TODO: input argument for user-defined px_uv and px_s
         t = 1:dimy
         signal = zeros(Int64, dimy)
         for idx = 1:dimy
@@ -153,7 +155,7 @@ function import_thymatron(file_name::Union{String, Vector{String}})::NeuroAnalyz
         units = repeat(["μV"], ch_n),
         transducers = repeat([""], ch_n),
         prefiltering = repeat([""], ch_n),
-        line_frequency = 50,
+        line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = ones(ch_n),
         bad_channels = zeros(Bool, ch_n),

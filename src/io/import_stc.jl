@@ -7,7 +7,7 @@ Load a source estimate of MNE-Python or MNE-C (`.stc`: sources × time points, `
 
 The files contain the vertex numbers of the sources and their values, but not their positions: the sources are taken from the source space of the estimate (`import_src()`, `source_space()`, `source_space_volume()`, the source space of a forward solution `fwd.src`).
 
-- cortical surfaces: `*-lh.stc` and `*-rh.stc` (`*-lh.w`, `*-rh.w`) are the left and right hemisphere (spaces `:lh` and `:rh` of `src`); given one of them, the other is loaded as well when it exists, as `read_source_estimate()` of MNE-Python
+- cortical surfaces: `*-lh.stc` and `*-rh.stc` (`*-lh.w`, `*-rh.w`) are the left and right hemisphere (spaces `:lh` and `:rh` of `src`); given one of them, the other is loaded as well when it exists
 - other files (e.g. `*-vl.stc` of a volume source estimate): the only volume or discrete space of `src`
 
 The source estimate contains the sources of `src` with values in the files, in the order of `src` (e.g. without the sources excluded from the forward solution); vertices of the files that are not in `src` are an error (a different source space). The values are those of the file (MNE-Python: A·m for currents, unitless for dSPM and sLORETA): give their meaning with `measure` and `units`. Vector source estimates of MNE-Python are saved only as HDF5 files (`.h5`) and are not supported.

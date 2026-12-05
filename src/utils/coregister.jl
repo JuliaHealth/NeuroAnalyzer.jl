@@ -12,7 +12,7 @@ const _COREG_FIDUCIALS = ("nasion", "lpa", "rpa")
 Coregister the digitized head (EEG/MEG measurement, head frame) with the MRI of the subject: find the transform from the head frame to the frame of the MRI surfaces (usually `:tkr`, MRI surface RAS), as `mne coreg`.
 
 1. Fiducials: the digitized landmarks (nasion, LPA, RPA) are fitted to the landmarks of the MRI (`import_landmarks()`, e.g. `*-fiducials.fif`), weighted by `weights`.
-2. Iterative closest point (ICP): the head shape points (`kinds`: HPI coils, EEG electrodes, extra points) are fitted to the closest points of the scalp surface, together with the landmarks (fitted to the closest points of the scalp, `fid_match = :nearest`, as in MNE-Python, or to the landmarks of the MRI, `fid_match = :matched`), until the transform changes by less than `tol`.
+2. Iterative closest point (ICP): the head shape points (`kinds`: HPI coils, EEG electrodes, extra points) are fitted to the closest points of the scalp surface, together with the landmarks (fitted to the closest points of the scalp, `fid_match = :nearest`, or to the landmarks of the MRI, `fid_match = :matched`), until the transform changes by less than `tol`.
 3. Optionally (`omit`), head shape points farther than `omit` mm from the scalp are omitted (e.g. points on the hair or the nose bridge, moved digitizer) and ICP is repeated.
 
 The head shape points are matched to the closest points of the scalp triangles and ICP is run until it converges; MNE-Python matches the closest vertices and stops when the changes are below 0.2 mm and 0.2°, so its transform can differ by a few mm along the scalp (with a slightly larger distance to the scalp; with the same matching and number of iterations, the transforms agree within about 1 mm).
@@ -25,7 +25,7 @@ The transform is rigid (rotation and translation), or with `scale = true` includ
 - `lm_mri::DataFrame`: landmarks in the frame of `scalp` (`import_landmarks()`)
 - `dig::DataFrame`: digitized points in the head frame (`import_dig()`)
 - `kinds::Vector{String}=["hpi", "eeg", "extra"]`: kinds of the digitized points used as the head shape
-- `weights::Dict{String, <:Real}=Dict("nasion" => 10, "lpa" => 1, "rpa" => 1)`: weights of the landmarks (head shape points: weight 1), as in MNE-Python
+- `weights::Dict{String, <:Real}=Dict("nasion" => 10, "lpa" => 1, "rpa" => 1)`: weights of the landmarks (head shape points: weight 1)
 - `fid_match::Symbol=:nearest`: target of the landmarks during ICP: `:nearest` (closest point of the scalp) or `:matched` (landmarks of the MRI)
 - `scale::Bool=false`: fit a uniform scaling as well
 - `omit::Union{Nothing, Real}=nothing`: omit head shape points farther than `omit` mm from the scalp after the first fit
@@ -257,7 +257,7 @@ end
 
 Project channel locations (e.g. EEG electrodes of a template montage, or digitized positions) onto the scalp surface of an MRI. The locations are transformed with `T` to the frame of `scalp`, projected and transformed back, so they keep their frame and unit.
 
-- `:closest`: closest point of the scalp (as MNE-Python for the EEG forward model)
+- `:closest`: closest point of the scalp
 - `:radial`: intersection of the scalp with the line from the center of the scalp through the location (keeps the arrangement of template montages)
 
 Typical transforms: `coregister()` (digitized positions, head frame → MRI) or `inv(head_frame(lm_mri))` (template positions in the head frame of their landmarks, e.g. `standard_1005.elc` moved with `locs_transform(locs, head_frame(lm_elc))`, → MRI of the subject, using the landmarks of the MRI).

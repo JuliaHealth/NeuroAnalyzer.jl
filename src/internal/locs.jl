@@ -558,3 +558,49 @@ function _sph_transform(locs::DataFrame, f::Function)
     )
     return _cart2sph_raw(f(x, y, z)...)
 end
+
+# MEG sensors in topographical plots (plot_topo(), and plot_psd(), plot_erp(), plot_spectrogram()
+# with type = :topo): azimuthal equidistant projection of the helmet: the polar radius is the angle
+# from the vertex divided by 90° (sensors at the equator on the head outline, the lower rows over
+# the temporal and occipital areas outside it); the horizontal distance (loc_radius of
+# locs_cart2pol()) would put them inside the head. The positions are rotated back to the
+# orientation of the helmet (device frame, inverse rotation of `dev_head`, the device → head
+# transform), so that a tilted or rotated head does not distort the layout of the sensors.
+# locs: on the unit sphere (_locs_unit()), centered on the head
+function _locs_helmet(locs::DataFrame; dev_head::Union{Nothing, AbstractMatrix} = nothing)::DataFrame
+    l = copy(locs)
+    R = isnothing(dev_head) || size(dev_head) != (4, 4) ? nothing : permutedims(Float64.(dev_head[1:3, 1:3]))
+    for i in axes(l, 1)
+        p = [l[i, :loc_x], l[i, :loc_y], l[i, :loc_z]]
+        isnothing(R) || (p = R * p)
+        x, y, z = p
+        ρ = sqrt(x^2 + y^2 + z^2)
+        ρ > 0 || continue
+        l[i, :loc_radius] = acos(clamp(z / ρ, -1, 1)) / (π / 2)
+        l[i, :loc_theta] = cart2pol(x, y)[2]
+    end
+    return l
+end
+
+# device → head transform of an object (nothing if not available)
+function _dev_head(obj::NeuroAnalyzer.NEURO)::Union{Nothing, Matrix{Float64}}
+    t = get(obj.header.recording, :dev_head_t, nothing)
+    return t isa AbstractMatrix && size(t) == (4, 4) ? Matrix{Float64}(t) : nothing
+end
+
+# limits of channel-grid topographical plots: at least `lim`, and the positions plus `margin`
+# (half the size of the plotted subplots)
+_topo_grid_lim(lim::Real, pos::AbstractVector, margin::Real)::Float64 =
+    isempty(pos) ? Float64(lim) : max(Float64(lim), maximum(abs, pos) + margin)
+
+# size (width, height; data units) of the subplots of channel-grid topographical plots: 0.3 ×
+# 0.15, smaller for dense montages (e.g. MEG helmets): 1.05 × the median distance of each
+# channel to its nearest neighbor (positions of the same sensor, e.g. gradiometer pairs, are
+# counted once)
+function _topo_grid_box(loc_x::AbstractVector, loc_y::AbstractVector)::Tuple{Float64, Float64}
+    p = unique([(round(x; digits = 6), round(y; digits = 6)) for (x, y) in zip(loc_x, loc_y)])
+    length(p) < 2 && return (0.3, 0.15)
+    d = [minimum(hypot(a[1] - b[1], a[2] - b[2]) for b in p if b != a) for a in p]
+    w = clamp(1.05 * median(d), 0.1, 0.3)
+    return (w, w / 2)
+end

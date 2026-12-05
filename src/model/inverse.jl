@@ -4,11 +4,11 @@ export apply_inverse
 """
     inverse_operator(fwd, nc; <keyword arguments>)
 
-Compute the inverse operator of the minimum-norm methods (MNE, dSPM, sLORETA) from a forward solution and a noise covariance, as `make_inverse_operator()` of MNE-Python. The source estimates are computed with `apply_inverse()`.
+Compute the inverse operator of the minimum-norm methods (MNE, dSPM, sLORETA) from a forward solution and a noise covariance. The source estimates are computed with `apply_inverse()`.
 
-1. Orientation: `fixed = true`: one dipole per source along the normal of the cortex; otherwise three dipoles per source: with `loose` < 1, along the local surface frame of each source (two tangential directions and the normal, as `convert_forward_solution(surf_ori = true)` of MNE-Python) with the tangential components weighted by `loose` (orientation prior); `loose = 1`: free orientation (x, y, z of the frame of the forward solution). Volume source spaces have no normals: `loose = 1` (free orientation) only.
-2. Depth weighting (`depth` > 0): the sources are weighted by `(1 / ‖Gₖ‖²)^depth` (squared spectral norm of the lead field of each source; gradiometers only, otherwise magnetometers, otherwise EEG), limited to `limit`² times the weight of the most superficial source, to reduce the bias of the minimum-norm estimate towards superficial sources (as MNE-Python: `limit = 10`, `limit_depth_chs = true`, `combine_xyz = "spectral"`).
-3. Whitening: the lead field is whitened (`whitener()`: projectors `proj`, EEG average reference, rank of the noise covariance); EEG channels are always average-referenced (as MNE-Python requires the average reference projector).
+1. Orientation: `fixed = true`: one dipole per source along the normal of the cortex; otherwise three dipoles per source: with `loose` < 1, along the local surface frame of each source (two tangential directions and the normal) with the tangential components weighted by `loose` (orientation prior); `loose = 1`: free orientation (x, y, z of the frame of the forward solution). Volume source spaces have no normals: `loose = 1` (free orientation) only.
+2. Depth weighting (`depth` > 0): the sources are weighted by `(1 / ‖Gₖ‖²)^depth` (squared spectral norm of the lead field of each source; gradiometers only, otherwise magnetometers, otherwise EEG), limited to `limit`² times the weight of the most superficial source, to reduce the bias of the minimum-norm estimate towards superficial sources.
+3. Whitening: the lead field is whitened (`whitener()`: projectors `proj`, EEG average reference, rank of the noise covariance); EEG channels are always average-referenced.
 4. Source covariance: depth weighting × orientation prior, scaled so that the trace of the whitened and weighted lead field `W G R Gᵀ Wᵀ` equals the rank of the noise covariance.
 5. SVD of the whitened and weighted lead field `W G R^(1/2) = U diag(s) Vᵀ`.
 
@@ -25,7 +25,7 @@ The channels are those of the forward solution and the noise covariance (`ch`), 
 - `fixed::Bool=false`: fixed orientation (along the normals; same as `loose = 0`)
 - `limit::Real=10.0`: upper bound of the depth weighting (ratio of the weights of the deepest and the most superficial source: `limit`²)
 - `rank::Union{Nothing, AbstractDict}=nothing`: rank of the noise covariance of each channel group (`whitener()`)
-- `use_cps::Bool=true`: use the normals of the cortical patches (`fwd.src.header[:patch_normals]`, source spaces with patch information, `import_src()`) for the fixed orientations and the local surface frames, as MNE-Python; otherwise (or without patch information) the normals of the sources
+- `use_cps::Bool=true`: use the normals of the cortical patches (`fwd.src.header[:patch_normals]`, source spaces with patch information, `import_src()`) for the fixed orientations and the local surface frames; otherwise (or without patch information) the normals of the sources
 
 # Returns
 
@@ -202,14 +202,14 @@ end
 """
     apply_inverse(inv, obj; <keyword arguments>)
 
-Apply an inverse operator (`inverse_operator()`, `import_inv()`) to EEG/MEG data and return the source estimate, as `apply_inverse()` of MNE-Python.
+Apply an inverse operator (`inverse_operator()`, `import_inv()`) to EEG/MEG data and return the source estimate.
 
 - `:mne`: minimum-norm estimate, `K = R^(1/2) V diag(s / (s² + λ)) Uᵀ W` (current, A·m)
 - `:dspm`: dynamic statistical parametric map: the MNE divided by its noise standard deviation at each source (noise-normalized, unitless)
 - `:sloreta`: standardized low-resolution electromagnetic tomography: the MNE divided by the square root of its resolution (unitless)
-- `:eloreta`: exact low-resolution electromagnetic tomography: a minimum-norm estimate with source weights fitted iteratively (as MNE-Python: up to `eloreta_iter` iterations, until the relative change of the weights is < `eloreta_eps`) so that the resolution is the same at all sources, without depth weighting (A·m); free and loose orientations: a 3 × 3 weight matrix per source, or one weight for its three components (`force_equal = true`); the weights depend on `λ` and are stored in the inverse operator for later calls
+- `:eloreta`: exact low-resolution electromagnetic tomography: a minimum-norm estimate with source weights fitted iteratively (up to `eloreta_iter` iterations, until the relative change of the weights is < `eloreta_eps`) so that the resolution is the same at all sources, without depth weighting (A·m); free and loose orientations: a 3 × 3 weight matrix per source, or one weight for its three components (`force_equal = true`); the weights depend on `λ` and are stored in the inverse operator for later calls
 
-`λ` is the regularization parameter (`lambda2` of MNE-Python), `1 / SNR²` for the expected signal-to-noise ratio (amplitude) of the data: 1/9 (SNR = 3) for averaged responses, 1 (SNR = 1) for single epochs and continuous data.
+`λ` is the regularization parameter, `1 / SNR²` for the expected signal-to-noise ratio (amplitude) of the data: 1/9 (SNR = 3) for averaged responses, 1 (SNR = 1) for single epochs and continuous data.
 
 The noise covariance of an average of `nave` epochs is the noise covariance of single epochs divided by `nave`: the dSPM and sLORETA values increase with the square root of `nave` (the MNE does not depend on it). For averaged data (`average_epochs()`: the average is epoch 1), `nave` is the number of averaged epochs.
 
@@ -239,7 +239,7 @@ Orientations of free and loose inverse operators (`pick_ori`):
 
 # Notes
 
-The inverse kernel is computed once and applied to all epochs. Single epochs and continuous data have a lower signal-to-noise ratio than averages: use `λ = 1` (as `apply_inverse_epochs()` and `apply_inverse_raw()` of MNE-Python). Source estimates of long recordings are large (sources × time points; e.g. 8000 sources × 600 s at 1000 Hz: 38 GB): use `seg` to estimate time windows, or downsample the data first (`resample()`).
+The inverse kernel is computed once and applied to all epochs. Single epochs and continuous data have a lower signal-to-noise ratio than averages: use `λ = 1`. Source estimates of long recordings are large (sources × time points; e.g. 8000 sources × 600 s at 1000 Hz: 38 GB): use `seg` to estimate time windows, or downsample the data first (`resample()`).
 """
 function apply_inverse(
     inv::NeuroAnalyzer.INVERSE,

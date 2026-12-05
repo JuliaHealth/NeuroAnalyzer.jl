@@ -7,8 +7,8 @@ Map a source estimate of a cortical source space onto the full surface of the he
 
 The sources of a cortical source space are vertices of the surfaces of the subject (`stc.src.vertices`: vertex numbers of `?h.white`, the same for all surfaces of the hemisphere: white, pial, inflated). Their values are spread to the other vertices of the surface:
 
-- `smooth > 0`: smoothing over the surface, as MNE-Python (`smoothing_steps` of `plot_source_estimates()`): at each step, every vertex with at least one neighbor with a value (itself included) gets the mean of the values of these neighbors; vertices not reached after `smooth` steps are 0
-- `smooth = :nearest`: each vertex gets the value of its nearest source along the edges of the surface (number of edges, as `smoothing_steps = "nearest"` of MNE-Python; vertices at the same distance from two sources may get either value)
+- `smooth > 0`: smoothing over the surface: at each step, every vertex with at least one neighbor with a value (itself included) gets the mean of the values of these neighbors; vertices not reached after `smooth` steps are 0
+- `smooth = :nearest`: each vertex gets the value of its nearest source along the edges of the surface (number of edges; vertices at the same distance from two sources may get either value)
 - `smooth = 0`: values at the sources only, the other vertices are 0
 
 The values are not interpolated in time: `t` selects one time point.

@@ -287,12 +287,12 @@ const _FWD_TO_NA = Dict("eeg" => 1e6, "mag" => 1e15, "grad" => 1e13)
 """
     dipole_fit(s, file_name, bem, head_mri; <keyword arguments>)
 
-Fit a single equivalent current dipole to MEG and/or EEG data with a boundary element head model (`import_bem()`), as `fit_dipole()` of MNE-Python. The lead field of the dipole is computed at any position inside the inner skull (`forward()`); the sensors (MEG coils, EEG electrodes and reference, device → head transform) are taken from a FIFF measurement file.
+Fit a single equivalent current dipole to MEG and/or EEG data with a boundary element head model (`import_bem()`). The lead field of the dipole is computed at any position inside the inner skull (`forward()`); the sensors (MEG coils, EEG electrodes and reference, device → head transform) are taken from a FIFF measurement file.
 
 1. EEG channels are average-referenced, and projectors (`proj`, e.g. SSP) are applied (data, lead field and noise covariance)
 2. the data and the lead field are whitened with the noise covariance (`noise_cov()`, `whitener()`: MEG and EEG separately, rank-reduced by the projectors), which combines channels of different types and units; without it, a single channel type is fitted
 3. the cost (residual variance after the least-squares fit of the dipole moment) is evaluated on a grid of positions inside the inner skull (`grid` mm apart, at least `mindist` from the inner skull)
-4. the best grid positions are refined (Nelder-Mead), the dipole staying inside the inner skull, at least `mindist` from it; the moment is fitted by least squares, without the component of the lead field with a singular value < 0.2 of the largest (e.g. the radial component in MEG, as MNE-Python)
+4. the best grid positions are refined (Nelder-Mead), the dipole staying inside the inner skull, at least `mindist` from it; the moment is fitted by least squares, without the component of the lead field with a singular value < 0.2 of the largest (e.g. the radial component in MEG)
 
 # Arguments
 

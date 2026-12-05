@@ -291,6 +291,23 @@ p = plot_spectrogram(e10; db = true, ep = 1, ch = "eeg", type = :topo, gui = fal
 p = plot_topo(e10; ch = "eeg", tpos = 0)
 @test p isa GLMakie.Figure
 p = plot_topo(e10; ch = "eeg", tpos = 0, imethod = :nn)
+# extrapolation beyond the channels: local (extended convex hull), head (circle), box
+for e in (:local, :head, :box)
+    @test plot_topo(e10; ch = "eeg", tpos = 0, extrapolate = e) isa GLMakie.Figure
+end
+@test_throws ArgumentError plot_topo(e10; ch = "eeg", tpos = 0, extrapolate = :circle)
+xe = [0.0, 0.5, -0.5, 0.0, 0.0, 0.5, 0.5]; ye = [0.0, 0.0, 0.0, 0.5, -0.5, 0.5, 0.5]
+r = NeuroAnalyzer._topo_extrapolate(collect(1.0:7), xe, ye, :local)
+@test length(r.x) > 7 && r.s[1:7] == 1:7 && !isempty(r.polygon) && all(v -> 1 <= v <= 7, r.s)
+@test NeuroAnalyzer._in_polygon(0.0, 0.0, r.polygon) && !NeuroAnalyzer._in_polygon(2.0, 0.0, r.polygon)
+r = NeuroAnalyzer._topo_extrapolate(collect(1.0:7), xe, ye, :head)
+@test isempty(r.polygon) && r.radius == 1 && all(x -> hypot(x...) > 1.1, zip(r.x[8:end], r.y[8:end]))
+@test NeuroAnalyzer._topo_polygon_out([(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)], 0.5)[1] == (1.5, 0.0)
+@test length(NeuroAnalyzer._topo_extrapolate(collect(1.0:7), xe, ye, :box).x) == 11
+# several time points: one map per time point, shared colorbar
+@test plot_topo(e10; ch = "eeg", tpos = [0, 0.5, 1], ps = :s) isa GLMakie.Figure
+@test plot_topo(e10; ch = "eeg", tpos = [0, 0.5, 1, 1.5], nr = 2, ps = :s, nmethod = :none) isa GLMakie.Figure
+@test plot_topo(e10; ch = "eeg", tpos = [0, 0.5], ps = :s, nmethod = :zscore, title = "maps") isa GLMakie.Figure
 @test p isa GLMakie.Figure
 
 @info "Test: plot_matrix()"
@@ -752,6 +769,28 @@ p = plot_imf(imf; t = t)
 @info "Test: plot_gridlocs()"
 p = plot_gridlocs()
 @test p isa GLMakie.Figure
+@test plot_gridlocs(; system = "10-10") isa GLMakie.Figure
+@test plot_gridlocs(; system = "10-5", mono = true) isa GLMakie.Figure
+@test_throws ArgumentError plot_gridlocs(; system = "10-30")
+# grid positions (column, row) of 10-10 / 10-5 labels
+@test NeuroAnalyzer._gridlocs_pos("Cz") == (0.0, 4.0) && NeuroAnalyzer._gridlocs_pos("C3") == (-2.0, 4.0)
+@test NeuroAnalyzer._gridlocs_pos("C1h") == (-0.5, 4.0) && NeuroAnalyzer._gridlocs_pos("FTT10h") == (4.5, 3.5)
+@test NeuroAnalyzer._gridlocs_pos("T7") == NeuroAnalyzer._gridlocs_pos("C7") && NeuroAnalyzer._gridlocs_pos("Iz") == (0.0, 9.0)
+@test length(NeuroAnalyzer._GRIDLOCS_1010) == 73 && length(NeuroAnalyzer._gridlocs_1005()) == 336
+@test_throws ArgumentError NeuroAnalyzer._gridlocs_pos("XYZ1")
+# MEG helmet in channel-grid topographical plots: polar radius = angle from the vertex / 90°
+lh = NeuroAnalyzer._locs_helmet(DataFrame(label = ["a", "b", "c"], loc_radius = zeros(3), loc_theta = zeros(3),
+    loc_x = [0.0, 1.0, 0.0], loc_y = [0.0, 0.0, 0.5], loc_z = [1.0, 0.0, -0.5], loc_radius_sph = zeros(3),
+    loc_theta_sph = zeros(3), loc_phi_sph = zeros(3)))
+@test lh.loc_radius ≈ [0.0, 1.0, 1.5] && lh.loc_theta[2:3] ≈ [0.0, 90.0]
+# positions rotated back to the orientation of the helmet (inverse rotation of the device → head
+# transform): a sensor in front in the head frame is at the vertex of the helmet
+dh = [1.0 0 0 0; 0 0 1 0; 0 -1 0 0; 0 0 0 1]
+lh = NeuroAnalyzer._locs_helmet(DataFrame(label = ["a"], loc_radius = [0.0], loc_theta = [0.0], loc_x = [0.0],
+    loc_y = [1.0], loc_z = [0.0], loc_radius_sph = [0.0], loc_theta_sph = [0.0], loc_phi_sph = [0.0]); dev_head = dh)
+@test lh.loc_radius ≈ [0.0] atol = 1e-12
+@test NeuroAnalyzer._topo_grid_box([0.0, 1.0], [0.0, 0.0]) == (0.3, 0.15)
+@test all(NeuroAnalyzer._topo_grid_box([0.0, 0.1, 0.2], [0.0, 0.0, 0.0]) .≈ (0.105, 0.0525))
 
 @info "Test: plot_fi()"
 t = e10.epoch_time

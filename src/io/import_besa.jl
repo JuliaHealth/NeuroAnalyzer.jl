@@ -16,6 +16,7 @@ The values are in μV (`Bins/uV` is stored in `header.recording[:besa]` and not 
 - `file_name::String`: name of the file to load (`.avr`, `.mul`)
 - `detect_type::Bool=true`: detect the channel types from the labels (otherwise all channels are EEG)
 - `clean_labels::Bool=true`: normalize the channel labels (see `import_recording()`)
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
@@ -25,8 +26,10 @@ function import_besa(
     file_name::String;
     detect_type::Bool = true,
     clean_labels::Bool = true,
+    line_frequency::Real = 50,
 )::NeuroAnalyzer.NEURO
     # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     ext = lowercase(splitext(file_name)[2])
     ext in (".avr", ".mul") ||
@@ -76,7 +79,7 @@ function import_besa(
         transducers = repeat([""], ch_n),
         units = units,
         prefiltering = repeat([""], ch_n),
-        line_frequency = 50,
+        line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = ones(ch_n),
         bad_channels = zeros(Bool, ch_n),

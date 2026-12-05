@@ -3,10 +3,10 @@ export whitener
 """
     whitener(nc; <keyword arguments>)
 
-Compute the whitener of a noise covariance (`noise_cov()`, `import_cov()`): the matrix that converts the data and the lead field of the channels `ch` to units of the noise standard deviation, so that channels of different types and units (EEG, magnetometers, gradiometers) can be combined (dipole fitting, minimum-norm estimates, beamformers), as `compute_whitener()` of MNE-Python.
+Compute the whitener of a noise covariance (`noise_cov()`, `import_cov()`): the matrix that converts the data and the lead field of the channels `ch` to units of the noise standard deviation, so that channels of different types and units (EEG, magnetometers, gradiometers) can be combined (dipole fitting, minimum-norm estimates, beamformers).
 
 1. Projectors: the EEG average reference (`avg_ref`) and `proj` (e.g. SSP projectors) are applied to the covariance: `C = P Σ Pᵀ`; the projected directions have no noise and are removed from the whitened data (rank reduction).
-2. Channel groups: the MEG channels (`"meg"`: magnetometers and gradiometers, in NeuroAnalyzer units fT and fT/cm, which have similar magnitudes as the scalings of MNE-Python) and the EEG channels (`"eeg"`) are whitened separately (covariances between the groups are ignored), as in MNE-Python; with `combine_meg = false`, magnetometers (`"mag"`) and gradiometers (`"grad"`) are whitened separately as well, except for Maxwell-filtered data (SSS mixes them) and projectors (`proj`) combining them.
+2. Channel groups: the MEG channels (`"meg"`: magnetometers and gradiometers, in NeuroAnalyzer units fT and fT/cm, which have similar magnitudes) and the EEG channels (`"eeg"`) are whitened separately (covariances between the groups are ignored); with `combine_meg = false`, magnetometers (`"mag"`) and gradiometers (`"grad"`) are whitened separately as well, except for Maxwell-filtered data (SSS mixes them) and projectors (`proj`) combining them.
 3. Rank of each group: given (`rank`), or the number of eigenvalues of the group larger than `tol` × the largest; for Maxwell-filtered data (`nc.header[:sss]`, set by `noise_cov()` after `maxwell_filter()`), the MEG rank is at most the number of SSS components (`nc.header[:sss_rank]`; regularization of the covariance (`reg`) hides the reduced rank).
 4. Whitener: `W = Λ^(-1/2) Uᵀ P`, with the eigenvalues `Λ` and eigenvectors `U` of each group kept (rank).
 
@@ -18,7 +18,7 @@ The whitened data are `W * data` (rows of `data`: the channels of `ch`); the sam
 - `ch::Vector{String}=nc.labels`: channels, in the order of the rows of the data
 - `proj::Union{Nothing, AbstractMatrix{<:Real}}=nothing`: projector (channels × channels, in the order of `ch`), e.g. the SSP projectors of the recording (`generate_ssp_projectors()`)
 - `avg_ref::Bool=false`: the EEG channels are average-referenced (applied before `proj`)
-- `combine_meg::Bool=true`: whiten magnetometers and gradiometers together (as MNE-Python); `false`: separately (their covariance is ignored)
+- `combine_meg::Bool=true`: whiten magnetometers and gradiometers together; `false`: separately (their covariance is ignored)
 - `rank::Union{Nothing, AbstractDict}=nothing`: rank of each group (e.g. `Dict("eeg" => 59, "meg" => 72)`); groups not given are estimated
 - `tol::Real=1e-10`: relative tolerance of the rank estimation (eigenvalues)
 

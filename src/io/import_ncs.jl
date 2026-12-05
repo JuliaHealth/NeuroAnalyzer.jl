@@ -11,13 +11,15 @@ NCS files have a fixed 16 KiB text header followed by data blocks of 1044 bytes 
 # Arguments
 
 - `file_name::String`: path to the `.ncs` file
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
 - `NeuroAnalyzer.NEURO`
 """
-function import_ncs(file_name::String)::NeuroAnalyzer.NEURO
+function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer.NEURO
     # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
     detect_format(file_name) === :ncs ||
@@ -162,7 +164,7 @@ function import_ncs(file_name::String)::NeuroAnalyzer.NEURO
         units = units,
         prefiltering = isempty(filter_str) ? repeat([""], ch_n) :
                        repeat([filter_str], ch_n),
-        line_frequency = 50, # TODO: make this a keyword argument
+        line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = ones(ch_n),
         bad_channels = zeros(Bool, ch_n),

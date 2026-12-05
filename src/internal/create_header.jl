@@ -5,7 +5,7 @@
 """
     _prefilter_freqs(s, fs)
 
-Low-pass and high-pass frequency (Hz) from the description of the filters of a channel stored by a file format, e.g. `"HP:0.1Hz LP:70Hz N:50Hz"` (EDF), `"HP: DC; LP: 500 Hz"`, `"LP: 172.2 Hz; HP: 0.1 Hz"`, `"HP:0,18Hz LP:104,0Hz"` (decimal comma). A high-pass given in seconds (time constant τ) is converted to 1 / (2πτ) Hz. Missing, non-positive or non-numeric values (e.g. `DC`, `n/a`, `0`): no filter, i.e. the low-pass frequency is the Nyquist frequency and the high-pass frequency is 0 (as in MNE-Python); the low-pass frequency is at most the Nyquist frequency.
+Low-pass and high-pass frequency (Hz) from the description of the filters of a channel stored by a file format, e.g. `"HP:0.1Hz LP:70Hz N:50Hz"` (EDF), `"HP: DC; LP: 500 Hz"`, `"LP: 172.2 Hz; HP: 0.1 Hz"`, `"HP:0,18Hz LP:104,0Hz"` (decimal comma). A high-pass given in seconds (time constant τ) is converted to 1 / (2πτ) Hz. Missing, non-positive or non-numeric values (e.g. `DC`, `n/a`, `0`): no filter, i.e. the low-pass frequency is the Nyquist frequency and the high-pass frequency is 0; the low-pass frequency is at most the Nyquist frequency.
 
 # Returns
 

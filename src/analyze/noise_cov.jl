@@ -3,14 +3,14 @@ export noise_cov
 """
     noise_cov(obj; <keyword arguments>)
 
-Estimate the noise covariance matrix (channels × channels) for source localization (minimum norm estimates, beamformers, dipole fitting): from the baseline of epochs (`seg`, e.g. the pre-stimulus interval) or from a recording without the activity of interest (empty-room MEG, resting baseline), as `compute_covariance()` and `compute_raw_covariance()` of MNE-Python.
+Estimate the noise covariance matrix (channels × channels) for source localization (minimum norm estimates, beamformers, dipole fitting): from the baseline of epochs (`seg`, e.g. the pre-stimulus interval) or from a recording without the activity of interest (empty-room MEG, resting baseline).
 
 The samples of all epochs (in `seg`) are concatenated and their mean is removed.
 
-- `:empirical`: sample covariance (divided by the number of samples, as MNE-Python/scikit-learn)
+- `:empirical`: sample covariance (divided by the number of samples)
 - `:ledoit_wolf`: shrinkage of the sample covariance towards a scaled identity matrix with the optimal shrinkage of Ledoit and Wolf (2004): better conditioned, recommended for short baselines or many channels
 
-The covariance is in the units of the channels (μV², fT², (fT/cm)²); channels of different types have similar magnitudes in these units (as the scalings of MNE-Python before shrinkage). `reg` adds a fraction of the mean variance of each channel type to its diagonal (regularization, as `regularize()` of MNE-Python).
+The covariance is in the units of the channels (μV², fT², (fT/cm)²); channels of different types have similar magnitudes in these units. `reg` adds a fraction of the mean variance of each channel type to its diagonal (regularization).
 
 # Arguments
 

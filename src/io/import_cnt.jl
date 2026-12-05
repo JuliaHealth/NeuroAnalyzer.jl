@@ -13,6 +13,7 @@ CNT files store a fixed 900-byte global header, a per-channel header block (75 b
 - `detect_type::Bool=true`: infer channel type from channel label
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
 - `data_format::Symbol=:i32`: sample width; `:i16` for 16-bit or `:i32` for 32-bit; Neuroscan does not encode this in the file header - you must supply it based on your recording setup
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
@@ -27,8 +28,10 @@ function import_cnt(
     data_format::Symbol = :i32,
     detect_type::Bool = true,
     clean_labels::Bool = true,
+    line_frequency::Real = 50,
 )::NeuroAnalyzer.NEURO
     # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     _check_var(data_format, [:i32, :i16], "data_format")
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
@@ -492,7 +495,7 @@ function import_cnt(
         transducers = repeat([""], ch_n),
         units = units,
         prefiltering = repeat([""], ch_n),
-        line_frequency = 50, # TODO: make this a keyword argument
+        line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = ones(ch_n),
         bad_channels = zeros(Bool, ch_n),

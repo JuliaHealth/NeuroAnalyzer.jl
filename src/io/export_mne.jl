@@ -17,7 +17,7 @@ end
 """
     export_bem(file_name, bem; <keyword arguments>)
 
-Save a boundary element model as a FIFF file of MNE-Python: BEM surfaces (`*-bem.fif`, `mne.read_bem_surfaces()`) or, if the model has a solution, a BEM solution (`*-bem-sol.fif`, `mne.read_bem_solution()`, `make_forward_solution()`). The surfaces are stored outermost first and the blocks of the solution matrix are reordered accordingly (as MNE-Python); coordinates are converted from mm to m.
+Save a boundary element model as a FIFF file of MNE-Python: BEM surfaces (`*-bem.fif`, `mne.read_bem_surfaces()`) or, if the model has a solution, a BEM solution (`*-bem-sol.fif`, `mne.read_bem_solution()`, `make_forward_solution()`). The surfaces are stored outermost first and the blocks of the solution matrix are reordered accordingly; coordinates are converted from mm to m.
 
 # Arguments
 
@@ -174,7 +174,7 @@ end
 """
     export_src(file_name, src; <keyword arguments>)
 
-Save a source space as a FIFF file of MNE-Python (`*-src.fif`, `mne.read_source_spaces()`). Cortical surfaces and discrete points: the sources in use and the triangles between them (the full surfaces are not stored: the vertex numbers of MNE-Python refer to the sources); volume grids: the full grid with the sources in use. Coordinates are converted from mm to m.
+Save a source space as a FIFF file of MNE-Python (`*-src.fif`, `mne.read_source_spaces()`). Cortical surfaces and discrete points: the sources in use and the triangles between them (the full surfaces are not stored: the vertex numbers refer to the sources); volume grids: the full grid with the sources in use. Coordinates are converted from mm to m.
 
 # Arguments
 
@@ -297,10 +297,10 @@ end
 Save an inverse operator as a FIFF file of MNE-Python (`*-inv.fif`, `mne.minimum_norm.read_inverse_operator()`, `import_inv()`), from `inverse_operator()` or `import_inv()`:
 
 - the SVD of the whitened and weighted lead field (eigen fields, singular values, eigen leads), the orientations of the columns, the source covariance and the depth and orientation priors
-- the noise covariance of the channels (SI units) with an eigen decomposition that gives the whitener of the inverse operator (`compute_whitener()` of MNE-Python), so that `apply_inverse()` of MNE-Python gives the estimates of `apply_inverse()`; it is stored as a full covariance (also for operators imported with a diagonal noise covariance)
+- the noise covariance of the channels (SI units) with the eigen decomposition that gives the whitener of the inverse operator; it is stored as a full covariance (also for operators imported with a diagonal noise covariance)
 - the projectors: those of the imported file, or the projector `proj` of `inverse_operator()` and the EEG average reference
 - the channels (positions, coil types and the device → head transform when known: `forward()`, `import_fwd()`, `import_inv()`)
-- the source spaces, in the frame of the inverse operator (as MNE-Python; cortical surfaces: the vertex numbers of the sources are kept when the number of vertices of the surface is known, `import_src()`), and the MRI → head transform
+- the source spaces, in the frame of the inverse operator (cortical surfaces: the vertex numbers of the sources are kept when the number of vertices of the surface is known, `import_src()`), and the MRI → head transform
 
 # Arguments
 

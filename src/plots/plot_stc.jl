@@ -3,7 +3,7 @@ export plot_stc
 """
     plot_stc(stc, srf; <keyword arguments>)
 
-Plot a source estimate of a cortical source space on the full surfaces of the subject (e.g. `?h.white`, `?h.pial` or `?h.inflated`, `import_surf()`, `import_inflated()`), over time: the values are spread from the sources to the vertices of the surface by `stc_surface()` (smoothing over the surface as MNE-Python, or the nearest source; computed once for all time points).
+Plot a source estimate of a cortical source space on the full surfaces of the subject (e.g. `?h.white`, `?h.pial` or `?h.inflated`, `import_surf()`, `import_inflated()`), over time: the values are spread from the sources to the vertices of the surface by `stc_surface()` (smoothing over the surface, or the nearest source; computed once for all time points).
 
 - `gui = true`: interactive window with a time slider, a play/pause button and the time course of the peak source (the source with the largest value over all time points; the vertical line marks the time shown); keys of `plot_surface()` (views, `s`: save as PNG), `←`/`→`: previous/next time point, `space`: play/pause
 - `gui = false`: the figure at the time point `t` (first of `t`)

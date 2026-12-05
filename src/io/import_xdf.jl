@@ -8,13 +8,15 @@ Load Extensible Data Format (XDF) and return `NeuroAnalyzer.NEURO` object.
 # Arguments
 
 - `file_name::String`: name of the file to load
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
 - `NeuroAnalyzer.NEURO`
 """
-function import_xdf(file_name::String)::NeuroAnalyzer.NEURO
+function import_xdf(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer.NEURO
     # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     detect_format(file_name) === :xdf ||
         throw(ArgumentError("$file_name is not XDF file."))
@@ -147,7 +149,7 @@ function import_xdf(file_name::String)::NeuroAnalyzer.NEURO
         transducers = repeat([""], ch_n),
         units = units,
         prefiltering = repeat([""], ch_n),
-        line_frequency = 50,
+        line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = ones(ch_n),
         bad_channels = zeros(Bool, ch_n),

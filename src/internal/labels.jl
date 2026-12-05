@@ -46,7 +46,7 @@ end
 
 Normalize channel labels read from a file header.
 
-- numbered channels of MEG systems (MEG, EEG, EOG, ECG, EMG, STI, MISC, … with a ≥ 3-digit number): exactly one space between the prefix and the number; leading zeros are kept (`"MEG0113"` → `"MEG 0113"`, as in MNE-Python and the MEGIN naming)
+- numbered channels of MEG systems (MEG, EEG, EOG, ECG, EMG, STI, MISC, … with a ≥ 3-digit number): exactly one space between the prefix and the number; leading zeros are kept (`"MEG0113"` → `"MEG 0113"`, as in the MEGIN naming)
 - format prefixes before a channel name are removed (`"EEG Fp1"`, `"EDF C3"` → `"Fp1"`, `"C3"`)
 - duplicated type prefixes are merged (`"EOG EOG"` → `"EOG"`, `"ECG EKG"` → `"ECG"`)
 - trailing padding dots are removed (`"Fc5."` → `"FC5"`)

@@ -1,9 +1,3 @@
-# TO DO:
-
-# types by colors
-# time format (SS:MS HH:MM:SS)
-# change scaling
-
 export plot_ep
 
 """
@@ -200,7 +194,6 @@ function plot_ep(
         title = tt,
         _TIME_AXIS_KWARGS...,
         yticks = (1:ch_n, clabels),
-        # TO DO: yticklabelcolor=ytc[1:end],
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
@@ -287,7 +280,6 @@ function plot_ep(
     end
 
     # draw epochs markers
-    # TO DO: draw epoch numbers
     GLMakie.vlines!(
         ax1,
         epmarkers;
@@ -297,7 +289,6 @@ function plot_ep(
     )
 
     # draw scale bars
-    # TO DO: place scale values on the left side, below channel label
     if scale
         # scale bar width as a fixed fraction of the displayed segment, so its
         # on-screen width does not depend on the segment length

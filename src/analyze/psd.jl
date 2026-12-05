@@ -248,7 +248,7 @@ end
 """
     _psd_spans(s, spans; <keyword arguments>)
 
-Power Spectral Density of a 1-D signal vector computed within good spans (continuous parts of the signal between bad segments and discontinuities, see `_good_spans()`) and averaged, so that no window crosses a bad segment or a discontinuity (as the Welch PSD of MNE-Python with `reject_by_annotation`, `spectopo()` of EEGLAB and FieldTrip with partial artifact rejection):
+Power Spectral Density of a 1-D signal vector computed within good spans (continuous parts of the signal between bad segments and discontinuities, see `_good_spans()`) and averaged, so that no window crosses a bad segment or a discontinuity (as `spectopo()` of EEGLAB and FieldTrip with partial artifact rejection):
 
 - `:welch`, `:stft`: the windows of all spans are averaged (each span is weighted by its number of windows);
 - `:fft`, `:mt`: the spectrum of each span is zero-padded to the FFT length of the longest span (common frequencies, as `pad = 'maxperlen'` of FieldTrip) and the spectra are averaged weighted by the span lengths; the frequency resolution is that of the spans, not of the whole signal;

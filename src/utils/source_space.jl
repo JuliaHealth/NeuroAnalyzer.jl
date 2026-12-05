@@ -101,7 +101,7 @@ end
 """
     source_space(subject_dir; <keyword arguments>)
 
-Create a cortical source space of a FreeSurfer subject, as `setup_source_space()` of MNE-Python: the vertices of the white matter surface (`surf/?h.white`) closest to the vertices of a subdivided octahedron or icosahedron on the spherical registration of the subject (`surf/?h.sphere`), so that the sources are evenly spaced on the cortex. The source orientations are the normals of the white matter surface; the triangles of the subdivided polyhedron connect the sources (cortical surface for plots).
+Create a cortical source space of a FreeSurfer subject: the vertices of the white matter surface (`surf/?h.white`) closest to the vertices of a subdivided octahedron or icosahedron on the spherical registration of the subject (`surf/?h.sphere`), so that the sources are evenly spaced on the cortex. The source orientations are the normals of the white matter surface; the triangles of the subdivided polyhedron connect the sources (cortical surface for plots).
 
 | `spacing` | sources per hemisphere | spacing (mm) |
 | --------- | ---------------------- | ------------ |
@@ -110,8 +110,6 @@ Create a cortical source space of a FreeSurfer subject, as `setup_source_space()
 | `"ico4"`  | 2562                   | 6.2          |
 | `"ico5"`  | 10242                  | 3.1          |
 | `"all"`   | all vertices           |              |
-
-The sources are identical to those of MNE-Python for `oct` spacings (the default of MNE-Python). For `ico` spacings, MNE-Python uses an icosahedron with rounded coordinates (from MNE-C): about 0.6% of the sources (e.g. 30 of 5124 for `"ico4"` of the MNE-Python sample subject) are at a neighboring vertex.
 
 # Arguments
 
@@ -211,7 +209,7 @@ end
 """
     source_space_volume(surface; <keyword arguments>)
 
-Create a volume source space: the points of a regular grid inside a closed surface (usually the inner skull), as `setup_volume_source_space()` of MNE-Python. The grid is aligned with the coordinates (points at multiples of `pos`); points outside the surface, closer than `mindist` to it or closer than `exclude` to its center are omitted. Source orientations are not defined by the anatomy (normals: z).
+Create a volume source space: the points of a regular grid inside a closed surface (usually the inner skull). The grid is aligned with the coordinates (points at multiples of `pos`); points outside the surface, closer than `mindist` to it or closer than `exclude` to its center are omitted. Source orientations are not defined by the anatomy (normals: z).
 
 # Arguments
 

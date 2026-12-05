@@ -246,7 +246,7 @@ end
 """
     _ptp_bad_epochs(obj, reject, flat)
 
-Epochs with a peak-to-peak amplitude above `reject` or below `flat` in at least one channel of the given type(s) (as `reject` and `flat` of MNE-Python); channels marked as bad are not checked.
+Epochs with a peak-to-peak amplitude above `reject` or below `flat` in at least one channel of the given type(s); channels marked as bad are not checked.
 
 # Arguments
 

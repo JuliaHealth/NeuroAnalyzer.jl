@@ -244,7 +244,7 @@ end
 """
     _sss_regularize_in(S, n_in, int_order, keep_out)
 
-Information-based regularization of the internal basis (as in MNE-Python, `regularize="in"`): iteratively remove the internal component with the lowest estimated SNR and keep the set that reaches 98% of the peak total information.
+Information-based regularization of the internal basis: iteratively remove the internal component with the lowest estimated SNR and keep the set that reaches 98% of the peak total information.
 
 Returns the indices of internal components to keep.
 """

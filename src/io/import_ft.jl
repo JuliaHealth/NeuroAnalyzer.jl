@@ -13,6 +13,7 @@ FieldTrip stores EEG, MEG, fNIRS data and event tables in separate `.mat` files.
 - `type::Symbol`: data type to import; one of `:eeg`, `:meg`, `:nirs`, `:events`
 - `detect_type::Bool=false`: infer channel type from channel label
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
@@ -24,8 +25,10 @@ function import_ft(
     type::Symbol,
     detect_type::Bool = false,
     clean_labels::Bool = true,
+    line_frequency::Real = 50,
 )::Union{NeuroAnalyzer.NEURO, DataFrame}
     # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     _check_var(type, [:eeg, :ecog, :seeg, :ieeg, :meg, :nirs, :events], "type")
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
@@ -245,7 +248,7 @@ function import_ft(
             prefiltering = "PreFilt" in keys(hdr_orig) ?
                            string.(strip.(vec(string.(hdr_orig["PreFilt"])))) :
                            repeat([""], ch_n),
-            line_frequency = 50, # TODO: make this a keyword argument
+            line_frequency = line_frequency,
             sampling_rate = sampling_rate,
             gain = ones(ch_n),
             bad_channels = zeros(Bool, ch_n),
@@ -368,7 +371,7 @@ function import_ft(
             clabels = clabels,
             units = units,
             prefiltering = repeat(["LP: $lp Hz; HP: $hp Hz"], ch_n),
-            line_frequency = 50, # TODO: make this a keyword argument
+            line_frequency = line_frequency,
             sampling_rate = sampling_rate,
             magnetometers = magnetometers,
             gradiometers = gradiometers,

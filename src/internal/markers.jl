@@ -669,7 +669,7 @@ end
 """
     _seg_data(obj, ch, exclude_bad_segments)
 
-Signal of the channels `ch` (channel numbers), shape (channels, samples, epochs). For a continuous object with `exclude_bad_segments = true`, the samples of bad segments (markers of type `"BAD"` of all channels or of any of the channels `ch`) are removed and the remaining parts are joined (as `reject_by_annotation = "omit"` of MNE-Python); epoched objects are returned unchanged (see the `reject` column of the epoch metadata).
+Signal of the channels `ch` (channel numbers), shape (channels, samples, epochs). For a continuous object with `exclude_bad_segments = true`, the samples of bad segments (markers of type `"BAD"` of all channels or of any of the channels `ch`) are removed and the remaining parts are joined; epoched objects are returned unchanged (see the `reject` column of the epoch metadata).
 """
 function _seg_data(
     obj::NeuroAnalyzer.NEURO,

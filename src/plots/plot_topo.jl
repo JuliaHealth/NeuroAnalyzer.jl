@@ -34,6 +34,12 @@ Plot a topographical map of signal values across channel locations.
 - `nmethod::Symbol=:minmax`: method for normalization, see `normalize()`
 - `crange::Union{Nothing, Tuple{Real, Real}}=nothing`: color range (in the units of the plotted, possibly normalized, values); `nothing`: the range of the values. A fixed range makes several maps comparable (e.g. frames of an animation)
 - `mask::Bool=false`: if `true`, the map is shown only near the channels (within 1.5 × the median distance between neighbouring channels), e.g. for montages covering a part of the head
+- `extrapolate::Symbol=:head`: extrapolation of the map beyond the channels (extra points with the mean value of their neighbouring channels are added before the interpolation):
+    - `:local`: only to points close to the channels: the map is shown within the convex hull of the channels, extended by the median distance between neighbouring channels (e.g. MEG, montages covering a part of the head)
+    - `:head`: out to the head circle (the map fills the head)
+    - `:box`: to a large box stretching beyond the head circle (the values at the edge of the head are not forced towards the channels near it); the map is shown within the head circle
+
+    The spherical spline (`imethod = :sph`) extrapolates on the sphere and nearest neighbour interpolation (`:nn`) shows the values of the channels: only the clipping region of `extrapolate` is used.
 - `contours::Int64=0`: plot contours (if > 0) over topo plot, number specifies how many levels to plot
 - `electrodes::Bool=true`: if `true`, plot electrode locations over topography
 - `ch_labels::Bool=true`: if `true`, plot electrode labels over topography
@@ -76,6 +82,7 @@ function plot_topo(
     nmethod::Symbol = :minmax,
     crange::Union{Nothing, Tuple{Real, Real}} = nothing,
     mask::Bool = false,
+    extrapolate::Symbol = :head,
     contours::Int64 = 0,
     electrodes::Bool = true,
     ch_labels::Bool = true,
@@ -94,6 +101,7 @@ function plot_topo(
     _check_var(threshold_type, [:eq, :neq, :geq, :leq, :g, :l, :in, :bin], "threshold_type")
     _check_var(ps, [:l, :m, :s], "ps")
     _check_var(threshold_method, [:reg, :loc], "threshold_method")
+    _check_var(extrapolate, _TOPO_EXTRAPOLATE, "extrapolate")
     contours >= 0 || throw(ArgumentError("contours must be ≥ 0."))
     isnothing(crange) || crange[1] < crange[2] ||
         throw(ArgumentError("crange[1] must be < crange[2]."))
@@ -169,10 +177,29 @@ function plot_topo(
         ch_labels   = false
     end
 
-    # interpolate signal
+    # extrapolation (extra points beyond the channels) and clipping region; the spherical
+    # spline is fitted at the 3D positions and extrapolates on the sphere, nearest neighbour
+    # interpolation shows the values of the channels (clipping only)
+    ext = _topo_extrapolate(s, loc_x, loc_y, extrapolate)
+    imethod === :nn && (ext = (x = Float64.(loc_x), y = Float64.(loc_y), s = Float64.(s), radius = ext.radius, polygon = ext.polygon))
+    # interpolate signal (normalized after clipping, so that the color range describes the
+    # visible map)
     s_interpolated, interpolated_x, interpolated_y =
-        _interpolate2d(s, loc_x, loc_y, iter, imethod, nmethod; loc_xyz = loc_xyz)
+        isnothing(loc_xyz) ? _interpolate2d(ext.s, ext.x, ext.y, iter, imethod, :none) :
+        _interpolate2d(s, loc_x, loc_y, iter, imethod, :none; loc_xyz = loc_xyz)
     s_interpolated = s_interpolated'[:, end:-1:1]
+    # clip: head circle (:head, :box) or extended convex hull of the channels (:local); the map
+    # is kept a few grid steps beyond the clipping region, whose edge is drawn by a mask (white
+    # area outside it, smooth edge)
+    g = 3 * (interpolated_x[2] - interpolated_x[1])
+    poly_g = _topo_polygon_out(ext.polygon, g)
+    for i in eachindex(interpolated_x), j in eachindex(interpolated_y)
+        px, py = interpolated_x[i], interpolated_y[j]
+        outside = isempty(ext.polygon) ? hypot(px, py) > ext.radius + g : !_in_polygon(px, py, poly_g)
+        outside && (s_interpolated[i, j] = NaN)
+    end
+    ok = .!isnan.(s_interpolated)
+    any(ok) && (s_interpolated[ok] = _normalize(s_interpolated[ok]; method = nmethod))
     # show the map only near the channels (no extrapolation over areas without channels)
     if mask && length(loc_x) > 1
         nn = [
@@ -239,28 +266,11 @@ function plot_topo(
         maximum(abs.(local_locs.loc_y)) < 1.2 &&
         maximum(abs.(local_locs.loc_z)) < 1.2
 
-    if head12
-        xl = (-1.2, 1.2)
-        yl = (-1.2, 1.2)
-        r  = 1.2
-    else
-        xl = (-1.4, 1.4)
-        yl = (-1.4, 1.4)
-        r  = 1.4
-    end
-
-    if head12
-        # get distances from (0, 0)
-        d = zeros(length(interpolated_x), length(interpolated_y))
-        for idx1 in eachindex(interpolated_x)
-            for idx2 in eachindex(interpolated_y)
-                d[idx1, idx2] =
-                    distance((0, 0), (interpolated_x[idx1], interpolated_y[idx2]))
-            end
-        end
-        s_interpolated[d .>= xl[2]] .= NaN
-        !isnothing(threshold) && (s_interpolated_threshold[d .>= xl[2]] .= NaN)
-    end
+    # limits: the head and the clipping region (e.g. MEG sensors outside the head outline)
+    clip_r = isempty(ext.polygon) ? ext.radius : maximum(p -> hypot(p...), ext.polygon)
+    lim = max(head12 ? 1.2 : 1.4, clip_r + 0.05)
+    xl = (-lim, lim)
+    yl = (-lim, lim)
 
     # prepare plot
     GLMakie.activate!(; title = "plot_topo()")
@@ -326,6 +336,14 @@ function plot_topo(
             color = :black,
         )
     end
+
+    # mask: white area outside the clipping region (smooth edge; drawn before the head outline)
+    edge = isempty(ext.polygon) ?
+        [Point2f(ext.radius * cos(a), ext.radius * sin(a)) for a in range(0, 2π; length = 361)[1:360]] :
+        Point2f.(ext.polygon)
+    big = 2 * lim
+    outer = Point2f[(-big, -big), (big, -big), (big, big), (-big, big)]
+    GLMakie.poly!(ax, GeometryBasics.Polygon(outer, [edge]); color = :white, strokewidth = 0)
 
     # draw head outline
     head && _draw_head_outline!(ax; lw = lw)
@@ -410,8 +428,6 @@ function plot_topo(
     m_extent = electrodes && highlight ? hl_size / 2 + hl_sw : marker_size / 2
     label_offset = electrodes ? (0, -(m_extent + 2)) : (0, 0)
 
-    # draw mask to crop interpolation outside the head circle
-    head12 && GLMakie.arc!(ax, Point2f(0, 0), r, -pi, pi; linewidth = 5, color = :white)
 
     # draw labels
     if ch_labels
@@ -483,7 +499,7 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the interpolation; bad channels are always marked with a red × (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `sch::Union{Nothing, String, Vector{String}, Regex}=nothing`: significant channels to highlight
-- `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds to plot (for ERP/ERF objects: time relative to the event in the averaged waveform), ignored if `data` is provided
+- `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds to plot (for ERP/ERF objects: time relative to the event in the averaged waveform), ignored if `data` is provided; several time points: one map per time point, arranged in `nr` rows and `nc` columns, with one shared colorbar (color range: `crange`, otherwise (−1, 1) for `nmethod = :minmax` or the range of the values at the time points for `nmethod = :none`; with other normalizations each map has its own colorbar)
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `cb::Bool=true`: if `true`, show colorbar
@@ -508,6 +524,7 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 - `nmethod::Symbol=:minmax`: method for normalization, see `normalize()`
 - `crange::Union{Nothing, Tuple{Real, Real}}=nothing`: color range (in the units of the plotted, possibly normalized, values); `nothing`: the range of the values. A fixed range makes several maps comparable (e.g. frames of an animation)
 - `mask::Union{Nothing, Bool}=nothing`: if `true`, the map is shown only near the channels (within 1.5 × the median distance between neighbouring channels); `nothing`: `true` for NIRS channels, whose optodes usually cover only a part of the head
+- `extrapolate::Symbol=:auto`: extrapolation of the map beyond the channels: `:local` (within the extended convex hull of the channels), `:head` (out to the head circle) or `:box` (to a large box beyond the head circle, shown within the head circle), see `plot_topo(s; locs)`; `:auto`: `:local` for MEG and NIRS channels, `:head` otherwise. MEG sensors are placed as in the helmet (polar radius: the angle from the vertex / 90°), so that the sensors below the equator of the head lie outside the head outline
 - `contours::Int64=0`: plot contours (if > 0) over topo plot, number specifies how many levels to plot
 - `electrodes::Bool=true`: if `true`, plot electrode locations over topography
 - `ch_labels::Bool=true`: if `true`, plot electrode labels over topography
@@ -532,8 +549,8 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 - `threshold_method::Symbol=:reg`: thresholding method:
     - `:reg`: threshold whole topomap region (default)
     - `:loc`: threshold only at channel locations
-- `nr::Int64=0`: number of rows for arranging multiple topomaps
-- `nc::Int64=0`: number of columns for arranging multiple topomaps
+- `nr::Int64=1`: number of rows of the maps of several time points (`tpos`)
+- `nc::Int64=0`: number of columns of the maps of several time points; `0`: as many as needed for `nr` rows
 
 # Returns
 
@@ -554,6 +571,7 @@ function plot_topo(
     nmethod::Symbol = :minmax,
     crange::Union{Nothing, Tuple{Real, Real}} = nothing,
     mask::Union{Nothing, Bool} = nothing,
+    extrapolate::Symbol = :auto,
     contours::Int64 = 0,
     electrodes::Bool = true,
     ch_labels::Bool = true,
@@ -583,23 +601,54 @@ function plot_topo(
         )
     end
 
-    # TO DO: vector of tpos:
-    # generate separate plots, put them in nr × nc matrix and add one shared colorbar
-
-    if !isnothing(tpos) && tpos isa AbstractVector && length(tpos) > 1
-        if nr == 1
-            nc = length(tpos)
-            # FIX: was `nr > 1 & nc == 0` — bitwise & has higher precedence than >, so this
-            #      parsed as `nr > (1 & nc) == 0` rather than `(nr > 1) && (nc == 0)`
-        elseif nr > 1 && nc == 0
-            nc = ceil(Int64, length(tpos) / nr)
-        elseif nc != 0
-            nr = ceil(Int64, length(tpos) / nc)
+    # several time points: one map per time point (same settings), arranged in nr × nc, with
+    # one shared colorbar
+    if isnothing(data) && tpos isa AbstractVector && length(tpos) > 1
+        n = length(tpos)
+        nr >= 1 || throw(ArgumentError("nr must be ≥ 1."))
+        nc >= 0 || throw(ArgumentError("nc must be ≥ 0."))
+        nc == 0 ? (nc = ceil(Int64, n / nr)) : (nr * nc >= n || (nr = ceil(Int64, n / nc)))
+        # shared color range: given, the range of the normalized maps (minmax) or of the values
+        shared = !isnothing(crange) || nmethod in (:minmax, :none)
+        if isnothing(crange) && nmethod === :minmax
+            crange = (-1.0, 1.0)
+        elseif isnothing(crange) && nmethod === :none
+            chi = get_channel(obj; ch = ch)
+            tp = datatype(obj) in ("erp", "erf") ? obj.epoch_time : obj.time_pts
+            v = [obj.data[c, vsearch(t, tp), 1] for c in chi for t in tpos]
+            crange = extrema(v)
+            crange[1] < crange[2] || (crange = (crange[1] - 1, crange[2] + 1))
         end
-        _warn("Vector of tpos is not yet supported; using first time point only.")
-        # FIX: was `collect(tpos)[1]` — allocates unnecessarily; just take first element
-        tpos = first(tpos)
+        figs = [
+            plot_topo(
+                obj;
+                ch = ch, sch = sch, tpos = t, title = "default", mono = mono,
+                cb = cb && !shared, cb_title = cb_title, imethod = imethod, nmethod = nmethod,
+                crange = crange, mask = mask, extrapolate = extrapolate, contours = contours,
+                electrodes = electrodes, ch_labels = ch_labels, ps = ps, head = head,
+                cart = cart, threshold = threshold, threshold_type = threshold_type,
+                threshold_method = threshold_method, exclude_bad_channels = exclude_bad_channels,
+            ) for t in tpos
+        ]
+        fig = plot_compose(figs; layout = (nr, nc))
+        if cb && shared
+            # as high as the grid of the maps (images of the maps, several rows)
+            _colorbar!(
+                fig[1, 2];
+                ax = [c for c in fig.content if c isa GLMakie.Axis],
+                height = GLMakie.Auto(),
+                colormap = _palette(:bluesreds; mono = mono),
+                limits = crange,
+                label = cb_title == "default" ? "[A.U.]" : cb_title,
+                width = ps === :l ? 20 : 10,
+            )
+        end
+        title in ("default", "") ||
+            GLMakie.Label(fig[0, :], title; fontsize = 18, font = :bold, tellwidth = false)
+        resize_to_layout!(fig)
+        return fig
     end
+    tpos isa AbstractVector && (tpos = first(tpos))
 
     # validate
     contours >= 0 || throw(ArgumentError("contours must be ≥ 0."))
@@ -637,6 +686,13 @@ function plot_topo(
     chs = intersect(obj.locs[!, :label], labels(obj)[ch])
     locs = Base.filter(:label => in(chs), _locs_unit(obj.locs))
     _check_ch_locs(ch, labels(obj), obj.locs[!, :label])
+    # MEG: sensors of the helmet around the head; extrapolation: local for MEG and NIRS
+    types = obj.header.recording[:channel_type][ch]
+    is_meg = any(in(("mag", "grad")), types)
+    is_meg && (locs = _locs_helmet(locs; dev_head = _dev_head(obj)))
+    _check_var(extrapolate, [:auto, _TOPO_EXTRAPOLATE...], "extrapolate")
+    extrapolate === :auto &&
+        (extrapolate = is_meg || all(t -> startswith(t, "nirs"), types) ? :local : :head)
     !isnothing(sch_labels) && (sch = _find_bylabel(locs, sch_labels))
 
     # prepare data or time position
@@ -650,7 +706,7 @@ function plot_topo(
         tpos <= tp[end] || throw(ArgumentError("tpos must be ≤ $(tp[end])"))
 
         tpos_idx = vsearch(tpos, tp)
-        title == "default" && (title = "$(tp[tpos_idx]) s")
+        title == "default" && (title = "$(round(tp[tpos_idx]; digits = 3)) s")
 
         data = if nepochs(obj) == 1 || erp_type
             obj.data[ch, tpos_idx, 1]
@@ -707,6 +763,7 @@ function plot_topo(
         nmethod          = nmethod,
         crange           = crange,
         mask             = mask,
+        extrapolate      = extrapolate,
         contours         = contours,
         electrodes       = electrodes,
         ch_labels        = ch_labels,

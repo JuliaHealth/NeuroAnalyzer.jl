@@ -73,6 +73,7 @@ Compressed or encrypted exports are not supported.
 - `file_name::String`: path to the `.eef` file or to the folder containing it
 - `detect_type::Bool=true`: infer the type of channels of unknown type from their labels
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
@@ -82,7 +83,10 @@ function import_dtee(
     file_name::String;
     detect_type::Bool = true,
     clean_labels::Bool = true,
+    line_frequency::Real = 50,
 )::NeuroAnalyzer.NEURO
+    # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     # ------------------------------------------------------------------ #
     # .eef header                                                         #
     # ------------------------------------------------------------------ #
@@ -319,7 +323,7 @@ function import_dtee(
         transducers = repeat([""], ch_n),
         units = units,
         prefiltering = repeat([""], ch_n),
-        line_frequency = 50, # TODO: make this a keyword argument
+        line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = gain,
         bad_channels = zeros(Bool, ch_n),

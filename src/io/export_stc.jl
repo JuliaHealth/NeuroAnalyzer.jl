@@ -3,7 +3,7 @@ export export_stc
 """
     export_stc(file_name, stc; <keyword arguments>)
 
-Save a scalar source estimate as source estimate files of MNE-Python and MNE-C (`mne.read_source_estimate()`, `import_stc()`), as `SourceEstimate.save()` of MNE-Python:
+Save a scalar source estimate as source estimate files of MNE-Python and MNE-C (`mne.read_source_estimate()`, `import_stc()`):
 
 - cortical source spaces (`:lh`, `:rh`): `<name>-lh.stc` and `<name>-rh.stc` (a hemisphere without sources is saved without vertices)
 - a volume or discrete source space: `<name>-vl.stc`

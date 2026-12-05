@@ -41,6 +41,7 @@ BIDS sidecars of NWB recordings (`*_ieeg.json`, `*_events.tsv`, …) are applied
 - `detect_type::Bool=true`: detect channel types (electrode groups, labels); otherwise all channels are EEG
 - `events::Bool=true`: import events as markers
 - `locs_axes::Symbol=:ras`: axes of the electrode coordinates: `:ras` (x: right, y: anterior, z: superior, e.g. MNI) or `:pir` (NWB schema: x: posterior, y: inferior, z: right)
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
@@ -60,8 +61,10 @@ function import_nwb(
     detect_type::Bool = true,
     events::Bool = true,
     locs_axes::Symbol = :ras,
+    line_frequency::Real = 50,
 )::NeuroAnalyzer.NEURO
     # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     detect_format(file_name) === :nwb ||
         throw(ArgumentError("$file_name is not an NWB file."))
@@ -159,7 +162,7 @@ function import_nwb(
         transducers = repeat([""], ch_n),
         units = units,
         prefiltering = prefiltering,
-        line_frequency = 50,
+        line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = ones(ch_n),
         bad_channels = bad,

@@ -420,7 +420,7 @@ function plot_psd_topo(
             plot_size = (700, 700)
             marker_size = (60, 30)
         else
-            plot_size = (900, 900)
+            plot_size = (1200, 1200)
             marker_size = (70, 35)
         end
     end
@@ -481,6 +481,11 @@ function plot_psd_topo(
         push!(pp_full_vec, pp_full)
     end
 
+    # limits: all subplots (e.g. MEG sensors outside the head outline)
+    box_w, box_h = _topo_grid_box(loc_x, loc_y)
+    xl = _topo_grid_lim(xl, loc_x, box_w / 2 + 0.05)
+    yl = _topo_grid_lim(yl, loc_y, box_h / 2 + 0.05)
+    xl = yl = max(xl, yl)
     # prepare plot
     GLMakie.activate!(; title = "plot_psd_topo()")
     fig = GLMakie.Figure(; size = plot_size, figure_padding = 0)
@@ -513,7 +518,7 @@ function plot_psd_topo(
             loc_x[idx],
             loc_y[idx];
             marker = pp,
-            markersize = (0.3, 0.15), # data units; matches your loc_x_range/loc_y_range
+            markersize = (box_w, box_h), # data units; as the clickable areas
             markerspace = :data,
             # markerspace = :pixel,
         )
@@ -521,8 +526,8 @@ function plot_psd_topo(
 
     if gui
         # generate clickable areas
-        loc_x_range = [(loc_x[i] - 0.15, loc_x[i] + 0.15) for i in eachindex(loc_x)]
-        loc_y_range = [(loc_y[i] - 0.1, loc_y[i] + 0.1) for i in eachindex(loc_y)]
+        loc_x_range = [(loc_x[i] - box_w / 2, loc_x[i] + box_w / 2) for i in eachindex(loc_x)]
+        loc_y_range = [(loc_y[i] - box_h / 2, loc_y[i] + box_h / 2) for i in eachindex(loc_y)]
 
         # mouse events
         on(events(fig).mousebutton) do event
@@ -829,6 +834,8 @@ function plot_psd(
         _has_locs(obj)
         chs = intersect(obj.locs[!, :label], labels(obj)[ch])
         locs = Base.filter(:label => in(chs), _locs_unit(obj.locs))
+        # MEG: sensors of the helmet around the head (azimuthal projection)
+        any(in(("mag", "grad")), obj.header.recording[:channel_type][ch]) && (locs = _locs_helmet(locs; dev_head = _dev_head(obj)))
         ndims(p) == 1 && (p = reshape(p, 1, length(p)))
         fig = plot_psd_topo(
             locs,

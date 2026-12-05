@@ -315,7 +315,7 @@ function plot_erp_topo(
             plot_size = (700, 700)
             marker_size = (60, 30)
         else
-            plot_size = (900, 900)
+            plot_size = (1200, 1200)
             marker_size = (70, 35)
         end
     end
@@ -405,6 +405,11 @@ function plot_erp_topo(
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
     )
+    # limits: all subplots (e.g. MEG sensors outside the head outline)
+    box_w, box_h = _topo_grid_box(loc_x, loc_y)
+    xl = _topo_grid_lim(xl, loc_x, box_w / 2 + 0.05)
+    yl = _topo_grid_lim(yl, loc_y, box_h / 2 + 0.05)
+    xl = yl = max(xl, yl)
     GLMakie.xlims!(ax, (-xl, xl))
     GLMakie.ylims!(ax, (-yl, yl))
     hidespines!(ax)
@@ -423,7 +428,7 @@ function plot_erp_topo(
             ax,
             x, y;
             marker = marker_img,
-            markersize = (0.3, 0.15), # data units; matches your loc_x_range/loc_y_range
+            markersize = (box_w, box_h), # data units; as the clickable areas
             markerspace = :data,
             # markerspace = :pixel,
         )
@@ -434,8 +439,8 @@ function plot_erp_topo(
         loc_x_range = Tuple{Float64, Float64}[]
         loc_y_range = Tuple{Float64, Float64}[]
         for idx in eachindex(loc_x)
-            push!(loc_x_range, (loc_x[idx] - 0.15, loc_x[idx] + 0.15))
-            push!(loc_y_range, (loc_y[idx] - 0.1, loc_y[idx] + 0.1))
+            push!(loc_x_range, (loc_x[idx] - box_w / 2, loc_x[idx] + box_w / 2))
+            push!(loc_y_range, (loc_y[idx] - box_h / 2, loc_y[idx] + box_h / 2))
         end
 
         # mouse events
@@ -982,6 +987,8 @@ function plot_erp(
         chs = intersect(obj.locs.label, labels(obj)[ch])
         locs = Base.filter(:label => in(chs), _locs_unit(obj.locs))
         _check_ch_locs(ch, labels(obj), obj.locs.label)
+        # MEG: sensors of the helmet around the head (azimuthal projection)
+        any(in(("mag", "grad")), obj.header.recording[:channel_type][ch]) && (locs = _locs_helmet(locs; dev_head = _dev_head(obj)))
         fig = plot_erp_topo(
             locs,
             t,

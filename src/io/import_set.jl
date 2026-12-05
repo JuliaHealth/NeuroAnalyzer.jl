@@ -10,6 +10,7 @@ Load SET file (exported from EEGLAB) and return `NeuroAnalyzer.NEURO` object.
 - `file_name::String`: name of the file to load
 - `detect_type::Bool=true`: detect channel type based on its label
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
@@ -23,8 +24,10 @@ function import_set(
     file_name::String;
     detect_type::Bool = true,
     clean_labels::Bool = true,
+    line_frequency::Real = 50,
 )::NeuroAnalyzer.NEURO
     # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     detect_format(file_name) === :set ||
         throw(ArgumentError("$file_name is not SET file."))
@@ -96,29 +99,6 @@ function import_set(
     units, _ = _resolve_units(fill("μV", ch_n), ch_type)
     ref = dataset["ref"]
     ref == "common" && (ref = "CAR")
-
-    # TODO: import locations, events and other data
-    # dataset["epoch"]
-    # dataset["session"]
-    # dataset["dipfit"]
-    # dataset["group"]
-    # dataset["datfile"]
-    #
-    # dataset["specdata"]
-    # dataset["run"]
-    # dataset["epochdescription"]
-    # locs data: dataset["urchanlocs"]
-    # ICA: dataset["icawinv"]
-    # ICA weights: dataset["icaweights"]
-    # ICA: dataset["icaact"]
-    # ICA: dataset["icachansind"]
-    # ICA: dataset["icasplinefile"]
-    # ICA: dataset["splinefile"]
-    # ICA: dataset["icasphere"]
-    # dataset["specicaact"]
-    # dataset["stats"]
-    # dataset["reject"]
-    # ignore: dataset["xmin"], dataset["xmax"], dataset["filename"], dataset["filepath"], dataset["etc"], dataset["saved"], dataset["pnts"]
 
     # EEGLAB metadata
     patient = dataset["subject"]
@@ -272,7 +252,7 @@ function import_set(
         transducers = repeat([""], ch_n),
         units = units,
         prefiltering = repeat([""], ch_n),
-        line_frequency = 50,
+        line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = gain,
         bad_channels = zeros(Bool, ch_n),

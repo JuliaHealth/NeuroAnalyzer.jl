@@ -64,7 +64,7 @@ Load a FreeSurfer inflated surface (`lh.inflated`, `rh.inflated`) and return a `
 Inflated surfaces show the whole cortex, the sulci included, as a smooth surface; they are used to display per-vertex data (e.g. source estimates, thickness, statistical maps). The vertices are those of the other surfaces of the hemisphere (`?h.white`, `?h.pial`), in the same order, so their values apply to the inflated surface unchanged.
 
 - values: the sulcal depth (`:sulc`, `?h.sulc`) and the curvature (`:curv`, `?h.curv`) of the same folder, if present (see `import_curv()`); positive: sulci, negative: gyri
-- coordinates: the surface RAS (tkr) coordinates of the file, in mm; FreeSurfer centers both inflated hemispheres at x = 0, so they overlap; with `offset = true` (as in MNE-Python), the left hemisphere is shifted to x ≤ 0 and the right hemisphere to x ≥ 0, so that `lh` and `rh` can be drawn together
+- coordinates: the surface RAS (tkr) coordinates of the file, in mm; FreeSurfer centers both inflated hemispheres at x = 0, so they overlap; with `offset = true`, the left hemisphere is shifted to x ≤ 0 and the right hemisphere to x ≥ 0, so that `lh` and `rh` can be drawn together
 - the inflated coordinates do not correspond to the anatomy: the frame is `:unknown`
 
 # Arguments

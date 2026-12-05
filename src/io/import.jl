@@ -309,6 +309,7 @@ Sampling rates are stored as integers. A non-integer rate is converted on import
 - `n::Int64=0`: subject index to extract from multi-subject SNIRF files
 - `format::Union{Nothing, Symbol}=nothing`: force a specific format (see table), skipping detection
 - `series::Union{Nothing, String}=nothing`: signal of NWB files with several series (path or name, see `nwb_series()`); `nothing`: the first `ElectricalSeries`
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60), saved in the header, for the formats that do not store it (all except FIFF, SNIRF, NIRS, NIRx, DuoMAG)
  
 # Returns
  
@@ -324,6 +325,7 @@ function import_recording(
     n::Int64 = 0,
     format::Union{Nothing, Symbol} = nothing,
     series::Union{Nothing, String} = nothing,
+    line_frequency::Real = 50,
 )::Union{NeuroAnalyzer.NEURO, DataFrame}
     # validate (folders: DigiTrack exams)
     (isfile(file_name) || isdir(file_name)) ||
@@ -341,26 +343,26 @@ function import_recording(
     end
 
     fmt === :edf &&
-        return import_edf(file_name; detect_type = detect_type, clean_labels = clean_labels)
+        return import_edf(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :bdf &&
-        return import_bdf(file_name; detect_type = detect_type, clean_labels = clean_labels)
+        return import_bdf(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :gdf &&
-        return import_gdf(file_name; detect_type = detect_type, clean_labels = clean_labels)
+        return import_gdf(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :bv &&
-        return import_bv(file_name; detect_type = detect_type, clean_labels = clean_labels)
+        return import_bv(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt in (:csv, :csv_gz) &&
-        return import_csv(file_name; detect_type = detect_type, clean_labels = clean_labels)
+        return import_csv(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :set &&
-        return import_set(file_name; detect_type = detect_type, clean_labels = clean_labels)
+        return import_set(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     # .npy stores raw signal data only - sampling rate must be supplied
     if fmt === :npy
         isnothing(sampling_rate) &&
             throw(ArgumentError("sampling_rate must be specified for NPY files."))
-        return import_npy(file_name; sampling_rate = sampling_rate)
+        return import_npy(file_name; sampling_rate = sampling_rate, line_frequency = line_frequency)
     end
-    fmt === :xdf && return import_xdf(file_name)
-    fmt === :nwb && return import_nwb(file_name; detect_type = detect_type, series = series)
-    fmt === :ncs && return import_ncs(file_name)
+    fmt === :xdf && return import_xdf(file_name; line_frequency = line_frequency)
+    fmt === :nwb && return import_nwb(file_name; detect_type = detect_type, series = series, line_frequency = line_frequency)
+    fmt === :ncs && return import_ncs(file_name; line_frequency = line_frequency)
     fmt === :fiff && return import_fiff(file_name; clean_labels = clean_labels)
     # FieldTrip requires explicit type hint - auto-detection is not possible
     if fmt === :ft
@@ -369,7 +371,7 @@ function import_recording(
                 "type must be specified for FieldTrip files (:eeg, :ecog, :ieeg, :seeg, :meg, :nirs or :events).",
             ),
         )
-        return import_ft(file_name; type = type, clean_labels = clean_labels)
+        return import_ft(file_name; type = type, clean_labels = clean_labels, line_frequency = line_frequency)
     end
     fmt === :snirf && return import_snirf(file_name; n)
     fmt === :nirs && return import_nirs(file_name)
@@ -380,10 +382,11 @@ function import_recording(
             file_name;
             detect_type = detect_type,
             clean_labels = clean_labels,
+            line_frequency = line_frequency,
         )
 
     fmt === :besa &&
-        return import_besa(file_name; detect_type = detect_type, clean_labels = clean_labels)
+        return import_besa(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
 
     # unreachable: every member of _FORMATS is handled above
     return throw(ErrorException("Internal error: unhandled format :$fmt."))

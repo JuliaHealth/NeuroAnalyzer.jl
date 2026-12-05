@@ -12,6 +12,7 @@ Both GDF 1.x and GDF 2.x variants are supported. Channels may have mixed data ty
 - `file_name::String`: path to the `.gdf` file
 - `detect_type::Bool=true`: infer channel type from channel label
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
 
@@ -33,8 +34,10 @@ function import_gdf(
     file_name::String;
     detect_type::Bool = true,
     clean_labels::Bool = true,
+    line_frequency::Real = 50,
 )::NeuroAnalyzer.NEURO
     # validate
+    line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
     detect_format(file_name) === :gdf ||
@@ -542,7 +545,7 @@ function import_gdf(
         transducers = transducers,
         units = units,
         prefiltering = prefiltering,
-        line_frequency = 50, # TODO: make this a keyword argument
+        line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = gain,
         bad_channels = zeros(Bool, ch_n),

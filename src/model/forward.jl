@@ -4,7 +4,7 @@ export forward_eeg
 """
     forward_eeg(eeg, src, bem, head_mri; <keyword arguments>)
 
-Compute the EEG forward solution (lead field) with a boundary element model (linear collocation, BEM solution of `import_bem()`), as `make_forward_solution()` of MNE-Python:
+Compute the EEG forward solution (lead field) with a boundary element model (linear collocation, BEM solution of `import_bem()`):
 
 1. sources outside the inner skull or closer than `mindist` to it are omitted
 2. the potential of a unit dipole (x, y, z of the head frame) at each source is computed at the vertices of the BEM surfaces in an infinite homogeneous medium
@@ -18,7 +18,7 @@ Compute the EEG forward solution (lead field) with a boundary element model (lin
 - `bem::NeuroAnalyzer.BEM`: BEM model with its solution (`import_bem()` of a `*-bem-sol.fif` file), frame of the MRI
 - `head_mri::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the head frame to the MRI (`coregister()`, `import_trans()`)
 - `mindist::Real=5.0`: minimum distance of the sources to the inner skull (mm)
-- `ref::Union{Nothing, AbstractVector{<:Real}}=nothing`: position (x, y, z, mm, head frame) of the reference electrode of the recording: the potential at the reference is subtracted (as MNE-Python when the FIFF channels store the position of the reference); `nothing`: potentials against infinity (re-referencing, e.g. to the average, can be applied to the gain matrix)
+- `ref::Union{Nothing, AbstractVector{<:Real}}=nothing`: position (x, y, z, mm, head frame) of the reference electrode of the recording: the potential at the reference is subtracted (when the FIFF channels store the position of the reference); `nothing`: potentials against infinity (re-referencing, e.g. to the average, can be applied to the gain matrix)
 
 # Returns
 
@@ -230,7 +230,7 @@ end
 """
     forward(file_name, src, bem, head_mri; <keyword arguments>)
 
-Compute the MEG and EEG forward solution (lead field) of a FIFF measurement (Neuromag/MEGIN, MNE-Python; channel positions, MEG coil types and the device → head transform of the file) with a boundary element model, as `make_forward_solution()` of MNE-Python (`forward_eeg()` for EEG electrodes given as positions).
+Compute the MEG and EEG forward solution (lead field) of a FIFF measurement (Neuromag/MEGIN, MNE-Python; channel positions, MEG coil types and the device → head transform of the file) with a boundary element model (`forward_eeg()` for EEG electrodes given as positions).
 
 - MEG: the magnetic field at the integration points of each coil (coil definitions of MNE-Python, `"accurate"`) of the primary currents (dipoles) and of the volume currents (potentials on the BEM surfaces, linear collocation; the 1-layer inner skull model is sufficient for MEG); units: T per A·m (magnetometers), T/m per A·m (gradiometers)
 - EEG: the potentials at the electrodes against the reference electrode stored in the file (`forward_eeg()`); units: V per A·m

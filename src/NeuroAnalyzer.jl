@@ -186,6 +186,9 @@ using HDF5: HDF5
 using NIfTI: NIfTI
 # marching cubes (MRI surfaces), imported (not used): its exported names (MC, march) are generic
 using MarchingCubes: MarchingCubes
+# Delaunay triangulation (extrapolation of topographical maps), imported (not used): its exported
+# names (triangulate, get_neighbours, ...) are generic
+using DelaunayTriangulation: DelaunayTriangulation
 # gzip-compressed files (FreeSurfer .mgz)
 using CodecZlib: CodecZlib
 # large sparse matrices of FIFF files (e.g. MRI interpolators of volume source spaces)
@@ -855,6 +858,7 @@ include("internal/gui.jl")
 include("internal/hdf5.jl")
 include("internal/nwb.jl")
 include("internal/interpolate.jl")
+include("internal/topo.jl")
 include("internal/labeled_matrix.jl")
 include("internal/labels.jl")
 include("internal/len.jl")

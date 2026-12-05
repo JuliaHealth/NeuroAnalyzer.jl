@@ -145,7 +145,7 @@ Build a NeuroAnalyzer `locs` DataFrame from FIFF channel information.
 - MEG sensor positions (`ch_info.loc[1:3]`, device frame) are transformed to the head frame using the device → head transform; without it (e.g. empty-room data) they stay in the device frame.
 - EEG/sEEG/ECoG/DBS electrode positions are stored in the head frame.
 - Reference MEG sensors and channels without a position (stim, misc, ...) are skipped.
-- Coordinates are kept in meters. With at least 10 head-shape digitisation points (extra and EEG points, nose region excluded, as in MNE-Python), they are centred on the fitted head sphere; otherwise on a sphere fitted to the channel positions. Functions that need coordinates on the unit sphere (plots, topographic interpolation) scale them internally. The center is stored by `import_fiff()` in the header (`:locs_origin`) and restored by `locs_head_frame()`.
+- Coordinates are kept in meters. With at least 10 head-shape digitisation points (extra and EEG points, nose region excluded), they are centred on the fitted head sphere; otherwise on a sphere fitted to the channel positions. Functions that need coordinates on the unit sphere (plots, topographic interpolation) scale them internally. The center is stored by `import_fiff()` in the header (`:locs_origin`) and restored by `locs_head_frame()`.
 
 Both FIFF head and device frames are RAS (x → right, y → anterior, z → superior).
 """
@@ -224,7 +224,7 @@ end
 """
     _fiff_raw_data(buf, fb, insts, raw_inst, nchan)
 
-Assemble the continuous data matrix (channels × samples) from the data buffers of one raw-data block. Handles `first_sample`, `data_skip` (in buffers) and `data_skip_samp` (in samples). Skips before the first buffer advance `first_samp` (as MNE-Python does); later skips are filled with zeros.
+Assemble the continuous data matrix (channels × samples) from the data buffers of one raw-data block. Handles `first_sample`, `data_skip` (in buffers) and `data_skip_samp` (in samples). Skips before the first buffer advance `first_samp`; later skips are filled with zeros.
 
 Data are returned uncalibrated (raw ADC units).
 """
@@ -710,9 +710,9 @@ Load an Elekta/MEGIN Neuromag FIFF raw file (MEG and/or EEG) and return a `Neuro
 
 Supports Vectorview/TRIUX raw and MaxFilter-processed files, MNE-Python-saved raw files (including long channel names, bad channels and annotations) and split files (`*_raw.fif`, `*_raw-1.fif`, ...).
 
-Signals are calibrated as `raw × range × cal` (as in MNE-Python) and converted to fT, fT/cm and μV.
+Signals are calibrated as `raw × range × cal` and converted to fT, fT/cm and μV.
 
-Files recorded with internal active shielding (IAS, "MaxShield") are refused by default, as in MNE-Python: the compensation coils distort the measured field and the data must be processed with SSS (e.g. MaxFilter) before analysis. 
+Files recorded with internal active shielding (IAS, "MaxShield") are refused by default: the compensation coils distort the measured field and the data must be processed with SSS (e.g. MaxFilter) before analysis. 
 
 When accepted with `allow_maxshield = true`, the recording header contains `:maxshield => true`.
 
