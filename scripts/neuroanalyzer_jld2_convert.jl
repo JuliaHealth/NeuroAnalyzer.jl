@@ -221,7 +221,7 @@ function convert_jld2_dir(dir::String; backup::Bool = true, progress::Bool = tru
             err = startswith(status, "error")
             println(
                 "[", lpad(i, w), "/", n, "] ", rpad(err ? "error" : status, 9), " ",
-                rpad(string(kind), 6), " ", p,
+                rpad(uppercase(string(kind)), 6), " ", p,
                 # the error message on its own line
                 err ? "\n    " * chopprefix(status, "error: ") : "",
             )
