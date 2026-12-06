@@ -143,6 +143,8 @@ Waveform parameters (`protocol.waveform`) of the stimulation types; parameters o
 - `:rTMS`: `frequency` (Hz, required), `pulses` (per train, required), `trains` (default 1), `iti` (interval between trains, s, default 0), `pulse`
 - `:iTBS`, `:cTBS`: theta burst stimulation (Huang et al. 2005): bursts of 3 pulses at 50 Hz repeated at 5 Hz; `pulses` (default 600); iTBS: trains of 2 s every 10 s (`iti` = 8 s), cTBS: continuous; `pulse`
 
+All TMS types: motor threshold `mt` (% MSO), its type `mt_type` (`:rmt`: resting, default; `:amt`: active) and the stimulation intensity relative to it, `mt_intensity` (% MT, e.g. 120); with both, the stimulator output `intensity` = `mt` × `mt_intensity` / 100 (% MSO, ≤ 100) is stored in the waveform and must agree with the intensities of the montage (if given).
+
 The duration is given for TES (including the ramps) and computed from the pulse sequence for TMS. Sham TES: the ramps only (`sham = true`); sham TMS: sham coil.
 
 # Arguments
@@ -166,6 +168,9 @@ The duration is given for TES (including the ramps) and computed from the pulse 
 - `trains::Union{Nothing, Int64}=nothing`: number of trains (rTMS)
 - `iti::Union{Nothing, Real}=nothing`: interval between trains in s (rTMS, iTBS)
 - `pulse::Union{Nothing, Symbol}=nothing`: pulse shape: `:biphasic` or `:monophasic` (TMS)
+- `mt::Union{Nothing, Real}=nothing`: motor threshold of the subject in % MSO (TMS)
+- `mt_type::Union{Nothing, Symbol}=nothing`: `:rmt` (resting motor threshold, default) or `:amt` (active motor threshold) (TMS)
+- `mt_intensity::Union{Nothing, Real}=nothing`: stimulation intensity in % of the motor threshold, e.g. 120 (TMS)
 - `name::String=""`: name of the protocol
 
 # Returns
@@ -192,6 +197,9 @@ function nibs_protocol(;
     trains::Union{Nothing, Int64} = nothing,
     iti::Union{Nothing, Real} = nothing,
     pulse::Union{Nothing, Symbol} = nothing,
+    mt::Union{Nothing, Real} = nothing,
+    mt_type::Union{Nothing, Symbol} = nothing,
+    mt_intensity::Union{Nothing, Real} = nothing,
     name::String = "",
 )::NeuroAnalyzer.NIBSPROTOCOL
     # validate
@@ -202,7 +210,8 @@ function nibs_protocol(;
         k => v for (k, v) in (
             :frequency => frequency, :phase => phase, :offset => offset, :band => band,
             :pw => pw, :isi => isi, :polarity => polarity, :pulses => pulses, :ipi => ipi,
-            :trains => trains, :iti => iti, :pulse => pulse,
+            :trains => trains, :iti => iti, :pulse => pulse, :mt => mt, :mt_type => mt_type,
+            :mt_intensity => mt_intensity,
         ) if !isnothing(v)
     )
     accepted = Dict(
@@ -215,6 +224,8 @@ function nibs_protocol(;
         :iTBS => [:pulses, :iti, :pulse],
         :cTBS => [:pulses, :pulse],
     )[type]
+    # motor threshold: all TMS types
+    tes || append!(accepted, [:mt, :mt_type, :mt_intensity])
     wrong = setdiff(collect(keys(given)), accepted)
     isempty(wrong) || throw(ArgumentError("$(join(string.(sort(wrong)), ", ")) $(length(wrong) == 1 ? "is not a parameter" : "are not parameters") of $type."))
     get(given, :pulse, :biphasic) in (:biphasic, :monophasic) ||
@@ -275,6 +286,28 @@ function nibs_protocol(;
             w[:iti] = Float64(something(iti, 8))
         end
         w[:pulse] = something(pulse, :biphasic)
+    end
+
+    # motor threshold (% MSO) and the intensity relative to it (% MT) → stimulator output (% MSO)
+    if !tes
+        isnothing(mt) || 0 < mt <= 100 || throw(ArgumentError("mt must be in (0, 100] % MSO."))
+        _check_var(something(mt_type, :rmt), [:rmt, :amt], "mt_type")
+        isnothing(mt_intensity) || mt_intensity > 0 || throw(ArgumentError("mt_intensity must be > 0 % MT."))
+        w[:mt] = isnothing(mt) ? nothing : Float64(mt)
+        w[:mt_type] = something(mt_type, :rmt)
+        w[:mt_intensity] = isnothing(mt_intensity) ? nothing : Float64(mt_intensity)
+        w[:intensity] = nothing
+        if !isnothing(mt) && !isnothing(mt_intensity)
+            i = mt * mt_intensity / 100
+            i <= 100 || throw(ArgumentError("mt × mt_intensity = $(round(i; digits = 1)) % MSO exceeds 100 % MSO."))
+            # the intensities of the montage (if given) must agree
+            for (l, im) in zip(montage.elements.label, montage.elements.intensity)
+                isnan(im) || abs(im - i) <= 0.5 || throw(
+                    ArgumentError("Intensity of $l in the montage ($im % MSO) differs from mt × mt_intensity ($(round(i; digits = 1)) % MSO)."),
+                )
+            end
+            w[:intensity] = i
+        end
     end
 
     # duration: given (TES) or from the pulse sequence (TMS)

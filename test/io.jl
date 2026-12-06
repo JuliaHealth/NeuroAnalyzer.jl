@@ -402,6 +402,22 @@ mtx = sim.montage.header[:matsimnibs][1]
 @test maximum(sim.surface.values[:E_magn][sim.surface.header[:vertices][1]]) ≈ 1.7300912
 @test maximum(sim.surface.values[:E_magn][sim.surface.header[:vertices][2]]) ≈ 0.5464279
 @test nibs_protocol(; type = :iTBS, montage = sim.montage) isa NeuroAnalyzer.NIBSPROTOCOL
+# SimNIBS session files (GUI): montages of the lists; tms.mat: an empty TDCS list and a TMS list
+m_ses = import_simnibs(joinpath(testfiles_path, "stim", "simnibs-test-session-tdcs.mat"))
+@test m_ses isa NeuroAnalyzer.NIBSMONTAGE && m_ses.type === :tes && m_ses.frame === :ras
+@test m_ses.elements.label == ["F3", "F4"] && m_ses.elements.current == [2.0, -2.0]
+@test m_ses.header[:list] == 1 && m_ses.header[:type] == "TDCS" && m_ses.header[:subject] == "m2m_ernie"
+@test m_ses.header[:conductivity][2, :tissue] == "GM"
+f_tms = joinpath(testfiles_path, "stim", "simnibs-test-session-tms.mat")
+m_ses = import_simnibs(f_tms)
+@test m_ses.type === :tms && m_ses.header[:list] == 2 && m_ses.elements.label == ["F3"]
+@test m_ses.elements.coil == ["Magstim_70mm_Fig8.ccd"] && m_ses.elements.didt == [1.0]
+# same coil position as the simulation
+@test [m_ses.elements.x[1], m_ses.elements.y[1], m_ses.elements.z[1]] ≈ [mt.x[1], mt.y[1], mt.z[1]]
+@test import_simnibs(f_tms; list = 2).type === :tms
+@test_throws ArgumentError import_simnibs(f_tms; list = 1)
+@test_throws ArgumentError import_simnibs(f_tms; list = 3)
+@test_throws ArgumentError import_simnibs(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 
 @info "Test: import_bst_surf()"
 # ICBM152 2023b scalp: SCS (m, ALS) → head frame (mm, RAS); Brainstorm winding is reversed

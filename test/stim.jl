@@ -96,6 +96,23 @@ p_ctbs = nibs_protocol(; type = :cTBS, montage = t)
 # iTBS: 20 trains of 10 bursts every 10 s
 @test nibs_protocol(; type = :iTBS, montage = t).duration ≈ 19 * 10 + 9 / 5 + 0.04
 @test sprint(show, p) == "NIBSPROTOCOL(tDCS, 1200.0 s)"
+# motor threshold (% MSO) and intensity relative to it (% MT) → stimulator output (% MSO)
+p_mt = nibs_protocol(; type = :rTMS, montage = t, frequency = 10, pulses = 40, mt = 50, mt_intensity = 120)
+@test p_mt.waveform[:mt] == 50 && p_mt.waveform[:mt_type] === :rmt && p_mt.waveform[:mt_intensity] == 120
+@test p_mt.waveform[:intensity] ≈ 60
+@test occursin("mt = 50.0", sprint(show, MIME("text/plain"), p_mt))
+t0 = nibs_montage(; type = :tms, label = "C3")
+p_mt = nibs_protocol(; type = :cTBS, montage = t0, mt = 45, mt_type = :amt, mt_intensity = 80)
+@test p_mt.waveform[:mt_type] === :amt && p_mt.waveform[:intensity] ≈ 36
+p_mt = nibs_protocol(; type = :TMS, montage = t, mt = 55)
+@test p_mt.waveform[:mt] == 55 && isnothing(p_mt.waveform[:intensity])
+@test isnothing(nibs_protocol(; type = :TMS, montage = t).waveform[:mt])
+# errors: TES, range, > 100 % MSO, montage intensity (60 % MSO) different
+@test_throws ArgumentError nibs_protocol(; type = :tDCS, montage = m, duration = 60, mt = 50)
+@test_throws ArgumentError nibs_protocol(; type = :TMS, montage = t, mt = 0)
+@test_throws ArgumentError nibs_protocol(; type = :TMS, montage = t, mt = 50, mt_type = :xmt)
+@test_throws ArgumentError nibs_protocol(; type = :TMS, montage = t, mt = 90, mt_intensity = 120)
+@test_throws ArgumentError nibs_protocol(; type = :TMS, montage = t, mt = 50, mt_intensity = 110)
 # errors: wrong montage type, parameters of other types, missing parameters, ramps
 @test_throws ArgumentError nibs_protocol(; type = :tDCS, montage = t, duration = 1200)
 @test_throws ArgumentError nibs_protocol(; type = :rTMS, montage = m, frequency = 1, pulses = 10)

@@ -32,10 +32,152 @@ _simnibs_vec(d::AbstractDict, k::String)::Vector{Float64} =
 _simnibs_unit(f::String)::String =
     endswith(f, ".angle") ? "rad" : get(_SIMNIBS_UNITS, split(f, '.')[1], "")
 
+# tissues (SimNIBS tissue tags) and conductivities (S/m) of a list of a SimNIBS session
+function _simnibs_cond(p::AbstractDict)::DataFrame
+    cond = _simnibs_structs(get(p, "cond", nothing))
+    tags = [i for i in eachindex(cond) if get(cond[i], "name", "") isa String && !isempty(cond[i]["name"])]
+    return DataFrame(
+        :tag => tags,
+        :tissue => [String(cond[i]["name"]) for i in tags],
+        :conductivity => [(v = _simnibs_vec(cond[i], "value"); isempty(v) ? NaN : v[1]) for i in tags],
+    )
+end
+
+# montage of a list (poslist) of a SimNIBS session (MAT file `mat`): electrodes (TDCSLIST) or
+# coil positions (TMSLIST; k_pos: one position); nothing: no electrodes or positions
+function _simnibs_montage(
+    mat::AbstractDict,
+    p::AbstractDict,
+    k_pos::Union{Nothing, Int64},
+    name::String,
+)::Union{Nothing, NeuroAnalyzer.NIBSMONTAGE}
+    cap = get(mat, "eeg_cap", "")
+    cap = cap isa String && !isempty(cap) ? splitext(basename(cap))[1] : ""
+    xyz(e, k) = (c = _simnibs_vec(e, k); length(c) == 3 ? c : fill(NaN, 3))
+    # electrodes (TES)
+    el = _simnibs_structs(get(p, "electrode", nothing))
+    # coil positions (TMS): one simulation (output file) per position
+    pos = _simnibs_structs(get(p, "pos", nothing))
+    !isnothing(k_pos) && 1 <= k_pos <= length(pos) && (pos = [pos[k_pos]])
+    if occursin("TMS", string(get(p, "type", ""))) && !isempty(pos)
+        # coil position and orientation (4×4, mm): x, y, z axes of the coil and its
+        # centre; z points into the head; position on the scalp: centre + distance × z
+        mtx = [
+            (m = get(q, "matsimnibs", nothing);
+             m isa AbstractMatrix{<:Real} && size(m) == (4, 4) ? Float64.(m) : nothing)
+            for q in pos
+        ]
+        dist = [(d = _simnibs_vec(q, "distance"); isempty(d) ? NaN : d[1]) for q in pos]
+        ctr = [
+            isnothing(m) ? xyz(q, "centre") : m[1:3, 4] .+ (isnan(d) ? 0.0 : d) .* m[1:3, 3]
+            for (q, m, d) in zip(pos, mtx, dist)
+        ]
+        # direction of the coil handle (y axis): a point 10 mm from the position
+        ydir = [
+            isnothing(m) ? xyz(q, "pos_ydir") : c .+ 10 .* m[1:3, 2]
+            for (q, m, c) in zip(pos, mtx, ctr)
+        ]
+        df = DataFrame(
+            :label => [(n = get(q, "name", ""); n isa String ? n : "") for q in pos],
+            :x => [c[1] for c in ctr],
+            :y => [c[2] for c in ctr],
+            :z => [c[3] for c in ctr],
+            :ydir => fill("", length(pos)),
+            :ydir_x => [c[1] for c in ydir],
+            :ydir_y => [c[2] for c in ydir],
+            :ydir_z => [c[3] for c in ydir],
+            :coil => fill(basename(string(get(p, "fnamecoil", ""))), length(pos)),
+            :distance => dist,
+            # A/s → A/µs
+            :didt => [(d = _simnibs_vec(q, "didt"); isempty(d) ? NaN : d[1] / 1e6) for q in pos],
+            :intensity => fill(NaN, length(pos)),
+        )
+        return NeuroAnalyzer.NIBSMONTAGE(
+            :tms, df, cap, :ras,
+            Dict{Symbol, Any}(:name => name, :source => "SimNIBS", :matsimnibs => mtx),
+        )
+    elseif !isempty(el)
+        currents = _simnibs_vec(p, "currents")
+        ch = [(c = _simnibs_vec(e, "channelnr"); isempty(c) ? 0 : Int64(c[1])) for e in el]
+        ctr = [xyz(e, "centre") for e in el]
+        ydir = [xyz(e, "pos_ydir") for e in el]
+        dims = [_simnibs_vec(e, "dimensions") for e in el]
+        # circular electrodes: one dimension (diameter)
+        dims = [length(d) == 1 ? [d[1], d[1]] : d for d in dims]
+        shp = [(s = get(e, "shape", ""); s isa String ? s : "") for e in el]
+        df = DataFrame(
+            :label => [(n = get(e, "name", ""); n isa String ? n : "") for e in el],
+            :x => [c[1] for c in ctr],
+            :y => [c[2] for c in ctr],
+            :z => [c[3] for c in ctr],
+            :ydir => fill("", length(el)),
+            :ydir_x => [c[1] for c in ydir],
+            :ydir_y => [c[2] for c in ydir],
+            :ydir_z => [c[3] for c in ydir],
+            :channel => ch,
+            # A → mA
+            :current => [1 <= c <= length(currents) ? 1_000 * currents[c] : NaN for c in ch],
+            :shape => [s in ("rect", "rectangle") ? :rect : s == "ellipse" ? :ellipse : :custom for s in shp],
+            :width => [isempty(d) ? NaN : d[1] for d in dims],
+            :height => [length(d) < 2 ? NaN : d[2] for d in dims],
+            :thickness => [_simnibs_vec(e, "thickness") for e in el],
+        )
+        return NeuroAnalyzer.NIBSMONTAGE(
+            :tes, df, cap, :ras, Dict{Symbol, Any}(:name => name, :source => "SimNIBS"),
+        )
+    end
+    return nothing
+end
+
+# montage of one list (poslist) of a SimNIBS session file (.mat)
+function _simnibs_session(file_name::String, list::Union{Nothing, Int64})::NeuroAnalyzer.NIBSMONTAGE
+    lowercase(splitext(file_name)[2]) == ".mat" ||
+        throw(ArgumentError("$file_name is not a SimNIBS session file (.mat)."))
+    mat = try
+        MAT.matread(file_name)
+    catch err
+        throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
+    end
+    pl = _simnibs_structs(get(mat, "poslist", nothing))
+    isempty(pl) && throw(ArgumentError("$file_name contains no stimulation (poslist)."))
+    types = [replace(string(get(p, "type", "")), "LIST" => "") for p in pl]
+    # lists with electrodes or coil positions (the SimNIBS GUI may save empty lists)
+    full = [!isempty(_simnibs_structs(get(p, "electrode", nothing))) || !isempty(_simnibs_structs(get(p, "pos", nothing))) for p in pl]
+    lists = join(["$i: $t$(full[i] ? "" : " (empty)")" for (i, t) in enumerate(types)], ", ")
+    if isnothing(list)
+        count(full) == 1 ||
+            throw(ArgumentError("$file_name contains $(count(full)) lists with electrodes or coil positions ($lists), select one with list."))
+        list = findfirst(full)
+    end
+    1 <= list <= length(pl) || throw(ArgumentError("list must be in [1, $(length(pl))] ($lists)."))
+    p = pl[list]
+    n = get(p, "name", "")
+    name = n isa String && !isempty(n) ? n : "$(types[list]) $list"
+    m = _simnibs_montage(mat, p, nothing, name)
+    isnothing(m) && throw(ArgumentError("List $list of $file_name has no electrodes or coil positions."))
+    sp = get(mat, "subpath", "")
+    merge!(
+        m.header,
+        Dict{Symbol, Any}(
+            :file_name => file_name,
+            :list => list,
+            :type => types[list],
+            :subject => sp isa String && !isempty(sp) ? basename(rstrip(sp, ['/', '\\'])) : nothing,
+            :date => get(mat, "date", nothing),
+            :anisotropy => get(p, "anisotropy_type", nothing),
+            :conductivity => _simnibs_cond(p),
+        ),
+    )
+    _info("Imported SimNIBS session $(basename(file_name)), list $list ($(types[list])): $(DataFrames.nrow(m.elements)) $(m.type === :tes ? "electrodes" : "coil positions")")
+    return m
+end
+
 """
     import_simnibs(path; <keyword arguments>)
 
 Load the results of a SimNIBS simulation (TES, e.g. tDCS; temporal interference as two TES simulations; TMS: one simulation per coil position) from its output folder: electric field volumes, the electric field on the middle cortical (grey matter) surface and the montage (electrodes or coil position).
+
+`path` may also be a SimNIBS session file (`.mat`, saved by the SimNIBS GUI or `sim_struct.SESSION`): its montage (electrodes of a TDCS list or coil positions of a TMS list) is returned as a `NeuroAnalyzer.NIBSMONTAGE`, e.g. to plan a protocol (`nibs_protocol()`) before running the simulation; `list` selects the list if the session contains several (e.g. a TDCS and a TMS list; empty lists, saved by the SimNIBS GUI, are not counted). The header of the montage contains the session settings: `:file_name`, `:list`, `:type`, `:subject`, `:date`, `:anisotropy`, `:conductivity`.
 
 The simulation must have been run with the volume and surface outputs (SimNIBS options `map_to_vol`, `map_to_MNI`, `map_to_surf`; GUI: "Interpolate to a nifti volume", "Transform to MNI space", "Interpolate to cortical surface"). The full head mesh (`<simulation>.msh`, values per tetrahedron) is not imported: the volumes give the field in 3D.
 
@@ -47,15 +189,16 @@ The field, unit, space and simulation are stored in the header of each volume (`
 
 # Arguments
 
-- `path::String`: output folder of the simulation (`pathfem`)
+- `path::String`: output folder of the simulation (`pathfem`) or a SimNIBS session file (`.mat`)
 - `fields::Vector{Symbol}=[:magnE, :E]`: fields to load as volumes (`:v`, `:E`, `:magnE`, `:J`, `:magnJ`, `:conductivity`); an empty vector: no volumes
 - `space::Symbol=:subject`: space of the volumes: `:subject` or `:mni`
 - `surface::Bool=true`: if `true`, load the middle cortical surface with the fields
 - `sim::Union{Nothing, String}=nothing`: name of the simulation (output file name without `.msh`, e.g. `"ernie_TDCS_1_scalar"`) if the folder contains several; `nothing`: the only simulation of the folder
+- `list::Union{Nothing, Int64}=nothing`: session file: number of the list (poslist) to import; `nothing`: the only list with electrodes or coil positions
 
 # Returns
 
-Named tuple:
+Session file: `NeuroAnalyzer.NIBSMONTAGE`. Output folder: named tuple:
 
 - `volumes::Dict{Symbol, NeuroAnalyzer.MRI}`: volumes of the fields
 - `surface::Union{Nothing, NeuroAnalyzer.SURFACE}`: middle cortical surface with the fields
@@ -68,9 +211,12 @@ function import_simnibs(
     space::Symbol = :subject,
     surface::Bool = true,
     sim::Union{Nothing, String} = nothing,
-)::NamedTuple
+    list::Union{Nothing, Int64} = nothing,
+)::Union{NamedTuple, NeuroAnalyzer.NIBSMONTAGE}
+    # SimNIBS session: montage of one list
+    isfile(path) && return _simnibs_session(path, list)
     # validate
-    isdir(path) || throw(ArgumentError("Folder $path does not exist."))
+    isdir(path) || throw(ArgumentError("Folder or file $path does not exist."))
     _check_var(space, [:subject, :mni], "space")
     fn_ok = [:v, :E, :magnE, :J, :magnJ, :conductivity]
     for f in fields
@@ -145,89 +291,8 @@ function import_simnibs(
             p = pl[k]
             header[:type] = replace(string(get(p, "type", "")), "LIST" => "")
             header[:anisotropy] = get(p, "anisotropy_type", nothing)
-            # tissues (SimNIBS tissue tags) and conductivities
-            cond = _simnibs_structs(get(p, "cond", nothing))
-            tags = [i for i in eachindex(cond) if get(cond[i], "name", "") isa String && !isempty(cond[i]["name"])]
-            header[:conductivity] = DataFrame(
-                :tag => tags,
-                :tissue => [String(cond[i]["name"]) for i in tags],
-                :conductivity => [(v = _simnibs_vec(cond[i], "value"); isempty(v) ? NaN : v[1]) for i in tags],
-            )
-            cap = get(mat, "eeg_cap", "")
-            cap = cap isa String && !isempty(cap) ? splitext(basename(cap))[1] : ""
-            xyz(e, k) = (c = _simnibs_vec(e, k); length(c) == 3 ? c : fill(NaN, 3))
-            # electrodes (TES)
-            el = _simnibs_structs(get(p, "electrode", nothing))
-            # coil positions (TMS): one simulation (output file) per position
-            pos = _simnibs_structs(get(p, "pos", nothing))
-            !isnothing(k_pos) && 1 <= k_pos <= length(pos) && (pos = [pos[k_pos]])
-            if header[:type] == "TMS" && !isempty(pos)
-                # coil position and orientation (4×4, mm): x, y, z axes of the coil and its
-                # centre; z points into the head; position on the scalp: centre + distance × z
-                mtx = [
-                    (m = get(q, "matsimnibs", nothing);
-                     m isa AbstractMatrix{<:Real} && size(m) == (4, 4) ? Float64.(m) : nothing)
-                    for q in pos
-                ]
-                dist = [(d = _simnibs_vec(q, "distance"); isempty(d) ? NaN : d[1]) for q in pos]
-                ctr = [
-                    isnothing(m) ? xyz(q, "centre") : m[1:3, 4] .+ (isnan(d) ? 0.0 : d) .* m[1:3, 3]
-                    for (q, m, d) in zip(pos, mtx, dist)
-                ]
-                # direction of the coil handle (y axis): a point 10 mm from the position
-                ydir = [
-                    isnothing(m) ? xyz(q, "pos_ydir") : c .+ 10 .* m[1:3, 2]
-                    for (q, m, c) in zip(pos, mtx, ctr)
-                ]
-                df = DataFrame(
-                    :label => [(n = get(q, "name", ""); n isa String ? n : "") for q in pos],
-                    :x => [c[1] for c in ctr],
-                    :y => [c[2] for c in ctr],
-                    :z => [c[3] for c in ctr],
-                    :ydir => fill("", length(pos)),
-                    :ydir_x => [c[1] for c in ydir],
-                    :ydir_y => [c[2] for c in ydir],
-                    :ydir_z => [c[3] for c in ydir],
-                    :coil => fill(basename(string(get(p, "fnamecoil", ""))), length(pos)),
-                    :distance => dist,
-                    # A/s → A/µs
-                    :didt => [(d = _simnibs_vec(q, "didt"); isempty(d) ? NaN : d[1] / 1e6) for q in pos],
-                    :intensity => fill(NaN, length(pos)),
-                )
-                montage = NeuroAnalyzer.NIBSMONTAGE(
-                    :tms, df, cap, :ras,
-                    Dict{Symbol, Any}(:name => sim, :source => "SimNIBS", :matsimnibs => mtx),
-                )
-            elseif !isempty(el)
-                currents = _simnibs_vec(p, "currents")
-                ch = [(c = _simnibs_vec(e, "channelnr"); isempty(c) ? 0 : Int64(c[1])) for e in el]
-                ctr = [xyz(e, "centre") for e in el]
-                ydir = [xyz(e, "pos_ydir") for e in el]
-                dims = [_simnibs_vec(e, "dimensions") for e in el]
-                # circular electrodes: one dimension (diameter)
-                dims = [length(d) == 1 ? [d[1], d[1]] : d for d in dims]
-                shp = [(s = get(e, "shape", ""); s isa String ? s : "") for e in el]
-                df = DataFrame(
-                    :label => [(n = get(e, "name", ""); n isa String ? n : "") for e in el],
-                    :x => [c[1] for c in ctr],
-                    :y => [c[2] for c in ctr],
-                    :z => [c[3] for c in ctr],
-                    :ydir => fill("", length(el)),
-                    :ydir_x => [c[1] for c in ydir],
-                    :ydir_y => [c[2] for c in ydir],
-                    :ydir_z => [c[3] for c in ydir],
-                    :channel => ch,
-                    # A → mA
-                    :current => [1 <= c <= length(currents) ? 1_000 * currents[c] : NaN for c in ch],
-                    :shape => [s in ("rect", "rectangle") ? :rect : s == "ellipse" ? :ellipse : :custom for s in shp],
-                    :width => [isempty(d) ? NaN : d[1] for d in dims],
-                    :height => [length(d) < 2 ? NaN : d[2] for d in dims],
-                    :thickness => [_simnibs_vec(e, "thickness") for e in el],
-                )
-                montage = NeuroAnalyzer.NIBSMONTAGE(
-                    :tes, df, cap, :ras, Dict{Symbol, Any}(:name => sim, :source => "SimNIBS"),
-                )
-            end
+            header[:conductivity] = _simnibs_cond(p)
+            montage = _simnibs_montage(mat, p, k_pos, sim)
         end
     end
 
