@@ -11,13 +11,17 @@
 # - rebuild and upload the documentation
 # - create the codeberg.org release
 # - create the ZIP archive and publish it as a new version on zenodo.org
+# - build the Docker image of the release and push it to Docker Hub (see create_docker.sh)
 #
-# usage: create_release_STABLE.sh [--registry] [--zenodo-draft] <version> (e.g. 0.25.11)
+# usage: create_release_STABLE.sh [--registry] [--zenodo-draft] [--no-docker] <version> (e.g. 0.25.11)
 #   --registry  also update the fork of the Julia General registry (disabled by default:
 #               NeuroAnalyzer is no longer published there); needs gh, NA_GITHUB_TOKEN and
 #               NA_GH_USER
 #   --zenodo-draft  leave the new zenodo.org version as a draft to be reviewed and published
 #                   manually
+#   --no-docker  do not build and push the Docker image (by default it is built; needs a
+#                running Docker daemon, NA_DOCKER_USER and NA_DOCKER_TOKEN: Docker Hub access
+#                token)
 
 # fail on errors
 set -euo pipefail
@@ -37,14 +41,16 @@ require_cmd() {
 JLFMT="$HOME/.julia/bin/jlfmt"
 
 # preflight: arguments
-USAGE="Usage: $0 [--registry] [--zenodo-draft] <version> (e.g. 0.25.11)"
+USAGE="Usage: $0 [--registry] [--zenodo-draft] [--no-docker] <version> (e.g. 0.25.11)"
 REGISTRY=0
+DOCKER=1
 ZENODO_OPTS=()
 VERSION=""
 for arg in "$@"; do
   case "$arg" in
     --registry) REGISTRY=1 ;;
     --zenodo-draft) ZENODO_OPTS=(--draft) ;;
+    --no-docker) DOCKER=0 ;;
     -*)
       echo "Error: unknown option '$arg'. $USAGE" >&2
       exit 1
@@ -67,6 +73,7 @@ for cmd in git julia find grep sed mktemp ncftpput lftp curl tar gzip cmp stat p
   require_cmd "$cmd"
 done
 [[ "$REGISTRY" -eq 1 ]] && require_cmd gh && require_cmd xdg-open
+[[ "$DOCKER" -eq 1 ]] && require_cmd docker
 
 if [[ ! -x "$JLFMT" ]]; then
   echo "Error: required command '$JLFMT' not found or not executable." >&2
@@ -99,6 +106,10 @@ if [[ "$REGISTRY" -eq 1 ]]; then
   : "${NA_GITHUB_TOKEN:?NA_GITHUB_TOKEN not set}"
   : "${NA_GH_USER:?NA_GH_USER not set}"
 fi
+if [[ "$DOCKER" -eq 1 ]]; then
+  : "${NA_DOCKER_USER:?NA_DOCKER_USER not set (or use --no-docker)}"
+  : "${NA_DOCKER_TOKEN:?NA_DOCKER_TOKEN not set (or use --no-docker)}"
+fi
 
 # commit identity for this run only (the global git configuration is not modified)
 export GIT_AUTHOR_NAME="$NA_GIT_NAME" GIT_COMMITTER_NAME="$NA_GIT_NAME"
@@ -112,11 +123,13 @@ UPDATE_REGISTRY_SCRIPT="$SCRIPT_DIR/update_registry.sh"
 PUBLISH_ARTIFACTS_SCRIPT="$SCRIPT_DIR/publish_artifacts.sh"
 UPDATE_ARTIFACTS_SCRIPT="$SCRIPT_DIR/update_artifacts.jl"
 PUBLISH_ZENODO_SCRIPT="$SCRIPT_DIR/publish_zenodo.py"
+CREATE_DOCKER_SCRIPT="$SCRIPT_DIR/create_docker.sh"
 export NA_ARTIFACTS_DIR="${NA_ARTIFACTS_DIR:-$(dirname "$NA_DIR")/NeuroAnalyzer-artifacts}"
 REGISTRY_BRANCH="my-update"
 
 REQUIRED_PATHS=("$CODE_ANALYSIS_SCRIPT")
 [[ "$REGISTRY" -eq 1 ]] && REQUIRED_PATHS+=("$UPDATE_REGISTRY_SCRIPT" "$SCRIPT_DIR/update_registry.jl")
+[[ "$DOCKER" -eq 1 ]] && REQUIRED_PATHS+=("$CREATE_DOCKER_SCRIPT" "$NA_DIR/Dockerfile")
 for path in "${REQUIRED_PATHS[@]}" "$PUBLISH_ARTIFACTS_SCRIPT" "$UPDATE_ARTIFACTS_SCRIPT" "$PUBLISH_ZENODO_SCRIPT" \
             "$NA_ARTIFACTS_DIR/neuroanalyzer-resources-dev.tar.gz" \
             "$NA_ARTIFACTS_DIR/neuroanalyzer-test-files-dev.tar.gz"; do
@@ -133,6 +146,23 @@ if [[ "$REGISTRY" -eq 1 ]] && ! gh api user --silent &>/dev/null; then
   exit 1
 fi
 
+# preflight: Docker daemon running and Docker Hub login valid (fail before the release starts)
+if [[ "$DOCKER" -eq 1 ]]; then
+  if ! docker info &>/dev/null; then
+    echo "Error: Docker daemon is not running (start it or use --no-docker)." >&2
+    exit 1
+  fi
+  # login test in a temporary Docker configuration: the credentials are not stored on disk
+  DOCKER_CHECK_CFG="$(mktemp -d)"
+  if ! printf '%s' "$NA_DOCKER_TOKEN" |
+       DOCKER_CONFIG="$DOCKER_CHECK_CFG" docker login -u "$NA_DOCKER_USER" --password-stdin &>/dev/null; then
+    rm -rf "$DOCKER_CHECK_CFG"
+    echo "Error: Docker Hub login failed (check NA_DOCKER_USER and NA_DOCKER_TOKEN)." >&2
+    exit 1
+  fi
+  rm -rf "$DOCKER_CHECK_CFG"
+fi
+
 # temporary files (docs build, FTP login file) are removed on exit
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -143,6 +173,12 @@ cp "$PUBLISH_ARTIFACTS_SCRIPT" "$UPDATE_ARTIFACTS_SCRIPT" "$PUBLISH_ZENODO_SCRIP
 PUBLISH_ARTIFACTS_SCRIPT="$TMP_DIR/scripts/publish_artifacts.sh"
 UPDATE_ARTIFACTS_SCRIPT="$TMP_DIR/scripts/update_artifacts.jl"
 PUBLISH_ZENODO_SCRIPT="$TMP_DIR/scripts/publish_zenodo.py"
+# create_docker.sh reads the Dockerfile from the parent folder of its own folder
+if [[ "$DOCKER" -eq 1 ]]; then
+  cp "$CREATE_DOCKER_SCRIPT" "$TMP_DIR/scripts/"
+  cp "$NA_DIR/Dockerfile" "$TMP_DIR/"
+  CREATE_DOCKER_SCRIPT="$TMP_DIR/scripts/create_docker.sh"
+fi
 
 # preflight: the zenodo.org token must be valid
 python3 "$PUBLISH_ZENODO_SCRIPT" --check
@@ -309,6 +345,16 @@ git archive --format zip --output "../NeuroAnalyzer-$VERSION.zip" "$VERSION"
 
 echo "Update zenodo.org"
 python3 "$PUBLISH_ZENODO_SCRIPT" "${ZENODO_OPTS[@]}" "$VERSION" "../NeuroAnalyzer-$VERSION.zip"
+
+# Docker image of the release (installs the pushed tag from codeberg.org): last step, the
+# release is complete if it fails (re-run: create_docker.sh <version>)
+if [[ "$DOCKER" -eq 1 ]]; then
+  echo "Building the Docker image"
+  if ! bash "$CREATE_DOCKER_SCRIPT" "$VERSION"; then
+    echo "Error: the Docker image was not built or pushed; run scripts/create_docker.sh $VERSION manually." >&2
+    exit 1
+  fi
+fi
 
 if [[ "$REGISTRY" -eq 1 ]]; then
   echo "Opening https://github.com/$NA_GH_USER/General/tree/$REGISTRY_BRANCH"
