@@ -10,7 +10,7 @@ Plot epoched signal with interactive editing.
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}="all"`: channel name or list of channel names
 - `ep::Int64=1`: first epoch to plot
-- `xlabel::String="default"`: x-axis label, default is Time [s]
+- `xlabel::String="default"`: x-axis label, default is Time [s] (the epoch bar below the plot in the GUI is labeled Epochs)
 - `ylabel::String="default"`: y-axis label, default is no label
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
@@ -112,7 +112,7 @@ function plot_ep(
     s = reshape(s, :, size(s, 2) * size(s, 3), 1)
     s = dropdims(s; dims = 3)
 
-    xl, yl, tt = _set_defaults(xlabel, ylabel, title, "Epochs", "", "")
+    xl, yl, tt = _set_defaults(xlabel, ylabel, title, "Time [s]", "", "")
 
     # list of bad channels
     bad_ch = Observable(obj.header.recording[:bad_channel])
@@ -190,8 +190,7 @@ function plot_ep(
     # create axis with customizable properties
     ax1 = GLMakie.Axis(
         fig[1, 1];
-        # the time bar below (GUI) shows the x-axis label
-        xlabel = gui ? "" : xl,
+        xlabel = xl,
         ylabel = yl,
         # with epoch numbers the title is drawn above them (by the twin axis)
         title = ep_labels ? "" : tt,
@@ -397,7 +396,7 @@ function plot_ep(
         # time/epoch bar
         ax2 = GLMakie.Axis(
             fig[2, 1];
-            xlabel = xl,
+            xlabel = "Epochs",
             ylabel = "",
             title = "",
             xticks = LinearTicks(25),

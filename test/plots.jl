@@ -1122,6 +1122,7 @@ p = plot_ep(e10; ch = ["Fp1", "Fp2"], ep = 2, gui = false)
 p = plot_ep(e10; ch = ["Fp1", "Fp2"], ep = 2, gui = false)
 ax_ep = axes_of(p)[2]
 @test ax_ep.xaxisposition[] === :top
+@test axes_of(p)[1].xlabel[] == "Time [s]"
 @test ax_ep.finallimits[].origin[1] == axes_of(p)[1].finallimits[].origin[1]
 p = plot_ep(e10; ch = ["Fp1", "Fp2"], ep_labels = false, gui = false)
 @test length(axes_of(p)) == 1
