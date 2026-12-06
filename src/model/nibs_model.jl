@@ -32,7 +32,7 @@ function nibs_model(m::NeuroAnalyzer.NIBSMONTAGE)::GLMakie.Figure
 
     # the field model below uses distances in unit-sphere units
     locs = locs_normalize(
-        import_locs(joinpath(NeuroAnalyzer.PATH, "locs", "standard-10-10-cap47.ced")),
+        import_locs(joinpath(NeuroAnalyzer._PATH, "locs", "standard-10-10-cap47.ced")),
     )
     clabels = String.(locs[!, :label])
     ch_n = length(clabels)

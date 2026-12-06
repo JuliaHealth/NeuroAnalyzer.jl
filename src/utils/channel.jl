@@ -42,7 +42,7 @@ function get_channel(
         type = "all"
     end
     isa(type, String) && (type = [type])
-    foreach(t -> _check_var(t, channel_types, "type"), type)
+    foreach(t -> _check_var(t, _CHANNEL_TYPES, "type"), type)
 
     l = labels(obj)
     if wl == 0

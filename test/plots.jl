@@ -823,7 +823,7 @@ p = plot_locs3d(e10.locs; gui = false)
 @test p isa GLMakie.Figure
 # template: fit to the unit sphere (T7/T8, Oz/Fpz on the equator, Cz on top), cortex inside
 # the scalp
-f_1005 = joinpath(NeuroAnalyzer.PATH, "locs", "standard_1005.elc")
+f_1005 = joinpath(NeuroAnalyzer._PATH, "locs", "standard_1005.elc")
 l_1005 = locs_transform(import_locs(f_1005), head_frame(import_landmarks(f_1005)); unit = "mm")
 _q1005(l) = vec(NeuroAnalyzer._locs3d_sphere(Matrix(l_1005[l_1005.label .== l, [:loc_x, :loc_y, :loc_z]])))
 c = _q1005("Cz")[3]   # scale of the unit sphere (< 1: the scalp bulges out of the sphere)

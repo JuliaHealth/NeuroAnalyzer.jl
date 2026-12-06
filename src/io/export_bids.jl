@@ -483,7 +483,7 @@ function _bids_dataset!(root::String, name::String, authors::Vector{String} = St
             "BIDSVersion" => _BIDS_VERSION,
             "DatasetType" => "raw",
             "GeneratedBy" => [
-                Dict("Name" => "NeuroAnalyzer", "Version" => string(NeuroAnalyzer.VER)),
+                Dict("Name" => "NeuroAnalyzer", "Version" => string(NeuroAnalyzer._VER)),
             ],
         )
         isempty(authors) || (d["Authors"] = authors)

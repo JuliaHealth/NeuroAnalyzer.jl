@@ -314,7 +314,7 @@ function export_nwb(
 
         # cached schema
         spec = HDF5.create_group(f, "specifications")
-        root = joinpath(NeuroAnalyzer.PATH, "nwb_schema")
+        root = joinpath(NeuroAnalyzer._PATH, "nwb_schema")
         for ns in readdir(root)
             isdir(joinpath(root, ns)) || continue
             for v in readdir(joinpath(root, ns))

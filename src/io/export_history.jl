@@ -43,7 +43,7 @@ function export_history(
     isempty(obj.history) && _warn("The processing history is empty.")
 
     io = IOBuffer()
-    println(io, "# processing history exported by NeuroAnalyzer v$(NeuroAnalyzer.VER)")
+    println(io, "# processing history exported by NeuroAnalyzer v$(NeuroAnalyzer._VER)")
     println(io, "# $(Dates.format(Dates.now(), "yyyy-mm-dd HH:MM"))")
     println(io)
     println(io, "using NeuroAnalyzer")

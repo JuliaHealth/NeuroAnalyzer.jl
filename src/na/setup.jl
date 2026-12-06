@@ -9,8 +9,8 @@ export version
 
 """Helper: print NA settings"""
 function _print_settings()::Nothing
-    println("     NeuroAnalyzer: $(NeuroAnalyzer.VER)")
-    println("NeuroAnalyzer path: $(NeuroAnalyzer.PATH)")
+    println("     NeuroAnalyzer: $(NeuroAnalyzer._VER)")
+    println("NeuroAnalyzer path: $(NeuroAnalyzer._PATH)")
     println("     Julia version: $VERSION")
     println("      Plugins path: $plugins_path")
     println("    Resources path: $res_path")
@@ -187,11 +187,11 @@ Nothing
 """
 function version()::String
     VER =
-        string(Int(NeuroAnalyzer.VER.major)) *
+        string(Int(NeuroAnalyzer._VER.major)) *
         "." *
-        string(Int(NeuroAnalyzer.VER.minor)) *
+        string(Int(NeuroAnalyzer._VER.minor)) *
         "." *
-        string(Int(NeuroAnalyzer.VER.patch))
+        string(Int(NeuroAnalyzer._VER.patch))
 
     return VER
 end

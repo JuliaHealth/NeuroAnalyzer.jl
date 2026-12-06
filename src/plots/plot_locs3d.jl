@@ -25,7 +25,7 @@ function _locs3d_fit()::NamedTuple
     return lock(_LOCS3D_LOCK) do
         isnothing(_LOCS3D_FIT[]) || return _LOCS3D_FIT[]
         _LOCS3D_FIT[] = _silent() do
-            f_1005 = joinpath(NeuroAnalyzer.PATH, "locs", "standard_1005.elc")
+            f_1005 = joinpath(NeuroAnalyzer._PATH, "locs", "standard_1005.elc")
             locs = locs_transform(
                 import_locs(f_1005),
                 head_frame(import_landmarks(f_1005));
@@ -89,7 +89,7 @@ function _locs3d_template()::NamedTuple
             brain = surface_transform(import_bst_surf(joinpath(d, "tess_cortex_pial_low.mat")), t_head)
             head.vertices .= _locs3d_sphere(head.vertices)
             brain.vertices .= _locs3d_sphere(brain.vertices)
-            f_1005 = joinpath(NeuroAnalyzer.PATH, "locs", "standard_1005.elc")
+            f_1005 = joinpath(NeuroAnalyzer._PATH, "locs", "standard_1005.elc")
             lm = import_landmarks(f_1005)
             lm = _locs3d_landmarks(landmarks_transform(lm, head_frame(lm)))
             return (; head, brain, landmarks = lm)

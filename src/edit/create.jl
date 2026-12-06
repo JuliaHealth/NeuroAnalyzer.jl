@@ -21,7 +21,7 @@ All data, time, and header fields are initialized to empty/zero values. Use `cre
 """
 function create_object(; data_type::String)::NeuroAnalyzer.NEURO
     # validate
-    _check_var(data_type, data_types, "data_type")
+    _check_var(data_type, _DATA_TYPES, "data_type")
 
     markers = DataFrame(
         :type => String[],
@@ -227,7 +227,7 @@ function create_data!(
     # validate
     length(obj.data) == 0 || throw(ArgumentError("OBJ already contains data."))
     length(obj.time_pts) == 0 || throw(ArgumentError("OBJ already has time points."))
-    _check_var(type, channel_types, "type")
+    _check_var(type, _CHANNEL_TYPES, "type")
     fs > 0 || throw(ArgumentError("fs must be > 0."))
 
     # number of channels

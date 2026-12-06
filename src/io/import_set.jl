@@ -90,7 +90,7 @@ function import_set(
             t = lowercase.(string.(dataset["chanlocs"]["type"][:]))
             if length(t) == ch_n
                 for idx = 1:ch_n
-                    t[idx] in channel_types && t[idx] != "all" && (ch_type[idx] = t[idx])
+                    t[idx] in _CHANNEL_TYPES && t[idx] != "all" && (ch_type[idx] = t[idx])
                 end
             end
         end

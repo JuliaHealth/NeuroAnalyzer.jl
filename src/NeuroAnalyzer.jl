@@ -13,82 +13,16 @@ VERSION >= v"1.11.0" ||
 
 # set constants
 
-const VER = v"0.27.1-dev"
+const _VER = v"0.27.1-dev"
 # false for the stable branch, true for the devel branch
-const allow_wip = occursin("dev", string(VER))
-const data_types = [
-    "eeg",
-    "ecog",
-    "seeg",
-    "ieeg",
-    "csd",
-    "meg",
-    "nirs",
-    "sensors",
-    "eda",
-    "mep",
-    "erp",
-    "erf",
-    "tpt",
-]
-const channel_types = [
-    "all",
-    "eeg",
-    "ecog",
-    "seeg",
-    "ieeg",
-    "csd",
-    "meg",
-    "grad",
-    "mag",
-    "nirs",
-    "nirs_int",
-    "nirs_od",
-    "nirs_dmean",
-    "nirs_dvar",
-    "nirs_dskew",
-    "nirs_mua",
-    "nirs_musp",
-    "nirs_hbo",
-    "nirs_hbr",
-    "nirs_hbt",
-    "nirs_h2o",
-    "nirs_lipid",
-    "nirs_bfi",
-    "nirs_hrf_dod",
-    "nirs_hrf_dmean",
-    "nirs_hrf_dvar",
-    "nirs_hrf_dskew",
-    "nirs_hrf_hbo",
-    "nirs_hrf_hbr",
-    "nirs_hrf_hbt",
-    "nirs_hrf_bfi",
-    "nirs_aux",
-    "ecg",
-    "emg",
-    "eog",
-    "ref",
-    "mrk",
-    "sensors",
-    "accel",
-    "magfld",
-    "orient",
-    "angvel",
-    "mep",
-    "eda",
-    "other",
-]
-const channel_units = [
-    "μV", "mV", "V", "μV/m²", "fT", "fT/cm", "μM/mm", "m/s²", "μT", "°", "μS", "rad/s",
-    "",
-]
-const fiducial_points = (
+const _ALLOW_WIP = occursin("dev", string(_VER))
+const _FIDUCIAL_POINTS = (
     nasion = (0.0, 1.03, -0.2),
     inion = (0.0, -1.03, -0.2),
     lpa = (-1.04, 0.2, -0.2),
     rpa = (1.04, 0.2, -0.2),
 )
-const PATH = normpath(joinpath(@__DIR__, ".."))
+const _PATH = normpath(joinpath(@__DIR__, ".."))
 
 # ------------------------------------------------------------------------------
 
@@ -208,14 +142,6 @@ import ImageFiltering: reflect
 import LinearAlgebra: normalize, reflect!
 import StatsKit.StatsBase: entropy, sem, standardize, trim, trim!, zscore
 import Wavelets: downsample, upsample
-
-# ------------------------------------------------------------------------------
-
-# Gtk4 modifiers
-
-const mask_shift = Gtk4.ModifierType_SHIFT_MASK
-const mask_ctrl = Gtk4.ModifierType_CONTROL_MASK
-const mask_alt = Gtk4.ModifierType_ALT_MASK
 
 # ------------------------------------------------------------------------------
 # internal helpers
@@ -712,8 +638,8 @@ function __init__()
     global colors = @load_preference("colors", true)
 
     # show major parameters
-    _info("NeuroAnalyzer v$(NeuroAnalyzer.VER)")
-    _info("NeuroAnalyzer path: $(NeuroAnalyzer.PATH)")
+    _info("NeuroAnalyzer v$(NeuroAnalyzer._VER)")
+    _info("NeuroAnalyzer path: $(NeuroAnalyzer._PATH)")
     _info("Preferences")
     _info("  Progress bar: $progress_bar")
     _info("  Verbose: $verbose")

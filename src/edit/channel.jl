@@ -119,7 +119,7 @@ function set_channel_type!(
 )::Nothing
     # validate
     type = lowercase(type)
-    _check_var(type, string.(channel_types), "type")
+    _check_var(type, string.(_CHANNEL_TYPES), "type")
     ch_idx = _single_channel(obj, ch)
 
     rec = obj.header.recording
@@ -516,7 +516,7 @@ function _append_channel!(
     dup = intersect(label_v, old_labels)
     isempty(dup) || throw(ArgumentError("Channel(s) $dup already exist."))
     for t in type_v
-        t in string.(channel_types) || throw(ArgumentError("Unknown channel type \"$t\"."))
+        t in string.(_CHANNEL_TYPES) || throw(ArgumentError("Unknown channel type \"$t\"."))
     end
 
     r = obj.header.recording

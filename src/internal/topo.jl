@@ -54,7 +54,10 @@ function _topo_extrapolate(
     up = unique(collect(zip(round.(x; digits = 9), round.(y; digits = 9))))
     at = [findall(i -> (round(x[i]; digits = 9), round(y[i]; digits = 9)) == p, eachindex(x)) for p in up]
     nu = length(up)
-    radius = max(1.0, 1.01 * maximum(hypot.(x, y)))
+    # head circle (radius 1): electrodes on or inside it (e.g. AF9, Nz on the rim) are clipped
+    # at the head outline; electrodes outside it (e.g. MEG sensors): 1% beyond the outermost
+    rmax = maximum(hypot.(x, y))
+    radius = rmax <= 1 + 1e-6 ? 1.0 : 1.01 * rmax
     polygon = Tuple{Float64, Float64}[]
     nu >= 3 || return (x = x, y = y, s = v, radius = radius, polygon = polygon)
 

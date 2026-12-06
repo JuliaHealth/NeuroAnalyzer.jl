@@ -282,7 +282,7 @@ function _ch_idx(
             for type in _CH_TYPE_GROUPS[token]
                 append!(l_tmp, get_channel(obj; type = type))
             end
-        elseif token in NeuroAnalyzer.channel_types
+        elseif token in NeuroAnalyzer._CHANNEL_TYPES
             append!(l_tmp, get_channel(obj; type = token))
         else
             push!(l_tmp, token)

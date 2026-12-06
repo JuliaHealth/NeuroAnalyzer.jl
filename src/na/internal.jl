@@ -34,5 +34,5 @@ _deprecated(s1::String, s2::String)::Nothing =
 function _wip()::Nothing
     m = "This function has the WIP (Work In Progress) status and is not ready for production use."
     # devel branch: warning; stable branch: error
-    return allow_wip ? _warn(m) : _error(m)
+    return _ALLOW_WIP ? _warn(m) : _error(m)
 end

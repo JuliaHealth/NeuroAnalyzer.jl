@@ -2333,7 +2333,7 @@ f = joinpath(tmp, "rec.snirf")
 
 @info "Test: import_montage()"
 ref_list, ref_name =
-    import_montage(joinpath(NeuroAnalyzer.PATH, "montages", "bip_long.mnt"))
+    import_montage(joinpath(NeuroAnalyzer._PATH, "montages", "bip_long.mnt"))
 @test ref_list == [
     "Fz-Cz", "Cz-Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3",
     "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2",

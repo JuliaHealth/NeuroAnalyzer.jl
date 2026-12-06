@@ -2045,7 +2045,7 @@ ct = read_cross_talk(joinpath(testfiles_path, "meg", "SSS", "ct_sparse.fif"))
 @test_throws ArgumentError edit_montage(joinpath(testfiles_path, "no_such_file.mnt"))
 if Sys.islinux()
     withenv("EDITOR" => "true") do
-        @test edit_montage(joinpath(NeuroAnalyzer.PATH, "montages", "bip_long.mnt")) ===
+        @test edit_montage(joinpath(NeuroAnalyzer._PATH, "montages", "bip_long.mnt")) ===
               nothing
     end
 end

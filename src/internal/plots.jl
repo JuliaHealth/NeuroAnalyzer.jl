@@ -22,7 +22,7 @@ function _draw_head_labels!(
         plane === :xy ? fid_names :
         plane === :xz ? ["IN", "LPA", "RPA"] : ["NAS", "IN", "RPA"]
     # (eachindex of a NamedTuple gives its keys, not positions)
-    for (idx, pt) in enumerate(values(NeuroAnalyzer.fiducial_points))
+    for (idx, pt) in enumerate(values(NeuroAnalyzer._FIDUCIAL_POINTS))
         fid_names[idx] in visible || continue
         fid_loc_x, fid_loc_y = if plane === :xy
             pt[1], pt[2]

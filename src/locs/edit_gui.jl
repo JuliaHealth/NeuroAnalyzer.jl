@@ -158,9 +158,9 @@ function _edit_locs_build(obj::NeuroAnalyzer.NEURO)
     GLMakie.Label(g[1, 1], "Label")
     tb_label = GLMakie.Textbox(g[1, 2]; width = 90, stored_string = labels(w)[1])
     GLMakie.Label(g[1, 3], "Type")
-    menu_type = GLMakie.Menu(g[1, 4]; options = channel_types[2:end], width = 90)
+    menu_type = GLMakie.Menu(g[1, 4]; options = _CHANNEL_TYPES[2:end], width = 90)
     GLMakie.Label(g[1, 5], "Unit")
-    unit_opts = [u == "" ? "none" : u for u in channel_units]
+    unit_opts = [u == "" ? "none" : u for u in _CHANNEL_UNITS]
     menu_unit = GLMakie.Menu(g[1, 6]; options = unit_opts, width = 70)
 
     # ---------------------------------------------------------------- #
@@ -280,9 +280,9 @@ function _edit_locs_build(obj::NeuroAnalyzer.NEURO)
             menu_ch.options[] = labels(w)
             menu_ch.i_selected[] = ch
             settext!(tb_label, labels(w)[ch])
-            t = findfirst(==(w.header.recording[:channel_type][ch]), channel_types[2:end])
+            t = findfirst(==(w.header.recording[:channel_type][ch]), _CHANNEL_TYPES[2:end])
             !isnothing(t) && (menu_type.i_selected[] = t)
-            u = findfirst(==(w.header.recording[:unit][ch]), channel_units)
+            u = findfirst(==(w.header.recording[:unit][ch]), _CHANNEL_UNITS)
             !isnothing(u) && (menu_unit.i_selected[] = u)
             r = loc_row(ch)
             for (col, tb) in tb_coord
@@ -404,7 +404,7 @@ function _edit_locs_build(obj::NeuroAnalyzer.NEURO)
         t == w.header.recording[:channel_type][cur[]] && return nothing
         set_channel_type!(w; ch = labels(w)[cur[]], type = t)
         u = _ch_units(t)
-        u in channel_units && (w.header.recording[:unit][cur[]] = u)
+        u in _CHANNEL_UNITS && (w.header.recording[:unit][cur[]] = u)
         msg!("Channel type set to $t.")
         return redraw!()
     end

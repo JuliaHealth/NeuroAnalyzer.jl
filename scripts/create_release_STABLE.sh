@@ -264,9 +264,9 @@ if [[ "$PROJECT_VERSION" != "${VERSION}-dev" ]]; then
 fi
 
 sed -i -E "s/^(version[[:space:]]*=[[:space:]]*)\"[^\"]*\"/\1\"$VERSION\"/" Project.toml
-sed -i -E "s/^(const VER = v)\"[^\"]*\"/\1\"$VERSION\"/" src/NeuroAnalyzer.jl
+sed -i -E "s/^(const _VER = v)\"[^\"]*\"/\1\"$VERSION\"/" src/NeuroAnalyzer.jl
 
-if [[ "$(project_version)" != "$VERSION" ]] || ! grep -q "^const VER = v\"$VERSION\"" src/NeuroAnalyzer.jl; then
+if [[ "$(project_version)" != "$VERSION" ]] || ! grep -q "^const _VER = v\"$VERSION\"" src/NeuroAnalyzer.jl; then
   echo "Error: could not set version $VERSION in Project.toml / src/NeuroAnalyzer.jl." >&2
   exit 1
 fi

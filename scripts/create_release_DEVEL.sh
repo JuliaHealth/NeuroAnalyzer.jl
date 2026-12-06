@@ -140,12 +140,12 @@ fi
 
 # "-dev" version strings
 sed -i -E "s/^(version[[:space:]]*=[[:space:]]*)\"[^\"]*\"/\1\"$DEV_VERSION\"/" Project.toml
-sed -i -E "s/^(const VER = v)\"[^\"]*\"/\1\"$DEV_VERSION\"/" src/NeuroAnalyzer.jl
+sed -i -E "s/^(const _VER = v)\"[^\"]*\"/\1\"$DEV_VERSION\"/" src/NeuroAnalyzer.jl
 
 # "-dev" artifact archives: URLs and checksums
 NA_DIR="$NA_DIR" julia --startup-file=no "$UPDATE_ARTIFACTS_SCRIPT" dev
 
-if [[ "$(project_version)" != "$DEV_VERSION" ]] || ! grep -q "^const VER = v\"$DEV_VERSION\"" src/NeuroAnalyzer.jl; then
+if [[ "$(project_version)" != "$DEV_VERSION" ]] || ! grep -q "^const _VER = v\"$DEV_VERSION\"" src/NeuroAnalyzer.jl; then
   echo "Error: could not set version $DEV_VERSION in Project.toml / src/NeuroAnalyzer.jl." >&2
   exit 1
 fi

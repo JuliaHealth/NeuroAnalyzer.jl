@@ -42,9 +42,9 @@ NeuroAnalyzer._log_on()
 
 @info "Test: version() / info()"
 @test version() ==
-      "$(NeuroAnalyzer.VER.major).$(NeuroAnalyzer.VER.minor).$(NeuroAnalyzer.VER.patch)"
+      "$(NeuroAnalyzer._VER.major).$(NeuroAnalyzer._VER.minor).$(NeuroAnalyzer._VER.patch)"
 out = capture_out(info)
-@test occursin("NeuroAnalyzer: $(NeuroAnalyzer.VER)", out)
+@test occursin("NeuroAnalyzer: $(NeuroAnalyzer._VER)", out)
 @test occursin("Imported packages:", out)
 @test occursin("DSP", out)
 @test occursin("Threads:", capture_out(NeuroAnalyzer._print_settings))

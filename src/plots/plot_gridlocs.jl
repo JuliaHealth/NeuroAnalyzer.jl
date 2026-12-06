@@ -70,7 +70,7 @@ end
 # labels of the 10-5 system (standard_1005.elc without the aliases T3–T6, the mastoids,
 # earlobes and preauricular points)
 function _gridlocs_1005()::Vector{String}
-    f = joinpath(NeuroAnalyzer.PATH, "locs", "standard_1005.elc")
+    f = joinpath(NeuroAnalyzer._PATH, "locs", "standard_1005.elc")
     l = _silent(() -> import_locs(f)).label
     return [x for x in l if !(x in ("LPA", "RPA", "T3", "T4", "T5", "T6", "M1", "M2", "A1", "A2"))]
 end

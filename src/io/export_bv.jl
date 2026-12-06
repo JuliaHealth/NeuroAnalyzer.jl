@@ -88,7 +88,7 @@ function export_bv(
     w_l = max(6, maximum(length.(clabels)) + 2)
     open(files[1], "w") do io
         println(io, "Brain Vision Data Exchange Header File Version 1.0")
-        println(io, "; Data exported by NeuroAnalyzer $(NeuroAnalyzer.VER)")
+        println(io, "; Data exported by NeuroAnalyzer $(NeuroAnalyzer._VER)")
         println(io)
         println(io, "[Common Infos]")
         println(io, "Codepage=UTF-8")
@@ -175,7 +175,7 @@ function export_bv(
         )
     open(files[3], "w") do io
         println(io, "Brain Vision Data Exchange Marker File, Version 1.0")
-        println(io, "; Data exported by NeuroAnalyzer $(NeuroAnalyzer.VER)")
+        println(io, "; Data exported by NeuroAnalyzer $(NeuroAnalyzer._VER)")
         println(io)
         println(io, "[Common Infos]")
         println(io, "Codepage=UTF-8")

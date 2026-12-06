@@ -72,7 +72,7 @@ Return the number of channels of a given type.
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `type::String="all"`: channel type string (must be one of the values in the global `channel_types` constant); use `"all"` to count every channel.
+- `type::String="all"`: channel type string (must be one of the values in the `NeuroAnalyzer._CHANNEL_TYPES` constant); use `"all"` to count every channel.
 
 # Returns
 
@@ -80,7 +80,7 @@ Return the number of channels of a given type.
 """
 function nchannels(obj::NeuroAnalyzer.NEURO; type::String = "all")::Int64
     # validate
-    _check_var(type, channel_types, "type")
+    _check_var(type, _CHANNEL_TYPES, "type")
     length(obj.header.recording[:channel_type]) != 0 ||
         throw(ArgumentError("OBJ has no defined channel types."))
 
