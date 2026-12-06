@@ -29,6 +29,7 @@ Plot signal from a NEURO object.
 - `ci95::Bool=false`: plot averaged channels and 95% CI in butterfly plot
 - `n_channels::Int64=20`: number of visible channels
 - `n_epochs::Int64=5`: number of visible epochs
+- `ep_labels::Bool=true`: if `true`, draw epoch numbers above the plot (epoched data)
 - `cb::Bool=true`: if `true`, show color bar (for ERP/ERF/MEP)
 - `cb_title::String="default"`: color bar title (for ERP/ERF/MEP)
 - `peaks::Bool=true`: if `true`, draw peak markers (for ERP/ERF/MEP)
@@ -67,6 +68,7 @@ function plot(
     ci95::Bool = false,
     n_channels::Int64 = 20,
     n_epochs::Int64 = 5,
+    ep_labels::Bool = true,
     cb::Bool = true,
     cb_title::String = "default",
     peaks::Bool = true,
@@ -175,6 +177,7 @@ function plot(
                 ci95 = ci95,
                 n_channels = n_channels,
                 n_epochs = n_epochs,
+                ep_labels = ep_labels,
                 mono = mono,
                 res = res,
                 gui = gui,

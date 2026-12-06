@@ -24,6 +24,7 @@ Plot epoched signal with interactive editing.
 - `ci95::Bool=false`: plot averaged channels and 95% CI in butterfly plot
 - `n_channels::Int64=20`: number of visible channels
 - `n_epochs::Int64=5`: number of visible epochs
+- `ep_labels::Bool=true`: if `true`, draw epoch numbers above the plot
 - `res::Int64=1`: resampling factor (draw every `res`-nth sample)
 - `gui::Bool=true`: if `true`, keep window open and interactive
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the averages and 95% CIs of butterfly plots; all selected channels are shown (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
@@ -48,6 +49,7 @@ function plot_ep(
     ci95::Bool = false,
     n_channels::Int64 = 20,
     n_epochs::Int64 = 5,
+    ep_labels::Bool = true,
     res::Int64 = 1,
     gui::Bool = true,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
@@ -191,7 +193,8 @@ function plot_ep(
         # the time bar below (GUI) shows the x-axis label
         xlabel = gui ? "" : xl,
         ylabel = yl,
-        title = tt,
+        # with epoch numbers the title is drawn above them (by the twin axis)
+        title = ep_labels ? "" : tt,
         _TIME_AXIS_KWARGS...,
         yticks = (1:ch_n, clabels),
         xautolimitmargin = (0, 0),
@@ -208,6 +211,32 @@ function plot_ep(
         GLMakie.ylims!(ax1, ch_n + 0.5, 0.5)
     end
     _style_axis!(ax1)
+
+    # epoch numbers above the plot: top x-axis of a twin axis (same layout cell, linked x),
+    # ticks at the epoch centers; renumbered after epoch deletion
+    if ep_labels
+        ax_ep = GLMakie.Axis(
+            fig[1, 1];
+            xaxisposition = :top,
+            title = tt,
+            backgroundcolor = :transparent,
+            xticks = lift(n -> (((1:n) .- 0.5) .* ep_len, string.(1:n)), ep_n),
+            xticksvisible = false,
+            xticklabelsize = 12,
+            xgridvisible = false,
+            ygridvisible = false,
+            xautolimitmargin = (0, 0),
+            _AXIS_LOCK_KWARGS...,
+        )
+        GLMakie.hideydecorations!(ax_ep)
+        GLMakie.hidespines!(ax_ep)
+        _style_axis!(ax_ep)
+        # same limits before linking (linking an axis without limits resets them to auto)
+        GLMakie.xlims!(ax_ep, seg)
+        GLMakie.linkxaxes!(ax1, ax_ep)
+        # mouse events (epoch selection, channel info) are handled by ax1
+        foreach(k -> Makie.deregister_interaction!(ax_ep, k), collect(keys(Makie.interactions(ax_ep))))
+    end
 
     # highlight selected epochs (drawn first so that signal stays on top)
     ep_sel_color = mono ? (:black, 0.15) : (:orange, 0.25)

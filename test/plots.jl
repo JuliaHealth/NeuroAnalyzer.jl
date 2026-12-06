@@ -1118,6 +1118,13 @@ p = plot_cont(eeg, eeg; ch = ["Fp1", "Fp2"], seg = (0, 5), gui = false)
 p = plot_ep(e10; ch = ["Fp1", "Fp2"], ep = 2, gui = false)
 @test p isa GLMakie.Figure
 @test_throws ArgumentError plot_ep(e10; ch = "Fp1", ep = 11, gui = false)
+# epoch numbers: twin axis with the numbers of the epochs, linked to the signal axis
+p = plot_ep(e10; ch = ["Fp1", "Fp2"], ep = 2, gui = false)
+ax_ep = axes_of(p)[2]
+@test ax_ep.xaxisposition[] === :top
+@test ax_ep.finallimits[].origin[1] == axes_of(p)[1].finallimits[].origin[1]
+p = plot_ep(e10; ch = ["Fp1", "Fp2"], ep_labels = false, gui = false)
+@test length(axes_of(p)) == 1
 
 @info "Test: plot_gfp() / plot_erp_stack() / plot_erp_topo()"
 tg = collect(0.0:0.01:1.0)
