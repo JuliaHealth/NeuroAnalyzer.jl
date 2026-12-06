@@ -826,6 +826,111 @@ mutable struct INVERSE
     end
 end
 
+# non-invasive brain stimulation (NIBS): columns of the montage elements
+const _NIBS_POS_COLS = [:label, :x, :y, :z, :ydir, :ydir_x, :ydir_y, :ydir_z]
+const _NIBS_TES_COLS = [_NIBS_POS_COLS; [:channel, :current, :shape, :width, :height, :thickness]]
+const _NIBS_TMS_COLS = [_NIBS_POS_COLS; [:coil, :distance, :didt, :intensity]]
+const _NIBS_SHAPES = (:rect, :ellipse, :custom)
+const _NIBS_TES_TYPES = (:tDCS, :tACS, :tRNS, :tPCS)
+const _NIBS_TMS_TYPES = (:TMS, :rTMS, :iTBS, :cTBS)
+
+# montage of non-invasive brain stimulation: TES electrodes or TMS coil positions with their
+# currents or intensities (all a simulation of the field needs); a position is a label of
+# the EEG cap `cap` (columns :label, :ydir) or coordinates in mm in `frame` (:x, :y, :z,
+# :ydir_x, :ydir_y, :ydir_z; NaN: position from the label)
+mutable struct NIBSMONTAGE
+    type::Symbol                    # :tes (electrodes) or :tms (coil positions)
+    elements::DataFrame             # one row per electrode or coil position, see _NIBS_TES_COLS, _NIBS_TMS_COLS
+    cap::String                     # EEG cap of the position labels (e.g. SimNIBS EEG10-10_UI_Jurak_2007)
+    frame::Symbol                   # coordinate frame of the coordinates, one of _MRI_FRAMES
+    header::Dict{Symbol, Any}       # name, source (e.g. SimNIBS), notes
+    function NIBSMONTAGE(
+        type::Symbol,
+        elements::DataFrame,
+        cap::String,
+        frame::Symbol,
+        header::Dict{Symbol, Any},
+    )
+        # validate
+        type in (:tes, :tms) || throw(ArgumentError("type must be :tes or :tms."))
+        frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
+        cols = type === :tes ? _NIBS_TES_COLS : _NIBS_TMS_COLS
+        miss = setdiff(cols, Symbol.(names(elements)))
+        isempty(miss) || throw(ArgumentError("elements must have the columns $(join(":" .* string.(miss), ", "))."))
+        n = DataFrames.nrow(elements)
+        n >= (type === :tes ? 2 : 1) ||
+            throw(ArgumentError(type === :tes ? "A TES montage must have ≥ 2 electrodes." : "A TMS montage must have ≥ 1 coil position."))
+        for (i, r) in enumerate(eachrow(elements))
+            !isempty(r.label) || all(isfinite, (r.x, r.y, r.z)) ||
+                throw(ArgumentError("Element $i must have a label or coordinates (x, y, z)."))
+        end
+        if type === :tes
+            all(s -> s in _NIBS_SHAPES, elements.shape) ||
+                throw(ArgumentError("shape must be one of $(join(":" .* string.(_NIBS_SHAPES), ", "))."))
+            # custom shapes (e.g. imported): size may be unknown (NaN)
+            all(
+                r -> r.width > 0 && r.height > 0 || r.shape === :custom && isnan(r.width) && isnan(r.height),
+                eachrow(elements),
+            ) || throw(ArgumentError("width and height must be > 0 mm."))
+            all(t -> !isempty(t) && all(>(0), t), elements.thickness) ||
+                throw(ArgumentError("thickness must be ≥ 1 value > 0 mm per electrode."))
+            all(isfinite, elements.current) || throw(ArgumentError("current must be finite."))
+            # one current per channel; the currents of the channels sum to 0
+            ch = unique(elements.channel)
+            all(>=(1), ch) || throw(ArgumentError("channel must be ≥ 1."))
+            i_ch = [unique(elements.current[elements.channel .== c]) for c in ch]
+            all(==(1) ∘ length, i_ch) ||
+                throw(ArgumentError("Electrodes of the same channel must have the same current."))
+            abs(sum(first.(i_ch))) <= 1e-9 * max(1.0, maximum(abs, elements.current)) ||
+                throw(ArgumentError("The currents of the channels must sum to 0 mA (sum: $(sum(first.(i_ch))) mA)."))
+        else
+            all(>=(0), elements.distance) || throw(ArgumentError("distance must be ≥ 0 mm."))
+            all(d -> isnan(d) || d > 0, elements.didt) || throw(ArgumentError("didt must be > 0 A/µs."))
+            all(i -> isnan(i) || 0 < i <= 100, elements.intensity) ||
+                throw(ArgumentError("intensity must be in (0, 100] % MSO."))
+        end
+        return new(type, elements, cap, frame, header)
+    end
+end
+
+# protocol of non-invasive brain stimulation: montage, waveform or pulse sequence, timing
+mutable struct NIBSPROTOCOL
+    type::Symbol                    # TES: :tDCS, :tACS, :tRNS, :tPCS; TMS: :TMS, :rTMS, :iTBS, :cTBS
+    montage::NIBSMONTAGE            # electrodes (currents) or coil positions (intensities)
+    waveform::Dict{Symbol, Any}     # parameters of the waveform (TES) or the pulse sequence (TMS), see nibs_protocol()
+    duration::Float64               # duration of one session (s; TES: including the ramps)
+    ramp_in::Float64                # s (TES)
+    ramp_out::Float64               # s (TES)
+    sham::Bool                      # sham stimulation (TES: ramps only)
+    sessions::Int64                 # number of sessions
+    header::Dict{Symbol, Any}       # name, notes
+    function NIBSPROTOCOL(
+        type::Symbol,
+        montage::NIBSMONTAGE,
+        waveform::Dict{Symbol, Any},
+        duration::Float64,
+        ramp_in::Float64,
+        ramp_out::Float64,
+        sham::Bool,
+        sessions::Int64,
+        header::Dict{Symbol, Any},
+    )
+        # validate
+        type in (_NIBS_TES_TYPES..., _NIBS_TMS_TYPES...) || throw(
+            ArgumentError("type must be one of $(join(":" .* string.((_NIBS_TES_TYPES..., _NIBS_TMS_TYPES...)), ", "))."),
+        )
+        mt = type in _NIBS_TES_TYPES ? :tes : :tms
+        montage.type === mt || throw(ArgumentError("A $type protocol requires a :$mt montage."))
+        mt === :tes && duration <= 0 && throw(ArgumentError("duration must be > 0 s."))
+        duration >= 0 || throw(ArgumentError("duration must be ≥ 0 s."))
+        ramp_in >= 0 && ramp_out >= 0 || throw(ArgumentError("ramp_in and ramp_out must be ≥ 0 s."))
+        ramp_in + ramp_out <= duration ||
+            throw(ArgumentError("ramp_in + ramp_out must be ≤ duration ($duration s)."))
+        sessions >= 1 || throw(ArgumentError("sessions must be ≥ 1."))
+        return new(type, montage, waveform, duration, ramp_in, ramp_out, sham, sessions, header)
+    end
+end
+
 # ------------------------------------------------------------------------------
 
 # load NA functions
@@ -973,6 +1078,7 @@ include("io/export_stc.jl")
 include("io/import_trans.jl")
 include("io/import_tri.jl")
 include("io/import_inflated.jl")
+include("io/import_simnibs.jl")
 include("io/import_bst_surf.jl")
 include("io/import_bst_mri.jl")
 include("io/import_ft_surf.jl")
@@ -1217,6 +1323,7 @@ include("tester/test_run.jl")
 
 # stim
 include("stim/ect.jl")
+include("stim/nibs.jl")
 include("stim/tes.jl")
 
 # modeling
@@ -1225,7 +1332,7 @@ include("model/inverse.jl")
 include("model/dipole_fit.jl")
 include("model/forward.jl")
 include("model/efield.jl")
-include("model/tes_model.jl")
+include("model/nibs_model.jl")
 
 # study (group-level analysis)
 include("study/study.jl")

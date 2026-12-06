@@ -1,18 +1,15 @@
-export tes_model
+export nibs_model
 
 """
-    tes_model(; <keyword arguments>)
+    nibs_model(m)
 
-Create model of TES stimulation.
+Create a model of TES stimulation for a montage.
 
-The electric potential at every electrode of the standard 10-10 (47 channels) cap is the superposition of the anode and cathode contributions, `k × I / (r + 1)` (`k = 1`, `r`: distance from the electrode in the plane of the cap). It is plotted as a topographical map.
+The electric potential at every electrode of the standard 10-10 (47 channels) cap is the superposition of the contributions of all electrodes of the montage, `k × I / (r + 1)` (`k = 1`, `I`: current of the electrode in mA, `r`: distance from the electrode in the plane of the cap); high-definition montages (several anodes or cathodes) are supported. It is plotted as a topographical map. The electrodes are placed by their labels (positions of the cap); electrode sizes and coordinates are not used.
 
 # Arguments
 
-- `anode::String`: anode location (label of the 10-10 system, e.g. `"F3"`)
-- `cathode::String`: cathode location (e.g. `"Fp2"`)
-- `anode_curr::Real=2.0`: anode current [mA]; must be > 0
-- `cathode_curr::Real=-2.0`: cathode current [mA]; must be < 0
+- `m::NeuroAnalyzer.NIBSMONTAGE`: TES montage (`nibs_montage()`), labels of the 10-10 system, e.g. `nibs_montage(; anode = "F3", cathode = "Fp2", current = 2)`
 
 # Returns
 
@@ -26,17 +23,12 @@ This is a very initial version, simplified model - just superficial spread of th
 
 Model spread of electric field at the cortical surface - reduce charge for skull resistance.
 """
-function tes_model(;
-    anode::String,
-    cathode::String,
-    anode_curr::Real = 2.0,
-    cathode_curr::Real = -2.0,
-)::GLMakie.Figure
+function nibs_model(m::NeuroAnalyzer.NIBSMONTAGE)::GLMakie.Figure
     _wip()
 
     # validate
-    anode_curr > 0 || throw(ArgumentError("anode_curr must be > 0."))
-    cathode_curr < 0 || throw(ArgumentError("cathode_curr must be < 0."))
+    m.type === :tes || throw(ArgumentError("m must be a TES montage."))
+    el = m.elements
 
     # the field model below uses distances in unit-sphere units
     locs = locs_normalize(
@@ -45,11 +37,12 @@ function tes_model(;
     clabels = String.(locs[!, :label])
     ch_n = length(clabels)
 
-    anode_ch = findfirst(==(lowercase(anode)), lowercase.(clabels))
-    cathode_ch = findfirst(==(lowercase(cathode)), lowercase.(clabels))
-    isnothing(anode_ch) && throw(ArgumentError("Anode location $anode not found."))
-    isnothing(cathode_ch) && throw(ArgumentError("Cathode location $cathode not found."))
-    anode_ch != cathode_ch || throw(ArgumentError("anode and cathode must be different."))
+    # cap position of each electrode
+    el_ch = [findfirst(==(lowercase(l)), lowercase.(clabels)) for l in el.label]
+    for (l, c) in zip(el.label, el_ch)
+        isnothing(c) && throw(ArgumentError("Electrode location $l not found in the 10-10 cap."))
+    end
+    allunique(el_ch) || throw(ArgumentError("Electrodes must be at different locations."))
 
     loc_x = locs[!, :loc_x]
     loc_y = locs[!, :loc_y]
@@ -57,21 +50,13 @@ function tes_model(;
     # kₑ = 8.988 * 10^9 # for air / vacuum
     kₑ = 1
 
-    # distances from the anode and the cathode (+1: finite at the electrode itself)
-    r_a =
-        [
-            hypot(loc_x[idx] - loc_x[anode_ch], loc_y[idx] - loc_y[anode_ch]) for
-            idx = 1:ch_n
-        ] .+ 1
-    r_c =
-        [
-            hypot(loc_x[idx] - loc_x[cathode_ch], loc_y[idx] - loc_y[cathode_ch]) for
-            idx = 1:ch_n
-        ] .+ 1
-
-    E = (kₑ * anode_curr) ./ r_a .+ (kₑ * cathode_curr) ./ r_c
-    E[anode_ch] = anode_curr
-    E[cathode_ch] = cathode_curr
+    # superposition of the electrodes; distance +1: finite at the electrode itself
+    E = zeros(ch_n)
+    for (c, i) in zip(el_ch, el.current)
+        r = [hypot(loc_x[idx] - loc_x[c], loc_y[idx] - loc_y[c]) for idx = 1:ch_n] .+ 1
+        E .+= (kₑ * i) ./ r
+    end
+    E[el_ch] .= el.current
 
     # EEG-type object holding the potential as a constant 2-sample signal
     obj = create_object(; data_type = "eeg")
@@ -79,11 +64,13 @@ function tes_model(;
     obj.header.recording[:label] = clabels
     obj.locs = locs
 
+    an = el.label[el.current .> 0]
+    ca = el.label[el.current .< 0]
     return plot_topo(
         obj;
         ch = "eeg",
         tpos = 0,
-        title = "TES model: $anode (+) / $cathode (−)",
+        title = "TES model: $(join(an, ", ")) (+) / $(join(ca, ", ")) (−)",
         nmethod = :none,
     )
 end

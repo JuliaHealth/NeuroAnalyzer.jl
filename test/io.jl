@@ -340,6 +340,69 @@ function _closed_outward(s)
            NeuroAnalyzer._mesh_signed_volume(s.vertices, s.faces) > 0
 end
 
+@info "Test: import_simnibs()"
+# SimNIBS 4.6.0 tDCS of ernie (F3 → F4, 2 mA), reduced: volumes cropped to 16³ voxels around the
+# maximum of magnE, surface patches around the maximum of E.magn of each hemisphere, no head mesh
+d_sim = joinpath(testfiles_path, "stim", "simnibs-test-tdcs")
+sim = import_simnibs(d_sim)
+@test sim.header[:program] == "SimNIBS" && sim.header[:version] == "4.6.0"
+@test sim.header[:simulation] == "ernie_TDCS_1_scalar" && sim.header[:type] == "TDCS"
+@test sim.header[:subject] == "m2m_ernie" && sim.header[:anisotropy] == "scalar"
+cond = sim.header[:conductivity]
+@test cond[cond.tissue .== "GM", :conductivity] == [0.275] && cond[cond.tissue .== "Scalp", :tag] == [5]
+# volumes: subject space, E with 3 components; maxima of the full volumes
+@test sort(collect(keys(sim.volumes))) == [:E, :magnE]
+vm = sim.volumes[:magnE]
+@test size(vm.data) == (16, 16, 16, 1) && size(sim.volumes[:E].data) == (16, 16, 16, 3)
+@test vm.frame === :ras && vm.header[:quantity] === :magnE && vm.header[:unit] == "V/m"
+@test vm.header[:space] === :subject && vm.header[:simulation] == "ernie_TDCS_1_scalar"
+@test maximum(vm.data) ≈ 0.48433977f0
+# surface: both hemispheres (left first), fields with units
+srf = sim.surface
+@test srf.frame === :ras && size(srf.vertices, 1) == 761 + 792 && size(srf.faces, 1) == 1396 + 1457
+@test sort(collect(keys(srf.values))) == [:E_angle, :E_magn, :E_normal, :v]
+@test srf.header[:units][:E_magn] == "V/m" && srf.header[:units][:E_angle] == "rad"
+@test srf.header[:units][:v] == "V"
+@test maximum(srf.values[:E_magn][srf.header[:vertices][1]]) ≈ 0.46329197
+@test maximum(srf.values[:E_magn][srf.header[:vertices][2]]) ≈ 0.44990855
+@test all(0 .<= srf.values[:E_angle] .<= π)
+# montage
+@test sim.montage isa NeuroAnalyzer.NIBSMONTAGE && sim.montage.type === :tes
+@test sim.montage.frame === :ras && sim.montage.cap == "EEG10-10_UI_Jurak_2007"
+mt = sim.montage.elements
+@test mt.label == ["F3", "F4"] && mt.channel == [1, 2] && mt.current == [2.0, -2.0]
+@test mt.x ≈ [-44.97, 52.38] && mt.ydir_y ≈ [89.54, 89.87] && mt.shape == [:rect, :rect]
+@test mt.width == [70.0, 70.0] && mt.height == [50.0, 50.0] && mt.thickness[1] == [4.0, 1.0, 4.0]
+# MNI space, selected fields, no surface
+sim = import_simnibs(d_sim; space = :mni, fields = [:magnE], surface = false, sim = "ernie_TDCS_1_scalar")
+@test collect(keys(sim.volumes)) == [:magnE] && isnothing(sim.surface)
+@test sim.volumes[:magnE].frame === :mni && maximum(sim.volumes[:magnE].data) ≈ 0.44250217f0
+@test isempty(import_simnibs(d_sim; fields = Symbol[], surface = false).volumes)
+# errors: missing field, simulation, folder, invalid arguments
+@test_throws ArgumentError import_simnibs(d_sim; space = :mni, fields = [:v])
+@test_throws ArgumentError import_simnibs(d_sim; sim = "no_such_simulation")
+@test_throws ArgumentError import_simnibs(d_sim; fields = [:x])
+@test_throws ArgumentError import_simnibs(d_sim; space = :tkr)
+@test_throws ArgumentError import_simnibs(joinpath(tmp, "no_such_folder"))
+@test_throws ArgumentError import_simnibs(tmp)
+# TMS: SimNIBS 4.6.0, Magstim 70 mm figure-8 coil over F3 (1 A/µs), reduced as above; the coil
+# position is given by the matrix matsimnibs (centre, axes), the montage by the position on the scalp
+d_tms = joinpath(testfiles_path, "stim", "simnibs-test-tms")
+sim = import_simnibs(d_tms)
+@test sim.header[:type] == "TMS" && sim.header[:simulation] == "ernie_TMS_1-0001_Magstim_70mm_Fig8_scalar"
+@test sim.montage.type === :tms && sim.montage.frame === :ras
+mt = sim.montage.elements
+@test mt.label == ["F3"] && mt.coil == ["Magstim_70mm_Fig8.ccd"] && mt.distance == [4.0] && mt.didt == [1.0]
+# scalp position = coil centre + distance × z axis of the coil (into the head): near the F3 electrode of tDCS
+mtx = sim.montage.header[:matsimnibs][1]
+@test [mt.x[1], mt.y[1], mt.z[1]] ≈ mtx[1:3, 4] .+ 4 .* mtx[1:3, 3]
+@test hypot(mt.x[1] + 44.97, mt.y[1] - 79.54, mt.z[1] - 58.14) < 1
+@test maximum(sim.volumes[:magnE].data) ≈ 1.8528082f0
+@test size(sim.surface.vertices, 1) == 609 + 466
+@test maximum(sim.surface.values[:E_magn][sim.surface.header[:vertices][1]]) ≈ 1.7300912
+@test maximum(sim.surface.values[:E_magn][sim.surface.header[:vertices][2]]) ≈ 0.5464279
+@test nibs_protocol(; type = :iTBS, montage = sim.montage) isa NeuroAnalyzer.NIBSPROTOCOL
+
 @info "Test: import_bst_surf()"
 # ICBM152 2023b scalp: SCS (m, ALS) → head frame (mm, RAS); Brainstorm winding is reversed
 srf = import_bst_surf(joinpath(testfiles_path, "mesh", "tess_head.mat"))

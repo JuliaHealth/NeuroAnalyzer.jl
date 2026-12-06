@@ -16,9 +16,13 @@ r = efield2d([1, -1], [25, 75], [50, 50])
 @test_throws ArgumentError efield2d([1, -1], [25, 75], [50])
 @test_throws ArgumentError efield2d([1], [101], [50])
 
-@info "Test: tes_model()"
-@test tes_model(anode = "F3", cathode = "Fp2") isa GLMakie.Figure
-@test_throws ArgumentError tes_model(anode = "XX", cathode = "Fp2")
+@info "Test: nibs_model()"
+@test nibs_model(nibs_montage(; anode = "F3", cathode = "Fp2", current = 2)) isa GLMakie.Figure
+# high-definition 4 × 1 montage
+hd = nibs_montage(; anode = "C3", cathode = ["FC1", "FC5", "CP1", "CP5"], current = 2)
+@test nibs_model(hd) isa GLMakie.Figure
+@test_throws ArgumentError nibs_model(nibs_montage(; anode = "XX", cathode = "Fp2", current = 2))
+@test_throws ArgumentError nibs_model(nibs_montage(; type = :tms, label = "C3"))
 
 @info "Test: forward(), forward_eeg()"
 # MEG + EEG of the MNE sample recording (measurement info), 36 sources, 3-layer BEM (320

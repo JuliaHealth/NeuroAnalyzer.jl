@@ -1,7 +1,6 @@
 export tdcs_dose
 export tacs_dose
 export tpcs_dose
-export tes_protocol
 
 """
     tdcs_dose(; <keyword arguments>)
@@ -183,72 +182,99 @@ function tpcs_dose(;
     return (; charge, current_density, charge_density)
 end
 
-"""
-    tes_protocol(; <keyword arguments>)
+# electrode area in cm² (sizes in mm): rectangle, ellipse; custom shapes: rectangle of the
+# width and height
+_nibs_area(shape::Symbol, w::Real, h::Real)::Float64 =
+    (shape === :ellipse ? π / 4 : 1.0) * w * h / 100
 
-Create a TES (tDCS/tACS/tRNS/tPCS) stimulation protocol dictionary.
+# time at full current of a TES protocol (s): linear ramps count half; sham: the ramps only
+_nibs_dose_time(p::NeuroAnalyzer.NIBSPROTOCOL)::Float64 =
+    p.sham ? (p.ramp_in + p.ramp_out) / 2 : p.duration - (p.ramp_in + p.ramp_out) / 2
+
+# dose of each electrode of a TES protocol: f(|current|, area, time) → named tuple
+function _nibs_dose(p::NeuroAnalyzer.NIBSPROTOCOL, type::Symbol, f::Function)::DataFrame
+    p.type === type || throw(ArgumentError("protocol must be a $type protocol (type: $(p.type))."))
+    el = p.montage.elements
+    t = _nibs_dose_time(p)
+    t > 0 || throw(ArgumentError("The protocol delivers no current (duration at full current: 0 s)."))
+    area = [_nibs_area(r.shape, r.width, r.height) for r in eachrow(el)]
+    d = [
+        r.current == 0 ? (charge = 0.0, current_density = 0.0, charge_density = 0.0) :
+        f(abs(r.current), area[i], t) for (i, r) in enumerate(eachrow(el))
+    ]
+    return DataFrame(
+        :label => el.label,
+        :current => el.current,
+        :area => area,
+        :charge => [x.charge for x in d],
+        :current_density => [x.current_density for x in d],
+        :charge_density => [x.charge_density for x in d],
+    )
+end
+
+"""
+    tdcs_dose(p)
+
+Calculate the charge, current density and charge density of each electrode of a tDCS protocol.
+
+The electrode area is computed from its shape and size (rectangle: width × height, ellipse: π/4 × width × height). Linear ramps count as half the current; a sham protocol delivers the ramps only.
 
 # Arguments
 
-- `type::Symbol`: stimulation type; one of `:tDCS`, `:tACS`, `:tRNS`, `:tPCS`
-- `hd::Bool`: if `true`, use high-density electrodes
-- `current::Real`: stimulation current in mA; must be > 0
-- `frequency::Real=0`: stimulation frequency in Hz (for `:tRNS`: upper frequency of the noise band); must be > 0 for `:tACS`, `:tRNS` and `:tPCS`
-- `anode_size::Tuple{Int64, Int64}`: anode dimensions `(width, height)` in mm; both values must be > 0
-- `cathode_size::Tuple{Int64, Int64}`: cathode dimensions `(width, height)` in mm; both values must be > 0
-- `anode_loc::Symbol`: anode location (10-20 Positioning System label)
-- `cathode_loc::Symbol`: cathode location (10-20 Positioning System label)
-- `duration::Real`: stimulation duration in seconds; must be > 0
-- `ramp_in::Real`: ramp-in duration in seconds; must be ≥ 0
-- `ramp_out::Real`: ramp-out duration in seconds; must be ≥ 0; `ramp_in + ramp_out` must be ≤ `duration`
-- `sham::Bool`: if `true`, the protocol includes sham stimulation
+- `p::NeuroAnalyzer.NIBSPROTOCOL`: tDCS protocol (`nibs_protocol()`)
 
 # Returns
 
-- `Dict`: protocol dictionary with all stimulation parameters
+- `DataFrame`: one row per electrode: `:label`, `:current` (mA), `:area` (cm²), `:charge` (C), `:current_density` (A/m²), `:charge_density` (kC/m²)
 """
-function tes_protocol(;
-    type::Symbol,
-    hd::Bool,
-    current::Real,
-    frequency::Real = 0,
-    anode_size::Tuple{Int64, Int64},
-    cathode_size::Tuple{Int64, Int64},
-    anode_loc::Symbol,
-    cathode_loc::Symbol,
-    duration::Real,
-    ramp_in::Real,
-    ramp_out::Real,
-    sham::Bool,
-)::Dict
-    # validate
-    _check_var(type, [:tDCS, :tACS, :tRNS, :tPCS], "type")
-    current > 0 || throw(ArgumentError("current must be > 0 mA."))
-    if type in (:tACS, :tRNS, :tPCS)
-        frequency > 0 || throw(ArgumentError("frequency must be > 0 Hz."))
-    end
-    anode_size[1] > 0 || throw(ArgumentError("anode_size width must be > 0 mm."))
-    anode_size[2] > 0 || throw(ArgumentError("anode_size height must be > 0 mm."))
-    cathode_size[1] > 0 || throw(ArgumentError("cathode_size width must be > 0 mm."))
-    cathode_size[2] > 0 || throw(ArgumentError("cathode_size height must be > 0 mm."))
-    duration > 0 || throw(ArgumentError("duration must be > 0 s."))
-    ramp_in >= 0 || throw(ArgumentError("ramp_in must be ≥ 0 s."))
-    ramp_out >= 0 || throw(ArgumentError("ramp_out must be ≥ 0 s."))
-    ramp_in + ramp_out <= duration ||
-        throw(ArgumentError("ramp_in + ramp_out must be ≤ duration ($duration s)."))
+tdcs_dose(p::NeuroAnalyzer.NIBSPROTOCOL)::DataFrame =
+    _nibs_dose(p, :tDCS, (i, a, t) -> tdcs_dose(; current = i, pad_area = a, duration = t))
 
-    return Dict(
-        :type => type,
-        :hd => hd,
-        :current => current,
-        :frequency => frequency,
-        :anode_size => anode_size,
-        :cathode_size => cathode_size,
-        :anode_loc => anode_loc,
-        :cathode_loc => cathode_loc,
-        :duration => duration,
-        :ramp_in => ramp_in,
-        :ramp_out => ramp_out,
-        :sham => sham,
-    )
-end
+"""
+    tacs_dose(p)
+
+Calculate the charge, current density and charge density of each electrode of a tACS protocol.
+
+The current of each electrode of the montage is its amplitude (peak-to-peak: 2 × current); frequency, phase and offset (mA) are taken from the protocol waveform. The electrode area is computed from its shape and size (rectangle: width × height, ellipse: π/4 × width × height). Linear ramps count as half the current; a sham protocol delivers the ramps only.
+
+# Arguments
+
+- `p::NeuroAnalyzer.NIBSPROTOCOL`: tACS protocol (`nibs_protocol()`)
+
+# Returns
+
+- `DataFrame`: one row per electrode: `:label`, `:current` (mA), `:area` (cm²), `:charge` (C), `:current_density` (A/m²), `:charge_density` (kC/m²)
+"""
+tacs_dose(p::NeuroAnalyzer.NIBSPROTOCOL)::DataFrame = _nibs_dose(
+    p,
+    :tACS,
+    (i, a, t) -> tacs_dose(;
+        current = 2 * i,
+        pad_area = a,
+        duration = t,
+        offset = 1_000 * p.waveform[:offset],
+        frequency = p.waveform[:frequency],
+        phase = p.waveform[:phase],
+    ),
+)
+
+"""
+    tpcs_dose(p)
+
+Calculate the charge, current density and charge density of each electrode of a tPCS protocol.
+
+Pulse width and interval are taken from the protocol waveform. The electrode area is computed from its shape and size (rectangle: width × height, ellipse: π/4 × width × height). Linear ramps count as half the current; a sham protocol delivers the ramps only.
+
+# Arguments
+
+- `p::NeuroAnalyzer.NIBSPROTOCOL`: tPCS protocol (`nibs_protocol()`)
+
+# Returns
+
+- `DataFrame`: one row per electrode: `:label`, `:current` (mA), `:area` (cm²), `:charge` (C), `:current_density` (A/m²), `:charge_density` (kC/m²)
+"""
+tpcs_dose(p::NeuroAnalyzer.NIBSPROTOCOL)::DataFrame = _nibs_dose(
+    p,
+    :tPCS,
+    (i, a, t) -> tpcs_dose(; current = i, pad_area = a, duration = t, pw = p.waveform[:pw], isi = p.waveform[:isi]),
+)
