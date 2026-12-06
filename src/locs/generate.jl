@@ -65,310 +65,89 @@ function locs_generate(locs::DataFrame)::DataFrame
     ]
 
     # ------------------------------------------------------------------ #
-    # Electrode coordinate assignment                                    #
+    # Scalp electrodes of the 10-10 system on the unit sphere            #
+    # (x: right, y: anterior, z: superior; Fpz = (0, 1, 0), Cz = (0, 0, 1))
     #                                                                    #
-    # Convention: sph2cart(radius, azimuth_deg, elevation_deg)           #
-    #   - radius 1.0 for mid-sagittal and equatorial electrodes          #
-    #   - row at latitude θ (anterior/posterior of the C row): a ring of #
-    #     radius cosd(θ) in the xz plane, shifted to y = ±sind(θ), so    #
-    #     that all electrodes lie on the unit sphere                      #
-    #   - ring angle 0 → right, 90 → top, 180 → left; electrodes of the  #
-    #     inferior row (9/10) are 22.5° below the ring ends (-22.5/202.5)#
+    # - midline Fpz–Oz: 8 steps of 22.5° (10% of nasion–inion):          #
+    #   Fpz, AFz, Fz, FCz, Cz, CPz, Pz, POz, Oz                          #
+    # - equator Fpz–T7–Oz: 10 steps of 18° (10% of the circumference):   #
+    #   Fpz, Fp1, AF7, F7, FT7, T7, TP7, P7, PO7, O1, Oz                 #
+    # - each row (AF, F, FC, C, CP, P, PO): the circle through its two   #
+    #   equator electrodes and its midline electrode, divided into 4     #
+    #   equal arcs on each side; the inferior electrodes (9/10) one arc  #
+    #   beyond the equator (below it)                                    #
     # ------------------------------------------------------------------ #
 
-    # central row (C strip): equatorial plane, z = sin(elevation)
-    # Cz sits at the apex of the unit sphere (elevation = 90°)
-    let (xi, yi, zi) = sph2cart(1.0, 0, 90)
-        x[lab .== "cz"] .= xi
-        y[lab .== "cz"] .= yi
-        z[lab .== "cz"] .= zi
+    # electrodes (labels: aliases of one position) at position p
+    function place!(labels, p)
+        mask = in(labels).(lab)
+        x[mask] .= p[1]
+        y[mask] .= p[2]
+        z[mask] .= p[3]
+        return nothing
     end
-    let (xi, yi, zi) = sph2cart(1.0, 0, 67.5)
-        x[lab .== "c2"] .= xi
-        y[lab .== "c2"] .= yi
-        z[lab .== "c2"] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 0, 45)
-        x[lab .== "c4"] .= xi
-        y[lab .== "c4"] .= yi
-        z[lab .== "c4"] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 0, 22.5)
-        x[lab .== "c6"] .= xi
-        y[lab .== "c6"] .= yi
-        z[lab .== "c6"] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 0, 0)
-        mask = lab .== "t4" .|| lab .== "t8"
-        x[mask] .= xi
-        y[mask] .= yi
-        z[mask] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 0, -22.5)
-        x[lab .== "t10"] .= xi
-        y[lab .== "t10"] .= yi
-        z[lab .== "t10"] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 0, 112.5)
-        x[lab .== "c1"] .= xi
-        y[lab .== "c1"] .= yi
-        z[lab .== "c1"] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 0, 135)
-        x[lab .== "c3"] .= xi
-        y[lab .== "c3"] .= yi
-        z[lab .== "c3"] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 0, 157.5)
-        x[lab .== "c5"] .= xi
-        y[lab .== "c5"] .= yi
-        z[lab .== "c5"] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 0, 180)
-        mask = lab .== "t3" .|| lab .== "t7"
-        x[mask] .= xi
-        y[mask] .= yi
-        z[mask] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 0, 202.5)
-        x[lab .== "t9"] .= xi
-        y[lab .== "t9"] .= yi
-        z[lab .== "t9"] .= zi
+    midline(m) = [0.0, cosd(m), sind(m)]
+    # left of the midline (right: x mirrored)
+    equator(e) = [-sind(e), cosd(e), 0.0]
+    mirror(p) = [-p[1], p[2], p[3]]
+
+    # point at fraction t of the arc from the left equator electrode (t = 0) to the midline
+    # electrode (t = 1) of a row, on the circle through both equator electrodes and the
+    # midline electrode
+    function row_arc(e, m)
+        pe, pm = equator(e), midline(m)
+        n = LinearAlgebra.cross(pm .- pe, mirror(pe) .- pe)
+        n ./= LinearAlgebra.norm(n)
+        c = LinearAlgebra.dot(n, pe) .* n
+        u = pe .- c
+        rho = LinearAlgebra.norm(u)
+        u ./= rho
+        w = pm .- c
+        v = w .- LinearAlgebra.dot(w, u) .* u
+        v ./= LinearAlgebra.norm(v)
+        a = atan(LinearAlgebra.dot(w, v), LinearAlgebra.dot(w, u))
+        return t -> c .+ rho .* (cos(t * a) .* u .+ sin(t * a) .* v)
     end
 
-    # FC row: latitude 22.5° anterior; radius = cosd(22.5), y-offset = +sind(22.5)
-    let r = cosd(22.5), off = sind(22.5)
-        let (xi, yi, zi) = sph2cart(1.0, 90, 67.5)
-            x[lab .== "fcz"] .= xi
-            y[lab .== "fcz"] .= yi
-            z[lab .== "fcz"] .= zi
+    # rows: midline angle, equator angle (from Fpz), left electrodes from the equator towards
+    # the midline (aliases in a tuple), midline electrode, right electrodes, inferior
+    # electrodes (left, right)
+    rows = [
+        (22.5, 36, [("af7",), ("af5",), ("af3",), ("af1",)], "afz",
+         [("af8",), ("af6",), ("af4",), ("af2",)], nothing),
+        (45, 54, [("f7",), ("f5",), ("f3",), ("f1",)], "fz",
+         [("f8",), ("f6",), ("f4",), ("f2",)], (("f9",), ("f10",))),
+        (67.5, 72, [("ft7", "fc7"), ("fc5",), ("fc3",), ("fc1",)], "fcz",
+         [("ft8", "fc8"), ("fc6",), ("fc4",), ("fc2",)], (("ft9", "fc9"), ("ft10", "fc10"))),
+        (90, 90, [("t7", "t3"), ("c5",), ("c3",), ("c1",)], "cz",
+         [("t8", "t4"), ("c6",), ("c4",), ("c2",)], (("t9",), ("t10",))),
+        (112.5, 108, [("tp7", "cp7"), ("cp5",), ("cp3",), ("cp1",)], "cpz",
+         [("tp8", "cp8"), ("cp6",), ("cp4",), ("cp2",)], (("tp9",), ("tp10",))),
+        (135, 126, [("p7", "t5"), ("p5",), ("p3",), ("p1",)], "pz",
+         [("p8", "t6"), ("p6",), ("p4",), ("p2",)], (("p9",), ("p10",))),
+        (157.5, 144, [("po7",), ("po5",), ("po3",), ("po1",)], "poz",
+         [("po8",), ("po6",), ("po4",), ("po2",)], nothing),
+    ]
+    for (m, e, left, mid, right, inferior) in rows
+        arc = row_arc(e, m)
+        for k in 0:3
+            place!(left[k + 1], arc(k / 4))
+            place!(right[k + 1], mirror(arc(k / 4)))
         end
-        for (lbl, phi) in [("fc2", 67.5), ("fc4", 45), ("fc6", 22.5)]
-            let (xi, yi, zi) = sph2cart(r, 0, phi)
-                x[lab .== lbl] .= xi
-                y[lab .== lbl] .= off .+ yi
-                z[lab .== lbl] .= zi
-            end
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, 0)
-            mask = lab .== "fc8" .|| lab .== "ft8"
-            x[mask] .= xi
-            y[mask] .= off .+ yi
-            z[mask] .= zi
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, -22.5)
-            mask = lab .== "fc10" .|| lab .== "ft10"
-            x[mask] .= xi
-            y[mask] .= off .+ yi
-            z[mask] .= zi
-        end
-        for (lbl, phi) in [("fc1", 112.5), ("fc3", 135), ("fc5", 157.5)]
-            let (xi, yi, zi) = sph2cart(r, 0, phi)
-                x[lab .== lbl] .= xi
-                y[lab .== lbl] .= off .+ yi
-                z[lab .== lbl] .= zi
-            end
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, 180)
-            mask = lab .== "fc7" .|| lab .== "ft7"
-            x[mask] .= xi
-            y[mask] .= off .+ yi
-            z[mask] .= zi
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, 202.5)
-            mask = lab .== "fc9" .|| lab .== "ft9"
-            x[mask] .= xi
-            y[mask] .= off .+ yi
-            z[mask] .= zi
+        place!((mid,), midline(m))
+        if !isnothing(inferior)
+            place!(inferior[1], arc(-1 / 4))
+            place!(inferior[2], mirror(arc(-1 / 4)))
         end
     end
 
-    # F row: latitude 45° anterior; radius = cosd(45), y-offset = +sind(45)
-    let r = cosd(45), off = sind(45)
-        let (xi, yi, zi) = sph2cart(1.0, 90, 45)
-            x[lab .== "fz"] .= xi
-            y[lab .== "fz"] .= yi
-            z[lab .== "fz"] .= zi
-        end
-        for (lbl, phi) in [("f2", 67.5), ("f4", 45), ("f6", 22.5), ("f8", 0)]
-            let (xi, yi, zi) = sph2cart(r, 0, phi)
-                x[lab .== lbl] .= xi
-                y[lab .== lbl] .= off .+ yi
-                z[lab .== lbl] .= zi
-            end
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, -22.5)
-            x[lab .== "f10"] .= xi
-            y[lab .== "f10"] .= off .+ yi
-            z[lab .== "f10"] .= zi
-        end
-        for (lbl, phi) in [("f1", 112.5), ("f3", 135), ("f5", 157.5), ("f7", 180)]
-            let (xi, yi, zi) = sph2cart(r, 0, phi)
-                x[lab .== lbl] .= xi
-                y[lab .== lbl] .= off .+ yi
-                z[lab .== lbl] .= zi
-            end
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, 202.5)
-            x[lab .== "f9"] .= xi
-            y[lab .== "f9"] .= off .+ yi
-            z[lab .== "f9"] .= zi
-        end
-    end
-
-    # AF row: latitude 67.5° anterior; radius = cosd(67.5), y-offset = +sind(67.5)
-    let r = cosd(67.5), off = sind(67.5)
-        let (xi, yi, zi) = sph2cart(1.0, 90, 22.5)
-            x[lab .== "afz"] .= xi
-            y[lab .== "afz"] .= yi
-            z[lab .== "afz"] .= zi
-        end
-        for (lbl, phi) in [
-            ("af2", 67.5), ("af4", 45), ("af6", 22.5), ("af8", 0),
-            ("af1", 112.5), ("af3", 135), ("af5", 157.5), ("af7", 180),
-        ]
-            let (xi, yi, zi) = sph2cart(r, 0, phi)
-                x[lab .== lbl] .= xi
-                y[lab .== lbl] .= off .+ yi
-                z[lab .== lbl] .= zi
-            end
-        end
-    end
-
-    # Fp row: frontopolar, on the unit sphere
-    let (xi, yi, zi) = sph2cart(1.0, 90, 0)
-        x[lab .== "fpz"] .= xi
-        y[lab .== "fpz"] .= yi
-        z[lab .== "fpz"] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 67.5, 0)
-        x[lab .== "fp2"] .= xi
-        y[lab .== "fp2"] .= yi
-        z[lab .== "fp2"] .= zi
-    end
-    let (xi, yi, zi) = sph2cart(1.0, 112.5, 0)
-        x[lab .== "fp1"] .= xi
-        y[lab .== "fp1"] .= yi
-        z[lab .== "fp1"] .= zi
-    end
-
-    # CP row: latitude 22.5° posterior; y-offset = −sind(22.5)
-    let r = cosd(22.5), off = -sind(22.5)
-        let (xi, yi, zi) = sph2cart(1.0, 270, 67.5)
-            x[lab .== "cpz"] .= xi
-            y[lab .== "cpz"] .= yi
-            z[lab .== "cpz"] .= zi
-        end
-        for (lbl, phi) in [("cp2", 67.5), ("cp4", 45), ("cp6", 22.5)]
-            let (xi, yi, zi) = sph2cart(r, 0, phi)
-                x[lab .== lbl] .= xi
-                y[lab .== lbl] .= off .+ yi
-                z[lab .== lbl] .= zi
-            end
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, 0)
-            mask = lab .== "cp8" .|| lab .== "tp8"
-            x[mask] .= xi
-            y[mask] .= off .+ yi
-            z[mask] .= zi
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, -22.5)
-            x[lab .== "tp10"] .= xi
-            y[lab .== "tp10"] .= off .+ yi
-            z[lab .== "tp10"] .= zi
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, 202.5)
-            x[lab .== "tp9"] .= xi
-            y[lab .== "tp9"] .= off .+ yi
-            z[lab .== "tp9"] .= zi
-        end
-        for (lbl, phi) in [("cp1", 112.5), ("cp3", 135), ("cp5", 157.5)]
-            let (xi, yi, zi) = sph2cart(r, 0, phi)
-                x[lab .== lbl] .= xi
-                y[lab .== lbl] .= off .+ yi
-                z[lab .== lbl] .= zi
-            end
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, 180)
-            mask = lab .== "cp7" .|| lab .== "tp7"
-            x[mask] .= xi
-            y[mask] .= off .+ yi
-            z[mask] .= zi
-        end
-    end
-
-    # P row: latitude 45° posterior; y-offset = −sind(45)
-    let r = cosd(45), off = -sind(45)
-        let (xi, yi, zi) = sph2cart(1.0, 270, 45)
-            x[lab .== "pz"] .= xi
-            y[lab .== "pz"] .= yi
-            z[lab .== "pz"] .= zi
-        end
-        for (lbl, phi) in [("p2", 67.5), ("p4", 45), ("p6", 22.5)]
-            let (xi, yi, zi) = sph2cart(r, 0, phi)
-                x[lab .== lbl] .= xi
-                y[lab .== lbl] .= off .+ yi
-                z[lab .== lbl] .= zi
-            end
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, 0)
-            mask = lab .== "p8" .|| lab .== "t6"
-            x[mask] .= xi
-            y[mask] .= off .+ yi
-            z[mask] .= zi
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, -22.5)
-            x[lab .== "p10"] .= xi
-            y[lab .== "p10"] .= off .+ yi
-            z[lab .== "p10"] .= zi
-        end
-        for (lbl, phi) in [("p1", 112.5), ("p3", 135), ("p5", 157.5)]
-            let (xi, yi, zi) = sph2cart(r, 0, phi)
-                x[lab .== lbl] .= xi
-                y[lab .== lbl] .= off .+ yi
-                z[lab .== lbl] .= zi
-            end
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, 180)
-            mask = lab .== "p7" .|| lab .== "t5"
-            x[mask] .= xi
-            y[mask] .= off .+ yi
-            z[mask] .= zi
-        end
-        let (xi, yi, zi) = sph2cart(r, 0, 202.5)
-            x[lab .== "p9"] .= xi
-            y[lab .== "p9"] .= off .+ yi
-            z[lab .== "p9"] .= zi
-        end
-    end
-
-    # PO row: latitude 67.5° posterior; y-offset = −sind(67.5)
-    let r = cosd(67.5), off = -sind(67.5)
-        let (xi, yi, zi) = sph2cart(1.0, 270, 22.5)
-            x[lab .== "poz"] .= xi
-            y[lab .== "poz"] .= yi
-            z[lab .== "poz"] .= zi
-        end
-        for (lbl, phi) in [
-            ("po2", 67.5), ("po4", 45), ("po6", 22.5), ("po8", 0),
-            ("po1", 112.5), ("po3", 135), ("po5", 157.5), ("po7", 180),
-        ]
-            let (xi, yi, zi) = sph2cart(r, 0, phi)
-                x[lab .== lbl] .= xi
-                y[lab .== lbl] .= off .+ yi
-                z[lab .== lbl] .= zi
-            end
-        end
-    end
-
-    # O row: occipital, on the unit sphere
-    for (lbl, az, phi) in [("oz", 270, 0), ("o2", 292.5, 0), ("o1", 247.5, 0)]
-        let (xi, yi, zi) = sph2cart(1.0, az, phi)
-            x[lab .== lbl] .= xi
-            y[lab .== lbl] .= yi
-            z[lab .== lbl] .= zi
-        end
-    end
+    # frontopolar and occipital electrodes: on the equator
+    place!(("fpz",), midline(0))
+    place!(("fp1",), equator(18))
+    place!(("fp2",), mirror(equator(18)))
+    place!(("oz",), midline(180))
+    place!(("o1",), equator(162))
+    place!(("o2",), mirror(equator(162)))
 
     # ------------------------------------------------------------------ #
     # non-scalp electrodes: hardcoded Cartesian coordinates              #

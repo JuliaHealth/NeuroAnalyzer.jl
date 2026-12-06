@@ -138,7 +138,9 @@ end
 """
     sph2pol(radius, theta, phi)
 
-Convert spherical coordinates to polar.
+Convert spherical coordinates to polar (2D layout of the electrodes).
+
+Azimuthal equidistant projection, as in EEGLAB and MNE-Python: the polar radius is proportional to the angle from the vertex (z axis), `radius × (90 - phi) / 90`; points at the vertex have radius 0, points on the equator (`phi = 0`, e.g. Fpz, T7, Oz) the spherical radius, points below the equator a larger radius (outside the head outline).
 
 # Arguments
 
@@ -148,11 +150,11 @@ Convert spherical coordinates to polar.
 
 # Returns
 
-- `Real`: polar radius, the distance from the origin to the point
+- `Real`: polar radius
 - `Real`: polar horizontal angle, the angle in the xy plane with respect to the x axis, in degrees
 """
 function sph2pol(radius::Real, theta::Real, phi::Real)::Tuple{Float64, Float64}
-    radius = radius * abs(cosd(phi))
+    radius = radius * (90 - phi) / 90
 
     return radius, Float64(theta)
 end
@@ -407,7 +409,7 @@ end
 """
     locs_cart2pol(locs)
 
-Convert Cartesian coordinates to polar.
+Convert Cartesian coordinates to polar (2D layout of the electrodes): azimuthal equidistant projection of the positions (see `sph2pol()`); positions in the xy plane (z = 0) keep their distance from the origin.
 
 # Arguments
 
@@ -423,7 +425,9 @@ function locs_cart2pol(locs::DataFrame)::DataFrame
     for idx in eachindex(locs[!, :label])
         x = locs_new[idx, :loc_x]
         y = locs_new[idx, :loc_y]
-        r, t = cart2pol(x, y)
+        z = locs_new[idx, :loc_z]
+        # azimuthal equidistant projection: polar radius from the angle from the vertex
+        r, t = sph2pol(cart2sph(x, y, z)...)
         locs_new[idx, :loc_radius] = r
         locs_new[idx, :loc_theta] = t
     end

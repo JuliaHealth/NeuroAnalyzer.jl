@@ -17,12 +17,67 @@ r = efield2d([1, -1], [25, 75], [50, 50])
 @test_throws ArgumentError efield2d([1], [101], [50])
 
 @info "Test: nibs_model()"
-@test nibs_model(nibs_montage(; anode = "F3", cathode = "Fp2", current = 2)) isa GLMakie.Figure
+# multi-shell sphere: coefficients of a homogeneous sphere (2n + 1) / (4π R σ n); equal
+# conductivities of the shells: homogeneous sphere (also inside); Legendre series (Abel-damped)
+# vs the closed form of a point current at the surface
+R, σ = 0.092, 0.33
+c1 = NeuroAnalyzer._sphere_injection([R], [σ], 400, 1.0).c
+@test c1 ≈ [(2n + 1) / (4π * R * σ * n) for n = 1:400]
+@test NeuroAnalyzer._sphere_injection([0.08, 0.082, 0.087, R], fill(σ, 4), 50, 0.5).c ≈
+      NeuroAnalyzer._sphere_injection([R], [σ], 50, 0.5).c
+t, x = 0.99, cos.([0.5, 1.0, 2.0, 3.0])
+P = NeuroAnalyzer._legendre_all(x, 3000)
+c1 = NeuroAnalyzer._sphere_injection([R], [σ], 3000, 1.0).c
+@test vec(sum((c1 .* t .^ (1:3000)) .* P[2:end, :]; dims = 1)) ≈
+      @. (2 * (1 / sqrt(1 - 2x * t + t^2) - 1) + log(2 / (1 - x * t + sqrt(1 - 2x * t + t^2)))) / (4π * σ * R)
+# electric field = −∇V (finite differences: tangential and radial), 4 shells, in the brain
+nrm(x) = x ./ sqrt(sum(abs2, x))
+radii, cnd = [0.08, 0.082, 0.087, R], [0.275, 1.654, 0.01, 0.465]
+ue = permutedims(hcat(nrm([-0.5, 0.7, 0.5]), nrm([0.5, 0.8, 0.3])))
+tes(u, ρ) = NeuroAnalyzer._sphere_tes(u, ue, [0.002, -0.002], [0.3, 0.3], radii, cnd, ρ, 300)
+p0, ρ0, h = nrm([0.2, 0.3, 0.9]), 0.7, 1e-5
+e0 = tes(reshape(p0, 1, 3), ρ0).e[1, :]
+t1 = nrm([1.0, 0, 0] .- p0[1] .* p0)
+gt = -(tes(reshape(nrm(p0 .+ h .* t1), 1, 3), ρ0).v[1] - tes(reshape(nrm(p0 .- h .* t1), 1, 3), ρ0).v[1]) / (2h * ρ0 * R)
+@test gt ≈ sum(e0 .* t1) rtol = 1e-6
+gr = -(tes(reshape(p0, 1, 3), ρ0 + 1e-6).v[1] - tes(reshape(p0, 1, 3), ρ0 - 1e-6).v[1]) / (2e-6 * R)
+@test gr ≈ sum(e0 .* p0) rtol = 1e-6
+# montage: potentials (V) at the 61 positions; antisymmetric under the anode and the cathode;
+# smaller at the surface of the brain (skull); plot
+m = nibs_montage(; anode = "F3", cathode = "Fp2", current = 2, width = 50, height = 70)
+r = nibs_model(m)
+@test length(r.labels) == 61 && length(r.potential) == 61 && isnothing(r.fig)
+f3, fp2 = findfirst(==("F3"), r.labels), findfirst(==("Fp2"), r.labels)
+@test r.potential[f3] > 0.1
+@test r.potential[fp2] ≈ -r.potential[f3] rtol = 1e-6
+b = nibs_model(m; depth = 12, plot = true)
+@test 0 < b.potential[f3] < r.potential[f3] / 2 && b.fig isa GLMakie.Figure
+# field (V/m) at the surface of the brain: magnitude, radial component; maps of the field
+@test size(b.field) == (61, 3) && b.field_magnitude ≈ vec(sqrt.(sum(abs2, b.field; dims = 2)))
+@test 0.1 < maximum(b.field_magnitude) < 2 && all(abs.(b.field_radial) .<= b.field_magnitude .+ 1e-12)
+@test nibs_model(m; depth = 12, plot = true, quantity = :field).fig isa GLMakie.Figure
+@test nibs_model(m; depth = 12, plot = true, quantity = :radial).fig isa GLMakie.Figure
+# more current, more potential (linear)
+@test nibs_model(nibs_montage(; anode = "F3", cathode = "Fp2", current = 4, width = 50, height = 70)).potential ≈ 2 .* r.potential
+# planar point-source model (arbitrary units)
+p = nibs_model(m; model = :planar, plot = true)
+@test p.potential[f3] == 2 && p.fig isa GLMakie.Figure && isnothing(p.field)
+@test_throws ArgumentError nibs_model(m; model = :planar, plot = true, quantity = :field)
+@test_throws ArgumentError nibs_model(m; quantity = :current)
 # high-definition 4 × 1 montage
-hd = nibs_montage(; anode = "C3", cathode = ["FC1", "FC5", "CP1", "CP5"], current = 2)
-@test nibs_model(hd) isa GLMakie.Figure
+hd = nibs_montage(; anode = "C3", cathode = ["FC1", "FC5", "CP1", "CP5"], current = 2, shape = :ellipse, width = 12, height = 12)
+@test argmax(nibs_model(hd).potential) == findfirst(==("C3"), r.labels)
 @test_throws ArgumentError nibs_model(nibs_montage(; anode = "XX", cathode = "Fp2", current = 2))
+# electrode outside the head circle (TP10), alias of a position of the cap (T3: T7)
+@test length(nibs_model(nibs_montage(; anode = "F3", cathode = "TP10", current = 2)).labels) == 62
+@test "T3" in nibs_model(nibs_montage(; anode = "T3", cathode = "O2", current = 2)).labels
+@test_throws ArgumentError nibs_model(nibs_montage(; anode = "T3", cathode = "T7", current = 2))
 @test_throws ArgumentError nibs_model(nibs_montage(; type = :tms, label = "C3"))
+# invalid head models
+@test_throws ArgumentError nibs_model(m; model = :fem)
+@test_throws ArgumentError nibs_model(m; radii = [80, 92], conductivity = [0.3])
+@test_throws ArgumentError nibs_model(m; radii = [92, 80], conductivity = [0.3, 0.3])
+@test_throws ArgumentError nibs_model(m; depth = 92)
 
 @info "Test: forward(), forward_eeg()"
 # MEG + EEG of the MNE sample recording (measurement info), 36 sources, 3-layer BEM (320

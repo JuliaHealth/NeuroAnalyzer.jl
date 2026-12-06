@@ -43,7 +43,10 @@ add_locs!(eeg; locs = locs)
 @test cart2sph(1.0, 1.0, 1.0)≈₂(1.73, 45.0, 35.26)
 
 @info "Test: sph2pol()"
-@test sph2pol(1.73, 45.0, 35.26)≈₂(1.41, 45.0)
+# azimuthal equidistant projection: radius × (90 - elevation) / 90
+@test sph2pol(1.73, 45.0, 35.26)≈₂(1.05, 45.0)
+# below the equator: outside the head outline (radius > 1)
+@test sph2pol(1.0, 0.0, -22.5)[1] ≈ 1.25
 
 @info "Test: locs_sph2cart()"
 locs_tmp = deepcopy(locs)
@@ -365,6 +368,18 @@ lg = locs_generate(lg)
 @test lg[6, :loc_x] < 0 && lg[6, :loc_y] > 0.9
 # unknown label: not moved
 @test xyz(lg, 7) == [0.0, 0.0, 0.0]
+# equator Fpz–T7–Oz in 10 steps of 18°; no two electrodes at the same position (only aliases,
+# e.g. T3 and T7); inferior electrodes (9/10) below the equator
+eq = ["Fpz", "Fp1", "AF7", "F7", "FT7", "T7", "TP7", "P7", "PO7", "O1", "Oz"]
+c1010 = [eq; ["AF3", "F3", "F9", "FC5", "C3", "T9", "CP5", "TP9", "P3", "P9", "PO3", "Fp2", "AF8", "PO8", "O2"]]
+lg = DataFrame(:label => c1010, [c => zeros(length(c1010)) for c in
+    (:loc_radius, :loc_theta, :loc_x, :loc_y, :loc_z, :loc_radius_sph, :loc_theta_sph, :loc_phi_sph)]...)
+lg = locs_generate(lg)
+p = [xyz(lg, i) for i in 1:DataFrames.nrow(lg)]
+@test all(i -> acosd(clamp(sum(p[i] .* p[i + 1]), -1, 1)) ≈ 18, 1:(length(eq) - 1))
+@test all(abs(sum(abs2, q) - 1) < 1e-9 for q in p)
+@test all(sum(abs2, p[i] .- p[j]) > 1e-6 for i in eachindex(p) for j in 1:(i - 1))
+@test all(p[findfirst(==(l), c1010)][3] < 0 for l in ("F9", "T9", "TP9", "P9"))
 eeg_tmp = locs_generate(eeg)
 @test eeg_tmp.locs[1, :label] == "Fp1"
 locs_generate!(eeg_tmp)
