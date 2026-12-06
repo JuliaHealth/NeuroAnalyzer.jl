@@ -1252,30 +1252,33 @@ function __init__()
     # show major parameters
     _info("NeuroAnalyzer v$(NeuroAnalyzer.VER)")
     _info("NeuroAnalyzer path: $(NeuroAnalyzer.PATH)")
-    _info("Preferences:")
-    _info(" Progress bar: $progress_bar")
-    _info("      Verbose: $verbose")
-    _info("       Colors: $colors")
-    _info("Exclude bad channels: $exclude_bad_channels")
-    _info("Exclude bad segments: $exclude_bad_segments")
-    _info("System info:")
+    _info("Preferences")
+    _info("  Progress bar: $progress_bar")
+    _info("  Verbose: $verbose")
+    _info("  Colors: $colors")
+    _info("  Exclude bad channels: $exclude_bad_channels")
+    _info("  Exclude bad segments: $exclude_bad_segments")
+    _info("System info")
     _info("  Free memory: $(round(Sys.free_memory() / 2^20, digits = 1)) MB")
-    _info("      Threads: $(Threads.nthreads()) (CPU threads: $(Sys.CPU_THREADS))")
-
+    _info("  Threads: $(Threads.nthreads()) (CPU threads: $(Sys.CPU_THREADS))")
+    
     # set package options
     # FFTW: one thread - most transforms are small (Welch / STFT segments, wavelets) and many run
     # inside Julia-threaded loops; multi-threaded FFTW makes them ~100× slower (thread overhead and
     # oversubscription), and large single transforms gain nothing
     FFTW.set_num_threads(1)
+    _info("  FFTW Threads: 1")
     BLAS.set_num_threads(max(1, Sys.CPU_THREADS - 1))
+    _info("  BLAS Threads: $(max(1, Sys.CPU_THREADS - 1))")
 
     # setup resources
-    _info("Preparing resources")
     global res_path = joinpath(artifact"NeuroAnalyzer_resources", "neuroanalyzer-resources")
-
+    _info("Resources path: $res_path")
+    
     # load plugins (not while another package that depends on NeuroAnalyzer is
     # being precompiled: plugins are included into this module)
     global plugins_path = joinpath(homedir(), "NeuroAnalyzer", "plugins")
+    _info("Plugins path: $plugins_path")
     if ccall(:jl_generating_output, Cint, ()) == 0
         _info("Loading plugins")
         try
