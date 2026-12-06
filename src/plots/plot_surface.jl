@@ -5,7 +5,7 @@ export plot_surface
 
 Plot a triangulated surface (e.g. scalp, skull, brain), optionally colored by per-vertex values.
 
-With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button) and keyboard shortcuts: `HOME` (default view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG). Views assume RAS-oriented coordinates (x: right, y: anterior, z: superior).
+With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button) and keyboard shortcuts: `HOME` (initial view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG). Views assume RAS-oriented coordinates (x: right, y: anterior, z: superior).
 
 # Arguments
 
@@ -82,6 +82,8 @@ function plot_surface(
     fig = GLMakie.Figure(; size = (850, 850))
     ax = GLMakie.Axis3(
         fig[1, 1];
+        viewmode = :free,
+        clip = false,
         xlabel = "x [mm]",
         ylabel = "y [mm]",
         zlabel = "z [mm]",
@@ -147,12 +149,14 @@ function plot_surface(
     return gui ? nothing : fig
 end
 
-# keyboard shortcuts of the 3D plots: views (RAS-oriented coordinates) and saving
+# keyboard shortcuts of the 3D plots: views (RAS-oriented coordinates) and saving;
+# HOME: the initial view of the plot (camera at the time of the call), without zoom and translation
 function _view_keys!(fig::GLMakie.Figure, ax::GLMakie.Axis3)::Nothing
+    home = (rad2deg(ax.elevation[]), rad2deg(ax.azimuth[]))
     on(events(fig).keyboardbutton) do event
         if event.action == Keyboard.press
             new_pov = nothing
-            event.key == Keyboard.home && (new_pov = (20, 45))
+            event.key == Keyboard.home && (new_pov = home)
             event.key == Keyboard.r && (new_pov = (10, 10))
             event.key == Keyboard.l && (new_pov = (10, 190))
             event.key == Keyboard.f && (new_pov = (10, 100))
@@ -169,6 +173,11 @@ function _view_keys!(fig::GLMakie.Figure, ax::GLMakie.Axis3)::Nothing
             if !isnothing(new_pov)
                 ax.elevation[] = deg2rad(new_pov[1])
                 ax.azimuth[]   = deg2rad(new_pov[2])
+            end
+            # default view: also no zoom and no translation (viewmode = :free)
+            if event.key == Keyboard.home
+                ax.zoom_mult[]   = 1.0
+                ax.axis_offset[] = GLMakie.Vec2d(0)
             end
         end
     end

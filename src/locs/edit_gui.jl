@@ -68,6 +68,8 @@ function _edit_locs_build(obj::NeuroAnalyzer.NEURO)
     ax_yz = GLMakie.Axis(views[2, 1]; title = "Side (Y-Z)", xlabel = "Y", ylabel = "Z")
     ax_3d = GLMakie.Axis3(
         views[2, 2];
+        viewmode = :free,
+        clip = false,
         title = "3-D",
         xlabel = "X",
         ylabel = "Y",

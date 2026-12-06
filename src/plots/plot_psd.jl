@@ -220,6 +220,8 @@ end
 
 Plot a 3D representation of multi-channel Power Spectral Density (PSD).
 
+The figure shown in an interactive window responds to the keyboard shortcuts of the 3D plots: `HOME` (initial view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
+
 # Arguments
 
 - `f::Vector{Float64}`: vector of frequency values in Hz
@@ -329,6 +331,9 @@ function plot_psd_3d(
         cmap = _trace_colors(ch_n; mono = mono)
         GLMakie.surface!(fx, eachindex(clabels), p[:, f1:f2]'; colormap = pal)
     end
+
+    # keyboard shortcuts: views and saving
+    _view_keys!(fig, ax)
 
     return fig
 end

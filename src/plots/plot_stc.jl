@@ -117,6 +117,8 @@ function plot_stc(
     fig = GLMakie.Figure(; size = (850, 850))
     ax = GLMakie.Axis3(
         fig[1, 1];
+        viewmode = :free,
+        clip = false,
         title = ttl,
         aspect = :data,
         elevation = deg2rad(cam[1]),

@@ -5,7 +5,7 @@ export plot_volume
 
 Plot an MRI volume in 3D: three orthogonal slices, maximum intensity projection or volume rendering, optionally restricted to a mask (e.g. the brain) or showing a segmentation (label volume, e.g. FreeSurfer `aseg.mgz`).
 
-The volume is shown in the closest RAS orientation (voxel axes permuted and flipped, no resampling; coordinates in mm are approximate for oblique volumes). With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button), sliders to move the slices in the 3D and 2D views and a click in a 2D view (or a drag with the left button held) to move the crosshair to the mouse position (`mode = :slices`) and keyboard shortcuts: `HOME` (default view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
+The volume is shown in the closest RAS orientation (voxel axes permuted and flipped, no resampling; coordinates in mm are approximate for oblique volumes). With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button), sliders to move the slices in the 3D and 2D views and a click in a 2D view (or a drag with the left button held) to move the crosshair to the mouse position (`mode = :slices`) and keyboard shortcuts: `HOME` (initial view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
 
 # Arguments
 
@@ -137,6 +137,8 @@ function plot_volume(
     )
     ax = GLMakie.Axis3(
         fig[1, 1];
+        viewmode = :free,
+        clip = false,
         xlabel = "x [mm] (L → R)",
         ylabel = "y [mm] (P → A)",
         zlabel = "z [mm] (I → S)",

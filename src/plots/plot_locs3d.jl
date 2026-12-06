@@ -125,6 +125,8 @@ end
 
 3D interactive preview of channel locations with optional brain/head mesh visualization.
 
+Keyboard shortcuts: `HOME` (initial view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
+
 The meshes are the scalp and cortex of the ICBM152 template head (Brainstorm), or an external surface (`mesh`, with its `landmarks`), in the head frame of their landmarks (`head_frame()`), fitted to the spherical head model of the channel locations (Fpz, T7, Oz, T8 on the equator, Cz on top) with the standard 10-05 positions, and scaled to the median distance of the channels from the center.
 
 # Arguments
@@ -257,6 +259,8 @@ function plot_locs3d(
     # create axis with customizable properties
     ax = GLMakie.Axis3(
         fig[1, 1];
+        viewmode = :free,
+        clip = false,
         xlabel = "X",
         ylabel = "Y",
         zlabel = "Z",
@@ -355,6 +359,8 @@ end
     plot_locs3d(obj; <keyword arguments>)
 
 3D interactive preview of channel locations from a NEURO object.
+
+Keyboard shortcuts: `HOME` (initial view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
 
 # Arguments
 
