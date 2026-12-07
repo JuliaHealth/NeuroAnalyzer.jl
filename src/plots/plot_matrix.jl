@@ -161,7 +161,8 @@ Plot a heatmap with customizable labels, styling, and optional threshold highlig
 - `aspect::Symbol=:auto`: aspect ratio of the axes:
     - `:auto`: the heatmap fills the figure (axes in different units, e.g. time and frequency)
     - `:equal`: equal units on both axes (axes in the same units, e.g. a slice in mm: a circle is drawn as a circle)
-- `mono::Bool=false`: if `true`, use a monochrome palette
+- `cmap::Symbol=:bluesreds`: color map (e.g. `:viridis` or `:inferno` for magnitudes)
+- `mono::Bool=false`: if `true`, use a monochrome palette (instead of `cmap`)
 - `cb::Bool=true`: if `true`, show colorbar
 - `cb_title::String=""`: colorbar title
 - `threshold::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: threshold for marking regions
@@ -187,6 +188,7 @@ function plot_heatmap(
     ylabel::String = "",
     title::String = "",
     aspect::Symbol = :auto,
+    cmap::Symbol = :bluesreds,
     mono::Bool = false,
     cb::Bool = true,
     cb_title::String = "",
@@ -207,7 +209,7 @@ function plot_heatmap(
     )
 
     # set color palette
-    pal = _palette(:bluesreds; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # prepare plot
     GLMakie.activate!(; title = "plot_heatmap()")
