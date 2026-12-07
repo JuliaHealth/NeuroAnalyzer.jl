@@ -680,6 +680,33 @@ mutable struct NIBSMONTAGE
     end
 end
 
+# TMS coil: geometry as magnetic dipoles in the coil frame (origin: center of the windings, z axis
+# away from the head, y axis along the handle) and its parameters
+mutable struct NIBSCOIL
+    name::String                    # name of the coil
+    type::Symbol                    # :fig8 (built-in geometry)
+    pos::Matrix{Float64}            # dipole positions in m (coil frame), dipoles × 3
+    mom::Matrix{Float64}            # dipole moments per ampere of the coil current (A·m²/A), dipoles × 3
+    didt_max::Float64               # dI/dt at 100% of the stimulator output (A/µs), NaN: unknown
+    header::Dict{Symbol, Any}       # geometry (e.g. :r_in, :r_out in mm, :turns), source
+    function NIBSCOIL(
+        name::String,
+        type::Symbol,
+        pos::Matrix{Float64},
+        mom::Matrix{Float64},
+        didt_max::Float64,
+        header::Dict{Symbol, Any},
+    )
+        # validate
+        type in (:fig8,) || throw(ArgumentError("type must be :fig8."))
+        size(pos, 2) == 3 && size(mom, 2) == 3 || throw(ArgumentError("pos and mom must have 3 columns (x, y, z)."))
+        size(pos, 1) == size(mom, 1) >= 1 || throw(ArgumentError("pos and mom must have the same number of dipoles (≥ 1)."))
+        all(isfinite, pos) && all(isfinite, mom) || throw(ArgumentError("pos and mom must be finite."))
+        isnan(didt_max) || didt_max > 0 || throw(ArgumentError("didt_max must be > 0 A/µs."))
+        return new(name, type, pos, mom, didt_max, header)
+    end
+end
+
 # protocol of non-invasive brain stimulation: montage, waveform or pulse sequence, timing
 mutable struct NIBSPROTOCOL
     type::Symbol                    # TES: :tDCS, :tACS, :tRNS, :tPCS; TMS: :TMS, :rTMS, :iTBS, :cTBS

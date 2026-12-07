@@ -1,3 +1,4 @@
+export nibs_coil
 export nibs_montage
 export nibs_protocol
 
@@ -340,6 +341,112 @@ function nibs_protocol(;
         Dict{Symbol, Any}(:name => name),
     )
 end
+
+"""
+    _coil_fig8(; r_in, r_out, turns, step)
+
+Figure-8 TMS coil as magnetic dipoles: two flat wings side by side (centers at x = ±`r_out`, touching at the origin) with the currents in opposite directions, each wing `turns` circular windings with radii from `r_in` to `r_out`, in the plane z = 0. A current loop is equivalent to magnetic dipoles spread over its area (moment per area: current × normal), so the windings of a wing are dipoles on a polar grid over the wing (cells of about `step`, edges at the radii of the windings) with the moment of a cell: its area × the number of windings enclosing it.
+
+# Arguments
+
+- `r_in::Real`: radius of the innermost winding in m
+- `r_out::Real`: radius of the outermost winding in m
+- `turns::Int64`: number of windings of a wing
+- `step::Real`: size of the grid cells in m
+
+# Returns
+
+Named tuple:
+
+- `pos::Matrix{Float64}`: dipole positions in m (coil frame), dipoles × 3
+- `mom::Matrix{Float64}`: dipole moments per ampere of the coil current in A·m²/A (z component; positive in the wing at x = −`r_out`), dipoles × 3
+"""
+function _coil_fig8(;
+    r_in::Real,
+    r_out::Real,
+    turns::Int64,
+    step::Real,
+)::@NamedTuple{pos::Matrix{Float64}, mom::Matrix{Float64}}
+    rw = turns == 1 ? [Float64(r_out)] : collect(range(r_in, r_out; length = turns))
+    # ring edges: a regular grid and the radii of the windings
+    edges = sort(unique(round.([collect(0:step:r_out); rw]; digits = 12)))
+    pos = Vector{Float64}[]
+    mom = Vector{Float64}[]
+    for (cx, sgn) in ((-r_out, 1.0), (r_out, -1.0))
+        for i = 1:(length(edges) - 1)
+            s1, s2 = edges[i], edges[i + 1]
+            sm = (s1 + s2) / 2
+            # windings enclosing the ring
+            nw = count(>(sm), rw)
+            nw == 0 && continue
+            nθ = max(6, ceil(Int64, 2π * sm / step))
+            area = π * (s2^2 - s1^2) / nθ
+            for k = 1:nθ
+                θ = 2π * (k - 0.5) / nθ
+                push!(pos, [cx + sm * cos(θ), sm * sin(θ), 0.0])
+                push!(mom, [0.0, 0.0, sgn * nw * area])
+            end
+        end
+    end
+    return (pos = permutedims(reduce(hcat, pos)), mom = permutedims(reduce(hcat, mom)))
+end
+
+"""
+    nibs_coil(type; <keyword arguments>)
+
+Create a TMS coil (`NeuroAnalyzer.NIBSCOIL`) of a built-in geometry, as magnetic dipoles in the coil frame (origin: center of the windings, z axis away from the head, y axis along the handle), e.g. for `nibs_model()`.
+
+Coils:
+
+- `:fig8`: figure-8 coil: two flat round wings side by side along the x axis (touching at the center of the coil), the currents of the wings in opposite directions; each wing `turns` windings with radii from `r_in` to `r_out`; default: about a 70 mm figure-8 coil (winding diameters 56–87 mm, 9 turns per wing). With a positive dI/dt the field under the center of the coil points away from the handle (−y; e.g. the handle pointing backwards: posterior-anterior field)
+
+# Arguments
+
+- `type::Symbol=:fig8`: coil geometry
+- `r_in::Real=28`: radius of the innermost winding of a wing in mm (`:fig8`)
+- `r_out::Real=43.5`: radius of the outermost winding of a wing in mm (`:fig8`)
+- `turns::Int64=9`: number of windings of a wing (`:fig8`)
+- `step::Real=1.5`: spacing of the dipoles in mm
+- `didt_max::Real=NaN`: dI/dt at 100% of the stimulator output (A/µs), for intensities in % MSO; NaN: unknown
+- `name::String=""`: name of the coil; `""`: from the geometry
+
+# Returns
+
+- `NeuroAnalyzer.NIBSCOIL`
+"""
+function nibs_coil(
+    type::Symbol = :fig8;
+    r_in::Real = 28,
+    r_out::Real = 43.5,
+    turns::Int64 = 9,
+    step::Real = 1.5,
+    didt_max::Real = NaN,
+    name::String = "",
+)::NeuroAnalyzer.NIBSCOIL
+    # validate
+    _check_var(type, [:fig8], "type")
+    0 < r_in <= r_out || throw(ArgumentError("r_in must be > 0 and ≤ r_out."))
+    turns >= 1 || throw(ArgumentError("turns must be ≥ 1."))
+    0 < step <= r_out || throw(ArgumentError("step must be > 0 and ≤ r_out."))
+    c = _coil_fig8(; r_in = r_in / 1000, r_out = r_out / 1000, turns = turns, step = step / 1000)
+    mm(x) = isinteger(x) ? string(Int64(x)) : string(x)
+    isempty(name) && (name = "figure-8 coil, $(mm(2 * r_in))–$(mm(2 * r_out)) mm, $turns turns")
+
+    return NeuroAnalyzer.NIBSCOIL(
+        name, type, c.pos, c.mom, Float64(didt_max),
+        Dict{Symbol, Any}(:r_in => r_in, :r_out => r_out, :turns => turns, :step => step, :source => "built-in"),
+    )
+end
+
+function Base.show(io::IO, ::MIME"text/plain", c::NeuroAnalyzer.NIBSCOIL)
+    println(io, "NeuroAnalyzer NIBSCOIL ($(c.type))")
+    println(io, "  name: $(c.name)")
+    println(io, "  dipoles: $(size(c.pos, 1))")
+    print(io, "  dI/dt at 100% MSO: $(isnan(c.didt_max) ? "unknown" : "$(c.didt_max) A/µs")")
+    return nothing
+end
+
+Base.show(io::IO, c::NeuroAnalyzer.NIBSCOIL) = print(io, "NIBSCOIL($(c.type), $(size(c.pos, 1)) dipoles)")
 
 function Base.show(io::IO, ::MIME"text/plain", m::NeuroAnalyzer.NIBSMONTAGE)
     println(io, "NeuroAnalyzer NIBSMONTAGE ($(m.type === :tes ? "TES electrodes" : "TMS coil positions"))")

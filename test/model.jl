@@ -101,7 +101,62 @@ hd = nibs_montage(; anode = "C3", cathode = ["FC1", "FC5", "CP1", "CP5"], curren
 @test length(nibs_model(nibs_montage(; anode = "F3", cathode = "TP10", current = 2)).labels) == 62
 @test "T3" in nibs_model(nibs_montage(; anode = "T3", cathode = "O2", current = 2)).labels
 @test_throws ArgumentError nibs_model(nibs_montage(; anode = "T3", cathode = "T7", current = 2))
-@test_throws ArgumentError nibs_model(nibs_montage(; type = :tms, label = "C3"))
+# TMS: built-in figure-8 coil (magnetic dipoles: moments of a wing = area of its windings)
+c8 = nibs_coil(:fig8)
+@test c8 isa NeuroAnalyzer.NIBSCOIL && size(c8.pos) == size(c8.mom)
+@test sum(c8.mom[c8.pos[:, 1] .< 0, 3]) ≈ sum(π .* range(0.028, 0.0435; length = 9) .^ 2)
+@test sum(c8.mom[:, 3]) ≈ 0 atol = 1e-12
+@test_throws ArgumentError nibs_coil(:round)
+@test_throws ArgumentError nibs_coil(; r_in = 50, r_out = 40)
+# field in the sphere: no radial component, curl E = −∂B/∂t (B of the coil dipoles), div E = 0,
+# 0 at the center
+cpos = c8.pos .+ [0 0 0.096]
+etms(x) = NeuroAnalyzer._sphere_tms(reshape(x, 1, 3), cpos, c8.mom, 1e6)[1, :]
+function btms(x)
+    b = zeros(3)
+    for k in axes(cpos, 1)
+        a = x .- cpos[k, :]
+        mk = c8.mom[k, :]
+        b .+= 1e-7 .* (3 .* sum(mk .* a) .* a ./ sum(abs2, a)^2.5 .- mk ./ sum(abs2, a)^1.5)
+    end
+    return b
+end
+for x in ([0.01, 0.02, 0.06], [-0.03, 0.01, 0.07])
+    e0 = etms(x)
+    @test abs(sum(e0 .* x)) / (sqrt(sum(abs2, x)) * sqrt(sum(abs2, e0))) < 1e-10
+    J = hcat([(etms(x .+ 1e-6 .* (1:3 .== j)) .- etms(x .- 1e-6 .* (1:3 .== j))) ./ 2e-6 for j = 1:3]...)
+    @test [J[3, 2] - J[2, 3], J[1, 3] - J[3, 1], J[2, 1] - J[1, 2]] ≈ -1e6 .* btms(x) rtol = 1e-6
+    @test abs(J[1, 1] + J[2, 2] + J[3, 3]) < 1e-6 * sqrt(sum(abs2, J))
+end
+@test all(==(0), etms([0.0, 0.0, 0.0]))
+# montage: field at the surface of the brain strongest under the coil; under the coil the field
+# points away from the handle; independent of the conductivities; linear in dI/dt
+mt = nibs_montage(; type = :tms, label = "C3", ydir = "CP5", didt = 100)
+rt = nibs_model(mt; depth = 12, plot = true)
+@test isnothing(rt.potential) && rt.fig isa GLMakie.Figure
+@test 100 < maximum(rt.field_magnitude) < 400 && maximum(abs, rt.field_radial) < 1e-9
+@test rt.labels[argmax(rt.field_magnitude)] == "C3"
+uc = Vector(rt.locs[findfirst(==("C3"), rt.labels), [:loc_x, :loc_y, :loc_z]])
+uh = Vector(rt.locs[findfirst(==("CP5"), rt.labels), [:loc_x, :loc_y, :loc_z]])
+uc ./= sqrt(sum(abs2, uc))
+uh = uh ./ sqrt(sum(abs2, uh)) .- sum(uh .* uc) / sqrt(sum(abs2, uh)) .* uc
+pt_tms = nibs_model(mt; points = reshape(70 .* uc, 1, 3)).points
+@test isnothing(pt_tms.potential) && pt_tms.shell == [1]
+@test sum(pt_tms.field[1, :] .* uh) / (pt_tms.field_magnitude[1] * sqrt(sum(abs2, uh))) ≈ -1 atol = 1e-6
+@test nibs_model(mt; points = reshape(70 .* uc, 1, 3), conductivity = fill(0.3, 4)).points.field ≈ pt_tms.field
+mt2 = nibs_montage(; type = :tms, label = "C3", ydir = "CP5", didt = 50)
+@test nibs_model(mt2; depth = 12).field ≈ rt.field ./ 2
+# dI/dt from the intensity (% MSO) and the coil
+mt3 = nibs_montage(; type = :tms, label = "C3", ydir = "CP5", didt = NaN, intensity = 50)
+@test nibs_model(mt3; depth = 12, coil = nibs_coil(:fig8; didt_max = 100)).field ≈ rt.field ./ 2
+@test_throws ArgumentError nibs_model(mt3)
+# default handle direction: backwards
+@test nibs_model(nibs_montage(; type = :tms, label = "Cz")).field_magnitude isa Vector{Float64}
+@test_throws ArgumentError nibs_model(mt; quantity = :potential)
+@test_throws ArgumentError nibs_model(mt; quantity = :radial)
+@test_throws ArgumentError nibs_model(mt; model = :planar)
+@test_throws ArgumentError nibs_model(nibs_montage(; type = :tms, label = ["C3", "C4"]))
+@test_throws ArgumentError nibs_model(nibs_montage(; type = :tms, label = "C3", ydir = "C3"))
 # invalid head models
 @test_throws ArgumentError nibs_model(m; model = :fem)
 @test_throws ArgumentError nibs_model(m; radii = [80, 92], conductivity = [0.3])
