@@ -106,7 +106,7 @@ Decompose selected channels of a NEURO object into Independent Components (ICs).
 Methods:
 
 - `:fastica` (default): FastICA (MultivariateStats), neg-entropy approximation with the nonlinearity `f`
-- `:amica`: AMICA (Adaptive Mixture ICA): the AMICA program installed by the user (e.g. `amica15ub`, from the AMICA plugin of EEGLAB or https://github.com/sccn/amica) is run on the signal (written to a temporary file, with the default parameters of `runamica15()` of EEGLAB) and its output is read (see `import_amica()`); the components of model 1 are returned
+- `:amica`: AMICA (Adaptive Mixture ICA): the AMICA program installed by the user (e.g. `amica`, from the AMICA plugin of EEGLAB or https://github.com/sccn/amica) is run on the signal (written to a temporary file, with the default parameters of `runamica15()` of EEGLAB) and its output is read (see `import_amica()`); the components of model 1 are returned
 - `:infomax`: extended Infomax (as `runica()` of EEGLAB, the default of EEGLAB and the decomposition ICLabel was trained on): natural-gradient learning on random blocks of samples after PCA reduction (if `n` < number of channels) and sphering; with `extended = true`, components with sub-Gaussian (e.g. line noise) and super-Gaussian (e.g. eye blinks) distributions are separated; `extended = false`: logistic Infomax (super-Gaussian sources only)
 
 # Arguments
@@ -120,7 +120,7 @@ Methods:
 - `f::Symbol=:tanh`: nonlinear function for neg-entropy approximation (`:tanh` or `:gaus`) (`:fastica`)
 - `extended::Bool=true`: extended Infomax (sub- and super-Gaussian sources) (`:infomax`)
 - `rng::Int64=42`: seed for the random initialization (`:fastica`) or the random order of the samples (`:infomax`)
-- `amica::String="amica15ub"`: AMICA program: name in the `PATH` or path (`:amica`)
+- `amica::String="amica"`: AMICA program: name in the `PATH` or path (`:amica`)
 - `amica_models::Int64=1`: number of ICA models (`:amica`)
 - `amica_threads::Int64=Sys.CPU_THREADS`: number of threads (`:amica`)
 - `amica_outdir::Union{Nothing, String}=nothing`: folder for the AMICA output, kept (e.g. for `import_amica()` of other models); default: a temporary folder, deleted (`:amica`)
@@ -148,7 +148,7 @@ function ica_decompose(
     f::Symbol = :tanh,
     extended::Bool = true,
     rng::Int64 = 42,
-    amica::String = "amica15ub",
+    amica::String = "amica",
     amica_models::Int64 = 1,
     amica_threads::Int64 = Sys.CPU_THREADS,
     amica_outdir::Union{Nothing, String} = nothing,

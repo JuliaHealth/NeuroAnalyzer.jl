@@ -1,5 +1,5 @@
 # AMICA (method = :amica of ica_decompose()): the AMICA program installed by the user (e.g.
-# amica15ub) is run on the signal, as runamica15() of EEGLAB, and its output is read
+# amica) is run on the signal, as runamica15() of EEGLAB, and its output is read
 # (_amica_unmix(), see import_amica())
 #
 # Palmer JA, Kreutz-Delgado K, Makeig S. AMICA: An Adaptive Mixture of Independent Component
@@ -18,7 +18,7 @@ The signal is written to a temporary binary file (Float32, frame by frame), the 
 - `s::AbstractMatrix`: input signal, shape `(channels, samples)`
 - `n::Int64`: number of independent components (AMICA `pcakeep`)
 - `iter::Int64=2000`: maximum number of iterations (AMICA `max_iter`)
-- `amica::String="amica15ub"`: AMICA program (name in the `PATH` or path)
+- `amica::String="amica"`: AMICA program (name in the `PATH` or path)
 - `models::Int64=1`: number of ICA models (AMICA `num_models`); the components of model 1 are returned
 - `threads::Int64=Sys.CPU_THREADS`: number of threads (AMICA `max_threads`)
 - `outdir::Union{Nothing, String}=nothing`: folder for the AMICA output (kept, e.g. for `import_amica()` of other models); default: a temporary folder (deleted)
@@ -34,7 +34,7 @@ function _ica_amica(
     s::AbstractMatrix;
     n::Int64,
     iter::Int64 = 2000,
-    amica::String = "amica15ub",
+    amica::String = "amica",
     models::Int64 = 1,
     threads::Int64 = Sys.CPU_THREADS,
     outdir::Union{Nothing, String} = nothing,
@@ -52,7 +52,7 @@ function _ica_amica(
     bin = isfile(amica) ? abspath(amica) : Sys.which(amica)
     isnothing(bin) && throw(
         ArgumentError(
-            "AMICA program $amica not found: install AMICA (e.g. amica15ub, from the AMICA plugin of EEGLAB or https://github.com/sccn/amica) and give its path with amica = \"…\".",
+            "AMICA program $amica not found: install AMICA (e.g. amica, from the AMICA plugin of EEGLAB or https://github.com/sccn/amica) and give its path with amica = \"…\".",
         ),
     )
 
