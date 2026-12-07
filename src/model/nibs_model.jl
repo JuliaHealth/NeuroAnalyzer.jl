@@ -24,46 +24,43 @@ function _legendre_all(x::AbstractVector{<:Real}, n::Int64)::Matrix{Float64}
 end
 
 """
-    _sphere_injection(radii, σ, nmax, ρ)
+    _sphere_coefs(radii, σ, nmax)
 
-Potential of a unit current (1 A) injected at a point of the outer surface of a concentric multi-shell sphere (Rush & Driscoll 1968): `c[n]` (V/A) is the coefficient of the Legendre term of degree `n` (`n = 1 … nmax`; the term `n = 0` cancels for currents summing to 0) at the radius `ρ` (fraction of the outer radius): `V(ρ, γ) = Σ c[n] Pₙ(cos γ)`, `γ`: angle from the injection point; `d[n]` (V/m/A): coefficient of the radial derivative `∂V/∂r = Σ d[n] Pₙ(cos γ)` (on a boundary of two shells: in the inner shell). In each shell the potential of degree `n` is `Aₙ rⁿ + Bₙ r⁻⁽ⁿ⁺¹⁾` (`B = 0` in the innermost shell); the potential and the normal current are continuous at the boundaries; the normal current density at the outer surface is that of the injected current.
+Coefficients of the potential of a unit current (1 A) injected at a point of the outer surface of a concentric multi-shell sphere (Rush & Driscoll 1968). In shell `k` the Legendre term of degree `n` of the potential is `(Aₙₖ rⁿ + Bₙₖ r⁻⁽ⁿ⁺¹⁾) Pₙ(cos γ)` (`r`: radius as a fraction of the outer radius, `γ`: angle from the injection point; `B = 0` in the innermost shell); the potential and the normal current are continuous at the boundaries, the normal current density at the outer surface is that of the injected current (term `n = 0`: cancels for currents summing to 0). The coefficients are returned as the values of the terms at the boundaries of the shells (finite in `Float64` for large `n`): `a[n, k] = Aₙₖ rₖⁿ` (outer boundary) and `b[n, k] = Bₙₖ rₖ₋₁⁻⁽ⁿ⁺¹⁾` (inner boundary), in V/A.
 
 # Arguments
 
 - `radii::AbstractVector{<:Real}`: outer radii of the shells in m, innermost first
 - `σ::AbstractVector{<:Real}`: conductivities of the shells in S/m, innermost first
 - `nmax::Int64`: highest degree
-- `ρ::Real`: radius (fraction of the outer radius, `(0, 1]`)
 
 # Returns
 
 Named tuple:
 
-- `c::Vector{Float64}`: potential
-- `d::Vector{Float64}`: radial derivative of the potential
+- `a::Matrix{Float64}`: coefficients of `rⁿ`, degrees × shells
+- `b::Matrix{Float64}`: coefficients of `r⁻⁽ⁿ⁺¹⁾`, degrees × shells (column 1: 0)
+- `r::Vector{Float64}`: radii of the shells (fraction of the outer radius)
+- `R::Float64`: outer radius in m
 """
-function _sphere_injection(
+function _sphere_coefs(
     radii::AbstractVector{<:Real},
     σ::AbstractVector{<:Real},
     nmax::Int64,
-    ρ::Real,
-)::@NamedTuple{c::Vector{Float64}, d::Vector{Float64}}
+)::@NamedTuple{a::Matrix{Float64}, b::Matrix{Float64}, r::Vector{Float64}, R::Float64}
     N = length(radii)
     R = big(radii[end])
     # high precision: rⁿ and r⁻⁽ⁿ⁺¹⁾ span many orders of magnitude for large n
     r = big.(radii) ./ R
     s = big.(σ)
-    p = big(ρ)
-    # shell of the radius ρ
-    sh = something(findfirst(x -> p <= x, r), N)
-    c = zeros(nmax)
-    d = zeros(nmax)
+    a = zeros(nmax, N)
+    b = zeros(nmax, N)
+    iA(k) = k == 1 ? 1 : 2k - 2
+    iB(k) = 2k - 1
     for n = 1:nmax
         # unknowns: A₁, A₂, B₂, …, A_N, B_N
         M = zeros(BigFloat, 2N - 1, 2N - 1)
         rhs = zeros(BigFloat, 2N - 1)
-        iA(k) = k == 1 ? 1 : 2k - 2
-        iB(k) = 2k - 1
         row = 0
         for k = 1:(N - 1)
             x = r[k]
@@ -86,30 +83,106 @@ function _sphere_injection(
         N == 1 || (M[row, iB(N)] = -s[N] * (n + 1))
         rhs[row] = 1
         x = M \ rhs
-        v = x[iA(sh)] * p^n + (sh == 1 ? big(0) : x[iB(sh)] * p^(-(n + 1)))
-        dv = x[iA(sh)] * n * p^(n - 1) - (sh == 1 ? big(0) : x[iB(sh)] * (n + 1) * p^(-(n + 2)))
         # current density of the Legendre term of degree n of a point current I at the
         # surface: I (2n + 1) / (4π R²); σ ∂V/∂r = σ / R ∂V/∂ρ
-        c[n] = Float64((2n + 1) / (4 * big(π) * R) * v)
-        d[n] = Float64((2n + 1) / (4 * big(π) * R^2) * dv)
+        K = (2n + 1) / (4 * big(π) * R)
+        for k = 1:N
+            a[n, k] = Float64(K * x[iA(k)] * r[k]^n)
+            k == 1 || (b[n, k] = Float64(K * x[iB(k)] * r[k - 1]^(-(n + 1))))
+        end
     end
-    return (c = c, d = d)
+    return (a = a, b = b, r = Float64.(r), R = Float64(radii[end]))
+end
+
+# shell of the radius ρ (fraction of the outer radius; r: radii of the shells, fractions of the
+# outer radius): on a boundary of two shells (to rounding errors, e.g. points placed at a radius
+# of a shell): the inner shell
+_sphere_shell(r::AbstractVector{<:Real}, ρ::Real)::Int64 =
+    something(findfirst(x -> ρ <= x + 1e-12, r), length(r))
+
+"""
+    _sphere_radial(co, ρ)
+
+Legendre coefficients of the potential of a unit current injected at the surface of a concentric multi-shell sphere (`_sphere_coefs()`) at the radius `ρ` (fraction of the outer radius; on a boundary of two shells: in the inner shell): `V(ρ, γ) = Σ c[n] Pₙ(cos γ)`, `∂V/∂r = Σ d[n] Pₙ(cos γ)`, `V / r = Σ h[n] Pₙ(cos γ)` (for the tangential component of the field; finite at the center).
+
+# Arguments
+
+- `co::NamedTuple`: coefficients (`_sphere_coefs()`)
+- `ρ::Real`: radius (fraction of the outer radius, `[0, 1]`)
+
+# Returns
+
+Named tuple:
+
+- `c::Vector{Float64}`: potential (V/A)
+- `d::Vector{Float64}`: radial derivative of the potential (V/m/A)
+- `h::Vector{Float64}`: potential divided by the radius (V/m/A)
+"""
+function _sphere_radial(
+    co::NamedTuple,
+    ρ::Real,
+)::@NamedTuple{c::Vector{Float64}, d::Vector{Float64}, h::Vector{Float64}}
+    nmax, N = size(co.a)
+    k = _sphere_shell(co.r, ρ)
+    rk = co.r[k]
+    rk1 = k == 1 ? 0.0 : co.r[k - 1]
+    c = zeros(nmax)
+    d = zeros(nmax)
+    h = zeros(nmax)
+    for n = 1:nmax
+        # terms divided by ρ: A: a (ρ / rₖ)ⁿ⁻¹ / rₖ, B: b (rₖ₋₁ / ρ)ⁿ⁺¹ / ρ
+        tA = co.a[n, k] * (ρ / rk)^(n - 1) / rk
+        tB = k == 1 ? 0.0 : co.b[n, k] * (rk1 / ρ)^(n + 1) / ρ
+        c[n] = ρ * (tA + tB)
+        d[n] = (n * tA - (n + 1) * tB) / co.R
+        h[n] = (tA + tB) / co.R
+    end
+    return (c = c, d = d, h = h)
+end
+
+"""
+    _sphere_injection(radii, σ, nmax, ρ)
+
+Potential of a unit current (1 A) injected at a point of the outer surface of a concentric multi-shell sphere (Rush & Driscoll 1968): `c[n]` (V/A) is the coefficient of the Legendre term of degree `n` (`n = 1 … nmax`; the term `n = 0` cancels for currents summing to 0) at the radius `ρ` (fraction of the outer radius): `V(ρ, γ) = Σ c[n] Pₙ(cos γ)`, `γ`: angle from the injection point; `d[n]` (V/m/A): coefficient of the radial derivative `∂V/∂r = Σ d[n] Pₙ(cos γ)` (on a boundary of two shells: in the inner shell). See `_sphere_coefs()`.
+
+# Arguments
+
+- `radii::AbstractVector{<:Real}`: outer radii of the shells in m, innermost first
+- `σ::AbstractVector{<:Real}`: conductivities of the shells in S/m, innermost first
+- `nmax::Int64`: highest degree
+- `ρ::Real`: radius (fraction of the outer radius, `[0, 1]`)
+
+# Returns
+
+Named tuple:
+
+- `c::Vector{Float64}`: potential
+- `d::Vector{Float64}`: radial derivative of the potential
+"""
+function _sphere_injection(
+    radii::AbstractVector{<:Real},
+    σ::AbstractVector{<:Real},
+    nmax::Int64,
+    ρ::Real,
+)::@NamedTuple{c::Vector{Float64}, d::Vector{Float64}}
+    s = _sphere_radial(_sphere_coefs(radii, σ, nmax), ρ)
+    return (c = s.c, d = s.d)
 end
 
 """
     _sphere_tes(u, ue, current, a, radii, σ, ρ, nmax)
 
-Potential and electric field of TES electrodes on a concentric multi-shell sphere at points at the radius `ρ` (fraction of the outer radius): each electrode is a disk (Legendre coefficients of a uniform disk); the field is `E = −∇V`: radial component from the radial derivative of the series, tangential component from `∂Pₙ(cos γ)/∂γ` (direction away from the electrode: `(cos γ u − uₑ) / sin γ`; `P′ₙ₊₁ = P′ₙ₋₁ + (2n + 1) Pₙ`).
+Potential and electric field of TES electrodes on a concentric multi-shell sphere at points at the radii `ρ` (fraction of the outer radius): each electrode is a disk (Legendre coefficients of a uniform disk); the field is `E = −∇V`: radial component from the radial derivative of the series, tangential component from `∂Pₙ(cos γ)/∂γ` (direction away from the electrode: `(cos γ u − uₑ) / sin γ`; `P′ₙ₊₁ = P′ₙ₋₁ + (2n + 1) Pₙ`).
 
 # Arguments
 
-- `u::AbstractMatrix{<:Real}`: points: unit vectors (rows)
+- `u::AbstractMatrix{<:Real}`: points: unit vectors (rows; at the center: any unit vector)
 - `ue::AbstractMatrix{<:Real}`: electrodes: unit vectors (rows)
 - `current::AbstractVector{<:Real}`: currents of the electrodes in A
 - `a::AbstractVector{<:Real}`: angular radii of the electrodes (rad)
 - `radii::AbstractVector{<:Real}`: outer radii of the shells in m, innermost first
 - `σ::AbstractVector{<:Real}`: conductivities of the shells in S/m, innermost first
-- `ρ::Real`: radius of the points (fraction of the outer radius)
+- `ρ::Union{Real, AbstractVector{<:Real}}`: radius of the points (fraction of the outer radius), one for all points or one per point
 - `nmax::Int64`: highest degree
 
 # Returns
@@ -126,33 +199,53 @@ function _sphere_tes(
     a::AbstractVector{<:Real},
     radii::AbstractVector{<:Real},
     σ::AbstractVector{<:Real},
-    ρ::Real,
+    ρ::Union{Real, AbstractVector{<:Real}},
     nmax::Int64,
 )::@NamedTuple{v::Vector{Float64}, e::Matrix{Float64}}
-    cd = _sphere_injection(radii, σ, nmax, ρ)
-    r = ρ * radii[end]
     np = size(u, 1)
-    v = zeros(np)
-    e = zeros(np, 3)
+    ρv = ρ isa Real ? fill(Float64(ρ), np) : Float64.(ρ)
+    length(ρv) == np || throw(ArgumentError("Length of ρ must be equal to the number of points."))
+    # radial coefficients of each point (computed once per radius)
+    co = _sphere_coefs(radii, σ, nmax)
+    ρu = unique(ρv)
+    rad = [_sphere_radial(co, x) for x in ρu]
+    ri = indexin(ρv, ρu)
+    # Legendre coefficients of uniform disks: (Pₙ₋₁(cos α) − Pₙ₊₁(cos α)) / ((2n + 1)(1 − cos α))
+    f = Vector{Vector{Float64}}(undef, size(ue, 1))
     for k in axes(ue, 1)
         ca = cos(a[k])
         Pa = _legendre_all([ca], nmax + 1)
-        # Legendre coefficients of a uniform disk: (Pₙ₋₁(cos α) − Pₙ₊₁(cos α)) / ((2n + 1)(1 − cos α))
-        f = [(Pa[n, 1] - Pa[n + 2, 1]) / ((2n + 1) * (1 - ca)) for n = 1:nmax]
-        x = clamp.(u * ue[k, :], -1, 1)
-        P = _legendre_all(x, nmax)
-        # derivatives P′ₙ(x)
-        dP = zeros(nmax + 1, np)
-        nmax >= 1 && (dP[2, :] .= 1)
-        for n = 1:(nmax - 1)
-            @. dP[n + 2, :] = dP[n, :] + (2n + 1) * P[n + 1, :]
+        f[k] = [(Pa[n, 1] - Pa[n + 2, 1]) / ((2n + 1) * (1 - ca)) for n = 1:nmax]
+    end
+    v = zeros(np)
+    e = zeros(np, 3)
+    Threads.@threads for i = 1:np
+        c, d, h = rad[ri[i]].c, rad[ri[i]].d, rad[ri[i]].h
+        u1, u2, u3 = u[i, 1], u[i, 2], u[i, 3]
+        for k in axes(ue, 1)
+            fk = f[k]
+            x = clamp(u1 * ue[k, 1] + u2 * ue[k, 2] + u3 * ue[k, 3], -1, 1)
+            # Legendre series: potential, radial derivative and the tangential part
+            # (E_γ t̂ = (1 / r) Σ cₙ fₙ P′ₙ(x) (x u − uₑ)); P′ₙ₊₁ = P′ₙ₋₁ + (2n + 1) Pₙ
+            Pm, P = 1.0, x
+            dPm, dP = 0.0, 1.0
+            vk = 0.0
+            dr = 0.0
+            g = 0.0
+            for n = 1:nmax
+                w = fk[n]
+                vk += c[n] * w * P
+                dr += d[n] * w * P
+                g += h[n] * w * dP
+                Pm, P = P, ((2n + 1) * x * P - n * Pm) / (n + 1)
+                dPm, dP = dP, dPm + (2n + 1) * Pm
+            end
+            ik = current[k]
+            v[i] += ik * vk
+            e[i, 1] += ik * (-dr * u1 + g * (x * u1 - ue[k, 1]))
+            e[i, 2] += ik * (-dr * u2 + g * (x * u2 - ue[k, 2]))
+            e[i, 3] += ik * (-dr * u3 + g * (x * u3 - ue[k, 3]))
         end
-        vk = vec(sum((cd.c .* f) .* P[2:end, :]; dims = 1))
-        dr = vec(sum((cd.d .* f) .* P[2:end, :]; dims = 1))
-        # tangential: E_γ t̂ = (1 / r) Σ cₙ fₙ P′ₙ(x) (x u − uₑ)
-        g = vec(sum((cd.c .* f) .* dP[2:end, :]; dims = 1)) ./ r
-        v .+= current[k] .* vk
-        e .+= current[k] .* (-dr .* u .+ g .* (x .* u .- ue[k, :]'))
     end
     return (v = v, e = e)
 end
@@ -166,7 +259,7 @@ The potential is computed at the standard 61 positions of the 10-10 system (and 
 
 Models:
 
-- `:sphere` (default): concentric multi-shell sphere (default: brain, CSF, skull and scalp, radii 80, 82, 87 and 92 mm, conductivities of SimNIBS: 0.275, 1.654, 0.01 and 0.465 S/m); analytical solution of the potential of currents injected at the surface (Legendre series, Rush & Driscoll 1968); each electrode is a disk of the area of the electrode (`width` × `height` of the montage; electrodes without a size: 10 mm diameter), so that the potential under the electrodes is finite; the potential and the electric field (`E = −∇V`: radial component from the series, tangential components from the derivatives of the Legendre polynomials) are computed on the scalp (`depth = 0`) or at a depth below it (e.g. `depth = 12`: the surface of the brain of the default model; on a boundary of two shells: in the inner shell, e.g. in the brain); potentials in V, field in V/m
+- `:sphere` (default): concentric multi-shell sphere (default: brain, CSF, skull and scalp, radii 80, 82, 87 and 92 mm, conductivities of SimNIBS: 0.275, 1.654, 0.01 and 0.465 S/m); analytical solution of the potential of currents injected at the surface (Legendre series, Rush & Driscoll 1968); each electrode is a disk of the area of the electrode (`width` × `height` of the montage; electrodes without a size: 10 mm diameter), so that the potential under the electrodes is finite; the potential and the electric field (`E = −∇V`: radial component from the series, tangential components from the derivatives of the Legendre polynomials) are computed on the scalp (`depth = 0`) or at a depth below it (e.g. `depth = 12`: the surface of the brain of the default model; on a boundary of two shells: in the inner shell, e.g. in the brain); potentials in V, field in V/m; the potential and the field inside the head (e.g. in the brain) are computed at the points `points` (the same solution at any radius)
 - `:planar`: planar point-source model: superposition of the contributions of the electrodes, `I / (r + 1)` (`I`: current in mA, `r`: distance from the electrode in the plane of the map); arbitrary units, electrode sizes and the head model not used
 
 # Arguments
@@ -177,6 +270,7 @@ Models:
 - `conductivity::AbstractVector{<:Real}=[0.275, 1.654, 0.01, 0.465]`: conductivities of the shells in S/m, innermost first (`:sphere`)
 - `depth::Real=0`: depth below the scalp in mm at which the potential is computed (`:sphere`)
 - `nmax::Int64=300`: highest degree of the Legendre series (`:sphere`)
+- `points::Union{Nothing, AbstractMatrix{<:Real}}=nothing`: points inside the head (e.g. in the brain: closer than `radii[1]` to the center) at which the potential and the electric field are computed (`:sphere`): points × 3 in mm, origin at the center of the sphere (x: right, y: anterior, z: superior; e.g. `[0 0 40]`: 40 mm above the center, below Cz)
 - `plot::Bool=false`: if `true`, plot a topographical map
 - `quantity::Symbol=:potential`: quantity of the map: `:potential`, `:field` (magnitude of the electric field) or `:radial` (radial component of the field, positive: outwards) (`:field` and `:radial`: `:sphere`)
 
@@ -189,6 +283,7 @@ Named tuple:
 - `field::Union{Nothing, Matrix{Float64}}`: electric field (V/m), positions × 3 (x: right, y: anterior, z: superior) (`:sphere`)
 - `field_magnitude::Union{Nothing, Vector{Float64}}`: magnitude of the electric field (V/m) (`:sphere`)
 - `field_radial::Union{Nothing, Vector{Float64}}`: radial component of the electric field (V/m, positive: outwards, i.e. current leaving the brain) (`:sphere`)
+- `points::Union{Nothing, NamedTuple}`: potential and electric field at the points `points` (`points` given): `potential::Vector{Float64}` (V), `field::Matrix{Float64}` (V/m, points × 3), `field_magnitude::Vector{Float64}` (V/m), `field_radial::Vector{Float64}` (V/m, positive: outwards), `shell::Vector{Int64}` (shell of the point, 1: innermost, e.g. the brain; on a boundary of two shells: the inner shell)
 - `locs::DataFrame`: positions (unit sphere; polar coordinates of the map)
 - `fig::Union{Nothing, GLMakie.Figure}`: topographical map (`plot = true`)
 
@@ -203,6 +298,7 @@ function nibs_model(
     conductivity::AbstractVector{<:Real} = [0.275, 1.654, 0.01, 0.465],
     depth::Real = 0,
     nmax::Int64 = 300,
+    points::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     plot::Bool = false,
     quantity::Symbol = :potential,
 )::NamedTuple
@@ -219,6 +315,13 @@ function nibs_model(
         all(>(0), conductivity) || throw(ArgumentError("conductivity must be > 0."))
         0 <= depth < radii[end] || throw(ArgumentError("depth must be in [0, $(radii[end])) mm."))
         nmax >= 10 || throw(ArgumentError("nmax must be ≥ 10."))
+    end
+    if !isnothing(points)
+        model === :sphere || throw(ArgumentError("points requires model = :sphere."))
+        size(points, 2) == 3 || throw(ArgumentError("points must have 3 columns (x, y, z)."))
+        all(isfinite, points) || throw(ArgumentError("points must be finite."))
+        all(<=(radii[end]), sqrt.(sum(abs2, points; dims = 2))) ||
+            throw(ArgumentError("points must be inside the head (≤ $(radii[end]) mm from the center)."))
     end
     el = m.elements
 
@@ -277,6 +380,25 @@ function nibs_model(
         field = sol.e
         field_magnitude = vec(sqrt.(sum(abs2, field; dims = 2)))
         field_radial = vec(sum(field .* u; dims = 2))
+        # potential and field at the points inside the head
+        if !isnothing(points)
+            pm = Matrix{Float64}(points)
+            pr = vec(sqrt.(sum(abs2, pm; dims = 2)))
+            # unit vectors (at the center: any direction)
+            pu = pm ./ pr
+            pu[pr .== 0, :] .= [0.0 0.0 1.0]
+            ps = _sphere_tes(
+                pu, u[el_ch, :], el.current ./ 1000, a, Float64.(radii) ./ 1000,
+                Float64.(conductivity), pr ./ radii[end], nmax,
+            )
+            pts = (
+                potential = ps.v,
+                field = ps.e,
+                field_magnitude = vec(sqrt.(sum(abs2, ps.e; dims = 2))),
+                field_radial = vec(sum(ps.e .* pu; dims = 2)),
+                shell = [_sphere_shell(radii ./ radii[end], x / radii[end]) for x in pr],
+            )
+        end
     else
         # positions in the plane of the map (azimuthal equidistant projection of locs_generate():
         # head circle, radius 1: Fpz, T7, Oz; electrodes below it, e.g. TP10, outside it)
@@ -294,6 +416,8 @@ function nibs_model(
         field_magnitude = nothing
         field_radial = nothing
     end
+
+    isnothing(points) && (pts = nothing)
 
     fig = nothing
     if plot
@@ -321,6 +445,7 @@ function nibs_model(
         field = field,
         field_magnitude = field_magnitude,
         field_radial = field_radial,
+        points = pts,
         locs = locs,
         fig = fig,
     )

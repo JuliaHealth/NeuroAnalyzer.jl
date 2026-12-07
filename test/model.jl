@@ -57,6 +57,34 @@ b = nibs_model(m; depth = 12, plot = true)
 @test 0.1 < maximum(b.field_magnitude) < 2 && all(abs.(b.field_radial) .<= b.field_magnitude .+ 1e-12)
 @test nibs_model(m; depth = 12, plot = true, quantity = :field).fig isa GLMakie.Figure
 @test nibs_model(m; depth = 12, plot = true, quantity = :radial).fig isa GLMakie.Figure
+# field in the head at 3-D points: the same as the map at the cap positions on the surface of the
+# brain; −∇V (finite differences) in the brain and in the skull; finite at the center
+pb = Matrix(b.locs[:, [:loc_x, :loc_y, :loc_z]])
+pb = 80 .* pb ./ sqrt.(sum(abs2, pb; dims = 2))
+rb = nibs_model(m; points = pb).points
+@test rb.potential ≈ b.potential && rb.field ≈ b.field && rb.field_radial ≈ b.field_radial
+@test all(==(1), rb.shell) && isnothing(r.points)
+pt(x) = nibs_model(m; points = reshape(x, 1, 3)).points
+for x0 in ([10.0, 30, 40], [0.0, 60, 58])
+    e0 = pt(x0).field[1, :]
+    g0 = [-(pt(x0 .+ 1e-3 .* (1:3 .== i)).potential[1] - pt(x0 .- 1e-3 .* (1:3 .== i)).potential[1]) / 2e-6 for i = 1:3]
+    @test g0 ≈ e0 rtol = 1e-6
+end
+@test pt([10.0, 30, 40]).shell == [1] && pt([0.0, 60, 58]).shell == [3]
+pc = nibs_model(m; points = [0 0 0; 0 0 1e-6]).points
+@test all(isfinite, pc.field)
+@test pc.field[1, :] ≈ pc.field[2, :] rtol = 1e-6
+# reciprocity: field of point electrodes (small disks) = I (L_B − L_A), L: lead field of a dipole
+# in the 4-shell sphere (_leadfield(), _shell_factors())
+g4 = NeuroAnalyzer._shell_factors(radii, cnd, 400)
+for x in ([0.01, 0.03, 0.04], [-0.02, 0.05, 0.04])
+    ep = NeuroAnalyzer._sphere_tes(reshape(nrm(x), 1, 3), ue, [1.0, -1.0], [1e-4, 1e-4], radii, cnd, sqrt(sum(abs2, x)) / R, 400).e[1, :]
+    L = NeuroAnalyzer._leadfield(x, ue, R, cnd[1]; nmax = 400, g = g4)
+    @test ep ≈ L[2, :] .- L[1, :] rtol = 1e-6
+end
+@test_throws ArgumentError nibs_model(m; points = [0 0 93])
+@test_throws ArgumentError nibs_model(m; points = [0 0])
+@test_throws ArgumentError nibs_model(m; model = :planar, points = [0 0 40])
 # more current, more potential (linear)
 @test nibs_model(nibs_montage(; anode = "F3", cathode = "Fp2", current = 4, width = 50, height = 70)).potential ≈ 2 .* r.potential
 # planar point-source model (arbitrary units)
