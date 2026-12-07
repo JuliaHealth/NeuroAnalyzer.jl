@@ -753,6 +753,12 @@ p = plot_coherence(abs.(coh[:, :, 1]), f; ci95 = true)
 m = rand(nchannels(e10), epoch_len(e10))
 p = plot_heatmap(m; x = e10.epoch_time, y = 1:nchannels(e10))
 @test p isa GLMakie.Figure
+# equal units on both axes: data aspect ratio of the axis
+s = -80:80
+p = plot_heatmap([hypot(i, j) <= 80 ? hypot(i, j) : NaN for j in s, i in s]; x = s, y = s, aspect = :equal)
+@test p isa GLMakie.Figure && p.content[1].aspect[] isa GLMakie.DataAspect
+@test plot_heatmap(m; x = e10.epoch_time, y = 1:nchannels(e10)).content[1].aspect[] === nothing
+@test_throws ArgumentError plot_heatmap(m; x = e10.epoch_time, y = 1:nchannels(e10), aspect = :square)
 
 @info "Test: plot_connectivity_circle()"
 l = get_channel(eeg; type = "eeg")
