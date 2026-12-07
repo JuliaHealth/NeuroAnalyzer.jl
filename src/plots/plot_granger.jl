@@ -17,6 +17,7 @@ Plot Granger causality returned by `granger()` (matrix: rows = source, columns =
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency limits (`granger_spectral()` only); if `nothing`, 0 to Nyquist
 - `title::String="Granger causality"`: plot title
 - `cb_title::String="GC"`: colorbar title (`granger()` only)
+- `cmap::Symbol=:viridis`: color map (`granger()` only)
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
@@ -32,6 +33,7 @@ function plot_granger(
     flim::Union{Nothing, Tuple{Real, Real}} = nothing,
     title::String = "Granger causality",
     cb_title::String = "GC",
+    cmap::Symbol = :viridis,
     mono::Bool = false,
 )::GLMakie.Figure
     # validate
@@ -48,7 +50,7 @@ function plot_granger(
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
 
     if ndims(g.gc) == 2
-        return _plot_granger_matrix(g, labels, alpha, sig, values, title, cb_title, mono)
+        return _plot_granger_matrix(g, labels, alpha, sig, values, title, cb_title, cmap, mono)
     elseif ndims(g.gc) == 3 && hasproperty(g, :frq)
         isnothing(flim) && (flim = (0, g.frq[end]))
         _check_tuple(flim, extrema(g.frq), "flim")
@@ -66,6 +68,7 @@ function _plot_granger_matrix(
     values::Bool,
     title::String,
     cb_title::String,
+    cmap::Symbol,
     mono::Bool,
 )::GLMakie.Figure
     n = size(g.gc, 1)
@@ -83,7 +86,7 @@ function _plot_granger_matrix(
         nothing
     end
 
-    pal = _palette(:viridis; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # prepare plot
     GLMakie.activate!(; title = "plot_granger()")

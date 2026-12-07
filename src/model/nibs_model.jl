@@ -273,6 +273,7 @@ Models:
 - `points::Union{Nothing, AbstractMatrix{<:Real}}=nothing`: points inside the head (e.g. in the brain: closer than `radii[1]` to the center) at which the potential and the electric field are computed (`:sphere`): points × 3 in mm, origin at the center of the sphere (x: right, y: anterior, z: superior; e.g. `[0 0 40]`: 40 mm above the center, below Cz)
 - `plot::Bool=false`: if `true`, plot a topographical map
 - `quantity::Symbol=:potential`: quantity of the map: `:potential`, `:field` (magnitude of the electric field) or `:radial` (radial component of the field, positive: outwards) (`:field` and `:radial`: `:sphere`)
+- `cmap::Symbol=:bluesreds`: color map of the map (e.g. `:YlOrRd` for `quantity = :field`)
 
 # Returns
 
@@ -301,6 +302,7 @@ function nibs_model(
     points::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     plot::Bool = false,
     quantity::Symbol = :potential,
+    cmap::Symbol = :bluesreds,
 )::NamedTuple
     # validate
     m.type === :tes || throw(ArgumentError("m must be a TES montage."))
@@ -436,7 +438,10 @@ function nibs_model(
         ca = el.label[el.current .< 0]
         ttl = "TES model ($qn$(model === :sphere ? (depth > 0 ? "$depth mm below the scalp" : "scalp") : "planar")): " *
               "$(join(an, ", ")) (+) / $(join(ca, ", ")) (−)"
-        fig = plot_topo(obj; ch = "eeg", tpos = 0, title = ttl, nmethod = :none, cb_title = "[$unit]")
+        fig = plot_topo(
+            obj; ch = "eeg", tpos = 0, title = ttl, nmethod = :none, cb_title = "[$unit]",
+            cmap = cmap,
+        )
     end
 
     return (

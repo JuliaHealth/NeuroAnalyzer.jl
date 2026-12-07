@@ -487,6 +487,7 @@ Plot stacked Event-Related Potentials/Fields.
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
 - `ks::Int64=3`: smoothing kernel size; larger kernel means more smoothing
 - `zl::Bool`: if `true`, draw vertical line at t = 0
+- `cmap::Symbol=:darktest`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
@@ -506,6 +507,7 @@ function plot_erp_stack(
     smooth::Bool = false,
     ks::Int64 = 3,
     zl::Bool = true,
+    cmap::Symbol = :darktest,
     mono::Bool = false,
 )::GLMakie.Figure
     # validate
@@ -525,7 +527,7 @@ function plot_erp_stack(
     end
 
     # select color palette
-    pal = _palette(:darktest; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # apply smoothing if requested
     if smooth
@@ -696,6 +698,7 @@ Plot Event-Related Potential/Field (ERP/ERF) from a NEURO object.
 - `rt::Union{Nothing, Real, AbstractVector}=nothing`: response time (in milliseconds): a single value is drawn as a vertical line (`:normal`, `:gfp`, `:topo`), a vector (one value per epoch) over the stacked epochs (`:stack`); values outside the epoch time range are not plotted
 - `sort_epochs::Bool=false`:: sort epochs by rt vector
 - `zl::Bool`: if `true`, draw vertical line at t = 0
+- `cmap::Union{Nothing, Symbol}=nothing`: color map of the ERP image (`type = :stack`) and of the topographical maps (`tm_topo = true`); `nothing`: `:darktest` and `:bluesreds`
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `gui::Bool=true`: if `true`, keep window open and interactive
 - `ch_locs::Bool=false`: if `true`, draw a head outline with the locations of the plotted channels in the colors of their traces (black for a single channel) next to the plot (only for `type = :normal`)
@@ -729,6 +732,7 @@ function plot_erp(
     rt::Union{Nothing, Real, AbstractVector} = nothing,
     sort_epochs::Bool = false,
     zl::Bool = true,
+    cmap::Union{Nothing, Symbol} = nothing,
     mono::Bool = false,
     ch_locs::Bool = false,
     ch_locs_pos::Symbol = :outside,
@@ -816,6 +820,7 @@ function plot_erp(
                 smooth = smooth,
                 ks = ks,
                 zl = zl,
+                cmap = something(cmap, :darktest),
                 mono = mono,
             )
 
@@ -943,6 +948,7 @@ function plot_erp(
             smooth = smooth,
             ks = ks,
             zl = zl,
+            cmap = something(cmap, :darktest),
             mono = mono,
         )
 
@@ -1097,7 +1103,8 @@ function plot_erp(
     # to the second layout row)
     tm_topo && _erp_topo_row!(
         fig, obj, ch, t, tm isa Int64 ? [tm] : tm;
-        units = units, mono = mono, exclude_bad_channels = exclude_bad_channels,
+        units = units, cmap = something(cmap, :bluesreds), mono = mono,
+        exclude_bad_channels = exclude_bad_channels,
     )
 
     return fig
@@ -1113,6 +1120,7 @@ function _erp_topo_row!(
     t::AbstractVector,
     tm::Vector{Int64};
     units::String,
+    cmap::Symbol,
     mono::Bool,
     exclude_bad_channels::Bool,
 )::Nothing
@@ -1138,7 +1146,7 @@ function _erp_topo_row!(
     v_max = maximum(abs, v[ch_rows, :])
     v_max > 0 || (v_max = 1.0)
     crange = (-v_max, v_max)
-    pal = _palette(:bluesreds; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # map size [px]; the figure is made higher by the row of maps
     w = 110
@@ -1169,6 +1177,7 @@ function _erp_topo_row!(
             ps        = :m,
             nmethod   = :none,
             crange    = crange,
+            cmap      = cmap,
             mono      = mono,
             ch_labels = false,
         )

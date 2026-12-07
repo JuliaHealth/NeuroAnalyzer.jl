@@ -16,6 +16,7 @@ Plot a topographical map of signal values across channel locations.
 - `cb::Bool=true`: if `true`, show colorbar
 - `cb_title::String="[A.U.]"`: colorbar title
 - `title::String=""`: plot title
+- `cmap::Symbol=:bluesreds`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `imethod::Symbol=:tp`: interpolation method:
     - `:sh`: Shepard
@@ -77,6 +78,7 @@ function plot_topo(
     cb::Bool = true,
     cb_title::String = "[A.U.]",
     title::String = "",
+    cmap::Symbol = :bluesreds,
     mono::Bool = false,
     imethod::Symbol = :tp,
     nmethod::Symbol = :minmax,
@@ -113,7 +115,7 @@ function plot_topo(
     end
 
     # set color palette
-    pal = _palette(:bluesreds; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # number of channels
     ch_n = length(ch)
@@ -501,6 +503,7 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 - `sch::Union{Nothing, String, Vector{String}, Regex}=nothing`: significant channels to highlight
 - `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds to plot (for ERP/ERF objects: time relative to the event in the averaged waveform), ignored if `data` is provided; several time points: one map per time point, arranged in `nr` rows and `nc` columns, with one shared colorbar (color range: `crange`, otherwise (−1, 1) for `nmethod = :minmax` or the range of the values at the time points for `nmethod = :none`; with other normalizations each map has its own colorbar)
 - `title::String="default"`: plot title
+- `cmap::Symbol=:bluesreds`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `cb::Bool=true`: if `true`, show colorbar
 - `cb_title::String="[A.U.]"`: colorbar title
@@ -563,6 +566,7 @@ function plot_topo(
     sch::Union{Nothing, String, Vector{String}, Regex} = nothing,
     tpos::Union{Nothing, Real, AbstractVector} = nothing,
     title::String = "default",
+    cmap::Symbol = :bluesreds,
     mono::Bool = false,
     cb::Bool = true,
     cb_title::String = "default",
@@ -622,7 +626,7 @@ function plot_topo(
         figs = [
             plot_topo(
                 obj;
-                ch = ch, sch = sch, tpos = t, title = "default", mono = mono,
+                ch = ch, sch = sch, tpos = t, title = "default", cmap = cmap, mono = mono,
                 cb = cb && !shared, cb_title = cb_title, imethod = imethod, nmethod = nmethod,
                 crange = crange, mask = mask, extrapolate = extrapolate, contours = contours,
                 electrodes = electrodes, ch_labels = ch_labels, ps = ps, head = head,
@@ -637,7 +641,7 @@ function plot_topo(
                 fig[1, 2];
                 ax = [c for c in fig.content if c isa GLMakie.Axis],
                 height = GLMakie.Auto(),
-                colormap = _palette(:bluesreds; mono = mono),
+                colormap = _palette(cmap; mono = mono),
                 limits = crange,
                 label = cb_title == "default" ? "[A.U.]" : cb_title,
                 width = ps === :l ? 20 : 10,
@@ -758,6 +762,7 @@ function plot_topo(
         cb               = cb,
         cb_title         = cb_title,
         title            = title,
+        cmap             = cmap,
         mono             = mono,
         imethod          = imethod,
         nmethod          = nmethod,
@@ -806,6 +811,7 @@ Create a topographical plot of Independent Component Analysis (ICA) components f
 - `nmethod::Symbol=:minmax`: method for normalization, see `normalize()`
 - `crange::Union{Nothing, Tuple{Real, Real}}=nothing`: color range (in the units of the plotted, possibly normalized, values); `nothing`: the range of the values. A fixed range makes several maps comparable (e.g. frames of an animation)
 - `contours::Int64=0`: number of contour levels to plot
+- `cmap::Symbol=:bluesreds`: color map
 - `electrodes::Bools=true`: if `true`, plot electrode locations over topography
 - `ps::Symbol`: plot size:
     - `:l`: large (800×800 px)
@@ -827,6 +833,7 @@ function plot_icatopo(
     nmethod::Symbol = :minmax,
     crange::Union{Nothing, Tuple{Real, Real}} = nothing,
     contours::Int64 = 0,
+    cmap::Symbol = :bluesreds,
     electrodes::Bool = true,
     ps::Symbol = :l,
 )::GLMakie.Figure
@@ -849,6 +856,7 @@ function plot_icatopo(
             nmethod    = nmethod,
             crange     = crange,
             contours   = contours,
+            cmap       = cmap,
             electrodes = electrodes,
             ps         = ps,
             cb         = true,

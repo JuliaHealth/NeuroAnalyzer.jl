@@ -233,6 +233,7 @@ The figure shown in an interactive window responds to the keyboard shortcuts of 
 - `ylabel::String=""`: y-axis label
 - `zlabel::String=""`: y-axis label
 - `title::String=""`: plot title
+- `cmap::Symbol=:darktest`: color map of the surface (`variant = :s`)
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `frq::Symbol=:lin`: frequency scaling (`:lin` for linear, `:log` for logarithmic; Makie 3D axes have no log scale, so log10-transformed frequencies are plotted with ticks labeled in Hz; a 0 Hz lower bound is truncated to the next frequency)
 - `variant::Symbol=:w`: 3D visualization type:
@@ -253,6 +254,7 @@ function plot_psd_3d(
     ylabel::String = "",
     zlabel::String = "",
     title::String = "",
+    cmap::Symbol = :darktest,
     mono::Bool = false,
     frq::Symbol = :lin,
     variant::Symbol = :w,
@@ -266,7 +268,7 @@ function plot_psd_3d(
     _check_tuple(flim, extrema(f), "flim")
 
     # set color palette
-    pal = _palette(:darktest; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # number of channels
     ch_n = size(p, 1)
@@ -315,20 +317,20 @@ function plot_psd_3d(
 
     # plot powers
     if variant === :w
-        cmap = _trace_colors(ch_n; mono = mono)
+        tcolors = _trace_colors(ch_n; mono = mono)
         for idx = 1:ch_n
             GLMakie.lines!(
                 fx,
                 ones(f2 - f1 + 1) .* idx,
                 p[idx, f1:f2];
                 linewidth = 2,
-                color = mono ? :black : cmap[idx],
+                color = mono ? :black : tcolors[idx],
                 colormap = pal,
             )
         end
     elseif variant === :s
         # plot powers
-        cmap = _trace_colors(ch_n; mono = mono)
+        tcolors = _trace_colors(ch_n; mono = mono)
         GLMakie.surface!(fx, eachindex(clabels), p[:, f1:f2]'; colormap = pal)
     end
 
@@ -604,6 +606,7 @@ Plot Power Spectral Density (PSD) using various estimation methods with customiz
 - `ylabel::String="default"`: y-axis label
 - `zlabel::String="default"`: z-axis label for 3-d plots
 - `title::String="default"`: plot title
+- `cmap::Symbol=:darktest`: color map of the surface (`type = :s3d`)
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `type::Symbol=:normal`: plot type:
     - `:normal` single channel or butterfly plot for multichannel
@@ -647,6 +650,7 @@ function plot_psd(
     ylabel::String = "default",
     zlabel::String = "default",
     title::String = "default",
+    cmap::Symbol = :darktest,
     mono::Bool = false,
     type::Symbol = :normal,
     cart::Bool = false,
@@ -822,6 +826,7 @@ function plot_psd(
             title   = title,
             flim    = flim,
             frq     = frq,
+            cmap = cmap,
             mono    = mono,
             variant = type === :w3d ? :w : :s,
         )

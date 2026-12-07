@@ -17,6 +17,7 @@ Plot a single-channel spectrogram (time vs. frequency).
 - `xlabel::String=""`: x-axis label
 - `ylabel::String=""`: y-axis label
 - `title::String=""`: plot title
+- `cmap::Symbol=:darktest`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `units::String=""`: power units
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
@@ -50,6 +51,7 @@ function plot_spectrogram(
     xlabel::String = "",
     ylabel::String = "",
     title::String = "",
+    cmap::Symbol = :darktest,
     mono::Bool = false,
     units::String = "",
     smooth::Bool = false,
@@ -75,7 +77,7 @@ function plot_spectrogram(
     _check_tuple(flim, extrema(sf), "flim")
 
     # set color palette
-    pal = _palette(:darktest; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # apply Gaussian filter if requested
     smooth && (sp = imfilter(sp, Kernel.gaussian(ks)))
@@ -158,6 +160,7 @@ Plot multiple-channel spectrogram.
 - `xlabel::String=""`: x-axis label
 - `ylabel::String=""`: y-axis label
 - `title::String=""`: plot title
+- `cmap::Symbol=:darktest`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `units::String=""`: power units
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
@@ -191,6 +194,7 @@ function plot_spectrogram(
     xlabel::String = "",
     ylabel::String = "",
     title::String = "",
+    cmap::Symbol = :darktest,
     mono::Bool = false,
     units::String = "",
     smooth::Bool = false,
@@ -216,7 +220,7 @@ function plot_spectrogram(
     _check_tuple(flim, extrema(sf), "flim")
 
     # set color palette
-    pal = _palette(:darktest; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # apply Gaussian filter if requested
     smooth && (sp = imfilter(sp, Kernel.gaussian(ks)))
@@ -303,6 +307,7 @@ Plot a topographical map of spectrogram data across channel locations with custo
 - `cb_title::String=""`: colorbar title
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
 - `ks::Int64=3`: smoothing kernel size; larger kernel means more smoothing
+- `cmap::Symbol=:darktest`: color map
 - `mono::Bool=false`: unused, for compatibility only
 - `frq::Symbol=:lin`: frequency scaling (`:lin` for linear, `:log` for logarithmic)
 - `cart::Bool=false`: if `true`, use Cartesian coordinates, otherwise use polar coordinates
@@ -328,6 +333,7 @@ function plot_spectrogram_topo(
     cb_title::String = "",
     smooth::Bool = false,
     ks::Int64 = 3,
+    cmap::Symbol = :darktest,
     mono::Bool = true,
     frq::Symbol = :lin,
     cart::Bool = false,
@@ -357,7 +363,7 @@ function plot_spectrogram_topo(
     _check_tuple(flim, extrema(sf), "flim")
 
     # set color palette
-    pal = _palette(:darktest; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # prepare log-scaled frequencies axis
     flim = _log_flim(sf, flim, frq)
@@ -451,6 +457,7 @@ function plot_spectrogram_topo(
             xlabel = xlabel,
             ylabel = ylabel,
             title = locs[idx, :label] * ": " * title,
+            cmap = cmap,
             mono = mono,
             units = units,
             smooth = smooth,
@@ -566,6 +573,7 @@ Plot a spectrogram or scalogram using various time-frequency analysis methods.
 - `xlabel::String="default"`: x-axis label
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
+- `cmap::Symbol=:darktest`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `markers::Bool=true`: if `true`, draw markers if available
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
@@ -614,6 +622,7 @@ function plot_spectrogram(
     xlabel::String = "default",
     ylabel::String = "default",
     title::String = "default",
+    cmap::Symbol = :darktest,
     mono::Bool = false,
     markers::Bool = true,
     smooth::Bool = false,
@@ -802,6 +811,7 @@ function plot_spectrogram(
             xlabel = xlabel,
             ylabel = ylabel,
             title = title,
+            cmap = cmap,
             mono = mono,
             units = units,
             smooth = smooth,
@@ -824,6 +834,7 @@ function plot_spectrogram(
             xlabel = xlabel,
             ylabel = ylabel,
             title = title,
+            cmap = cmap,
             mono = mono,
             units = units,
             smooth = smooth,
@@ -856,6 +867,7 @@ function plot_spectrogram(
             xlabel = xlabel,
             ylabel = ylabel,
             title = title,
+            cmap = cmap,
             mono = mono,
             units = units,
             cart = cart,

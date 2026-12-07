@@ -1410,4 +1410,28 @@ for o in (eeg_bc, e_bc)
     @test sbar[1] == sbar[2] && parse(Float64, split(only(only(sbar[1])))[1]) > 0
 end
 
+@info "Test: cmap"
+# value color maps of the plots: heatmaps, topographical maps, surfaces (a color map that is not a
+# default of any of them)
+cm = :viridis
+heatmap_cmap(f) = [x.colormap[] for x in f.content[1].scene.plots if x isa GLMakie.Heatmap]
+c_cm = corm(e10; ch = "eeg")[:, :, 1, 1]
+@test heatmap_cmap(plot_matrix(c_cm; xlabels = labels(e10)[channels], ylabels = labels(e10)[channels], cmap = cm)) == [cm]
+@test plot_topo(e10; ch = "eeg", tpos = 0, cmap = cm) isa GLMakie.Figure
+@test plot_topo(e10; ch = "eeg", tpos = [0, 0.5], ps = :s, cmap = cm) isa GLMakie.Figure
+@test plot_icatopo(eeg_new; ch = "eeg", ic = ica_data.ic, ic_mw = ica_data.ic_mw, ic_idx = 2:3, tpos = 8.01, cmap = cm) isa GLMakie.Figure
+@test plot_ica(eeg_new; ch = "eeg", ic = ica_data.ic, ic_mw = ica_data.ic_mw, cmap = cm, gui = false) isa GLMakie.Figure
+@test plot_erp(e10_erp; ch = ["Fp1", "Fp2"], type = :stack, cmap = cm, gui = false) isa GLMakie.Figure
+@test plot_erp(e10_erp; ch = "eeg", tm = [100, 250], tm_topo = true, cmap = cm, gui = false) isa GLMakie.Figure
+@test plot_spectrogram(e10; ep = 1, ch = "Fp1", cmap = cm, gui = false) isa GLMakie.Figure
+@test plot_spectrogram(e10; ep = 1, ch = ["Fp1", "Fp2"], cmap = cm, gui = false) isa GLMakie.Figure
+@test plot_spectrogram(e10; ep = 1, ch = "eeg", type = :topo, cmap = cm, gui = false) isa GLMakie.Figure
+@test plot_psd(e10; ep = 1, ch = ["Fp1", "Fp2"], type = :s3d, cmap = cm, gui = false) isa GLMakie.Figure
+@test plot_phs(e10; ep = 1, ch = ["Fp1", "Fp2"], type = :s3d, cmap = cm, gui = false) isa GLMakie.Figure
+er_cm = eros(e10_erp; ch = "Fp1")
+@test plot_eros(er_cm.s, er_cm.f, er_cm.t; cmap = cm) isa GLMakie.Figure
+@test plot_mep(mep; ch = "all", type = :stack, cmap = cm) isa GLMakie.Figure
+@test heatmap_cmap(plot_granger(g_tmp; cmap = cm)) == [cm]
+@test plot_efield2d([1, -1], [-2.0, 2.0], [0.0, 0.0]; cmap = cm) isa GLMakie.Figure
+
 true

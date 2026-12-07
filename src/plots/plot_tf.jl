@@ -23,6 +23,7 @@ Plot an Event-Related Oscillations (ERO) spectrogram with customizable visualiza
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `cb::Bool=true`: if `true`, show colorbar
+- `cmap::Symbol=:darktest`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `units::String="μV"`: power units
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
@@ -44,6 +45,7 @@ function plot_eros(
     ylabel::String = "default",
     title::String = "default",
     cb::Bool = true,
+    cmap::Symbol = :darktest,
     mono::Bool = false,
     units::String = "μV",
     smooth::Bool = false,
@@ -67,7 +69,7 @@ function plot_eros(
     _check_tuple(flim, extrema(sf), "flim")
 
     # set color palette
-    pal = _palette(:darktest; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # colorbar title
     cb_title = db ? "[dB $units^2/Hz]" : "[$units^2/Hz]"

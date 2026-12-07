@@ -193,6 +193,7 @@ Plot Motor Evoked Potentials (MEPs) stacked by channels or epochs with customiza
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
 - `ks::Int64=3`: smoothing kernel size; larger kernel means more smoothing
 - `zl::Bool`: if `true`, draw vertical line at t = 0
+- `cmap::Symbol=:darktest`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
@@ -211,6 +212,7 @@ function plot_mep_stack(
     smooth::Bool = false,
     ks::Int64 = 3,
     zl::Bool = true,
+    cmap::Symbol = :darktest,
     mono::Bool = false,
 )::GLMakie.Figure
     # a single channel may be given as a vector
@@ -224,7 +226,7 @@ function plot_mep_stack(
     )
 
     # set color palette
-    pal = _palette(:darktest; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # apply Gaussian filter if requested
     smooth && (s = imfilter(s, Kernel.gaussian(ks)))
@@ -297,6 +299,7 @@ Plot Motor Evoked Potentials (MEPs) from a NEURO object with customizable visual
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
 - `ks::Int64=3`: smoothing kernel size; larger kernel means more smoothing
 - `zl::Bool`: if `true`, draw vertical line at t = 0
+- `cmap::Symbol=:darktest`: color map (`type = :stack`)
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `gui::Bool=false`: ignored parameter (kept for compatibility)
 
@@ -321,6 +324,7 @@ function plot_mep(
     smooth::Bool = false,
     ks::Int64 = 3,
     zl::Bool = true,
+    cmap::Symbol = :darktest,
     mono::Bool = false,
     gui::Bool = false,
 )::GLMakie.Figure
@@ -375,7 +379,7 @@ function plot_mep(
         cb_title == "default" && (cb_title = "Amplitude [$units]")
         fig = plot_mep_stack(t, s; xlabel = xl, ylabel = yl, title = tt,
             clabels = clabels, cb = cb, cb_title = cb_title,
-            mono = mono, ks = ks, smooth = smooth, zl = zl)
+            cmap = cmap, mono = mono, ks = ks, smooth = smooth, zl = zl)
     end
 
     # draw peaks - single-channel only

@@ -20,6 +20,7 @@ Plot matrix.
 - `cb::Bool=true`: if `true`, show colorbar
 - `cb_title::String=""`: colorbar title
 - `xrot::Int64=90`: x-axis label rotation in degrees
+- `cmap::Symbol=:bluesreds`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
@@ -36,6 +37,7 @@ function plot_matrix(
     cb::Bool = true,
     cb_title::String = "",
     xrot::Int64 = 90,
+    cmap::Symbol = :bluesreds,
     mono::Bool = false,
 )::GLMakie.Figure
     # validate
@@ -59,7 +61,7 @@ function plot_matrix(
     n = size(m, 1)
 
     # set color palette
-    pal = _palette(:bluesreds; mono = mono)
+    pal = _palette(cmap; mono = mono)
 
     # prepare plot
     GLMakie.activate!(; title = "plot_matrix()")

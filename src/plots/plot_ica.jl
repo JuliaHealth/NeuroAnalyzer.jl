@@ -66,6 +66,7 @@ function _plot_ica_build(
     imethod::Symbol = :tp,
     flim::Tuple{Real, Real} = (0, min(sr(obj) / 2, 80)),
     wlen::Real = 10,
+    cmap::Symbol = :bluesreds,
 )
     # validate
     nepochs(obj) == 1 ||
@@ -161,7 +162,7 @@ function _plot_ica_build(
         GLMakie.hidespines!(ax)
         GLMakie.heatmap!(
             ax, sm.gx, sm.gy, sm.maps[i];
-            colormap = :bluesreds,
+            colormap = cmap,
             colorrange = _ica_crange(sm.maps[i]),
             nan_color = :transparent,
         )
@@ -221,7 +222,7 @@ function _plot_ica_build(
     GLMakie.rowgap!(ch_grid, 0)
     GLMakie.heatmap!(
         ax_map, lm.gx, lm.gy, big;
-        colormap = :bluesreds,
+        colormap = cmap,
         colorrange = big_range,
         nan_color = :transparent,
     )
@@ -481,6 +482,7 @@ ica_remove!(eeg; ch = "eeg", ic = ic, ic_mw = ic_mw, ic_idx = bad)
 - `imethod::Symbol=:tp`: interpolation method of the scalp maps, see `plot_topo()`
 - `flim::Tuple{Real, Real}=(0, min(sr(obj) / 2, 80))`: frequency limits of the power spectrum
 - `wlen::Real=10`: length of the displayed signal window in seconds
+- `cmap::Symbol=:bluesreds`: color map of the scalp maps
 - `gui::Bool=true`: if `true`, open the interactive window and wait until it is closed
 
 # Returns
@@ -497,6 +499,7 @@ function plot_ica(
     imethod::Symbol = :tp,
     flim::Tuple{Real, Real} = (0, min(sr(obj) / 2, 80)),
     wlen::Real = 10,
+    cmap::Symbol = :bluesreds,
     gui::Bool = true,
 )::Union{Vector{Int64}, GLMakie.Figure}
     pv = _plot_ica_build(
@@ -508,6 +511,7 @@ function plot_ica(
         imethod = imethod,
         flim = flim,
         wlen = wlen,
+        cmap = cmap,
     )
     gui || return pv.fig
 

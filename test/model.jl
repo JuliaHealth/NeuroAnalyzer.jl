@@ -56,6 +56,7 @@ b = nibs_model(m; depth = 12, plot = true)
 @test size(b.field) == (61, 3) && b.field_magnitude ≈ vec(sqrt.(sum(abs2, b.field; dims = 2)))
 @test 0.1 < maximum(b.field_magnitude) < 2 && all(abs.(b.field_radial) .<= b.field_magnitude .+ 1e-12)
 @test nibs_model(m; depth = 12, plot = true, quantity = :field).fig isa GLMakie.Figure
+@test nibs_model(m; depth = 12, plot = true, quantity = :field, cmap = :inferno).fig isa GLMakie.Figure
 @test nibs_model(m; depth = 12, plot = true, quantity = :radial).fig isa GLMakie.Figure
 # field in the head at 3-D points: the same as the map at the cap positions on the surface of the
 # brain; −∇V (finite differences) in the brain and in the skull; finite at the center
