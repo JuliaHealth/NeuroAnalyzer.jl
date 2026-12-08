@@ -5,6 +5,7 @@ export plot_pli
 export plot_itpc
 export plot_itpc_spec
 export plot_itpc_frq
+export plot_itpc_topo
 
 """
     plot_polar(s; <keyword arguments>)
@@ -42,26 +43,19 @@ function plot_polar(
     fig = GLMakie.Figure(; size = (800, 800))
 
     # create axis with customizable properties
-    ax = GLMakie.PolarAxis(
-        fig[1, 1];
-        title         = title,
-        thetazoomlock = true,
-        rzoomlock     = true,
-    )
+    ax = _polar_axis(fig[1, 1]; title = title, rticks = true)
     !ticks && hidespines!(ax)
 
+    # phases: unit vectors (vector) or vectors of the given lengths (matrix)
     if ndims(s) == 1
-        for idx in eachindex(s)
-            GLMakie.lines!([0, s[idx]], [0, 1]; linewidth = 2, color = :black)
-        end
+        _polar_rays!(ax, s; linewidth = 2)
     else
-        for idx in axes(s, 1)
-            GLMakie.lines!([0, s[idx, 1]], [0, s[idx, 2]]; linewidth = 2, color = :black)
-        end
+        _polar_rays!(ax, s[:, 1]; r = s[:, 2], linewidth = 2)
     end
 
     if m != (0, 0)
         GLMakie.lines!(
+            ax,
             [0, m[1]], [0, m[2]];
             linewidth = 2,
             color     = mono ? :darkgray : :red,
@@ -193,26 +187,12 @@ function _plot_phase_coupling(
     GLMakie.linkyaxes!(ax3, ax4)
     GLMakie.lines!(ax4, t, phd; color = :black, linewidth = 1)
 
-    # polar views: unit vectors at every phase (one line segment each, drawn as a single plot)
-    rays(ph) = (vec(vcat(zeros(length(ph))', ph', fill(NaN, length(ph))')),
-        vec(vcat(zeros(length(ph))', ones(length(ph))', fill(NaN, length(ph))')))
-    ax5 = GLMakie.PolarAxis(
-        fig[3, 1];
-        title = "Phases",
-        thetazoomlock = true,
-        rzoomlock = true,
-    )
-    GLMakie.hiderdecorations!(ax5)
-    GLMakie.lines!(ax5, rays(s1ph)...; color = :black, linewidth = 0.5)
-    GLMakie.lines!(ax5, rays(s2ph)...; color = :gray, linewidth = 0.5)
-    ax6 = GLMakie.PolarAxis(
-        fig[3, 2];
-        title = "Phase difference and $name = $(round(value; digits = 2))",
-        thetazoomlock = true,
-        rzoomlock = true,
-    )
-    GLMakie.hiderdecorations!(ax6)
-    GLMakie.lines!(ax6, rays(phd)...; color = :black, linewidth = 0.5)
+    # polar views: unit vectors at every phase
+    ax5 = _polar_axis(fig[3, 1]; title = "Phases")
+    _polar_rays!(ax5, s1ph; color = :black)
+    _polar_rays!(ax5, s2ph; color = :gray)
+    ax6 = _polar_axis(fig[3, 2]; title = "Phase difference and $name = $(round(value; digits = 2))")
+    _polar_rays!(ax6, phd)
     GLMakie.lines!(ax6, [0, angle], [0, value]; color = :red, linewidth = 2)
 
     return fig
@@ -328,16 +308,8 @@ function plot_itpc(
     )
     _style_axis!(ax1)
     GLMakie.hist!(ax1, itpcph; bins = 15, color = :grey)
-    ax2 = GLMakie.PolarAxis(
-        fig[1, 2];
-        title = "Phases, $label = $(round(itpcv; digits = 2))",
-        thetazoomlock = true,
-        rzoomlock = true,
-    )
-    GLMakie.hiderdecorations!(ax2)
-    n = length(itpcph)
-    GLMakie.lines!(ax2, vec(vcat(zeros(n)', itpcph', fill(NaN, n)')),
-        vec(vcat(zeros(n)', ones(n)', fill(NaN, n)')); color = :black, linewidth = 0.5)
+    ax2 = _polar_axis(fig[1, 2]; title = "Phases, $label = $(round(itpcv; digits = 2))")
+    _polar_rays!(ax2, itpcph)
     GLMakie.lines!(ax2, [0, itpca], [0, itpcv]; color = :red, linewidth = 2)
 
     return fig
@@ -377,18 +349,16 @@ function plot_itpc_spec(
     cb_title::String = "ITPC",
     mono::Bool = false,
 )::GLMakie.Figure
-    return plot_spectrogram(
-        Vector{Float64}(t),
-        Vector{Float64}(f),
-        Matrix{Float64}(itpcs);
-        db = false,
-        frq = frq,
-        flim = flim,
+    return _plot_tfmap(
+        t, f, itpcs;
+        ylim = flim,
+        yscale = frq,
         xlabel = xlabel,
         ylabel = ylabel,
         title = title,
         cb_title = cb_title,
         mono = mono,
+        wtitle = "plot_itpc_spec()",
     )
 end
 
@@ -423,21 +393,413 @@ function plot_itpc_frq(
             ),
         )
 
-    GLMakie.activate!(; title = "plot_itpc_frq()")
-    fig = GLMakie.Figure(; size = (900, 450))
-    ax = GLMakie.Axis(
-        fig[1, 1];
+    # ITPC is in [0, 1]; ITPCz is not bounded
+    return _plot_lines(
+        t, s;
+        xaxis = :time,
+        ylim = maximum(s) <= 1 ? (0, 1) : nothing,
         xlabel = xlabel,
         ylabel = ylabel,
         title = title,
-        _TIME_AXIS_KWARGS...,
-        xautolimitmargin = (0, 0),
-        _AXIS_LOCK_KWARGS...,
+        wtitle = "plot_itpc_frq()",
     )
-    _style_axis!(ax)
-    # ITPC is in [0, 1]; ITPCz is not bounded
-    maximum(s) <= 1 && GLMakie.ylims!(ax, 0, 1)
-    GLMakie.lines!(ax, t, s; color = :black)
+end
 
-    return fig
+"""
+    plot_itpc_topo(locs, t, s; <keyword arguments>)
+
+Plot a topographical map of ITPC (Inter-Trial-Phase Clustering) over time: ITPC (or ITPCz) of each channel as a small plot at its location, e.g. at one frequency (rows of the `itpc_spec()` results of the channels). All channels share the y-axis range (0–1 for ITPC), so their values can be compared.
+
+With `gui = true`, left-clicking a channel opens its full plot (`plot_itpc_frq()`) in a new window.
+
+# Arguments
+
+- `locs::DataFrame`: channel location data, one row per channel of `s`
+- `t::AbstractVector`: time points
+- `s::AbstractMatrix`: ITPC (or ITPCz), shape (channels, time points)
+- `xlabel::String="Time [s]"`: x-axis label (full plot opened on click)
+- `ylabel::String="ITPC"`: y-axis label (full plot opened on click)
+- `title::String=""`: plot title
+- `cart::Bool=false`: if `true`, use Cartesian coordinates, otherwise use polar coordinates
+- `head::Bool=true`: if `true`, draw head outline
+- `gui::Bool=true`: if `true`, keep window open and interactive
+
+# Returns
+
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+"""
+function plot_itpc_topo(
+    locs::DataFrame,
+    t::AbstractVector,
+    s::AbstractMatrix;
+    xlabel::String = "Time [s]",
+    ylabel::String = "ITPC",
+    title::String = "",
+    cart::Bool = false,
+    head::Bool = true,
+    gui::Bool = true,
+)::Union{Nothing, GLMakie.Figure}
+    # validate
+    size(s, 2) == length(t) || throw(
+        ArgumentError(
+            "Number of time points of s ($(size(s, 2))) and length of t ($(length(t))) must be equal.",
+        ),
+    )
+    locs = _topo_grid_locs(locs, size(s, 1))
+
+    # common y-axis range: ITPC is in [0, 1], ITPCz is not bounded
+    smax = maximum(s)
+    yl = smax <= 1 ? (0.0, 1.0) : (0.0, Float64(smax))
+
+    return _topo_grid(
+        locs,
+        (ax, idx) -> _topo_grid_lines!(ax, t, s[idx, :]; ylim = yl);
+        full = idx -> plot_itpc_frq(
+            t, s[idx, :];
+            xlabel = xlabel,
+            ylabel = ylabel,
+            title = _topo_grid_title(locs[idx, :label], title),
+        ),
+        title = title,
+        cart = cart,
+        head = head,
+        gui = gui,
+        wtitle = "plot_itpc_topo()",
+    )
+end
+
+"""
+    plot_itpc_topo(locs, t, f, s; <keyword arguments>)
+
+Plot a topographical map of ITPC (Inter-Trial-Phase Clustering) time-frequency maps: the `itpc_spec()` result (ITPC or ITPCz) of each channel as a small map at its location. All channels share the color range (0–1 for ITPC), so their values can be compared.
+
+With `gui = true`, left-clicking a channel opens its full map (`plot_itpc_spec()`) in a new window.
+
+# Arguments
+
+- `locs::DataFrame`: channel location data, one row per channel of `s`
+- `t::AbstractVector`: time points
+- `f::AbstractVector`: frequencies
+- `s::AbstractArray{<:Real, 3}`: ITPC (or ITPCz), shape (frequencies, time points, channels), e.g. `cat((itpc_spec(obj; ch = c).itpcs for c in chs)...; dims = 3)`
+- `flim::Tuple{Real, Real}=(f[1], f[end])`: frequency limits
+- `frq::Symbol=:lin`: frequency axis scaling (`:lin` or `:log`)
+- `xlabel::String="Time [s]"`: x-axis label (full map opened on click)
+- `ylabel::String="Frequency [Hz]"`: y-axis label (full map opened on click)
+- `title::String=""`: plot title
+- `cb_title::String="ITPC"`: color bar title (full map opened on click)
+- `cmap::Symbol=:darktest`: color map
+- `mono::Bool=false`: if `true`, use a monochrome palette
+- `cart::Bool=false`: if `true`, use Cartesian coordinates, otherwise use polar coordinates
+- `head::Bool=true`: if `true`, draw head outline
+- `gui::Bool=true`: if `true`, keep window open and interactive
+
+# Returns
+
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+"""
+function plot_itpc_topo(
+    locs::DataFrame,
+    t::AbstractVector,
+    f::AbstractVector,
+    s::AbstractArray{<:Real, 3};
+    flim::Tuple{Real, Real} = (f[1], f[end]),
+    frq::Symbol = :lin,
+    xlabel::String = "Time [s]",
+    ylabel::String = "Frequency [Hz]",
+    title::String = "",
+    cb_title::String = "ITPC",
+    cmap::Symbol = :darktest,
+    mono::Bool = false,
+    cart::Bool = false,
+    head::Bool = true,
+    gui::Bool = true,
+)::Union{Nothing, GLMakie.Figure}
+    # validate
+    size(s, 1) == length(f) || throw(
+        ArgumentError(
+            "Number of frequencies of s ($(size(s, 1))) and length of f ($(length(f))) must be equal.",
+        ),
+    )
+    size(s, 2) == length(t) || throw(
+        ArgumentError(
+            "Number of time points of s ($(size(s, 2))) and length of t ($(length(t))) must be equal.",
+        ),
+    )
+    _check_var(frq, [:lin, :log], "frq")
+    _check_tuple(flim, extrema(f), "flim")
+    flim = _log_flim(f, flim, frq)
+    locs = _topo_grid_locs(locs, size(s, 3))
+
+    # frequency limits
+    f1 = vsearch(flim[1], f)
+    f2 = vsearch(flim[2], f)
+
+    # common color range: ITPC is in [0, 1], ITPCz is not bounded
+    smax = maximum(@view(s[f1:f2, :, :]))
+    cr = smax <= 1 ? (0.0, 1.0) : (0.0, Float64(smax))
+    pal = _palette(cmap; mono = mono)
+
+    return _topo_grid(
+        locs,
+        (ax, idx) -> _topo_grid_map!(
+            ax, t, f[f1:f2], s[f1:f2, :, idx];
+            crange = cr,
+            colormap = pal,
+        );
+        full = idx -> plot_itpc_spec(
+            t, f, s[:, :, idx];
+            flim = flim,
+            frq = frq,
+            xlabel = xlabel,
+            ylabel = ylabel,
+            title = _topo_grid_title(locs[idx, :label], title),
+            cb_title = cb_title,
+            mono = mono,
+        ),
+        axis_kwargs = (; yscale = frq === :log ? log10 : identity, yautolimitmargin = (0, 0)),
+        title = title,
+        cart = cart,
+        head = head,
+        gui = gui,
+        wtitle = "plot_itpc_topo()",
+    )
+end
+
+"""
+    plot_itpc(obj; <keyword arguments>)
+
+Calculate and plot ITPC (Inter-Trial-Phase Clustering) of an epoched NEURO object.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (≥ 2 epochs)
+- `ch::Union{String, Vector{String}, Regex}`: channel name(s); a single channel for `type = :polar`, `:spec` and `:frq`
+- `type::Symbol=:polar`: plot type:
+    - `:polar`: phases of the epochs at the time point `t` and their resultant vector (`itpc()`, `plot_itpc()`); phases of the signal (Hilbert transform)
+    - `:spec`: time-frequency map (`itpc_spec()`, `plot_itpc_spec()`)
+    - `:frq`: ITPC over time at the frequency `f` (`plot_itpc_frq()`)
+    - `:topo`: topographical map of the channels (`plot_itpc_topo()`): ITPC over time at the frequency `f` or, if `f` is not given, time-frequency maps
+- `t::Union{Nothing, Real}=nothing`: time point in seconds (`type = :polar`)
+- `f::Union{Nothing, Real}=nothing`: frequency in Hz (`type = :frq` and `:topo`); phases of the Morlet wavelet convolution (10 cycles), as in `itpc_spec()`
+- `flim::Tuple{Real, Real}=(0, sr(obj) / 2)`: frequency limits of the time-frequency maps
+- `nfrq::Int64=_tlength(flim)`: number of frequencies of the time-frequency maps
+- `frq::Symbol=:lin`: frequency scaling of the time-frequency maps (`:lin` or `:log`)
+- `w::Union{Vector{<:Real}, Nothing}=nothing`: optional weights of the epochs (wITPC)
+- `z::Bool=false`: if `true`, plot Rayleigh's ITPC z statistic (ITPCz) instead of ITPC
+- `xlabel::String="default"`: x-axis label
+- `ylabel::String="default"`: y-axis label
+- `title::String="default"`: plot title
+- `mono::Bool=false`: if `true`, use a monochrome palette
+- `cart::Bool=false`: if `true`, use Cartesian coordinates of the channel locations (`type = :topo`)
+- `head::Bool=true`: if `true`, draw head outline (`type = :topo`)
+- `gui::Bool=true`: if `true`, keep window open and interactive (`type = :topo`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+
+# Returns
+
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` for `type = :topo` with `gui = true` (the figure is shown in the interactive window)
+"""
+function plot_itpc(
+    obj::NeuroAnalyzer.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    type::Symbol = :polar,
+    t::Union{Nothing, Real} = nothing,
+    f::Union{Nothing, Real} = nothing,
+    flim::Tuple{Real, Real} = (0, sr(obj) / 2),
+    nfrq::Int64 = _tlength(flim),
+    frq::Symbol = :lin,
+    w::Union{Vector{<:Real}, Nothing} = nothing,
+    z::Bool = false,
+    xlabel::String = "default",
+    ylabel::String = "default",
+    title::String = "default",
+    mono::Bool = false,
+    cart::Bool = false,
+    head::Bool = true,
+    gui::Bool = true,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+)::Union{Nothing, GLMakie.Figure}
+    # validate
+    _check_var(type, [:polar, :spec, :frq, :topo], "type")
+    nepochs(obj) >= 2 || throw(ArgumentError("OBJ must contain ≥ 2 epochs."))
+    ch = _plot_obj_ch(obj, ch; exclude_bad_channels = exclude_bad_channels)
+    type === :topo || length(ch) == 1 ||
+        throw(ArgumentError("For type = :$type ch must specify a single channel."))
+    if type in (:frq, :topo) && !isnothing(f)
+        0 < f <= sr(obj) / 2 || throw(ArgumentError("f must be in (0, $(sr(obj) / 2)] Hz."))
+    end
+    type === :frq && isnothing(f) && throw(ArgumentError("For type = :frq f must be specified."))
+
+    lbl = z ? "ITPCz" : "ITPC"
+    clabels = labels(obj)[ch]
+    dflt(v, d) = v == "default" ? d : v
+    xl = dflt(xlabel, "Time [s]")
+
+    if type === :polar
+        isnothing(t) && throw(ArgumentError("For type = :polar t must be specified."))
+        r = itpc(obj; ch = clabels[1], t = t, w = w, exclude_bad_channels = false)
+        return plot_itpc(
+            r.itpcph[1, :];
+            itpcv = z ? r.itpcz[1] : r.itpcv[1],
+            itpca = r.itpca[1],
+            label = lbl,
+            title = dflt(title, "$lbl, channel $(clabels[1]), t = $t s"),
+        )
+    elseif type === :spec
+        r = itpc_spec(
+            obj;
+            ch = clabels[1], flim = flim, nfrq = nfrq, frq = frq, w = w,
+            exclude_bad_channels = false,
+        )
+        return plot_itpc_spec(
+            obj.epoch_time, r.f, z ? r.itpczs : r.itpcs;
+            frq = frq,
+            xlabel = xl,
+            ylabel = dflt(ylabel, "Frequency [Hz]"),
+            title = dflt(title, "$lbl spectrogram, channel $(clabels[1])"),
+            cb_title = lbl,
+            mono = mono,
+        )
+    elseif type === :frq
+        r = _itpc_frq(obj, ch[1], f; w = w)
+        return plot_itpc_frq(
+            obj.epoch_time, z ? r.itpcz : r.itpcv;
+            xlabel = xl,
+            ylabel = dflt(ylabel, lbl),
+            title = dflt(title, "$lbl at $f Hz, channel $(clabels[1])"),
+        )
+    end
+
+    # type = :topo
+    locs = _plot_obj_locs(obj, ch)
+    if isnothing(f)
+        # time-frequency maps of the channels
+        maps = [
+            itpc_spec(
+                obj;
+                ch = c, flim = flim, nfrq = nfrq, frq = frq, w = w,
+                exclude_bad_channels = false,
+            ) for c in clabels
+        ]
+        return plot_itpc_topo(
+            locs, obj.epoch_time, maps[1].f,
+            cat((z ? m.itpczs : m.itpcs for m in maps)...; dims = 3);
+            frq = frq,
+            xlabel = xl,
+            ylabel = dflt(ylabel, "Frequency [Hz]"),
+            title = dflt(title, "$lbl spectrograms"),
+            cb_title = lbl,
+            mono = mono,
+            cart = cart,
+            head = head,
+            gui = gui,
+        )
+    end
+    # ITPC over time at the frequency f
+    s = reduce(vcat, (r = _itpc_frq(obj, c, f; w = w); permutedims(z ? r.itpcz : r.itpcv)) for c in ch)
+    return plot_itpc_topo(
+        locs, obj.epoch_time, s;
+        xlabel = xl,
+        ylabel = dflt(ylabel, lbl),
+        title = dflt(title, "$lbl at $f Hz"),
+        cart = cart,
+        head = head,
+        gui = gui,
+    )
+end
+
+# signals of two channels of one epoch and their phase synchronization (`ispc()` or `pli()`)
+function _plot_obj_coupling(
+    obj::NeuroAnalyzer.NEURO,
+    ch1::String,
+    ch2::String,
+    ep::Int64,
+    exclude_bad_channels::Bool,
+    fun::Function,
+)
+    c1, l1 = _plot_obj_ch1(obj, ch1; exclude_bad_channels = exclude_bad_channels, name = "ch1")
+    c2, l2 = _plot_obj_ch1(obj, ch2; exclude_bad_channels = exclude_bad_channels, name = "ch2")
+    ep = _plot_obj_ep(obj, ep)
+    r = fun(obj, obj; ch1 = l1, ch2 = l2, ep1 = ep, ep2 = ep, exclude_bad_channels = false)
+    return (
+        r = r,
+        s1 = obj.data[c1, :, ep],
+        s2 = obj.data[c2, :, ep],
+        unit = _ch_units(obj, l1),
+    )
+end
+
+"""
+    plot_ispc(obj; <keyword arguments>)
+
+Calculate (`ispc()`) and plot ISPC (Inter-Subject-Phase Clustering) of two channels of a NEURO object in one epoch.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch1::String`: first channel name
+- `ch2::String`: second channel name
+- `ep::Int64=1`: epoch number
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_ispc(
+    obj::NeuroAnalyzer.NEURO;
+    ch1::String,
+    ch2::String,
+    ep::Int64 = 1,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+)::GLMakie.Figure
+    d = _plot_obj_coupling(obj, ch1, ch2, ep, exclude_bad_channels, ispc)
+    r = d.r
+    return plot_ispc(
+        obj.epoch_time, d.s1, d.s2;
+        ispcv = r.ispcv[1],
+        ispca = r.ispca[1],
+        sd = r.sd[1, :, 1],
+        phd = r.phd[1, :, 1],
+        s1ph = r.s1ph[1, :, 1],
+        s2ph = r.s2ph[1, :, 1],
+        unit = d.unit,
+    )
+end
+
+"""
+    plot_pli(obj; <keyword arguments>)
+
+Calculate (`pli()`) and plot PLI (Phase Lag Index) of two channels of a NEURO object in one epoch.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch1::String`: first channel name
+- `ch2::String`: second channel name
+- `ep::Int64=1`: epoch number
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_pli(
+    obj::NeuroAnalyzer.NEURO;
+    ch1::String,
+    ch2::String,
+    ep::Int64 = 1,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+)::GLMakie.Figure
+    d = _plot_obj_coupling(obj, ch1, ch2, ep, exclude_bad_channels, pli)
+    r = d.r
+    return plot_pli(
+        obj.epoch_time, d.s1, d.s2;
+        pv = r.pv[1],
+        sd = r.sd[1, :, 1],
+        phd = r.phd[1, :, 1],
+        s1ph = r.s1ph[1, :, 1],
+        s2ph = r.s2ph[1, :, 1],
+        unit = d.unit,
+    )
 end

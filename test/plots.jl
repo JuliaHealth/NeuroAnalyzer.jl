@@ -660,6 +660,40 @@ p = plot_ica(eeg_new; ch = "eeg", ic = ica_data.ic, ic_mw = ica_data.ic_mw, gui 
     gui = false,
 )
 
+@info "Test: plot_ica(obj) / plot_icatopo(obj) without ic and ic_mw"
+# the decomposition is calculated (ica_decompose(), deterministic for a given rng)
+r_ica = NeuroAnalyzer._plot_obj_ica(eeg_new, "eeg", nothing, nothing, nothing; iter = 10)
+@test r_ica[4] && r_ica[1] == ica_data.ic && r_ica[2] == ica_data.ic_mw && r_ica[3] == ica_data.ic_var
+r_ica = NeuroAnalyzer._plot_obj_ica(eeg_new, "eeg", ica_data.ic, ica_data.ic_mw, nothing)
+@test !r_ica[4] && r_ica[1] === ica_data.ic
+@test plot_ica(eeg_new; ch = "eeg", iter = 10, gui = false) isa GLMakie.Figure
+@test plot_icatopo(eeg_new; ch = "eeg", iter = 10, ic_idx = 2, tpos = 8.01) isa GLMakie.Figure
+@test_throws ArgumentError plot_ica(eeg_new; ch = "eeg", ic = ica_data.ic, gui = false)
+@test_throws ArgumentError plot_ica(eeg_new; ch = "eeg", ic = ica_data.ic, ic_mw = ica_data.ic_mw,
+    iter = 10, gui = false)
+@test_throws ArgumentError plot_icatopo(eeg_new; ch = "eeg", ic_mw = ica_data.ic_mw, tpos = 8.01)
+
+@info "Test: plot_pca(obj) / plot_scree(obj)"
+pca_axes(f) = [c for c in f.content if c isa GLMakie.Axis]
+pca_r = pca_decompose(e10; ch = "eeg", n = length(get_channel(e10; type = "eeg")))
+pca_v = 100 .* NeuroAnalyzer.MultivariateStats.principalvars(pca_r.pc_model) ./
+        NeuroAnalyzer.MultivariateStats.var(pca_r.pc_model)
+p = plot_scree(e10; ch = "eeg")
+bars = [only(b[1][])[2] for b in pca_axes(p)[1].scene.plots if b isa GLMakie.BarPlot]
+@test bars ≈ pca_v
+# no Kaiser line (eigenvalue 1 is meaningful only for standardized variables)
+@test !any(x -> x isa GLMakie.HLines, pca_axes(p)[2].scene.plots)
+p = plot_pca(e10; ch = "eeg", ep = 2)
+sc = only(x for x in pca_axes(p)[1].scene.plots if x isa GLMakie.Scatter)
+@test first.(sc[1][]) ≈ pca_r.pc[1, :, 2] && last.(sc[1][]) ≈ pca_r.pc[2, :, 2]
+@test occursin("[epoch: 2]", pca_axes(p)[1].title[])
+p = plot_pca(eeg; ch = ["Fp1", "Fp2", "F3"], seg = (0, 5))
+@test length(only(x for x in pca_axes(p)[1].scene.plots if x isa GLMakie.Scatter)[1][]) ==
+      vsearch(5, eeg.time_pts)
+@test_throws ArgumentError plot_pca(e10; ch = "Fp1", ep = 1)
+@test_throws ArgumentError plot_pca(e10; ch = "eeg", n = 1, ep = 1)
+@test_throws ArgumentError plot_scree(e10; ch = "Fp1")
+
 @info "Test: add_inset()"
 p = NeuroAnalyzer.plot(e10; ep = 1, gui = false)
 pl = plot_locs(eeg; ch = "eeg", sch = "eeg", ps = :s, gui = false)
@@ -1219,6 +1253,72 @@ sp = NeuroAnalyzer._spectrogram(
 p = plot_spectrogram_topo(locs_e, sp.t, sp.f, sp.p; gui = false)
 @test p isa GLMakie.Figure
 
+@info "Test: plot_topo_grid()"
+n_grid(p) = count(x -> x isa GLMakie.Makie.Scatter, axes_of(p)[1].scene.plots)
+# any per-channel values over x: one small plot per channel
+p = plot_topo_grid(locs_e, fw, pw; gui = false)
+@test p isa GLMakie.Figure && n_grid(p) == length(ch_eeg)
+p = plot_topo_grid(locs_e, fw[2:end], pw[:, 2:end]; xscale = :log, ylim = :channel,
+    bad = [i == 1 for i in eachindex(ch_eeg)], cart = true, head = false, gui = false)
+@test p isa GLMakie.Figure && n_grid(p) == length(ch_eeg)
+@test plot_topo_grid(locs_e, fw, pw; ylim = (0, 1), gui = false) isa GLMakie.Figure
+# any per-channel maps
+p = plot_topo_grid(locs_e, sp.t, sp.f, sp.p; cb_title = "power", gui = false)
+@test p isa GLMakie.Figure && n_grid(p) == length(ch_eeg)
+@test plot_topo_grid(locs_e, sp.t, sp.f[2:end], sp.p[2:end, :, :]; yscale = :log,
+    crange = :channel, mono = true, gui = false) isa GLMakie.Figure
+# common range of the values; full plots of the channels
+@test NeuroAnalyzer._topo_grid_range([1.0 2.0; 3.0 NaN], :common) == (1.0, 3.0)
+@test isnothing(NeuroAnalyzer._topo_grid_range([1.0 2.0], :channel))
+@test NeuroAnalyzer._topo_grid_range([1.0 2.0], (0, 5)) == (0.0, 5.0)
+
+@info "Test: general plot types (_plot_lines, _plot_3d, _plot_tfmap, _polar_rays!)"
+# lines: one channel; x-axis limits, log scale (x ≤ 0 truncated), y-axis limits
+p = NeuroAnalyzer._plot_lines(fw, pw[1, :]; xlim = (0, 40), xaxis = :frq, xscale = :log,
+    ylim = (0, 1), title = "t", wtitle = "w")
+ax = axes_of(p)[1]
+@test ax.title[] == "t" && ax.xscale[] == log10
+@test first(only(line_data(ax)))[1] == fw[2] && last(only(line_data(ax)))[1] == fw[vsearch(40, fw)]
+@test NeuroAnalyzer._plot_lines(e10.epoch_time, e10.data[1, :, 1]; xaxis = :time) isa GLMakie.Figure
+@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1, 1:10])
+@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1, :]; xaxis = :angle)
+@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1, :]; xscale = :ln)
+# lines: several channels (one line per channel; average; mean and 95% CI)
+p = NeuroAnalyzer._plot_lines(fw, pw[1:3, :]; clabels = ["a", "b", "c"], avg = true)
+@test length(line_data(axes_of(p)[1])) == 4
+p = NeuroAnalyzer._plot_lines(fw, pw[1:3, :]; bad = [true, false, false], exclude_bad = true,
+    ci95 = true)
+@test length(line_data(axes_of(p)[1])) == 1
+@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1:3, :]; avg = true, ci95 = true)
+@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1:3, :]; clabels = ["a"])
+@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1:2, :]; bad = [true, true],
+    exclude_bad = true)
+# 3D
+@test NeuroAnalyzer._plot_3d(fw, pw; variant = :s, xscale = :log, xlim = (0, 40)) isa GLMakie.Figure
+@test_throws ArgumentError NeuroAnalyzer._plot_3d(fw, pw; variant = :x)
+# time-frequency map: color range, thresholding
+p = NeuroAnalyzer._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1]; crange = (0, 1), cb_title = "p")
+hm = only(filter(x -> x isa Heatmap, axes_of(p)[1].scene.plots))
+@test collect(hm.colorrange[]) == [0, 1]
+p = NeuroAnalyzer._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1]; threshold = sort(vec(sp.p[:, :, 1]))[end ÷ 2],
+    threshold_type = :g, smooth = true, yscale = :log, ylim = (0, 20))
+@test p isa GLMakie.Figure
+@test_throws ArgumentError NeuroAnalyzer._plot_tfmap(sp.t, sp.f[1:3], sp.p[:, :, 1])
+# polar: one ray per phase, of the given lengths
+pf = GLMakie.Figure()
+pax = NeuroAnalyzer._polar_axis(pf[1, 1])
+pl = NeuroAnalyzer._polar_rays!(pax, [0.0, π / 2]; r = [1.0, 0.5])
+@test count(isnan, first.(pl[1][])) == 2
+@test_throws ArgumentError NeuroAnalyzer._polar_rays!(pax, [0.0, π / 2]; r = [1.0])
+# errors
+@test_throws ArgumentError plot_topo_grid(locs_e[1:3, :], fw, pw; gui = false)
+@test_throws ArgumentError plot_topo_grid(locs_e, fw[1:10], pw; gui = false)
+@test_throws ArgumentError plot_topo_grid(locs_e, fw, pw; xscale = :log, gui = false)
+@test_throws ArgumentError plot_topo_grid(locs_e, fw, pw; ylim = :all, gui = false)
+@test_throws ArgumentError plot_topo_grid(locs_e, fw, pw; bad = [true], gui = false)
+@test_throws ArgumentError plot_topo_grid(locs_e, sp.t, sp.f[1:3], sp.p; gui = false)
+@test_throws ArgumentError plot_topo_grid(locs_e, sp.t, sp.f, sp.p; yscale = :log, gui = false)
+
 @info "Test: plot_filter() helpers"
 f = filter_create(;
     fprototype = :butterworth,
@@ -1350,6 +1450,95 @@ ax = axes_of(p)[1]
 @test ax.title[] == "ITPC at $(r.f[5]) Hz"
 @test any(d -> [q[2] for q in d] ≈ r.itpcs[5, :], line_data(ax))
 @test_throws ArgumentError plot_itpc_frq(e10.epoch_time, r.itpcs[5, 1:10])
+
+@info "Test: plot_itpc_topo()"
+it_ch = ["Fp1", "Fp2", "Cz", "O1", "O2"]
+it_locs = e10.locs[[findfirst(==(c), e10.locs.label) for c in it_ch], :]
+it_s = cat((itpc_spec(e10; ch = c, flim = (2, 20), nfrq = 5).itpcs for c in it_ch)...; dims = 3)
+# ITPC over time at one frequency: (channels, time points)
+p = plot_itpc_topo(it_locs, e10.epoch_time, permutedims(it_s[3, :, :]); gui = false)
+@test p isa GLMakie.Figure
+@test count(x -> x isa GLMakie.Makie.Scatter, axes_of(p)[1].scene.plots) == length(it_ch)
+p = plot_itpc_topo(it_locs, e10.epoch_time, 10 .* permutedims(it_s[3, :, :]);
+    ylabel = "ITPCz", cart = true, head = false, gui = false)
+@test p isa GLMakie.Figure
+# time-frequency maps: (frequencies, time points, channels)
+it_f = itpc_spec(e10; ch = "Fp1", flim = (2, 20), nfrq = 5).f
+p = plot_itpc_topo(it_locs, e10.epoch_time, it_f, it_s; gui = false)
+@test p isa GLMakie.Figure
+p = plot_itpc_topo(it_locs, e10.epoch_time, it_f, it_s; flim = (5, 20), frq = :log, mono = true, gui = false)
+@test p isa GLMakie.Figure
+@test_throws ArgumentError plot_itpc_topo(it_locs[1:4, :], e10.epoch_time, permutedims(it_s[3, :, :]))
+@test_throws ArgumentError plot_itpc_topo(it_locs, e10.epoch_time[1:10], permutedims(it_s[3, :, :]))
+@test_throws ArgumentError plot_itpc_topo(it_locs, e10.epoch_time, it_f[1:4], it_s)
+@test_throws ArgumentError plot_itpc_topo(it_locs, e10.epoch_time, it_f, it_s; frq = :ln)
+
+@info "Test: plot_itpc(obj)"
+# ITPC at one frequency: the row of the ITPC spectrogram at this frequency
+it_r = itpc_spec(e10; ch = "Fp1", flim = (2, 20), nfrq = 5)
+@test NeuroAnalyzer._itpc_frq(e10, get_channel(e10; ch = "Fp1")[1], it_r.f[3]).itpcv ≈ it_r.itpcs[3, :]
+p = plot_itpc(e10; ch = "Fp1", t = 2)
+@test any(c -> c isa GLMakie.PolarAxis && occursin("ITPC = ", c.title[]), p.content)
+p = plot_itpc(e10; ch = "Fp1", t = 2, z = true)
+@test any(c -> c isa GLMakie.PolarAxis && occursin("ITPCz = ", c.title[]), p.content)
+p = plot_itpc(e10; ch = "Fp1", type = :spec, flim = (2, 20), nfrq = 5)
+@test p isa GLMakie.Figure
+p = plot_itpc(e10; ch = "Fp1", type = :frq, f = it_r.f[3])
+@test any(d -> [q[2] for q in d] ≈ it_r.itpcs[3, :], line_data(axes_of(p)[1]))
+@test axes_of(p)[1].title[] == "ITPC at $(it_r.f[3]) Hz, channel Fp1"
+p = plot_itpc(e10; ch = it_ch, type = :topo, f = 10, gui = false)
+@test p isa GLMakie.Figure
+@test count(x -> x isa GLMakie.Makie.Scatter, axes_of(p)[1].scene.plots) == length(it_ch)
+p = plot_itpc(e10; ch = it_ch, type = :topo, flim = (2, 20), nfrq = 3, z = true, gui = false)
+@test p isa GLMakie.Figure
+@test_throws ArgumentError plot_itpc(e10; ch = "Fp1")
+@test_throws ArgumentError plot_itpc(e10; ch = "Fp1", type = :frq)
+@test_throws ArgumentError plot_itpc(e10; ch = "Fp1", type = :frq, f = 1000)
+@test_throws ArgumentError plot_itpc(e10; ch = it_ch, t = 2)
+@test_throws ArgumentError plot_itpc(e10; ch = "Fp1", type = :line)
+@test_throws ArgumentError plot_itpc(eeg; ch = "Fp1", t = 2)
+
+@info "Test: object-level plots of measures (plot_*(obj))"
+@test plot_eros(e10; ch = "Fp1", tm = 1000) isa GLMakie.Figure
+@test plot_eros(average_epochs(e10); ch = "Fp1", method = :mt, flim = (0, 40)) isa GLMakie.Figure
+@test plot_erop(e10; ch = "Fp1", flim = (0, 40), frq = :log) isa GLMakie.Figure
+@test plot_imf(e10; ch = "Fp1", ep = 2, max_imf = 4) isa GLMakie.Figure
+p = plot_fi(e10; ch = "Fp1", ep = 2)
+@test any(d -> [q[2] for q in d] ≈ frqinst(e10; ch = "Fp1")[1, :, 2], line_data(axes_of(p)[1]))
+@test plot_dwc(e10; ch = "Fp1", l = 3) isa GLMakie.Figure
+for tp in (:amp, :pow, :spec, :hilbert)
+    @test plot_env(e10; ch = "Fp1", type = tp) isa GLMakie.Figure
+end
+p = plot_env(e10; ch = "Fp1", ep = 3)
+@test any(d -> [q[2] for q in d] ≈ tenv(e10; ch = "Fp1").e[1, :, 3], line_data(axes_of(p)[1]))
+@test occursin("[epoch: 3]", axes_of(p)[1].title[])
+p = plot_ispc(e10; ch1 = "Fp1", ch2 = "Fp2", ep = 2)
+r = ispc(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 2, ep2 = 2)
+@test any(c -> c isa GLMakie.PolarAxis && occursin("ISPC = $(round(r.ispcv[1]; digits = 2))", c.title[]), p.content)
+p = plot_pli(e10; ch1 = "Fp1", ch2 = "Fp2")
+@test count(c -> c isa GLMakie.PolarAxis, p.content) == 2
+@test plot_coherence(e10; ch1 = "Fp1", ch2 = "Fp2", flim = (0, 40)) isa GLMakie.Figure
+p = plot_coherence(e10; ch1 = ["Fp1", "F3"], ch2 = ["Fp2", "F4"], type = :imcoh, flim = (0, 40))
+@test p isa GLMakie.Figure
+@test plot_granger(e10; ch = ["Fp1", "Fp2", "C3"], order = 2) isa GLMakie.Figure
+@test plot_granger(e10; ch = ["Fp1", "Fp2"], spectral = true, order = 2, nfrq = 32) isa GLMakie.Figure
+p = plot_xac(e10; ch1 = "Fp1", ep = 2)
+@test any(d -> [q[2] for q in d] ≈ acor(e10; ch = "Fp1").autocor[1, :, 2], line_data(axes_of(p)[1]))
+p = plot_xac(e10; ch1 = "Fp1", ch2 = "Fp2", type = :cov, ep = 3)
+@test any(d -> [q[2] for q in d] ≈ xcov(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 3, ep2 = 3).xc[1, :, 1], line_data(axes_of(p)[1]))
+@test occursin("[epoch: 3]", axes_of(p)[1].title[])
+@test plot_connectivity_circle(e10; ch = "eeg", ep = 2) isa GLMakie.Figure
+@test plot_connectivity_circle(e10; ch = ["Fp1", "Fp2", "C3"], measure = :ispc, threshold = 0.5, threshold_type = :g) isa GLMakie.Figure
+# errors: several channels where one is required, wrong types and epochs
+@test_throws ArgumentError plot_eros(e10; ch = "eeg")
+@test_throws ArgumentError plot_env(e10; ch = "Fp1", type = :x)
+@test_throws ArgumentError plot_fi(e10; ch = "Fp1", ep = 100)
+@test_throws ArgumentError plot_ispc(e10; ch1 = "eeg", ch2 = "Fp2")
+@test_throws ArgumentError plot_coherence(e10; ch1 = "Fp1", ch2 = "Fp2", type = :x)
+@test_throws ArgumentError plot_granger(e10; ch = "Fp1")
+@test_throws ArgumentError plot_xac(e10; ch1 = "Fp1", type = :x)
+@test_throws ArgumentError plot_connectivity_circle(e10; ch = "Fp1")
+@test_throws ArgumentError plot_connectivity_circle(e10; ch = "eeg", measure = :x)
 
 @info "Test: bad channels in plots (marked; excluded from averages, maps and GFP)"
 e_bc = deepcopy(e10)

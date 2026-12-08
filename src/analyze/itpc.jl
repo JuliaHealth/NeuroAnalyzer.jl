@@ -240,6 +240,45 @@ function _itpc_spec(
 end
 
 """
+    _itpc_frq(obj, ch, frq; <keyword arguments>)
+
+ITPC over time at one frequency: the epochs of the channel `ch` (index) are convolved with a Morlet wavelet (10 cycles) at the frequency `frq`, and ITPC is calculated at every time point (`_itpc_spec()`).
+
+# Returns
+
+Named tuple:
+
+- `itpcv::Vector{Float64}`: ITPC (or wITPC) at every time point
+- `itpcz::Vector{Float64}`: Rayleigh's ITPC z statistic at every time point
+"""
+function _itpc_frq(
+    obj::NeuroAnalyzer.NEURO,
+    ch::Int64,
+    frq::Real;
+    w::Union{AbstractVector, Nothing} = nothing,
+)::@NamedTuple{itpcv::Vector{Float64}, itpcz::Vector{Float64}}
+    ep_n = nepochs(obj)
+    ep_len = epoch_len(obj)
+
+    # Morlet wavelet and the half-kernel offset for trimming
+    kernel = generate_morlet(sr(obj), frq, 1, ncyc = 10)
+    half_kernel = floor(Int64, length(kernel) / 2) + 1
+
+    # convolve each epoch with the Morlet kernel
+    s_conv = zeros(Float64, 1, ep_len, ep_n)
+    @inbounds for ep_idx = 1:ep_n
+        s_conv[1, :, ep_idx] = DSP.conv(
+            @view(obj.data[ch, :, ep_idx]),
+            kernel,
+        )[(half_kernel - 1):(end - half_kernel)]
+    end
+
+    # ITPC at every time point of the convolved signal
+    r = _itpc_spec(s_conv; w = w)
+    return (itpcv = r.itpcv, itpcz = r.itpcz)
+end
+
+"""
     itpc_spec(obj; <keyword arguments>)
 
 Calculate the ITPC spectrogram (ITPC at each frequency and time point) for a NEURO object.
@@ -317,21 +356,7 @@ function itpc_spec(
     # initialize progress bar
     progbar = Progress(nfrq; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
     @inbounds Threads.@threads :static for frq_idx = 1:nfrq
-        # build Morlet wavelet and compute half-kernel offset for trimming
-        kernel = generate_morlet(sr(obj), f[frq_idx], 1, ncyc = 10)
-        half_kernel = floor(Int64, length(kernel) / 2) + 1
-
-        # convolve each epoch with the Morlet kernel
-        s_conv = zeros(Float64, 1, ep_len, ep_n)
-        @inbounds for ep_idx = 1:ep_n
-            s_conv[1, :, ep_idx] = DSP.conv(
-                @view(obj.data[ch[1], :, ep_idx]),
-                kernel,
-            )[(half_kernel - 1):(end - half_kernel)]
-        end
-
-        # compute the ITPC spectrogram for the convolved signal
-        itpc_data = _itpc_spec(s_conv, w = w)
+        itpc_data = _itpc_frq(obj, ch[1], f[frq_idx]; w = w)
         itpcs[frq_idx, :] = itpc_data.itpcv
         itpczs[frq_idx, :] = itpc_data.itpcz
 

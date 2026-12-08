@@ -244,3 +244,56 @@ function _plot_granger_spectral(
 
     return fig
 end
+
+"""
+    plot_granger(obj; <keyword arguments>)
+
+Calculate (`granger()` or `granger_spectral()`) and plot Granger causality between channels of a NEURO object.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::Union{String, Vector{String}, Regex}`: channel names (≥ 2 channels)
+- `spectral::Bool=false`: if `true`, spectral Granger causality (`granger_spectral()`), otherwise time-domain (`granger()`)
+- `alpha::Float64=0.05`, `sig::Bool=true`, `values::Bool=true`, `flim::Union{Nothing, Tuple{Real, Real}}=nothing`, `title::String="Granger causality"`, `cb_title::String="GC"`, `cmap::Symbol=:viridis`, `mono::Bool=false`: see `plot_granger(g)`
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- other keyword arguments (e.g. `order`, `nperm`, `conditional`) are passed to `granger()` or `granger_spectral()`
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_granger(
+    obj::NeuroAnalyzer.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    spectral::Bool = false,
+    alpha::Float64 = 0.05,
+    sig::Bool = true,
+    values::Bool = true,
+    flim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    title::String = "Granger causality",
+    cb_title::String = "GC",
+    cmap::Symbol = :viridis,
+    mono::Bool = false,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    kwargs...,
+)::GLMakie.Figure
+    ch = _plot_obj_ch(obj, ch; exclude_bad_channels = exclude_bad_channels, min_n = 2)
+    g = (spectral ? granger_spectral : granger)(
+        obj;
+        ch = labels(obj)[ch],
+        exclude_bad_channels = false,
+        kwargs...,
+    )
+    return plot_granger(
+        g;
+        alpha = alpha,
+        sig = sig,
+        values = values,
+        flim = flim,
+        title = title,
+        cb_title = cb_title,
+        cmap = cmap,
+        mono = mono,
+    )
+end

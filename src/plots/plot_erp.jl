@@ -272,200 +272,46 @@ function plot_erp_topo(
     gui::Bool = true,
     bad::AbstractVector{Bool} = falses(size(s, 1)),
 )::Union{Nothing, GLMakie.Figure}
-    # locations are stored in their original units: scale the montage to the unit sphere
-    locs = _locs_unit(locs)
     # validate
     size(s, 2) == length(t) ||
         throw(ArgumentError("Signal matrix columns must match time vector length"))
-    size(s, 1) == nrow(locs) ||
-        throw(ArgumentError("Number of channels must match channel locations"))
     all(isfinite, s) ||
         throw(ArgumentError("Signal contains non-finite values"))
+    locs = _topo_grid_locs(locs, size(s, 1))
+    length(bad) == size(s, 1) || throw(
+        ArgumentError("Length of bad ($(length(bad))) and number of channels ($(size(s, 1))) must be equal."),
+    )
 
-    # select color palette
-    pal = _palette(:darktest; mono = mono)
-
-    # number of channels
-    ch_n = size(s, 1)
-
-    # plot parameters
-    if ch_n <= 64
-        xl = 1.2
-        yl = 1.2
-    else
-        xl = 1.3
-        yl = 1.3
-    end
-    if gui
-        if ch_n <= 64
-            plot_size = (1000, 1000)
-            marker_size = (150, 75)
-        elseif ch_n <= 100
-            plot_size = (1200, 1200)
-            marker_size = (110, 55)
-        else
-            plot_size = (1400, 1400)
-            marker_size = (90, 45)
-        end
-    else
-        if ch_n <= 64
-            plot_size = (500, 500)
-            marker_size = (70, 35)
-        elseif ch_n <= 100
-            plot_size = (700, 700)
-            marker_size = (60, 30)
-        else
-            plot_size = (1200, 1200)
-            marker_size = (70, 35)
-        end
-    end
-
-    # get locations
-    loc_x = zeros(size(locs, 1))
-    loc_y = zeros(size(locs, 1))
-    if cart
-        loc_x = locs.loc_x
-        loc_y = locs.loc_y
-    else
-        for idx in axes(locs, 1)
-            loc_x[idx], loc_y[idx] = pol2cart(locs.loc_radius[idx], locs.loc_theta[idx])
-        end
-    end
-
-    # create individual ERP plots for each channel
-    pp_vec = GLMakie.Figure[]
-    pp_full_vec = GLMakie.Figure[]
-    for idx in axes(s, 1)
-        pp = GLMakie.Figure(; size = marker_size, figure_padding = 0)
-        gl = GridLayout(pp[1, 1]; alignmode = Outside(5))
-        ax = GLMakie.Axis(
-            gl[1, 1];
-            xlabel = "",
-            ylabel = "",
-            title = bad[idx] ? locs[idx, :label] * " (bad)" : locs[idx, :label],
-            yreversed = yrev,
-            xautolimitmargin = (0, 0),
-            yautolimitmargin = (0.1, 0.1),
-        )
-        hidedecorations!(ax)
-        ax.titlesize = 8
-        GLMakie.autolimits!(ax)
-
-        # plot ERP with zero line
+    # small plot: ERP with zero lines and response time
+    function draw!(ax, idx)
         GLMakie.hlines!(ax, 0; color = :black, linewidth = 1)
         zl && GLMakie.vlines!(ax, 0; color = :gray, linestyle = :dash, linewidth = 1)
-        GLMakie.lines!(
-            ax,
-            t .* 1000,
-            s[idx, :];
-            linewidth = 1,
-            color = bad[idx] ? :lightgray : :black,
-        )
-
-        # plot response time if provided
-        if !isnothing(rt) && t[1] <= rt / 1000 <= t[end]
+        _topo_grid_lines!(ax, t .* 1000, s[idx, :]; color = bad[idx] ? :lightgray : :black)
+        !isnothing(rt) && t[1] <= rt / 1000 <= t[end] &&
             GLMakie.vlines!(ax, rt; linewidth = 1.5, color = :black)
-        end
+        return nothing
+    end
 
-        # draw black box around the entire figure
-        GLMakie.Box(pp[:, :];
-            color = :transparent,
-            strokecolor = :black,
-            strokewidth = 1.5,
-        )
-
-        push!(pp_vec, pp)
-        pp_full = plot_erp(
-            t,
-            s[idx, :];
+    clabels = Vector{String}(locs.label)
+    return _topo_grid(
+        locs,
+        draw!;
+        full = idx -> plot_erp(
+            t, s[idx, :];
             xlabel = xlabel,
             ylabel = ylabel,
-            title = title,
+            title = _topo_grid_title(clabels[idx], title),
             rt = rt,
             yrev = yrev,
-        )
-        push!(pp_full_vec, pp_full)
-    end
-
-    # prepare main topographical plot
-    GLMakie.activate!(; title = "plot_erp()")
-    fig = GLMakie.Figure(;
-        size = plot_size,
-        figure_padding = 0,
-    )
-
-    # create axis with customizable properties
-    ax = GLMakie.Axis(
-        fig[1, 1];
-        xlabel = "",
-        ylabel = "",
+        ),
+        labels = [bad[idx] ? clabels[idx] * " (bad)" : clabels[idx] for idx in eachindex(clabels)],
+        axis_kwargs = (; yreversed = yrev, yautolimitmargin = (0.1, 0.1)),
         title = title,
-        aspect = 1,
-        xautolimitmargin = (0, 0),
-        yautolimitmargin = (0, 0),
-        _AXIS_LOCK_KWARGS...,
+        cart = cart,
+        head = head,
+        gui = gui,
+        wtitle = "plot_erp_topo()",
     )
-    # limits: all subplots (e.g. MEG sensors outside the head outline)
-    box_w, box_h = _topo_grid_box(loc_x, loc_y)
-    xl = _topo_grid_lim(xl, loc_x, box_w / 2 + 0.05)
-    yl = _topo_grid_lim(yl, loc_y, box_h / 2 + 0.05)
-    xl = yl = max(xl, yl)
-    GLMakie.xlims!(ax, (-xl, xl))
-    GLMakie.ylims!(ax, (-yl, yl))
-    hidespines!(ax)
-    hidedecorations!(ax)
-    ax.titlesize = gui ? 18 : 12
-
-    # draw head outline if requested
-    head && _draw_head_outline!(ax; lw = 2)
-
-    # draw channel markers with embedded ERP plots
-    for (idx, (x, y)) in enumerate(zip(loc_x, loc_y))
-        io = IOBuffer()
-        show(io, MIME"image/png"(), pp_vec[idx])
-        marker_img = FileIO.load(io)
-        GLMakie.scatter!(
-            ax,
-            x, y;
-            marker = marker_img,
-            markersize = (box_w, box_h), # data units; as the clickable areas
-            markerspace = :data,
-            # markerspace = :pixel,
-        )
-    end
-
-    if gui
-        # generate clickable areas
-        loc_x_range = Tuple{Float64, Float64}[]
-        loc_y_range = Tuple{Float64, Float64}[]
-        for idx in eachindex(loc_x)
-            push!(loc_x_range, (loc_x[idx] - box_w / 2, loc_x[idx] + box_w / 2))
-            push!(loc_y_range, (loc_y[idx] - box_h / 2, loc_y[idx] + box_h / 2))
-        end
-
-        # mouse events
-        on(events(fig).mousebutton) do event
-            if event.button == Mouse.left
-                if event.action == Mouse.press
-                    ax_x = mouseposition(ax)[1]
-                    ax_y = mouseposition(ax)[2]
-                    for idx in eachindex(loc_x)
-                        if ax_x >= loc_x_range[idx][1] &&
-                           ax_x <= loc_x_range[idx][2] &&
-                           ax_y >= loc_y_range[idx][1] &&
-                           ax_y <= loc_y_range[idx][2]
-                            display(GLMakie.Screen(), pp_full_vec[idx])
-                            break
-                        end
-                    end
-                end
-            end
-        end
-
-        _show_maximized(fig)
-    end
-
-    return gui ? nothing : fig
 end
 
 """
@@ -982,19 +828,8 @@ function plot_erp(
             "Amplitude [$units]",
             "ERP amplitude, avgₑ: $ep_n",
         )
-        _check_ch_locs(ch, labels(obj), obj.locs.label)
-        length(unique(obj.header.recording[:channel_type][ch])) == 1 ||
-            throw(
-                ArgumentError(
-                    "For multi-channel topo plot all channels must be of the same type.",
-                ),
-            )
-        _has_locs(obj)
-        chs = intersect(obj.locs.label, labels(obj)[ch])
-        locs = Base.filter(:label => in(chs), _locs_unit(obj.locs))
-        _check_ch_locs(ch, labels(obj), obj.locs.label)
-        # MEG: sensors of the helmet around the head (azimuthal projection)
-        any(in(("mag", "grad")), obj.header.recording[:channel_type][ch]) && (locs = _locs_helmet(locs; dev_head = _dev_head(obj)))
+        # locations in the order of the channels (rows of the data)
+        locs = _plot_obj_locs(obj, ch)
         fig = plot_erp_topo(
             locs,
             t,

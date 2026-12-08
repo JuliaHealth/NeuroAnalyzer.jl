@@ -180,3 +180,47 @@ function plot_connectivity_circle(
 
     return fig
 end
+
+"""
+    plot_connectivity_circle(obj; <keyword arguments>)
+
+Calculate and plot the phase synchronization between the channels of a NEURO object in one epoch as a connectivity circle.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::Union{String, Vector{String}, Regex}`: channel names (≥ 2 channels)
+- `measure::Symbol=:pli`: `:pli` (Phase Lag Index, `pli()`) or `:ispc` (Inter-Site Phase Clustering, `ispc()`)
+- `ep::Int64=1`: epoch number
+- `title::String="default"`: plot title
+- `threshold::Union{Nothing, Real, Tuple{Real, Real}}=nothing`, `threshold_type::Symbol=:neq`: only connections passing the threshold are drawn, see `plot_connectivity_circle(m)`
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_connectivity_circle(
+    obj::NeuroAnalyzer.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    measure::Symbol = :pli,
+    ep::Int64 = 1,
+    title::String = "default",
+    threshold::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
+    threshold_type::Symbol = :neq,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+)::GLMakie.Figure
+    _check_var(measure, [:pli, :ispc], "measure")
+    ch = _plot_obj_ch(obj, ch; exclude_bad_channels = exclude_bad_channels, min_n = 2)
+    ep = _plot_obj_ep(obj, ep)
+    clabels = labels(obj)[ch]
+    m = measure === :pli ? pli(obj; ch = clabels, exclude_bad_channels = false) :
+        ispc(obj; ch = clabels, exclude_bad_channels = false).ispcv
+    return plot_connectivity_circle(
+        m[:, :, ep];
+        clabels = clabels,
+        title = _plot_obj_dflt(title, "$(uppercase(string(measure))) [epoch: $ep]"),
+        threshold = threshold,
+        threshold_type = threshold_type,
+    )
+end

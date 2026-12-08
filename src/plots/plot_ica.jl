@@ -472,36 +472,47 @@ bad = plot_ica(eeg; ch = "eeg", ic = ic, ic_mw = ic_mw, ic_var = ic_var)
 ica_remove!(eeg; ch = "eeg", ic = ic, ic_mw = ic_mw, ic_idx = bad)
 ```
 
+Without `ic` and `ic_mw`, the decomposition is calculated (`ica_decompose()`, other keyword arguments are passed to it) and returned together with the marked components:
+
+```julia
+r = plot_ica(eeg; ch = "eeg", method = :infomax)
+ica_remove!(eeg; ch = "eeg", ic = r.ic, ic_mw = r.ic_mw, ic_idx = r.ic_idx)
+```
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous, with channel locations)
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s) used for the decomposition
-- `ic::Matrix{Float64}`: independent components, shape (n, samples)
-- `ic_mw::Matrix{Float64}`: mixing matrix (component weights at the channels), shape (channels, n)
+- `ic::Union{Nothing, Matrix{Float64}}=nothing`: independent components, shape (n, samples); `nothing`: calculated with `ica_decompose()`
+- `ic_mw::Union{Nothing, Matrix{Float64}}=nothing`: mixing matrix (component weights at the channels), shape (channels, n); given together with `ic`
 - `ic_var::Union{Nothing, Vector{Float64}}=nothing`: variance explained by each component (%), as returned by `ica_decompose()`
 - `imethod::Symbol=:tp`: interpolation method of the scalp maps, see `plot_topo()`
 - `flim::Tuple{Real, Real}=(0, min(sr(obj) / 2, 80))`: frequency limits of the power spectrum
 - `wlen::Real=10`: length of the displayed signal window in seconds
 - `cmap::Symbol=:bluesreds`: color map of the scalp maps
 - `gui::Bool=true`: if `true`, open the interactive window and wait until it is closed
+- other keyword arguments (e.g. `n`, `method`, `iter`, `rng`) are passed to `ica_decompose()` (without `ic` and `ic_mw`)
 
 # Returns
 
 - `Vector{Int64}`: components marked for removal when the window is closed with Apply (empty if it is closed with Close), if `gui = true`
 - `GLMakie.Figure`: the figure (not displayed), if `gui = false`
+- without `ic` and `ic_mw`, with `gui = true`: named tuple `(ic_idx, ic, ic_mw, ic_var)`: the marked components and the decomposition
 """
 function plot_ica(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ic::Matrix{Float64},
-    ic_mw::Matrix{Float64},
+    ic::Union{Nothing, Matrix{Float64}} = nothing,
+    ic_mw::Union{Nothing, Matrix{Float64}} = nothing,
     ic_var::Union{Nothing, Vector{Float64}} = nothing,
     imethod::Symbol = :tp,
     flim::Tuple{Real, Real} = (0, min(sr(obj) / 2, 80)),
     wlen::Real = 10,
     cmap::Symbol = :bluesreds,
     gui::Bool = true,
-)::Union{Vector{Int64}, GLMakie.Figure}
+    kwargs...,
+)::Union{Vector{Int64}, GLMakie.Figure, NamedTuple}
+    ic, ic_mw, ic_var, computed = _plot_obj_ica(obj, ch, ic, ic_mw, ic_var; kwargs...)
     pv = _plot_ica_build(
         obj;
         ch = ch,
@@ -520,5 +531,6 @@ function plot_ica(
     on(_ -> close(screen), pv.ctl[:close].clicks)
     _show_maximized(pv.fig; screen = screen)
 
-    return pv.applied[] ? findall(pv.marked[]) : Int64[]
+    ic_idx = pv.applied[] ? findall(pv.marked[]) : Int64[]
+    return computed ? (; ic_idx, ic, ic_mw, ic_var) : ic_idx
 end

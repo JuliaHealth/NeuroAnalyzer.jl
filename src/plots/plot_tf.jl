@@ -625,3 +625,284 @@ function plot_env(
 
     return fig
 end
+
+"""
+    plot_eros(obj; <keyword arguments>)
+
+Calculate (`eros()`) and plot Event-Related Oscillations (ERO) spectrograms of a channel of an epoched NEURO object.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::String`: channel name
+- `db::Bool=true`: if `true`, powers in dB
+- `frq::Symbol=:lin`: frequency scaling (`:lin` or `:log`)
+- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency limits of the plot (default: all frequencies)
+- `tm::Union{Nothing, Int64, Vector{Int64}}=nothing`: time markers (in milliseconds)
+- `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
+- `cb::Bool=true`, `cmap::Symbol=:darktest`, `mono::Bool=false`, `smooth::Bool=false`, `ks::Int64=3`: see `plot_eros(sp, sf, st)`
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- other keyword arguments (e.g. `method`, `wlen`, `ncyc`) are passed to `eros()`
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_eros(
+    obj::NeuroAnalyzer.NEURO;
+    ch::String,
+    db::Bool = true,
+    frq::Symbol = :lin,
+    flim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    tm::Union{Nothing, Int64, Vector{Int64}} = nothing,
+    xlabel::String = "default",
+    ylabel::String = "default",
+    title::String = "default",
+    cb::Bool = true,
+    cmap::Symbol = :darktest,
+    mono::Bool = false,
+    smooth::Bool = false,
+    ks::Int64 = 3,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    kwargs...,
+)::GLMakie.Figure
+    _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
+    r = eros(obj; ch = clabel, db = db, exclude_bad_channels = false, kwargs...)
+    return plot_eros(
+        r.s, r.f, r.t;
+        db = db,
+        frq = frq,
+        flim = isnothing(flim) ? (r.f[1], r.f[end]) : flim,
+        tm = tm,
+        xlabel = xlabel,
+        ylabel = ylabel,
+        title = title,
+        cb = cb,
+        cmap = cmap,
+        mono = mono,
+        units = _ch_units(obj, clabel),
+        smooth = smooth,
+        ks = ks,
+    )
+end
+
+"""
+    plot_erop(obj; <keyword arguments>)
+
+Calculate (`erop()`) and plot the Event-Related Oscillations (ERO) power spectrum of a channel of an epoched NEURO object.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::String`: channel name
+- `db::Bool=true`: if `true`, powers in dB
+- `frq::Symbol=:lin`: frequency scaling (`:lin` or `:log`)
+- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency limits of the plot (default: all frequencies)
+- `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
+- `mono::Bool=false`: if `true`, use a monochrome palette
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- other keyword arguments (e.g. `method`, `wlen`, `nt`) are passed to `erop()`
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_erop(
+    obj::NeuroAnalyzer.NEURO;
+    ch::String,
+    db::Bool = true,
+    frq::Symbol = :lin,
+    flim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    xlabel::String = "default",
+    ylabel::String = "default",
+    title::String = "default",
+    mono::Bool = false,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    kwargs...,
+)::GLMakie.Figure
+    _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
+    r = erop(obj; ch = clabel, db = db, exclude_bad_channels = false, kwargs...)
+    return plot_erop(
+        r.p, r.f;
+        db = db,
+        xlabel = xlabel,
+        ylabel = ylabel,
+        title = title,
+        flim = isnothing(flim) ? (r.f[1], r.f[end]) : flim,
+        frq = frq,
+        units = _ch_units(obj, clabel),
+        mono = mono,
+    )
+end
+
+"""
+    plot_imf(obj; <keyword arguments>)
+
+Calculate (`emd()`) and plot the intrinsic mode functions (IMF) of a channel of a NEURO object.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::String`: channel name
+- `ep::Int64=1`: epoch number
+- `n::Union{Nothing, Int64}=nothing`: number of IMFs to plot (default: all)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- other keyword arguments (`epsilon`, `max_imf`) are passed to `emd()`
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_imf(
+    obj::NeuroAnalyzer.NEURO;
+    ch::String,
+    ep::Int64 = 1,
+    n::Union{Nothing, Int64} = nothing,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    kwargs...,
+)::GLMakie.Figure
+    _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
+    ep = _plot_obj_ep(obj, ep)
+    imf = emd(obj; ch = clabel, ep = ep, exclude_bad_channels = false, kwargs...)
+    return plot_imf(imf; n = isnothing(n) ? size(imf, 1) - 1 : n, t = obj.epoch_time)
+end
+
+"""
+    plot_fi(obj; <keyword arguments>)
+
+Calculate (`frqinst()`) and plot the instantaneous frequency of a channel of a NEURO object.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::String`: channel name
+- `ep::Int64=1`: epoch number
+- `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_fi(
+    obj::NeuroAnalyzer.NEURO;
+    ch::String,
+    ep::Int64 = 1,
+    xlabel::String = "default",
+    ylabel::String = "default",
+    title::String = "default",
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+)::GLMakie.Figure
+    _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
+    ep = _plot_obj_ep(obj, ep)
+    fi = frqinst(obj; ch = clabel, exclude_bad_channels = false)
+    return plot_fi(fi[1, :, ep], obj.epoch_time; xlabel = xlabel, ylabel = ylabel, title = title)
+end
+
+"""
+    plot_dwc(obj; <keyword arguments>)
+
+Calculate (`dwd()`) and plot the discrete wavelet decomposition coefficients of a channel of a NEURO object.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::String`: channel name
+- `ep::Int64=1`: epoch number
+- `type::Symbol=:sdwt`: transformation type (`:sdwt` or `:acdwt`, see `dwd()`)
+- `n::Union{Nothing, Int64}=nothing`: number of decomposition levels to plot (default: all)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- other keyword arguments (`wt`, `l`) are passed to `dwd()`
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_dwc(
+    obj::NeuroAnalyzer.NEURO;
+    ch::String,
+    ep::Int64 = 1,
+    type::Symbol = :sdwt,
+    n::Union{Nothing, Int64} = nothing,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    kwargs...,
+)::GLMakie.Figure
+    _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
+    ep = _plot_obj_ep(obj, ep)
+    dc = dwd(obj; ch = clabel, type = type, kwargs...)
+    return plot_dwc(dc[1, :, :, ep]; n = isnothing(n) ? size(dc, 2) - 1 : n, t = obj.epoch_time)
+end
+
+"""
+    plot_env(obj; <keyword arguments>)
+
+Calculate and plot an envelope of a channel of a NEURO object: of one epoch, or the mean over the epochs with its 95% CI.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::String`: channel name
+- `type::Symbol=:amp`: envelope:
+    - `:amp`: temporal (amplitude) envelope (`tenv()`)
+    - `:pow`: power (spectrum) envelope (`penv()`), over frequency
+    - `:spec`: spectral envelope (`senv()`)
+    - `:hilbert`: Hilbert-transform amplitude envelope (`henv()`)
+- `ep::Union{Nothing, Int64}=nothing`: epoch number; `nothing`: the mean over the epochs and its 95% CI (`tenv_mean()`, etc.; continuous object: its single epoch)
+- `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- other keyword arguments (e.g. `d`, `method`) are passed to the envelope function
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_env(
+    obj::NeuroAnalyzer.NEURO;
+    ch::String,
+    type::Symbol = :amp,
+    ep::Union{Nothing, Int64} = nothing,
+    xlabel::String = "default",
+    ylabel::String = "default",
+    title::String = "default",
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    kwargs...,
+)::GLMakie.Figure
+    _check_var(type, [:amp, :pow, :spec, :hilbert], "type")
+    _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
+    nepochs(obj) == 1 && isnothing(ep) && (ep = 1)
+    isnothing(ep) || (ep = _plot_obj_ep(obj, ep))
+
+    fun, fun_mean, name = Dict(
+        :amp => (tenv, tenv_mean, "Temporal envelope"),
+        :pow => (penv, penv_mean, "Power envelope"),
+        :spec => (senv, senv_mean, "Spectral envelope"),
+        :hilbert => (henv, henv_mean, "Hilbert envelope"),
+    )[type]
+    units = _ch_units(obj, clabel)
+    xl = _plot_obj_dflt(xlabel, type === :pow ? "Frequency [Hz]" : "Time [s]")
+    yl = _plot_obj_dflt(
+        ylabel,
+        type === :pow ? "Power [dB]" : type === :spec ? "Frequency [Hz]" : "Amplitude [$units]",
+    )
+
+    if isnothing(ep)
+        r = fun_mean(obj; ch = clabel, dims = 2, exclude_bad_channels = false, kwargs...)
+        x = type === :pow ? r.f : r.t
+        return plot_env(
+            x, r.em[:, 1];
+            el = r.el[:, 1],
+            eu = r.eu[:, 1],
+            xlabel = xl,
+            ylabel = yl,
+            title = _plot_obj_dflt(title, "$name, channel $clabel\n[mean ± 95% CI of $(nepochs(obj)) epochs]"),
+        )
+    end
+    r = fun(obj; ch = clabel, exclude_bad_channels = false, kwargs...)
+    x = type === :pow ? r.f : r.t
+    return plot_env(
+        x, r.e[1, :, ep];
+        xlabel = xl,
+        ylabel = yl,
+        title = _plot_obj_dflt(title, "$name, channel $clabel\n[epoch: $ep]"),
+    )
+end

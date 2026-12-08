@@ -260,3 +260,65 @@ function plot_heatmap(
 
     return fig
 end
+
+"""
+    plot_xac(obj; <keyword arguments>)
+
+Calculate and plot the auto-correlation or auto-covariance of a channel (`acor()`, `acov()`) or the cross-correlation or cross-covariance of two channels (`xcor()`, `xcov()`) of a NEURO object, in one epoch.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch1::String`: channel name
+- `ch2::Union{Nothing, String}=nothing`: second channel name; `nothing`: auto-correlation (auto-covariance) of `ch1`
+- `type::Symbol=:cor`: `:cor` (correlation) or `:cov` (covariance)
+- `ep::Int64=1`: epoch number
+- `xlabel::String="Lag [s]"`, `ylabel::String="default"`, `title::String="default"`: labels and title
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- other keyword arguments (e.g. `l`, `demean`, `biased`) are passed to the calculating function
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_xac(
+    obj::NeuroAnalyzer.NEURO;
+    ch1::String,
+    ch2::Union{Nothing, String} = nothing,
+    type::Symbol = :cor,
+    ep::Int64 = 1,
+    xlabel::String = "Lag [s]",
+    ylabel::String = "default",
+    title::String = "default",
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    kwargs...,
+)::GLMakie.Figure
+    _check_var(type, [:cor, :cov], "type")
+    _, l1 = _plot_obj_ch1(obj, ch1; exclude_bad_channels = exclude_bad_channels, name = "ch1")
+    ep = _plot_obj_ep(obj, ep)
+    # epoch of the result: the cross-functions are calculated for the epoch ep only
+    ep_r = ep
+    name = type === :cor ? "correlation" : "covariance"
+    if isnothing(ch2)
+        r = (type === :cor ? acor : acov)(obj; ch = l1, exclude_bad_channels = false, kwargs...)
+        m = type === :cor ? r.autocor : r.autocov
+        tt = "Auto-$name, channel $l1"
+    else
+        _, l2 = _plot_obj_ch1(obj, ch2; exclude_bad_channels = exclude_bad_channels, name = "ch2")
+        r = (type === :cor ? xcor : xcov)(
+            obj, obj;
+            ch1 = l1, ch2 = l2, ep1 = ep, ep2 = ep,
+            exclude_bad_channels = false,
+            kwargs...,
+        )
+        m = r.xc
+        ep_r = 1
+        tt = "Cross-$name, $(l1)–$(l2)"
+    end
+    return plot_xac(
+        m[1, :, ep_r], r.lags;
+        xlabel = xlabel,
+        ylabel = _plot_obj_dflt(ylabel, type === :cor ? "Correlation" : "Covariance"),
+        title = _plot_obj_dflt(title, tt * "\n[epoch: $ep]"),
+    )
+end

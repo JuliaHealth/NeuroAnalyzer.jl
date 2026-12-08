@@ -76,72 +76,23 @@ function plot_spectrogram(
     _check_var(frq, [:lin, :log], "frq")
     _check_tuple(flim, extrema(sf), "flim")
 
-    # set color palette
-    pal = _palette(cmap; mono = mono)
-
-    # apply Gaussian filter if requested
-    smooth && (sp = imfilter(sp, Kernel.gaussian(ks)))
-
-    # transpose for GLMakie heatmap (expects x columns, y rows)
-    sp = sp'
-
-    # prepare and apply thresholding mask
-    if !isnothing(threshold)
-        sp_threshold = deepcopy(sp)
-        _, bm = seg_extract(sp; threshold = threshold, threshold_type = threshold_type)
-        sp_threshold[.!bm] .= NaN
-    end
-
-    # prepare log-scaled frequencies axis
-    flim = _log_flim(sf, flim, frq)
-
-    # prepare plot
-    GLMakie.activate!(; title = "plot_spectrogram()")
-    plot_size = (1200, 800)
-    fig = GLMakie.Figure(; size = plot_size)
-
-    # create axis with customizable properties
-    ax = GLMakie.Axis(
-        fig[1, 1];
+    return _plot_tfmap(
+        st, sf, sp;
+        ylim = flim,
+        yscale = frq,
         xlabel = xlabel,
         ylabel = ylabel,
         title = title,
-        _TIME_AXIS_KWARGS...,
-        _frq_axis_kwargs(frq; axis = :y)...,
-        xgridvisible = false,
-        ygridvisible = false,
-        xautolimitmargin = (0, 0),
-        yautolimitmargin = (0, 0),
-        _AXIS_LOCK_KWARGS...,
+        cmap = cmap,
+        mono = mono,
+        smooth = smooth,
+        ks = ks,
+        cb = cb,
+        cb_title = cb_title,
+        threshold = threshold,
+        threshold_type = threshold_type,
+        wtitle = "plot_spectrogram()",
     )
-    GLMakie.xlims!(ax, (st[1], st[end]))
-    GLMakie.ylims!(ax, flim)
-    _style_axis!(ax)
-
-    # draw spectrogram
-    if !isnothing(threshold)
-        hm = GLMakie.heatmap!(
-            ax,
-            st,
-            sf,
-            sp_threshold;
-            colorrange = extrema(sp[.!isnan.(sp)]),
-            colormap = pal,
-        )
-    else
-        hm = GLMakie.heatmap!(ax, st, sf, sp; colormap = pal)
-    end
-
-    # draw colorbar if requested
-    cb && _colorbar!(
-        fig[1, 2],
-        hm;
-        ax = ax,
-        label = cb_title,
-        labelsize = 16,
-    )
-
-    return fig
 end
 
 """
@@ -308,7 +259,7 @@ Plot a topographical map of spectrogram data across channel locations with custo
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
 - `ks::Int64=3`: smoothing kernel size; larger kernel means more smoothing
 - `cmap::Symbol=:darktest`: color map
-- `mono::Bool=false`: unused, for compatibility only
+- `mono::Bool=false`: if `true`, use a monochrome palette
 - `frq::Symbol=:lin`: frequency scaling (`:lin` for linear, `:log` for logarithmic)
 - `cart::Bool=false`: if `true`, use Cartesian coordinates, otherwise use polar coordinates
 - `head::Bool=true`: if `true`, draw head outline
@@ -334,20 +285,13 @@ function plot_spectrogram_topo(
     smooth::Bool = false,
     ks::Int64 = 3,
     cmap::Symbol = :darktest,
-    mono::Bool = true,
+    mono::Bool = false,
     frq::Symbol = :lin,
     cart::Bool = false,
     head::Bool = true,
     gui::Bool = true,
 )::Union{Nothing, GLMakie.Figure}
-    # locations are stored in their original units: scale the montage to the unit sphere
-    locs = _locs_unit(locs)
     # validate
-    size(sp, 3) == DataFrames.nrow(locs) || throw(
-        ArgumentError(
-            "Size of powers ($(size(sp, 3))) and number of locs ($(DataFrames.nrow(locs))) do not match.",
-        ),
-    )
     size(sp, 2) == length(st) || throw(
         ArgumentError(
             "Size of powers ($(size(sp, 2))) and time vector ($(length(st))) do not match.",
@@ -361,184 +305,50 @@ function plot_spectrogram_topo(
     ks > 0 || throw(ArgumentError("ks must be ≥ 1."))
     _check_var(frq, [:lin, :log], "frq")
     _check_tuple(flim, extrema(sf), "flim")
+    locs = _topo_grid_locs(locs, size(sp, 3))
 
     # set color palette
     pal = _palette(cmap; mono = mono)
 
-    # prepare log-scaled frequencies axis
+    # log-scaled frequency axis: 0 Hz cannot be shown
     flim = _log_flim(sf, flim, frq)
+    f1 = vsearch(flim[1], sf)
+    f2 = vsearch(flim[2], sf)
 
-    # number of channels
-    ch_n = size(sp, 3)
-    # plot parameters
-    if ch_n <= 64
-        xl = 1.2
-        yl = 1.2
-    else
-        xl = 1.3
-        yl = 1.3
-    end
-    if gui
-        if ch_n <= 64
-            plot_size = (1000, 1000)
-            marker_size = (150, 75)
-        elseif ch_n <= 100
-            plot_size = (1200, 1200)
-            marker_size = (110, 55)
-        else
-            plot_size = (1400, 1400)
-            marker_size = (90, 45)
-        end
-    else
-        if ch_n <= 64
-            plot_size = (500, 500)
-            marker_size = (70, 35)
-        elseif ch_n <= 100
-            plot_size = (700, 700)
-            marker_size = (60, 30)
-        else
-            plot_size = (1200, 1200)
-            marker_size = (70, 35)
-        end
-    end
-
-    # get locations
-    if cart
-        loc_x = locs.loc_x
-        loc_y = locs.loc_y
-    else
-        loc_x = zeros(size(locs, 1))
-        loc_y = zeros(size(locs, 1))
-        for idx in axes(locs, 1)
-            loc_x[idx], loc_y[idx] =
-                pol2cart(locs.loc_radius[idx], locs.loc_theta[idx])
-        end
-    end
-
-    # apply Gaussian filter if requested
+    # apply Gaussian filter if requested (once: the full plots get the smoothed maps)
     smooth && (sp = imfilter(sp, Kernel.gaussian(ks)))
 
-    # prepare spectrogram plots
-    pp_vec = GLMakie.Figure[]
-    pp_full_vec = GLMakie.Figure[]
-    for idx in axes(sp, 3)
-        pp = GLMakie.Figure(; size = marker_size, figure_padding = 0)
-        gl = GridLayout(pp[1, 1]; alignmode = Outside(5))
-        ax = GLMakie.Axis(
-            gl[1, 1];
-            xlabel = "",
-            ylabel = "",
-            aspect = nothing,
-            title = locs[idx, :label],
-            xautolimitmargin = (0, 0),
-            yautolimitmargin = (0, 0),
-        )
-        hidedecorations!(ax)
-        ax.titlesize = 8
-        GLMakie.xlims!(ax, flim)
+    # common color range of all channels
+    cr = _topo_grid_range(@view(sp[f1:f2, :, :]), :common)
 
-        # plot spectrogram
-        GLMakie.heatmap!(ax, sf, st, sp[:, :, idx]'; colormap = pal)
-
-        # draw black box around the entire figure
-        GLMakie.Box(pp[:, :];
-            color = :transparent,
-            strokecolor = :black,
-            strokewidth = 1.5,
-        )
-
-        push!(pp_vec, pp)
-
-        pp_full = plot_spectrogram(
+    return _topo_grid(
+        locs,
+        (ax, idx) -> _topo_grid_map!(
+            ax, st, sf[f1:f2], sp[f1:f2, :, idx];
+            crange = cr,
+            colormap = pal,
+        );
+        full = idx -> plot_spectrogram(
             st, sf, sp[:, :, idx];
             db = db,
             frq = frq,
             flim = flim,
             xlabel = xlabel,
             ylabel = ylabel,
-            title = locs[idx, :label] * ": " * title,
+            title = _topo_grid_title(locs[idx, :label], title),
             cmap = cmap,
             mono = mono,
             units = units,
-            smooth = smooth,
-            ks = ks,
             cb = cb,
             cb_title = cb_title,
-        )
-        push!(pp_full_vec, pp_full)
-    end
-
-    # limits: all subplots (e.g. MEG sensors outside the head outline)
-    box_w, box_h = _topo_grid_box(loc_x, loc_y)
-    xl = _topo_grid_lim(xl, loc_x, box_w / 2 + 0.05)
-    yl = _topo_grid_lim(yl, loc_y, box_h / 2 + 0.05)
-    xl = yl = max(xl, yl)
-    # prepare plot
-    GLMakie.activate!(; title = "plot_spectrogram_topo()")
-    fig = GLMakie.Figure(; size = plot_size, figure_padding = 0)
-
-    # create axis with customizable properties
-    ax = GLMakie.Axis(
-        fig[1, 1];
-        xlabel = "",
-        ylabel = "",
+        ),
+        axis_kwargs = (; yscale = frq === :log ? log10 : identity, yautolimitmargin = (0, 0)),
         title = title,
-        aspect = 1,
-        xautolimitmargin = (0, 0),
-        yautolimitmargin = (0, 0),
-        _AXIS_LOCK_KWARGS...,
+        cart = cart,
+        head = head,
+        gui = gui,
+        wtitle = "plot_spectrogram_topo()",
     )
-    GLMakie.xlims!(ax, (-xl, xl))
-    GLMakie.ylims!(ax, (-yl, yl))
-    hidespines!(ax)
-    hidedecorations!(ax)
-    ax.titlesize = gui ? 18 : 12
-
-    # draw head outline
-    head && _draw_head_outline!(ax; lw = 2)
-
-    for idx in axes(sp, 3)
-        io = IOBuffer()
-        show(io, MIME"image/png"(), pp_vec[idx])
-        pp = FileIO.load(io)
-        GLMakie.scatter!(
-            loc_x[idx],
-            loc_y[idx];
-            marker = pp,
-            markersize = (box_w, box_h), # data units; as the clickable areas
-            markerspace = :data,
-            # markerspace = :pixel,
-        )
-    end
-
-    if gui
-        # generate clickable areas
-        loc_x_range = [(loc_x[idx] - box_w / 2, loc_x[idx] + box_w / 2) for idx in eachindex(loc_x)]
-        loc_y_range = [(loc_y[idx] - box_h / 2, loc_y[idx] + box_h / 2) for idx in eachindex(loc_y)]
-
-        # mouse events
-        on(events(fig).mousebutton) do event
-            if event.button == Mouse.left
-                if event.action == Mouse.press
-                    ax_x = mouseposition(ax)[1]
-                    ax_y = mouseposition(ax)[2]
-                    for idx in eachindex(loc_x)
-                        if ax_x >= loc_x_range[idx][1] &&
-                           ax_x <= loc_x_range[idx][2] &&
-                           ax_y >= loc_y_range[idx][1] &&
-                           ax_y <= loc_y_range[idx][2]
-                            display(GLMakie.Screen(), pp_full_vec[idx])
-                            break
-                        end
-                    end
-                end
-            end
-        end
-
-        _show_maximized(fig)
-    end
-
-    return gui ? nothing : fig
 end
 
 """
@@ -658,23 +468,8 @@ function plot_spectrogram(
     # number of channels
     ch_n = length(ch)
 
-    # get signal for specified epochs
-    if nepochs(obj) == 1
-        ep == 0 || throw(ArgumentError("For continuous object, ep must not be specified."))
-        if obj.time_pts[end] < 10 && seg == (0, 10)
-            seg = (0, obj.time_pts[end])
-        else
-            _check_segment(obj, seg)
-        end
-        seg = (vsearch(seg[1], obj.time_pts), vsearch(seg[2], obj.time_pts))
-        signal = @view(obj.data[ch, seg[1]:seg[2], 1])
-        t = obj.time_pts[seg[1]:seg[2]]
-    else
-        ep != 0 || throw(ArgumentError("For epoched object, ep must be specified."))
-        t = obj.epoch_time
-        _check_epochs(obj, ep)
-        signal = @view(obj.data[ch, :, ep])
-    end
+    # signal of the segment (continuous object) or the epoch
+    signal, t, _ = _plot_obj_signal(obj, ch; seg = seg, ep = ep)
 
     # channel labels
     clabels = labels(obj)[ch]
@@ -848,17 +643,8 @@ function plot_spectrogram(
     elseif type === :topo
         xlabel == "default" && (xlabel = "Time [s]")
         ylabel == "default" && (ylabel = "Frequency [Hz]")
-        _check_ch_locs(ch, labels(obj), obj.locs[!, :label])
-        length(unique(obj.header.recording[:channel_type][ch])) == 1 || throw(
-            ArgumentError(
-                "For multi-channel topo plot all channels must be of the same type.",
-            ),
-        )
-        _has_locs(obj)
-        chs  = intersect(obj.locs[!, :label], labels(obj)[ch])
-        locs = Base.filter(:label => in(chs), _locs_unit(obj.locs))
-        # MEG: sensors of the helmet around the head (azimuthal projection)
-        any(in(("mag", "grad")), obj.header.recording[:channel_type][ch]) && (locs = _locs_helmet(locs; dev_head = _dev_head(obj)))
+        # locations in the order of the channels (rows of the data)
+        locs = _plot_obj_locs(obj, ch)
         ndims(sp) == 1 && (sp = reshape(sp, 1, 1, length(sp)))
         fig = plot_spectrogram_topo(
             locs, st, sf, sp;

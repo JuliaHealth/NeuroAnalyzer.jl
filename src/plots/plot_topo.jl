@@ -789,10 +789,10 @@ Create a topographical plot of Independent Component Analysis (ICA) components f
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object containing channel locations and data
-- `ic::Matrix{Float64}`: ICA component matrix IC(1)..IC(n) containing spatial patterns
-- `ic_mw::Matrix{Float64}`: weighting matrix for ICA components
+- `ic::Union{Nothing, Matrix{Float64}}=nothing`: ICA component matrix IC(1)..IC(n); `nothing`: calculated with `ica_decompose()` (other keyword arguments, e.g. `n`, `method`, `rng`, are passed to it)
+- `ic_mw::Union{Nothing, Matrix{Float64}}=nothing`: weighting matrix for ICA components; given together with `ic`
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=axes(ic, 1)`: component indices to plot, default is all components
+- `ic_idx::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}}=nothing`: component indices to plot; `nothing`: all components
 - `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point(s) in seconds to plot, ignored if `data` is provided
 - `imethod::Symbol=:tp`: interpolation method:
     - `:sh`: Shepard
@@ -825,9 +825,9 @@ Create a topographical plot of Independent Component Analysis (ICA) components f
 function plot_icatopo(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ic::Matrix{Float64},
-    ic_mw::Matrix{Float64},
-    ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = axes(ic, 1),
+    ic::Union{Nothing, Matrix{Float64}} = nothing,
+    ic_mw::Union{Nothing, Matrix{Float64}} = nothing,
+    ic_idx::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}} = nothing,
     tpos::Union{Nothing, Real, AbstractVector},
     imethod::Symbol = :tp,
     nmethod::Symbol = :minmax,
@@ -836,7 +836,11 @@ function plot_icatopo(
     cmap::Symbol = :bluesreds,
     electrodes::Bool = true,
     ps::Symbol = :l,
+    kwargs...,
 )::GLMakie.Figure
+    ic, ic_mw, _, _ = _plot_obj_ica(obj, ch, ic, ic_mw, nothing; kwargs...)
+    isnothing(ic_idx) && (ic_idx = axes(ic, 1))
+    ic_idx = vcat(ic_idx)
     fig_topo = GLMakie.Figure[]
     for idx in eachindex(ic_idx)
         obj_tmp = ica_remove(
