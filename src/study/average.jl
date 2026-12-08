@@ -10,7 +10,7 @@ Grand average of a study measure (see `study_measure!()`) over subjects, for eac
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd` or `:tf`)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf` or `:itpc`)
 - `by::Union{Symbol, Vector{Symbol}}=:group`: design column(s) defining the levels, e.g. `:group`, `[:group, :session]`; `Symbol[]`: all subjects together
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: condition(s); `nothing`: all conditions of the measure
 - `db::Bool=true`: for `:psd` and `:tf`, convert the power of each subject to dB before averaging
@@ -21,13 +21,13 @@ Named tuple:
 
 - `kind::Symbol`
 - `levels::DataFrame`: one row per level: the `by` columns, `condition` and `n` (number of subjects)
-- `data::Array{Float64}`: mean over subjects, shape (level, channel, time or frequency) or (level, channel, frequency, time) for `:tf`
+- `data::Array{Float64}`: mean over subjects, shape (level, channel, time or frequency) or (level, channel, frequency, time) for `:tf` and `:itpc`
 - `sd::Array{Float64}`: standard deviation over subjects (same shape)
 - `n::Matrix{Int64}`: number of subjects, shape (level, channel)
 - `labels::Vector{String}`: channel labels
 - `unit::Vector{String}`: channel units
-- `t::Vector{Float64}`: time points in seconds (`:erp`, `:tf`)
-- `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`)
+- `t::Vector{Float64}`: time points in seconds (`:erp`, `:tf`, `:itpc`)
+- `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`, `:itpc`)
 - `db::Bool`: powers in dB
 
 # Notes
@@ -41,7 +41,7 @@ function study_average(
     condition::Union{Nothing, String, Vector{String}} = nothing,
     db::Bool = true,
 )::NamedTuple
-    _check_var(kind, [:erp, :psd, :tf], "kind")
+    _check_var(kind, [:erp, :psd, :tf, :itpc], "kind")
     m = _study_measure(study, kind)
     by = by isa Symbol ? [by] : by
     for b in by
@@ -51,7 +51,7 @@ function study_average(
     d, idx = _study_measure_rows(study, m)
     ci = _study_conditions(m, condition)
     X = selectdim(m.data, 1, idx)
-    db = db && kind !== :erp
+    db = db && kind in (:psd, :tf)
     if db
         X = map(x -> x > 0 ? 10 * log10(x) : NaN, X)
     end
@@ -183,10 +183,10 @@ The recordings of one subject are averaged first (unless `sessions = true`), as 
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd` or `:tf`)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf` or `:itpc`)
 - `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s); `nothing`: all channels
-- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`); `nothing`: the whole epoch
-- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`); `nothing`: all frequencies
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`); `nothing`: the whole epoch
+- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`); `nothing`: all frequencies
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points (`mask`, other corrections), instead of `ch`, `tlim` and `flim`
 - `cluster::Union{Nothing, Int64}=nothing`: cluster ID (see `cluster_summary()`); `nothing`: the cluster with the smallest p-value
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: condition(s); `nothing`: all conditions of the measure
@@ -241,13 +241,13 @@ function _study_values(
     db::Bool,
     sessions::Bool,
 )
-    _check_var(kind, [:erp, :psd, :tf], "kind")
+    _check_var(kind, [:erp, :psd, :tf, :itpc], "kind")
     m = _study_measure(study, kind)
     d, idx = _study_measure_rows(study, m)
     ci = _study_conditions(m, condition)
     M, desc = _study_value_mask(m, kind; ch, tlim, flim, stats, cluster)
     X = selectdim(m.data, 1, idx)
-    db = db && kind !== :erp
+    db = db && kind in (:psd, :tf)
     db && (X = map(x -> x > 0 ? 10 * log10(x) : NaN, X))
 
     # rows of the design table of each subject (or recording)

@@ -15,7 +15,7 @@ Factors:
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd` or `:tf`)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf` or `:itpc`)
 - `factor::Symbol=:group`: factor (see above)
 - `levels::Union{Nothing, Vector{String}}=nothing`: levels to compare (e.g. two of three groups, conditions or sessions), in this order; `nothing`: all levels
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
@@ -36,7 +36,7 @@ Named tuple:
 - `kind::Symbol`, `factor::Symbol`, `levels::Vector{String}`: compared levels
 - `test::Symbol`: `:ttest`, `:ttest_paired`, `:anova` or `:anova_rm`
 - `n::Vector{Int64}`: number of subjects of each level (between-subject factors) or of subjects with data of all levels (within-subject factors; the others are left out)
-- `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time)
+- `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time) for `:tf` and `:itpc`
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
 - `p_adj::Array{Float64}`: corrected p-values: adjusted p-values, or for `:cluster` the p-value of the cluster of the point (`NaN` outside clusters)
 - `mask::BitArray`: significant points (`p_adj < alpha`)
@@ -64,14 +64,14 @@ function study_stats(
     rng::AbstractRNG = Random.default_rng(),
 )::NamedTuple
     # validate
-    _check_var(kind, [:erp, :psd, :tf], "kind")
+    _check_var(kind, [:erp, :psd, :tf, :itpc], "kind")
     _check_var(correction, [:cluster, :fdr, :by, :holm, :bonferroni, :none], "correction")
     _check_var(tail, [:both, :right, :left], "tail")
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
     m = _study_measure(study, kind)
     d, idx = _study_measure_rows(study, m)
     X = collect(selectdim(m.data, 1, idx))
-    db = db && kind !== :erp
+    db = db && kind in (:psd, :tf)
     db && (X = map(x -> x > 0 ? 10 * log10(x) : NaN, X))
     rest = size(X)[3:end]
     within = factor in (:condition, :session)
@@ -257,10 +257,10 @@ Table of the clusters of a cluster-based permutation test of a study measure (`s
 - `DataFrame`: one row per cluster (in the order of `st.clusters`, sorted by p-value):
     - `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p`: as in `st.clusters`
     - `significant`: the cluster is significant (its points are in `st.mask`)
-    - `t_start`, `t_end`: extent in seconds (`:erp`, `:tf`)
-    - `f_start`, `f_end`: extent in Hz (`:psd`, `:tf`)
+    - `t_start`, `t_end`: extent in seconds (`:erp`, `:tf`, `:itpc`)
+    - `f_start`, `f_end`: extent in Hz (`:psd`, `:tf`, `:itpc`)
     - `n_channels`, `channels`: channels of the cluster (labels joined by ", ")
-    - `peak`: statistic of largest magnitude in the cluster, `peak_channel` and `peak_t` (`:erp`, `:tf`) and/or `peak_f` (`:psd`, `:tf`): its point
+    - `peak`: statistic of largest magnitude in the cluster, `peak_channel` and `peak_t` (`:erp`, `:tf`, `:itpc`) and/or `peak_f` (`:psd`, `:tf`, `:itpc`): its point
 """
 function cluster_summary(st::NamedTuple)::DataFrame
     all(
@@ -274,8 +274,8 @@ function cluster_summary(st::NamedTuple)::DataFrame
                 "st must be a result of study_stats() with correction = :cluster.",
             ),
         )
-    has_t = st.kind in (:erp, :tf)
-    has_f = st.kind in (:psd, :tf)
+    has_t = st.kind in (:erp, :tf, :itpc)
+    has_f = st.kind in (:psd, :tf, :itpc)
     df = DataFrame(
         :id => Int64[], :sign => Int64[], :mass => Float64[], :size => Int64[],
         :p => Float64[], :significant => Bool[],

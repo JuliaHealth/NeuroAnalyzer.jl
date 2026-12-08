@@ -555,6 +555,30 @@ iv, izv, f = itpc_spec(e10; ch = "Fp1", flim = (0, 4), nfrq = 5)
 @test size(iv) == (5, 2560)
 @test size(izv) == (5, 2560)
 @test f == [0.0, 1.0, 2.0, 3.0, 4.0]
+# phase-locked 10 Hz oscillation: ITPC ≈ 1 at 10 Hz, low for random phases
+pl = deepcopy(e10)
+tt = pl.epoch_time
+for ep_idx = 1:nepochs(pl), ch_idx = 1:2
+    pl.data[ch_idx, :, ep_idx] .= ch_idx == 1 ? sin.(2pi * 10 .* tt) :
+                                  sin.(2pi * 10 .* tt .+ 2pi * rand(NeuroAnalyzer.Random.Xoshiro(ep_idx)))
+end
+r = itpc_spec(pl; ch = labels(pl)[1], flim = (5, 15), nfrq = 3, exclude_bad_channels = false)
+@test all(>(0.99), r.itpcs[2, 300:(end - 300)])
+r2 = itpc_spec(pl; ch = labels(pl)[2], flim = (5, 15), nfrq = 3, exclude_bad_channels = false)
+@test maximum(r2.itpcs[2, 300:(end - 300)]) < 0.7
+# number of cycles: geometric from ncyc[1] to ncyc[2]; ITPC at one frequency as in the map
+@test NeuroAnalyzer._itpc_ncyc(5, (3, 12); flim = (5, 15)) == 3
+@test NeuroAnalyzer._itpc_ncyc(10, (3, 12); flim = (5, 15)) == 6
+@test NeuroAnalyzer._itpc_ncyc(15, (3, 12); flim = (5, 15)) == 12
+@test NeuroAnalyzer._itpc_ncyc(10, 7; flim = (5, 15)) == 7
+r3 = itpc_spec(e10; ch = "Fp1", flim = (4, 20), nfrq = 5, ncyc = (3, 10))
+fr = NeuroAnalyzer._itpc_frq(e10, 1, r3.f[3];
+    ncyc = NeuroAnalyzer._itpc_ncyc(r3.f[3], (3, 10); flim = (4, 20)))
+@test fr.itpcv ≈ r3.itpcs[3, :]
+@test itpc_spec(e10; ch = "Fp1", flim = (4, 20), nfrq = 5, ncyc = 7).itpcs !=
+      r3.itpcs
+@test_throws ArgumentError itpc_spec(e10; ch = "Fp1", flim = (4, 20), ncyc = 0)
+@test_throws ArgumentError itpc_spec(e10; ch = "Fp1", flim = (4, 20), ncyc = (0, 5))
 
 @info "Test: mdiff()"
 st, sts, p = NeuroAnalyzer._mdiff(m1, m2; method = :absdiff)

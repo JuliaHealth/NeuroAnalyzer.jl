@@ -3,6 +3,7 @@ export plot_study_psd
 export plot_study_stats
 export plot_study_topo
 export plot_study_tf
+export plot_study_itpc
 export plot_study_clusters
 export plot_study_values
 export plot_study_covariate
@@ -127,66 +128,32 @@ function plot_study_erp(
             band === :ci95 ? " (95% CI)" : band === :sd ? " (± SD)" : " (± SE)"
         ),
     )
-    ax = GLMakie.Axis(
-        fig[1, 1];
+    ax = _lines_axis(
+        fig;
         xlabel = xl,
         ylabel = yl,
         title = tt,
-        _TIME_AXIS_KWARGS...,
+        xaxis = :time,
+        xscale = :lin,
         yticks = LinearTicks(10),
         yminorticksvisible = true,
         yminorticks = IntervalsBetween(10),
         yreversed = yrev,
-        xautolimitmargin = (0, 0),
-        _AXIS_LOCK_KWARGS...,
     )
-    _style_axis!(ax)
     zl && GLMakie.vlines!(ax, 0; color = :gray, linestyle = :dash, linewidth = 2)
     GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
 
-    # categorical colors of the levels
-    colors =
-        mono ? _trace_colors(length(lv); mono = true) :
-        GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
-
-    # subjects behind the grand averages
-    if subjects
-        for (l, s) in enumerate(S), k in axes(s, 1)
-            all(isnan, @view(s[k, :])) && continue
-            GLMakie.lines!(ax, t, s[k, :]; color = (colors[l], 0.25), linewidth = 0.75)
-        end
-    end
-
-    # bands, then the grand averages
-    for (l, g) in enumerate(ga)
-        band === :none ||
-            GLMakie.band!(ax, t, g.ll, g.ul; color = (colors[l], 0.2))
-    end
-    diff && band !== :none && GLMakie.band!(ax, t, gd.ll, gd.ul; color = (:black, 0.12))
-    for (l, g) in enumerate(ga)
-        GLMakie.lines!(
-            ax, t, g.m;
-            color = colors[l], linewidth = 2, label = "$(lv[l]) (n = $(g.n))",
-        )
-    end
-    diff && GLMakie.lines!(
-        ax, t, gd.m;
-        color = :black, linewidth = 2, linestyle = :dash,
-        label = "$(lv[1]) − $(lv[2])",
+    # grand averages of the levels (y range of everything drawn: room for the significance
+    # bars below the waveforms)
+    ys = _group_lines!(
+        ax, t, ga;
+        labels = lv,
+        colors = _group_colors(length(lv); mono = mono),
+        band = band !== :none,
+        subjects = subjects ? S : nothing,
+        gd = diff ? gd : nothing,
+        gd_label = diff ? "$(lv[1]) − $(lv[2])" : "",
     )
-
-    # y range of everything drawn; room for the significance bars below the waveforms
-    ys = Float64[]
-    for g in ga
-        append!(ys, g.m)
-        band === :none || append!(ys, g.ll, g.ul)
-    end
-    if diff
-        append!(ys, gd.m)
-        band === :none || append!(ys, gd.ll, gd.ul)
-    end
-    subjects && foreach(s -> append!(ys, vec(s)), S)
-    ys = Base.filter(isfinite, ys)
     y1, y2 = isempty(ys) ? (-1.0, 1.0) : extrema(ys)
     y1 == y2 && (y1 -= 1; y2 += 1)
     pad = 0.05 * (y2 - y1)
@@ -339,22 +306,7 @@ function plot_study_psd(
             band === :ci95 ? " (95% CI)" : band === :sd ? " (± SD)" : " (± SE)"
         ),
     )
-    ax = GLMakie.Axis(
-        fig[1, 1];
-        xlabel = xl,
-        ylabel = yl,
-        title = tt,
-        xscale = frq === :lin ? identity : log10,
-        xautolimitmargin = (0, 0),
-        _AXIS_LOCK_KWARGS...,
-    )
-    _style_axis!(ax)
-    if frq === :log
-        # ticks in Hz: 1, 2, 5, 10, 20, 50, ...
-        tk = [m * 10.0^e for e = -2:4 for m in (1, 2, 5)]
-        tk = tk[(tk .>= f[1]) .& (tk .<= f[end])]
-        ax.xticks = (tk, [isinteger(v) ? string(Int64(v)) : string(v) for v in tk])
-    end
+    ax = _lines_axis(fig; xlabel = xl, ylabel = yl, title = tt, xaxis = :frq, xscale = frq)
 
     # significant frequencies: shaded (behind the spectra)
     if !isnothing(sig)
@@ -373,32 +325,16 @@ function plot_study_psd(
         isempty(runs) && _info("No significant frequencies at the plotted channel(s).")
     end
 
-    colors =
-        mono ? _trace_colors(length(lv); mono = true) :
-        GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
-    if subjects
-        for (l, s) in enumerate(S), k in axes(s, 1)
-            all(isnan, @view(s[k, :])) && continue
-            GLMakie.lines!(ax, f, s[k, :]; color = (colors[l], 0.25), linewidth = 0.75)
-        end
-    end
-    for (l, g) in enumerate(ga)
-        band === :none || GLMakie.band!(ax, f, g.ll, g.ul; color = (colors[l], 0.2))
-    end
-    diff && band !== :none && GLMakie.band!(ax, f, gd.ll, gd.ul; color = (:black, 0.12))
-    for (l, g) in enumerate(ga)
-        GLMakie.lines!(
-            ax, f, g.m;
-            color = colors[l], linewidth = 2, label = "$(lv[l]) (n = $(g.n))",
-        )
-    end
-    if diff
-        GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
-        GLMakie.lines!(
-            ax, f, gd.m;
-            color = :black, linewidth = 2, linestyle = :dash, label = "$(lv[1]) − $(lv[2])",
-        )
-    end
+    diff && GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
+    _group_lines!(
+        ax, f, ga;
+        labels = lv,
+        colors = _group_colors(length(lv); mono = mono),
+        band = band !== :none,
+        subjects = subjects ? S : nothing,
+        gd = diff ? gd : nothing,
+        gd_label = diff ? "$(lv[1]) − $(lv[2])" : "",
+    )
     GLMakie.xlims!(ax, f[1], f[end])
 
     leg && _side_legend!(fig, ax)
@@ -562,7 +498,7 @@ end
 """
     plot_study_stats(st; <keyword arguments>)
 
-Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-values at every channel × time point (`:erp`) or channel × frequency (`:psd`), or for `:tf` at every frequency × time point of one channel. Significant points (`mask`) are outlined and/or the non-significant points are dimmed; channels can be ordered by region.
+Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-values at every channel × time point (`:erp`) or channel × frequency (`:psd`), or for `:tf` and `:itpc` at every frequency × time point of one channel. Significant points (`mask`) are outlined and/or the non-significant points are dimmed; channels can be ordered by region.
 
 # Arguments
 
@@ -573,11 +509,12 @@ Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-
     - `:p_adj`: corrected p-values, as -log₁₀(p) (for `correction = :cluster` the p-values of the clusters; points outside clusters are empty)
 - `sig::Symbol=:outline`: significant points: `:outline` (outline of the significant regions), `:dim` (non-significant points dimmed), `:both` or `:none`
 - `order::Symbol=:region`: order of the channels: `:region` (standard 10-20/10-10 labels grouped into frontal, central, temporal, parietal and occipital regions, from left to right within a region; other channels follow in their order) or `:none` (the order of `st.labels`)
-- `ch::Union{Nothing, String}=nothing`: channel of a `:tf` result (frequency × time image)
+- `ch::Union{Nothing, String}=nothing`: channel of a `:tf` or `:itpc` result (frequency × time image)
 - `xlabel::String="default"`: x-axis label
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `cb_title::String="default"`: color bar title
+- `cmap::Union{Nothing, Symbol}=nothing`: color map; `nothing`: `:bluesreds` for t statistics, otherwise `:viridis`
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
@@ -594,6 +531,7 @@ function plot_study_stats(
     ylabel::String = "default",
     title::String = "default",
     cb_title::String = "default",
+    cmap::Union{Nothing, Symbol} = nothing,
     mono::Bool = false,
 )::GLMakie.Figure
     # validate
@@ -602,12 +540,13 @@ function plot_study_stats(
     _check_var(value, [:stat, :p, :p_adj], "value")
     _check_var(sig, [:outline, :dim, :both, :none], "sig")
     _check_var(order, [:region, :none], "order")
-    tf = st.kind === :tf
+    tf = st.kind in (:tf, :itpc)
 
     V = value === :stat ? st.stat : value === :p ? st.p : st.p_adj
     M = st.mask
     if tf
-        isnothing(ch) && throw(ArgumentError("ch must be given for a :tf result."))
+        isnothing(ch) &&
+            throw(ArgumentError("ch must be given for a :$(st.kind) result."))
         ci = findfirst(==(ch), st.labels)
         isnothing(ci) && throw(ArgumentError("Channel $ch not in st."))
         # (frequency, time) → x: time, y: frequency
@@ -618,7 +557,8 @@ function plot_study_stats(
         msk = permutedims(M)
         ylab = String[]
     else
-        isnothing(ch) || throw(ArgumentError("ch is used only for a :tf result."))
+        isnothing(ch) ||
+            throw(ArgumentError("ch is used only for a :tf or :itpc result."))
         x = st.kind === :erp ? st.t : st.f
         # channel order (bottom to top: the first channel at the top)
         ord = order === :region ? _region_order(st.labels) : collect(eachindex(st.labels))
@@ -637,10 +577,10 @@ function plot_study_stats(
     vmax > 0 || (vmax = 1.0)
     if value === :stat && is_t
         crange = (-vmax, vmax)
-        pal = _palette(:bluesreds; mono = mono)
+        cm = something(cmap, :bluesreds)
     else
         crange = (0.0, vmax)
-        pal = _palette(:viridis; mono = mono)
+        cm = something(cmap, :viridis)
     end
 
     stat_name = is_t ? "t" : "F"
@@ -660,22 +600,26 @@ function plot_study_stats(
     GLMakie.activate!(; title = "plot_study_stats()")
     h = tf ? 450 : clamp(120 + 16 * length(y), 400, 1000)
     fig = GLMakie.Figure(; size = (900, h))
-    ax = GLMakie.Axis(
-        fig[1, 1];
-        xlabel = xl,
-        ylabel = yl,
-        title = tt,
-        yticks = tf ? GLMakie.Makie.automatic : (collect(y), ylab),
-        yticklabelsize = length(y) > 64 ? 8 : 11,
-        xautolimitmargin = (0, 0),
-        yautolimitmargin = (0, 0),
-        _AXIS_LOCK_KWARGS...,
-    )
-    _style_axis!(ax)
-    hm = GLMakie.heatmap!(
-        ax, x, y, img;
-        colormap = pal, colorrange = crange, nan_color = :lightgray,
-    )
+    ax = if tf
+        _tfmap_axis(fig[1, 1]; xlabel = xl, ylabel = yl, title = tt)
+    else
+        # channels × time points or frequencies
+        GLMakie.Axis(
+            fig[1, 1];
+            xlabel = xl,
+            ylabel = yl,
+            title = tt,
+            _x_axis_kwargs(st.kind === :psd ? :frq : :time, :lin)...,
+            yticks = (collect(y), ylab),
+            yticklabelsize = length(y) > 64 ? 8 : 11,
+            xautolimitmargin = (0, 0),
+            yautolimitmargin = (0, 0),
+            _AXIS_LOCK_KWARGS...,
+        )
+    end
+    tf || _style_axis!(ax)
+    hm = _tfmap!(ax, x, y, img; cmap = cm, mono = mono, crange = crange,
+        nan_color = :lightgray)
 
     # non-significant points dimmed: a white, semi-transparent layer
     if sig in (:dim, :both)
@@ -687,12 +631,7 @@ function plot_study_stats(
         )
     end
     # outline of the significant regions
-    if sig in (:outline, :both) && any(msk)
-        GLMakie.contour!(
-            ax, _mask_padded(x, y, msk)...;
-            levels = [0.5], color = :black, linewidth = 1.5,
-        )
-    end
+    sig in (:outline, :both) && _mask_contour!(ax, x, y, msk)
 
     # regions: separator lines and names on the right
     if !tf && order === :region
@@ -719,9 +658,7 @@ function plot_study_stats(
     end
 
     # tight limits (half a point around the first and last points)
-    dx = length(x) > 1 ? (x[2] - x[1]) / 2 : 0.5
-    dy = length(y) > 1 ? (y[2] - y[1]) / 2 : 0.5
-    GLMakie.limits!(ax, x[1] - dx, x[end] + dx, y[1] - dy, y[end] + dy)
+    GLMakie.limits!(ax, _cell_lims(x)..., _cell_lims(y)...)
 
     _colorbar!(fig[1, 2], hm; ax = ax, label = cb_title)
 
@@ -781,6 +718,7 @@ The value of a channel in a window is the mean over the points of the window; th
 - `db::Bool=true`: for `:psd`, average the power of each subject in dB
 - `locs::Union{Nothing, DataFrame}=nothing`: channel locations; `nothing`: the locations of the first recording
 - `title::String="default"`: plot title
+- `cmap::Symbol=:bluesreds`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
@@ -802,6 +740,7 @@ function plot_study_topo(
     db::Bool = true,
     locs::Union{Nothing, DataFrame} = nothing,
     title::String = "default",
+    cmap::Symbol = :bluesreds,
     mono::Bool = false,
 )::GLMakie.Figure
     # validate
@@ -993,6 +932,7 @@ function plot_study_topo(
                 ps = :m,
                 nmethod = :none,
                 crange = crange,
+                cmap = cmap,
                 mono = mono,
                 ch_labels = false,
                 electrodes = false,
@@ -1015,7 +955,7 @@ function plot_study_topo(
             fig[r, nw + 2];
             ax = row_axs,
             n = 3,
-            colormap = _palette(:bluesreds; mono = mono),
+            colormap = _palette(cmap; mono = mono),
             limits = crange,
             label = u,
             labelsize = 10,
@@ -1072,6 +1012,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency limits; `nothing`: all frequencies
 - `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time limits; `nothing`: the whole epoch
 - `title::String="default"`: plot title
+- `cmap::Union{Nothing, Symbol}=nothing`: color map of the levels; `nothing`: `:viridis`, or `:bluesreds` with a baseline (the difference map: always `:bluesreds`)
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
@@ -1092,16 +1033,90 @@ function plot_study_tf(
     flim::Union{Nothing, Tuple{Real, Real}} = nothing,
     tlim::Union{Nothing, Tuple{Real, Real}} = nothing,
     title::String = "default",
+    cmap::Union{Nothing, Symbol} = nothing,
+    mono::Bool = false,
+)::GLMakie.Figure
+    return _plot_study_tf(study, :tf; ch, factor, levels, condition, group, db, bl,
+        diff, stats, flim, tlim, title, cmap, mono)
+end
+
+"""
+    plot_study_itpc(study; <keyword arguments>)
+
+Plot group ITPC (inter-trial phase clustering) maps of a study: the mean ITPC (or ITPC z) at every frequency × time point of each level of a factor (e.g. each group or condition) and optionally the difference of two levels, for one channel or averaged over channels. The significant points of `study_stats()` are outlined (cluster contours). Requires the `:itpc` measure (see `study_measure!()`).
+
+The recordings of one subject are averaged first (unless `factor = :session`), so each subject counts once. With a baseline `bl`, the map of each subject is expressed as the change from the mean of the baseline at each frequency. With several channels, the map of each subject is the mean of the channels; bad channels of a subject (`NaN`) are left out of its mean.
+
+# Arguments
+
+- `study::NeuroAnalyzer.STUDY`
+- `ch::Union{String, Vector{String}}`: channel, or channels averaged (e.g. the channels of a cluster)
+- `factor::Symbol=:condition`: factor whose levels are plotted: `:condition` or `:session` (within subjects), or a design column, e.g. `:group` (between subjects)
+- `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels
+- `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
+- `group::Union{Nothing, String}=nothing`: subjects of one group (within-subject factors); `nothing`: all subjects
+- `bl::Union{Nothing, Tuple{Real, Real}}=nothing`: baseline window in seconds; the mean of the baseline at each frequency is subtracted from the map of each subject
+- `diff::Bool=false`: if `true`, add the map of the difference of the two plotted levels (first − second): for within-subject factors the mean of the differences of the subjects with data of both levels, for between-subject factors the difference of the means
+- `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the `:itpc` measure; its significant points (`mask`) at the plotted channel(s) (with several channels: at any of them) are outlined in all maps
+- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency limits; `nothing`: all frequencies
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time limits; `nothing`: the whole epoch
+- `title::String="default"`: plot title
+- `cmap::Union{Nothing, Symbol}=nothing`: color map of the levels; `nothing`: `:viridis`, or `:bluesreds` with a baseline (the difference map: always `:bluesreds`)
+- `mono::Bool=false`: if `true`, use a monochrome palette
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function plot_study_itpc(
+    study::NeuroAnalyzer.STUDY;
+    ch::Union{String, Vector{String}},
+    factor::Symbol = :condition,
+    levels::Union{Nothing, Vector{String}} = nothing,
+    condition::Union{Nothing, String} = nothing,
+    group::Union{Nothing, String} = nothing,
+    bl::Union{Nothing, Tuple{Real, Real}} = nothing,
+    diff::Bool = false,
+    stats::Union{Nothing, NamedTuple} = nothing,
+    flim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    tlim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    title::String = "default",
+    cmap::Union{Nothing, Symbol} = nothing,
+    mono::Bool = false,
+)::GLMakie.Figure
+    return _plot_study_tf(study, :itpc; ch, factor, levels, condition, group,
+        db = false, bl, diff, stats, flim, tlim, title, cmap, mono)
+end
+
+# frequency × time maps of the levels of a factor (plot_study_tf(), plot_study_itpc())
+function _plot_study_tf(
+    study::NeuroAnalyzer.STUDY,
+    kind::Symbol;
+    ch::Union{String, Vector{String}},
+    factor::Symbol = :condition,
+    levels::Union{Nothing, Vector{String}} = nothing,
+    condition::Union{Nothing, String} = nothing,
+    group::Union{Nothing, String} = nothing,
+    db::Bool = true,
+    bl::Union{Nothing, Tuple{Real, Real}} = nothing,
+    diff::Bool = false,
+    stats::Union{Nothing, NamedTuple} = nothing,
+    flim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    tlim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    title::String = "default",
+    cmap::Union{Nothing, Symbol} = nothing,
     mono::Bool = false,
 )::GLMakie.Figure
     # validate
-    m = _study_measure(study, :tf)
+    m = _study_measure(study, kind)
     d, idx = _study_measure_rows(study, m)
     chs = ch isa String ? [ch] : ch
     isempty(chs) && throw(ArgumentError("No channels selected."))
     chi = indexin(chs, m.labels)
     any(isnothing, chi) && throw(
-        ArgumentError("Channels not in measure :tf: $(join(chs[isnothing.(chi)], ", "))."),
+        ArgumentError(
+            "Channels not in measure :$kind: $(join(chs[isnothing.(chi)], ", ")).",
+        ),
     )
     chi = Int64.(chi)
     length(unique(m.unit[chi])) == 1 ||
@@ -1164,12 +1179,12 @@ function plot_study_tf(
     # significant points at the plotted channel(s)
     sig = nothing
     if !isnothing(stats)
-        (haskey(stats, :kind) && stats.kind === :tf && haskey(stats, :mask)) ||
-            throw(ArgumentError("stats must be a result of study_stats() for :tf."))
+        (haskey(stats, :kind) && stats.kind === kind && haskey(stats, :mask)) ||
+            throw(ArgumentError("stats must be a result of study_stats() for :$kind."))
         size(stats.mask)[2:3] == size(m.data)[4:5] ||
             throw(
                 ArgumentError(
-                    "stats and the :tf measure have different frequencies or time points.",
+                    "stats and the :$kind measure have different frequencies or time points.",
                 ),
             )
         si = indexin(chs, stats.labels)
@@ -1195,22 +1210,29 @@ function plot_study_tf(
     all_m = reduce(vcat, vec.(maps))
     # diverging scale for changes from the baseline
     cr = isnothing(bl) ? rng(all_m) : sym(all_m)
-    pal =
-        isnothing(bl) ? _palette(:viridis; mono = mono) : _palette(:bluesreds; mono = mono)
+    cm = something(cmap, isnothing(bl) ? :viridis : :bluesreds)
     unit = m.unit[chi[1]]
-    cb_lbl =
-        db ? (isnothing(bl) ? "Power [dB $unit^2/Hz]" : "Power change [dB]") :
-        (isnothing(bl) ? "Power [$unit^2/Hz]" : "Power change [$unit^2/Hz]")
+    if kind === :itpc
+        iv = get(m.params, :z, false) ? "ITPC z" : "ITPC"
+        cb_lbl = isnothing(bl) ? iv : "$iv change"
+        d_lbl = "Difference [$iv]"
+    else
+        cb_lbl =
+            db ? (isnothing(bl) ? "Power [dB $unit^2/Hz]" : "Power change [dB]") :
+            (isnothing(bl) ? "Power [$unit^2/Hz]" : "Power change [$unit^2/Hz]")
+        d_lbl = db ? "Difference [dB]" : "Difference [$unit^2/Hz]"
+    end
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_study_tf()")
+    GLMakie.activate!(; title = kind === :itpc ? "plot_study_itpc()" : "plot_study_tf()")
     np = length(maps) + diff
     fig = GLMakie.Figure(; size = (80 + np * 300 + (diff ? 160 : 80), 420))
     fl = factor === :condition ? "condition" : string(factor)
     ch_str = length(chs) == 1 ? chs[1] : "mean of $(length(chs)) channels"
     tt =
         title == "default" ?
-        "Group time-frequency power, $ch_str, by $fl" *
+        (kind === :itpc ? "Group ITPC" : "Group time-frequency power") *
+        ", $ch_str, by $fl" *
         (
             isnothing(stats) ? "" :
             "\nsignificant points outlined ($(stats.test), correction: $(stats.correction))"
@@ -1218,25 +1240,17 @@ function plot_study_tf(
         title
     t = m.t[ti]
     f = m.f[fi]
-    function _panel!(pos, M, name, crange, cmap, first)
-        ax = GLMakie.Axis(
+    function _panel!(pos, M, name, crange, pcmap, first)
+        ax = _tfmap_axis(
             pos;
             xlabel = "Time [s]",
             ylabel = first ? "Frequency [Hz]" : "",
             title = name,
-            xautolimitmargin = (0, 0),
-            yautolimitmargin = (0, 0),
-            _AXIS_LOCK_KWARGS...,
         )
-        _style_axis!(ax)
         first || GLMakie.hideydecorations!(ax; grid = false, ticks = false)
-        hm =
-            GLMakie.heatmap!(ax, t, f, permutedims(M); colormap = cmap, colorrange = crange,
-                nan_color = :lightgray)
-        if !isnothing(sig) && any(sig)
-            GLMakie.contour!(ax, _mask_padded(t, f, permutedims(sig))...; levels = [0.5],
-                color = :black, linewidth = 1.5)
-        end
+        hm = _tfmap!(ax, t, f, permutedims(M); cmap = pcmap, mono = mono,
+            crange = crange, nan_color = :lightgray)
+        isnothing(sig) || _mask_contour!(ax, t, f, permutedims(sig))
         t[1] < 0 < t[end] &&
             GLMakie.vlines!(ax, 0; color = :black, linestyle = :dash, linewidth = 1)
         GLMakie.limits!(ax, _cell_lims(t)..., _cell_lims(f)...)
@@ -1245,14 +1259,13 @@ function plot_study_tf(
     hm = nothing
     ax = nothing
     for (l, M) in enumerate(maps)
-        hm, ax = _panel!(fig[1, l], M, "$(lv[l]) (n = $(length(subj[l])))", cr, pal, l == 1)
+        hm, ax = _panel!(fig[1, l], M, "$(lv[l]) (n = $(length(subj[l])))", cr, cm, l == 1)
     end
     _colorbar!(fig[1, length(maps) + 1], hm; ax = ax, label = cb_lbl)
     if diff
         hd, ax_d = _panel!(fig[1, length(maps) + 2], dm, "$(lv[1]) − $(lv[2])", sym(dm),
-            _palette(:bluesreds; mono = mono), false)
-        _colorbar!(fig[1, length(maps) + 3], hd; ax = ax_d,
-            label = db ? "Difference [dB]" : "Difference [$unit^2/Hz]")
+            :bluesreds, false)
+        _colorbar!(fig[1, length(maps) + 3], hd; ax = ax_d, label = d_lbl)
     end
     # (after the panels: spans all columns)
     isempty(tt) ||
@@ -1261,27 +1274,12 @@ function plot_study_tf(
     return fig
 end
 
-# edges of the cells of the points `x` (half a step around the first and last point)
-function _cell_lims(x::AbstractVector)::Tuple{Float64, Float64}
-    d = length(x) > 1 ? (x[2] - x[1]) / 2 : 0.5
-    return (x[1] - d, x[end] + d)
-end
-
-# mask `M` (x × y) padded with `false` outside its points, so that the contours of regions
-# at the edges are closed (between the edge point and the padding, at the cell edge)
-function _mask_padded(x::AbstractVector, y::AbstractVector, M::AbstractMatrix{Bool})
-    pad(v) = (d = length(v) > 1 ? v[2] - v[1] : 1.0; [v[1] - d; collect(v); v[end] + d])
-    P = falses(size(M) .+ 2)
-    P[2:(end - 1), 2:(end - 1)] .= M
-    return pad(x), pad(y), Float64.(P)
-end
-
 """
     plot_study_clusters(st; <keyword arguments>)
 
 Plot the clusters of a cluster-based permutation test of a study measure (`study_stats()` with `correction = :cluster`, see `cluster_summary()`):
 
-- left: extent of the clusters in time (`:erp`), frequency (`:psd`) or both (`:tf`: bounding boxes), labelled with their number of channels and p-value; positive clusters red, negative blue (F-tests: red); non-significant clusters light
+- left: extent of the clusters in time (`:erp`), frequency (`:psd`) or both (`:tf`, `:itpc`: bounding boxes), labelled with their number of channels and p-value; positive clusters red, negative blue (F-tests: red); non-significant clusters light
 - right: the permutation null distribution of the maximal cluster mass (histogram), the observed cluster masses (absolute values; vertical lines labelled with the cluster number) and the 95th percentile of the null distribution (dashed)
 
 # Arguments
@@ -1328,12 +1326,12 @@ function plot_study_clusters(
     ax1 = GLMakie.Axis(
         fig[1, 1];
         xlabel = x_name,
-        ylabel = st.kind === :tf ? "Frequency [Hz]" : "Cluster",
+        ylabel = st.kind in (:tf, :itpc) ? "Frequency [Hz]" : "Cluster",
         title = "Extent",
         _AXIS_LOCK_KWARGS...,
     )
     _style_axis!(ax1)
-    if st.kind === :tf
+    if st.kind in (:tf, :itpc)
         for r in eachrow(cs)
             dt = length(st.t) > 1 ? (st.t[2] - st.t[1]) / 2 : 0.5
             df = length(st.f) > 1 ? (st.f[2] - st.f[1]) / 2 : 0.5
@@ -1413,8 +1411,8 @@ end
 # shared arguments of plot_study_values() and plot_study_covariate()
 const _STUDY_VALUES_DOC = """
 - `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s) averaged; `nothing`: all channels
-- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`); `nothing`: the whole epoch
-- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`); `nothing`: all frequencies
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`); `nothing`: the whole epoch
+- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`); `nothing`: all frequencies
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points, instead of `ch`, `tlim` and `flim`
 - `cluster::Union{Nothing, Int64}=nothing`: cluster ID (see `cluster_summary()`); `nothing`: the cluster with the smallest p-value
 - `db::Bool=true`: for `:psd` and `:tf`, average the power of each subject in dB"""
@@ -1422,6 +1420,7 @@ const _STUDY_VALUES_DOC = """
 # y-axis label of subject-level values
 function _study_values_label(kind::Symbol, unit::String, db::Bool)::String
     kind === :erp && return "Mean amplitude [$unit]"
+    kind === :itpc && return "Mean ITPC"
     return db ? "Mean power [dB $unit^2/Hz]" : "Mean power [$unit^2/Hz]"
 end
 
@@ -1435,7 +1434,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd` or `:tf`)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf` or `:itpc`)
 $(_STUDY_VALUES_DOC)
 - `factor::Symbol=:condition`: factor: `:condition` or `:session` (within subjects), or a column of the design table, e.g. `:group` or a categorical covariate (between subjects)
 - `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels
@@ -1543,7 +1542,7 @@ function plot_study_values(
     GLMakie.activate!(; title = "plot_study_values()")
     fig = GLMakie.Figure(; size = (max(700, 300 + 120 * length(lv)), 500))
     fl = factor === :condition ? "condition" : string(factor)
-    kn = kind === :erp ? "ERP" : kind === :psd ? "PSD" : "TF power"
+    kn = kind === :erp ? "ERP" : kind === :psd ? "PSD" : kind === :itpc ? "ITPC" : "TF power"
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,
         factor === :condition ? "Condition" : uppercasefirst(string(factor)),
@@ -1620,7 +1619,7 @@ The recordings of one subject are averaged first; a covariate that differs betwe
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd` or `:tf`)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf` or `:itpc`)
 - `covariate::Symbol`: numeric column of the design table
 $(_STUDY_VALUES_DOC)
 - `condition::Union{Nothing, String}=nothing`: condition; may be omitted if the measure has one condition
@@ -1692,7 +1691,7 @@ function plot_study_covariate(
     # prepare plot
     GLMakie.activate!(; title = "plot_study_covariate()")
     fig = GLMakie.Figure(; size = (800, 500))
-    kn = kind === :erp ? "ERP" : kind === :psd ? "PSD" : "TF power"
+    kn = kind === :erp ? "ERP" : kind === :psd ? "PSD" : kind === :itpc ? "ITPC" : "TF power"
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,
         string(covariate), _study_values_label(kind, v.unit, v.db),

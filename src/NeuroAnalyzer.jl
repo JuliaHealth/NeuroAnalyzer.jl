@@ -589,6 +589,7 @@ include("plots/plot_mep.jl")
 include("plots/plot_phs.jl")
 include("plots/plot_psd.jl")
 include("plots/plot_spectrogram.jl")
+include("plots/plot_study.jl")
 include("plots/plot.jl")
 include("plots/plot_signal_cont1.jl")
 include("plots/plot_signal_cont2.jl")
@@ -624,7 +625,6 @@ include("study/apply.jl")
 include("study/measure.jl")
 include("study/average.jl")
 include("study/stats.jl")
-include("study/plot.jl")
 
 # ------------------------------------------------------------------------------
 

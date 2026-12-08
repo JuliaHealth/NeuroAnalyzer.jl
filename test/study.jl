@@ -169,6 +169,22 @@ sp = spectrogram(keep_epoch(e; ep = collect(1:2:20)); ch = ["Fp1", "Cz"], db = f
 @test size(m.data) == (5, 2, 2, length(sp.f), length(sp.t))
 @test m.f == sp.f && m.t == sp.t
 @test m.data[1, 1, 1, :, :] ≈ dropdims(mean(sp.p[:, :, 1, :]; dims = 3); dims = 3)
+# inter-trial phase clustering
+study_measure!(st, :itpc; ch = ["Fp1", "Cz"], flim = (4, 20), nfrq = 5)
+m = st.measures[:itpc]
+ip = itpc_spec(keep_epoch(e; ep = collect(1:2:20)); ch = "Cz", flim = (4, 20), nfrq = 5)
+@test size(m.data) == (5, 2, 2, 5, epoch_len(e))
+@test m.f == ip.f && m.t == e.epoch_time
+@test m.data[1, 1, 2, :, :] ≈ ip.itpcs
+@test all(x -> isnan(x) || 0 <= x <= 1, m.data)
+# the gain does not change the phases
+@test m.data[1, 1, :, :, :] ≈ m.data[2, 1, :, :, :]
+s_z = deepcopy(st)
+study_measure!(s_z, :itpc; ch = "Cz", flim = (4, 20), nfrq = 5, z = true)
+@test s_z.measures[:itpc].data[1, 1, 1, :, :] ≈ ip.itpczs
+@test s_z.measures[:itpc].params.z
+@test_throws ArgumentError study_measure!(s_z, :itpc; ch = "Cz", wlen = 128)
+@test_throws ArgumentError study_measure!(s_z, :itpc; ch = "Cz", w = ones(10))
 
 @info "Test: study_average()"
 a = study_average(st, :erp)
@@ -200,6 +216,9 @@ xp = st.measures[:psd].data
       (10 .* log10.(xp[3, 2, 1, 2:end]) .+ 10 .* log10.(xp[5, 2, 1, 2:end])) ./ 2
 a = study_average(st, :psd; db = false, condition = "b")
 @test !a.db && a.data[2, 1, :] ≈ (xp[3, 2, 1, :] .+ xp[5, 2, 1, :]) ./ 2
+a = study_average(st, :itpc)
+@test size(a.data) == (4, 2, size(st.measures[:itpc].data)[4:5]...) && !a.db
+@test a.data[1, 1, :, :] ≈ st.measures[:itpc].data[1, 1, 1, :, :]
 a = study_average(st, :tf)
 @test size(a.data) == (4, 2, size(st.measures[:tf].data)[4:5]...)
 # excluded recordings are left out
@@ -271,6 +290,10 @@ xp = 10 .* log10.(st.measures[:psd].data)
       r.stat[1, 3] ≈ mass_ttest(
     [(xp[1, 1, 1, 3] + xp[2, 1, 1, 3]) / 2; xp[3:5, 1, 1, 3]],
     [(xp[1, 2, 1, 3] + xp[2, 2, 1, 3]) / 2; xp[3:5, 2, 1, 3]]; paired = true).t[]
+ri = study_stats(st, :itpc; factor = :condition, correction = :none)
+@test size(ri.stat) == size(st.measures[:itpc].data)[3:end] && !ri.db
+v = study_values(st, :itpc; ch = "Cz", flim = (4, 8), tlim = (0.5, 1.5))
+@test DataFrames.nrow(v) == 8 && all(0 .<= v.value .<= 1)
 r = study_stats(st, :tf; condition = "a", correction = :holm)
 @test size(r.stat) == size(st.measures[:tf].data)[3:end]
 # sessions: only subject 01 has two sessions
@@ -290,7 +313,7 @@ save_study(st; file_name = sf)
 s8 = load_study(sf)
 @test s8.name == "test" && s8.notes == "n" && s8.root == st.root && s8.design == st.design
 @test s8.history == st.history
-@test sort(collect(keys(s8.measures))) == [:erp, :psd, :tf]
+@test sort(collect(keys(s8.measures))) == [:erp, :itpc, :psd, :tf]
 @test isequal(s8.measures[:erp].data, st.measures[:erp].data)
 @test s8.measures[:psd].params == st.measures[:psd].params
 # HDF5 encoding: measures and design restored with their types
@@ -395,6 +418,17 @@ rt = study_stats(st, :tf; factor = :condition, correction = :none)
 @test_throws ArgumentError plot_study_tf(st; ch = "Cz", bl = (5, 6))
 @test_throws ArgumentError plot_study_tf(st; ch = "Cz", stats = rp)
 @test_throws ArgumentError plot_study_tf(st; ch = "Cz", diff = true, levels = ["a"])
+
+@info "Test: plot_study_itpc()"
+@test plot_study_itpc(st; ch = "Cz") isa GLMakie.Figure
+ri = study_stats(st, :itpc; factor = :condition, correction = :none)
+@test plot_study_itpc(st; ch = ["Fp1", "Cz"], diff = true, stats = ri, bl = (0, 0.5),
+    flim = (4, 16), tlim = (0.2, 1.8)) isa GLMakie.Figure
+@test plot_study_itpc(st; ch = "Cz", factor = :group, condition = "a") isa GLMakie.Figure
+@test plot_study_stats(ri; ch = "Cz") isa GLMakie.Figure
+@test plot_study_values(st, :itpc; ch = "Cz", flim = (4, 8)) isa GLMakie.Figure
+@test_throws ArgumentError plot_study_itpc(st; ch = "O1")
+@test_throws ArgumentError plot_study_itpc(st; ch = "Cz", stats = rt)
 
 @info "Test: cluster_summary(), plot_study_clusters()"
 rc = study_stats(st, :erp; factor = :condition, nperm = 100, rng = Random.Xoshiro(1),

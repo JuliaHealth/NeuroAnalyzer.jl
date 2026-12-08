@@ -6,6 +6,9 @@
 #   (butterfly, average, 95% CI)
 # - `_plot_3d()`: values over x of several channels as a 3D waterfall or surface
 # - `_plot_tfmap()`: map of values over x and y (e.g. time-frequency), with a color bar
+# - `_group_lines!()`: grand averages of groups over x (mean and band), into an axis
+# - `_tfmap_axis()`, `_tfmap!()`, `_mask_contour!()`: a map and its significant regions, into
+#   an axis (several maps in one figure)
 # - `_polar_axis()`, `_polar_rays!()`: phases as unit vectors (or vectors of given lengths)
 # - `_topo_grid()` (plot_topo_grid.jl): small plots at the channel locations
 
@@ -31,17 +34,19 @@ function _xlim_idx(
     return (xlim, vsearch(xlim[1], x), vsearch(xlim[2], x))
 end
 
-# axis of a line plot
+# axis of a line plot (at `fig[1, 1]` or at a grid position); `kwargs` are passed to the axis
+_lines_axis(fig::GLMakie.Figure; kwargs...)::GLMakie.Axis = _lines_axis(fig[1, 1]; kwargs...)
 function _lines_axis(
-    fig::GLMakie.Figure;
+    pos::GLMakie.GridPosition;
     xlabel::String,
     ylabel::String,
     title::String,
     xaxis::Symbol,
     xscale::Symbol,
+    kwargs...,
 )::GLMakie.Axis
     ax = GLMakie.Axis(
-        fig[1, 1];
+        pos;
         xlabel = xlabel,
         ylabel = ylabel,
         title = title,
@@ -49,6 +54,7 @@ function _lines_axis(
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0.1, 0.1),
         _AXIS_LOCK_KWARGS...,
+        kwargs...,
     )
     GLMakie.autolimits!(ax)
     _style_axis!(ax)
@@ -377,8 +383,36 @@ function _plot_tfmap(
 
     GLMakie.activate!(; title = wtitle)
     fig = GLMakie.Figure(; size = (1200, 800))
+    ax = _tfmap_axis(fig[1, 1]; xlabel, ylabel, title, yscale)
+    GLMakie.xlims!(ax, (x[1], x[end]))
+    GLMakie.ylims!(ax, ylim)
+
+    # thresholding: only the values meeting the threshold are drawn, in the color range of all values
+    if !isnothing(threshold)
+        _, bm = seg_extract(zt; threshold = threshold, threshold_type = threshold_type)
+        isnothing(crange) && (crange = extrema(zt[.!isnan.(zt)]))
+        zt[.!bm] .= NaN
+    end
+    hm = _tfmap!(ax, x, y, zt; cmap, mono, crange)
+
+    # draw colorbar if requested
+    cb && _colorbar!(fig[1, 2], hm; ax = ax, label = cb_title, labelsize = 16)
+
+    return fig
+end
+
+# axis of a map over time (x) and frequency (y) at the grid position `pos`; `kwargs` are
+# passed to the axis
+function _tfmap_axis(
+    pos::GLMakie.GridPosition;
+    xlabel::String = "",
+    ylabel::String = "",
+    title::String = "",
+    yscale::Symbol = :lin,
+    kwargs...,
+)::GLMakie.Axis
     ax = GLMakie.Axis(
-        fig[1, 1];
+        pos;
         xlabel = xlabel,
         ylabel = ylabel,
         title = title,
@@ -389,24 +423,130 @@ function _plot_tfmap(
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
+        kwargs...,
     )
-    GLMakie.xlims!(ax, (x[1], x[end]))
-    GLMakie.ylims!(ax, ylim)
     _style_axis!(ax)
+    return ax
+end
 
-    # thresholding: only the values meeting the threshold are drawn, in the color range of all values
-    if !isnothing(threshold)
-        _, bm = seg_extract(zt; threshold = threshold, threshold_type = threshold_type)
-        isnothing(crange) && (crange = extrema(zt[.!isnan.(zt)]))
-        zt[.!bm] .= NaN
+# map of the values `z` (shape: length of `x` × length of `y`) in the axis `ax`; points with
+# `NaN` are drawn in `nan_color`; returns the heatmap (for the color bar)
+function _tfmap!(
+    ax::GLMakie.Axis,
+    x::AbstractVector,
+    y::AbstractVector,
+    z::AbstractMatrix;
+    cmap::Symbol = :darktest,
+    mono::Bool = false,
+    crange::Union{Nothing, Tuple{Real, Real}} = nothing,
+    nan_color = :transparent,
+)
+    pal = _palette(cmap; mono = mono)
+    isnothing(crange) &&
+        return GLMakie.heatmap!(ax, x, y, z; colormap = pal, nan_color = nan_color)
+    return GLMakie.heatmap!(ax, x, y, z; colormap = pal, colorrange = crange,
+        nan_color = nan_color)
+end
+
+# outline of the regions of the map in the axis `ax` where the mask `M` (length of `x` ×
+# length of `y`) is `true`
+function _mask_contour!(
+    ax::GLMakie.Axis,
+    x::AbstractVector,
+    y::AbstractVector,
+    M::AbstractMatrix{Bool};
+    color = :black,
+    linewidth::Real = 1.5,
+)
+    any(M) || return nothing
+    return GLMakie.contour!(ax, _mask_padded(x, y, M)...; levels = [0.5], color = color,
+        linewidth = linewidth)
+end
+
+# mask `M` (x × y) padded with `false` outside its points, so that the contours of regions
+# at the edges are closed (between the edge point and the padding, at the cell edge)
+function _mask_padded(x::AbstractVector, y::AbstractVector, M::AbstractMatrix{Bool})
+    pad(v) = (d = length(v) > 1 ? v[2] - v[1] : 1.0; [v[1] - d; collect(v); v[end] + d])
+    P = falses(size(M) .+ 2)
+    P[2:(end - 1), 2:(end - 1)] .= M
+    return pad(x), pad(y), Float64.(P)
+end
+
+# edges of the cells of the points `x` (half a step around the first and last point)
+function _cell_lims(x::AbstractVector)::Tuple{Float64, Float64}
+    d = length(x) > 1 ? (x[2] - x[1]) / 2 : 0.5
+    return (x[1] - d, x[end] + d)
+end
+
+# colors of groups: the categorical palette (Wong), or gray levels (`mono`)
+_group_colors(n::Int64; mono::Bool = false)::Vector =
+    mono ? _trace_colors(n; mono = true) : GLMakie.Makie.wong_colors()[mod1.(1:n, 7)]
+
+"""
+    _group_lines!(ax, x, ga; <keyword arguments>)
+
+Grand averages of several groups over `x` in the axis `ax`: the means with their bands (e.g. 95% CI), optionally the values of the subjects behind them and the difference of two groups (dashed, black).
+
+# Arguments
+
+- `ax::GLMakie.Axis`
+- `x::AbstractVector`: x-axis values
+- `ga::AbstractVector`: grand average of each group: named tuple with the fields `m` (mean), `ll`, `ul` (band limits) and `n` (number of subjects)
+- `labels::Vector{String}`: group names (legend: name and `n`)
+- `colors::AbstractVector=_group_colors(length(ga))`: group colors
+- `band::Bool=true`: if `true`, draw the bands
+- `subjects::Union{Nothing, AbstractVector}=nothing`: values of the subjects of each group, shape (subject, length of `x`), drawn thin and light
+- `gd::Union{Nothing, NamedTuple}=nothing`: difference of two groups (`m`, `ll`, `ul`)
+- `gd_label::String=""`: legend label of the difference
+
+# Returns
+
+- `Vector{Float64}`: the finite y values drawn (e.g. for the axis limits)
+"""
+function _group_lines!(
+    ax::GLMakie.Axis,
+    x::AbstractVector,
+    ga::AbstractVector;
+    labels::Vector{String},
+    colors::AbstractVector = _group_colors(length(ga)),
+    band::Bool = true,
+    subjects::Union{Nothing, AbstractVector} = nothing,
+    gd::Union{Nothing, NamedTuple} = nothing,
+    gd_label::String = "",
+)::Vector{Float64}
+    length(labels) == length(ga) == length(colors) ||
+        throw(ArgumentError("labels, colors and ga must have the same length."))
+    ys = Float64[]
+    # subjects behind the grand averages
+    if !isnothing(subjects)
+        for (l, s) in enumerate(subjects), k in axes(s, 1)
+            all(isnan, @view(s[k, :])) && continue
+            GLMakie.lines!(ax, x, s[k, :]; color = (colors[l], 0.25), linewidth = 0.75)
+            append!(ys, @view(s[k, :]))
+        end
     end
-    hm = isnothing(crange) ? GLMakie.heatmap!(ax, x, y, zt; colormap = pal) :
-         GLMakie.heatmap!(ax, x, y, zt; colormap = pal, colorrange = crange)
-
-    # draw colorbar if requested
-    cb && _colorbar!(fig[1, 2], hm; ax = ax, label = cb_title, labelsize = 16)
-
-    return fig
+    # bands, then the means
+    if band
+        for (l, g) in enumerate(ga)
+            GLMakie.band!(ax, x, g.ll, g.ul; color = (colors[l], 0.2))
+            append!(ys, g.ll, g.ul)
+        end
+        if !isnothing(gd)
+            GLMakie.band!(ax, x, gd.ll, gd.ul; color = (:black, 0.12))
+            append!(ys, gd.ll, gd.ul)
+        end
+    end
+    for (l, g) in enumerate(ga)
+        GLMakie.lines!(ax, x, g.m; color = colors[l], linewidth = 2,
+            label = "$(labels[l]) (n = $(g.n))")
+        append!(ys, g.m)
+    end
+    if !isnothing(gd)
+        GLMakie.lines!(ax, x, gd.m; color = :black, linewidth = 2, linestyle = :dash,
+            label = gd_label)
+        append!(ys, gd.m)
+    end
+    return Base.filter(isfinite, ys)
 end
 
 # polar axis for phases (no radial ticks; zoom locked)

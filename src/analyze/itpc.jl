@@ -227,22 +227,65 @@ function _itpc_spec(
     @inbounds for ep_idx = 1:ep_n
         itpcph[:, ep_idx] = htransform(@view(s[1, :, ep_idx])).ph
     end
+    _itpc_phases!(itpcv, itpcz, itpca, itpcph, w)
 
-    for idx in axes(itpcph, 1)
-        # hoist the mean phasor so it is computed once per time point, not twice
-        mphasor = mean(Base.cis.(@view(itpcph[idx, :])) .* w)
+    return (; itpcv, itpcz, itpca, itpcph)
+end
+
+# ITPC, Rayleigh's z and the mean angle at every time point of the phases `ph` (time points ×
+# epochs), with epoch weights `w`
+function _itpc_phases!(
+    itpcv::AbstractVector,
+    itpcz::AbstractVector,
+    itpca::AbstractVector,
+    ph::AbstractMatrix,
+    w::AbstractVector,
+)::Nothing
+    ep_n = size(ph, 2)
+    for idx in axes(ph, 1)
+        # the mean phasor is computed once per time point
+        mphasor = mean(Base.cis.(@view(ph[idx, :])) .* w)
         itpcv[idx] = abs(mphasor)
         itpca[idx] = DSP.angle(mphasor)
         itpcz[idx] = ep_n * itpcv[idx]^2
     end
+    return nothing
+end
 
-    return (; itpcv, itpcz, itpca, itpcph)
+# number of wavelet cycles at the frequency `f` of a time-frequency map with the frequency
+# limits `flim` and scaling `frq`: `ncyc`, or for a tuple spaced geometrically from `ncyc[1]`
+# (at `flim[1]`) to `ncyc[2]` (at `flim[2]`), as the frequencies of the map (`frq`)
+function _itpc_ncyc(
+    f::Real,
+    ncyc::Union{Int64, Tuple{Int64, Int64}};
+    flim::Tuple{Real, Real},
+    frq::Symbol = :lin,
+)::Int64
+    ncyc isa Int64 && return ncyc
+    flim[2] > flim[1] || return ncyc[1]
+    # position of f between the frequency limits (0: flim[1], 1: flim[2])
+    x =
+        frq === :log && flim[1] > 0 && f > 0 ? log(f / flim[1]) / log(flim[2] / flim[1]) :
+        (f - flim[1]) / (flim[2] - flim[1])
+    x = clamp(x, 0, 1)
+    return round(Int64, ncyc[1] * (ncyc[2] / ncyc[1])^x)
+end
+
+# validate the number of wavelet cycles
+function _check_ncyc(ncyc::Union{Int64, Tuple{Int64, Int64}})::Nothing
+    if ncyc isa Int64
+        ncyc >= 1 || throw(ArgumentError("ncyc must be ≥ 1."))
+    else
+        (ncyc[1] >= 1 && ncyc[2] >= 1) ||
+            throw(ArgumentError("ncyc[1] and ncyc[2] must be ≥ 1."))
+    end
+    return nothing
 end
 
 """
     _itpc_frq(obj, ch, frq; <keyword arguments>)
 
-ITPC over time at one frequency: the epochs of the channel `ch` (index) are convolved with a Morlet wavelet (10 cycles) at the frequency `frq`, and ITPC is calculated at every time point (`_itpc_spec()`).
+ITPC over time at one frequency: the epochs of the channel `ch` (index) are convolved with a complex Morlet wavelet of `ncyc` cycles at the frequency `frq`, and ITPC is calculated from the phases at every time point. The wavelet is long enough for its Gaussian envelope (± 3 SD, at least ± 1 s).
 
 # Returns
 
@@ -256,26 +299,37 @@ function _itpc_frq(
     ch::Int64,
     frq::Real;
     w::Union{AbstractVector, Nothing} = nothing,
+    ncyc::Int64 = 7,
 )::@NamedTuple{itpcv::Vector{Float64}, itpcz::Vector{Float64}}
+    ncyc >= 1 || throw(ArgumentError("ncyc must be ≥ 1."))
     ep_n = nepochs(obj)
     ep_len = epoch_len(obj)
 
-    # Morlet wavelet and the half-kernel offset for trimming
-    kernel = generate_morlet(sr(obj), frq, 1, ncyc = 10)
-    half_kernel = floor(Int64, length(kernel) / 2) + 1
+    # weights (a copy: the caller's vector is not modified); negative weights are shifted
+    w = isnothing(w) ? ones(ep_n) : Vector{Float64}(w)
+    any(i -> i < 0, w) && (w .+= abs(minimum(w)))
+    length(w) == ep_n || throw(
+        ArgumentError(
+            "Length of w ($(length(w))) and number of epochs ($ep_n) must be equal.",
+        ),
+    )
 
-    # convolve each epoch with the Morlet kernel
-    s_conv = zeros(Float64, 1, ep_len, ep_n)
+    # complex Morlet wavelet; half-length: 3 SD of the Gaussian (σ = ncyc / 2πf), ≥ 1 s
+    t = frq > 0 ? max(1.0, 3 * ncyc / (2 * pi * frq)) : 1.0
+    kernel = generate_morlet(sr(obj), frq, t; ncyc = ncyc, complex = true)
+
+    # phases of the convolved epochs (time points × epochs)
+    ph = zeros(ep_len, ep_n)
     @inbounds for ep_idx = 1:ep_n
-        s_conv[1, :, ep_idx] = DSP.conv(
-            @view(obj.data[ch, :, ep_idx]),
-            kernel,
-        )[(half_kernel - 1):(end - half_kernel)]
+        ph[:, ep_idx] = DSP.angle.(_fconv(@view(obj.data[ch, :, ep_idx]); kernel = kernel))
     end
 
-    # ITPC at every time point of the convolved signal
-    r = _itpc_spec(s_conv; w = w)
-    return (itpcv = r.itpcv, itpcz = r.itpcz)
+    itpcv = zeros(ep_len)
+    itpcz = zeros(ep_len)
+    itpca = zeros(ep_len)
+    _itpc_phases!(itpcv, itpcz, itpca, ph, w)
+
+    return (; itpcv, itpcz)
 end
 
 """
@@ -299,6 +353,7 @@ The weighted variant (wITPC) allows per-epoch importance weights.
 - `flim::Tuple{Real, Real}=(0, sr(obj) / 2)`: frequency bounds for the spectrogram
 - `nfrq::Int64=_tlength(flim)`: number of frequencies
 - `frq::Symbol=:lin`: frequency scaling - `:lin` or `:log`
+- `ncyc::Union{Int64, Tuple{Int64, Int64}}=(3, 10)`: number of cycles of the Morlet wavelets; for a tuple the number of cycles is geometrically spaced from `ncyc[1]` (at the lowest frequency) to `ncyc[2]` (at the highest), so that the wavelets of low frequencies are not longer than the epochs (better time resolution) and those of high frequencies are not too short (better frequency resolution)
 - `w::Union{Vector{<:Real}, Nothing}=nothing`: optional vector of epochs/trials weights for wITPC calculation
 
 # Returns
@@ -315,6 +370,7 @@ function itpc_spec(
     flim::Tuple{Real, Real} = (0, sr(obj) / 2),
     nfrq::Int64 = _tlength(flim),
     frq::Symbol = :lin,
+    ncyc::Union{Int64, Tuple{Int64, Int64}} = (3, 10),
     w::Union{Vector{<:Real}, Nothing} = nothing,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::@NamedTuple{
@@ -325,6 +381,7 @@ function itpc_spec(
     # validate
     _check_var(frq, [:log, :lin], "frq")
     _check_tuple(flim, (0, sr(obj) / 2), "flim")
+    _check_ncyc(ncyc)
     nfrq >= 2 || throw(ArgumentError("nfrq must be ≥ 2."))
 
     # build frequency vector; log scale requires a strictly positive lower bound
@@ -356,7 +413,8 @@ function itpc_spec(
     # initialize progress bar
     progbar = Progress(nfrq; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
     @inbounds Threads.@threads :static for frq_idx = 1:nfrq
-        itpc_data = _itpc_frq(obj, ch[1], f[frq_idx]; w = w)
+        itpc_data = _itpc_frq(obj, ch[1], f[frq_idx]; w = w,
+            ncyc = _itpc_ncyc(f[frq_idx], ncyc; flim = (f[1], f[end]), frq = frq))
         itpcs[frq_idx, :] = itpc_data.itpcv
         itpczs[frq_idx, :] = itpc_data.itpcz
 

@@ -5,7 +5,7 @@ export study_measure!
 
 Compute a measure for every included recording and condition and cache it in the study (`study.measures[kind]`, saved with the study by `save_study()`). A cached measure is recomputed only when its parameters, the included recordings or their files (e.g. after `study_apply!()`) change.
 
-The recordings must be compatible: the same data type, sampling rate and channel labels (in the same order) and, for `:erp` and `:tf`, the same epoch time axis (see `study_check()`). Channels marked as bad in a recording are `NaN` in its measure, so that they are left out of the grand averages. Rejected epochs (see `epoch_reject!()`) are not used.
+The recordings must be compatible: the same data type, sampling rate and channel labels (in the same order) and, for `:erp`, `:tf` and `:itpc`, the same epoch time axis (see `study_check()`). Channels marked as bad in a recording are `NaN` in its measure, so that they are left out of the grand averages. Rejected epochs (see `epoch_reject!()`) are not used.
 
 # Arguments
 
@@ -14,11 +14,12 @@ The recordings must be compatible: the same data type, sampling rate and channel
     - `:erp`: average of the epochs (ERP/ERF), shape (recording, condition, channel, time)
     - `:psd`: power spectral density (`psd()`) averaged over epochs, shape (recording, condition, channel, frequency)
     - `:tf`: time-frequency power (`spectrogram()`) averaged over epochs, shape (recording, condition, channel, frequency, time)
+    - `:itpc`: inter-trial phase clustering over epochs (`itpc_spec()`), shape (recording, condition, channel, frequency, time)
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: epoch condition(s) (epoch metadata, see `get_epochs()`); `nothing`: the conditions of all recordings (all epochs as condition `""` for recordings without conditions)
 - `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds (`:erp`), its mean is subtracted from the average
 - `force::Bool=false`: if `true`, recompute a cached measure
-- `kwargs...`: arguments of `psd()` (`:psd`) or `spectrogram()` (`:tf`), e.g. `method`, `flim`, `wlen`; powers are always computed in linear units (dB: see `study_average()`)
+- `kwargs...`: arguments of `psd()` (`:psd`) or `spectrogram()` (`:tf`), e.g. `method`, `flim`, `wlen`; powers are always computed in linear units (dB: see `study_average()`); for `:itpc`: `flim`, `nfrq`, `frq` and `ncyc` of `itpc_spec()` and `z::Bool=false`: if `true`, store Rayleigh's ITPC z (`N·ITPC²`) instead of ITPC
 
 # Returns
 
@@ -37,9 +38,11 @@ The measure is a named tuple with the fields:
 - `n_epochs::Matrix{Int64}`: number of epochs, shape (recording, condition)
 - `files::Vector{String}`: files of the recordings (as in `study.design.file`)
 - `mtime::Vector{Float64}`: modification times of the files
-- `t::Vector{Float64}`: time points in seconds (`:erp`, `:tf`)
-- `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`)
+- `t::Vector{Float64}`: time points in seconds (`:erp`, `:tf`, `:itpc`)
+- `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`, `:itpc`)
 - `params::NamedTuple`: parameters
+
+ITPC is biased by the number of epochs: for random phases its expected value is about `√(π / 4N)` (N: number of epochs). If the numbers of epochs differ between recordings or conditions, compare ITPC z (`z = true`), or equalize the numbers of epochs first.
 """
 function study_measure!(
     study::NeuroAnalyzer.STUDY,
@@ -51,7 +54,7 @@ function study_measure!(
     kwargs...,
 )::Nothing
     # validate
-    _check_var(kind, [:erp, :psd, :tf], "kind")
+    _check_var(kind, [:erp, :psd, :tf, :itpc], "kind")
     haskey(kwargs, :db) && throw(
         ArgumentError(
             "Powers are computed in linear units; dB conversion: study_average(; db = true).",
@@ -64,6 +67,14 @@ function study_measure!(
             ),
         )
     bl != (0, 0) && kind !== :erp && throw(ArgumentError("bl is used only by :erp."))
+    if kind === :itpc
+        unk = setdiff(keys(kwargs), (:flim, :nfrq, :frq, :ncyc, :z))
+        isempty(unk) || throw(
+            ArgumentError(
+                "Unknown arguments for :itpc: $(join(string.(unk), ", ")) (flim, nfrq, frq, ncyc, z).",
+            ),
+        )
+    end
     rows = findall(study.design.include)
     isempty(rows) && throw(ArgumentError("No recordings included."))
 
@@ -105,7 +116,7 @@ function study_measure!(
             ref_file = files[k]
             lbl = sig.labels
             unit = obj.header.recording[:unit][chi]
-            kind === :erp && (t = copy(obj.epoch_time))
+            kind in (:erp, :itpc) && (t = copy(obj.epoch_time))
         else
             iss = _study_compat(ref, sig; time = kind !== :psd)
             isempty(iss) || throw(
@@ -148,6 +159,33 @@ function study_measure!(
                     ),
                 )
                 dropdims(mean(r.p; dims = 3); dims = 3)
+            elseif kind === :itpc
+                length(ep) >= 2 || throw(
+                    ArgumentError(
+                        "ITPC requires ≥ 2 epochs ($(files[k]), condition $(repr(c))).",
+                    ),
+                )
+                z = get(kwargs, :z, false)
+                kw = Base.structdiff(values(kwargs), (; z = nothing))
+                # channel × frequency × time
+                x = nothing
+                for (i, c_idx) in enumerate(chi)
+                    r = _silent(
+                        () -> itpc_spec(o; ch = labels(obj)[c_idx],
+                            exclude_bad_channels = false, kw...),
+                    )
+                    if isnothing(x)
+                        isempty(f) && (f = r.f)
+                        r.f ≈ f || throw(
+                            ArgumentError(
+                                "Frequencies of $(files[k]) differ from those of $ref_file.",
+                            ),
+                        )
+                        x = zeros(length(chi), size(r.itpcs)...)
+                    end
+                    x[i, :, :] = z ? r.itpczs : r.itpcs
+                end
+                x
             else
                 r = _silent(
                     () -> spectrogram(o; ch = labels(obj)[chi], db = false,

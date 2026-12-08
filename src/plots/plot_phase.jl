@@ -580,10 +580,11 @@ Calculate and plot ITPC (Inter-Trial-Phase Clustering) of an epoched NEURO objec
     - `:frq`: ITPC over time at the frequency `f` (`plot_itpc_frq()`)
     - `:topo`: topographical map of the channels (`plot_itpc_topo()`): ITPC over time at the frequency `f` or, if `f` is not given, time-frequency maps
 - `t::Union{Nothing, Real}=nothing`: time point in seconds (`type = :polar`)
-- `f::Union{Nothing, Real}=nothing`: frequency in Hz (`type = :frq` and `:topo`); phases of the Morlet wavelet convolution (10 cycles), as in `itpc_spec()`
+- `f::Union{Nothing, Real}=nothing`: frequency in Hz (`type = :frq` and `:topo`); phases of the Morlet wavelet convolution, as in `itpc_spec()`
 - `flim::Tuple{Real, Real}=(0, sr(obj) / 2)`: frequency limits of the time-frequency maps
 - `nfrq::Int64=_tlength(flim)`: number of frequencies of the time-frequency maps
 - `frq::Symbol=:lin`: frequency scaling of the time-frequency maps (`:lin` or `:log`)
+- `ncyc::Union{Int64, Tuple{Int64, Int64}}=(3, 10)`: number of cycles of the Morlet wavelets (see `itpc_spec()`); at the frequency `f` the number of cycles of `f` in the time-frequency map with `flim` and `frq`
 - `w::Union{Vector{<:Real}, Nothing}=nothing`: optional weights of the epochs (wITPC)
 - `z::Bool=false`: if `true`, plot Rayleigh's ITPC z statistic (ITPCz) instead of ITPC
 - `xlabel::String="default"`: x-axis label
@@ -608,6 +609,7 @@ function plot_itpc(
     flim::Tuple{Real, Real} = (0, sr(obj) / 2),
     nfrq::Int64 = _tlength(flim),
     frq::Symbol = :lin,
+    ncyc::Union{Int64, Tuple{Int64, Int64}} = (3, 10),
     w::Union{Vector{<:Real}, Nothing} = nothing,
     z::Bool = false,
     xlabel::String = "default",
@@ -629,6 +631,9 @@ function plot_itpc(
         0 < f <= sr(obj) / 2 || throw(ArgumentError("f must be in (0, $(sr(obj) / 2)] Hz."))
     end
     type === :frq && isnothing(f) && throw(ArgumentError("For type = :frq f must be specified."))
+    _check_ncyc(ncyc)
+    # number of wavelet cycles at the frequency f (as in the time-frequency map)
+    nc_f = isnothing(f) ? 0 : _itpc_ncyc(f, ncyc; flim = flim, frq = frq)
 
     lbl = z ? "ITPCz" : "ITPC"
     clabels = labels(obj)[ch]
@@ -648,7 +653,7 @@ function plot_itpc(
     elseif type === :spec
         r = itpc_spec(
             obj;
-            ch = clabels[1], flim = flim, nfrq = nfrq, frq = frq, w = w,
+            ch = clabels[1], flim = flim, nfrq = nfrq, frq = frq, ncyc = ncyc, w = w,
             exclude_bad_channels = false,
         )
         return plot_itpc_spec(
@@ -661,7 +666,7 @@ function plot_itpc(
             mono = mono,
         )
     elseif type === :frq
-        r = _itpc_frq(obj, ch[1], f; w = w)
+        r = _itpc_frq(obj, ch[1], f; w = w, ncyc = nc_f)
         return plot_itpc_frq(
             obj.epoch_time, z ? r.itpcz : r.itpcv;
             xlabel = xl,
@@ -677,7 +682,7 @@ function plot_itpc(
         maps = [
             itpc_spec(
                 obj;
-                ch = c, flim = flim, nfrq = nfrq, frq = frq, w = w,
+                ch = c, flim = flim, nfrq = nfrq, frq = frq, ncyc = ncyc, w = w,
                 exclude_bad_channels = false,
             ) for c in clabels
         ]
@@ -696,7 +701,7 @@ function plot_itpc(
         )
     end
     # ITPC over time at the frequency f
-    s = reduce(vcat, (r = _itpc_frq(obj, c, f; w = w); permutedims(z ? r.itpcz : r.itpcv)) for c in ch)
+    s = reduce(vcat, (r = _itpc_frq(obj, c, f; w = w, ncyc = nc_f); permutedims(z ? r.itpcz : r.itpcv)) for c in ch)
     return plot_itpc_topo(
         locs, obj.epoch_time, s;
         xlabel = xl,
