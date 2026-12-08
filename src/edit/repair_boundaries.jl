@@ -58,6 +58,19 @@ function _rb_crossfade(l::AbstractVector, r::AbstractVector)::Vector{Float64}
 end
 
 """
+    _rb_tag!(markers, idx, method)
+
+Append `" (repaired: <method>)"` to the values of the boundary markers `idx`.
+"""
+function _rb_tag!(markers::DataFrame, idx::AbstractVector{Bool}, method::Symbol)::Nothing
+    for i in findall(idx)
+        v = markers[i, :value]
+        markers[i, :value] = isempty(v) ? "repaired: $method" : "$v (repaired: $method)"
+    end
+    return nothing
+end
+
+"""
     repair_boundaries(obj; <keyword arguments>)
 
 Repair the signal at discontinuities: markers of type `"boundary"` (cuts of `trim()`, joints of `join_epoch()`).
@@ -69,7 +82,7 @@ Methods:
 
 Only signal channels (e.g. EEG, MEG, NIRS) are repaired; other channels (e.g. markers) are cut at the middle of the crossfade (`:crossfade`) or left unchanged (`:offset`). Windows are shortened at short segments (to half of a segment between two boundaries); boundaries with segments shorter than 4 samples are skipped.
 
-The boundary markers are kept: the signal on both sides of a boundary is still not continuous in time, and `filter()` and the analyses using boundaries still treat the segments separately. Repaired samples are interpolated, not recorded data.
+The boundary markers are kept: the signal on both sides of a boundary is still not continuous in time, and `filter()` and the analyses using boundaries still treat the segments separately. Repaired samples are interpolated, not recorded data: the value of each repaired boundary marker gets the suffix `" (repaired: <method>)"` (e.g. `"join (repaired: crossfade)"`); skipped boundaries are not marked.
 
 # Arguments
 
@@ -155,6 +168,15 @@ function repair_boundaries!(
             for ch in sig
                 _rb_offset!(@view(obj.data[ch, :, ep]), b, wl, wr)
             end
+            s_b = (ep - 1) * epoch_len(obj) + b
+            _rb_tag!(
+                obj.markers,
+                [
+                    m[:type] == "boundary" && t2s(m[:start], fs) == s_b for
+                    m in eachrow(obj.markers)
+                ],
+                method,
+            )
             n_rep += 1
         end
     else
@@ -198,6 +220,7 @@ function repair_boundaries!(
             ]
             obj.markers = _remap_markers(obj.markers, fs, s -> s >= b ? s - n : s)
             obj.markers[is_b, :start] .= s2t(b - n + h, fs)
+            _rb_tag!(obj.markers, is_b, method)
             n_rep += 1
         end
         obj.markers = sort(obj.markers, :start)

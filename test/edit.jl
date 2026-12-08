@@ -1369,7 +1369,14 @@ rb_n = round(Int64, 0.1 * rb_fs)
 rb_o = repair_boundaries(rb_t; method = :offset, wlen = 0.1)
 @test abs(rb_t.data[1, rb_b, 1] - rb_t.data[1, rb_b - 1, 1]) > 100
 @test abs(rb_o.data[1, rb_b, 1] - rb_o.data[1, rb_b - 1, 1]) < 3
-@test signal_len(rb_o) == signal_len(rb_t) && rb_o.markers == rb_t.markers
+@test signal_len(rb_o) == signal_len(rb_t)
+@test rb_o.markers[!, [:type, :start, :length, :channel]] ==
+      rb_t.markers[!, [:type, :start, :length, :channel]]
+# repaired boundary markers are tagged, other markers unchanged
+@test rb_o.markers[rb_o.markers.type .== "boundary", :value] ==
+      rb_t.markers[rb_t.markers.type .== "boundary", :value] .* " (repaired: offset)"
+@test rb_o.markers[rb_o.markers.type .!= "boundary", :value] ==
+      rb_t.markers[rb_t.markers.type .!= "boundary", :value]
 @test rb_o.data[:, 1:(rb_b - rb_n - 1), :] == rb_t.data[:, 1:(rb_b - rb_n - 1), :]
 @test rb_o.data[:, (rb_b + rb_n):(rb_b + 500), :] == rb_t.data[:, (rb_b + rb_n):(rb_b + 500), :]
 # :crossfade: n samples removed per boundary, markers shifted, boundary in the middle of the crossfade
@@ -1383,6 +1390,7 @@ rb_c = repair_boundaries(rb_t; method = :crossfade, wlen = 0.1)
 @test rb_t.markers[rb_t.markers.value .== "rb_x", :start][1] -
       rb_c.markers[rb_c.markers.value .== "rb_x", :start][1] ≈ rb_n / rb_fs
 @test rb_c.history[end] == "repair_boundaries(obj; method=:crossfade, wlen=0.1)"
+@test all(endswith(" (repaired: crossfade)"), rb_c.markers[rb_c.markers.type .== "boundary", :value])
 # crossfade of the trends and residuals: continuous level, equal power
 rb_l = randn(1000)
 rb_r = randn(1000) .+ 5
