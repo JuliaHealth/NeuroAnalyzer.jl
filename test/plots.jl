@@ -1,6 +1,7 @@
 using NeuroAnalyzer
 using Cairo
 using Test
+using DataFrames
 using GLMakie
 
 @info "Initializing"
@@ -1429,6 +1430,20 @@ p = plot_pli(e10.epoch_time, e10.data[1, :, 1], e10.data[2, :, 1]; pv = r.pv[1],
     1,
 ])
 
+@info "Test: plot_pac()"
+r = pac(e10, e10; ch1 = "Fp1", ch2 = "Fp1", ep1 = 1, ep2 = 1, flo = (4, 8), fhi = (20, 40))
+p = plot_pac(r.bins, r.pacd[1, :, 1]; pacv = r.pacv[1], paca = r.paca[1])
+@test p isa GLMakie.Figure
+@test any(c -> c isa GLMakie.PolarAxis && occursin("MI = ", c.title[]), p.content)
+@test any(c -> c isa GLMakie.Axis && c.xticks[] == -180:90:180, p.content)
+p = plot_pac(e10; ch = "Fp1", flo = (4, 8), fhi = (20, 40), method = :mvl, ep = 1:3, mono = true)
+@test any(c -> c isa GLMakie.PolarAxis && occursin("MVL = ", c.title[]), p.content)
+@test any(c -> c isa GLMakie.Label && occursin("channel Fp1 (mean of 3 epochs)", c.text[]), p.content)
+p = plot_pac(e10; ch = "Fp1", ch2 = "O1", flo = (4, 8), fhi = (20, 40), ep = 1, title = "x")
+@test any(c -> c isa GLMakie.Label && c.text[] == "x", p.content)
+@test_throws ArgumentError plot_pac(r.bins, r.pacd[1, 1:5, 1]; pacv = 0.1, paca = 0.0)
+@test_throws ArgumentError plot_pac(e10; ch = ["Fp1", "Fp2"], flo = (4, 8), fhi = (20, 40))
+
 @info "Test: plot_itpc() / plot_itpc_spec() / plot_itpc_frq()"
 r = itpc(e10; ch = "Fp1", t = 256)
 p = plot_itpc(r.itpcph[1, :]; itpcv = r.itpcv[1], itpca = r.itpca[1])
@@ -1476,14 +1491,16 @@ p = plot_itpc_topo(it_locs, e10.epoch_time, it_f, it_s; flim = (5, 20), frq = :l
 @info "Test: plot_itpc(obj)"
 # ITPC at one frequency: the row of the ITPC spectrogram at this frequency
 it_r = itpc_spec(e10; ch = "Fp1", flim = (2, 20), nfrq = 5)
-@test NeuroAnalyzer._itpc_frq(e10, get_channel(e10; ch = "Fp1")[1], it_r.f[3]).itpcv ≈ it_r.itpcs[3, :]
+# the number of wavelet cycles of this row (ncyc = (3, 10) over flim)
+it_nc = NeuroAnalyzer._itpc_ncyc(it_r.f[3], (3, 10); flim = (it_r.f[1], it_r.f[end]))
+@test NeuroAnalyzer._itpc_frq(e10, get_channel(e10; ch = "Fp1")[1], it_r.f[3]; ncyc = it_nc).itpcv ≈ it_r.itpcs[3, :]
 p = plot_itpc(e10; ch = "Fp1", t = 2)
 @test any(c -> c isa GLMakie.PolarAxis && occursin("ITPC = ", c.title[]), p.content)
 p = plot_itpc(e10; ch = "Fp1", t = 2, z = true)
 @test any(c -> c isa GLMakie.PolarAxis && occursin("ITPCz = ", c.title[]), p.content)
 p = plot_itpc(e10; ch = "Fp1", type = :spec, flim = (2, 20), nfrq = 5)
 @test p isa GLMakie.Figure
-p = plot_itpc(e10; ch = "Fp1", type = :frq, f = it_r.f[3])
+p = plot_itpc(e10; ch = "Fp1", type = :frq, f = it_r.f[3], flim = (2, 20))
 @test any(d -> [q[2] for q in d] ≈ it_r.itpcs[3, :], line_data(axes_of(p)[1]))
 @test axes_of(p)[1].title[] == "ITPC at $(it_r.f[3]) Hz, channel Fp1"
 p = plot_itpc(e10; ch = it_ch, type = :topo, f = 10, gui = false)

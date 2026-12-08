@@ -1107,8 +1107,8 @@ tp = total_power(e10; ch = "Fp1", method = :gh)
 @test size(tp) == (1, 10)
 
 @info "Test: pacor()"
-pac, l = pacor(e10; ch = "all", l = 2)
-@test size(pac) == (24, 1025, 10)
+pa, l = pacor(e10; ch = "all", l = 2)
+@test size(pa) == (24, 1025, 10)
 @test length(l) == 1025
 
 @info "Test: xcov()"
@@ -1455,6 +1455,99 @@ aec = aecor(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
 @info "Test: escor()"
 esc = escor(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
 @test size(esc) == (1, 1)
+
+@info "Test: aac(), ppc()"
+# synthetic signals: Fp1: 6 Hz and 24 Hz phase-locked (1:4); Fp2: 6 Hz and 24.7 Hz (not
+# locked); F3: 6 Hz and 30 Hz with the same amplitude modulation; F4: with independent
+# amplitude modulations
+o_cfc = deepcopy(e10)
+t_cfc = o_cfc.epoch_time
+rng_cfc = NeuroAnalyzer.Random.Xoshiro(1)
+for ep in 1:nepochs(o_cfc)
+    local m1 = 1 .+ 0.8 .* sin.(2π * 0.3 .* t_cfc .+ 2π * rand(rng_cfc))
+    local m2 = 1 .+ 0.8 .* sin.(2π * 0.37 .* t_cfc .+ 2π * rand(rng_cfc))
+    o_cfc.data[1, :, ep] = sin.(2π * 6 .* t_cfc) .+ 0.5 .* sin.(2π * 24 .* t_cfc .+ 0.5)
+    o_cfc.data[2, :, ep] = sin.(2π * 6 .* t_cfc) .+ 0.5 .* sin.(2π * 24.7 .* t_cfc)
+    o_cfc.data[3, :, ep] = m1 .* sin.(2π * 6 .* t_cfc) .+ m1 .* sin.(2π * 30 .* t_cfc)
+    o_cfc.data[4, :, ep] = m1 .* sin.(2π * 6 .* t_cfc) .+ m2 .* sin.(2π * 30 .* t_cfc)
+end
+ch_cfc = labels(o_cfc)[1:4]
+p = ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28))
+@test size(p.ppcv) == (4, 4, 10)
+@test size(p.ppca) == (4, 4, 10)
+@test p.nm == (1, 4)
+@test all(p.ppcv[1, 1, :] .> 0.95)
+@test all(p.ppcv[2, 2, :] .< 0.1)
+# 4·φlo - φhi of sin(6 Hz) and sin(24 Hz + 0.5): π/2 - 0.5
+@test all(abs.(p.ppca[1, 1, :] .- (π / 2 - 0.5)) .< 0.1)
+@test all(0 .<= p.ppcv .<= 1)
+p2 = ppc(o_cfc, o_cfc; ch1 = ch_cfc[1:2], ch2 = ch_cfc[1:2], ep1 = 1:2, ep2 = 1:2, flo = (4, 8), fhi = (20, 28))
+@test size(p2.ppcv) == (2, 2)
+@test p2.ppcv ≈ [p.ppcv[1, 1, 1:2]'; p.ppcv[2, 2, 1:2]']
+@test ppc(o_cfc; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28), nm = (1, 3)).ppcv[1, 1, 1] < 0.1
+a = aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (25, 35))
+@test size(a) == (4, 4, 10)
+@test all(a[3, 3, :] .> 0.95)
+@test all(a[4, 4, :] .< 0.9)
+@test all(-1 .<= a .<= 1)
+a2 = aac(o_cfc, o_cfc; ch1 = ch_cfc[3], ch2 = ch_cfc[3], flo = (4, 8), fhi = (25, 35))
+@test size(a2) == (1, 10)
+@test a2[1, :] ≈ a[3, 3, :]
+@test all(aac(o_cfc, o_cfc; ch1 = ch_cfc[3], ch2 = ch_cfc[3], flo = (4, 8), fhi = (25, 35), method = :spearman) .> 0.95)
+@test_throws ArgumentError aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (6, 35))
+@test_throws ArgumentError aac(o_cfc; ch = ch_cfc, flo = (8, 4), fhi = (25, 35))
+@test_throws ArgumentError aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (25, 200))
+@test_throws ArgumentError aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (25, 35), method = :kendall)
+@test_throws ArgumentError ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), nm = (0, 4))
+@test NeuroAnalyzer._ppc(2π * 6 .* t_cfc, 2π * 24 .* t_cfc; nm = (1, 4))[1] ≈ 1
+
+@info "Test: pac()"
+# C3: the amplitude of 40 Hz modulated by the phase of 6 Hz (largest at the peaks of the
+# cosine: Hilbert phase 0); C4: not modulated; the frequency of the 6 Hz rhythm drifts
+# (5-7 Hz), its phase differs between epochs
+for ep in 1:nepochs(o_cfc)
+    local f_lo = 6 .+ sin.(2π * (0.1 + 0.2 * rand(rng_cfc)) .* t_cfc .+ 2π * rand(rng_cfc))
+    local lo = cos.(2π .* cumsum(f_lo) ./ sr(o_cfc) .+ 2π * rand(rng_cfc))
+    o_cfc.data[5, :, ep] = lo .+ (1 .+ 0.8 .* lo) .* 0.3 .* sin.(2π * 40 .* t_cfc) .+ 0.1 .* randn(rng_cfc, length(t_cfc))
+    o_cfc.data[6, :, ep] = lo .+ 0.3 .* sin.(2π * 40 .* t_cfc) .+ 0.1 .* randn(rng_cfc, length(t_cfc))
+end
+ch_pac = labels(o_cfc)[5:6]
+p = pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (30, 50))
+@test size(p.pacv) == (2, 2, 10)
+@test size(p.paca) == (2, 2, 10)
+@test size(p.pacd) == (2, 2, 18, 10)
+@test length(p.bins) == 18
+@test p.bins[1] ≈ -π + π / 18
+@test all(p.pacv[1, 1, :] .> 0.03)
+@test all(p.pacv[2, 2, :] .< 0.005)
+@test all(abs.(p.paca[1, 1, :]) .< 0.1)
+@test all(sum(p.pacd; dims = 3) .≈ 1)
+# the amplitude distribution peaks at phase 0
+@test all(abs.(p.bins[argmax(p.pacd[1, 1, :, ep])]) < 0.4 for ep in 1:10)
+pm = pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (30, 50), method = :mvl, nbins = 12)
+@test all(pm.pacv[1, 1, :] .> 0.3)
+@test all(pm.pacv[2, 2, :] .< 0.05)
+@test all(0 .<= pm.pacv .<= 1)
+@test size(pm.pacd) == (2, 2, 12, 10)
+@test pm.paca ≈ p.paca
+p2 = pac(o_cfc, o_cfc; ch1 = ch_pac[1], ch2 = ch_pac[1], flo = (4, 8), fhi = (30, 50))
+@test size(p2.pacv) == (1, 10)
+@test size(p2.pacd) == (1, 18, 10)
+@test p2.pacv[1, :] ≈ p.pacv[1, 1, :]
+# surrogates: the amplitude of the next epoch (another phase)
+ps = pac(o_cfc, o_cfc; ch1 = ch_pac[1], ch2 = ch_pac[1], ep2 = circshift(1:10, 1), flo = (4, 8), fhi = (30, 50))
+@test mean(ps.pacv) < mean(p2.pacv) / 3
+@test_throws ArgumentError pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (30, 50), method = :plv)
+@test_throws ArgumentError pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (30, 50), nbins = 1)
+@test_throws ArgumentError pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (6, 50))
+# uniform amplitude → MI 0, MVL 0
+ph_u = range(-π, π; length = 1801)[1:(end - 1)]
+@test NeuroAnalyzer._pac(ph_u, ones(1800); method = :mi)[1] ≈ 0 atol = 1e-10
+@test NeuroAnalyzer._pac(ph_u, ones(1800); method = :mvl)[1] ≈ 0 atol = 1e-10
+# amplitude only in one phase bin → MI 1, MVL ≈ 1
+a_1 = [0 <= x < π / 9 ? 1.0 : 0.0 for x in ph_u]
+@test NeuroAnalyzer._pac(ph_u, a_1; method = :mi)[1] ≈ 1
+@test NeuroAnalyzer._pac(ph_u, a_1; method = :mvl)[1] > 0.99
 
 @info "Test: cosim()"
 cs = cosim(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)

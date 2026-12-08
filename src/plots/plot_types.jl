@@ -10,6 +10,8 @@
 # - `_tfmap_axis()`, `_tfmap!()`, `_mask_contour!()`: a map and its significant regions, into
 #   an axis (several maps in one figure)
 # - `_polar_axis()`, `_polar_rays!()`: phases as unit vectors (or vectors of given lengths)
+# - `_polar_profile!()`: closed profile of values over phases (e.g. amplitude over phase bins)
+# - `_phase_axis()`, `_phase_bars!()`: values over phase bins as bars (phase in degrees)
 # - `_topo_grid()` (plot_topo_grid.jl): small plots at the channel locations
 
 # x-axis properties: `xaxis` is `:frq` (frequency ticks), `:time` (time ticks) or `:plain`;
@@ -576,4 +578,59 @@ function _polar_rays!(
         color = color,
         linewidth = linewidth,
     )
+end
+
+# closed profile of the values `r` over the phases `θ` (radians), e.g. the amplitude in
+# phase bins
+function _polar_profile!(
+    ax::GLMakie.PolarAxis,
+    θ::AbstractVector,
+    r::AbstractVector;
+    color = :black,
+    linewidth::Real = 1.5,
+)
+    length(θ) == length(r) ||
+        throw(ArgumentError("Length of r ($(length(r))) and length of phases ($(length(θ))) must be equal."))
+    return GLMakie.lines!(ax, [θ; θ[1]], [r; r[1]]; color = color, linewidth = linewidth)
+end
+
+# axis of values over phase: x axis -180° to 180°
+function _phase_axis(
+    pos;
+    xlabel::String = "Phase [°]",
+    ylabel::String = "",
+    title::String = "",
+)::GLMakie.Axis
+    ax = GLMakie.Axis(
+        pos;
+        xlabel = xlabel,
+        ylabel = ylabel,
+        title = title,
+        xticks = -180:90:180,
+        _AXIS_LOCK_KWARGS...,
+    )
+    _style_axis!(ax)
+    GLMakie.xlims!(ax, -180, 180)
+    return ax
+end
+
+# values `v` over the phase bins with centers `bins` (radians) as bars; `ref`: a reference
+# level drawn as a dashed line (e.g. the uniform distribution)
+function _phase_bars!(
+    ax::GLMakie.Axis,
+    bins::AbstractVector,
+    v::AbstractVector;
+    color = :lightblue,
+    ref::Union{Nothing, Real} = nothing,
+)
+    length(bins) == length(v) ||
+        throw(ArgumentError("Length of v ($(length(v))) and number of bins ($(length(bins))) must be equal."))
+    GLMakie.barplot!(
+        ax, rad2deg.(bins), v;
+        width = 360 / length(bins), gap = 0.05, color = color,
+        strokecolor = :black, strokewidth = 0.5,
+    )
+    isnothing(ref) || GLMakie.hlines!(ax, [ref]; color = :black, linestyle = :dash)
+    GLMakie.ylims!(ax, 0, nothing)
+    return nothing
 end
