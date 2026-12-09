@@ -3,7 +3,7 @@ export study_measure!
 """
     study_measure!(study, kind; <keyword arguments>)
 
-Compute a measure for every included recording and condition and cache it in the study (`study.measures[kind]`, saved with the study by `save_study()`). A cached measure is recomputed only when its parameters, the included recordings or their files (e.g. after `study_apply!()`) change.
+Compute a measure for every included recording and condition and cache it in the study (`study.measures[kind]`, or `study.measures[name]` for `:fc`; saved with the study by `save_study()`). A cached measure is recomputed only when its parameters, the included recordings or their files (e.g. after `study_apply!()`) change.
 
 The recordings must be compatible: the same data type, sampling rate and channel labels (in the same order) and, for `:erp`, `:tf` and `:itpc`, the same epoch time axis (see `study_check()`). Channels marked as bad in a recording are `NaN` in its measure, so that they are left out of the grand averages. Rejected epochs (see `epoch_reject!()`) are not used.
 
@@ -15,11 +15,18 @@ The recordings must be compatible: the same data type, sampling rate and channel
     - `:psd`: power spectral density (`psd()`) averaged over epochs, shape (recording, condition, channel, frequency)
     - `:tf`: time-frequency power (`spectrogram()`) averaged over epochs, shape (recording, condition, channel, frequency, time)
     - `:itpc`: inter-trial phase clustering over epochs (`itpc_spec()`), shape (recording, condition, channel, frequency, time)
+    - `:fc`: functional connectivity (`fc`) averaged over epochs, shape (recording, condition, pair, 1): one value per channel pair (connection); (recording, condition, pair, frequency) for spectral measures and (recording, condition, pair, frequency, time) for wavelet coherence
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: epoch condition(s) (epoch metadata, see `get_epochs()`); `nothing`: the conditions of all recordings (all epochs as condition `""` for recordings without conditions)
 - `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds (`:erp`), its mean is subtracted from the average
 - `force::Bool=false`: if `true`, recompute a cached measure
-- `kwargs...`: arguments of `psd()` (`:psd`) or `spectrogram()` (`:tf`), e.g. `method`, `flim`, `wlen`; powers are always computed in linear units (dB: see `study_average()`); for `:itpc`: `flim`, `nfrq`, `frq` and `ncyc` of `itpc_spec()` and `z::Bool=false`: if `true`, store Rayleigh's ITPC z (`N·ITPC²`) instead of ITPC
+- `fc::Union{Nothing, Symbol}=nothing`: FC measure (`:fc`), the name of the function:
+    - symmetric measures (pairs i < j): `:plv`, `:pli`, `:wpli`, `:iplv`, `:ispc`, `:psa`, `:aecor`, `:corm`, `:cosim`, `:mutual_information`; over frequencies: `:coherence` (magnitude-squared coherence of `coherence()`); over frequencies and time points: `:wcoherence` (magnitude-squared wavelet coherence of `wcoherence()`)
+    - antisymmetric measures (pairs i < j; the value of j – i is the negative value of i – j): `:psi` (i → j), `:imcoh` (imaginary part of coherence over frequencies, `coherence()`)
+    - directed measures (pairs i ≠ j): `:dpli`, `:escor`, `:granger` (i → j, time domain), `:granger_spectral` (i → j over frequencies)
+    - cross-frequency coupling (all pairs i, j; i = j: within the channel): `:aac`, `:ppc`, `:pac`
+- `name::Union{Nothing, Symbol}=nothing`: name of an `:fc` measure in the study (used by `study_stats()`, `study_average()`, `study_values()`), e.g. to keep measures of several bands; `nothing`: `fc`
+- `kwargs...`: arguments of `psd()` (`:psd`), `spectrogram()` (`:tf`) or of the FC function (`:fc`, e.g. `debiased = true` of `wpli()`, `flo` and `fhi` of `ppc()`), e.g. `method`, `flim`, `wlen`; powers are always computed in linear units (dB: see `study_average()`); for `:itpc`: `flim`, `nfrq`, `frq` and `ncyc` of `itpc_spec()` and `z::Bool=false`: if `true`, store Rayleigh's ITPC z (`N·ITPC²`) instead of ITPC
 
 # Returns
 
@@ -42,6 +49,8 @@ The measure is a named tuple with the fields:
 - `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`, `:itpc`)
 - `params::NamedTuple`: parameters
 
+For `:fc`, the measure has also the fields `fc::Symbol`, `channels::Vector{String}` (channel labels), `pairs::Matrix{Int64}` (channel pairs, shape (pair, 2)) and `layout::Symbol` (`:sym`, `:anti`, `:dir` or `:cfc`); `labels` are the labels of the pairs (e.g. `"Fp1 – Fp2"`, separated by an en dash with spaces) and `unit` is empty. A pair is `NaN` if one of its channels is bad. Measures calculated over all epochs at once (`:coherence`, `:imcoh`, `:wcoherence`, `:granger`, `:granger_spectral`; `across_epochs = true` of `wpli()` and `ppc()`) have one value per recording and condition, the other measures are averaged over the epochs. The permutation tests of `granger()` and `granger_spectral()` (`nperm`) are not used: the subjects are tested by `study_stats()`. The signals must be prepared for the measure (e.g. filtered in the band of interest for phase and envelope measures). `fc_matrix()` converts the values of the pairs to a channel × channel matrix.
+
 ITPC is biased by the number of epochs: for random phases its expected value is about `√(π / 4N)` (N: number of epochs). If the numbers of epochs differ between recordings or conditions, compare ITPC z (`z = true`), or equalize the numbers of epochs first.
 """
 function study_measure!(
@@ -51,10 +60,47 @@ function study_measure!(
     condition::Union{Nothing, String, Vector{String}} = nothing,
     bl::Tuple{Real, Real} = (0, 0),
     force::Bool = false,
+    fc::Union{Nothing, Symbol} = nothing,
+    name::Union{Nothing, Symbol} = nothing,
     kwargs...,
 )::Nothing
     # validate
-    _check_var(kind, [:erp, :psd, :tf, :itpc], "kind")
+    _check_var(kind, [:erp, :psd, :tf, :itpc, :fc], "kind")
+    if kind === :fc
+        isnothing(fc) && throw(ArgumentError("fc must be given for :fc."))
+        haskey(_STUDY_FC, fc) || throw(
+            ArgumentError(
+                "Unknown FC measure :$fc (measures: $(join(":" .* string.(sort(collect(keys(_STUDY_FC)))), ", "))).",
+            ),
+        )
+        key = isnothing(name) ? fc : name
+        key in (:erp, :psd, :tf, :itpc, :fc) &&
+            throw(ArgumentError("name must not be :erp, :psd, :tf, :itpc or :fc."))
+        haskey(kwargs, :exclude_bad_channels) && throw(
+            ArgumentError("exclude_bad_channels is not used: bad channels are NaN."),
+        )
+        fc_e = _STUDY_FC[fc]
+        fc_layout = fc_e.layout
+        for k in (:ch, :ch1, :ch2, :ep1, :ep2)
+            haskey(kwargs, k) && throw(ArgumentError("$k is not used with :fc (see ch)."))
+        end
+        get(kwargs, :nperm, 0) == 0 || throw(
+            ArgumentError("nperm is not used with :fc: the subjects are tested by study_stats()."),
+        )
+        fc_sig =
+            fc_e.two ? (Tuple{NeuroAnalyzer.NEURO, NeuroAnalyzer.NEURO}, (:ch1, :ch2)) :
+            (Tuple{NeuroAnalyzer.NEURO}, (:ch,))
+        hasmethod(fc_e.f, fc_sig[1], (fc_sig[2]..., :exclude_bad_channels, keys(kwargs)...)) ||
+            throw(
+                ArgumentError(
+                    "Unknown arguments of $fc(): $(join(string.(keys(kwargs)), ", ")).",
+                ),
+            )
+    else
+        (isnothing(fc) && isnothing(name)) ||
+            throw(ArgumentError("fc and name are used only by :fc."))
+        key = kind
+    end
     haskey(kwargs, :db) && throw(
         ArgumentError(
             "Powers are computed in linear units; dB conversion: study_average(; db = true).",
@@ -84,13 +130,16 @@ function study_measure!(
     isempty(missing_files) ||
         throw(ArgumentError("Files not found: $(join(missing_files, ", "))."))
     mt = mtime.(paths)
-    params = kind === :erp ? (; ch, condition, bl) : (; ch, condition, kwargs...)
+    params =
+        kind === :erp ? (; ch, condition, bl) :
+        kind === :fc ? (; ch, condition, fc, kwargs...) : (; ch, condition, kwargs...)
 
     # cached measure
-    if !force && haskey(study.measures, kind)
-        m = study.measures[kind]
-        if isequal(m.params, params) && m.files == files && m.mtime == mt
-            _info("Measure :$kind is up to date.")
+    if !force && haskey(study.measures, key)
+        m = study.measures[key]
+        if m.kind === kind && isequal(m.params, params) && m.files == files &&
+           m.mtime == mt
+            _info("Measure :$key is up to date.")
             return nothing
         end
     end
@@ -101,6 +150,7 @@ function study_measure!(
     unit = String[]
     t = Float64[]
     f = Float64[]
+    pairs = zeros(Int64, 0, 2)
     # per recording: condition => values (channel × axis...) and number of epochs
     res = Vector{Dict{String, Tuple{Array{Float64}, Int64}}}(undef, length(rows))
     conds = String[]
@@ -117,8 +167,17 @@ function study_measure!(
             lbl = sig.labels
             unit = obj.header.recording[:unit][chi]
             kind in (:erp, :itpc) && (t = copy(obj.epoch_time))
+            if kind === :fc
+                pairs = _fc_pairs(length(chi), fc_layout)
+                isempty(pairs) && throw(ArgumentError("At least 2 channels are needed."))
+                unit = fill("", size(pairs, 1))
+            end
         else
-            iss = _study_compat(ref, sig; time = kind !== :psd)
+            iss = _study_compat(
+                ref,
+                sig;
+                time = kind ∉ (:psd, :fc) || (kind === :fc && !isnothing(fc_e.time)),
+            )
             isempty(iss) || throw(
                 ArgumentError(
                     "Recording $(files[k]) is not compatible with $ref_file: $iss (see study_check()).",
@@ -186,6 +245,19 @@ function study_measure!(
                     x[i, :, :] = z ? r.itpczs : r.itpcs
                 end
                 x
+            elseif kind === :fc
+                r = _silent(() -> _study_fc(o, chi, fc, pairs; kwargs...))
+                if isempty(f) && isempty(t)
+                    f = r.f
+                    t = r.t
+                end
+                (length(r.f) == length(f) && r.f ≈ f && length(r.t) == length(t) &&
+                 r.t ≈ t) || throw(
+                    ArgumentError(
+                        "Frequencies or time points of $(files[k]) differ from those of $ref_file.",
+                    ),
+                )
+                r.x
             else
                 r = _silent(
                     () -> spectrogram(o; ch = labels(obj)[chi], db = false,
@@ -203,8 +275,12 @@ function study_measure!(
                 # (freq, time, channel) → (channel, freq, time)
                 permutedims(dropdims(mean(r.p; dims = 4); dims = 4), (3, 1, 2))
             end
-            # bad channels are left out of the averages
-            selectdim(x, 1, bad) .= NaN
+            # bad channels (pairs with a bad channel) are left out of the averages
+            if kind === :fc
+                selectdim(x, 1, bad[pairs[:, 1]] .| bad[pairs[:, 2]]) .= NaN
+            else
+                selectdim(x, 1, bad) .= NaN
+            end
             res[k][c] = (x, length(ep))
             c in conds || push!(conds, c)
         end
@@ -232,10 +308,10 @@ function study_measure!(
     nm = count(==(0), n_ep)
     nm > 0 && _warn("$nm recording × condition combination(s) without epochs (NaN).")
 
-    study.measures[kind] = (
+    m = (
         kind = kind,
         data = data,
-        labels = lbl,
+        labels = kind === :fc ? _fc_pair_labels(lbl, pairs) : lbl,
         unit = unit,
         data_type = ref.data_type,
         conditions = conds,
@@ -246,16 +322,28 @@ function study_measure!(
         f = f,
         params = params,
     )
-    kw = join(["$k = $(repr(v))" for (k, v) in pairs(params)], ", ")
+    kind === :fc &&
+        (m = merge(m, (fc = fc, channels = lbl, pairs = pairs, layout = fc_layout)))
+    study.measures[key] = m
+    kw = join(["$k = $(repr(v))" for (k, v) in Base.pairs(params)], ", ")
+    kind === :fc && !isnothing(name) && (kw *= ", name = $(repr(name))")
     push!(study.history, "study_measure!(study, :$kind; $kw)")
 
     return nothing
 end
 
-# measure `kind` of the study; an error if not computed, a warning if out of date
+# measure `kind` (or name of an :fc measure) of the study; an error if not computed, a
+# warning if out of date
 function _study_measure(study::NeuroAnalyzer.STUDY, kind::Symbol)
-    haskey(study.measures, kind) ||
-        throw(ArgumentError("Measure :$kind is not computed (see study_measure!())."))
+    if !haskey(study.measures, kind)
+        ms = join(":" .* string.(sort(collect(keys(study.measures)))), ", ")
+        throw(
+            ArgumentError(
+                "Measure :$kind is not computed (see study_measure!())" *
+                (isempty(ms) ? "." : "; measures: $ms."),
+            ),
+        )
+    end
     m = study.measures[kind]
     paths = [_study_path(study, f) for f in m.files]
     if !all(isfile, paths) || mtime.(paths) != m.mtime

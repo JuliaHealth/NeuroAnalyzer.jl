@@ -1415,6 +1415,13 @@ pv, sd, phd, s1p, s2p = wpli(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 
 @test size(s2p) == (1, 2560, 1)
 pv2 = wpli(e10, e10; ch1 = ["Fp1", "F3"], ch2 = ["Fp2", "F4"], across_epochs = true).pv
 @test size(pv2) == (2, 1) && all(0 .<= pv2 .<= 1)
+# single object across epochs: the same values as for the pairs of two objects
+pw = wpli(e10; ch = ["Fp1", "Fp2", "F3", "F4"], across_epochs = true, debiased = true)
+@test size(pw) == (4, 4, 1) && pw ≈ permutedims(pw, (2, 1, 3))
+@test pw[1, 2, 1] ≈ wpli(e10, e10; ch1 = "Fp1", ch2 = "Fp2", across_epochs = true,
+    debiased = true).pv[1, 1]
+@test_throws ArgumentError wpli(keep_epoch(e10; ep = 1); ch = ["Fp1", "Fp2"],
+    across_epochs = true)
 @test_throws ArgumentError wpli(
     e10,
     e10;

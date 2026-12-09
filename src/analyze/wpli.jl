@@ -216,15 +216,21 @@ Calculate weighted PLI (Phase Lag Index) for a NEURO object.
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `debiased::Bool=false`: if `true`, calculate debiased wPLI
+- `across_epochs::Bool=false`: if `true`, calculate wPLI across the epochs (the standard definition, Vinck et al. 2011); otherwise for each epoch separately (across its time points)
 
 # Returns
 
-- `Array{Float64, 3}`: wPLI value
+- `Array{Float64, 3}`: wPLI value, shape `(channels, channels, epochs)` or `(channels, channels, 1)` if `across_epochs = true`
+
+# Notes
+
+wPLI calculated within single epochs is biased upwards for short epochs of narrowband signals; with several epochs, `across_epochs = true` (optionally with `debiased = true`) is recommended.
 """
 function wpli(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
     debiased::Bool = false,
+    across_epochs::Bool = false,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
@@ -235,6 +241,22 @@ function wpli(
     ch_n = length(ch)
     # number of epochs
     ep_n = nepochs(obj)
+
+    # wPLI across epochs
+    if across_epochs
+        ep_n >= 2 || throw(ArgumentError("across_epochs requires at least 2 epochs."))
+        pv = zeros(ch_n, ch_n, 1)
+        @inbounds Threads.@threads :static for ch_idx1 = 1:ch_n
+            for ch_idx2 = 1:(ch_idx1 - 1)
+                pv[ch_idx1, ch_idx2, 1] = _wpli(
+                    @view(obj.data[ch[ch_idx1], :, :]),
+                    @view(obj.data[ch[ch_idx2], :, :]);
+                    debiased = debiased,
+                )
+            end
+        end
+        return _copy_lt2ut(pv)
+    end
 
     # pre-allocate output
     pv = zeros(ch_n, ch_n, ep_n)

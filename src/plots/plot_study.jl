@@ -540,6 +540,11 @@ function plot_study_stats(
     _check_var(value, [:stat, :p, :p_adj], "value")
     _check_var(sig, [:outline, :dim, :both, :none], "sig")
     _check_var(order, [:region, :none], "order")
+    st.kind === :fc && throw(
+        ArgumentError(
+            "Results of :fc measures are plotted as matrices: plot_matrix(fc_matrix(st)).",
+        ),
+    )
     tf = st.kind in (:tf, :itpc)
 
     V = value === :stat ? st.stat : value === :p ? st.p : st.p_adj
@@ -1299,6 +1304,11 @@ function plot_study_clusters(
     title::String = "default",
     mono::Bool = false,
 )::GLMakie.Figure
+    haskey(st, :kind) && st.kind === :fc && throw(
+        ArgumentError(
+            "Clusters of :fc measures: see cluster_summary() and plot_matrix(fc_matrix(st; value = :mask)).",
+        ),
+    )
     cs = cluster_summary(st)
     haskey(st, :null) && !isempty(st.null) ||
         throw(ArgumentError("st has no null distribution (run study_stats() again)."))
@@ -1410,19 +1420,34 @@ end
 
 # shared arguments of plot_study_values() and plot_study_covariate()
 const _STUDY_VALUES_DOC = """
-- `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s) averaged; `nothing`: all channels
-- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`); `nothing`: the whole epoch
-- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`); `nothing`: all frequencies
+- `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s) averaged, for `:fc` channel pair(s) (e.g. `"Fp1 – Fp2"`); `nothing`: all channels (pairs)
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:fc` with time points); `nothing`: the whole epoch
+- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`, `:fc` with frequencies); `nothing`: all frequencies
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points, instead of `ch`, `tlim` and `flim`
 - `cluster::Union{Nothing, Int64}=nothing`: cluster ID (see `cluster_summary()`); `nothing`: the cluster with the smallest p-value
 - `db::Bool=true`: for `:psd` and `:tf`, average the power of each subject in dB"""
 
-# y-axis label of subject-level values
-function _study_values_label(kind::Symbol, unit::String, db::Bool)::String
+# y-axis label of subject-level values (`m`: the measure)
+function _study_values_label(kind::Symbol, unit::String, db::Bool, m)::String
     kind === :erp && return "Mean amplitude [$unit]"
     kind === :itpc && return "Mean ITPC"
+    kind === :fc && return "Mean $(_study_kind_name(kind, m))"
     return db ? "Mean power [dB $unit^2/Hz]" : "Mean power [$unit^2/Hz]"
 end
+
+# name of the measure in plot titles
+_study_kind_name(kind::Symbol, m) =
+    kind === :erp ? "ERP" : kind === :psd ? "PSD" : kind === :itpc ? "ITPC" :
+    kind === :fc ? get(_FC_NAMES, m.fc, uppercase(string(m.fc))) : "TF power"
+
+# names of FC measures in plot labels
+const _FC_NAMES = Dict(
+    :wpli => "wPLI", :iplv => "iPLV", :dpli => "dPLI", :aecor => "AEC",
+    :escor => "ESC", :corm => "correlation", :cosim => "cosine similarity",
+    :mutual_information => "mutual information", :coherence => "MSC",
+    :imcoh => "imaginary coherence", :wcoherence => "wavelet MSC",
+    :granger => "Granger causality", :granger_spectral => "spectral Granger causality",
+)
 
 """
     plot_study_values(study, kind; <keyword arguments>)
@@ -1434,7 +1459,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf` or `:itpc`)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` measure)
 $(_STUDY_VALUES_DOC)
 - `factor::Symbol=:condition`: factor: `:condition` or `:session` (within subjects), or a column of the design table, e.g. `:group` or a categorical covariate (between subjects)
 - `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels
@@ -1542,11 +1567,11 @@ function plot_study_values(
     GLMakie.activate!(; title = "plot_study_values()")
     fig = GLMakie.Figure(; size = (max(700, 300 + 120 * length(lv)), 500))
     fl = factor === :condition ? "condition" : string(factor)
-    kn = kind === :erp ? "ERP" : kind === :psd ? "PSD" : kind === :itpc ? "ITPC" : "TF power"
+    kn = _study_kind_name(v.kind, v.m)
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,
         factor === :condition ? "Condition" : uppercasefirst(string(factor)),
-        _study_values_label(kind, v.unit, v.db),
+        _study_values_label(v.kind, v.unit, v.db, v.m),
         "$kn, $(v.desc), by $fl" * (factor === :condition ? "" : ", condition $condition"),
     )
     ax = GLMakie.Axis(
@@ -1591,18 +1616,27 @@ function plot_study_values(
                 push!(xs, l + off[s])
                 push!(ys, vals[l][k])
             end
-            length(xs) >= 2 &&
-                GLMakie.lines!(ax, xs, ys; color = (:gray, 0.6), linewidth = 1)
+            # drawn above the distributions (transparent plots are drawn last in
+            # GLMakie)
+            length(xs) >= 2 && GLMakie.translate!(
+                GLMakie.lines!(ax, xs, ys; color = (:gray, 0.6), linewidth = 1), 0, 0, 10,
+            )
         end
     end
 
     # points and (strip) the means
     for (l, y) in enumerate(vals)
         isempty(y) && continue
-        GLMakie.scatter!(ax, [l + off[s] for s in ids[l]], y; color = colors[l],
-            markersize = 9, strokecolor = :black, strokewidth = 0.5)
-        type === :strip && GLMakie.lines!(ax, [l - 0.25, l + 0.25], fill(mean(y), 2);
-            color = :black, linewidth = 2.5)
+        GLMakie.translate!(
+            GLMakie.scatter!(ax, [l + off[s] for s in ids[l]], y; color = colors[l],
+                markersize = 9, strokecolor = :black, strokewidth = 0.5),
+            0, 0, 20,
+        )
+        type === :strip && GLMakie.translate!(
+            GLMakie.lines!(ax, [l - 0.25, l + 0.25], fill(mean(y), 2);
+                color = :black, linewidth = 2.5),
+            0, 0, 20,
+        )
     end
     GLMakie.xlims!(ax, 0.4, length(lv) + 0.6)
 
@@ -1619,7 +1653,7 @@ The recordings of one subject are averaged first; a covariate that differs betwe
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf` or `:itpc`)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` measure)
 - `covariate::Symbol`: numeric column of the design table
 $(_STUDY_VALUES_DOC)
 - `condition::Union{Nothing, String}=nothing`: condition; may be omitted if the measure has one condition
@@ -1691,10 +1725,10 @@ function plot_study_covariate(
     # prepare plot
     GLMakie.activate!(; title = "plot_study_covariate()")
     fig = GLMakie.Figure(; size = (800, 500))
-    kn = kind === :erp ? "ERP" : kind === :psd ? "PSD" : kind === :itpc ? "ITPC" : "TF power"
+    kn = _study_kind_name(v.kind, v.m)
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,
-        string(covariate), _study_values_label(kind, v.unit, v.db),
+        string(covariate), _study_values_label(v.kind, v.unit, v.db, v.m),
         "$kn, $(v.desc), condition $condition, vs $covariate",
     )
     ax = GLMakie.Axis(fig[1, 1]; xlabel = xl, ylabel = yl, title = tt, _AXIS_LOCK_KWARGS...)
@@ -1734,9 +1768,13 @@ function plot_study_covariate(
     end
     for (l, name) in enumerate(lv)
         sel = col .== name
-        GLMakie.scatter!(ax, x[sel], y[sel]; color = colors[l], markersize = 10,
-            strokecolor = :black, strokewidth = 0.5,
-            label = isnothing(by) ? nothing : "$name (n = $(count(sel)))")
+        # drawn above the confidence band (transparent plots are drawn last in GLMakie)
+        GLMakie.translate!(
+            GLMakie.scatter!(ax, x[sel], y[sel]; color = colors[l], markersize = 10,
+                strokecolor = :black, strokewidth = 0.5,
+                label = isnothing(by) ? nothing : "$name (n = $(count(sel)))"),
+            0, 0, 20,
+        )
     end
 
     leg && labelled && _side_legend!(fig, ax)

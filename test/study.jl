@@ -604,4 +604,125 @@ s10.design.include[2] = false
 @test plot_study_overview(study_overview(s10; all = false); title = "x") isa GLMakie.Figure
 @test_throws ArgumentError plot_study_overview((a = 1,))
 
+@info "Test: functional connectivity of studies (:fc)"
+sfc = deepcopy(st)
+study_measure!(sfc, :fc; ch = "all", fc = :plv)
+mfc = sfc.measures[:plv]
+@test mfc.kind === :fc && mfc.fc === :plv && mfc.layout === :sym
+@test size(mfc.data) == (5, 2, 6, 1)
+@test mfc.pairs == [1 2; 1 3; 1 4; 2 3; 2 4; 3 4]
+@test mfc.channels == ["Fp1", "Fp2", "O1", "Cz"]
+@test mfc.labels[1] == "Fp1 – Fp2" && all(==(""), mfc.unit)
+# the mean of plv() over the epochs of the condition
+o1 = load_neuro(study_files(sfc)[1])
+pv1 = dropdims(mean(plv(keep_epoch(o1; ep = get_epochs(o1; condition = "a")); ch = "all");
+    dims = 3); dims = 3)
+@test mfc.data[1, 1, :, 1] ≈ [pv1[mfc.pairs[k, 1], mfc.pairs[k, 2]] for k = 1:6]
+# subject 03: Fp2 bad → pairs with Fp2 are NaN
+@test isnan.(mfc.data[4, 1, :, 1]) == [true, false, false, true, true, false]
+# cached; name; arguments of the FC function; directed and CFC pair layouts
+nh = length(sfc.history)
+study_measure!(sfc, :fc; ch = "all", fc = :plv)
+@test length(sfc.history) == nh
+study_measure!(sfc, :fc; ch = "all", fc = :wpli, name = :wpli_d, debiased = true)
+@test haskey(sfc.measures, :wpli_d) && !haskey(sfc.measures, :wpli)
+@test sfc.measures[:wpli_d].params.debiased
+study_measure!(sfc, :fc; ch = "all", fc = :dpli)
+@test sfc.measures[:dpli].layout === :dir && size(sfc.measures[:dpli].pairs, 1) == 12
+study_measure!(sfc, :fc; ch = ["Fp1", "Cz"], fc = :ppc, flo = (4, 8), fhi = (16, 32),
+    across_epochs = true, debiased = true)
+@test sfc.measures[:ppc].labels == ["Fp1 – Fp1", "Fp1 – Cz", "Cz – Fp1", "Cz – Cz"]
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all")
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :xyz)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :plv, foo = 1)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :plv, name = :psd)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :plv,
+    exclude_bad_channels = true)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "Cz", fc = :plv)
+@test_throws ArgumentError study_measure!(sfc, :erp; ch = "all", fc = :plv)
+@test_throws ArgumentError study_stats(sfc, :wpli)
+# statistics: one test per pair; cluster test with pair adjacency (network-based statistic)
+rfc = study_stats(sfc, :plv; factor = :condition, correction = :fdr)
+@test rfc.kind === :fc && rfc.measure === :plv && size(rfc.stat) == (6, 1)
+@test rfc.pairs == mfc.pairs && rfc.labels == mfc.labels
+rfc = study_stats(sfc, :plv; factor = :condition, nperm = 50, rng = Random.Xoshiro(1))
+@test size(rfc.cluster_id) == (6, 1) && DataFrames.nrow(cluster_summary(rfc)) >= 0
+@test pair_adjacency([1 2; 1 3; 2 3; 3 4]) ==
+      [0 1 1 0; 1 0 1 1; 1 1 0 1; 0 1 1 0]
+@test_throws ArgumentError pair_adjacency([1 2 3])
+# channel × channel matrices
+fm = fc_matrix(rfc)
+@test size(fm) == (4, 4) && all(isnan, [fm[i, i] for i = 1:4])
+@test isequal(fm, permutedims(fm))
+@test isequal(fm[1, 2], rfc.stat[1, 1])
+@test isequal(fc_matrix([1.0, 2.0], [1 2; 2 1], 2; symmetric = false), [NaN 1.0; 2.0 NaN])
+@test_throws ArgumentError fc_matrix([1.0], [1 2; 2 1], 2)
+@test_throws ArgumentError fc_matrix(study_stats(st, :erp; condition = "a", correction = :none))
+afc = study_average(sfc, :wpli_d)
+@test afc.kind === :fc && afc.measure === :wpli_d && size(afc.data) == (4, 6, 1)
+@test fc_matrix(afc; value = :data, level = 2)[1, 3] == afc.data[2, 2, 1]
+# subject-level values of pairs
+vfc = study_values(sfc, :plv; ch = ["Fp1 – O1", "Fp1 – Cz"])
+@test all(==(2), vfc.n_points)
+@test vfc.value[1] ≈ mean(mfc.data[1:2, 1, 2:3, 1])
+@test_throws ArgumentError study_values(sfc, :plv; ch = "Fp1")
+@test_throws ArgumentError study_values(sfc, :plv; tlim = (0, 1))
+@test plot_study_values(sfc, :plv; ch = "Fp1 – Cz") isa GLMakie.Figure
+@test plot_study_covariate(sfc, :plv; covariate = :age, condition = "a") isa GLMakie.Figure
+@test_throws ArgumentError plot_study_stats(rfc)
+@test_throws ArgumentError plot_study_clusters(rfc)
+# measures over frequencies (coherence: two-object function, all epochs at once)
+study_measure!(sfc, :fc; ch = "all", fc = :coherence, flim = (1, 30))
+mco = sfc.measures[:coherence]
+@test size(mco.data, 3) == 6 && size(mco.data, 4) == length(mco.f) > 1 && isempty(mco.t)
+o1a = keep_epoch(o1; ep = get_epochs(o1; condition = "a"))
+co1 = NeuroAnalyzer.coherence(o1a, o1a; ch1 = "Fp1", ch2 = "Cz", flim = (1, 30))
+@test mco.data[1, 1, 3, :] ≈ co1.msc[1, :] && mco.f ≈ co1.f
+@test all(isnan, mco.data[4, 1, 1, :])
+rco = study_stats(sfc, :coherence; factor = :condition, nperm = 20,
+    rng = Random.Xoshiro(1))
+@test size(rco.stat) == (6, length(mco.f)) && rco.f == mco.f
+csco = cluster_summary(rco)
+@test :f_start in propertynames(csco) && !(:t_start in propertynames(csco))
+@test size(fc_matrix(rco; flim = (8, 12))) == (4, 4)
+@test_throws ArgumentError fc_matrix(rco; tlim = (0, 1))
+vco = study_values(sfc, :coherence; ch = "Fp1 – Cz", flim = (8, 12))
+@test all(==(count(f -> 8 <= f <= 12, mco.f)), vco.n_points)
+@test_throws ArgumentError study_values(sfc, :plv; flim = (8, 12))
+@test plot_study_values(sfc, :coherence; flim = (8, 12)) isa GLMakie.Figure
+# antisymmetric measures: pairs i < j, mirrored with the opposite sign
+study_measure!(sfc, :fc; ch = "all", fc = :imcoh, flim = (1, 30))
+@test sfc.measures[:imcoh].layout === :anti && size(sfc.measures[:imcoh].pairs, 1) == 6
+study_measure!(sfc, :fc; ch = "all", fc = :psi, flim = (4, 30))
+mpsi = sfc.measures[:psi]
+@test mpsi.layout === :anti && size(mpsi.data) == (5, 2, 6, 1)
+apsi = fc_matrix(study_average(sfc, :psi); value = :data)
+@test isequal(apsi, -permutedims(apsi))
+# directed measures fitted to all epochs (Granger causality); nperm is not used
+study_measure!(sfc, :fc; ch = "all", fc = :granger, order = 3)
+mgc = sfc.measures[:granger]
+@test mgc.layout === :dir && size(mgc.data) == (5, 2, 12, 1)
+gc1 = granger(o1a; ch = "all", order = 3).gc
+@test mgc.data[1, 1, :, 1] ≈ [gc1[mgc.pairs[k, 1], mgc.pairs[k, 2]] for k = 1:12]
+study_measure!(sfc, :fc; ch = "all", fc = :granger_spectral, order = 3, nfrq = 8)
+@test size(sfc.measures[:granger_spectral].data) == (5, 2, 12, 8)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :granger, nperm = 10)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :coherence,
+    ch1 = "Fp1")
+# frequencies and time points (wavelet coherence)
+study_measure!(sfc, :fc; ch = ["Fp1", "Cz"], fc = :wcoherence, flim = (4, 30))
+mwc = sfc.measures[:wcoherence]
+@test ndims(mwc.data) == 5 && size(mwc.data)[3:5] == (1, length(mwc.f), length(mwc.t))
+vwc = study_values(sfc, :wcoherence; flim = (8, 12), tlim = (0.5, 1))
+@test all(isfinite, vwc.value)
+# wPLI across epochs
+study_measure!(sfc, :fc; ch = "all", fc = :wpli, name = :wpli_ae, across_epochs = true,
+    debiased = true)
+@test size(sfc.measures[:wpli_ae].data) == (5, 2, 6, 1)
+# saved and loaded
+sfcf = joinpath(root, "study_fc.hdf")
+save_study(sfc; file_name = sfcf)
+sfc2 = load_study(sfcf)
+@test isequal(sfc2.measures, sfc.measures)
+
 true
