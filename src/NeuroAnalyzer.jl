@@ -360,6 +360,7 @@ include("io/import_trans.jl")
 include("io/import_tri.jl")
 include("io/import_inflated.jl")
 include("io/import_simnibs.jl")
+include("io/export_simnibs.jl")
 include("io/import_bst_surf.jl")
 include("io/import_bst_mri.jl")
 include("io/import_ft_surf.jl")
@@ -610,6 +611,7 @@ include("tester/test_run.jl")
 # stim
 include("stim/ect.jl")
 include("stim/nibs.jl")
+include("stim/simnibs.jl")
 include("stim/tes_dose.jl")
 
 # modeling

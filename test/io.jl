@@ -419,6 +419,78 @@ m_ses = import_simnibs(f_tms)
 @test_throws ArgumentError import_simnibs(f_tms; list = 3)
 @test_throws ArgumentError import_simnibs(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 
+@info "Test: export_simnibs()"
+# head model folder with the EEG cap (the cap file is only checked for existence)
+d_m2m = joinpath(tmp, "m2m_test")
+mkpath(joinpath(d_m2m, "eeg_positions"))
+touch(joinpath(d_m2m, "eeg_positions", "EEG10-10_UI_Jurak_2007.csv"))
+# round trip of a GUI session (coordinates, orientations, conductivities)
+m_tdcs = import_simnibs(joinpath(testfiles_path, "stim", "simnibs-test-session-tdcs.mat"))
+f_ses = joinpath(tmp, "ses-tdcs.mat")
+@test isnothing(export_simnibs(f_ses, m_tdcs; subpath = d_m2m))
+m2 = import_simnibs(f_ses)
+@test m2.type === :tes && m2.frame === :ras && m2.header[:subject] == "m2m_test"
+for c in [:label, :channel, :current, :x, :y, :z, :ydir_x, :ydir_y, :ydir_z, :shape, :width, :height, :thickness]
+    @test m2.elements[!, c] == m_tdcs.elements[!, c]
+end
+@test m2.header[:conductivity] == m_tdcs.header[:conductivity]
+mat = NeuroAnalyzer.MAT.matread(f_ses)
+@test mat["type"] == "SESSION" && mat["fields"] == "eE" && mat["open_in_gmsh"] == 0
+@test mat["map_to_vol"] == 1 && mat["map_to_MNI"] == 0 && mat["map_to_surf"] == 1
+@test mat["subpath"] == d_m2m && mat["pathfem"] == joinpath(tmp, "ses-tdcs")
+@test mat["eeg_cap"] == joinpath(d_m2m, "eeg_positions", "EEG10-10_UI_Jurak_2007.csv")
+@test_throws ArgumentError export_simnibs(f_ses, m_tdcs; subpath = d_m2m)
+# protocol, labels, channels with several electrodes, settings
+hd = nibs_montage(; label = ["C3", "FC1", "FC5", "CP1", "CP5"], current = [2, -2, -2, -2, -2], channel = [1, 2, 2, 2, 2],
+                  shape = :ellipse, width = 12, height = 12, ydir = "Cz")
+p_hd = nibs_protocol(; type = :tACS, montage = hd, duration = 600, frequency = 10, name = "HD tACS")
+export_simnibs(f_ses, p_hd; subpath = d_m2m, pathfem = joinpath(tmp, "out"), fields = [:v, :magnE, :J],
+               space = :both, surface = false, anisotropy = :vn,
+               cond = DataFrame(:tag => [2], :conductivity => [0.3]), overwrite = true)
+m2 = import_simnibs(f_ses)
+@test m2.header[:name] == "HD tACS" && m2.header[:anisotropy] == "vn"
+@test m2.elements.label == hd.elements.label && m2.elements.channel == [1, 2, 2, 2, 2]
+@test m2.elements.current == [2.0, -2.0, -2.0, -2.0, -2.0] && all(isnan, m2.elements.x)
+@test m2.elements.shape == fill(:ellipse, 5) && m2.elements.width == fill(12.0, 5)
+cond = m2.header[:conductivity]
+@test cond[cond.tag .== 2, :conductivity] == [0.3] && cond[cond.tag .== 3, :conductivity] == [1.654]
+mat = NeuroAnalyzer.MAT.matread(f_ses)
+@test mat["fields"] == "veJ" && mat["map_to_MNI"] == 1 && mat["map_to_vol"] == 1 && mat["map_to_surf"] == 0
+@test mat["pathfem"] == joinpath(tmp, "out")
+# TMS: 4×4 coil matrices of an imported session; labels with the handle direction
+m_tms = import_simnibs(f_tms)
+export_simnibs(f_ses, m_tms; subpath = d_m2m, overwrite = true)
+m2 = import_simnibs(f_ses)
+@test m2.type === :tms && m2.header[:matsimnibs] == m_tms.header[:matsimnibs]
+@test [m2.elements.x m2.elements.y m2.elements.z] ≈ [m_tms.elements.x m_tms.elements.y m_tms.elements.z]
+@test m2.elements.didt == [1.0] && m2.elements.coil == ["Magstim_70mm_Fig8.ccd"]
+t = nibs_montage(; type = :tms, label = ["C3", "C4"], ydir = ["CP3", "CP4"], coil = "Magstim_70mm_Fig8.ccd", didt = 50)
+export_simnibs(f_ses, t; subpath = d_m2m, overwrite = true)
+m2 = import_simnibs(f_ses)
+@test m2.elements.label == ["C3", "C4"] && m2.elements.didt == [50.0, 50.0] && m2.elements.distance == [4.0, 4.0]
+# errors
+@test_throws ArgumentError export_simnibs(joinpath(tmp, "ses.txt"), hd; subpath = d_m2m)
+@test_throws ArgumentError export_simnibs(f_ses, hd; subpath = d_m2m, overwrite = true, fields = [:x])
+@test_throws ArgumentError export_simnibs(f_ses, hd; subpath = d_m2m, overwrite = true, fields = Symbol[])
+@test_throws ArgumentError export_simnibs(f_ses, hd; subpath = d_m2m, overwrite = true, space = :tkr)
+@test_throws ArgumentError export_simnibs(f_ses, hd; subpath = d_m2m, overwrite = true, anisotropy = :x)
+@test_throws ArgumentError export_simnibs(f_ses, t; subpath = d_m2m, overwrite = true, fields = [:v])
+@test_throws ArgumentError export_simnibs(f_ses, hd; subpath = d_m2m, overwrite = true, cond = DataFrame(:tag => [2]))
+# TMS without the handle direction, coil model or dI/dt
+@test_throws ArgumentError export_simnibs(f_ses, nibs_montage(; type = :tms, label = "C3", coil = "c.ccd"); subpath = d_m2m, overwrite = true)
+@test_throws ArgumentError export_simnibs(f_ses, nibs_montage(; type = :tms, label = "C3", ydir = "CP3"); subpath = d_m2m, overwrite = true)
+@test_throws ArgumentError export_simnibs(f_ses, nibs_montage(; type = :tms, label = "C3", ydir = "CP3", coil = "c.ccd", didt = NaN); subpath = d_m2m, overwrite = true)
+# channels not numbered 1, 2, …; coordinates not in the space of the subject; cap not in the head model
+@test_throws ArgumentError export_simnibs(f_ses, nibs_montage(; label = ["C3", "C4"], current = [1, -1], channel = [1, 3]); subpath = d_m2m, overwrite = true)
+m_mni = nibs_montage(; label = ["a", "b"], current = [1, -1], x = [-40, 40], y = 0, z = 60, frame = :mni)
+@test_throws ArgumentError export_simnibs(f_ses, m_mni; subpath = d_m2m, overwrite = true)
+@test_throws ArgumentError export_simnibs(f_ses, nibs_montage(; anode = "C3", cathode = "C4", current = 1, cap = "other_cap"); subpath = d_m2m, overwrite = true)
+
+@info "Test: run_simnibs()"
+@test_throws ArgumentError run_simnibs(hd; subpath = d_m2m, out_dir = joinpath(tmp, "out"), simnibs = joinpath(tmp, "no_such_simnibs"))
+@test_throws ArgumentError run_simnibs(hd; subpath = d_m2m, out_dir = joinpath(tmp, "out"), space = :both)
+@test_throws ArgumentError run_simnibs(hd; subpath = d_m2m, out_dir = joinpath(tmp, "out"), cpus = 0)
+
 @info "Test: import_bst_surf()"
 # ICBM152 2023b scalp: SCS (m, ALS) → head frame (mm, RAS); Brainstorm winding is reversed
 srf = import_bst_surf(joinpath(testfiles_path, "mesh", "tess_head.mat"))
