@@ -1486,7 +1486,7 @@ p2 = ppc(o_cfc, o_cfc; ch1 = ch_cfc[1:2], ch2 = ch_cfc[1:2], ep1 = 1:2, ep2 = 1:
 @test p2.ppcv ≈ [p.ppcv[1, 1, 1:2]'; p.ppcv[2, 2, 1:2]']
 @test ppc(o_cfc; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28), nm = (1, 3)).ppcv[1, 1, 1] < 0.1
 # pairwise phase consistency across epochs: mean of cos(θj - θk) over pairs of epochs
-pp = ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), pairwise = true)
+pp = ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), across_epochs = true, debiased = true)
 @test size(pp.ppcv) == (4, 4, 1)
 @test size(pp.ppca) == (4, 4, 1)
 th_cfc = p.ppca[1, 2, :]
@@ -1494,7 +1494,7 @@ th_cfc = p.ppca[1, 2, :]
 @test pp.ppcv[1, 1, 1] > 0.99
 @test abs(pp.ppca[1, 1, 1] - (π / 2 - 0.5)) < 0.1
 @test all(-1 / 9 - 1e-10 .<= pp.ppcv .<= 1 + 1e-10)
-pp2 = ppc(o_cfc, o_cfc; ch1 = ch_cfc[1:2], ch2 = ch_cfc[1:2], flo = (4, 8), fhi = (20, 28), pairwise = true)
+pp2 = ppc(o_cfc, o_cfc; ch1 = ch_cfc[1:2], ch2 = ch_cfc[1:2], flo = (4, 8), fhi = (20, 28), across_epochs = true, debiased = true)
 @test size(pp2.ppcv) == (2, 1)
 @test pp2.ppcv[:, 1] ≈ [pp.ppcv[1, 1, 1], pp.ppcv[2, 2, 1]]
 # the phase of the 24 Hz rhythm random in each epoch: no consistency across epochs
@@ -1503,8 +1503,14 @@ for ep in 1:nepochs(o_rph)
     o_rph.data[1, :, ep] = sin.(2π * 6 .* t_cfc) .+ 0.5 .* sin.(2π * 24 .* t_cfc .+ 2π * rand(rng_cfc))
 end
 @test all(ppc(o_rph; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28)).ppcv .> 0.95)
-@test abs(ppc(o_rph; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28), pairwise = true).ppcv[1, 1, 1]) < 0.4
-@test_throws ArgumentError ppc(o_cfc, o_cfc; ch1 = ch_cfc[1], ch2 = ch_cfc[1], ep1 = 1, ep2 = 1, flo = (4, 8), fhi = (20, 28), pairwise = true)
+@test abs(ppc(o_rph; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28), across_epochs = true, debiased = true).ppcv[1, 1, 1]) < 0.4
+@test_throws ArgumentError ppc(o_cfc, o_cfc; ch1 = ch_cfc[1], ch2 = ch_cfc[1], ep1 = 1, ep2 = 1, flo = (4, 8), fhi = (20, 28), across_epochs = true, debiased = true)
+@test_throws ArgumentError ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), debiased = true)
+# across epochs, not debiased: length of the mean vector of the epoch phases
+pb = ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), across_epochs = true)
+@test size(pb.ppcv) == (4, 4, 1)
+@test pb.ppcv[1, 2, 1] ≈ abs(mean(cis.(th_cfc)))
+@test pb.ppca ≈ pp.ppca
 a = aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (25, 35))
 @test size(a) == (4, 4, 10)
 @test all(a[3, 3, :] .> 0.95)
