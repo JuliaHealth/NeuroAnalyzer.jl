@@ -114,7 +114,7 @@ mutable struct STUDY
     notes::String                   # free-text notes
     root::String                    # base folder; relative file names are relative to it
     design::DataFrame               # one row per recording: subject, session, group, file, include, ...
-    measures::Dict{Symbol, Any}     # cached measures (:erp, :psd, :tf, :itpc; :fc by name), see study_measure!()
+    measures::Dict{Symbol, Any}     # cached measures (:erp, :psd, :tf, :itpc; :fc and :cor by name), see study_measure!()
     history::Vector{String}
 end
 

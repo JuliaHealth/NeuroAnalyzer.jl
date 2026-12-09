@@ -540,9 +540,9 @@ function plot_study_stats(
     _check_var(value, [:stat, :p, :p_adj], "value")
     _check_var(sig, [:outline, :dim, :both, :none], "sig")
     _check_var(order, [:region, :none], "order")
-    st.kind === :fc && throw(
+    st.kind in _STUDY_PAIR_KINDS && throw(
         ArgumentError(
-            "Results of :fc measures are plotted as matrices: plot_matrix(fc_matrix(st)).",
+            "Results of :fc and :cor measures are plotted as matrices: plot_matrix(fc_matrix(st)).",
         ),
     )
     tf = st.kind in (:tf, :itpc)
@@ -1304,9 +1304,9 @@ function plot_study_clusters(
     title::String = "default",
     mono::Bool = false,
 )::GLMakie.Figure
-    haskey(st, :kind) && st.kind === :fc && throw(
+    haskey(st, :kind) && st.kind in _STUDY_PAIR_KINDS && throw(
         ArgumentError(
-            "Clusters of :fc measures: see cluster_summary() and plot_matrix(fc_matrix(st; value = :mask)).",
+            "Clusters of :fc and :cor measures: see cluster_summary() and plot_matrix(fc_matrix(st; value = :mask)).",
         ),
     )
     cs = cluster_summary(st)
@@ -1420,8 +1420,8 @@ end
 
 # shared arguments of plot_study_values() and plot_study_covariate()
 const _STUDY_VALUES_DOC = """
-- `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s) averaged, for `:fc` channel pair(s) (e.g. `"Fp1 – Fp2"`); `nothing`: all channels (pairs)
-- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:fc` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
+- `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s) averaged, for `:fc` and `:cor` channel pair(s) (e.g. `"Fp1 – Fp2"`); `nothing`: all channels (pairs)
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:fc`, `:cor` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`, `:fc` with frequencies); `nothing`: all frequencies
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points, instead of `ch`, `tlim` and `flim`
 - `cluster::Union{Nothing, Int64}=nothing`: cluster ID (see `cluster_summary()`); `nothing`: the cluster with the smallest p-value
@@ -1431,16 +1431,16 @@ const _STUDY_VALUES_DOC = """
 function _study_values_label(kind::Symbol, unit::String, db::Bool, m)::String
     kind === :erp && return "Mean amplitude [$unit]"
     kind === :itpc && return "Mean ITPC"
-    kind === :fc && return "Mean $(_study_kind_name(kind, m))"
+    kind in _STUDY_PAIR_KINDS && return "Mean $(_study_kind_name(kind, m))"
     return db ? "Mean power [dB $unit^2/Hz]" : "Mean power [$unit^2/Hz]"
 end
 
 # name of the measure in plot titles
 _study_kind_name(kind::Symbol, m) =
     kind === :erp ? "ERP" : kind === :psd ? "PSD" : kind === :itpc ? "ITPC" :
-    kind === :fc ? get(_FC_NAMES, m.fc, uppercase(string(m.fc))) : "TF power"
+    kind in _STUDY_PAIR_KINDS ? get(_FC_NAMES, m.fun, uppercase(string(m.fun))) : "TF power"
 
-# names of FC measures in plot labels
+# names of FC and correlation measures in plot labels
 const _FC_NAMES = Dict(
     :wpli => "wPLI", :iplv => "iPLV", :dpli => "dPLI", :aecor => "AEC",
     :escor => "ESC", :corm => "correlation", :cosim => "cosine similarity",
@@ -1461,7 +1461,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` measure)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` or `:cor` measure)
 $(_STUDY_VALUES_DOC)
 - `factor::Symbol=:condition`: factor: `:condition` or `:session` (within subjects), or a column of the design table, e.g. `:group` or a categorical covariate (between subjects)
 - `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels
@@ -1655,7 +1655,7 @@ The recordings of one subject are averaged first; a covariate that differs betwe
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` measure)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` or `:cor` measure)
 - `covariate::Symbol`: numeric column of the design table
 $(_STUDY_VALUES_DOC)
 - `condition::Union{Nothing, String}=nothing`: condition; may be omitted if the measure has one condition

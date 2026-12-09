@@ -10,7 +10,7 @@ Grand average of a study measure (see `study_measure!()`) over subjects, for eac
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` measure)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` or `:cor` measure)
 - `by::Union{Symbol, Vector{Symbol}}=:group`: design column(s) defining the levels, e.g. `:group`, `[:group, :session]`; `Symbol[]`: all subjects together
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: condition(s); `nothing`: all conditions of the measure
 - `db::Bool=true`: for `:psd` and `:tf`, convert the power of each subject to dB before averaging
@@ -19,7 +19,7 @@ Grand average of a study measure (see `study_measure!()`) over subjects, for eac
 
 Named tuple:
 
-- `kind::Symbol`, `measure::Symbol`: the measure (`kind`, or the name of an `:fc` measure)
+- `kind::Symbol`, `measure::Symbol`: the measure (`kind`, or the name of an `:fc` or `:cor` measure)
 - `levels::DataFrame`: one row per level: the `by` columns, `condition` and `n` (number of subjects)
 - `data::Array{Float64}`: mean over subjects, shape (level, channel, time or frequency) or (level, channel, frequency, time) for `:tf` and `:itpc`
 - `sd::Array{Float64}`: standard deviation over subjects (same shape)
@@ -29,7 +29,7 @@ Named tuple:
 - `t::Vector{Float64}`: time points in seconds (`:erp`, `:tf`, `:itpc`)
 - `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`, `:itpc`)
 - `db::Bool`: powers in dB
-- for `:fc`: `fc`, `channels`, `pairs`, `layout` (see `study_measure!()`); `labels` are the labels of the channel pairs; see `fc_matrix()`
+- for `:fc` and `:cor`: `fun`, `channels`, `pairs`, `layout` (see `study_measure!()`); `labels` are the labels of the channel pairs; see `fc_matrix()`
 
 # Notes
 
@@ -98,10 +98,10 @@ function study_average(
         f = m.f,
         db = db,
     )
-    kind === :fc && (
+    kind in _STUDY_PAIR_KINDS && (
         r = merge(
             r,
-            (fc = m.fc, channels = m.channels, pairs = m.pairs, layout = m.layout),
+            (fun = m.fun, channels = m.channels, pairs = m.pairs, layout = m.layout),
         )
     )
     return r
@@ -193,9 +193,9 @@ The recordings of one subject are averaged first (unless `sessions = true`), as 
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` measure)
-- `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s), for `:fc` channel pair(s) (e.g. `"Fp1 – Fp2"`, see `labels` of the measure); `nothing`: all channels (pairs)
-- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:fc` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` or `:cor` measure)
+- `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s), for `:fc` and `:cor` channel pair(s) (e.g. `"Fp1 – Fp2"`, see `labels` of the measure); `nothing`: all channels (pairs)
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:fc`, `:cor` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`, `:fc` with frequencies); `nothing`: all frequencies
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points (`mask`, other corrections), instead of `ch`, `tlim` and `flim`
 - `cluster::Union{Nothing, Int64}=nothing`: cluster ID (see `cluster_summary()`); `nothing`: the cluster with the smallest p-value
@@ -299,7 +299,7 @@ function _study_values(
 end
 
 # points of the measure (channel × points) averaged by study_values() and their description
-# (`measure`: kind, or the name of an :fc measure)
+# (`measure`: kind, or the name of an :fc or :cor measure)
 function _study_value_mask(
     m, measure::Symbol;
     ch::Union{Nothing, String, Vector{String}},
@@ -347,16 +347,16 @@ function _study_value_mask(
     isnothing(cluster) || throw(ArgumentError("cluster requires stats."))
     kind === :psd && !isnothing(tlim) && throw(ArgumentError("tlim is not used with :psd."))
     kind === :erp && !isnothing(flim) && throw(ArgumentError("flim is not used with :erp."))
-    kind === :fc && isempty(m.f) && !isnothing(flim) &&
+    kind in _STUDY_PAIR_KINDS && isempty(m.f) && !isnothing(flim) &&
         throw(ArgumentError("flim is not used: :$measure has no frequencies."))
-    kind === :fc && isempty(m.t) && !isnothing(tlim) &&
+    kind in _STUDY_PAIR_KINDS && isempty(m.t) && !isnothing(tlim) &&
         throw(ArgumentError("tlim is not used: :$measure has no time points."))
     chs = isnothing(ch) ? m.labels : ch isa String ? [ch] : ch
     isempty(chs) && throw(ArgumentError("No channels selected."))
     chi = indexin(chs, m.labels)
     any(isnothing, chi) && throw(
         ArgumentError(
-            (kind === :fc && m.layout !== :chan ? "Channel pairs" : "Channels") *
+            (kind in _STUDY_PAIR_KINDS && m.layout !== :chan ? "Channel pairs" : "Channels") *
             " not in measure :$measure: $(join(chs[isnothing.(chi)], ", ")).",
         ),
     )
@@ -369,7 +369,7 @@ function _study_value_mask(
     end
     chm = falses(sz[1])
     chm[Int64.(chi)] .= true
-    if kind === :fc
+    if kind in _STUDY_PAIR_KINDS
         M = if !isempty(m.f) && !isempty(m.t)
             chm .& reshape(_sel(m.f, flim, "flim"), 1, :, 1) .&
             reshape(_sel(m.t, tlim, "tlim"), 1, 1, :)
@@ -390,7 +390,7 @@ function _study_value_mask(
             reshape(_sel(m.t, tlim, "tlim"), 1, 1, :)
     end
     _r(x) = round(x; digits = 3)
-    what = kind === :fc && m.layout !== :chan ? "channel pairs" : "channels"
+    what = kind in _STUDY_PAIR_KINDS && m.layout !== :chan ? "channel pairs" : "channels"
     desc =
         isnothing(ch) ? "all $what" :
         length(chs) == 1 ? chs[1] : "mean of $(length(chs)) $what"

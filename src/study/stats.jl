@@ -15,7 +15,7 @@ Factors:
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` measure, e.g. `:wpli`)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` or `:cor` measure, e.g. `:wpli`)
 - `factor::Symbol=:group`: factor (see above)
 - `levels::Union{Nothing, Vector{String}}=nothing`: levels to compare (e.g. two of three groups, conditions or sessions), in this order; `nothing`: all levels
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
@@ -26,7 +26,7 @@ Factors:
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (first level > second level), `:left`
 - `nperm::Int64=1000`: number of permutations (`:cluster`)
 - `cluster_alpha::Real=0.05`: cluster-forming threshold (`:cluster`)
-- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, see `channel_adjacency()`); `nothing`: channels are not adjacent; for `:fc`: adjacency of the channel pairs (of the channels for `:acor`, `:acov`), `nothing`: pairs sharing a channel are adjacent (`pair_adjacency()`; a cluster is a connected set of connections: network-based statistic, Zalesky et al. 2010)
+- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, see `channel_adjacency()`); `nothing`: channels are not adjacent; for `:fc` and `:cor`: adjacency of the channel pairs (of the channels for `:acor`, `:acov`), `nothing`: pairs sharing a channel are adjacent (`pair_adjacency()`; a cluster is a connected set of connections: network-based statistic, Zalesky et al. 2010)
 - `rng::AbstractRNG=Random.default_rng()`: random number generator (`:cluster`)
 
 # Returns
@@ -34,7 +34,7 @@ Factors:
 Named tuple:
 
 - `kind::Symbol`, `factor::Symbol`, `levels::Vector{String}`: compared levels
-- `measure::Symbol`: the measure (`kind`, or the name of an `:fc` measure)
+- `measure::Symbol`: the measure (`kind`, or the name of an `:fc` or `:cor` measure)
 - `test::Symbol`: `:ttest`, `:ttest_paired`, `:anova` or `:anova_rm`
 - `n::Vector{Int64}`: number of subjects of each level (between-subject factors) or of subjects with data of all levels (within-subject factors; the others are left out)
 - `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time) for `:tf` and `:itpc`
@@ -47,7 +47,7 @@ Named tuple:
 - `threshold::Float64`: cluster-forming threshold of the statistic (`:cluster`), otherwise `NaN`
 - `labels::Vector{String}`, `t::Vector{Float64}`, `f::Vector{Float64}`: channels, time points, frequencies
 - `correction::Symbol`, `db::Bool`
-- for `:fc`: `fc::Symbol`, `channels::Vector{String}`, `pairs::Matrix{Int64}`, `layout::Symbol` (see `study_measure!()`); `labels` are the labels of the pairs, `stat` etc. have the shape (pair, 1), (pair, frequency) or (pair, frequency, time point); see `fc_matrix()`
+- for `:fc` and `:cor`: `fun::Symbol`, `channels::Vector{String}`, `pairs::Matrix{Int64}`, `layout::Symbol` (see `study_measure!()`); `labels` are the labels of the pairs, `stat` etc. have the shape (pair, 1), (pair, frequency) or (pair, frequency, time point); see `fc_matrix()`
 
 # References
 
@@ -78,7 +78,7 @@ function study_stats(
     kind = m.kind
     # FC: connections sharing a channel are adjacent (network-based statistic)
     # (measures of single channels: channel adjacency as for the other measures)
-    kind === :fc && m.layout !== :chan && correction === :cluster && isnothing(ch_adj) &&
+    kind in _STUDY_PAIR_KINDS && m.layout !== :chan && correction === :cluster && isnothing(ch_adj) &&
         (ch_adj = pair_adjacency(m.pairs))
     d, idx = _study_measure_rows(study, m)
     X = collect(selectdim(m.data, 1, idx))
@@ -253,10 +253,10 @@ function study_stats(
         correction = correction,
         db = db,
     )
-    kind === :fc && (
+    kind in _STUDY_PAIR_KINDS && (
         r = merge(
             r,
-            (fc = m.fc, channels = m.channels, pairs = m.pairs, layout = m.layout),
+            (fun = m.fun, channels = m.channels, pairs = m.pairs, layout = m.layout),
         )
     )
     return r
@@ -276,10 +276,10 @@ Table of the clusters of a cluster-based permutation test of a study measure (`s
 - `DataFrame`: one row per cluster (in the order of `st.clusters`, sorted by p-value):
     - `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p`: as in `st.clusters`
     - `significant`: the cluster is significant (its points are in `st.mask`)
-    - `t_start`, `t_end`: extent in seconds (`:erp`, `:tf`, `:itpc`, `:fc` with time points)
+    - `t_start`, `t_end`: extent in seconds (`:erp`, `:tf`, `:itpc`, `:fc`, `:cor` with time points)
     - `f_start`, `f_end`: extent in Hz (`:psd`, `:tf`, `:itpc`, `:fc` with frequencies)
-    - `n_channels`, `channels`: channels of the cluster (labels joined by ", "); for `:fc`: the channel pairs (connections)
-    - `peak`: statistic of largest magnitude in the cluster, `peak_channel` (for `:fc`: the pair) and `peak_t` (with time points) and/or `peak_f` (with frequencies): its point
+    - `n_channels`, `channels`: channels of the cluster (labels joined by ", "); for `:fc` and `:cor`: the channel pairs (connections)
+    - `peak`: statistic of largest magnitude in the cluster, `peak_channel` (for `:fc` and `:cor`: the pair) and `peak_t` (with time points) and/or `peak_f` (with frequencies): its point
 """
 function cluster_summary(st::NamedTuple)::DataFrame
     all(
@@ -293,8 +293,8 @@ function cluster_summary(st::NamedTuple)::DataFrame
                 "st must be a result of study_stats() with correction = :cluster.",
             ),
         )
-    has_t = st.kind in (:erp, :tf, :itpc) || (st.kind === :fc && !isempty(st.t))
-    has_f = st.kind in (:psd, :tf, :itpc) || (st.kind === :fc && !isempty(st.f))
+    has_t = st.kind in (:erp, :tf, :itpc) || (st.kind in _STUDY_PAIR_KINDS && !isempty(st.t))
+    has_f = st.kind in (:psd, :tf, :itpc) || (st.kind in _STUDY_PAIR_KINDS && !isempty(st.f))
     df = DataFrame(
         :id => Int64[], :sign => Int64[], :mass => Float64[], :size => Int64[],
         :p => Float64[], :significant => Bool[],

@@ -1,7 +1,12 @@
 export pair_adjacency
 export fc_matrix
 
-# functional connectivity measures of studies (study_measure!(study, :fc; fc)):
+# kinds of study measures of channel pairs (study_measure!(study, kind; fun))
+const _STUDY_PAIR_KINDS = (:fc, :cor)
+
+# functional connectivity (:fc) and correlation (:cor) measures of studies
+# (study_measure!(study, kind; fun)):
+#   kind: :fc or :cor
 #   f: the function; single-object method f(obj; ch, exclude_bad_channels, kwargs...)
 #      returning (channels, channels[, epochs][, frequencies]) or, with `two = true`, the
 #      two-object method f(obj, obj; ch1, ch2, exclude_bad_channels, kwargs...) returning
@@ -22,6 +27,7 @@ export fc_matrix
 #        times
 #   elem: element of tuple values (`nothing`: not tuples)
 const _FC_ENTRY = @NamedTuple{
+    kind::Symbol,
     f::Function,
     field::Union{Nothing, Symbol},
     layout::Symbol,
@@ -42,7 +48,8 @@ _fc_entry(
     time::Union{Nothing, Symbol} = nothing,
     lag::Bool = false,
     elem::Union{Nothing, Int64} = nothing,
-)::_FC_ENTRY = (; f, field, layout, two, epochs, freq, time, lag, elem)
+    kind::Symbol = :fc,
+)::_FC_ENTRY = (; kind, f, field, layout, two, epochs, freq, time, lag, elem)
 
 const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
     :plv => _fc_entry(plv, nothing, :sym),
@@ -52,7 +59,7 @@ const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
     :ispc => _fc_entry(ispc, :ispcv, :sym),
     :psa => _fc_entry(psa, nothing, :sym),
     :aecor => _fc_entry(aecor, nothing, :sym),
-    :corm => _fc_entry(corm, nothing, :sym),
+    :corm => _fc_entry(corm, nothing, :sym; kind = :cor),
     :cosim => _fc_entry(cosim, nothing, :sym),
     :mutual_information => _fc_entry(mutual_information, nothing, :sym),
     :coherence => _fc_entry(coherence, :msc, :sym; two = true, epochs = false, freq = :f),
@@ -71,12 +78,12 @@ const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
     :escor => _fc_entry(escor, nothing, :dir),
     :granger => _fc_entry(granger, :gc, :dir; epochs = false),
     :granger_spectral => _fc_entry(granger_spectral, :gc, :dir; epochs = false, freq = :frq),
-    :corr => _fc_entry(corr, nothing, :sym),
-    :covm => _fc_entry(covm, nothing, :sym),
-    :xcor => _fc_entry(xcor, :xc, :lag; two = true, time = :lags, lag = true),
-    :xcov => _fc_entry(xcov, :xc, :lag; two = true, time = :lags, lag = true),
-    :acor => _fc_entry(acor, :autocor, :chan; time = :lags, lag = true),
-    :acov => _fc_entry(acov, :autocov, :chan; time = :lags, lag = true),
+    :corr => _fc_entry(corr, nothing, :sym; kind = :cor),
+    :covm => _fc_entry(covm, nothing, :sym; kind = :cor),
+    :xcor => _fc_entry(xcor, :xc, :lag; two = true, time = :lags, lag = true, kind = :cor),
+    :xcov => _fc_entry(xcov, :xc, :lag; two = true, time = :lags, lag = true, kind = :cor),
+    :acor => _fc_entry(acor, :autocor, :chan; time = :lags, lag = true, kind = :cor),
+    :acov => _fc_entry(acov, :autocov, :chan; time = :lags, lag = true, kind = :cor),
     :aac => _fc_entry(aac, nothing, :cfc),
     :ppc => _fc_entry(ppc, :ppcv, :cfc),
     :pac => _fc_entry(pac, :pacv, :cfc),
@@ -109,11 +116,11 @@ _fc_pair_labels(
 """
     pair_adjacency(pairs)
 
-Adjacency of channel pairs (connections): two pairs are adjacent if they share a channel. Used as `ch_adj` of the cluster-based permutation test of functional connectivity (`study_stats()` of an `:fc` measure, `cluster_perm()`): a cluster is then a connected set of connections (network-based statistic, Zalesky et al. 2010).
+Adjacency of channel pairs (connections): two pairs are adjacent if they share a channel. Used as `ch_adj` of the cluster-based permutation test of functional connectivity (`study_stats()` of an `:fc` or `:cor` measure, `cluster_perm()`): a cluster is then a connected set of connections (network-based statistic, Zalesky et al. 2010).
 
 # Arguments
 
-- `pairs::AbstractMatrix{<:Integer}`: channel pairs, shape (pair, 2), e.g. `pairs` of an `:fc` measure or of `study_stats()`
+- `pairs::AbstractMatrix{<:Integer}`: channel pairs, shape (pair, 2), e.g. `pairs` of an `:fc` or `:cor` measure or of `study_stats()`
 
 # Returns
 
@@ -177,11 +184,11 @@ end
 """
     fc_matrix(r; <keyword arguments>)
 
-Channel × channel matrix of a result for a functional connectivity measure (`:fc`, see `study_measure!()`), e.g. for `plot_matrix()`. For measures with frequencies (and time points), the values are averaged over the frequency band `flim` (and the time window `tlim`); for `value = :mask`, a pair is `true` if any of its points is significant.
+Channel × channel matrix of a result for a functional connectivity (`:fc`) or correlation (`:cor`) measure (see `study_measure!()`), e.g. for `plot_matrix()`. For measures with frequencies (and time points), the values are averaged over the frequency band `flim` (and the time window `tlim`); for `value = :mask`, a pair is `true` if any of its points is significant.
 
 # Arguments
 
-- `r::NamedTuple`: result of `study_stats()` or `study_average()` for an `:fc` measure
+- `r::NamedTuple`: result of `study_stats()` or `study_average()` for an `:fc` or `:cor` measure
 - `value::Symbol=:stat`: values: `:stat`, `:p`, `:p_adj`, `:mask` (`study_stats()`) or `:data`, `:sd` (`study_average()`)
 - `level::Int64=1`: level (row of `r.levels`, `study_average()`)
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz; `nothing`: all frequencies
@@ -198,9 +205,9 @@ function fc_matrix(
     flim::Union{Nothing, Tuple{Real, Real}} = nothing,
     tlim::Union{Nothing, Tuple{Real, Real}} = nothing,
 )::Matrix{Float64}
-    (haskey(r, :kind) && r.kind === :fc && haskey(r, :pairs)) || throw(
+    (haskey(r, :kind) && r.kind in _STUDY_PAIR_KINDS && haskey(r, :pairs)) || throw(
         ArgumentError(
-            "r must be a result of study_stats() or study_average() for an :fc measure.",
+            "r must be a result of study_stats() or study_average() for an :fc or :cor measure.",
         ),
     )
     haskey(r, value) || throw(ArgumentError("r has no field $value."))
@@ -268,17 +275,17 @@ function fc_matrix(
         symmetric = r.layout === :sym, antisymmetric = r.layout === :anti)
 end
 
-# FC measure of one recording and condition (see _STUDY_FC): values of the pairs, shape
+# FC or correlation measure of one recording and condition (see _STUDY_FC): values of the pairs, shape
 # (pair, 1), (pair, frequency) or (pair, frequency, time point), averaged over the epochs;
 # frequencies and time points
 function _study_fc(
     obj::NeuroAnalyzer.NEURO,
     chi::Vector{Int64},
-    fc::Symbol,
+    fun::Symbol,
     pairs::AbstractMatrix{<:Integer};
     kwargs...,
 )::@NamedTuple{x::Array{Float64}, f::Vector{Float64}, t::Vector{Float64}}
-    e = _STUDY_FC[fc]
+    e = _STUDY_FC[fun]
     lbl = labels(obj)[chi]
     np = size(pairs, 1)
     if e.two
@@ -286,7 +293,7 @@ function _study_fc(
             exclude_bad_channels = false, kwargs...)
         A = isnothing(e.field) ? r : getfield(r, e.field)
         size(A, 1) == np || throw(
-            ArgumentError("$fc() returned $(size(A, 1)) values for $np channel pairs."),
+            ArgumentError("$fun() returned $(size(A, 1)) values for $np channel pairs."),
         )
         e.epochs && (A = dropdims(mean(A; dims = ndims(A)); dims = ndims(A)))
         x = collect(Float64, A)
@@ -294,7 +301,7 @@ function _study_fc(
         r = e.f(obj; ch = lbl, exclude_bad_channels = false, kwargs...)
         A = isnothing(e.field) ? r : getfield(r, e.field)
         size(A, 1) == length(chi) || throw(
-            ArgumentError("$fc() returned $(size(A, 1)) values for $(length(chi)) channels."),
+            ArgumentError("$fun() returned $(size(A, 1)) values for $(length(chi)) channels."),
         )
         e.epochs && (A = dropdims(mean(A; dims = ndims(A)); dims = ndims(A)))
         x = collect(Float64, A)
@@ -304,7 +311,7 @@ function _study_fc(
         isnothing(e.elem) || (A = getindex.(A, e.elem))
         size(A, 1) == size(A, 2) == length(chi) || throw(
             ArgumentError(
-                "$fc() returned $(size(A, 1)) × $(size(A, 2)) values for $(length(chi)) channels.",
+                "$fun() returned $(size(A, 1)) × $(size(A, 2)) values for $(length(chi)) channels.",
             ),
         )
         e.epochs && (A = dropdims(mean(A; dims = 3); dims = 3))
@@ -324,6 +331,6 @@ function _study_fc(
         t = t[keep]
     end
     size(x)[2:end] == (isempty(f) && isempty(t) ? (1,) : Tuple(length(v) for v in (f, t) if !isempty(v))) ||
-        throw(ArgumentError("$fc() returned values that do not match its frequencies and time points."))
+        throw(ArgumentError("$fun() returned values that do not match its frequencies and time points."))
     return (; x, f, t)
 end

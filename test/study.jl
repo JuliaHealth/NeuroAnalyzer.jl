@@ -604,11 +604,11 @@ s10.design.include[2] = false
 @test plot_study_overview(study_overview(s10; all = false); title = "x") isa GLMakie.Figure
 @test_throws ArgumentError plot_study_overview((a = 1,))
 
-@info "Test: functional connectivity of studies (:fc)"
+@info "Test: functional connectivity and correlation of studies (:fc, :cor)"
 sfc = deepcopy(st)
-study_measure!(sfc, :fc; ch = "all", fc = :plv)
+study_measure!(sfc, :fc; ch = "all", fun = :plv)
 mfc = sfc.measures[:plv]
-@test mfc.kind === :fc && mfc.fc === :plv && mfc.layout === :sym
+@test mfc.kind === :fc && mfc.fun === :plv && mfc.layout === :sym
 @test size(mfc.data) == (5, 2, 6, 1)
 @test mfc.pairs == [1 2; 1 3; 1 4; 2 3; 2 4; 3 4]
 @test mfc.channels == ["Fp1", "Fp2", "O1", "Cz"]
@@ -622,24 +622,24 @@ pv1 = dropdims(mean(plv(keep_epoch(o1; ep = get_epochs(o1; condition = "a")); ch
 @test isnan.(mfc.data[4, 1, :, 1]) == [true, false, false, true, true, false]
 # cached; name; arguments of the FC function; directed and CFC pair layouts
 nh = length(sfc.history)
-study_measure!(sfc, :fc; ch = "all", fc = :plv)
+study_measure!(sfc, :fc; ch = "all", fun = :plv)
 @test length(sfc.history) == nh
-study_measure!(sfc, :fc; ch = "all", fc = :wpli, name = :wpli_d, debiased = true)
+study_measure!(sfc, :fc; ch = "all", fun = :wpli, name = :wpli_d, debiased = true)
 @test haskey(sfc.measures, :wpli_d) && !haskey(sfc.measures, :wpli)
 @test sfc.measures[:wpli_d].params.debiased
-study_measure!(sfc, :fc; ch = "all", fc = :dpli)
+study_measure!(sfc, :fc; ch = "all", fun = :dpli)
 @test sfc.measures[:dpli].layout === :dir && size(sfc.measures[:dpli].pairs, 1) == 12
-study_measure!(sfc, :fc; ch = ["Fp1", "Cz"], fc = :ppc, flo = (4, 8), fhi = (16, 32),
+study_measure!(sfc, :fc; ch = ["Fp1", "Cz"], fun = :ppc, flo = (4, 8), fhi = (16, 32),
     across_epochs = true, debiased = true)
 @test sfc.measures[:ppc].labels == ["Fp1 – Fp1", "Fp1 – Cz", "Cz – Fp1", "Cz – Cz"]
 @test_throws ArgumentError study_measure!(sfc, :fc; ch = "all")
-@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :xyz)
-@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :plv, foo = 1)
-@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :plv, name = :psd)
-@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :plv,
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :xyz)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :plv, foo = 1)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :plv, name = :psd)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :plv,
     exclude_bad_channels = true)
-@test_throws ArgumentError study_measure!(sfc, :fc; ch = "Cz", fc = :plv)
-@test_throws ArgumentError study_measure!(sfc, :erp; ch = "all", fc = :plv)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "Cz", fun = :plv)
+@test_throws ArgumentError study_measure!(sfc, :erp; ch = "all", fun = :plv)
 @test_throws ArgumentError study_stats(sfc, :wpli)
 # statistics: one test per pair; cluster test with pair adjacency (network-based statistic)
 rfc = study_stats(sfc, :plv; factor = :condition, correction = :fdr)
@@ -672,7 +672,7 @@ vfc = study_values(sfc, :plv; ch = ["Fp1 – O1", "Fp1 – Cz"])
 @test_throws ArgumentError plot_study_stats(rfc)
 @test_throws ArgumentError plot_study_clusters(rfc)
 # measures over frequencies (coherence: two-object function, all epochs at once)
-study_measure!(sfc, :fc; ch = "all", fc = :coherence, flim = (1, 30))
+study_measure!(sfc, :fc; ch = "all", fun = :coherence, flim = (1, 30))
 mco = sfc.measures[:coherence]
 @test size(mco.data, 3) == 6 && size(mco.data, 4) == length(mco.f) > 1 && isempty(mco.t)
 o1a = keep_epoch(o1; ep = get_epochs(o1; condition = "a"))
@@ -691,39 +691,46 @@ vco = study_values(sfc, :coherence; ch = "Fp1 – Cz", flim = (8, 12))
 @test_throws ArgumentError study_values(sfc, :plv; flim = (8, 12))
 @test plot_study_values(sfc, :coherence; flim = (8, 12)) isa GLMakie.Figure
 # antisymmetric measures: pairs i < j, mirrored with the opposite sign
-study_measure!(sfc, :fc; ch = "all", fc = :imcoh, flim = (1, 30))
+study_measure!(sfc, :fc; ch = "all", fun = :imcoh, flim = (1, 30))
 @test sfc.measures[:imcoh].layout === :anti && size(sfc.measures[:imcoh].pairs, 1) == 6
-study_measure!(sfc, :fc; ch = "all", fc = :psi, flim = (4, 30))
+study_measure!(sfc, :fc; ch = "all", fun = :psi, flim = (4, 30))
 mpsi = sfc.measures[:psi]
 @test mpsi.layout === :anti && size(mpsi.data) == (5, 2, 6, 1)
 apsi = fc_matrix(study_average(sfc, :psi); value = :data)
 @test isequal(apsi, -permutedims(apsi))
 # directed measures fitted to all epochs (Granger causality); nperm is not used
-study_measure!(sfc, :fc; ch = "all", fc = :granger, order = 3)
+study_measure!(sfc, :fc; ch = "all", fun = :granger, order = 3)
 mgc = sfc.measures[:granger]
 @test mgc.layout === :dir && size(mgc.data) == (5, 2, 12, 1)
 gc1 = granger(o1a; ch = "all", order = 3).gc
 @test mgc.data[1, 1, :, 1] ≈ [gc1[mgc.pairs[k, 1], mgc.pairs[k, 2]] for k = 1:12]
-study_measure!(sfc, :fc; ch = "all", fc = :granger_spectral, order = 3, nfrq = 8)
+study_measure!(sfc, :fc; ch = "all", fun = :granger_spectral, order = 3, nfrq = 8)
 @test size(sfc.measures[:granger_spectral].data) == (5, 2, 12, 8)
-@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :granger, nperm = 10)
-@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fc = :coherence,
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :granger, nperm = 10)
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :coherence,
     ch1 = "Fp1")
 # frequencies and time points (wavelet coherence)
-study_measure!(sfc, :fc; ch = ["Fp1", "Cz"], fc = :wcoherence, flim = (4, 30))
+study_measure!(sfc, :fc; ch = ["Fp1", "Cz"], fun = :wcoherence, flim = (4, 30))
 mwc = sfc.measures[:wcoherence]
 @test ndims(mwc.data) == 5 && size(mwc.data)[3:5] == (1, length(mwc.f), length(mwc.t))
 vwc = study_values(sfc, :wcoherence; flim = (8, 12), tlim = (0.5, 1))
 @test all(isfinite, vwc.value)
 # wPLI across epochs
-study_measure!(sfc, :fc; ch = "all", fc = :wpli, name = :wpli_ae, across_epochs = true,
+study_measure!(sfc, :fc; ch = "all", fun = :wpli, name = :wpli_ae, across_epochs = true,
     debiased = true)
 @test size(sfc.measures[:wpli_ae].data) == (5, 2, 6, 1)
 # correlation: pairs (correlation, covariance) and lags (cross-correlation)
-study_measure!(sfc, :fc; ch = "all", fc = :corr)
-study_measure!(sfc, :fc; ch = "all", fc = :covm)
+study_measure!(sfc, :cor; ch = "all", fun = :corr)
+study_measure!(sfc, :cor; ch = "all", fun = :covm)
 @test size(sfc.measures[:corr].data) == size(sfc.measures[:covm].data) == (5, 2, 6, 1)
-study_measure!(sfc, :fc; ch = "all", fc = :xcor, l = 0.05)
+@test sfc.measures[:corr].kind === :cor && sfc.measures[:corr].fun === :corr
+@test study_stats(sfc, :corr; factor = :condition, correction = :none).kind === :cor
+# a measure of the other kind
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :corr)
+@test_throws ArgumentError study_measure!(sfc, :cor; ch = "all", fun = :plv)
+@test_throws ArgumentError study_measure!(sfc, :cor; ch = "all")
+@test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :plv, name = :cor)
+study_measure!(sfc, :cor; ch = "all", fun = :xcor, l = 0.05)
 mxc = sfc.measures[:xcor]
 @test mxc.layout === :lag && size(mxc.data)[3:4] == (6, length(mxc.t))
 @test mxc.t ≈ -reverse(mxc.t) && maximum(mxc.t) >= 0.05 - 1 / sr(o1)
@@ -739,7 +746,7 @@ fx = fc_matrix(rxc; tlim = (0.01, 0.03))
 vxc = study_values(sfc, :xcor; ch = "Fp1 – Cz", tlim = (-0.01, 0.01))
 @test all(==(count(t -> -0.01 <= t <= 0.01, mxc.t)), vxc.n_points)
 # single channels: autocorrelation at lags ≥ 0
-study_measure!(sfc, :fc; ch = "all", fc = :acor, l = 10)
+study_measure!(sfc, :cor; ch = "all", fun = :acor, l = 10)
 mac = sfc.measures[:acor]
 @test mac.layout === :chan && mac.labels == mac.channels && size(mac.data, 3) == 4
 @test mac.t[1] ≈ 0 && length(mac.t) == 11 && all(mac.data[1, 1, :, 1] .≈ 1)
@@ -749,7 +756,7 @@ rac = study_stats(sfc, :acor; factor = :condition, nperm = 20, rng = Random.Xosh
 @test_throws ArgumentError fc_matrix(rac)
 @test_throws ArgumentError study_values(sfc, :acor; ch = "Fp1 – Fp2")
 @test nrow(study_values(sfc, :acor; ch = "Cz", tlim = (0.01, 0.03))) > 0
-study_measure!(sfc, :fc; ch = "all", fc = :acov)
+study_measure!(sfc, :cor; ch = "all", fun = :acov)
 @test sfc.measures[:acov].layout === :chan
 # saved and loaded
 sfcf = joinpath(root, "study_fc.hdf")
