@@ -2,7 +2,7 @@ export aecor
 export escor
 
 """
-    _aecor(s1, s2)
+    _aecor(s1, s2; <keyword arguments>)
 
 Calculate Amplitude Envelope Correlation (AEC) for 1-D signal vectors.
 
@@ -10,6 +10,7 @@ Calculate Amplitude Envelope Correlation (AEC) for 1-D signal vectors.
 
 - `s1::AbstractVector`: signal vector
 - `s2::AbstractVector`: signal vector
+- `orthogonalize::Bool=false`: if `true`, calculate the orthogonalized AEC (Hipp et al. 2012): the mean of the correlation of the envelope of `s1` with the envelope of `s2` orthogonalized to `s1` and vice versa
 
 # Returns
 
@@ -18,8 +19,9 @@ Calculate Amplitude Envelope Correlation (AEC) for 1-D signal vectors.
 # References
 
 1. Bruns, A., Eckhorn, R., Jokeit, H., & Ebner, A. (2000). Amplitude envelope correlation detects coupling among incoherent brain signals. Neuroreport, 11(7), 1509-1514.
+2. Hipp, J. F., Hawellek, D. J., Corbetta, M., Siegel, M., & Engel, A. K. (2012). Large-scale cortical correlation structure of spontaneous oscillatory activity. Nature Neuroscience, 15(6), 884-890.
 """
-function _aecor(s1::AbstractVector, s2::AbstractVector)::Float64
+function _aecor(s1::AbstractVector, s2::AbstractVector; orthogonalize::Bool = false)::Float64
     # validate
     length(s1) == length(s2) ||
         throw(ArgumentError("Both signals must have the same length."))
@@ -31,8 +33,25 @@ function _aecor(s1::AbstractVector, s2::AbstractVector)::Float64
     e2 = ht2.a
 
     # AEC is the Pearson correlation of the two amplitude envelopes
-    return cor(e1, e2)
+    orthogonalize || return cor(e1, e2)
+
+    # orthogonalized AEC: correlation of the envelope of each signal with the envelope of
+    # the other signal orthogonalized to it, averaged over both directions
+    return (
+        _cor0(e1, _orth_env(ht2.c, ht1.c)) + _cor0(e2, _orth_env(ht1.c, ht2.c))
+    ) / 2
 end
+
+# envelope of the analytic signal y orthogonalized to the analytic signal x (Hipp et al.
+# 2012): |Im(y · conj(x) / |x|)|, the component of y perpendicular to x at each time point
+# (the zero-lag component, e.g. a common source, is removed)
+_orth_env(y::AbstractVector{<:Complex}, x::AbstractVector{<:Complex})::Vector{Float64} = [
+    abs(x[i]) > 0 ? abs(imag(y[i] * conj(x[i]))) / abs(x[i]) : 0.0 for i in eachindex(x)
+]
+
+# Pearson correlation; 0 if a vector is constant (e.g. a signal orthogonalized to itself)
+_cor0(x::AbstractVector, y::AbstractVector)::Float64 =
+    (std(x) > 0 && std(y) > 0) ? cor(x, y) : 0.0
 
 """
     aecor(obj1, obj2; <keyword arguments>)
@@ -47,11 +66,23 @@ Calculate Amplitude Envelope Correlation (AEC) for two NEURO objects.
 - `ch2::Union{String, Vector{String}, Regex}`: channel name(s) in `obj2`
 - `ep1::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj1`; `:all`: all epochs
 - `ep2::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj2`; `:all`: all epochs
+- `orthogonalize::Bool=false`: if `true`, calculate the orthogonalized AEC (correction for volume conduction and source leakage, Hipp et al. 2012); see Notes
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
 # Returns
 
 - `Matrix{Float64}`: AEC value, shape (channels, epochs)
+
+# Notes
+
+The signals must be narrow-band (filtered in the band of interest).
+
+With `orthogonalize = true`, the analytic signal of one channel `Y` is orthogonalized to the analytic signal of the other channel `X` at each time point: `Y⊥X = Im(Y · conj(X) / |X|)`, the component of `Y` perpendicular to `X`. The zero-lag component, which is shared by both channels when they record the same source (volume conduction, source leakage), is removed, so the correlation of the envelopes `|X|` and `|Y⊥X|` reflects coupling with a non-zero phase lag only. The value is the mean of the correlations of both directions (`|X|` with `|Y⊥X|` and `|Y|` with `|X⊥Y|`), so it is symmetric. Genuine coupling at zero lag is also removed; the orthogonalized AEC is usually lower than the AEC.
+
+# References
+
+1. Bruns, A., Eckhorn, R., Jokeit, H., & Ebner, A. (2000). Amplitude envelope correlation detects coupling among incoherent brain signals. Neuroreport, 11(7), 1509-1514.
+2. Hipp, J. F., Hawellek, D. J., Corbetta, M., Siegel, M., & Engel, A. K. (2012). Large-scale cortical correlation structure of spontaneous oscillatory activity. Nature Neuroscience, 15(6), 884-890.
 """
 function aecor(
     obj1::NeuroAnalyzer.NEURO,
@@ -60,6 +91,7 @@ function aecor(
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
+    orthogonalize::Bool = false,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::Matrix{Float64}
     ep1 = _ep(obj1, ep1)
@@ -93,7 +125,8 @@ function aecor(
         ch_idx, ep_idx = idx[1], idx[2]
         aec[ch_idx, ep_idx] = _aecor(
             @view(obj1.data[ch1[ch_idx], :, ep1[ep_idx]]),
-            @view(obj2.data[ch2[ch_idx], :, ep2[ep_idx]]),
+            @view(obj2.data[ch2[ch_idx], :, ep2[ep_idx]]);
+            orthogonalize = orthogonalize,
         )
     end
 
@@ -109,15 +142,21 @@ Calculate Amplitude Envelope Correlation (AEC) for a NEURO object.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
+- `orthogonalize::Bool=false`: if `true`, calculate the orthogonalized AEC (correction for volume conduction and source leakage, Hipp et al. 2012); see Notes
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
 # Returns
 
-- `Array{Float64, 3}`: AEC value, shape `(channels, channels, epochs)`
+- `Array{Float64, 3}`: AEC value, shape `(channels, channels, epochs)`; with `orthogonalize = true` the diagonal is 0 (a channel orthogonalized to itself is 0)
+
+# Notes
+
+See `aecor(obj1, obj2)`.
 """
 function aecor(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
+    orthogonalize::Bool = false,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
@@ -137,7 +176,8 @@ function aecor(
         for ch_idx2 = 1:ch_idx1
             aec[ch_idx1, ch_idx2, ep_idx] = _aecor(
                 @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]),
+                @view(obj.data[ch[ch_idx2], :, ep_idx]);
+                orthogonalize = orthogonalize,
             )
         end
     end

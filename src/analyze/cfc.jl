@@ -85,6 +85,18 @@ function _ppc(
     return abs(z), DSP.angle(z)
 end
 
+"""
+    _ppc_pairwise(a; dims)
+
+Pairwise phase consistency (Vinck et al. 2010) of the phase angles `a` along the dimension `dims` (epochs): `(|Σ exp(iθ)|² - N) / (N(N - 1))`, the mean of `cos(θj - θk)` over all pairs of epochs j ≠ k; the angle of the sum of the unit vectors.
+"""
+function _ppc_pairwise(a::AbstractArray; dims::Int64)::Tuple{Array{Float64}, Array{Float64}}
+    ep_n = size(a, dims)
+    ep_n >= 2 || throw(ArgumentError("pairwise requires at least 2 epochs."))
+    z = sum(cis.(a); dims = dims)
+    return (abs2.(z) .- ep_n) ./ (ep_n * (ep_n - 1)), DSP.angle.(z)
+end
+
 # n:m ratio: given or from the band centers (n = 1, m = fhi/flo rounded)
 function _ppc_nm(
     nm::Union{Nothing, Tuple{Int64, Int64}},
@@ -224,7 +236,7 @@ end
 
 Calculate n:m phase-phase coupling (PPC, n:m phase synchronization) between a low-frequency and a high-frequency band: the length of the mean vector of `exp(i(m·φlo - n·φhi))`, where the frequencies of the bands are in the ratio `n:m` (e.g. 1:4 for theta (6 Hz) and gamma (24 Hz)). Each band is extracted with a zero-phase (two-pass) Butterworth band-pass filter, the phase is the angle of its analytic signal (Hilbert transform).
 
-Not to be confused with the pairwise phase consistency (Vinck et al. 2010), which is also abbreviated PPC.
+With `pairwise = true`, the pairwise phase consistency (Vinck et al. 2010) of the n:m phase differences across the epochs is calculated: the angle of the mean vector of each epoch (`ppca`) is a unit vector `exp(iθₑ)` and `PPC = (|Σₑ exp(iθₑ)|² - N) / (N(N - 1))`, the mean of `cos(θj - θk)` over all pairs of epochs. It is an unbiased estimator of the squared mean vector length of the epoch phases (it does not depend on the number of epochs) and its expected value is 0 without coupling; the epochs must be independent.
 
 # Arguments
 
@@ -233,6 +245,7 @@ Not to be confused with the pairwise phase consistency (Vinck et al. 2010), whic
 - `flo::Tuple{Real, Real}`: low-frequency band in Hz
 - `fhi::Tuple{Real, Real}`: high-frequency band in Hz (above `flo`, not overlapping)
 - `nm::Union{Nothing, Tuple{Int64, Int64}}=nothing`: the ratio `n:m` of the frequencies of the low and the high band; if `nothing`, `n = 1` and `m` is the ratio of the band centers rounded to an integer
+- `pairwise::Bool=false`: if `true`, calculate the pairwise phase consistency (Vinck et al. 2010) across the epochs (requires ≥ 2 epochs)
 - `order::Int64=4`: order of the Butterworth filters
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
@@ -240,19 +253,20 @@ Not to be confused with the pairwise phase consistency (Vinck et al. 2010), whic
 
 Named tuple:
 
-- `ppcv::Array{Float64, 3}`: PPC value (0: no coupling, 1: perfect coupling), shape `(channels, channels, epochs)`; `[i, j]`: phase of `flo` of channel i vs phase of `fhi` of channel j (not symmetric); the diagonal is the within-channel PPC
+- `ppcv::Array{Float64, 3}`: PPC value (0: no coupling, 1: perfect coupling), shape `(channels, channels, epochs)` or `(channels, channels, 1)` if `pairwise = true` (pairwise phase consistency: from `-1 / (N - 1)` to 1); `[i, j]`: phase of `flo` of channel i vs phase of `fhi` of channel j (not symmetric); the diagonal is the within-channel PPC
 - `ppca::Array{Float64, 3}`: angle of the mean vector (n:m phase difference) in radians
 - `nm::Tuple{Int64, Int64}`: the ratio `n:m` used
 
 # Notes
 
-Non-sinusoidal oscillations (e.g. sharp waves, sawtooth-like rhythms) have harmonics at the integer multiples of their frequency, whose phases are locked to the fundamental: within-channel PPC at 1:m ratios is then high without coupling of two oscillations. The value of PPC also depends on the number of samples (it is biased upwards for short epochs); compare it with surrogate data (e.g. the high-frequency phase of another epoch or shifted in time).
+Non-sinusoidal oscillations (e.g. sharp waves, sawtooth-like rhythms) have harmonics at the integer multiples of their frequency, whose phases are locked to the fundamental: within-channel PPC at 1:m ratios is then high without coupling of two oscillations. The value of PPC also depends on the number of samples (it is biased upwards for short epochs); compare it with surrogate data (e.g. the high-frequency phase of another epoch or shifted in time). The pairwise phase consistency (`pairwise = true`) is not biased by the number of epochs, but it measures the consistency of the n:m phase difference across the epochs: coupling with a phase difference that varies between the epochs is not detected.
 
 # References
 
 1. Tass, P., Rosenblum, M. G., Weule, J., Kurths, J., Pikovsky, A., Volkmann, J., & Freund, H. J. (1998). Detection of n:m phase locking from noisy data: application to magnetoencephalography. Physical Review Letters, 81(15), 3291.
 2. Palva, J. M., Palva, S., & Kaila, K. (2005). Phase synchrony among neuronal oscillations in the human cortex. Journal of Neuroscience, 25(15), 3962-3972.
 3. Scheffer-Teixeira, R., & Tort, A. B. (2016). On cross-frequency phase-phase coupling between theta and gamma oscillations in the hippocampus. eLife, 5, e20515.
+4. Vinck, M., van Wingerden, M., Womelsdorf, T., Fries, P., & Pennartz, C. M. (2010). The pairwise phase consistency: a bias-free measure of rhythmic neuronal synchronization. NeuroImage, 51(1), 112-122.
 """
 function ppc(
     obj::NeuroAnalyzer.NEURO;
@@ -260,6 +274,7 @@ function ppc(
     flo::Tuple{Real, Real},
     fhi::Tuple{Real, Real},
     nm::Union{Nothing, Tuple{Int64, Int64}} = nothing,
+    pairwise::Bool = false,
     order::Int64 = 4,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::@NamedTuple{
@@ -291,13 +306,16 @@ function ppc(
         end
     end
 
+    # pairwise phase consistency of the n:m phase differences across epochs
+    pairwise && ((ppcv, ppca) = _ppc_pairwise(ppca; dims = 3))
+
     return (; ppcv, ppca, nm)
 end
 
 """
     ppc(obj1, obj2; <keyword arguments>)
 
-Calculate n:m phase-phase coupling (PPC) between the low-frequency band of channels of `obj1` and the high-frequency band of channels of `obj2` (see `ppc(obj)`).
+Calculate n:m phase-phase coupling (PPC) between the low-frequency band of channels of `obj1` and the high-frequency band of channels of `obj2` (see `ppc(obj)`). With `pairwise = true`, the pairwise phase consistency across the epoch pairs `ep1[e]`, `ep2[e]` is calculated.
 
 # Arguments
 
@@ -310,6 +328,7 @@ Calculate n:m phase-phase coupling (PPC) between the low-frequency band of chann
 - `flo::Tuple{Real, Real}`: low-frequency band in Hz
 - `fhi::Tuple{Real, Real}`: high-frequency band in Hz (above `flo`, not overlapping)
 - `nm::Union{Nothing, Tuple{Int64, Int64}}=nothing`: the ratio `n:m` of the frequencies of the low and the high band; if `nothing`, `n = 1` and `m` is the ratio of the band centers rounded to an integer
+- `pairwise::Bool=false`: if `true`, calculate the pairwise phase consistency (Vinck et al. 2010) across the epochs (requires ≥ 2 epochs)
 - `order::Int64=4`: order of the Butterworth filters
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, pairs containing a channel marked as bad are not used
 
@@ -317,7 +336,7 @@ Calculate n:m phase-phase coupling (PPC) between the low-frequency band of chann
 
 Named tuple:
 
-- `ppcv::Matrix{Float64}`: PPC value, shape `(channel pairs, epochs)`
+- `ppcv::Matrix{Float64}`: PPC value, shape `(channel pairs, epochs)` or `(channel pairs, 1)` if `pairwise = true`
 - `ppca::Matrix{Float64}`: angle of the mean vector in radians
 - `nm::Tuple{Int64, Int64}`: the ratio `n:m` used
 """
@@ -331,6 +350,7 @@ function ppc(
     flo::Tuple{Real, Real},
     fhi::Tuple{Real, Real},
     nm::Union{Nothing, Tuple{Int64, Int64}} = nothing,
+    pairwise::Bool = false,
     order::Int64 = 4,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::@NamedTuple{
@@ -354,6 +374,9 @@ function ppc(
             nm = nm,
         )
     end
+
+    # pairwise phase consistency of the n:m phase differences across epochs
+    pairwise && ((ppcv, ppca) = _ppc_pairwise(ppca; dims = 2))
 
     return (; ppcv, ppca, nm)
 end

@@ -1485,6 +1485,26 @@ p2 = ppc(o_cfc, o_cfc; ch1 = ch_cfc[1:2], ch2 = ch_cfc[1:2], ep1 = 1:2, ep2 = 1:
 @test size(p2.ppcv) == (2, 2)
 @test p2.ppcv ≈ [p.ppcv[1, 1, 1:2]'; p.ppcv[2, 2, 1:2]']
 @test ppc(o_cfc; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28), nm = (1, 3)).ppcv[1, 1, 1] < 0.1
+# pairwise phase consistency across epochs: mean of cos(θj - θk) over pairs of epochs
+pp = ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), pairwise = true)
+@test size(pp.ppcv) == (4, 4, 1)
+@test size(pp.ppca) == (4, 4, 1)
+th_cfc = p.ppca[1, 2, :]
+@test pp.ppcv[1, 2, 1] ≈ mean(cos(th_cfc[j] - th_cfc[k]) for j in 1:10 for k in 1:10 if j != k)
+@test pp.ppcv[1, 1, 1] > 0.99
+@test abs(pp.ppca[1, 1, 1] - (π / 2 - 0.5)) < 0.1
+@test all(-1 / 9 - 1e-10 .<= pp.ppcv .<= 1 + 1e-10)
+pp2 = ppc(o_cfc, o_cfc; ch1 = ch_cfc[1:2], ch2 = ch_cfc[1:2], flo = (4, 8), fhi = (20, 28), pairwise = true)
+@test size(pp2.ppcv) == (2, 1)
+@test pp2.ppcv[:, 1] ≈ [pp.ppcv[1, 1, 1], pp.ppcv[2, 2, 1]]
+# the phase of the 24 Hz rhythm random in each epoch: no consistency across epochs
+o_rph = deepcopy(o_cfc)
+for ep in 1:nepochs(o_rph)
+    o_rph.data[1, :, ep] = sin.(2π * 6 .* t_cfc) .+ 0.5 .* sin.(2π * 24 .* t_cfc .+ 2π * rand(rng_cfc))
+end
+@test all(ppc(o_rph; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28)).ppcv .> 0.95)
+@test abs(ppc(o_rph; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28), pairwise = true).ppcv[1, 1, 1]) < 0.4
+@test_throws ArgumentError ppc(o_cfc, o_cfc; ch1 = ch_cfc[1], ch2 = ch_cfc[1], ep1 = 1, ep2 = 1, flo = (4, 8), fhi = (20, 28), pairwise = true)
 a = aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (25, 35))
 @test size(a) == (4, 4, 10)
 @test all(a[3, 3, :] .> 0.95)
@@ -1665,6 +1685,12 @@ x = rand(200)
 @test NeuroAnalyzer._xcor(x, x; l = 5, method = :cov)[1, 6, 1] ≈ 1
 # aecor()/escor() within one object (used an undefined variable); ESC is not symmetric
 @test size(aecor(e10; ch = ["Fp1", "Fp2"])) == (2, 2, 10)
+aec_o = aecor(e10; ch = ["Fp1", "Fp2", "F3"], orthogonalize = true)
+@test size(aec_o) == (3, 3, 10)
+@test all(aec_o[i, i, ep] == 0 for i in 1:3, ep in 1:10)
+@test aec_o ≈ permutedims(aec_o, (2, 1, 3))
+@test aecor(e10, e10; ch1 = ["Fp1", "Fp2"], ch2 = ["Fp2", "F3"], orthogonalize = true) ≈ [aec_o[1, 2, :]'; aec_o[2, 3, :]']
+@test all(-1 .<= aec_o .<= 1)
 @test size(escor(e10; ch = ["Fp1", "Fp2"])) == (2, 2, 10)
 # Granger causality: x drives y (lag 1)
 rng_tmp = NeuroAnalyzer.Random.MersenneTwister(1)
@@ -1974,6 +2000,17 @@ mod1 = 1 .+ 0.5 .* sin.(2π * 1 .* tv)
 # envelope-signal correlation: raw signal vs the envelope of an AM signal
 @test NeuroAnalyzer._escor(mod1, mod1 .* sin.(2π * 30 .* tv)) > 0.99
 @test_throws ArgumentError NeuroAnalyzer._aecor(x1, x1[1:10])
+# orthogonalized AEC (Hipp et al. 2012): lagged (90°) coupling kept, zero-lag (common
+# source) removed; two independent sources mixed into both signals (volume conduction):
+# AEC high, orthogonalized AEC low
+mod_a = 1 .+ 0.5 .* sin.(2π * 1 .* tv)
+mod_b = 1 .+ 0.5 .* sin.(2π * 0.7 .* tv .+ 1)
+src_a = mod_a .* sin.(2π * 20 .* tv)
+src_b = mod_b .* sin.(2π * 21.3 .* tv)
+@test NeuroAnalyzer._aecor(src_a, mod_a .* cos.(2π * 20 .* tv); orthogonalize = true) > 0.99
+@test NeuroAnalyzer._aecor(src_a, 0.5 .* src_a; orthogonalize = true) == 0
+@test NeuroAnalyzer._aecor(src_a .+ 0.6 .* src_b, src_b .+ 0.6 .* src_a) > 0.7
+@test abs(NeuroAnalyzer._aecor(src_a .+ 0.6 .* src_b, src_b .+ 0.6 .* src_a; orthogonalize = true)) < 0.3
 # ITPC: identical epochs → 1
 ep3 = repeat(reshape(xa, 1, :, 1), 1, 1, 5)
 r = NeuroAnalyzer._itpc_spec(ep3)
