@@ -32,16 +32,35 @@ function study_apply!(
     overwrite::Bool = false,
     all::Bool = false,
 )::DataFrame
+    fname = startswith(string(nameof(f)), "#") ? "<anonymous function>" : string(nameof(f))
+    return _study_apply!(
+        study, (obj, _) -> f(obj);
+        out_dir = out_dir, overwrite = overwrite, all = all,
+        history = "study_apply!(study, $fname; out_dir = $(repr(out_dir)), all = $all)",
+    ).table
+end
+
+# rows of the design to process (included recordings, or all)
+function _study_rows(study::NeuroAnalyzer.STUDY, all::Bool)::Vector{Int64}
     rows = all ? collect(1:DataFrames.nrow(study.design)) : findall(study.design.include)
     isempty(rows) && throw(ArgumentError("No recordings to process."))
-    od = isabspath(out_dir) ? out_dir : joinpath(study.root, out_dir)
+    return rows
+end
 
-    # output files: the same relative path in the output folder
+# output files of the recordings `rows`: the same relative path in the output folder, with
+# the suffix `suffix` (e.g. "-ica") and the extension `.hdf`
+function _study_out_paths(
+    study::NeuroAnalyzer.STUDY,
+    rows::Vector{Int64},
+    out_dir::String;
+    suffix::String = "",
+)::Tuple{Vector{String}, Vector{String}}
+    od = isabspath(out_dir) ? out_dir : joinpath(study.root, out_dir)
     src = [_study_path(study, study.design.file[r]) for r in rows]
     dst = map(src) do s
         rel = relpath(abspath(s), study.root)
         startswith(rel, "..") && (rel = basename(s))
-        return joinpath(od, splitext(rel)[1] * ".hdf")
+        return joinpath(od, splitext(rel)[1] * suffix * ".hdf")
     end
     allunique(dst) || throw(
         ArgumentError(
@@ -50,21 +69,39 @@ function study_apply!(
     )
     any(abspath.(dst) .== abspath.(src)) &&
         throw(ArgumentError("out_dir must differ from the folder of the input files."))
-    if !overwrite
-        ex = Base.filter(isfile, dst)
-        isempty(ex) || throw(
-            ArgumentError(
-                "Output files exist: $(join(ex, ", ")); to overwrite use overwrite=true.",
-            ),
-        )
-    end
+    return src, dst
+end
+
+# check that the output files do not exist (unless overwrite)
+function _study_check_out(dst::Vector{String}, overwrite::Bool)::Nothing
+    overwrite && return nothing
+    ex = Base.filter(isfile, dst)
+    isempty(ex) || throw(
+        ArgumentError("Output files exist: $(join(ex, ", ")); to overwrite use overwrite=true."),
+    )
+    return nothing
+end
+
+# process the recordings: `f(obj, row)` (row: row of the design) modifies the object in-place
+# or returns a new one, which is saved to `out_dir`; the design then points to the new files
+function _study_apply!(
+    study::NeuroAnalyzer.STUDY,
+    f::Function;
+    out_dir::String,
+    overwrite::Bool,
+    all::Bool,
+    history::String,
+)::@NamedTuple{table::DataFrame, rows::Vector{Int64}}
+    rows = _study_rows(study, all)
+    src, dst = _study_out_paths(study, rows, out_dir)
+    _study_check_out(dst, overwrite)
 
     ok = falses(length(rows))
     err = fill("", length(rows))
     function _one(k::Int64)
         try
             obj = _silent(() -> load_neuro(src[k]))
-            r = f(obj)
+            r = f(obj, rows[k])
             r isa NeuroAnalyzer.NEURO && (obj = r)
             mkpath(dirname(dst[k]))
             _silent(() -> save_neuro(obj; file_name = dst[k], overwrite = true))
@@ -91,17 +128,14 @@ function study_apply!(
     nf > 0 && _warn(
         "$nf of $(length(rows)) recordings could not be processed (see the returned table).",
     )
-    push!(
-        study.history,
-        "study_apply!(study, $(startswith(string(nameof(f)), "#") ? "<anonymous function>" : nameof(f)); out_dir = $(repr(out_dir)), all = $all)" *
-        (nf > 0 ? " # $nf failed" : ""),
-    )
+    push!(study.history, history * (nf > 0 ? " # $nf failed" : ""))
 
-    return DataFrame(
+    table = DataFrame(
         :subject => study.design.subject[rows],
         :session => study.design.session[rows],
         :file    => study.design.file[rows],
         :ok      => ok,
         :error   => err,
     )
+    return (; table, rows)
 end

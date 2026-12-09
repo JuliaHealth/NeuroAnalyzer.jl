@@ -112,6 +112,112 @@ s5.design.include[5] = false
 r = study_apply!(s5, hp!; out_dir = "d4")
 @test DataFrames.nrow(r) == 4 && s5.design.file[5] == files[5]
 
+@info "Test: study_interpolate!()"
+# continuous recordings with channel positions: 01: T4 marked bad; 02: O2 missing;
+# 03: C3 listed in the bad_channels column
+ec = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+load_locs!(ec; file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
+ec = crop(ec; seg = (0, 30))
+NeuroAnalyzer.filter!(ec; ch = "all", fprototype = :butterworth, ftype = :hp, cutoff = 1,
+    order = 4)
+root_p = mktempdir()
+files_p = String[]
+for s in ("01", "02", "03")
+    local o, f
+    o = deepcopy(ec)
+    s == "01" && (o.header.recording[:bad_channel][get_channel(o; ch = "T4")] .= true)
+    s == "02" && delete_channel!(o; ch = "O2")
+    f = "sub-$s.hdf"
+    save_neuro(o; file_name = joinpath(root_p, f))
+    push!(files_p, f)
+end
+sp = study_create(files_p; root = root_p)
+sp.design.bad_channels = ["", "", "C3"]
+r = study_interpolate!(sp; out_dir = "interp", add_missing = true)
+@test all(r.ok)
+@test r.interpolated == ["T4", "", "C3"]
+@test r.added == ["", "O2", ""]
+@test sp.design.file == joinpath.("interp", files_p)
+os = load_neuro.(study_files(sp))
+# the same channels in the same order (EEG channels in the reference order), no bad channels
+@test all(o -> labels(o) == labels(os[1]), os)
+@test sort(labels(os[1])) == sort(labels(ec))
+@test all(o -> !any(o.header.recording[:bad_channel]), os)
+# the interpolated channels follow the true signal, the others are unchanged
+tr(o, c) = NeuroAnalyzer.cor(o.data[get_channel(o; ch = c)[1], :, 1],
+    ec.data[get_channel(ec; ch = c)[1], :, 1])
+@test tr(os[1], "T4") > 0.9
+@test tr(os[2], "O2") > 0.9
+@test tr(os[3], "C3") > 0.9
+@test os[1].data[get_channel(os[1]; ch = "Fp1"), :, :] == ec.data[get_channel(ec; ch = "Fp1"), :, :]
+@test occursin("study_interpolate!(study; out_dir = \"interp\"", sp.history[end])
+# only the marked channels, without adding the missing ones
+sq = study_create(files_p; root = root_p)
+r = study_interpolate!(sq; out_dir = "interp2", marked = false)
+@test r.interpolated == ["", "", ""]
+@test nchannels(load_neuro(study_files(sq)[2])) == nchannels(ec) - 1
+# automatic detection (a flat channel)
+sq = study_create(files_p[3:3]; root = root_p)
+o = load_neuro(study_files(sq)[1])
+o.data[get_channel(o; ch = "T3"), :, :] .= 0
+save_neuro(o; file_name = joinpath(root_p, "sub-03.hdf"), overwrite = true)
+r = study_interpolate!(sq; out_dir = "interp3", detect = :flat)
+@test r.interpolated == ["T3"]
+@test_throws ArgumentError study_interpolate!(study_create(files_p; root = root_p);
+    out_dir = "interp4", locs = ec.locs)
+sq = study_create(files_p[1:1]; root = root_p)
+sq.design.bad_channels = ["Xx"]
+r = study_interpolate!(sq; out_dir = "interp5")
+@test !r.ok[1] && occursin("Xx", r.error[1])
+
+@info "Test: study_ica!(), study_ica(), study_ica_select!(), study_ica_remove!()"
+r = study_ica!(sp; eog = "Fp1", r = 0.5)
+@test all(r.ok)
+# the rank of the signal: one channel interpolated in each recording
+@test r.n == fill(count(==("eeg"), ec.header.recording[:channel_type]) - 1, 3)
+@test all(isfile, joinpath.(root_p, sp.design.ica_file))
+@test sp.design.ica_remove == sp.design.ica_auto
+x = study_ica(sp; subject = "02")
+@test x.obj isa NeuroAnalyzer.NEURO
+@test size(x.ic) == (r.n[2], signal_len(ec))
+@test x.remove == x.auto
+# the stored decomposition reproduces the components of ica_decompose()
+d = ica_decompose(x.obj; ch = x.ch, n = r.n[2], exclude_bad_channels = false)
+@test x.ic ≈ d.ic
+@test x.ic_mw ≈ d.ic_mw
+study_ica_select!(sp; subject = "03", ic_idx = [3, 1, 3])
+@test sp.design.ica_remove[3] == "1, 3"
+@test_throws ArgumentError study_ica_select!(sp; subject = "03", ic_idx = 100)
+@test_throws ArgumentError study_ica_select!(sp; subject = "99", ic_idx = 1)
+study_ica_select!(sp; subject = "01", ic_idx = Int64[])
+x3 = study_ica(sp; subject = "03")
+o3 = ica_remove(x3.obj; ch = x3.ch, ic = x3.ic, ic_mw = x3.ic_mw, ic_idx = [1, 3],
+    exclude_bad_channels = false)
+r = study_ica_remove!(sp; out_dir = "clean")
+@test all(r.ok)
+@test r.removed == ["", sp.design.ica_auto[2], "1, 3"]
+@test load_neuro(study_files(sp)[3]).data ≈ o3.data
+# no components: unchanged
+@test load_neuro(study_files(sp)[1]).data == os[1].data
+@test occursin("study_ica_remove!", sp.history[end])
+# the decompositions belong to the previous files: their signal has changed
+r = study_ica_remove!(deepcopy(sp); out_dir = "clean2")
+@test !r.ok[3] && occursin("changed", r.error[3])
+# another version of the same recordings (filtered): check_signal = false
+sf = deepcopy(sp)
+study_apply!(sf, obj -> NeuroAnalyzer.filter!(obj; ch = "all", fprototype = :butterworth,
+    ftype = :lp, cutoff = 40, order = 4); out_dir = "lp")
+@test !study_ica_remove!(deepcopy(sf); out_dir = "clean3").ok[3]
+r = study_ica_remove!(sf; out_dir = "clean4", check_signal = false)
+@test all(r.ok)
+@test_throws ArgumentError study_ica_remove!(study_create(files_p; root = root_p); out_dir = "x")
+sq = study_create(files_p[1:1]; root = root_p)
+r = study_ica!(sq; n = 100, out_dir = "ica2")
+@test !r.ok[1] && occursin("rank", r.error[1])
+# epoched recordings
+sq = study_create(files[1:1]; root = root)
+@test !study_ica!(sq; out_dir = "ica3").ok[1]
+
 @info "Test: study_measure!()"
 study_measure!(st, :erp; ch = "all")
 m = st.measures[:erp]
