@@ -15,7 +15,7 @@ The recordings must be compatible: the same data type, sampling rate and channel
     - `:psd`: power spectral density (`psd()`) averaged over epochs, shape (recording, condition, channel, frequency)
     - `:tf`: time-frequency power (`spectrogram()`) averaged over epochs, shape (recording, condition, channel, frequency, time)
     - `:itpc`: inter-trial phase clustering over epochs (`itpc_spec()`), shape (recording, condition, channel, frequency, time)
-    - `:fc`: functional connectivity (`fc`) averaged over epochs, shape (recording, condition, pair, 1): one value per channel pair (connection); (recording, condition, pair, frequency) for spectral measures and (recording, condition, pair, frequency, time) for wavelet coherence
+    - `:fc`: functional connectivity and correlation (`fc`) averaged over epochs, shape (recording, condition, pair, 1): one value per channel pair (connection); (recording, condition, pair, frequency) for spectral measures, (recording, condition, pair, frequency, time) for wavelet coherence, (recording, condition, pair, lag) for cross-correlation and (recording, condition, channel, lag) for autocorrelation; the lags (in seconds) are stored as the time points (`t`, selected by `tlim`)
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: epoch condition(s) (epoch metadata, see `get_epochs()`); `nothing`: the conditions of all recordings (all epochs as condition `""` for recordings without conditions)
 - `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds (`:erp`), its mean is subtracted from the average
@@ -25,6 +25,8 @@ The recordings must be compatible: the same data type, sampling rate and channel
     - antisymmetric measures (pairs i < j; the value of j – i is the negative value of i – j): `:psi` (i → j), `:imcoh` (imaginary part of coherence over frequencies, `coherence()`)
     - directed measures (pairs i ≠ j): `:dpli`, `:escor`, `:granger` (i → j, time domain), `:granger_spectral` (i → j over frequencies)
     - cross-frequency coupling (all pairs i, j; i = j: within the channel): `:aac`, `:ppc`, `:pac`
+    - correlation (pairs i < j): `:corr` (correlation coefficient, `corr()`), `:covm` (covariance, `covm()`); over lags (the value of j – i at lag τ is the value of i – j at lag −τ, so the pairs i < j with all lags are stored): `:xcor` (cross-correlation), `:xcov` (cross-covariance)
+    - single channels (one value per channel and lag ≥ 0, the values are symmetric in the lag): `:acor` (autocorrelation), `:acov` (autocovariance)
 - `name::Union{Nothing, Symbol}=nothing`: name of an `:fc` measure in the study (used by `study_stats()`, `study_average()`, `study_values()`), e.g. to keep measures of several bands; `nothing`: `fc`
 - `kwargs...`: arguments of `psd()` (`:psd`), `spectrogram()` (`:tf`) or of the FC function (`:fc`, e.g. `debiased = true` of `wpli()`, `flo` and `fhi` of `ppc()`), e.g. `method`, `flim`, `wlen`; powers are always computed in linear units (dB: see `study_average()`); for `:itpc`: `flim`, `nfrq`, `frq` and `ncyc` of `itpc_spec()` and `z::Bool=false`: if `true`, store Rayleigh's ITPC z (`N·ITPC²`) instead of ITPC
 
@@ -49,7 +51,7 @@ The measure is a named tuple with the fields:
 - `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`, `:itpc`)
 - `params::NamedTuple`: parameters
 
-For `:fc`, the measure has also the fields `fc::Symbol`, `channels::Vector{String}` (channel labels), `pairs::Matrix{Int64}` (channel pairs, shape (pair, 2)) and `layout::Symbol` (`:sym`, `:anti`, `:dir` or `:cfc`); `labels` are the labels of the pairs (e.g. `"Fp1 – Fp2"`, separated by an en dash with spaces) and `unit` is empty. A pair is `NaN` if one of its channels is bad. Measures calculated over all epochs at once (`:coherence`, `:imcoh`, `:wcoherence`, `:granger`, `:granger_spectral`; `across_epochs = true` of `wpli()` and `ppc()`) have one value per recording and condition, the other measures are averaged over the epochs. The permutation tests of `granger()` and `granger_spectral()` (`nperm`) are not used: the subjects are tested by `study_stats()`. The signals must be prepared for the measure (e.g. filtered in the band of interest for phase and envelope measures). `fc_matrix()` converts the values of the pairs to a channel × channel matrix.
+For `:fc`, the measure has also the fields `fc::Symbol`, `channels::Vector{String}` (channel labels), `pairs::Matrix{Int64}` (channel pairs, shape (pair, 2)) and `layout::Symbol` (`:sym`, `:anti`, `:dir`, `:cfc`, `:lag` or `:chan`); `labels` are the labels of the pairs (e.g. `"Fp1 – Fp2"`, separated by an en dash with spaces; channel labels for measures of single channels) and `unit` is empty. A pair is `NaN` if one of its channels is bad. Measures calculated over all epochs at once (`:coherence`, `:imcoh`, `:wcoherence`, `:granger`, `:granger_spectral`; `across_epochs = true` of `wpli()` and `ppc()`) have one value per recording and condition, the other measures are averaged over the epochs. The permutation tests of `granger()` and `granger_spectral()` (`nperm`) are not used: the subjects are tested by `study_stats()`. The signals must be prepared for the measure (e.g. filtered in the band of interest for phase and envelope measures). `fc_matrix()` converts the values of the pairs to a channel × channel matrix.
 
 ITPC is biased by the number of epochs: for random phases its expected value is about `√(π / 4N)` (N: number of epochs). If the numbers of epochs differ between recordings or conditions, compare ITPC z (`z = true`), or equalize the numbers of epochs first.
 """
@@ -176,7 +178,8 @@ function study_measure!(
             iss = _study_compat(
                 ref,
                 sig;
-                time = kind ∉ (:psd, :fc) || (kind === :fc && !isnothing(fc_e.time)),
+                time = kind ∉ (:psd, :fc) ||
+                       (kind === :fc && !isnothing(fc_e.time) && !fc_e.lag),
             )
             isempty(iss) || throw(
                 ArgumentError(
@@ -311,7 +314,7 @@ function study_measure!(
     m = (
         kind = kind,
         data = data,
-        labels = kind === :fc ? _fc_pair_labels(lbl, pairs) : lbl,
+        labels = kind === :fc ? _fc_pair_labels(lbl, pairs, fc_layout) : lbl,
         unit = unit,
         data_type = ref.data_type,
         conditions = conds,

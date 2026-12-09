@@ -13,8 +13,13 @@ export fc_matrix
 #     :dir: directed measures, pairs i ≠ j
 #     :cfc: cross-frequency coupling, all pairs i, j (the diagonal is the coupling within
 #           each channel)
-#   epochs: the result has an epoch dimension (3), averaged
+#     :lag: lagged measures (value of j - i at lag τ = value of i - j at lag -τ), pairs
+#           i < j with all lags
+#     :chan: measures of single channels (autocorrelation), "pairs" i, i
+#   epochs: the result has an epoch dimension (the last one), averaged
 #   freq, time: fields of the frequencies and time points (`nothing`: none)
+#   lag: the time points are lags (seconds), the recordings may have different epoch
+#        times
 #   elem: element of tuple values (`nothing`: not tuples)
 const _FC_ENTRY = @NamedTuple{
     f::Function,
@@ -24,6 +29,7 @@ const _FC_ENTRY = @NamedTuple{
     epochs::Bool,
     freq::Union{Nothing, Symbol},
     time::Union{Nothing, Symbol},
+    lag::Bool,
     elem::Union{Nothing, Int64},
 }
 _fc_entry(
@@ -34,8 +40,9 @@ _fc_entry(
     epochs::Bool = true,
     freq::Union{Nothing, Symbol} = nothing,
     time::Union{Nothing, Symbol} = nothing,
+    lag::Bool = false,
     elem::Union{Nothing, Int64} = nothing,
-)::_FC_ENTRY = (; f, field, layout, two, epochs, freq, time, elem)
+)::_FC_ENTRY = (; f, field, layout, two, epochs, freq, time, lag, elem)
 
 const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
     :plv => _fc_entry(plv, nothing, :sym),
@@ -64,6 +71,12 @@ const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
     :escor => _fc_entry(escor, nothing, :dir),
     :granger => _fc_entry(granger, :gc, :dir; epochs = false),
     :granger_spectral => _fc_entry(granger_spectral, :gc, :dir; epochs = false, freq = :frq),
+    :corr => _fc_entry(corr, nothing, :sym),
+    :covm => _fc_entry(covm, nothing, :sym),
+    :xcor => _fc_entry(xcor, :xc, :lag; two = true, time = :lags, lag = true),
+    :xcov => _fc_entry(xcov, :xc, :lag; two = true, time = :lags, lag = true),
+    :acor => _fc_entry(acor, :autocor, :chan; time = :lags, lag = true),
+    :acov => _fc_entry(acov, :autocov, :chan; time = :lags, lag = true),
     :aac => _fc_entry(aac, nothing, :cfc),
     :ppc => _fc_entry(ppc, :ppcv, :cfc),
     :pac => _fc_entry(pac, :pacv, :cfc),
@@ -71,8 +84,10 @@ const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
 
 # channel pairs (pair × 2: channel numbers) of n channels for the pair layout
 function _fc_pairs(n::Int64, layout::Symbol)::Matrix{Int64}
-    p = if layout in (:sym, :anti)
+    p = if layout in (:sym, :anti, :lag)
         [(i, j) for i = 1:n for j = (i + 1):n]
+    elseif layout === :chan
+        [(i, i) for i = 1:n]
     elseif layout === :dir
         [(i, j) for i = 1:n for j = 1:n if i != j]
     else
@@ -82,7 +97,13 @@ function _fc_pairs(n::Int64, layout::Symbol)::Matrix{Int64}
 end
 
 # labels of the channel pairs ("Fp1 – Fp2"; channel labels may contain "-", e.g. "Fp1-avg")
-_fc_pair_labels(lbl::AbstractVector{<:AbstractString}, pairs::AbstractMatrix{<:Integer}) =
+# (measures of single channels: the channel labels)
+_fc_pair_labels(
+    lbl::AbstractVector{<:AbstractString},
+    pairs::AbstractMatrix{<:Integer},
+    layout::Symbol,
+) =
+    layout === :chan ? [lbl[pairs[k, 1]] for k in axes(pairs, 1)] :
     [lbl[pairs[k, 1]] * " – " * lbl[pairs[k, 2]] for k in axes(pairs, 1)]
 
 """
@@ -168,7 +189,7 @@ Channel × channel matrix of a result for a functional connectivity measure (`:f
 
 # Returns
 
-- `Matrix{Float64}`: channel × channel matrix (channels: `r.channels`); symmetric for symmetric measures, antisymmetric for antisymmetric measures (`:imcoh`, `:psi`), otherwise `[i, j]` is the pair i – j; `NaN` where there is no pair
+- `Matrix{Float64}`: channel × channel matrix (channels: `r.channels`); symmetric for symmetric measures, antisymmetric for antisymmetric measures (`:imcoh`, `:psi`), for lagged measures (`:xcor`, `:xcov`) `[j, i]` is the value of i – j at the lags `-tlim`, otherwise `[i, j]` is the pair i – j; `NaN` where there is no pair
 """
 function fc_matrix(
     r::NamedTuple;
@@ -183,6 +204,8 @@ function fc_matrix(
         ),
     )
     haskey(r, value) || throw(ArgumentError("r has no field $value."))
+    r.layout === :chan &&
+        throw(ArgumentError("fc_matrix() is not used for measures of single channels."))
     x = getfield(r, value)
     if haskey(r, :levels) && value in (:data, :sd)
         1 <= level <= size(x, 1) || throw(ArgumentError("level must be in 1:$(size(x, 1))."))
@@ -200,19 +223,48 @@ function fc_matrix(
         throw(ArgumentError("flim is not used: the measure has no frequencies."))
     isempty(r.t) && !isnothing(tlim) &&
         throw(ArgumentError("tlim is not used: the measure has no time points."))
-    fs = _sel(r.f, flim, size(x, 2), "flim")
-    ts = ndims(x) >= 3 ? _sel(r.t, tlim, size(x, 3), "tlim") : trues(1)
-    v = zeros(size(x, 1))
-    for k in axes(x, 1)
-        p = ndims(x) >= 3 ? vec(x[k, fs, ts]) : vec(x[k, fs])
-        v[k] = if value === :mask
-            any(p)
+    # selected points of a pair (the dimensions after the pair: frequencies, time points)
+    function _mask(tl)
+        msk = if !isempty(r.f) && !isempty(r.t)
+            _sel(r.f, flim, length(r.f), "flim") .&
+            reshape(_sel(r.t, tl, length(r.t), "tlim"), 1, :)
+        elseif !isempty(r.f)
+            _sel(r.f, flim, length(r.f), "flim")
+        elseif !isempty(r.t)
+            _sel(r.t, tl, length(r.t), "tlim")
         else
-            q = Base.filter(!isnan, Float64.(p))
-            isempty(q) ? NaN : mean(q)
+            trues(1)
         end
+        size(msk) == size(x)[2:end] ||
+            throw(ArgumentError("Values do not match the frequencies and time points of r."))
+        return msk
     end
-    return fc_matrix(v, r.pairs, length(r.channels);
+    # (local names differ from those of fc_matrix(): a closure shares the variables of the
+    # enclosing function)
+    function _reduce(sel)
+        red = zeros(size(x, 1))
+        for k in axes(x, 1)
+            pts = selectdim(x, 1, k)[sel]
+            red[k] = if value === :mask
+                any(pts)
+            else
+                q = Base.filter(!isnan, Float64.(pts))
+                isempty(q) ? NaN : mean(q)
+            end
+        end
+        return red
+    end
+    vals = _reduce(_mask(tlim))
+    if r.layout === :lag
+        # [j, i]: the value of i - j at the lags -tlim
+        vals_m = _reduce(_mask(isnothing(tlim) ? nothing : (-tlim[2], -tlim[1])))
+        out = fc_matrix(vals, r.pairs, length(r.channels); symmetric = false)
+        for k in axes(r.pairs, 1)
+            out[r.pairs[k, 2], r.pairs[k, 1]] = vals_m[k]
+        end
+        return out
+    end
+    return fc_matrix(vals, r.pairs, length(r.channels);
         symmetric = r.layout === :sym, antisymmetric = r.layout === :anti)
 end
 
@@ -236,6 +288,15 @@ function _study_fc(
         size(A, 1) == np || throw(
             ArgumentError("$fc() returned $(size(A, 1)) values for $np channel pairs."),
         )
+        e.epochs && (A = dropdims(mean(A; dims = ndims(A)); dims = ndims(A)))
+        x = collect(Float64, A)
+    elseif e.layout === :chan
+        r = e.f(obj; ch = lbl, exclude_bad_channels = false, kwargs...)
+        A = isnothing(e.field) ? r : getfield(r, e.field)
+        size(A, 1) == length(chi) || throw(
+            ArgumentError("$fc() returned $(size(A, 1)) values for $(length(chi)) channels."),
+        )
+        e.epochs && (A = dropdims(mean(A; dims = ndims(A)); dims = ndims(A)))
         x = collect(Float64, A)
     else
         r = e.f(obj; ch = lbl, exclude_bad_channels = false, kwargs...)
@@ -256,7 +317,13 @@ function _study_fc(
     ndims(x) == 1 && (x = reshape(x, :, 1))
     f = isnothing(e.freq) ? Float64[] : collect(Float64, getfield(r, e.freq))
     t = isnothing(e.time) ? Float64[] : collect(Float64, getfield(r, e.time))
-    isnothing(e.freq) && size(x)[2:end] != (1,) &&
-        throw(ArgumentError("$fc() returned more than one value per channel pair."))
+    # autocorrelation is symmetric in the lag: lags ≥ 0
+    if e.layout === :chan && !isempty(t)
+        keep = t .>= -sqrt(eps())
+        x = x[:, keep]
+        t = t[keep]
+    end
+    size(x)[2:end] == (isempty(f) && isempty(t) ? (1,) : Tuple(length(v) for v in (f, t) if !isempty(v))) ||
+        throw(ArgumentError("$fc() returned values that do not match its frequencies and time points."))
     return (; x, f, t)
 end

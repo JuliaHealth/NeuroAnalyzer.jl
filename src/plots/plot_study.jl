@@ -1421,7 +1421,7 @@ end
 # shared arguments of plot_study_values() and plot_study_covariate()
 const _STUDY_VALUES_DOC = """
 - `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s) averaged, for `:fc` channel pair(s) (e.g. `"Fp1 – Fp2"`); `nothing`: all channels (pairs)
-- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:fc` with time points); `nothing`: the whole epoch
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:fc` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`, `:fc` with frequencies); `nothing`: all frequencies
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points, instead of `ch`, `tlim` and `flim`
 - `cluster::Union{Nothing, Int64}=nothing`: cluster ID (see `cluster_summary()`); `nothing`: the cluster with the smallest p-value
@@ -1447,6 +1447,8 @@ const _FC_NAMES = Dict(
     :mutual_information => "mutual information", :coherence => "MSC",
     :imcoh => "imaginary coherence", :wcoherence => "wavelet MSC",
     :granger => "Granger causality", :granger_spectral => "spectral Granger causality",
+    :corr => "correlation", :covm => "covariance", :xcor => "cross-correlation",
+    :xcov => "cross-covariance", :acor => "autocorrelation", :acov => "autocovariance",
 )
 
 """

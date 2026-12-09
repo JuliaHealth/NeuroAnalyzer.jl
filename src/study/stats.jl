@@ -26,7 +26,7 @@ Factors:
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (first level > second level), `:left`
 - `nperm::Int64=1000`: number of permutations (`:cluster`)
 - `cluster_alpha::Real=0.05`: cluster-forming threshold (`:cluster`)
-- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, see `channel_adjacency()`); `nothing`: channels are not adjacent; for `:fc`: adjacency of the channel pairs, `nothing`: pairs sharing a channel are adjacent (`pair_adjacency()`; a cluster is a connected set of connections: network-based statistic, Zalesky et al. 2010)
+- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, see `channel_adjacency()`); `nothing`: channels are not adjacent; for `:fc`: adjacency of the channel pairs (of the channels for `:acor`, `:acov`), `nothing`: pairs sharing a channel are adjacent (`pair_adjacency()`; a cluster is a connected set of connections: network-based statistic, Zalesky et al. 2010)
 - `rng::AbstractRNG=Random.default_rng()`: random number generator (`:cluster`)
 
 # Returns
@@ -77,7 +77,8 @@ function study_stats(
     m = _study_measure(study, measure)
     kind = m.kind
     # FC: connections sharing a channel are adjacent (network-based statistic)
-    kind === :fc && correction === :cluster && isnothing(ch_adj) &&
+    # (measures of single channels: channel adjacency as for the other measures)
+    kind === :fc && m.layout !== :chan && correction === :cluster && isnothing(ch_adj) &&
         (ch_adj = pair_adjacency(m.pairs))
     d, idx = _study_measure_rows(study, m)
     X = collect(selectdim(m.data, 1, idx))

@@ -195,7 +195,7 @@ The recordings of one subject are averaged first (unless `sessions = true`), as 
 - `study::NeuroAnalyzer.STUDY`
 - `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` measure)
 - `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s), for `:fc` channel pair(s) (e.g. `"Fp1 – Fp2"`, see `labels` of the measure); `nothing`: all channels (pairs)
-- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:fc` with time points); `nothing`: the whole epoch
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:fc` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`, `:fc` with frequencies); `nothing`: all frequencies
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points (`mask`, other corrections), instead of `ch`, `tlim` and `flim`
 - `cluster::Union{Nothing, Int64}=nothing`: cluster ID (see `cluster_summary()`); `nothing`: the cluster with the smallest p-value
@@ -356,7 +356,7 @@ function _study_value_mask(
     chi = indexin(chs, m.labels)
     any(isnothing, chi) && throw(
         ArgumentError(
-            (kind === :fc ? "Channel pairs" : "Channels") *
+            (kind === :fc && m.layout !== :chan ? "Channel pairs" : "Channels") *
             " not in measure :$measure: $(join(chs[isnothing.(chi)], ", ")).",
         ),
     )
@@ -370,9 +370,11 @@ function _study_value_mask(
     chm = falses(sz[1])
     chm[Int64.(chi)] .= true
     if kind === :fc
-        M = if !isempty(m.t)
+        M = if !isempty(m.f) && !isempty(m.t)
             chm .& reshape(_sel(m.f, flim, "flim"), 1, :, 1) .&
             reshape(_sel(m.t, tlim, "tlim"), 1, 1, :)
+        elseif !isempty(m.t)
+            chm .& reshape(_sel(m.t, tlim, "tlim"), 1, :)
         elseif !isempty(m.f)
             chm .& reshape(_sel(m.f, flim, "flim"), 1, :)
         else
@@ -388,7 +390,7 @@ function _study_value_mask(
             reshape(_sel(m.t, tlim, "tlim"), 1, 1, :)
     end
     _r(x) = round(x; digits = 3)
-    what = kind === :fc ? "channel pairs" : "channels"
+    what = kind === :fc && m.layout !== :chan ? "channel pairs" : "channels"
     desc =
         isnothing(ch) ? "all $what" :
         length(chs) == 1 ? chs[1] : "mean of $(length(chs)) $what"

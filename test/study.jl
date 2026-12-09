@@ -719,6 +719,38 @@ vwc = study_values(sfc, :wcoherence; flim = (8, 12), tlim = (0.5, 1))
 study_measure!(sfc, :fc; ch = "all", fc = :wpli, name = :wpli_ae, across_epochs = true,
     debiased = true)
 @test size(sfc.measures[:wpli_ae].data) == (5, 2, 6, 1)
+# correlation: pairs (correlation, covariance) and lags (cross-correlation)
+study_measure!(sfc, :fc; ch = "all", fc = :corr)
+study_measure!(sfc, :fc; ch = "all", fc = :covm)
+@test size(sfc.measures[:corr].data) == size(sfc.measures[:covm].data) == (5, 2, 6, 1)
+study_measure!(sfc, :fc; ch = "all", fc = :xcor, l = 0.05)
+mxc = sfc.measures[:xcor]
+@test mxc.layout === :lag && size(mxc.data)[3:4] == (6, length(mxc.t))
+@test mxc.t ≈ -reverse(mxc.t) && maximum(mxc.t) >= 0.05 - 1 / sr(o1)
+xc1 = xcor(o1a, o1a; ch1 = "Fp1", ch2 = "Cz", l = 0.05)
+@test mxc.data[1, 1, 3, :] ≈ vec(mean(xc1.xc[1, :, :]; dims = 2))
+rxc = study_stats(sfc, :xcor; factor = :condition, correction = :none)
+@test size(rxc.stat) == (6, length(mxc.t))
+@test :t_start in propertynames(cluster_summary(study_stats(sfc, :xcor;
+    factor = :condition, nperm = 20, rng = Random.Xoshiro(1))))
+# [j, i] at the lags -tlim
+fx = fc_matrix(rxc; tlim = (0.01, 0.03))
+@test isequal(fx, permutedims(fc_matrix(rxc; tlim = (-0.03, -0.01))))
+vxc = study_values(sfc, :xcor; ch = "Fp1 – Cz", tlim = (-0.01, 0.01))
+@test all(==(count(t -> -0.01 <= t <= 0.01, mxc.t)), vxc.n_points)
+# single channels: autocorrelation at lags ≥ 0
+study_measure!(sfc, :fc; ch = "all", fc = :acor, l = 10)
+mac = sfc.measures[:acor]
+@test mac.layout === :chan && mac.labels == mac.channels && size(mac.data, 3) == 4
+@test mac.t[1] ≈ 0 && length(mac.t) == 11 && all(mac.data[1, 1, :, 1] .≈ 1)
+@test isnan(mac.data[4, 1, 2, 1]) && !isnan(mac.data[4, 1, 1, 1])
+rac = study_stats(sfc, :acor; factor = :condition, nperm = 20, rng = Random.Xoshiro(1))
+@test size(rac.stat) == (4, 11) && rac.labels == mac.channels
+@test_throws ArgumentError fc_matrix(rac)
+@test_throws ArgumentError study_values(sfc, :acor; ch = "Fp1 – Fp2")
+@test nrow(study_values(sfc, :acor; ch = "Cz", tlim = (0.01, 0.03))) > 0
+study_measure!(sfc, :fc; ch = "all", fc = :acov)
+@test sfc.measures[:acov].layout === :chan
 # saved and loaded
 sfcf = joinpath(root, "study_fc.hdf")
 save_study(sfc; file_name = sfcf)
