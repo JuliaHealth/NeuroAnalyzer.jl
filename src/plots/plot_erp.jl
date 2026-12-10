@@ -1014,7 +1014,7 @@ function _erp_topo_row!(
             crange    = crange,
             cmap      = cmap,
             mono      = mono,
-            ch_labels = false,
+            slabels = false,
         )
         ax_t = GLMakie.Axis(
             top[r, i];

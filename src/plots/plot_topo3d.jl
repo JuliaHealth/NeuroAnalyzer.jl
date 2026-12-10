@@ -51,8 +51,8 @@ With `gui = true` the plot is shown in an interactive window: rotate (left mouse
 - `cb::Bool=true`: if `true`, show colorbar
 - `cb_title::String=""`: colorbar title
 - `title::String=""`: plot title
-- `electrodes::Bool=true`: if `true`, plot electrode locations on the scalp
-- `ch_labels::Bool=true`: if `true`, plot channel labels
+- `smarkers::Bool=true`: if `true`, plot sensor markers on the scalp
+- `slabels::Bool=true`: if `true`, plot sensor labels
 - `head_labels::Bool=false`: if `true`, plot the labels of the landmarks (NAS, IN, LPA, RPA)
 - `cam::Tuple{Real, Real}=(20, 45)`: camera position as (elevation, azimuth) in degrees
 - `gui::Bool=true`: if `true`, keep window open and interactive
@@ -77,8 +77,8 @@ function plot_topo3d(
     cb::Bool = true,
     cb_title::String = "",
     title::String = "",
-    electrodes::Bool = true,
-    ch_labels::Bool = true,
+    smarkers::Bool = true,
+    slabels::Bool = true,
     head_labels::Bool = false,
     cam::Tuple{Real, Real} = (20, 45),
     gui::Bool = true,
@@ -199,7 +199,7 @@ function plot_topo3d(
     # channels: red ×
     font_size = 14
     marker_size = length(ch) > 64 ? 6 : length(ch) > 32 ? 8 : 10
-    if electrodes || ch_labels
+    if smarkers || slabels
         rows = setdiff(ch, bad)
         if !isempty(rows)
             Er = _topo3d_unit(P[rows, :] .- c')
@@ -207,11 +207,11 @@ function plot_topo3d(
             pts = GLMakie.Point3f.(eachrow(pos))
             # (spheres, radius in the units of the head: no anti-aliased edges, see
             # plot_locs3d())
-            electrodes && GLMakie.meshscatter!(
+            smarkers && GLMakie.meshscatter!(
                 ax, pts;
                 markersize = 0.003 * marker_size * head_r, color = :black,
             )
-            ch_labels && GLMakie.text!(
+            slabels && GLMakie.text!(
                 ax, GLMakie.Point3f.(eachrow(c' .+ (pos .- c') .* 1.1));
                 text = string.(locs[rows, :label]), fontsize = font_size, align = (:center, :bottom),
                 offset = (0, marker_size / 2),
@@ -226,7 +226,7 @@ function plot_topo3d(
             ax, GLMakie.Point3f.(eachrow(pos));
             marker = :xcross, markersize = 2 * marker_size, color = :red,
         )
-        ch_labels && GLMakie.text!(
+        slabels && GLMakie.text!(
             ax, GLMakie.Point3f.(eachrow(c' .+ (pos .- c') .* 1.1));
             text = string.(locs[brows, :label]), fontsize = font_size, align = (:center, :bottom),
             offset = (0, marker_size),
@@ -268,8 +268,8 @@ Plot a topographical map of EEG channel values on a 3D head (see `plot_topo3d(s;
 - `cb::Bool=true`: if `true`, show colorbar
 - `cb_title::String="default"`: colorbar title; default: the unit of the channels
 - `title::String="default"`: plot title; default: the time point or segment
-- `electrodes::Bool=true`: if `true`, plot electrode locations on the scalp
-- `ch_labels::Bool=true`: if `true`, plot channel labels
+- `smarkers::Bool=true`: if `true`, plot sensor markers on the scalp
+- `slabels::Bool=true`: if `true`, plot sensor labels
 - `head_labels::Bool=false`: if `true`, plot the labels of the landmarks (NAS, IN, LPA, RPA)
 - `cam::Tuple{Real, Real}=(20, 45)`: camera position as (elevation, azimuth) in degrees
 - `gui::Bool=true`: if `true`, keep window open and interactive
@@ -296,8 +296,8 @@ function plot_topo3d(
     cb::Bool = true,
     cb_title::String = "default",
     title::String = "default",
-    electrodes::Bool = true,
-    ch_labels::Bool = true,
+    smarkers::Bool = true,
+    slabels::Bool = true,
     head_labels::Bool = false,
     cam::Tuple{Real, Real} = (20, 45),
     gui::Bool = true,
@@ -401,8 +401,8 @@ function plot_topo3d(
         cb          = cb,
         cb_title    = cb_title,
         title       = title,
-        electrodes  = electrodes,
-        ch_labels   = ch_labels,
+        smarkers  = smarkers,
+        slabels   = slabels,
         head_labels = head_labels,
         cam         = cam,
         gui         = gui,

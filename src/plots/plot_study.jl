@@ -939,8 +939,8 @@ function plot_study_topo(
                 crange = crange,
                 cmap = cmap,
                 mono = mono,
-                ch_labels = false,
-                electrodes = false,
+                slabels = false,
+                smarkers = false,
             )
             img = _figure_image(pl)
             GLMakie.image!(ax, rotr90(img))

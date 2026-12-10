@@ -64,21 +64,84 @@ end
 # Text of a weight / connection label (3 significant digits for non-integers).
 _num_label(v::Real)::String = v isa Integer ? string(v) : string(round(v; sigdigits = 3))
 
-# Draw a connection weight label at the midpoint between two channel positions.
-function _draw_connection_label!(
+# Positions of the connection labels (`pairs`: rows idx1, idx2; `vals`: their values) that
+# do not overlap each other, the channel markers and the channel labels: the labels are
+# placed in the order of decreasing |value|, each at the first free position along its line
+# (the midpoint first, then towards the ends, then beside the line); if there is none, at
+# the position of the smallest overlap. Sizes are estimated in pixels and converted with
+# `upp` (data units per pixel); `ch_text`: channel labels (drawn below the markers) or
+# `nothing`. Lines shorter than a marker get no label (position NaN).
+function _connection_label_pos(
     loc_x::AbstractVector,
     loc_y::AbstractVector,
-    idx1::Int,
-    idx2::Int,
+    pairs::AbstractVector{<:Tuple{Int, Int}},
+    vals::AbstractVector{<:Real},
+    font_size::Real,
+    marker_size::Real,
+    upp::Real,
+    ch_text::Union{Nothing, AbstractVector{<:AbstractString}},
+)::Vector{Tuple{Float64, Float64}}
+    # boxes: (x center, y center, half width, half height), data units
+    tw(t) = 0.3 * font_size * length(t) * upp + 2 * upp
+    th = 0.5 * font_size * upp + upp
+    obst = [(Float64(loc_x[i]), Float64(loc_y[i]), marker_size / 2 * upp, marker_size / 2 * upp) for i in eachindex(loc_x)]
+    if !isnothing(ch_text)
+        for i in eachindex(loc_x)
+            isempty(ch_text[i]) && continue
+            push!(obst, (loc_x[i], loc_y[i] - (marker_size / 2 + 2 + font_size / 2) * upp, tw(ch_text[i]), th))
+        end
+    end
+    overlap(a, b) =
+        max(0.0, min(a[1] + a[3], b[1] + b[3]) - max(a[1] - a[3], b[1] - b[3])) *
+        max(0.0, min(a[2] + a[4], b[2] + b[4]) - max(a[2] - a[4], b[2] - b[4]))
+    # positions along the line (fraction from idx1) and beside it (in label heights)
+    along = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74]
+    cands = vcat([(t, 0.0) for t in along], [(t, d) for d in (1.2, -1.2) for t in along])
+    pos = Vector{Tuple{Float64, Float64}}(undef, length(pairs))
+    placed = NTuple{4, Float64}[]
+    for k in sortperm(abs.(vals); rev = true)
+        i1, i2 = pairs[k]
+        x1, y1, x2, y2 = loc_x[i1], loc_y[i1], loc_x[i2], loc_y[i2]
+        len = hypot(x2 - x1, y2 - y1)
+        # a line shorter than a marker (channels projected onto the same point, e.g. in the
+        # side view) is not visible: no label
+        if len < marker_size * upp
+            pos[k] = (NaN, NaN)
+            continue
+        end
+        nx, ny = -(y2 - y1) / len, (x2 - x1) / len
+        w = tw(_num_label(vals[k]))
+        best, best_ov = (0.0, 0.0), Inf
+        for (t, d) in cands
+            cx = x1 + t * (x2 - x1) + d * 2 * th * nx
+            cy = y1 + t * (y2 - y1) + d * 2 * th * ny
+            b = (cx, cy, w, th)
+            # (all markers: a line shortened by the projection would put its label on its
+            # own channels)
+            ov = sum(overlap(b, o) for o in obst; init = 0.0) +
+                 sum(overlap(b, o) for o in placed; init = 0.0)
+            if ov < best_ov
+                best, best_ov = (cx, cy), ov
+                ov == 0 && break
+            end
+        end
+        pos[k] = best
+        push!(placed, (best[1], best[2], w, th))
+    end
+    return pos
+end
+
+# Draw a connection weight label at a position (see _connection_label_pos()).
+function _draw_connection_label!(
+    pos::Tuple{Real, Real},
     val::Real,
     font_size::Int,
     mono::Bool,
 )
-    l_pos = _midxy(loc_x[idx1], loc_y[idx1], loc_x[idx2], loc_y[idx2])
     color = mono ? :black : (val >= 0 ? :red : :blue)
     return GLMakie.text!(
-        l_pos[1],
-        l_pos[2];
+        pos[1],
+        pos[2];
         align    = (:center, :center),
         text     = _num_label(val),
         fontsize = font_size,
@@ -98,7 +161,7 @@ Preview channel locations with customizable visualization and connection mapping
 - `locs::DataFrame`: channel location data
 - `ch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=1:DataFrames.nrow(locs)`: list of locations to plot, default is all locations
 - `sch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=0`: significant channels to highlight
-- `ch_labels::Bool=true`: if `true`, draw locations labels
+- `slabels::Bool=true`: if `true`, plot sensor labels
 - `head::Bool=true`: if `true`, draw head outline
 - `head_labels::Bool=false`: draw head labels
 - `mono::Bool=false`: if `true`, use a monochrome palette
@@ -136,7 +199,7 @@ function plot_locs(
     locs::DataFrame;
     ch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = 1:DataFrames.nrow(locs),
     sch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = 0,
-    ch_labels::Bool = true,
+    slabels::Bool = true,
     head::Bool = true,
     head_labels::Bool = false,
     mono::Bool = false,
@@ -165,7 +228,7 @@ function plot_locs(
     pal = _palette(:darktest; mono = mono)
 
     # significant channel labels
-    sch_labels = ch_labels
+    sch_labels = slabels
 
     loc_x = zeros(length(ch))
     loc_y = zeros(length(ch))
@@ -232,7 +295,7 @@ function plot_locs(
         font_size   = 8
         lw          = 2
         sw          = 1
-        ch_labels   = false
+        slabels   = false
         sch_labels  = false
         grid        = false
     elseif ps === :s
@@ -242,7 +305,7 @@ function plot_locs(
         lw          = 1
         sw          = 0.0
         head_labels = false
-        ch_labels   = false
+        slabels   = false
         sch_labels  = false
         grid        = false
     end
@@ -403,7 +466,7 @@ function plot_locs(
     end
 
     # draw labels below the markers (offset in pixels, independent of the plot scale)
-    if ch_labels
+    if slabels
         ch_set = Set(ch)
         for idx in eachindex(locs[!, :label])
             if idx in ch_set
@@ -424,23 +487,31 @@ function plot_locs(
     # draw head labels
     head_labels && _draw_head_labels!(ax; plane = plane, font_size = font_size)
 
-    # draw connection weight labels
+    # draw connection weight labels (separated from each other and from the channels)
     if !isnothing(connections)
+        c_pairs = Tuple{Int, Int}[]
+        c_vals = Float64[]
         for idx1 in axes(connections, 1)
             for idx2 = (idx1 + 1):size(connections, 1)
                 val = connections[idx1, idx2]
                 if _passes_threshold(val, threshold, threshold_type)
-                    _draw_connection_label!(
-                        loc_x,
-                        loc_y,
-                        idx1,
-                        idx2,
-                        val,
-                        font_size,
-                        mono,
-                    )
+                    push!(c_pairs, (idx1, idx2))
+                    push!(c_vals, val)
                 end
             end
+        end
+        # channel labels drawn below the markers (none for hidden channels)
+        ch_text = if slabels
+            [hidden[i] ? "" : string(locs[!, :label][ch[i]]) for i in eachindex(ch)]
+        else
+            nothing
+        end
+        # data units per pixel of the axis (padding: 10 px on each side with the grid)
+        upp = (xl[2] - xl[1]) / (plot_size[1] - (grid ? 20 : 0))
+        c_pos = _connection_label_pos(loc_x, loc_y, c_pairs, c_vals, font_size, marker_size, upp, ch_text)
+        for k in eachindex(c_pairs)
+            isnan(c_pos[k][1]) && continue
+            _draw_connection_label!(c_pos[k], c_vals[k], font_size, mono)
         end
     end
 
@@ -503,14 +574,14 @@ Preview channel locations from a NEURO object with customizable 2D/3D visualizat
 
 All selected channels are shown; channels marked as bad are drawn with a red × (not for NIRS objects).
 
-For NIRS objects, the optodes (sources in red, detectors in green) and the source-detector pairs of the selected channels (`ch`; channels without optodes, e.g. auxiliary channels, are skipped) are shown; short-separation pairs (source-detector distance < 15 mm) are drawn with dashed lines. `sch` highlights the pairs of the given channels, `ch_labels` shows the channels (pairs) at the midpoints between their source and detector, numbered in the order of the pairs (as in `nirs_quality()`), and a `weights` vector gives one value per pair. `connections` are not supported for NIRS objects.
+For NIRS objects, the optodes (sources in red, detectors in green) and the source-detector pairs of the selected channels (`ch`; channels without optodes, e.g. auxiliary channels, are skipped) are shown; short-separation pairs (source-detector distance < 15 mm) are drawn with dashed lines. `sch` highlights the pairs of the given channels, `slabels` shows the channels (pairs) at the midpoints between their source and detector, numbered in the order of the pairs (as in `nirs_quality()`), and a `weights` vector gives one value per pair. `connections` are not supported for NIRS objects.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `sch::Union{String, Vector{String}, Regex}`: significant channels to highlight
-- `ch_labels::Bool=true`: plot channel labels
+- `slabels::Bool=true`: if `true`, plot sensor labels
 - `src_labels::Bool=false`: if `true`, plot source labels (for NIRS data)
 - `det_labels::Bool=false`: if `true`, plot detector labels (for NIRS data)
 - `opt_labels::Bool=false`: if `true`, plot optode type (S for source, D for detector) and number
@@ -550,7 +621,7 @@ function plot_locs(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
     sch::Union{String, Vector{String}, Regex} = "",
-    ch_labels::Bool = true,
+    slabels::Bool = true,
     src_labels::Bool = false,
     det_labels::Bool = false,
     opt_labels::Bool = false,
@@ -581,7 +652,7 @@ function plot_locs(
         return _plot_locs_nirs_obj(
             obj, ch;
             sch         = sch,
-            ch_labels   = ch_labels,
+            slabels   = slabels,
             src_labels  = src_labels,
             det_labels  = det_labels,
             opt_labels  = opt_labels,
@@ -620,7 +691,7 @@ function plot_locs(
             locs;
             ch             = ch,
             sch            = sch_resolved,
-            ch_labels      = ch_labels,
+            slabels      = slabels,
             head           = head,
             head_labels    = head_labels,
             grid           = grid,
@@ -653,7 +724,7 @@ function _plot_locs_nirs_obj(
     obj::NeuroAnalyzer.NEURO,
     ch::Vector{Int64};
     sch::Union{String, Vector{String}, Regex},
-    ch_labels::Bool,
+    slabels::Bool,
     src_labels::Bool,
     det_labels::Bool,
     opt_labels::Bool,
@@ -700,7 +771,7 @@ function _plot_locs_nirs_obj(
         det_names   = string.(rec[:det_labels]),
         short       = short,
         spairs      = spairs,
-        ch_mid      = ch_labels,
+        ch_mid      = slabels,
         weights     = weights isa Vector ? weights : nothing,
         schematic   = schematic,
         src_labels  = src_labels,

@@ -42,8 +42,8 @@ Plot a topographical map of signal values across channel locations.
 
     The spherical spline (`imethod = :sph`) extrapolates on the sphere and nearest neighbour interpolation (`:nn`) shows the values of the channels: only the clipping region of `extrapolate` is used.
 - `contours::Int64=0`: plot contours (if > 0) over topo plot, number specifies how many levels to plot
-- `electrodes::Bool=true`: if `true`, plot electrode locations over topography
-- `ch_labels::Bool=true`: if `true`, plot electrode labels over topography
+- `smarkers::Bool=true`: if `true`, plot sensor markers over topography
+- `slabels::Bool=true`: if `true`, plot sensor labels over topography
 - `ps::Symbol`: plot size:
     - `:l`: large (800×800 px)
     - `:m`: medium (300×300 px)
@@ -86,8 +86,8 @@ function plot_topo(
     mask::Bool = false,
     extrapolate::Symbol = :head,
     contours::Int64 = 0,
-    electrodes::Bool = true,
-    ch_labels::Bool = true,
+    smarkers::Bool = true,
+    slabels::Bool = true,
     ps::Symbol = :l,
     head::Bool = true,
     cart::Bool = false,
@@ -176,7 +176,7 @@ function plot_topo(
         cb_title    = ""
         lw          = 1
         sw          = 1
-        ch_labels   = false
+        slabels   = false
     end
 
     # extrapolation (extra points beyond the channels) and clipping region; the spherical
@@ -356,7 +356,7 @@ function plot_topo(
     hl_sw = max(1, sw / 2)
     highlight =
         !isnothing(sch) || (!isnothing(threshold) && threshold_method === :loc)
-    if electrodes
+    if smarkers
         if (isnothing(threshold) && isnothing(sch)) ||
            (!isnothing(threshold) && threshold_method === :reg)
             for idx = 1:ch_n
@@ -408,7 +408,7 @@ function plot_topo(
     end
 
     # bad channels (rows of locs, also if they are not interpolated): red ×
-    if electrodes && !isempty(bad)
+    if smarkers && !isempty(bad)
         for r in bad
             bx, by =
                 cart ? (locs.loc_x[r], locs.loc_y[r]) :
@@ -425,14 +425,14 @@ function plot_topo(
     end
 
     # labels below the electrode markers (offset in pixels, independent of the plot scale)
-    label_align = electrodes ? (:center, :top) : (:center, :center)
+    label_align = smarkers ? (:center, :top) : (:center, :center)
     # (below the largest marker drawn, so that highlighted electrodes do not cover the labels)
-    m_extent = electrodes && highlight ? hl_size / 2 + hl_sw : marker_size / 2
-    label_offset = electrodes ? (0, -(m_extent + 2)) : (0, 0)
+    m_extent = smarkers && highlight ? hl_size / 2 + hl_sw : marker_size / 2
+    label_offset = smarkers ? (0, -(m_extent + 2)) : (0, 0)
 
 
     # draw labels
-    if ch_labels
+    if slabels
         # bad channels that are not interpolated
         for r in setdiff(bad, ch)
             bx, by =
@@ -529,8 +529,8 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 - `mask::Union{Nothing, Bool}=nothing`: if `true`, the map is shown only near the channels (within 1.5 × the median distance between neighbouring channels); `nothing`: `true` for NIRS channels, whose optodes usually cover only a part of the head
 - `extrapolate::Symbol=:auto`: extrapolation of the map beyond the channels: `:local` (within the extended convex hull of the channels), `:head` (out to the head circle) or `:box` (to a large box beyond the head circle, shown within the head circle), see `plot_topo(s; locs)`; `:auto`: `:local` for MEG and NIRS channels, `:head` otherwise. MEG sensors are placed as in the helmet (polar radius: the angle from the vertex / 90°), so that the sensors below the equator of the head lie outside the head outline
 - `contours::Int64=0`: plot contours (if > 0) over topo plot, number specifies how many levels to plot
-- `electrodes::Bool=true`: if `true`, plot electrode locations over topography
-- `ch_labels::Bool=true`: if `true`, plot electrode labels over topography
+- `smarkers::Bool=true`: if `true`, plot sensor markers over topography
+- `slabels::Bool=true`: if `true`, plot sensor labels over topography
 - `ps::Symbol`: plot size:
     - `:l`: large (800×800 px)
     - `:m`: medium (300×300 px)
@@ -577,8 +577,8 @@ function plot_topo(
     mask::Union{Nothing, Bool} = nothing,
     extrapolate::Symbol = :auto,
     contours::Int64 = 0,
-    electrodes::Bool = true,
-    ch_labels::Bool = true,
+    smarkers::Bool = true,
+    slabels::Bool = true,
     ps::Symbol = :l,
     head::Bool = true,
     cart::Bool = false,
@@ -629,7 +629,7 @@ function plot_topo(
                 ch = ch, sch = sch, tpos = t, title = "default", cmap = cmap, mono = mono,
                 cb = cb && !shared, cb_title = cb_title, imethod = imethod, nmethod = nmethod,
                 crange = crange, mask = mask, extrapolate = extrapolate, contours = contours,
-                electrodes = electrodes, ch_labels = ch_labels, ps = ps, head = head,
+                smarkers = smarkers, slabels = slabels, ps = ps, head = head,
                 cart = cart, threshold = threshold, threshold_type = threshold_type,
                 threshold_method = threshold_method, exclude_bad_channels = exclude_bad_channels,
             ) for t in tpos
@@ -770,8 +770,8 @@ function plot_topo(
         mask             = mask,
         extrapolate      = extrapolate,
         contours         = contours,
-        electrodes       = electrodes,
-        ch_labels        = ch_labels,
+        smarkers       = smarkers,
+        slabels        = slabels,
         ps               = ps,
         head             = head,
         cart             = cart,
@@ -812,7 +812,7 @@ Create a topographical plot of Independent Component Analysis (ICA) components f
 - `crange::Union{Nothing, Tuple{Real, Real}}=nothing`: color range (in the units of the plotted, possibly normalized, values); `nothing`: the range of the values. A fixed range makes several maps comparable (e.g. frames of an animation)
 - `contours::Int64=0`: number of contour levels to plot
 - `cmap::Symbol=:bluesreds`: color map
-- `electrodes::Bools=true`: if `true`, plot electrode locations over topography
+- `smarkers::Bool=true`: if `true`, plot sensor markers over topography
 - `ps::Symbol`: plot size:
     - `:l`: large (800×800 px)
     - `:m`: medium (300×300 px)
@@ -834,7 +834,7 @@ function plot_icatopo(
     crange::Union{Nothing, Tuple{Real, Real}} = nothing,
     contours::Int64 = 0,
     cmap::Symbol = :bluesreds,
-    electrodes::Bool = true,
+    smarkers::Bool = true,
     ps::Symbol = :l,
     kwargs...,
 )::GLMakie.Figure
@@ -861,7 +861,7 @@ function plot_icatopo(
             crange     = crange,
             contours   = contours,
             cmap       = cmap,
-            electrodes = electrodes,
+            smarkers = smarkers,
             ps         = ps,
             cb         = true,
         )

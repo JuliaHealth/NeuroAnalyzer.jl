@@ -134,7 +134,7 @@ The meshes are the scalp and cortex of the ICBM152 template head (Brainstorm), o
 - `locs::DataFrame`: channel location data
 - `ch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=1:DataFrames.nrow(locs)`: channel indices to plot, default is all channels
 - `sch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=0`: significant channel indices to highlight
-- `ch_labels::Bool=true`: if `true`, plot channel labels
+- `slabels::Bool=true`: if `true`, plot sensor labels
 - `head_labels::Bool=true`: if `true`, plot head labels
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `cart::Bool=false`: if `true`, use Cartesian coordinates, otherwise use spherical coordinates
@@ -160,7 +160,7 @@ function plot_locs3d(
     locs::DataFrame;
     ch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = 1:DataFrames.nrow(locs),
     sch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = 0,
-    ch_labels::Bool = true,
+    slabels::Bool = true,
     head_labels::Bool = true,
     mono::Bool = false,
     cart::Bool = false,
@@ -318,7 +318,7 @@ function plot_locs3d(
     # labels of the selected channels are drawn separately
     ch = setdiff(ch, sch)
 
-    if ch_labels
+    if slabels
         # (collect of an integer gives a 0-dimensional array; sch = 0: none)
         ch_vec  = ch isa Integer ? [ch] : collect(ch)
         sch_vec = sch isa Integer ? (sch == 0 ? Int64[] : [sch]) : collect(sch)
@@ -369,7 +369,7 @@ Keyboard shortcuts: `HOME` (initial view), `r` (right), `l` (left), `f` (front),
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `sch::Union{String, Vector{String}, Regex}`: significant channels to highlight
-- `ch_labels::Bool=true`: if `true`, plot channel labels
+- `slabels::Bool=true`: if `true`, plot sensor labels
 - `head_labels::Bool=true`: if `true`, plot head labels
 - `cart::Bool=false`: if `true`, use Cartesian coordinates, otherwise use polar coordinates for XY plane and spherical coordinates for XZ and YZ planes
 - `cam::Tuple{Real, Real}=(20, 45)`: camera position as (XY plane angle, XZ plane angle) in degrees
@@ -391,7 +391,7 @@ function plot_locs3d(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
     sch::Union{String, Vector{String}, Regex} = "",
-    ch_labels::Bool = true,
+    slabels::Bool = true,
     head_labels::Bool = false,
     cart::Bool = false,
     mono::Bool = false,
@@ -438,7 +438,7 @@ function plot_locs3d(
         locs;
         ch          = ch,
         sch         = sch_resolved,
-        ch_labels   = ch_labels,
+        slabels   = slabels,
         head_labels = head_labels,
         mono        = mono,
         cart        = cart,

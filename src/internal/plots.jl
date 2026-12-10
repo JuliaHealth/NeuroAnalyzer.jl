@@ -537,7 +537,7 @@ function _ch_locs_inset!(
         ch = Vector{Int64}(loc_idx),
         ch_colors = colors,
         ps = :s,
-        ch_labels = false,
+        slabels = false,
         head_labels = false,
         grid = false,
         gui = false,

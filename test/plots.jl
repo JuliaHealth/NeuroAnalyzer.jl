@@ -36,6 +36,16 @@ p = plot_locs(
     gui = false,
 )
 @test p isa GLMakie.Figure
+@test plot_locs(e10; ch = "eeg", connections = rand(19, 19), threshold = 0.5, plane = :yz, slabels = false, gui = false) isa GLMakie.Figure
+# labels of the connections: separated (crossing lines with the same midpoint), the strongest
+# at its midpoint; no label for a line shorter than a marker
+lx = [-1.0, 1.0, -1.0, 1.0, 0.5]
+ly = [-1.0, 1.0, 1.0, -1.0, 0.5]
+lp = NeuroAnalyzer._connection_label_pos(lx, ly, [(1, 2), (3, 4), (2, 5)], [0.5, 0.9, 0.7], 14, 12, 0.003, nothing)
+@test lp[2] == (0.0, 0.0) && lp[1] != (0.0, 0.0)
+@test abs(lp[1][1] - lp[2][1]) > 0.06 || abs(lp[1][2] - lp[2][2]) > 0.03
+lp = NeuroAnalyzer._connection_label_pos([0.0, 0.01], [0.0, 0.0], [(1, 2)], [0.5], 14, 12, 0.003, ["A", "B"])
+@test all(isnan, lp[1])
 
 @info "Test: plot_erp()"
 e10_erp = average_epochs(e10)
@@ -901,7 +911,7 @@ p = plot_locs3d(e10.locs; landmarks = lm, gui = false)
 @test p isa GLMakie.Figure
 # head frame: locations and surface with the same transform
 l_h = locs_transform(import_locs(joinpath(testfiles_path, "mesh", "standard_1020.elc")), head_frame(import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))))
-p = plot_locs3d(l_h; frame = :head, mesh = surface_transform(sk, head_frame(lm)), mesh_alpha = 0.6, ch_labels = false, gui = false)
+p = plot_locs3d(l_h; frame = :head, mesh = surface_transform(sk, head_frame(lm)), mesh_alpha = 0.6, slabels = false, gui = false)
 @test p isa GLMakie.Figure
 p = plot_locs3d(l_h; frame = :head, mesh_type = :head, gui = false)
 @test p isa GLMakie.Figure
@@ -913,7 +923,7 @@ p = plot_locs3d(e_h; ch = "eeg", frame = :head, mesh_type = :head, gui = false)
 m_fif = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
 @test NeuroAnalyzer._locs_head_frame_t(m_fif) isa Matrix
 @test NeuroAnalyzer._locs_head_frame_t(locs_head_frame(m_fif)) isa String
-p = plot_locs3d(m_fif; ch = ["mag", "eeg"], sch = "eeg", frame = :head, mesh_type = :brain, ch_labels = false, gui = false)
+p = plot_locs3d(m_fif; ch = ["mag", "eeg"], sch = "eeg", frame = :head, mesh_type = :brain, slabels = false, gui = false)
 @test p isa GLMakie.Figure
 p = plot_locs3d(locs_head_frame(m_fif); ch = "mag", frame = :head, mesh_type = :head, gui = false)
 @test p isa GLMakie.Figure
@@ -927,7 +937,7 @@ p = plot_topo3d(e10; ch = "eeg", tpos = 1.0, gui = false)
 @test p isa GLMakie.Figure
 @test plot_topo3d(e10; ch = "eeg", seg = (1.0, 1.5), amethod = :median, head_labels = true, gui = false) isa GLMakie.Figure
 @test plot_topo3d(e10; ch = "eeg", data = rand(19), coverage = Inf, cb = false, gui = false) isa GLMakie.Figure
-@test plot_topo3d(e10; ch = "eeg", data = rand(19, 5), crange = (0, 1), electrodes = false, ch_labels = false, gui = false) isa GLMakie.Figure
+@test plot_topo3d(e10; ch = "eeg", data = rand(19, 5), crange = (0, 1), smarkers = false, slabels = false, gui = false) isa GLMakie.Figure
 # subject scalp with its landmarks; bad channel (marked, not interpolated)
 e_b = deepcopy(e10)
 e_b.header.recording[:bad_channel][get_channel(e_b; ch = "C3")] .= true
@@ -936,7 +946,7 @@ e_b.header.recording[:bad_channel][get_channel(e_b; ch = "C3")] .= true
 # head frame: real positions on the template or on the subject scalp
 @test plot_topo3d(e_h; ch = "eeg", tpos = 1.0, frame = :head, gui = false) isa GLMakie.Figure
 @test plot_topo3d(e_h; ch = "eeg", tpos = 1.0, frame = :head, mesh = surface_transform(sk, head_frame(lm)), gui = false) isa GLMakie.Figure
-@test plot_topo3d(m_fif; ch = "eeg", seg = (1.0, 1.1), frame = :head, ch_labels = false, gui = false) isa GLMakie.Figure
+@test plot_topo3d(m_fif; ch = "eeg", seg = (1.0, 1.1), frame = :head, slabels = false, gui = false) isa GLMakie.Figure
 # measure-level: the spline passes through the values at the electrodes
 @test plot_topo3d(collect(1.0:19.0); locs = e10.locs[1:19, :], gui = false) isa GLMakie.Figure
 u_t = NeuroAnalyzer._topo3d_unit([1.0 0 0; 0 2 0; 0 0 3; 1 1 1])
@@ -1421,7 +1431,7 @@ n0 = length(ax.scene.plots)
 NeuroAnalyzer._draw_connection!([0.0, 1.0], [0.0, 1.0], 1, 2, 0.5, 2.0, false, true)
 @test length(ax.scene.plots) > n0
 n0 = length(ax.scene.plots)
-NeuroAnalyzer._draw_connection_label!([0.0, 1.0], [0.0, 1.0], 1, 2, 0.5, 8, false)
+NeuroAnalyzer._draw_connection_label!((0.5, 0.5), 0.5, 8, false)
 @test length(ax.scene.plots) > n0
 
 @info "Test: plot_env()"
