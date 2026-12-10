@@ -275,13 +275,16 @@ function plot_locs3d(
     )
 
     # draw mesh
-    # (transparency: order-independent blending of a semi-transparent mesh, so that the
-    # channels inside it remain visible)
+    # (transparency: order-independent blending of a clearly semi-transparent mesh, so that
+    # the channels inside it remain visible; it is drawn after the other plots, so the
+    # anti-aliased edges of the labels blend with the background: white outlines. A nearly
+    # opaque mesh is drawn before the markers and labels, with plain alpha blending; the
+    # order of its own triangles does not show)
     isnothing(msh) || GLMakie.mesh!(
         msh,
         msh_faces;
         alpha = effective_alpha,
-        transparency = effective_alpha < 1,
+        transparency = effective_alpha < 0.9,
         color = :gray,
     )
 
@@ -290,25 +293,24 @@ function plot_locs3d(
 
     # markers of all channels (selected ones in color); color index = position in ch,
     # as in plot_locs()
+    # (spheres, radius in the units of the axes: flat markers have anti-aliased edges that
+    # blend with the background where a semi-transparent mesh is drawn behind them)
+    marker_r = 0.003 * marker_size
     sch_set = Set(sch)
     for (i, idx) in enumerate(ch)
         if idx in sch_set
-            GLMakie.scatter!(
-                loc_x[idx], loc_y[idx], loc_z[idx];
-                markersize  = marker_size,
-                color       = mono ? :gray : cmap[i],
-                colormap    = pal,
-                colorrange  = 1:ch_n,
-                strokewidth = 1,
-                strokecolor = :black,
+            GLMakie.meshscatter!(
+                [GLMakie.Point3f(loc_x[idx], loc_y[idx], loc_z[idx])];
+                markersize = marker_r,
+                color      = mono ? :gray : cmap[i],
+                colormap   = pal,
+                colorrange = 1:ch_n,
             )
         else
-            GLMakie.scatter!(
-                loc_x[idx], loc_y[idx], loc_z[idx];
-                markersize  = marker_size,
-                color       = :gray,
-                strokewidth = 1,
-                strokecolor = :black,
+            GLMakie.meshscatter!(
+                [GLMakie.Point3f(loc_x[idx], loc_y[idx], loc_z[idx])];
+                markersize = marker_r,
+                color      = :gray,
             )
         end
     end

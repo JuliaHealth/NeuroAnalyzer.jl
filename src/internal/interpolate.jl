@@ -19,6 +19,29 @@ function _xy2sph(x::AbstractVector{<:Real}, y::AbstractVector{<:Real})::Matrix{F
 end
 
 """
+    _sph_fit(xyz, s)
+
+Spherical spline (Perrin et al. 1989; `m = 4`, 50 Legendre terms, `λ = 1e-8`, so the spline passes through the data values) with a constant term, fitted to the values `s` at the unit vectors `xyz` (rows): `[G + λI 1; 1ᵀ 0] [c; c0] = [s; 0]`.
+
+# Arguments
+
+- `xyz::AbstractMatrix{<:Real}`: unit vectors of the data points (rows), shape (points, 3)
+- `s::AbstractVector{<:Real}`: values at the data points
+
+# Returns
+
+- `Function`: `itp(u)` evaluates the spline at the unit vectors `u` (rows, shape (points, 3)) and returns `Vector{Float64}`
+"""
+function _sph_fit(xyz::AbstractMatrix{<:Real}, s::AbstractVector{<:Real})::Function
+    xyz = Matrix{Float64}(xyz)
+    np = length(s)
+    A = [           (_sph_g(xyz, xyz; m = 4, n = 50) + 1e-8 * I(np)) ones(np);
+        ones(1, np) 0.0]
+    c = A \ [Vector{Float64}(s); 0.0]
+    return u -> [_sph_g(Matrix{Float64}(u), xyz; m = 4, n = 50) ones(size(u, 1))] * c
+end
+
+"""
     _interpolator(imethod, loc_x, loc_y, s; <keyword arguments>)
 
 Scattered-data interpolator of values `s` at points `(loc_x, loc_y)`.
@@ -64,11 +87,8 @@ function _interpolator(
                 throw(ArgumentError("loc_xyz must not contain points at the origin."))
             xyz ./= r
         end
-        np = length(s)
-        A = [           (_sph_g(xyz, xyz; m = 4, n = 50) + 1e-8 * I(np)) ones(np);
-            ones(1, np) 0.0]
-        c = A \ [Vector{Float64}(s); 0.0]
-        return (x, y) -> [_sph_g(_xy2sph(x, y), xyz; m = 4, n = 50) ones(length(x))] * c
+        itp_sph = _sph_fit(xyz, s)
+        return (x, y) -> itp_sph(_xy2sph(x, y))
     end
 
     if imethod in (:sib, :sib1, :lap, :far, :hiy, :tri)

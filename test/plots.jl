@@ -515,6 +515,17 @@ p = plot_surface(srf; values = :vec, component = 3, clim = (-50, 50), alpha = 0.
 @test_throws ArgumentError plot_surface(srf; values = :nope, gui = false)
 @test_throws ArgumentError plot_surface(srf; values = :vec, component = 4, gui = false)
 @test_throws ArgumentError plot_surface(srf; alpha = 2.0, gui = false)
+# NaN values (nan_color) and weights blended with nan_color
+srf.values[:nan] = copy(srf.values[:dist])
+srf.values[:nan][1:10] .= NaN
+@test plot_surface(srf; values = :nan, nan_color = :black, gui = false) isa GLMakie.Figure
+w_s = rand(size(srf.vertices, 1))
+@test plot_surface(srf; values = :nan, weights = w_s, gui = false) isa GLMakie.Figure
+@test_throws ArgumentError plot_surface(srf; weights = w_s, gui = false)
+@test_throws ArgumentError plot_surface(srf; values = :dist, weights = w_s[1:5], gui = false)
+@test_throws ArgumentError plot_surface(srf; values = :dist, weights = w_s .+ 1, gui = false)
+srf.values[:allnan] = fill(NaN, size(srf.vertices, 1), 1)
+@test_throws ArgumentError plot_surface(srf; values = :allnan, gui = false)
 # dipole: with the surface (frame of the surface: transform, or the same frame)
 srf_d = NeuroAnalyzer.SURFACE(srf.vertices, srf.faces; frame = :head)
 @test plot_surface(srf_d; dipole = dm, t = 0, alpha = 0.4, gui = false) isa GLMakie.Figure
@@ -910,6 +921,38 @@ p = plot_locs3d(locs_head_frame(m_fif); ch = "mag", frame = :head, mesh_type = :
 @test_throws ArgumentError plot_locs3d(l_h; frame = :head, unit = "km", gui = false)
 @test_throws ArgumentError plot_locs3d(e10; ch = "eeg", mesh = sk, gui = false)
 @test_throws ArgumentError plot_locs3d(e10; ch = "eeg", mesh = sk, landmarks = lm, mesh_type = :head, gui = false)
+
+@info "Test: plot_topo3d()"
+p = plot_topo3d(e10; ch = "eeg", tpos = 1.0, gui = false)
+@test p isa GLMakie.Figure
+@test plot_topo3d(e10; ch = "eeg", seg = (1.0, 1.5), amethod = :median, head_labels = true, gui = false) isa GLMakie.Figure
+@test plot_topo3d(e10; ch = "eeg", data = rand(19), coverage = Inf, cb = false, gui = false) isa GLMakie.Figure
+@test plot_topo3d(e10; ch = "eeg", data = rand(19, 5), crange = (0, 1), electrodes = false, ch_labels = false, gui = false) isa GLMakie.Figure
+# subject scalp with its landmarks; bad channel (marked, not interpolated)
+e_b = deepcopy(e10)
+e_b.header.recording[:bad_channel][get_channel(e_b; ch = "C3")] .= true
+@test plot_topo3d(e_b; ch = "eeg", tpos = 1.0, mesh = sk, landmarks = lm, exclude_bad_channels = true, gui = false) isa GLMakie.Figure
+@test plot_topo3d(e_b; ch = "eeg", tpos = 1.0, exclude_bad_channels = false, gui = false) isa GLMakie.Figure
+# head frame: real positions on the template or on the subject scalp
+@test plot_topo3d(e_h; ch = "eeg", tpos = 1.0, frame = :head, gui = false) isa GLMakie.Figure
+@test plot_topo3d(e_h; ch = "eeg", tpos = 1.0, frame = :head, mesh = surface_transform(sk, head_frame(lm)), gui = false) isa GLMakie.Figure
+@test plot_topo3d(m_fif; ch = "eeg", seg = (1.0, 1.1), frame = :head, ch_labels = false, gui = false) isa GLMakie.Figure
+# measure-level: the spline passes through the values at the electrodes
+@test plot_topo3d(collect(1.0:19.0); locs = e10.locs[1:19, :], gui = false) isa GLMakie.Figure
+u_t = NeuroAnalyzer._topo3d_unit([1.0 0 0; 0 2 0; 0 0 3; 1 1 1])
+@test u_t ≈ [1 0 0; 0 1 0; 0 0 1; 1 1 1] ./ [1, 1, 1, sqrt(3)]
+s_t = rand(4)
+@test NeuroAnalyzer._sph_fit(u_t, s_t)(u_t) ≈ s_t atol = 1e-4
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", gui = false)
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = 1.0, seg = (1, 2), gui = false)
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = -1.0, gui = false)
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", seg = (2, 1), gui = false)
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", data = rand(3), gui = false)
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = 1.0, coverage = 0, gui = false)
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = 1.0, landmarks = lm, gui = false)
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = 1.0, frame = :xyz, gui = false)
+@test_throws ArgumentError plot_topo3d(e10; ch = ["Fp1", "Fp2"], tpos = 1.0, gui = false)
+@test_throws ArgumentError plot_topo3d(rand(3); locs = e10.locs, ch = 1:4, gui = false)
 
 @info "Test: plot_polezero()"
 p = plot_polezero(rand(ComplexF64, 2), rand(ComplexF64, 2))

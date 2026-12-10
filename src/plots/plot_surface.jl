@@ -15,6 +15,8 @@ With `gui = true` the plot is shown in an interactive window: rotate (left mouse
 - `color::Symbol=:gray`: surface color (if `values = nothing`)
 - `cmap::Symbol=:viridis`: color map (if `values` is given)
 - `clim::Union{Nothing, Tuple{Real, Real}}=nothing`: color limits; `nothing`: minimum and maximum of the values
+- `nan_color::Symbol=:lightgray`: color of the vertices whose values are `NaN`
+- `weights::Union{Nothing, AbstractVector{<:Real}}=nothing`: per-vertex weights (0–1) of the colors of `values`, blended with `nan_color` (0: `nan_color`), e.g. the coverage of the electrodes in `plot_topo3d()`; `nothing`: no blending
 - `cb::Bool=true`: show colorbar (if `values` is given)
 - `cb_title::String=""`: colorbar title
 - `alpha::Float64=1.0`: opacity (0.0-1.0)
@@ -38,6 +40,8 @@ function plot_surface(
     color::Symbol = :gray,
     cmap::Symbol = :viridis,
     clim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    nan_color::Symbol = :lightgray,
+    weights::Union{Nothing, AbstractVector{<:Real}} = nothing,
     cb::Bool = true,
     cb_title::String = "",
     alpha::Float64 = 1.0,
@@ -56,6 +60,12 @@ function plot_surface(
         _dipole_points(dipole, t, srf.frame; trans = trans, landmarks = landmarks)
     isnothing(clim) || clim[1] < clim[2] ||
         throw(ArgumentError("clim[1] must be < clim[2]."))
+    if !isnothing(weights)
+        isnothing(values) && throw(ArgumentError("weights are used only with values."))
+        length(weights) == size(srf.vertices, 1) ||
+            throw(ArgumentError("weights must have $(size(srf.vertices, 1)) elements (one per vertex)."))
+        all(w -> 0 <= w <= 1, weights) || throw(ArgumentError("weights must be in [0, 1]."))
+    end
     vals = nothing
     if !isnothing(values)
         haskey(srf.values, values) || throw(
@@ -73,7 +83,10 @@ function plot_surface(
         else
             [LinearAlgebra.norm(r) for r in eachrow(x)]
         end
-        isnothing(clim) && (clim = extrema(vals))
+        # (NaN: vertices without a value, drawn in nan_color)
+        fv = Base.filter(isfinite, vals)
+        isempty(fv) && throw(ArgumentError("values :$values has no finite values."))
+        isnothing(clim) && (clim = extrema(fv))
         clim[1] < clim[2] || (clim = (clim[1], clim[1] + 1))
     end
 
@@ -103,6 +116,29 @@ function plot_surface(
         rc = [GLMakie.RGBAf(r / 255, g / 255, b / 255, alpha) for (r, g, b) in zip(regions.r, regions.g, regions.b)]
         vc = [1 <= l <= length(rc) ? rc[Int(l)] : GLMakie.RGBAf(0.6, 0.6, 0.6, alpha) for l in vals]
         GLMakie.mesh!(ax, srf.vertices, srf.faces; color = vc, transparency = alpha < 1)
+    elseif !isnothing(weights)
+        # colors of the values blended with nan_color by the weights
+        cg = GLMakie.cgrad(cmap)
+        nc = GLMakie.to_color(nan_color)
+        vc = map(vals, weights) do v, w
+            isfinite(v) || return GLMakie.RGBAf(nc.r, nc.g, nc.b, alpha)
+            c = cg[clamp((v - clim[1]) / (clim[2] - clim[1]), 0, 1)]
+            GLMakie.RGBAf(
+                w * c.r + (1 - w) * nc.r,
+                w * c.g + (1 - w) * nc.g,
+                w * c.b + (1 - w) * nc.b,
+                alpha,
+            )
+        end
+        GLMakie.mesh!(ax, srf.vertices, srf.faces; color = vc, transparency = alpha < 1)
+        cb && _colorbar!(
+            fig[1, 2];
+            ax = ax,
+            colormap = cmap,
+            limits = clim,
+            label = cb_title,
+            labelsize = 16,
+        )
     else
         m = GLMakie.mesh!(
             ax,
@@ -111,6 +147,7 @@ function plot_surface(
             color = vals,
             colormap = cmap,
             colorrange = clim,
+            nan_color = nan_color,
             alpha = alpha,
             transparency = alpha < 1,
         )
