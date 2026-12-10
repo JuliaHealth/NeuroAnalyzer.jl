@@ -621,7 +621,86 @@ function reference_m!(
 end
 
 # ------------------------------------------------------------------------------
-# internal helper: shared nearest-neighbor Laplacian core
+# internal helper: Laplacian neighbours
+# small: the nn nearest electrodes
+# large: for each of the nn nearest electrodes j, the electrode closest to the
+# point twice as far in the same direction (p_i + 2(p_j - p_i), on the sphere
+# projected back onto it); it must lie farther than j and within 45° of the
+# direction of j; directions without such an electrode are skipped
+# ------------------------------------------------------------------------------
+function _laplacian_neighbours(
+    locs::DataFrame;
+    nn::Int64,
+    large::Bool,
+    spherical::Bool,
+    lbl::Vector{String},
+)::Tuple{Matrix{Float64}, Vector{Vector{Int64}}}
+    ch_n = DataFrames.nrow(locs)
+    if spherical
+        d = _locs_gc_dist(locs)
+        p = hcat(
+            Float64.(locs[!, :loc_x]),
+            Float64.(locs[!, :loc_y]),
+            Float64.(locs[!, :loc_z]),
+        )
+        p ./= sqrt.(sum(abs2, p; dims = 2))
+    else
+        x, y = _locs_polar_xy(locs)
+        p = hcat(x, y)
+        d = [hypot(x[i] - x[j], y[i] - y[j]) for i = 1:ch_n, j = 1:ch_n]
+    end
+    # eliminate auto-referencing (and co-located electrodes)
+    for i = 1:ch_n
+        d[i, i] = Inf
+    end
+    d[d .== 0] .= Inf
+
+    nn_idx = Vector{Vector{Int64}}(undef, ch_n)
+    for i = 1:ch_n
+        nb = sortperm(d[i, :])[1:nn]
+        any(isinf, d[i, nb]) && throw(
+            ArgumentError(
+                "Channel $(lbl[i]) has fewer than $nn neighbours at distinct locations.",
+            ),
+        )
+        nn_idx[i] = nb
+    end
+    large || return d, nn_idx
+
+    # direction from i to k (in the tangent plane at i for the sphere)
+    function _dir(i::Int64, k::Int64)::Vector{Float64}
+        v = p[k, :] .- p[i, :]
+        spherical && (v .-= dot(v, p[i, :]) .* p[i, :])
+        return v ./ norm(v)
+    end
+    lnn_idx = Vector{Vector{Int64}}(undef, ch_n)
+    for i = 1:ch_n
+        sel = Int64[]
+        for j in nn_idx[i]
+            q = p[i, :] .+ 2 .* (p[j, :] .- p[i, :])
+            spherical && (q ./= norm(q))
+            vj = _dir(i, j)
+            best = 0
+            best_d = Inf
+            for k = 1:ch_n
+                (k == i || k in nn_idx[i] || !isfinite(d[i, k]) || d[i, k] <= d[i, j]) &&
+                    continue
+                dot(_dir(i, k), vj) < cosd(45) && continue
+                dk = norm(p[k, :] .- q)
+                dk < best_d && ((best, best_d) = (k, dk))
+            end
+            best > 0 && !(best in sel) && push!(sel, best)
+        end
+        isempty(sel) && throw(
+            ArgumentError("Channel $(lbl[i]) has no large Laplacian neighbours."),
+        )
+        lnn_idx[i] = sel
+    end
+    return d, lnn_idx
+end
+
+# ------------------------------------------------------------------------------
+# internal helper: shared Laplacian core
 # used by both reference_plap and reference_slap
 # ------------------------------------------------------------------------------
 function _laplacian_reference(
@@ -630,6 +709,7 @@ function _laplacian_reference(
     weighted::Bool,
     med::Bool,
     spherical::Bool,
+    large::Bool = false,
 )::Tuple{Vector{Int64}, Array{Float64, 3}}
     # validate
     _check_chtype(obj, "eeg")
@@ -642,29 +722,13 @@ function _laplacian_reference(
 
     # locations in channel order
     locs = _locs_ch_order(obj, ch)
-    d = if spherical
-        _locs_gc_dist(locs)
-    else
-        x, y = _locs_polar_xy(locs)
-        [hypot(x[i] - x[j], y[i] - y[j]) for i = 1:ch_n, j = 1:ch_n]
-    end
-    # eliminate auto-referencing (and co-located electrodes)
-    for i = 1:ch_n
-        d[i, i] = Inf
-    end
-    d[d .== 0] .= Inf
-
-    lbl = labels(obj)[ch]
-    nn_idx = Vector{Vector{Int64}}(undef, ch_n)
-    for i = 1:ch_n
-        nb = sortperm(d[i, :])[1:nn]
-        any(isinf, d[i, nb]) && throw(
-            ArgumentError(
-                "Channel $(lbl[i]) has fewer than $nn neighbours at distinct locations.",
-            ),
-        )
-        nn_idx[i] = nb
-    end
+    d, nn_idx = _laplacian_neighbours(
+        locs;
+        nn = nn,
+        large = large,
+        spherical = spherical,
+        lbl = labels(obj)[ch],
+    )
     W = weighted ? [1 ./ d[i, nn_idx[i]] for i = 1:ch_n] : Vector{Vector{Float64}}()
 
     s_ref = similar(obj.data, ch_n, size(obj.data, 2), ep_n)
@@ -687,11 +751,15 @@ function _laplacian_reference(
 end
 
 # label suffix / header name for Laplacian references, e.g. "-wplapmed",
-# "weighted planar Laplacian (median, 4)"
-_lap_suffix(kind::String, weighted::Bool, med::Bool)::String =
-    "-" * (weighted ? "w" : "") * kind * (med ? "med" : "")
-_lap_name(kind::String, nn::Int64, weighted::Bool, med::Bool)::String =
-    (weighted ? "weighted " : "") * "$kind Laplacian (" * (med ? "median, " : "") * "$nn)"
+# "weighted planar Laplacian (median, 4)", "-lslap", "large spherical Laplacian (4)"
+_lap_suffix(kind::String, weighted::Bool, med::Bool, large::Bool = false)::String =
+    "-" * (weighted ? "w" : "") * (large ? "l" : "") * kind * (med ? "med" : "")
+_lap_name(kind::String, nn::Int64, weighted::Bool, med::Bool, large::Bool = false)::String =
+    (weighted ? "weighted " : "") *
+    (large ? "large " : "") *
+    "$kind Laplacian (" *
+    (med ? "median, " : "") *
+    "$nn)"
 
 """
     reference_plap(obj; <keyword arguments>)
@@ -702,6 +770,7 @@ Re-reference EEG channels using the planar Laplacian. Neighbours and distances a
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must have channel locations (polar coordinates); must be of type `"eeg"`
 - `nn::Int64=4`: number of nearest-neighbour electrodes; must satisfy `1 ≤ nn ≤ nch-1`
+- `large::Bool=false`: if `true`, use the large Laplacian: the next-nearest electrodes, about twice as far in the directions of the `nn` nearest neighbours (e.g. F3, Cz, T7 and P3 for C3 in a 10-10 montage); edge electrodes may have fewer than `nn` of them
 - `weighted::Bool=false`: weight neighbours by inverse distance (`Σ wᵢxᵢ / Σ wᵢ`, `wᵢ = 1/dᵢ`)
 - `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`)
 
@@ -712,11 +781,12 @@ Re-reference EEG channels using the planar Laplacian. Neighbours and distances a
 function reference_plap(
     obj::NeuroAnalyzer.NEURO;
     nn::Int64 = 4,
+    large::Bool = false,
     weighted::Bool = false,
     med::Bool = false,
 )::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
-    reference_plap!(obj_new; nn = nn, weighted = weighted, med = med)
+    reference_plap!(obj_new; nn = nn, large = large, weighted = weighted, med = med)
 
     return obj_new
 end
@@ -730,6 +800,7 @@ Re-reference EEG channels using the planar Laplacian in-place. Only EEG-type cha
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must have channel locations; must be of type `"eeg"`; modified in-place
 - `nn::Int64=4`: number of nearest-neighbour electrodes; must satisfy `1 ≤ nn ≤ nch-1`
+- `large::Bool=false`: if `true`, use the large Laplacian: the next-nearest electrodes, about twice as far in the directions of the `nn` nearest neighbours (e.g. F3, Cz, T7 and P3 for C3 in a 10-10 montage); edge electrodes may have fewer than `nn` of them
 - `weighted::Bool=false`: weight neighbours by inverse distance
 - `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`)
 
@@ -740,6 +811,7 @@ Re-reference EEG channels using the planar Laplacian in-place. Only EEG-type cha
 function reference_plap!(
     obj::NeuroAnalyzer.NEURO;
     nn::Int64 = 4,
+    large::Bool = false,
     weighted::Bool = false,
     med::Bool = false,
 )::Nothing
@@ -747,15 +819,16 @@ function reference_plap!(
         _laplacian_reference(
             obj;
             nn = nn,
+            large = large,
             weighted = weighted,
             med = med,
             spherical = false,
         )
 
     obj.data[ch, :, :] = s_ref
-    _append_label_suffix!(obj, obj, ch, _lap_suffix("plap", weighted, med))
-    obj.header.recording[:reference] = _lap_name("planar", nn, weighted, med)
-    _history!(obj, "reference_plap", (; nn, weighted, med))
+    _append_label_suffix!(obj, obj, ch, _lap_suffix("plap", weighted, med, large))
+    obj.header.recording[:reference] = _lap_name("planar", nn, weighted, med, large)
+    _history!(obj, "reference_plap", (; nn, large, weighted, med))
 
     return nothing
 end
@@ -769,6 +842,7 @@ Re-reference EEG channels using the spherical Laplacian. Neighbours and distance
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must have channel locations (Cartesian coordinates); must be of type `"eeg"`
 - `nn::Int64=4`: number of nearest-neighbour electrodes; must satisfy `1 ≤ nn ≤ nch-1`
+- `large::Bool=false`: if `true`, use the large Laplacian: the next-nearest electrodes, about twice as far in the directions of the `nn` nearest neighbours (e.g. F3, Cz, T7 and P3 for C3 in a 10-10 montage); edge electrodes may have fewer than `nn` of them
 - `weighted::Bool=false`: weight neighbours by inverse distance (`Σ wᵢxᵢ / Σ wᵢ`, `wᵢ = 1/dᵢ`)
 - `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`)
 
@@ -779,11 +853,12 @@ Re-reference EEG channels using the spherical Laplacian. Neighbours and distance
 function reference_slap(
     obj::NeuroAnalyzer.NEURO;
     nn::Int64 = 4,
+    large::Bool = false,
     weighted::Bool = false,
     med::Bool = false,
 )::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
-    reference_slap!(obj_new; nn = nn, weighted = weighted, med = med)
+    reference_slap!(obj_new; nn = nn, large = large, weighted = weighted, med = med)
 
     return obj_new
 end
@@ -797,6 +872,7 @@ Re-reference EEG channels using the spherical Laplacian in-place. Only EEG-type 
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must have channel locations; must be of type `"eeg"`; modified in-place
 - `nn::Int64=4`: number of nearest-neighbour electrodes; must satisfy `1 ≤ nn ≤ nch-1`
+- `large::Bool=false`: if `true`, use the large Laplacian: the next-nearest electrodes, about twice as far in the directions of the `nn` nearest neighbours (e.g. F3, Cz, T7 and P3 for C3 in a 10-10 montage); edge electrodes may have fewer than `nn` of them
 - `weighted::Bool=false`: weight neighbours by inverse distance
 - `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`)
 
@@ -807,16 +883,24 @@ Re-reference EEG channels using the spherical Laplacian in-place. Only EEG-type 
 function reference_slap!(
     obj::NeuroAnalyzer.NEURO;
     nn::Int64 = 4,
+    large::Bool = false,
     weighted::Bool = false,
     med::Bool = false,
 )::Nothing
     ch, s_ref =
-        _laplacian_reference(obj; nn = nn, weighted = weighted, med = med, spherical = true)
+        _laplacian_reference(
+            obj;
+            nn = nn,
+            large = large,
+            weighted = weighted,
+            med = med,
+            spherical = true,
+        )
 
     obj.data[ch, :, :] = s_ref
-    _append_label_suffix!(obj, obj, ch, _lap_suffix("slap", weighted, med))
-    obj.header.recording[:reference] = _lap_name("spherical", nn, weighted, med)
-    _history!(obj, "reference_slap", (; nn, weighted, med))
+    _append_label_suffix!(obj, obj, ch, _lap_suffix("slap", weighted, med, large))
+    obj.header.recording[:reference] = _lap_name("spherical", nn, weighted, med, large)
+    _history!(obj, "reference_slap", (; nn, large, weighted, med))
 
     return nothing
 end

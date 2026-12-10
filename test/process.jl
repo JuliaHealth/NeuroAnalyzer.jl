@@ -972,6 +972,27 @@ for f in (reference_plap, reference_slap)
     @test any(v -> isapprox(v, -1 / 3), out[2:end])
 end
 @test_throws ArgumentError reference_slap(e10; nn = length(ch_eeg))
+# large Laplacian: next-nearest electrodes in the directions of the nearest ones
+locs81 = import_locs(joinpath(NeuroAnalyzer._PATH, "locs", "standard-10-20-cap81.locs"))
+lbl81 = String.(locs81.label)
+c3 = findfirst(==("C3"), lbl81)
+for sph in (false, true)
+    local _, nb = NeuroAnalyzer._laplacian_neighbours(locs81; nn = 4, large = false, spherical = sph, lbl = lbl81)
+    @test sort(lbl81[nb[c3]]) == sort(["C5", "C1", "FC3", "CP3"])
+    _, nb = NeuroAnalyzer._laplacian_neighbours(locs81; nn = 4, large = true, spherical = sph, lbl = lbl81)
+    @test sort(lbl81[nb[c3]]) == sort(["T7", "Cz", "F3", "P3"])
+    @test all(i -> !(i in nb[i]) && allunique(nb[i]) && 1 <= length(nb[i]) <= 4, eachindex(nb))
+end
+for f in (reference_plap, reference_slap)
+    local e10_l = f(e10; large = true)
+    @test size(e10_l) == size(e10)
+    @test occursin("large", e10_l.header.recording[:reference])
+    @test endswith(labels(e10_l)[ch_eeg[1]], "lplap") || endswith(labels(e10_l)[ch_eeg[1]], "lslap")
+    # constant signal → 0
+    e10_sim.data[ch_eeg, :, :] .= 5.0
+    @test all(isapprox.(f(e10_sim; large = true).data[ch_eeg, :, :], 0; atol = 1e-10))
+    @test f(e10; large = true).data != f(e10).data
+end
 
 @info "Test: reference_rest()"
 # shell factors: equal conductivities → homogeneous sphere
