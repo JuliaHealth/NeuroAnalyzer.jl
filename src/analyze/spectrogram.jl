@@ -824,6 +824,7 @@ Named tuple:
 - `m::Matrix{Float64}`: magnitudes, shape (frequencies, time points)
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
+- `coi::Vector{Float64}`: cone of influence in seconds for each frequency: values closer than `coi` to the beginning or the end of the signal are affected by edge effects (see `cwtcoi()`, `coi_mask()`)
 """
 function cwtspectrogram(
     s::AbstractVector;
@@ -833,22 +834,35 @@ function cwtspectrogram(
     m::Matrix{Float64},
     f::Vector{Float64},
     t::Vector{Float64},
+    coi::Vector{Float64},
 } where {T <: CWT}
     # validate
     fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
 
-    m = abs.(ContinuousWavelets.cwt(s, wt)')
+    # wavelet filter bank, used for the transform, the frequencies and the COI
+    _log_off()
+    daughters = try
+        first(computeWavelets(length(s), wt))
+    finally
+        _log_on()
+    end
+    m = abs.(ContinuousWavelets.cwt(s, wt, daughters)')
 
-    # frequencies
-    f = _cwtfrq(s; fs = fs, wt = wt)
+    # frequencies; the lowest scale returns a non-physical frequency: DC (0 Hz)
+    f = round.(getMeanFreq(daughters, fs); digits = 2)
+    f[1] = 0.0
+
+    # cone of influence
+    coi = _cwtcoi(daughters; fs = fs, n = length(s))
 
     # sort frequencies in ascending order
     f_idx = sortperm(f)
     f = f[f_idx]
     m = m[f_idx, :]
+    coi = coi[f_idx]
 
     t = collect(0:(size(m, 2) - 1)) ./ fs
-    return (; m, f, t)
+    return (; m, f, t, coi)
 end
 
 """
@@ -869,6 +883,7 @@ Named tuple:
 - `m::Array{Float64, 3}`: magnitudes, shape (frequencies, time points, channels)
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
+- `coi::Vector{Float64}`: cone of influence in seconds for each frequency: values closer than `coi` to the beginning or the end of the signal are affected by edge effects (see `cwtcoi()`, `coi_mask()`)
 """
 function cwtspectrogram(
     s::AbstractMatrix;
@@ -878,11 +893,13 @@ function cwtspectrogram(
     m::Array{Float64, 3},
     f::Vector{Float64},
     t::Vector{Float64},
+    coi::Vector{Float64},
 } where {T <: CWT}
     # dry run to determine output dimensions
     cwt_data = cwtspectrogram(@view(s[1, :]); fs = fs, wt = wt)
     f = cwt_data.f
     t = cwt_data.t
+    coi = cwt_data.coi
 
     # pre-allocate output
     m = zeros(length(f), length(t), size(s, 1))
@@ -890,7 +907,7 @@ function cwtspectrogram(
         m[:, :, ch_idx] = cwtspectrogram(@view(s[ch_idx, :]), fs = fs, wt = wt).m
     end
 
-    return (; m, f, t)
+    return (; m, f, t, coi)
 end
 
 """

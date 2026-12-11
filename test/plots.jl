@@ -291,6 +291,16 @@ p = plot_spectrogram(
     gui = false,
 )
 @test p isa GLMakie.Figure
+p = plot_spectrogram(e10; ep = 1, ch = "Fp1", method = :cwt, coi = false, gui = false)
+@test p isa GLMakie.Figure
+# cone of influence: shaded on linear and log frequency axes
+cw = cwtspectrogram(e10.data[1, :, 1]; fs = sr(e10))
+for frq in (:lin, :log)
+    local p
+    p = plot_spectrogram(cw.t, cw.f, cw.m; frq = frq, coi = cw.coi)
+    @test p isa GLMakie.Figure
+end
+@test_throws ArgumentError plot_spectrogram(cw.t, cw.f, cw.m; coi = cw.coi[2:end])
 p = plot_spectrogram(e10; db = true, ep = 1, ch = "Fp1", method = :hht, gui = false)
 @test p isa GLMakie.Figure
 p = plot_spectrogram(e10; db = true, ep = 1, ch = ["Fp1", "Fp2"], gui = false)

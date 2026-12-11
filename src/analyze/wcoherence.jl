@@ -26,6 +26,7 @@ Named tuple:
 - `g::Matrix{Float64}`: Gaussian frequency responses, shape (frequencies, padded length)
 - `den::Matrix{Float64}`: edge weights of the time smoothing, shape (frequencies, samples)
 - `ss_rng::Vector{UnitRange{Int64}}`: frequency range of the scale smoothing of each frequency
+- `coi::Vector{Float64}`: cone of influence in seconds for each frequency
 """
 function _wcoh_setup(
     s::AbstractVector;
@@ -70,7 +71,10 @@ function _wcoh_setup(
         findfirst(>=(l - ss / 2 - 1e-12), lf):findlast(<=(l + ss / 2 + 1e-12), lf) for l in lf
     ]
 
-    return (; f, f_idx, daughters, g, den, ss_rng)
+    # cone of influence of the wavelets
+    coi = _cwtcoi(daughters; fs = fs, n = n)[f_idx]
+
+    return (; f, f_idx, daughters, g, den, ss_rng, coi)
 end
 
 """
@@ -185,6 +189,7 @@ Named tuple:
 - `msc::Matrix{Float64}`: wavelet magnitude-squared coherence
 - `f::Vector{Float64}`: frequencies in Hz
 - `t::Vector{Float64}`: time points in seconds
+- `coi::Vector{Float64}`: cone of influence in seconds for each frequency: values closer than `coi` to the beginning or the end of the signal are affected by edge effects (see `coi_mask()`)
 """
 function _wcoherence(
     s1::AbstractVector,
@@ -200,6 +205,7 @@ function _wcoherence(
     msc::Matrix{Float64},
     f::Vector{Float64},
     t::Vector{Float64},
+    coi::Vector{Float64},
 } where {T <: CWT}
     # validate
     fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
@@ -216,8 +222,9 @@ function _wcoherence(
     imcoh = imag.(coh)
     msc = abs2.(coh)
     t = collect(0:(length(s1) - 1)) ./ fs
+    coi = p.coi
 
-    return (; coh, imcoh, msc, f, t)
+    return (; coh, imcoh, msc, f, t, coi)
 end
 
 """
@@ -253,6 +260,7 @@ Named tuple:
 - `msc::Array{Float64, 3}`: wavelet magnitude-squared coherence
 - `f::Vector{Float64}`: frequencies in Hz
 - `t::Vector{Float64}`: time points in seconds
+- `coi::Vector{Float64}`: cone of influence in seconds for each frequency: values closer than `coi` to the beginning or the end of the signal are affected by edge effects (see `coi_mask()`)
 """
 function _wcoherence(
     s1::AbstractArray,
@@ -269,6 +277,7 @@ function _wcoherence(
     msc::Array{Float64, 3},
     f::Vector{Float64},
     t::Vector{Float64},
+    coi::Vector{Float64},
 } where {T <: CWT}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s1)
@@ -318,8 +327,9 @@ function _wcoherence(
 
     imcoh = imag.(coh)
     msc = abs2.(coh)
+    coi = p.coi
 
-    return (; coh, imcoh, msc, f, t)
+    return (; coh, imcoh, msc, f, t, coi)
 end
 
 """
@@ -335,7 +345,7 @@ The scale-normalized wavelet cross-spectrum and auto-spectra of each epoch are (
 
 With `smooth = false` coherence is calculated across epochs only (time-locked, e.g. event-related coherence), which requires > 1 epoch. For continuous (single-epoch) signals smoothing is required.
 
-Values near the edges of each epoch (within about one wavelet length, the cone of influence) are affected by edge effects.
+Values near the edges of each epoch, within the cone of influence (`coi`: the e-folding time of the wavelet power, longer for lower frequencies), are affected by edge effects; `coi_mask()` marks them.
 
 # Arguments
 
@@ -361,6 +371,7 @@ Named tuple:
 - `msc::Array{Float64, 3}`: wavelet magnitude-squared coherence
 - `f::Vector{Float64}`: frequencies in Hz
 - `t::Vector{Float64}`: time points in seconds (within the epoch)
+- `coi::Vector{Float64}`: cone of influence in seconds for each frequency: values closer than `coi` to the beginning or the end of the epoch are affected by edge effects (see `coi_mask()`)
 """
 function wcoherence(
     obj1::NeuroAnalyzer.NEURO,
@@ -381,6 +392,7 @@ function wcoherence(
     msc::Array{Float64, 3},
     f::Vector{Float64},
     t::Vector{Float64},
+    coi::Vector{Float64},
 } where {T <: CWT}
     ep1 = vcat(_ep(obj1, ep1))
     ep2 = vcat(_ep(obj2, ep2))

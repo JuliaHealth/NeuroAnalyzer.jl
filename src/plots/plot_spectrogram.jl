@@ -36,6 +36,7 @@ Plot a single-channel spectrogram (time vs. frequency).
     - `:l`: values < threshold
     - `:in`: values in the threshold range (inclusive)
     - `:bin`: values in the threshold range (exclusive)
+- `coi::Union{Nothing, Vector{Float64}}=nothing`: cone of influence in seconds for each frequency (e.g. `coi` returned by `cwtspectrogram()` or `wcoherence()`); if given, the values affected by edge effects are shaded
 
 # Returns
 
@@ -60,6 +61,7 @@ function plot_spectrogram(
     cb_title::String = "",
     threshold::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     threshold_type::Symbol = :neq,
+    coi::Union{Nothing, Vector{Float64}} = nothing,
 )::GLMakie.Figure
     # validate
     size(sp, 2) == length(st) || throw(
@@ -91,6 +93,7 @@ function plot_spectrogram(
         cb_title = cb_title,
         threshold = threshold,
         threshold_type = threshold_type,
+        coi = coi,
         wtitle = "plot_spectrogram()",
     )
 end
@@ -378,6 +381,7 @@ Plot a spectrogram or scalogram using various time-frequency analysis methods.
 - `gw::Real=10`: Gaussian width in Hz
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
+- `coi::Bool=true`: if `true`, shade the cone of influence of the CWT scaleogram (values affected by edge effects; used by `:cwt` with one channel)
 - `frq::Symbol=:lin`: frequency scaling (`:lin` for linear, `:log` for logarithmic)
 - `flim::Tuple{Real, Real}=(0, sr(obj) / 2)`: y-axis frequency limits (min, max) in Hz
 - `xlabel::String="default"`: x-axis label
@@ -426,6 +430,7 @@ function plot_spectrogram(
     w::Bool = true,
     gw::Real = 10,
     wt::T = wavelet(Morlet(2π); β = 2),
+    coi::Bool = true,
     frq::Symbol = :lin,
     flim::Tuple{Real, Real} = (0, sr(obj) / 2),
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
@@ -484,6 +489,9 @@ function plot_spectrogram(
     # factor out the repeated ep suffix pattern
     ep_suffix = ep != 0 ? "\n[epoch: $ep]" : ""
 
+    # cone of influence (CWT scaleogram)
+    sc = nothing
+
     # calculate spectrogram
     if length(ch) == 1 || type === :topo
         if method === :stft
@@ -518,6 +526,7 @@ function plot_spectrogram(
         elseif method === :cwt
             spec_data = NeuroAnalyzer.cwtspectrogram(signal; fs = fs, wt = wt)
             sp, sf, st = spec_data.m, spec_data.f, spec_data.t
+            coi && (sc = spec_data.coi)
             sf[1] > flim[1] && (flim = (sf[1], flim[2]))
             sf[end] < flim[2] && (flim = (flim[1], sf[end]))
             title == "default" && (title = "CWT Scaleogram$ep_suffix")
@@ -576,6 +585,7 @@ function plot_spectrogram(
     f1 = vsearch(flim[1], sf)
     f2 = vsearch(flim[2], sf)
     sf = sf[f1:f2]
+    isnothing(sc) || (sc = sc[f1:f2])
     # nearest frequencies may lie inside flim (e.g. the non-uniform :cwt frequency grid)
     flim = (max(flim[1], sf[1]), min(flim[2], sf[end]))
 
@@ -615,6 +625,7 @@ function plot_spectrogram(
             cb_title = cb_title,
             threshold = threshold,
             threshold_type = threshold_type,
+            coi = sc,
         )
 
     elseif length(ch) > 1 && type === :normal

@@ -416,6 +416,8 @@ wc = wcoherence(e10, e10; ch1 = ["Fp1", "O1"], ch2 = ["Fp2", "O2"], ep1 = 1:2, e
 @test size(wc.imcoh) == size(wc.coh)
 @test size(wc.msc) == size(wc.coh)
 @test length(wc.t) == 2560
+c = cwtcoi(e10)
+@test wc.coi ≈ c[sortperm(cwtfrq(e10))][2:end]
 wc = NeuroAnalyzer._wcoherence(s1, s1; fs = 200)
 @test all(isapprox.(wc.msc, 1; atol = 1e-8))
 @test_throws ArgumentError wcoherence(e10, e10; ch1 = "O1", ch2 = "O2", ep1 = 1:2, ep2 = 1:3)
@@ -1967,6 +1969,10 @@ r = ghpsd(s2; fs = fs)
 cw = cwtspectrogram(s2; fs = fs)
 @test abs(cw.f[argmax(vec(sum(cw.m; dims = 2)))] - 10) < 1
 @test size(cw.m) == (length(cw.f), 1024) && issorted(cw.f)
+@test length(cw.coi) == length(cw.f)
+@test issorted(cw.coi[2:end]; rev = true)
+cw2 = cwtspectrogram(hcat(s2, s2)'; fs = fs)
+@test cw2.coi == cw.coi && size(cw2.m) == (length(cw.f), 1024, 2)
 @test NeuroAnalyzer._pow2db_finite([0.0, 1.0, 10.0]) == [0.0, 0.0, 10.0]
 @test NeuroAnalyzer._pow2db_finite([0.0, 0.0]) == [-Inf, -Inf]
 

@@ -9,6 +9,7 @@
 # - `_group_lines!()`: grand averages of groups over x (mean and band), into an axis
 # - `_tfmap_axis()`, `_tfmap!()`, `_mask_contour!()`: a map and its significant regions, into
 #   an axis (several maps in one figure)
+# - `_coi_shade!()`: cone of influence of a wavelet map (regions affected by edge effects)
 # - `_polar_axis()`, `_polar_rays!()`: phases as unit vectors (or vectors of given lengths)
 # - `_polar_profile!()`: closed profile of values over phases (e.g. amplitude over phase bins)
 # - `_phase_axis()`, `_phase_bars!()`: values over phase bins as bars (phase in degrees)
@@ -335,6 +336,7 @@ Map of values over `x` (e.g. time) and `y` (e.g. frequency), with a color bar.
 - `cb_title::String=""`: color bar title
 - `threshold::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: draw only the values meeting the threshold (see `plot_spectrogram()`)
 - `threshold_type::Symbol=:neq`: rule for thresholding
+- `coi::Union{Nothing, AbstractVector}=nothing`: cone of influence for each `y` value (in the units of `x`); if given, the regions closer than `coi` to the beginning or the end of the x axis are shaded
 - `wtitle::String="plot()"`: window title
 
 # Returns
@@ -359,9 +361,13 @@ function _plot_tfmap(
     cb_title::String = "",
     threshold::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     threshold_type::Symbol = :neq,
+    coi::Union{Nothing, AbstractVector} = nothing,
     wtitle::String = "plot()",
 )::GLMakie.Figure
     # validate
+    isnothing(coi) || length(coi) == length(y) || throw(
+        ArgumentError("Length of coi ($(length(coi))) and length of y ($(length(y))) do not match."),
+    )
     size(z, 2) == length(x) || throw(
         ArgumentError("Size of values ($(size(z, 2))) and length of x ($(length(x))) do not match."),
     )
@@ -373,6 +379,16 @@ function _plot_tfmap(
     _check_tuple(ylim, extrema(y), "ylim")
 
     pal = _palette(cmap; mono = mono)
+
+    # log-scaled y axis: rows with y ≤ 0 (e.g. the 0 Hz bin) cannot be drawn (the heatmap
+    # cells would extend below 0)
+    if yscale === :log
+        yi = findall(>(0), y)
+        isempty(yi) && throw(ArgumentError("No positive y values for the log scale."))
+        y = y[yi]
+        z = z[yi, :]
+        isnothing(coi) || (coi = coi[yi])
+    end
 
     # apply Gaussian filter if requested
     smooth && (z = imfilter(z, Kernel.gaussian(ks)))
@@ -397,10 +413,55 @@ function _plot_tfmap(
     end
     hm = _tfmap!(ax, x, y, zt; cmap, mono, crange)
 
+    # shade the values affected by edge effects
+    isnothing(coi) || _coi_shade!(ax, x, y, coi; ylim = ylim)
+
     # draw colorbar if requested
     cb && _colorbar!(fig[1, 2], hm; ax = ax, label = cb_title, labelsize = 16)
 
     return fig
+end
+
+# shade the cone of influence in the time (x) × frequency (y) axis `ax`: the points closer
+# than `coi` (one value per frequency, in the units of `x`) to the beginning or the end of
+# the time axis; the shaded region follows the cells of the heatmap (edges halfway between
+# the `y` values) within `ylim`
+function _coi_shade!(
+    ax::GLMakie.Axis,
+    x::AbstractVector,
+    y::AbstractVector,
+    coi::AbstractVector;
+    ylim::Tuple{Real, Real} = extrema(y),
+    color = (:white, 0.5),
+    linecolor = :black,
+)
+    length(y) < 2 && return nothing
+    o = sortperm(y)
+    ys = Float64.(y[o])
+    cs = Float64.(coi[o])
+    # cell edges of the heatmap rows
+    mid = (ys[1:(end - 1)] .+ ys[2:end]) ./ 2
+    lo = vcat(ys[1] - (ys[2] - ys[1]) / 2, mid)
+    hi = vcat(mid, ys[end] + (ys[end] - ys[end - 1]) / 2)
+    # rows within the y-axis limits, clipped to them
+    idx = findall(i -> hi[i] > ylim[1] && lo[i] < ylim[2], eachindex(ys))
+    isempty(idx) && return nothing
+    lo = clamp.(lo[idx], ylim[1], ylim[2])
+    hi = clamp.(hi[idx], ylim[1], ylim[2])
+    # the shaded regions cannot be wider than the time axis
+    w = min.(cs[idx], x[end] - x[1])
+    for (edge, xb) in ((x[1], x[1] .+ w), (x[end], x[end] .- w))
+        # staircase boundary: the COI of each row over its cell
+        bx = vec(permutedims(hcat(xb, xb)))
+        by = vec(permutedims(hcat(lo, hi)))
+        pts = vcat(
+            GLMakie.Point2f.(bx, by),
+            GLMakie.Point2f[(edge, by[end]), (edge, by[1])],
+        )
+        GLMakie.poly!(ax, pts; color = color, strokewidth = 0)
+        GLMakie.lines!(ax, bx, by; color = linecolor, linestyle = :dash, linewidth = 1)
+    end
+    return nothing
 end
 
 # axis of a map over time (x) and frequency (y) at the grid position `pos`; `kwargs` are

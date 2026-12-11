@@ -207,6 +207,34 @@ s = rand(100)
 @test length(NeuroAnalyzer._cwtfrq(s, fs = 10)) == 12
 @test length(cwtfrq(e10)) == 30
 
+@info "Test: cwtcoi() / coi_mask()"
+c = cwtcoi(e10)
+f = cwtfrq(e10)
+@test length(c) == length(f)
+@test all(0 .< c .<= epoch_len(e10) / sr(e10))
+# longer for lower frequencies (√2 × scale for the Morlet wavelet)
+fi = sortperm(f)[2:end]
+@test issorted(c[fi]; rev = true)
+# a spike: the wavelet power decays to e⁻² at the COI
+x = zeros(2560)
+x[1280] = 1
+cwl = NeuroAnalyzer.ContinuousWavelets
+w = abs2.(cwl.cwt(x, cwl.wavelet(cwl.Morlet(2π); β = 2)))
+for idx in (5, 10, 20)
+    local r, k
+    r = w[:, idx] ./ maximum(w[:, idx])
+    k = findlast(>=(exp(-2)), r[1280:end]) - 1
+    @test abs(k / 256 - c[idx]) <= 1 / 256
+end
+@test length(NeuroAnalyzer._cwtcoi(rand(100); fs = 10)) == 12
+t = collect(0:0.1:1)
+m = coi_mask(t, [0.0, 0.25, 2.0])
+@test size(m) == (3, 11)
+@test !any(m[1, :])
+@test m[2, :] == [true, true, true, false, false, false, false, false, true, true, true]
+@test all(m[3, :])
+@test_throws ArgumentError coi_mask(t, [-1.0])
+
 @info "Test: history()"
 @test NeuroAnalyzer.history(e10) isa Vector{String}
 
