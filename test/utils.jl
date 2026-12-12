@@ -1025,6 +1025,19 @@ DataFrames.metadata!(dig_o, "frame", :head; style = :note)
 # subject (landmarks of the MRI), projected onto the scalp
 locs_elc = import_locs(joinpath(testfiles_path, "mesh", "standard_1020.elc"))
 lm_elc = import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))
+# EEGLAB fiducials (channels without data): by labels or, unlabelled, by positions;
+# EEGLAB coordinates (x: nose, y: left) → x: right, y: nose; unit guessed (m, cm → mm)
+set_fid(l, p) = (; label = l, type = "FID", pos = p)
+sl, sp, sf = NeuroAnalyzer._set_landmarks([set_fid("FidT10", [0.0, -0.08, 0.0]),
+    set_fid("FidNz", [0.1, 0.0, 0.0]), set_fid("FidT9", [0.0, 0.08, 0.0])])
+@test sl == ["nasion", "lpa", "rpa"] && sf === :unknown
+@test sp ≈ [0 100 0; -80 0 0; 80 0 0]
+sl, sp, _ = NeuroAnalyzer._set_landmarks([set_fid("E130", [10.356, 0.0, -2.694]),
+    set_fid("E131", [0.046, 6.712, -3.712]), set_fid("E132", [0.046, -6.712, -3.712])])
+@test sl == ["nasion", "lpa", "rpa"] && sp[1, :] ≈ [0, 103.56, -26.94] && sp[2, 1] < 0
+@test isempty(first(NeuroAnalyzer._set_landmarks([(; label = "A1", type = "EEG", pos = [0.0, 8.0, 0.0])])))
+@test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "bids", "ds004504",
+    "sub-001", "eeg", "sub-001_task-eyesclosed_eeg.set"))
 locs_h = locs_transform(locs_elc, head_frame(lm_elc))
 T_tm = inv(head_frame(lm))
 adj = NeuroAnalyzer._coreg_adjacency(scalp)

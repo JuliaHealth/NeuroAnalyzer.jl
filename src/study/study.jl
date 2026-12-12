@@ -17,9 +17,9 @@ Each recording is described by a row of the design table (`study.design`): subje
 # Arguments
 
 - `files::Vector{String}`: file names (relative to `root` or absolute)
-- `subject::Vector{String}=String[]`: subject of each file; by default the BIDS `sub-<label>` part of the file name, otherwise the file name without extension
-- `session::Vector{String}=String[]`: session of each file; by default the BIDS `ses-<label>` part of the file name, otherwise `"1"`
-- `group::Vector{String}=String[]`: group of each file; by default `"all"`
+- `subject::Vector{String}=String[]`: subject of each file; by default the BIDS `sub-<label>` part of the file name, otherwise the subject ID of the header of the file (`obj.header.subject[:id]`, e.g. the subject of an EEGLAB dataset), otherwise the file name without extension
+- `session::Vector{String}=String[]`: session of each file; by default the BIDS `ses-<label>` part of the file name, otherwise the session of the header of the file (`obj.header.recording[:session]`), otherwise `"1"`
+- `group::Vector{String}=String[]`: group of each file; by default the group of the header of the file (`obj.header.subject[:group]`, e.g. the group of an EEGLAB dataset), otherwise `"all"`
 - `root::String=pwd()`: base folder of the study
 - `name::String=""`: study name
 - `notes::String=""`: free-text notes (e.g. the aim of the study, inclusion criteria); can be edited later: `study.notes = "..."`
@@ -59,9 +59,18 @@ function study_create(
         m = match(Regex("(?:^|_)$key-([A-Za-z0-9]+)"), f);
         isnothing(m) ? nothing : String(m[1])
     )
-    isempty(subject) && (subject = [something(bids(b, "sub"), b) for b in bn])
-    isempty(session) && (session = [something(bids(b, "ses"), "1") for b in bn])
-    isempty(group) && (group = fill("all", n))
+    # subject information stored in the headers of the files (e.g. imported EEGLAB datasets)
+    hdr =
+        isempty(subject) || isempty(session) || isempty(group) ?
+        [_study_file_ids(isabspath(f) ? f : joinpath(root, f)) for f in files] : nothing
+    ne(x) = isempty(x) ? nothing : x
+    isempty(subject) && (
+        subject = [something(bids(bn[i], "sub"), ne(hdr[i].id), bn[i]) for i in 1:n]
+    )
+    isempty(session) && (
+        session = [something(bids(bn[i], "ses"), ne(hdr[i].session), "1") for i in 1:n]
+    )
+    isempty(group) && (group = [something(ne(hdr[i].group), "all") for i in 1:n])
 
     design = DataFrame(
         :subject => subject,
@@ -83,6 +92,27 @@ function study_create(
     end
 
     return study_create(design; root = root, name = name, notes = notes)
+end
+
+# subject ID, session and group stored in the header of a NeuroAnalyzer file (`""`: none or
+# the file cannot be read); only the header dictionaries are read
+function _study_file_ids(
+    file_name::String,
+)::@NamedTuple{id::String, session::String, group::String}
+    empty = (; id = "", session = "", group = "")
+    isfile(file_name) || return empty
+    lowercase(splitext(file_name)[2]) == ".hdf" || return empty
+    return try
+        HDF5.h5open(file_name, "r") do f
+            haskey(f, "header/subject") && haskey(f, "header/recording") || return empty
+            subj = _h5_read(f["header/subject"])
+            rec = _h5_read(f["header/recording"])
+            g(d, k) = String(strip(string(get(d, k, ""))))
+            (; id = g(subj, :id), session = g(rec, :session), group = g(subj, :group))
+        end
+    catch
+        empty
+    end
 end
 
 """

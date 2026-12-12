@@ -38,6 +38,26 @@ st = study_create(files; group = ["p", "p", "c", "p", "c"], root = root,
 cp(joinpath(root, files[1]), joinpath(root, "x.hdf"))
 s1 = study_create(["x.hdf"]; root = root)
 @test (s1.design.subject[1], s1.design.session[1], s1.design.group[1]) == ("x", "1", "all")
+# subject information in the headers (e.g. EEGLAB datasets): used without BIDS names
+for (k, (id, ses, grp)) in enumerate((("S01", "1", "patient"), ("S02", "2", "control")))
+    local o
+    o = deepcopy(e)
+    o.header.subject[:id] = id
+    o.header.subject[:group] = grp
+    o.header.recording[:session] = ses
+    save_neuro(o; file_name = joinpath(root, "hdr$k.hdf"))
+end
+s1 = study_create(["hdr1.hdf", "hdr2.hdf"]; root = root)
+@test s1.design.subject == ["S01", "S02"]
+@test s1.design.session == ["1", "2"]
+@test s1.design.group == ["patient", "control"]
+s1 = study_create(["hdr1.hdf", "hdr2.hdf"]; root = root, group = ["a", "b"])
+@test s1.design.group == ["a", "b"] && s1.design.subject == ["S01", "S02"]
+# header fields of a file (empty: none or not readable)
+@test NeuroAnalyzer._study_file_ids(joinpath(root, "hdr1.hdf")) ==
+      (; id = "S01", session = "1", group = "patient")
+@test NeuroAnalyzer._study_file_ids(joinpath(root, "nofile.hdf")) ==
+      (; id = "", session = "", group = "")
 @test_throws ArgumentError study_create(["nofile.hdf"]; root = root)
 @test_throws ArgumentError study_create([files[1], files[1]]; root = root)
 @test_throws ArgumentError study_create(files; root = root, subject = fill("01", 5))

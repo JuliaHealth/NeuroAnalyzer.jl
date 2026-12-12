@@ -20,6 +20,7 @@ Supported files:
 - FIFF (`.fif`, e.g. MNE-Python `*-fiducials.fif`, raw files): cardinal digitization points; frame of the file (`:tkr`: MRI surface RAS, the frame of `import_surf(file_name; tkr = true)`; `:head`: Neuromag head frame)
 - Brainstorm MRI (`subjectimage_*.mat`): fiducials of the subject (`SCS`, `NCS`), converted to the frame of the Brainstorm surfaces of the subject (`import_bst_surf()`): SCS rotated to the NeuroAnalyzer orientation (x towards RPA, y towards the nasion), `:head`
 - ASA electrodes (`.elc`, e.g. FieldTrip/MNE-Python `standard_1005.elc`): positions labelled `Nz`, `LPA`, `RPA`, `Iz`; coordinates of the file, `:unknown` (the FieldTrip templates are in MNI space: use `frame = :mni`)
+- EEGLAB datasets (`.set`): fiducials among the channels without data (`EEG.chaninfo.nodatchans`, type `FID`), identified by their labels (`Nz`/`FidNz`/`Nasion`, `LPA`/`FidT9`, `RPA`/`FidT10`) or, for three unlabelled fiducials, by their positions (the most anterior: nasion; left: LPA; right: RPA); EEGLAB coordinates (x towards the nose, y to the left) rotated to the NeuroAnalyzer orientation (x to the right, y towards the nose); the unit is not stored in the file and is guessed from the size of the head (m, cm or mm); `:unknown`
 
 # Arguments
 
@@ -46,8 +47,10 @@ function import_landmarks(
         _landmarks_bst(file_name)..., "Brainstorm MRI"
     elseif ext == ".elc"
         _landmarks_elc(file_name)..., "ASA electrodes"
+    elseif ext == ".set"
+        _landmarks_set(file_name)..., "EEGLAB"
     else
-        throw(ArgumentError("$file_name: unsupported landmark file (.fif, .mat or .elc)."))
+        throw(ArgumentError("$file_name: unsupported landmark file (.fif, .mat, .elc or .set)."))
     end
     isempty(lbl) && throw(ArgumentError("$file_name contains no anatomical landmarks."))
     isnothing(frame) || (f = frame)
@@ -168,5 +171,55 @@ function _landmarks_elc(file_name::String)
         push!(lbl, l)
         push!(pos, scale .* parse.(Float64, pp[i][1:3]))
     end
+    return _landmarks_sort(lbl, pos)..., :unknown
+end
+
+# EEGLAB labels of the fiducials
+const _SET_LANDMARKS = Dict(
+    "nz" => "nasion", "nas" => "nasion", "nasion" => "nasion", "fidnz" => "nasion",
+    "lpa" => "lpa", "fidt9" => "lpa", "rpa" => "rpa", "fidt10" => "rpa",
+    "iz" => "inion", "inion" => "inion",
+)
+
+# EEGLAB dataset: fiducials among the channels without data (EEGLAB coordinates → RAS
+# orientation, unit guessed → mm)
+function _landmarks_set(file_name::String)
+    d = try
+        MAT.matread(file_name)
+    catch err
+        throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
+    end
+    haskey(d, "EEG") && (d = d["EEG"])
+    return _set_landmarks(_set_nodatchans(d))
+end
+
+# fiducials among the channels without data of an EEGLAB dataset (see _set_nodatchans())
+function _set_landmarks(nd::AbstractVector)
+    nd = Base.filter(c -> !isnothing(c.pos), nd)
+    fid = Base.filter(c -> uppercase(c.type) == "FID", nd)
+    lbl = String[]
+    pos = Vector{Float64}[]
+    for c in nd
+        l = get(_SET_LANDMARKS, lowercase(c.label), nothing)
+        (isnothing(l) || l in lbl) && continue
+        push!(lbl, l)
+        push!(pos, c.pos)
+    end
+    # three unlabelled fiducials: by their positions (x: nose, y: left)
+    if isempty(lbl) && length(fid) == 3
+        p = [c.pos for c in fid]
+        n = argmax([q[1] for q in p])
+        o = setdiff(1:3, n)
+        l, r = p[o[1]][2] >= p[o[2]][2] ? (o[1], o[2]) : (o[2], o[1])
+        lbl = ["nasion", "lpa", "rpa"]
+        pos = [p[n], p[l], p[r]]
+    end
+    isempty(lbl) && return lbl, zeros(0, 3), :unknown
+    # EEGLAB (x: nose, y: left) → RAS orientation (x: right, y: nose)
+    pos = [[-q[2], q[1], q[3]] for q in pos]
+    # unit: distance of the fiducials from the origin ~0.1 m, ~10 cm, ~100 mm
+    r = median([sqrt(sum(abs2, q)) for q in pos])
+    scale = r < 1 ? 1000.0 : r < 30 ? 10.0 : 1.0
+    pos = [scale .* q for q in pos]
     return _landmarks_sort(lbl, pos)..., :unknown
 end

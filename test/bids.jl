@@ -86,6 +86,8 @@ rec2 = o2.header.recording
 @test datatype(o2) == "ecog" && sr(o2) == 1000 && signal_len(o2) == 90_000
 @test o2.header.subject[:id] == "jh101" && startswith(o2.header.notes, "Task: ictal")
 @test rec2[:line_frequency] == 60
+# session and run entities in the header
+@test rec2[:session] == "presurgery" && rec2[:run] == "01"
 ct2 =
     CSV.read(replace(f2, "_ieeg.vhdr" => "_channels.tsv"), DataFrame; missingstring = "n/a")
 @test count(rec2[:bad_channel]) == count(==("bad"), ct2.status)

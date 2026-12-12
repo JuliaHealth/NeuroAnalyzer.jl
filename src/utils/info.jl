@@ -367,12 +367,19 @@ function _print_header(obj::NeuroAnalyzer.NEURO)
     println("       Memory size [MB]: $(round(Base.summarysize(obj) / 1024^2, digits = 2))")
 
     subj = obj.header.subject
+    subj_name = strip("$(subj[:first_name]) $(subj[:last_name])")
     subj_str = if length(subj[:id]) > 0
-        "$(subj[:id]): $(subj[:first_name]) $(subj[:last_name])"
+        isempty(subj_name) ? "$(subj[:id])" : "$(subj[:id]): $subj_name"
     else
-        "$(subj[:first_name]) $(subj[:last_name])"
+        subj_name
     end
     println("                Subject: $subj_str")
+    g = string(get(subj, :group, ""))
+    isempty(g) || println("                  Group: $g")
+    for (k, l) in ((:session, "                Session"), (:run, "                    Run"))
+        v = string(get(obj.header.recording, k, ""))
+        isempty(v) || println("$l: $v")
+    end
 
     rec = obj.header.recording
     println("              Recording: $(rec[:recording])")

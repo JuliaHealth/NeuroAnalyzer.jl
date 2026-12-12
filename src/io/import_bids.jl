@@ -142,7 +142,7 @@ Import a recording of a BIDS dataset (Brain Imaging Data Structure: EEG, iEEG, M
 - iEEG recordings (`*_ieeg.*`): data type `"ecog"`, `"seeg"` or `"ieeg"` (both), from the channel types
 - `*_<modality>.json`: line frequency (`PowerLineFrequency`), reference (`EEGReference`, `iEEGReference`), task (`TaskName`, `TaskDescription`: header notes)
 
-Sidecars are found by the BIDS inheritance principle: a sidecar may be in the folder of the data file or in a folder above it (up to the dataset root, the folder with `dataset_description.json`), and applies if its entities (e.g. `task-rest`) are a subset of the entities of the data file; the most specific file is used (JSON files are merged). The subject ID (`sub`) becomes the subject ID of the header.
+Sidecars are found by the BIDS inheritance principle: a sidecar may be in the folder of the data file or in a folder above it (up to the dataset root, the folder with `dataset_description.json`), and applies if its entities (e.g. `task-rest`) are a subset of the entities of the data file; the most specific file is used (JSON files are merged). The subject ID (`sub`) becomes the subject ID of the header (`obj.header.subject[:id]`), the session (`ses`) and the run (`run`) are stored as `obj.header.recording[:session]` and `obj.header.recording[:run]`.
 
 # Arguments
 
@@ -203,6 +203,8 @@ function import_bids(
         )
     end
     haskey(ent, "sub") && (obj.header.subject[:id] = ent["sub"])
+    haskey(ent, "ses") && (obj.header.recording[:session] = ent["ses"])
+    haskey(ent, "run") && (obj.header.recording[:run] = ent["run"])
 
     # channels.tsv
     f = channels ? _bids_sidecar(file_name, "channels", ".tsv") : nothing

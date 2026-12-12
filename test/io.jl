@@ -1285,6 +1285,48 @@ eeg = import_bv(joinpath(testfiles_path, "eeg", "eeg-test-bv.vhdr"))
 
 @info "Test: import_set()"
 eeg = import_set(joinpath(testfiles_path, "eeg", "eeg-test-eeglab.set"))
+# empty subject information (EEG.subject = '', EEG.session = [])
+@test eeg.header.subject[:id] == "" && eeg.header.subject[:last_name] == ""
+@test !haskey(eeg.header.subject, :group) && !haskey(eeg.header.recording, :session)
+@test !occursin("String[]", eeg.header.notes)
+@test NeuroAnalyzer._set_id("S01 ") == "S01"
+@test NeuroAnalyzer._set_id(2.0) == "2"
+@test NeuroAnalyzer._set_id(1.5) == "1.5"
+@test NeuroAnalyzer._set_id(Matrix{Float64}(undef, 0, 0)) == ""
+@test NeuroAnalyzer._set_id(String[]) == ""
+@test NeuroAnalyzer._set_id(["a", "b"]) == "a b"
+# reference: EEG.ref "common" without the reference of the channels
+@test eeg.header.recording[:reference] == "common"
+@test NeuroAnalyzer._set_ref(Dict{String, Any}("ref" => "averef")) == "average"
+@test NeuroAnalyzer._set_ref(Dict{String, Any}("ref" => "Cz")) == "common (Cz)"
+@test NeuroAnalyzer._set_ref(Dict{String, Any}("ref" => String[])) == ""
+@test NeuroAnalyzer._set_ref(
+    Dict{String, Any}("ref" => "common", "chanlocs" => Dict{String, Any}("ref" => Any["average", "average"])),
+) == "average"
+# event field descriptions: strings or lines (char matrix rows)
+@test NeuroAnalyzer._set_descriptions(Any[["Event type  ", "square or rt"], String[], "Latency"]) ==
+      ["Event type square or rt", "Latency"]
+# reference electrodes without data (EEG.chaninfo.nodatchans), locations file (ds004504)
+eeg_ds = import_set(joinpath(testfiles_path, "bids", "ds004504", "sub-001", "eeg",
+    "sub-001_task-eyesclosed_eeg.set"))
+@test eeg_ds.header.recording[:reference] == "common (A1, A2)"
+# recording date and time: EEG.etc.T0, EEG.etc.recordingtime (MATLAB date number)
+@test (eeg_ds.header.recording[:recording_date], eeg_ds.header.recording[:recording_time]) ==
+      ("27.11.2014", "14:35:24")
+@test NeuroAnalyzer._set_recording_time(
+    Dict{String, Any}("etc" => Dict{String, Any}("recordingtime" => 738603.498561529)),
+) == ("23.03.2022", "11:57:55")
+@test NeuroAnalyzer._set_recording_time(
+    Dict{String, Any}("etc" => Dict{String, Any}("T0" => [2022.0 4.0 25.0 9.0 31.0 41.5])),
+) == ("25.04.2022", "09:31:41")
+@test NeuroAnalyzer._set_recording_time(Dict{String, Any}("etc" => Any[])) == ("", "")
+@test occursin("Channels without data: A1 (EEG), A2 (EEG)", eeg_ds.header.notes)
+@test occursin("Channel locations file: standard_1005.elc", eeg_ds.header.notes)
+nd = NeuroAnalyzer._set_nodatchans(
+    NeuroAnalyzer.MAT.matread(joinpath(testfiles_path, "bids", "ds004504", "sub-001", "eeg",
+        "sub-001_task-eyesclosed_eeg.set")),
+)
+@test [c.label for c in nd] == ["A1", "A2"] && nd[1].pos ≈ [-24.9897, 86.0761, -67.986]
 @test nrow(eeg.locs) == 0 || locs_coord(eeg).system in ("EEGLAB", "")
 @test eeg.header.recording[:file_type] == "SET"
 @test (sr(eeg), nchannels(eeg), signal_len(eeg)) == (256, 24, 309760)
@@ -1316,8 +1358,68 @@ eeg = import_set(joinpath(testfiles_path, "eeg", "eeg-test-10events.set"))
 @test nrow(eeg.markers) == 10
 @test eeg.markers[1:3, :start] == [0.499, 1.499, 2.499]
 @test eeg.markers[1, :value] == "S  1"
+# other event fields: extra marker columns (empty fields skipped); channel 0: all channels
+@test names(eeg.markers) == ["type", "start", "length", "value", "channel", "bvmknum", "code"]
+@test eeg.markers.bvmknum == 1:10 && all(==("Stimulus"), eeg.markers.code)
+@test all(isempty, eeg.markers.channel)
+@test NeuroAnalyzer._set_event_channels(2.0, ["Fp1", "Fp2"]) == ["Fp2"]
+@test NeuroAnalyzer._set_event_channels(0.0, ["Fp1", "Fp2"]) == String[]
+@test NeuroAnalyzer._set_event_channels(Any[], ["Fp1", "Fp2"]) == String[]
+@test isequal(NeuroAnalyzer._set_event_column(Any[1.0, Any[], 3.0]), [1, missing, 3])
+@test NeuroAnalyzer._set_event_column(Any[1.5, 2.0]) == [1.5, 2.0]
+@test NeuroAnalyzer._set_event_column(Any["a", Any[], 2.0]) == ["a", "", "2"]
+@test isnothing(NeuroAnalyzer._set_event_column(Any[Any[], ""]))
 eeg = import_set(joinpath(testfiles_path, "eeg", "eeg-test-7epochs.set"))
 @test nepochs(eeg) == 7
+# rejection marks (EEG.reject, made by EEGLAB): manual (epochs 2, 5; channel 2 in epoch 5)
+# and threshold (channel 1 in epochs 5–7) → rejected epochs, BAD markers of the channels
+eeg_rej = import_set(joinpath(testfiles_path, "eeg", "eeg-test-reject.set"))
+@test findall(eeg_rej.epochs.reject) == [2, 5, 6, 7]
+bad = eeg_rej.markers[eeg_rej.markers.type .== "BAD", :]
+@test bad.start == [12.0, 15.0, 18.0] && all(==(3.0), bad.length)
+@test bad.channel == [["chan1", "chan2"], ["chan1"], ["chan1"]]
+@test get_epochs(eeg_rej) == [1, 3, 4]
+rej = NeuroAnalyzer._set_reject(
+    Dict{String, Any}("reject" => Dict{String, Any}(
+        "rejkurt" => [0.0 1.0], "icarejthresh" => [1.0 0.0],
+        "rejglobalE" => [1.0 0.0; 0.0 0.0], "rejjpE" => [0.0 0.0; 0.0 1.0],
+    )), 2, 2,
+)
+# rejglobalE holds the marks of the components (icarej…): not channels
+@test rej[1] == [true, true] && rej[2] == [false false; false true]
+@test rej[3] == ["rejkurt" => 1, "icarejthresh" => 1]
+# epoch metadata: conditions (time-locking events), onsets in the original recording
+@test eeg.epochs.condition == fill("S  1", 7)
+@test epoch_conditions(eeg) == ["S  1"]
+@test eeg.epochs.onset ≈ 0.499:1:6.499
+@test get_epochs(eeg; condition = "S  1") == 1:7
+# several events per epoch, events at latency 0, single events as scalars
+ds = Dict{String, Any}(
+    "epoch" => Dict{String, Any}(
+        "eventtype" => Any[Any["S255" "S  8"], "S  8", Any["a" "b" "c"], Any[]],
+        "eventlatency" => Any[Any[0.0 79.0], 0.0, Any[-20.0 0.0 0.0], Any[]],
+        "eventurevent" => Any[Any[16.0 17.0], 17.0, Any[1.0 2.0 3.0], Any[]],
+    ),
+    "urevent" => Dict{String, Any}("latency" => Any[101.0, 201.0, 301.0]),
+)
+c, o = NeuroAnalyzer._set_epochs(ds, 4, 100, -0.5)
+@test c == ["S255", "S  8", "b/c", ""]
+@test isnothing(o)
+# onsets: urevent latency of the time-locking event (1-based samples) + xmin
+ds = Dict{String, Any}(
+    "epoch" => Dict{String, Any}(
+        "eventtype" => Any[Any["a" "b"], "b"],
+        "eventlatency" => Any[Any[0.0 1000.0], 0.0],
+        "eventurevent" => Any[Any[1.0 2.0], 2.0],
+    ),
+    "urevent" => Dict{String, Any}("latency" => Any[101.0, 201.0]),
+)
+c, o = NeuroAnalyzer._set_epochs(ds, 2, 100, -0.5)
+@test c == ["a", "b"]
+@test o ≈ [0.5, 1.5]
+# no epoch structure: no conditions
+c, o = NeuroAnalyzer._set_epochs(Dict{String, Any}("epoch" => Any[]), 2, 100, 0.0)
+@test c == ["", ""] && isnothing(o)
 
 @info "Test: import_cnt()"
 eeg = import_cnt(joinpath(testfiles_path, "eeg", "eeg-test-cnt.cnt"))
