@@ -5,7 +5,7 @@ export study_measure!
 
 Compute a measure for every included recording and condition and cache it in the study (`study.measures[kind]`, or `study.measures[name]` for `:fc` and `:cor`; saved with the study by `save_study()`). A cached measure is recomputed only when its parameters, the included recordings or their files (e.g. after `study_apply!()`) change.
 
-The recordings must be compatible: the same data type, sampling rate and channel labels (in the same order) and, for `:erp`, `:tf` and `:itpc`, the same epoch time axis (see `study_check()`). Channels marked as bad in a recording are `NaN` in its measure, so that they are left out of the grand averages. Rejected epochs (see `epoch_reject!()`) are not used.
+The recordings must be compatible: the same data type, sampling rate and channel labels (in the same order) and, for `:erp`, `:tf`, `:itpc` and `:erds`, the same epoch time axis (see `study_check()`). Channels marked as bad in a recording are `NaN` in its measure, so that they are left out of the grand averages. Rejected epochs (see `epoch_reject!()`) are not used.
 
 # Arguments
 
@@ -15,11 +15,12 @@ The recordings must be compatible: the same data type, sampling rate and channel
     - `:psd`: power spectral density (`psd()`) averaged over epochs, shape (recording, condition, channel, frequency)
     - `:tf`: time-frequency power (`spectrogram()`) averaged over epochs, shape (recording, condition, channel, frequency, time)
     - `:itpc`: inter-trial phase clustering over epochs (`itpc_spec()`), shape (recording, condition, channel, frequency, time)
+    - `:erds`: event-related desynchronization/synchronization (`erds_tf()`): time-frequency power averaged over epochs as the change (in %) from the baseline `bl`, shape (recording, condition, channel, frequency, time)
     - `:fc`: functional connectivity (`fun`) averaged over epochs, shape (recording, condition, pair, 1): one value per channel pair (connection); (recording, condition, pair, frequency) for spectral measures and (recording, condition, pair, frequency, time) for wavelet coherence
     - `:cor`: correlation or covariance (`fun`) averaged over epochs, shape (recording, condition, pair, 1); (recording, condition, pair, lag) for cross-correlation and (recording, condition, channel, lag) for autocorrelation; the lags (in seconds) are stored as the time points (`t`, selected by `tlim`)
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: epoch condition(s) (epoch metadata, see `get_epochs()`); `nothing`: the conditions of all recordings (all epochs as condition `""` for recordings without conditions)
-- `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds (`:erp`), its mean is subtracted from the average
+- `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds: `:erp`: its mean is subtracted from the average; `:erds`: the reference interval of the ERD/ERS (required)
 - `force::Bool=false`: if `true`, recompute a cached measure
 - `fun::Union{Nothing, Symbol}=nothing`: the name of the function of an `:fc` or `:cor` measure:
     - `:fc`:
@@ -32,7 +33,7 @@ The recordings must be compatible: the same data type, sampling rate and channel
         - over lags (the value of j – i at lag τ is the value of i – j at lag −τ, so the pairs i < j with all lags are stored): `:xcor` (cross-correlation), `:xcov` (cross-covariance)
         - single channels (one value per channel and lag ≥ 0, the values are symmetric in the lag): `:acor` (autocorrelation), `:acov` (autocovariance)
 - `name::Union{Nothing, Symbol}=nothing`: name of an `:fc` or `:cor` measure in the study (used by `study_stats()`, `study_average()`, `study_values()`), e.g. to keep measures of several bands; `nothing`: `fun`
-- `kwargs...`: arguments of `psd()` (`:psd`), `spectrogram()` (`:tf`) or of the function `fun` (`:fc`, `:cor`, e.g. `debiased = true` of `wpli()`, `flo` and `fhi` of `ppc()`), e.g. `method`, `flim`, `wlen`; powers are always computed in linear units (dB: see `study_average()`); for `:itpc`: `flim`, `nfrq`, `frq` and `ncyc` of `itpc_spec()` and `z::Bool=false`: if `true`, store Rayleigh's ITPC z (`N·ITPC²`) instead of ITPC
+- `kwargs...`: arguments of `psd()` (`:psd`), `spectrogram()` (`:tf`) or of the function `fun` (`:fc`, `:cor`, e.g. `debiased = true` of `wpli()`, `flo` and `fhi` of `ppc()`), e.g. `method`, `flim`, `wlen`; powers are always computed in linear units (dB: see `study_average()`); for `:itpc`: `flim`, `nfrq`, `frq` and `ncyc` of `itpc_spec()` and `z::Bool=false`: if `true`, store Rayleigh's ITPC z (`N·ITPC²`) instead of ITPC; for `:erds`: arguments of `erds_tf()` (e.g. `method`, `ncyc`, `flim`, `tlim`, `itv`, other arguments of `spectrogram()`; not the bootstrap test: the subjects are tested by `study_stats()`)
 
 # Returns
 
@@ -51,8 +52,8 @@ The measure is a named tuple with the fields:
 - `n_epochs::Matrix{Int64}`: number of epochs, shape (recording, condition)
 - `files::Vector{String}`: files of the recordings (as in `study.design.file`)
 - `mtime::Vector{Float64}`: modification times of the files
-- `t::Vector{Float64}`: time points in seconds (`:erp`, `:tf`, `:itpc`)
-- `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`, `:itpc`)
+- `t::Vector{Float64}`: time points in seconds (`:erp`, `:tf`, `:itpc`, `:erds`)
+- `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`, `:itpc`, `:erds`)
 - `params::NamedTuple`: parameters
 
 For `:fc` and `:cor`, the measure has also the fields `fun::Symbol`, `channels::Vector{String}` (channel labels), `pairs::Matrix{Int64}` (channel pairs, shape (pair, 2)) and `layout::Symbol` (`:sym`, `:anti`, `:dir`, `:cfc`, `:lag` or `:chan`); `labels` are the labels of the pairs (e.g. `"Fp1 – Fp2"`, separated by an en dash with spaces; channel labels for measures of single channels) and `unit` is empty. A pair is `NaN` if one of its channels is bad. Measures calculated over all epochs at once (`:coherence`, `:imcoh`, `:wcoherence`, `:granger`, `:granger_spectral`; `across_epochs = true` of `wpli()` and `ppc()`) have one value per recording and condition, the other measures are averaged over the epochs. The permutation tests of `granger()` and `granger_spectral()` (`nperm`) are not used: the subjects are tested by `study_stats()`. The signals must be prepared for the measure (e.g. filtered in the band of interest for phase and envelope measures). `fc_matrix()` converts the values of the pairs to a channel × channel matrix.
@@ -71,7 +72,7 @@ function study_measure!(
     kwargs...,
 )::Nothing
     # validate
-    _check_var(kind, [:erp, :psd, :tf, :itpc, :fc, :cor], "kind")
+    _check_var(kind, [:erp, :psd, :tf, :itpc, :erds, :fc, :cor], "kind")
     if kind in _STUDY_PAIR_KINDS
         isnothing(fun) && throw(ArgumentError("fun must be given for :$kind."))
         if !haskey(_STUDY_FC, fun) || _STUDY_FC[fun].kind !== kind
@@ -86,8 +87,9 @@ function study_measure!(
             )
         end
         key = isnothing(name) ? fun : name
-        key in (:erp, :psd, :tf, :itpc, :fc, :cor) &&
-            throw(ArgumentError("name must not be :erp, :psd, :tf, :itpc, :fc or :cor."))
+        key in (:erp, :psd, :tf, :itpc, :erds, :fc, :cor) && throw(
+            ArgumentError("name must not be :erp, :psd, :tf, :itpc, :erds, :fc or :cor."),
+        )
         haskey(kwargs, :exclude_bad_channels) && throw(
             ArgumentError("exclude_bad_channels is not used: bad channels are NaN."),
         )
@@ -124,7 +126,24 @@ function study_measure!(
                 "Unknown arguments for :erp: $(join(string.(keys(kwargs)), ", ")).",
             ),
         )
-    bl != (0, 0) && kind !== :erp && throw(ArgumentError("bl is used only by :erp."))
+    bl != (0, 0) && kind ∉ (:erp, :erds) &&
+        throw(ArgumentError("bl is used only by :erp and :erds."))
+    if kind === :erds
+        bl == (0, 0) && throw(ArgumentError("bl (baseline) must be given for :erds."))
+        for k in (:nboot, :alpha, :correction, :rng, :exclude_bad_channels)
+            haskey(kwargs, k) && throw(
+                ArgumentError(
+                    "$k is not used with :erds: bad channels are NaN, the subjects are tested by study_stats().",
+                ),
+            )
+        end
+        hasmethod(erds_tf, Tuple{NeuroAnalyzer.NEURO}, (:ch, :bl, keys(kwargs)...)) ||
+            throw(
+                ArgumentError(
+                    "Unknown arguments of erds_tf(): $(join(string.(keys(kwargs)), ", ")).",
+                ),
+            )
+    end
     if kind === :itpc
         unk = setdiff(keys(kwargs), (:flim, :nfrq, :frq, :ncyc, :z))
         isempty(unk) || throw(
@@ -144,6 +163,7 @@ function study_measure!(
     mt = mtime.(paths)
     params =
         kind === :erp ? (; ch, condition, bl) :
+        kind === :erds ? (; ch, condition, bl, kwargs...) :
         kind in _STUDY_PAIR_KINDS ? (; ch, condition, fun, kwargs...) : (; ch, condition, kwargs...)
 
     # cached measure
@@ -258,6 +278,28 @@ function study_measure!(
                     x[i, :, :] = z ? r.itpczs : r.itpcs
                 end
                 x
+            elseif kind === :erds
+                length(ep) >= 2 || throw(
+                    ArgumentError(
+                        "ERD/ERS requires ≥ 2 epochs ($(files[k]), condition $(repr(c))).",
+                    ),
+                )
+                r = _silent(
+                    () -> erds_tf(o; ch = labels(obj)[chi], bl = bl,
+                        exclude_bad_channels = false, kwargs...),
+                )
+                if isempty(f)
+                    f = r.f
+                    t = r.t
+                end
+                (length(r.f) == length(f) && r.f ≈ f && length(r.t) == length(t) &&
+                 r.t ≈ t) || throw(
+                    ArgumentError(
+                        "Frequencies or time points of $(files[k]) differ from those of $ref_file.",
+                    ),
+                )
+                # (freq, time, channel) → (channel, freq, time)
+                permutedims(r.erds, (3, 1, 2))
             elseif kind in _STUDY_PAIR_KINDS
                 r = _silent(() -> _study_fc(o, chi, fun, pairs; kwargs...))
                 if isempty(f) && isempty(t)

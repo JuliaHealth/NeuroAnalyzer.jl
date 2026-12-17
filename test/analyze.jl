@@ -687,6 +687,79 @@ s, f, t = eros(e10; ch = "Fp1", method = :cwt)
 @test length(f) == 30
 @test length(t) == 2560
 
+@info "Test: erds(), erds_tf()"
+# synthetic trials: 10 Hz oscillation, its amplitude drops after the event (0–3 s) in Fp1
+ed = epoch_ts(e10; ts = -5.0)
+t_ed = ed.epoch_time
+rng_ed = NeuroAnalyzer.Random.Xoshiro(1)
+for ep = 1:nepochs(ed), c = 1:2
+    a = c == 1 ? [0 <= x < 3 ? 2.0 : 10.0 for x in t_ed] : fill(10.0, length(t_ed))
+    ed.data[c, :, ep] =
+        a .* sin.(2π * 10 .* t_ed .+ 2π * rand(rng_ed)) .+ randn(rng_ed, length(t_ed))
+end
+ti_ed(x) = argmin(abs.(t_ed .- x))
+bi_ed = findall(x -> -4 <= x <= -1, t_ed)
+r = erds(ed; ch = ["Fp1", "Fp2"], flim = (8, 12), bl = (-4, -1))
+@test size(r.erds) == (2, length(t_ed)) && size(r.p) == (2, length(t_ed))
+@test r.t == t_ed && length(r.r) == 2
+@test isnothing(r.pv) && isnothing(r.mask)
+# expected ERD: 2² / 10² - 1 = -96%
+@test -100 < r.erds[1, ti_ed(1.5)] < -85
+@test abs(r.erds[2, ti_ed(1.5)]) < 15
+@test abs(r.erds[1, ti_ed(4.0)]) < 15
+# the mean ERD/ERS of the baseline is 0
+@test all(x -> abs(x) < 1e-8, mean(r.erds[:, bi_ed]; dims = 2))
+@test r.erds ≈ (r.p ./ r.r .- 1) .* 100
+# epoch edges: the band-pass filter does not lower the power at the end of the epoch
+@test abs(r.erds[2, end]) < 30
+# bootstrap test
+r = erds(ed; ch = ["Fp1", "Fp2"], flim = (8, 12), bl = (-4, -1), tlim = (-4, 4),
+    nboot = 200, rng = NeuroAnalyzer.Random.Xoshiro(2))
+@test r.t[1] >= -4 && r.t[end] <= 4 && size(r.erds, 2) == length(r.t)
+@test size(r.pv) == size(r.erds) && r.mask == (r.pv .< 0.05)
+@test all(x -> 0 < x <= 1, r.pv)
+i15 = argmin(abs.(r.t .- 1.5))
+@test r.mask[1, i15] && !r.mask[2, i15]
+r2 = erds(ed; ch = ["Fp1", "Fp2"], flim = (8, 12), bl = (-4, -1), tlim = (-4, 4),
+    nboot = 200, rng = NeuroAnalyzer.Random.Xoshiro(2))
+@test r2.pv == r.pv
+r = erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), method = :hilbert, itv = true,
+    smooth = 0, nboot = 50, correction = :none)
+@test -100 < r.erds[1, ti_ed(1.5)] < -85
+@test_throws ArgumentError erds(ed; ch = "Fp1", flim = (0, 12), bl = (-4, -1))
+@test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 200), bl = (-4, -1))
+@test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-9, -8))
+@test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-1, -4))
+@test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), tlim = (0, 9))
+@test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), method = :x)
+@test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), nboot = -1)
+@test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), alpha = 1)
+@test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1),
+    correction = :x)
+@test_throws ArgumentError erds(eeg; ch = "Fp1", flim = (8, 12), bl = (0, 1))
+# ERP object: the average (epoch 1) is not used
+r = erds(average_epochs(ed); ch = "Fp1", flim = (8, 12), bl = (-4, -1))
+@test r.erds ≈ erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1)).erds
+# time-frequency maps
+tf = erds_tf(ed; ch = ["Fp1", "Fp2"], bl = (-4, -1), flim = (2, 30))
+@test size(tf.erds) == (length(tf.f), length(t_ed), 2)
+@test tf.f[1] >= 2 && tf.f[end] <= 30 && tf.t ≈ t_ed
+@test isnothing(tf.pv)
+fi10 = argmin(abs.(tf.f .- 10))
+@test tf.erds[fi10, ti_ed(1.5), 1] < -80
+@test abs(tf.erds[fi10, ti_ed(1.5), 2]) < 20
+@test all(x -> abs(x) < 1e-8, mean(tf.erds[:, bi_ed, :]; dims = 2))
+tf = erds_tf(ed; ch = "Fp1", bl = (-4, -1), flim = (5, 15), tlim = (-4, 4), nboot = 50,
+    rng = NeuroAnalyzer.Random.Xoshiro(1), itv = true, correction = :none)
+@test size(tf.pv) == size(tf.erds) && size(tf.mask) == size(tf.erds)
+@test tf.mask[argmin(abs.(tf.f .- 10)), argmin(abs.(tf.t .- 1.5)), 1]
+tf = erds_tf(ed; ch = "Fp1", bl = (-4, -1), method = :stft, wlen = 256, woverlap = 192)
+@test size(tf.erds, 1) == length(tf.f) && tf.f[1] > 0
+@test_throws ArgumentError erds_tf(ed; ch = "Fp1", bl = (-4, -1), db = true)
+@test_throws ArgumentError erds_tf(ed; ch = "Fp1", bl = (-4, -1), method = :hht)
+@test_throws ArgumentError erds_tf(ed; ch = "Fp1", bl = (-9, -8))
+@test_throws ArgumentError erds_tf(eeg; ch = "Fp1", bl = (0, 1))
+
 @info "Test: phdiff()"
 @test NeuroAnalyzer._phdiff(a1, avg = :phase, h = true) == zeros(2, 3, 2)
 p = phdiff(e10; ch = "all", avg = :phase)

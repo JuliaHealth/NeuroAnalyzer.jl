@@ -14,6 +14,9 @@
 # - `_polar_profile!()`: closed profile of values over phases (e.g. amplitude over phase bins)
 # - `_phase_axis()`, `_phase_bars!()`: values over phase bins as bars (phase in degrees)
 # - `_topo_grid()` (plot_topo_grid.jl): small plots at the channel locations
+# - `_mask_segments!()`: marked (e.g. significant) segments of lines, into an axis
+# - `_topo_windows()`, `_plot_topo_series()`: rows of small topographical maps (e.g. time windows or frequency
+#   bands), with significant channels marked
 
 # x-axis properties: `xaxis` is `:frq` (frequency ticks), `:time` (time ticks) or `:plain`;
 # `xscale` is `:lin` or `:log`
@@ -337,6 +340,7 @@ Map of values over `x` (e.g. time) and `y` (e.g. frequency), with a color bar.
 - `threshold::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: draw only the values meeting the threshold (see `plot_spectrogram()`)
 - `threshold_type::Symbol=:neq`: rule for thresholding
 - `coi::Union{Nothing, AbstractVector}=nothing`: cone of influence for each `y` value (in the units of `x`); if given, the regions closer than `coi` to the beginning or the end of the x axis are shaded
+- `mask::Union{Nothing, AbstractMatrix{Bool}}=nothing`: points to outline (e.g. significant points), shape as `z`
 - `wtitle::String="plot()"`: window title
 
 # Returns
@@ -362,9 +366,13 @@ function _plot_tfmap(
     threshold::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     threshold_type::Symbol = :neq,
     coi::Union{Nothing, AbstractVector} = nothing,
+    mask::Union{Nothing, AbstractMatrix{Bool}} = nothing,
     wtitle::String = "plot()",
 )::GLMakie.Figure
     # validate
+    isnothing(mask) || size(mask) == size(z) || throw(
+        ArgumentError("Size of mask $(size(mask)) and size of values $(size(z)) do not match."),
+    )
     isnothing(coi) || length(coi) == length(y) || throw(
         ArgumentError("Length of coi ($(length(coi))) and length of y ($(length(y))) do not match."),
     )
@@ -388,6 +396,7 @@ function _plot_tfmap(
         y = y[yi]
         z = z[yi, :]
         isnothing(coi) || (coi = coi[yi])
+        isnothing(mask) || (mask = mask[yi, :])
     end
 
     # apply Gaussian filter if requested
@@ -412,6 +421,9 @@ function _plot_tfmap(
         zt[.!bm] .= NaN
     end
     hm = _tfmap!(ax, x, y, zt; cmap, mono, crange)
+
+    # outline the masked points
+    isnothing(mask) || _mask_contour!(ax, x, y, Matrix(mask'))
 
     # shade the values affected by edge effects
     isnothing(coi) || _coi_shade!(ax, x, y, coi; ylim = ylim)
@@ -694,4 +706,210 @@ function _phase_bars!(
     isnothing(ref) || GLMakie.hlines!(ax, [ref]; color = :black, linestyle = :dash)
     GLMakie.ylims!(ax, 0, nothing)
     return nothing
+end
+
+"""
+    _topo_windows(x; <keyword arguments>)
+
+Windows of a topographic series over the points `x` (e.g. time points or frequencies): the given `windows` or consecutive windows of `width` in `lim`.
+
+# Arguments
+
+- `x::AbstractVector`: points
+- `windows::Union{Nothing, Vector{<:Tuple{Real, Real}}}=nothing`: windows; `nothing`: consecutive windows of `width` in `lim`
+- `width::Union{Nothing, Real}=nothing`: width of the consecutive windows; `nothing`: 1/6 of `lim`
+- `lim::Union{Nothing, Tuple{Real, Real}}=nothing`: range of the consecutive windows; `nothing`: `dlim`
+- `dlim::Tuple{Real, Real}=(x[1], x[end])`: default range
+
+# Returns
+
+- `windows::Vector{Tuple{Float64, Float64}}`: windows
+- `pts::Vector{Vector{Int64}}`: indices of the points of each window: a ≤ x < b (the last point of `x` belongs to the window ending at it)
+"""
+function _topo_windows(
+    x::AbstractVector;
+    windows::Union{Nothing, Vector{<:Tuple{Real, Real}}} = nothing,
+    width::Union{Nothing, Real} = nothing,
+    lim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    dlim::Tuple{Real, Real} = (x[1], x[end]),
+)::Tuple{Vector{Tuple{Float64, Float64}}, Vector{Vector{Int64}}}
+    if isnothing(windows)
+        isnothing(lim) && (lim = dlim)
+        lim[1] < lim[2] || throw(ArgumentError("lim[1] must be < lim[2]."))
+        w = isnothing(width) ? (lim[2] - lim[1]) / 6 : width
+        w > 0 || throw(ArgumentError("width must be > 0."))
+        nw = ceil(Int64, (lim[2] - lim[1]) / w - 1e-9)
+        windows = [(lim[1] + (i - 1) * w, min(lim[1] + i * w, lim[2])) for i = 1:nw]
+    else
+        isnothing(width) && isnothing(lim) ||
+            throw(ArgumentError("width and lim are used only without windows."))
+        isempty(windows) && throw(ArgumentError("windows must not be empty."))
+    end
+    pts = map(windows) do (a, b)
+        a < b || throw(ArgumentError("Window ($a, $b): start must be < end."))
+        p = findall(v -> a <= v < b || (v == b && v == x[end]), x)
+        p = isempty(p) && b == x[end] ? [lastindex(x)] : p
+        isempty(p) && throw(ArgumentError("Window ($a, $b) contains no points."))
+        return p
+    end
+    return [(Float64(a), Float64(b)) for (a, b) in windows], pts
+end
+
+# thick segments of the lines `y` (channels × length of `x`) where `mask` is `true` (e.g.
+# significant points), in the axis `ax`
+function _mask_segments!(
+    ax::GLMakie.Axis,
+    x::AbstractVector,
+    y::AbstractMatrix,
+    mask::AbstractMatrix{Bool};
+    colors::AbstractVector,
+    linewidth::Real = 5,
+)::Nothing
+    size(mask) == size(y) ||
+        throw(ArgumentError("Size of mask $(size(mask)) and size of values $(size(y)) do not match."))
+    for k in axes(y, 1)
+        any(@view mask[k, :]) || continue
+        GLMakie.lines!(ax, x, [mask[k, i] ? y[k, i] : NaN for i in axes(y, 2)];
+            color = colors[k], linewidth = linewidth)
+    end
+    return nothing
+end
+
+"""
+    _plot_topo_series(rows, wlabels, locs; <keyword arguments>)
+
+Topographic series: rows of small topographical maps (one map per window, e.g. a time window or a frequency band), each row with its name on the left and its color bar on the right. Channels without a finite value are not drawn; a map needs at least 3 channels. The electrodes are drawn as small dots, the significant channels (`sig`) as large white circles.
+
+# Arguments
+
+- `rows::AbstractVector`: rows of maps: tuples `(name, values, crange, label)`: row name, values (shape: channel × window), color range and color bar label
+- `wlabels::Vector{String}`: labels of the windows (titles of the maps of the first row)
+- `locs::DataFrame`: locations of the channels (the rows of the values), see `_locs_unit()`
+- `sig::Vector{Vector{Int64}}=[Int64[] for _ in wlabels]`: significant channels (rows of the values) of each window
+- `title::String=""`: plot title
+- `cmap::Symbol=:bluesreds`: color map
+- `mono::Bool=false`: if `true`, use a monochrome palette
+- `wtitle::String="plot()"`: window title
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function _plot_topo_series(
+    rows::AbstractVector,
+    wlabels::Vector{String},
+    locs::DataFrame;
+    sig::Vector{Vector{Int64}} = [Int64[] for _ in wlabels],
+    title::String = "",
+    cmap::Symbol = :bluesreds,
+    mono::Bool = false,
+    wtitle::String = "plot()",
+)::GLMakie.Figure
+    nw = length(wlabels)
+    nw >= 1 || throw(ArgumentError("At least 1 window is needed."))
+    length(sig) == nw ||
+        throw(ArgumentError("Length of sig must match the number of windows."))
+    for (_, v, _, _) in rows
+        size(v) == (DataFrames.nrow(locs), nw) || throw(
+            ArgumentError("Values must have the shape (channels, windows) = ($(DataFrames.nrow(locs)), $nw)."),
+        )
+    end
+
+    GLMakie.activate!(; title = wtitle)
+    # map size [px]
+    ms = 130
+    nr = length(rows)
+    fig = GLMakie.Figure(; size = (140 + nw * (ms + 10) + 90, 60 + nr * (ms + 30)))
+    isempty(title) || GLMakie.Label(
+        fig[0, 1:(nw + 2)],
+        title;
+        fontsize = 16,
+        font = :bold,
+        tellwidth = false,
+    )
+    for (r, (name, v, crange, u)) in enumerate(rows)
+        GLMakie.Label(fig[r, 1], name; fontsize = 12, rotation = 0, tellheight = false,
+            halign = :right, justification = :right)
+        row_axs = GLMakie.Axis[]
+        for w = 1:nw
+            ok = findall(isfinite, @view v[:, w])
+            ax = GLMakie.Axis(
+                fig[r, w + 1];
+                width = ms,
+                height = ms,
+                aspect = DataAspect(),
+                title = r == 1 ? wlabels[w] : "",
+                titlesize = 11,
+                titlegap = 2,
+                titlefont = :regular,
+                backgroundcolor = :transparent,
+                _AXIS_LOCK_KWARGS...,
+            )
+            push!(row_axs, ax)
+            hidedecorations!(ax)
+            hidespines!(ax)
+            length(ok) >= 3 || continue
+            pl = plot_topo(
+                v[ok, w];
+                locs = locs[ok, :],
+                cb = false,
+                ps = :m,
+                nmethod = :none,
+                crange = crange,
+                cmap = cmap,
+                mono = mono,
+                slabels = false,
+                smarkers = false,
+            )
+            img = _figure_image(pl)
+            GLMakie.image!(ax, rotr90(img))
+            # electrodes drawn here (markers of plot_topo would be too small in the series):
+            # significant channels as large white circles
+            ex, ey = _topo_image_xy(pl, img, locs)
+            sw = intersect(sig[w], ok)
+            ns = setdiff(ok, sw)
+            GLMakie.scatter!(ax, ex[ns], ey[ns]; markersize = 3, color = :black)
+            isempty(sw) || GLMakie.scatter!(
+                ax, ex[sw], ey[sw];
+                markersize = 8, color = :white, strokecolor = :black, strokewidth = 1.25,
+            )
+        end
+        # (height: the head circle in the images of the maps)
+        _colorbar!(
+            fig[r, nw + 2];
+            ax = row_axs,
+            n = 3,
+            colormap = _palette(cmap; mono = mono),
+            limits = crange,
+            label = u,
+            labelsize = 10,
+            ticklabelsize = 9,
+            height = round(Int64, 0.8 * ms),
+            width = 8,
+        )
+    end
+    GLMakie.colgap!(fig.layout, 8)
+    GLMakie.rowgap!(fig.layout, 8)
+    resize_to_layout!(fig)
+
+    return fig
+end
+
+# positions of the channels `locs` (unit sphere, polar projection as in plot_topo()) in the
+# image `img` of the topographical map `pl` (pixels from the bottom-left corner)
+function _topo_image_xy(pl::GLMakie.Figure, img::AbstractMatrix, locs::DataFrame)
+    ax = only(Base.filter(c -> c isa GLMakie.Axis, pl.content))
+    vp = ax.scene.viewport[]
+    lim = ax.finallimits[]
+    sc = size(img, 2) / pl.scene.viewport[].widths[1]
+    xy = [pol2cart(r, t) for (r, t) in zip(locs.loc_radius, locs.loc_theta)]
+    px = [
+        sc * (vp.origin[1] + (p[1] - lim.origin[1]) / lim.widths[1] * vp.widths[1]) for
+        p in xy
+    ]
+    py = [
+        sc * (vp.origin[2] + (p[2] - lim.origin[2]) / lim.widths[2] * vp.widths[2]) for
+        p in xy
+    ]
+    return px, py
 end

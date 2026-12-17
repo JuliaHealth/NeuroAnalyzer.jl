@@ -311,6 +311,21 @@ study_measure!(s_z, :itpc; ch = "Cz", flim = (4, 20), nfrq = 5, z = true)
 @test s_z.measures[:itpc].params.z
 @test_throws ArgumentError study_measure!(s_z, :itpc; ch = "Cz", wlen = 128)
 @test_throws ArgumentError study_measure!(s_z, :itpc; ch = "Cz", w = ones(10))
+# event-related desynchronization/synchronization
+study_measure!(st, :erds; ch = ["Fp1", "Cz"], bl = (0, 0.5), flim = (4, 20))
+m = st.measures[:erds]
+ee = erds_tf(keep_epoch(e; ep = collect(1:2:20)); ch = ["Fp1", "Cz"], bl = (0, 0.5),
+    flim = (4, 20))
+@test size(m.data) == (5, 2, 2, length(ee.f), length(ee.t))
+@test m.f == ee.f && m.t == ee.t
+@test m.data[1, 1, 2, :, :] ≈ ee.erds[:, :, 2]
+@test m.params == (; ch = ["Fp1", "Cz"], condition = nothing, bl = (0, 0.5), flim = (4, 20))
+# the gain does not change the % change; bad channel (subject 03, Fp2): not measured
+@test m.data[1, 1, :, :, :] ≈ m.data[2, 1, :, :, :]
+@test_throws ArgumentError study_measure!(st, :erds; ch = "Cz")
+@test_throws ArgumentError study_measure!(st, :erds; ch = "Cz", bl = (0, 0.5), nboot = 10)
+@test_throws ArgumentError study_measure!(st, :erds; ch = "Cz", bl = (0, 0.5), db = true)
+@test_throws ArgumentError study_measure!(st, :tf; ch = "Cz", bl = (0, 0.5))
 
 @info "Test: study_average()"
 a = study_average(st, :erp)
@@ -439,7 +454,7 @@ save_study(st; file_name = sf)
 s8 = load_study(sf)
 @test s8.name == "test" && s8.notes == "n" && s8.root == st.root && s8.design == st.design
 @test s8.history == st.history
-@test sort(collect(keys(s8.measures))) == [:erp, :itpc, :psd, :tf]
+@test sort(collect(keys(s8.measures))) == [:erds, :erp, :itpc, :psd, :tf]
 @test isequal(s8.measures[:erp].data, st.measures[:erp].data)
 @test s8.measures[:psd].params == st.measures[:psd].params
 # HDF5 encoding: measures and design restored with their types
@@ -555,6 +570,23 @@ ri = study_stats(st, :itpc; factor = :condition, correction = :none)
 @test plot_study_values(st, :itpc; ch = "Cz", flim = (4, 8)) isa GLMakie.Figure
 @test_throws ArgumentError plot_study_itpc(st; ch = "O1")
 @test_throws ArgumentError plot_study_itpc(st; ch = "Cz", stats = rt)
+
+@info "Test: plot_study_erds()"
+@test plot_study_erds(st; ch = "Cz") isa GLMakie.Figure
+re = study_stats(st, :erds; factor = :condition, correction = :none)
+@test size(re.stat) == size(st.measures[:erds].data)[3:end] && !re.db
+@test plot_study_erds(st; ch = ["Fp1", "Cz"], diff = true, stats = re, flim = (4, 16),
+    tlim = (0.2, 1.8)) isa GLMakie.Figure
+@test plot_study_erds(st; ch = "Cz", factor = :group, condition = "a") isa GLMakie.Figure
+@test plot_study_stats(re; ch = "Cz") isa GLMakie.Figure
+@test plot_study_values(st, :erds; ch = "Cz", flim = (8, 12), tlim = (0.5, 1.5)) isa
+      GLMakie.Figure
+v = study_values(st, :erds; ch = "Cz", flim = (8, 12), tlim = (0.5, 1.5))
+@test all(isfinite, v.value)
+a = study_average(st, :erds)
+@test size(a.data) == (4, 2, size(st.measures[:erds].data)[4:5]...) && !a.db
+@test_throws ArgumentError plot_study_erds(st; ch = "O1")
+@test_throws ArgumentError plot_study_erds(st; ch = "Cz", stats = rt)
 
 @info "Test: cluster_summary(), plot_study_clusters()"
 rc = study_stats(st, :erp; factor = :condition, nperm = 100, rng = Random.Xoshiro(1),

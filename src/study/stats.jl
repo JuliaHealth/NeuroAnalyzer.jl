@@ -15,7 +15,7 @@ Factors:
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc` or the name of an `:fc` or `:cor` measure, e.g. `:wpli`)
+- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure, e.g. `:wpli`)
 - `factor::Symbol=:group`: factor (see above)
 - `levels::Union{Nothing, Vector{String}}=nothing`: levels to compare (e.g. two of three groups, conditions or sessions), in this order; `nothing`: all levels
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
@@ -37,7 +37,7 @@ Named tuple:
 - `measure::Symbol`: the measure (`kind`, or the name of an `:fc` or `:cor` measure)
 - `test::Symbol`: `:ttest`, `:ttest_paired`, `:anova` or `:anova_rm`
 - `n::Vector{Int64}`: number of subjects of each level (between-subject factors) or of subjects with data of all levels (within-subject factors; the others are left out)
-- `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time) for `:tf` and `:itpc`
+- `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time) for `:tf`, `:itpc` and `:erds`
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
 - `p_adj::Array{Float64}`: corrected p-values: adjusted p-values, or for `:cluster` the p-value of the cluster of the point (`NaN` outside clusters)
 - `mask::BitArray`: significant points (`p_adj < alpha`)
@@ -276,8 +276,8 @@ Table of the clusters of a cluster-based permutation test of a study measure (`s
 - `DataFrame`: one row per cluster (in the order of `st.clusters`, sorted by p-value):
     - `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p`: as in `st.clusters`
     - `significant`: the cluster is significant (its points are in `st.mask`)
-    - `t_start`, `t_end`: extent in seconds (`:erp`, `:tf`, `:itpc`, `:fc`, `:cor` with time points)
-    - `f_start`, `f_end`: extent in Hz (`:psd`, `:tf`, `:itpc`, `:fc` with frequencies)
+    - `t_start`, `t_end`: extent in seconds (`:erp`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points)
+    - `f_start`, `f_end`: extent in Hz (`:psd`, `:tf`, `:itpc`, `:erds`, `:fc` with frequencies)
     - `n_channels`, `channels`: channels of the cluster (labels joined by ", "); for `:fc` and `:cor`: the channel pairs (connections)
     - `peak`: statistic of largest magnitude in the cluster, `peak_channel` (for `:fc` and `:cor`: the pair) and `peak_t` (with time points) and/or `peak_f` (with frequencies): its point
 """
@@ -293,8 +293,8 @@ function cluster_summary(st::NamedTuple)::DataFrame
                 "st must be a result of study_stats() with correction = :cluster.",
             ),
         )
-    has_t = st.kind in (:erp, :tf, :itpc) || (st.kind in _STUDY_PAIR_KINDS && !isempty(st.t))
-    has_f = st.kind in (:psd, :tf, :itpc) || (st.kind in _STUDY_PAIR_KINDS && !isempty(st.f))
+    has_t = st.kind in (:erp, :tf, :itpc, :erds) || (st.kind in _STUDY_PAIR_KINDS && !isempty(st.t))
+    has_f = st.kind in (:psd, :tf, :itpc, :erds) || (st.kind in _STUDY_PAIR_KINDS && !isempty(st.f))
     df = DataFrame(
         :id => Int64[], :sign => Int64[], :mass => Float64[], :size => Int64[],
         :p => Float64[], :significant => Bool[],

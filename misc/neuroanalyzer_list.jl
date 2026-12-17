@@ -62,7 +62,8 @@ println("written: $OUT")
 # neuroanalyzer.org: a copy of the text file and a page with one list per source folder
 const SITE = joinpath(dirname(pkgdir(NeuroAnalyzer)), "neuroanalyzer.org")
 if isdir(SITE)
-    cp(OUT, joinpath(SITE, "neuroanalyzer.txt"); force = true)
+    # (follow_symlinks: the output may be a link, e.g. ~/Documents/Projects/neuroanalyzer.txt)
+    cp(OUT, joinpath(SITE, "neuroanalyzer.txt"); force = true, follow_symlinks = true)
     open(joinpath(SITE, "functions.qmd"), "w") do io
         nf = sum(length, values(entries))
         println(io, "# NeuroAnalyzer Functions\n")

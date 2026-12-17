@@ -608,6 +608,64 @@ s, f, t = eros(e10_erp; ch = "Fp1")
 p = plot_eros(s, f, t)
 @test p isa GLMakie.Figure
 
+@info "Test: plot_erds(), plot_erds_topo()"
+# 10 Hz power drops after the event in Fp1
+ed = epoch_ts(e10; ts = -5.0)
+rng_ed = NeuroAnalyzer.Random.Xoshiro(1)
+for ep = 1:nepochs(ed), c = 1:nchannels(ed)
+    a = c == 1 ? [0 <= x < 3 ? 2.0 : 10.0 for x in ed.epoch_time] :
+        fill(10.0, epoch_len(ed))
+    ed.data[c, :, ep] = a .* sin.(2π * 10 .* ed.epoch_time .+ 2π * rand(rng_ed))
+end
+p = plot_erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), nboot = 100,
+    correction = :none)
+@test p isa GLMakie.Figure
+# the time course and its significant segments
+ax_ed = only(c for c in p.content if c isa GLMakie.Axis)
+@test count(x -> x isa GLMakie.Lines, ax_ed.scene.plots) == 2
+p = plot_erds(ed; ch = ["Fp1", "Fp2", "Cz"], flim = (8, 12), bl = (-4, -1), avg = true,
+    tlim = (-4, 4))
+@test p isa GLMakie.Figure
+@test plot_erds(ed; ch = "Fp1", type = :tf, bl = (-4, -1), flim = (2, 30), frq = :log,
+    nboot = 20, correction = :none) isa GLMakie.Figure
+@test plot_erds(ed; ch = "eeg", type = :topo, flim = (8, 12), bl = (-4, -1),
+    lim = (-1, 4), width = 1) isa GLMakie.Figure
+@test plot_erds(ed; ch = "eeg", type = :topo, flim = (8, 12), bl = (-4, -1),
+    windows = [(0, 1), (3, 4)], nboot = 20, correction = :none) isa GLMakie.Figure
+@test_throws ArgumentError plot_erds(ed; ch = "Fp1", bl = (-4, -1))
+@test_throws ArgumentError plot_erds(ed; ch = ["Fp1", "Fp2"], type = :tf, bl = (-4, -1))
+@test_throws ArgumentError plot_erds(ed; ch = ["Fp1", "Fp2"], type = :topo, flim = (8, 12),
+    bl = (-4, -1))
+@test_throws ArgumentError plot_erds(ed; ch = "Fp1", type = :x, flim = (8, 12),
+    bl = (-4, -1))
+# values
+r = erds(ed; ch = ["Fp1", "Fp2"], flim = (8, 12), bl = (-4, -1))
+@test plot_erds(r.t, r.erds[1, :]; mask = r.erds[1, :] .< -50, bl = (-4, -1)) isa
+      GLMakie.Figure
+@test plot_erds(r.t, r.erds; mask = r.erds .< -50, clabels = ["a", "b"]) isa GLMakie.Figure
+@test_throws ArgumentError plot_erds(r.t[1:10], r.erds)
+@test_throws ArgumentError plot_erds(r.t, r.erds; mask = trues(1, 3))
+@test_throws ArgumentError plot_erds(r.t, r.erds; bl = (1, 0))
+tf = erds_tf(ed; ch = "Fp1", bl = (-4, -1), flim = (2, 30))
+p = plot_erds(tf.f, tf.t, tf.erds[:, :, 1]; mask = tf.erds[:, :, 1] .< -50, bl = (-4, -1))
+ax_ed = only(c for c in p.content if c isa GLMakie.Axis)
+hm = only(filter(x -> x isa Heatmap, ax_ed.scene.plots))
+# symmetric color range: 0 % in the middle
+@test hm.colorrange[][1] ≈ -hm.colorrange[][2]
+@test any(x -> x isa Contour, ax_ed.scene.plots)
+@test plot_erds(tf.f, tf.t, tf.erds[:, :, 1]; crange = (-50, 50), frq = :log,
+    flim = (4, 30)) isa GLMakie.Figure
+@test_throws ArgumentError plot_erds(tf.f, tf.t, tf.erds[1:3, :, 1])
+@test_throws ArgumentError plot_erds(tf.f, tf.t, tf.erds[:, :, 1]; crange = (1, 0))
+r = erds(ed; ch = "eeg", flim = (8, 12), bl = (-4, -1))
+locs_ed = NeuroAnalyzer._plot_obj_locs(ed, get_channel(ed; ch = "eeg"))
+@test plot_erds_topo(locs_ed, r.t, r.erds; mask = r.erds .< -50, lim = (0, 3)) isa
+      GLMakie.Figure
+@test_throws ArgumentError plot_erds_topo(locs_ed[1:3, :], r.t, r.erds)
+@test_throws ArgumentError plot_erds_topo(locs_ed, r.t, r.erds; windows = [(1, 0)])
+@test_throws ArgumentError plot_erds_topo(locs_ed, r.t, r.erds; windows = [(0, 1)],
+    width = 1)
+
 @info "Test: plot_erop()"
 sp, sf = erop(e10; ch = "Fp1")
 p = plot_erop(sp, sf)
@@ -1368,6 +1426,21 @@ p = NeuroAnalyzer._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1]; threshold = sort(vec(sp
     threshold_type = :g, smooth = true, yscale = :log, ylim = (0, 20))
 @test p isa GLMakie.Figure
 @test_throws ArgumentError NeuroAnalyzer._plot_tfmap(sp.t, sp.f[1:3], sp.p[:, :, 1])
+# time-frequency map: outlined points
+p = NeuroAnalyzer._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1];
+    mask = sp.p[:, :, 1] .> sort(vec(sp.p[:, :, 1]))[end ÷ 2], yscale = :log)
+@test any(x -> x isa Contour, axes_of(p)[1].scene.plots)
+@test_throws ArgumentError NeuroAnalyzer._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1];
+    mask = trues(2, 2))
+# windows of a topographic series
+w, pw_t = NeuroAnalyzer._topo_windows(collect(0.0:0.1:1.0); width = 0.5)
+@test w == [(0.0, 0.5), (0.5, 1.0)] && pw_t == [1:5, 6:11]
+w, pw_t = NeuroAnalyzer._topo_windows(collect(0.0:0.1:1.0); windows = [(0.2, 0.4)])
+@test pw_t == [[3, 4]]
+@test_throws ArgumentError NeuroAnalyzer._topo_windows(collect(0.0:0.1:1.0);
+    windows = [(2, 3)])
+@test_throws ArgumentError NeuroAnalyzer._plot_topo_series([("a", zeros(2, 2), (0, 1), "")],
+    ["w1"], locs_ed)
 # polar: one ray per phase, of the given lengths
 pf = GLMakie.Figure()
 pax = NeuroAnalyzer._polar_axis(pf[1, 1])
