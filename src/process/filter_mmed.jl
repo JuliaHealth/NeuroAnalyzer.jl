@@ -139,7 +139,7 @@ end
 """
     filter_mmed!(obj; <keyword arguments>)
 
-Apply a weighted moving median filter in-place to selected channels of a NEURO object
+Apply a weighted moving median filter in-place to selected channels of a NEURO object.
 
 # Arguments
 
