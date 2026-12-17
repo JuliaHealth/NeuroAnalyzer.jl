@@ -6,6 +6,10 @@ _log_on() = Logging.disable_logging(Logging.BelowMinLevel)
 # print a message with a (colored) prefix, unless verbose is off
 function _msg(prefix::String, color::Crayons.Crayon, s::String)::Nothing
     verbose || return nothing
+    # a progress bar (ProgressMeter) is drawn without a trailing newline: clear the
+    # current line first, so the message does not continue the bar; the bar is redrawn
+    # below the message at its next update
+    stdout isa Base.TTY && print("\r\e[K")
     if colors
         println(color("[ $prefix: "), s)
     else
