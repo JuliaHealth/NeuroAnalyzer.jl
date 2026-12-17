@@ -1,7 +1,7 @@
 # Generates neuroanalyzer.txt in the current folder: all exported NeuroAnalyzer functions
 # with a one-line description (first sentence of the docstring), grouped by source folder.
-# Also writes neuroanalyzer.org/functions.qmd (rendered with the other pages of the website)
-# and copies the text file to the neuroanalyzer.org root (next to the NeuroAnalyzer.jl folder).
+# Also writes neuroanalyzer.org/functions.qmd (rendered with the other pages of the website;
+# neuroanalyzer.org is next to the NeuroAnalyzer.jl folder).
 # Run from the output folder: julia --project=<NeuroAnalyzer.jl> <NeuroAnalyzer.jl>/misc/neuroanalyzer_list.jl
 
 using NeuroAnalyzer
@@ -59,11 +59,9 @@ open(OUT, "w") do io
 end
 println("written: $OUT")
 
-# neuroanalyzer.org: a copy of the text file and a page with one list per source folder
+# neuroanalyzer.org: a page with one list per source folder
 const SITE = joinpath(dirname(pkgdir(NeuroAnalyzer)), "neuroanalyzer.org")
 if isdir(SITE)
-    # (follow_symlinks: the output may be a link, e.g. ~/Documents/Projects/neuroanalyzer.txt)
-    cp(OUT, joinpath(SITE, "neuroanalyzer.txt"); force = true, follow_symlinks = true)
     open(joinpath(SITE, "functions.qmd"), "w") do io
         nf = sum(length, values(entries))
         println(io, "# NeuroAnalyzer Functions\n")
@@ -75,5 +73,5 @@ if isdir(SITE)
             end
         end
     end
-    println("written: ", joinpath(SITE, "functions.qmd"), " and a copy of neuroanalyzer.txt")
+    println("written: ", joinpath(SITE, "functions.qmd"))
 end
