@@ -1392,11 +1392,14 @@ rb_c = repair_boundaries(rb_t; method = :crossfade, wlen = 0.1)
 @test rb_c.history[end] == "repair_boundaries(obj; method=:crossfade, wlen=0.1)"
 @test all(endswith(" (repaired: crossfade)"), rb_c.markers[rb_c.markers.type .== "boundary", :value])
 # crossfade of the trends and residuals: continuous level, equal power
-rb_l = randn(1000)
-rb_r = randn(1000) .+ 5
+rb_rng = NeuroAnalyzer.Random.Xoshiro(1)
+rb_l = randn(rb_rng, 10_000)
+rb_r = randn(rb_rng, 10_000) .+ 5
 rb_x = NeuroAnalyzer._rb_crossfade(rb_l, rb_r)
 @test abs(rb_x[1] - rb_l[1]) < 0.5 && abs(rb_x[end] - rb_r[end]) < 0.5
-@test 0.85 < sum(abs2, rb_x[400:600] .- NeuroAnalyzer._rb_linfit(rb_x[400:600])) / 201 < 1.15
+# residual variance in the middle ≈ 1 (linear weights would give ≈ 0.5)
+rb_m = rb_x[4000:6000]
+@test 0.9 < sum(abs2, rb_m .- NeuroAnalyzer._rb_linfit(rb_m)) / length(rb_m) < 1.1
 # in-place, epoched objects, errors
 rb_i = deepcopy(rb_t)
 repair_boundaries!(rb_i; method = :offset)
