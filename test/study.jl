@@ -164,11 +164,11 @@ os = load_neuro.(study_files(sp))
 @test sort(labels(os[1])) == sort(labels(ec))
 @test all(o -> !any(o.header.recording[:bad_channel]), os)
 # the interpolated channels follow the true signal, the others are unchanged
-tr(o, c) = NeuroAnalyzer.cor(o.data[get_channel(o; ch = c)[1], :, 1],
+tr_cor(o, c) = NeuroAnalyzer.cor(o.data[get_channel(o; ch = c)[1], :, 1],
     ec.data[get_channel(ec; ch = c)[1], :, 1])
-@test tr(os[1], "T4") > 0.9
-@test tr(os[2], "O2") > 0.9
-@test tr(os[3], "C3") > 0.9
+@test tr_cor(os[1], "T4") > 0.9
+@test tr_cor(os[2], "O2") > 0.9
+@test tr_cor(os[3], "C3") > 0.9
 @test os[1].data[get_channel(os[1]; ch = "Fp1"), :, :] == ec.data[get_channel(ec; ch = "Fp1"), :, :]
 @test occursin("study_interpolate!(study; out_dir = \"interp\"", sp.history[end])
 # only the marked channels, without adding the missing ones
@@ -445,6 +445,131 @@ r = study_stats(st, :tf; condition = "a", correction = :holm)
 @test_throws ArgumentError study_stats(st, :erp; factor = :condition, condition = "a")
 @test_throws ArgumentError study_stats(st, :erp; condition = "a", group = "p")
 @test_throws ArgumentError study_stats(st, :erp; factor = :subject, condition = "a")
+
+@info "Test: study_stats() mixed design (groups × visits)"
+# 8 subjects (group p: m1–m4, group c: m5–m8) × visits 1–3 (m8 without visit 3);
+# group p: the ERP at Cz increases from visit 2
+mxs_root = mktempdir()
+mxs_e = epoch(import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf")); ep_len = 2)
+keep_channel!(mxs_e; ch = ["Fp1", "Fp2", "Cz", "O1"])
+keep_epoch!(mxs_e; ep = 1:20)
+mxs_e.epochs.condition = [isodd(i) ? "a" : "b" for i = 1:nepochs(mxs_e)]
+mxs_cz = findfirst(==("Cz"), labels(mxs_e))
+mxs_rng = Xoshiro(21)
+mxs_files, mxs_subj, mxs_ses, mxs_grp = String[], String[], String[], String[]
+for s = 1:8, v = 1:3
+    s == 8 && v == 3 && continue
+    local mxs_o, mxs_f
+    mxs_o = deepcopy(mxs_e)
+    mxs_o.data .= randn(mxs_rng, size(mxs_o.data)) .+ s / 4
+    s <= 4 && v >= 2 && (mxs_o.data[mxs_cz, 100:200, :] .+= 3)
+    mxs_f = "mx-$(s)_ses-$(v)_eeg.hdf"
+    save_neuro(mxs_o; file_name = joinpath(mxs_root, mxs_f))
+    push!(mxs_files, mxs_f)
+    push!(mxs_subj, "m$s")
+    push!(mxs_ses, "$v")
+    push!(mxs_grp, s <= 4 ? "p" : "c")
+end
+mxs = study_create(mxs_files; subject = mxs_subj, session = mxs_ses, group = mxs_grp,
+    root = mxs_root)
+study_measure!(mxs, :erp; ch = "all")
+mxs_m = mxs.measures[:erp]
+mxs_ca = findfirst(==("a"), mxs_m.conditions)
+# subjects × visits × channels × time points of condition c
+function mxs_G(ss, vs, c)
+    A = zeros(length(ss), length(vs), size(mxs_m.data)[3:end]...)
+    for (i, s) in enumerate(ss), (j, v) in enumerate(vs)
+        r = findfirst((mxs.design.subject .== "m$s") .& (mxs.design.session .== "$v"))
+        A[i, j, :, :] = mxs_m.data[r, c, :, :]
+    end
+    return A
+end
+# 2 groups × 3 visits: F; m8 (no visit 3) left out
+mxs_r = study_stats(mxs, :erp; factor = [:group, :session], condition = "a",
+    correction = :none)
+mxs_ref = mass_anova_mixed(mxs_G(1:4, 1:3, mxs_ca), mxs_G(5:7, 1:3, mxs_ca))
+@test mxs_r.test === :anova_mixed && mxs_r.effect === :interaction
+@test mxs_r.factor == [:group, :session] && mxs_r.levels == [["p", "c"], ["1", "2", "3"]]
+@test mxs_r.n == [4, 3]
+@test mxs_r.stat ≈ mxs_ref.interaction.f && mxs_r.p ≈ mxs_ref.interaction.p
+# sphericity correction (default: Greenhouse-Geisser) of the F-tests of 3 visits
+@test mxs_r.sphericity === :gg && mxs_r.eps ≈ mxs_ref.interaction.eps
+@test study_stats(mxs, :erp; factor = [:group, :session], condition = "a",
+    correction = :none, sphericity = :none).p ≈ mass_anova_mixed(mxs_G(1:4, 1:3, mxs_ca),
+    mxs_G(5:7, 1:3, mxs_ca); sphericity = :none).interaction.p
+# repeated-measures ANOVA of the visits of group p
+mxs_rm = study_stats(mxs, :erp; factor = :session, group = "p", condition = "a",
+    correction = :none, sphericity = :hf)
+mxs_rmr = mass_anova_rm(mxs_G(1:4, 1:3, mxs_ca); sphericity = :hf)
+@test mxs_rm.test === :anova_rm && mxs_rm.p ≈ mxs_rmr.p && mxs_rm.eps ≈ mxs_rmr.eps
+@test_throws ArgumentError study_stats(mxs, :erp; factor = :session, condition = "a",
+    sphericity = :xyz)
+# 2 groups: the group effect has 1 degree of freedom (signed t, t² = F)
+@test study_stats(mxs, :erp; factor = [:group, :session], effect = :group,
+    condition = "a", correction = :none).stat .^ 2 ≈ mxs_ref.between.f
+@test study_stats(mxs, :erp; factor = [:group, :session], effect = :session,
+    condition = "a", correction = :none).stat ≈ mxs_ref.within.f
+mxs_rr = study_stats(mxs, :erp; factor = [:session, :group], condition = "a",
+    correction = :none)
+@test mxs_rr.levels == [["1", "2", "3"], ["p", "c"]] && mxs_rr.stat ≈ mxs_r.stat
+# 2 groups × 2 visits: signed t of the differences (visit 1 − visit 2), m8 included
+mxs_d(ss) = mxs_G(ss, 1:1, mxs_ca)[:, 1, :, :] .- mxs_G(ss, 2:2, mxs_ca)[:, 1, :, :]
+mxs_t = study_stats(mxs, :erp; factor = [:group, :session],
+    levels = [String[], ["1", "2"]], condition = "a", correction = :none, tail = :left)
+@test mxs_t.test === :ttest_mixed && mxs_t.n == [4, 4]
+@test mxs_t.stat ≈ mass_ttest(mxs_d(1:4), mxs_d(5:8)).t
+@test mxs_t.p ≈ mass_ttest(mxs_d(1:4), mxs_d(5:8); tail = :left).p
+# cluster-based permutation test: the interaction at Cz
+mxs_c = study_stats(mxs, :erp; factor = [:group, :session],
+    levels = [String[], ["1", "2"]], condition = "a", nperm = 200, rng = Xoshiro(1))
+@test mxs_c.clusters.p[1] < 0.05 && mxs_c.clusters.sign[1] == -1
+@test mxs_m.labels[mxs_cz] == "Cz" && any(mxs_c.mask[mxs_cz, :])
+@test !any(mxs_c.mask[setdiff(1:4, mxs_cz), :])
+@test cluster_summary(mxs_c).channels[1] == "Cz"
+@test mxs_c.sphericity === :none && all(mxs_c.eps .== 1)
+@test NeuroAnalyzer._study_stats_label(mxs_r) == "group × session"
+@test NeuroAnalyzer._study_stats_label(study_stats(mxs, :erp; factor = [:group, :session],
+    effect = :session, condition = "a", correction = :none)) == "session: 1, 2, 3"
+@test NeuroAnalyzer._study_stats_t(mxs_c) && !NeuroAnalyzer._study_stats_t(mxs_r)
+@test plot_study_stats(mxs_c) isa GLMakie.Figure
+@test plot_study_stats(mxs_r) isa GLMakie.Figure
+@test plot_study_clusters(mxs_c) isa GLMakie.Figure
+@test plot_study_erp(mxs; ch = "Cz", factor = :session, group = "p", condition = "a",
+    stats = mxs_c) isa GLMakie.Figure
+# groups × conditions at one visit
+mxs_gc = study_stats(mxs, :erp; factor = [:group, :condition], session = "1",
+    correction = :none)
+mxs_dc(ss) = mxs_G(ss, 1:1, 1)[:, 1, :, :] .- mxs_G(ss, 1:1, 2)[:, 1, :, :]
+@test mxs_gc.levels == [["p", "c"], mxs_m.conditions] && mxs_gc.test === :ttest_mixed
+@test mxs_gc.stat ≈ mass_ttest(mxs_dc(1:4), mxs_dc(5:8)).t
+# follow-up: the groups at visit 2
+mxs_fu = study_stats(mxs, :erp; condition = "a", session = "2", correction = :none)
+@test mxs_fu.n == [4, 4] && mxs_fu.effect === :group
+@test mxs_fu.stat ≈ mass_ttest(mxs_G(1:4, 2:2, mxs_ca)[:, 1, :, :],
+    mxs_G(5:8, 2:2, mxs_ca)[:, 1, :, :]).t
+@test_throws ArgumentError study_stats(mxs, :erp; factor = [:session, :condition],
+    condition = "a")
+@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :subject])
+@test_throws ArgumentError study_stats(mxs, :erp; factor = [:subject, :session],
+    condition = "a")
+@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :session],
+    condition = "a", effect = :xyz)
+@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :session],
+    condition = "a", levels = ["1", "2"])
+@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :session],
+    condition = "a", group = "p")
+@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :session],
+    condition = "a", tail = :right)
+@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :session],
+    condition = "a", levels = [["p"], String[]])
+@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :condition],
+    condition = "a")
+@test_throws ArgumentError study_stats(mxs, :erp; factor = :session, condition = "a",
+    session = "1")
+@test_throws ArgumentError study_stats(mxs, :erp; condition = "a", session = "9")
+@test_throws ArgumentError study_stats(mxs, :erp; condition = "a", effect = :interaction)
+@test_throws ArgumentError study_stats(mxs, :erp; condition = "a",
+    levels = [["p"], ["c"]])
 
 @info "Test: save_study() / load_study()"
 sf = joinpath(root, "study.hdf")

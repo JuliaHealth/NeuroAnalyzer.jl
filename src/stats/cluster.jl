@@ -8,8 +8,10 @@ Cluster-based permutation test (Maris & Oostenveld 2007) of data with observatio
 
 1. A test statistic (t or F, see `mass_ttest()`, `mass_anova()`, `mass_anova_rm()`) is calculated at every point.
 2. Points whose statistic exceeds the cluster-forming threshold (the critical value at `cluster_alpha`) are grouped into clusters of adjacent points (separately for positive and negative t values); the cluster mass is the sum of the statistic over its points.
-3. The data are permuted `nperm` times (sign flips for one-sample and paired tests, shuffled group labels for independent samples, shuffled conditions within subjects for repeated measures), and the largest cluster mass of each permutation forms the null distribution.
+3. The data are permuted `nperm` times (sign flips for one-sample and paired tests, shuffled group labels for independent samples, shuffled conditions within subjects for repeated measures; mixed designs: see below), and the largest cluster mass of each permutation forms the null distribution.
 4. The p-value of a cluster is the proportion of permutations with a larger maximal cluster mass.
+
+The permutation test does not assume sphericity: the F statistics, the cluster-forming threshold and the point-wise p-values (`p`) of the repeated-measures and mixed ANOVAs are not corrected for it (see `mass_anova_rm()`, `mass_anova_mixed()`).
 
 Adjacency: if the points have one dimension (e.g. time points), neighbouring points are adjacent. If they have more dimensions, the first one is channels: channels are adjacent as given by `ch_adj` (see `channel_adjacency()`; default: none, each channel forms its own clusters); in the other dimensions (time points, frequencies) neighbouring points are adjacent.
 
@@ -19,11 +21,17 @@ Tests:
 - `:ttest` with two arrays: independent t-test, or paired t-test (`paired = true`)
 - `:anova` with two or more arrays: one-way ANOVA between groups
 - `:anova_rm` with one array subjects × conditions × points: one-way repeated-measures ANOVA
+- `:anova_mixed` with two or more arrays (groups) subjects × levels × points: mixed ANOVA (between-subject groups × within-subject levels, e.g. visits; see `mass_anova_mixed()`), one `effect`:
+    - `:between`: subjects are shuffled between the groups
+    - `:within`: levels are shuffled within each subject
+    - `:interaction`: subjects (with all their levels) are shuffled between the groups; under the null hypothesis (the differences between the levels are the same in all groups) the subjects are exchangeable between the groups
+  Effects with 1 degree of freedom (2 groups, 2 levels, or the interaction of 2 groups × 2 levels) are tested with the signed t statistic (`t² = F`; positive: the first group > the second, the first level > the second, or the difference first − second level is larger in the first group), so that `tail` and clusters of both signs can be used. The main effects are tested in the presence of the other effects: with a significant interaction, interpret them with care.
 
 # Arguments
 
 - `xs::AbstractArray{<:Real}...`: data: observations × points
 - `test::Symbol=:auto`: test (see above); `:auto`: `:ttest` for one or two arrays, `:anova` for more
+- `effect::Symbol=:interaction`: effect of `:anova_mixed`: `:between`, `:within` or `:interaction`
 - `paired::Bool=false`: paired t-test (`:ttest` with two arrays)
 - `mu::Real=0`: mean under the null hypothesis (one-sample t-test)
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (positive clusters), `:left` (negative clusters); F-tests are right-tailed
@@ -58,6 +66,7 @@ A significant cluster indicates that the conditions or groups differ; its extent
 function cluster_perm(
     xs::AbstractArray{<:Real}...;
     test::Symbol = :auto,
+    effect::Symbol = :interaction,
     paired::Bool = false,
     mu::Real = 0,
     tail::Symbol = :both,
@@ -69,7 +78,8 @@ function cluster_perm(
 )::NamedTuple
     # validate
     isempty(xs) && throw(ArgumentError("No data."))
-    _check_var(test, [:auto, :ttest, :anova, :anova_rm], "test")
+    _check_var(test, [:auto, :ttest, :anova, :anova_rm, :anova_mixed], "test")
+    _check_var(effect, [:between, :within, :interaction], "effect")
     _check_var(tail, [:both, :right, :left], "tail")
     nperm >= 1 || throw(ArgumentError("nperm must be ≥ 1."))
     0 < cluster_alpha < 1 || throw(ArgumentError("cluster_alpha must be in (0, 1)."))
@@ -79,6 +89,17 @@ function cluster_perm(
         length(xs) <= 2 || throw(ArgumentError("t-test requires one or two arrays."))
     elseif test === :anova
         length(xs) >= 2 || throw(ArgumentError("ANOVA requires at least two arrays."))
+    elseif test === :anova_mixed
+        length(xs) >= 2 ||
+            throw(ArgumentError("Mixed ANOVA requires at least two arrays (groups)."))
+        all(x -> ndims(x) >= 2 && size(x, 2) >= 2, xs) ||
+            throw(
+                ArgumentError(
+                    "Mixed ANOVA requires subjects × levels × points arrays with at least 2 levels.",
+                ),
+            )
+        all(x -> size(x, 2) == size(xs[1], 2), xs) ||
+            throw(ArgumentError("Groups must have the same number of levels."))
     else
         length(xs) == 1 ||
             throw(
@@ -89,12 +110,20 @@ function cluster_perm(
         ndims(xs[1]) >= 2 && size(xs[1], 2) >= 2 ||
             throw(ArgumentError("Repeated-measures ANOVA requires at least 2 conditions."))
     end
-    ftest = test !== :ttest
+    # mixed design: degrees of freedom of the effect; 1 degree of freedom: signed t
+    if test === :anova_mixed
+        mix_d1, mix_d2 = _mt_mix_df(
+            effect, length(xs), size(xs[1], 2), sum(size(x, 1) for x in xs),
+        )
+        mix_d2 > 0 || throw(ArgumentError("Not enough observations."))
+    end
+    ftest = test !== :ttest && !(test === :anova_mixed && mix_d1 == 1)
     ftest && tail !== :both &&
         throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
-    sz = test === :anova_rm ? size(xs[1])[3:end] : size(xs[1])[2:end]
+    rmx = test in (:anova_rm, :anova_mixed)
+    sz = rmx ? size(xs[1])[3:end] : size(xs[1])[2:end]
     for x in xs
-        (test === :anova_rm ? size(x)[3:end] : size(x)[2:end]) == sz ||
+        (rmx ? size(x)[3:end] : size(x)[2:end]) == sz ||
             throw(
                 ArgumentError("Data must have the same dimensions (except observations)."),
             )
@@ -141,6 +170,30 @@ function cluster_perm(
                 isnothing(perm) ? _mt_f1(G)[1:2] :
                 _mt_f1([GG[perm[(ns[i] + 1):ns[i + 1]], :] for i in eachindex(G)])[1:2]
         permf = () -> randperm(rng, size(GG, 1))
+    elseif test === :anova_mixed
+        G = _mt_mix_groups(xs)
+        ns = cumsum([0; [size(Y, 1) for Y in G]])
+        GG = cat(G...; dims = 1)
+        nk = size(GG, 2)
+        signed = !ftest
+        statf = perm -> begin
+            isnothing(perm) && return _mt_fmix(G, effect, signed)[1:2]
+            if effect === :within
+                Y = similar(GG)
+                for s in axes(GG, 1)
+                    Y[s, :, :] = GG[s, perm[s], :]
+                end
+                H = [Y[(ns[i] + 1):ns[i + 1], :, :] for i in eachindex(G)]
+            else
+                H = [GG[perm[(ns[i] + 1):ns[i + 1]], :, :] for i in eachindex(G)]
+            end
+            # signed t: degrees of freedom (2nd value) as for the t-tests
+            r = _mt_fmix(H, effect, signed)
+            return signed ? (r[1], r[3]) : r[1:2]
+        end
+        permf =
+            effect === :within ? () -> [randperm(rng, nk) for _ in axes(GG, 1)] :
+            () -> randperm(rng, size(GG, 1))
     else
         X = reshape(collect(Float64, xs[1]), size(xs[1], 1), size(xs[1], 2), :)
         n, k = size(X, 1), size(X, 2)
@@ -157,7 +210,16 @@ function cluster_perm(
 
     # observed statistic and cluster-forming threshold (degrees of freedom of the
     # complete data)
-    if ftest
+    if test === :anova_mixed
+        st, df1, df2 = _mt_fmix(G, effect, !ftest)
+        thr =
+            ftest ? quantile(Distributions.FDist(mix_d1, mix_d2), 1 - cluster_alpha) :
+            quantile(
+                Distributions.TDist(mix_d2),
+                1 - (tail === :both ? cluster_alpha / 2 : cluster_alpha),
+            )
+        p = ftest ? _mt_fp(st, df1, df2) : _mt_tp(st, df2, tail)
+    elseif ftest
         st = statf(nothing)[1]
         d1 = test === :anova ? length(xs) - 1 : size(xs[1], 2) - 1
         d2 =
@@ -165,7 +227,7 @@ function cluster_perm(
             (size(xs[1], 2) - 1) * (size(xs[1], 1) - 1)
         d2 > 0 || throw(ArgumentError("Not enough observations."))
         thr = quantile(Distributions.FDist(d1, d2), 1 - cluster_alpha)
-        p = test === :anova ? vec(mass_anova(xs...).p) : vec(mass_anova_rm(xs[1]).p)
+        p = test === :anova ? vec(mass_anova(xs...).p) : vec(mass_anova_rm(xs[1]; sphericity = :none).p)
     else
         st, df = statf(nothing)
         d =

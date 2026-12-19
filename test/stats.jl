@@ -519,6 +519,126 @@ end
 @test_throws ArgumentError p_adjust([0.5, 2.0])
 @test_throws ArgumentError p_adjust(p; method = :xyz)
 
+@info "Test: mass_anova_mixed(), cluster_perm(; test = :anova_mixed)"
+# 3 groups (5, 7, 6 subjects) × 3 visits; reference: R afex::aov_ez(type = 3),
+# correction = "none" and "GG"
+mx_g1 = [0.36 -0.16 2.77; 0.31 2.12 2.87; 1.07 3.39 2.77; -2.04 1.8 1.13; 1.73 2.11 2.38]
+mx_g2 = [3.2 3.39 2.23; 2.06 2.86 2.45; 1.44 3.28 2.72; 1.83 1.41 3.27; 1.05 3.11 3.67;
+         1.08 2.93 3.69; 0.1 2.08 3.38]
+mx_g3 = [2.17 2.19 1.68; 0.61 3.67 4.72; -0.01 2.1 1.9; 3.76 4.99 4.83; 0.85 -0.65 3.12;
+         3.73 2.53 1.84]
+mx_r = mass_anova_mixed(mx_g1, mx_g2, mx_g3; sphericity = :none)
+@test all(mx_r.within.eps .== 1)
+@test mx_r.between.f[] ≈ 2.04631614 && mx_r.between.p[] ≈ 0.16375361
+@test mx_r.within.f[] ≈ 10.29660365 && mx_r.within.p[] ≈ 0.00039394504
+@test mx_r.interaction.f[] ≈ 0.36898200 && mx_r.interaction.p[] ≈ 0.82879516
+@test (mx_r.between.df1[], mx_r.between.df2[]) == (2, 15)
+@test (mx_r.within.df1[], mx_r.within.df2[]) == (2, 30)
+@test (mx_r.interaction.df1[], mx_r.interaction.df2[]) == (4, 30)
+mx_r = mass_anova_mixed(mx_g1, mx_g2, mx_g3)
+@test mx_r.within.eps[] ≈ 0.9767354392 && mx_r.interaction.eps[] ≈ 0.9767354392
+@test mx_r.within.df1[] ≈ 1.953470878 && mx_r.within.df2[] ≈ 29.30206318
+@test mx_r.within.p[] ≈ 0.0004460364912 && mx_r.interaction.p[] ≈ 0.8246285962
+@test mx_r.between.eps[] == 1 && mx_r.between.p[] ≈ 0.16375361
+# HF ε > 1 is set to 1
+@test mass_anova_mixed(mx_g1, mx_g2, mx_g3; sphericity = :hf).within.eps[] == 1
+# sphericity violated (variance increasing over 4 visits); reference: afex
+# summary()$pval.adjustments (GG eps, Pr(>F[GG]), HF eps, Pr(>F[HF]))
+mx_h1 = [1.59 1.32 1.64 -3.18; 0.3 -0.28 1.35 18.87; 3.57 7.81 3.54 17.83;
+         0.07 0.6 1.94 10.67]
+mx_h2 = [2.05 5.53 -4.87 13.62; 1.44 2.86 -3.42 0.58; 0.35 0.44 0.22 -1.63;
+         0.94 -2.69 0.2 4.56; 1.02 1.41 -4.1 0.69]
+mx_h3 = [1.45 2.27 1.62 9.95; 0.23 1.78 10.11 8.43; -0.59 2.38 2.84 -3.82;
+         0.74 2.61 5.24 5.53]
+mx_r = mass_anova_mixed(mx_h1, mx_h2, mx_h3)
+@test mx_r.within.eps[] ≈ 0.4982294133 && mx_r.within.p[] ≈ 0.02887398555
+@test mx_r.interaction.p[] ≈ 0.2258670217
+mx_r = mass_anova_mixed(mx_h1, mx_h2, mx_h3; sphericity = :hf)
+@test mx_r.within.eps[] ≈ 0.5659824138 && mx_r.within.p[] ≈ 0.02331020055
+@test mx_r.interaction.p[] ≈ 0.2181373757
+# one-way repeated measures of all 13 subjects
+mx_q = mass_anova_rm(vcat(mx_h1, mx_h2, mx_h3))
+@test mx_q.f[] ≈ 4.394525339 && mx_q.eps[] ≈ 0.5733661804 && mx_q.p[] ≈ 0.03035623868
+@test mx_q.df1[] ≈ 3 * 0.5733661804 && mx_q.df2[] ≈ 36 * 0.5733661804
+mx_q = mass_anova_rm(vcat(mx_h1, mx_h2, mx_h3); sphericity = :hf)
+@test mx_q.eps[] ≈ 0.6602294493 && mx_q.p[] ≈ 0.02405742949
+@test mass_anova_rm(vcat(mx_h1, mx_h2, mx_h3); sphericity = :none).df1[] == 3
+# ε of every point (NaN: subject left out), 1 / (k − 1) ≤ ε ≤ 1
+mx_x = randn(Xoshiro(16), 9, 4, 2, 5)
+mx_x[:, 4, :, :] .*= 4
+mx_x[1, 2, 2, 3] = NaN
+mx_q = mass_anova_rm(mx_x)
+@test size(mx_q.eps) == (2, 5) && all(1 / 3 .<= mx_q.eps .<= 1)
+@test mx_q.eps[2, 3] ≈ mass_anova_rm(mx_x[2:end, :, 2, 3]).eps[]
+@test mx_q.eps[1, 1] ≈ mass_anova_rm(mx_x[:, :, 1, 1]).eps[]
+@test all(mass_anova_rm(mx_x[:, 1:2, :, :]).eps .== 1)
+@test_throws ArgumentError mass_anova_rm(mx_x; sphericity = :xyz)
+@test_throws ArgumentError mass_anova_mixed(mx_h1, mx_h2; sphericity = :xyz)
+# 2 groups × 2 visits: interaction = t-test of the differences, group = t-test of the
+# means of the subjects
+mx_a, mx_b = mx_g1[:, [1, 3]], mx_g2[:, [1, 3]]
+mx_r = mass_anova_mixed(mx_a, mx_b)
+@test mx_r.between.f[] ≈ 5.64256049 && mx_r.within.f[] ≈ 22.80899913 &&
+      mx_r.interaction.f[] ≈ 0.57880523
+@test mx_r.interaction.f[] ≈
+      mass_ttest(mx_a[:, 1] .- mx_a[:, 2], mx_b[:, 1] .- mx_b[:, 2]).t[]^2
+@test mx_r.between.f[] ≈ mass_ttest(vec(mean(mx_a; dims = 2)), vec(mean(mx_b; dims = 2))).t[]^2
+# points: subjects × levels × channels × time points; NaN: subject left out of the point
+mx_x = randn(Xoshiro(11), 6, 2, 3, 10)
+mx_y = randn(Xoshiro(12), 5, 2, 3, 10)
+mx_r = mass_anova_mixed(mx_x, mx_y)
+@test size(mx_r.interaction.f) == (3, 10)
+@test mx_r.within.f[2, 4] ≈ mass_anova_mixed(mx_x[:, :, 2, 4], mx_y[:, :, 2, 4]).within.f[]
+mx_x[1, 2, 2, 4] = NaN
+mx_r = mass_anova_mixed(mx_x, mx_y)
+@test mx_r.interaction.f[2, 4] ≈
+      mass_anova_mixed(mx_x[2:end, :, 2, 4], mx_y[:, :, 2, 4]).interaction.f[]
+@test mx_r.interaction.df2[2, 4] == 8 && mx_r.interaction.df2[1, 1] == 9
+@test_throws ArgumentError mass_anova_mixed(mx_g1, mx_g2[:, 1:2])
+@test_throws ArgumentError mass_anova_mixed(mx_g1[:, 1:1], mx_g2[:, 1:1])
+# cluster_perm: interaction in channel 2, time points 10:20 (group 1 changes, group 2 not)
+mx_x = randn(Xoshiro(13), 10, 2, 3, 30)
+mx_y = randn(Xoshiro(14), 9, 2, 3, 30)
+mx_x[:, 2, 2, 10:20] .+= 2
+mx_c = cluster_perm(mx_x, mx_y; test = :anova_mixed, nperm = 300, rng = Xoshiro(1))
+# 1 degree of freedom: signed t; level 1 − level 2 smaller in group 1 → negative
+@test mx_c.clusters.sign[1] == -1 && mx_c.clusters.p[1] < 0.05
+@test all(mx_c.mask[2, 12:18]) && !any(mx_c.mask[[1, 3], :])
+@test mx_c.stat .^ 2 ≈ mass_anova_mixed(mx_x, mx_y).interaction.f
+@test mx_c.stat ≈ mass_ttest(mx_x[:, 1, :, :] .- mx_x[:, 2, :, :],
+    mx_y[:, 1, :, :] .- mx_y[:, 2, :, :]).t
+@test mx_c.p ≈ mass_anova_mixed(mx_x, mx_y).interaction.p
+@test cluster_perm(mx_x, mx_y; test = :anova_mixed, tail = :left, nperm = 100,
+    rng = Xoshiro(1)).clusters.sign[1] == -1
+# main effects: the within effect is found, the between effect is weaker
+mx_w = cluster_perm(mx_x, mx_y; test = :anova_mixed, effect = :within, nperm = 300,
+    rng = Xoshiro(1))
+@test mx_w.clusters.p[1] < 0.05 && mx_w.stat .^ 2 ≈ mass_anova_mixed(mx_x, mx_y).within.f
+mx_b = cluster_perm(mx_x, mx_y; test = :anova_mixed, effect = :between, nperm = 300,
+    rng = Xoshiro(1))
+@test mx_b.stat .^ 2 ≈ mass_anova_mixed(mx_x, mx_y).between.f
+# 3 groups: F (right-tailed)
+mx_z = randn(Xoshiro(15), 8, 2, 3, 30)
+mx_c = cluster_perm(mx_x, mx_y, mx_z; test = :anova_mixed, nperm = 300, rng = Xoshiro(1))
+@test mx_c.stat ≈ mass_anova_mixed(mx_x, mx_y, mx_z).interaction.f
+@test mx_c.clusters.p[1] < 0.05 && all(mx_c.mask[2, 12:18])
+@test_throws ArgumentError cluster_perm(mx_x, mx_y, mx_z; test = :anova_mixed, tail = :right)
+@test_throws ArgumentError cluster_perm(mx_x, mx_y; test = :anova_mixed, effect = :xyz)
+@test_throws ArgumentError cluster_perm(mx_x; test = :anova_mixed)
+@test_throws ArgumentError cluster_perm(mx_x, mx_y[:, 1:1, :, :]; test = :anova_mixed)
+# family-wise error rate under the null hypothesis of no interaction (with a main effect
+# of the visits)
+mx_fp = 0
+for s = 1:60
+    mx_n1 = randn(Xoshiro(200 + s), 8, 2, 3, 20)
+    mx_n2 = randn(Xoshiro(300 + s), 7, 2, 3, 20)
+    mx_n1[:, 2, :, :] .+= 1
+    mx_n2[:, 2, :, :] .+= 1
+    global mx_fp += any(cluster_perm(mx_n1, mx_n2; test = :anova_mixed, nperm = 100,
+        rng = Xoshiro(s)).mask)
+end
+@test mx_fp / 60 <= 0.12
+
 @info "Test: channel_adjacency()"
 eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 load_locs!(eeg;

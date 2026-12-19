@@ -11,19 +11,25 @@ Factors:
 - a design column, e.g. `:group` (between subjects): independent t-test (2 levels) or one-way ANOVA (more levels), for one condition
 - `:condition` (within subjects): paired t-test (2 conditions) or repeated-measures ANOVA (more conditions)
 - `:session` (within subjects): paired t-test (2 sessions) or repeated-measures ANOVA (more sessions), for one condition; recordings are not averaged over sessions
+- a between-subject and a within-subject factor, e.g. `[:group, :session]` (groups × study visits) or `[:group, :condition]`: mixed ANOVA (see `mass_anova_mixed()`), one `effect`: the main effect of either factor or their interaction (e.g. the change over the visits differs between the groups); effects with 1 degree of freedom (2 groups, 2 levels, or the interaction of 2 groups × 2 levels) are tested with the signed t statistic (`t² = F`), so `tail` can be used. Only subjects with data of all levels of the within-subject factor are used.
+
+Follow-up comparisons of a mixed design use the single factors: `factor = :session` with `group` (the visits within one group), `factor = :group` with `condition` and `levels` (the groups at one condition), or `factor = :group` with `session` (the groups at one visit).
 
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
 - `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure, e.g. `:wpli`)
-- `factor::Symbol=:group`: factor (see above)
-- `levels::Union{Nothing, Vector{String}}=nothing`: levels to compare (e.g. two of three groups, conditions or sessions), in this order; `nothing`: all levels
+- `factor::Union{Symbol, Vector{Symbol}}=:group`: factor, or the two factors of a mixed design (see above)
+- `effect::Union{Nothing, Symbol}=nothing`: effect of a mixed design: one of its factors (main effect) or `:interaction` (default)
+- `levels::Union{Nothing, Vector{String}, Vector{Vector{String}}}=nothing`: levels to compare (e.g. two of three groups, conditions or sessions), in this order; `nothing`: all levels; mixed design: two vectors, the levels of each factor (in the order of `factor`; an empty vector: all levels)
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
-- `group::Union{Nothing, String}=nothing`: subjects of one group (within-subject factors); `nothing`: all subjects
+- `group::Union{Nothing, String}=nothing`: subjects of one group (within-subject factors, not mixed designs); `nothing`: all subjects
+- `session::Union{Nothing, String}=nothing`: recordings of one session (e.g. a study visit; not with the factor `:session`); `nothing`: all sessions (the recordings of a subject are averaged)
 - `correction::Symbol=:cluster`: correction for multiple comparisons: `:cluster` (cluster-based permutation test, see `cluster_perm()`), `:fdr`, `:by`, `:holm`, `:bonferroni` (see `p_adjust()`) or `:none`
 - `alpha::Real=0.05`: significance level
 - `db::Bool=true`: for `:psd` and `:tf`, test the power of each subject in dB
-- `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (first level > second level), `:left`
+- `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (first level > second level; interaction of a mixed design: the difference first − second level of the within-subject factor is larger in the first group), `:left`
+- `sphericity::Symbol=:gg`: correction of the degrees of freedom of the F-tests of within-subject factors with more than 2 levels (repeated-measures ANOVA, within-subject effects of a mixed design) for violations of sphericity: `:gg` (Greenhouse-Geisser), `:hf` (Huynh-Feldt) or `:none` (see `mass_anova_rm()`); not used by `:cluster` (the permutation test does not assume sphericity)
 - `nperm::Int64=1000`: number of permutations (`:cluster`)
 - `cluster_alpha::Real=0.05`: cluster-forming threshold (`:cluster`)
 - `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, see `channel_adjacency()`); `nothing`: channels are not adjacent; for `:fc` and `:cor`: adjacency of the channel pairs (of the channels for `:acor`, `:acov`), `nothing`: pairs sharing a channel are adjacent (`pair_adjacency()`; a cluster is a connected set of connections: network-based statistic, Zalesky et al. 2010)
@@ -33,10 +39,11 @@ Factors:
 
 Named tuple:
 
-- `kind::Symbol`, `factor::Symbol`, `levels::Vector{String}`: compared levels
+- `kind::Symbol`, `factor::Union{Symbol, Vector{Symbol}}`, `levels::Union{Vector{String}, Vector{Vector{String}}}`: compared levels (mixed design: the levels of each factor)
+- `effect::Symbol`: the tested effect (one factor: the factor)
 - `measure::Symbol`: the measure (`kind`, or the name of an `:fc` or `:cor` measure)
-- `test::Symbol`: `:ttest`, `:ttest_paired`, `:anova` or `:anova_rm`
-- `n::Vector{Int64}`: number of subjects of each level (between-subject factors) or of subjects with data of all levels (within-subject factors; the others are left out)
+- `test::Symbol`: `:ttest`, `:ttest_paired`, `:anova`, `:anova_rm`, `:anova_mixed` or `:ttest_mixed` (an effect of a mixed design with 1 degree of freedom)
+- `n::Vector{Int64}`: number of subjects of each level (between-subject factors; mixed design: of each group) or of subjects with data of all levels (within-subject factors; the others are left out)
 - `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time) for `:tf`, `:itpc` and `:erds`
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
 - `p_adj::Array{Float64}`: corrected p-values: adjusted p-values, or for `:cluster` the p-value of the cluster of the point (`NaN` outside clusters)
@@ -47,6 +54,7 @@ Named tuple:
 - `threshold::Float64`: cluster-forming threshold of the statistic (`:cluster`), otherwise `NaN`
 - `labels::Vector{String}`, `t::Vector{Float64}`, `f::Vector{Float64}`: channels, time points, frequencies
 - `correction::Symbol`, `db::Bool`
+- `sphericity::Symbol`: the used sphericity correction (`:none` for `:cluster`), `eps::Array{Float64}`: its ε at every point (1: no correction)
 - for `:fc` and `:cor`: `fun::Symbol`, `channels::Vector{String}`, `pairs::Matrix{Int64}`, `layout::Symbol` (see `study_measure!()`); `labels` are the labels of the pairs, `stat` etc. have the shape (pair, 1), (pair, frequency) or (pair, frequency, time point); see `fc_matrix()`
 
 # References
@@ -56,14 +64,17 @@ Named tuple:
 function study_stats(
     study::NeuroAnalyzer.STUDY,
     kind::Symbol;
-    factor::Symbol = :group,
-    levels::Union{Nothing, Vector{String}} = nothing,
+    factor::Union{Symbol, Vector{Symbol}} = :group,
+    effect::Union{Nothing, Symbol} = nothing,
+    levels::Union{Nothing, Vector{String}, Vector{Vector{String}}} = nothing,
     condition::Union{Nothing, String} = nothing,
     group::Union{Nothing, String} = nothing,
+    session::Union{Nothing, String} = nothing,
     correction::Symbol = :cluster,
     alpha::Real = 0.05,
     db::Bool = true,
     tail::Symbol = :both,
+    sphericity::Symbol = :gg,
     nperm::Int64 = 1000,
     cluster_alpha::Real = 0.05,
     ch_adj::Union{Nothing, AbstractMatrix{Bool}} = nothing,
@@ -72,6 +83,7 @@ function study_stats(
     # validate
     _check_var(correction, [:cluster, :fdr, :by, :holm, :bonferroni, :none], "correction")
     _check_var(tail, [:both, :right, :left], "tail")
+    _check_var(sphericity, [:gg, :hf, :none], "sphericity")
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
     measure = kind
     m = _study_measure(study, measure)
@@ -81,20 +93,68 @@ function study_stats(
     kind in _STUDY_PAIR_KINDS && m.layout !== :chan && correction === :cluster && isnothing(ch_adj) &&
         (ch_adj = pair_adjacency(m.pairs))
     d, idx = _study_measure_rows(study, m)
+    if !isnothing(session)
+        :session in (factor isa Symbol ? [factor] : factor) &&
+            throw(ArgumentError("session is not used with factor :session (see levels)."))
+        ks = d.session .== session
+        any(ks) || throw(ArgumentError("No recordings of session $(repr(session))."))
+        d, idx = d[ks, :], idx[ks]
+    end
     X = collect(selectdim(m.data, 1, idx))
     db = db && kind in (:psd, :tf)
     db && (X = map(x -> x > 0 ? 10 * log10(x) : NaN, X))
     rest = size(X)[3:end]
-    within = factor in (:condition, :session)
-    factor === :subject && throw(ArgumentError("factor must not be :subject."))
-    within || factor in propertynames(d) ||
-        throw(ArgumentError("Design table has no column $factor."))
-    if !within && !isnothing(group)
-        throw(
+    mixed = factor isa Vector{Symbol}
+    if mixed
+        # mixed design: one between-subject and one within-subject factor
+        length(factor) == 2 && count(in((:condition, :session)), factor) == 1 || throw(
             ArgumentError(
-                "group selects subjects of within-subject factors; use levels for $factor.",
+                "factor must be a between-subject factor (a design column, e.g. :group) and a within-subject factor (:condition or :session), e.g. [:group, :session].",
             ),
         )
+        wf = factor[findfirst(in((:condition, :session)), factor)]
+        bf = factor[findfirst(!in((:condition, :session)), factor)]
+        bf === :subject && throw(ArgumentError("factor must not be :subject."))
+        bf in propertynames(d) || throw(ArgumentError("Design table has no column $bf."))
+        isnothing(group) ||
+            throw(ArgumentError("group is not used with a mixed design (see levels)."))
+        eff = something(effect, :interaction)
+        eff in (bf, wf, :interaction) || throw(
+            ArgumentError("effect must be :$bf, :$wf or :interaction."),
+        )
+        meff = eff === bf ? :between : eff === wf ? :within : :interaction
+        levels isa Vector{String} && throw(
+            ArgumentError(
+                "levels of a mixed design: a vector of 2 vectors (levels of $(factor[1]) and $(factor[2]); empty: all levels).",
+            ),
+        )
+        if !isnothing(levels)
+            length(levels) == 2 || throw(
+                ArgumentError(
+                    "levels of a mixed design: a vector of 2 vectors (levels of $(factor[1]) and $(factor[2]); empty: all levels).",
+                ),
+            )
+            blev, wlev = factor[1] === bf ? (levels[1], levels[2]) : (levels[2], levels[1])
+        else
+            blev, wlev = String[], String[]
+        end
+        within = true
+    else
+        isnothing(effect) || effect === factor ||
+            throw(ArgumentError("effect is used with a mixed design (factor = [:group, :session])."))
+        levels isa Vector{Vector{String}} &&
+            throw(ArgumentError("levels must be a vector of levels of $factor."))
+        within = factor in (:condition, :session)
+        factor === :subject && throw(ArgumentError("factor must not be :subject."))
+        within || factor in propertynames(d) ||
+            throw(ArgumentError("Design table has no column $factor."))
+        if !within && !isnothing(group)
+            throw(
+                ArgumentError(
+                    "group selects subjects of within-subject factors; use levels for $factor.",
+                ),
+            )
+        end
     end
 
     # one condition: between-subject factors and sessions
@@ -110,7 +170,60 @@ function study_stats(
         return only(_study_conditions(m, condition))
     end
 
-    if factor === :condition
+    if mixed
+        # between-subject level of every subject
+        bcol = string.(d[!, bf])
+        subj = unique(d.subject)
+        for s in subj
+            length(unique(bcol[d.subject .== s])) == 1 || throw(
+                ArgumentError(
+                    "Subject $s has several levels of $bf (a within-subject factor?).",
+                ),
+            )
+        end
+        sg = [bcol[findfirst(==(s), d.subject)] for s in subj]
+        blv = isempty(blev) ? unique(sg) : blev
+        for l in blv
+            l in sg || throw(ArgumentError("Level $(repr(l)) not found in $bf."))
+        end
+        if wf === :condition
+            isnothing(condition) || throw(
+                ArgumentError(
+                    "condition is not used with factor :condition (see levels).",
+                ),
+            )
+            lv = isempty(wlev) ? m.conditions : wlev
+            ci = _study_conditions(m, lv)
+            # subjects (in the order of subj) × conditions × points
+            Y = cat(
+                [
+                    reshape(
+                        _study_subject_avg(selectdim(X, 2, c), d,
+                            trues(DataFrames.nrow(d)), false),
+                        :, 1, rest...) for c in ci
+                ]...; dims = 2)
+        else
+            c = _one_condition()
+            lv = isempty(wlev) ? unique(d.session) : wlev
+            for l in lv
+                l in d.session || throw(ArgumentError("Level $(repr(l)) not found in session."))
+            end
+            Y = fill(NaN, length(subj), length(lv), rest...)
+            for (k, s) in enumerate(subj), (l, ses) in enumerate(lv)
+                r = findfirst(i -> d.subject[i] == s && d.session[i] == ses,
+                    1:DataFrames.nrow(d))
+                isnothing(r) && continue
+                selectdim(selectdim(Y, 1, k), 1, l) .= selectdim(selectdim(X, 1, r), 1, c)
+            end
+        end
+        # subjects of the compared levels of the between-subject factor
+        keep = sg .∈ Ref(blv)
+        Y = Y[keep, ntuple(_ -> Colon(), ndims(Y) - 1)...]
+        sg = sg[keep]
+        length(blv) >= 2 || throw(
+            ArgumentError("At least 2 levels of $bf are needed (levels: $(join(repr.(blv), ", ")))."),
+        )
+    elseif factor === :condition
         !isnothing(condition) &&
             throw(
                 ArgumentError(
@@ -163,7 +276,22 @@ function study_stats(
     length(lv) >= 2 || throw(
         ArgumentError("At least 2 levels are needed (levels: $(join(repr.(lv), ", ")))."),
     )
-    if within
+    if mixed
+        # subjects with data of all levels of the within-subject factor
+        ok = [
+            all(l -> !all(isnan, selectdim(selectdim(Y, 1, k), 1, l)), axes(Y, 2))
+            for k in axes(Y, 1)
+        ]
+        nd = count(.!ok)
+        nd > 0 && _info("$nd subject(s) without data of all levels of $wf left out.")
+        G = [Y[ok .& (sg .== l), ntuple(_ -> Colon(), ndims(Y) - 1)...] for l in blv]
+        n = [size(g, 1) for g in G]
+        all(>=(1), n) && sum(n) > length(n) || throw(
+            ArgumentError(
+                "Not enough subjects with data of all levels of $wf (subjects per level of $bf: $(join(n, ", "))).",
+            ),
+        )
+    elseif within
         # subjects with data of all levels
         ok = [
             all(l -> !all(isnan, selectdim(selectdim(Y, 1, k), 1, l)), axes(Y, 2))
@@ -184,10 +312,14 @@ function study_stats(
                 ),
             )
     end
-    test =
+    test = if mixed
+        _mt_mix_df(meff, length(blv), length(lv), sum(n))[1] == 1 ? :ttest_mixed :
+        :anova_mixed
+    else
         within ? (length(lv) == 2 ? :ttest_paired : :anova_rm) :
         (length(lv) == 2 ? :ttest : :anova)
-    test in (:anova, :anova_rm) && tail !== :both &&
+    end
+    test in (:anova, :anova_rm, :anova_mixed) && tail !== :both &&
         throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
 
     if correction === :cluster
@@ -204,6 +336,10 @@ function study_stats(
             cluster_perm(G...; test = :anova, nperm = nperm,
                 cluster_alpha = cluster_alpha,
                 alpha = alpha, ch_adj = ch_adj, rng = rng)
+        elseif mixed
+            cluster_perm(G...; test = :anova_mixed, effect = meff, tail = tail,
+                nperm = nperm, cluster_alpha = cluster_alpha,
+                alpha = alpha, ch_adj = ch_adj, rng = rng)
         else
             cluster_perm(Y; test = :anova_rm, nperm = nperm,
                 cluster_alpha = cluster_alpha,
@@ -212,18 +348,28 @@ function study_stats(
         stat, p, p_adj, mask = r.stat, r.p, r.p_cluster, r.mask
         clusters, cluster_id = r.clusters, r.cluster_id
         null, threshold = r.null, r.threshold
+        ep = ones(size(stat))
     else
-        r = if test === :ttest
+        r = if mixed
+            sm, _, d2 = _mt_fmix(_mt_mix_groups(G), meff, test === :ttest_mixed)
+            rmx =
+                test === :ttest_mixed ? nothing :
+                mass_anova_mixed(G...; sphericity = sphericity)[meff]
+            pm = isnothing(rmx) ? reshape(_mt_tp(sm, d2, tail), rest) : rmx.p
+            (t = reshape(sm, rest), f = reshape(sm, rest), p = pm,
+                eps = isnothing(rmx) ? ones(rest) : rmx.eps)
+        elseif test === :ttest
             mass_ttest(G[1], G[2]; tail = tail)
         elseif test === :ttest_paired
             mass_ttest(selectdim(Y, 2, 1), selectdim(Y, 2, 2); paired = true, tail = tail)
         elseif test === :anova
             mass_anova(G...)
         else
-            mass_anova_rm(Y)
+            mass_anova_rm(Y; sphericity = sphericity)
         end
         stat = test in (:ttest, :ttest_paired) ? r.t : r.f
         p = r.p
+        ep = haskey(r, :eps) ? r.eps : ones(size(stat))
         p_adj = correction === :none ? copy(p) : p_adjust(p; method = correction)
         mask = .!isnan.(p_adj) .& (p_adj .< alpha)
         clusters = DataFrame(:id => Int64[], :sign => Int64[], :mass => Float64[],
@@ -236,7 +382,9 @@ function study_stats(
         kind = kind,
         measure = measure,
         factor = factor,
-        levels = string.(lv),
+        effect = mixed ? eff : factor,
+        levels = mixed ? (factor[1] === bf ? [string.(blv), string.(lv)] :
+                  [string.(lv), string.(blv)]) : string.(lv),
         test = test,
         n = n,
         stat = stat,
@@ -251,6 +399,8 @@ function study_stats(
         t = m.t,
         f = m.f,
         correction = correction,
+        sphericity = correction === :cluster ? :none : sphericity,
+        eps = ep,
         db = db,
     )
     kind in _STUDY_PAIR_KINDS && (

@@ -693,9 +693,9 @@ ed = epoch_ts(e10; ts = -5.0)
 t_ed = ed.epoch_time
 rng_ed = NeuroAnalyzer.Random.Xoshiro(1)
 for ep = 1:nepochs(ed), c = 1:2
-    a = c == 1 ? [0 <= x < 3 ? 2.0 : 10.0 for x in t_ed] : fill(10.0, length(t_ed))
+    amp_ed = c == 1 ? [0 <= x < 3 ? 2.0 : 10.0 for x in t_ed] : fill(10.0, length(t_ed))
     ed.data[c, :, ep] =
-        a .* sin.(2π * 10 .* t_ed .+ 2π * rand(rng_ed)) .+ randn(rng_ed, length(t_ed))
+        amp_ed .* sin.(2π * 10 .* t_ed .+ 2π * rand(rng_ed)) .+ randn(rng_ed, length(t_ed))
 end
 ti_ed(x) = argmin(abs.(t_ed .- x))
 bi_ed = findall(x -> -4 <= x <= -1, t_ed)

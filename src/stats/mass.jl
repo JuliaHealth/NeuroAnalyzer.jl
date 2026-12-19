@@ -2,6 +2,7 @@ export p_adjust
 export mass_ttest
 export mass_anova
 export mass_anova_rm
+export mass_anova_mixed
 
 """
     p_adjust(p; <keyword arguments>)
@@ -161,40 +162,244 @@ function mass_anova(
 end
 
 """
-    mass_anova_rm(x)
+    mass_anova_rm(x; <keyword arguments>)
 
 Mass-univariate one-way repeated-measures ANOVA (within subjects): an F-test of the conditions at every point (e.g. channel × time point) of the data. Subjects with `NaN` in any condition are left out of the test of that point.
 
-The F-test assumes sphericity (no Greenhouse-Geisser correction); `cluster_perm(x; test = :anova_rm)` does not.
+The F-test assumes sphericity (equal variances of the differences of all pairs of conditions). With more than 2 conditions the degrees of freedom are corrected by default (Greenhouse-Geisser, `sphericity = :gg`): multiplied by ε (1: sphericity, 1 / (k − 1): the largest violation), estimated at every point. `cluster_perm(x; test = :anova_rm)` does not assume sphericity.
 
 # Arguments
 
 - `x::AbstractArray{<:Real}`: subjects × conditions × points (e.g. subjects × conditions × channels × time points)
+- `sphericity::Symbol=:gg`: correction of the degrees of freedom for violations of sphericity: `:gg` (Greenhouse-Geisser), `:hf` (Huynh-Feldt with the correction of Lecoutre 1991, as R car and afex; at most 1; less conservative) or `:none`
 
 # Returns
 
 Named tuple:
 
 - `f::Array{Float64}`: F statistics, shape: the dimensions of `x` without the first two
-- `df1::Array{Float64}`, `df2::Array{Float64}`: degrees of freedom
-- `p::Array{Float64}`: p-values (uncorrected)
+- `df1::Array{Float64}`, `df2::Array{Float64}`: degrees of freedom (corrected: multiplied by `eps`)
+- `p::Array{Float64}`: p-values (uncorrected for multiple comparisons)
+- `eps::Array{Float64}`: sphericity correction ε (1 with `sphericity = :none` or 2 conditions)
+
+# References
+
+1. Greenhouse SW, Geisser S. On methods in the analysis of profile data. Psychometrika. 1959;24(2):95-112.
+2. Huynh H, Feldt LS. Estimation of the Box correction for degrees of freedom from sample data in randomized block and split-plot designs. Journal of Educational Statistics. 1976;1(1):69-82.
+3. Lecoutre B. A correction for the ε̃ approximate test in repeated measures designs with two or more independent groups. Journal of Educational Statistics. 1991;16(4):371-372.
 """
 function mass_anova_rm(
-    x::AbstractArray{<:Real},
+    x::AbstractArray{<:Real}; sphericity::Symbol = :gg,
 )::@NamedTuple{
     f::Array{Float64},
     df1::Array{Float64},
     df2::Array{Float64},
     p::Array{Float64},
+    eps::Array{Float64},
 }
+    _check_var(sphericity, [:gg, :hf, :none], "sphericity")
     ndims(x) >= 2 ||
         throw(ArgumentError("x must have at least 2 dimensions (subjects × conditions)."))
     size(x, 2) >= 2 || throw(ArgumentError("x must have at least 2 conditions."))
     sz = size(x)[3:end]
-    f, df1, df2 = _mt_frm(reshape(collect(Float64, x), size(x, 1), size(x, 2), :))
+    X = reshape(collect(Float64, x), size(x, 1), size(x, 2), :)
+    f, df1, df2 = _mt_frm(X)
+    ep = _mt_eps([X], sphericity)
+    df1 .*= ep
+    df2 .*= ep
     p = _mt_fp(f, df1, df2)
     return (f = reshape(f, sz), df1 = reshape(df1, sz), df2 = reshape(df2, sz),
-        p = reshape(p, sz))
+        p = reshape(p, sz), eps = reshape(ep, sz))
+end
+
+"""
+    mass_anova_mixed(x1, x2, xs...; <keyword arguments>)
+
+Mass-univariate mixed ANOVA (split-plot design): groups of subjects (between-subject factor) measured at several levels of a within-subject factor (e.g. study visits or conditions); F-tests of the two main effects and of their interaction at every point (e.g. channel × time point) of the data. Subjects with `NaN` at any level of a point are left out of the test of that point.
+
+- between: the groups differ (one-way ANOVA of the means of the subjects over the levels)
+- within: the levels differ (unweighted means of the groups, Type III sums of squares, as SPSS GLM and afex; with groups of equal size the same as Type I)
+- interaction: the differences between the levels are not the same in all groups (e.g. the change from the first to the last visit differs between the groups)
+
+The F-tests of the within-subject effects (within, interaction) assume sphericity of the pooled within-group covariance of the levels; with more than 2 levels their degrees of freedom are corrected by default (Greenhouse-Geisser, `sphericity = :gg`; see `mass_anova_rm()`). With 2 groups and 2 levels the interaction is the same as an independent t-test of the differences of the levels (F = t²), see `mass_ttest()`.
+
+# Arguments
+
+- `x1::AbstractArray{<:Real}, x2::AbstractArray{<:Real}, xs::AbstractArray{<:Real}...`: groups: subjects × levels × points (e.g. subjects × visits × channels × time points); the same dimensions, except the number of subjects
+- `sphericity::Symbol=:gg`: correction of the degrees of freedom of the within-subject effects: `:gg` (Greenhouse-Geisser), `:hf` (Huynh-Feldt, Lecoutre 1991, as R car and afex) or `:none`
+
+# Returns
+
+Named tuple, for each effect (`between`, `within`, `interaction`) a named tuple:
+
+- `f::Array{Float64}`: F statistics, shape: the dimensions of `x1` without the first two
+- `df1::Array{Float64}`, `df2::Array{Float64}`: degrees of freedom (corrected: multiplied by `eps`)
+- `p::Array{Float64}`: p-values (uncorrected for multiple comparisons)
+- `eps::Array{Float64}`: sphericity correction ε (the same for `within` and `interaction`; 1 for `between`, with `sphericity = :none` or 2 levels)
+
+# References
+
+1. Maxwell SE, Delaney HD, Kelley K. Designing Experiments and Analyzing Data: A Model Comparison Perspective. 3rd ed. Routledge; 2018.
+"""
+function mass_anova_mixed(
+    x1::AbstractArray{<:Real}, x2::AbstractArray{<:Real}, xs::AbstractArray{<:Real}...;
+    sphericity::Symbol = :gg,
+)::NamedTuple
+    _check_var(sphericity, [:gg, :hf, :none], "sphericity")
+    G = _mt_mix_groups((x1, x2, xs...))
+    sz = size(x1)[3:end]
+    epw = _mt_eps(G, sphericity)
+    res = map((:between, :within, :interaction)) do e
+        f, df1, df2 = _mt_fmix(G, e, false)
+        ep = e === :between ? ones(length(f)) : epw
+        df1 .*= ep
+        df2 .*= ep
+        p = _mt_fp(f, df1, df2)
+        (f = reshape(f, sz), df1 = reshape(df1, sz), df2 = reshape(df2, sz),
+            p = reshape(p, sz), eps = reshape(ep, sz))
+    end
+    return (between = res[1], within = res[2], interaction = res[3])
+end
+
+# groups of a mixed design as subjects × levels × points arrays
+function _mt_mix_groups(xs)::Vector{Array{Float64, 3}}
+    all(x -> ndims(x) >= 2, xs) ||
+        throw(ArgumentError("Groups must have at least 2 dimensions (subjects × levels)."))
+    sz = size(xs[1])[2:end]
+    all(size(x)[2:end] == sz for x in xs) ||
+        throw(ArgumentError("Groups must have the same dimensions (except the first)."))
+    sz[1] >= 2 || throw(ArgumentError("At least 2 levels of the within-subject factor are needed."))
+    return [reshape(collect(Float64, x), size(x, 1), size(x, 2), :) for x in xs]
+end
+
+# degrees of freedom of an effect of a mixed design: a groups, k levels, N subjects
+function _mt_mix_df(effect::Symbol, a::Int, k::Int, N::Int)
+    d2 = effect === :between ? N - a : (k - 1) * (N - a)
+    d1 =
+        effect === :between ? a - 1 :
+        effect === :within ? k - 1 : (a - 1) * (k - 1)
+    return d1, d2
+end
+
+# F statistic (or, if `signed` and the effect has 1 degree of freedom, the signed t
+# statistic: positive if the first group > the second, the first level > the second, or the
+# difference first − second level is larger in the first group) of an effect of a mixed
+# design, for every column of complete groups (subjects × levels × points, no NaN)
+function _mt_fmix_core(G::Vector{<:AbstractArray{Float64, 3}}, effect::Symbol, signed::Bool)
+    a = length(G)
+    k = size(G[1], 2)
+    np = size(G[1], 3)
+    ns = [size(Y, 1) for Y in G]
+    N = sum(ns)
+    d1, d2 = _mt_mix_df(effect, a, k, N)
+    (any(==(0), ns) || d2 <= 0) && return fill(NaN, np), d1, d2
+    # means of the subjects over the levels
+    msub = [mean(Y; dims = 2) for Y in G]
+    if effect === :between
+        mg = [mean(m; dims = 1) for m in msub]
+        gm = sum(ns[g] .* mg[g] for g = 1:a) ./ N
+        ss1 = vec(sum(ns[g] .* (mg[g] .- gm) .^ 2 for g = 1:a))
+        sse = vec(sum(sum((msub[g] .- mg[g]) .^ 2; dims = 1) for g = 1:a))
+        con = a == 2 ? vec(mg[1] .- mg[2]) : nothing
+    else
+        # deviations of the subjects from their means and their means in each group
+        D = [G[g] .- msub[g] for g = 1:a]
+        db = [mean(D[g]; dims = 1) for g = 1:a]
+        sse = vec(sum(sum((D[g] .- db[g]) .^ 2; dims = (1, 2)) for g = 1:a))
+        if effect === :within
+            # unweighted mean of the groups (Type III)
+            u = sum(db) ./ a
+            ss1 = vec(sum(u .^ 2; dims = 2)) .* (a^2 / sum(1 ./ ns))
+            con = k == 2 ? u[1, 1, :] .- u[1, 2, :] : nothing
+        else
+            w = sum(ns[g] .* db[g] for g = 1:a) ./ N
+            ss1 = vec(sum(sum(ns[g] .* (db[g] .- w) .^ 2; dims = 2) for g = 1:a))
+            con =
+                a == 2 && k == 2 ?
+                (db[1][1, 1, :] .- db[1][1, 2, :]) .- (db[2][1, 1, :] .- db[2][1, 2, :]) :
+                nothing
+        end
+    end
+    f = @. ifelse(sse > 0, (ss1 / d1) / (sse / d2), NaN)
+    signed && d1 == 1 && (f = @. copysign(sqrt(f), con))
+    return f, d1, d2
+end
+
+# statistic and degrees of freedom of an effect of a mixed design at every point; subjects
+# with NaN at any level of a point are left out of the test of that point
+function _mt_fmix(G::Vector{<:AbstractArray{Float64, 3}}, effect::Symbol, signed::Bool)
+    np = size(G[1], 3)
+    if !any(Y -> any(isnan, Y), G)
+        f, d1, d2 = _mt_fmix_core(G, effect, signed)
+        return f, fill(Float64(d1), np), fill(Float64(d2), np)
+    end
+    f = fill(NaN, np)
+    df1 = fill(NaN, np)
+    df2 = fill(NaN, np)
+    @inbounds for j = 1:np
+        H = map(G) do Y
+            ok = [!any(isnan, @view Y[s, :, j]) for s in axes(Y, 1)]
+            Y[ok, :, j:j]
+        end
+        v, d1, d2 = _mt_fmix_core(H, effect, signed)
+        isnan(v[1]) && continue
+        f[j], df1[j], df2[j] = v[1], d1, d2
+    end
+    return f, df1, df2
+end
+
+# orthonormal contrasts of k levels (k × (k − 1), Helmert)
+function _mt_contrasts(k::Int)::Matrix{Float64}
+    C = zeros(k, k - 1)
+    for j = 1:(k - 1)
+        C[1:j, j] .= 1
+        C[j + 1, j] = -j
+        C[:, j] ./= sqrt(j + j^2)
+    end
+    return C
+end
+
+# sphericity correction ε at every point of groups of subjects × levels × points (one
+# group: repeated-measures ANOVA), from the pooled within-group covariance of the levels;
+# subjects with NaN at any level of a point are left out of that point
+function _mt_eps(G::Vector{<:AbstractArray{Float64, 3}}, method::Symbol)::Vector{Float64}
+    k = size(G[1], 2)
+    np = size(G[1], 3)
+    ep = ones(np)
+    (method === :none || k <= 2) && return ep
+    d = k - 1
+    C = _mt_contrasts(k)
+    S = zeros(d, d)
+    @inbounds for j = 1:np
+        fill!(S, 0.0)
+        N = 0
+        a = 0
+        for Y in G
+            ok = [!any(isnan, @view Y[s, :, j]) for s in axes(Y, 1)]
+            n = count(ok)
+            n == 0 && continue
+            Z = Y[ok, :, j] * C
+            Z .-= mean(Z; dims = 1)
+            S .+= Z' * Z
+            N += n
+            a += 1
+        end
+        df = N - a
+        if df <= 0
+            ep[j] = NaN
+            continue
+        end
+        tr1 = sum(S[i, i] for i = 1:d) / df
+        tr2 = sum(abs2, S) / df^2
+        tr2 > 0 || continue
+        e = tr1^2 / (d * tr2)
+        if method === :hf
+            den = d * (df - d * e)
+            e = den > 0 ? min(1.0, ((df + 1) * d * e - 2) / den) : 1.0
+        end
+        ep[j] = e
+    end
+    return ep
 end
 
 # observations × points matrix

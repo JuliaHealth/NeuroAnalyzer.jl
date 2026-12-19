@@ -613,9 +613,9 @@ p = plot_eros(s, f, t)
 ed = epoch_ts(e10; ts = -5.0)
 rng_ed = NeuroAnalyzer.Random.Xoshiro(1)
 for ep = 1:nepochs(ed), c = 1:nchannels(ed)
-    a = c == 1 ? [0 <= x < 3 ? 2.0 : 10.0 for x in ed.epoch_time] :
+    amp_ed = c == 1 ? [0 <= x < 3 ? 2.0 : 10.0 for x in ed.epoch_time] :
         fill(10.0, epoch_len(ed))
-    ed.data[c, :, ep] = a .* sin.(2π * 10 .* ed.epoch_time .+ 2π * rand(rng_ed))
+    ed.data[c, :, ep] = amp_ed .* sin.(2π * 10 .* ed.epoch_time .+ 2π * rand(rng_ed))
 end
 p = plot_erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), nboot = 100,
     correction = :none)

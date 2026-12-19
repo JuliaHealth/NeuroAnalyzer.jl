@@ -577,7 +577,7 @@ function plot_study_stats(
     value === :stat || (img = map(p -> isnan(p) ? NaN : -log10(max(p, eps())), img))
 
     # color scale
-    is_t = st.test in (:ttest, :ttest_paired)
+    is_t = _study_stats_t(st)
     fin = Base.filter(isfinite, img)
     vmax = isempty(fin) ? 1.0 : maximum(abs, fin)
     vmax > 0 || (vmax = 1.0)
@@ -591,9 +591,7 @@ function plot_study_stats(
 
     stat_name = is_t ? "t" : "F"
     vname = value === :stat ? stat_name : value === :p ? "-log₁₀(p)" : "-log₁₀(p adj.)"
-    lv =
-        length(st.levels) == 2 ? "$(st.levels[1]) vs $(st.levels[2])" :
-        join(st.levels, ", ")
+    lv = _study_stats_label(st)
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,
         st.kind === :psd ? "Frequency [Hz]" : "Time [s]",
@@ -849,16 +847,14 @@ function plot_study_topo(
     end
     sig = [Int64[] for _ = 1:nw]
     if !isnothing(stats)
-        is_t = stats.test in (:ttest, :ttest_paired)
+        is_t = _study_stats_t(stats)
         sv = fill(NaN, length(chi), nw)
         for (j, c) in enumerate(chi), w = 1:nw
             v = Base.filter(!isnan, @view stats.stat[c, pts[w]])
             isempty(v) || (sv[j, w] = mean(v))
             any(@view stats.mask[c, pts[w]]) && push!(sig[w], j)
         end
-        sl =
-            length(stats.levels) == 2 ? "$(stats.levels[1]) vs $(stats.levels[2])" :
-            join(stats.levels, ", ")
+        sl = _study_stats_label(stats)
         push!(
             rows,
             ("$(is_t ? "t" : "F")\n$sl", sv, is_t ? sym(sv) : (0.0, rng(sv)[2]), ""),
@@ -1274,7 +1270,7 @@ function plot_study_clusters(
     n >= 1 || throw(ArgumentError("n must be ≥ 1."))
     cs = first(cs, n)
     nc = DataFrames.nrow(cs)
-    is_t = st.test in (:ttest, :ttest_paired)
+    is_t = _study_stats_t(st)
 
     pos_c = mono ? :black : :red
     neg_c = mono ? :gray40 : :blue
@@ -1283,9 +1279,7 @@ function plot_study_clusters(
 
     GLMakie.activate!(; title = "plot_study_clusters()")
     fig = GLMakie.Figure(; size = (1100, 450))
-    lv =
-        length(st.levels) == 2 ? "$(st.levels[1]) vs $(st.levels[2])" :
-        join(st.levels, ", ")
+    lv = _study_stats_label(st)
     tt =
         title == "default" ?
         "Clusters, $lv ($(st.test), $(length(st.null)) permutations)" : title
@@ -1912,4 +1906,16 @@ function plot_study_overview(
     GLMakie.Label(fig[0, :], tt; fontsize = 16, font = :bold, tellwidth = false)
 
     return fig
+end
+
+# the statistic of a result of study_stats() is t (otherwise F)
+_study_stats_t(st::NamedTuple)::Bool = st.test in (:ttest, :ttest_paired, :ttest_mixed)
+
+# compared levels or tested effect of a result of study_stats()
+function _study_stats_label(st::NamedTuple)::String
+    lvs(l) = length(l) == 2 ? "$(l[1]) vs $(l[2])" : join(l, ", ")
+    st.factor isa Symbol && return lvs(st.levels)
+    st.effect === :interaction && return "$(st.factor[1]) × $(st.factor[2])"
+    i = findfirst(==(st.effect), st.factor)
+    return "$(st.effect): $(lvs(st.levels[i]))"
 end

@@ -31,14 +31,14 @@ c1 = NeuroAnalyzer._sphere_injection([R], [σ], 3000, 1.0).c
 @test vec(sum((c1 .* t .^ (1:3000)) .* P[2:end, :]; dims = 1)) ≈
       @. (2 * (1 / sqrt(1 - 2x * t + t^2) - 1) + log(2 / (1 - x * t + sqrt(1 - 2x * t + t^2)))) / (4π * σ * R)
 # electric field = −∇V (finite differences: tangential and radial), 4 shells, in the brain
-nrm(x) = x ./ sqrt(sum(abs2, x))
+unitv(x) = x ./ sqrt(sum(abs2, x))
 radii, cnd = [0.08, 0.082, 0.087, R], [0.275, 1.654, 0.01, 0.465]
-ue = permutedims(hcat(nrm([-0.5, 0.7, 0.5]), nrm([0.5, 0.8, 0.3])))
+ue = permutedims(hcat(unitv([-0.5, 0.7, 0.5]), unitv([0.5, 0.8, 0.3])))
 tes(u, ρ) = NeuroAnalyzer._sphere_tes(u, ue, [0.002, -0.002], [0.3, 0.3], radii, cnd, ρ, 300)
-p0, ρ0, h = nrm([0.2, 0.3, 0.9]), 0.7, 1e-5
+p0, ρ0, h = unitv([0.2, 0.3, 0.9]), 0.7, 1e-5
 e0 = tes(reshape(p0, 1, 3), ρ0).e[1, :]
-t1 = nrm([1.0, 0, 0] .- p0[1] .* p0)
-gt = -(tes(reshape(nrm(p0 .+ h .* t1), 1, 3), ρ0).v[1] - tes(reshape(nrm(p0 .- h .* t1), 1, 3), ρ0).v[1]) / (2h * ρ0 * R)
+t1 = unitv([1.0, 0, 0] .- p0[1] .* p0)
+gt = -(tes(reshape(unitv(p0 .+ h .* t1), 1, 3), ρ0).v[1] - tes(reshape(unitv(p0 .- h .* t1), 1, 3), ρ0).v[1]) / (2h * ρ0 * R)
 @test gt ≈ sum(e0 .* t1) rtol = 1e-6
 gr = -(tes(reshape(p0, 1, 3), ρ0 + 1e-6).v[1] - tes(reshape(p0, 1, 3), ρ0 - 1e-6).v[1]) / (2e-6 * R)
 @test gr ≈ sum(e0 .* p0) rtol = 1e-6
@@ -65,13 +65,13 @@ pb = 80 .* pb ./ sqrt.(sum(abs2, pb; dims = 2))
 rb = nibs_model(m; points = pb).points
 @test rb.potential ≈ b.potential && rb.field ≈ b.field && rb.field_radial ≈ b.field_radial
 @test all(==(1), rb.shell) && isnothing(r.points)
-pt(x) = nibs_model(m; points = reshape(x, 1, 3)).points
+pt_m(x) = nibs_model(m; points = reshape(x, 1, 3)).points
 for x0 in ([10.0, 30, 40], [0.0, 60, 58])
-    e0 = pt(x0).field[1, :]
-    g0 = [-(pt(x0 .+ 1e-3 .* (1:3 .== i)).potential[1] - pt(x0 .- 1e-3 .* (1:3 .== i)).potential[1]) / 2e-6 for i = 1:3]
-    @test g0 ≈ e0 rtol = 1e-6
+    e_pt = pt_m(x0).field[1, :]
+    g0 = [-(pt_m(x0 .+ 1e-3 .* (1:3 .== i)).potential[1] - pt_m(x0 .- 1e-3 .* (1:3 .== i)).potential[1]) / 2e-6 for i = 1:3]
+    @test g0 ≈ e_pt rtol = 1e-6
 end
-@test pt([10.0, 30, 40]).shell == [1] && pt([0.0, 60, 58]).shell == [3]
+@test pt_m([10.0, 30, 40]).shell == [1] && pt_m([0.0, 60, 58]).shell == [3]
 pc = nibs_model(m; points = [0 0 0; 0 0 1e-6]).points
 @test all(isfinite, pc.field)
 @test pc.field[1, :] ≈ pc.field[2, :] rtol = 1e-6
@@ -79,7 +79,7 @@ pc = nibs_model(m; points = [0 0 0; 0 0 1e-6]).points
 # in the 4-shell sphere (_leadfield(), _shell_factors())
 g4 = NeuroAnalyzer._shell_factors(radii, cnd, 400)
 for x in ([0.01, 0.03, 0.04], [-0.02, 0.05, 0.04])
-    ep = NeuroAnalyzer._sphere_tes(reshape(nrm(x), 1, 3), ue, [1.0, -1.0], [1e-4, 1e-4], radii, cnd, sqrt(sum(abs2, x)) / R, 400).e[1, :]
+    ep = NeuroAnalyzer._sphere_tes(reshape(unitv(x), 1, 3), ue, [1.0, -1.0], [1e-4, 1e-4], radii, cnd, sqrt(sum(abs2, x)) / R, 400).e[1, :]
     L = NeuroAnalyzer._leadfield(x, ue, R, cnd[1]; nmax = 400, g = g4)
     @test ep ≈ L[2, :] .- L[1, :] rtol = 1e-6
 end
@@ -122,8 +122,8 @@ function btms(x)
     return b
 end
 for x in ([0.01, 0.02, 0.06], [-0.03, 0.01, 0.07])
-    e0 = etms(x)
-    @test abs(sum(e0 .* x)) / (sqrt(sum(abs2, x)) * sqrt(sum(abs2, e0))) < 1e-10
+    e_tms = etms(x)
+    @test abs(sum(e_tms .* x)) / (sqrt(sum(abs2, x)) * sqrt(sum(abs2, e_tms))) < 1e-10
     J = hcat([(etms(x .+ 1e-6 .* (1:3 .== j)) .- etms(x .- 1e-6 .* (1:3 .== j))) ./ 2e-6 for j = 1:3]...)
     @test [J[3, 2] - J[2, 3], J[1, 3] - J[3, 1], J[2, 1] - J[1, 2]] ≈ -1e6 .* btms(x) rtol = 1e-6
     @test abs(J[1, 1] + J[2, 2] + J[3, 3]) < 1e-6 * sqrt(sum(abs2, J))
