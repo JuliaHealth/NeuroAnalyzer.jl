@@ -2087,7 +2087,7 @@ eeg.header.notes = ""
     read(a["format"]) == "NeuroAnalyzer NEURO" && read(a["format_version"]) == 1 &&
         size(h["data"]) == size(eeg.data) && haskey(h, "header/recording/label")
 end
-@test new.header.recording[:file_size_mb] == round(filesize(f) / 1024^2; digits = 2)
+@test !haskey(new.header.recording, :file_size_mb)
 @test typeof(new.header.recording) == typeof(eeg.header.recording)
 @test all(typeof(new.header.recording[k]) == typeof(v) for (k, v) in eeg.header.recording)
 @test eltype.(eachcol(new.markers)) == eltype.(eachcol(eeg.markers))

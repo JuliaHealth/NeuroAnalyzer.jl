@@ -42,6 +42,8 @@ function create_object(; data_type::String)::NeuroAnalyzer.NEURO
         last_name = "",
         handedness = "",
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         weight = -1,
         height = -1,
     )
@@ -49,7 +51,6 @@ function create_object(; data_type::String)::NeuroAnalyzer.NEURO
     # common fields shared by most recording types
     _common = (
         file_name = "",
-        file_size_mb = 0,
         file_type = "",
         recording = "",
         recording_date = "",

@@ -50,8 +50,6 @@ function import_npy(file_name::String; sampling_rate::Int64, line_frequency::Rea
     time_pts = _time_axis(size(data, 2) * size(data, 3), sampling_rate)
     epoch_time = _time_axis(size(data, 2), sampling_rate)
 
-    file_size_mb = round(filesize(file_name) / 1024^2; digits = 2)
-
     data_type = "eeg"
 
     s = _create_subject(;
@@ -60,6 +58,8 @@ function import_npy(file_name::String; sampling_rate::Int64, line_frequency::Rea
         middle_name = "",
         last_name = "",
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         handedness = "",
         weight = -1,
         height = -1,
@@ -67,7 +67,6 @@ function import_npy(file_name::String; sampling_rate::Int64, line_frequency::Rea
     r = _create_recording_eeg(;
         data_type = data_type,
         file_name = file_name,
-        file_size_mb = file_size_mb,
         file_type = file_type,
         recording = "",
         recording_date = "",

@@ -240,14 +240,14 @@ function import_duomag(file_name::String)::NeuroAnalyzer.NEURO
     # ------------------------------------------------------------------ #
     # assemble NEURO object                                               #
     # ------------------------------------------------------------------ #
-    file_size_mb = round(filesize(file_name) / 1024^2; digits = 2)
-
     s = _create_subject(;
         id = string(subject_id),
         first_name = "",
         middle_name = "",
         last_name = string(subject),
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         handedness = "",
         weight = -1,
         height = -1,
@@ -255,7 +255,6 @@ function import_duomag(file_name::String)::NeuroAnalyzer.NEURO
     r = _create_recording_mep(;
         data_type = "mep",
         file_name = file_name,
-        file_size_mb = file_size_mb,
         file_type = "DuoMAG",
         recording = "",
         recording_date = string(split(record_created, ' ')[1]),

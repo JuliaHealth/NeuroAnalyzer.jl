@@ -363,7 +363,6 @@ function _print_header(obj::NeuroAnalyzer.NEURO)
     println("              Data type: $(uppercase(obj.header.recording[:data_type]))")
     println("            File format: $(obj.header.recording[:file_type])")
     println("            Source file: $(obj.header.recording[:file_name])")
-    println("         File size [MB]: $(obj.header.recording[:file_size_mb])")
     println("       Memory size [MB]: $(round(Base.summarysize(obj) / 1024^2, digits = 2))")
 
     subj = obj.header.subject

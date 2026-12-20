@@ -96,7 +96,6 @@ end
 function _common_recording_fields(;
     data_type::String,
     file_name::String,
-    file_size_mb::Real,
     file_type::String,
     recording::String,
     recording_date::String,
@@ -125,7 +124,6 @@ function _common_recording_fields(;
         :notch => notch,
         :data_type => data_type,
         :file_name => file_name,
-        :file_size_mb => file_size_mb,
         :file_type => file_type,
         :recording => recording,
         :recording_date => recording_date,
@@ -150,6 +148,8 @@ function _create_subject(;
     last_name::String,
     handedness::String,
     head_circumference::Real,
+    nasion_inion::Real,
+    tragus_tragus::Real,
     weight::Real,
     height::Real,
 )::Dict
@@ -160,6 +160,8 @@ function _create_subject(;
         :last_name => last_name,
         :handedness => handedness,
         :head_circumference => head_circumference,
+        :nasion_inion => nasion_inion,
+        :tragus_tragus => tragus_tragus,
         :weight => weight,
         :height => height,
     )
@@ -172,7 +174,6 @@ end
 function _create_recording_eeg_like(;
     data_type::String,
     file_name::String,
-    file_size_mb::Real,
     file_type::String,
     recording::String,
     recording_date::String,
@@ -190,7 +191,7 @@ function _create_recording_eeg_like(;
     bad_channels::Vector{Bool},
 )::Dict
     d = _common_recording_fields(;
-        data_type, file_name, file_size_mb, file_type, recording,
+        data_type, file_name, file_type, recording,
         recording_date, recording_time,
         channel_type, channel_order, clabels, units, sampling_rate, bad_channels,
         prefiltering,
@@ -220,7 +221,6 @@ _create_recording_ecog(; kwargs...) = _create_recording_eeg_like(; kwargs...)
 function _create_recording_meg(;
     data_type::String,
     file_name::String,
-    file_size_mb::Real,
     file_type::String,
     recording::String,
     recording_date::String,
@@ -268,7 +268,7 @@ function _create_recording_meg(;
     # normalize time separator (MEG files sometimes use '.' instead of ':')
     recording_time = replace(recording_time, '.' => ':')
     d = _common_recording_fields(;
-        data_type, file_name, file_size_mb, file_type, recording,
+        data_type, file_name, file_type, recording,
         recording_date, recording_time,
         channel_type, channel_order, clabels, units, sampling_rate, bad_channels,
         prefiltering,
@@ -306,7 +306,6 @@ end
 function _create_recording_nirs(;
     data_type::String,
     file_name::String,
-    file_size_mb::Real,
     file_type::String,
     recording::String,
     recording_date::String,
@@ -326,7 +325,7 @@ function _create_recording_nirs(;
     length_unit::String = "",
 )::Dict
     d = _common_recording_fields(;
-        data_type, file_name, file_size_mb, file_type, recording,
+        data_type, file_name, file_type, recording,
         recording_date, recording_time,
         channel_type, channel_order, clabels, units, sampling_rate, bad_channels,
     )
@@ -363,7 +362,6 @@ _locs_coord_fields(; length_unit::String = "")::Dict{Symbol, Any} = Dict{Symbol,
 function _create_recording_prefiltered(;
     data_type::String,
     file_name::String,
-    file_size_mb::Real,
     file_type::String,
     recording::String,
     recording_date::String,
@@ -377,7 +375,7 @@ function _create_recording_prefiltered(;
     bad_channels::Vector{Bool},
 )::Dict
     d = _common_recording_fields(;
-        data_type, file_name, file_size_mb, file_type, recording,
+        data_type, file_name, file_type, recording,
         recording_date, recording_time,
         channel_type, channel_order, clabels, units, sampling_rate, bad_channels,
         prefiltering,
@@ -396,7 +394,6 @@ _create_recording_tpt(; kwargs...) = _create_recording_prefiltered(; kwargs...)
 function _create_recording_mep(;
     data_type::String,
     file_name::String,
-    file_size_mb::Real,
     file_type::String,
     recording::String,
     recording_date::String,
@@ -414,7 +411,7 @@ function _create_recording_mep(;
     bad_channels::Vector{Bool},
 )::Dict
     d = _common_recording_fields(;
-        data_type, file_name, file_size_mb, file_type, recording,
+        data_type, file_name, file_type, recording,
         recording_date, recording_time,
         channel_type, channel_order, clabels, units, sampling_rate, bad_channels,
     )

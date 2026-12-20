@@ -518,14 +518,14 @@ function import_gdf(
     # ------------------------------------------------------------------ #
     # assemble NEURO object                                              #
     # ------------------------------------------------------------------ #
-    file_size_mb = round(filesize(file_name) / 1024^2; digits = 2)
-
     s = _create_subject(;
         id = "",
         first_name = "",
         middle_name = "",
         last_name = patient,
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         handedness = "",
         weight = -1,
         height = -1,
@@ -533,7 +533,6 @@ function import_gdf(
     r = _create_recording_eeg(;
         data_type = data_type,
         file_name = file_name,
-        file_size_mb = file_size_mb,
         file_type = file_type,
         recording = recording,
         recording_date = recording_date,

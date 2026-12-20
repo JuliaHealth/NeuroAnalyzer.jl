@@ -109,6 +109,12 @@ function load_neuro_jld2(file_name::String)::NeuroAnalyzer.NEURO
         (obj.header.notes = isempty(obj.header.notes) ? rn : obj.header.notes * "\n" * rn)
     # :prefiltering descriptions → per-channel low-pass and high-pass frequencies
     NeuroAnalyzer._rec_filters!(obj.header.recording)
+    # head measurements of the subject: -1 (unknown) if not saved
+    for k in (:head_circumference, :nasion_inion, :tragus_tragus)
+        haskey(obj.header.subject, k) || (obj.header.subject[k] = -1)
+    end
+    # the file size is no longer stored in the header
+    delete!(obj.header.recording, :file_size_mb)
 
     return obj
 end

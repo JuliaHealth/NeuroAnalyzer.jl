@@ -136,6 +136,8 @@ function import_thymatron(file_name::Union{String, Vector{String}}; line_frequen
         middle_name = "",
         last_name = "",
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         handedness = "",
         weight = -1,
         height = -1,
@@ -143,7 +145,6 @@ function import_thymatron(file_name::Union{String, Vector{String}}; line_frequen
     r = _create_recording_eeg(;
         data_type = "eeg",
         file_name = file_name[1],
-        file_size_mb = round(sum(filesize.(file_name)) / 1024^2; digits = 2),
         file_type = "Thymatron",
         recording = "",
         recording_date = "",

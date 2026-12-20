@@ -295,7 +295,6 @@ function import_dtee(
     # ------------------------------------------------------------------ #
     time_pts = _time_axis(n_samples, sampling_rate)
     epoch_time = _time_axis(n_samples, sampling_rate)
-    file_size_mb = round(filesize(sig_file) / 1024^2; digits = 2)
 
     notes = String[]
     !isnothing(sex) && push!(notes, "sex: $sex")
@@ -304,12 +303,12 @@ function import_dtee(
 
     s = _create_subject(;
         id = "", first_name = "", middle_name = "", last_name = "",
-        head_circumference = -1, handedness = "", weight = -1, height = -1,
+        handedness = "", head_circumference = -1, nasion_inion = -1, tragus_tragus = -1,
+        weight = -1, height = -1,
     )
     r = _create_recording_eeg(;
         data_type = "eeg",
         file_name = eef_file,
-        file_size_mb = file_size_mb,
         file_type = "DigiTrack",
         recording = device,
         recording_date = isnothing(start) ? "" : Dates.format(start, "yyyy-mm-dd"),

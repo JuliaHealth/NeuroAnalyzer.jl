@@ -266,12 +266,6 @@ function import_set(
         [isempty(c.type) ? c.label : "$(c.label) ($(c.type))" for c in nodat], ", ",
     )
 
-    if data_src isa String
-        file_size_mb = round(filesize(data_src) / 1024^2; digits = 2)
-    else
-        file_size_mb = round(filesize(file_name) / 1024^2; digits = 2)
-    end
-
     data_type = "eeg"
 
     s = _create_subject(;
@@ -280,6 +274,8 @@ function import_set(
         middle_name = "",
         last_name = "",
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         handedness = "",
         weight = -1,
         height = -1,
@@ -287,7 +283,6 @@ function import_set(
     r = _create_recording_eeg(;
         data_type = data_type,
         file_name = file_name,
-        file_size_mb = file_size_mb,
         file_type = file_type,
         recording = "",
         recording_date = rec_date,

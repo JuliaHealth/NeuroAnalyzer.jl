@@ -120,8 +120,6 @@ function import_xdf(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
 
     file_type = "XDF"
 
-    file_size_mb = round(filesize(file_name) / 1024^2; digits = 2)
-
     data_type = "eeg"
 
     s = _create_subject(;
@@ -130,6 +128,8 @@ function import_xdf(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
         middle_name = "",
         last_name = "",
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         handedness = "",
         weight = -1,
         height = -1,
@@ -137,7 +137,6 @@ function import_xdf(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
     r = _create_recording_eeg(;
         data_type = data_type,
         file_name = file_name,
-        file_size_mb = file_size_mb,
         file_type = file_type,
         recording = "",
         recording_date = "",

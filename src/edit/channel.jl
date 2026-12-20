@@ -746,7 +746,7 @@ function append_channel!(
         :label, :channel_type, :unit, :bad_channel, :lowpass, :highpass, :notch,
         :channel_order, :coil_loc, :magnetometers, :gradiometers, :ssp_data,
         :ssp_labels,
-        :wavelength_index, :optode_pairs, :data_type, :file_name, :file_size_mb,
+        :wavelength_index, :optode_pairs, :data_type, :file_name,
         :file_type, :sampling_rate, keys(_REC_CH_FIELDS)...,
     ])
     differ = Symbol[]

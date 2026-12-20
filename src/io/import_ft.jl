@@ -233,7 +233,6 @@ function import_ft(
         r = _create_recording_eeg(;
             data_type = data_type,
             file_name = file_name,
-            file_size_mb = round(filesize(file_name) / 1024^2; digits = 2),
             file_type = file_type,
             recording = "RID" in keys(hdr_orig) ? string(hdr_orig["RID"]) : "",
             recording_date = "", recording_time = "",
@@ -361,7 +360,6 @@ function import_ft(
         r = _create_recording_meg(;
             data_type = data_type,
             file_name = file_name,
-            file_size_mb = round(filesize(file_name) / 1024^2; digits = 2),
             file_type = "FT",
             recording = "dataformat" in keys(cfg) ? string(cfg["dataformat"]) : "",
             recording_date = "", recording_time = "",
@@ -421,7 +419,6 @@ function import_ft(
         r = _create_recording_nirs(;
             data_type = data_type,
             file_name = file_name,
-            file_size_mb = round(filesize(file_name) / 1024^2; digits = 2),
             file_type = file_type,
             recording = "", recording_date = "", recording_time = "",
             wavelengths = wavelengths,
@@ -445,6 +442,8 @@ function import_ft(
         middle_name = "",
         last_name = "",
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         handedness = "",
         weight = -1,
         height = -1,

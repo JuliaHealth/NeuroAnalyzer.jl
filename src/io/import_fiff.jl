@@ -1129,14 +1129,14 @@ function import_fiff(
     # ------------------------------------------------------------------ #
     # assemble NEURO object                                              #
     # ------------------------------------------------------------------ #
-    file_size_mb = round(filesize(file_name) / 1024^2; digits = 2)
-
     s = _create_subject(;
         id = subj_id,
         first_name = get_field(si, :subj_first_name),
         middle_name = get_field(si, :subj_middle_name),
         last_name = get_field(si, :subj_last_name),
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         handedness = handedness,
         weight = get_num(si, :subj_weight),
         height = get_num(si, :subj_height),
@@ -1149,7 +1149,6 @@ function import_fiff(
         _create_recording_meg(;
             data_type = data_type,
             file_name = file_name,
-            file_size_mb = file_size_mb,
             file_type = "FIFF",
             recording = recording,
             recording_date = rec_d,
@@ -1185,7 +1184,6 @@ function import_fiff(
         _create_recording_eeg(;
             data_type = data_type,
             file_name = file_name,
-            file_size_mb = file_size_mb,
             file_type = "FIFF",
             recording = recording,
             recording_date = rec_d,

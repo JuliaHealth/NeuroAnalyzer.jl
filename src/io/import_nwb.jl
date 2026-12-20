@@ -145,12 +145,12 @@ function import_nwb(
     m = r.meta
     sub = _create_subject(;
         id = m.subject_id, first_name = "", middle_name = "", last_name = "",
-        handedness = "", head_circumference = -1, weight = -1, height = -1,
+        handedness = "", head_circumference = -1, nasion_inion = -1, tragus_tragus = -1,
+        weight = -1, height = -1,
     )
     rec = _create_recording_eeg(;
         data_type = data_type,
         file_name = file_name,
-        file_size_mb = round(filesize(file_name) / 1024^2; digits = 2),
         file_type = "NWB",
         recording = m.device,
         recording_date = m.date,

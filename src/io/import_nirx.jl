@@ -345,14 +345,14 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
     locs_cart2sph!(locs)
     locs_cart2pol!(locs)
 
-    file_size_mb = round(filesize(file_name) / 1024^2; digits = 2)
-
     s = _create_subject(;
         id = string(subject_id[1]),
         first_name = string(subject[1]),
         middle_name = "",
         last_name = length(subject) >= 2 ? string(subject[2]) : "",
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         handedness = "",
         weight = -1,
         height = -1,
@@ -360,7 +360,6 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
     r = _create_recording_nirs(;
         data_type = "nirs",
         file_name = file_name,
-        file_size_mb = file_size_mb,
         file_type = file_type,
         recording = string(device[1]),
         recording_date = string(recording_date[1]),

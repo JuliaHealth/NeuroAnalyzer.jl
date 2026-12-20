@@ -49,8 +49,6 @@ function save_neuro(
     _in(compress, (0, 9), "compress")
 
     obj.header.recording[:file_name] = file_name
-    # the file size is stored in the file: written as 0 and updated after the file is closed
-    obj.header.recording[:file_size_mb] = 0.0
 
     # written to a temporary file: an existing file is replaced only if saving succeeds
     tmp_file = file_name * ".tmp"
@@ -86,9 +84,6 @@ function save_neuro(
             _h5_write(f, "epochs", obj.epochs)
             return _h5_write(f, "locs", obj.locs)
         end
-        fs = round(filesize(tmp_file) / 1024^2; digits = 2)
-        HDF5.h5open(f -> write(f["header/recording/file_size_mb"], fs), tmp_file, "r+")
-        obj.header.recording[:file_size_mb] = fs
         mv(tmp_file, file_name; force = true)
     finally
         rm(tmp_file; force = true)
@@ -191,11 +186,15 @@ function _load_neuro_hdf5(
     end
 
     h = f["header"]
-    subject = _h5_read(h["subject"])
-    recording = _h5_read(h["recording"])
-    header = NeuroAnalyzer.HEADER(
-        Dict{Symbol, Any}(subject), Dict{Symbol, Any}(recording), read(h["notes"]),
-    )
+    subject = Dict{Symbol, Any}(_h5_read(h["subject"]))
+    recording = Dict{Symbol, Any}(_h5_read(h["recording"]))
+    # head measurements added after format version 1: -1 (unknown) in older files
+    for k in (:head_circumference, :nasion_inion, :tragus_tragus)
+        haskey(subject, k) || (subject[k] = -1)
+    end
+    # the file size was stored in the header of older files
+    delete!(recording, :file_size_mb)
+    header = NeuroAnalyzer.HEADER(subject, recording, read(h["notes"]))
     hist = read(f["history"])
     history = isempty(hist) ? String[] : Vector{String}(hist)
 

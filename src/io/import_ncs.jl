@@ -136,14 +136,14 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
     # ------------------------------------------------------------------ #
     # assemble NEURO object                                              #
     # ------------------------------------------------------------------ #
-    file_size_mb = round(filesize(file_name) / 1024^2; digits = 2)
-
     s = _create_subject(;
         id = "",
         first_name = "",
         middle_name = "",
         last_name = "",
         head_circumference = -1,
+        nasion_inion = -1,
+        tragus_tragus = -1,
         handedness = "",
         weight = -1,
         height = -1,
@@ -151,7 +151,6 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
     r = _create_recording_eeg(;
         data_type = "ieeg",
         file_name = file_name,
-        file_size_mb = file_size_mb,
         file_type = file_type,
         recording = "",
         recording_date = "",

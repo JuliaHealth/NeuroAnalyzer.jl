@@ -185,6 +185,8 @@ s = NeuroAnalyzer._create_subject(;
     middle_name = "B",
     last_name = "C",
     head_circumference = 64,
+    nasion_inion = 36,
+    tragus_tragus = 37,
     handedness = "left",
     weight = 90,
     height = 180,
@@ -194,7 +196,6 @@ s = NeuroAnalyzer._create_subject(;
 r = NeuroAnalyzer._create_recording_eeg(;
     data_type = "a",
     file_name = "a",
-    file_size_mb = 1,
     file_type = "a",
     recording = "a",
     recording_date = "a",
@@ -216,7 +217,6 @@ r = NeuroAnalyzer._create_recording_eeg(;
 r = NeuroAnalyzer._create_recording_meg(;
     data_type = "a",
     file_name = "a",
-    file_size_mb = 1,
     file_type = "a",
     recording = "a",
     recording_date = "a",
@@ -1076,7 +1076,7 @@ end
 ##
 
 common =
-    (data_type = "x", file_name = "f", file_size_mb = 1, file_type = "t", recording = "r",
+    (data_type = "x", file_name = "f", file_type = "t", recording = "r",
         recording_date = "d", recording_time = "12.30.00",
         channel_type = ["a"],
         channel_order = [1], clabels = ["a"], units = ["u"], sampling_rate = 100,
