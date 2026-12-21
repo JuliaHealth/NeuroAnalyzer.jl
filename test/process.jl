@@ -382,6 +382,10 @@ m_s, sc = NeuroAnalyzer.standardize(a1)
 @test length(sc) == 2
 m_s, sc = NeuroAnalyzer.standardize(e10, ch="all")
 @test length(sc) == 10
+e10_std = deepcopy(e10)
+sc_mut = standardize!(e10_std, ch="all")
+@test length(sc_mut) == 10
+@test e10_std.data == m_s.data
 
 @info "Test: taper()"
 @test taper(v1, t=v1) == [1, 4, 9, 16, 25]
@@ -393,6 +397,10 @@ e10_tmp = taper(e10, ch="all", t=e10.data[1, :, 1])
 @test round.(tconv(a1, kernel=[0.2, 0.1, 0.2]), digits=2) == [0.2 0.3 0.5; 0.2 0.3 0.5;;; 0.2 0.3 0.5; 0.2 0.3 0.5]
 e10_tmp = tconv(e10, ch="all", kernel=[0.2, 0.1, 0.2])
 @test size(e10_tmp) == size(e10)
+e10_tconv_mut = deepcopy(e10)
+@test isnothing(tconv!(e10_tconv_mut, ch="all", kernel=[0.2, 0.1, 0.2]))
+@test e10_tconv_mut.data == e10_tmp.data
+@test size(tconv!(deepcopy(e10), ch="all", kernel=[0.2 + 0.0im, 0.1 + 0.0im])) == size(e10)
 
 @info "Test: wbp()"
 @test length(wbp(e10.data[1, :, 1], fs=10, frq=4)) == 2560
@@ -470,6 +478,9 @@ eeg_tmp = ica_remove(eeg, ch="all", ic_idx=1, ic=ic, ic_mw=ic_mw)
 eeg_tmp = deepcopy(eeg)
 eeg_tmp = ica_remove(eeg_tmp, ch="all", ic_idx=1, ic=ic, ic_mw=ic_mw)
 @test size(eeg_tmp) == size(eeg)
+eeg_tmp_mut = deepcopy(eeg)
+@test isnothing(ica_remove!(eeg_tmp_mut, ch="all", ic_idx=1, ic=ic, ic_mw=ic_mw))
+@test eeg_tmp_mut.data == eeg_tmp.data
 
 @info "Test: normpower()"
 @test round.(normpower(1:10)) == [6.0, 12.0, 19.0, 25.0, 31.0, 37.0, 43.0, 50.0, 56.0, 62.0]

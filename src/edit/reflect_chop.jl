@@ -59,7 +59,7 @@ Expand signal by adding reflected signal before the signal and after the signal,
 
   - `Nothing`
 """
-function reflect!(obj::NeuroAnalyzer.NEURO; n::Int64 = sr(obj))::nothing
+function reflect!(obj::NeuroAnalyzer.NEURO; n::Int64 = sr(obj))::Nothing
 
     obj_new = reflect(obj, n = n)
     obj.header = obj_new.header

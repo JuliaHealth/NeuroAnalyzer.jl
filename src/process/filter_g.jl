@@ -1,4 +1,5 @@
 export filter_g
+export filter_g!
 
 """
     filter_g(s; <keyword arguments>)

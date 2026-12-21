@@ -341,7 +341,7 @@ function ica_remove!(
         ic_mw::Matrix{Float64},
     )::Nothing
 
-    obj_new = ica_remove(obj, ic, ic_mw; ch = ch, ic_idx = ic_idx, ic = ic, ic_mw = ic_mw)
+    obj_new = ica_remove(obj; ch = ch, ic_idx = ic_idx, ic = ic, ic_mw = ic_mw)
     obj.data = obj_new.data
     obj.history = obj_new.history
 

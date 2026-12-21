@@ -134,6 +134,7 @@ function epoch!(
     obj.header = obj_new.header
     obj.data = obj_new.data
     obj.history = obj_new.history
+    obj.markers = obj_new.markers
     obj.time_pts = obj_new.time_pts
     obj.epoch_time = obj_new.epoch_time
 
@@ -280,6 +281,7 @@ function subepoch!(obj::NeuroAnalyzer.NEURO; ep_start::Real, ep_end::Real)::Noth
     obj.header = obj_new.header
     obj.data = obj_new.data
     obj.history = obj_new.history
+    obj.markers = obj_new.markers
     obj.time_pts = obj_new.time_pts
     obj.epoch_time = obj_new.epoch_time
 

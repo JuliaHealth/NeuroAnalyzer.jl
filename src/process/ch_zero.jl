@@ -1,4 +1,5 @@
 export ch_zero
+export ch_zero!
 
 """
     ch_zero(obj)

@@ -170,6 +170,9 @@ delete_marker!(eeg_mrk, n=40)
 @info "Test: add_marker()"
 add_marker!(eeg_mrk, id="test", start=1988, len=1, value="test", ch=0)
 @test nrow(eeg_mrk.markers) == 45
+eeg_mrk_tmp = add_markers(eeg_mrk, markers=eeg_mrk.markers)
+@test eeg_mrk_tmp isa NeuroAnalyzer.NEURO
+@test nrow(eeg_mrk_tmp.markers) == 45
 
 @info "Test: edit_marker()"
 @test eeg_mrk.markers[45, :id] == "test"
@@ -189,10 +192,24 @@ channel2marker!(eeg_mrk, ch="Mark2", id="mrk")
 @info "Test: epoch()"
 eeg_mrk2 = epoch(eeg_mrk, marker="Mark2", offset=0.2, ep_len=1.2)
 @test size(eeg_mrk2) == (29, 240, 1049)
+eeg_mrk2_mut = deepcopy(eeg_mrk)
+epoch!(eeg_mrk2_mut, marker="Mark2", offset=0.2, ep_len=1.2)
+@test size(eeg_mrk2_mut) == (29, 240, 1049)
+@test eeg_mrk2_mut.markers == eeg_mrk2.markers
 e10 = epoch(eeg, ep_len=10)
 @test size(e10) == (24, 2560, 120)
 e2 = subepoch(e10, ep_start=2.0, ep_end=3.996)
 @test size(e2) == (24, 512, 120)
+e10_mut = deepcopy(e10)
+subepoch!(e10_mut, ep_start=2.0, ep_end=3.996)
+@test size(e10_mut) == (24, 512, 120)
+@test e10_mut.markers == e2.markers
+
+@info "Test: reflect()"
+e10_ref = reflect(e10, n=10)
+e10_ref_mut = deepcopy(e10)
+reflect!(e10_ref_mut, n=10)
+@test size(e10_ref_mut) == size(e10_ref)
 
 @info "Test: join()"
 eeg = import_edf(joinpath(testfiles_path, "eeg-test-edfplus.edf"))

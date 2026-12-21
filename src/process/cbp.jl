@@ -1,4 +1,5 @@
 export cbp
+export cbp!
 
 """
     cbp(s; <keyword arguments>)

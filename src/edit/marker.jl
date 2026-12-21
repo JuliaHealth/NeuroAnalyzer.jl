@@ -421,7 +421,7 @@ function add_markers(obj::NeuroAnalyzer.NEURO; markers::DataFrame)::NeuroAnalyze
     @assert names(markers) == ["id", "start", "length", "value", "channel"] "Markers column names are incorrect."
     obj_new.markers = markers
 
-    return nothing
+    return obj_new
 
 end
 

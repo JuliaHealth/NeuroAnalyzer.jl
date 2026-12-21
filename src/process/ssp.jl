@@ -111,6 +111,6 @@ function apply_ssp_projectors!(obj::NeuroAnalyzer.NEURO; proj::Union{Int64, Vect
     obj.data = obj_new.data
     obj.history = obj_new.history
 
-    return obj_new
+    return nothing
 
 end

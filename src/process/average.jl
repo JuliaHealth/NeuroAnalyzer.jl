@@ -1,4 +1,5 @@
 export average
+export average!
 
 """
     average(s)

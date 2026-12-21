@@ -74,7 +74,9 @@ Standardize channels.
 
   - `scaler::Vector{ZScoreTransform{Float64, Vector{Float64}}}`
 """
-function standardize!(obj::NeuroAnalyzer.NEURO)::Vector{ZScoreTransform{Float64, Vector{Float64}}}
+function standardize!(
+        obj::NeuroAnalyzer.NEURO; ch::Union{String, Vector{String}, Regex}
+    )::Vector{ZScoreTransform{Float64, Vector{Float64}}}
 
     obj_new, scaler = standardize(obj, ch = ch)
     obj.data = obj_new.data
