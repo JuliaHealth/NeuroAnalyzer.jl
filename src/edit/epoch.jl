@@ -395,6 +395,8 @@ function subepoch!(
 
     ep_start_idx = vsearch(ep_start, ep_time)
     ep_end_idx   = vsearch(ep_end, ep_time)
+    # epoch length before trimming (needed to remap the markers)
+    l_old = epoch_len(obj)
 
     obj.data = obj.data[:, ep_start_idx:ep_end_idx, :]
     obj.epoch_time = ep_time[ep_start_idx:ep_end_idx]
@@ -405,7 +407,6 @@ function subepoch!(
 
     # markers: keep those within the retained window of their epoch and move
     # them to the corresponding sample of the trimmed epoch
-    l_old = epoch_len(obj)
     l_new = ep_end_idx - ep_start_idx + 1
     obj.markers = _remap_markers(
         obj.markers,

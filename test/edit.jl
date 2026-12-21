@@ -1285,6 +1285,14 @@ subepoch!(e_tmp; ep_start = 2.0, ep_end = 3.996)
 @test e_tmp.data == subepoch(e10; ep_start = 2.0, ep_end = 3.996).data
 @test e_tmp.data[:, 1, 1] == e10.data[:, 513, 1]
 @test_throws ArgumentError subepoch(e10; ep_start = 3.0, ep_end = 2.0)
+# markers in later epochs: 2.5 s into epoch 3 → 0.5 s into trimmed epoch 3 (4.5 s);
+# 1.0 s into epoch 3 is outside the retained window and is dropped
+e_subep_mrk = deepcopy(e10)
+add_marker!(e_subep_mrk; type = "t", start = 22.5, len = 1 / 256, value = "subep_in", ch = String[])
+add_marker!(e_subep_mrk; type = "t", start = 21.0, len = 1 / 256, value = "subep_out", ch = String[])
+subepoch!(e_subep_mrk; ep_start = 2.0, ep_end = 3.996)
+@test e_subep_mrk.markers[e_subep_mrk.markers.value .== "subep_in", :start] == [4.5]
+@test !any(e_subep_mrk.markers.value .== "subep_out")
 e_tmp = deepcopy(e10)
 extract_epoch!(e_tmp; ep = 3)
 @test e_tmp.data[:, :, 1] == e10.data[:, :, 3]
