@@ -35,8 +35,9 @@ function _ged(
 
     # compute channels × channels covariance matrices
     # cov() expects observations in rows, so we transpose (channels × samples → samples × channels)
-    s1cov = cov(s1')
-    s2cov = cov(s2')
+    # wrap in Symmetric() to guarantee real eigenvalues from eigen(s1cov, s2cov)
+    s1cov = Symmetric(cov(s1'))
+    s2cov = Symmetric(cov(s2'))
 
     # solve the generalised eigenvalue problem S1·W = S2·W·Λ
     eig_val, eig_vec = eigen(s1cov, s2cov)

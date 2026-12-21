@@ -2580,4 +2580,16 @@ e_ica2 = ica_remove(e_ica; ch = "eeg", ic = ica_bc.ic, ic_mw = ica_bc.ic_mw, ic_
 @test e_ica2.data[get_channel(e_ica; ch = "O1"), :, :] ==
       e_ica.data[get_channel(e_ica; ch = "O1"), :, :]
 
+@info "Test: ispc() antisymmetric phase, eros() 1-epoch ERP, ged() Symmetric, erp_auc() sub-sample seg, ampdiff()/phdiff() single-channel"
+iv_sym, ia_sym = ispc(e10; ch = ["Fp1", "Fp2"])
+@test ia_sym[1, 2, :] ≈ -ia_sym[2, 1, :]
+e_erp1 = keep_epoch(average_epochs(e10); ep = 1)
+@test_throws ArgumentError eros(e_erp1; ch = "Fp1")
+@test_throws ArgumentError erp_auc(e_erp1; ch = "Fp1", seg = (0.0, 0.0001))
+@test_throws ArgumentError NeuroAnalyzer._ampdiff(rand(1, 10, 1))
+@test_throws ArgumentError NeuroAnalyzer._phdiff(rand(1, 10, 1))
+s1_ged = [1.0 2.0 3.0 4.0; 2.0 4.0 6.0 8.0]
+s2_ged = [1.0 0.0 -1.0 0.0; 0.0 1.0 0.0 -1.0]
+@test length(NeuroAnalyzer._ged(s1_ged, s2_ged).sged) == 2
+
 true

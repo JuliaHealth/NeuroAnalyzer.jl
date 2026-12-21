@@ -67,6 +67,7 @@ function _phdiff(
     # validate
     _check_var(avg, [:phase, :signal], "avg")
     _check_channels(s, ch)
+    length(ch) >= 2 || throw(ArgumentError("At least 2 channels are required."))
 
     # number of channels
     ch_n = size(s, 1)

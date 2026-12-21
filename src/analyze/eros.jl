@@ -96,6 +96,8 @@ function eros(
     s = spec_data.p
 
     if datatype(obj) in ["erp", "erf"]
+        nepochs(obj) > 1 ||
+            throw(ArgumentError("ERP/ERF OBJ must contain single trials (epochs 2:end)."))
         s = cat(s[:, :, :, 1], mean(s[:, :, 1, 2:end]; dims = 3); dims = 3)
     else
         s = dropdims(mean(s; dims = 4); dims = 4)

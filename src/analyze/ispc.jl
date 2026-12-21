@@ -117,9 +117,10 @@ function ispc(
         end
     end
 
-    # mirror the lower triangle to the upper triangle to produce the full symmetric matrix
+    # mirror the lower triangle to the upper triangle:
+    # ispcv is symmetric, while ispca is antisymmetric (angle(s1 - s2) = -angle(s2 - s1))
     ispcv = _copy_lt2ut(ispcv)
-    ispca = _copy_lt2ut(ispca)
+    ispca = ispca .- permutedims(ispca, (2, 1, 3))
 
     return (; ispcv, ispca)
 end
