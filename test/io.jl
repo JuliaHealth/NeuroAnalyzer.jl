@@ -166,6 +166,9 @@ d_am3 = amica_out(joinpath(tmp, "amicaout3"), randn(rng_am, 3, 3), s_am, [1.0])
 a_am3 = import_amica(e_am; ch = "all", path = d_am3)
 @test size(a_am3.ic) == (3, size(x_am, 2)) && size(a_am3.ic_mw) == (4, 3)
 @test_throws ArgumentError import_amica(e_am; ch = "all", path = d_am, model = 3)
+# epoched signal: components of each epoch
+ep_am = epoch(e_am; ep_len = epoch_len(e_am) ÷ 10 / sr(e_am))
+@test size(import_amica(ep_am; ch = "all", path = d_am).ic, 3) == nepochs(ep_am)
 @test_throws ArgumentError import_amica(e_am; ch = ["Fp1", "Fp2"], path = d_am)
 @test_throws ArgumentError import_amica(
     e_am;
@@ -1428,6 +1431,67 @@ c, o = NeuroAnalyzer._set_epochs(ds, 2, 100, -0.5)
 # no epoch structure: no conditions
 c, o = NeuroAnalyzer._set_epochs(Dict{String, Any}("epoch" => Any[]), 2, 100, 0.0)
 @test c == ["", ""] && isnothing(o)
+
+@info "Test: import_set_ica()"
+# EEGLAB sample recording (30 s) with an ICA decomposition of the 30 scalp channels (without
+# EOG1 and EOG2; 25 components), ICLabel classes and component 2 marked for rejection;
+# reference values: EEGLAB (eeg_getica(), EEG.icawinv, eeg_pvaf())
+f_sica = joinpath(testfiles_path, "eeg", "eeg-test-ica.set")
+e_sica = import_set(f_sica)
+@test occursin("ICA decomposition: 25 components, 30 channels", e_sica.header.notes)
+@test !occursin("ICA decomposition", import_set(joinpath(testfiles_path, "eeg", "eeg-test-7epochs.set")).header.notes)
+d_sica = import_set_ica(e_sica; file_name = f_sica)
+@test size(d_sica.ic) == (25, 3841) && size(d_sica.ic_mw) == (30, 25) && size(d_sica.ic_uw) == (25, 30)
+@test d_sica.ch == setdiff(labels(e_sica), ["EOG1", "EOG2"])
+@test d_sica.ic[1:3, 1] ≈ [-1.14831662178, -0.399237364531, -0.835051774979] rtol = 1e-4
+@test d_sica.ic[1:3, 3841] ≈ [2.08731794357, -3.50435638428, 1.81789922714] rtol = 1e-4
+@test d_sica.ic_mw[1:3, 2] ≈ [4.172933804, 1.582733037, 1.330100248]
+@test d_sica.ic_var[1:4] ≈ [28.45662223, 7.695939652, 6.705729917, 4.642976272] rtol = 1e-5
+@test d_sica.reject == [2]
+@test names(d_sica.iclabel) == ["component", "brain", "muscle", "eye", "heart", "line_noise", "channel_noise", "other", "class"]
+@test nrow(d_sica.iclabel) == 25 && d_sica.iclabel.class[1:3] == ["line_noise", "eye", "brain"]
+@test d_sica.iclabel[d_sica.iclabel.eye .>= 0.8, :component] == [2]
+@test d_sica.iclabel.eye[2] ≈ 0.979676 atol = 1e-5
+# the marked component removed: less eye activity in the frontal channel
+c_sica = ica_remove(e_sica; ch = d_sica.ch, ic = d_sica.ic, ic_mw = d_sica.ic_mw, ic_idx = d_sica.reject)
+@test c_sica.data[1, :, 1] ≈ e_sica.data[1, :, 1] .- d_sica.ic_mw[1, 2] .* d_sica.ic[2, :]
+@test sum(abs2, c_sica.data[1, :, 1]) < 0.5 * sum(abs2, e_sica.data[1, :, 1])
+# other order of the channels: the same components, rows of the mixing matrix as in the object
+o_sica = deepcopy(e_sica)
+p_sica = reverse(1:32)
+o_sica.data = o_sica.data[p_sica, :, :]
+o_sica.header.recording[:label] = o_sica.header.recording[:label][p_sica]
+r_sica = import_set_ica(o_sica; file_name = f_sica)
+@test r_sica.ch == reverse(d_sica.ch) && r_sica.ic ≈ d_sica.ic && r_sica.ic_mw == reverse(d_sica.ic_mw; dims = 1)
+# epoched signal: components of each epoch
+o_sica = epoch(e_sica; ep_len = 5)
+r_sica = import_set_ica(o_sica; file_name = f_sica)
+@test size(r_sica.ic) == (25, 640, nepochs(o_sica)) && r_sica.ic[:, :, 2] ≈ d_sica.ic[:, 641:1280]
+# a channel of the decomposition is missing; a channel not used by it is not needed
+@test_throws ArgumentError import_set_ica(delete_channel(e_sica; ch = "Fz"); file_name = f_sica)
+@test import_set_ica(delete_channel(e_sica; ch = "EOG1"); file_name = f_sica).ic ≈ d_sica.ic
+# no decomposition, not a SET file
+@test_throws ArgumentError import_set_ica(e_sica; file_name = joinpath(testfiles_path, "eeg", "eeg-test-7epochs.set"))
+@test_throws ArgumentError import_set_ica(e_sica; file_name = joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+@test_throws ArgumentError import_set_ica(e_sica; file_name = joinpath(tmp, "no_such_file.set"))
+# fields of the dataset: missing matrices are calculated, 1 × 1 matrices are numbers in MATLAB
+w_sica = [2.0 0.0; 1.0 1.0]
+sd_sica(kv...) = Dict{String, Any}("nbchan" => 2.0, kv...)
+i_sica = NeuroAnalyzer._set_ica(sd_sica("icaweights" => w_sica, "icasphere" => [1.0 0.0; 0.0 2.0], "icachansind" => [2.0 1.0]))
+@test i_sica.ic_uw == [2.0 0.0; 1.0 2.0] && i_sica.ic_mw ≈ inv(i_sica.ic_uw) && i_sica.ch == [2, 1]
+i_sica = NeuroAnalyzer._set_ica(sd_sica("icawinv" => w_sica))
+@test i_sica.ic_uw ≈ inv(w_sica) && i_sica.ch == [1, 2]
+i_sica = NeuroAnalyzer._set_ica(sd_sica("icaweights" => 2.0, "icasphere" => 1.0, "icawinv" => 0.5, "icachansind" => 2.0))
+@test i_sica.ic_uw == fill(2.0, 1, 1) && i_sica.ch == [2]
+@test isnothing(NeuroAnalyzer._set_ica(sd_sica("icaweights" => zeros(0, 0), "icawinv" => zeros(0, 0))))
+@test_throws ArgumentError NeuroAnalyzer._set_ica(sd_sica("icaweights" => w_sica, "icasphere" => ones(3, 3)))
+@test_throws ArgumentError NeuroAnalyzer._set_ica(sd_sica("icaweights" => w_sica, "icachansind" => [1.0 2.0 3.0]))
+@test NeuroAnalyzer._set_ica_reject(sd_sica("reject" => Dict{String, Any}("gcompreject" => [0.0 1.0 1.0])), 3) == [2, 3]
+@test isempty(NeuroAnalyzer._set_ica_reject(sd_sica("reject" => Dict{String, Any}("gcompreject" => zeros(0, 0))), 3))
+@test isnothing(NeuroAnalyzer._set_iclabel(sd_sica("etc" => zeros(0, 0)), 2))
+il_sica = Dict{String, Any}("ic_classification" => Dict{String, Any}("ICLabel" => Dict{String, Any}("classes" => Any["Brain" "Line Noise"], "classifications" => [0.9 0.1; 0.2 0.8])))
+@test NeuroAnalyzer._set_iclabel(sd_sica("etc" => il_sica), 2).class == ["brain", "line_noise"]
+@test isnothing(NeuroAnalyzer._set_iclabel(sd_sica("etc" => il_sica), 3))
 
 @info "Test: import_cnt()"
 eeg = import_cnt(joinpath(testfiles_path, "eeg", "eeg-test-cnt.cnt"))

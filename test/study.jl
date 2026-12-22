@@ -234,9 +234,81 @@ r = study_ica_remove!(sf; out_dir = "clean4", check_signal = false)
 sq = study_create(files_p[1:1]; root = root_p)
 r = study_ica!(sq; n = 100, out_dir = "ica2")
 @test !r.ok[1] && occursin("rank", r.error[1])
-# epoched recordings
+# the decomposition of the continuous recordings applied to their epochs
+se = study_create(files_p; root = root_p)
+@test all(study_ica!(se; out_dir = "ica3", eog = "Fp1", r = 0.5).ok)
+study_ica_select!(se; subject = "02", ic_idx = [2])
+study_apply!(se, obj -> epoch(obj; ep_len = 2); out_dir = "epochs")
+ep_se = load_neuro(study_files(se)[2])
+@test !study_ica_remove!(deepcopy(se); out_dir = "clean6").ok[2]
+@test all(study_ica_remove!(se; out_dir = "clean5", check_signal = false).ok)
+cl_se = load_neuro(study_files(se)[2])
+@test nepochs(cl_se) == nepochs(ep_se) && !(cl_se.data ≈ ep_se.data)
+# epoched recordings: the epochs are joined, the components are returned for each epoch
 sq = study_create(files[1:1]; root = root)
-@test !study_ica!(sq; out_dir = "ica3").ok[1]
+r = study_ica!(sq; out_dir = "ica3", auto = false)
+@test r.ok[1] && r.n[1] == 4
+x = study_ica(sq; subject = "01")
+@test size(x.ic) == (4, epoch_len(e), nepochs(e))
+@test x.ic ≈ ica_decompose(e; ch = x.ch, n = 4).ic
+study_ica_select!(sq; subject = "01", ic_idx = 2)
+o3 = ica_remove(e; ch = x.ch, ic = x.ic, ic_mw = x.ic_mw, ic_idx = 2)
+@test study_ica_remove!(sq; out_dir = "clean3").ok[1]
+@test load_neuro(study_files(sq)[1]).data ≈ o3.data
+
+@info "Test: study_import_ica!()"
+# EEGLAB dataset with 25 components of 30 channels, component 2 marked for rejection:
+# continuous, epoched and not imported from a .set file
+root_si = mktempdir()
+f_si = joinpath(testfiles_path, "eeg", "eeg-test-ica.set")
+o_si = import_set(f_si)
+save_neuro(o_si; file_name = joinpath(root_si, "sub-01.hdf"))
+save_neuro(epoch(o_si; ep_len = 2); file_name = joinpath(root_si, "sub-02.hdf"))
+save_neuro(ec; file_name = joinpath(root_si, "sub-03.hdf"))
+s_si = study_create(["sub-01.hdf", "sub-02.hdf", "sub-03.hdf"]; root = root_si)
+@test !any(study_import_ica!(deepcopy(s_si)).ok) # no .set files in the study folder
+r = study_import_ica!(s_si; set_dir = dirname(f_si))
+@test r.ok == [true, true, false] && occursin("not imported from a .set", r.error[3])
+@test r.n == [25, 25, 0] && r.ica_remove == ["2", "2", ""] && r.set_file[1] == f_si
+@test s_si.design.ica_auto == ["", "", ""] && s_si.design.ica_file[3] == ""
+@test occursin("study_import_ica!(study", s_si.history[end])
+d_si = import_set_ica(o_si; file_name = f_si)
+x = study_ica(s_si; subject = "01")
+@test x.ch == d_si.ch && x.ic_mw == d_si.ic_mw && x.ic_var ≈ d_si.ic_var && x.remove == [2]
+# the components of a study are calculated from the demeaned signal
+@test x.ic ≈ d_si.ic .- mean(d_si.ic; dims = 2)
+@test size(study_ica(s_si; subject = "02").ic) == (25, 256, 15)
+s_si.design.include[3] = false
+@test all(study_ica_remove!(s_si; out_dir = "clean").ok)
+c_si = ica_remove(o_si; ch = d_si.ch, ic = x.ic, ic_mw = d_si.ic_mw, ic_idx = 2)
+@test load_neuro(study_files(s_si)[1]).data ≈ c_si.data
+@test size(load_neuro(study_files(s_si)[2]).data) == (32, 256, 15)
+# existing files are not overwritten; files given by the user
+@test_throws ArgumentError study_import_ica!(study_create(["sub-01.hdf"]; root = root_si))
+s_si = study_create(["sub-01.hdf", "sub-02.hdf"]; root = root_si)
+@test_throws ArgumentError study_import_ica!(s_si; set_files = [f_si], out_dir = "ica2")
+r = study_import_ica!(s_si; set_files = [f_si, "none.set"], out_dir = "ica2")
+@test r.ok == [true, false] && occursin("not found", r.error[2])
+@test_throws ArgumentError study_import_ica!(s_si; set_files = [f_si, f_si], set_dir = root_si, out_dir = "ica4")
+@test_throws ArgumentError study_import_ica!(s_si; set_dir = "none", out_dir = "ica4")
+# .set files in the study folder (with subfolders); several files of the same name
+mkpath(joinpath(root_si, "set"))
+cp(f_si, joinpath(root_si, "set", basename(f_si)))
+r = study_import_ica!(s_si; out_dir = "ica5")
+@test all(r.ok) && r.set_file[1] == joinpath(root_si, "set", basename(f_si))
+cp(f_si, joinpath(root_si, basename(f_si)))
+r = study_import_ica!(s_si; out_dir = "ica6")
+@test !any(r.ok) && occursin("Several", r.error[1])
+@test all(study_import_ica!(s_si; set_dir = "set", out_dir = "ica6").ok)
+# BIDS dataset: the .set files are in the dataset folder, the study in its derivatives
+root_sb = mktempdir()
+mkpath(joinpath(root_sb, "sub-01", "eeg"))
+cp(f_si, joinpath(root_sb, "sub-01", "eeg", "sub-01_task-attention_eeg.set"))
+write(joinpath(root_sb, "dataset_description.json"), "{\"Name\": \"ica\", \"BIDSVersion\": \"1.9.0\"}")
+s_sb = study_bids(root_sb)
+r = study_import_ica!(s_sb)
+@test r.ok == [true] && r.n == [25] && r.ica_remove == ["2"]
+@test all(study_ica_remove!(s_sb; out_dir = "clean").ok)
 
 @info "Test: study_measure!()"
 study_measure!(st, :erp; ch = "all")

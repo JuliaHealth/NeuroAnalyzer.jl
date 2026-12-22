@@ -101,7 +101,7 @@ end
 """
     ica_decompose(obj; <keyword arguments>)
 
-Decompose selected channels of a NEURO object into Independent Components (ICs). Sorts components by variance explained.
+Decompose selected channels of a NEURO object (continuous or epoched) into Independent Components (ICs). Sorts components by variance explained.
 
 Methods:
 
@@ -129,15 +129,25 @@ Methods:
 
 Named tuple:
 
-- `ic::Matrix{Float64}`: independent components, shape (n, samples)
+- `ic::Union{Matrix{Float64}, Array{Float64, 3}}`: independent components, shape (n, samples); epoched objects: (n, samples, epochs)
 - `ic_mw::Matrix{Float64}`: mixing matrix (component weights at the channels), shape (channels, n)
 - `ic_var::Vector{Float64}`: variance explained by each component
+
+# Notes
+
+The decomposition of a long continuous signal is preferred: calculate it before epoching. An epoched object is decomposed when only the epochs are available (e.g. an imported epoched dataset), or to use only the task-related parts of a recording. The epochs are joined along time, so one mixing matrix is estimated for all epochs, and the components are returned for each epoch:
+
+- the total length of the epochs matters: as a rule of thumb at least 20 × n² samples are needed for n components
+- correction with a short pre-stimulus baseline before ICA makes the components less reliable (Groppe et al. 2009): high-pass filter the continuous signal, or subtract the mean of the whole epoch, and correct the baseline after removing the components
+- the samples of overlapping epochs are used several times (a warning is given)
+- epochs marked as rejected (`obj.epochs.reject`) are used as well (a warning is given): delete them before (`delete_epoch!()`)
 
 # References
 
 1. Hyvärinen A, Oja E. Independent component analysis: algorithms and applications. Neural Netw. 2000;13(4-5):411-430.
 2. Lee TW, Girolami M, Sejnowski TJ. Independent component analysis using an extended infomax algorithm for mixed subgaussian and supergaussian sources. Neural Comput. 1999;11(2):417-441.
 3. Palmer JA, Kreutz-Delgado K, Makeig S. AMICA: An Adaptive Mixture of Independent Component Analyzers with Shared Components. Technical report, Swartz Center for Computational Neuroscience, UCSD; 2011.
+4. Groppe DM, Makeig S, Kutas M. Identifying reliable independent components via split-half comparisons. Neuroimage. 2009;45(4):1199-1211.
 """
 function ica_decompose(
     obj::NeuroAnalyzer.NEURO;
@@ -154,14 +164,13 @@ function ica_decompose(
     amica_outdir::Union{Nothing, String} = nothing,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::@NamedTuple{
-    ic::Matrix{Float64},
+    ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
     ic_var::Vector{Float64},
 }
     # validate
     _check_var(method, [:fastica, :infomax, :amica], "method")
-    nepochs(obj) == 1 ||
-        throw(ArgumentError("ica_decompose() must be applied to continuous object."))
+    _ica_check_epochs(obj)
     signal_len(obj) / sr(obj) <= 10 &&
         _warn("For ICA decomposition the signal length should be >10 seconds.")
 
@@ -170,9 +179,12 @@ function ica_decompose(
     length(ch) >= 2 || throw(ArgumentError("At least 2 channels must be selected."))
     isnothing(n) && (n = length(ch))
 
+    # signal to decompose: epochs are joined
+    s = _ica_signal(obj, ch)
+
     # Infomax and AMICA need full-rank data (e.g. average reference: rank = number of channels - 1)
     if method in (:infomax, :amica)
-        r = _data_rank(@view(obj.data[ch, :, 1]))
+        r = _data_rank(s)
         if n > r
             _warn("Data rank ($r) < number of components ($n): n reduced to $r.")
             n = r
@@ -182,7 +194,7 @@ function ica_decompose(
     # perform decomposition on the selected slice
     ica_data = if method === :fastica
         _ica_decompose(
-            @view(obj.data[ch, :, 1]);
+            s;
             n = n,
             iter = something(iter, 100),
             f = f,
@@ -190,7 +202,7 @@ function ica_decompose(
         )
     elseif method === :infomax
         _ica_infomax(
-            @view(obj.data[ch, :, 1]);
+            s;
             n = n,
             iter = something(iter, 512),
             extended = extended,
@@ -198,7 +210,7 @@ function ica_decompose(
         )
     else
         _ica_amica(
-            @view(obj.data[ch, :, 1]);
+            s;
             n = n,
             iter = something(iter, 2000),
             amica = amica,
@@ -207,24 +219,73 @@ function ica_decompose(
             outdir = amica_outdir,
         )
     end
-    ic = ica_data.ic
-    ic_mw = ica_data.ic_mw
+    r = _ica_vaf_sort(s, ica_data.ic, ica_data.ic_mw)
 
-    return _ica_vaf_sort(obj.data[ch, :, 1], ic, ic_mw)
+    return (; ic = _ica_split(obj, r.ic), r.ic_mw, r.ic_var)
+end
+
+# signal of the channels `ch` with the epochs joined along time (channels × all samples)
+_ica_signal(obj::NeuroAnalyzer.NEURO, ch::Vector{Int64})::Matrix{Float64} =
+    reshape(obj.data[ch, :, :], length(ch), :)
+
+# components with the epochs joined (components × all samples; the memory is shared); their
+# size must match the object
+function _ica_join(
+    obj::NeuroAnalyzer.NEURO,
+    ic::Union{Matrix{Float64}, Array{Float64, 3}},
+)::Matrix{Float64}
+    (size(ic, 2), size(ic, 3)) == (epoch_len(obj), nepochs(obj)) || throw(
+        ArgumentError(
+            "ic has $(size(ic, 2)) samples and $(size(ic, 3)) epoch$(_pl(size(ic, 3))), " *
+            "OBJ has $(epoch_len(obj)) samples and $(nepochs(obj)) epoch$(_pl(nepochs(obj))).",
+        ),
+    )
+    return reshape(ic, size(ic, 1), :)
+end
+
+# joined components split into the epochs of the object (continuous objects: unchanged)
+_ica_split(
+    obj::NeuroAnalyzer.NEURO,
+    ic::Matrix{Float64},
+)::Union{Matrix{Float64}, Array{Float64, 3}} =
+    nepochs(obj) == 1 ? ic : reshape(ic, size(ic, 1), epoch_len(obj), nepochs(obj))
+
+# do epochs of the same source recording overlap (from their onsets)? Equal onsets of all
+# epochs: the onsets are not known
+function _ica_overlap(obj::NeuroAnalyzer.NEURO)::Bool
+    nepochs(obj) > 1 || return false
+    ep = _epochs_table(obj)
+    allequal(ep.onset) && return false
+    len = (epoch_len(obj) - 0.5) / sr(obj)
+    return any(unique(ep.source)) do s
+        return any(<(len), diff(sort(ep.onset[ep.source .== s])))
+    end
+end
+
+# epochs of an object to decompose
+function _ica_check_epochs(obj::NeuroAnalyzer.NEURO)::Nothing
+    nepochs(obj) == 1 && return nothing
+    datatype(obj) in ("erp", "erf") && throw(
+        ArgumentError("ICA cannot be calculated from averaged epochs (ERP/ERF object)."),
+    )
+    _ica_overlap(obj) && _warn(
+        "Epochs overlap: their common samples are used several times. Calculate ICA before epoching.",
+    )
+    nr = count(_epochs_table(obj).reject)
+    nr > 0 && _warn(
+        "$nr epoch$(_pl(nr)) marked as rejected will be used; to exclude them, delete them before ICA.",
+    )
+    return nothing
 end
 
 # variance accounted for (VAF, %) by each component of a decomposition of the signal `s`
 # (channels × samples): 100 × (1 - var(s - component back-projection) / var(s)) of the
-# demeaned signal; the components are sorted by decreasing VAF
-function _ica_vaf_sort(
+# demeaned signal; the components must have zero means
+function _ica_vaf(
     s::AbstractMatrix,
     ic::AbstractMatrix,
     ic_mw::AbstractMatrix,
-)::@NamedTuple{
-    ic::Matrix{Float64},
-    ic_mw::Matrix{Float64},
-    ic_var::Vector{Float64},
-}
+)::Vector{Float64}
     d = Matrix{Float64}(s)
     d .-= mean(d; dims = 2)
     total_var = var(d)
@@ -235,6 +296,21 @@ function _ica_vaf_sort(
         ic_back = @views ic_mw[:, idx] * ic[idx, :]'
         ic_var[idx] = 100.0 * (1.0 - var(d .- ic_back) / total_var)
     end
+    return ic_var
+end
+
+# the components and their VAF (see _ica_vaf()), sorted by decreasing VAF
+function _ica_vaf_sort(
+    s::AbstractMatrix,
+    ic::AbstractMatrix,
+    ic_mw::AbstractMatrix,
+)::@NamedTuple{
+    ic::Matrix{Float64},
+    ic_mw::Matrix{Float64},
+    ic_var::Vector{Float64},
+}
+    n = size(ic, 1)
+    ic_var = _ica_vaf(s, ic, ic_mw)
 
     # sort components by descending variance
     p = sortperm(ic_var; rev = true)
@@ -256,20 +332,21 @@ Reconstruct a signal from independent components, removing the selected componen
 
 # Arguments
 
-- `ic::Matrix{Float64}`: independent components, shape (n, samples)
+- `ic::Union{Matrix{Float64}, Array{Float64, 3}}`: independent components, shape (n, samples) or (n, samples, epochs)
 - `ic_mw::Matrix{Float64}`: mixing matrix (component weights at the channels), shape (channels, n)
 - `ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: indices of components to remove
 - `keep::Bool=false`: if `true`, keep specified components and remove all other components
 
 # Returns
-- `Matrix{Float64}`: reconstructed signal, shape (channels, samples)
+
+- `Union{Matrix{Float64}, Array{Float64, 3}}`: reconstructed signal, shape (channels, samples) or (channels, samples, epochs)
 """
 function ica_remove(;
-    ic::Matrix{Float64},
+    ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
     ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
     keep::Bool = false,
-)::Matrix{Float64}
+)::Union{Matrix{Float64}, Array{Float64, 3}}
     # validate
     size(ic, 1) == size(ic_mw, 2) || throw(
         ArgumentError(
@@ -286,23 +363,25 @@ function ica_remove(;
     target_idx = _n2v(target_idx)
 
     # zero target components
-    ic_modified = deepcopy(ic)
+    ic_modified = copy(reshape(ic, size(ic, 1), :))
     ic_modified[target_idx, :] .= 0
 
     # reconstruction: signal = MixingMatrix * Components
-    return ic_mw * ic_modified
+    s = ic_mw * ic_modified
+    return ndims(ic) == 3 ? reshape(s, size(s, 1), size(ic, 2), size(ic, 3)) : s
 end
 
 """
     ica_remove(obj, ic, ic_mw; <keyword arguments>)
 
-Remove independent component(s) from selected channels of a NEURO object: the back-projection of the removed components (`ic_mw[:, i] * ic[i, :]`) is subtracted from the signal, so channel means and the signal outside the ICA subspace are kept.
+Remove independent component(s) from selected channels of a NEURO object: the back-projection of the removed components (`ic_mw[:, i] * ic[i, :]`) is subtracted from the signal, so channel means and the signal outside the ICA subspace are kept. The object may be continuous or epoched.
 
 # Arguments
+
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `ic::Matrix{Float64}`: independent components, shape (n, samples)
+- `ic::Union{Matrix{Float64}, Array{Float64, 3}}`: independent components, shape (n, samples); epoched objects: (n, samples, epochs)
 - `ic_mw::Matrix{Float64}`: mixing matrix (component weights at the channels), shape (channels, n)
 - `ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: indices of components to remove
 - `keep::Bool=false`: if `true`, keep specified components and remove all other components
@@ -314,7 +393,7 @@ Remove independent component(s) from selected channels of a NEURO object: the ba
 function ica_remove(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ic::Matrix{Float64},
+    ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
     ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
     keep::Bool = false,
@@ -337,7 +416,7 @@ end
 """
     ica_remove!(obj, ic, ic_mw; <keyword arguments>)
 
-Reconstruct selected channels of a NEURO object by removing independent component(s) in-place.
+Reconstruct selected channels of a NEURO object (continuous or epoched) by removing independent component(s) in-place.
 
 # Arguments
 
@@ -345,7 +424,7 @@ Reconstruct selected channels of a NEURO object by removing independent componen
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s), default is all channels
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: indices of components to keep or remove
-- `ic::Matrix{Float64}`: independent components, shape (n, samples)
+- `ic::Union{Matrix{Float64}, Array{Float64, 3}}`: independent components, shape (n, samples); epoched objects: (n, samples, epochs)
 - `ic_mw::Matrix{Float64}`: mixing matrix (component weights at the channels), shape (channels, n)
 - `keep::Bool=false`: if `true`, keep specified components; otherwise, remove them
 
@@ -356,16 +435,12 @@ Reconstruct selected channels of a NEURO object by removing independent componen
 function ica_remove!(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ic::Matrix{Float64},
+    ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
     ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
     keep::Bool = false,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::Nothing
-    # validate
-    nepochs(obj) == 1 ||
-        throw(ArgumentError("ica_remove() must be applied to continuous object."))
-
     # resolve channel names to integer indices
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -375,8 +450,7 @@ function ica_remove!(
                 "ic_mw has $(size(ic_mw, 1)) rows, $(length(ch)) channels are selected.",
             ),
         )
-    size(ic, 2) == epoch_len(obj) ||
-        throw(ArgumentError("ic has $(size(ic, 2)) samples, OBJ has $(epoch_len(obj))."))
+    ic_j = _ica_join(obj, ic)
     size(ic, 1) == size(ic_mw, 2) ||
         throw(
             ArgumentError(
@@ -390,7 +464,8 @@ function ica_remove!(
     rm_idx = keep ? setdiff(1:size(ic_mw, 2), ic_idx) : unique(collect(ic_idx))
 
     # subtract the back-projection of the removed components
-    obj.data[ch, :, 1] = obj.data[ch, :, 1] .- ic_mw[:, rm_idx] * ic[rm_idx, :]
+    s = _ica_signal(obj, ch) .- ic_mw[:, rm_idx] * ic_j[rm_idx, :]
+    obj.data[ch, :, :] = reshape(s, length(ch), epoch_len(obj), nepochs(obj))
 
     _history!(obj, "ica_remove", (; ch, ic_idx, keep, ic, ic_mw, exclude_bad_channels))
 
@@ -402,19 +477,23 @@ end
 
 Find independent components representing eye (EOG) and heart (ECG) artifacts by their correlation with reference channels. The components and the reference channels are band-pass filtered (zero-phase Butterworth, 4th order; EOG: `eog_flim`, ECG: `ecg_flim`) and the Pearson correlation of each component with each reference channel is calculated. A component is flagged if its absolute correlation is an outlier among all components (adaptive z-score: the z-scores of the absolute correlations are calculated, components with z > `z` are flagged and the z-scores of the remaining components are calculated again, at most twice) or if it is ≥ `r`. With several reference channels (e.g. vertical and horizontal EOG), the components flagged for any of them are returned.
 
+To avoid edge effects of the filter, which are common to all channels and would increase the correlations, the signal is mirrored at its ends before filtering and 0.1 s at each end is not used.
+
+Epoched objects: each epoch is filtered separately and the correlations are calculated over all epochs. The epochs should not be shorter than one period of the lowest frequency of the band (1 s for the default `eog_flim`; otherwise a warning is given), and short epochs (< 5 s) should be cut from a filtered signal (high-pass filter, line noise removed).
+
 Any channel can be used as a reference, e.g. a frontal EEG channel (`"Fp1"`) when there is no EOG channel, or a bipolar EOG channel created with `vch()`.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous): the signal `ic` was calculated from
-- `ic::Matrix{Float64}`: independent components, shape (n, samples) (see `ica_decompose()`)
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous or epoched): the signal `ic` was calculated from
+- `ic::Union{Matrix{Float64}, Array{Float64, 3}}`: independent components, shape (n, samples); epoched objects: (n, samples, epochs) (see `ica_decompose()`)
 - `eog::Union{Nothing, String, Vector{String}, Regex}=nothing`: EOG reference channel name(s)
 - `ecg::Union{Nothing, String, Vector{String}, Regex}=nothing`: ECG reference channel name(s); if both `eog` and `ecg` are `nothing`, the channels of type `"eog"` and `"ecg"` are used
 - `z::Union{Nothing, Real}=3.0`: z-score threshold; `nothing`: not used. With few components the threshold may be unreachable (the largest possible z-score of `n` components is √(n - 1), e.g. 3 for 10 components): use `r` instead
 - `r::Union{Nothing, Real}=nothing`: absolute correlation threshold (components with |r| ≥ `r` are flagged, e.g. 0.5); `nothing`: not used
 - `eog_flim::Tuple{Real, Real}=(1, 10)`: EOG frequency band in Hz
 - `ecg_flim::Tuple{Real, Real}=(8, 16)`: ECG frequency band in Hz (the QRS complex)
-- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, samples in bad segments (markers of type `"BAD"` of all channels or of the reference channels) are not used for the correlations (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, samples in bad segments (markers of type `"BAD"` of all channels or of the reference channels) and epochs marked as rejected (`obj.epochs.reject`) are not used for the correlations (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 
 # Returns
 
@@ -442,7 +521,7 @@ ica_remove!(obj; ch = "eeg", ic = ic, ic_mw = ic_mw, ic_idx = a.ic_idx)
 """
 function ica_find_artifacts(
     obj::NeuroAnalyzer.NEURO;
-    ic::Matrix{Float64},
+    ic::Union{Matrix{Float64}, Array{Float64, 3}},
     eog::Union{Nothing, String, Vector{String}, Regex} = nothing,
     ecg::Union{Nothing, String, Vector{String}, Regex} = nothing,
     z::Union{Nothing, Real} = 3.0,
@@ -458,10 +537,7 @@ function ica_find_artifacts(
     r_ecg::Matrix{Float64},
 }
     # validate
-    nepochs(obj) == 1 ||
-        throw(ArgumentError("ica_find_artifacts() must be applied to continuous object."))
-    size(ic, 2) == epoch_len(obj) ||
-        throw(ArgumentError("ic has $(size(ic, 2)) samples, OBJ has $(epoch_len(obj))."))
+    ic_j = _ica_join(obj, ic)
     n = size(ic, 1)
     n >= 2 || throw(ArgumentError("ic must have at least 2 components."))
     isnothing(z) && isnothing(r) &&
@@ -495,13 +571,27 @@ function ica_find_artifacts(
         ch_ecg = ref_ch(ecg, "ECG")
     end
 
-    # samples outside bad segments
+    # samples outside bad segments and rejected epochs (of the joined epochs)
+    ep_n = nepochs(obj)
+    ep_smp = [((e - 1) * epoch_len(obj) + 1):(e * epoch_len(obj)) for e = 1:ep_n]
     spans = _good_spans(obj, vcat(ch_eog, ch_ecg), exclude_bad_segments)
-    smp = isnothing(spans) ? collect(1:size(ic, 2)) : reduce(vcat, collect.(spans))
+    if ep_n > 1 && exclude_bad_segments
+        spans = ep_smp[.!_epochs_table(obj).reject]
+        isempty(spans) && throw(ArgumentError("All epochs are marked as rejected."))
+    end
+    # samples at the ends of the signal (of each epoch) are not used: edges of the filter
+    edge = min(round(Int64, 0.1 * fs), epoch_len(obj) ÷ 4)
+    smp = reduce(vcat, [collect((first(k) + edge):(last(k) - edge)) for k in ep_smp])
+    isnothing(spans) || (smp = intersect(smp, reduce(vcat, collect.(spans))))
+    length(smp) >= 2 || throw(ArgumentError("Too few samples outside bad segments."))
 
     # correlations of the band-pass filtered components and reference channels
     function ref_cor(chs, flim)
         isempty(chs) && return zeros(n, 0)
+        ep_n > 1 && epoch_len(obj) / fs < 1 / flim[1] && _warn(
+            "Epochs ($(round(epoch_len(obj) / fs; digits = 2)) s) are shorter than one period of " *
+            "$(flim[1]) Hz: the correlations are less reliable.",
+        )
         flt = filter_create(;
             fprototype = :butterworth,
             ftype = :bp,
@@ -509,13 +599,15 @@ function ica_find_artifacts(
             fs = fs,
             order = 4,
         )
-        icf = similar(ic)
+        # each epoch is filtered separately
+        filt_ep(v) = reduce(vcat, [_filter_mirror(@view(v[k]); flt = flt) for k in ep_smp])
+        icf = similar(ic_j)
         Threads.@threads :static for i = 1:n
-            icf[i, :] = _filter_apply(@view(ic[i, :]); flt = flt)
+            icf[i, :] = filt_ep(@view(ic_j[i, :]))
         end
         rc = zeros(n, length(chs))
         for (j, c) in enumerate(chs)
-            x = _filter_apply(@view(obj.data[c, :, 1]); flt = flt)
+            x = filt_ep(vec(@view(obj.data[c, :, :])))
             std(@view(x[smp])) > 0 ||
                 throw(ArgumentError("Reference channel $(labels(obj)[c]) is flat."))
             for i = 1:n
@@ -552,6 +644,15 @@ function ica_find_artifacts(
     isempty(ic_idx) && _info("No artifact components found")
 
     return (; ic_idx, eog = ic_eog, ecg = ic_ecg, r_eog, r_ecg)
+end
+
+# zero-phase filtering of a signal mirrored at both ends. The extension used by `filtfilt()`
+# (point reflection about the first and the last sample) makes a step if these samples are
+# far from the local mean (e.g. line noise): a large transient, similar in all channels
+function _filter_mirror(x::AbstractVector; flt::_FLT_TYPES)::Vector{Float64}
+    m = length(x)
+    m >= 2 || throw(ArgumentError("The signal is too short to be filtered."))
+    return _filter_apply([x[m:-1:2]; x; x[(m - 1):-1:1]]; flt = flt)[m:(2 * m - 1)]
 end
 
 # indices of the outliers of `x`: adaptive z-score (values with z > thr are flagged and

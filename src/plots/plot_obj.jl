@@ -104,7 +104,7 @@ _plot_obj_dflt(v::String, d::String)::String = v == "default" ? d : v
 function _plot_obj_ica(
     obj::NeuroAnalyzer.NEURO,
     ch::Union{String, Vector{String}, Regex},
-    ic::Union{Nothing, Matrix{Float64}},
+    ic::Union{Nothing, Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Union{Nothing, Matrix{Float64}},
     ic_var::Union{Nothing, Vector{Float64}};
     kwargs...,

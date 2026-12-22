@@ -789,7 +789,7 @@ Create a topographical plot of Independent Component Analysis (ICA) components f
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object containing channel locations and data
-- `ic::Union{Nothing, Matrix{Float64}}=nothing`: ICA component matrix IC(1)..IC(n); `nothing`: calculated with `ica_decompose()` (other keyword arguments, e.g. `n`, `method`, `rng`, are passed to it)
+- `ic::Union{Nothing, Matrix{Float64}, Array{Float64, 3}}=nothing`: ICA components IC(1)..IC(n), shape (n, samples); epoched objects: (n, samples, epochs); `nothing`: calculated with `ica_decompose()` (other keyword arguments, e.g. `n`, `method`, `rng`, are passed to it)
 - `ic_mw::Union{Nothing, Matrix{Float64}}=nothing`: weighting matrix for ICA components; given together with `ic`
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `ic_idx::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}}=nothing`: component indices to plot; `nothing`: all components
@@ -825,7 +825,7 @@ Create a topographical plot of Independent Component Analysis (ICA) components f
 function plot_icatopo(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ic::Union{Nothing, Matrix{Float64}} = nothing,
+    ic::Union{Nothing, Matrix{Float64}, Array{Float64, 3}} = nothing,
     ic_mw::Union{Nothing, Matrix{Float64}} = nothing,
     ic_idx::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}} = nothing,
     tpos::Union{Nothing, Real, AbstractVector},

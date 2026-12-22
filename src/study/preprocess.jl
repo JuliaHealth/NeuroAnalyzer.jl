@@ -1,5 +1,6 @@
 export study_interpolate!
 export study_ica!
+export study_import_ica!
 export study_ica
 export study_ica_select!
 export study_ica_remove!
@@ -9,7 +10,7 @@ export study_ica_remove!
 # - interpolation of bad and missing channels (`study_interpolate!()`)
 # - ICA: decomposition of each recording, automatic and manual selection of the components,
 #   removal of the selected components (`study_ica!()`, `study_ica()`, `study_ica_select!()`,
-#   `study_ica_remove!()`)
+#   `study_ica_remove!()`; decompositions of EEGLAB: `study_import_ica!()`)
 #
 # per-recording lists are kept in String columns of the design table (e.g. "Fp1, T3" or
 # "1, 4"), so that they can be edited directly and are saved with the study
@@ -320,7 +321,8 @@ function _study_ica_read(file::String)
 end
 
 # the decomposition of the recording of row r and its components (calculated from the
-# signal with the unmixing matrix)
+# signal with the unmixing matrix; epoched recordings: the epochs are joined, the components
+# are returned for each epoch)
 function _study_ica_load(
     study::NeuroAnalyzer.STUDY,
     r::Int64,
@@ -331,25 +333,25 @@ function _study_ica_load(
         ArgumentError("No ICA decomposition of recording $(study.design.file[r]) (see study_ica!())."),
     )
     d = _study_ica_read(_study_path(study, study.design.ica_file[r]))
-    nepochs(obj) == 1 || throw(ArgumentError("The recording must be continuous."))
     chi = get_channel(obj; ch = d.labels)
     length(chi) == length(d.labels) ||
         throw(ArgumentError("Channels of the ICA decomposition not found in $(study.design.file[r])."))
-    x = obj.data[chi, :, 1]
+    x = _ica_signal(obj, chi)
     if check_signal
         isapprox(_study_ica_fp(x), d.fp; rtol = 1e-9) || throw(
             ArgumentError(
                 "The signal of $(study.design.file[r]) has changed since the ICA decomposition: run study_ica!() again (or use check_signal = false for another version of the same recording, e.g. filtered differently).",
             ),
         )
-    else
+    elseif nepochs(obj) == 1
+        # an epoched version of the recording may have any number of samples
         size(x, 2) == Int(d.fp[2]) || throw(
             ArgumentError(
                 "The number of samples of $(study.design.file[r]) ($(size(x, 2))) differs from that of the ICA decomposition ($(Int(d.fp[2]))).",
             ),
         )
     end
-    ic = d.ic_uw * (x .- mean(x; dims = 2))
+    ic = _ica_split(obj, d.ic_uw * (x .- mean(x; dims = 2)))
     return (; d..., ic)
 end
 
@@ -384,7 +386,9 @@ Design columns (lists separated by commas, e.g. `"1, 4"`):
 
 # Notes
 
-The recordings must be continuous. Remove the components before epoching, and decompose a high-pass filtered signal (e.g. 1 Hz).
+Decompose a high-pass filtered signal (e.g. 1 Hz), preferably continuous: the decomposition of the continuous recordings can also be applied to their epoched versions (`study_ica_remove!()` with `check_signal = false`). Epoched recordings are decomposed as well (all epochs together, see the notes of `ica_decompose()`).
+
+See also `study_import_ica!()`: decompositions calculated in EEGLAB.
 """
 function study_ica!(
     study::NeuroAnalyzer.STUDY;
@@ -415,11 +419,13 @@ function study_ica!(
     for (k, row) in enumerate(rows)
         try
             obj = _silent(() -> load_neuro(src[k]))
-            nepochs(obj) == 1 || throw(ArgumentError("The recording must be continuous."))
             chi = _get_ch(obj, ch, exclude_bad_channels)
             length(chi) >= 2 || throw(ArgumentError("At least 2 channels are needed."))
             lbl = labels(obj)[chi]
-            x = obj.data[chi, :, 1]
+            x = _ica_signal(obj, chi)
+            _ica_overlap(obj) && _warn(
+                "$(study.design.file[row]): epochs overlap, their common samples are used several times.",
+            )
             # number of components: at most the rank of the signal (interpolated channels
             # are linear combinations of the other channels)
             rk = LinearAlgebra.rank(x .- mean(x; dims = 2); rtol = 1e-7)
@@ -433,7 +439,7 @@ function study_ica!(
                 ),
             )
             # unmixing matrix: components = ic_uw × demeaned signal
-            ic_uw = d.ic / (x .- mean(x; dims = 2))
+            ic_uw = _ica_join(obj, d.ic) / (x .- mean(x; dims = 2))
             _study_ica_write(
                 dst[k];
                 labels = lbl, ic_mw = d.ic_mw, ic_uw = ic_uw, ic_var = d.ic_var,
@@ -483,9 +489,164 @@ function study_ica!(
 end
 
 """
+    study_import_ica!(study; <keyword arguments>)
+
+Import the ICA decompositions stored in the EEGLAB datasets (`.set`) of the study recordings (see `import_set_ica()`), e.g. when the components were calculated and marked for removal in EEGLAB. The recordings are not changed: each decomposition is saved to a file in `out_dir`, as by `study_ica!()`, and the components are then inspected (`study_ica()`), selected (`study_ica_select!()`) and removed (`study_ica_remove!()`) in the same way.
+
+Design columns:
+
+- `ica_file`: file of the decomposition
+- `ica_auto`: emptied (no components are searched for)
+- `ica_remove`: the components marked for rejection in EEGLAB (`EEG.reject.gcompreject`)
+
+The component numbers are the same as in EEGLAB. The recordings may be continuous or epoched, and may have been processed after the import from the `.set` file (e.g. filtered), but must have the reference of the dataset and the channels of the decomposition.
+
+# Arguments
+
+- `study::NeuroAnalyzer.STUDY`: modified in-place (design columns)
+- `set_files::Union{Nothing, Vector{String}}=nothing`: `.set` files, one per row of the design table (relative to the study folder or absolute); `nothing`: the files the recordings were imported from (their names are kept in `obj.epochs.source`) are searched for in `set_dir`
+- `set_dir::Union{Nothing, String}=nothing`: folder with the `.set` files, searched with its subfolders; `nothing`: the study folder, or the dataset folder for a study in the `derivatives` folder of a BIDS dataset (see `study_bids()`). If several files of the same name are found, the recording is not processed: use a more specific `set_dir`, or `set_files`
+- `out_dir::String="ica"`: folder of the decomposition files (relative to the study folder or absolute)
+- `overwrite::Bool=false`: if `true`, overwrite existing decomposition files
+- `all::Bool=false`: if `true`, process also the recordings excluded from the analyses
+
+# Returns
+
+- `DataFrame`: one row per recording: `subject`, `session`, `file`, `set_file`, `ica_file`, `n` (number of components), `ica_remove`, `ok` and `error`
+
+# Notes
+
+As in `study_ica!()`, the components are calculated from the signal minus the channel means, so they differ from those of `import_set_ica()` by a constant; the removal of components does not change the channel means.
+
+# Examples
+
+```julia
+# datasets processed in EEGLAB (ICA), imported from a BIDS dataset
+study = study_bids("dataset"; task = "oddball")
+study_import_ica!(study)
+study_ica_remove!(study; out_dir = "clean")
+```
+"""
+function study_import_ica!(
+    study::NeuroAnalyzer.STUDY;
+    set_files::Union{Nothing, Vector{String}} = nothing,
+    set_dir::Union{Nothing, String} = nothing,
+    out_dir::String = "ica",
+    overwrite::Bool = false,
+    all::Bool = false,
+)::DataFrame
+    isnothing(set_files) || length(set_files) == DataFrames.nrow(study.design) || throw(
+        ArgumentError(
+            "set_files has $(length(set_files)) files, the design table has $(DataFrames.nrow(study.design)) rows.",
+        ),
+    )
+    isnothing(set_files) || isnothing(set_dir) ||
+        throw(ArgumentError("Only one of set_files and set_dir can be used."))
+    rows = _study_rows(study, all)
+    src, dst = _study_out_paths(study, rows, out_dir; suffix = "-ica")
+    _study_check_out(dst, overwrite)
+    found = isnothing(set_files) ? _study_set_files(study, set_dir) : Dict{String, Vector{String}}()
+    foreach(c -> _study_col!(study, c), (:ica_file, :ica_auto, :ica_remove))
+
+    nc = zeros(Int64, length(rows))
+    ok = falses(length(rows))
+    err = fill("", length(rows))
+    set = fill("", length(rows))
+    p = Progress(length(rows); dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    for (k, row) in enumerate(rows)
+        try
+            obj = _silent(() -> load_neuro(src[k]))
+            set[k] = if isnothing(set_files)
+                _study_set_file(obj, found)
+            else
+                _study_path(study, set_files[row])
+            end
+            isfile(set[k]) || throw(ArgumentError("File $(set[k]) not found."))
+            d = _silent(() -> import_set_ica(obj; file_name = set[k]))
+            _study_ica_write(
+                dst[k];
+                labels = d.ch, ic_mw = d.ic_mw, ic_uw = d.ic_uw, ic_var = d.ic_var,
+                method = :eeglab,
+                fp = _study_ica_fp(_ica_signal(obj, get_channel(obj; ch = d.ch))),
+            )
+            study.design.ica_file[row] = _study_rel(study, dst[k])
+            study.design.ica_auto[row] = ""
+            study.design.ica_remove[row] = join(d.reject, ", ")
+            nc[k] = size(d.ic_mw, 2)
+            ok[k] = true
+        catch e
+            err[k] = sprint(showerror, e)
+        end
+        next!(p)
+    end
+    finish!(p)
+
+    nf = count(.!ok)
+    nf > 0 && _warn("$nf of $(length(rows)) decompositions could not be imported (see the returned table).")
+    push!(
+        study.history,
+        "study_import_ica!(study; set_files = $(repr(set_files)), set_dir = $(repr(set_dir)), out_dir = $(repr(out_dir)), all = $all)" *
+        (nf > 0 ? " # $nf failed" : ""),
+    )
+
+    return DataFrame(
+        :subject => study.design.subject[rows],
+        :session => study.design.session[rows],
+        :file => study.design.file[rows],
+        :set_file => set,
+        :ica_file => study.design.ica_file[rows],
+        :n => nc,
+        :ica_remove => study.design.ica_remove[rows],
+        :ok => ok,
+        :error => err,
+    )
+end
+
+# paths of the `.set` files in the folder `dir` and its subfolders, by file name; `nothing`: the
+# study folder or, for a study in the `derivatives` folder of a BIDS dataset, the dataset folder
+function _study_set_files(
+    study::NeuroAnalyzer.STUDY,
+    dir::Union{Nothing, String},
+)::Dict{String, Vector{String}}
+    if isnothing(dir)
+        d = splitpath(abspath(study.root))
+        i = findlast(==("derivatives"), d)
+        dir = isnothing(i) || i == 1 ? study.root : joinpath(d[1:(i - 1)]...)
+    else
+        dir = _study_path(study, dir)
+        isdir(dir) || throw(ArgumentError("Folder $dir not found."))
+    end
+    found = Dict{String, Vector{String}}()
+    for (path, _, files) in walkdir(dir; onerror = _ -> nothing), f in files
+        lowercase(splitext(f)[2]) == ".set" &&
+            push!(get!(found, f, String[]), abspath(joinpath(path, f)))
+    end
+    return found
+end
+
+# the EEGLAB dataset the recording `obj` was imported from, among the files `found`
+function _study_set_file(
+    obj::NeuroAnalyzer.NEURO,
+    found::Dict{String, Vector{String}},
+)::String
+    f = unique(_epochs_table(obj).source)
+    length(f) == 1 && lowercase(splitext(f[1])[2]) == ".set" || throw(
+        ArgumentError(
+            "The recording was not imported from a .set file (source: $(isempty(join(f)) ? "unknown" : join(f, ", "))); use set_files.",
+        ),
+    )
+    x = get(found, f[1], String[])
+    isempty(x) && throw(ArgumentError("The dataset $(f[1]) was not found; use set_dir or set_files."))
+    length(x) == 1 || throw(
+        ArgumentError("Several datasets $(f[1]) were found ($(join(x, ", "))); use set_dir or set_files."),
+    )
+    return x[1]
+end
+
+"""
     study_ica(study; <keyword arguments>)
 
-Load a recording of the study with its ICA decomposition (see `study_ica!()`), e.g. to inspect the components with `plot_ica()` and `plot_icatopo()` before selecting them with `study_ica_select!()`.
+Load a recording of the study with its ICA decomposition (see `study_ica!()` and `study_import_ica!()`), e.g. to inspect the components with `plot_ica()` and `plot_icatopo()` before selecting them with `study_ica_select!()`.
 
 # Arguments
 
@@ -499,7 +660,7 @@ Named tuple:
 
 - `obj::NeuroAnalyzer.NEURO`: the recording
 - `ch::Vector{String}`: decomposed channels
-- `ic::Matrix{Float64}`: independent components, shape (n, samples)
+- `ic::Union{Matrix{Float64}, Array{Float64, 3}}`: independent components, shape (n, samples); epoched recordings: (n, samples, epochs)
 - `ic_mw::Matrix{Float64}`: mixing matrix, shape (channels, n)
 - `ic_var::Vector{Float64}`: variance explained by each component
 - `auto::Vector{Int64}`: components found automatically
@@ -571,7 +732,7 @@ Remove the selected independent components (the `ica_remove` column of the desig
 
 - `study::NeuroAnalyzer.STUDY`: modified in-place
 - `out_dir::String`: output folder (relative to the study folder or absolute)
-- `check_signal::Bool=true`: if `true`, the signal must be the one that was decomposed; if `false`, the components are calculated (with the unmixing matrix) from the current signal, which must have the same channels and number of samples, e.g. the decomposition of a 1 Hz high-pass filtered copy is applied to the recording filtered at 0.1 Hz
+- `check_signal::Bool=true`: if `true`, the signal must be the one that was decomposed; if `false`, the components are calculated (with the unmixing matrix) from the current signal, which must have the same channels and (continuous recordings) number of samples, e.g. the decomposition of a 1 Hz high-pass filtered copy is applied to the recording filtered at 0.1 Hz or to its epochs
 - `overwrite::Bool=false`: if `true`, overwrite existing output files
 - `all::Bool=false`: if `true`, process also the recordings excluded from the analyses
 

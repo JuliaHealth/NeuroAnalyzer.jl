@@ -11,7 +11,7 @@ The signal (selected channels, in the same order) must be the signal AMICA was r
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be continuous (1 epoch)
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous, or epoched if AMICA was run on the joined epochs)
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s), as in the AMICA decomposition
 - `path::String`: AMICA output folder
 - `model::Int64=1`: model of a multi-model decomposition
@@ -21,7 +21,7 @@ The signal (selected channels, in the same order) must be the signal AMICA was r
 
 Named tuple:
 
-- `ic::Matrix{Float64}`: independent components, shape (components, samples)
+- `ic::Union{Matrix{Float64}, Array{Float64, 3}}`: independent components, shape (components, samples); epoched objects: (components, samples, epochs)
 - `ic_mw::Matrix{Float64}`: mixing matrix (component weights at the channels), shape (channels, components)
 - `ic_var::Vector{Float64}`: variance explained by each component (%); the components are sorted by it
 
@@ -37,13 +37,11 @@ function import_amica(
     model::Int64 = 1,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::@NamedTuple{
-    ic::Matrix{Float64},
+    ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
     ic_var::Vector{Float64},
 }
     # validate
-    nepochs(obj) == 1 ||
-        throw(ArgumentError("import_amica() must be applied to a continuous object."))
     um = _amica_unmix(path; model = model)
     nx = um.nx
 
@@ -60,11 +58,13 @@ function import_amica(
     )
 
     # components of the signal minus the channel means
-    x = obj.data[ch, :, 1] .- um.mean
-    ic = um.unmix * x
+    s = _ica_signal(obj, ch)
+    ic = um.unmix * (s .- um.mean)
     ic_mw = um.nw == nx ? inv(um.unmix) : LinearAlgebra.pinv(um.unmix)
 
-    return _ica_vaf_sort(obj.data[ch, :, 1], ic, ic_mw)
+    r = _ica_vaf_sort(s, ic, ic_mw)
+
+    return (; ic = _ica_split(obj, r.ic), r.ic_mw, r.ic_var)
 end
 
 # unmixing matrix of model `model` of an AMICA output folder: `W[:, :, model] × S[1:nw, :]`

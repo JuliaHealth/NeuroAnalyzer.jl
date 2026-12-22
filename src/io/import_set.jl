@@ -13,6 +13,8 @@ The reference (`EEG.ref`; if it is `"common"` or empty, the reference of the cha
 
 The recording date and time are read from `EEG.etc.T0` (`[year month day hour minute second]`, EDF/BDF files imported by EEGLAB) or `EEG.etc.recordingtime` (MATLAB date number, EGI MFF files).
 
+An ICA decomposition of the dataset (`EEG.icaweights`, `EEG.icasphere`, `EEG.icawinv`) is not stored in the object, only mentioned in the header notes; it is imported with `import_set_ica()`.
+
 Rejection marks of epoched datasets (`EEG.reject`: manual marks `rejmanual` and automatic marks `rejjp`, `rejkurt`, `rejthresh`, `rejconst`, `rejfreq`, marks based on the ICA components `icarej…` and the summary `rejglobal`) mark the epochs as rejected (`obj.epochs.reject`, see `epoch_reject!()`); the channels marked in epochs (`rejmanualE`, `rejjpE`, … , channels × epochs) are added as markers of type `BAD` of these channels spanning the epochs (bad segments, used by `epoch_reject!()`).
 
 Subject information of the dataset (used by EEGLAB studies) is stored in the header: the subject code (`EEG.subject`) as the subject ID (`obj.header.subject[:id]`), the group (`EEG.group`) as `obj.header.subject[:group]`, the session (`EEG.session`) and the run (`EEG.run`) as `obj.header.recording[:session]` and `obj.header.recording[:run]`; `study_create()` reads the subject, session and group from the header.
@@ -40,16 +42,9 @@ function import_set(
 )::NeuroAnalyzer.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
-    isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    detect_format(file_name) === :set ||
-        throw(ArgumentError("$file_name is not SET file."))
+    dataset = _set_read(file_name)
 
     file_type = "SET"
-
-    dataset = matread(file_name)
-    if "EEG" in keys(dataset) && length(keys(dataset)) == 1
-        dataset = dataset["EEG"]
-    end
 
     ch_n = Int64(dataset["nbchan"])
     # there are no epochs if signal is matrix, not array
@@ -82,15 +77,7 @@ function import_set(
     eeglab_axes = false
 
     # channels info
-    # get channel labels
-    if length(dataset["chanlocs"]) > 0 && length(dataset["chanlocs"]["labels"][:]) == ch_n
-        clabels = String.(dataset["chanlocs"]["labels"][:])
-    else
-        clabels = String[]
-        for idx = 1:ch_n
-            push!(clabels, "ch_$idx")
-        end
-    end
+    clabels = _set_labels(dataset)
     clabels = clean_labels ? _clean_labels(clabels) : String.(strip.(clabels))
     if detect_type
         ch_type = _set_channel_types(clabels, "eeg")
@@ -266,6 +253,17 @@ function import_set(
         [isempty(c.type) ? c.label : "$(c.label) ($(c.type))" for c in nodat], ", ",
     )
 
+    # ICA decomposition: not stored in the object
+    ica = try
+        _set_ica(dataset)
+    catch err
+        err isa ArgumentError || rethrow()
+        nothing
+    end
+    ica_note = isnothing(ica) ? "" :
+        "$(size(ica.ic_mw, 2)) components, $(length(ica.ch)) channels (use import_set_ica())"
+    isempty(ica_note) || _info("ICA decomposition found: $ica_note")
+
     data_type = "eeg"
 
     s = _create_subject(;
@@ -310,6 +308,7 @@ function import_set(
             "Channel locations file" => locs_file,
             "Removed channels" => Base.join(removed, ", "),
             "Channels without data" => nodat_str,
+            "ICA decomposition" => ica_note,
             "" => note,
         ),
     )
@@ -366,6 +365,25 @@ function import_set(
     _imported(obj)
 
     return obj
+end
+
+# EEGLAB dataset (the EEG structure) of a .set file
+function _set_read(file_name::String)::AbstractDict
+    isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
+    detect_format(file_name) === :set ||
+        throw(ArgumentError("$file_name is not SET file."))
+    dataset = matread(file_name)
+    "EEG" in keys(dataset) && length(keys(dataset)) == 1 && (dataset = dataset["EEG"])
+    return dataset
+end
+
+# channel labels of an EEGLAB dataset as stored in the file; ch_1, ch_2, … if not available
+function _set_labels(dataset::AbstractDict)::Vector{String}
+    ch_n = Int64(dataset["nbchan"])
+    if length(dataset["chanlocs"]) > 0 && length(dataset["chanlocs"]["labels"][:]) == ch_n
+        return String.(dataset["chanlocs"]["labels"][:])
+    end
+    return ["ch_$idx" for idx = 1:ch_n]
 end
 
 # values of a field of a MATLAB struct element: a scalar (one value) or an array (several

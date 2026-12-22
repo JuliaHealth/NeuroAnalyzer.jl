@@ -763,6 +763,29 @@ r_ica = NeuroAnalyzer._plot_obj_ica(eeg_new, "eeg", ica_data.ic, ica_data.ic_mw,
     iter = 10, gui = false)
 @test_throws ArgumentError plot_icatopo(eeg_new; ch = "eeg", ic_mw = ica_data.ic_mw, tpos = 8.01)
 
+@info "Test: plot_ica() / plot_icatopo() of epoched objects"
+e_icp = epoch(eeg_new; ep_len = 2)
+d_icp = ica_decompose(e_icp; ch = "eeg", n = 5, iter = 10)
+v_icp = NeuroAnalyzer._plot_ica_build(
+    e_icp; ch = "eeg", ic = d_icp.ic, ic_mw = d_icp.ic_mw, ic_var = d_icp.ic_var, wlen = 5,
+)
+c_icp = get_channel(e_icp; ch = "eeg")
+s_icp = reshape(e_icp.data[c_icp[1], :, :], :)
+@test last.(v_icp.ctl[:orig][]) ≈ Float32.(s_icp[1:(5 * sr(e_icp))])
+# the preview crosses the epoch boundaries and matches ica_remove()
+v_icp.marked[] = [true, false, true, false, false]
+r_icp = ica_remove(e_icp; ch = "eeg", ic = d_icp.ic, ic_mw = d_icp.ic_mw, ic_idx = [1, 3])
+@test last.(v_icp.ctl[:clean][]) ≈
+      Float32.(reshape(r_icp.data[c_icp[1], :, :], :)[1:(5 * sr(e_icp))]) rtol = 1e-4
+# the power spectrum: average over the epochs
+p_icp = NeuroAnalyzer._psd(permutedims(d_icp.ic[1, :, :]); fs = sr(e_icp))
+@test last.(v_icp.ctl[:psd][]) ≈
+      Float32.(10 .* log10.(vec(NeuroAnalyzer.Statistics.mean(p_icp.p; dims = 1))[p_icp.f .<= 80]))
+# epochs shorter than 1 s
+@test plot_ica(epoch(eeg_new; ep_len = 0.5); ch = "eeg", n = 5, iter = 10, gui = false) isa GLMakie.Figure
+@test plot_icatopo(e_icp; ch = "eeg", ic = d_icp.ic, ic_mw = d_icp.ic_mw, ic_idx = 2, tpos = 8.01) isa GLMakie.Figure
+@test_throws ArgumentError plot_ica(e_icp; ch = "eeg", ic = reshape(d_icp.ic, 5, :), ic_mw = d_icp.ic_mw, gui = false)
+
 @info "Test: plot_pca(obj) / plot_scree(obj)"
 pca_axes(f) = [c for c in f.content if c isa GLMakie.Axis]
 pca_r = pca_decompose(e10; ch = "eeg", n = length(get_channel(e10; type = "eeg")))

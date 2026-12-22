@@ -60,7 +60,7 @@ end
 function _plot_ica_build(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ic::Matrix{Float64},
+    ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
     ic_var::Union{Nothing, Vector{Float64}} = nothing,
     imethod::Symbol = :tp,
@@ -69,8 +69,6 @@ function _plot_ica_build(
     cmap::Symbol = :bluesreds,
 )
     # validate
-    nepochs(obj) == 1 ||
-        throw(ArgumentError("plot_ica() works for continuous (single-epoch) objects only."))
     _check_var(imethod, _IMETHODS, "imethod")
     chn = get_channel(obj; ch = ch)
     isempty(chn) && throw(ArgumentError("No channels selected."))
@@ -86,8 +84,10 @@ function _plot_ica_build(
                 "Dimension mismatch between ic $(size(ic)) and ic_mw $(size(ic_mw)).",
             ),
         )
-    size(ic, 2) == epoch_len(obj) ||
-        throw(ArgumentError("ic has $(size(ic, 2)) samples, OBJ has $(epoch_len(obj))."))
+    # epochs are joined along time
+    ic = _ica_join(obj, ic)
+    ep_n = nepochs(obj)
+    ep_len = epoch_len(obj)
     isnothing(ic_var) ||
         length(ic_var) == size(ic, 1) ||
         throw(ArgumentError("ic_var must contain $(size(ic, 1)) values."))
@@ -96,7 +96,7 @@ function _plot_ica_build(
 
     ic_n = size(ic, 1)
     fs = sr(obj)
-    t = obj.time_pts
+    t = length(obj.time_pts) == size(ic, 2) ? obj.time_pts : (0:(size(ic, 2) - 1)) ./ fs
     t_first = t[1]
     t_last = t[end]
     clabels = labels(obj)[chn]
@@ -119,9 +119,19 @@ function _plot_ica_build(
 
     function ic_psd(i::Int64)
         get!(psd_cache, i) do
-            r = _psd(ic[i, :]; fs = fs, db = true)
-            keep = flim[1] .<= r.f .<= flim[2]
-            return (r.f[keep], r.p[keep])
+            if ep_n == 1
+                r = _psd(ic[i, :]; fs = fs, db = true)
+                f, p = r.f, r.p
+            else
+                # power spectra of the epochs, averaged
+                r = _psd(
+                    permutedims(reshape(ic[i, :], ep_len, ep_n));
+                    fs = fs, wlen = min(fs, ep_len),
+                )
+                f, p = r.f, pow2db.(vec(mean(r.p; dims = 1)))
+            end
+            keep = flim[1] .<= f .<= flim[2]
+            return (f[keep], p[keep])
         end
     end
 
@@ -199,6 +209,13 @@ function _plot_ica_build(
     psd_pts = Observable(GLMakie.Point2f[])
     orig_pts = Observable(GLMakie.Point2f[])
     clean_pts = Observable(GLMakie.Point2f[])
+    if ep_n > 1
+        # epoch boundaries
+        ep_t = Float64.(t[(ep_len + 1):ep_len:end]) .- 0.5 / fs
+        for ax in (ax_ic, ax_ch)
+            GLMakie.vlines!(ax, ep_t; color = :gray70, linewidth = 1, linestyle = :dash)
+        end
+    end
     big = Observable(lm.maps[1])
     big_range = Observable(_ica_crange(lm.maps[1]))
     GLMakie.lines!(ax_ic, ic_pts; color = :black, linewidth = 1)
@@ -258,11 +275,11 @@ function _plot_ica_build(
         nav[1, 4];
         range = time_range(),
         startvalue = t_first,
-        width = 500,
+        width = ep_n == 1 ? 500 : 390, # room for the epoch numbers
     )
     bt_fwd = GLMakie.Button(nav[1, 5]; label = "→", width = 36)
     bt_end = GLMakie.Button(nav[1, 6]; label = "⇥", width = 36)
-    lab_time = GLMakie.Label(nav[1, 7], ""; width = 150)
+    lab_time = GLMakie.Label(nav[1, 7], ""; width = ep_n == 1 ? 150 : 260)
     GLMakie.Label(nav[1, 8], "Window [s]"; halign = :right)
     wlen_lab(w) = isinteger(w) ? string(Int64(w)) : string(w)
     wlen_opts = sort(unique(Float64.(vcat([1, 2, 5, 10, 20, 30, 60], wlen))))
@@ -302,7 +319,7 @@ function _plot_ica_build(
         i = cur_ic[]
         c = cur_ch[]
         ic_pts[] = GLMakie.Point2f.(tt, ic[i, i1:i2])
-        x = obj.data[chn[c], i1:i2, 1]
+        x = vec(@view(obj.data[chn[c], :, :]))[i1:i2]
         m = marked_idx()
         y = isempty(m) ? x : x .- vec(ic_mw[c:c, m] * ic[m, i1:i2])
         orig_pts[] = GLMakie.Point2f.(tt, x)
@@ -314,7 +331,10 @@ function _plot_ica_build(
         ax_ch.title[] =
             "Channel: $(clabels[c])" * (isempty(m) ? "" : " (removed: IC $(_v2s(m)))")
         ax_ch.ylabel[] = "Amplitude [$(units[c])]"
-        lab_time.text[] = "$(round(tt[1]; digits = 2))–$(round(tt[end]; digits = 2)) s"
+        e1, e2 = (i1 - 1) ÷ ep_len + 1, (i2 - 1) ÷ ep_len + 1
+        lab_time.text[] =
+            "$(round(tt[1]; digits = 2))–$(round(tt[end]; digits = 2)) s" *
+            (ep_n == 1 ? "" : e1 == e2 ? " (epoch $e1)" : " (epochs $(e1)–$(e2))")
         return nothing
     end
 
@@ -450,6 +470,7 @@ function _plot_ica_build(
             :status => status,
             :clean => clean_pts,
             :orig => orig_pts,
+            :psd => psd_pts,
         ),
     )
 
@@ -481,9 +502,9 @@ ica_remove!(eeg; ch = "eeg", ic = r.ic, ic_mw = r.ic_mw, ic_idx = r.ic_idx)
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous, with channel locations)
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous or epoched, with channel locations); epochs are shown one after another, separated by dashed lines, and the power spectrum is the average of the spectra of the epochs
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s) used for the decomposition
-- `ic::Union{Nothing, Matrix{Float64}}=nothing`: independent components, shape (n, samples); `nothing`: calculated with `ica_decompose()`
+- `ic::Union{Nothing, Matrix{Float64}, Array{Float64, 3}}=nothing`: independent components, shape (n, samples); epoched objects: (n, samples, epochs); `nothing`: calculated with `ica_decompose()`
 - `ic_mw::Union{Nothing, Matrix{Float64}}=nothing`: mixing matrix (component weights at the channels), shape (channels, n); given together with `ic`
 - `ic_var::Union{Nothing, Vector{Float64}}=nothing`: variance explained by each component (%), as returned by `ica_decompose()`
 - `imethod::Symbol=:tp`: interpolation method of the scalp maps, see `plot_topo()`
@@ -502,7 +523,7 @@ ica_remove!(eeg; ch = "eeg", ic = r.ic, ic_mw = r.ic_mw, ic_idx = r.ic_idx)
 function plot_ica(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    ic::Union{Nothing, Matrix{Float64}} = nothing,
+    ic::Union{Nothing, Matrix{Float64}, Array{Float64, 3}} = nothing,
     ic_mw::Union{Nothing, Matrix{Float64}} = nothing,
     ic_var::Union{Nothing, Vector{Float64}} = nothing,
     imethod::Symbol = :tp,

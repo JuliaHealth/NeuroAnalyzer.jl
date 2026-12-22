@@ -1417,6 +1417,84 @@ eeg_tmp = ica_remove(
 )
 @test size(eeg_tmp) == size(eeg)
 
+@info "Test: ICA of epoched objects"
+# the epochs are joined: the same decomposition as that of the continuous signal
+c_ie = keep_channel(crop(eeg; seg = (10, 70)); ch = ["Fp1", "Fp2", "F3", "F4", "Cz", "O1", "O2", "EOG1", "ECG"])
+e_ie = epoch(c_ie; ep_len = 2)
+c_ie = trim(c_ie; seg = (signal_len(e_ie) / sr(c_ie), c_ie.time_pts[end]))
+@test signal_len(c_ie) == signal_len(e_ie)
+sz_ie = (epoch_len(e_ie), nepochs(e_ie))
+for m_ie in (:fastica, :infomax)
+    local d_c, d_e
+    d_c = ica_decompose(c_ie; ch = "eeg", n = 5, iter = 20, method = m_ie)
+    d_e = ica_decompose(e_ie; ch = "eeg", n = 5, iter = 20, method = m_ie)
+    @test d_c.ic isa Matrix{Float64} && size(d_e.ic) == (5, sz_ie...)
+    @test reshape(d_e.ic, 5, :) ≈ d_c.ic
+    @test d_e.ic_mw ≈ d_c.ic_mw
+    @test d_e.ic_var ≈ d_c.ic_var
+end
+dc_ie = ica_decompose(c_ie; ch = "eeg", n = 5, iter = 20)
+de_ie = ica_decompose(e_ie; ch = "eeg", n = 5, iter = 20)
+# removal: the same signal as after the removal from the continuous signal
+rc_ie = ica_remove(c_ie; ch = "eeg", ic = dc_ie.ic, ic_mw = dc_ie.ic_mw, ic_idx = [1, 3])
+re_ie = ica_remove(e_ie; ch = "eeg", ic = de_ie.ic, ic_mw = de_ie.ic_mw, ic_idx = [1, 3])
+@test size(re_ie) == size(e_ie) && !(re_ie.data ≈ e_ie.data)
+@test reshape(re_ie.data, nchannels(e_ie), :) ≈ rc_ie.data[:, :, 1]
+@test re_ie.data[8:9, :, :] == e_ie.data[8:9, :, :]
+@test occursin("ica_remove", re_ie.history[end])
+re_ie = ica_remove(e_ie; ch = "eeg", ic = de_ie.ic, ic_mw = de_ie.ic_mw, ic_idx = 1:5, keep = true)
+@test re_ie.data ≈ e_ie.data
+# matrices
+rm_ie = ica_remove(; ic = de_ie.ic, ic_mw = de_ie.ic_mw, ic_idx = 2)
+@test size(rm_ie) == (7, sz_ie...)
+@test reshape(rm_ie, 7, :) ≈ ica_remove(; ic = dc_ie.ic, ic_mw = dc_ie.ic_mw, ic_idx = 2)
+# the size of the components must match the object
+@test_throws ArgumentError ica_remove(e_ie; ch = "eeg", ic = dc_ie.ic, ic_mw = dc_ie.ic_mw, ic_idx = 1)
+@test_throws ArgumentError ica_remove(c_ie; ch = "eeg", ic = de_ie.ic, ic_mw = de_ie.ic_mw, ic_idx = 1)
+@test_throws ArgumentError ica_remove(e_ie; ch = "eeg", ic = de_ie.ic[:, :, 1:5], ic_mw = de_ie.ic_mw, ic_idx = 1)
+# artifact components: IC 3 follows EOG1, IC 6 follows the ECG
+rng_ie = NeuroAnalyzer.Random.MersenneTwister(3)
+ic_ie = randn(rng_ie, 12, sz_ie...)
+eog_ie, ecg_ie = e_ie.data[8, :, :], e_ie.data[9, :, :]
+ic_ie[3, :, :] = eog_ie ./ NeuroAnalyzer.Statistics.std(eog_ie) .+ 0.05 .* ic_ie[3, :, :]
+ic_ie[6, :, :] = -ecg_ie ./ NeuroAnalyzer.Statistics.std(ecg_ie) .+ 0.05 .* ic_ie[6, :, :]
+a_ie = ica_find_artifacts(e_ie; ic = ic_ie, eog = "EOG1", ecg = "ECG")
+@test a_ie.ic_idx == [3, 6] && a_ie.r_eog[3, 1] > 0.8 && a_ie.r_ecg[6, 1] < -0.8
+# short epochs of a filtered signal: the correlations are close to those of the continuous
+# signal (no edge effects of the filter)
+f_ie = NeuroAnalyzer.filter(eeg; ch = ["Fp1", "F3", "Cz", "O1", "EOG1", "ECG"], fprototype = :butterworth,
+    ftype = :bp, cutoff = (1, 40), order = 4)
+f_ie = crop(keep_channel(f_ie; ch = ["Fp1", "F3", "Cz", "O1", "EOG1", "ECG"]); seg = (100, 160))
+g_ie = epoch(f_ie; ep_len = 2)
+af_ie = ica_find_artifacts(f_ie; ic = f_ie.data[1:4, :, 1], eog = "EOG1", ecg = "ECG", r = 0.9)
+ag_ie = ica_find_artifacts(g_ie; ic = g_ie.data[1:4, :, :], eog = "EOG1", ecg = "ECG", r = 0.9)
+@test ag_ie.r_eog ≈ af_ie.r_eog atol = 0.05
+@test ag_ie.r_ecg ≈ af_ie.r_ecg atol = 0.05
+# signal with strong line noise and an offset: no transients at the ends
+x_ie = 500 .+ 100 .* cos.(2π * 50 .* (0:999) ./ 250) .+ sin.(2π * 5 .* (0:999) ./ 250)
+flt_ie = filter_create(; fprototype = :butterworth, ftype = :bp, cutoff = (1, 10), fs = 250, order = 4)
+s_ie = sin.(2π * 5 .* (0:999) ./ 250)
+@test maximum(abs, (NeuroAnalyzer._filter_mirror(x_ie; flt = flt_ie) .- s_ie)[26:975]) < 2
+@test maximum(abs, (NeuroAnalyzer._filter_apply(x_ie; flt = flt_ie) .- s_ie)[26:975]) > 20
+# rejected epochs are not used: an epoch with a large artifact of another component
+b_ie = deepcopy(e_ie)
+ic_ie[9, :, 4] = 1000 .* sin.(2π * 3 .* (1:sz_ie[1]) ./ sr(e_ie))
+b_ie.data[8, :, 4] = ic_ie[9, :, 4]
+b_ie.epochs.reject[4] = true
+rej_ie(x) = ica_find_artifacts(b_ie; ic = ic_ie, eog = "EOG1", exclude_bad_segments = x).r_eog
+@test abs(rej_ie(false)[9, 1]) > 0.9 && abs(rej_ie(true)[9, 1]) < 0.2
+@test rej_ie(true)[3, 1] > 0.8
+b_ie.epochs.reject .= true
+@test_throws ArgumentError rej_ie(true)
+# overlapping epochs (also marker-based ones), unknown onsets
+@test !NeuroAnalyzer._ica_overlap(c_ie) && !NeuroAnalyzer._ica_overlap(e_ie)
+o_ie = epoch(c_ie; ep_len = 2, overlap = 1)
+@test NeuroAnalyzer._ica_overlap(o_ie)
+o_ie.epochs.onset .= 0
+@test !NeuroAnalyzer._ica_overlap(o_ie)
+# averaged epochs cannot be decomposed
+@test_throws ArgumentError ica_decompose(average_epochs(e_ie); ch = "eeg", n = 5)
+
 @info "Test: pca_decompose()"
 pc, pcv, pcm, pc_model = NeuroAnalyzer._pca_decompose(rand(4, 4, 2); n = 2)
 @test size(pc) == (2, 4, 2)
