@@ -130,6 +130,9 @@ using DelaunayTriangulation: DelaunayTriangulation
 using CodecZlib: CodecZlib
 # large sparse matrices of FIFF files (e.g. MRI interpolators of volume source spaces)
 using SparseArrays: SparseArrays
+# nearest neighbors (estimators of mutual information and transfer entropy), imported (not used):
+# its exported names (knn, inrange, ...) are generic
+using NearestNeighbors: NearestNeighbors
 
 # functions of Base and of dependencies that NeuroAnalyzer extends with methods
 # (for NEURO objects, etc.) instead of defining functions of the same name, so
@@ -248,6 +251,7 @@ include("internal/hdf5.jl")
 include("internal/nwb.jl")
 include("internal/interpolate.jl")
 include("internal/topo.jl")
+include("internal/ksg.jl")
 include("internal/labeled_matrix.jl")
 include("internal/labels.jl")
 include("internal/len.jl")
@@ -504,6 +508,10 @@ include("analyze/cpsd.jl")
 include("analyze/dirinrg.jl")
 include("analyze/dissimilarity.jl")
 include("analyze/entropy.jl")
+include("analyze/approximate_entropy.jl")
+include("analyze/multiscale_entropy.jl")
+include("analyze/permutation_entropy.jl")
+include("analyze/spectral_entropy.jl")
 include("analyze/envelopes.jl")
 include("analyze/erop.jl")
 include("analyze/eros.jl")
@@ -556,6 +564,7 @@ include("analyze/sumsim.jl")
 include("analyze/sym_idx.jl")
 include("analyze/tkeo.jl")
 include("analyze/total_power.jl")
+include("analyze/transfer_entropy.jl")
 include("analyze/tpt.jl")
 include("analyze/transform.jl")
 include("analyze/vartest.jl")

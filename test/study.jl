@@ -1061,6 +1061,11 @@ gc1 = granger(o1a; ch = "all", order = 3).gc
 @test mgc.data[1, 1, :, 1] ≈ [gc1[mgc.pairs[k, 1], mgc.pairs[k, 2]] for k = 1:12]
 study_measure!(sfc, :fc; ch = "all", fun = :granger_spectral, order = 3, nfrq = 8)
 @test size(sfc.measures[:granger_spectral].data) == (5, 2, 12, 8)
+study_measure!(sfc, :fc; ch = ["Fp1", "Cz"], fun = :transfer_entropy, lag = 2)
+mte = sfc.measures[:transfer_entropy]
+@test mte.layout === :dir && size(mte.data) == (5, 2, 2, 1)
+te1a = transfer_entropy(o1a; ch = ["Fp1", "Cz"], lag = 2).te
+@test mte.data[1, 1, :, 1] ≈ [te1a[mte.pairs[k, 1], mte.pairs[k, 2]] for k = 1:2]
 @test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :granger, nperm = 10)
 @test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :coherence,
     ch1 = "Fp1")

@@ -78,6 +78,7 @@ const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
     :escor => _fc_entry(escor, nothing, :dir),
     :granger => _fc_entry(granger, :gc, :dir; epochs = false),
     :granger_spectral => _fc_entry(granger_spectral, :gc, :dir; epochs = false, freq = :frq),
+    :transfer_entropy => _fc_entry(transfer_entropy, :te, :dir; epochs = false),
     :corr => _fc_entry(corr, nothing, :sym; kind = :cor),
     :covm => _fc_entry(covm, nothing, :sym; kind = :cor),
     :xcor => _fc_entry(xcor, :xc, :lag; two = true, time = :lags, lag = true, kind = :cor),

@@ -1402,6 +1402,7 @@ const _FC_NAMES = Dict(
     :mutual_information => "mutual information", :coherence => "MSC",
     :imcoh => "imaginary coherence", :wcoherence => "wavelet MSC",
     :granger => "Granger causality", :granger_spectral => "spectral Granger causality",
+    :transfer_entropy => "transfer entropy (bits)",
     :corr => "correlation", :covm => "covariance", :xcor => "cross-correlation",
     :xcov => "cross-covariance", :acor => "autocorrelation", :acov => "autocovariance",
 )

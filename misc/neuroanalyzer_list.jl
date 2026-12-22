@@ -12,7 +12,15 @@ const OUT = joinpath(pwd(), "neuroanalyzer.txt")
 
 # first whole sentence of the description (the first paragraph after the signature)
 function _brief(n::Symbol)::String
-    d = string(Base.Docs.doc(Base.Docs.Binding(NeuroAnalyzer, n)))
+    # functions of other packages extended by NeuroAnalyzer (e.g. entropy() of StatsBase): the
+    # docstring of the NeuroAnalyzer method, not of the package
+    b = Base.Docs.aliasof(Base.Docs.Binding(NeuroAnalyzer, n))
+    own = get(Base.Docs.meta(NeuroAnalyzer), b, nothing)
+    d = if b.mod !== NeuroAnalyzer && own isa Base.Docs.MultiDoc
+        string(Base.Docs.parsedoc(own.docs[first(own.order)]))
+    else
+        string(Base.Docs.doc(b))
+    end
     occursin("No documentation found", d) && return "(no docstring)"
     # drop code blocks (the signature), take the first paragraph
     d = replace(d, r"```.*?```"s => "")

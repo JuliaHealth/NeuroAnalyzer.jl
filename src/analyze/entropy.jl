@@ -188,6 +188,8 @@ Named tuple:
 # Note
 
 Sample entropy approaches zero for completely regular signals and increases with irregularity; `sent` and `nsent` are `NaN` when sample entropy is undefined (Richman & Moorman, 2000): no pair of templates of length m + 1 = 3 matches within the tolerance r (0.2 × standard deviation of the signal), i.e. SampEn = −log(0/B), or no pair of templates of length m = 2 matches. This happens with short, irregular signals (e.g. about 0.3% of 100 samples of white noise); it is unlikely for EEG signals of usual lengths.
+
+Other estimators: `permutation_entropy()`, `approximate_entropy()`, `multiscale_entropy()` and `spectral_entropy()`.
 """
 function entropy(
     obj::NeuroAnalyzer.NEURO;

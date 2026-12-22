@@ -143,6 +143,107 @@ e, sh, l, s, ns = NeuroAnalyzer.entropy(e10; ch = "all")
 @test size(s) == (24, 10)
 @test size(ns) == (24, 10)
 
+@info "Test: permutation_entropy()"
+# example of Bandt & Pompe (2002)
+x_pe = [4, 7, 9, 10, 6, 11, 3]
+@test NeuroAnalyzer._permutation_entropy(x_pe; m = 2, norm = false) ≈ -(4 / 6 * log2(4 / 6) + 2 / 6 * log2(2 / 6))
+@test NeuroAnalyzer._permutation_entropy(x_pe; m = 3, norm = false) ≈ -(2 * 2 / 5 * log2(2 / 5) + 1 / 5 * log2(1 / 5))
+# monotonic and flat signals: one pattern; white noise: all patterns equally frequent
+@test NeuroAnalyzer._permutation_entropy(collect(1.0:100)) == 0
+@test NeuroAnalyzer._permutation_entropy(ones(100)) == 0
+rng_en = NeuroAnalyzer.Random.MersenneTwister(11)
+w_en = randn(rng_en, 2560)
+@test 0.99 < NeuroAnalyzer._permutation_entropy(w_en) <= 1
+# amplitude does not matter; equal values: reproducible
+@test NeuroAnalyzer._permutation_entropy(exp.(w_en)) == NeuroAnalyzer._permutation_entropy(w_en)
+q_en = round.(w_en)
+@test NeuroAnalyzer._permutation_entropy(q_en; m = 4) == NeuroAnalyzer._permutation_entropy(q_en; m = 4)
+@test size(permutation_entropy(e10; ch = "all")) == (24, 10)
+@test permutation_entropy(e10; ch = "Fp1", m = 4, tau = 3)[1, 2] ==
+      NeuroAnalyzer._permutation_entropy(e10.data[1, :, 2]; m = 4, tau = 3)
+@test_throws ArgumentError permutation_entropy(e10; ch = "Fp1", m = 1)
+@test_throws ArgumentError permutation_entropy(e10; ch = "Fp1", m = 8)
+@test_throws ArgumentError permutation_entropy(e10; ch = "Fp1", tau = 0)
+@test_throws ArgumentError NeuroAnalyzer._permutation_entropy(rand(10); m = 5, tau = 3)
+
+@info "Test: approximate_entropy()"
+# the definition (Pincus 1991)
+function apen_def(x, m, r)
+    phi(k) = begin
+        v = [x[i:(i + k - 1)] for i = 1:(length(x) - k + 1)]
+        NeuroAnalyzer.Statistics.mean(log(count(b -> maximum(abs.(a .- b)) <= r, v) / length(v)) for a in v)
+    end
+    return phi(m) - phi(m + 1)
+end
+x_en = w_en[1:300]
+s_en = NeuroAnalyzer.Statistics.std(x_en)
+@test NeuroAnalyzer._approximate_entropy(x_en) ≈ apen_def(x_en, 2, 0.2 * s_en)
+@test NeuroAnalyzer._approximate_entropy(x_en; m = 3, r = 0.5) ≈ apen_def(x_en, 3, 0.5 * s_en)
+# regular < irregular; flat signal; scale of the signal
+sin_en = sin.(2π * 6 .* (0:2559) ./ 256)
+@test NeuroAnalyzer._approximate_entropy(sin_en) < 0.3 < 1 < NeuroAnalyzer._approximate_entropy(w_en)
+@test NeuroAnalyzer._approximate_entropy(ones(100)) == 0
+@test NeuroAnalyzer._approximate_entropy(8 .* x_en) ≈ NeuroAnalyzer._approximate_entropy(x_en)
+@test size(approximate_entropy(e10; ch = ["Fp1", "Fp2"])) == (2, 10)
+@test_throws ArgumentError approximate_entropy(e10; ch = "Fp1", m = 1)
+@test_throws ArgumentError approximate_entropy(e10; ch = "Fp1", r = 0)
+
+@info "Test: multiscale_entropy()"
+@test NeuroAnalyzer._coarse_grain([1, 3, 5, 7, 9], 2) == [2, 6]
+@test NeuroAnalyzer._coarse_grain([1, 3], 1) == [1, 3]
+mse_en = NeuroAnalyzer._multiscale_entropy(w_en; scales = 1:10)
+# scale 1: sample entropy of the signal
+@test mse_en[1] ≈ NeuroAnalyzer._entropy(w_en).sent
+# white noise: theoretical values (Costa et al. 2005) decrease with the scale; the tolerance
+# is that of the original signal
+@test mse_en[1] > mse_en[3] > mse_en[6] > mse_en[10]
+g_en(t, r) = begin # -ln P(|difference of two coarse-grained samples| ≤ r) of Gaussian noise
+    d = range(-r, r; length = 2001)
+    -log(sum(exp.(-d .^ 2 .* t ./ 4)) * step(d) * sqrt(t / (4π)))
+end
+@test mse_en[1] ≈ g_en(1, 0.2) atol = 0.1
+@test mse_en[4] ≈ g_en(4, 0.2) atol = 0.15
+# Brownian noise is more irregular at longer scales
+@test issorted(NeuroAnalyzer._multiscale_entropy(cumsum(w_en); scales = [1, 5, 20]))
+@test NeuroAnalyzer._multiscale_entropy(ones(100); scales = 1:3) == zeros(3)
+r_en = multiscale_entropy(e10; ch = ["Fp1", "Fp2"], scales = [1, 2, 5])
+@test size(r_en.mse) == (2, 3, 10) && r_en.scales == [1, 2, 5]
+@test r_en.t ≈ [1, 2, 5] ./ sr(e10) .* 1000
+@test r_en.mse[2, 1, 3] ≈ NeuroAnalyzer.entropy(e10; ch = "Fp2").sent[1, 3]
+@test_throws ArgumentError multiscale_entropy(e10; ch = "Fp1", scales = 0:3)
+@test_throws ArgumentError multiscale_entropy(e10; ch = "Fp1", scales = Int64[])
+@test_throws ArgumentError multiscale_entropy(e10; ch = "Fp1", scales = [1000])
+@test_throws ArgumentError multiscale_entropy(e10; ch = "Fp1", r = -1)
+
+@info "Test: spectral_entropy()"
+# white noise: flat spectrum; sine: power in a few frequencies
+@test NeuroAnalyzer._spectral_entropy(w_en; fs = 256) > 0.97
+@test NeuroAnalyzer._spectral_entropy(sin_en; fs = 256) < 0.25
+# the definition; range of frequencies; bits
+p_en = NeuroAnalyzer._psd(w_en; fs = 256)
+b_en = p_en.p[5 .<= p_en.f .<= 40]
+b_en = b_en ./ sum(b_en)
+h_en = -sum(b_en .* log2.(b_en))
+@test NeuroAnalyzer._spectral_entropy(w_en; fs = 256, f = (5, 40), norm = false) ≈ h_en
+@test NeuroAnalyzer._spectral_entropy(w_en; fs = 256, f = (5, 40)) ≈ h_en / log2(36)
+@test isnan(NeuroAnalyzer._spectral_entropy(zeros(512); fs = 256))
+for m_en in (:welch, :fft, :mt, :stft, :mw)
+    local h
+    h = spectral_entropy(e10; ch = ["Fp1", "Fp2"], f = (1, 45), method = m_en)
+    @test size(h) == (2, 10) && all(0 .<= h .<= 1)
+end
+@test_throws ArgumentError spectral_entropy(e10; ch = "Fp1", f = (1, 500))
+@test_throws ArgumentError spectral_entropy(e10; ch = "Fp1", f = (10, 10))
+# bad segments of a continuous signal are not used
+c_en = keep_channel(crop(eeg; seg = (100, 120)); ch = ["O1", "O2"])
+c_en.data[:, (5 * sr(c_en)):(8 * sr(c_en)), 1] .+= 1000 .* randn(rng_en, 2, 3 * sr(c_en) + 1)
+b_obj = add_marker(c_en; type = "BAD", start = 4.9, len = 3.2, value = "bad")
+for f_en in (permutation_entropy, approximate_entropy, spectral_entropy)
+    @test f_en(b_obj; ch = "O1", exclude_bad_segments = false) == f_en(c_en; ch = "O1")
+    @test f_en(b_obj; ch = "O1", exclude_bad_segments = true) != f_en(c_en; ch = "O1")
+end
+@test multiscale_entropy(b_obj; ch = "O1", exclude_bad_segments = true).mse != multiscale_entropy(c_en; ch = "O1").mse
+
 @info "Test: negentropy()"
 n = NeuroAnalyzer._negentropy(rand(10000))
 @test n > 0
@@ -616,6 +717,115 @@ m = NeuroAnalyzer.mutual_information(e10; ch = "all")
 @test size(m) == (24, 24, 10)
 m = NeuroAnalyzer.mutual_information(e10, e10; ch1 = "Fp1", ch2 = "Fp2")
 @test size(m) == (1, 10)
+# KSG estimator: bits; Gaussian signals: -log2(1 - r²) / 2
+rng_mi = NeuroAnalyzer.Random.MersenneTwister(11)
+x_mi = randn(rng_mi, 4000)
+y_mi = 0.6 .* x_mi .+ 0.8 .* randn(rng_mi, 4000)
+z_mi = randn(rng_mi, 4000)
+mi_ksg = (a, b; k = 4) -> NeuroAnalyzer._mutual_information(a, b; method = :ksg, k)
+@test mi_ksg(x_mi, y_mi) ≈ -log2(1 - 0.6^2) / 2 atol = 0.05
+@test mi_ksg(x_mi, y_mi; k = 10) ≈ -log2(1 - 0.6^2) / 2 atol = 0.05
+@test mi_ksg(x_mi, y_mi) ≈ mi_ksg(y_mi, x_mi) atol = 1e-6
+@test mi_ksg(1e-6 .* x_mi .+ 3, y_mi) ≈ mi_ksg(x_mi, y_mi) atol = 1e-6
+@test abs(mi_ksg(x_mi, z_mi)) < 0.05
+# non-linear dependence without correlation
+@test abs(NeuroAnalyzer.cor(x_mi, x_mi .^ 2)) < 0.15
+@test mi_ksg(x_mi, x_mi .^ 2 .+ 0.1 .* z_mi) > 1
+# quantized signals (ties) and flat signals
+@test mi_ksg(round.(x_mi; digits = 1), round.(y_mi; digits = 1)) ≈
+      -log2(1 - 0.6^2) / 2 atol = 0.05
+@test mi_ksg(zeros(4000), y_mi) == 0
+# brute-force definition of the estimator (KSG 1), standardized signals
+let n = 200, k = 4
+    a, b = x_mi[1:n], y_mi[1:n]
+    a, b = a ./ NeuroAnalyzer.std(a), b ./ NeuroAnalyzer.std(b)
+    dg = i -> -0.5772156649015329 + sum(1 / j for j = 1:(i - 1); init = 0.0)
+    acc = 0.0
+    for i = 1:n
+        da, db = abs.(a .- a[i]), abs.(b .- b[i])
+        d = max.(da, db)
+        d[i] = Inf
+        e = sort(d)[k]
+        # the counts include the point itself: n_x + 1
+        acc += dg(count(<(e), da)) + dg(count(<(e), db))
+    end
+    @test mi_ksg(a, b) ≈ (dg(k) + dg(n) - acc / n) / log(2) atol = 1e-6
+end
+m_mi = NeuroAnalyzer.mutual_information(e10; ch = ["Fp1", "Fp2", "Cz"], method = :ksg)
+@test size(m_mi) == (3, 3, 10)
+@test m_mi ≈ permutedims(m_mi, (2, 1, 3))
+m_mi2 = NeuroAnalyzer.mutual_information(
+    e10, e10; ch1 = "Fp1", ch2 = "Fp2", method = :ksg)
+# (the noise added against ties differs)
+@test vec(m_mi2) ≈ m_mi[1, 2, :] atol = 1e-3
+@test_throws ArgumentError mutual_information(e10; ch = "all", method = :xyz)
+@test_throws ArgumentError mutual_information(e10; ch = "all", method = :ksg, k = 0)
+@test_throws ArgumentError mi_ksg([1.0, 2.0, 3.0], [1.0, 3.0, 2.0])
+
+@info "Test: transfer_entropy()"
+# 1 → 2 (lag 1), 3: independent; analytic TE of the linear Gaussian system: 0.1945 bits
+function te_sim(n, ep; lag = 1)
+    r = NeuroAnalyzer.Random.MersenneTwister(12)
+    s = zeros(3, n, ep)
+    for e = 1:ep, t = (lag + 1):n
+        s[1, t, e] = 0.5 * s[1, t - 1, e] + randn(r)
+        s[2, t, e] = 0.5 * s[2, t - 1, e] + 0.5 * s[1, t - lag, e] + randn(r)
+        s[3, t, e] = randn(r)
+    end
+    return s
+end
+s_te = te_sim(512, 8)
+te1 = NeuroAnalyzer._transfer_entropy(s_te)
+@test te1.te[1, 2] ≈ 0.1945 atol = 0.04
+@test all(abs(te1.te[i, j]) < 0.04 for i = 1:3, j = 1:3 if i != j && (i, j) != (1, 2))
+@test all(te1.te[i, i] == 0 for i = 1:3)
+@test all(isnan, te1.te_eff) && all(isnan, te1.p_perm) && all(isnan, te1.p_perm_adj)
+# Gaussian signals: TE = GC / (2 ln 2)
+@test te1.te[1, 2] ≈ NeuroAnalyzer._granger(s_te).gc[1, 2] / (2 * log(2)) atol = 0.04
+# the same with other amplitudes and offsets of the channels; reproducible
+@test NeuroAnalyzer._transfer_entropy(s_te .* [1e-6, 50, 1] .+ [1, -7, 0]).te ≈ te1.te atol =
+    1e-6
+@test NeuroAnalyzer._transfer_entropy(s_te).te == te1.te
+# permutation test
+te2 = NeuroAnalyzer._transfer_entropy(s_te[:, 1:256, 1:4]; nperm = 39)
+@test te2.p_perm[1, 2] ≈ 1 / 40
+@test te2.p_perm[2, 1] > 0.05
+@test all(te2.p_perm[i, i] == 1 && te2.te_eff[i, i] == 0 for i = 1:3)
+@test all(te2.p_perm_adj .>= te2.p_perm)
+@test te2.te_eff[1, 2] ≈ te2.te[1, 2] atol = 0.05
+# delayed interaction: detected only if the lag is covered
+s_te3 = te_sim(512, 8; lag = 6)
+@test NeuroAnalyzer._transfer_entropy(s_te3; lag = 6).te[1, 2] > 0.1
+@test NeuroAnalyzer._transfer_entropy(s_te3; lag = 1).te[1, 2] < 0.05
+@test NeuroAnalyzer._transfer_entropy(s_te3; lag = 4, dsrc = 3).te[1, 2] > 0.1
+@test NeuroAnalyzer._transfer_entropy(s_te3; lag = 2, dsrc = 3, tau = 2).te[1, 2] > 0.1
+# the epochs are not joined: a source shifted by one epoch gives no information
+s_te4 = s_te[:, :, 1:4]
+s_te4[1, :, :] = s_te[1, :, 5:8]
+@test abs(NeuroAnalyzer._transfer_entropy(s_te4).te[1, 2]) < 0.05
+# good spans of a continuous signal are pooled as epochs
+s_te5 = reshape(s_te[:, :, 1:2], 3, :, 1)
+@test NeuroAnalyzer._transfer_entropy(s_te5; spans = [1:512, 513:1024]).te[1, 2] ≈
+      NeuroAnalyzer._transfer_entropy(s_te[:, :, 1:2]).te[1, 2] atol = 1e-6
+# an artifact in a bad segment does not change the good spans
+s_te6 = copy(s_te5)
+s_te6[:, 401:450, 1] .+= 100
+te6 = NeuroAnalyzer._transfer_entropy(s_te6; spans = [1:400, 451:1024]).te
+@test te6 == NeuroAnalyzer._transfer_entropy(s_te5; spans = [1:400, 451:1024]).te
+@test te6[1, 2] ≈ 0.1945 atol = 0.08
+# flat channel
+s_te7 = s_te[:, 1:256, 1:2]
+s_te7[3, :, :] .= 5
+te7 = NeuroAnalyzer._transfer_entropy(s_te7).te
+@test all(==(0), te7[3, :]) && all(==(0), te7[:, 3]) && te7[1, 2] > 0.1
+# object
+te8 = transfer_entropy(e10; ch = ["Fp1", "Fp2", "Cz"])
+@test size(te8.te) == (3, 3) && te8.labels == ["Fp1", "Fp2", "Cz"]
+@test_throws ArgumentError transfer_entropy(e10; ch = "Fp1")
+for kw in ((; lag = 0), (; dsrc = 0), (; dtrg = 0), (; tau = 0), (; k = 0), (; nperm = -1))
+    @test_throws ArgumentError transfer_entropy(e10; ch = ["Fp1", "Fp2"], kw...)
+end
+@test_throws ArgumentError NeuroAnalyzer._transfer_entropy(s_te[:, 1:10, 1:1]; lag = 9)
 
 @info "Test: msci95()"
 @test NeuroAnalyzer._msci95(v1).sm == 3.0

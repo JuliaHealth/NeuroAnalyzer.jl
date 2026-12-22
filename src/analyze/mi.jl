@@ -3,46 +3,79 @@ export mutual_information
 """
     _mutual_information(s1, s2)
 
-Calculate mutual information between two 1-D signal vectors.
-
-Wraps `InformationMeasures.get_mutual_information()` for mutual information estimation using the maximum likelihood estimator.
+Calculate mutual information (in bits) between two 1-D signal vectors.
 
 # Arguments
 
 - `s1::AbstractVector`: signal vector
 - `s2::AbstractVector`: signal vector
+- `method::Symbol=:ml`: estimator:
+    - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
+    - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
+- `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
 
 # Returns
 
 - `Float64`: mutual information
 """
-function _mutual_information(s1::AbstractVector, s2::AbstractVector)::Float64
-    return InformationMeasures.get_mutual_information(s1, s2)
+function _mutual_information(
+    s1::AbstractVector,
+    s2::AbstractVector;
+    method::Symbol = :ml,
+    k::Int64 = 4,
+)::Float64
+    _check_mutual_information(length(s1), method, k)
+    method === :ml && return InformationMeasures.get_mutual_information(s1, s2)
+
+    length(s1) == length(s2) ||
+        throw(ArgumentError("s1 and s2 must have the same length."))
+    rng = Random.MersenneTwister(42)
+    x, y = _ksg_prepare(s1, rng), _ksg_prepare(s2, rng)
+    # flat signal: no information
+    (all(iszero, x) || all(iszero, y)) && return 0.0
+    return _ksg_mi(reshape(x, 1, :), reshape(y, 1, :), k) / log(2)
+end
+
+# check the arguments of `mutual_information()`; `n`: number of samples
+function _check_mutual_information(n::Int64, method::Symbol, k::Int64)::Nothing
+    _check_var(method, [:ml, :ksg], "method")
+    method === :ml && return nothing
+    k >= 1 || throw(ArgumentError("k must be ≥ 1."))
+    n > k + 1 || throw(ArgumentError("The signal ($n samples) is too short for k = $k."))
+    return nothing
 end
 
 """
     _mutual_information(s1, s2)
 
-Calculate mutual information between matched channel pairs of two 3-D signal arrays.
-
-Wraps `InformationMeasures.get_mutual_information()` for mutual information estimation using the maximum likelihood estimator.
+Calculate mutual information (in bits) between matched channel pairs of two 3-D signal arrays.
 
 # Arguments
 
 - `s1::AbstractArray`: signal array, shape (channels, samples, epochs)
 - `s2::AbstractArray`: signal array, shape (channels, samples, epochs)
+- `method::Symbol=:ml`: estimator:
+    - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
+    - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
+- `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
 
 # Returns
 
 - `Matrix{Float64}`: mutual information matrix, shape (channels, epochs)
 """
-function _mutual_information(s1::AbstractArray, s2::AbstractArray)::Matrix{Float64}
+function _mutual_information(
+    s1::AbstractArray,
+    s2::AbstractArray;
+    method::Symbol = :ml,
+    k::Int64 = 4,
+)::Matrix{Float64}
     # validate
     size(s1) == size(s2) || throw(ArgumentError("s1 and s2 must have the same size."))
 
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s1)
     _chk3d(s2)
+    _check_mutual_information(size(s1, 2), method, k)
 
     # number of channels
     ch_n = size(s1, 1)
@@ -57,7 +90,9 @@ function _mutual_information(s1::AbstractArray, s2::AbstractArray)::Matrix{Float
         ch_idx, ep_idx = idx[1], idx[2]
         mi[ch_idx, ep_idx] = _mutual_information(
             @view(s1[ch_idx, :, ep_idx]),
-            @view(s2[ch_idx, :, ep_idx]),
+            @view(s2[ch_idx, :, ep_idx]);
+            method = method,
+            k = k,
         )
     end
 
@@ -67,21 +102,28 @@ end
 """
     _mutual_information(s)
 
-Calculate mutual information between all channel pairs of a 3-D signal array.
-
-Wraps `InformationMeasures.get_mutual_information()` for mutual information estimation using the maximum likelihood estimator.
+Calculate mutual information (in bits) between all channel pairs of a 3-D signal array.
 
 # Arguments
 
 - `s::AbstractArray`: signal array, shape (channels, samples, epochs)
+- `method::Symbol=:ml`: estimator:
+    - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
+    - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
+- `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
 
 # Returns
 
 - `Array{Float64, 3}`: symmetric mutual information matrix, shape `(channels, channels, epochs)`
 """
-function _mutual_information(s::AbstractArray)::Array{Float64, 3}
+function _mutual_information(
+    s::AbstractArray;
+    method::Symbol = :ml,
+    k::Int64 = 4,
+)::Array{Float64, 3}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s)
+    _check_mutual_information(size(s, 2), method, k)
 
     # number of channels
     ch_n = size(s, 1)
@@ -95,13 +137,14 @@ function _mutual_information(s::AbstractArray)::Array{Float64, 3}
     mi = zeros(ch_n, ch_n, ep_n)
 
     # calculate over channel and epochs
-    # calculate over channel and epochs
     @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:(ch_idx1 - 1)
             mi[ch_idx1, ch_idx2, ep_idx] = _mutual_information(
                 @view(s[ch_idx1, :, ep_idx]),
-                @view(s[ch_idx2, :, ep_idx]),
+                @view(s[ch_idx2, :, ep_idx]);
+                method = method,
+                k = k,
             )
         end
         progress_bar && next!(progbar)
@@ -115,9 +158,7 @@ end
 """
     mutual_information(obj; <keyword arguments>)
 
-Calculate mutual information between all channel pairs of a NEURO object.
-
-Wraps `InformationMeasures.get_mutual_information()` for mutual information estimation using the maximum likelihood estimator.
+Calculate mutual information (in bits) between all channel pairs of a NEURO object.
 
 # Arguments
 
@@ -125,14 +166,30 @@ Wraps `InformationMeasures.get_mutual_information()` for mutual information esti
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: their samples are removed and the remaining parts are joined (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `method::Symbol=:ml`: estimator:
+    - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
+    - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
+- `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
 
 # Returns
 
 - `Array{Float64, 3}`: symmetric mutual information matrix, shape `(channels, channels, epochs)`
+
+# Notes
+
+The `:ml` estimate depends on the number of bins and is biased upwards: it is positive also for independent signals. The `:ksg` estimate is almost unbiased for independent signals (small negative values are possible) and detects non-linear dependencies well, but it is slower. The signals are standardized before `:ksg` and very small noise (10⁻¹⁰ SD) is added to separate equal values (e.g. of quantized signals).
+
+Both estimators treat the samples as independent: neighboring samples of a signal with a high sampling rate are not, so test the significance with surrogate signals (e.g. shifted in time).
+
+# References
+
+1. Kraskov A, Stögbauer H, Grassberger P. Estimating mutual information. Phys Rev E. 2004;69(6):066138.
 """
 function mutual_information(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
+    method::Symbol = :ml,
+    k::Int64 = 4,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
     exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::Array{Float64, 3}
@@ -140,15 +197,13 @@ function mutual_information(
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return _mutual_information(_seg_data(obj, ch, exclude_bad_segments))
+    return _mutual_information(_seg_data(obj, ch, exclude_bad_segments); method = method, k = k)
 end
 
 """
     mutual_information(obj1, obj2; <keyword arguments>)
 
-Calculate mutual information between matched channel pairs of two NEURO objects.
-
-Wraps `InformationMeasures.get_mutual_information()` for mutual information estimation using the maximum likelihood estimator.
+Calculate mutual information (in bits) between matched channel pairs of two NEURO objects.
 
 # Arguments
 
@@ -160,10 +215,24 @@ Wraps `InformationMeasures.get_mutual_information()` for mutual information esti
 - `ep2::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj2`; `:all`: all epochs
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true` and both objects are continuous, the samples in bad segments of either object (markers of type `"BAD"` of all channels or of the selected channels) are removed from both signals, so that the samples stay paired (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `method::Symbol=:ml`: estimator:
+    - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
+    - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
+- `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
 
 # Returns
 
 - `Matrix{Float64}`: mutual information matrix, shape (channels, epochs)
+
+# Notes
+
+The `:ml` estimate depends on the number of bins and is biased upwards: it is positive also for independent signals. The `:ksg` estimate is almost unbiased for independent signals (small negative values are possible) and detects non-linear dependencies well, but it is slower. The signals are standardized before `:ksg` and very small noise (10⁻¹⁰ SD) is added to separate equal values (e.g. of quantized signals).
+
+Both estimators treat the samples as independent: neighboring samples of a signal with a high sampling rate are not, so test the significance with surrogate signals (e.g. shifted in time).
+
+# References
+
+1. Kraskov A, Stögbauer H, Grassberger P. Estimating mutual information. Phys Rev E. 2004;69(6):066138.
 """
 function mutual_information(
     obj1::NeuroAnalyzer.NEURO,
@@ -172,6 +241,8 @@ function mutual_information(
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
+    method::Symbol = :ml,
+    k::Int64 = 4,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
     exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::Matrix{Float64}
@@ -194,5 +265,5 @@ function mutual_information(
         throw(ArgumentError("OBJ1 and OBJ2 must have the same epoch lengths."))
 
     s1, s2 = _seg_data(obj1, ch1, ep1, obj2, ch2, ep2, exclude_bad_segments)
-    return _mutual_information(s1, s2)
+    return _mutual_information(s1, s2; method = method, k = k)
 end
