@@ -363,11 +363,7 @@ function import_set(
     DataFrames.nrow(obj.locs) > 0 && _set_locs_coord!(obj, eeglab_axes ? "EEGLAB" : "", "")
     DataFrames.nrow(locs) == 0 && _initialize_locs!(obj)
 
-    _info(
-        "Imported: " *
-        uppercase(obj.header.recording[:data_type]) *
-        " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj)); $(round(obj.time_pts[end], digits = 2)) s)",
-    )
+    _imported(obj)
 
     return obj
 end

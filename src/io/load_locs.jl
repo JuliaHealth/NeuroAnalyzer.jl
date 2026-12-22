@@ -20,6 +20,8 @@ Accepted formats:
   - DAT
   - ASC
   - CSV
+  - ELP (BESA)
+  - XML (EGI `coordinates.xml`; in recordings without sensor names, such as EGI `.raw`, the vertex reference is the channel after the last electrode, e.g. `E257`)
 
 Channel locations:
 
@@ -67,6 +69,8 @@ Accepted formats:
   - DAT
   - ASC
   - CSV
+  - ELP (BESA)
+  - XML (EGI `coordinates.xml`; in recordings without sensor names, such as EGI `.raw`, the vertex reference is the channel after the last electrode, e.g. `E257`)
 
 Channel locations:
 
@@ -106,6 +110,7 @@ function load_locs!(obj::NeuroAnalyzer.NEURO; file_name::String)::Nothing
         ".csd" => import_locs_csd,
         ".geo" => import_locs_geo, ".mat" => import_locs_mat, ".txt" => import_locs_txt,
         ".dat" => import_locs_dat, ".asc" => import_locs_asc, ".csv" => import_locs_csv,
+        ".xml" => import_locs_egi,
     )
     ext = lowercase(splitext(file_name)[2])
     haskey(importers, ext) || throw(
@@ -114,6 +119,14 @@ function load_locs!(obj::NeuroAnalyzer.NEURO; file_name::String)::Nothing
         ),
     )
     locs = importers[ext](file_name)
+
+    # EGI: recordings without sensor names (.raw) have the vertex reference as the channel
+    # after the last electrode (e.g. E257)
+    if ext == ".xml" && !("VREF" in labels(obj))
+        l = "E$(DataFrames.nrow(locs))"
+        l in labels(obj) && !(l in locs[!, :label]) &&
+            replace!(locs[!, :label], "VREF" => l)
+    end
 
     # default positions of reference / EMG / EOG channels are added only for
     # channels that the locations file does not already contain
@@ -294,6 +307,9 @@ function load_locs!(obj::NeuroAnalyzer.NEURO; file_name::String)::Nothing
             u = _locs_unit_name(string(last(split(strip(readlines(file_name)[l])))))
             isempty(u) || _set_locs_coord!(obj, "", u)
         end
+    elseif ext == ".xml"
+        # EGI coordinates are in cm
+        _set_locs_coord!(obj, "", "cm")
     end
 
     _history!(obj, "load_locs", (; file_name))

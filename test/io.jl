@@ -27,6 +27,8 @@ pos(n) = [1, 2, 101, n ÷ 2 + 1, n]
 @test detect_format(joinpath(testfiles_path, "mep", "mep-duomag.ascii")) === :duomag
 @test detect_format(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr")) === :besa
 @test detect_format(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul")) === :besa
+@test detect_format(joinpath(testfiles_path, "eeg", "eeg-test-egi.mff")) === :egi
+@test detect_format(joinpath(testfiles_path, "eeg", "eeg-test-egi.raw")) === :egi
 # content wins over the extension (with a warning); HDF5 flavor detected without an extension
 cp(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"), joinpath(tmp, "edf.bdf"))
 @test (@test_logs (:warn,) detect_format(joinpath(tmp, "edf.bdf"))) === :edf
@@ -959,6 +961,12 @@ lm = import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"); fra
 lm = import_landmarks(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 @test lm.label == ["nasion", "lpa", "rpa"] && landmarks_frame(lm) === :head
 @test abs(lm.x[1]) < 1e-3 && abs(lm.y[2]) < 1e-3 && lm.x[2] < 0 < lm.x[3]
+# EGI coordinates.xml (cm → mm), in the coordinates of the electrodes
+lm = import_landmarks(joinpath(testfiles_path, "locs", "locs.xml"))
+@test lm.label == ["nasion", "lpa", "rpa"] && landmarks_frame(lm) === :unknown
+@test Matrix(lm[:, [:x, :y, :z]]) ≈ [0.0 105.64 -20.51; -85.92 4.98 -41.28; 85.92 4.98 -41.28]
+l_egih = locs_transform(import_locs(joinpath(testfiles_path, "locs", "locs.xml")), head_frame(lm); unit = "cm")
+@test abs(l_egih.loc_x[257]) < 1e-9 && l_egih.loc_z[257] > 9
 @test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
 @test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "mesh", "tess_head.mat"))
 @test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "locs", "locs.ced"))
@@ -1691,6 +1699,218 @@ m = import_markers(joinpath(testfiles_path, "events", "eeg-test-besa.evt"))
 @test nrow(m) == 51 && all(==("stim"), m.type) && all(==(1), m.code)
 @test m.start[1:2] ≈ [0.428711, 1.452637] && m.value[1:2] == ["2", "1"] && m.start[end] ≈ 61.867676
 
+@info "Test: import_egi()"
+# MFF, continuous (MNE-Python test files): 128 channels + VREF, 1000 Hz, 8 DIN events
+egi_mff = joinpath(testfiles_path, "eeg", "eeg-test-egi.mff")
+obj = import_egi(egi_mff)
+@test size(obj.data) == (129, 21926, 1) && sr(obj) == 1000 && datatype(obj) == "eeg"
+@test labels(obj)[[1, 2, 128, 129]] == ["E1", "E2", "E128", "VREF"]
+@test all(==("eeg"), obj.header.recording[:channel_type]) && all(==("μV"), obj.header.recording[:unit])
+@test obj.header.recording[:file_type] == "EGI MFF" && obj.header.recording[:reference] == "common (VREF)"
+@test obj.header.recording[:recording_date] == "2017-02-23" && obj.header.recording[:recording_time] == "11:35:13.22"
+@test obj.header.subject[:id] == "testfile23022017" && occursin("HydroCel GSN 128 1.0", obj.header.notes)
+# samples of the file × gain calibration (GCAL), blocks 1 and 2; the reference is 0
+@test obj.data[1, 1, 1] ≈ -8850.5947265625 * 1.0101287109375
+@test obj.data[2, 4001, 1] ≈ -14586.9541015625 * 1.0095314453125
+@test all(iszero, obj.data[129, :, 1])
+@test sort(obj.markers.value) == ["DIN1", "DIN1", "DIN2", "DIN3", "DIN4", "DIN5", "DIN7", "DIN7"]
+@test obj.markers.start[1:2] ≈ [2.438, 5.45] && all(==(0.001), obj.markers.length) && all(==("stim"), obj.markers.type)
+@test obj.markers.gidx[1:2] == [1, 2] && obj.markers.description[1:2] == ["1", "2"]
+# locations (cm, y towards the nose)
+@test nrow(obj.locs) == 129 && locs_coord(obj).unit == "cm"
+@test collect(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) == [6.607, 6.302, -2.942]
+@test obj.locs[129, :label] == "VREF" && obj.locs[129, :loc_z] == 10.159
+@test import_recording(egi_mff * "/").data == obj.data
+@test_throws ArgumentError import_egi(egi_mff; category = 1)
+
+# MFF, averaged: 2 categories of 5 and 1 samples, 256 channels + VREF, ECG, EMG; reference
+# values: text export of the file
+egi_avg = joinpath(testfiles_path, "eeg", "eeg-test-egi-evoked.mff")
+obj = import_egi(egi_avg)
+@test datatype(obj) == "erp" && size(obj.data) == (259, 5, 1) && sr(obj) == 250
+@test isapprox(obj.data[1:2, 1, 1], [-1842.684082, -1389.279663]; atol = 1e-6)
+@test isapprox(obj.data[256:259, 5, 1], [-1423.95483, 0, -0.02502500, 1.765718]; atol = 1e-5)
+@test labels(obj)[256:259] == ["E256", "VREF", "ECG", "EMG"] && obj.header.recording[:channel_type][257:259] == ["eeg", "ecg", "emg"]
+# time 0: the event, 12 ms after the start of the segment
+@test obj.epoch_time ≈ [-0.012, -0.008, -0.004, 0, 0.004]
+@test findall(obj.header.recording[:bad_channel]) == [8, 11, 17, 28, 258]
+@test obj.epochs.condition == ["Category 1"] && occursin("Averaged segments: 3", obj.header.notes)
+@test obj.markers.value == ["cat1", "cat1"] && obj.markers.start ≈ [0.012, 0.012]
+o2 = import_egi(egi_avg; category = "Category 2")
+@test size(o2.data) == (259, 1, 1) && isapprox(o2.data[1:2, 1, 1], [-1841.940796, -1389.013184]; atol = 1e-6)
+@test findall(o2.header.recording[:bad_channel]) == [257, 259] && nrow(o2.markers) == 0
+@test import_egi(egi_avg; category = 2).data == o2.data
+@test_throws ArgumentError import_egi(egi_avg; category = "Category 3")
+@test_throws ArgumentError import_egi(egi_avg; category = 3)
+
+# simple binary, continuous (version 4), 257 channels, 1000 Hz; reference values: MNE-Python
+egi_raw = joinpath(testfiles_path, "eeg", "eeg-test-egi.raw")
+obj = import_egi(egi_raw)
+@test size(obj.data) == (257, 1586, 1) && sr(obj) == 1000 && labels(obj)[[1, 257]] == ["E1", "E257"]
+@test isapprox(obj.data[1:3, 1, 1], [-11114.76660156, -5163.89941406, 5353.13134766]; atol = 1e-6)
+@test all(==("eeg"), obj.header.recording[:channel_type]) && obj.header.recording[:file_type] == "EGI simple binary"
+@test obj.header.recording[:recording_date] == "2016-12-13" && obj.header.recording[:recording_time] == "11:25:06.92"
+@test nrow(obj.markers) == 269 && obj.markers.value[1:5] == ["DIN2", "DIN3", "DIN6", "DIN7", "DIN1"]
+@test obj.markers.start[1:5] ≈ [0, 0.001, 0.002, 0.003, 0.019]
+@test import_recording(egi_raw).data == obj.data
+@test_throws ArgumentError import_egi(egi_raw; category = 1)
+@test_throws ArgumentError import_egi(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+@test_throws ArgumentError import_egi(joinpath(testfiles_path, "eeg"))
+@test_throws ArgumentError import_egi(egi_raw; line_frequency = 0)
+
+# synthetic simple binary files: 2 channels, 100 Hz; `x_egi`: (channels + events) × samples × segments
+function write_egi_raw(f_egi, v_egi, x_egi, codes_egi; bits = 0, range = 0, cats = String[], seg_cat = Int[])
+    T_egi = v_egi in (2, 3) ? Int16 : v_egi in (4, 5) ? Float32 : Float64
+    open(f_egi, "w") do io
+        w(T, v...) = foreach(x -> write(io, hton(T(x))), v)
+        w(Int32, v_egi)
+        w(Int16, 2020, 1, 2, 3, 4, 5)
+        w(Int32, 60)
+        w(Int16, 100, size(x_egi, 1) - length(codes_egi), 1, bits, range)
+        if isodd(v_egi)
+            w(Int16, length(cats))
+            foreach(c -> (write(io, UInt8(length(c))); write(io, c)), cats)
+            w(Int16, size(x_egi, 3))
+        end
+        w(Int32, size(x_egi, 2))
+        w(Int16, length(codes_egi))
+        foreach(c -> write(io, c), codes_egi)
+        for e_egi in axes(x_egi, 3)
+            isodd(v_egi) && (w(Int16, seg_cat[e_egi]); w(Int32, 1000 * e_egi))
+            w(T_egi, x_egi[:, :, e_egi]...)
+        end
+    end
+    return f_egi
+end
+# segmented (versions 3, 5, 7): 3 segments of 2 categories, event at sample 3
+x_egi = zeros(3, 5, 3)
+x_egi[1, :, :] = 1:15
+x_egi[2, :, :] = -(1:15)
+x_egi[3, 3, :] .= 1
+for v_egi in (3, 5, 7)
+    local o_egi
+    o_egi = import_egi(write_egi_raw(joinpath(tmp, "s$v_egi.raw"), v_egi, x_egi, ["stm+"]; cats = ["face", "car"], seg_cat = [1, 2, 1]))
+    @test o_egi.data == x_egi[1:2, :, :] && o_egi.epochs.condition == ["face", "car", "face"]
+    @test o_egi.epoch_time ≈ -0.02:0.01:0.02 && o_egi.epochs.onset == [1.0, 2.0, 3.0]
+    @test o_egi.markers.value == fill("stm+", 3) && o_egi.markers.start ≈ [0.02, 0.07, 0.12]
+end
+@test import_egi(joinpath(tmp, "s5.raw"); category = "face").data == x_egi[1:2, :, [1, 3]]
+@test import_egi(joinpath(tmp, "s5.raw"); category = 2).data == x_egi[1:2, :, 2:2]
+@test_throws ArgumentError import_egi(joinpath(tmp, "s5.raw"); category = "house")
+# integer data: range / 2^bits μV
+@test import_egi(write_egi_raw(joinpath(tmp, "i.raw"), 2, x_egi[:, :, 1:1], ["stm+"]; bits = 12, range = 8192)).data == 2 .* x_egi[1:2, :, 1:1]
+# event of 3 samples: one marker
+x_ev = zeros(3, 10, 1)
+x_ev[3, 4:6, 1] .= 1
+o = import_egi(write_egi_raw(joinpath(tmp, "e.raw"), 6, x_ev, ["DIN1"]))
+@test nrow(o.markers) == 1 && o.markers.start == [0.03] && o.markers.length == [0.03]
+# epoch-marked continuous file: 2 epochs of 5 samples, time 0 at sample 2; without `tim0`: the
+# starts of the epochs are discontinuities
+x_ep = zeros(4, 10, 1)
+x_ep[1, :, 1] = 1:10
+x_ep[3, [1, 6], 1] .= 1
+x_ep[4, [2, 7], 1] .= 1
+o = import_egi(write_egi_raw(joinpath(tmp, "p.raw"), 4, x_ep, ["epoc", "tim0"]))
+@test size(o.data) == (2, 5, 2) && o.data[1, :, 2] == 6:10 && o.epoch_time ≈ -0.01:0.01:0.03 && nrow(o.markers) == 0
+o = import_egi(write_egi_raw(joinpath(tmp, "q.raw"), 4, x_ep[1:3, :, :], ["epoc"]))
+@test size(o.data) == (2, 10, 1) && o.markers.type == ["boundary"] && o.markers.start == [0.05]
+# truncated file: complete samples are imported; segmented: error
+write(joinpath(tmp, "t.raw"), read(joinpath(tmp, "p.raw"))[1:(end - 20)])
+@test size(import_egi(joinpath(tmp, "t.raw")).data) == (2, 8, 1)
+write(joinpath(tmp, "u.raw"), read(joinpath(tmp, "s5.raw"))[1:(end - 20)])
+@test_throws ArgumentError import_egi(joinpath(tmp, "u.raw"))
+
+# synthetic MFF: 2 channels + VREF, 100 Hz, 3 blocks of 10, 10 and 20 samples; pause of 1 s after
+# block 1 and block 2 (times in μs)
+function write_egi_mff(d_egi; cats = "", version = 3)
+    mkpath(d_egi)
+    u_egi = version == 0 ? 1000 : 1
+    fx(f, r, b) = write(joinpath(d_egi, f), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<$r xmlns=\"http://www.egi.com/$(r)_mff\">$b</$r>\n")
+    dig = version == 0 ? "000000000" : "000000"
+    fx("info.xml", "fileInfo", (version == 0 ? "" : "<mffVersion>$version</mffVersion>") * "<recordTime>2020-01-02T03:04:05.$dig+01:00</recordTime>")
+    fx("info1.xml", "dataInfo", "<generalInformation><fileDataType><EEG/></fileDataType></generalInformation><calibrations><calibration><type>GCAL</type><channels><ch n=\"1\">2.0</ch><ch n=\"\">1</ch></channels></calibration></calibrations>")
+    sen(n, i, t) = "<sensor><name>$n</name><number>$i</number><type>$t</type><x>$i</x><y>0</y><z>1</z></sensor>"
+    fx("sensorLayout.xml", "sensorLayout", "<name>Test</name><sensors>" * sen("", 1, 0) * sen("Cz", 2, 0) * sen("VREF", 3, 1) * sen("", 4, 2) * "</sensors>")
+    ep(a, b, i) = "<epoch><beginTime>$(a * u_egi)</beginTime><endTime>$(b * u_egi)</endTime><firstBlock>$i</firstBlock><lastBlock>$i</lastBlock></epoch>"
+    fx("epochs.xml", "epochs", ep(0, 100000, 1) * ep(1100000, 1200000, 2) * ep(2200000, 2400000, 3))
+    evt(t, c) = "<event><beginTime>2020-01-02T03:04:0$t+01:00</beginTime><duration>$(10000 * u_egi)</duration><code>$c</code></event>"
+    fx("Events_a.xml", "eventTrack", evt("4.900000", "pre") * evt("5.050000", "A&amp;1") * evt("5.500000", "gap") * evt("6.150000", "B") * evt("7.300000", "C") * evt("9.000000", "post"))
+    isempty(cats) || fx("categories.xml", "categories", cats)
+    open(joinpath(d_egi, "signal1.bin"), "w") do io
+        k_egi = 0
+        for (i_egi, n_egi) in enumerate((10, 10, 20))
+            # block 2: header of block 1 (version 0)
+            if i_egi == 2
+                write(io, htol(Int32(0)))
+            else
+                foreach(v -> write(io, htol(Int32(v))), (1, 16 + 8 * 3 + 4, 12 * n_egi, 3, 0, 4 * n_egi, 8 * n_egi))
+                foreach(_ -> write(io, htol(UInt32(100 << 8 | 32))), 1:3)
+                write(io, htol(Int32(0)))
+            end
+            foreach(v -> write(io, htol(Float32(v))), [(k_egi + 1):(k_egi + n_egi); -((k_egi + 1):(k_egi + n_egi)); zeros(n_egi)])
+            k_egi += n_egi
+        end
+    end
+    return d_egi
+end
+for v_egi in (3, 0)
+    local o_egi
+    o_egi = import_egi(write_egi_mff(joinpath(tmp, "c$v_egi.mff"); version = v_egi))
+    @test labels(o_egi) == ["E1", "Cz", "VREF"] && sr(o_egi) == 100
+    @test o_egi.data[1, :, 1] == 2 .* (1:40) && o_egi.data[2, :, 1] == -(1:40)
+    # pauses: joins at 0.1 and 0.2 s; event in the pause: at the join; events outside skipped
+    @test o_egi.markers.start[o_egi.markers.type .== "boundary"] ≈ [0.1, 0.2]
+    @test o_egi.markers.value[o_egi.markers.type .== "stim"] == ["A&1", "gap", "B", "C"]
+    @test o_egi.markers.start[o_egi.markers.type .== "stim"] ≈ [0.05, 0.1, 0.15, 0.3]
+    @test all(o_egi.markers.length[o_egi.markers.type .== "stim"] .≈ 0.01)
+    @test occursin("1.0 s at 0.1 s, 1.0 s at 0.2 s", o_egi.header.notes)
+    # no coordinates.xml
+    @test nrow(o_egi.locs) == 3 && all(iszero, o_egi.locs.loc_x)
+end
+# segmented: 3 segments of 2 categories; channel 1 bad in all, channel 2 in segment 2; segment 3 bad
+seg_egi(a, b, e, bad; st = "good") = "<seg status=\"$st\"><name>s</name><beginTime>$a</beginTime><endTime>$b</endTime><evtBegin>$e</evtBegin><channelStatus><channels signalBin=\"1\" exclusion=\"badChannels\">$bad</channels></channelStatus></seg>"
+cat_egi = "<cat><name>x</name><segments>" * seg_egi(0, 100000, 20000, "1") * seg_egi(2200000, 2300000, 2220000, "1"; st = "bad") * "</segments></cat>" *
+          "<cat><name>y</name><segments>" * seg_egi(1100000, 1200000, 1120000, "1 2") * "</segments></cat>"
+o = import_egi(write_egi_mff(joinpath(tmp, "seg.mff"); cats = cat_egi))
+@test size(o.data) == (3, 10, 3) && o.epochs.condition == ["x", "y", "x"] && o.epochs.reject == [false, false, true]
+@test o.data[2, 1, :] == [-1, -11, -21] && o.epoch_time[1] ≈ -0.02 && o.epochs.onset ≈ [0, 1.1, 2.2]
+@test o.header.recording[:bad_channel] == [true, false, false]
+@test o.markers.value[o.markers.type .== "BAD"] == ["bad channel (EGI)"] && o.markers.channel[o.markers.type .== "BAD"] == [["Cz"]]
+@test o.markers.start[o.markers.type .== "BAD"] ≈ [0.1] && o.markers.length[o.markers.type .== "BAD"] ≈ [0.1]
+o = import_egi(joinpath(tmp, "seg.mff"); category = "x")
+@test o.data[2, 1, :] == [-1, -21] && o.markers.value == ["A&1"]
+# segments of different lengths: one category must be chosen
+write_egi_mff(joinpath(tmp, "len.mff"); cats = replace(cat_egi, "<endTime>1200000<" => "<endTime>1150000<"))
+@test_throws ArgumentError import_egi(joinpath(tmp, "len.mff"))
+@test size(import_egi(joinpath(tmp, "len.mff"); category = "y").data) == (3, 5, 1)
+# PNS signals stored with one sample less than the channel offsets of the header imply: the
+# channels follow one another, the last sample of each block is missing (0)
+d_egip = write_egi_mff(joinpath(tmp, "pns.mff"))
+write(joinpath(d_egip, "info2.xml"), "<dataInfo><generalInformation><fileDataType><PNSData/></fileDataType></generalInformation></dataInfo>")
+write(joinpath(d_egip, "pnsSet.xml"), "<PNSSet><sensors><sensor><name>ECG</name><number>1</number><unit>uV</unit></sensor><sensor><name>Belt</name><number>2</number><unit>uV</unit></sensor></sensors></PNSSet>")
+open(joinpath(d_egip, "signal2.bin"), "w") do io
+    k_egip = 0
+    for n_egip in (10, 10, 20)
+        foreach(v -> write(io, htol(Int32(v))), (1, 16 + 8 * 2, 8 * (n_egip - 1), 2, 0, 4 * n_egip))
+        foreach(_ -> write(io, htol(UInt32(100 << 8 | 32))), 1:2)
+        r_egip = (k_egip + 1):(k_egip + n_egip - 1)
+        foreach(v -> write(io, htol(Float32(v))), [r_egip; 100 .+ r_egip])
+        k_egip += n_egip
+    end
+end
+o = import_egi(d_egip)
+i_egip = setdiff(1:40, [10, 20, 40])
+@test labels(o)[4:5] == ["ECG", "Belt"] && size(o.data) == (5, 40, 1)
+@test o.data[4, i_egip, 1] == i_egip && o.data[5, i_egip, 1] == 100 .+ i_egip
+@test all(iszero, o.data[4:5, [10, 20, 40], 1]) && o.data[1, :, 1] == 2 .* (1:40)
+# damaged files
+write_egi_mff(joinpath(tmp, "bad.mff"))
+write(joinpath(tmp, "bad.mff", "info1.xml"), "<dataInfo><EEG>")
+@test_throws ArgumentError import_egi(joinpath(tmp, "bad.mff"))
+write_egi_mff(joinpath(tmp, "cut.mff"))
+write(joinpath(tmp, "cut.mff", "signal1.bin"), read(joinpath(tmp, "cut.mff", "signal1.bin"))[1:(end - 8)])
+@test_throws ArgumentError import_egi(joinpath(tmp, "cut.mff"))
+
 @info "Test: import_csv()"
 # both files: the EEGLAB recording, time in ms (256 Hz); Fp1 = 222.4075, 182.7696, …
 eeg = import_csv(joinpath(testfiles_path, "eeg", "eeg-test_txch.csv.gz"))
@@ -2009,6 +2229,33 @@ l = import_locs_elp(joinpath(tmp, "std.elp"))
 @test l.label == ["T7", "Cz", "Oz"] && [l.loc_x[1], l.loc_z[2], l.loc_y[3]] ≈ [-1, 1, -1]
 write(joinpath(tmp, "kit.elp"), "%N\tName\n3\t2\n")
 @test_throws ArgumentError import_locs_elp(joinpath(tmp, "kit.elp"))
+# EGI coordinates.xml (HydroCel GSN 256): 256 electrodes and the vertex reference (cm), the
+# fiducials are not channels
+f_exml = joinpath(testfiles_path, "locs", "locs.xml")
+l = import_locs(f_exml)
+@test l == import_locs_egi(f_exml)
+@test l.label == [["E$i" for i in 1:256]; "VREF"]
+@test collect(l[1, [:loc_x, :loc_y, :loc_z]]) == [6.962, 5.382, -2.191]
+@test collect(l[257, [:loc_x, :loc_y, :loc_z]]) == [0.0, 0.0, 9.683]
+@test l.loc_radius_sph[1] ≈ hypot(6.962, 5.382, 2.191) atol = 1e-3
+# the same labels and positions as those imported with the recording
+@test import_locs_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi.mff", "coordinates.xml")) ==
+      import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi.mff")).locs
+# named sensors, a sensor without a position; invalid files
+exml(s, root = "coordinates") = "<?xml version=\"1.0\"?><$root xmlns=\"http://www.egi.com/coordinates_mff\"><sensorLayout><name>T</name><sensors>$s</sensors></sensorLayout></$root>"
+exml_s(nm, nr, tp, x) = "<sensor><name>$nm</name><number>$nr</number><type>$tp</type><x>$x</x><y>1</y><z>2</z></sensor>"
+write(joinpath(tmp, "c1.xml"), exml(exml_s("Fz", 1, 0, 3) * exml_s("", 2, 0, "") * exml_s("Vertex Reference", 1001, 1, 0) * exml_s("Nasion", 2002, 2, 5)))
+l = import_locs_egi(joinpath(tmp, "c1.xml"))
+@test l.label == ["Fz", "VREF"] && l.loc_x == [3.0, 0.0]
+write(joinpath(tmp, "c2.xml"), exml(exml_s("", 1, 0, 3), "sensorLayout"))
+write(joinpath(tmp, "c3.xml"), exml(exml_s("Nasion", 2002, 2, 5)))
+write(joinpath(tmp, "c4.xml"), exml(exml_s("A", 1, 0, 3) * exml_s("A", 2, 0, 3)))
+write(joinpath(tmp, "c5.xml"), "<coordinates><sensor>")
+for i in 2:5
+    @test_throws ArgumentError import_locs_egi(joinpath(tmp, "c$i.xml"))
+end
+@test_throws ArgumentError import_locs_egi(joinpath(tmp, "no_such_file.xml"))
+@test_throws ArgumentError import_locs_egi(joinpath(testfiles_path, "locs", "locs.ced"))
 # generic importer: by extension
 @test import_locs(joinpath(testfiles_path, "locs", "locs.ced")) ==
       import_locs_ced(joinpath(testfiles_path, "locs", "locs.ced"))
@@ -2035,6 +2282,16 @@ load_locs!(
 u = NeuroAnalyzer._locs_unit(eeg.locs)
 @test u[findfirst(==("T3"), u[!, :label]), :loc_radius] > 0.95
 @test eeg.locs[findfirst(==("A1"), eeg.locs[!, :label]), :loc_radius] ≈ 0.511
+# EGI: simple binary recording (no locations in the file) with the coordinates of its net; the
+# vertex reference is the last channel (E257)
+e_egil = import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi.raw"))
+load_locs!(e_egil; file_name = joinpath(testfiles_path, "locs", "locs.xml"))
+@test e_egil.locs.label == labels(e_egil) && locs_coord(e_egil).unit == "cm"
+@test e_egil.locs.loc_z[257] == 9.683
+# a recording with the reference named VREF (another net: the matching sensors only)
+e_egil = import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi.mff"))
+load_locs!(e_egil; file_name = joinpath(testfiles_path, "locs", "locs.xml"))
+@test nrow(e_egil.locs) == 129 && e_egil.locs[129, :label] == "VREF" && e_egil.locs.loc_z[129] == 9.683
 
 @info "Test: export_locs()"
 @test_throws ArgumentError export_locs(eeg; file_name = joinpath(tmp, "locs_out.sfp"))

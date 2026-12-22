@@ -177,11 +177,7 @@ function import_thymatron(file_name::Union{String, Vector{String}}; line_frequen
     locs = _initialize_locs()
     obj = NeuroAnalyzer.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
     _initialize_locs!(obj)
-    _info(
-        "Imported: " *
-        uppercase(obj.header.recording[:data_type]) *
-        " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj)); $(round(obj.time_pts[end], digits = 2)) s)",
-    )
+    _imported(obj)
 
     return obj
 end

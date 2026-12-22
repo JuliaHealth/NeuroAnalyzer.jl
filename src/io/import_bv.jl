@@ -437,12 +437,7 @@ function import_bv(
     DataFrames.nrow(obj.locs) > 0 && locs_idx != 0 && _set_locs_coord!(obj, "", "")
     DataFrames.nrow(locs) == 0 && _initialize_locs!(obj)
 
-    _info(
-        "Imported: " *
-        uppercase(obj.header.recording[:data_type]) *
-        " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj))" *
-        "; $(round(obj.time_pts[end], digits = 2)) s)",
-    )
+    _imported(obj)
 
     return obj
 end

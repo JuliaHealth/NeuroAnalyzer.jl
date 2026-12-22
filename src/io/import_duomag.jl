@@ -284,12 +284,7 @@ function import_duomag(file_name::String)::NeuroAnalyzer.NEURO
     locs = _initialize_locs()
     obj = NeuroAnalyzer.NEURO(hdr, String[], markers_df, locs, time_pts, epoch_time, data)
 
-    _info(
-        "Imported: " *
-        uppercase(obj.header.recording[:data_type]) *
-        " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj))" *
-        "; $(round(obj.time_pts[end], digits = 2)) s)",
-    )
+    _imported(obj)
 
     return obj
 end

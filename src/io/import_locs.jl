@@ -12,13 +12,14 @@ export import_locs_txt
 export import_locs_dat
 export import_locs_asc
 export import_locs_csv
+export import_locs_egi
 
 """
     import_locs(file_name)
 
 Load channel locations from a file. The format is detected from the extension.
 
-Supported formats: CED, ELC, LOCS, TSV, SFP, CSD, GEO, MAT, TXT, DAT, ASC, CSV, ELP (BESA).
+Supported formats: CED, ELC, LOCS, TSV, SFP, CSD, GEO, MAT, TXT, DAT, ASC, CSV, ELP (BESA), XML (EGI `coordinates.xml`).
 
 Coordinates are kept in the units of the file (e.g. mm, cm or m); they are only converted to the NeuroAnalyzer head frame (axis orientation). Functions that need coordinates on the unit sphere (plots, topographic interpolation, spherical splines) scale them internally. Use `locs_normalize()` to scale the locations explicitly.
 
@@ -68,12 +69,14 @@ function import_locs(file_name::String)::DataFrame
         import_locs_asc(file_name)
     elseif ext == ".csv"
         import_locs_csv(file_name)
+    elseif ext == ".xml"
+        import_locs_egi(file_name)
     else
         throw(
             ArgumentError(
                 "Unknown locations file format \"$ext\". " *
                 "Supported: .ced, .elc, .locs, .tsv, .sfp, .elp, .csd, .geo, " *
-                ".mat, .txt, .dat, .asc, .csv",
+                ".mat, .txt, .dat, .asc, .csv, .xml",
             ),
         )
     end
@@ -903,6 +906,42 @@ function import_locs_elp(file_name::String)::DataFrame
     )
     locs_cart2sph!(locs)
     locs_cart2pol!(locs)
+
+    return locs
+end
+
+"""
+    import_locs_egi(file_name)
+
+Load channel locations from an EGI sensor coordinates file (`coordinates.xml`, a part of the MFF recordings of Net Station; digitized or average positions of the sensor net).
+
+The positions are in cm, x towards the right ear, y towards the nose, z up. The labels are the same as in `import_egi()`: the names of the sensors or, for sensors without a name, `E1`, `E2`, …; the vertex reference is `VREF`. The fiducials of the file (nasion, left and right periauricular points) are not channels, use `import_landmarks()` to load them. `import_egi()` loads the positions together with the recording.
+
+# Arguments
+
+- `file_name::String`
+
+# Returns
+
+- `DataFrame`
+"""
+function import_locs_egi(file_name::String)::DataFrame
+    # validate
+    isfile(file_name) || throw(ArgumentError("$file_name not found."))
+    lowercase(splitext(file_name)[2]) == ".xml" ||
+        throw(ArgumentError("$file_name is not an XML file."))
+
+    # EEG (type 0) and reference (type 1) sensors
+    s = Base.filter(c -> c.type in ("0", "1"), _egi_coordinates(file_name))
+    clabels = String[_mff_sensor_label(c) for c in s]
+    allunique(clabels) ||
+        throw(ArgumentError("$file_name: names of the sensors are not unique."))
+    locs = _mff_locs_table(clabels, NTuple{3, Float64}[(c.x, c.y, c.z) for c in s])
+    DataFrames.nrow(locs) > 0 ||
+        throw(ArgumentError("$file_name contains no sensor positions."))
+    no_pos = setdiff(clabels, locs[!, :label])
+    isempty(no_pos) ||
+        _warn("Sensor$(_pl(no_pos)) without a position: $(Base.join(no_pos, ", ")).")
 
     return locs
 end

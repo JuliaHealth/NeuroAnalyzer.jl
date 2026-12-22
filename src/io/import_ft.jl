@@ -462,12 +462,7 @@ function import_ft(
         data_type == "nirs" && !isempty(u) && (obj.header.recording[:length_unit] = u)
     end
 
-    _info(
-        "Imported: " *
-        uppercase(obj.header.recording[:data_type]) *
-        " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj))" *
-        "; $(round(obj.time_pts[end], digits = 2)) s)",
-    )
+    _imported(obj)
 
     return obj
 end

@@ -118,6 +118,9 @@ using HDF5: HDF5
 # NIfTI files are read with NIfTI.jl, imported (not used): it exports voxel_size, which is
 # also a NeuroAnalyzer function (for MRI objects)
 using NIfTI: NIfTI
+# XML files are read with EzXML.jl, imported (not used): its exported names (root, elements,
+# nodes, ...) are generic
+using EzXML: EzXML
 # marching cubes (MRI surfaces), imported (not used): its exported names (MC, march) are generic
 using MarchingCubes: MarchingCubes
 # Delaunay triangulation (extrapolation of topographical maps), imported (not used): its exported
@@ -264,6 +267,7 @@ include("internal/tester.jl")
 include("internal/time.jl")
 include("internal/wl2ext.jl")
 include("internal/vec.jl")
+include("internal/xml.jl")
 
 # utils
 include("utils/apply.jl")
@@ -330,6 +334,7 @@ include("io/import_duomag.jl")
 include("io/import_edf_annotations.jl")
 include("io/import_markers.jl")
 include("io/import_edf.jl")
+include("io/import_egi.jl")
 include("io/import_fiff.jl")
 include("io/import_fwd.jl")
 include("io/import_ft.jl")

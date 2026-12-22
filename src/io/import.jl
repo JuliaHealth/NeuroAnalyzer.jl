@@ -8,7 +8,7 @@ export detect_format
 # all formats import_recording() can dispatch to
 const _FORMATS = (
     :edf, :bdf, :gdf, :bv, :csv, :csv_gz, :set, :npy, :xdf, :nwb, :ncs,
-    :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa,
+    :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi,
 )
 
 # extension → format
@@ -35,10 +35,11 @@ const _EXT_FORMAT = Dict{String, Symbol}(
     ".eef"   => :dtee,
     ".avr"   => :besa,
     ".mul"   => :besa,
+    ".raw"   => :egi,
 )
 
 # formats whose leading bytes identify them unambiguously: content wins over extension
-const _UNIQUE_SIGNATURE = (:edf, :bdf, :gdf, :bv, :npy, :xdf, :ncs, :fiff, :nirx, :dtee, :besa)
+const _UNIQUE_SIGNATURE = (:edf, :bdf, :gdf, :bv, :npy, :xdf, :ncs, :fiff, :nirx, :dtee, :besa, :egi)
 
 # generic containers → formats that may legitimately use them (extension disambiguates)
 const _CONTAINER_FORMATS = Dict{Symbol, Tuple{Vararg{Symbol}}}(
@@ -95,6 +96,9 @@ function _sniff_format(file_name::String)::Symbol
         kind, typ, sz = ntoh.(reinterpret(Int32, buf[1:12]))
         (kind, typ, sz) == (100, 31, 20) && return :fiff
     end
+
+    # EGI simple binary: big-endian version (2-7), date, sampling rate, channels
+    _is_egi_raw(buf) && return :egi
 
     # text-based headers (strip UTF-8 BOM)
     txt = chopprefix(String(buf[1:min(end, 256)]), "\ufeff")
@@ -190,8 +194,8 @@ end
 
 Determine file format using content signature first and extension second.
 
-- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF, NIRx, DigiTrack `.eef`): content wins; warns if extension disagrees
-- a folder containing a DigiTrack `.eef` file: `:dtee`
+- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF, NIRx, DigiTrack `.eef`, BESA, EGI simple binary): content wins; warns if extension disagrees
+- a folder containing a DigiTrack `.eef` file: `:dtee`; an EGI MFF folder (`info.xml`, `signal1.bin`): `:egi`
 - HDF5: NWB/SNIRF identified by content when possible, otherwise by extension
 - MATLAB / gzip / text containers: extension picks the format, but must be compatible with the container
 - no conclusive signature: falls back to extension (with a warning if the format should have been recognizable)
@@ -205,8 +209,10 @@ Determine file format using content signature first and extension second.
 - `ext_fmt::Symbol`
 """
 function detect_format(file_name::String)::Symbol
-    # a folder: DigiTrack exam (e.g. an exported .dtEE folder) with an .eef header
+    # a folder: EGI MFF recording or DigiTrack exam (e.g. an exported .dtEE folder) with an
+    # .eef header
     if isdir(file_name)
+        _is_mff(file_name) && return :egi
         any(f -> lowercase(splitext(f)[2]) == ".eef", readdir(file_name)) && return :dtee
         throw(ArgumentError("Cannot determine the format of folder $file_name."))
     end
@@ -281,6 +287,8 @@ Supported formats:
 | DuoMAG TMS MEP                 | `.ascii`, `.m`    | `:duomag`   | no                            |
 | DigiTrack (Elmiko) exam        | `.eef`, folder    | `:dtee`     | yes                           |
 | BESA ASCII data                | `.avr`, `.mul`    | `:besa`     | yes                           |
+| EGI MFF                        | `.mff` folder     | `:egi`      | yes                           |
+| EGI simple binary              | `.raw`            | `:egi`      | yes                           |
 
 A DigiTrack exam may be given as its `.eef` header file or as the folder containing it (e.g. an exported `.dtEE` folder).
 
@@ -327,7 +335,7 @@ function import_recording(
     series::Union{Nothing, String} = nothing,
     line_frequency::Real = 50,
 )::Union{NeuroAnalyzer.NEURO, DataFrame}
-    # validate (folders: DigiTrack exams)
+    # validate (folders: DigiTrack exams, EGI MFF)
     (isfile(file_name) || isdir(file_name)) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
 
@@ -387,6 +395,8 @@ function import_recording(
 
     fmt === :besa &&
         return import_besa(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+    fmt === :egi &&
+        return import_egi(file_name; clean_labels = clean_labels, line_frequency = line_frequency)
 
     # unreachable: every member of _FORMATS is handled above
     return throw(ErrorException("Internal error: unhandled format :$fmt."))

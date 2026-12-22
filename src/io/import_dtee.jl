@@ -2,12 +2,6 @@ export import_dtee
 
 # DigiTrack (Elmiko) native exam: an .eef XML header lists the signal (.1) and event (.evx) files
 
-# attribute value of an XML tag string (`nothing` if absent)
-function _xml_attr(tag::AbstractString, name::AbstractString)::Union{Nothing, String}
-    m = match(Regex("\\b" * name * "=\"([^\"]*)\""), tag)
-    return isnothing(m) ? nothing : String(m.captures[1])
-end
-
 # resolve the .eef file: an .eef file or a folder containing exactly one .eef file
 function _dtee_eef(path::String)::String
     if isdir(path)
@@ -33,12 +27,16 @@ function _dtee_check_manifest(dir::String)::Nothing
         isfile(fp) || continue
         txt = read(fp, String)
         occursin("ELMIKO_EXPORT_FILE", txt) || continue
-        m_c = match(r"<compression\b[^>]*\btype=\"([^\"]*)\"", txt)
-        m_e = match(r"<encription\b[^>]*\bvalue=\"([^\"]*)\"", txt)
-        (!isnothing(m_c) && m_c.captures[1] != "0") && throw(
+        root = _xml_root(fp)
+        # attribute of any element called `name` (also of the root element) is set
+        used(name, attr) = any(
+            n -> something(_xml_attr(n, attr), "0") != "0",
+            [EzXML.nodename(root) == name ? [root] : EzXML.Node[]; _xml_find(root, name)],
+        )
+        used("compression", "type") && throw(
             ArgumentError("$fp: compressed DigiTrack exports are not supported."),
         )
-        (!isnothing(m_e) && m_e.captures[1] != "0") && throw(
+        used("encription", "value") && throw(
             ArgumentError("$fp: encrypted DigiTrack exports are not supported."),
         )
     end
@@ -47,8 +45,12 @@ end
 
 # UTC time (μs since the Unix epoch) of the local date-time `t`, using the UTC offset of an
 # event wall-clock time (e.g. "2024-04-09T09:37:56.151+02:00"); `nothing` if no offset found
-function _dtee_utc_us(t::DateTime, evx::AbstractString)::Union{Nothing, Int64}
-    m = match(r"<info\b[^>]*\btime=\"[^\"]*([+-])(\d{2}):(\d{2})\"", evx)
+function _dtee_utc_us(t::DateTime, evx::EzXML.Node)::Union{Nothing, Int64}
+    m = nothing
+    for n in _xml_find(evx, "info")
+        m = match(r"([+-])(\d{2}):(\d{2})$", something(_xml_attr(n, "time"), ""))
+        isnothing(m) || break
+    end
     isnothing(m) && return nothing
     off = (parse(Int64, m.captures[2]) * 60 + parse(Int64, m.captures[3])) * 60_000_000
     m.captures[1] == "-" && (off = -off)
@@ -92,22 +94,22 @@ function import_dtee(
     # ------------------------------------------------------------------ #
     eef_file = _dtee_eef(file_name)
     dir = dirname(abspath(eef_file))
-    eef = read(eef_file, String)
-    occursin("<ElmikoExamFile", eef) ||
+    eef = _xml_root(eef_file)
+    EzXML.nodename(eef) == "ElmikoExamFile" ||
         throw(ArgumentError("$eef_file is not a DigiTrack .eef file."))
     _dtee_check_manifest(dir)
 
     # signal (eeg) and event file names
     comp_file(type) = begin
-        m = match(
-            Regex(
-                "<component\\b[^>]*\\btype=\"" * type *
-                "\"[^>]*>.*?<file\\b[^>]*>([^<]+)</file>",
-                "s",
-            ),
-            eef,
-        )
-        isnothing(m) ? nothing : joinpath(dir, strip(m.captures[1]))
+        f = nothing
+        for c in _xml_find(eef, "component")
+            _xml_attr(c, "type") == type || continue
+            files = _xml_find(c, "file")
+            isempty(files) && continue
+            f = joinpath(dir, strip(EzXML.nodecontent(files[1])))
+            break
+        end
+        f
     end
     sig_file = comp_file("eeg")
     evx_file = comp_file("events")
@@ -117,17 +119,17 @@ function import_dtee(
         ),
     )
 
-    m = match(r"<patient\b[^>]*>", eef)
-    sex = isnothing(m) ? nothing : _xml_attr(m.match, "sex")
-    age = isnothing(m) ? nothing : _xml_attr(m.match, "age")
-    m = match(r"<device\b[^>]*>", eef)
-    device = isnothing(m) ? "" : something(_xml_attr(m.match, "name"), "")
-    m = match(r"<application\b[^>]*type=\"recorder\"[^>]*>", eef)
+    patient = _xml_find(eef, "patient")
+    sex = isempty(patient) ? nothing : _xml_attr(patient[1], "sex")
+    age = isempty(patient) ? nothing : _xml_attr(patient[1], "age")
+    dev = _xml_find(eef, "device")
+    device = isempty(dev) ? "" : something(_xml_attr(dev[1], "name"), "")
+    app = Base.filter(n -> _xml_attr(n, "type") == "recorder", _xml_find(eef, "application"))
     recorder =
-        isnothing(m) ? "" :
+        isempty(app) ? "" :
         strip(
-            something(_xml_attr(m.match, "name"), "") * " " *
-            something(_xml_attr(m.match, "version"), ""),
+            something(_xml_attr(app[1], "name"), "") * " " *
+            something(_xml_attr(app[1], "version"), ""),
         )
 
     # ------------------------------------------------------------------ #
@@ -210,22 +212,19 @@ function import_dtee(
     ev_t = Int64[]
     ev_name = String[]
     ev_value = String[]
-    evx = ""
+    evx = nothing
     if !isnothing(evx_file) && isfile(evx_file)
-        evx = read(evx_file, String)
-        for mt in eachmatch(r"<type\b([^>]*)>(.*?)</type>"s, evx)
-            sid = something(
-                _xml_attr(mt.captures[1], "strId"),
-                _xml_attr(mt.captures[1], "name"),
-                "event",
-            )
-            for me in eachmatch(r"<event\b([^>]*?)(?:/>|>(.*?)</event>)"s, mt.captures[2])
-                t = _xml_attr(me.captures[1], "time")
+        evx = _xml_root(evx_file)
+        for type in _xml_find(evx, "type")
+            sid = something(_xml_attr(type, "strId"), _xml_attr(type, "name"), "event")
+            for event in _xml_children(type, "event")
+                t = _xml_attr(event, "time")
                 isnothing(t) && continue
                 v = ""
-                if !isnothing(me.captures[2])
-                    mi = match(r"<info\b[^>]*\btype=\"1\"[^>]*>", me.captures[2])
-                    !isnothing(mi) && (v = something(_xml_attr(mi.match, "value"), ""))
+                for info in _xml_children(event, "info")
+                    _xml_attr(info, "type") == "1" || continue
+                    v = something(_xml_attr(info, "value"), "")
+                    break
                 end
                 push!(ev_t, parse(Int64, t))
                 push!(ev_name, sid)
@@ -333,12 +332,7 @@ function import_dtee(
     obj = NeuroAnalyzer.NEURO(hdr_obj, String[], markers, locs, time_pts, epoch_time, data)
     _initialize_locs!(obj)
 
-    _info(
-        "Imported: " *
-        uppercase(obj.header.recording[:data_type]) *
-        " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj))" *
-        "; $(round(obj.time_pts[end], digits = 2)) s)",
-    )
+    _imported(obj)
 
     return obj
 end

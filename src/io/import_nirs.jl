@@ -202,12 +202,7 @@ function import_nirs(file_name::String)::NeuroAnalyzer.NEURO
         _locs_unit_name(string(obj.header.recording[:length_unit])),
     )
 
-    _info(
-        "Imported: " *
-        uppercase(obj.header.recording[:data_type]) *
-        " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj))" *
-        "; $(round(obj.time_pts[end], digits = 2)) s)",
-    )
+    _imported(obj)
 
     return obj
 end

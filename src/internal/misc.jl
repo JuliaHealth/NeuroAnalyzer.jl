@@ -355,3 +355,27 @@ function _tmap(f, n::Int64; threaded::Bool = true)::Vector
     tasks = [Threads.@spawn f(i) for i = 1:n]
     return [fetch(t) for t in tasks]
 end
+
+"""
+    _imported(obj; <keyword arguments>)
+
+Print the summary of an imported recording: data type, channels × samples × epochs and duration.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`
+- `source::String=""`: part of the file the recording was read from (e.g. path of an NWB series)
+
+# Returns
+
+- `Nothing`
+"""
+function _imported(obj::NeuroAnalyzer.NEURO; source::String = "")::Nothing
+    _info(
+        "Imported: " *
+        uppercase(obj.header.recording[:data_type]) *
+        " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj)); $(round(obj.time_pts[end], digits = 2)) s)" *
+        (isempty(source) ? "" : " from $source"),
+    )
+    return nothing
+end

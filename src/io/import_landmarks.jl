@@ -21,6 +21,7 @@ Supported files:
 - Brainstorm MRI (`subjectimage_*.mat`): fiducials of the subject (`SCS`, `NCS`), converted to the frame of the Brainstorm surfaces of the subject (`import_bst_surf()`): SCS rotated to the NeuroAnalyzer orientation (x towards RPA, y towards the nasion), `:head`
 - ASA electrodes (`.elc`, e.g. FieldTrip/MNE-Python `standard_1005.elc`): positions labelled `Nz`, `LPA`, `RPA`, `Iz`; coordinates of the file, `:unknown` (the FieldTrip templates are in MNI space: use `frame = :mni`)
 - EEGLAB datasets (`.set`): fiducials among the channels without data (`EEG.chaninfo.nodatchans`, type `FID`), identified by their labels (`Nz`/`FidNz`/`Nasion`, `LPA`/`FidT9`, `RPA`/`FidT10`) or, for three unlabelled fiducials, by their positions (the most anterior: nasion; left: LPA; right: RPA); EEGLAB coordinates (x towards the nose, y to the left) rotated to the NeuroAnalyzer orientation (x to the right, y towards the nose); the unit is not stored in the file and is guessed from the size of the head (m, cm or mm); `:unknown`
+- EGI sensor coordinates (`coordinates.xml` of an `.mff` recording): nasion, left and right periauricular points (cm in the file), in the coordinates of the electrodes (`import_locs_egi()`, `import_egi()`); `:unknown`
 
 # Arguments
 
@@ -49,8 +50,10 @@ function import_landmarks(
         _landmarks_elc(file_name)..., "ASA electrodes"
     elseif ext == ".set"
         _landmarks_set(file_name)..., "EEGLAB"
+    elseif ext == ".xml"
+        _landmarks_egi(file_name)..., "EGI coordinates"
     else
-        throw(ArgumentError("$file_name: unsupported landmark file (.fif, .mat, .elc or .set)."))
+        throw(ArgumentError("$file_name: unsupported landmark file (.fif, .mat, .elc, .set or .xml)."))
     end
     isempty(lbl) && throw(ArgumentError("$file_name contains no anatomical landmarks."))
     isnothing(frame) || (f = frame)
@@ -170,6 +173,26 @@ function _landmarks_elc(file_name::String)
         (isnothing(l) || l in lbl) && continue
         push!(lbl, l)
         push!(pos, scale .* parse.(Float64, pp[i][1:3]))
+    end
+    return _landmarks_sort(lbl, pos)..., :unknown
+end
+
+# EGI coordinates.xml: names of the fiducials (sensors of type 2)
+const _EGI_LANDMARKS = Dict(
+    "nasion" => "nasion",
+    "left periauricular point" => "lpa", "right periauricular point" => "rpa",
+)
+
+# EGI coordinates.xml: fiducials (cm → mm)
+function _landmarks_egi(file_name::String)
+    lbl = String[]
+    pos = Vector{Float64}[]
+    for s in _egi_coordinates(file_name)
+        l = s.type == "2" ? get(_EGI_LANDMARKS, lowercase(s.name), nothing) : nothing
+        p = 10 .* [s.x, s.y, s.z]
+        (isnothing(l) || l in lbl || !all(isfinite, p)) && continue
+        push!(lbl, l)
+        push!(pos, p)
     end
     return _landmarks_sort(lbl, pos)..., :unknown
 end

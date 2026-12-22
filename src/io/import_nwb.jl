@@ -206,10 +206,7 @@ function import_nwb(
         obj.locs = el.locs
     end
 
-    _info(
-        "Imported: " * uppercase(obj.header.recording[:data_type]) *
-        " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj)); $(round(obj.time_pts[end], digits = 2)) s) from $(r.path)",
-    )
+    _imported(obj; source = string(r.path))
 
     return obj
 end
