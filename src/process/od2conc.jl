@@ -247,6 +247,8 @@ function od2conc!(
     n_opt = length(rec[:wavelength_index])
     opt = 1:n_opt
     rest = (n_opt + 1):size(obj.data, 1)
+    # fields of channels of other types (e.g. EEG)
+    _rec_insert_ch_fields!(rec, n_opt, n_hb, size(obj.data, 1))
     obj.data = vcat(obj.data[opt, :, :], hb_data, obj.data[rest, :, :])
     r = obj.header.recording
     r[:channel_type] = vcat(rec[:channel_type][opt], hb_type, rec[:channel_type][rest])

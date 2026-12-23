@@ -420,3 +420,23 @@ rm(fw)
 @test_throws ArgumentError NeuroAnalyzer._nwb_dataset!(nothing, "x", [1]; compress = 10)
 
 true
+
+@info "Test: NWB impedances"
+# copy of the file with the optional `imp` column (Ω) of the electrodes table
+f_imp = joinpath(mktempdir(), "impedance.nwb")
+cp(f_syn, f_imp)
+chmod(f_imp, 0o644)
+H.h5open(f_imp, "r+") do f
+    v = fill(NaN, 82)
+    v[1:3] = [5000, 12500, 0]
+    g = f["general/extracellular_ephys/electrodes"]
+    g["imp"] = v
+    a = H.attributes(g)
+    cols = [read(a["colnames"]); "imp"]
+    H.delete_attribute(g, "colnames")
+    return a["colnames"] = cols
+end
+@test isequal(
+    import_nwb(f_imp).header.recording[:impedance][1:4], [5, 12.5, NaN, NaN],
+)
+@test all(isnan, import_nwb(f_syn).header.recording[:impedance])

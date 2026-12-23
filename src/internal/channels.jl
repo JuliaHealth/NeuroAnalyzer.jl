@@ -161,6 +161,7 @@ end
 const _REC_CH_FIELDS = Dict{Symbol, Any}(
     :transducers => "",             # EEG-like
     :gain => 1.0,                   # EEG-like
+    :impedance => NaN,              # EEG-like: electrode impedance (kΩ); NaN: unknown
     :coil_type => "",               # MEG (sensor coil), MEP (stimulation coil)
     :ssp_channels => false,         # MEG: channels of the SSP projectors
     :coil_id => 0,                  # MEG: FIFF coil type code
@@ -169,7 +170,7 @@ const _REC_CH_FIELDS = Dict{Symbol, Any}(
 
 # per-channel fields needed by channels of the type
 function _rec_fields_for_type(t::String)::Vector{Symbol}
-    t in _EEG_LIKE_TYPES && return [:transducers, :gain]
+    t in _EEG_LIKE_TYPES && return [:transducers, :gain, :impedance]
     t in ("mag", "grad") && return [:coil_type, :ssp_channels]
     t == "mep" && return [:stimulation_intensity, :coil_type]
     return Symbol[]
@@ -191,6 +192,29 @@ function _rec_ensure_ch_field!(rec::Dict, f::Symbol, ch_n::Int64)::Nothing
     d = _REC_CH_FIELDS[f]
     rec[f] = fill(d, ch_n)
     return nothing
+end
+
+# insert default values of the per-channel fields present in the header (e.g. of the EEG
+# channels of an object with NIRS and EEG channels) for `n` new channels after channel `at`
+# of `ch_n` channels
+function _rec_insert_ch_fields!(rec::Dict, at::Int64, n::Int64, ch_n::Int64)::Nothing
+    for (f, d) in _REC_CH_FIELDS
+        _rec_has_ch_field(rec, f, ch_n) || continue
+        rec[f] = vcat(rec[f][1:at], fill(d, n), rec[f][(at + 1):ch_n])
+    end
+    _rec_has_ch_field(rec, :coil_loc, ch_n) && (
+        rec[:coil_loc] =
+            vcat(rec[:coil_loc][1:at, :], zeros(n, 12), rec[:coil_loc][(at + 1):ch_n, :])
+    )
+    return nothing
+end
+
+# impedances of the channels (kΩ); NaN: unknown (also if the header has no impedances, e.g.
+# objects saved by older versions)
+function _ch_impedance(obj::NeuroAnalyzer.NEURO)::Vector{Float64}
+    rec = obj.header.recording
+    _rec_has_ch_field(rec, :impedance, nchannels(obj)) || return fill(NaN, nchannels(obj))
+    return Vector{Float64}(rec[:impedance])
 end
 
 # recording-level fields needed by channels of the type (added with these values if missing)

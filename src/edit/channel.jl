@@ -552,7 +552,7 @@ function _append_channel!(
     # object) and, for an empty object, by its data type
     need = unique(vcat(_rec_fields_for_type.(type_v)...))
     if !has_data
-        dt in _EEG_LIKE_DATA && append!(need, [:transducers, :gain])
+        dt in _EEG_LIKE_DATA && append!(need, [:transducers, :gain, :impedance])
         dt in _MEG_LIKE_DATA && append!(need, [:coil_type, :ssp_channels])
         dt == "mep" && append!(need, [:stimulation_intensity, :coil_type])
     end
@@ -596,7 +596,7 @@ Return a copy of `obj1` with channels of `obj2` appended, e.g. EEG with auxiliar
 
 The objects must have the same sampling rate, epoch length and number of epochs (the signals must be synchronized). The objects may contain channels of different types (e.g. EEG and NIRS): the header fields of all channel types are merged:
 
-- per-channel fields: types, units, low-pass, high-pass and notch frequencies, bad channel flags, gain and transducers (EEG-like channels), coil type, geometry and code (MEG), stimulation intensity (MEP); fields missing in `obj1` are added (with default values for its channels)
+- per-channel fields: types, units, low-pass, high-pass and notch frequencies, bad channel flags, gain, transducers and impedance (EEG-like channels), coil type, geometry and code (MEG), stimulation intensity (MEP); fields missing in `obj1` are added (with default values for its channels)
 - recording fields missing in `obj1` (e.g. line frequency, reference, NIRS wavelengths and optode labels, MEG device-to-head transform); if both objects have different values, those of `obj1` are kept (with a warning)
 - NIRS optical channels (described by optode pairs) of `obj2`, with the other wavelengths of their optode pairs: placed before the channels of `obj1` (optical channels are the first channels), with their optode description; `obj1` must not contain optical channels
 - channel locations
@@ -635,7 +635,7 @@ Append channels of `obj2` to `obj1` in-place, e.g. EEG with auxiliary, EOG or EC
 
 The objects must have the same sampling rate, epoch length and number of epochs (the signals must be synchronized). The objects may contain channels of different types (e.g. EEG and NIRS): the header fields of all channel types are merged:
 
-- per-channel fields: types, units, low-pass, high-pass and notch frequencies, bad channel flags, gain and transducers (EEG-like channels), coil type, geometry and code (MEG), stimulation intensity (MEP); fields missing in `obj1` are added (with default values for its channels)
+- per-channel fields: types, units, low-pass, high-pass and notch frequencies, bad channel flags, gain, transducers and impedance (EEG-like channels), coil type, geometry and code (MEG), stimulation intensity (MEP); fields missing in `obj1` are added (with default values for its channels)
 - recording fields missing in `obj1` (e.g. line frequency, reference, NIRS wavelengths and optode labels, MEG device-to-head transform); if both objects have different values, those of `obj1` are kept (with a warning)
 - NIRS optical channels (described by optode pairs) of `obj2`, with the other wavelengths of their optode pairs: placed before the channels of `obj1` (optical channels are the first channels), with their optode description; `obj1` must not contain optical channels
 - channel locations

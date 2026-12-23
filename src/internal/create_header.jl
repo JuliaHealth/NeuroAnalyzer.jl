@@ -189,7 +189,11 @@ function _create_recording_eeg_like(;
     sampling_rate::Int64,
     gain::Vector{Float64},
     bad_channels::Vector{Bool},
+    impedance::Vector{Float64} = fill(NaN, length(clabels)),
 )::Dict
+    # impedance of the electrode of each channel (kΩ); NaN: unknown
+    length(impedance) == length(clabels) ||
+        throw(ArgumentError("impedance must have one value per channel."))
     d = _common_recording_fields(;
         data_type, file_name, file_type, recording,
         recording_date, recording_time,
@@ -203,6 +207,7 @@ function _create_recording_eeg_like(;
             :transducers => transducers,
             :line_frequency => line_frequency,
             :gain => gain,
+            :impedance => impedance,
         ),
     )
     merge!(d, _locs_coord_fields())

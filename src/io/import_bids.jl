@@ -137,7 +137,7 @@ Import a recording of a BIDS dataset (Brain Imaging Data Structure: EEG, iEEG, M
 
 - `*_channels.tsv`: channel types (`type`), bad channels (`status`), high-pass and low-pass frequencies (`low_cutoff`, `high_cutoff`) and notch filters (`notch`); channels are matched by name
 - `*_events.tsv`: markers (`onset`, `duration`, `trial_type`, `value`; other columns are kept as extra marker columns, see `import_markers()`)
-- `*_electrodes.tsv` and `*_coordsystem.json` (EEG, iEEG): channel locations; coordinates of the ALS systems (`CTF`, `EEGLAB`, `4DBti`, `KitYokogawa`: x towards the nose) are rotated to the NeuroAnalyzer orientation (y towards the nose); the units of the file are kept
+- `*_electrodes.tsv` and `*_coordsystem.json` (EEG, iEEG): channel locations; coordinates of the ALS systems (`CTF`, `EEGLAB`, `4DBti`, `KitYokogawa`: x towards the nose) are rotated to the NeuroAnalyzer orientation (y towards the nose); the units of the file are kept; impedances of the electrodes (optional column `impedance`, kΩ: `obj.header.recording[:impedance]`)
 - `*_optodes.tsv` and `*_coordsystem.json` (NIRS): optode positions (`x`, `y`, `z`, or `template_x`, `template_y`, `template_z` if the positions are `n/a`), rotated as electrode positions; optodes are matched by name (`optode_labels` of the header), or by their order within the sources and detectors (`type`) if no name matches; the unit of the positions (`NIRSCoordinateUnits`) becomes the length unit of the recording
 - iEEG recordings (`*_ieeg.*`): data type `"ecog"`, `"seeg"` or `"ieeg"` (both), from the channel types
 - `*_<modality>.json`: line frequency (`PowerLineFrequency`), reference (`EEGReference`, `iEEGReference`), task (`TaskName`, `TaskDescription`: header notes)
@@ -149,7 +149,7 @@ Sidecars are found by the BIDS inheritance principle: a sidecar may be in the fo
 - `file_name::String`: BIDS data file, e.g. `sub-01/eeg/sub-01_task-rest_eeg.vhdr`
 - `channels::Bool=true`: apply `*_channels.tsv`
 - `events::Bool=true`: replace the markers by `*_events.tsv`
-- `electrodes::Bool=true`: replace the channel locations by `*_electrodes.tsv` (EEG, iEEG)
+- `electrodes::Bool=true`: replace the channel locations (and the impedances) by `*_electrodes.tsv` (EEG, iEEG)
 - `optodes::Bool=true`: replace the optode positions by `*_optodes.tsv` (NIRS)
 - `detect_type::Bool=true`: infer channel type from channel label (channel types of `*_channels.tsv` override it)
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`); the names in `*_channels.tsv` and `*_electrodes.tsv` are normalized in the same way
@@ -233,6 +233,8 @@ function import_bids(
     f = electrodes && eeg_like ? _bids_sidecar(file_name, "electrodes", ".tsv") : nothing
     if !isnothing(f)
         el = _bids_tsv(f)
+        "name" in names(el) && "impedance" in names(el) &&
+            _bids_impedance!(obj, el, lbl(el.name))
         if all(c -> c in names(el), ("name", "x", "y", "z"))
             cs = _bids_coordsystem(file_name)
             obj.locs = _bids_locs(el, lbl(el.name), cs, labels(obj))
@@ -438,6 +440,23 @@ function _bids_apply_channels!(
     isempty(unmatched) || _warn(
         "Channel$(_pl(unmatched)) of channels.tsv not in the recording: $(join(unmatched, ", ")).",
     )
+    return nothing
+end
+
+# impedances (kΩ) from electrodes.tsv; channels without a value (n/a) keep the impedance of the
+# recording file
+function _bids_impedance!(
+    obj::NeuroAnalyzer.NEURO, el::DataFrame, names_el::Vector{String},
+)::Nothing
+    imp = _ch_impedance(obj)
+    ll = lowercase.(labels(obj))
+    for (nm, v) in zip(names_el, el.impedance)
+        k = findfirst(==(lowercase(nm)), ll)
+        v = v isa Real ? Float64(v) : v isa AbstractString ? tryparse(Float64, v) : nothing
+        (isnothing(k) || isnothing(v) || !isfinite(v) || v < 0) && continue
+        imp[k] = v
+    end
+    obj.header.recording[:impedance] = imp
     return nothing
 end
 

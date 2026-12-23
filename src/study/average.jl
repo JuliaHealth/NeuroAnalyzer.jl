@@ -174,6 +174,8 @@ function study_erp(
     dt = m.data_type
     obj.header.recording[:data_type] = dt == "eeg" ? "erp" : dt == "meg" ? "erf" : dt
     obj.header.recording[:bad_channel] = falses(nchannels(obj))
+    haskey(obj.header.recording, :impedance) &&
+        (obj.header.recording[:impedance] = fill(NaN, nchannels(obj)))
     obj.header.recording[:file_name] = ""
     obj.history = [
         "study_erp(study; condition = $(repr(condition)), group = $(repr(group))) # $(length(subj)) subjects" *

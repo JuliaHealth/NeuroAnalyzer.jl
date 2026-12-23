@@ -74,6 +74,21 @@ i = findfirst(==("EEG 001"), o.locs.label)
 @test o.locs.label == Base.filter(in(o.locs.label), labels(o))
 # coordinate system and unit of coordsystem.json
 @test locs_coord(o) == (system = "EEGLAB", unit = "cm", guessed = false)
+# impedance column (kΩ) of electrodes.tsv: a copy of the file with this column
+let d_imp = joinpath(mktempdir(), "ds"), sub = joinpath("sub-002", "eeg")
+    cp(d1, d_imp)
+    f = joinpath(d_imp, sub, "sub-002_task-FaceRecognition_electrodes.tsv")
+    chmod(f, 0o644)
+    l = readlines(f)
+    imp = ["impedance"; "5"; "n/a"; "12.5"; fill("n/a", length(l) - 4)]
+    write(f, join(rstrip.(l) .* "\t" .* imp, "\n") * "\n")
+    o_imp = import_bids(joinpath(d_imp, sub, basename(f1)))
+    v = o_imp.header.recording[:impedance]
+    @test v[findfirst(==("EEG 001"), labels(o_imp))] == 5
+    @test v[findfirst(==("EEG 003"), labels(o_imp))] == 12.5
+    @test count(!isnan, v) == 2
+    @test isequal(o_imp.locs, o.locs)
+end
 # without sidecars
 o0 = import_bids(f1; channels = false, events = false, electrodes = false)
 @test count(==("eog"), o0.header.recording[:channel_type]) == 0

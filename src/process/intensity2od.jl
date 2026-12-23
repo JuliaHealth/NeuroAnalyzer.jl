@@ -121,6 +121,8 @@ function intensity2od!(
     # optical channels (including the new OD channels) stay described by the header
     opt = 1:n_opt
     rest = (n_opt + 1):size(obj.data, 1)
+    # fields of channels of other types (e.g. EEG)
+    _rec_insert_ch_fields!(rec, n_opt, length(ch), size(obj.data, 1))
     obj.data = vcat(
         obj.data[opt, :, :],
         _intensity2od(@view(obj.data[ch, :, :])),

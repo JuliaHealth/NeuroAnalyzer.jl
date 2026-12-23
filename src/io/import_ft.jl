@@ -250,6 +250,7 @@ function import_ft(
             line_frequency = line_frequency,
             sampling_rate = sampling_rate,
             gain = ones(ch_n),
+            impedance = _ft_impedance(hdr_orig, ch_n),
             bad_channels = zeros(Bool, ch_n),
         )
 
@@ -509,4 +510,15 @@ function _ft_sens_locs(
     # from the Cartesian ones)
     sph2pol ? locs_sph2pol!(locs) : locs_cart2pol!(locs)
     return locs
+end
+
+# impedances of the channels (kΩ) stored by FieldTrip for BrainVision recordings
+# (hdr.orig.impedances.channels, in the order of the channels); NaN: unknown
+function _ft_impedance(hdr_orig::AbstractDict, ch_n::Int64)::Vector{Float64}
+    out = fill(NaN, ch_n)
+    imp = get(hdr_orig, "impedances", nothing)
+    imp isa AbstractDict || return out
+    v = get(imp, "channels", nothing)
+    v isa AbstractArray{<:Real} && length(v) == ch_n || return out
+    return Vector{Float64}(vec(v))
 end

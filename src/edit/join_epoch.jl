@@ -202,9 +202,10 @@ function append_epoch!(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)::
 end
 
 # headers of objects with the same channels joined or appended to `obj`: a channel bad in any
-# object is bad; recording fields missing (or empty) in `obj` and channel locations (if `obj`
-# has none) are taken from the other objects; differences of the filters and other fields of
-# the channels are reported (those of `obj` are kept)
+# object is bad; the impedance of a channel is the highest known one; recording fields missing
+# (or empty) in `obj` and channel locations (if `obj` has none) are taken from the other objects;
+# differences of the filters and other fields of the channels are reported (those of `obj` are
+# kept)
 function _merge_headers!(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)::Nothing
     r = obj.header.recording
     _rec_filters!(r)
@@ -224,6 +225,11 @@ function _merge_headers!(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)
             _rec_has_ch_field(ro, f, ch_n) || continue
             if !_rec_has_ch_field(r, f, ch_n)
                 r[f] = copy(ro[f])
+            elseif f === :impedance
+                # the highest known impedance (it usually differs between the recordings)
+                r[f] = [
+                    isnan(a) ? b : isnan(b) ? a : max(a, b) for (a, b) in zip(r[f], ro[f])
+                ]
             elseif f !== :ssp_channels && !isequal(r[f], ro[f])
                 push!(differ, f)
             end

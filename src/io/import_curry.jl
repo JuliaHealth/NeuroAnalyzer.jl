@@ -20,7 +20,7 @@ A recording is a set of files with the same name:
 - sensor positions: mm; x towards the right ear, y towards the nose, z up (Curry uses the opposite x and y directions). EEG electrodes are in the coordinates of the head; MEG sensors are moved from the coordinates of the MEG device to the coordinates of the head if the position of the head is known (see below), otherwise they stay in the coordinates of the device
 - MEG geometry (as in `import_fiff()`, used by `export_fiff()`): positions and orientations of the sensors in the coordinates of the device (`obj.header.recording[:coil_loc]`, in m; the coil normals of the file), FIFF coil types (`:coil_id`: point magnetometer or Compumedics gradiometer with the baseline of 50 mm) and the device → head transform (`:dev_head_t`); not stored for planar gradiometers
 - position of the head: the first measurement of the HPI coils (`.hpi`) is fitted to the digitized coils; a warning is shown if a coil is more than 5 mm away from its digitized position. Use `import_hpi()` for the other measurements, `import_landmarks()` for the landmarks and `import_dig()` for all digitized points
-- impedances of the electrodes are not imported
+- impedances of the electrodes (kΩ): the most recent known measurement of each electrode, in `obj.header.recording[:impedance]`
 - events: markers of type `stim`, the event code is the value of the marker; the length of the marker is the time from the event to its end, the comments of the events (if any) are in the extra column `label`
 - epoched files: each trial is an epoch, its label is the condition of the epoch and the epoch time is relative to the trigger; the trial information (`accept`, `correct`, `response`, `response_time`) is added to the epochs table, if it is not empty (epochs are not rejected). Event times refer to the stored (concatenated) epochs
 - averaged files: one category is imported (`category`) as an object of data type `erp` (EEG) or `erf` (MEG), with the average as its only epoch; the number of averaged epochs is stored in the header notes
@@ -157,6 +157,9 @@ function import_curry(
     else
         _create_recording_eeg(; common..., transducers = repeat([""], ch_n), gain = gain)
     end
+    # impedances of the electrodes (MEG: only if measured, for the EEG channels)
+    imp = _curry_impedance(par, ch)
+    (any(!isnan, imp) || !any(is_meg)) && (r[:impedance] = imp)
     s = _create_subject(;
         id = "", first_name = "", middle_name = "", last_name = "",
         head_circumference = -1, nasion_inion = -1, tragus_tragus = -1,
@@ -334,7 +337,8 @@ function _curry_parameters(file_name::String, sec::Vector{NamedTuple})::NamedTup
     )
 end
 
-# channels in the order of the signal: label, group (:meg, :eeg, :other), unit, type of the MEG
+# channels in the order of the signal: label, group (:meg, :eeg, :other), number in
+# the list of all labels, unit, type of the MEG
 # coil and its FIFF code (0: unknown), trigger flag, position (mm) and coil normal (Curry
 # coordinates; NaN: unknown)
 function _curry_channels(
@@ -343,7 +347,7 @@ function _curry_channels(
     ch_n::Int64,
 )::Vector{<:NamedTuple}
     nopos = (NaN, NaN, NaN)
-    default(i) = (label = "EEG$i", group = :eeg, unit = "uV", coil = "eeg", coil_id = 1, trigger = false, pos = nopos, nrm = nopos)
+    default(i) = (label = "EEG$i", group = :eeg, num = i, unit = "uV", coil = "eeg", coil_id = 1, trigger = false, pos = nopos, nrm = nopos)
     out = [default(i) for i = 1:ch_n]
     found = falses(ch_n)
 
@@ -357,6 +361,7 @@ function _curry_channels(
     n_group = Dict{String, Int64}()
     last_ch = 0
     n_skip = 0
+    n_lab = 0
     for (suffix, d) in groups
         # groups with the same name: sections in the order of the file
         k = n_group[suffix] = get(n_group, suffix, 0) + 1
@@ -377,6 +382,7 @@ function _curry_channels(
         planar = k <= length(geo) && get(lab[geo[k]].par, "planarsensors", "0") != "0"
         for i in eachindex(l)
             c = idx[i]
+            n_lab += 1
             if !(1 <= c <= ch_n) || found[c]
                 n_skip += 1
                 continue
@@ -398,7 +404,7 @@ function _curry_channels(
             end
             found[c] = true
             out[c] = (
-                label = isempty(l[i]) ? "EEG$c" : l[i], group = group,
+                label = isempty(l[i]) ? "EEG$c" : l[i], group = group, num = n_lab,
                 unit = get(d, "dataunit", ""), coil = coil, coil_id = coil_id,
                 trigger = i <= length(trig) && !(strip(trig[i]) in ("", "0")),
                 pos = ok ? (q[1], q[2], q[3]) : nopos,
@@ -408,6 +414,38 @@ function _curry_channels(
     end
     all(found) || _warn("$(ch_n - sum(found)) of $ch_n channels have no label in the file.")
     n_skip > 0 && _info("$n_skip channel$(_pl(n_skip)) not stored in the signal skipped")
+    return out
+end
+
+# impedance (kΩ) of the electrode of each channel, NaN: unknown. The list contains the last (up
+# to 10) measurements of all channels, the most recent one first, in Ω; -1: not measured
+function _curry_impedance(par::Vector{NamedTuple}, ch::Vector{<:NamedTuple})::Vector{Float64}
+    out = fill(NaN, length(ch))
+    rows = [
+        Float64[x for x in tryparse.(Float64, split(l)) if !isnothing(x)] for
+        l in _curry_list(par, "IMPEDANCE_VALUES")
+    ]
+    Base.filter!(!isempty, rows)
+    isempty(rows) && return out
+    if length(rows) == 1 || length(rows[1]) == 1 || !allequal(length.(rows))
+        # not one measurement per line: 10 measurements
+        v = reduce(vcat, rows)
+        n = length(v) ÷ 10
+        if length(v) % 10 == 0 && n >= count(c -> c.group === :eeg, ch)
+            rows = [v[(k * n + 1):((k + 1) * n)] for k = 0:9]
+        elseif length(rows) > 1
+            return out
+        end
+    end
+    n = length(rows[1])
+    for (i, c) in enumerate(ch)
+        c.group === :meg && continue
+        # more values than channels: the list includes the channels not stored in the signal
+        k = n > length(ch) ? c.num : i
+        k <= n || continue
+        r = findfirst(r -> isfinite(r[k]) && r[k] >= 0, rows)
+        isnothing(r) || (out[i] = rows[r][k] / 1000)
+    end
     return out
 end
 

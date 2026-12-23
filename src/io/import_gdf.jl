@@ -5,7 +5,7 @@ export import_gdf
 
 Load a GDF (General Dataformat for Biosignals) file and return a `NeuroAnalyzer.NEURO` object.
 
-Both GDF 1.x and GDF 2.x variants are supported. Channels may have mixed data types; all are converted to `Float64` on import. The event table (ETP block) is parsed into a markers `DataFrame` when present.
+Both GDF 1.x and GDF 2.x variants are supported. Channels may have mixed data types; all are converted to `Float64` on import. The event table (ETP block) is parsed into a markers `DataFrame` when present. Impedances of the electrodes (GDF 2.x) are stored in `obj.header.recording[:impedance]` (kΩ).
 
 # Arguments
 
@@ -101,7 +101,7 @@ function import_gdf(
         header_bytes, data_records, record_duration, ch_n,
         clabels, transducers, units, prefiltering,
         physical_minimum, physical_maximum, digital_minimum, digital_maximum,
-        samples_per_datarecord, gdf_type,
+        samples_per_datarecord, gdf_type, imp,
     ) = open(file_name, "r") do fid
 
         # skip the already-read global header.
@@ -150,6 +150,8 @@ function import_gdf(
             prefiltering = read_str_fields(fid, ch_n, 80)
             samples_per_datarecord = read_bin_fields(fid, ch_n, 4, Int32)
             gdf_type = read_bin_fields(fid, ch_n, 4, Int32)
+            # impedance of each channel (kΩ), NaN: unknown
+            imp = fill(NaN, ch_n)
 
         else
             # -------------------------------------------------------- #
@@ -272,6 +274,8 @@ function import_gdf(
 
             samples_per_datarecord = read_bin_fields(fid, ch_n, 4, Int32)
             gdf_type = read_bin_fields(fid, ch_n, 4, Int32)
+            # impedance of each channel (kΩ), NaN: unknown
+            imp = fill(NaN, ch_n)
 
             # 3D electrode locations
             loc_x = Float32[]
@@ -292,21 +296,19 @@ function import_gdf(
 
             # impedances (format differs between GDF 2.19+ and earlier)
             if file_type_ver >= 2.19
-                imp = zeros(Float64, ch_n)
+                # voltage channels: impedance (Ω), 0 or NaN: unknown; other channels: other values
                 for idx = 1:ch_n
                     buf = UInt8[]
                     readbytes!(fid, buf, 20)
-                    (unit_val[idx] == 4256 || unit_val[idx] == 4288) &&
-                        (imp[idx] = reinterpret(Float32, buf[1:4])[1])
+                    v = Float64(reinterpret(Float32, buf[1:4])[1])
+                    unit_val[idx] == 4256 && isfinite(v) && v > 0 && (imp[idx] = v / 1000)
                 end
-                imp[isnan.(imp)] .= 0
             else
-                # GDF 1.x encodes impedance as a single byte; scale as 2^(byte/8)
-                imp = zeros(Float64, ch_n)
+                # one byte: 2^(byte / 8) Ω; 0 or 255: unknown
                 for idx = 1:ch_n
                     buf = UInt8[]
                     readbytes!(fid, buf, 1)
-                    imp[idx] = Float64(2^(buf[1] / 8))
+                    0 < buf[1] < 255 && (imp[idx] = 2^(buf[1] / 8) / 1000)
                 end
                 buf = UInt8[]
                 readbytes!(fid, buf, 19 * ch_n) # skip padding
@@ -318,7 +320,7 @@ function import_gdf(
             header_bytes, data_records, record_duration, ch_n,
             clabels, transducers, units, prefiltering,
             physical_minimum, physical_maximum, digital_minimum, digital_maximum,
-            Int64.(samples_per_datarecord), gdf_type,
+            Int64.(samples_per_datarecord), gdf_type, imp,
         )
     end
     # per-channel header file closed here
@@ -547,6 +549,7 @@ function import_gdf(
         line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = gain,
+        impedance = imp,
         bad_channels = zeros(Bool, ch_n),
     )
     hdr = _create_header(; subject = s, recording = r)

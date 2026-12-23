@@ -2120,6 +2120,90 @@ n = import_nwb(nwb)
 @test nrow(n.markers) == 0
 @test_throws ArgumentError import_nwb(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 
+@info "Test: electrode impedances"
+# kΩ, NaN: unknown
+imp_of(o) = o.header.recording[:impedance]
+# EGI MFF: ICAL calibration of info1.xml
+obj = import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi.mff"))
+@test length(imp_of(obj)) == 129 && !any(isnan, imp_of(obj))
+@test imp_of(obj)[[1, 2, 6, 129]] ≈
+      [19.79130996769239, 21.61581720444222, 138.1330715462583, 15.94130787807577]
+@test all(isnan, imp_of(import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi-evoked.mff"))))
+# rejection of the electrodes with high impedance
+b = channel_reject(obj; ch = ["E1", "E6", "VREF"], method = :imp)
+@test b == [false, true, false]
+@test channel_reject(obj; ch = ["E1", "E6", "VREF"], method = :imp, imp_t = 19) == [true, true, false]
+
+# CNT: one byte per channel
+obj = import_cnt(joinpath(testfiles_path, "eeg", "eeg-test-cnt.cnt"))
+@test imp_of(obj)[[1, 2, 3, 13, 34]] == [29, 3, 1, 0, 14]
+
+# BrainVision: impedance table of BrainVision Recorder; ECG, HEOG, VEOG: bipolar (ECG+, ECG-)
+f_imp = joinpath(testfiles_path, "eeg", "eeg-test-bv-impedance.vhdr")
+obj = import_bv(f_imp)
+@test imp_of(obj)[1:6] == [5, 2, 4, 1, 5, 0]
+@test imp_of(obj)[65:67] == [36, 9, 5]
+@test all(isnan, imp_of(import_bv(joinpath(testfiles_path, "eeg", "eeg-test-bv.vhdr"))))
+l_imp = readlines(f_imp)
+c_imp = ["Fp1", "Fp2", "ECG", "X"]
+@test isequal(NeuroAnalyzer._bv_impedance(l_imp, c_imp), [5, 2, 36, NaN])
+# entries that are not numbers, other units, no table
+l_imp2 = replace.(l_imp, r"^Fp1: .*" => "Fp1:        ???", r"^ECG-: .*" => "ECG-: Out of Range!")
+@test isequal(NeuroAnalyzer._bv_impedance(l_imp2, c_imp), [NaN, 2, NaN, NaN])
+l_imp2 = replace.(l_imp, "Impedance [kOhm]" => "Impedance [Ohm]")
+@test NeuroAnalyzer._bv_impedance(l_imp2, ["Fp1"]) ≈ [0.005]
+l_imp2 = replace.(l_imp, "Impedance [kOhm]" => "Impedance [KOhm]")
+@test NeuroAnalyzer._bv_impedance(l_imp2, ["Fp1"]) == [5]
+@test all(isnan, NeuroAnalyzer._bv_impedance(l_imp[1:100], c_imp))
+
+# GDF 2.20: copies of the file with impedances (Ω, Float32; first of 20 bytes per channel,
+# after 256 + 236 × channels bytes); channel 1 is not a voltage
+f_gdf = joinpath(testfiles_path, "eeg", "eeg-test-gdf_2.20.gdf")
+@test all(isnan, imp_of(import_gdf(f_gdf)))
+gdf_b = read(f_gdf)
+gdf_n = Int64(reinterpret(UInt16, gdf_b[253:254])[1])
+for (k, v) in ((1, 9000), (2, 5000), (3, 12500), (4, NaN))
+    p0 = 256 + 236 * gdf_n + 20 * (k - 1)
+    gdf_b[(p0 + 1):(p0 + 4)] = reinterpret(UInt8, [Float32(v)])
+end
+f_gdf2 = joinpath(tmp, "impedance.gdf")
+write(f_gdf2, gdf_b)
+@test isequal(imp_of(import_gdf(f_gdf2))[1:5], [NaN, 5, 12.5, NaN, NaN])
+# versions before 2.19: 2^(byte / 8) Ω, 0 and 255: unknown
+gdf_b[5:8] = codeunits("2.10")
+p0 = 256 + 236 * gdf_n
+gdf_b[(p0 + 1):(p0 + 4)] = [0x00, 0xff, 0x60, 0x68]
+write(f_gdf2, gdf_b)
+@test isequal(imp_of(import_gdf(f_gdf2))[1:4], [NaN, NaN, 4.096, 8.192])
+
+# Curry: copy of the file with a list of impedances (Ω, the most recent measurement first,
+# -1: not measured)
+cur_n = 40
+f_cur = joinpath(testfiles_path, "eeg", "eeg-test-curry8.cdt")
+@test all(isnan, imp_of(import_curry(f_cur)))
+cur_m = fill(-1, 10, cur_n)
+cur_m[1, 1:3] = [5000, 12000, -1]
+cur_m[2, 1:3] = [7000, 9000, 30000]
+cur_l = [join(cur_m[k, :], "\t") for k = 1:10]
+f_cur2 = joinpath(tmp, "impedance.cdt")
+cp(f_cur, f_cur2; force = true)
+for sep in ("\r\n", "\t")
+    write(
+        f_cur2 * ".dpa",
+        read(f_cur * ".dpa", String) * "IMPEDANCE_VALUES START_LIST\r\n" *
+        join(cur_l, sep) * "\r\nIMPEDANCE_VALUES END_LIST\r\n",
+    )
+    @test isequal(imp_of(import_curry(f_cur2)), [5; 12; 30; fill(NaN, cur_n - 3)])
+end
+
+# FieldTrip: impedances of a BrainVision header
+@test isequal(
+    NeuroAnalyzer._ft_impedance(
+        Dict{String, Any}("impedances" => Dict{String, Any}("channels" => [5.0; NaN;;])), 2),
+    [5, NaN],
+)
+@test all(isnan, NeuroAnalyzer._ft_impedance(Dict{String, Any}(), 2))
+
 @info "Test: import_recording()"
 eeg = import_recording(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 @test eeg.data == import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf")).data
@@ -2355,7 +2439,8 @@ new = load_neuro(f)
 @test_throws ArgumentError load_neuro(f; ep = :first)
 eeg.header.notes = ""
 @test new.data == eeg.data
-@test new.header.recording == eeg.header.recording
+# (isequal: unknown impedances are NaN)
+@test isequal(new.header.recording, eeg.header.recording)
 @test new.locs == eeg.locs
 @test new.markers == eeg.markers
 @test new.time_pts == eeg.time_pts

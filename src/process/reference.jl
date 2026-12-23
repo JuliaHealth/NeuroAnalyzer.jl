@@ -1233,6 +1233,13 @@ function reference_custom!(
         sort(unique(vcat(rec0[:notch][lbl2idx[a]], rec0[:notch][lbl2idx[b]]))) for
         (a, b) in entries
     ]
+    # impedance of a montage channel: the higher impedance of its electrodes (NaN: unknown for
+    # any of them)
+    imp = _ch_impedance(obj)
+    imp_new = [
+        isnothing(b) ? imp[lbl2idx[a]] : max(imp[lbl2idx[a]], imp[lbl2idx[b]]) for
+        (a, b) in entries
+    ]
     s = zeros(n_new, epoch_len(obj), ep_n)
     bad_new = zeros(Bool, n_new)
     for (k, (a, b)) in enumerate(entries)
@@ -1265,6 +1272,7 @@ function reference_custom!(
     for f in (:unit, :transducers, :gain)
         rec[f] = vcat(fill(rec0[f][ch[1]], n_new), rec0[f][keep])
     end
+    rec[:impedance] = vcat(imp_new, imp[keep])
     rec[:lowpass] = vcat(lp_new, rec0[:lowpass][keep])
     rec[:highpass] = vcat(hp_new, rec0[:highpass][keep])
     rec[:notch] = vcat(notch_new, rec0[:notch][keep])

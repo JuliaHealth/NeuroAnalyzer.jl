@@ -6,7 +6,7 @@ export segment_reject
 export segment_reject!
 
 const _REJECT_METHODS =
-    [:flat, :rmse, :rmsd, :euclid, :var, :p2p, :tkeo, :kurt, :z, :ransac, :amp]
+    [:flat, :rmse, :rmsd, :euclid, :var, :p2p, :tkeo, :kurt, :z, :ransac, :amp, :imp]
 
 # methods comparing a per-channel statistic between channels (channel_reject) or epochs
 # (epoch_reject) with robust z-scores; :var is two-sided (high and low variance)
@@ -256,13 +256,14 @@ function _reject_flags(
 end
 
 # shared validation of channel_reject() and epoch_reject()
-function _reject_check(obj, ch, method, p, tc, z, ransac_r, ransac_tr, w)
+function _reject_check(obj, ch, method, p, tc, z, ransac_r, ransac_tr, w, imp_t)
     _in(p, (0, 1), "p")
     _in(tc, (0, 1), "tc")
     _in(ransac_r, (0, 1), "ransac_r")
     _in(ransac_tr, (0, 1), "ransac_tr")
     z > 0 || throw(ArgumentError("z must be > 0."))
     w >= 2 || throw(ArgumentError("w must be ≥ 2."))
+    imp_t > 0 || throw(ArgumentError("imp_t must be > 0."))
     method = method isa Symbol ? [method] : method
     for m in method
         _check_var(m, _REJECT_METHODS, "method")
@@ -270,6 +271,44 @@ function _reject_check(obj, ch, method, p, tc, z, ransac_r, ransac_tr, w)
     ch = get_channel(obj; ch = ch)
     isempty(ch) && throw(ArgumentError("No channels selected."))
     return ch, method
+end
+
+# channels `ch` with electrode impedance > `imp_t` kΩ (:imp method); channels of unknown
+# impedance are not flagged
+function _reject_impedance(
+    obj::NeuroAnalyzer.NEURO, ch::Vector{Int64}, imp_t::Real,
+)::Vector{Bool}
+    imp = _ch_impedance(obj)[ch]
+    n = count(isnan, imp)
+    n == length(ch) && throw(
+        ArgumentError(
+            ":imp requires electrode impedances; they are unknown for all selected channels (obj.header.recording[:impedance]).",
+        ),
+    )
+    n > 0 && _info("Impedance of $n channel$(_pl(n)) is unknown (not tested)")
+    return imp .> imp_t
+end
+
+# channels and methods used by epoch_reject() and segment_reject(): the impedance is one value
+# per channel, so :imp does not detect epochs, but leaves the channels with high impedance out
+function _reject_drop_impedance(
+    obj::NeuroAnalyzer.NEURO, ch::Vector{Int64}, method::Vector{Symbol}, imp_t::Real,
+)::Tuple{Vector{Int64}, Vector{Symbol}}
+    :imp in method || return ch, method
+    method = Base.filter(!=(:imp), method)
+    isempty(method) && throw(
+        ArgumentError(
+            ":imp must be combined with other methods: impedance does not differ between epochs; use channel_reject() to detect channels with high impedance.",
+        ),
+    )
+    bad = _reject_impedance(obj, ch, imp_t)
+    all(bad) && throw(
+        ArgumentError("Impedances of all selected channels are > $imp_t kΩ."),
+    )
+    any(bad) && _info(
+        "Channel$(_pl(count(bad))) with impedance > $imp_t kΩ left out: $(join(labels(obj)[ch[bad]], ", "))",
+    )
+    return ch[.!bad], method
 end
 
 """
@@ -283,7 +322,7 @@ Each method flags channels in each epoch; a channel is marked bad if any of the 
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods (see below): `:flat`, `:rmse`, `:rmsd`, `:euclid`, `:var`, `:p2p`, `:tkeo`, `:kurt`, `:z`, `:ransac`, `:amp`; default: flat signal, amplitude and jumps (peak-to-peak amplitude)
+- `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods (see below): `:flat`, `:rmse`, `:rmsd`, `:euclid`, `:var`, `:p2p`, `:tkeo`, `:kurt`, `:z`, `:ransac`, `:amp`, `:imp`; default: flat signal, amplitude and jumps (peak-to-peak amplitude)
 - `w::Int64=sr(obj)`: window length in samples (default = 1 s), used by `:flat`, `:p2p` and `:ransac`
 - `flat_tol::Float64=0.1`: a window is flat if the standard deviation of the signal in it is < `flat_tol` (signal units)
 - `flat_fr::Float64=0.3`: a channel is flat if more than this fraction of its windows is flat
@@ -295,6 +334,7 @@ Each method flags channels in each epoch; a channel is marked bad if any of the 
 - `ransac_tr::Float64=0.4`: not used (kept for compatibility)
 - `ransac_t::Float64=100.0`: not used (kept for compatibility)
 - `amp_t::Real=400.0`: amplitude threshold (signal units); channels with `|signal| > amp_t` are flagged
+- `imp_t::Real=50.0`: impedance threshold (kΩ) of `:imp`; must be > 0. The accepted impedance depends on the electrodes and the amplifier: usually 5–10 kΩ for passive gel electrodes, about 25 kΩ for active electrodes, 50–100 kΩ for saline nets with high-impedance amplifiers
 
 # Detection methods
 
@@ -314,6 +354,7 @@ The other methods use absolute criteria:
 - `:flat`: more than `flat_fr` of windows with SD < `flat_tol`: disconnected, saturated channels
 - `:amp`: `|signal| > amp_t` (the signal should be filtered, e.g. high-pass, so that DC offsets do not exceed the threshold)
 - `:ransac`: correlation with the signal predicted from the 3 nearest channels (inverse-distance weighted mean; median over windows of `w` samples) is abnormally low compared with the other channels (robust z-score < `-z`) and below `ransac_r`; requires channel locations
+- `:imp`: impedance of the electrode > `imp_t`; does not use the signal. The impedances (`obj.header.recording[:impedance]`, kΩ) are imported from EGI MFF, Neuroscan CNT, BrainVision, Curry, GDF, NWB, BIDS and FieldTrip files that contain them. Channels of unknown impedance (`NaN`) are not flagged; if all selected channels are of unknown impedance, an error is thrown. The impedance was measured once, usually before the recording: combine `:imp` with other methods to detect electrodes that got worse later
 
 # Returns
 
@@ -334,8 +375,9 @@ function channel_reject(
     ransac_tr::Float64 = 0.4,
     ransac_t::Float64 = 100.0,
     amp_t::Real = 400.0,
+    imp_t::Real = 50.0,
 )::Vector{Bool}
-    ch, method = _reject_check(obj, ch, method, p, tc, z, ransac_r, ransac_tr, w)
+    ch, method = _reject_check(obj, ch, method, p, tc, z, ransac_r, ransac_tr, w, imp_t)
     ch_n = length(ch)
     for m in method
         m in (_REJECT_ROBUST..., :ransac) && ch_n < 3 &&
@@ -345,6 +387,11 @@ function channel_reject(
     bc = falses(ch_n)
     for m in method
         _info("Using :$m method")
+        if m === :imp
+            # one value per channel, the same for all epochs
+            bc .|= _reject_impedance(obj, ch, imp_t)
+            continue
+        end
         flags = _reject_flags(
             obj, ch, m;
             across = :channels, w = w, flat_tol = flat_tol, flat_fr = flat_fr, p = p,
@@ -389,6 +436,7 @@ function channel_reject!(
     ransac_tr::Float64 = 0.4,
     ransac_t::Float64 = 100.0,
     amp_t::Real = 400.0,
+    imp_t::Real = 50.0,
 )::Nothing
     bc = channel_reject(
         obj;
@@ -405,6 +453,7 @@ function channel_reject!(
         ransac_tr = ransac_tr,
         ransac_t = ransac_t,
         amp_t = amp_t,
+        imp_t = imp_t,
     )
     obj.header.recording[:bad_channel][get_channel(obj; ch = ch)] = bc
     _history!(
@@ -424,6 +473,7 @@ function channel_reject!(
             ransac_tr,
             ransac_t,
             amp_t,
+            imp_t,
         ),
     )
 
@@ -441,12 +491,14 @@ Each method flags channels in each epoch; an epoch is marked bad if at least `nb
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `method`, `w`, `flat_tol`, `flat_fr`, `p`, `tc`, `tkeo_method`, `z`, `ransac_r`, `ransac_tr`, `ransac_t`, `amp_t`: as in `channel_reject()`; `tc` is not used
-- `nbad::Int64=1`: minimum number of flagged channels to mark an epoch as bad; must be in `[1, number of selected channels]`
+- `method`, `w`, `flat_tol`, `flat_fr`, `p`, `tc`, `tkeo_method`, `z`, `ransac_r`, `ransac_tr`, `ransac_t`, `amp_t`, `imp_t`: as in `channel_reject()`; `tc` is not used
+- `nbad::Int64=1`: minimum number of flagged channels to mark an epoch as bad; must be in `[1, number of selected channels]` (without the channels left out by `:imp`)
 
 # Detection methods
 
 As in `channel_reject()`; the statistical methods need at least 3 epochs. `:z` flags epochs in which more than `1 - p` of the samples of a channel are outlying (robust z-score > `z`, computed from all epochs of the channel).
+
+`:imp` is different: the impedance is one value per channel, so it cannot distinguish the epochs. Channels with impedance > `imp_t` are left out of the detection by the other methods, so that one bad electrode does not reject all epochs; `:imp` must be combined with at least one other method, e.g. `method = [:flat, :amp, :p2p, :imp]`.
 
 With many channels and `nbad = 1`, the statistical methods are sensitive: the robust z-scores of e.g. kurtosis have heavy tails, so spiky but artifact-free epochs may be flagged. Increase `z` or `nbad` to make the detection stricter.
 
@@ -471,9 +523,11 @@ function epoch_reject(
     ransac_tr::Float64 = 0.4,
     ransac_t::Float64 = 100.0,
     amp_t::Real = 400.0,
+    imp_t::Real = 50.0,
     nbad::Int64 = 1,
 )::Vector{Int64}
-    ch, method = _reject_check(obj, ch, method, p, tc, z, ransac_r, ransac_tr, w)
+    ch, method = _reject_check(obj, ch, method, p, tc, z, ransac_r, ransac_tr, w, imp_t)
+    ch, method = _reject_drop_impedance(obj, ch, method, imp_t)
     ch_n = length(ch)
     nbad >= 1 || throw(ArgumentError("nbad must be ≥ 1."))
     nbad <= ch_n || throw(ArgumentError("nbad must be ≤ $ch_n (number of channels)."))
@@ -534,6 +588,7 @@ function epoch_reject!(
     ransac_tr::Float64 = 0.4,
     ransac_t::Float64 = 100.0,
     amp_t::Real = 400.0,
+    imp_t::Real = 50.0,
     nbad::Int64 = 1,
     bad_markers::Bool = true,
 )::Nothing
@@ -558,6 +613,7 @@ function epoch_reject!(
             ransac_tr = ransac_tr,
             ransac_t = ransac_t,
             amp_t = amp_t,
+            imp_t = imp_t,
             nbad = nbad,
         )
     # epochs with a bad segment of all channels or of the selected channels
@@ -590,6 +646,7 @@ function epoch_reject!(
             ransac_tr,
             ransac_t,
             amp_t,
+            imp_t,
         ),
     )
 
@@ -610,12 +667,12 @@ The recording is divided into consecutive segments of `seg_len` seconds (the las
 - `seg_len::Real=1.0`: segment length in seconds
 - `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods, as in `channel_reject()`
 - `w::Int64=sr(obj)`: window length in samples (default = 1 s), used by `:flat`, `:p2p` and `:ransac`; a window longer than `seg_len` is the whole segment
-- `flat_tol`, `flat_fr`, `p`, `tkeo_method`, `z`, `ransac_r`, `amp_t`: as in `channel_reject()`; `flat_fr` is the fraction of flat windows within a segment
-- `nbad::Int64=1`: minimum number of flagged channels to mark a segment as bad; must be in `[1, number of selected channels]`
+- `flat_tol`, `flat_fr`, `p`, `tkeo_method`, `z`, `ransac_r`, `amp_t`, `imp_t`: as in `channel_reject()`; `flat_fr` is the fraction of flat windows within a segment
+- `nbad::Int64=1`: minimum number of flagged channels to mark a segment as bad; must be in `[1, number of selected channels]` (without the channels left out by `:imp`)
 
 # Detection methods
 
-As in `epoch_reject()`; the statistical methods need at least 3 segments. Each channel of each segment is tested, so with long recordings and many channels the statistical methods also flag some artifact-free segments (`:p2p` a few, `:kurt`, `:tkeo` and `:var` many more); increase `z` or `nbad` to make the detection stricter. `:amp` (absolute threshold) needs a signal without DC offsets (e.g. high-pass filtered).
+As in `epoch_reject()` (`:imp` leaves the channels with high impedance out); the statistical methods need at least 3 segments. Each channel of each segment is tested, so with long recordings and many channels the statistical methods also flag some artifact-free segments (`:p2p` a few, `:kurt`, `:tkeo` and `:var` many more); increase `z` or `nbad` to make the detection stricter. `:amp` (absolute threshold) needs a signal without DC offsets (e.g. high-pass filtered).
 
 # Returns
 
@@ -636,6 +693,7 @@ function segment_reject(
     z::Real = 3.5,
     ransac_r::Float64 = 0.6,
     amp_t::Real = 400.0,
+    imp_t::Real = 50.0,
     nbad::Int64 = 1,
 )::DataFrame
     # validate
@@ -645,7 +703,8 @@ function segment_reject(
                 "segment_reject() requires a continuous object; use epoch_reject().",
             ),
         )
-    ch, method = _reject_check(obj, ch, method, p, 0.5, z, ransac_r, 0.5, w)
+    ch, method = _reject_check(obj, ch, method, p, 0.5, z, ransac_r, 0.5, w, imp_t)
+    ch, method = _reject_drop_impedance(obj, ch, method, imp_t)
     ch_n = length(ch)
     nbad >= 1 || throw(ArgumentError("nbad must be ≥ 1."))
     nbad <= ch_n || throw(ArgumentError("nbad must be ≤ $ch_n (number of channels)."))
@@ -741,6 +800,7 @@ function segment_reject!(
     z::Real = 3.5,
     ransac_r::Float64 = 0.6,
     amp_t::Real = 400.0,
+    imp_t::Real = 50.0,
     nbad::Int64 = 1,
     ch_markers::Bool = false,
 )::Nothing
@@ -757,6 +817,7 @@ function segment_reject!(
         z = z,
         ransac_r = ransac_r,
         amp_t = amp_t,
+        imp_t = imp_t,
         nbad = nbad,
     )
     m = obj.markers
@@ -799,6 +860,7 @@ function segment_reject!(
             z,
             ransac_r,
             amp_t,
+            imp_t,
             nbad,
             ch_markers,
         ),

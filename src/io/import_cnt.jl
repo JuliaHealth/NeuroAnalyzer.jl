@@ -5,7 +5,7 @@ export import_cnt
 
 Load a Neuroscan continuous signal (CNT) file and return a `NeuroAnalyzer.NEURO` object.
 
-CNT files store a fixed 900-byte global header, a per-channel header block (75 bytes × number of channels), multiplexed signal data, and an event table. Three event-table variants are supported (TEEG types 1, 2, and 3).
+CNT files store a fixed 900-byte global header, a per-channel header block (75 bytes × number of channels), multiplexed signal data, and an event table. Three event-table variants are supported (TEEG types 1, 2, and 3). Impedances of the electrodes are stored in `obj.header.recording[:impedance]` (kΩ); if all of them are 0 in the file, they are unknown (`NaN`).
 
 # Arguments
 
@@ -413,7 +413,7 @@ function import_cnt(
             patient, recording_date, recording_time, ch_n, sampling_rate,
             clabels, cbaseline, csenstivity, ccalib, cx_coord, cy_coord,
             begdata, eventtablepos, prevfile, data_format, data,
-            nevents, evt_stimtype, evt_offset, evt_type, evt_code,
+            nevents, evt_stimtype, evt_offset, evt_type, evt_code, cimpedance,
         )
     end
     # file closed here in all cases, including exceptions
@@ -423,7 +423,7 @@ function import_cnt(
         patient, recording_date, recording_time, ch_n, sampling_rate,
         clabels, cbaseline, csenstivity, ccalib, cx_coord, cy_coord,
         begdata, eventtablepos, prevfile, data_format, data,
-        nevents, evt_stimtype, evt_offset, evt_type, evt_code,
+        nevents, evt_stimtype, evt_offset, evt_type, evt_code, cimpedance,
     ) = imported_object
     # reuse binding
 
@@ -497,6 +497,8 @@ function import_cnt(
         line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = ones(ch_n),
+        # kΩ; all zeros: not measured
+        impedance = all(iszero, cimpedance) ? fill(NaN, ch_n) : Float64.(cimpedance),
         bad_channels = zeros(Bool, ch_n),
     )
     hdr = _create_header(; subject = s, recording = r)

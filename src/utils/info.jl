@@ -498,14 +498,18 @@ function info(obj::NeuroAnalyzer.NEURO; df::Bool = false)::Union{Nothing, DataFr
     rec = obj.header.recording
     # NIRS optical channels (the first channels, described by optode pairs): wavelength column
     n_opt = _nirs_n_opt(rec)
+    # impedance column: if any impedance is known
+    imp = _ch_impedance(obj)
+    has_imp = any(!isnan, imp)
     println(
         rpad(" ch", 8) * rpad("label", 16) * rpad("type", 12) *
-        rpad("unit", 8) * rpad("bad", 8) * (n_opt > 0 ? rpad("wavelength", 12) : ""),
+        rpad("unit", 8) * rpad("bad", 8) * (n_opt > 0 ? rpad("wavelength", 12) : "") *
+        (has_imp ? "impedance [kΩ]" : ""),
     )
     println(
         " " * repeat("-", 6) * " " * repeat("-", 15) * " " *
         repeat("-", 11) * " " * repeat("-", 7) * " " * repeat("-", 7) *
-        (n_opt > 0 ? " " * repeat("-", 12) : ""),
+        (n_opt > 0 ? " " * repeat("-", 11) : "") * (has_imp ? " " * repeat("-", 14) : ""),
     )
     for idx in eachindex(rec[:label])
         wl =
@@ -517,7 +521,8 @@ function info(obj::NeuroAnalyzer.NEURO; df::Bool = false)::Union{Nothing, DataFr
             rpad(uppercase(rec[:channel_type][idx]), 12) *
             rpad(rec[:unit][idx], 8) *
             rpad(string(rec[:bad_channel][idx]), 8) *
-            wl,
+            (n_opt > 0 && has_imp ? rpad(wl, 12) : wl) *
+            (isnan(imp[idx]) ? "" : string(round(imp[idx]; digits = 1))),
         )
     end
 
@@ -562,6 +567,9 @@ function channel_info(
     # NIRS optical channels: wavelength (wavelength_index points into the wavelengths vector)
     ch <= _nirs_n_opt(rec) && rec[:wavelength_index][ch] > 0 &&
         (chi *= " wavelength: $(rec[:wavelengths][rec[:wavelength_index][ch]]) nm")
+    # impedance of the electrode, if known
+    imp = _ch_impedance(obj)[ch]
+    isnan(imp) || (chi *= " impedance: $(round(imp; digits = 1)) kΩ")
 
     if pr
         println(chi)

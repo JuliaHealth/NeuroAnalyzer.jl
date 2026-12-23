@@ -256,6 +256,7 @@ function create_data!(
     if dt in _EEG_LIKE_DATA
         rec[:transducers] = fill("", ch_n)
         rec[:gain] = ones(ch_n)
+        rec[:impedance] = fill(NaN, ch_n)
     elseif dt in _MEG_LIKE_DATA
         rec[:coil_type] = fill("", ch_n)
         rec[:ssp_channels] = zeros(Bool, ch_n)

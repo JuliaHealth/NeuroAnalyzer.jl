@@ -18,6 +18,7 @@ Electrodes table:
 - channel labels: the `label` column (otherwise `ch_1`, `ch_2`, …)
 - channel types: from the electrode group of each channel (its name, description and location: e.g. depth electrode, shank → sEEG; grid, strip → ECoG; intracranial → iEEG; scalp, EEG → EEG; EOG, ECG, EMG), labels of EOG, ECG and EMG channels take precedence, labels of reference channels (e.g. A1, A2) for scalp electrodes only (in depth electrodes they are contacts of shaft A) (`detect_type`); the data type is ECoG, sEEG, iEEG (both or unspecified intracranial channels) or EEG
 - channel locations: the `x`, `y`, `z` columns (channels without finite coordinates have no location); the NWB schema defines the axes as +x posterior, +y inferior, +z right, but human recordings usually store RAS coordinates (e.g. MNI): see `locs_axes`; the unit is not defined by NWB (`locs_coord()` guesses it)
+- impedances of the electrodes: the `imp` column (Ω), in kΩ in `obj.header.recording[:impedance]`
 - bad channels: a Bool column `bad` (or `good`)
 - filters: the `filtering` column (or the filtering of the series; band ranges such as `0.1-100 Hz` or `0.5 to 1000 Hz` are read as high-pass and low-pass frequencies); reference: the `reference` column (if all channels have the same reference)
 
@@ -141,6 +142,7 @@ function import_nwb(
         el.filtering,
     )
     reference = isnothing(el) ? "" : el.reference
+    impedance = isnothing(el) ? fill(NaN, ch_n) : el.impedance
 
     m = r.meta
     sub = _create_subject(;
@@ -165,6 +167,7 @@ function import_nwb(
         line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = ones(ch_n),
+        impedance = impedance,
         bad_channels = bad,
     )
     hdr = _create_header(;
@@ -341,7 +344,7 @@ Channel metadata of a series from the rows `rows` of its electrodes table (see `
 
 # Returns
 
-Named tuple: `labels` (`nothing`: no `label` column), `types`, `bad`, `filtering` (`nothing`: no `filtering` column), `reference` (`""`: none or several), `locs` (channel locations of the channels with finite coordinates)
+Named tuple: `labels` (`nothing`: no `label` column), `types`, `bad`, `filtering` (`nothing`: no `filtering` column), `reference` (`""`: none or several), `impedance` (kΩ; `NaN`: unknown), `locs` (channel locations of the channels with finite coordinates)
 """
 function _nwb_electrodes(
     f::HDF5.File,
@@ -389,6 +392,11 @@ function _nwb_electrodes(
         "reference" in cols && length(unique(e.reference)) == 1 ?
         string(e.reference[1]) : ""
 
+    # impedance of the electrodes (Ω in the file)
+    impedance =
+        "imp" in cols ?
+        [v isa Real && isfinite(v) && v > 0 ? v / 1000 : NaN for v in e.imp] : fill(NaN, n)
+
     # channel locations: finite x, y, z
     locs = _initialize_locs()
     if all(c -> c in cols, ("x", "y", "z"))
@@ -412,7 +420,7 @@ function _nwb_electrodes(
         end
     end
     return (labels = labels, types = types, bad = bad, filtering = filtering,
-        reference = reference, locs = locs)
+        reference = reference, impedance = Vector{Float64}(impedance), locs = locs)
 end
 
 # channel type from the label and the electrode group (name, description, location): labels

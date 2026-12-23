@@ -595,6 +595,72 @@ delete_optode!(n; opt = 1)
 @test nrow(n.locs) == 35
 @test size(n) == (70, 500, 1)
 
+@info "Test: electrode impedances of the header"
+imp_h(o) = o.header.recording[:impedance]
+e_z = keep_epoch(epoch(import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf")); ep_len = 10); ep = 1:3)
+@test length(imp_h(e_z)) == nchannels(e_z) && all(isnan, imp_h(e_z))
+# impedance = number of the channel, to follow the channels
+e_z.header.recording[:impedance] = collect(1.0:nchannels(e_z))
+z_of(o, l) = imp_h(o)[findfirst(==(l), labels(o))]
+z0 = Dict(zip(labels(e_z), imp_h(e_z)))
+follows(o) = length(imp_h(o)) == nchannels(o) && all(l -> z_of(o, l) == z0[l], labels(o))
+@test follows(delete_channel(e_z; ch = ["Fp2", "O1"]))
+@test follows(keep_channel(e_z; ch = ["Cz", "O2", "ECG"]))
+o_z = reorder_channels(e_z; order = reverse(labels(e_z)))
+@test labels(o_z) == reverse(labels(e_z)) && follows(o_z)
+@test z_of(rename_channel(e_z; ch = "Cz", name = "Q1"), "Q1") == z0["Cz"]
+# added channel: unknown
+a_z = append_channel(
+    e_z; data = zeros(1, epoch_len(e_z), nepochs(e_z)), label = "new", type = "eeg", unit = "μV")
+@test isnan(z_of(a_z, "new")) && z_of(a_z, "ECG") == z0["ECG"]
+@test length(imp_h(a_z)) == nchannels(a_z)
+# channels of another object
+@test follows(append_channel(keep_channel(e_z; ch = ["Cz", "Fp1"]), keep_channel(e_z; ch = ["O2", "O1"])))
+# an object without this field (saved by an older version)
+old_z = keep_channel(e_z; ch = ["O2", "O1"])
+delete!(old_z.header.recording, :impedance)
+o_z = append_channel(keep_channel(e_z; ch = ["Cz", "Fp1"]), old_z)
+@test isequal(imp_h(o_z)[3:4], [NaN, NaN]) && z_of(o_z, "Cz") == z0["Cz"]
+@test !haskey(delete_channel(old_z; ch = "O1").header.recording, :impedance)
+@test_throws ArgumentError channel_reject(old_z; ch = "all", method = :imp)
+# joined recordings: the highest known impedance
+j_z = deepcopy(e_z)
+j_z.header.recording[:impedance][1:3] = [NaN, 1, 100]
+j2_z = deepcopy(e_z)
+j2_z.header.recording[:impedance][4] = NaN
+NeuroAnalyzer._merge_headers!(j_z, j2_z)
+@test imp_h(j_z)[1:5] == [1, 2, 100, 4, 5]
+# new objects
+n_z = create_object(; data_type = "eeg")
+create_data!(n_z; data = rand(2, 100, 1), fs = 10, type = "eeg")
+@test isequal(imp_h(n_z), [NaN, NaN])
+# saved and loaded
+f_z = joinpath(mktempdir(), "impedance.hdf")
+save_neuro(e_z; file_name = f_z)
+@test imp_h(load_neuro(f_z)) == imp_h(e_z)
+@test follows(load_neuro(f_z; ch = ["O2", "Cz"]))
+# printed
+@test occursin("impedance: 1.0 kΩ", channel_info(e_z; ch = labels(e_z)[1], pr = false))
+@test !occursin("impedance", channel_info(a_z; ch = "new", pr = false))
+# montage: the higher impedance of the pair; other channels are kept
+m_z = reference_custom(e_z; ref_list = ["Fp1-F3", "Cz"], ref_name = "test")
+@test z_of(m_z, "Fp1-F3") == max(z0["Fp1"], z0["F3"]) && z_of(m_z, "Cz") == z0["Cz"]
+@test z_of(m_z, "ECG") == z0["ECG"] && length(imp_h(m_z)) == nchannels(m_z)
+e_z.header.recording[:impedance][findfirst(==("F3"), labels(e_z))] = NaN
+@test isnan(z_of(reference_custom(e_z; ref_list = ["Fp1-F3"], ref_name = "test"), "Fp1-F3"))
+# EEG channels of a NIRS object: OD and concentration channels are inserted before them
+n_eeg_z = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
+_add_z!(o) = append_channel!(
+    o; data = zeros(1, epoch_len(o), nepochs(o)), label = "Cz", type = "eeg", unit = "μV")
+_add_z!(n_eeg_z)
+n_eeg_z.header.recording[:impedance][end] = 7
+n_eeg_z.header.recording[:gain][end] = 2
+intensity2od!(n_eeg_z)
+od2conc!(n_eeg_z)
+@test length(imp_h(n_eeg_z)) == nchannels(n_eeg_z) && z_of(n_eeg_z, "Cz") == 7
+@test n_eeg_z.header.recording[:gain][findfirst(==("Cz"), labels(n_eeg_z))] == 2
+@test count(!isnan, imp_h(n_eeg_z)) == 1
+
 @info "Test: delete_channel() / keep_channel() / delete_pair() (NIRS)"
 n2 = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
 intensity2od!(n2)
@@ -728,6 +794,41 @@ epoch_reject!(e_bm; ch = "eeg", method = :flat, bad_markers = false)
 @test_throws ArgumentError epoch_reject(e_bad; ch = "eeg", nbad = 20)
 @test_throws ArgumentError epoch_reject(e_bad; ch = "eeg", method = :var, w = 1)
 @test_throws ArgumentError channel_reject(e_bad; ch = "eeg", method = :var, z = 0)
+
+@info "Test: channel_reject() / epoch_reject() (impedance)"
+# unknown impedances
+@test_throws ArgumentError channel_reject(e_rej; ch = "eeg", method = :imp)
+e_imp = deepcopy(e_bad)
+r_imp = e_imp.header.recording
+r_imp[:impedance] = fill(5.0, nchannels(e_imp))
+r_imp[:impedance][ix_("F3")] = 80
+r_imp[:impedance][ix_("P3")] = 50
+r_imp[:impedance][ix_("O1")] = NaN
+@test findall(channel_reject(e_imp; ch = "eeg", method = :imp)) == [ix_("F3")]
+@test findall(channel_reject(e_imp; ch = "eeg", method = :imp, imp_t = 10)) ==
+      sort([ix_("F3"), ix_("P3")])
+@test findall(channel_reject(e_imp; ch = "eeg", method = [:amp, :imp], amp_t = 150, tc = 0.01)) ==
+      sort([ix_("F3"), ix_("O1")])
+@test channel_reject(e_imp; ch = "F3", method = :imp) == [true]
+@test_throws ArgumentError channel_reject(e_imp; ch = "O1", method = :imp)
+@test_throws ArgumentError channel_reject(e_imp; ch = "eeg", method = :imp, imp_t = 0)
+channel_reject!(e_imp; ch = "eeg", method = :imp)
+@test findall(e_imp.header.recording[:bad_channel]) == [ix_("F3")]
+@test occursin("imp_t=50.0", e_imp.history[end])
+# the channels with high impedance are left out of the detection of bad epochs
+# (epoch 2: flat C3, epoch 3: flat Cz)
+imp_ep = deepcopy(e_bad)
+imp_ep.header.recording[:impedance] = copy(r_imp[:impedance])
+imp_ep.data[ix_("F3"), :, :] .= 0.0
+imp_ep.data[ix_("Cz"), :, 3] .= 0.0
+@test epoch_reject(imp_ep; ch = "eeg", method = :flat) == 1:nepochs(imp_ep)
+@test epoch_reject(imp_ep; ch = "eeg", method = [:flat, :imp]) == [2, 3]
+@test epoch_reject(imp_ep; ch = "eeg", method = [:flat, :imp], imp_t = 100) == 1:nepochs(imp_ep)
+@test_throws ArgumentError epoch_reject(imp_ep; ch = "eeg", method = :imp)
+@test_throws ArgumentError epoch_reject(imp_ep; ch = "F3", method = [:flat, :imp])
+@test_throws ArgumentError epoch_reject(e_rej; ch = "eeg", method = [:flat, :imp])
+epoch_reject!(imp_ep; ch = "eeg", method = [:flat, :imp])
+@test findall(imp_ep.epochs.reject) == [2, 3]
 
 @info "Test: segment_reject() / segment_reject!()"
 # continuous synthetic recording (as above) with injected faults

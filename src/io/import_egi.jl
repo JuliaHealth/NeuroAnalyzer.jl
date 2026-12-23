@@ -10,6 +10,7 @@ Load an EGI (Magstim EGI, Net Station) recording and return a `NeuroAnalyzer.NEU
 **MFF** (`.mff`: a folder with binary signals and XML files):
 
 - signals: EEG (`E1`, `E2`, … or the names of the sensor layout, and the vertex reference `VREF`) and, if recorded, physiological (PNS) channels (ECG, EMG, EOG, other: type `other`); the gain calibration of the file (`GCAL`) is applied; values in μV (PNS channels: units of the file)
+- impedances of the electrodes (kΩ), if they were measured (`ICAL`): `obj.header.recording[:impedance]`
 - channel locations: `coordinates.xml` (cm; x towards the right ear, y towards the nose, z up)
 - events (all `Events_*.xml` tracks): markers of type `stim`, the event code is the value of the marker; labels, descriptions and keys of the events (e.g. of E-Prime: `cel#`, `obs#`) are extra marker columns (columns without values are skipped, labels equal to the codes as well)
 - pauses: the signal is not stored during pauses of the recording. The parts are concatenated and the joins are marked with `boundary` markers (value `PAUSE`); event times are shifted by the preceding pauses, events during a pause are placed at the join. The pauses are listed in the header notes
@@ -115,6 +116,7 @@ function _egi_object(;
     ch_type::Vector{String},
     units::Vector{String},
     gain::Vector{Float64},
+    impedance::Vector{Float64} = fill(NaN, length(clabels)),
     bad_channels::Vector{Bool},
     reference::String,
     markers::DataFrame,
@@ -145,6 +147,7 @@ function _egi_object(;
         line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = gain,
+        impedance = impedance,
         bad_channels = bad_channels,
     )
     obj = NeuroAnalyzer.NEURO(
@@ -186,7 +189,8 @@ function _import_mff(
     # signals: EEG and (optional) PNS
     eeg_i, pns_i = _mff_signals(dir)
     data, blocks, fs = _mff_read_signal(joinpath(dir, "signal$eeg_i.bin"))
-    gain = _mff_gain(dir, eeg_i, size(data, 1))
+    gain = _mff_calibration(dir, eeg_i, size(data, 1), "GCAL", 1.0)
+    impedance = _mff_calibration(dir, eeg_i, size(data, 1), "ICAL", NaN)
     clabels = _mff_labels(dir, size(data, 1))
     n_eeg = length(clabels)
     ch_type = fill("eeg", n_eeg)
@@ -197,7 +201,8 @@ function _import_mff(
             p = _mff_pns(dir, p_data)
             p_n = length(p.labels)
             data = vcat(data, p_data[1:p_n, :])
-            append!(gain, _mff_gain(dir, pns_i, p_n))
+            append!(gain, _mff_calibration(dir, pns_i, p_n, "GCAL", 1.0))
+            append!(impedance, fill(NaN, p_n))
             append!(clabels, p.labels)
             append!(ch_type, p.types)
             append!(units, p.units)
@@ -343,6 +348,7 @@ function _import_mff(
         ch_type = ch_type,
         units = units,
         gain = gain,
+        impedance = impedance,
         bad_channels = bad,
         reference = ref,
         markers = markers,
@@ -486,11 +492,18 @@ function _mff_read_signal(file_name::String)::Tuple{Matrix{Float64}, Vector{Int6
     end
 end
 
-# gain calibration of the channels of signal<i>.bin (1.0 if not stored)
-function _mff_gain(dir::String, i::Int64, ch_n::Int64)::Vector{Float64}
-    g = ones(ch_n)
+# calibration of the channels of signal<i>.bin: gain (`type`: GCAL) or impedance of the
+# electrodes in kΩ (ICAL); `default`: values not stored
+function _mff_calibration(
+    dir::String,
+    i::Int64,
+    ch_n::Int64,
+    type::String,
+    default::Float64,
+)::Vector{Float64}
+    g = fill(default, ch_n)
     for c in _xml_find(_xml_root(joinpath(dir, "info$i.xml")), "calibration")
-        _xml_text(c, "type") == "GCAL" || continue
+        _xml_text(c, "type") == type || continue
         for ch in _xml_find(c, "ch")
             k = tryparse(Int64, something(_xml_attr(ch, "n"), ""))
             v = tryparse(Float64, strip(EzXML.nodecontent(ch)))

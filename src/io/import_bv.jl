@@ -6,7 +6,7 @@ Load a BrainVision BV/BVCDF recording and return a `NeuroAnalyzer.NEURO` object.
 
 At minimum two files are required: a `.vhdr` (or `.ahdr`) header file and the corresponding `.eeg` signal file. Event markers are loaded automatically from the `.vmrk` file when present, or from a BIDS-style `_events.tsv` sidecar.
 
-Channel locations are read from the `[Coordinates]` section of the header when available. A BIDS JSON sidecar (`.json`) is parsed for the task (header notes).
+Channel locations are read from the `[Coordinates]` section of the header when available, impedances of the electrodes from the impedance table of BrainVision Recorder (`[Comment]` section; `obj.header.recording[:impedance]`, in kΩ). A BIDS JSON sidecar (`.json`) is parsed for the task (header notes).
 
 # Arguments
 
@@ -166,6 +166,9 @@ function import_bv(
         # unit field is optional; BrainVision default is μV
         units[idx] = length(fields) >= 4 && fields[4] != "" ? fields[4] : "μV"
     end
+
+    # impedances of the electrodes (the labels as in [ChannelInfos])
+    impedance = _bv_impedance(vhdr_raw, clabels)
 
     # ------------------------------------------------------------------ #
     # apply channel-list sidecar (channels.tsv) when present             #
@@ -422,6 +425,7 @@ function import_bv(
         line_frequency = line_frequency,
         sampling_rate = sampling_rate,
         gain = gain,
+        impedance = impedance,
         bad_channels = zeros(Bool, ch_n),
     )
     hdr = _create_header(;
@@ -514,3 +518,43 @@ end
 # BrainVision text: a comma in a label or description is written as "\\1" (backslash and 1);
 # some files contain the control character U+0001 instead
 _bv_unescape(s::AbstractString)::String = replace(string(s), "\\1" => ",", "\x01" => ",")
+
+"""
+    _bv_impedance(vhdr, clabels)
+
+Impedances (kΩ) of the electrodes of the channels `clabels` from the impedance table that BrainVision Recorder writes in the `[Comment]` section of the header, e.g.
+
+```
+Impedance [kOhm] at 11:55:00 :
+Fp1:          5
+ECG+:        23
+ECG-:        36
+Ref:          9
+```
+
+Bipolar channels (`ECG+` and `ECG-`): the higher impedance of both electrodes. Entries that are not numbers (`???`, `Out of Range!`) are unknown. If the header contains several tables, the last one is used.
+
+# Returns
+
+- `Vector{Float64}`: impedance of each channel, `NaN`: unknown
+"""
+function _bv_impedance(vhdr::Vector{String}, clabels::Vector{String})::Vector{Float64}
+    out = fill(NaN, length(clabels))
+    h = findlast(l -> occursin(r"^\s*impedance\s*\[\s*[kM]?ohm\s*\]"i, l), vhdr)
+    isnothing(h) && return out
+    u = match(r"\[\s*([kM]?)ohm"i, vhdr[h])[1]
+    scale = isempty(u) ? 1e-3 : u == "M" ? 1e3 : 1.0
+    # labels without spaces, as in the parsed header
+    tab = Dict{String, Float64}()
+    for l in vhdr[(h + 1):end]
+        m = match(r"^(.+?):\s+(\S.*?)\s*$", l)
+        isnothing(m) && break
+        v = tryparse(Float64, replace(m[2], "," => "."))
+        tab[replace(m[1], " " => "")] = isnothing(v) || v < 0 ? NaN : v * scale
+    end
+    for (i, l) in enumerate(replace.(clabels, " " => ""))
+        out[i] =
+            haskey(tab, l) ? tab[l] : max(get(tab, l * "+", NaN), get(tab, l * "-", NaN))
+    end
+    return out
+end
