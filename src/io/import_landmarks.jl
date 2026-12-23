@@ -22,6 +22,7 @@ Supported files:
 - ASA electrodes (`.elc`, e.g. FieldTrip/MNE-Python `standard_1005.elc`): positions labelled `Nz`, `LPA`, `RPA`, `Iz`; coordinates of the file, `:unknown` (the FieldTrip templates are in MNI space: use `frame = :mni`)
 - EEGLAB datasets (`.set`): fiducials among the channels without data (`EEG.chaninfo.nodatchans`, type `FID`), identified by their labels (`Nz`/`FidNz`/`Nasion`, `LPA`/`FidT9`, `RPA`/`FidT10`) or, for three unlabelled fiducials, by their positions (the most anterior: nasion; left: LPA; right: RPA); EEGLAB coordinates (x towards the nose, y to the left) rotated to the NeuroAnalyzer orientation (x to the right, y towards the nose); the unit is not stored in the file and is guessed from the size of the head (m, cm or mm); `:unknown`
 - EGI sensor coordinates (`coordinates.xml` of an `.mff` recording): nasion, left and right periauricular points (cm in the file), in the coordinates of the electrodes (`import_locs_egi()`, `import_egi()`); `:unknown`
+- Curry recordings (`.dat`, `.cdt` or any other file of the recording, see `import_curry()`): nasion, left and right ear, in the coordinates of the electrodes; `:head` if the landmarks define the coordinates (ears on the x axis, nasion on the y axis), otherwise `:unknown`
 
 # Arguments
 
@@ -42,7 +43,12 @@ function import_landmarks(
         throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
     ext = lowercase(splitext(file_name)[2])
 
-    lbl, pos, f, ftype = if ext in (".fif", ".fiff")
+    curry = _curry_files(file_name)
+    lbl, pos, f, ftype = if !isnothing(curry)
+        d = _curry_dig(curry.lab)
+        k = d.kind .== "cardinal"
+        _landmarks_sort(d.label[k], d.pos[k])..., d.frame, "Curry"
+    elseif ext in (".fif", ".fiff")
         _landmarks_fiff(file_name)..., "FIFF"
     elseif ext == ".mat"
         _landmarks_bst(file_name)..., "Brainstorm MRI"
@@ -53,7 +59,7 @@ function import_landmarks(
     elseif ext == ".xml"
         _landmarks_egi(file_name)..., "EGI coordinates"
     else
-        throw(ArgumentError("$file_name: unsupported landmark file (.fif, .mat, .elc, .set or .xml)."))
+        throw(ArgumentError("$file_name: unsupported landmark file (.fif, .mat, .elc, .set, .xml or a Curry recording)."))
     end
     isempty(lbl) && throw(ArgumentError("$file_name contains no anatomical landmarks."))
     isnothing(frame) || (f = frame)

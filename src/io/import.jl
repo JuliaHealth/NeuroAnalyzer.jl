@@ -8,7 +8,7 @@ export detect_format
 # all formats import_recording() can dispatch to
 const _FORMATS = (
     :edf, :bdf, :gdf, :bv, :csv, :csv_gz, :set, :npy, :xdf, :nwb, :ncs,
-    :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi,
+    :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi, :curry,
 )
 
 # extension → format
@@ -36,6 +36,7 @@ const _EXT_FORMAT = Dict{String, Symbol}(
     ".avr"   => :besa,
     ".mul"   => :besa,
     ".raw"   => :egi,
+    ".cdt"   => :curry,
 )
 
 # formats whose leading bytes identify them unambiguously: content wins over extension
@@ -196,6 +197,7 @@ Determine file format using content signature first and extension second.
 
 - unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF, NIRx, DigiTrack `.eef`, BESA, EGI simple binary): content wins; warns if extension disagrees
 - a folder containing a DigiTrack `.eef` file: `:dtee`; an EGI MFF folder (`info.xml`, `signal1.bin`): `:egi`
+- a file of a Curry recording (`.cdt`, `.dat`, `.dap`, `.rs3`, `.cdt.dpa`, …) with its parameter file: `:curry`
 - HDF5: NWB/SNIRF identified by content when possible, otherwise by extension
 - MATLAB / gzip / text containers: extension picks the format, but must be compatible with the container
 - no conclusive signature: falls back to extension (with a warning if the format should have been recognizable)
@@ -216,6 +218,8 @@ function detect_format(file_name::String)::Symbol
         any(f -> lowercase(splitext(f)[2]) == ".eef", readdir(file_name)) && return :dtee
         throw(ArgumentError("Cannot determine the format of folder $file_name."))
     end
+    # Curry: the signal has no signature, but it has a parameter file
+    isnothing(_curry_files(file_name)) || return :curry
     sig = _sniff_format(file_name)
     sig === :empty && throw(ArgumentError("File $file_name is empty."))
     ext_fmt = _ext_format(file_name)
@@ -289,6 +293,8 @@ Supported formats:
 | BESA ASCII data                | `.avr`, `.mul`    | `:besa`     | yes                           |
 | EGI MFF                        | `.mff` folder     | `:egi`      | yes                           |
 | EGI simple binary              | `.raw`            | `:egi`      | yes                           |
+| Compumedics Curry 7            | `.dat`, `.dap`    | `:curry`    | parameter file (`.dap`)       |
+| Compumedics Curry 8/9          | `.cdt`            | `:curry`    | parameter file (`.cdt.dpa`)   |
 
 A DigiTrack exam may be given as its `.eef` header file or as the folder containing it (e.g. an exported `.dtEE` folder).
 
@@ -397,6 +403,8 @@ function import_recording(
         return import_besa(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :egi &&
         return import_egi(file_name; clean_labels = clean_labels, line_frequency = line_frequency)
+    fmt === :curry &&
+        return import_curry(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
 
     # unreachable: every member of _FORMATS is handled above
     return throw(ErrorException("Internal error: unhandled format :$fmt."))

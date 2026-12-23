@@ -98,63 +98,6 @@ ev2 = CSV.read(replace(f2, "_ieeg.vhdr" => "_events.tsv"), DataFrame; missingstr
 @test_throws ArgumentError import_bids(joinpath(d1, "dataset_description.json"))
 @test_throws ArgumentError import_bids(joinpath(d1, "none_eeg.set"))
 
-@info "Test: import_bids() (NIRS, optodes.tsv)"
-# BIDS-NIRS dataset from the SNIRF test file
-nd = mktempdir()
-write(
-    joinpath(nd, "dataset_description.json"),
-    "{\"Name\": \"nirs\", \"BIDSVersion\": \"1.10.0\"}",
-)
-mkpath(joinpath(nd, "sub-01", "nirs"))
-fn = joinpath(nd, "sub-01", "nirs", "sub-01_task-x_nirs.snirf")
-cp(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"), fn)
-n0 = import_recording(fn)
-src = n0.header.recording[:src_labels]
-det = n0.header.recording[:det_labels]
-ol = n0.header.recording[:optode_labels]
-no = length(ol)
-function write_optodes(names, x, y, z; template = false)
-    open(joinpath(nd, "sub-01", "nirs", "sub-01_task-x_optodes.tsv"), "w") do io
-        println(
-            io,
-            template ? "name\ttype\tx\ty\tz\ttemplate_x\ttemplate_y\ttemplate_z" :
-            "name\ttype\tx\ty\tz",
-        )
-        for i in eachindex(names)
-            t = i <= length(src) ? "source" : "detector"
-            println(
-                io,
-                template ? "$(names[i])\t$t\tn/a\tn/a\tn/a\t$(x[i])\t$(y[i])\t$(z[i])" :
-                "$(names[i])\t$t\t$(x[i])\t$(y[i])\t$(z[i])",
-            )
-        end
-    end
-end
-write_coordsystem(sys) =
-    write(joinpath(nd, "sub-01", "nirs", "sub-01_task-x_coordsystem.json"),
-        "{\"NIRSCoordinateSystem\": \"$sys\", \"NIRSCoordinateUnits\": \"cm\"}")
-x, y, z = collect(1.0:no), collect(101.0:(100 + no)), fill(5.0, no)
-# names of the recording, RAS system
-write_optodes(ol, x, y, z)
-write_coordsystem("CapTrak")
-@test bids_files(nd).modality == ["nirs"]
-n1 = import_bids(fn)
-@test n1.locs.label == ol && n1.locs.loc_x == x && n1.locs.loc_y == y && n1.locs.loc_z == z
-@test n1.header.recording[:length_unit] == "cm"
-@test locs_coord(n1) == (system = "CapTrak", unit = "cm", guessed = false)
-# ALS system (x: nose, y: left): rotated
-write_coordsystem("EEGLAB")
-n2 = import_bids(fn)
-@test n2.locs.loc_x == -y && n2.locs.loc_y == x
-# other names: matched by the order of the sources and detectors; template positions
-write_optodes(vcat("S" .* string.(1:length(src)), "D" .* string.(1:length(det))), x, y, z;
-    template = true)
-write_coordsystem("CapTrak")
-n3 = import_bids(fn)
-@test n3.locs.label == ol && n3.locs.loc_x == x && n3.locs.loc_z == z
-# not applied
-@test import_bids(fn; optodes = false).locs == n0.locs
-
 @info "Test: import_bids() (NIRS, fnirs_tapping)"
 d3 = joinpath(bids_root, "fnirs_tapping")
 bf3 = bids_files(d3)
@@ -177,6 +120,36 @@ ev3 = CSV.read(joinpath(d3, "sub-01", "nirs", "sub-01_task-tapping_events.tsv"),
 @test Set(o3.markers.value) ⊇ Set(["Control", "Tapping/Left", "Tapping/Right"])
 st3 = study_bids(d3; out_dir = mktempdir(), group = :sex, covariates = [:age])
 @test st3.design.group == ["M", "F"] && st3.design.age == [34, 32]
+
+@info "Test: import_bids() (NIRS, optodes.tsv)"
+# edited copy of subject 01 of fnirs_tapping
+nd = mktempdir()
+cp(joinpath(d3, "dataset_description.json"), joinpath(nd, "dataset_description.json"))
+cp(joinpath(d3, "sub-01"), joinpath(nd, "sub-01"))
+chmod(nd, 0o755; recursive = true)
+@test bids_files(nd).modality == ["nirs"]
+fn = joinpath(nd, "sub-01", "nirs", "sub-01_task-tapping_nirs.snirf")
+f_ot = joinpath(nd, "sub-01", "nirs", "sub-01_optodes.tsv")
+f_cs = joinpath(nd, "sub-01", "nirs", "sub-01_coordsystem.json")
+# optodes.tsv not applied
+@test import_bids(fn; optodes = false).locs == import_recording(fn).locs
+# other names: matched by the order of the sources and detectors; template positions
+CSV.write(
+    f_ot,
+    DataFrame(
+        :name => "opt" .* string.(1:nrow(ot3)), :type => ot3.type,
+        :x => "n/a", :y => "n/a", :z => "n/a",
+        :template_x => ot3.x, :template_y => ot3.y, :template_z => ot3.z,
+    );
+    delim = '\t',
+)
+n3 = import_bids(fn)
+@test n3.locs.label == o3.locs.label && n3.locs.loc_x == o3.locs.loc_x
+@test n3.locs.loc_y == o3.locs.loc_y && n3.locs.loc_z == o3.locs.loc_z
+# ALS system (x: nose, y: left): rotated
+write(f_cs, replace(read(f_cs, String), "\"CapTrak\"" => "\"EEGLAB\""))
+n2 = import_bids(fn)
+@test n2.locs.loc_x == -o3.locs.loc_y && n2.locs.loc_y == o3.locs.loc_x
 
 @info "Test: import_bids() (EEG, ds004504)"
 f4 = joinpath(d4, bf4.file[1])

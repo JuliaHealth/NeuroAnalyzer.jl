@@ -2,23 +2,33 @@ export import_hpi
 export hpi_dev_head
 
 """
-    import_hpi(file_name)
+    import_hpi(file_name; <keyword arguments>)
 
-Load the head position indicator (HPI) coils of a MEG recording (FIFF, Neuromag/MEGIN): the positions of the coils digitized on the head (head frame) and fitted from the MEG signals at the start of the recording (device frame), as used by the acquisition software to compute the device → head transform (`hpi_dev_head()`; stored transform: `import_trans(file_name; from = :device, to = :head)`).
+Load the head position indicator (HPI) coils of a MEG recording (FIFF, Neuromag/MEGIN; Curry, Compumedics): the positions of the coils digitized on the head (head frame) and fitted from the MEG signals at the start of the recording (device frame), as used by the acquisition software to compute the device → head transform (`hpi_dev_head()`; stored transform of FIFF files: `import_trans(file_name; from = :device, to = :head)`).
+
+Curry recordings (see `import_curry()`) store any number of measurements in the `.hpi` file; the sample of the chosen one is stored in the metadata of the DataFrame (`"sample"`: sample of the original acquisition, which may differ from the samples of a processed file).
 
 # Arguments
 
-- `file_name::String`: name of the file to load (`.fif`)
+- `file_name::String`: name of the file to load (`.fif`, or any file of a Curry recording)
+- `measurement::Int64=1`: Curry: number of the measurement
 
 # Returns
 
-- `DataFrame`: one row per fitted coil: `:coil` (number of the fitted coil), `:label` (digitized point, `"hpi_<n>"`, see `import_dig()`), `:x`, `:y`, `:z` (digitized position, head frame, mm), `:dev_x`, `:dev_y`, `:dev_z` (fitted position, device frame, mm), `:goodness` (goodness of fit of the coil, 0-1), `:used` (coil used for the device → head transform)
+- `DataFrame`: one row per fitted coil: `:coil` (number of the fitted coil), `:label` (digitized point, `"hpi_<n>"`, see `import_dig()`), `:x`, `:y`, `:z` (digitized position, head frame, mm), `:dev_x`, `:dev_y`, `:dev_z` (fitted position, device frame, mm), `:goodness` (goodness of fit of the coil, 0-1), `:used` (coil used for the device → head transform); Curry: `:goodness` is `NaN` (not stored) and the additional column `:deviation` is the deviation of the fit, as in the file
 """
-function import_hpi(file_name::String)::DataFrame
+function import_hpi(file_name::String; measurement::Int64 = 1)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
+    curry = _curry_files(file_name)
+    if !isnothing(curry)
+        df = _curry_hpi_table(curry, measurement)
+        _info("Imported: $(DataFrames.nrow(df)) HPI coils ($(count(df.used)) used), sample: $(DataFrames.metadata(df, "sample"))")
+        return df
+    end
     lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif)."))
+        throw(ArgumentError("$file_name is not a FIFF file (.fif) or a Curry recording."))
+    measurement == 1 || throw(ArgumentError("FIFF files store one measurement of the HPI coils (measurement = 1)."))
 
     _, _, _, fo = _fiff_read_tags(file_name)
     # fitted coils (device frame) and their match with the digitized points
