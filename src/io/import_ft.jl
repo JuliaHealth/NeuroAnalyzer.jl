@@ -7,10 +7,19 @@ Load a FieldTrip MATLAB (`.mat`) file and return a `NeuroAnalyzer.NEURO` object 
 
 FieldTrip stores EEG, MEG, fNIRS data and event tables in separate `.mat` files. The `type` argument selects which data type to import. Markers are always stored separately in FieldTrip and must be imported with `type = :events`, then added with `add_markers()`.
 
+- continuous data (`ft_preprocessing()`; one trial): one continuous signal
+- trials of the same length (also `ft_timelockanalysis()` with `cfg.keeptrials = 'yes'`): epochs; the epoch time is the time of the trials (relative to the trigger). The first column of `trialinfo` is the condition of the epochs, its other columns are added to the epochs table (`trialinfo_2`, …); `sampleinfo` gives the onsets of the epochs in the original recording
+- trials of different lengths: joined into one continuous signal; the start of each trial is marked with a `boundary` marker (unless it directly follows the previous trial in the recording) and its time 0 with a `stim` marker (value: the first column of `trialinfo`)
+- averages (`ft_timelockanalysis()`, `ft_timelockgrandaverage()`): an object of data type `erp` (EEG) or `erf` (MEG) with the average as its only epoch; the number of averaged trials is stored in the header notes
+
+Channel types and units are taken from the file header (`hdr`). Files without it: types from the sensor structures (`elec`, `grad`) and the channel labels; the EEG signal is assumed to be in V if its amplitude is that of a signal in V, otherwise in μV; planar gradiometers in T/m, other MEG sensors in T. Sensor positions are matched by channel label.
+
 # Arguments
 
 - `file_name::String`: path to the `.mat` file
-- `type::Symbol`: data type to import; one of `:eeg`, `:meg`, `:nirs`, `:events`
+- `type::Symbol`: data type to import; one of `:eeg`, `:ecog`, `:seeg`, `:ieeg`, `:meg`, `:nirs`, `:events`
+- `variable::String=""`: name of the variable with the data; `""`: the only variable that contains FieldTrip data of this type
+- `item::Int64=1`: data structure to import if the variable is a cell array or a structure array of several of them (e.g. subjects or conditions)
 - `detect_type::Bool=false`: infer channel type from channel label
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
 - `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
@@ -23,6 +32,8 @@ FieldTrip stores EEG, MEG, fNIRS data and event tables in separate `.mat` files.
 function import_ft(
     file_name::String;
     type::Symbol,
+    variable::String = "",
+    item::Int64 = 1,
     detect_type::Bool = false,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
@@ -38,17 +49,7 @@ function import_ft(
     file_type = "FT"
     data_type = String(type)
 
-    dataset = matread(file_name)
-
-    length(keys(dataset)) == 1 ||
-        throw(
-            ArgumentError(
-                "Files with > 1 dataset are not supported; " *
-                "please send this file to adam.wysokinski@neuroanalyzer.org",
-            ),
-        )
-    _info("Reading object: $(string.(keys(dataset))[1])")
-    dataset = dataset[string.(keys(dataset))[1]]
+    dataset = _ft_dataset(matread(file_name), file_name, type, variable, item)
 
     # ------------------------------------------------------------------ #
     # events branch                                                       #
@@ -59,11 +60,12 @@ function import_ft(
                 throw(ArgumentError("Dataset does not contain '$f' field."))
         end
 
-        id = dataset["type"][:]
-        duration = dataset["duration"][:]
-        offset = dataset["offset"][:]
-        start = dataset["sample"][:]
-        value = dataset["value"][:]
+        # (one event: a structure, not a structure array)
+        id = _ft_vec(dataset["type"])
+        duration = _ft_vec(dataset["duration"])
+        offset = _ft_vec(dataset["offset"])
+        start = _ft_vec(dataset["sample"])
+        value = _ft_vec(dataset["value"])
 
         # replace empty MATLAB cells (0×0 matrices) with 0.0
         for idx in eachindex(duration)
@@ -97,49 +99,44 @@ function import_ft(
     # ------------------------------------------------------------------ #
     # signal branches (EEG / MEG / NIRS)                                 #
     # ------------------------------------------------------------------ #
-    "cfg" in keys(dataset) ||
-        throw(ArgumentError("Dataset does not contain 'cfg' field."))
-    "hdr" in keys(dataset) ||
-        throw(ArgumentError("Dataset does not contain 'hdr' field."))
-    "fsample" in keys(dataset) ||
-        throw(ArgumentError("Dataset does not contain 'fsample' field."))
-    "nChans" in keys(dataset["hdr"]) ||
-        throw(ArgumentError("Dataset header does not contain 'nChans' field."))
+    # the configuration and the header are optional
+    cfg = _ft_dict(dataset, "cfg")
+    hdr = _ft_dict(dataset, "hdr")
+    # original file header
+    hdr_orig = _ft_dict(hdr, "orig")
+    # sensors
+    sens = Dict(
+        k => haskey(dataset, k) ? _ft_dict(dataset, k) : _ft_dict(hdr, k) for
+        k in ("elec", "grad", "opto")
+    )
 
-    cfg = dataset["cfg"]
-    hdr = dataset["hdr"]
-    # original file header (optional)
-    hdr_orig =
-        "orig" in keys(hdr) && hdr["orig"] isa AbstractDict ? hdr["orig"] :
-        Dict{String, Any}()
-    ch_n = Int64(hdr["nChans"])
+    trials, trial_time, fsample, averaged, nave = _ft_trials(dataset, hdr)
+    ch_n = size(trials[1], 1)
 
     # ------------------------------------------------------------------ #
     # channel labels, types, units                                       #
     # ------------------------------------------------------------------ #
-    clabels = if length(hdr["label"][:]) > 0 && length(vec(hdr["label"])) == ch_n
-        string.(strip.(string.(hdr["label"])))[:]
-    else
-        ["ch_$idx" for idx = 1:ch_n]
+    # the header describes all channels of the recording, the data may contain some of them
+    hdr_labels = _ft_strings(get(hdr, "label", Any[]))
+    ft_labels = _ft_strings(get(dataset, "label", Any[]))
+    length(ft_labels) == ch_n || (ft_labels = hdr_labels)
+    length(ft_labels) == ch_n || (ft_labels = ["ch_$idx" for idx = 1:ch_n])
+    hdr_idx = indexin(ft_labels, hdr_labels)
+    clabels = copy(ft_labels)
+    # values of a header field for the channels of the data
+    function hdr_get(h, field, default)
+        v = _ft_vec(get(h, field, Any[]))
+        (isempty(v) || length(v) != length(hdr_labels)) && return fill(default, ch_n)
+        return [isnothing(k) ? default : v[k] for k in hdr_idx]
     end
-
-    ch_type, units = if detect_type
-        # FIX: original omitted the required second argument to _set_channel_types
-        ct = _set_channel_types(clabels, data_type)
-        u =
-            "chanunit" in keys(hdr) ?
-            replace.(strip.(string.(hdr["chanunit"][:])), "uV" => "μV") :
-            [_ch_units(ct[i]) for i = 1:ch_n]
-        ct, u
+    ch_type = string.(hdr_get(hdr, "chantype", ""))
+    units = replace.(strip.(string.(hdr_get(hdr, "chanunit", ""))), "uV" => "μV")
+    if detect_type
+        ch_type = _set_channel_types(clabels, data_type)
+        k = findall(isempty, units)
+        units[k] = _ch_units.(ch_type[k])
     else
-        ct =
-            "chantype" in keys(hdr) ?
-            string.(hdr["chantype"][:]) : repeat([data_type], ch_n)
-        u =
-            "chanunit" in keys(hdr) ?
-            replace.(string.(hdr["chanunit"][:]), "uV" => "μV") :
-            repeat(["μV"], ch_n)
-        ct, u
+        _ft_channel_types!(ch_type, units, ft_labels, trials, sens, data_type)
     end
 
     # normalize channel-type labels to NeuroAnalyzer conventions
@@ -151,34 +148,50 @@ function import_ft(
         "analog trigger" => "mrk",
         "digital trigger" => "mrk",
         "unknown" => "other",
+        # reference sensors of CTF and 4D/BTi systems, as in FIFF files
+        "refmag" => "meg_ref",
+        "refgrad" => "meg_ref",
     )
 
     # ------------------------------------------------------------------ #
     # signal data (trials)                                                #
     # ------------------------------------------------------------------ #
-    "trial" in keys(dataset) ||
-        throw(ArgumentError("Dataset does not contain 'trial' field."))
-    ep_n = size(dataset["trial"], 2)
-    ep_len = size(dataset["trial"][1], 2)
-    data = zeros(ch_n, ep_len, ep_n)
-    for idx = 1:ep_n
-        data[:, :, idx] = dataset["trial"][idx]
+    ep_n = length(trials)
+    ep_len = size.(trials, 2)
+    t0 = [isempty(t) ? 0.0 : Float64(t[1]) for t in trial_time]
+    cond, trialinfo = _ft_trialinfo(dataset, ep_n)
+    # first and last samples of the trials in the recording
+    sampleinfo = get(dataset, "sampleinfo", nothing)
+    sampleinfo isa AbstractMatrix{<:Real} && size(sampleinfo) == (ep_n, 2) ||
+        (sampleinfo = nothing)
+    # trials of different lengths: one continuous signal
+    joined = !allequal(ep_len)
+    data = if joined
+        _warn(
+            "Trials of different lengths ($(minimum(ep_len))-$(maximum(ep_len)) samples) joined into one continuous signal.",
+        )
+        reshape(reduce(hcat, trials), ch_n, :, 1)
+    else
+        cat(trials...; dims = 3)
     end
 
     # non-integer sampling rate (e.g. NIRS): exact upsampling or resampling to an integer rate, as in
     # the other importers (marker channels by nearest sample)
-    data, sampling_rate = _integer_rate(
-        data,
-        Float64(dataset["fsample"]);
-        nearest = findall(==("mrk"), ch_type),
-    )
+    data, sampling_rate =
+        _integer_rate(data, fsample; nearest = findall(==("mrk"), ch_type))
 
     # ------------------------------------------------------------------ #
     # time axes                                                            #
     # ------------------------------------------------------------------ #
-    # continuous data start at 0; trials keep the FieldTrip trial time (relative to the trigger)
-    t0 = ("time" in keys(dataset) && ep_n > 1) ? Float64(dataset["time"][1][1]) : 0.0
-    epoch_time = _time_axis(size(data, 2), sampling_rate; t0 = t0)
+    # continuous data start at 0; trials and averages keep the FieldTrip time (relative to the
+    # trigger)
+    is_ep = !joined && (ep_n > 1 || averaged || !isnothing(trialinfo) || t0[1] < 0)
+    ep_t0 = is_ep ? t0[1] : 0.0
+    if is_ep && any(t -> abs(t - t0[1]) > 0.5 / fsample, t0)
+        _warn("The trials have different times of the first sample; the epochs start at 0 s.")
+        ep_t0 = 0.0
+    end
+    epoch_time = _time_axis(size(data, 2), sampling_rate; t0 = ep_t0)
     time_pts = _time_axis(size(data, 2) * size(data, 3), sampling_rate)
 
     _info(
@@ -189,6 +202,23 @@ function import_ft(
         :type => String[], :start => Float64[],
         :length => Float64[], :value => String[], :channel => Vector{String}[],
     )
+    if joined
+        s0 = 0
+        for k = 1:ep_n
+            contiguous =
+                k > 1 && !isnothing(sampleinfo) &&
+                sampleinfo[k, 1] == sampleinfo[k - 1, 2] + 1
+            k > 1 && !contiguous &&
+                push!(markers, ("boundary", s0 / fsample, 0.0, "trial $k", String[]))
+            t = trial_time[k]
+            if !isempty(t) && t[1] <= 0 <= t[end] && (t[1] < 0 || !isnothing(trialinfo))
+                v = isempty(cond[k]) ? "trial $k" : cond[k]
+                push!(markers, ("stim", s0 / fsample - t[1], 0.0, v, String[]))
+            end
+            s0 += ep_len[k]
+        end
+        sort!(markers, :start)
+    end
 
     locs = _initialize_locs()
     # coordinate systems and units of the sensor structures (grad, elec, opto)
@@ -199,7 +229,7 @@ function import_ft(
     if data_type in ("eeg", "ecog", "seeg", "ieeg")
         clean_labels && (clabels = _clean_labels(clabels))
 
-        ref = if "reref" in keys(cfg) && cfg["reref"] != "no"
+        ref = if get(cfg, "reref", "no") != "no"
             _info(
                 "Embedded referencing is not supported; " *
                 "please send this file to adam.wysokinski@neuroanalyzer.org",
@@ -212,23 +242,16 @@ function import_ft(
         # convert all epochs, not only the first one
         @inbounds for ch_idx = 1:ch_n
             if units[ch_idx] == "V" &&
-               ch_type[ch_idx] in ("eeg", "ecog", "seeg", "ieeg", "emg", "eog", "ref")
+               ch_type[ch_idx] in
+               ("eeg", "ecog", "seeg", "ieeg", "emg", "eog", "ecg", "ref")
                 data[ch_idx, :, :] .*= 1.0e6
                 units[ch_idx] = "μV"
             end
         end
 
         # electrode positions (elec), matched by label
-        if "elec" in keys(dataset) && dataset["elec"] isa AbstractDict &&
-           "chanpos" in keys(dataset["elec"]) && "label" in keys(dataset["elec"])
-            el = dataset["elec"]
-            el_labels = string.(vec(el["label"]))
-            clean_labels && (el_labels = _clean_labels(el_labels))
-            el_locs = _ft_sens_locs(el["chanpos"], el_labels, el)
-            locs = el_locs[in(clabels).(el_locs.label), :]
-            locs = locs[sortperm(indexin(locs.label, clabels)), :]
-            DataFrames.nrow(locs) > 0 && push!(coords, _ft_coord(el))
-        end
+        locs = _ft_match_locs(sens["elec"], ft_labels, clabels)
+        DataFrames.nrow(locs) > 0 && push!(coords, _ft_coord(sens["elec"]))
 
         r = _create_recording_eeg(;
             data_type = data_type,
@@ -240,28 +263,21 @@ function import_ft(
             channel_order = _sort_channels(ch_type),
             reference = ref,
             clabels = clabels,
-            transducers = "Transducer" in keys(hdr_orig) ?
-                          string.(strip.(vec(string.(hdr_orig["Transducer"])))) :
-                          repeat([""], ch_n),
+            transducers = string.(strip.(string.(hdr_get(hdr_orig, "Transducer", "")))),
             units = units,
-            prefiltering = "PreFilt" in keys(hdr_orig) ?
-                           string.(strip.(vec(string.(hdr_orig["PreFilt"])))) :
-                           repeat([""], ch_n),
+            prefiltering = string.(strip.(string.(hdr_get(hdr_orig, "PreFilt", "")))),
             line_frequency = line_frequency,
             sampling_rate = sampling_rate,
             gain = ones(ch_n),
-            impedance = _ft_impedance(hdr_orig, ch_n),
+            impedance = _ft_impedance(hdr_orig, hdr_idx),
             bad_channels = zeros(Bool, ch_n),
         )
 
     elseif data_type == "meg"
         clean_labels && (clabels = _clean_labels(clabels))
 
-        "grad" in keys(dataset) ||
-            throw(ArgumentError("Dataset does not contain 'grad' field."))
-        "chantype" in keys(dataset["grad"]) ||
-            throw(ArgumentError("grad does not contain 'chantype' field."))
-
+        # (reference sensors are not magnetometers or gradiometers of the array)
+        ch_type[ch_type .== "meggrad"] .= "axial grad"
         coil_type = repeat([""], ch_n)
         mag_idx = occursin.(r".*mag.*", lowercase.(ch_type))
         grad_idx = occursin.(r".*grad.*", lowercase.(ch_type))
@@ -295,34 +311,28 @@ function import_ft(
             elseif units[ch_idx] == "T/cm"
                 data[ch_idx, :, :] .*= 1.0e15
                 units[ch_idx] = "fT/cm"
-            elseif units[ch_idx] == "V" && ch_type[ch_idx] in ("eeg", "emg", "eog", "ref")
+            elseif units[ch_idx] == "V" && ch_type[ch_idx] in ("eeg", "emg", "eog", "ecg", "ref")
                 data[ch_idx, :, :] .*= 1.0e6
                 units[ch_idx] = "μV"
             end
         end
 
-        if "chanpos" in keys(dataset["grad"])
-            sig_mask = ch_type .∈ Ref(["meg", "mag", "grad"])
-            meg_labels = clabels[sig_mask]
-            meg_locs =
-                _ft_sens_locs(dataset["grad"]["chanpos"], meg_labels, dataset["grad"])
-            locs = meg_locs
-            push!(coords, _ft_coord(dataset["grad"]))
+        locs = _ft_match_locs(sens["grad"], ft_labels, clabels)
+        if DataFrames.nrow(locs) > 0
+            push!(coords, _ft_coord(sens["grad"]))
         else
+            # bundled layout of the Vectorview / TRIUX sensors
             locs = import_locs_csv(joinpath(NeuroAnalyzer.res_path, "meg_306flattened.csv"))
             locs[!, :label] = _match_labels(locs[!, :label], clabels)
+            locs = locs[in(clabels).(locs.label), :]
         end
-
-        if "elec" in keys(dataset)
-            eeg_mask = ch_type .== "eeg"
-            eeg_labels = clabels[eeg_mask]
-            eeg_locs =
-                _ft_sens_locs(dataset["elec"]["chanpos"], eeg_labels, dataset["elec"])
+        eeg_locs = _ft_match_locs(sens["elec"], ft_labels, clabels)
+        if DataFrames.nrow(eeg_locs) > 0
             locs = vcat(locs, eeg_locs)
-            push!(coords, _ft_coord(dataset["elec"]))
+            push!(coords, _ft_coord(sens["elec"]))
         end
 
-        ref = if "reref" in keys(cfg) && cfg["reref"] != "no"
+        ref = if get(cfg, "reref", "no") != "no"
             _info(
                 "Embedded referencing is not supported; " *
                 "please send this file to adam.wysokinski@neuroanalyzer.org",
@@ -338,7 +348,7 @@ function import_ft(
         ssp_data = Matrix{Float64}(undef, 0, 0)
         if "projs" in keys(hdr_orig)
             projs = hdr_orig["projs"]
-            if length(projs["desc"]) != 0
+            if !isempty(get(projs, "desc", ""))
                 ssp_labels = string.(projs["desc"][:])
                 ssp_ch_names = string.(projs["data"][1]["col_names"][:])
                 clean_labels && (ssp_ch_names = _clean_labels(ssp_ch_names))
@@ -384,9 +394,9 @@ function import_ft(
     elseif data_type == "nirs"
         clabels = replace.(clabels, ".0" => "", " [" => " ", "nm]" => "")
 
-        "opto" in keys(dataset) ||
+        isempty(sens["opto"]) &&
             throw(ArgumentError("Dataset does not contain 'opto' field."))
-        opto = dataset["opto"]
+        opto = sens["opto"]
         wavelengths = opto["wavelength"][:]
 
         # ("nirs" channel types were renamed to "nirs_od" above)
@@ -406,11 +416,11 @@ function import_ft(
         opt_labels = string.(opto["optolabel"][:])
 
         opt_pairs = zeros(Int64, nirs_count, 2)
-        for (idx, pair) in enumerate(opto["label"][:])
-            p = match(r"(.+)-(.+) (.*)", pair)
+        for (idx, k) in enumerate(findall(==("nirs_od"), ch_type))
+            p = match(r"(.+)-(.+) (.*)", ft_labels[k])
             if !isnothing(p)
-                opt_pairs[idx, 1] = findfirst(isequal(p[1]), src_labels)
-                opt_pairs[idx, 2] = findfirst(isequal(p[2]), det_labels)
+                opt_pairs[idx, 1] = something(findfirst(isequal(p[1]), src_labels), 0)
+                opt_pairs[idx, 2] = something(findfirst(isequal(p[2]), det_labels), 0)
             end
         end
 
@@ -449,9 +459,26 @@ function import_ft(
         weight = -1,
         height = -1,
     )
-    hdr = _create_header(; subject = s, recording = r)
+    if averaged && data_type in ("eeg", "meg")
+        r[:data_type] = data_type == "eeg" ? "erp" : "erf"
+    end
+    hdr = _create_header(;
+        subject = s,
+        recording = r,
+        notes = _header_notes("Averaged epochs" => nave > 0 ? nave : ""),
+    )
 
     obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
+    if is_ep
+        any(!isempty, cond) && (obj.epochs[!, :condition] = cond)
+        if !isnothing(trialinfo)
+            for (k, v) in trialinfo
+                k in names(obj.epochs) || (obj.epochs[!, k] = v)
+            end
+        end
+        isnothing(sampleinfo) || (obj.epochs[!, :onset] = (sampleinfo[:, 1] .- 1) ./ fsample)
+        any(!isempty, cond) && _info("Epoch conditions: $(join(unique(cond), ", "))")
+    end
     # EEG without electrode positions: standard positions of known labels
     data_type in ("eeg", "ecog", "seeg", "ieeg") && DataFrames.nrow(obj.locs) == 0 &&
         _initialize_locs!(obj)
@@ -512,13 +539,252 @@ function _ft_sens_locs(
     return locs
 end
 
+# positions of the channels `clabels` (labels of the file: `ft_labels`) in a FieldTrip sensor
+# structure, in the order of the channels; channels without a position are skipped
+function _ft_match_locs(
+    sens::AbstractDict,
+    ft_labels::Vector{String},
+    clabels::Vector{String},
+)::DataFrame
+    pos = get(sens, "chanpos", nothing)
+    lab = _ft_strings(get(sens, "label", Any[]))
+    # files of old FieldTrip versions have the positions of the electrodes in `pnt`
+    isnothing(pos) && (pos = get(sens, "pnt", nothing))
+    (pos isa AbstractMatrix{<:Real} && size(pos) == (length(lab), 3)) ||
+        return _initialize_locs()
+    idx = indexin(ft_labels, lab)
+    keep = [
+        i for i in eachindex(idx) if !isnothing(idx[i]) &&
+            all(isfinite, pos[idx[i], :]) && any(!iszero, pos[idx[i], :])
+    ]
+    isempty(keep) && return _initialize_locs()
+    return _ft_sens_locs(pos[Int64.(idx[keep]), :], clabels[keep], sens)
+end
+
 # impedances of the channels (kΩ) stored by FieldTrip for BrainVision recordings
 # (hdr.orig.impedances.channels, in the order of the channels); NaN: unknown
-function _ft_impedance(hdr_orig::AbstractDict, ch_n::Int64)::Vector{Float64}
-    out = fill(NaN, ch_n)
-    imp = get(hdr_orig, "impedances", nothing)
-    imp isa AbstractDict || return out
-    v = get(imp, "channels", nothing)
-    v isa AbstractArray{<:Real} && length(v) == ch_n || return out
-    return Vector{Float64}(vec(v))
+function _ft_impedance(hdr_orig::AbstractDict, hdr_idx::AbstractVector)::Vector{Float64}
+    out = fill(NaN, length(hdr_idx))
+    v = get(_ft_dict(hdr_orig, "impedances"), "channels", nothing)
+    (v isa AbstractArray{<:Real} && !isempty(v)) || return out
+    for (i, k) in enumerate(hdr_idx)
+        !isnothing(k) && k <= length(v) && (out[i] = v[k])
+    end
+    return out
+end
+
+# MATLAB values as a vector (a cell or numeric array, or a single value)
+_ft_vec(x)::Vector = x isa AbstractArray ? vec(x) : [x]
+
+# labels as strings (single characters and strings, a cell array of them)
+_ft_strings(x)::Vector{String} = String[string(strip(string(v))) for v in _ft_vec(x)]
+
+# field of a structure that should be a structure (empty if it is not)
+function _ft_dict(d, field::String)::AbstractDict
+    v = field in keys(d) ? d[field] : nothing
+    return v isa AbstractDict ? v : Dict{String, Any}()
+end
+
+# elements of a structure array or of a cell array of structures; one structure: itself
+function _ft_items(x)::Vector{Any}
+    x isa AbstractDict && return Any[x]
+    if x isa MAT.MatlabStructArray
+        return Any[
+            Dict{String, Any}(n => v[i] for (n, v) in zip(x.names, x.values)) for
+            i in eachindex(x.values[1])
+        ]
+    end
+    return x isa AbstractArray{Any} ? collect(vec(x)) : Any[]
+end
+
+"""
+    _ft_dataset(mat, file_name, type, variable, item)
+
+FieldTrip data structure (or events, `type = :events`) of the contents of a MATLAB file: the variable `variable` (`""`: the only one with such data) and its element `item`, if it is a cell array or a structure array.
+"""
+function _ft_dataset(
+    mat::AbstractDict,
+    file_name::String,
+    type::Symbol,
+    variable::String,
+    item::Int64,
+)
+    is_events(x) =
+        (x isa AbstractDict || x isa MAT.MatlabStructArray) &&
+        all(in(keys(x)), ("sample", "value"))
+    is_data(x) =
+        x isa AbstractDict && (haskey(x, "label") || haskey(x, "hdr")) &&
+        any(k -> haskey(x, k), ("trial", "avg"))
+    ok(x) =
+        type === :events ? is_events(x) :
+        (i = _ft_items(x); !isempty(i) && all(is_data, i))
+    vars = sort(collect(String, keys(mat)))
+    if isempty(variable)
+        found = Base.filter(v -> ok(mat[v]), vars)
+        # (a single variable is reported by its missing fields)
+        isempty(found) && length(vars) == 1 && type === :events && (found = vars)
+        isempty(found) && throw(
+            ArgumentError(
+                "$file_name: no variable with FieldTrip $(type === :events ? "events" : "data (label and trial or avg)") found (variables: $(join(vars, ", "))).",
+            ),
+        )
+        length(found) > 1 && throw(
+            ArgumentError(
+                "$file_name contains several datasets ($(join(found, ", "))); choose one with import_ft(file_name; type, variable).",
+            ),
+        )
+        variable = found[1]
+    else
+        variable in vars || throw(
+            ArgumentError(
+                "$file_name: variable $variable not found (variables: $(join(vars, ", "))).",
+            ),
+        )
+        ok(mat[variable]) ||
+            throw(ArgumentError("$file_name: variable $variable does not contain FieldTrip data."))
+    end
+    _info("Reading object: $variable")
+    type === :events && return mat[variable]
+    items = _ft_items(mat[variable])
+    1 <= item <= length(items) ||
+        throw(ArgumentError("item must be in [1, $(length(items))]."))
+    length(items) > 1 && _info(
+        "$variable contains $(length(items)) datasets, reading number $item (see the argument `item`)",
+    )
+    return items[item]
+end
+
+# trials of a FieldTrip data structure: signals (channels × samples), their times, sampling rate,
+# are they an average, number of averaged trials (0: unknown)
+function _ft_trials(
+    dataset::AbstractDict,
+    hdr::AbstractDict,
+)::Tuple{Vector{Matrix{Float64}}, Vector{Vector{Float64}}, Float64, Bool, Int64}
+    tr = get(dataset, "trial", nothing)
+    averaged = isnothing(tr)
+    trials = if averaged
+        haskey(dataset, "avg") ||
+            throw(ArgumentError("Dataset does not contain 'trial' or 'avg' field."))
+        avg = dataset["avg"]
+        avg isa AbstractMatrix{<:Real} ||
+            throw(ArgumentError("The average must be a matrix (channels × time)."))
+        [Matrix{Float64}(avg)]
+    elseif tr isa AbstractArray{<:Real, 3}
+        # ft_timelockanalysis() with keeptrials: trials × channels × time
+        [Matrix{Float64}(tr[k, :, :]) for k in axes(tr, 1)]
+    elseif tr isa AbstractMatrix{<:Real}
+        [Matrix{Float64}(tr)]
+    else
+        [Matrix{Float64}(x isa AbstractMatrix ? x : reshape(_ft_vec(x), :, 1)) for x in vec(tr)]
+    end
+    isempty(trials) && throw(ArgumentError("Dataset does not contain any trials."))
+    allequal(size.(trials, 1)) ||
+        throw(ArgumentError("The trials have different numbers of channels."))
+
+    # one time axis for each trial (raw data) or one for all (averages, kept trials)
+    tm = get(dataset, "time", nothing)
+    time = if tm isa AbstractArray{<:Real}
+        fill(Float64.(vec(tm)), length(trials))
+    elseif tm isa AbstractArray && length(tm) == length(trials)
+        [Float64.(_ft_vec(t)) for t in vec(tm)]
+    else
+        fill(Float64[], length(trials))
+    end
+    fs = get(dataset, "fsample", get(hdr, "Fs", nothing))
+    fs isa AbstractArray && (fs = isempty(fs) ? nothing : fs[1])
+    if !(fs isa Real)
+        length(time[1]) > 1 || throw(
+            ArgumentError("Dataset does not contain the sampling rate ('fsample' or 'time')."),
+        )
+        fs = (length(time[1]) - 1) / (time[1][end] - time[1][1])
+        # (rounding errors of the time axis)
+        isapprox(fs, round(fs); rtol = 1e-9) && (fs = round(fs))
+    end
+    nave = 0
+    if averaged
+        dof = Base.filter(isfinite, Float64.(_ft_vec(get(dataset, "dof", Float64[]))))
+        isempty(dof) || (nave = round(Int64, maximum(dof)))
+    end
+    return trials, time, Float64(fs), averaged, nave
+end
+
+# conditions of the trials (first column of trialinfo, a matrix, a cell array or a table) and
+# the other columns (name => values); no trialinfo: empty conditions, nothing
+function _ft_trialinfo(
+    dataset::AbstractDict,
+    n::Int64,
+)::Tuple{Vector{String}, Union{Nothing, Vector{Pair{String, Vector}}}}
+    ti = get(dataset, "trialinfo", nothing)
+    str(v) = v isa Real && isfinite(v) && isinteger(v) ? string(Int64(v)) : string(v)
+    none = (fill("", n), nothing)
+    cols = Pair{String, Vector}[]
+    if ti isa AbstractVecOrMat
+        ti = ti isa AbstractVector ? reshape(ti, :, 1) : ti
+        # (one column stored as a row)
+        size(ti, 1) != n && size(ti) == (1, n) && (ti = permutedims(ti))
+        size(ti, 1) == n && size(ti, 2) > 0 || return none
+        for k in axes(ti, 2)
+            push!(cols, "trialinfo_$k" => [v for v in ti[:, k]])
+        end
+    elseif ti isa MAT.MatlabTable
+        for (nm, v) in zip(ti.names, ti.columns)
+            length(v) == n && push!(cols, string(nm) => collect(vec(v)))
+        end
+    end
+    isempty(cols) && return none
+    cond = str.(cols[1][2])
+    return cond, cols[2:end]
+end
+
+# missing types and units of the channels (labels `ft_labels`): from the sensor structures and
+# the labels; the units of EEG from the amplitude of the signal
+function _ft_channel_types!(
+    ch_type::Vector{String},
+    units::Vector{String},
+    ft_labels::Vector{String},
+    trials::Vector{Matrix{Float64}},
+    sens::AbstractDict,
+    data_type::String,
+)::Nothing
+    lab = Dict(k => _ft_strings(get(sens[k], "label", Any[])) for k in ("elec", "grad", "opto"))
+    grad_type = _ft_strings(get(sens["grad"], "chantype", Any[]))
+    length(grad_type) == length(lab["grad"]) || (grad_type = fill("meg", length(lab["grad"])))
+    el_type = data_type in ("ecog", "seeg", "ieeg") ? data_type : "eeg"
+    guess = _set_channel_types(ft_labels, data_type in ("meg", "nirs") ? "other" : data_type)
+    for i in findall(isempty, ch_type)
+        l = ft_labels[i]
+        k = findfirst(==(l), lab["grad"])
+        ch_type[i] = if !isnothing(k)
+            grad_type[k]
+        elseif l in lab["elec"]
+            occursin(r"eog|ecg|ekg|emg"i, l) ? guess[i] : el_type
+        elseif l in lab["opto"]
+            "nirs"
+        elseif startswith(lowercase(l), "eeg")
+            "eeg"
+        else
+            guess[i]
+        end
+    end
+    # the units of the sensor structures are not used: they are not those of the signal (EEG:
+    # always V; planar gradiometers: T/cm if the positions are in cm, the signal is in T/m)
+    is_el(t) = t in ("eeg", "ecog", "seeg", "ieeg", "eog", "emg", "ecg", "ref")
+    el = [i for i in eachindex(units) if units[i] in ("", "unknown") && is_el(ch_type[i])]
+    if !isempty(el)
+        sd = [
+            sqrt(sum(var(x[i, :]; corrected = false) * size(x, 2) for x in trials) /
+                 sum(size.(trials, 2))) for i in el
+        ]
+        sd = Base.filter(x -> isfinite(x) && x > 0, sd)
+        u = !isempty(sd) && median(sd) < 0.01 ? "V" : "μV"
+        units[el] .= u
+        _info("Units of the EEG channels are not stored in the file: assumed $u, from the amplitude")
+    end
+    for i in findall(isempty, units)
+        t = ch_type[i]
+        units[i] =
+            t == "megplanar" ? "T/m" : startswith(t, "meg") || startswith(t, "ref") ? "T" :
+            ""
+    end
+    return nothing
 end

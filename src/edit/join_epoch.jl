@@ -189,7 +189,7 @@ function append_epoch!(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)::
     data = cat(obj.data, (o.data for o in objs)...; dims = 3)
 
     obj.data = data
-    obj.epochs = vcat(ep_tab...)
+    obj.epochs = vcat(ep_tab...; cols = :union)
     obj.markers = sort(vcat(mrk...; cols = :union), :start)
     # the epoch time axis (e.g. the pre-stimulus offset) of obj is kept
     et = copy(obj.epoch_time)

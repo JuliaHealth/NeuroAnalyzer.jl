@@ -5,7 +5,7 @@ export import_gdf
 
 Load a GDF (General Dataformat for Biosignals) file and return a `NeuroAnalyzer.NEURO` object.
 
-Both GDF 1.x and GDF 2.x variants are supported. Channels may have mixed data types; all are converted to `Float64` on import. The event table (ETP block) is parsed into a markers `DataFrame` when present. Impedances of the electrodes (GDF 2.x) are stored in `obj.header.recording[:impedance]` (kΩ).
+Both GDF 1.x and GDF 2.x variants are supported. Channels may have mixed data types; all are converted to `Float64` on import. The event table (ETP block) is parsed into a markers `DataFrame` when present. Impedances of the electrodes (GDF 2.x) are stored in `obj.header.recording[:impedance]` (kΩ), the positions of the electrodes (GDF 2.x) in `obj.locs` (channels without a position have no location).
 
 # Arguments
 
@@ -60,7 +60,9 @@ function import_gdf(
     file_type_ver = parse(Float64, String(Char.(header[5:8])))
     file_type == "GDF" ||
         throw(ArgumentError("$file_name is not a GDF file."))
-    (file_type_ver == 1.25 || file_type_ver == 2.2) ||
+    # versions ≥ 1.90 (e.g. 1.99) have the header layout of GDF 2
+    gdf2 = file_type_ver >= 1.9
+    (file_type_ver == 1.25 || file_type_ver == 1.99 || file_type_ver == 2.2) ||
         _warn("GDF versions other than 1.25 and 2.20 may not be fully supported.")
 
     # ------------------------------------------------------------------ #
@@ -101,13 +103,13 @@ function import_gdf(
         header_bytes, data_records, record_duration, ch_n,
         clabels, transducers, units, prefiltering,
         physical_minimum, physical_maximum, digital_minimum, digital_maximum,
-        samples_per_datarecord, gdf_type, imp,
+        samples_per_datarecord, gdf_type, imp, xyz,
     ) = open(file_name, "r") do fid
 
         # skip the already-read global header.
         seek(fid, 256)
 
-        if file_type_ver < 2.0
+        if !gdf2
             # -------------------------------------------------------- #
             # GDF 1.x per-channel header                               #
             # -------------------------------------------------------- #
@@ -152,6 +154,8 @@ function import_gdf(
             gdf_type = read_bin_fields(fid, ch_n, 4, Int32)
             # impedance of each channel (kΩ), NaN: unknown
             imp = fill(NaN, ch_n)
+            # no positions of the electrodes
+            xyz = zeros(ch_n, 3)
 
         else
             # -------------------------------------------------------- #
@@ -277,22 +281,13 @@ function import_gdf(
             # impedance of each channel (kΩ), NaN: unknown
             imp = fill(NaN, ch_n)
 
-            # 3D electrode locations
-            loc_x = Float32[]
-            loc_y = Float32[]
-            loc_z = Float32[]
-            for _ = 1:ch_n
-                buf = UInt8[]
-                readbytes!(fid, buf, 4)
-                push!(loc_x, reinterpret(Float32, buf)[1])
-                readbytes!(fid, buf, 4)
-                push!(loc_y, reinterpret(Float32, buf)[1])
-                readbytes!(fid, buf, 4)
-                push!(loc_z, reinterpret(Float32, buf)[1])
+            # 3-D positions of the electrodes (x: right, y: nose, z: up; 0 or NaN: unknown)
+            xyz = Matrix{Float64}(undef, ch_n, 3)
+            for idx = 1:ch_n
+                xyz[idx, :] = ltoh.(reinterpret(Float32, read(fid, 12)))
             end
-            loc_x[isnan.(loc_x)] .= 0
-            loc_y[isnan.(loc_y)] .= 0
-            loc_z[isnan.(loc_z)] .= 0
+            # rounding residues (e.g. 1e-40) are zeros
+            xyz[abs.(xyz) .< 1e-9] .= 0
 
             # impedances (format differs between GDF 2.19+ and earlier)
             if file_type_ver >= 2.19
@@ -320,7 +315,7 @@ function import_gdf(
             header_bytes, data_records, record_duration, ch_n,
             clabels, transducers, units, prefiltering,
             physical_minimum, physical_maximum, digital_minimum, digital_maximum,
-            Int64.(samples_per_datarecord), gdf_type, imp,
+            Int64.(samples_per_datarecord), gdf_type, imp, xyz,
         )
     end
     # per-channel header file closed here
@@ -444,7 +439,7 @@ function import_gdf(
             b3 = -Int32(-etp[3]) << 24
             etp = etp[4:end]
 
-            if file_type_ver < 2.0
+            if !gdf2
                 # GDF1: [3-byte etp_sr] then [Int32 etp_number]
                 etp_sr = Float64((b1 | b2 | b3) >> 8)
                 etp_number = reinterpret(Int32, etp[1:4])[1]
@@ -554,9 +549,10 @@ function import_gdf(
     )
     hdr = _create_header(; subject = s, recording = r)
 
-    locs = _initialize_locs()
+    # the unit of the positions is not stored in the file (guessed by locs_coord())
+    locs = _xyz_locs(clabels, xyz)
     obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
-    _initialize_locs!(obj)
+    DataFrames.nrow(locs) == 0 && _initialize_locs!(obj)
 
     _imported(obj)
 

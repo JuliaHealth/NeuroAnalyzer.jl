@@ -27,6 +27,14 @@ function _nwb_volts(u::AbstractString)::Union{Nothing, Float64}
     return nothing
 end
 
+# extra column of the markers or epochs as Float64, Bool or String values
+function _nwb_column(v::AbstractVector)::Vector
+    T = nonmissingtype(eltype(v))
+    T <: Bool && return Bool[coalesce(z, false) for z in v]
+    T <: Real && return Float64[ismissing(z) ? NaN : z for z in v]
+    return String[ismissing(z) ? "" : string(z) for z in v]
+end
+
 """
     export_nwb(obj; <keyword arguments>)
 
@@ -35,7 +43,7 @@ Export a recording to a Neurodata Without Borders (NWB 2.x) file (read by pynwb,
 - signal: channels with voltage units (EEG, iEEG, EOG, ECG, EMG, reference) as an `ElectricalSeries` (`acquisition/ElectricalSeries`): 32-bit floats in the units of the channels, `channel_conversion` to volts, gzip compression; channels with other units (e.g. markers, CSD) as one `TimeSeries` per unit (`acquisition/auxiliary_<unit>`)
 - electrodes table: one electrode group per channel type (EEG, sEEG, ECoG, iEEG, EOG, ECG, EMG, reference), labels, channel locations (x, y, z: the coordinates of `obj.locs`, in the NeuroAnalyzer orientation, i.e. RAS, and units; `NaN` for channels without a location), filters (high-pass, low-pass, notch), bad channels, reference
 - markers: a core `EventsTable` (`events/markers`): `timestamp`, `duration`, `value`, `type`, `channel` (labels joined by ","), extra marker columns
-- epoched objects: the epochs are written one after another; `intervals/trials` gives the time, condition and rejection of each epoch
+- epoched objects: the epochs are written one after another; `intervals/trials` gives the time (`start_time`, `stop_time`, `zero_time`: time 0 of the epoch), condition, rejection, source and onset (in the source recording; `NaN`: average) of each epoch and the extra columns of the epochs table; `import_nwb()` restores the epochs and the data type (ERP)
 - metadata: session start time (recording date and time, UTC; unknown: 1900-01-01), subject ID and species, the header notes, the recording equipment (device)
 
 # Arguments
@@ -265,12 +273,7 @@ function export_nwb(
                 :channel => [join(c, ",") for c in m.channel],
             )
             for c in _marker_extra_cols(m)
-                v = m[!, c]
-                T = nonmissingtype(eltype(v))
-                ev[!, c] =
-                    T <: Real && !(T <: Bool) ? Float64[ismissing(z) ? NaN : z for z in v] :
-                    T <: Bool ? Bool[coalesce(z, false) for z in v] :
-                    String[ismissing(z) ? "" : string(z) for z in v]
+                ev[!, c] = _nwb_column(m[!, c])
             end
             HDF5.create_group(f, "events")
             t = _nwb_table!(f, f["events"], "markers", ev;
@@ -289,8 +292,8 @@ function export_nwb(
                 unit = "seconds")
         end
 
-        # epochs: trials
-        if nepochs(obj) > 1
+        # epochs: trials (also one epoch with a time axis not starting at 0, e.g. ERP)
+        if nepochs(obj) > 1 || datatype(obj) == "erp" || abs(obj.epoch_time[1]) > 0.5 / fs
             ep =
                 DataFrames.nrow(obj.epochs) == nepochs(obj) ? obj.epochs :
                 _epochs_table(obj)
@@ -298,9 +301,15 @@ function export_nwb(
             tr = DataFrame(
                 :start_time => [(k - 1) * el_s for k = 1:nepochs(obj)],
                 :stop_time => [k * el_s for k = 1:nepochs(obj)],
+                :zero_time => [(k - 1) * el_s - obj.epoch_time[1] for k = 1:nepochs(obj)],
                 :condition => string.(ep.condition),
                 :reject => Vector{Bool}(ep.reject),
+                :source => string.(ep.source),
+                :onset => Float64.(ep.onset),
             )
+            for c in setdiff(names(ep), names(tr))
+                tr[!, c] = _nwb_column(ep[!, c])
+            end
             HDF5.create_group(f, "intervals")
             _nwb_table!(f, f["intervals"], "trials", tr;
                 neurodata_type = "TimeIntervals", namespace = "core",
@@ -308,6 +317,9 @@ function export_nwb(
                 col_descriptions = Dict(
                     "start_time" => "Start time of epoch, in seconds",
                     "stop_time" => "Stop time of epoch, in seconds",
+                    "zero_time" => "Time 0 of the epoch (e.g. stimulus onset), in seconds",
+                    "source" => "Source recording of the epoch.",
+                    "onset" => "Onset of the epoch in the source recording, in seconds.",
                     "condition" => "Condition of the epoch.",
                     "reject" => "Rejected epoch."))
         end

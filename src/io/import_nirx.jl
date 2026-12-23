@@ -3,11 +3,17 @@ export import_nirx
 """
     import_nirx(file_name)
 
-Load NIRX file and return `NeuroAnalyzer.NEURO` object.
+Load a NIRx recording (NIRStar: NIRScout, NIRSport; Aurora: NIRSport2) and return `NeuroAnalyzer.NEURO` object.
+
+- signal: raw light intensity (`.wl1`, `.wl2`) of the source-detector pairs of the montage (`_probeInfo.mat`; if there is no montage: the channel mask of the header)
+- saturated samples (NIRSport, NIRStar 15.3): the values of the `.nosatflags_wl1` and `.nosatflags_wl2` files are imported, the saturated segments are marked (type `BAD`, value `BAD_SATURATED`, channels of the source-detector pair)
+- triggers: markers of type `stim` (NIRStar: `Events` of the header or the `.evt` file, Aurora: the `.tri` file)
+- optode locations: `_probeInfo.mat` (cm)
+- subject: `.inf` (NIRStar) or `_description.json` (Aurora)
 
 # Arguments
 
-- `file_name::String`: name of the file to load, should point to .hdr file.
+- `file_name::String`: name of the file to load, should point to the `.hdr` file (Aurora: `_config.hdr`); the other files of the recording must be in the same folder
 
 # Returns
 
@@ -24,196 +30,117 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
     detect_format(file_name) === :nirx ||
         throw(ArgumentError("$file_name is not NIRX file."))
 
-    hdr = try
-        readlines(file_name)
-    catch err
-        throw(ArgumentError("File $file_name cannot be loaded: $err"))
-    end
-    strip(chopprefix(hdr[1], "\ufeff")) == "[GeneralInfo]" ||
-        throw(ArgumentError("File $file_name is not NIRX file."))
-
     file_type = "NIRX"
+    hdr = _nirx_header(file_name)
+    # Aurora: "Version" instead of "NIRStar", other names of the fields
+    aurora = !haskey(hdr, "nirstar") && haskey(hdr, "sampling rate")
+    base = aurora ? replace(file_name, r"_config\.hdr$"i => "") : splitext(file_name)[1]
+    field(k, default = "") = get(hdr, k, default)
+    number(k) = tryparse(Float64, field(k))
+    numbers(k) = parse.(Float64, split(field(k)))
 
-    # parse header
-    hdr = replace.(hdr, "=\"" => "=", "\"" => "")
-    recording_date = ""
-    recording_time = ""
-    device = ""
-    source = ""
-    mod = ""
-    apd = ""
-    nirstar = ""
-    subject_id = ""
-
-    recording_date = split(hdr[startswith.(lowercase.(hdr), "date=")][1], '=')[2]
-    recording_time = split(hdr[startswith.(lowercase.(hdr), "time=")][1], '=')[2]
-    device = split(hdr[startswith.(lowercase.(hdr), "device=")][1], '=')[2]
-    source = split(hdr[startswith.(lowercase.(hdr), "source=")][1], '=')[2]
-    mod = split(hdr[startswith.(lowercase.(hdr), "mod=")][1], '=')[2]
-    apd = split(hdr[startswith.(lowercase.(hdr), "apd=")][1], '=')[2]
-    nirstar = split(hdr[startswith.(lowercase.(hdr), "nirstar=")][1], '=')[2]
-    subject_id = split(hdr[startswith.(lowercase.(hdr), "subject=")][1], '=')[2]
-
-    sources = -1
-    detectors = -1
-    shortbundles = -1
-    shortdetindex = -1
-    steps = -1
-    wavelengths = -1
-    trigins = -1
-    trigouts = -1
-    anins = -1
-    sampling_rate = -1
-    modamp = -1
-    threshold = -1
-
-    any(startswith.(lowercase.(hdr), "sources=")) &&
-        (sources = split(hdr[startswith.(lowercase.(hdr), "sources=")][1], '=')[2])
-    sources = parse(Int64, sources)
-    any(startswith.(lowercase.(hdr), "detectors=")) &&
-        (detectors = split(hdr[startswith.(lowercase.(hdr), "detectors=")][1], '=')[2])
-    detectors = parse(Int64, detectors)
-    shortbundles = split(hdr[startswith.(lowercase.(hdr), "shortbundles=")][1], '=')[2]
-    shortbundles = parse(Int64, shortbundles)
-    if any(startswith.(lowercase.(hdr), "shortdetindex="))
-        shortdetindex = split(
-            hdr[startswith.(lowercase.(hdr), "shortdetindex=")][1], '=',
-        )[2]
-        shortdetindex = parse.(Int64, split(shortdetindex, '\t'))
-    end
-    any(startswith.(lowercase.(hdr), "steps=")) &&
-        (steps = split(hdr[startswith.(lowercase.(hdr), "steps=")][1], '=')[2])
-    steps = parse(Int64, steps)
-    if any(startswith.(lowercase.(hdr), "wavelengths="))
-        wavelengths = split(hdr[startswith.(lowercase.(hdr), "wavelengths=")][1], '=')[2]
-        wavelengths = parse.(Float64, split(wavelengths, '\t'))
-    end
-    any(startswith.(lowercase.(hdr), "trigins=")) &&
-        (trigins = split(hdr[startswith.(lowercase.(hdr), "trigins=")][1], '=')[2])
-    trigins = parse(Int64, trigins)
-    any(startswith.(lowercase.(hdr), "trigouts=")) &&
-        (trigouts = split(hdr[startswith.(lowercase.(hdr), "trigouts=")][1], '=')[2])
-    trigouts = parse(Int64, trigouts)
-    any(startswith.(lowercase.(hdr), "anins=")) &&
-        (anins = split(hdr[startswith.(lowercase.(hdr), "anins=")][1], '=')[2])
-    anins = parse(Int64, anins)
-    any(startswith.(lowercase.(hdr), "samplingrate=")) && (
-        sampling_rate =
-            split(hdr[startswith.(lowercase.(hdr), "samplingrate=")][1], '=')[2]
+    software = field(aurora ? "version" : "nirstar")
+    device = field(aurora ? "device id" : "device")
+    recording_date, recording_time = _nirx_datetime(
+        aurora ? field("date") : field("date") * " " * field("time"),
     )
+    sources = tryparse(Int64, field("sources"))
+    detectors = tryparse(Int64, field("detectors"))
     # exact rate of the recording (converted to an integer rate after reading the data)
-    sampling_rate_exact = parse(Float64, sampling_rate)
-    if any(startswith.(lowercase.(hdr), "mod amp="))
-        modamp = split(hdr[startswith.(lowercase.(hdr), "mod amp=")][1], '=')[2]
-        modamp = parse.(Float64, split(modamp, '\t'))
-    end
-    if any(startswith.(lowercase.(hdr), "threshold="))
-        threshold = split(hdr[startswith.(lowercase.(hdr), "threshold=")][1], '=')[2]
-        threshold = parse.(Float64, split(threshold, '\t'))
-    end
-
-    stim_type = ""
-    any(startswith.(lowercase.(hdr), "stimulustype=")) &&
-        (stim_type = split(hdr[startswith.(lowercase.(hdr), "stimulustype=")][1], '=')[2])
-    notes = ""
-    any(startswith.(lowercase.(hdr), "notes=")) &&
-        (notes = split(hdr[startswith.(lowercase.(hdr), "notes=")][1], '=')[2])
-
-    # parse .inf
-    subject = ["", ""]
-    age = -1
-    gender = ""
-    study_type1 = ""
-    study_type2 = ""
-    study_type3 = ""
-    if isfile(splitext(file_name)[1] * ".inf")
-        inf = readlines(splitext(file_name)[1] * ".inf")
-        inf = replace.(inf, "=\"" => "=", "\"" => "")
-        subject = split(inf[findfirst(startswith.(lowercase.(inf), "name="))], "=")[2]
-        subject = split(subject, "\\0")
-        age = parse(
-            Float64, split(inf[findfirst(startswith.(lowercase.(inf), "age="))], "=")[2],
-        )
-        gender = split(inf[findfirst(startswith.(lowercase.(inf), "gender="))], "=")[2]
-        study_type1 = split(
-            inf[findfirst(startswith.(lowercase.(inf), "study type="))], "=",
-        )[2]
-        study_type2 = split(
-            inf[findfirst(startswith.(lowercase.(inf), "experiment history="))], "=",
-        )[2]
-        study_type3 = split(
-            inf[findfirst(startswith.(lowercase.(inf), "additional notes="))], "=",
-        )[2]
-    end
-
-    # parse gains if .set is not available (informational only)
-    gains = zeros(Int64, sources, detectors)
-    gain_rows = if !isfile(splitext(file_name)[1] * ".set")
-        gains_start = findfirst(startswith.(hdr, "Gains="))
-        isnothing(gains_start) ? String[] : hdr[(gains_start + 1):(gains_start + sources)]
-    else
-        readlines(splitext(file_name)[1] * ".set")
-    end
-    for (idx, row) in enumerate(gain_rows[1:min(end, sources)])
-        v = parse.(Int64, split(strip(row)))
-        gains[idx, 1:min(end, length(v))] = v[1:min(end, detectors)]
-    end
-
-    # S-D-Key: "s-d:column,…" maps each column of the .wl files to a source-detector pair
-    pairs = hdr[findfirst(startswith.(lowercase.(hdr), "s-d-key="))]
-    pairs = Base.filter(!isempty, split(replace(lowercase(pairs), "s-d-key=" => ""), ","))
-    key_pairs = zeros(Int64, length(pairs), 2)
-    for (idx, pr) in enumerate(pairs)
-        sd, col = split(pr, ":")
-        s_idx, d_idx = parse.(Int64, split(sd, "-"))
-        key_pairs[parse(Int64, col), :] = [s_idx, d_idx]
-    end
-
-    # S-D-Mask: sources × detectors matrix of active channels
-    ch_mask_start = findfirst(startswith.(lowercase.(hdr), "s-d-mask="))
-    masks = split.(strip.(hdr[(ch_mask_start + 1):(ch_mask_start + sources)]))
-    sd_mask =
-        [parse(Int64, masks[s_idx][d_idx]) == 1 for s_idx = 1:sources, d_idx = 1:detectors]
-    # active .wl columns, in S-D-Key order
-    ch_masks = [sd_mask[key_pairs[idx, 1], key_pairs[idx, 2]] for idx in axes(key_pairs, 1)]
-    opt_pairs_wl = key_pairs[ch_masks, :]
-    ch_n = count(ch_masks)
-
-    # parse dark noise ???
-    dark_noise = zeros(length(wavelengths), detectors)
-    for wv_idx in eachindex(wavelengths)
-        dn_idx = findfirst(startswith.(lowercase.(hdr), "wavelength$wv_idx="))
-        isnothing(dn_idx) && continue
-        dark_noise[wv_idx, :] = parse.(Float64, split(strip(hdr[dn_idx + 1])))[1:detectors]
-    end
-
-    # channel distances (informational only)
-    chd_idx = findfirst(startswith.(lowercase.(hdr), "chandis="))
-    channel_distance =
-        isnothing(chd_idx) ? Float64[] :
-        parse.(Float64, split(strip(replace(lowercase(hdr[chd_idx]), "chandis=" => ""))))
-
-    # read raw light intensity channels (V): one .wl file per wavelength,
-    # rows = time points, columns = all source-detector pairs (S-D-Key order)
-    read_wl(idx) = Matrix{Float64}(
-        CSV.read(
-            splitext(file_name)[1] * ".wl$idx",
-            DataFrame;
-            header = false,
-            delim = ' ',
-            ignorerepeated = true,
-            ntasks = 1,
+    sampling_rate_exact = number(aurora ? "sampling rate" : "samplingrate")
+    any(isnothing, (sources, detectors, sampling_rate_exact)) && throw(
+        ArgumentError(
+            "The number of sources, detectors or the sampling rate is missing in $file_name.",
         ),
-    )'[
-        ch_masks,
-        :,
-    ]
-    nirs_int = reduce(vcat, [read_wl(idx) for idx in eachindex(wavelengths)])
-    wavelength_index = reduce(vcat, [repeat([idx], ch_n) for idx in eachindex(wavelengths)])
-    opt_pairs = reduce(vcat, [opt_pairs_wl for _ in eachindex(wavelengths)])
-    data_type_label = repeat(["nirs_int"], size(nirs_int, 1))
-    data_unit = repeat(["V"], size(nirs_int, 1))
+    )
+    # (Aurora does not store the wavelengths; the devices use 760 and 850 nm)
+    wavelengths = haskey(hdr, "wavelengths") ? numbers("wavelengths") : [760.0, 850.0]
+
+    # subject and study
+    subject_id = field("subject")
+    subject = String[]
+    study_type = ["", "", ""]
+    if aurora
+        subject_id = field("experiment_subject")
+        if isfile(base * "_description.json")
+            d = JSON.parsefile(base * "_description.json")
+            isempty(subject_id) && (subject_id = string(get(d, "subject", "")))
+            study_type[1] = string(get(d, "experiment", ""))
+            study_type[3] = string(get(d, "remarks", ""))
+        end
+    elseif isfile(base * ".inf")
+        inf = _nirx_header(base * ".inf")
+        # "first name\0last name"
+        subject = String.(split(get(inf, "name", ""), "\\0"))
+        study_type = [
+            get(inf, k, "") for k in ("study type", "experiment history", "additional notes")
+        ]
+    end
+
+    # probe: montage and optodes
+    probe_file = base * "_probeInfo.mat"
+    isfile(probe_file) || throw(ArgumentError("File $probe_file cannot be loaded."))
+    probe_info = matread(probe_file)["probeInfo"]
+    probes = probe_info["probes"]
+
+    # source-detector pair of each column of the .wl files
+    key_pairs = if aurora
+        # "0-0, 0-1, …": pairs of the montage only (0-based)
+        [parse.(Int64, split(p, "-")) .+ 1 for p in split(field("channel indices"), ",")]
+    else
+        # S-D-Key "s-d:column,…": all pairs
+        k = [split(p, r"[-:]") for p in split(field("s-d-key"), ","; keepempty = false)]
+        k = [parse.(Int64, v) for v in k]
+        [v[1:2] for v in sort(k; by = v -> v[3])]
+    end
+    # columns of the pairs of the montage, in the order of the montage
+    montage = get(probes, "index_c", nothing)
+    cols = if montage isa AbstractMatrix && size(montage, 2) == 2 && !isempty(montage)
+        c = [findfirst(==(Int64.(m)), key_pairs) for m in eachrow(montage)]
+        any(isnothing, c) && _warn(
+            "$(count(isnothing, c)) channel(s) of the montage are not in the data.",
+        )
+        Int64[k for k in c if !isnothing(k)]
+    elseif haskey(hdr, "s-d-mask")
+        mask = [parse.(Int64, split(r)) for r in split(hdr["s-d-mask"], "\n")]
+        [k for (k, (sr_idx, dt_idx)) in enumerate(key_pairs) if mask[sr_idx][dt_idx] == 1]
+    else
+        collect(eachindex(key_pairs))
+    end
+    isempty(cols) && throw(ArgumentError("No channels of the montage in $file_name."))
+    opt_pairs_wl = permutedims(reduce(hcat, key_pairs[cols]))
+
+    # raw light intensity (V): one .wl file per wavelength, rows = time points, columns =
+    # source-detector pairs
+    read_wl(f) = Matrix{Float64}(
+        CSV.read(
+            f, DataFrame;
+            header = false, delim = ' ', ignorerepeated = true, ntasks = 1,
+            types = Float64, select = cols,
+        ),
+    )'
+    wl = Matrix{Float64}[]
+    saturated = nothing
+    for idx in eachindex(wavelengths)
+        x = read_wl(base * ".wl$idx")
+        # saturated samples are NaN, their values are in the .nosatflags_wl file
+        f = base * ".nosatflags_wl$idx"
+        if isfile(f)
+            sat = isnan.(x)
+            saturated = isnothing(saturated) ? sat : saturated .| sat
+            x = read_wl(f)
+        end
+        push!(wl, x)
+    end
+    allequal(size.(wl, 2)) ||
+        throw(ArgumentError("The .wl files of $file_name have different lengths."))
+    nirs_int = reduce(vcat, wl)
+    pair_n = length(cols)
+    wavelength_index = repeat(eachindex(wavelengths); inner = pair_n)
+    opt_pairs = repeat(opt_pairs_wl, length(wavelengths))
     ch_n = size(nirs_int, 1)
+    data_type_label = repeat(["nirs_int"], ch_n)
+    data_unit = repeat(["V"], ch_n)
     data = reshape(nirs_int, ch_n, size(nirs_int, 2), 1)
     # NeuroAnalyzer stores integer sampling rates (e.g. 12.5 Hz → upsampled to 25 Hz)
     data, sampling_rate = _integer_rate(data, sampling_rate_exact)
@@ -221,30 +148,28 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
     time_pts = _time_axis(size(data, 2), sampling_rate)
     epoch_time = time_pts
 
-    # events: [Markers] Events= table in the header ("time  code  frame"), otherwise the .evt file
-    # ("frame  bit1 … bit8", the trigger code is the binary value with bit1 as the lowest bit);
-    # frames are 0-based
+    # events (frames are 0-based)
     stim_frame = Int64[]
     stim_id = String[]
-    events_start = findfirst(startswith.(hdr, "Events="))
-    event_rows = if !isnothing(events_start)
-        rows = String[]
-        for l in hdr[(events_start + 1):end]
-            startswith(l, "#") && break
-            isempty(strip(l)) || push!(rows, l)
+    if aurora
+        # "time;frame;code" (_lsl.tri) or "time;frame;…;code;…" (.tri)
+        tri = Base.filter(isfile, base .* [".tri", "_lsl.tri"])
+        for l in (isempty(tri) ? String[] : readlines(tri[1]))
+            v = split(strip(l), ";")
+            length(v) >= 3 || continue
+            push!(stim_frame, parse(Int64, v[2]))
+            push!(stim_id, string(length(v) == 3 ? v[3] : v[5]))
         end
-        rows
-    else
-        String[]
-    end
-    if !isempty(event_rows)
-        for l in event_rows
-            v = split(strip(l))
+    elseif !isempty(field("events"))
+        # [Markers] Events: "time  code  frame"
+        for l in split(hdr["events"], "\n")
+            v = split(l)
             push!(stim_id, string(round(Int64, parse(Float64, v[2]))))
             push!(stim_frame, round(Int64, parse(Float64, v[3])))
         end
-    elseif isfile(splitext(file_name)[1] * ".evt")
-        for l in readlines(splitext(file_name)[1] * ".evt")
+    elseif isfile(base * ".evt")
+        # "frame  bit1 … bit8": the trigger code is the binary value with bit1 as the lowest bit
+        for l in readlines(base * ".evt")
             isempty(strip(l)) && continue
             v = parse.(Int64, split(strip(l)))
             push!(stim_frame, v[1])
@@ -261,21 +186,17 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
         :channel => [String[] for _ = 1:length(stim_id)],
     )
 
-    # read probes data
-    probes = matread(splitext(file_name)[1] * "_probeInfo.mat")
-    # head_model = probes["probeInfo"]["headmodel"]
-    # probes["probeInfo"]["probes"]["labels_o"]
     # optode labels from the probe (e.g. 10-20 positions); optodes without a label (e.g. the
     # detectors of short-separation channels) are named as in NIRx: S1, S2, … and D1, D2, …
     _opt_label(l, prefix, idx) =
         l isa AbstractString && !isempty(strip(l)) ? string(strip(l)) : "$prefix$idx"
     det_labels = [
         _opt_label(l, "D", idx) for
-        (idx, l) in enumerate(probes["probeInfo"]["probes"]["labels_d"][:])
+        (idx, l) in enumerate(probes["labels_d"][:])
     ]
     src_labels = [
         _opt_label(l, "S", idx) for
-        (idx, l) in enumerate(probes["probeInfo"]["probes"]["labels_s"][:])
+        (idx, l) in enumerate(probes["labels_s"][:])
     ]
     opt_labels = vcat(src_labels, det_labels)
 
@@ -288,26 +209,31 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
     ]
     clabels = replace.(clabels, ".0" => "")
 
-    # probes["probeInfo"]["probes"]["coords_c2"]
-    # probes["probeInfo"]["probes"]["coords_c3"]
-    # probes["probeInfo"]["probes"]["coords_o2"]
-    # probes["probeInfo"]["probes"]["coords_o3"]
-    src_pos2d = probes["probeInfo"]["probes"]["coords_s2"]'
-    src_pos3d = probes["probeInfo"]["probes"]["coords_s3"]'
-    detector_pos2d = probes["probeInfo"]["probes"]["coords_d2"]'
-    detector_pos3d = probes["probeInfo"]["probes"]["coords_d3"]'
+    # saturated segments of each source-detector pair
+    if !isnothing(saturated)
+        for p = 1:pair_n
+            sat = vcat(false, saturated[p, :], false)
+            on = findall(diff(sat) .== 1)
+            off = findall(diff(sat) .== -1)
+            for (a, b) in zip(on, off)
+                push!(
+                    markers,
+                    ("BAD", (a - 1) / sampling_rate_exact, (b - a) / sampling_rate_exact,
+                        "BAD_SATURATED", clabels[p:pair_n:end]),
+                )
+            end
+        end
+        n_sat = count(any(saturated; dims = 1))
+        n_sat > 0 && _info(
+            "$n_sat samples with a saturated signal are marked (type: BAD).",
+        )
+        sort!(markers, :start)
+    end
 
-    # probes["probeInfo"]["probes"]["nChannel0"]
-    # src_n = Int64(probes["probeInfo"]["probes"]["nSource0"])
-    # det_n = Int64(probes["probeInfo"]["probes"]["nDetector0"])
-
-    # probes["probeInfo"]["probes"]["normals_c"]
-    # probes["probeInfo"]["probes"]["normals_o"]
-    # probes["probeInfo"]["probes"]["normals_s"]
-    # probes["probeInfo"]["probes"]["normals_d"]
-
-    # TPL file ???
-    # AVG file ???
+    src_pos2d = probes["coords_s2"]'
+    src_pos3d = probes["coords_s3"]'
+    detector_pos2d = probes["coords_d2"]'
+    detector_pos3d = probes["coords_d3"]'
 
     # locations: 3D coordinates when available, otherwise the 2D layout
     pos2d = Float64.(hcat(src_pos2d, detector_pos2d))
@@ -346,10 +272,10 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
     locs_cart2pol!(locs)
 
     s = _create_subject(;
-        id = string(subject_id[1]),
-        first_name = string(subject[1]),
+        id = string(subject_id),
+        first_name = isempty(subject) ? "" : subject[1],
         middle_name = "",
-        last_name = length(subject) >= 2 ? string(subject[2]) : "",
+        last_name = length(subject) >= 2 ? subject[2] : "",
         head_circumference = -1,
         nasion_inion = -1,
         tragus_tragus = -1,
@@ -361,9 +287,9 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
         data_type = "nirs",
         file_name = file_name,
         file_type = file_type,
-        recording = string(device[1]),
-        recording_date = string(recording_date[1]),
-        recording_time = replace(string(recording_time[1]), '.' => ':'),
+        recording = string(device),
+        recording_date = recording_date,
+        recording_time = recording_time,
         wavelengths = wavelengths,
         wavelength_index = wavelength_index,
         optode_pairs = opt_pairs,
@@ -384,9 +310,10 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
         subject = s,
         recording = r,
         notes = _header_notes(
-            "NIRStar" => nirstar,
-            "Study type" => study_type1, "Study type 2" => study_type2,
-            "Study type 3" => study_type3,
+            (aurora ? "Aurora" : "NIRStar") => software,
+            "Study type" => study_type[1], "Experiment history" => study_type[2],
+            "Notes" => study_type[3], "Experiment notes" => field("notes"),
+            "Head model" => string(get(probe_info, "headmodel", "")),
         ),
     )
 
@@ -403,4 +330,76 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
     _imported(obj)
 
     return obj
+end
+
+"""
+    _nirx_header(file_name)
+
+Read a NIRx header file (`.hdr`, `.inf`; UTF-8 or Latin-1): the values of its fields without quotes. Tables (`Name="#` … `#"`) are the rows joined by newlines.
+
+# Returns
+
+- `Dict{String, String}`: keys: field names in lower case
+"""
+function _nirx_header(file_name::String)::Dict{String, String}
+    b = read(file_name)
+    txt = String(copy(b))
+    isvalid(txt) || (txt = String(Char.(b)))
+    lines = split(replace(chopprefix(txt, "\ufeff"), "\r" => ""), "\n")
+    out = Dict{String, String}()
+    k = 1
+    while k <= length(lines)
+        m = match(r"^([^=\[\]\"]+)=(.*)$", lines[k])
+        k += 1
+        isnothing(m) && continue
+        key, v = lowercase(strip(m[1])), string(strip(m[2]))
+        if startswith(v, "\"") && (length(v) == 1 || !endswith(v, "\""))
+            # value in several lines
+            while k <= length(lines) && !endswith(rstrip(lines[k]), "\"")
+                v *= "\n" * lines[k]
+                k += 1
+            end
+            k <= length(lines) && (v *= "\n" * rstrip(lines[k]))
+            k += 1
+        elseif isempty(v) && key == "channel indices" && k <= length(lines)
+            # (Aurora: the value is in the next line)
+            v = string(strip(lines[k]))
+            k += 1
+        end
+        v = strip(v, '"')
+        startswith(v, "#") && (v = strip(strip(v, '#')))
+        haskey(out, key) || (out[key] = string(v))
+    end
+    return out
+end
+
+# month abbreviations in the languages of NIRStar (English, German, French, Italian,
+# Spanish; without accents), first letters
+const _NIRX_MONTHS = [
+    ("jan", "gen", "ene"), ("feb", "fev"), ("mar", "mae", "mrz"), ("apr", "avr", "abr"),
+    ("may", "mai", "mag"), ("jun", "juin", "giu"), ("jul", "juil", "lug"),
+    ("aug", "aou", "ago"), ("sep", "set"), ("oct", "okt", "ott"), ("nov",),
+    ("dec", "dez", "dic"),
+]
+
+# date ("yyyy-mm-dd"; as in the file if it cannot be read) and time ("HH:MM:SS") of a NIRx
+# header, e.g. "Sun, Oct 27, 2019 13:53:34.209", "mer. 2 déc. 2020 17:04:21.750",
+# "2021-10-01 17:27:02.253134"
+function _nirx_datetime(s::AbstractString)::Tuple{String, String}
+    m = match(r"(\d{1,2}:\d{2}:\d{2})(\.\d+)?\s*$", s)
+    time = isnothing(m) ? "" : string(m[1])
+    d = strip(isnothing(m) ? s : s[1:prevind(s, m.offset)])
+    iso(y, mo, dd) = join((y, lpad(mo, 2, '0'), lpad(dd, 2, '0')), "-")
+    m = match(r"(\d{4})[-年]\s*(\d{1,2})[-月]\s*(\d{1,2})", d)
+    isnothing(m) || return (iso(m[1], m[2], m[3]), time)
+    y = match(r"\b(\d{4})\b", d)
+    dd = match(r"\b(\d{1,2})\b", d)
+    if !isnothing(y) && !isnothing(dd)
+        t = lowercase(Base.Unicode.normalize(d; stripmark = true))
+        for w in reverse(split(t, r"[^a-z]+"; keepempty = false))
+            mo = findfirst(a -> any(startswith(w, x) for x in a), _NIRX_MONTHS)
+            isnothing(mo) || return (iso(y[1], mo, dd[1]), time)
+        end
+    end
+    return (string(d), time)
 end

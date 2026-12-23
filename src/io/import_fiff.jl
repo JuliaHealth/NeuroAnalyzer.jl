@@ -224,7 +224,7 @@ end
 """
     _fiff_raw_data(buf, fb, insts, raw_inst, nchan)
 
-Assemble the continuous data matrix (channels × samples) from the data buffers of one raw-data block. Handles `first_sample`, `data_skip` (in buffers) and `data_skip_samp` (in samples). Skips before the first buffer advance `first_samp`; later skips are filled with zeros.
+Assemble the continuous data matrix (channels × samples) from the data buffers of one raw-data block. Handles `first_sample`, `data_skip` (in buffers) and `data_skip_samp` (in samples). Skips before the first buffer advance `first_samp`; later skips are filled with zeros, their positions are returned.
 
 Data are returned uncalibrated (raw ADC units).
 """
@@ -234,7 +234,7 @@ function _fiff_raw_data(
     insts::Vector{Int64},
     raw_inst::Int64,
     nchan::Int64,
-)::Tuple{Matrix{Float64}, Int64, String}
+)::Tuple{Matrix{Float64}, Int64, String, Vector{Tuple{Int64, Int64}}}
     k_first = _find_fiff_tag("first_sample")
     k_skip = _find_fiff_tag("data_skip")
     k_skip_samp = _find_fiff_tag("data_skip_samp")
@@ -291,17 +291,24 @@ function _fiff_raw_data(
 
     data = zeros(Float64, nchan, sum(last, segs))
     col = 0
+    # (samples before the skip, its length)
+    skips = Tuple{Int64, Int64}[]
     for (i, ns) in segs
         if i > 0
             t = fb[i, 3] & 0x0000FFFF
             T = t in (2, 16) ? Int16 : t == 3 ? Int32 : t == 4 ? Float32 : Float64
             # each buffer is sample-major: all channels of sample 1, then sample 2, ...
             @views data[:, (col + 1):(col + ns)] .= reshape(_be(T, buf[i]), nchan, ns)
+        elseif !isempty(skips) && sum(skips[end]) == col
+            # consecutive skips
+            skips[end] = (skips[end][1], skips[end][2] + ns)
+        else
+            push!(skips, (col, ns))
         end
         col += ns
     end
 
-    return data, first_samp, orig_format
+    return data, first_samp, orig_format, skips
 end
 
 # path of the next part of a split FIFF file (or nothing)
@@ -388,8 +395,117 @@ function _fiff_read_tags(file_name::String)::Tuple{Vector{Vector{UInt8}}, Matrix
     return buf, fiff_blocks, insts, fiff_object
 end
 
+# averages of a FIFF file (`evoked` blocks, each with one or more `aspect` blocks: average,
+# standard error); see load_fiff()
+function _fiff_evoked(fo::Vector{Any}, nchan::Int64)::Vector{Dict{Symbol, Any}}
+    out = Dict{Symbol, Any}[]
+    ev = _fiff_instances(fo, "evoked")
+    aspects = sort(
+        vcat(_fiff_instances(fo, "aspect"), _fiff_instances(fo, "maxshield_aspect")),
+    )
+    for (k, e) in enumerate(ev)
+        g = tag -> _fiff_get(fo, tag; inst = e)
+        n_local = g("nchan")
+        (isnothing(n_local) || n_local == nchan) || throw(
+            ArgumentError("Averages with their own channel information are not supported."),
+        )
+        first_samp = g("first_sample")
+        isnothing(first_samp) && (first_samp = 0)
+        bl = (g("mne_baseline_min"), g("mne_baseline_max"))
+        comment = g("description")
+        # the aspect blocks inside this evoked block (blocks are numbered in the file order)
+        stop = k < length(ev) ? ev[k + 1] : typemax(Int64)
+        for a in Base.filter(x -> e < x < stop, aspects)
+            d = _fiff_getall(fo, "epoch"; inst = a)
+            isempty(d) && continue
+            any(x -> eltype(x) <: Complex, d) &&
+                throw(ArgumentError("Complex averages are not supported."))
+            data = if length(d) == 1
+                x = d[1] isa AbstractMatrix ? d[1] : reshape(d[1], 1, :)
+                size(x, 1) != nchan && size(x, 2) == nchan == 1 ? permutedims(x) : x
+            else
+                # one vector for each channel (Elekta software)
+                permutedims(reduce(hcat, vec.(d)))
+            end
+            size(data, 1) == nchan || throw(
+                ArgumentError(
+                    "The average has $(size(data, 1)) channels, expected $nchan.",
+                ),
+            )
+            c = _fiff_get(fo, "description"; inst = a)
+            nave = _fiff_get(fo, "nave"; inst = a)
+            push!(
+                out,
+                Dict{Symbol, Any}(
+                    :comment => string(something(c, comment, "")),
+                    :kind => string(something(_fiff_get(fo, "aspect_kind"; inst = a), "average")),
+                    :nave => isnothing(nave) ? 0 : Int64(nave),
+                    :first_samp => Int64(first_samp),
+                    :baseline => any(isnothing, bl) ? nothing : Float64.(bl),
+                    :data => Matrix{Float64}(data),
+                ),
+            )
+        end
+    end
+    return out
+end
+
+# epochs of a FIFF file saved by MNE-Python (`mne_epochs` block; `nothing`: none); see load_fiff()
+function _fiff_epochs(fo::Vector{Any}, nchan::Int64)::Union{Nothing, Dict{Symbol, Any}}
+    insts = _fiff_instances(fo, "mne_epochs")
+    isempty(insts) && return nothing
+    g = tag -> _fiff_get(fo, tag; inst = insts[1])
+    d = g("epoch")
+    isnothing(d) && return nothing
+    eltype(d) <: Complex && throw(ArgumentError("Complex epochs are not supported."))
+    (d isa AbstractArray{<:Real, 3} && size(d, 2) == nchan) ||
+        throw(ArgumentError("Epochs data must be epochs × channels ($nchan) × samples."))
+    ep_n = size(d, 1)
+
+    # events: (sample, previous value, ID) of each epoch; names of the IDs: "name:ID;..."
+    events = zeros(Int64, 0, 3)
+    event_id = Dict{Int64, String}()
+    for inst in _fiff_instances(fo, "mne_events")
+        l = _fiff_vec(_fiff_get(fo, "mne_event_list"; inst = inst))
+        length(l) == 3 * ep_n || continue
+        events = permutedims(reshape(Int64.(l), 3, :))
+        for x in split(string(something(_fiff_get(fo, "description"; inst = inst), "")), ';')
+            m = match(r"^(.*):(-?\d+)$"s, x)
+            isnothing(m) || (event_id[parse(Int64, m[2])] = String(m[1]))
+        end
+        break
+    end
+
+    # metadata: JSON list of one dictionary for each epoch
+    metadata = nothing
+    for inst in _fiff_instances(fo, "mne_metadata")
+        x = _fiff_get(fo, "description"; inst = inst)
+        isnothing(x) && continue
+        p = try
+            JSON.parse(string(x))
+        catch
+            nothing
+        end
+        if p isa AbstractVector && length(p) == ep_n && all(v -> v isa AbstractDict, p)
+            metadata = p
+        else
+            _warn("Invalid metadata of the epochs; ignored.")
+        end
+        break
+    end
+    bl = (g("mne_baseline_min"), g("mne_baseline_max"))
+    return Dict{Symbol, Any}(
+        :events => events,
+        :event_id => event_id,
+        :first_samp => Int64(something(g("first_sample"), 0)),
+        :baseline => any(isnothing, bl) ? nothing : Float64.(bl),
+        :metadata => metadata,
+        :data => permutedims(Float64.(d), (2, 3, 1)),
+    )
+end
+
 """
-    load_fiff(file_name)
+    load_fiff(file_name; <keyword arguments>)
 
 Load an Elekta/MEGIN Neuromag FIFF (Functional Image File Format) file and return the parsed FIFF structure.
 
@@ -400,11 +516,11 @@ Gzip-compressed files (`.fif.gz`) are not supported - decompress them first.
 # Arguments
 
 - `file_name::String`: path to the `.fif` or `.fiff` file
-- `read_data::Bool=true`: read raw data buffers; if `false`, only measurement info is read (`:raw_data` is `nothing`) and files without raw data (e.g. evoked) are accepted
+- `read_data::Bool=true`: read raw data buffers; if `false`, only measurement info is read (`:raw_data` is `nothing`) and files without any data are accepted
 
 # Returns
 
-- `Dict{Symbol, Any}`: FIFF structure (`:meas_info`, `:raw_data`)
+- `Dict{Symbol, Any}`: FIFF structure: `:meas_info`; `:raw_data` (`nothing` if the file contains no raw data); `:evoked`: averages, one `Dict` for each (`:comment`, `:kind`: e.g. `"average"` or `"std_err"`, `:nave`: number of averaged epochs, `:first_samp`: first sample relative to the trigger, `:baseline`, `:data`: channels × samples); `:epochs`: epochs of MNE-Python (`nothing` or a `Dict` with `:events`: sample, previous value, event ID; `:event_id`: names of the event IDs, `:first_samp`, `:baseline`, `:metadata`: a vector of `Dict`s or `nothing`, `:data`: channels × samples × epochs). The data are not calibrated
 - `Vector{Any}`: FIFF object (one `(index, tag, block, data, block_instance)` tuple per tag; data buffers are not decoded here)
 - `Matrix{Int64}`: FIFF blocks (tag position, kind, data type, size, block level, block type)
 
@@ -675,30 +791,34 @@ function load_fiff(
             break
         end
     end
-    read_data && isnothing(raw_inst) &&
-        throw(
-            ArgumentError(
-                "$file_name contains no continuous raw data (evoked / epochs FIFF files are not supported by this importer).",
-            ),
-        )
+    # averages and epochs
+    evoked = read_data ? _fiff_evoked(fiff_object, nchan) : Dict{Symbol, Any}[]
+    epochs = read_data ? _fiff_epochs(fiff_object, nchan) : nothing
+    isnothing(epochs) || (epochs[:next_file] = _fiff_next_file(fiff_object, file_name))
+    read_data && isnothing(raw_inst) && isempty(evoked) && isnothing(epochs) &&
+        throw(ArgumentError("$file_name contains no raw data, averages or epochs."))
     # IAS (MaxShield) raw data are flagged here; import_fiff() decides whether to accept them
     meas_info[:maxshield] = maxshield
 
-    raw_data = if read_data
-        data, first_samp, orig_format =
+    raw_data = if read_data && !isnothing(raw_inst)
+        data, first_samp, orig_format, skips =
             _fiff_raw_data(buf, fiff_blocks, insts, raw_inst, nchan)
         Dict{Symbol, Any}(
             :data => data,
             :first_samp => first_samp,
             :first_time => first_samp / meas_info[:sfreq],
             :orig_format => orig_format,
+            :skips => skips,
             :next_file => _fiff_next_file(fiff_object, file_name),
         )
     else
         nothing
     end
 
-    fiff = Dict{Symbol, Any}(:meas_info => meas_info, :raw_data => raw_data)
+    fiff = Dict{Symbol, Any}(
+        :meas_info => meas_info, :raw_data => raw_data, :evoked => evoked,
+        :epochs => epochs,
+    )
 
     return fiff, fiff_object, fiff_blocks
 end
@@ -706,9 +826,17 @@ end
 """
     import_fiff(file_name; <keyword arguments>)
 
-Load an Elekta/MEGIN Neuromag FIFF raw file (MEG and/or EEG) and return a `NeuroAnalyzer.NEURO` object.
+Load an Elekta/MEGIN Neuromag FIFF file (MEG and/or EEG) and return a `NeuroAnalyzer.NEURO` object.
+
+- raw files: one continuous signal
+- averages (`*-ave.fif`): one condition is imported (`category`) as an object of data type `erf` (MEG) or `erp` (EEG) with the average as its only epoch; the number of averaged epochs and the baseline are stored in the header notes
+- epochs (`*-epo.fif`, MNE-Python): the names of the events are the conditions of the epochs, the metadata of the epochs are added to the epochs table (`obj.epochs`); the event of each epoch is a marker (type `stim`). The onsets of the epochs are times from the start of the acquisition
+
+The epoch time is relative to the event (trigger).
 
 Supports Vectorview/TRIUX raw and MaxFilter-processed files, MNE-Python-saved raw files (including long channel names, bad channels and annotations) and split files (`*_raw.fif`, `*_raw-1.fif`, ...).
+
+Skips of the acquisition are filled with zeros; they are marked as bad segments (markers of type `BAD`, value `BAD_ACQ_SKIP`) with `boundary` markers at both ends.
 
 Signals are calibrated as `raw × range × cal` and converted to fT, fT/cm and μV.
 
@@ -719,6 +847,7 @@ When accepted with `allow_maxshield = true`, the recording header contains `:max
 # Arguments
 
 - `file_name::String`: path to the `.fif` or `.fiff` file (first part of a split recording)
+- `category::Union{Nothing, String, Int64}=nothing`: condition of averages and epochs to import: its name or number (in the order of the file); `nothing`: the first average, or all epochs
 - `allow_maxshield::Bool=false`: import IAS (MaxShield) raw data instead of throwing an error
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
 - `channel_locs::Symbol=:fiff`: source of channel locations in `OBJ.locs`:
@@ -732,6 +861,7 @@ When accepted with `allow_maxshield = true`, the recording header contains `:max
 """
 function import_fiff(
     file_name::String;
+    category::Union{Nothing, String, Int64} = nothing,
     allow_maxshield::Bool = false,
     clean_labels::Bool = true,
     channel_locs::Symbol = :fiff,
@@ -746,13 +876,22 @@ function import_fiff(
     fiff, _, _ = load_fiff(file_name)
     mi = fiff[:meas_info]
     maxshield = mi[:maxshield]
-    data = fiff[:raw_data][:data]
-    first_samp = fiff[:raw_data][:first_samp]
+    raw = fiff[:raw_data]
+    isnothing(raw) || isnothing(category) || throw(
+        ArgumentError("$file_name contains continuous data (no categories)."),
+    )
+    # averages or epochs: signal, first sample relative to the trigger, conditions, …
+    ep = isnothing(raw) ? _fiff_segments(fiff, file_name, category) : nothing
+    data = isnothing(raw) ? ep.data : raw[:data]
+    first_samp = isnothing(raw) ? 0 : raw[:first_samp]
+    # skips (samples before the skip, its length) and gaps between the parts of a split file
+    skips = isnothing(raw) ? Tuple{Int64, Int64}[] : copy(raw[:skips])
+    joints = Int64[]
 
     # ------------------------------------------------------------------ #
     # split files                                                        #
     # ------------------------------------------------------------------ #
-    next_file = fiff[:raw_data][:next_file]
+    next_file = isnothing(raw) ? nothing : raw[:next_file]
     expected = first_samp + size(data, 2)
     visited = Set([abspath(file_name)])
     while !isnothing(next_file)
@@ -781,6 +920,8 @@ function import_fiff(
             "$next_file starts at sample $(part[:raw_data][:first_samp]), expected $expected; parts are concatenated without gap filling.",
         )
         maxshield |= part[:meas_info][:maxshield]
+        append!(skips, [(s + size(data, 2), n) for (s, n) in part[:raw_data][:skips]])
+        part[:raw_data][:first_samp] > expected && push!(joints, size(data, 2))
         data = hcat(data, part[:raw_data][:data])
         expected = part[:raw_data][:first_samp] + size(part[:raw_data][:data], 2)
         next_file = part[:raw_data][:next_file]
@@ -814,7 +955,7 @@ function import_fiff(
     # ------------------------------------------------------------------ #
     chs = mi[:ch_info]
     ch_n = mi[:nchan]
-    data = reshape(data, ch_n, :, 1)
+    data = reshape(data, ch_n, size(data, 2), :)
 
     units = Vector{String}(undef, ch_n)
     ch_type = Vector{String}(undef, ch_n)
@@ -840,21 +981,21 @@ function import_fiff(
         units[idx] = _find_fiff_unit(ch.unit)
         # FIFF "none" / "unitless" → no unit
         units[idx] in ("none", "unitless") && (units[idx] = "")
-        # calibration: physical value = raw × range × cal
-        @views data[idx, :, 1] .*= (ch.range * ch.cal)
+        # calibration: physical value = raw × range × cal; averages and epochs: value × cal
+        @views data[idx, :, :] .*= isnothing(raw) ? ch.cal : ch.range * ch.cal
     end
 
     # convert to standard units
     for idx = 1:ch_n
         if units[idx] == "T"
-            @views data[idx, :, 1] .*= 1.0e15
+            @views data[idx, :, :] .*= 1.0e15
             units[idx] = "fT"
         elseif units[idx] == "T/m"
-            @views data[idx, :, 1] .*= (1.0e15 / 100)
+            @views data[idx, :, :] .*= (1.0e15 / 100)
             units[idx] = "fT/cm"
         elseif units[idx] == "V" &&
                ch_type[idx] in ("eeg", "emg", "eog", "ecg", "ref", "seeg", "ecog", "dbs")
-            @views data[idx, :, 1] .*= 1.0e6
+            @views data[idx, :, :] .*= 1.0e6
             units[idx] = "μV"
         end
     end
@@ -924,8 +1065,9 @@ function import_fiff(
     ex_order = String[]
 
     # DACQ event table: (sample, before, after) triplets
+    # (the events and annotations of averages and epochs refer to the raw recording)
     for ev in mi[:events]
-        isnothing(ev[:list]) && continue
+        (isnothing(ev[:list]) || isnothing(raw)) && continue
         lst = _fiff_vec(ev[:list])
         length(lst) % 3 == 0 || (_warn("Malformed FIFF event list; ignored."); continue)
         evts = permutedims(reshape(Int64.(lst), 3, :))
@@ -951,6 +1093,7 @@ function import_fiff(
     name2lbl = Dict(zip(mi[:ch_names], clabels))
     n_skip = 0
     for an in mi[:annotations]
+        isnothing(raw) && break
         t0 = an[:has_orig_time] ? first_samp / sfreq : 0.0
         for k in eachindex(an[:onset])
             an_ch = String[]
@@ -1005,6 +1148,41 @@ function import_fiff(
     for k in ex_order
         k in names(markers) && continue
         markers[!, k] = [isnothing(get(d, k, nothing)) ? missing : d[k] for d in m_extra]
+    end
+    # skips of the acquisition (filled with zeros): bad segments, with discontinuities at both
+    # ends (unless the file has them as annotations)
+    n_an = DataFrames.nrow(markers)
+    for (s, n) in skips
+        any(
+            k -> markers.type[k] == "BAD" && abs(markers.start[k] * sfreq - s) <= 1 &&
+                abs(markers.length[k] * sfreq - n) <= 1,
+            1:n_an,
+        ) || push!(
+            markers,
+            (; type = "BAD", start = s / sfreq, length = n / sfreq,
+                value = "BAD_ACQ_SKIP", channel = String[]);
+            cols = :subset, promote = true,
+        )
+        append!(joints, [s, s + n])
+    end
+    for s in joints
+        0 < s < size(data, 2) &&
+            push!(
+                markers,
+                (; type = "boundary", start = s / sfreq, length = 0.0, value = "gap",
+                    channel = String[]);
+                cols = :subset, promote = true,
+            )
+    end
+    isempty(skips) || _info(
+        "$(length(skips)) skip(s) of the acquisition filled with zeros and marked as bad segments (BAD_ACQ_SKIP)",
+    )
+    # epochs: the event of each epoch
+    if !isnothing(ep) && !ep.averaged && ep.first_samp <= 0 < ep.first_samp + size(data, 2)
+        for k in axes(data, 3)
+            s0 = (k - 1) * size(data, 2) - ep.first_samp
+            push!(markers, ("stim", s0 / sfreq, 0.0, ep.condition[k], String[]))
+        end
     end
     sort!(markers, :start)
     # non-integer sampling rate (stored rounded): place the markers on the stored time axis, so that a
@@ -1091,7 +1269,11 @@ function import_fiff(
     # ------------------------------------------------------------------ #
     n_samples = size(data, 2) * size(data, 3)
     time_pts = _time_axis(n_samples, sampling_rate)
-    epoch_time = _time_axis(size(data, 2), sampling_rate)
+    epoch_time = _time_axis(
+        size(data, 2),
+        sampling_rate;
+        t0 = isnothing(ep) ? 0.0 : ep.first_samp / sampling_rate,
+    )
 
     # ------------------------------------------------------------------ #
     # subject / recording metadata                                       #
@@ -1214,11 +1396,25 @@ function import_fiff(
     hdr = _create_header(;
         subject = s,
         recording = r,
-        notes = _header_notes("Project" => get_field(mi[:project_info], :proj_name)),
+        notes = _header_notes(
+            "Project" => get_field(mi[:project_info], :proj_name),
+            (isnothing(ep) ? Pair{String, String}[] : ep.notes)...,
+        ),
     )
+    # averages: ERF (MEG), ERP (EEG)
+    !isnothing(ep) && ep.averaged &&
+        (r[:data_type] = data_type == "meg" ? "erf" : "erp")
 
     locs = _initialize_locs()
     obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
+    if !isnothing(ep)
+        obj.epochs[!, :condition] = ep.condition
+        isempty(ep.onset) || (obj.epochs[!, :onset] = ep.onset ./ sfreq)
+        for (k, v) in ep.metadata
+            k in names(obj.epochs) || (obj.epochs[!, k] = v)
+        end
+        _info("Epoch conditions: $(join(unique(ep.condition), ", "))")
+    end
     _initialize_locs!(obj)
     is_306 = length(magnetometers) == 102 && length(gradiometers) == 204
     l, l_origin = channel_locs === :fiff ? _fiff_locs_origin(mi, clabels) : (nothing, Float64[])
@@ -1242,6 +1438,119 @@ function import_fiff(
     _imported(obj)
 
     return obj
+end
+
+"""
+    _fiff_segments(fiff, file_name, category)
+
+Averages or epochs of a FIFF file without raw data (`fiff`: see `load_fiff()`): the average or the epochs of the condition `category` (name, number or `nothing`).
+
+# Returns
+
+Named tuple:
+- `data::Array{Float64, 3}`: channels × samples × epochs, not calibrated
+- `first_samp::Int64`: first sample relative to the trigger
+- `averaged::Bool`: is it an average
+- `condition::Vector{String}`: condition of each epoch
+- `onset::Vector{Int64}`: first sample of each epoch in the acquisition (empty: unknown)
+- `metadata`: `name => values` of the metadata of the epochs
+- `notes`: header notes
+"""
+function _fiff_segments(
+    fiff::Dict{Symbol, Any},
+    file_name::String,
+    category::Union{Nothing, String, Int64},
+)
+    # number of the category in the list of their names
+    function find_cat(cats)
+        i = category isa Int64 ? category : findfirst(==(category), cats)
+        (isnothing(i) || !(1 <= i <= length(cats))) && throw(
+            ArgumentError(
+                "Category $(repr(category)) not found in $file_name; categories: $(join(cats, ", ")).",
+            ),
+        )
+        return i
+    end
+    bl_note(b) =
+        "Baseline" => isnothing(b) ? "" : "$(round(b[1]; digits = 4)) to $(round(b[2]; digits = 4)) s"
+    none = Pair{String, Vector}[]
+
+    ep = fiff[:epochs]
+    if isnothing(ep)
+        ev = fiff[:evoked]
+        # averages, not their standard errors (unless there is nothing else)
+        ave = Base.filter(x -> x[:kind] == "average", ev)
+        isempty(ave) && (ave = ev)
+        cats = [x[:comment] for x in ave]
+        k = isnothing(category) ? 1 : find_cat(cats)
+        isnothing(category) && length(cats) > 1 && _info(
+            "$file_name contains $(length(cats)) averages ($(join(cats, ", "))): importing $(cats[1]) (see the argument `category`)",
+        )
+        a = ave[k]
+        return (;
+            data = reshape(a[:data], size(a[:data])..., 1),
+            first_samp = a[:first_samp],
+            averaged = true,
+            condition = [a[:comment]],
+            onset = Int64[],
+            metadata = none,
+            notes = [
+                "Averaged epochs" => a[:nave] > 0 ? string(a[:nave]) : "",
+                bl_note(a[:baseline]),
+                "Type of the average" => a[:kind] == "average" ? "" : a[:kind],
+            ],
+        )
+    end
+
+    # epochs, with the next parts of split files
+    parts = [ep]
+    visited = Set([abspath(file_name)])
+    next_file = ep[:next_file]
+    while !isnothing(next_file) && !(abspath(next_file) in visited)
+        if !isfile(next_file)
+            _warn("Next part of split FIFF file not found: $next_file; data are incomplete.")
+            break
+        end
+        push!(visited, abspath(next_file))
+        part = first(load_fiff(next_file))
+        (part[:meas_info][:ch_names] == fiff[:meas_info][:ch_names] &&
+         !isnothing(part[:epochs])) ||
+            throw(ArgumentError("$next_file does not match the channels of $file_name."))
+        push!(parts, part[:epochs])
+        next_file = part[:epochs][:next_file]
+    end
+    data = length(parts) == 1 ? ep[:data] : cat([p[:data] for p in parts]...; dims = 3)
+    n = size(data, 3)
+    events = reduce(vcat, [p[:events] for p in parts])
+    event_id = merge([p[:event_id] for p in parts]...)
+    has_events = size(events, 1) == n
+    condition =
+        has_events ? [get(event_id, id, string(id)) for id in events[:, 3]] : fill("", n)
+    onset = has_events ? events[:, 1] .+ ep[:first_samp] : Int64[]
+    md = all(p -> !isnothing(p[:metadata]), parts) ?
+         reduce(vcat, [p[:metadata] for p in parts]) : []
+
+    idx = collect(1:n)
+    if !isnothing(category)
+        cats = unique(condition)
+        idx = findall(==(cats[find_cat(cats)]), condition)
+    end
+    metadata = copy(none)
+    if !isempty(md)
+        for k in unique(reduce(vcat, [collect(String, keys(d)) for d in md]))
+            v = [(x = get(d, k, nothing); isnothing(x) ? missing : x) for d in md[idx]]
+            push!(metadata, k => identity.(v))
+        end
+    end
+    return (;
+        data = data[:, :, idx],
+        first_samp = ep[:first_samp],
+        averaged = false,
+        condition = condition[idx],
+        onset = has_events ? onset[idx] : Int64[],
+        metadata,
+        notes = [bl_note(ep[:baseline])],
+    )
 end
 
 """

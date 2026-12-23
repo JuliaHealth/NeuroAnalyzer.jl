@@ -33,6 +33,14 @@ Events (`events = true`), with times relative to the start of the imported serie
 - ndx-events 0.2 types: `Events` (value: the name), `LabeledEvents` and `TTLs` (value: the label of the code, otherwise the code), `AnnotatedEventsTable` (one marker per event time, value: the label)
 - `stimulus/presentation`: stimulus times (series with timestamps) as markers (value: the series name)
 
+Epochs (`epochs = true`): NWB has no type for epoched signals. If the trials (`intervals/trials`) have the same length, follow one another without gaps and cover the whole imported signal (e.g. files written by `export_nwb()`), the signal is split into epochs:
+
+- condition of the epochs: the `condition` (or `trial_type`, …) column; rejected epochs: the Bool column `reject`; `source` and `onset` columns; other columns are kept as extra columns of the epochs table
+- epoch time: relative to the `zero_time` column (time 0 of each epoch), otherwise from 0 s
+- the data type (e.g. ERP) of files written by `export_nwb()` is restored
+
+The trials of other files are imported as markers, use `epoch()` to split the signal.
+
 BIDS sidecars of NWB recordings (`*_ieeg.json`, `*_events.tsv`, …) are applied by `import_bids()`.
 
 # Arguments
@@ -41,6 +49,7 @@ BIDS sidecars of NWB recordings (`*_ieeg.json`, `*_events.tsv`, …) are applied
 - `series::Union{Nothing, String}=nothing`: series to import: its path (e.g. `"/processing/ecephys/LFP/v_trace"`) or name (e.g. `"v_trace"`); `nothing`: the only `ElectricalSeries`, or the first one in `acquisition`
 - `detect_type::Bool=true`: detect channel types (electrode groups, labels); otherwise all channels are EEG
 - `events::Bool=true`: import events as markers
+- `epochs::Bool=true`: split the signal into epochs if the trials cover the whole signal; otherwise the signal is continuous and the trials are markers
 - `locs_axes::Symbol=:ras`: axes of the electrode coordinates: `:ras` (x: right, y: anterior, z: superior, e.g. MNI) or `:pir` (NWB schema: x: posterior, y: inferior, z: right)
 - `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
@@ -61,6 +70,7 @@ function import_nwb(
     series::Union{Nothing, String} = nothing,
     detect_type::Bool = true,
     events::Bool = true,
+    epochs::Bool = true,
     locs_axes::Symbol = :ras,
     line_frequency::Real = 50,
 )::NeuroAnalyzer.NEURO
@@ -81,8 +91,10 @@ function import_nwb(
             _nwb_electrodes(f, s.electrodes_table, s.electrodes; detect_type, locs_axes) :
             nothing
         meta = _nwb_metadata(f)
-        mrk = events ? _nwb_markers(f) : nothing
-        return (series = s, path = sel.path, electrodes = el, meta = meta, markers = mrk)
+        ep = epochs ? _nwb_epochs(f, s) : nothing
+        mrk = events ? _nwb_markers(f; trials = isnothing(ep)) : nothing
+        return (series = s, path = sel.path, electrodes = el, meta = meta, markers = mrk,
+            epochs = ep)
     end
     s = r.series
 
@@ -119,8 +131,21 @@ function import_nwb(
     end
     data = reshape(x, size(x, 1), size(x, 2), 1)
     data, sampling_rate = _integer_rate(data, fs)
+    ep = r.epochs
+    if !isnothing(ep)
+        # (after resampling to an integer rate the epochs may not have an integer length)
+        ep_n = DataFrames.nrow(ep.table)
+        if size(data, 2) % ep_n == 0
+            data = reshape(data, size(data, 1), :, ep_n)
+        else
+            _warn("The epochs do not have an integer number of samples: the signal is continuous.")
+            ep = nothing
+        end
+    end
     time_pts = _time_axis(size(data, 2) * size(data, 3), sampling_rate)
-    epoch_time = _time_axis(size(data, 2), sampling_rate)
+    epoch_time = _time_axis(
+        size(data, 2), sampling_rate; t0 = isnothing(ep) ? 0.0 : ep.t0,
+    )
 
     # channels
     ch_n = size(data, 1)
@@ -135,6 +160,9 @@ function import_nwb(
         repeat(["eeg"], ch_n)
     end
     data_type = _nwb_datatype(ch_type)
+    # ERP written by export_nwb()
+    isnothing(ep) ||
+        s.description != "signal exported by NeuroAnalyzer (ERP)" || (data_type = "erp")
     units = [_ch_units(t) for t in ch_type]
     bad = isnothing(el) ? zeros(Bool, ch_n) : el.bad
     prefiltering = _nwb_filtering.(
@@ -188,7 +216,7 @@ function import_nwb(
     if !isnothing(r.markers) && DataFrames.nrow(r.markers) > 0
         mk = r.markers
         mk.start .-= t0
-        dur = size(data, 2) / sampling_rate
+        dur = size(data, 2) * size(data, 3) / sampling_rate
         inside = (mk.start .>= 0) .& (mk.start .<= dur)
         out = count(.!inside)
         out > 0 && _info("$out event(s) outside the imported signal are left out.")
@@ -204,6 +232,15 @@ function import_nwb(
         epoch_time,
         data,
     )
+    if !isnothing(ep)
+        obj.epochs = ep.table
+        # (epochs written without the onset and source)
+        "source" in names(ep.table) ||
+            DataFrames.insertcols!(obj.epochs, 2, :source => _epochs_source(hdr))
+        all(isempty, ep.table.condition) || _info(
+            "Epoch conditions: $(join(unique(ep.table.condition), ", "))",
+        )
+    end
     _initialize_locs!(obj)
     if !isnothing(el) && DataFrames.nrow(el.locs) > 0
         obj.locs = el.locs
@@ -528,6 +565,70 @@ end
 # events
 # ------------------------------------------------------------------------------
 
+# column of the condition of the trials (nothing: none)
+function _nwb_condition(t::DataFrame)::Union{Nothing, String}
+    cols = ["condition", "trial_type", "stimulus", "label", "type"]
+    k = findfirst(in(names(t)), cols)
+    return isnothing(k) ? nothing : cols[k]
+end
+
+"""
+    _nwb_epochs(f, s)
+
+Epochs of the series `s` (see `_nwb_series()`) from the trials of an NWB file: the trials must have the same length, follow one another and cover the whole series.
+
+# Returns
+
+- `Nothing`: the signal is continuous
+- named tuple: `table` (epochs table; column `source` only if it is in the file), `t0` (epoch time of the first sample, s)
+"""
+function _nwb_epochs(f::HDF5.File, s::NamedTuple)::Union{Nothing, NamedTuple}
+    (haskey(f, "intervals/trials") && !isnothing(s.rate)) || return nothing
+    t = try
+        _nwb_table(f, f["intervals/trials"])
+    catch
+        # (reported by _nwb_markers())
+        return nothing
+    end
+    n = DataFrames.nrow(t)
+    (n > 0 && all(in(names(t)), ["start_time", "stop_time"])) || return nothing
+    start, stop = Float64.(t.start_time), Float64.(t.stop_time)
+    len = size(s.data, ndims(s.data))
+    len % n == 0 || return nothing
+    # expected limits of the epochs, within half a sample
+    lim = s.starting_time .+ (0:n) .* (len ÷ n) ./ s.rate
+    tol = 0.5 / s.rate
+    all(abs.(start .- lim[1:n]) .< tol) && all(abs.(stop .- lim[2:end]) .< tol) ||
+        return nothing
+
+    cn = _nwb_condition(t)
+    tab = DataFrame(
+        :condition => isnothing(cn) ? fill("", n) : string.(t[!, cn]),
+        :reject => "reject" in names(t) ? t.reject .== true : falses(n),
+        :onset => "onset" in names(t) && eltype(t.onset) <: Real ? Float64.(t.onset) :
+                  start .- s.starting_time,
+    )
+    "source" in names(t) &&
+        DataFrames.insertcols!(tab, 2, :source => string.(t.source))
+    t0 = 0.0
+    if "zero_time" in names(t) && eltype(t.zero_time) <: Real
+        z = start .- t.zero_time
+        if all(abs.(z .- z[1]) .< tol)
+            t0 = z[1]
+        else
+            _warn("Time 0 is not at the same position in all epochs; the epochs start at 0 s.")
+        end
+    end
+    skip = [
+        "id", "start_time", "stop_time", "zero_time", "timeseries", "timeseries_index",
+        "tags", "tags_index", something(cn, ""),
+    ]
+    for c in setdiff(names(t), skip, names(tab))
+        tab[!, c] = _nwb_cell.(t[!, c])
+    end
+    return (table = tab, t0 = t0)
+end
+
 # value of an extra marker column (ragged values joined)
 _nwb_cell(v) =
     v isa AbstractVector ? join(string.(v), ",") : v isa NamedTuple ? string(v) : v
@@ -550,20 +651,21 @@ function _nwb_mk(type, start, len, value, extra::DataFrame = DataFrame())::DataF
 end
 
 """
-    _nwb_markers(f)
+    _nwb_markers(f; <keyword arguments>)
 
-Markers of the events of an NWB file (see `import_nwb()`), times relative to the session start.
+Markers of the events of an NWB file (see `import_nwb()`), times relative to the session start; `trials = false`: without `intervals/trials`.
 
 # Returns
 
 - `DataFrame`
 """
-function _nwb_markers(f::HDF5.File)::DataFrame
+function _nwb_markers(f::HDF5.File; trials::Bool = true)::DataFrame
     out = DataFrame(:type => String[], :start => Float64[], :length => Float64[],
         :value => String[], :channel => Vector{String}[])
     objs = _nwb_objects(f)
     for o in eachrow(objs)
         name = basename(o.path)
+        !trials && o.path == "/intervals/trials" && continue
         m = try
             if o.type == "TimeIntervals"
                 t = _nwb_table(f, f[o.path])
@@ -586,18 +688,9 @@ function _nwb_markers(f::HDF5.File)::DataFrame
                         [isempty(g) ? "epoch" : g for g in tags],
                         t[:, setdiff(names(t), vcat(skip, "tags"))])
                 else
-                    vc = findfirst(
-                        c -> c in names(t),
-                        ["condition", "trial_type", "stimulus", "label", "type"],
-                    )
+                    vc = _nwb_condition(t)
                     val =
-                        isnothing(vc) ? fill(name, DataFrames.nrow(t)) :
-                        string.(
-                            t[
-                                !,
-                                ["condition", "trial_type", "stimulus", "label", "type"][vc],
-                            ],
-                        )
+                        isnothing(vc) ? fill(name, DataFrames.nrow(t)) : string.(t[!, vc])
                     _nwb_mk("stim", t.start_time, len, val, t[:, setdiff(names(t), skip)])
                 end
             elseif o.type == "EventsTable"

@@ -28,7 +28,7 @@ Export a recording to the BrainVision Core Data Format (BrainVision Recorder/Ana
 - channels: labels, units (e.g. `µV`); the channel types are not stored by the format (`import_bv()` infers them from the labels)
 - filters: the high-pass, low-pass and notch frequencies of the channels are written in the channel table of the `[Comment]` section, as BrainVision Recorder does (read by `import_bv()` and MNE-Python)
 - markers: type (`stim` → `Stimulus`, `response` → `Response`, `annotation` → `Comment`, `boundary` → `New Segment`, `BAD` → `Bad Interval`, `epoch` → `Epoch`, `other` → `Other`), value (description), start and length (in samples), channel (one channel; markers of several channels refer to all channels); extra marker columns are not stored
-- epoched objects: the epochs are written one after another, with a `New Segment` marker at the start of each epoch
+- epoched objects: the epochs are written one after another as segments (`SegmentationType`, `SegmentDataPoints`), with a `New Segment` marker at the start of each epoch and a `Time 0` marker (description: condition of the epoch) at its time 0; an average (ERP object with one epoch): `Averaged=YES`. `import_bv()` reads them as epochs
 - channel locations are not stored (use `export_locs()`)
 
 # Arguments
@@ -65,6 +65,11 @@ function export_bv(
     clabels = labels(obj)
     units = string.(rec[:unit])
     nyq = fs / 2
+    # an average (ERP with one epoch), epochs
+    averaged = datatype(obj) == "erp" && ep_n == 1
+    segmented = averaged || ep_n > 1
+    m = match(r"Averaged[^:\n]*: (\d+)", string(obj.header.notes))
+    ave_n = isnothing(m) ? 1 : parse(Int64, m[1])
 
     # ------------------------------------------------------------------ #
     # signal: channels × samples (all epochs), multiplexed float32       #
@@ -100,7 +105,11 @@ function export_bv(
         println(io, "NumberOfChannels=$ch_n")
         println(io, "; Sampling interval in microseconds")
         println(io, "SamplingInterval=$(_bv_num(1e6 / fs))")
-        if ep_n > 1
+        if averaged
+            println(io, "Averaged=YES")
+            println(io, "AveragedSegments=$ave_n")
+        end
+        if segmented
             println(io, "SegmentationType=MARKERBASED")
             println(io, "SegmentDataPoints=$ep_len")
         end
@@ -148,10 +157,16 @@ function export_bv(
     # ------------------------------------------------------------------ #
     mk = DataFrame(:type => String[], :value => String[], :pos => Int64[],
         :len => Int64[], :ch => Int64[])
-    # epochs: a New Segment marker at the start of each epoch
-    if ep_n > 1
+    # epochs: a New Segment marker at the start of each epoch, a Time 0 marker (description:
+    # condition of the epoch) at its time 0
+    if segmented
+        ep_tbl = _epochs_table(obj)
+        t = obj.epoch_time
         for e = 1:ep_n
-            push!(mk, ("New Segment", "", (e - 1) * ep_len + 1, 1, 0))
+            s1 = (e - 1) * ep_len
+            push!(mk, ("New Segment", "", s1 + 1, 1, 0))
+            t[1] <= 0 <= t[end] &&
+                push!(mk, ("Time 0", ep_tbl.condition[e], s1 + argmin(abs.(t)), 1, 0))
         end
     end
     multi = 0

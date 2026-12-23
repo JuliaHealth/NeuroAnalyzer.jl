@@ -66,6 +66,9 @@ function import_set(
     else
         data = Float64.(dataset["data"])
     end
+    # (one channel or one sample may be stored as a vector)
+    data isa AbstractArray || (data = fill(data, 1, 1))
+    ndims(data) == 1 && (data = reshape(data, ch_n, :))
     ndims(data) == 2 && (data = reshape(data, size(data, 1), size(data, 2), 1))
     ep_n = size(data, 3)
     ep_n > 1 && _info("$ep_n epochs found")
@@ -84,7 +87,7 @@ function import_set(
     else
         # channel types stored by EEGLAB; empty (or missing) types default to EEG
         ch_type = repeat(["eeg"], ch_n)
-        if length(dataset["chanlocs"]) > 0 && haskey(dataset["chanlocs"], "type")
+        if haskey(dataset, "chanlocs") && length(dataset["chanlocs"]) > 0 && haskey(dataset["chanlocs"], "type")
             t = lowercase.(string.(dataset["chanlocs"]["type"][:]))
             if length(t) == ch_n
                 for idx = 1:ch_n
@@ -104,12 +107,12 @@ function import_set(
     session = _set_id(get(dataset, "session", ""))
     run = _set_id(get(dataset, "run", ""))
     # comments: a string or a char/string matrix (one row per line)
-    note = dataset["comments"]
+    note = get(dataset, "comments", "")
     note = note isa AbstractString ? note : Base.join(strip.(string.(vec(note))), " ")
     note = replace(strip(note), '"' => "")
 
     # history: a string or a char/cell array (one row per line)
-    history = dataset["history"]
+    history = get(dataset, "history", "")
     history = history isa AbstractString ? split(history, "\n") :
         String[string(x) for x in (history isa AbstractArray ? vec(history) : [history])]
     # remove first two entries, 1st is empty, second is EEGLAB version
@@ -131,20 +134,26 @@ function import_set(
         phi_sph = zeros(ch_n)
         radius_sph = zeros(ch_n)
         theta_sph = zeros(ch_n)
+        val(k, idx) =
+            haskey(chanlocs, k) && chanlocs[k][:][idx] isa Real ?
+            Float64(chanlocs[k][:][idx]) : nothing
+        has_loc = falses(ch_n)
         for idx = 1:ch_n
-            chanlocs["X"][:][idx] isa Float64 && (x[idx] = chanlocs["X"][:][idx])
-            chanlocs["Y"][:][idx] isa Float64 && (y[idx] = chanlocs["Y"][:][idx])
-            chanlocs["Z"][:][idx] isa Float64 && (z[idx] = chanlocs["Z"][:][idx])
-            chanlocs["theta"][:][idx] isa Float64 &&
-                (theta[idx] = chanlocs["theta"][:][idx])
-            chanlocs["radius"][:][idx] isa Float64 &&
-                (radius[idx] = chanlocs["radius"][:][idx])
-            chanlocs["sph_phi"][:][idx] isa Float64 &&
-                (phi_sph[idx] = chanlocs["sph_phi"][:][idx])
-            chanlocs["sph_radius"][:][idx] isa Float64 &&
-                (radius_sph[idx] = chanlocs["sph_radius"][:][idx])
-            chanlocs["sph_theta"][:][idx] isa Float64 &&
-                (theta_sph[idx] = chanlocs["sph_theta"][:][idx])
+            p = (val("X", idx), val("Y", idx), val("Z", idx))
+            t, r = val("theta", idx), val("radius", idx)
+            if any(isnothing, p) && !isnothing(t) && !isnothing(r)
+                # polar coordinates only (theta: degrees clockwise from the nose, radius: 0.5
+                # at the equator) → position on the unit sphere, EEGLAB axes
+                ph = (0.5 - r) * 180
+                p = (cosd(ph) * cosd(-t), cosd(ph) * sind(-t), sind(ph))
+            end
+            any(isnothing, p) && continue
+            has_loc[idx] = true
+            x[idx], y[idx], z[idx] = p
+            theta[idx], radius[idx] = something(t, 0.0), something(r, 0.0)
+            phi_sph[idx] = something(val("sph_phi", idx), 0.0)
+            radius_sph[idx] = something(val("sph_radius", idx), 0.0)
+            theta_sph[idx] = something(val("sph_theta", idx), 0.0)
         end
         radius_sph == zeros(ch_n) && (radius_sph = radius)
         locs = DataFrame(
@@ -158,13 +167,7 @@ function import_set(
             :loc_theta_sph => theta_sph,
             :loc_phi_sph => phi_sph,
         )
-        for idx = DataFrames.nrow(locs):-1:1
-            (
-                chanlocs["X"][:][idx] isa Float64 &&
-                chanlocs["Y"][:][idx] isa Float64 &&
-                chanlocs["Z"][:][idx] isa Float64
-            ) || deleteat!(locs, idx)
-        end
+        locs = locs[has_loc, :]
         DataFrames.nrow(locs) > 0 && _info(
             "Locs for $(DataFrames.nrow(locs)) channel$(_pl(DataFrames.nrow(locs))) found",
         )
@@ -229,8 +232,10 @@ function import_set(
     end
 
     time_pts = _time_axis(size(data, 2) * size(data, 3), sampling_rate)
-    # epoch time axis starts at EEG.xmin (in seconds; EEG.times is the same axis in ms)
-    t0 = ep_n > 1 && dataset["xmin"] isa Real ? Float64(dataset["xmin"]) : 0.0
+    # epoch time axis starts at EEG.xmin (in seconds; EEG.times is the same axis in ms; also
+    # one epoch or an average; 0 in continuous datasets)
+    t0 = get(dataset, "xmin", 0.0)
+    t0 = t0 isa Real ? Float64(t0) : 0.0
     epoch_time = _time_axis(size(data, 2), sampling_rate; t0 = t0)
 
     # start of the recording: EEG.etc.T0 ([year month day hour minute second], EDF/BDF files
@@ -374,6 +379,14 @@ function _set_read(file_name::String)::AbstractDict
         throw(ArgumentError("$file_name is not SET file."))
     dataset = matread(file_name)
     "EEG" in keys(dataset) && length(keys(dataset)) == 1 && (dataset = dataset["EEG"])
+    # structures with one element (one channel, event or epoch) are read as dictionaries of
+    # scalars → vectors with one element, as structures with several elements
+    for k in ("chanlocs", "event", "urevent", "epoch")
+        d = get(dataset, k, nothing)
+        d isa AbstractDict{String} && !isempty(d) || continue
+        any(v -> v isa AbstractVector{Any}, values(d)) && continue
+        dataset[k] = Dict{String, Any}(f => Any[v] for (f, v) in d)
+    end
     return dataset
 end
 

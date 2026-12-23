@@ -117,11 +117,23 @@ function import_nirs(file_name::String)::NeuroAnalyzer.NEURO
     # ------------------------------------------------------------------ #
     # auxiliary channels                                                 #
     # ------------------------------------------------------------------ #
-    aux = Matrix(nirs["aux"]')
-    if length(aux) > 0
+    # samples × channels (or a vector); Aurora: samples × motion sensors (accelerometer and
+    # gyroscope of each device) × axes (x, y, z)
+    aux = get(nirs, "aux", zeros(0, 0))
+    aux isa Number && (aux = fill(aux, 1, 1))
+    aux_labels = ["AUX$i" for i in axes(aux, 2)]
+    if ndims(aux) == 3
+        aux_labels = ["AUX$(i)_$j" for j in axes(aux, 3) for i in axes(aux, 2)]
+        aux = reshape(aux, size(aux, 1), :)
+    end
+    ndims(aux) == 1 && (aux = reshape(aux, :, 1))
+    aux = permutedims(Float64.(aux))
+    if length(aux) > 0 && size(aux, 2) != size(data, 2)
+        _warn("The auxiliary channels have a different number of samples than the data; skipped.")
+    elseif length(aux) > 0
         data = vcat(data, aux)
         for i in axes(aux, 1)
-            push!(clabels, "AUX$i")
+            push!(clabels, aux_labels[i])
             push!(ch_type, "nirs_aux")
             push!(data_unit, "")
         end

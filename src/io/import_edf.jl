@@ -9,6 +9,8 @@ Annotation-only channels (EDF+ TAL) are automatically detected, parsed into even
 
 Channel units are taken from the file header; channels whose NeuroAnalyzer unit is μV (EEG, EOG, EMG, …) stored in V, mV or nV are converted to μV.
 
+The onsets of the annotations are relative to the first sample (the start of the first data record may be a fraction of a second later than the start time of the header). Interrupted recordings (EDF+D) are imported as one continuous signal: the data records are joined, each gap is marked with a marker of type `boundary` (value: the duration of the gap).
+
 # Arguments
 
 - `file_name::String`: path to the EDF/EDF+ file to load
@@ -67,14 +69,9 @@ function import_edf(
         data_offset = parse(Int, strip(hdr[185:192]))
         reserved = strip(hdr[193:236])
 
-        reserved == "EDF+D" &&
-            throw(
-                ArgumentError(
-                    "EDF+D (interrupted recordings) is not supported yet. " *
-                    "Please send this file to adam.wysokinski@neuroanalyzer.org",
-                ),
-            )
-        file_type = reserved == "EDF+C" ? "EDF+" : "EDF"
+        # interrupted recording: the data records are not contiguous
+        interrupted = reserved == "EDF+D"
+        file_type = reserved in ("EDF+C", "EDF+D") ? "EDF+" : "EDF"
 
         # -1 = unknown (e.g. Alice 4); the record count is then taken from the file size
         data_records = parse(Int, strip(hdr[237:244]))
@@ -169,7 +166,7 @@ function import_edf(
         return (;
             patient, recording, recording_date, recording_time, file_type, ch_n,
             clabels, transducers, units, prefiltering, ch_type, annotation_channels,
-            sampling_rate, gain, annotations, data,
+            sampling_rate, gain, annotations, data, n_rec, interrupted, data_records_duration,
         )
     end
     # file closed here in all cases (including exceptions)
@@ -178,7 +175,7 @@ function import_edf(
     (;
         patient, recording, recording_date, recording_time, file_type, ch_n, clabels,
         transducers, units, prefiltering, ch_type, annotation_channels, sampling_rate,
-        gain, annotations, data,
+        gain, annotations, data, n_rec, interrupted, data_records_duration,
     ) = imported_object
 
     # ------------------------------------------------------------------ #
@@ -193,7 +190,9 @@ function import_edf(
             :channel => Vector{String}[],
         )
     else
-        m = _a2df(annotations)
+        m = _edf_markers(
+            annotations, n_rec, data_records_duration, sampling_rate, interrupted,
+        )
         # remove annotation channels from every per-channel vector / array
         keep = setdiff(1:ch_n, annotation_channels)
         ch_type = ch_type[keep]

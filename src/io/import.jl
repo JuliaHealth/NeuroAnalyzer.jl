@@ -8,7 +8,7 @@ export detect_format
 # all formats import_recording() can dispatch to
 const _FORMATS = (
     :edf, :bdf, :gdf, :bv, :csv, :csv_gz, :set, :npy, :xdf, :nwb, :ncs,
-    :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi, :curry,
+    :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi, :curry, :cnt, :ant,
 )
 
 # extension → format
@@ -37,10 +37,11 @@ const _EXT_FORMAT = Dict{String, Symbol}(
     ".mul"   => :besa,
     ".raw"   => :egi,
     ".cdt"   => :curry,
+    ".cnt"   => :cnt,
 )
 
 # formats whose leading bytes identify them unambiguously: content wins over extension
-const _UNIQUE_SIGNATURE = (:edf, :bdf, :gdf, :bv, :npy, :xdf, :ncs, :fiff, :nirx, :dtee, :besa, :egi)
+const _UNIQUE_SIGNATURE = (:edf, :bdf, :gdf, :bv, :npy, :xdf, :ncs, :fiff, :nirx, :dtee, :besa, :egi, :cnt, :ant)
 
 # generic containers → formats that may legitimately use them (extension disambiguates)
 const _CONTAINER_FORMATS = Dict{Symbol, Tuple{Vararg{Symbol}}}(
@@ -101,10 +102,15 @@ function _sniff_format(file_name::String)::Symbol
     # EGI simple binary: big-endian version (2-7), date, sampling rate, channels
     _is_egi_raw(buf) && return :egi
 
+    # ANT Neuro: RIFF or RF64 container of the form "CNT "
+    _is_ant(buf) && return :ant
+
     # text-based headers (strip UTF-8 BOM)
     txt = chopprefix(String(buf[1:min(end, 256)]), "\ufeff")
-    occursin(r"^Brain ?Vision Data Exchange Header File", txt) && return :bv
+    occursin(r"^Brain ?Vision (Data Exchange|V-Amp Data) Header File", txt) && return :bv
     startswith(txt, "########") && occursin("Neuralynx", txt) && return :ncs
+    # Neuroscan continuous data: "Version 3.0", 900-byte header
+    length(buf) >= 900 && occursin(r"^Version \d\.\d\0", txt) && return :cnt
     # BESA averaged data (.avr): header line Npts= ... DI= ...
     occursin(r"^Npts=\s*\d+.*\bDI=", txt) && return :besa
     # BESA multiplexed data (.mul): header line TimePoints= ... Channels= ...
@@ -225,7 +231,8 @@ function detect_format(file_name::String)::Symbol
     ext_fmt = _ext_format(file_name)
 
     if sig in _UNIQUE_SIGNATURE
-        ext_fmt !== nothing && ext_fmt !== sig &&
+        # (.cnt: Neuroscan and ANT Neuro)
+        ext_fmt !== nothing && ext_fmt !== sig && (ext_fmt, sig) != (:cnt, :ant) &&
             @warn "$file_name has a :$ext_fmt extension, but its contents are :$sig. Importing as :$sig."
         return sig
     end
@@ -293,6 +300,8 @@ Supported formats:
 | BESA ASCII data                | `.avr`, `.mul`    | `:besa`     | yes                           |
 | EGI MFF                        | `.mff` folder     | `:egi`      | yes                           |
 | EGI simple binary              | `.raw`            | `:egi`      | yes                           |
+| Neuroscan CNT                  | `.cnt`            | `:cnt`      | yes                           |
+| ANT Neuro (eego, EEProbe)      | `.cnt`            | `:ant`      | yes                           |
 | Compumedics Curry 7            | `.dat`, `.dap`    | `:curry`    | parameter file (`.dap`)       |
 | Compumedics Curry 8/9          | `.cdt`            | `:curry`    | parameter file (`.cdt.dpa`)   |
 
@@ -374,7 +383,7 @@ function import_recording(
             throw(ArgumentError("sampling_rate must be specified for NPY files."))
         return import_npy(file_name; sampling_rate = sampling_rate, line_frequency = line_frequency)
     end
-    fmt === :xdf && return import_xdf(file_name; line_frequency = line_frequency)
+    fmt === :xdf && return import_xdf(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :nwb && return import_nwb(file_name; detect_type = detect_type, series = series, line_frequency = line_frequency)
     fmt === :ncs && return import_ncs(file_name; line_frequency = line_frequency)
     fmt === :fiff && return import_fiff(file_name; clean_labels = clean_labels)
@@ -403,6 +412,10 @@ function import_recording(
         return import_besa(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :egi &&
         return import_egi(file_name; clean_labels = clean_labels, line_frequency = line_frequency)
+    fmt === :cnt &&
+        return import_cnt(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+    fmt === :ant &&
+        return import_ant(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :curry &&
         return import_curry(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
 

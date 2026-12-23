@@ -604,3 +604,34 @@ function _topo_grid_box(loc_x::AbstractVector, loc_y::AbstractVector)::Tuple{Flo
     w = clamp(1.05 * median(d), 0.1, 0.3)
     return (w, w / 2)
 end
+
+"""
+    _xyz_locs(clabels, xyz)
+
+Locations table of the channels `clabels` from the Cartesian coordinates `xyz` (channels × 3; +x: right, +y: anterior, +z: superior). Channels without a position (a coordinate is not finite, or all are 0) are skipped.
+"""
+function _xyz_locs(clabels::Vector{String}, xyz::AbstractMatrix{<:Real})::DataFrame
+    size(xyz) == (length(clabels), 3) ||
+        throw(ArgumentError("xyz must have a row for each channel and 3 columns."))
+    idx = [
+        i for i in eachindex(clabels) if
+        all(isfinite, view(xyz, i, :)) && any(!iszero, view(xyz, i, :))
+    ]
+    n = length(idx)
+    locs = DataFrame(
+        :label          => clabels[idx],
+        :loc_radius     => zeros(n),
+        :loc_theta      => zeros(n),
+        :loc_x          => Float64.(xyz[idx, 1]),
+        :loc_y          => Float64.(xyz[idx, 2]),
+        :loc_z          => Float64.(xyz[idx, 3]),
+        :loc_radius_sph => zeros(n),
+        :loc_theta_sph  => zeros(n),
+        :loc_phi_sph    => zeros(n),
+    )
+    if n > 0
+        locs_cart2sph!(locs)
+        locs_cart2pol!(locs)
+    end
+    return locs
+end

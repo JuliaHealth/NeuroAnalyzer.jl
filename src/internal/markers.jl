@@ -100,7 +100,6 @@ Each string (the annotation channel of one data record) is parsed into time-stam
 # Notes
 
 - the marker type is `"annotation"`, or a standard type recognized in the text (e.g. `"BAD_ACQ_SKIP"`: `"BAD"`, see `_marker_type()`)
-- Non-ASCII labels trigger a warning but are not dropped
 """
 function _a2df(annotations::Vector{String})::DataFrame
     a_start  = Float64[]
@@ -132,8 +131,6 @@ function _a2df(annotations::Vector{String})::DataFrame
         :value   => String[],
         :channel => Vector{String}[],
     )
-
-    all(isascii.(a_event)) || _warn("Unicode labels were not converted.")
 
     return DataFrame(
         :type    => [_marker_type(String(ev); default = "annotation") for ev in a_event],
@@ -836,4 +833,17 @@ function _good_spans(
         "$(length(spans)) good span(s)",
     )
     return spans
+end
+
+"""
+    _boundary_markers(start, value)
+
+Markers of type `boundary` at the times `start` (in seconds), e.g. of the gaps of an interrupted recording; `value`: a description for each of them.
+"""
+function _boundary_markers(start::Vector{Float64}, value::Vector{String})::DataFrame
+    n = length(start)
+    return DataFrame(
+        :type => fill("boundary", n), :start => start, :length => zeros(n),
+        :value => value, :channel => [String[] for _ = 1:n],
+    )
 end

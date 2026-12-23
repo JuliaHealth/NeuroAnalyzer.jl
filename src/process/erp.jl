@@ -109,7 +109,8 @@ function average_epochs!(
             :reject    => false,
             :onset     => NaN,
         ),
-        ep_tbl,
+        ep_tbl;
+        cols = :union,
     )
 
     # prepend the trial average as epoch 1; original epochs follow

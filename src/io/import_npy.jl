@@ -5,6 +5,8 @@ export import_npy
 
 Load NPY file (exported from MNE) and return `NeuroAnalyzer.NEURO` object. Data type and channel types are set as EEG.
 
+The array has the shape of the data of MNE-Python objects (`get_data()`): channels × samples (continuous signal) or epochs × channels × samples (epochs, starting at 0 s); a 1-D array is one channel.
+
 # Arguments
 
 - `file_name::String`: name of the file to load
@@ -26,13 +28,18 @@ function import_npy(file_name::String; sampling_rate::Int64, line_frequency::Rea
     file_type = "NPY"
 
     data = npzread(file_name)
-    ndims(data) in (1, 2) ||
+    ndims(data) in (1, 2, 3) ||
         throw(
             ArgumentError(
-                "$file_name must contain a 1-D or 2-D (channels × samples) array.",
+                "$file_name must contain a 1-D (samples), 2-D (channels × samples) or 3-D (epochs × channels × samples) array.",
             ),
         )
-    data = reshape(Float64.(data), size(data, 1), :, 1)
+    isempty(data) && throw(ArgumentError("$file_name contains no data."))
+    data = if ndims(data) == 3
+        Float64.(permutedims(data, (2, 3, 1)))
+    else
+        reshape(Float64.(data), ndims(data) == 1 ? 1 : size(data, 1), :, 1)
+    end
     ch_n = size(data, 1)
     clabels = String[]
     for idx = 1:ch_n

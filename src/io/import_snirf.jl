@@ -5,10 +5,17 @@ export import_snirf
 
 Load Shared Near Infrared Spectroscopy Format (SNIRF) file and return `NeuroAnalyzer.NEURO` object.
 
+- channel types: from the data type (`dataType`) and, for processed data, its label (`dOD`, `HbO`, …). Raw amplitudes are `nirs_int`; time domain moments: order 0 is `nirs_int`, orders 1, 2 and 3 are `nirs_dmean` (mean time of flight), `nirs_dvar` (variance) and `nirs_dskew` (skewness); channels without an equivalent (e.g. phase) are `other`
+- repeated channel labels (e.g. the time bins of gated data) are numbered (`S1_D1 690 #2`)
+- averaged data (hemodynamic response functions, labels `HRF …`): the conditions (`dataTypeIndex`) are imported as epochs, the epoch time is the time of the data, the condition is the name of the stimulus; the stimuli are not imported
+- stimuli: markers of type `stim`, times relative to the first sample
+- locations: 3-D positions of the optodes, otherwise 2-D; coordinate system: `coordinateSystem`
+
 # Arguments
 
 - `file_name::String`: name of the file to load
 - `n::Int64=0`: subject number to extract in case of multi-subject file
+- `block::Int64=1`: number of the data block to import; a file may have several (e.g. raw and processed data, or data with different sampling rates), each with its own channels and time
 
 # Returns
 
@@ -18,7 +25,7 @@ Load Shared Near Infrared Spectroscopy Format (SNIRF) file and return `NeuroAnal
 
 1. https://github.com/fNIRS/snirf/blob/v1.1/snirf_specification.md
 """
-function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
+function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NeuroAnalyzer.NEURO
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     detect_format(file_name) === :snirf ||
@@ -32,13 +39,14 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
 
     file_type = "SNIRF"
 
-    if typeof(nirs["formatVersion"]) == Vector{String}
-        parse(Float64, nirs["formatVersion"][1]) > 1.0 &&
-            _info("SNIRF version >1.0 detected")
-    else
-        parse(Float64, nirs["formatVersion"]) > 1.0 &&
-            _info("SNIRF version >1.0 detected")
-    end
+    # text field (stored as a string or a vector with one string)
+    txt(k, default = "") =
+        !haskey(nirs, k) ? default :
+        !(nirs[k] isa AbstractArray) ? string(nirs[k]) :
+        isempty(nirs[k]) ? default : string(nirs[k][1])
+
+    ver = tryparse(Float64, txt("formatVersion"))
+    !isnothing(ver) && ver > 1.0 && _info("SNIRF version >1.0 detected")
 
     # check for multi-subject recordings
     n_id = "nirs"
@@ -57,23 +65,19 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
     end
 
     # read metadata
-    subject_id = nirs["$n_id/metaDataTags/SubjectID"]
-    typeof(subject_id) == Vector{String} && (subject_id = subject_id[1])
-    recording_date = nirs["$n_id/metaDataTags/MeasurementDate"]
-    typeof(recording_date) == Vector{String} && (recording_date = recording_date[1])
-    recording_time = nirs["$n_id/metaDataTags/MeasurementTime"]
-    typeof(recording_time) == Vector{String} && (recording_time = recording_time[1])
-    length_unit = nirs["$n_id/metaDataTags/LengthUnit"]
-    typeof(length_unit) == Vector{String} && (length_unit = length_unit[1])
-    time_unit = nirs["$n_id/metaDataTags/TimeUnit"]
-    typeof(time_unit) == Vector{String} && (time_unit = time_unit[1])
-    frq_unit = nirs["$n_id/metaDataTags/FrequencyUnit"]
-    typeof(frq_unit) == Vector{String} && (frq_unit = frq_unit[1])
+    tag(k, default = "") = txt("$n_id/metaDataTags/$k", default)
+    # ("unknown": value of the specification)
+    known(v) = lowercase(v) == "unknown" ? "" : v
+    subject_id = tag("SubjectID")
+    recording_date = known(tag("MeasurementDate"))
+    recording_time = known(tag("MeasurementTime"))
+    length_unit = tag("LengthUnit")
+    time_unit = tag("TimeUnit", "s")
 
     # probes
 
     # List of wavelengths (in nm)
-    wavelengths = nirs["$n_id/probe/wavelengths"]
+    wavelengths = Float64.(vec(collect(nirs["$n_id/probe/wavelengths"])))
 
     wavelengths_emission = nothing
     src_pos2d = nothing
@@ -141,11 +145,11 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
 
     # String arrays specifying source names
     k = "$n_id/probe/sourceLabels"
-    k in keys(nirs) && (src_labels = nirs[k])
+    k in keys(nirs) && (src_labels = _snirf_labels(nirs[k], wavelengths))
 
     # String arrays specifying detector names
     k = "$n_id/probe/detectorLabels"
-    k in keys(nirs) && (det_labels = nirs[k])
+    k in keys(nirs) && (det_labels = _snirf_labels(nirs[k], wavelengths))
 
     # Anatomical landmark 2-D positions
     k = "$n_id/probe/landmarkPos2D"
@@ -161,11 +165,11 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
 
     # Coordinate system used in probe description
     k = "$n_id/probe/coordinateSystem"
-    k in keys(nirs) && (coord_system = nirs[k][1])
+    k in keys(nirs) && (coord_system = txt(k))
 
     # Description of coordinate system
     k = "$n_id/probe/coordinateSystemDescription"
-    k in keys(nirs) && (coord_system_desc = nirs[k][1])
+    k in keys(nirs) && (coord_system_desc = txt(k))
 
     # If source/detector index is within a module
     k = "$n_id/probe/useLocalIndex"
@@ -182,11 +186,14 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
         end
     end
     data_n -= 1
-    data_n > 1 && _warn(
-        "Multiple data SNIRF files are not supported yet; if you have such a file, please send it to adam.wysokinski@neuroanalyzer.org",
+    data_n > 0 || throw(ArgumentError("$file_name contains no data."))
+    1 <= block <= data_n ||
+        throw(ArgumentError("block must be in [1, $data_n]."))
+    data_n > 1 && _info(
+        "$data_n data blocks; importing block $block (use `block` to choose another one)",
     )
 
-    d_id = "data1"
+    d_id = "data$block"
 
     data = nirs["$n_id/$d_id/dataTimeSeries"]
 
@@ -194,6 +201,8 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
     t_raw = Float64.(vec(nirs["$n_id/$d_id/time"]))
     # TimeUnit is "s" (default) or "ms"
     t_scale = lowercase(string(time_unit)) == "ms" ? 1.0e-3 : 1.0
+    # time of the first sample (s)
+    t0 = isempty(t_raw) ? 0.0 : t_raw[1] * t_scale
     if length(t_raw) == 2 && size(data, 2) != 2
         sampling_rate = 1 / (t_raw[2] * t_scale)
     else
@@ -253,15 +262,12 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
 
         # SI unit for a given channel
         k = "$n_id/$d_id/measurementList$ch_idx/dataUnit"
-        push!(data_unit, k in keys(nirs) ? string(nirs[k][1]) : "")
+        push!(data_unit, txt(k))
 
         # data type name for a given channel
         k = "$n_id/$d_id/measurementList$ch_idx/dataTypeLabel"
         # no data type label: raw data (intensity)
-        push!(
-            data_type_label,
-            k in keys(nirs) ? string(nirs[k] isa AbstractArray ? nirs[k][1] : nirs[k]) : "",
-        )
+        push!(data_type_label, txt(k))
 
         # Data type index for a given channel
         k = "$n_id/$d_id/measurementList$ch_idx/dataTypeIndex"
@@ -288,63 +294,23 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
         k in keys(nirs) && (push!(detector_module_index, Int.(nirs[k][1])))
     end
 
-    # SNIRF data type labels → NeuroAnalyzer channel types; no label means raw intensity
-    snirf_types = Dict(
-        "" => "nirs_int",
-        # change in optical density, mean time of flight, variance, skewness
-        "dod" => "nirs_od", "dmean" => "nirs_dmean", "dvar" => "nirs_dvar",
-        "dskew" => "nirs_dskew",
-        # absorption and scattering coefficients
-        "mua" => "nirs_mua", "musp" => "nirs_musp",
-        # oxy-, deoxy- and total hemoglobin, water, lipid, blood flow index
-        "hbo" => "nirs_hbo", "hbr" => "nirs_hbr", "hbt" => "nirs_hbt",
-        "h2o" => "nirs_h2o", "lipid" => "nirs_lipid", "bfi" => "nirs_bfi",
-        # hemodynamic response functions of the above
-        "hrf dod" => "nirs_hrf_dod", "hrf dmean" => "nirs_hrf_dmean",
-        "hrf dvar" => "nirs_hrf_dvar", "hrf dskew" => "nirs_hrf_dskew",
-        "hrf hbo" => "nirs_hrf_hbo", "hrf hbr" => "nirs_hrf_hbr",
-        "hrf hbt" => "nirs_hrf_hbt", "hrf bfi" => "nirs_hrf_bfi",
-    )
+    # channel types
+    orders = isnothing(moment_orders) ? Int64[] : round.(Int64, vec(collect(moment_orders)))
+    has_dt, has_dti = length(data_type) == ch_n, length(data_type_index) == ch_n
     data_type_label = [
-        get(snirf_types, replace(lowercase(strip(l)), "_" => " "), lowercase(l))
-        for l in data_type_label
+        _snirf_type(
+            has_dt ? data_type[idx] : 0, data_type_label[idx],
+            has_dti ? get(orders, data_type_index[idx], -1) : -1,
+        ) for idx = 1:ch_n
     ]
+    unknown = count(==("other"), data_type_label)
+    unknown > 0 && _warn("$unknown channel(s) have no NIRS channel type: imported as other.")
+
     # missing units: intensity in V, other data unitless
     data_unit = [
         u != "" ? u : (data_type_label[idx] == "nirs_int" ? "V" : "") for
         (idx, u) in enumerate(data_unit)
     ]
-
-    # currently data type is not used
-    if !isempty(data_type)
-        tmp = String[]
-        for idx in eachindex(data_type)
-            data_type[idx] == 1 && push!(tmp, "Amplitude")
-            data_type[idx] == 51 && push!(tmp, "Fluorescence Amplitude")
-            data_type[idx] == 101 &&
-                push!(tmp, "Raw: Frequency Domain (FD): AC Amplitude")
-            data_type[idx] == 102 && push!(tmp, "Raw: Frequency Domain (FD): Phase")
-            data_type[idx] == 151 &&
-                push!(tmp, "Raw: Frequency Domain (FD): Fluorescence Amplitude")
-            data_type[idx] == 152 &&
-                push!(tmp, "Raw: Frequency Domain (FD): Fluorescence Phase")
-            data_type[idx] == 201 &&
-                push!(tmp, "Raw: Time Domain: Gated (TD Gated): Amplitude")
-            data_type[idx] == 251 &&
-                push!(tmp, "Raw: Time Domain: Gated (TD Gated): Fluorescence Amplitude")
-            data_type[idx] == 301 &&
-                push!(tmp, "Raw: Time Domain: Moments (TD Moments): Amplitude")
-            data_type[idx] == 351 && push!(
-                tmp, "Raw: Time Domain: Moments (TD Moments): Fluorescence Amplitude",
-            )
-            data_type[idx] == 401 &&
-                push!(tmp, "Raw: Diffuse Correlation Spectroscopy (DCS): g2")
-            data_type[idx] == 410 &&
-                push!(tmp, "Raw: Diffuse Correlation Spectroscopy (DCS): BFi")
-            data_type[idx] == 99999 && push!(tmp, "Processed")
-        end
-        data_type = tmp
-    end
 
     # collect channels
     opt_pairs = zeros(Int64, ch_n, 2)
@@ -380,6 +346,36 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
         end
     end
     clabels = replace.(clabels, ".0" => "")
+
+    # averaged data (HRF): one epoch per condition (dataTypeIndex)
+    hrf = has_dti && all(startswith("nirs_hrf_"), data_type_label)
+    hrf_cond = Int64[]
+    if hrf
+        hrf_cond = sort(unique(data_type_index))
+        rows = [findall(==(c), data_type_index) for c in hrf_cond]
+        if all(r -> clabels[r] == clabels[rows[1]], rows)
+            data = cat((data[r, :] for r in rows)...; dims = 3)
+            k = rows[1]
+            ch_n = length(k)
+            opt_pairs, clabels = opt_pairs[k, :], clabels[k]
+            data_type_label, data_unit = data_type_label[k], data_unit[k]
+            length(wavelength_index) == size(data, 1) * length(rows) &&
+                (wavelength_index = wavelength_index[k])
+        else
+            _warn("The conditions have different channels: imported as separate channels.")
+            hrf_cond = [0]
+        end
+    end
+    # repeated labels are numbered
+    if !allunique(clabels)
+        seen = Dict{String, Int64}()
+        rep = Set(l for l in unique(clabels) if count(==(l), clabels) > 1)
+        clabels = map(clabels) do l
+            l in rep || return l
+            seen[l] = get(seen, l, 0) + 1
+            return "$l #$(seen[l])"
+        end
+    end
 
     # source and detector names
     if src_labels === nothing
@@ -419,12 +415,9 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
         :value => String[],
         :channel => Vector{String}[],
     )
-    for s_idx = 1:stim_n
+    for s_idx = 1:(hrf ? 0 : stim_n)
         s_id = "stim$s_idx"
-        stim_name = string(
-            nirs["$n_id/$s_id/name"] isa AbstractVector ?
-            nirs["$n_id/$s_id/name"][1] : nirs["$n_id/$s_id/name"],
-        )
+        stim_name = txt("$n_id/$s_id/name")
         k = "$n_id/$s_id/data"
         k in keys(nirs) || continue
         stim_data = nirs[k]
@@ -437,6 +430,16 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
                 ("stim", stim_data[1, e_idx], stim_data[2, e_idx], stim_name, String[]),
             )
         end
+    end
+    if DataFrames.nrow(markers) > 0
+        # onsets in TimeUnit; some devices write seconds with other units: if the scaled
+        # onsets would be meaningless (all within the first sample)
+        if t_scale != 1 && maximum(markers.start) * t_scale > 1 / sampling_rate
+            markers.start .*= t_scale
+            markers.length .*= t_scale
+        end
+        # relative to the first sample
+        markers.start .-= t0
     end
     sort!(markers, :start)
 
@@ -451,12 +454,9 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
         end
     end
     aux_n -= 1
-    aux_n > 1 && _warn(
-        "Multiple aux SNIRF files are not supported yet; if you have such a file, please send it to adam.wysokinski@neuroanalyzer.org",
-    )
 
     # every auxiliary stream (aux1 … auxN) is added as channel(s), if it is sampled like the data
-    for aux_idx = 1:aux_n
+    for aux_idx = 1:(hrf ? 0 : aux_n)
         a_id = "aux$aux_idx"
         k = "$n_id/$a_id/dataTimeSeries"
         k in keys(nirs) || continue
@@ -472,12 +472,8 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
             continue
         end
         k = "$n_id/$a_id/name"
-        aux_name =
-            k in keys(nirs) ? string(nirs[k] isa AbstractArray ? nirs[k][1] : nirs[k]) :
-            "AUX$aux_idx"
-        k = "$n_id/$a_id/dataUnit"
-        aux_unit =
-            k in keys(nirs) ? string(nirs[k] isa AbstractArray ? nirs[k][1] : nirs[k]) : ""
+        aux_name = txt(k, "AUX$aux_idx")
+        aux_unit = txt("$n_id/$a_id/dataUnit")
         data = vcat(data, aux_data)
         for row in axes(aux_data, 1)
             push!(clabels, size(aux_data, 1) == 1 ? aux_name : "$(aux_name)_$row")
@@ -486,11 +482,11 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
         end
     end
 
-    data = reshape(data, size(data, 1), size(data, 2), 1)
+    data = reshape(data, size(data, 1), size(data, 2), :)
     # NeuroAnalyzer stores integer sampling rates (e.g. 12.5 Hz → upsampled to 25 Hz)
     data, sampling_rate = _integer_rate(data, sampling_rate)
-    time_pts = _time_axis(size(data, 2), sampling_rate)
-    epoch_time = time_pts
+    time_pts = _time_axis(size(data, 2) * size(data, 3), sampling_rate)
+    epoch_time = _time_axis(size(data, 2), sampling_rate; t0 = hrf ? t0 : 0.0)
 
     # locations
     pos2d = hcat(src_pos2d, detector_pos2d)
@@ -524,8 +520,10 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
     else
         z = pos3d[3, :]
     end
-    # swap x and y
-    # x, y = y, x
+    # NeuroAnalyzer orientation (x: right, y: nose); some systems have x towards the nose
+    coord_system = isnothing(coord_system) ? "" : coord_system
+    lowercase(coord_system) == "other" && (coord_system = "")
+    x, y = _bids_ras(Float64.(x), Float64.(y), coord_system)
     radius = zeros(length(opt_labels))
     theta = zeros(length(opt_labels))
     radius_sph = zeros(length(opt_labels))
@@ -579,19 +577,81 @@ function import_snirf(file_name::String; n::Int64 = 0)::NeuroAnalyzer.NEURO
         length_unit = string(length_unit),
     )
 
-    hdr = _create_header(; subject = s, recording = r)
+    hdr = _create_header(;
+        subject = s,
+        recording = r,
+        notes = _header_notes(
+            "Device" => strip(tag("ManufacturerName") * " " * tag("Model")),
+            "Coordinate system" =>
+                isnothing(coord_system_desc) ? "" : coord_system_desc,
+            "Data" => hrf ? "averaged (hemodynamic response functions)" : "",
+        ),
+    )
 
     history = String[]
 
     obj = NeuroAnalyzer.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
-    # unit of the optode positions (system unknown)
+    if !isempty(hrf_cond) && size(data, 3) == length(hrf_cond)
+        obj.epochs[!, :condition] =
+            [txt("$n_id/stim$c/name", string(c)) for c in hrf_cond]
+        obj.epochs[!, :onset] .= NaN
+    end
+    # coordinate system and unit of the optode positions
     DataFrames.nrow(obj.locs) > 0 && _set_locs_coord!(
         obj,
-        "",
+        coord_system,
         _locs_unit_name(string(obj.header.recording[:length_unit])),
     )
 
     _imported(obj)
 
     return obj
+end
+
+# optode labels: a vector, or a matrix (wavelength × optode) if the labels depend on the
+# wavelength (e.g. "N1-A735", "N1-A850" → "N1-A")
+function _snirf_labels(l, wavelengths::Vector{Float64})::Vector{String}
+    l isa AbstractArray || return [string(l)]
+    ndims(l) < 2 && return string.(vec(l))
+    size(l, 1) == 1 && return string.(l[1, :])
+    nm = [replace(string(w), r"\.0$" => "") for w in wavelengths]
+    return map(eachcol(l)) do c
+        b = [strip(chopsuffix(string(v), get(nm, k, "")), [' ', '_']) for (k, v) in enumerate(c)]
+        string(allequal(b) && !isempty(b[1]) ? b[1] : c[1])
+    end
+end
+
+# SNIRF data type labels → NeuroAnalyzer channel types
+const _SNIRF_TYPES = Dict(
+    # change in optical density, mean time of flight, variance, skewness
+    "dod" => "nirs_od", "dmean" => "nirs_dmean", "dvar" => "nirs_dvar",
+    "dskew" => "nirs_dskew",
+    # absorption and scattering coefficients
+    "mua" => "nirs_mua", "musp" => "nirs_musp",
+    # oxy-, deoxy- and total hemoglobin, water, lipid, blood flow index
+    "hbo" => "nirs_hbo", "hbr" => "nirs_hbr", "hbt" => "nirs_hbt",
+    "h2o" => "nirs_h2o", "lipid" => "nirs_lipid", "bfi" => "nirs_bfi",
+    # hemodynamic response functions of the above
+    "hrf dod" => "nirs_hrf_dod", "hrf dmean" => "nirs_hrf_dmean",
+    "hrf dvar" => "nirs_hrf_dvar", "hrf dskew" => "nirs_hrf_dskew",
+    "hrf hbo" => "nirs_hrf_hbo", "hrf hbr" => "nirs_hrf_hbr",
+    "hrf hbt" => "nirs_hrf_hbt", "hrf bfi" => "nirs_hrf_bfi",
+)
+
+# channel type from the SNIRF data type (0: not given), its label and the moment order (-1:
+# not given)
+function _snirf_type(dt::Integer, label::AbstractString, order::Integer)::String
+    l = replace(lowercase(strip(label)), "_" => " ")
+    haskey(_SNIRF_TYPES, l) && return _SNIRF_TYPES[l]
+    # raw amplitude: continuous wave, frequency domain (AC), time domain (gated), and
+    # their fluorescence
+    dt in (1, 51, 101, 151, 201, 251) && return "nirs_int"
+    # time domain: moments
+    dt in (301, 351) &&
+        return get(["nirs_int", "nirs_dmean", "nirs_dvar", "nirs_dskew"], order + 1, "other")
+    # diffuse correlation spectroscopy: blood flow index
+    dt == 410 && return "nirs_bfi"
+    # not given: raw intensity
+    dt in (0, 99999) && isempty(l) && return "nirs_int"
+    return "other"
 end

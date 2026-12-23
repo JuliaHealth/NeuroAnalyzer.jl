@@ -6,7 +6,11 @@ Load a BrainVision BV/BVCDF recording and return a `NeuroAnalyzer.NEURO` object.
 
 At minimum two files are required: a `.vhdr` (or `.ahdr`) header file and the corresponding `.eeg` signal file. Event markers are loaded automatically from the `.vmrk` file when present, or from a BIDS-style `_events.tsv` sidecar.
 
-Channel locations are read from the `[Coordinates]` section of the header when available, impedances of the electrodes from the impedance table of BrainVision Recorder (`[Comment]` section; `obj.header.recording[:impedance]`, in kΩ). A BIDS JSON sidecar (`.json`) is parsed for the task (header notes).
+Segmented files (BrainVision Analyzer: `SegmentationType` and `SegmentDataPoints` of the header) are imported as epochs: the epoch time is relative to the `Time 0` markers of the segments, the condition of an epoch is the description of its `Time 0` marker or, if it is empty, of the stimulus or response marker at time 0. An averaged file (`Averaged=YES`) with one segment is an object of data type `erp`, its number of averaged segments is stored in the header notes; the averages of a file with several segments are imported as epochs. The `Time 0` markers and the `New Segment` markers at the start of the segments are not kept.
+
+The additional channel that BrainVision Recorder writes to the signal files of V-Amp recordings (`.ahdr`) is removed.
+
+Channel locations are read from the `[Coordinates]` section of the header when available (no unit if the electrodes are on the unit sphere, otherwise in mm), impedances of the electrodes from the impedance table of BrainVision Recorder (`[Comment]` section; `obj.header.recording[:impedance]`, in kΩ). A BIDS JSON sidecar (`.json`) is parsed for the task (header notes).
 
 # Arguments
 
@@ -44,7 +48,7 @@ function import_bv(
     end
 
     # strip UTF-8 BOM (EF BB BF) if present on the first line
-    vhdr[1][1] == '\ufeff' && (vhdr[1] = vhdr[1][4:end])
+    vhdr[1] = replace(vhdr[1], '\ufeff' => "")
     startswith(lowercase(replace(vhdr[1], " " => "")), "brainvision") ||
         throw(ArgumentError("$file_name is not a BrainVision .VHDR file."))
 
@@ -78,10 +82,14 @@ function import_bv(
     binary_format = lowercase(something(vhdr_get("BinaryFormat"), ""))
     ch_n = parse(Int64, something(vhdr_get("NumberOfChannels"), "0"))
     sampling_interval = parse(Float64, something(vhdr_get("SamplingInterval"), "0"))
-    averaged = something(vhdr_get("Averaged"), "no") == "yes"
-    averaged_segments = parse(Int64, something(vhdr_get("AveragedSegments"), "0"))
-    averaged_points = parse(Int64, something(vhdr_get("AveragedDataPoints"), "0"))
-    segmentation = something(vhdr_get("Segmentation"), "no") == "yes"
+    averaged = lowercase(something(vhdr_get("Averaged"), "no")) == "yes"
+    averaged_segments =
+        something(tryparse(Int64, something(vhdr_get("AveragedSegments"), "0")), 0)
+    # data points of a segment (0: continuous recording)
+    segment_points =
+        something(tryparse(Int64, something(vhdr_get("SegmentDataPoints"), "0")), 0)
+    segmentation = lowercase(something(vhdr_get("SegmentationType"), "notsegmented"))
+    (averaged || segmentation != "notsegmented") || (segment_points = 0)
 
     dir = dirname(file_name)
     eeg_file = replace(eeg_file, raw"$b" => dir)
@@ -223,49 +231,30 @@ function import_bv(
     # ------------------------------------------------------------------ #
     # channel locations from [Coordinates]                               #
     # ------------------------------------------------------------------ #
-    loc_theta = zeros(ch_n)
-    loc_radius = zeros(ch_n)
-    loc_x = zeros(ch_n)
-    loc_y = zeros(ch_n)
-    loc_z = zeros(ch_n)
-    loc_radius_sph = zeros(ch_n)
-    loc_theta_sph = zeros(ch_n)
-    loc_phi_sph = zeros(ch_n)
-    locs = _initialize_locs()
-
+    # Ch<n>=<Radius>,<Theta>,<Phi>: theta is the inclination from the z axis (Cz; negative on
+    # the left), phi the azimuth from the x axis (T7 → T8), in degrees; radius 0: no position
+    bv_xyz = fill(NaN, ch_n, 3)
+    bv_radius = 0.0
     if locs_idx != 0
-        for idx = 1:ch_n
-            l =
-                occursin('=', vhdr[locs_idx + idx]) ?
-                split(vhdr[locs_idx + idx], '=')[2] : vhdr[locs_idx + idx]
-            parts = split(l, ',')
-            loc_radius_sph[idx] = parse(Float64, parts[1])
-            loc_theta_sph[idx] = parse(Float64, parts[2])
-            loc_phi_sph[idx] = parse(Float64, parts[3])
-            loc_theta[idx] = loc_theta_sph[idx]
-            loc_radius[idx] = loc_radius_sph[idx]
-            loc_x[idx], loc_y[idx], loc_z[idx] = sph2cart(
-                loc_radius_sph[idx],
-                loc_theta_sph[idx],
-                loc_phi_sph[idx],
-            )
+        for l in vhdr[(locs_idx + 1):end]
+            startswith(l, '[') && break
+            m = match(r"^ch(\d+)=([^,]+),([^,]+),([^,]+)"i, l)
+            isnothing(m) && continue
+            k = parse(Int64, m[1])
+            v = tryparse.(Float64, (m[2], m[3], m[4]))
+            (1 <= k <= ch_n && !any(isnothing, v) && v[1] > 0) || continue
+            bv_xyz[k, :] = v[1] .* [sind(v[2]) * cosd(v[3]), sind(v[2]) * sind(v[3]), cosd(v[2])]
+            bv_radius = max(bv_radius, v[1])
         end
-        locs = DataFrame(
-            :ch_n => 1:ch_n,
-            :label => clabels,
-            :loc_theta => loc_theta,
-            :loc_radius => loc_radius,
-            :loc_x => loc_x,
-            :loc_y => loc_y,
-            :loc_z => loc_z,
-            :loc_radius_sph => loc_radius_sph,
-            :loc_theta_sph => loc_theta_sph,
-            :loc_phi_sph => loc_phi_sph,
-        )
     end
+    locs = _xyz_locs(clabels, bv_xyz)
 
     # sampling interval is in μs; convert to Hz.
     sampling_rate = round(Int64, 1 / (sampling_interval / 1.0e6))
+
+    # samples and types of the markers of the .vmrk file (segments)
+    mrk_pos = Int64[]
+    mrk_type = String[]
 
     # ------------------------------------------------------------------ #
     # event markers                                                      #
@@ -300,6 +289,7 @@ function import_bv(
         m_pos = zeros(Int64, n_mk)
         m_len = zeros(Int64, n_mk)
         m_ch = zeros(Int64, n_mk)
+        m_date = ""
 
         for (idx, line) in enumerate(mk_lines)
             fields = split(split(line, '='; limit = 2)[2], ',')
@@ -308,6 +298,11 @@ function import_bv(
             m_pos[idx] = parse(Int64, fields[3])
             m_len[idx] = parse(Int64, fields[4])
             m_ch[idx] = parse(Int64, fields[5])
+            # date and time of the recording: the first New Segment marker with a date
+            # (yyyymmddhhmmssuuuuuu; zeros: unknown)
+            isempty(m_date) && length(fields) >= 6 &&
+                occursin(r"^\d{14}", fields[6]) && !startswith(fields[6], "0000") &&
+                (m_date = string(fields[6]))
         end
 
         # marker positions are 1-based sample numbers; lengths are numbers of samples
@@ -319,6 +314,12 @@ function import_bv(
             :value => m_desc,
             :channel => [_mrk_ch(c, clabels) for c in m_ch],
         )
+        if !isempty(m_date)
+            recording_date = "$(m_date[1:4])-$(m_date[5:6])-$(m_date[7:8])"
+            recording_time = "$(m_date[9:10]):$(m_date[11:12]):$(m_date[13:14])"
+        end
+        mrk_type = lowercase.(strip.(m_id))
+        mrk_pos = max.(m_pos, 1)
 
     elseif isfile(events_file)
         # BIDS events.tsv: onset and duration in seconds; sample is 0-based
@@ -363,13 +364,18 @@ function import_bv(
             Float64.(reinterpret(Int16, raw))
         end
 
-        if data_orientation == "multiplexed"
-            # trim any trailing incomplete frame
-            rem = length(signal) % ch_n
-            rem != 0 && (signal = signal[1:(end - rem)])
-            n_samples = length(signal) ÷ ch_n
-            # multiplexed: samples of all channels for time point 1, then 2, …
-            data = reshape(signal, ch_n, n_samples, 1)
+        # V-Amp files (.ahdr): an additional channel, not listed in the header
+        ch_all = lowercase(splitext(file_name)[2]) == ".ahdr" ? ch_n + 1 : ch_n
+        # trim any trailing incomplete frame
+        n_samples = length(signal) ÷ ch_all
+        n_samples > 0 || throw(ArgumentError("Signal file $eeg_file is empty."))
+        resize!(signal, n_samples * ch_all)
+        data = if data_orientation == "multiplexed"
+            # samples of all channels for time point 1, then 2, …
+            reshape(signal, ch_all, n_samples)[1:ch_n, :]
+        elseif data_orientation == "vectorized"
+            # all samples of channel 1, then 2, …
+            permutedims(reshape(signal, n_samples, ch_all))[1:ch_n, :]
         else
             throw(
                 ArgumentError(
@@ -378,6 +384,7 @@ function import_bv(
                 ),
             )
         end
+        data = reshape(data, ch_n, n_samples, 1)
     else
         throw(
             ArgumentError(
@@ -394,10 +401,24 @@ function import_bv(
     # ------------------------------------------------------------------ #
     # time axes                                                          #
     # ------------------------------------------------------------------ #
-    n_samples = size(data, 2) * size(data, 3)
+    # segments: epochs
+    ep_t0 = 0.0
+    ep_cond = String[]
+    if segment_points > 0
+        n_samples % segment_points == 0 || throw(
+            ArgumentError(
+                "$eeg_file: the number of samples ($n_samples) is not a multiple of the segment length ($segment_points).",
+            ),
+        )
+        ep_n = n_samples ÷ segment_points
+        data = reshape(data, ch_n, segment_points, ep_n)
+        ep_t0, ep_cond, keep =
+            _bv_segments(mrk_type, mrk_pos, markers, segment_points, ep_n, sampling_rate)
+        markers = markers[keep, :]
+    end
+    data_type = averaged && size(data, 3) == 1 ? "erp" : "eeg"
     time_pts = _time_axis(n_samples, sampling_rate)
-    epoch_time =
-        _time_axis(size(data, 2), sampling_rate)
+    epoch_time = _time_axis(size(data, 2), sampling_rate; t0 = ep_t0)
 
     # ------------------------------------------------------------------ #
     # assemble NEURO object                                              #
@@ -409,7 +430,7 @@ function import_bv(
         weight = -1, height = -1,
     )
     r = _create_recording_eeg(;
-        data_type = "eeg",
+        data_type = data_type,
         file_name = file_name,
         file_type = file_type,
         recording = string(recording),
@@ -433,17 +454,77 @@ function import_bv(
         recording = r,
         notes = _header_notes(
             "Task" => e_name, "" => e_notes, "Amplifier model" => r_notes,
+            "Averaged segments" =>
+                averaged && averaged_segments > 0 ? string(averaged_segments) : "",
         ),
     )
 
     obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
-    # [Coordinates]: spherical coordinates on the unit sphere (unit: none)
-    DataFrames.nrow(obj.locs) > 0 && locs_idx != 0 && _set_locs_coord!(obj, "", "")
-    DataFrames.nrow(locs) == 0 && _initialize_locs!(obj)
+    if any(!isempty, ep_cond)
+        obj.epochs[!, :condition] = ep_cond
+        _info("Epoch conditions: $(Base.join(unique(ep_cond), ", "))")
+    end
+    # [Coordinates]: radius 1: the unit sphere (no unit), otherwise mm
+    if DataFrames.nrow(locs) > 0
+        _set_locs_coord!(obj, "", bv_radius > 1.5 ? "mm" : "")
+    else
+        _initialize_locs!(obj)
+    end
 
     _imported(obj)
 
     return obj
+end
+
+"""
+    _bv_segments(mrk_type, mrk_pos, markers, n, ep_n, fs)
+
+Time 0 and conditions of the segments (`ep_n` segments of `n` samples) of a BrainVision file from its markers (`mrk_type`: BrainVision types in lower case, `mrk_pos`: samples, `markers`: the markers table).
+
+# Returns
+
+- `Float64`: time of the first sample of the segments, in s (0 if the `Time 0` markers are missing or are not at the same position in all segments)
+- `Vector{String}`: condition of each segment
+- `Vector{Bool}`: markers to keep (all except `Time 0` and `New Segment` at the start of a segment)
+"""
+function _bv_segments(
+    mrk_type::Vector{String},
+    mrk_pos::Vector{Int64},
+    markers::DataFrame,
+    n::Int64,
+    ep_n::Int64,
+    fs::Int64,
+)::Tuple{Float64, Vector{String}, Vector{Bool}}
+    cond = fill("", ep_n)
+    # (events.tsv instead of a .vmrk file)
+    length(mrk_type) == DataFrames.nrow(markers) ||
+        return 0.0, cond, trues(DataFrames.nrow(markers))
+    keep = [
+        !(t == "time 0" || (t == "new segment" && (p - 1) % n == 0)) for
+        (t, p) in zip(mrk_type, mrk_pos)
+    ]
+    zero_mrk = findall(==("time 0"), mrk_type)
+    isempty(zero_mrk) && return 0.0, cond, keep
+    offset = [mod(mrk_pos[k] - 1, n) for k in zero_mrk]
+    if !allequal(offset)
+        _warn("Time 0 is not at the same position in all segments; the epochs start at 0 s.")
+        return 0.0, cond, keep
+    end
+    for k in zero_mrk
+        e = (mrk_pos[k] - 1) ÷ n + 1
+        e <= ep_n || continue
+        # (markers without a description have the value "marker")
+        v = markers[k, :value]
+        if v == "marker"
+            m = findfirst(
+                j -> mrk_pos[j] == mrk_pos[k] && markers[j, :type] in ("stim", "response"),
+                eachindex(mrk_pos),
+            )
+            v = isnothing(m) ? "" : markers[m, :value]
+        end
+        cond[e] = v
+    end
+    return -offset[1] / fs, cond, keep
 end
 
 """

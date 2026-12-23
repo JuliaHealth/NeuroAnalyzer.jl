@@ -240,7 +240,7 @@ function _read_edf_records(
         chunk = view(raw, (pos + 1):(pos + nb))
         pos += nb
         if ch in annotation_channels
-            push!(annotations, String(Char.(chunk)))
+            push!(annotations, _tal_string(chunk))
             continue
         end
         dst = view(sig[ch], (rec * n + 1):((rec + 1) * n))
@@ -261,6 +261,89 @@ function _read_edf_records(
     end
 
     return sig, annotations
+end
+
+# text of an annotation channel: UTF-8 (EDF+ specification); Latin-1 if it is not valid UTF-8
+function _tal_string(bytes::AbstractVector{UInt8})::String
+    s = String(Vector{UInt8}(bytes))
+    return isvalid(s) ? s : String(Char.(bytes))
+end
+
+"""
+    _edf_record_starts(annotations, n_rec)
+
+Start times of the `n_rec` data records of an EDF+/BDF+ file, in s from the start time of the header, from their time-keeping annotations (the first annotation of the first annotation channel of each record: an onset without a text). `annotations`: the text of each record and annotation channel (`_read_edf_records()`).
+
+# Returns
+
+- `Vector{Float64}`: start times, empty if the time-keeping annotation of any record is missing
+"""
+function _edf_record_starts(annotations::Vector{String}, n_rec::Int64)::Vector{Float64}
+    (n_rec > 0 && !isempty(annotations) && length(annotations) % n_rec == 0) ||
+        return Float64[]
+    starts = zeros(n_rec)
+    for (k, a) in enumerate(annotations[1:(length(annotations) ÷ n_rec):end])
+        m = match(r"^\s*([+-]\d+(?:\.\d*)?)\x14(?:\x14|\0|$)", a)
+        isnothing(m) && return Float64[]
+        starts[k] = parse(Float64, m[1])
+    end
+    return starts
+end
+
+"""
+    _edf_markers(annotations, n_rec, dur, fs, interrupted)
+
+Markers of an EDF+/BDF+ file with `n_rec` data records of `dur` s, sampled at `fs` Hz. The onsets of the file are relative to the start time of the header, which has no fractions of a second: the start of the first record is subtracted. In an interrupted file (EDF+D, BDF+D) the records are imported one after another: the markers are moved to their samples and each gap between records gets a marker of type `"boundary"` (value: `gap: <duration> s`).
+"""
+function _edf_markers(
+    annotations::Vector{String},
+    n_rec::Int64,
+    dur::Float64,
+    fs::Real,
+    interrupted::Bool,
+)::DataFrame
+    markers = _a2df(annotations)
+    starts = _edf_record_starts(annotations, n_rec)
+    if isempty(starts)
+        interrupted && _warn(
+            "The time of the data records is missing; the gaps of the recording are unknown.",
+        )
+        return markers
+    end
+    if !interrupted
+        markers[!, :start] .-= starts[1]
+        return markers
+    end
+
+    # time of the file → time of the joined records (times in a gap → the end of the record)
+    function joined(t)
+        k = clamp(searchsortedlast(starts, t), 1, n_rec)
+        return (k - 1) * dur + min(t - starts[k], dur)
+    end
+    if issorted(starts)
+        for m in eachrow(markers)
+            t1 = joined(m.start)
+            m.length = max(0.0, joined(m.start + m.length) - t1)
+            m.start = t1
+        end
+    else
+        _warn("The data records are not in the order of time; the markers may be misplaced.")
+        markers[!, :start] .-= starts[1]
+    end
+    gaps = diff(starts) .- dur
+    idx = findall(g -> abs(g) > 0.5 / fs, gaps)
+    if !isempty(idx)
+        _info("Interrupted recording: $(length(idx)) gap(s), marked with boundary markers")
+        append!(
+            markers,
+            _boundary_markers(
+                idx .* dur,
+                ["gap: $(round(gaps[k]; digits = 6)) s" for k in idx],
+            ),
+        )
+        sort!(markers, :start)
+    end
+    return markers
 end
 
 """

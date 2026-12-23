@@ -7,12 +7,14 @@ Load a Neuroscan continuous signal (CNT) file and return a `NeuroAnalyzer.NEURO`
 
 CNT files store a fixed 900-byte global header, a per-channel header block (75 bytes × number of channels), multiplexed signal data, and an event table. Three event-table variants are supported (TEEG types 1, 2, and 3). Impedances of the electrodes are stored in `obj.header.recording[:impedance]` (kΩ); if all of them are 0 in the file, they are unknown (`NaN`).
 
+The positions of the EEG channels in the file are the 2-D layout of the display of the recording software, not measured positions: they are fitted to the head (azimuthal equidistant projection, the outermost channels are at the equator) and stored in `obj.locs`. For channels with standard names, more accurate locations can be loaded with `load_locs!()`. ANT Neuro (eego) `.cnt` files have a different format, see `import_ant()`.
+
 # Arguments
 
 - `file_name::String`: name of the file to load
 - `detect_type::Bool=true`: infer channel type from channel label
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
-- `data_format::Symbol=:i32`: sample width; `:i16` for 16-bit or `:i32` for 32-bit; Neuroscan does not encode this in the file header - you must supply it based on your recording setup
+- `data_format::Symbol=:auto`: sample width: `:i16` for 16-bit or `:i32` for 32-bit; `:auto`: from the number of samples in the header; if it is not given or does not match the size of the data, 16-bit samples are assumed (a warning is shown)
 - `line_frequency::Real=50`: power line frequency in Hz (50 or 60; not stored in the file), saved in the header (`obj.header.recording[:line_frequency]`)
 
 # Returns
@@ -25,18 +27,21 @@ Based on `loadcnt.m` by Sean Fitzgibbon and Arnaud Delorme (https://cnl.salk.edu
 """
 function import_cnt(
     file_name::String;
-    data_format::Symbol = :i32,
+    data_format::Symbol = :auto,
     detect_type::Bool = true,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
 )::NeuroAnalyzer.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
-    _check_var(data_format, [:i32, :i16], "data_format")
+    _check_var(data_format, [:auto, :i32, :i16], "data_format")
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
     lowercase(splitext(file_name)[2]) == ".cnt" ||
         throw(ArgumentError("$file_name is not a CNT file."))
+
+    _is_ant(file_name) &&
+        throw(ArgumentError("$file_name is an ANT Neuro (eego) file; use import_ant()."))
 
     # ------------------------------------------------------------------ #
     # parse fixed-length global header (256 bytes)                       #
@@ -316,6 +321,14 @@ function import_cnt(
         et_offset = (Int64(prevfile) * Int64(2)^32) + Int64(eventtablepos)
         enddata = et_offset
 
+        if data_format === :auto
+            # bytes per sample from the number of samples in the header
+            per = numsamples > 0 ? (enddata - begdata) ÷ (Int64(numsamples) * ch_n) : 0
+            data_format = per == 4 ? :i32 : :i16
+            per in (2, 4) || _warn(
+                "The sample width cannot be determined from the header: 16-bit samples are assumed (use data_format = :i32 for 32-bit samples).",
+            )
+        end
         bytes_per_samp = data_format === :i32 ? 4 : 2
         nums = floor(Int64, (enddata - begdata) / ch_n / bytes_per_samp)
 
@@ -503,11 +516,40 @@ function import_cnt(
     )
     hdr = _create_header(; subject = s, recording = r)
 
-    locs = _initialize_locs()
+    locs = _cnt_locs(clabels, ch_type, cx_coord, cy_coord)
     obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
-    _initialize_locs!(obj)
+    if DataFrames.nrow(locs) > 0
+        _info("The channel locations are the 2-D display layout of the recording software")
+    else
+        _initialize_locs!(obj)
+    end
 
     _imported(obj)
 
     return obj
+end
+
+# channel locations from the display layout of a CNT file (x: right, y: down; arbitrary
+# units), EEG channels only: scaled to the unit circle in each direction, then projected to
+# the unit sphere (azimuthal equidistant projection: 1 is the equator)
+function _cnt_locs(
+    clabels::Vector{String},
+    ch_type::Vector{String},
+    x::Vector{Float64},
+    y::Vector{Float64},
+)::DataFrame
+    k = findall(i -> ch_type[i] == "eeg" && isfinite(x[i]) && isfinite(y[i]), eachindex(x))
+    # (at least a few channels are needed to find the center and the size of the layout)
+    length(k) < 5 && return _initialize_locs()
+    (x1, x2), (y1, y2) = extrema(x[k]), extrema(y[k])
+    (x2 > x1 && y2 > y1) || return _initialize_locs()
+    xyz = zeros(length(x), 3)
+    for i in k
+        u = 2 * (x[i] - x1) / (x2 - x1) - 1
+        v = 1 - 2 * (y[i] - y1) / (y2 - y1)
+        r = hypot(u, v)
+        a = min(r, 1) * 90
+        xyz[i, :] = r == 0 ? [0, 0, 1] : [u / r * sind(a), v / r * sind(a), cosd(a)]
+    end
+    return _xyz_locs(clabels, xyz)
 end

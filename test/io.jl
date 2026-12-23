@@ -1138,6 +1138,51 @@ mri = import_dicom(joinpath(d_enh, "In"))
 ref = import_nifti(joinpath(d_enh, "Ref", "Siemens_REST1_w_SMS_PF7-8_6.nii"))
 @test all(v -> same_volume(mri, v, ref, v), 1:4)
 
+# edited copies of the file: header of 7936 bytes, records of 0.1 s with 29 signals (20 samples)
+# and the annotations (42 bytes); a record starts with the time-keeping annotation "+t\x14\x14"
+edf_b = read(joinpath(testfiles_path, "eeg", "eeg-test-edfplus.edf"))
+edf_rec = 29 * 20 * 2 + 42
+edf_n = 20
+f_edf = joinpath(tmp, "edited.edf")
+# copy of the first edf_n records with the start times `t` and annotations `a` (record => text)
+function edf_edited(t, a = Dict{Int64, String}(); reserved = "EDF+C")
+    b = edf_b[1:(7936 + edf_n * edf_rec)]
+    b[193:236] = codeunits(rpad(reserved, 44))
+    b[237:244] = codeunits(rpad(edf_n, 8))
+    for r = 1:edf_n
+        tal = codeunits("+$(round(t[r]; digits = 3))\x14\x14\0" * get(a, r, ""))
+        o = 7936 + r * edf_rec
+        b[(o - 41):o] .= 0x00
+        b[(o - 41):(o - 42 + length(tal))] = tal
+    end
+    write(f_edf, b)
+    return nothing
+end
+t_edf = (0:(edf_n - 1)) ./ 10
+# start of the first record: 0.4 s after the time of the header; UTF-8 annotation
+edf_edited(t_edf .+ 0.4, Dict(3 => "+1.4\x15" * "0.5\x14仰卧 α\x14\0"))
+eeg = import_edf(f_edf)
+@test signal_len(eeg) == 400 && nrow(eeg.markers) == 1
+@test eeg.markers.start[1] ≈ 1.0 && eeg.markers.length[1] == 0.5
+@test eeg.markers.value[1] == "仰卧 α"
+@test NeuroAnalyzer._tal_string(UInt8[0x4d, 0xfc]) == "Mü"
+# EDF+D: a gap of 5 s after the 10th record; an event 0.05 s after the start of the 11th one
+edf_edited(
+    [t_edf[1:10]; t_edf[11:20] .+ 5],
+    Dict(12 => "+6.05\x14A\x14\0", 2 => "+3\x14B\x14\0");
+    reserved = "EDF+D",
+)
+eeg = import_edf(f_edf)
+@test signal_len(eeg) == 400
+@test eeg.markers.type[eeg.markers.value .== "gap: 5.0 s"] == ["boundary"]
+@test eeg.markers.start[eeg.markers.value .== "gap: 5.0 s"] ≈ [1.0]
+@test eeg.markers.start[eeg.markers.value .== "A"] ≈ [1.05]
+# (an event in the gap: at the end of the last record before it)
+@test eeg.markers.start[eeg.markers.value .== "B"] ≈ [1.0]
+# EDF+D without gaps
+edf_edited(t_edf; reserved = "EDF+D")
+@test nrow(import_edf(f_edf).markers) == 0
+
 @info "Test: import_edf_annotations()"
 # annotation-only EDF+ (PhysioNet Sleep-EDF hypnogram SC4001EC), data record duration 0
 ann = import_edf_annotations(joinpath(testfiles_path, "eeg", "eeg-test-edf-annotations.edf"))
@@ -1231,6 +1276,20 @@ eeg = import_gdf(joinpath(testfiles_path, "eeg", "eeg-test-gdf_2.20.gdf"))
 @test eeg.data[65, pos(22477), 1] ≈
       [8374.6875, 8395.625, 8438.593749999998, 8613.593749999998, 8330.9375] rtol = 1e-9
 
+# GDF 1.99: header of GDF 2; positions of 3 of 6 channels (the others: NaN)
+eeg = import_gdf(joinpath(testfiles_path, "eeg", "eeg-test-gdf_1.99.gdf"))
+@test (sr(eeg), nchannels(eeg), signal_len(eeg)) == (250, 6, 250)
+@test eeg.data[1:2, 1:3, 1] ≈
+      [4.150453955901427 4.446478980697337 2.200350957503624;
+    0.19226367589837492 1.9134813458457314 3.3630884260318914] rtol = 1e-6
+@test nrow(eeg.markers) == 1 && eeg.markers.start == [0.0]
+@test nrow(eeg.locs) == 3 && eeg.locs.label == labels(eeg)[1:3]
+@test Matrix(eeg.locs[:, [:loc_x, :loc_y, :loc_z]]) ≈
+      [-sqrt(0.5) 0 sqrt(0.5); 0 0 1; sqrt(0.5) 0 sqrt(0.5)] atol = 1e-6
+# GDF 2.20: no positions (only residues, e.g. 1e-40)
+eeg = import_gdf(joinpath(testfiles_path, "eeg", "eeg-test-gdf_2.20.gdf"))
+@test all(iszero, eeg.locs.loc_x)
+
 @info "Test: import_bv()"
 eeg = import_bv(joinpath(testfiles_path, "eeg", "eeg-test-bv.vhdr"))
 # [Coordinates] on the unit sphere: no unit
@@ -1256,6 +1315,53 @@ eeg = import_bv(joinpath(testfiles_path, "eeg", "eeg-test-bv.vhdr"))
 @test eeg.markers[1:3, :start] == [0.499, 1.499, 2.499]
 @test eeg.markers[1:3, :length] == [0.001, 0.001, 0.001]
 @test eeg.markers[1, :value] == "S  1"
+# [Coordinates] (inclination, azimuth), given by channel number
+bv_dir = mktempdir()
+for f in ("eeg-test-bv.vhdr", "eeg-test-bv.eeg", "eeg-test-bv.vmrk")
+    cp(joinpath(testfiles_path, "eeg", f), joinpath(bv_dir, f))
+end
+bv_hdr = read(joinpath(bv_dir, "eeg-test-bv.vhdr"), String)
+bv_h2 = joinpath(bv_dir, "coord.vhdr")
+write(bv_h2, bv_hdr * "\n[Coordinates]\n; AF7, FC4\nCh2=1,45,29\nCh1=1,-90,-54\n")
+bv_l = import_bv(bv_h2)
+# left anterior, at the level of the ears; right anterior superior
+@test bv_l.locs.label == ["chan1", "chan2"] && locs_coord(bv_l).unit == ""
+@test Vector(bv_l.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-cosd(54), sind(54), 0] atol = 1e-9
+@test Vector(bv_l.locs[2, [:loc_x, :loc_y, :loc_z]]) ≈
+      sqrt(0.5) .* [cosd(29), sind(29), 1] atol = 1e-9
+# radius 0: no position; other radii: mm
+write(bv_h2, bv_hdr * "\n[Coordinates]\nCh1=0,0,0\nCh2=85,90,90\n")
+bv_l = import_bv(bv_h2)
+@test bv_l.locs.label == ["chan2"] && locs_coord(bv_l).unit == "mm"
+@test bv_l.locs.loc_y ≈ [85]
+# segments of 1000 samples: epochs; one average
+bv_seg(k) = replace(bv_hdr, "[Channel Infos]" => k * "\n[Channel Infos]"; count = 1)
+write(bv_h2, bv_seg("SegmentationType=MARKERBASED\nSegmentDataPoints=1000\n"))
+bv_l = import_bv(bv_h2)
+@test size(bv_l.data) == (2, 1000, 10) && datatype(bv_l) == "eeg"
+@test vec(bv_l.data) == vec(eeg.data)
+write(bv_h2,
+    bv_seg("Averaged=YES\nAveragedSegments=12\nSegmentationType=MARKERBASED\nSegmentDataPoints=10000\n"))
+bv_l = import_bv(bv_h2)
+@test size(bv_l.data) == (2, 10000, 1) && datatype(bv_l) == "erp"
+@test occursin("Averaged segments: 12", bv_l.header.notes)
+write(bv_h2, bv_seg("SegmentationType=FIXTIME\nSegmentDataPoints=999\n"))
+@test_throws ArgumentError import_bv(bv_h2)
+# V-Amp (.ahdr): an additional channel that is not listed in the header
+bv_x = read(joinpath(bv_dir, "eeg-test-bv.eeg"))
+bv_b = length(bv_x) ÷ 20000
+write(joinpath(bv_dir, "vamp.eeg"),
+    vcat([vcat(bv_x[((i - 1) * 2bv_b + 1):(i * 2bv_b)], zeros(UInt8, bv_b)) for i = 1:10000]...))
+write(joinpath(bv_dir, "vamp.ahdr"),
+    replace(bv_hdr, r"DataFile=.*" => "DataFile=vamp.eeg"))
+bv_l = import_bv(joinpath(bv_dir, "vamp.ahdr"))
+@test labels(bv_l) == labels(eeg) && bv_l.data == eeg.data
+# all samples of channel 1, then of channel 2
+bv_v = reshape(bv_x, bv_b, 2, :)
+write(joinpath(bv_dir, "vect.eeg"), permutedims(bv_v, (1, 3, 2)))
+write(bv_h2,
+    replace(bv_hdr, r"DataFile=.*" => "DataFile=vect.eeg", "MULTIPLEXED" => "VECTORIZED"))
+@test import_bv(bv_h2).data == eeg.data
 
 @info "Test: import_set()"
 eeg = import_set(joinpath(testfiles_path, "eeg", "eeg-test-eeglab.set"))
@@ -1395,6 +1501,30 @@ c, o = NeuroAnalyzer._set_epochs(ds, 2, 100, -0.5)
 c, o = NeuroAnalyzer._set_epochs(Dict{String, Any}("epoch" => Any[]), 2, 100, 0.0)
 @test c == ["", ""] && isnothing(o)
 
+# one channel (its fields are scalars)
+eeg = import_set(joinpath(testfiles_path, "eeg", "eeg-test-1channel.set"))
+@test size(eeg.data) == (1, 513, 1) && labels(eeg) == ["Cz"]
+@test eeg.data[1, 1:3, 1] ≈ [14.99077033996582, 34.18407440185547, 25.090263366699215]
+@test eeg.markers.start ≈ [1.000068, 1.695381, 2.082407] atol = 1e-5
+@test eeg.markers.length ≈ fill(0.5, 3)
+@test [eeg.locs.loc_x[1], eeg.locs.loc_y[1], eeg.locs.loc_z[1]] ≈ [0, 0, 1] atol = 1e-9
+# edited copies: one epoch starting at -0.5 s; polar coordinates only (T8: 90° to the right)
+mat_s = NeuroAnalyzer.matread(joinpath(testfiles_path, "eeg", "eeg-test-1channel.set"))["EEG"]
+mat_e = Dict{String, Any}(
+    k => mat_s[k] for k in ["setname", "nbchan", "trials", "pnts", "srate", "xmax", "data", "chaninfo"]
+)
+mat_e["xmin"], mat_e["event"], mat_e["epoch"] = -0.5, zeros(0, 0), zeros(0, 0)
+mat_e["ref"] = "common"
+mat_e["chanlocs"] = Dict{String, Any}(
+    "labels" => "T8", "theta" => 90.0, "radius" => 0.5,
+    "X" => zeros(0, 0), "Y" => zeros(0, 0), "Z" => zeros(0, 0),
+)
+f_set1 = joinpath(tmp, "1epoch.set")
+NeuroAnalyzer.MAT.matwrite(f_set1, Dict("EEG" => mat_e))
+eeg = import_set(f_set1)
+@test eeg.epoch_time[1] == -0.5 && eeg.time_pts[1] == 0
+@test Vector(eeg.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [1, 0, 0] atol = 1e-9
+
 @info "Test: import_set_ica()"
 # EEGLAB sample recording (30 s) with an ICA decomposition of the 30 scalp channels (without
 # EOG1 and EOG2; 25 components), ICLabel classes and component 2 marked for rejection;
@@ -1482,6 +1612,111 @@ eeg = import_cnt(joinpath(testfiles_path, "eeg", "eeg-test-cnt.cnt"))
 @test eeg.markers[1:3, :value] == ["4", "4", "1"]
 @test eeg.markers[1:3, :start] ≈ [12.996, 14.594, 16.194] .+ 1 / 500
 
+# channel locations: display layout (EEG channels only), fitted to the sphere
+@test nrow(eeg.locs) == count(==("eeg"), eeg.header.recording[:channel_type]) == 30
+@test all(hypot.(eeg.locs.loc_x, eeg.locs.loc_y, eeg.locs.loc_z) .≈ 1)
+l_cnt(l) = eeg.locs[findfirst(==(l), eeg.locs.label), :]
+@test l_cnt("Cz").loc_z > 0.99 && l_cnt("Fz").loc_y > 0.8 && l_cnt("Oz").loc_y < -0.99
+@test l_cnt("T7").loc_x < -0.99
+@test l_cnt("T8").loc_x > 0.99
+@test l_cnt("C3").loc_x ≈ -0.7 atol = 0.05
+# sample width from the number of samples in the header; not given: 16-bit
+f_cnt = joinpath(testfiles_path, "eeg", "eeg-test-cnt.cnt")
+@test import_cnt(f_cnt; data_format = :i32).data == eeg.data
+cnt_b = read(f_cnt)
+cnt_b[865:868] .= 0x00
+f_cnt2 = joinpath(tmp, "nosamples.cnt")
+write(f_cnt2, cnt_b)
+@test signal_len(import_cnt(f_cnt2)) == 2 * signal_len(eeg)
+@test import_cnt(f_cnt2; data_format = :i32).data == eeg.data
+# recognized by the contents (ANT Neuro files: import_ant())
+@test detect_format(f_cnt) === :cnt
+@test import_recording(f_cnt).data == eeg.data
+@test_throws "import_ant()" import_cnt(joinpath(testfiles_path, "eeg", "ant", "eeg-test-ant.cnt"))
+
+@info "Test: import_ant()"
+# eego recordings (MNE test data); reference values: BrainVision files exported by the ANT software
+# (not rounded to the resolution of the .cnt files, 0.0039 μV)
+ant_dir = joinpath(testfiles_path, "eeg", "ant")
+f_ant = joinpath(ant_dir, "eeg-test-ant.cnt")
+@test detect_format(f_ant) === :ant
+@test_logs min_level = Base.CoreLogging.Warn detect_format(f_ant)
+# 64-bit container (RF64), two blocks of the signal
+obj = import_ant(f_ant)
+@test obj.header.recording[:file_type] == "ANT"
+@test (sr(obj), nchannels(obj), signal_len(obj), nepochs(obj)) == (500, 64, 8216, 1)
+@test labels(obj)[1:3] == ["1Z", "2Z", "3Z"]
+@test obj.data[1:3, 1, 1] ≈ [-81932.41, 83886.07, -83886.08] atol = 0.02
+@test obj.data[1, end, 1] ≈ -83886.08 atol = 0.02
+@test sum(obj.data[1, :, 1]) / 8216 ≈ -83868.12823873 atol = 0.004
+@test all(==("eeg"), obj.header.recording[:channel_type])
+@test obj.header.recording[:reference] == "common (5Z)"
+@test obj.header.recording[:recording_date] == "2024-08-29"
+@test obj.header.recording[:recording_time] == "16:15:44"
+@test obj.header.subject[:last_name] == "test"
+# events: the first one is in the signal and in the event file, the second one in the event file
+@test obj.markers.type == ["stim", "stim"] && obj.markers.value == ["1000", "1000"]
+@test obj.markers.condition == ["user-annot", "user-annot-2"]
+@test obj.markers.start ≈ [890, 2639] ./ 500
+@test obj.markers.length ≈ [0, 0.2]
+# electrodes not connected: impedances unknown
+@test all(isnan, obj.header.recording[:impedance])
+@test import_recording(f_ant).data == obj.data
+# without the event file: triggers only
+f_ant2 = joinpath(tmp, "ant_only.cnt")
+cp(f_ant, f_ant2)
+o = import_ant(f_ant2)
+@test o.data == obj.data && o.markers.start ≈ [890 / 500] && !hasproperty(o.markers, :condition)
+# damaged files: cut, or with an invalid block
+ant_b = read(f_ant)
+write(f_ant2, ant_b[1:100_000])
+@test_throws ArgumentError import_ant(f_ant2)
+ant_b[first(NeuroAnalyzer._ant_chunks(ant_b)["raw3/data"])] = 0xff
+write(f_ant2, ant_b)
+@test_throws "damaged" import_ant(f_ant2)
+@test_throws ArgumentError import_ant(joinpath(testfiles_path, "eeg", "eeg-test-cnt.cnt"))
+@test_throws ArgumentError import_ant(f_ant; line_frequency = 0)
+
+# 32-bit container (RIFF), channels with different references
+obj = import_ant(joinpath(ant_dir, "eeg-test-ant-riff.cnt"))
+@test (sr(obj), nchannels(obj), signal_len(obj)) == (500, 64, 1946)
+@test obj.data[1:3, 1, 1] ≈ [-0.27860084, -0.24954273, 0.13562104] atol = 0.007
+@test obj.data[(end - 2):end, end, 1] ≈ [-556.77277, -535.84204, -583.43866] atol = 0.007
+@test obj.header.recording[:reference] == "common (CPz)"
+@test occursin("Channels with another reference: Fp1-Fz, Fpz-Fz, Fp2-Fz, CP3-Cz, CP4-Cz", obj.header.notes)
+
+# pause of the recording (disconnected amplifier), impedances, bipolar channels
+f_ant3 = joinpath(ant_dir, "eeg-test-ant-pause.cnt")
+obj = import_ant(f_ant3)
+@test (sr(obj), nchannels(obj), signal_len(obj)) == (1000, 88, 9572)
+@test obj.data[1, [1, 6075, 6076], 1] ≈ [-3677.0598, -3627.35, -3937.76] atol = 0.004
+@test obj.data[(end - 2):end, end, 1] ≈ [-6151.575, -6144.95, -10251.4] atol = 0.004
+@test obj.markers.value == ["Amplifier disconnected", "Amplifier reconnected", "gap: 6.345 s"]
+@test obj.markers.type == ["annotation", "annotation", "boundary"]
+@test obj.markers.start ≈ [6.073, 6.075, 6.075]
+ant_imp = obj.header.recording[:impedance]
+@test count(!isnan, ant_imp) == 64 && all(isnan, ant_imp[65:88])
+@test maximum(ant_imp[1:64]) ≈ 42.43 atol = 0.001
+@test all(==("other"), obj.header.recording[:channel_type][65:88])
+@test import_ant(f_ant3; detect_type = false).header.recording[:channel_type] ==
+      [fill("eeg", 64); fill("other", 24)]
+# no segment file: the pause is known from the signal file, but not its duration
+cp(f_ant3, f_ant2; force = true)
+o = import_ant(f_ant2)
+@test o.markers.start[o.markers.type .== "boundary"] ≈ [6.075]
+@test o.markers.value[o.markers.type .== "boundary"] == [""]
+
+# blocks of values that are not compressed (16 bits), or with an exception (1, 1 + 1, 2 + 300, 303;
+# residuals of 2 bits, exceptions of 10 bits)
+ant_x = zeros(Int64, 3)
+@test NeuroAnalyzer._ant_block!(ant_x, zeros(Int64, 3), [0x00, 0x00, 0x05, 0xff, 0xfe, 0x01, 0x00, zeros(UInt8, 5)...], 0) == 56
+@test ant_x == [5, -2, 256]
+ant_bits = "0001" * "0010" * "1010" * "0"^15 * "1" * "01" * "10" * "0100101100" * "01"
+ant_bytes = [parse(UInt8, rpad(ant_bits, 48, '0')[(8 * k + 1):(8 * k + 8)]; base = 2) for k = 0:5]
+ant_x = zeros(Int64, 4)
+@test NeuroAnalyzer._ant_block!(ant_x, zeros(Int64, 4), [ant_bytes; zeros(UInt8, 5)], 0) == 48
+@test ant_x == [1, 2, 302, 303]
+
 @info "Test: import_fiff()"
 meg = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 @test meg.header.recording[:data_type] == "meg"
@@ -1558,6 +1793,56 @@ meg = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
 @test round.(Int64, meg.markers[1:5, :start] .* sr(meg)) == [2177, 2545, 2971, 3419, 3852]
 @test meg.markers[1:5, :value] == ["2", "3", "1", "4", "2"]
 @test_throws ArgumentError import_fiff(joinpath(testfiles_path, "locs", "locs.ced"))
+
+# epochs (MNE: 6 epochs, event 1)
+f_ep = joinpath(testfiles_path, "eeg", "eeg-test-epochs.fif")
+ep_fif = import_fiff(f_ep)
+@test size(ep_fif.data) == (1, 35201, 6) && sr(ep_fif) == 16000
+@test ep_fif.epoch_time[1] == -0.2 && all(==("1"), ep_fif.epochs.condition)
+@test ep_fif.epochs.onset[1:2] ≈ [1022609, 2060515] ./ 16000 .- 0.2
+@test nrow(ep_fif.markers) == 6
+@test size(import_fiff(f_ep; category = "1").data, 3) == 6
+@test_throws ArgumentError import_fiff(f_ep; category = "x")
+# average (MNE: condition "3", 198 epochs, 94 channels)
+av_fif = import_fiff(joinpath(testfiles_path, "meg", "meg-test-average.fif"))
+@test datatype(av_fif) == "erf" && size(av_fif.data) == (94, 3001, 1) && sr(av_fif) == 6000
+@test av_fif.epoch_time[1] ≈ -0.1 && av_fif.epoch_time[end] ≈ 0.4
+@test av_fif.epochs.condition == ["3"] && occursin("198", av_fif.header.notes)
+@test av_fif.data[1:2, 1:3, 1] ≈
+      [15.338127191869429 14.525825553180622 13.709545185229336;
+    -30.654813877679636 -30.096822847823496 -29.542675125476414] rtol = 1e-6
+# gap: copy of an exported file with a skip of one buffer (tag 301: Int32, 4 bytes) before the
+# 3rd data buffer (tag 300)
+skip_o = import_set(joinpath(testfiles_path, "eeg", "eeg-test-10events.set"))
+f_skip = joinpath(tmp, "skip_raw.fif")
+export_fiff(skip_o; file_name = f_skip)
+skip_b = read(f_skip)
+skip_pos = let pos_b = Int64[], o = 0
+    while o + 16 <= length(skip_b)
+        kind, _, sz, nxt = ntoh.(reinterpret(Int32, skip_b[(o + 1):(o + 16)]))
+        kind == 300 && push!(pos_b, o)
+        o += 16 + sz
+        nxt == -1 && break
+    end
+    pos_b
+end
+skip_n = signal_len(skip_o) ÷ length(skip_pos)
+write(
+    f_skip,
+    [
+        skip_b[1:skip_pos[3]]
+        reinterpret(UInt8, hton.(Int32[301, 3, 4, 0, 1]))
+        skip_b[(skip_pos[3] + 1):end]
+    ],
+)
+skip_f = import_fiff(f_skip)
+@test signal_len(skip_f) == signal_len(skip_o) + skip_n
+@test all(iszero, skip_f.data[:, (2 * skip_n + 1):(3 * skip_n), 1])
+@test skip_f.data[:, (3 * skip_n + 1):end, 1] ≈ skip_o.data[:, (2 * skip_n + 1):end, 1] rtol = 1e-6
+skip_m = skip_f.markers[startswith.(skip_f.markers.value, "BAD_ACQ_SKIP"), :]
+@test skip_m.type == ["BAD"] && skip_m.start ≈ [2 * skip_n / sr(skip_o)]
+@test skip_m.length ≈ [skip_n / sr(skip_o)]
+@test count(==("boundary"), skip_f.markers.type) == 2
 
 @info "Test: load_fiff()"
 fiff, fobj, fb = load_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
@@ -1673,13 +1958,14 @@ ref = import_edf(dtee_base * ".edf")
     abs.(findall(==(0x0100), eeg.data[25, :, 1]) ./ sr(eeg) .- 1 / sr(eeg) .- 510.749) .<
     1.5 / sr(eeg),
 )
-# the EDF export places the events 0.151 s later (start time truncated to whole seconds)
+# the start time of the EDF export is truncated to whole seconds: its first data record starts at
+# 0.151 s, the markers are relative to it
 for row in eachrow(ref.markers)
     local idx
     ev_lbl = replace(row[:value], "@value:+" => " ", "@value:-" => " ")
     idx = findall(==(ev_lbl), eeg.markers[!, :value])
     isempty(idx) && continue
-    @test minimum(abs.(eeg.markers[idx, :start] .- (row[:start] - 0.151))) < 0.002
+    @test minimum(abs.(eeg.markers[idx, :start] .- row[:start])) < 0.002
 end
 @test_throws ArgumentError import_dtee(joinpath(testfiles_path, "eeg"))
 @test_throws ArgumentError import_recording(dtee_base * ".1")
@@ -1725,6 +2011,14 @@ d = import_bsa(joinpath(testfiles_path, "eeg", "eeg-test-besa.bsa"))
 m = import_markers(joinpath(testfiles_path, "events", "eeg-test-besa.evt"))
 @test nrow(m) == 51 && all(==("stim"), m.type) && all(==(1), m.code)
 @test m.start[1:2] ≈ [0.428711, 1.452637] && m.value[1:2] == ["2", "1"] && m.start[end] ≈ 61.867676
+
+# locations from the electrode file with the same name (.elp above: Fpz, Fp2; .sfp first)
+o = import_besa(joinpath(tmp, "b.avr"))
+@test o.locs.label == ["Fpz", "Fp2"] && o.locs.loc_y[1] ≈ sind(92)
+write(joinpath(tmp, "b.sfp"), "Fpz'  -0.1  103.5  34.3\nFp2'  27.7  99.1  34.4\n")
+o = import_besa(joinpath(tmp, "b.avr"))
+@test o.locs.loc_x == [-0.1, 27.7] && o.locs.loc_y == [103.5, 99.1]
+@test all(iszero, obj.locs.loc_x)
 
 @info "Test: import_egi()"
 # MFF, continuous (MNE-Python test files): 128 channels + VREF, 1000 Hz, 8 DIN events
@@ -1956,12 +2250,50 @@ n = import_npy(joinpath(testfiles_path, "eeg", "eeg-test-npy.npy"); sampling_rat
     sampling_rate = 0,
 )
 
+# 1-D array: one channel; 3-D array: epochs × channels × samples (edited headers: 1.0, header
+# of 118 bytes)
+npy_file(shape, x) = begin
+    h = "{'descr': '<f8', 'fortran_order': False, 'shape': $shape, }"
+    write(
+        joinpath(tmp, "x.npy"),
+        [UInt8[0x93]; codeunits("NUMPY"); 0x01; 0x00; 0x76; 0x00; codeunits(rpad(h, 117) * "\n")
+            reinterpret(UInt8, Float64.(x))],
+    )
+    return joinpath(tmp, "x.npy")
+end
+n = import_npy(npy_file("(500,)", 1:500); sampling_rate = 100)
+@test size(n.data) == (1, 500, 1) && n.data[1, :, 1] == 1:500
+n = import_npy(npy_file("(2, 3, 50)", 1:300); sampling_rate = 100)
+@test size(n.data) == (3, 50, 2) && n.data[1, :, 1] == 1:50 && n.data[2, 1, 2] == 201
+@test n.epoch_time[end] ≈ 0.49 && n.time_pts[end] ≈ 0.99
+
 @info "Test: import_xdf()"
 eeg = import_xdf(joinpath(testfiles_path, "eeg", "eeg-test-xdf.xdf"))
 @test eeg.header.recording[:data_type] == "eeg"
 @test eeg.header.recording[:file_type] == "XDF"
 @test sr(eeg) > 0 && size(eeg.data, 2) == length(eeg.time_pts)
 @test all(m -> 0 <= m <= eeg.time_pts[end], eeg.markers[!, :start])
+
+# channels of a stream: labels, types, units, positions (mm), reference (XDF specification)
+xdf_h = """<?xml version="1.0"?><info><name>amp</name><desc>
+<channels>
+<channel><label>C3</label><type>EEG</type><unit>microvolts</unit>
+<location><X>-65.4</X><Y>-11.6</Y><Z>64.4</Z></location></channel>
+<channel><label>VEOG</label><type>EOG</type><unit>millivolts</unit></channel>
+<channel><label>TRG</label><type>Trigger</type></channel>
+</channels>
+<reference><label>TP9</label><label>TP10</label></reference>
+</desc></info>"""
+xdf_l, xdf_t, xdf_u, xdf_p, xdf_r = NeuroAnalyzer._xdf_channels(xdf_h, "amp", 3)
+@test xdf_l == ["C3", "VEOG", "TRG"] && xdf_t == ["eeg", "eog", "mrk"] && xdf_u[1:2] == ["μV", "mV"]
+@test xdf_p[1, :] == [-65.4, -11.6, 64.4] && all(isnan, xdf_p[2:3, :])
+@test xdf_r == "common (TP9, TP10)"
+# no description of the channels, or of another number of channels
+@test NeuroAnalyzer._xdf_channels("<info><desc/></info>", "s", 2)[1] == ["s-1", "s-2"]
+@test NeuroAnalyzer._xdf_channels(xdf_h, "amp", 2)[1] == ["amp-1", "amp-2"]
+# coordinates: channels without a position are left out
+l = NeuroAnalyzer._xyz_locs(["a", "b", "c"], [1 0 0; NaN 0 0; 0 0 0])
+@test l.label == ["a"] && l.loc_x == [1] && l.loc_radius_sph == [1]
 
 @info "Test: import_ncs()"
 eeg = import_ncs(joinpath(testfiles_path, "eeg", "eeg-test-ncs.ncs"))
@@ -1970,6 +2302,38 @@ eeg = import_ncs(joinpath(testfiles_path, "eeg", "eeg-test-ncs.ncs"))
 @test nchannels(eeg) == 1
 @test eeg.header.recording[:unit] == ["μV"]
 @test length(eeg.time_pts) == signal_len(eeg)
+# name of the channel (older header), input not inverted
+@test labels(eeg) == ["CSC4"] && eeg.data[1, 1, 1] ≈ -188.0802
+
+# gaps between blocks (neo: 3 gaps), events of Events.nev in the same folder
+eeg = import_ncs(joinpath(testfiles_path, "eeg", "neuralynx", "eeg-test-gaps.ncs"))
+@test sr(eeg) == 2000 && signal_len(eeg) == 11561
+# inverted input (the signal is inverted back, as in neo), name of the channel
+@test labels(eeg) == ["LAHC1"]
+ncs_raw = reinterpret(Int16, read(joinpath(testfiles_path, "eeg", "neuralynx", "eeg-test-gaps.ncs"))[16405:16424])
+@test eeg.data[1, 1:10, 1] ≈ -0.30517578 .* ncs_raw rtol = 1e-6
+@test eeg.markers.type == ["boundary", "boundary", "boundary", "annotation", "annotation"]
+@test eeg.markers.start[1:3] ≈ [2.51, 4.0425, 5.311]
+@test eeg.markers.value[[1, 4]] == ["gap: 0.05 s", "Stopping Recording"]
+@test eeg.markers.start[4] ≈ 5.7802 atol = 1e-3
+# edited copy of the event file: the first record is a TTL input during the second block of the
+# signal; the time stamps are relative to the first block of the signal
+ncs_dir = mkpath(joinpath(tmp, "ncs"))
+cp(joinpath(testfiles_path, "eeg", "neuralynx", "eeg-test-gaps.ncs"), joinpath(ncs_dir, "a.ncs"))
+nev_b = read(joinpath(testfiles_path, "eeg", "neuralynx", "Events.nev"))
+ncs_t0 = only(reinterpret(UInt64, read(joinpath(ncs_dir, "a.ncs"))[16385:16392]))
+nev_b[(16384 + 7):(16384 + 14)] = reinterpret(UInt8, [ncs_t0 + UInt64(3_050_000)])
+nev_b[(16384 + 17):(16384 + 18)] = reinterpret(UInt8, [UInt16(5)])
+nev_b[(16384 + 57):(16384 + 184)] .= 0x00
+nev_b[(16384 + 57):(16384 + 112)] =
+    codeunits("TTL Input on AcqSystem1_0 board 0 port 1 value (0x0005).")
+write(joinpath(ncs_dir, "Events.nev"), nev_b)
+eeg = import_ncs(joinpath(ncs_dir, "a.ncs"))
+# 3.05 s, after a gap of 0.05 s
+@test eeg.markers.value[eeg.markers.type .== "stim"] == ["5"]
+@test eeg.markers.start[eeg.markers.type .== "stim"] ≈ [3.0] atol = 1e-3
+rm(joinpath(ncs_dir, "Events.nev"))
+@test all(==("boundary"), import_ncs(joinpath(ncs_dir, "a.ncs")).markers.type)
 
 @info "Test: import_snirf()"
 # compared with the HDF5 contents of the file (nirs/data1/dataTimeSeries, time, stim1)
@@ -1980,6 +2344,79 @@ n = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"))
 @test n.data[1:2, 1:3, 1] == [4.81625 1.834 1.834; 4.81625 1.74825 1.74825]
 @test n.markers[1, :start] == 4.98
 @test n.markers[1, :value] == "test"
+
+# Gowerlabs: source labels for each wavelength, time as [start, step] in ms
+n = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-gowerlabs.snirf"))
+@test sr(n) == 10 && signal_len(n) == 274
+@test n.header.recording[:src_labels][1:4] == ["N1-A", "N1-B", "N1-C", "N2-A"]
+@test labels(n)[1:2] == ["N1-A_N1-1 735", "N1-A_N1-2 735"]
+@test nrow(n.locs) == 21 && n.locs.loc_x[1] ≈ 35.502406173835354
+@test n.markers.start[1] == 4.617 && count(==("Dog"), n.markers.value) == 2
+# Kernel: time domain moments of order 0, 1, 2
+n = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-moments.snirf"))
+@test n.header.recording[:channel_type][1:3] == ["nirs_int", "nirs_dmean", "nirs_dvar"]
+@test allunique(labels(n)) && n.data[1, 1, 1] ≈ 2769.03515625 && nrow(n.markers) == 8
+# time of the first sample: edited copy starting at 2 s
+f_sn = joinpath(tmp, "t0.snirf")
+cp(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"), f_sn)
+chmod(f_sn, 0o644)
+NeuroAnalyzer.HDF5.h5open(f_sn, "r+") do f
+    f["nirs/data1/time"][:] = f["nirs/data1/time"][:] .+ 2
+    return nothing
+end
+n = import_snirf(f_sn)
+@test n.markers.start[1] ≈ 2.98 && n.time_pts[1] == 0
+# several data blocks: edited copy, the second block has the first 4 channels and starts at 4 s
+@test_throws ArgumentError import_snirf(f_sn; block = 2)
+f_sn2 = joinpath(tmp, "blocks.snirf")
+cp(f_sn, f_sn2; force = true)
+NeuroAnalyzer.HDF5.h5open(f_sn2, "r+") do f
+    d, t = read(f["nirs/data1/dataTimeSeries"]), read(f["nirs/data1/time"])
+    g = NeuroAnalyzer.HDF5.create_group(f, "nirs/data2")
+    g["dataTimeSeries"] = d[1:4, 101:2:end]
+    g["time"] = t[101:2:end]
+    for j = 1:4
+        NeuroAnalyzer.HDF5.copy_object(f["nirs/data1/measurementList$j"], g, "measurementList$j")
+    end
+    return nothing
+end
+@test import_snirf(f_sn2).data == n.data
+n2 = import_snirf(f_sn2; block = 2)
+@test sr(n) == 50 && sr(n2) == 25 && labels(n2)[1:4] == labels(n)[1:4]
+@test n2.data[1:4, :, 1] == n.data[1:4, 101:2:end, 1]
+# times of the markers: from the first sample of the block (n: 2 s, n2: 4 s)
+@test n2.markers.start[1] ≈ n.markers.start[1] - 2
+@test_throws ArgumentError import_snirf(f_sn2; block = 3)
+# averages: edited copy, two conditions (dataTypeIndex) of the first 4 channels, from -1 s
+NeuroAnalyzer.HDF5.h5open(f_sn, "r+") do f
+    d, t = read(f["nirs/data1/dataTimeSeries"]), read(f["nirs/data1/time"])
+    foreach(k -> NeuroAnalyzer.HDF5.delete_object(f, k), ["nirs/data1/dataTimeSeries", "nirs/data1/time"])
+    f["nirs/data1/dataTimeSeries"] = d[1:8, :]
+    f["nirs/data1/time"] = t .- 3
+    for j = 1:8
+        g = f["nirs/data1/measurementList$j"]
+        for (k, v) in (
+            "dataTypeLabel" => "HRF HbO", "dataType" => Int32(99999),
+            "dataTypeIndex" => Int32(j > 4 ? 2 : 1),
+            "sourceIndex" => read(f["nirs/data1/measurementList$((j - 1) % 4 + 1)/sourceIndex"]),
+            "detectorIndex" => read(f["nirs/data1/measurementList$((j - 1) % 4 + 1)/detectorIndex"]),
+            "wavelengthIndex" => read(f["nirs/data1/measurementList$((j - 1) % 4 + 1)/wavelengthIndex"]),
+        )
+            haskey(g, k) && NeuroAnalyzer.HDF5.delete_object(g, k)
+            g[k] = v
+        end
+    end
+    return nothing
+end
+n_raw = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"))
+n = import_snirf(f_sn)
+@test size(n.data) == (4, 500, 2) && n.epoch_time[1] ≈ -1
+@test all(==("nirs_hrf_hbo"), n.header.recording[:channel_type])
+@test n.epochs.condition == ["test", "2"] && nrow(n.markers) == 0
+@test n.data[:, :, 2] == n_raw.data[5:8, :, 1]
+# channel types from the SNIRF data types
+@test NeuroAnalyzer._snirf_type.([1, 99999, 301, 410, 102, 99999], ["", "HbO", "x", "", "", "x"], [-1, -1, 3, -1, -1, -1]) ==
+      ["nirs_int", "nirs_hbo", "nirs_dskew", "nirs_bfi", "other", "other"]
 
 @info "Test: import_nirs()"
 n = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
@@ -1996,6 +2433,11 @@ s_mat = mat["s"] isa AbstractVector ? reshape(mat["s"], :, 1) : mat["s"]
 @test nrow(n.markers) == count(!iszero, s_mat)
 @test all(in(string.(1:size(s_mat, 2))), n.markers[!, :value])
 
+# Aurora: motion sensors (samples × 4 sensors × 3 axes) as auxiliary channels
+n = import_nirs(joinpath(testfiles_path, "nirs", "aurora", "2022-05-23_004.nirs"))
+@test nchannels(n) == 40 + 12 && labels(n)[41:45] == ["AUX1_1", "AUX2_1", "AUX3_1", "AUX4_1", "AUX1_2"]
+@test n.markers.value == ["1", "2", "3"]
+
 @info "Test: import_nirx()"
 # MNE read_raw_nirx: the same samples (12.5 Hz, NeuroAnalyzer: exact ×2 upsampling to 25 Hz), channels
 # grouped by wavelength (MNE: S1_D2 760, S1_D2 850, S1_D9 760, …)
@@ -2008,6 +2450,30 @@ n = import_nirx(joinpath(testfiles_path, "nirs", "nirx", "NIRS-2020-08-18_001.hd
 # MNE: onsets 0.0, 7.52, 10.64 s, conditions 4, 2, 1
 @test n.markers[!, :start] == [0.0, 7.52, 10.64]
 @test n.markers[!, :value] == ["4", "2", "1"]
+@test n.header.recording[:recording_date] == "2020-08-18" && n.header.recording[:recording_time] == "14:26:39"
+@test n.header.recording[:recording] == "NIRScoutX 64x32"
+# NIRStar 15.0 (MNE: 20 channels, 92 samples at 6.25 Hz → 25 Hz)
+n = import_nirx(joinpath(testfiles_path, "nirs", "nirx-15.0", "NIRS-2019-10-27_003.hdr"))
+@test (sr(n), nchannels(n), signal_len(n)) == (25, 20, 368)
+@test n.data[[1, 11], 1, 1] ≈ [0.9188149, 1.0090762]
+@test n.markers.start == [33, 56, 73] ./ 6.25 && n.markers.value == ["1", "2", "2"]
+@test occursin("Triggers are 1, 2, 2", n.header.notes)
+# NIRSport, saturated samples (MNE: 3 segments): values of the .nosatflags files
+n = import_nirx(joinpath(testfiles_path, "nirs", "nirsport", "NIRS-2021-04-28_009.hdr"))
+@test nchannels(n) == 26 && !any(isnan, n.data)
+sat_m = n.markers[n.markers.type .== "BAD", :]
+@test sat_m.start ≈ [4.416, 4.8, 10.56] atol = 1e-3
+@test sat_m.length ≈ [0.288, 0.96, 2.304] atol = 1e-3
+@test sat_m.channel[1] == ["F7_F9 760", "F7_F9 850"]
+@test n.header.recording[:recording_date] == "2021-04-28"
+# Aurora (MNE: 40 channels, 10.17 Hz)
+n = import_nirx(joinpath(testfiles_path, "nirs", "aurora", "2022-05-23_004_config.hdr"))
+@test (sr(n), nchannels(n)) == (10, 40)
+@test n.header.recording[:optode_pairs][1:4, :] == [1 1; 1 2; 1 3; 2 1]
+@test n.data[[1, 21], 1, 1] ≈ [0.00827438, 0.00607373] rtol = 1e-3
+@test n.markers.value == ["1", "2", "3"] && n.markers.start ≈ [19, 25, 31] ./ 10.172526041666666
+@test NeuroAnalyzer._nirx_datetime("mer. 2 déc. 2020 17:04:21.750") == ("2020-12-02", "17:04:21")
+@test NeuroAnalyzer._nirx_datetime("x 10:00:00") == ("x", "10:00:00")
 
 @info "Test: import_ft()"
 # compared with the MATLAB contents (data.trial{1})
@@ -2064,6 +2530,41 @@ markers_s2t!(eeg)
     joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip.mat");
     type = :x,
 )
+
+# epochs: conditions (trialinfo), onsets (sampleinfo), epoch time; also as a cell array of
+# several datasets
+f_ftep = joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-epochs.mat")
+ftep = import_ft(f_ftep; type = :eeg)
+@test size(ftep.data) == (125, 8, 3) && sr(ftep) == 400 && ftep.epoch_time[1] ≈ -0.01
+@test ftep.epochs.condition == ["7", "7", "109"]
+@test ftep.epochs.onset ≈ ([331, 1008, 1662] .- 1) ./ 400
+@test ftep.data[1, 1:2, 1] == [60.5926513671875, 66.21551513671875]
+ftc = import_ft(joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-cell.mat"); type = :eeg, item = 2)
+@test size(ftc.data)[1:2] == (125, 8)
+@test_throws ArgumentError import_ft(
+    joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-cell.mat"); type = :eeg, item = 3,
+)
+@test import_ft(f_ftep; type = :eeg, variable = "data").data == ftep.data
+@test_throws ArgumentError import_ft(f_ftep; type = :eeg, variable = "x")
+# averages
+fta = import_ft(joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-average.mat"); type = :eeg)
+@test datatype(fta) == "erp" && size(fta.data) == (125, 8, 1) && fta.epoch_time[1] ≈ -0.01
+@test fta.data[1, 1, 1] ≈ 25.6805419921875
+fta = import_ft(joinpath(testfiles_path, "meg", "meg-test-fieldtrip-average.mat"); type = :meg)
+@test datatype(fta) == "erf" && nepochs(fta) == 1
+# trials of different lengths (edited copy): joined, with markers
+ft_mat = NeuroAnalyzer.matread(f_ftep)
+ft_d = ft_mat["data"]
+ft_d["trial"][2] = ft_d["trial"][2][:, 1:5]
+ft_d["time"][2] = ft_d["time"][2][:, 1:5]
+f_ftu = joinpath(tmp, "unequal.mat")
+NeuroAnalyzer.MAT.matwrite(
+    f_ftu, Dict("data" => Dict(k => ft_d[k] for k in ["label", "fsample", "trial", "time"])),
+)
+ftu = import_ft(f_ftu; type = :eeg)
+@test nepochs(ftu) == 1 && signal_len(ftu) == 8 + 5 + 8
+@test ftu.markers.start[ftu.markers.type .== "boundary"] ≈ [8, 13] ./ 400
+@test ftu.data[:, 14:21, 1] == ftep.data[:, :, 3]
 
 @info "Test: import_duomag()"
 mep = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.m"))
@@ -2199,10 +2700,12 @@ end
 # FieldTrip: impedances of a BrainVision header
 @test isequal(
     NeuroAnalyzer._ft_impedance(
-        Dict{String, Any}("impedances" => Dict{String, Any}("channels" => [5.0; NaN;;])), 2),
+        Dict{String, Any}("impedances" => Dict{String, Any}("channels" => [5.0; NaN;;])),
+        1:2,
+    ),
     [5, NaN],
 )
-@test all(isnan, NeuroAnalyzer._ft_impedance(Dict{String, Any}(), 2))
+@test all(isnan, NeuroAnalyzer._ft_impedance(Dict{String, Any}(), 1:2))
 
 @info "Test: import_recording()"
 eeg = import_recording(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
@@ -2326,6 +2829,9 @@ l = import_locs_geo(joinpath(testfiles_path, "locs", "locs.geo"))
 @test l[1, :label] == "Fp1" && l[1, :loc_x] < 0 && l[1, :loc_y] > 0
 l = import_locs_sfp(joinpath(testfiles_path, "locs", "locs.sfp"))
 @test l[1, :label] == "FidNz"
+# coordinates as in the file
+@test Vector(l[1, [:loc_x, :loc_y, :loc_z]]) == [0, 9.071585155, -2.359754454]
+@test l.loc_x[2:3] == [-6.711765, 6.711765]
 # BESA .elp: spherical (theta from the vertex, signed by hemisphere; phi from the right)
 l = import_locs(joinpath(testfiles_path, "locs", "locs.elp"))
 @test l.label == ["Fpz", "Fp2"] && l.loc_theta == [90.0, 72.0]
@@ -2699,14 +3205,26 @@ me = sort(e_bv.markers, :start)
 @test all(abs.(mb.start .- me.start) .<= 0.5 / sr(e_bv) + 1e-9)
 @test all(abs.(mb.length .- me.length) .<= 0.5 / sr(e_bv) + 1e-9)
 @test mb.channel == me.channel
-# epochs: written one after another, New Segment markers
+# epochs: written one after another as segments, read back as epochs
 e_ep = epoch(e_bv; ep_len = 2)
+e_ep.epochs.condition .= ["c, $(isodd(i) ? 1 : 2)" for i = 1:nepochs(e_ep)]
+e_ep.epoch_time .-= 0.5
 f2 = joinpath(tmp, "bv_test_ep.vhdr")
 export_bv(e_ep; file_name = f2)
 b2 = import_bv(f2)
-@test signal_len(b2) == epoch_len(e_ep) * nepochs(e_ep)
+@test size(b2.data) == size(e_ep.data) && datatype(b2) == "eeg"
 @test vec(b2.data) ≈ vec(e_ep.data) rtol = 1e-6
-@test count(==("boundary"), b2.markers.type) == nepochs(e_ep)
+@test b2.epoch_time ≈ e_ep.epoch_time
+@test b2.epochs.condition == e_ep.epochs.condition
+@test b2.markers.value == sort(e_ep.markers, :start).value
+@test count(startswith("Mk"), readlines(joinpath(tmp, "bv_test_ep.vmrk"))) ==
+      2 * nepochs(e_ep) + nrow(e_ep.markers)
+# an average
+export_bv(keep_epoch(average_epochs(e_ep); ep = 1); file_name = f2, overwrite = true)
+b2 = import_bv(f2)
+@test datatype(b2) == "erp" && nepochs(b2) == 1
+@test b2.epoch_time ≈ e_ep.epoch_time
+@test b2.epochs.condition == ["c, 1;c, 2"]
 @test occursin("SegmentDataPoints=$(epoch_len(e_ep))", read(f2, String))
 # errors
 @test_throws ArgumentError export_bv(e_bv; file_name = f)

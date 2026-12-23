@@ -8,6 +8,12 @@ Load a Neuralynx Continuously Sampled Channels (CSC/NCS) file and return a
 
 NCS files have a fixed 16 KiB text header followed by data blocks of 1044 bytes each. Each block contains a timestamp, channel number, sampling frequency, valid sample count, and 512 Int16 samples. Blocks with fewer than 512 valid samples are handled correctly.
 
+The channel label is the name of the acquisition entity (`AcqEntName` of the header; older files: `NLX_Base_Class_Name`), or `Ch<n>` (`n`: number of the AD channel) if there is none. If the input was inverted by the acquisition system (`InputInverted` of the header), the signal is inverted back, so that its polarity is that of the electrodes.
+
+Gaps of the recording (blocks that do not follow one another in time) are not filled: the blocks are joined and each gap is marked with a marker of type `boundary` (value: the duration of the gap).
+
+Events are read from the Neuralynx event file (`.nev`) in the folder of the signal file, if there is one (`Events.nev`, or the only `.nev` file): TTL inputs are markers of type `stim` (value: the TTL value in decimal; changes to 0 are skipped), other events (e.g. comments of the operator) of type `annotation` (value: the text of the event). Events outside the recording are skipped, events within a gap are placed at the gap.
+
 # Arguments
 
 - `file_name::String`: path to the `.ncs` file
@@ -42,6 +48,8 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
     AmpGain = 1.0
     AmpLowCut = 0.0
     AmpHiCut = 0.0
+    ch_name = ""
+    inverted = false
 
     qwTimeStamp = Int64[]
     dwChannelNumber = Int64[]
@@ -56,9 +64,16 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
         # "-Key Value": strip only the leading dash (values may be negative)
         header = [lstrip(strip(l), '-') for l in header]
         Base.filter!(l -> !isempty(l) && l[1] != '#', header)
-        header = split.(header)
 
-        for h in header
+        # name of the channel (may contain spaces), polarity
+        fields = Dict(
+            String(m[1]) => String(strip(m[2], [' ', '\t', '"'])) for
+            m in match.(r"^(\S+)\s+(.*)$", header) if !isnothing(m)
+        )
+        ch_name = get(fields, "AcqEntName", get(fields, "NLX_Base_Class_Name", ""))
+        inverted = lowercase(get(fields, "InputInverted", "")) == "true"
+
+        for h in split.(header)
             if length(h) == 2
                 h[1] == "ADBitVolts" && (ADBitVolts = parse(Float64, h[2]))
                 h[1] == "SamplingFrequency" &&
@@ -99,7 +114,7 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
     # ------------------------------------------------------------------ #
     # scale to μV                                                        #
     # ------------------------------------------------------------------ #
-    gain = ADBitVolts * 1.0e6   # ADC LSB → μV
+    gain = ADBitVolts * 1.0e6 * (inverted ? -1 : 1)   # ADC LSB → μV
     data = reshape(Float64.(raw_samples) .* gain, 1, length(raw_samples), 1)
 
     ch_n = length(unique(dwChannelNumber))
@@ -108,8 +123,8 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
         "please send this file to adam.wysokinski@neuroanalyzer.org",
     )
 
-    # use ADChannel number in label; fall back to "Ch0" if header was absent
-    clabels = [isnothing(ADChannel) ? "Ch0" : "Ch$ADChannel"]
+    # no name: ADChannel number, or "Ch0" if it is also missing
+    clabels = [!isempty(ch_name) ? ch_name : isnothing(ADChannel) ? "Ch0" : "Ch$ADChannel"]
     ch_type = repeat(["ieeg"], ch_n)
     units = [_ch_units(ch_type[idx]) for idx = 1:ch_n]  # "μV" for ieeg
 
@@ -117,13 +132,19 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
         (AmpLowCut != 0 && AmpHiCut != 0) ?
         "HP: $AmpLowCut Hz, LP: $AmpHiCut Hz" : ""
 
-    markers = DataFrame(
-        :type => String[],
-        :start => Float64[],
-        :length => Float64[],
-        :value => String[],
-        :channel => Vector{String}[],
-    )
+    # gaps between the blocks (time stamps in μs), events
+    starts = isempty(qwTimeStamp) ? Float64[] : (qwTimeStamp .- qwTimeStamp[1]) ./ 1e6
+    markers = _ncs_boundaries(starts, dwNumValidSamples, sampling_rate)
+    nev_file = _ncs_event_file(dirname(abspath(file_name)))
+    if !isempty(nev_file) && !isempty(qwTimeStamp)
+        append!(
+            markers,
+            _nev_markers(
+                nev_file, qwTimeStamp[1], starts, dwNumValidSamples, sampling_rate,
+            ),
+        )
+        sort!(markers, :start)
+    end
 
     # -------------------------------------------------------------------- #
     # time axes (6-digit precision - NCS timestamps are microsecond-based) #
@@ -179,4 +200,82 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
     _imported(obj)
 
     return obj
+end
+
+# markers of the gaps between the blocks (`starts`: their times in s, `n_valid`: their numbers of
+# samples); time stamps are rounded to 1 μs and the clocks may drift: gaps of > 1.5 samples
+function _ncs_boundaries(
+    starts::Vector{Float64},
+    n_valid::Vector{Int64},
+    fs::Int64,
+)::DataFrame
+    gaps = diff(starts) .- n_valid[1:(end - 1)] ./ fs
+    idx = findall(>(1.5 / fs), gaps)
+    isempty(idx) || _info("$(length(idx)) gap(s) found, marked with boundary markers")
+    return _boundary_markers(
+        cumsum(n_valid)[idx] ./ fs,
+        ["gap: $(round(gaps[k]; digits = 6)) s" for k in idx],
+    )
+end
+
+# event file of a Neuralynx folder: Events.nev, or the only .nev file ("": none)
+function _ncs_event_file(dir::String)::String
+    f = Base.filter(f -> lowercase(splitext(f)[2]) == ".nev", readdir(dir))
+    k = findfirst(x -> lowercase(x) == "events.nev", f)
+    isnothing(k) && length(f) > 1 &&
+        _warn("Several event files ($(join(f, ", "))), none is Events.nev: events not read.")
+    return !isnothing(k) ? joinpath(dir, f[k]) : length(f) == 1 ? joinpath(dir, f[1]) : ""
+end
+
+"""
+    _nev_markers(file_name, t0, starts, n_valid, fs)
+
+Markers of a Neuralynx event file (`.nev`: a 16 KiB text header and records of 184 bytes), at the samples of the signal: `t0`: time stamp of its first block (μs), `starts`: times of the blocks (s, from `t0`), `n_valid`: their numbers of samples.
+"""
+function _nev_markers(
+    file_name::String,
+    t0::Int64,
+    starts::Vector{Float64},
+    n_valid::Vector{Int64},
+    fs::Int64,
+)::DataFrame
+    markers = _boundary_markers(Float64[], String[])
+    buf = read(file_name)
+    startswith(String(buf[1:min(end, 8)]), "########") || begin
+        _warn("$file_name is not a Neuralynx event file; events not read.")
+        return markers
+    end
+    rec = 184
+    # samples before each block
+    before = cumsum(n_valid) .- n_valid
+    ev = NamedTuple[]
+    for p = 16384:rec:(length(buf) - rec)
+        val(T, o) = ltoh(only(reinterpret(T, buf[(p + o + 1):(p + o + sizeof(T))])))
+        # record: 3 × Int16, UInt64 time stamp, Int16 event ID, UInt16 TTL value, Int16 CRC,
+        # 2 × Int16, 8 × Int32, 128 characters
+        t = (Int64(val(UInt64, 6)) - t0) / 1e6
+        k = searchsortedlast(starts, t)
+        # (before the first block, after the last one)
+        (k == 0 || (k == length(starts) && t > starts[k] + n_valid[k] / fs)) && continue
+        start = (before[k] + min((t - starts[k]) * fs, n_valid[k])) / fs
+        txt = buf[(p + 57):(p + rec)]
+        txt = strip(_tal_string(txt[1:(something(findfirst(iszero, txt), length(txt) + 1) - 1)]))
+        push!(ev, (; start, ttl = Int64(val(UInt16, 16)), txt = String(txt)))
+    end
+    # TTL inputs: "TTL Input on <system> board <n> port <n> value (0x0001)."; the port is added
+    # to the value if several ports were used
+    port(x) = (m = match(r"port (\d+)"i, x.txt); isnothing(m) ? "" : String(m[1]))
+    is_ttl(x) = occursin(r"^TTL "i, x.txt) || (x.ttl != 0 && isempty(x.txt))
+    ports = unique(port.(Base.filter(is_ttl, ev)))
+    for x in ev
+        if is_ttl(x)
+            x.ttl == 0 && continue
+            v = length(ports) > 1 ? "port $(port(x)): $(x.ttl)" : string(x.ttl)
+            push!(markers, ("stim", x.start, 0.0, v, String[]))
+        elseif !isempty(x.txt)
+            push!(markers, ("annotation", x.start, 0.0, x.txt, String[]))
+        end
+    end
+    _info("Events: $(DataFrames.nrow(markers)) of $(length(ev)) read from $(basename(file_name))")
+    return markers
 end

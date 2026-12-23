@@ -358,6 +358,34 @@ H.h5open(fe, "r") do f
     @test nrow(t) == nepochs(e_ep) && t.start_time[2] == 10.0 && t.stop_time[1] == 10.0
 end
 @test signal_len(import_nwb(fe; events = false)) == epoch_len(e_ep) * nepochs(e_ep)
+# epochs are read back: condition, rejection, onset, source, extra columns, epoch time
+e_ep.epochs[!, :condition] = [isodd(k) ? "std" : "dev" for k = 1:nepochs(e_ep)]
+e_ep.epochs[2, :reject] = true
+e_ep.epochs[!, :rt] = 0.1 .* (1:nepochs(e_ep))
+e_ep.epoch_time .-= 0.5
+export_nwb(e_ep; file_name = fe, overwrite = true)
+n_ep = import_nwb(fe)
+@test size(n_ep.data)[2:3] == size(e_ep.data)[2:3]
+@test n_ep.data ≈ e_ep.data[el_x, :, :] rtol = 1e-6
+@test n_ep.epoch_time ≈ e_ep.epoch_time && n_ep.time_pts ≈ e_ep.time_pts
+@test n_ep.epochs.condition == e_ep.epochs.condition
+@test n_ep.epochs.reject == e_ep.epochs.reject && n_ep.epochs.onset ≈ e_ep.epochs.onset
+@test n_ep.epochs.source == e_ep.epochs.source && n_ep.epochs.rt ≈ e_ep.epochs.rt
+@test datatype(n_ep) == "eeg"
+@test nrow(n_ep.markers) == nrow(e_ep.markers)
+# trials as markers of the continuous signal
+n_ep = import_nwb(fe; epochs = false)
+@test nepochs(n_ep) == 1
+@test count(==("dev"), n_ep.markers.value) == count(==("dev"), e_ep.epochs.condition)
+# average (ERP)
+e_erp = average_epochs(e_ep)
+keep_epoch!(e_erp; ep = 1)
+export_nwb(e_erp; file_name = fe, overwrite = true)
+n_ep = import_nwb(fe)
+@test datatype(n_ep) == "erp" && nepochs(n_ep) == 1 && isnan(n_ep.epochs.onset[1])
+@test n_ep.epoch_time ≈ e_erp.epoch_time
+# trials of other files do not cover the signal: markers
+@test nepochs(import_nwb(f_576)) == 1
 @test export_recording(e_x; file_name = fe, overwrite = true) == [fe]
 # errors
 @test_throws ArgumentError export_nwb(e_x; file_name = fx)

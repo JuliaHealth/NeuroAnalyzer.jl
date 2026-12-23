@@ -11,6 +11,8 @@ Load ASCII data exported by BESA and return a `NeuroAnalyzer.NEURO` object of da
 
 The values are in μV (`Bins/uV` is stored in `header.recording[:besa]` and not applied, as in FieldTrip). Without the line of labels (`.avr`), the labels are taken from a BESA electrode file with the same name (`.elp`: `[type] label theta phi`, or `.ela`), otherwise the channels are named `ch-1`, `ch-2`, … The epoch time starts at the time of the first point (`TSB`, `BeginSweep`; e.g. negative for a pre-stimulus baseline).
 
+The channel locations are read from a BESA electrode file with the same name in the same folder (`.sfp`: Cartesian coordinates, otherwise `.elp`: spherical coordinates), if there is one.
+
 # Arguments
 
 - `file_name::String`: name of the file to load (`.avr`, `.mul`)
@@ -93,13 +95,43 @@ function import_besa(
         epoch_time,
         data,
     )
-    _initialize_locs!(obj)
+    locs = _besa_locs(file_name, clabels)
+    if DataFrames.nrow(locs) > 0
+        obj.locs = locs
+    else
+        _initialize_locs!(obj)
+    end
     obj.header.recording[:besa] = hdr
     _info(
         "Imported: ERP ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj)); " *
         "$(round(epoch_time[1], digits = 4))–$(round(epoch_time[end], digits = 4)) s)",
     )
     return obj
+end
+
+# locations of the channels from the electrode file with the same name (.sfp or .elp; empty:
+# no file or no matching labels); labels are compared without BESA apostrophes and case
+function _besa_locs(file_name::String, clabels::Vector{String})::DataFrame
+    key(l) = lowercase(replace(l, "'" => ""))
+    for ext in (".sfp", ".elp", ".SFP", ".ELP")
+        f = splitext(file_name)[1] * ext
+        isfile(f) || continue
+        l = try
+            import_locs(f)
+        catch err
+            _warn("Channel locations cannot be read from $f: $(sprint(showerror, err))")
+            continue
+        end
+        lk, ck = key.(_clean_labels(string.(l.label))), key.(clabels)
+        k = [findfirst(==(c), lk) for c in ck]
+        ok = findall(!isnothing, k)
+        isempty(ok) && continue
+        l = l[Int64.(k[ok]), :]
+        l.label = clabels[ok]
+        _info("Locs for $(length(ok)) channel$(_pl(length(ok))) read from $(basename(f))")
+        return l
+    end
+    return _initialize_locs()
 end
 
 # numbers of the lines k:end

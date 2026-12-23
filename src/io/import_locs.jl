@@ -423,8 +423,6 @@ function import_locs_sfp(file_name::String)::DataFrame
         :loc_phi_sph => zeros(n),
     )
 
-    x_range = (maximum(x) + abs(minimum(x))) / 2
-    locs[:, :loc_x] .-= x_range
     locs_cart2sph!(locs)
     locs_cart2pol!(locs)
 

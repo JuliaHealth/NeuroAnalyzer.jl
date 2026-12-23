@@ -7,6 +7,8 @@ Load a BDF or BDF+ file and return a `NeuroAnalyzer.NEURO` object.
 
 BDF is BioSemi's 24-bit extension of the EDF format. Each sample is stored as a 24-bit little-endian two's-complement integer. BDF files always carry a Status channel as their last channel; BDF+ files may additionally contain annotation channels which are parsed into event markers and removed from the signal data.
 
+The onsets of the annotations are relative to the first sample (the start of the first data record may be a fraction of a second later than the start time of the header). Interrupted recordings (BDF+D) are imported as one continuous signal: the data records are joined, each gap is marked with a marker of type `boundary` (value: the duration of the gap).
+
 # Arguments
 
 - `file_name::String`: name of the file to load
@@ -70,14 +72,9 @@ function import_bdf(
         data_offset = parse(Int, strip(header[186:192]))
         reserved = strip(header[193:236])
 
-        reserved == "BDF+D" &&
-            throw(
-                ArgumentError(
-                    "BDF+D (interrupted recordings) is not supported. " *
-                    "Please send this file to adam.wysokinski@neuroanalyzer.org",
-                ),
-            )
-        reserved == "BDF+C" && (file_type = "BDF+")
+        # interrupted recording: the data records are not contiguous
+        interrupted = reserved == "BDF+D"
+        reserved in ("BDF+C", "BDF+D") && (file_type = "BDF+")
 
         data_records = parse(Int, strip(header[237:244]))
         data_records_duration = parse(Float64, strip(header[245:252]))
@@ -176,7 +173,7 @@ function import_bdf(
         return (;
             patient, recording, recording_date, recording_time, file_type, ch_n,
             clabels, transducers, units, prefiltering, ch_type, annotation_channels,
-            sampling_rate, gain, annotations, data,
+            sampling_rate, gain, annotations, data, n_rec, interrupted, data_records_duration,
         )
     end
     # file closed here in all cases, including exceptions
@@ -185,7 +182,7 @@ function import_bdf(
     (;
         patient, recording, recording_date, recording_time, file_type, ch_n, clabels,
         transducers, units, prefiltering, ch_type, annotation_channels, sampling_rate,
-        gain, annotations, data,
+        gain, annotations, data, n_rec, interrupted, data_records_duration,
     ) = imported_object
 
     # ------------------------------------------------------------------ #
@@ -197,7 +194,9 @@ function import_bdf(
             :length => Float64[], :value => String[], :channel => Vector{String}[],
         )
     else
-        m = _a2df(annotations)
+        m = _edf_markers(
+            annotations, n_rec, data_records_duration, sampling_rate, interrupted,
+        )
         keep = setdiff(1:ch_n, annotation_channels)
         ch_type = ch_type[keep]
         transducers = transducers[keep]

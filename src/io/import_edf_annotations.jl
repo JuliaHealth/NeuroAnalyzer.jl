@@ -45,14 +45,7 @@ function import_edf_annotations(file_name::String)::DataFrame
         data_offset = parse(Int, strip(header[185:192]))
         reserved = strip(header[193:236])
 
-        reserved == "EDF+D" &&
-            throw(
-                ArgumentError(
-                    "EDF+D (interrupted recordings) is not supported. " *
-                    "Please send this file to adam.wysokinski@neuroanalyzer.org",
-                ),
-            )
-        reserved == "EDF+C" && (file_type = "EDF+")
+        reserved in ("EDF+C", "EDF+D") && (file_type = "EDF+")
 
         data_records = parse(Int, strip(header[237:244]))
         data_records_duration = parse(Float64, strip(header[245:252]))
@@ -112,7 +105,7 @@ function import_edf_annotations(file_name::String)::DataFrame
         for _ = 1:data_records, ch = 1:ch_n
             raw = zeros(UInt8, samples_per_datarecord[ch] * 2)
             readbytes!(fid, raw, samples_per_datarecord[ch] * 2)
-            ch in annotation_channels && push!(annotations, String(Char.(raw)))
+            ch in annotation_channels && push!(annotations, _tal_string(raw))
         end
 
         return isempty(annotations) ?
