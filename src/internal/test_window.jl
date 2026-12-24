@@ -170,6 +170,275 @@ function _test_flip_timer!(w::TESTWINDOW)::Float64
     return _test_time(w)
 end
 
+# --- power saving of the monitor ---
+
+# is the monitor (name of its connector) switched off by the power saving? nothing: not known, e.g.
+# a virtual display; used only with Wayland, where the endless waiting of GLFW was seen
+# "enabled" is not used: a sleeping monitor is reported as disabled
+function _test_monitor_asleep(
+    name::String;
+    dir::String = "/sys/class/drm",
+)::Union{Nothing, Bool}
+    isdir(dir) || return nothing
+    asleep = nothing
+    for d in readdir(dir)
+        # card0-DP-1; with several graphics cards the name may be repeated
+        replace(d, r"^card\d+-" => "") == name || continue
+        try
+            readchomp(joinpath(dir, d, "status")) == "connected" || continue
+            readchomp(joinpath(dir, d, "dpms")) == "On" && return false
+            asleep = true
+        catch
+            continue
+        end
+    end
+    return asleep
+end
+
+# The functions below return the time without input after which the monitor is dimmed or switched
+# off, in s; Inf: never or not known, NaN: the default time of the desktop
+
+# KDE Plasma: contents of powerdevilrc; `profile`: AC, Battery or LowBattery
+function _test_idle_kde(txt::String, profile::String)::Float64
+    d = Dict{String, String}()
+    section = ""
+    for l in strip.(split(txt, '\n'))
+        if startswith(l, "[")
+            section = l
+        elseif section == "[$profile][Display]" && contains(l, "=")
+            k, v = split(l, "="; limit = 2)
+            d[k] = v
+        end
+    end
+    t = Inf
+    for k in ("DimDisplay", "TurnOffDisplay")
+        # both are on by default
+        get(d, k * "WhenIdle", "true") == "false" && continue
+        x = something(tryparse(Float64, get(d, k * "IdleTimeoutSec", "NaN")), NaN)
+        x <= 0 && continue
+        t = isnan(x) ? (isinf(t) ? NaN : t) : isnan(t) ? x : min(t, x)
+    end
+    return t
+end
+
+# GNOME: output of gsettings, e.g. "uint32 300"; 0: never
+function _test_idle_gnome(txt::String)::Float64
+    m = match(r"(\d+)\s*$", txt)
+    t = isnothing(m) ? 0.0 : parse(Float64, m[1])
+    return t > 0 ? t : Inf
+end
+
+# X11: output of xset q; 0: never
+function _test_idle_x11(txt::String)::Float64
+    contains(txt, "DPMS is Enabled") || return Inf
+    t = [parse(Float64, m[1]) for m in eachmatch(r"(?:Standby|Suspend|Off):\s*(\d+)", txt)]
+    filter!(>(0), t)
+    return minimum(t; init = Inf)
+end
+
+# settings of the desktop
+function _test_idle()::Float64
+    Sys.islinux() || return Inf
+    # output of a program; empty: it is not available or failed
+    out = c -> try
+        read(pipeline(c; stderr = devnull), String)
+    catch
+        ""
+    end
+    desktop = uppercase(get(ENV, "XDG_CURRENT_DESKTOP", ""))
+    if contains(desktop, "KDE")
+        cfg = get(ENV, "XDG_CONFIG_HOME", joinpath(homedir(), ".config"))
+        f = joinpath(cfg, "powerdevilrc")
+        p = "org.kde.Solid.PowerManagement"
+        m = match(
+            r"\"(\w+)\"",
+            out(`busctl --user call $p /org/kde/Solid/PowerManagement $p currentProfile`),
+        )
+        return _test_idle_kde(
+            isfile(f) ? read(f, String) : "",
+            isnothing(m) ? "AC" : String(m[1]),
+        )
+    elseif contains(desktop, "GNOME")
+        return _test_idle_gnome(out(`gsettings get org.gnome.desktop.session idle-delay`))
+    end
+    return _test_idle_x11(out(`xset q`))
+end
+
+# error if the monitor sleeps, before the window opens: GLFW would wait for the window to be shown,
+# without end and without reading the keyboard
+function _test_check_asleep(name::String)::Nothing
+    haskey(ENV, "WAYLAND_DISPLAY") && _test_monitor_asleep(name) === true && throw(
+        ArgumentError(
+            "The monitor $name is switched off by the power saving: wake it up before the test.",
+        ),
+    )
+    return nothing
+end
+
+# program that blocks the power saving of the monitor as long as `cat` runs; nothing: none is known
+# for this desktop
+function _test_block_cmd(desktop::String)::Union{Nothing, Cmd}
+    contains(uppercase(desktop), "KDE") && return `systemd-inhibit --what=idle --who=NeuroTester --why="Test in progress" --mode=block cat`
+    contains(uppercase(desktop), "GNOME") && return `gnome-session-inhibit --inhibit idle --app-id NeuroTester --reason "Test in progress" cat`
+    return nothing
+end
+
+# block the power saving of the monitor; nothing: not possible
+# `cat` ends when the pipe is closed: by _test_unblock_power!(), or by the system when Julia ends
+# in any way, so that the block never outlives the test. The settings of the user are not changed.
+function _test_block_power()::Union{Nothing, Base.Process}
+    Sys.islinux() || return nothing
+    cmd = _test_block_cmd(get(ENV, "XDG_CURRENT_DESKTOP", ""))
+    isnothing(cmd) && return nothing
+    p = try
+        # detach: not stopped by Ctrl-C in the terminal
+        open(pipeline(Cmd(cmd; detach = true); stdout = devnull, stderr = devnull), "w")
+    catch
+        return nothing # not installed
+    end
+    # the program ends at once if the block is refused
+    timedwait(() -> process_exited(p), 0.3; pollint = 0.05) === :ok && return nothing
+    return p
+end
+
+# start the block; if it is not possible, warn (`is_test`) about the settings of the desktop
+function _test_block_power!(w::TESTWINDOW, is_test::Bool)::Nothing
+    p = _test_block_power()
+    w.header[:power_saving_blocked] = !isnothing(p)
+    if !isnothing(p)
+        w.header[:power_block] = p
+        return nothing
+    end
+    is_test || return nothing
+    t = _test_idle()
+    t == Inf && return nothing
+    after = isnan(t) ? "some time" : "$(round(Int64, t)) s"
+    _warn(
+        "Power saving is on: the monitor is dimmed or switched off after $after without input. Turn it off in the settings of the system before an experiment.",
+    )
+    return nothing
+end
+
+# end the block
+function _test_unblock_power!(w::TESTWINDOW)::Nothing
+    p = pop!(w.header, :power_block, nothing)
+    isnothing(p) || close(p)
+    return nothing
+end
+
+# exponents of the R, G and B channels
+function _test_check_gamma(gamma)::Vector{Float64}
+    g = gamma isa Real ? fill(gamma, 3) : gamma
+    g isa AbstractVector &&
+        length(g) == 3 &&
+        all(x -> x isa Real && !(x isa Bool) && isfinite(x) && 0.5 <= x <= 5, g) ||
+        throw(ArgumentError("gamma must be a number or [red, green, blue], 0.5 to 5."))
+    return Float64.(g)
+end
+
+const _TEST_OUTPUT_SHADER = """
+{{GLSL_VERSION}}
+
+uniform sampler2D color_texture;
+uniform vec3 inv_gamma;
+uniform int dither;
+uniform int frame;
+out vec4 fragment_color;
+
+// random numbers without a visible structure in space and time: pcg3d (Jarzynski and Olano 2020)
+uint random(uvec3 v)
+{
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z;
+    return v.x;
+}
+
+void main(void)
+{
+    vec3 color = texelFetch(color_texture, ivec2(gl_FragCoord.xy), 0).rgb;
+    vec3 v = 255.0 * pow(color, inv_gamma);
+    float r = 0.5;
+    if (dither == 1) {
+        // the same number for all channels: gray stays gray; not exactly 0 to 1: levels that
+        // need no dithering are not changed by the rounding errors
+        r = 0.002 + 0.996 * float(random(uvec3(gl_FragCoord.xy, frame))) / 4294967295.0;
+    }
+    fragment_color = vec4(floor(v + r) / 255.0, 1.0);
+}
+"""
+
+# gamma correction and dithering: the picture is drawn with 16 instead of 8 bits per channel and the
+# last step of the drawing (copying it to the window) is replaced by one that converts the colors
+# The gamma table of the graphics card is not used: it is not available on Wayland, applies to the
+# whole desktop and would stay changed after a crash.
+function _test_output!(w::TESTWINDOW, gamma::Vector{Float64}, dither::Bool)::Nothing
+    GLA = GLMakie.GLAbstraction
+    screen = w.screen
+    cache = screen.shader_cache
+    fb = screen.framebuffer
+    GLMakie.gl_switch_context!(GLMakie.to_native(screen))
+
+    # picture with 16 bits
+    picture = GLA.Texture(
+        cache.context,
+        GLMakie.RGBA{GLMakie.N0f16},
+        size(fb);
+        minfilter = :nearest,
+        x_repeat = :clamp_to_edge,
+    )
+    GLMakie.glBindFramebuffer(GLMakie.GL_FRAMEBUFFER, fb.id)
+    GLMakie.attach_framebuffer(picture, GLMakie.GL_COLOR_ATTACHMENT0)
+    GLMakie.check_framebuffer()
+    fb.buffers[:color] = picture
+
+    # as GLMakie.to_screen_postprocessor(), with another shader
+    shader = GLA.LazyShader(
+        cache,
+        GLMakie.loadshader("postprocessing/fullscreen.vert"),
+        GLMakie.ShaderSource(
+            GLMakie.GL_FRAGMENT_SHADER,
+            _TEST_OUTPUT_SHADER,
+            "neurotester_output.frag",
+        ),
+    )
+    data = Dict{Symbol, Any}(
+        :color_texture => picture,
+        :inv_gamma     => GLMakie.Vec3f(1 ./ gamma),
+        :dither        => Int32(dither),
+        :frame         => Int32(0),
+    )
+    pass = GLA.RenderObject(
+        data,
+        shader,
+        GLMakie.PostprocessPrerender(),
+        nothing,
+        cache.context,
+    )
+    pass.postrenderfunction = () -> GLMakie.draw_fullscreen(pass.vertexarray.id)
+    frame = Int32(0)
+    render = function (screen)
+        GLMakie.glBindFramebuffer(GLMakie.GL_FRAMEBUFFER, 0)
+        GLMakie.glViewport(0, 0, GLMakie.makie_window_size(screen)...)
+        GLMakie.glClear(GLMakie.GL_COLOR_BUFFER_BIT)
+        # new noise in each frame
+        frame = mod(frame, Int32(2^30)) + Int32(1)
+        pass[:frame] = frame
+        GLA.render(pass)
+        return nothing
+    end
+    old = screen.postprocessors[end]
+    # the constructor is that of the replaced step: GLMakie keeps the new one
+    screen.postprocessors[end] =
+        GLMakie.PostProcessor(GLA.RenderObject[pass], render, old.constructor)
+    # frees also the 8-bit picture
+    GLMakie.destroy!(old)
+    return nothing
+end
+
 # draw the scene to the back buffer
 function _test_render(w::TESTWINDOW)::Nothing
     GLMakie.poll_updates(w.screen)
@@ -339,7 +608,8 @@ function _test_save(w::TESTWINDOW)::Nothing
     )
     CSV.write(f.keys, w.keys)
     ncol(w.trials) > 0 && CSV.write(f.trials, w.trials)
-    info = Dict{String, Any}(string(k) => v for (k, v) in w.header if !(v isa Ptr))
+    info = Dict{String, Any}(string(k) => v for (k, v) in w.header if
+        !(v isa Union{Ptr, Base.Process}))
     info["refresh_rate"] = w.refresh_rate
     info["sync"] = string(w.sync)
     info["aborted"] = w.aborted

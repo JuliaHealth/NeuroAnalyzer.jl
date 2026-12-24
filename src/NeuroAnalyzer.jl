@@ -641,6 +641,8 @@ include("tester/tpt.jl")
 include("tester/test_run.jl")
 include("tester/test_window.jl")
 include("tester/test_load.jl")
+include("tester/test_gamma.jl")
+include("tester/test_stimulus.jl")
 
 # stim
 include("stim/ect.jl")

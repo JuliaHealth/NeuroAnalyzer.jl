@@ -31,6 +31,7 @@ The experiment is checked before the window opens. All stimuli are created and t
 number = 0                  # 0: primary monitor
 size_cm = [51.9, 32.4]      # visible area; default: reported by the monitor
 distance_cm = 60            # from the eyes to the screen; required for units = "deg"
+gamma = 2.2                 # or [red, green, blue], see test_gamma(); required for gamma_correction = true
 ```
 
 # Files
@@ -78,6 +79,14 @@ function test_run(
             ),
         )
 
+    is_gamma = e.window["gamma_correction"]
+    is_gamma && isnothing(cfg.gamma) &&
+        throw(
+            ArgumentError(
+                "gamma_correction = true requires gamma of the monitor in settings.toml.",
+            ),
+        )
+
     # everything that can fail is done before the window opens
     isnothing(seed) && (seed = Int64(rand(Random.RandomDevice(), UInt32)))
     plan, stimuli = _test_plan(e, Random.Xoshiro(seed))
@@ -114,6 +123,8 @@ function test_run(
         size       = size,
         monitor    = cfg.number,
         bg         = e.window["background"],
+        gamma      = is_gamma ? cfg.gamma : nothing,
+        dither     = e.window["dither"],
         visible    = visible,
     )
     try

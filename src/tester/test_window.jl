@@ -27,6 +27,8 @@ By default the window is full screen (the monitor is taken over by the window, a
 - `size::Tuple{Int64, Int64}=(1200, 800)`: size of the window in pixels (if not full screen)
 - `monitor::Int64=0`: number of the monitor (0: primary monitor)
 - `bg=:gray50`: background color
+- `gamma::Union{Nothing, Real, AbstractVector{<:Real}}=nothing`: gamma correction: exponent of the monitor, one for all colors or `[red, green, blue]`, measured with a photometer (see `test_gamma()`); the luminance is then proportional to the values of the colors, e.g. `:gray50` is half of the luminance of white; `nothing`: no correction
+- `dither::Bool=false`: more than 256 levels of luminance, for low contrasts, see below
 - `cursor::Bool=false`: show the mouse cursor
 - `visible::Bool=true`: `false`: hidden window with a simulated refresh, for testing scripts without a display; not full screen
 
@@ -39,6 +41,9 @@ By default the window is full screen (the monitor is taken over by the window, a
 - `w.sync` is the source of the flip times. `:oml`: reported by the display system (Linux with X11 or XWayland and a graphics driver with `GLX_OML_sync_control`); `:swap`: the time when the driver returned from the flip; `:timer`: the display is not synchronized, frames are timed by the clock (do not use for an experiment).
 - The times are those of the flip, not of the light: the delay of the monitor (scan-out from the top to the bottom of the screen, processing, response of the pixels) is constant for a given monitor and must be measured with a photodiode.
 - Anti-aliasing of the edges is off, so that images and gratings are shown without modification.
+- The power saving of the monitor (dimming, switching off) is blocked while the window is open, on Linux with KDE Plasma or GNOME; the settings of the system are not changed. If this is not possible, there is a warning in full screen (Linux with X11); on Windows and macOS turn it off before the test. A monitor that is already asleep is an error (Linux with Wayland). Turn off also the automatic lock of the screen.
+- Gamma correction applies to everything in the window, including the background. Photographs are already encoded for a monitor without the correction: with it they look too bright and pale.
+- The monitor receives 8 bits per channel. Without dithering, a grating with a contrast of 0.01 has only 3 levels of gray, and with gamma correction some neighboring levels become identical (for `gamma = 2.2`, 184 of the 256 levels of 8-bit colors remain different). With `dither = true` each pixel is rounded up or down at random, independently in each frame, so that its mean luminance is correct (noisy-bit method, Allard and Faubert 2008). The noise has at most 1 level and is normally invisible; levels that can be shown exactly have no noise. Use colors that are not limited to 8 bits, e.g. `RGBf(0.503, 0.503, 0.503)`.
 
 # Example
 
@@ -67,6 +72,8 @@ function test_window(;
     size::Tuple{Int64, Int64} = (1200, 800),
     monitor::Int64 = 0,
     bg = :gray50,
+    gamma::Union{Nothing, Real, AbstractVector{<:Real}} = nothing,
+    dither::Bool = false,
     cursor::Bool = false,
     visible::Bool = true,
 )::NeuroAnalyzer.TESTWINDOW
@@ -87,6 +94,7 @@ function test_window(;
     end
     all(size .> 0) || throw(ArgumentError("size must be > 0."))
     monitor >= 0 || throw(ArgumentError("monitor must be ≥ 0."))
+    isnothing(gamma) || (gamma = _test_check_gamma(gamma))
 
     # monitor and its current video mode
     nominal = 60.0
@@ -102,6 +110,7 @@ function test_window(;
         fullscreen && (size = (Int64(mode.width), Int64(mode.height)))
         mm = G.GetMonitorPhysicalSize(mon)
         header[:monitor] = G.GetMonitorName(mon)
+        _test_check_asleep(String(header[:monitor]))
         header[:monitor_size_px] = [Int64(mode.width), Int64(mode.height)]
         header[:monitor_size_mm] = [Int64(mm.width), Int64(mm.height)]
     else
@@ -109,6 +118,8 @@ function test_window(;
     end
     header[:nominal_refresh_rate] = nominal
     header[:fullscreen] = fullscreen
+    isnothing(gamma) || (header[:gamma] = gamma)
+    header[:dither] = dither
 
     # 1 unit of the scene = 1 pixel of the screen
     scene = GLMakie.Scene(;
@@ -158,8 +169,11 @@ function test_window(;
     )
 
     try
+        visible && _test_block_power!(w, fullscreen)
         display(screen, scene)
         win = GLMakie.to_native(screen)
+        isnothing(gamma) && !dither ||
+            _test_output!(w, isnothing(gamma) ? ones(3) : gamma, dither)
 
         # ESC or closing the window: the next flip stops the test
         GLMakie.on(GLMakie.events(scene).keyboardbutton; priority = typemax(Int)) do e
@@ -236,6 +250,7 @@ function test_window(;
     catch
         # do not leave a full-screen window behind
         w.screen = nothing
+        _test_unblock_power!(w)
         GLMakie.destroy!(screen)
         rethrow()
     end
@@ -285,6 +300,7 @@ function test_close!(w::NeuroAnalyzer.TESTWINDOW)::Nothing
     finally
         screen = w.screen
         w.screen = nothing
+        _test_unblock_power!(w)
         try
             GLMakie.destroy!(screen)
         finally

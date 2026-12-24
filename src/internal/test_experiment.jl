@@ -5,15 +5,34 @@
 const _TEST_FORMAT = 1
 # outcomes of a response, for feedback
 const _TEST_OUTCOMES = ("correct", "incorrect", "missed")
+# types of the stimuli
+const _TEST_STIMULI =
+    (
+        "text", "image", "rectangle", "circle", "polygon", "line", "fixation",
+        "grating", "gabor", "checkerboard", "noise",
+    )
+# stimuli calculated pixel by pixel
+const _TEST_PATTERNS = ("grating", "gabor", "checkerboard", "noise")
+# styles of the fixation
+const _TEST_FIXATIONS = ("cross", "dot", "bullseye")
 # columns of the table of trials added to those of the conditions
 const _TEST_COLUMNS = ("block", "trial", "step", "onset", "response", "rt", "correct")
 # fields of the experiment file
 const _TEST_FIELDS = (
     top        = ("format", "experiment", "window", "stimuli", "trials", "blocks"),
     experiment = ("name", "version", "author", "description", "seed"),
-    window     = ("background", "units"),
+    window     = ("background", "units", "gamma_correction", "dither"),
     text       = ("type", "text", "size", "color", "position"),
     image      = ("type", "file", "size", "position"),
+    rectangle  = ("type", "size", "color", "line_color", "line_width", "angle", "position"),
+    circle     = ("type", "size", "color", "line_color", "line_width", "angle", "position"),
+    polygon    = ("type", "points", "color", "line_color", "line_width", "angle", "position"),
+    line       = ("type", "points", "color", "line_width", "angle", "position"),
+    fixation   = ("type", "style", "size", "color", "line_width", "position"),
+    grating    = ("type", "size", "spatial_frequency", "angle", "phase", "wave", "contrast", "colors", "mask", "sd", "reversal", "position"),
+    gabor      = ("type", "size", "spatial_frequency", "angle", "phase", "contrast", "colors", "sd", "reversal", "position"),
+    checkerboard = ("type", "size", "check", "contrast", "colors", "mask", "sd", "reversal", "position"),
+    noise      = ("type", "size", "element", "style", "seed", "contrast", "colors", "mask", "sd", "position"),
     step       = (
     "name", "show", "duration", "frames", "keys", "correct", "end_on_response",
     "response_until", "feedback"
@@ -26,7 +45,10 @@ const _TEST_FIELDS = (
 mutable struct _TestStimulus
     fields::Dict{String, Any}
     plot::Union{Nothing, GLMakie.AbstractPlot}
+    reversed::Union{Nothing, GLMakie.AbstractPlot}  # pattern reversal: the second picture
+    period::Int64                                   # frames of a cycle of flicker or reversal; 0: static
 end
+_TestStimulus(fields::Dict{String, Any}, plot) = _TestStimulus(fields, plot, nothing, 0)
 
 # step of a trial, with the values of the condition
 struct _TestStep
@@ -142,17 +164,151 @@ end
 
 # --- stimuli ---
 
-function _test_color(v, where::String)::String
-    v isa AbstractString || _test_error(where, "color must be a string.")
+# color, validated: a name or "#rrggbb", or numbers from 0 to 1 (gray or [red, green, blue]), not
+# limited to 256 levels
+function _test_color(v, where::String)::Union{String, GLMakie.RGBf}
+    v isa Real && (v = Any[v, v, v])
+    if v isa AbstractVector
+        length(v) == 3 && all(x -> _test_isnum(x) && 0 <= x <= 1, v) || _test_error(
+            where,
+            "a color given by numbers must be a level of gray or [red, green, blue], 0 to 1.",
+        )
+        return GLMakie.RGBf(v...)
+    end
+    v isa AbstractString || _test_error(where, "color must be a string or numbers.")
     try
         GLMakie.to_color(String(v))
     catch
         _test_error(
             where,
-            "unknown color \"$v\" (use a name, e.g. \"red\", or \"#rrggbb\").",
+            "unknown color \"$v\" (use a name, e.g. \"red\", \"#rrggbb\" or numbers from 0 to 1).",
         )
     end
     return String(v)
+end
+
+# width or [width, height]; nothing: not given
+function _test_size(d::Dict{String, Any}, where::String)::Union{Nothing, Vector{Float64}}
+    v = get(d, "size", nothing)
+    isnothing(v) && return nothing
+    v isa Real && (v = Any[v])
+    v isa AbstractVector &&
+    length(v) in (1, 2) &&
+    all(x -> _test_isnum(x) && x > 0, v) ||
+        _test_error(where, "size must be a width or [width, height], > 0.")
+    return Float64.(v)
+end
+
+# number > 0; nothing: not given
+function _test_positive(
+    d::Dict{String, Any},
+    key::String,
+    where::String,
+)::Union{Nothing, Float64}
+    v = get(d, key, nothing)
+    isnothing(v) ||
+        (_test_isnum(v) && v > 0) ||
+        _test_error(where, "$key must be a number > 0.")
+    return isnothing(v) ? nothing : Float64(v)
+end
+
+# one of the names; `default = nothing`: required
+function _test_choice(
+    d::Dict{String, Any},
+    key::String,
+    names::Tuple,
+    where::String,
+    default = nothing,
+)::String
+    v = _test_string(d, key, where, default)
+    v in names ||
+        _test_error(where, "unknown $key \"$v\" (available: $(join(names, ", "))).")
+    return v
+end
+
+# fields of a grating, Gabor patch, checkerboard or noise: `s`: common fields, `d`: from the file
+function _test_pattern_fields!(
+    s::Dict{String, Any},
+    d::Dict{String, Any},
+    where::String,
+)::Dict{String, Any}
+    type = s["type"]
+    s["size"] = _test_size(d, where)
+    isnothing(s["size"]) && _test_error(where, "\"size\" is missing.")
+    s["style"] =
+        type == "noise" ?
+        _test_choice(d, "style", ("binary", "uniform", "gauss"), where, "binary") : ""
+
+    c = get(d, "contrast", s["style"] == "gauss" ? 0.3 : 1)
+    _test_isnum(c) && 0 <= c <= 1 || _test_error(where, "contrast must be 0 to 1.")
+    s["contrast"] = Float64(c)
+    colors = get(d, "colors", nothing)
+    isnothing(colors) ||
+        colors isa AbstractVector && length(colors) == 2 ||
+        _test_error(where, "colors must be an array of 2 colors.")
+    s["colors"] = isnothing(colors) ? nothing : [_test_color(x, where) for x in colors]
+
+    s["mask"] =
+        type == "gabor" ? "gauss" :
+        _test_choice(d, "mask", ("none", "circle", "gauss"), where, "none")
+    s["sd"] = _test_positive(d, "sd", where)
+    s["mask"] == "gauss" ||
+        isnothing(s["sd"]) ||
+        _test_error(where, "\"sd\" requires mask = \"gauss\".")
+
+    s["reversal"] = _test_positive(d, "reversal", where)
+    isnothing(s["reversal"]) ||
+        isnothing(s["flicker"]) ||
+        _test_error(where, "\"reversal\" and \"flicker\" cannot be used together.")
+
+    # size of the elements
+    key = type == "checkerboard" ? "check" : type == "noise" ? "element" : "spatial_frequency"
+    s[key] = _test_positive(d, key, where)
+    isnothing(s[key]) && _test_error(where, "\"$key\" is missing.")
+    if type in ("grating", "gabor")
+        for k in ("angle", "phase")
+            x = get(d, k, 0)
+            _test_isnum(x) || _test_error(where, "$k must be a number, in degrees.")
+            s[k] = Float64(x)
+        end
+        s["wave"] =
+            type == "gabor" ? "sin" : _test_choice(d, "wave", ("sin", "square"), where, "sin")
+    elseif type == "noise"
+        x = get(d, "seed", 1)
+        _test_isnum(x) && isinteger(x) && x >= 0 ||
+            _test_error(where, "seed must be a whole number ≥ 0.")
+        s["seed"] = Int64(x)
+    end
+    return s
+end
+
+# color between the extremes of a pattern and half of the difference between them (R, G, B)
+# Without `colors` the mean is the background and the amplitude is equal to it, so that `contrast`
+# is the Michelson contrast.
+function _test_pattern_colors(
+    f::Dict{String, Any},
+    background,
+    where::String,
+)::Tuple{NTuple{3, Float64}, NTuple{3, Float64}}
+    rgb = function (c)
+        c = GLMakie.Makie.to_color(c)
+        return Float64.((c.r, c.g, c.b))
+    end
+    if !isnothing(f["colors"])
+        a, b = rgb.(f["colors"])
+        return (a .+ b) ./ 2, (a .- b) ./ 2
+    end
+    bg = rgb(background)
+    maximum(bg) > 0 ||
+        _test_error(where, "a black background has no contrast: \"colors\" are required.")
+    # clipping of noise with the normal distribution is symmetric; tolerance: 2 of 256 levels
+    if f["style"] != "gauss" && maximum(bg) * (1 + f["contrast"]) > 1 + 2 / 255
+        _test_error(
+            where,
+            "contrast on this background must be ≤ $(floor(1 / maximum(bg) - 1 + 1e-6; digits = 2)) (or give \"colors\").",
+        )
+    end
+    return bg, bg
 end
 
 # fields of a stimulus with the values of the condition, validated; `dir`: folder of the images
@@ -168,35 +324,72 @@ function _test_stimulus(
             _test_error(where, "the value of \"$k\" is missing in the conditions.")
     end
     type = _test_string(d, "type", where)
-    type in ("text", "image") ||
-        _test_error(where, "unknown type \"$type\" (available: text, image).")
-    _test_check_fields(d, _TEST_FIELDS[Symbol(type)], where)
+    type in _TEST_STIMULI || _test_error(
+        where,
+        "unknown type \"$type\" (available: $(join(_TEST_STIMULI, ", "))).",
+    )
+    _test_check_fields(d, (_TEST_FIELDS[Symbol(type)]..., "flicker"), where)
 
     pos = get(d, "position", Any[0, 0])
     pos isa AbstractVector && length(pos) == 2 && all(_test_isnum, pos) ||
         _test_error(where, "position must be [x, y].")
     s = Dict{String, Any}("type" => type, "position" => Float64.(pos))
+    s["flicker"] = _test_positive(d, "flicker", where)
+    type in _TEST_PATTERNS && return _test_pattern_fields!(s, d, where)
     if type == "text"
         haskey(d, "text") || _test_error(where, "\"text\" is missing.")
         # columns of the conditions may hold numbers
         s["text"] = string(d["text"])
         s["color"] = _test_color(get(d, "color", "white"), where)
-        size = get(d, "size", nothing)
-        isnothing(size) || (_test_isnum(size) && size > 0) ||
-            _test_error(where, "size must be a number > 0.")
-        s["size"] = isnothing(size) ? nothing : Float64(size)
-    else
+        s["size"] = _test_positive(d, "size", where)
+        return s
+    elseif type == "image"
         file = _test_string(d, "file", where)
         s["file"] = normpath(joinpath(dir, file))
         isfile(s["file"]) || _test_error(where, "file $(s["file"]) not found.")
-        size = get(d, "size", nothing)
-        size isa Real && (size = Any[size])
-        isnothing(size) ||
-            size isa AbstractVector &&
-            length(size) in (1, 2) &&
-            all(x -> _test_isnum(x) && x > 0, size) ||
-            _test_error(where, "size must be a width or [width, height], > 0.")
-        s["size"] = isnothing(size) ? nothing : Float64.(size)
+        s["size"] = _test_size(d, where)
+        return s
+    end
+
+    # shapes
+    s["color"] = _test_color(get(d, "color", "white"), where)
+    s["line_width"] = _test_positive(d, "line_width", where)
+    if type == "fixation"
+        s["style"] = _test_string(d, "style", where, "cross")
+        s["style"] in _TEST_FIXATIONS || _test_error(
+            where,
+            "unknown style \"$(s["style"])\" (available: $(join(_TEST_FIXATIONS, ", "))).",
+        )
+        s["style"] == "dot" &&
+            haskey(d, "line_width") &&
+            _test_error(where, "\"line_width\" is not used by the style dot.")
+        s["size"] = _test_positive(d, "size", where)
+        return s
+    end
+    angle = get(d, "angle", 0)
+    _test_isnum(angle) || _test_error(where, "angle must be a number, in degrees.")
+    s["angle"] = Float64(angle)
+    if type in ("polygon", "line")
+        pts = get(d, "points", nothing)
+        n = type == "line" ? 2 : 3
+        pts isa AbstractVector &&
+        length(pts) >= n &&
+        all(
+            p -> p isa AbstractVector && length(p) == 2 && all(_test_isnum, p),
+            pts,
+        ) ||
+            _test_error(where, "points must be an array of at least $n points [x, y].")
+        s["points"] = [Float64.(p) for p in pts]
+    else
+        s["size"] = _test_size(d, where)
+        isnothing(s["size"]) && _test_error(where, "\"size\" is missing.")
+    end
+    if type != "line"
+        haskey(d, "line_width") &&
+            !haskey(d, "line_color") &&
+            _test_error(where, "\"line_width\" requires \"line_color\".")
+        s["line_color"] =
+            haskey(d, "line_color") ? _test_color(d["line_color"], where) : nothing
     end
     return s
 end
@@ -220,6 +413,8 @@ function _test_show(
             dirname(e.file_name),
             "$where, stimulus $name",
         )
+        f["type"] in _TEST_PATTERNS &&
+            _test_pattern_colors(f, e.window["background"], "$where, stimulus $name")
         push!(out, get!(() -> _TestStimulus(f, nothing), cache, f))
     end
     return out
@@ -500,13 +695,14 @@ function _test_settings(
     number::Int64,
     size_cm::Union{Nothing, Vector{Float64}},
     distance_cm::Union{Nothing, Float64},
+    gamma::Union{Nothing, Vector{Float64}},
 }
     d = file_name == "" ? Dict{String, Any}() : _test_read(file_name)
     wh = basename(file_name)
     _test_check_fields(d, ("monitor",), wh)
     m = _test_table(d, "monitor", wh)
     wh *= ", monitor"
-    _test_check_fields(m, ("number", "size_cm", "distance_cm"), wh)
+    _test_check_fields(m, ("number", "size_cm", "distance_cm", "gamma"), wh)
     number = get(m, "number", 0)
     _test_isnum(number) && isinteger(number) && number >= 0 ||
         _test_error(wh, "number must be a whole number ≥ 0.")
@@ -518,10 +714,19 @@ function _test_settings(
     dist = get(m, "distance_cm", nothing)
     isnothing(dist) || _test_isnum(dist) && dist > 0 ||
         _test_error(wh, "distance_cm must be a number > 0.")
+    gamma = get(m, "gamma", nothing)
+    if !isnothing(gamma)
+        gamma = try
+            _test_check_gamma(gamma)
+        catch err
+            _test_error(wh, err.msg)
+        end
+    end
     return (
         number      = Int64(number),
         size_cm     = isnothing(size) ? nothing : Float64.(size),
         distance_cm = isnothing(dist) ? nothing : Float64(dist),
+        gamma       = gamma,
     )
 end
 
@@ -542,7 +747,211 @@ end
 
 # --- presentation ---
 
-# create the plot of a stimulus (hidden)
+# outline of an ellipse, or of its sector between the angles `a` (degrees), in pixels
+function _test_ellipse(
+    x::Real,
+    y::Real,
+    rx::Real,
+    ry::Real;
+    a::Tuple{Real, Real} = (0, 360),
+)::Vector{GLMakie.Point2f}
+    # sides of about 1 px; a full ellipse is not closed twice
+    n = clamp(ceil(Int64, 2 * pi * max(rx, ry) * (a[2] - a[1]) / 360), 16, 720)
+    t = range(a[1], a[2]; length = n + 1)[1:(a[2] - a[1] == 360 ? n : n + 1)]
+    return [GLMakie.Point2f(x + rx * cosd(i), y + ry * sind(i)) for i in t]
+end
+
+# outlines of the parts of a fixation centered at (x, y), in pixels; `size`: diameter;
+# `width`: of the lines of the cross, or diameter of the central dot of the bull's eye
+function _test_fixation(
+    style::String,
+    x::Real,
+    y::Real,
+    size::Real,
+    width::Real,
+)::Vector{Vector{GLMakie.Point2f}}
+    r = size / 2
+    style == "dot" && return [_test_ellipse(x, y, r, r)]
+    if style == "cross"
+        # edges at whole pixels: sharp, and the same width of both lines
+        x, y = round(x), round(y)
+        r = max(1, round(r))
+        g = max(1, round(width / 2))
+        c = [
+            (-g, -r), (g, -r), (g, -g), (r, -g), (r, g), (g, g),
+            (g, r), (-g, r), (-g, g), (-r, g), (-r, -g), (-g, -g),
+        ]
+        return [[GLMakie.Point2f(x + i, y + j) for (i, j) in c]]
+    end
+    # bull's eye with a cross hair (Thaler et al. 2013): the cross is left empty, so that the
+    # background is visible also above other stimuli
+    g = width / 2
+    a = asind(g / r)
+    parts = [_test_ellipse(x, y, g, g)]
+    for (k, (i, j)) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1)))
+        q = 90 * (k - 1)
+        arc = _test_ellipse(x, y, r, r; a = (q + a, q + 90 - a))
+        push!(parts, pushfirst!(arc, GLMakie.Point2f(x + i * g, y + j * g)))
+    end
+    return parts
+end
+
+# create the plot of a shape (hidden)
+function _test_shape(
+    scene::GLMakie.Scene,
+    f::Dict{String, Any},
+    units::NamedTuple,
+)::GLMakie.AbstractPlot
+    type = f["type"]
+    x, y = units.position.(f["position"])
+    # default width of the lines: 2 pixels
+    lw = isnothing(f["line_width"]) ? 2.0 : units.length(f["line_width"])
+    if type == "fixation"
+        # default: 1/30 of the height of the window
+        d = isnothing(f["size"]) ? size(scene)[2] / 30 : units.length(f["size"])
+        if isnothing(f["line_width"])
+            lw = f["style"] == "bullseye" ? d / 3 : d / 6
+        end
+        lw < d || throw(ArgumentError("Fixation: line_width must be < size."))
+        parts = _test_fixation(f["style"], x, y, d, lw)
+        # the edges of the cross are sharp, the others smoothed by a thin line
+        return GLMakie.poly!(
+            scene,
+            GLMakie.Polygon.(parts);
+            color = f["color"],
+            strokecolor = f["color"],
+            strokewidth = f["style"] == "cross" ? 0 : 1,
+            visible = false,
+        )
+    end
+
+    # outline around (0, 0), then rotated and moved to its position
+    pts = if type == "rectangle"
+        a, b = units.length.(length(f["size"]) == 1 ? f["size"][[1, 1]] : f["size"]) ./ 2
+        [(-a, -b), (a, -b), (a, b), (-a, b)]
+    elseif type == "circle"
+        a, b = units.length.(length(f["size"]) == 1 ? f["size"][[1, 1]] : f["size"]) ./ 2
+        Tuple.(_test_ellipse(0, 0, a, b))
+    else
+        [Tuple(units.length.(p)) for p in f["points"]]
+    end
+    c, s = cosd(f["angle"]), sind(f["angle"])
+    pts = [GLMakie.Point2f(x + c * a - s * b, y + s * a + c * b) for (a, b) in pts]
+    type == "line" && return GLMakie.lines!(
+        scene,
+        pts;
+        color = f["color"],
+        linewidth = lw,
+        visible = false,
+    )
+    # edges of upright rectangles at whole pixels
+    is_sharp = type == "rectangle" && f["angle"] % 90 == 0
+    is_sharp && (pts = [GLMakie.Point2f(round.(p)) for p in pts])
+    has_line = !isnothing(f["line_color"])
+    return GLMakie.poly!(
+        scene,
+        GLMakie.Polygon(pts);
+        color = f["color"],
+        # without an outline: thin line of the same color that smooths the edges
+        strokecolor = has_line ? f["line_color"] : f["color"],
+        strokewidth = has_line ? lw : is_sharp ? 0 : 1,
+        visible = false,
+    )
+end
+
+# picture of a grating, Gabor patch, checkerboard or noise, x × y, in pixels; the opacity is the
+# mask; `reversed`: the other phase of the pattern reversal
+function _test_pattern(
+    f::Dict{String, Any},
+    units::NamedTuple,
+    background;
+    reversed::Bool = false,
+)::Matrix{GLMakie.RGBAf}
+    type = f["type"]
+    m, d = _test_pattern_colors(f, background, type)
+    # even numbers of pixels: symmetric around the center
+    px = units.length.(length(f["size"]) == 1 ? f["size"][[1, 1]] : f["size"])
+    nx, ny = max.(2, 2 .* round.(Int64, px ./ 2))
+    # centers of the pixels
+    x, y = (1:nx) .- (nx + 1) / 2, (1:ny) .- (ny + 1) / 2
+
+    # pattern, -1 to 1
+    p = if type == "checkerboard"
+        c = max(1, round(Int64, units.length(f["check"])))
+        [iseven(fld(i, c) + fld(j, c)) ? 1.0 : -1.0 for i in x, j in y]
+    elseif type == "noise"
+        c = max(1, round(Int64, units.length(f["element"])))
+        rng = Random.Xoshiro(f["seed"])
+        dims = (cld(nx, c), cld(ny, c))
+        v = if f["style"] == "binary"
+            rand(rng, (-1.0, 1.0), dims)
+        elseif f["style"] == "uniform"
+            2 .* rand(rng, dims...) .- 1
+        else
+            # contrast: SD; not beyond the extreme colors
+            clamp.(randn(rng, dims...), -1 / f["contrast"], 1 / f["contrast"])
+        end
+        [v[cld(i, c), cld(j, c)] for i = 1:nx, j = 1:ny]
+    else
+        sf = f["spatial_frequency"] / units.length(1.0) # cycles per pixel
+        sf <= 0.5 || throw(
+            ArgumentError(
+                "$type: spatial_frequency must be ≤ $(round(units.length(1.0) / 2; sigdigits = 3)) on this monitor (2 pixels per cycle).",
+            ),
+        )
+        s, c = sincosd(f["angle"])
+        # 1e-9: the same sign in all pixels of an edge of the square wave
+        w = [cosd(360 * sf * (i * c + j * s) + f["phase"]) for i in x, j in y]
+        f["wave"] == "square" ? ifelse.(w .>= -1e-9, 1.0, -1.0) : w
+    end
+    p .*= reversed ? -f["contrast"] : f["contrast"]
+
+    # mask
+    a = if f["mask"] == "gauss"
+        sd = isnothing(f["sd"]) ? min(nx, ny) / 8 : units.length(f["sd"])
+        [exp(-(i^2 + j^2) / (2 * sd^2)) for i in x, j in y]
+    elseif f["mask"] == "circle"
+        # edge smoothed over 1 pixel
+        r = min(nx, ny) / 2
+        [clamp((1 - hypot(2 * i / nx, 2 * j / ny)) * r + 0.5, 0.0, 1.0) for i in x, j in y]
+    else
+        ones(nx, ny)
+    end
+    return [GLMakie.RGBAf(clamp.(m .+ v .* d, 0, 1)..., q) for (v, q) in zip(p, a)]
+end
+
+# frames of `n` cycles per second (`name`: flicker or reversal); an error if it is not a whole
+# number: the frequency would be different or irregular
+function _test_cycle(rate::Float64, freq::Float64, name::String, n_min::Int64)::Int64
+    n = max(n_min, round(Int64, rate / freq))
+    # tolerance: e.g. 59.94 instead of 60 Hz
+    if abs(rate / (n * freq) - 1) > 0.005
+        k = max(n_min, floor(Int64, rate / freq))
+        f = unique(round.(rate ./ (k + 1, k); digits = 2))
+        throw(
+            ArgumentError(
+                "$name = $freq is not possible at the refresh rate of $(round(rate; digits = 2)) Hz: a cycle must be a whole number of frames; the closest: $(join(f, ", ")).",
+            ),
+        )
+    end
+    return n
+end
+
+# show the picture of the refresh `i` since the onset of the flickering and reversing stimuli
+function _test_animate!(stimuli::Vector{_TestStimulus}, i::Int64)::Nothing
+    for s in stimuli
+        s.period == 0 && continue
+        # odd number of frames: visible one frame longer
+        on = mod(i, s.period) < cld(s.period, 2)
+        s.plot.visible[] == on || (s.plot.visible = on)
+        isnothing(s.reversed) ||
+            s.reversed.visible[] == !on ||
+            (s.reversed.visible = !on)
+    end
+    return nothing
+end
+
+# create the plots of a stimulus (hidden)
 function _test_plot!(
     w::TESTWINDOW,
     s::_TestStimulus,
@@ -564,7 +973,7 @@ function _test_plot!(
             justification = :center,
             visible       = false,
         )
-    else
+    elseif f["type"] == "image"
         img = images[f["file"]]
         h, l = size(img)
         # default: 1 pixel of the image = 1 pixel of the screen
@@ -580,7 +989,30 @@ function _test_plot!(
             interpolate = !isnothing(f["size"]),
             visible = false,
         )
+    elseif f["type"] in _TEST_PATTERNS
+        picture = function (reversed)
+            img = _test_pattern(f, units, w.scene.backgroundcolor[]; reversed = reversed)
+            nx, ny = size(img)
+            x0, y0 = round.((x - nx / 2, y - ny / 2))
+            return GLMakie.image!(
+                w.scene,
+                (x0, x0 + nx),
+                (y0, y0 + ny),
+                img;
+                interpolate = false,
+                visible = false,
+            )
+        end
+        s.plot = picture(false)
+        if !isnothing(f["reversal"])
+            s.period = 2 * _test_cycle(w.refresh_rate, f["reversal"], "reversal", 1)
+            s.reversed = picture(true)
+        end
+    else
+        s.plot = _test_shape(w.scene, f, units)
     end
+    isnothing(f["flicker"]) ||
+        (s.period = _test_cycle(w.refresh_rate, f["flicker"], "flicker", 2))
     return nothing
 end
 
@@ -588,9 +1020,14 @@ end
 function _test_plots(stimuli::Vector{_TestStimulus})::Vector{GLMakie.AbstractPlot}
     for (i, s) in enumerate(stimuli)
         z = Float64(i)
-        GLMakie.translation(s.plot)[][3] == z || GLMakie.translate!(s.plot, 0, 0, z)
+        for p in (s.plot, s.reversed)
+            isnothing(p) && continue
+            GLMakie.translation(p)[][3] == z || GLMakie.translate!(p, 0, 0, z)
+        end
     end
-    return GLMakie.AbstractPlot[s.plot for s in stimuli]
+    return GLMakie.AbstractPlot[
+        p for s in stimuli for p in (s.plot, s.reversed) if !isnothing(p)
+    ]
 end
 
 # present a trial and score its responses in `w.trials`, from its row `row`
@@ -609,7 +1046,9 @@ function _test_run_trial!(w::TESTWINDOW, t::_TestTrial, row::Int64)::Nothing
             s.frames > 0 ? s.frames :
             s.duration == Inf ? typemax(Int64) : test_frames(w, s.duration)
         end_keys = s.end_on_response ? s.keys : String[]
-        onset = _test_show!(Returns(nothing), w, _test_plots(stimuli), n, s.name, end_keys)
+        onset = _test_show!(w, _test_plots(stimuli), n, s.name, end_keys) do k
+            return _test_animate!(stimuli, k)
+        end
         is_trial && !has_keys && i == 1 && (w.trials[row, :onset] = onset)
         if !isempty(s.keys)
             asked, t_asked = i, onset

@@ -28,6 +28,8 @@ seed = 1234                     # optional, see below
 [window]
 background = "gray50"
 units = "deg"                   # of sizes and positions: px (default), cm, deg (visual angle)
+gamma_correction = false        # optional, see below
+dither = false                  # optional, see below
 
 [stimuli.fixation]
 type = "text"
@@ -75,10 +77,33 @@ incongruent,RED,green,g
 
 A value `"\$column"` anywhere in the stimuli and steps is replaced by the value of this column for the current trial. Names of files (images, conditions) are relative to the folder of the experiment file.
 
+With `gamma_correction = true` (default: `false`) the luminance is proportional to the values of the colors, e.g. for gratings and contrasts; the experiment then runs only on a computer with the `gamma` of the monitor in `settings.toml`. It applies to all stimuli and to the background; photographs look too bright and pale (see `test_window()`). With `dither = true` (default: `false`) more than 256 levels of luminance are available, for low contrasts (e.g. below 0.05); use it together with `gamma_correction`.
+
+Colors are given by names, as `"#rrggbb"`, or as numbers from 0 to 1: a level of gray, e.g. `0.503`, or `[red, green, blue]`; numbers are not limited to 256 levels.
+
 Stimuli (`[stimuli.<name>]`), `position = [x, y]` from the center of the screen (default: the center):
 
-- `type = "text"`: `text`, `size` (font size; default: 1/20 of the height of the window), `color` (name or `"#rrggbb"`; default: white)
+- `type = "text"`: `text`, `size` (font size; default: 1/20 of the height of the window), `color` (default: white)
 - `type = "image"`: `file`, `size` (width or `[width, height]`; default: 1 pixel of the image is 1 pixel of the screen)
+- `type = "fixation"`: `style`: `"cross"` (default), `"dot"` or `"bullseye"` (bull's eye with a cross hair, the most stable fixation in Thaler et al. 2013, sizes 0.6 and 0.2 degrees), `size` (default: 1/30 of the height of the window), `line_width` (lines of the cross, default: 1/6 of the size; central dot and cross hair of the bull's eye, default: 1/3 of the size), `color` (default: white)
+- `type = "rectangle"`, `type = "circle"`: `size` (width or `[width, height]`, for a circle: diameter), `color` (default: white; `"transparent"`: outline only), `line_color` (outline, default: none), `line_width` (default: 2 pixels; the line is centered on the edge), `angle` (degrees, counterclockwise)
+- `type = "polygon"`: `points = [[x, y], ...]` (relative to `position`, at least 3), `color`, `line_color`, `line_width`, `angle`
+- `type = "line"`: `points = [[x, y], ...]` (at least 2), `color`, `line_width`, `angle`
+- `type = "grating"`: `size` (width or `[width, height]`), `spatial_frequency` (cycles per unit of size, e.g. per degree), `angle` (degrees, counterclockwise; default: 0, vertical bars), `phase` (degrees; default: 0, a bright bar in the center), `wave` (`"sin"` (default) or `"square"`), `contrast`, `colors`, `mask`, `reversal`
+- `type = "gabor"`: a sinusoidal grating with a Gaussian mask; fields of the grating without `wave` and `mask`
+- `type = "checkerboard"`: `size`, `check` (width of a check, rounded to whole pixels; four checks meet in the center), `contrast`, `colors`, `mask`, `reversal`
+- `type = "noise"`: `size`, `element` (width of an element, rounded to whole pixels), `style` (`"binary"` (default), `"uniform"` or `"gauss"`), `seed` (default: 1; the same seed gives the same picture, for different ones use a column of the conditions), `contrast`, `colors`, `mask`
+
+Fields of the gratings, checkerboards and noise:
+
+- `contrast`: 0 to 1 (default: 1), Michelson contrast around the background color, which should be gray; for `style = "gauss"`: SD divided by the mean (RMS contrast, default: 0.3; values beyond the range are clipped). It is the contrast of the luminance only with `gamma_correction = true`
+- `colors`: two colors of the extremes (at contrast 1) instead of the contrast around the background, e.g. `["red", "green"]`
+- `mask`: `"none"` (default), `"circle"` (or ellipse) or `"gauss"`, with `sd` (default: 1/8 of the smaller size)
+- `reversal`: pattern reversal: number of reversals per second, e.g. 2 for the standard pattern-reversal VEP (1 cycle per second); the k-th reversal is `k / reversal` s after the onset
+
+All stimuli can have `flicker`: frequency in Hz of switching the stimulus on and off (on for half of the cycle; with an odd number of frames one frame longer), e.g. for SSVEP. A cycle of the flicker and the time between the reversals must be a whole number of frames, e.g. 30, 20, 15, 12, 10, 8.57 or 7.5 Hz at 60 Hz; other values are an error. The actual frequency is the measured refresh rate (`w.refresh_rate`) divided by this number. Flicker and reversals start again in each step.
+
+`Warning:` flickering and reversing patterns, particularly at 3-30 Hz with high contrast, can trigger seizures in persons with photosensitive epilepsy.
 
 Steps (`steps` of `[trials.<name>]`):
 
@@ -127,6 +152,10 @@ function test_load(file_name::String)::NeuroAnalyzer.EXPERIMENT
     )
     window["units"] in ("px", "cm", "deg") ||
         _test_error("$src, window", "units must be px, cm or deg.")
+    for k in ("gamma_correction", "dither")
+        window[k] = get(win, k, false)
+        window[k] isa Bool || _test_error("$src, window", "$k must be true or false.")
+    end
 
     st = _test_table(d, "stimuli", src)
     stimuli = Dict{String, Dict{String, Any}}(

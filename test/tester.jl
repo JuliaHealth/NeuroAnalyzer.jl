@@ -349,7 +349,7 @@ tr_info = NeuroAnalyzer.TOML.parsefile(
 # settings
 te_set = joinpath(te_dir, "tester-test-settings.toml")
 @test NeuroAnalyzer._test_settings(te_set) ==
-      (number = 0, size_cm = [51.9, 32.4], distance_cm = 60.0)
+      (number = 0, size_cm = [51.9, 32.4], distance_cm = 60.0, gamma = [2.2, 2.2, 2.2])
 write(joinpath(te_dir, "set.toml"), "[monitor]\nsize = [50, 30]\n")
 @test_throws ArgumentError NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
 write(joinpath(te_dir, "deg.toml"), replace(te_toml, "\"cm\"" => "\"deg\""))
@@ -363,6 +363,411 @@ tr_u = NeuroAnalyzer._test_units("deg", 40.0, 57.29)
 @test tr_u.length(1) ≈ 40 atol = 0.01
 @test tr_u.position(-10) ≈ -40 * 57.29 * tand(10)
 @test NeuroAnalyzer._test_units("cm", 40.0, nothing).length(2) == 80
+
+# shapes and fixation: the experiment is in the artifact
+ts_toml = read(joinpath(te_dir, "tester-test-shapes.toml"), String)
+ts_file = joinpath(te_dir, "shapes.toml") # with errors
+ts = test_load(joinpath(te_dir, "tester-test-shapes.toml"))
+_, ts_stim = NeuroAnalyzer._test_plan(ts, NeuroAnalyzer.Random.Xoshiro(1))
+@test length(ts_stim) == 10
+test_window(; visible = false, size = (200, 100), bg = :black) do w
+    ts_plots = Dict{String, Any}()
+    ts_u = NeuroAnalyzer._test_units("px", 1.0, nothing)
+    for (k, d) in ts.stimuli
+        s = NeuroAnalyzer._TestStimulus(
+            NeuroAnalyzer._test_stimulus(d, Dict{String, Any}(), te_dir, ""),
+            nothing,
+        )
+        NeuroAnalyzer._test_plot!(w, s, Dict{String, Any}(), ts_u)
+        @test !s.plot.visible[]
+        ts_plots[k] = s
+    end
+    # picture of the given stimuli, the later ones above the earlier ones
+    function ts_shot(names...)
+        p = NeuroAnalyzer._test_plots([ts_plots[n] for n in names])
+        foreach(x -> x.visible = true, p)
+        test_flip!(w)
+        img = GLMakie.RGBf.(GLMakie.colorbuffer(w.screen))
+        foreach(x -> x.visible = false, p)
+        return img
+    end
+    white, black = GLMakie.RGBf(1, 1, 1), GLMakie.RGBf(0, 0, 0)
+    red, blue = GLMakie.RGBf(1, 0, 0), GLMakie.RGBf(0, 0, 1)
+    lit(img) = count(!=(black), img)
+    # total intensity: area of the shapes with smoothed edges
+    area(img) = sum(c -> Float64(max(c.r, c.g, c.b)), img)
+    # cross: 20 × 20 px, lines of 4 px, sharp and symmetric
+    img = ts_shot("cross")
+    @test lit(img) == count(==(white), img) == 2 * 20 * 4 - 4 * 4
+    @test img == reverse(img; dims = 1) == reverse(img; dims = 2)
+    @test img[50, 91] == white && img[50, 90] == black && img[41, 100] == white
+    # dot: diameter 20 px at (50, 0)
+    img = ts_shot("dot")
+    @test img[50, 150] == white && img[50, 100] == black
+    @test pi * 9.5^2 < area(img) < pi * 11.2^2
+    # bull's eye: dot, ring, empty cross hair
+    img = ts_shot("bullseye")
+    @test img[50, 100] == red && img[43, 107] == red
+    @test img[50, 108] == black && img[42, 100] == black
+    # rectangle: x -10 … 30, y -30 … -10
+    img = ts_shot("rectangle")
+    @test findall(==(blue), img) == vec(CartesianIndices((61:80, 91:130)))
+    @test lit(img) == 40 * 20
+    @test lit(ts_shot("rotated")) == 40 * 20 &&
+          ts_shot("rotated")[31, 100] == white
+    # outline only: line of 4 px centered on the edge
+    img = ts_shot("frame")
+    @test img[50, 100] == black && img[50, 80] == red && img[50, 85] == black
+    @test 0.9 < area(img) / (44^2 - 36^2) < 1.1
+    @test 0.95 < area(ts_shot("circle")) / (pi * 30^2) < 1.06
+    @test 0.95 < area(ts_shot("ellipse")) / (pi * 40 * 10) < 1.1
+    @test 0.95 < area(ts_shot("triangle")) / (60 * 40 / 2) < 1.1
+    @test 0.9 < area(ts_shot("line")) / (40 * 6) < 1.1
+    # the order of the names is the order of drawing
+    @test ts_shot("circle", "bullseye")[50, 100] == red
+    @test ts_shot("bullseye", "circle")[50, 100] == white
+    @test ts_shot("circle", "cross", "bullseye")[43, 107] == red
+end
+ts_w = test_run(ts; visible = false, save = false, size = (200, 100))
+@test ts_w.events.label == ["shapes", "others"]
+for (ts_from, ts_to, ts_msg) in (
+    ("type = \"circle\"", "type = \"disk\"", "unknown type \"disk\""),
+    ("style = \"dot\"", "style = \"star\"", "unknown style"),
+    ("style = \"dot\"", "style = \"dot\"\nline_width = 2", "line_width"),
+    ("size = [40, 20]", "size = [40, 0]", "size must be"),
+    ("size = 60\n", "", "\"size\" is missing"),
+    ("line_color = \"red\"\n", "", "requires \"line_color\""),
+    ("angle = 90", "angle = \"90\"", "angle must be"),
+    ("[[-20, 0], [20, 0]]", "[[-20, 0]]", "at least 2 points"),
+    ("[0, 40]]", "[0]]", "at least 3 points"),
+)
+    @test occursin(ts_from, ts_toml)
+    write(ts_file, replace(ts_toml, ts_from => ts_to; count = 1))
+    ts_err = try
+        test_load(ts_file)
+        ""
+    catch err
+        err isa ArgumentError ? err.msg : "not an ArgumentError: $err"
+    end
+    @test occursin(ts_msg, ts_err)
+end
+
+# power saving: state of the monitor
+ts_drm = mktempdir()
+for (d, st, on) in (
+    ("card0-DP-1", "disconnected", "Off"), ("card1-DP-1", "connected", "Off"),
+    ("card0-DP-2", "connected", "Off"), ("card1-DP-2", "connected", "On"),
+    ("card1-HDMI-A-1", "disconnected", "Off"),
+)
+    mkdir(joinpath(ts_drm, d))
+    write(joinpath(ts_drm, d, "status"), st * "\n")
+    # as reported for a sleeping monitor
+    write(joinpath(ts_drm, d, "enabled"), (on == "On" ? "enabled" : "disabled") * "\n")
+    write(joinpath(ts_drm, d, "dpms"), on * "\n")
+end
+@test NeuroAnalyzer._test_monitor_asleep("DP-1"; dir = ts_drm) === true
+@test NeuroAnalyzer._test_monitor_asleep("DP-2"; dir = ts_drm) === false
+@test isnothing(NeuroAnalyzer._test_monitor_asleep("HDMI-A-1"; dir = ts_drm))
+@test isnothing(NeuroAnalyzer._test_monitor_asleep("screen"; dir = ts_drm))
+@test isnothing(NeuroAnalyzer._test_monitor_asleep("DP-1"; dir = joinpath(ts_drm, "none")))
+# power saving: settings of the desktop
+ts_kde = """
+[AC][Display]
+DimDisplayIdleTimeoutSec=120
+TurnOffDisplayIdleTimeoutSec=300
+
+[AC][SuspendAndShutdown]
+AutoSuspendIdleTimeoutSec=60
+
+[Battery][Display]
+DimDisplayWhenIdle=false
+TurnOffDisplayWhenIdle=false
+
+[LowBattery][Display]
+DimDisplayWhenIdle=false
+"""
+@test NeuroAnalyzer._test_idle_kde(ts_kde, "AC") == 120
+@test NeuroAnalyzer._test_idle_kde(ts_kde, "Battery") == Inf
+@test isnan(NeuroAnalyzer._test_idle_kde(ts_kde, "LowBattery"))
+@test isnan(NeuroAnalyzer._test_idle_kde("", "AC"))
+@test NeuroAnalyzer._test_idle_gnome("uint32 300\n") == 300
+@test NeuroAnalyzer._test_idle_gnome("uint32 0\n") == Inf
+@test NeuroAnalyzer._test_idle_gnome("") == Inf
+ts_xset = "DPMS (Display Power Management Signaling):\n  Standby: 0    Suspend: 900    Off: 1200\n  DPMS is Enabled\n  Monitor is On\n"
+@test NeuroAnalyzer._test_idle_x11(ts_xset) == 900
+@test NeuroAnalyzer._test_idle_x11(replace(ts_xset, "Enabled" => "Disabled")) == Inf
+@test NeuroAnalyzer._test_idle_x11("  Server does not have the DPMS Extension\n") == Inf
+
+# block of the power saving
+@test contains(string(NeuroAnalyzer._test_block_cmd("KDE")), "systemd-inhibit")
+@test contains(string(NeuroAnalyzer._test_block_cmd("ubuntu:GNOME")), "gnome-session-inhibit")
+@test isnothing(NeuroAnalyzer._test_block_cmd("XFCE"))
+withenv("XDG_CURRENT_DESKTOP" => "XFCE") do
+    @test isnothing(NeuroAnalyzer._test_block_power())
+end
+# the program is not installed
+withenv("XDG_CURRENT_DESKTOP" => "KDE", "PATH" => mktempdir()) do
+    @test isnothing(NeuroAnalyzer._test_block_power())
+end
+
+# gamma correction
+ts_g = test_load(joinpath(te_dir, "tester-test-gamma.toml"))
+@test ts_g.window["gamma_correction"]
+@test_throws "requires gamma of the monitor" test_run(ts_g; visible = false, save = false)
+ts_w = test_run(ts_g; settings = joinpath(te_dir, "tester-test-settings.toml"),
+    visible = false, size = (200, 100))
+@test ts_w.header[:gamma] == [2.2, 2.2, 2.2] && nrow(ts_w.events) == 6
+@test any(
+    contains("gamma = [2.2, 2.2, 2.2]"),
+    [
+        read(f, String) for f in readdir(joinpath(te_dir, "data"); join = true) if
+        endswith(f, "_info.toml")
+    ],
+)
+# not used by experiments without gamma_correction
+ts_w = test_run(ts; settings = joinpath(te_dir, "tester-test-settings.toml"),
+    visible = false, save = false, size = (200, 100))
+@test !haskey(ts_w.header, :gamma)
+# values sent to the monitor: pixel of the back buffer at the center of the window and in its corner
+# `(:)`: all pixels
+function ts_sent(w, all = nothing)
+    NeuroAnalyzer._test_render(w)
+    px = zeros(UInt8, 3, 200, 100)
+    GLMakie.glBindFramebuffer(GLMakie.GL_READ_FRAMEBUFFER, 0)
+    GLMakie.glReadBuffer(GLMakie.GL_BACK)
+    GLMakie.glPixelStorei(GLMakie.GL_PACK_ALIGNMENT, 1)
+    GLMakie.glReadPixels(0, 0, 200, 100, GLMakie.GL_RGB, GLMakie.GL_UNSIGNED_BYTE, px)
+    isnothing(all) || return Int64.(px)
+    return Int64.(px[:, 100, 50]), Int64.(px[:, 1, 1])
+end
+_, ts_stim = NeuroAnalyzer._test_plan(ts_g, NeuroAnalyzer.Random.Xoshiro(1))
+for ts_gamma in (nothing, 2.2, [1.8, 2.2, 2.6])
+    test_window(; visible = false, size = (200, 100), bg = :gray50, gamma = ts_gamma) do w
+        ts_e = isnothing(ts_gamma) ? ones(3) : ts_gamma .* ones(3)
+        ts_f(c) = [round(Int64, 255 * (c[i] / 255)^(1 / ts_e[i])) for i = 1:3]
+        for s in ts_stim
+            s = NeuroAnalyzer._TestStimulus(s.fields, nothing)
+            NeuroAnalyzer._test_plot!(
+                w,
+                s,
+                Dict{String, Any}(),
+                NeuroAnalyzer._test_units("px", 1.0, nothing),
+            )
+            s.plot.visible = true
+            c = s.fields["color"]
+            c = [parse(Int64, c[i:(i+1)]; base = 16) for i in (2, 4, 6)]
+            ts_px, ts_bg = ts_sent(w)
+            @test ts_px == ts_f(c)
+            @test ts_bg == ts_f([128, 128, 128]) || ts_bg == ts_f([127, 127, 127])
+            s.plot.visible = false
+        end
+    end
+end
+@test_throws ArgumentError test_window(; visible = false, gamma = [2.2, 2.2])
+@test_throws ArgumentError test_window(; visible = false, gamma = 0)
+for (ts_from, ts_to) in ("= 2.2 " => "= [2.2, 2.1] ", "= 2.2 " => "= \"2.2\" ")
+    write(
+        joinpath(te_dir, "set.toml"),
+        replace(
+            read(joinpath(te_dir, "tester-test-settings.toml"), String),
+            ts_from => ts_to,
+        ),
+    )
+    @test_throws "gamma must be" NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
+end
+
+# dithering: the mean of the values sent to the monitor is not limited to 256 levels
+ts_g = test_load(joinpath(te_dir, "tester-test-dither.toml"))
+@test ts_g.window["dither"] && ts_g.window["background"] == GLMakie.RGBf(0.5, 0.5, 0.5)
+ts_w = test_run(ts_g; settings = joinpath(te_dir, "tester-test-settings.toml"),
+    visible = false, save = false, size = (200, 100))
+@test ts_w.header[:dither]
+_, ts_stim = NeuroAnalyzer._test_plan(ts_g, NeuroAnalyzer.Random.Xoshiro(1))
+for ts_dither in (true, false)
+    test_window(; visible = false, size = (200, 100), bg = ts_g.window["background"],
+        gamma = 2.2, dither = ts_dither) do w
+        for s in ts_stim
+            s = NeuroAnalyzer._TestStimulus(s.fields, nothing)
+            NeuroAnalyzer._test_plot!(w, s, Dict{String, Any}(),
+                NeuroAnalyzer._test_units("px", 1.0, nothing))
+            s.plot.visible = true
+            GLMakie.translate!(s.plot, 0, 0, s.fields["type"] == "grating" ? 1 : 2)
+        end
+        ts_px = zeros(3, 200, 100)
+        for _ = 1:50
+            ts_px .+= ts_sent(w, :) ./ 50
+        end
+        # columns of the grating below the patch
+        ts_x = (1:200) .- 100.5
+        ts_l = 0.5 .* (1 .+ 0.004 .* cospi.(2 .* 0.02 .* ts_x))
+        ts_col = vec(sum(ts_px[1, :, 1:30]; dims = 2)) ./ 30
+        ts_err = maximum(abs, ts_col .- 255 .* ts_l .^ (1 / 2.2))
+        ts_patch = sum(ts_px[:, 91:110, 41:60]) / 1200
+        if ts_dither
+            # 5 SD of the mean of 1500 values, 0.5 levels at most
+            @test ts_err < 5 * 0.5 / sqrt(1500)
+            @test ts_patch ≈ 255 * 0.503^(1 / 2.2) atol = 0.02
+            @test ts_px[1, :, :] == ts_px[2, :, :] == ts_px[3, :, :]
+            # new noise in each frame
+            @test ts_sent(w, :) != ts_sent(w, :)
+        else
+            @test all(isinteger, round.(ts_px; digits = 6)) && ts_err > 0.2
+            @test ts_sent(w, :) == ts_sent(w, :)
+        end
+    end
+end
+# levels that can be shown exactly have no noise
+test_window(; visible = false, size = (200, 100), bg = GLMakie.RGBf(100 / 255, 0, 1),
+    dither = true) do w
+    @test all(all(ts_sent(w, :) .== [100, 0, 255]) for _ = 1:20)
+end
+
+# gratings, Gabor patches, checkerboards and noise
+ts = test_load(joinpath(te_dir, "tester-test-patterns.toml"))
+ts_row = Dict{String, Any}("angle" => 45, "seed" => 1)
+ts_u = NeuroAnalyzer._test_units("px", 1.0, nothing)
+ts_field(k, x...) = NeuroAnalyzer._test_stimulus(
+    merge(ts.stimuli[k], Dict{String, Any}(x...)), ts_row, te_dir, k)
+ts_pattern(k, x...; kwargs...) =
+    NeuroAnalyzer._test_pattern(ts_field(k, x...), ts_u, "gray50"; kwargs...)
+ts_red(img) = Float64.(getfield.(img, :r))
+ts_opacity(img) = Float64.(getfield.(img, :alpha))
+ts_bg = Float64(GLMakie.to_color("gray50").r)
+# grating: 4 cycles in 80 px, a bright bar in the center, vertical bars; Michelson contrast
+ts_img = ts_red(ts_pattern("grating"))
+@test size(ts_img) == (80, 40) && all(ts_img .== ts_img[:, 1])
+@test ts_img ≈ reverse(ts_img; dims = 1) && ts_img[40, 1] > ts_bg > ts_img[30, 1]
+@test ts_img[:, 1] ≈ ts_bg .* (1 .+ 0.5 .* cospi.(2 .* 0.05 .* ((1:80) .- 40.5))) atol = 1e-6
+# phase: 90° moves the bars by a quarter of a cycle (5 px) to the left
+@test ts_red(ts_pattern("grating", "phase" => 90))[1:75, 1] ≈
+      ts_red(ts_pattern("grating"))[6:80, 1] atol = 1e-6
+# reversed: the same contrast with the opposite sign
+@test ts_red(ts_pattern("grating")) .+ ts_red(ts_pattern("grating"; reversed = true)) ≈
+      fill(2 * ts_bg, 80, 40) atol = 1e-4
+# horizontal bars of 10 px, half red, half blue
+ts_img = ts_pattern("bars")
+@test all(ts_img .== ts_img[1:1, :])
+@test count(==(GLMakie.RGBAf(1, 0, 0, 1)), ts_img[1, :]) == 20 ==
+      count(==(GLMakie.RGBAf(0, 0, 1, 1)), ts_img[1, :])
+@test all(ts_img[1, 17:24] .== GLMakie.RGBAf(1, 0, 0, 1))
+# Gabor: SD of the mask 10 px; rotated counterclockwise: constant along the direction of 135°
+ts_img = ts_pattern("gabor")
+@test ts_opacity(ts_img)[40, 40] > 0.99
+@test ts_opacity(ts_img)[50, 40] ≈ exp(-(9.5^2 + 0.5^2) / 200) atol = 1e-6
+@test ts_red(ts_img)[30, 50] ≈ ts_red(ts_img)[40, 40] atol = 1e-6
+@test abs(ts_red(ts_img)[44, 44] - ts_red(ts_img)[40, 40]) > 0.5
+# checkerboard: four checks meet in the center, as many bright as dark pixels
+ts_img = ts_red(ts_pattern("checkerboard"))
+@test ts_img[41, 41] == ts_img[40, 40] == ts_img[50, 50] > 0.99
+@test ts_img[40, 41] == ts_img[41, 40] == ts_img[51, 50] < 0.01
+@test count(>(0.5), ts_img) == 3200
+@test ts_red(ts_pattern("checkerboard"; reversed = true)) ≈ 2 * ts_bg .- ts_img
+@test pi * 29^2 < sum(ts_opacity(ts_pattern("disk"))) < pi * 31^2
+@test ts_opacity(ts_pattern("disk"))[1, 1] == 0
+# noise: the same picture for the same seed
+@test ts_pattern("binary") == ts_pattern("binary") != ts_pattern("binary", "seed" => 2)
+ts_img = ts_red(ts_pattern("binary"))
+@test all(ts_img[1:4, 1:4] .== ts_img[1, 1]) && length(unique(ts_img)) == 2
+ts_img = ts_red(ts_pattern("uniform")) ./ ts_bg .- 1
+@test 0.39 < maximum(ts_img) <= 0.4 + 1e-6 && abs(sum(ts_img) / 6400) < 0.02
+ts_img = ts_red(ts_pattern("gauss")) ./ ts_bg .- 1
+@test sqrt(sum(abs2, ts_img) / 6400) ≈ 0.2 atol = 0.01
+# degrees: cycles per degree in the center of the screen
+ts_deg = NeuroAnalyzer._test_units("deg", 40.0, 57.29)
+ts_img = ts_red(
+    NeuroAnalyzer._test_pattern(
+        ts_field("grating", "size" => 4, "spatial_frequency" => 1), ts_deg, "gray50"))
+@test size(ts_img) == (160, 160)
+@test count(diff(ts_img[:, 1] .> ts_bg) .!= 0) == 8 # 4 cycles
+
+# whole numbers of frames in a cycle
+@test NeuroAnalyzer._test_cycle(59.94, 12.0, "flicker", 2) == 5
+@test NeuroAnalyzer._test_cycle(59.94, 8.57, "flicker", 2) == 7
+@test NeuroAnalyzer._test_cycle(60.0, 60.0, "reversal", 1) == 1
+@test_throws "the closest: 12.0, 15.0" NeuroAnalyzer._test_cycle(60.0, 13.0, "flicker", 2)
+@test_throws "the closest: 20.0, 30.0" NeuroAnalyzer._test_cycle(60.0, 25.0, "flicker", 2)
+@test_throws ArgumentError NeuroAnalyzer._test_cycle(60.0, 60.0, "flicker", 2)
+
+# flicker and reversal in the window, frame by frame
+test_window(; visible = false, size = (200, 100)) do w
+    ts_shown(k, n) = begin
+        s = NeuroAnalyzer._TestStimulus(ts_field(k), nothing)
+        NeuroAnalyzer._test_plot!(w, s, Dict{String, Any}(), ts_u)
+        p = NeuroAnalyzer._test_plots([s])
+        out = Float64[]
+        NeuroAnalyzer._test_show!(w, p, n, k) do i
+            NeuroAnalyzer._test_animate!([s], i)
+            # pixel to the upper right of the center
+            push!(out, GLMakie.colorbuffer(w.screen)[50, 101].r)
+        end
+        @test !any(x -> x.visible[], p)
+        return out .> 0.9
+    end
+    # 12 Hz: 3 frames on, 2 off
+    @test ts_shown("flicker", 10) == repeat([true, true, true, false, false], 2)
+    # 10 reversals per second: every 6 frames
+    @test ts_shown("checkerboard", 24) == repeat([true, false]; inner = 6, outer = 2)
+end
+ts_w = test_run(ts; visible = false, save = false, size = (200, 100))
+@test ts_w.events.label ==
+      ["gabor", "noise", "gabor", "noise", "static", "reversal"]
+
+# errors
+for (k, x, msg) in (
+    ("grating", ["contrast" => 1.5], "contrast must be"),
+    ("grating", ["wave" => "saw"], "unknown wave"),
+    ("grating", ["sd" => 5], "requires mask"),
+    ("grating", ["mask" => "ring"], "unknown mask"),
+    ("grating", ["phase" => "0"], "phase must be"),
+    ("grating", ["colors" => Any["red"]], "2 colors"),
+    ("grating", ["colors" => Any[0.2, 1.2]], "0 to 1"),
+    ("gabor", ["mask" => "none"], "mask"),
+    ("checkerboard", ["check" => 0], "check must be"),
+    ("checkerboard", ["flicker" => 10], "cannot be used together"),
+    ("binary", ["seed" => -1], "seed must be"),
+    ("binary", ["style" => "pink"], "unknown style"),
+    ("binary", ["reversal" => 2], "reversal"),
+    ("flicker", ["flicker" => 0], "flicker must be"),
+)
+    @test_throws msg ts_field(k, x...)
+end
+@test_throws "2 pixels per cycle" ts_pattern("grating", "spatial_frequency" => 0.6)
+@test_throws "black background" NeuroAnalyzer._test_pattern(ts_field("grating"), ts_u, "black")
+@test_throws "must be ≤ 0.25" NeuroAnalyzer._test_pattern(
+    ts_field("grating"), ts_u, GLMakie.RGBf(0.8, 0.8, 0.8))
+# also when the file is loaded
+write(
+    joinpath(te_dir, "black.toml"),
+    replace(read(joinpath(te_dir, "tester-test-patterns.toml"), String), "gray50" => "black"),
+)
+@test_throws "black background" test_load(joinpath(te_dir, "black.toml"))
+
+# stimuli in scripts
+test_window(; visible = false, size = (200, 100)) do w
+    p = test_stimulus!(w, "checkerboard"; size = (80, 40), check = 10, colors = [:white, :black])
+    @test !p.visible[]
+    p.visible = true
+    @test GLMakie.colorbuffer(w.screen)[50, 101] == GLMakie.RGBf(1, 1, 1)
+    p = test_stimulus!(w, "image"; file = joinpath(te_dir, "tester-test-picture.png"))
+    @test p isa GLMakie.Image
+    @test_throws "not available here" test_stimulus!(w, "circle"; size = 10, flicker = 10)
+    @test_throws "\"size\" is missing" test_stimulus!(w, "circle")
+end
+
+# gamma from measured luminances
+ts_v = range(0, 1; length = 9)
+ts_fit = test_gamma(ts_v, 0.5 .+ 120 .* ts_v .^ 2.3)
+@test ts_fit.gamma ≈ 2.3 atol = 1e-4
+@test ts_fit.l_min ≈ 0.5 atol = 1e-3
+@test ts_fit.l_max ≈ 120.5 atol = 1e-3
+@test ts_fit.max_error < 1e-5
+# black darker than 0 is not possible; not a power function
+@test test_gamma(ts_v, max.(0, 100 .* ts_v .- 5)).l_min == 0
+@test test_gamma(ts_v, 100 ./ (1 .+ exp.(-10 .* (ts_v .- 0.5)))).max_error > 0.02
+@test_throws ArgumentError test_gamma([0, 0.5, 1], [0, 20, 100])
+@test_throws ArgumentError test_gamma(ts_v, reverse(ts_v))
+@test_throws ArgumentError test_gamma(ts_v, [1, 2])
+@test_throws ArgumentError test_gamma(255 .* ts_v, ts_v)
 
 # responses: keys pressed at given steps of the trials; the screen is checked at the onset
 tr_plan, tr_stim = NeuroAnalyzer._test_plan(te, NeuroAnalyzer.Random.Xoshiro(7))
