@@ -2904,4 +2904,59 @@ for thr_fn in (
     @test all(isequal(thr_ref), thr_res)
 end
 
+@info "Test: ispc() angle sign, eros() and erp_auc() validation, ampdiff() and phdiff() of 1 channel"
+let
+    # ispc(): angles are antisymmetric, the same sign as for a pair of channels
+    ia_all = ispc(e10; ch = ["Fp1", "Fp2"]).ispca
+    ia_pair = ispc(e10, e10; ch1 = "Fp1", ch2 = "Fp2").ispca
+    @test ia_all[1, 2, :] ≈ ia_pair[1, :]
+    @test ia_all[2, 1, :] ≈ -ia_pair[1, :]
+    @test all(iszero, ia_all[1, 1, :])
+
+    # ERP without single trials
+    erp_1ep = keep_epoch(average_epochs(e10); ep = 1)
+    @test_throws "single trials" eros(erp_1ep; ch = "Fp1")
+    @test_throws "at least 2 samples" erp_auc(erp_1ep; ch = "Fp1", seg = (0.0, 0.0001))
+
+    # no reference channels
+    @test_throws "At least 2 channels" ampdiff(e10; ch = "Fp1")
+    @test_throws "At least 2 channels" phdiff(e10; ch = "Fp1")
+    @test_throws "At least 2 channels" phdiff(e10; ch = "Fp1", avg = :signal)
+    # a single reference channel is valid
+    @test size(NeuroAnalyzer._phdiff(rand(NeuroAnalyzer.Random.Xoshiro(1), 3, 10, 1); ch = 1)) == (3, 6, 1)
+end
+
+@info "Test: ged() of rank-deficient signals"
+let
+    cov = NeuroAnalyzer.Statistics.cov
+    var = NeuroAnalyzer.Statistics.var
+    eigvals = NeuroAnalyzer.LinearAlgebra.eigvals
+    pow_ratio(w, x, y) = var(vec(w' * x)) / var(vec(w' * y))
+    rng = NeuroAnalyzer.Random.Xoshiro(1)
+    # a source with a known topography in the target signal
+    topo = [1.0, -2.0, 0.5, 3.0, -1.0, 0.0, 1.5, -3.0]
+    y = randn(rng, 8, 2000)
+    x = 0.2 .* randn(rng, 8, 2000) .+ topo .* randn(rng, 1, 2000)
+
+    # full rank: the largest generalized eigenvalue
+    w_full = NeuroAnalyzer._ged(x, y).ress
+    @test pow_ratio(w_full, x, y) ≈ maximum(eigvals(cov(x'), cov(y')))
+
+    # average reference: rank 7 of 8; the same result as for 7 channels without the reference
+    x_ref = x .- mean(x; dims = 1)
+    y_ref = y .- mean(y; dims = 1)
+    w_ref = NeuroAnalyzer._ged(x_ref, y_ref).ress
+    @test pow_ratio(w_ref, x_ref, y_ref) ≈
+          maximum(eigvals(cov(x_ref[1:7, :]'), cov(y_ref[1:7, :]')))
+    @test abs(sum(w_ref)) < 1.0e-6 * norm(w_ref)
+
+    # target and reference are the same signal, average reference
+    e_ref = reference_avg(e10)
+    g = ged(e_ref, e_ref; ch1 = "eeg", ch2 = "eeg")
+    @test all(isfinite, g.sged)
+    @test all(isfinite, g.ress)
+
+    @test_throws "constant" NeuroAnalyzer._ged(x, zeros(8, 2000))
+end
+
 true

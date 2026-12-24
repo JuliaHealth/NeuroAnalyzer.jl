@@ -187,6 +187,7 @@ function erp_auc(
     # time point indices
     t1 = vsearch(seg[1], obj.epoch_time)
     t2 = vsearch(seg[2], obj.epoch_time)
+    t2 > t1 || throw(ArgumentError("seg must span at least 2 samples."))
 
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

@@ -21,6 +21,10 @@ Named tuple:
 - `sged::Matrix{Float64}`: reference signal weighted by the first eigenvector, shape `(channels, samples)`
 - `ress::Vector{Float64}`: RESS spatial filter (pseudoinverse of leading eigenvector)
 - `ress_norm::Vector{Float64}`: RESS normalized to −1..1
+
+# Notes
+
+S2 may be rank-deficient (e.g. average reference, removed ICA components, interpolated channels): the problem is solved in the subspace of the reference signal (eigenvalues of S2 above 1e-9 of the largest one).
 """
 function _ged(
     s1::AbstractMatrix,
@@ -35,23 +39,26 @@ function _ged(
 
     # compute channels × channels covariance matrices
     # cov() expects observations in rows, so we transpose (channels × samples → samples × channels)
-    s1cov = cov(s1')
-    s2cov = cov(s2')
+    s1cov = Symmetric(cov(s1'))
+    s2cov = Symmetric(cov(s2'))
 
-    # solve the generalised eigenvalue problem S1·W = S2·W·Λ
-    eig_val, eig_vec = eigen(s1cov, s2cov)
+    # whiten S2 within its range: S2 is singular for rank-deficient signals (e.g. average
+    # reference), the directions without the reference signal must be left out
+    e2 = eigen(s2cov)
+    idx = e2.values .> 1.0e-9 * maximum(e2.values)
+    any(idx) || throw(ArgumentError("The reference signal (s2) must not be constant."))
+    w = e2.vectors[:, idx] * Diagonal(1 ./ sqrt.(e2.values[idx]))
 
-    # sort by descending eigenvalue so the first component has maximum power ratio
-    eig_val_idx = sortperm(eig_val; rev = true)
-    eig_val = eig_val[eig_val_idx]
-    eig_vec = m_sort(eig_vec, eig_val_idx; dims = 2)
+    # solve the generalised eigenvalue problem S1·W = S2·W·Λ in the whitened space;
+    # eigenvalues are ascending: the last component has maximum power ratio
+    eig_vec = w * eigen(Symmetric(w' * s1cov * w)).vectors[:, end]
 
     # weight each channel of s2 by its component in the leading eigenvector
-    sged = s2 .* eig_vec[:, 1]
+    sged = s2 .* eig_vec
 
     # RESS spatial filter: pseudoinverse of the leading eigenvector (as a row vector)
     # pinv of a 1×ch row vector returns a ch×1 matrix; vec() converts to Vector
-    ress = vec(pinv(eig_vec[:, 1]'))
+    ress = vec(pinv(eig_vec'))
 
     # normalise RESS to [−1, 1] by dividing by the largest absolute value
     ress_norm = ress ./ maximum(abs, ress)
@@ -85,6 +92,10 @@ Named tuple:
 - `sged::Array{Float64, 3}`: GED output, shape (channels, samples, epochs)
 - `ress::Matrix{Float64}`: RESS spatial filter, shape (channels, epochs)
 - `ress_norm::Matrix{Float64}`: RESS normalized to −1..1, shape (channels, epochs)
+
+# Notes
+
+S2 may be rank-deficient (e.g. average reference, removed ICA components, interpolated channels): the problem is solved in the subspace of the reference signal (eigenvalues of S2 above 1e-9 of the largest one).
 """
 function ged(
     obj1::NeuroAnalyzer.NEURO,

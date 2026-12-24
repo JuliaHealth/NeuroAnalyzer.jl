@@ -80,7 +80,7 @@ ISPC angle = angle( mean( exp(i·Δφ) ) ) (preferred phase difference)
 Named tuple:
 
 - `ispcv::Array{Float64, 3}`: ISPC value matrices, shape `(channels, channels, epochs)`
-- `ispca::Array{Float64, 3}`: ISPC angle matrices, shape `(channels, channels, epochs)`
+- `ispca::Array{Float64, 3}`: ISPC angle matrices, shape `(channels, channels, epochs)`; `ispca[i, j, :]` is the preferred phase difference channel `i` - channel `j` (`ispca[j, i, :] == -ispca[i, j, :]`)
 """
 function ispc(
     obj::NeuroAnalyzer.NEURO;
@@ -99,7 +99,7 @@ function ispc(
     # number of epochs
     ep_n = nepochs(obj)
 
-    # pre-allocate symmetric output: channels × channels × epochs
+    # pre-allocate output: channels × channels × epochs
     # only the lower triangle is computed
     ispcv = zeros(ch_n, ch_n, ep_n)
     ispca = zeros(ch_n, ch_n, ep_n)
@@ -117,9 +117,10 @@ function ispc(
         end
     end
 
-    # mirror the lower triangle to the upper triangle to produce the full symmetric matrix
+    # mirror the lower triangle to the upper triangle: values are symmetric, angles are
+    # antisymmetric (the phase difference s1 - s2 is the opposite of s2 - s1)
     ispcv = _copy_lt2ut(ispcv)
-    ispca = _copy_lt2ut(ispca)
+    ispca = ispca .- permutedims(ispca, (2, 1, 3))
 
     return (; ispcv, ispca)
 end

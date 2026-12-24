@@ -63,6 +63,7 @@ function _phdiff(
 )::Array{Float64, 3}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s)
+    size(s, 1) >= 2 || throw(ArgumentError("At least 2 channels are required."))
 
     # validate
     _check_var(avg, [:phase, :signal], "avg")

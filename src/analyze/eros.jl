@@ -73,6 +73,9 @@ function eros(
     isempty(ch) && throw(ArgumentError("No channels selected."))
     # exactly one channel, not a bad channel if excluded
     _get_single_ch(obj, ch, exclude_bad_channels)
+    datatype(obj) in ["erp", "erf"] &&
+        nepochs(obj) < 2 &&
+        throw(ArgumentError("ERP/ERF OBJ must contain single trials (epochs 2:end)."))
 
     # compute per-epoch power spectra for the selected channel
     spec_data = NeuroAnalyzer.spectrogram(
