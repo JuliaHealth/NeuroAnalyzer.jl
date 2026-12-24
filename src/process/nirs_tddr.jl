@@ -97,7 +97,7 @@ function tddr!(
         )
 
     fs = sr(obj)
-    Threads.@threads :static for idx in CartesianIndices((length(ch), nepochs(obj)))
+    Threads.@threads for idx in CartesianIndices((length(ch), nepochs(obj)))
         c, ep = ch[idx[1]], idx[2]
         obj.data[c, :, ep] = _tddr(@view(obj.data[c, :, ep]), fs)
     end

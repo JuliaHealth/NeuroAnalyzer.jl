@@ -81,7 +81,7 @@ function _tkeo(
     # pre-allocate output
     tk = similar(s, Float64)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         tk[ch_idx, :, ep_idx] = _tkeo(@view(s[ch_idx, :, ep_idx]), t, method = method)
     end

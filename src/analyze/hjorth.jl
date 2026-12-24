@@ -85,7 +85,7 @@ function _hjorth(
     h_mob = zeros(ch_n, ep_n)
     h_comp = zeros(ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         hjorth_data = _hjorth(@view(s[ch_idx, :, ep_idx]))
         h_act[ch_idx, ep_idx] = hjorth_data.h_act

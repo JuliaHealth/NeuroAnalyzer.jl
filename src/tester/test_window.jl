@@ -167,6 +167,7 @@ function test_window(;
         false,
         "", # set after the warm-up: nothing to save before
         header,
+        nothing,
     )
 
     try

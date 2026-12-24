@@ -175,7 +175,7 @@ function nirs_glm(
     # one row per channel and condition: (beta, se, t, df, p)
     rows =
         Vector{Vector{Tuple{Float64, Float64, Float64, Int64, Float64}}}(undef, length(ch))
-    Threads.@threads :static for ch_idx in eachindex(ch)
+    Threads.@threads for ch_idx in eachindex(ch)
         y = obj.data[ch[ch_idx], :, 1]
         b = B_ols[:, ch_idx]
         res = y .- X * b

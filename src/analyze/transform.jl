@@ -126,7 +126,7 @@ function ftransform(
 
     # calculate over channel and epochs (skipping the one already done)
     idxs = CartesianIndices((ch_n, ep_n))[2:end]
-    @inbounds Threads.@threads :static for idx in idxs
+    @inbounds Threads.@threads for idx in idxs
         ch_idx, ep_idx = idx[1], idx[2]
         ftransform_data = _ftransform(@view(s[ch_idx, :, ep_idx]))
         c[ch_idx, :, ep_idx] = ftransform_data.c
@@ -227,7 +227,7 @@ function htransform(
     ph = similar(s, Float64)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         htransform_data = htransform(
             @view(s[ch_idx, :, ep_idx]),
@@ -386,7 +386,7 @@ function _hanalytic(s::AbstractArray)::Array{ComplexF64, 3}
     ha = zeros(ComplexF64, ch_n, ep_len, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         ha[ch_idx, :, ep_idx] = DSP.hilbert(@view(s[ch_idx, :, ep_idx]))
     end

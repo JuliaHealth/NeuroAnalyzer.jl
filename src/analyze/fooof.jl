@@ -626,7 +626,7 @@ function _fooof(
 
     # calculate over channels and epochs
     idxs = vec(CartesianIndices((ch_n, ep_n)))
-    Threads.@threads :static for idx in idxs
+    Threads.@threads for idx in idxs
         ch_idx, ep_idx = idx[1], idx[2]
         # invalid spectra (e.g. flat / zero-power channels) are not fitted, results are NaN
         fooof_data = _fit(psd_data.p[ch_idx, f_idx, ep_idx])

@@ -262,7 +262,7 @@ function _psd_rel(
 
     # calculate over channels and epochs (skipping the one already done)
     idxs = vec(CartesianIndices((ch_n, ep_n)))[2:end]
-    @inbounds Threads.@threads :static for idx in idxs
+    @inbounds Threads.@threads for idx in idxs
         ch_idx, ep_idx = idx[1], idx[2]
         p[ch_idx, :, ep_idx] = psd_rel_1(@view(s[ch_idx, :, ep_idx])).p
     end

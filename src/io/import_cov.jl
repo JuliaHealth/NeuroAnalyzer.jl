@@ -4,6 +4,16 @@ export export_cov
 # NeuroAnalyzer units of the channel types: factor from SI (V, T, T/m) and unit
 const _NA_UNIT = Dict("eeg" => (1e6, "μV"), "mag" => (1e15, "fT"), "grad" => (1e13, "fT/cm"))
 
+# factor and unit of a channel: gradiometers measuring the field difference in T (axial: CTF,
+# Magnes, KIT; unit of the channel in ch_info) are in fT
+function _na_unit(type::String, ch = nothing)::Tuple{Float64, String}
+    !isnothing(ch) && type == "grad" && ch.unit == 112 && return _NA_UNIT["mag"]
+    return get(_NA_UNIT, type, (1.0, ""))
+end
+# factor from SI of a channel in the NeuroAnalyzer unit u (of its type if there is no unit)
+_na_factor(u::String, type::String)::Float64 =
+    get(Dict("μV" => 1e6, "fT" => 1e15, "fT/cm" => 1e13), u, get(_NA_UNIT, type, (1.0, ""))[1])
+
 # channel type from a Neuromag/MNE-Python channel name (MEG xxx1: magnetometer, xxx2/xxx3:
 # gradiometer; EEG xxx: EEG)
 function _type_from_name(l::String)::String
@@ -60,17 +70,20 @@ function import_cov(file_name::String; info::Union{Nothing, String} = nothing)::
     end
 
     # channel types and units
+    d_ch = Dict{String, Any}()
     types = if isnothing(info)
         _type_from_name.(names)
     else
         fs, _, _ = load_fiff(info; read_data = false)
         mi = fs[:meas_info]
+        d_ch = Dict{String, Any}(String(l) => ch for (l, ch) in zip(mi[:ch_names], mi[:ch_info]))
         d = Dict(String(l) => _fwd_channel_type(ch, String(l)) for (l, ch) in zip(mi[:ch_names], mi[:ch_info]))
         [get(d, l, _type_from_name(l)) for l in names]
     end
-    s = [get(_NA_UNIT, t, (1.0, ""))[1] for t in types]
+    na = [_na_unit(t, get(d_ch, l, nothing)) for (l, t) in zip(names, types)]
+    s = first.(na)
     c = c .* s .* s'
-    units = [get(_NA_UNIT, t, (1.0, ""))[2] for t in types]
+    units = last.(na)
 
     nf = g("mne_cov_nfree")
     meth = g("mne_cov_method")
@@ -111,7 +124,7 @@ function export_cov(file_name::String, nc::NeuroAnalyzer.NOISECOV; overwrite::Bo
     !overwrite && isfile(file_name) &&
         throw(ArgumentError("File $file_name cannot be saved, to overwrite use overwrite=true."))
     n = length(nc.labels)
-    s = [1 / get(_NA_UNIT, t, (1.0, ""))[1] for t in nc.channel_type]
+    s = [1 / _na_factor(u, t) for (u, t) in zip(nc.units, nc.channel_type)]
     c = nc.cov .* s .* s'
     v = Float64[c[i, j] for i in 1:n for j in 1:i]
     tag(x) = _find_fiff_tag(x)

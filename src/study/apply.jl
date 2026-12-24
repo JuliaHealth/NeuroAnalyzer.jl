@@ -3,7 +3,7 @@ export study_apply!
 """
     study_apply!(study, f; <keyword arguments>)
 
-Process the study recordings: each file is loaded, processed by `f` and saved to `out_dir`; the design table then points to the new files. The recordings are processed one at a time (the processing functions use all threads), so memory use does not grow with the number of recordings. The processing is recorded in the history of each object (see `export_history()`) and of the study.
+Process the study recordings: each file is loaded, processed by `f` and saved to `out_dir`; the design table then points to the new files. By default the recordings are processed one at a time (the processing functions use all threads), so memory use does not grow with the number of recordings; `ntasks` recordings may be processed in parallel. The processing is recorded in the history of each object (see `export_history()`) and of the study.
 
 `f` takes a NEURO object and either modifies it in-place or returns a new NEURO object, e.g. `obj -> (filter!(obj; ...); reference_avg!(obj))` or `obj -> epoch(obj; marker_value = "stim", ep_offset = 0.2, ep_len = 1.0)`.
 
@@ -16,12 +16,15 @@ An error in one recording does not stop the others: its file is not changed and 
 - `out_dir::String`: output folder (relative to the study folder or absolute); files keep their names (and subfolders, if they are in the study folder)
 - `overwrite::Bool=false`: if `true`, overwrite existing output files
 - `all::Bool=false`: if `true`, process also the recordings excluded from the analyses
+- `ntasks::Int64=1`: number of recordings processed in parallel (Julia must be started with several threads); all of them are kept in the memory
 
 # Returns
 
 - `DataFrame`: one row per processed recording: `subject`, `session`, `file` (output), `ok` and `error`
 
 # Notes
+
+Parallel processing (`ntasks > 1`) is faster if `f` has steps that use one thread (e.g. ICA); there is little to gain for steps that already use all threads (e.g. filtering of many channels). `f` must be safe to call from several threads: it must not modify variables shared by the recordings or make plots. The messages and progress bars of the processing functions are not shown. Random numbers of the default generator differ from those with `ntasks = 1`, but do not depend on the number of tasks above 1.
 
 The cached measures (`study.measures`) of the previous files are kept, but they are out of date: `study_measure!()` recomputes them.
 """
@@ -31,11 +34,13 @@ function study_apply!(
     out_dir::String,
     overwrite::Bool = false,
     all::Bool = false,
+    ntasks::Int64 = 1,
 )::DataFrame
+    ntasks >= 1 || throw(ArgumentError("ntasks must be ≥ 1."))
     fname = startswith(string(nameof(f)), "#") ? "<anonymous function>" : string(nameof(f))
     return _study_apply!(
         study, (obj, _) -> f(obj);
-        out_dir = out_dir, overwrite = overwrite, all = all,
+        out_dir = out_dir, overwrite = overwrite, all = all, ntasks = ntasks,
         history = "study_apply!(study, $fname; out_dir = $(repr(out_dir)), all = $all)",
     ).table
 end
@@ -83,7 +88,8 @@ function _study_check_out(dst::Vector{String}, overwrite::Bool)::Nothing
 end
 
 # process the recordings: `f(obj, row)` (row: row of the design) modifies the object in-place
-# or returns a new one, which is saved to `out_dir`; the design then points to the new files
+# or returns a new one, which is saved to `out_dir`; the design then points to the new files;
+# with ntasks > 1, `f` is called from several threads
 function _study_apply!(
     study::NeuroAnalyzer.STUDY,
     f::Function;
@@ -91,12 +97,14 @@ function _study_apply!(
     overwrite::Bool,
     all::Bool,
     history::String,
+    ntasks::Int64 = 1,
 )::@NamedTuple{table::DataFrame, rows::Vector{Int64}}
     rows = _study_rows(study, all)
     src, dst = _study_out_paths(study, rows, out_dir)
     _study_check_out(dst, overwrite)
 
-    ok = falses(length(rows))
+    # not a BitVector: neighboring elements may be written from several threads
+    ok = fill(false, length(rows))
     err = fill("", length(rows))
     function _one(k::Int64)
         try
@@ -112,11 +120,31 @@ function _study_apply!(
         return nothing
     end
     p = Progress(length(rows); dt = 1, barlen = 20, color = :white, enabled = progress_bar)
-    # one recording at a time: the processing functions are multi-threaded
-    # (`@threads :static` cannot be nested in a threaded loop)
-    for k in eachindex(rows)
-        _one(k)
-        next!(p)
+    if ntasks == 1
+        # one recording at a time: the processing functions are multi-threaded and the memory
+        # use does not grow with the number of recordings
+        for k in eachindex(rows)
+            _one(k)
+            next!(p)
+        end
+    else
+        # messages and progress bars of several recordings would be mixed up; the settings are
+        # changed here once, not by the tasks
+        pb = NeuroAnalyzer.progress_bar
+        sem = Base.Semaphore(ntasks)
+        try
+            NeuroAnalyzer.progress_bar = false
+            _silent() do
+                @sync for k in eachindex(rows)
+                    Threads.@spawn Base.acquire(sem) do
+                        _one(k)
+                        next!(p)
+                    end
+                end
+            end
+        finally
+            NeuroAnalyzer.progress_bar = pb
+        end
     end
     finish!(p)
 

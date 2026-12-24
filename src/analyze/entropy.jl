@@ -141,7 +141,7 @@ function _entropy(
     dent = zeros(ch_n, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         entropy_data = _entropy(@view(s[ch_idx, :, ep_idx]))
         ent[ch_idx, ep_idx] = entropy_data.ent
@@ -304,7 +304,7 @@ function _negentropy(
     )
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         ne[ch_idx, ep_idx] = _negentropy(
             @view(s[ch_idx, :, ep_idx]),

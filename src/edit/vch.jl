@@ -65,8 +65,8 @@ function vch(obj::NeuroAnalyzer.NEURO; f::String)::Array{Float64, 3}
 
     # ── step 5: parallel loop - no eval, no parsing, no string alloc per epoch ───
     # @view avoids copying channel slices; ntuple builds the argument list
-    Threads.@threads :static for ep_idx = 2:ep_n
-        args = ntuple(k -> @view(obj.data[active_idx[k], :, ep_idx]), length(active_idx))
+    Threads.@threads for ep_idx = 2:ep_n
+        local args = ntuple(k -> @view(obj.data[active_idx[k], :, ep_idx]), length(active_idx))
         @inbounds vc[1, :, ep_idx] = Base.invokelatest(f_func, args...)
     end
 

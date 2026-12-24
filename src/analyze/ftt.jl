@@ -3,7 +3,7 @@ export ftt_analyze
 """
     ftt_analyze(t)
 
-Analyze the results of the Finger Tapping Test (FTT), as returned by `ftt()` or `iftt()`: summarize the inter-tap intervals.
+Analyze the results of the Finger Tapping Test (FTT), as returned by `ftt()`: summarize the inter-tap intervals.
 
 # Arguments
 

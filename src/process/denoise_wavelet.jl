@@ -108,7 +108,7 @@ function _denoise_cwd(
     _log_off()
     try
         # calculate over channel and epochs
-        @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+        @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = idx[1], idx[2]
             s_new[ch_idx, :, ep_idx] = _denoise_cwd(
                 @view(s[ch_idx, :, ep_idx]); fs = fs, wt = wt, nf = nf, w = w,
@@ -216,7 +216,7 @@ Perform threshold denoising using discrete wavelet decomposition (DWD).
 - `s::AbstractVector`: signal vector
 - `wt<:DiscreteWavelet=wavelet(WT.haar)`: discrete wavelet, see Wavelets.jl documentation for the list of available wavelets
 - `l::Int64=0`: decomposition level; `0` uses the maximum available level (`maxtransformlevels(s)`); must be ≤ `maxtransformlevels(s)`
-- `dnt<:DNF=RelErrorShrink(SoftTH())`: denoise type, see WaveletsExt.jl documentation for detailed description of available denoising functions
+- `dnt<:DNFT=VisuShrink(SoftTH(), 1.0)`: threshold type and threshold in units of the noise level (estimated from the finest detail coefficients), see Wavelets.jl documentation for the list of available threshold types; default: soft threshold of 1 × the noise level (the universal threshold of a signal of `n` samples is `VisuShrink(n)`)
 - `smooth::Symbol=:regular`: smoothing method (dyadic signal lengths only; other lengths are denoised with the default method):
     - `:regular`: threshold all coefficients
     - `:undersmooth`: do not threshold the lowest-frequency subspace
@@ -229,7 +229,7 @@ function _denoise_dwd(
     s::AbstractVector;
     wt::T1 = wavelet(WT.haar),
     l::Int64 = 0,
-    dnt::T2 = RelErrorShrink(SoftTH()),
+    dnt::T2 = VisuShrink(SoftTH(), 1.0),
     smooth::Symbol = :regular,
 )::Vector{Float64} where {T1 <: DiscreteWavelet, T2 <: DNFT}
     # validate
@@ -239,13 +239,17 @@ function _denoise_dwd(
         throw(ArgumentError("l must be ≤ $(maxtransformlevels(s))."))
     l == 0 && (l = maxtransformlevels(s))
 
-    if isdyadic(length(s))
-        s_new = Wavelets.denoise(s, :sig, wt; L = l, dnt = dnt, smooth = smooth)
-    else
-        s_new = Wavelets.denoise(s, wt; L = l, dnt = dnt)
+    if smooth === :undersmooth && isdyadic(length(s))
+        # the first length(s) / 2^l coefficients are the lowest-frequency subspace
+        dc = dwt(s, wt, l)
+        n = length(s) >> l
+        @views Wavelets.threshold!(
+            dc[(n + 1):end], dnt.th, Wavelets.noisest(s, wt) * dnt.t,
+        )
+        return idwt(dc, wt, l)
     end
 
-    return s_new
+    return Wavelets.denoise(s, wt; L = l, dnt = dnt)
 end
 
 """
@@ -258,7 +262,7 @@ Perform threshold denoising using discrete wavelet decomposition (DWD) for a 3-D
 - `s::AbstractArray`: signal array, shape (channels, samples, epochs)
 - `wt<:DiscreteWavelet`: discrete wavelet, e.g. `wt = wavelet(WT.haar)`; see Wavelets.jl documentation for the list of available wavelets
 - `l::Int64=0`: decomposition level; `0` uses the maximum available level (`maxtransformlevels(s)`); must be ≤ `maxtransformlevels(s)`
-- `dnt<:DNF=RelErrorShrink(SoftTH())`: denoise type, see WaveletsExt.jl documentation for detailed description of available denoising functions
+- `dnt<:DNFT=VisuShrink(SoftTH(), 1.0)`: threshold type and threshold in units of the noise level (estimated from the finest detail coefficients), see Wavelets.jl documentation for the list of available threshold types; default: soft threshold of 1 × the noise level (the universal threshold of a signal of `n` samples is `VisuShrink(n)`)
 - `smooth::Symbol=:regular`: smoothing method:
     - `:regular`: threshold all coefficients
     - `:undersmooth`: do not threshold the lowest-frequency subspace
@@ -271,7 +275,7 @@ function _denoise_dwd(
     s::AbstractArray;
     wt::T1 = wavelet(WT.haar),
     l::Int64 = 0,
-    dnt::T2 = RelErrorShrink(SoftTH()),
+    dnt::T2 = VisuShrink(SoftTH(), 1.0),
     smooth::Symbol = :regular,
 )::Array{Float64, 3} where {T1 <: DiscreteWavelet, T2 <: DNFT}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
@@ -286,7 +290,7 @@ function _denoise_dwd(
     s_new = similar(s, Float64)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         s_new[ch_idx, :, ep_idx] = _denoise_dwd(
             @view(s[ch_idx, :, ep_idx]),
@@ -311,7 +315,7 @@ Perform denoising using discrete wavelet decomposition (DWD) on selected channel
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `wt<:DiscreteWavelet`: discrete wavelet, e.g. `wt = wavelet(WT.haar)`; see Wavelets.jl documentation for the list of available wavelets
 - `l::Int64=0`: decomposition level; `0` uses the maximum available level (`maxtransformlevels(s)`); must be ≤ `maxtransformlevels(s)`
-- `dnt<:DNF=RelErrorShrink(SoftTH())`: denoise type, see WaveletsExt.jl documentation for detailed description of available denoising functions
+- `dnt<:DNFT=VisuShrink(SoftTH(), 1.0)`: threshold type and threshold in units of the noise level (estimated from the finest detail coefficients), see Wavelets.jl documentation for the list of available threshold types; default: soft threshold of 1 × the noise level (the universal threshold of a signal of `n` samples is `VisuShrink(n)`)
 - `smooth::Symbol=:regular`: smoothing method:
     - `:regular`: threshold all coefficients
     - `:undersmooth`: do not threshold the lowest-frequency subspace
@@ -325,7 +329,7 @@ function denoise_dwd(
     ch::Union{String, Vector{String}, Regex},
     wt::T1 = wavelet(WT.haar),
     l::Int64 = 0,
-    dnt::T2 = RelErrorShrink(SoftTH()),
+    dnt::T2 = VisuShrink(SoftTH(), 1.0),
     smooth::Symbol = :regular,
 )::NeuroAnalyzer.NEURO where {T1 <: DiscreteWavelet, T2 <: DNFT}
     obj_new = deepcopy(obj)
@@ -345,7 +349,7 @@ Perform denoising using discrete wavelet decomposition (DWD) in-place on selecte
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `wt<:DiscreteWavelet`: discrete wavelet, e.g. `wt = wavelet(WT.haar)`; see Wavelets.jl documentation for the list of available wavelets
 - `l::Int64=0`: number of levels, default maximum number of levels available or total transformation
-- `dnt<:DNF=RelErrorShrink(SoftTH())`: denoise type, see WaveletsExt.jl documentation for detailed description of available denoising functions
+- `dnt<:DNFT=VisuShrink(SoftTH(), 1.0)`: threshold type and threshold in units of the noise level (estimated from the finest detail coefficients), see Wavelets.jl documentation for the list of available threshold types; default: soft threshold of 1 × the noise level (the universal threshold of a signal of `n` samples is `VisuShrink(n)`)
 - `smooth::Symbol=:regular`: the smoothing method:
     - `:regular`: smoothing thresholds all given coefficients
     - `:undersmooth`: smoothing does not threshold the lowest frequency subspace node of the wavelet transform
@@ -359,7 +363,7 @@ function denoise_dwd!(
     ch::Union{String, Vector{String}, Regex},
     wt::T1 = wavelet(WT.haar),
     l::Int64 = 0,
-    dnt::T2 = RelErrorShrink(SoftTH()),
+    dnt::T2 = VisuShrink(SoftTH(), 1.0),
     smooth::Symbol = :regular,
 )::Nothing where {T1 <: DiscreteWavelet, T2 <: DNFT}
     if l == 0

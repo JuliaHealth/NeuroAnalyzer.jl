@@ -48,7 +48,7 @@ function _sym_idx(s::AbstractArray)::Matrix{Float64}
     # pre-allocate output
     sym = zeros(ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         sym[ch_idx, ep_idx] = _sym_idx(@view(s[ch_idx, :, ep_idx]))
     end

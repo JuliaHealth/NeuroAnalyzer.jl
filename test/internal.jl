@@ -398,6 +398,8 @@ t, et = NeuroAnalyzer._get_t(e10)
 
 @test NeuroAnalyzer._midxy(1, 1, 4, 4) == (2.5, 2.5)
 
+@test NeuroAnalyzer._split(DataFrame(:a=>1:10); rng = NeuroAnalyzer.Random.Xoshiro(1)) ==
+      NeuroAnalyzer._split(DataFrame(:a=>1:10); rng = NeuroAnalyzer.Random.Xoshiro(1))
 @test length(NeuroAnalyzer._split(1:55, wlen = 32, wstep = 8)) == 4
 @test length(NeuroAnalyzer._fsplit(1:55, wlen = 32, wstep = 8)) == 3
 

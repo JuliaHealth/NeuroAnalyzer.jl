@@ -117,7 +117,7 @@ function inverse_operator(
     end
 
     # whitened lead field (NeuroAnalyzer units of the data), source covariance, SVD
-    scale = [_FWD_TO_NA[t] for t in types]
+    scale = _fwd_to_na(fwd)[rows]
     nc_ch = nc
     wt = whitener(nc_ch; ch = ch, proj = proj, avg_ref = true, rank = rank)
     Gw = wt.W * (Gs .* scale)
@@ -222,7 +222,7 @@ Orientations of free and loose inverse operators (`pick_ori`):
 # Arguments
 
 - `inv::NeuroAnalyzer.INVERSE`
-- `obj::NeuroAnalyzer.NEURO`: data with all channels of the inverse operator (`inv.labels`), in μV (EEG), fT (magnetometers), fT/cm (gradiometers)
+- `obj::NeuroAnalyzer.NEURO`: data with all channels of the inverse operator (`inv.labels`), in μV (EEG), fT (magnetometers, axial gradiometers), fT/cm (planar gradiometers)
 - `method::Symbol=:dspm`: `:mne`, `:dspm`, `:sloreta` or `:eloreta`
 - `λ::Real=1/9`: regularization (`1 / SNR²`)
 - `pick_ori::Union{Nothing, Symbol}=nothing`: `nothing`, `:normal` or `:vector`

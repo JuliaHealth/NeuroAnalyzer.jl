@@ -40,6 +40,41 @@ _fiff_name_list(s)::Vector{String} =
     (isnothing(s) || isempty(s)) ? String[] :
     [replace(String(v), "{COLON}" => ":") for v in split(s, ':')]
 
+# software gradient compensation matrices of a FIFF measurement (CTF): order (1-3; other
+# compensations: the kind stored in the file), rows: channels, cols: reference sensors (indices
+# of mi[:ch_info], nothing: not in the file), data: weights of the reference signals (T)
+function _fiff_ctf_comps(fo::Vector{Any}, mi::Dict{Symbol, Any})
+    # kinds of CTF: "G1BR", "G2BR", "G3BR"
+    ctf_kind = Dict(0x47314252 => 1, 0x47324252 => 2, 0x47334252 => 3)
+    chs = mi[:ch_info]
+    function ch_idx(n)
+        i = findfirst(==(n), mi[:ch_names])
+        return isnothing(i) ? findfirst(ch -> ch.ch_name == n, chs) : i
+    end
+    cal(i) = isnothing(i) ? 1.0 : Float64(chs[i].range) * Float64(chs[i].cal)
+    comps = @NamedTuple{order::Int64, rows::Vector{Union{Nothing, Int64}}, cols::Vector{Union{Nothing, Int64}}, data::Matrix{Float64}}[]
+    insts = _fiff_instances(fo, "mne_ctf_comp_data")
+    # the weights are in a named matrix block inside each block of compensation data
+    mats = unique(Int64[x[5] for x in fo if x[3] == "mne_named_matrix" && x[2] == "mne_ctf_comp_data"])
+    length(insts) == length(mats) || throw(ArgumentError("Corrupted gradient compensation data."))
+    for (i, j) in zip(insts, mats)
+        kind = _fiff_get(fo, "mne_ctf_comp_kind"; block = "mne_ctf_comp_data", inst = i)
+        isnothing(kind) && throw(ArgumentError("Gradient compensation data without the order."))
+        kind = Int64(first(kind))
+        m(t) = _fiff_get(fo, t; block = "mne_named_matrix", inst = j)
+        rows = Union{Nothing, Int64}[ch_idx(n) for n in _fiff_name_list(m("mne_row_names"))]
+        cols = Union{Nothing, Int64}[ch_idx(n) for n in _fiff_name_list(m("mne_col_names"))]
+        data = Matrix{Float64}(m("mne_ctf_comp_data"))
+        size(data) == (length(rows), length(cols)) ||
+            throw(ArgumentError("Gradient compensation matrix does not match its channels."))
+        # weights of the raw (not calibrated) signals → weights of the signals in T
+        calibrated = _fiff_get(fo, "mne_ctf_comp_calibrated"; block = "mne_ctf_comp_data", inst = i)
+        (isnothing(calibrated) || first(calibrated) == 0) && (data = cal.(rows) .* data ./ cal.(cols)')
+        push!(comps, (order = get(ctf_kind, kind, kind), rows = rows, cols = cols, data = data))
+    end
+    return comps
+end
+
 _fiff_vec(x) = isnothing(x) ? Any[] : (x isa AbstractVector ? x : [x])
 
 _fiff_nan2nothing(x) = (x isa Real && isnan(x)) ? nothing : x

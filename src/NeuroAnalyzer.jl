@@ -62,8 +62,6 @@ const _NA_REQUIRED_PACKAGES = [
     "GeometryBasics",
     "Git",
     "GLMakie",
-    "GR",
-    "Gtk4",
     "Hurst",
     "ImageBinarization",
     "ImageCore",
@@ -81,31 +79,25 @@ const _NA_REQUIRED_PACKAGES = [
     "Logging",
     "MAT",
     "MeshIO",
-    "MLJ",
     "NaturalNeighbours",
     "NPZ",
     "Optim",
-    "PiGPIO",
     "Pkg",
-    "Plots",
     "Polynomials",
     "Preferences",
     "PrettyTables",
     "ProgressMeter",
     "Random",
-    "REPL",
     "SavitzkyGolay",
     "ScatteredInterpolation",
     "StatsFuns",
     "StatsKit",
     "StatsModels",
-    "StatsPlots",
     "TimeZones",
     "TOML",
     "Trapz",
     "WAV",
     "Wavelets",
-    "WaveletsExt",
     "XDF",
 ]
 for pkg in _NA_REQUIRED_PACKAGES
@@ -140,9 +132,8 @@ using NearestNeighbors: NearestNeighbors
 # functions of Base and of dependencies that NeuroAnalyzer extends with methods
 # (for NEURO objects, etc.) instead of defining functions of the same name, so
 # that they do not clash when used together; the non-Base ones are re-exported
-# (names exported by two packages extend one of them: plot → Makie, not Plots;
-# entropy → StatsBase, not ImageQualityIndexes; transform → DataFrames, not MultivariateStats;
-# trim! → StatsBase, not GridLayoutBase)
+# (names exported by two packages extend one of them: transform → DataFrames, not
+# MultivariateStats; trim! → StatsBase, not GridLayoutBase)
 import Base: chop, cis, filter, filter!, summary
 import DataFrames: describe, transform
 import DSP: coherence, resample, rms, spectrogram
@@ -235,6 +226,8 @@ include("na/plugins.jl")
 include("deps/PhaseSlopeIndex.jl/PhaseSlopeIndex.jl")
 include("deps/FIRLSFilterDesign.jl/FIRLSFilterDesign.jl")
 include("deps/Simpson.jl/Simpson.jl")
+include("deps/RandomForest.jl/RandomForest.jl")
+include("deps/WaveletPackets.jl/WaveletPackets.jl")
 
 # internal
 include("internal/channels.jl")

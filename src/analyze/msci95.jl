@@ -15,6 +15,7 @@ Two methods:
 - `s::AbstractVector`: signal vector
 - `n::Int64=3`: bootstrap resampling factor (total resamples = `n * length(s)`)
 - `method::Symbol=:normal`: `:normal` (analytical) or `:boot` (bootstrap)
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
@@ -29,6 +30,7 @@ function _msci95(
     s::AbstractVector;
     n::Int64 = 3,
     method::Symbol = :normal,
+    rng::AbstractRNG = Random.default_rng(),
 )::@NamedTuple{
     sm::Float64,
     se::Float64,
@@ -48,10 +50,12 @@ function _msci95(
     else
         n_boot = length(s) * n
         s_tmp1 = zeros(n_boot)
+        # one seed per resample: the result does not depend on the number of threads
+        seeds = rand(rng, UInt64, n_boot)
 
-        @inbounds Threads.@threads :static for idx1 = 1:n_boot
+        @inbounds Threads.@threads for idx1 = 1:n_boot
             s_tmp2 = zeros(length(s))
-            sample_idx = rand(1:length(s), length(s))
+            sample_idx = rand(Random.Xoshiro(seeds[idx1]), 1:length(s), length(s))
             @inbounds for idx2 in eachindex(s)
                 s_tmp2[idx2] = s[sample_idx[idx2]]
             end
@@ -83,6 +87,7 @@ Two methods:
 - `s::AbstractMatrix`: signal matrix (channels/trials, samples)
 - `n::Int64=3`: bootstrap resampling factor
 - `method::Symbol=:normal`: `:normal` (analytical) or `:boot` (bootstrap)
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
@@ -97,6 +102,7 @@ function _msci95(
     s::AbstractMatrix;
     n::Int64 = 3,
     method::Symbol = :normal,
+    rng::AbstractRNG = Random.default_rng(),
 )::@NamedTuple{
     sm::Vector{Float64},
     se::Vector{Float64},
@@ -116,10 +122,12 @@ function _msci95(
     elseif method === :boot
         n_boot = size(s, 1) * n
         s_tmp1 = zeros(n_boot, size(s, 2))
+        # one seed per resample: the result does not depend on the number of threads
+        seeds = rand(rng, UInt64, n_boot)
 
-        @inbounds Threads.@threads :static for idx1 = 1:n_boot
+        @inbounds Threads.@threads for idx1 = 1:n_boot
             s_tmp2 = zeros(size(s))
-            sample_idx = rand(axes(s, 1), size(s, 1))
+            sample_idx = rand(Random.Xoshiro(seeds[idx1]), axes(s, 1), size(s, 1))
             @inbounds for idx2 in axes(s, 1)
                 s_tmp2[idx2, :] = s[sample_idx[idx2], :]
             end
@@ -146,6 +154,7 @@ Calculate mean, standard error and 95% CI for a 3-D signal array.
 - `s::AbstractArray`: signal array, shape (channels, samples, epochs)
 - `n::Int64=3`: bootstrap resampling factor
 - `method::Symbol=:normal`: `:normal` (analytical) or `:boot` (bootstrap)
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
@@ -160,6 +169,7 @@ function _msci95(
     s::AbstractArray;
     n::Int64 = 3,
     method::Symbol = :normal,
+    rng::AbstractRNG = Random.default_rng(),
 )::@NamedTuple{
     sm::Matrix{Float64},
     se::Matrix{Float64},
@@ -182,7 +192,7 @@ function _msci95(
 
     # calculate over epochs
     for ep_idx = 1:ep_n
-        msci_data = _msci95(@view(s[:, :, ep_idx]); n = n, method = method)
+        msci_data = _msci95(@view(s[:, :, ep_idx]); n = n, method = method, rng = rng)
         sm[ep_idx, :] = msci_data.sm
         se[ep_idx, :] = msci_data.se
         ll[ep_idx, :] = msci_data.ll
@@ -276,7 +286,7 @@ function _msci95(
     ul = zeros(ch_n, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         result = _msci95(
             @view(s1[ch_idx, :, ep_idx]),
@@ -303,6 +313,7 @@ Calculate mean, standard error and 95% CI for a NEURO object.
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `n::Int64=3`: bootstrap resampling factor
 - `method::Symbol=:normal`: `:normal` (analytical) or `:boot` (bootstrap)
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
@@ -318,6 +329,7 @@ function msci95(
     ch::Union{String, Vector{String}, Regex},
     n::Int64 = 3,
     method::Symbol = :normal,
+    rng::AbstractRNG = Random.default_rng(),
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::@NamedTuple{
     sm::Matrix{Float64},
@@ -329,7 +341,12 @@ function msci95(
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return NeuroAnalyzer._msci95(@view(obj.data[ch, :, :]); n = n, method = method)
+    return NeuroAnalyzer._msci95(
+        @view(obj.data[ch, :, :]);
+        n = n,
+        method = method,
+        rng = rng,
+    )
 end
 
 """

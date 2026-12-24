@@ -177,7 +177,7 @@ function wpli(
     s1ph = zeros(ch_n, epoch_len(obj1), ep_n)
     s2ph = zeros(ch_n, epoch_len(obj1), ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         wpli_data = _wpli(
             @view(obj1.data[ch1[ch_idx], :, ep1[ep_idx]]),
@@ -246,7 +246,7 @@ function wpli(
     if across_epochs
         ep_n >= 2 || throw(ArgumentError("across_epochs requires at least 2 epochs."))
         pv = zeros(ch_n, ch_n, 1)
-        @inbounds Threads.@threads :static for ch_idx1 = 1:ch_n
+        @inbounds Threads.@threads for ch_idx1 = 1:ch_n
             for ch_idx2 = 1:(ch_idx1 - 1)
                 pv[ch_idx1, ch_idx2, 1] = _wpli(
                     @view(obj.data[ch[ch_idx1], :, :]),
@@ -261,7 +261,7 @@ function wpli(
     # pre-allocate output
     pv = zeros(ch_n, ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
             pv[ch_idx1, ch_idx2, ep_idx] = _wpli(

@@ -71,7 +71,7 @@ function _phs(
     ph = zeros(ch_n, length(f))
     ph[1, :] = phs_data.ph
 
-    Threads.@threads :static for ch_idx = 2:ch_n
+    Threads.@threads for ch_idx = 2:ch_n
         ph[ch_idx, :] = _phs(@view(s[ch_idx, :]); fs = fs).ph
     end
 
@@ -116,7 +116,7 @@ function _phs(
 
     # calculate over channels and epochs (skipping the one already done)
     idxs = vec(CartesianIndices((ch_n, ep_n)))[2:end]
-    Threads.@threads :static for idx in idxs
+    Threads.@threads for idx in idxs
         ch_idx, ep_idx = idx[1], idx[2]
         ph[ch_idx, :, ep_idx] = _phs(@view(s[ch_idx, :, ep_idx]); fs = fs).ph
     end

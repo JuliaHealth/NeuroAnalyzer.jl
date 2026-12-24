@@ -55,51 +55,6 @@ function _recorder_window_run(
 end
 
 """
-    _check_rpi()
-
-Check whether a Raspberry Pi GPIO daemon (`pigpiod`) is available.
-
-# Returns
-
-- `Pi` object if `pigpiod` is found on PATH
-- `false` otherwise
-"""
-function _check_rpi()::Union{Pi, Bool}
-    Sys.which("pigpiod") === nothing && return false
-    return Pi()
-end
-
-"""
-    _kbd_listener(c)
-
-Run a blocking keyboard listener that puts each keypress into channel `c`.
-
-Must be launched as a separate `Task`. Stops when `c` is closed (after the next keypress). Based on:
-
-https://discourse.julialang.org/t/how-to-detect-key-down-events/95011/2
-
-# Arguments
-
-- `c::Channel`: target channel for `Char` keypresses
-- `timestamp::Bool=false`: if `true`, put `(keypress, time())` tuples, timed when the key is read
-"""
-function _kbd_listener(c::Channel; timestamp::Bool = false)::Nothing
-    t = REPL.TerminalMenus.terminal
-    while isopen(c)
-        REPL.Terminals.raw!(t, true) || error("Unable to switch to raw mode.")
-        keypress = try
-            Char(REPL.TerminalMenus.readkey(t.in_stream))
-        finally
-            REPL.Terminals.raw!(t, false)
-        end
-        tk = time()
-        isopen(c) || break
-        put!(c, timestamp ? (keypress, tk) : keypress)
-    end
-    return nothing
-end
-
-"""
     _check_dialout()
 
 On Unix systems, verify that the current user belongs to the `dialout` group.

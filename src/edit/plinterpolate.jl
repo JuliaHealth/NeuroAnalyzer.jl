@@ -150,8 +150,7 @@ function plinterpolate_channel!(
     )
 
     # value at the location of ch, interpolated from the reference channels at each sample
-    @inbounds Threads.@threads :static for idx in
-                                           CartesianIndices((length(t_rng), length(ep)))
+    @inbounds Threads.@threads for idx in CartesianIndices((length(t_rng), length(ep)))
         t_idx, ep_idx = t_rng[idx[1]], idx[2]
         itp = _interpolator(
             imethod,

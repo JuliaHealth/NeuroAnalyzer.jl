@@ -106,13 +106,13 @@ function _snr(
     sn = zeros(ch_n, length(f))
 
     # create spectrum for each channel
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         amp[ch_idx, :, ep_idx] = NeuroAnalyzer.ftransform(@view(s[ch_idx, :, ep_idx])).a
     end
 
     # calculate SNR for each channel spectrum
-    @inbounds Threads.@threads :static for idx in CartesianIndices((length(f), ch_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((length(f), ch_n))
         f_idx, ch_idx = idx[1], idx[2]
         if type === :mean
             sn[ch_idx, f_idx] = _snr(@view(amp[ch_idx, f_idx, :]))

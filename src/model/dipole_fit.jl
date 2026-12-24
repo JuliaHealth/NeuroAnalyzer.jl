@@ -280,10 +280,6 @@ end
 # dipole fit with a BEM head model (MEG and/or EEG)
 # ------------------------------------------------------------------------------
 
-# lead field in the units of NeuroAnalyzer signals: μV (EEG), fT (magnetometers), fT/cm
-# (gradiometers) per A·m
-const _FWD_TO_NA = Dict("eeg" => 1e6, "mag" => 1e15, "grad" => 1e13)
-
 """
     dipole_fit(s, file_name, bem, head_mri; <keyword arguments>)
 
@@ -296,8 +292,8 @@ Fit a single equivalent current dipole to MEG and/or EEG data with a boundary el
 
 # Arguments
 
-- `s::AbstractMatrix{<:Real}`: channels × time points, in the units of NeuroAnalyzer (μV, fT, fT/cm)
-- `file_name::String`: FIFF measurement file of the data (sensors, `forward()`)
+- `s::AbstractMatrix{<:Real}`: channels × time points, in the units of NeuroAnalyzer (μV, fT, fT/cm; axial gradiometers, e.g. CTF: fT)
+- `file_name::String`: FIFF measurement file of the data (sensors, `forward()`; CTF: with the gradient compensation of the data)
 - `bem::NeuroAnalyzer.BEM`: BEM model with its solution (1 layer: MEG only; 3 layers: MEG and EEG)
 - `head_mri::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the head frame to the MRI (`coregister()`, `import_trans()`)
 - `ch::Vector{String}`: channels of the rows of `s` (MEG and EEG channels of the file)
@@ -420,7 +416,7 @@ function _dipole_fit_bem(
     nch >= 8 || throw(ArgumentError("Too few channels for a stable fit (≥ 8 needed)."))
 
     # units of the data, average reference of the EEG rows
-    scale = [_FWD_TO_NA[t] for t in model.types]
+    scale = [_FWD_TO_NA[u] for u in model.units]
     H = Matrix{Float64}(LinearAlgebra.I, nch, nch)
     ie = findall(==("eeg"), model.types)
     length(ie) > 1 && (H[ie, ie] .-= 1 / length(ie))

@@ -91,14 +91,17 @@ function _denoise_wien(
         # parallel (also for continuous, single-epoch data)
         m = _tmap(ep_idx -> vec(mean(@view(s[:, :, ep_idx]); dims = 1)), ep_n)
         S = _tmap(ep_idx -> pw(m[ep_idx]), ep_n)
-        Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+        Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = Tuple(idx)
             x = s[ch_idx, :, ep_idx]
             N = pw(x .- m[ep_idx])
             s_new[ch_idx, :, ep_idx] = flt(x, _wien_gain(S[ep_idx], N, ch_n))
         end
     else
-        Threads.@threads :static for ch_idx = 1:ch_n
+        Threads.@threads for ch_idx = 1:ch_n
+            # local: m and S are also assigned in the other branch, i.e. they would be
+            # shared by the threads
+            local m, S
             x = @view s[ch_idx, :, :]
             m = vec(mean(x; dims = 2))
             S = pw(m)

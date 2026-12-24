@@ -67,6 +67,7 @@ Randomly shuffles the combined pool of epochs `perm_n` times, splits each shuffl
 - `a2::Array{<:Real, 3}`: second array; must match `a1` in size.
 - `p::Float64=0.05`: two-tailed p-value threshold; must be in `(0, 1)`
 - `perm_n::Int64=1000`: number of permutations (must be > 0)
+- `rng::AbstractRNG=Random.default_rng()`: random number generator (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
@@ -80,6 +81,7 @@ function perm_cmp(
     a2::Array{<:Real, 3};
     p::Float64 = 0.05,
     perm_n::Int64 = 1000,
+    rng::AbstractRNG = Random.default_rng(),
 )::@NamedTuple{
     zmap::Matrix{Float64},
     bm::BitMatrix,
@@ -103,7 +105,7 @@ function perm_cmp(
     # build null distribution via random epoch label permutations
     perm_maps = zeros(size(a1, 1), size(a1, 2), perm_n)
     @inbounds for perm_idx = 1:perm_n
-        rand_idx = sample(1:ep_n, ep_n; replace = false)
+        rand_idx = sample(rng, 1:ep_n, ep_n; replace = false)
         rand_spec = @view(spec_all[:, :, rand_idx])
         # difference between the two random halves → one null sample
         perm_maps[:, :, perm_idx] = dropdims(

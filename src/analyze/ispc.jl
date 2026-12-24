@@ -105,7 +105,7 @@ function ispc(
     ispca = zeros(ch_n, ch_n, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:(ch_idx1 - 1)
             ispc_data = _ispc(
@@ -197,7 +197,7 @@ function ispc(
     s1ph = zeros(ch_n, epoch_len(obj1), ep_n)
     s2ph = zeros(ch_n, epoch_len(obj1), ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         ispc_data = _ispc(
             @view(obj1.data[ch1[ch_idx], :, ep1[ep_idx]]),

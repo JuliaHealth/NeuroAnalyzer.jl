@@ -200,10 +200,60 @@ fe0 = forward_eeg(el, src36, bem3, T_hm; mindist = 0)
 @test_throws ArgumentError forward_eeg(el, src36, NeuroAnalyzer.BEM(bem3.surfaces, bem3.conductivity), T_hm)
 @test_throws ArgumentError forward_eeg(el[:, [:label, :x]], src36, bem3, T_hm)
 
+# CTF recording with third-order gradient compensation (271 axial gradiometers, reference sensors);
+# reference: MNE-Python; the head is shifted by 50 mm to fit in the helmet
+ctf_info = joinpath(tf, "mne-test-ctf-info.fif")
+T_ctf = copy(T_hm)
+T_ctf[3, 4] += 50
+fwd_ctf = import_fwd(joinpath(tf, "mne-test-ctf-fwd.fif"))
+fw_ctf = forward(ctf_info, src36, bem3, T_ctf; mindist = 0)
+@test fw_ctf.labels == fwd_ctf.labels && size(fw_ctf.gain) == (271, 108)
+@test maximum(abs.(fw_ctf.gain .- fwd_ctf.gain)) < 1e-6 * maximum(abs.(fwd_ctf.gain))
+# axial gradiometers measure the field difference in T (planar: T/m)
+@test all(==("grad"), fw_ctf.channel_type) && fw_ctf.channel_type == fwd_ctf.channel_type
+@test all(==("T/Am"), fw_ctf.header[:units]) && fwd_ctf.header[:units] == fw_ctf.header[:units]
+# compensation matrices of the file; compensation of selected channels
+fs_ctf, fo_ctf, _ = load_fiff(ctf_info; read_data = false)
+mi_ctf = fs_ctf[:meas_info]
+comps_ctf = NeuroAnalyzer._fiff_ctf_comps(fo_ctf, mi_ctf)
+@test [c.order for c in comps_ctf if c.order <= 3] == [1, 2, 3]
+meg_ctf = [i for i in eachindex(mi_ctf[:ch_info]) if NeuroAnalyzer._find_fiff_chtype(mi_ctf[:ch_info][i].kind) == "meg"]
+ref_ctf, C_ctf = NeuroAnalyzer._fwd_compensation(fo_ctf, mi_ctf, meg_ctf[1:5])
+@test size(C_ctf) == (5, 5 + length(ref_ctf)) && C_ctf[:, 1:5] == I(5) && any(!iszero, C_ctf[:, 6:end])
+@test all(i -> NeuroAnalyzer._find_fiff_chtype(mi_ctf[:ch_info][i].kind) == "meg_ref", ref_ctf)
+# without the matrices or the reference sensors: not compensated; different orders: error
+@test isnothing(NeuroAnalyzer._fwd_compensation(filter(x -> x[2] != "mne_ctf_comp_data" && x[3] != "mne_ctf_comp_data", fo_ctf), mi_ctf, meg_ctf))
+mi_noref = copy(mi_ctf)
+mi_noref[:ch_info] = mi_ctf[:ch_info][meg_ctf]
+mi_noref[:ch_names] = mi_ctf[:ch_names][meg_ctf]
+@test isnothing(NeuroAnalyzer._fwd_compensation(fo_ctf, mi_noref, collect(eachindex(meg_ctf))))
+mi_mix = copy(mi_ctf)
+mi_mix[:ch_info] = [i == meg_ctf[1] ? merge(ch, (coil_type = ch.coil_type & 0xFFFF,)) : ch for (i, ch) in enumerate(mi_ctf[:ch_info])]
+@test_throws ArgumentError NeuroAnalyzer._fwd_compensation(fo_ctf, mi_mix, meg_ctf)
+# dipole fit in fT: position and moment of a source of the reference
+k_ctf = 11
+u_ctf = normalize(fwd_ctf.src.pos[k_ctf, :] .- NeuroAnalyzer._fit_sphere(NeuroAnalyzer._apply_transform(inv(T_ctf), bem3.surfaces[1].vertices))[1])
+q_ctf = cross(u_ctf, [1.0, 0.0, 0.0]) .* 20
+dp_ctf = dipole_fit(reshape(fwd_ctf.gain[:, (3k_ctf - 2):(3k_ctf)] * q_ctf .* 1e6, :, 1), ctf_info, bem3, T_ctf; ch = fwd_ctf.labels)
+@test norm(dp_ctf.pos[1, :] .- fwd_ctf.src.pos[k_ctf, :]) < 0.2 && dp_ctf.gof[1] > 0.9999
+@test dp_ctf.q[:, 1] ≈ q_ctf rtol = 0.05
+# inverse operator: noise covariance in fT², the currents of the source estimate in A·m (the same
+# with the lead field labelled as magnetometers, also in T)
+nc_ctf = NeuroAnalyzer.NOISECOV(Matrix(100.0I, 271, 271), fwd_ctf.labels, fwd_ctf.channel_type; units = fill("fT", 271), nfree = 1000)
+fwd_mag = deepcopy(fwd_ctf)
+fwd_mag.channel_type .= "mag"
+fwd_mag.header[:units] = fill("T/Am", 271)
+@test inverse_operator(fwd_ctf, nc_ctf).source_cov ≈ inverse_operator(fwd_mag, nc_ctf).source_cov
+# noise covariance in the units of the channels: saved in SI units and read back
+export_cov(joinpath(tempdir(), "na-ctf-cov.fif"), nc_ctf; overwrite = true)
+nc_ctf2 = import_cov(joinpath(tempdir(), "na-ctf-cov.fif"); info = ctf_info)
+@test all(==("fT"), nc_ctf2.units) && nc_ctf2.cov ≈ nc_ctf.cov
+rm(joinpath(tempdir(), "na-ctf-cov.fif"))
+
 @info "Test: dipole_fit() (BEM)"
 # simulated dipole (MRI frame, not on the grid) in the 3-layer BEM of the sample subject
 model = NeuroAnalyzer._fwd_model_fiff(joinpath(tf, "mne-test-meg-eeg-info.fif"), bem3, T_hm)
-na = [NeuroAnalyzer._FWD_TO_NA[t] for t in model.types]
+na = [NeuroAnalyzer._FWD_TO_NA[u] for u in model.units]
 x_mri = [23.7, -12.3, 41.9]
 x_head = vec(NeuroAnalyzer._apply_transform(inv(T_hm), reshape(x_mri, 1, 3)))
 # moment tangential to the inner skull (MEG: the radial component is omitted from the fit, as

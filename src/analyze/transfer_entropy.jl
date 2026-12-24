@@ -67,7 +67,7 @@ Calculate transfer entropy between all pairs of channels of a 3-D signal array (
 - `tau::Int64=1`: delay between the past samples, in samples
 - `k::Int64=4`: number of nearest neighbors
 - `nperm::Int64=0`: number of time-shift permutations; 0: no permutation test
-- `rng::Int64=42`: random seed
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the permutation test and of the very small noise that separates equal values; by default the result is always the same
 - `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`); `nothing`: the whole signal
 
 # Returns
@@ -87,7 +87,7 @@ function _transfer_entropy(
     tau::Int64 = 1,
     k::Int64 = 4,
     nperm::Int64 = 0,
-    rng::Int64 = 42,
+    rng::AbstractRNG = Random.MersenneTwister(42),
     spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
 )::@NamedTuple{
     te::Matrix{Float64},
@@ -117,11 +117,10 @@ function _transfer_entropy(
 
     # each epoch (good span) is demeaned; the channels are standardized over the samples used
     # (not over the bad segments, left at 0)
-    r = Random.MersenneTwister(rng)
     x = zeros(size(s, 2), size(s, 3), ch_n)
     for c = 1:ch_n
         v = reduce(vcat, [s[c, b, e] .- mean(@view(s[c, b, e])) for (e, b) in blocks])
-        v = _ksg_prepare(v, r)
+        v = _ksg_prepare(v, rng)
         i = 0
         for (e, b) in blocks
             x[b, e, c] = @view(v[(i + 1):(i + length(b))])
@@ -140,7 +139,7 @@ function _transfer_entropy(
             for c = 1:ch_n, (e, b) in blocks
                 m = length(b)
                 mn = min(max(l + 1, m ÷ 10), m ÷ 2)
-                xp[b, e, c] = circshift(x[b, e, c], rand(r, mn:(m - mn)))
+                xp[b, e, c] = circshift(x[b, e, c], rand(rng, mn:(m - mn)))
             end
             tp = _te_pairs(xp, blocks; k, src, trg)
             pmean .+= tp ./ nperm
@@ -179,7 +178,7 @@ It is estimated with the k-nearest neighbor estimator of the conditional mutual 
 - `tau::Int64=1`: delay between the past samples, in samples
 - `k::Int64=4`: number of nearest neighbors; larger values: smaller variance, larger bias
 - `nperm::Int64=0`: number of time-shift permutations; 0: no permutation test
-- `rng::Int64=42`: random seed
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the permutation test and of the very small noise that separates equal values; by default the result is always the same
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: the good spans (between bad segments and discontinuities, markers of type `"boundary"`) are pooled as the epochs (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 
@@ -219,7 +218,7 @@ function transfer_entropy(
     tau::Int64 = 1,
     k::Int64 = 4,
     nperm::Int64 = 0,
-    rng::Int64 = 42,
+    rng::AbstractRNG = Random.MersenneTwister(42),
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
     exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::@NamedTuple{

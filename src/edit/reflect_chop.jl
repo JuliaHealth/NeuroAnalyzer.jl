@@ -48,7 +48,7 @@ function reflect!(obj::NeuroAnalyzer.NEURO; n::Int64 = sr(obj))::Nothing
     el = epoch_len(obj)
     s = zeros(ch_n, el + 2 * n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         x = @view obj.data[ch_idx, :, ep_idx]
         # mirror the first n samples before and the last n samples after the signal
@@ -119,7 +119,7 @@ function chop!(obj::NeuroAnalyzer.NEURO; n::Int64 = sr(obj))::Nothing
     ep_n = nepochs(obj)
     s = zeros(ch_n, el - 2 * n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         s[ch_idx, :, ep_idx] = _chop(@view(obj.data[ch_idx, :, ep_idx]), n)
     end

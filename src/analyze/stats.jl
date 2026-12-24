@@ -141,7 +141,7 @@ function channel_stats(
     c_max_dif = zeros(ch_n, ep_n)
     c_dev_mean = zeros(ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         c_mean[ch_idx, ep_idx] = mean(@view(x[ch_idx, :, ep_idx]))
         c_median[ch_idx, ep_idx] = median(@view(x[ch_idx, :, ep_idx]))

@@ -2,8 +2,11 @@ export bootstrap_ci
 export bootstrap_stat
 
 # mean trace of n epochs drawn at random (with replacement) from s (samples × epochs)
-_bootstrap_mean(s::AbstractMatrix, n::Int64)::Vector{Float64} =
-    vec(mean(@view(s[:, rand(axes(s, 2), n)]); dims = 2))
+_bootstrap_mean(
+    s::AbstractMatrix,
+    n::Int64;
+    rng::AbstractRNG = Random.default_rng(),
+)::Vector{Float64} = vec(mean(@view(s[:, rand(rng, axes(s, 2), n)]); dims = 2))
 
 """
     bootstrap_ci(s; <keyword arguments>)
@@ -20,6 +23,7 @@ Algorithm:
 - `n1::Int64=3000`: number of bootstrap resamples (outer loop); must be ≥ 1
 - `n2::Int64=size(s, 2)`: number of epochs drawn per resample (inner loop); must be ≥ 1. The default (the number of epochs in `s`) gives the sampling distribution of the mean of the observed epochs; larger values make the confidence interval too narrow (by a factor of √(n2 / epochs))
 - `cl::Float64=0.95`: confidence level; must be in `(0, 1)`
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
@@ -34,6 +38,7 @@ function bootstrap_ci(
     n1::Int64 = 3000,
     n2::Int64 = size(s, 2),
     cl::Float64 = 0.95,
+    rng::AbstractRNG = Random.default_rng(),
 )::@NamedTuple{
     gm::Vector{Float64},
     ll::Vector{Float64},
@@ -54,7 +59,7 @@ function bootstrap_ci(
 
     s_boot = zeros(n1, tp_n)
     @inbounds for idx1 = 1:n1
-        s_boot[idx1, :] = _bootstrap_mean(s, n2)
+        s_boot[idx1, :] = _bootstrap_mean(s, n2; rng = rng)
         progress_bar && next!(progbar)
     end
     progress_bar && finish!(progbar)
@@ -84,6 +89,7 @@ At each of the `n1` iterations, `n2` epochs are drawn at random (with replacemen
 - `n1::Int64=3000`: number of bootstrap resamples; must be ≥ 1
 - `n2::Int64=size(s, 2)`: number of epochs drawn per resample; must be ≥ 1. The default (the number of epochs in `s`) gives the sampling distribution of the mean of the observed epochs; larger values make the confidence interval too narrow (by a factor of √(n2 / epochs))
 - `f::Union{Function, String}`: statistic evaluated on each bootstrap mean trace: a function, or a Julia expression using `obj` as the current trace vector
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
@@ -94,6 +100,7 @@ function bootstrap_stat(
     n1::Int64 = 3000,
     n2::Int64 = size(s, 2),
     f::Union{Function, String},
+    rng::AbstractRNG = Random.default_rng(),
 )::AbstractVector
     # validate
     n1 > 0 || throw(ArgumentError("n1 must be > 0."))
@@ -125,7 +132,7 @@ function bootstrap_stat(
 
     for idx1 = 1:n1
         # evaluate the statistic on the mean of n2 epochs drawn with replacement
-        result[idx1] = apply_f(_bootstrap_mean(s, n2))
+        result[idx1] = apply_f(_bootstrap_mean(s, n2; rng = rng))
         progress_bar && next!(progbar)
     end
     progress_bar && finish!(progbar)

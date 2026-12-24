@@ -468,3 +468,5 @@ end
     import_nwb(f_imp).header.recording[:impedance][1:4], [5, 12.5, NaN, NaN],
 )
 @test all(isnan, import_nwb(f_syn).header.recording[:impedance])
+
+true

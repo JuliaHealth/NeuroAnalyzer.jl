@@ -1,87 +1,37 @@
-// Rasperry Pi Pico daemon reading data from GPIO pin(s) and sending it via the serial port
+// Raspberry Pi Pico / Arduino program: reads buttons connected to GPIO pins and sends the changes
+// of their state via the serial port, as lines "<pin>:1" (pressed) and "<pin>:0" (released)
+//
+// A button connects the pin to the supply voltage of the board (Pico: 3.3 V, never 5 V); the pin
+// needs a pull-down resistor. Circuit: https://neuroanalyzer.org/tutorials/neurotester-ftt.html
 
-// initialize variables and constants
-const int buttonPin1 = 27;    // the number of the pushbutton pin
-const int buttonPin2 = 28;    // the number of the pushbutton pin
-int buttonState1;             // the current reading from the input pin
-int lastButtonState1 = LOW;   // the previous reading from the input pin
-int buttonState2;             // the current reading from the input pin
-int lastButtonState2 = LOW;   // the previous reading from the input pin
+const int pins[] = {27, 28};           // pins of the buttons; Arduino Uno / Nano: e.g. {2, 3}
+const int nPins = sizeof(pins) / sizeof(pins[0]);
+const unsigned long debounceDelay = 15; // [ms] changes that follow a change are ignored for this time
 
-// the following variables are unsigned longs because the time, measured in
-// milliseconds, will quickly become a bigger number than can be stored in an int
-unsigned long lastDebounceTime1 = 0;  // the last time the output pin was toggled
-unsigned long lastDebounceTime2 = 0;  // the last time the output pin was toggled
-unsigned long debounceDelay = 50;     // the debounce time; increase if the output flickers
+int state[nPins];                      // last state sent
+unsigned long changeTime[nPins];       // time of the last change sent
 
 void setup() {
-  pinMode(buttonPin1, INPUT);
-  pinMode(buttonPin2, INPUT);
+  for (int i = 0; i < nPins; i++) {
+    pinMode(pins[i], INPUT);
+    state[i] = LOW;
+    changeTime[i] = 0;
+  }
   Serial.begin(115200);
 }
 
 void loop() {
-  // read the state of the switch into a local variable:
-  int reading1 = digitalRead(buttonPin1);
-  int reading2 = digitalRead(buttonPin2);
-
-  // check to see if you just pressed the button
-  // (i.e. the input went from LOW to HIGH), and you've waited long enough
-  // since the last press to ignore any noise:
-
-  // if the switch changed, due to noise or pressing:
-  if (reading1 != lastButtonState1) {
-    // reset the debouncing timer
-    lastDebounceTime1 = millis();
-  }
-  if (reading2 != lastButtonState2) {
-    // reset the debouncing timer
-    lastDebounceTime2 = millis();
-  }
-
-  if ((millis() - lastDebounceTime1) > debounceDelay) {
-    // whatever the reading is at, it's been there for longer than the debounce
-    // delay, so take it as the actual current state:
-
-    // if the button state has changed:
-    if (reading1 != buttonState1) {
-      buttonState1 = reading1;
-
-      // send the button state to Serial port
-      if (buttonState1 == HIGH) {
-        Serial.print(buttonPin1);
-        Serial.print(":");
-        Serial.println("1");
-      } else {
-        Serial.print(buttonPin1);
-        Serial.print(":");
-        Serial.println("0");
-      }
+  for (int i = 0; i < nPins; i++) {
+    // a change is sent at once, so its time is exact; the bouncing that follows is ignored
+    if (millis() - changeTime[i] < debounceDelay) continue;
+    int reading = digitalRead(pins[i]);
+    if (reading != state[i]) {
+      state[i] = reading;
+      changeTime[i] = millis();
+      // the whole line in one write, so that it is not received in parts
+      char line[16];
+      snprintf(line, sizeof(line), "%d:%d\r\n", pins[i], reading == HIGH ? 1 : 0);
+      Serial.print(line);
     }
   }
-
-  if ((millis() - lastDebounceTime2) > debounceDelay) {
-    // whatever the reading is at, it's been there for longer than the debounce
-    // delay, so take it as the actual current state:
-
-    // if the button state has changed:
-    if (reading2 != buttonState2) {
-      buttonState2 = reading2;
-
-      // send the button state to Serial port
-      if (buttonState2 == HIGH) {
-        Serial.print(buttonPin2);
-        Serial.print(":");
-        Serial.println("1");
-      } else {
-        Serial.print(buttonPin2);
-        Serial.print(":");
-        Serial.println("0");
-      }
-    }
-  }
-
-  // save the reading
-  lastButtonState1 = reading1;
-  lastButtonState2 = reading2;
 }

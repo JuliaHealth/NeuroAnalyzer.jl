@@ -93,7 +93,7 @@ function _cph(
 
     # calculate over channel and epochs (skipping the one already done)
     idxs = vec(CartesianIndices((ch_n, ep_n)))[2:end]
-    @inbounds Threads.@threads :static for idx in idxs
+    @inbounds Threads.@threads for idx in idxs
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
             # @view avoids copying the (samples,) slices per thread.
@@ -108,7 +108,7 @@ function _cph(
 
     # mirror the lower triangle to the upper triangle: the phase of the cross-spectrum is
     # antisymmetric (S[j, i] = conj(S[i, j]))
-    @inbounds Threads.@threads :static for idx in CartesianIndices((length(f), ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((length(f), ep_n))
         f_idx, ep_idx = idx[1], idx[2]
         for ch_idx1 = 1:(ch_n - 1)
             for ch_idx2 = (ch_idx1 + 1):ch_n
@@ -169,7 +169,7 @@ function _cph(
 
     # calculate over channel and epochs (skipping the one already done)
     idxs = CartesianIndices((ch_n, ep_n))[2:end]
-    @inbounds Threads.@threads :static for idx in idxs
+    @inbounds Threads.@threads for idx in idxs
         ch_idx, ep_idx = idx[1], idx[2]
         ph[ch_idx, :, ep_idx] = _cph(
             @view(s1[ch_idx, :, ep_idx]),

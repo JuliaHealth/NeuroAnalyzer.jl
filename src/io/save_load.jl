@@ -66,7 +66,7 @@ function save_neuro(
                     chunk = (1, min(size(d, 2), 2^17), 1), shuffle = true,
                     deflate = compress,
                 )
-                write(ds, d)
+                _h5_write_chunks(ds, d, compress)
             else
                 f["data"] = d
             end
@@ -144,6 +144,43 @@ function load_neuro(
     )
 
     return obj
+end
+
+# write the signal `d` to the dataset `ds` (chunks of one channel and epoch, filters: shuffle
+# and deflate): the chunks are compressed here in parallel, as HDF5 compresses them one at a
+# time (and only one thread can use HDF5); the file is the same as written by HDF5
+function _h5_write_chunks(ds::HDF5.Dataset, d::AbstractArray{<:Real, 3}, level::Int64)::Nothing
+    n = HDF5.get_chunk(ds)[2]
+    idx = vec(CartesianIndices((size(d, 1), cld(size(d, 2), n), size(d, 3))))
+    # compressed chunks are kept in the memory until they are written: up to 256 MB at once
+    for part in Iterators.partition(idx, max(Threads.nthreads(), 2^28 ÷ (8 * n)))
+        z = Vector{Vector{UInt8}}(undef, length(part))
+        Threads.@threads for r in _sample_blocks(length(part), 1; min_len = 1)
+            x = Vector{Float64}(undef, n)
+            s = Vector{UInt8}(undef, 8 * n)
+            codec = CodecZlib.ZlibCompressor(; level = level)
+            CodecZlib.TranscodingStreams.initialize(codec)
+            try
+                for i in r
+                    ch_idx, k, ep_idx = Tuple(part[i])
+                    t = ((k - 1) * n + 1):min(k * n, size(d, 2))
+                    # the last chunk is stored whole
+                    fill!(x, 0)
+                    copyto!(x, @view(d[ch_idx, t, ep_idx]))
+                    # shuffle filter: first bytes of all samples, then the second ones, …
+                    b = reinterpret(reshape, UInt8, x)
+                    permutedims!(reshape(s, n, 8), b, (2, 1))
+                    z[i] = transcode(codec, s)
+                end
+            finally
+                CodecZlib.TranscodingStreams.finalize(codec)
+            end
+        end
+        for (i, c) in enumerate(part)
+            HDF5.do_write_chunk(ds, (c[1], (c[2] - 1) * n + 1, c[3]), z[i])
+        end
+    end
+    return nothing
 end
 
 # file format version of a NEURO file written by save_neuro(); nothing: an HDF5 file without

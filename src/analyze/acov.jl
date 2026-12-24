@@ -125,7 +125,7 @@ function _acov(
     autocov = zeros(ch_n, length((-l):l), ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         autocov[ch_idx, :, ep_idx] = _acov(
             @view(s[ch_idx, :, ep_idx]),

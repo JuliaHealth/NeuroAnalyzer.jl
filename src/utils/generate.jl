@@ -321,6 +321,7 @@ The raw noise is normalized to `[−1, 1]` and then scaled by `a`.
     - `:whiten`: white noise (normally distributed)
     - `:whiteu`: white noise (uniformly distributed)
     - `:pink`: pink noise (power spectral density ∝ 1/f)
+- `rng::AbstractRNG=Random.default_rng()`: random number generator (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
@@ -330,6 +331,7 @@ function generate_noise(
     n::Int64,
     a::Real = 1.0;
     type::Symbol = :whiten,
+    rng::AbstractRNG = Random.default_rng(),
 )::Vector{Float64}
 
     # validate
@@ -337,13 +339,13 @@ function generate_noise(
     n >= 1 || throw(ArgumentError("n must be ≥ 1."))
 
     if type === :whiten
-        s = randn(n)
+        s = randn(rng, n)
     elseif type === :whiteu
-        s = rand(n)
+        s = rand(rng, n)
     elseif type === :pink
         # spectral coloring of white noise: scaling the amplitude of bin k by 1/√k
         # gives power ∝ 1/f; the DC bin (k = 0) is left unchanged
-        spec = rfft(randn(n))
+        spec = rfft(randn(rng, n))
         spec[2:end] ./= sqrt.(1:(length(spec) - 1))
         s = irfft(spec, n)
     end
@@ -352,7 +354,7 @@ function generate_noise(
 end
 
 """
-    generate_signal(n, a)
+    generate_signal(n, a; <keyword arguments>)
 
 Generate a random walk signal based on cumulative normally distributed noise.
 
@@ -362,17 +364,22 @@ The cumulative sum introduces temporal autocorrelation, producing a Brownian-mot
 
 - `n::Int64`: number of samples; must be ≥ 1
 - `a::Real=1.0`: amplitude; the output ranges over `[-a, +a]`
+- `rng::AbstractRNG=Random.default_rng()`: random number generator (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
 - `Vector{Float64}`: random walk signal of length `n`
 """
-function generate_signal(n::Int64, a::Real = 1.0)::Vector{Float64}
+function generate_signal(
+    n::Int64,
+    a::Real = 1.0;
+    rng::AbstractRNG = Random.default_rng(),
+)::Vector{Float64}
 
     # validate
     n >= 1 || throw(ArgumentError("n must be ≥ 1."))
 
-    s = cumsum(randn(n))
+    s = cumsum(randn(rng, n))
 
     return normalize_minmax(s) .* a
 end

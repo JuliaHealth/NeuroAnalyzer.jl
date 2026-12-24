@@ -87,7 +87,7 @@ function _amp(
     ms_amp = zeros(ch_n, ep_n)
     te_signal = zeros(ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         amp_data = _amp(@view(s[ch_idx, :, ep_idx]))
         peak_amp[ch_idx, ep_idx] = amp_data.peak_amp

@@ -103,7 +103,7 @@ function cbp!(
     fs = sr(obj)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         obj.data[ch[ch_idx], :, ep_idx] = _cbp(
             @view(obj.data[ch[ch_idx], :, ep_idx]),

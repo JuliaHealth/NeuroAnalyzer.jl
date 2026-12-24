@@ -125,7 +125,7 @@ function stationarity(
 
     if method === :mean
         s = zeros(ch_n, window, ep_n)
-        @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+        @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = idx[1], idx[2]
             s[ch_idx, :, ep_idx] =
                 stationarity_mean(@view(obj.data[ch[ch_idx], :, ep_idx]), window = window)
@@ -136,7 +136,7 @@ function stationarity(
 
     if method === :var
         s = zeros(ch_n, window, ep_n)
-        @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+        @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = idx[1], idx[2]
             s[ch_idx, :, ep_idx] =
                 stationarity_var(@view(obj.data[ch[ch_idx], :, ep_idx]), window = window)
@@ -147,7 +147,7 @@ function stationarity(
 
     if method === :hilbert
         s = zeros(ch_n, epoch_len(obj) - 1, ep_n)
-        @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+        @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = idx[1], idx[2]
             s[ch_idx, :, ep_idx] =
                 stationarity_hilbert(@view(obj.data[ch[ch_idx], :, ep_idx]))

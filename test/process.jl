@@ -94,6 +94,14 @@ e10_tmp = denoise_fft(e10; ch = "all")
 
 @info "Test: denoise_dwd()"
 s = NeuroAnalyzer._denoise_dwd(rand(100); wt = wavelet(WT.haar))
+# :undersmooth keeps the lowest-frequency subspace (Haar: the means of 2^l samples)
+dn_x = randn(NeuroAnalyzer.Random.Xoshiro(1), 64) .+ 5
+dn_m(x) = vec(sum(reshape(x, 8, :); dims = 1)) ./ 8
+dn_u = NeuroAnalyzer._denoise_dwd(dn_x; l = 3, smooth = :undersmooth)
+dn_r = NeuroAnalyzer._denoise_dwd(dn_x; l = 3)
+@test dn_m(dn_u) ≈ dn_m(dn_x)
+@test !(dn_m(dn_r) ≈ dn_m(dn_x))
+@test sum(abs2, dn_u .- 5) < sum(abs2, dn_x .- 5)
 @test length(s) == 100
 e10_tmp = denoise_dwd(e10; ch = "all", wt = wavelet(WT.haar))
 @test size(e10_tmp) == size(e10)
@@ -181,7 +189,25 @@ s_new = idwd(dt; type = :acdwt)
 # exact reconstruction from the full packet decomposition
 for ty in (:sdwt, :acdwt)
     @test idwd(NeuroAnalyzer._dwd(s; type = ty, l = 3); type = ty) ≈ s
+    for w in (WT.db4, WT.sym8, WT.coif2), n in (8, 96, 256)
+        wp_d = NeuroAnalyzer._dwd(s[1:n]; wt = wavelet(w), type = ty, l = 3)
+        @test idwd(wp_d; wt = wavelet(w), type = ty) ≈ s[1:n]
+        # the reconstructions from single nodes add up to the signal
+        @test sum(idwd(wp_d; wt = wavelet(w), type = ty, c = k) for k = 8:15) ≈ s[1:n]
+    end
 end
+# Haar wavelet: scaled sums and differences of neighboring samples (autocorrelation: weighted
+# with the previous and the next sample), at level 2 of samples 2 apart
+wp_x = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0]
+wp_p(k) = circshift(wp_x, k)
+wp_d = NeuroAnalyzer._dwd(wp_x; type = :sdwt, l = 2)
+@test wp_d[1, :] == wp_x
+@test wp_d[2, :] ≈ (wp_x .+ wp_p(1)) ./ sqrt(2)
+@test abs.(wp_d[3, :]) ≈ abs.(wp_x .- wp_p(1)) ./ sqrt(2)
+@test wp_d[4, :] ≈ (wp_x .+ wp_p(1) .+ wp_p(2) .+ wp_p(3)) ./ 2
+wp_d = NeuroAnalyzer._dwd(wp_x; type = :acdwt, l = 1)
+@test wp_d[2, :] ≈ (wp_x .+ (wp_p(1) .+ wp_p(-1)) ./ 2) ./ sqrt(2)
+@test wp_d[3, :] ≈ (wp_x .- (wp_p(1) .+ wp_p(-1)) ./ 2) ./ sqrt(2)
 NeuroAnalyzer._log_on()
 
 @info "Test: average_epochs()"
@@ -939,6 +965,29 @@ expected = [(i == 1 ? 1.0 : 0.0) - w[i, 1] / sum(w[i, :]) for i = 1:n]
 e10_nopol = deepcopy(e10)
 e10_nopol.locs[!, :loc_radius] .= 0.0
 @test_throws ArgumentError reference_avg(e10_nopol; weighted = true)
+# bad channels: not used for the reference, but re-referenced
+e10_bad = deepcopy(e10)
+e10_bad.header.recording[:bad_channel][ch_eeg] .= false
+e10_bad.header.recording[:bad_channel][ch_eeg[3]] = true
+e10_bad.data[ch_eeg[3], :, :] .+= 1000.0
+ch_good = setdiff(ch_eeg, ch_eeg[3])
+car_good = sum(e10_bad.data[ch_good, :, :]; dims = 1) ./ length(ch_good)
+e10_tmp = reference_avg(e10_bad; exclude_bad_channels = true)
+@test e10_tmp.data[ch_eeg, :, :] ≈ e10_bad.data[ch_eeg, :, :] .- car_good
+@test e10_tmp.header.recording[:bad_channel] == e10_bad.header.recording[:bad_channel]
+@test occursin("exclude_bad_channels", e10_tmp.history[end])
+car_all = sum(e10_bad.data[ch_eeg, :, :]; dims = 1) ./ length(ch_eeg)
+@test reference_avg(e10_bad; exclude_bad_channels = false).data[ch_eeg, :, :] ≈
+      e10_bad.data[ch_eeg, :, :] .- car_all
+# the value of the bad channel does not change the other channels, with any type of the reference
+e10_bad2 = deepcopy(e10_bad)
+e10_bad2.data[ch_eeg[3], :, :] .*= -3
+for kw in ((; med = true), (; weighted = true), (; exclude_current = true), (; average = false))
+    @test reference_avg(e10_bad; exclude_bad_channels = true, kw...).data[ch_good, :, :] ≈
+          reference_avg(e10_bad2; exclude_bad_channels = true, kw...).data[ch_good, :, :]
+end
+e10_bad.header.recording[:bad_channel][ch_eeg] .= true
+@test_throws ArgumentError reference_avg(e10_bad; exclude_bad_channels = true)
 
 @info "Test: reference_plap()"
 e10_tmp = reference_plap(e10)
@@ -1269,6 +1318,16 @@ e_tmp = ica_remove(
 )
 @test e_tmp.data ≈ eeg.data
 
+# reproducible by default and with a seeded generator; the global generator is not changed
+x_rng = rand(NeuroAnalyzer.Random.Xoshiro(3), 5, 2000)
+f_rng_ica = (; kw...) -> NeuroAnalyzer._ica_decompose(x_rng; n = 3, iter = 20, kw...).ic
+@test f_rng_ica() == f_rng_ica()
+@test f_rng_ica(; rng = NeuroAnalyzer.Random.Xoshiro(1)) == f_rng_ica(; rng = NeuroAnalyzer.Random.Xoshiro(1))
+@test f_rng_ica(; rng = NeuroAnalyzer.Random.Xoshiro(1)) != f_rng_ica(; rng = NeuroAnalyzer.Random.Xoshiro(2))
+g_rng = copy(NeuroAnalyzer.Random.default_rng())
+f_rng_ica()
+@test copy(NeuroAnalyzer.Random.default_rng()) == g_rng
+
 @info "Test: ica_decompose(method = :infomax)"
 # known sources: 2 super-Gaussian (Laplace), 1 sub-Gaussian (uniform), 1 sinusoid (sub-Gaussian),
 # mixed into 6 channels
@@ -1299,6 +1358,8 @@ r_ica = NeuroAnalyzer._ica_infomax(x_ica; n = 4, extended = false)
       NeuroAnalyzer._ica_infomax(x_ica; n = 4).ic
 # rank: 6 channels mixing 4 sources
 @test NeuroAnalyzer._data_rank(x_ica) == 4
+@test NeuroAnalyzer._ica_infomax(x_ica; n = 4, iter = 5, rng = NeuroAnalyzer.Random.Xoshiro(1)).ic !=
+      NeuroAnalyzer._ica_infomax(x_ica; n = 4, iter = 5, rng = NeuroAnalyzer.Random.Xoshiro(2)).ic
 @test_throws ArgumentError NeuroAnalyzer._ica_infomax(x_ica; n = 5)
 ica_data = ica_decompose(eeg; ch = "all", n = 5, method = :infomax, iter = 10)
 @test size(ica_data.ic) == (5, 308480) && size(ica_data.ic_mw) == (24, 5)
@@ -2092,8 +2153,8 @@ e_tmp.data[1, :, 1] = x_pl
 @test detect_powerline(keep_channel(e_tmp; ch = "Fp1")) == 0.0
 
 @info "Test: mlinterpolate_channel()"
-# constant regressor: the interpolated epoch = the mean of the channel in the reference epochs
-cr = NeuroAnalyzer.MLJ.DeterministicConstantRegressor()
+# constant model: the interpolated epoch = the mean of the channel in the reference epochs
+cr = (x, y, x_new) -> fill(sum(y) / length(y), size(x_new, 1))
 e_ml = mlinterpolate_channel(eb; ch = "Cz", ep = 1, ep_ref = 2:4, model = cr)
 cz = get_channel(eb; ch = "Cz")[1]
 @test all(e_ml.data[cz, :, 1] .≈ sum(eb.data[cz, :, 2:4]) / (3 * 2560))
@@ -2128,6 +2189,53 @@ mlinterpolate_channel!(
     reset_bads = true,
 )
 @test !e_tmp.header.recording[:bad_channel][get_channel(eb; ch = "Cz")[1]]
+# random forest: reproducible with the same rng, better than the mean of the channel
+e_rf = mlinterpolate_channel(
+    eb; ch = "Cz", ep = 1, ntrees = 20, rng = NeuroAnalyzer.Random.Xoshiro(1),
+)
+@test e_rf.data ==
+      mlinterpolate_channel(
+    eb; ch = "Cz", ep = 1, ntrees = 20, rng = NeuroAnalyzer.Random.Xoshiro(1),
+).data
+@test sum(abs2, e_rf.data[cz, :, 1] .- eb.data[cz, :, 1]) <
+      0.5 * sum(abs2, eb.data[cz, :, 1] .- sum(eb.data[cz, :, 1]) / 2560)
+@test_throws ArgumentError mlinterpolate_channel(eb; ch = "Cz", ep = 1, model = :x)
+@test_throws ArgumentError mlinterpolate_channel(eb; ch = "Cz", ep = 1, ntrees = 0)
+@test_throws ArgumentError mlinterpolate_channel(
+    eb; ch = "Cz", ep = 1, model = (x, y, x_new) -> [0.0],
+)
+
+@info "Test: RandomForest"
+rf_rng = NeuroAnalyzer.Random.Xoshiro(1)
+rf_x = randn(rf_rng, 3000, 5)
+# step function of one feature: found by a tree that tries all features
+rf_y = ifelse.(rf_x[:, 2] .> 0, 1.0, -1.0)
+rf_t = NeuroAnalyzer.RandomForest.rf_fit(rf_x, rf_y; ntrees = 10, mtry = 5, rng = rf_rng)
+@test all(t.feature[1] == 2 for t in rf_t)
+@test all(abs(t.threshold[1]) < 0.05 for t in rf_t)
+@test NeuroAnalyzer.RandomForest.rf_predict(rf_t, [0.0 2.0 0.0 0.0 0.0; 0.0 -2.0 0.0 0.0 0.0]) ≈ [1, -1]
+# non-linear function with an interaction: new samples; a large offset has no effect
+rf_f(x) = @. sin(2 * x[:, 1]) + x[:, 2] * x[:, 3]
+rf_xn = randn(rf_rng, 1000, 5)
+rf_t = NeuroAnalyzer.RandomForest.rf_fit(
+    rf_x, rf_f(rf_x); mtry = 3, rng = NeuroAnalyzer.Random.Xoshiro(2),
+)
+rf_p = NeuroAnalyzer.RandomForest.rf_predict(rf_t, rf_xn)
+@test sum(abs2, rf_p .- rf_f(rf_xn)) < 0.3 * sum(abs2, rf_f(rf_xn))
+rf_t = NeuroAnalyzer.RandomForest.rf_fit(
+    rf_x, rf_f(rf_x) .+ 1e6; mtry = 3, rng = NeuroAnalyzer.Random.Xoshiro(2),
+)
+@test NeuroAnalyzer.RandomForest.rf_predict(rf_t, rf_xn) .- 1e6 ≈ rf_p atol = 1e-3
+# constant response, constant feature: no split
+rf_t = NeuroAnalyzer.RandomForest.rf_fit(rf_x, fill(0.1, 3000); ntrees = 2, rng = rf_rng)
+@test all(length(t.feature) == 1 for t in rf_t)
+rf_t = NeuroAnalyzer.RandomForest.rf_fit(ones(100, 1), randn(rf_rng, 100); ntrees = 2, rng = rf_rng)
+@test all(length(t.feature) == 1 for t in rf_t)
+@test_throws ArgumentError NeuroAnalyzer.RandomForest.rf_fit(rf_x, rf_y[1:10])
+@test_throws ArgumentError NeuroAnalyzer.RandomForest.rf_fit(rf_x, rf_y; ntrees = 0)
+@test_throws ArgumentError NeuroAnalyzer.RandomForest.rf_fit(rf_x, rf_y; mtry = 6)
+@test_throws ArgumentError NeuroAnalyzer.RandomForest.rf_fit(rf_x, rf_y; min_leaf = 0)
+@test_throws ArgumentError NeuroAnalyzer.RandomForest.rf_fit(fill(NaN, 10, 2), ones(10))
 
 @info "Test: plinterpolate()"
 ploc = eb.locs[NeuroAnalyzer._find_bylabel(eb.locs, labels(eb)[ch_eeg]), :]
@@ -2614,5 +2722,31 @@ end
 e_ce = reference_ce(e_io; ch = "Cz")
 @test all(iszero, e_ce.data[get_channel(e_ce; ch = "Cz-Cz"), :, :])
 @test e_ce.header.recording[:reference] == "common (Cz)"
+
+@info "Test: threaded loops"
+# reference of the epochs: every channel is denoised as when it is alone
+thr_x = randn(NeuroAnalyzer.Random.Xoshiro(1), 16, 256, 8)
+thr_ref = reduce(
+    vcat,
+    [NeuroAnalyzer._denoise_wien(thr_x[i:i, :, :]; fs = 256, ref = :epochs) for i = 1:16],
+)
+@test all(_ -> NeuroAnalyzer._denoise_wien(thr_x; fs = 256, ref = :epochs) == thr_ref, 1:20)
+# functions can be called from threaded code (e.g. many recordings in parallel)
+thr_obj = keep_epoch(e10; ep = 1:4)
+for thr_fn in (
+    o -> NeuroAnalyzer.filter(o; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4),
+    o -> reference_avg(o),
+    o -> remove_dc(o; ch = "eeg"),
+    o -> resample(o; new_sr = 128),
+    o -> denoise_dwd(o; ch = "eeg", wt = wavelet(WT.haar)),
+)
+    local thr_ref, thr_res
+    thr_ref = thr_fn(thr_obj).data
+    thr_res = Vector{Any}(undef, 8)
+    Threads.@threads for i = 1:8
+        thr_res[i] = thr_fn(thr_obj).data
+    end
+    @test all(isequal(thr_ref), thr_res)
+end
 
 true

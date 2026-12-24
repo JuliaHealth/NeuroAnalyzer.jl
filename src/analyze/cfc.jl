@@ -48,7 +48,7 @@ function _cfc_analytic(
         order = order,
     )
     c = zeros(ComplexF64, length(ch), epoch_len(obj), length(ep))
-    @inbounds Threads.@threads :static for idx in CartesianIndices((length(ch), length(ep)))
+    @inbounds Threads.@threads for idx in CartesianIndices((length(ch), length(ep)))
         ch_idx, ep_idx = idx[1], idx[2]
         c[ch_idx, :, ep_idx] = DSP.hilbert(
             _filter_apply(@view(obj.data[ch[ch_idx], :, ep[ep_idx]]); flt = flt),
@@ -180,7 +180,7 @@ function aac(
     ch_n = length(ch)
     ep_n = length(ep)
     r = zeros(ch_n, ch_n, ep_n)
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_n
             r[ch_idx1, ch_idx2, ep_idx] = _aac(
@@ -312,7 +312,7 @@ function ppc(
     ep_n = length(ep)
     ppcv = zeros(ch_n, ch_n, ep_n)
     ppca = zeros(ch_n, ch_n, ep_n)
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_n
             ppcv[ch_idx1, ch_idx2, ep_idx], ppca[ch_idx1, ch_idx2, ep_idx] = _ppc(
@@ -544,7 +544,7 @@ function pac(
     pacv = zeros(ch_n, ch_n, ep_n)
     paca = zeros(ch_n, ch_n, ep_n)
     pacd = zeros(ch_n, ch_n, nbins, ep_n)
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_n
             v, a, d = _pac(

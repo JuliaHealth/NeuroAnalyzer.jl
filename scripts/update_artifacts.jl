@@ -2,7 +2,8 @@
 #
 # For every artifact the archive neuroanalyzer-<name>[-dev].tar.gz is read from the artifacts
 # directory and its entry is replaced: git-tree-sha1, download URL and sha256. Entries of artifacts
-# that are not listed below are removed.
+# that are not listed below are removed. The test files are lazy artifacts: they are not downloaded
+# when NeuroAnalyzer is installed, only when the tests are run (test/testfiles.jl).
 #
 # usage: julia update_artifacts.jl <dev|stable> [--keep-tree]
 #   dev          use the "-dev" archives
@@ -86,6 +87,7 @@ function main(args)
             name,
             Base.SHA1(tree);
             download_info = [(url, sha)],
+            lazy = startswith(name, "NeuroAnalyzer_test-files"),
             force = true,
         )
         println("  git-tree-sha1 = $tree")

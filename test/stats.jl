@@ -363,6 +363,11 @@ gm, ll, ul = bootstrap_ci(s; n1 = 500, n2 = 200)
 # default n2 = number of epochs (here 200): the same CI width
 gm, ll, ul = bootstrap_ci(s; n1 = 500)
 @test all(abs.((ul .- ll) .- 2 * 1.96 / sqrt(200)) .< 0.1)
+s_rng = randn(NeuroAnalyzer.Random.Xoshiro(5), 4, 20)
+@test bootstrap_ci(s_rng; n1 = 50, rng = NeuroAnalyzer.Random.Xoshiro(1)) == bootstrap_ci(s_rng; n1 = 50, rng = NeuroAnalyzer.Random.Xoshiro(1))
+@test bootstrap_ci(s_rng; n1 = 50, rng = NeuroAnalyzer.Random.Xoshiro(1)) != bootstrap_ci(s_rng; n1 = 50, rng = NeuroAnalyzer.Random.Xoshiro(2))
+@test bootstrap_stat(s_rng; n1 = 50, f = maximum, rng = NeuroAnalyzer.Random.Xoshiro(1)) ==
+      bootstrap_stat(s_rng; n1 = 50, f = maximum, rng = NeuroAnalyzer.Random.Xoshiro(1))
 @test_throws ArgumentError bootstrap_ci(s; cl = 1.5)
 @test_throws ArgumentError bootstrap_ci(s; n1 = 0)
 @test all(
@@ -380,6 +385,13 @@ pm = NeuroAnalyzer.permute(s, 20)
 @test all(any(circshift(s, k) == pm[i, :] for k = 1:4) for i = 1:20)
 pm = NeuroAnalyzer.permute([1.0 2 3; 4 5 6], 5)
 @test all(sort(pm[i, 2, :]) == [4.0, 5, 6] for i = 1:5)
+for dims_rng in ((20,), (3, 20), (3, 20, 4))
+    local x_rng = reshape(collect(1.0:prod(dims_rng)), dims_rng)
+    @test NeuroAnalyzer.permute(x_rng, 10; rng = NeuroAnalyzer.Random.Xoshiro(1)) ==
+          NeuroAnalyzer.permute(x_rng, 10; rng = NeuroAnalyzer.Random.Xoshiro(1))
+    @test NeuroAnalyzer.permute(x_rng, 10; rng = NeuroAnalyzer.Random.Xoshiro(1)) !=
+          NeuroAnalyzer.permute(x_rng, 10; rng = NeuroAnalyzer.Random.Xoshiro(2))
+end
 @test_throws ArgumentError NeuroAnalyzer.permute([1.0], 5)
 @test_throws ArgumentError NeuroAnalyzer.permute(s, 0)
 

@@ -117,7 +117,7 @@ function _detrend(
     s_new = similar(s, Float64)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         s_new[ch_idx, :, ep_idx] = _detrend(
             @view(s[ch_idx, :, ep_idx]),

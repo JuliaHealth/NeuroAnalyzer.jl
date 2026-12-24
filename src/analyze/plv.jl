@@ -129,7 +129,7 @@ function plv(
     s2ph = zeros(ch_n, epoch_len(obj1), ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         plv_data = _plv(
             @view(obj1.data[ch1[ch_idx], :, ep1[ep_idx]]),
@@ -177,7 +177,7 @@ function plv(
     # pre-allocate output
     pv = zeros(ch_n, ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
             pv[ch_idx1, ch_idx2, ep_idx] = _plv(

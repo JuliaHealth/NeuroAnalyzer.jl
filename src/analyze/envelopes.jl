@@ -221,7 +221,7 @@ function tenv(
     e = zeros(ch_n, epoch_len(obj), ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         e[ch_idx, :, ep_idx] = env_up(@view(obj.data[ch[ch_idx], :, ep_idx]), t, d = d)
     end
@@ -426,9 +426,9 @@ function penv(
 
     # calculate over channel and epochs (skipping the one already done)
     idxs = vec(CartesianIndices((ch_n, ep_n)))[2:end]
-    @inbounds Threads.@threads :static for idx in idxs
+    @inbounds Threads.@threads for idx in idxs
         ch_idx, ep_idx = idx[1], idx[2]
-        psd_data = psd_1(@view(obj.data[ch[ch_idx], :, ep_idx]))
+        local psd_data = psd_1(@view(obj.data[ch[ch_idx], :, ep_idx]))
         e[ch_idx, :, ep_idx] = env_up(psd_data.p, f, d = d)
     end
 
@@ -754,10 +754,10 @@ function senv(
     # pre-allocate output
     e = zeros(ch_n, length(t), ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         # compute spectrogram for this channel/epoch
-        local sp_loc, sf_loc
+        local spec_data, sp_loc, sf_loc
         if method === :stft
             spec_data = NeuroAnalyzer._spectrogram(
                 @view(obj.data[ch[ch_idx], :, ep_idx]),
@@ -1089,7 +1089,7 @@ function henv(
     t = obj.epoch_time
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         e[ch_idx, :, ep_idx] = env_up(@view(a[ch_idx, :, ep_idx]), t, d = d)
     end

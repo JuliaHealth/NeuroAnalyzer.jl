@@ -855,7 +855,7 @@ function filter_apply!(
     n_short = Threads.Atomic{Int}(0)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         if !boundaries || length(segs[ep_idx]) == 1
             obj.data[ch[ch_idx], :, ep_idx] = _filter_one(obj, ch[ch_idx], ep_idx, flt, dir)

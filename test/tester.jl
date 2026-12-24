@@ -85,6 +85,82 @@ res = NeuroAnalyzer._ftt_result(
 @test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 0, 1, -1, "")
 @test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 2, -1, -1, "")
 @test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 2, 1, -1, "/dev/ttyUSB0")
+@test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 2, 1, 28, "")
+@test NeuroAnalyzer._ftt_check(5, 2, 1, 28, "/dev/ttyUSB0") === nothing
+# taps of one period: those started before it or not released before its end are left out
+fi_p, fi_r = NeuroAnalyzer._ftt_period(
+    [0.9, 1.2, 1.5, 1.95, 2.5],
+    [1.1, 1.3, 1.6, 2.05],
+    1.0,
+    1,
+)
+@test fi_p ≈ [0.2, 0.5] && fi_r ≈ [0.3, 0.6]
+# the whole test in a hidden window with simulated taps; `fi_plan`: taps (press, release) in s
+# after each beep, sent when the test reads the input
+function fi_run(fi_plan; is_button = false, trials = 2, interval = 0.4)
+    fi_t, fi_i, fi_p, fi_r = Float64[], Float64[], Float64[], Float64[]
+    fi_ev = Tuple{Float64, Symbol}[]
+    fi_beeps = Ref(0)
+    fi_w = test_window(; visible = false, size = (200, 100)) do w
+        function fi_due!(send)
+            while !isempty(fi_ev) && fi_ev[1][1] <= test_time(w)
+                send(popfirst!(fi_ev)[2])
+            end
+        end
+        fi_key = function (what)
+            GLMakie.events(w.scene).keyboardbutton[] = GLMakie.Makie.KeyEvent(
+                what === :esc ? GLMakie.Keyboard.escape : GLMakie.Keyboard.space,
+                what === :up ? GLMakie.Keyboard.release :
+                what === :repeat ? GLMakie.Keyboard.repeat : GLMakie.Keyboard.press,
+            )
+            return nothing
+        end
+        fi_button = (t, p, r) -> fi_due!(what -> push!(what === :up ? r : p, t))
+        is_button || (w.input = () -> fi_due!(fi_key))
+        # the first tap starts the test
+        append!(fi_ev, [(test_time(w) + 0.2, :down), (test_time(w) + 0.25, :up)])
+        fi_beep = function ()
+            fi_beeps[] += 1
+            t = test_time(w)
+            append!(fi_ev, [(t + d, what) for (d, what) in get(fi_plan, fi_beeps[], [])])
+            return nothing
+        end
+        return NeuroAnalyzer._ftt_run!(
+            w, fi_t, fi_i, fi_p, fi_r;
+            duration = 0.6,
+            trials = trials,
+            interval = interval,
+            button! = is_button ? fi_button : nothing,
+            beep = fi_beep,
+        )
+    end
+    return (w = fi_w, t = fi_t, i = fi_i, p = fi_p, r = fi_r, beeps = fi_beeps[])
+end
+fi_plan = Dict(
+    # a tap made during the beep, three taps (one with auto-repeat of the key) and one that is
+    # still pressed at the end of the trial
+    1 => [
+        (0.0, :down), (0.0, :up), (0.15, :down), (0.2, :up), (0.25, :down), (0.28, :repeat),
+        (0.31, :repeat), (0.35, :up), (0.4, :down), (0.45, :up), (0.55, :down), (0.75, :up),
+    ],
+    2 => [(0.25, :down), (0.3, :up)],
+    3 => [(0.2, :down), (0.25, :up)],
+)
+fi = fi_run(fi_plan)
+@test !fi.w.aborted && fi.beeps == 4 && length(fi.t) == length(fi.i) == 2
+@test fi.w.events.label == ["start", "trial", "interval", "trial", "interval"]
+@test fi.w.events.onset[2:5] == [fi.t[1], fi.i[1], fi.t[2], fi.i[2]]
+@test all(fi.w.events.duration[[2, 4]] .>= 0.59)
+fi_n(t, len) = length(NeuroAnalyzer._ftt_period(fi.p, fi.r, t, len)[1])
+@test fi_n.(fi.t, 0.6) == [3, 1] && fi_n.(fi.i, 0.4) == [1, 0]
+fi_p, fi_r = NeuroAnalyzer._ftt_period(fi.p, fi.r, fi.t[1], 0.6)
+@test all(0 .< fi_p .< fi_r .< 0.6) && argmax(fi_r .- fi_p) == 2
+# a button; no intervals
+fi = fi_run(Dict(1 => [(0.2, :down), (0.3, :up)]); is_button = true, trials = 1, interval = 0)
+@test fi.beeps == 2 && isempty(fi.i) && fi_n.(fi.t, 0.6) == [1]
+# ESC in the second trial: only the first one is complete
+fi = fi_run(Dict(1 => [(0.2, :down), (0.3, :up)], 3 => [(0.2, :esc)]))
+@test fi.w.aborted && length(fi.t) == length(fi.i) == 1 && fi_n.(fi.t, 0.6) == [1]
 
 @info "Test: presentation window"
 # hidden window with a simulated 60 Hz display; frames may be dropped on a busy computer, so
@@ -511,9 +587,6 @@ ts_xset = "DPMS (Display Power Management Signaling):\n  Standby: 0    Suspend: 
 @test NeuroAnalyzer._test_asleep_x11(replace(ts_xset, "is On" => "is in Standby"))
 @test !NeuroAnalyzer._test_asleep_x11("")
 @test NeuroAnalyzer._test_read(`no-such-program-na`) == ""
-# Gtk4 (used by iftt()) without a display
-@test isnothing(NeuroAnalyzer._check_gtk(true))
-@test_throws ArgumentError NeuroAnalyzer._check_gtk(false)
 
 # block of the power saving
 @test contains(string(NeuroAnalyzer._test_block_cmd("KDE")), "systemd-inhibit")

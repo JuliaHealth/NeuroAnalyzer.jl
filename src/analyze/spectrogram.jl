@@ -281,7 +281,7 @@ function _spectrogram(
     # pre-allocate output
     p = zeros(length(f), length(t), ch_n)
 
-    @inbounds Threads.@threads :static for ch_idx = 1:ch_n
+    @inbounds Threads.@threads for ch_idx = 1:ch_n
         p[:, :, ch_idx] = NeuroAnalyzer._spectrogram(
             @view(s[ch_idx, :]),
             fs = fs,
@@ -460,7 +460,7 @@ function spectrogram(
         Progress(ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
 
     # calculate over channels and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_local, ep_idx = idx[1], idx[2]
         ch_idx = ch[ch_local]   # resolve local index to actual channel number
 
@@ -663,9 +663,9 @@ function mwspectrogram(
     p = zeros(length(f), length(t), size(s, 1))
     ph = zeros(length(f), length(t), size(s, 1))
 
-    Threads.@threads :static for ch_idx in axes(s, 1)
+    Threads.@threads for ch_idx in axes(s, 1)
         @inbounds begin
-            mwspec_data = mwspectrogram(
+            local mwspec_data = mwspectrogram(
                 @view(s[ch_idx, :]),
                 pad = pad,
                 db = db,
@@ -791,8 +791,8 @@ function ghtspectrogram(
     ph = zeros(length(f_tmp), length(t_tmp), size(s, 1))
 
     # calculate over channels
-    @inbounds Threads.@threads :static for ch_idx in axes(s, 1)
-        ght_data = ghtspectrogram(
+    @inbounds Threads.@threads for ch_idx in axes(s, 1)
+        local ght_data = ghtspectrogram(
             @view(s[ch_idx, :]),
             fs = fs,
             db = db,
@@ -903,7 +903,7 @@ function cwtspectrogram(
 
     # pre-allocate output
     m = zeros(length(f), length(t), size(s, 1))
-    @inbounds Threads.@threads :static for ch_idx in axes(s, 1)
+    @inbounds Threads.@threads for ch_idx in axes(s, 1)
         m[:, :, ch_idx] = cwtspectrogram(@view(s[ch_idx, :]), fs = fs, wt = wt).m
     end
 

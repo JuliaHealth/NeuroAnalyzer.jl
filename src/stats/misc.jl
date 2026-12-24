@@ -98,7 +98,7 @@ function cmp_stat(stat_dist::AbstractVector, v::Real; type::Symbol = :g)::Float6
 end
 
 """
-    permute(s, n)
+    permute(s, n; <keyword arguments>)
 
 Generate `n` cyclic permutations of a signal vector.
 
@@ -108,12 +108,17 @@ Each permutation randomly selects a split point and rotates the vector (moves th
 
 - `s::AbstractVector`: input signal vector; must contain at least 2 elements
 - `n::Int64`: number of permutations; must be ≥ 1
+- `rng::AbstractRNG=Random.default_rng()`: random number generator (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
 - `Matrix{Float64}`: matrix, shape (n, length(s))
 """
-function permute(s::AbstractVector, n::Int64)::Matrix{Float64}
+function permute(
+    s::AbstractVector,
+    n::Int64;
+    rng::AbstractRNG = Random.default_rng(),
+)::Matrix{Float64}
     # validate
     n >= 1 || throw(ArgumentError("n must be ≥ 1."))
     length(s) >= 2 || throw(ArgumentError("s must contain at least 2 elements."))
@@ -121,7 +126,7 @@ function permute(s::AbstractVector, n::Int64)::Matrix{Float64}
     # pre-allocate output
     s_new = zeros(n, length(s))
     for idx = 1:n
-        x = rand(2:length(s))
+        x = rand(rng, 2:length(s))
         s_new[idx, :] = vcat(s[x:end], s[1:(x - 1)])
     end
 
@@ -129,7 +134,7 @@ function permute(s::AbstractVector, n::Int64)::Matrix{Float64}
 end
 
 """
-    permute(s, n)
+    permute(s, n; <keyword arguments>)
 
 Generate `n` cyclic permutations of each row of a 2- or 3-D array.
 
@@ -139,13 +144,18 @@ Each permutation randomly selects a split point along the second axis and rotate
 
 - `s::AbstractArray`: input array; must be 2- or 3-dimensional, with at least 2 elements along the second axis
 - `n::Int64`: number of permutations; must be ≥ 1
+- `rng::AbstractRNG=Random.default_rng()`: random number generator (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
 - `Array{Float64, 3}`: shape (n × size(s,1) × size(s,2)) for 2-D input
 - `Array{Float64, 4}`: shape (n × size(s,1) × size(s,2) × size(s,3)) for 3-D input
 """
-function permute(s::AbstractArray, n::Int64)::Union{Array{Float64, 3}, Array{Float64, 4}}
+function permute(
+    s::AbstractArray,
+    n::Int64;
+    rng::AbstractRNG = Random.default_rng(),
+)::Union{Array{Float64, 3}, Array{Float64, 4}}
     # validate
     n >= 1 || throw(ArgumentError("n must be ≥ 1."))
     2 <= ndims(s) <= 3 ||
@@ -153,6 +163,8 @@ function permute(s::AbstractArray, n::Int64)::Union{Array{Float64, 3}, Array{Flo
     size(s, 2) >= 2 || throw(ArgumentError("Second dimension of s must be ≥ 2."))
 
     ncols = size(s, 2)
+    # all split points are drawn first: the result does not depend on the number of threads
+    split_points = rand(rng, 2:ncols, n, size(s, 1), size(s, 3))
 
     if ndims(s) == 2
         nrows = size(s, 1)
@@ -160,9 +172,9 @@ function permute(s::AbstractArray, n::Int64)::Union{Array{Float64, 3}, Array{Flo
 
         # Thread over permutations (outer loop): each idx1 writes to a unique
         # s_new[idx1, :, :] slice → zero contention between threads
-        @inbounds Threads.@threads :static for idx in CartesianIndices((n, nrows))
+        @inbounds Threads.@threads for idx in CartesianIndices((n, nrows))
             idx1, idx2 = idx[1], idx[2]
-            x = rand(2:ncols)
+            x = split_points[idx1, idx2, 1]
             s_new[idx1, idx2, 1:(ncols - x + 1)] .= @view s[idx2, x:end]
             s_new[idx1, idx2, (ncols - x + 2):end] .= @view s[idx2, 1:(x - 1)]
         end
@@ -174,10 +186,10 @@ function permute(s::AbstractArray, n::Int64)::Union{Array{Float64, 3}, Array{Flo
 
         # Thread over permutations: each idx1 writes to s_new[idx1, :, :, :]
         # the two inner loops are sequential (short; threading would add overhead)
-        @inbounds Threads.@threads :static for idx in CartesianIndices((n, ep_n))
+        @inbounds Threads.@threads for idx in CartesianIndices((n, ep_n))
             idx1, ep_idx = idx[1], idx[2]
             for idx2 = 1:nrows
-                x = rand(2:ncols)
+                x = split_points[idx1, idx2, ep_idx]
                 s_new[idx1, idx2, 1:(ncols - x + 1), ep_idx] .= @view s[idx2, x:end, ep_idx]
                 s_new[idx1, idx2, (ncols - x + 2):end, ep_idx] .=
                     @view s[idx2, 1:(x - 1), ep_idx]

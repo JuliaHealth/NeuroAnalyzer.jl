@@ -929,6 +929,10 @@ v = vch(e10; f = "Cz - (C3 + C4 + Fz + Pz) / 4")
       e10.data[get_channel(e10; ch = "Cz")[1], :, 3] .-
       sum(e10.data[get_channel(e10; ch = ["C3", "C4", "Fz", "Pz"]), :, 3]; dims = 1)[:] ./ 4
 @test_throws ArgumentError vch(e10; f = "Fp1 +* Fp2")
+# many short epochs in parallel: every epoch is calculated from its own samples
+vch_e = epoch(eeg; ep_len = 0.5)
+vch_ref = vch_e.data[1, :, :] .- vch_e.data[2, :, :]
+@test all(_ -> vch(vch_e; f = "Fp1 - Fp2")[1, :, :] == vch_ref, 1:20)
 # unknown channel label
 @test_throws ArgumentError vch(e10; f = "Fp1 - Xyz")
 

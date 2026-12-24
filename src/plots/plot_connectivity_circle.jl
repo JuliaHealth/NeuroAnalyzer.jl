@@ -5,6 +5,8 @@ export plot_connectivity_circle
 
 Plot a circular connectivity diagram for a matrix of connectivities.
 
+The upper triangle of the matrix is drawn (red: positive, blue: negative values). The width of a line is proportional to the absolute value of the connection; the strongest connection (the diagonal is not used) has the largest width.
+
 # Arguments
 
 - `m::AbstractMatrix`: connectivity matrix (must be square, channel vs. channel)
@@ -82,8 +84,13 @@ function plot_connectivity_circle(
     pos_x = [cos(t[idx]) for idx = 1:size(m, 1)]
     pos_y = [sin(t[idx]) for idx = 1:size(m, 1)]
 
-    # normalize connectivity matrix for visualization (line widths)
-    m_norm = normalize_minmax(m)
+    # largest absolute value of the connections (upper triangle, without the diagonal, e.g. 1
+    # for ISPC): scale of the line widths
+    m_max = maximum(
+        (abs(m[i, j]) for j in axes(m, 2) for i = 1:(j - 1) if isfinite(m[i, j]));
+        init = 0.0,
+    )
+    m_max > 0 || (m_max = 1.0)
 
     # prepare plot
     GLMakie.activate!(; title = "plot_connectivity_circle()")
@@ -135,7 +142,7 @@ function plot_connectivity_circle(
                 x_vals,
                 y_vals;
                 color = col,
-                linewidth = 10 * abs(m_norm[idx1, idx2]),
+                linewidth = 10 * abs(m[idx1, idx2]) / m_max,
                 alpha = 0.5,
             )
         end

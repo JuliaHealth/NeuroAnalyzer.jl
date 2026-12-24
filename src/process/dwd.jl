@@ -33,13 +33,7 @@ function _dwd(
     1 <= l <= maxtransformlevels(s) ||
         throw(ArgumentError("l must be in [1, $(maxtransformlevels(s))]."))
 
-    if type === :sdwt
-        dc = swpd(s, wt, l)
-    elseif type === :acdwt
-        dc = acwpd(s, wt, l)
-    end
-
-    return Matrix(dc')
+    return permutedims(WaveletPackets.wpd(s, wt, l; type = type))
 end
 
 """
@@ -88,7 +82,7 @@ function _dwd(
     _log_off()
     try
         # calculate over channel and epochs
-        @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+        @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = idx[1], idx[2]
             dc[ch_idx, :, :, ep_idx] =
                 _dwd(@view(s[ch_idx, :, ep_idx]); wt = wt, type = type, l = l)
@@ -186,11 +180,5 @@ function idwd(
     xw = zeros(size(dc, 2), n)
     xw[:, c_vec] = permutedims(dc[c_vec, :])
 
-    s = if type === :sdwt
-        WaveletsExt.iswpd(xw, wt, l)
-    elseif type === :acdwt
-        WaveletsExt.iacwpd(xw, wt, l)
-    end
-
-    return vec(s)
+    return WaveletPackets.iwpd(xw, wt, l; type = type)
 end

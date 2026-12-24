@@ -14,7 +14,7 @@ Decompose a signal into Independent Components (ICs) using the FastICA algorithm
 - `n::Int`: number of independent components to extract
 - `iter::Int=100`: max iterations per tolerance level
 - `f::Symbol=:tanh`: nonlinear function for neg-entropy approximation (`:tanh` or `:gaus`)
-- `rng::Int64=42`: seed for random initialization in FastICA
+- `rng::AbstractRNG=Random.Xoshiro(42)`: random number generator of the initial unmixing matrix
 
 # Returns
 
@@ -28,7 +28,7 @@ function _ica_decompose(
     n::Int64,
     iter::Int64 = 100,
     f::Symbol = :tanh,
-    rng::Int64 = 42,
+    rng::AbstractRNG = Random.Xoshiro(42),
 )::@NamedTuple{
     ic::Matrix{Float64},
     ic_mw::Matrix{Float64},
@@ -40,9 +40,6 @@ function _ica_decompose(
 
     # map symbols to MultivariateStats functors
     functor = f === :tanh ? MultivariateStats.Tanh(1.0) : MultivariateStats.Gaus()
-
-    # ensure reproducibility for the random initialization in FastICA
-    Random.seed!(rng)
 
     # tolerance schedule: try strictest first, fallback to looser if convergence fails
     tols = [1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2, 0.1, 0.5, 0.9, 0.99]
@@ -70,8 +67,16 @@ function _ica_decompose(
     for tol in tols
         try
             # attempt fit with current tolerance
-            model =
-                MultivariateStats.fit(ICA, s, n; maxiter = iter, tol = tol, fun = functor)
+            # (the initial matrix is drawn here: MultivariateStats uses the global generator)
+            model = MultivariateStats.fit(
+                ICA,
+                s,
+                n;
+                maxiter = iter,
+                tol = tol,
+                fun = functor,
+                winit = randn(rng, eltype(s), n, n),
+            )
             final_tol = tol
             break # exit loop if converged
         catch err
@@ -119,7 +124,7 @@ Methods:
 - `iter::Union{Nothing, Int64}=nothing`: `:fastica`: maximum number of iterations per tolerance level (default: 100); `:infomax`: maximum number of training steps (passes through the data; default: 512); `:amica`: maximum number of iterations (default: 2000)
 - `f::Symbol=:tanh`: nonlinear function for neg-entropy approximation (`:tanh` or `:gaus`) (`:fastica`)
 - `extended::Bool=true`: extended Infomax (sub- and super-Gaussian sources) (`:infomax`)
-- `rng::Int64=42`: seed for the random initialization (`:fastica`) or the random order of the samples (`:infomax`)
+- `rng::AbstractRNG=Random.Xoshiro(42)`: random number generator of the initial unmixing matrix (`:fastica`) or of the random order of the samples (`:infomax`); by default the result is always the same
 - `amica::String="amica"`: AMICA program: name in the `PATH` or path (`:amica`)
 - `amica_models::Int64=1`: number of ICA models (`:amica`)
 - `amica_threads::Int64=Sys.CPU_THREADS`: number of threads (`:amica`)
@@ -157,7 +162,7 @@ function ica_decompose(
     iter::Union{Nothing, Int64} = nothing,
     f::Symbol = :tanh,
     extended::Bool = true,
-    rng::Int64 = 42,
+    rng::AbstractRNG = Random.Xoshiro(42),
     amica::String = "amica",
     amica_models::Int64 = 1,
     amica_threads::Int64 = Sys.CPU_THREADS,
@@ -602,7 +607,7 @@ function ica_find_artifacts(
         # each epoch is filtered separately
         filt_ep(v) = reduce(vcat, [_filter_mirror(@view(v[k]); flt = flt) for k in ep_smp])
         icf = similar(ic_j)
-        Threads.@threads :static for i = 1:n
+        Threads.@threads for i = 1:n
             icf[i, :] = filt_ep(@view(ic_j[i, :]))
         end
         rc = zeros(n, length(chs))

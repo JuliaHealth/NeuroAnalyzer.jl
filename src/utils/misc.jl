@@ -139,7 +139,7 @@ function cums(s::Array{<:Real, 3})::Array{Float64, 3}
     csa = similar(s, Float64)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         cumsum!(@view(csa[ch_idx, :, ep_idx]), @view(s[ch_idx, :, ep_idx]))
     end

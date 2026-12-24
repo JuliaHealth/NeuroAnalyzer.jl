@@ -53,7 +53,7 @@ function _remove_dc(
     ch_n = size(s, 1)
 
     s_new = similar(s, Float64)
-    Threads.@threads :static for ch_idx = 1:ch_n
+    Threads.@threads for ch_idx = 1:ch_n
         s_new[ch_idx, :] = _remove_dc(@view(s[ch_idx, :]), n)
     end
 
@@ -90,7 +90,7 @@ function _remove_dc(
     s_new = similar(s, Float64)
 
     # calculate over channels and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         s_new[ch_idx, :, ep_idx] = _remove_dc(@view(s[ch_idx, :, ep_idx]), n)
     end

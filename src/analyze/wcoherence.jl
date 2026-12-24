@@ -303,7 +303,7 @@ function _wcoherence(
     # silence ContinuousWavelets logging; always restore it, even on error
     _log_off()
     try
-        @inbounds Threads.@threads :static for ch_idx in 1:ch_n
+        @inbounds Threads.@threads for ch_idx in 1:ch_n
             s12 = zeros(ComplexF64, length(f), length(t))
             s11 = zeros(length(f), length(t))
             s22 = zeros(length(f), length(t))

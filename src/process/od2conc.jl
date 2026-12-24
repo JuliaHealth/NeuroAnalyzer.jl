@@ -200,7 +200,7 @@ function od2conc!(
     # concentration changes: (HbO, HbR, HbT) × samples × pairs × epochs
     dc = zeros(3, ep_len, length(lst), ep_n)
     # pairs × epochs in parallel (also for continuous, single-epoch data)
-    Threads.@threads :static for k in CartesianIndices((length(lst), ep_n))
+    Threads.@threads for k in CartesianIndices((length(lst), ep_n))
         idx, ep_idx = Tuple(k)
         idx1 = lst[idx]
         idx_all = vcat(idx1, other_wl(idx1))

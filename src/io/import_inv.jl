@@ -115,8 +115,9 @@ function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
         hasproperty(ch, :ch_name) && (chs[String(ch.ch_name)] = ch)
     end
     types = [haskey(chs, l) ? _fwd_channel_type(chs[l], l) : _type_from_name(l) for l in labels]
-    scale = [get(_NA_UNIT, t, (1.0, ""))[1] for t in types]
-    units = [get(_NA_UNIT, t, (1.0, ""))[2] for t in types]
+    na = [_na_unit(t, get(chs, l, nothing)) for (l, t) in zip(labels, types)]
+    scale = first.(na)
+    units = last.(na)
 
     # noise covariance (SI) and its eigen decomposition (as prepare_inverse_operator() of
     # MNE-Python: a diagonal covariance is its own eigen decomposition)

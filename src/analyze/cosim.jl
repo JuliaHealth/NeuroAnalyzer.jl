@@ -94,7 +94,7 @@ function cosim(
     cs = zeros(ch_n, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         cs[ch_idx, ep_idx] = _cosim(
             @view(s1[ch_idx, :, ep_idx]),
@@ -147,7 +147,7 @@ function cosim(
     cs = zeros(ch_n, ch_n, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
             cs[ch_idx1, ch_idx2, ep_idx] = _cosim(

@@ -451,7 +451,8 @@ NOISECOV(
 # forward solution (lead field): signal at each channel produced by a unit dipole at each
 # source; free orientation: 3 columns per source (dipole along x, y, z of `frame`), fixed
 # orientation: 1 column per source (dipole along the normal of the source space); units: SI
-# per A·m (EEG: V, magnetometers: T, gradiometers: T/m), see header[:units]
+# per A·m (EEG: V, magnetometers and axial gradiometers: T, planar gradiometers: T/m), see
+# header[:units]
 const _FWD_ORIENTATIONS = (:free, :fixed)
 mutable struct FORWARD
     gain::Matrix{Float64}           # channels × (3 × sources) or channels × sources
@@ -766,6 +767,7 @@ mutable struct TESTWINDOW
     aborted::Bool                   # ESC pressed or window closed by the user
     file_name::String               # log file (empty: not saved)
     header::Dict{Symbol, Any}       # monitor, resolution, date, platform
+    input::Union{Nothing, Function} # reads another input device, e.g. a button (nothing: keyboard only)
 end
 
 """

@@ -166,6 +166,9 @@ function study_measure!(
         kind === :erds ? (; ch, condition, bl, kwargs...) :
         kind in _STUDY_PAIR_KINDS ? (; ch, condition, fun, kwargs...) : (; ch, condition, kwargs...)
 
+    # the state of a random number generator before the calculations, as text (it can be saved)
+    params = map(v -> v isa AbstractRNG ? repr(copy(v)) : v, params)
+
     # cached measure
     if !force && haskey(study.measures, key)
         m = study.measures[key]
@@ -380,7 +383,9 @@ function study_measure!(
     kind in _STUDY_PAIR_KINDS &&
         (m = merge(m, (fun = fun, channels = lbl, pairs = pairs, layout = fc_layout)))
     study.measures[key] = m
-    kw = join(["$k = $(repr(v))" for (k, v) in Base.pairs(params)], ", ")
+    kw = join(
+        ["$k = $(k === :rng ? v : repr(v))" for (k, v) in Base.pairs(params)], ", ",
+    )
     kind in _STUDY_PAIR_KINDS && !isnothing(name) && (kw *= ", name = $(repr(name))")
     push!(study.history, "study_measure!(study, :$kind; $kw)")
 

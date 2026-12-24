@@ -65,7 +65,7 @@ function _sumsim(s1::AbstractArray, s2::AbstractArray; theta::Real)::Matrix{Floa
 
     ss = zeros(ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         ss[ch_idx, ep_idx] = _sumsim(
             @view(s1[ch_idx, :, ep_idx]),

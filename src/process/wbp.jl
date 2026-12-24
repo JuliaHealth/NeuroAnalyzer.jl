@@ -78,7 +78,7 @@ function _wbp(
     s_new = similar(s, Float64)
 
     # calculate over channels and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         s_new[ch_idx, :, ep_idx] = _wbp(
             @view(s[ch_idx, :, ep_idx]),

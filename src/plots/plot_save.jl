@@ -7,28 +7,23 @@ Saves plot as file (PNG/PDF).
 
 # Arguments
 
-- `fig::Union{Plots.Plot{Plots.GRBackend}, Makie.Figure}`: figure or plot object to save
+- `fig::GLMakie.Figure`: figure to save
 - `file_name::String`: output file path and name; file format is determined by the extension:
     - `.png`: Portable Network Graphics (lossless)
-    - `.pdf`: Portable Document Format (vector graphics for `Plots` plots; GLMakie figures are rendered to a raster image embedded in the PDF)
+    - `.pdf`: Portable Document Format (the figure is rendered to a raster image embedded in the PDF)
 
 # Returns
 
 - `Nothing`
 """
-function plot_save(
-    fig::Union{Plots.Plot{Plots.GRBackend}, GLMakie.Figure};
-    file_name::String,
-)::Nothing
+function plot_save(fig::GLMakie.Figure; file_name::String)::Nothing
     # validate
     ext = lowercase(splitext(file_name)[2])
     ext in (".png", ".pdf") ||
         throw(ArgumentError("Unsupported file format \"$ext\"; must be .png or .pdf."))
     isfile(file_name) && _warn("File $file_name will be overwritten.")
 
-    if fig isa Plots.Plot{Plots.GRBackend}
-        Plots.savefig(fig, file_name)
-    elseif ext == ".png"
+    if ext == ".png"
         # explicit format: FileIO detects it from the (case-sensitive) extension
         GLMakie.save(FileIO.File{FileIO.format"PNG"}(file_name), fig)
     else

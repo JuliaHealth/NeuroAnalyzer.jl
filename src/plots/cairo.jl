@@ -4,38 +4,6 @@ export add_topmargin_canvas
 export add_to_canvas
 
 """
-    plot2canvas(p)
-
-Render a `Plots.Plot` (GR backend) to an RGB Cairo surface.
-
-# Arguments
-
-- `p::Plots.Plot{Plots.GRBackend}`
-
-# Returns
-
-- `Cairo.CairoSurfaceBase{UInt32}`
-"""
-function plot2canvas(p::Plots.Plot{Plots.GRBackend})::Cairo.CairoSurfaceBase{UInt32}
-    p_size = p.attr[:size]
-    c = CairoRGBSurface(p_size[1], p_size[2])
-    cr = CairoContext(c)
-
-    # create an in-memory buffer, render the plot as PNG into it, then seek back to the start before reading
-    io = IOBuffer()
-    withenv("GKSwstype" => "100") do
-        return png(p, io)
-    end
-    seekstart(io)
-    img = read_from_png(io)
-
-    Cairo.set_source_surface(cr, img, 0, 0)
-    Cairo.paint(cr)
-
-    return c
-end
-
-"""
     plot2canvas(fig)
 
 Render a `GLMakie.Figure` to an RGB Cairo surface via a temporary PNG file.

@@ -409,7 +409,7 @@ function _psd(
     p = zeros(size(s, 1), length(f))
     p[1, :] = psd_data.p
 
-    Threads.@threads :static for ch_idx = 2:size(s, 1)
+    Threads.@threads for ch_idx = 2:size(s, 1)
         p[ch_idx, :] = psd_1(@view(s[ch_idx, :])).p
     end
 
@@ -508,7 +508,7 @@ function _psd(
 
     # calculate over channels and epochs (skipping the one already done)
     idxs = vec(CartesianIndices((ch_n, ep_n)))[2:end]
-    Threads.@threads :static for idx in idxs
+    Threads.@threads for idx in idxs
         ch_idx, ep_idx = idx[1], idx[2]
         p[ch_idx, :, ep_idx] = psd_1(@view(s[ch_idx, :, ep_idx])).p
     end

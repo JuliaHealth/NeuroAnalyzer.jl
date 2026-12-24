@@ -3222,6 +3222,25 @@ end
 save_neuro(eeg; file_name = f, overwrite = true, compress = 0)
 @test load_neuro(f).data == eeg.data
 @test_throws ArgumentError save_neuro(eeg; file_name = f, overwrite = true, compress = 10)
+# chunks compressed in parallel: the same dataset as written by HDF5
+for (h5c_n, h5c_l) in (((3, 2^17 + 5, 1), 1), ((2, 100, 40), 6), ((1, 1, 1), 9))
+    local h5c_x, h5c_f
+    h5c_x = randn(NeuroAnalyzer.Random.Xoshiro(1), h5c_n)
+    h5c_x[1] = NaN
+    h5c_f = tempname() * ".hdf"
+    NeuroAnalyzer.HDF5.h5open(h5c_f, "w") do h
+        for h5c_k in ("a", "b")
+            ds = NeuroAnalyzer.HDF5.create_dataset(h, h5c_k, Float64, h5c_n;
+                chunk = (1, min(h5c_n[2], 2^17), 1), shuffle = true, deflate = h5c_l)
+            h5c_k == "a" ? write(ds, h5c_x) : NeuroAnalyzer._h5_write_chunks(ds, h5c_x, h5c_l)
+        end
+    end
+    NeuroAnalyzer.HDF5.h5open(h5c_f, "r") do h
+        @test isequal(read(h["a"]), h5c_x) && isequal(read(h["b"]), h5c_x)
+        @test NeuroAnalyzer.HDF5.do_read_chunk(h["a"], 1) == NeuroAnalyzer.HDF5.do_read_chunk(h["b"], 1)
+    end
+    rm(h5c_f)
+end
 # partial reading: channels and epochs
 e10 = epoch(eeg; ep_len = 10)
 save_neuro(e10; file_name = f, overwrite = true)

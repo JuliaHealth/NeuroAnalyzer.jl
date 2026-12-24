@@ -82,7 +82,7 @@ function psa(
     ps = zeros(ch_n, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         ps[ch_idx, ep_idx] = _psa(
             @view(obj1.data[ch1[ch_idx], :, ep1[ep_idx]]),
@@ -125,7 +125,7 @@ function psa(
     # pre-allocate output
     ps = zeros(ch_n, ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
             ps[ch_idx1, ch_idx2, ep_idx] = _psa(

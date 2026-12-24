@@ -46,7 +46,7 @@ function _rms(s::AbstractArray)::Matrix{Float64}
     # pre-allocate output
     r = zeros(ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         r[ch_idx, ep_idx] = _rms(@view(s[ch_idx, :, ep_idx]))
     end
@@ -135,7 +135,7 @@ function _rmse(s1::AbstractArray, s2::AbstractArray)::Matrix{Float64}
 
     r = zeros(ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         r[ch_idx, ep_idx] = _rmse(
             @view(s1[ch_idx, :, ep_idx]),

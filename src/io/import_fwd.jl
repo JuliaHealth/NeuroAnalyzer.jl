@@ -3,15 +3,18 @@ export import_fwd
 # FIFF included methods of forward solutions (FIFFV_MNE_MEG, FIFFV_MNE_EEG) and orientations
 const _FIFF_FWD_METHOD = Dict(1 => "MEG", 2 => "EEG")
 const _FIFF_FWD_ORI = Dict(1 => :fixed, 2 => :free)
-# units of the lead field per channel type (per A·m)
+# units of the lead field per channel type (per A·m); axial gradiometers (CTF, Magnes, KIT)
+# measure the field difference in T, see _fwd_channel_unit()
 const _FWD_UNITS = Dict("eeg" => "V/Am", "mag" => "T/Am", "grad" => "T/m/Am")
+# factor from the units of the lead field to the units of NeuroAnalyzer signals (μV, fT, fT/cm)
+const _FWD_TO_NA = Dict("V/Am" => 1e6, "T/Am" => 1e15, "T/m/Am" => 1e13)
 
 """
     import_fwd(file_name)
 
 Load a forward solution (lead field) of MNE-Python (`*-fwd.fif`, made by `make_forward_solution()` or MNE-C `mne_forward_solution`) and return a `NeuroAnalyzer.FORWARD` object. MNE-Python saves forward solutions with free orientation; fixed orientation files are written by MNE-C (`--fixed`).
 
-The gain matrix has one row per channel (MEG channels first, then EEG, as in the file) and one column per source (fixed orientation: dipole along the normal of the cortex) or three columns per source (free orientation: dipoles along x, y, z of the frame of the forward solution, usually the head frame). Units (per A·m of the dipole moment): V for EEG, T for magnetometers, T/m for gradiometers (`header[:units]`); NeuroAnalyzer signals are in μV, fT and fT/cm.
+The gain matrix has one row per channel (MEG channels first, then EEG, as in the file) and one column per source (fixed orientation: dipole along the normal of the cortex) or three columns per source (free orientation: dipoles along x, y, z of the frame of the forward solution, usually the head frame). Units (per A·m of the dipole moment): V for EEG, T for magnetometers and axial gradiometers (e.g. CTF), T/m for planar gradiometers (`header[:units]`); NeuroAnalyzer signals are in μV, fT and fT/cm.
 
 The sources (the source spaces stored in the file, `import_src()`) are transformed to the frame of the forward solution with the MRI → head transform of the file (`header[:mri_head_t]`, mm).
 
@@ -117,7 +120,7 @@ function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
         :file_type => "FIFF",
         :ch_info => [get(chs, l, nothing) for l in labels],
         :methods => methods,
-        :units => [get(_FWD_UNITS, t, "") for t in ch_type],
+        :units => [_fwd_channel_unit(get(chs, l, nothing), t) for (l, t) in zip(labels, ch_type)],
         :mri_head_t => mri_head,
         :dev_head_t => dev_head,
         :bads => bads,
@@ -134,4 +137,18 @@ function _fwd_channel_type(ch, label::String)::String
     _find_fiff_chtype(ch.kind) == "eeg" && return "eeg"
     _find_fiff_chtype(ch.kind) == "meg" || return _find_fiff_chtype(ch.kind)
     return _meg_coil_class(_find_fiff_coiltype(ch.coil_type)) in ("pgrad", "agrad") ? "grad" : "mag"
+end
+
+# units of a forward solution row: from the unit of the channel (ch_info; gradiometers: T or T/m),
+# otherwise from the channel type
+function _fwd_channel_unit(ch, type::String)::String
+    !isnothing(ch) && type == "grad" && ch.unit == 112 && return _FWD_UNITS["mag"]
+    return get(_FWD_UNITS, type, "")
+end
+
+# factors from the units of the rows of a forward solution to the units of NeuroAnalyzer signals
+function _fwd_to_na(fwd::NeuroAnalyzer.FORWARD)::Vector{Float64}
+    u = get(fwd.header, :units, nothing)
+    (isnothing(u) || length(u) != length(fwd.labels)) && (u = [get(_FWD_UNITS, t, "") for t in fwd.channel_type])
+    return [_FWD_TO_NA[x] for x in u]
 end

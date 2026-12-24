@@ -24,7 +24,7 @@ function _notch_band_var(
     f2::Real,
 )::Vector{Float64}
     v = zeros(length(bws))
-    Threads.@threads :static for idx in eachindex(bws)
+    Threads.@threads for idx in eachindex(bws)
         p, f = _psd(_notch(x, fs, frq, bws[idx]); fs = fs, db = true)
         v[idx] = var(@view(p[vsearch(f1, f):vsearch(f2, f)]))
     end
@@ -428,7 +428,7 @@ function detect_powerline(obj::NeuroAnalyzer.NEURO; pr::Real = 3)::Float64
         Progress(ch_n * ep_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         noise_frq[ch_idx, ep_idx] =
             _detect_powerline(@view(obj.data[ch_idx, :, ep_idx]); fs = sr(obj), pr = pr)

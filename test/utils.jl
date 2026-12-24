@@ -592,6 +592,12 @@ for type in (:whiten, :whiteu, :pink)
     local s = generate_noise(1000, 2; type = type)
     @test extrema(s) == (-2.0, 2.0)
 end
+for type_rng in (:whiten, :whiteu, :pink)
+    @test generate_noise(50; type = type_rng, rng = NeuroAnalyzer.Random.Xoshiro(1)) ==
+          generate_noise(50; type = type_rng, rng = NeuroAnalyzer.Random.Xoshiro(1))
+    @test generate_noise(50; type = type_rng, rng = NeuroAnalyzer.Random.Xoshiro(1)) !=
+          generate_noise(50; type = type_rng, rng = NeuroAnalyzer.Random.Xoshiro(2))
+end
 @test_throws ArgumentError generate_noise(10; type = :x)
 # pink noise: power ∝ 1/f → log-log PSD slope ≈ -1
 s = generate_noise(2^16; type = :pink)
@@ -600,6 +606,8 @@ fr = 1:length(p)
 @test -1.3 < ([ones(length(p)) log.(fr)] \ log.(p))[2] < -0.7
 s = generate_signal(500, 3)
 @test extrema(s) == (-3.0, 3.0)
+@test generate_signal(50; rng = NeuroAnalyzer.Random.Xoshiro(1)) == generate_signal(50; rng = NeuroAnalyzer.Random.Xoshiro(1))
+@test generate_signal(50; rng = NeuroAnalyzer.Random.Xoshiro(1)) != generate_signal(50; rng = NeuroAnalyzer.Random.Xoshiro(2))
 @test_throws ArgumentError generate_signal(0)
 # square wave: period 2, duty cycle (2 - w) / 2, amplitude a, offset
 s = generate_square(0:0.5:3.5, 2, 0)
@@ -649,6 +657,9 @@ a2 = randn(NeuroAnalyzer.Random.MersenneTwister(2), 2, 3, 20) .+ 5
 zm, bm = perm_cmp(a1, a2; perm_n = 500)
 @test all(bm)
 @test all(zm .> 0)
+# reproducible with a seeded generator
+@test perm_cmp(a1, a2; perm_n = 20, rng = NeuroAnalyzer.Random.Xoshiro(1)).zmap ==
+      perm_cmp(a1, a2; perm_n = 20, rng = NeuroAnalyzer.Random.Xoshiro(1)).zmap
 @test_throws ArgumentError perm_cmp(a1, zeros(2, 3, 2))
 @test_throws ArgumentError perm_cmp(a1, a1; p = 1.5)
 
@@ -1236,6 +1247,36 @@ hm = merge_surfaces(lh_i, rh_i)
 @test sort(collect(keys(hm.values))) == [:curv, :sulc]
 @test maximum(hm.vertices[hm.header[:vertices][1], 1]) <= 0 <=
       minimum(hm.vertices[hm.header[:vertices][2], 1])
+@test !haskey(hm.header, :regions)
+# atlas labels: the regions are kept (the same atlas: the same regions, labels not changed)
+annot_f = joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc")
+sa1 = import_surf(joinpath(testfiles_path, "mesh", "fsaverage3", "surf", "lh.white"); tkr = true)
+sa2 = deepcopy(sa1)
+sa3 = deepcopy(sa1)
+surface_annot!(sa1, "$annot_f.annot")
+surface_annot!(sa2, "$annot_f.annot")
+sm = merge_surfaces(sa1, sa2)
+sm_reg = sm.header[:regions][:aparc]
+@test sm_reg[:, [:name, :r, :g, :b]] == sa1.header[:regions][:aparc][:, [:name, :r, :g, :b]]
+@test sm_reg.n == 2 .* sa1.header[:regions][:aparc].n
+@test sm.values[:aparc] == [sa1.values[:aparc]; sa2.values[:aparc]]
+# different tables of regions: labels renumbered, each vertex keeps its region (0: no region)
+surface_annot!(sa3, "$annot_f.a2009s.annot")
+sa3.values[:aparc][1] = 0
+sm = merge_surfaces(sa1, sa3)
+sm_reg = sm.header[:regions][:aparc]
+sm_lab = Int64.(vec(sm.values[:aparc]))
+@test sm_lab[643] == 0
+@test sm_reg.name[sm_lab[1:642]] ==
+      sa1.header[:regions][:aparc].name[Int64.(vec(sa1.values[:aparc]))]
+@test sm_reg.name[sm_lab[644:end]] ==
+      sa3.header[:regions][:aparc].name[Int64.(sa3.values[:aparc][2:end])]
+# merged surfaces can be merged again; the inputs are not changed
+@test DataFrames.nrow(merge_surfaces(sm, sa1).header[:regions][:aparc]) == DataFrames.nrow(sm_reg)
+@test sa2.header[:regions][:aparc].n == sa1.header[:regions][:aparc].n
+# labels only in some surfaces
+sa3.header[:regions] = Dict{Symbol, DataFrame}()
+@test !haskey(merge_surfaces(sa1, sa3).header, :regions)
 
 @info "Test: stc_surface()"
 # MNE-Python test source estimate (NEURO-testing-data); full surfaces: all sources of the test

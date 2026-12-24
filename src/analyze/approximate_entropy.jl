@@ -63,7 +63,7 @@ function _approximate_entropy(
     e = zeros(ch_n, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         e[ch_idx, ep_idx] = _approximate_entropy(@view(s[ch_idx, :, ep_idx]); m = m, r = r)
     end

@@ -199,13 +199,11 @@ function _view_keys!(fig::GLMakie.Figure, ax::GLMakie.Axis3)::Nothing
             event.key == Keyboard.f && (new_pov = (10, 100))
             event.key == Keyboard.b && (new_pov = (10, 280))
             event.key == Keyboard.t && (new_pov = (90, 270))
-            if event.key == Keyboard.s
-                save_dialog("Pick an image file", nothing, ["*.png"]) do file_name
-                    if file_name != ""
-                        GLMakie.save(file_name, fig.scene)
-                        _info("Image saved as $file_name")
-                    end
-                end
+            # in a task: the window is still refreshed while the dialog is open
+            event.key == Keyboard.s && @async try
+                _save_figure(fig)
+            catch err
+                _warn("Image could not be saved: $(sprint(showerror, err))")
             end
             if !isnothing(new_pov)
                 ax.elevation[] = deg2rad(new_pov[1])

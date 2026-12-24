@@ -146,7 +146,7 @@ function itpc(
     itpca = zeros(ch_n)
     itpcph = zeros(ch_n, ep_n)
 
-    Threads.@threads :static for ch_idx = 1:ch_n
+    Threads.@threads for ch_idx = 1:ch_n
         @inbounds begin
             itpc_data = _itpc(
                 reshape(
@@ -412,7 +412,7 @@ function itpc_spec(
 
     # initialize progress bar
     progbar = Progress(nfrq; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
-    @inbounds Threads.@threads :static for frq_idx = 1:nfrq
+    @inbounds Threads.@threads for frq_idx = 1:nfrq
         itpc_data = _itpc_frq(obj, ch[1], f[frq_idx]; w = w,
             ncyc = _itpc_ncyc(f[frq_idx], ncyc; flim = (f[1], f[end]), frq = frq))
         itpcs[frq_idx, :] = itpc_data.itpcv

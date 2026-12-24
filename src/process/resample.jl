@@ -64,7 +64,7 @@ function _resample(s::AbstractArray; old_sr::Int64, new_sr::Int64)::Array{Float6
     s_new = zeros(ch_n, length(s_tmp), ep_n)
 
     # calculate over channels and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         s_new[ch_idx, :, ep_idx] = NeuroAnalyzer._resample(
             @view(s[ch_idx, :, ep_idx]),

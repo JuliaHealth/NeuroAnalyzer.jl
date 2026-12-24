@@ -181,7 +181,7 @@ function _psd_slope(
 
     # calculate over channel and epochs (skipping the one already done)
     idxs = CartesianIndices((ch_n, ep_n))[2:end]
-    @inbounds Threads.@threads :static for idx in idxs
+    @inbounds Threads.@threads for idx in idxs
         ch_idx, ep_idx = idx[1], idx[2]
         psd_slope_data = psd_slope_1(@view(s[ch_idx, :, ep_idx]))
         lf[ch_idx, :, ep_idx] = psd_slope_data.lf

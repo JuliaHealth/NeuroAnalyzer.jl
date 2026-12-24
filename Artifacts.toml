@@ -7,6 +7,7 @@ git-tree-sha1 = "260fe42aa6e802b447bd4cdbc0b1dec5187770ca"
 
 [NeuroAnalyzer_test-files-bids]
 git-tree-sha1 = "d87123217f23596cbe29fadec7dd7d4e7678af65"
+lazy = true
 
     [[NeuroAnalyzer_test-files-bids.download]]
     sha256 = "70b1ffefebac935d4c82b55b23031c82453db79d0bcada2cab65ca8f0592149a"
@@ -14,6 +15,7 @@ git-tree-sha1 = "d87123217f23596cbe29fadec7dd7d4e7678af65"
 
 [NeuroAnalyzer_test-files-eeg]
 git-tree-sha1 = "4504da0cd0789ff183037fddfd98c9de9f919111"
+lazy = true
 
     [[NeuroAnalyzer_test-files-eeg.download]]
     sha256 = "a96d61d1bf4b9a070ca65063de3c5d679fab68ab1963ddf2ce3e8a538929cafc"
@@ -21,6 +23,7 @@ git-tree-sha1 = "4504da0cd0789ff183037fddfd98c9de9f919111"
 
 [NeuroAnalyzer_test-files-meg]
 git-tree-sha1 = "3d2ea78b5c4abe472b85e0f3681b357d77dd2f08"
+lazy = true
 
     [[NeuroAnalyzer_test-files-meg.download]]
     sha256 = "bf14dd663ca8efe7e07c4e84ed66e49f5cecad6944a40f9c97f454666fd1a8c1"
@@ -28,6 +31,7 @@ git-tree-sha1 = "3d2ea78b5c4abe472b85e0f3681b357d77dd2f08"
 
 [NeuroAnalyzer_test-files-nwb]
 git-tree-sha1 = "a34fc0932d997e35e9489b2f1e02b4f35c008f82"
+lazy = true
 
     [[NeuroAnalyzer_test-files-nwb.download]]
     sha256 = "75210ff7b798a4b2c873ca27f6bfaa3942331ea8b5a3ed1358692aa7a1a0fbd6"
@@ -35,6 +39,7 @@ git-tree-sha1 = "a34fc0932d997e35e9489b2f1e02b4f35c008f82"
 
 [NeuroAnalyzer_test-files-other]
 git-tree-sha1 = "d480c9ac42c806e6e9c243b7e684a53d72313275"
+lazy = true
 
     [[NeuroAnalyzer_test-files-other.download]]
     sha256 = "69134f699b31b3c17ce23705cedd0660091bbaa1b3e12f6de1e4be20db57b451"

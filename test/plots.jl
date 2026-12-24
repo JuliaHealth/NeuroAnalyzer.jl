@@ -544,6 +544,12 @@ w_s = rand(size(srf.vertices, 1))
 @test_throws ArgumentError plot_surface(srf; weights = w_s, gui = false)
 @test_throws ArgumentError plot_surface(srf; values = :dist, weights = w_s[1:5], gui = false)
 @test_throws ArgumentError plot_surface(srf; values = :dist, weights = w_s .+ 1, gui = false)
+# merged surfaces with atlas labels: regions of both surfaces in their colors
+srf_a = import_surf(joinpath(testfiles_path, "mesh", "fsaverage3", "surf", "lh.white"); tkr = true)
+surface_annot!(srf_a, joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"))
+p = plot_surface(merge_surfaces(srf_a, srf_a); values = :aparc, gui = false)
+msh_c = first(pl for pl in p.content[1].scene.plots if pl isa GLMakie.Mesh).color[]
+@test length(msh_c) == 1284 && msh_c[1] == msh_c[643] && eltype(msh_c) <: GLMakie.RGBAf
 srf.values[:allnan] = fill(NaN, size(srf.vertices, 1), 1)
 @test_throws ArgumentError plot_surface(srf; values = :allnan, gui = false)
 # dipole: with the surface (frame of the surface: transform, or the same frame)
@@ -912,6 +918,15 @@ l = get_channel(eeg; type = "eeg")
 m = rand(-10:0.1:10, length(l), length(l))
 p = plot_connectivity_circle(m; clabels = l)
 @test p isa GLMakie.Figure
+# line widths are proportional to the absolute values (scaled by the largest one, without the diagonal)
+circle_widths(m) = [
+    pl.linewidth[] for pl in
+    plot_connectivity_circle(m; clabels = string.(1:size(m, 1))).content[1].scene.plots if
+    pl isa GLMakie.Lines
+]
+@test circle_widths([1 0.1 0.25; 0.1 1 0.5; 0.25 0.5 1]) ≈ [2, 5, 10]
+@test circle_widths([1 0.1 -0.25; 0.1 1 0.05; -0.25 0.05 1]) ≈ [4, 10, 2]
+@test circle_widths([1.0 0 0; 0 1 0; 0 0 1]) == zeros(3)
 
 @info "Test: plot_imf()"
 imf = rand(5, 100)
@@ -1800,3 +1815,35 @@ er_cm = eros(e10_erp; ch = "Fp1")
 @test plot_efield2d([1, -1], [-2.0, 2.0], [0.0, 0.0]; cmap = cm) isa GLMakie.Figure
 
 true
+
+@info "Test: save file dialog"
+# commands of the systems; the preferred program of the desktop first
+sd_prog(; kwargs...) = [first(c.exec) for c in NeuroAnalyzer._save_dialog_cmds("/tmp/a b.png"; kwargs...)]
+@test sd_prog(os = :linux, desktop = "KDE") == ["kdialog", "zenity"]
+@test sd_prog(os = :linux, desktop = "ubuntu:GNOME") == ["zenity", "kdialog"]
+@test sd_prog(os = :macos) == ["osascript"]
+@test sd_prog(os = :windows) == ["powershell"]
+@test "/tmp/a b.png" in NeuroAnalyzer._save_dialog_cmds("/tmp/a b.png"; os = :linux, desktop = "KDE")[1].exec
+if !Sys.iswindows()
+    sd_dir = mktempdir()
+    sd_file = joinpath(sd_dir, "a b")
+    sd_dialog(cmds...) = NeuroAnalyzer._save_dialog("x.png"; cmds = Cmd[cmds...])
+    @test sd_dialog(`echo $sd_file.png`) == sd_file * ".png"
+    @test sd_dialog(`echo $sd_file.PNG`) == sd_file * ".PNG"
+    @test sd_dialog(`echo $sd_file`) == sd_file * ".png"
+    @test sd_dialog(`echo`) == ""                               # cancelled
+    @test isnothing(sd_dialog())                                # no program
+    @test isnothing(sd_dialog(`no-such-program-na`, `false`))   # not installed, failed
+    @test sd_dialog(`no-such-program-na`, `echo $sd_file`) == sd_file * ".png"
+    sd_fig = plot_surface(srf; gui = false)
+    NeuroAnalyzer._save_figure(sd_fig; cmds = [`echo $sd_file`])
+    @test isfile(sd_file * ".png")
+    # the extension was added: the dialog did not ask about overwriting this file
+    @test_throws ArgumentError sd_dialog(`echo $sd_file`)
+    # no dialog: the proposed file
+    NeuroAnalyzer._save_figure(sd_fig; path = joinpath(sd_dir, "c.png"), cmds = Cmd[])
+    @test isfile(joinpath(sd_dir, "c.png"))
+    # cancelled: nothing is saved
+    NeuroAnalyzer._save_figure(sd_fig; path = joinpath(sd_dir, "d.png"), cmds = [`echo`])
+    @test !isfile(joinpath(sd_dir, "d.png"))
+end

@@ -470,7 +470,7 @@ function _gc_perm(
     conditional::Bool,
     N2::Int,
     nperm::Int,
-    rng::Int,
+    rng::AbstractRNG,
     obs_t::Matrix{Float64},
     obs_s::Array{Float64, 3};
     maxiter::Int = 500,
@@ -485,7 +485,7 @@ function _gc_perm(
         ),
     )
     # all shifts are drawn first: the result does not depend on the number of threads
-    sh = rand(Random.MersenneTwister(rng), m:(n - m), ch, ep, nperm)
+    sh = rand(rng, m:(n - m), ch, ep, nperm)
     nt = min(Threads.nthreads(), nperm)
     chunks = collect(Iterators.partition(1:nperm, cld(nperm, nt)))
     # BLAS runs single-threaded inside the threaded loop (no oversubscription)
@@ -584,7 +584,7 @@ Time-domain Granger causality between all channel pairs of a 3-D signal array.
 - `conditional::Bool=false`: if `true`, condition on all remaining channels (full multivariate GC; needs channels·order ≪ samples·epochs), otherwise pairwise
 - `nfrq::Int=256`: frequency resolution of the spectral factorization used to derive the reduced models (2·(nfrq - 1) points on the full circle)
 - `nperm::Int=0`: number of time-shift permutations; 0: no permutation test
-- `rng::Int=42`: random seed of the permutation test
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the permutation test; by default the result is always the same
 - `maxiter::Int=500`, `tol::Real=1e-10`: Wilson factorization settings
 
 # Returns
@@ -603,7 +603,7 @@ function _granger(
     conditional::Bool = false,
     nfrq::Int = 256,
     nperm::Int = 0,
-    rng::Int = 42,
+    rng::AbstractRNG = Random.MersenneTwister(42),
     maxiter::Int = 500,
     tol::Real = 1e-10,
 )
@@ -657,7 +657,7 @@ Spectral Granger causality (Geweke 1982, 1984; formulation of Ding, Chen & Bress
     - `false`: pairwise; a bivariate VAR is fitted for every channel pair
     - `true`: conditional on all remaining channels; one VAR is fitted to all channels and for each source channel the reduced model (all channels except the source) is obtained by Wilson spectral factorization of the corresponding sub-block of the full-model spectrum
 - `nperm::Int=0`: number of time-shift permutations; 0: no permutation test
-- `rng::Int=42`: random seed of the permutation test
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the permutation test; by default the result is always the same
 - `maxiter::Int=500`, `tol::Real=1e-10`: Wilson factorization settings
 
 # Returns
@@ -678,7 +678,7 @@ function _granger_spectral(
     nfrq::Int = 256,
     conditional::Bool = false,
     nperm::Int = 0,
-    rng::Int = 42,
+    rng::AbstractRNG = Random.MersenneTwister(42),
     maxiter::Int = 500,
     tol::Real = 1e-10,
 )
@@ -733,7 +733,7 @@ A vector autoregressive (VAR) model is fitted to every channel pair (`conditiona
 - `conditional::Bool=false`: if `true`, condition on all remaining channels (full multivariate GC), otherwise pairwise
 - `nfrq::Int=256`: frequency resolution of the spectral factorization (increase for narrow spectral peaks)
 - `nperm::Int=0`: number of time-shift permutations; 0: no permutation test
-- `rng::Int=42`: random seed of the permutation test
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the permutation test; by default the result is always the same
 - `maxiter::Int=500`, `tol::Real=1e-10`: Wilson factorization settings
 
 # Returns
@@ -766,7 +766,7 @@ function granger(
     conditional::Bool = false,
     nfrq::Int = 256,
     nperm::Int = 0,
-    rng::Int = 42,
+    rng::AbstractRNG = Random.MersenneTwister(42),
     maxiter::Int = 500,
     tol::Real = 1e-10,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
@@ -804,7 +804,7 @@ Spectral Granger causality (Geweke 1982, 1984; formulation of Ding, Chen & Bress
 - `nfrq::Int=256`: number of frequencies in 0:fs/2
 - `conditional::Bool=false`: `false`: pairwise (bivariate VAR for every channel pair); `true`: conditional on all remaining channels (Wilson spectral factorization of the reduced models)
 - `nperm::Int=0`: number of time-shift permutations; 0: no permutation test
-- `rng::Int=42`: random seed of the permutation test
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the permutation test; by default the result is always the same
 - `maxiter::Int=500`, `tol::Real=1e-10`: Wilson factorization settings
 
 # Returns
@@ -832,7 +832,7 @@ function granger_spectral(
     nfrq::Int = 256,
     conditional::Bool = false,
     nperm::Int = 0,
-    rng::Int = 42,
+    rng::AbstractRNG = Random.MersenneTwister(42),
     maxiter::Int = 500,
     tol::Real = 1e-10,
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,

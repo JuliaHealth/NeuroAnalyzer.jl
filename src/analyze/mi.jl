@@ -1,7 +1,7 @@
 export mutual_information
 
 """
-    _mutual_information(s1, s2)
+    _mutual_information(s1, s2; <keyword arguments>)
 
 Calculate mutual information (in bits) between two 1-D signal vectors.
 
@@ -13,6 +13,7 @@ Calculate mutual information (in bits) between two 1-D signal vectors.
     - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
     - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
 - `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the very small noise that separates equal values (`:ksg`); by default the result is always the same
 
 # Returns
 
@@ -23,13 +24,13 @@ function _mutual_information(
     s2::AbstractVector;
     method::Symbol = :ml,
     k::Int64 = 4,
+    rng::AbstractRNG = Random.MersenneTwister(42),
 )::Float64
     _check_mutual_information(length(s1), method, k)
     method === :ml && return InformationMeasures.get_mutual_information(s1, s2)
 
     length(s1) == length(s2) ||
         throw(ArgumentError("s1 and s2 must have the same length."))
-    rng = Random.MersenneTwister(42)
     x, y = _ksg_prepare(s1, rng), _ksg_prepare(s2, rng)
     # flat signal: no information
     (all(iszero, x) || all(iszero, y)) && return 0.0
@@ -46,7 +47,7 @@ function _check_mutual_information(n::Int64, method::Symbol, k::Int64)::Nothing
 end
 
 """
-    _mutual_information(s1, s2)
+    _mutual_information(s1, s2; <keyword arguments>)
 
 Calculate mutual information (in bits) between matched channel pairs of two 3-D signal arrays.
 
@@ -58,6 +59,7 @@ Calculate mutual information (in bits) between matched channel pairs of two 3-D 
     - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
     - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
 - `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the very small noise that separates equal values (`:ksg`); by default the result is always the same
 
 # Returns
 
@@ -68,6 +70,7 @@ function _mutual_information(
     s2::AbstractArray;
     method::Symbol = :ml,
     k::Int64 = 4,
+    rng::AbstractRNG = Random.MersenneTwister(42),
 )::Matrix{Float64}
     # validate
     size(s1) == size(s2) || throw(ArgumentError("s1 and s2 must have the same size."))
@@ -85,14 +88,18 @@ function _mutual_information(
     # pre-allocate output
     mi = zeros(ch_n, ep_n)
 
+    # one seed per channel and epoch: the result does not depend on the number of threads
+    seeds = rand(rng, UInt64, ch_n, ep_n)
+
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         mi[ch_idx, ep_idx] = _mutual_information(
             @view(s1[ch_idx, :, ep_idx]),
             @view(s2[ch_idx, :, ep_idx]);
             method = method,
             k = k,
+            rng = Random.Xoshiro(seeds[ch_idx, ep_idx]),
         )
     end
 
@@ -100,7 +107,7 @@ function _mutual_information(
 end
 
 """
-    _mutual_information(s)
+    _mutual_information(s; <keyword arguments>)
 
 Calculate mutual information (in bits) between all channel pairs of a 3-D signal array.
 
@@ -111,6 +118,7 @@ Calculate mutual information (in bits) between all channel pairs of a 3-D signal
     - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
     - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
 - `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the very small noise that separates equal values (`:ksg`); by default the result is always the same
 
 # Returns
 
@@ -120,6 +128,7 @@ function _mutual_information(
     s::AbstractArray;
     method::Symbol = :ml,
     k::Int64 = 4,
+    rng::AbstractRNG = Random.MersenneTwister(42),
 )::Array{Float64, 3}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
     _chk3d(s)
@@ -136,15 +145,20 @@ function _mutual_information(
 
     mi = zeros(ch_n, ch_n, ep_n)
 
+    # one seed per channel and epoch: the result does not depend on the number of threads
+    seeds = rand(rng, UInt64, ch_n, ep_n)
+
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
+        rng_ch = Random.Xoshiro(seeds[ch_idx1, ep_idx])
         for ch_idx2 = 1:(ch_idx1 - 1)
             mi[ch_idx1, ch_idx2, ep_idx] = _mutual_information(
                 @view(s[ch_idx1, :, ep_idx]),
                 @view(s[ch_idx2, :, ep_idx]);
                 method = method,
                 k = k,
+                rng = rng_ch,
             )
         end
         progress_bar && next!(progbar)
@@ -170,6 +184,7 @@ Calculate mutual information (in bits) between all channel pairs of a NEURO obje
     - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
     - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
 - `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the very small noise that separates equal values (`:ksg`); by default the result is always the same
 
 # Returns
 
@@ -190,6 +205,7 @@ function mutual_information(
     ch::Union{String, Vector{String}, Regex},
     method::Symbol = :ml,
     k::Int64 = 4,
+    rng::AbstractRNG = Random.MersenneTwister(42),
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
     exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::Array{Float64, 3}
@@ -197,7 +213,12 @@ function mutual_information(
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return _mutual_information(_seg_data(obj, ch, exclude_bad_segments); method = method, k = k)
+    return _mutual_information(
+        _seg_data(obj, ch, exclude_bad_segments);
+        method = method,
+        k = k,
+        rng = rng,
+    )
 end
 
 """
@@ -219,6 +240,7 @@ Calculate mutual information (in bits) between matched channel pairs of two NEUR
     - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
     - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
 - `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
+- `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the very small noise that separates equal values (`:ksg`); by default the result is always the same
 
 # Returns
 
@@ -243,6 +265,7 @@ function mutual_information(
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     method::Symbol = :ml,
     k::Int64 = 4,
+    rng::AbstractRNG = Random.MersenneTwister(42),
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
     exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
 )::Matrix{Float64}
@@ -265,5 +288,5 @@ function mutual_information(
         throw(ArgumentError("OBJ1 and OBJ2 must have the same epoch lengths."))
 
     s1, s2 = _seg_data(obj1, ch1, ep1, obj2, ch2, ep2, exclude_bad_segments)
-    return _mutual_information(s1, s2; method = method, k = k)
+    return _mutual_information(s1, s2; method = method, k = k, rng = rng)
 end

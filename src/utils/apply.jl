@@ -66,7 +66,7 @@ function apply(
         ch_n * ep_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar,
     )
     # compute over channels and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         try
             r = Base.invokelatest(fn, obj.data[ch[ch_idx], :, ep_idx])

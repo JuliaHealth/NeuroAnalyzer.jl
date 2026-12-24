@@ -187,7 +187,7 @@ function _reject_flags(
         # fraction of samples of each epoch outlying from the whole channel (robust z-score
         # computed from all epochs of the channel) > z; the epoch is flagged if the fraction
         # exceeds 1 - p
-        Threads.@threads :static for ch_idx = 1:ch_n
+        Threads.@threads for ch_idx = 1:ch_n
             xc = @view(x[ch_idx, :, :])
             xz = reshape(_robust_z(vec(xc)), size(xc))
             for ep_idx = 1:ep_n
@@ -197,7 +197,7 @@ function _reject_flags(
         end
     elseif method in _REJECT_ROBUST
         st = zeros(ch_n, ep_n)
-        Threads.@threads :static for ep_idx = 1:ep_n
+        Threads.@threads for ep_idx = 1:ep_n
             st[:, ep_idx] = _reject_stat(
                 @view(x[:, :, ep_idx]), method; w = w,
                 tkeo_method = tkeo_method, z = z, threaded = inner,
@@ -225,7 +225,7 @@ function _reject_flags(
             throw(ArgumentError(":ransac requires locations of all channels."))
         xyz = Matrix{Float64}(obj.locs[Vector{Int64}(loc_idx), [:loc_x, :loc_y, :loc_z]])
         rc = zeros(ch_n, ep_n)
-        Threads.@threads :static for ep_idx = 1:ep_n
+        Threads.@threads for ep_idx = 1:ep_n
             rc[:, ep_idx] = _reject_neighbors(
                 @view(x[:, :, ep_idx]), xyz; w = w, threaded = inner,
             )
@@ -243,7 +243,7 @@ function _reject_flags(
         end
         flags .= (rz .< -z) .& (rc .< ransac_r)
     else
-        Threads.@threads :static for ep_idx = 1:ep_n
+        Threads.@threads for ep_idx = 1:ep_n
             flags[:, ep_idx] = _reject_absolute(
                 @view(x[:, :, ep_idx]), method;
                 w = w, flat_tol = flat_tol, flat_fr = flat_fr, amp_t = amp_t, z = z,

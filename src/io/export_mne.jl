@@ -329,7 +329,7 @@ function export_inv(file_name::String, inv::NeuroAnalyzer.INVERSE; overwrite::Bo
     nch = length(labels)
     ncol = size(inv.eigen_leads, 1)
     nsrc = size(inv.src.pos, 1)
-    scale = [get(_NA_UNIT, t, (1.0, ""))[1] for t in types]
+    scale = [_na_factor(u, t) for (u, t) in zip(inv.noise_cov.units, types)]
 
     # noise covariance (SI) and its eigen decomposition: the rows of the whitener (SI) are the
     # eigenvectors of the non-zero eigenvalues (1 / ‖row‖²), completed by an orthonormal basis of

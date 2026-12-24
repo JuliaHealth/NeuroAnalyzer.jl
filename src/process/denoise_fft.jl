@@ -80,7 +80,7 @@ function _denoise_fft(
     s_new = similar(s, Float64)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         dfft_data = _denoise_fft(@view(s[ch_idx, :, ep_idx]), pad = pad, t = t)
         s_new[ch_idx, :, ep_idx] = dfft_data.s

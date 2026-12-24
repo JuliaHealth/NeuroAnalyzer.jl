@@ -41,7 +41,7 @@ The signal is demeaned, reduced to `n` principal components (if `n` < number of 
 - `n::Int64`: number of independent components to extract
 - `iter::Int64=512`: maximum number of training steps (passes through the data)
 - `extended::Bool=true`: if `true`, use extended Infomax (sub- and super-Gaussian sources)
-- `rng::Int64=42`: seed for the random order of the samples
+- `rng::AbstractRNG=Random.Xoshiro(42)`: random number generator of the random order of the samples
 
 # Returns
 
@@ -55,7 +55,7 @@ function _ica_infomax(
     n::Int64,
     iter::Int64 = 512,
     extended::Bool = true,
-    rng::Int64 = 42,
+    rng::AbstractRNG = Random.Xoshiro(42),
 )::@NamedTuple{
     ic::Matrix{Float64},
     ic_mw::Matrix{Float64},
@@ -66,8 +66,6 @@ function _ica_infomax(
     n <= nch || throw(ArgumentError("n must be ≤ number of channels."))
     iter >= 1 || throw(ArgumentError("iter must be ≥ 1."))
     frames > n || throw(ArgumentError("Number of samples must be > number of components."))
-
-    rg = Random.MersenneTwister(rng)
 
     # demean
     x = Matrix{Float64}(s)
@@ -135,7 +133,7 @@ function _ica_infomax(
         tmp = zeros(n, n)
 
         while step < iter
-            perm = randperm(rg, frames)
+            perm = randperm(rng, frames)
             lastt = (frames ÷ block - 1) * block + 1
             for t = 1:block:lastt
                 xb = @view x[:, perm[t:(t + block - 1)]]
@@ -164,7 +162,7 @@ function _ica_infomax(
 
                 # kurtosis signs of the components (extended Infomax)
                 if extended && blockno % extblocks == 0
-                    idx = kurtsize < frames ? rand(rg, 1:frames, kurtsize) : (1:frames)
+                    idx = kurtsize < frames ? rand(rng, 1:frames, kurtsize) : (1:frames)
                     pa = w * @view(x[:, idx])
                     m2 = vec(mean(pa .^ 2; dims = 2)) .^ 2
                     m4 = vec(mean(pa .^ 4; dims = 2))

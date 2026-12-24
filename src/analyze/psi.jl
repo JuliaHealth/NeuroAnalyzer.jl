@@ -41,8 +41,7 @@ function _psi(
     end
 
     seglen = min(fs, length(s1))    # segment length (1 second) or signal length
-    nboot = 256                     # number of bootstrap iterations
-    method = "bootstrap"            # standard deviation estimation method
+    method = "none"                 # the standard deviation (bootstrap) is not estimated
     detrend = true                  # performs a 0th-order detrend across raw segments
 
     # frequency bins (DC excluded): bin k is k * fs / seglen Hz, i.e. k Hz for 1-second segments
@@ -51,7 +50,7 @@ function _psi(
     b2 > b1 || throw(ArgumentError("Signal is too short for the frequency range $flim Hz."))
 
     pv, _ = PhaseSlopeIndex.data2psi(
-        [s1 s2], seglen; nboot = nboot, method = method, detrend = detrend,
+        [s1 s2], seglen; method = method, detrend = detrend,
         freqlist = b1:b2,
     )
     pv = (pv[1, 2], pv[2, 1])
@@ -112,7 +111,7 @@ function psi(
     # pre-allocate output
     pv = Matrix{Tuple{Float64, Float64}}(undef, ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         pv[ch_idx, ep_idx] = _psi(
             @view(obj1.data[ch1[ch_idx], :, ep1[ep_idx]]),
@@ -160,7 +159,7 @@ function psi(
     # pre-allocate output
     pv = Array{Tuple{Float64, Float64}}(undef, ch_n, ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
             v = _psi(

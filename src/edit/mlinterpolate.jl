@@ -15,7 +15,11 @@ The model is trained with all other signal channels as features and the target c
 - `ep::Int64`: index of the epoch to interpolate
 - `ep_ref::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=setdiff(_c(nepochs(obj)), ep)`: reference epochs used
   for training; default is all epochs except `ep`
-- `model::T where T <: MLJ.Model`: any MLJ regressor (e.g. `RandomForestRegressor`)
+- `model::Union{Symbol, Function}=:rf`: regression model:
+    - `:rf`: random forest (Breiman 2001; one third of the channels tried at each split, at least 5 samples in a leaf)
+    - a function `(x, y, x_new) -> y_new`: fits any other model to the features `x` (samples × channels) and the response `y`, and returns its predictions (a vector) for the rows of `x_new`
+- `ntrees::Int64=100`: number of trees of the random forest
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the random forest (e.g. `Random.Xoshiro(1)` for reproducible results)
 - `reset_bads::Bool=false`: if `true`, unmark the interpolated channel(s) as bad (`obj.header.recording[:bad_channel]`)
 
 # Returns
@@ -30,12 +34,21 @@ function mlinterpolate_channel(
         _c(nepochs(obj)),
         ep,
     ),
-    model::T,
+    model::Union{Symbol, Function} = :rf,
+    ntrees::Int64 = 100,
+    rng::AbstractRNG = Random.default_rng(),
     reset_bads::Bool = false,
-)::NeuroAnalyzer.NEURO where {T <: MLJ.Model}
+)::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
     mlinterpolate_channel!(
-        obj_new; ch = ch, ep = ep, ep_ref = ep_ref, model = model, reset_bads = reset_bads,
+        obj_new;
+        ch = ch,
+        ep = ep,
+        ep_ref = ep_ref,
+        model = model,
+        ntrees = ntrees,
+        rng = rng,
+        reset_bads = reset_bads,
     )
 
     return obj_new
@@ -44,7 +57,7 @@ end
 """
     mlinterpolate_channel!(obj; <keyword arguments>)
 
-Interpolate a channel using an MLJ regression model, modifying `obj` in-place.
+Interpolate a channel using a machine-learning regression model, modifying `obj` in-place.
 
 # Arguments
 
@@ -52,7 +65,11 @@ Interpolate a channel using an MLJ regression model, modifying `obj` in-place.
 - `ch::String`: name of the channel to interpolate
 - `ep::Int64`: index of the epoch to interpolate
 - `ep_ref::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=setdiff(_c(nepochs(obj)), ep)`: reference epochs for training; default is all epochs except `ep`
-- `model::T where T <: MLJ.Model`: any MLJ regressor (e.g. `RandomForestRegressor`)
+- `model::Union{Symbol, Function}=:rf`: regression model:
+    - `:rf`: random forest (Breiman 2001; one third of the channels tried at each split, at least 5 samples in a leaf)
+    - a function `(x, y, x_new) -> y_new`: fits any other model to the features `x` (samples × channels) and the response `y`, and returns its predictions (a vector) for the rows of `x_new`
+- `ntrees::Int64=100`: number of trees of the random forest
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the random forest (e.g. `Random.Xoshiro(1)` for reproducible results)
 - `reset_bads::Bool=false`: if `true`, unmark the interpolated channel(s) as bad (`obj.header.recording[:bad_channel]`)
 
 # Returns
@@ -67,9 +84,14 @@ function mlinterpolate_channel!(
         _c(nepochs(obj)),
         ep,
     ),
-    model::T,
+    model::Union{Symbol, Function} = :rf,
+    ntrees::Int64 = 100,
+    rng::AbstractRNG = Random.default_rng(),
     reset_bads::Bool = false,
-)::Nothing where {T <: MLJ.Model}
+)::Nothing
+    model isa Symbol && _check_var(model, [:rf], "model")
+    ntrees >= 1 || throw(ArgumentError("ntrees must be ≥ 1."))
+
     # signal channels of the type of ch: names and numbers
     channel_labels = _signal_channels_like(obj, ch)
     channel_indices = [findfirst(==(l), labels(obj)) for l in channel_labels]
@@ -111,32 +133,38 @@ function mlinterpolate_channel!(
     # target vector: the channel to interpolate, flattened over reference epochs
     y = ref_flat[ch_pos, :]
 
-    # feature matrix: all other signal channels, transposed so rows = samples
-    x = MLJ.table(ref_flat[ch_ref_pos, :]')
+    # feature matrices (rows = samples) of the reference epochs and of the epoch to
+    # reconstruct: all other signal channels, in the same order
+    x = permutedims(ref_flat[ch_ref_pos, :])
+    x_new = permutedims(obj.data[channel_indices[ch_ref_pos], :, ep])
 
     # ------------------------------------------------------------------ #
-    # Train the model                                                    #
+    # Train the model, predict the reference epochs and the interpolated #
+    # epoch                                                              #
     # ------------------------------------------------------------------ #
-    mach = MLJ.machine(model, x, y)
-    MLJ.fit!(mach)
+    x_all = vcat(x, x_new)
+    y_all = if model === :rf
+        RandomForest.rf_predict(
+            RandomForest.rf_fit(x, y; ntrees = ntrees, rng = rng), x_all,
+        )
+    else
+        model(x, y, x_all)
+    end
+    (y_all isa AbstractVector{<:Real} && length(y_all) == size(x_all, 1)) || throw(
+        ArgumentError("model must return a vector with one value for each row of x_new."),
+    )
 
     # report training accuracy metrics for diagnostics
-    yhat = MLJ.predict(mach, x)
+    err = y .- y_all[eachindex(y)]
     _info("Training accuracy on reference epochs:")
-    _info("  R²:   $(round(MLJ.RSquared()(yhat, y); digits = 4))")
-    _info("  RMSE: $(round(MLJ.RootMeanSquaredError()(yhat, y); digits = 4))")
+    _info("  R²:   $(round(1 - sum(abs2, err) / sum(abs2, y .- mean(y)); digits = 4))")
+    _info("  RMSE: $(round(sqrt(mean(abs2, err)); digits = 4))")
 
-    # ------------------------------------------------------------------ #
-    # Predict the interpolated epoch                                     #
-    # ------------------------------------------------------------------ #
-
-    # feature matrix for the epoch to reconstruct: the same channels, in the same order
-    x_pred = MLJ.table(obj.data[channel_indices[ch_ref_pos], :, ep]')
-    obj.data[ch_idx, :, ep] = MLJ.predict(mach, x_pred)
+    obj.data[ch_idx, :, ep] = y_all[(length(y) + 1):end]
 
     reset_bads && (obj.header.recording[:bad_channel][ch_idx] = false)
 
-    _history!(obj, "mlinterpolate_channel", (; ch, ep, ep_ref, model, reset_bads))
+    _history!(obj, "mlinterpolate_channel", (; ch, ep, ep_ref, model, ntrees, reset_bads))
 
     return nothing
 end

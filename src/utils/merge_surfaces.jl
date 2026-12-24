@@ -8,6 +8,7 @@ Merge surfaces into one `NeuroAnalyzer.SURFACE` object, e.g. the left and right 
 
 - vertices: the vertices of the surfaces, one after the other; triangles: renumbered accordingly
 - values: the per-vertex values present in all surfaces with the same number of components (e.g. `:sulc` and `:curv` of both hemispheres); other values are not kept
+- atlas labels (`surface_annot!()`): the regions of the surfaces are joined in one table (`header[:regions]`; regions with the same name and color, e.g. of both hemispheres, are one region) and the labels refer to this table, so `plot_surface()` shows the regions of all surfaces in their colors
 - header: `:surfaces` (the headers of the merged surfaces) and `:vertices` (for each surface, the range of its vertices in the merged surface, e.g. to assign or extract per-vertex values of one hemisphere)
 
 All surfaces must be in the same coordinate frame (see `surface_transform()`).
@@ -51,11 +52,25 @@ function merge_surfaces(srfs::AbstractVector{NeuroAnalyzer.SURFACE})::NeuroAnaly
         "Values not present in all surfaces (or with different numbers of components) are not kept: $(join(":" .* string.(sort(dropped)), ", "))",
     )
 
+    # atlas labels: one table of regions, labels renumbered accordingly
+    regions = Dict{Symbol, DataFrame}()
+    for k in collect(keys(values))
+        tabs = [get(get(s.header, :regions, Dict()), k, nothing) for s in srfs]
+        all(isnothing, tabs) && continue
+        if any(isnothing, tabs)
+            _warn("Values :$k are atlas labels only in some surfaces, the regions are not kept.")
+            continue
+        end
+        regions[k], labels = _merge_regions(tabs, [s.values[k] for s in srfs])
+        values[k] = reduce(vcat, labels)
+    end
+
     header = Dict{Symbol, Any}(
         :file_type => "merged surfaces",
         :surfaces => [deepcopy(s.header) for s in srfs],
         :vertices => [(first_v[k] + 1):(first_v[k] + nv[k]) for k in eachindex(srfs)],
     )
+    isempty(regions) || (header[:regions] = regions)
     srf_new = NeuroAnalyzer.SURFACE(
         vertices,
         faces,
@@ -67,6 +82,32 @@ function merge_surfaces(srfs::AbstractVector{NeuroAnalyzer.SURFACE})::NeuroAnaly
     push!(srf_new.history, "merge_surfaces($(length(srfs)) surfaces)")
 
     return srf_new
+end
+
+# join the tables of regions `tabs` (`surface_annot!()`): regions with the same name and color
+# are one region (`n`: sum of their vertices); returns the table and the labels of each surface
+# as rows of this table (0: no region)
+function _merge_regions(
+    tabs::AbstractVector,
+    labels::AbstractVector,
+)::Tuple{DataFrame, Vector{Matrix{Float64}}}
+    out = DataFrame(; name = String[], r = Int64[], g = Int64[], b = Int64[], n = Int64[])
+    row = Dict{Tuple{String, Int64, Int64, Int64}, Int64}()
+    labels_new = Matrix{Float64}[]
+    for (tab, l) in zip(tabs, labels)
+        idx = map(eachrow(tab)) do reg
+            key = (reg.name, reg.r, reg.g, reg.b)
+            if haskey(row, key)
+                out.n[row[key]] += reg.n
+            else
+                push!(out, (key..., reg.n))
+                row[key] = DataFrames.nrow(out)
+            end
+            return row[key]
+        end
+        push!(labels_new, [1 <= x <= length(idx) ? idx[Int64(x)] : 0 for x in l])
+    end
+    return out, labels_new
 end
 
 merge_surfaces(srf::NeuroAnalyzer.SURFACE...)::NeuroAnalyzer.SURFACE =

@@ -241,7 +241,7 @@ function erds(
     r = zeros(ch_n)
     pv = nboot > 0 ? zeros(ch_n, length(ti)) : nothing
 
-    @inbounds Threads.@threads :static for ch_idx = 1:ch_n
+    @inbounds Threads.@threads for ch_idx = 1:ch_n
         # band-pass filtered trials (time × trial); each trial is mirrored at both ends
         # (the edge transients of the filter and of the Hilbert transform fall into the
         # mirrored parts, which are removed after the power is calculated)
@@ -398,7 +398,7 @@ function erds_tf(
     seeds = rand(rng, UInt64, ch_n)
     e = zeros(length(f), length(ti), ch_n)
     pv = nboot > 0 ? zeros(length(f), length(ti), ch_n) : nothing
-    @inbounds Threads.@threads :static for ch_idx = 1:ch_n
+    @inbounds Threads.@threads for ch_idx = 1:ch_n
         Pc = P[:, :, ch_idx, :]
         e[:, :, ch_idx] = _erds_pct(dropdims(mean(Pc; dims = 3); dims = 3), bi)[:, ti]
         if nboot > 0

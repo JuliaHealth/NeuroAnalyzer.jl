@@ -129,7 +129,7 @@ function ged(
     ress = zeros(ch_n, ep_n)
     ress_norm = zeros(ch_n, ep_n)
 
-    @inbounds Threads.@threads :static for ep_idx = 1:ep_n
+    @inbounds Threads.@threads for ep_idx = 1:ep_n
         ged_data = _ged(
             @view(obj1.data[ch1, :, ep1[ep_idx]]),
             @view(obj2.data[ch2, :, ep2[ep_idx]]),

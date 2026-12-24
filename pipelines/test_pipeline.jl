@@ -131,7 +131,9 @@ function preprocess_pipeline(
     if bad_channels
         channel_reject!(obj; ch = "eeg", method = [:flat, :amp, :var], amp_t = amp_t)
         bad = labels(obj)[obj.header.recording[:bad_channel]]
-        if !isempty(bad) && !isempty(obj.locs)
+        # without a locations file the coordinates of all channels are 0
+        has_locs = any(r -> isfinite(r) && r != 0, obj.locs[!, :loc_radius])
+        if !isempty(bad) && has_locs
             for ch in bad
                 # spherical-spline-like interpolation from the neighboring channels
                 plinterpolate_channel!(obj; ch = ch, ep = 1)
@@ -141,7 +143,7 @@ function preprocess_pipeline(
     end
 
     # 5. common average reference (bad channels are excluded from the average if not interpolated)
-    reference_avg!(obj)
+    reference_avg!(obj; exclude_bad_channels = true)
 
     # 6. ICA
     if !isnothing(ica_n)

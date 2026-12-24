@@ -84,10 +84,18 @@ function _test_key_row(
     return 0
 end
 
+# read the keyboard and the other input device, if there is one; called every 0.3 ms while the test
+# waits, so `w.input` must not block
+function _test_input!(w::TESTWINDOW)::Nothing
+    GLMakie.GLFW.PollEvents()
+    isnothing(w.input) || w.input()
+    return nothing
+end
+
 # read the keyboard until the time `t`
 function _test_poll!(w::TESTWINDOW, t::Float64)::Nothing
     while true
-        GLMakie.GLFW.PollEvents()
+        _test_input!(w)
         left = t - _test_time(w)
         left > 0 || break
         left > 0.0005 && Libc.systemsleep(0.0003)
@@ -141,7 +149,7 @@ function _test_flip_oml!(w::TESTWINDOW)::Float64
     start = _test_time(w)
     paused = false
     while !w.aborted
-        GLMakie.GLFW.PollEvents()
+        _test_input!(w)
         _, k = _test_oml(w; wait = false)
         k > n && return _test_oml(w; wait = true)[1]
         if !paused && _test_time(w) - start > 0.5

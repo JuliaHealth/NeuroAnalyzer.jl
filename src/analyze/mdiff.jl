@@ -17,6 +17,7 @@ Calculate the mean difference and its bootstrap p-value for two signal matrices.
 - `method::Symbol=:absdiff`: test statistic:
     - `:absdiff`: maximum absolute difference between mean waveforms
     - `:diff2int`: integrated area of the squared difference
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
@@ -31,6 +32,7 @@ function _mdiff(
     s2::AbstractMatrix;
     n::Int64 = 3,
     method::Symbol = :absdiff,
+    rng::AbstractRNG = Random.default_rng(),
 )::@NamedTuple{
     st::Vector{Float64},
     sts::Float64,
@@ -58,23 +60,26 @@ function _mdiff(
     ss = [s1; s2]
     n_boot = size(s1, 1) * n
     st = zeros(n_boot)
+    # one seed per iteration: the result does not depend on the number of threads
+    seeds = rand(rng, UInt64, n_boot)
 
     # pre-allocate bootstrap buffers outside the thread loop
     # each thread needs its own buffers to avoid races
     # allocate inside the loop per iteration since Threads.@threads
     # does not provide thread-local storage here
-    Threads.@threads :static for idx = 1:n_boot
+    Threads.@threads for idx = 1:n_boot
+        rng_boot = Random.Xoshiro(seeds[idx])
 
         # sample two independent bootstrap groups from the pooled data
         s_tmp1 = zeros(size(s1, 1), size(s1, 2))
-        idx_a = rand(axes(ss, 1), size(s1, 1))
+        idx_a = rand(rng_boot, axes(ss, 1), size(s1, 1))
         @inbounds for idx2 in axes(s1, 1)
             s_tmp1[idx2, :] = ss[idx_a[idx2], :]
         end
         bs1_mean = vec(mean(s_tmp1, dims = 1))
 
         s_tmp2 = zeros(size(s1, 1), size(s1, 2))
-        idx_b = rand(axes(ss, 1), size(s1, 1))
+        idx_b = rand(rng_boot, axes(ss, 1), size(s1, 1))
         @inbounds for idx2 in axes(s1, 1)
             s_tmp2[idx2, :] = ss[idx_b[idx2], :]
         end
@@ -108,6 +113,7 @@ Calculate the mean difference and its bootstrap p-value for each epoch of two 3-
 - `method::Symbol=:absdiff`: test statistic:
     - `:absdiff`: maximum absolute difference
     - `:diff2int`: integrated area of the squared difference
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
@@ -122,6 +128,7 @@ function _mdiff(
     s2::AbstractArray;
     n::Int64 = 3,
     method::Symbol = :absdiff,
+    rng::AbstractRNG = Random.default_rng(),
 )::@NamedTuple{
     st::Matrix{Float64},
     sts::Vector{Float64},
@@ -152,6 +159,7 @@ function _mdiff(
             @view(s2[:, :, ep_idx]);
             n = n,
             method = method,
+            rng = rng,
         )
         st[ep_idx, :] = mdiff_data.st
         sts[ep_idx] = mdiff_data.sts
@@ -178,6 +186,7 @@ Calculate the mean difference and its bootstrap p-value for two NEURO objects.
 - `method::Symbol=:absdiff`: test statistic:
     - `:absdiff`: maximum absolute difference
     - `:diff2int`: integrated area of the squared difference
+- `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
 # Returns
@@ -197,6 +206,7 @@ function mdiff(
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     n::Int64 = 3,
     method::Symbol = :absdiff,
+    rng::AbstractRNG = Random.default_rng(),
     exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::@NamedTuple{
     st::Matrix{Float64},
@@ -226,5 +236,6 @@ function mdiff(
         @view(obj2.data[ch2, :, ep2]);
         n = n,
         method = method,
+        rng = rng,
     )
 end

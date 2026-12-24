@@ -709,6 +709,15 @@ st, sts, p = mdiff(e10, e10; ch1 = "Fp1", ch2 = "Fp1", method = :diff2int)
 @test sts == [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 @test p == [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
+# reproducible with a seeded generator
+for method_rng in (:absdiff, :diff2int)
+    local f_rng = seed -> mdiff(
+        e10, e10; ch1 = ["Fp1", "Fp2"], ch2 = ["C3", "C4"], n = 5, method = method_rng,
+        rng = NeuroAnalyzer.Random.Xoshiro(seed))
+    @test f_rng(1) == f_rng(1)
+    @test f_rng(1).st != f_rng(2).st
+end
+
 @info "Test: mutual_information()"
 @test NeuroAnalyzer._mutual_information(v1, v2) ≈ 0.41997309402
 @test NeuroAnalyzer._mutual_information(a1) == [0.0 0.0; 0.0 0.0;;; 0.0 0.0; 0.0 0.0]
@@ -761,6 +770,15 @@ m_mi2 = NeuroAnalyzer.mutual_information(
 @test_throws ArgumentError mutual_information(e10; ch = "all", method = :xyz)
 @test_throws ArgumentError mutual_information(e10; ch = "all", method = :ksg, k = 0)
 @test_throws ArgumentError mi_ksg([1.0, 2.0, 3.0], [1.0, 3.0, 2.0])
+
+# equal values (quantized signal): the same result by default and with a seeded generator
+q_mi = round.(randn(NeuroAnalyzer.Random.Xoshiro(3), 2, 300, 2); digits = 1)
+@test NeuroAnalyzer._mutual_information(q_mi; method = :ksg) ==
+      NeuroAnalyzer._mutual_information(q_mi; method = :ksg)
+@test NeuroAnalyzer._mutual_information(q_mi; method = :ksg, rng = NeuroAnalyzer.Random.Xoshiro(1)) ==
+      NeuroAnalyzer._mutual_information(q_mi; method = :ksg, rng = NeuroAnalyzer.Random.Xoshiro(1))
+@test NeuroAnalyzer._mutual_information(q_mi; method = :ksg, rng = NeuroAnalyzer.Random.Xoshiro(1)) !=
+      NeuroAnalyzer._mutual_information(q_mi; method = :ksg, rng = NeuroAnalyzer.Random.Xoshiro(2))
 
 @info "Test: transfer_entropy()"
 # 1 → 2 (lag 1), 3: independent; analytic TE of the linear Gaussian system: 0.1945 bits
@@ -827,6 +845,11 @@ for kw in ((; lag = 0), (; dsrc = 0), (; dtrg = 0), (; tau = 0), (; k = 0), (; n
 end
 @test_throws ArgumentError NeuroAnalyzer._transfer_entropy(s_te[:, 1:10, 1:1]; lag = 9)
 
+f_te = seed -> NeuroAnalyzer._transfer_entropy(
+    s_te[:, 1:128, 1:2]; nperm = 9, rng = NeuroAnalyzer.Random.Xoshiro(seed)).te_eff
+@test f_te(1) == f_te(1)
+@test f_te(1) != f_te(2)
+
 @info "Test: msci95()"
 @test NeuroAnalyzer._msci95(v1).sm == 3.0
 @test NeuroAnalyzer._msci95(v1).se ≈ 0.70710678118
@@ -869,6 +892,12 @@ sm, ss, su, sl = msci95(e10; ch = "all", method = :boot)
 @test size(ss) == (10, 2560)
 @test size(su) == (10, 2560)
 @test size(sl) == (10, 2560)
+f_ms = seed -> msci95(e10; ch = ["Fp1", "Fp2", "C3"], method = :boot, rng = NeuroAnalyzer.Random.Xoshiro(seed))
+@test f_ms(1) == f_ms(1)
+@test f_ms(1) != f_ms(2)
+f_ms = seed -> NeuroAnalyzer._msci95(collect(1.0:20); method = :boot, rng = NeuroAnalyzer.Random.Xoshiro(seed))
+@test f_ms(1) == f_ms(1)
+@test f_ms(1) != f_ms(2)
 sm, ss, su, sl = msci95(e10, e10; ch1 = "Fp1", ch2 = "Fp2")
 @test size(sm) == (1, 10)
 @test size(ss) == (1, 10)
@@ -1449,6 +1478,51 @@ e = average_epochs(e10)
 
 @info "Test: minamp_at()"
 @test size(minamp_at(e, t = (2, 2.5))) == (19, 11)
+
+@info "Test: amp_at() / avgamp_at() / maxamp_at() / minamp_at(): epoch time"
+# epoched objects: all epochs, time relative to the stimulus (epoch starts at -2 s)
+e_amp = deepcopy(e10)
+e_amp.epoch_time = e_amp.epoch_time .- 2
+i_amp = vsearch(0, e_amp.epoch_time):vsearch(5, e_amp.epoch_time)
+@test e_amp.epoch_time[i_amp[1]] == 0
+@test amp_at(e_amp; t = 0) == e_amp.data[:, i_amp[1], :]
+@test avgamp_at(e_amp; t = (0, 5)) ≈ mean(e_amp.data[:, i_amp, :]; dims = 2)[:, 1, :]
+@test maxamp_at(e_amp; t = (0, 5)) == maximum(e_amp.data[:, i_amp, :]; dims = 2)[:, 1, :]
+@test minamp_at(e_amp; t = (0, 5)) == minimum(e_amp.data[:, i_amp, :]; dims = 2)[:, 1, :]
+@test size(avgamp_at(e_amp; t = (-2, 0))) == (size(e_amp, 1), nepochs(e_amp))
+@test_throws ArgumentError amp_at(e_amp; t = 9)
+@test_throws ArgumentError avgamp_at(e_amp; t = (0, 9))
+# continuous objects: time of the recording
+@test amp_at(eeg; t = 20) == eeg.data[:, vsearch(20, eeg.time_pts), :]
+@test size(maxamp_at(eeg; t = (20, 30))) == (size(eeg, 1), 1)
+
+@info "Test: response measures of averaged NIRS objects"
+nirs_amp = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
+nirs_ep = epoch(od2conc(intensity2od(nirs_amp)); ep_len = 10)
+nirs_ep.epoch_time = nirs_ep.epoch_time .- 2
+nirs_avg = average_epochs(nirs_ep; bl = (-2, 0))
+@test datatype(nirs_avg) == "nirs"
+# known response in the average: peak of 100 at 3 s, trough of -50 at -1 s, 0 elsewhere
+i_pos = vsearch(3, nirs_avg.epoch_time)
+i_neg = vsearch(-1, nirs_avg.epoch_time)
+nirs_avg.data[1, :, 1] .= 0
+nirs_avg.data[1, i_pos, 1] = 100
+nirs_avg.data[1, i_neg, 1] = -50
+@test erp_peaks(nirs_avg)[1, :] == [i_pos, i_neg]
+@test amp_at(nirs_avg; t = 3)[1, 1] == 100
+@test maxamp_at(nirs_avg; t = (0, 5))[1, 1] == 100
+@test maxamp_at(nirs_avg; t = (3.5, 7))[1, 1] == 0
+@test minamp_at(nirs_avg; t = (0, 5))[1, 1] == 0
+@test minamp_at(nirs_avg; t = (-2, 0))[1, 1] == -50
+nirs_avg.data[1, :, 1] .= 2
+ch_amp = labels(nirs_avg)[1]
+@test erp_auc(nirs_avg; ch = ch_amp, seg = (0, 5)) ≈ [10]
+@test erp_auc(nirs_avg; ch = ch_amp, seg = (0, 5), type = :neg) ≈ [0]
+# not averaged: epoch 1 is not a response
+@test_throws "averaged" erp_peaks(nirs_ep)
+@test_throws "averaged" erp_auc(nirs_ep; ch = ch_amp)
+@test_throws "averaged" erp_peaks(nirs_amp)
+@test_throws ArgumentError erp_peaks(e10)
 
 @info "Test: env_up()"
 x = rand(-10:0.1:10, 1000)
@@ -2069,6 +2143,10 @@ gsp = NeuroAnalyzer._granger_spectral(
 @test size(gsp.p_perm) == size(gsp.p_perm_max) == (3, 3, 32)
 @test all(gsp.p_perm_max .>= gsp.p_perm)
 @test minimum(gsp.p_perm_max[1, 2, :]) == 0.02
+f_gc = seed -> NeuroAnalyzer._granger_spectral(
+    x_ch[:, 1:500, :]; fs = 100, order = 1, nfrq = 16, nperm = 19, rng = NeuroAnalyzer.Random.Xoshiro(seed)).p_perm
+@test isequal(f_gc(1), f_gc(1))
+@test !isequal(f_gc(1), f_gc(2))
 @test_throws ArgumentError NeuroAnalyzer._granger(x_ch[:, 1:10, :]; order = 5, nperm = 9)
 @test granger(e10; ch = ["Fp1", "Fp2"], order = 2).labels == ["Fp1", "Fp2"]
 # psd_slope(): slope per Hz (0.5 Hz resolution)
@@ -2789,5 +2867,41 @@ e_ica2 = ica_remove(e_ica; ch = "eeg", ic = ica_bc.ic, ic_mw = ica_bc.ic_mw, ic_
     exclude_bad_channels = true)
 @test e_ica2.data[get_channel(e_ica; ch = "O1"), :, :] ==
       e_ica.data[get_channel(e_ica; ch = "O1"), :, :]
+
+@info "Test: threaded loops"
+# every channel and epoch has its own result: the same as when it is analyzed alone
+thr_obj = keep_epoch(e10; ep = 1:4)
+thr_lab = labels(thr_obj)[1:8]
+for thr_m in (:welch, :fft)
+    local thr_ref
+    thr_ref = reduce(vcat, [penv(thr_obj; ch = l, method = thr_m).e for l in thr_lab])
+    @test all(_ -> penv(thr_obj; ch = thr_lab, method = thr_m).e == thr_ref, 1:5)
+end
+thr_ref = reduce(vcat, [senv(thr_obj; ch = l, method = :stft).e for l in thr_lab])
+@test all(_ -> senv(thr_obj; ch = thr_lab, method = :stft).e == thr_ref, 1:5)
+thr_s = thr_obj.data[1:8, 1:512, 1]
+for thr_fn in (mwspectrogram, ghtspectrogram)
+    local thr_ref
+    thr_ref = stack([thr_fn(thr_s[i, :]; fs = 256).p for i = 1:8])
+    @test all(_ -> thr_fn(thr_s; fs = 256).p == thr_ref, 1:5)
+end
+# functions can be called from threaded code (e.g. many recordings in parallel)
+for thr_fn in (
+    o -> psd(o; ch = "eeg").p,
+    o -> spectrogram(o; ch = thr_lab, method = :stft).p,
+    o -> penv(o; ch = thr_lab).e,
+    o -> senv(o; ch = thr_lab, method = :stft).e,
+    o -> band_power(o; ch = "eeg", flim = (4, 8)),
+    o -> corm(o; ch = "eeg"),
+    o -> aecor(o; ch = thr_lab),
+)
+    local thr_ref, thr_res
+    thr_ref = thr_fn(thr_obj)
+    thr_res = Vector{Any}(undef, 8)
+    Threads.@threads for i = 1:8
+        thr_res[i] = thr_fn(thr_obj)
+    end
+    @test all(isequal(thr_ref), thr_res)
+end
 
 true

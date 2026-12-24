@@ -126,6 +126,30 @@ r = study_apply!(s5, obj -> obj.data[1, 1, 1] == e.data[1, 1, 1] ? error("first"
 @test r.ok == [false, true, true, true, true]
 @test occursin("first", r.error[1])
 @test s5.design.file[1] == files[1] && s5.design.file[2] == joinpath("d3", files[2])
+# recordings processed in parallel: the same results, settings are restored
+par_f(obj) = (hp!(obj); obj.data[1, 1, 1] == 0 ? error("zero") : obj)
+par_set = (NeuroAnalyzer.verbose, NeuroAnalyzer.progress_bar)
+par_1, par_3 = deepcopy(st), deepcopy(st)
+r1 = study_apply!(par_1, par_f; out_dir = "par1")
+r3 = study_apply!(par_3, par_f; out_dir = "par3", ntasks = 3)
+@test r1.ok == r3.ok && r1.error == r3.error && r1.subject == r3.subject
+@test r3.file == joinpath.("par3", files)
+@test all(
+    load_neuro(a).data == load_neuro(b).data for
+    (a, b) in zip(study_files(par_1), study_files(par_3))
+)
+@test par_set == (NeuroAnalyzer.verbose, NeuroAnalyzer.progress_bar)
+# at most ntasks recordings at the same time; an error in one recording
+par_n, par_max = Threads.Atomic{Int64}(0), Threads.Atomic{Int64}(0)
+r3 = study_apply!(deepcopy(st), function (obj)
+        Threads.atomic_max!(par_max, Threads.atomic_add!(par_n, 1) + 1)
+        sleep(0.2)
+        Threads.atomic_sub!(par_n, 1)
+        return obj.data[1, 1, 1] == e.data[1, 1, 1] ? error("first") : obj
+    end; out_dir = "par4", ntasks = 2)
+@test par_max[] == 2
+@test r3.ok == [false, true, true, true, true] && occursin("first", r3.error[1])
+@test_throws ArgumentError study_apply!(deepcopy(st), hp!; out_dir = "par5", ntasks = 0)
 # excluded recordings are not processed
 s5 = deepcopy(st)
 s5.design.include[5] = false
@@ -1066,6 +1090,14 @@ mte = sfc.measures[:transfer_entropy]
 @test mte.layout === :dir && size(mte.data) == (5, 2, 2, 1)
 te1a = transfer_entropy(o1a; ch = ["Fp1", "Cz"], lag = 2).te
 @test mte.data[1, 1, :, 1] ≈ [te1a[mte.pairs[k, 1], mte.pairs[k, 2]] for k = 1:2]
+# random number generator: its state before the calculations is stored in the parameters
+for _ = 1:2
+    study_measure!(sfc, :fc; ch = ["Fp1", "Cz"], fun = :transfer_entropy, lag = 2,
+        name = :te_rng, rng = Random.Xoshiro(1))
+end
+@test sfc.measures[:te_rng].params.rng == repr(Random.Xoshiro(1))
+@test count(contains("name = :te_rng"), sfc.history) == 1
+@test occursin("rng = $(repr(Random.Xoshiro(1)))", sfc.history[end])
 @test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :granger, nperm = 10)
 @test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :coherence,
     ch1 = "Fp1")

@@ -208,7 +208,7 @@ function reference_ce!(
     # the reference is the same for all channels within an epoch; samples are processed in
     # blocks, so that continuous (single-epoch) data are also processed in parallel
     blocks = _sample_blocks(size(obj.data, 2), ep_n)
-    Threads.@threads :static for idx in CartesianIndices((length(blocks), ep_n))
+    Threads.@threads for idx in CartesianIndices((length(blocks), ep_n))
         t = blocks[idx[1]]
         ep_idx = idx[2]
         # a copy: the reference channel may itself be re-referenced below
@@ -251,6 +251,7 @@ Re-reference EEG channels to the common average reference (CAR). Only EEG-type c
 - `average::Bool=true`: subtract the mean (or median) reference; if `false`, subtract the sum
 - `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`); ignored when `average=false`
 - `weighted::Bool=false`: weight reference channels by inverse planar distance in the 2-D topographic (polar) projection of electrode positions (requires polar channel locations)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used for the CAR calculation, but they are re-referenced as well (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
 # Returns
 
@@ -260,6 +261,7 @@ Re-reference EEG channels to the common average reference (CAR). Only EEG-type c
 
 - Weighted reference: `Σ wᵢxᵢ / Σ wᵢ` with `wᵢ = 1/dᵢ`; with `average=false` this is multiplied by the number of reference channels (weighted analogue of the sum).
 - With `weighted=true` the current channel (distance 0) and co-located channels always get weight 0.
+- A bad channel affects the reference of all channels: interpolate the bad channels before, or use `exclude_bad_channels = true`.
 """
 function reference_avg(
     obj::NeuroAnalyzer.NEURO;
@@ -268,6 +270,7 @@ function reference_avg(
     average::Bool = true,
     med::Bool = false,
     weighted::Bool = false,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::NeuroAnalyzer.NEURO
     obj_new = deepcopy(obj)
     reference_avg!(
@@ -277,6 +280,7 @@ function reference_avg(
         average = average,
         med = med,
         weighted = weighted,
+        exclude_bad_channels = exclude_bad_channels,
     )
 
     return obj_new
@@ -295,6 +299,7 @@ Re-reference EEG channels to the common average reference in-place. Only EEG-typ
 - `average::Bool=true`: subtract the mean (or median) reference; if `false`, subtract the sum
 - `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`); ignored when `average=false`
 - `weighted::Bool=false`: weight reference channels by inverse planar distance in the 2-D topographic (polar) projection of electrode positions (requires polar channel locations)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used for the CAR calculation, but they are re-referenced as well (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
 # Returns
 
@@ -304,6 +309,7 @@ Re-reference EEG channels to the common average reference in-place. Only EEG-typ
 
 - Weighted reference: `Σ wᵢxᵢ / Σ wᵢ` with `wᵢ = 1/dᵢ`; with `average=false` this is multiplied by the number of reference channels (weighted analogue of the sum).
 - With `weighted=true` the current channel (distance 0) and co-located channels always get weight 0.
+- A bad channel affects the reference of all channels: interpolate the bad channels before, or use `exclude_bad_channels = true`.
 """
 function reference_avg!(
     obj::NeuroAnalyzer.NEURO;
@@ -312,6 +318,7 @@ function reference_avg!(
     average::Bool = true,
     med::Bool = false,
     weighted::Bool = false,
+    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
 )::Nothing
     # validate
     _check_chtype(obj, "eeg")
@@ -322,13 +329,16 @@ function reference_avg!(
     ch_n = length(sig_ch_idx)
     ep_n = nepochs(obj)
 
-    # rows (positions within sig_ch_idx) of Fp/O channels to optionally exclude
-    fpo_rows = Int64[]
+    # rows (positions within sig_ch_idx) of the channels not used for the reference:
+    # bad channels and Fp/O channels (both optional)
+    ex_rows =
+        exclude_bad_channels ? findall(obj.header.recording[:bad_channel][sig_ch_idx]) :
+        Int64[]
     if exclude_fpo
         l = lowercase.(sig_lbl)
         for lbl in ("fp1", "fp2", "o1", "o2")
             i = findfirst(isequal(lbl), l)
-            !isnothing(i) && push!(fpo_rows, i)
+            !isnothing(i) && push!(ex_rows, i)
         end
     end
 
@@ -343,7 +353,7 @@ function reference_avg!(
     # reference rows per channel (do not depend on epoch)
     ref_rows = Vector{Vector{Int64}}(undef, ch_n)
     for i = 1:ch_n
-        rr = setdiff(1:ch_n, exclude_current ? vcat(fpo_rows, i) : fpo_rows)
+        rr = setdiff(1:ch_n, exclude_current ? vcat(ex_rows, i) : ex_rows)
         weighted && (rr = Base.filter(j -> W[i, j] > 0, rr))
         isempty(rr) && throw(
             ArgumentError("No reference channels left for $(sig_lbl[i]) after exclusions."),
@@ -363,7 +373,7 @@ function reference_avg!(
 
     # samples are processed in blocks (parallel also for continuous, single-epoch data)
     blocks = _sample_blocks(size(src, 2), ep_n)
-    Threads.@threads :static for idx in CartesianIndices((length(blocks), ep_n))
+    Threads.@threads for idx in CartesianIndices((length(blocks), ep_n))
         t = blocks[idx[1]]
         ep_idx = idx[2]
         ref_shared = shared ? _ref(@view src[ref_rows[1], t, ep_idx]) : nothing
@@ -401,7 +411,7 @@ function reference_avg!(
     _history!(
         obj,
         "reference_avg",
-        (; exclude_fpo, exclude_current, average, med, weighted),
+        (; exclude_fpo, exclude_current, average, med, weighted, exclude_bad_channels),
     )
 
     return nothing
@@ -450,7 +460,7 @@ function _reference_paired!(
     s_ref = similar(obj.data, ch_n, size(obj.data, 2), ep_n)
     # samples are processed in blocks (parallel also for continuous, single-epoch data)
     blocks = _sample_blocks(size(obj.data, 2), ep_n)
-    Threads.@threads :static for idx in CartesianIndices((length(blocks), ep_n))
+    Threads.@threads for idx in CartesianIndices((length(blocks), ep_n))
         t = blocks[idx[1]]
         ep_idx = idx[2]
         a = @view obj.data[i1, t, ep_idx]
@@ -734,7 +744,7 @@ function _laplacian_reference(
     s_ref = similar(obj.data, ch_n, size(obj.data, 2), ep_n)
     # samples are processed in blocks (parallel also for continuous, single-epoch data)
     blocks = _sample_blocks(size(obj.data, 2), ep_n)
-    Threads.@threads :static for idx in CartesianIndices((length(blocks), ep_n))
+    Threads.@threads for idx in CartesianIndices((length(blocks), ep_n))
         t = blocks[idx[1]]
         ep_idx = idx[2]
         for i = 1:ch_n
@@ -938,7 +948,7 @@ function _rest_matrix(
     # equivalent sources: layer of dipoles (3 orientations each) on a sphere inside the brain
     D = _fibonacci_sphere(ndip) .* rdip
     G = zeros(nch, 3 * ndip)
-    Threads.@threads :static for k = 1:ndip
+    Threads.@threads for k = 1:ndip
         G[:, (3k - 2):(3k)] = _leadfield(@view(D[k, :]), U, 1.0, 0.33; nmax = nmax, g = g)
     end
     H = _avgref(nch)

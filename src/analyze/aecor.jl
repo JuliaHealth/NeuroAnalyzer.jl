@@ -121,7 +121,7 @@ function aecor(
     aec = zeros(ch_n, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         aec[ch_idx, ep_idx] = _aecor(
             @view(obj1.data[ch1[ch_idx], :, ep1[ep_idx]]),
@@ -171,7 +171,7 @@ function aecor(
     aec = zeros(ch_n, ch_n, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
             aec[ch_idx1, ch_idx2, ep_idx] = _aecor(
@@ -273,7 +273,7 @@ function escor(
     esc = zeros(ch_n, ep_n)
 
     # calculate over channel and epochs
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         esc[ch_idx, ep_idx] = _escor(
             @view(obj1.data[ch1[ch_idx], :, ep1[ep_idx]]),
@@ -316,7 +316,7 @@ function escor(
     esc = zeros(ch_n, ch_n, ep_n)
     # calculate over channels and epochs; ESC is not symmetric (signal of channel 1 vs
     # envelope of channel 2), the full matrix is calculated
-    @inbounds Threads.@threads :static for idx in CartesianIndices((ch_n, ep_n))
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_n
             esc[ch_idx1, ch_idx2, ep_idx] = _escor(

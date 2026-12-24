@@ -232,7 +232,8 @@ end
 
 Compute the MEG and EEG forward solution (lead field) of a FIFF measurement (Neuromag/MEGIN, MNE-Python; channel positions, MEG coil types and the device → head transform of the file) with a boundary element model (`forward_eeg()` for EEG electrodes given as positions).
 
-- MEG: the magnetic field at the integration points of each coil (coil definitions of MNE-Python, `"accurate"`) of the primary currents (dipoles) and of the volume currents (potentials on the BEM surfaces, linear collocation; the 1-layer inner skull model is sufficient for MEG); units: T per A·m (magnetometers), T/m per A·m (gradiometers)
+- MEG: the magnetic field at the integration points of each coil (coil definitions of MNE-Python, `"accurate"`) of the primary currents (dipoles) and of the volume currents (potentials on the BEM surfaces, linear collocation; the 1-layer inner skull model is sufficient for MEG); units: T per A·m (magnetometers and axial gradiometers), T/m per A·m (planar gradiometers)
+- MEG with software gradient compensation (CTF, orders 1–3): the compensation of the recording (its order is stored in the coil types of the file) is applied to the lead field: the field at the reference sensors is computed as well and subtracted with the weights of the compensation matrix of the file, as from the data; without the reference sensors or the matrix in the file, the lead field is not compensated (with a warning)
 - EEG: the potentials at the electrodes against the reference electrode stored in the file (`forward_eeg()`); units: V per A·m
 
 Rows: MEG channels, then EEG channels, in the order of the file.
@@ -334,7 +335,7 @@ function _hm_m(head_mri::AbstractMatrix{<:Real})::Matrix{Float64}
 end
 
 # empty MEG part of a forward model
-const _NO_COILS = (rmag = zeros(0, 3), cosmag = zeros(0, 3), ws = Float64[], bins = Int64[])
+const _NO_COILS = (rmag = zeros(0, 3), cosmag = zeros(0, 3), ws = Float64[], bins = Int64[], comp = nothing)
 
 # EEG: electrode rows of the BEM solution (interpolated in the scalp triangles; reference
 # subtracted), × multipliers
@@ -373,14 +374,16 @@ function _fwd_model_eeg(
 end
 
 # MEG: coil integration points (head frame) and the coil rows of the BEM solution (linear field
-# coefficients of the BEM surfaces), × multipliers
+# coefficients of the BEM surfaces), × multipliers; comp: compensation matrix (channels × coils
+# of chs; the first rows of chs are the channels, followed by the reference sensors)
 function _fwd_model_meg(
     chs::AbstractVector,
     names::Vector{String},
     dev_head::AbstractMatrix{<:Real},
     bem::NeuroAnalyzer.BEM,
     head_mri::AbstractMatrix{<:Real},
-    coil_def::String,
+    coil_def::String;
+    comp::Union{Nothing, Matrix{Float64}} = nothing,
 )
     defs = _coil_defs(coil_def)
     rmag = Matrix{Float64}[]
@@ -388,7 +391,9 @@ function _fwd_model_meg(
     ws = Float64[]
     bins = Int64[]
     types = String[]
+    units = String[]
     for (k, ch) in enumerate(chs)
+        # lower 16 bits: coil type, upper 16 bits: order of the gradient compensation
         key = (Int64(ch.coil_type) & 0xFFFF, 2)
         haskey(defs, key) || throw(ArgumentError("No coil definition for coil type $(ch.coil_type) ($(names[k]))."))
         d = defs[key]
@@ -399,6 +404,8 @@ function _fwd_model_meg(
         append!(ws, d.w)
         append!(bins, fill(k, length(d.w)))
         push!(types, d.class == 1 ? "mag" : "grad")
+        # planar gradiometers (class 3): field difference / baseline; axial: field difference
+        push!(units, d.class == 3 ? "T/m/Am" : "T/Am")
     end
     rmag = reduce(vcat, rmag)
     cosmag = reduce(vcat, cosmag)
@@ -433,16 +440,56 @@ function _fwd_model_meg(
         sol .+= ((σ[si] - σ_out[si]) .* coeff) * bem.solution[(offs[si] + 1):offs[si + 1], :]
     end
     sol .*= _bem_mults(bem)'
+    # gradient compensation of the volume currents (of the primary currents: _fwd_gain())
+    n = isnothing(comp) ? nc : size(comp, 1)
+    isnothing(comp) || (sol = comp * sol)
     return (
         sol = sol,
-        labels = names,
-        types = types,
-        units = [t == "mag" ? "T/Am" : "T/m/Am" for t in types],
-        nmeg = nc,
-        coils = (rmag = rmag, cosmag = cosmag, ws = ws, bins = bins),
+        labels = names[1:n],
+        types = types[1:n],
+        units = units[1:n],
+        nmeg = n,
+        coils = (rmag = rmag, cosmag = cosmag, ws = ws, bins = bins, comp = comp),
         bem_rr = reduce(vcat, [s.vertices for s in bem.surfaces]) ./ 1000,
         hm = hm,
     )
+end
+
+# software gradient compensation (CTF) of the MEG channels meg_idx of a FIFF measurement:
+# compensated = signal - C * reference sensors, C: matrix of the compensation order of the
+# recording (upper 16 bits of the coil types); returns the indices of the reference sensors and
+# the matrix [I -C] (channels × (channels + reference sensors)), or nothing without compensation
+function _fwd_compensation(
+    fo::Vector{Any},
+    mi::Dict{Symbol, Any},
+    meg_idx::Vector{Int64},
+)::Union{Nothing, Tuple{Vector{Int64}, Matrix{Float64}}}
+    chs = mi[:ch_info]
+    orders = unique(Int64(chs[i].coil_type) >> 16 for i in meg_idx)
+    length(orders) == 1 ||
+        throw(ArgumentError("MEG channels with different orders of the gradient compensation ($(join(orders, ", "))) are not supported."))
+    order = orders[1]
+    order == 0 && return nothing
+    comps = _fiff_ctf_comps(fo, mi)
+    k = findfirst(c -> c.order == order, comps)
+    if isnothing(k)
+        _warn("The recording has gradient compensation of order $order, but the file has no matrix of this order: the lead field is not compensated.")
+        return nothing
+    end
+    c = comps[k]
+    # reference sensors used by the selected channels (channels without a row: not compensated)
+    rows = [findfirst(==(i), c.rows) for i in meg_idx]
+    if any(isnothing, c.cols)
+        _warn("The recording has gradient compensation of order $order, but the file does not contain all reference sensors: the lead field is not compensated.")
+        return nothing
+    end
+    n = length(meg_idx)
+    C = zeros(n, length(c.cols))
+    for (i, r) in enumerate(rows)
+        isnothing(r) || (C[i, :] = c.data[r, :])
+    end
+    _info("Gradient compensation of order $order applied to the lead field ($(length(c.cols)) reference sensors)")
+    return Int64.(c.cols), [Matrix{Float64}(LinearAlgebra.I, n, n) -C]
 end
 
 # MEG and EEG channels of a FIFF measurement (MEG rows first)
@@ -458,7 +505,7 @@ function _fwd_model_fiff(
 )
     isempty(bem.solution) && throw(ArgumentError("bem has no solution (import a *-bem-sol.fif file)."))
     bem.method === :linear || throw(ArgumentError("Only linear collocation BEM solutions are supported."))
-    fs, _, _ = load_fiff(file_name; read_data = false)
+    fs, fo, _ = load_fiff(file_name; read_data = false)
     mi = fs[:meas_info]
     chs = mi[:ch_info]
     names = String.(mi[:ch_names])
@@ -471,7 +518,9 @@ function _fwd_model_fiff(
     if !isempty(meg_idx)
         dh = _fiff_dev_head_t(mi)
         isnothing(dh) && throw(ArgumentError("$file_name has no device → head transform."))
-        m = _fwd_model_meg(chs[meg_idx], names[meg_idx], [dh[1] dh[2]; 0 0 0 1], bem, head_mri, coil_def)
+        ref_idx, comp = something(_fwd_compensation(fo, mi, meg_idx), (Int64[], nothing))
+        idx = [meg_idx; ref_idx]
+        m = _fwd_model_meg(chs[idx], names[idx], [dh[1] dh[2]; 0 0 0 1], bem, head_mri, coil_def; comp = comp)
         push!(parts, merge(m, (chs = chs[meg_idx], dev_head = [dh[1] 1000 .* dh[2]; 0 0 0 1])))
     end
     if !isempty(eeg_idx)
@@ -511,7 +560,7 @@ function _fwd_gain(model, pos_mri::AbstractMatrix{<:Real})::Matrix{Float64}
     c = model.coils
     gain = zeros(nch, 3 * n)
     Threads.@threads for k in 1:n
-        local d, dn, gk, df, dd, cr, x
+        local d, dn, gk, df, dd, cr, x, gp
         # volume currents (potentials on the BEM surfaces)
         d = model.bem_rr .- pos_mri[k, :]'
         dn = sum(d .^ 2; dims = 2)
@@ -523,15 +572,18 @@ function _fwd_gain(model, pos_mri::AbstractMatrix{<:Real})::Matrix{Float64}
             df = c.rmag .- pos_head[k, :]'
             dd = sum(df .^ 2; dims = 2) .^ 1.5
             dd[dd .== 0] .= 1
+            # gradient compensation: field at the channels and the reference sensors
+            gp = isnothing(c.comp) ? gk : zeros(size(c.comp, 2), 3)
             for o in 1:3
                 cr = o == 1 ? (df[:, 2] .* c.cosmag[:, 3] .- df[:, 3] .* c.cosmag[:, 2]) :
                      o == 2 ? (df[:, 3] .* c.cosmag[:, 1] .- df[:, 1] .* c.cosmag[:, 3]) :
                               (df[:, 1] .* c.cosmag[:, 2] .- df[:, 2] .* c.cosmag[:, 1])
                 x = cr ./ vec(dd) .* c.ws
                 for (p, b) in enumerate(c.bins)
-                    gk[b, o] += x[p]
+                    gp[b, o] += x[p]
                 end
             end
+            isnothing(c.comp) || (gk[1:nm, :] .+= c.comp * gp)
             gk[1:nm, :] .*= 1e-7
         end
         gain[:, (3k - 2):(3k)] = gk
