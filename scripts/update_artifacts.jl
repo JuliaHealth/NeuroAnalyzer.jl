@@ -1,7 +1,8 @@
 # Rewrite Artifacts.toml of NeuroAnalyzer.jl from the local artifact archives.
 #
 # For every artifact the archive neuroanalyzer-<name>[-dev].tar.gz is read from the artifacts
-# directory and its entry is replaced: git-tree-sha1, download URL and sha256.
+# directory and its entry is replaced: git-tree-sha1, download URL and sha256. Entries of artifacts
+# that are not listed below are removed.
 #
 # usage: julia update_artifacts.jl <dev|stable> [--keep-tree]
 #   dev          use the "-dev" archives
@@ -14,16 +15,20 @@
 #   NA_ARTIFACTS_DIR  directory with the archives (default: ../NeuroAnalyzer-artifacts next to
 #                     the NeuroAnalyzer.jl checkout)
 
-using Pkg.Artifacts: bind_artifact!
+using Pkg.Artifacts: bind_artifact!, unbind_artifact!
 using Pkg.TOML
 using SHA
 using Tar
 
 const BASE_URL = "https://neuroanalyzer.org/artifacts"
-# Artifacts.toml entry => archive base name (= top-level directory inside the archive)
+# Artifacts.toml entry => archive base name; the top-level directory inside the archives of the test
+# files is neuroanalyzer-test-files (parts of one directory, see publish_artifacts.sh)
 const ARTIFACTS = [
     "NeuroAnalyzer_resources" => "neuroanalyzer-resources",
-    "NeuroAnalyzer_test-files" => "neuroanalyzer-test-files",
+    [
+        "NeuroAnalyzer_test-files-$g" => "neuroanalyzer-test-files-$g" for
+        g in ("meg", "bids", "eeg", "nwb", "other")
+    ]...,
 ]
 
 function main(args)
@@ -64,7 +69,7 @@ function main(args)
             old_tree
         else
             # git-tree-sha1 is the git hash of the unpacked tree (empty directories are ignored)
-            open(`gzip -dc $archive`) do io
+            open(`pigz -dc $archive`) do io
                 return Tar.tree_hash(io; skip_empty = true)
             end
         end
@@ -86,6 +91,12 @@ function main(args)
         println("  git-tree-sha1 = $tree")
         println("  url           = $url")
         println("  sha256        = $sha")
+    end
+
+    for name in keys(old)
+        name in first.(ARTIFACTS) && continue
+        unbind_artifact!(toml_file, name)
+        @info "$name: removed"
     end
 
     return nothing

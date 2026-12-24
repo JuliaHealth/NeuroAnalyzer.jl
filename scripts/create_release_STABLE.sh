@@ -131,8 +131,7 @@ REQUIRED_PATHS=("$CODE_ANALYSIS_SCRIPT")
 [[ "$REGISTRY" -eq 1 ]] && REQUIRED_PATHS+=("$UPDATE_REGISTRY_SCRIPT" "$SCRIPT_DIR/update_registry.jl")
 [[ "$DOCKER" -eq 1 ]] && REQUIRED_PATHS+=("$CREATE_DOCKER_SCRIPT" "$NA_DIR/Dockerfile")
 for path in "${REQUIRED_PATHS[@]}" "$PUBLISH_ARTIFACTS_SCRIPT" "$UPDATE_ARTIFACTS_SCRIPT" "$PUBLISH_ZENODO_SCRIPT" \
-            "$NA_ARTIFACTS_DIR/neuroanalyzer-resources-dev.tar.gz" \
-            "$NA_ARTIFACTS_DIR/neuroanalyzer-test-files-dev.tar.gz"; do
+            "$NA_ARTIFACTS_DIR"/neuroanalyzer-{resources,test-files-{meg,bids,eeg,nwb,other}}-dev.tar.gz; do
   if [[ ! -e "$path" ]]; then
     echo "Error: expected path not found: $path" >&2
     exit 1

@@ -1,9 +1,7 @@
 using NeuroAnalyzer
 using Test
-using Artifacts
 
-global testfiles_path =
-    joinpath(artifact"NeuroAnalyzer_test-files", "neuroanalyzer-test-files")
+include("testfiles.jl")
 
 @testset "NeuroAnalyzer.jl" failfast=true begin
     @info "Running internal.jl tests"

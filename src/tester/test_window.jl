@@ -479,7 +479,7 @@ The keyboard is read continuously while the test waits for the next frame, so th
 # Arguments
 
 - `w::NeuroAnalyzer.TESTWINDOW`
-- `keys::Vector{String}=["any"]`: accepted keys; other keys are ignored. Names: `"a"`–`"z"`, `"0"`–`"9"`, `"space"`, `"enter"`, `"left"`, `"right"`, `"up"`, `"down"`, `"kp_0"`–`"kp_9"` (numeric keypad), etc.; `"any"`: any key. Letters are the positions of the keys on the US keyboard, e.g. `"y"` is the key Z of the German keyboard
+- `keys::Vector{String}=["any"]`: accepted keys; other keys are ignored. Names: `"a"`–`"z"`, `"0"`–`"9"`, `"space"`, `"enter"`, `"left"`, `"right"`, `"up"`, `"down"`, `"page_up"`, `"page_down"`, `"home"`, `"end"`, `"tab"`, `"backspace"`, `"f1"`–`"f12"`, `"left_shift"`, `"right_shift"`, `"left_control"`, `"right_control"`, `"kp_0"`–`"kp_9"` and `"kp_enter"` (numeric keypad), etc., always in lower case (`ESC` stops the test); `"any"`: any key. Letters are the positions of the keys on the US keyboard, e.g. `"y"` is the key Z of the German keyboard
 - `from::Real=0`: start of the period (e.g. the onset returned by `test_show!()`), seconds from the opening of the window
 - `to::Real=Inf`: end of the period
 

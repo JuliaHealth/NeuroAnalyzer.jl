@@ -44,8 +44,8 @@ function _test_log_files(
     )
 end
 
-# names of the keys: those of Makie, digits without the underscore
-_test_key_name(k::GLMakie.Keyboard.Button)::String = replace(string(k), r"^_(?=\d)" => "")
+# names of the keys: those of Makie without the underscore (digits, "_end")
+_test_key_name(k::GLMakie.Keyboard.Button)::String = replace(string(k), r"^_" => "")
 
 # check the names of response keys; "any": all keys
 function _test_check_keys(keys::Vector{String})::Nothing

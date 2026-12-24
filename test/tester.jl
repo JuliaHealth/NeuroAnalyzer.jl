@@ -228,7 +228,7 @@ end
 @info "Test: test_load()"
 # the experiments are copied: the data are saved in their folder
 te_dir = joinpath(mktempdir(), "tester")
-cp(joinpath(testfiles_path, "tester"), te_dir)
+cp(joinpath(testfiles_path, "tester"), te_dir; follow_symlinks = true)
 te_file = joinpath(te_dir, "tester-test-gonogo.toml")
 te_toml = read(te_file, String)
 te = test_load(te_file)
@@ -346,6 +346,14 @@ tr_info = NeuroAnalyzer.TOML.parsefile(
 )
 @test tr_info["seed"] == 7 && tr_info["subject"] == "01" && !tr_info["aborted"]
 @test_throws ArgumentError test_run(te; subject = "0_1", visible = false)
+# names of the keys
+@test isnothing(
+    NeuroAnalyzer._test_check_keys(
+        ["left", "right", "up", "down", "end", "home", "page_up", "1", "kp_1", "f1", "left_shift"],
+    ),
+)
+@test_throws ArgumentError NeuroAnalyzer._test_check_keys(["Left"])
+@test_throws ArgumentError NeuroAnalyzer._test_check_keys(["escape"])
 # settings
 te_set = joinpath(te_dir, "tester-test-settings.toml")
 @test NeuroAnalyzer._test_settings(te_set) ==

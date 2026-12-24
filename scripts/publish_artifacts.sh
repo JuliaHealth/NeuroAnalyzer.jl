@@ -3,9 +3,9 @@
 # Build the NeuroAnalyzer artifact archives and upload them to neuroanalyzer.org/artifacts/.
 #
 # devel (default):
-#   - pack the directory neuroanalyzer-<name> into neuroanalyzer-<name>-dev.tar.gz
-#     (reproducible archive: unchanged contents give an identical file)
-#   - upload the archive unless the server already has it
+#   - pack the directory neuroanalyzer-<name> into neuroanalyzer-<name>-dev.tar.gz, unless the
+#     contents are the same as in the existing archive (pigz: gzip on all processors)
+#   - upload the archive if it was packed again or the server does not have it
 #   - update Artifacts.toml of NeuroAnalyzer.jl if the devel branch is checked out
 #     (the change is not committed)
 # stable (--stable, used by create_release_STABLE.sh):
@@ -13,12 +13,19 @@
 #     release ships exactly the archives that devel was tested with
 #   - upload the archive unless the server already has it
 #
-# usage: publish_artifacts.sh [--stable] [--no-upload] [--verify-only] [--force] [resources] [test-files]
+# The test files (one directory) are published as several archives, so that a change of a small file
+# does not require uploading all of them: the large subdirectories (TEST_GROUPS below) have their
+# own archives neuroanalyzer-test-files-<subdirectory>, the remaining ones are in
+# neuroanalyzer-test-files-other. test/testfiles.jl joins them. After changing the groups update
+# also update_artifacts.jl, create_release_STABLE.sh and test/testfiles.jl.
+#
+# usage: publish_artifacts.sh [--stable] [--no-upload] [--verify-only] [--force] [name...]
 #   --stable       publish the stable archives (see above)
 #   --no-upload    only build (or copy) the archives locally
 #   --verify-only  only check that the server has the local archives (no build, no upload)
 #   --force        upload even if the server already has the archive
-#   names          artifacts to publish (default: all)
+#   name           artifacts to publish (default: all): resources, test-files-<group> or
+#                  test-files (all groups)
 #
 # environment:
 #   NA_ARTIFACTS_DIR                     directory with neuroanalyzer-resources/ and
@@ -33,7 +40,9 @@ set -euo pipefail
 
 BASE_URL="https://neuroanalyzer.org/artifacts"
 REMOTE_DIR="/artifacts"
-ALL_NAMES=(resources test-files)
+TEST_GROUPS=(meg bids eeg nwb)
+TEST_NAMES=("${TEST_GROUPS[@]/#/test-files-}" test-files-other)
+ALL_NAMES=(resources "${TEST_NAMES[@]}")
 
 # preflight: required commands
 require_cmd() {
@@ -43,7 +52,7 @@ require_cmd() {
   fi
 }
 
-for cmd in tar gzip curl cmp stat git julia; do
+for cmd in tar pigz curl cmp stat git julia; do
   require_cmd "$cmd"
 done
 
@@ -59,10 +68,17 @@ for arg in "$@"; do
     --no-upload)   UPLOAD=0 ;;
     --verify-only) VERIFY_ONLY=1 ;;
     --force)       FORCE=1 ;;
-    resources|test-files) NAMES+=("$arg") ;;
+    test-files)    NAMES+=("${TEST_NAMES[@]}") ;;
     *)
+      for name in "${ALL_NAMES[@]}"; do
+        if [[ "$arg" == "$name" ]]; then
+          NAMES+=("$arg")
+          continue 2
+        fi
+      done
       echo "Error: unknown argument '$arg'." >&2
-      echo "Usage: $0 [--stable] [--no-upload] [--verify-only] [--force] [resources] [test-files]" >&2
+      echo "Usage: $0 [--stable] [--no-upload] [--verify-only] [--force] [name...]" >&2
+      echo "Names: test-files ${ALL_NAMES[*]}" >&2
       exit 1
       ;;
   esac
@@ -116,6 +132,41 @@ bye
 EOF
 }
 
+# directory of an artifact
+source_dir() {
+  case "$1" in
+    test-files-*) echo "neuroanalyzer-test-files" ;;
+    *)            echo "neuroanalyzer-$1" ;;
+  esac
+}
+
+# reproducible archive of an artifact (not compressed): sorted entries, fixed time stamps and owners
+pack() {
+  local dir group entry
+  local exclude=()
+  dir="$(source_dir "$1")"
+  if [[ "$1" == "test-files-other" ]]; then
+    for group in "${TEST_GROUPS[@]}"; do
+      exclude+=("--exclude=$dir/$group")
+    done
+  elif [[ "$1" == test-files-* ]]; then
+    # everything except the subdirectory of the group
+    while IFS= read -r entry; do
+      [[ "$entry" == "${1#test-files-}" ]] || exclude+=("--exclude=$dir/$entry")
+    done < <(find "$ARTIFACTS_DIR/$dir/" -mindepth 1 -maxdepth 1 -printf '%f\n')
+  fi
+  tar --sort=name --mtime='2000-01-01 00:00Z' --owner=0 --group=0 --numeric-owner \
+      --exclude-vcs --exclude='*~' --exclude='.DS_Store' \
+      --anchored "${exclude[@]}" \
+      -C "$ARTIFACTS_DIR" -cf - "$dir"
+}
+
+# is the artifact identical to the contents of the archive?
+# (the compressed files are not compared: they depend on the program and its version)
+same_contents() {
+  [[ -f "$2" ]] && cmp -s <(pack "$1") <(pigz -dc "$2")
+}
+
 # remove an unfinished archive on errors
 TMP_FILE=""
 trap 'if [[ -n "$TMP_FILE" ]]; then rm -f "$TMP_FILE"; fi' EXIT
@@ -125,47 +176,49 @@ for name in "${NAMES[@]}"; do
   dir="neuroanalyzer-$name"
   archive="$ARTIFACTS_DIR/$dir$SUFFIX.tar.gz"
   url="$BASE_URL/$dir$SUFFIX.tar.gz"
+  CHANGED=0 # a changed archive may have the same size as the one on the server
 
   if [[ "$VERIFY_ONLY" -eq 0 ]]; then
     if [[ "$CHANNEL" == "dev" ]]; then
-      if [[ ! -d "$ARTIFACTS_DIR/$dir" ]]; then
-        echo "Error: directory not found: $ARTIFACTS_DIR/$dir" >&2
+      required="$ARTIFACTS_DIR/$(source_dir "$name")"
+      [[ " ${TEST_GROUPS[*]} " == *" ${name#test-files-} "* ]] && required+="/${name#test-files-}"
+      if [[ ! -d "$required" ]]; then
+        echo "Error: directory not found: $required" >&2
         exit 1
       fi
-      echo "Packing $dir"
-      # reproducible archive: sorted entries, fixed time stamps and owners, no gzip time stamp
-      TMP_FILE="$(mktemp -p "$ARTIFACTS_DIR" ".$dir.XXXXXX")"
-      tar --sort=name --mtime='2000-01-01 00:00Z' --owner=0 --group=0 --numeric-owner \
-          --exclude-vcs --exclude='*~' --exclude='.DS_Store' \
-          -C "$ARTIFACTS_DIR" -cf - "$dir" | gzip -9n > "$TMP_FILE"
-      chmod 644 "$TMP_FILE"
-      source_file="$TMP_FILE"
+      if same_contents "$name" "$archive"; then
+        echo "$(basename "$archive"): unchanged"
+      else
+        echo "Packing $dir"
+        # .part: not synchronized by Nextcloud
+        TMP_FILE="$(mktemp -p "$ARTIFACTS_DIR" --suffix=.part ".$dir.XXXXXX")"
+        pack "$name" | pigz -9n > "$TMP_FILE"
+        chmod 644 "$TMP_FILE"
+        mv -f "$TMP_FILE" "$archive"
+        TMP_FILE=""
+        CHANGED=1
+        echo "$(basename "$archive"): updated"
+      fi
     else
       source_file="$ARTIFACTS_DIR/$dir-dev.tar.gz"
       if [[ ! -f "$source_file" ]]; then
         echo "Error: devel archive not found: $source_file" >&2
         exit 1
       fi
-    fi
-
-    if [[ -f "$archive" ]] && cmp -s "$source_file" "$archive"; then
-      echo "$(basename "$archive"): unchanged"
-      [[ -n "$TMP_FILE" ]] && rm -f "$TMP_FILE"
-    else
-      if [[ "$CHANNEL" == "stable" && -f "$archive" ]]; then
-        echo "Note: replacing $(basename "$archive"); previous stable releases referencing the old archive will fail to download it."
-      fi
-      if [[ -n "$TMP_FILE" ]]; then
-        mv -f "$TMP_FILE" "$archive"
+      if [[ -f "$archive" ]] && cmp -s "$source_file" "$archive"; then
+        echo "$(basename "$archive"): unchanged"
       else
+        if [[ -f "$archive" ]]; then
+          echo "Note: replacing $(basename "$archive"); previous stable releases referencing the old archive will fail to download it."
+        fi
         cp -f "$source_file" "$archive"
+        CHANGED=1
+        echo "$(basename "$archive"): updated"
       fi
-      echo "$(basename "$archive"): updated"
     fi
-    TMP_FILE=""
 
     if [[ "$UPLOAD" -eq 1 ]]; then
-      if [[ "$FORCE" -eq 1 || "$(remote_size "$url")" != "$(stat -c %s "$archive")" ]]; then
+      if [[ "$FORCE" -eq 1 || "$CHANGED" -eq 1 || "$(remote_size "$url")" != "$(stat -c %s "$archive")" ]]; then
         upload "$archive"
       else
         echo "$(basename "$archive"): already on the server"

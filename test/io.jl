@@ -1675,7 +1675,7 @@ obj = import_ant(f_ant)
 @test import_recording(f_ant).data == obj.data
 # without the event file: triggers only
 f_ant2 = joinpath(tmp, "ant_only.cnt")
-cp(f_ant, f_ant2)
+write(f_ant2, read(f_ant)) # not cp(): the files of the artifacts are read-only
 o = import_ant(f_ant2)
 @test o.data == obj.data && o.markers.start ≈ [890 / 500] && !hasproperty(o.markers, :condition)
 # damaged files: cut, or with an invalid block
@@ -2468,7 +2468,8 @@ write(cur_meg * ".dpa", replace(cur_dpa, r"^LPA(?=\r?$)"m => "Left ear", "65.528
 
 # truncated, compressed and incomplete recordings (copies of the Curry 7 file)
 for ext_cur in (".dat", ".dap", ".rs3")
-    cp(replace(curry7, ".dat" => ext_cur), joinpath(tmp, "cur$ext_cur"))
+    # not cp(): the files of the artifacts are read-only
+    write(joinpath(tmp, "cur$ext_cur"), read(replace(curry7, ".dat" => ext_cur)))
 end
 cur_tmp = joinpath(tmp, "cur.dat")
 write(cur_tmp, read(curry7)[1:(12 * 100 + 4)])

@@ -111,7 +111,7 @@ Steps (`steps` of `[trials.<name>]`):
 - `show`: name of the stimulus or an array of names (the later ones are drawn above the earlier ones); none: empty screen
 - `duration`: seconds, or `[shortest, longest]` for a random duration (uniform distribution); rounded to frames
 - `frames`: duration in frames of the monitor, instead of `duration`
-- `keys`: accepted keys (see `test_response()`; `"any"`: all keys); the first one pressed after the onset of the step is the response. Without `duration` and `frames` the step lasts until the response
+- `keys`: accepted keys (e.g. `"a"`, `"1"`, `"space"`, `"left"`, `"right"`, see `test_response()`; `"any"`: all keys); the first one pressed after the onset of the step is the response. Without `duration` and `frames` the step lasts until the response
 - `correct`: correct key; an empty cell in the conditions: the correct response is not to press any key (e.g. NoGo trials)
 - `end_on_response`: end the step at the response (default: `false` for steps with a duration)
 - `response_until`: name of the last step in which the response is accepted (default: this step)

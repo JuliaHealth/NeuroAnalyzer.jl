@@ -1073,7 +1073,7 @@ src = source_space(fs3; spacing = "oct3")
 @test length(source_space(fs3; spacing = "all").vertices) == 1284
 @test_throws ArgumentError source_space(fs3; spacing = "oct9")
 @test_throws ArgumentError source_space(fs3; spacing = "5mm")
-@test_throws ArgumentError source_space(tmp)
+@test_throws ArgumentError source_space(mktempdir())
 # grid inside the inner skull of the sample subject (320 triangles; reference:
 # mne.setup_volume_source_space(pos = 10.0, bem = "sample-320-bem.fif"))
 bem320 = import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))

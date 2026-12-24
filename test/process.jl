@@ -1,4 +1,5 @@
 using NeuroAnalyzer
+using DataFrames
 using Test
 using Wavelets
 using ContinuousWavelets
