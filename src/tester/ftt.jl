@@ -121,6 +121,7 @@ function iftt(;
     tap_d_int::Vector{Vector{Float64}},
 }
     _ftt_check(duration, trials, interval, gpio, port_name)
+    _check_gtk()
 
     # the serial port stays open for the whole test; keyboard if it is not available
     sp = port_name == "" ? nothing : _serial_try_open(port_name)

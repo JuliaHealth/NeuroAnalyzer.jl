@@ -153,6 +153,21 @@ function _test_flip_oml!(w::TESTWINDOW)::Float64
     return _test_time(w)
 end
 
+# pause the test while the window is minimized: with X11 the flips go on, so that stimuli that
+# nobody could see would be logged as shown
+function _test_wait_shown!(w::TESTWINDOW)::Nothing
+    w.screen.config.visible || return nothing
+    G = GLMakie.GLFW
+    win = GLMakie.to_native(w.screen)
+    G.GetWindowAttrib(win, G.ICONIFIED) == 1 || return nothing
+    _warn("The test window is not visible: the test is paused.")
+    while !w.aborted && G.GetWindowAttrib(win, G.ICONIFIED) == 1
+        G.PollEvents()
+        Libc.systemsleep(0.01)
+    end
+    return nothing
+end
+
 # can the flip times be read from the X server?
 function _test_has_oml()::Bool
     Sys.islinux() || return false
@@ -173,7 +188,7 @@ end
 # --- power saving of the monitor ---
 
 # is the monitor (name of its connector) switched off by the power saving? nothing: not known, e.g.
-# a virtual display; used only with Wayland, where the endless waiting of GLFW was seen
+# a virtual display; used only with Wayland: the X server has other names of the connectors
 # "enabled" is not used: a sleeping monitor is reported as disabled
 function _test_monitor_asleep(
     name::String;
@@ -236,15 +251,18 @@ function _test_idle_x11(txt::String)::Float64
     return minimum(t; init = Inf)
 end
 
+# output of a program; empty: it is not available or failed
+function _test_read(c::Cmd)::String
+    try
+        return read(pipeline(c; stderr = devnull), String)
+    catch
+        return ""
+    end
+end
+
 # settings of the desktop
 function _test_idle()::Float64
     Sys.islinux() || return Inf
-    # output of a program; empty: it is not available or failed
-    out = c -> try
-        read(pipeline(c; stderr = devnull), String)
-    catch
-        ""
-    end
     desktop = uppercase(get(ENV, "XDG_CURRENT_DESKTOP", ""))
     if contains(desktop, "KDE")
         cfg = get(ENV, "XDG_CONFIG_HOME", joinpath(homedir(), ".config"))
@@ -252,22 +270,33 @@ function _test_idle()::Float64
         p = "org.kde.Solid.PowerManagement"
         m = match(
             r"\"(\w+)\"",
-            out(`busctl --user call $p /org/kde/Solid/PowerManagement $p currentProfile`),
+            _test_read(`busctl --user call $p /org/kde/Solid/PowerManagement $p currentProfile`),
         )
         return _test_idle_kde(
             isfile(f) ? read(f, String) : "",
             isnothing(m) ? "AC" : String(m[1]),
         )
     elseif contains(desktop, "GNOME")
-        return _test_idle_gnome(out(`gsettings get org.gnome.desktop.session idle-delay`))
+        return _test_idle_gnome(_test_read(`gsettings get org.gnome.desktop.session idle-delay`))
     end
-    return _test_idle_x11(out(`xset q`))
+    return _test_idle_x11(_test_read(`xset q`))
 end
 
-# error if the monitor sleeps, before the window opens: GLFW would wait for the window to be shown,
-# without end and without reading the keyboard
+# X11: output of xset q (all monitors sleep together); false also if it is not known
+_test_asleep_x11(txt::String)::Bool = occursin(r"Monitor is (?:in )?(?:Off|Standby|Suspend)", txt)
+
+# error if the monitor sleeps, before the window opens
+# Wayland: GLFW would wait for the window to be shown, without end and without reading the keyboard;
+# X11: the test would run on a dark screen, with a perfect timing in the log
 function _test_check_asleep(name::String)::Nothing
-    haskey(ENV, "WAYLAND_DISPLAY") && _test_monitor_asleep(name) === true && throw(
+    asleep = if haskey(ENV, "WAYLAND_DISPLAY")
+        _test_monitor_asleep(name) === true
+    elseif Sys.islinux()
+        _test_asleep_x11(_test_read(`xset q`))
+    else
+        false
+    end
+    asleep && throw(
         ArgumentError(
             "The monitor $name is switched off by the power saving: wake it up before the test.",
         ),
@@ -450,6 +479,7 @@ end
 # `poll = false`: do not wait before the flip (measurement of the refresh rate)
 function _test_flip!(w::TESTWINDOW; poll::Bool = true)::Float64
     # the driver blocks until the flip: read the keyboard for a part of the frame before it
+    w.sync === :none || _test_wait_shown!(w)
     poll && w.sync === :swap && !isempty(w.flips) &&
         _test_poll!(w, w.flips[end] + 0.6 / w.refresh_rate)
     _test_render(w)

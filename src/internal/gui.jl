@@ -1,3 +1,15 @@
+# error if Gtk4 could not be initialized: any call of its functions would crash Julia
+function _check_gtk(ok::Bool = Gtk4.initialized[])::Nothing
+    ok && return nothing
+    b = get(ENV, "GDK_BACKEND", "")
+    throw(
+        ArgumentError(
+            "Gtk4 could not be initialized: no display is available" *
+            (b == "" ? "." : ", or it does not match GDK_BACKEND=$b (use e.g. \"wayland,x11\")."),
+        ),
+    )
+end
+
 _nill() = nothing
 
 """

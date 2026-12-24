@@ -505,6 +505,15 @@ ts_xset = "DPMS (Display Power Management Signaling):\n  Standby: 0    Suspend: 
 @test NeuroAnalyzer._test_idle_x11(ts_xset) == 900
 @test NeuroAnalyzer._test_idle_x11(replace(ts_xset, "Enabled" => "Disabled")) == Inf
 @test NeuroAnalyzer._test_idle_x11("  Server does not have the DPMS Extension\n") == Inf
+# state of the monitor with X11
+@test !NeuroAnalyzer._test_asleep_x11(ts_xset)
+@test NeuroAnalyzer._test_asleep_x11(replace(ts_xset, "is On" => "is Off"))
+@test NeuroAnalyzer._test_asleep_x11(replace(ts_xset, "is On" => "is in Standby"))
+@test !NeuroAnalyzer._test_asleep_x11("")
+@test NeuroAnalyzer._test_read(`no-such-program-na`) == ""
+# Gtk4 (used by iftt()) without a display
+@test isnothing(NeuroAnalyzer._check_gtk(true))
+@test_throws ArgumentError NeuroAnalyzer._check_gtk(false)
 
 # block of the power saving
 @test contains(string(NeuroAnalyzer._test_block_cmd("KDE")), "systemd-inhibit")
