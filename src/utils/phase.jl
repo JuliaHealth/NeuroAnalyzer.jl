@@ -20,7 +20,7 @@ function phases(s::AbstractVector)::Vector{Float64}
     # validate
     length(s) > 0 || throw(ArgumentError("s must not be empty."))
 
-    # DSP.hilbert() returns the analytic signal z = s + i·H(s)
+    # _hilbert() returns the analytic signal z = s + i·H(s)
     # Base.angle(z) = atan(imag(z), real(z)) gives the wrapped instantaneous phase
-    return Base.angle.(DSP.hilbert(s))
+    return Base.angle.(_hilbert(s))
 end

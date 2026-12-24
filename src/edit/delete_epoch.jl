@@ -24,10 +24,11 @@ function delete_epoch(
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::NeuroAnalyzer.NEURO
     ep = _ep(obj, ep)
-    obj_new = deepcopy(obj)
+    # the data are replaced, not modified: they do not have to be copied
+    obj_new = _copy_shared(obj)
     delete_epoch!(obj_new; ep = ep)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """
@@ -95,10 +96,11 @@ function keep_epoch(
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::NeuroAnalyzer.NEURO
     ep = _ep(obj, ep)
-    obj_new = deepcopy(obj)
+    # the data are replaced, not modified: they do not have to be copied
+    obj_new = _copy_shared(obj)
     keep_epoch!(obj_new; ep = ep)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """

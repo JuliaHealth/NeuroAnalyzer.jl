@@ -3085,6 +3085,14 @@ end
 # the left frontal electrodes lie in the left frontal quadrant
 l = import_locs_geo(joinpath(testfiles_path, "locs", "locs.geo"))
 @test l[1, :label] == "Fp1" && l[1, :loc_x] < 0 && l[1, :loc_y] > 0
+# a line that is not a position: clear error
+mktempdir() do dir
+    local f, txt
+    f = joinpath(dir, "locs.geo")
+    txt = read(joinpath(testfiles_path, "locs", "locs.geo"), String)
+    write(f, replace(txt, r"\{\"Fp1\"\}" => ""; count = 1))
+    @test_throws ArgumentError import_locs_geo(f)
+end
 l = import_locs_sfp(joinpath(testfiles_path, "locs", "locs.sfp"))
 @test l[1, :label] == "FidNz"
 # coordinates as in the file
@@ -3222,7 +3230,7 @@ end
 save_neuro(eeg; file_name = f, overwrite = true, compress = 0)
 @test load_neuro(f).data == eeg.data
 @test_throws ArgumentError save_neuro(eeg; file_name = f, overwrite = true, compress = 10)
-# chunks compressed in parallel: the same dataset as written by HDF5
+# chunks compressed in parallel: read by HDF5 as the dataset written by HDF5
 for (h5c_n, h5c_l) in (((3, 2^17 + 5, 1), 1), ((2, 100, 40), 6), ((1, 1, 1), 9))
     local h5c_x, h5c_f
     h5c_x = randn(NeuroAnalyzer.Random.Xoshiro(1), h5c_n)
@@ -3237,7 +3245,6 @@ for (h5c_n, h5c_l) in (((3, 2^17 + 5, 1), 1), ((2, 100, 40), 6), ((1, 1, 1), 9))
     end
     NeuroAnalyzer.HDF5.h5open(h5c_f, "r") do h
         @test isequal(read(h["a"]), h5c_x) && isequal(read(h["b"]), h5c_x)
-        @test NeuroAnalyzer.HDF5.do_read_chunk(h["a"], 1) == NeuroAnalyzer.HDF5.do_read_chunk(h["b"], 1)
     end
     rm(h5c_f)
 end

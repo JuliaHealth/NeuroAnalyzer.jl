@@ -154,7 +154,7 @@ Calculate upper amplitude envelope using the Hilbert transform for a 1-D signal 
 The Hilbert transform works best for narrowband signals (energy concentrated around a single frequency).
 """
 function henv_up(s::AbstractVector)::Vector{Float64}
-    return htransform(s).a
+    return abs.(_hilbert(s))
 end
 
 """
@@ -175,7 +175,7 @@ Calculate lower amplitude envelope using the Hilbert transform for a 1-D signal 
 The Hilbert transform works best for narrowband signals (energy concentrated around a single frequency).
 """
 function henv_lo(s::AbstractVector)::Vector{Float64}
-    return htransform(-s).a
+    return abs.(_hilbert(-s))
 end
 
 """
@@ -689,67 +689,41 @@ function senv(
     # sampling rate
     fs = sr(obj)
 
-    # tapers of each frequency are calculated once for all channels and epochs
-    mtk =
-        method === :mt && !isnothing(fsmo) ?
-        _mt_kernels(; fs = fs, wlen = wlen, fsmo = fsmo) : nothing
-
-    # dry run to determine the spectrogram time vector
-    if method === :stft
-        spec_data = NeuroAnalyzer._spectrogram(
-            @view(obj.data[ch[1], :, 1]);
+    # windows (tapers), the FFT plan and the wavelet filter bank are calculated once for all
+    # channels and epochs
+    cfg = nothing
+    bank = nothing
+    # frequencies and time points
+    if method in (:stft, :mt)
+        cfg = _spec_config(
+            epoch_len(obj);
             fs = fs,
-            db = db,
-            method = :stft,
-            wlen = wlen,
-            woverlap = woverlap,
-            w = w,
-        )
-        sp = spec_data.p
-    elseif method === :mt
-        spec_data = NeuroAnalyzer._spectrogram(
-            @view(obj.data[ch[1], :, 1]);
-            fs = fs,
-            db = db,
-            method = :mt,
+            method = method,
             nt = nt,
             fsmo = fsmo,
-            mtk = mtk,
             wlen = wlen,
             woverlap = woverlap,
             w = w,
         )
-        sp = spec_data.p
+        f, t = cfg.f, cfg.t
+
     elseif method === :mw
-        spec_data = NeuroAnalyzer.mwspectrogram(
-            @view(obj.data[ch[1], :, 1]);
-            pad = pad,
-            fs = fs,
-            db = db,
-            ncyc = ncyc,
-        )
-        sp = spec_data.p
+        f = _mwspec_prep(@view(obj.data[1, :, 1]); pad = pad, fs = fs, ncyc = ncyc, w = false).f
+        t = collect(0:(epoch_len(obj) + max(pad, 0) - 1)) ./ fs
+
     elseif method === :gh
-        spec_data = NeuroAnalyzer.ghtspectrogram(
-            @view(obj.data[ch[1], :, 1]);
-            fs = fs,
-            db = db,
-            gw = gw,
-        )
-        sp = spec_data.p
+        _gauss_sd(gw)
+        f = linspace(0, fs / 2, _tlength((0, fs / 2)))
+        t = collect(0:(epoch_len(obj) - 1)) ./ fs
+
     elseif method === :cwt
-        _log_off()
-        spec_data = NeuroAnalyzer.cwtspectrogram(
-            @view(obj.data[ch[1], :, 1]);
-            wt = wt,
-            fs = fs,
-        )
-        _log_on()
-        sp = spec_data.m
+        bank = _cwt_bank(epoch_len(obj), wt; fs = fs)
+        f = bank.f
+        t = collect(0:(epoch_len(obj) - 1)) ./ fs
     end
 
     # spectrogram time axis (segment centers for :stft / :mt), aligned with the epoch start
-    t = spec_data.t .+ obj.epoch_time[1]
+    t = t .+ obj.epoch_time[1]
 
     # pre-allocate output
     e = zeros(ch_n, length(t), ep_n)
@@ -757,65 +731,16 @@ function senv(
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         # compute spectrogram for this channel/epoch
-        local spec_data, sp_loc, sf_loc
-        if method === :stft
-            spec_data = NeuroAnalyzer._spectrogram(
-                @view(obj.data[ch[ch_idx], :, ep_idx]),
-                fs = fs,
-                db = db,
-                method = :stft,
-                wlen = wlen,
-                woverlap = woverlap,
-                w = w,
-            )
-            sp_loc = spec_data.p
-            sf_loc = spec_data.f
-
-        elseif method === :mt
-            spec_data = NeuroAnalyzer._spectrogram(
-                @view(obj.data[ch[ch_idx], :, ep_idx]),
-                fs = fs,
-                db = db,
-                method = :mt,
-                nt = nt,
-                fsmo = fsmo,
-                mtk = mtk,
-                wlen = wlen,
-                woverlap = woverlap,
-                w = w,
-            )
-            sp_loc = spec_data.p
-            sf_loc = spec_data.f
-
+        s_ep = @view(obj.data[ch[ch_idx], :, ep_idx])
+        sp_loc = zeros(length(f), length(t))
+        if method in (:stft, :mt)
+            _spec_power!(sp_loc, s_ep, cfg; fs = fs, db = db)
         elseif method === :mw
-            spec_data = NeuroAnalyzer.mwspectrogram(
-                @view(obj.data[ch[ch_idx], :, ep_idx]),
-                pad = pad,
-                fs = fs,
-                db = db,
-                ncyc = ncyc,
-            )
-            sp_loc = spec_data.p
-            sf_loc = spec_data.f
-
+            _mw_power!(sp_loc, s_ep; pad = pad, fs = fs, db = db, ncyc = ncyc)
         elseif method === :gh
-            spec_data = NeuroAnalyzer.ghtspectrogram(
-                @view(obj.data[ch[ch_idx], :, ep_idx]),
-                fs = fs,
-                db = db,
-                gw = gw,
-            )
-            sp_loc = spec_data.p
-            sf_loc = spec_data.f
-
+            _ght_power!(sp_loc, s_ep; fs = fs, db = db, gw = gw)
         elseif method === :cwt
-            spec_data = NeuroAnalyzer.cwtspectrogram(
-                @view(obj.data[ch[ch_idx], :, ep_idx]),
-                wt = wt,
-                fs = fs,
-            )
-            sp_loc = spec_data.m
-            sf_loc = spec_data.f
+            _cwt_magnitude!(sp_loc, s_ep, wt, bank)
         end
 
         # optionally zero out powers above the threshold, then reverse so the
@@ -823,7 +748,7 @@ function senv(
         # powers above the threshold are excluded
         !isnothing(threshold) && (sp_loc[sp_loc .> threshold] .= -Inf)
         # for each time bin the frequency with maximum power
-        f_idx = [sf_loc[argmax(@view(sp_loc[:, idx2]))] for idx2 in axes(sp_loc, 2)]
+        f_idx = [f[argmax(@view(sp_loc[:, idx2]))] for idx2 in axes(sp_loc, 2)]
 
         e[ch_idx, :, ep_idx] = env_up(f_idx, t, d = d)
     end

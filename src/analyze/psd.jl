@@ -2,6 +2,147 @@ export psd
 export mwpsd
 export ghpsd
 
+# FFT plan for real signals of `nfft` samples; may be used by many threads at the same time
+_rfft_plan(nfft::Int64) =
+    FFTW.plan_rfft(zeros(nfft); flags = FFTW.ESTIMATE | FFTW.UNALIGNED)
+
+# Slepian tapers of a signal of `n` samples, their concentration eigenvalues (adaptive weights)
+# and the FFT plan
+function _mt_tapers(
+    n::Int64,
+    nw::Real,
+    nt::Int64;
+    nfft::Int64 = DSP.nextfastfft(n),
+)::NamedTuple
+    tapers = DSP.dpss(n, nw, nt)
+    return (; tapers, λ = DSP.dpsseig(tapers, nw), plan = _rfft_plan(nfft))
+end
+
+"""
+    _seg_config(wlen; <keyword arguments>)
+
+Prepare the calculation of the power spectra of signal segments (see `_seg_power!()`). The result is the same for all channels and epochs and may be shared by threads; FFTW creates only one plan at a time, so plans made for each channel and epoch would slow down multithreaded calculations.
+
+# Arguments
+
+- `wlen::Int64`: segment length in samples
+- `fs::Int64`: sampling rate in Hz
+- `w::Bool=true`: if `true`, use Hanning window
+- `nt::Int64=0`: number of Slepian tapers; `0`: use a single window
+- `nfft::Int64=DSP.nextfastfft(wlen)`: FFT length (zero padding)
+
+# Returns
+
+Named tuple:
+
+- `win::Matrix{Float64}`: window or tapers (by columns)
+- `r::Float64`: scaling factor of the powers
+- `nfft::Int64`: FFT length
+- `plan`: FFT plan
+- `f::Vector{Float64}`: frequencies
+"""
+function _seg_config(
+    wlen::Int64;
+    fs::Int64,
+    w::Bool = true,
+    nt::Int64 = 0,
+    nfft::Int64 = DSP.nextfastfft(wlen),
+)::NamedTuple
+    win = if nt > 0
+        DSP.dpss(wlen, (nt + 1) / 2, nt)
+    else
+        reshape(w ? DSP.hanning(wlen) : ones(wlen), :, 1)
+    end
+    # tapers have unit energy
+    r = nt > 0 ? Float64(fs * nt) : fs * sum(abs2, win)
+    f = Vector{Float64}(DSP.rfftfreq(nfft, fs))
+    return (; win, r, nfft, plan = _rfft_plan(nfft), f)
+end
+
+"""
+    _seg_power!(p, s, cfg; <keyword arguments>)
+
+Calculate one-sided power spectral densities (units²/Hz) of consecutive segments of a signal.
+
+# Arguments
+
+- `p::AbstractVecOrMat{Float64}`: output; matrix: the spectrum of each segment (frequencies, segments), vector: the mean spectrum of all segments
+- `s::AbstractVector`: signal vector
+- `cfg::NamedTuple`: see `_seg_config()`
+- `hop::Int64`: distance between the segments in samples
+- `dc::Real=0`: value subtracted from the signal
+"""
+function _seg_power!(
+    p::AbstractVecOrMat{Float64},
+    s::AbstractVector,
+    cfg::NamedTuple;
+    hop::Int64,
+    dc::Real = 0,
+)::Nothing
+    win, plan = cfg.win, cfg.plan
+    wlen = size(win, 1)
+    seg_n = div(length(s) - wlen, hop) + 1
+    r = p isa AbstractVector ? cfg.r * seg_n : cfg.r
+    # all bins except DC (and Nyquist for even nfft) are doubled
+    m1, m2 = 1 / r, 2 / r
+    nf = length(cfg.f)
+    n2 = iseven(cfg.nfft) ? nf - 1 : nf
+
+    buf = zeros(cfg.nfft)
+    y = zeros(ComplexF64, nf)
+    fill!(p, 0)
+    @inbounds for seg_idx = 1:seg_n
+        p_idx = p isa AbstractVector ? 1 : seg_idx
+        s_idx = (seg_idx - 1) * hop
+        for w_idx in axes(win, 2)
+            for idx = 1:wlen
+                buf[idx] = (s[s_idx + idx] - dc) * win[idx, w_idx]
+            end
+            LinearAlgebra.mul!(y, plan, buf)
+            for idx = 1:nf
+                m = 1 < idx <= n2 ? m2 : m1
+                p[idx, p_idx] = muladd(abs2(y[idx]), m, p[idx, p_idx])
+            end
+        end
+    end
+    return nothing
+end
+
+"""
+    _psd_config(n; <keyword arguments>)
+
+Check the arguments of `_psd()` and prepare the windows (tapers) and the FFT plan of its methods for signals of `n` samples; calculated once for all channels and epochs. `nothing` for `:mw` and `:gh`.
+"""
+function _psd_config(
+    n::Int64;
+    fs::Int64,
+    method::Symbol,
+    nt::Int64,
+    wlen::Int64,
+    woverlap::Int64,
+    w::Bool,
+    nfft::Int64 = 0,
+)::Union{Nothing, NamedTuple}
+    # validate
+    _check_var(method, [:fft, :welch, :mt, :mw, :stft, :gh], "method")
+    nt >= 1 || throw(ArgumentError("nt must be ≥ 1."))
+    fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
+    # window parameters only matter for the segment-based methods
+    if method in (:welch, :stft)
+        wlen <= n || throw(ArgumentError("wlen must be ≤ $n."))
+        wlen >= 2 || throw(ArgumentError("wlen must be ≥ 2."))
+        woverlap < wlen || throw(ArgumentError("woverlap must be < $(wlen)."))
+        woverlap >= 0 || throw(ArgumentError("woverlap must be ≥ 0."))
+        return _seg_config(wlen; fs = fs, w = w)
+    end
+    nfft = max(DSP.nextfastfft(n), nfft)
+    # nw so that 2nw - 1 = nt
+    method === :mt && return _mt_tapers(n, (nt + 1) / 2, nt; nfft = nfft)
+    # the whole signal is one segment
+    method === :fft && return _seg_config(n; fs = fs, w = w, nfft = nfft)
+    return nothing
+end
+
 """
     _mt_psd(s; <keyword arguments>)
 
@@ -43,6 +184,7 @@ function _mt_psd(
     nfft::Int64 = 0,
     maxiter::Int64 = 100,
     tol::Float64 = 1e-10,
+    mtt::Union{Nothing, NamedTuple} = nothing,
 )::@NamedTuple{
     p::Vector{Float64},
     f::Vector{Float64},
@@ -51,22 +193,25 @@ function _mt_psd(
     # nfft > n: zero padding (common frequency grid of spans of different lengths)
     nfft = max(DSP.nextfastfft(n), nfft)
     nf = nfft ÷ 2 + 1
-    tapers = DSP.dpss(n, nw, nt)
+    # (`mtt`: precomputed for repeated calls)
+    isnothing(mtt) && (mtt = _mt_tapers(n, nw, nt; nfft = nfft))
+    tapers = mtt.tapers
 
     # eigenspectra |FFT(s ⋅ hₖ)|² (tapers have unit energy)
     sk = zeros(nf, nt)
     buf = zeros(nfft)
-    rfft_plan = FFTW.plan_rfft(buf)
+    spec = zeros(ComplexF64, nf)
     for k = 1:nt
         @views buf[1:n] .= s .* tapers[:, k]
-        sk[:, k] = abs2.(rfft_plan * buf)
+        LinearAlgebra.mul!(spec, mtt.plan, buf)
+        @views sk[:, k] .= abs2.(spec)
     end
 
     σ² = var(s; corrected = false)
     if !adaptive || nt < 2 || σ² == 0
         S = vec(mean(sk; dims = 2))
     else
-        λ = DSP.dpsseig(tapers, nw)
+        λ = mtt.λ
         S = zeros(nf)
         @inbounds for i = 1:nf
             # initial estimate: mean of the two best-concentrated tapers
@@ -154,15 +299,11 @@ function _psd(
     demean::Bool = true,
     spans::Union{Nothing, Vector{UnitRange{Int64}}} = nothing,
     nfft::Int64 = 0,
+    cfg::Union{Nothing, NamedTuple} = nothing,
 )::@NamedTuple{
     p::Vector{Float64},
     f::Vector{Float64},
 }
-    # validate
-    _check_var(method, [:fft, :welch, :mt, :mw, :stft, :gh], "method")
-    nt >= 1 || throw(ArgumentError("nt must be ≥ 1."))
-    fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
-
     # good spans of a continuous signal: PSD within each span, averaged
     isnothing(spans) || return _psd_spans(
         s,
@@ -179,15 +320,19 @@ function _psd(
         gw = gw,
         demean = demean,
     )
-    # window parameters only matter for the segment-based methods
-    if method in (:welch, :stft)
-        wlen <= length(s) || throw(ArgumentError("wlen must be ≤ $(length(s))."))
-        wlen >= 2 || throw(ArgumentError("wlen must be ≥ 2."))
-        woverlap < wlen || throw(ArgumentError("woverlap must be < $(wlen)."))
-        woverlap >= 0 || throw(ArgumentError("woverlap must be ≥ 0."))
-    end
-
-    n = length(s)
+    # validate; windows and the FFT plan (`cfg`: prepared for repeated calls)
+    isnothing(cfg) && (
+        cfg = _psd_config(
+            length(s);
+            fs = fs,
+            method = method,
+            nt = nt,
+            wlen = wlen,
+            woverlap = woverlap,
+            w = w,
+            nfft = nfft,
+        )
+    )
 
     if method === :mt
         demean && (s = _remove_dc(s))
@@ -199,35 +344,16 @@ function _psd(
             nt = nt,
             adaptive = adaptive,
             nfft = nfft,
+            mtt = cfg,
         )
         p, f = r.p, r.f
 
-    elseif method === :stft
-        demean && (s = _remove_dc(s))
-        win = w ? DSP.hanning : nothing
-        # per-segment PSD (properly scaled), averaged over segments
-        sp = DSP.spectrogram(s, wlen, woverlap; fs = fs, window = win)
-        f = Vector(freq(sp))
-        p = vec(mean(power(sp); dims = 2))
-
-    elseif method === :welch
-        demean && (s = _remove_dc(s))
-        win = w ? DSP.hanning : nothing
-        pg = DSP.welch_pgram(s, wlen, woverlap; fs = fs, window = win)
-        f = Vector(freq(pg))
-        p = power(pg)
-
-    elseif method === :fft
-        demean && (s = _remove_dc(s))
-        win = w ? DSP.hanning : nothing
-        pg = DSP.periodogram(
-            s;
-            fs = fs,
-            window = win,
-            nfft = max(DSP.nextfastfft(length(s)), nfft),
-        )
-        f = Vector(freq(pg))
-        p = power(pg)[1:length(f)]
+    elseif method in (:welch, :stft, :fft)
+        # one-sided PSD averaged over the segments (`:fft`: one segment)
+        f = cfg.f
+        p = zeros(length(f))
+        hop = method === :fft ? 1 : wlen - woverlap
+        _seg_power!(p, s, cfg; hop = hop, dc = demean ? mean(s) : 0)
 
     elseif method === :mw
         r = mwpsd(s; db = false, fs = fs, ncyc = ncyc, w = w, demean = demean)
@@ -277,6 +403,7 @@ function _psd_spans(
     method::Symbol,
     wlen::Int64,
     woverlap::Int64,
+    w::Bool,
     kwargs...,
 )::@NamedTuple{
     p::Vector{Float64},
@@ -290,6 +417,18 @@ function _psd_spans(
     )
     # common frequency grid of the whole-span methods
     nfft = method in (:fft, :mt) ? DSP.nextfastfft(maximum(length, sp)) : 0
+    # segments have the same length in all spans
+    cfg =
+        method in (:welch, :stft) ?
+        _psd_config(
+            maximum(length, sp);
+            fs = fs,
+            method = method,
+            nt = 1,
+            wlen = wlen,
+            woverlap = woverlap,
+            w = w,
+        ) : nothing
     p = Float64[]
     f = Float64[]
     wsum = 0.0
@@ -307,7 +446,9 @@ function _psd_spans(
             method = method,
             wlen = wlen,
             woverlap = woverlap,
+            w = w,
             nfft = nfft,
+            cfg = cfg,
             kwargs...,
         )
         if isempty(p)
@@ -386,6 +527,19 @@ function _psd(
     # validate
     size(s, 1) >= 1 || throw(ArgumentError("s must contain at least one channel."))
 
+    # windows (tapers) and the FFT plan are calculated once for all channels and epochs
+    cfg =
+        isnothing(spans) ?
+        _psd_config(
+            size(s, 2);
+            fs = fs,
+            method = method,
+            nt = nt,
+            wlen = wlen,
+            woverlap = woverlap,
+            w = w,
+        ) : nothing
+
     psd_1(x) = _psd(
         x;
         fs = fs,
@@ -400,6 +554,7 @@ function _psd(
         gw = gw,
         demean = demean,
         spans = spans,
+        cfg = cfg,
     )
 
     # first channel also determines the output data
@@ -483,6 +638,19 @@ function _psd(
     # number of epochs
     ep_n = size(s, 3)
 
+    # windows (tapers) and the FFT plan are calculated once for all channels and epochs
+    cfg =
+        isnothing(spans) ?
+        _psd_config(
+            size(s, 2);
+            fs = fs,
+            method = method,
+            nt = nt,
+            wlen = wlen,
+            woverlap = woverlap,
+            w = w,
+        ) : nothing
+
     psd_1(x) = _psd(
         x;
         fs = fs,
@@ -497,6 +665,7 @@ function _psd(
         gw = gw,
         demean = demean,
         spans = spans,
+        cfg = cfg,
     )
 
     # first channel/epoch also determines the output data
@@ -677,13 +846,12 @@ function mwpsd(
     end
 
     p = zeros(nfrq)
-    for frq_idx = 1:nfrq
-        # Gaussian SD of the wavelet; kernel half-length covers ±3 SD
-        sd = ncyc_v[frq_idx] / (2 * pi * f[frq_idx])
-        t = max(1.0, 3 * sd)
-        kernel = generate_morlet(fs, f[frq_idx], t; ncyc = ncyc_v[frq_idx], complex = true)
-        w_conv = _fconv(s_w; kernel = kernel, norm = true)
-        p[frq_idx] = median(abs2.(w_conv))
+    # Gaussian SD of the wavelets; half-length of the kernels covers ±3 SD
+    t = [max(1.0, 3 * ncyc_v[idx] / (2 * pi * f[idx])) for idx = 1:nfrq]
+    pw = zeros(length(s_w))
+    _morlet_conv(s_w; fs = fs, f = f, ncyc = ncyc_v, t = t) do frq_idx, y
+        pw .= abs2.(y)
+        p[frq_idx] = Statistics.median!(pw)
     end
 
     db && (p = pow2db.(p))
@@ -739,11 +907,23 @@ function ghpsd(
 
     s_w = w ? s .* hanning(length(s)) : collect(Float64, s)
 
-    # mean instantaneous power per frequency, without storing the full (frequencies × samples) matrix
+    # power spectrum of the signal
+    n = length(s_w)
+    s_pow = abs2.(rfft(s_w))
+    # mean instantaneous power of the analytic band-limited signal (see `_filter_g_analytic()`);
+    # by Parseval's theorem it is calculated from the filtered spectrum, without the inverse FFT
+    gs = _gauss_sd(gw)
     p = zeros(length(f))
-    for frq_idx in eachindex(f)
-        env = _filter_g(s_w; fs = fs, f = f[frq_idx], gw = gw)
-        p[frq_idx] = mean(abs2, env)
+    @inbounds for frq_idx in eachindex(f)
+        g_max = 0.0
+        pw = 0.0
+        for idx = 1:n
+            g = exp(-0.5 * (((idx - 1) * (fs / n) - f[frq_idx]) / gs)^2)
+            g_max = max(g_max, g)
+            # the second half of the spectrum of a real signal mirrors the first one
+            pw += s_pow[min(idx, n - idx + 2)] * g^2
+        end
+        p[frq_idx] = 4 * pw / (g_max * n)^2
     end
 
     db && (p = pow2db.(p))

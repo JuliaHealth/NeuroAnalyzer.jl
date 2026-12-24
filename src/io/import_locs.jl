@@ -528,6 +528,8 @@ function import_locs_geo(file_name::String)::DataFrame
     p = r"(.+)(\(.+\)){(.+)}"
     for idx = 1:n
         m = match(p, entries[idx])
+        isnothing(m) &&
+            throw(ArgumentError("$file_name: cannot parse line \"$(entries[idx])\"."))
         clabels[idx] = replace(m[3], "\"" => "")
         tmp = replace(replace(m[2], "(" => ""), ")" => "")
         x[idx], y[idx], z[idx] = parse.(Float64, split(tmp, ", "))

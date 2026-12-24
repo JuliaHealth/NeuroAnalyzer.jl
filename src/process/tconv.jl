@@ -19,6 +19,8 @@ function _tconv(
     s::AbstractVector;
     kernel::AbstractVector,
 )::Union{Vector{Float64}, Vector{ComplexF64}}
+    # kernels of other types, e.g. integers
+    kernel = eltype(kernel) <: Complex ? ComplexF64.(kernel) : Float64.(kernel)
     s_conv = DSP.conv(s, kernel)
     return _remove_kernel(s_conv, kernel)
 end
@@ -50,7 +52,7 @@ function _tconv(
     ep_n = size(s, 3)
 
     # pre-allocate output
-    s_new = zeros(eltype(kernel), size(s))
+    s_new = zeros(eltype(kernel) <: Complex ? ComplexF64 : Float64, size(s))
 
     # initialize progress bar
     progbar =
@@ -89,7 +91,7 @@ function tconv(
     kernel::AbstractVector,
 )::Union{NeuroAnalyzer.NEURO, Array{ComplexF64, 3}}
     # complex kernel: the complex result is returned, obj is not modified (no copy needed)
-    eltype(kernel) == ComplexF64 && return tconv!(obj; ch = ch, kernel = kernel)
+    eltype(kernel) <: Complex && return tconv!(obj; ch = ch, kernel = kernel)
 
     obj_new = deepcopy(obj)
     tconv!(obj_new; ch = ch, kernel = kernel)
@@ -121,7 +123,7 @@ function tconv!(
         "Output aligned with the input: group delay of $(_group_delay(kernel)) samples removed",
     )
     # complex result: returned, obj is not modified
-    eltype(kernel) == ComplexF64 && return _tconv(obj.data[ch, :, :]; kernel = kernel)
+    eltype(kernel) <: Complex && return _tconv(obj.data[ch, :, :]; kernel = kernel)
 
     obj.data[ch, :, :] = _tconv(obj.data[ch, :, :]; kernel = kernel)
     _history!(obj, "tconv", (; ch, kernel))

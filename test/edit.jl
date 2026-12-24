@@ -66,6 +66,17 @@ e10_tmp = keep_channel(e10; ch = ["eeg"])
 @test nchannels(e10_tmp) == 19
 e10_tmp = keep_channel(e10; ch = labels(e10))
 @test nchannels(e10_tmp) == nchannels(e10)
+# the copy does not share the data with the original object, also if nothing was changed
+@test e10_tmp.data == e10.data && e10_tmp.data !== e10.data
+@test resample(e10; new_sr = sr(e10)).data !== e10.data
+let d = copy(e10.data), l = labels(e10)
+    for f in (o -> keep_channel(o; ch = "eeg"), o -> delete_channel(o; ch = "Fp1"), o -> resample(o; new_sr = 128))
+        t = f(e10)
+        t.data .= 0
+        t.header.recording[:label][1] = "x"
+        @test e10.data == d && labels(e10) == l
+    end
+end
 
 @info "Test: keep_channel!()"
 e10_copy = deepcopy(e10)
@@ -1609,5 +1620,49 @@ rp_out = remove_pops(o_p; ch = "all")
 o_tmp = deepcopy(o_p)
 @test remove_pops!(o_tmp; ch = "all") == rp_out[2]
 @test o_tmp.data == rp_out[1].data
+
+@info "Test: functions that replace the data do not change their input"
+e10_c = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+load_locs!(
+    e10_c;
+    file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
+)
+trim!(e10_c; seg = (0, 20), keep = true)
+let ec = epoch(e10_c; ep_len = 2)
+    for (o, f) in (
+        e10_c => o -> epoch(o; ep_len = 2),
+        e10_c => o -> trim(o; seg = (1, 2)),
+        ec => o -> subepoch(o; ep_start = 0.5, ep_end = 1),
+        ec => o -> extract_epoch(o; ep = 2),
+        ec => o -> delete_epoch(o; ep = 2),
+        ec => o -> keep_epoch(o; ep = 1:2),
+        ec => o -> keep_epoch(o; ep = 1:nepochs(o)),
+        ec => o -> average_epochs(o),
+        ec => o -> average_epochs(o; bl = (0, 0.5), blfirst = true),
+    )
+        d, m, t = copy(o.data), copy(o.markers), copy(o.time_pts)
+        r = f(o)
+        @test r.data !== o.data
+        r.data .= 0
+        r.header.recording[:label][1] = "x"
+        @test o.data == d && isequal(o.markers, m) && o.time_pts == t && labels(o)[1] != "x"
+    end
+end
+
+@info "Test: plinterpolate_channel(): weights of the channels"
+let o = keep_epoch(epoch(e10_c; ep_len = 1); ep = 1:2), N = NeuroAnalyzer
+    ref = setdiff(get_channel(o; ch = "eeg"), get_channel(o; ch = "Cz"))
+    l = lowercase.(labels(o))
+    locs = N._locs_unit(o.locs)
+    pos(c) = findfirst(==(l[c]), lowercase.(String.(locs[!, :label])))
+    x, y = Float64.(locs[pos.(ref), :loc_x]), Float64.(locs[pos.(ref), :loc_y])
+    c = get_channel(o; ch = "Cz")[1]
+    tx, ty = [Float64(locs[pos(c), :loc_x])], [Float64(locs[pos(c), :loc_y])]
+    for m in (:sh, :mq, :imq, :tp, :nn, :ga, :sib, :sib1, :lap, :far, :hiy, :tri)
+        r = plinterpolate_channel(o; ch = "Cz", imethod = m)
+        @test r.data[c, 100, 2] ≈ N._interpolator(m, x, y, o.data[ref, 100, 2])(tx, ty)[1]
+        @test r.data[ref, :, :] == o.data[ref, :, :]
+    end
+end
 
 true

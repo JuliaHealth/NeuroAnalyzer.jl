@@ -50,7 +50,7 @@ function _cfc_analytic(
     c = zeros(ComplexF64, length(ch), epoch_len(obj), length(ep))
     @inbounds Threads.@threads for idx in CartesianIndices((length(ch), length(ep)))
         ch_idx, ep_idx = idx[1], idx[2]
-        c[ch_idx, :, ep_idx] = DSP.hilbert(
+        c[ch_idx, :, ep_idx] = _hilbert(
             _filter_apply(@view(obj.data[ch[ch_idx], :, ep[ep_idx]]); flt = flt),
         )
     end

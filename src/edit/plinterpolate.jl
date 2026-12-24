@@ -143,25 +143,18 @@ function plinterpolate_channel!(
     target = [loc_x[end], loc_y[end]]
     loc_x, loc_y = loc_x[1:(end - 1)], loc_y[1:(end - 1)]
 
-    # initialize progress bar
-    progbar = Progress(
-        length(ep) * length(t_rng); dt = 1, barlen = 20, color = :white,
-        enabled = progress_bar,
-    )
+    # the interpolated value is a linear combination of the values of the reference channels:
+    # their weights (values interpolated from unit vectors) are the same for all samples
+    w = [
+        _interpolator(
+            imethod, loc_x, loc_y, Float64.(eachindex(ref_num) .== idx),
+        )(target[1:1], target[2:2])[1] for idx in eachindex(ref_num)
+    ]
 
     # value at the location of ch, interpolated from the reference channels at each sample
-    @inbounds Threads.@threads for idx in CartesianIndices((length(t_rng), length(ep)))
-        t_idx, ep_idx = t_rng[idx[1]], idx[2]
-        itp = _interpolator(
-            imethod,
-            loc_x,
-            loc_y,
-            @view(obj.data[ref_num, t_idx, ep[ep_idx]]),
-        )
-        obj.data[ch_idx, t_idx, ep[ep_idx]] = itp(target[1:1], target[2:2])[1]
-        progress_bar && next!(progbar)
+    for ep_idx in ep
+        @views obj.data[ch_idx, t_rng, ep_idx] = transpose(obj.data[ref_num, t_rng, ep_idx]) * w
     end
-    progress_bar && finish!(progbar)
 
     reset_bads && (obj.header.recording[:bad_channel][ch_idx] = false)
 

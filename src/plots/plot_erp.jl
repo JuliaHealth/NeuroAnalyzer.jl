@@ -591,12 +591,6 @@ function plot_erp(
     _check_datatype(obj, ["erp", "erf"])
     _check_var(type, [:normal, :topo, :stack, :gfp], "type")
     _check_var(ci_over, [:channels, :epochs], "ci_over")
-    # the CI over epochs needs ≥ 2 epochs after the ERP
-    ci95 && type === :normal && (length(ch) == 1 || ci_over === :epochs) &&
-        nepochs(obj) < 3 &&
-        throw(
-            ArgumentError("ci95 over epochs requires ≥ 2 epochs after the ERP (epoch 1)."),
-        )
     if tm_topo
         isnothing(tm) && throw(ArgumentError("tm must be specified for tm_topo."))
         type in (:normal, :gfp) ||
@@ -607,6 +601,12 @@ function plot_erp(
     # the bad channels are not used for the average, the 95% CI and the GFP
     ch = get_channel(obj; ch = ch)
     isempty(ch) && throw(ArgumentError("No channels selected."))
+    # the CI over epochs needs ≥ 2 epochs after the ERP
+    ci95 && type === :normal && (length(ch) == 1 || ci_over === :epochs) &&
+        nepochs(obj) < 3 &&
+        throw(
+            ArgumentError("ci95 over epochs requires ≥ 2 epochs after the ERP (epoch 1)."),
+        )
     bad = obj.header.recording[:bad_channel][ch]
     if length(ch) > 1
         length(unique(obj.header.recording[:channel_type][ch])) == 1 ||

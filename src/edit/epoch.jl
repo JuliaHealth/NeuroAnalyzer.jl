@@ -41,7 +41,8 @@ function epoch(
     reject::Union{Nothing, Real, AbstractDict} = nothing,
     flat::Union{Nothing, Real, AbstractDict} = nothing,
 )::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    # the data are replaced, not modified: they do not have to be copied
+    obj_new = _copy_shared(obj)
     epoch!(
         obj_new;
         marker_value = marker_value,
@@ -55,7 +56,7 @@ function epoch(
         flat = flat,
     )
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """
@@ -361,10 +362,11 @@ function subepoch(
     ep_start::Real,
     ep_end::Real,
 )::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    # the data are replaced, not modified: they do not have to be copied
+    obj_new = _copy_shared(obj)
     subepoch!(obj_new; ep_start = ep_start, ep_end = ep_end)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """

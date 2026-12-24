@@ -20,8 +20,8 @@ function _psa(s1::AbstractVector, s2::AbstractVector)::Float64
         throw(ArgumentError("Both signals must have the same length."))
 
     # instantaneous phases
-    s1ph = htransform(s1).ph
-    s2ph = htransform(s2).ph
+    s1ph = phases(s1)
+    s2ph = phases(s2)
 
     ps = mean(cos.(s1ph .- s2ph))
 

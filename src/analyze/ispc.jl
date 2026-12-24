@@ -41,21 +41,27 @@ function _ispc(
     length(s1) == length(s2) ||
         throw(ArgumentError("Both signals must have the same length."))
 
-    h1 = htransform(s1)
-    h2 = htransform(s2)
-    s1ph = h1.ph
-    s2ph = h2.ph
+    s1ph = phases(s1)
+    s2ph = phases(s2)
 
     # signal and phase differences
     sd = s1 .- s2
     phd = s1ph .- s2ph
 
-    # compute the mean complex phase difference once and reuse it for both the magnitude (ispcv) and angle (ispca)
-    mcphd = mean(Base.cis.(phd)) # cis.(phd) = exp.(im .* phd)
-    ispcv = abs(mcphd)
-    ispca = DSP.angle(mcphd)
+    ispcv, ispca = _ispc_phases(s1ph, s2ph)
 
     return (; ispcv, ispca, sd, phd, s1ph, s2ph)
+end
+
+# ISPC value and angle of two signals from their instantaneous phases
+function _ispc_phases(
+    s1ph::AbstractVector,
+    s2ph::AbstractVector,
+)::@NamedTuple{ispcv::Float64, ispca::Float64}
+    # compute the mean complex phase difference once and reuse it for both the magnitude (ispcv) and angle (ispca)
+    mcphd = mean(idx -> Base.cis(s1ph[idx] - s2ph[idx]), eachindex(s1ph, s2ph))
+
+    return (; ispcv = abs(mcphd), ispca = DSP.angle(mcphd))
 end
 
 """
@@ -104,13 +110,16 @@ function ispc(
     ispcv = zeros(ch_n, ch_n, ep_n)
     ispca = zeros(ch_n, ch_n, ep_n)
 
+    # phases are calculated once for all pairs of channels
+    ph = DSP.angle.(_hilbert_channels(obj.data, ch))
+
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:(ch_idx1 - 1)
-            ispc_data = _ispc(
-                @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]),
+            ispc_data = _ispc_phases(
+                @view(ph[:, ch_idx1, ep_idx]),
+                @view(ph[:, ch_idx2, ep_idx]),
             )
             ispcv[ch_idx1, ch_idx2, ep_idx] = ispc_data.ispcv
             ispca[ch_idx1, ch_idx2, ep_idx] = ispc_data.ispca

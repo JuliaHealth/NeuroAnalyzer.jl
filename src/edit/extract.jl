@@ -44,10 +44,11 @@ The returned object has a single epoch; time vectors are rebuilt consistently fr
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function extract_epoch(obj::NeuroAnalyzer.NEURO; ep::Int64)::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    # the data are replaced, not modified: they do not have to be copied
+    obj_new = _copy_shared(obj)
     extract_epoch!(obj_new; ep = ep)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """

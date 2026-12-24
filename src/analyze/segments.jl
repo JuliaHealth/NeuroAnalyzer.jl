@@ -346,7 +346,8 @@ function seg_select(
 
     _show_maximized(p)
 
-    if length(points[]) == 0
+    if length(points[]) in (0, 4)
+        # nothing selected, or only the first corner of the rectangle (4 equal points)
         return nothing
     elseif length(points[]) == 1
         c = points[][1][1]

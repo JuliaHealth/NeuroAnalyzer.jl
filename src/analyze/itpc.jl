@@ -65,14 +65,14 @@ function _itpc(
         ),
     )
 
-    # compute instantaneous phase for every epoch (in parallel if `threaded`, e.g. when
-    # the caller has fewer channels than threads)
-    s_phase = reduce(
-        hcat,
-        _tmap(ep_idx -> htransform(@view(s[1, :, ep_idx])).ph, ep_n; threaded = threaded),
+    # compute instantaneous phase at `t` for every epoch (in parallel if `threaded`, e.g.
+    # when the caller has fewer channels than threads)
+    itpcph = Vector{Float64}(
+        _tmap(
+            ep_idx -> DSP.angle(_hilbert(@view(s[1, :, ep_idx]))[t]), ep_n;
+            threaded = threaded,
+        ),
     )
-
-    itpcph = s_phase[t, :]
 
     # compute mean weighted complex phasor once; reuse for val, ang, and z_val
     mphasor = mean(Base.cis.(itpcph) .* w)
@@ -225,7 +225,7 @@ function _itpc_spec(
     itpcz = zeros(size(s, 2))
 
     @inbounds for ep_idx = 1:ep_n
-        itpcph[:, ep_idx] = htransform(@view(s[1, :, ep_idx])).ph
+        itpcph[:, ep_idx] = phases(@view(s[1, :, ep_idx]))
     end
     _itpc_phases!(itpcv, itpcz, itpca, itpcph, w)
 

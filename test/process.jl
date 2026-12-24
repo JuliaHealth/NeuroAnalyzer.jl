@@ -152,6 +152,9 @@ e10_tmp = NeuroAnalyzer.derivative(e10; ch = "all")
 
 @info "Test: detrend()"
 @test round.(NeuroAnalyzer._detrend(v1)) == [0.0, 0.0, 0.0, 0.0, 0.0]
+let s = e10.data[1, :, 1], A = hcat(1:length(s), ones(length(s)))
+    @test NeuroAnalyzer._detrend(s) ≈ s .- A * (A \ s)
+end
 e10_tmp = detrend(e10; ch = "all", type = :ls)
 @test size(e10_tmp) == size(e10)
 e10_tmp = detrend(e10; ch = "all", type = :linear)
@@ -1105,6 +1108,14 @@ for k = 1:6
 end
 @test argmax(NeuroAnalyzer._tconv(x_imp; kernel = [1.0, 2, 3, 2, 1])) == 25
 @test size(tconv(e10; ch = "all", kernel = ones(4))) == size(e10)
+# kernels of other types than Float64 and ComplexF64
+e10_tmp = tconv(e10; ch = "all", kernel = [1.0, 2.0, 1.0])
+@test tconv(e10; ch = "all", kernel = [1, 2, 1]).data == e10_tmp.data
+@test tconv(e10; ch = "all", kernel = Float32[1, 2, 1]).data == e10_tmp.data
+@test tconv(e10; ch = "all", kernel = trues(3)).data == tconv(e10; ch = "all", kernel = ones(3)).data
+@test tconv(e10; ch = "Fp1", kernel = ComplexF32[1, 2im, 1]) ==
+      tconv(e10; ch = "Fp1", kernel = ComplexF64[1, 2im, 1])
+@test NeuroAnalyzer._tconv([1, 2, 3]; kernel = [0, 1, 0]) == [1.0, 2.0, 3.0]
 @test size(fconv(e10; ch = "all", kernel = ones(4))) == size(e10.data)
 
 @info "Test: wbp()"

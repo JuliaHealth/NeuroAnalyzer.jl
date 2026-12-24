@@ -363,27 +363,25 @@ function reference_avg!(
     # same reference for all channels → compute once per epoch
     shared = !weighted && !exclude_current
 
-    # read-only source / output buffer
-    src = obj.data[sig_ch_idx, :, :]
-    dst = similar(src)
-
     _ref(X) =
         average ? (med ? vec(median(X; dims = 1)) : vec(mean(X; dims = 1))) :
         vec(sum(X; dims = 1))
 
     # samples are processed in blocks (parallel also for continuous, single-epoch data)
-    blocks = _sample_blocks(size(src, 2), ep_n)
+    blocks = _sample_blocks(epoch_len(obj), ep_n)
     Threads.@threads for idx in CartesianIndices((length(blocks), ep_n))
         t = blocks[idx[1]]
         ep_idx = idx[2]
-        ref_shared = shared ? _ref(@view src[ref_rows[1], t, ep_idx]) : nothing
+        # original signals of the block (the data are modified in place)
+        src = obj.data[sig_ch_idx, t, ep_idx]
+        ref_shared = shared ? _ref(@view src[ref_rows[1], :]) : nothing
         for i = 1:ch_n
             ref = if shared
                 ref_shared
             elseif weighted
                 rr = ref_rows[i]
                 w = W[i, rr]
-                X = @view src[rr, t, ep_idx]
+                X = @view src[rr, :]
                 if average && med
                     _wmedian_cols(X, w)
                 else
@@ -391,13 +389,11 @@ function reference_avg!(
                     average ? r : r .* length(rr)
                 end
             else
-                _ref(@view src[ref_rows[i], t, ep_idx])
+                _ref(@view src[ref_rows[i], :])
             end
-            @views dst[i, t, ep_idx] .= src[i, t, ep_idx] .- ref
+            @views obj.data[sig_ch_idx[i], t, ep_idx] .= src[i, :] .- ref
         end
     end
-
-    obj.data[sig_ch_idx, :, :] = dst
 
     # med is ignored when average=false, so it only affects the averaged suffixes
     suffix = (weighted ? "-w" : "-") * (average ? (med ? "med" : "avg") : "sum")

@@ -91,10 +91,10 @@ Resample all channels to `new_sr` sampling frequency.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function resample(obj::NeuroAnalyzer.NEURO; new_sr::Int64)::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    obj_new = _copy_shared(obj)
     resample!(obj_new; new_sr = new_sr)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """
@@ -139,10 +139,10 @@ Upsample all channels to `new_sr` sampling frequency.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function upsample(obj::NeuroAnalyzer.NEURO; new_sr::Int64)::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    obj_new = _copy_shared(obj)
     upsample!(obj_new; new_sr = new_sr)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 # resampled copy of obj: data, sampling rate and time axes (markers are stored in seconds
@@ -179,10 +179,10 @@ function _resample_obj(
     new_sr::Int64,
     fname::String,
 )::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    obj_new = _copy_shared(obj)
     _resample_obj!(obj_new, new_sr, fname)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """
@@ -224,10 +224,10 @@ Downsample all channels to `new_sr` sampling frequency.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function downsample(obj::NeuroAnalyzer.NEURO; new_sr::Int64)::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    obj_new = _copy_shared(obj)
     downsample!(obj_new; new_sr = new_sr)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """

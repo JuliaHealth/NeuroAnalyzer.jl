@@ -42,6 +42,21 @@ function _erds_tlim(tlim::Union{Nothing, Tuple{Real, Real}}, t::AbstractVector):
     return ti
 end
 
+# power (time × trial) of the filtered trials `x`, mirrored at both ends (the mirrored parts are
+# removed)
+function _erds_power!(P::AbstractMatrix{Float64}, x::AbstractMatrix{Float64}, method::Symbol)::Nothing
+    nt = size(P, 1)
+    @inbounds for k in axes(P, 2)
+        if method === :filter
+            @views P[:, k] .= x[(nt + 1):(2 * nt), k] .^ 2
+        else
+            c = _hilbert(@view(x[:, k]))
+            @views P[:, k] .= abs2.(c[(nt + 1):(2 * nt)])
+        end
+    end
+    return nothing
+end
+
 # moving average of `x` over `n` samples (centered; shorter windows at the edges)
 function _erds_smooth(x::AbstractVector, n::Int64)::Vector{Float64}
     n <= 1 && return Vector{Float64}(x)
@@ -245,24 +260,37 @@ function erds(
         # band-pass filtered trials (time × trial); each trial is mirrored at both ends
         # (the edge transients of the filter and of the Hilbert transform fall into the
         # mirrored parts, which are removed after the power is calculated)
-        x = zeros(3 * nt, ep_n)
-        for (k, ep_idx) in enumerate(ep)
-            x[:, k] = _filter_apply(_reflect(obj.data[ch[ch_idx], :, ep_idx]); flt = flt)
-        end
-        # inter-trial variance: the evoked activity is removed (before the envelope)
-        itv && (x .-= mean(x; dims = 2))
-        # power of the trials
+        # (trials are filtered in blocks to keep the memory use low)
         P = zeros(nt, ep_n)
-        for k = 1:ep_n
-            P[:, k] =
-                method === :filter ? _chop(@view(x[:, k])) .^ 2 :
-                _chop(abs2.(DSP.hilbert(@view(x[:, k]))))
+        x = itv ? zeros(3 * nt, ep_n) : zeros(0, 0)
+        x_bl = zeros(3 * nt, min(ep_n, 16))
+        for k1 = 1:size(x_bl, 2):ep_n
+            ks = k1:min(k1 + size(x_bl, 2) - 1, ep_n)
+            for (i, k) in enumerate(ks), idx = 1:nt
+                v = obj.data[ch[ch_idx], idx, ep[k]]
+                x_bl[nt + 1 - idx, i] = v
+                x_bl[nt + idx, i] = v
+                x_bl[3 * nt + 1 - idx, i] = v
+            end
+            y = filtfilt(flt, length(ks) == size(x_bl, 2) ? x_bl : x_bl[:, eachindex(ks)])
+            if itv
+                x[:, ks] = y
+            else
+                _erds_power!(@view(P[:, ks]), y, method)
+            end
         end
-        # N / (N - 1): the mean over the trials is the unbiased variance
-        itv && (P .*= ep_n / (ep_n - 1))
+        if itv
+            # inter-trial variance: the evoked activity is removed (before the envelope)
+            x .-= mean(x; dims = 2)
+            _erds_power!(P, x, method)
+            # N / (N - 1): the mean over the trials is the unbiased variance
+            P .*= ep_n / (ep_n - 1)
+        end
         # smoothing (linear: the same before and after averaging over the trials)
-        for k = 1:ep_n
-            P[:, k] = _erds_smooth(@view(P[:, k]), ns)
+        if ns > 1
+            for k = 1:ep_n
+                P[:, k] = _erds_smooth(@view(P[:, k]), ns)
+            end
         end
         A = vec(mean(P; dims = 2))
         p[ch_idx, :] = A

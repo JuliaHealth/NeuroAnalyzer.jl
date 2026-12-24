@@ -27,18 +27,26 @@ function _aecor(s1::AbstractVector, s2::AbstractVector; orthogonalize::Bool = fa
         throw(ArgumentError("Both signals must have the same length."))
 
     # instantaneous amplitude envelopes via Hilbert transform
-    ht1 = htransform(s1)
-    ht2 = htransform(s2)
-    e1 = ht1.a
-    e2 = ht2.a
+    c1 = _hilbert(s1)
+    c2 = _hilbert(s2)
+    return _aecor_env(c1, c2, abs.(c1), abs.(c2); orthogonalize = orthogonalize)
+end
 
+# AEC of two signals from their analytic signals `c1`, `c2` and envelopes `e1`, `e2`
+function _aecor_env(
+    c1::AbstractVector{<:Complex},
+    c2::AbstractVector{<:Complex},
+    e1::AbstractVector,
+    e2::AbstractVector;
+    orthogonalize::Bool,
+)::Float64
     # AEC is the Pearson correlation of the two amplitude envelopes
     orthogonalize || return cor(e1, e2)
 
     # orthogonalized AEC: correlation of the envelope of each signal with the envelope of
     # the other signal orthogonalized to it, averaged over both directions
     return (
-        _cor0(e1, _orth_env(ht2.c, ht1.c)) + _cor0(e2, _orth_env(ht1.c, ht2.c))
+        _cor0(e1, _orth_env(c2, c1)) + _cor0(e2, _orth_env(c1, c2))
     ) / 2
 end
 
@@ -170,13 +178,19 @@ function aecor(
     # pre-allocate output
     aec = zeros(ch_n, ch_n, ep_n)
 
+    # analytic signals and envelopes are calculated once for all pairs of channels
+    c = _hilbert_channels(obj.data, ch)
+    e = abs.(c)
+
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
-            aec[ch_idx1, ch_idx2, ep_idx] = _aecor(
-                @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]);
+            aec[ch_idx1, ch_idx2, ep_idx] = _aecor_env(
+                @view(c[:, ch_idx1, ep_idx]),
+                @view(c[:, ch_idx2, ep_idx]),
+                @view(e[:, ch_idx1, ep_idx]),
+                @view(e[:, ch_idx2, ep_idx]);
                 orthogonalize = orthogonalize,
             )
         end
@@ -211,8 +225,7 @@ function _escor(s1::AbstractVector, s2::AbstractVector)::Float64
 
     # instantaneous amplitude envelope via Hilbert transform
     # only s2's envelope is needed; s1 enters the correlation as the raw signal
-    ht2 = htransform(s2)
-    e2 = ht2.a
+    e2 = abs.(_hilbert(s2))
 
     # ESC: correlation of the raw s1 signal against s2's amplitude envelope
     return cor(s1, e2)
@@ -314,15 +327,15 @@ function escor(
 
     # pre-allocate output
     esc = zeros(ch_n, ch_n, ep_n)
+    # envelopes are calculated once for all pairs of channels
+    e = abs.(_hilbert_channels(obj.data, ch))
     # calculate over channels and epochs; ESC is not symmetric (signal of channel 1 vs
     # envelope of channel 2), the full matrix is calculated
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_n
-            esc[ch_idx1, ch_idx2, ep_idx] = _escor(
-                @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]),
-            )
+            esc[ch_idx1, ch_idx2, ep_idx] =
+                cor(@view(obj.data[ch[ch_idx1], :, ep_idx]), @view(e[:, ch_idx2, ep_idx]))
         end
     end
     return esc

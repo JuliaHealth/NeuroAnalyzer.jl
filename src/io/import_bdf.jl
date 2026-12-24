@@ -163,7 +163,9 @@ function import_bdf(
         # channels with fewer samples per record are upsampled to the highest rate
         # (marker channels by nearest sample, so that their codes are not interpolated)
         mrk_chs = union(findall(ch_type .== "mrk"), status_channels)
-        data, resampled = _merge_channels(sig, annotation_channels; nearest = mrk_chs)
+        # (positions among the signal channels, without the annotation channels)
+        mrk_chs = findall(in(mrk_chs), signal_chs)
+        data, resampled = _merge_channels(sig[signal_chs]; nearest = mrk_chs)
         fs = maximum(samples_per_datarecord[signal_chs]) / data_records_duration
         resampled && _info("Channels upsampled to $(round(fs; digits = 4)) Hz")
         # NeuroAnalyzer stores integer sampling rates
@@ -204,7 +206,6 @@ function import_bdf(
         prefiltering = prefiltering[keep]
         clabels = clabels[keep]
         gain = gain[keep]
-        data = data[keep, :, :]
         ch_n = length(keep)
         m
     end

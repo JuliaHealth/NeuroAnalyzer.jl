@@ -178,10 +178,10 @@ function _delete_channel(
     obj::NeuroAnalyzer.NEURO,
     ch_idx::Vector{Int64},
 )::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    obj_new = _copy_shared(obj)
     _delete_channel!(obj_new, ch_idx)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """
@@ -231,10 +231,10 @@ function keep_channel(
     obj::NeuroAnalyzer.NEURO;
     ch::Union{String, Vector{String}, Regex},
 )::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    obj_new = _copy_shared(obj)
     keep_channel!(obj_new; ch = ch)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """

@@ -72,6 +72,9 @@ p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], ci95 = true, gui = false)
 @test p isa GLMakie.Figure
 p = plot_erp(e10_erp; ch = "Fp1", ci95 = true, gui = false)
 @test p isa GLMakie.Figure
+p = plot_erp(e10_erp; ch = r"^Fp[12]$", ci95 = true, gui = false)
+@test p isa GLMakie.Figure
+@test_throws ArgumentError plot_erp(keep_epoch(e10_erp; ep = 1:2); ch = "Fp1", ci95 = true, gui = false)
 p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], ci95 = true, ci_over = :epochs, gui = false)
 @test p isa GLMakie.Figure
 @test_throws ArgumentError plot_erp(e10_erp; ch = "Fp1", ci_over = :x, gui = false)
@@ -293,6 +296,26 @@ p = plot_spectrogram(
 @test p isa GLMakie.Figure
 p = plot_spectrogram(e10; ep = 1, ch = "Fp1", method = :cwt, coi = false, gui = false)
 @test p isa GLMakie.Figure
+# markers: only those in the segment or the epoch, in the time of the plot, labels within the axis
+function spec_markers(obj; kwargs...)
+    ax = first(filter(x -> x isa GLMakie.Axis, plot_spectrogram(obj; ch = "Fp1", gui = false, kwargs...).content))
+    pl(T) = [p[1][] for p in ax.scene.plots if p isa T]
+    return (x = pl(GLMakie.Makie.VLines), lbl = only.(pl(GLMakie.Makie.TextLabel)))
+end
+mrk = DataFrame(:type => "stim", :start => [4.0, 25.0], :length => 0.0, :value => "x", :channel => [String[], String[]])
+eeg_mrk = deepcopy(eeg)
+eeg_mrk.markers = copy(mrk)
+e10_mrk = deepcopy(e10)
+e10_mrk.markers = copy(mrk)
+for frq in (:lin, :log)
+    local m
+    m = spec_markers(eeg_mrk; seg = (20, 30), flim = (0, 40), frq = frq)
+    @test m.x == [25.0]
+    @test m.lbl[1][1] == 25.0 && 0 < m.lbl[1][2] < 40
+end
+@test spec_markers(e10_mrk; ep = 1, flim = (0, 40)).x == [4.0]
+@test isempty(spec_markers(e10_mrk; ep = 2, flim = (0, 40)).x)
+@test spec_markers(e10_mrk; ep = 3, flim = (0, 40)).x ≈ [5.0 + e10.epoch_time[1]] atol = 0.01
 # cone of influence: shaded on linear and log frequency axes
 cw = cwtspectrogram(e10.data[1, :, 1]; fs = sr(e10))
 for frq in (:lin, :log)

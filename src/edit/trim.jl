@@ -116,10 +116,11 @@ function trim(
     seg::Tuple{Real, Real},
     keep::Bool = false,
 )::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    # the data are replaced, not modified: they do not have to be copied
+    obj_new = _copy_shared(obj)
     trim!(obj_new; seg = seg, keep = keep)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """

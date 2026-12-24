@@ -50,21 +50,31 @@ function _wpli(
     s1ph = pli_data.s1ph
     s2ph = pli_data.s2ph
 
-    # imaginary part of the cross-spectrum at every time point (analytic signals)
-    im_xy = imag.(htransform(s1).c .* conj.(htransform(s2).c))
-    # wPLI = |Σ Im| / Σ |Im|; debiased squared wPLI (Vinck et al. 2011)
-    num = sum(im_xy)
-    denom = sum(abs, im_xy)
-    sum_sq = sum(abs2, im_xy)
-    if denom == 0
-        pv = 0.0
-    elseif debiased
-        pv = (num^2 - sum_sq) / (denom^2 - sum_sq)
-    else
-        pv = abs(num) / denom
-    end
+    pv = _wpli_pv(_hilbert(s1), _hilbert(s2); debiased = debiased)
 
     return (; pv, sd, phd, s1ph, s2ph)
+end
+
+# wPLI of two analytic signals
+function _wpli_pv(
+    c1::AbstractVector{<:Complex},
+    c2::AbstractVector{<:Complex};
+    debiased::Bool,
+)::Float64
+    # imaginary part of the cross-spectrum at every time point
+    # wPLI = |Σ Im| / Σ |Im|; debiased squared wPLI (Vinck et al. 2011)
+    num = 0.0
+    denom = 0.0
+    sum_sq = 0.0
+    @inbounds for idx in eachindex(c1, c2)
+        im_xy = imag(c1[idx] * conj(c2[idx]))
+        num += im_xy
+        denom += abs(im_xy)
+        sum_sq += im_xy^2
+    end
+    denom == 0 && return 0.0
+
+    return debiased ? (num^2 - sum_sq) / (denom^2 - sum_sq) : abs(num) / denom
 end
 
 """
@@ -92,7 +102,7 @@ function _wpli(s1::AbstractMatrix, s2::AbstractMatrix; debiased::Bool = false)::
     # imaginary part of the cross-spectrum of each epoch (mean over time)
     x = [
         mean(
-            imag.(htransform(@view(s1[:, ep])).c .* conj.(htransform(@view(s2[:, ep])).c)),
+            imag.(_hilbert(@view(s1[:, ep])) .* conj.(_hilbert(@view(s2[:, ep])))),
         )
         for ep in axes(s1, 2)
     ]
@@ -261,14 +271,17 @@ function wpli(
     # pre-allocate output
     pv = zeros(ch_n, ch_n, ep_n)
 
+    # analytic signals are calculated once for all pairs of channels
+    c = _hilbert_channels(obj.data, ch)
+
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
-            pv[ch_idx1, ch_idx2, ep_idx] = _wpli(
-                @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]),
+            pv[ch_idx1, ch_idx2, ep_idx] = _wpli_pv(
+                @view(c[:, ch_idx1, ep_idx]),
+                @view(c[:, ch_idx2, ep_idx]);
                 debiased = debiased,
-            ).pv
+            )
         end
     end
 

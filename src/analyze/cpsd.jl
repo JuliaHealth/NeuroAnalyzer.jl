@@ -1,5 +1,54 @@
 export cpsd
 
+# Slepian tapers, FFT plan and frequencies of the multitaper cross-spectra of signals of `n`
+# samples; calculated once for all channels and epochs
+function _cpsd_mt_config(n::Int64; fs::Int64, nt::Int64)::NamedTuple
+    nfft = nextfastfft(n)
+    return (;
+        tapers = DSP.dpss(n, (nt + 1) ÷ 2, nt),
+        nfft,
+        plan = _rfft_plan(nfft),
+        f = Vector{Float64}(DSP.rfftfreq(nfft, fs)),
+        # one-sided spectrum (units²/Hz); tapers have unit energy
+        m = 2 / (fs * nt),
+    )
+end
+
+# multitaper cross-spectrum: Σ S1 · conj(S2) over the tapers, as DSP.mt_cross_power_spectra()
+function _cpsd_mt(
+    s1::AbstractVector,
+    s2::AbstractVector,
+    cfg::NamedTuple;
+    demean::Bool,
+)::Vector{ComplexF64}
+    pxy = zeros(ComplexF64, length(cfg.f))
+    # auto-spectrum: the transforms are the same
+    auto = s1 === s2
+    dc1, dc2 = demean ? (mean(s1), mean(s2)) : (0.0, 0.0)
+    x = zeros(cfg.nfft)
+    y1 = similar(pxy)
+    y2 = auto ? y1 : similar(pxy)
+    tapers, plan = cfg.tapers, cfg.plan
+    @inbounds for k in axes(tapers, 2)
+        for idx in eachindex(s1)
+            x[idx] = (s1[idx] - dc1) * tapers[idx, k]
+        end
+        LinearAlgebra.mul!(y1, plan, x)
+        if !auto
+            for idx in eachindex(s2)
+                x[idx] = (s2[idx] - dc2) * tapers[idx, k]
+            end
+            LinearAlgebra.mul!(y2, plan, x)
+        end
+        pxy .+= y1 .* conj.(y2)
+    end
+    pxy .*= cfg.m
+    # DC and Nyquist (even nfft) are not doubled in the one-sided spectrum
+    pxy[1] /= 2
+    iseven(cfg.nfft) && (pxy[end] /= 2)
+    return pxy
+end
+
 """
     _cpsd(s1, s2; <keyword arguments>)
 
@@ -43,6 +92,7 @@ function _cpsd(
     wlen::Int64 = fs,
     wstep::Int64 = round(Int64, wlen * 0.9),
     w::Bool = true,
+    mtc::Union{Nothing, NamedTuple} = nothing,
 )::@NamedTuple{
     pxy::Vector{ComplexF64},
     f::Vector{Float64},
@@ -64,28 +114,17 @@ function _cpsd(
 
         # ignore Hanning window (DPSS Slepian tapers will be applied)
 
-        # stack signals as rows
-        s = hcat(s1, s2)'
-
-        # compute the full cross-power spectra matrix.
-        pxy_mt = DSP.mt_cross_power_spectra(
-            s;
-            fs = fs,
-            demean = demean,
-            nfft = nextfastfft(n_samples),
-            nw = ((nt + 1) ÷ 2),
-            ntapers = nt,
-        )
-        f = DSP.freq(pxy_mt)
-        pxy = DSP.power(pxy_mt)
+        # (`mtc`: tapers prepared for repeated calls)
+        isnothing(mtc) && (mtc = _cpsd_mt_config(n_samples; fs = fs, nt = nt))
+        f = mtc.f
+        pxy = _cpsd_mt(s1, s2, mtc; demean = demean)
 
         # trim to the requested frequency band.
         f1_idx = vsearch(flim[1], f)
         f2_idx = vsearch(flim[2], f)
         f = f[f1_idx:f2_idx]
 
-        # extract the s1→s2 cross-spectrum (off-diagonal element [1,2])
-        pxy = pxy[1, 2, f1_idx:f2_idx]
+        pxy = pxy[f1_idx:f2_idx]
 
     elseif method === :stft
 
@@ -104,8 +143,8 @@ function _cpsd(
             # zero-pad to next power of 2, normalize by window length
             ss1 = fft0(s1_tmp .* win, nfft - wlen) / wlen
             ss2 = fft0(s2_tmp .* win, nfft - wlen) / wlen
-            # accumulate: CPSD = conj(S1) * S2 for each segment
-            pxy .+= conj.(ss1) .* ss2
+            # accumulate: CPSD = S1 * conj(S2) for each segment (as `:mt`)
+            pxy .+= ss1 .* conj.(ss2)
         end
 
         # average cross-power over all segments
@@ -134,8 +173,8 @@ function _cpsd(
         ss1 = fft0(s1_tmp, nextfastfft(n_samples) - n_samples) / n_samples
         ss2 = fft0(s2_tmp, nextfastfft(n_samples) - n_samples) / n_samples
         f, _ = freqs(nextfastfft(n_samples), fs)
-        # CPSD = conj(S1) * S2
-        pxy = conj.(ss1) .* ss2
+        # CPSD = S1 * conj(S2) (as `:mt`)
+        pxy = ss1 .* conj.(ss2)
 
         # trim to the requested frequency band
         f1_idx = vsearch(flim[1], f)
@@ -190,6 +229,7 @@ function _cpsd(
     wlen::Int64 = fs,
     wstep::Int64 = round(Int64, wlen * 0.9),
     w::Bool = true,
+    mtc::Union{Nothing, NamedTuple} = nothing,
 )::@NamedTuple{
     pxy::Array{ComplexF64, 3},
     f::Vector{Float64},
@@ -205,7 +245,11 @@ function _cpsd(
     # number of epochs
     ep_n = size(s1, 3)
 
-    # fry run to pre-compute the frequency vector
+    # tapers are calculated once for all channels and epochs
+    isnothing(mtc) && method === :mt && nt >= 1 && fs >= 1 &&
+        (mtc = _cpsd_mt_config(size(s1, 2); fs = fs, nt = nt))
+
+    # dry run to pre-compute the frequency vector
     cpsd_data = _cpsd(
         @view(s1[1, :, 1]),
         @view(s2[1, :, 1]);
@@ -217,6 +261,7 @@ function _cpsd(
         wlen = wlen,
         wstep = wstep,
         w = w,
+        mtc = mtc,
     )
     f = cpsd_data.f
 
@@ -237,6 +282,7 @@ function _cpsd(
             wlen = wlen,
             wstep = wstep,
             w = w,
+            mtc = mtc,
         )
     end
 
@@ -278,6 +324,10 @@ Named tuple:
 
 - `pxy::Array{ComplexF64, 3}`: cross-power spectrum, shape `(channels, frequencies, epochs)`
 - `f::Vector{Float64}`: frequencies
+
+# Notes
+
+The cross-power spectrum is `S1 · conj(S2)`: the phase (`angle.(pxy)`) is positive if the signal of `obj2` lags the signal of `obj1`.
 """
 function cpsd(
     obj1::NeuroAnalyzer.NEURO,

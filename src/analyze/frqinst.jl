@@ -24,8 +24,7 @@ Estimate the instantaneous frequency of a signal via the Hilbert transform for a
 Uses the Hilbert transform; best results for narrowband signals. Broadband signals produce meaningless instantaneous frequencies.
 """
 function _frqinst(s::AbstractVector)::Vector{Float64}
-    h = htransform(s)
-    ph = h.ph
+    ph = phases(s)
 
     return NeuroAnalyzer._derivative(DSP.unwrap(ph)) / (2 * π)
 end

@@ -5,11 +5,160 @@ export cwtspectrogram
 export hhtspectrogram
 
 # power in dB; zero power (-Inf dB) is set to the lowest finite value
+function _pow2db_finite!(p::AbstractArray{Float64})::Nothing
+    p .= pow2db.(p)
+    p_min = minimum(x -> isfinite(x) ? x : Inf, p; init = Inf)
+    isfinite(p_min) && replace!(p, -Inf => p_min)
+    return nothing
+end
 function _pow2db_finite(p::AbstractArray)::Array{Float64}
-    pdb = pow2db.(p)
-    fin = filter(isfinite, pdb)
-    isempty(fin) || (pdb[isinf.(pdb) .& (pdb .< 0)] .= minimum(fin))
+    pdb = Array{Float64}(p)
+    _pow2db_finite!(pdb)
     return pdb
+end
+
+"""
+    _morlet_conv(fun, s; <keyword arguments>)
+
+Convolve a signal with complex Morlet wavelets of several frequencies: the same results as `_fconv(s; kernel = generate_morlet(fs, f, t; ncyc, complex = true))` for each frequency, but the spectrum of the signal and the buffers are reused.
+
+# Arguments
+
+- `fun::Function`: called as `fun(idx, y)` for each frequency `f[idx]`; `y` is the convolved signal, valid only during the call (overwritten by the next frequency)
+- `s::AbstractVector`: signal vector
+- `fs::Int64`: sampling rate in Hz
+- `f::AbstractVector`: frequencies in Hz
+- `ncyc::Vector{Int64}`: number of cycles for each frequency
+- `t::AbstractVector`: half-length of the wavelet in seconds for each frequency
+"""
+function _morlet_conv(
+    fun::F,
+    s::AbstractVector;
+    fs::Int64,
+    f::AbstractVector,
+    ncyc::Vector{Int64},
+    t::AbstractVector,
+)::Nothing where {F <: Function}
+    n = length(s)
+    nk = [length((-x):(1 / fs):x) for x in t]
+    i1 = 1
+    while i1 <= length(f)
+        # consecutive frequencies with wavelets of the same length
+        i2 = something(findnext(!=(nk[i1]), nk, i1), length(f) + 1) - 1
+        nfft = n + nk[i1] - 1
+        # delay of the convolution, see _remove_kernel()
+        gd = (nk[i1] - 1) ÷ 2
+        x = zeros(ComplexF64, nfft)
+        plan = FFTW.plan_fft(x)
+        iplan = FFTW.plan_ifft(x)
+        copyto!(x, s)
+        s_fft = plan * x
+        k_fft = similar(x)
+        y = similar(x)
+        for idx = i1:i2
+            tvec = (-t[idx]):(1 / fs):t[idx]
+            # SD of the Gaussian (0 Hz: infinite, a flat envelope)
+            sd = ncyc[idx] / (2 * pi * f[idx])
+            fill!(x, 0)
+            @views x[1:nk[idx]] .=
+                exp.(im * 2 * pi * f[idx] .* tvec) .* exp.(-0.5 .* (tvec ./ sd) .^ 2)
+            LinearAlgebra.mul!(k_fft, plan, x)
+            # normalize by the largest magnitude of the spectrum
+            k_max = cmax(k_fft)
+            k_fft .= s_fft .* (k_fft ./ k_max)
+            LinearAlgebra.mul!(y, iplan, k_fft)
+            fun(idx, @view(y[(gd + 1):(gd + n)]))
+        end
+        i1 = i2 + 1
+    end
+    return nothing
+end
+
+# prepared signal, frequencies and numbers of cycles of a Morlet wavelet spectrogram
+function _mwspec_prep(
+    s::AbstractVector;
+    pad::Int64,
+    fs::Int64,
+    ncyc::Union{Int64, Tuple{Int64, Int64}},
+    w::Bool,
+)::NamedTuple
+    # validate
+    fs >= 1 || throw(ArgumentError("fs must be > 1."))
+    if ncyc isa Int64
+        ncyc >= 1 || throw(ArgumentError("ncyc must be >= 1."))
+    else
+        ncyc[1] >= 1 || throw(ArgumentError("ncyc[1] must be >= 1."))
+        ncyc[2] >= 1 || throw(ArgumentError("ncyc[2] must be >= 1."))
+    end
+
+    pad > 0 && (s = pad0(s, pad))
+    w && (s = s .* hanning(length(s)))
+
+    flim = (0, fs / 2)
+    nfrq = _tlength(flim)
+    f = linspace(flim[1], flim[2], nfrq)
+    ncyc_v =
+        ncyc isa Int64 ? fill(ncyc, nfrq) :
+        round.(Int64, logspace(ncyc[1], ncyc[2], nfrq))
+
+    return (; s, f, ncyc = ncyc_v)
+end
+
+# powers of a Morlet wavelet spectrogram (see mwspectrogram()), written to `p` (frequencies × time)
+function _mw_power!(
+    p::AbstractMatrix{Float64},
+    s::AbstractVector;
+    pad::Int64,
+    db::Bool,
+    fs::Int64,
+    ncyc::Union{Int64, Tuple{Int64, Int64}},
+)::Nothing
+    r = _mwspec_prep(s; pad = pad, fs = fs, ncyc = ncyc, w = false)
+    _morlet_conv(r.s; fs = fs, f = r.f, ncyc = r.ncyc, t = fill(1, length(r.f))) do idx, y
+        @views p[idx, :] .= abs2.(y)
+    end
+    db && _pow2db_finite!(p)
+    return nothing
+end
+
+# wavelet filter bank for signals of `n` samples, with its frequencies (ascending) and COI;
+# `f_idx`: order of the wavelets
+function _cwt_bank(n::Int64, wt::CWT; fs::Int64)::NamedTuple
+    # validate
+    fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
+
+    # silence ContinuousWavelets logging; always restore it, even on error
+    _log_off()
+    daughters = try
+        first(computeWavelets(n, wt))
+    finally
+        _log_on()
+    end
+
+    # frequencies; the lowest scale returns a non-physical frequency: DC (0 Hz)
+    f = round.(getMeanFreq(daughters, fs); digits = 2)
+    f[1] = 0.0
+
+    # cone of influence
+    coi = _cwtcoi(daughters; fs = fs, n = n)
+
+    # sort frequencies in ascending order
+    f_idx = sortperm(f)
+    return (; daughters, f = f[f_idx], coi = coi[f_idx], f_idx)
+end
+
+# magnitudes of the CWT with a filter bank from _cwt_bank(), written to `m` (frequencies × time)
+function _cwt_magnitude!(
+    m::AbstractMatrix{Float64},
+    s::AbstractVector,
+    wt::CWT,
+    bank::NamedTuple,
+)::Nothing
+    c = ContinuousWavelets.cwt(s, wt, bank.daughters)
+    for (idx, k) in enumerate(bank.f_idx)
+        @views m[idx, :] .= abs.(c[:, k])
+    end
+    return nothing
 end
 
 # frequency-dependent multitaper smoothing: half-bandwidth W(f) in Hz for the frequencies `f`
@@ -72,67 +221,144 @@ function _mt_kernels(;
     return (; k, f, nt)
 end
 
+# tapers multiplied by the cosine and sine of their frequency: wlen × 2K for each frequency
+function _mt_modulate(mtk::NamedTuple, fs::Int64)::Vector{Matrix{Float64}}
+    km = similar(mtk.k)
+    @inbounds Threads.@threads for idx in eachindex(km)
+        e = cispi.(2 .* mtk.f[idx] .* (0:(size(mtk.k[idx], 1) - 1)) ./ fs)
+        km[idx] = hcat(real.(e) .* mtk.k[idx], imag.(e) .* mtk.k[idx])
+    end
+    return km
+end
+
 """
-    _mt_spectrogram(s, mtk; <keyword arguments>)
+    _mt_spectrogram!(p, s, km; <keyword arguments>)
 
 Calculate multitaper spectrogram with frequency-dependent spectral smoothing (kernels from `_mt_kernels()`); powers are scaled as in `DSP.mt_spectrogram()` (one-sided PSD).
 
 # Arguments
 
+- `p::AbstractMatrix{Float64}`: output (frequencies, segments)
 - `s::AbstractVector`: signal vector
-- `mtk::NamedTuple`: tapers, frequencies and numbers of tapers from `_mt_kernels()`
+- `km::Vector{Matrix{Float64}}`: modulated tapers of each frequency from `_mt_modulate()`
 - `fs::Int64`: sampling frequency
-- `woverlap::Int64`: window overlap in samples
+- `hop::Int64`: distance between the segments in samples
+"""
+function _mt_spectrogram!(
+    p::AbstractMatrix{Float64},
+    s::AbstractVector,
+    km::Vector{Matrix{Float64}};
+    fs::Int64,
+    hop::Int64,
+)::Nothing
+    wlen = size(km[1], 1)
+    seg_n = size(p, 2)
+    nf = length(km)
+    nk_max = maximum(k -> size(k, 2), km)
+    # blocks of segments (by columns): the buffers do not grow with the signal length and the
+    # matrix products are too small to be multithreaded by OpenBLAS (this function is called
+    # from many threads, which would wait for each other)
+    bl = min(seg_n, clamp(2^18 ÷ (wlen * nk_max), 1, 128))
+    x = zeros(wlen, bl)
+    y = zeros(nk_max, bl)
+    @inbounds for seg_1 = 1:bl:seg_n
+        n = min(bl, seg_n - seg_1 + 1)
+        for idx = 1:n
+            s_idx = (seg_1 + idx - 2) * hop
+            @views x[:, idx] .= s[(s_idx + 1):(s_idx + wlen)]
+        end
+        for f_idx = 1:nf
+            # DFT bin of the tapered segments (real and imaginary parts)
+            nk = size(km[f_idx], 2)
+            y_f = @view(y[1:nk, 1:n])
+            LinearAlgebra.mul!(y_f, transpose(km[f_idx]), @view(x[:, 1:n]))
+            # DC and Nyquist (nfft is a power of 2) are not doubled in the one-sided PSD
+            sc = (f_idx == 1 || f_idx == nf ? 1 : 2) / (fs * (nk ÷ 2))
+            for idx = 1:n
+                p[f_idx, seg_1 + idx - 1] = sc * sum(abs2, @view(y_f[:, idx]))
+            end
+        end
+    end
+    return nothing
+end
+
+"""
+    _spec_config(n; <keyword arguments>)
+
+Check the arguments of `_spectrogram()` and prepare the windows (tapers) and the FFT plan for signals of `n` samples; calculated once for all channels and epochs.
 
 # Returns
 
 Named tuple:
 
-- `p::Matrix{Float64}`: powers
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points (window centers)
+- `hop::Int64`: distance between the segments in samples
+- `seg::Union{Nothing, NamedTuple}`: see `_seg_config()`
+- `km::Union{Nothing, Vector{Matrix{Float64}}}`: see `_mt_modulate()` (multitaper with `fsmo`)
 """
-function _mt_spectrogram(
-    s::AbstractVector,
-    mtk::NamedTuple;
+function _spec_config(
+    n::Int64;
     fs::Int64,
+    method::Symbol,
+    nt::Int64,
+    fsmo::Union{Nothing, Real, Tuple{Real, Real}},
+    wlen::Int64,
     woverlap::Int64,
-)::@NamedTuple{
-    p::Matrix{Float64},
-    f::Vector{Float64},
-    t::Vector{Float64},
-}
-    wlen = size(mtk.k[1], 1)
+    w::Bool,
+)::NamedTuple
+    # validate
+    _check_var(method, [:stft, :mt], "method")
+    nt >= 1 || throw(ArgumentError("nt must be ≥ 1."))
+    fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
+    wlen <= n || throw(ArgumentError("wlen must be ≤ $n."))
+    wlen >= 1 || throw(ArgumentError("wlen must be ≥ 1."))
+    woverlap < wlen || throw(ArgumentError("woverlap must be < $(wlen)."))
+    woverlap >= 0 || throw(ArgumentError("woverlap must be ≥ 0."))
+
+    # short signals
+    if method === :stft && n < fs * 1.1
+        wlen = max(div(wlen, 2), 1)
+        woverlap = min(div(woverlap, 2), wlen - 1)
+    end
+
+    seg, km = nothing, nothing
+    if method === :stft
+        seg = _seg_config(wlen; fs = fs, w = w)
+        f = seg.f
+    elseif isnothing(fsmo)
+        # Slepian tapers are applied to each segment (2nw - 1 = nt)
+        seg = _seg_config(wlen; fs = fs, nt = nt, nfft = nextpow(2, wlen))
+        f = seg.f
+    else
+        # tapers of each frequency
+        mtk = _mt_kernels(; fs = fs, wlen = wlen, fsmo = fsmo)
+        km = _mt_modulate(mtk, fs)
+        f = mtk.f
+    end
+
+    # window centers (s) of the segments
     hop = wlen - woverlap
-    seg_n = div(length(s) - wlen, hop) + 1
-    # segments by columns
-    x = zeros(wlen, seg_n)
-    @inbounds for idx = 1:seg_n
-        x[:, idx] = @view(s[((idx - 1) * hop + 1):((idx - 1) * hop + wlen)])
-    end
-    t = collect(range(wlen / 2; step = hop, length = seg_n)) ./ fs
+    t = collect(range(wlen / 2; step = hop, length = div(n - wlen, hop) + 1)) ./ fs
 
-    nfft = nextpow(2, wlen)
-    f = mtk.f
-    n = 0:(wlen - 1)
-    p = zeros(length(f), seg_n)
-    xr = similar(x)
-    xi = similar(x)
-    @inbounds for idx in eachindex(f)
-        # DFT bin of the tapered segments: tapers' × (segments × complex exponential)
-        e = cispi.(-2 .* f[idx] .* n ./ fs)
-        xr .= real.(e) .* x
-        xi .= imag.(e) .* x
-        yr = transpose(mtk.k[idx]) * xr
-        yi = transpose(mtk.k[idx]) * xi
-        # DC and (even nfft) Nyquist are not doubled in the one-sided PSD
-        sc = (idx == 1 || (idx == length(f) && iseven(nfft))) ? 1 : 2
-        p[idx, :] =
-            sc .* vec(sum(abs2, yr; dims = 1) .+ sum(abs2, yi; dims = 1)) ./
-            (fs * mtk.nt[idx])
-    end
+    return (; f, t, hop, seg, km)
+end
 
-    return (; p, f, t)
+# spectrogram of a signal: `cfg` from `_spec_config()`, `p`: output (frequencies, time points)
+function _spec_power!(
+    p::AbstractMatrix{Float64},
+    s::AbstractVector,
+    cfg::NamedTuple;
+    fs::Int64,
+    db::Bool,
+)::Nothing
+    if isnothing(cfg.km)
+        _seg_power!(p, s, cfg.seg; hop = cfg.hop)
+    else
+        _mt_spectrogram!(p, s, cfg.km; fs = fs, hop = cfg.hop)
+    end
+    db && _pow2db_finite!(p)
+    return nothing
 end
 
 """
@@ -169,7 +395,6 @@ function _spectrogram(
     method::Symbol = :stft,
     nt::Int64 = 7,
     fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
-    mtk::Union{Nothing, NamedTuple} = nothing,
     wlen::Int64 = fs,
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
@@ -178,38 +403,19 @@ function _spectrogram(
     f::Vector{Float64},
     t::Vector{Float64},
 }
-    # validate
-    _check_var(method, [:stft, :mt], "method")
-    fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
-    wlen <= length(s) || throw(ArgumentError("wlen must be ≤ $(length(s))."))
-    wlen >= 1 || throw(ArgumentError("wlen must be ≥ 1."))
-    woverlap < wlen || throw(ArgumentError("woverlap must be < $(wlen)."))
-    woverlap >= 0 || throw(ArgumentError("woverlap must be ≥ 0."))
-
-    if method === :stft
-        win = w ? hanning : nothing
-        if length(s) < fs * 1.1
-            wlen = div(wlen, 2)
-            woverlap = div(woverlap, 2)
-        end
-        spec_data = DSP.spectrogram(s, wlen, woverlap; fs = fs, window = win)
-    elseif method === :mt && !isnothing(fsmo)
-        # tapers of each frequency (`mtk`: precomputed for repeated calls)
-        isnothing(mtk) && (mtk = _mt_kernels(; fs = fs, wlen = wlen, fsmo = fsmo))
-        r = _mt_spectrogram(s, mtk; fs = fs, woverlap = woverlap)
-        p = db ? _pow2db_finite(r.p) : r.p
-        return (; p, f = r.f, t = r.t)
-    elseif method === :mt
-        # Slepian tapers are applied to each segment (2nw - 1 = nt)
-        spec_data =
-            DSP.mt_spectrogram(s, wlen, woverlap; fs = fs, nw = (nt + 1) / 2, ntapers = nt)
-    end
-    p = Matrix{Float64}(power(spec_data))
-    db && (p = _pow2db_finite(p))
-    # frequencies and window centers (s) of the segments
-    f = Vector{Float64}(freq(spec_data))
-    t = Vector{Float64}(DSP.time(spec_data))
-    return (; p, f, t)
+    cfg = _spec_config(
+        length(s);
+        fs = fs,
+        method = method,
+        nt = nt,
+        fsmo = fsmo,
+        wlen = wlen,
+        woverlap = woverlap,
+        w = w,
+    )
+    p = zeros(length(cfg.f), length(cfg.t))
+    _spec_power!(p, s, cfg; fs = fs, db = db)
+    return (; p, f = cfg.f, t = cfg.t)
 end
 
 """
@@ -254,46 +460,24 @@ function _spectrogram(
     f::Vector{Float64},
     t::Vector{Float64},
 }
-    # tapers of each frequency are calculated once for all channels
-    mtk =
-        method === :mt && !isnothing(fsmo) ?
-        _mt_kernels(; fs = fs, wlen = wlen, fsmo = fsmo) : nothing
-
-    # dry run to determine output frequency vector length
-    spec_data = NeuroAnalyzer._spectrogram(
-        @view(s[1, :]);
+    # windows (tapers) and the FFT plan are calculated once for all channels
+    cfg = _spec_config(
+        size(s, 2);
         fs = fs,
-        db = db,
         method = method,
         nt = nt,
         fsmo = fsmo,
-        mtk = mtk,
         wlen = wlen,
         woverlap = woverlap,
         w = w,
     )
-    f = spec_data.f
-    t = spec_data.t
-
-    # number of channels
-    ch_n = size(s, 1)
+    f, t = cfg.f, cfg.t
 
     # pre-allocate output
-    p = zeros(length(f), length(t), ch_n)
+    p = zeros(length(f), length(t), size(s, 1))
 
-    @inbounds Threads.@threads for ch_idx = 1:ch_n
-        p[:, :, ch_idx] = NeuroAnalyzer._spectrogram(
-            @view(s[ch_idx, :]),
-            fs = fs,
-            db = db,
-            method = method,
-            nt = nt,
-            fsmo = fsmo,
-            mtk = mtk,
-            wlen = wlen,
-            woverlap = woverlap,
-            w = w,
-        ).p
+    @inbounds Threads.@threads for ch_idx in axes(s, 1)
+        _spec_power!(@view(p[:, :, ch_idx]), @view(s[ch_idx, :]), cfg; fs = fs, db = db)
     end
 
     return (; p, f, t)
@@ -372,84 +556,41 @@ function spectrogram(
     # sampling rate
     fs = sr(obj)
 
-    # tapers of each frequency are calculated once for all channels and epochs
-    mtk =
-        method === :mt && !isnothing(fsmo) ?
-        _mt_kernels(; fs = fs, wlen = wlen, fsmo = fsmo) : nothing
-
-    # dry run to determine output dimensions
-    if method === :stft
-        spec_data = NeuroAnalyzer._spectrogram(
-            @view(obj.data[1, :, 1]);
+    # windows (tapers), the FFT plan and the wavelet filter bank are calculated once for all
+    # channels and epochs
+    cfg = nothing
+    bank = nothing
+    # frequencies and time points
+    if method in (:stft, :mt)
+        cfg = _spec_config(
+            epoch_len(obj);
             fs = fs,
-            db = db,
-            method = :stft,
-            wlen = wlen,
-            woverlap = woverlap,
-            w = w,
-        )
-        f = spec_data.f
-        t = spec_data.t
-        p_tmp = spec_data.p
-
-    elseif method === :mt
-        spec_data = NeuroAnalyzer._spectrogram(
-            @view(obj.data[1, :, 1]);
-            fs = fs,
-            db = db,
-            method = :mt,
+            method = method,
             nt = nt,
             fsmo = fsmo,
-            mtk = mtk,
             wlen = wlen,
             woverlap = woverlap,
             w = w,
         )
-        f = spec_data.f
-        t = spec_data.t
-        p_tmp = spec_data.p
+        f, t = cfg.f, cfg.t
 
     elseif method === :mw
-        spec_data = NeuroAnalyzer.mwspectrogram(
-            @view(obj.data[1, :, 1]);
-            pad = pad,
-            fs = fs,
-            db = db,
-            ncyc = ncyc,
-        )
-        f = spec_data.f
-        t = spec_data.t
-        p_tmp = spec_data.p
+        f = _mwspec_prep(@view(obj.data[1, :, 1]); pad = pad, fs = fs, ncyc = ncyc, w = false).f
+        t = collect(0:(epoch_len(obj) + max(pad, 0) - 1)) ./ fs
 
     elseif method === :gh
-        spec_data = NeuroAnalyzer.ghtspectrogram(
-            @view(obj.data[1, :, 1]);
-            fs = fs,
-            db = db,
-            gw = gw,
-        )
-        f = spec_data.f
-        t = spec_data.t
-        p_tmp = spec_data.p
+        _gauss_sd(gw)
+        f = linspace(0, fs / 2, _tlength((0, fs / 2)))
+        t = collect(0:(epoch_len(obj) - 1)) ./ fs
 
     elseif method === :cwt
-        spec_data = NeuroAnalyzer.cwtspectrogram(@view(obj.data[1, :, 1]); fs = fs, wt = wt)
-        f = spec_data.f
-        t = spec_data.t
-        # cwtspectrogram returns magnitudes (.m): power, optionally in dB
-        p_tmp = spec_data.m
+        bank = _cwt_bank(epoch_len(obj), wt; fs = fs)
+        f = bank.f
+        t = collect(0:(epoch_len(obj) - 1)) ./ fs
 
     elseif method === :hht
-        spec_data =
-            NeuroAnalyzer.hhtspectrogram(
-                @view(obj.data[1, :, 1]),
-                obj.epoch_time;
-                fs = fs,
-                db = db,
-            )
-        f = spec_data.f
-        t = spec_data.t
-        p_tmp = spec_data.p
+        f = _hht_freqs(fs)
+        t = Vector{Float64}(obj.epoch_time)
     end
 
     # pre-allocate outputs
@@ -464,57 +605,41 @@ function spectrogram(
         ch_local, ep_idx = idx[1], idx[2]
         ch_idx = ch[ch_local]   # resolve local index to actual channel number
 
-        if method === :stft
-            p[:, :, ch_local, ep_idx] = NeuroAnalyzer._spectrogram(
+        if method in (:stft, :mt)
+            _spec_power!(
+                @view(p[:, :, ch_local, ep_idx]),
                 @view(obj.data[ch_idx, :, ep_idx]),
+                cfg;
                 fs = fs,
                 db = db,
-                method = :stft,
-                wlen = wlen,
-                woverlap = woverlap,
-                w = w,
-            ).p
-
-        elseif method === :mt
-            p[:, :, ch_local, ep_idx] = NeuroAnalyzer._spectrogram(
-                @view(obj.data[ch_idx, :, ep_idx]),
-                fs = fs,
-                db = db,
-                method = :mt,
-                nt = nt,
-                fsmo = fsmo,
-                mtk = mtk,
-                wlen = wlen,
-                woverlap = woverlap,
-                w = w,
-            ).p
+            )
 
         elseif method === :mw
-            p[:, :, ch_local, ep_idx] = NeuroAnalyzer.mwspectrogram(
-                @view(obj.data[ch_idx, :, ep_idx]),
+            _mw_power!(
+                @view(p[:, :, ch_local, ep_idx]),
+                @view(obj.data[ch_idx, :, ep_idx]);
                 pad = pad,
                 fs = fs,
                 db = db,
                 ncyc = ncyc,
-            ).p
+            )
 
         elseif method === :gh
-            p[:, :, ch_local, ep_idx] = NeuroAnalyzer.ghtspectrogram(
-                @view(obj.data[ch_idx, :, ep_idx]),
+            _ght_power!(
+                @view(p[:, :, ch_local, ep_idx]),
+                @view(obj.data[ch_idx, :, ep_idx]);
                 fs = fs,
                 db = db,
                 gw = gw,
-            ).p
+            )
 
         elseif method === :cwt
 
-            # cwtspectrogram returns magnitudes (.m): power, optionally in dB
-            m = NeuroAnalyzer.cwtspectrogram(
-                @view(obj.data[ch_idx, :, ep_idx]),
-                fs = fs,
-                wt = wt,
-            ).m
-            p[:, :, ch_local, ep_idx] = db ? _pow2db_finite(abs2.(m)) : abs2.(m)
+            # magnitudes → power, optionally in dB
+            p_ep = @view(p[:, :, ch_local, ep_idx])
+            _cwt_magnitude!(p_ep, @view(obj.data[ch_idx, :, ep_idx]), wt, bank)
+            p_ep .= abs2.(p_ep)
+            db && _pow2db_finite!(p_ep)
 
         elseif method === :hht
 
@@ -576,42 +701,20 @@ function mwspectrogram(
     f::Vector{Float64},
     t::Vector{Float64},
 }
-    # validate
-    fs >= 1 || throw(ArgumentError("fs must be > 1."))
-
-    pad > 0 && (s = pad0(s, pad))
-
-    win = w ? hanning(length(s)) : ones(length(s))
-
-    if ncyc isa Int64
-        ncyc >= 1 || throw(ArgumentError("ncyc must be >= 1."))
-    else
-        ncyc[1] >= 1 || throw(ArgumentError("ncyc[1] must be >= 1."))
-        ncyc[2] >= 1 || throw(ArgumentError("ncyc[2] must be >= 1."))
-    end
-
-    flim = (0, fs / 2)
-    nfrq = _tlength(flim)
-    f = linspace(flim[1], flim[2], nfrq)
+    r = _mwspec_prep(s; pad = pad, fs = fs, ncyc = ncyc, w = w)
+    s, f = r.s, r.f
 
     cs = zeros(ComplexF64, length(f), length(s))
     p = zeros(length(f), length(s))
     ph = zeros(length(f), length(s))
 
-    if ncyc isa Int64
-        ncyc = repeat([ncyc], nfrq)
-    else
-        ncyc = round.(Int64, logspace(ncyc[1], ncyc[2], nfrq))
+    _morlet_conv(s; fs = fs, f = f, ncyc = r.ncyc, t = fill(1, length(f))) do idx, y
+        @views cs[idx, :] .= y
+        @views p[idx, :] .= abs2.(y)
+        @views ph[idx, :] .= DSP.angle.(y)
     end
 
-    @inbounds for frq_idx = 1:nfrq
-        kernel = generate_morlet(fs, f[frq_idx], 1, ncyc = ncyc[frq_idx], complex = true)
-        cs[frq_idx, :] = _fconv(s .* win, kernel = kernel, norm = true)
-        p[frq_idx, :] = abs2.(@view(cs[frq_idx, :]))
-        ph[frq_idx, :] = DSP.angle.(@view(cs[frq_idx, :]))
-    end
-
-    db && (p = _pow2db_finite(p))
+    db && _pow2db_finite!(p)
     t = collect(0:(size(p, 2) - 1)) ./ fs
     return (; cs, p, ph, f, t)
 end
@@ -683,6 +786,49 @@ function mwspectrogram(
 end
 
 """
+    _ght_power!(p, s; <keyword arguments>)
+
+Calculate powers of the analytic band-limited signals (see `_filter_g_analytic()`) for the frequencies 0:`fs / 2` Hz; the spectrum of the signal and the buffers are reused.
+
+# Arguments
+
+- `p::AbstractMatrix{Float64}`: output (frequencies, samples)
+- `s::AbstractVector`: signal vector
+- `fs::Int64`: sampling rate in Hz
+- `db::Bool`: normalize powers to dB
+- `gw::Real`: Gaussian width in Hz
+- `ph::Union{Nothing, AbstractMatrix{Float64}}=nothing`: output for the phases
+"""
+function _ght_power!(
+    p::AbstractMatrix{Float64},
+    s::AbstractVector;
+    fs::Int64,
+    db::Bool,
+    gw::Real,
+    ph::Union{Nothing, AbstractMatrix{Float64}} = nothing,
+)::Nothing
+    gs = _gauss_sd(gw)
+    f = linspace(0, fs / 2, size(p, 1))
+    n = length(s)
+    x = Vector{ComplexF64}(s)
+    s_fft = fft(x)
+    iplan = FFTW.plan_ifft(x)
+    z = similar(x)
+    g = zeros(n)
+    @inbounds for frq_idx in eachindex(f)
+        g .= exp.(-0.5 .* (((0:(n - 1)) .* (fs / n) .- f[frq_idx]) ./ gs) .^ 2)
+        g ./= maximum(g)
+        # one-sided spectrum, doubled
+        x .= 2 .* s_fft .* g
+        LinearAlgebra.mul!(z, iplan, x)
+        @views p[frq_idx, :] .= abs2.(z)
+        isnothing(ph) || (@views ph[frq_idx, :] .= DSP.angle.(z))
+    end
+    db && _pow2db_finite!(p)
+    return nothing
+end
+
+"""
     ghtspectrogram(s; <keyword arguments>)
 
 Calculate spectrogram using Gaussian filter and Hilbert transform.
@@ -719,25 +865,16 @@ function ghtspectrogram(
     # validate
     fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
 
-    flim = (0, fs / 2)
-    nfrq = _tlength(flim)
-    f = linspace(flim[1], flim[2], nfrq)
-
-    win = w ? hanning(length(s)) : ones(length(s))
-    sw = s .* win
+    f = linspace(0, fs / 2, _tlength((0, fs / 2)))
+    t = collect(0:(length(s) - 1)) ./ fs
 
     # pre-allocate outputs
     p = zeros(length(f), length(s))
     ph = zeros(length(f), length(s))
 
-    @inbounds for frq_idx in eachindex(f)
-        # analytic band-limited signal: instantaneous power and phase
-        z = _filter_g_analytic(sw; fs = fs, f = f[frq_idx], gw = gw)
-        p[frq_idx, :] = abs2.(z)
-        ph[frq_idx, :] = DSP.angle.(z)
-    end
-    db && (p = _pow2db_finite(p))
-    t = collect(0:(size(p, 2) - 1)) ./ fs
+    s_w = w ? s .* hanning(length(s)) : s
+    _ght_power!(p, s_w; fs = fs, db = db, gw = gw, ph = ph)
+
     return (; p, ph, f, t)
 end
 
@@ -775,35 +912,32 @@ function ghtspectrogram(
     f::Vector{Float64},
     t::Vector{Float64},
 }
-    # dry run to determine output dimensions
-    ght_data = ghtspectrogram(
-        @view(s[1, :]);
-        fs = fs,
-        db = db,
-        gw = gw,
-        w = w,
-    )
-    f_tmp = ght_data.f
-    t_tmp = ght_data.t
+    # validate
+    fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
+    _gauss_sd(gw)
+
+    f = linspace(0, fs / 2, _tlength((0, fs / 2)))
+    t = collect(0:(size(s, 2) - 1)) ./ fs
 
     # pre-allocate outputs
-    p = zeros(length(f_tmp), length(t_tmp), size(s, 1))
-    ph = zeros(length(f_tmp), length(t_tmp), size(s, 1))
+    p = zeros(length(f), length(t), size(s, 1))
+    ph = zeros(length(f), length(t), size(s, 1))
 
     # calculate over channels
+    win = w ? hanning(size(s, 2)) : nothing
     @inbounds Threads.@threads for ch_idx in axes(s, 1)
-        local ght_data = ghtspectrogram(
-            @view(s[ch_idx, :]),
+        s_ch = @view(s[ch_idx, :])
+        _ght_power!(
+            @view(p[:, :, ch_idx]),
+            w ? s_ch .* win : s_ch;
             fs = fs,
             db = db,
             gw = gw,
-            w = w,
+            ph = @view(ph[:, :, ch_idx]),
         )
-        p[:, :, ch_idx] = ght_data.p
-        ph[:, :, ch_idx] = ght_data.ph
     end
 
-    return (; p, ph, f = f_tmp, t = t_tmp)
+    return (; p, ph, f, t)
 end
 
 """
@@ -836,30 +970,11 @@ function cwtspectrogram(
     t::Vector{Float64},
     coi::Vector{Float64},
 } where {T <: CWT}
-    # validate
-    fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
-
     # wavelet filter bank, used for the transform, the frequencies and the COI
-    _log_off()
-    daughters = try
-        first(computeWavelets(length(s), wt))
-    finally
-        _log_on()
-    end
-    m = abs.(ContinuousWavelets.cwt(s, wt, daughters)')
-
-    # frequencies; the lowest scale returns a non-physical frequency: DC (0 Hz)
-    f = round.(getMeanFreq(daughters, fs); digits = 2)
-    f[1] = 0.0
-
-    # cone of influence
-    coi = _cwtcoi(daughters; fs = fs, n = length(s))
-
-    # sort frequencies in ascending order
-    f_idx = sortperm(f)
-    f = f[f_idx]
-    m = m[f_idx, :]
-    coi = coi[f_idx]
+    bank = _cwt_bank(length(s), wt; fs = fs)
+    f, coi = bank.f, bank.coi
+    m = zeros(length(f), length(s))
+    _cwt_magnitude!(m, s, wt, bank)
 
     t = collect(0:(size(m, 2) - 1)) ./ fs
     return (; m, f, t, coi)
@@ -895,20 +1010,22 @@ function cwtspectrogram(
     t::Vector{Float64},
     coi::Vector{Float64},
 } where {T <: CWT}
-    # dry run to determine output dimensions
-    cwt_data = cwtspectrogram(@view(s[1, :]); fs = fs, wt = wt)
-    f = cwt_data.f
-    t = cwt_data.t
-    coi = cwt_data.coi
+    # the wavelet filter bank is calculated once for all channels
+    bank = _cwt_bank(size(s, 2), wt; fs = fs)
+    f, coi = bank.f, bank.coi
+    t = collect(0:(size(s, 2) - 1)) ./ fs
 
     # pre-allocate output
     m = zeros(length(f), length(t), size(s, 1))
     @inbounds Threads.@threads for ch_idx in axes(s, 1)
-        m[:, :, ch_idx] = cwtspectrogram(@view(s[ch_idx, :]), fs = fs, wt = wt).m
+        _cwt_magnitude!(@view(m[:, :, ch_idx]), @view(s[ch_idx, :]), wt, bank)
     end
 
     return (; m, f, t, coi)
 end
+
+# frequencies (Hz) of the Hilbert-Huang spectrogram
+_hht_freqs(fs::Int64)::Vector{Float64} = collect(0:0.5:(fs / 2))
 
 """
     hhtspectrogram(s, t; <keyword arguments>)
@@ -948,7 +1065,7 @@ function hhtspectrogram(
     # perform EMD; the last IMF is the residual
     imfs = _emd(s, tps)
     size(imfs, 1) >= 2 || throw(ArgumentError("EMD returned no IMFs."))
-    return hhtspectrogram(imfs[1:(end - 1), :], tps; fs = fs, db = db)
+    return hhtspectrogram(@view(imfs[1:(end - 1), :]), tps; fs = fs, db = db)
 end
 
 """
@@ -987,16 +1104,19 @@ function hhtspectrogram(
         throw(ArgumentError("Number of IMF samples must equal the number of time points."))
     t = Vector{Float64}(tps)
     # frequency grid (Hz)
-    f = collect(0:0.5:(fs / 2))
+    f = _hht_freqs(fs)
     p = zeros(length(f), length(t))
     @inbounds for idx in axes(imf, 1)
-        # instantaneous frequency (Hz) and power of the IMF
-        fi = _frqinst(imf[idx, :]) .* fs
-        pw = htransform(imf[idx, :]).p
+        # instantaneous frequency (Hz) of the IMF, see _frqinst(), and its power
+        c = _hilbert(@view(imf[idx, :]))
+        fi = _derivative(DSP.unwrap(DSP.angle.(c)))
         for idx_t in eachindex(t)
+            fi_t = fi[idx_t] / (2 * π) * fs
             # instantaneous frequencies outside 0..fs/2 are not meaningful
-            0 <= fi[idx_t] <= fs / 2 || continue
-            p[argmin(abs.(f .- fi[idx_t])), idx_t] += pw[idx_t]
+            0 <= fi_t <= fs / 2 || continue
+            # the nearest frequency (the lower one of two equally distant)
+            f_idx = min(ceil(Int64, 2 * fi_t - 0.5) + 1, length(f))
+            p[f_idx, idx_t] += abs2(c[idx_t])
         end
     end
     db && (p = _pow2db_finite(p))

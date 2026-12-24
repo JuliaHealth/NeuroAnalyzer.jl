@@ -679,9 +679,20 @@ function plot_spectrogram(
 
     # draw markers if available — only supported for single-channel plots
     if ch_n == 1 && markers && _has_markers(obj)
+        # epoched object: markers of the epoch, in the epoch time
+        mrk_ep = nepochs(obj) > 1 ? _markers_epochs(obj) : Int64[]
+        t0 = nepochs(obj) > 1 ? _epochs_tps(obj)[1, ep] - t[1] : 0.0
+        # labels start just above the lowest frequency shown (0 Hz is not shown on a log axis)
+        ypos = if frq === :log
+            f_lo = flim[1] > 0 ? flim[1] : sf[findfirst(>(0), sf)]
+            f_lo * (flim[2] / f_lo)^0.02
+        else
+            flim[1] + 0.02 * (flim[2] - flim[1])
+        end
         for idx in eachindex(obj.markers[!, :start])
-            mpos = obj.markers[idx, :start]
-            if _in(mpos, (obj.time_pts[1], obj.time_pts[end]))
+            isempty(mrk_ep) || mrk_ep[idx] == ep || continue
+            mpos = obj.markers[idx, :start] - t0
+            if _in(mpos, (t[1], t[end]))
                 GLMakie.vlines!(
                     fig[1, 1], mpos;
                     linestyle = :dash,
@@ -690,7 +701,7 @@ function plot_spectrogram(
                 )
                 GLMakie.textlabel!(
                     fig[1, 1],
-                    (mpos + 0.07, 0.97 * minimum(obj.data[ch, :, :]));
+                    (mpos, ypos);
                     text = "$(obj.markers[idx, :type]) / $(obj.markers[idx, :value])",
                     text_align = (:left, :center),
                     fontsize = 8,

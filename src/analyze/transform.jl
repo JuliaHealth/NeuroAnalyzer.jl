@@ -3,6 +3,58 @@ export htransform
 export transform
 export hanalytic
 
+# FFT plans of _hilbert() by signal length
+const _HILBERT_PLANS = Dict{Int64, Any}()
+const _HILBERT_LOCK = ReentrantLock()
+
+function _hilbert_plans(n::Int64)
+    # estimated plans do not depend on the data; unaligned: valid for any array
+    flags = FFTW.ESTIMATE | FFTW.UNALIGNED
+    plans() = (
+        FFTW.plan_rfft(zeros(n); flags = flags),
+        FFTW.plan_ifft!(zeros(ComplexF64, n); flags = flags),
+    )
+    # plans of long signals are large and cheap relative to the transform; plans must not be
+    # stored in a precompiled package
+    (n > 2^16 || ccall(:jl_generating_output, Cint, ()) == 1) && return plans()
+    return lock(_HILBERT_LOCK) do
+        haskey(_HILBERT_PLANS, n) || length(_HILBERT_PLANS) < 16 || empty!(_HILBERT_PLANS)
+        return get!(plans, _HILBERT_PLANS, n)
+    end
+end
+
+function _hilbert_apply(x::Vector{Float64}, plan, iplan)::Vector{ComplexF64}
+    n = length(x)
+    c = zeros(ComplexF64, n)
+    LinearAlgebra.mul!(@view(c[1:(n ÷ 2 + 1)]), plan, x)
+    # positive frequencies are doubled, negative are zero
+    @inbounds for idx = 2:((n + 1) ÷ 2)
+        c[idx] *= 2
+    end
+    return iplan * c
+end
+
+"""
+    _hilbert(s)
+
+Calculate the analytic signal (`s + i·H(s)`) of a 1-D signal vector: the same as `DSP.hilbert()`, but the FFT plans are reused for signals of the same length. FFTW creates only one plan at a time, so planning in each call would block multithreaded calculations.
+"""
+function _hilbert(s::AbstractVector)::Vector{ComplexF64}
+    isempty(s) && throw(ArgumentError("s must not be empty."))
+    # function barrier: the plans are not type-stable
+    return _hilbert_apply(Vector{Float64}(s), _hilbert_plans(length(s))...)
+end
+
+# analytic signals of the channels `ch` of a (channels, samples, epochs) array, shape
+# (samples, channels, epochs); for functions that compare each channel with all others
+function _hilbert_channels(s::AbstractArray, ch::AbstractVector{<:Integer})::Array{ComplexF64, 3}
+    c = Array{ComplexF64, 3}(undef, size(s, 2), length(ch), size(s, 3))
+    @inbounds Threads.@threads for idx in CartesianIndices((length(ch), size(s, 3)))
+        c[:, idx[1], idx[2]] = _hilbert(@view(s[ch[idx[1]], :, idx[2]]))
+    end
+    return c
+end
+
 """
     ftransform(s; <keyword arguments>)
 
@@ -167,7 +219,7 @@ function htransform(
     ph::Vector{Float64},
 }
     # compute the analytic signal via the Hilbert transform
-    c = DSP.hilbert(s)
+    c = _hilbert(s)
 
     # instantaneous amplitude (envelope)
     a = abs.(c)
@@ -353,7 +405,7 @@ Calculate complex analytic signal (`s + i·H(s)`) using Hilbert transformation f
 - `Vector{ComplexF64}`: complex analytic signal
 """
 function _hanalytic(s::AbstractVector)::Vector{ComplexF64}
-    ha = DSP.hilbert(s)
+    ha = _hilbert(s)
 
     return ha
 end
@@ -388,7 +440,7 @@ function _hanalytic(s::AbstractArray)::Array{ComplexF64, 3}
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
-        ha[ch_idx, :, ep_idx] = DSP.hilbert(@view(s[ch_idx, :, ep_idx]))
+        ha[ch_idx, :, ep_idx] = _hilbert(@view(s[ch_idx, :, ep_idx]))
     end
 
     return ha

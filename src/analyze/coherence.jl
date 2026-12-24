@@ -74,6 +74,8 @@ function _coherence(
         method = method,
         flim = flim,
         nt = nt,
+        # tapers are calculated once for the three spectra
+        mtc = method === :mt ? _cpsd_mt_config(length(s1); fs = fs, nt = nt) : nothing,
     )
 
     # compute the three cross-power spectra needed for coherence
@@ -170,6 +172,9 @@ function _coherence(
         method = method,
         flim = flim,
         nt = nt,
+        # tapers are calculated once for all channels, epochs and the three spectra
+        mtc = method === :mt && nt >= 1 && fs >= 1 ?
+              _cpsd_mt_config(size(s1, 2); fs = fs, nt = nt) : nothing,
     )
 
     # dry run to pre-compute the frequency vector
@@ -248,6 +253,10 @@ Named tuple:
 - `imcoh::Array{Float64, 2}`: imaginary part of coherence, shape `(channels, frequencies)`
 - `msc::Array{Float64, 2}`: magnitude-squared coherence, shape `(channels, frequencies)`
 - `f::Vector{Float64}`: frequencies
+
+# Notes
+
+The cross-power spectrum is `S1 · conj(S2)`: the imaginary part of coherence is positive if the signal of `obj2` lags the signal of `obj1` (by less than half a cycle).
 """
 function coherence(
     obj1::NeuroAnalyzer.NEURO,

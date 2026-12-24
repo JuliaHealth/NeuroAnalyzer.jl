@@ -5,6 +5,7 @@ using ContinuousWavelets
 using DSP
 using NeuroAnalyzer.Statistics: mean, median, cor, std
 using NeuroAnalyzer.LinearAlgebra: dot, norm
+using NeuroAnalyzer.Random: Xoshiro
 
 @info "Initializing"
 eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
@@ -1268,7 +1269,24 @@ sn, f = NeuroAnalyzer.snr(e10; ch = "all", type = :mean)
 @test size(sn) == (24, 1281)
 @test length(f) == 1281
 
+@info "Test: _morlet_conv()"
+let s = e10.data[1, 1:1000, 1], f = [0.0, 5.0, 10.0, 20.0], ncyc = [3, 4, 5, 6], t = [1.0, 2.0, 2.0, 1.0]
+    NeuroAnalyzer._morlet_conv(s; fs = 256, f = f, ncyc = ncyc, t = t) do idx, y
+        kernel = generate_morlet(256, f[idx], t[idx]; ncyc = ncyc[idx], complex = true)
+        @test y ≈ NeuroAnalyzer._fconv(s; kernel = kernel)
+    end
+end
+
 @info "Test: spectrogram()"
+# the same results for objects and vectors (reused wavelets), exact dB floor for zero power
+let s = @view(e10.data[2, :, 2])
+    @test spectrogram(e10; ch = labels(e10)[2], method = :mw).p[:, :, 1, 2] ≈
+          mwspectrogram(s; fs = sr(e10)).p
+    @test spectrogram(e10; ch = labels(e10)[2], method = :cwt, db = false).p[:, :, 1, 2] ≈
+          cwtspectrogram(s; fs = sr(e10)).m .^ 2
+end
+@test NeuroAnalyzer._pow2db_finite([0.0, 1.0, 100.0]) == [0.0, 0.0, 20.0]
+@test NeuroAnalyzer._pow2db_finite([0.0, 0.0]) == [-Inf, -Inf]
 sp, sf, st = NeuroAnalyzer.spectrogram(e10; ch = "Fp1", method = :stft)
 @test size(sp) == (129, 89, 1, 10)
 @test length(sf) == 129
@@ -2527,6 +2545,17 @@ r2 = NeuroAnalyzer._cpsd(ya, xa; fs = fs, method = :stft, wlen = 256, wstep = 64
 r1 = NeuroAnalyzer._cpsd(xa, ya; fs = fs, method = :stft, wlen = 256, wstep = 64)
 @test r2.pxy ≈ conj.(r1.pxy)
 @test_throws ArgumentError NeuroAnalyzer._cpsd(xa, ya; fs = fs, method = :x)
+# the sign of the phase is the same for all methods: positive if s2 lags s1
+let t = (0:2559) ./ 256, N = NeuroAnalyzer
+    s1, s2 = sin.(2π * 10 .* t), sin.(2π * 10 .* t .- π / 4)
+    for method in (:mt, :stft, :fft)
+        r = N._cpsd(s1, s2; fs = 256, method = method)
+        @test isapprox(angle(r.pxy[argmin(abs.(r.f .- 10))]), π / 4; atol = 0.02)
+        r = N._coherence(s1, s2; fs = 256, method = method)
+        @test isapprox(r.imcoh[argmin(abs.(r.f .- 10))], sin(π / 4); atol = 0.02)
+    end
+    @test isapprox(N._ispc(s1, s2).ispca, π / 4; atol = 0.02)
+end
 
 @info "Test: FOOOF internals"
 fq = collect(1.0:0.5:40.0)
@@ -2957,6 +2986,98 @@ let
     @test all(isfinite, g.ress)
 
     @test_throws "constant" NeuroAnalyzer._ged(x, zeros(8, 2000))
+end
+
+@info "Test: spectral methods with shared windows and FFT plans"
+let N = NeuroAnalyzer, fs = 100
+    near(a, b) = size(a) == size(b) && isapprox(a, b; rtol = 1.0e-10)
+    s = cumsum(randn(Xoshiro(1), 3, 1001, 2); dims = 2)
+    s .-= mean(s; dims = 2)
+    for n in (1000, 1001)
+        x, y = s[1, 1:n, 1], s[2, 1:n, 1]
+
+        # analytic signal; the plans are used again in the second call
+        @test near(N._hilbert(x), DSP.hilbert(x))
+        @test near(N._hilbert(@view(s[2, 1:n, 1])), DSP.hilbert(y))
+        @test near(N._hilbert(round.(Int64, x)), DSP.hilbert(round.(x)))
+
+        # PSD: the same as in DSP
+        kw = (; fs = fs, demean = false)
+        wh = (; fs = fs, window = DSP.hanning)
+        p_w = DSP.power(DSP.welch_pgram(x, 101, 50; wh...))
+        @test near(N._psd(x; kw..., method = :welch, wlen = 101, woverlap = 50).p, p_w)
+        @test near(N._psd(x; kw..., method = :stft, wlen = 101, woverlap = 50).p, p_w)
+        @test near(
+            N._psd(x; kw..., method = :fft).p,
+            DSP.power(DSP.periodogram(x; wh..., nfft = DSP.nextfastfft(n))),
+        )
+        # PSD from the filtered spectrum: the mean power of the filtered signal
+        r = ghpsd(x; fs = fs, w = false, demean = false)
+        @test r.p ≈ [mean(abs2, N._filter_g(x; fs = fs, f = f, gw = 5)) for f in r.f]
+
+        # spectrograms: the same as in DSP
+        r = N._spectrogram(x; fs = fs, wlen = 101, woverlap = 50, db = false)
+        d = DSP.spectrogram(x, 101, 50; wh...)
+        @test near(r.p, DSP.power(d)) && r.t ≈ collect(DSP.time(d)) && r.f ≈ collect(DSP.freq(d))
+        r = N._spectrogram(x; fs = fs, method = :mt, nt = 3, wlen = 101, woverlap = 50, db = false)
+        d = DSP.mt_spectrogram(x, 101, 50; fs = fs, nw = 2, ntapers = 3)
+        @test near(r.p, DSP.power(d)) && r.t ≈ collect(DSP.time(d)) && r.f ≈ collect(DSP.freq(d))
+        # the same smoothing at all frequencies: W = 2 Hz, NW = 2.02, 3 tapers
+        r = N._spectrogram(x; fs = fs, method = :mt, fsmo = 2, wlen = 101, woverlap = 50, db = false)
+        d = DSP.mt_spectrogram(x, 101, 50; fs = fs, nw = 2.02, ntapers = 3)
+        @test near(r.p, DSP.power(d))
+        r = N.ghtspectrogram(x; fs = fs, db = false)
+        z = N._filter_g_analytic(x; fs = fs, f = r.f[11], gw = 10)
+        @test r.p[11, :] ≈ abs2.(z) && cis.(r.ph[11, :]) ≈ cis.(angle.(z))
+
+        # cross-spectrum, also the DC and Nyquist bins
+        for dm in (false, true)
+            c = DSP.mt_cross_power_spectra(
+                [x y]'; fs = fs, demean = dm, nfft = DSP.nextfastfft(n), nw = 4, ntapers = 7,
+            )
+            @test near(N._cpsd(x, y; fs = fs, demean = dm).pxy, DSP.power(c)[1, 2, :])
+            @test near(N._cpsd(x, x; fs = fs, demean = dm).pxy, DSP.power(c)[1, 1, :])
+        end
+    end
+
+    # all channels and epochs at once: the same as one by one
+    for method in (:welch, :stft, :fft, :mt, :gh)
+        p = N._psd(s; fs = fs, method = method).p
+        @test all(
+            p[ch, :, ep] ≈ N._psd(s[ch, :, ep]; fs = fs, method = method).p for ch = 1:3, ep = 1:2
+        )
+    end
+    @test_throws ArgumentError N._psd(s; fs = fs, wlen = 2000)
+    @test_throws ArgumentError ghpsd(s[1, :, 1]; fs = fs, gw = 0)
+    @test_throws ArgumentError spectrogram(e10; ch = "eeg", wlen = 10^6)
+    @test_throws ArgumentError spectrogram(e10; ch = "eeg", method = :gh, gw = 0)
+end
+e10_2 = keep_epoch(e10; ep = 1:2)
+let N = NeuroAnalyzer, o = e10_2, ch = ["Fp1", "Cz", "O2"], i = get_channel(e10_2; ch = ch)
+    x(c, ep) = o.data[i[c], :, ep]
+    # object method: the same as the method of the signals
+    for (kw, f) in (
+        (; method = :stft) => x -> N._spectrogram(x; fs = 256),
+        (; method = :mt) => x -> N._spectrogram(x; fs = 256, method = :mt),
+        (; method = :mt, fsmo = (1, 10)) =>
+            x -> N._spectrogram(x; fs = 256, method = :mt, fsmo = (1, 10)),
+        (; method = :gh) => x -> N.ghtspectrogram(x; fs = 256),
+        (; method = :hht) => x -> N.hhtspectrogram(x, o.epoch_time; fs = 256),
+    )
+        r = spectrogram(o; ch = ch, kw...)
+        q = f(x(2, 2))
+        @test r.p[:, :, 2, 2] ≈ q.p && r.f ≈ q.f && r.t ≈ q.t .+ (kw.method === :hht ? 0 : o.epoch_time[1])
+    end
+    # connectivity: channel pairs of one object vs pairs of signals
+    @test wpli(o; ch = ch)[3, 1, 2] ≈ N._wpli(x(3, 2), x(1, 2)).pv
+    @test wpli(o; ch = ch, debiased = true)[2, 1, 1] ≈ N._wpli(x(2, 1), x(1, 1); debiased = true).pv
+    @test ispc(o; ch = ch).ispcv[3, 1, 2] ≈ N._ispc(x(3, 2), x(1, 2)).ispcv
+    @test ispc(o; ch = ch).ispca[3, 1, 2] ≈ N._ispc(x(3, 2), x(1, 2)).ispca
+    for orth in (false, true)
+        @test aecor(o; ch = ch, orthogonalize = orth)[3, 1, 2] ≈
+              N._aecor(x(3, 2), x(1, 2); orthogonalize = orth)
+    end
+    @test escor(o; ch = ch)[3, 1, 2] ≈ N._escor(x(3, 2), x(1, 2))
 end
 
 true

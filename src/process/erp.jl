@@ -27,12 +27,13 @@ function average_epochs(
     condition::Union{Nothing, String, Vector{String}, Regex} = nothing,
     rejected::Bool = false,
 )::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    # the data are replaced, not modified: they do not have to be copied
+    obj_new = _copy_shared(obj)
     average_epochs!(
         obj_new; bl = bl, blfirst = blfirst, condition = condition, rejected = rejected,
     )
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """
@@ -95,7 +96,7 @@ function average_epochs!(
 
     # subtract baseline from each epoch before averaging (pre-average correction)
     if blfirst && !isnothing(bl_samples)
-        obj.data[:, :, :] = _remove_dc(obj.data[:, :, :], bl_samples)
+        obj.data = _remove_dc(obj.data, bl_samples)
     end
 
     # epoch metadata: the average epoch has the condition and source of the averaged
@@ -114,11 +115,11 @@ function average_epochs!(
     )
 
     # prepend the trial average as epoch 1; original epochs follow
-    obj.data = cat(
-        mean(
-            obj.data; dims = 3,
-        ), obj.data; dims = 3,
-    )
+    # (a new array, `obj.data` is not modified: average_epochs() shares it with its input)
+    data = Array{Float64, 3}(undef, nchannels(obj), epoch_len(obj), nepochs(obj) + 1)
+    data[:, :, 1] = mean(obj.data; dims = 3)
+    copyto!(data, length(@view(data[:, :, 1])) + 1, obj.data, 1, length(obj.data))
+    obj.data = data
 
     # EEG → ERP, MEG → ERF; NIRS stays NIRS (epoch 1 is the averaged hemodynamic response)
     dt == "eeg" && (obj.header.recording[:data_type] = "erp")

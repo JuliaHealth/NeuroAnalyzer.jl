@@ -1,6 +1,12 @@
 export filter_g
 export filter_g!
 
+# SD (Hz) of the Gaussian of the width `gw`
+function _gauss_sd(gw::Real)::Float64
+    gw > 0 || throw(ArgumentError("gw must be > 0."))
+    return (gw * (2π - 1)) / (4π)
+end
+
 """
     _filter_g_analytic(s; <keyword arguments>)
 
@@ -37,7 +43,7 @@ function _filter_g_analytic(
     gf = collect(0:(n - 1)) .* (fs / n)
 
     # Gaussian standard deviation derived from the width parameter
-    gs = (gw * (2π - 1)) / (4π)
+    gs = _gauss_sd(gw)
 
     # Build the Gaussian kernel centered at f, then normalize to unit peak gain
     gf .-= f

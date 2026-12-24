@@ -245,10 +245,10 @@ fwd_mag.channel_type .= "mag"
 fwd_mag.header[:units] = fill("T/Am", 271)
 @test inverse_operator(fwd_ctf, nc_ctf).source_cov ≈ inverse_operator(fwd_mag, nc_ctf).source_cov
 # noise covariance in the units of the channels: saved in SI units and read back
-export_cov(joinpath(tempdir(), "na-ctf-cov.fif"), nc_ctf; overwrite = true)
-nc_ctf2 = import_cov(joinpath(tempdir(), "na-ctf-cov.fif"); info = ctf_info)
+f_ctf_cov = joinpath(mktempdir(), "na-ctf-cov.fif")
+export_cov(f_ctf_cov, nc_ctf)
+nc_ctf2 = import_cov(f_ctf_cov; info = ctf_info)
 @test all(==("fT"), nc_ctf2.units) && nc_ctf2.cov ≈ nc_ctf.cov
-rm(joinpath(tempdir(), "na-ctf-cov.fif"))
 
 @info "Test: dipole_fit() (BEM)"
 # simulated dipole (MRI frame, not on the grid) in the 3-layer BEM of the sample subject

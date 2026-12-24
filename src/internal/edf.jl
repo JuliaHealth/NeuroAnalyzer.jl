@@ -66,7 +66,8 @@ function _integer_rate(
     nearest::Vector{Int64} = Int64[],
 )::Tuple{Array{Float64, 3}, Int64}
     fs > 0 || throw(ArgumentError("Sampling rate must be > 0."))
-    _is_int_rate(fs) && return Float64.(data), round(Int64, fs)
+    # (`data` are not copied)
+    _is_int_rate(fs) && return convert(Array{Float64, 3}, data), round(Int64, fs)
 
     n = size(data, 2)
     ks = 2:kmax

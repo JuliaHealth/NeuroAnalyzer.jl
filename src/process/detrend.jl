@@ -67,11 +67,17 @@ function _detrend(
         return s .- A * (Rinv * (A' * s))
 
     elseif type === :linear
-        # least-squares linear fit using the backslash operator
-        A = hcat(t, ones(length(s)))
-        coef = A \ s
-        trend = A * coef
-        return s .- trend
+        # least-squares line through the mean of the signal at the mean time
+        t_m = mean(t)
+        s_m = mean(s)
+        st = 0.0
+        tt = 0.0
+        @inbounds for i in eachindex(t)
+            st += (t[i] - t_m) * (s[i] - s_m)
+            tt += (t[i] - t_m)^2
+        end
+        slope = tt > 0 ? st / tt : 0.0
+        return s .- (s_m .+ slope .* (t .- t_m))
     end
 end
 
