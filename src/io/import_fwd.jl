@@ -133,12 +133,5 @@ function _fwd_channel_type(ch, label::String)::String
     end
     _find_fiff_chtype(ch.kind) == "eeg" && return "eeg"
     _find_fiff_chtype(ch.kind) == "meg" || return _find_fiff_chtype(ch.kind)
-    ct = _find_fiff_coiltype(ch.coil_type)
-    grads = (
-        "nm_122", "vv_planar_w", "vv_planar_t1", "vv_planar_t2", "vv_planar_t3",
-        "vv_planar_t4", "axial_grad_5cm", "ctf_grad", "magnes_grad", "kit_grad",
-        "baby_grad", "artemis123_grad", "kriss_grad", "compumedics_adult_grad",
-        "compumedics_pediatric_grad",
-    )
-    return ct in grads ? "grad" : "mag"
+    return _meg_coil_class(_find_fiff_coiltype(ch.coil_type)) in ("pgrad", "agrad") ? "grad" : "mag"
 end

@@ -134,6 +134,17 @@ a4 = import_alice4(joinpath(tmp, "alice4.edf"))
     joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"),
 )
 @test_throws ArgumentError import_alice4(joinpath(tmp, "no_such_file.edf"))
+# native recordings: folders without signal files
+@test_throws ArgumentError import_alice4(tmp)
+@test isempty(NeuroAnalyzer._alice4_files(tmp))
+# samples of 10 bits (4 in 5 bytes), 8 and 4 bits
+a4_x = zeros(4)
+NeuroAnalyzer._alice4_samples!(a4_x, UInt8[0x00, 0x40, 0x20, 0x0f, 0xff], 10)
+@test a4_x == [1, 2, 3, 1023]
+NeuroAnalyzer._alice4_samples!(a4_x, UInt8[0, 1, 128, 255], 8)
+@test a4_x == [0, 1, 128, 255]
+NeuroAnalyzer._alice4_samples!(a4_x, UInt8[0x00, 0x1f, 0x80, 0xf0], 4)
+@test a4_x == [0, 1, 8, 15]
 
 @info "Test: import_amica()"
 # synthetic AMICA output folders: 4 channels, 2 models; 3 components of 4 channels (PCA)
@@ -1716,6 +1727,252 @@ ant_bytes = [parse(UInt8, rpad(ant_bits, 48, '0')[(8 * k + 1):(8 * k + 8)]; base
 ant_x = zeros(Int64, 4)
 @test NeuroAnalyzer._ant_block!(ant_x, zeros(Int64, 4), [ant_bytes; zeros(UInt8, 5)], 0) == 48
 @test ant_x == [1, 2, 302, 303]
+
+@info "Test: import_nk()"
+# Nihon Kohden EEG-1100C recordings (MNE test data); reference values: EDF exports
+nk_dir = joinpath(testfiles_path, "eeg", "nk")
+f_nk = joinpath(nk_dir, "eeg-test-nk.EEG")
+@test detect_format(f_nk) === :nk
+obj = import_nk(f_nk; encoding = "GBK")
+@test obj.header.recording[:file_type] == "NK"
+@test (sr(obj), nchannels(obj), signal_len(obj), nepochs(obj)) == (500, 32, 1000, 1)
+@test labels(obj)[[1, 21, 23, 30, 32]] == ["Fp1", "M1", "X1", "\$M1", "Events"]
+@test obj.header.recording[:channel_type][[1, 20, 21, 23, 30, 32]] ==
+      ["eeg", "other", "ref", "other", "other", "mrk"]
+@test obj.data[1, 1:3, 1] ≈ [-56.05485637, -52.53923156, -51.56266911] rtol = 1e-6
+@test obj.data[19, (end - 2):end, 1] ≈ [-16.69938973, -14.16032737, -9.47282762] rtol = 1e-6
+# mark channels: mV
+@test obj.header.recording[:unit][[1, 30]] == ["μV", "mV"]
+@test obj.data[30, 1, 1] ≈ -12002.9
+@test obj.header.recording[:reference] == "common (C3, C4)"
+@test obj.header.recording[:recording_date] == "2022-01-01"
+@test obj.header.recording[:recording_time] == "04:54:51"
+@test obj.header.subject[:id] == "2022010100"
+@test occursin("JE-921A", obj.header.notes)
+# events: texts in two parts (Chinese, GBK), microseconds, comments of the .cmt file
+@test obj.markers.value ==
+      ["REC START 16单导 EEG", "600ms", "R peak 1", "1.2s", "R peak 2", "REC END"]
+@test obj.markers.start ≈ [0, 0.612, 0.751, 1.211, 1.783, 1.997]
+@test all(==("annotation"), obj.markers.type)
+# another file of the recording; unknown encoding of the texts
+@test import_recording(joinpath(nk_dir, "eeg-test-nk.LOG")).data == obj.data
+@test import_nk(joinpath(nk_dir, "eeg-test-nk.21E")).markers.value[2:end] == obj.markers.value[2:end]
+@test all(in(["eeg", "other", "mrk"]), import_nk(f_nk; detect_type = false).header.recording[:channel_type])
+@test_throws ArgumentError import_nk(f_nk; encoding = "x")
+@test_throws ArgumentError import_nk(f_nk; block = 2)
+@test_throws ArgumentError import_nk(f_nk; line_frequency = 0)
+@test_throws ArgumentError import_nk(joinpath(testfiles_path, "eeg", "eeg-test-bv.eeg"))
+
+# signals and channels only
+f_nk2 = joinpath(nk_dir, "eeg-test-nk-2.EEG")
+obj = import_nk(f_nk2)
+@test (sr(obj), nchannels(obj), signal_len(obj)) == (200, 26, 5800)
+@test labels(obj)[1:2] == ["Fp2", "Fp1"]
+@test obj.data[1, 1:3, 1] ≈ [-193.164224, -297.07046842, 109.277166] rtol = 1e-6
+@test obj.data[19, (end - 2):end, 1] ≈ [71.77716802, 128.32013373, -56.93376257] rtol = 1e-6
+@test nrow(obj.markers) == 0
+# default labels (no .21e file)
+nk_b = read(f_nk2)
+f_nk3 = joinpath(tmp, "nk.eeg")
+write(f_nk3, nk_b)
+o = import_nk(f_nk3)
+@test o.data == obj.data && labels(o)[[1, 2, 24]] == ["Fp1", "Fp2", "Mark1"]
+
+# edited copies: a second part of the recording (copy of the first one, data block at 6142) that
+# starts 40 s after the first one (29 s)
+nk_u32(x) = reinterpret(UInt8, [UInt32(x)])
+nk_part = nk_b[6143:end]
+nk_part[21:26] = [0x19, 0x04, 0x03, 0x16, 0x00, 0x56]
+nk_b2 = [nk_b; nk_part]
+nk_b2[0x400 + 18] = 2
+nk_b2[(0x400 + 39):(0x400 + 42)] = nk_u32(length(nk_b))
+write(f_nk3, nk_b2)
+o = import_nk(f_nk3)
+@test signal_len(o) == 2 * 5800 && o.data[:, 5801:end, 1] == obj.data[:, :, 1]
+@test o.markers.type == ["boundary"] && o.markers.start == [29] && o.markers.value == ["gap: 11 s"]
+o = import_nk(f_nk3; block = 2)
+@test o.data == obj.data && o.header.recording[:recording_time] == "16:00:56"
+# parts with different sampling rates
+nk_b2[length(nk_b) + 27] = 100
+write(f_nk3, nk_b2)
+@test_throws "block" import_nk(f_nk3)
+@test sr(import_nk(f_nk3; block = 1)) == 200
+# incomplete signals
+write(f_nk3, nk_b[1:(end - 52 * 800)])
+@test import_nk(f_nk3).data == obj.data[:, 1:5000, :]
+# EEG-1200A: the channels (16-bit numbers) and the signals are in an extended block
+nk_b2 = copy(nk_b)
+nk_b2[1:9] = nk_b2[130:138] = codeunits("EEG-1200A")
+nk_n = length(nk_b)
+nk_b2[(0x3ee + 1):(0x3ee + 4)] = nk_u32(nk_n)
+nk_ext = zeros(UInt8, 80 + 72 + 25 * 10)
+nk_ext[19:22] = nk_u32(nk_n + 40)
+nk_ext[(40 + 21):(40 + 24)] = nk_u32(nk_n + 80)
+nk_ext[80 + 69] = 25
+for k = 1:25
+    nk_ext[80 + 73 + 10 * (k - 1)] = nk_b[6142 + 40 + 10 * (k - 1)]
+end
+write(f_nk3, [nk_b2; nk_ext; nk_b[(6142 + 39 + 250 + 1):end]])
+@test import_nk(f_nk3).data == obj.data
+
+@info "Test: import_ctf()"
+# public CTF datasets (MNE test data); reference values: MNE-Python
+ctf_dir = joinpath(testfiles_path, "meg", "ctf")
+f_ctf = joinpath(ctf_dir, "testdata_ctf_mc.ds")
+@test detect_format(f_ctf) === :ctf
+obj = import_ctf(f_ctf)
+@test (sr(obj), nchannels(obj), signal_len(obj), nepochs(obj)) == (1200, 333, 6000, 1)
+@test NeuroAnalyzer.datatype(obj) == "meg" && obj.header.recording[:file_type] == "CTF"
+@test [count(==(t), obj.header.recording[:channel_type]) for t in ("grad", "meg_ref", "mrk", "other")] ==
+      [271, 27, 2, 33]
+k = findfirst(==("MLC11"), labels(obj))
+@test obj.header.recording[:unit][k] == "fT"
+@test obj.data[k, [1, 2, 6000], 1] ≈ [0, 380.5379337660807, 437.05346848381544]
+# sensor positions: head coordinates (mm)
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-0.690353, 14.660381, 103.741877] atol = 1e-5
+# MarkerFile.mrk
+@test nrow(obj.markers) == 36
+@test obj.markers.start[1:3] ≈ [0, 0.1425, 0.285] && all(==("HDAC006"), obj.markers.value)
+# a file of the dataset
+@test import_recording(joinpath(f_ctf, "testdata_ctf_mc.meg4")).data == obj.data
+# trials with a pause between them (99 s): epochs or a continuous signal
+f_ctf = joinpath(ctf_dir, "testdata_ctf_short_discontinuous.ds")
+obj = import_ctf(f_ctf)
+@test (nchannels(obj), epoch_len(obj), nepochs(obj)) == (356, 1201, 2)
+o = import_ctf(f_ctf; continuous = true)
+@test (signal_len(o), nepochs(o)) == (2402, 1)
+@test o.data[:, 1202:2402, 1] == obj.data[:, :, 2]
+@test o.markers.type == ["boundary"] && o.markers.value == ["gap: 99.0 s"]
+@test o.markers.start ≈ [1201 / 1200]
+k = findfirst(==("MLC11"), labels(o))
+@test o.data[k, [1, 2, 2402], 1] ≈ [-68633.87314589707, -68637.20767147891, -67313.40101548842]
+@test_throws ArgumentError import_ctf(f_ctf; continuous = true, category = 1)
+# averaged dataset (ERF); bad channels (the names of the subject and operator were removed)
+f_ctf = joinpath(ctf_dir, "somMDYO-18av.ds")
+obj = import_ctf(f_ctf)
+@test NeuroAnalyzer.datatype(obj) == "erf" && size(obj.data) == (181, 313, 1)
+@test labels(obj)[obj.header.recording[:bad_channel]] ==
+      ["MRT11", "MRT12", "MRT21", "MRT22", "MRT23", "MRT31", "MRT32"]
+k = findfirst(==("MLC11"), labels(obj))
+@test obj.data[k, 1:2, 1] ≈ [160328.12334912224, 160327.05628097896]
+@test obj.header.recording[:recording_date] == "2000-04-13"
+@test_throws ArgumentError import_ctf(f_ctf; continuous = true)
+@test_throws ArgumentError import_ctf(f_ctf; line_frequency = 0)
+@test_throws ArgumentError import_ctf(joinpath(ctf_dir, "no_such.ds"))
+# edited copy: a bad segment; signals missing
+ctf_tmp = joinpath(tmp, "copy.ds")
+mkpath(ctf_tmp)
+for f in ("testdata_ctf_mc.res4", "testdata_ctf_mc.meg4")
+    write(joinpath(ctf_tmp, f), read(joinpath(ctf_dir, "testdata_ctf_mc.ds", f)))
+end
+write(joinpath(ctf_tmp, "bad.segments"), "1\t\t1.5\t\t2.25\n")
+o = import_ctf(ctf_tmp)
+ctf_bad = o.markers[o.markers.type .== "BAD", :]
+@test ctf_bad.start ≈ [1.5] && ctf_bad.length ≈ [0.75]
+# without MarkerFile.mrk: events of the trigger channel
+@test all(in(["BAD", "stim"]), o.markers.type) && nrow(o.markers) > 1
+rm(joinpath(ctf_tmp, "testdata_ctf_mc.meg4"))
+@test_throws ArgumentError import_ctf(ctf_tmp)
+
+@info "Test: import_kit()"
+# public KIT/Yokogawa recordings (MNE test data); reference values: MNE-Python
+kit_dir = joinpath(testfiles_path, "meg", "kit")
+f_kit = joinpath(kit_dir, "test_as-raw.con")
+@test detect_format(f_kit) === :kit
+obj = import_kit(f_kit)
+@test (sr(obj), nchannels(obj), signal_len(obj), nepochs(obj)) == (1000, 256, 200, 1)
+@test [count(==(t), obj.header.recording[:channel_type]) for t in ("grad", "meg_ref", "eeg")] == [157, 3, 32]
+@test obj.data[1, [1, 2, 200], 1] ≈ [54.081544921875, 21.0317119140625, 6.009060546875]
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-24.261, 121.393, 39.18]
+@test nrow(obj.markers) == 1
+@test obj.header.recording[:recording_date] == "2012-04-16"
+# head coordinates stored in the file, triggers
+obj = import_kit(joinpath(kit_dir, "Example_PQA160C_1001-export_anonymyze.con"))
+@test (sr(obj), nchannels(obj), signal_len(obj)) == (2000, 186, 2000)
+@test obj.data[1, [1, 2, 2000], 1] ≈ [85.90809375, -59.39325, -242.87596875]
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-22.168228, 118.902988, 100.30564] atol = 1e-5
+@test obj.header.recording[:dev_head_t][1:3, 4] ≈ [1.602094, 4.067823, 17.808398] / 1000 atol = 1e-6
+@test obj.markers.start ≈ [0.2055, 0.563, 0.9205]
+@test all(==("TRIGGER 001"), obj.markers.value)
+# head coordinates from the marker coils and the digitizer
+f_kit2 = joinpath(kit_dir, "MQKIT_125_2sec.con")
+kit_mrk, kit_elp = joinpath(kit_dir, "MQKIT_125.mrk"), joinpath(kit_dir, "MQKIT_125.elp")
+obj = import_kit(f_kit2)
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [54.725, -41.582, 145.513]
+obj = import_kit(f_kit2; mrk = kit_mrk, elp = kit_elp)
+@test (nchannels(obj), signal_len(obj)) == (192, 2000)
+@test obj.data[1, [1, 2, 2000], 1] ≈ [1846.4257232666016, 1899.3759521484376, 4825.303115844727]
+@test obj.header.recording[:dev_head_t][1:3, 4] ≈ [-11.584472, -30.517455, 37.71917] / 1000 atol = 1e-6
+@test_throws ArgumentError import_kit(f_kit2; mrk = kit_mrk)
+@test_throws ArgumentError import_kit(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
+@test_throws ArgumentError import_kit(joinpath(kit_dir, "no_such.con"))
+# edited copy: 4 epochs of 50 samples, 10 of them before the trigger; an averaged file
+kit_b = read(f_kit)
+kit_o = Int64(reinterpret(UInt32, kit_b[129:132])[1])
+kit_b2 = copy(kit_b)
+kit_b2[(kit_o + 1):(kit_o + 4)] = reinterpret(UInt8, Int32[3])
+kit_b2[(kit_o + 13):(kit_o + 28)] = reinterpret(UInt8, Int32[50, 10, 4, 4])
+write(joinpath(tmp, "epochs.con"), kit_b2)
+o = import_kit(joinpath(tmp, "epochs.con"))
+obj = import_kit(f_kit)
+@test (epoch_len(o), nepochs(o)) == (50, 4) && o.epoch_time[1] ≈ -0.01
+@test reshape(o.data, 256, 200) == obj.data[:, :, 1]
+kit_b2[(kit_o + 1):(kit_o + 4)] = reinterpret(UInt8, Int32[2])
+write(joinpath(tmp, "epochs.con"), kit_b2)
+@test_throws "averaged" import_kit(joinpath(tmp, "epochs.con"))
+
+@info "Test: import_bti()"
+# public BTi/4D phantom recording (MNE test data); reference values: MNE-Python
+bti_dir = joinpath(testfiles_path, "meg", "bti")
+@test detect_format(bti_dir) === detect_format(joinpath(bti_dir, "c,rfDC")) === :bti
+obj = import_bti(bti_dir)
+@test (sr(obj), nchannels(obj), signal_len(obj), nepochs(obj)) == (1018, 279, 458, 1)
+@test [count(==(t), obj.header.recording[:channel_type]) for t in ("mag", "meg_ref", "mrk")] == [248, 23, 2]
+k = findfirst(==("A1"), labels(obj))
+@test obj.data[k, [1, 2, 458], 1] ≈ [24.91430015582035, 24.91430015582035, -24.91430015582035]
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-27.596046, 27.444235, 101.708945] atol = 1e-5
+@test obj.markers.value == fill("4", 5)
+@test obj.markers.start[2] ≈ 0.100196 atol = 1e-6
+@test import_recording(joinpath(bti_dir, "c,rfDC")).data == obj.data
+# signal file without config
+write(joinpath(tmp, "c,rfDC"), read(joinpath(bti_dir, "c,rfDC")))
+@test_throws ArgumentError import_bti(joinpath(tmp, "c,rfDC"))
+@test import_bti(joinpath(tmp, "c,rfDC"); config = joinpath(bti_dir, "config")).data == obj.data
+@test_throws ArgumentError import_bti(joinpath(testfiles_path, "meg", "ctf"))
+
+@info "Test: import_fil()"
+# public FIL OPM-MEG recording (MNE test data; the first second); reference values: MNE-Python
+fil_name = "sub-noise_ses-001_task-noise220622_run-001"
+f_fil = joinpath(testfiles_path, "meg", "fil", "$(fil_name)_meg.bin")
+@test detect_format(f_fil) === :fil
+obj = import_fil(f_fil)
+@test (sr(obj), nchannels(obj), signal_len(obj)) == (6000, 82, 6000)
+@test [count(==(t), obj.header.recording[:channel_type]) for t in ("mag", "mrk")] == [74, 8]
+k = findfirst(==("G2-DU-Y"), labels(obj))
+@test obj.data[k, [1, 2, 6000], 1] ≈ [-303728.25, -303424.125, -299653.0]
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [50.876492, -42.843504, 43.450556] atol = 1e-5
+@test import_recording(f_fil).data == obj.data
+@test import_bids(f_fil).data == obj.data
+@test_throws ArgumentError import_fil(f_fil; precision = Int16)
+write(joinpath(tmp, "x_meg.bin"), zeros(UInt8, 100))
+@test_throws ArgumentError import_fil(joinpath(tmp, "x_meg.bin"))
+
+@info "Test: import_artemis123()"
+# public ARTEMIS123 phantom recording (MNE test data); reference values: MNE-Python
+f_art = joinpath(
+    testfiles_path, "meg", "artemis123",
+    "Artemis_Data_2017-04-14-10h-38m-59s_Phantom_1k_HPI_1s",
+)
+@test detect_format(f_art * ".bin") === detect_format(f_art * ".txt") === :artemis123
+obj = import_artemis123(f_art * ".bin")
+@test (sr(obj), nchannels(obj), signal_len(obj)) == (1000, 176, 1000)
+@test [count(==(t), obj.header.recording[:channel_type]) for t in ("grad", "meg_ref")] == [123, 12]
+k = findfirst(==("MEG_059"), labels(obj))
+@test obj.data[k, [1, 2, 1000], 1] ≈ [-23879.07207012177, -27610.13209819794, -30124.135315418247]
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-50.209959, 39.764209, 74.038207] atol = 1e-5
+@test count(obj.header.recording[:bad_channel]) == 14
+@test import_recording(f_art * ".txt").data == obj.data
+@test_throws ArgumentError import_artemis123(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 
 @info "Test: import_fiff()"
 meg = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))

@@ -121,6 +121,9 @@ using NIfTI: NIfTI
 # XML files are read with EzXML.jl, imported (not used): its exported names (root, elements,
 # nodes, ...) are generic
 using EzXML: EzXML
+# texts in legacy encodings (Nihon Kohden recordings), imported (not used): its exported names
+# (encode, decode, ...) are generic
+using StringEncodings: StringEncodings
 # marching cubes (MRI surfaces), imported (not used): its exported names (MC, march) are generic
 using MarchingCubes: MarchingCubes
 # Delaunay triangulation (extrapolation of topographical maps), imported (not used): its exported
@@ -258,6 +261,7 @@ include("internal/len.jl")
 include("internal/locs.jl")
 include("internal/map_channels.jl")
 include("internal/markers.jl")
+include("internal/meg.jl")
 include("internal/mesh.jl")
 include("internal/misc.jl")
 include("internal/ml.jl")
@@ -328,6 +332,8 @@ include("io/import_bids.jl")
 include("io/import_besa.jl")
 include("io/import_bv.jl")
 include("io/import_ant.jl")
+include("io/import_artemis123.jl")
+include("io/import_bti.jl")
 include("io/import_cnt.jl")
 include("io/import_csv.jl")
 include("io/import_dat.jl")
@@ -340,8 +346,11 @@ include("io/import_edf_annotations.jl")
 include("io/import_markers.jl")
 include("io/import_edf.jl")
 include("io/import_egi.jl")
+include("io/import_ctf.jl")
 include("io/import_curry.jl")
 include("io/import_fiff.jl")
+include("io/import_fil.jl")
+include("io/import_kit.jl")
 include("io/import_fwd.jl")
 include("io/import_ft.jl")
 include("io/import_hpi.jl")
@@ -354,6 +363,7 @@ include("io/import_ncs.jl")
 include("io/import_nifti.jl")
 include("io/import_nirs.jl")
 include("io/import_nirx.jl")
+include("io/import_nk.jl")
 include("io/import_npy.jl")
 include("io/import_nwb.jl")
 include("io/import_set.jl")

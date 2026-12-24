@@ -67,7 +67,9 @@ _find_fiff_dacq_system(n::Integer)::String =
     _fiff_name(fiff_dacq_system, :id, :dacq_system, n)
 _find_fiff_proj_item(n::Integer)::String = _fiff_name(fiff_proj_item, :id, :proj_item, n)
 _find_fiff_proj_by(n::Integer)::String = _fiff_name(fiff_proj_by, :id, :proj_by, n)
-_find_fiff_coiltype(n::Integer)::String = _fiff_name(fiff_coil_type, :id, :coil_type, n)
+# (the upper 16 bits: order of the software gradiometer of CTF systems)
+_find_fiff_coiltype(n::Integer)::String =
+    _fiff_name(fiff_coil_type, :id, :coil_type, n & 0x0000FFFF)
 _find_fiff_aspect(n::Integer)::String = _fiff_name(fiff_aspect, :id, :aspect, n)
 _find_fiff_sss_job(n::Integer)::String = _fiff_name(fiff_sss_job, :id, :sss_job, n)
 

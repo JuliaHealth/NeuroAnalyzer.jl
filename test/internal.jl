@@ -931,6 +931,8 @@ bebytes(T, v) = collect(reinterpret(UInt8, hton.(T.(v))))
 @test NeuroAnalyzer._find_fiff_proj_item(10) == "eeg_avref"
 @test NeuroAnalyzer._find_fiff_proj_by(1) == "space"
 @test NeuroAnalyzer._find_fiff_coiltype(3012) == "vv_planar_t1"
+# CTF coils: the upper 16 bits are the order of the gradient compensation
+@test NeuroAnalyzer._find_fiff_coiltype(5001 + 3 << 16) == NeuroAnalyzer._find_fiff_coiltype(5001)
 @test NeuroAnalyzer._find_fiff_aspect(100) == "average"
 @test NeuroAnalyzer._find_fiff_sss_job(10) == "sss_job_st"
 @test NeuroAnalyzer._fiff_lookup(NeuroAnalyzer.fiff_units, :id, :unit, 112) == "T"

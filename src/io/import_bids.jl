@@ -5,7 +5,14 @@ export bids_files
 const _BIDS_MODALITIES = ("eeg", "ieeg", "meg", "nirs")
 
 # extensions of BIDS data files (companion files, e.g. .eeg, .vmrk, .fdt, are not listed)
-const _BIDS_DATA_EXT = (".edf", ".bdf", ".vhdr", ".set", ".fif", ".snirf", ".nwb")
+const _BIDS_DATA_EXT = (
+    ".edf", ".bdf", ".vhdr", ".set", ".fif", ".snirf", ".nwb", ".con", ".sqd", "_meg.bin",
+)
+
+# folders with MEG recordings: CTF (`*_meg.ds`), BTi/4D (`*_meg`)
+_is_bids_folder(dir::AbstractString)::Bool =
+    occursin(r"^sub-.*_meg\.ds$", basename(dir)) ||
+    (occursin(r"^sub-.*_meg$", basename(dir)) && !isempty(_bti_files(String(dir))))
 
 # BIDS channel types (channels.tsv) → NeuroAnalyzer channel types
 const _BIDS_CH_TYPE = Dict(
@@ -133,7 +140,7 @@ _bids_tsv(f::AbstractString)::DataFrame = CSV.read(
 """
     import_bids(file_name; <keyword arguments>)
 
-Import a recording of a BIDS dataset (Brain Imaging Data Structure: EEG, iEEG, MEG, fNIRS) with its sidecar files. The data file is imported by `import_recording()` (EDF, BDF, BrainVision, EEGLAB, FIFF, SNIRF, NWB), then the sidecars replace or complete what the data file contains:
+Import a recording of a BIDS dataset (Brain Imaging Data Structure: EEG, iEEG, MEG, fNIRS) with its sidecar files. The data file is imported by `import_recording()` (EDF, BDF, BrainVision, EEGLAB, FIFF, CTF, KIT, BTi/4D, FIL OPM-MEG, SNIRF, NWB), then the sidecars replace or complete what the data file contains:
 
 - `*_channels.tsv`: channel types (`type`), bad channels (`status`), high-pass and low-pass frequencies (`low_cutoff`, `high_cutoff`) and notch filters (`notch`); channels are matched by name
 - `*_events.tsv`: markers (`onset`, `duration`, `trial_type`, `value`; other columns are kept as extra marker columns, see `import_markers()`)
@@ -146,7 +153,7 @@ Sidecars are found by the BIDS inheritance principle: a sidecar may be in the fo
 
 # Arguments
 
-- `file_name::String`: BIDS data file, e.g. `sub-01/eeg/sub-01_task-rest_eeg.vhdr`
+- `file_name::String`: BIDS data file, e.g. `sub-01/eeg/sub-01_task-rest_eeg.vhdr` (CTF and BTi/4D: folder, e.g. `sub-01/meg/sub-01_task-rest_meg.ds`)
 - `channels::Bool=true`: apply `*_channels.tsv`
 - `events::Bool=true`: replace the markers by `*_events.tsv`
 - `electrodes::Bool=true`: replace the channel locations (and the impedances) by `*_electrodes.tsv` (EEG, iEEG)
@@ -171,7 +178,9 @@ function import_bids(
     detect_type::Bool = true,
     clean_labels::Bool = true,
 )::NeuroAnalyzer.NEURO
-    isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
+    (isfile(file_name) || isdir(file_name)) ||
+        throw(ArgumentError("File $file_name cannot be loaded."))
+    file_name = String(rstrip(file_name, ['/', '\\']))
     ent = _bids_entities(file_name)
     mod = get(ent, "suffix", "")
     mod in _BIDS_MODALITIES || throw(
@@ -540,6 +549,9 @@ function bids_files(
             Base.filter!(x -> !(x in skip), dirs)
         end
         Base.filter!(x -> !startswith(x, "."), dirs)
+        k = [_is_bids_folder(joinpath(d, x)) for x in dirs]
+        append!(files, [relpath(joinpath(d, x), root) for x in dirs[k]])
+        deleteat!(dirs, k)
         for f in fs
             startswith(f, "sub-") || continue
             any(e -> endswith(lowercase(f), e), _BIDS_DATA_EXT) || continue

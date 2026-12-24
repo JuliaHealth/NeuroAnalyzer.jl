@@ -8,7 +8,8 @@ export detect_format
 # all formats import_recording() can dispatch to
 const _FORMATS = (
     :edf, :bdf, :gdf, :bv, :csv, :csv_gz, :set, :npy, :xdf, :nwb, :ncs,
-    :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi, :curry, :cnt, :ant,
+    :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi, :curry, :cnt, :ant, :nk,
+    :ctf, :kit, :bti, :fil, :artemis123, :alice4,
 )
 
 # extension → format
@@ -38,10 +39,15 @@ const _EXT_FORMAT = Dict{String, Symbol}(
     ".raw"   => :egi,
     ".cdt"   => :curry,
     ".cnt"   => :cnt,
+    ".21e"   => :nk,
+    ".con"   => :kit,
+    ".sqd"   => :kit,
+    ".res4"  => :ctf,
+    ".meg4"  => :ctf,
 )
 
 # formats whose leading bytes identify them unambiguously: content wins over extension
-const _UNIQUE_SIGNATURE = (:edf, :bdf, :gdf, :bv, :npy, :xdf, :ncs, :fiff, :nirx, :dtee, :besa, :egi, :cnt, :ant)
+const _UNIQUE_SIGNATURE = (:edf, :bdf, :gdf, :bv, :npy, :xdf, :ncs, :fiff, :nirx, :dtee, :besa, :egi, :cnt, :ant, :nk, :kit, :alice4)
 
 # generic containers → formats that may legitimately use them (extension disambiguates)
 const _CONTAINER_FORMATS = Dict{Symbol, Tuple{Vararg{Symbol}}}(
@@ -104,6 +110,12 @@ function _sniff_format(file_name::String)::Symbol
 
     # ANT Neuro: RIFF or RF64 container of the form "CNT "
     _is_ant(buf) && return :ant
+    # Nihon Kohden: name and version of the system at the start of all files of a recording
+    _is_nk(buf) && return :nk
+    # Alice 4: native recordings (EDF exports: :edf)
+    _is_alice4(buf) && return :alice4
+    # KIT/Yokogawa/Ricoh: directory of the sections of the file
+    _is_kit(buf) && return :kit
 
     # text-based headers (strip UTF-8 BOM)
     txt = chopprefix(String(buf[1:min(end, 256)]), "\ufeff")
@@ -169,6 +181,15 @@ function _hdf5_flavor(file_name::String)::Union{Nothing, Symbol}
     return nothing
 end
 
+# file of a recording with another extension (in any letter case; "": none)
+function _companion_file(file_name::String, ext::String)::String
+    dir, base = splitdir(abspath(file_name))
+    name = lowercase(splitext(base)[1] * ext)
+    files = readdir(dir)
+    k = findfirst(f -> lowercase(f) == name, files)
+    return isnothing(k) ? "" : joinpath(dir, files[k])
+end
+
 """
     _sibling_hint(file_name)
  
@@ -201,9 +222,10 @@ end
 
 Determine file format using content signature first and extension second.
 
-- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF, NIRx, DigiTrack `.eef`, BESA, EGI simple binary): content wins; warns if extension disagrees
-- a folder containing a DigiTrack `.eef` file: `:dtee`; an EGI MFF folder (`info.xml`, `signal1.bin`): `:egi`
+- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF, NIRx, DigiTrack `.eef`, BESA, EGI simple binary, Neuroscan, ANT Neuro, Nihon Kohden, KIT, Alice 4): content wins; warns if extension disagrees
+- a folder containing a DigiTrack `.eef` file: `:dtee`; an EGI MFF folder (`info.xml`, `signal1.bin`): `:egi`; a CTF folder (`.ds`): `:ctf`; a BTi/4D folder (signal file and `config`): `:bti`; a folder of a native Alice 4 recording: `:alice4`
 - a file of a Curry recording (`.cdt`, `.dat`, `.dap`, `.rs3`, `.cdt.dpa`, …) with its parameter file: `:curry`
+- a file of a CTF dataset (`.res4`, `.meg4`), a BTi/4D signal file with `config`, a FIL OPM-MEG file (`*_meg.bin` with `*_channels.tsv` and `*_meg.json`), an ARTEMIS123 file (`.bin` with its `.txt` header): `:ctf`, `:bti`, `:fil`, `:artemis123`
 - HDF5: NWB/SNIRF identified by content when possible, otherwise by extension
 - MATLAB / gzip / text containers: extension picks the format, but must be compatible with the container
 - no conclusive signature: falls back to extension (with a warning if the format should have been recognizable)
@@ -217,15 +239,23 @@ Determine file format using content signature first and extension second.
 - `ext_fmt::Symbol`
 """
 function detect_format(file_name::String)::Symbol
-    # a folder: EGI MFF recording or DigiTrack exam (e.g. an exported .dtEE folder) with an
-    # .eef header
+    # a folder: EGI MFF recording, CTF dataset, DigiTrack exam (e.g. an exported .dtEE folder) with
+    # an .eef header, BTi or Alice 4 recording
     if isdir(file_name)
         _is_mff(file_name) && return :egi
+        isnothing(_ctf_dataset(file_name)) || return :ctf
         any(f -> lowercase(splitext(f)[2]) == ".eef", readdir(file_name)) && return :dtee
+        isempty(_bti_files(file_name)) || return :bti
+        isempty(_alice4_files(file_name)) || return :alice4
         throw(ArgumentError("Cannot determine the format of folder $file_name."))
     end
     # Curry: the signal has no signature, but it has a parameter file
     isnothing(_curry_files(file_name)) || return :curry
+    # other formats identified by the companion files
+    isnothing(_ctf_dataset(file_name)) || return :ctf
+    _is_fil(file_name) && return :fil
+    _is_artemis123(file_name) && return :artemis123
+    _is_bti(file_name) && return :bti
     sig = _sniff_format(file_name)
     sig === :empty && throw(ArgumentError("File $file_name is empty."))
     ext_fmt = _ext_format(file_name)
@@ -302,8 +332,15 @@ Supported formats:
 | EGI simple binary              | `.raw`            | `:egi`      | yes                           |
 | Neuroscan CNT                  | `.cnt`            | `:cnt`      | yes                           |
 | ANT Neuro (eego, EEProbe)      | `.cnt`            | `:ant`      | yes                           |
+| Nihon Kohden                   | `.eeg`            | `:nk`       | yes                           |
 | Compumedics Curry 7            | `.dat`, `.dap`    | `:curry`    | parameter file (`.dap`)       |
 | Compumedics Curry 8/9          | `.cdt`            | `:curry`    | parameter file (`.cdt.dpa`)   |
+| Alice 4 (native)               | `.001`, …, folder | `:alice4`   | yes                           |
+| CTF MEG                        | `.ds` folder      | `:ctf`      | files of the dataset          |
+| KIT / Yokogawa / Ricoh MEG     | `.con`, `.sqd`    | `:kit`      | yes                           |
+| BTi / 4D MEG                   | folder            | `:bti`      | header and `config`           |
+| FIL OPM-MEG                    | `_meg.bin`        | `:fil`      | BIDS sidecars                 |
+| ARTEMIS123 MEG                 | `.bin`            | `:artemis123` | header (`.txt`)             |
 
 A DigiTrack exam may be given as its `.eef` header file or as the folder containing it (e.g. an exported `.dtEE` folder).
 
@@ -332,7 +369,7 @@ Sampling rates are stored as integers. A non-integer rate is converted on import
 - `n::Int64=0`: subject index to extract from multi-subject SNIRF files
 - `format::Union{Nothing, Symbol}=nothing`: force a specific format (see table), skipping detection
 - `series::Union{Nothing, String}=nothing`: signal of NWB files with several series (path or name, see `nwb_series()`); `nothing`: the first `ElectricalSeries`
-- `line_frequency::Real=50`: power line frequency in Hz (50 or 60), saved in the header, for the formats that do not store it (all except FIFF, SNIRF, NIRS, NIRx, DuoMAG)
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60), saved in the header, for the formats that do not store it (all except FIFF, SNIRF, NIRS, NIRx, DuoMAG, BTi/4D, FIL OPM-MEG)
  
 # Returns
  
@@ -350,7 +387,7 @@ function import_recording(
     series::Union{Nothing, String} = nothing,
     line_frequency::Real = 50,
 )::Union{NeuroAnalyzer.NEURO, DataFrame}
-    # validate (folders: DigiTrack exams, EGI MFF)
+    # validate (folders: DigiTrack exams, EGI MFF, CTF, BTi, Alice 4)
     (isfile(file_name) || isdir(file_name)) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
 
@@ -416,8 +453,22 @@ function import_recording(
         return import_cnt(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :ant &&
         return import_ant(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+    fmt === :nk &&
+        return import_nk(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :curry &&
         return import_curry(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+
+    fmt === :alice4 &&
+        return import_alice4(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+    fmt === :ctf &&
+        return import_ctf(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+    fmt === :kit &&
+        return import_kit(file_name; clean_labels = clean_labels, line_frequency = line_frequency)
+    fmt === :bti &&
+        return import_bti(file_name; detect_type = detect_type, clean_labels = clean_labels)
+    fmt === :fil && return import_fil(file_name; clean_labels = clean_labels)
+    fmt === :artemis123 &&
+        return import_artemis123(file_name; clean_labels = clean_labels, line_frequency = line_frequency)
 
     # unreachable: every member of _FORMATS is handled above
     return throw(ErrorException("Internal error: unhandled format :$fmt."))

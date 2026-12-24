@@ -347,14 +347,6 @@ end
 # events
 # ------------------------------------------------------------------------------
 
-# file of the recording with another extension (in any letter case; "": none)
-function _ant_file(file_name::String, ext::String)::String
-    dir, base = splitdir(abspath(file_name))
-    name = lowercase(splitext(base)[1] * ext)
-    k = findfirst(f -> lowercase(f) == name, readdir(dir))
-    return isnothing(k) ? "" : joinpath(dir, readdir(dir)[k])
-end
-
 # time in s of a day number and a fraction of a second (the days are precise to a second)
 _ant_seconds(day::Float64, fraction::Float64)::Float64 = round(day * 86400) + fraction
 
@@ -376,7 +368,7 @@ function _ant_parts(
     n::Int64,
     fs::Float64,
 )::Vector{Tuple{Int64, Float64}}
-    f = _ant_file(file_name, ".seg")
+    f = _companion_file(file_name, ".seg")
     if !isempty(f) && !isnothing(t0)
         # start (day, fraction of a second) and number of samples of all parts but the first
         seg = [tryparse.(Float64, split(l)) for l in eachline(f) if !occursin("=", l)]
@@ -465,7 +457,7 @@ function _ant_events(file_name::String)::Vector{NamedTuple}
         (:day, :fraction, :duration, :code, :text, :impedance),
         Tuple{Float64, Float64, Float64, String, String, Vector{Float64}},
     }[]
-    f = _ant_file(file_name, ".evt")
+    f = _companion_file(file_name, ".evt")
     isempty(f) && return ev
     b = read(f)
     o = Ref(0)

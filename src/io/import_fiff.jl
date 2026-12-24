@@ -1001,40 +1001,19 @@ function import_fiff(
     end
 
     # classify MEG sensors (reference sensors are not counted)
-    planar = (
-        "nm_122", "vv_planar_w", "vv_planar_t1", "vv_planar_t2", "vv_planar_t3",
-        "vv_planar_t4",
-    )
-    axial = (
-        "axial_grad_5cm", "ctf_grad", "magnes_grad", "kit_grad", "baby_grad",
-        "artemis123_grad", "kriss_grad", "compumedics_adult_grad",
-        "compumedics_pediatric_grad",
-    )
-    mags = (
-        "point_magnetometer", "nm_24", "vv_mag_w", "vv_mag_t1", "vv_mag_t2",
-        "vv_mag_t3", "vv_mag_t4", "magnes_mag", "baby_mag", "quspin_zfopm_mag",
-        "quspin_zfopm_mag2", "fieldline_opm_mag_gen1", "kernel_opm_mag_gen1",
-    )
     magnetometers = Int64[]
     gradiometers = Int64[]
     eeg_chs = Int64[]
     for idx = 1:ch_n
         ct = coil_type[idx]
         if fiff_kind[idx] == "meg"
-            if ct in planar
-                coil_type[idx] = "pgrad"
-                ch_type[idx] = "grad"
-                push!(gradiometers, idx)
-            elseif ct in axial
-                coil_type[idx] = "agrad"
-                ch_type[idx] = "grad"
-                push!(gradiometers, idx)
-            elseif ct in mags
-                coil_type[idx] = "mag"
-                ch_type[idx] = "mag"
-                push!(magnetometers, idx)
-            else
+            cls = _meg_coil_class(ct)
+            if isempty(cls)
                 _warn("Channel $(clabels[idx]): unknown MEG coil type $ct.")
+            else
+                coil_type[idx] = cls
+                ch_type[idx] = cls == "mag" ? "mag" : "grad"
+                push!(cls == "mag" ? magnetometers : gradiometers, idx)
             end
         elseif fiff_kind[idx] == "eeg"
             push!(eeg_chs, idx)
