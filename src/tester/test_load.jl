@@ -1,0 +1,215 @@
+export test_load
+export test_trials
+
+"""
+    test_load(file_name)
+
+Load an experiment from a TOML or JSON file and check it, without opening a window: fields, stimuli, image files, keys and conditions of all trials.
+
+The file describes what is shown (`stimuli`), how a trial proceeds (`trials`: steps presented one after another) and the course of the session (`blocks`). The conditions of the trials are in CSV files. The properties of the computer (monitor) are in a separate file, `settings.toml` (see `test_run()`).
+
+# Arguments
+
+- `file_name::String`: `.toml` file, or `.json` file of the same structure
+
+# Returns
+
+- `e::NeuroAnalyzer.EXPERIMENT`
+
+# File format
+
+```toml
+format = 1                      # version of the file format
+
+[experiment]
+name = "Stroop"                 # required; also: version, author, description
+seed = 1234                     # optional, see below
+
+[window]
+background = "gray50"
+units = "deg"                   # of sizes and positions: px (default), cm, deg (visual angle)
+
+[stimuli.fixation]
+type = "text"
+text = "+"
+size = 1.0
+
+[stimuli.word]
+type = "text"
+text = "\$word"                  # column of the conditions
+color = "\$color"
+size = 2.0
+
+[stimuli.welcome]
+type = "text"
+text = "Press the key of the ink color.\\nSPACE: start"
+
+[trials.stroop]
+steps = [
+    { name = "fixation", show = "fixation", duration = 0.5 },
+    { name = "target", show = "word", duration = 2.0, keys = ["r", "g"], correct = "\$key", end_on_response = true },
+    { name = "iti", duration = [0.8, 1.2] },
+]
+
+[[blocks]]
+name = "instructions"
+show = "welcome"
+keys = ["space"]
+
+[[blocks]]
+name = "main"
+trials = "stroop"
+conditions = "stroop.csv"
+repeat = 20
+order = "random"
+max_repeat = { condition = 3 }
+```
+
+`stroop.csv`:
+
+```
+condition,word,color,key
+congruent,RED,red,r
+incongruent,RED,green,g
+```
+
+A value `"\$column"` anywhere in the stimuli and steps is replaced by the value of this column for the current trial. Names of files (images, conditions) are relative to the folder of the experiment file.
+
+Stimuli (`[stimuli.<name>]`), `position = [x, y]` from the center of the screen (default: the center):
+
+- `type = "text"`: `text`, `size` (font size; default: 1/20 of the height of the window), `color` (name or `"#rrggbb"`; default: white)
+- `type = "image"`: `file`, `size` (width or `[width, height]`; default: 1 pixel of the image is 1 pixel of the screen)
+
+Steps (`steps` of `[trials.<name>]`):
+
+- `name`: name in the log
+- `show`: name of the stimulus or an array of names (the later ones are drawn above the earlier ones); none: empty screen
+- `duration`: seconds, or `[shortest, longest]` for a random duration (uniform distribution); rounded to frames
+- `frames`: duration in frames of the monitor, instead of `duration`
+- `keys`: accepted keys (see `test_response()`; `"any"`: all keys); the first one pressed after the onset of the step is the response. Without `duration` and `frames` the step lasts until the response
+- `correct`: correct key; an empty cell in the conditions: the correct response is not to press any key (e.g. NoGo trials)
+- `end_on_response`: end the step at the response (default: `false` for steps with a duration)
+- `response_until`: name of the last step in which the response is accepted (default: this step)
+- `feedback`: instead of `show`: stimuli depending on the last response, `{ correct = ..., incorrect = ..., missed = ... }`
+
+Blocks (`[[blocks]]`), presented in the order of the file:
+
+- a single screen, e.g. instructions or a break: the fields of a step (without `correct`)
+- `trials`: name of the trials; `conditions`: CSV file, one trial for each row; `repeat`: number of repetitions of the conditions (default: 1); `order`: `"sequential"` (default), `"random"` (shuffled within each repetition) or `"full_random"` (all trials shuffled together); `max_repeat`: how many times in a row the same value of a column may occur, e.g. `{ condition = 3 }`
+
+With `seed` the order of the trials and the random durations are the same for each participant; without it they are different in each run. The seed is saved in the log.
+"""
+function test_load(file_name::String)::NeuroAnalyzer.EXPERIMENT
+    file_name = abspath(file_name)
+    d = _test_read(file_name)
+    src = basename(file_name)
+
+    haskey(d, "format") ||
+        _test_error(src, "\"format\" is missing (format = $_TEST_FORMAT).")
+    d["format"] == _TEST_FORMAT ||
+        _test_error(src, "unsupported format $(d["format"]) (available: $_TEST_FORMAT).")
+    _test_check_fields(d, _TEST_FIELDS.top, src)
+
+    ex = _test_table(d, "experiment", src)
+    _test_check_fields(ex, _TEST_FIELDS.experiment, "$src, experiment")
+    name = _test_string(ex, "name", "$src, experiment")
+    seed = get(ex, "seed", nothing)
+    isnothing(seed) || (_test_isnum(seed) && isinteger(seed) && seed >= 0) ||
+        _test_error("$src, experiment", "seed must be a whole number ≥ 0.")
+    header = Dict{String, Any}(k => v for (k, v) in ex if !(k in ("name", "seed")))
+    header["format"] = _TEST_FORMAT
+
+    win = _test_table(d, "window", src)
+    _test_check_fields(win, _TEST_FIELDS.window, "$src, window")
+    window = Dict{String, Any}(
+        "background" => _test_color(get(win, "background", "gray50"), "$src, window"),
+        "units"      => _test_string(win, "units", "$src, window", "px"),
+    )
+    window["units"] in ("px", "cm", "deg") ||
+        _test_error("$src, window", "units must be px, cm or deg.")
+
+    st = _test_table(d, "stimuli", src)
+    stimuli = Dict{String, Dict{String, Any}}(
+        k => _test_table(st, k, "$src, stimuli") for k in keys(st)
+    )
+
+    tr = _test_table(d, "trials", src)
+    trials = Dict{String, Vector{Dict{String, Any}}}()
+    for k in keys(tr)
+        t = _test_table(tr, k, "$src, trials")
+        _test_check_fields(t, ("steps",), "$src, trials $k")
+        steps = get(t, "steps", nothing)
+        steps isa AbstractVector && all(s -> s isa Dict{String, Any}, steps) ||
+            _test_error("$src, trials $k", "\"steps\" must be an array of tables.")
+        trials[k] = Dict{String, Any}[s for s in steps]
+    end
+
+    bl = get(d, "blocks", Any[])
+    bl isa AbstractVector && all(b -> b isa Dict{String, Any}, bl) ||
+        _test_error(src, "\"blocks\" must be an array of tables ([[blocks]]).")
+    isempty(bl) && _test_error(src, "no blocks.")
+
+    # tables of conditions
+    conditions = Dict{String, DataFrame}()
+    for (i, b) in enumerate(bl)
+        haskey(b, "conditions") || continue
+        wh = "$src, block $(get(b, "name", i))"
+        f = _test_string(b, "conditions", wh)
+        haskey(conditions, f) && continue
+        path = joinpath(dirname(file_name), f)
+        isfile(path) || _test_error(wh, "file $path not found.")
+        df = CSV.read(path, DataFrame; stringtype = String, stripwhitespace = true)
+        nrow(df) > 0 || _test_error(wh, "$f has no rows.")
+        for c in names(df)
+            c in _TEST_COLUMNS &&
+                _test_error(
+                    wh,
+                    "$f: the name of the column \"$c\" is reserved for the log.",
+                )
+        end
+        conditions[f] = df
+    end
+
+    e = EXPERIMENT(
+        name,
+        file_name,
+        header,
+        isnothing(seed) ? nothing : Int64(seed),
+        window,
+        stimuli,
+        trials,
+        Dict{String, Any}[b for b in bl],
+        conditions,
+    )
+
+    # check all trials
+    plan, _ = _test_plan(e, Random.Xoshiro(0))
+    isempty(plan) && _test_error(src, "no trials.")
+    used = Set(get(b, "trials", "") for b in e.blocks)
+    for k in sort!(collect(keys(trials)))
+        k in used || _warn("$src: trials \"$k\" are not used in any block.")
+    end
+    return e
+end
+
+"""
+    test_trials(e; <keyword arguments>)
+
+List the trials of an experiment in the order of presentation, e.g. to check the randomization, without running it.
+
+# Arguments
+
+- `e::NeuroAnalyzer.EXPERIMENT`: see `test_load()`
+- `seed::Union{Nothing, Int64}=e.seed`: random seed; `nothing`: a new one
+
+# Returns
+
+- `df::DataFrame`: block, number of the trial in the block, step with the response, columns of the conditions, and the columns filled in by `test_run()`: `onset`, `response`, `rt`, `correct`
+"""
+function test_trials(
+    e::NeuroAnalyzer.EXPERIMENT;
+    seed::Union{Nothing, Int64} = e.seed,
+)::DataFrame
+    rng = isnothing(seed) ? Random.Xoshiro() : Random.Xoshiro(seed)
+    return _test_trials(_test_plan(e, rng)[1])[1]
+end

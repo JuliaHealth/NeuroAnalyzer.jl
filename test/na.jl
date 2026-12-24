@@ -137,29 +137,12 @@ quiet(NeuroAnalyzer.plugins_reload)
 NeuroAnalyzer.plugins_path = pp0
 rm(tmp; recursive = true)
 
-@info "Test: recorder / tester object builders"
+@info "Test: recorder object builder"
 e = NeuroAnalyzer._build_eda_object([1.0, 2.0, 3.0, 4.0])
 @test datatype(e) == "eda"
 @test e.data[1, :, 1] == [1.0, 2.0, 3.0, 4.0]
 @test labels(e) == ["eda1"] && e.header.recording[:unit] == ["μS"]
 @test sr(e) == NeuroAnalyzer._EDA_FS
 @test_throws ArgumentError NeuroAnalyzer._build_eda_object(Float64[])
-o = NeuroAnalyzer._build_tpt_object(
-    [1.0, 2.0],
-    [3.0, 4.0],
-    [5.0, 6.0],
-    [7.0, 8.0],
-    [9.0, 10.0],
-    [11.0, 12.0],
-)
-@test datatype(o) == "tpt"
-@test o.data[:, :, 1] == [1.0 2.0; 3.0 4.0; 5.0 6.0; 7.0 8.0; 9.0 10.0; 11.0 12.0]
-@test labels(o) == ["pos_x", "pos_y", "pos_z", "acc_x", "acc_y", "acc_z"]
-@test sr(o) == NeuroAnalyzer._TPT_FS
-@test NeuroAnalyzer._ftt_check(5, 2, 1, -1, "") === nothing
-@test_throws ArgumentError NeuroAnalyzer._ftt_check(0, 2, 1, -1, "")
-@test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 0, 1, -1, "")
-@test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 2, -1, -1, "")
-@test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 2, 1, -1, "/dev/ttyUSB0")
 
 true

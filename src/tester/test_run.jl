@@ -1,107 +1,183 @@
 export test_run
 
 """
-    test_run(file_name)
+    test_run(file_name; <keyword arguments>)
+    test_run(e; <keyword arguments>)
 
-Run a test described in a JSON file: a full-screen window shows the test objects in order.
+Run an experiment described in a TOML or JSON file (format: see `test_load()`).
 
-The file holds an array of objects, each with a `"type"`:
-
-- `"delay"`: wait `"duration"` milliseconds
-- `"image"`: show the image `"file"`
-
-Press `ESC` to close the window. Work in progress.
+The experiment is checked before the window opens. All stimuli are created and the trials rehearsed before the first block (the screen is empty for several seconds). `ESC` stops the experiment; the data collected so far are saved. Presentation and timing: see `test_window()`.
 
 # Arguments
 
-- `file_name::String`: JSON file with the test structure
+- `file_name::String` or `e::NeuroAnalyzer.EXPERIMENT`: experiment
+- `subject::String=""`, `session::String=""`: identifiers used in the names of the files (letters and digits)
+- `settings::String=""`: settings of the computer, see below; default: `settings.toml` in the folder of the experiment, if there is one
+- `seed::Union{Nothing, Int64}=e.seed`: random seed of the order of the trials and of the random durations; `nothing`: a new one
+- `out_dir::String=""`: folder for the data; default: `data` in the folder of the experiment (created if necessary)
+- `save::Bool=true`: save the data
+- `fullscreen::Bool=true`, `size::Tuple{Int64, Int64}=(1200, 800)`, `visible::Bool=true`: see `test_window()`
 
 # Returns
 
-- `Nothing`
+- `w::NeuroAnalyzer.TESTWINDOW`: `w.trials` (trials with the conditions, onset of the step with the response, response, response time in s, accuracy), `w.events` (all steps: onsets, durations, dropped frames), `w.keys` (pressed keys), `w.aborted`
 
-# Example test file
+# Settings
 
-```json
-[
-    {"type": "image", "file": "/path/to/fixation.png"},
-    {"type": "delay", "duration": 500},
-    {"type": "image", "file": "/path/to/stimulus.png"},
-    {"type": "delay", "duration": 1000}
-]
+`settings.toml` describes the computer, so that the experiment can be used without changes on another one:
+
+```toml
+[monitor]
+number = 0                  # 0: primary monitor
+size_cm = [51.9, 32.4]      # visible area; default: reported by the monitor
+distance_cm = 60            # from the eyes to the screen; required for units = "deg"
+```
+
+# Files
+
+The names start with `sub-<subject>_ses-<session>_task-<name>_<date and time>` (a new set of files for each run):
+
+- `_trials.csv`: trials and responses
+- `.csv`, `_flips.csv`, `_keys.csv`, `_info.toml`: see `test_window()`
+- `_experiment.toml` (or `.json`), `_settings.toml`: copies of the input files
+
+# Example
+
+```julia
+w = test_run("stroop.toml"; subject = "01", session = "1")
+w.trials
 ```
 """
-function test_run(file_name::String)::Nothing
-    _wip()
-
-    isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-
-    # read and validate the test structure
-    test_structure = try
-        JSON.parsefile(file_name)
-    catch err
-        throw(ArgumentError("File $file_name cannot be parsed: $err"))
+function test_run(
+    e::NeuroAnalyzer.EXPERIMENT;
+    subject::String = "",
+    session::String = "",
+    settings::String = "",
+    seed::Union{Nothing, Int64} = e.seed,
+    out_dir::String = "",
+    save::Bool = true,
+    fullscreen::Bool = true,
+    size::Tuple{Int64, Int64} = (1200, 800),
+    visible::Bool = true,
+)::NeuroAnalyzer.TESTWINDOW
+    for (k, v) in ("subject" => subject, "session" => session)
+        occursin(r"^[A-Za-z0-9]*$", v) ||
+            throw(ArgumentError("$k must contain letters and digits only."))
     end
-    test_structure isa AbstractVector ||
-        throw(ArgumentError("$file_name must contain an array of test objects."))
-    for (idx, object) in enumerate(test_structure)
-        object isa AbstractDict && haskey(object, "type") ||
-            throw(ArgumentError("Test object $idx must be an object with a \"type\"."))
-        if object["type"] == "delay"
-            d = object["duration"]
-            # duration may be given as a number or a numeric string
-            d = d isa Real ? Float64(d) : parse(Float64, string(d))
-            d >= 0 || throw(ArgumentError("Test object $idx: duration must be ≥ 0."))
-            object["duration"] = d
-        elseif object["type"] == "image"
-            isfile(object["file"]) ||
-                throw(ArgumentError("Test object $idx: file $(object["file"]) not found."))
-        else
-            throw(ArgumentError("Test object $idx: unknown type \"$(object["type"])\"."))
+    dir = dirname(e.file_name)
+    if settings == ""
+        settings = joinpath(dir, "settings.toml")
+        isfile(settings) || (settings = "")
+    end
+    cfg = _test_settings(settings)
+    units = e.window["units"]
+    units == "deg" && isnothing(cfg.distance_cm) &&
+        throw(
+            ArgumentError(
+                "units = \"deg\" require distance_cm of the monitor in settings.toml.",
+            ),
+        )
+
+    # everything that can fail is done before the window opens
+    isnothing(seed) && (seed = Int64(rand(Random.RandomDevice(), UInt32)))
+    plan, stimuli = _test_plan(e, Random.Xoshiro(seed))
+    trials, rows = _test_trials(plan)
+    images = Dict{String, Any}()
+    for s in stimuli
+        s.fields["type"] == "image" || continue
+        f = s.fields["file"]
+        haskey(images, f) && continue
+        images[f] = try
+            FileIO.load(f)
+        catch err
+            throw(ArgumentError("File $f cannot be loaded: $(sprint(showerror, err))"))
         end
+        images[f] isa AbstractMatrix || throw(ArgumentError("$f is not an image."))
     end
 
-    css = """
-    window {
-        background-color: black;
-    }
-    """
-    cssprov = GtkCssProvider(css)
-
-    win = GtkWindow("", 0, 0)
-    Gtk4.decorated(win, false)
-    Gtk4.cursor(win, "none")
-    # attach the stylesheet to the window's display
-    push!(Gtk4.display(win), cssprov)
-
-    eck = GtkEventControllerKey(win)
-    signal_connect(eck, "key-pressed") do controller, keyval, keycode, state
-        # ESC
-        keyval == 0xff1b && close(win)
-        return nothing
+    # files
+    file_name = ""
+    if save
+        out_dir == "" && (out_dir = joinpath(dir, "data"))
+        mkpath(out_dir)
+        base =
+            (subject == "" ? "" : "sub-$(subject)_") *
+            (session == "" ? "" : "ses-$(session)_") *
+            "task-$(replace(e.name, r"[^\p{L}\p{N}]" => ""))_" *
+            Dates.format(Dates.now(), "yyyymmddTHHMMSS")
+        file_name = joinpath(out_dir, base * ".csv")
     end
 
-    Gtk4.show(win)
-    Gtk4.fullscreen(win)
+    w = test_window(;
+        file_name  = file_name,
+        fullscreen = fullscreen,
+        size       = size,
+        monitor    = cfg.number,
+        bg         = e.window["background"],
+        visible    = visible,
+    )
+    try
+        if save
+            cp(
+                e.file_name,
+                joinpath(out_dir, base * "_experiment" * splitext(e.file_name)[2]),
+            )
+            settings == "" || cp(settings, joinpath(out_dir, base * "_settings.toml"))
+        end
 
-    @async begin
+        # size of a pixel; hidden window: 96 dpi
+        px_per_cm = 96 / 2.54
+        if visible
+            cm = isnothing(cfg.size_cm) ? w.header[:monitor_size_mm] ./ 10 : cfg.size_cm
+            if cm[1] > 0
+                px_per_cm = w.header[:monitor_size_px][1] / cm[1]
+            elseif units != "px"
+                throw(
+                    ArgumentError(
+                        "The monitor does not report its size: size_cm is required in settings.toml.",
+                    ),
+                )
+            end
+        end
+        w.header[:experiment] = e.name
+        w.header[:subject] = subject
+        w.header[:session] = session
+        w.header[:seed] = seed
+        w.header[:units] = units
+        w.header[:px_per_cm] = px_per_cm
+        isnothing(cfg.distance_cm) || (w.header[:distance_cm] = cfg.distance_cm)
+
+        conv = _test_units(units, px_per_cm, cfg.distance_cm)
+        for s in stimuli
+            _test_plot!(w, s, images, conv)
+        end
+
+        # rehearse the first trial of each block; its responses are written to a copy
+        w.trials = copy(trials)
+        first_trials = unique(i -> plan[i].block, eachindex(plan))
         try
-            for object in test_structure
-                if object["type"] == "delay"
-                    sleep(object["duration"] / 1000)
-                elseif object["type"] == "image"
-                    win.child = GtkPicture(object["file"])
+            test_prepare!(w) do w
+                for i in first_trials
+                    _test_run_trial!(w, plan[i], rows[i])
                 end
             end
-            close(win)
-        catch e
-            @error "Test run failed!" exception = (e, catch_backtrace())
+        finally
+            # also after an error: the rehearsal must not be saved as data
+            w.trials = trials
         end
-    end
 
-    if !isinteractive()
-        Gtk4.GLib.waitforsignal(win, :close_request)
+        for (t, row) in zip(plan, rows)
+            _test_run_trial!(w, t, row)
+        end
+    catch err
+        err isa _TestAborted || rethrow()
+    finally
+        test_close!(w)
     end
-
-    return nothing
+    w.aborted && _info("The test was aborted by the user")
+    save && _info("Data saved in $(joinpath(out_dir, base))*")
+    return w
 end
+
+test_run(file_name::String; kwargs...)::NeuroAnalyzer.TESTWINDOW =
+    test_run(test_load(file_name); kwargs...)

@@ -1,6 +1,6 @@
 # NeuroAnalyzer structures (NEURO, HEADER, STUDY, DIPOLE, MRI, SURFACE, BEM, SOURCESPACE,
-# NOISECOV, FORWARD, SOURCEESTIMATE, INVERSE, NIBSMONTAGE, NIBSPROTOCOL), their
-# outer constructors, and the constants and checks used by their inner constructors
+# NOISECOV, FORWARD, SOURCEESTIMATE, INVERSE, NIBSMONTAGE, NIBSCOIL, NIBSPROTOCOL, TESTWINDOW,
+# EXPERIMENT), their outer constructors, and the constants and checks used by their inner constructors
 
 # data types of NEURO objects (header.recording[:data_type]), channel types and channel
 # units (header.recording[:channel_type], header.recording[:unit])
@@ -743,4 +743,42 @@ mutable struct NIBSPROTOCOL
         sessions >= 1 || throw(ArgumentError("sessions must be ≥ 1."))
         return new(type, montage, waveform, duration, ramp_in, ramp_out, sham, sessions, header)
     end
+end
+
+"""
+Window presenting the stimuli of a test (`test_window()`), with the log of the presentation.
+All times are in seconds from the opening of the window.
+"""
+mutable struct TESTWINDOW
+    screen::Union{Nothing, GLMakie.Screen} # window (nothing: closed)
+    scene::GLMakie.Scene            # stimuli are drawn here; pixels, origin at the center
+    refresh_rate::Float64           # measured refresh rate in Hz
+    sync::Symbol                    # source of the flip times: :oml, :swap or :timer
+    t0::UInt64                      # opening of the window (time_ns())
+    flips::Vector{Float64}          # time of each flip
+    dropped::Vector{Int64}          # refreshes missed before each flip
+    events::DataFrame               # presented stimuli: block, trial, label, onset, duration, frames, dropped
+    keys::DataFrame                 # pressed keys: key, time
+    trials::DataFrame               # trials and responses (test_run())
+    block::String                   # current block and trial, written to events
+    trial::Int64
+    pending::Int64                  # event still on the screen (row of events; 0: none)
+    aborted::Bool                   # ESC pressed or window closed by the user
+    file_name::String               # log file (empty: not saved)
+    header::Dict{Symbol, Any}       # monitor, resolution, date, platform
+end
+
+"""
+Experiment read from a TOML or JSON file (`test_load()`), presented with `test_run()`.
+"""
+mutable struct EXPERIMENT
+    name::String                                        # name of the experiment
+    file_name::String                                   # source file (absolute path)
+    header::Dict{String, Any}                           # version, author, description, format
+    seed::Union{Nothing, Int64}                         # random seed (nothing: a new one for each run)
+    window::Dict{String, Any}                           # background, units
+    stimuli::Dict{String, Dict{String, Any}}            # stimuli by name
+    trials::Dict{String, Vector{Dict{String, Any}}}     # steps of each kind of trial
+    blocks::Vector{Dict{String, Any}}                   # blocks in the order of presentation
+    conditions::Dict{String, DataFrame}                 # tables of conditions by file name
 end

@@ -1,0 +1,569 @@
+export test_window
+export test_close!
+export test_flip!
+export test_show!
+export test_prepare!
+export test_response
+export test_frames
+export test_time
+export test_timing
+
+"""
+    test_window(; <keyword arguments>)
+    test_window(f; <keyword arguments>)
+
+Open a window for presenting visual stimuli synchronized with the vertical refresh of the monitor.
+
+By default the window is full screen (the monitor is taken over by the window, above panels and notifications) with the mouse cursor hidden. The refresh rate of the monitor is measured when the window opens (about 3 s). The stimuli are Makie plots added to `w.scene`, in pixels, with the origin at the center of the screen; add them with `visible = false` before the presentation and show them with `test_show!()`.
+
+`ESC` (or closing the window) aborts the test: the log is saved, the window is closed and the script is stopped. With the method `test_window(f; ...)` (`do` block), the window is always closed and the log always saved: at the end of the block, after `ESC` (the program continues after the block) and after an error in the block (the error is then rethrown). Without the `do` block, `ESC` throws an error from the function that shows the next frame, and the window is closed with `test_close!()`.
+
+# Arguments
+
+- `f::Function`: test, `f(w)`
+- `file_name::String=""`: CSV file for the log of the presented stimuli; the times of all flips are written to `<name>_flips.csv`, the pressed keys to `<name>_keys.csv` and the settings (monitor, refresh rate, date, whether the test was aborted) to `<name>_info.toml`; empty: the log is not saved
+- `overwrite::Bool=false`: overwrite existing log files
+- `fullscreen::Bool=true`: full screen; `false`: a window of the size `size`, for developing a test
+- `size::Tuple{Int64, Int64}=(1200, 800)`: size of the window in pixels (if not full screen)
+- `monitor::Int64=0`: number of the monitor (0: primary monitor)
+- `bg=:gray50`: background color
+- `cursor::Bool=false`: show the mouse cursor
+- `visible::Bool=true`: `false`: hidden window with a simulated refresh, for testing scripts without a display; not full screen
+
+# Returns
+
+- `w::NeuroAnalyzer.TESTWINDOW`: window and the log: `w.events` (block and trial (`w.block` and `w.trial` at the onset, set by the test), label, onset and duration in s, number of frames, dropped frames), `w.keys` (all pressed keys and their times), `w.flips` (times of all flips in s), `w.dropped` (refreshes missed before each flip), `w.refresh_rate` (Hz), `w.aborted`; times are in seconds from the opening of the window
+
+# Notes
+
+- `w.sync` is the source of the flip times. `:oml`: reported by the display system (Linux with X11 or XWayland and a graphics driver with `GLX_OML_sync_control`); `:swap`: the time when the driver returned from the flip; `:timer`: the display is not synchronized, frames are timed by the clock (do not use for an experiment).
+- The times are those of the flip, not of the light: the delay of the monitor (scan-out from the top to the bottom of the screen, processing, response of the pixels) is constant for a given monitor and must be measured with a photodiode.
+- Anti-aliasing of the edges is off, so that images and gratings are shown without modification.
+
+# Example
+
+```julia
+using GLMakie
+w = test_window(; file_name = "test.csv") do w
+    cross = text!(w.scene, 0, 0; text = "+", fontsize = 80, align = (:center, :center), visible = false)
+    square = poly!(w.scene, Rect(-100, -100, 200, 200); color = :white, visible = false)
+    trial = function (w)
+        test_show!(w, cross; duration = 0.5, label = "fixation")
+        test_show!(w, square; duration = 0.1, label = "square")
+        test_show!(w; duration = 1.0)
+    end
+    test_prepare!(trial, w)
+    for _ = 1:10
+        trial(w)
+    end
+end
+w.events
+```
+"""
+function test_window(;
+    file_name::String = "",
+    overwrite::Bool = false,
+    fullscreen::Bool = true,
+    size::Tuple{Int64, Int64} = (1200, 800),
+    monitor::Int64 = 0,
+    bg = :gray50,
+    cursor::Bool = false,
+    visible::Bool = true,
+)::NeuroAnalyzer.TESTWINDOW
+    G = GLMakie.GLFW
+
+    # validate before the window opens: a test must not fail when its log is saved
+    if file_name != ""
+        isdir(dirname(abspath(file_name))) ||
+            throw(ArgumentError("Folder $(dirname(abspath(file_name))) does not exist."))
+        for f in _test_log_files(file_name)
+            isfile(f) && !overwrite &&
+                throw(
+                    ArgumentError(
+                        "File $f already exists; use overwrite=true to overwrite.",
+                    ),
+                )
+        end
+    end
+    all(size .> 0) || throw(ArgumentError("size must be > 0."))
+    monitor >= 0 || throw(ArgumentError("monitor must be ≥ 0."))
+
+    # monitor and its current video mode
+    nominal = 60.0
+    header = Dict{Symbol, Any}(:date => string(Dates.now()), :os => string(Sys.KERNEL))
+    if visible
+        monitors = G.GetMonitors()
+        isempty(monitors) && throw(ArgumentError("No monitor is available."))
+        monitor <= length(monitors) ||
+            throw(ArgumentError("monitor must be ≤ $(length(monitors))."))
+        mon = monitor == 0 ? G.GetPrimaryMonitor() : monitors[monitor]
+        mode = G.GetVideoMode(mon)
+        mode.refreshrate > 0 && (nominal = Float64(mode.refreshrate))
+        fullscreen && (size = (Int64(mode.width), Int64(mode.height)))
+        mm = G.GetMonitorPhysicalSize(mon)
+        header[:monitor] = G.GetMonitorName(mon)
+        header[:monitor_size_px] = [Int64(mode.width), Int64(mode.height)]
+        header[:monitor_size_mm] = [Int64(mm.width), Int64(mm.height)]
+    else
+        fullscreen = false
+    end
+    header[:nominal_refresh_rate] = nominal
+    header[:fullscreen] = fullscreen
+
+    # 1 unit of the scene = 1 pixel of the screen
+    scene = GLMakie.Scene(;
+        size = size,
+        backgroundcolor = bg,
+        camera = GLMakie.campixel!,
+    )
+    # origin at the center, also after the window is resized
+    GLMakie.on(GLMakie.viewport(scene); update = true) do a
+        s = GLMakie.widths(a)
+        GLMakie.translate!(scene, s[1] / 2, s[2] / 2, 0)
+        return nothing
+    end
+
+    # fxaa = false: post-processing would modify the pixels of the stimuli
+    screen = GLMakie.Screen(;
+        start_renderloop = false,
+        visible          = visible,
+        vsync            = true,
+        render_on_demand = false,
+        fxaa             = false,
+        ssao             = false,
+        scalefactor      = 1.0,
+        px_per_unit      = 1.0,
+        decorated        = !fullscreen,
+        focus_on_show    = true,
+        title            = "NeuroTester",
+    )
+
+    w = TESTWINDOW(
+        screen,
+        scene,
+        nominal,
+        :timer,
+        time_ns(),
+        Float64[],
+        Int64[],
+        _test_events(),
+        DataFrame(; key = String[], time = Float64[]),
+        DataFrame(),
+        "",
+        0,
+        0,
+        false,
+        "", # set after the warm-up: nothing to save before
+        header,
+    )
+
+    try
+        display(screen, scene)
+        win = GLMakie.to_native(screen)
+
+        # ESC or closing the window: the next flip stops the test
+        GLMakie.on(GLMakie.events(scene).keyboardbutton; priority = typemax(Int)) do e
+            if e.action == GLMakie.Keyboard.press
+                if e.key == GLMakie.Keyboard.escape
+                    w.aborted = true
+                else
+                    _test_key!(w, _test_key_name(e.key))
+                end
+            end
+            return GLMakie.Consume(false)
+        end
+        GLMakie.on(GLMakie.events(scene).window_open) do is_open
+            # not when the window is closed by test_close!()
+            is_open || isnothing(w.screen) || (w.aborted = true)
+            return nothing
+        end
+
+        if fullscreen
+            # stay on the monitor when another window (e.g. on a second monitor) gets the focus
+            G.SetWindowAttrib(win, G.AUTO_ICONIFY, false)
+            G.SetWindowMonitor(win, mon, 0, 0, mode.width, mode.height, mode.refreshrate)
+            # the window manager resizes the window asynchronously
+            t = time()
+            while time() - t < 2
+                GLMakie.pollevents(screen, GLMakie.Makie.BackendTick)
+                s = G.GetFramebufferSize(win)
+                (s.width, s.height) == size && Base.size(scene) == size && break
+                Libc.systemsleep(0.01)
+            end
+        end
+        if visible
+            cursor || G.SetInputMode(win, G.CURSOR, G.CURSOR_HIDDEN)
+            s = G.GetFramebufferSize(win)
+            (Int64(s.width), Int64(s.height)) == Base.size(scene) || _warn(
+                "The window has $(s.width) × $(s.height) pixels, the scene $(join(Base.size(scene), " × ")): stimuli will be scaled.",
+            )
+            GLMakie.gl_switch_context!(win)
+            G.SwapInterval(1)
+            w.sync = :swap
+            if _test_has_oml()
+                header[:oml_wait] = G.GetProcAddress("glXWaitForSbcOML")
+                header[:oml_get] = G.GetProcAddress("glXGetSyncValuesOML")
+                C_NULL in (header[:oml_wait], header[:oml_get]) || (w.sync = :oml)
+            end
+        end
+        header[:size_px] = collect(Base.size(scene))
+
+        _test_measure!(w, nominal)
+        if visible && G.GetWindowAttrib(win, G.FOCUSED) == 0
+            ccall(
+                (:glfwFocusWindow, GLMakie.GLFW.libglfw),
+                Cvoid,
+                (GLMakie.GLFW.Window,),
+                win,
+            )
+            _test_poll!(w, _test_time(w) + 0.2)
+            G.GetWindowAttrib(win, G.FOCUSED) == 0 && _warn(
+                "The test window does not have the keyboard focus: click it, or the keys are not received.",
+            )
+        end
+        # compile the functions used during the presentation, also those of the keyboard
+        GLMakie.events(scene).keyboardbutton[] =
+            GLMakie.Makie.KeyEvent(GLMakie.Keyboard.space, GLMakie.Keyboard.press)
+        GLMakie.events(scene).keyboardbutton[] =
+            GLMakie.Makie.KeyEvent(GLMakie.Keyboard.space, GLMakie.Keyboard.release)
+        for _ = 1:2
+            w.aborted || test_show!(w; frames = 3, end_keys = ["space"])
+        end
+        _test_reset!(w)
+        w.t0 = time_ns()
+        header[:date] = string(Dates.now())
+        GC.gc()
+    catch
+        # do not leave a full-screen window behind
+        w.screen = nothing
+        GLMakie.destroy!(screen)
+        rethrow()
+    end
+
+    w.file_name = file_name
+    _info(
+        "Test window: $(join(Base.size(scene), " × ")) px, refresh rate: $(round(w.refresh_rate; digits = 2)) Hz, flip times: $(w.sync)",
+    )
+    return w
+end
+
+function test_window(f::Function; kwargs...)::NeuroAnalyzer.TESTWINDOW
+    w = test_window(; kwargs...)
+    try
+        f(w)
+    catch err
+        err isa _TestAborted || rethrow()
+    finally
+        test_close!(w)
+    end
+    w.aborted && _info("The test was aborted by the user")
+    return w
+end
+
+"""
+    test_close!(w)
+
+Close the test window and save its log (if `file_name` was given to `test_window()`). The last stimulus stays on the screen for its full duration. Does nothing if the window is already closed.
+
+# Arguments
+
+- `w::NeuroAnalyzer.TESTWINDOW`
+
+# Returns
+
+- `Nothing`
+"""
+function test_close!(w::NeuroAnalyzer.TESTWINDOW)::Nothing
+    isnothing(w.screen) && return nothing
+    try
+        # end the last stimulus
+        if w.pending > 0 && isopen(w.screen)
+            _test_flip!(w)
+        elseif w.pending > 0
+            w.events[w.pending, :duration] = _test_time(w) - w.events[w.pending, :onset]
+        end
+    finally
+        screen = w.screen
+        w.screen = nothing
+        try
+            GLMakie.destroy!(screen)
+        finally
+            # trials that were not started (the test was aborted)
+            ncol(w.trials) > 0 && filter!(:onset => !ismissing, w.trials)
+            w.file_name != "" && _test_save(w)
+        end
+    end
+    return nothing
+end
+
+"""
+    test_flip!(w)
+
+Draw the current state of the scene and show it at the next vertical refresh of the monitor (flip). The function returns when the new frame is on the screen.
+
+Use it to control every frame; `test_show!()` shows stimuli for a given time.
+
+# Arguments
+
+- `w::NeuroAnalyzer.TESTWINDOW`
+
+# Returns
+
+- `t::Float64`: time of the flip, in seconds from the opening of the window
+"""
+function test_flip!(w::NeuroAnalyzer.TESTWINDOW)::Float64
+    _test_check_open(w)
+    return _test_flip_check!(w)
+end
+
+"""
+    test_show!(w, stimuli...; <keyword arguments>)
+    test_show!(f, w, stimuli...; <keyword arguments>)
+
+Show stimuli for a given time and log them in `w.events`.
+
+The stimuli appear at the next vertical refresh. The function returns during their last frame, so that the stimuli of the next `test_show!()` replace them exactly after their duration; calculations between two calls that take longer than the rest of the frame (e.g. 16.7 ms at 60 Hz) prolong the first stimulus, which is logged as dropped frames. If frames are dropped during the presentation, the remaining ones are skipped to keep the duration.
+
+# Arguments
+
+- `f::Function`: function called before each frame, `f(i)`, where `i` is the number of refreshes since the onset (0: first frame), e.g. to change the color or the position of a stimulus
+- `w::NeuroAnalyzer.TESTWINDOW`
+- `stimuli`: Makie plots in `w.scene`, made visible for this time; none: empty screen (or only the plots that are always visible)
+- `duration::Real`: duration in seconds, rounded to a whole number of frames (see `test_frames()`)
+- `frames::Int64`: duration in frames, instead of `duration`
+- `label::String`: name of the event in the log; default: `"stimulus"`, without stimuli `"blank"`
+- `end_keys::Vector{String}=String[]`: end the presentation when one of these keys is pressed (names of the keys: see `test_response()`); with `duration = Inf` the stimuli are shown until the key is pressed (`frames` is 0 in the log)
+
+# Returns
+
+- `t::Float64`: onset of the stimuli, in seconds from the opening of the window
+
+# Example
+
+```julia
+# square flickering at 1/4 of the refresh rate (15 Hz at 60 Hz) for 2 s
+test_show!(w, square; duration = 2, label = "flicker") do i
+    square.color = mod(i, 4) < 2 ? :white : :black
+end
+```
+"""
+function test_show!(
+    @nospecialize(f::Function),
+    w::NeuroAnalyzer.TESTWINDOW,
+    @nospecialize(stimuli::GLMakie.AbstractPlot...);
+    duration::Union{Nothing, Real} = nothing,
+    frames::Union{Nothing, Int64} = nothing,
+    label::String = isempty(stimuli) ? "blank" : "stimulus",
+    end_keys::Vector{String} = String[],
+)::Float64
+    _test_check_open(w)
+    xor(isnothing(duration), isnothing(frames)) ||
+        throw(ArgumentError("Either duration or frames must be given."))
+    _test_check_keys(end_keys)
+    n = if isnothing(frames)
+        # until a key is pressed
+        duration == Inf && !isempty(end_keys) ? typemax(Int64) : test_frames(w, duration)
+    else
+        frames
+    end
+    n >= 1 || throw(ArgumentError("frames must be ≥ 1."))
+
+    return _test_show!(f, w, collect(GLMakie.AbstractPlot, stimuli), n, label, end_keys)
+end
+
+function test_show!(
+    w::NeuroAnalyzer.TESTWINDOW,
+    @nospecialize(stimuli::GLMakie.AbstractPlot...);
+    kwargs...,
+)::Float64
+    return test_show!(Returns(nothing), w, stimuli...; kwargs...)
+end
+
+"""
+    test_prepare!(w)
+    test_prepare!(f, w)
+
+Prepare the presentation, without showing anything: draw all stimuli of the scene once, so that their first presentation is not delayed by compiling the code and loading the data to the graphics card, and rehearse the function `f`.
+
+The first run of any Julia code is slow (it is compiled), which drops frames in the first trial. Use the second method to run the code of a trial (each kind of trial once) before the test: it is executed at full speed, its frames are drawn but not shown and its events are not logged.
+
+Call it when all stimuli have been added to `w.scene`, before the first trial, and again after adding new ones.
+
+# Arguments
+
+- `f::Function`: code to rehearse, `f(w)`
+- `w::NeuroAnalyzer.TESTWINDOW`
+
+# Returns
+
+- `Nothing`
+
+# Example
+
+```julia
+function trial(w, cross, square)
+    test_show!(w, cross; duration = 0.5, label = "fixation")
+    test_show!(w, square; duration = 0.1, label = "square")
+end
+test_prepare!(w) do w
+    trial(w, cross, square)
+end
+```
+"""
+function test_prepare!(f::Function, w::NeuroAnalyzer.TESTWINDOW)::Nothing
+    _test_check_open(w)
+    # the last stimulus stays on the screen during the rehearsal
+    w.pending > 0 && _test_flip_check!(w)
+    plots = copy(w.scene.plots)
+    was_visible = Bool[p.visible[] for p in plots]
+    sync = w.sync
+    n_flips = length(w.flips)
+    n_events = nrow(w.events)
+    n_keys = nrow(w.keys)
+    block, trial = w.block, w.trial
+    w.sync = :none
+    try
+        # the back buffer is drawn again before the next flip
+        for p in plots
+            p.visible = true
+        end
+        _test_flip!(w)
+        for (p, v) in zip(plots, was_visible)
+            p.visible = v
+        end
+        _test_flip!(w)
+        f(w)
+    finally
+        # remove the rehearsal from the log
+        w.sync = sync
+        resize!(w.flips, n_flips)
+        resize!(w.dropped, n_flips)
+        deleteat!(w.events, (n_events + 1):nrow(w.events))
+        n_keys < nrow(w.keys) && deleteat!(w.keys, (n_keys + 1):nrow(w.keys))
+        w.block, w.trial = block, trial
+        w.pending = 0
+        for (p, v) in zip(plots, was_visible)
+            p.visible = v
+        end
+    end
+    # collect the garbage now rather than during the presentation
+    GC.gc()
+    return nothing
+end
+
+test_prepare!(w::NeuroAnalyzer.TESTWINDOW)::Nothing = test_prepare!(Returns(nothing), w)
+
+"""
+    test_response(w; <keyword arguments>)
+
+First key pressed in a period of time.
+
+The keyboard is read continuously while the test waits for the next frame, so that the times of the keys are not rounded to frames (`w.sync = :swap`: it is not read during the last 40% of each frame). The delay of the keyboard itself (from several to tens of milliseconds, depending on the model) is included.
+
+# Arguments
+
+- `w::NeuroAnalyzer.TESTWINDOW`
+- `keys::Vector{String}=["any"]`: accepted keys; other keys are ignored. Names: `"a"`–`"z"`, `"0"`–`"9"`, `"space"`, `"enter"`, `"left"`, `"right"`, `"up"`, `"down"`, `"kp_0"`–`"kp_9"` (numeric keypad), etc.; `"any"`: any key. Letters are the positions of the keys on the US keyboard, e.g. `"y"` is the key Z of the German keyboard
+- `from::Real=0`: start of the period (e.g. the onset returned by `test_show!()`), seconds from the opening of the window
+- `to::Real=Inf`: end of the period
+
+# Returns
+
+- `r::Union{Nothing, @NamedTuple{key::String, rt::Float64}}`: key and response time from `from` in seconds; `nothing` if no key was pressed
+
+# Example
+
+```julia
+t = test_show!(w, square; duration = 2, end_keys = ["left", "right"])
+r = test_response(w; keys = ["left", "right"], from = t)
+```
+"""
+function test_response(
+    w::NeuroAnalyzer.TESTWINDOW;
+    keys::Vector{String} = ["any"],
+    from::Real = 0,
+    to::Real = Inf,
+)::Union{Nothing, @NamedTuple{key::String, rt::Float64}}
+    _test_check_keys(keys)
+    i = _test_key_row(w, keys, Float64(from), Float64(to))
+    return i == 0 ? nothing : (key = w.keys.key[i], rt = w.keys.time[i] - from)
+end
+
+"""
+    test_frames(w, duration)
+
+Number of frames closest to a duration at the measured refresh rate (at least 1). The duration on the screen is `test_frames(w, duration) / w.refresh_rate`, e.g. at 60 Hz stimuli can be shown for 16.7, 33.3, 50 ms, etc.
+
+# Arguments
+
+- `w::NeuroAnalyzer.TESTWINDOW`
+- `duration::Real`: duration in seconds
+
+# Returns
+
+- `n::Int64`
+"""
+function test_frames(w::NeuroAnalyzer.TESTWINDOW, duration::Real)::Int64
+    isfinite(duration) && duration > 0 || throw(ArgumentError("duration must be > 0."))
+    return max(1, round(Int64, duration * w.refresh_rate))
+end
+
+"""
+    test_time(w)
+
+Current time on the clock of the test window, to compare with the times of flips.
+
+# Arguments
+
+- `w::NeuroAnalyzer.TESTWINDOW`
+
+# Returns
+
+- `t::Float64`: seconds from the opening of the window
+"""
+test_time(w::NeuroAnalyzer.TESTWINDOW)::Float64 = _test_time(w)
+
+"""
+    test_timing(w)
+
+Summarize the timing of a test: how regular the flips were and how many refreshes were missed. The intervals include the time between presentations (e.g. preparing the next trial).
+
+# Arguments
+
+- `w::NeuroAnalyzer.TESTWINDOW`: also after the window was closed
+
+# Returns
+
+Named tuple:
+
+- `refresh_rate::Float64`: measured refresh rate in Hz
+- `sync::Symbol`: source of the flip times (see `test_window()`)
+- `n_flips::Int64`: number of flips
+- `n_dropped::Int64`: number of missed refreshes
+- `m::Float64`: mean interval between flips without dropped frames, in ms
+- `sd::Float64`: standard deviation of these intervals, in ms
+- `max::Float64`: longest interval between flips, in ms
+"""
+function test_timing(
+    w::NeuroAnalyzer.TESTWINDOW,
+)::@NamedTuple{
+    refresh_rate::Float64,
+    sync::Symbol,
+    n_flips::Int64,
+    n_dropped::Int64,
+    m::Float64,
+    sd::Float64,
+    max::Float64,
+}
+    d = diff(w.flips) .* 1000
+    ok = d[w.dropped[2:end] .== 0]
+    return (
+        refresh_rate = w.refresh_rate,
+        sync         = w.sync,
+        n_flips      = length(w.flips),
+        n_dropped    = sum(w.dropped),
+        m            = isempty(ok) ? NaN : mean(ok),
+        sd           = length(ok) < 2 ? NaN : std(ok),
+        max          = isempty(d) ? NaN : maximum(d),
+    )
+end

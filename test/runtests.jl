@@ -39,6 +39,9 @@ global testfiles_path =
     @info "Running model.jl tests"
     @test include("model.jl")
 
+    @info "Running tester.jl tests"
+    @test include("tester.jl")
+
     @info "Running study.jl tests"
     @test include("study.jl")
 
