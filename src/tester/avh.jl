@@ -1,4 +1,4 @@
-export iavh
+export avh
 
 # left and right channel weights of a sound source at (x, y) (normalized head diagram
 # coordinates in [-0.5, 0.5]², up = front): power-law attenuation with the distance to each
@@ -29,329 +29,326 @@ function _avh_weights(x::Real, y::Real)::Tuple{Float64, Float64}
     return (round(d_l; digits = 2), round(d_r; digits = 2))
 end
 
-# session settings exported by the Save button
-function _avh_save(
-    file_name::String,
+# types of the sounds; whisper, noise and ringing have one sound each
+const _AVH_TYPES = ["voice", "whisper", "noise", "ringing"]
+const _AVH_FILES = Dict(
+    "whisper" => "whisper_2s01fifo",
+    "noise"   => "noise_2s01fifo",
+    "ringing" => "sine_8k2s01fifo",
+)
+# voices: files <language>_<m or w>_<01-15>.wav, 5 utterances of each emotional aspect
+const _AVH_LANGUAGES = ["EN", "DE", "SP", "PL"]
+const _AVH_GENDERS = ["male", "female"]
+const _AVH_CHARACTERS = ["negative", "neutral", "positive"]
+const _AVH_UTTERANCES = Dict("negative" => 1:5, "positive" => 6:10, "neutral" => 11:15)
+# amplitude at the volume of 1 and the channel weight of 1
+const _AVH_GAIN = 0.25
+
+# settings chosen by the user; the fields of a voice are missing for the other types
+const _AVH_SETTINGS = @NamedTuple{
     type::String,
-    lang::String,
-    gender::String,
-    character::String,
-    d_l::Real,
-    d_r::Real,
-    vol::Real,
-)::Nothing
+    language::Union{Missing, String},
+    gender::Union{Missing, String},
+    character::Union{Missing, String},
+    utterance::Union{Missing, String},
+    volume::Float64,
+    left::Float64,
+    right::Float64,
+    x::Float64,
+    y::Float64,
+}
+
+# write the settings, one in each line
+function _avh_save(file_name::String, s::NamedTuple)::Nothing
     open(file_name, "w") do f
-        println(f, "\"AH type\",$type")
-        # non-speech types have no language/gender/affect settings
-        is_voice = type == "voice"
-        println(f, "\"AVH language\",$(is_voice ? lang : "NA")")
-        println(f, "\"AVH gender\",$(is_voice ? gender : "NA")")
-        println(f, "\"AVH emotional aspect\",$(is_voice ? character : "NA")")
-        println(f, "\"distance L\",$d_l")
-        println(f, "\"distance R\",$d_r")
-        return print(f, "\"volume\",$vol")
+        for (name, v) in (
+            "AH type"              => s.type,
+            "AVH language"         => s.language,
+            "AVH gender"           => s.gender,
+            "AVH emotional aspect" => s.character,
+            "AVH utterance"        => s.utterance,
+            "distance L"           => s.left,
+            "distance R"           => s.right,
+            "volume"               => s.volume,
+            "position X"           => s.x,
+            "position Y"           => s.y,
+        )
+            println(f, "\"$name\",$(ismissing(v) ? "NA" : v)")
+        end
     end
     return nothing
 end
 
-# window of iavh(); `play(snd, vol, d_l, d_r)` plays a sound (replaced in tests)
-function _iavh_build(play::Function)
-    vol_step = 0.1 # volume increment / decrement per button press
-    vol_min = 0.1 # minimum allowed volume
-    vol_max = 1.0 # maximum allowed volume
+# sounds, controls and the picture of the head in a window opened with test_window()
+function _avh_build!(
+    w::TESTWINDOW,
+    language::String;
+    rng::AbstractRNG = Random.default_rng(),
+)
+    # laid out for 1200 × 850 pixels and scaled to the window
+    q = min(size(w.scene)[1] / 1200, size(w.scene)[2] / 850)
+    text(x, y, str; align = (:left, :center), visible = false) = GLMakie.text!(
+        w.scene,
+        q * x,
+        q * y;
+        text = str,
+        fontsize = 18 * q,
+        color = :black,
+        align = align,
+        visible = visible,
+    )
 
-    # voice file index ranges - 15 files per language×gender set, 5 per valence
-    idx_negative = 1:5
-    idx_positive = 6:10
-    idx_neutral = 11:15
-
-    # =========================================================================
-    # sounds
-    # =========================================================================
-    snd_whisper = wavread(joinpath(res_path, "avh/wav/whisper_2s01fifo.wav"))
-    snd_noise = wavread(joinpath(res_path, "avh/wav/noise_2s01fifo.wav"))
-    snd_sine = wavread(joinpath(res_path, "avh/wav/sine_8k2s01fifo.wav"))
-
-    # each language × gender set contains 15 WAV files named "<lang>_<g>_NN.wav":
-    #   files 01–05 → negative emotional content
-    #   files 06–10 → positive emotional content
-    #   files 11–15 → neutral emotional content
-    _load_voices(prefix::String) = [
-        wavread(joinpath(res_path, "avh/wav/$(prefix)_$(lpad(i, 2, '0')).wav"))
-        for i = 1:15
-    ]
+    loading = text(0, 0, "Loading the sounds"; align = (:center, :center), visible = true)
+    test_flip!(w)
+    load(name) = test_sound!(
+        w;
+        file = joinpath(res_path, "avh", "wav", name * ".wav"),
+        label = name,
+    )
+    sounds = Dict(type => load(name) for (type, name) in _AVH_FILES)
     voices = Dict(
-        ("EN", "male")   => _load_voices("en_m"),
-        ("EN", "female") => _load_voices("en_w"),
-        ("DE", "male")   => _load_voices("de_m"),
-        ("DE", "female") => _load_voices("de_w"),
-        ("SP", "male")   => _load_voices("sp_m"),
-        ("SP", "female") => _load_voices("sp_w"),
-        ("PL", "male")   => _load_voices("pl_m"),
-        ("PL", "female") => _load_voices("pl_w"),
+        g => [
+            load("$(lowercase(language))_$(g == "male" ? "m" : "w")_$(lpad(i, 2, '0'))")
+            for i = 1:15
+        ] for g in _AVH_GENDERS
     )
+    loading.visible = false
 
-    # for "voice", a random utterance from the 5-file pool of the language, gender and
-    # emotional valence; for other types the fixed non-speech sound
-    function select_sound(type::String, lang::String, character::String, gender::String)
-        if type == "voice"
-            idx_range =
-                character == "negative" ? idx_negative :
-                character == "positive" ? idx_positive : idx_neutral
-            return voices[(lang, gender)][rand(idx_range)]
-        end
-        return type == "whisper" ? snd_whisper : type == "noise" ? snd_noise : snd_sine
-    end
-
-    # =========================================================================
-    # state
-    # =========================================================================
-    d_l = Ref(1.0) # left-channel spatial weight (updated by clicks on the head)
-    d_r = Ref(1.0) # right-channel spatial weight
-    vol = Observable(vol_max) # playback volume
-    snd = Ref{Any}(snd_whisper) # current sound
-    pending_save = Ref(false)
-    status = Observable("Please use headphones for the best results.")
-    msg!(s) = (status[] = s; nothing)
-
-    langs = ["EN", "DE", "SP", "PL"]
-    types = ["voice", "whisper", "noise", "ringing"]
-    genders = ["male", "female"]
-    characters = ["negative", "neutral", "positive"]
-
-    # =========================================================================
-    # layout: controls | head diagram
-    # =========================================================================
-    img = rotr90(FileIO.load(joinpath(res_path, "avh/head.png")))
-    fig = GLMakie.Figure(; size = (1200, 850))
-    ctrl = fig[1, 1] = GLMakie.GridLayout(; valign = :top, tellheight = false)
-    GLMakie.colsize!(fig.layout, 1, GLMakie.Fixed(340))
-
-    GLMakie.Label(ctrl[1, 1], "Type"; halign = :right)
-    menu_type = GLMakie.Menu(ctrl[1, 2]; options = uppercase.(types), width = 160)
-    lb_lang = GLMakie.Label(ctrl[2, 1], "Language"; halign = :right)
-    menu_lang = GLMakie.Menu(ctrl[2, 2]; options = langs, width = 160)
-    lb_gender = GLMakie.Label(ctrl[3, 1], "Gender"; halign = :right)
-    menu_gender = GLMakie.Menu(ctrl[3, 2]; options = uppercase.(genders), width = 160)
-    lb_character = GLMakie.Label(ctrl[4, 1], "Emotional aspect"; halign = :right)
-    menu_character =
-        GLMakie.Menu(ctrl[4, 2]; options = uppercase.(characters), width = 160)
-
-    lb_vol = GLMakie.Label(ctrl[5, 1], lift(v -> "Volume: $v", vol); halign = :right)
-    g_vol = ctrl[5, 2] = GLMakie.GridLayout(; halign = :left)
-    bt_vol_down = GLMakie.Button(g_vol[1, 1]; label = "−", width = 50)
-    bt_vol_up = GLMakie.Button(g_vol[1, 2]; label = "+", width = 50)
-
-    bt_play = GLMakie.Button(ctrl[6, 1:2]; label = "Play", width = 260)
-    GLMakie.Label(ctrl[7, 1:2], "Settings file"; halign = :left)
-    tb_file = GLMakie.Textbox(
-        ctrl[8, 1:2];
-        width = 260,
-        placeholder = "file path (.csv)",
+    # picture of the head and position of the source on it: -0.5 to 0.5
+    side = 800 * q
+    x0, y0 = round.((-210 * q, -side / 2))
+    picture = GLMakie.image!(
+        w.scene,
+        (x0, x0 + side),
+        (y0, y0 + side),
+        rotr90(FileIO.load(joinpath(res_path, "avh", "head.png")));
+        interpolate = side != 800,
+        visible = false,
     )
-    bt_save = GLMakie.Button(ctrl[9, 1:2]; label = "Save", width = 260)
-    bt_close = GLMakie.Button(ctrl[10, 1:2]; label = "Close", width = 260)
-    GLMakie.Label(
-        ctrl[11, 1:2],
-        status;
-        halign = :left,
-        word_wrap = true,
-        width = 320,
-        color = :gray25,
-    )
-    GLMakie.rowgap!(ctrl, 12)
-
-    ax = GLMakie.Axis(
-        fig[1, 2];
-        aspect = GLMakie.DataAspect(),
-        title = "Click to place the sound source",
-        _AXIS_LOCK_KWARGS...,
-    )
-    GLMakie.hidedecorations!(ax)
-    GLMakie.hidespines!(ax)
-    GLMakie.image!(ax, img)
-    GLMakie.xlims!(ax, 0, size(img, 1))
-    GLMakie.ylims!(ax, 0, size(img, 2))
-    source = Observable(GLMakie.Point2f[])
-    GLMakie.scatter!(
-        ax,
-        source;
+    pos = Ref((0.0, 0.0))
+    marker_pos = Observable([GLMakie.Point2f(x0 + side / 2, y0 + side / 2)])
+    marker = GLMakie.scatter!(
+        w.scene,
+        marker_pos;
         marker = :circle,
-        markersize = 20,
+        markersize = 20 * q,
         color = :transparent,
         strokecolor = :red,
-        strokewidth = 2,
+        strokewidth = 2 * q,
+        visible = false,
     )
+    GLMakie.translate!(marker, 0, 0, 1)
 
-    # =========================================================================
-    # behavior
-    # =========================================================================
-    selections() = (
-        types[menu_type.i_selected[]],
-        langs[menu_lang.i_selected[]],
-        characters[menu_character.i_selected[]],
-        genders[menu_gender.i_selected[]],
-    )
-    new_sound!() = (snd[] = select_sound(selections()...); nothing)
-    play_current() = play(snd[], vol[], d_l[], d_r[])
+    # --- state ---
 
-    # speech settings are used only for voices: their labels are grayed out otherwise
-    on(menu_type.i_selected) do i
-        c = types[i] == "voice" ? :black : :gray70
-        for lb in (lb_lang, lb_gender, lb_character)
-            lb.color[] = GLMakie.to_color(c)
+    volume = Ref(1.0)
+    sound = Ref(sounds["whisper"])
+    note = text(-585, -250, "")
+    note.text = "Click the picture to place the sound source\nPlease use headphones"
+    volume_text = text(-585, 40, "Volume: 1.0")
+
+    # --- behavior ---
+
+    chosen(c, values) = values[c.selected]
+    # a voice says a random utterance, as the content of hallucinations is unpredictable
+    function new_sound!()
+        t = chosen(type, _AVH_TYPES)
+        sound[] = if t == "voice"
+            v = voices[chosen(gender, _AVH_GENDERS)]
+            v[rand(rng, _AVH_UTTERANCES[chosen(character, _AVH_CHARACTERS)])]
+        else
+            sounds[t]
         end
+        return nothing
+    end
+    # a new sound replaces the one that is being played
+    function play_sound!()
+        test_stop!(w)
+        return test_play!(
+            w,
+            sound[];
+            volume = _AVH_GAIN .* volume[] .* _avh_weights(pos[]...),
+        )
+    end
+    play_new!() = (new_sound!(); play_sound!())
+    # changes of the volume repeat the same utterance
+    function set_volume!(d)
+        volume[] = clamp(round(volume[] + d; digits = 1), 0.1, 1.0)
+        volume_text.text = "Volume: $(volume[])"
+        return play_sound!()
+    end
+    # click outside the controls
+    function place!(x, y)
+        p = ((x - x0) / side - 0.5, (y - y0) / side - 0.5)
+        all(abs.(p) .<= 0.5) || return nothing
+        pos[] = round.(p; digits = 3)
+        marker_pos[] = [GLMakie.Point2f(x, y)]
+        l, r = _avh_weights(pos[]...)
+        note.text = "Sound source: left $l, right $r"
+        return play_new!()
+    end
+    function set_type!(i)
+        # the other lists are settings of a voice
+        foreach(c -> test_enable!(c, _AVH_TYPES[i] == "voice"), (gender, character))
         return new_sound!()
     end
-    for m in (menu_lang, menu_gender, menu_character)
-        on(_ -> new_sound!(), m.i_selected)
-    end
 
-    # volume changes preview the current sound without choosing another utterance
-    on(bt_vol_up.clicks) do _
-        vol[] = round(min(vol[] + vol_step, vol_max); digits = 1)
-        return play_current()
-    end
-    on(bt_vol_down.clicks) do _
-        vol[] = round(max(vol[] - vol_step, vol_min); digits = 1)
-        return play_current()
-    end
+    # --- controls ---
 
-    # each Play chooses another utterance, as AVH are unpredictable
-    on(bt_play.clicks) do _
-        new_sound!()
-        return play_current()
-    end
-
-    # click on the head diagram: place the sound source and play
-    function place!(x::Real, y::Real)
-        source[] = [GLMakie.Point2f(x, y)]
-        d_l[], d_r[] = _avh_weights(x / size(img, 1) - 0.5, y / size(img, 2) - 0.5)
-        new_sound!()
-        play_current()
-        return msg!("Sound source: left $(d_l[]), right $(d_r[]).")
-    end
-    on(GLMakie.events(ax.scene).mousebutton; priority = 2) do ev
-        if ev.button == GLMakie.Mouse.left &&
-           ev.action == GLMakie.Mouse.press &&
-           GLMakie.is_mouseinside(ax.scene)
-            p = GLMakie.mouseposition(ax)
-            place!(p[1], p[2])
-            return GLMakie.Consume(true)
-        end
-        return GLMakie.Consume(false)
-    end
-
-    # save the session settings; an existing file is overwritten after a second click
-    on(_ -> (pending_save[] = false), tb_file.displayed_string)
-    on(bt_save.clicks) do _
-        f = String(strip(something(tb_file.displayed_string[], "")))
-        isempty(f) && return msg!("Enter the file path first.")
-        if isfile(f) && !pending_save[]
-            pending_save[] = true
-            return msg!("$f exists: click Save again to overwrite it.")
-        end
-        pending_save[] = false
-        try
-            type, lang, character, gender = selections()
-            _avh_save(f, type, lang, gender, character, d_l[], d_r[], vol[])
-        catch err
-            return msg!("File cannot be saved: $(sprint(showerror, err))")
-        end
-        return msg!("Settings saved to $f.")
-    end
-
-    ctl = Dict{Symbol, Any}(
-        :type => menu_type,
-        :lang => menu_lang,
-        :gender => menu_gender,
-        :character => menu_character,
-        :vol_up => bt_vol_up,
-        :vol_down => bt_vol_down,
-        :play => bt_play,
-        :file => tb_file,
-        :save => bt_save,
-        :close => bt_close,
-        :status => status,
+    choice(f, options, label, y, width; kwargs...) = test_choice!(
+        f, w, uppercasefirst.(options);
+        label = label, position = (-420 * q, y * q), size = (width * q, 38 * q),
+        gap = 6 * q, font_size = 18 * q, kwargs...,
     )
+    button(f, label, x, y, width) = test_button!(
+        f, w, label;
+        position = (x * q, y * q), size = (width * q, 44 * q), font_size = 18 * q,
+    )
+    type = choice(set_type!, _AVH_TYPES, "type", 325, 162; columns = 2)
+    gender = choice(_ -> new_sound!(), _AVH_GENDERS, "gender", 205, 162)
+    character = choice(_ -> new_sound!(), _AVH_CHARACTERS, "emotional aspect", 105, 106)
+    softer = button(() -> set_volume!(-0.1), "−", -504, 3, 162)
+    louder = button(() -> set_volume!(0.1), "+", -336, 3, 162)
+    play = button(play_new!, "Play", -504, -85, 162)
+    stop = button(() -> test_stop!(w), "Stop", -336, -85, 162)
+    finish = button(Returns(nothing), "Finish", -420, -150, 330)
+    labels = [
+        text(-585, y, str) for (y, str) in (
+            385 => "Type", 240 => "Gender", 140 => "Emotional aspect",
+        )
+    ]
+    new_sound!()
 
+    function settings()::_AVH_SETTINGS
+        t = chosen(type, _AVH_TYPES)
+        voice(x) = t == "voice" ? x : missing
+        l, r = _avh_weights(pos[]...)
+        return (
+            type      = t,
+            language  = voice(language),
+            gender    = voice(chosen(gender, _AVH_GENDERS)),
+            character = voice(chosen(character, _AVH_CHARACTERS)),
+            utterance = voice(sound[].label),
+            volume    = volume[],
+            left      = l,
+            right     = r,
+            x         = pos[][1],
+            y         = pos[][2],
+        )
+    end
+
+    controls = (; type, gender, character, softer, louder, play, stop, finish)
     return (;
-        fig,
-        ctl,
-        vol,
-        d_l,
-        d_r,
-        snd,
-        source,
+        controls,
+        items = (picture, marker, note, volume_text, labels..., controls...),
         place!,
-        labels = (lb_lang, lb_gender, lb_character),
+        settings,
+        sound,
+        area = (x0, y0, side),
     )
 end
 
-# play `snd` (as returned by wavread()) with the volume and channel weights; playback runs in
-# another task, as wavplay() blocks until the sound ends
-function _avh_play(snd, vol::Real, d_l::Real, d_r::Real)::Nothing
-    channel_gain = 0.25 # master scalar applied to both channel amplitudes
-    y = snd[1] .* [vol * d_l * channel_gain vol * d_r * channel_gain]
-    Threads.@spawn try
-        wavplay(y, snd[2])
-    catch err
-        @error "Playback failed" exception = (err, catch_backtrace())
+# run the tool in the window; returns the settings after a click on Finish
+function _avh_run!(w::TESTWINDOW, a::NamedTuple)::_AVH_SETTINGS
+    test_prepare!(w) do w
+        test_play!(w, a.sound[])
+        return test_controls!(
+            a.place!, w, a.items...;
+            end_buttons = a.controls.finish, label = "avh",
+        )
     end
-    return nothing
+    test_controls!(
+        a.place!, w, a.items...;
+        end_buttons = a.controls.finish, label = "avh",
+    )
+    return a.settings()
 end
 
 """
-    iavh()
+    avh(; <keyword arguments>)
 
-**Interactive Auditory (Verbal) Hallucination (iAVH) Simulator** - a clinical and research tool for recreating auditory hallucination experiences in a controlled, configurable environment.
+**Auditory (Verbal) Hallucination (AVH) Simulator** - a clinical and research tool for recreating auditory hallucinations: the subject changes the type, position and volume of a sound and, for a voice, its gender and emotional content, until it resembles what they hear. The language of the voices is set by the examiner.
 
-Practitioners can combine spatial positioning, volume, sound type, and (for speech) linguistic and emotional content to explore what a patient might perceive. At the end of a session the complete parameter set can be exported to a CSV file for further analysis or record keeping.
+The tool is shown in the window of NeuroTester (see `test_window()`): by default full screen, operated with the mouse. The button **Finish** ends it and returns the settings; `ESC` closes the window without returning or saving them.
 
-Sound types:
-
-| Type     | Description                                               |
-|----------|-----------------------------------------------------------|
-| Voice    | Auditory Verbal Hallucinations (AVH) - intelligible speech|
-| Whisper  | Unintelligible whispered background voice                 |
-| Noise    | Broadband background noise                                |
-| Ringing  | Pure 8 000 Hz sine tone (tinnitus simulation)             |
-
-Speech settings (active only when *Voice* is selected)
-
-- **Language** - English (EN), German (DE), Spanish (SP), Polish (PL)
-- **Gender** - Male / Female voice
-- **Emotional aspect** - Negative / Neutral / Positive content
-
-Each language × gender × valence combination draws randomly from a pool of five pre-recorded utterances on every playback event, reflecting the unpredictable nature of AVH.
-
-Spatial positioning
-
-Click anywhere on the head diagram to place the sound source in space. The left and right channel amplitudes are derived from the Euclidean distance between the clicked point and each simulated ear position using a power-law attenuation model `amplitude = (1 − distance)⁴`, with additional inter-aural asymmetry applied when the source is lateralized (the farther ear receives 75 % of the nearer ear's amplitude). A source inside the drawn head has the same amplitude in both channels (0.81), so that the sound is heard inside the head.
-
-Volume control
-
-Use the **+** / **−** buttons to adjust playback volume in increments of 0.1 (range: 0.1 – 1.0). Volume changes preview the *current* sound at the new level without re-randomizing the selected utterance.
-
-Export (Save button)
-
-Enter the file path and press **Save** to write a CSV containing: AH type, AVH language, AVH gender, AVH emotional aspect, left channel distance weight, right channel distance weight, and volume. Non-speech types record `NA` for the speech-only fields.
-
-**Headphones are required**. Accurate binaural spatialization requires headphones. The window shows a reminder on startup.
+`Warning:` **headphones are required**, as the position of the sound is given by the balance between the ears. Start with a low volume of the system: recreated hallucinations may be distressing.
 
 # Arguments
 
-None.
+- `language::String="EN"`: language of the voices: `"EN"` (English), `"DE"` (German), `"SP"` (Spanish) or `"PL"` (Polish)
+- `file_name::String=""`: CSV file for the settings, one in each line; empty: they are only returned
+- `overwrite::Bool=false`: overwrite an existing file
+- `fullscreen::Bool=true`: full screen; `false`: a window of 1200 × 850 pixels
+- `monitor::Int64=0`: number of the monitor (0: primary monitor)
+- `sound_device::String=""`: name of the sound output, see `test_sound!()`; empty: the default output of the system
+- `sound_latency::Real=$_TEST_SOUND_LATENCY`: latency of the sound in seconds, see `test_sound!()`
+- `rng::AbstractRNG=Random.default_rng()`: random number generator choosing the utterances; for the same ones in each run use e.g. `Random.Xoshiro(1)`
 
 # Returns
 
-- `Nothing`
+`nothing` after `ESC`, otherwise a `NamedTuple`:
+
+| Field       | Type      | Description                                                                     |
+|-------------|-----------|---------------------------------------------------------------------------------|
+| `type`      | `String`  | `"voice"`, `"whisper"`, `"noise"` or `"ringing"`                                |
+| `language`  | `String`  | `"EN"`, `"DE"`, `"SP"` or `"PL"`; `missing` if the type is not a voice          |
+| `gender`    | `String`  | `"male"` or `"female"`; as above                                                |
+| `character` | `String`  | emotional aspect: `"negative"`, `"neutral"` or `"positive"`; as above           |
+| `utterance` | `String`  | name of the last chosen recording, e.g. `"en_m_03"`; as above                   |
+| `volume`    | `Float64` | 0.1 to 1.0                                                                      |
+| `left`      | `Float64` | weight of the left channel, given by the position of the source                 |
+| `right`     | `Float64` | weight of the right channel                                                     |
+| `x`, `y`    | `Float64` | position of the source on the picture, -0.5 to 0.5; (0, 0): center of the head; x to the right, y to the front |
+
+# Details
+
+- Types: voice (a recorded utterance), whisper (unintelligible), broadband noise and ringing (8000 Hz tone, tinnitus). All sounds have the same loudness.
+- Each gender and emotional aspect has 5 utterances in each language. **Play** and a click on the picture choose one of them at random, as the content of hallucinations is unpredictable; a change of the volume repeats the current one.
+- A click on the picture (view from above, nose up) places the source of the sound. The weight of each channel is `(1 − d)⁴`, where `d` is the distance to the ear; for the farther ear it is multiplied by 0.75. A source inside the drawn head has the same weight in both channels (0.81), so that the sound is heard inside the head; this is the position at the start.
+- The amplitude of each channel is the sound × volume × weight × $_AVH_GAIN.
 """
-function iavh()::Nothing
-    w = _iavh_build(_avh_play)
-    screen = GLMakie.Screen(; title = "NeuroTester: iavh()")
-    on(_ -> close(screen), w.ctl[:close].clicks)
-    display(screen, w.fig)
-    wait(screen)
-    return nothing
+function avh(;
+    language::String = "EN",
+    file_name::String = "",
+    overwrite::Bool = false,
+    fullscreen::Bool = true,
+    monitor::Int64 = 0,
+    sound_device::String = "",
+    sound_latency::Real = _TEST_SOUND_LATENCY,
+    rng::AbstractRNG = Random.default_rng(),
+)::Union{Nothing, _AVH_SETTINGS}
+    language in _AVH_LANGUAGES ||
+        throw(ArgumentError("language must be one of: $(join(_AVH_LANGUAGES, ", "))."))
+    # checked before the test, so that its result is not lost
+    if file_name != ""
+        dir = dirname(abspath(file_name))
+        isdir(dir) || throw(ArgumentError("Folder $dir does not exist."))
+        isfile(file_name) && !overwrite && throw(
+            ArgumentError(
+                "File $file_name already exists; use overwrite=true to overwrite.",
+            ),
+        )
+    end
+
+    s = Ref{Union{Nothing, _AVH_SETTINGS}}(nothing)
+    test_window(;
+        fullscreen = fullscreen,
+        size = (1200, 850),
+        monitor = monitor,
+        bg = :white,
+        cursor = true,
+        sound_device = sound_device,
+        sound_latency = sound_latency,
+    ) do w
+        return s[] = _avh_run!(w, _avh_build!(w, language; rng = rng))
+    end
+    if !isnothing(s[]) && file_name != ""
+        try
+            _avh_save(file_name, s[])
+        catch err
+            # the settings are still returned
+            _warn("File $file_name cannot be saved: $(sprint(showerror, err))")
+        end
+    end
+    return s[]
 end

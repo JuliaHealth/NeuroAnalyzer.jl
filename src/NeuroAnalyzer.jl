@@ -634,8 +634,8 @@ include("recorder/edar.jl")
 include("recorder/rt_plotter.jl")
 
 # tester
+include("tester/avh.jl")
 include("tester/ftt.jl")
-include("tester/iavh.jl")
 include("tester/tpt.jl")
 include("tester/test_run.jl")
 include("tester/test_window.jl")

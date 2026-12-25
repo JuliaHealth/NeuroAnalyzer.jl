@@ -33,7 +33,7 @@ w.pinch!(true)
 w.pinch!(false)
 @test w.img[] == img0
 
-@info "Test: iAVH"
+@info "Test: avh()"
 # spatialization: symmetric in front, louder on the side of the source
 d_l, d_r = NeuroAnalyzer._avh_weights(0.0, 0.3)
 @test d_l == d_r > 0
@@ -46,32 +46,115 @@ end
 # next to the ear, outside the head
 d_l, d_r = NeuroAnalyzer._avh_weights(0.07, 0.0)
 @test d_r > 0.9 > d_l > 0
-played = []
-w = NeuroAnalyzer._iavh_build((snd, vol, l, r) -> push!(played, (vol, l, r)))
-c = w.ctl
-c[:vol_down].clicks[] += 1
-@test w.vol[] == 0.9 && length(played) == 1
-c[:vol_up].clicks[] += 1
-c[:vol_up].clicks[] += 1
-@test w.vol[] == 1.0
-c[:type].i_selected[] = 3
-@test w.labels[1].color[] == GLMakie.to_color(:gray70)
-c[:type].i_selected[] = 1
-@test w.labels[1].color[] == GLMakie.to_color(:black)
-# a source on the left of the head diagram (800 × 800 px)
-w.place!(100, 400)
-@test w.d_l[] > w.d_r[] && played[end] == (1.0, w.d_l[], w.d_r[])
-f = joinpath(mktempdir(), "avh.csv")
-c[:file].displayed_string[] = f
-c[:save].clicks[] += 1
-@test isfile(f) && occursin("\"distance L\",$(w.d_l[])", read(f, String))
-# an existing file is overwritten only after a second click
-c[:type].i_selected[] = 2
-c[:save].clicks[] += 1
-@test occursin("voice", read(f, String))
-c[:save].clicks[] += 1
-@test occursin("whisper", read(f, String)) &&
-      occursin("\"AVH language\",NA", read(f, String))
+# the tool in a hidden window; `av_plan`: clicks on the options of the controls or on the picture
+# (position of the source), one after another
+function av_run(av_plan; language = "EN", size = (600, 425), seed = 1)
+    av_s, av_a, av_seen = Ref{Any}(nothing), Ref{Any}(nothing), []
+    av_click = function (w, x, y)
+        GLMakie.events(w.scene).mouseposition[] =
+            (x + Base.size(w.scene)[1] / 2, y + Base.size(w.scene)[2] / 2)
+        for av_e in (GLMakie.Mouse.press, GLMakie.Mouse.release)
+            GLMakie.events(w.scene).mousebutton[] =
+                GLMakie.Makie.MouseButtonEvent(GLMakie.Mouse.left, av_e)
+        end
+        return nothing
+    end
+    av_w = test_window(; visible = false, size = size, bg = :white) do w
+        a = av_a[] =
+            NeuroAnalyzer._avh_build!(
+            w,
+            language;
+            rng = NeuroAnalyzer.Random.Xoshiro(seed),
+        )
+        av_n, av_done = Ref(0), Ref(0)
+        w.input = function ()
+            # a click every 3 frames
+            w.sync === :none && return nothing
+            av_n[] == 0 && (av_n[] = length(w.flips))
+            i = (length(w.flips) - av_n[]) ÷ 3
+            i > av_done[] && av_done[] < length(av_plan) || return nothing
+            av_done[] += 1
+            push!(av_seen, a.settings())
+            c = av_plan[av_done[]]
+            if c === :esc
+                GLMakie.events(w.scene).keyboardbutton[] =
+                    GLMakie.Makie.KeyEvent(GLMakie.Keyboard.escape, GLMakie.Keyboard.press)
+            elseif c[1] isa Symbol
+                b = a.controls[c[1]].boxes[c[2]]
+                av_click(w, (b.origin .+ b.widths ./ 2)...)
+            else
+                av_click(w, (a.area[1:2] .+ (c .+ 0.5) .* a.area[3])...)
+            end
+            return nothing
+        end
+        return av_s[] = NeuroAnalyzer._avh_run!(w, a)
+    end
+    return (w = av_w, s = av_s[], a = av_a[], seen = av_seen)
+end
+av = av_run([
+    (:softer, 1), (:softer, 1), (:louder, 1), (-0.25, 0.0), (:play, 1),
+    (:gender, 2), (:character, 3), (:play, 1), (:type, 3), (:gender, 1), (:play, 1), (:stop, 1),
+    (0.25, 0.0), (:type, 1), (:louder, 1), (:louder, 1), (:finish, 1),
+]; language = "PL")
+# at the start: a male voice in the center of the head
+@test isequal(
+    av.seen[1][[:type, :language, :gender, :character, :volume, :left, :right, :x, :y]],
+    (
+        type = "voice", language = "PL", gender = "male", character = "negative",
+        volume = 1.0, left = 0.81, right = 0.81, x = 0.0, y = 0.0,
+    ),
+)
+@test [s.volume for s in av.seen[2:4]] == [0.9, 0.8, 0.9]
+# a change of the volume repeats the same utterance
+@test allequal(s.utterance for s in av.seen[1:4])
+@test av.seen[5].x ≈ -0.25 atol = 0.005
+@test (av.seen[5].left, av.seen[5].right) ==
+      NeuroAnalyzer._avh_weights(av.seen[5].x, av.seen[5].y)
+@test all(startswith(s.utterance, "pl_m_0") for s in av.seen[1:6])
+@test av.seen[9].utterance in ("pl_w_06", "pl_w_07", "pl_w_08", "pl_w_09", "pl_w_10")
+# noise has no settings of a voice, and they cannot be changed
+@test av.seen[10].type == "noise" && ismissing(av.seen[10].language)
+@test all(ismissing, av.seen[12][[:language, :gender, :character, :utterance]])
+@test av.seen[15].type == "voice" && av.seen[15].gender == "female"
+# played: 3 changes of the volume, source, play, play, noise, source, 2 changes of the volume
+@test nrow(av.w.sounds) == 10
+@test av.w.sounds.label[7] == "noise_2s01fifo" && av.w.sounds.label[8] == "noise_2s01fifo"
+@test av.w.sounds.left[1:3] ≈ 0.25 .* 0.81 .* [0.9, 0.8, 0.9]
+@test av.w.sounds.left[4] ≈ 0.25 * 0.9 * av.seen[5].left > av.w.sounds.right[4]
+# a new sound stops the previous one
+@test all(av.w.sounds.duration .< 0.5)
+@test isequal(av.s, av.a.settings()) && av.s.volume == 1.0 && av.s.right > av.s.left > 0
+@test av.w.clicks.control[end] == "Finish" && "type: Noise" in av.w.clicks.control
+# the same utterances for the same seed, in a window of another size
+av_plan = [fill((:play, 1), 6); (0.1, 0.2); (:finish, 1)]
+av = av_run(av_plan)
+av_u = [s.utterance for s in av.seen]
+@test !allequal(av_u) && av_u == [s.utterance for s in av_run(av_plan; size = (900, 500)).seen]
+# all boxes and the picture are in the window and do not overlap
+av_b = [b for c in av.a.controls for b in c.boxes]
+av_in(b) = all(abs.(b.origin) .<= (300, 212.5)) && all(abs.(b.origin .+ b.widths) .<= (300, 212.5))
+@test all(av_in, av_b)
+@test all(b -> b.origin[1] + b.widths[1] < av.a.area[1], av_b)
+@test all(
+    i == j || any(av_b[i].origin .+ av_b[i].widths .<= av_b[j].origin) ||
+    any(av_b[j].origin .+ av_b[j].widths .<= av_b[i].origin) for i in eachindex(av_b),
+    j in eachindex(av_b)
+)
+# ESC: no settings
+av_e = av_run([(:play, 1), :esc])
+@test av_e.w.aborted && isnothing(av_e.s)
+# saved settings
+av_f = joinpath(mktempdir(), "avh.csv")
+NeuroAnalyzer._avh_save(av_f, av.s)
+av_l = readlines(av_f)
+@test length(av_l) == 10 && av_l[1:2] == ["\"AH type\",voice", "\"AVH language\",EN"]
+@test "\"AVH utterance\",$(av.s.utterance)" in av_l && "\"distance L\",$(av.s.left)" in av_l
+NeuroAnalyzer._avh_save(av_f, merge(av.s, (type = "noise", language = missing)))
+@test readlines(av_f)[1:2] == ["\"AH type\",noise", "\"AVH language\",NA"]
+# checked before the window opens
+@test_throws "language must be" avh(; language = "FR")
+@test_throws "already exists" avh(; file_name = av_f)
+@test_throws "does not exist" avh(; file_name = joinpath(dirname(av_f), "none", "avh.csv"))
 
 @info "Test: FTT"
 # taps: the last press has no release (still pressed at the end) and is dropped
