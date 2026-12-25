@@ -1173,6 +1173,13 @@ n_ppf = od2conc(n_tmp; ppf = [2.0, 2.0])
 dpf = nirs_dpf(; age = 30, wl = nirs.header.recording[:wavelengths])
 @test od2conc(n_tmp; age = 30).data ≈ od2conc(n_tmp; ppf = dpf).data
 @test_throws ArgumentError od2conc(n_tmp; ppf = [1.0, 1.0], age = 30)
+# OD channels of one wavelength only
+@test_throws ArgumentError od2conc(n_tmp; ch = labels(n_tmp)[findfirst(==("nirs_od"), n_tmp.header.recording[:channel_type])])
+# long signal: the results are always the same (threaded BLAS calls gave wrong samples)
+n_long = deepcopy(n_tmp)
+n_long.data = repeat(n_tmp.data, 1, 20, 1)
+n_long_hb = od2conc(n_long).data[(n_opt + 1):(n_opt + 6), :, 1]
+@test n_long_hb == repeat(n_tmp2.data[(n_opt + 1):(n_opt + 6), :, 1], 1, 20)
 
 @info "Test: nirs_distance() / nirs_sci() / nirs_cv() / nirs_quality()"
 @test nirs_distance(nirs).d ≈ fill(30.0, 4)
@@ -1251,6 +1258,24 @@ g_c = nirs_glm(n_c; condition = Dict("task_b" => "task"))
 @test nrow(nirs_glm(n_c)) == 2 * nrow(g)
 @test_throws ArgumentError nirs_glm(n_c; cond = "x")
 @test_throws ArgumentError nirs_glm(n_sim; marker_type = "response")
+
+# whitened cross-products: as from the filtered design matrix
+glm_n, glm_a = 2000, [0.5, 0.2, -0.1]
+glm_dct = NeuroAnalyzer._dct_drift(glm_n, 10, 0.05)
+glm_X = hcat(sin.((1:glm_n) ./ 7), cos.((1:glm_n) .^ 1.1), ones(glm_n), glm_dct)
+glm_e = sin.((1:glm_n) .^ 1.3)
+glm_f(x) = x[4:end] .- sum(glm_a[j] .* x[(4 - j):(end - j)] for j = 1:3)
+glm_Xw = reduce(hcat, glm_f.(eachcol(glm_X)))
+glm_w = NeuroAnalyzer._glm_whitened(
+    glm_X, NeuroAnalyzer._dct_basis(sin, glm_n, size(glm_dct, 2)), glm_e, glm_a,
+)
+@test glm_w[1] ≈ glm_Xw' * glm_Xw
+@test glm_w[2] ≈ glm_Xw' * glm_f(glm_e)
+@test glm_w[3] ≈ sum(abs2, glm_f(glm_e))
+# least squares: well- and ill-conditioned design (QR)
+@test NeuroAnalyzer._ols(glm_X, [glm_e glm_X[:, 1]]) ≈ glm_X \ [glm_e glm_X[:, 1]]
+glm_X2 = hcat(glm_X, glm_X[:, 1] .+ 1e-5 .* glm_e)
+@test NeuroAnalyzer._ols(glm_X2, [glm_e;;]) == glm_X2 \ [glm_e;;]
 
 @info "Test: nirs_ssr()"
 n_s = nirs_ssr(n_sim)
@@ -2278,6 +2303,17 @@ if Sys.islinux()
 end
 
 @info "Test: small processing helpers"
+# FIR frequency response at n frequencies (0 to Nyquist), also of filters longer than the FFT
+for fir_n in (512, 9)
+    fir_h = [0.1, 0.4, -0.3, 0.2, 0.05, 0.7, -0.2, 0.3, 0.1, 0.6, 0.2, -0.5, 0.3, 0.1, 0.2, 0.4, -0.1, 0.3, 0.2]
+    fir_w = range(0, π; length = fir_n)
+    @test NeuroAnalyzer._fir_freqresp(fir_h, fir_n) ≈
+          [sum(fir_h[k] * cis(-w * (k - 1)) for k in eachindex(fir_h)) for w in fir_w]
+end
+ins_d = rand(4, 5, 2)
+ins_o = NeuroAnalyzer._data_insert_ch(ins_d, 3, 2)
+@test size(ins_o) == (6, 5, 2)
+@test ins_o[[1, 2, 3, 6], :, :] == ins_d
 @test NeuroAnalyzer._ssp_unit_scale("fT") == 1e15
 @test NeuroAnalyzer._ssp_unit_scale("fT/cm") == 1e13
 @test NeuroAnalyzer._ssp_unit_scale("T") == 1.0

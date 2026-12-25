@@ -46,8 +46,111 @@ end
 function _dct_drift(n::Int64, fs::Int64, cutoff::Real)::Matrix{Float64}
     k = floor(Int64, 2 * (n / fs) * cutoff + 1)
     k <= 1 && return zeros(n, 0)
-    t = 0:(n - 1)
-    return reduce(hcat, [cos.(pi .* (2 .* t .+ 1) .* j ./ (2 * n)) for j = 1:(k - 1)])
+    return _dct_basis(cos, n, k - 1)
+end
+
+# cosines (`f = cos`, DCT basis) or sines (`f = sin`) of 1:k half-periods over n samples
+function _dct_basis(f::Function, n::Int64, k::Int64)::Matrix{Float64}
+    out = Matrix{Float64}(undef, n, k)
+    Threads.@threads for j = 1:k
+        @inbounds for t = 0:(n - 1)
+            out[t + 1, j] = f(pi * (2 * t + 1) * j / (2 * n))
+        end
+    end
+    return out
+end
+
+# sums of x[t] x[t + k] for the lags k = 0:pmax (in blocks of samples that fit in the CPU cache;
+# not BLAS: its threads slow down the Julia threads that process the channels)
+function _autocor_sums(x::AbstractVector, pmax::Int64)::Vector{Float64}
+    n = length(x)
+    r = zeros(pmax + 1)
+    for i1 = 1:4096:n, k = 0:pmax
+        s = 0.0
+        @inbounds @simd for t = i1:min(i1 + 4095, n - k)
+            s = muladd(x[t], x[t + k], s)
+        end
+        r[k + 1] += s
+    end
+    return r
+end
+
+# Prewhitened cross-products of the GLM of one channel: XᵀX, Xᵀe and eᵀe of the design matrix
+# X = [task regressors | 1 | cosine drifts] and of the signal e, both filtered with the whitening
+# filter x[t] - Σ a[j] x[t - j] and limited to the samples t > length(a).
+#
+# The filter only scales the constant and changes the amplitude and phase of the cosines (a
+# filtered cosine is a sum of this cosine and the sine of the same frequency, `X_sin`), so only the
+# task regressors have to be filtered. The samples are processed in short blocks: no whitened copy
+# of the whole design matrix is needed for each channel.
+function _glm_whitened(
+    X::Matrix{Float64},
+    X_sin::Matrix{Float64},
+    e::AbstractVector,
+    a::Vector{Float64},
+)::Tuple{Matrix{Float64}, Vector{Float64}, Float64}
+    n, k = size(X)
+    n_dct = size(X_sin, 2)
+    n_task = k - 1 - n_dct
+    p = length(a)
+    # response of the filter to the constant and to the cosines
+    gain = 1 - sum(a)
+    c_cos = [1 - sum(a[j] * cospi(j * f / n) for j = 1:p) for f = 1:n_dct]
+    c_sin = [-sum(a[j] * sinpi(j * f / n) for j = 1:p) for f = 1:n_dct]
+
+    # y .= x[t] - Σ a[j] x[t - j] for the m samples t after i0
+    function whiten!(y, x, i0, m)
+        @inbounds @simd for i = 1:m
+            y[i] = x[i0 + i]
+        end
+        @inbounds for j = 1:p
+            aj = a[j]
+            @simd for i = 1:m
+                y[i] = muladd(-aj, x[i0 + i - j], y[i])
+            end
+        end
+        return nothing
+    end
+
+    len = 256
+    # block of samples of the filtered X and e (the last column)
+    W = zeros(len, k + 1)
+    G = zeros(k + 1, k + 1)
+    for i0 = p:len:(n - 1)
+        m = min(len, n - i0)
+        for j = 1:n_task
+            whiten!(view(W, :, j), view(X, :, j), i0, m)
+        end
+        W[1:m, n_task + 1] .= gain
+        @inbounds for f = 1:n_dct
+            j = n_task + 1 + f
+            @simd for i = 1:m
+                W[i, j] = c_cos[f] * X[i0 + i, j] + c_sin[f] * X_sin[i0 + i, f]
+            end
+        end
+        whiten!(view(W, :, k + 1), e, i0, m)
+        @inbounds for j2 = 1:(k + 1), j1 = 1:j2
+            s = 0.0
+            @simd for i = 1:m
+                s = muladd(W[i, j1], W[i, j2], s)
+            end
+            G[j1, j2] += s
+        end
+    end
+
+    return Matrix(Symmetric(G[1:k, 1:k])), G[1:k, k + 1], G[k + 1, k + 1]
+end
+
+# least-squares solution of X B = Y: normal equations if X (columns scaled to unit length) is well
+# conditioned, otherwise QR (much slower)
+function _ols(X::Matrix{Float64}, Y::Matrix{Float64})::Matrix{Float64}
+    XtX = X' * X
+    d = sqrt.(diag(XtX))
+    if all(>(0), d)
+        S = Symmetric(XtX ./ (d .* d'))
+        cond(S) < 1e4 && return (cholesky(S) \ ((X' * Y) ./ d)) ./ d
+    end
+    return X \ Y
 end
 
 # AR(p) models of x for all orders p = 1:pmax (Yule-Walker, Levinson-Durbin): the coefficients
@@ -58,7 +161,7 @@ function _ar_yw(
     pmax::Int64,
 )::Tuple{Vector{Vector{Float64}}, Vector{Float64}}
     n = length(x)
-    r = [dot(view(x, 1:(n - k)), view(x, (1 + k):n)) / n for k = 0:pmax]
+    r = _autocor_sums(x, pmax) ./ n
     as = Vector{Vector{Float64}}(undef, pmax)
     es = zeros(pmax)
     a = Float64[]
@@ -166,21 +269,25 @@ function nirs_glm(
         end
         X_task[:, k] = DSP.conv(u, h)[1:n]
     end
-    X = hcat(X_task, ones(n), _dct_drift(n, fs, drift))
+    X_drift = _dct_drift(n, fs, drift)
+    X_sin = ar > 0 ? _dct_basis(sin, n, size(X_drift, 2)) : zeros(n, 0)
+    X = hcat(X_task, ones(n), X_drift)
     k = size(X, 2)
 
     # ordinary least squares of all channels at once (the design is the same for all channels)
-    B_ols = X \ Matrix(obj.data[ch, :, 1]')
+    Y = permutedims(obj.data[ch, :, 1])
+    B_ols = _ols(X, Y)
+    # residuals
+    mul!(Y, X, B_ols, -1, 1)
+    XtX_ols = X' * X
 
     # one row per channel and condition: (beta, se, t, df, p)
     rows =
         Vector{Vector{Tuple{Float64, Float64, Float64, Int64, Float64}}}(undef, length(ch))
     Threads.@threads for ch_idx in eachindex(ch)
-        y = obj.data[ch[ch_idx], :, 1]
         b = B_ols[:, ch_idx]
-        res = y .- X * b
-        Xw, yw = X, y
-        p_ar = 0
+        res = @view(Y[:, ch_idx])
+        a = Float64[]
         if ar > 0
             # AR order by BIC (models of all orders from one Levinson-Durbin recursion)
             pmax = min(ar, n ÷ 4)
@@ -191,21 +298,22 @@ function nirs_glm(
                 bic = n * log(es[p]) + p * log(n)
                 bic < best[1] && (best = (bic, p))
             end
-            p_ar = best[2]
-            if p_ar > 0
-                # whitening filter: x[t] - Σ a[j] x[t - j], for t > p_ar
-                wf = vcat(1.0, -as[p_ar])
-                yw = DSP.filt(wf, y)[(p_ar + 1):n]
-                Xw = DSP.filt(wf, X)[(p_ar + 1):n, :]
-            end
+            best[2] > 0 && (a = as[best[2]])
         end
-        # normal equations: XᵀX is needed for the covariance of the estimates anyway
-        XtX = Symmetric(Xw' * Xw)
-        p_ar > 0 && (b = XtX \ (Xw' * yw))
-        res_w = yw .- Xw * b
-        dfr = length(yw) - k
-        sigma2 = sum(abs2, res_w) / dfr
-        cov_b = sigma2 .* inv(XtX)
+        if isempty(a)
+            XtX = XtX_ols
+            rss = sum(abs2, res)
+        else
+            # the whitened model is fitted to the whitened residuals of the ordinary least
+            # squares: its estimates are the corrections of b
+            XtX, Xte, ete = _glm_whitened(X, X_sin, res, a)
+            db = Symmetric(XtX) \ Xte
+            b .+= db
+            rss = ete - dot(db, Xte)
+        end
+        dfr = n - length(a) - k
+        sigma2 = rss / dfr
+        cov_b = sigma2 .* inv(Symmetric(XtX))
         rows[ch_idx] = map(eachindex(conds)) do j
             se = sqrt(cov_b[j, j])
             tv = b[j] / se

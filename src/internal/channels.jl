@@ -209,6 +209,22 @@ function _rec_insert_ch_fields!(rec::Dict, at::Int64, n::Int64, ch_n::Int64)::No
     return nothing
 end
 
+# copy of `data` (channels × samples × epochs) with `n` new channels after channel `at`; the
+# values of the new channels are not set
+function _data_insert_ch(data::Array{Float64, 3}, at::Int64, n::Int64)::Array{Float64, 3}
+    ch_n = size(data, 1)
+    out = Array{Float64, 3}(undef, ch_n + n, size(data, 2), size(data, 3))
+    Threads.@threads for idx in CartesianIndices(axes(data)[2:3])
+        @inbounds for c = 1:at
+            out[c, idx] = data[c, idx]
+        end
+        @inbounds for c = (at + 1):ch_n
+            out[c + n, idx] = data[c, idx]
+        end
+    end
+    return out
+end
+
 # impedances of the channels (kΩ); NaN: unknown (also if the header has no impedances, e.g.
 # objects saved by older versions)
 function _ch_impedance(obj::NeuroAnalyzer.NEURO)::Vector{Float64}

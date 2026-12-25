@@ -1,7 +1,8 @@
 #! /usr/bin/env bash
 
 # Create a STABLE release of NeuroAnalyzer.jl:
-# - format and analyze the code on devel
+# - format and analyze the code on devel, run the tests with code coverage (see code_analysis.jl;
+#   reports: jet_report.txt, coverage_report.txt)
 # - merge devel into main
 # - drop "-dev" from the version
 # - publish the "-dev" artifact archives as stable ones and recalculate the checksums in
@@ -245,7 +246,7 @@ if [[ -n "$(git status --porcelain)" ]]; then
   git commit -m "update: code formatting"
 fi
 
-echo "Running code analysis"
+echo "Running code analysis and tests"
 julia -q --color=yes -O2 -g0 --threads "$THREADS" --cpu-target=native "$CODE_ANALYSIS_SCRIPT"
 
 # the "-dev" archives must be on the server (devel was tested with them)

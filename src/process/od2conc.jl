@@ -52,6 +52,35 @@ function _length_to_mm(unit::String)::Union{Nothing, Float64}
     return nothing
 end
 
+# concentration changes (HbO, HbR, HbT, in μM or μM·mm) of the optode pairs, written to the
+# channels of `out` after channel `at`; `od_ch`, `l`: channels of `od` of each pair and their
+# path length factors, `einv`: (HbO, HbR) × wavelengths; samples are processed in parallel (the
+# channels of a sample are adjacent in the memory)
+function _od2conc!(
+    out::Array{Float64, 3},
+    od::Array{Float64, 3},
+    at::Int64,
+    od_ch::Vector{Vector{Int64}},
+    l::Vector{Vector{Float64}},
+    einv::Matrix{Float64},
+)::Nothing
+    Threads.@threads for k in CartesianIndices(axes(od)[2:3])
+        @inbounds for idx in eachindex(od_ch)
+            hbo = hbr = 0.0
+            for w in eachindex(od_ch[idx])
+                v = od[od_ch[idx][w], k] / l[idx][w]
+                hbo += einv[1, w] * v
+                hbr += einv[2, w] * v
+            end
+            # M → μM
+            out[at + 3 * idx - 2, k] = hbo * 10^6
+            out[at + 3 * idx - 1, k] = hbr * 10^6
+            out[at + 3 * idx, k] = (hbo + hbr) * 10^6
+        end
+    end
+    return nothing
+end
+
 """
     od2conc(obj; <keyword arguments>)
 
@@ -148,8 +177,6 @@ function od2conc!(
     # divide by the source-detector distance unless all factors are 1 (μM·mm convention)
     use_rho = !all(≈(1), pf)
 
-    ep_len = epoch_len(obj)
-    ep_n = nepochs(obj)
     wl_idx = rec[:wavelength_index][ch]
     chp = rec[:optode_pairs][ch, :]
 
@@ -197,26 +224,15 @@ function od2conc!(
         end
     end
 
-    # concentration changes: (HbO, HbR, HbT) × samples × pairs × epochs
-    dc = zeros(3, ep_len, length(lst), ep_n)
-    # pairs × epochs in parallel (also for continuous, single-epoch data)
-    Threads.@threads for k in CartesianIndices((length(lst), ep_n))
-        idx, ep_idx = Tuple(k)
-        idx1 = lst[idx]
-        idx_all = vcat(idx1, other_wl(idx1))
-        # path length factor of each OD channel (by its wavelength)
-        l = rho[idx] .* pf[wl_idx[idx_all]]
-        @inbounds begin
-            dc[1:2, :, idx, ep_idx] = einv * (obj.data[ch[idx_all], :, ep_idx] ./ l)
-            @views dc[3, :, idx, ep_idx] .= dc[1, :, idx, ep_idx] .+ dc[2, :, idx, ep_idx]
-        end
-    end
-    # M → μM
-    dc .*= 10^6
+    # OD channels of each pair (all wavelengths) and their path length factors (by wavelength)
+    pair_ch = [vcat(idx1, other_wl(idx1)) for idx1 in lst]
+    all(==(length(wl)) ∘ length, pair_ch) || throw(
+        ArgumentError("OD channels of all wavelengths of each optode pair must be selected."),
+    )
+    pair_l = [rho[idx] .* pf[wl_idx[c]] for (idx, c) in enumerate(pair_ch)]
 
     # new channels: HbO, HbR, HbT of each optode pair
-    hb_data = reduce(vcat, [dc[:, :, idx, :] for idx in axes(dc, 3)])
-    n_hb = size(hb_data, 1)
+    n_hb = 3 * length(lst)
     hb_type = repeat(["nirs_hbo", "nirs_hbr", "nirs_hbt"], length(lst))
     hb_unit = fill(use_rho ? "μM" : "μM·mm", n_hb)
     hb_label = String[]
@@ -249,7 +265,9 @@ function od2conc!(
     rest = (n_opt + 1):size(obj.data, 1)
     # fields of channels of other types (e.g. EEG)
     _rec_insert_ch_fields!(rec, n_opt, n_hb, size(obj.data, 1))
-    obj.data = vcat(obj.data[opt, :, :], hb_data, obj.data[rest, :, :])
+    data_new = _data_insert_ch(obj.data, n_opt, n_hb)
+    _od2conc!(data_new, obj.data, n_opt, [ch[c] for c in pair_ch], pair_l, einv)
+    obj.data = data_new
     r = obj.header.recording
     r[:channel_type] = vcat(rec[:channel_type][opt], hb_type, rec[:channel_type][rest])
     r[:unit] = vcat(rec[:unit][opt], hb_unit, rec[:unit][rest])

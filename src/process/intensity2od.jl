@@ -21,13 +21,26 @@ where `Ī` is the mean absolute intensity across the sample (time) dimension. Th
 - `od::AbstractArray`: optical density array, same shape as `s`
 """
 function _intensity2od(s::AbstractArray)::AbstractArray
-    # compute the reference level: mean absolute intensity over the sample dimension (dim 2)
-    # result shape is (ch × 1 × epochs)
-    sm = mean(abs.(s); dims = 2)
-
-    od = -log.(abs.(s) ./ sm)
+    od = similar(s, float(eltype(s)))
+    _intensity2od!(od, s)
 
     return od
+end
+
+# `od` and `s` have the same shape and may not share memory
+function _intensity2od!(od::AbstractArray, s::AbstractArray)::Nothing
+    # mean absolute intensity per channel and epoch, shape (channels, 1, epochs)
+    sm = mean(abs, s; dims = 2)
+
+    # OD = −log(|I| / Ī); samples are processed in parallel (the channels of a sample are
+    # adjacent in the memory)
+    Threads.@threads for idx in CartesianIndices(axes(s)[2:3])
+        @inbounds for c in axes(s, 1)
+            od[c, idx] = -log(abs(s[c, idx]) / sm[c, 1, idx[2]])
+        end
+    end
+
+    return nothing
 end
 
 """
@@ -100,19 +113,23 @@ function intensity2od!(
     # intensities must be finite and non-zero (log of 0 is -Inf); negative values (e.g. after
     # dark-current subtraction) are used as absolute values, as in Homer2/3
     s = @view(obj.data[ch, :, :])
-    bad_f = [!all(isfinite, @view(s[idx, :, :])) for idx in eachindex(ch)]
+    bad_f, bad_z, bad_n = (zeros(Bool, length(ch)) for _ = 1:3)
+    @inbounds for idx in CartesianIndices(axes(s)[2:3]), c in axes(s, 1)
+        v = s[c, idx]
+        bad_f[c] |= !isfinite(v)
+        bad_z[c] |= iszero(v)
+        bad_n[c] |= v < 0
+    end
     any(bad_f) && throw(
         ArgumentError(
             "Non-finite intensities in channel(s): $(join(rec[:label][ch[bad_f]], ", "))",
         ),
     )
-    bad_z = [any(iszero, @view(s[idx, :, :])) for idx in eachindex(ch)]
     any(bad_z) && throw(
         ArgumentError(
             "Zero intensities in channel(s): $(join(rec[:label][ch[bad_z]], ", ")); OD is undefined (mark them as bad or remove them).",
         ),
     )
-    bad_n = [any(<(0), @view(s[idx, :, :])) for idx in eachindex(ch)]
     any(bad_n) && _warn(
         "Negative intensities in channel(s): $(join(rec[:label][ch[bad_n]], ", ")); absolute values are used.",
     )
@@ -123,11 +140,9 @@ function intensity2od!(
     rest = (n_opt + 1):size(obj.data, 1)
     # fields of channels of other types (e.g. EEG)
     _rec_insert_ch_fields!(rec, n_opt, length(ch), size(obj.data, 1))
-    obj.data = vcat(
-        obj.data[opt, :, :],
-        _intensity2od(@view(obj.data[ch, :, :])),
-        obj.data[rest, :, :],
-    )
+    data_new = _data_insert_ch(obj.data, n_opt, length(ch))
+    _intensity2od!(@view(data_new[n_opt .+ (1:length(ch)), :, :]), s)
+    obj.data = data_new
     r = obj.header.recording
     # OD channels: same wavelength and optode pair as their intensity channels
     r[:wavelength_index] = vcat(rec[:wavelength_index], rec[:wavelength_index][ch])

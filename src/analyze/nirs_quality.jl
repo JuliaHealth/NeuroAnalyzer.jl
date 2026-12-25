@@ -140,10 +140,16 @@ function nirs_sci(
     isempty(pairs) && throw(ArgumentError("No source-detector pairs with two wavelengths."))
     ep_n = nepochs(obj)
     sci = zeros(length(pairs), ep_n)
-    for (idx, p) in enumerate(pairs), ep_idx = 1:ep_n
-        c = _nirs_pair_ch(obj, p, type)
-        s1 = filtfilt(flt, obj.data[c[1], :, ep_idx] .- mean(obj.data[c[1], :, ep_idx]))
-        s2 = filtfilt(flt, obj.data[c[2], :, ep_idx] .- mean(obj.data[c[2], :, ep_idx]))
+    ch = [_nirs_pair_ch(obj, p, type)[1:2] for p in pairs]
+    # filtered signal without its mean
+    flt_ch(c, ep_idx) =
+        let s = obj.data[c, :, ep_idx]
+            filtfilt(flt, s .-= mean(s))
+        end
+    Threads.@threads for k in CartesianIndices((length(pairs), ep_n))
+        idx, ep_idx = Tuple(k)
+        s1 = flt_ch(ch[idx][1], ep_idx)
+        s2 = flt_ch(ch[idx][2], ep_idx)
         sci[idx, ep_idx] = (std(s1) > 0 && std(s2) > 0) ? cor(s1, s2) : 0.0
     end
 

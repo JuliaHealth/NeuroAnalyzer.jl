@@ -1,4 +1,6 @@
 /Manifest.toml
 /LocalPreferences.toml
 /jet_report.txt
+/coverage_report.txt
+*.cov
 /scripts/sysimage/

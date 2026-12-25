@@ -88,7 +88,8 @@ function _integer_rate(
     end
 
     out = zeros(size(data, 1), m, size(data, 3))
-    @inbounds for ep_idx in axes(data, 3), ch_idx in axes(data, 1)
+    @inbounds Threads.@threads for idx in CartesianIndices((size(data, 1), size(data, 3)))
+        ch_idx, ep_idx = Tuple(idx)
         x = @view data[ch_idx, :, ep_idx]
         out[ch_idx, :, ep_idx] =
             ch_idx in nearest ? _resample_nearest(x, m) : _resample_mirror(x, m)

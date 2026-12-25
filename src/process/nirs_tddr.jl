@@ -3,40 +3,48 @@ export tddr!
 
 # TDDR of a single signal (Fishburn et al. 2019)
 function _tddr(s::AbstractVector, fs::Int64)::Vector{Float64}
-    x = Float64.(s)
+    x = Vector{Float64}(s)
     x_mean = mean(x)
-    x = x .- x_mean
+    x .-= x_mean
 
     # low-pass (< 0.5 Hz) component is corrected; the high-frequency component is kept
     fc = 0.5
     x_low =
         fc < fs / 2 ?
         filtfilt(digitalfilter(Lowpass(fc), Butterworth(3); fs = fs), x) : copy(x)
-    x_high = x .- x_low
+    x_high = (x .-= x_low)
 
     # robust (Tukey biweight) estimate of the mean of the temporal derivative: derivatives
     # far from the bulk of the distribution (motion artifacts) get small weights
     d = diff(x_low)
     w = ones(length(d))
+    # (buffers used by all iterations)
+    dev, buf = similar(d), similar(d)
     tune = 4.685
     tol = sqrt(eps(Float64))
     mu = Inf
     for _ = 1:50
         mu0 = mu
-        mu = sum(w .* d) / sum(w)
-        dev = abs.(d .- mu)
-        sigma = 1.4826 * median(dev)
+        buf .= w .* d
+        mu = sum(buf) / sum(w)
+        dev .= abs.(d .- mu)
+        sigma = 1.4826 * median!(copyto!(buf, dev))
+        # more than half of the derivatives are identical: nothing to correct
         sigma > 0 || break
-        r = dev ./ (sigma * tune)
-        w = ((1 .- r .^ 2) .* (r .< 1)) .^ 2
+        dev ./= sigma * tune
+        w .= ((1 .- dev .^ 2) .* (dev .< 1)) .^ 2
         abs(mu - mu0) < tol * max(abs(mu), abs(mu0)) && break
     end
 
     # weighted derivative, integrated back to the signal
-    x_corr = cumsum(vcat(0.0, w .* (d .- mu)))
+    x_corr = x_low
+    x_corr[1] = 0.0
+    @views x_corr[2:end] .= w .* (d .- mu)
+    cumsum!(x_corr, x_corr)
     x_corr .-= mean(x_corr)
+    x_corr .+= x_high .+ x_mean
 
-    return x_corr .+ x_high .+ x_mean
+    return x_corr
 end
 
 """

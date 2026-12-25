@@ -122,7 +122,13 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
     wl = Matrix{Float64}[]
     saturated = nothing
     for idx in eachindex(wavelengths)
-        x = read_wl(base * ".wl$idx")
+        isfile(base * ".wl$idx") ||
+            throw(ArgumentError("File $(base).wl$idx cannot be loaded."))
+    end
+    # (the files are read in parallel)
+    wl_tasks = [Threads.@spawn read_wl(base * ".wl$idx") for idx in eachindex(wavelengths)]
+    for idx in eachindex(wavelengths)
+        x = fetch(wl_tasks[idx])
         # saturated samples are NaN, their values are in the .nosatflags_wl file
         f = base * ".nosatflags_wl$idx"
         if isfile(f)

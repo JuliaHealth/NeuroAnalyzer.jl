@@ -440,6 +440,17 @@ function filter_create(;
     end
 end
 
+# frequency response of a FIR filter at `n` frequencies from 0 to Nyquist (equally spaced): these
+# are the frequencies of the FFT of length 2(n - 1); a longer filter is wrapped to this length,
+# which does not change its response at these frequencies
+function _fir_freqresp(flt::Vector{Float64}, n::Int64)::Vector{ComplexF64}
+    h = zeros(2 * (n - 1))
+    for (idx, v) in enumerate(flt)
+        h[mod1(idx, length(h))] += v
+    end
+    return rfft(h)
+end
+
 """
     filter_report(flt; <keyword arguments>)
 
@@ -488,9 +499,7 @@ function filter_report(
     nqf = fs / 2
     f = collect(range(0, nqf; length = n))
     ω = 2π .* f ./ fs
-    h =
-        flt isa Vector{Float64} ? freqresp(PolynomialRatio(flt, [1.0]), ω) :
-        freqresp(flt, ω)
+    h = flt isa Vector{Float64} ? _fir_freqresp(flt, n) : freqresp(flt, ω)
     g = 20 .* log10.(max.(abs.(h), floatmin(Float64)))
     dir === :twopass && (g .*= 2)
 
@@ -571,7 +580,7 @@ function filter_report(
         ", dir=:$dir" *
         "; -3 dB at $(isempty(crossings[-3.0]) ? "n/a" : Base.join(crossings[-3.0], ", ")) Hz" *
         "; -6 dB at $(isempty(crossings[-6.0]) ? "n/a" : Base.join(crossings[-6.0], ", ")) Hz" *
-        "; 0 Hz: $(round(g[1]; digits = 3)) dB" *
+        "; 0 Hz: $(round(g[1]; digits = 3) + 0.0) dB" *
         (isnothing(pass_dev) ? "" : "; pass-band dev ≤ $pass_dev dB") *
         (isnothing(stop_att) ? "" : "; stop-band att ≥ $stop_att dB") *
         Base.join(["; $fc Hz: $(gain_at[fc]) dB" for fc in fcheck])
