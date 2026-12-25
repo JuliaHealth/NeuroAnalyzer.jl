@@ -139,33 +139,33 @@ function import_bdf(
         )
         seek(fid, data_offset)
         raw = read(fid, n_rec * record_bytes)
-        sig, annotations = _read_edf_records(
-            raw, samples_per_datarecord, n_rec, 3;
-            annotation_channels = annotation_channels,
-            trigger_channels = status_channels,
+        annotations = _read_annotations(
+            raw, samples_per_datarecord, n_rec, 3, annotation_channels,
         )
 
         # digital → physical values (not for the Status channel, which holds trigger codes),
         # then file units → NeuroAnalyzer units
         gain = ones(ch_n)
         units, u_scale = _resolve_units(units, ch_type)
+        cal = fill(_NO_CALIBRATION, ch_n)
         for ch in setdiff(signal_chs, status_channels)
-            gain[ch] = _phys_scale!(
-                sig[ch], digital_minimum[ch], digital_maximum[ch],
-                physical_minimum[ch], physical_maximum[ch],
+            cal[ch] = _calibration(
+                digital_minimum[ch], digital_maximum[ch],
+                physical_minimum[ch], physical_maximum[ch], u_scale[ch],
             )
-            if u_scale[ch] != 1
-                sig[ch] .*= u_scale[ch]
-                gain[ch] *= u_scale[ch]
-            end
+            gain[ch] = cal[ch].gain * cal[ch].scale
         end
 
         # channels with fewer samples per record are upsampled to the highest rate
         # (marker channels by nearest sample, so that their codes are not interpolated)
         mrk_chs = union(findall(ch_type .== "mrk"), status_channels)
+        data, resampled = _read_records(
+            raw, samples_per_datarecord, n_rec,
+            DataType[ch in status_channels ? _Trigger24 : _Int24 for ch = 1:ch_n];
+            chs = signal_chs, cal = cal, nearest = mrk_chs,
+        )
         # (positions among the signal channels, without the annotation channels)
         mrk_chs = findall(in(mrk_chs), signal_chs)
-        data, resampled = _merge_channels(sig[signal_chs]; nearest = mrk_chs)
         fs = maximum(samples_per_datarecord[signal_chs]) / data_records_duration
         resampled && _info("Channels upsampled to $(round(fs; digits = 4)) Hz")
         # NeuroAnalyzer stores integer sampling rates

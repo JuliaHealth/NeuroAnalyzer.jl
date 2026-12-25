@@ -40,7 +40,7 @@ function import_trans(
     to in frames || throw(ArgumentError("to must be one of $(Tuple(frames))."))
     from === to && throw(ArgumentError("from and to must be different frames."))
 
-    _, _, _, fo = _fiff_read_tags(file_name)
+    _, _, _, fo = _fiff_read_tags(file_name; skip = ["data_buffer"])
     trans = filter(t -> t isa Tuple && length(t) == 6, _fiff_getall(fo, "coord_trans"))
     isempty(trans) && throw(ArgumentError("$file_name contains no coordinate transforms."))
 

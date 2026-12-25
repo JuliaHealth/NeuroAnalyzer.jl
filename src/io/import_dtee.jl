@@ -181,18 +181,14 @@ function import_dtee(
         ),
     )
     n_samples = data_bytes ÷ frame
-    raw = Vector{UInt16}(undef, (ch_n + 1) * n_samples)
+    raw = Matrix{UInt16}(undef, ch_n + 1, n_samples)
     open(sig_file) do io
         seek(io, hdr_size)
         return read!(io, raw)
     end
-    raw .= ltoh.(raw)
-    raw = reshape(raw, ch_n + 1, n_samples)
     data = zeros(ch_n + 1, n_samples, 1)
-    @inbounds for s = 1:n_samples, ch = 1:ch_n
-        data[ch, s, 1] = (Float64(raw[ch, s]) - 32768.0) * gain[ch]
-    end
-    @views data[ch_n + 1, :, 1] .= raw[ch_n + 1, :]
+    # (the marker channel is not scaled)
+    _scale_samples!(data, raw, ltoh, [gain; 1.0]; offset = [fill(32768.0, ch_n); 0.0])
 
     clabels = clean_labels ? _clean_labels(clabels) : clabels
     if detect_type && any(==("other"), ch_type)

@@ -58,7 +58,8 @@ function import_xdf(
     time = Vector{Vector{Float64}}(undef, length(s_names))
     clock = Vector{Vector{Float64}}(undef, length(s_names))
     offset = Vector{Vector{Float64}}(undef, length(s_names))
-    data = Vector{Matrix{Any}}(undef, length(s_names))
+    # (samples × channels; numbers or strings)
+    data = Vector{AbstractMatrix}(undef, length(s_names))
     for s_idx in eachindex(s_names)
         time[s_idx] = streams[s_names[s_idx]]["time"]
         clock[s_idx] = streams[s_names[s_idx]]["clock"]

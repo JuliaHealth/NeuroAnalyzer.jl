@@ -91,7 +91,7 @@ function import_mgh(file_name::String; tkr::Bool = false)::NeuroAnalyzer.MRI
         throw(ArgumentError("$file_name is truncated: $(length(bytes) - _MGH_HEADER_SIZE) of $nb data bytes."))
     raw = reinterpret(T, @view(bytes[(_MGH_HEADER_SIZE + 1):(_MGH_HEADER_SIZE + nb)]))
     data = Array{Float32, 4}(undef, dims...)
-    data .= reshape(ntoh.(raw), dims...)
+    vec(data) .= ntoh.(raw)
 
     # optional scan parameters after the data: TR (ms), flip angle (rad), TE (ms), TI (ms), FoV (mm)
     seek(io, _MGH_HEADER_SIZE + nb)

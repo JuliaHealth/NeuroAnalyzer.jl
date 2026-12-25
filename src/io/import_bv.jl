@@ -341,10 +341,10 @@ function import_bv(
         throw(ArgumentError("Signal file $eeg_file cannot be loaded."))
 
     if data_format == "binary"
-        bytes = if binary_format == "int_16"
-            2
+        T = if binary_format == "int_16"
+            Int16
         elseif binary_format == "ieee_float_32"
-            4
+            Float32
         else
             throw(
                 ArgumentError(
@@ -353,38 +353,34 @@ function import_bv(
                 ),
             )
         end
-
-        # read the entire signal file at once then reinterpret
-        raw = read(eeg_file)
-        # ignore a trailing incomplete sample
-        length(raw) % bytes != 0 && (raw = raw[1:(end - length(raw) % bytes)])
-        signal = if bytes == 4
-            Float64.(reinterpret(Float32, raw))
-        else
-            Float64.(reinterpret(Int16, raw))
-        end
+        data_orientation in ("multiplexed", "vectorized") || throw(
+            ArgumentError(
+                "Data orientation \"$data_orientation\" is not supported. " *
+                "Please send this file to adam.wysokinski@neuroanalyzer.org",
+            ),
+        )
 
         # V-Amp files (.ahdr): an additional channel, not listed in the header
         ch_all = lowercase(splitext(file_name)[2]) == ".ahdr" ? ch_n + 1 : ch_n
-        # trim any trailing incomplete frame
-        n_samples = length(signal) ÷ ch_all
+        # (a trailing incomplete sample is ignored)
+        n_val = filesize(eeg_file) ÷ sizeof(T)
+        n_samples = n_val ÷ ch_all
         n_samples > 0 || throw(ArgumentError("Signal file $eeg_file is empty."))
-        resize!(signal, n_samples * ch_all)
-        data = if data_orientation == "multiplexed"
+
+        # per-channel resolution (gain) and unit conversion
+        gain .*= u_scale
+        data = zeros(ch_n, n_samples, 1)
+        if data_orientation == "multiplexed"
             # samples of all channels for time point 1, then 2, …
-            reshape(signal, ch_all, n_samples)[1:ch_n, :]
-        elseif data_orientation == "vectorized"
-            # all samples of channel 1, then 2, …
-            permutedims(reshape(signal, n_samples, ch_all))[1:ch_n, :]
+            raw = Matrix{T}(undef, ch_all, n_samples)
+            read!(eeg_file, raw)
+            _scale_samples!(data, raw, ltoh, gain)
         else
-            throw(
-                ArgumentError(
-                    "Data orientation \"$data_orientation\" is not supported. " *
-                    "Please send this file to adam.wysokinski@neuroanalyzer.org",
-                ),
-            )
+            # all samples of channel 1, then 2, …
+            raw = Matrix{T}(undef, n_samples, ch_all)
+            read!(eeg_file, raw)
+            _transpose_samples!(@view(data[:, :, 1]), raw, ltoh, gain)
         end
-        data = reshape(data, ch_n, n_samples, 1)
     else
         throw(
             ArgumentError(
@@ -393,10 +389,6 @@ function import_bv(
             ),
         )
     end
-
-    # apply per-channel resolution (gain) and unit conversion
-    gain .*= u_scale
-    data .*= gain
 
     # ------------------------------------------------------------------ #
     # time axes                                                          #

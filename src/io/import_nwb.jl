@@ -103,7 +103,7 @@ function import_nwb(
     ndims(x) == 1 && (x = reshape(x, 1, :))
     eltype(x) <: Real ||
         throw(ArgumentError("Series $(r.path) does not contain numeric data."))
-    x = Float64.(x)
+    x = _f64(x)
     lowercase(s.unit) in ("volts", "volt", "v") && (x .*= 1e6)
 
     # sampling rate; irregular timestamps resampled to a regular time axis

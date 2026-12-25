@@ -97,7 +97,7 @@ end
 
 # FIFF: cardinal digitization points (m → mm)
 function _landmarks_fiff(file_name::String)
-    _, _, _, fo = _fiff_read_tags(file_name)
+    _, _, _, fo = _fiff_read_tags(file_name; skip = ["data_buffer"])
     lbl = String[]
     pos = Vector{Float64}[]
     for d in _fiff_getall(fo, "dig_point")

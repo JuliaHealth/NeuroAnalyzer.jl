@@ -243,17 +243,17 @@ function _nwb_series(f::HDF5.File, g::HDF5.Group; scaled::Bool = true)::NamedTup
     close(ds)
     cc = haskey(g, "channel_conversion") ? Float64.(read(g["channel_conversion"])) : nothing
     if scaled && eltype(data) <: Real
-        x = Float64.(data)
-        if !isnothing(cc) && ndims(x) == 2
-            size(x, 1) == length(cc) ||
+        if !isnothing(cc) && ndims(data) == 2
+            size(data, 1) == length(cc) ||
                 throw(
                     ArgumentError(
                         "$(HDF5.name(g)): channel_conversion does not match the channels.",
                     ),
                 )
-            x .*= cc
+            data = Float64.(data) .* cc .* conversion .+ offset
+        else
+            data = Float64.(data) .* conversion .+ offset
         end
-        data = x .* conversion .+ offset
     end
     rate = nothing
     t0 = 0.0

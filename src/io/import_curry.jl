@@ -96,7 +96,7 @@ function import_curry(
             )
         end
         isnothing(category) || (sel = _egi_category(file_name, cond, cats, category))
-        data = data[:, :, sel]
+        sel == axes(data, 3) || (data = data[:, :, sel])
     end
     is_avg = averaged && length(sel) == 1
     is_avg && (data_type = data_type == "meg" ? "erf" : "erp")
@@ -659,7 +659,7 @@ function _curry_read(file_name::String, p::NamedTuple)::Array{Float64, 3}
     else
         b = Vector{Float32}(undef, filesize(file_name) ÷ 4)
         read!(file_name, b)
-        p.big_endian ? ntoh.(b) : ltoh.(b)
+        b .= p.big_endian ? ntoh.(b) : ltoh.(b)
     end
 
     # number of samples not stored: from the size of the file

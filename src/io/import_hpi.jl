@@ -30,7 +30,7 @@ function import_hpi(file_name::String; measurement::Int64 = 1)::DataFrame
         throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz) or a Curry recording."))
     measurement == 1 || throw(ArgumentError("FIFF files store one measurement of the HPI coils (measurement = 1)."))
 
-    _, _, _, fo = _fiff_read_tags(file_name)
+    _, _, _, fo = _fiff_read_tags(file_name; skip = ["data_buffer"])
     # fitted coils (device frame) and their match with the digitized points
     fitted = filter(d -> d isa Tuple && length(d) >= 5 && d[1] == 2, _fiff_getall(fo, "dig_point"; block = "hpi_result"))
     isempty(fitted) && throw(ArgumentError("$file_name contains no fitted HPI coils (hpi_result)."))

@@ -92,10 +92,10 @@ function import_nk(
     from = 0
     for p in parts
         x = reshape(
-            ltoh.(reinterpret(UInt16, @view(buf[(p.address + 1):(p.address + 2 * ch_n * p.n)]))),
+            reinterpret(UInt16, @view(buf[(p.address + 1):(p.address + 2 * ch_n * p.n)])),
             ch_n, p.n,
         )
-        @views data[:, (from + 1):(from + p.n), 1] .= x .* gain .+ offset
+        @views data[:, (from + 1):(from + p.n), 1] .= ltoh.(x) .* gain .+ offset
         from += p.n
     end
 

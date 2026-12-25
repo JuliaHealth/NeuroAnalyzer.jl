@@ -393,3 +393,59 @@ function _own_data!(obj_new::NeuroAnalyzer.NEURO, obj::NeuroAnalyzer.NEURO)::Neu
     obj_new.data === obj.data && (obj_new.data = copy(obj.data))
     return obj_new
 end
+
+"""
+    _line_ranges(s)
+
+Bytes of the lines of a text, without the ends of the lines; blank lines are skipped.
+"""
+function _line_ranges(s::String)::Vector{UnitRange{Int64}}
+    b = codeunits(s)
+    n = length(b)
+    r = UnitRange{Int64}[]
+    i = 1
+    while i <= n
+        j = something(findnext(==(UInt8('\n')), b, i), n + 1)
+        k = j - 1
+        k >= i && b[k] == UInt8('\r') && (k -= 1)
+        # (codes up to 0x20: spaces, tabs and control characters)
+        any(>(0x20), view(b, i:k)) && push!(r, i:k)
+        i = j + 1
+    end
+    return r
+end
+
+"""
+    _parse_numbers!(x, s, r, delim)
+
+Parse the numbers in the bytes `r` of the text `s`, separated by `delim`, into `x` (without allocating a string for each number).
+
+# Returns
+
+- `Bool`: `false` if the text does not contain exactly `length(x)` numbers (`x` may be partially filled)
+"""
+function _parse_numbers!(
+    x::AbstractVector{Float64},
+    s::String,
+    r::UnitRange{Int64},
+    delim::UInt8,
+)::Bool
+    b = codeunits(s)
+    i = first(r)
+    for n in eachindex(x)
+        i <= last(r) || return false
+        j = i
+        while j <= last(r) && b[j] != delim
+            j += 1
+        end
+        # empty field, or not a number (not ASCII)
+        (j > i && b[j - 1] < 0x80) || return false
+        v = tryparse(Float64, SubString(s, i, j - 1))
+        isnothing(v) && return false
+        x[n] = v
+        # the last field ends at the end of the text, the others at a delimiter
+        (n == lastindex(x)) == (j > last(r)) || return false
+        i = j + 1
+    end
+    return true
+end

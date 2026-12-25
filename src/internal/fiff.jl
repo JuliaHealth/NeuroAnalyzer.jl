@@ -24,7 +24,7 @@ _i32i32(x)::Int32 = ntoh(reinterpret(Int32, x)[1])
 
 # vectorized big-endian → host conversion; `b` must be a contiguous byte vector
 # whose length is a multiple of sizeof(T)
-_be(::Type{T}, b::AbstractVector{UInt8}) where {T} = ntoh.(reinterpret(T, Vector{UInt8}(b)))
+_be(::Type{T}, b::AbstractVector{UInt8}) where {T} = ntoh.(reinterpret(T, b))
 
 # FIFF strings are not guaranteed to be NUL-terminated; cut at the first NUL
 function _fiff_string(b::AbstractVector{UInt8})::String
@@ -484,18 +484,41 @@ function _fiff_eltype(t::Integer)
     return nothing
 end
 
+# big-endian value → Int64, Float64 or ComplexF64
+_fiff_value(x::Integer)::Int64 = Int64(ntoh(x))
+_fiff_value(x::AbstractFloat)::Float64 = Float64(ntoh(x))
+_fiff_value(x::Complex)::ComplexF64 = ComplexF64(ntoh(real(x)), ntoh(imag(x)))
+
+# real values as Float64 (not copied if they already are)
+_f64(x::Array{Float64}) = x
+_f64(x) = Float64.(x)
+
+# decode a vector of values of the type T
+function _fiff_values(::Type{T}, b::AbstractVector{UInt8}) where {T}
+    S = typeof(_fiff_value(zero(T)))
+    return S[_fiff_value(x) for x in reinterpret(T, b)]
+end
+
+# decode a matrix of values of the type T stored in rows
+function _fiff_rows(::Type{T}, b::AbstractVector{UInt8}, nr::Int64, nc::Int64) where {T}
+    x = reinterpret(T, b)
+    length(x) == nr * nc || throw(DimensionMismatch("$(length(x)) values, $nr × $nc expected."))
+    m = Matrix{typeof(_fiff_value(zero(T)))}(undef, nr, nc)
+    # in blocks: values that are close in both layouts
+    bs = 32
+    for c0 in 1:bs:nc, r0 in 1:bs:nr
+        for c in c0:min(c0 + bs - 1, nc), r in r0:min(r0 + bs - 1, nr)
+            @inbounds m[r, c] = _fiff_value(x[(r - 1) * nc + c])
+        end
+    end
+    return m
+end
+
 # decode a run of simple elements; complex types are returned as ComplexF64
 function _fiff_elements(t::Integer, b::AbstractVector{UInt8})
     T = _fiff_eltype(t)
     isnothing(T) && return nothing
-    v = _be(T, b)
-    if t == 20 || t == 21
-        return ComplexF64.(v[1:2:end], v[2:2:end])
-    elseif T <: AbstractFloat
-        return Float64.(v)
-    else
-        return Int64.(v)
-    end
+    return _fiff_values((t == 20 || t == 21) ? Complex{T} : T, b)
 end
 
 # return a scalar for one-element results, the vector otherwise
@@ -654,7 +677,12 @@ function _fiff_matrix(dtype::Integer, buf::AbstractVector{UInt8})
         n = prod(dims_c)
         nb * n + 4 * (ndim + 1) > length(buf) &&
             throw(ArgumentError("Corrupted FIFF dense matrix (size mismatch)."))
-        v = _fiff_elements(t, buf[1:(nb * n)])
+        ndim == 2 && return _fiff_rows(
+            (t == 20 || t == 21) ? Complex{T} : T,
+            view(buf, 1:(nb * n)),
+            dims_c...,
+        )
+        v = _fiff_elements(t, view(buf, 1:(nb * n)))
         ndim == 1 && return v
         # C-order data → Julia (column-major): fill reversed dims, then reverse axes
         return permutedims(reshape(v, Tuple(reverse(dims_c))), ndim:-1:1)
@@ -667,31 +695,17 @@ function _fiff_matrix(dtype::Integer, buf::AbstractVector{UInt8})
         ccs = coding == (_FIFFT_MATRIX | _FIFFT_SPARSE_CCS)
         nptr = ccs ? ncol + 1 : nrow + 1
         o = 0
-        vals = _fiff_elements(t, buf[(o + 1):(o + nb * nnz)])
+        vals = _fiff_elements(t, view(buf, (o + 1):(o + nb * nnz)))
         o += nb * nnz
-        idx = Int64.(_be(Int32, buf[(o + 1):(o + 4 * nnz)]))
+        idx = _fiff_values(Int32, view(buf, (o + 1):(o + 4 * nnz)))
         o += 4 * nnz
-        ptr = Int64.(_be(Int32, buf[(o + 1):(o + 4 * nptr)]))
+        ptr = _fiff_values(Int32, view(buf, (o + 1):(o + 4 * nptr)))
         (ptr[end] > nnz || any(<(0), ptr)) && throw(
             ArgumentError(
                 "Sparse FIFF matrix with invalid pointers (possibly written by an old MNE-C with a byte-order bug); not supported.",
             ),
         )
-        # row and column of each stored value
-        rows = Vector{Int64}(undef, nnz)
-        cols = Vector{Int64}(undef, nnz)
-        if ccs
-            for c = 1:ncol, k = (ptr[c] + 1):ptr[c + 1]
-                rows[k] = idx[k] + 1
-                cols[k] = c
-            end
-        else
-            for r = 1:nrow, k = (ptr[r] + 1):ptr[r + 1]
-                rows[k] = r
-                cols[k] = idx[k] + 1
-            end
-        end
-        m = SparseArrays.sparse(rows, cols, vals, nrow, ncol)
+        m = _fiff_sparse(vals, idx, ptr, nrow, ncol, ccs)
         # small matrices dense (as before); large ones (e.g. MRI interpolators of volume
         # source spaces, voxels × sources) sparse
         return nrow * ncol <= 10^7 ? Matrix(m) : m
@@ -699,6 +713,26 @@ function _fiff_matrix(dtype::Integer, buf::AbstractVector{UInt8})
 
     _warn("Unknown FIFF matrix coding 0x$(string(coding; base = 16)).")
     return nothing
+end
+
+# sparse matrix from its values, their row (ccs = true) or column numbers (0-based) and the
+# pointers of the columns or rows
+function _fiff_sparse(
+    vals::Vector{T},
+    idx::Vector{Int64},
+    ptr::Vector{Int64},
+    nrow::Int64,
+    ncol::Int64,
+    ccs::Bool,
+)::SparseArrays.SparseMatrixCSC{T, Int64} where {T}
+    # row (column) of each stored value
+    other = Vector{Int64}(undef, length(vals))
+    for i in 1:(length(ptr) - 1), k in (ptr[i] + 1):ptr[i + 1]
+        other[k] = i
+    end
+    idx .+= 1
+    return ccs ? SparseArrays.sparse(idx, other, vals, nrow, ncol) :
+           SparseArrays.sparse(other, idx, vals, nrow, ncol)
 end
 
 # ------------------------------------------------------------------------------
@@ -729,33 +763,46 @@ end
 # file traversal
 # ------------------------------------------------------------------------------
 
-function _read_fiff_tag(fid::IO)::Tuple{Int32, Int32, Int32, Vector{UInt8}, Int32}
+# the data of the tags of the kinds `skip_kinds` are not read (empty vector)
+function _read_fiff_tag(
+    fid::IO,
+    skip_kinds::Vector{Int64} = Int64[],
+)::Tuple{Int32, Int32, Int32, Vector{UInt8}, Int32}
     # header: kind, data_type, data_size, next (4 × big-endian Int32)
     raw = read(fid, 16)
     length(raw) == 16 || throw(EOFError())
     tag = ntoh.(reinterpret(Int32, raw))
     tag_kind, data_type, data_size, tag_next = tag[1], tag[2], tag[3], tag[4]
     data_size < 0 && throw(ArgumentError("Corrupted FIFF tag (negative data size)."))
-    data = read(fid, data_size)
-    length(data) == data_size || throw(EOFError())
+    if data_size > 0 && tag_kind in skip_kinds
+        # to the last byte: a truncated file is detected
+        skip(fid, data_size - 1)
+        eof(fid) && throw(EOFError())
+        skip(fid, 1)
+        data = UInt8[]
+    else
+        data = read(fid, data_size)
+        length(data) == data_size || throw(EOFError())
+    end
     # next: 0 = sequential, -1 = last tag, >0 = absolute offset of the next tag
     tag_next > 0 && seek(fid, tag_next)
     return tag_kind, data_type, data_size, data, tag_next
 end
 
 """
-    _create_fiff_block(fid)
+    _create_fiff_block(fid, skip_kinds)
 
-Read all tags sequentially and resolve the block hierarchy.
+Read all tags sequentially and resolve the block hierarchy. The data of the tags of the kinds `skip_kinds` are not read.
 
 Returns:
 
-- `Vector{Vector{UInt8}}`: raw payload of every tag
+- `Vector{Vector{UInt8}}`: raw payload of every tag (empty: not read)
 - `Matrix{Int64}`: columns = tag position, kind, data type, size, block level, block type
 - `Vector{Int64}`: block instance number of every tag (unique per block occurrence)
 """
 function _create_fiff_block(
     fid::IO,
+    skip_kinds::Vector{Int64} = Int64[],
 )::Tuple{Vector{Vector{UInt8}}, Matrix{Int64}, Vector{Int64}}
     seek(fid, 0)
 
@@ -783,7 +830,7 @@ function _create_fiff_block(
         push!(seen, pos)
 
         tag_kind, tag_dt, tag_sz, data, tag_next = try
-            _read_fiff_tag(fid)
+            _read_fiff_tag(fid, skip_kinds)
         catch e
             e isa EOFError || rethrow()
             _warn("FIFF file is truncated; reading stopped at byte $pos.")

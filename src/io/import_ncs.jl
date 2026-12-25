@@ -51,16 +51,12 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
     ch_name = ""
     inverted = false
 
-    qwTimeStamp = Int64[]
-    dwChannelNumber = Int64[]
-    dwSampleFreq = Int64[]
-    dwNumValidSamples = Int64[]
-    raw_samples = Int16[]
-
-    open(file_name, "r") do fid
+    raw = open(file_name, "r") do fid
 
         # parse 16 KiB text header
-        header = split(_vint2str(_fread(fid, HEADER_SIZE, :c)), r"\r?\n")
+        header = split(
+            strip(replace(String(Char.(read(fid, HEADER_SIZE))), '\0' => "")), r"\r?\n",
+        )
         # "-Key Value": strip only the leading dash (values may be negative)
         header = [lstrip(strip(l), '-') for l in header]
         Base.filter!(l -> !isempty(l) && l[1] != '#', header)
@@ -95,27 +91,24 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
         data_size = filesize(file_name) - HEADER_SIZE
         n_blocks = div(data_size, BLOCK_SIZE)
 
-        for _ = 1:n_blocks
-            push!(qwTimeStamp, _fread(fid, 1, :ui64))
-            push!(dwChannelNumber, _fread(fid, 1, :ui32))
-            push!(dwSampleFreq, _fread(fid, 1, :ui32))
-            n_valid = _fread(fid, 1, :ui32)
-            push!(dwNumValidSamples, n_valid)
-
-            buf = UInt8[]
-            readbytes!(fid, buf, SAMPLES_PER_BLOCK * 2)
-            samples = map(ltoh, reinterpret(Int16, buf))
-            # a block never holds more than 512 samples
-            append!(raw_samples, samples[1:clamp(n_valid, 0, length(samples))])
-        end
+        return read(fid, n_blocks * BLOCK_SIZE)
     end
     # file closed here in all cases
 
+    # block: time stamp (UInt64), channel number, sampling frequency, number of valid samples
+    # (UInt32), samples (Int16)
+    n_blocks = length(raw) ÷ BLOCK_SIZE
+    b = reshape(raw, BLOCK_SIZE, n_blocks)
+    qwTimeStamp = Int64.(ltoh.(vec(reinterpret(UInt64, b[1:8, :]))))
+    dwChannelNumber = Int64.(ltoh.(vec(reinterpret(UInt32, b[9:12, :]))))
+    dwNumValidSamples = Int64.(ltoh.(vec(reinterpret(UInt32, b[17:20, :]))))
+
     # ------------------------------------------------------------------ #
-    # scale to μV                                                        #
+    # samples, scaled to μV                                              #
     # ------------------------------------------------------------------ #
     gain = ADBitVolts * 1.0e6 * (inverted ? -1 : 1)   # ADC LSB → μV
-    data = reshape(Float64.(raw_samples) .* gain, 1, length(raw_samples), 1)
+    # a block never holds more than 512 samples
+    data = _ncs_samples(raw, BLOCK_SIZE, 20, clamp.(dwNumValidSamples, 0, SAMPLES_PER_BLOCK), gain)
 
     ch_n = length(unique(dwChannelNumber))
     ch_n > 1 && _warn(
@@ -200,6 +193,26 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
     _imported(obj)
 
     return obj
+end
+
+# valid samples of all blocks (`n_valid`: their numbers in each block), multiplied by `gain`; the
+# samples start at the byte `at` of a block
+function _ncs_samples(
+    raw::Vector{UInt8},
+    block_size::Int64,
+    at::Int64,
+    n_valid::Vector{Int64},
+    gain::Float64,
+)::Array{Float64, 3}
+    data = Array{Float64, 3}(undef, 1, sum(n_valid), 1)
+    j = 0
+    for (k, n) in enumerate(n_valid)
+        o = (k - 1) * block_size + at + 1
+        for i = 0:(n - 1)
+            data[j += 1] = _raw_sample(raw, o + 2 * i, Int16) * gain
+        end
+    end
+    return data
 end
 
 # markers of the gaps between the blocks (`starts`: their times in s, `n_valid`: their numbers of

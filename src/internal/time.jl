@@ -18,7 +18,8 @@ Each time point is a single, correctly rounded division (no accumulated step err
 function _time_axis(n::Integer, fs::Real; t0::Real = 0.0)::Vector{Float64}
     n >= 0 || throw(ArgumentError("n must be ≥ 0."))
     fs > 0 || throw(ArgumentError("fs must be > 0."))
-    t = collect(0:(n - 1)) ./ fs
+    # (a range divided by `fs` would be a range, with other rounding errors)
+    t = Float64[k / fs for k = 0:(n - 1)]
     t0 == 0 || (t .+= t0)
     return t
 end

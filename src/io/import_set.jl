@@ -64,7 +64,7 @@ function import_set(
         data =
             reshape(Float64.(ltoh.(reinterpret(Float32, read(data_src)))), ch_n, pnts, ep_n)
     else
-        data = Float64.(dataset["data"])
+        data = _f64(dataset["data"])
     end
     # (one channel or one sample may be stored as a vector)
     data isa AbstractArray || (data = fill(data, 1, 1))
@@ -135,8 +135,8 @@ function import_set(
         radius_sph = zeros(ch_n)
         theta_sph = zeros(ch_n)
         val(k, idx) =
-            haskey(chanlocs, k) && chanlocs[k][:][idx] isa Real ?
-            Float64(chanlocs[k][:][idx]) : nothing
+            haskey(chanlocs, k) && chanlocs[k][idx] isa Real ?
+            Float64(chanlocs[k][idx]) : nothing
         has_loc = falses(ch_n)
         for idx = 1:ch_n
             p = (val("X", idx), val("Y", idx), val("Z", idx))

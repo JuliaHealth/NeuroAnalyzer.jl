@@ -134,31 +134,31 @@ function import_edf(
         )
         seek(fid, data_offset)
         raw = read(fid, n_rec * record_bytes)
-        sig, annotations = _read_edf_records(
-            raw, samples_per_datarecord, n_rec, 2;
-            annotation_channels = annotation_channels,
+        annotations = _read_annotations(
+            raw, samples_per_datarecord, n_rec, 2, annotation_channels,
         )
 
         # digital → physical values, then file units → NeuroAnalyzer units
         gain = ones(ch_n)
         units, u_scale = _resolve_units(units, ch_type)
+        cal = fill(_NO_CALIBRATION, ch_n)
         for ch in signal_chs
-            gain[ch] = _phys_scale!(
-                sig[ch], digital_minimum[ch], digital_maximum[ch],
-                physical_minimum[ch], physical_maximum[ch],
+            cal[ch] = _calibration(
+                digital_minimum[ch], digital_maximum[ch],
+                physical_minimum[ch], physical_maximum[ch], u_scale[ch],
             )
-            if u_scale[ch] != 1
-                sig[ch] .*= u_scale[ch]
-                gain[ch] *= u_scale[ch]
-            end
+            gain[ch] = cal[ch].gain * cal[ch].scale
         end
 
         # channels with fewer samples per record are upsampled to the highest rate
         # (marker channels by nearest sample, so that their codes are not interpolated)
         mrk_chs = findall(ch_type .== "mrk")
+        data, resampled = _read_records(
+            raw, samples_per_datarecord, n_rec, fill(Int16, ch_n);
+            chs = signal_chs, cal = cal, nearest = mrk_chs,
+        )
         # (positions among the signal channels, without the annotation channels)
         mrk_chs = findall(in(mrk_chs), signal_chs)
-        data, resampled = _merge_channels(sig[signal_chs]; nearest = mrk_chs)
         fs = maximum(samples_per_datarecord[signal_chs]) / data_records_duration
         resampled && _info("Channels upsampled to $(round(fs; digits = 4)) Hz")
         # NeuroAnalyzer stores integer sampling rates

@@ -40,33 +40,36 @@ function import_csv(
 
     file_type = "CSV"
 
-    df = CSV.read(
-        file_name,
-        DataFrame;
-        stringtype = String,
-    )
-
     # ------------------------------------------------------------------ #
     # detect layout and extract time axis + signal matrix                 #
     # ------------------------------------------------------------------ #
-    if eltype(df[:, 1]) <: Real
-        # layout: rows = time points, columns = channels
-        # first column is the time axis; remaining columns are channels
-        time_pts_raw = Float64.(df[!, 1])
-        data = Matrix{Float64}(df[:, 2:end])' # → (ch_n × n_samples)
-        ch_n = DataFrames.ncol(df) - 1
-        clabels_tmp = String.(names(df)[2:end])
+    # layout: rows = channels, columns = time points
+    wide = _csv_channel_rows(file_name)
+    time_pts_raw, clabels_tmp, data = if !isnothing(wide)
+        wide
     else
-        # layout: rows = channels, columns = time points
-        # first column holds channel names; remaining column headers are time
-        time_pts_raw = parse.(Float64, names(df)[2:end])
-        data = Matrix{Float64}(df[!, 2:end]) # → (ch_n × n_samples)
-        ch_n = DataFrames.nrow(df)
-        clabels_tmp = string.(df[:, 1])
+        df = CSV.read(
+            file_name,
+            DataFrame;
+            stringtype = String,
+        )
+        if eltype(df[!, 1]) <: Real
+            # layout: rows = time points, columns = channels
+            # first column is the time axis; remaining columns are channels
+            x = Array{Float64, 3}(undef, DataFrames.ncol(df) - 1, DataFrames.nrow(df), 1)
+            for k in axes(x, 1)
+                x[k, :, 1] .= df[!, k + 1]
+            end
+            Float64.(df[!, 1]), String.(names(df)[2:end]), x
+        else
+            # layout: rows = channels, columns = time points
+            # first column holds channel names; remaining column headers are time
+            parse.(Float64, names(df)[2:end]),
+            string.(df[:, 1]),
+            reshape(Matrix{Float64}(df[!, 2:end]), DataFrames.nrow(df), :, 1)
+        end
     end
-
-    # add epoch dimension.
-    data = Array(reshape(data, ch_n, size(data, 2), 1))
+    ch_n = size(data, 1)
 
     # ------------------------------------------------------------------ #
     # sampling rate                                                      #
@@ -138,4 +141,56 @@ function import_csv(
     _imported(obj)
 
     return obj
+end
+
+# CSV file with channels in rows (time points, channel names, channels × samples × 1), without a
+# table that has a column for each time point; `nothing` if the file has another layout or needs
+# CSV.jl (quoted or missing values, other delimiters)
+function _csv_channel_rows(
+    file_name::String,
+)::Union{Nothing, Tuple{Vector{Float64}, Vector{String}, Array{Float64, 3}}}
+    return open(file_name, "r") do fid
+        gz = read(fid, 2) == UInt8[0x1f, 0x8b]
+        seekstart(fid)
+        io = gz ? CodecZlib.GzipDecompressorStream(fid) : fid
+        # header: name of the first column, time points
+        hdr = readline(io)
+        delims = Base.filter(d -> occursin(d, hdr), [',', '\t', ';'])
+        length(delims) == 1 || return nothing
+        delim = UInt8(delims[1])
+        time_pts = Vector{Float64}(undef, count(==(delims[1]), hdr))
+        o = findfirst(==(delim), codeunits(hdr))
+        _parse_numbers!(time_pts, hdr, (o + 1):ncodeunits(hdr), delim) || return nothing
+
+        txt = String(read(io))
+        occursin('"', txt) && return nothing
+        lines = _line_ranges(txt)
+        isempty(lines) && return nothing
+        clabels = fill("", length(lines))
+        x = Matrix{Float64}(undef, length(time_pts), length(lines))
+        ok = zeros(Bool, length(lines))
+        Threads.@threads for k in eachindex(lines)
+            l = _csv_channel_row!(view(x, :, k), txt, lines[k], delim)
+            isnothing(l) || (clabels[k] = l; ok[k] = true)
+        end
+        all(ok) || return nothing
+        return time_pts, clabels, reshape(permutedims(x), length(lines), :, 1)
+    end
+end
+
+# channel name (returned) and values (→ x) in the bytes r of the text; `nothing`: not a row of a
+# channel
+function _csv_channel_row!(
+    x::AbstractVector{Float64},
+    txt::String,
+    r::UnitRange{Int64},
+    delim::UInt8,
+)::Union{Nothing, String}
+    b = codeunits(txt)
+    o = findnext(==(delim), b, first(r))
+    (isnothing(o) || o > last(r)) && return nothing
+    l = String(b[first(r):(o - 1)])
+    # channel names, not numbers
+    (!isempty(l) && isletter(first(l)) && isnothing(tryparse(Float64, l))) || return nothing
+    return _parse_numbers!(x, txt, (o + 1):last(r), delim) ? l : nothing
 end

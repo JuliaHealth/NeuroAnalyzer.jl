@@ -279,9 +279,7 @@ function _kit_read(file_name::String, h::NamedTuple)::Array{Float64, 3}
     x = Array{T}(undef, ch_n, n, ep_n)
     open(io -> (seek(io, h.offset); read!(io, x)), file_name)
     data = Array{Float64}(undef, ch_n, n, ep_n)
-    for I in CartesianIndices(x)
-        @inbounds data[I] = ltoh(x[I]) * h.scale[I[1]]
-    end
+    _scale_samples!(data, x, ltoh, Vector{Float64}(h.scale))
     return data
 end
 

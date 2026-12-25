@@ -281,7 +281,11 @@ function _import_mff(
                 throw(ArgumentError("$dir: a segment of category \"$(s.category)\" is outside the signal."))
             push!(s0, k)
         end
-        data = cat([data[:, (k + 1):(k + n)] for k in s0]...; dims = 3)
+        signal = data
+        data = zeros(size(signal, 1), n, length(s0))
+        for (e, k) in enumerate(s0)
+            data[:, :, e] = @view signal[:, (k + 1):(k + n)]
+        end
 
         # epoch time: relative to the event of the segment
         off = [(s.ev - s.t1) / 1e9 for s in segs]
@@ -470,18 +474,15 @@ function _mff_read_signal(file_name::String)::Tuple{Matrix{Float64}, Vector{Int6
             skip(io, ds)
         end
         isempty(pos) && err("no signal.")
-        data = Matrix{Float64}(undef, ch_n, sum(len))
+        data = zeros(ch_n, sum(len))
         s = 0
         n_miss = 0
         for (p, n, nt) in zip(pos, len, total)
             seek(io, p)
-            buf = Vector{T}(undef, nt)
-            read!(io, buf)
             # samples stored for each channel; the missing ones at the end of the block: 0
             m = nt ÷ ch_n
-            @inbounds for ch = 1:ch_n, k = 1:n
-                data[ch, s + k] = k <= m ? ltoh(buf[(ch - 1) * m + k]) : 0
-            end
+            buf = read!(io, Matrix{T}(undef, m, ch_n))
+            _transpose_samples!(@view(data[:, (s + 1):(s + m)]), buf, ltoh, ones(ch_n))
             n_miss += n - m
             s += n
         end
@@ -942,8 +943,10 @@ function _egi_raw_read(file_name::String)::NamedTuple
             end
             buf = Matrix{T}(undef, ch_n + ev_n, n)
             read!(io, buf)
-            data[:, :, e] = ntoh.(@view buf[1:ch_n, :]) .* gain
-            events[:, :, e] = ntoh.(@view buf[(ch_n + 1):end, :])
+            _scale_samples!(@view(data[:, :, e]), buf, ntoh, fill(Float64(gain), ch_n))
+            _scale_samples!(
+                @view(events[:, :, e]), buf, ntoh, ones(ev_n); rows = (ch_n + 1):(ch_n + ev_n),
+            )
         end
         return (
             fs = fs, ch_n = ch_n, start = start, gain = gain, segmented = segmented,

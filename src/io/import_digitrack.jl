@@ -72,24 +72,8 @@ function import_digitrack(
                 prefiltering[idx] = length(fields) >= 2 ? fields[2] : ""
             end
 
-            # signal data block: one row per time point, tab-separated values,
-            # trailing tab on each line (stripped with deleteat! below)
-            # ignore blank lines (e.g. at the end of the file)
-            raw_lines = Base.filter(l -> !isempty(strip(l)), readlines(fid))
-            n_samples = length(raw_lines)
-            data = zeros(ch_n, n_samples, 1)
-
-            @inbounds for idx in eachindex(raw_lines)
-                signals = split(raw_lines[idx], "\t")
-                # remove trailing empty field produced by the trailing tab
-                !isempty(signals[end]) || deleteat!(signals, length(signals))
-                length(signals) == ch_n || throw(
-                    ArgumentError(
-                        "$file_name: data line $idx has $(length(signals)) values, expected $ch_n.",
-                    ),
-                )
-                data[:, idx, 1] = parse.(Float64, replace.(signals, "," => "."))
-            end
+            # signal data block: one row per time point, tab-separated values
+            data = _digitrack_samples(read(fid), ch_n, file_name)
 
             return recording_date,
             recording_time,
@@ -161,4 +145,30 @@ function import_digitrack(
     _imported(obj)
 
     return obj
+end
+
+# signals of a DigiTrack file (channels × samples × 1): one line per time point, tab-separated
+# values (decimal separator may be a comma) with a trailing tab; blank lines are ignored
+function _digitrack_samples(raw::Vector{UInt8}, ch_n::Int64, file_name::String)::Array{Float64, 3}
+    txt = String(replace!(raw, UInt8(',') => UInt8('.')))
+    lines = _line_ranges(txt)
+    data = zeros(ch_n, length(lines), 1)
+    ok = zeros(Bool, length(lines))
+    Threads.@threads for idx in eachindex(lines)
+        r = lines[idx]
+        codeunit(txt, last(r)) == UInt8('\t') && (r = first(r):(last(r) - 1))
+        ok[idx] = _parse_numbers!(view(data, :, idx, 1), txt, r, UInt8('\t'))
+    end
+    # lines with errors
+    for idx in findall(!, ok)
+        signals = split(String(codeunits(txt)[lines[idx]]), "\t")
+        isempty(signals[end]) && pop!(signals)
+        length(signals) == ch_n || throw(
+            ArgumentError(
+                "$file_name: data line $idx has $(length(signals)) values, expected $ch_n.",
+            ),
+        )
+        data[:, idx, 1] = parse.(Float64, signals)
+    end
+    return data
 end

@@ -879,17 +879,91 @@ x = [5.0]
 @test NeuroAnalyzer._int24(0xff, 0xff, 0x7f) == 8388607
 # 2 records, channel 1: 2 samples/record, channel 2: 1 sample/record (EDF, 16-bit)
 raw = collect(reinterpret(UInt8, htol.(Int16[1, 2, 3, 4, 5, -6])))
-sig, ann = NeuroAnalyzer._read_edf_records(raw, [2, 1], 2, 2)
-@test sig == [[1.0, 2.0, 4.0, 5.0], [3.0, -6.0]]
-@test isempty(ann)
-sig, ann = NeuroAnalyzer._read_edf_records(raw, [2, 1], 2, 2; annotation_channels = [2])
-@test sig[2] == Float64[]
-@test length(ann) == 2
+d_tmp, rs = NeuroAnalyzer._read_records(raw, [2, 1], 2, [Int16, Int16]; nearest = [2])
+@test d_tmp[:, :, 1] == [1.0 2 4 5; 3 3 -6 -6]
+@test rs
+d_tmp, rs = NeuroAnalyzer._read_records(raw, [2, 1], 2, [Int16, Int16]; chs = [1])
+@test d_tmp[:, :, 1] == [1.0 2 4 5]
+@test !rs
+# calibration: ((x - digital min) × gain + physical min) × scale of the unit
+cal = [NeuroAnalyzer._calibration(0, 10, -1, 1, 1000), NeuroAnalyzer._NO_CALIBRATION]
+d_tmp, _ = NeuroAnalyzer._read_records(raw, [2, 1], 2, [Int16, Int16]; chs = [1], cal)
+@test d_tmp[1, :, 1] ≈ [-800, -600, -200, 0]
+@test NeuroAnalyzer._calibration(3, 3, -1, 1, 2.0) ==
+      (offset = 0.0, gain = 1.0, base = 0.0, scale = 2.0)
+@test_throws ArgumentError NeuroAnalyzer._read_records(raw, [2, 1], 2, [Int16, Int16]; chs = Int64[])
+# annotation channels: bytes of each record as text
+raw = [codeunits("abcd"); codeunits("EFGH")]
+@test vec(String.(NeuroAnalyzer._read_annotations(raw, [1, 1], 2, 2, [2]))) == ["cd", "GH"]
 # BDF: 24-bit samples; the trigger channel keeps only bits 0-15
 raw = UInt8[0xff, 0xff, 0xff, 0x01, 0x00, 0x00, 0x05, 0x00, 0xff]
-sig, _ = NeuroAnalyzer._read_edf_records(raw, [2, 1], 1, 3; trigger_channels = [2])
-@test sig == [[-1.0, 1.0], [5.0]]
-@test_throws ArgumentError NeuroAnalyzer._read_edf_records(raw, [1], 1, 4)
+d_tmp, _ = NeuroAnalyzer._read_records(
+    raw, [2, 1], 1, [NeuroAnalyzer._Int24, NeuroAnalyzer._Trigger24]; nearest = [2],
+)
+@test d_tmp[:, :, 1] == [-1.0 1; 5 5]
+# the data block is shorter than the declared records
+@test_throws ArgumentError NeuroAnalyzer._read_records(raw, [4], 1, [NeuroAnalyzer._Int24])
+# multiplexed samples: (x - offset) × gain, selected rows
+x_tmp = hton.(Int16[1 2; 3 4; 5 6])
+d_tmp = zeros(2, 2)
+NeuroAnalyzer._scale_samples!(
+    d_tmp, x_tmp, ntoh, [2.0, 10.0]; offset = [1.0, 0.0], rows = [3, 1],
+)
+@test d_tmp == [8.0 10; 10 20]
+@test_throws DimensionMismatch NeuroAnalyzer._scale_samples!(d_tmp, x_tmp, ntoh, [1.0])
+@test_throws ArgumentError NeuroAnalyzer._scale_samples!(d_tmp, x_tmp, ntoh, ones(2); rows = [1, 4])
+# samples stored channel after channel
+x_tmp = reshape(collect(Int32, 1:200), 100, 2)
+d_tmp = zeros(2, 100)
+NeuroAnalyzer._transpose_samples!(d_tmp, x_tmp, ltoh, [1.0, 0.5])
+@test d_tmp == [1:100 (101:200) ./ 2]'
+@test_throws DimensionMismatch NeuroAnalyzer._transpose_samples!(d_tmp, x_tmp, ltoh, ones(3))
+d_tmp = ones(2, 3, 2)
+NeuroAnalyzer._scale_channels!(d_tmp, [2.0, 3.0], [10.0, 1.0])
+@test all(==(20), d_tmp[1, :, :]) && all(==(3), d_tmp[2, :, :])
+@test_throws DimensionMismatch NeuroAnalyzer._scale_channels!(d_tmp, [2.0])
+# numbers in a text
+s_tmp = "a b\r\n \t\n\n1,-2.5e1,3\nx"
+@test [s_tmp[r] for r in NeuroAnalyzer._line_ranges(s_tmp)] == ["a b", "1,-2.5e1,3", "x"]
+@test isempty(NeuroAnalyzer._line_ranges(""))
+x_tmp = zeros(3)
+r_tmp = NeuroAnalyzer._line_ranges(s_tmp)[2]
+@test NeuroAnalyzer._parse_numbers!(x_tmp, s_tmp, r_tmp, UInt8(','))
+@test x_tmp == [1, -25, 3]
+# more or fewer numbers than expected, empty fields, not a number
+@test !NeuroAnalyzer._parse_numbers!(zeros(2), s_tmp, r_tmp, UInt8(','))
+@test !NeuroAnalyzer._parse_numbers!(zeros(4), s_tmp, r_tmp, UInt8(','))
+for l in ("1,,3", ",1,2", "1,2,", "1,2,x", "1,2,μ", "")
+    @test !NeuroAnalyzer._parse_numbers!(zeros(3), l, 1:ncodeunits(l), UInt8(','))
+end
+# DigiTrack signals: decimal comma, trailing tab, blank lines
+digi(s) = NeuroAnalyzer._digitrack_samples(Vector{UInt8}(s), 2, "f")
+@test digi("1,5\t2\t\r\n\n-3\t4,25\n")[:, :, 1] == [1.5 -3; 2 4.25]
+@test size(digi("\n")) == (2, 0, 1)
+@test_throws "data line 2 has 1 values, expected 2" digi("1\t2\t\n\n3\t\n")
+@test_throws ArgumentError digi("1\tx\t\n")
+# CSV, channels in rows: read directly, or by CSV.jl (nothing): time points in rows, quoted or
+# missing values
+mktempdir() do d
+    f = joinpath(d, "x.csv")
+    rows(s) = (write(f, s); NeuroAnalyzer._csv_channel_rows(f))
+    t_tmp, l_tmp, d_tmp = rows("time,0,4,8\nFp1,1,2,3\nEOG 1,-1,0.5,1e2\n")
+    @test t_tmp == [0, 4, 8]
+    @test l_tmp == ["Fp1", "EOG 1"]
+    @test d_tmp[:, :, 1] == [1 2 3; -1 0.5 100]
+    @test isnothing(rows("time,Fp1,Fp2\n0,1,2\n4,3,4\n"))
+    @test isnothing(rows("time,1,2\n0,1,2\n4,3,4\n"))
+    @test isnothing(rows("time,0,4\nFp1,1,\n"))
+    s_tmp = "time,0,4\n\"Fp1\",1,2\nFp2,3,4\n"
+    @test isnothing(rows(s_tmp))
+    # (the same result by both ways)
+    eeg1 = import_csv(f)
+    write(f, replace(s_tmp, '"' => ""))
+    eeg2 = import_csv(f)
+    @test eeg1.data == eeg2.data == reshape([1.0 2; 3 4], 2, 2, 1)
+    @test labels(eeg1) == labels(eeg2) == ["Fp1", "Fp2"]
+    @test sr(eeg1) == sr(eeg2) == 250
+end
 d_tmp, rs =
     NeuroAnalyzer._merge_channels([[1.0, 2, 3, 4], [5.0, 6], Float64[]], [3]; nearest = [2])
 @test rs
@@ -950,6 +1024,10 @@ tbl = NeuroAnalyzer._fiff_table([1 => "a", 2 => "b"], :id, :name)
 @test NeuroAnalyzer._fiff_elements(20, bebytes(Float32, [1, 2, 3, 4])) ==
       [1.0 + 2.0im, 3.0 + 4.0im]
 @test isnothing(NeuroAnalyzer._fiff_elements(30, UInt8[]))
+# matrix stored in rows (larger than the blocks in which it is read)
+m_tmp = reshape(collect(1.0:3500.0), 70, 50)
+@test NeuroAnalyzer._fiff_rows(Float32, bebytes(Float32, vec(m_tmp')), 70, 50) == m_tmp
+@test_throws DimensionMismatch NeuroAnalyzer._fiff_rows(Int32, bebytes(Int32, 1:3), 2, 2)
 @test NeuroAnalyzer._fiff_scalar([5]) == 5
 @test NeuroAnalyzer._fiff_scalar([1, 2]) == [1, 2]
 # payload decoding by data type
@@ -1054,6 +1132,12 @@ fd, fb, finst = NeuroAnalyzer._create_fiff_block(fio)
 @test fb[:, 6] == [101, 101, 101]
 @test finst == [1, 1, 1]
 @test NeuroAnalyzer._i32i64(fd[2]) == 3
+# tags that are not read
+fd2, fb2, _ = NeuroAnalyzer._create_fiff_block(fio, [200])
+@test isempty(fd2[2]) && fd2[[1, 3]] == fd[[1, 3]]
+@test fb2 == fb
+# (truncated file)
+@test_throws EOFError NeuroAnalyzer._read_fiff_tag(IOBuffer(fiff_tag(200, 3, bebytes(Int32, [3]))[1:18]), [200])
 bidx, btypes = NeuroAnalyzer._get_blocks(fb)
 @test bidx == [[1, 2, 3]]
 @test btypes == [101]

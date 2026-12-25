@@ -81,7 +81,10 @@ function import_ctf(
     epochs = nothing
     sel = collect(1:ep_n)
     if is_cont
-        data = reshape(data, ch_n, :, 1)[:, 1:((keep - 1) * n + n_end), :]
+        data = reshape(data, ch_n, :, 1)
+        # (`data` are not copied if all samples are used)
+        n_all = (keep - 1) * n + n_end
+        n_all == size(data, 2) || (data = data[:, 1:n_all, :])
         sel = collect(1:keep)
     else
         if n_end < n
@@ -103,7 +106,7 @@ function import_ctf(
             )
         end
         isnothing(category) || (sel = _egi_category(file_name, cond[sel], cats, category))
-        data = data[:, :, sel]
+        sel == axes(data, 3) || (data = data[:, :, sel])
         epochs = (
             t0 = t0, condition = cond[sel], averaged = averaged,
             extra = Pair{Symbol, Any}[:reject => bad[sel]],
@@ -300,6 +303,7 @@ function _ctf_meg4(files::Vector{String}, h::NamedTuple)::Array{Float64, 3}
     sum(ep) == h.ep_n || _info("$(sum(ep)) trials found ($(h.ep_n) in the header)")
     data = Array{Float64}(undef, ch_n, h.n, sum(ep))
     buf = Matrix{Int32}(undef, h.n, ch_n)
+    gain = Float64[c.gain for c in h.ch]
     t = 0
     for (f, k) in zip(files, ep)
         open(f) do io
@@ -307,12 +311,7 @@ function _ctf_meg4(files::Vector{String}, h::NamedTuple)::Array{Float64, 3}
             for _ = 1:k
                 read!(io, buf)
                 t += 1
-                for c = 1:ch_n
-                    g = h.ch[c].gain
-                    @inbounds for s = 1:h.n
-                        data[c, s, t] = ntoh(buf[s, c]) * g
-                    end
-                end
+                _transpose_samples!(@view(data[:, :, t]), buf, ntoh, gain)
             end
         end
     end

@@ -55,7 +55,6 @@ function import_fil(
     rest == 0 || _warn("The size of $file_name is not a multiple of the number of channels: the end is skipped (or the samples are not $precision).")
     x = Matrix{precision}(undef, ch_n, n)
     open(io -> read!(io, x), file_name)
-    data = reshape(Float64.(ntoh.(x)), ch_n, n, 1)
 
     # types and units
     ch_type = map(uppercase.(ch["type"])) do t
@@ -63,13 +62,16 @@ function import_fil(
             t in ("TRIG", "STIM") ? "mrk" : t in ("EEG", "EOG", "ECG", "EMG") ? lowercase(t) : "other"
     end
     units = replace.(ch["units"], "n/a" => "")
+    gain = ones(ch_n)
     for i = 1:ch_n
         ch_type[i] in ("meg", "meg_ref") || continue
         g = get(_CURRY_MEG_UNITS, units[i], nothing)
         isnothing(g) && throw(ArgumentError("Channel $(names[i]): unknown unit \"$(units[i])\"."))
-        isone(g) || (data[i, :, :] .*= g)
+        gain[i] = g
         units[i] = "fT"
     end
+    data = zeros(ch_n, n, 1)
+    _scale_samples!(data, x, ntoh, gain)
 
     # geometry
     cs_f = base * "_coordsystem.json"

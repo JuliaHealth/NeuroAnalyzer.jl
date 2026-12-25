@@ -337,18 +337,18 @@ function import_gdf(
     # The data block starts right after the header (header_bytes already
     # includes the GDF 2 TLV header blocks).
 
-    # map from GDF type code → (bytes_per_sample, Julia type)
-    gdf_type_map = Dict(
-        0 => (1, UInt8),
-        1 => (1, Int8),
-        2 => (1, UInt8),
-        3 => (2, Int16),
-        4 => (2, UInt16),
-        5 => (4, Int32),
-        6 => (4, UInt32),
-        7 => (8, Int64),
-        16 => (4, Float32),
-        17 => (8, Float64),
+    # map from GDF type code → Julia type
+    gdf_type_map = Dict{Int64, DataType}(
+        0 => UInt8,
+        1 => Int8,
+        2 => UInt8,
+        3 => Int16,
+        4 => UInt16,
+        5 => Int32,
+        6 => UInt32,
+        7 => Int64,
+        16 => Float32,
+        17 => Float64,
     )
     for ch = 1:ch_n
         haskey(gdf_type_map, Int(gdf_type[ch])) ||
@@ -358,12 +358,8 @@ function import_gdf(
                 ),
             )
     end
-    bps = [gdf_type_map[Int(t)][1] for t in gdf_type]
-    types = [gdf_type_map[Int(t)][2] for t in gdf_type]
-    # byte offset of each channel within a record
-    ch_bytes = samples_per_datarecord .* bps
-    ch_offset = cumsum(vcat(0, ch_bytes[1:(end - 1)]))
-    record_bytes = sum(ch_bytes)
+    types = DataType[gdf_type_map[Int(t)] for t in gdf_type]
+    record_bytes = sum(samples_per_datarecord .* sizeof.(types))
 
     n_rec = _record_count(
         data_records, filesize(file_name) - header_bytes, record_bytes, file_name,
@@ -374,32 +370,21 @@ function import_gdf(
     end
     # signal file closed here
 
-    sig = Vector{Vector{Float64}}(undef, ch_n)
-    gain = ones(ch_n)
-    for ch = 1:ch_n
-        n = samples_per_datarecord[ch]
-        x = zeros(n * n_rec)
-        @inbounds for rec = 0:(n_rec - 1)
-            o = rec * record_bytes + ch_offset[ch]
-            x[(rec * n + 1):((rec + 1) * n)] =
-                ltoh.(reinterpret(types[ch], view(raw, (o + 1):(o + ch_bytes[ch]))))
-        end
-        # digital → physical values, then file units → NeuroAnalyzer units
-        gain[ch] = _phys_scale!(
-            x, digital_minimum[ch], digital_maximum[ch],
-            physical_minimum[ch], physical_maximum[ch],
-        )
-        if u_scale[ch] != 1
-            x .*= u_scale[ch]
-            gain[ch] *= u_scale[ch]
-        end
-        sig[ch] = x
-    end
+    # digital → physical values, then file units → NeuroAnalyzer units
+    cal = _Calibration[
+        _calibration(
+            digital_minimum[ch], digital_maximum[ch],
+            physical_minimum[ch], physical_maximum[ch], u_scale[ch],
+        ) for ch = 1:ch_n
+    ]
+    gain = Float64[c.gain * c.scale for c in cal]
 
     # channels with fewer samples per record are upsampled to the highest rate
     # (marker channels by nearest sample, so that their codes are not interpolated)
     mrk_chs = findall(ch_type .== "mrk")
-    data, resampled = _merge_channels(sig; nearest = mrk_chs)
+    data, resampled = _read_records(
+        raw, samples_per_datarecord, n_rec, types; cal = cal, nearest = mrk_chs,
+    )
     fs = maximum(samples_per_datarecord) / record_duration
     resampled && _info("Channels upsampled to $(round(fs; digits = 4)) Hz")
     # NeuroAnalyzer stores integer sampling rates
@@ -430,58 +415,48 @@ function import_gdf(
             )
 
             etp_mode = reinterpret(Int8, etp[1:1])[1]
-            etp = etp[2:end]
+            # number of bytes read
+            o = 1
             (etp_mode == 1 || etp_mode == 3) ||
                 throw(ArgumentError("ETP mode must be 1 or 3, found $etp_mode."))
 
-            b1 = Int32(etp[1]) << 8
-            b2 = Int32(etp[2]) << 16
-            b3 = -Int32(-etp[3]) << 24
-            etp = etp[4:end]
+            b1 = Int32(etp[o + 1]) << 8
+            b2 = Int32(etp[o + 2]) << 16
+            b3 = -Int32(-etp[o + 3]) << 24
+            o += 3
 
             if !gdf2
                 # GDF1: [3-byte etp_sr] then [Int32 etp_number]
                 etp_sr = Float64((b1 | b2 | b3) >> 8)
-                etp_number = reinterpret(Int32, etp[1:4])[1]
-                etp = etp[5:end]
+                etp_number = Int(reinterpret(Int32, etp[(o + 1):(o + 4)])[1])
             else
                 # GDF2: [3-byte etp_number] then [Float32 etp_sr]
                 etp_number = Int((b1 | b2 | b3) >> 8)
-                etp_sr = reinterpret(Float32, etp[1:4])[1]
-                etp = etp[5:end]
+                etp_sr = reinterpret(Float32, etp[(o + 1):(o + 4)])[1]
             end
+            o += 4
+            etp_number = max(etp_number, 0)
 
-            start = Float64[]
-            len = Float64[]
-            id = String[]
-            value = String[]
-            ch = Int[]
-
+            # values of the type T of all events
+            function column(T)
+                x = T.(reinterpret(T, view(etp, (o + 1):(o + sizeof(T) * etp_number))))
+                o += sizeof(T) * etp_number
+                return x
+            end
             # POS (uint32 × N)
-            for _ = 1:etp_number
-                push!(start, Float64(reinterpret(UInt32, etp[1:4])[1]))
-                etp = etp[5:end]
-            end
+            start = Float64.(column(UInt32))
             # TYP (uint16 × N)
-            for _ = 1:etp_number
-                push!(id, _gdf_marker_type(UInt16(etp[1]) | (UInt16(etp[2]) << 8)))
-                push!(value, _gdf_etp(etp[1:2]))
-                etp = etp[3:end]
-            end
+            typ = column(UInt16)
+            id = String[_gdf_marker_type(t) for t in typ]
+            value = String[_gdf_etp([t % UInt8, (t >> 8) % UInt8]) for t in typ]
             if etp_mode == 3
                 # CHN (uint16 × N), then DUR (uint32 × N, in samples)
-                for _ = 1:etp_number
-                    push!(ch, Int64(reinterpret(UInt16, etp[1:2])[1]))
-                    etp = etp[3:end]
-                end
-                for _ = 1:etp_number
-                    push!(len, Float64(reinterpret(UInt32, etp[1:4])[1]))
-                    etp = etp[5:end]
-                end
+                ch = Int64.(column(UInt16))
+                len = Float64.(column(UInt32))
             else
                 # mode 1 has no channel / duration information
-                append!(ch, zeros(Int64, etp_number))
-                append!(len, zeros(etp_number))
+                ch = zeros(Int64, etp_number)
+                len = zeros(etp_number)
             end
 
             # POS and DUR are both counted at the event table sampling rate;

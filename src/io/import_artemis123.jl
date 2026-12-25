@@ -50,7 +50,8 @@ function import_artemis123(
     n = min(n, n_h)
     x = Matrix{Float32}(undef, ch_n, n)
     open(io -> read!(io, x), bin)
-    data = reshape(Float64.(ntoh.(x)) .* [c.scale for c in h.ch], ch_n, n, 1)
+    data = zeros(ch_n, n, 1)
+    _scale_samples!(data, x, ntoh, Float64[c.scale for c in h.ch])
 
     # types, geometry
     names = [c.name for c in h.ch]

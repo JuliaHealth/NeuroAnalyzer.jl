@@ -32,7 +32,7 @@ function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
     _is_fiff_name(file_name) ||
         throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz)."))
 
-    _, _, _, fo = _fiff_read_tags(file_name)
+    _, _, _, fo = _fiff_read_tags(file_name; skip = _FIFF_SRC_SKIP)
     fwd_insts = _fiff_instances(fo, "mne_forward_solution")
     nm_insts = _fiff_instances(fo, "mne_named_matrix")
     isempty(fwd_insts) && throw(ArgumentError("$file_name contains no forward solution."))
@@ -58,7 +58,7 @@ function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
         sol isa AbstractMatrix ||
             throw(ArgumentError("$file_name: forward solution without a gain matrix."))
         # stored transposed: (sources × orientations) × channels
-        push!(gains, permutedims(Float64.(sol)))
+        push!(gains, permutedims(_f64(sol)))
         cn = _fiff_get(fo, "mne_col_names"; block = "mne_named_matrix", inst = ni)
         names = _fiff_name_list(cn)
         length(names) == size(sol, 2) ||
@@ -67,7 +67,7 @@ function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
     end
     allequal(oris) && allequal(frames) && allequal(npts) ||
         throw(ArgumentError("$file_name: forward solutions with different orientations, frames or sources."))
-    gain = reduce(vcat, gains)
+    gain = length(gains) == 1 ? gains[1] : reduce(vcat, gains)
     frame = get(_FIFF_FRAMES, frames[1], :unknown)
 
     # channel types: ch_info of the measurement (EEG, magnetometer, gradiometer)
@@ -89,7 +89,7 @@ function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
     end
 
     # sources: in the MRI frame in the file → frame of the forward solution
-    src = import_src(file_name)
+    src = _fiff_src(fo, file_name)
     size(src.pos, 1) == npts[1] ||
         throw(ArgumentError("$file_name: $(size(src.pos, 1)) sources in the source spaces, $(npts[1]) in the forward solution."))
     if src.frame !== frame

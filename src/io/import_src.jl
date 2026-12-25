@@ -25,7 +25,35 @@ function import_src(file_name::String)::NeuroAnalyzer.SOURCESPACE
     _is_fiff_name(file_name) ||
         throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz)."))
 
-    _, _, _, fo = _fiff_read_tags(file_name)
+    _, _, _, fo = _fiff_read_tags(file_name; skip = _FIFF_SRC_SKIP)
+    return _fiff_src(fo, file_name)
+end
+
+# tags of the source spaces that are not imported (large matrices of the volume source spaces
+# and the full surfaces)
+const _FIFF_SRC_SKIP = [
+    "data_buffer",
+    "mne_source_space_dist",
+    "mne_source_space_interpolator",
+    "mne_source_space_nearest_dist",
+    "mne_source_space_neighbors",
+    "mne_source_space_triangles",
+    "mne_source_space_vertices",
+]
+
+# sums of the normals n of the vertices nearest to each source (nearest: 0-based numbers of the
+# source vertices; row: vertex → source, 0: not a source)
+function _patch_normals(n::Matrix{Float64}, nearest::Vector{Int64}, row::Vector{Int64}, n_src::Int64)::Matrix{Float64}
+    acc = zeros(n_src, 3)
+    for c in 1:3, (j, v) in enumerate(nearest)
+        r = 0 <= v < length(row) ? row[v + 1] : 0
+        r > 0 && (acc[r, c] += n[j, c])
+    end
+    return acc
+end
+
+# source spaces of a FIFF object (see _fiff_read_tags())
+function _fiff_src(fo::Vector{Any}, file_name::String)::NeuroAnalyzer.SOURCESPACE
     insts = _fiff_instances(fo, "mne_source_space")
     isempty(insts) && throw(ArgumentError("$file_name contains no source spaces."))
 
@@ -64,11 +92,7 @@ function import_src(file_name::String)::NeuroAnalyzer.SOURCESPACE
         if !isnothing(nearest) && length(nearest) == npt
             row = zeros(Int64, npt)
             row[used] = 1:length(used)
-            acc = zeros(length(used), 3)
-            for (j, v) in enumerate(Int64.(vec(nearest)))
-                r = 0 <= v < npt ? row[v + 1] : 0
-                r > 0 && (acc[r, :] .+= n[j, :])
-            end
+            acc = _patch_normals(_f64(n), Int64.(vec(nearest)), row, length(used))
             nrm = sqrt.(sum(abs2, acc; dims = 2))
             ok = vec(nrm .> 0)
             pn[ok, :] = acc[ok, :] ./ nrm[ok]

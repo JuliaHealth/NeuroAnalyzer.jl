@@ -73,13 +73,11 @@ function import_bti(
         return (; x..., label = x.type == 1 || isempty(c.label) ? x.name : c.label,
             cal = h.format <= 2 ? c.scale * x.units_per_bit / x.gain : c.scale * x.gain)
     end
-    data = _bti_read(file_name, h, [c.cal for c in ch])
-
     # MEG sensors by their number (A1, A2, …), then the other channels in the order of the file
     num(c) = something(tryparse(Int64, c.label[2:end]), typemax(Int64))
     ix = sortperm(ch; by = c -> c.type == 1 ? (0, num(c)) : (1, 0))
+    data = _bti_read(file_name, h, Float64[c.cal for c in ch], ix)
     ch = ch[ix]
-    data = data[ix, :, :]
     ch_n = length(ch)
 
     # epochs of the same length; the time of the trigger is the start of the fixed event
@@ -262,8 +260,14 @@ function _bti_processes(io::IO, n::Int64, stop::Int64)::Tuple{Int64, Float64, Fl
     return time, hp, lp
 end
 
-# signal: channels × samples × epochs, multiplied by `cal`; epochs of different lengths are joined
-function _bti_read(file_name::String, h::NamedTuple, cal::Vector{Float64})::Array{Float64, 3}
+# signal: channels (in the order `order`) × samples × epochs, multiplied by `cal`; epochs of
+# different lengths are joined
+function _bti_read(
+    file_name::String,
+    h::NamedTuple,
+    cal::Vector{Float64},
+    order::Vector{Int64},
+)::Array{Float64, 3}
     T = (Int16, Int32, Float32, Float64)[h.format]
     ch_n = length(cal)
     same = allequal(h.pts)
@@ -272,9 +276,7 @@ function _bti_read(file_name::String, h::NamedTuple, cal::Vector{Float64})::Arra
     x = Array{T}(undef, ch_n, n, ep_n)
     open(io -> read!(io, x), file_name)
     data = Array{Float64}(undef, ch_n, n, ep_n)
-    for I in CartesianIndices(x)
-        @inbounds data[I] = ntoh(x[I]) * cal[I[1]]
-    end
+    _scale_samples!(data, x, ntoh, cal[order]; rows = order)
     return data
 end
 

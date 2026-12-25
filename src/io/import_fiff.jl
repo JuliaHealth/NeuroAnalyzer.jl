@@ -333,7 +333,7 @@ function _fiff_raw_data(
             t = fb[i, 3] & 0x0000FFFF
             T = t in (2, 16) ? Int16 : t == 3 ? Int32 : t == 4 ? Float32 : Float64
             # each buffer is sample-major: all channels of sample 1, then sample 2, ...
-            @views data[:, (col + 1):(col + ns)] .= reshape(_be(T, buf[i]), nchan, ns)
+            _fiff_buffer!(data, col * nchan, T, buf[i])
         elseif !isempty(skips) && sum(skips[end]) == col
             # consecutive skips
             skips[end] = (skips[end][1], skips[end][2] + ns)
@@ -344,6 +344,16 @@ function _fiff_raw_data(
     end
 
     return data, first_samp, orig_format, skips
+end
+
+# values of a data buffer → data, from the element o + 1
+function _fiff_buffer!(data::Matrix{Float64}, o::Int64, ::Type{T}, b::Vector{UInt8})::Nothing where {T}
+    x = reinterpret(T, b)
+    checkbounds(data, (o + 1):(o + length(x)))
+    @inbounds for k in eachindex(x)
+        data[o + k] = _fiff_value(x[k])
+    end
+    return nothing
 end
 
 # path of the next part of a split FIFF file (or nothing)
@@ -371,10 +381,15 @@ function _fiff_next_file(fo::Vector{Any}, file_name::String)::Union{Nothing, Str
 end
 
 # read and decode all tags of a FIFF file (data buffers are not decoded): raw tag buffers,
-# blocks (see load_fiff()), block instances and the FIFF object
-function _fiff_read_tags(file_name::String)::Tuple{Vector{Vector{UInt8}}, Matrix{Int64}, Vector{Int64}, Vector{Any}}
+# blocks (see load_fiff()), block instances and the FIFF object; the tags `skip` are not read
+# (their data in the FIFF object: nothing)
+function _fiff_read_tags(
+    file_name::String;
+    skip::Vector{String} = String[],
+)::Tuple{Vector{Vector{UInt8}}, Matrix{Int64}, Vector{Int64}, Vector{Any}}
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
 
+    skip_kinds = Int64[_find_fiff_tag(t) for t in skip]
     buf, fiff_blocks, insts = _fiff_open(file_name) do fid
         # the first tag must be file_id (id_t, 20 bytes)
         tag_kind, tag_type, tag_size, _, _ = try
@@ -386,7 +401,7 @@ function _fiff_read_tags(file_name::String)::Tuple{Vector{Vector{UInt8}}, Matrix
             throw(ArgumentError("$file_name is not a FIFF file."))
         (tag_type == 31 && tag_size == 20) ||
             throw(ArgumentError("$file_name is not a valid FIFF file (malformed file_id)."))
-        return _create_fiff_block(fid)
+        return _create_fiff_block(fid, skip_kinds)
     end
 
     # ------------------------------------------------------------------ #
@@ -397,7 +412,7 @@ function _fiff_read_tags(file_name::String)::Tuple{Vector{Vector{UInt8}}, Matrix
     for idx in eachindex(buf)
         kind = fiff_blocks[idx, 2]
         dtype = fiff_blocks[idx, 3]
-        d = kind == k_buf ? nothing : _fiff_decode(dtype, buf[idx])
+        d = (kind == k_buf || kind in skip_kinds) ? nothing : _fiff_decode(dtype, buf[idx])
         # code → name conversions for enumerated tags
         if d isa Integer
             if kind == 210
@@ -534,7 +549,7 @@ function _fiff_epochs(fo::Vector{Any}, nchan::Int64)::Union{Nothing, Dict{Symbol
         :first_samp => Int64(something(g("first_sample"), 0)),
         :baseline => any(isnothing, bl) ? nothing : Float64.(bl),
         :metadata => metadata,
-        :data => permutedims(Float64.(d), (2, 3, 1)),
+        :data => permutedims(d isa Array{Float64} ? d : Float64.(d), (2, 3, 1)),
     )
 end
 
@@ -567,7 +582,8 @@ function load_fiff(
     file_name::String;
     read_data::Bool = true,
 )::Tuple{Dict{Symbol, Any}, Vector{Any}, Matrix{Int64}}
-    buf, fiff_blocks, insts, fiff_object = _fiff_read_tags(file_name)
+    buf, fiff_blocks, insts, fiff_object =
+        _fiff_read_tags(file_name; skip = read_data ? String[] : ["data_buffer"])
 
     # ------------------------------------------------------------------ #
     # measurement info                                                   #
@@ -926,7 +942,9 @@ function import_fiff(
     # split files                                                        #
     # ------------------------------------------------------------------ #
     next_file = isnothing(raw) ? nothing : raw[:next_file]
-    expected = first_samp + size(data, 2)
+    n_data = size(data, 2)
+    expected = first_samp + n_data
+    parts = isnothing(raw) ? Matrix{Float64}[] : [data]
     visited = Set([abspath(file_name)])
     while !isnothing(next_file)
         if abspath(next_file) in visited
@@ -954,12 +972,14 @@ function import_fiff(
             "$next_file starts at sample $(part[:raw_data][:first_samp]), expected $expected; parts are concatenated without gap filling.",
         )
         maxshield |= part[:meas_info][:maxshield]
-        append!(skips, [(s + size(data, 2), n) for (s, n) in part[:raw_data][:skips]])
-        part[:raw_data][:first_samp] > expected && push!(joints, size(data, 2))
-        data = hcat(data, part[:raw_data][:data])
-        expected = part[:raw_data][:first_samp] + size(part[:raw_data][:data], 2)
+        append!(skips, [(s + n_data, n) for (s, n) in part[:raw_data][:skips]])
+        part[:raw_data][:first_samp] > expected && push!(joints, n_data)
+        push!(parts, part[:raw_data][:data])
+        n_data += size(parts[end], 2)
+        expected = part[:raw_data][:first_samp] + size(parts[end], 2)
         next_file = part[:raw_data][:next_file]
     end
+    length(parts) > 1 && (data = reduce(hcat, parts))
 
     # ------------------------------------------------------------------ #
     # IAS (MaxShield)                                                    #
@@ -1001,6 +1021,9 @@ function import_fiff(
         "Some channels define a non-zero unit multiplier; as in MNE-Python it is not applied to the data.",
     )
 
+    # gains of the channels: calibration and conversion to standard units
+    g_cal = Vector{Float64}(undef, ch_n)
+    g_unit = ones(ch_n)
     for (idx, ch) in enumerate(chs)
         fiff_kind[idx] = _find_fiff_chtype(ch.kind)
         ch_type[idx] = fiff_kind[idx]
@@ -1016,23 +1039,24 @@ function import_fiff(
         # FIFF "none" / "unitless" → no unit
         units[idx] in ("none", "unitless") && (units[idx] = "")
         # calibration: physical value = raw × range × cal; averages and epochs: value × cal
-        @views data[idx, :, :] .*= isnothing(raw) ? ch.cal : ch.range * ch.cal
+        g_cal[idx] = isnothing(raw) ? ch.cal : ch.range * ch.cal
     end
 
     # convert to standard units
     for idx = 1:ch_n
         if units[idx] == "T"
-            @views data[idx, :, :] .*= 1.0e15
+            g_unit[idx] = 1.0e15
             units[idx] = "fT"
         elseif units[idx] == "T/m"
-            @views data[idx, :, :] .*= (1.0e15 / 100)
+            g_unit[idx] = 1.0e15 / 100
             units[idx] = "fT/cm"
         elseif units[idx] == "V" &&
                ch_type[idx] in ("eeg", "emg", "eog", "ecg", "ref", "seeg", "ecog", "dbs")
-            @views data[idx, :, :] .*= 1.0e6
+            g_unit[idx] = 1.0e6
             units[idx] = "μV"
         end
     end
+    _scale_channels!(data, g_cal, g_unit)
 
     # classify MEG sensors (reference sensors are not counted)
     magnetometers = Int64[]
@@ -1556,7 +1580,7 @@ function _fiff_segments(
         end
     end
     return (;
-        data = data[:, :, idx],
+        data = length(idx) == n ? data : data[:, :, idx],
         first_samp = ep[:first_samp],
         averaged = false,
         condition = condition[idx],

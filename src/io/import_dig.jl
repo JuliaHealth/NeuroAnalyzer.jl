@@ -30,7 +30,7 @@ function import_dig(file_name::String)::DataFrame
     _is_fiff_name(file_name) ||
         throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz) or a Curry recording."))
 
-    _, _, _, fo = _fiff_read_tags(file_name)
+    _, _, _, fo = _fiff_read_tags(file_name; skip = ["data_buffer"])
     lbl = String[]
     kind = String[]
     pos = Vector{Float64}[]

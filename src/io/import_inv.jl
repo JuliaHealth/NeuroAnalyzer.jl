@@ -28,7 +28,7 @@ function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
     _is_fiff_name(file_name) ||
         throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz)."))
 
-    _, _, _, fo = _fiff_read_tags(file_name)
+    _, _, _, fo = _fiff_read_tags(file_name; skip = _FIFF_SRC_SKIP)
     isempty(_fiff_instances(fo, "mne_inverse_solution")) &&
         throw(ArgumentError("$file_name contains no inverse operator."))
     g(t) = _fiff_get(fo, t; block = "mne_inverse_solution")
@@ -54,12 +54,12 @@ function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
     for i in _fiff_instances(fo, "mne_named_matrix")
         m(t) = _fiff_get(fo, t; block = "mne_named_matrix", inst = i)
         if !isnothing(m("mne_inverse_leads"))
-            leads = permutedims(Float64.(m("mne_inverse_leads")))
+            leads = permutedims(_f64(m("mne_inverse_leads")))
         elseif !isnothing(m("mne_inverse_leads_weighted"))
-            leads = permutedims(Float64.(m("mne_inverse_leads_weighted")))
+            leads = permutedims(_f64(m("mne_inverse_leads_weighted")))
             weighted = true
         elseif !isnothing(m("mne_inverse_fields"))
-            fields = Float64.(m("mne_inverse_fields"))
+            fields = _f64(m("mne_inverse_fields"))
             field_names = _fiff_name_list(m("mne_col_names"))
         end
     end
@@ -165,7 +165,7 @@ function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
         (t[1], t[2]) == (4, 5) && (mri_head = inv(T))
         (t[1], t[2]) == (1, 4) && (dev_head = T)
     end
-    src = _src_to_frame(import_src(file_name), frame, mri_head, file_name)
+    src = _src_to_frame(_fiff_src(fo, file_name), frame, mri_head, file_name)
     # as MNE-Python: source spaces of inverse operators without patch statistics
     if haskey(src.header, :patch_normals)
         src.header = copy(src.header)

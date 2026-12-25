@@ -172,7 +172,7 @@ function import_ft(
         )
         reshape(reduce(hcat, trials), ch_n, :, 1)
     else
-        cat(trials...; dims = 3)
+        _ft_stack(trials)
     end
 
     # non-integer sampling rate (e.g. NIRS): exact upsampling or resampling to an integer rate, as in
@@ -240,14 +240,16 @@ function import_ft(
         end
 
         # convert all epochs, not only the first one
-        @inbounds for ch_idx = 1:ch_n
+        gain = ones(ch_n)
+        for ch_idx = 1:ch_n
             if units[ch_idx] == "V" &&
                ch_type[ch_idx] in
                ("eeg", "ecog", "seeg", "ieeg", "emg", "eog", "ecg", "ref")
-                data[ch_idx, :, :] .*= 1.0e6
+                gain[ch_idx] = 1.0e6
                 units[ch_idx] = "μV"
             end
         end
+        _scale_channels!(data, gain)
 
         # electrode positions (elec), matched by label
         locs = _ft_match_locs(sens["elec"], ft_labels, clabels)
@@ -301,21 +303,23 @@ function import_ft(
         ch_type[occursin.("sys", lowercase.(clabels))] .= "other"
 
         # convert all epochs, not only the first one
-        @inbounds for ch_idx = 1:ch_n
+        gain = ones(ch_n)
+        for ch_idx = 1:ch_n
             if units[ch_idx] == "T"
-                data[ch_idx, :, :] .*= 1.0e15
+                gain[ch_idx] = 1.0e15
                 units[ch_idx] = "fT"
             elseif units[ch_idx] == "T/m"
-                data[ch_idx, :, :] .*= (1.0e15 / 100)
+                gain[ch_idx] = 1.0e15 / 100
                 units[ch_idx] = "fT/cm"
             elseif units[ch_idx] == "T/cm"
-                data[ch_idx, :, :] .*= 1.0e15
+                gain[ch_idx] = 1.0e15
                 units[ch_idx] = "fT/cm"
             elseif units[ch_idx] == "V" && ch_type[ch_idx] in ("eeg", "emg", "eog", "ecg", "ref")
-                data[ch_idx, :, :] .*= 1.0e6
+                gain[ch_idx] = 1.0e6
                 units[ch_idx] = "μV"
             end
         end
+        _scale_channels!(data, gain)
 
         locs = _ft_match_locs(sens["grad"], ft_labels, clabels)
         if DataFrames.nrow(locs) > 0
@@ -654,6 +658,19 @@ function _ft_dataset(
     return items[item]
 end
 
+_ft_matrix(x::AbstractMatrix)::Matrix{Float64} = x isa Matrix{Float64} ? x : Matrix{Float64}(x)
+
+# trials of the same length → channels × samples × trials (one trial: not copied)
+function _ft_stack(trials::Vector{Matrix{Float64}})::Array{Float64, 3}
+    sz = size(trials[1])
+    length(trials) == 1 && return reshape(trials[1], sz..., 1)
+    data = Array{Float64, 3}(undef, sz..., length(trials))
+    for (k, x) in enumerate(trials)
+        copyto!(view(data, :, :, k), x)
+    end
+    return data
+end
+
 # trials of a FieldTrip data structure: signals (channels × samples), their times, sampling rate,
 # are they an average, number of averaged trials (0: unknown)
 function _ft_trials(
@@ -668,14 +685,14 @@ function _ft_trials(
         avg = dataset["avg"]
         avg isa AbstractMatrix{<:Real} ||
             throw(ArgumentError("The average must be a matrix (channels × time)."))
-        [Matrix{Float64}(avg)]
+        [_ft_matrix(avg)]
     elseif tr isa AbstractArray{<:Real, 3}
         # ft_timelockanalysis() with keeptrials: trials × channels × time
-        [Matrix{Float64}(tr[k, :, :]) for k in axes(tr, 1)]
+        [Matrix{Float64}(view(tr, k, :, :)) for k in axes(tr, 1)]
     elseif tr isa AbstractMatrix{<:Real}
-        [Matrix{Float64}(tr)]
+        [_ft_matrix(tr)]
     else
-        [Matrix{Float64}(x isa AbstractMatrix ? x : reshape(_ft_vec(x), :, 1)) for x in vec(tr)]
+        [_ft_matrix(x isa AbstractMatrix ? x : reshape(_ft_vec(x), :, 1)) for x in vec(tr)]
     end
     isempty(trials) && throw(ArgumentError("Dataset does not contain any trials."))
     allequal(size.(trials, 1)) ||

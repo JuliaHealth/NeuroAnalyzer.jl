@@ -36,9 +36,9 @@ function import_npy(file_name::String; sampling_rate::Int64, line_frequency::Rea
         )
     isempty(data) && throw(ArgumentError("$file_name contains no data."))
     data = if ndims(data) == 3
-        Float64.(permutedims(data, (2, 3, 1)))
+        permutedims(_f64(data), (2, 3, 1))
     else
-        reshape(Float64.(data), ndims(data) == 1 ? 1 : size(data, 1), :, 1)
+        reshape(_f64(data), ndims(data) == 1 ? 1 : size(data, 1), :, 1)
     end
     ch_n = size(data, 1)
     clabels = String[]
