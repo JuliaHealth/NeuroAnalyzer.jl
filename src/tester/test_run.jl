@@ -32,6 +32,10 @@ number = 0                  # 0: primary monitor
 size_cm = [51.9, 32.4]      # visible area; default: reported by the monitor
 distance_cm = 60            # from the eyes to the screen; required for units = "deg"
 gamma = 2.2                 # or [red, green, blue], see test_gamma(); required for gamma_correction = true
+
+[sound]                     # see test_sound!()
+device = ""                 # name of the sound output; default: the default output of the system
+latency = $_TEST_SOUND_LATENCY              # in seconds
 ```
 
 # Files
@@ -39,7 +43,7 @@ gamma = 2.2                 # or [red, green, blue], see test_gamma(); required 
 The names start with `sub-<subject>_ses-<session>_task-<name>_<date and time>` (a new set of files for each run):
 
 - `_trials.csv`: trials and responses
-- `.csv`, `_flips.csv`, `_keys.csv`, `_info.toml`: see `test_window()`
+- `.csv`, `_flips.csv`, `_keys.csv`, `_clicks.csv`, `_sounds.csv`, `_info.toml`: see `test_window()`
 - `_experiment.toml` (or `.json`), `_settings.toml`: copies of the input files
 
 # Example
@@ -91,8 +95,11 @@ function test_run(
     isnothing(seed) && (seed = Int64(rand(Random.RandomDevice(), UInt32)))
     plan, stimuli = _test_plan(e, Random.Xoshiro(seed))
     trials, rows = _test_trials(plan)
-    images = Dict{String, Any}()
+    images = Dict{String, Any}() # and sounds
     for s in stimuli
+        if s.fields["type"] == "sound" && haskey(s.fields, "file")
+            get!(() -> _test_sound_load(s.fields["file"]), images, s.fields["file"])
+        end
         s.fields["type"] == "image" || continue
         f = s.fields["file"]
         haskey(images, f) && continue
@@ -125,6 +132,9 @@ function test_run(
         bg         = e.window["background"],
         gamma      = is_gamma ? cfg.gamma : nothing,
         dither     = e.window["dither"],
+        cursor     = e.window["cursor"],
+        sound_device  = cfg.sound_device,
+        sound_latency = cfg.sound_latency,
         visible    = visible,
     )
     try

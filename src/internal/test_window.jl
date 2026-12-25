@@ -18,6 +18,24 @@ _test_events()::DataFrame = DataFrame(;
     dropped  = Int64[],
 )
 
+# mouse clicks and sounds of a new window
+_test_clicks()::DataFrame = DataFrame(;
+    button  = String[],
+    x       = Float64[],
+    y       = Float64[],
+    time    = Float64[],
+    control = String[],
+)
+_test_sounds()::DataFrame = DataFrame(;
+    block    = String[],
+    trial    = Int64[],
+    label    = String[],
+    onset    = Float64[],
+    duration = Float64[],
+    left     = Float64[],
+    right    = Float64[],
+)
+
 # seconds from the opening of the window
 _test_time(w::TESTWINDOW)::Float64 = (time_ns() - w.t0) / 1e9
 
@@ -31,6 +49,8 @@ function _test_log_files(
     events::String,
     flips::String,
     keys::String,
+    clicks::String,
+    sounds::String,
     trials::String,
     info::String,
 }
@@ -39,6 +59,8 @@ function _test_log_files(
         events = file_name,
         flips  = base * "_flips.csv",
         keys   = base * "_keys.csv",
+        clicks = base * "_clicks.csv",
+        sounds = base * "_sounds.csv",
         trials = base * "_trials.csv",
         info   = base * "_info.toml",
     )
@@ -47,15 +69,18 @@ end
 # names of the keys: those of Makie without the underscore (digits, "_end")
 _test_key_name(k::GLMakie.Keyboard.Button)::String = replace(string(k), r"^_" => "")
 
+# names of the mouse buttons among the keys
+const _TEST_MOUSE = ("mouse_left", "mouse_right", "mouse_middle")
+
 # check the names of response keys; "any": all keys
 function _test_check_keys(keys::Vector{String})::Nothing
     valid = _test_key_name.(collect(instances(GLMakie.Keyboard.Button)))
     for k in keys
         k == "escape" && throw(ArgumentError("The key \"escape\" stops the test."))
-        k == "any" || (k in valid && k != "unknown") ||
+        k == "any" || k in _TEST_MOUSE || (k in valid && k != "unknown") ||
             throw(
                 ArgumentError(
-                    "Unknown key \"$k\"; keys are named e.g. \"a\", \"1\", \"space\", \"enter\", \"left\", \"kp_1\" (lower case).",
+                    "Unknown key \"$k\"; keys are named e.g. \"a\", \"1\", \"space\", \"enter\", \"left\", \"kp_1\" (lower case), buttons of the mouse: \"mouse_left\", \"mouse_right\", \"mouse_middle\".",
                 ),
             )
     end
@@ -79,9 +104,35 @@ function _test_key_row(
     t = w.keys.time::Vector{Float64}
     for i = searchsortedfirst(t, from):length(t)
         t[i] < to || break
-        ("any" in keys || k[i] in keys) && return i
+        k[i] in keys && return i
+        # "any": the keyboard only
+        "any" in keys && !startswith(k[i], "mouse_") && return i
     end
     return 0
+end
+
+# position of the cursor in pixels from the center of the window
+function _test_mouse(w::TESTWINDOW)::Tuple{Float64, Float64}
+    # Makie reads the position once per frame; a hidden window has no cursor
+    x, y =
+        w.screen.config.visible ?
+        GLMakie.correct_mouse(
+            w.screen,
+            values(GLMakie.GLFW.GetCursorPos(GLMakie.to_native(w.screen)))...,
+        ) : GLMakie.events(w.scene).mouseposition[]
+    s = size(w.scene)
+    return (x - s[1] / 2, y - s[2] / 2)
+end
+
+# log a pressed button of the mouse
+function _test_click!(w::TESTWINDOW, button::GLMakie.Mouse.Button)::Nothing
+    t = _test_time(w)
+    # "left", "right", "middle", "4", ...
+    name = replace(string(button), "button_" => "")
+    x, y = _test_mouse(w)
+    push!(w.clicks, (name, x, y, t, ""))
+    push!(w.keys, ("mouse_" * name, t))
+    return nothing
 end
 
 # read the keyboard and the other input device, if there is one; called every 0.3 ms while the test
@@ -526,6 +577,8 @@ function _test_flip!(w::TESTWINDOW; poll::Bool = true)::Float64
         w.pending = 0
     end
 
+    _test_sound_log!(w)
+
     # keyboard and window events
     GLMakie.pollevents(w.screen, GLMakie.Makie.RegularRenderTick)
     return t
@@ -546,8 +599,10 @@ function _test_flip_check!(w::TESTWINDOW)::Float64
     return t
 end
 
-# show stimuli for `n` frames or until one of `end_keys` is pressed (n = typemax(Int64): no limit); not specialized: nothing to compile for each combination of
-# stimuli, which would delay its first onset
+# show stimuli for `n` frames (typemax(Int64): no limit) or until one of `end_keys` is pressed or `f`
+# sets `done`; `sounds` start at a constant time after the onset
+# not specialized: nothing to compile for each combination of stimuli, which would delay its first
+# onset
 function _test_show!(
     @nospecialize(f::Function),
     w::TESTWINDOW,
@@ -555,6 +610,8 @@ function _test_show!(
     n::Int64,
     label::String,
     end_keys::Vector{String} = String[],
+    sounds::Vector{TESTSOUND} = TESTSOUND[],
+    done::Base.RefValue{Bool} = Ref(false),
 )::Float64
     frames = n == typemax(Int64) ? 0 : n
     # nobody presses the keys in a rehearsal
@@ -567,10 +624,14 @@ function _test_show!(
         end
         f(0)
         onset = _test_flip_check!(w)
+        for s in sounds
+            _test_play!(w, s, onset + _test_sound_delay(w), 1.0, 1.0)
+        end
         push!(w.events, (w.block, w.trial, label, onset, NaN, frames, 0))
         i = 0 # refreshes since the onset
         while i + 1 < n
             isempty(end_keys) || _test_key_row(w, end_keys, onset, Inf) == 0 || break
+            done[] && break
             f(i + 1)
             _test_flip_check!(w)
             i += 1 + w.dropped[end]
@@ -632,6 +693,7 @@ function _test_reset!(w::TESTWINDOW)::Nothing
     empty!(w.dropped)
     empty!(w.events)
     empty!(w.keys)
+    empty!(w.clicks)
     w.pending = 0
     return nothing
 end
@@ -645,6 +707,10 @@ function _test_save(w::TESTWINDOW)::Nothing
         DataFrame(; flip = eachindex(w.flips), time = w.flips, dropped = w.dropped),
     )
     CSV.write(f.keys, w.keys)
+    # only if used; no old files are left when the log is overwritten
+    for (file, df) in (f.clicks => w.clicks, f.sounds => w.sounds)
+        nrow(df) > 0 ? CSV.write(file, df) : rm(file; force = true)
+    end
     ncol(w.trials) > 0 && CSV.write(f.trials, w.trials)
     info = Dict{String, Any}(string(k) => v for (k, v) in w.header if
         !(v isa Union{Ptr, Base.Process}))

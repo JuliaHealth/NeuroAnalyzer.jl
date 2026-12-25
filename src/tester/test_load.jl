@@ -4,7 +4,7 @@ export test_trials
 """
     test_load(file_name)
 
-Load an experiment from a TOML or JSON file and check it, without opening a window: fields, stimuli, image files, keys and conditions of all trials.
+Load an experiment from a TOML or JSON file and check it, without opening a window: fields, stimuli, image and sound files, keys and conditions of all trials.
 
 The file describes what is shown (`stimuli`), how a trial proceeds (`trials`: steps presented one after another) and the course of the session (`blocks`). The conditions of the trials are in CSV files. The properties of the computer (monitor) are in a separate file, `settings.toml` (see `test_run()`).
 
@@ -30,6 +30,7 @@ background = "gray50"
 units = "deg"                   # of sizes and positions: px (default), cm, deg (visual angle)
 gamma_correction = false        # optional, see below
 dither = false                  # optional, see below
+cursor = false                  # optional: show the cursor of the mouse
 
 [stimuli.fixation]
 type = "text"
@@ -75,7 +76,7 @@ congruent,RED,red,r
 incongruent,RED,green,g
 ```
 
-A value `"\$column"` anywhere in the stimuli and steps is replaced by the value of this column for the current trial. Names of files (images, conditions) are relative to the folder of the experiment file.
+A value `"\$column"` anywhere in the stimuli and steps is replaced by the value of this column for the current trial. Names of files (images, sounds, conditions) are relative to the folder of the experiment file.
 
 With `gamma_correction = true` (default: `false`) the luminance is proportional to the values of the colors, e.g. for gratings and contrasts; the experiment then runs only on a computer with the `gamma` of the monitor in `settings.toml`. It applies to all stimuli and to the background; photographs look too bright and pale (see `test_window()`). With `dither = true` (default: `false`) more than 256 levels of luminance are available, for low contrasts (e.g. below 0.05); use it together with `gamma_correction`.
 
@@ -92,6 +93,7 @@ Stimuli (`[stimuli.<name>]`), `position = [x, y]` from the center of the screen 
 - `type = "grating"`: `size` (width or `[width, height]`), `spatial_frequency` (cycles per unit of size, e.g. per degree), `angle` (degrees, counterclockwise; default: 0, vertical bars), `phase` (degrees; default: 0, a bright bar in the center), `wave` (`"sin"` (default) or `"square"`), `contrast`, `colors`, `mask`, `reversal`
 - `type = "gabor"`: a sinusoidal grating with a Gaussian mask; fields of the grating without `wave` and `mask`
 - `type = "checkerboard"`: `size`, `check` (width of a check, rounded to whole pixels; four checks meet in the center), `contrast`, `colors`, `mask`, `reversal`
+- `type = "sound"`: a WAV file (`file`) or a calculated sound (`style`: `"tone"` (default), `"white"`, `"pink"` or `"click"`), with the fields `frequency`, `duration`, `ramp`, `level`, `ear`, `modulation`, `depth`, `rate` and `seed`, described in `test_sound!()`; e.g. `{ type = "sound", frequency = 1000, duration = 0.1, level = -20 }`. Without `position` and `flicker`
 - `type = "noise"`: `size`, `element` (width of an element, rounded to whole pixels), `style` (`"binary"` (default), `"uniform"` or `"gauss"`), `seed` (default: 1; the same seed gives the same picture, for different ones use a column of the conditions), `contrast`, `colors`, `mask`
 
 Fields of the gratings, checkerboards and noise:
@@ -101,9 +103,11 @@ Fields of the gratings, checkerboards and noise:
 - `mask`: `"none"` (default), `"circle"` (or ellipse) or `"gauss"`, with `sd` (default: 1/8 of the smaller size)
 - `reversal`: pattern reversal: number of reversals per second, e.g. 2 for the standard pattern-reversal VEP (1 cycle per second); the k-th reversal is `k / reversal` s after the onset
 
-All stimuli can have `flicker`: frequency in Hz of switching the stimulus on and off (on for half of the cycle; with an odd number of frames one frame longer), e.g. for SSVEP. A cycle of the flicker and the time between the reversals must be a whole number of frames, e.g. 30, 20, 15, 12, 10, 8.57 or 7.5 Hz at 60 Hz; other values are an error. The actual frequency is the measured refresh rate (`w.refresh_rate`) divided by this number. Flicker and reversals start again in each step.
+All visual stimuli can have `flicker`: frequency in Hz of switching the stimulus on and off (on for half of the cycle; with an odd number of frames one frame longer), e.g. for SSVEP. A cycle of the flicker and the time between the reversals must be a whole number of frames, e.g. 30, 20, 15, 12, 10, 8.57 or 7.5 Hz at 60 Hz; other values are an error. The actual frequency is the measured refresh rate (`w.refresh_rate`) divided by this number. Flicker and reversals start again in each step.
 
 `Warning:` flickering and reversing patterns, particularly at 3-30 Hz with high contrast, can trigger seizures in persons with photosensitive epilepsy.
+
+Sounds are given in `show` of a step, alone or together with visual stimuli. They start 2 × latency (`[sound]` in `settings.toml`, see `test_run()`) after the onset of the step, always the same time, and are played to their end, also when the step ends earlier. Response times are measured from the onset of the step: subtract this delay (`onset` in `_sounds.csv`) for responses to sounds.
 
 Steps (`steps` of `[trials.<name>]`):
 
@@ -111,7 +115,7 @@ Steps (`steps` of `[trials.<name>]`):
 - `show`: name of the stimulus or an array of names (the later ones are drawn above the earlier ones); none: empty screen
 - `duration`: seconds, or `[shortest, longest]` for a random duration (uniform distribution); rounded to frames
 - `frames`: duration in frames of the monitor, instead of `duration`
-- `keys`: accepted keys (e.g. `"a"`, `"1"`, `"space"`, `"left"`, `"right"`, see `test_response()`; `"any"`: all keys); the first one pressed after the onset of the step is the response. Without `duration` and `frames` the step lasts until the response
+- `keys`: accepted keys (e.g. `"a"`, `"1"`, `"space"`, `"left"`, `"right"`, see `test_response()`; `"any"`: all keys) or buttons of the mouse (`"mouse_left"`, `"mouse_right"`, `"mouse_middle"`); the first one pressed after the onset of the step is the response. Without `duration` and `frames` the step lasts until the response
 - `correct`: correct key; an empty cell in the conditions: the correct response is not to press any key (e.g. NoGo trials)
 - `end_on_response`: end the step at the response (default: `false` for steps with a duration)
 - `response_until`: name of the last step in which the response is accepted (default: this step)
@@ -152,7 +156,7 @@ function test_load(file_name::String)::NeuroAnalyzer.EXPERIMENT
     )
     window["units"] in ("px", "cm", "deg") ||
         _test_error("$src, window", "units must be px, cm or deg.")
-    for k in ("gamma_correction", "dither")
+    for k in ("gamma_correction", "dither", "cursor")
         window[k] = get(win, k, false)
         window[k] isa Bool || _test_error("$src, window", "$k must be true or false.")
     end

@@ -759,7 +759,9 @@ mutable struct TESTWINDOW
     flips::Vector{Float64}          # time of each flip
     dropped::Vector{Int64}          # refreshes missed before each flip
     events::DataFrame               # presented stimuli: block, trial, label, onset, duration, frames, dropped
-    keys::DataFrame                 # pressed keys: key, time
+    keys::DataFrame                 # pressed keys and mouse buttons: key, time
+    clicks::DataFrame               # mouse clicks: button, x, y, time, control
+    sounds::DataFrame               # played sounds: block, trial, label, onset, duration, left, right
     trials::DataFrame               # trials and responses (test_run())
     block::String                   # current block and trial, written to events
     trial::Int64
@@ -768,6 +770,33 @@ mutable struct TESTWINDOW
     file_name::String               # log file (empty: not saved)
     header::Dict{Symbol, Any}       # monitor, resolution, date, platform
     input::Union{Nothing, Function} # reads another input device, e.g. a button (nothing: keyboard only)
+    audio::Any                      # audio output, opened by the first sound (nothing: not used)
+end
+
+"""
+Sound of a test (`test_sound!()`), ready to be played with `test_play!()` or `test_show!()`.
+"""
+struct TESTSOUND
+    label::String               # name in the log
+    data::Matrix{Float32}       # samples, left and right channel × time, -1 to 1
+    rate::Float64               # sampling rate in Hz
+    fields::Dict{String, Any}   # parameters
+end
+
+"""
+Control of a test operated with the mouse (`test_button!()`, `test_choice!()`), shown with
+`test_controls!()`.
+"""
+mutable struct TESTCONTROL
+    type::Symbol                            # :button or :choice
+    label::String                           # name in the log
+    options::Vector{String}                 # texts of the boxes (one for a button)
+    boxes::Vector{GLMakie.Rect2f}           # positions of the boxes, pixels from the center
+    plots::Vector{GLMakie.AbstractPlot}     # a box and its text for each option
+    selected::Int64                         # selected option (0: button)
+    enabled::Bool                           # reacts to the mouse
+    hovered::Int64                          # box under the cursor (0: none)
+    f::Function                             # called after a click
 end
 
 """

@@ -128,6 +128,10 @@ using SparseArrays: SparseArrays
 # nearest neighbors (estimators of mutual information and transfer entropy), imported (not used):
 # its exported names (knn, inrange, ...) are generic
 using NearestNeighbors: NearestNeighbors
+# playback of sounds with a low latency (NeuroTester); the libraries without PortAudio.jl, which
+# searches for sound devices whenever it is loaded and cannot be loaded without ALSA
+using libportaudio_jll: libportaudio
+using alsa_plugins_jll: alsa_plugins_jll
 
 # functions of Base and of dependencies that NeuroAnalyzer extends with methods
 # (for NEURO objects, etc.) instead of defining functions of the same name, so
@@ -266,6 +270,8 @@ include("internal/select.jl")
 include("internal/cm.jl")
 include("internal/tester.jl")
 include("internal/test_window.jl")
+include("internal/test_sound.jl")
+include("internal/test_controls.jl")
 include("internal/test_experiment.jl")
 include("internal/time.jl")
 include("internal/wl2ext.jl")
@@ -636,6 +642,8 @@ include("tester/test_window.jl")
 include("tester/test_load.jl")
 include("tester/test_gamma.jl")
 include("tester/test_stimulus.jl")
+include("tester/test_sound.jl")
+include("tester/test_controls.jl")
 
 # stim
 include("stim/ect.jl")

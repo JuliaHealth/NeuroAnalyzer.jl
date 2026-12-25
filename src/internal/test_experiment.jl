@@ -9,7 +9,7 @@ const _TEST_OUTCOMES = ("correct", "incorrect", "missed")
 const _TEST_STIMULI =
     (
         "text", "image", "rectangle", "circle", "polygon", "line", "fixation",
-        "grating", "gabor", "checkerboard", "noise",
+        "grating", "gabor", "checkerboard", "noise", "sound",
     )
 # stimuli calculated pixel by pixel
 const _TEST_PATTERNS = ("grating", "gabor", "checkerboard", "noise")
@@ -21,7 +21,7 @@ const _TEST_COLUMNS = ("block", "trial", "step", "onset", "response", "rt", "cor
 const _TEST_FIELDS = (
     top        = ("format", "experiment", "window", "stimuli", "trials", "blocks"),
     experiment = ("name", "version", "author", "description", "seed"),
-    window     = ("background", "units", "gamma_correction", "dither"),
+    window     = ("background", "units", "gamma_correction", "dither", "cursor"),
     text       = ("type", "text", "size", "color", "position"),
     image      = ("type", "file", "size", "position"),
     rectangle  = ("type", "size", "color", "line_color", "line_width", "angle", "position"),
@@ -33,6 +33,10 @@ const _TEST_FIELDS = (
     gabor      = ("type", "size", "spatial_frequency", "angle", "phase", "contrast", "colors", "sd", "reversal", "position"),
     checkerboard = ("type", "size", "check", "contrast", "colors", "mask", "sd", "reversal", "position"),
     noise      = ("type", "size", "element", "style", "seed", "contrast", "colors", "mask", "sd", "position"),
+    sound      = (
+    "type", "file", "style", "frequency", "duration", "ramp", "level", "ear", "modulation",
+    "depth", "rate", "seed"
+    ),
     step       = (
     "name", "show", "duration", "frames", "keys", "correct", "end_on_response",
     "response_until", "feedback"
@@ -47,8 +51,10 @@ mutable struct _TestStimulus
     plot::Union{Nothing, GLMakie.AbstractPlot}
     reversed::Union{Nothing, GLMakie.AbstractPlot}  # pattern reversal: the second picture
     period::Int64                                   # frames of a cycle of flicker or reversal; 0: static
+    sound::Union{Nothing, TESTSOUND}
 end
-_TestStimulus(fields::Dict{String, Any}, plot) = _TestStimulus(fields, plot, nothing, 0)
+_TestStimulus(fields::Dict{String, Any}, plot) =
+    _TestStimulus(fields, plot, nothing, 0, nothing)
 
 # step of a trial, with the values of the condition
 struct _TestStep
@@ -212,6 +218,18 @@ function _test_positive(
     return isnothing(v) ? nothing : Float64(v)
 end
 
+# number ≥ 0
+function _test_nonnegative(
+    d::Dict{String, Any},
+    key::String,
+    where::String,
+    default::Float64,
+)::Float64
+    v = get(d, key, default)
+    _test_isnum(v) && v >= 0 || _test_error(where, "$key must be a number ≥ 0.")
+    return Float64(v)
+end
+
 # one of the names; `default = nothing`: required
 function _test_choice(
     d::Dict{String, Any},
@@ -311,7 +329,7 @@ function _test_pattern_colors(
     return bg, bg
 end
 
-# fields of a stimulus with the values of the condition, validated; `dir`: folder of the images
+# fields of a stimulus with the values of the condition, validated; `dir`: folder of the files
 function _test_stimulus(
     def::Dict{String, Any},
     row::Dict{String, Any},
@@ -328,6 +346,10 @@ function _test_stimulus(
         where,
         "unknown type \"$type\" (available: $(join(_TEST_STIMULI, ", "))).",
     )
+    if type == "sound"
+        _test_check_fields(d, _TEST_FIELDS.sound, where)
+        return _test_sound_fields(d, dir, where)
+    end
     _test_check_fields(d, (_TEST_FIELDS[Symbol(type)]..., "flicker"), where)
 
     pos = get(d, "position", Any[0, 0])
@@ -413,6 +435,8 @@ function _test_show(
             dirname(e.file_name),
             "$where, stimulus $name",
         )
+        # name in the log of the sounds
+        f["type"] == "sound" && (f["label"] = name)
         f["type"] in _TEST_PATTERNS &&
             _test_pattern_colors(f, e.window["background"], "$where, stimulus $name")
         push!(out, get!(() -> _TestStimulus(f, nothing), cache, f))
@@ -696,10 +720,16 @@ function _test_settings(
     size_cm::Union{Nothing, Vector{Float64}},
     distance_cm::Union{Nothing, Float64},
     gamma::Union{Nothing, Vector{Float64}},
+    sound_device::String,
+    sound_latency::Float64,
 }
     d = file_name == "" ? Dict{String, Any}() : _test_read(file_name)
     wh = basename(file_name)
-    _test_check_fields(d, ("monitor",), wh)
+    _test_check_fields(d, ("monitor", "sound"), wh)
+    s = _test_table(d, "sound", wh)
+    _test_check_fields(s, ("device", "latency"), "$wh, sound")
+    device = _test_string(s, "device", "$wh, sound", "")
+    latency = _test_positive(s, "latency", "$wh, sound")
     m = _test_table(d, "monitor", wh)
     wh *= ", monitor"
     _test_check_fields(m, ("number", "size_cm", "distance_cm", "gamma"), wh)
@@ -727,6 +757,8 @@ function _test_settings(
         size_cm     = isnothing(size) ? nothing : Float64.(size),
         distance_cm = isnothing(dist) ? nothing : Float64(dist),
         gamma       = gamma,
+        sound_device  = device,
+        sound_latency = isnothing(latency) ? _TEST_SOUND_LATENCY : latency,
     )
 end
 
@@ -951,7 +983,7 @@ function _test_animate!(stimuli::Vector{_TestStimulus}, i::Int64)::Nothing
     return nothing
 end
 
-# create the plots of a stimulus (hidden)
+# create the plots of a stimulus (hidden) or the samples of a sound; `images`: content of the files
 function _test_plot!(
     w::TESTWINDOW,
     s::_TestStimulus,
@@ -959,6 +991,11 @@ function _test_plot!(
     units::NamedTuple,
 )::Nothing
     f = s.fields
+    if f["type"] == "sound"
+        wav = haskey(f, "file") ? get(images, f["file"], nothing) : nothing
+        s.sound = _test_sound(w, f, wav)
+        return nothing
+    end
     x, y = units.position.(f["position"])
     if f["type"] == "text"
         s.plot = GLMakie.text!(
@@ -1046,7 +1083,8 @@ function _test_run_trial!(w::TESTWINDOW, t::_TestTrial, row::Int64)::Nothing
             s.frames > 0 ? s.frames :
             s.duration == Inf ? typemax(Int64) : test_frames(w, s.duration)
         end_keys = s.end_on_response ? s.keys : String[]
-        onset = _test_show!(w, _test_plots(stimuli), n, s.name, end_keys) do k
+        sounds = TESTSOUND[x.sound for x in stimuli if !isnothing(x.sound)]
+        onset = _test_show!(w, _test_plots(stimuli), n, s.name, end_keys, sounds) do k
             return _test_animate!(stimuli, k)
         end
         is_trial && !has_keys && i == 1 && (w.trials[row, :onset] = onset)

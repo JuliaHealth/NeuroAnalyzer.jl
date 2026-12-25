@@ -2,18 +2,22 @@ export iavh
 
 # left and right channel weights of a sound source at (x, y) (normalized head diagram
 # coordinates in [-0.5, 0.5]², up = front): power-law attenuation with the distance to each
-# simulated ear, the farther ear further attenuated; sources too close to the ears (inside
-# the head) are silent
+# simulated ear, the farther ear further attenuated; a source inside the drawn head is equally loud
+# in both ears, which is heard inside the head
 function _avh_weights(x::Real, y::Real)::Tuple{Float64, Float64}
     dist_exponent = 4 # power applied to (1 - distance) for attenuation
     lateral_atten = 0.75 # quieter-ear reduction when sound is lateralized
     ear_l_x = -0.05 # left-ear x position
     ear_r_x = 0.05 # right-ear x position
-    min_dist = 0.1 # inside this radius the sound is treated as "in-head"
+    head = (0.056, 0.078) # half of the width and length of the drawn head
 
     dist_l = sqrt((x - ear_l_x)^2 + y^2)
     dist_r = sqrt((x - ear_r_x)^2 + y^2)
-    (dist_l < min_dist || dist_r < min_dist) && return (0.0, 0.0)
+    if (x / head[1])^2 + (y / head[2])^2 <= 1
+        # the same as in the center of the head
+        d = round((1.0 - ear_r_x)^dist_exponent; digits = 2)
+        return (d, d)
+    end
 
     d_l = clamp((1.0 - dist_l)^dist_exponent, 0.0, 1.0)
     d_r = clamp((1.0 - dist_r)^dist_exponent, 0.0, 1.0)
@@ -323,7 +327,7 @@ Each language × gender × valence combination draws randomly from a pool of fiv
 
 Spatial positioning
 
-Click anywhere on the head diagram to place the sound source in space. The left and right channel amplitudes are derived from the Euclidean distance between the clicked point and each simulated ear position using a power-law attenuation model `amplitude = (1 − distance)⁴`, with additional inter-aural asymmetry applied when the source is lateralized (the farther ear receives 75 % of the nearer ear's amplitude). Sounds originating inside the minimum distance threshold receive zero spatialization (equal silence in both ears at that distance).
+Click anywhere on the head diagram to place the sound source in space. The left and right channel amplitudes are derived from the Euclidean distance between the clicked point and each simulated ear position using a power-law attenuation model `amplitude = (1 − distance)⁴`, with additional inter-aural asymmetry applied when the source is lateralized (the farther ear receives 75 % of the nearer ear's amplitude). A source inside the drawn head has the same amplitude in both channels (0.81), so that the sound is heard inside the head.
 
 Volume control
 

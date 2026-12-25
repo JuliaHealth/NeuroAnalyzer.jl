@@ -34,12 +34,18 @@ w.pinch!(false)
 @test w.img[] == img0
 
 @info "Test: iAVH"
-# spatialization: symmetric in front, louder on the side of the source, silent in the head
+# spatialization: symmetric in front, louder on the side of the source
 d_l, d_r = NeuroAnalyzer._avh_weights(0.0, 0.3)
 @test d_l == d_r > 0
 d_l, d_r = NeuroAnalyzer._avh_weights(-0.3, 0.0)
 @test d_l > d_r > 0
-@test NeuroAnalyzer._avh_weights(0.0, 0.0) == (0.0, 0.0)
+# inside the drawn head: equally loud in both ears, louder than any source in front of it
+for (x, y) in ((0.0, 0.0), (-0.05, 0.0), (0.03, 0.05), (0.0, -0.07))
+    @test NeuroAnalyzer._avh_weights(x, y) == (0.81, 0.81)
+end
+# next to the ear, outside the head
+d_l, d_r = NeuroAnalyzer._avh_weights(0.07, 0.0)
+@test d_r > 0.9 > d_l > 0
 played = []
 w = NeuroAnalyzer._iavh_build((snd, vol, l, r) -> push!(played, (vol, l, r)))
 c = w.ctl
@@ -433,7 +439,15 @@ tr_info = NeuroAnalyzer.TOML.parsefile(
 # settings
 te_set = joinpath(te_dir, "tester-test-settings.toml")
 @test NeuroAnalyzer._test_settings(te_set) ==
-      (number = 0, size_cm = [51.9, 32.4], distance_cm = 60.0, gamma = [2.2, 2.2, 2.2])
+      (
+    number = 0, size_cm = [51.9, 32.4], distance_cm = 60.0, gamma = [2.2, 2.2, 2.2],
+    sound_device = "", sound_latency = 0.02,
+)
+write(joinpath(te_dir, "set.toml"), "[sound]\ndevice = \"pulse\"\nlatency = 0.05\n")
+te_s = NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
+@test te_s.sound_device == "pulse" && te_s.sound_latency == 0.05
+write(joinpath(te_dir, "set.toml"), "[sound]\nlatency = 0\n")
+@test_throws "latency must be" NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
 write(joinpath(te_dir, "set.toml"), "[monitor]\nsize = [50, 30]\n")
 @test_throws ArgumentError NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
 write(joinpath(te_dir, "deg.toml"), replace(te_toml, "\"cm\"" => "\"deg\""))
@@ -921,3 +935,277 @@ tr_ans = coalesce.(tr_w.trials.answer, "")
 @test tr_w.keys.key == ["a", "b", "c"]
 
 true
+
+@info "Test: sounds"
+# samples of the sounds of the experiment in the artifact, at 48 kHz
+tn = test_load(joinpath(te_dir, "tester-test-sound.toml"))
+@test tn.window["cursor"]
+tn_field(k, x...) = NeuroAnalyzer._test_stimulus(
+    merge(tn.stimuli[k], Dict{String, Any}(x...)),
+    Dict{String, Any}("frequency" => 1000), te_dir, k,
+)
+tn_data(k, x...) = NeuroAnalyzer._test_sound_data(tn_field(k, x...), 48000.0)
+tn_rms(x) = sqrt(sum(abs2, x) / length(x))
+# tone: 0.05 s, amplitude -20 dB, both ears; ramps of 10 ms
+tn_x = tn_data("tone")
+@test tn_x isa Matrix{Float32} && size(tn_x) == (2, 2400) && tn_x[1, :] == tn_x[2, :]
+@test maximum(abs, tn_x) ≈ 0.1 atol = 1e-4
+@test tn_x[1, 481:1920] ≈ 0.1 .* sinpi.(2 .* 1000 .* (480:1919) ./ 48000) atol = 1e-5
+@test maximum(abs, tn_x[1, 1:48]) < 0.005 && maximum(abs, tn_x[1, 2353:2400]) < 0.005
+# half of the amplitude in the middle of the ramp (raised cosine)
+@test maximum(abs, tn_x[1, 217:264]) ≈ 0.05 atol = 0.006
+@test maximum(abs, tn_data("tone", "ramp" => 0)[1, 1:48]) ≈ 0.1 atol = 1e-4
+# one ear
+tn_x = tn_data("left")
+@test maximum(abs, tn_x[1, :]) ≈ 10^(-6 / 20) atol = 1e-3
+@test all(iszero, tn_x[2, :])
+# modulation: minimum at the start and after each cycle (25 ms), depth 0.5: 1/3 of the maximum
+tn_x = tn_data("modulated", "ramp" => 0)
+@test maximum(abs, tn_x[1, 577:624]) ≈ 0.1 atol = 1e-3
+@test maximum(abs, tn_x[1, 1177:1224]) ≈ 0.1 / 3 atol = 1e-3
+# noise: RMS of a tone of the same level, the same samples for the same seed
+tn_x = tn_data("white", "ramp" => 0)
+@test tn_rms(tn_x) ≈ 0.1 / sqrt(2) atol = 1e-5
+@test tn_x == tn_data("white", "ramp" => 0) != tn_data("white", "ramp" => 0, "seed" => 3)
+tn_x = tn_data("pink", "ramp" => 0, "duration" => 4)
+@test tn_rms(tn_x) ≈ 10^(-30 / 20) / sqrt(2) atol = 1e-5
+# the same power in each octave; white noise: twice as much in the higher one (3 dB)
+tn_oct(x, f) =
+    sum(abs2, NeuroAnalyzer.rfft(Float64.(x))[(round(Int64, f * 4) + 1):round(Int64, 2f * 4)])
+@test tn_oct(tn_x[1, :], 1000) / tn_oct(tn_x[1, :], 4000) ≈ 1 atol = 0.15
+tn_x = tn_data("white", "ramp" => 0, "duration" => 4)
+@test tn_oct(tn_x[1, :], 4000) / tn_oct(tn_x[1, :], 1000) ≈ 4 atol = 0.5
+# clicks of 5 samples (0.1 ms); 40 per second
+@test tn_data("click") ≈ fill(10^(-10 / 20), 2, 5)
+tn_x = tn_data("train")
+@test size(tn_x, 2) == 24000 && count(>(0), tn_x[1, :]) == 20 * 5
+@test findall(i -> tn_x[1, i] > 0 && (i == 1 || tn_x[1, i - 1] == 0), 1:24000) ==
+      1:1200:24000
+# file: 1 channel, 44100 Hz, resampled to 48000 Hz without a change of the frequency
+tn_x = tn_data("file")
+@test size(tn_x, 2) == 4800 && all(iszero, tn_x[1, :])
+@test maximum(abs, tn_x[2, 1000:3800] .- 0.5 .* sinpi.(2 .* 500 .* (999:3799) ./ 48000)) < 1e-3
+@test maximum(abs, tn_data("file", "level" => -20)) ≈ 0.05 atol = 3e-3
+
+# mixing: exact position of the onset, sum of the sounds, volume, limits
+tn_play(x, t, l = 1, r = 1) = NeuroAnalyzer._TestPlay(
+    Float32.(x), l, r, t, 1, 0, 0, NaN, NeuroAnalyzer._PLAY_WAITING, false,
+)
+function tn_mix(a, n, t)
+    out = fill(9.0f0, 2, n)
+    GC.@preserve out NeuroAnalyzer._test_mix!(a, pointer(out), n, t)
+    return out
+end
+function tn_add!(a, p)
+    i = findfirst(s -> isnothing(@atomic s.play), a.slots)
+    @atomic a.slots[i].play = p
+    return p
+end
+tn_a = NeuroAnalyzer._TestAudio(true, "", 1000.0, 0.02)
+@test tn_mix(tn_a, 4, 0.0) == zeros(2, 4)
+tn_p = tn_add!(tn_a, tn_play([1 2 3; 4 5 6] ./ 10, 5.006, 0.5, 1))
+@test tn_mix(tn_a, 5, 5.0) == zeros(2, 5) && isnan(tn_p.onset)
+tn_x = tn_mix(tn_a, 3, 5.005)
+@test tn_x ≈ [0 0.05 0.1; 0 0.4 0.5] && tn_p.onset ≈ 5.006
+@test (@atomic tn_p.state) == NeuroAnalyzer._PLAY_ON
+@test tn_mix(tn_a, 3, 5.008) ≈ [0.15 0 0; 0.6 0 0]
+@test (@atomic tn_p.state) == NeuroAnalyzer._PLAY_DONE && isnothing(@atomic tn_a.slots[1].play)
+# too late: starts at once; two sounds are added and limited to 1
+tn_p = tn_add!(tn_a, tn_play(fill(0.7, 2, 2), 1.0))
+tn_add!(tn_a, tn_play(fill(0.7, 2, 1), 6.0))
+@test tn_mix(tn_a, 3, 6.0) ≈ [1 0.7 0; 1 0.7 0] && tn_p.onset == 6.0
+# stopped: fade out of 10 ms; a sound stopped before its onset is not played
+tn_p = tn_add!(tn_a, tn_play(ones(2, 100), 7.0))
+tn_q = tn_add!(tn_a, tn_play(ones(2, 100), 7.1))
+@test tn_mix(tn_a, 5, 7.0) == ones(2, 5)
+@atomic tn_p.stop = true
+@atomic tn_q.stop = true
+@test tn_mix(tn_a, 20, 7.005)[1, :] ≈ [0.9:-0.1:0.1; zeros(11)]
+@test tn_p.pos == 14 && (@atomic tn_p.state) == NeuroAnalyzer._PLAY_DONE
+@test isnan(tn_q.onset) && all(s -> isnothing(@atomic s.play), tn_a.slots)
+# clock: wandering reports are averaged, a lasting shift is an interruption
+tn_a = NeuroAnalyzer._TestAudio(true, "", 1000.0, 0.02)
+for i = 0:2000
+    NeuroAnalyzer._test_audio_clock!(tn_a, 3 + 0.01 * i + 0.004 * sinpi(2 * i / 200), 10)
+    tn_a.n += 10
+end
+@test tn_a.t0 ≈ 3 atol = 1e-3
+@test (@atomic tn_a.gaps) == 0
+for i = 2001:2100
+    NeuroAnalyzer._test_audio_clock!(tn_a, 3.05 + 0.01 * i, 10)
+    tn_a.n += 10
+end
+@test tn_a.t0 ≈ 3.05 atol = 1e-3
+@test (@atomic tn_a.gaps) == 1
+
+# the experiment in a hidden window: sounds are not played, but logged
+tn_w = test_run(tn; visible = false, size = (200, 100))
+@test nrow(tn_w.sounds) == 4 + 7 && isnothing(tn_w.audio)
+@test tn_w.sounds.label[5:11] ==
+      ["left", "modulated", "white", "pink", "click", "train", "file"]
+tn_e = tn_w.events[tn_w.events.label .== "sound", :]
+@test all(tn_w.sounds.onset[1:4] .- tn_e.onset .≈ 0.04)
+@test tn_w.sounds.trial[1:4] == 1:4 && all(tn_w.sounds.duration[1:4] .≈ 0.05)
+# no clicks: correct for the standard tones
+@test isequal(tn_w.trials.correct, ismissing.(tn_w.trials.answer))
+tn_out = readdir(joinpath(te_dir, "data"); join = true)
+tn_out = tn_out[findfirst(endswith("_sounds.csv"), tn_out)]
+@test nrow(CSV.read(tn_out, DataFrame)) == 11
+tn_toml = read(joinpath(te_dir, "tester-test-sound.toml"), String)
+for (tn_from, tn_to, tn_msg) in (
+    ("frequency = 500", "", "\"frequency\" is missing"),
+    ("frequency = 500", "frequency = 500\nflicker = 10", "unknown field \"flicker\""),
+    ("frequency = 500", "frequency = 500\nrate = 10", "not used by a tone"),
+    ("ramp = 0.02", "ramp = 0.06", "half of the duration"),
+    ("level = -6", "level = 3", "level must be"),
+    ("level = -30", "level = -3", "level of noise"),
+    ("ear = \"left\"", "ear = \"top\"", "unknown ear"),
+    ("style = \"pink\"", "style = \"brown\"", "unknown style"),
+    ("modulation = 40 ", "", "\"depth\" requires"),
+    ("depth = 0.5", "depth = 1.5", "depth must be"),
+    ("rate = 40\n", "", "train of clicks"),
+    ("tester-test-sound.wav", "none.wav", "not found"),
+    ("tester-test-sound.wav", "tester-test-sound.csv", "not a WAV file"),
+    ("keys = [\"mouse_left\"]", "keys = [\"mouse_let\"]", "Unknown key"),
+)
+    @test occursin(tn_from, tn_toml)
+    write(joinpath(te_dir, "bad.toml"), replace(tn_toml, tn_from => tn_to; count = 1))
+    @test_throws tn_msg test_load(joinpath(te_dir, "bad.toml"))
+end
+
+# sounds in a script
+tn_w = test_window(; visible = false, size = (200, 100)) do w
+    s = test_sound!(w; frequency = 440, duration = 0.05, label = "a4")
+    @test s isa NeuroAnalyzer.TESTSOUND && s.rate == 48000 && size(s.data) == (2, 2400)
+    l = test_sound!(w; style = :pink, duration = 5, level = -30)
+    # the rehearsal does not play anything
+    test_prepare!(w -> test_show!(w; frames = 2, sound = s), w)
+    @test nrow(w.sounds) == 0
+    t = test_show!(w; frames = 10, sound = [s, l])
+    @test w.sounds.onset ≈ [t + 0.04, t + 0.04] && w.sounds.label == ["a4", "pink"]
+    @test w.sounds.duration[1] ≈ 0.05 && isnan(w.sounds.duration[2])
+    test_stop!(w)
+    test_flip!(w)
+    @test 0 < w.sounds.duration[2] < 5
+    test_play!(w, s; volume = (0.5, 0), at = test_time(w) + 0.1)
+    test_play!(w, s; at = test_time(w) + 100)
+    test_show!(w; frames = 15)
+    @test w.sounds.left == [1, 1, 0.5, 1] && w.sounds.right == [1, 1, 0, 1]
+    @test_throws ArgumentError test_play!(w, s; volume = 1.5)
+    @test_throws "duration" test_sound!(w; frequency = 440)
+    @test_throws "unknown field" test_sound!(w; frequency = 440, duration = 1, freq = 3)
+    @test_throws "test_sound!()" test_stimulus!(w, "sound"; frequency = 440)
+    bad = NeuroAnalyzer.TESTSOUND("", s.data, 44100.0, s.fields)
+    @test_throws "sampling rate" test_play!(w, bad)
+end
+# stopped before the onset by the end of the test
+@test isnan(tn_w.sounds.onset[4]) && tn_w.sounds.onset[3] > tn_w.sounds.onset[1]
+@test_throws ArgumentError test_window(; visible = false, sound_latency = 0)
+
+@info "Test: mouse and controls"
+# click at (x, y) from the center of a hidden window of 400 × 300 px
+function tc_click(w, x, y, button = GLMakie.Mouse.left)
+    GLMakie.events(w.scene).mouseposition[] = (200.0 + x, 150.0 + y)
+    for a in (GLMakie.Mouse.press, GLMakie.Mouse.release)
+        GLMakie.events(w.scene).mousebutton[] = GLMakie.Makie.MouseButtonEvent(button, a)
+    end
+    return nothing
+end
+tc_dir = mktempdir()
+tc_w = test_window(; visible = false, size = (400, 300),
+    file_name = joinpath(tc_dir, "c.csv")) do w
+    # the warm-up is not logged
+    @test nrow(w.clicks) == nrow(w.keys) == 0
+    # a click ends the presentation; "any" is the keyboard only
+    t = test_show!(w; duration = 60, end_keys = ["mouse_right"]) do i
+        i == 3 && tc_click(w, 10, -20)
+        i == 6 && tc_click(w, -50, 30, GLMakie.Mouse.right)
+        return nothing
+    end
+    @test w.keys.key == ["mouse_left", "mouse_right"] && w.clicks.button == ["left", "right"]
+    r = test_click(w; from = t)
+    @test (r.button, r.x, r.y) == ("left", 10, -20) && r.rt == w.clicks.time[1] - t > 0
+    @test test_click(w; button = "any", area = (-50, 30, 10, 10)).button == "right"
+    @test isnothing(test_click(w; area = (-50, 30, 10, 10)))
+    @test isnothing(test_click(w; button = "middle"))
+    @test isnothing(test_response(w; from = t))
+    @test test_response(w; keys = ["mouse_right"], from = t).key == "mouse_right"
+    @test_throws ArgumentError test_click(w; button = "up")
+
+    # controls: positions in the window
+    log = Any[]
+    lang = test_choice!(i -> push!(log, i), w, ["EN", "DE", "PL"];
+        label = "language", position = (0, 100), size = (60, 30), gap = 10)
+    @test [b.origin[1] for b in lang.boxes] == [-100, -30, 40]
+    @test all(b.origin[2] == 85 for b in lang.boxes)
+    grid = test_choice!(w, ["1", "2", "3"]; columns = 2, size = (40, 20), gap = 0, selected = 0)
+    @test [Tuple(b.origin) for b in grid.boxes] == [(-40, 0), (0, 0), (-40, -20)]
+    ok = test_button!(() -> push!(log, :ok), w, "OK"; position = (0, -60))
+    off = test_button!(() -> push!(log, :off), w, "off"; position = (-120, -120),
+        size = (80, 20), enabled = false)
+    ending = test_button!(() -> push!(log, :end), w, "End"; position = (120, -120), size = (80, 20))
+    items = (lang, grid, ok, off, ending)
+    @test !any(p.visible[] for c in items for p in c.plots)
+    tc_click(w, 120, -120) # before the controls appear: ignored
+    acts = Dict(
+        2 => (50, 100), 3 => (0, -60), 4 => (50, 100), 5 => (-120, -120), 6 => (-180, 0),
+        7 => (-20, -10), 9 => (120, -120),
+    )
+    seen = Int64[]
+    n_acts = Ref(0)
+    # sends the clicks and checks what is visible
+    w.input = function ()
+        isempty(w.events) && return nothing
+        i = length(w.flips) - n0
+        i > n_acts[] || return nothing
+        n_acts[] = i
+        push!(seen, count(p.visible[] for c in items for p in c.plots))
+        haskey(acts, i) && tc_click(w, acts[i]...)
+        return nothing
+    end
+    n0 = length(w.flips)
+    r = test_controls!((x, y) -> push!(log, (x, y)), w, items...; end_buttons = ending)
+    w.input = nothing
+    @test r === ending
+    # a click on the selected option and on a disabled button does nothing
+    @test log == [3, :ok, (-180, 0), :end]
+    @test lang.selected == 3 && grid.selected == 3 && ok.selected == 0
+    @test maximum(seen) == 2 * (3 + 3 + 1 + 1 + 1)
+    @test w.clicks.control[4:end] == [
+        "language: PL", "OK", "language: PL", "", "", "choice: 3", "End",
+    ]
+    @test w.clicks.control[3] == ""
+    test_flip!(w)
+    @test !any(p.visible[] for c in items for p in c.plots)
+    # colors: selected, disabled, hovered
+    tc_box(c, i) = c.plots[2i - 1].color[]
+    tc_col = NeuroAnalyzer._TEST_CONTROL_COLORS
+    @test tc_box(lang, 3) == tc_col.selected[1] && tc_box(lang, 1) == tc_col.normal[1]
+    NeuroAnalyzer._test_hover!([lang, off], -70.0, 100.0)
+    @test tc_box(lang, 1) == tc_col.hovered[1] && lang.hovered == 1
+    test_enable!(lang, false)
+    @test tc_box(lang, 3) == tc_col.disabled[1] && lang.selected == 3
+    test_enable!(lang, true)
+    test_select!(lang, 2)
+    @test tc_box(lang, 2) == tc_col.selected[1] && length(log) == 4
+    # end of the time
+    @test isnothing(test_controls!(w, ok; duration = 0.05, label = "short"))
+    @test w.events.label[end] == "short"
+    @test_throws ArgumentError test_controls!(w, ok)
+    @test_throws ArgumentError test_controls!(w, ok; end_buttons = ending)
+    @test_throws ArgumentError test_controls!(w; duration = 1)
+    @test_throws ArgumentError test_select!(ok, 1)
+    @test_throws ArgumentError test_select!(lang, 4)
+    @test_throws ArgumentError test_choice!(w, ["1"])
+    @test_throws ArgumentError test_button!(w, "x"; size = (0, 10))
+end
+@test nrow(CSV.read(joinpath(tc_dir, "c_clicks.csv"), DataFrame)) == nrow(tc_w.clicks) == 10
+@test !isfile(joinpath(tc_dir, "c_sounds.csv"))
+# ESC while the controls are shown
+tc_w = test_window(; visible = false) do w
+    b = test_button!(w, "End")
+    w.input = () -> length(w.flips) > 3 &&
+        (GLMakie.events(w.scene).keyboardbutton[] = tw_esc)
+    return test_controls!(w, b; end_buttons = b)
+end
+@test tc_w.aborted && isnothing(tc_w.screen)

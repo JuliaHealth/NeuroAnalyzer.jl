@@ -52,6 +52,7 @@ function test_stimulus!(
             ),
         )
     end
+    type == "sound" && throw(ArgumentError("Sounds are created with test_sound!()."))
     d["type"] = type
     f = _test_stimulus(d, Dict{String, Any}(), pwd(), type)
     images = Dict{String, Any}()
