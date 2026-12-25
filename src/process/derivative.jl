@@ -18,21 +18,26 @@ For the boundary samples the one-sided half-difference is used so that the outpu
 
 - `Vector{Float64}`: derivative signal of the same length as `s`
 """
-function _derivative(s::AbstractVector)::AbstractVector
+function _derivative(s::AbstractVector)::Vector{Float64}
+    return _derivative!(Vector{Float64}(undef, length(s)), s)
+end
+
+# derivative written to `d`
+function _derivative!(d::AbstractVector{Float64}, s::AbstractVector)::AbstractVector{Float64}
     # validate
-    length(s) > 2 || throw(ArgumentError("Signal length must be > 2."))
+    n = length(s)
+    n > 2 || throw(ArgumentError("Signal length must be > 2."))
 
-    # half-differences: length n-1
-    dv = diff(s) / 2
-    s_new = Vector{Float64}(undef, length(s))
     # forward half-difference at left boundary
-    s_new[1] = dv[1]
+    d[1] = (s[2] - s[1]) / 2
     # symmetric: left + right half-differences
-    s_new[2:(end - 1)] = dv[1:(end - 1)] .+ dv[2:end]
+    @inbounds @simd for i = 2:(n - 1)
+        d[i] = (s[i] - s[i - 1]) / 2 + (s[i + 1] - s[i]) / 2
+    end
     # backward half-difference at right boundary
-    s_new[end] = dv[end]
+    d[n] = (s[n] - s[n - 1]) / 2
 
-    return s_new
+    return d
 end
 
 """
@@ -67,7 +72,7 @@ function _derivative(s::AbstractArray)::Array{Float64, 3}
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
-        s_new[ch_idx, :, ep_idx] = _derivative(@view(s[ch_idx, :, ep_idx]))
+        _derivative!(@view(s_new[ch_idx, :, ep_idx]), @view(s[ch_idx, :, ep_idx]))
     end
 
     return s_new

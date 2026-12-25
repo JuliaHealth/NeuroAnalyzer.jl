@@ -597,7 +597,10 @@ _topo_grid_lim(lim::Real, pos::AbstractVector, margin::Real)::Float64 =
 # channel to its nearest neighbor (positions of the same sensor, e.g. gradiometer pairs, are
 # counted once)
 function _topo_grid_box(loc_x::AbstractVector, loc_y::AbstractVector)::Tuple{Float64, Float64}
-    p = unique([(round(x; digits = 6), round(y; digits = 6)) for (x, y) in zip(loc_x, loc_y)])
+    # + 0.0: -0.0 and 0.0 are the same position
+    p = unique([
+        (round(x; digits = 6) + 0.0, round(y; digits = 6) + 0.0) for (x, y) in zip(loc_x, loc_y)
+    ])
     length(p) < 2 && return (0.3, 0.15)
     d = [minimum(hypot(a[1] - b[1], a[2] - b[2]) for b in p if b != a) for a in p]
     w = clamp(1.05 * median(d), 0.1, 0.3)

@@ -35,8 +35,11 @@ function _hjorth(
     h_comp::Float64,
 }
     h_act = var(s)
-    h_mob = _h_mob(s)
-    h_comp = _h_mob(_derivative(s)) / h_mob
+    # the first derivative is used by both
+    ds = _derivative(s)
+    var_ds = var(ds)
+    h_mob = sqrt(var_ds / h_act)
+    h_comp = sqrt(var(_derivative(ds)) / var_ds) / h_mob
 
     return (; h_act, h_mob, h_comp)
 end

@@ -207,3 +207,26 @@ _fchunks(
     wlen::Int64,
     wstep::Int64 = round(Int64, wlen * 0.9),
 )::Matrix{Int64} = _fchunks(length(s); wlen = wlen, wstep = wstep)
+
+"""
+    _dot(x, y)
+
+Calculate the dot product of two real vectors. Used in multithreaded loops instead of `dot()`: for long vectors BLAS starts its own threads, which slow down the threads of the loop.
+
+# Arguments
+
+- `x::AbstractVector`
+- `y::AbstractVector`
+
+# Returns
+
+- `Float64`
+"""
+function _dot(x::AbstractVector, y::AbstractVector)::Float64
+    length(x) == length(y) || throw(ArgumentError("Both vectors must have the same length."))
+    d = 0.0
+    @inbounds @simd for i in eachindex(x, y)
+        d += x[i] * y[i]
+    end
+    return d
+end

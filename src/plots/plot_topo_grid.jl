@@ -181,12 +181,25 @@ function _topo_grid_map!(
     crange::Union{Nothing, Tuple{Float64, Float64}} = nothing,
     colormap = :darktest,
 )::Nothing
-    if isnothing(crange)
-        GLMakie.heatmap!(ax, x, y, z'; colormap = colormap)
+    kw = isnothing(crange) ? (; colormap) : (; colormap, colorrange = crange)
+    ex = ax.xscale[] === identity ? _cell_edges(x) : nothing
+    ey = ax.yscale[] === identity ? _cell_edges(y) : nothing
+    if isnothing(ex) || isnothing(ey)
+        GLMakie.heatmap!(ax, x, y, z'; kw...)
     else
-        GLMakie.heatmap!(ax, x, y, z'; colormap = colormap, colorrange = crange)
+        # cells of equal size: an image is rendered much faster than a heat map
+        GLMakie.image!(ax, ex, ey, z'; interpolate = false, kw...)
     end
     return nothing
+end
+
+# outer edges of the cells of a heat map centered at equally spaced, increasing points; nothing:
+# points not equally spaced
+function _cell_edges(x::AbstractVector)::Union{Nothing, Tuple{Float64, Float64}}
+    length(x) >= 2 || return nothing
+    d = (x[end] - x[1]) / (length(x) - 1)
+    d > 0 && all(i -> abs(x[i] - x[1] - (i - 1) * d) <= 1e-3 * d, eachindex(x)) || return nothing
+    return (x[1] - d / 2, x[end] + d / 2)
 end
 
 # argument of the x- or y-axis scale

@@ -305,9 +305,6 @@ x = [1.0, 2, 3, 4, 5, 6, 30]
       [true, false, false, false, false, false, false]
 @test_throws ArgumentError outlier_detect(x[1:5]; method = :g)
 @test_throws ArgumentError outlier_detect(x; method = :x)
-# indices of removed elements map back to the original vector
-@test NeuroAnalyzer._original_index(2, [1], 5) == 3
-@test NeuroAnalyzer._original_index(1, Int64[], 5) == 1
 
 @info "Test: pcacomp() / npca() values"
 m = [
@@ -375,8 +372,8 @@ s_rng = randn(NeuroAnalyzer.Random.Xoshiro(5), 4, 20)
     4.0,
 )
 @test_throws ArgumentError bootstrap_stat(s; f = "undefined_fn(obj)")
-bm = NeuroAnalyzer._bootstrap_mean(repeat([1.0, 2.0], 1, 4), 3)
-@test bm == [1.0, 2.0]
+bm = NeuroAnalyzer._bootstrap_means(repeat([1.0, 2.0], 1, 4), 5, 3)
+@test bm ≈ repeat([1.0 2.0], 5)
 
 @info "Test: permute() values"
 # cyclic shifts: every row is a rotation of the input
@@ -660,5 +657,44 @@ adj = channel_adjacency(eeg; ch = ["Fp1", "Fp2", "F3", "O1", "O2"])
 @test adj[1, 2] && adj[4, 5] && !adj[1, 4] && !adj[2, 5]
 @test channel_adjacency(eeg; ch = ["Fp1", "O1"], dist = 10) == trues(2, 2)
 @test_throws ArgumentError channel_adjacency(eeg; ch = ["Fp1", "xyz"])
+
+@info "Test: mass and cluster statistics with missing values"
+let rng = Xoshiro(1), a = randn(rng, 9, 6), b = randn(rng, 11, 6) .+ 0.3, c3 = randn(rng, 8, 6)
+    # points without missing values: the same with and without them elsewhere
+    an, bn = copy(a), copy(b)
+    an[2, 3] = bn[5, 3] = NaN
+    ok = [1, 2, 4, 5, 6]
+    for (f, g) in (
+        (() -> mass_ttest(a), () -> mass_ttest(an)),
+        (() -> mass_ttest(a, b), () -> mass_ttest(an, bn)),
+        (() -> mass_ttest(a, b; equal_var = false), () -> mass_ttest(an, bn; equal_var = false)),
+        (() -> mass_anova(a, b, c3), () -> mass_anova(an, bn, c3)),
+    )
+        x, y = f(), g()
+        @test first(x)[ok] ≈ first(y)[ok] && x.p[ok] ≈ y.p[ok]
+        @test isfinite(first(y)[3]) && !(first(y)[3] ≈ first(x)[3])
+    end
+    # the point with missing values: the remaining observations
+    @test mass_ttest(an).t[3] ≈ mass_ttest(a[[1; 3:9], :]).t[3]
+    @test mass_ttest(an, bn).t[3] ≈ mass_ttest(a[[1; 3:9], :], b[[1:4; 6:11], :]).t[3]
+    @test mass_anova(an, bn, c3).f[3] ≈ mass_anova(a[[1; 3:9], :], b[[1:4; 6:11], :], c3).f[3]
+end
+# statistics of the permutations: a permutation equal to the data gives the statistics of the data
+let rng = Xoshiro(2), D = randn(rng, 10, 7), s = zeros(7)
+    NeuroAnalyzer._cp_perm_sign(D)(s, ones(10))
+    @test s ≈ mass_ttest(D).t
+    NeuroAnalyzer._cp_perm_sign(D)(s, -ones(10))
+    @test s ≈ -mass_ttest(D).t
+end
+# the largest cluster of permutations: fast statistics (no missing values) vs the general ones
+let rng = Xoshiro(3), x = randn(rng, 8, 1, 30), y = randn(rng, 9, 1, 30), z = randn(rng, 8, 1, 30)
+    # a channel with missing values is not joined with the first one
+    nan_ch(q) = (w = fill(0.0, size(q, 1), 1, 30); w[1:2, 1, :] .= NaN; w .+= 1e-9 .* (1:size(q, 1)); cat(q, w; dims = 2))
+    for g in ((x,), (x, y), (x, y, z))
+        c1 = cluster_perm(g...; nperm = 100, rng = Xoshiro(5))
+        c2 = cluster_perm(nan_ch.(g)...; nperm = 100, rng = Xoshiro(5))
+        @test vec(c1.mask) == vec(c2.mask[1, :])
+    end
+end
 
 true

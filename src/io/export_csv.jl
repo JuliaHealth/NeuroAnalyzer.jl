@@ -80,7 +80,11 @@ function export_csv(
 
     # prepend the global time axis (in ms, as expected by import_csv()); transpose so rows correspond to time points
     col_names = vcat("time", labels(obj))
-    df = DataFrame(hcat(obj.time_pts .* 1000, flat'), col_names)
+    df = DataFrame(
+        [[obj.time_pts .* 1000]; [flat[i, :] for i = 1:n_ch]],
+        col_names;
+        copycols = false,
+    )
     CSV.write(file_name, df; header = names)
 
     # ------------------------------------------------------------------ #

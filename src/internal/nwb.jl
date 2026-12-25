@@ -384,8 +384,36 @@ function _nwb_dataset!(
     end
     ds = HDF5.create_dataset(parent, name, eltype(x), size(x); chunk = chunks,
         shuffle = shuffle, deflate = compress)
-    ds[ntuple(_ -> Colon(), ndims(x))...] = x
+    if isbitstype(eltype(x)) && eltype(x) <: Union{Integer, AbstractFloat} && !shuffle &&
+       chunks[1:(end - 1)] == size(x)[1:(end - 1)]
+        _nwb_write_chunks(ds, x, chunks[end], compress)
+    else
+        ds[ntuple(_ -> Colon(), ndims(x))...] = x
+    end
     return ds
+end
+
+# write `x` to the dataset `ds` with chunks of `n` samples along the last dimension: the chunks
+# are compressed in parallel (HDF5 compresses them one at a time)
+function _nwb_write_chunks(ds::HDF5.Dataset, x::Array, n::Int64, level::Int64)::Nothing
+    per = prod(size(x)[1:(end - 1)])
+    idx = 1:cld(size(x, ndims(x)), n)
+    # compressed chunks are kept in the memory until they are written: up to 256 MB at once
+    for part in Iterators.partition(idx, max(Threads.nthreads(), 2^28 ÷ (per * n * sizeof(eltype(x)))))
+        z = Vector{Vector{UInt8}}(undef, length(part))
+        Threads.@threads for i in eachindex(part)
+            k = part[i]
+            # the last chunk is stored whole
+            b = zeros(eltype(x), per * n)
+            r = ((k - 1) * n * per + 1):min(k * n * per, length(x))
+            copyto!(b, 1, x, first(r), length(r))
+            z[i] = transcode(CodecZlib.ZlibCompressor(; level = level), collect(reinterpret(UInt8, b)))
+        end
+        for (i, k) in enumerate(part)
+            HDF5.do_write_chunk(ds, (ntuple(_ -> 1, ndims(x) - 1)..., (k - 1) * n + 1), z[i])
+        end
+    end
+    return nothing
 end
 
 # write Bool values as the 8-bit enumeration FALSE = 0, TRUE = 1 (h5py/pynwb Bool type)

@@ -95,7 +95,10 @@ function corr(
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
-    x = _seg_data(obj, ch, exclude_bad_segments)
+    # samples of a channel next to each other in memory
+    x = Array{Float64}(permutedims(_seg_data(obj, ch, exclude_bad_segments), (2, 1, 3)))
+    x .-= mean(x; dims = 1)
+    nx = sqrt.(sum(abs2, x; dims = 1))
 
     # number of channels
     ch_n = length(ch)
@@ -110,10 +113,11 @@ function corr(
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
-            cr[ch_idx1, ch_idx2, ep_idx] = cor(
-                @view(x[ch_idx1, :, ep_idx]),
-                @view(x[ch_idx2, :, ep_idx]),
-            )
+            r =
+                _dot(@view(x[:, ch_idx1, ep_idx]), @view(x[:, ch_idx2, ep_idx])) /
+                (nx[1, ch_idx1, ep_idx] * nx[1, ch_idx2, ep_idx])
+            # rounding errors
+            cr[ch_idx1, ch_idx2, ep_idx] = clamp(r, -1.0, 1.0)
         end
     end
 

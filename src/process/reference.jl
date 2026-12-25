@@ -107,27 +107,45 @@ function _wmedian_cols(
     k, n = size(X)
     length(w) == k || throw(ArgumentError("Length of weights must equal number of rows."))
     out = Vector{Float64}(undef, n)
-    v = Vector{Float64}(undef, k)
-    p = Vector{Int64}(undef, k)
-    half = sum(w) / 2
-    tol = k * eps(half)
+    v, wv = zeros(k), zeros(k)
     @inbounds for j = 1:n
         for i = 1:k
             v[i] = X[i, j]
+            wv[i] = w[i]
         end
-        sortperm!(p, v)
-        c = 0.0
-        for m = 1:k
-            c += w[p[m]]
-            if c >= half - tol
-                out[j] =
-                    (abs(c - half) <= tol && m < k) ? (v[p[m]] + v[p[m + 1]]) / 2 :
-                    v[p[m]]
-                break
-            end
-        end
+        out[j] = _wmedian!(v, wv)
     end
     return out
+end
+
+# weighted median of `v` with the weights `w` (see _wmedian_cols()); both are sorted by `v`
+function _wmedian!(v::AbstractVector{Float64}, w::AbstractVector{Float64})::Float64
+    k = length(v)
+    if k <= 64
+        # insertion sort: the fastest for short vectors, without allocations
+        @inbounds for i = 2:k
+            x, y = v[i], w[i]
+            j = i - 1
+            while j >= 1 && isless(x, v[j])
+                v[j + 1], w[j + 1] = v[j], w[j]
+                j -= 1
+            end
+            v[j + 1], w[j + 1] = x, y
+        end
+    else
+        p = sortperm(v)
+        v .= v[p]
+        w .= w[p]
+    end
+    half = sum(w) / 2
+    tol = k * eps(half)
+    c = 0.0
+    @inbounds for m = 1:k
+        c += w[m]
+        c >= half - tol &&
+            return (abs(c - half) <= tol && m < k) ? (v[m] + v[m + 1]) / 2 : v[m]
+    end
+    return NaN
 end
 
 function _copy_into!(obj::NeuroAnalyzer.NEURO, obj_tmp::NeuroAnalyzer.NEURO)::Nothing

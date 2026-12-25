@@ -3080,4 +3080,80 @@ let N = NeuroAnalyzer, o = e10_2, ch = ["Fp1", "Cz", "O2"], i = get_channel(e10_
     @test escor(o; ch = ch)[3, 1, 2] ≈ N._escor(x(3, 2), x(1, 2))
 end
 
+@info "Test: all pairs of channels vs two signals"
+let ch3 = ["Fp1", "F3", "C4"], ep = 1:2
+    ob = keep_epoch(keep_channel(e10; ch = ch3); ep = ep)
+    d = ob.data
+    fs = sr(ob)
+    ref(f) = [f(d[i, :, k], d[j, :, k]) for i = 1:3, j = 1:3, k = ep]
+    eq(a, b) = all(k -> all(i == j || isapprox(a[i, j, k], b[i, j, k]; atol = 1e-9) for i = 1:3, j = 1:3), ep)
+    # phases of the analytic signal
+    ph = [angle.(DSP.hilbert(d[i, :, k])) for i = 1:3, k = ep]
+    dph(i, j, k) = ph[i, k] .- ph[j, k]
+    r_plv = [abs(mean(cis.(dph(i, j, k)))) for i = 1:3, j = 1:3, k = ep]
+    r_iplv = [abs(imag(mean(cis.(dph(i, j, k))))) for i = 1:3, j = 1:3, k = ep]
+    r_pli = [abs(mean(sign.(sin.(dph(i, j, k))))) for i = 1:3, j = 1:3, k = ep]
+    @test eq(plv(ob; ch = "all"), r_plv)
+    @test eq(iplv(ob; ch = "all"), r_iplv)
+    @test eq(pli(ob; ch = "all"), r_pli)
+    @test eq(ispc(ob; ch = "all").ispcv, r_plv)
+    @test eq(dpli(ob; ch = "all"), [dpli(ob, ob; ch1 = ch3[i], ch2 = ch3[j], ep1 = k, ep2 = k).pv[1] for i = 1:3, j = 1:3, k = ep])
+    @test eq(first.(psi(ob; ch = "all")), first.(ref((x, y) -> NeuroAnalyzer._psi(x, y; fs = fs))))
+    @test eq(psa(ob; ch = "all"), ref((x, y) -> NeuroAnalyzer._psa(x, y)))
+    c = cph(ob; ch = "all")
+    @test c.ph[1, 2, :, 2] ≈ NeuroAnalyzer._cph(d[1, :, 2], d[2, :, 2]; fs = fs).ph
+    # correlation and covariance at lags
+    x, y = d[1, :, 1] .- mean(d[1, :, 1]), d[2, :, 1] .- mean(d[2, :, 1])
+    @test NeuroAnalyzer._dot(x, y) ≈ dot(x, y)
+    @test_throws ArgumentError NeuroAnalyzer._dot(x, y[2:end])
+end
+
+@info "Test: _sample_entropy(), _apen_phi(), _mi_ml() vs direct calculation"
+let x = sin.(0.3 .* (1:300)) .+ 0.5 .* randn(Xoshiro(1), 300), r = 0.3
+    # matches of sequences of k samples
+    near(i, j, k) = all(l -> abs(x[i + l] - x[j + l]) <= r, 0:(k - 1))
+    n = length(x) - 2
+    b = count(near(i, j, 2) for i = 1:n, j = 1:(n + 1) if i != j)
+    a = count(near(i, j, 3) for i = 1:n, j = 1:n if i != j)
+    @test NeuroAnalyzer._sample_entropy(x, 2, r) ≈ -log(a / b)
+    phi(k) = mean(log(count(j -> near(i, j, k), 1:(300 - k + 1)) / (300 - k + 1)) for i = 1:(300 - k + 1))
+    @test abs(NeuroAnalyzer._apen_phi(x, r, Val(2))) ≈ abs(phi(2))
+    i1, i2 = rand(Xoshiro(2), 1:4, 500), rand(Xoshiro(3), 1:3, 500)
+    p = [count((i1 .== i) .& (i2 .== j)) / 500 for i = 1:4, j = 1:3]
+    q = sum(p; dims = 2) .* sum(p; dims = 1)
+    @test NeuroAnalyzer._mi_ml(i1, 4, i2, 3) ≈ sum(p .* log2.(p ./ q))
+end
+
+@info "Test: _pacor() vs regression"
+let x = randn(Xoshiro(1), 400)
+    for t = 3:400
+        x[t] += 0.6 * x[t - 1] - 0.3 * x[t - 2]
+    end
+    # Yule-Walker equations of each order
+    x .-= mean(x)
+    ac = [sum(x[1:(end - l)] .* x[(1 + l):end]) for l = 0:10] ./ sum(abs2, x)
+    pw = [([ac[abs(i - j) + 1] for i = 1:k, j = 1:k] \ ac[2:(k + 1)])[end] for k = 1:10]
+    p = NeuroAnalyzer._pacor(x; l = 10, demean = false)
+    @test p[1, (end - 9):end, 1] ≈ pw
+end
+# lags longer than half of the epoch
+@test size(pacor(e10; ch = "Fp1", l = 6).pac, 2) == 2 * 6 * sr(e10) + 1
+
+@info "Test: _gc_inv!(), _gc_mirror!()"
+let A = randn(Xoshiro(1), ComplexF64, 5, 5), B = zeros(ComplexF64, 5, 5)
+    # pivoting: zero on the diagonal
+    A[1, 1] = 0
+    NeuroAnalyzer._gc_inv!(B, copy(A))
+    @test B ≈ inv(A)
+    @test_throws NeuroAnalyzer.LinearAlgebra.SingularException NeuroAnalyzer._gc_inv!(B, zeros(ComplexF64, 5, 5))
+    # spectra of real signals: even and odd number of frequencies
+    for n in (8, 9)
+        s = NeuroAnalyzer.fft(randn(Xoshiro(2), 2, 2, n), 3)
+        g = copy(s)
+        g[:, :, (n ÷ 2 + 2):end] .= 0
+        NeuroAnalyzer._gc_mirror!(g)
+        @test g ≈ s
+    end
+end
+
 true

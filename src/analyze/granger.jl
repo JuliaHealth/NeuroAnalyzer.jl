@@ -191,6 +191,59 @@ function _gc_plus(g::AbstractArray{ComplexF64, 3})::Array{ComplexF64, 3}
     return fft(gam, 3)
 end
 
+# inverse of a small matrix by Gauss-Jordan elimination with partial pivoting, without allocations:
+# written to `B`, `A` is overwritten
+function _gc_inv!(B::AbstractMatrix{T}, A::AbstractMatrix{T})::Nothing where {T}
+    n = size(A, 1)
+    fill!(B, zero(T))
+    @inbounds for i = 1:n
+        B[i, i] = one(T)
+    end
+    @inbounds for c = 1:n
+        p = c
+        m = abs2(A[c, c])
+        for r = (c + 1):n
+            abs2(A[r, c]) > m && ((p, m) = (r, abs2(A[r, c])))
+        end
+        m > 0 || throw(LinearAlgebra.SingularException(c))
+        if p != c
+            for j = 1:n
+                A[c, j], A[p, j] = A[p, j], A[c, j]
+                B[c, j], B[p, j] = B[p, j], B[c, j]
+            end
+        end
+        d = inv(A[c, c])
+        for j = 1:n
+            A[c, j] *= d
+            B[c, j] *= d
+        end
+        # columns: A[r, j] -= A[r, c] * A[c, j] (column c of A last)
+        for j = 1:n
+            b = B[c, j]
+            iszero(b) || for r = 1:n
+                r == c || (B[r, j] -= A[r, c] * b)
+            end
+        end
+        for j = (c + 1):n
+            a = A[c, j]
+            for r = 1:n
+                r == c || (A[r, j] -= A[r, c] * a)
+            end
+        end
+    end
+    return nothing
+end
+
+# fill the negative frequencies (N2 ÷ 2 + 2 … N2) with the complex conjugates of the positive ones
+# (spectra of real signals)
+function _gc_mirror!(g::Array{ComplexF64, 3})::Nothing
+    N2 = size(g, 3)
+    @inbounds for k = (N2 ÷ 2 + 2):N2, b in axes(g, 2), a in axes(g, 1)
+        g[a, b, k] = conj(g[a, b, N2 - k + 2])
+    end
+    return nothing
+end
+
 """
     _gc_wilson(S; <keyword arguments>)
 
@@ -223,11 +276,18 @@ function _gc_wilson(
     pf = plan_fft!(g, 3)
     pi = plan_ifft!(g, 3)
     tmp = Matrix{ComplexF64}(undef, n, n)
+    psi_k = similar(tmp)
+    pinv_k = similar(tmp)
+    nf = N2 ÷ 2 + 1
+    A0 = zeros(n, n)
+    Σ = zeros(n, n)
     Σ_prev = fill(Inf, n, n)
     converged = false
     for _ = 1:maxiter
-        for k = 1:N2
-            pinv_k = inv(@view psi[:, :, k])
+        # the signals are real: negative frequencies are the conjugates of the positive ones
+        for k = 1:nf
+            copyto!(psi_k, @view psi[:, :, k])
+            _gc_inv!(pinv_k, psi_k)
             gk = @view g[:, :, k]
             mul!(tmp, pinv_k, @view S[:, :, k])
             mul!(gk, tmp, pinv_k')
@@ -235,23 +295,31 @@ function _gc_wilson(
                 gk[d, d] += 1
             end
         end
+        _gc_mirror!(g)
         # [g]₊ in place (see _gc_plus())
         pi * g
         for b = 1:n, a = 1:n
             g[a, b, 1] = a <= b ? 0.5 * g[a, b, 1] : 0.0im
         end
-        g[:, :, (N2 ÷ 2 + 2):N2] .= 0
+        g[:, :, (nf + 1):N2] .= 0
         pf * g
-        for k = 1:N2
+        for k = 1:nf
             mul!(view(psi_new, :, :, k), view(psi, :, :, k), view(g, :, :, k))
         end
+        _gc_mirror!(psi_new)
         psi, psi_new = psi_new, psi
         # convergence of the innovation covariance Σ = A0 A0ᵀ (A0: zero-lag coefficient);
         # the factor itself stalls at a round-off floor (~1e-7 relative) before Σ converges
-        A0 = real(dropdims(sum(psi; dims = 3); dims = 3)) ./ N2
-        Σ = A0 * A0'
-        d = maximum(abs, Σ .- Σ_prev)
-        Σ_prev = Σ
+        fill!(A0, 0.0)
+        for k = 1:N2, b = 1:n, a = 1:n
+            A0[a, b] += real(psi[a, b, k]) / N2
+        end
+        mul!(Σ, A0, A0')
+        d = 0.0
+        for i in eachindex(Σ)
+            d = max(d, abs(Σ[i] - Σ_prev[i]))
+        end
+        copyto!(Σ_prev, Σ)
         # relative change: the data may be in any units (e.g. μV)
         if d < tol * maximum(abs, Σ)
             converged = true
@@ -261,11 +329,11 @@ function _gc_wilson(
     converged ||
         _warn("Wilson spectral factorization did not converge in $maxiter iterations.")
     # zero-lag coefficient A0: Σ = A0 A0ᵀ, H = ψ A0⁻¹
-    A0 = real(ifft(psi, 3)[:, :, 1])
-    A0inv = inv(A0)
+    A0 = real(dropdims(sum(psi; dims = 3); dims = 3)) ./ N2
+    A0inv = Matrix{ComplexF64}(inv(A0))
     H = similar(psi)
     for k = 1:N2
-        H[:, :, k] = psi[:, :, k] * A0inv
+        mul!(view(H, :, :, k), view(psi, :, :, k), A0inv)
     end
     return H, A0 * A0'
 end
@@ -301,15 +369,27 @@ function _gc_spectrum(A::AbstractArray{<:Real, 3}, Σ::AbstractMatrix{<:Real}, N
     H = Array{ComplexF64, 3}(undef, k, k, N2)
     S = similar(H)
     Af = Matrix{ComplexF64}(undef, k, k)
-    for f = 1:N2
-        copyto!(Af, I(k))
-        for l = 1:p
-            Af .-= @view(A[:, :, l]) .* cis(-2π * (f - 1) * l / N2)
+    tmp = similar(Af)
+    Σc = Matrix{ComplexF64}(Σ)
+    for f = 1:(N2 ÷ 2 + 1)
+        fill!(Af, 0)
+        for d = 1:k
+            Af[d, d] = 1
         end
-        Hf = inv(Af)
-        H[:, :, f] = Hf
-        S[:, :, f] = Hf * Σ * Hf'
+        for l = 1:p
+            w = cis(-2π * (f - 1) * l / N2)
+            for b = 1:k, a = 1:k
+                Af[a, b] -= A[a, b, l] * w
+            end
+        end
+        Hf = view(H, :, :, f)
+        _gc_inv!(Hf, Af)
+        mul!(tmp, Hf, Σc)
+        mul!(view(S, :, :, f), tmp, Hf')
     end
+    # the coefficients are real: negative frequencies are the conjugates of the positive ones
+    _gc_mirror!(H)
+    _gc_mirror!(S)
     return H, S
 end
 
@@ -344,7 +424,8 @@ function _gc_model(
     t = zeros(k, k)
     s = spectral ? zeros(k, k, nf) : zeros(0, 0, 0)
     # source channel
-    for i = 1:k
+    Threads.@threads for i = 1:k
+        local r, Hr, Σr, Hrinv, Hrf, hs, q
         # reduced model: all channels except the source
         r = setdiff(1:k, i)
         Hr, Σr = _gc_wilson(S[r, r, :]; maxiter = maxiter, tol = tol)
@@ -352,14 +433,24 @@ function _gc_model(
             t[i, j] = log(Σr[u, u] / Σ[j, j])
         end
         spectral || continue
+        Hrf = Matrix{ComplexF64}(undef, k - 1, k - 1)
+        Hrinv = similar(Hrf)
         for f = 1:nf
-            Hrinv = inv(Hr[:, :, f])
-            hs = H[r, :, f] * Σ
+            copyto!(Hrf, @view Hr[:, :, f])
+            _gc_inv!(Hrinv, Hrf)
             # target channel
             for (u, j) in enumerate(r)
                 # full model normalized so that ε_j ⟂ other innovations:
                 # column j of H·P⁻¹ equals H·Σ[:, j] / Σ[j, j]
-                q = sum(Hrinv[u, v] * hs[v, j] for v in eachindex(r))
+                # (the products are summed directly, without temporary matrices)
+                q = 0.0im
+                for l = 1:k
+                    hs = 0.0im
+                    for (v, rv) in enumerate(r)
+                        hs += Hrinv[u, v] * H[rv, l, f]
+                    end
+                    q += hs * Σ[l, j]
+                end
                 s[i, j, f] = log(Σr[u, u] * Σ[j, j] / abs2(q))
             end
         end

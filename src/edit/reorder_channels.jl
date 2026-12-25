@@ -28,10 +28,10 @@ function reorder_channels(
     order::Union{Vector{String}, Symbol},
     keep_rest::Bool = true,
 )::NeuroAnalyzer.NEURO
-    obj_new = deepcopy(obj)
+    obj_new = _copy_shared(obj)
     reorder_channels!(obj_new; order = order, keep_rest = keep_rest)
 
-    return obj_new
+    return _own_data!(obj_new, obj)
 end
 
 """

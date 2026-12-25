@@ -158,21 +158,25 @@ function export_bids(
     _bids_dataset!(root, name, authors, license)
 
     # data file (without personal data)
-    o = deepcopy(obj)
+    # (only the header is changed: the signal is not copied)
+    o = NeuroAnalyzer.NEURO((
+        f === :header ? deepcopy(obj.header) : getfield(obj, f) for
+        f in fieldnames(NeuroAnalyzer.NEURO)
+    )...)
     for k in (:first_name, :middle_name, :last_name)
         haskey(o.header.subject, k) && (o.header.subject[k] = "")
     end
     o.header.subject[:id] = "sub-$sub"
     files = if fmt === :bv
-        export_bv(o; file_name = data_file, overwrite = true, kwargs...)
+        Base.invokelatest(export_bv, o; file_name = data_file, overwrite = true, kwargs...)
     elseif fmt === :edf
-        export_edf(o; file_name = data_file, overwrite = true, kwargs...)
+        Base.invokelatest(export_edf, o; file_name = data_file, overwrite = true, kwargs...)
         [data_file]
     elseif fmt === :bdf
-        export_bdf(o; file_name = data_file, overwrite = true, kwargs...)
+        Base.invokelatest(export_bdf, o; file_name = data_file, overwrite = true, kwargs...)
         [data_file]
     elseif fmt === :nwb
-        export_nwb(
+        Base.invokelatest(export_nwb,
             o;
             file_name = data_file,
             overwrite = true,
@@ -181,9 +185,9 @@ function export_bids(
         )
         [data_file]
     elseif fmt === :fiff
-        export_fiff(o; file_name = data_file, overwrite = true, kwargs...)
+        Base.invokelatest(export_fiff, o; file_name = data_file, overwrite = true, kwargs...)
     else
-        export_snirf(o; file_name = data_file, overwrite = true, kwargs...)
+        Base.invokelatest(export_snirf, o; file_name = data_file, overwrite = true, kwargs...)
         [data_file]
     end
 

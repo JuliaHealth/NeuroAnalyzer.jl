@@ -227,7 +227,7 @@ function export_nwb(
         _nwb_attrs!(es, "ElectricalSeries";
             description = "signal exported by NeuroAnalyzer ($(uppercase(datatype(obj))))",
             comments = "no comments")
-        d = _nwb_dataset!(es, "data", Float32.(x[el, :]); compress = compress)
+        d = _nwb_dataset!(es, "data", Float32.(@view(x[el, :])); compress = compress)
         a = HDF5.attributes(d)
         _h5_vstr_attr!(d, "unit", "volts")
         a["conversion"] = 1.0
@@ -252,7 +252,7 @@ function export_nwb(
             _nwb_attrs!(g, "TimeSeries";
                 description = "channels " * join(clabels[ks], ", "),
                 comments = "channel types: " * join(ch_type[ks], ", "))
-            d = _nwb_dataset!(g, "data", Float32.(x[ks, :]); compress = compress)
+            d = _nwb_dataset!(g, "data", Float32.(@view(x[ks, :])); compress = compress)
             _h5_vstr_attr!(d, "unit", isempty(u) ? "n/a" : u)
             HDF5.attributes(d)["conversion"] = 1.0
             HDF5.attributes(d)["offset"] = 0.0

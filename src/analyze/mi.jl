@@ -27,7 +27,7 @@ function _mutual_information(
     rng::AbstractRNG = Random.MersenneTwister(42),
 )::Float64
     _check_mutual_information(length(s1), method, k)
-    method === :ml && return InformationMeasures.get_mutual_information(s1, s2)
+    method === :ml && return _mi_ml(_mi_bins(s1)..., _mi_bins(s2)...)
 
     length(s1) == length(s2) ||
         throw(ArgumentError("s1 and s2 must have the same length."))
@@ -35,6 +35,34 @@ function _mutual_information(
     # flat signal: no information
     (all(iszero, x) || all(iszero, y)) && return 0.0
     return _ksg_mi(reshape(x, 1, :), reshape(y, 1, :), k) / log(2)
+end
+
+# bins of the samples of a signal and their number: √n bins of equal width
+function _mi_bins(s::AbstractVector)::Tuple{Vector{Int64}, Int64}
+    id = zeros(Int64, length(s))
+    nb = InformationMeasures.get_bin_ids!(s, "uniform_width", round(Int64, sqrt(length(s))), id)
+    return id, nb
+end
+
+# maximum likelihood estimate of mutual information in bits: `id1`, `id2`: bins of the samples of
+# both signals, `n1`, `n2`: numbers of bins
+function _mi_ml(id1::Vector{Int64}, n1::Int64, id2::Vector{Int64}, n2::Int64)::Float64
+    length(id1) == length(id2) ||
+        throw(ArgumentError("Both signals must have the same length."))
+    n = length(id1)
+    c = zeros(Int64, n1, n2)
+    @inbounds for i in eachindex(id1, id2)
+        c[id1[i], id2[i]] += 1
+    end
+    p1, p2 = vec(sum(c; dims = 2)) ./ n, vec(sum(c; dims = 1)) ./ n
+    mi = 0.0
+    @inbounds for j = 1:n2, i = 1:n1
+        # empty bins do not contribute
+        c[i, j] == 0 && continue
+        p = c[i, j] / n
+        mi += p * log(p / (p1[i] * p2[j]))
+    end
+    return mi / log(2)
 end
 
 # check the arguments of `mutual_information()`; `n`: number of samples
@@ -144,6 +172,11 @@ function _mutual_information(
         Progress(ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
 
     mi = zeros(ch_n, ch_n, ep_n)
+    # samples of each channel are binned once
+    bins = Matrix{Tuple{Vector{Int64}, Int64}}(undef, method === :ml ? (ch_n, ep_n) : (0, 0))
+    @inbounds Threads.@threads for idx in CartesianIndices(bins)
+        bins[idx] = _mi_bins(@view(s[idx[1], :, idx[2]]))
+    end
 
     # one seed per channel and epoch: the result does not depend on the number of threads
     seeds = rand(rng, UInt64, ch_n, ep_n)
@@ -153,6 +186,11 @@ function _mutual_information(
         ch_idx1, ep_idx = idx[1], idx[2]
         rng_ch = Random.Xoshiro(seeds[ch_idx1, ep_idx])
         for ch_idx2 = 1:(ch_idx1 - 1)
+            if method === :ml
+                mi[ch_idx1, ch_idx2, ep_idx] =
+                    _mi_ml(bins[ch_idx1, ep_idx]..., bins[ch_idx2, ep_idx]...)
+                continue
+            end
             mi[ch_idx1, ch_idx2, ep_idx] = _mutual_information(
                 @view(s[ch_idx1, :, ep_idx]),
                 @view(s[ch_idx2, :, ep_idx]);

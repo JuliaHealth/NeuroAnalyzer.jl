@@ -103,21 +103,26 @@ function perm_cmp(
     half = ep_n ÷ 2
 
     # build null distribution via random epoch label permutations
-    perm_maps = zeros(size(a1, 1), size(a1, 2), perm_n)
-    @inbounds for perm_idx = 1:perm_n
+    # (each permutation is a column of weights: the difference map is a matrix product)
+    n_px = length(spec_diff)
+    x = reshape(spec_all, n_px, ep_n)
+    signs = zeros(ep_n, perm_n)
+    for perm_idx = 1:perm_n
         rand_idx = sample(rng, 1:ep_n, ep_n; replace = false)
-        rand_spec = @view(spec_all[:, :, rand_idx])
         # difference between the two random halves → one null sample
-        perm_maps[:, :, perm_idx] = dropdims(
-            mean(@view(rand_spec[:, :, (half + 1):end]), dims = 3) .-
-            mean(@view(rand_spec[:, :, 1:half]), dims = 3),
-            dims = 3,
-        )
+        signs[rand_idx[1:half], perm_idx] .= -1 / half
+        signs[rand_idx[(half + 1):end], perm_idx] .= 1 / (ep_n - half)
     end
 
-    # H0 distribution statistics (mean and SD across permutations)
-    mean_h0 = dropdims(mean(perm_maps; dims = 3); dims = 3)
-    std_h0 = dropdims(std(perm_maps; dims = 3); dims = 3)
+    # H0 distribution statistics (mean and SD across permutations), in blocks of pixels: the maps
+    # of all permutations would need a lot of memory
+    mean_h0 = zeros(size(spec_diff))
+    std_h0 = zeros(size(spec_diff))
+    for b in Iterators.partition(1:n_px, max(1, 2^22 ÷ perm_n))
+        perm_maps = @view(x[b, :]) * signs
+        mean_h0[b] = mean(perm_maps; dims = 2)
+        std_h0[b] = std(perm_maps; dims = 2)
+    end
 
     # z-score the real difference map against the null distribution
     zmap = @. (spec_diff - mean_h0) / std_h0

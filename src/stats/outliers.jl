@@ -1,19 +1,6 @@
 export outlier_detect
 export grubbs
 
-# internal helper: given a local index in the shortened vector, recover the
-# original index in x by accounting for previously deleted positions.
-function _original_index(local_idx::Int, removed::Vector{Int}, n::Int)::Int
-    k = 0
-    for i = 1:n
-        i in removed && continue
-        k += 1
-        k == local_idx && return i
-    end
-    # fallback (should not be reached)
-    return local_idx
-end
-
 """
     outlier_detect(x; <keyword arguments>)
 
@@ -46,9 +33,10 @@ function outlier_detect(x::AbstractVector; method::Symbol = :iqr)::Vector{Bool}
     if method === :iqr
 
         # compute iqr once
-        iqr_val = iqr(x)
-        lo = quantile(x, 0.25) - 1.5 * iqr_val
-        hi = quantile(x, 0.75) + 1.5 * iqr_val
+        q1, q3 = quantile(x, (0.25, 0.75))
+        iqr_val = q3 - q1
+        lo = q1 - 1.5 * iqr_val
+        hi = q3 + 1.5 * iqr_val
         o .= (x .< lo) .| (x .> hi)
 
     elseif method === :z
@@ -65,15 +53,13 @@ function outlier_detect(x::AbstractVector; method::Symbol = :iqr)::Vector{Bool}
         # upper-tail pass: repeatedly test whether the current maximum is an outlier
         # working copy; deletions track removals
         x_tmp = collect(Float64, x)
-        # original indices already removed
-        removed = Int[]
+        # original indices of the remaining values
+        idx = collect(eachindex(x))
         for _ = (length(x_tmp)):-1:7
             m_idx_local = argmax(x_tmp)
             if grubbs(x_tmp; t = 1)
-                # map local index back to the original index
-                orig_idx = _original_index(m_idx_local, removed, length(x))
-                o[orig_idx] = true
-                push!(removed, orig_idx)
+                o[idx[m_idx_local]] = true
+                deleteat!(idx, m_idx_local)
                 deleteat!(x_tmp, m_idx_local)
             else
                 # Grubbs is non-significant; no further removals needed
@@ -83,13 +69,12 @@ function outlier_detect(x::AbstractVector; method::Symbol = :iqr)::Vector{Bool}
 
         # lower-tail pass: reset working copy and repeat for the minimum
         x_tmp = collect(Float64, x)
-        removed = Int[]
+        idx = collect(eachindex(x))
         for _ = (length(x_tmp)):-1:7
             m_idx_local = argmin(x_tmp)
             if grubbs(x_tmp; t = -1)
-                orig_idx = _original_index(m_idx_local, removed, length(x))
-                o[orig_idx] = true
-                push!(removed, orig_idx)
+                o[idx[m_idx_local]] = true
+                deleteat!(idx, m_idx_local)
                 deleteat!(x_tmp, m_idx_local)
             else
                 break

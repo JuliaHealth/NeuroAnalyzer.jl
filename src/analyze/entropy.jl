@@ -43,6 +43,20 @@ function _entropy(
     nsent::Float64,
     dent::Float64,
 }
+    sent = _sample_entropy(s, 2, 0.2 * std(s))
+
+    return (
+        ent = _histogram_entropy(s),
+        shent = Wavelets.coefentropy(s, ShannonEntropy()),
+        leent = Wavelets.coefentropy(s, LogEnergyEntropy()),
+        sent = sent,
+        nsent = _sample_entropy_norm(sent, length(s), 2),
+        dent = _differential_entropy(s),
+    )
+end
+
+# histogram entropy in bits
+function _histogram_entropy(s::AbstractVector)::Float64
     n = length(s)
 
     # Freedman-Diaconis rule: optimal bin width = 2·IQR·N^(−1/3).
@@ -57,30 +71,91 @@ function _entropy(
     h = StatsKit.fit(Histogram, s; nbins = fd_bins)
     p = h.weights ./ sum(h.weights)
 
-    # histogram entropy in bits; eps() guards against log(0)
-    ent = -sum(p .* log2.(p .+ eps()))
+    # eps() guards against log(0)
+    return -sum(p .* log2.(p .+ eps()))
+end
 
-    # construct SampleEntropy estimator once and reuse for both sent and nsent
-    se = SampleEntropy(s)
-
-    # differential entropy
+# differential entropy in bits
+function _differential_entropy(s::AbstractVector)::Float64
     # estimate the PDF using Kernel Density Estimation (KDE)
     kde_model = kde(s)
     # integrate over the whole KDE grid (it includes the kernel tails beyond [min, max]);
     # truncating to the data range makes the estimate depend on the signal scale
     points = collect(kde_model.x)
     pdf_values = max.(kde_model.density, 0)
-    # calculate differential entropy in bits
-    dent = -trapz(points, pdf_values .* log2.(pdf_values .+ eps()))
+    return -trapz(points, pdf_values .* log2.(pdf_values .+ eps()))
+end
 
-    return (
-        ent = ent,
-        shent = Wavelets.coefentropy(s, ShannonEntropy()),
-        leent = Wavelets.coefentropy(s, LogEnergyEntropy()),
-        sent = ComplexityMeasures.complexity(se, s),
-        nsent = ComplexityMeasures.complexity_normalized(se, s),
-        dent = dent,
-    )
+# sequences of `k` samples starting at the first `n` samples of the signal (sequences × samples),
+# sorted by their first sample; `p`: their positions
+function _sorted_sequences(
+    x::AbstractVector{Float64},
+    n::Int64,
+    k::Int64,
+)::@NamedTuple{e::Matrix{Float64}, p::Vector{Int64}}
+    p = sortperm(@view(x[1:n]))
+    return (; e = [x[i + j] for i in p, j = 0:(k - 1)], p)
+end
+
+"""
+    _sample_entropy(s, m, r)
+
+Calculate sample entropy (Richman & Moorman, 2000), the same as `ComplexityMeasures.SampleEntropy`. Sequences are sorted by their first sample, so each is compared only with those that may match.
+
+# Arguments
+
+- `s::AbstractVector`: signal vector
+- `m::Int64`: length of the compared sequences
+- `r::Real`: tolerance, in the units of the signal
+
+# Returns
+
+- `Float64`: sample entropy (nats); `NaN` if undefined
+"""
+function _sample_entropy(s::AbstractVector, m::Int64, r::Real)::Float64
+    m >= 1 || throw(ArgumentError("m must be ≥ 1."))
+    r > 0 || throw(ArgumentError("r must be > 0 (is the signal flat?)."))
+    x = Vector{Float64}(s)
+    n = length(x) - m
+    n >= 1 || throw(ArgumentError("Signal must be longer than m = $m samples."))
+
+    a, b = _count_matches(_sorted_sequences(x, n, m + 1).e, Float64(r), Val(m))
+    # each pair is counted twice
+    a, b = 2 * a, 2 * b
+    # the last sequence of m samples has no next sample
+    b += count(i -> all(k -> abs(x[i + k] - x[n + 1 + k]) <= r, 0:(m - 1)), 1:n)
+
+    return a == 0 || b == 0 ? NaN : -log(a / b)
+end
+
+# numbers of pairs of the sequences `e` (sorted by the first column) with all of the M + 1 samples
+# and with the first M samples within `r`
+function _count_matches(e::Matrix{Float64}, r::Float64, ::Val{M})::Tuple{Int64, Int64} where {M}
+    n = size(e, 1)
+    a, b = 0, 0
+    j2 = 1
+    @inbounds for i = 1:(n - 1)
+        while j2 < n && e[j2 + 1, 1] - e[i, 1] <= r
+            j2 += 1
+        end
+        ei = ntuple(k -> e[i, k], Val(M + 1))
+        @simd for j = (i + 1):j2
+            # the first samples are within r
+            mb = mapreduce(k -> k == 1 || abs(e[j, k] - ei[k]) <= r, &, ntuple(identity, Val(M)))
+            b += mb
+            a += mb & (abs(e[j, M + 1] - ei[M + 1]) <= r)
+        end
+    end
+    return a, b
+end
+
+# sample entropy scaled to the range of its possible nonzero values for signals of `n` samples
+# (Richman & Moorman, 2000)
+function _sample_entropy_norm(h::Float64, n::Int64, m::Int64)::Float64
+    isfinite(h) || return h
+    l = 1 / (2 * (n - m - 1) * (n - m))
+    u = log(n - m) + log(n - m - 1) - log(2)
+    return (h - l) / (u - l)
 end
 
 """
@@ -249,11 +324,11 @@ function _negentropy(
 
     if type === :diff
         # differential entropy in bits
-        signal_h = NeuroAnalyzer._entropy(s).dent
+        signal_h = _differential_entropy(s)
     elseif type === :shannon
-        signal_h = NeuroAnalyzer._entropy(s).ent
+        signal_h = _histogram_entropy(s)
     elseif type === :sample
-        signal_h = NeuroAnalyzer._entropy(s).sent
+        signal_h = _sample_entropy(s, 2, 0.2 * std(s))
     end
 
     return gaussian_h - signal_h

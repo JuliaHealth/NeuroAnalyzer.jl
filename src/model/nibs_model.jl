@@ -57,7 +57,7 @@ function _sphere_coefs(
     b = zeros(nmax, N)
     iA(k) = k == 1 ? 1 : 2k - 2
     iB(k) = 2k - 1
-    for n = 1:nmax
+    Threads.@threads for n = 1:nmax
         # unknowns: A₁, A₂, B₂, …, A_N, B_N
         M = zeros(BigFloat, 2N - 1, 2N - 1)
         rhs = zeros(BigFloat, 2N - 1)
@@ -200,13 +200,13 @@ function _sphere_tes(
     radii::AbstractVector{<:Real},
     σ::AbstractVector{<:Real},
     ρ::Union{Real, AbstractVector{<:Real}},
-    nmax::Int64,
+    nmax::Int64;
+    co::NamedTuple = _sphere_coefs(radii, σ, nmax),
 )::@NamedTuple{v::Vector{Float64}, e::Matrix{Float64}}
     np = size(u, 1)
     ρv = ρ isa Real ? fill(Float64(ρ), np) : Float64.(ρ)
     length(ρv) == np || throw(ArgumentError("Length of ρ must be equal to the number of points."))
     # radial coefficients of each point (computed once per radius)
-    co = _sphere_coefs(radii, σ, nmax)
     ρu = unique(ρv)
     rad = [_sphere_radial(co, x) for x in ρu]
     ri = indexin(ρv, ρu)
@@ -496,9 +496,10 @@ function nibs_model(
             for e in eachrow(el)
         ]
         # mA → A, mm → m
+        co = _sphere_coefs(Float64.(radii) ./ 1000, Float64.(conductivity), nmax)
         sol = _sphere_tes(
             u, u[el_ch, :], el.current ./ 1000, a, Float64.(radii) ./ 1000,
-            Float64.(conductivity), 1 - depth / radii[end], nmax,
+            Float64.(conductivity), 1 - depth / radii[end], nmax; co = co,
         )
         v = sol.v
         field = sol.e
@@ -513,7 +514,7 @@ function nibs_model(
             pu[pr .== 0, :] .= [0.0 0.0 1.0]
             ps = _sphere_tes(
                 pu, u[el_ch, :], el.current ./ 1000, a, Float64.(radii) ./ 1000,
-                Float64.(conductivity), pr ./ radii[end], nmax,
+                Float64.(conductivity), pr ./ radii[end], nmax; co = co,
             )
             pts = (
                 potential = ps.v,

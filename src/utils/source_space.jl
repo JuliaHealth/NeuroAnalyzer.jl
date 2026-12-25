@@ -68,11 +68,17 @@ function _oct_surface(level::Int64)::Tuple{Matrix{Float64}, Matrix{Int64}}
     n = 0
     t2 = similar(tris)
     for k in axes(tris, 1), j in 1:3
-        co = rr[tris[k, j], :]
-        idx = n == 0 ? nothing : findfirst(i -> LinearAlgebra.dot(@view(out[i, :]), co) > 0.99999, 1:n)
+        c1, c2, c3 = rr[tris[k, j], 1], rr[tris[k, j], 2], rr[tris[k, j], 3]
+        idx = nothing
+        for i = 1:n
+            if out[i, 1] * c1 + out[i, 2] * c2 + out[i, 3] * c3 > 0.99999
+                idx = i
+                break
+            end
+        end
         if isnothing(idx)
             n += 1
-            out[n, :] = co
+            out[n, 1], out[n, 2], out[n, 3] = c1, c2, c3
             t2[k, j] = n
         else
             t2[k, j] = idx
@@ -85,12 +91,15 @@ end
 # vertex, normalized (as MNE-Python complete_surface_info)
 function _vertex_normals(v::AbstractMatrix{<:Real}, f::AbstractMatrix{<:Integer})::Matrix{Float64}
     nn = zeros(size(v))
-    for t in eachrow(f)
-        n = LinearAlgebra.cross(v[t[2], :] .- v[t[1], :], v[t[3], :] .- v[t[1], :])
-        ln = LinearAlgebra.norm(n)
-        ln > 0 && (n ./= ln)
-        for i in t
-            nn[i, :] .+= n
+    @inbounds for j in axes(f, 1)
+        t = (f[j, 1], f[j, 2], f[j, 3])
+        a = ntuple(k -> v[t[2], k] - v[t[1], k], 3)
+        b = ntuple(k -> v[t[3], k] - v[t[1], k], 3)
+        n = _cross3(a, b)
+        ln = sqrt(_dot3(n, n))
+        ln > 0 && (n = n ./ ln)
+        for i in t, k = 1:3
+            nn[i, k] += n[k]
         end
     end
     s = sqrt.(sum(nn .^ 2; dims = 2))
@@ -252,7 +261,7 @@ function source_space_volume(
         idx = findall(ok)
         dmin = zeros(length(idx))
         Threads.@threads for i in eachindex(idx)
-            dmin[i] = sqrt(minimum(sum((v .- rr[idx[i], :]') .^ 2; dims = 2)))
+            dmin[i] = sqrt(_nearest_vertex(v, @view(rr[idx[i], :]))[2])
         end
         ok[idx[dmin .< mindist]] .= false
     end
@@ -274,26 +283,44 @@ function source_space_volume(
     )
 end
 
-# points inside a closed triangle mesh: total solid angle of the triangles (van Oosterom and
-# Strackee, 1983) is ±4π inside, 0 outside
+# is the point (x1, x2, x3) inside a closed triangle mesh: total solid angle of the triangles (van
+# Oosterom and Strackee, 1983) is ±4π inside, 0 outside
+function _point_inside(
+    x1::Real,
+    x2::Real,
+    x3::Real,
+    v::AbstractMatrix{<:Real},
+    f::AbstractMatrix{<:Integer},
+)::Bool
+    tot = 0.0
+    @inbounds for j in axes(f, 1)
+        t1, t2, t3 = f[j, 1], f[j, 2], f[j, 3]
+        a = (v[t1, 1] - x1, v[t1, 2] - x2, v[t1, 3] - x3)
+        b = (v[t2, 1] - x1, v[t2, 2] - x2, v[t2, 3] - x3)
+        c = (v[t3, 1] - x1, v[t3, 2] - x2, v[t3, 3] - x3)
+        la, lb, lc = sqrt(_dot3(a, a)), sqrt(_dot3(b, b)), sqrt(_dot3(c, c))
+        num = _dot3(a, _cross3(b, c))
+        den = la * lb * lc + _dot3(a, b) * lc + _dot3(a, c) * lb + _dot3(b, c) * la
+        tot += 2 * atan(num, den)
+    end
+    return abs(tot) > 2π
+end
+
+# distance of the point (x1, x2, x3) to the nearest of the vertices v
+function _vertex_dist(x1::Real, x2::Real, x3::Real, v::AbstractMatrix{<:Real})::Float64
+    m = Inf
+    @inbounds for j in axes(v, 1)
+        m = min(m, (v[j, 1] - x1)^2 + (v[j, 2] - x2)^2 + (v[j, 3] - x3)^2)
+    end
+    return sqrt(m)
+end
+
+# points inside a closed triangle mesh
 function _inside_surface(p::AbstractMatrix{<:Real}, srf::NeuroAnalyzer.SURFACE)::BitVector
-    v = srf.vertices
-    f = srf.faces
     # Vector{Bool}, not BitVector: threads writing bits of the same 64-bit chunk would race
     inside = zeros(Bool, size(p, 1))
     Threads.@threads for i in axes(p, 1)
-        x = p[i, :]
-        tot = 0.0
-        for t in eachrow(f)
-            a = v[t[1], :] .- x
-            b = v[t[2], :] .- x
-            c = v[t[3], :] .- x
-            la, lb, lc = LinearAlgebra.norm(a), LinearAlgebra.norm(b), LinearAlgebra.norm(c)
-            num = LinearAlgebra.dot(a, LinearAlgebra.cross(b, c))
-            den = la * lb * lc + LinearAlgebra.dot(a, b) * lc + LinearAlgebra.dot(a, c) * lb + LinearAlgebra.dot(b, c) * la
-            tot += 2 * atan(num, den)
-        end
-        inside[i] = abs(tot) > 2π
+        inside[i] = _point_inside(p[i, 1], p[i, 2], p[i, 3], srf.vertices, srf.faces)
     end
     return BitVector(inside)
 end

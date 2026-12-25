@@ -1348,7 +1348,7 @@ srf = scalp_surface(mri; step = 1)
 # one closed surface (no cavity, no blob): every edge in two triangles in opposite
 # directions, Euler characteristic 2
 edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
-@test allunique(edg) && all(e -> (e[2], e[1]) in Set(edg), edg)
+@test allunique(edg) && Set(reverse.(edg)) == Set(edg)
 @test size(srf.vertices, 1) - length(edg) ÷ 2 + size(srf.faces, 1) == 2
 # outward normals and the volume of the ellipsoid (mm³)
 sv = sum(eachrow(srf.faces)) do t
@@ -1364,5 +1364,35 @@ srf2 = scalp_surface(mri; step = 2, smooth = 0)
 @test_throws ArgumentError scalp_surface(mri; volume = 2)
 @test_throws ArgumentError scalp_surface(mri; step = 0)
 @test_throws ArgumentError scalp_surface(mri; threshold = 1000)
+
+@info "Test: vsearch() vs findmin()"
+let rng = NeuroAnalyzer.Random.Xoshiro(1), y = [-1.0, 0.0, 0.5, 2.25, 3.0, 7.0, 99.0]
+    # sorted, sorted with repeated values, unsorted; ties: the first index
+    for x in (collect(0.0:0.5:20.0), sort(round.(5 .* rand(rng, 40); digits = 1)), 5 .* rand(rng, 40))
+        ref = [findmin(abs.(x .- v)) for v in y]
+        @test vsearch(y, x) == last.(ref)
+        i, d = vsearch(y, x; acc = true)
+        @test i == last.(ref) && d ≈ first.(ref)
+    end
+end
+
+@info "Test: perm_cmp() vs direct calculation"
+let rng = NeuroAnalyzer.Random.Xoshiro(1), a = randn(rng, 4, 5, 6), b = randn(rng, 4, 5, 6) .+ 0.5
+    r = perm_cmp(a, b; perm_n = 50, rng = NeuroAnalyzer.Random.Xoshiro(2))
+    ab, rg = cat(a, b; dims = 3), NeuroAnalyzer.Random.Xoshiro(2)
+    m = map(1:50) do _
+        i = NeuroAnalyzer.StatsBase.sample(rg, 1:12, 12; replace = false)
+        NeuroAnalyzer.mean(ab[:, :, i[7:12]]; dims = 3) .- NeuroAnalyzer.mean(ab[:, :, i[1:6]]; dims = 3)
+    end
+    M = cat(m...; dims = 3)
+    df = NeuroAnalyzer.mean(b; dims = 3) .- NeuroAnalyzer.mean(a; dims = 3)
+    @test r.zmap ≈ ((df .- NeuroAnalyzer.mean(M; dims = 3)) ./ NeuroAnalyzer.std(M; dims = 3))[:, :, 1]
+end
+
+@info "Test: _point_inside(), _vertex_dist()"
+let v = [0.0 0 0; 1 0 0; 0 1 0; 0 0 1], f = [1 3 2; 1 2 4; 1 4 3; 2 3 4]
+    @test NeuroAnalyzer._point_inside(0.1, 0.1, 0.1, v, f) && !NeuroAnalyzer._point_inside(0.5, 0.5, 0.5, v, f)
+    @test NeuroAnalyzer._vertex_dist(2.0, 0.0, 0.0, v) == 1.0
+end
 
 true

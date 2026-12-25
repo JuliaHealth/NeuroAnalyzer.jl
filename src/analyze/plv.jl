@@ -39,10 +39,8 @@ function _plv(
         throw(ArgumentError("Both signals must have the same length."))
 
     # instantaneous phases
-    ht_data1 = htransform(s1)
-    ht_data2 = htransform(s2)
-    s1ph = ht_data1.ph
-    s2ph = ht_data2.ph
+    s1ph = phases(s1)
+    s2ph = phases(s2)
 
     # signal difference
     sd = s1 - s2
@@ -50,11 +48,8 @@ function _plv(
     # phase differences
     phd = s1ph - s2ph
 
-    # complex phase differences
-    cphd = exp.(1im .* phd)
-
     # PLV
-    pv = abs(mean(cphd))
+    pv = abs(mean(Base.cis, phd))
 
     return (; pv, sd, phd, s1ph, s2ph)
 end
@@ -177,13 +172,19 @@ function plv(
     # pre-allocate output
     pv = zeros(ch_n, ch_n, ep_n)
 
+    # phases of each channel are calculated once
+    c, d = _hilbert_cossin(obj.data, ch)
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
-            pv[ch_idx1, ch_idx2, ep_idx] = _plv(
-                @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]),
-            ).pv
+            v = abs(
+                _mean_phasor(
+                    @view(c[:, ch_idx1, ep_idx]), @view(d[:, ch_idx1, ep_idx]),
+                    @view(c[:, ch_idx2, ep_idx]), @view(d[:, ch_idx2, ep_idx]),
+                ),
+            )
+            # a channel with itself: no phase difference
+            pv[ch_idx1, ch_idx2, ep_idx] = ch_idx1 == ch_idx2 && !isnan(v) ? 1.0 : v
         end
     end
 

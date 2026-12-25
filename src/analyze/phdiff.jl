@@ -79,29 +79,27 @@ function _phdiff(
     # pre-allocate output
     phd = zeros(ch_n, ep_len, ep_n)
 
+    # phases of each channel are calculated once
+    ph = avg === :phase ? zeros(ep_len, ch_n, ep_n) : zeros(0, 0, 0)
+    if avg === :phase
+        @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
+            s_ch = @view(s[idx[1], :, idx[2]])
+            ph[:, idx] = h ? phases(s_ch) : NeuroAnalyzer.ftransform(s_ch; pad = pad).ph
+        end
+    end
+    cs = Base.cis.(ph)
+
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         if avg === :phase
-            ref_channels = setdiff(ch, ch_idx)
-            ph_ref = zeros(length(ref_channels), ep_len)
-            for ref_idx in eachindex(ref_channels)
-                h_data =
-                    h ?
-                    NeuroAnalyzer.htransform(@view(s[ref_channels[ref_idx], :, ep_idx])) :
-                    NeuroAnalyzer.ftransform(
-                        @view(s[ref_channels[ref_idx], :, ep_idx]);
-                        pad = pad,
-                    )
-                ph_ref[ref_idx, :] = h_data.ph
-            end
             # circular mean of the reference phases
-            ph_ref = vec(angle.(sum(cis.(ph_ref); dims = 1)))
-            h_data =
-                h ? NeuroAnalyzer.htransform(@view(s[ch_idx, :, ep_idx])) :
-                NeuroAnalyzer.ftransform(@view(s[ch_idx, :, ep_idx]); pad = pad)
+            m = zeros(ComplexF64, ep_len)
+            for r in setdiff(ch, ch_idx)
+                @views m .+= cs[:, r, ep_idx]
+            end
             # wrapped to (-π, π]
-            phd[ch_idx, :, ep_idx] = angle.(cis.(h_data.ph .- ph_ref))
+            @views phd[ch_idx, :, ep_idx] .= angle.(Base.cis.(ph[:, ch_idx, ep_idx] .- angle.(m)))
 
         elseif avg === :signal
             ref_channels = setdiff(ch, ch_idx)

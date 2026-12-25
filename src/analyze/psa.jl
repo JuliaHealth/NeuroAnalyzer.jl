@@ -23,9 +23,7 @@ function _psa(s1::AbstractVector, s2::AbstractVector)::Float64
     s1ph = phases(s1)
     s2ph = phases(s2)
 
-    ps = mean(cos.(s1ph .- s2ph))
-
-    return ps
+    return mean(i -> cos(s1ph[i] - s2ph[i]), eachindex(s1ph))
 end
 
 """
@@ -125,12 +123,14 @@ function psa(
     # pre-allocate output
     ps = zeros(ch_n, ch_n, ep_n)
 
+    # cosines and sines of the phases, once per channel
+    c, s = _hilbert_cossin(obj.data, ch)
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
+        c1, s1 = @view(c[:, ch_idx1, ep_idx]), @view(s[:, ch_idx1, ep_idx])
         for ch_idx2 = 1:ch_idx1
-            ps[ch_idx1, ch_idx2, ep_idx] = _psa(
-                @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]),
+            ps[ch_idx1, ch_idx2, ep_idx] = real(
+                _mean_phasor(c1, s1, @view(c[:, ch_idx2, ep_idx]), @view(s[:, ch_idx2, ep_idx])),
             )
         end
     end

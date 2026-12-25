@@ -74,7 +74,13 @@ function _wcoh_setup(
     # cone of influence of the wavelets
     coi = _cwtcoi(daughters; fs = fs, n = n)[f_idx]
 
-    return (; f, f_idx, daughters, g, den, ss_rng, coi)
+    # kernels in columns and FFT plans, used by all threads
+    g = permutedims(g)
+    flags = FFTW.ESTIMATE | FFTW.UNALIGNED
+    plan = FFTW.plan_fft!(zeros(ComplexF64, npad); flags = flags)
+    iplan = FFTW.plan_ifft!(zeros(ComplexF64, npad); flags = flags)
+
+    return (; f, f_idx, daughters, g, den, ss_rng, coi, plan, iplan)
 end
 
 """
@@ -93,16 +99,35 @@ Smooth a wavelet (cross-)spectrum in time and scale using the filters pre-comput
 """
 function _wcoh_smooth(x::AbstractMatrix{<:Number}, p::NamedTuple)::Matrix{ComplexF64}
     nf, n = size(x)
-    xp = zeros(ComplexF64, nf, size(p.g, 2))
-    xp[:, 1:n] .= x
     # time: Gaussian, wider for lower frequencies (constant number of cycles)
-    y = FFTW.ifft(FFTW.fft(xp, 2) .* p.g, 2)[:, 1:n] ./ p.den
-    # scale: boxcar over the neighbouring frequencies
-    z = similar(y)
-    @inbounds for frq_idx in 1:nf
-        r = p.ss_rng[frq_idx]
-        z[frq_idx, :] = sum(@view(y[r, :]); dims = 1) ./ length(r)
+    y = Matrix{ComplexF64}(undef, n, nf)
+    xp = zeros(ComplexF64, size(p.g, 1))
+    @inbounds for frq_idx = 1:nf
+        fill!(xp, 0)
+        for i = 1:n
+            xp[i] = x[frq_idx, i]
+        end
+        p.plan * xp
+        for i in eachindex(xp)
+            xp[i] *= p.g[i, frq_idx]
+        end
+        p.iplan * xp
+        for i = 1:n
+            y[i, frq_idx] = xp[i] / p.den[frq_idx, i]
+        end
     end
+    # scale: boxcar over the neighbouring frequencies
+    z = zeros(ComplexF64, n, nf)
+    @inbounds for frq_idx = 1:nf
+        r = p.ss_rng[frq_idx]
+        for k in r, i = 1:n
+            z[i, frq_idx] += y[i, k]
+        end
+        for i = 1:n
+            z[i, frq_idx] /= length(r)
+        end
+    end
+    z = permutedims(z)
     return z
 end
 
@@ -149,9 +174,11 @@ function _wcoh_spectra(
 
     if smooth
         s12 = _wcoh_smooth(s12, p)
-        # FFT round-off can give tiny negative powers
-        s11 = max.(real.(_wcoh_smooth(s11, p)), 0)
-        s22 = max.(real.(_wcoh_smooth(s22, p)), 0)
+        # both auto-spectra (real) at once, as the real and imaginary part; FFT round-off can
+        # give tiny negative powers
+        s = _wcoh_smooth(complex.(s11, s22), p)
+        s11 = max.(real.(s), 0)
+        s22 = max.(imag.(s), 0)
     end
 
     return (; s12, s11, s22)

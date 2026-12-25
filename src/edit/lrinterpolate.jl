@@ -105,19 +105,21 @@ function lrinterpolate_channel!(
         t_train = setdiff(1:epoch_len(obj), t_rng)
     end
     y = vcat(vec(obj.data[ch_idx, :, ep_ref]), obj.data[ch_idx, t_train, ep])
-    x = vcat(
-        reshape(obj.data[ch_ref, :, ep_ref], length(ch_ref), :)',
-        obj.data[ch_ref, t_train, ep]',
-    )
+    # predictors in columns, the first one is the intercept
+    x = ones(length(y), length(ch_ref) + 1)
+    n_ref = length(ep_ref) * epoch_len(obj)
+    for (i, c) in enumerate(ch_ref)
+        @views x[1:n_ref, i + 1] .= vec(obj.data[c, :, ep_ref])
+        @views x[(n_ref + 1):end, i + 1] .= obj.data[c, t_train, ep]
+    end
     length(y) > length(ch_ref) + 1 ||
         throw(
             ArgumentError("Not enough training samples for $(length(ch_ref)) predictors."),
         )
-    df = DataFrame(hcat(y, x), :auto)
 
-    # linear regression of ch on the other signal channels
-    fm = Term(:x1) ~ sum(Term.(Symbol.(names(df)[2:end])))
-    linear_regressor = GLM.lm(fm, df)
+    # linear regression of ch on the other signal channels (matrices: a formula would be compiled
+    # for each number of channels)
+    linear_regressor = GLM.lm(x, y)
 
     # accuracy on the training data
     err = y .- GLM.predict(linear_regressor)
@@ -131,9 +133,8 @@ function lrinterpolate_channel!(
     _info(" MAE: $(round(mean(abs, err), digits = 3))")
 
     # predict ch in epoch ep (within the segment) from the other channels
-    df_ep =
-        DataFrame(hcat(obj.data[ch_idx, t_rng, ep], obj.data[ch_ref, t_rng, ep]'), :auto)
-    obj.data[ch_idx, t_rng, ep] = GLM.predict(linear_regressor, df_ep)
+    x_ep = hcat(ones(length(t_rng)), obj.data[ch_ref, t_rng, ep]')
+    obj.data[ch_idx, t_rng, ep] = GLM.predict(linear_regressor, x_ep)
 
     reset_bads && (obj.header.recording[:bad_channel][ch_idx] = false)
 

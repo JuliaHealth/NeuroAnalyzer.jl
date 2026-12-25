@@ -242,9 +242,15 @@ function _itpc_phases!(
     w::AbstractVector,
 )::Nothing
     ep_n = size(ph, 2)
-    for idx in axes(ph, 1)
-        # the mean phasor is computed once per time point
-        mphasor = mean(Base.cis.(@view(ph[idx, :])) .* w)
+    # weighted sums of the unit phasors over epochs
+    m = zeros(ComplexF64, size(ph, 1))
+    @inbounds for ep_idx = 1:ep_n
+        for idx in axes(ph, 1)
+            m[idx] += Base.cis(ph[idx, ep_idx]) * w[ep_idx]
+        end
+    end
+    @inbounds for idx in axes(ph, 1)
+        mphasor = m[idx] / ep_n
         itpcv[idx] = abs(mphasor)
         itpca[idx] = DSP.angle(mphasor)
         itpcz[idx] = ep_n * itpcv[idx]^2
@@ -320,8 +326,9 @@ function _itpc_frq(
 
     # phases of the convolved epochs (time points × epochs)
     ph = zeros(ep_len, ep_n)
+    cfg = _fconv_config(kernel, ep_len)
     @inbounds for ep_idx = 1:ep_n
-        ph[:, ep_idx] = DSP.angle.(_fconv(@view(obj.data[ch, :, ep_idx]); kernel = kernel))
+        ph[:, ep_idx] .= DSP.angle.(_fconv(@view(obj.data[ch, :, ep_idx]), cfg))
     end
 
     itpcv = zeros(ep_len)

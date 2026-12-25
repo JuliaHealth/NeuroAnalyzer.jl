@@ -43,34 +43,35 @@ function import_locs(file_name::String)::DataFrame
     ext = lowercase(splitext(file_name)[2])
 
     # dispatch table - each sub-function handles its own validation.
+    # invokelatest(): only the importer of this format is compiled, not all of them
     locs = if ext == ".ced"
-        import_locs_ced(file_name)
+        Base.invokelatest(import_locs_ced, file_name)
     elseif ext == ".elc"
-        import_locs_elc(file_name)
+        Base.invokelatest(import_locs_elc, file_name)
     elseif ext == ".locs"
-        import_locs_locs(file_name)
+        Base.invokelatest(import_locs_locs, file_name)
     elseif ext == ".tsv"
-        import_locs_tsv(file_name)
+        Base.invokelatest(import_locs_tsv, file_name)
     elseif ext == ".sfp"
-        import_locs_sfp(file_name)
+        Base.invokelatest(import_locs_sfp, file_name)
     elseif ext == ".elp"
-        import_locs_elp(file_name)
+        Base.invokelatest(import_locs_elp, file_name)
     elseif ext == ".csd"
-        import_locs_csd(file_name)
+        Base.invokelatest(import_locs_csd, file_name)
     elseif ext == ".geo"
-        import_locs_geo(file_name)
+        Base.invokelatest(import_locs_geo, file_name)
     elseif ext == ".mat"
-        import_locs_mat(file_name)
+        Base.invokelatest(import_locs_mat, file_name)
     elseif ext == ".txt"
-        import_locs_txt(file_name)
+        Base.invokelatest(import_locs_txt, file_name)
     elseif ext == ".dat"
-        import_locs_dat(file_name)
+        Base.invokelatest(import_locs_dat, file_name)
     elseif ext == ".asc"
-        import_locs_asc(file_name)
+        Base.invokelatest(import_locs_asc, file_name)
     elseif ext == ".csv"
-        import_locs_csv(file_name)
+        Base.invokelatest(import_locs_csv, file_name)
     elseif ext == ".xml"
-        import_locs_egi(file_name)
+        Base.invokelatest(import_locs_egi, file_name)
     else
         throw(
             ArgumentError(

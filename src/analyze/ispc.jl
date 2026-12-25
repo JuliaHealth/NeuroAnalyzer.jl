@@ -111,18 +111,18 @@ function ispc(
     ispca = zeros(ch_n, ch_n, ep_n)
 
     # phases are calculated once for all pairs of channels
-    ph = DSP.angle.(_hilbert_channels(obj.data, ch))
+    c, d = _hilbert_cossin(obj.data, ch)
 
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:(ch_idx1 - 1)
-            ispc_data = _ispc_phases(
-                @view(ph[:, ch_idx1, ep_idx]),
-                @view(ph[:, ch_idx2, ep_idx]),
+            v = _mean_phasor(
+                @view(c[:, ch_idx1, ep_idx]), @view(d[:, ch_idx1, ep_idx]),
+                @view(c[:, ch_idx2, ep_idx]), @view(d[:, ch_idx2, ep_idx]),
             )
-            ispcv[ch_idx1, ch_idx2, ep_idx] = ispc_data.ispcv
-            ispca[ch_idx1, ch_idx2, ep_idx] = ispc_data.ispca
+            ispcv[ch_idx1, ch_idx2, ep_idx] = abs(v)
+            ispca[ch_idx1, ch_idx2, ep_idx] = DSP.angle(v)
         end
     end
 

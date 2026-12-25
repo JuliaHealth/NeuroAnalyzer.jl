@@ -63,14 +63,14 @@ function _xcor(
         # ---- positive lags: s1 leads s2 by idx samples ---------------
         for idx = 0:l
             # shift s1 forward by idx: align s1[1+idx:end] with s2[1:end-idx]
-            xc[idx + 1] = @views sum(s1_tmp[(1 + idx):end] .* s2_tmp[1:(end - idx)])
+            xc[idx + 1] = @views _dot(s1_tmp[(1 + idx):end], s2_tmp[1:(end - idx)])
             # normalize: biased divides by n; unbiased by (n − lag) to
             # correct for the reduced number of overlapping samples
             xc[idx + 1] /= biased ? length(s1) : (length(s1) - idx)
         end
         # ---- negative lags: s2 leads s1 by idx samples ---------------
         for idx = 0:l
-            xc_neg[idx + 1] = @views sum(s1_tmp[1:(end - idx)] .* s2_tmp[(1 + idx):end])
+            xc_neg[idx + 1] = @views _dot(s1_tmp[1:(end - idx)], s2_tmp[(1 + idx):end])
             xc_neg[idx + 1] /= biased ? length(s1) : (length(s1) - idx)
         end
     elseif method === :cov
@@ -94,7 +94,7 @@ function _xcor(
         # normalize by the zero-lag auto-covariances (same estimator): a signal is
         # perfectly correlated with itself at lag 0
         n = length(s1)
-        xc = xc ./ sqrt((dot(s1_tmp, s1_tmp) / n) * (dot(s2_tmp, s2_tmp) / n))
+        xc = xc ./ sqrt((_dot(s1_tmp, s1_tmp) / n) * (_dot(s2_tmp, s2_tmp) / n))
     end
 
     return reshape(xc, 1, :, 1)

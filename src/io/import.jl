@@ -415,28 +415,29 @@ function import_recording(
         format
     end
 
+    # invokelatest(): only the importer of this format is compiled, not all of them
     fmt === :edf &&
-        return import_edf(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_edf, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :bdf &&
-        return import_bdf(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_bdf, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :gdf &&
-        return import_gdf(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_gdf, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :bv &&
-        return import_bv(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_bv, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt in (:csv, :csv_gz) &&
-        return import_csv(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_csv, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :set &&
-        return import_set(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_set, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     # .npy stores raw signal data only - sampling rate must be supplied
     if fmt === :npy
         isnothing(sampling_rate) &&
             throw(ArgumentError("sampling_rate must be specified for NPY files."))
-        return import_npy(file_name; sampling_rate = sampling_rate, line_frequency = line_frequency)
+        return Base.invokelatest(import_npy, file_name; sampling_rate = sampling_rate, line_frequency = line_frequency)
     end
-    fmt === :xdf && return import_xdf(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
-    fmt === :nwb && return import_nwb(file_name; detect_type = detect_type, series = series, line_frequency = line_frequency)
-    fmt === :ncs && return import_ncs(file_name; line_frequency = line_frequency)
-    fmt === :fiff && return import_fiff(file_name; clean_labels = clean_labels)
+    fmt === :xdf && return Base.invokelatest(import_xdf, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+    fmt === :nwb && return Base.invokelatest(import_nwb, file_name; detect_type = detect_type, series = series, line_frequency = line_frequency)
+    fmt === :ncs && return Base.invokelatest(import_ncs, file_name; line_frequency = line_frequency)
+    fmt === :fiff && return Base.invokelatest(import_fiff, file_name; clean_labels = clean_labels)
     # FieldTrip requires explicit type hint - auto-detection is not possible
     if fmt === :ft
         isnothing(type) && throw(
@@ -444,14 +445,14 @@ function import_recording(
                 "type must be specified for FieldTrip files (:eeg, :ecog, :ieeg, :seeg, :meg, :nirs or :events).",
             ),
         )
-        return import_ft(file_name; type = type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_ft, file_name; type = type, clean_labels = clean_labels, line_frequency = line_frequency)
     end
-    fmt === :snirf && return import_snirf(file_name; n)
-    fmt === :nirs && return import_nirs(file_name)
-    fmt === :nirx && return import_nirx(file_name)
-    fmt === :duomag && return import_duomag(file_name)
+    fmt === :snirf && return Base.invokelatest(import_snirf, file_name; n)
+    fmt === :nirs && return Base.invokelatest(import_nirs, file_name)
+    fmt === :nirx && return Base.invokelatest(import_nirx, file_name)
+    fmt === :duomag && return Base.invokelatest(import_duomag, file_name)
     fmt === :dtee &&
-        return import_dtee(
+        return Base.invokelatest(import_dtee,
             file_name;
             detect_type = detect_type,
             clean_labels = clean_labels,
@@ -459,29 +460,29 @@ function import_recording(
         )
 
     fmt === :besa &&
-        return import_besa(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_besa, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :egi &&
-        return import_egi(file_name; clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_egi, file_name; clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :cnt &&
-        return import_cnt(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_cnt, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :ant &&
-        return import_ant(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_ant, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :nk &&
-        return import_nk(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_nk, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :curry &&
-        return import_curry(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_curry, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
 
     fmt === :alice4 &&
-        return import_alice4(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_alice4, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :ctf &&
-        return import_ctf(file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_ctf, file_name; detect_type = detect_type, clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :kit &&
-        return import_kit(file_name; clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_kit, file_name; clean_labels = clean_labels, line_frequency = line_frequency)
     fmt === :bti &&
-        return import_bti(file_name; detect_type = detect_type, clean_labels = clean_labels)
-    fmt === :fil && return import_fil(file_name; clean_labels = clean_labels)
+        return Base.invokelatest(import_bti, file_name; detect_type = detect_type, clean_labels = clean_labels)
+    fmt === :fil && return Base.invokelatest(import_fil, file_name; clean_labels = clean_labels)
     fmt === :artemis123 &&
-        return import_artemis123(file_name; clean_labels = clean_labels, line_frequency = line_frequency)
+        return Base.invokelatest(import_artemis123, file_name; clean_labels = clean_labels, line_frequency = line_frequency)
 
     # unreachable: every member of _FORMATS is handled above
     return throw(ErrorException("Internal error: unhandled format :$fmt."))

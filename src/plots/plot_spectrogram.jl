@@ -689,25 +689,27 @@ function plot_spectrogram(
         else
             flim[1] + 0.02 * (flim[2] - flim[1])
         end
-        for idx in eachindex(obj.markers[!, :start])
-            isempty(mrk_ep) || mrk_ep[idx] == ep || continue
-            mpos = obj.markers[idx, :start] - t0
-            if _in(mpos, (t[1], t[end]))
-                GLMakie.vlines!(
-                    fig[1, 1], mpos;
-                    linestyle = :dash,
-                    linewidth = 1,
-                    color     = :black,
-                )
-                GLMakie.textlabel!(
-                    fig[1, 1],
-                    (mpos, ypos);
-                    text = "$(obj.markers[idx, :type]) / $(obj.markers[idx, :value])",
-                    text_align = (:left, :center),
-                    fontsize = 8,
-                    text_rotation = pi / 2,
-                )
-            end
+        mpos = obj.markers[!, :start] .- t0
+        idx = findall(
+            i -> (isempty(mrk_ep) || mrk_ep[i] == ep) && _in(mpos[i], (t[1], t[end])),
+            eachindex(mpos),
+        )
+        # one plot of all labels: a plot for each label is very slow for many markers
+        if !isempty(idx)
+            GLMakie.vlines!(
+                fig[1, 1], mpos[idx];
+                linestyle = :dash,
+                linewidth = 1,
+                color     = :black,
+            )
+            GLMakie.textlabel!(
+                fig[1, 1],
+                [Point2(x, ypos) for x in mpos[idx]];
+                text = string.(obj.markers[idx, :type], " / ", obj.markers[idx, :value]),
+                text_align = (:left, :center),
+                fontsize = 8,
+                text_rotation = pi / 2,
+            )
         end
     end
 

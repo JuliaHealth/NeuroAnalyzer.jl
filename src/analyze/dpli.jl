@@ -47,10 +47,8 @@ function _dpli(
         throw(ArgumentError("Both signals must have the same length."))
 
     # extract instantaneous phase via Hilbert transform
-    h1 = htransform(s1)
-    h2 = htransform(s2)
-    s1ph = h1.ph
-    s2ph = h2.ph
+    s1ph = phases(s1)
+    s2ph = phases(s2)
 
     # signal difference and instantaneous phase difference.
     sd = s1 - s2
@@ -71,6 +69,19 @@ function _dpli(
     pv = (r1 + 0.5 * r3) / length(s1)
 
     return (; pv, sd, phd, s1ph, s2ph)
+end
+
+# dPLI of two signals given by their phases (in (-π, π]), see _dpli()
+function _dpli_phases(ph1::AbstractVector{Float64}, ph2::AbstractVector{Float64})::Float64
+    p = Float64(π)
+    # phase differences wrapped to (0, π) and equal to 0
+    n_pos, n_0 = 0, 0
+    @inbounds @simd for i in eachindex(ph1, ph2)
+        d = ph1[i] - ph2[i]
+        n_pos += ((0 < d) & (d <= p)) | (d < -p)
+        n_0 += d == 0
+    end
+    return (n_pos + 0.5 * n_0) / length(ph1)
 end
 
 """
@@ -217,14 +228,13 @@ function dpli(
     # pre-allocate output
     pv = zeros(ch_n, ch_n, ep_n)
 
+    # phases of each channel are calculated once
+    ph = DSP.angle.(_hilbert_channels(obj.data, ch))
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:(ch_idx1 - 1)
-            v = _dpli(
-                @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]),
-            ).pv
+            v = _dpli_phases(@view(ph[:, ch_idx1, ep_idx]), @view(ph[:, ch_idx2, ep_idx]))
             # dPLI is directed: dPLI(j, i) = 1 - dPLI(i, j)
             pv[ch_idx1, ch_idx2, ep_idx] = v
             pv[ch_idx2, ch_idx1, ep_idx] = 1 - v

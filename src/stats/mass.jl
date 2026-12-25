@@ -336,14 +336,8 @@ function _mt_fmix(G::Vector{<:AbstractArray{Float64, 3}}, effect::Symbol, signed
     f = fill(NaN, np)
     df1 = fill(NaN, np)
     df2 = fill(NaN, np)
-    @inbounds for j = 1:np
-        H = map(G) do Y
-            ok = [!any(isnan, @view Y[s, :, j]) for s in axes(Y, 1)]
-            Y[ok, :, j:j]
-        end
-        v, d1, d2 = _mt_fmix_core(H, effect, signed)
-        isnan(v[1]) && continue
-        f[j], df1[j], df2[j] = v[1], d1, d2
+    Threads.@threads for j = 1:np
+        f[j], df1[j], df2[j] = _mt_fmix_na(G, j, effect, signed)
     end
     return f, df1, df2
 end
@@ -406,6 +400,69 @@ end
 _mt_mat(x::AbstractArray{<:Real})::Matrix{Float64} =
     reshape(collect(Float64, x), size(x, 1), :)
 
+# statistics and degrees of freedom at one point with missing values (NaN) or unequal variances
+# (separate functions: called from threads)
+function _mt_t1_na(x::AbstractVector{Float64}, mu::Real)::Tuple{Float64, Float64}
+    v = Base.filter(!isnan, x)
+    k = length(v)
+    k < 2 && return NaN, NaN
+    s = std(v)
+    s > 0 || return NaN, NaN
+    return (mean(v) - mu) / (s / sqrt(k)), k - 1
+end
+
+function _mt_t2_na(
+    x::AbstractVector{Float64},
+    y::AbstractVector{Float64},
+    equal_var::Bool,
+)::Tuple{Float64, Float64}
+    a, b = Base.filter(!isnan, x), Base.filter(!isnan, y)
+    n1, n2 = length(a), length(b)
+    (n1 < 2 || n2 < 2) && return NaN, NaN
+    v1, v2 = var(a), var(b)
+    if equal_var
+        sp = ((n1 - 1) * v1 + (n2 - 1) * v2) / (n1 + n2 - 2)
+        se = sqrt(sp * (1 / n1 + 1 / n2))
+        d = n1 + n2 - 2.0
+    else
+        se = sqrt(v1 / n1 + v2 / n2)
+        # Welch–Satterthwaite
+        d =
+            (v1 / n1 + v2 / n2)^2 /
+            ((v1 / n1)^2 / (n1 - 1) + (v2 / n2)^2 / (n2 - 1))
+    end
+    se > 0 || return NaN, NaN
+    return (mean(a) - mean(b)) / se, d
+end
+
+function _mt_f1_na(xs::AbstractVector)::Tuple{Float64, Float64, Float64}
+    vs = [Base.filter(!isnan, x) for x in xs]
+    vs = [v for v in vs if !isempty(v)]
+    k = length(vs)
+    n = sum(length, vs; init = 0)
+    (k < 2 || n <= k) && return NaN, NaN, NaN
+    gm = sum(sum, vs) / n
+    ssb = sum(length(v) * (mean(v) - gm)^2 for v in vs)
+    ssw = sum(sum((v .- mean(v)) .^ 2) for v in vs)
+    ssw > 0 || return NaN, NaN, NaN
+    return (ssb / (k - 1)) / (ssw / (n - k)), k - 1, n - k
+end
+
+function _mt_fmix_na(
+    G::Vector{<:AbstractArray{Float64, 3}},
+    j::Int64,
+    effect::Symbol,
+    signed::Bool,
+)::Tuple{Float64, Float64, Float64}
+    H = map(G) do Y
+        # subjects without missing values
+        ok = [!any(isnan, @view Y[s, :, j]) for s in axes(Y, 1)]
+        return Y[ok, :, j:j]
+    end
+    v, d1, d2 = _mt_fmix_core(H, effect, signed)
+    return isnan(v[1]) ? (NaN, NaN, NaN) : (v[1], d1, d2)
+end
+
 # one-sample t statistic and degrees of freedom of every column
 function _mt_t1(M::AbstractMatrix{Float64}, mu::Real)
     n, np = size(M)
@@ -419,14 +476,9 @@ function _mt_t1(M::AbstractMatrix{Float64}, mu::Real)
         df .= n - 1
         return t, df
     end
-    @inbounds for j = 1:np
-        v = Base.filter(!isnan, @view M[:, j])
-        k = length(v)
-        k < 2 && continue
-        s = std(v)
-        s > 0 || continue
-        t[j] = (mean(v) - mu) / (s / sqrt(k))
-        df[j] = k - 1
+    # missing values
+    Threads.@threads for j = 1:np
+        t[j], df[j] = _mt_t1_na(@view(M[:, j]), mu)
     end
     return t, df
 end
@@ -440,23 +492,6 @@ function _mt_t2(
     np = size(A, 2)
     t = fill(NaN, np)
     df = fill(NaN, np)
-    function one(a, b)
-        n1, n2 = length(a), length(b)
-        (n1 < 2 || n2 < 2) && return NaN, NaN
-        m1, m2 = mean(a), mean(b)
-        v1, v2 = var(a), var(b)
-        if equal_var
-            sp = ((n1 - 1) * v1 + (n2 - 1) * v2) / (n1 + n2 - 2)
-            se = sqrt(sp * (1 / n1 + 1 / n2))
-            d = n1 + n2 - 2.0
-        else
-            se = sqrt(v1 / n1 + v2 / n2)
-            d = (v1 / n1 + v2 / n2)^2 /
-                ((v1 / n1)^2 / (n1 - 1) + (v2 / n2)^2 / (n2 - 1))
-        end
-        se > 0 || return NaN, NaN
-        return (m1 - m2) / se, d
-    end
     if !any(isnan, A) && !any(isnan, B) && equal_var
         n1, n2 = size(A, 1), size(B, 1)
         (n1 < 2 || n2 < 2) && return t, df
@@ -469,9 +504,9 @@ function _mt_t2(
         df .= n1 + n2 - 2
         return t, df
     end
-    @inbounds for j = 1:np
-        t[j], df[j] =
-            one(Base.filter(!isnan, @view A[:, j]), Base.filter(!isnan, @view B[:, j]))
+    # missing values or unequal variances
+    Threads.@threads for j = 1:np
+        t[j], df[j] = _mt_t2_na(@view(A[:, j]), @view(B[:, j]), equal_var)
     end
     return t, df
 end
@@ -496,19 +531,9 @@ function _mt_f1(G::Vector{Matrix{Float64}})
         df2 .= N - k
         return f, df1, df2
     end
-    @inbounds for j = 1:np
-        vs = [Base.filter(!isnan, @view M[:, j]) for M in G]
-        vs = [v for v in vs if !isempty(v)]
-        kk = length(vs)
-        N = sum(length, vs; init = 0)
-        (kk < 2 || N <= kk) && continue
-        gm = sum(sum, vs) / N
-        ssb = sum(length(v) * (mean(v) - gm)^2 for v in vs)
-        ssw = sum(sum((v .- mean(v)) .^ 2) for v in vs)
-        ssw > 0 || continue
-        f[j] = (ssb / (kk - 1)) / (ssw / (N - kk))
-        df1[j] = kk - 1
-        df2[j] = N - kk
+    # missing values
+    Threads.@threads for j = 1:np
+        f[j], df1[j], df2[j] = _mt_f1_na([@view(M[:, j]) for M in G])
     end
     return f, df1, df2
 end
@@ -520,33 +545,62 @@ function _mt_frm(X::AbstractArray{Float64, 3})
     f = fill(NaN, np)
     df1 = fill(NaN, np)
     df2 = fill(NaN, np)
-    function one(Y::AbstractMatrix)
-        nn = size(Y, 1)
+    # subjects without missing values (`ok`), at one point
+    function one(Y::AbstractMatrix, ok::AbstractVector{Bool}, cs::Vector{Float64})
+        nn = count(ok)
         nn < 2 && return NaN, NaN, NaN
-        gm = mean(Y)
-        ssc = nn * sum((vec(mean(Y; dims = 1)) .- gm) .^ 2)
-        sss = k * sum((vec(mean(Y; dims = 2)) .- gm) .^ 2)
-        sst = sum((Y .- gm) .^ 2)
+        gm = 0.0
+        @inbounds for c = 1:k, s = 1:n
+            ok[s] && (gm += Y[s, c])
+        end
+        gm /= nn * k
+        sss = sst = 0.0
+        fill!(cs, 0.0)
+        @inbounds for s = 1:n
+            ok[s] || continue
+            r = 0.0
+            for c = 1:k
+                v = Y[s, c] - gm
+                r += v
+                cs[c] += v
+                sst += v^2
+            end
+            sss += r^2 / k
+        end
+        ssc = sum(abs2, cs) / nn
         sse = sst - ssc - sss
         d1, d2 = k - 1.0, (k - 1.0) * (nn - 1)
         sse > 0 || return NaN, d1, d2
         return (ssc / d1) / (sse / d2), d1, d2
     end
-    @inbounds for j = 1:np
-        Y = @view X[:, :, j]
-        if any(isnan, Y)
-            ok = [!any(isnan, @view Y[s, :]) for s = 1:n]
-            f[j], df1[j], df2[j] = one(Y[ok, :])
-        else
-            f[j], df1[j], df2[j] = one(Y)
+    Threads.@threads for r in _sample_blocks(np, 1; min_len = 256)
+        ok = trues(n)
+        cs = zeros(k)
+        @inbounds for j in r
+            Y = @view X[:, :, j]
+            for s = 1:n
+                ok[s] = !any(isnan, @view Y[s, :])
+            end
+            f[j], df1[j], df2[j] = one(Y, ok, cs)
         end
     end
     return f, df1, df2
 end
 
+# map() of vectors of numbers, in parallel for many points
+function _mt_map(fn, xs::AbstractVector...)::Vector{Float64}
+    out = zeros(length(xs[1]))
+    Threads.@threads for r in _sample_blocks(length(out), 1; min_len = 1024)
+        for i in r
+            out[i] = fn(map(x -> x[i], xs)...)
+        end
+    end
+    return out
+end
+
 # p-values of t statistics
 function _mt_tp(t::AbstractVector, df::AbstractVector, tail::Symbol)::Vector{Float64}
-    return map(t, df) do x, d
+    return _mt_map(t, df) do x, d
         (isnan(x) || isnan(d)) && return NaN
         dist = Distributions.TDist(d)
         return tail === :both ? 2 * ccdf(dist, abs(x)) :
@@ -560,7 +614,7 @@ function _mt_fp(
     df1::AbstractVector,
     df2::AbstractVector,
 )::Vector{Float64}
-    return map(f, df1, df2) do x, d1, d2
+    return _mt_map(f, df1, df2) do x, d1, d2
         (isnan(x) || isnan(d1) || isnan(d2)) && return NaN
         return ccdf(Distributions.FDist(d1, d2), x)
     end

@@ -56,7 +56,10 @@ function _fooof_gauss(f::AbstractVector{<:Real}, p::AbstractVector{<:Real})::Vec
     # p = [cf1, h1, sd1, cf2, h2, sd2, ...]
     y = zeros(length(f))
     @inbounds for idx = 1:3:length(p)
-        y .+= p[idx + 1] .* exp.(-(f .- p[idx]) .^ 2 ./ (2 * p[idx + 2]^2))
+        c, h, w2 = p[idx], p[idx + 1], 2 * p[idx + 2]^2
+        for i in eachindex(f)
+            y[i] += h * exp(-(f[i] - c)^2 / w2)
+        end
     end
     return y
 end
@@ -68,11 +71,13 @@ function _fooof_gauss_jac(
     J = zeros(length(f), length(p))
     @inbounds for idx = 1:3:length(p)
         c, h, w = p[idx], p[idx + 1], p[idx + 2]
-        dx = f .- c
-        e = exp.(-dx .^ 2 ./ (2 * w^2))
-        J[:, idx] .= h .* e .* dx ./ w^2
-        J[:, idx + 1] .= e
-        J[:, idx + 2] .= h .* e .* dx .^ 2 ./ w^3
+        for i in eachindex(f)
+            dx = f[i] - c
+            e = exp(-dx^2 / (2 * w^2))
+            J[i, idx] = h * e * dx / w^2
+            J[i, idx + 1] = e
+            J[i, idx + 2] = h * e * dx^2 / w^3
+        end
     end
     return J
 end

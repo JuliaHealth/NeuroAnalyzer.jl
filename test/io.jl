@@ -204,7 +204,7 @@ srf = import_stl(f_bstl; unit = :cm, frame = :head)
 @test sortslices(srf.vertices; dims = 1) ≈ sortslices(srf_ref.vertices; dims = 1) atol = 1e-4
 # every edge is shared by two triangles, in opposite directions (closed, consistent winding)
 edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
-@test allunique(edg) && all(e -> (e[2], e[1]) in Set(edg), edg)
+@test allunique(edg) && Set(reverse.(edg)) == Set(edg)
 # signed volume > 0: normals point outwards
 sv = sum(eachrow(srf.faces)) do t
     a, b, c = (srf.vertices[k, :] for k in t)
@@ -236,7 +236,7 @@ srf = import_stl(f_stl; unit = :m)
 @test size(srf.vertices) == (4, 3) && size(srf.faces) == (4, 3)
 @test srf.header[:file_type] == "STL (ASCII)" && maximum(srf.vertices) == 1000.0
 edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
-@test allunique(edg) && all(e -> (e[2], e[1]) in Set(edg), edg)
+@test allunique(edg) && Set(reverse.(edg)) == Set(edg)
 @test_throws ArgumentError import_stl(joinpath(tmp, "no_such_file.stl"))
 @test_throws ArgumentError import_stl(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 @test_throws ArgumentError import_stl(f_stl; unit = :km)
@@ -252,7 +252,7 @@ srf = import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
 @test srf.header[:volume_dim] == [256, 256, 256] && srf.header[:voxel_size] == ones(3)
 @test round.(vec(maximum(srf.vertices; dims = 1)); digits = 1) == [85.9, 90.2, 104.9]
 edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
-@test allunique(edg) && all(e -> (e[2], e[1]) in Set(edg), edg)
+@test allunique(edg) && Set(reverse.(edg)) == Set(edg)
 sv = sum(eachrow(srf.faces)) do t
     a, b, c = (srf.vertices[k, :] for k in t)
     return NeuroAnalyzer.LinearAlgebra.dot(a, NeuroAnalyzer.LinearAlgebra.cross(b, c)) / 6
@@ -335,7 +335,7 @@ infl = import_inflated(joinpath(tmp, "test.inflated"))
 # every edge shared by two triangles in opposite directions, positive signed volume
 function _closed_outward(s)
     e = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(s.faces) for i = 1:3]
-    return allunique(e) && all(x -> (x[2], x[1]) in Set(e), e) &&
+    return allunique(e) && Set(reverse.(e)) == Set(e) &&
            NeuroAnalyzer._mesh_signed_volume(s.vertices, s.faces) > 0
 end
 
@@ -3678,6 +3678,22 @@ export_edf(mep_o; file_name = joinpath(tmp, "mep.edf"))
 @test_throws ArgumentError export_fiff(mep_o; file_name = joinpath(tmp, "mep_raw.fif"))
 @test_throws ArgumentError export_bv(meg; file_name = joinpath(tmp, "meg.vhdr"))
 @test_throws ArgumentError export_edf(meg; file_name = joinpath(tmp, "meg.edf"))
+# missing values are saved as 0, the last incomplete record is padded (with 0 if in the range of the channel)
+let e_nan = keep_channel(import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf")); ch = ["Fp1", "Fp2"]),
+    f_nan = tempname() * ".edf"
+
+    e_nan = NeuroAnalyzer.trim(e_nan; seg = (0, 10.5), keep = true)
+    n = signal_len(e_nan)
+    e_nan.data[1, 5:7, 1] .= NaN
+    export_edf(e_nan; file_name = f_nan)
+    e_back = import_edf(f_nan)
+    s = copy(e_nan.data[:, :, 1])
+    s[isnan.(s)] .= 0
+    # resolution of 16 bits
+    @test maximum(abs, e_back.data[1:2, 1:n, 1] .- s) <= 1.01 * maximum(maximum(s; dims = 2) .- minimum(s; dims = 2)) / 65535
+    @test all(<(0.1), abs.(e_back.data[1, (n + 1):end, 1]))
+    rm(f_nan)
+end
 @test_throws ArgumentError export_snirf(e_p; file_name = joinpath(tmp, "e.snirf"))
 
 @info "Test: export_recording()"

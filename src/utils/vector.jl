@@ -90,8 +90,20 @@ function vsearch(
 
     idx = Vector{Int64}(undef, length(y))
     d = Vector{Float64}(undef, length(y))
+    # many values: binary search in a sorted vector
+    srt = length(y) > 8 && issorted(x) && !any(isnan, x) && !any(isnan, y)
     @inbounds for (i, yi) in enumerate(y)
-        d[i], idx[i] = findmin(v -> abs(v - yi), x)
+        if srt
+            j = clamp(searchsortedfirst(x, yi), 1, length(x))
+            j > 1 && abs(x[j - 1] - yi) <= abs(x[j] - yi) && (j -= 1)
+            # the first of equally distant values, as findmin()
+            while j > 1 && abs(x[j - 1] - yi) == abs(x[j] - yi)
+                j -= 1
+            end
+            d[i], idx[i] = abs(x[j] - yi), j
+        else
+            d[i], idx[i] = findmin(v -> abs(v - yi), x)
+        end
     end
 
     return acc ? (idx, d) : idx

@@ -143,6 +143,11 @@ function bpsplit(
             w = w,
             window = window,
         )
+        dir === :twopass && flt isa Vector{Float64} && el < length(flt) && throw(
+            ArgumentError(
+                "$(bn[band_idx]): epoch length ($el samples) must be at least as long as the filter ($(length(flt)) taps) for two-pass filtering.",
+            ),
+        )
         if flt isa Vector{Float64} && el <= 3 * (length(flt) - 1)
             _warn(
                 "$(bn[band_idx]): epoch length ($el samples) is short relative to the filter ($(length(flt)) taps): " *

@@ -29,6 +29,18 @@ function _psi(
     # validate
     length(s1) == length(s2) ||
         throw(ArgumentError("Both signals must have the same length."))
+    pv = _psi_channels([s1 s2]; fs = fs, flim = flim)
+
+    return (pv[1, 2], pv[2, 1])
+end
+
+# PSI of all pairs of channels: `x`, shape (samples, channels); matrix, [i, j]: i → j
+function _psi_channels(
+    x::AbstractMatrix;
+    fs::Int64,
+    flim::Tuple{Real, Real} = (1, fs / 2 - 1),
+)::Matrix{Float64}
+    # validate
     _check_tuple(flim, (1, fs / 2 - 1), "flim")
 
     if flim[1] != round(Int64, flim[1])
@@ -40,20 +52,37 @@ function _psi(
         flim = (flim[1], round(Int64, flim[end]))
     end
 
-    seglen = min(fs, length(s1))    # segment length (1 second) or signal length
-    method = "none"                 # the standard deviation (bootstrap) is not estimated
-    detrend = true                  # performs a 0th-order detrend across raw segments
+    # segment length: 1 second or signal length
+    seglen = min(fs, size(x, 1))
 
     # frequency bins (DC excluded): bin k is k * fs / seglen Hz, i.e. k Hz for 1-second segments
     b1 = max(1, round(Int64, flim[1] * seglen / fs))
     b2 = min(seglen ÷ 2 - 1, round(Int64, flim[end] * seglen / fs))
     b2 > b1 || throw(ArgumentError("Signal is too short for the frequency range $flim Hz."))
 
-    pv, _ = PhaseSlopeIndex.data2psi(
-        [s1 s2], seglen; method = method, detrend = detrend,
-        freqlist = b1:b2,
-    )
-    pv = (pv[1, 2], pv[2, 1])
+    # spectra of the demeaned segments (overlapping by half), shape (channels, segments, bins)
+    n, ch_n = size(x)
+    shift = max(1, seglen ÷ 2)
+    seg_n = (n - seglen) ÷ shift + 1
+    w = PhaseSlopeIndex.hanning_fun(seglen)
+    s = zeros(seglen, seg_n, ch_n)
+    @inbounds for c = 1:ch_n, k = 1:seg_n
+        v = @view(x[((k - 1) * shift + 1):((k - 1) * shift + seglen), c])
+        s[:, k, c] .= (v .- mean(v)) .* w
+    end
+    sp = permutedims(@view(FFTW.rfft(s, 1)[(b1 + 1):(b2 + 1), :, :]), (3, 2, 1))
+
+    # PSI: imaginary part of the sum of conj(coherency) × coherency of the next frequency bin
+    pv = zeros(ch_n, ch_n)
+    coh = [zeros(ComplexF64, ch_n, ch_n) for _ = 1:2]
+    @inbounds for f in axes(sp, 3)
+        # coherency: cross-spectra of the segments with unit mean power
+        a = sp[:, :, f]
+        a ./= sqrt.(sum(abs2, a; dims = 2))
+        c = coh[mod1(f, 2)]
+        LinearAlgebra.mul!(c, a, a')
+        f > 1 && (pv .+= imag.(conj.(coh[mod1(f - 1, 2)]) .* c))
+    end
 
     return pv
 end
@@ -159,18 +188,14 @@ function psi(
     # pre-allocate output
     pv = Array{Tuple{Float64, Float64}}(undef, ch_n, ch_n, ep_n)
 
-    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
-        ch_idx1, ep_idx = idx[1], idx[2]
-        for ch_idx2 = 1:ch_idx1
-            v = _psi(
-                @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]),
-                fs = sr(obj), flim = flim,
-            )
-            pv[ch_idx1, ch_idx2, ep_idx] = v
-            # (j → i, i → j) for the mirrored entry
-            pv[ch_idx2, ch_idx1, ep_idx] = (v[2], v[1])
-        end
+    @inbounds Threads.@threads for ep_idx = 1:ep_n
+        v = _psi_channels(
+            permutedims(@view(obj.data[ch, :, ep_idx]));
+            fs = sr(obj),
+            flim = flim,
+        )
+        # [i, j]: (i → j, j → i)
+        pv[:, :, ep_idx] = tuple.(v, transpose(v))
     end
     return pv
 end

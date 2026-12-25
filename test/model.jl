@@ -538,4 +538,30 @@ c_true = NeuroAnalyzer._dipole_cost(x_true, U, R, σ, H, D, 0.95)
 @test NeuroAnalyzer._dipole_cost([-0.03, 0.02, 0.0], U, R, σ, H, D, 0.95) > 10 * c_true
 @test NeuroAnalyzer._dipole_cost([0.0, 0.0, 0.099], U, R, σ, H, D, 0.95) > 1.0
 
+@info "Test: BEM and dipole helpers"
+let rng = Xoshiro(1), p = [0.01, -0.02, 0.03]
+    # potential and field of dipoles vs Matrix formulas
+    rr, R = randn(rng, 7, 3), Matrix(qr(randn(rng, 3, 3)).Q)
+    G = zeros(7, 4)
+    NeuroAnalyzer._dipole_potential!(G, 1, rr, Tuple(p), R)
+    d = rr .- p'
+    @test G[:, 2:4] ≈ (d * R) ./ sqrt.(sum(abs2, d; dims = 2)) .^ 3 && all(iszero, G[:, 1])
+    nn, ws, bins = randn(rng, 7, 3), rand(rng, 7), [1, 1, 2, 2, 2, 3, 3]
+    G = zeros(3, 3)
+    NeuroAnalyzer._dipole_field!(G, 0, (rmag = rr, cosmag = nn, ws = ws, bins = bins), Tuple(p))
+    F = [cross(d[i, :], nn[i, :]) .* ws[i] ./ norm(d[i, :])^3 for i = 1:7]
+    @test G ≈ [sum(F[bins .== b])[o] for b = 1:3, o = 1:3]
+    # reduced data give the same residual variance
+    D, L = randn(rng, 10, 200), randn(rng, 10, 3)
+    Dr = NeuroAnalyzer._reduce_data(D)
+    @test size(Dr) == (10, 10) && Dr * Dr' ≈ D * D'
+    ref = sum(abs2, D .- L * (L \ D)) / sum(abs2, D)
+    @test NeuroAnalyzer._residual_var(NeuroAnalyzer._orth!(copy(L)), D) ≈ ref
+    @test NeuroAnalyzer._residual_var(NeuroAnalyzer._orth!(copy(L)), Dr) ≈ ref
+    @test NeuroAnalyzer._dip_resid(NeuroAnalyzer._dip_basis!(copy(L)), Dr) ≈ NeuroAnalyzer._dip_lsq(L, D)[2]
+    # the best of several starting positions
+    x, fx = NeuroAnalyzer._best_start(v -> sum(abs2, v .- p), [zeros(3), ones(3)], NeuroAnalyzer.Optim.Options())
+    @test norm(x .- p) < 1e-3 && fx < 1e-6
+end
+
 true

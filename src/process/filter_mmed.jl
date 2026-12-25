@@ -46,6 +46,8 @@ function _filter_mmed(
 
     # unfiltered samples stay at their original value
     s_filtered = Vector{Float64}(s)
+    # samples in the window and their weights
+    v, w = zeros(2 * k + 1), zeros(2 * k + 1)
 
     # centered window [idx-k … idx+k], truncated at the signal edges (with the matching
     # part of the weighting window)
@@ -54,10 +56,12 @@ function _filter_mmed(
         (t <= 0 || s[idx] < lo || s[idx] > hi) || continue
         i1 = max(1, idx - k)
         i2 = min(n, idx + k)
-        s_tmp = @view s[i1:i2]
-        w_tmp = @view ww[(i1 - idx + k + 1):(i2 - idx + k + 1)]
-        s_filtered[idx] =
-            _wmedian_cols(reshape(Vector{Float64}(s_tmp), :, 1), Vector{Float64}(w_tmp))[1]
+        m = i2 - i1 + 1
+        for i = 1:m
+            v[i] = s[i1 + i - 1]
+            w[i] = ww[i1 + i - 1 - idx + k + 1]
+        end
+        s_filtered[idx] = _wmedian!(@view(v[1:m]), @view(w[1:m]))
     end
 
     return s_filtered

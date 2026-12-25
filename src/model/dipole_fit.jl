@@ -125,7 +125,7 @@ function _shell_factors(
     r = big.(radii) ./ big(radii[end])
     s = big.(σ)
     g = zeros(nmax)
-    for n = 1:nmax
+    Threads.@threads for n = 1:nmax
         # potential of degree n in shell k: Aₖ rⁿ + Bₖ r⁻⁽ⁿ⁺¹⁾; in shell 1 B₁ = 1/σ₁ (primary source)
         # unknowns: A₁, A₂, B₂, …, A_N, B_N
         M = zeros(BigFloat, 2N - 1, 2N - 1)
@@ -167,13 +167,63 @@ end
 # average-reference operator
 _avgref(n::Int) = Matrix{Float64}(I, n, n) .- 1 / n
 
+# data D (channels × time points) reduced to at most as many columns as channels, with the same
+# D * D' (the residual variance of a fixed dipole depends only on D * D')
+_reduce_data(D::Matrix{Float64})::Matrix{Float64} =
+    size(D, 2) > size(D, 1) ? permutedims(LinearAlgebra.qr!(permutedims(D)).R) : D
+
+# orthonormal columns with the same span as the columns of L (in place)
+_orth!(L::Matrix{Float64})::Matrix{Float64} = Matrix(LinearAlgebra.qr!(L).Q)
+
+# relative residual variance of the data D after the projection on the orthonormal columns of B
+function _residual_var(B::AbstractMatrix{Float64}, D::AbstractMatrix{Float64})::Float64
+    r = 0.0
+    v = 0.0
+    e = Vector{Float64}(undef, size(D, 1))
+    @inbounds for t in axes(D, 2)
+        for i in eachindex(e)
+            e[i] = D[i, t]
+            v += D[i, t]^2
+        end
+        for k in axes(B, 2)
+            b = view(B, :, k)
+            p = _dot(b, e)
+            @simd for i in eachindex(e)
+                e[i] -= p * b[i]
+            end
+        end
+        @simd for i in eachindex(e)
+            r += e[i]^2
+        end
+    end
+    return r / v
+end
+
 # relative residual variance for dipole position x, with optimal moments
 function _dipole_cost(x, U, R, σ, H, D, ρmax)
     ρ = norm(x)
     ρ > ρmax * R && return 1.0 + (ρ / R - ρmax) * 10      # soft wall
-    L = H * _leadfield(x, U, R, σ)
-    Q = L \ D
-    return sum(abs2, D .- L * Q) / sum(abs2, D)
+    return _residual_var(_orth!(H * _leadfield(x, U, R, σ)), D)
+end
+
+# minimum of the function f found by the Nelder-Mead method started at each of the positions
+# starts (in parallel): position and value
+function _best_start(f, starts::Vector{Vector{Float64}}, opt)::Tuple{Vector{Float64}, Float64}
+    xs = similar(starts)
+    fs = fill(Inf, length(starts))
+    nb = BLAS.get_num_threads()
+    BLAS.set_num_threads(1)
+    try
+        Threads.@threads for i in eachindex(starts)
+            res = Optim.optimize(f, starts[i], Optim.NelderMead(), opt)
+            xs[i] = Optim.minimizer(res)
+            fs[i] = Optim.minimum(res)
+        end
+    finally
+        BLAS.set_num_threads(nb)
+    end
+    i = argmin(fs)
+    return xs[i], fs[i]
 end
 
 """
@@ -242,17 +292,15 @@ function dipole_fit(
     ax = range(-ρmax, ρmax; length = n_grid) .* R
     grid = [[x, y, z] for x in ax for y in ax for z in ax if norm([x, y, z]) <= ρmax * R]
 
+    # the lead fields of the grid do not depend on the data
+    bases = [_orth!(H * _leadfield(g, U, R, σ)) for g in grid]
+    opt = Optim.Options(; iterations = 500, g_abstol = 1e-8)
+
     function fit_window(Dw, seeds)
-        costs = [_dipole_cost(g, U, R, σ, H, Dw, ρmax) for g in grid]
+        Dr = _reduce_data(Dw)
+        costs = [_residual_var(b, Dr) for b in bases]
         starts = vcat(seeds, grid[sortperm(costs)[1:min(n_starts, length(grid))]])
-        best_x, best_f = starts[1], Inf
-        for x0 in starts
-            res = optimize(x -> _dipole_cost(x, U, R, σ, H, Dw, ρmax), x0, NelderMead(),
-                Optim.Options(; iterations = 500, g_abstol = 1e-8))
-            if Optim.minimum(res) < best_f
-                best_f, best_x = Optim.minimum(res), Optim.minimizer(res)
-            end
-        end
+        best_x, best_f = _best_start(x -> _dipole_cost(x, U, R, σ, H, Dr, ρmax), starts, opt)
         L = H * _leadfield(best_x, U, R, σ)
         return best_x, L \ Dw, 1 - best_f
     end
@@ -390,10 +438,52 @@ end
 # variance fraction
 function _dip_lsq(L::AbstractMatrix{<:Real}, D::AbstractMatrix{<:Real})::Tuple{Matrix{Float64}, Float64}
     F = LinearAlgebra.svd(L)
-    k = F.S[3] / (F.S[1] > 0 ? F.S[1] : 1.0) > 0.2 ? 3 : 2
+    k = _dip_rank(F.S)
     one = F.U[:, 1:k]' * D
     Q = F.V[:, 1:k] * (one ./ F.S[1:k])
     return Q, 1 - sum(abs2, one) / sum(abs2, D)
+end
+
+# number of components of the moment to fit, from the singular values of the lead field
+_dip_rank(s::AbstractVector{<:Real})::Int64 = s[3] / (s[1] > 0 ? s[1] : 1.0) > 0.2 ? 3 : 2
+
+# left singular vectors of the components to fit (L is overwritten)
+function _dip_basis!(L::Matrix{Float64})::Matrix{Float64}
+    F = LinearAlgebra.svd!(L)
+    return F.U[:, 1:_dip_rank(F.S)]
+end
+
+# residual variance fraction of the data D for the components U (_dip_basis!())
+function _dip_resid(U::Matrix{Float64}, D::AbstractMatrix{Float64})::Float64
+    e = 0.0
+    for t in axes(D, 2), k in axes(U, 2)
+        e += _dot(view(U, :, k), view(D, :, t))^2
+    end
+    return 1 - e / sum(abs2, D)
+end
+
+# lead field of a position x (mm, MRI frame) from the matrices of the volume (A) and the primary
+# (B) currents (_dipole_fit_bem())
+function _dip_leadfield(
+    x::AbstractVector{<:Real},
+    A::Matrix{Float64},
+    B::Matrix{Float64},
+    model::NamedTuple,
+    R::Matrix{Float64},
+    head_mri_inv::Matrix{Float64},
+)::Matrix{Float64}
+    p = (x[1] / 1000, x[2] / 1000, x[3] / 1000)
+    G = Matrix{Float64}(undef, size(model.bem_rr, 1), 3)
+    _dipole_potential!(G, 0, model.bem_rr, p, R)
+    L = A * G
+    if model.nmeg > 0
+        T = head_mri_inv
+        ph = ntuple(i -> T[i, 1] * p[1] + T[i, 2] * p[2] + T[i, 3] * p[3] + T[i, 4], 3)
+        gp = zeros(size(B, 2), 3)
+        _dipole_field!(gp, 0, model.coils, ph)
+        mul!(L, B, gp, 1, 1)
+    end
+    return L
 end
 
 function _dipole_fit_bem(
@@ -438,33 +528,37 @@ function _dipole_fit_bem(
     # inner skull: positions in the frame of the MRI (mm)
     inner = bem.surfaces[1]
     iv = inner.vertices
-    lf(x) = W * (_fwd_gain(model, reshape(x ./ 1000, 1, 3)) .* scale)
+    # W * (gain .* scale) = A * (potentials at the vertices) + B * (fields at the coils)
+    nm = model.nmeg
+    gs = [scale[i] * (i <= nm ? 1e-7 : 1.0) for i = 1:nch]
+    A = W * (gs .* model.sol)
+    B = W[:, 1:nm] .* gs[1:nm]'
+    nm > 0 && !isnothing(model.coils.comp) && (B = B * model.coils.comp)
+    Rh = Matrix{Float64}(model.hm[1:3, 1:3])
+    Th = Matrix{Float64}(inv(model.hm))
+    lf(x) = _dip_leadfield(x, A, B, model, Rh, Th)
     function cost(x, Dt)
-        local dmin, inside, L, Q
+        local dmin, inside
         # outside the inner skull or closer than mindist: penalty growing with the distance
-        dmin = sqrt(minimum(sum((iv .- x') .^ 2; dims = 2)))
-        inside = _inside_surface(reshape(x, 1, 3), inner)[1]
+        dmin = _vertex_dist(x[1], x[2], x[3], iv)
+        inside = _point_inside(x[1], x[2], x[3], iv, inner.faces)
         (inside && dmin >= mindist) || return 1.0 + (inside ? mindist - dmin : mindist + dmin)
-        return _dip_lsq(lf(x), Dt)[2]
+        return _dip_resid(_dip_basis!(lf(x)), Dt)
     end
 
     # grid of starting positions
     g = source_space_volume(inner; pos = grid, mindist = mindist).pos
     Lg = W * (_fwd_gain(model, g ./ 1000) .* scale)
-    gcost(Dt) = [_dip_lsq(Lg[:, (3k - 2):(3k)], Dt)[2] for k in axes(g, 1)]
+    bases = [_dip_basis!(Lg[:, (3k - 2):(3k)]) for k in axes(g, 1)]
+    opt = Optim.Options(; iterations = 1000, g_abstol = 1e-10)
 
     function fit(Dt, seeds)
-        local gc, starts, best_x, best_f, res, Lb
-        gc = gcost(Dt)
+        local Dr, gc, starts, best_x, best_f
+        Dr = _reduce_data(Dt)
+        gc = [_dip_resid(b, Dr) for b in bases]
         starts = vcat(seeds, [g[i, :] for i in sortperm(gc)[1:min(n_starts, length(gc))]])
-        best_x, best_f = starts[1], Inf
-        for x0 in starts
-            res = Optim.optimize(x -> cost(x, Dt), x0, Optim.NelderMead(),
-                                 Optim.Options(; iterations = 1000, g_abstol = 1e-10))
-            Optim.minimum(res) < best_f && ((best_f, best_x) = (Optim.minimum(res), Optim.minimizer(res)))
-        end
-        Lb = lf(best_x)
-        return best_x, _dip_lsq(Lb, Dt)[1], 1 - best_f
+        best_x, best_f = _best_start(x -> cost(x, Dr), starts, opt)
+        return best_x, _dip_lsq(lf(best_x), Dt)[1], 1 - best_f
     end
 
     mri_head = inv(Matrix{Float64}(head_mri))

@@ -26,7 +26,7 @@ function _cosim(s1::AbstractVector, s2::AbstractVector)::Float64
         throw(ArgumentError("Both signals must have the same length."))
 
     # CS = (s1 · s2) / (‖s1‖ · ‖s2‖)
-    return dot(s1, s2) / (norm(s1) * norm(s2))
+    return _dot(s1, s2) / (norm(s1) * norm(s2))
 end
 
 """
@@ -136,7 +136,9 @@ function cosim(
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
-    x = _seg_data(obj, ch, exclude_bad_segments)
+    # samples of a channel next to each other in memory
+    x = permutedims(_seg_data(obj, ch, exclude_bad_segments), (2, 1, 3))
+    nx = sqrt.(sum(abs2, x; dims = 1))
 
     # number of channels
     ch_n = length(ch)
@@ -150,10 +152,9 @@ function cosim(
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
-            cs[ch_idx1, ch_idx2, ep_idx] = _cosim(
-                @view(x[ch_idx1, :, ep_idx]),
-                @view(x[ch_idx2, :, ep_idx]),
-            )
+            cs[ch_idx1, ch_idx2, ep_idx] =
+                _dot(@view(x[:, ch_idx1, ep_idx]), @view(x[:, ch_idx2, ep_idx])) /
+                (nx[1, ch_idx1, ep_idx] * nx[1, ch_idx2, ep_idx])
         end
     end
 

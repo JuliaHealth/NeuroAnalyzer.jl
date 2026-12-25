@@ -92,7 +92,7 @@ function infcrit(
     R2adj::Float64,
     aic::Float64,
     bic::Float64,
-} where {T <: StatsModels.TableRegressionModel}
+} where {T <: Union{StatsModels.TableRegressionModel, GLM.LinearModel}}
     # number of estimated parameters (coefficients incl. intercept + residual variance)
     k = GLM.dof(m)
     # number of observations

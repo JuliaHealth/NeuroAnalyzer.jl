@@ -3,6 +3,11 @@ export coreg_error
 export locs_project
 export locs_project!
 
+# products of 3D vectors given as tuples: no allocations in loops over triangles
+_dot3(a::NTuple{3, <:Real}, b::NTuple{3, <:Real}) = a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
+_cross3(a::NTuple{3, <:Real}, b::NTuple{3, <:Real}) =
+    (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
+
 # landmarks used for the coregistration
 const _COREG_FIDUCIALS = ("nasion", "lpa", "rpa")
 
@@ -193,6 +198,17 @@ function _coreg_adjacency(srf::NeuroAnalyzer.SURFACE)::Vector{Vector{Int64}}
     return adj
 end
 
+# index of the vertex nearest to the point `p` and its squared distance
+function _nearest_vertex(v::AbstractMatrix{<:Real}, p::AbstractVector{<:Real})::Tuple{Int64, Float64}
+    k, best = 1, Inf
+    p1, p2, p3 = p[1], p[2], p[3]
+    @inbounds for i in axes(v, 1)
+        d = (v[i, 1] - p1)^2 + (v[i, 2] - p2)^2 + (v[i, 3] - p3)^2
+        d < best && (best = d; k = i)
+    end
+    return k, best
+end
+
 # closest points of the surface: projection on the triangles of the nearest vertex
 function _coreg_closest(
     p::AbstractMatrix{<:Real},
@@ -203,7 +219,7 @@ function _coreg_closest(
     q = zeros(size(p, 1), 3)
     Threads.@threads for i in axes(p, 1)
         x = p[i, :]
-        k = argmin(vec(sum((v .- x') .^ 2; dims = 2)))
+        k = _nearest_vertex(v, x)[1]
         best = v[k, :]
         bd = sum((best .- x) .^ 2)
         for t in adj[k]
@@ -391,20 +407,22 @@ function _surface_radial(
         LinearAlgebra.norm(d) > 0 || continue
         d ./= LinearAlgebra.norm(d)
         best = -Inf
-        for f in eachrow(srf.faces)
-            a = v[f[1], :]
-            e1 = v[f[2], :] .- a
-            e2 = v[f[3], :] .- a
-            h = LinearAlgebra.cross(d, e2)
-            det = LinearAlgebra.dot(e1, h)
+        d1, d2, d3 = d
+        @inbounds for j in axes(srf.faces, 1)
+            f1, f2, f3 = srf.faces[j, 1], srf.faces[j, 2], srf.faces[j, 3]
+            a = (v[f1, 1], v[f1, 2], v[f1, 3])
+            e1 = (v[f2, 1] - a[1], v[f2, 2] - a[2], v[f2, 3] - a[3])
+            e2 = (v[f3, 1] - a[1], v[f3, 2] - a[2], v[f3, 3] - a[3])
+            h = _cross3((d1, d2, d3), e2)
+            det = _dot3(e1, h)
             abs(det) < 1e-12 && continue
-            s = c .- a
-            u = LinearAlgebra.dot(s, h) / det
+            s = (c[1] - a[1], c[2] - a[2], c[3] - a[3])
+            u = _dot3(s, h) / det
             (u < 0 || u > 1) && continue
-            qv = LinearAlgebra.cross(s, e1)
-            w = LinearAlgebra.dot(d, qv) / det
+            qv = _cross3(s, e1)
+            w = _dot3((d1, d2, d3), qv) / det
             (w < 0 || u + w > 1) && continue
-            t = LinearAlgebra.dot(e2, qv) / det
+            t = _dot3(e2, qv) / det
             t > best && (best = t)
         end
         isfinite(best) && best > 0 && (q[i, :] = c .+ best .* d)

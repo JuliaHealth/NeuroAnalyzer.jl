@@ -127,7 +127,8 @@ function permute(
     s_new = zeros(n, length(s))
     for idx = 1:n
         x = rand(rng, 2:length(s))
-        s_new[idx, :] = vcat(s[x:end], s[1:(x - 1)])
+        @views s_new[idx, 1:(end - x + 1)] .= s[x:end]
+        @views s_new[idx, (end - x + 2):end] .= s[1:(x - 1)]
     end
 
     return s_new

@@ -7,7 +7,7 @@ export npca
 # ------------------------------------------------------------------------------
 function _zstd_columns!(m::Matrix{Float64})
     for col in axes(m, 2)
-        if length(unique(m[:, col])) > 1
+        if any(!isequal(m[1, col]), @view(m[:, col]))
             m[:, col] = StatsBase.standardize(ZScoreTransform, m[:, col])
         else
             m[:, col] .= 0.0
@@ -74,7 +74,7 @@ function pcacomp(
     end
 
     # final fit with the confirmed n
-    pc_model = _fit_pca(m, n, zstd)
+    pc_model = size(pc_tmp.proj, 2) == n ? pc_tmp : _fit_pca(m, n, zstd)
     pcv =
         MultivariateStats.principalvars(pc_model) ./
         MultivariateStats.var(pc_model) .* 100

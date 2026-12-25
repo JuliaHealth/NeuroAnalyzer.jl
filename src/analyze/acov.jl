@@ -49,7 +49,7 @@ function _acov(
         @inbounds for idx = 0:l
             # dot avoids allocating the intermediate product array
             autocov[idx + 1] =
-                dot(
+                _dot(
                     @view(s[1:(end - idx)]),
                     @view(s[(1 + idx):end]),
                 ) / denom(idx)

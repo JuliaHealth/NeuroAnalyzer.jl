@@ -319,11 +319,14 @@ p = plot_spectrogram(
 @test p isa GLMakie.Figure
 p = plot_spectrogram(e10; ep = 1, ch = "Fp1", method = :cwt, coi = false, gui = false)
 @test p isa GLMakie.Figure
-# markers: only those in the segment or the epoch, in the time of the plot, labels within the axis
+# markers: only those in the segment or the epoch, in the time of the plot, labels within the axis;
+# one plot of all lines and one of all labels
 function spec_markers(obj; kwargs...)
     ax = first(filter(x -> x isa GLMakie.Axis, plot_spectrogram(obj; ch = "Fp1", gui = false, kwargs...).content))
     pl(T) = [p[1][] for p in ax.scene.plots if p isa T]
-    return (x = pl(GLMakie.Makie.VLines), lbl = only.(pl(GLMakie.Makie.TextLabel)))
+    x, lbl = pl(GLMakie.Makie.VLines), pl(GLMakie.Makie.TextLabel)
+    @test length(x) == length(lbl) <= 1
+    return (x = reduce(vcat, x; init = Float64[]), lbl = reduce(vcat, lbl; init = []))
 end
 mrk = DataFrame(:type => "stim", :start => [4.0, 25.0], :length => 0.0, :value => "x", :channel => [String[], String[]])
 eeg_mrk = deepcopy(eeg)
@@ -339,6 +342,17 @@ end
 @test spec_markers(e10_mrk; ep = 1, flim = (0, 40)).x == [4.0]
 @test isempty(spec_markers(e10_mrk; ep = 2, flim = (0, 40)).x)
 @test spec_markers(e10_mrk; ep = 3, flim = (0, 40)).x ≈ [5.0 + e10.epoch_time[1]] atol = 0.01
+m = spec_markers(eeg_mrk; seg = (0, 30), flim = (0, 40))
+@test m.x == [4.0, 25.0] && first.(m.lbl) == [4.0, 25.0]
+# signal plot: one plot of all labels, none without markers
+function sig_labels(obj)
+    ax = first(filter(x -> x isa GLMakie.Axis, NeuroAnalyzer.plot(obj; ch = ["Fp1", "Fp2"], gui = false).content))
+    return [p for p in ax.scene.plots if p isa GLMakie.Makie.TextLabel]
+end
+lbl = sig_labels(eeg_mrk)
+@test length(lbl) == 1 && first.(lbl[1][1][]) == [4.0, 25.0] && lbl[1].text[] == ["stim / x", "stim / x"]
+eeg_mrk.markers = eeg_mrk.markers[1:0, :]
+@test isempty(sig_labels(eeg_mrk))
 # cone of influence: shaded on linear and log frequency axes
 cw = cwtspectrogram(e10.data[1, :, 1]; fs = sr(e10))
 for frq in (:lin, :log)
@@ -371,6 +385,9 @@ r = NeuroAnalyzer._topo_extrapolate(collect(1.0:7), xe, ye, :head)
 @test isempty(r.polygon) && r.radius == 1 && all(x -> hypot(x...) > 1.1, zip(r.x[8:end], r.y[8:end]))
 @test NeuroAnalyzer._topo_polygon_out([(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)], 0.5)[1] == (1.5, 0.0)
 @test length(NeuroAnalyzer._topo_extrapolate(collect(1.0:7), xe, ye, :box).x) == 11
+# channels at the same position, one with a coordinate of -0.0
+r = NeuroAnalyzer._topo_extrapolate(collect(1.0:8), [xe; -0.0], [ye; 0.5], :local)
+@test r.s[1:8] == 1:8 && all(isfinite, r.s)
 # several time points: one map per time point, shared colorbar
 @test plot_topo(e10; ch = "eeg", tpos = [0, 0.5, 1], ps = :s) isa GLMakie.Figure
 @test plot_topo(e10; ch = "eeg", tpos = [0, 0.5, 1, 1.5], nr = 2, ps = :s, nmethod = :none) isa GLMakie.Figure
@@ -1004,6 +1021,7 @@ lh = NeuroAnalyzer._locs_helmet(DataFrame(label = ["a"], loc_radius = [0.0], loc
     loc_y = [1.0], loc_z = [0.0], loc_radius_sph = [0.0], loc_theta_sph = [0.0], loc_phi_sph = [0.0]); dev_head = dh)
 @test lh.loc_radius ≈ [0.0] atol = 1e-12
 @test NeuroAnalyzer._topo_grid_box([0.0, 1.0], [0.0, 0.0]) == (0.3, 0.15)
+@test NeuroAnalyzer._topo_grid_box([0.0, -0.0], [0.0, 0.0]) == NeuroAnalyzer._topo_grid_box([0.0, 0.0], [0.0, 0.0])
 @test all(NeuroAnalyzer._topo_grid_box([0.0, 0.1, 0.2], [0.0, 0.0, 0.0]) .≈ (0.105, 0.0525))
 
 @info "Test: plot_fi()"
@@ -1892,4 +1910,18 @@ if !Sys.iswindows()
     # cancelled: nothing is saved
     NeuroAnalyzer._save_figure(sd_fig; path = joinpath(sd_dir, "d.png"), cmds = [`echo`])
     @test !isfile(joinpath(sd_dir, "d.png"))
+end
+
+@info "Test: _cell_edges(), _rbf_eval()"
+@test NeuroAnalyzer._cell_edges(1:4) == (0.5, 4.5) && NeuroAnalyzer._cell_edges([0.0, 0.5, 1.0]) == (-0.25, 1.25)
+# not equally spaced, decreasing, one point: heat map
+@test all(isnothing, NeuroAnalyzer._cell_edges.(([1.0, 2.0, 4.0], [3.0, 2.0, 1.0], [1.0])))
+# the splines pass through the data; grid (threads) and single points: the same values
+let x = [0.0, 0.5, -0.4, 0.1, -0.6], y = [0.7, -0.2, 0.1, -0.5, -0.6], s = [1.0, -2.0, 3.0, 0.5, 2.0]
+    for m in (:tp, :mq, :imq, :ga)
+        itp = NeuroAnalyzer._interpolator(m, x, y, s)
+        @test itp(x, y) ≈ s
+        gx, gy = repeat(collect(-1:0.05:1), 41), repeat(collect(-1:0.05:1); inner = 41)
+        @test itp(gx, gy)[1:7:end] == itp(gx[1:7:end], gy[1:7:end])
+    end
 end

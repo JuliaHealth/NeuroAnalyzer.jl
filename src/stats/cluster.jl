@@ -241,17 +241,41 @@ function cluster_perm(
         p = _mt_tp(st, df, tail)
     end
 
-    # observed clusters
-    obs = _cp_clusters(st, sz, thr, ftest, tail, ch_adj)
+    # observed clusters (neighbors of each channel, without the channel itself)
+    nbr = isnothing(ch_adj) ? nothing :
+        [Base.filter(!=(c), findall(@view ch_adj[c, :])) for c in axes(ch_adj, 1)]
+    obs = _cp_clusters(st, sz, thr, ftest, tail, nbr)
 
     # null distribution of the maximal cluster mass (permutations drawn in advance, so
     # that the result does not depend on the number of threads)
     perms = [permf() for _ = 1:nperm]
     null = zeros(nperm)
-    Threads.@threads :dynamic for i = 1:nperm
-        s = statf(perms[i])[1]
-        c = _cp_clusters(s, sz, thr, ftest, tail, ch_adj)
-        null[i] = isempty(c.mass) ? 0.0 : maximum(abs, c.mass)
+    # statistics from the sums of the permuted data; with missing values: from the permuted data
+    fast! = if test === :ttest && (length(xs) == 1 || paired)
+        any(isnan, D) ? nothing : _cp_perm_sign(D)
+    elseif test === :ttest
+        any(isnan, AB) ? nothing :
+        _cp_perm_groups(reshape(AB, size(AB, 1), 1, :), [n1, size(B, 1)], true)
+    elseif test === :anova
+        any(isnan, GG) ? nothing :
+        _cp_perm_groups(reshape(GG, size(GG, 1), 1, :), diff(ns), false)
+    elseif test === :anova_mixed
+        any(isnan, GG) ? nothing :
+        effect === :between ? _cp_perm_groups(mean(GG; dims = 2), diff(ns), signed) :
+        effect === :within ? _cp_perm_within(GG, diff(ns), signed) :
+        _cp_perm_groups(GG .- mean(GG; dims = 2), diff(ns), signed; d1 = mix_d1, d2 = mix_d2)
+    else
+        any(isnan, X) ? nothing : _cp_perm_within(X, [n], false)
+    end
+    Threads.@threads for r in _sample_blocks(nperm, 1; min_len = 1)
+        local s = similar(st)
+        local id = zeros(Int64, length(st))
+        local stack = Int64[]
+        for i in r
+            isnothing(fast!) ? (s = statf(perms[i])[1]) : fast!(s, perms[i])
+            local c = _cp_clusters(s, sz, thr, ftest, tail, nbr; id = id, stack = stack)
+            null[i] = isempty(c.mass) ? 0.0 : maximum(abs, c.mass)
+        end
     end
 
     # cluster p-values
@@ -265,7 +289,7 @@ function cluster_perm(
         :id   => collect(1:nc),
         :sign => obs.sign,
         :mass => obs.mass,
-        :size => [count(==(c), obs.id) for c = 1:nc],
+        :size => _cp_sizes(obs.id, nc),
         :p    => cp,
     )
     sort!(clusters, [:p, DataFrames.order(:mass; by = abs, rev = true)])
@@ -282,80 +306,203 @@ function cluster_perm(
     )
 end
 
-# clusters of the points exceeding the threshold: cluster number of every point, sign and
-# mass of every cluster
+# number of points of the clusters 1:n
+function _cp_sizes(id::Vector{Int64}, n::Int64)::Vector{Int64}
+    k = zeros(Int64, n)
+    for i in id
+        i > 0 && (k[i] += 1)
+    end
+    return k
+end
+
+# Permutation statistics: the statistic of permuted data depends only on the sums of the permuted
+# groups (conditions), as the total sum of squares is the same for all permutations. The functions
+# below prepare the data and return `f!(s, perm)`, which writes the statistic at each point to `s`.
+# Residual sums of squares that are 0 (up to rounding errors) give NaN
+
+# one-sample t-test, sign flips `perm` (±1) of the observations `D` (observations × points)
+function _cp_perm_sign(D::Matrix{Float64})
+    n = size(D, 1)
+    ss = vec(sum(abs2, D; dims = 1))
+    return (s::Vector{Float64}, perm::Vector{Float64}) -> begin
+        @inbounds for j in axes(D, 2)
+            m = 0.0
+            @simd for i = 1:n
+                m += perm[i] * D[i, j]
+            end
+            m /= n
+            r = ss[j] - n * m^2
+            s[j] = r > 1e-14 * ss[j] ? m / sqrt(r / (n - 1) / n) : NaN
+        end
+        return nothing
+    end
+end
+
+# comparison of groups (`ng` observations) of permuted observations, `Z`: observations ×
+# conditions × points (one condition: t-test of independent samples, one-way ANOVA; many
+# conditions: group × condition interaction, `Z` without the means of subjects). `signed`: signed
+# square root of F (two groups, up to two conditions)
+function _cp_perm_groups(
+    Z::AbstractArray{Float64, 3},
+    ng::Vector{Int64},
+    signed::Bool;
+    d1::Int64 = length(ng) - 1,
+    d2::Int64 = sum(ng) - length(ng),
+)
+    N, nk, np = size(Z)
+    Z = Z .- mean(Z; dims = 1)
+    ss = vec(sum(abs2, Z; dims = (1, 2)))
+    g = reduce(vcat, [fill(i, n) for (i, n) in enumerate(ng)])
+    return (s::Vector{Float64}, perm::Vector{Int64}) -> begin
+        gp = similar(g)
+        gp[perm] = g
+        S = zeros(length(ng), nk)
+        @inbounds for j = 1:np
+            fill!(S, 0.0)
+            for c = 1:nk, i = 1:N
+                S[gp[i], c] += Z[i, c, j]
+            end
+            ss1 = 0.0
+            for c = 1:nk, i in eachindex(ng)
+                S[i, c] /= ng[i]
+                ss1 += ng[i] * S[i, c]^2
+            end
+            sse = ss[j] - ss1
+            if sse > 1e-14 * ss[j]
+                f = (ss1 / d1) / (sse / d2)
+                con = nk == 1 ? S[1, 1] - S[2, 1] : (S[1, 1] - S[1, 2]) - (S[2, 1] - S[2, 2])
+                s[j] = signed ? copysign(sqrt(f), con) : f
+            else
+                s[j] = NaN
+            end
+        end
+        return nothing
+    end
+end
+
+# effect of conditions, permuted within each subject: `X`: subjects × conditions × points, `ng`:
+# number of subjects in each group (one group: repeated-measures ANOVA)
+function _cp_perm_within(X::Array{Float64, 3}, ng::Vector{Int64}, signed::Bool)
+    N, nk, np = size(X)
+    a = length(ng)
+    d1, d2 = _mt_mix_df(:within, a, nk, N)
+    Z = X .- mean(X; dims = 2)
+    ss = vec(sum(abs2, Z; dims = (1, 2)))
+    g = reduce(vcat, [fill(i, n) for (i, n) in enumerate(ng)])
+    w = a^2 / sum(1 ./ ng)
+    return (s::Vector{Float64}, perm::Vector{Vector{Int64}}) -> begin
+        S = zeros(a, nk)
+        src = [perm[i][c] for i = 1:N, c = 1:nk]
+        @inbounds for j = 1:np
+            fill!(S, 0.0)
+            for c = 1:nk, i = 1:N
+                S[g[i], c] += Z[i, src[i, c], j]
+            end
+            sse = ss[j]
+            ss1 = 0.0
+            u1 = u2 = 0.0
+            for c = 1:nk
+                u = 0.0
+                for i = 1:a
+                    m = S[i, c] / ng[i]
+                    sse -= ng[i] * m^2
+                    u += m
+                end
+                u /= a
+                ss1 += u^2
+                c == 1 && (u1 = u)
+                c == 2 && (u2 = u)
+            end
+            ss1 *= w
+            if sse > 1e-14 * ss[j]
+                f = (ss1 / d1) / (sse / d2)
+                s[j] = signed ? copysign(sqrt(f), u1 - u2) : f
+            else
+                s[j] = NaN
+            end
+        end
+        return nothing
+    end
+end
+
+# clusters of points (dimensions `sz`) with the statistic above the threshold: number of the
+# cluster of each point (0: none), sign and mass (sum of the statistic) of the clusters.
+# 1 dimension: neighbors along it; more dimensions: the first one are channels, connected as given
+# by `nbr` (neighbors of each channel; nothing: not connected), neighbors along the other ones.
+# `id` and `stack`: buffers
 function _cp_clusters(
     st::AbstractVector{Float64},
     sz::Tuple,
     thr::Real,
     ftest::Bool,
     tail::Symbol,
-    ch_adj::Union{Nothing, AbstractMatrix{Bool}},
+    nbr::Union{Nothing, Vector{Vector{Int64}}};
+    id::Vector{Int64} = zeros(Int64, length(st)),
+    stack::Vector{Int64} = Int64[],
 )
-    id = zeros(Int64, length(st))
+    fill!(id, 0)
     sgn = Int64[]
-    mass = Float64[]
-    signs = ftest ? (1,) : tail === :both ? (1, -1) : tail === :right ? (1,) : (-1,)
+    signs = ftest ? [1] : tail === :both ? [1, -1] : tail === :right ? [1] : [-1]
+    dims = collect(Int64, sz)
     for s in signs
-        above = [!isnan(v) && s * v > thr for v in st]
-        lab, n = _cp_label(above, sz, ch_adj)
-        for c = 1:n
-            pts = findall(==(c), lab)
-            push!(sgn, s)
-            push!(mass, sum(st[pts]))
-            id[pts] .= length(mass)
-        end
+        n = _cp_label!(id, st, s, Float64(thr), dims, nbr, stack, length(sgn))
+        append!(sgn, fill(s, n))
+    end
+    mass = zeros(length(sgn))
+    @inbounds for i in eachindex(st)
+        id[i] > 0 && (mass[id[i]] += st[i])
     end
     return (id = id, sign = sgn, mass = mass)
 end
 
-# connected components of the points of `mask` (linear indices of an array of shape `sz`)
-function _cp_label(
-    mask::AbstractVector{Bool}, sz::Tuple, ch_adj::Union{Nothing, AbstractMatrix{Bool}},
-)
-    lab = zeros(Int64, length(mask))
-    any(mask) || return lab, 0
-    ci = CartesianIndices(sz)
-    li = LinearIndices(sz)
-    nd = length(sz)
-    # the first dimension is channels if the points have ≥ 2 dimensions
-    chdim = nd >= 2
-    nbr_ch =
-        chdim && !isnothing(ch_adj) ?
-        [Base.filter(!=(c), findall(@view ch_adj[c, :])) for c = 1:sz[1]] : nothing
-    n = 0
-    stack = Int64[]
-    for i in eachindex(mask)
-        (mask[i] && lab[i] == 0) || continue
+# label the connected points with `s * st > thr` (flood fill); clusters are numbered from
+# `n0 + 1`; returns the number of clusters
+function _cp_label!(
+    id::Vector{Int64},
+    st::AbstractVector{Float64},
+    s::Int64,
+    thr::Float64,
+    dims::Vector{Int64},
+    nbr::Union{Nothing, Vector{Vector{Int64}}},
+    stack::Vector{Int64},
+    n0::Int64,
+)::Int64
+    n = n0
+    nd = length(dims)
+    d0 = nd >= 2 ? 2 : 1
+    @inbounds for i in eachindex(st)
+        (id[i] == 0 && s * st[i] > thr) || continue
         n += 1
-        lab[i] = n
+        id[i] = n
         push!(stack, i)
         while !isempty(stack)
             j = pop!(stack)
-            c = ci[j]
-            # neighbours along time, frequency (and the only dimension)
-            for d in (chdim ? (2:nd) : (1:nd)), step in (-1, 1)
-                v = c[d] + step
-                1 <= v <= sz[d] || continue
-                k = li[CartesianIndex(ntuple(q -> q == d ? v : c[q], nd))]
-                if mask[k] && lab[k] == 0
-                    lab[k] = n
-                    push!(stack, k)
+            # neighbors along the grid
+            step = d0 == 2 ? dims[1] : 1
+            for d = d0:nd
+                c = (j - 1) ÷ step % dims[d] + 1
+                for k in (c > 1 ? j - step : 0, c < dims[d] ? j + step : 0)
+                    if k > 0 && id[k] == 0 && s * st[k] > thr
+                        id[k] = n
+                        push!(stack, k)
+                    end
                 end
+                step *= dims[d]
             end
-            # neighbouring channels at the same time point (frequency)
-            if !isnothing(nbr_ch)
-                for ch in nbr_ch[c[1]]
-                    k = li[CartesianIndex(ntuple(q -> q == 1 ? ch : c[q], nd))]
-                    if mask[k] && lab[k] == 0
-                        lab[k] = n
+            # neighboring channels
+            if !isnothing(nbr)
+                c = (j - 1) % dims[1] + 1
+                for ch in nbr[c]
+                    k = j + ch - c
+                    if id[k] == 0 && s * st[k] > thr
+                        id[k] = n
                         push!(stack, k)
                     end
                 end
             end
         end
     end
-    return lab, n
+    return n - n0
 end
 
 """

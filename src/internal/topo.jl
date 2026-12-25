@@ -51,7 +51,8 @@ function _topo_extrapolate(
     y = Float64.(loc_y)
     v = Float64.(s)
     # unique positions and the channels at each of them
-    key = collect(zip(round.(x; digits = 9), round.(y; digits = 9)))
+    # + 0.0: -0.0 and 0.0 are the same position
+    key = collect(zip(round.(x; digits = 9) .+ 0.0, round.(y; digits = 9) .+ 0.0))
     up = unique(key)
     at = [findall(==(p), key) for p in up]
     nu = length(up)

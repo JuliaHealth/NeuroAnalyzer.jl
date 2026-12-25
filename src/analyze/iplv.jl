@@ -45,17 +45,15 @@ function _iplv(
         throw(ArgumentError("Both signals must have the same length."))
 
     # instantaneous phases via Hilbert transform
-    h1 = htransform(s1)
-    h2 = htransform(s2)
-    s1ph = h1.ph
-    s2ph = h2.ph
+    s1ph = phases(s1)
+    s2ph = phases(s2)
 
     # signal and phase differences
     sd = s1 .- s2
     phd = s1ph .- s2ph
 
     # IPLV
-    ipl = abs(imag(mean(Base.cis.(phd)))) # cis.(phd) = exp.(im .* phd)
+    ipl = abs(imag(mean(Base.cis, phd))) # cis(phd) = exp(im * phd)
 
     return (ipl = ipl, sd = sd, phd = phd, s1ph = s1ph, s2ph = s2ph)
 end
@@ -201,16 +199,17 @@ function iplv(
     ipl = zeros(ch_n, ch_n, ep_n)
 
     # compute lower triangle (ch_idx2 < ch_idx1); diagonal is zero by definition
-    # the outer loop is parallelized over epochs
-    # the inner two loops over channel pairs are not nested @threads (no nesting issue here)
+    # phases of each channel are calculated once
+    c, d = _hilbert_cossin(obj.data, ch)
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:(ch_idx1 - 1)
-            ipl[ch_idx1, ch_idx2, ep_idx] = _iplv(
-                @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]),
-            ).ipl
+            v = _mean_phasor(
+                @view(c[:, ch_idx1, ep_idx]), @view(d[:, ch_idx1, ep_idx]),
+                @view(c[:, ch_idx2, ep_idx]), @view(d[:, ch_idx2, ep_idx]),
+            )
+            ipl[ch_idx1, ch_idx2, ep_idx] = abs(imag(v))
         end
     end
 

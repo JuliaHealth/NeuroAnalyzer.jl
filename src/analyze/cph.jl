@@ -44,6 +44,18 @@ function _cph(
     return (; ph, f)
 end
 
+# spectra of a signal multiplied by the tapers of _cpsd_mt_config(), one column for each taper
+function _mt_spectra!(y::AbstractMatrix{ComplexF64}, s::AbstractVector, cfg::NamedTuple)::Nothing
+    x = zeros(cfg.nfft)
+    @inbounds for k in axes(cfg.tapers, 2)
+        for i in eachindex(s)
+            x[i] = s[i] * cfg.tapers[i, k]
+        end
+        LinearAlgebra.mul!(@view(y[:, k]), cfg.plan, x)
+    end
+    return nothing
+end
+
 """
     _cph(s; <keyword arguments>)
 
@@ -73,36 +85,38 @@ function _cph(
 
     # number of channels
     ch_n = size(s, 1)
+    # epoch length
+    ep_len = size(s, 2)
     # number of epochs
     ep_n = size(s, 3)
 
-    cph_1(x1, x2) = _cph(x1,
-        x2;
-        fs = fs)
-
-    # first channel/epoch also determines the output data
-    cph_data = cph_1(@view(s[1, :, 1]), @view(s[1, :, 1]))
-    f = cph_data.f
+    # the same tapers and FFT length as in the calculation for two signals
+    cfg = _cpsd_mt_config(ep_len; fs = fs, nt = 7, nfft = nextpow(2, ep_len))
+    f = cfg.f
     # pre-allocate output
     ph = zeros(ch_n, ch_n, length(f), ep_n)
-    ph[1, 1, :, 1] = cph_data.ph
+    # spectra of the tapered channels, calculated once for each channel
+    x = zeros(ComplexF64, length(f), size(cfg.tapers, 2), ch_n)
 
     # initialize progress bar
     progbar =
         Progress(ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
 
-    # calculate over channel and epochs (skipping the one already done)
-    idxs = vec(CartesianIndices((ch_n, ep_n)))[2:end]
-    @inbounds Threads.@threads for idx in idxs
-        ch_idx1, ep_idx = idx[1], idx[2]
-        for ch_idx2 = 1:ch_idx1
-            # @view avoids copying the (samples,) slices per thread.
-            ph[ch_idx1, ch_idx2, :, ep_idx], _ = cph_1(
-                @view(s[ch_idx1, :, ep_idx]),
-                @view(s[ch_idx2, :, ep_idx]),
-            )
+    @inbounds for ep_idx = 1:ep_n
+        Threads.@threads for ch_idx = 1:ch_n
+            _mt_spectra!(@view(x[:, :, ch_idx]), @view(s[ch_idx, :, ep_idx]), cfg)
         end
-        progress_bar && next!(progbar)
+        Threads.@threads for ch_idx1 = 1:ch_n
+            pxy = zeros(ComplexF64, length(f))
+            for ch_idx2 = 1:ch_idx1
+                fill!(pxy, 0)
+                for k in axes(x, 2)
+                    @views pxy .+= x[:, k, ch_idx1] .* conj.(x[:, k, ch_idx2])
+                end
+                @views ph[ch_idx1, ch_idx2, :, ep_idx] .= DSP.angle.(pxy)
+            end
+            progress_bar && next!(progbar)
+        end
     end
     progress_bar && finish!(progbar)
 
@@ -153,29 +167,22 @@ function _cph(
 
     # number of channels
     ch_n = size(s1, 1)
+    # epoch length
+    ep_len = size(s1, 2)
     # number of epochs
     ep_n = size(s1, 3)
 
-    cph_1(x1, x2) = _cph(x1,
-        x2;
-        fs = fs)
-
-    # first channel/epoch also determines the frequency vector
-    cph_data = cph_1(@view(s1[1, :, 1],), @view(s2[1, :, 1]))
-    f = cph_data.f
+    cfg = _cpsd_mt_config(ep_len; fs = fs, nt = 7, nfft = nextpow(2, ep_len))
+    f = cfg.f
     # pre-allocate output
     ph = zeros(ch_n, length(f), ep_n)
-    ph[1, :, 1] = cph_data.ph
 
-    # calculate over channel and epochs (skipping the one already done)
-    idxs = CartesianIndices((ch_n, ep_n))[2:end]
-    @inbounds Threads.@threads for idx in idxs
+    # calculate over channel and epochs
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
-        ph[ch_idx, :, ep_idx] = _cph(
-            @view(s1[ch_idx, :, ep_idx]),
-            @view(s2[ch_idx, :, ep_idx]),
-            fs = fs,
-        ).ph
+        ph[ch_idx, :, ep_idx] = DSP.angle.(
+            _cpsd_mt(@view(s1[ch_idx, :, ep_idx]), @view(s2[ch_idx, :, ep_idx]), cfg; demean = false),
+        )
     end
 
     return (; ph, f)

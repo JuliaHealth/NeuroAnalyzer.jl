@@ -653,6 +653,13 @@ end
 Draw the legend of the labelled plots of `ax` outside the plot, on the right (below the head inset if it is drawn outside). The legend is drawn in 1 or 2 columns so that it is not higher than the plot; if it does not fit (too many channels), it is not drawn.
 """
 function _side_legend!(fig::GLMakie.Figure, ax::GLMakie.Axis)::Nothing
+    # drawing a long legend is slow: it is not created if its rows (20 px, the size of the patches)
+    # are higher than the plot even in 2 columns
+    n = length(GLMakie.Makie.get_labeled_plots(ax; merge = false, unique = false)[1])
+    if 20 * cld(n, 2) > _main_axis(fig).scene.viewport[].widths[2]
+        _info("Too many channels to fit the legend: legend is not drawn")
+        return nothing
+    end
     side = _side_layout(fig)
     GLMakie.Legend(
         side[2, 1],

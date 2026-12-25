@@ -57,40 +57,35 @@ function _mdiff(
     end
 
     # pooled sample for bootstrapping
-    ss = [s1; s2]
-    n_boot = size(s1, 1) * n
+    ch_n = size(s1, 1)
+    # samples of a channel next to each other in memory
+    ss = Matrix{Float64}(permutedims([s1; s2]))
+    n_boot = ch_n * n
     st = zeros(n_boot)
     # one seed per iteration: the result does not depend on the number of threads
     seeds = rand(rng, UInt64, n_boot)
 
-    # pre-allocate bootstrap buffers outside the thread loop
-    # each thread needs its own buffers to avoid races
-    # allocate inside the loop per iteration since Threads.@threads
-    # does not provide thread-local storage here
-    Threads.@threads for idx = 1:n_boot
-        rng_boot = Random.Xoshiro(seeds[idx])
+    # each block of iterations has its own buffer
+    len = cld(n_boot, Threads.nthreads())
+    Threads.@threads for b in [i:min(i + len - 1, n_boot) for i = 1:len:n_boot]
+        d = zeros(size(ss, 1))
+        for idx in b
+            rng_boot = Random.Xoshiro(seeds[idx])
 
-        # sample two independent bootstrap groups from the pooled data
-        s_tmp1 = zeros(size(s1, 1), size(s1, 2))
-        idx_a = rand(rng_boot, axes(ss, 1), size(s1, 1))
-        @inbounds for idx2 in axes(s1, 1)
-            s_tmp1[idx2, :] = ss[idx_a[idx2], :]
-        end
-        bs1_mean = vec(mean(s_tmp1, dims = 1))
+            # difference of the means of two independent bootstrap groups sampled from the pooled
+            # data
+            fill!(d, 0)
+            for c in rand(rng_boot, axes(ss, 2), ch_n)
+                @views d .+= ss[:, c]
+            end
+            for c in rand(rng_boot, axes(ss, 2), ch_n)
+                @views d .-= ss[:, c]
+            end
+            d ./= ch_n
 
-        s_tmp2 = zeros(size(s1, 1), size(s1, 2))
-        idx_b = rand(rng_boot, axes(ss, 1), size(s1, 1))
-        @inbounds for idx2 in axes(s1, 1)
-            s_tmp2[idx2, :] = ss[idx_b[idx2], :]
-        end
-        bs2_mean = vec(mean(s_tmp2, dims = 1))
-
-        if method === :absdiff
-            # statistic: maximum absolute difference between mean waveforms
-            @inbounds st[idx] = maximum(abs, bs1_mean .- bs2_mean)
-        else
-            # statistic: integrated area of the squared difference
-            @inbounds st[idx] = Simpson.simpson((bs1_mean .- bs2_mean) .^ 2)
+            # statistic: maximum absolute difference between mean waveforms or integrated area of
+            # the squared difference
+            st[idx] = method === :absdiff ? maximum(abs, d) : Simpson.simpson(d .^ 2)
         end
     end
 

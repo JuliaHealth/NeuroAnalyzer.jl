@@ -247,7 +247,7 @@ end
 @test_throws ArgumentError bpsplit(e10; ch = "Fp1", fprototype = :butterworth)
 
 @info "Test: fconv()"
-@test NeuroAnalyzer._fconv(v1, kernel = v2) == ComplexF64[
+@test NeuroAnalyzer._fconv(v1, kernel = v2) ≈ ComplexF64[
     1.5999999999999996 + 4.13548630602436e-17im,
     2.4999999999999996 + 0.0im,
     3.499999999999999 + 7.236218295908405e-17im,
@@ -1362,7 +1362,8 @@ f_rng_ica = (; kw...) -> NeuroAnalyzer._ica_decompose(x_rng; n = 3, iter = 20, k
 @test f_rng_ica(; rng = NeuroAnalyzer.Random.Xoshiro(1)) != f_rng_ica(; rng = NeuroAnalyzer.Random.Xoshiro(2))
 g_rng = copy(NeuroAnalyzer.Random.default_rng())
 f_rng_ica()
-@test copy(NeuroAnalyzer.Random.default_rng()) == g_rng
+# (not compared directly: starting threads changes the part of its state used to seed the tasks)
+@test rand(copy(NeuroAnalyzer.Random.default_rng()), 4) == rand(g_rng, 4)
 
 @info "Test: ica_decompose(method = :infomax)"
 # known sources: 2 super-Gaussian (Laplace), 1 sub-Gaussian (uniform), 1 sinusoid (sub-Gaussian),
@@ -2834,5 +2835,30 @@ for thr_fn in (
     end
     @test all(isequal(thr_ref), thr_res)
 end
+
+@info "Test: _wmedian!(), _filter_poly(), _fastica!(), bpsplit() of short epochs"
+let rng = NeuroAnalyzer.Random.Xoshiro(1)
+    # weighted median: short vectors (insertion sort) and long ones
+    for k in (5, 64, 65, 200)
+        v, w = randn(rng, k), rand(rng, k)
+        i = sortperm(v)
+        c = cumsum(w[i])
+        @test NeuroAnalyzer._wmedian!(copy(v), copy(w)) ≈ v[i][findfirst(>=(c[end] / 2), c)]
+    end
+    # polynomials of the given order are not changed
+    t = range(-1, 1, 100)
+    x = collect(1 .+ 2 .* t .- 3 .* t .^ 2)
+    @test NeuroAnalyzer._filter_poly(x; order = 3, window = 20) ≈ x atol = 1e-6
+    # independent sources of a mixture are found
+    s = [sign.(sin.(0.11 .* (1:5200)))'; (mod.(1:5200, 37) ./ 37 .- 0.5)'; rand(rng, 5200)' .- 0.5]
+    o = keep_channel(NeuroAnalyzer.trim(eeg; seg = (0, 5000 / sr(eeg)), keep = true); ch = ["Fp1", "Fp2", "F3"])
+    s = s[:, 1:signal_len(o)]
+    o.data = reshape([1.0 0.5 0.3; 0.4 1.0 -0.6; -0.2 0.7 1.0] * s, 3, :, 1)
+    d = ica_decompose(o; ch = "all", n = 3, method = :fastica)
+    r = abs.(NeuroAnalyzer.cor(d.ic', s'))
+    @test all(>(0.98), maximum(r; dims = 2)) && sort(vec(getindex.(argmax(r; dims = 2), 2))) == 1:3
+end
+# epochs shorter than the filter
+@test_throws ArgumentError bpsplit(epoch(eeg; ep_len = 1); ch = "Fp1")
 
 true

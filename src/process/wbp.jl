@@ -32,14 +32,16 @@ function _wbp(
     pad >= 0 || throw(ArgumentError("pad must be ≥ 0."))
     frq <= fs / 2 || throw(ArgumentError("frq must be ≤ $(fs / 2)."))
 
-    n = length(s)
-    pad > 0 && (s = pad0(s, pad))
-
     kernel = generate_morlet(fs, frq, 1; ncyc = ncyc, complex = true)
+    return _wbp(s, _fconv_config(kernel, length(s) + pad); pad = pad)
+end
 
+# `cfg`: prepared wavelet, see _fconv_config()
+function _wbp(s::AbstractVector, cfg::NamedTuple; pad::Int64)::Vector{Float64}
     # the complex wavelet passes only the positive frequencies of the real signal: the
     # real part is doubled for unit gain at frq; the padding is removed
-    return 2 .* real.(_fconv(s; kernel = kernel, norm = true))[1:n]
+    y = _fconv(pad > 0 ? pad0(s, pad) : s, cfg)
+    return 2 .* real.(@view(y[1:length(s)]))
 end
 
 """
@@ -77,16 +79,16 @@ function _wbp(
     # pre-allocate output
     s_new = similar(s, Float64)
 
+    # validate the arguments
+    _wbp(zeros(size(s, 2)); pad = pad, frq = frq, fs = fs, ncyc = ncyc)
+    # the spectrum of the wavelet is calculated once
+    kernel = generate_morlet(fs, frq, 1; ncyc = ncyc, complex = true)
+    cfg = _fconv_config(kernel, size(s, 2) + pad)
+
     # calculate over channels and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
-        s_new[ch_idx, :, ep_idx] = _wbp(
-            @view(s[ch_idx, :, ep_idx]),
-            pad = pad,
-            frq = frq,
-            fs = fs,
-            ncyc = ncyc,
-        )
+        s_new[ch_idx, :, ep_idx] = _wbp(@view(s[ch_idx, :, ep_idx]), cfg; pad = pad)
     end
 
     return s_new

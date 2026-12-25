@@ -61,6 +61,8 @@ function _cwd(
     try
         # dry run on the first slice to determine the number of wavelet scales
         n_scales = size(ContinuousWavelets.cwt(s[1, :, 1], wt), 2)
+        # the filter bank is calculated once
+        daughters = first(computeWavelets(ep_len, wt))
 
         # pre-allocate output
         ct = zeros(complex ? ComplexF64 : Float64, ch_n, n_scales, ep_len, ep_n)
@@ -68,8 +70,14 @@ function _cwd(
         # calculate over channel and epochs
         @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = idx[1], idx[2]
-            ct[ch_idx, :, :, ep_idx] =
-                NeuroAnalyzer._cwd(@view(s[ch_idx, :, ep_idx]); wt = wt, complex = complex)
+            c = ContinuousWavelets.cwt(@view(s[ch_idx, :, ep_idx]), wt, daughters)
+            for k = 1:n_scales
+                if complex
+                    @views ct[ch_idx, k, :, ep_idx] .= c[:, k]
+                else
+                    @views ct[ch_idx, k, :, ep_idx] .= real.(c[:, k])
+                end
+            end
         end
 
         return ct

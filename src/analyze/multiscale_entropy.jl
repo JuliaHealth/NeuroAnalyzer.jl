@@ -30,8 +30,7 @@ function _multiscale_entropy(
     sd == 0 && return zeros(length(scales))
 
     # the tolerance is that of the original signal
-    se = SampleEntropy(; m = m, r = r * sd)
-    return [ComplexityMeasures.complexity(se, _coarse_grain(s, k)) for k in scales]
+    return [_sample_entropy(_coarse_grain(s, k), m, r * sd) for k in scales]
 end
 
 # means of consecutive non-overlapping windows of `k` samples (an incomplete last window is

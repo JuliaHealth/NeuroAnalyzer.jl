@@ -113,14 +113,14 @@ function _pacor(
     s_tmp = demean ? _remove_dc(s) : s
 
     # positive and negative lags computed separately (reverse trick for negative)
-    # lags 1:l only, lag 0 is 1 by definition: StatsBase.pacf(; method = :yulewalker) returns
-    # shifted values (lag 1 = the lag-2 autocorrelation) when lag 0 is requested
     if method === :reg
         pac = vcat(1.0, _pacf_reg(s_tmp, l))
         pac_neg = vcat(1.0, _pacf_reg(reverse(s_tmp), l))
     else
-        pac = vcat(1.0, pacf(s_tmp, collect(1:l); method = :yulewalker))
-        pac_neg = vcat(1.0, pacf(reverse(s_tmp), collect(1:l); method = :yulewalker))
+        # from the autocorrelations (the same for the reversed signal)
+        ac = autocor(s_tmp, 0:l)
+        pac = vcat(1.0, _pacf_dl(ac, l))
+        pac_neg = pac
     end
 
     # concatenate to form the symmetric lag vector: [−l … −1, 0, +1 … +l].
@@ -289,8 +289,8 @@ function pacor(
     l_samp = round(Int64, l * sr(obj))
 
     # validate
-    l_samp <= size(obj, 2) ||
-        throw(ArgumentError("l must be <= $(size(obj, 2) / sr(obj)) s."))
+    l_samp < size(obj, 2) ||
+        throw(ArgumentError("l must be < $(size(obj, 2) / sr(obj)) s."))
     l_samp >= 1 || throw(ArgumentError("l must be ≥ $(1 / sr(obj)) s (1 sample)."))
     if datatype(obj) in ("erp", "erf")
         pac = _pacor(

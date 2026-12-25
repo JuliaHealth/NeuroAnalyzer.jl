@@ -96,6 +96,73 @@ end
 _edf_sub(s::AbstractString)::String =
     isempty(strip(s)) ? "X" : replace(strip(s), r"\s+" => "_")
 
+# minimum and maximum of each channel (NaN values are 0), and whether there are NaN and infinite
+# values
+function _edf_range(
+    x::AbstractMatrix{<:Real},
+)::Tuple{Vector{Float64}, Vector{Float64}, Bool, Bool}
+    lo = fill(Inf, size(x, 1))
+    hi = fill(-Inf, size(x, 1))
+    has_nan = has_inf = false
+    @inbounds for j in axes(x, 2), i in axes(x, 1)
+        v = Float64(x[i, j])
+        if isnan(v)
+            has_nan = true
+            v = 0.0
+        end
+        has_inf |= isinf(v)
+        lo[i] = min(lo[i], v)
+        hi[i] = max(hi[i], v)
+    end
+    return lo, hi, has_nan, has_inf
+end
+
+# write the data records: `spr` samples of each channel as little-endian 16-bit (EDF) or 24-bit
+# (BDF) integers, then the annotations `ann` (nothing: no annotations signal). The records are
+# prepared in parallel, up to 64 MB at once
+function _edf_write_records(
+    io::IO,
+    x::AbstractMatrix{<:Real},
+    plo::Vector{Float64},
+    g::Vector{Float64},
+    dmin::Int64,
+    dmax::Int64,
+    spr::Int64,
+    ann::Union{Nothing, AbstractVector},
+    ann_spr::Int64,
+)::Nothing
+    ch_n, n = size(x)
+    n_rec = cld(n, spr)
+    bps = dmax > typemax(Int16) ? 3 : 2
+    rec_len = bps * (spr * ch_n + ann_spr)
+    n_buf = clamp(2^26 ÷ rec_len, 1, n_rec)
+    buf = Matrix{UInt8}(undef, rec_len, n_buf)
+    for rs in Iterators.partition(1:n_rec, n_buf)
+        Threads.@threads for b in eachindex(rs)
+            r = rs[b]
+            @inbounds for k = 1:spr
+                j = (r - 1) * spr + k
+                for i = 1:ch_n
+                    v = j <= n ? Float64(x[i, j]) : 0.0
+                    isnan(v) && (v = 0.0)
+                    d = clamp(round(Int32, (v - plo[i]) * g[i] + dmin), Int32(dmin), Int32(dmax))
+                    o = bps * ((i - 1) * spr + k - 1)
+                    buf[o + 1, b] = d % UInt8
+                    buf[o + 2, b] = (d >> 8) % UInt8
+                    bps == 3 && (buf[o + 3, b] = (d >> 16) % UInt8)
+                end
+            end
+            if !isnothing(ann)
+                o = bps * spr * ch_n
+                buf[(o + 1):end, b] .= 0x00
+                buf[(o + 1):(o + length(ann[r])), b] .= ann[r]
+            end
+        end
+        write(io, @view(buf[:, 1:length(rs)]))
+    end
+    return nothing
+end
+
 function _export_edf(
     obj::NeuroAnalyzer.NEURO;
     file_name::String,
@@ -130,24 +197,19 @@ function _export_edf(
     dmin, dmax = bdf ? (-8388608, 8388607) : (-32768, 32767)
 
     # signal: all epochs one after another, padded to whole records
-    x = Float64.(reshape(obj.data, ch_n, :))
+    x = reshape(obj.data, ch_n, :)
     n = size(x, 2)
     n_rec = cld(n, spr)
-    if any(isnan, x)
-        _warn("NaN values are written as 0.")
-        x[isnan.(x)] .= 0
-    end
-    any(isinf, x) && throw(ArgumentError("Infinite values cannot be exported."))
+    lo, hi, has_nan, has_inf = _edf_range(x)
+    has_nan && _warn("NaN values are written as 0.")
+    has_inf && throw(ArgumentError("Infinite values cannot be exported."))
 
     # physical range of each channel (written with at most 8 characters, outwards)
-    pmin = String[]
-    pmax = String[]
-    for i = 1:ch_n
-        lo, hi = extrema(view(x, i, :))
-        lo == hi && (lo -= 1; hi += 1)
-        push!(pmin, _edf_num(lo; down = true))
-        push!(pmax, _edf_num(hi; down = false))
-    end
+    flat = lo .== hi
+    lo[flat] .-= 1
+    hi[flat] .+= 1
+    pmin = [_edf_num(v; down = true) for v in lo]
+    pmax = [_edf_num(v; down = false) for v in hi]
     plo = parse.(Float64, pmin)
     phi = parse.(Float64, pmax)
 
@@ -299,33 +361,10 @@ function _export_edf(
     # ------------------------------------------------------------------ #
     # digital values: (x − pmin) / (pmax − pmin) × (dmax − dmin) + dmin
     g = [(dmax - dmin) / (phi[i] - plo[i]) for i = 1:ch_n]
-    dig = Matrix{Int32}(undef, ch_n, n_rec * spr)
-    @inbounds for i = 1:ch_n, j = 1:(n_rec * spr)
-        v = j <= n ? x[i, j] : 0.0
-        dig[i, j] =
-            clamp(round(Int32, (v - plo[i]) * g[i] + dmin), Int32(dmin), Int32(dmax))
-    end
     open(file_name, "w") do io
         write(io, hdr)
-        buf = Vector{UInt8}(undef, bps * spr)
-        for r = 1:n_rec
-            cols = ((r - 1) * spr + 1):(r * spr)
-            for i = 1:ch_n
-                for (k, j) in enumerate(cols)
-                    v = dig[i, j]
-                    o = bps * (k - 1)
-                    buf[o + 1] = UInt8(v & 0xff)
-                    buf[o + 2] = UInt8((v >> 8) & 0xff)
-                    bdf && (buf[o + 3] = UInt8((v >> 16) & 0xff))
-                end
-                write(io, buf)
-            end
-            if plus
-                a = zeros(UInt8, bps * ann_spr)
-                a[1:length(ann_bytes[r])] .= ann_bytes[r]
-                write(io, a)
-            end
-        end
+        _edf_write_records(io, x, plo, g, dmin, dmax, spr, plus ? ann_bytes : nothing, ann_spr)
+        return nothing
     end
 
     return nothing

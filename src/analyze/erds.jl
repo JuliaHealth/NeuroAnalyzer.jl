@@ -420,16 +420,17 @@ function erds_tf(
     ti = _erds_tlim(tlim, t)
 
     # power of the trials (frequency, time, channel, trial)
-    P = sp.p[fi, :, :, :]
+    P = length(fi) == size(sp.p, 1) ? sp.p : sp.p[fi, :, :, :]
     itv && (P .*= ep_n / (ep_n - 1))
 
     seeds = rand(rng, UInt64, ch_n)
     e = zeros(length(f), length(ti), ch_n)
     pv = nboot > 0 ? zeros(length(f), length(ti), ch_n) : nothing
     @inbounds Threads.@threads for ch_idx = 1:ch_n
-        Pc = P[:, :, ch_idx, :]
-        e[:, :, ch_idx] = _erds_pct(dropdims(mean(Pc; dims = 3); dims = 3), bi)[:, ti]
+        A = dropdims(mean(@view(P[:, :, ch_idx, :]); dims = 3); dims = 3)
+        e[:, :, ch_idx] = _erds_pct(A, bi)[:, ti]
         if nboot > 0
+            Pc = P[:, :, ch_idx, :]
             pb = _erds_boot(Pc, bi; nboot = nboot, rng = Random.Xoshiro(seeds[ch_idx]))
             pv[:, :, ch_idx] = _erds_correct(pb[:, ti], correction)
         end

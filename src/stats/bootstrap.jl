@@ -1,12 +1,28 @@
 export bootstrap_ci
 export bootstrap_stat
 
-# mean trace of n epochs drawn at random (with replacement) from s (samples × epochs)
-_bootstrap_mean(
+# `n1` bootstrap means (rows) of the columns of `s`: averages of `n2` columns drawn with
+# replacement, as a matrix product of `s` and the number of times each column was drawn
+function _bootstrap_means(
     s::AbstractMatrix,
-    n::Int64;
+    n1::Int64,
+    n2::Int64;
     rng::AbstractRNG = Random.default_rng(),
-)::Vector{Float64} = vec(mean(@view(s[:, rand(rng, axes(s, 2), n)]); dims = 2))
+)::Matrix{Float64}
+    if all(isfinite, s)
+        w = zeros(size(s, 2), n1)
+        for i = 1:n1, j in rand(rng, axes(s, 2), n2)
+            w[j, i] += 1.0
+        end
+        return permutedims(Matrix{Float64}(s) * w) ./ n2
+    end
+    # missing values: only the columns that were drawn are used
+    m = zeros(n1, size(s, 1))
+    for i = 1:n1
+        m[i, :] = mean(@view(s[:, rand(rng, axes(s, 2), n2)]); dims = 2)
+    end
+    return m
+end
 
 """
     bootstrap_ci(s; <keyword arguments>)
@@ -49,27 +65,17 @@ function bootstrap_ci(
     n1 > 0 || throw(ArgumentError("n1 must be > 0."))
     n2 > 0 || throw(ArgumentError("n2 must be > 0."))
 
-    # number of time points
-    tp_n = size(s, 1)
-    # number of epochs
-    ep_n = size(s, 2)
-
-    # stage 1: build n1 bootstrap mean traces of shape (n1 × tp_n)
-    progbar = Progress(n1; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
-
-    s_boot = zeros(n1, tp_n)
-    @inbounds for idx1 = 1:n1
-        s_boot[idx1, :] = _bootstrap_mean(s, n2; rng = rng)
-        progress_bar && next!(progbar)
-    end
-    progress_bar && finish!(progbar)
+    # stage 1: build n1 bootstrap mean traces of shape (n1 × time points)
+    s_boot = _bootstrap_means(s, n1, n2; rng = rng)
 
     # stage 2: derive CI bounds from the empirical quantiles of the bootstrap distribution
     ci_l = (1.0 - cl) / 2
-    ll = [quantile(@view(s_boot[:, tp]), ci_l) for tp in axes(s_boot, 2)]
-    ul = [quantile(@view(s_boot[:, tp]), 1.0 - ci_l) for tp in axes(s_boot, 2)]
-
     gm = vec(mean(s_boot; dims = 1))
+    ll = zeros(size(s_boot, 2))
+    ul = zeros(size(s_boot, 2))
+    Threads.@threads for tp in axes(s_boot, 2)
+        ll[tp], ul[tp] = quantile!(@view(s_boot[:, tp]), (ci_l, 1.0 - ci_l))
+    end
 
     return (; gm, ll, ul)
 end
@@ -130,9 +136,10 @@ function bootstrap_stat(
     # initialize progress bar
     progbar = Progress(n1; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
 
+    # evaluate the statistic on the means of n2 epochs drawn with replacement
+    s_boot = permutedims(_bootstrap_means(s, n1, n2; rng = rng))
     for idx1 = 1:n1
-        # evaluate the statistic on the mean of n2 epochs drawn with replacement
-        result[idx1] = apply_f(_bootstrap_mean(s, n2; rng = rng))
+        result[idx1] = apply_f(s_boot[:, idx1])
         progress_bar && next!(progbar)
     end
     progress_bar && finish!(progbar)

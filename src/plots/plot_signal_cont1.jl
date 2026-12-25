@@ -429,13 +429,14 @@ function plot_cont(
                 linewidth = 1,
                 color = :black,
             )
-            for idx in eachindex(markers_pos)
+            # one plot of all labels: a plot for each label is very slow for many markers
+            if !isempty(markers_pos)
                 markers_ypos = _draw_lift(ch1, nch) do v1, v2
-                    return (markers_pos[idx], v1 + (v2 - 1) + 0.5)
+                    return [Point2(x, v1 + (v2 - 1) + 0.5) for x in markers_pos]
                 end
                 GLMakie.textlabel!(
                     ax1, markers_ypos;
-                    text = "$(markers_id[idx]) / $(markers_desc[idx])",
+                    text = string.(markers_id, " / ", markers_desc),
                     text_align = (:left, :center),
                     fontsize = 8,
                     cornerradius = 0,

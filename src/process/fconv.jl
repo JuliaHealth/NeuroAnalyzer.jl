@@ -26,24 +26,44 @@ function _fconv(
     isempty(kernel) &&
         throw(ArgumentError("kernel must be non-empty."))
 
-    s_fft = fft0(s, length(kernel) - 1)
-    kernel_fft = fft0(kernel, length(s) - 1)
+    return _fconv(s, _fconv_config(kernel, length(s); norm = norm))
+end
 
+# spectrum of the kernel (normalized by its largest magnitude if `norm`) and FFT plans for the
+# convolution of signals of `n` samples; may be used by many threads at the same time
+function _fconv_config(kernel::AbstractVector, n::Int64; norm::Bool = true)::NamedTuple
+    isempty(kernel) && throw(ArgumentError("kernel must be non-empty."))
+    nfft = n + length(kernel) - 1
+    flags = FFTW.ESTIMATE | FFTW.UNALIGNED
+    plan = FFTW.plan_fft!(zeros(ComplexF64, nfft); flags = flags)
+    iplan = FFTW.plan_ifft!(zeros(ComplexF64, nfft); flags = flags)
+
+    k_fft = zeros(ComplexF64, nfft)
+    copyto!(k_fft, kernel)
+    plan * k_fft
     if norm
-        km = cmax(kernel_fft)
+        km = cmax(k_fft)
         # guard against a zero kernel (all elements zero → cmax = 0)
         iszero(km) && throw(
             ArgumentError(
                 "kernel is all-zero; convolution would produce NaN output.",
             ),
         )
-        kernel_fft ./= km
+        k_fft ./= km
     end
 
-    s_conv = ifft0(s_fft .* kernel_fft)
-    s_new = _remove_kernel(s_conv, kernel)
+    return (; k_fft, plan, iplan, kernel)
+end
 
-    return s_new
+function _fconv(s::AbstractVector, cfg::NamedTuple)::Vector{ComplexF64}
+    length(s) + length(cfg.kernel) - 1 == length(cfg.k_fft) ||
+        throw(ArgumentError("cfg was prepared for signals of another length."))
+    x = zeros(ComplexF64, length(cfg.k_fft))
+    copyto!(x, s)
+    cfg.plan * x
+    x .*= cfg.k_fft
+    cfg.iplan * x
+    return _remove_kernel(x, cfg.kernel)
 end
 
 """
@@ -82,6 +102,8 @@ function _fconv(
 
     # pre-allocate output
     s_new = zeros(ComplexF64, size(s))
+    # the spectrum of the kernel is calculated once
+    cfg = _fconv_config(kernel, size(s, 2); norm = norm)
 
     # initialize progress bar
     progbar =
@@ -91,7 +113,7 @@ function _fconv(
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         s_new[ch_idx, :, ep_idx] =
-            _fconv(@view(s[ch_idx, :, ep_idx]), kernel = kernel, norm = norm)
+            _fconv(@view(s[ch_idx, :, ep_idx]), cfg)
 
         # update progress bar
         progress_bar && next!(progbar)

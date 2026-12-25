@@ -138,8 +138,50 @@ function _interpolator(
         Matrix{Float64}([loc_x loc_y]'),
         Vector{Float64}(s),
     )
+    # radial basis functions
+    itp_si isa ScatteredInterpolation.RBFInterpolant && return (x, y) -> _rbf_eval(
+        Vector{Float64}(itp_si.w), Vector{Float64}(loc_x), Vector{Float64}(loc_y), itp_si.rbf, x, y,
+    )
     # query points as a (2 × n_points) matrix
     return (x, y) -> vec(ScatteredInterpolation.evaluate(itp_si, Matrix{Float64}([x y]')))
+end
+
+# sum of the radial basis functions `rbf` with the weights `w`, centered at the points (px, py), at
+# the points (x, y)
+function _rbf_eval(
+    w::Vector{Float64},
+    px::Vector{Float64},
+    py::Vector{Float64},
+    rbf::F,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+)::Vector{Float64} where {F}
+    out = zeros(length(x))
+    # multithreading pays off only for many query points (e.g. a grid)
+    if length(x) > 1000
+        Threads.@threads for i in eachindex(out)
+            out[i] = _rbf_eval(w, px, py, rbf, Float64(x[i]), Float64(y[i]))
+        end
+    else
+        for i in eachindex(out)
+            out[i] = _rbf_eval(w, px, py, rbf, Float64(x[i]), Float64(y[i]))
+        end
+    end
+    return out
+end
+function _rbf_eval(
+    w::Vector{Float64},
+    px::Vector{Float64},
+    py::Vector{Float64},
+    rbf::F,
+    x::Float64,
+    y::Float64,
+)::Float64 where {F}
+    v = 0.0
+    @inbounds for j in eachindex(w, px, py)
+        v += w[j] * rbf(sqrt((x - px[j])^2 + (y - py[j])^2))
+    end
+    return v
 end
 
 """

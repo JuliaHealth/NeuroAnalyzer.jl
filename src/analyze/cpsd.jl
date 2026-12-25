@@ -2,8 +2,12 @@ export cpsd
 
 # Slepian tapers, FFT plan and frequencies of the multitaper cross-spectra of signals of `n`
 # samples; calculated once for all channels and epochs
-function _cpsd_mt_config(n::Int64; fs::Int64, nt::Int64)::NamedTuple
-    nfft = nextfastfft(n)
+function _cpsd_mt_config(
+    n::Int64;
+    fs::Int64,
+    nt::Int64,
+    nfft::Int64 = nextfastfft(n),
+)::NamedTuple
     return (;
         tapers = DSP.dpss(n, (nt + 1) ÷ 2, nt),
         nfft,

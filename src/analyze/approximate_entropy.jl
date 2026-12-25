@@ -27,7 +27,33 @@ function _approximate_entropy(
     sd = std(s)
     sd == 0 && return 0.0
 
-    return ComplexityMeasures.complexity(ApproximateEntropy(; m = m, r = r * sd), s)
+    x = Vector{Float64}(s)
+    return _apen_phi(x, r * sd, Val(m)) - _apen_phi(x, r * sd, Val(m + 1))
+end
+
+# mean logarithm of the fraction of sequences of K samples within `r` of each sequence (itself
+# included)
+function _apen_phi(x::Vector{Float64}, r::Float64, ::Val{K})::Float64 where {K}
+    n = length(x) - K + 1
+    e, p = _sorted_sequences(x, n, K)
+    c = ones(Int64, n)
+    j2 = 1
+    @inbounds for i = 1:(n - 1)
+        while j2 < n && e[j2 + 1, 1] - e[i, 1] <= r
+            j2 += 1
+        end
+        ei = ntuple(k -> e[i, k], Val(K))
+        ci = 0
+        @simd for j = (i + 1):j2
+            # the first samples are within r
+            m = mapreduce(k -> k == 1 || abs(e[j, k] - ei[k]) <= r, &, ntuple(identity, Val(K)))
+            ci += m
+            c[j] += m
+        end
+        c[i] += ci
+    end
+    c[p] = c[:]
+    return sum(k -> log(k / n), c) / n
 end
 
 """

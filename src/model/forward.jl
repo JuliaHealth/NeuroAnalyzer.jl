@@ -99,11 +99,10 @@ function _src_inside(
 )::NeuroAnalyzer.SOURCESPACE
     keep = _inside_surface(src.pos, srf)
     if mindist > 0
-        v = srf.vertices
         idx = findall(keep)
         d = zeros(length(idx))
         Threads.@threads for i in eachindex(idx)
-            d[i] = sqrt(minimum(sum((v .- src.pos[idx[i], :]') .^ 2; dims = 2)))
+            d[i] = _vertex_dist(src.pos[idx[i], 1], src.pos[idx[i], 2], src.pos[idx[i], 3], srf.vertices)
         end
         keep[idx[d .< mindist]] .= false
     end
@@ -159,30 +158,35 @@ function _project_tri(
     f::AbstractMatrix{<:Integer},
 )::Tuple{Matrix{Float64}, Vector{Int64}}
     nt = size(f, 1)
-    r1 = v[f[:, 1], :]
-    r12 = v[f[:, 2], :] .- r1
-    r13 = v[f[:, 3], :] .- r1
-    a = vec(sum(r12 .^ 2; dims = 2))
-    b = vec(sum(r13 .^ 2; dims = 2))
-    c = vec(sum(r12 .* r13; dims = 2))
+    vt(i) = (Float64(v[i, 1]), Float64(v[i, 2]), Float64(v[i, 3]))
+    r1 = [vt(f[t, 1]) for t = 1:nt]
+    r12 = [vt(f[t, 2]) .- r1[t] for t = 1:nt]
+    r13 = [vt(f[t, 3]) .- r1[t] for t = 1:nt]
+    a = [_dot3(x, x) for x in r12]
+    b = [_dot3(x, x) for x in r13]
+    c = [_dot3(x, y) for (x, y) in zip(r12, r13)]
     det = a .* b .- c .^ 2
     det[det .== 0] .= 1
-    nn = permutedims(reduce(hcat, [LinearAlgebra.normalize(LinearAlgebra.cross(r12[i, :], r13[i, :])) for i in 1:nt]))
+    nn = [_cross3(x, y) for (x, y) in zip(r12, r13)]
+    for t = 1:nt
+        l = sqrt(_dot3(nn[t], nn[t]))
+        nn[t] = nn[t] ./ l
+    end
     w = zeros(size(p, 1), 3)
     tri = zeros(Int64, size(p, 1))
     trid(pp, qq, p0, q0, aa, bb, cc, dist) =
         sqrt((pp - p0)^2 * aa + (qq - q0)^2 * bb + (pp - p0) * (qq - q0) * cc + dist^2)
     Threads.@threads for i in axes(p, 1)
-        x = p[i, :]
+        x = (Float64(p[i, 1]), Float64(p[i, 2]), Float64(p[i, 3]))
         best = Inf
         bt = 1
-        for t in 1:nt
-            dr = x .- r1[t, :]
-            v1 = LinearAlgebra.dot(r12[t, :], dr)
-            v2 = LinearAlgebra.dot(r13[t, :], dr)
+        @inbounds for t in 1:nt
+            dr = x .- r1[t]
+            v1 = _dot3(r12[t], dr)
+            v2 = _dot3(r13[t], dr)
             pp = (b[t] * v1 - c[t] * v2) / det[t]
             qq = (a[t] * v2 - c[t] * v1) / det[t]
-            dist = LinearAlgebra.dot(dr, nn[t, :])
+            dist = _dot3(dr, nn[t])
             if pp >= 0 && qq >= 0 && pp <= 1 && qq <= 1 && pp + qq < 1
                 d = abs(dist)
             else
@@ -198,12 +202,12 @@ function _project_tri(
             d < best && (best = d; bt = t)
         end
         # barycentric coordinates of the projection on the plane of the triangle
-        dr = x .- r1[bt, :]
-        v1 = LinearAlgebra.dot(dr, r12[bt, :])
-        v2 = LinearAlgebra.dot(dr, r13[bt, :])
+        dr = x .- r1[bt]
+        v1 = _dot3(dr, r12[bt])
+        v2 = _dot3(dr, r13[bt])
         xx = (b[bt] * v1 - c[bt] * v2) / det[bt]
         yy = (a[bt] * v2 - c[bt] * v1) / det[bt]
-        w[i, :] = [1 - xx - yy, xx, yy]
+        w[i, 1], w[i, 2], w[i, 3] = 1 - xx - yy, xx, yy
         tri[i] = bt
     end
     return w, tri
@@ -355,7 +359,7 @@ function _fwd_model_eeg(
     solp = zeros(size(pts, 1), size(bem.solution, 2))
     for i in axes(pts, 1)
         for j in 1:3
-            solp[i, :] .+= w[i, j] .* bem.solution[off + scalp.faces[tri[i], j], :]
+            @views solp[i, :] .+= w[i, j] .* bem.solution[off + scalp.faces[tri[i], j], :]
         end
     end
     sol = isnothing(ref) ? solp : solp[1:(end - 1), :] .- solp[end:end, :]
@@ -420,24 +424,8 @@ function _fwd_model_meg(
     sol = zeros(nc, size(bem.solution, 2))
     for (si, s) in enumerate(bem.surfaces)
         v = s.vertices ./ 1000
-        coeff = zeros(nc, size(v, 1))
-        for t in eachrow(s.faces)
-            tn = LinearAlgebra.cross(v[t[2], :] .- v[t[1], :], v[t[3], :] .- v[t[1], :])
-            ta = LinearAlgebra.norm(tn) / 2
-            tn ./= 2ta
-            for vi in t
-                df = rmag_m .- v[vi, :]'
-                den = 3 .* sum(df .^ 2; dims = 2) .^ 1.5
-                cr = hcat(df[:, 2] .* tn[3] .- df[:, 3] .* tn[2],
-                          df[:, 3] .* tn[1] .- df[:, 1] .* tn[3],
-                          df[:, 1] .* tn[2] .- df[:, 2] .* tn[1])
-                x = vec(sum(cr .* wc; dims = 2)) ./ (vec(den) ./ ta)
-                for (p, b) in enumerate(bins)
-                    coeff[b, vi] += x[p]
-                end
-            end
-        end
-        sol .+= ((σ[si] - σ_out[si]) .* coeff) * bem.solution[(offs[si] + 1):offs[si + 1], :]
+        coeff = _bem_field_coefs(rmag_m, wc, bins, nc, v, s.faces)
+        LinearAlgebra.mul!(sol, coeff, view(bem.solution, (offs[si] + 1):offs[si + 1], :), σ[si] - σ_out[si], 1)
     end
     sol .*= _bem_mults(bem)'
     # gradient compensation of the volume currents (of the primary currents: _fwd_gain())
@@ -549,44 +537,108 @@ function _fwd_model_fiff(
     )
 end
 
+# field at the coils of a linear potential on the triangles: coefficients of the vertices v (nc coils
+# × vertices); rr, wc: integration points of the coils and their weighted normals, bins: their coils
+function _bem_field_coefs(
+    rr::Matrix{Float64},
+    wc::Matrix{Float64},
+    bins::Vector{Int64},
+    nc::Int64,
+    v::Matrix{Float64},
+    f::AbstractMatrix{<:Integer},
+)::Matrix{Float64}
+    # sum of the normals × area of the triangles of each vertex
+    nv = zeros(3, size(v, 1))
+    @inbounds for t in axes(f, 1)
+        t1, t2, t3 = f[t, 1], f[t, 2], f[t, 3]
+        n = _cross3(
+            (v[t2, 1] - v[t1, 1], v[t2, 2] - v[t1, 2], v[t2, 3] - v[t1, 3]),
+            (v[t3, 1] - v[t1, 1], v[t3, 2] - v[t1, 2], v[t3, 3] - v[t1, 3]),
+        )
+        for vi in (t1, t2, t3), k = 1:3
+            nv[k, vi] += n[k] / 2
+        end
+    end
+    coeff = zeros(nc, size(v, 1))
+    Threads.@threads for vi in axes(v, 1)
+        n = (nv[1, vi], nv[2, vi], nv[3, vi])
+        @inbounds for p in eachindex(bins)
+            d = (rr[p, 1] - v[vi, 1], rr[p, 2] - v[vi, 2], rr[p, 3] - v[vi, 3])
+            d2 = _dot3(d, d)
+            coeff[bins[p], vi] += _dot3(_cross3(d, n), (wc[p, 1], wc[p, 2], wc[p, 3])) / (3 * d2 * sqrt(d2))
+        end
+    end
+    return coeff
+end
+
+# potential of three orthogonal unit dipoles (rows of R') at the position x: at the points rr (m),
+# in the columns c + 1 … c + 3 of G, without the factor 1 / 4πσ
+function _dipole_potential!(
+    G::AbstractMatrix{Float64},
+    c::Int64,
+    rr::Matrix{Float64},
+    x::NTuple{3, Float64},
+    R::Matrix{Float64},
+)::Nothing
+    @inbounds for i in axes(rr, 1)
+        d1, d2, d3 = rr[i, 1] - x[1], rr[i, 2] - x[2], rr[i, 3] - x[3]
+        dn = d1^2 + d2^2 + d3^2
+        dn *= sqrt(dn)
+        dn == 0 && (dn = 1.0)
+        for o = 1:3
+            G[i, c + o] = (d1 * R[1, o] + d2 * R[2, o] + d3 * R[3, o]) / dn
+        end
+    end
+    return nothing
+end
+
+# magnetic field of the primary currents of three orthogonal unit dipoles at the position x (head
+# frame, m) at the coils: added to the columns k + 1 … k + 3 of G, without the factor 1e-7
+function _dipole_field!(G::AbstractMatrix{Float64}, k::Int64, c::NamedTuple, x::NTuple{3, Float64})::Nothing
+    rr, nn = c.rmag, c.cosmag
+    @inbounds for p in eachindex(c.bins)
+        d = (rr[p, 1] - x[1], rr[p, 2] - x[2], rr[p, 3] - x[3])
+        d2 = _dot3(d, d)
+        dd = d2 * sqrt(d2)
+        dd == 0 && (dd = 1.0)
+        f = _cross3(d, (nn[p, 1], nn[p, 2], nn[p, 3]))
+        for o = 1:3
+            G[c.bins[p], k + o] += f[o] / dd * c.ws[p]
+        end
+    end
+    return nothing
+end
+
 # gain (channels × 3 sources, SI per A·m, head-frame orientations) of a forward model at source
 # positions in the frame of the MRI (m)
-function _fwd_gain(model, pos_mri::AbstractMatrix{<:Real})::Matrix{Float64}
+function _fwd_gain(model::NamedTuple, pos_mri::AbstractMatrix{<:Real})::Matrix{Float64}
     n = size(pos_mri, 1)
-    nch = length(model.labels)
     nm = model.nmeg
     R = model.hm[1:3, 1:3]
-    pos_head = nm > 0 ? _apply_transform(inv(model.hm), pos_mri) : pos_mri
     c = model.coils
-    gain = zeros(nch, 3 * n)
-    Threads.@threads for k in 1:n
-        local d, dn, gk, df, dd, cr, x, gp
-        # volume currents (potentials on the BEM surfaces)
-        d = model.bem_rr .- pos_mri[k, :]'
-        dn = sum(d .^ 2; dims = 2)
-        dn .*= sqrt.(dn)
-        dn[dn .== 0] .= 1
-        gk = model.sol * ((d * R) ./ dn)
-        if nm > 0
-            # MEG: primary currents (head frame)
-            df = c.rmag .- pos_head[k, :]'
-            dd = sum(df .^ 2; dims = 2) .^ 1.5
-            dd[dd .== 0] .= 1
-            # gradient compensation: field at the channels and the reference sensors
-            gp = isnothing(c.comp) ? gk : zeros(size(c.comp, 2), 3)
-            for o in 1:3
-                cr = o == 1 ? (df[:, 2] .* c.cosmag[:, 3] .- df[:, 3] .* c.cosmag[:, 2]) :
-                     o == 2 ? (df[:, 3] .* c.cosmag[:, 1] .- df[:, 1] .* c.cosmag[:, 3]) :
-                              (df[:, 1] .* c.cosmag[:, 2] .- df[:, 2] .* c.cosmag[:, 1])
-                x = cr ./ vec(dd) .* c.ws
-                for (p, b) in enumerate(c.bins)
-                    gp[b, o] += x[p]
-                end
-            end
-            isnothing(c.comp) || (gk[1:nm, :] .+= c.comp * gp)
-            gk[1:nm, :] .*= 1e-7
+    gain = zeros(length(model.labels), 3 * n)
+    # volume currents (potentials on the BEM surfaces), in blocks of sources
+    bl = min(n, 256)
+    G = Matrix{Float64}(undef, size(model.bem_rr, 1), 3 * bl)
+    for k0 = 0:bl:(n - 1)
+        m = min(bl, n - k0)
+        Threads.@threads for k = 1:m
+            i = k0 + k
+            _dipole_potential!(G, 3 * (k - 1), model.bem_rr, (pos_mri[i, 1], pos_mri[i, 2], pos_mri[i, 3]), R)
         end
-        gain[:, (3k - 2):(3k)] = gk
+        LinearAlgebra.mul!(view(gain, :, (3 * k0 + 1):(3 * (k0 + m))), model.sol, view(G, :, 1:(3 * m)))
+    end
+    if nm > 0
+        # MEG: primary currents (head frame)
+        pos_head = _apply_transform(inv(model.hm), pos_mri)
+        # gradient compensation: field at the channels and the reference sensors
+        gp = isnothing(c.comp) ? gain : zeros(size(c.comp, 2), 3 * n)
+        Threads.@threads for k = 1:n
+            _dipole_field!(gp, 3 * (k - 1), c, (pos_head[k, 1], pos_head[k, 2], pos_head[k, 3]))
+        end
+        gm = view(gain, 1:nm, :)
+        isnothing(c.comp) || LinearAlgebra.mul!(gm, c.comp, gp, 1, 1)
+        gm .*= 1e-7
     end
     return gain
 end

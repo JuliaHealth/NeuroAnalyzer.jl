@@ -40,10 +40,8 @@ function _pli(
         throw(ArgumentError("Both signals must have the same length."))
 
     # instantaneous phases
-    ht_data1 = htransform(s1)
-    ht_data2 = htransform(s2)
-    s1ph = ht_data1.ph
-    s2ph = ht_data2.ph
+    s1ph = phases(s1)
+    s2ph = phases(s2)
 
     # signal difference
     sd = s1 - s2
@@ -51,9 +49,23 @@ function _pli(
     # phase differences, wrapped to (-π, π]
     phd = angle.(cis.(s1ph .- s2ph))
     # PLI: asymmetry of the phase difference distribution around 0 (sign of sin(Δφ))
-    pv = abs(mean(sign.(sin.(phd))))
+    pv = abs(mean(x -> sign(sin(x)), phd))
 
     return (; pv, sd, phd, s1ph, s2ph)
+end
+
+# PLI of two signals given by their phases (in (-π, π]): sign(sin(ph1 - ph2)) without
+# trigonometric functions
+function _pli_phases(ph1::AbstractVector{Float64}, ph2::AbstractVector{Float64})::Float64
+    p = Float64(π)
+    n_pos, n_neg, n_nan = 0, 0, 0
+    @inbounds @simd for i in eachindex(ph1, ph2)
+        d = ph1[i] - ph2[i]
+        n_pos += ((0 < d) & (d <= p)) | (d < -p)
+        n_neg += ((-p <= d) & (d < 0)) | (d > p)
+        n_nan += d != d
+    end
+    return n_nan > 0 ? NaN : abs((n_pos - n_neg) / length(ph1))
 end
 
 """
@@ -174,13 +186,13 @@ function pli(
     # pre-allocate output
     pv = zeros(ch_n, ch_n, ep_n)
 
+    # phases of each channel are calculated once
+    ph = DSP.angle.(_hilbert_channels(obj.data, ch))
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx1, ep_idx = idx[1], idx[2]
         for ch_idx2 = 1:ch_idx1
-            pv[ch_idx1, ch_idx2, ep_idx] = _pli(
-                @view(obj.data[ch[ch_idx1], :, ep_idx]),
-                @view(obj.data[ch[ch_idx2], :, ep_idx]),
-            ).pv
+            pv[ch_idx1, ch_idx2, ep_idx] =
+                _pli_phases(@view(ph[:, ch_idx1, ep_idx]), @view(ph[:, ch_idx2, ep_idx]))
         end
     end
 

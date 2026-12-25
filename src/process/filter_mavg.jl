@@ -51,9 +51,12 @@ function _filter_mavg(
         (t <= 0 || s[idx] < lo || s[idx] > hi) || continue
         i1 = max(1, idx - k)
         i2 = min(n, idx + k)
-        s_tmp = @view s[i1:i2]
-        w_tmp = @view ww[(i1 - idx + k + 1):(i2 - idx + k + 1)]
-        s_filtered[idx] = sum(s_tmp .* w_tmp) / sum(w_tmp)
+        x, w = 0.0, 0.0
+        @simd for i = i1:i2
+            x += s[i] * ww[i - idx + k + 1]
+            w += ww[i - idx + k + 1]
+        end
+        s_filtered[idx] = x / w
     end
 
     return s_filtered

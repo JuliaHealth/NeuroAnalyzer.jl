@@ -858,7 +858,7 @@ Statistics reported: range, mean, SD, minimum, Q1 (25th percentile), median, Q3 
 """
 function describe(obj::NeuroAnalyzer.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
     d = zeros(8, nchannels(obj))
-    @inbounds for idx = 1:nchannels(obj)
+    @inbounds Threads.@threads for idx = 1:nchannels(obj)
         # all samples of the channel across epochs
         x = vec(obj.data[idx, :, :])
         q1, q2, q3 = quantile(x, (0.25, 0.50, 0.75))

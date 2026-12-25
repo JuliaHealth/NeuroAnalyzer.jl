@@ -2,7 +2,7 @@
 
 # Benchmarks of the main NeuroAnalyzer functions, compared between versions to detect slowdowns.
 #
-# Usage: julia misc/neuroanalyzer_benchmark.jl [OLD [NEW]] [options]
+# Usage: julia scripts/neuroanalyzer_benchmark.jl [OLD [NEW]] [options]
 #
 #   (no arguments)     the last release vs the working copy
 #   OLD                OLD vs the working copy
@@ -17,7 +17,7 @@
 #   --saved            compare the results saved before, without measuring (less reliable: the
 #                      versions were not measured at the same time)
 #
-# Output, in misc/neuroanalyzer_benchmark/ (files of the same versions are overwritten):
+# Output, in scripts/neuroanalyzer_benchmark/ (files of the same versions are overwritten):
 #   <version>_<commit>_t<threads>.toml     results of one version (not with --filter)
 #   <old>_vs_<new>_t<threads>.md           comparison
 #
@@ -70,6 +70,27 @@ const SETUP = quote
     ch5 = ["Fz", "Cz", "Pz", "O1", "O2"]
     hdf = joinpath(TMP, "benchmark.hdf")
     save_neuro(ep; file_name = hdf, overwrite = true)
+    # one epoch, one channel
+    ep1 = keep_epoch(ep; ep = 2)
+    x1 = eeg.data[5, :, 1]
+    # random data: groups of subjects (subjects × channels × time points), repeated measures
+    # (subjects × conditions × time points), maps (frequencies × time points × epochs)
+    rng(n) = NeuroAnalyzer.Random.Xoshiro(n)
+    g1, g2, g3 = (randn(rng(n), 20, 19, 250) for n = 1:3)
+    g_rm = randn(rng(4), 20, 3, 4750)
+    m1, m2 = randn(rng(5), 60, 250, 40), randn(rng(6), 60, 250, 40)
+    # 300 points on a sphere of 90 mm and the potential of a dipole
+    u = randn(rng(7), 300, 3)
+    u ./= sqrt.(sum(abs2, u; dims = 2))
+    dip_locs = NeuroAnalyzer.DataFrames.DataFrame(
+        :loc_x => 90 .* u[:, 1], :loc_y => 90 .* u[:, 2], :loc_z => 90 .* u[:, 3])
+    dip_s = NeuroAnalyzer._leadfield([0.02, -0.01, 0.03], u, 0.09, 0.33) * randn(rng(8), 3, 500)
+    dip_s, dip_locs = dip_s[1:60, :], dip_locs[1:60, :]
+    # triangulated sphere: 20 rings of 40 vertices and 2 poles
+    sph_v = reduce(vcat, [[70 * sinpi(k / 21) * cospi(j / 20) 70 * sinpi(k / 21) * sinpi(j / 20) 70 * cospi(k / 21)] for k = 1:20 for j = 1:40])
+    sph_v = [sph_v; 0 0 70; 0 0 -70]
+    sph_f = reduce(vcat, [[i i+40 mod1(i + 1, 40)+40*((i-1)÷40); mod1(i + 1, 40)+40*((i-1)÷40) i+40 mod1(i + 1, 40)+40*((i-1)÷40)+40] for i = 1:760])
+    sph_f = [sph_f; reduce(vcat, [[801 j mod1(j + 1, 40); 802 mod1(j + 1, 40)+760 j+760] for j = 1:40])]
 end
 
 const BENCHMARKS = [
@@ -77,11 +98,18 @@ const BENCHMARKS = [
     "import_edf" => :(import_edf(EDF)),
     "save_neuro" => :(save_neuro(ep20; file_name = joinpath(TMP, "save.hdf"), overwrite = true)),
     "load_neuro" => :(load_neuro(hdf)),
+    "import_recording" => :(import_recording(EDF)),
+    "export_edf" => :(export_edf(eeg; file_name = joinpath(TMP, "x.edf"), overwrite = true)),
+    "export_bv" => :(export_bv(eeg; file_name = joinpath(TMP, "x.vhdr"), overwrite = true)),
+    "export_nwb" => :(export_nwb(eeg1; file_name = joinpath(TMP, "x.nwb"), overwrite = true)),
+    "export_csv" => :(export_csv(eeg1; file_name = joinpath(TMP, "x.csv"), overwrite = true)),
     # edit
     "epoch" => :(epoch(eeg; ep_len = 4)),
     "keep_channel" => :(keep_channel(eeg; ch = "eeg")),
     "resample 128 Hz" => :(resample(eeg; new_sr = 128)),
     "channel_reject" => :(channel_reject(ep; ch = "eeg")),
+    "reorder_channels" => :(reorder_channels(eeg; order = reverse(labels(eeg)))),
+    "lrinterpolate_channel" => :(lrinterpolate_channel(ep20; ch = "Cz", ep = 1)),
     # process
     "filter FIR lp" => :(NeuroAnalyzer.filter(
         eeg; ch = "eeg", fprototype = :fir, ftype = :lp, cutoff = 40, bw = 5)),
@@ -97,6 +125,16 @@ const BENCHMARKS = [
     "pca_decompose" => :(pca_decompose(ep20; ch = "eeg", n = 5)),
     "ica_decompose" => :(ica_decompose(eeg1; ch = "eeg", n = 5)),
     "average_epochs" => :(average_epochs(ep)),
+    "reference_plap weighted" => :(reference_plap(ep; weighted = true, med = true)),
+    "detrend loess" => :(detrend(ep20; ch = ch5, type = :loess)),
+    "filter_poly" => :(filter_poly(ep; ch = "eeg")),
+    "filter_mmed" => :(filter_mmed(ep20; ch = "eeg")),
+    "filter_mavg" => :(filter_mavg(eeg; ch = "eeg")),
+    "wbp" => :(wbp(ep; ch = "eeg", frq = 10)),
+    "fconv" => :(fconv(ep; ch = "eeg", kernel = [0.0, 0.5, 1.0, 0.5, 0.0])),
+    "cwd" => :(cwd(ep20; ch = ch5, wt = NeuroAnalyzer.ContinuousWavelets.wavelet(NeuroAnalyzer.ContinuousWavelets.Morlet(2π); β = 2))),
+    "derivative" => :(derivative(ep; ch = "eeg")),
+    "bpsplit" => :(bpsplit(eeg; ch = ch5)),
     # analyze
     "psd Welch" => :(psd(ep; ch = "eeg")),
     "psd multitaper" => :(psd(ep20; ch = "eeg", method = :mt)),
@@ -117,6 +155,64 @@ const BENCHMARKS = [
     "granger" => :(granger(ep20; ch = ch5, order = 5)),
     "erds" => :(erds(ep; ch = "eeg", flim = (8, 12), bl = (0, 1))),
     "pac" => :(pac(ep20; ch = ch5, flo = (4, 8), fhi = (30, 45))),
+    "granger conditional" => :(granger(ep20; ch = ch5, order = 5, conditional = true)),
+    "transfer_entropy" => :(transfer_entropy(ep1; ch = ch5)),
+    "wcoherence" => :(wcoherence(ep20, ep20; ch1 = "Fz", ch2 = "Pz")),
+    "cph" => :(cph(ep20; ch = "eeg")),
+    "cpsd" => :(cpsd(ep20, ep20; ch1 = "eeg", ch2 = "eeg")),
+    "plv" => :(plv(ep; ch = "eeg")),
+    "iplv" => :(iplv(ep; ch = "eeg")),
+    "pli" => :(pli(ep; ch = "eeg")),
+    "dpli" => :(dpli(ep; ch = "eeg")),
+    "psi" => :(psi(ep; ch = "eeg")),
+    "psa" => :(psa(ep; ch = "eeg")),
+    "phdiff" => :(phdiff(ep20; ch = "eeg")),
+    "mutual_information" => :(mutual_information(ep20; ch = "eeg")),
+    "mdiff" => :(mdiff(ep20, ep20; ch1 = "eeg", ch2 = "eeg")),
+    "negentropy" => :(negentropy(ep20; ch = "eeg")),
+    "approximate_entropy" => :(approximate_entropy(ep20; ch = "eeg")),
+    "multiscale_entropy" => :(multiscale_entropy(ep20; ch = "eeg")),
+    "hjorth" => :(hjorth(ep; ch = "eeg")),
+    "xcor" => :(xcor(ep, ep; ch1 = "eeg", ch2 = "eeg", l = 0.5)),
+    "xcov" => :(xcov(ep, ep; ch1 = "eeg", ch2 = "eeg", l = 0.5)),
+    "pacor" => :(pacor(ep; ch = "eeg", l = 0.5)),
+    "itpc_spec" => :(itpc_spec(ep20; ch = "Cz")),
+    "erds_tf" => :(erds_tf(ep20; ch = "Cz", bl = (0, 1), nboot = 30, rng = rng(1))),
+    # stats
+    "mass_ttest" => :(for _ = 1:10; mass_ttest(g1, g2); end),
+    "mass_anova_rm" => :(mass_anova_rm(g_rm)),
+    "cluster_perm t-test" => :(cluster_perm(g1; nperm = 1000, rng = rng(1))),
+    "cluster_perm ANOVA" => :(cluster_perm(g1, g2, g3; nperm = 200, rng = rng(1))),
+    "cluster_perm rmANOVA" => :(cluster_perm(g_rm; test = :anova_rm, nperm = 200, rng = rng(1))),
+    "bootstrap_ci" => :(bootstrap_ci(ep.data[5, :, :]; n1 = 1000, n2 = 100)),
+    # utils
+    "perm_cmp" => :(perm_cmp(m1, m2; perm_n = 500, rng = rng(1))),
+    "describe" => :(NeuroAnalyzer.describe(ep; df = true)),
+    "source_space_volume" => :(source_space_volume(
+        NeuroAnalyzer.SURFACE(sph_v, sph_f, Dict{Symbol, Matrix{Float64}}(), :ras, Dict{Symbol, Any}(), String[]); pos = 7)),
+    # model
+    "dipole_fit" => :(dipole_fit(dip_s, dip_locs)),
+    "nibs_model" => :(nibs_model(nibs_montage(; anode = "F3", cathode = "Fp2", current = 2); points = 70 .* u)),
+    # plots (figures are not rendered, except for the small plots of the topographical ones)
+    "plot signal" => :(NeuroAnalyzer.plot(eeg1; ch = "eeg", gui = false)),
+    "plot butterfly" => :(NeuroAnalyzer.plot(eeg1; ch = "eeg", type = :butterfly, gui = false)),
+    "plot_psd" => :(plot_psd(ep20; ep = 1, ch = "eeg", gui = false)),
+    "plot_psd topo" => :(plot_psd(ep20; ep = 1, ch = ch5, type = :topo, gui = false)),
+    "plot_topo" => :(plot_topo(ep20; ch = "eeg", tpos = 1)),
+    # low-level functions called by many others; repeated, if one call is too short to be measured
+    "get_channel" => :(for _ = 1:1000; get_channel(eeg; ch = "eeg"); end),
+    "_hilbert" => :(for i = 1:5; NeuroAnalyzer._hilbert(x1); end),
+    "_psd" => :(NeuroAnalyzer._psd(x1; fs = 256)),
+    "_spectrogram" => :(NeuroAnalyzer._spectrogram(x1; fs = 256)),
+    "_normalize" => :(NeuroAnalyzer._normalize(ep.data; method = :zscore)),
+    "_fconv" => :(NeuroAnalyzer._fconv(ep20.data; kernel = ones(64))),
+    "_dot" => :(for _ = 1:200; NeuroAnalyzer._dot(x1, x1); end),
+    "_plot_stats" => :(NeuroAnalyzer._plot_stats(x1)),
+    "_sample_entropy" => :(NeuroAnalyzer._sample_entropy(x1[1:100_000], 2, 2.0)),
+    "_sph_g" => :(for _ = 1:10; NeuroAnalyzer._sph_g(u, u; m = 4, n = 50); end),
+    "_interpolate2d" => :(NeuroAnalyzer._interpolate2d(u[:, 3], u[:, 1], u[:, 2], 200, :tp)),
+    "_leadfield" => :(for _ = 1:50; NeuroAnalyzer._leadfield([0.02, -0.01, 0.06], u, 0.09, 0.33); end),
+    "vsearch" => :(for _ = 1:100; vsearch(0.0:10.0:1000.0, eeg.time_pts); end),
 ]
 
 # ------------------------------------------------------------------------------

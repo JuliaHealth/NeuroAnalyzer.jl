@@ -64,27 +64,24 @@ function _ica_decompose(
         enabled = progress_bar,
     )
 
+    # centered and whitened signal: the same for all tolerances
+    ms = mean(s; dims = 2)
+    z = s .- ms
+    e = LinearAlgebra.eigen(z * transpose(z) .* (1.0 / (size(s, 2) - 1)))
+    ord = sortperm(e.values; rev = true)[1:n]
+    w0 = e.vectors[:, ord] ./ sqrt.(e.values[ord])'
+    z = transpose(w0) * z
+
     for tol in tols
-        try
-            # attempt fit with current tolerance
-            # (the initial matrix is drawn here: MultivariateStats uses the global generator)
-            model = MultivariateStats.fit(
-                ICA,
-                s,
-                n;
-                maxiter = iter,
-                tol = tol,
-                fun = functor,
-                winit = randn(rng, eltype(s), n, n),
-            )
+        # attempt fit with current tolerance
+        w = _fastica!(randn(rng, eltype(s), n, n), z, functor, iter, tol)
+        if isnothing(w)
+            # not converged
+            progress_bar && next!(progbar)
+        else
+            model = w0 * w
             final_tol = tol
             break # exit loop if converged
-        catch err
-            # if it's not a convergence error, rethrow it; otherwise, update progress and continue
-            !(err isa MultivariateStats.ConvergenceException) && rethrow(err)
-            # skip progress for failed tolerance bracket
-            # update progress bar
-            progress_bar && next!(progbar)
         end
     end
     # the loop stops at the first tolerance that converges
@@ -96,11 +93,47 @@ function _ica_decompose(
 
     # W is the unmixing matrix; ic_mw is the mixing matrix (W⁻¹ or W⁺)
     # transpose used to align with signal reconstruction logic (channels × components)
-    ic_mw = n == size(s, 1) ? inv(model.W)' : pinv(model.W)'
+    ic_mw = n == size(s, 1) ? inv(model)' : pinv(model)'
     ic_mw = Matrix(ic_mw)
-    ic = MultivariateStats.predict(model, s)
+    ic = transpose(model) * (s .- ms)
 
     return (; ic, ic_mw)
+end
+
+# FastICA (symmetric) of the whitened signal `x` (components × samples), the same algorithm as
+# `MultivariateStats.fastica!()` with the nonlinearity evaluated in parallel; `w`: initial
+# matrix (components × components). Returns `nothing` if it did not converge
+function _fastica!(
+    w::Matrix{Float64},
+    x::Matrix{Float64},
+    fun::MultivariateStats.ICAGDeriv,
+    maxiter::Int64,
+    tol::Real,
+)::Union{Nothing, Matrix{Float64}}
+    k = size(w, 2)
+    n = size(x, 2)
+    wp = similar(w)
+    u = Matrix{Float64}(undef, n, k)
+    y = similar(w)
+    e = zeros(k)
+    w ./= sqrt.(sum(abs2, w; dims = 1))
+
+    for _ = 1:maxiter
+        copyto!(wp, w)
+        LinearAlgebra.mul!(u, transpose(x), w)
+        # u ← g(u), e ← mean g'(u)
+        Threads.@threads for j = 1:k
+            MultivariateStats.update!(fun, @view(u[:, j:j]), @view(e[j:j]))
+        end
+        LinearAlgebra.mul!(y, x, u)
+        w .= y ./ n .- e' .* w
+        # symmetric decorrelation: w * (w'w)^(-1/2)
+        f = LinearAlgebra.eigen(LinearAlgebra.Symmetric(w' * w))
+        w .= w * (f.vectors * LinearAlgebra.Diagonal(1 ./ sqrt.(f.values)) * f.vectors')
+        chg = maximum(abs(abs(sum(w[i, j] * wp[i, j] for j = 1:k)) - 1) for i = 1:k)
+        chg < tol && return w
+    end
+    return nothing
 end
 
 """
@@ -295,11 +328,17 @@ function _ica_vaf(
     d .-= mean(d; dims = 2)
     total_var = var(d)
     n = size(ic, 1)
+    sd, md = sum(abs2, d), mean(d)
+    di = d * transpose(ic)
     ic_var = Vector{Float64}(undef, n)
     for idx = 1:n
         # reconstruct signal using only the i-th component
-        ic_back = @views ic_mw[:, idx] * ic[idx, :]'
-        ic_var[idx] = 100.0 * (1.0 - var(d .- ic_back) / total_var)
+        # variance of d - ic_mw[:, idx] * ic[idx, :]', without calculating this matrix
+        @views begin
+            ss = sd - 2 * _dot(ic_mw[:, idx], di[:, idx]) + sum(abs2, ic_mw[:, idx]) * sum(abs2, ic[idx, :])
+            m = md - mean(ic_mw[:, idx]) * mean(ic[idx, :])
+        end
+        ic_var[idx] = 100.0 * (1.0 - (ss - length(d) * m^2) / (length(d) - 1) / total_var)
     end
     return ic_var
 end

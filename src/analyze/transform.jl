@@ -55,6 +55,33 @@ function _hilbert_channels(s::AbstractArray, ch::AbstractVector{<:Integer})::Arr
     return c
 end
 
+# cosines and sines of the phases of the channels `ch`, shape (samples, channels, epochs)
+function _hilbert_cossin(s::AbstractArray, ch::AbstractVector{<:Integer})::NTuple{2, Array{Float64, 3}}
+    u = _hilbert_channels(s, ch)
+    c, d = Array{Float64, 3}(undef, size(u)), Array{Float64, 3}(undef, size(u))
+    Threads.@threads for idx in CartesianIndices((size(u, 2), size(u, 3)))
+        @inbounds for i in axes(u, 1)
+            d[i, idx], c[i, idx] = sincos(DSP.angle(u[i, idx]))
+        end
+    end
+    return c, d
+end
+
+# mean of cis(ph1 - ph2) of two signals given by the cosines and sines of their phases
+function _mean_phasor(
+    c1::AbstractVector{Float64},
+    s1::AbstractVector{Float64},
+    c2::AbstractVector{Float64},
+    s2::AbstractVector{Float64},
+)::ComplexF64
+    re, im = 0.0, 0.0
+    @inbounds @simd for i in eachindex(c1, s1, c2, s2)
+        re += c1[i] * c2[i] + s1[i] * s2[i]
+        im += s1[i] * c2[i] - c1[i] * s2[i]
+    end
+    return ComplexF64(re, im) / length(c1)
+end
+
 """
     ftransform(s; <keyword arguments>)
 
