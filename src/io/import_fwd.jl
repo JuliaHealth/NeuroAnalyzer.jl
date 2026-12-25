@@ -20,7 +20,7 @@ The sources (the source spaces stored in the file, `import_src()`) are transform
 
 # Arguments
 
-- `file_name::String`: name of the file to load (`.fif`)
+- `file_name::String`: name of the file to load (`.fif`, `.fif.gz`)
 
 # Returns
 
@@ -29,8 +29,8 @@ The sources (the source spaces stored in the file, `import_src()`) are transform
 function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif)."))
+    _is_fiff_name(file_name) ||
+        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz)."))
 
     _, _, _, fo = _fiff_read_tags(file_name)
     fwd_insts = _fiff_instances(fo, "mne_forward_solution")

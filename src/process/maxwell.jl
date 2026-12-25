@@ -417,7 +417,7 @@ function read_cross_talk(
     decoupler::Matrix{Float64},
 }
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    buf, fb, _ = open(file_name, "r") do fid
+    buf, fb, _ = _fiff_open(file_name) do fid
         return _create_fiff_block(fid)
     end
     k_mat = _find_fiff_tag("decoupler_matrix")

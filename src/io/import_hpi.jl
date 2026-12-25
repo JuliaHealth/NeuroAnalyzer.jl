@@ -10,7 +10,7 @@ Curry recordings (see `import_curry()`) store any number of measurements in the 
 
 # Arguments
 
-- `file_name::String`: name of the file to load (`.fif`, or any file of a Curry recording)
+- `file_name::String`: name of the file to load (`.fif`, `.fif.gz`, or any file of a Curry recording)
 - `measurement::Int64=1`: Curry: number of the measurement
 
 # Returns
@@ -26,8 +26,8 @@ function import_hpi(file_name::String; measurement::Int64 = 1)::DataFrame
         _info("Imported: $(DataFrames.nrow(df)) HPI coils ($(count(df.used)) used), sample: $(DataFrames.metadata(df, "sample"))")
         return df
     end
-    lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif) or a Curry recording."))
+    _is_fiff_name(file_name) ||
+        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz) or a Curry recording."))
     measurement == 1 || throw(ArgumentError("FIFF files store one measurement of the HPI coils (measurement = 1)."))
 
     _, _, _, fo = _fiff_read_tags(file_name)

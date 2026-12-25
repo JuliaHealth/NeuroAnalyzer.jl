@@ -29,7 +29,7 @@ Surfaces are ordered innermost first (inner skull, outer skull, scalp); MNE-Pyth
 
 # Arguments
 
-- `path::String`: FIFF file (`.fif`) or `bem/` folder
+- `path::String`: FIFF file (`.fif`, `.fif.gz`) or `bem/` folder
 - `file_names::Vector{String}`: surface files `inner_skull`, `outer_skull`, `outer_skin` (`.surf`, `.tri`), innermost first
 - `layers::Int64=3`: number of layers read from a `bem/` folder: 1 (inner skull) or 3
 - `conductivity::Union{Nothing, AbstractVector{<:Real}}=nothing`: conductivities (S/m), innermost first; `nothing`: from the FIFF file, otherwise 1 layer: 0.3; 3 layers: 0.3, 0.006, 0.3
@@ -114,8 +114,8 @@ end
 function _import_bem_fiff(file_name::String)::NeuroAnalyzer.BEM
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif) or a bem/ folder."))
+    _is_fiff_name(file_name) ||
+        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz) or a bem/ folder."))
 
     _, _, _, fo = _fiff_read_tags(file_name)
     insts = _fiff_instances(fo, "bem_surf")

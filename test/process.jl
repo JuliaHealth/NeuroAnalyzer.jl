@@ -2292,6 +2292,17 @@ ct = read_cross_talk(joinpath(testfiles_path, "meg", "SSS", "ct_sparse.fif"))
 @test size(ct.decoupler, 1) == size(ct.decoupler, 2) == length(ct.ch_names)
 @test all(NeuroAnalyzer.diag(ct.decoupler) .≈ 1)
 @test_throws ArgumentError read_cross_talk(joinpath(testfiles_path, "no_such_file.fif"))
+# gzip-compressed copy
+let f = joinpath(mktempdir(), "ct_sparse.fif.gz")
+    write(
+        f,
+        NeuroAnalyzer.CodecZlib.transcode(
+            NeuroAnalyzer.CodecZlib.GzipCompressor,
+            read(joinpath(testfiles_path, "meg", "SSS", "ct_sparse.fif")),
+        ),
+    )
+    @test read_cross_talk(f).decoupler == ct.decoupler
+end
 
 @info "Test: edit_montage()"
 @test_throws ArgumentError edit_montage(joinpath(testfiles_path, "no_such_file.mnt"))

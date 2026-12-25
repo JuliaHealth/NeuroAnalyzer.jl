@@ -32,7 +32,7 @@ The file stores the channel names only; channel types are taken from a FIFF meas
 
 # Arguments
 
-- `file_name::String`: name of the file to load (`.fif`)
+- `file_name::String`: name of the file to load (`.fif`, `.fif.gz`)
 - `info::Union{Nothing, String}=nothing`: FIFF measurement file with the channels (types)
 
 # Returns
@@ -41,8 +41,8 @@ The file stores the channel names only; channel types are taken from a FIFF meas
 """
 function import_cov(file_name::String; info::Union{Nothing, String} = nothing)::NeuroAnalyzer.NOISECOV
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif)."))
+    _is_fiff_name(file_name) ||
+        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz)."))
     _, _, _, fo = _fiff_read_tags(file_name)
     g(t) = _fiff_get(fo, t; block = "mne_cov")
     dim = g("mne_cov_dim")

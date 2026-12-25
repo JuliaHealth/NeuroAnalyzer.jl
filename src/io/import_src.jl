@@ -13,7 +13,7 @@ Only the sources in use are kept (e.g. 4098 of about 155000 vertices of each whi
 
 # Arguments
 
-- `file_name::String`: name of the file to load (`.fif`)
+- `file_name::String`: name of the file to load (`.fif`, `.fif.gz`)
 
 # Returns
 
@@ -22,8 +22,8 @@ Only the sources in use are kept (e.g. 4098 of about 155000 vertices of each whi
 function import_src(file_name::String)::NeuroAnalyzer.SOURCESPACE
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif)."))
+    _is_fiff_name(file_name) ||
+        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz)."))
 
     _, _, _, fo = _fiff_read_tags(file_name)
     insts = _fiff_instances(fo, "mne_source_space")

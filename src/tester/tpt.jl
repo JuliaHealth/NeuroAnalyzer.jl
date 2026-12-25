@@ -1,9 +1,4 @@
-export itpt
 export tpt
-
-# =============================================================================
-# shared helpers used by both itpt() and tpt()
-# =============================================================================
 
 # Serial communication constants
 const _TPT_BAUDRATE = 19200 # MMA7660 Arduino firmware baud rate
@@ -72,9 +67,9 @@ end
 
 # =============================================================================
 
-# window of itpt(): finger image (idle / pinch), live plot of the acceleration, RECORD
+# window of tpt(): finger image (idle / pinch), live plot of the acceleration, RECORD
 # button and status
-function _itpt_build(duration::Int64)
+function _tpt_build(duration::Int64)
     n = duration * _TPT_FS
     t = collect(0:(n - 1)) ./ _TPT_FS
     img_idle = rotr90(FileIO.load(joinpath(res_path, "finger_nopinch.png")))
@@ -131,7 +126,7 @@ function _itpt_build(duration::Int64)
 end
 
 """
-    itpt(; <keyword arguments>)
+    tpt(; <keyword arguments>)
 
 Perform the **Two-Point Pinch Test (TPT)** in GUI mode.
 
@@ -157,7 +152,7 @@ The test window shows a finger graphic, a live plot of the acceleration and a st
 | `acc_y` | `accel`  | m/s²  | calibrated Y acceleration    |
 | `acc_z` | `accel`  | m/s²  | calibrated Z acceleration    |
 """
-function itpt(;
+function tpt(;
     duration::Int64 = 20,
     port_name::String = "/dev/ttyUSB0",
 )::NeuroAnalyzer.NEURO
@@ -177,7 +172,7 @@ function itpt(;
     aborted = Threads.Atomic{Bool}(false)
     rec_task = Ref{Union{Nothing, Task}}(nothing)
 
-    w = _itpt_build(duration)
+    w = _tpt_build(duration)
 
     on(w.bt_record.clicks) do _
         phase[] == _REC_READY || return nothing
@@ -233,7 +228,7 @@ function itpt(;
         end
         return nothing
     end
-    _recorder_window_run(w.fig, "NeuroTester: itpt()", phase, refresh!)
+    _recorder_window_run(w.fig, "NeuroTester: tpt()", phase, refresh!)
 
     # the window is closed: stop the recording task (if any) and release the port
     aborted[] = true
@@ -248,102 +243,5 @@ function itpt(;
         tpt_ch_accx[r],
         tpt_ch_accy[r],
         tpt_ch_accz[r],
-    )
-end
-
-"""
-    tpt(; <keyword arguments>)
-
-Perform the **Two-Point Pinch Test (TPT)** in CLI (terminal) mode.
-
-Functionally identical to [`itpt`](@ref) but runs entirely in the terminal without a graphical window. Press `SPACEBAR` to begin; the test starts after a beep and a $_TPT_WARMUP_SECS-second serial flush.
-
-# Arguments
-
-- `duration::Int64=20`: recording duration in seconds
-- `port_name::String="/dev/ttyUSB0"`: serial port path for the Arduino
-
-# Returns
-
-- `NeuroAnalyzer.NEURO` with six channels sampled at $_TPT_FS Hz:
-
-| Label   | Type     | Unit  | Description                  |
-|---------|----------|-------|------------------------------|
-| `pos_x` | `orient` |       | raw MMA7660 X orientation    |
-| `pos_y` | `orient` |       | raw MMA7660 Y orientation    |
-| `pos_z` | `orient` |       | raw MMA7660 Z orientation    |
-| `acc_x` | `accel`  | m/s²  | calibrated X acceleration    |
-| `acc_y` | `accel`  | m/s²  | calibrated Y acceleration    |
-| `acc_z` | `accel`  | m/s²  | calibrated Z acceleration    |
-"""
-function tpt(;
-    duration::Int64   = 20,
-    port_name::String = "/dev/ttyUSB0",
-)::NeuroAnalyzer.NEURO
-    duration > 0 || throw(ArgumentError("duration must be > 0."))
-    sp = _serial_open(port_name; baudrate = _TPT_BAUDRATE)
-
-    n_samples = duration * _TPT_FS
-    tpt_ch_x = zeros(n_samples)
-    tpt_ch_y = zeros(n_samples)
-    tpt_ch_z = zeros(n_samples)
-    tpt_ch_accx = zeros(n_samples)
-    tpt_ch_accy = zeros(n_samples)
-    tpt_ch_accz = zeros(n_samples)
-
-    try
-        println("NeuroTester: TPT")
-        println("================")
-        println("   Duration: $duration [seconds]")
-        println("Serial port: $port_name")
-        println()
-        println("Ready to start — press SPACEBAR to begin the test")
-        println()
-
-        _wait_spacebar()
-
-        println("The test will start after a beep")
-
-        # flush stale serial data accumulated while waiting for the user
-        _serial_flush(sp, _TPT_WARMUP_SECS)
-
-        println()
-        _beep()
-        print("   Pinch the thumb and the index finger as quickly as possible")
-
-        # collect exactly n_samples valid samples
-        idx = 1
-        while idx <= n_samples
-            line = _serial_listener(sp)
-            if isnothing(line)
-                sleep(0.001)
-            else
-                sample = _parse_tpt_sample(line)
-                if !isnothing(sample)
-                    tpt_ch_x[idx] = sample.x
-                    tpt_ch_y[idx] = sample.y
-                    tpt_ch_z[idx] = sample.z
-                    tpt_ch_accx[idx] = sample.accx
-                    tpt_ch_accy[idx] = sample.accy
-                    tpt_ch_accz[idx] = sample.accz
-                    idx += 1
-                end
-            end
-        end
-    finally
-        _serial_close(sp)
-    end
-    _beep()
-    println()
-    println()
-    println("Testing completed")
-
-    return _build_tpt_object(
-        tpt_ch_x,
-        tpt_ch_y,
-        tpt_ch_z,
-        tpt_ch_accx,
-        tpt_ch_accy,
-        tpt_ch_accz,
     )
 end

@@ -16,7 +16,7 @@ Inverse operators with a diagonal noise covariance: `apply_inverse()` of MNE-Pyt
 
 # Arguments
 
-- `file_name::String`: name of the file to load (`.fif`)
+- `file_name::String`: name of the file to load (`.fif`, `.fif.gz`)
 
 # Returns
 
@@ -25,8 +25,8 @@ Inverse operators with a diagonal noise covariance: `apply_inverse()` of MNE-Pyt
 function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif)."))
+    _is_fiff_name(file_name) ||
+        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz)."))
 
     _, _, _, fo = _fiff_read_tags(file_name)
     isempty(_fiff_instances(fo, "mne_inverse_solution")) &&

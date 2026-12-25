@@ -16,7 +16,7 @@ The coordinate frame is stored in the metadata of the DataFrame (`landmarks_fram
 
 # Arguments
 
-- `file_name::String`: name of the file to load (`.fif`, or any file of a Curry recording)
+- `file_name::String`: name of the file to load (`.fif`, `.fif.gz`, or any file of a Curry recording)
 
 # Returns
 
@@ -27,8 +27,8 @@ function import_dig(file_name::String)::DataFrame
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     curry = _curry_files(file_name)
     isnothing(curry) || return _curry_import_dig(file_name, curry)
-    lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif) or a Curry recording."))
+    _is_fiff_name(file_name) ||
+        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz) or a Curry recording."))
 
     _, _, _, fo = _fiff_read_tags(file_name)
     lbl = String[]

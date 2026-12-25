@@ -18,7 +18,7 @@ The matrix is used with `surface_transform()`, `landmarks_transform()` and `locs
 
 # Arguments
 
-- `file_name::String`: name of the file to load (`.fif`)
+- `file_name::String`: name of the file to load (`.fif`, `.fif.gz`)
 - `from::Symbol=:head`: frame of the coordinates to transform (`:head`, `:tkr`, `:device`)
 - `to::Symbol=:tkr`: frame of the transformed coordinates (`:head`, `:tkr`, `:device`)
 
@@ -33,8 +33,8 @@ function import_trans(
 )::Matrix{Float64}
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif)."))
+    _is_fiff_name(file_name) ||
+        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz)."))
     frames = collect(values(_FIFF_TRANS_FRAMES))
     from in frames || throw(ArgumentError("from must be one of $(Tuple(frames))."))
     to in frames || throw(ArgumentError("to must be one of $(Tuple(frames))."))

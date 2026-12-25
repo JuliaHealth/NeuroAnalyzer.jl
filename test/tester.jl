@@ -23,7 +23,7 @@ o = NeuroAnalyzer._build_tpt_object(
 @test labels(o) == ["pos_x", "pos_y", "pos_z", "acc_x", "acc_y", "acc_z"]
 @test sr(o) == NeuroAnalyzer._TPT_FS
 # the window is built without displaying it (no serial device needed)
-w = NeuroAnalyzer._itpt_build(2)
+w = NeuroAnalyzer._tpt_build(2)
 acc = ([0.1, 0.2], [0.3, 0.4], [-0.5, 9.8])
 w.show!(acc, 2)
 @test all(length(p[]) == 2 for p in w.pts) && w.pts[3][][2][2] ≈ 9.8f0

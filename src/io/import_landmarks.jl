@@ -17,7 +17,7 @@ Load anatomical landmarks (fiducials) and return them as a DataFrame with column
 
 Supported files:
 
-- FIFF (`.fif`, e.g. MNE-Python `*-fiducials.fif`, raw files): cardinal digitization points; frame of the file (`:tkr`: MRI surface RAS, the frame of `import_surf(file_name; tkr = true)`; `:head`: Neuromag head frame)
+- FIFF (`.fif`, `.fif.gz`, e.g. MNE-Python `*-fiducials.fif`, raw files): cardinal digitization points; frame of the file (`:tkr`: MRI surface RAS, the frame of `import_surf(file_name; tkr = true)`; `:head`: Neuromag head frame)
 - Brainstorm MRI (`subjectimage_*.mat`): fiducials of the subject (`SCS`, `NCS`), converted to the frame of the Brainstorm surfaces of the subject (`import_bst_surf()`): SCS rotated to the NeuroAnalyzer orientation (x towards RPA, y towards the nasion), `:head`
 - ASA electrodes (`.elc`, e.g. FieldTrip/MNE-Python `standard_1005.elc`): positions labelled `Nz`, `LPA`, `RPA`, `Iz`; coordinates of the file, `:unknown` (the FieldTrip templates are in MNI space: use `frame = :mni`)
 - EEGLAB datasets (`.set`): fiducials among the channels without data (`EEG.chaninfo.nodatchans`, type `FID`), identified by their labels (`Nz`/`FidNz`/`Nasion`, `LPA`/`FidT9`, `RPA`/`FidT10`) or, for three unlabelled fiducials, by their positions (the most anterior: nasion; left: LPA; right: RPA); EEGLAB coordinates (x towards the nose, y to the left) rotated to the NeuroAnalyzer orientation (x to the right, y towards the nose); the unit is not stored in the file and is guessed from the size of the head (m, cm or mm); `:unknown`
@@ -48,7 +48,7 @@ function import_landmarks(
         d = _curry_dig(curry.lab)
         k = d.kind .== "cardinal"
         _landmarks_sort(d.label[k], d.pos[k])..., d.frame, "Curry"
-    elseif ext in (".fif", ".fiff")
+    elseif _is_fiff_name(file_name)
         _landmarks_fiff(file_name)..., "FIFF"
     elseif ext == ".mat"
         _landmarks_bst(file_name)..., "Brainstorm MRI"
@@ -59,7 +59,7 @@ function import_landmarks(
     elseif ext == ".xml"
         _landmarks_egi(file_name)..., "EGI coordinates"
     else
-        throw(ArgumentError("$file_name: unsupported landmark file (.fif, .mat, .elc, .set, .xml or a Curry recording)."))
+        throw(ArgumentError("$file_name: unsupported landmark file (.fif, .fif.gz, .mat, .elc, .set, .xml or a Curry recording)."))
     end
     isempty(lbl) && throw(ArgumentError("$file_name contains no anatomical landmarks."))
     isnothing(frame) || (f = frame)

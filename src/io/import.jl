@@ -71,6 +71,20 @@ _hasprefix(buf::AbstractVector{UInt8}, p::AbstractVector{UInt8}) =
     length(buf) >= length(p) && view(buf, 1:length(p)) == p
 _hasprefix(buf::AbstractVector{UInt8}, p::String) = _hasprefix(buf, codeunits(p))
 
+# FIFF: big-endian; first tag must be FIFF_FILE_ID (100), FIFFT_ID_STRUCT (31), size 20
+_is_fiff_header(buf::AbstractVector{UInt8})::Bool =
+    length(buf) >= 12 && ntoh.(reinterpret(Int32, buf[1:12])) == Int32[100, 31, 20]
+
+# gzip-compressed FIFF file (only the beginning is decompressed)
+function _is_fiff_gz(file_name::String)::Bool
+    return try
+        open(io -> _is_fiff_header(read(CodecZlib.GzipDecompressorStream(io), 12)), file_name)
+    catch
+        # damaged gzip file
+        false
+    end
+end
+
 """
     _sniff_format(file_name)
  
@@ -80,7 +94,7 @@ function _sniff_format(file_name::String)::Symbol
     buf = open(io -> read(io, 2056), file_name)
     isempty(buf) && return :empty
     # binary signatures
-    _hasprefix(buf, UInt8[0x1f, 0x8b]) && return :gzip
+    _hasprefix(buf, UInt8[0x1f, 0x8b]) && return _is_fiff_gz(file_name) ? :fiff : :gzip
     # EDF/EDF+
     _hasprefix(buf, "0       ") && return :edf
     # BDF/BDF+
@@ -99,11 +113,8 @@ function _sniff_format(file_name::String)::Symbol
         length(buf) >= o + 8 && buf[(o + 1):(o + 8)] == hdf5_sig && return :hdf5
     end
 
-    # FIFF: big-endian; first tag must be FIFF_FILE_ID (100), FIFFT_ID_STRUCT (31), size 20
-    if length(buf) >= 12
-        kind, typ, sz = ntoh.(reinterpret(Int32, buf[1:12]))
-        (kind, typ, sz) == (100, 31, 20) && return :fiff
-    end
+    # FIFF: first tag
+    _is_fiff_header(buf) && return :fiff
 
     # EGI simple binary: big-endian version (2-7), date, sampling rate, channels
     _is_egi_raw(buf) && return :egi
@@ -146,6 +157,7 @@ function _ext_format(file_name::String)::Union{Nothing, Symbol}
     ext = lowercase(ext)
     if ext == ".gz"
         lowercase(splitext(base)[2]) == ".csv" && return :csv_gz
+        _is_fiff_name(file_name) && return :fiff
         return nothing
     end
     return get(_EXT_FORMAT, ext, nothing)
@@ -222,7 +234,7 @@ end
 
 Determine file format using content signature first and extension second.
 
-- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF, NIRx, DigiTrack `.eef`, BESA, EGI simple binary, Neuroscan, ANT Neuro, Nihon Kohden, KIT, Alice 4): content wins; warns if extension disagrees
+- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF (also gzip-compressed), NIRx, DigiTrack `.eef`, BESA, EGI simple binary, Neuroscan, ANT Neuro, Nihon Kohden, KIT, Alice 4): content wins; warns if extension disagrees
 - a folder containing a DigiTrack `.eef` file: `:dtee`; an EGI MFF folder (`info.xml`, `signal1.bin`): `:egi`; a CTF folder (`.ds`): `:ctf`; a BTi/4D folder (signal file and `config`): `:bti`; a folder of a native Alice 4 recording: `:alice4`
 - a file of a Curry recording (`.cdt`, `.dat`, `.dap`, `.rs3`, `.cdt.dpa`, …) with its parameter file: `:curry`
 - a file of a CTF dataset (`.res4`, `.meg4`), a BTi/4D signal file with `config`, a FIL OPM-MEG file (`*_meg.bin` with `*_channels.tsv` and `*_meg.json`), an ARTEMIS123 file (`.bin` with its `.txt` header): `:ctf`, `:bti`, `:fil`, `:artemis123`
@@ -321,6 +333,7 @@ Supported formats:
 | Neurodata Without Borders      | `.nwb`            | `:nwb`      | yes                           |
 | Neuralynx CSC                  | `.ncs`            | `:ncs`      | yes                           |
 | Neuromag FIFF                  | `.fif`, `.fiff`   | `:fiff`     | yes                           |
+| Neuromag FIFF (gzip-compressed) | `.fif.gz`, `.fiff.gz` | `:fiff` | yes                          |
 | FieldTrip MATLAB               | `.mat`            | `:ft`       | MAT-file only                 |
 | SNIRF                          | `.snirf`          | `:snirf`    | yes                           |
 | NIRS                           | `.nirs`           | `:nirs`     | MAT-file only                 |

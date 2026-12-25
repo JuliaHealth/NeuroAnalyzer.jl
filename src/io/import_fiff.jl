@@ -355,10 +355,14 @@ function _fiff_next_file(fo::Vector{Any}, file_name::String)::Union{Nothing, Str
         name = _fiff_get(fo, "ref_file_name"; inst = inst)
         num = _fiff_get(fo, "ref_file_num"; inst = inst)
         if !isnothing(name) && !isempty(name)
-            return joinpath(dirname(file_name), basename(name))
+            next_file = joinpath(dirname(file_name), basename(name))
+            # parts compressed or decompressed after they were saved
+            isfile(next_file) && return next_file
+            alt = endswith(lowercase(next_file), ".gz") ? next_file[1:(end - 3)] : next_file * ".gz"
+            return isfile(alt) ? alt : next_file
         elseif !isnothing(num)
             # MNE default naming: xxx_raw.fif → xxx_raw-1.fif → xxx_raw-2.fif ...
-            m = match(r"^(.*?)(-\d+)?(\.fif(?:f)?)$"i, file_name)
+            m = match(r"^(.*?)(-\d+)?(\.fiff?(?:\.gz)?)$"i, file_name)
             isnothing(m) && return nothing
             return m.captures[1] * "-$num" * m.captures[3]
         end
@@ -370,13 +374,8 @@ end
 # blocks (see load_fiff()), block instances and the FIFF object
 function _fiff_read_tags(file_name::String)::Tuple{Vector{Vector{UInt8}}, Matrix{Int64}, Vector{Int64}, Vector{Any}}
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    endswith(lowercase(file_name), ".gz") && throw(
-        ArgumentError(
-            "Gzip-compressed FIFF files are not supported; decompress $file_name first.",
-        ),
-    )
 
-    buf, fiff_blocks, insts = open(file_name, "r") do fid
+    buf, fiff_blocks, insts = _fiff_open(file_name) do fid
         # the first tag must be file_id (id_t, 20 bytes)
         tag_kind, tag_type, tag_size, _, _ = try
             _read_fiff_tag(fid)
@@ -546,11 +545,11 @@ Load an Elekta/MEGIN Neuromag FIFF (Functional Image File Format) file and retur
 
 Tags are decoded according to their data type, so unknown tag kinds do not abort reading. Raw data are read from `raw_data`, `continuous_data` or MaxShield (`maxshield_raw_data`) blocks; skips and `first_sample` are handled. 
 
-Gzip-compressed files (`.fif.gz`) are not supported - decompress them first.
+Gzip-compressed files (`.fif.gz`) are decompressed in memory.
 
 # Arguments
 
-- `file_name::String`: path to the `.fif` or `.fiff` file
+- `file_name::String`: path to the `.fif` or `.fiff` file (or gzip-compressed: `.fif.gz`, `.fiff.gz`)
 - `read_data::Bool=true`: read raw data buffers; if `false`, only measurement info is read (`:raw_data` is `nothing`) and files without any data are accepted
 
 # Returns
@@ -881,7 +880,7 @@ When accepted with `allow_maxshield = true`, the recording header contains `:max
 
 # Arguments
 
-- `file_name::String`: path to the `.fif` or `.fiff` file (first part of a split recording)
+- `file_name::String`: path to the `.fif` or `.fiff` file (or gzip-compressed: `.fif.gz`, `.fiff.gz`; first part of a split recording)
 - `category::Union{Nothing, String, Int64}=nothing`: condition of averages and epochs to import: its name or number (in the order of the file); `nothing`: the first average, or all epochs
 - `allow_maxshield::Bool=false`: import IAS (MaxShield) raw data instead of throwing an error
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
@@ -1580,7 +1579,7 @@ Sensor orientations (coil normals) are not stored.
 
 # Arguments
 
-- `file_name::String`: path to the `.fif` or `.fiff` file
+- `file_name::String`: path to the `.fif` or `.fiff` file (or gzip-compressed: `.fif.gz`, `.fiff.gz`)
 - `clean_labels::Bool=true`: normalize channel labels (as in `import_fiff()`)
 
 # Returns

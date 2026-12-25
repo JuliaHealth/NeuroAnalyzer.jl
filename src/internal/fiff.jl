@@ -702,6 +702,30 @@ function _fiff_matrix(dtype::Integer, buf::AbstractVector{UInt8})
 end
 
 # ------------------------------------------------------------------------------
+# file access
+# ------------------------------------------------------------------------------
+
+# FIFF file name: .fif, .fiff, gzip-compressed: .fif.gz, .fiff.gz
+_is_fiff_name(file_name::AbstractString)::Bool =
+    occursin(r"\.fiff?(\.gz)?$"i, file_name)
+
+# open(f, file_name) for FIFF files; gzip-compressed files (recognized by their content) are
+# decompressed in memory, as the tags may point to any position of the file
+function _fiff_open(f::Function, file_name::String)
+    return open(file_name, "r") do fid
+        gz = read(fid, 2) == UInt8[0x1f, 0x8b]
+        seekstart(fid)
+        gz || return f(fid)
+        bytes = try
+            read(CodecZlib.GzipDecompressorStream(fid))
+        catch err
+            throw(ArgumentError("$file_name cannot be decompressed: $(sprint(showerror, err))."))
+        end
+        return f(IOBuffer(bytes))
+    end
+end
+
+# ------------------------------------------------------------------------------
 # file traversal
 # ------------------------------------------------------------------------------
 

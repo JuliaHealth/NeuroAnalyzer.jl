@@ -121,7 +121,7 @@ using MarchingCubes: MarchingCubes
 # Delaunay triangulation (extrapolation of topographical maps), imported (not used): its exported
 # names (triangulate, get_neighbours, ...) are generic
 using DelaunayTriangulation: DelaunayTriangulation
-# gzip-compressed files (FreeSurfer .mgz)
+# gzip-compressed files (FreeSurfer .mgz, FIFF .fif.gz)
 using CodecZlib: CodecZlib
 # large sparse matrices of FIFF files (e.g. MRI interpolators of volume source spaces)
 using SparseArrays: SparseArrays

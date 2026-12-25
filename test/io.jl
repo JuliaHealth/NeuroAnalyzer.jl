@@ -2111,6 +2111,63 @@ fiff, _, _ =
     load_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"); read_data = false)
 @test isnothing(fiff[:raw_data])
 
+@info "Test: gzip-compressed FIFF files"
+# compressed copies of the test files
+gz_dir = mkpath(joinpath(tmp, "fif_gz"))
+gz_bytes(f) = NeuroAnalyzer.CodecZlib.transcode(NeuroAnalyzer.CodecZlib.GzipCompressor, read(f))
+function gz_copy(f, name = basename(f) * ".gz")
+    write(joinpath(gz_dir, name), gz_bytes(f))
+    return joinpath(gz_dir, name)
+end
+f_fif = joinpath(testfiles_path, "meg", "test_raw.fif")
+f_gz = gz_copy(f_fif)
+@test NeuroAnalyzer._ext_format("a.fif.gz") === NeuroAnalyzer._ext_format("a.FIFF.GZ") === :fiff
+@test all(NeuroAnalyzer._is_fiff_name, ("a.fif", "a.fiff", "a.fif.gz", "a.FIF.GZ"))
+@test !any(NeuroAnalyzer._is_fiff_name, ("a.gz", "a.fif.zip", "a_fif.gz", "a.csv.gz"))
+@test NeuroAnalyzer._sniff_format(f_gz) === :fiff
+@test detect_format(f_gz) === :fiff
+meg, meg_gz = import_fiff(f_fif), import_recording(f_gz)
+@test meg_gz.data == meg.data && meg_gz.locs == meg.locs && meg_gz.markers == meg.markers
+@test import_locs_fiff(f_gz) == import_locs_fiff(f_fif)
+# recognized by its content without the extension
+@test load_fiff(gz_copy(f_fif, "noext"); read_data = false)[1][:meas_info][:nchan] == 376
+@test detect_format(joinpath(gz_dir, "noext")) === :fiff
+# epochs
+@test import_fiff(gz_copy(joinpath(testfiles_path, "eeg", "eeg-test-epochs.fif"))).data ==
+      import_fiff(joinpath(testfiles_path, "eeg", "eeg-test-epochs.fif")).data
+# split files compressed after they were saved: the parts are linked by their original names;
+# only some of the parts compressed
+fs = export_fiff(meg; file_name = joinpath(gz_dir, "split_raw.fif"), split_size = 0.008)
+@test length(fs) == 3
+meg_split = import_fiff(fs[1])
+fs_gz = gz_copy.(fs)
+rm(fs[2])
+@test import_fiff(fs[1]).data == meg_split.data
+rm(fs[1]), rm(fs[3])
+@test import_fiff(fs_gz[1]).data == meg_split.data
+# source analysis files of MNE-Python
+let d = joinpath(testfiles_path, "mesh")
+    for (f, fn) in (
+        ("sample_audvis_raw-trans.fif", import_trans),
+        ("mne-test-info.fif", import_hpi),
+        ("sample-320-bem.fif", f -> import_bem(f).conductivity),
+        ("mne-test-loose-inv.fif", f -> import_inv(f).labels),
+        ("mne-test-dig.fif", import_dig),
+        ("mne-test-surf-src.fif", f -> import_src(f).vertices),
+        ("mne-test-60ch-cov.fif", f -> import_cov(f).cov),
+        ("mne-test-meg-eeg-fwd.fif", f -> import_fwd(f).labels),
+        ("fsaverage-fiducials.fif", import_landmarks),
+    )
+        @test isequal(fn(gz_copy(joinpath(d, f))), fn(joinpath(d, f)))
+    end
+end
+# not a FIFF file, damaged file
+write(joinpath(gz_dir, "x_raw.fif.gz"), gz_bytes(joinpath(testfiles_path, "locs", "locs.ced")))
+@test_throws ArgumentError import_fiff(joinpath(gz_dir, "x_raw.fif.gz"))
+@test_throws ArgumentError load_fiff(joinpath(gz_dir, "x_raw.fif.gz"))
+write(joinpath(gz_dir, "t_raw.fif.gz"), read(f_gz)[1:(end ÷ 2)])
+@test_throws ArgumentError import_fiff(joinpath(gz_dir, "t_raw.fif.gz"))
+
 @info "Test: FIFF import helpers"
 fiff, fobj, fb = load_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
 mi = fiff[:meas_info]
