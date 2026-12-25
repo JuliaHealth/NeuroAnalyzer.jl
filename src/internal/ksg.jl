@@ -32,7 +32,15 @@ end
 function _knn_dist(p::Matrix{Float64}, k::Int64)::Vector{Float64}
     tree = NearestNeighbors.KDTree(p, NearestNeighbors.Chebyshev())
     # the point itself is its first neighbor
-    return maximum.(NearestNeighbors.knn(tree, p, k + 1)[2])
+    e = Vector{Float64}(undef, size(p, 2))
+    Threads.@threads for r in _sample_blocks(length(e), 1; min_len = 512)
+        idx, dist = Vector{Int64}(undef, k + 1), Vector{Float64}(undef, k + 1)
+        for i in r
+            NearestNeighbors.knn!(idx, dist, tree, @view(p[:, i]), k + 1)
+            e[i] = maximum(dist)
+        end
+    end
+    return e
 end
 
 # counts of `_count_closer()` in more than one dimension, with a k-d tree (a separate function, as the type of the tree
@@ -43,8 +51,8 @@ function _count_closer!(
     p::Matrix{Float64},
     e::Vector{Float64},
 )::Nothing
-    @inbounds for i in eachindex(c)
-        c[i] = NearestNeighbors.inrangecount(tree, @view(p[:, i]), prevfloat(e[i]))
+    Threads.@threads for i in eachindex(c)
+        @inbounds c[i] = NearestNeighbors.inrangecount(tree, @view(p[:, i]), prevfloat(e[i]))
     end
     return nothing
 end

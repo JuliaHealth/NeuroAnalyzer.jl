@@ -273,6 +273,25 @@ _nirs_n_opt(rec::Dict)::Int64 =
 """Labels from `cl` matched by a regex anywhere in the label (use `^...\$` for exact matches)."""
 _ch_regex(cl::Vector{String}, l::Regex)::Vector{String} = cl[occursin.(l, cl)]
 
+# first position of each label
+function _first_idx(l::AbstractVector{<:AbstractString})::Dict{String, Int64}
+    d = Dict{String, Int64}()
+    sizehint!(d, length(l))
+    for (i, x) in enumerate(l)
+        get!(d, x, i)
+    end
+    return d
+end
+
+# numbers of the channels `l` (unique) in the list of the channel labels `cl`
+function _label_idx(cl::Vector{String}, l::Vector{String})::Vector{Int64}
+    length(l) == 1 && l[1] in cl && return [findfirst(==(l[1]), cl)]
+    first_idx = _first_idx(cl)
+    # reports the first unknown label
+    all(x -> haskey(first_idx, x), l) || _check_channels(cl, l)
+    return unique(Int64[first_idx[x] for x in l])
+end
+
 """Get integer indices from channel names."""
 function _ch_idx(
     cl::Union{String, Vector{String}},
@@ -287,13 +306,7 @@ function _ch_idx(
     end
     isempty(l) && return Int64[]
     any(isequal("all"), l) && return collect(1:length(cl))
-    _check_channels(cl, l)
-    ch = Int64[]
-    for label in l
-        label in cl || throw(ArgumentError("$label does not match signal labels."))
-        push!(ch, findfirst(isequal(label), cl))
-    end
-    return unique(ch)
+    return _label_idx(cl, l)
 end
 
 """Get integer indices from channel names."""
@@ -331,14 +344,7 @@ function _ch_idx(
     l = l_tmp
 
     isempty(l) && return Int64[]
-    _check_channels(cl, l)
-
-    ch = Int64[]
-    for label in l
-        label in cl || throw(ArgumentError("$label does not match signal labels."))
-        push!(ch, findfirst(isequal(label), cl))
-    end
-    return unique(ch)
+    return _label_idx(cl, l)
 end
 
 """Set channel types based on their names."""

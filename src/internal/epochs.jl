@@ -120,29 +120,19 @@ function _make_epochs_bymarkers(
     fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
 
     sig_len = size(s, 2)
-    mrk_n = length(marker_start)
 
-    # compute epoch sample boundaries
-    ep_start = marker_start .- offset
+    # epoch sample boundaries, without the epochs that fall (even partially) outside the signal
+    ep_start = filter(s -> s >= 1 && s + ep_len - 1 <= sig_len, marker_start .- offset)
     ep_end = ep_start .+ ep_len .- 1
 
-    # remove epochs that fall (even partially) outside the signal
-    # iterate backwards to allow safe deleteat!
-    for idx = mrk_n:-1:1
-        if ep_start[idx] < 1 || ep_end[idx] > sig_len
-            deleteat!(ep_start, idx)
-            deleteat!(ep_end, idx)
-        end
-    end
-
     mrk_n = length(ep_start)
-    epochs = zeros(size(s, 1), ep_len, mrk_n)
-
-    @inbounds for mrk_idx = 1:mrk_n
-        # flatten the epoch dimension of s before slicing (s is 3-D with 1 epoch)
-        epochs[:, :, mrk_idx] = reshape(
-            s[:, ep_start[mrk_idx]:ep_end[mrk_idx], :],
-            size(s, 1), ep_len,
+    mrk_n == 0 || size(s, 3) == 1 ||
+        throw(DimensionMismatch("s must have 1 epoch; got $(size(s, 3))."))
+    epochs = Array{Float64, 3}(undef, size(s, 1), ep_len, mrk_n)
+    Threads.@threads for mrk_idx = 1:mrk_n
+        copyto!(
+            @view(epochs[:, :, mrk_idx]),
+            @view(s[:, ep_start[mrk_idx]:ep_end[mrk_idx], 1]),
         )
     end
 
@@ -150,11 +140,16 @@ function _make_epochs_bymarkers(
     # sample m of epoch k (window ep_start[k]:ep_end[k]) becomes (k - 1) * ep_len + m - ep_start[k] + 1
     # (marker :start is in seconds; ep_start / ep_end are 1-based sample numbers); markers in
     # overlapping windows appear in each epoch
-    mrk_s = [t2s(markers[idx, :start], fs) for idx = 1:DataFrames.nrow(markers)]
+    mrk_s = Int64[t2s(t, fs) for t in markers[!, :start]]
+    # markers in the order of time: those of an epoch are found by binary search
+    ord = sortperm(mrk_s)
+    mrk_sorted = mrk_s[ord]
     rows = Int64[]
     new_start = Float64[]
-    @inbounds for ep_idx = 1:mrk_n, idx in eachindex(mrk_s)
-        if ep_start[ep_idx] <= mrk_s[idx] <= ep_end[ep_idx]
+    for ep_idx = 1:mrk_n
+        i1 = searchsortedfirst(mrk_sorted, ep_start[ep_idx])
+        i2 = searchsortedlast(mrk_sorted, ep_end[ep_idx])
+        for idx in sort!(ord[i1:i2])
             push!(rows, idx)
             push!(
                 new_start,
@@ -185,18 +180,12 @@ function _markers_epochs(obj::NeuroAnalyzer.NEURO)::Vector{Int64}
     mrk_start = obj.markers[!, :start]
     mrk_epoch = zeros(Int64, length(mrk_start))
     ep_tps = _epochs_tps(obj)
-    # cache: avoids repeated header lookups in the inner loop
-    ep_n = nepochs(obj)
+    ep_end = ep_tps[2, :]
 
-    for mrk_idx in eachindex(mrk_start)
-        # cache: avoids repeated indexing in the inner loop
-        t = mrk_start[mrk_idx]
-        for ep_idx = 1:ep_n
-            if t >= ep_tps[1, ep_idx] && t <= ep_tps[2, ep_idx]
-                mrk_epoch[mrk_idx] = ep_idx
-                break # a marker belongs to exactly one epoch; no need to continue
-            end
-        end
+    for (mrk_idx, t) in enumerate(mrk_start)
+        # the first epoch that ends at or after the marker; 0: the marker is between epochs
+        ep_idx = searchsortedfirst(ep_end, t; lt = <)
+        ep_idx <= length(ep_end) && t >= ep_tps[1, ep_idx] && (mrk_epoch[mrk_idx] = ep_idx)
     end
 
     return mrk_epoch
@@ -243,6 +232,21 @@ function _ptp_thresholds(
     return d
 end
 
+# peak-to-peak amplitude of the channels `ch`, shape (channels, epochs); NaN: a sample is NaN
+function _ptp(data::Array{Float64, 3}, ch::Vector{Int64})::Matrix{Float64}
+    p = Matrix{Float64}(undef, length(ch), size(data, 3))
+    Threads.@threads for ep_idx in axes(data, 3)
+        lo, hi = fill(Inf, length(ch)), fill(-Inf, length(ch))
+        @inbounds for t in axes(data, 2), i in eachindex(ch)
+            x = data[ch[i], t, ep_idx]
+            lo[i] = min(lo[i], x)
+            hi[i] = max(hi[i], x)
+        end
+        p[:, ep_idx] .= hi .- lo
+    end
+    return p
+end
+
 """
     _ptp_bad_epochs(obj, reject, flat)
 
@@ -275,8 +279,7 @@ function _ptp_bad_epochs(
     function p2p(k)
         ch = findall(i -> ct[i] == k && !bad[i], eachindex(ct))
         isempty(ch) && return zeros(0, nepochs(obj))
-        d = @view obj.data[ch, :, :]
-        return dropdims(maximum(d; dims = 2) .- minimum(d; dims = 2); dims = 2)
+        return _ptp(obj.data, ch)
     end
     is_rj = falses(nepochs(obj))
     for (k, t) in rj

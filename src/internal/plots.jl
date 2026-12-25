@@ -708,16 +708,27 @@ For noise-like signals the first term is larger (for Gaussian noise the second i
 - `Float64`
 """
 function _plot_scale(s::AbstractMatrix)::Float64
-    sd = Float64[]
-    rng = Float64[]
-    for r in eachrow(s)
-        x = Base.filter(isfinite, r)
-        isempty(x) && continue
-        push!(sd, 1.4826 * median(abs.(x .- median(x))))
-        push!(rng, quantile(x, 0.99) - quantile(x, 0.01))
-    end
-    filter!(>(0), sd)
-    filter!(>(0), rng)
+    return _plot_scale(_tmap(i -> _plot_stats(@view(s[i, :])), size(s, 1)))
+end
+
+# 1st and 99th percentile and robust standard deviation of a channel; NaN: no finite values
+function _plot_stats(r::AbstractVector; is_sd::Bool = true)::NTuple{3, Float64}
+    x = Base.filter(isfinite, r)
+    isempty(x) && return (NaN, NaN, NaN)
+    # the order of x is changed, no copies are sorted
+    p1, p99 = quantile!(x, 0.01), quantile!(x, 0.99)
+    is_sd || return (p1, p99, NaN)
+    m = median!(x)
+    return (p1, p99, 1.4826 * median!(abs.(x .- m)))
+end
+
+# center of a channel (see _plot_center()) from its _plot_stats()
+_plot_center(st::NTuple{3, Float64})::Float64 = isnan(st[1]) ? 0.0 : (st[1] + st[2]) / 2
+
+# common scale of the channels from their _plot_stats()
+function _plot_scale(st::AbstractVector)::Float64
+    sd = Float64[x[3] for x in st if x[3] > 0]
+    rng = Float64[x[2] - x[1] for x in st if x[2] - x[1] > 0]
     sc = max(isempty(sd) ? 0.0 : 6 * median(sd), isempty(rng) ? 0.0 : 1.2 * median(rng))
     return sc > 0 ? sc : 1.0
 end
@@ -736,12 +747,8 @@ Center of each channel (rows of `s`) in the multi-channel signal plots: the midp
 - `Matrix{Float64}`: shape (channels, 1)
 """
 function _plot_center(s::AbstractMatrix)::Matrix{Float64}
-    c = zeros(size(s, 1), 1)
-    for (idx, r) in enumerate(eachrow(s))
-        x = Base.filter(isfinite, r)
-        isempty(x) || (c[idx] = (quantile(x, 0.01) + quantile(x, 0.99)) / 2)
-    end
-    return c
+    st = _tmap(i -> _plot_stats(@view(s[i, :]); is_sd = false), size(s, 1))
+    return reshape(Float64[_plot_center(x) for x in st], :, 1)
 end
 
 # channel types whose channels are unrelated signals of different amplitudes (e.g. NIRS
@@ -773,24 +780,35 @@ function _plot_scale_group!(
     ctype::String,
     k::Real,
 )::Float64
-    if ctype in _PLOT_SCALE_EACH
+    idx = findall(g_idx)
+    is_each = ctype in _PLOT_SCALE_EACH
+    st = _tmap(i -> _plot_stats(@view(s[idx[i], :]); is_sd = !is_each), length(idx))
+    c = Float64[_plot_center(x) for x in st]
+    if is_each
         # signals of different devices (e.g. slow drifts, pulse, spikes): each channel is
         # scaled by its own 1st–99th percentile range (the MAD-based scale of `_plot_scale`
         # makes slow or spiky signals look flat)
-        for i in findall(g_idx)
-            row = s[i:i, :]
-            x = Base.filter(isfinite, vec(row))
-            rng = isempty(x) ? 0.0 : quantile(x, 0.99) - quantile(x, 0.01)
-            sc = rng > 0 ? 1.2 * rng : 1.0
-            s[i, :] = .-(row .- _plot_center(row)) ./ (sc * k)
-        end
+        d = Float64[(x[2] - x[1] > 0 ? 1.2 * (x[2] - x[1]) : 1.0) * k for x in st]
+        _center_scale!(s, idx, c, d)
         return NaN
     end
-    group = s[g_idx, :]
-    sc = _plot_scale(group) * k
-    s[g_idx, :] = .-(group .- _plot_center(group)) ./ sc
+    sc = _plot_scale(st) * k
+    _center_scale!(s, idx, c, fill(sc, length(idx)))
 
     return sc
+end
+
+# rows `idx` of `s`: -(x - c) / d in place
+function _center_scale!(
+    s::AbstractMatrix,
+    idx::Vector{Int64},
+    c::Vector{Float64},
+    d::Vector{Float64},
+)::Nothing
+    @inbounds for t in axes(s, 2), i in eachindex(idx)
+        s[idx[i], t] = -(s[idx[i], t] - c[i]) / d[i]
+    end
+    return nothing
 end
 
 """

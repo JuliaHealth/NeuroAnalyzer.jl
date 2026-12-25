@@ -81,15 +81,25 @@ For a 3-D array operates in-place on each slice along the third dimension.
 The 2-D method returns a new array while the 3-D method mutates the input. This asymmetry is a known limitation; use `copy(m)` before calling if in-place behaviour is undesirable for the 3-D case.
 """
 function _copy_lt2ut(m::AbstractArray)::AbstractArray
-    if ndims(m) == 2
-        return m + m' - diagm(diag(m))
-    else
-        Threads.@threads for ep_idx in axes(m, 3)
-            @inbounds m[:, :, ep_idx] =
-                m[:, :, ep_idx] + m[:, :, ep_idx]' - diagm(diag(m[:, :, ep_idx]))
-        end
-        return m
+    ndims(m) == 2 && return _add_transpose!(copy(m))
+    Threads.@threads for ep_idx in axes(m, 3)
+        _add_transpose!(@view(m[:, :, ep_idx]))
     end
+    return m
+end
+
+# m + m' - diagm(diag(m)) in place
+function _add_transpose!(m::AbstractMatrix)::AbstractMatrix
+    size(m, 1) == size(m, 2) || throw(DimensionMismatch("m must be a square matrix."))
+    @inbounds for j in axes(m, 2)
+        m[j, j] = m[j, j] + conj(m[j, j]) - m[j, j]
+        for i = (j + 1):size(m, 1)
+            l, u = m[i, j], m[j, i]
+            m[i, j] = l + conj(u)
+            m[j, i] = u + conj(l)
+        end
+    end
+    return m
 end
 
 """

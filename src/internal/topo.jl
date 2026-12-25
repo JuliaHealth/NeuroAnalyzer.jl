@@ -51,8 +51,9 @@ function _topo_extrapolate(
     y = Float64.(loc_y)
     v = Float64.(s)
     # unique positions and the channels at each of them
-    up = unique(collect(zip(round.(x; digits = 9), round.(y; digits = 9))))
-    at = [findall(i -> (round(x[i]; digits = 9), round(y[i]; digits = 9)) == p, eachindex(x)) for p in up]
+    key = collect(zip(round.(x; digits = 9), round.(y; digits = 9)))
+    up = unique(key)
+    at = [findall(==(p), key) for p in up]
     nu = length(up)
     # head circle (radius 1): electrodes on or inside it (e.g. AF9, Nz on the rim) are clipped
     # at the head outline; electrodes outside it (e.g. MEG sensors): 1% beyond the outermost

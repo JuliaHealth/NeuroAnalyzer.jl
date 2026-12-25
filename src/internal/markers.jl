@@ -13,13 +13,8 @@ Return a copy of `markers` with all entries whose start time falls within `[seg[
 - `DataFrame`: filtered copy
 """
 function _delete_markers(markers::DataFrame, seg::Tuple{Real, Real})::DataFrame
-    markers_new = copy(markers)
-    for idx = DataFrames.nrow(markers_new):-1:1
-        if markers_new[idx, :start] >= seg[1] && markers_new[idx, :start] <= seg[2]
-            deleteat!(markers_new, idx)
-        end
-    end
-    return markers_new
+    start = markers[!, :start]
+    return markers[.!((start .>= seg[1]) .& (start .<= seg[2])), :]
 end
 
 """
@@ -39,11 +34,8 @@ Return a copy of `markers` with all entries whose start time is after `seg[2]` s
 function _shift_markers(markers::DataFrame, seg::Tuple{Real, Real})::DataFrame
     markers_new = copy(markers)
     duration = seg[2] - seg[1]
-    for idx = 1:DataFrames.nrow(markers_new)
-        if markers_new[idx, :start] > seg[2]
-            markers_new[idx, :start] -= duration
-        end
-    end
+    start = markers_new[!, :start]
+    start .= ifelse.(start .> seg[2], start .- duration, start)
     return markers_new
 end
 
@@ -108,7 +100,7 @@ function _a2df(annotations::Vector{String})::DataFrame
 
     # TAL: onset (+/- number), optional 0x15 duration, 0x14, annotations terminated by 0x14
     tal_re = r"^\s*([+-]\d+(?:\.\d*)?)(?:\x15(\d*(?:\.\d*)?))?\x14(.*)$"s
-    for rec in annotations, tal in split(rec, '\0')
+    for rec in annotations, tal in eachsplit(rec, '\0'; keepempty = false)
         m = match(tal_re, tal)
         isnothing(m) && continue
         onset = parse(Float64, m.captures[1])
@@ -132,8 +124,11 @@ function _a2df(annotations::Vector{String})::DataFrame
         :channel => Vector{String}[],
     )
 
+    # the same texts are usually repeated
+    types = Dict(ev => _marker_type(ev; default = "annotation") for ev in unique(a_event))
+
     return DataFrame(
-        :type    => [_marker_type(String(ev); default = "annotation") for ev in a_event],
+        :type    => [types[ev] for ev in a_event],
         :start   => a_start,
         :length  => a_length,
         :value   => a_event,
@@ -154,16 +149,10 @@ Map markers through a transformation of sample positions.
 """
 function _remap_markers(markers::DataFrame, fs::Int64, f::Function)::DataFrame
     m = copy(markers)
-    keep = trues(DataFrames.nrow(m))
-    for idx = 1:DataFrames.nrow(m)
-        s_new = f(t2s(m[idx, :start], fs))
-        if isnothing(s_new)
-            keep[idx] = false
-        else
-            m[idx, :start] = s2t(s_new, fs)
-        end
-    end
-    return m[keep, :]
+    s_new = map(t -> f(t2s(t, fs)), m[!, :start])
+    start = m[!, :start]
+    start .= ((s, t) -> isnothing(s) ? t : s2t(s, fs)).(s_new, start)
+    return m[.!isnothing.(s_new), :]
 end
 
 # ------------------------------------------------------------------------------
@@ -721,14 +710,34 @@ function _seg_diff(
     ch::AbstractVector{<:Integer},
     exclude_bad_segments::Bool,
 )::Array{Float64, 3}
-    d = diff(obj.data[ch, :, :]; dims = 2)
-    (exclude_bad_segments && nepochs(obj) == 1) || return d
-    bad = _bad_samples(obj, ch)
-    any(bad) || return d
-    keep = .!bad[1:(end - 1)] .& .!bad[2:end]
-    any(keep) ||
-        throw(ArgumentError("No consecutive samples outside bad segments."))
-    return d[:, keep, :]
+    # differences x[t + 1] - x[t] to calculate
+    t = collect(1:(epoch_len(obj) - 1))
+    if exclude_bad_segments && nepochs(obj) == 1
+        bad = _bad_samples(obj, ch)
+        if any(bad)
+            filter!(i -> !bad[i] && !bad[i + 1], t)
+            isempty(t) &&
+                throw(ArgumentError("No consecutive samples outside bad segments."))
+        end
+    end
+    return _diff_samples(obj.data, ch, t)
+end
+
+# differences data[ch, t + 1, :] - data[ch, t, :]
+function _diff_samples(
+    data::Array{Float64, 3},
+    ch::AbstractVector{<:Integer},
+    t::Vector{Int64},
+)::Array{Float64, 3}
+    checkbounds(data, ch, :, :)
+    d = Array{Float64, 3}(undef, length(ch), length(t), size(data, 3))
+    Threads.@threads for idx in CartesianIndices((length(t), size(data, 3)))
+        i, ep_idx = idx[1], idx[2]
+        @inbounds for c in eachindex(ch)
+            d[c, i, ep_idx] = data[ch[c], t[i] + 1, ep_idx] - data[ch[c], t[i], ep_idx]
+        end
+    end
+    return d
 end
 
 """

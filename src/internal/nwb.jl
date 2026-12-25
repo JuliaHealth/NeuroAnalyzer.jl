@@ -372,7 +372,7 @@ function _nwb_dataset!(
     chunks::Union{Nothing, Tuple} = nothing,
 )
     0 <= compress <= 9 || throw(ArgumentError("compress must be in [0, 9]."))
-    x = collect(x)
+    x isa Array || (x = collect(x))
     if compress == 0 || isempty(x)
         parent[name] = x
         return parent[name]

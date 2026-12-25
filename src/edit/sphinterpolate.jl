@@ -19,19 +19,45 @@ Spherical spline matrix G between two sets of electrode positions on the unit sp
 """
 function _sph_g(a::AbstractMatrix, b::AbstractMatrix; m::Int64, n::Int64)::Matrix{Float64}
     cosang = clamp.(a * b', -1.0, 1.0)
-    g = zeros(size(cosang))
-    @inbounds for idx in eachindex(cosang)
-        x = cosang[idx]
-        # Legendre polynomials by the three-term recurrence, starting with P₁
-        p0, p1 = 1.0, x
-        s = 3 * p1 / 2.0^m
-        for k = 2:n
-            p0, p1 = p1, ((2k - 1) * x * p1 - (k - 1) * p0) / k
-            s += (2k + 1) * p1 / (Float64(k) * (k + 1))^m
+    g = Matrix{Float64}(undef, size(cosang))
+    isempty(g) && return g
+    # denominators of the terms
+    d = Float64[(Float64(k) * (k + 1))^m for k = 1:n]
+    Threads.@threads for r in _sample_blocks(length(g), 1; min_len = 1024)
+        p0, p1 = zeros(256), zeros(256)
+        for b in Iterators.partition(r, 256)
+            _sph_g_block!(@view(g[b]), @view(cosang[b]), d, p0, p1)
         end
-        g[idx] = s / (4π)
     end
     return g
+end
+
+# spherical spline series at the cosines `x`; `d`: denominators of the terms, `p0`, `p1`: buffers
+function _sph_g_block!(
+    g::AbstractVector,
+    x::AbstractVector,
+    d::Vector{Float64},
+    p0::Vector{Float64},
+    p1::Vector{Float64},
+)::Nothing
+    length(x) <= min(length(p0), length(p1)) || throw(ArgumentError("Buffers are too short."))
+    # Legendre polynomials by the three-term recurrence, starting with P₁
+    @inbounds @simd for i in eachindex(g, x)
+        p0[i] = 1.0
+        p1[i] = x[i]
+        g[i] = 3 * x[i] / d[1]
+    end
+    for k = 2:length(d)
+        a, b, c = Float64(2k - 1), Float64(k - 1), Float64(2k + 1)
+        @inbounds @simd for i in eachindex(g, x)
+            p = (a * x[i] * p1[i] - b * p0[i]) / k
+            p0[i] = p1[i]
+            p1[i] = p
+            g[i] += c * p / d[k]
+        end
+    end
+    g ./= 4π
+    return nothing
 end
 
 """

@@ -24,7 +24,10 @@ function _tpt_peaks(acc::AbstractMatrix, fs::Int64)::Vector{Int64}
     n = size(acc, 2)
     n < 3 && return Int64[]
 
-    _runmed(x, h) = [median(view(x, max(1, j - h):min(n, j + h))) for j = 1:n]
+    function _runmed(x, h)
+        b = similar(x, 0)
+        return [median!(append!(empty!(b), view(x, max(1, j - h):min(n, j + h)))) for j = 1:n]
+    end
     _runmean(x, h) = [mean(view(x, max(1, j - h):min(n, j + h))) for j = 1:n]
 
     # 1. remove glitches

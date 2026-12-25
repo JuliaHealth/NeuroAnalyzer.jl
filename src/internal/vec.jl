@@ -21,7 +21,8 @@ Count the number of zero crossings in signal `s`.
 
 A zero crossing is detected wherever the sign of consecutive samples differs.
 """
-_zeros(s::AbstractVector)::Int64 = count(abs.(diff(sign.(s))) .!= 0)
+_zeros(s::AbstractVector)::Int64 =
+    count(i -> sign(s[i]) - sign(s[i - 1]) != 0, (firstindex(s) + 1):lastindex(s))
 
 """
     _window_indices(n, wlen, wstep, full)
@@ -53,17 +54,17 @@ function _window_indices(
     wlen >= 1 || throw(ArgumentError("wlen must be ≥ 1."))
     wstep >= 1 || throw(ArgumentError("wstep must be ≥ 1."))
 
-    starts = Int64[]
-    idx    = 1
-    while idx - 1 + wlen <= n
-        push!(starts, idx)
-        idx += wstep
-    end
+    # number of complete windows, start of the next one
+    n_win = n >= wlen ? (n - wlen) ÷ wstep + 1 : 0
+    idx   = n_win * wstep + 1
     # optionally include a trailing partial window
-    !full && idx <= n && push!(starts, idx)
-    isempty(starts) && return Matrix{Int64}(undef, 0, 2)
-    stops = min.(starts .+ wlen .- 1, n)
-    return hcat(starts, stops)
+    !full && idx <= n && (n_win += 1)
+    w = Matrix{Int64}(undef, n_win, 2)
+    @inbounds for i = 1:n_win
+        w[i, 1] = (i - 1) * wstep + 1
+        w[i, 2] = min(w[i, 1] + wlen - 1, n)
+    end
+    return w
 end
 
 """
@@ -89,7 +90,7 @@ function _split(
     wstep::Int64 = round(Int64, wlen * 0.9),
 )::Vector{Vector{Float64}}
     idx_mat = _window_indices(length(s), wlen, wstep, false)
-    return [Vector{Float64}(s[idx_mat[i, 1]:idx_mat[i, 2]]) for i in axes(idx_mat, 1)]
+    return [Vector{Float64}(@view(s[idx_mat[i, 1]:idx_mat[i, 2]])) for i in axes(idx_mat, 1)]
 end
 
 """
@@ -115,7 +116,7 @@ function _fsplit(
     wstep::Int64 = round(Int64, wlen * 0.9),
 )::Vector{Vector{Float64}}
     idx_mat = _window_indices(length(s), wlen, wstep, true)
-    return [Vector{Float64}(s[idx_mat[i, 1]:idx_mat[i, 2]]) for i in axes(idx_mat, 1)]
+    return [Vector{Float64}(@view(s[idx_mat[i, 1]:idx_mat[i, 2]])) for i in axes(idx_mat, 1)]
 end
 
 """

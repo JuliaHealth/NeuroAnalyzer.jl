@@ -1498,3 +1498,162 @@ s_pk[:, 1:20:end] .= 5.0
 @test NeuroAnalyzer._plot_scale([1.0 NaN 2.0 3.0]) > 0
 
 true
+
+##
+## Faster helpers: the same results as the definitions
+##
+
+rng_f = Random.Xoshiro(1)
+
+s_f = round.(randn(rng_f, 1000); digits = 1)
+@test NeuroAnalyzer._zeros(s_f) == count(!=(0), diff(sign.(s_f)))
+@test NeuroAnalyzer._zeros([1.0, NaN, 1.0]) == 2
+@test NeuroAnalyzer._split(@view(s_f[1:100]); wlen = 30, wstep = 25) ==
+      [s_f[1:30], s_f[26:55], s_f[51:80], s_f[76:100]]
+@test NeuroAnalyzer._fsplit(s_f[1:100]; wlen = 30, wstep = 25) ==
+      [s_f[1:30], s_f[26:55], s_f[51:80]]
+# steps larger than the window
+@test NeuroAnalyzer._window_indices(10, 2, 5, false) == [1 2; 6 7]
+@test NeuroAnalyzer._window_indices(11, 2, 5, false) == [1 2; 6 7; 11 11]
+
+m_f = randn(rng_f, 5, 5, 3)
+m_ref = cat((x + x' - NeuroAnalyzer.Diagonal(x) for x in eachslice(m_f; dims = 3))...; dims = 3)
+@test NeuroAnalyzer._copy_lt2ut(m_f[:, :, 1]) == m_ref[:, :, 1]
+@test NeuroAnalyzer._copy_lt2ut(copy(m_f)) == m_ref
+c_f = randn(rng_f, ComplexF64, 4, 4)
+@test NeuroAnalyzer._copy_lt2ut(c_f) == c_f + c_f' - NeuroAnalyzer.Diagonal(c_f)
+# the 2-D method does not modify its argument
+m2_f = copy(m_f[:, :, 1])
+NeuroAnalyzer._copy_lt2ut(m2_f)
+@test m2_f == m_f[:, :, 1]
+
+# overlapping epochs, unsorted markers: markers are listed in the order of the table
+mrk_f = DataFrame(
+    :type => fill("stim", 4),
+    :start => [0.5, 0.1, 0.3, 5.0], # samples 6, 2, 4 and 51
+    :length => zeros(4),
+    :value => ["a", "b", "c", "d"],
+    :channel => [String[] for _ = 1:4],
+)
+d_f = randn(rng_f, 2, 20, 1)
+ep_f, mrk_e = NeuroAnalyzer._make_epochs_bymarkers(
+    d_f;
+    marker = "",
+    markers = mrk_f,
+    marker_start = [-1, 1, 3, 13, 14],
+    offset = 0,
+    ep_len = 8,
+    fs = 10,
+)
+@test ep_f == cat(d_f[:, 1:8, 1], d_f[:, 3:10, 1], d_f[:, 13:20, 1]; dims = 3)
+@test mrk_e[!, :value] == ["a", "b", "c", "a", "c"]
+@test_throws DimensionMismatch NeuroAnalyzer._make_epochs_bymarkers(
+    randn(rng_f, 2, 20, 2);
+    marker = "",
+    markers = mrk_f,
+    marker_start = [1],
+    offset = 0,
+    ep_len = 8,
+    fs = 10,
+)
+
+# markers before the first epoch, at its ends and after the last epoch
+o_f = deepcopy(e10)
+tps_f = NeuroAnalyzer._epochs_tps(o_f)
+t_f = [tps_f[1, 2], tps_f[2, 2], (tps_f[2, 1] + tps_f[1, 2]) / 2, -1.0, tps_f[2, end] + 1, NaN]
+o_f.markers = DataFrame(
+    :type => fill("stim", 6),
+    :start => t_f,
+    :length => zeros(6),
+    :value => fill("x", 6),
+    :channel => [String[] for _ = 1:6],
+)
+@test NeuroAnalyzer._markers_epochs(o_f) == [2, 2, 0, 0, 0, 0]
+
+# peak-to-peak amplitude: NaN is neither above nor below the threshold, bad channels are ignored
+o_f = deepcopy(e10)
+o_f.data .= randn(rng_f, size(o_f.data))
+eeg_f = findall(==("eeg"), o_f.header.recording[:channel_type])
+o_f.header.recording[:bad_channel] .= false
+o_f.header.recording[:bad_channel][eeg_f[2]] = true
+o_f.data[eeg_f[1], 5, 2] = 1000
+o_f.data[eeg_f[2], 5, 3] = 1000
+o_f.data[eeg_f[1], :, 4] .= 0
+o_f.data[eeg_f[1], 5, 5] = 1000
+o_f.data[eeg_f[1], 6, 5] = NaN
+@test NeuroAnalyzer._ptp_bad_epochs(o_f, Dict("eeg" => 500), Dict("eeg" => 0.1)) ==
+      (ep = [2, 4], n_reject = 1, n_flat = 1)
+@test isequal(
+    NeuroAnalyzer._ptp(o_f.data, eeg_f),
+    dropdims(
+        maximum(o_f.data[eeg_f, :, :]; dims = 2) .- minimum(o_f.data[eeg_f, :, :]; dims = 2);
+        dims = 2,
+    ),
+)
+
+# differences between samples
+@test NeuroAnalyzer._seg_diff(e10, [3, 1], true) == diff(e10.data[[3, 1], :, :]; dims = 2)
+o_f = deepcopy(eeg)
+o_f.markers = DataFrame(
+    :type => ["BAD"], :start => [1.0], :length => [0.5], :value => [""], :channel => [String[]],
+)
+bad_f = NeuroAnalyzer._bad_samples(o_f, 1:2)
+@test any(bad_f)
+@test NeuroAnalyzer._seg_diff(o_f, 1:2, true) ==
+      diff(o_f.data[1:2, :, :]; dims = 2)[:, .!bad_f[1:(end - 1)] .& .!bad_f[2:end], :]
+@test NeuroAnalyzer._seg_diff(o_f, 1:2, false) == diff(o_f.data[1:2, :, :]; dims = 2)
+
+# repeated labels: the first match; unknown labels: the first one is reported
+@test NeuroAnalyzer._ch_idx(["a", "b", "a", "c"], ["c", "a", "c"]) == [4, 1]
+@test_throws "x does not match" NeuroAnalyzer._ch_idx(["a", "b"], ["a", "x", "y"])
+@test_throws "x does not match" NeuroAnalyzer._ch_idx(["a", "b"], "x")
+@test NeuroAnalyzer._find_bylabel(DataFrame(:label => ["A", "b", "a"]), ["B", "x", "a"]) ==
+      [2, 1]
+
+# annotations padded with zeros
+df_f = NeuroAnalyzer._a2df(["+0\x14\x14\0\0\0+1\x14BAD x\x14y\x14\0\0", "\0\0", "+2\x14y\x14\0"])
+@test df_f[!, :value] == ["BAD x", "y", "y"]
+@test df_f[!, :type] == ["BAD", "annotation", "annotation"]
+
+# plot scale and center: rows with NaN and without finite values
+p_f = randn(rng_f, 4, 1000)
+p_f[2, 3] = NaN
+p_f[3, :] .= NaN
+fin_f = [filter(isfinite, r) for r in eachrow(p_f)]
+q_f(x, p) = isempty(x) ? 0.0 : NeuroAnalyzer.quantile(x, p)
+cen_f = [(q_f(x, 0.01) + q_f(x, 0.99)) / 2 for x in fin_f]
+p_old = copy(p_f)
+@test NeuroAnalyzer._plot_center(p_f) == reshape(cen_f, :, 1)
+sc_f = NeuroAnalyzer._plot_scale(p_f[[1, 2, 4], :])
+@test NeuroAnalyzer._plot_scale(p_f) == sc_f
+@test isequal(p_f, p_old)
+p_g = copy(p_f)
+@test NeuroAnalyzer._plot_scale_group!(p_g, [true, true, true, false], "eeg", 2) ==
+      2 * NeuroAnalyzer._plot_scale(p_f[1:3, :])
+@test isequal(p_g[4, :], p_f[4, :])
+@test isequal(
+    p_g[1:3, :],
+    .-(p_f[1:3, :] .- cen_f[1:3]) ./ (2 * NeuroAnalyzer._plot_scale(p_f[1:3, :])),
+)
+p_g = copy(p_f)
+@test isnan(NeuroAnalyzer._plot_scale_group!(p_g, trues(4), "nirs_aux", 1))
+rng_1 = q_f(fin_f[1], 0.99) - q_f(fin_f[1], 0.01)
+@test p_g[1, :] == .-(p_f[1, :] .- cen_f[1]) ./ (1.2 * rng_1)
+
+# spherical spline matrix: Legendre series, blocks of any size
+u_f = randn(rng_f, 70, 3)
+u_f ./= sqrt.(sum(abs2, u_f; dims = 2))
+function g_ref(x, m, n)
+    p0, p1 = 1.0, x
+    s = 3 * p1 / 2.0^m
+    for k = 2:n
+        p0, p1 = p1, ((2k - 1) * x * p1 - (k - 1) * p0) / k
+        s += (2k + 1) * p1 / (Float64(k) * (k + 1))^m
+    end
+    return s / (4π)
+end
+for (m, n) in ((4, 50), (2, 1), (3, 7))
+    @test NeuroAnalyzer._sph_g(u_f, u_f; m = m, n = n) ==
+          g_ref.(clamp.(u_f * u_f', -1.0, 1.0), m, n)
+end
+@test size(NeuroAnalyzer._sph_g(zeros(0, 3), u_f; m = 4, n = 50)) == (0, 70)

@@ -89,11 +89,12 @@ function _check_ch_locs(
     isempty(locsl) && throw(ArgumentError("Location labels vector cannot be empty."))
 
     indices = ch isa Int64 ? [ch] : ch
+    located = Set(locsl)
     for idx in indices
         1 ≤ idx ≤ length(objl) || throw(
             ArgumentError("Channel index $idx is out of bounds (1 to $(length(objl)))."),
         )
-        objl[idx] in locsl ||
+        objl[idx] in located ||
             throw(ArgumentError("Channel $(objl[idx]) does not have a location."))
     end
     return nothing
@@ -213,12 +214,10 @@ function _find_bylabel(
         return isnothing(match_idx) ? Int64[] : Int64(match_idx)
     else
         # multiple labels case - return vector of all matches
-        l_idx = Int64[]
-        for label in l
-            match_idx = findfirst(==(lowercase(label)), loc_labels)
-            isnothing(match_idx) || push!(l_idx, Int64(match_idx))
-        end
-        return l_idx
+        first_idx = _first_idx(loc_labels)
+        return Int64[
+            first_idx[k] for k in Iterators.map(lowercase, l) if haskey(first_idx, k)
+        ]
     end
 end
 
