@@ -92,7 +92,7 @@ function _ica_infomax(
     x = sphere * x
 
     # training parameters (runica defaults)
-    lrate0 = 0.00065 / log(n)
+    lrate0 = n == 1 ? 0.00065 : 0.00065 / log(n)
     block = ceil(Int64, min(5 * log(frames), 0.3 * frames))
     annealstep = extended ? _INFOMAX_EXTANNEAL : _INFOMAX_ANNEALSTEP
     nochange = n > 32 ? 1e-7 : 1e-6

@@ -54,8 +54,8 @@ function _filter_poly(
     s_filtered[i1:i2] = [p(ti) for ti in t]
 
     # --- smooth window junctions with Loess to suppress discontinuities ---
-    # half-width of the junction smoothing region
-    half = window ÷ 4
+    # half-width of the junction smoothing region (at least 1 so Loess sees ≥ 2 points)
+    half = max(1, window ÷ 4)
     @inbounds for junction = window:window:(window * (window_n - 1))
         j1 = max(1, junction - half)
         j2 = min(length(s), junction + half)

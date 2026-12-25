@@ -2760,4 +2760,13 @@ for thr_fn in (
     @test all(isequal(thr_ref), thr_res)
 end
 
+@info "Test: process edge cases (infomax n=1, constant normalize_rank, window=3 filter_poly, flat zapline, invalid mlinterpolate ep)"
+@test size(NeuroAnalyzer._ica_infomax(randn(NeuroAnalyzer.Random.MersenneTwister(1), 2, 200), 1; iter = 10).ic) == (1, 200)
+@test normalize_rank(ones(2, 3)) == fill(3.5, 2, 3)
+@test length(NeuroAnalyzer._filter_poly(rand(12); order = 2, window = 3)) == 12
+e_flat = deepcopy(e_zl)
+e_flat.data .= 0.0
+@test size(remove_powerline(e_flat; ch = "eeg", method = :zapline, chunk = :none)[1]) == size(e_flat)
+@test_throws ArgumentError mlinterpolate_channel(eb; ch = "Cz", ep = nepochs(eb) + 1, ep_ref = 1:2, model = :rf)
+
 true
