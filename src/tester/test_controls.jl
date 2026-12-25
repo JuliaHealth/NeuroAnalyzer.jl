@@ -68,6 +68,7 @@ Create a button, hidden, to be shown with `test_controls!()`.
 - `position::NTuple{2, Real}=(0, 0)`: center of the button in pixels from the center of the window
 - `size::NTuple{2, Real}=(160, 40)`: width and height in pixels
 - `font_size::Real=20`: size of the text in pixels
+- `font::Union{Nothing, String}=nothing`: name of a font installed in the system or a font file; `nothing`: the default font
 - `enabled::Bool=true`: see `test_enable!()`
 
 # Returns
@@ -81,11 +82,12 @@ function test_button!(
     position::NTuple{2, Real} = (0, 0),
     size::NTuple{2, Real} = (160, 40),
     font_size::Real = 20,
+    font::Union{Nothing, String} = nothing,
     enabled::Bool = true,
 )::NeuroAnalyzer.TESTCONTROL
     all(size .> 0) || throw(ArgumentError("size must be > 0."))
     box = GLMakie.Rect2f(position .- size ./ 2, size)
-    return _test_control!(w, f, :button, label, [label], [box], 0, enabled, font_size)
+    return _test_control!(w, f, :button, label, [label], [box], 0, enabled, font_size, font)
 end
 
 test_button!(
@@ -112,6 +114,7 @@ Create a list of options, one of which is selected (e.g. a setting or a rating s
 - `columns::Int64=length(options)`: number of options in a row; 1: vertical list
 - `gap::Real=4`: distance between the options in pixels
 - `font_size::Real=20`: size of the text in pixels
+- `font::Union{Nothing, String}=nothing`: name of a font installed in the system or a font file; `nothing`: the default font
 - `enabled::Bool=true`: see `test_enable!()`
 
 # Returns
@@ -129,6 +132,7 @@ function test_choice!(
     columns::Int64 = length(options),
     gap::Real = 4,
     font_size::Real = 20,
+    font::Union{Nothing, String} = nothing,
     enabled::Bool = true,
 )::NeuroAnalyzer.TESTCONTROL
     n = length(options)
@@ -146,7 +150,7 @@ function test_choice!(
         return GLMakie.Rect2f((x0 + col * step[1], y0 - row * step[2]), size)
     end
     return _test_control!(
-        w, f, :choice, label, copy(options), boxes, selected, enabled, font_size,
+        w, f, :choice, label, copy(options), boxes, selected, enabled, font_size, font,
     )
 end
 
@@ -176,6 +180,7 @@ For a scale with separate options (e.g. a Likert scale) use `test_choice!()`.
 - `position::NTuple{2, Real}=(0, 0)`: center of the line in pixels from the center of the window
 - `size::NTuple{2, Real}=(600, 40)`: length of the line and height of the marker in pixels
 - `font_size::Real=20`: size of the texts in pixels
+- `font::Union{Nothing, String}=nothing`: name of a font installed in the system or a font file; `nothing`: the default font
 - `color::Union{String, Symbol, GLMakie.Colorant}=:white`: color of the line and texts
 - `enabled::Bool=true`: see `test_enable!()`
 
@@ -203,6 +208,7 @@ function test_scale!(
     position::NTuple{2, Real} = (0, 0),
     size::NTuple{2, Real} = (600, 40),
     font_size::Real = 20,
+    font::Union{Nothing, String} = nothing,
     color::Union{String, Symbol, GLMakie.Colorant} = :white,
     enabled::Bool = true,
 )::NeuroAnalyzer.TESTCONTROL
@@ -242,6 +248,7 @@ function test_scale!(
             y0 - font_size / 2;
             text = l,
             fontsize = font_size,
+            font = something(_test_font(font, pwd(), "test_scale!()"), :regular),
             color = color,
             align = (:center, :top),
             justification = :center,
@@ -282,6 +289,7 @@ If there are more fields on the screen, the first one receives the typed text, u
 - `position::NTuple{2, Real}=(0, 0)`: center of the field in pixels from the center of the window
 - `size::NTuple{2, Real}=(600, 50)`: width and height in pixels; longer texts are divided into lines between words, so a field for long texts should be higher
 - `font_size::Real=24`: size of the text in pixels
+- `font::Union{Nothing, String}=nothing`: name of a font installed in the system or a font file; `nothing`: the default font
 - `enabled::Bool=true`: see `test_enable!()`
 
 # Returns
@@ -307,6 +315,7 @@ function test_input!(
     position::NTuple{2, Real} = (0, 0),
     size::NTuple{2, Real} = (600, 50),
     font_size::Real = 24,
+    font::Union{Nothing, String} = nothing,
     enabled::Bool = true,
 )::NeuroAnalyzer.TESTCONTROL
     _test_check_open(w)
@@ -317,7 +326,7 @@ function test_input!(
     font_size > 0 || throw(ArgumentError("font_size must be > 0."))
     box = GLMakie.Rect2f(position .- size ./ 2, size)
     plots = _test_box!(
-        w, box, "", font_size; word_wrap_width = max(size[1] - font_size, font_size),
+        w, box, "", font_size, font; word_wrap_width = max(size[1] - font_size, font_size),
     )
     for a in text * characters
         _test_can_draw(plots[2], a) || throw(ArgumentError("The character $(repr(a)) cannot be drawn."))

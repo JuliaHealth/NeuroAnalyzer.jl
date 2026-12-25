@@ -663,6 +663,11 @@ function _test_show!(
     next = _test_sound_early(w, next)
     lead = isempty(next) ? 0 : _test_sound_lead(w, next)
 
+    # stimuli created with test_stimulus!() that change in time
+    animated = _test_animated!(w, stimuli)
+    isempty(animated) ||
+        (stimuli = [stimuli; GLMakie.AbstractPlot[s.reversed for s in animated if !isnothing(s.reversed)]])
+
     frames = n == typemax(Int64) ? 0 : n
     # nobody responds in a rehearsal
     w.sync === :none && frames == 0 && (n = 2)
@@ -672,6 +677,7 @@ function _test_show!(
         for s in stimuli
             s.visible = true
         end
+        _test_animate!(animated, 0)
         f(0)
         onset = _test_flip_check!(w)
         isempty(early) || _test_sound_shown!(w, onset)
@@ -689,6 +695,7 @@ function _test_show!(
             end
             i + 1 < n || break
             !requested && is_over(onset)::Bool && break
+            _test_animate!(animated, i + 1)
             f(i + 1)
             _test_flip_check!(w)
             i += 1 + w.dropped[end]

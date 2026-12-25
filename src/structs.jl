@@ -775,6 +775,7 @@ mutable struct TESTWINDOW
     log::Any                        # files to which the log is saved during the test (nothing: not saved)
     held::Vector{Tuple{String, Int64, Int64}} # keys that are held down: key, row of keys, row of trials (0: none)
     typed::Union{Nothing, Vector{Tuple{Char, Float64}}} # typed characters and their times (nothing: no text field is shown)
+    animated::IdDict{Any, Any}      # plots of test_stimulus!() that change in time and their parameters
 end
 
 """

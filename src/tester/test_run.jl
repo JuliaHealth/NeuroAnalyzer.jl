@@ -195,9 +195,13 @@ function _test_run(
         s.fields["type"] == "sound" && _test_sound_level(
             s.fields, cfg.sound_calibration, get(images, get(s.fields, "file", ""), nothing),
         )
-        s.fields["type"] == "image" || continue
+        s.fields["type"] in ("image", "movie") || continue
         f = s.fields["file"]
         haskey(images, f) && continue
+        if s.fields["type"] == "movie"
+            images[f] = _test_movie_load(f)
+            continue
+        end
         images[f] = try
             FileIO.load(f)
         catch err

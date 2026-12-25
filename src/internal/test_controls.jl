@@ -27,7 +27,8 @@ function _test_box!(
     w::TESTWINDOW,
     b::GLMakie.Rect2f,
     text::String,
-    font_size::Real;
+    font_size::Real,
+    font::Union{Nothing, String};
     kwargs...,
 )::Vector{GLMakie.AbstractPlot}
     p = GLMakie.poly!(
@@ -43,6 +44,7 @@ function _test_box!(
         (b.origin .+ b.widths ./ 2)...;
         text = text,
         fontsize = font_size,
+        font = something(_test_font(font, pwd(), "font of a control"), :regular),
         color = _TEST_CONTROL_COLORS.normal[2],
         align = (:center, :center),
         justification = :center,
@@ -65,12 +67,13 @@ function _test_control!(
     selected::Int64,
     enabled::Bool,
     font_size::Real,
+    font::Union{Nothing, String},
 )::TESTCONTROL
     _test_check_open(w)
     font_size > 0 || throw(ArgumentError("font_size must be > 0."))
     plots = GLMakie.AbstractPlot[]
     for (o, b) in zip(options, boxes)
-        append!(plots, _test_box!(w, b, o, font_size))
+        append!(plots, _test_box!(w, b, o, font_size, font))
     end
     c = TESTCONTROL(
         type, label, options, boxes, plots, selected, enabled, 0, f, NaN, (0.0, 0.0, 0.0), "", 0,

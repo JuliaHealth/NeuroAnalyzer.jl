@@ -196,6 +196,7 @@ function test_window(;
         nothing,
         Tuple{String, Int64, Int64}[],
         nothing,
+        IdDict{Any, Any}(),
     )
 
     try

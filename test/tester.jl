@@ -1117,7 +1117,6 @@ test_window(; visible = false, size = (200, 100)) do w
     @test GLMakie.colorbuffer(w.screen)[50, 101] == GLMakie.RGBf(1, 1, 1)
     p = test_stimulus!(w, "image"; file = joinpath(te_dir, "tester-test-picture.png"))
     @test p isa GLMakie.Image
-    @test_throws "not available here" test_stimulus!(w, "circle"; size = 10, flicker = 10)
     @test_throws "\"size\" is missing" test_stimulus!(w, "circle")
 end
 
@@ -1196,6 +1195,315 @@ tr_ans = coalesce.(tr_w.trials.answer, "")
 @test tr_shown == ifelse.(tr_w.trials.correct, "OK", "\$5 lost")
 @test all(tr_w.trials.rt[1:2] .> 0) && tr_w.trials.rt[2] > 3 / 60
 @test tr_w.keys.key == ["a", "b", "c"]
+
+true
+
+@info "Test: visual stimuli that change in time"
+tv = test_load(joinpath(te_dir, "tester-test-motion.toml"))
+tv_u = NeuroAnalyzer._test_units("px", 1.0, nothing)
+tv_field(k, x...) = NeuroAnalyzer._test_stimulus(
+    merge(tv.stimuli[k], Dict{String, Any}(x...)),
+    Dict{String, Any}("direction" => 0, "seed" => 1), te_dir, k)
+function tv_stim(w, k, x...)
+    f = tv_field(k, x...)
+    images = Dict{String, Any}()
+    f["type"] == "image" && (images[f["file"]] = FileIO.load(f["file"]))
+    f["type"] == "movie" && (images[f["file"]] = NeuroAnalyzer._test_movie_load(f["file"]))
+    s = NeuroAnalyzer._TestStimulus(f, nothing)
+    NeuroAnalyzer._test_plot!(w, s, images, tv_u)
+    return s
+end
+# picture of the refresh `i` (nothing: not animated): colors × x × y, y upwards
+function tv_shot(w, s, i = nothing)
+    plots = NeuroAnalyzer._test_plots([s])
+    foreach(p -> p.visible = true, plots)
+    isnothing(i) || NeuroAnalyzer._test_animate!([s], i)
+    img = GLMakie.colorbuffer(w.screen)
+    foreach(p -> p.visible = false, plots)
+    return [Float64(getfield(img[101 - y, x], c)) for c in (:r, :g, :b), x = 1:200, y = 1:100]
+end
+tv_bg = Float64(GLMakie.to_color("gray50").r)
+# x and y of the center of the pixels different from the background
+function tv_center(img)
+    k = findall(x -> abs(x - tv_bg) > 0.1, img[1, :, :])
+    return (sum(i[1] for i in k), sum(i[2] for i in k)) ./ length(k) .- (100.5, 50.5)
+end
+
+test_window(; visible = false, size = (200, 100), bg = "gray50") do w
+    # exact frequencies, independent of the measured refresh rate
+    w.refresh_rate = 60.0
+
+    # drifting gratings (graphics card) = static ones (calculated in Julia)
+    # 5 Hz: 1/4 of a cycle in 3 frames, towards `angle`
+    for (k, phase, sgn) in (("drift", 0, 1), ("gabor", 70, -1))
+        s = tv_stim(w, k)
+        for (i, deg) in ((0, 0), (3, 90), (6, 180), (12, 0))
+            a = tv_shot(w, s, i)
+            b = tv_shot(w, tv_stim(w, k, "drift" => 0, "phase" => phase - sgn * deg))
+            @test maximum(abs, a .- b) <= 1.01 / 255
+            @test maximum(abs, a .- tv_bg) > 0.4
+        end
+    end
+    @test_throws "2 frames per cycle" tv_stim(w, "drift", "drift" => 31)
+
+    # dynamic noise: a new picture each 3 frames, the same values as calculated in Julia
+    s = tv_stim(w, "noise")
+    tv_key(k) = NeuroAnalyzer._test_noise_key(1, k)
+    for (i, k) in ((0, 0), (2, 0), (3, 1), (7, 2))
+        img = tv_shot(w, s, i)[1, 61:140, 31:70]
+        r = [NeuroAnalyzer._test_pcg3d(UInt32(x), UInt32(y), tv_key(k))[1] >> 31 for x = 0:19, y = 0:9]
+        @test (img .> 0.5) == (repeat(r; inner = (4, 4)) .== 1)
+    end
+    # distribution
+    img = tv_shot(w, tv_stim(w, "noise", "element" => 1, "style" => "uniform"), 0)[1, 61:140, 31:70] ./ tv_bg .- 1
+    @test minimum(img) < -0.98 && maximum(img) > 0.98 && abs(sum(img) / 3200) < 0.04
+    @test sum(abs2, img) / 3200 ≈ 1 / 3 atol = 0.03
+    img = tv_shot(w, tv_stim(w, "noise", "element" => 1, "style" => "gauss", "contrast" => 0.2), 0)[1, 61:140, 31:70] ./ tv_bg .- 1
+    @test sqrt(sum(abs2, img) / 3200) ≈ 0.2 atol = 0.01
+    @test_throws "rate = 25.0 is not possible" tv_stim(w, "noise", "rate" => 25)
+
+    # movie: 10 frames, 30 per second, gray levels 20 * k, a red square in the upper left corner
+    s = tv_stim(w, "movie")
+    @test length(s.movie.frames) == 10 && s.movie.fps == 30
+    for (i, k) in ((0, 0), (1, 0), (2, 1), (7, 3), (18, 9), (40, 9))
+        img = round.(Int64, 255 .* tv_shot(w, s, i))
+        @test img[:, 100, 50] == fill(20 * k, 3)
+        @test all(img[:, 85:92, 55:62] .== [255, 0, 0]) && img[:, 93, 62] == fill(20 * k, 3)
+    end
+    s = tv_stim(w, "movie", "loop" => true)
+    @test round(Int64, 255 * tv_shot(w, s, 22)[1, 100, 50]) == 20
+    # drawn with a mask: opacity 1/2 in the center, nothing in the corners
+    s = tv_stim(w, "movie", "mask" => "circle", "opacity" => 0.5)
+    img = tv_shot(w, s, 18)
+    @test img[1, 100, 50] ≈ (180 / 255 + tv_bg) / 2 atol = 1.01 / 255
+    @test img[1, 85, 62] ≈ tv_bg atol = 1.01 / 255
+    # opacity and sinusoidal flicker together
+    s = tv_stim(w, "movie", "opacity" => 0.5, "flicker" => 15, "flicker_wave" => "sin")
+    for (i, a) in ((0, 0.25), (1, 0.5), (2, 0.25), (3, 0))
+        @test tv_shot(w, s, i)[1, 88, 58] ≈ a + (1 - a) * tv_bg atol = 1.01 / 255
+    end
+    @test_throws "cannot be loaded" NeuroAnalyzer._test_movie_load(joinpath(te_dir, "tester-test-motion.csv"))
+    @test_throws "does not fit in the memory" NeuroAnalyzer._test_movie_load(
+        joinpath(te_dir, "tester-test-movie.mkv"); memory = 5000.0)
+
+    # sinusoidal flicker: 7 Hz (not a whole number of frames), starts at the maximum
+    for (k, x) in (("sin", ()), ("text", ("text" => "■", "size" => 60, "flicker" => 7, "flicker_wave" => "sin", "flicker_phase" => 90)))
+        s = tv_stim(w, k, x...)
+        img = [maximum(tv_shot(w, s, i)[1, :, :]) for i = 0:20]
+        lev = tv_bg .+ (1 - tv_bg) .* (1 .+ cospi.(2 .* 7 .* (0:20) ./ 60)) ./ 2
+        @test maximum(abs, img .- lev) <= 1.01 / 255
+    end
+    @test_throws "2 frames per cycle" tv_stim(w, "sin", "flicker" => 31)
+
+    # motion: 1 px per frame to the right, a sinusoid of 20 px up and down
+    s = tv_stim(w, "moving")
+    for i in (0, 10, 15, 45)
+        @test all(abs.(tv_center(tv_shot(w, s, i)) .- (i, 20 * sinpi(2 * i / 60))) .< 0.6)
+    end
+    # both pictures of a pattern reversal move
+    s = tv_stim(w, "radial", "size" => 40, "motion" => Dict{String, Any}("velocity" => Any[60, 0]))
+    @test all(abs.(tv_center(tv_shot(w, s, 9)) .- (9, 0)) .< 0.6)
+
+    # radial checkerboard: 8 sectors, 4 rings of 10 px
+    s = tv_stim(w, "radial")
+    img = tv_shot(w, s, 0)
+    px(r, deg) = img[1, round(Int64, 100.5 + r * cosd(deg)), round(Int64, 50.5 + r * sind(deg))] > 0.5
+    @test [px(r, 22.5) for r in (5, 15, 25, 35)] == [true, false, true, false]
+    @test [px(25, d) for d = 22.5:45:360] == repeat([true, false], 4)
+    @test img[1, 100, 95] ≈ tv_bg atol = 1.01 / 255 # beyond the disk
+    @test (tv_shot(w, s, 6)[1, 125, 58] > 0.5) != (img[1, 125, 58] > 0.5)
+
+    # opacity of a shape: the outline does not add to the inside; the edges at 16 and 24 px
+    img = tv_shot(w, tv_stim(w, "shape"))
+    @test img[:, 100, 50] ≈ fill((1 + tv_bg) / 2, 3) atol = 1.01 / 255
+    for x in (118, 122)
+        @test img[:, x, 50] ≈ [1 + tv_bg, tv_bg, tv_bg] ./ 2 atol = 1.01 / 255
+    end
+    @test img[:, 126, 50] ≈ fill(tv_bg, 3) atol = 1.01 / 255
+    # drawn from its outline (opacity < 1) = drawn by Makie, except for the edges
+    for x in (("color" => "blue",), ("type" => "rectangle", "angle" => 30))
+        a = tv_shot(w, tv_stim(w, "shape", "opacity" => 1, x...))
+        b = tv_shot(w, tv_stim(w, "shape", "opacity" => 0.9999, x...))
+        @test count(>(0.02), abs.(a .- b)) < 0.02 * length(a)
+        @test maximum(abs, a .- b) < 0.6
+    end
+    img = tv_shot(w, tv_stim(w, "text", "opacity" => 0.5, "text" => "■", "size" => 60))
+    @test maximum(img) ≈ (1 + tv_bg) / 2 atol = 1.01 / 255
+
+    # masks and rotation of images
+    a = tv_shot(w, tv_stim(w, "picture"))
+    b = tv_shot(w, tv_stim(w, "picture", "mask" => "circle"))
+    @test b[:, 95:106, 45:56] ≈ a[:, 95:106, 45:56] atol = 1.01 / 255
+    @test b[1, 81, 50 + 19] ≈ tv_bg atol = 0.02
+    # a quarter of a turn, counterclockwise
+    s = tv_stim(w, "movie", "angle" => 90)
+    img = tv_shot(w, s, 18)
+    @test all(img[:, 90:94, 36:40] .≈ [1, 0, 0]) # upper left => lower left
+    @test sort(unique(round.(first.(s.outline)))) == [-12, 12] &&
+          sort(unique(round.(last.(s.outline)))) == [-16, 16]
+    # text: vertical, also its outline
+    s = tv_stim(w, "text")
+    k = findall(>(0.8), tv_shot(w, s)[1, :, :])
+    @test -(-)(extrema(i[2] for i in k)...) > 2 * -(-)(extrema(i[1] for i in k)...)
+    @test -(-)(extrema(last, s.outline)...) > 2 * -(-)(extrema(first, s.outline)...)
+end
+
+# random dots: the state, without the window
+function tv_dots(; n = 1000, n_signal = 500, lifetime = 0, position = false, different = false, seed = 1)
+    d = NeuroAnalyzer._TestDots(GLMakie.Point2f(0, 0), (50.0, 50.0), true, n_signal, 0.0, 2.0,
+        lifetime, position, different, fill((0.0, 0.0), n), zeros(n), zeros(Int64, n), collect(1:n),
+        NeuroAnalyzer.Random.Xoshiro(0), 0)
+    NeuroAnalyzer._test_dots_start!(d, seed)
+    return d
+end
+# dots that moved by 2 px to the right
+tv_right(a, b) = [isapprox(q[1] - p[1], 2; atol = 1e-9) && isapprox(q[2], p[2]; atol = 1e-9) for (p, q) in zip(a, b)]
+tv_step(d) = (a = copy(d.xy); NeuroAnalyzer._test_dots_step!(d); tv_right(a, d.xy))
+d = tv_dots()
+@test all(p -> all(abs.(p) .<= 50), d.xy)
+a, b = tv_step(d), tv_step(d)
+@test 470 <= count(a) <= 500 && count(a .!= b) < 40 # a few return at the opposite side
+xy = copy(d.xy)
+NeuroAnalyzer._test_dots_step!(d)
+# all dots move by 2 px
+@test count(hypot(q[1] - p[1], q[2] - p[2]) ≈ 2 for (p, q) in zip(xy, d.xy)) > 940
+for _ = 1:500
+    NeuroAnalyzer._test_dots_step!(d)
+end
+@test all(p -> all(abs.(p) .<= 50), d.xy)
+# still uniform: visible part of the square = pi / 4
+@test count(p -> !isnan(p[1]), NeuroAnalyzer._test_dots_points(d)) / 1000 ≈ pi / 4 atol = 0.05
+@test all(k -> 200 < count(p -> 25 * k < p[1] + 50 <= 25 * (k + 1), d.xy) < 300, 0:3)
+d = tv_dots(; different = true)
+a, b = tv_step(d), tv_step(d)
+@test 470 <= count(a) <= 500 && 400 < count(a .!= b) < 600
+d = tv_dots(; n_signal = 0)
+@test count(tv_step(d)) == 0
+d = tv_dots(; n_signal = 0, position = true)
+xy = copy(d.xy)
+NeuroAnalyzer._test_dots_step!(d)
+@test count(hypot(q[1] - p[1], q[2] - p[2]) < 3 for (p, q) in zip(xy, d.xy)) < 20
+# lifetime 5 frames: 1/5 of the dots replaced in each frame
+d = tv_dots(; n_signal = 1000, lifetime = 5)
+@test all(740 < count(tv_step(d)) < 840 for _ = 1:10)
+
+test_window(; visible = false, size = (200, 100), bg = "gray50") do w
+    w.refresh_rate = 60.0
+    s = tv_stim(w, "dots", "seed" => 5)
+    @test s.dots.lifetime == 6 && s.dots.step == 1 && s.dots.n_signal == round(0.5 * round(200 * 4 / pi))
+    # after dropped frames: the same picture as without them; the same again
+    a = tv_shot(w, s, 0)
+    b = [tv_shot(w, s, i) for i = 1:5][end]
+    @test a != b && maximum(a) == 1
+    @test tv_shot(w, s, 0) == a && tv_shot(w, s, 5) == b
+    # without a seed: different in each presentation
+    s = tv_stim(w, "dots")
+    NeuroAnalyzer._test_seed!([s], 1)
+    a = tv_shot(w, s, 0)
+    NeuroAnalyzer._test_seed!([s], 2)
+    @test tv_shot(w, s, 0) != a
+end
+
+# whole experiment
+tv_plan(seed) = NeuroAnalyzer._test_plan(tv, NeuroAnalyzer.Random.Xoshiro(seed))[1]
+tv_seeds(plan) = [s.seed for t in plan for s in t.steps]
+@test tv_seeds(tv_plan(3)) == tv_seeds(tv_plan(3)) != tv_seeds(tv_plan(4))
+# only the steps with random stimuli without a seed
+@test (tv_seeds(tv_plan(3)) .> 0) == [false, true, false, false, true, false, false]
+tv_w = test_run(tv; visible = false, save = false, size = (200, 100))
+@test tv_w.events.label == [repeat(["patterns", "dots", "click"], 2); "movie"]
+@test tv_w.events.frames == [fill(6, 6); 24]
+# clicks on a moving stimulus: 5 px to the right and 10 px up after 5 frames
+test_window(; visible = false, size = (200, 100)) do w
+    w.refresh_rate = 60.0
+    plan, stimuli = NeuroAnalyzer._test_plan(tv, NeuroAnalyzer.Random.Xoshiro(3))
+    images = Dict{String, Any}()
+    for s in stimuli
+        f = s.fields
+        f["type"] == "movie" && (images[f["file"]] = NeuroAnalyzer._test_movie_load(f["file"]))
+        f["type"] == "image" && (images[f["file"]] = FileIO.load(f["file"]))
+        NeuroAnalyzer._test_plot!(w, s, images, tv_u)
+    end
+    step = plan[1].steps[3]
+    o = test_show!(w; frames = 1)
+    for (x, y, hit) in ((0.0, 0.0, false), (5.0, 10.0, true))
+        t = o + 5.2 / 60
+        empty!(w.clicks)
+        empty!(w.keys)
+        push!(w.clicks, ("left", x, y, t, ""))
+        NeuroAnalyzer._test_key!(w, "mouse_left", t)
+        r = NeuroAnalyzer._test_responses!(w, step, o)
+        @test first.(r) == (hit ? ["moving"] : String[])
+    end
+end
+
+# fonts
+tv_font = GLMakie.Makie.assetpath("fonts", "TeXGyreHerosMakie-Bold.otf")
+cp(tv_font, joinpath(te_dir, "bold.otf"))
+tv_toml = read(joinpath(te_dir, "tester-test-motion.toml"), String)
+write(joinpath(te_dir, "font.toml"), replace(tv_toml, "background = \"gray50\"" => "background = \"gray50\"\nfont = \"bold.otf\""))
+tv_f = test_load(joinpath(te_dir, "font.toml"))
+@test tv_f.window["font"] == joinpath(te_dir, "bold.otf")
+test_window(; visible = false, size = (200, 100), bg = "gray50") do w
+    a = tv_shot(w, tv_stim(w, "text"))
+    b = tv_shot(w, tv_stim(w, "text", "font" => "bold.otf"))
+    @test sum(b .> 0.8) > 1.2 * sum(a .> 0.8)
+end
+write(joinpath(te_dir, "font.toml"), replace(tv_toml, "background = \"gray50\"" => "font = \"No Such Font\""))
+@test_throws "is not installed" test_load(joinpath(te_dir, "font.toml"))
+@test_throws "not found" tv_field("text", "font" => "missing.ttf")
+
+# scripts: animated by test_show!()
+test_window(; visible = false, size = (200, 100), bg = "gray50") do w
+    w.refresh_rate = 60.0
+    at(x, y) = GLMakie.colorbuffer(w.screen)[101 - y, x].r > 0.9
+    p = test_stimulus!(w, "circle"; size = 20, flicker = 12)
+    out = Bool[]
+    test_show!(i -> push!(out, at(100, 50)), w, p; frames = 10)
+    @test out == repeat([true, true, true, false, false], 2)
+    p = test_stimulus!(w, "checkerboard"; size = 40, check = 10, reversal = 10)
+    out = Bool[]
+    test_show!(i -> push!(out, at(101, 51)), w, p; frames = 24)
+    @test out == repeat([true, false]; inner = 6, outer = 2)
+    @test !any(s -> s[1].reversed isa GLMakie.AbstractPlot && s[1].reversed.visible[], values(w.animated))
+    p = test_stimulus!(w, "rectangle"; size = 10, motion = (velocity = (120, 0),))
+    x = Float64[]
+    test_show!(i -> push!(x, GLMakie.translation(p)[][1]), w, p; frames = 4)
+    @test x ≈ [0, 2, 4, 6]
+    # the same generator: the same dots; different in each presentation
+    shown(rng) = begin
+        p = test_stimulus!(w, "dots"; size = 80, speed = 60, rng)
+        out = []
+        for _ = 1:2
+            test_show!(i -> i == 0 && push!(out, copy(p[1][])), w, p; frames = 2)
+        end
+        out
+    end
+    a, b = (shown(NeuroAnalyzer.Random.Xoshiro(1)) for _ = 1:2)
+    @test isequal(a, b) && !isequal(a[1], a[2])
+end
+
+# errors
+for (k, x, msg) in (
+    ("drift", ["reversal" => 5], "cannot be used together"),
+    ("drift", ["drift" => "fast"], "drift must be"),
+    ("radial", ["sectors" => 7], "must be even"),
+    ("radial", ["check" => 7], "cannot be used with"),
+    ("radial", ["rings" => 0.5], "rings must be"),
+    ("dots", ["coherence" => 50], "coherence must be"),
+    ("dots", ["number" => 0], "number must be"),
+    ("dots", ["noise" => "walk"], "unknown noise"),
+    ("dots", ["lifetime" => 0], "lifetime must be"),
+    ("sin", ["flicker_wave" => "square"], "requires flicker_wave"),
+    ("shape", ["flicker_wave" => "sin"], "require \"flicker\""),
+    ("shape", ["opacity" => 2], "opacity must be"),
+    ("picture", ["sd" => 2], "requires mask"),
+    ("moving", ["motion" => Dict{String, Any}()], "must be given"),
+    ("moving", ["motion" => Dict{String, Any}("velocity" => 5)], "[x, y]"),
+    ("moving", ["motion" => Dict{String, Any}("amplitude" => Any[5, 0])], "given together"),
+)
+    @test_throws msg tv_field(k, x...)
+end
 
 true
 

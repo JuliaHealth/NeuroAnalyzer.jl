@@ -4,7 +4,7 @@ export test_trials
 """
     test_load(file_name)
 
-Load an experiment from a TOML or JSON file and check it, without opening a window: fields, stimuli, image and sound files, keys and conditions of all trials.
+Load an experiment from a TOML or JSON file and check it, without opening a window: fields, stimuli, image, movie, sound and font files, keys and conditions of all trials.
 
 The file describes what is shown (`stimuli`), how a trial proceeds (`trials`: steps presented one after another) and the course of the session (`blocks`). The conditions of the trials are in CSV files. The properties of the computer (monitor) are in a separate file, `settings.toml` (see `test_run()`).
 
@@ -28,6 +28,7 @@ seed = 1234                     # optional, see below
 [window]
 background = "gray50"
 units = "deg"                   # of sizes and positions: px (default), cm, deg (visual angle)
+font = "Arial"                  # optional: default font of all texts
 gamma_correction = false        # optional, see below
 dither = false                  # optional, see below
 cursor = false                  # optional: show the cursor of the mouse
@@ -76,7 +77,7 @@ congruent,RED,red,r
 incongruent,RED,green,g
 ```
 
-A value `"\$column"` anywhere in the stimuli and steps is replaced by the value of this column for the current trial. Names of files (images, sounds, conditions) are relative to the folder of the experiment file.
+A value `"\$column"` anywhere in the stimuli and steps is replaced by the value of this column for the current trial. Names of files (images, movies, sounds, fonts, conditions) are relative to the folder of the experiment file.
 
 With `gamma_correction = true` (default: `false`) the luminance is proportional to the values of the colors, e.g. for gratings and contrasts; the experiment then runs only on a computer with the `gamma` of the monitor in `settings.toml`. It applies to all stimuli and to the background; photographs look too bright and pale (see `test_window()`). With `dither = true` (default: `false`) more than 256 levels of luminance are available, for low contrasts (e.g. below 0.05); use it together with `gamma_correction`.
 
@@ -84,20 +85,22 @@ Colors are given by names, as `"#rrggbb"`, or as numbers from 0 to 1: a level of
 
 Stimuli (`[stimuli.<name>]`), `position = [x, y]` from the center of the screen (default: the center):
 
-- `type = "text"`: `text`, `size` (font size; default: 1/20 of the height of the window), `color` (default: white)
-- `type = "image"`: `file`, `size` (width or `[width, height]`; default: 1 pixel of the image is 1 pixel of the screen)
+- `type = "text"`: `text`, `size` (font size; default: 1/20 of the height of the window), `color` (default: white), `font` (name of an installed font, e.g. `"DejaVu Serif Bold"`, or a `.ttf` or `.otf` file; default: `font` of the window), `angle` (degrees, counterclockwise)
+- `type = "image"`: `file`, `size` (width or `[width, height]`; default: 1 pixel of the image is 1 pixel of the screen), `angle` (degrees, counterclockwise), `mask` (`"none"` (default), `"circle"` (or ellipse) or `"gauss"`, with `sd`)
+- `type = "movie"`: `file` (any format read by FFmpeg), `loop` (default: `false`, the last frame stays on the screen), and the fields of the image. The whole movie is read into the memory before the test (3 bytes per pixel and frame). Its frames follow the time since the onset, so its frame rate should be the refresh rate divided by a whole number (e.g. 30 at 60 Hz). Its sound is not played: save it as a WAV file and show it together with the movie as a sound with `delay = 0`
 - `type = "fixation"`: `style`: `"cross"` (default), `"dot"` or `"bullseye"` (bull's eye with a cross hair, the most stable fixation in Thaler et al. 2013, sizes 0.6 and 0.2 degrees), `size` (default: 1/30 of the height of the window), `line_width` (lines of the cross, default: 1/6 of the size; central dot and cross hair of the bull's eye, default: 1/3 of the size), `color` (default: white)
 - `type = "rectangle"`, `type = "circle"`: `size` (width or `[width, height]`, for a circle: diameter), `color` (default: white; `"transparent"`: outline only), `line_color` (outline, default: none), `line_width` (default: 2 pixels; the line is centered on the edge), `angle` (degrees, counterclockwise)
 - `type = "polygon"`: `points = [[x, y], ...]` (relative to `position`, at least 3), `color`, `line_color`, `line_width`, `angle`
 - `type = "line"`: `points = [[x, y], ...]` (at least 2), `color`, `line_width`, `angle`
-- `type = "grating"`: `size` (width or `[width, height]`), `spatial_frequency` (cycles per unit of size, e.g. per degree), `angle` (degrees, counterclockwise; default: 0, vertical bars), `phase` (degrees; default: 0, a bright bar in the center), `wave` (`"sin"` (default) or `"square"`), `contrast`, `colors`, `mask`, `reversal`
+- `type = "grating"`: `size` (width or `[width, height]`), `spatial_frequency` (cycles per unit of size, e.g. per degree), `angle` (degrees, counterclockwise; default: 0, vertical bars), `phase` (degrees; default: 0, a bright bar in the center), `wave` (`"sin"` (default) or `"square"`), `contrast`, `colors`, `mask`, `reversal`, `drift` (cycles per second, the bars move in the direction of `angle`, with a negative value in the opposite one; at most half of the refresh rate; not together with `reversal`)
 - `type = "gabor"`: a sinusoidal grating with a Gaussian mask; fields of the grating without `wave` and `mask`
-- `type = "checkerboard"`: `size`, `check` (width of a check, rounded to whole pixels; four checks meet in the center), `contrast`, `colors`, `mask`, `reversal`
+- `type = "checkerboard"`: `size`, `check` (width of a check, rounded to whole pixels; four checks meet in the center), `contrast`, `colors`, `mask`, `reversal`; a radial (dartboard) one: instead of `check` and `mask`: `sectors` (their number, even) and `rings` (their number; default: the width of the rings increases with the distance from the center, so that the checks have similar proportions)
 - `type = "sound"`: a WAV file (`file`) or a calculated sound (`style`: `"tone"` (default), `"white"`, `"pink"` or `"click"`), with the fields `frequency`, `duration`, `ramp`, `level`, `level_spl`, `ear`, `volume` (a number or `[left, right]`), `position` (`[x, y]` around the head), `delay`, `modulation`, `depth`, `rate` and `seed`, described in `test_sound!()`; e.g. `{ type = "sound", frequency = 1000, duration = 0.1, level = -20 }`. Without `flicker`
-- `type = "choice"`: a list of options, one of which is chosen with the mouse (e.g. a Likert scale): `options` (array of texts), `size` (`[width, height]` of an option; default: 1/5 and 1/15 of the height of the window), `columns` (options in a row; default: all), `gap`, `font_size`, `confirm` (text of a button below that confirms the choice; default: none, the first click is the response)
-- `type = "scale"`: a rating scale, e.g. a visual analogue scale (VAS): `range = [lowest, highest]` (default: `[0, 100]`), `step` (default: 0, continuous), `labels` (texts at equal distances from the left to the right end, at least 2), `size` (`[length, height]`; default: 0.8 and 1/20 of the height of the window), `font_size`, `color`, `confirm` (default: `"OK"`; `""`: the first click is the response); the marker appears at the first click and can be dragged
-- `type = "input"`: a text field: `size`, `font_size`, `max_length` (characters, default: 100), `characters` (letters other than English that will probably be typed, see `test_input!()`), `confirm` (default: none); confirmed with `ENTER`
-- `type = "noise"`: `size`, `element` (width of an element, rounded to whole pixels), `style` (`"binary"` (default), `"uniform"` or `"gauss"`), `seed` (default: 1; the same seed gives the same picture, for different ones use a column of the conditions), `contrast`, `colors`, `mask`
+- `type = "choice"`: a list of options, one of which is chosen with the mouse (e.g. a Likert scale): `options` (array of texts), `size` (`[width, height]` of an option; default: 1/5 and 1/15 of the height of the window), `columns` (options in a row; default: all), `gap`, `font`, `font_size`, `confirm` (text of a button below that confirms the choice; default: none, the first click is the response)
+- `type = "scale"`: a rating scale, e.g. a visual analogue scale (VAS): `range = [lowest, highest]` (default: `[0, 100]`), `step` (default: 0, continuous), `labels` (texts at equal distances from the left to the right end, at least 2), `size` (`[length, height]`; default: 0.8 and 1/20 of the height of the window), `font`, `font_size`, `color`, `confirm` (default: `"OK"`; `""`: the first click is the response); the marker appears at the first click and can be dragged
+- `type = "input"`: a text field: `size`, `font`, `font_size`, `max_length` (characters, default: 100), `characters` (letters other than English that will probably be typed, see `test_input!()`), `confirm` (default: none); confirmed with `ENTER`
+- `type = "noise"`: `size`, `element` (width of an element, rounded to whole pixels), `style` (`"binary"` (default), `"uniform"` or `"gauss"`), `seed` (default: 1; the same seed gives the same picture, for different ones use a column of the conditions), `contrast`, `colors`, `mask`, `rate` (dynamic noise: new pictures per second, the refresh rate divided by a whole number)
+- `type = "dots"`: random-dot kinematogram: `number` (mean number of visible dots, default: 100), `size` (of the field, width or `[width, height]`), `dot_size` (default: 3 pixels), `color` (default: white), `coherence` (0 to 1, default: 1: part of the dots that move in `direction`), `direction` (degrees, counterclockwise; default: 0, to the right), `speed` (units of size per second), `lifetime` (seconds, then the dot appears at a new place; default: no limit), `noise` (the other dots: `"direction"` (default): each moves in its own random direction, `"position"`: at a new random place in each frame), `signal` (`"same"` (default): the same dots are coherent all the time, `"different"`: selected again in each frame), `mask` (`"circle"` (default, or ellipse) or `"none"`), `seed`
 
 Fields of the gratings, checkerboards and noise:
 
@@ -106,7 +109,14 @@ Fields of the gratings, checkerboards and noise:
 - `mask`: `"none"` (default), `"circle"` (or ellipse) or `"gauss"`, with `sd` (default: 1/8 of the smaller size)
 - `reversal`: pattern reversal: number of reversals per second, e.g. 2 for the standard pattern-reversal VEP (1 cycle per second); the k-th reversal is `k / reversal` s after the onset
 
-All visual stimuli except `"choice"`, `"scale"` and `"input"` can have `flicker`: frequency in Hz of switching the stimulus on and off (on for half of the cycle; with an odd number of frames one frame longer), e.g. for SSVEP. A cycle of the flicker and the time between the reversals must be a whole number of frames, e.g. 30, 20, 15, 12, 10, 8.57 or 7.5 Hz at 60 Hz; other values are an error. The actual frequency is the measured refresh rate (`w.refresh_rate`) divided by this number. Flicker and reversals start again in each step.
+All visual stimuli except `"choice"`, `"scale"` and `"input"` can have `flicker`: frequency in Hz of switching the stimulus on and off (on for half of the cycle; with an odd number of frames one frame longer), e.g. for SSVEP. A cycle of the flicker and the time between the reversals must be a whole number of frames, e.g. 30, 20, 15, 12, 10, 8.57 or 7.5 Hz at 60 Hz; other values are an error. With `flicker_wave = "sin"` the opacity changes sinusoidally between 0 and `opacity`, and any frequency up to half of the refresh rate is possible; `flicker_phase` (degrees; default: 0, half of the opacity at the onset, increasing). With the square wave, the actual frequency is the measured refresh rate (`w.refresh_rate`) divided by this number. Flicker and reversals start again in each step.
+
+The same stimuli can also have:
+
+- `opacity`: 0 (invisible) to 1 (default)
+- `motion`: a table with `velocity = [x, y]` (units per second) and/or a sinusoidal movement: `amplitude = [x, y]`, `frequency` (Hz) and `phase` (degrees; default: 0), e.g. `motion = { velocity = [5, 0] }` or `motion = { amplitude = [8, 0], frequency = 0.4 }`; it is added to `position` and starts again in each step. The area that can be clicked moves with the stimulus
+
+Changes in time depend on the time since the onset: after a dropped frame the stimulus is where it should be. Random dots and dynamic noise without `seed` are different in each presentation (but the same in each run of an experiment with a `seed`); to show the same ones again, use `seed`, e.g. a column of the conditions.
 
 `Warning:` flickering and reversing patterns, particularly at 3-30 Hz with high contrast, can trigger seizures in persons with photosensitive epilepsy.
 
@@ -160,6 +170,7 @@ function test_load(file_name::String)::NeuroAnalyzer.EXPERIMENT
     window = Dict{String, Any}(
         "background" => _test_color(get(win, "background", "gray50"), "$src, window"),
         "units"      => _test_string(win, "units", "$src, window", "px"),
+        "font"       => _test_font(get(win, "font", nothing), dirname(file_name), "$src, window"),
     )
     window["units"] in ("px", "cm", "deg") ||
         _test_error("$src, window", "units must be px, cm or deg.")
