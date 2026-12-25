@@ -1,0 +1,878 @@
+load = 13.30596591
+setup = 19.678136309
+
+[benchmarks.aecor]
+code = "aecor(ep20; ch = ch5)"
+first_call = 0.131860858
+median = 0.0439908475
+memory = 2.50398e7
+min = 0.043055035
+samples = 16
+
+[benchmarks.average_epochs]
+code = "average_epochs(ep)"
+first_call = 0.678261864
+median = 0.0272913895
+memory = 1.60769912e8
+min = 0.02692263
+samples = 16
+
+[benchmarks.band_power]
+code = "band_power(ep; ch = \"eeg\", flim = (8, 12))"
+first_call = 0.441446398
+median = 0.22919593449999998
+memory = 1.06763368e8
+min = 0.22459605
+samples = 6
+
+[benchmarks.channel_reject]
+code = "channel_reject(ep; ch = \"eeg\")"
+first_call = 1.95475213
+median = 0.003806768
+memory = 1.157336e6
+min = 0.003561831
+samples = 16
+
+[benchmarks.coherence]
+code = "coherence(ep20, ep20; ch1 = ch5, ch2 = ch5)"
+first_call = 2.276743619
+median = 0.046114779999999994
+memory = 1.59591384e8
+min = 0.043674889
+samples = 16
+
+[benchmarks.corm]
+code = "corm(ep; ch = \"eeg\")"
+first_call = 0.367446827
+median = 0.0031588195
+memory = 4.907732e7
+min = 0.00302693
+samples = 16
+
+[benchmarks.csd]
+code = "csd(ep20)"
+first_call = 0.53900951
+median = 0.039956600999999994
+memory = 1.4087024e7
+min = 0.006802291
+samples = 16
+
+[benchmarks.denoise_wien]
+code = "denoise_wien(ep20; ch = \"eeg\")"
+first_call = 0.463014341
+median = 0.055703052
+memory = 3.702896e7
+min = 0.050340147
+samples = 16
+
+[benchmarks."detrend linear"]
+code = "detrend(ep; ch = \"eeg\", type = :linear)"
+first_call = 2.098752792
+median = 0.0525311335
+memory = 6.88984576e8
+min = 0.050692095
+samples = 16
+
+[benchmarks.entropy]
+code = "entropy(ep20; ch = \"eeg\")"
+first_call = 1.41427862
+median = 0.058695898999999996
+memory = 1.25980592e8
+min = 0.053410343
+samples = 16
+
+[benchmarks.epoch]
+code = "epoch(eeg; ep_len = 4)"
+first_call = 0.02003843
+median = 0.020063789
+memory = 1.28361e8
+min = 0.019601757
+samples = 16
+
+[benchmarks.erds]
+code = "erds(ep; ch = \"eeg\", flim = (8, 12), bl = (0, 1))"
+error = "UndefVarError: `erds` not defined in `Main`"
+
+[benchmarks."filter Butterworth hp"]
+code = "NeuroAnalyzer.filter(eeg; ch = \"eeg\", fprototype = :butterworth, ftype = :hp, cutoff = 0.5, order = 4)"
+first_call = 2.322484246
+median = 0.030045034499999998
+memory = 1.58905336e8
+min = 0.027059273
+samples = 16
+
+[benchmarks."filter FIR lp"]
+code = "NeuroAnalyzer.filter(eeg; ch = \"eeg\", fprototype = :fir, ftype = :lp, cutoff = 40, bw = 5)"
+first_call = 2.074742092
+median = 0.0346224965
+memory = 1.61204376e8
+min = 0.03085277
+samples = 16
+
+[benchmarks.fooof]
+code = "fooof(ep20; ch = ch5, flim = (1, 40))"
+first_call = 2.707615636
+median = 0.0088029165
+memory = 6.3930304e7
+min = 0.008506687
+samples = 16
+
+[benchmarks.granger]
+code = "granger(ep20; ch = ch5, order = 5)"
+first_call = 4.096513619
+median = 0.0093751395
+memory = 1.733952e7
+min = 0.00915776
+samples = 16
+
+[benchmarks.henv]
+code = "henv(ep20; ch = \"eeg\")"
+first_call = 0.228853871
+median = 0.0314030555
+memory = 5.2700712e7
+min = 0.030237094
+samples = 16
+
+[benchmarks.ica_decompose]
+code = "ica_decompose(eeg1; ch = \"eeg\", n = 5)"
+first_call = 1.376218828
+median = 0.5201776455
+memory = 5.953112e7
+min = 0.518141262
+samples = 6
+
+[benchmarks.import_edf]
+code = "import_edf(EDF)"
+first_call = 0.115855516
+median = 0.090298449
+memory = 2.03238024e8
+min = 0.089499729
+samples = 15
+
+[benchmarks.ispc]
+code = "ispc(ep20; ch = ch5)"
+first_call = 0.294904149
+median = 0.03073339
+memory = 2.3374624e7
+min = 0.029800792
+samples = 16
+
+[benchmarks.itpc]
+code = "itpc(ep20; ch = \"eeg\", t = 1)"
+first_call = 0.265350143
+median = 0.040102774
+memory = 2.2282464e7
+min = 0.032229252
+samples = 16
+
+[benchmarks.keep_channel]
+code = "keep_channel(eeg; ch = \"eeg\")"
+first_call = 0.20980542
+median = 0.0177970665
+memory = 1.11117232e8
+min = 0.017559544
+samples = 16
+
+[benchmarks.load_neuro]
+code = "load_neuro(hdf)"
+first_call = 2.683737701
+median = 0.30944101150000003
+memory = 6.4243912e7
+min = 0.308312439
+samples = 6
+
+[benchmarks."normalize zscore"]
+code = "normalize(eeg; ch = \"eeg\", method = :zscore)"
+first_call = 0.069840901
+median = 0.035933507
+memory = 1.57995224e8
+min = 0.035247956
+samples = 16
+
+[benchmarks.pac]
+code = "pac(ep20; ch = ch5, flo = (4, 8), fhi = (30, 45))"
+error = "UndefVarError: `pac` not defined in `Main`"
+
+[benchmarks.pca_decompose]
+code = "pca_decompose(ep20; ch = \"eeg\", n = 5)"
+first_call = 0.05628557
+median = 0.003232662
+memory = 1.101268e7
+min = 0.003210785
+samples = 16
+
+[benchmarks.plinterpolate_channel]
+code = "plinterpolate_channel(ep20; ch = \"Cz\")"
+first_call = 7.394423372
+median = 0.0148247315
+memory = 1.71688376e8
+min = 0.014054353
+samples = 16
+
+[benchmarks."psd Morlet"]
+code = "psd(ep2; ch = ch5, method = :mw)"
+first_call = 0.213282046
+median = 0.131116383
+memory = 3.33296896e8
+min = 0.127352994
+samples = 16
+
+[benchmarks."psd Welch"]
+code = "psd(ep; ch = \"eeg\")"
+first_call = 0.331641216
+median = 0.227954554
+memory = 1.18172344e8
+min = 0.224539369
+samples = 16
+
+[benchmarks."psd multitaper"]
+code = "psd(ep20; ch = \"eeg\", method = :mt)"
+first_call = 0.071775698
+median = 0.0679567115
+memory = 1.99631984e8
+min = 0.065063749
+samples = 16
+
+[benchmarks.reference_avg]
+code = "reference_avg(eeg)"
+first_call = 0.970264257
+median = 0.029804671999999997
+memory = 1.60841208e8
+min = 0.028702766
+samples = 16
+
+[benchmarks.reference_ce]
+code = "reference_ce(eeg; ch = \"Cz\")"
+first_call = 0.151116569
+median = 0.011511509999999999
+memory = 6.6829768e7
+min = 0.011346417
+samples = 16
+
+[benchmarks."resample 128 Hz"]
+code = "resample(eeg; new_sr = 128)"
+first_call = 0.350942084
+median = 0.039388893
+memory = 2.55564928e8
+min = 0.037595989
+samples = 16
+
+[benchmarks.save_neuro]
+code = "save_neuro(ep20; file_name = joinpath(TMP, \"save.hdf\"), overwrite = true)"
+first_call = 0.068059932
+median = 0.0690519265
+memory = 205584.0
+min = 0.068552379
+samples = 16
+
+[benchmarks."spectrogram CWT"]
+code = "spectrogram(ep20; ch = ch5, method = :cwt)"
+first_call = 0.736234966
+median = 0.0761353915
+memory = 1.223690184e9
+min = 0.072965129
+samples = 16
+
+[benchmarks."spectrogram Morlet"]
+code = "spectrogram(ep2; ch = ch5, method = :mw)"
+first_call = 0.223131168
+median = 0.1263701605
+memory = 4.2681588e8
+min = 0.119883967
+samples = 16
+
+[benchmarks."spectrogram STFT"]
+code = "spectrogram(ep20; ch = \"eeg\")"
+first_call = 0.197583698
+median = 0.018552271500000002
+memory = 6.247512e7
+min = 0.018302684
+samples = 16
+
+[benchmarks.wpli]
+code = "wpli(ep20; ch = ch5)"
+first_call = 0.503941429
+median = 0.0845974855
+memory = 5.9912008e7
+min = 0.081785801
+samples = 16
+
+[deps]
+ADTypes = "1.25.1"
+ANSIColoredPrinters = "0.0.1"
+ARFFFiles = "1.6.2"
+AbstractFFTs = "1.5.0"
+AbstractNFFTs = "0.9.1"
+AbstractTrees = "0.4.5"
+Accessors = "0.1.46"
+Adapt = "4.8.1"
+AdaptiveArrayPools = "0.3.12"
+AdaptivePredicates = "1.2.0"
+AliasTables = "1.1.3"
+Animations = "0.4.2"
+ArgTools = "1.1.2"
+Arpack = "0.5.4"
+Arpack_jll = "3.5.2+0"
+ArrayInterface = "7.31.0"
+ArrayLayouts = "1.16.2"
+Arrow = "2.8.1"
+ArrowTypes = "2.3.0"
+Artifacts = "1.11.0"
+Atomix = "1.7.0"
+Automa = "1.2.0"
+AverageShiftedHistograms = "0.8.9"
+AxisAlgorithms = "1.1.0"
+AxisArrays = "0.4.8"
+BFloat16s = "0.6.5"
+BSplineKit = "0.19.3"
+BandedMatrices = "1.15.0"
+BangBang = "0.4.9"
+Base64 = "1.11.0"
+BaseDirs = "1.4.0"
+BasicInterpolators = "0.7.1"
+Bessels = "0.2.8"
+BitBasis = "0.9.10"
+BitFlags = "0.1.12"
+BitIntegers = "0.3.8"
+BitTwiddlingConvenienceFunctions = "0.1.6"
+Bootstrap = "2.4.0"
+Bzip2_jll = "1.0.11"
+CEnum = "0.5.0"
+CPUSummary = "0.2.7"
+CRC32c = "1.11.0"
+CRlibm = "1.2.0"
+CRlibm_jll = "1.0.3+0"
+CSV = "0.10.17"
+Cairo = "1.1.1"
+Cairo_jll = "1.18.8+1"
+Calculus = "0.5.2"
+CatIndices = "0.2.2"
+CategoricalArrays = "1.1.1"
+CategoricalDistributions = "0.2.3"
+ChainRulesCore = "1.27.1"
+ChunkSplitters = "3.2.0"
+CloseOpenIntervals = "0.1.13"
+Clustering = "0.15.9"
+CodeTracking = "3.0.2"
+CodecBzip2 = "0.8.5"
+CodecLz4 = "0.4.7"
+CodecZlib = "0.7.9"
+CodecZstd = "0.8.7"
+ColorBrewer = "0.4.2"
+ColorSchemes = "3.32.0"
+ColorTypes = "0.12.5"
+ColorVectorSpace = "0.11.3"
+Colors = "0.13.4"
+Combinatorics = "1.1.0"
+CommonSolve = "0.2.14"
+CommonSubexpressions = "0.3.1"
+CommonWorldInvalidations = "1.2.3"
+Compat = "4.18.1"
+CompilerSupportLibraries_jll = "1.5.5+2"
+ComplexityMeasures = "3.12.2"
+CompositionsBase = "0.1.2"
+ComputationalResources = "0.3.2"
+ComputePipeline = "0.1.9"
+ConcurrentUtilities = "2.8.0"
+ConstructionBase = "1.6.1"
+ContinuousWavelets = "1.2.3"
+Contour = "0.6.3"
+CoordinateTransformations = "0.6.4"
+CoreMath = "0.1.0"
+CoreMath_jll = "0.1.0+0"
+CpuId = "0.3.3"
+Crayons = "4.2.0"
+CustomUnitRanges = "1.0.2"
+DICOM = "0.11.0"
+DSP = "0.8.7"
+DataAPI = "1.16.0"
+DataFrames = "1.8.3"
+DataStructures = "0.19.7"
+DataValueInterfaces = "1.0.0"
+Dates = "1.11.0"
+Dbus_jll = "1.16.2+0"
+Deconvolution = "1.1.1"
+DelaunayTriangulation = "1.7.0"
+DelayEmbeddings = "2.9.0"
+DelimitedFiles = "1.9.1"
+Dictionaries = "0.4.8"
+Dierckx = "0.5.4"
+Dierckx_jll = "0.2.0+0"
+DiffResults = "1.1.0"
+DiffRules = "1.17.0"
+DifferentiationInterface = "0.7.22"
+Discretizers = "3.2.4"
+Distances = "0.10.12"
+Distributed = "1.11.0"
+Distributions = "0.25.127"
+DocStringExtensions = "0.9.5"
+Documenter = "1.20.0"
+Downloads = "1.7.0"
+EarCut_jll = "2.2.4+0"
+EarlyStopping = "0.3.0"
+Einsum = "0.4.1"
+ElasticArrays = "1.2.12"
+EnumX = "1.0.7"
+EpollShim_jll = "0.0.20230411+1"
+ExactPredicates = "2.3.0"
+Expat_jll = "2.11.0+0"
+ExprTools = "0.1.11"
+FFMPEG = "0.4.6"
+FFMPEG_jll = "9.1.0+0"
+FFTA = "0.3.3"
+FFTViews = "0.3.2"
+FFTW = "1.10.0"
+FFTW_jll = "3.3.12+0"
+FastGaussQuadrature = "1.3.0"
+FastInterpolations = "0.4.20"
+FeatureSelection = "0.2.6"
+FileIO = "1.20.0"
+FilePaths = "0.9.0"
+FilePathsBase = "0.9.25"
+FileWatching = "1.11.0"
+FillArrays = "1.19.0"
+FindPeaks1D = "0.1.8"
+FiniteDiff = "2.33.1"
+FixedPointNumbers = "0.8.6"
+Fontconfig_jll = "2.18.4+0"
+Format = "1.3.7"
+ForwardDiff = "1.5.1"
+FourierTools = "0.5.1"
+FractalDimensions = "1.9.6"
+FreeType = "4.1.1"
+FreeType2_jll = "2.15.0+0"
+FreeTypeAbstraction = "0.10.8"
+FriBidi_jll = "1.0.19+0"
+Future = "1.11.0"
+GLFW = "4.0.1"
+GLFW_jll = "3.5.1+0"
+GLM = "1.9.5"
+GLMakie = "0.13.17"
+GPUArraysCore = "0.2.2"
+GR = "0.73.30"
+GR_jll = "0.73.30+0"
+GTK4_jll = "4.18.6+0"
+Gamma = "1.1.0"
+GeometryBasics = "0.5.13"
+GettextRuntime_jll = "0.22.4+0"
+Ghostscript_jll = "10.8.0+0"
+Giflib_jll = "6.1.3+0"
+Git = "1.6.0"
+Git_LFS_jll = "3.8.1+0"
+Git_jll = "2.56.0+0"
+Glib_jll = "2.90.3+0"
+Graphene_jll = "1.10.8+0"
+Graphics = "1.1.3"
+Graphite2_jll = "1.3.16+0"
+GridLayoutBase = "0.11.3"
+Gtk4 = "0.7.14"
+HDF5 = "0.17.5"
+HDF5DocURLs = "1.1.0"
+HDF5_jll = "2.3.0+0"
+HTTP = "2.18.0"
+HarfBuzz_jll = "100.15002.0+0"
+HashArrayMappedTries = "0.2.0"
+HelpPlots = "1.1.1"
+HiGHS = "1.29.1"
+HiGHS_jll = "1.16.1+0"
+HistogramThresholding = "0.3.1"
+HostCPUFeatures = "0.1.18"
+Hurst = "0.1.5"
+Hwloc_jll = "2.14.0+2"
+HypergeometricFunctions = "0.3.31"
+HypothesisTests = "0.11.6"
+IOCapture = "1.0.0"
+IfElse = "0.1.1"
+ImageAxes = "0.6.12"
+ImageBase = "0.1.7"
+ImageBinarization = "0.3.1"
+ImageContrastAdjustment = "0.3.13"
+ImageCore = "0.10.5"
+ImageDistances = "0.2.17"
+ImageFiltering = "0.7.12"
+ImageIO = "0.6.10"
+ImageMetadata = "0.9.10"
+ImageMorphology = "0.4.7"
+ImageQualityIndexes = "0.3.7"
+ImageTransformations = "0.10.3"
+Imath_jll = "3.2.2+0"
+IndexFunArrays = "0.2.7"
+Indexing = "1.1.1"
+IndirectArrays = "1.0.0"
+Inflate = "0.1.5"
+InformationMeasures = "0.3.1"
+InitialValues = "0.3.1"
+InlineStrings = "1.4.6"
+IntegerMathUtils = "0.1.4"
+IntelOpenMP_jll = "2025.2.0+0"
+InteractiveUtils = "1.11.0"
+Interpolations = "0.16.3"
+IntervalArithmetic = "1.0.16"
+IntervalSets = "0.7.15"
+InverseFunctions = "0.1.18"
+InvertedIndices = "1.3.1"
+IrrationalConstants = "0.2.7"
+Isoband = "0.1.1"
+IterTools = "1.11.0"
+IterationControl = "0.5.4"
+IteratorInterfaceExtensions = "1.0.0"
+JLFzf = "0.1.11"
+JLLWrappers = "1.8.0"
+JSON = "1.14.0"
+Jacobi = "0.7.0"
+JpegTurbo = "0.1.6"
+JpegTurbo_jll = "3.2.2"
+JuMP = "1.33.0"
+JuliaSyntaxHighlighting = "1.12.0"
+KernelAbstractions = "0.9.48"
+KernelDensity = "0.6.13"
+KrylovKit = "0.10.4"
+LAME_jll = "4.1.0"
+LERC_jll = "4.3.1"
+LLVM = "10.14.0"
+LLVMExtra_jll = "0.0.62+0"
+LLVMOpenMP_jll = "23.1.1+0"
+LaTeXStrings = "1.4.1"
+Latexify = "0.16.18"
+LatinHypercubeSampling = "1.9.0"
+LayoutPointers = "0.1.17"
+LazilyInitializedFields = "1.3.0"
+LazyArtifacts = "1.11.0"
+LazyJLLWrappers = "1.2.7"
+LazyModules = "0.3.1"
+LearnAPI = "2.0.1"
+LibCURL = "1.0.0"
+LibCURL_jll = "8.23.0+0"
+LibGit2 = "1.11.0"
+LibGit2_jll = "1.9.7+0"
+LibSSH2_jll = "1.11.104+0"
+LibSerialPort = "0.5.2"
+Libdl = "1.11.0"
+Libepoxy_jll = "1.5.11+0"
+Libffi_jll = "3.4.7+0"
+Libglvnd_jll = "1.7.2+0"
+Libiconv_jll = "1.18.2"
+Libmount_jll = "2.42.4+0"
+Librsvg_jll = "2.54.7+0"
+Libtiff_jll = "4.7.3+0"
+Libuuid_jll = "2.42.4+0"
+LinRegOutliers = "0.11.12"
+LineSearches = "7.8.2"
+LinearAlgebra = "1.13.0"
+Loess = "0.6.6"
+LogExpFunctions = "0.3.29"
+Logging = "1.11.0"
+LoopVectorization = "0.12.178"
+Lz4_jll = "1.11.1+0"
+MAT = "0.12.1"
+MKL_jll = "2025.2.0+0"
+MLCore = "1.1.0"
+MLJ = "0.23.3"
+MLJBalancing = "0.1.6"
+MLJBase = "1.16.0"
+MLJEnsembles = "0.4.5"
+MLJIteration = "0.6.6"
+MLJModelInterface = "1.12.2"
+MLJModels = "0.18.12"
+MLJTransforms = "0.1.8"
+MLJTuning = "0.8.9"
+MLJWrappers = "0.1.3"
+MLUtils = "0.4.17"
+MPIABI_jll = "1.0.2+0"
+MPICH_jll = "5.0.4+0"
+MPIPreferences = "0.1.12"
+MPItrampoline_jll = "5.5.7+0"
+MacroTools = "0.5.17"
+Makie = "0.24.17"
+ManualMemory = "0.1.8"
+MappedArrays = "0.4.3"
+MarchingCubes = "0.1.11"
+Markdown = "1.11.0"
+MarkdownAST = "0.1.3"
+MathOptIIS = "0.2.1"
+MathOptInterface = "1.56.1"
+MathTeXEngine = "0.6.9"
+Measurements = "2.14.1"
+Measures = "0.3.3"
+Memoize = "0.4.4"
+MeshIO = "0.5.5"
+MicrosoftMPI_jll = "10.1.5+0"
+Missings = "1.2.1"
+MixedModels = "5.15.4"
+MixedModelsDatasets = "0.2.5"
+Mmap = "1.11.0"
+Mocking = "0.8.1"
+ModernGL = "1.1.8"
+MosaicViews = "0.3.4"
+MozillaCACerts_jll = "2026.12.3"
+MuladdMacro = "0.2.8"
+MultivariateStats = "0.10.5"
+MutableArithmetics = "1.9.5"
+MutableShiftedArrays = "0.4.2"
+NDTools = "0.8.2"
+NFFT = "0.14.3"
+NLSolversBase = "8.0.1"
+NLopt = "1.3.0"
+NLopt_jll = "2.11.0+0"
+NNlib = "0.9.62"
+NPZ = "0.4.3"
+NaNMath = "1.2.0"
+NaturalNeighbours = "1.3.6"
+NearestNeighbors = "0.4.29"
+Neighborhood = "0.2.5"
+Netpbm = "1.1.1"
+NetworkOptions = "1.3.0"
+Observables = "0.5.7"
+OffsetArrays = "1.18.0"
+Ogg_jll = "1.3.6+0"
+OhMyThreads = "0.8.10"
+OpenBLAS32_jll = "0.3.34+2"
+OpenBLASConsistentFPCSR_jll = "0.3.34+0"
+OpenBLAS_jll = "0.3.30+1"
+OpenEXR = "0.3.3"
+OpenEXR_jll = "3.5.5+0"
+OpenJPH_jll = "0.32.0+0"
+OpenLibm_jll = "0.8.7+0"
+OpenML = "0.3.4"
+OpenMPI_jll = "5.0.14+0"
+OpenSSH_jll = "10.6.2+0"
+OpenSSL_jll = "3.5.10+0"
+OpenSpecFun_jll = "0.5.6+0"
+Optim = "2.3.2"
+Opus_jll = "1.6.1+0"
+OrderedCollections = "1.8.2"
+PCRE2_jll = "10.49.1+0"
+PDMats = "0.11.41"
+PNGFiles = "0.4.5"
+PackageExtensionCompat = "1.0.2"
+Packing = "0.5.1"
+PaddedViews = "0.5.12"
+Pango_jll = "1.58.3+0"
+Parameters = "0.12.3"
+Parsers = "2.8.11"
+PiGPIO = "0.2.1"
+Pixman_jll = "0.46.4+0"
+Pkg = "1.13.0"
+PkgVersion = "0.3.4"
+PlotThemes = "3.3.0"
+PlotUtils = "1.5.1"
+Plots = "1.41.11"
+PolyesterWeave = "0.2.2"
+PolygonOps = "0.1.2"
+Polynomials = "4.1.6"
+PooledArrays = "1.4.3"
+PositiveFactorizations = "0.2.4"
+PrecompileTools = "1.4.0"
+Preferences = "1.6.1"
+PrettyPrinting = "0.4.3"
+PrettyTables = "3.5.1"
+Primes = "0.5.7"
+Printf = "1.11.0"
+ProgressMeter = "1.13.0"
+PtrArrays = "1.4.0"
+QOI = "1.0.3"
+Qt6Base_jll = "6.10.2+2"
+Qt6Declarative_jll = "6.10.2+2"
+Qt6ShaderTools_jll = "6.10.2+1"
+Qt6Svg_jll = "6.10.2+0"
+Qt6Wayland_jll = "6.10.2+1"
+QuadGK = "2.11.3"
+Quaternions = "0.7.7"
+REPL = "1.11.0"
+Random = "1.11.0"
+RangeArrays = "0.3.2"
+Ratios = "0.4.5"
+RealDot = "0.1.0"
+RecipesBase = "1.4.0"
+RecipesPipeline = "0.6.12"
+RectangularFullPacked = "0.2.1"
+Reexport = "1.2.2"
+RegistryInstances = "0.1.0"
+RegressionFormulae = "0.1.4"
+RelocatableFolders = "1.0.1"
+Requires = "1.3.1"
+Reseau = "1.7.4"
+Rmath = "0.9.0"
+Rmath_jll = "0.5.2+0"
+Roots = "2.3.0"
+Rotations = "1.7.1"
+RoundingEmulator = "0.2.2"
+SHA = "1.0.0"
+SIMD = "3.10.1"
+SIMDTypes = "0.1.0"
+SLEEFPirates = "0.6.46"
+SavitzkyGolay = "0.9.1"
+ScatteredInterpolation = "0.3.6"
+SciMLPublic = "1.3.1"
+ScientificTypes = "3.5.0"
+ScientificTypesBase = "3.1.0"
+ScopedValues = "1.6.2"
+Scratch = "1.3.0"
+SentinelArrays = "1.4.11"
+Serialization = "1.11.0"
+Setfield = "1.2.0"
+ShaderAbstractions = "0.5.2"
+SharedArrays = "1.11.0"
+ShiftedArrays = "2.0.0"
+Showoff = "1.1.1"
+SignedDistanceFields = "0.4.1"
+SimpleImageMetadata = "0.1.0"
+SimpleTraits = "0.9.6"
+Sixel = "0.1.7"
+Sockets = "1.11.0"
+SortingAlgorithms = "1.2.3"
+SparseArrays = "1.13.0"
+SpecialFunctions = "2.9.2"
+SplitApplyCombine = "1.3.0"
+StableRNGs = "1.1.0"
+StableTasks = "0.1.7"
+StackViews = "0.1.2"
+StateSpaceSets = "2.5.5"
+Static = "1.4.7"
+StaticArrayInterface = "1.10.0"
+StaticArrays = "1.9.26"
+StaticArraysCore = "1.4.5"
+StatisticalMeasures = "0.3.11"
+StatisticalMeasuresBase = "0.1.5"
+StatisticalTraits = "4.0.0"
+Statistics = "1.11.5"
+StatsAPI = "1.8.0"
+StatsBase = "0.34.14"
+StatsFuns = "1.5.3"
+StatsKit = "0.3.1"
+StatsModels = "0.7.10"
+StatsPlots = "0.15.8"
+StringEncodings = "0.3.7"
+StringManipulation = "0.6.1"
+StringViews = "1.3.7"
+StructArrays = "0.7.5"
+StructUtils = "2.12.1"
+StyledStrings = "1.11.0"
+SuiteSparse_jll = "7.10.1+0"
+TOML = "1.0.3"
+TZJData = "1.12.0+2026f"
+TableOperations = "1.3.0"
+TableTraits = "1.0.1"
+Tables = "1.14.0"
+Tar = "1.10.0"
+TaskLocalValues = "0.1.3"
+TensorCore = "0.1.1"
+Test = "1.11.0"
+ThreadTeams = "2.0.1"
+ThreadingUtilities = "0.5.8"
+TiffImages = "0.11.10"
+TiledIteration = "0.5.0"
+TimeSeries = "0.26.0"
+TimeZones = "1.23.0"
+TranscodingStreams = "0.11.3"
+Trapz = "2.0.3"
+TriplotBase = "0.1.0"
+TypedTables = "1.4.6"
+URIs = "1.8.0"
+UUIDs = "1.11.0"
+UnPack = "1.0.2"
+Unicode = "1.11.0"
+UnicodeFun = "0.4.1"
+UnicodePlots = "3.9.0"
+Unitful = "1.29.0"
+UnsafeAtomics = "0.4.0"
+Unzip = "0.2.0"
+VectorInterface = "0.6.1"
+VectorizationBase = "0.21.74"
+Vulkan_Loader_jll = "1.3.243+0"
+WAV = "1.2.0"
+Wavelets = "0.10.2"
+WaveletsExt = "0.2.3"
+Wayland_jll = "1.24.0+0"
+Wayland_protocols_jll = "1.50.0+0"
+WeakRefStrings = "1.4.3"
+WebP = "0.1.3"
+Widgets = "0.6.8"
+WoodburyMatrices = "1.1.0"
+WorkerUtilities = "1.6.1"
+XDF = "0.2.1"
+XML2_jll = "2.13.9+0"
+XZ_jll = "5.8.5+0"
+Xorg_libICE_jll = "1.1.2+0"
+Xorg_libSM_jll = "1.2.6+0"
+Xorg_libX11_jll = "1.8.14+1"
+Xorg_libXau_jll = "1.0.13+0"
+Xorg_libXcursor_jll = "1.2.4+1"
+Xorg_libXdamage_jll = "1.1.7+0"
+Xorg_libXdmcp_jll = "1.1.6+0"
+Xorg_libXext_jll = "1.3.8+0"
+Xorg_libXfixes_jll = "6.0.2+0"
+Xorg_libXi_jll = "1.8.5+0"
+Xorg_libXinerama_jll = "1.1.7+0"
+Xorg_libXrandr_jll = "1.5.6+0"
+Xorg_libXrender_jll = "0.9.13+0"
+Xorg_libpciaccess_jll = "0.19.1+0"
+Xorg_libxcb_jll = "1.17.1+0"
+Xorg_libxkbfile_jll = "1.2.0+0"
+Xorg_xcb_util_cursor_jll = "0.1.6+0"
+Xorg_xcb_util_image_jll = "0.4.1+0"
+Xorg_xcb_util_jll = "0.4.1+0"
+Xorg_xcb_util_keysyms_jll = "0.4.1+0"
+Xorg_xcb_util_renderutil_jll = "0.3.10+0"
+Xorg_xcb_util_wm_jll = "0.4.2+0"
+Xorg_xkbcomp_jll = "1.5.0+0"
+Xorg_xkeyboard_config_jll = "2.48.0+0"
+Xorg_xtrans_jll = "1.6.0+0"
+ZipFile = "0.10.1"
+Zlib_jll = "1.4.0+0"
+Zstd_jll = "1.6.0+1"
+adwaita_icon_theme_jll = "43.0.1+0"
+aws_c_auth_jll = "1.0.1+0"
+aws_c_cal_jll = "1.0.0+0"
+aws_c_common_jll = "1.0.3+1"
+aws_c_compression_jll = "1.0.0+1"
+aws_c_http_jll = "1.0.0+0"
+aws_c_io_jll = "1.0.0+0"
+aws_c_s3_jll = "1.3.1+0"
+aws_c_sdkutils_jll = "1.0.0+0"
+aws_checksums_jll = "1.0.1+1"
+dlfcn_win32_jll = "1.4.3"
+eudev_jll = "3.2.14+0"
+fzf_jll = "0.61.1+0"
+gdk_pixbuf_jll = "2.44.8+0"
+hicolor_icon_theme_jll = "0.18.0+0"
+iso_codes_jll = "4.20.1+1"
+isoband_jll = "0.2.4+0"
+libaec_jll = "1.1.8+0"
+libaom_jll = "3.15.3+0"
+libass_jll = "0.17.5+0"
+libblastrampoline_jll = "5.15.0+0"
+libdecor_jll = "0.2.2+0"
+libdeflate_jll = "1.27.0+0"
+libdrm_jll = "2.4.134+0"
+libevdev_jll = "1.13.4+0"
+libfdk_aac_jll = "3.0.0+0"
+libinput_jll = "1.30.4+0"
+libpng_jll = "1.6.59+1"
+libserialport_jll = "0.1.3+0"
+libsixel_jll = "1.80.702+0"
+libva_jll = "2.24.1+0"
+libvorbis_jll = "1.3.8+0"
+libwebp_jll = "1.6.1+0"
+mpg123_jll = "1.34.0"
+mpif_jll = "1.0.1+0"
+mrfDepth_jll = "1.0.14+0"
+mtdev_jll = "1.1.7+0"
+nghttp2_jll = "1.70.0+0"
+oneTBB_jll = "2023.1.0+0"
+p7zip_jll = "17.8.5+0"
+s2n_tls_jll = "1.7.12+0"
+x264_jll = "10165.0.0+0"
+x265_jll = "4.2.0+0"
+xkbcommon_jll = "1.13.0+0"
+
+[info]
+cpu = "AMD Ryzen Threadripper 3960X 24-Core Processor"
+data = "024923fed348b798501a895978753d8fd924c93a57f709496b2026f480130fba"
+date = "2026-12-25 00:58"
+julia = "1.13.5"
+loadavg = 1.4
+name = "0.26.12_b506a89f"
+setup_code = """begin\n    eeg = import_edf(EDF)\n    load_locs!(eeg; file_name = LOCS)\n    eeg1 = keep_epoch(epoch(eeg; ep_len = 60); ep = 2)\n    ep = epoch(eeg; ep_len = 4)\n    ep20 = keep_epoch(ep; ep = 1:20)\n    ep2 = keep_epoch(ep; ep = 1:2)\n    ch5 = [\"Fz\", \"Cz\", \"Pz\", \"O1\", \"O2\"]\n    hdf = joinpath(TMP, \"benchmark.hdf\")\n    save_neuro(ep; file_name = hdf, overwrite = true)\nend"""
+threads = 48
+version = "0.26.12"
