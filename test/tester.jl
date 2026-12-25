@@ -191,7 +191,14 @@ function fi_run(fi_plan; is_button = false, trials = 2, interval = 0.4)
     fi_ev = Tuple{Float64, Symbol}[]
     fi_beeps = Ref(0)
     fi_w = test_window(; visible = false, size = (200, 100)) do w
+        # the first tap starts the test: when the start screen is visible (taps made during the
+        # rehearsal are ignored)
+        fi_started = false
         function fi_due!(send)
+            if !fi_started && w.sync !== :none && !isempty(w.flips)
+                fi_started = true
+                append!(fi_ev, [(test_time(w) + 0.2, :down), (test_time(w) + 0.25, :up)])
+            end
             while !isempty(fi_ev) && fi_ev[1][1] <= test_time(w)
                 send(popfirst!(fi_ev)[2])
             end
@@ -206,8 +213,6 @@ function fi_run(fi_plan; is_button = false, trials = 2, interval = 0.4)
         end
         fi_button = (t, p, r) -> fi_due!(what -> push!(what === :up ? r : p, t))
         is_button || (w.input = () -> fi_due!(fi_key))
-        # the first tap starts the test
-        append!(fi_ev, [(test_time(w) + 0.2, :down), (test_time(w) + 0.25, :up)])
         fi_beep = function ()
             fi_beeps[] += 1
             t = test_time(w)
@@ -415,6 +420,19 @@ end
 @test !any(endswith(".tmp"), readdir(tl_dir))
 # refresh rate from intervals with missed refreshes
 @test NeuroAnalyzer._test_refresh_rate(cumsum([0, 1, 1, 2, 1, 1, 3, 1, 1] ./ 75)) ≈ 75
+
+# a key pressed during the rehearsal, read only after it, is not a response to the first stimulus
+test_window(; visible = false) do w
+    is_waiting = false
+    w.input = function ()
+        is_waiting && (is_waiting = false; NeuroAnalyzer._test_key!(w, "space"))
+        return nothing
+    end
+    test_prepare!(w -> (is_waiting = true; nothing), w)
+    @test !is_waiting && nrow(w.keys) == 0
+    onset = test_show!(w; frames = 3, end_keys = ["space"])
+    @test isnothing(test_response(w; keys = ["space"], from = onset))
+end
 
 @info "Test: test_response()"
 tw = test_window(; visible = false) do w

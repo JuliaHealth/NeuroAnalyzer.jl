@@ -513,6 +513,15 @@ function test_prepare!(f::Function, w::NeuroAnalyzer.TESTWINDOW)::Nothing
     n_keys = nrow(w.keys)
     n_clicks = nrow(w.clicks)
     block, trial = w.block, w.trial
+    # keys and clicks since the beginning of the rehearsal
+    forget! = function ()
+        n_keys < nrow(w.keys) && deleteat!(w.keys, (n_keys + 1):nrow(w.keys))
+        filter!(h -> h[2] <= n_keys, w.held)
+        w.typed = nothing
+        n_clicks < nrow(w.clicks) &&
+            deleteat!(w.clicks, (n_clicks + 1):nrow(w.clicks))
+        return nothing
+    end
     w.sync = :none
     try
         # the back buffer is drawn again before the next flip
@@ -534,11 +543,7 @@ function test_prepare!(f::Function, w::NeuroAnalyzer.TESTWINDOW)::Nothing
         resize!(w.flips, n_flips)
         resize!(w.dropped, n_flips)
         deleteat!(w.events, (n_events + 1):nrow(w.events))
-        n_keys < nrow(w.keys) && deleteat!(w.keys, (n_keys + 1):nrow(w.keys))
-        filter!(h -> h[2] <= n_keys, w.held)
-        w.typed = nothing
-        n_clicks < nrow(w.clicks) &&
-            deleteat!(w.clicks, (n_clicks + 1):nrow(w.clicks))
+        forget!()
         w.block, w.trial = block, trial
         w.pending = 0
         empty!(w.shown)
@@ -553,6 +558,10 @@ function test_prepare!(f::Function, w::NeuroAnalyzer.TESTWINDOW)::Nothing
     # collect the garbage now rather than during the presentation
     GC.gc()
     _test_sound_settle!(w)
+    # keys pressed in the meantime still wait in the queue of the system: without this they would be
+    # taken for the response to the first stimulus
+    _test_input!(w)
+    forget!()
     return nothing
 end
 
