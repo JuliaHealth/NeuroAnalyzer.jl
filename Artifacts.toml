@@ -38,9 +38,9 @@ lazy = true
     url = "https://neuroanalyzer.org/artifacts/neuroanalyzer-test-files-nwb-dev.tar.gz"
 
 [NeuroAnalyzer_test-files-other]
-git-tree-sha1 = "efd6aa216af2d79af98806f81bb8dc05486d24f4"
+git-tree-sha1 = "83c1b649c245d4d3814c3190a581dd9802853acb"
 lazy = true
 
     [[NeuroAnalyzer_test-files-other.download]]
-    sha256 = "fd8d07ef3313b03d5ce2d43add5f13b19403780f181b39f880c9d55677d02739"
+    sha256 = "9edbb37d7d07357b837e358ddf7a071de35488076d6d48fdb6afa7248ebb9775"
     url = "https://neuroanalyzer.org/artifacts/neuroanalyzer-test-files-other-dev.tar.gz"
