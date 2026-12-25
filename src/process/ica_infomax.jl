@@ -91,8 +91,8 @@ function _ica_infomax(
     sphere = Matrix{Float64}((sphere .+ sphere') ./ 2)
     x = sphere * x
 
-    # training parameters (runica defaults)
-    lrate0 = 0.00065 / log(n)
+    # training parameters (runica defaults; log(1) = 0: no scaling for a single component)
+    lrate0 = n == 1 ? 0.00065 : 0.00065 / log(n)
     block = ceil(Int64, min(5 * log(frames), 0.3 * frames))
     annealstep = extended ? _INFOMAX_EXTANNEAL : _INFOMAX_ANNEALSTEP
     nochange = n > 32 ? 1e-7 : 1e-6

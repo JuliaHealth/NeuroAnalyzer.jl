@@ -107,6 +107,7 @@ function mlinterpolate_channel!(
         )
     nepochs(obj) > 1 ||
         throw(ArgumentError("Training the model requires > 1 epoch."))
+    _check_epochs(obj, ep)
     _check_epochs(obj, ep_ref)
     ep in ep_ref && throw(ArgumentError("ep ($ep) must not be included in ep_ref."))
 

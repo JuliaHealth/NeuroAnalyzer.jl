@@ -1089,8 +1089,6 @@ Normalize using tied ranks (result is in `[1, n]`).
 """
 function normalize_rank(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
-    length(unique(s)) == 1 && return ones(size(s))
-
     ndims(s) <= 3 ||
         throw(ArgumentError("normalize_rank() only works for arrays of ≤ 3 dimensions."))
 

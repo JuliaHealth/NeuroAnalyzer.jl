@@ -74,6 +74,11 @@ function _zapline!(
         nf = min(nfft, length(r))
         c1 = _zl_bias(R, fl_n, nf)
         todss, scores = _zl_dss(R' * R, c1)
+        if isempty(scores)
+            # flat chunk (e.g. disconnected amplifier): nothing to remove
+            push!(df, ((first(r) - 1) / fs, last(r) / fs, 0, NaN, NaN))
+            continue
+        end
         clean(k) = (Z = R * todss[:, 1:k]; R .- Z * (Z \ R))
         if nremove === :auto
             # outliers of the DSS scores; then (Zapline-plus) more components while the line
@@ -219,6 +224,8 @@ function _zl_dss(
     e0 = LinearAlgebra.eigen(LinearAlgebra.Symmetric(c0))
     # whitening (directions of negligible variance, e.g. after re-referencing, are dropped)
     keep = e0.values .> 1e-9 * maximum(e0.values)
+    # flat signals: no components
+    any(keep) || return zeros(size(c0, 1), 0), Float64[]
     W = e0.vectors[:, keep] * LinearAlgebra.Diagonal(1 ./ sqrt.(e0.values[keep]))
     e1 = LinearAlgebra.eigen(LinearAlgebra.Symmetric(W' * c1 * W))
     idx = sortperm(e1.values; rev = true)

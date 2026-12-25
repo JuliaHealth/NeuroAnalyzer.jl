@@ -1372,6 +1372,11 @@ r_ica = NeuroAnalyzer._ica_infomax(x_ica; n = 4, extended = false)
 @test NeuroAnalyzer._ica_infomax(x_ica; n = 4, iter = 5, rng = NeuroAnalyzer.Random.Xoshiro(1)).ic !=
       NeuroAnalyzer._ica_infomax(x_ica; n = 4, iter = 5, rng = NeuroAnalyzer.Random.Xoshiro(2)).ic
 @test_throws ArgumentError NeuroAnalyzer._ica_infomax(x_ica; n = 5)
+# a single component: the first principal component
+r_ica = NeuroAnalyzer._ica_infomax(x_ica; n = 1)
+@test size(r_ica.ic) == (1, size(x_ica, 2))
+pc1 = LinearAlgebra.svd(x_ica .- NeuroAnalyzer.Statistics.mean(x_ica; dims = 2)).Vt[1, :]
+@test abs(NeuroAnalyzer.Statistics.cor(vec(r_ica.ic), pc1)) ≈ 1
 ica_data = ica_decompose(eeg; ch = "all", n = 5, method = :infomax, iter = 10)
 @test size(ica_data.ic) == (5, 308480) && size(ica_data.ic_mw) == (24, 5)
 @test issorted(ica_data.ic_var; rev = true)
@@ -1669,7 +1674,9 @@ e_tmp = deepcopy(e10)
       Array{ComplexF64, 3}
 # normalize: :fisher available; rank keeps shape; softmax does not overflow
 @test size(NeuroAnalyzer._normalize(rand(3, 4); method = :fisher)) == (3, 4)
-@test size(normalize_rank(ones(2, 3))) == (2, 3)
+@test normalize_rank(ones(2, 3)) == fill(3.5, 2, 3)
+@test normalize_rank(ones(2, 3); bych = true) == fill(2.0, 2, 3)
+@test normalize_rank(ones(2, 3, 2); bych = true) == fill(2.0, 2, 3, 2)
 @test sum(normalize_softmax([1000.0, 1001.0])) ≈ 1
 # weighted median with equal weights is the median
 X = rand(6, 50)
@@ -2212,6 +2219,7 @@ e_rf = mlinterpolate_channel(
       0.5 * sum(abs2, eb.data[cz, :, 1] .- sum(eb.data[cz, :, 1]) / 2560)
 @test_throws ArgumentError mlinterpolate_channel(eb; ch = "Cz", ep = 1, model = :x)
 @test_throws ArgumentError mlinterpolate_channel(eb; ch = "Cz", ep = 1, ntrees = 0)
+@test_throws ArgumentError mlinterpolate_channel(eb; ch = "Cz", ep = nepochs(eb) + 1)
 @test_throws ArgumentError mlinterpolate_channel(
     eb; ch = "Cz", ep = 1, model = (x, y, x_new) -> [0.0],
 )
@@ -2622,6 +2630,26 @@ e_out, df_zl = remove_powerline(e_tmp; ch = "eeg", method = :zapline, chunk = :n
 e_out2, df_zl2 =
     remove_powerline(e_tmp; ch = "eeg", method = :zapline, chunk = :none, max_prop = 0.35)
 @test df_zl2[1, :nremove] > 3 && df_zl2[1, :prominence] < df_zl[1, :prominence]
+# flat chunk: unchanged, reported with 0 removed components
+e_tmp = deepcopy(e_zl)
+r_flat = (40 * sr(e_tmp) + 1):(80 * sr(e_tmp))
+e_tmp.data[ch_zl, r_flat, 1] .= 0
+for nremove in (:auto, 2)
+    local e_out, df_zl
+    e_out, df_zl = remove_powerline(
+        e_tmp;
+        ch = "eeg",
+        method = :zapline,
+        chunk = :fixed,
+        chunk_len = 40,
+        nremove = nremove,
+    )
+    @test all(iszero, e_out.data[ch_zl, r_flat, 1])
+    @test all(isfinite, e_out.data)
+    @test df_zl.start == [0, 40, 80]
+    @test df_zl.nremove[2] == 0 && all(>(0), df_zl.nremove[[1, 3]])
+    @test isnan(df_zl.reduction[2]) && isnan(df_zl.prominence[2])
+end
 @test_throws ArgumentError remove_powerline(e_zl; ch = "Fp1", method = :zapline)
 @test_throws ArgumentError remove_powerline(e_zl; ch = "eeg", method = :zapline, chunk = :x)
 @test_throws ArgumentError remove_powerline(
