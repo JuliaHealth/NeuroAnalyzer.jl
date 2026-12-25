@@ -93,7 +93,10 @@ Stimuli (`[stimuli.<name>]`), `position = [x, y]` from the center of the screen 
 - `type = "grating"`: `size` (width or `[width, height]`), `spatial_frequency` (cycles per unit of size, e.g. per degree), `angle` (degrees, counterclockwise; default: 0, vertical bars), `phase` (degrees; default: 0, a bright bar in the center), `wave` (`"sin"` (default) or `"square"`), `contrast`, `colors`, `mask`, `reversal`
 - `type = "gabor"`: a sinusoidal grating with a Gaussian mask; fields of the grating without `wave` and `mask`
 - `type = "checkerboard"`: `size`, `check` (width of a check, rounded to whole pixels; four checks meet in the center), `contrast`, `colors`, `mask`, `reversal`
-- `type = "sound"`: a WAV file (`file`) or a calculated sound (`style`: `"tone"` (default), `"white"`, `"pink"` or `"click"`), with the fields `frequency`, `duration`, `ramp`, `level`, `ear`, `modulation`, `depth`, `rate` and `seed`, described in `test_sound!()`; e.g. `{ type = "sound", frequency = 1000, duration = 0.1, level = -20 }`. Without `position` and `flicker`
+- `type = "sound"`: a WAV file (`file`) or a calculated sound (`style`: `"tone"` (default), `"white"`, `"pink"` or `"click"`), with the fields `frequency`, `duration`, `ramp`, `level`, `level_spl`, `ear`, `volume` (a number or `[left, right]`), `position` (`[x, y]` around the head), `delay`, `modulation`, `depth`, `rate` and `seed`, described in `test_sound!()`; e.g. `{ type = "sound", frequency = 1000, duration = 0.1, level = -20 }`. Without `flicker`
+- `type = "choice"`: a list of options, one of which is chosen with the mouse (e.g. a Likert scale): `options` (array of texts), `size` (`[width, height]` of an option; default: 1/5 and 1/15 of the height of the window), `columns` (options in a row; default: all), `gap`, `font_size`, `confirm` (text of a button below that confirms the choice; default: none, the first click is the response)
+- `type = "scale"`: a rating scale, e.g. a visual analogue scale (VAS): `range = [lowest, highest]` (default: `[0, 100]`), `step` (default: 0, continuous), `labels` (texts at equal distances from the left to the right end, at least 2), `size` (`[length, height]`; default: 0.8 and 1/20 of the height of the window), `font_size`, `color`, `confirm` (default: `"OK"`; `""`: the first click is the response); the marker appears at the first click and can be dragged
+- `type = "input"`: a text field: `size`, `font_size`, `max_length` (characters, default: 100), `characters` (letters other than English that will probably be typed, see `test_input!()`), `confirm` (default: none); confirmed with `ENTER`
 - `type = "noise"`: `size`, `element` (width of an element, rounded to whole pixels), `style` (`"binary"` (default), `"uniform"` or `"gauss"`), `seed` (default: 1; the same seed gives the same picture, for different ones use a column of the conditions), `contrast`, `colors`, `mask`
 
 Fields of the gratings, checkerboards and noise:
@@ -103,11 +106,11 @@ Fields of the gratings, checkerboards and noise:
 - `mask`: `"none"` (default), `"circle"` (or ellipse) or `"gauss"`, with `sd` (default: 1/8 of the smaller size)
 - `reversal`: pattern reversal: number of reversals per second, e.g. 2 for the standard pattern-reversal VEP (1 cycle per second); the k-th reversal is `k / reversal` s after the onset
 
-All visual stimuli can have `flicker`: frequency in Hz of switching the stimulus on and off (on for half of the cycle; with an odd number of frames one frame longer), e.g. for SSVEP. A cycle of the flicker and the time between the reversals must be a whole number of frames, e.g. 30, 20, 15, 12, 10, 8.57 or 7.5 Hz at 60 Hz; other values are an error. The actual frequency is the measured refresh rate (`w.refresh_rate`) divided by this number. Flicker and reversals start again in each step.
+All visual stimuli except `"choice"`, `"scale"` and `"input"` can have `flicker`: frequency in Hz of switching the stimulus on and off (on for half of the cycle; with an odd number of frames one frame longer), e.g. for SSVEP. A cycle of the flicker and the time between the reversals must be a whole number of frames, e.g. 30, 20, 15, 12, 10, 8.57 or 7.5 Hz at 60 Hz; other values are an error. The actual frequency is the measured refresh rate (`w.refresh_rate`) divided by this number. Flicker and reversals start again in each step.
 
 `Warning:` flickering and reversing patterns, particularly at 3-30 Hz with high contrast, can trigger seizures in persons with photosensitive epilepsy.
 
-Sounds are given in `show` of a step, alone or together with visual stimuli. They start 2 × latency (`[sound]` in `settings.toml`, see `test_run()`) after the onset of the step, always the same time, and are played to their end, also when the step ends earlier. Response times are measured from the onset of the step: subtract this delay (`onset` in `_sounds.csv`) for responses to sounds.
+Sounds are given in `show` of a step, alone or together with visual stimuli. They start 2 × latency (`[sound]` in `settings.toml`, see `test_run()`) after the onset of the step, always the same time, or `delay` seconds after it (`delay = 0`: exactly together with the picture, see `test_sound!()`), and are played to their end, also when the step ends earlier. Response times are measured from the onset of the step: subtract this delay (`onset` in `_sounds.csv`) for responses to sounds.
 
 Steps (`steps` of `[trials.<name>]`):
 
@@ -116,14 +119,18 @@ Steps (`steps` of `[trials.<name>]`):
 - `duration`: seconds, or `[shortest, longest]` for a random duration (uniform distribution); rounded to frames
 - `frames`: duration in frames of the monitor, instead of `duration`
 - `keys`: accepted keys (e.g. `"a"`, `"1"`, `"space"`, `"left"`, `"right"`, see `test_response()`; `"any"`: all keys) or buttons of the mouse (`"mouse_left"`, `"mouse_right"`, `"mouse_middle"`); the first one pressed after the onset of the step is the response. Without `duration` and `frames` the step lasts until the response
-- `correct`: correct key; an empty cell in the conditions: the correct response is not to press any key (e.g. NoGo trials)
-- `end_on_response`: end the step at the response (default: `false` for steps with a duration)
+- `click`: names of the stimuli in `show` that can be clicked (left button of the mouse); the name of the first clicked one is the response. The area is the shape itself, for texts, pictures and patterns the rectangle around them; if they overlap, the later one is clicked. The cursor is shown until the end of the response period, also after the stimuli disappear (`response_until`). It can be used together with `keys`, e.g. `"space"`: none of them
+- `responses`: largest number of responses (`keys` and `click`) collected in the step (default: 1), e.g. for sequences and tapping; each has its own row in `w.trials`
+- `correct`: correct response: a key, the name of a stimulus, an option of `"choice"` or the text typed in `"input"` (lower and upper case are not distinguished); an empty cell in the conditions: the correct response is not to press any key (e.g. NoGo trials). With `responses`: an array with one value for each of them, or a string with the names separated by spaces, e.g. `"1 3 2"` in a column of the conditions; a single value: the same for all of them
+- `end_on_response`: end the step at the (last) response (default: `false` for steps with a duration)
 - `response_until`: name of the last step in which the response is accepted (default: this step)
-- `feedback`: instead of `show`: stimuli depending on the last response, `{ correct = ..., incorrect = ..., missed = ... }`
+- `feedback`: instead of `show`: stimuli depending on the last response, `{ correct = ..., incorrect = ..., missed = ... }`; with `responses` the outcome is correct if all of them are correct
+
+A step that shows a stimulus `"choice"`, `"scale"` or `"input"` (one of them) collects its value as the response; `keys` and `click` are not allowed in such a step and `duration` is not required. If the step ends before the response is confirmed, its current value is saved without the response time.
 
 Blocks (`[[blocks]]`), presented in the order of the file:
 
-- a single screen, e.g. instructions or a break: the fields of a step (without `correct`)
+- a single screen, e.g. instructions or a break: the fields of a step (without `correct`); its responses are not saved in `w.trials`
 - `trials`: name of the trials; `conditions`: CSV file, one trial for each row; `repeat`: number of repetitions of the conditions (default: 1); `order`: `"sequential"` (default), `"random"` (shuffled within each repetition) or `"full_random"` (all trials shuffled together); `max_repeat`: how many times in a row the same value of a column may occur, e.g. `{ condition = 3 }`
 
 With `seed` the order of the trials and the random durations are the same for each participant; without it they are different in each run. The seed is saved in the log.
@@ -237,7 +244,7 @@ List the trials of an experiment in the order of presentation, e.g. to check the
 
 # Returns
 
-- `df::DataFrame`: block, number of the trial in the block, step with the response, columns of the conditions, and the columns filled in by `test_run()`: `onset`, `response`, `rt`, `correct`
+- `df::DataFrame`: block, number of the trial in the block, step with the response, number of the response in this step, columns of the conditions, and the columns filled in by `test_run()`: `onset`, `response`, `rt`, `response_duration`, `correct`
 """
 function test_trials(
     e::NeuroAnalyzer.EXPERIMENT;

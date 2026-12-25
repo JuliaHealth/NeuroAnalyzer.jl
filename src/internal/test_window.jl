@@ -18,7 +18,9 @@ _test_events()::DataFrame = DataFrame(;
     dropped  = Int64[],
 )
 
-# mouse clicks and sounds of a new window
+# pressed keys, mouse clicks and sounds of a new window
+_test_keys()::DataFrame =
+    DataFrame(; key = String[], time = Float64[], duration = Float64[])
 _test_clicks()::DataFrame = DataFrame(;
     button  = String[],
     x       = Float64[],
@@ -42,30 +44,6 @@ _test_time(w::TESTWINDOW)::Float64 = (time_ns() - w.t0) / 1e9
 _test_check_open(w::TESTWINDOW)::Nothing =
     isnothing(w.screen) ? throw(ArgumentError("The test window is closed.")) : nothing
 
-# files of the log
-function _test_log_files(
-    file_name::String,
-)::@NamedTuple{
-    events::String,
-    flips::String,
-    keys::String,
-    clicks::String,
-    sounds::String,
-    trials::String,
-    info::String,
-}
-    base = replace(file_name, r"\.csv$"i => "")
-    return (
-        events = file_name,
-        flips  = base * "_flips.csv",
-        keys   = base * "_keys.csv",
-        clicks = base * "_clicks.csv",
-        sounds = base * "_sounds.csv",
-        trials = base * "_trials.csv",
-        info   = base * "_info.toml",
-    )
-end
-
 # names of the keys: those of Makie without the underscore (digits, "_end")
 _test_key_name(k::GLMakie.Keyboard.Button)::String = replace(string(k), r"^_" => "")
 
@@ -87,11 +65,64 @@ function _test_check_keys(keys::Vector{String})::Nothing
     return nothing
 end
 
-# log a pressed key
-function _test_key!(w::TESTWINDOW, key::String)::Nothing
-    push!(w.keys, (key, _test_time(w)))
+# log a pressed key; its duration (NaN) is known after its release
+function _test_key!(w::TESTWINDOW, key::String, t::Float64 = _test_time(w))::Nothing
+    push!(w.keys, (key, t, NaN))
     return nothing
 end
+
+# the key of the last row of `w.keys` is held down
+function _test_hold!(w::TESTWINDOW)::Nothing
+    push!(w.held, (w.keys.key[end]::String, nrow(w.keys), 0))
+    return nothing
+end
+
+# log the release of a key: its duration, also in the trial with this response
+function _test_release!(w::TESTWINDOW, key::String)::Nothing
+    i = findlast(h -> h[1] == key, w.held)
+    isnothing(i) && return nothing # pressed before the window opened
+    _, row, trial = w.held[i]
+    deleteat!(w.held, i)
+    d = _test_time(w) - w.keys.time[row]::Float64
+    w.keys[row, :duration] = d
+    if trial > 0
+        w.trials[trial, :response_duration] = d
+        # save this trial after the next flip
+        isnothing(w.log) || ((w.log::_TestLog).time = -Inf)
+    end
+    return nothing
+end
+
+# a character typed in a text field; '\b': backspace, '\r': enter
+function _test_type!(w::TESTWINDOW, c::Char)::Nothing
+    isnothing(w.typed) || push!(w.typed, (c, _test_time(w)))
+    return nothing
+end
+
+# event of the keyboard
+function _test_keyboard!(w::TESTWINDOW, e::GLMakie.Makie.KeyEvent)::Nothing
+    K = GLMakie.Keyboard
+    if e.action == K.release
+        _test_release!(w, _test_key_name(e.key))
+        return nothing
+    end
+    if e.action == K.press
+        if e.key == K.escape
+            w.aborted = true
+            return nothing
+        end
+        _test_key!(w, _test_key_name(e.key))
+        _test_hold!(w)
+        e.key in (K.enter, K.kp_enter) && _test_type!(w, '\r')
+    end
+    # also when it is held down
+    e.key == K.backspace && _test_type!(w, '\b')
+    return nothing
+end
+
+# is the key one of `keys`? "any": the keyboard only
+_test_is_key(keys::Vector{String}, key::String)::Bool =
+    key in keys || ("any" in keys && !startswith(key, "mouse_"))
 
 # row of the first of `keys` pressed at or after `from` and before `to`; 0: none
 function _test_key_row(
@@ -104,9 +135,7 @@ function _test_key_row(
     t = w.keys.time::Vector{Float64}
     for i = searchsortedfirst(t, from):length(t)
         t[i] < to || break
-        k[i] in keys && return i
-        # "any": the keyboard only
-        "any" in keys && !startswith(k[i], "mouse_") && return i
+        _test_is_key(keys, k[i]) && return i
     end
     return 0
 end
@@ -131,7 +160,18 @@ function _test_click!(w::TESTWINDOW, button::GLMakie.Mouse.Button)::Nothing
     name = replace(string(button), "button_" => "")
     x, y = _test_mouse(w)
     push!(w.clicks, (name, x, y, t, ""))
-    push!(w.keys, ("mouse_" * name, t))
+    _test_key!(w, "mouse_" * name, t)
+    _test_hold!(w)
+    return nothing
+end
+
+# event of the buttons of the mouse
+function _test_button!(w::TESTWINDOW, e::GLMakie.Makie.MouseButtonEvent)::Nothing
+    if e.action == GLMakie.Mouse.press
+        _test_click!(w, e.button)
+    elseif e.action == GLMakie.Mouse.release
+        _test_release!(w, "mouse_" * replace(string(e.button), "button_" => ""))
+    end
     return nothing
 end
 
@@ -575,6 +615,7 @@ function _test_flip!(w::TESTWINDOW; poll::Bool = true)::Float64
         w.events[w.pending, :duration] = t - w.events[w.pending, :onset]
         w.events[w.pending, :dropped] += n
         w.pending = 0
+        empty!(w.shown)
     end
 
     _test_sound_log!(w)
@@ -596,11 +637,13 @@ function _test_flip_check!(w::TESTWINDOW)::Float64
         test_close!(w)
         throw(_TestAborted())
     end
+    _test_log!(w)
     return t
 end
 
-# show stimuli for `n` frames (typemax(Int64): no limit) or until one of `end_keys` is pressed or `f`
-# sets `done`; `sounds` start at a constant time after the onset
+# show stimuli for `n` frames (typemax(Int64): no limit) or until `is_over(onset)` is true, checked
+# before each frame; `sounds` start at a constant time after the onset (or at their `delay`); `next`: sounds of
+# the next presentation, requested before its onset if necessary
 # not specialized: nothing to compile for each combination of stimuli, which would delay its first
 # onset
 function _test_show!(
@@ -609,12 +652,19 @@ function _test_show!(
     stimuli::Vector{GLMakie.AbstractPlot},
     n::Int64,
     label::String,
-    end_keys::Vector{String} = String[],
+    @nospecialize(is_over::Function),
     sounds::Vector{TESTSOUND} = TESTSOUND[],
-    done::Base.RefValue{Bool} = Ref(false),
+    next::Vector{TESTSOUND} = TESTSOUND[],
 )::Float64
+    # sounds that start less than the latency after the onset must have been requested before it
+    early = _test_sound_early(w, sounds)
+    is_requested = _test_sound_requested!(w, early)
+    isempty(early) || is_requested || _test_sound_hold!(w, early)
+    next = _test_sound_early(w, next)
+    lead = isempty(next) ? 0 : _test_sound_lead(w, next)
+
     frames = n == typemax(Int64) ? 0 : n
-    # nobody presses the keys in a rehearsal
+    # nobody responds in a rehearsal
     w.sync === :none && frames == 0 && (n = 2)
     was_visible = Bool[s.visible[] for s in stimuli]
     onset = NaN
@@ -624,20 +674,28 @@ function _test_show!(
         end
         f(0)
         onset = _test_flip_check!(w)
+        isempty(early) || _test_sound_shown!(w, onset)
         for s in sounds
-            _test_play!(w, s, onset + _test_sound_delay(w), 1.0, 1.0)
+            s in early || _test_play_with!(w, s, onset)
         end
         push!(w.events, (w.block, w.trial, label, onset, NaN, frames, 0))
         i = 0 # refreshes since the onset
-        while i + 1 < n
-            isempty(end_keys) || _test_key_row(w, end_keys, onset, Inf) == 0 || break
-            done[] && break
+        requested = false # sounds of the next presentation: its onset cannot be changed any more
+        while true
+            # one frame earlier than necessary, in case that a frame is dropped
+            if lead > 0 && !requested && lead <= n - i <= lead + 1
+                _test_sound_next!(w, next, n - i)
+                requested = true
+            end
+            i + 1 < n || break
+            !requested && is_over(onset)::Bool && break
             f(i + 1)
             _test_flip_check!(w)
             i += 1 + w.dropped[end]
             w.events[end, :dropped] += w.dropped[end]
         end
     finally
+        w.shown = GLMakie.AbstractPlot[s for (s, v) in zip(stimuli, was_visible) if !v && s.visible[]]
         # hidden at the next flip, which ends the event
         for (s, v) in zip(stimuli, was_visible)
             s.visible = v
@@ -694,33 +752,9 @@ function _test_reset!(w::TESTWINDOW)::Nothing
     empty!(w.events)
     empty!(w.keys)
     empty!(w.clicks)
+    empty!(w.sounds)
+    empty!(w.held)
+    w.typed = nothing
     w.pending = 0
-    return nothing
-end
-
-# write the log
-function _test_save(w::TESTWINDOW)::Nothing
-    f = _test_log_files(w.file_name)
-    CSV.write(f.events, w.events)
-    CSV.write(
-        f.flips,
-        DataFrame(; flip = eachindex(w.flips), time = w.flips, dropped = w.dropped),
-    )
-    CSV.write(f.keys, w.keys)
-    # only if used; no old files are left when the log is overwritten
-    for (file, df) in (f.clicks => w.clicks, f.sounds => w.sounds)
-        nrow(df) > 0 ? CSV.write(file, df) : rm(file; force = true)
-    end
-    ncol(w.trials) > 0 && CSV.write(f.trials, w.trials)
-    info = Dict{String, Any}(string(k) => v for (k, v) in w.header if
-        !(v isa Union{Ptr, Base.Process}))
-    info["refresh_rate"] = w.refresh_rate
-    info["sync"] = string(w.sync)
-    info["aborted"] = w.aborted
-    info["n_flips"] = length(w.flips)
-    info["n_dropped"] = sum(w.dropped)
-    open(f.info, "w") do io
-        return TOML.print(io, info; sorted = true)
-    end
     return nothing
 end

@@ -4,6 +4,7 @@ export test_flip!
 export test_show!
 export test_prepare!
 export test_response
+export test_responses
 export test_frames
 export test_time
 export test_timing
@@ -21,7 +22,7 @@ By default the window is full screen (the monitor is taken over by the window, a
 # Arguments
 
 - `f::Function`: test, `f(w)`
-- `file_name::String=""`: CSV file for the log of the presented stimuli; the times of all flips are written to `<name>_flips.csv`, the pressed keys to `<name>_keys.csv`, the clicks of the mouse to `<name>_clicks.csv` and the played sounds to `<name>_sounds.csv` (if there are any) and the settings (monitor, refresh rate, date, whether the test was aborted) to `<name>_info.toml`; empty: the log is not saved
+- `file_name::String=""`: CSV file for the log of the presented stimuli; the times of all flips are written to `<name>_flips.csv`, the pressed keys to `<name>_keys.csv`, the clicks of the mouse to `<name>_clicks.csv` and the played sounds to `<name>_sounds.csv` (if there are any) and the settings (monitor, refresh rate, date, whether the test was aborted) to `<name>_info.toml`; empty: the log is not saved. The files are written during the test, see below
 - `overwrite::Bool=false`: overwrite existing log files
 - `fullscreen::Bool=true`: full screen; `false`: a window of the size `size`, for developing a test
 - `size::Tuple{Int64, Int64}=(1200, 800)`: size of the window in pixels (if not full screen)
@@ -32,17 +33,20 @@ By default the window is full screen (the monitor is taken over by the window, a
 - `cursor::Bool=false`: show the mouse cursor; clicks are logged also when it is hidden
 - `sound_device::String=""`: name of the sound output, see `test_sound!()`; empty: the default output of the system
 - `sound_latency::Real=$_TEST_SOUND_LATENCY`: latency of the sound in seconds, see `test_sound!()`
+- `sound_output_delay::Real=0`: measured delay of the sound output (sound card, headphones) in seconds: how much later than the picture a sound with `delay = 0` is heard; the sounds are requested earlier by this time and the onsets in the log are corrected, see `test_sound!()`
+- `sound_calibration::Union{Nothing, Tuple{Real, Real}}=nothing`: `(level, spl)`: level of a tone and its sound pressure level in dB SPL measured with a sound level meter, for sounds with `level_spl`, see `test_sound!()`
 - `visible::Bool=true`: `false`: hidden window with a simulated refresh, for testing scripts without a display; not full screen
 
 # Returns
 
-- `w::NeuroAnalyzer.TESTWINDOW`: window and the log: `w.events` (block and trial (`w.block` and `w.trial` at the onset, set by the test), label, onset and duration in s, number of frames, dropped frames), `w.keys` (all pressed keys and mouse buttons and their times), `w.clicks` (clicks of the mouse: button, position in pixels from the center, time, clicked control), `w.sounds` (played sounds: block, trial, label, onset and duration in s, volume of the left and right channel), `w.flips` (times of all flips in s), `w.dropped` (refreshes missed before each flip), `w.refresh_rate` (Hz), `w.aborted`; times are in seconds from the opening of the window
+- `w::NeuroAnalyzer.TESTWINDOW`: window and the log: `w.events` (block and trial (`w.block` and `w.trial` at the onset, set by the test), label, onset and duration in s, number of frames, dropped frames), `w.keys` (all pressed keys and mouse buttons, their times and durations: how long they were held down, `NaN`: not released), `w.clicks` (clicks of the mouse: button, position in pixels from the center, time, clicked control), `w.sounds` (played sounds: block, trial, label, onset and duration in s, volume of the left and right channel), `w.flips` (times of all flips in s), `w.dropped` (refreshes missed before each flip), `w.refresh_rate` (Hz), `w.aborted`; times are in seconds from the opening of the window
 
 # Notes
 
 - `w.sync` is the source of the flip times. `:oml`: reported by the display system (Linux with X11 or XWayland and a graphics driver with `GLX_OML_sync_control`); `:swap`: the time when the driver returned from the flip; `:timer`: the display is not synchronized, frames are timed by the clock (do not use for an experiment).
 - The times are those of the flip, not of the light: the delay of the monitor (scan-out from the top to the bottom of the screen, processing, response of the pixels) is constant for a given monitor and must be measured with a photodiode.
 - While the window is minimized, the test is paused; the pause is logged as dropped frames. With X11, a window covered by another one is not detected.
+- The log is saved during the test: when `w.block` or `w.trial` changes and at least every second, the finished rows are added to the files, so that a crash of Julia or a power failure loses only the current trial (up to about 1 s of the data). The files are written in the background: the presentation does not wait for the disk. When the window is closed, they are replaced by complete ones. `interrupted = true` in `<name>_info.toml`: the program ended without closing the window; the stimulus that was on the screen and the sounds that were still played (and those after them) are then missing.
 - Anti-aliasing of the edges is off, so that images and gratings are shown without modification.
 - The power saving of the monitor (dimming, switching off) is blocked while the window is open, on Linux with KDE Plasma or GNOME; the settings of the system are not changed. If this is not possible, there is a warning in full screen (Linux with X11); on Windows and macOS turn it off before the test. A monitor that is already asleep is an error (Linux; with X11 the program `xset` is required). Turn off also the automatic lock of the screen.
 - Gamma correction applies to everything in the window, including the background. Photographs are already encoded for a monitor without the correction: with it they look too bright and pale.
@@ -80,6 +84,8 @@ function test_window(;
     cursor::Bool = false,
     sound_device::String = "",
     sound_latency::Real = _TEST_SOUND_LATENCY,
+    sound_output_delay::Real = 0,
+    sound_calibration::Union{Nothing, Tuple{Real, Real}} = nothing,
     visible::Bool = true,
 )::NeuroAnalyzer.TESTWINDOW
     G = GLMakie.GLFW
@@ -100,6 +106,11 @@ function test_window(;
     all(size .> 0) || throw(ArgumentError("size must be > 0."))
     monitor >= 0 || throw(ArgumentError("monitor must be ≥ 0."))
     0 < sound_latency <= 1 || throw(ArgumentError("sound_latency must be > 0 and ≤ 1."))
+    abs(sound_output_delay) <= 1 ||
+        throw(ArgumentError("sound_output_delay must be in [-1, 1] s."))
+    isnothing(sound_calibration) ||
+        all(isfinite, sound_calibration) && sound_calibration[1] <= 0 ||
+        throw(ArgumentError("sound_calibration must be (level ≤ 0, dB SPL)."))
     isnothing(gamma) || (gamma = _test_check_gamma(gamma))
 
     # monitor and its current video mode
@@ -128,6 +139,9 @@ function test_window(;
     header[:dither] = dither
     header[:sound_device] = sound_device
     header[:sound_latency] = Float64(sound_latency)
+    header[:sound_output_delay] = Float64(sound_output_delay)
+    isnothing(sound_calibration) ||
+        (header[:sound_calibration] = collect(Float64, sound_calibration))
 
     # 1 unit of the scene = 1 pixel of the screen
     scene = GLMakie.Scene(;
@@ -166,7 +180,7 @@ function test_window(;
         Float64[],
         Int64[],
         _test_events(),
-        DataFrame(; key = String[], time = Float64[]),
+        _test_keys(),
         _test_clicks(),
         _test_sounds(),
         DataFrame(),
@@ -177,6 +191,10 @@ function test_window(;
         "", # set after the warm-up: nothing to save before
         header,
         nothing,
+        nothing,
+        GLMakie.AbstractPlot[],
+        nothing,
+        Tuple{String, Int64, Int64}[],
         nothing,
     )
 
@@ -189,17 +207,16 @@ function test_window(;
 
         # ESC or closing the window: the next flip stops the test
         GLMakie.on(GLMakie.events(scene).keyboardbutton; priority = typemax(Int)) do e
-            if e.action == GLMakie.Keyboard.press
-                if e.key == GLMakie.Keyboard.escape
-                    w.aborted = true
-                else
-                    _test_key!(w, _test_key_name(e.key))
-                end
-            end
+            _test_keyboard!(w, e)
             return GLMakie.Consume(false)
         end
         GLMakie.on(GLMakie.events(scene).mousebutton; priority = typemax(Int)) do e
-            e.action == GLMakie.Mouse.press && _test_click!(w, e.button)
+            _test_button!(w, e)
+            return GLMakie.Consume(false)
+        end
+        # characters: of the layout of the keyboard set in the system
+        GLMakie.on(GLMakie.events(scene).unicode_input; priority = typemax(Int)) do c
+            _test_type!(w, c)
             return GLMakie.Consume(false)
         end
         GLMakie.on(GLMakie.events(scene).window_open) do is_open
@@ -252,30 +269,53 @@ function test_window(;
             )
         end
         # compile the functions used during the presentation, also those of the keyboard and mouse
-        for action in (GLMakie.Mouse.press, GLMakie.Mouse.release)
-            GLMakie.events(scene).mousebutton[] =
-                GLMakie.Makie.MouseButtonEvent(GLMakie.Mouse.left, action)
+        # and those of GLMakie called by GLFW: otherwise the first pressed key is logged 30 ms late
+        w.typed = Tuple{Char, Float64}[]
+        for (set!, args) in (
+            (G.SetMouseButtonCallback, (G.MOUSE_BUTTON_LEFT, G.PRESS, Int32(0))),
+            (G.SetMouseButtonCallback, (G.MOUSE_BUTTON_LEFT, G.RELEASE, Int32(0))),
+            (G.SetCharCallback, (' ',)),
+            (G.SetKeyCallback, (G.KEY_SPACE, Int32(0), G.PRESS, Int32(0))),
+            (G.SetKeyCallback, (G.KEY_SPACE, Int32(0), G.RELEASE, Int32(0))),
+        )
+            callback = set!(win, nothing) # returns the current one
+            callback(win, args...)
+            set!(win, callback)
         end
-        GLMakie.events(scene).keyboardbutton[] =
-            GLMakie.Makie.KeyEvent(GLMakie.Keyboard.space, GLMakie.Keyboard.press)
-        GLMakie.events(scene).keyboardbutton[] =
-            GLMakie.Makie.KeyEvent(GLMakie.Keyboard.space, GLMakie.Keyboard.release)
+        w.typed = nothing
         for _ = 1:2
             w.aborted || test_show!(w; frames = 3, end_keys = ["space"])
+        end
+        if file_name != "" && !w.aborted
+            # also those that save the log, with a row in each table
+            w.file_name = file_name
+            _test_log_open!(w)
+            push!(w.sounds, ("", 0, "", 0.0, 0.0, 1.0, 1.0))
+            w.trial = 1
+            _test_log!(w)
+            _test_flip!(w)
+            isnothing(w.log) || foreach(wait, w.log.tasks)
+            _test_log!(w)
+            w.trial = 0
         end
         _test_reset!(w)
         w.t0 = time_ns()
         header[:date] = string(Dates.now())
+        w.file_name = file_name
+        if file_name != ""
+            _test_log_open!(w) # empty files
+            _test_log_info(w; interrupted = true)
+        end
         GC.gc()
     catch
         # do not leave a full-screen window behind
         w.screen = nothing
+        _test_log_close!(w)
         _test_unblock_power!(w)
         GLMakie.destroy!(screen)
         rethrow()
     end
 
-    w.file_name = file_name
     _info(
         "Test window: $(join(Base.size(scene), " × ")) px, refresh rate: $(round(w.refresh_rate; digits = 2)) Hz, flip times: $(w.sync)",
     )
@@ -372,7 +412,8 @@ The stimuli appear at the next vertical refresh. The function returns during the
 - `duration::Real`: duration in seconds, rounded to a whole number of frames (see `test_frames()`)
 - `frames::Int64`: duration in frames, instead of `duration`
 - `label::String`: name of the event in the log; default: `"stimulus"`, without stimuli `"blank"`
-- `sound::Union{NeuroAnalyzer.TESTSOUND, Vector{NeuroAnalyzer.TESTSOUND}}`: sounds created with `test_sound!()`; they start 2 × latency of the sound after the onset of the stimuli (the same time in each trial, see `test_sound!()`) and are played to their end, also when the presentation ends earlier
+- `sound::Union{NeuroAnalyzer.TESTSOUND, Vector{NeuroAnalyzer.TESTSOUND}}`: sounds created with `test_sound!()`; they start 2 × latency of the sound after the onset of the stimuli (the same time in each trial, see `test_sound!()`), or at the time given by their `delay`, and are played to their end, also when the presentation ends earlier
+- `next_sound`: sounds that will be given to the next `test_show!()`; required only for sounds with a `delay` shorter than 2 × latency (e.g. `delay = 0`), which must be requested before the onset of their stimuli; without it (or if this presentation is too short or ended by a key) the last picture before them stays on the screen longer by the time that the sounds need (3 frames at 60 Hz)
 - `end_keys::Vector{String}=String[]`: end the presentation when one of these keys is pressed (names of the keys: see `test_response()`); with `duration = Inf` the stimuli are shown until the key is pressed (`frames` is 0 in the log)
 
 # Returns
@@ -396,6 +437,7 @@ function test_show!(
     frames::Union{Nothing, Int64} = nothing,
     label::String = isempty(stimuli) ? "blank" : "stimulus",
     sound::Union{TESTSOUND, Vector{TESTSOUND}} = TESTSOUND[],
+    next_sound::Union{TESTSOUND, Vector{TESTSOUND}} = TESTSOUND[],
     end_keys::Vector{String} = String[],
 )::Float64
     _test_check_open(w)
@@ -411,9 +453,11 @@ function test_show!(
     n >= 1 || throw(ArgumentError("frames must be ≥ 1."))
 
     sounds = sound isa TESTSOUND ? [sound] : sound
-    foreach(s -> _test_check_sound(w, s), sounds)
+    next = next_sound isa TESTSOUND ? [next_sound] : next_sound
+    foreach(s -> _test_check_sound(w, s), [sounds; next])
+    is_over(onset) = !isempty(end_keys) && _test_key_row(w, end_keys, onset, Inf) > 0
     return _test_show!(
-        f, w, collect(GLMakie.AbstractPlot, stimuli), n, label, end_keys, sounds,
+        f, w, collect(GLMakie.AbstractPlot, stimuli), n, label, is_over, sounds, next,
     )
 end
 
@@ -480,6 +524,9 @@ function test_prepare!(f::Function, w::NeuroAnalyzer.TESTWINDOW)::Nothing
         end
         _test_flip!(w)
         f(w)
+        # saving of the trials: their columns are different in each experiment
+        isnothing(w.log) || ncol(w.trials) == 0 ||
+            _test_csv(_test_log_table(w, :trials, 1:min(1, nrow(w.trials))), false)
     finally
         # remove the rehearsal from the log
         w.sync = sync
@@ -487,14 +534,21 @@ function test_prepare!(f::Function, w::NeuroAnalyzer.TESTWINDOW)::Nothing
         resize!(w.dropped, n_flips)
         deleteat!(w.events, (n_events + 1):nrow(w.events))
         n_keys < nrow(w.keys) && deleteat!(w.keys, (n_keys + 1):nrow(w.keys))
+        filter!(h -> h[2] <= n_keys, w.held)
+        w.typed = nothing
         n_clicks < nrow(w.clicks) &&
             deleteat!(w.clicks, (n_clicks + 1):nrow(w.clicks))
         w.block, w.trial = block, trial
         w.pending = 0
+        empty!(w.shown)
+        isnothing(w.audio) || _test_sound_forget!(w.audio)
         for (p, v) in zip(plots, was_visible)
             p.visible = v
         end
     end
+    # tasks of other packages (timers) that waited during the rehearsal: now rather than in the first
+    # trial
+    sleep(0.001)
     # collect the garbage now rather than during the presentation
     GC.gc()
     _test_sound_settle!(w)
@@ -519,7 +573,9 @@ The keyboard is read continuously while the test waits for the next frame, so th
 
 # Returns
 
-- `r::Union{Nothing, @NamedTuple{key::String, rt::Float64}}`: key and response time from `from` in seconds; `nothing` if no key was pressed
+- `r::Union{Nothing, @NamedTuple{key::String, rt::Float64, duration::Float64}}`: key, response time from `from` in seconds, and how long the key was held down, in seconds (`NaN`: it has not been released yet); `nothing` if no key was pressed
+
+All keys pressed in this period: `test_responses()`.
 
 # Example
 
@@ -533,10 +589,49 @@ function test_response(
     keys::Vector{String} = ["any"],
     from::Real = 0,
     to::Real = Inf,
-)::Union{Nothing, @NamedTuple{key::String, rt::Float64}}
+)::Union{Nothing, @NamedTuple{key::String, rt::Float64, duration::Float64}}
     _test_check_keys(keys)
     i = _test_key_row(w, keys, Float64(from), Float64(to))
-    return i == 0 ? nothing : (key = w.keys.key[i], rt = w.keys.time[i] - from)
+    i == 0 && return nothing
+    return (key = w.keys.key[i], rt = w.keys.time[i] - from, duration = w.keys.duration[i])
+end
+
+"""
+    test_responses(w; <keyword arguments>)
+
+All keys pressed in a period of time, e.g. in tapping tasks or when the participant reproduces a sequence.
+
+# Arguments
+
+- `w::NeuroAnalyzer.TESTWINDOW`
+- `keys::Vector{String}=["any"]`: accepted keys, see `test_response()`
+- `from::Real=0`: start of the period (e.g. the onset returned by `test_show!()`), seconds from the opening of the window
+- `to::Real=Inf`: end of the period
+
+# Returns
+
+- `df::DataFrame`: a row for each pressed key: `key`, `rt` (time from `from`) and `duration` (how long it was held down; `NaN`: it has not been released yet), in seconds
+
+# Example
+
+```julia
+t = test_show!(w, go; duration = 10)
+taps = test_responses(w; keys = ["space"], from = t)
+```
+"""
+function test_responses(
+    w::NeuroAnalyzer.TESTWINDOW;
+    keys::Vector{String} = ["any"],
+    from::Real = 0,
+    to::Real = Inf,
+)::DataFrame
+    _test_check_keys(keys)
+    rows = findall(
+        r -> from <= r.time < to && _test_is_key(keys, r.key), eachrow(w.keys),
+    )
+    df = w.keys[rows, :]
+    df.time .-= from
+    return DataFrames.rename!(df, :time => :rt)
 end
 
 """

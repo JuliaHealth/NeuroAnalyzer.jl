@@ -9,14 +9,19 @@ const _TEST_OUTCOMES = ("correct", "incorrect", "missed")
 const _TEST_STIMULI =
     (
         "text", "image", "rectangle", "circle", "polygon", "line", "fixation",
-        "grating", "gabor", "checkerboard", "noise", "sound",
+        "grating", "gabor", "checkerboard", "noise", "sound", "choice", "scale", "input",
     )
+# stimuli that collect a response: a list of options, a rating scale and a text field
+const _TEST_ANSWERS = ("choice", "scale", "input")
 # stimuli calculated pixel by pixel
 const _TEST_PATTERNS = ("grating", "gabor", "checkerboard", "noise")
 # styles of the fixation
 const _TEST_FIXATIONS = ("cross", "dot", "bullseye")
 # columns of the table of trials added to those of the conditions
-const _TEST_COLUMNS = ("block", "trial", "step", "onset", "response", "rt", "correct")
+const _TEST_COLUMNS = (
+    "block", "trial", "step", "response_number", "onset", "response", "rt",
+    "response_duration", "correct",
+)
 # fields of the experiment file
 const _TEST_FIELDS = (
     top        = ("format", "experiment", "window", "stimuli", "trials", "blocks"),
@@ -34,15 +39,20 @@ const _TEST_FIELDS = (
     checkerboard = ("type", "size", "check", "contrast", "colors", "mask", "sd", "reversal", "position"),
     noise      = ("type", "size", "element", "style", "seed", "contrast", "colors", "mask", "sd", "position"),
     sound      = (
-    "type", "file", "style", "frequency", "duration", "ramp", "level", "ear", "modulation",
-    "depth", "rate", "seed"
+    "type", "file", "style", "frequency", "duration", "ramp", "level", "level_spl", "ear",
+    "modulation", "depth", "rate", "seed", "volume", "position", "delay"
     ),
+    choice     = ("type", "options", "size", "columns", "gap", "font_size", "confirm", "position"),
+    scale      = (
+    "type", "range", "step", "labels", "size", "font_size", "color", "confirm", "position"
+    ),
+    input      = ("type", "size", "font_size", "max_length", "characters", "confirm", "position"),
     step       = (
-    "name", "show", "duration", "frames", "keys", "correct", "end_on_response",
-    "response_until", "feedback"
+    "name", "show", "duration", "frames", "keys", "click", "responses", "correct",
+    "end_on_response", "response_until", "feedback"
     ),
     block      = ("name", "trials", "conditions", "repeat", "order", "max_repeat"),
-    screen     = ("name", "show", "duration", "frames", "keys", "end_on_response"),
+    screen     = ("name", "show", "duration", "frames", "keys", "click", "end_on_response"),
 )
 
 # stimulus on the screen: resolved fields and the plot, created when the window is open
@@ -52,9 +62,11 @@ mutable struct _TestStimulus
     reversed::Union{Nothing, GLMakie.AbstractPlot}  # pattern reversal: the second picture
     period::Int64                                   # frames of a cycle of flicker or reversal; 0: static
     sound::Union{Nothing, TESTSOUND}
+    outline::Vector{GLMakie.Point2f}                # area that can be clicked, pixels from the center
+    controls::Vector{TESTCONTROL}                   # "choice", "scale", "input": the control, button
 end
 _TestStimulus(fields::Dict{String, Any}, plot) =
-    _TestStimulus(fields, plot, nothing, 0, nothing)
+    _TestStimulus(fields, plot, nothing, 0, nothing, GLMakie.Point2f[], TESTCONTROL[])
 
 # step of a trial, with the values of the condition
 struct _TestStep
@@ -62,8 +74,11 @@ struct _TestStep
     stimuli::Vector{_TestStimulus}
     duration::Float64                   # seconds, Inf: until the response; NaN: `frames` is used
     frames::Int64
-    keys::Vector{String}                # empty: no response is collected
-    correct::Union{Missing, String}     # correct key; "": no response is correct
+    n_responses::Int64                  # largest number of responses; 0: no response is collected
+    keys::Vector{String}
+    click::Vector{Pair{String, _TestStimulus}}  # stimuli that can be clicked
+    answer::Union{Nothing, _TestStimulus}       # list of options, scale or text field
+    correct::Union{Missing, Vector{String}}     # correct responses; "": no response is correct
     end_on_response::Bool
     until::Int64                        # last step in which the response is accepted
     feedback::Dict{String, Vector{_TestStimulus}}
@@ -329,6 +344,57 @@ function _test_pattern_colors(
     return bg, bg
 end
 
+# fields of a list of options, scale or text field: `s`: common fields, `d`: from the file
+function _test_answer_fields!(
+    s::Dict{String, Any},
+    d::Dict{String, Any},
+    where::String,
+)::Dict{String, Any}
+    type = s["type"]
+    s["size"] = _test_size(d, where)
+    isnothing(s["size"]) || length(s["size"]) == 2 ||
+        _test_error(where, "size must be [width, height].")
+    s["font_size"] = _test_positive(d, "font_size", where)
+    # columns of the conditions may hold numbers
+    texts = function (key)
+        v = get(d, key, Any[])
+        v isa AbstractVector && all(x -> x isa Union{AbstractString, Real}, v) ||
+            _test_error(where, "\"$key\" must be an array of strings.")
+        return String[string(x) for x in v]
+    end
+    whole = function (key, default)
+        v = get(d, key, default)
+        _test_isnum(v) && isinteger(v) && v >= 1 ||
+            _test_error(where, "$key must be a whole number ≥ 1.")
+        return Int64(v)
+    end
+    if type == "choice"
+        s["options"] = texts("options")
+        length(s["options"]) >= 2 && allunique(s["options"]) && !("" in s["options"]) ||
+            _test_error(where, "options must be an array of at least 2 different texts.")
+        s["columns"] = whole("columns", length(s["options"]))
+        s["columns"] <= length(s["options"]) ||
+            _test_error(where, "columns must be ≤ the number of the options.")
+        s["gap"] = haskey(d, "gap") ? _test_nonnegative(d, "gap", where, 0.0) : nothing
+    elseif type == "scale"
+        r = get(d, "range", Any[0, 100])
+        r isa AbstractVector && length(r) == 2 && all(_test_isnum, r) && r[1] < r[2] ||
+            _test_error(where, "range must be [lowest, highest].")
+        s["range"] = Float64.(r)
+        s["step"] = _test_nonnegative(d, "step", where, 0.0)
+        s["step"] <= r[2] - r[1] || _test_error(where, "step must be ≤ the range.")
+        s["labels"] = texts("labels")
+        length(s["labels"]) == 1 && _test_error(where, "at least 2 labels are required.")
+        s["color"] = _test_color(get(d, "color", "white"), where)
+    else
+        s["max_length"] = whole("max_length", 100)
+        s["characters"] = _test_string(d, "characters", where, "")
+    end
+    # text of the button below; "": the first click on an option or on the scale is the response
+    s["confirm"] = _test_string(d, "confirm", where, type == "scale" ? "OK" : "")
+    return s
+end
+
 # fields of a stimulus with the values of the condition, validated; `dir`: folder of the files
 function _test_stimulus(
     def::Dict{String, Any},
@@ -350,12 +416,16 @@ function _test_stimulus(
         _test_check_fields(d, _TEST_FIELDS.sound, where)
         return _test_sound_fields(d, dir, where)
     end
-    _test_check_fields(d, (_TEST_FIELDS[Symbol(type)]..., "flicker"), where)
+    is_answer = type in _TEST_ANSWERS
+    _test_check_fields(
+        d, (_TEST_FIELDS[Symbol(type)]..., (is_answer ? () : ("flicker",))...), where,
+    )
 
     pos = get(d, "position", Any[0, 0])
     pos isa AbstractVector && length(pos) == 2 && all(_test_isnum, pos) ||
         _test_error(where, "position must be [x, y].")
     s = Dict{String, Any}("type" => type, "position" => Float64.(pos))
+    is_answer && return _test_answer_fields!(s, d, where)
     s["flicker"] = _test_positive(d, "flicker", where)
     type in _TEST_PATTERNS && return _test_pattern_fields!(s, d, where)
     if type == "text"
@@ -435,13 +505,95 @@ function _test_show(
             dirname(e.file_name),
             "$where, stimulus $name",
         )
-        # name in the log of the sounds
-        f["type"] == "sound" && (f["label"] = name)
+        # name in the log of the sounds and clicks
+        f["type"] in ("sound", _TEST_ANSWERS...) && (f["label"] = name)
         f["type"] in _TEST_PATTERNS &&
             _test_pattern_colors(f, e.window["background"], "$where, stimulus $name")
         push!(out, get!(() -> _TestStimulus(f, nothing), cache, f))
     end
     return out
+end
+
+# stimuli of a step that can be clicked, with their names; `show`: names of `stimuli`
+function _test_step_click(
+    d::Dict{String, Any},
+    show::Vector{String},
+    stimuli::Vector{_TestStimulus},
+    keys::Vector{String},
+    where::String,
+)::Vector{Pair{String, _TestStimulus}}
+    out = Pair{String, _TestStimulus}[]
+    for name in unique(_test_strings(get(d, "click", Any[]), "click", where))
+        i = findfirst(==(name), show)
+        isnothing(i) && _test_error(where, "click: \"$name\" is not in \"show\".")
+        type = stimuli[i].fields["type"]
+        type in ("sound", "line", _TEST_ANSWERS...) &&
+            _test_error(where, "click: \"$name\" ($type) cannot be clicked.")
+        name in keys && _test_error(where, "\"$name\" is both in \"click\" and in \"keys\".")
+        push!(out, name => stimuli[i])
+    end
+    haskey(d, "click") && isempty(out) && _test_error(where, "\"click\" is empty.")
+    return out
+end
+
+# stimulus of a step that collects a response; nothing: there is none
+function _test_step_answer(
+    d::Dict{String, Any},
+    stimuli::Vector{_TestStimulus},
+    where::String,
+)::Union{Nothing, _TestStimulus}
+    k = findall(s -> s.fields["type"] in _TEST_ANSWERS, stimuli)
+    isempty(k) && return nothing
+    length(k) == 1 || _test_error(
+        where, "only one stimulus can collect a response ($(join(_TEST_ANSWERS, ", "))).",
+    )
+    for x in ("keys", "click")
+        haskey(d, x) && _test_error(
+            where, "\"$x\" is not allowed with \"$(stimuli[k[1]].fields["type"])\".",
+        )
+    end
+    return stimuli[k[1]]
+end
+
+# correct responses of a step, one for each of its `n` responses
+function _test_step_correct(
+    v,
+    n::Int64,
+    keys::Vector{String},
+    click::Vector{Pair{String, _TestStimulus}},
+    answer::Union{Nothing, _TestStimulus},
+    where::String,
+)::Vector{String}
+    if !isnothing(answer)
+        type = answer.fields["type"]
+        type == "scale" && _test_error(where, "\"correct\" is not allowed with \"scale\".")
+        c = ismissing(v) ? "" : string(v)
+        type == "choice" && c != "" && !(c in answer.fields["options"]) &&
+            _test_error(where, "the correct response \"$c\" is not in \"options\".")
+        return [c]
+    end
+    # names of the stimuli as they are, names of the keys in lower case
+    name = function (x)
+        x = string(x)
+        x == "" || any(c -> c[1] == x, click) && return x
+        x = lowercase(x)
+        return x == "" || x in keys ? x : nothing
+    end
+    # an empty cell: the correct response is not to respond
+    x = ismissing(v) ? Any[""] : v isa AbstractVector ? v : Any[v]
+    # columns of the conditions: names separated by spaces
+    n > 1 && length(x) == 1 && isnothing(name(x[1])) && (x = split(string(x[1])))
+    length(x) == 1 && (x = fill(x[1], n))
+    length(x) == n || _test_error(
+        where, "\"correct\" must have one value or $n, the number of the \"responses\".",
+    )
+    return map(x) do c
+        r = name(c)
+        isnothing(r) && _test_error(
+            where, "the correct key \"$c\" is not in \"keys\"$(isempty(click) ? "" : " or \"click\"").",
+        )
+        return r
+    end
 end
 
 # steps of a trial with the values of the condition `row`; random durations are drawn here
@@ -473,24 +625,37 @@ function _test_steps(
         catch err
             _test_error(wh, err.msg)
         end
-        if isempty(keys)
-            for k in ("correct", "end_on_response", "response_until")
-                haskey(d, k) && _test_error(wh, "\"$k\" requires \"keys\".")
+        show = _test_strings(get(d, "show", Any[]), "show", wh)
+        stimuli = _test_show(show, e, row, cache, wh)
+        click = _test_step_click(d, show, stimuli, keys, wh)
+        answer = _test_step_answer(d, stimuli, wh)
+        if isempty(keys) && isempty(click)
+            for k in ("responses", "response_until")
+                haskey(d, k) && _test_error(wh, "\"$k\" requires \"keys\" or \"click\".")
+            end
+            if isnothing(answer)
+                for k in ("correct", "end_on_response")
+                    haskey(d, k) && _test_error(
+                        wh,
+                        "\"$k\" requires \"keys\", \"click\" or a stimulus that collects a response ($(join(_TEST_ANSWERS, ", "))).",
+                    )
+                end
             end
         end
-        correct = missing
-        if haskey(d, "correct")
-            # an empty cell: the correct response is not to press any key
-            correct = ismissing(d["correct"]) ? "" : lowercase(string(d["correct"]))
-            correct == "" ||
-                correct in keys ||
-                _test_error(wh, "the correct key \"$correct\" is not in \"keys\".")
+        n_responses = isempty(keys) && isempty(click) && isnothing(answer) ? 0 : 1
+        if haskey(d, "responses")
+            v = d["responses"]
+            _test_isnum(v) && isinteger(v) && v >= 1 ||
+                _test_error(wh, "responses must be a whole number ≥ 1.")
+            n_responses = Int64(v)
         end
+        correct = haskey(d, "correct") ?
+            _test_step_correct(d["correct"], n_responses, keys, click, answer, wh) : missing
         until = 0
-        if !isempty(keys)
+        if n_responses > 0
             i > open_until || _test_error(
                 wh,
-                "\"keys\" are not allowed before the end of the previous response period (step $(names[open_until])).",
+                "\"keys\", \"click\" and other responses are not allowed before the end of the previous response period (step $(names[open_until])).",
             )
             until = i
             if haskey(d, "response_until")
@@ -531,7 +696,7 @@ function _test_steps(
                 _test_error(wh, "frames must be a whole number ≥ 1.")
             frames = Int64(v)
         else
-            isempty(keys) &&
+            n_responses == 0 &&
                 _test_error(wh, "\"duration\", \"frames\" or \"keys\" must be given.")
             duration = Inf
         end
@@ -546,6 +711,8 @@ function _test_steps(
             haskey(d, "show") &&
                 _test_error(wh, "either \"show\" or \"feedback\" must be given.")
             isempty(keys) || _test_error(wh, "\"keys\" are not allowed with \"feedback\".")
+            haskey(d, "click") &&
+                _test_error(wh, "\"click\" is not allowed with \"feedback\".")
             has_correct && i > open_until || _test_error(
                 wh,
                 "\"feedback\" must follow the end of a response period with \"correct\".",
@@ -554,16 +721,21 @@ function _test_steps(
             _test_check_fields(fb, _TEST_OUTCOMES, "$wh, feedback")
             for (k, v) in fb
                 feedback[k] = _test_show(v, e, row, cache, "$wh, feedback")
+                any(s -> s.fields["type"] in _TEST_ANSWERS, feedback[k]) &&
+                    _test_error(wh, "feedback cannot collect a response.")
             end
         end
         push!(
             steps,
             _TestStep(
                 names[i],
-                _test_show(get(d, "show", Any[]), e, row, cache, wh),
+                stimuli,
                 duration,
                 frames,
+                n_responses,
                 keys,
+                click,
+                answer,
                 correct,
                 end_on_response,
                 until,
@@ -639,10 +811,12 @@ function _test_plan(
             end
             _test_check_fields(b, _TEST_FIELDS.screen, wh)
             row = Dict{String, Any}()
-            push!(
-                plan,
-                _TestTrial(i, name, 0, row, _test_steps([b], e, row, cache, rng, wh)),
+            steps = _test_steps([b], e, row, cache, rng, wh)
+            isnothing(steps[1].answer) || _test_error(
+                wh,
+                "responses to a single screen are not saved: \"$(steps[1].answer.fields["type"])\" must be used in trials.",
             )
+            push!(plan, _TestTrial(i, name, 0, row, steps))
             continue
         end
         _test_check_fields(b, _TEST_FIELDS.block, wh)
@@ -682,33 +856,131 @@ function _test_plan(
     return (plan, collect(values(cache)))
 end
 
-# table of the trials, filled in during the test: a row for each response, one row for a trial
+# table of the trials, filled in during the test: a row for each response (also for those that are not
+# given, if there may be more of them in a step), one row for a trial
 # without responses; `rows`: first row of each trial of the plan
 function _test_trials(plan::Vector{_TestTrial})::Tuple{DataFrame, Vector{Int64}}
-    idx = Tuple{Int64, String}[] # trial, step
+    idx = Tuple{Int64, String, Int64}[] # trial, step, number of the response
     rows = zeros(Int64, length(plan))
     for (i, t) in enumerate(plan)
         rows[i] = length(idx) + 1
         t.trial == 0 && continue
-        steps = [s.name for s in t.steps if !isempty(s.keys)]
-        isempty(steps) && push!(steps, "")
-        append!(idx, [(i, s) for s in steps])
+        steps = [(i, s.name, k) for s in t.steps for k = 1:s.n_responses]
+        isempty(steps) && push!(steps, (i, "", 0))
+        append!(idx, steps)
     end
     df = DataFrame(;
-        block = String[plan[i].name for (i, _) in idx],
-        trial = Int64[plan[i].trial for (i, _) in idx],
-        step  = String[s for (_, s) in idx],
+        block = String[plan[x[1]].name for x in idx],
+        trial = Int64[plan[x[1]].trial for x in idx],
+        step  = String[x[2] for x in idx],
+        response_number = Int64[x[3] for x in idx],
     )
     for col in
         sort!(unique(reduce(vcat, [collect(keys(t.row)) for t in plan]; init = String[])))
-        df[!, col] = identity.(Any[get(plan[i].row, col, missing) for (i, _) in idx])
+        df[!, col] = identity.(Any[get(plan[i].row, col, missing) for (i, _, _) in idx])
     end
     n = length(idx)
     df[!, :onset] = Vector{Union{Missing, Float64}}(missing, n)
     df[!, :response] = Vector{Union{Missing, String}}(missing, n)
     df[!, :rt] = Vector{Union{Missing, Float64}}(missing, n)
+    df[!, :response_duration] = Vector{Union{Missing, Float64}}(missing, n)
     df[!, :correct] = Vector{Union{Missing, Bool}}(missing, n)
     return (df, rows)
+end
+
+# --- resuming of a session (test_resume()) ---
+
+# checksum of the table of the trials (FNV-1a, the same in all versions of Julia): the order of the
+# trials and their conditions
+function _test_checksum(trials::DataFrame)::String
+    h = foldl(
+        (h, x) -> (h ⊻ x) * 0x00000100000001b3,
+        _test_csv(trials, true; bufsize = 2^22);
+        init = 0xcbf29ce484222325,
+    )
+    return string(h; base = 16, pad = 16)
+end
+
+# unfinished session, described by any of its files
+struct _TestSession
+    name::String                # beginning of the names of the files, without the folder
+    dir::String
+    info::Dict{String, Any}
+    experiment::String          # file of the experiment
+    trial::Vector{Int64}        # column `trial` of the finished rows
+end
+
+function _test_session(file_name::String)::_TestSession
+    base = replace(
+        abspath(file_name),
+        r"(_(info|trials|flips|keys|clicks|sounds|experiment|settings))?\.(csv|toml|json)$"i => "",
+    )
+    dir, name = splitdir(base)
+    info_file = base * "_info.toml"
+    isfile(info_file) || throw(ArgumentError("File $info_file not found."))
+    info = _test_read(info_file)
+    all(k -> haskey(info, k), ("experiment_file", "trials_checksum", "seed", "interrupted")) ||
+        throw(ArgumentError("$info_file: not a session of test_run() that can be resumed."))
+
+    # resumed twice: some of the trials would be presented again
+    for f in readdir(dir)
+        endswith(f, "_info.toml") || continue
+        d = TOML.tryparsefile(joinpath(dir, f))
+        d isa AbstractDict && get(d, "resumed_from", "") == name && throw(
+            ArgumentError("The session was already resumed: use $(joinpath(dir, f))."),
+        )
+    end
+
+    # the experiment must be the same
+    experiment = normpath(joinpath(dir, info["experiment_file"]))
+    isfile(experiment) || throw(ArgumentError("Experiment file $experiment not found."))
+    saved = base * "_experiment" * splitext(experiment)[2]
+    isfile(saved) && read(saved) == read(experiment) || throw(
+        ArgumentError(
+            "$experiment is not the same as in the interrupted session ($saved): the session cannot be resumed.",
+        ),
+    )
+
+    # finished rows of the trials
+    trial = Int64[]
+    file = base * "_trials.csv"
+    if isfile(file)
+        x = read(file)
+        # the last row may be incomplete after a power failure
+        x = x[1:something(findlast(==(UInt8('\n')), x), 0)]
+        isempty(x) ||
+            (trial = Int64.(CSV.read(IOBuffer(x), DataFrame; select = ["trial"]).trial))
+    end
+    # stopped with ESC: the last trial in the file may be unfinished
+    info["interrupted"] || (trial = trial[1:min(end, info["n_finished"])])
+    return _TestSession(name, dir, info, experiment, trial)
+end
+
+# trials left when the first `n` rows of the table are finished, as indices of the plan, and the
+# number of rows of the trials that will not be repeated; `rows`: see _test_trials()
+function _test_left(
+    plan::Vector{_TestTrial},
+    rows::Vector{Int64},
+    n_rows::Int64,
+    n::Int64,
+)::Tuple{Vector{Int64}, Int64}
+    last_row(i) = (i < length(plan) ? rows[i + 1] : n_rows + 1) - 1
+    done = findlast(i -> plan[i].trial > 0 && last_row(i) <= n, eachindex(plan))
+    isnothing(done) && return (collect(eachindex(plan)), 0)
+    last_row(done) == n_rows &&
+        throw(ArgumentError("All trials of the session were finished."))
+    left = collect((done + 1):length(plan))
+    # in the middle of a block: the screens before it (e.g. instructions) are shown again, so that
+    # the trials do not start without a warning
+    t = plan[left[1]].trial
+    if t > 1
+        i = left[1] - t
+        while i >= 1 && plan[i].trial == 0
+            pushfirst!(left, i)
+            i -= 1
+        end
+    end
+    return (left, last_row(done))
 end
 
 # --- settings of the computer ---
@@ -722,14 +994,27 @@ function _test_settings(
     gamma::Union{Nothing, Vector{Float64}},
     sound_device::String,
     sound_latency::Float64,
+    sound_output_delay::Float64,
+    sound_calibration::Union{Nothing, Tuple{Float64, Float64}},
 }
     d = file_name == "" ? Dict{String, Any}() : _test_read(file_name)
     wh = basename(file_name)
     _test_check_fields(d, ("monitor", "sound"), wh)
     s = _test_table(d, "sound", wh)
-    _test_check_fields(s, ("device", "latency"), "$wh, sound")
+    _test_check_fields(s, ("device", "latency", "output_delay", "calibration"), "$wh, sound")
     device = _test_string(s, "device", "$wh, sound", "")
     latency = _test_positive(s, "latency", "$wh, sound")
+    output_delay = get(s, "output_delay", 0)
+    _test_isnum(output_delay) && abs(output_delay) <= 1 ||
+        _test_error("$wh, sound", "output_delay must be a number, -1 to 1, in seconds.")
+    cal = get(s, "calibration", nothing)
+    if !isnothing(cal)
+        cal isa AbstractVector && length(cal) == 2 && all(_test_isnum, cal) && cal[1] <= 0 ||
+            _test_error(
+                "$wh, sound", "calibration must be [level, spl]: level ≤ 0 of a tone, its dB SPL.",
+            )
+        cal = (Float64(cal[1]), Float64(cal[2]))
+    end
     m = _test_table(d, "monitor", wh)
     wh *= ", monitor"
     _test_check_fields(m, ("number", "size_cm", "distance_cm", "gamma"), wh)
@@ -759,6 +1044,8 @@ function _test_settings(
         gamma       = gamma,
         sound_device  = device,
         sound_latency = isnothing(latency) ? _TEST_SOUND_LATENCY : latency,
+        sound_output_delay = Float64(output_delay),
+        sound_calibration  = cal,
     )
 end
 
@@ -828,6 +1115,56 @@ function _test_fixation(
     return parts
 end
 
+# points of a rectangle, circle, polygon or line, in pixels
+function _test_points(f::Dict{String, Any}, units::NamedTuple)::Vector{GLMakie.Point2f}
+    type = f["type"]
+    x, y = units.position.(f["position"])
+    # around (0, 0), then rotated and moved to its position
+    pts = if type == "rectangle"
+        a, b = units.length.(length(f["size"]) == 1 ? f["size"][[1, 1]] : f["size"]) ./ 2
+        [(-a, -b), (a, -b), (a, b), (-a, b)]
+    elseif type == "circle"
+        a, b = units.length.(length(f["size"]) == 1 ? f["size"][[1, 1]] : f["size"]) ./ 2
+        Tuple.(_test_ellipse(0, 0, a, b))
+    else
+        [Tuple(units.length.(p)) for p in f["points"]]
+    end
+    c, s = cosd(f["angle"]), sind(f["angle"])
+    return [GLMakie.Point2f(x + c * a - s * b, y + s * a + c * b) for (a, b) in pts]
+end
+
+# area of a stimulus that can be clicked: the shape, the ellipse of a circular mask, otherwise the
+# rectangle around the stimulus
+function _test_outline(
+    w::TESTWINDOW,
+    s::_TestStimulus,
+    units::NamedTuple,
+)::Vector{GLMakie.Point2f}
+    f = s.fields
+    f["type"] in ("rectangle", "circle", "polygon", "line") && return _test_points(f, units)
+    # coordinates of the window => from its center
+    b = GLMakie.Makie.boundingbox(s.plot, :pixel)
+    x, y = b.origin[1:2] .- size(w.scene) ./ 2 .+ b.widths[1:2] ./ 2
+    rx, ry = b.widths[1:2] ./ 2
+    f["type"] == "fixation" || get(f, "mask", "") == "circle" ?
+        (return _test_ellipse(x, y, rx, ry)) :
+        return GLMakie.Point2f[
+            (x - rx, y - ry), (x + rx, y - ry), (x + rx, y + ry), (x - rx, y + ry),
+        ]
+end
+
+# is the point inside the polygon?
+function _test_inside(pts::Vector{GLMakie.Point2f}, x::Float64, y::Float64)::Bool
+    is_in = false
+    j = length(pts)
+    for i in eachindex(pts)
+        (x1, y1), (x2, y2) = pts[i], pts[j]
+        (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 && (is_in = !is_in)
+        j = i
+    end
+    return is_in
+end
+
 # create the plot of a shape (hidden)
 function _test_shape(
     scene::GLMakie.Scene,
@@ -835,7 +1172,6 @@ function _test_shape(
     units::NamedTuple,
 )::GLMakie.AbstractPlot
     type = f["type"]
-    x, y = units.position.(f["position"])
     # default width of the lines: 2 pixels
     lw = isnothing(f["line_width"]) ? 2.0 : units.length(f["line_width"])
     if type == "fixation"
@@ -845,6 +1181,7 @@ function _test_shape(
             lw = f["style"] == "bullseye" ? d / 3 : d / 6
         end
         lw < d || throw(ArgumentError("Fixation: line_width must be < size."))
+        x, y = units.position.(f["position"])
         parts = _test_fixation(f["style"], x, y, d, lw)
         # the edges of the cross are sharp, the others smoothed by a thin line
         return GLMakie.poly!(
@@ -857,18 +1194,7 @@ function _test_shape(
         )
     end
 
-    # outline around (0, 0), then rotated and moved to its position
-    pts = if type == "rectangle"
-        a, b = units.length.(length(f["size"]) == 1 ? f["size"][[1, 1]] : f["size"]) ./ 2
-        [(-a, -b), (a, -b), (a, b), (-a, b)]
-    elseif type == "circle"
-        a, b = units.length.(length(f["size"]) == 1 ? f["size"][[1, 1]] : f["size"]) ./ 2
-        Tuple.(_test_ellipse(0, 0, a, b))
-    else
-        [Tuple(units.length.(p)) for p in f["points"]]
-    end
-    c, s = cosd(f["angle"]), sind(f["angle"])
-    pts = [GLMakie.Point2f(x + c * a - s * b, y + s * a + c * b) for (a, b) in pts]
+    pts = _test_points(f, units)
     type == "line" && return GLMakie.lines!(
         scene,
         pts;
@@ -983,6 +1309,54 @@ function _test_animate!(stimuli::Vector{_TestStimulus}, i::Int64)::Nothing
     return nothing
 end
 
+# control of a list of options, scale or text field, and its button, if there is one
+function _test_answer_controls(
+    w::TESTWINDOW,
+    f::Dict{String, Any},
+    units::NamedTuple,
+)::Vector{TESTCONTROL}
+    type = f["type"]
+    position = Tuple(units.position.(f["position"]))
+    # default sizes: parts of the height of the window
+    h = size(w.scene)[2]
+    font_size = isnothing(f["font_size"]) ? h / 36 : units.length(f["font_size"])
+    dims =
+        !isnothing(f["size"]) ? Tuple(units.length.(f["size"])) :
+        type == "choice" ? (h / 5, h / 15) : type == "scale" ? (0.8 * h, h / 20) : (0.8 * h, h / 15)
+    label = f["label"]
+    if type == "choice"
+        gap = isnothing(f["gap"]) ? h / 200 : units.length(f["gap"])
+        c = test_choice!(
+            w, f["options"];
+            label, selected = 0, position, size = dims, columns = f["columns"], gap, font_size,
+        )
+    elseif type == "scale"
+        c = test_scale!(
+            w;
+            label, range = Tuple(f["range"]), step = f["step"], labels = f["labels"], position,
+            size = dims, font_size, color = f["color"],
+        )
+    else
+        c = test_input!(
+            w;
+            label, characters = f["characters"], max_length = f["max_length"], position,
+            size = dims, font_size,
+        )
+    end
+    f["confirm"] == "" && return [c]
+    # below the control and the labels of the scale
+    y = minimum(b -> b.origin[2], c.boxes) - 2 * font_size
+    if type == "scale" && !isempty(f["labels"])
+        n = maximum(l -> count('\n', l), f["labels"]) + 1
+        y -= 1.5 * n * font_size
+    end
+    b = test_button!(
+        w, f["confirm"];
+        position = (position[1], y - font_size), size = (h / 6, 2 * font_size), font_size,
+    )
+    return [c, b]
+end
+
 # create the plots of a stimulus (hidden) or the samples of a sound; `images`: content of the files
 function _test_plot!(
     w::TESTWINDOW,
@@ -994,6 +1368,9 @@ function _test_plot!(
     if f["type"] == "sound"
         wav = haskey(f, "file") ? get(images, f["file"], nothing) : nothing
         s.sound = _test_sound(w, f, wav)
+        return nothing
+    elseif f["type"] in _TEST_ANSWERS
+        s.controls = _test_answer_controls(w, f, units)
         return nothing
     end
     x, y = units.position.(f["position"])
@@ -1050,6 +1427,7 @@ function _test_plot!(
     end
     isnothing(f["flicker"]) ||
         (s.period = _test_cycle(w.refresh_rate, f["flicker"], "flicker", 2))
+    s.outline = _test_outline(w, s, units)
     return nothing
 end
 
@@ -1062,19 +1440,175 @@ function _test_plots(stimuli::Vector{_TestStimulus})::Vector{GLMakie.AbstractPlo
             GLMakie.translation(p)[][3] == z || GLMakie.translate!(p, 0, 0, z)
         end
     end
-    return GLMakie.AbstractPlot[
+    plots = GLMakie.AbstractPlot[
         p for s in stimuli for p in (s.plot, s.reversed) if !isnothing(p)
     ]
+    for s in stimuli, c in s.controls
+        append!(plots, c.plots)
+    end
+    return plots
 end
 
-# present a trial and score its responses in `w.trials`, from its row `row`
-function _test_run_trial!(w::TESTWINDOW, t::_TestTrial, row::Int64)::Nothing
+_test_sounds(stimuli::Vector{_TestStimulus})::Vector{TESTSOUND} =
+    TESTSOUND[s.sound for s in stimuli if !isnothing(s.sound)]
+
+# responses of a step given since the time `from`: name and row in `w.keys`; the names of the clicked
+# stimuli are written to `w.clicks`
+function _test_responses!(
+    w::TESTWINDOW,
+    s::_TestStep,
+    from::Float64,
+)::Vector{Tuple{String, Int64}}
+    out = Tuple{String, Int64}[]
+    k = w.keys.key::Vector{String}
+    t = w.keys.time::Vector{Float64}
+    for i = searchsortedfirst(t, from):length(t)
+        length(out) == s.n_responses && break
+        if k[i] == "mouse_left" && !isempty(s.click)
+            # logged at the same time
+            j = searchsortedfirst(w.clicks.time::Vector{Float64}, t[i])
+            if j <= nrow(w.clicks)
+                x, y = w.clicks.x[j]::Float64, w.clicks.y[j]::Float64
+                # the later stimuli are drawn above the earlier ones
+                c = findlast(c -> _test_inside(c[2].outline, x, y), s.click)
+                if !isnothing(c)
+                    w.clicks.control[j] = s.click[c][1]
+                    push!(out, (s.click[c][1], i))
+                    continue
+                end
+            end
+        end
+        _test_is_key(s.keys, k[i]) && push!(out, (k[i], i))
+    end
+    return out
+end
+
+# responses in a rehearsal: they compile the code that handles them, which would otherwise delay the
+# frames after the first response
+function _test_rehearse!(
+    @nospecialize(react!::Function),
+    w::TESTWINDOW,
+    s::_TestStep,
+)::Nothing
+    for k in s.keys
+        _test_key!(w, k == "any" ? "space" : k)
+    end
+    click = function (x, y)
+        t = _test_time(w)
+        push!(w.clicks, ("left", x, y, t, ""))
+        _test_key!(w, "mouse_left", t)
+        return nothing
+    end
+    for c in s.click
+        p = sum(c[2].outline) ./ length(c[2].outline)
+        click(Float64(p[1]), Float64(p[2]))
+    end
+    isnothing(s.answer) && return nothing
+    controls = s.answer.controls
+    isnothing(w.typed) || append!(w.typed, [('a', _test_time(w)), ('\b', _test_time(w))])
+    for c in controls
+        b = c.boxes[1]
+        click(Float64.(b.origin .+ b.widths ./ 2)...)
+    end
+    # drawn as in the test, with the changed controls
+    plots = _test_plots(s.stimuli)
+    foreach(p -> p.visible = true, plots)
+    react!(1)
+    _test_flip!(w)
+    isnothing(w.typed) || push!(w.typed, ('\r', _test_time(w)))
+    # the button is enabled now
+    b = controls[end].boxes[1]
+    click(Float64.(b.origin .+ b.widths ./ 2)...)
+    react!(2)
+    _test_flip!(w)
+    foreach(p -> p.visible = false, plots)
+    return nothing
+end
+
+# react to the answers in a list of options, on a scale or in a text field
+function _test_react_answer!(
+    w::TESTWINDOW,
+    controls::Vector{TESTCONTROL},
+    ends::Vector{TESTCONTROL},
+    s::_TestReact,
+    i::Int64,
+)::Nothing
+    # without an answer the button does nothing
+    c = controls[1]
+    if length(controls) == 2
+        is_ready = _test_control_value(c) != ""
+        controls[2].enabled == is_ready || test_enable!(controls[2], is_ready)
+    end
+    _test_react!((x, y) -> nothing, w, controls, ends, s, i)
+    return nothing
+end
+
+# write the responses of a step to `w.trials`, from the row `row` (0: single screen, not written);
+# returns the outcome for feedback
+function _test_score!(
+    w::TESTWINDOW,
+    s::_TestStep,
+    row::Int64,
+    onset::Float64,
+    answer::_TestReact,
+)::String
+    if isnothing(s.answer)
+        r = _test_responses!(w, s, onset)
+        n = length(r)
+        is_correct = !ismissing(s.correct)
+        for i = 1:s.n_responses
+            is_ok = missing
+            if !ismissing(s.correct)
+                is_ok = (i <= n ? r[i][1] : "") == s.correct[i]
+                is_correct &= is_ok
+            end
+            row > 0 || continue
+            q = row + i - 1
+            w.trials[q, :correct] = is_ok
+            i <= n || continue
+            name, k = r[i]
+            w.trials[q, :response] = name
+            w.trials[q, :rt] = w.keys.time[k]::Float64 - onset
+            h = findfirst(h -> h[2] == k, w.held)
+            if isnothing(h)
+                d = w.keys.duration[k]::Float64
+                isnan(d) || (w.trials[q, :response_duration] = d)
+            else
+                # written after the release
+                w.held[h] = (w.held[h][1], k, q)
+            end
+        end
+        return is_correct ? "correct" : n == 0 ? "missed" : "incorrect"
+    end
+
+    # not confirmed: the last state of the control, without `rt`
+    x = _test_control_value(s.answer.controls[1])
+    is_ok =
+        ismissing(s.correct) ? missing :
+        lowercase(x) == lowercase(strip(s.correct[1]))
+    if row > 0
+        x == "" || (w.trials[row, :response] = x)
+        isnothing(answer.ended) || (w.trials[row, :rt] = answer.time - onset)
+        w.trials[row, :correct] = is_ok
+    end
+    return isequal(is_ok, true) ? "correct" : x == "" ? "missed" : "incorrect"
+end
+
+# present a trial and score its responses in `w.trials`, from its row `row`; `next`: the next trial
+function _test_run_trial!(
+    w::TESTWINDOW,
+    t::_TestTrial,
+    row::Int64,
+    next::Union{Nothing, _TestTrial} = nothing,
+)::Nothing
     w.block, w.trial = t.name, t.trial
     is_trial = t.trial > 0
-    has_keys = any(s -> !isempty(s.keys), t.steps)
-    row -= has_keys
-    asked = 0           # step that collects the response
+    has_responses = any(s -> s.n_responses > 0, t.steps)
+    next_row = row      # of the next response
+    asked = 0           # step that collects the responses
     t_asked = 0.0       # its onset
+    asked_row = 0       # row of its first response
+    had_cursor = true
     outcome = "missed"
     for (i, s) in enumerate(t.steps)
         stimuli =
@@ -1082,38 +1616,91 @@ function _test_run_trial!(w::TESTWINDOW, t::_TestTrial, row::Int64)::Nothing
         n =
             s.frames > 0 ? s.frames :
             s.duration == Inf ? typemax(Int64) : test_frames(w, s.duration)
-        end_keys = s.end_on_response ? s.keys : String[]
-        sounds = TESTSOUND[x.sound for x in stimuli if !isnothing(x.sound)]
-        onset = _test_show!(w, _test_plots(stimuli), n, s.name, end_keys, sounds) do k
-            return _test_animate!(stimuli, k)
+        # sounds of the next step; those of feedback are not known yet: `stimuli` is empty
+        next_sounds =
+            i < length(t.steps) ? _test_sounds(t.steps[i + 1].stimuli) :
+            isnothing(next) ? TESTSOUND[] : _test_sounds(next.steps[1].stimuli)
+
+        # responses
+        uses_mouse = !isempty(s.click) || !isnothing(s.answer)
+        uses_mouse && w.sync !== :none && (had_cursor = _test_cursor!(w, true))
+        answer = _TestReact()
+        controls = isnothing(s.answer) ? TESTCONTROL[] : s.answer.controls
+        # the last one: the button, if there is one; a text field is confirmed also with ENTER
+        ends = TESTCONTROL[c for c in controls if c.type === :input || c === controls[end]]
+        foreach(_test_control_clear!, controls)
+        # step with the stimuli that can be clicked now: this one or, until the end of the response
+        # period, an earlier one
+        clicked =
+            !isempty(s.click) ? s :
+            asked > 0 && !isempty(t.steps[asked].click) ? t.steps[asked] : nothing
+        t_clicked = t_asked
+        react! = function (k)
+            _test_animate!(stimuli, k)
+            isempty(controls) || _test_react_answer!(w, controls, ends, answer, k)
+            # name the clicked stimuli before the clicks are saved
+            isnothing(clicked) || k == 0 && clicked === s ||
+                _test_responses!(
+                    w, clicked, clicked === s ? w.events[end, :onset]::Float64 : t_clicked,
+                )
+            return nothing
         end
-        is_trial && !has_keys && i == 1 && (w.trials[row, :onset] = onset)
-        if !isempty(s.keys)
+        is_over = function (onset)
+            s.end_on_response || return false
+            isnothing(s.answer) || return !isnothing(answer.ended)
+            return length(_test_responses!(w, s, onset)) == s.n_responses
+        end
+        onset = _test_show!(
+            react!, w, _test_plots(stimuli), n, s.name, is_over, _test_sounds(stimuli),
+            next_sounds,
+        )
+        if w.sync === :none && s.n_responses > 0
+            _test_rehearse!(react!, w, s)
+            is_over(onset)
+        end
+
+        is_trial && !has_responses && i == 1 && (w.trials[row, :onset] = onset)
+        if s.n_responses > 0
             asked, t_asked = i, onset
-            row += 1
-            is_trial && (w.trials[row, :onset] = onset)
+            if is_trial
+                asked_row = next_row
+                next_row += s.n_responses
+                w.trials[asked_row:(next_row - 1), :onset] .= onset
+            end
         end
         if asked > 0 && i == t.steps[asked].until
             q = t.steps[asked]
-            r = _test_key_row(w, q.keys, t_asked, Inf)
-            if r == 0 && w.sync !== :none
+            is_complete =
+                isnothing(q.answer) ?
+                length(_test_responses!(w, q, t_asked)) == q.n_responses :
+                !isnothing(answer.ended)
+            if !is_complete && w.sync !== :none
                 # the last frame is still on the screen; the rest of it is left to prepare the
                 # next step
                 _test_poll!(w, w.flips[end] + 0.6 / w.refresh_rate)
-                r = _test_key_row(w, q.keys, t_asked, Inf)
+                isempty(controls) || react!(1)
             end
-            key = r == 0 ? "" : w.keys.key[r]::String
-            ok = ismissing(q.correct) ? missing : key == q.correct
-            outcome = isequal(ok, true) ? "correct" : r == 0 ? "missed" : "incorrect"
-            if is_trial
-                if r > 0
-                    w.trials[row, :response] = key
-                    w.trials[row, :rt] = w.keys.time[r]::Float64 - t_asked
-                end
-                w.trials[row, :correct] = ok
-            end
+            outcome = _test_score!(w, q, asked_row, t_asked, answer)
+            w.typed = nothing
             asked = 0
+            (!isempty(q.click) || !isnothing(q.answer)) && w.sync !== :none &&
+                _test_cursor!(w, had_cursor)
         end
+    end
+    # its rows can be saved; not a rehearsal
+    is_trial && w.sync !== :none &&
+        (w.header[:n_finished] = has_responses ? next_row - 1 : row)
+    return nothing
+end
+
+# wait until the keys of the last responses are released, so that their durations are known
+function _test_wait_release!(w::TESTWINDOW; longest::Float64 = 1.0)::Nothing
+    any(h -> h[3] > 0, w.held) || return nothing
+    # ends the last stimulus
+    t = _test_flip_check!(w)
+    while _test_time(w) - t < longest && any(h -> h[3] > 0, w.held)
+        w.aborted && break
+        _test_poll!(w, _test_time(w) + 0.005)
     end
     return nothing
 end

@@ -771,6 +771,10 @@ mutable struct TESTWINDOW
     header::Dict{Symbol, Any}       # monitor, resolution, date, platform
     input::Union{Nothing, Function} # reads another input device, e.g. a button (nothing: keyboard only)
     audio::Any                      # audio output, opened by the first sound (nothing: not used)
+    shown::Vector{GLMakie.AbstractPlot} # stimuli of the last presentation, visible until the next flip
+    log::Any                        # files to which the log is saved during the test (nothing: not saved)
+    held::Vector{Tuple{String, Int64, Int64}} # keys that are held down: key, row of keys, row of trials (0: none)
+    typed::Union{Nothing, Vector{Tuple{Char, Float64}}} # typed characters and their times (nothing: no text field is shown)
 end
 
 """
@@ -784,19 +788,23 @@ struct TESTSOUND
 end
 
 """
-Control of a test operated with the mouse (`test_button!()`, `test_choice!()`), shown with
+Control of a test (`test_button!()`, `test_choice!()`, `test_scale!()`, `test_input!()`), shown with
 `test_controls!()`.
 """
 mutable struct TESTCONTROL
-    type::Symbol                            # :button or :choice
+    type::Symbol                            # :button, :choice, :scale or :input
     label::String                           # name in the log
-    options::Vector{String}                 # texts of the boxes (one for a button)
+    options::Vector{String}                 # texts of the boxes (one for a button), labels of a scale
     boxes::Vector{GLMakie.Rect2f}           # positions of the boxes, pixels from the center
-    plots::Vector{GLMakie.AbstractPlot}     # a box and its text for each option
-    selected::Int64                         # selected option (0: button)
+    plots::Vector{GLMakie.AbstractPlot}     # a box and its text for each option; scale: line, marker, labels
+    selected::Int64                         # selected option (0: button); text field: 1: receives the typed text
     enabled::Bool                           # reacts to the mouse
     hovered::Int64                          # box under the cursor (0: none)
     f::Function                             # called after a click
+    value::Float64                          # value of a scale (NaN: none)
+    range::NTuple{3, Float64}               # scale: lowest and highest value, step (0: continuous)
+    text::String                            # text of a text field
+    max_length::Int64                       # its largest number of characters
 end
 
 """

@@ -23,6 +23,29 @@ pp = [p1, p2, p3]
 l = (2, 2)
 p = NeuroAnalyzer.plot_compose(pp; layout = l)
 @test p isa GLMakie.Figure
+# one image per plot, filled row by row; the last cell is empty
+@test size(p.scene) == 2 .* size(p1.scene)
+@test count(c -> c isa GLMakie.Axis, p.content) == 3
+@test_throws ArgumentError plot_compose(pp; layout = (1, 2))
+
+@info "Test: add_plot!()"
+# upper half red, lower half blue: the image is neither rotated nor mirrored
+p_rb = GLMakie.Figure(; size = (200, 100), figure_padding = 0)
+GLMakie.Box(p_rb[1, 1]; color = :red, strokevisible = false)
+GLMakie.Box(p_rb[2, 1]; color = :blue, strokevisible = false)
+GLMakie.rowgap!(p_rb.layout, 0)
+p = GLMakie.Figure(; size = (400, 400), figure_padding = 0)
+@test add_plot!(p[1, 1:2], p_rb) === nothing
+add_plot!(p[2, 1], p1)
+add_plot!(p[2, 2][1, 1], p2)
+@test count(c -> c isa GLMakie.Axis, p.content) == 3
+# the image is as wide as both columns
+img_rb = GLMakie.RGBf.(GLMakie.colorbuffer(p))
+rows_red = findall(==(GLMakie.RGBf(1, 0, 0)), img_rb[:, end ÷ 4])
+rows_blue = findall(==(GLMakie.RGBf(0, 0, 1)), img_rb[:, end ÷ 4])
+@test !isempty(rows_red) && !isempty(rows_blue)
+@test maximum(rows_red) < minimum(rows_blue)
+@test img_rb[rows_red[end ÷ 2], 3 * end ÷ 4] == GLMakie.RGBf(1, 0, 0)
 
 @info "Test: plot_connections()"
 p = plot_locs(e10; ch = "eeg", connections = rand(19, 19), threshold = 0.5, gui = false)

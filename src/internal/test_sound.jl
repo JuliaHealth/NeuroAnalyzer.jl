@@ -16,6 +16,9 @@ const _TEST_CLICK = 0.0001
 # lowest frequency of pink noise, Hz
 const _TEST_PINK_MIN = 20.0
 
+# highest level of noise, dB: its peaks are 13 dB above its RMS (4.5 SD)
+const _TEST_NOISE_MAX = -10.0
+
 # default latency, s
 const _TEST_SOUND_LATENCY = 0.02
 
@@ -99,18 +102,29 @@ function _test_sound_fields(
 )::Dict{String, Any}
     s = Dict{String, Any}("type" => "sound")
     s["ear"] = _test_choice(d, "ear", ("both", "left", "right"), where, "both")
+    s["volume"] = _test_sound_volume(d, where)
+    # nothing: a constant time after the onset of the stimuli
+    s["delay"] = haskey(d, "delay") ? Float64(_test_nonnegative(d, "delay", where, 0.0)) : nothing
     is_file = haskey(d, "file")
-    s["level"] = get(d, "level", is_file ? 0 : -20)
-    _test_isnum(s["level"]) && s["level"] <= 0 || _test_error(
-        where,
-        "level must be a number ≤ 0, in dB (0: the loudest sound without distortion).",
-    )
-    s["level"] = Float64(s["level"])
+    if haskey(d, "level_spl")
+        haskey(d, "level") &&
+            _test_error(where, "either \"level\" or \"level_spl\" must be given.")
+        _test_isnum(d["level_spl"]) || _test_error(where, "level_spl must be a number, in dB SPL.")
+        s["level_spl"] = Float64(d["level_spl"])
+        s["level"] = nothing # calculated from the calibration: _test_sound_level()
+    else
+        s["level"] = get(d, "level", is_file ? 0 : -20)
+        _test_isnum(s["level"]) && s["level"] <= 0 || _test_error(
+            where,
+            "level must be a number ≤ 0, in dB (0: the loudest sound without distortion).",
+        )
+        s["level"] = Float64(s["level"])
+    end
 
     # fields used by some of the sounds
     allowed(keys, name) =
         for k in _TEST_FIELDS.sound
-            k in ("type", "ear", "level", keys...) ||
+            k in ("type", "ear", "level", "level_spl", "volume", "position", "delay", keys...) ||
                 !haskey(d, k) ||
                 _test_error(where, "\"$k\" is not used by $name.")
         end
@@ -154,9 +168,10 @@ function _test_sound_fields(
         _test_isnum(x) && isinteger(x) && x >= 0 ||
             _test_error(where, "seed must be a whole number ≥ 0.")
         s["seed"] = Int64(x)
-        # peaks of the noise are 13 dB above its RMS (4.5 SD)
-        s["level"] <= -10 ||
-            _test_error(where, "level of noise must be ≤ -10 dB: its peaks would be cut off.")
+        isnothing(s["level"]) || s["level"] <= _TEST_NOISE_MAX || _test_error(
+            where,
+            "level of noise must be ≤ $(round(Int64, _TEST_NOISE_MAX)) dB: its peaks would be cut off.",
+        )
     end
     s["modulation"] = _test_positive(d, "modulation", where)
     haskey(d, "depth") &&
@@ -166,6 +181,59 @@ function _test_sound_fields(
     s["depth"] <= 1 || _test_error(where, "depth must be 0 to 1.")
     return s
 end
+
+# volume of the left and right channel, 0 to 1, from the fields `volume` and `position`
+function _test_sound_volume(d::Dict{String, Any}, where::String)::Tuple{Float64, Float64}
+    v = get(d, "volume", 1)
+    two = v isa AbstractVector
+    (two ? length(v) == 2 : true) && all(x -> _test_isnum(x) && 0 <= x <= 1, two ? v : [v]) ||
+        _test_error(where, "volume must be a number or [left, right], 0 to 1.")
+    l, r = two ? Float64.((v[1], v[2])) : (Float64(v), Float64(v))
+    haskey(d, "position") || return (l, r)
+    p = d["position"]
+    p isa AbstractVector && length(p) == 2 && all(x -> _test_isnum(x) && abs(x) <= 0.5, p) ||
+        _test_error(where, "position of a sound must be [x, y], -0.5 to 0.5 (center of the head: [0, 0]).")
+    two && _test_error(where, "\"position\" requires one \"volume\" for both ears.")
+    get(d, "ear", "both") == "both" ||
+        _test_error(where, "\"position\" requires ear = \"both\".")
+    # the same as in avh()
+    return (l, r) .* _avh_weights(p[1], p[2])
+end
+
+# level of a sound in dB (for a file: change of its level); `level_spl` is converted with the
+# calibration: (level of a tone, its measured dB SPL); `wav`: content of the file
+function _test_sound_level(
+    f::Dict{String, Any},
+    calibration::Union{Nothing, Tuple{Float64, Float64}},
+    wav::Union{Nothing, Tuple{Matrix{Float64}, Float64}} = nothing,
+)::Float64
+    haskey(f, "level_spl") || return f["level"]
+    isnothing(calibration) && throw(
+        ArgumentError(
+            "level_spl requires the calibration of the sound output (calibration in settings.toml or sound_calibration of test_window()).",
+        ),
+    )
+    level = f["level_spl"] - calibration[2] + calibration[1]
+    limit = get(f, "style", "") in ("white", "pink") ? _TEST_NOISE_MAX : 0.0
+    if haskey(f, "file")
+        # RMS of the louder channel as that of a tone; at most: no samples are cut off
+        y = wav[1]
+        m = sqrt(maximum(mean(abs2, y; dims = 1)))
+        m > 0 || throw(ArgumentError("$(f["file"]) is silent: level_spl cannot be set."))
+        level += 20 * log10(sqrt(1 / 2) / m)
+        limit = -20 * log10(maximum(abs, y))
+    end
+    level <= limit + 1e-9 || throw(
+        ArgumentError(
+            "level_spl = $(f["level_spl"]) of the sound \"$(_test_sound_label(f))\" is not possible: at most $(round(f["level_spl"] - level + limit; digits = 1)) dB SPL at this volume of the system.",
+        ),
+    )
+    return level
+end
+
+# name in the log
+_test_sound_label(f::Dict{String, Any})::String =
+    get(() -> haskey(f, "file") ? basename(f["file"]) : f["style"], f, "label")
 
 # load a WAV file: samples × channels (1 or 2) and the sampling rate
 function _test_sound_load(file::String)::Tuple{Matrix{Float64}, Float64}
@@ -286,6 +354,12 @@ mutable struct _TestAudio
     latency::Float64
     slots::Vector{_TestSlot}
     pending::Vector{_TestPlay}      # sounds that have not ended, used by the test only
+    # sounds requested before the onset of their stimuli, used by the test only
+    next::Vector{TESTSOUND}         # empty: none
+    next_t::Float64                 # expected onset of the stimuli, s from the opening of the window
+    next_row::Int64                 # first row in the log (0: none)
+    shifted::Int64                  # presentations whose stimuli appeared at another refresh
+    prolonged::Int64                # presentations prolonged by _test_sound_hold!()
     # used by the audio thread
     n::Int64                        # samples played since the opening of the stream
     t0::Float64                     # time when the first sample was heard
@@ -297,7 +371,7 @@ end
 
 _TestAudio(simulated::Bool, device::String, rate::Float64, latency::Float64) = _TestAudio(
     simulated, C_NULL, device, rate, latency, [_TestSlot(nothing) for _ = 1:_TEST_SOUND_SLOTS],
-    _TestPlay[], 0, NaN, 0, 0, 0, false,
+    _TestPlay[], TESTSOUND[], NaN, 0, 0, 0, 0, NaN, 0, 0, 0, false,
 )
 
 # open streams: not freed while the driver uses them, even if the window was not closed
@@ -533,19 +607,114 @@ function _test_audio!(w::TESTWINDOW)::_TestAudio
     return a
 end
 
-# constant time between a flip and the onset of the sound that belongs to it: the driver asks for the
-# samples up to about 1.5 × latency in advance
-_test_sound_delay(w::TESTWINDOW)::Float64 = 2 * w.header[:sound_latency]::Float64
+# Times of the sounds are those when they are heard: reported by the sound system + the measured delay
+# of the output (sound card, headphones), relative to the light of the monitor
+
+# measured delay of the output
+_test_sound_output(w::TESTWINDOW)::Float64 = w.header[:sound_output_delay]::Float64
+
+# the shortest time from the request to the onset of a sound: the driver asks for the samples up to
+# about 1.5 × latency in advance; also the constant time between a flip and the sound that belongs to
+# it, if the sound has no `delay`
+_test_sound_delay(w::TESTWINDOW)::Float64 =
+    max(0.0, 2 * w.header[:sound_latency]::Float64 + _test_sound_output(w))
+
+# sounds that must be requested before the onset of their stimuli
+_test_sound_early(w::TESTWINDOW, s::TESTSOUND)::Bool =
+    get(s.fields, "delay", nothing) isa Float64 && s.fields["delay"] < _test_sound_delay(w)
+_test_sound_early(w::TESTWINDOW, sounds::Vector{TESTSOUND})::Vector{TESTSOUND} =
+    TESTSOUND[s for s in sounds if _test_sound_early(w, s)]
+
+# play a sound together with the stimuli that appear at the time `onset`
+function _test_play_with!(w::TESTWINDOW, s::TESTSOUND, onset::Float64)::Nothing
+    d = get(s.fields, "delay", nothing)
+    return _test_play!(w, s, onset + (d isa Float64 ? d : _test_sound_delay(w)))
+end
+
+# number of frames from the request to the onset of the stimuli
+function _test_sound_lead(w::TESTWINDOW, sounds::Vector{TESTSOUND})::Int64
+    d = minimum(s -> s.fields["delay"]::Float64, sounds)
+    return ceil(Int64, (_test_sound_delay(w) - d) * w.refresh_rate - 1e-6)
+end
+
+# request the sounds of stimuli that will appear `n` refreshes after the last flip
+function _test_sound_next!(w::TESTWINDOW, sounds::Vector{TESTSOUND}, n::Int64)::Float64
+    a = w.audio::_TestAudio
+    a.next = sounds
+    a.next_t = w.flips[end] + n / w.refresh_rate
+    a.next_row = w.sync === :none ? 0 : nrow(w.sounds) + 1
+    foreach(s -> _test_play_with!(w, s, a.next_t), sounds)
+    return a.next_t
+end
+
+# were these sounds requested during the preceding presentation? A request for other ones (a script
+# showed something else than announced) is no longer valid; its sounds are heard
+function _test_sound_requested!(w::TESTWINDOW, sounds::Vector{TESTSOUND})::Bool
+    isnothing(w.audio) && return false
+    a = w.audio::_TestAudio
+    isempty(a.next) && return false
+    length(a.next) == length(sounds) && all(a.next .=== sounds) && return true
+    w.sync === :none || (a.shifted += 1)
+    _test_sound_forget!(a)
+    return false
+end
+
+# the sounds were not requested during the preceding presentation, because its end was not known:
+# prolong it by the time that they need
+function _test_sound_hold!(w::TESTWINDOW, sounds::Vector{TESTSOUND})::Nothing
+    n = _test_sound_lead(w, sounds)
+    pending, w.pending = w.pending, 0
+    w.sync === :none || nrow(w.events) == 0 || ((w.audio::_TestAudio).prolonged += 1)
+    foreach(p -> p.visible = true, w.shown)
+    try
+        # the time of the last flip is not known exactly enough after a pause
+        _test_flip_check!(w)
+        pending > 0 && (w.events[pending, :dropped] += w.dropped[end])
+        t = _test_sound_next!(w, sounds, n)
+        while t - w.flips[end] > 1.5 / w.refresh_rate
+            _test_flip_check!(w)
+            pending > 0 && (w.events[pending, :dropped] += w.dropped[end])
+        end
+    finally
+        foreach(p -> p.visible = false, w.shown)
+        # otherwise closed after ESC
+        isnothing(w.screen) || (w.pending = pending)
+    end
+    return nothing
+end
+
+# the stimuli whose sounds were already requested have appeared
+function _test_sound_shown!(w::TESTWINDOW, onset::Float64)::Nothing
+    a = w.audio::_TestAudio
+    # a dropped frame: the sound was heard at the expected time, the stimuli later
+    w.sync !== :none && abs(onset - a.next_t) > 0.5 / w.refresh_rate && (a.shifted += 1)
+    if a.next_row > 0
+        # requested during the preceding trial
+        for i = a.next_row:(a.next_row + length(a.next) - 1)
+            w.sounds.block[i] = w.block
+            w.sounds.trial[i] = w.trial
+        end
+    end
+    return _test_sound_forget!(a)
+end
+
+function _test_sound_forget!(a::_TestAudio)::Nothing
+    a.next = TESTSOUND[]
+    a.next_t = NaN
+    a.next_row = 0
+    return nothing
+end
 
 # create a sound at the sampling rate of the audio stream; `wav`: content of the file
 function _test_sound(
     w::TESTWINDOW,
     f::Dict{String, Any},
     wav = nothing;
-    label::String = get(
-        () -> haskey(f, "file") ? basename(f["file"]) : f["style"], f, "label",
-    ),
+    label::String = _test_sound_label(f),
 )::TESTSOUND
+    haskey(f, "file") && isnothing(wav) && (wav = _test_sound_load(f["file"]))
+    c = get(w.header, :sound_calibration, nothing)
+    f = merge(f, Dict("level" => _test_sound_level(f, isnothing(c) ? c : (c[1], c[2]), wav)))
     rate = _test_audio!(w).rate
     return TESTSOUND(label, _test_sound_data(f, rate, wav), rate, f)
 end
@@ -559,18 +728,21 @@ function _test_check_sound(w::TESTWINDOW, s::TESTSOUND)::Nothing
     return nothing
 end
 
-# play a sound at the time `t` (s from the opening of the window)
+# play a sound that is heard at the time `t` (s from the opening of the window); `left`, `right`:
+# change of its volume
 function _test_play!(
     w::TESTWINDOW,
     s::TESTSOUND,
     t::Float64,
-    left::Float64,
-    right::Float64,
+    left::Float64 = 1.0,
+    right::Float64 = 1.0,
 )::Nothing
     a = _test_audio!(w)
+    l, r = get(s.fields, "volume", (1.0, 1.0))::Tuple{Float64, Float64}
+    left, right = left * l, right * r
     rehearsal = w.sync === :none
     p = _TestPlay(
-        s.data, left, right, w.t0 / 1e9 + t, rehearsal ? 0 : nrow(w.sounds) + 1,
+        s.data, left, right, w.t0 / 1e9 + t - _test_sound_output(w), rehearsal ? 0 : nrow(w.sounds) + 1,
         0, 0, NaN, _PLAY_WAITING, false,
     )
     rehearsal && return nothing
@@ -613,7 +785,8 @@ function _test_sound_log!(w::TESTWINDOW)::Nothing
         state = @atomic p.state
         state == _PLAY_WAITING && continue
         # onset of the window in s of time_ns()
-        isnan(onset[p.row]) && (onset[p.row] = p.onset - w.t0 / 1e9)
+        isnan(onset[p.row]) &&
+            (onset[p.row] = p.onset - w.t0 / 1e9 + _test_sound_output(w))
         state == _PLAY_DONE && (duration[p.row] = p.pos / a.rate)
     end
     filter!(p -> (@atomic p.state) != _PLAY_DONE, a.pending)
@@ -641,6 +814,8 @@ function _test_sound_close!(w::TESTWINDOW)::Nothing
     finally
         _test_sound_log!(w)
         w.header[:sound_gaps] = @atomic a.gaps
+        w.header[:sound_shifted] = a.shifted
+        w.header[:sound_prolonged] = a.prolonged
         w.audio = nothing
         w.header[:sound_gaps] > 0 && _warn(
             "The sound was interrupted $(w.header[:sound_gaps]) time(s) during the test: increase its latency.",

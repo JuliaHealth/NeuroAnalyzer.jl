@@ -355,6 +355,64 @@ GLMakie.events(tw.scene).keyboardbutton[] = tw_esc
     return error("error in the test")
 end
 @test CSV.read(tw_file, DataFrame).label == ["before error"]
+# the log is saved during the test: the files as they would be left by a crash
+tl_dir = mktempdir()
+tl_file = joinpath(tl_dir, "log.csv")
+tl_read(name) = CSV.read(joinpath(tl_dir, name), DataFrame)
+tl_info() = NeuroAnalyzer.TOML.parsefile(joinpath(tl_dir, "log_info.toml"))
+write(joinpath(tl_dir, "log_trials.csv"), "old")
+tl_w = test_window(; visible = false, file_name = tl_file, overwrite = true) do w
+    # empty files without the warm-up and without those of the previous test
+    @test nrow(tl_read("log.csv")) == nrow(tl_read("log_flips.csv")) == 0
+    @test names(tl_read("log.csv")) == names(w.events)
+    @test nrow(tl_read("log_keys.csv")) == nrow(tl_read("log_sounds.csv")) == 0
+    @test !isfile(joinpath(tl_dir, "log_trials.csv"))
+    @test tl_info()["interrupted"] && !haskey(tl_info(), "n_flips")
+    s = test_sound!(w; frequency = 440, duration = 0.05)
+    test_prepare!(w -> test_show!(w; frames = 2, label = "rehearsal"), w)
+    for i = 1:3
+        w.block, w.trial = "a, \"b\"", i
+        test_show!(w; frames = 5, label = "first", sound = s) do k
+            k == 0 && for action in (GLMakie.Keyboard.press, GLMakie.Keyboard.release)
+                GLMakie.events(w.scene).keyboardbutton[] =
+                    GLMakie.Makie.KeyEvent(GLMakie.Keyboard.a, action)
+            end
+            return nothing
+        end
+        test_show!(w; frames = 10, label = "second")
+    end
+    # the third trial has not ended
+    @test tl_read("log.csv") == w.events[1:4, :]
+    @test isequal(tl_read("log_keys.csv"), w.keys[1:3, :]) # pressed before the first flip
+    @test tl_read("log_sounds.csv") == w.sounds[1:2, :]
+    d = tl_read("log_flips.csv")
+    @test d.flip == 1:nrow(d) && d.time == w.flips[1:nrow(d)] && 15 < nrow(d) < length(w.flips)
+    # a long stimulus: about every second
+    test_show!(w; duration = 1.3, label = "long")
+    @test tl_read("log.csv").label[end] == "second" && nrow(tl_read("log.csv")) == 6
+    @test nrow(tl_read("log_keys.csv")) == 3
+    # the disk is busy: the test does not wait, the rows are saved later
+    n = nrow(tl_read("log_flips.csv"))
+    busy = Base.Event()
+    push!(w.log.tasks, @async (wait(busy); true))
+    w.trial = 4
+    test_show!(w; frames = 10, label = "busy")
+    @test nrow(tl_read("log_flips.csv")) == n && !isempty(w.log.tasks)
+    notify(busy)
+    test_show!(w; frames = 10, label = "ready")
+    @test nrow(tl_read("log_flips.csv")) > n && tl_read("log.csv").label[end] == "busy"
+    # an error of the disk: the test goes on, everything is saved at the end
+    push!(w.log.tasks, @async false)
+    test_show!(w; frames = 10, label = "failed")
+    return @test isnothing(w.log)
+end
+@test isnothing(tl_w.log) && !tl_info()["interrupted"]
+@test tl_info()["n_flips"] == length(tl_w.flips)
+@test tl_read("log.csv") == tl_w.events && nrow(tl_w.events) == 10
+@test tl_read("log_flips.csv").time == tl_w.flips
+@test tl_read("log_keys.csv") == tl_w.keys && tl_read("log_sounds.csv") == tl_w.sounds
+@test !isfile(joinpath(tl_dir, "log_clicks.csv"))
+@test !any(endswith(".tmp"), readdir(tl_dir))
 # refresh rate from intervals with missed refreshes
 @test NeuroAnalyzer._test_refresh_rate(cumsum([0, 1, 1, 2, 1, 1, 3, 1, 1] ./ 75)) ≈ 75
 
@@ -403,8 +461,8 @@ te_df = test_trials(te)
 @test nrow(te_df) == 13 && te_df.block == [fill("main", 12); "end"]
 @test te_df.trial == [1:12; 1]
 @test names(te_df) == [
-    "block", "trial", "step", "answer", "color", "kind", "letter", "no",
-    "onset", "response", "rt", "correct",
+    "block", "trial", "step", "response_number", "answer", "color", "kind", "letter", "no",
+    "onset", "response", "rt", "response_duration", "correct",
 ]
 # each condition 4 times, at most 2 of the same kind in a row
 @test sort(te_df.no[1:12]) == repeat(1:3; inner = 4)
@@ -482,7 +540,7 @@ te_df = test_trials(te)
 @info "Test: test_run()"
 tr_w = test_run(te; subject = "01", session = "2", visible = false, size = (300, 200))
 @test !tr_w.aborted && nrow(tr_w.trials) == 13
-@test isequal(tr_w.trials[!, 1:8], te_df[!, 1:8])
+@test isequal(tr_w.trials[!, 1:9], te_df[!, 1:9])
 # no keys were pressed: correct in the NoGo trials
 @test all(ismissing, tr_w.trials.response)
 @test isequal(tr_w.trials.correct[1:12], ismissing.(te_df.answer[1:12]))
@@ -510,7 +568,121 @@ tr_info = NeuroAnalyzer.TOML.parsefile(
     joinpath(te_dir, "data", tr_out[findfirst(endswith("_info.toml"), tr_out)]),
 )
 @test tr_info["seed"] == 7 && tr_info["subject"] == "01" && !tr_info["aborted"]
+@test !tr_info["interrupted"]
+# the trials are saved during the experiment
+tr_dir = mktempdir()
+test_window(; visible = false, file_name = joinpath(tr_dir, "tr.csv")) do w
+    plan, stimuli = NeuroAnalyzer._test_plan(te, NeuroAnalyzer.Random.Xoshiro(7))
+    w.trials, rows = NeuroAnalyzer._test_trials(plan)
+    conv = NeuroAnalyzer._test_units("px", 1.0, nothing)
+    images = Dict{String, Any}(
+        s.fields["file"] => load(s.fields["file"]) for
+        s in stimuli if s.fields["type"] == "image"
+    )
+    foreach(s -> NeuroAnalyzer._test_plot!(w, s, images, conv), stimuli)
+    NeuroAnalyzer._test_log_add!(w, :trials)
+    read_trials() = CSV.read(joinpath(tr_dir, "tr_trials.csv"), DataFrame)
+    @test nrow(read_trials()) == 0 && names(read_trials()) == names(w.trials)
+    for i = 1:5
+        NeuroAnalyzer._test_run_trial!(w, plan[i], rows[i])
+    end
+    # the first one is a screen with instructions, the last trial is not saved yet
+    d = read_trials()
+    @test nrow(d) == 3 && d.trial == 1:3 && d.onset == w.trials.onset[1:3]
+    @test isequal(d.correct, w.trials.correct[1:3])
+end
+@test nrow(CSV.read(joinpath(tr_dir, "tr_trials.csv"), DataFrame)) == 4
 @test_throws ArgumentError test_run(te; subject = "0_1", visible = false)
+
+@info "Test: test_resume()"
+# sessions that ended early are made from the complete one
+tq_dir = joinpath(te_dir, "data")
+tq_base = joinpath(tq_dir, replace(tr_out[findfirst(endswith("_info.toml"), tr_out)], "_info.toml" => ""))
+tq_info = read(tq_base * "_info.toml", String)
+tq_csv = readlines(tq_base * "_trials.csv"; keep = true)
+# `n`: rows of the trials in the file; `last`: a part of the next one; `change`: of _info.toml
+function tq_cut(n; last = "", change = "interrupted = false" => "interrupted = true")
+    write(tq_base * "_trials.csv", join(tq_csv[1:(n + 1)]) * last)
+    @test occursin(change[1], tq_info)
+    write(tq_base * "_info.toml", replace(tq_info, change))
+    return nothing
+end
+tq_run(f = tq_base * "_info.toml"; kwargs...) =
+    test_resume(f; visible = false, size = (300, 200), kwargs...)
+tq_new() = joinpath(tq_dir, only(
+    f for f in readdir(tq_dir) if
+    endswith(f, "_info.toml") && !occursin(basename(tq_base), f) && !(f in tq_old)
+))
+tq_old = String[]
+@test occursin("n_finished = 13", tq_info)
+@test_throws "All trials" tq_run()
+# a crash in trial 6 of 12, with an incomplete row
+tq_cut(5; last = tq_csv[7][1:8])
+sleep(1.1) # the names of the files have the time in s
+tq_w = tq_run()
+@test !tq_w.aborted && tq_w.header[:resumed_rows] == 5
+# the same trials in the same order, from the beginning of the unfinished one
+tq_col = [:block, :trial, :step, :answer, :color, :kind, :letter, :no]
+@test isequal(tq_w.trials[!, tq_col], tr_w.trials[6:13, tq_col])
+@test all(!ismissing, tq_w.trials.onset) && issorted(tq_w.trials.onset)
+# after the instructions, with the same random durations
+@test tq_w.events.block[1:2] == ["start", "main"] && tq_w.events.trial[1:2] == [0, 6]
+@test tq_w.events.frames[2:end] == tr_w.events.frames[(end - nrow(tq_w.events) + 2):end]
+# a new set of files, the old one is not changed
+@test length(readlines(tq_base * "_trials.csv")) == 7
+tq_1 = tq_new()
+tq_d = NeuroAnalyzer.TOML.parsefile(tq_1)
+@test tq_d["resumed_from"] == basename(tq_base) && tq_d["resumed_rows"] == 5
+@test tq_d["subject"] == "01" && tq_d["session"] == "2" && tq_d["n_finished"] == 8
+@test nrow(CSV.read(replace(tq_1, "_info.toml" => "_trials.csv"), DataFrame)) == 8
+# only once
+@test_throws "already resumed" tq_run()
+@test_throws "All trials" tq_run(tq_1)
+# the resumed session was stopped with ESC in its third trial: resumed again
+write(tq_1, replace(read(tq_1, String), "aborted = false" => "aborted = true", "n_finished = 8" => "n_finished = 2"))
+push!(tq_old, basename(tq_1))
+sleep(1.1)
+tq_w = tq_run(replace(tq_1, "_info.toml" => ".csv")) # any file of the session
+@test tq_w.header[:resumed_rows] == 7 && nrow(tq_w.trials) == 6
+@test tq_w.trials.trial == [8:12; 1] && tq_w.events.block[1] == "start"
+@test NeuroAnalyzer.TOML.parsefile(tq_new())["resumed_from"] ==
+      replace(basename(tq_1), "_info.toml" => "")
+for f in readdir(tq_dir; join = true)
+    startswith(f, tq_base) || rm(f)
+end
+# errors before the window opens
+tq_cut(5)
+tq_cond = joinpath(te_dir, "tester-test-gonogo.csv")
+foreach(f -> chmod(f, 0o644), (te_file, tq_cond)) # copies of read-only files
+write(te_file, te_toml * "\n# changed\n")
+@test_throws "not the same" tq_run()
+write(te_file, te_toml)
+tq_cond0 = read(tq_cond, String)
+write(tq_cond, replace(tq_cond0, "red" => "blue"; count = 1))
+@test_throws "not the same" tq_run()
+write(tq_cond, tq_cond0)
+tq_cut(5; change = "trials_checksum" => "checksum")
+@test_throws "can be resumed" tq_run()
+@test_throws "not found" tq_run(joinpath(tq_dir, "none_info.toml"))
+# another table of trials with the same settings
+tq_cut(5)
+write(tq_base * "_trials.csv", join(tq_csv[[1, 3, 2]]))
+@test_throws "not the same" tq_run()
+@test length(readdir(tq_dir)) == 6
+write(tq_base * "_trials.csv", join(tq_csv))
+write(tq_base * "_info.toml", tq_info)
+# which trials are left: two blocks, the second one after a break; two rows in each trial
+tq_plan = [
+    NeuroAnalyzer._TestTrial(b, "", t, Dict{String, Any}(), NeuroAnalyzer._TestStep[]) for
+    (b, t) in ((1, 0), (2, 1), (2, 2), (3, 0), (4, 0), (5, 1), (5, 2), (5, 3), (6, 0))
+]
+tq_rows = [1, 1, 3, 5, 5, 5, 7, 9, 11]
+tq_left(n) = NeuroAnalyzer._test_left(tq_plan, tq_rows, 10, n)
+@test tq_left(0) == tq_left(1) == (1:9, 0)
+@test tq_left(2) == tq_left(3) == ([1; 3:9], 2)
+@test tq_left(4) == (4:9, 4)
+@test tq_left(6) == ([4, 5, 7, 8, 9], 6)
+@test_throws "All trials" tq_left(10)
 # names of the keys
 @test isnothing(
     NeuroAnalyzer._test_check_keys(
@@ -524,11 +696,19 @@ te_set = joinpath(te_dir, "tester-test-settings.toml")
 @test NeuroAnalyzer._test_settings(te_set) ==
       (
     number = 0, size_cm = [51.9, 32.4], distance_cm = 60.0, gamma = [2.2, 2.2, 2.2],
-    sound_device = "", sound_latency = 0.02,
+    sound_device = "", sound_latency = 0.02, sound_output_delay = 0.0,
+    sound_calibration = nothing,
 )
 write(joinpath(te_dir, "set.toml"), "[sound]\ndevice = \"pulse\"\nlatency = 0.05\n")
 te_s = NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
 @test te_s.sound_device == "pulse" && te_s.sound_latency == 0.05
+write(joinpath(te_dir, "set.toml"), "[sound]\noutput_delay = -0.01\ncalibration = [-20, 74.5]\n")
+te_s = NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
+@test te_s.sound_output_delay == -0.01 && te_s.sound_calibration == (-20.0, 74.5)
+for te_bad in ("output_delay = 20", "calibration = 94", "calibration = [3, 94]")
+    write(joinpath(te_dir, "set.toml"), "[sound]\n$te_bad\n")
+    @test_throws first(split(te_bad)) NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
+end
 write(joinpath(te_dir, "set.toml"), "[sound]\nlatency = 0\n")
 @test_throws "latency must be" NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
 write(joinpath(te_dir, "set.toml"), "[monitor]\nsize = [50, 30]\n")
@@ -882,7 +1062,7 @@ test_window(; visible = false, size = (200, 100)) do w
         NeuroAnalyzer._test_plot!(w, s, Dict{String, Any}(), ts_u)
         p = NeuroAnalyzer._test_plots([s])
         out = Float64[]
-        NeuroAnalyzer._test_show!(w, p, n, k) do i
+        NeuroAnalyzer._test_show!(w, p, n, k, Returns(false)) do i
             NeuroAnalyzer._test_animate!([s], i)
             # pixel to the upper right of the center
             push!(out, GLMakie.colorbuffer(w.screen)[50, 101].r)
@@ -1150,6 +1330,13 @@ for (tn_from, tn_to, tn_msg) in (
     ("tester-test-sound.wav", "none.wav", "not found"),
     ("tester-test-sound.wav", "tester-test-sound.csv", "not a WAV file"),
     ("keys = [\"mouse_left\"]", "keys = [\"mouse_let\"]", "Unknown key"),
+    ("level = -6", "level = -6\nlevel_spl = 60", "either \"level\""),
+    ("level = -6", "volume = 2", "volume must be"),
+    ("level = -6", "volume = [1, 0, 1]", "volume must be"),
+    ("level = -6", "position = [0, 0]", "requires ear"),
+    ("level = -30", "position = [0, 5]", "position of a sound"),
+    ("level = -30", "position = [0, 0]\nvolume = [1, 0]", "one \"volume\""),
+    ("level = -30", "delay = -1", "delay must be"),
 )
     @test occursin(tn_from, tn_toml)
     write(joinpath(te_dir, "bad.toml"), replace(tn_toml, tn_from => tn_to; count = 1))
@@ -1184,6 +1371,101 @@ end
 # stopped before the onset by the end of the test
 @test isnan(tn_w.sounds.onset[4]) && tn_w.sounds.onset[3] > tn_w.sounds.onset[1]
 @test_throws ArgumentError test_window(; visible = false, sound_latency = 0)
+
+# onset, volume, position and dB SPL: the experiment is in the artifact
+to_file = joinpath(te_dir, "tester-test-onset.toml")
+to_set = joinpath(te_dir, "onset.toml")
+to_soa(w, name, step) =
+    w.sounds.onset[w.sounds.label .== name] .- w.events.onset[w.events.label .== step]
+for to_delay in (0.0, 0.03)
+    write(to_set, "[sound]\noutput_delay = $to_delay\ncalibration = [-20, 70]\n")
+    w = test_run(to_file; settings = to_set, visible = false, save = false, size = (200, 100))
+    @test nrow(w.sounds) == 4 * 5 && w.sounds.trial == repeat(1:4; inner = 5)
+    @test w.header[:sound_output_delay] == to_delay
+    # a frame dropped just before the onset (busy computer) is counted
+    if w.header[:sound_shifted] == 0
+        @test all(abs.(to_soa(w, "together", "target")) .< 0.008)
+        @test all(abs.(to_soa(w, "right", "position")) .< 0.008)
+        @test all(abs.(to_soa(w, "file", "after short") .- 0.02) .< 0.008)
+    end
+    @test to_soa(w, "later", "target") ≈ fill(0.1, 4) atol = 0.001
+    @test to_soa(w, "standard", "position") ≈ fill(0.04 + to_delay, 4) atol = 0.001
+    # requested during the preceding step, also in the preceding trial: its duration is not changed;
+    # a step of 1 frame is too short and is prolonged
+    @test w.header[:sound_prolonged] >= 4
+    to_e = w.events[w.events.label .== "short", :]
+    @test all((to_e.duration .* 60 .- to_e.dropped) .> 1.5)
+    if w.header[:sound_prolonged] == 4
+        to_e = w.events[w.events.label .== "target", :]
+        @test all(abs.(to_e.duration .* 60 .- 12) .< to_e.dropped .+ 0.5)
+    end
+    # volume of the channels
+    @test w.sounds.left[1:3] ≈ [1, 1, 0.5 * NeuroAnalyzer._avh_weights(0.2, 0.1)[1]]
+    @test w.sounds.right[1:3] ≈ [0.5, 1, 0.5 * NeuroAnalyzer._avh_weights(0.2, 0.1)[2]]
+    @test w.sounds.right[3] > w.sounds.left[3]
+end
+# level_spl without the calibration; too loud: before the window opens
+@test_throws "calibration" test_run(to_file; visible = false, save = false)
+write(to_set, "[sound]\ncalibration = [-20, 45]\n")
+@test_throws "at most 55.0 dB SPL" test_run(
+    to_file; settings = to_set, visible = false, save = false,
+)
+rm(to_set)
+# a tone of -20 dB has 70 dB SPL
+test_window(; visible = false, size = (200, 100), sound_calibration = (-20, 70)) do w
+    rms(s) = sqrt(sum(abs2, s.data) / length(s.data))
+    ref = rms(test_sound!(w; frequency = 1000, duration = 1, level = -30, ramp = 0))
+    @test rms(test_sound!(w; frequency = 1000, duration = 1, level_spl = 60, ramp = 0)) ≈ ref
+    @test rms(test_sound!(w; style = "pink", duration = 1, level_spl = 60, ramp = 0)) ≈ ref rtol = 1e-3
+    s = test_sound!(w; file = joinpath(te_dir, "tester-test-sound.wav"), level_spl = 60)
+    @test rms(s) ≈ ref rtol = 0.01
+    @test maximum(test_sound!(w; style = "click", level_spl = 60).data) ≈ 10^(-30 / 20)
+    @test test_sound!(w; frequency = 500, duration = 1, volume = (0.2, 0.4)).fields["volume"] == (0.2, 0.4)
+    @test_throws "at most 90.0" test_sound!(w; frequency = 500, duration = 1, level_spl = 91)
+    @test_throws "at most 80.0" test_sound!(w; style = "white", duration = 1, level_spl = 81)
+end
+@test_throws "sound_output_delay" test_window(; visible = false, sound_output_delay = 20)
+@test_throws "sound_calibration" test_window(; visible = false, sound_calibration = (10, 70))
+# scripts
+to_w = test_window(; visible = false, size = (200, 100)) do w
+    sq = poly!(w.scene, GLMakie.Rect(-10, -10, 20, 20); color = :white, visible = false)
+    a = test_sound!(w; frequency = 500, duration = 0.02, delay = 0, label = "a")
+    b = test_sound!(w; frequency = 500, duration = 0.02, delay = 0, label = "b")
+    test_prepare!(w) do w
+        for _ = 1:2
+            test_show!(w; frames = 10, next_sound = a)
+            test_show!(w, sq; frames = 5, sound = a)
+        end
+        test_show!(w, sq; frames = 5, sound = b)
+    end
+    @test nrow(w.sounds) == 0 && isempty(w.audio.next) && w.audio.prolonged == 0
+    test_show!(w; frames = 10, next_sound = a, label = "before")
+    w.trial = 1
+    test_show!(w, sq; frames = 5, sound = a, label = "announced")
+    @test w.audio.prolonged == 0 && w.sounds.trial == [1]
+    # not announced: the last picture stays longer
+    seen = Bool[]
+    w.input = () -> (length(w.flips) > length(seen) && push!(seen, sq.visible[]); nothing)
+    n = length(w.flips)
+    append!(seen, falses(n))
+    test_show!(w; frames = 10, sound = b, label = "not announced")
+    w.input = nothing
+    @test w.audio.prolonged == 1 && any(seen[(n + 1):end]) && !sq.visible[]
+    @test w.events.duration[2] * 60 > 7
+    # announced, but something else is shown: not taken for a later presentation
+    k = w.audio.shifted
+    test_show!(w; frames = 10, next_sound = a)
+    test_show!(w; frames = 10, label = "other")
+    @test w.audio.shifted == k + 1
+    test_show!(w, sq; frames = 5, sound = a, label = "later")
+    @test w.audio.prolonged == 2 && nrow(w.sounds) == 4
+end
+@test to_w.header[:sound_prolonged] == 2
+if to_w.header[:sound_shifted] == 1
+    @test to_w.sounds.onset[[1, 2, 4]] ≈
+          [only(to_w.events.onset[to_w.events.label .== l]) for l in ("announced", "not announced", "later")] atol =
+        0.008
+end
 
 @info "Test: mouse and controls"
 # click at (x, y) from the center of a hidden window of 400 × 300 px
@@ -1292,3 +1574,283 @@ tc_w = test_window(; visible = false) do w
     return test_controls!(w, b; end_buttons = b)
 end
 @test tc_w.aborted && isnothing(tc_w.screen)
+
+@info "Test: responses"
+# experiments with a simulated participant: actions `(refreshes since the onset, action)` in the steps
+# (block, trial, name of the step); stimuli shown in the steps are added to `shown`
+rs_key(w, k, action = GLMakie.Keyboard.press) =
+    GLMakie.events(w.scene).keyboardbutton[] = GLMakie.Makie.KeyEvent(k, action)
+rs_release(w, k) = rs_key(w, k, GLMakie.Keyboard.release)
+rs_type(w, c) = GLMakie.events(w.scene).unicode_input[] = c
+rs_move(w, x, y) =
+    GLMakie.events(w.scene).mouseposition[] = size(w.scene) ./ 2 .+ Float64.((x, y))
+rs_button(w, action) = GLMakie.events(w.scene).mousebutton[] =
+    GLMakie.Makie.MouseButtonEvent(GLMakie.Mouse.left, action)
+function rs_click(w, x, y)
+    rs_move(w, x, y)
+    rs_button(w, GLMakie.Mouse.press)
+    return rs_button(w, GLMakie.Mouse.release)
+end
+function rs_participant(w, acts, f = Returns(nothing))
+    n_done = Dict{Any, Int64}()
+    n_events, n_flips = 0, 0
+    w.input = function ()
+        w.pending == 0 && nrow(w.events) > 0 && isnan(w.events.duration[end]) || return nothing
+        nrow(w.events) == n_events || ((n_events, n_flips) = (nrow(w.events), length(w.flips)))
+        id = (w.block, w.trial, w.events.label[end])
+        f(id)
+        a = get(acts, id, [])
+        k = get(n_done, id, 0) + 1
+        k <= length(a) && length(w.flips) - n_flips >= a[k][1] || return nothing
+        n_done[id] = k
+        a[k][2](w)
+        return nothing
+    end
+    return nothing
+end
+K = GLMakie.Keyboard
+rs_e = test_load(joinpath(te_dir, "tester-test-responses.toml"))
+rs_dir = mktempdir()
+rs_saved() = CSV.read(joinpath(rs_dir, "rs_trials.csv"), DataFrame)
+rs_acts = Dict(
+    # not on the stimulus, then on it
+    ("start", 0, "start") => [(1, w -> rs_click(w, 0, 0)), (3, w -> rs_click(w, 200, 0))],
+    ("search", 1, "target") => [(1, w -> rs_click(w, 0, 100)), (3, w -> rs_click(w, -280, 0))],
+    # the upper one of two stimuli
+    ("search", 2, "target") => [(2, w -> rs_click(w, -150, 0))],
+    # beside the circle, within the square around it
+    ("search", 3, "target") => [(1, w -> rs_click(w, 255, 55)), (2, w -> rs_click(w, 0, -200))],
+    # released in the next trial: the trial is saved after the release
+    ("search", 4, "target") => [(2, w -> rs_key(w, K.space))],
+    ("position", 1, "flash") => [
+        (1, w -> (@test nrow(rs_saved()) == 3; rs_release(w, K.space))),
+    ],
+    # the stimulus is not visible any more
+    ("position", 1, "delay") => [
+        (3, w -> rs_click(w, 200, 0)),
+        (4, w -> @test rs_saved().response_duration == w.trials.response_duration[1:4]),
+    ],
+    ("series", 1, "sequence") => [
+        (1, w -> rs_key(w, K._1)), (3, w -> rs_release(w, K._1)), (3, w -> rs_key(w, K.a)),
+        (4, w -> rs_key(w, K._2)), (6, w -> rs_key(w, K._3)), (7, w -> rs_key(w, K._1)),
+    ],
+    ("series", 1, "feedback") => [(1, w -> (rs_release(w, K._3); rs_release(w, K._2)))],
+    ("series", 2, "sequence") => [(1, w -> rs_key(w, K._3)), (4, w -> rs_key(w, K._1))],
+    ("rating", 1, "mood") => [(2, w -> rs_click(w, 110, 0))],
+    # "Done" without a value, click, drag, "Done"
+    ("rating", 1, "pain") => [
+        (1, w -> rs_click(w, 0, -80)), (2, w -> rs_move(w, 0, 0)),
+        (3, w -> rs_button(w, GLMakie.Mouse.press)), (4, w -> rs_move(w, 126, 5)),
+        (5, w -> rs_button(w, GLMakie.Mouse.release)), (6, w -> rs_move(w, -100, 0)),
+        (8, w -> rs_click(w, 0, -80)),
+    ],
+    ("rating", 1, "recall") => [
+        (1, w -> foreach(c -> rs_type(w, c), " Óxx")), (2, w -> rs_key(w, K.backspace)),
+        (2, w -> rs_key(w, K.backspace, K.repeat)), (3, w -> foreach(c -> rs_type(w, c), "smałego")),
+        (4, w -> rs_key(w, K.backspace)), (4, w -> rs_type(w, 'a')), (5, w -> rs_key(w, K.enter)),
+    ],
+    # not confirmed
+    ("rating", 1, "late") => [(2, w -> rs_click(w, -250, 0))],
+)
+function rs_run(e, acts; file_name = "")
+    plan, stimuli = NeuroAnalyzer._test_plan(e, NeuroAnalyzer.Random.Xoshiro(e.seed))
+    feedback = Dict{Any, String}()
+    w = test_window(; visible = false, size = (800, 600), file_name) do w
+        conv = NeuroAnalyzer._test_units("px", 1.0, nothing)
+        foreach(s -> NeuroAnalyzer._test_plot!(w, s, Dict{String, Any}(), conv), stimuli)
+        w.trials, rows = NeuroAnalyzer._test_trials(plan)
+        isempty(file_name) || NeuroAnalyzer._test_log_add!(w, :trials)
+        # the rehearsal is not saved
+        trials = w.trials
+        w.trials = copy(trials)
+        test_prepare!(w) do w
+            for i in eachindex(plan)
+                NeuroAnalyzer._test_run_trial!(w, plan[i], rows[i])
+            end
+        end
+        @test !any(ismissing, w.trials.onset) && !any(ismissing, w.trials.response[1:7])
+        w.trials = trials
+        @test isempty(w.held) && nrow(w.keys) == nrow(w.clicks) == 0 && isnothing(w.typed)
+        rs_participant(w, acts, function (id)
+            id[3] == "feedback" || return nothing
+            for s in stimuli
+                s.fields["type"] == "text" && s.plot.visible[] && (feedback[id] = s.fields["text"])
+            end
+        end)
+        for i in eachindex(plan)
+            NeuroAnalyzer._test_run_trial!(w, plan[i], rows[i])
+        end
+        NeuroAnalyzer._test_wait_release!(w)
+        w.input = nothing
+        # nothing is left on the screen
+        @test !any(p -> p.visible[], NeuroAnalyzer._test_plots(stimuli))
+        return nothing
+    end
+    return w, feedback, stimuli
+end
+rs_w, rs_fb, rs_stim = rs_run(rs_e, rs_acts; file_name = joinpath(rs_dir, "rs.csv"))
+rs_t = rs_w.trials
+rs_row(b, s = "") = rs_t[(rs_t.block .== b) .&& (s == "" .|| rs_t.step .== s), :]
+@test !rs_w.aborted && nrow(rs_t) == nrow(test_trials(rs_e)) == 21
+@test rs_w.events.trial[1] == 0 && rs_w.clicks.control[1:2] == ["", "sun"]
+d = rs_row("search")
+@test d.response == ["house", "tree", "word", "space"] && d.correct == [true, true, false, true]
+@test all(0 .< d.rt .< 1) && all(d.response_duration .> 0) && all(d.response_number .== 1)
+@test d.response_duration[4] == only(rs_w.keys.duration[rs_w.keys.key .== "space"]) > 0.01
+@test [rs_fb[("search", i, "feedback")] for i = 1:4] ==
+      ["correct", "correct", "incorrect", "correct"]
+@test only(rs_row("position").response) == "sun" && only(rs_row("position").correct)
+@test only(rs_row("position").rt) > 0.05
+d = rs_row("series")
+@test d.response_number == repeat(1:3, 4)
+@test isequal(d.response, ["1", "2", "3", "3", "1", fill(missing, 7)...])
+@test d.correct == [true, true, true, true, false, false, false, false, false, true, true, true]
+@test all(diff(d.rt[1:3]) .> 0) && all(ismissing, d.rt[6:12])
+@test all(d.response_duration[1:3] .> 0) && ismissing(d.response_duration[4])
+@test d.onset[1] == d.onset[3] < d.onset[4]
+@test [rs_fb[("series", i, "feedback")] for i = 1:4] ==
+      ["correct", "incorrect", "no response", "correct"]
+# the step ended with the third response; without all responses: after its duration
+@test rs_w.events.duration[(rs_w.events.block .== "series") .&& (rs_w.events.label .== "sequence")] ≈
+      [8 / 60, 0.4, 0.4, 0.4] atol = 0.04
+d = rs_row("rating")
+@test d.response == ["good", "7.5", "Ósma", "0.0"]
+@test isequal(d.correct, [missing, missing, true, missing])
+@test all(d.rt[1:3] .> 0) && ismissing(d.rt[4]) && all(ismissing, d.response_duration)
+@test rs_w.clicks.control[(end - 4):end] == ["mood: good", "", "pain: 5.0", "Done", "pain: 0.0"]
+# files
+rs_csv = CSV.read(joinpath(rs_dir, "rs_trials.csv"), DataFrame; types = Dict(:response => String))
+@test isequal(rs_csv.response, rs_t.response) && isequal(rs_csv.response_duration, rs_t.response_duration)
+@test isequal(CSV.read(joinpath(rs_dir, "rs_keys.csv"), DataFrame).duration, rs_w.keys.duration)
+# areas that can be clicked
+rs_in(name, x, y) = NeuroAnalyzer._test_inside(
+    only(last(c) for c in NeuroAnalyzer._test_plan(rs_e, NeuroAnalyzer.Random.Xoshiro(5))[1][2].steps[1].click if first(c) == name) |>
+    s -> only(p.outline for p in rs_stim if p.fields == s.fields), Float64(x), Float64(y),
+)
+@test rs_in("gabor", 48, 248) && !rs_in("gabor", 52, 200)
+@test rs_in("ring", 200, 248) && !rs_in("ring", 240, 240)
+@test rs_in("fixation", -200, 218) && !rs_in("fixation", -184, 216)
+@test rs_in("word", 30, -200) && !rs_in("word", 0, -240) && !rs_in("word", 60, -200)
+
+# errors in experiment files
+rs_toml = read(joinpath(te_dir, "tester-test-responses.toml"), String)
+for (rs_from, rs_to, rs_msg) in (
+    ("click = [\"house\", \"sun\"]", "click = [\"house\", \"moon\"]", "\"moon\" is not in \"show\""),
+    ("click = [\"house\", \"sun\"], correct = \"sun\"", "click = []", "\"click\" is empty"),
+    ("correct = \"sun\"", "correct = \"Sun\"", "or \"click\""),
+    ("type = \"rectangle\"\nsize = [200, 100]", "type = \"line\"\npoints = [[0, 0], [5, 5]]", "cannot be clicked"),
+    ("responses = 3", "responses = 0", "responses must be"),
+    ("responses = 3", "responses = 2", "one value or 2"),
+    ("correct = \"\$sequence\"", "correct = [\"1\", \"2\"]", "one value or 3"),
+    ("correct = \"\$sequence\"", "correct = [\"1\", \"2\", \"9\"]", "\"9\" is not in \"keys\""),
+    ("{ name = \"pain\", show = \"pain\" }", "{ name = \"pain\", show = \"pain\", keys = \"a\" }", "not allowed with \"scale\""),
+    ("{ name = \"pain\", show = \"pain\" }", "{ name = \"pain\", show = \"pain\", responses = 2 }", "requires"),
+    ("{ name = \"pain\", show = \"pain\" }", "{ name = \"pain\", show = \"pain\", correct = 5 }", "\"correct\" is not allowed"),
+    ("{ name = \"pain\", show = \"pain\" }", "{ name = \"pain\", show = [\"pain\", \"mood\"] }", "only one"),
+    ("[\"question\", \"mood\"]", "[\"question\", \"mood\"], correct = \"god\"", "not in \"options\""),
+    ("missed = \"none\"", "missed = \"pain\"", "cannot collect"),
+    ("show = [\"sun\", \"none\"]\nclick = \"sun\"", "show = \"pain\"", "not saved"),
+    ("[\"bad\", \"neutral\", \"good\"]", "[\"bad\"]", "at least 2"),
+    ("[\"bad\", \"neutral\", \"good\"]", "[\"bad\", \"bad\"]", "different"),
+    ("gap = 10", "columns = 4", "columns"),
+    ("gap = 10", "flicker = 10", "unknown field"),
+    ("range = [0, 10]", "range = [10, 0]", "range"),
+    ("step = 0.5", "step = 11", "step"),
+    ("labels = [\"no pain\", \"worst pain\"]", "labels = [\"pain\"]", "2 labels"),
+    ("size = [500, 40]", "size = 500", "[width, height]"),
+    ("max_length = 5", "max_length = 0", "max_length"),
+)
+    @test occursin(rs_from, rs_toml)
+    write(joinpath(te_dir, "bad.toml"), replace(rs_toml, rs_from => rs_to; count = 1))
+    rs_err = try
+        test_load(joinpath(te_dir, "bad.toml"))
+        ""
+    catch err
+        err isa ArgumentError ? err.msg : "not an ArgumentError: $err"
+    end
+    @test occursin("bad.toml", rs_err) && occursin(rs_msg, rs_err)
+end
+
+# controls and durations of the keys in scripts
+rs_dir = mktempdir()
+test_window(; visible = false, size = (800, 600), file_name = joinpath(rs_dir, "k.csv")) do w
+    log = Any[]
+    vas = test_scale!(v -> push!(log, v), w; label = "vas", range = (-1, 1), size = (400, 20),
+        position = (0, 50), labels = ["a", "b", "c"], value = 0.12345678)
+    @test vas.value == 0.1235 && length(vas.plots) == 5
+    @test NeuroAnalyzer._test_scale_value(test_scale!(w; range = (0, 1), step = 0.1), 0.32) == 0.3
+    a = test_input!(t -> push!(log, t), w; label = "a", max_length = 3, position = (0, -50))
+    b = test_input!(w; label = "b", text = "x", position = (0, -150), characters = "ąż")
+    @test isempty(a.text) && b.text == "x"
+    acts = Dict(("", 0, "form") => [
+        (1, w -> rs_type(w, 'q')), (1, w -> rs_type(w, '\U10FFFF')), # no font has it
+        (2, w -> (rs_move(w, -100, 50); rs_button(w, GLMakie.Mouse.press))),
+        (3, w -> rs_move(w, 999, 0)), (5, w -> rs_button(w, GLMakie.Mouse.release)),
+        (6, w -> rs_click(w, 0, -150)), (7, w -> rs_type(w, 'ż')),
+        (8, w -> rs_click(w, 0, -50)), (9, w -> rs_type(w, 'r')), (10, w -> rs_key(w, K.kp_enter)),
+    ])
+    rs_participant(w, acts)
+    @test test_controls!(w, vas, a, b; end_buttons = [a, b], label = "form") === a
+    rs_release(w, K.kp_enter)
+    w.input = nothing
+    @test (a.text, b.text, vas.value) == ("qr", "xż", 1.0) && log == [-0.5, 1.0, "qr"]
+    @test w.clicks.control == ["vas: -0.5", "b", "a"] && isnothing(w.typed)
+    # the first click on a scale ends the presentation
+    rs_participant(w, Dict(("", 0, "quick") => [(2, w -> rs_click(w, 0, 50))]))
+    @test test_controls!(w, vas; end_buttons = vas, label = "quick") === vas && vas.value == 0
+    w.input = nothing
+    test_select!(vas, -1)
+    test_select!(a, "abc")
+    @test vas.value == -1 && a.text == "abc" && length(log) == 4
+    test_select!(vas, NaN)
+    @test vas.plots[2].color[].alpha == 0
+    test_enable!(a, false)
+    @test NeuroAnalyzer._test_focus([a]) === nothing
+    for f in (
+        () -> test_select!(vas, 2), () -> test_select!(vas, "a"), () -> test_select!(a, 1),
+        () -> test_select!(a, "abcd"), () -> test_scale!(w; range = (1, 0)),
+        () -> test_scale!(w; labels = ["a"]), () -> test_scale!(w; value = 101),
+        () -> test_scale!(w; step = 200), () -> test_input!(w; max_length = 0),
+        () -> test_input!(w; text = "ab", max_length = 1), () -> test_input!(w; characters = "\U10FFFF"),
+        () -> test_stimulus!(w, "scale"),
+    )
+        @test_throws ArgumentError f()
+    end
+
+    # keys: durations; saved after the release
+    n = nrow(w.keys)
+    keys_saved() = nrow(CSV.read(joinpath(rs_dir, "k_keys.csv"), DataFrame))
+    t = test_show!(w; frames = 30, label = "taps") do i
+        i == 2 && rs_key(w, K.a)
+        i == 5 && rs_key(w, K.b)
+        i == 7 && rs_key(w, K.a, K.repeat) # held down: not a new key
+        i == 8 && rs_release(w, K.a)
+        i == 9 && rs_release(w, K.c) # was not pressed
+        return nothing
+    end
+    d = test_responses(w; from = t)
+    @test names(d) == ["key", "rt", "duration"] && d.key == ["a", "b"]
+    @test d.duration[1] ≈ 6 / w.refresh_rate atol = 0.01
+    @test isnan(d.duration[2]) && length(w.held) == 1 && w.keys.time[n + 1] ≈ d.rt[1] + t
+    @test test_responses(w; keys = ["b"], from = t).key == ["b"]
+    r = test_response(w; from = t)
+    @test r.key == "a" && r.duration == d.duration[1]
+    w.trial += 1
+    test_show!(w; frames = 3)
+    @test keys_saved() == n + 1
+    rs_release(w, K.b)
+    w.trial += 1
+    test_show!(w; frames = 10)
+    @test keys_saved() == n + 2 && w.keys.duration[end] > 0.3
+    # a key held for a long time does not stop the saving
+    rs_key(w, K.a)
+    rs_key(w, K.b)
+    rs_release(w, K.b)
+    w.trial += 1
+    test_show!(w; frames = 10)
+    @test keys_saved() == n + 2
+    w.keys.time[n + 3] -= 11
+    w.trial += 1
+    test_show!(w; frames = 10)
+    return @test keys_saved() == n + 4
+end
