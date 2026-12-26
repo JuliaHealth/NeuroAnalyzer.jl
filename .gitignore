@@ -4,3 +4,4 @@
 /coverage_report.txt
 *.cov
 /scripts/sysimage/
+/scripts/neurotester_check/

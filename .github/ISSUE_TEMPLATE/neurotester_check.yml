@@ -1,0 +1,54 @@
+name: NeuroTester check results
+description: Share the results of scripts/neurotester_check.jl from your computer
+title: "NeuroTester check: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for checking NeuroTester on your computer. Please add the graphics card and the desktop to the title, e.g. "NeuroTester check: NVIDIA RTX 3060, GNOME".
+
+        This issue is public. The script does not save the names of the user and computer, but look through the report before you submit it.
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Paste the contents of `report.md`.
+    validations:
+      required: true
+  - type: textarea
+    id: archive
+    attributes:
+      label: Archive
+      description: Attach the `.zip` file created by the script (drag it here).
+    validations:
+      required: true
+  - type: input
+    id: monitor
+    attributes:
+      label: Monitor
+      description: Manufacturer and model, and how it is connected (DisplayPort, HDMI, built-in).
+  - type: dropdown
+    id: computer
+    attributes:
+      label: Computer
+      options:
+        - Desktop
+        - Laptop
+        - Virtual machine
+        - Other
+  - type: textarea
+    id: photodiode
+    attributes:
+      label: Photodiode
+      description: If you measured the delay of the monitor with a photodiode, its mean and variability, and the device used.
+  - type: textarea
+    id: other
+    attributes:
+      label: Other information
+      description: E.g. problems seen on the screen, settings of the graphics driver.
+  - type: checkboxes
+    id: publish
+    attributes:
+      label: Website
+      options:
+        - label: The results may be published in the table of tested systems on neuroanalyzer.org (without my name).

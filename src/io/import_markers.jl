@@ -45,7 +45,8 @@ function import_markers(
         DataFrame;
         stringtype = String,
         missingstring = ["n/a", ""],
-        types = (_, nm) -> Symbol(nm) in txt ? String : nothing,
+        types = Dict(nm => String for nm in txt),
+        validate = false, # not every layout has all of these columns
     )
     cols = names(df)
 
