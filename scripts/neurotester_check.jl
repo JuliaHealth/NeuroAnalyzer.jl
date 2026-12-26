@@ -14,6 +14,10 @@
 #                      with power-profiles-daemon, Windows); the previous one is restored
 #   --yes              start without waiting for Enter
 #
+# Tested version of NeuroAnalyzer: a script in a copy of the git repository tests this copy (its packages
+# are installed if necessary), otherwise the version installed in the active environment. To choose the
+# environment: julia --project=FOLDER scripts/neurotester_check.jl
+#
 # Comparison of the saved results (Markdown table, printed), without running any tests:
 #
 #   julia scripts/neurotester_check.jl --compare RESULTS1 RESULTS2 ...
@@ -59,6 +63,7 @@
 # The times are those reported by the system: the delay of the monitor can be measured only with a
 # photodiode.
 
+import Pkg
 using Dates
 using Statistics
 using TOML
@@ -66,7 +71,6 @@ using p7zip_jll: p7zip
 
 const CHILD = !isempty(ARGS) && ARGS[1] == "--child"
 CHILD && @eval using NeuroAnalyzer
-CHILD && @eval import Pkg
 
 # version of the format of report.toml
 const FORMAT = 1
@@ -265,20 +269,26 @@ function installed_commit(root::String)::String
     return "tree " * first(tree, 8)
 end
 
-# version and revision of the tested NeuroAnalyzer, and of this script if it is from another copy (the
-# results may be wrong if their versions differ)
+# is it a folder of the git repository of NeuroAnalyzer?
+is_repository(root::String)::Bool =
+    ispath(joinpath(root, ".git")) &&
+    field(contents(joinpath(root, "Project.toml")), "name") == "NeuroAnalyzer"
+
+# version and revision of NeuroAnalyzer in a folder
+function revision(root::String)::String
+    c = ispath(joinpath(root, ".git")) ? commit(root) : installed_commit(root)
+    return field(contents(joinpath(root, "Project.toml")), "version") * (c == "" ? "" : " ($c)")
+end
+
+# revision of the tested NeuroAnalyzer, and of this script if it is from another copy (the results may
+# be wrong if their versions differ)
 function revisions()::Dict{String, Any}
     root = pkgdir(NeuroAnalyzer)
-    c = ispath(joinpath(root, ".git")) ? commit(root) : installed_commit(root)
-    d = Dict{String, Any}(
-        "neuroanalyzer" => string(pkgversion(NeuroAnalyzer), c == "" ? "" : " ($c)"),
-    )
+    d = Dict{String, Any}("neuroanalyzer" => revision(root))
     copy = dirname(@__DIR__)
     if realpath(copy) != realpath(root)
         # the script may be also in a folder that is not a copy of the repository
-        is_copy = ispath(joinpath(copy, ".git")) &&
-            field(contents(joinpath(copy, "Project.toml")), "name") == "NeuroAnalyzer"
-        c = is_copy ? commit(copy) : ""
+        c = is_repository(copy) ? commit(copy) : ""
         d["script"] = "from another copy of NeuroAnalyzer (" * (c == "" ? "revision not known" : c) * ")"
     end
     return d
@@ -1046,9 +1056,30 @@ function display_modes()
     return usage_error("no graphical session (WAYLAND_DISPLAY and DISPLAY are not set).")
 end
 
-# environment with NeuroAnalyzer: the active one or the folder of the repository
-project()::String =
-    isnothing(Base.identify_package("NeuroAnalyzer")) ? dirname(@__DIR__) : Base.active_project()
+# environment with NeuroAnalyzer: the one chosen by the user (--project, JULIA_PROJECT), the copy of the
+# repository with this script or the active one
+function project()::String
+    root = dirname(@__DIR__)
+    chosen = Base.JLOptions().project != C_NULL || haskey(ENV, "JULIA_PROJECT")
+    !chosen && is_repository(root) && return root
+    return isnothing(Base.identify_package("NeuroAnalyzer")) ? root : Base.active_project()
+end
+
+# prepare the environment of the tests and show the version that will be tested
+function prepare_project()::Nothing
+    root = dirname(@__DIR__)
+    if project() == root
+        code = "import Pkg; Pkg.instantiate()"
+        success(pipeline(`$(Base.julia_cmd()) --startup-file=no --project=$root -e $code`; stdout, stderr)) ||
+            usage_error("packages of $root cannot be installed; try: julia --project=$root -e 'import Pkg; Pkg.resolve(); Pkg.instantiate()'")
+    else
+        f = Base.locate_package(Base.identify_package("NeuroAnalyzer"))
+        isnothing(f) && usage_error("NeuroAnalyzer is not installed in $(project()).")
+        root = dirname(dirname(f))
+    end
+    println("NeuroAnalyzer: ", revision(root), ", ", root)
+    return nothing
+end
 
 function start(r, dir::String, opt)::Base.Process
     log = joinpath(dir, r.name * ".log")
@@ -1126,6 +1157,7 @@ function main(args)::Nothing
     for (m, g) in modes
         m == "wayland" && push!(runs, (name = "wayland_trace", mode = m, glfw = g, full = true, trace = true))
     end
+    prepare_project()
     system = system_details()
     folder = output_folder(opt.out)
 
