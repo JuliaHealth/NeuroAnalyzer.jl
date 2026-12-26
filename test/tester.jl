@@ -433,6 +433,32 @@ test_window(; visible = false) do w
     onset = test_show!(w; frames = 3, end_keys = ["space"])
     @test isnothing(test_response(w; keys = ["space"], from = onset))
 end
+# frames repeated after the rehearsal: not logged, stimuli that were not shown yet are hidden
+test_window(; visible = false) do w
+    a = poly!(w.scene, GLMakie.Rect(0, 0, 50, 20); color = :white)
+    b = poly!(w.scene, GLMakie.Rect(0, 0, 50, 20); color = :white, visible = false)
+    seen = Tuple{Int64, Bool, Bool}[]
+    w.input = () -> (push!(seen, (length(w.flips), a.visible[], b.visible[])); nothing)
+    # the window is hidden: synchronized with the driver only for this test
+    w.sync = :swap
+    test_prepare!(w)
+    @test isempty(w.flips) && isempty(w.dropped) && nrow(w.events) == 0 && w.pending == 0
+    @test a.visible[] && !b.visible[] && w.sync === :swap
+    k = filter(x -> x[1] > 0, seen)
+    @test maximum(first, k) == 9 && !any(x -> x[2] || x[3], k)
+    # after a stimulus: the screen does not change
+    test_show!(w, b; frames = 2, label = "b")
+    empty!(seen)
+    test_prepare!(w)
+    @test length(w.flips) == length(w.dropped) == 3 && nrow(w.events) == 1
+    k = filter(x -> x[1] > 3, seen)
+    @test maximum(first, k) == 12 && all(x -> x[2] && !x[3], k)
+    # after ESC: no more frames
+    w.aborted = true
+    NeuroAnalyzer._test_settle!(w, false)
+    @test length(w.flips) == 3
+    w.aborted = false
+end
 
 @info "Test: test_response()"
 tw = test_window(; visible = false) do w

@@ -752,6 +752,34 @@ function _test_measure!(w::TESTWINDOW, nominal::Float64; n::Int64 = 120)::Nothin
     return nothing
 end
 
+# Repeat the screen for several frames before the first trial, without logging them. After a pause
+# without flips the queue of frames of the desktop is empty and the driver does not wait until the
+# flip: the first intervals are too short (native Wayland, 60 Hz: 3 intervals of 11 to 12 ms), and so
+# would be the logged duration of the first stimulus.
+# `is_empty`: nothing has been shown yet: all plots are hidden, as in the first trial they could be
+# seen before their logged onset
+function _test_settle!(w::TESTWINDOW, is_empty::Bool; n::Int64 = 10)::Nothing
+    plots = is_empty ? copy(w.scene.plots) : GLMakie.AbstractPlot[]
+    was_visible = Bool[p.visible[] for p in plots]
+    n_flips = length(w.flips)
+    try
+        for p in plots
+            p.visible = false
+        end
+        for _ = 1:n
+            w.aborted && break
+            _test_flip!(w)
+        end
+    finally
+        for (p, v) in zip(plots, was_visible)
+            p.visible = v
+        end
+        resize!(w.flips, n_flips)
+        resize!(w.dropped, n_flips)
+    end
+    return nothing
+end
+
 # clear the log (after the warm-up)
 function _test_reset!(w::TESTWINDOW)::Nothing
     empty!(w.flips)

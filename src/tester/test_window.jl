@@ -474,9 +474,9 @@ end
     test_prepare!(w)
     test_prepare!(f, w)
 
-Prepare the presentation, without showing anything: draw all stimuli of the scene once, so that their first presentation is not delayed by compiling the code and loading the data to the graphics card, and rehearse the function `f`.
+Prepare the presentation, without changing the screen: draw all stimuli of the scene once, so that their first presentation is not delayed by compiling the code and loading the data to the graphics card, and rehearse the function `f`.
 
-The first run of any Julia code is slow (it is compiled), which drops frames in the first trial. Use the second method to run the code of a trial (each kind of trial once) before the test: it is executed at full speed, its frames are drawn but not shown, its sounds are not played and its events are not logged.
+The first run of any Julia code is slow (it is compiled), which drops frames in the first trial. Use the second method to run the code of a trial (each kind of trial once) before the test: it is executed at full speed, its frames are drawn but not shown, its sounds are not played and its events are not logged. Then the screen is repeated for 10 frames, so that the timing of the first trial is stable: start the trial immediately after `test_prepare!()`.
 
 Call it when all stimuli have been added to `w.scene`, before the first trial, and again after adding new ones.
 
@@ -503,8 +503,9 @@ end
 """
 function test_prepare!(f::Function, w::NeuroAnalyzer.TESTWINDOW)::Nothing
     _test_check_open(w)
-    # the last stimulus stays on the screen during the rehearsal
-    w.pending > 0 && _test_flip_check!(w)
+    # the current state of the scene stays on the screen during the rehearsal
+    is_shown = w.pending > 0
+    is_shown && _test_flip_check!(w)
     plots = copy(w.scene.plots)
     was_visible = Bool[p.visible[] for p in plots]
     sync = w.sync
@@ -558,6 +559,9 @@ function test_prepare!(f::Function, w::NeuroAnalyzer.TESTWINDOW)::Nothing
     # collect the garbage now rather than during the presentation
     GC.gc()
     _test_sound_settle!(w)
+    # only if it is known what is on the screen: nothing yet or the scene shown above
+    is_empty = isempty(w.flips)
+    w.sync !== :timer && (is_empty || is_shown) && _test_settle!(w, is_empty)
     # keys pressed in the meantime still wait in the queue of the system: without this they would be
     # taken for the response to the first stimulus
     _test_input!(w)
