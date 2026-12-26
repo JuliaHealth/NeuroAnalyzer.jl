@@ -302,7 +302,7 @@ The significance is tested if `nboot > 0` (bootstrap of the trials, see `erds()`
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_erds(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     bl::Tuple{Real, Real},
     flim::Union{Nothing, Tuple{Real, Real}} = nothing,
@@ -319,7 +319,7 @@ function plot_erds(
     title::String = "default",
     cmap::Symbol = :bluesreds,
     mono::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
     kwargs...,
 )::GLMakie.Figure
     # validate

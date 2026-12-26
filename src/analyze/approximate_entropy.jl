@@ -129,12 +129,12 @@ All pairs of sequences are compared: the calculation is slow for long signals (e
 2. Richman JS, Moorman JR. Physiological time-series analysis using approximate entropy and sample entropy. Am J Physiol Heart Circ Physiol. 2000;278(6):H2039-H2049.
 """
 function approximate_entropy(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     m::Int64 = 2,
     r::Real = 0.2,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::Matrix{Float64}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

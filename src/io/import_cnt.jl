@@ -31,7 +31,7 @@ function import_cnt(
     detect_type::Bool = true,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     _check_var(data_format, [:auto, :i32, :i16], "data_format")
@@ -514,7 +514,7 @@ function import_cnt(
     hdr = _create_header(; subject = s, recording = r)
 
     locs = _cnt_locs(clabels, ch_type, cx_coord, cy_coord)
-    obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
     if DataFrames.nrow(locs) > 0
         _info("The channel locations are the 2-D display layout of the recording software")
     else

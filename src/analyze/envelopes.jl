@@ -198,10 +198,10 @@ Named tuple:
 - `t::Vector{Float64}`: time points
 """
 function tenv(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     d::Int64 = 32,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     e::Array{Float64, 3},
     t::Vector{Float64},
@@ -252,11 +252,11 @@ Named tuple:
 - `t::Vector{Float64}`: time points
 """
 function tenv_mean(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     dims::Int64,
     d::Int64 = 32,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     em::Matrix{Float64},
     el::Matrix{Float64},
@@ -309,11 +309,11 @@ Named tuple:
 - `t::Vector{Float64}`: time points
 """
 function tenv_median(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     dims::Int64,
     d::Int64 = 32,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     em::Matrix{Float64},
     el::Matrix{Float64},
@@ -377,7 +377,7 @@ Named tuple:
 - `f::Vector{Float64}`: frequencies
 """
 function penv(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     d::Int64 = 8,
     method::Symbol = :welch,
@@ -388,7 +388,7 @@ function penv(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     e::Array{Float64, 3},
     f::Vector{Float64},
@@ -472,7 +472,7 @@ Named tuple:
 - `f::Vector{Float64}`: frequencies
 """
 function penv_mean(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     dims::Int64,
     d::Int64 = 8,
@@ -484,7 +484,7 @@ function penv_mean(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     em::Matrix{Float64},
     el::Matrix{Float64},
@@ -565,7 +565,7 @@ Named tuple:
 - `f::Vector{Float64}`: frequencies
 """
 function penv_median(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     dims::Int64,
     d::Int64 = 8,
@@ -577,7 +577,7 @@ function penv_median(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     em::Matrix{Float64},
     el::Matrix{Float64},
@@ -658,7 +658,7 @@ Named tuple:
 - `t::Vector{Float64}`: spectrogram time
 """
 function senv(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     d::Int64 = 2,
     threshold::Union{Real, Nothing} = nothing,
@@ -673,7 +673,7 @@ function senv(
     wlen::Int64 = sr(obj),
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     e::Array{Float64, 3},
     t::Vector{Float64},
@@ -796,7 +796,7 @@ Named tuple:
 - `t::Vector{Float64}`: time points
 """
 function senv_mean(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     dims::Int64,
     d::Int64 = 2,
@@ -812,7 +812,7 @@ function senv_mean(
     wlen::Int64 = sr(obj),
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     em::Matrix{Float64},
     el::Matrix{Float64},
@@ -900,7 +900,7 @@ Named tuple:
 - `t::Vector{Float64}`: time points
 """
 function senv_median(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     dims::Int64,
     d::Int64 = 2,
@@ -916,7 +916,7 @@ function senv_median(
     wlen::Int64 = sr(obj),
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     em::Matrix{Float64},
     el::Matrix{Float64},
@@ -984,10 +984,10 @@ Named tuple:
 - `t::Vector{Float64}`: time points
 """
 function henv(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     d::Int64 = 32,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     e::Array{Float64, 3},
     t::Vector{Float64},
@@ -1045,10 +1045,10 @@ Named tuple:
 - `t::Vector{Float64}`: time points
 """
 function henv_mean(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     dims::Int64, d::Int64 = 32,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     em::Matrix{Float64},
     el::Matrix{Float64},
@@ -1103,11 +1103,11 @@ Named tuple:
 - `t::Vector{Float64}`: time points
 """
 function henv_median(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     dims::Int64,
     d::Int64 = 32,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     em::Matrix{Float64},
     el::Matrix{Float64},

@@ -86,10 +86,10 @@ Wraps FractalDimensions.higuchi_dim() to compute the Higuchi fractal dimension (
 The Higuchi FD estimates the fractal dimension directly from the time series by measuring how the length of the signal scales with the lag parameter k. Values range from 1 (smooth/linear) to 2 (maximally irregular/random).
 """
 function hfd(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::Matrix{Float64}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

@@ -65,7 +65,7 @@ Export a recording to a Neurodata Without Borders (NWB 2.x) file (read by pynwb,
 - `Nothing`
 """
 function export_nwb(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     session_description::String = "",
     subject_id::String = "",
@@ -326,7 +326,7 @@ function export_nwb(
 
         # cached schema
         spec = HDF5.create_group(f, "specifications")
-        root = joinpath(NeuroAnalyzer._PATH, "nwb_schema")
+        root = joinpath(NA._PATH, "nwb_schema")
         for ns in readdir(root)
             isdir(joinpath(root, ns)) || continue
             for v in readdir(joinpath(root, ns))

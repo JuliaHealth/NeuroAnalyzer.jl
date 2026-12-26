@@ -23,7 +23,7 @@ Load a NIRx recording (NIRStar: NIRScout, NIRSport; Aurora: NIRSport2) and retur
 
 1. https://nirx.net/file-formats
 """
-function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
+function import_nirx(file_name::String)::NA.NEURO
     # validate
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
@@ -325,7 +325,7 @@ function import_nirx(file_name::String)::NeuroAnalyzer.NEURO
 
     history = String[]
 
-    obj = NeuroAnalyzer.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
     # unit of the optode positions (system unknown)
     DataFrames.nrow(obj.locs) > 0 && _set_locs_coord!(
         obj,

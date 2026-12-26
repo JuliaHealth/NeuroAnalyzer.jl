@@ -46,7 +46,7 @@ function study_create(
     name::String = "",
     notes::String = "",
     covariates::NamedTuple = NamedTuple(),
-)::NeuroAnalyzer.STUDY
+)::NA.STUDY
     isempty(files) && throw(ArgumentError("files must not be empty."))
     n = length(files)
     for (v, nm) in ((subject, "subject"), (session, "session"), (group, "group"))
@@ -133,7 +133,7 @@ Create a study (group-level analysis) from a design table: one row per recording
 """
 function study_create(
     design::DataFrame; root::String = pwd(), name::String = "", notes::String = "",
-)::NeuroAnalyzer.STUDY
+)::NA.STUDY
     d = copy(design)
     for c in (:subject, :session, :group, :file)
         c in propertynames(d) || throw(ArgumentError("Design table must have a $c column."))
@@ -147,7 +147,7 @@ function study_create(
 
     isdir(root) || throw(ArgumentError("Folder $root does not exist."))
     study =
-        NeuroAnalyzer.STUDY(name, notes, abspath(root), d, Dict{Symbol, Any}(), String[])
+        NA.STUDY(name, notes, abspath(root), d, Dict{Symbol, Any}(), String[])
 
     # validate
     allunique(study_files(study; all = true)) ||
@@ -217,7 +217,7 @@ function study_bids(
     name::String = "",
     notes::String = "",
     kwargs...,
-)::NeuroAnalyzer.STUDY
+)::NA.STUDY
     bf = bids_files(root; subject, session, task, run, modality)
     DataFrames.nrow(bf) > 0 || throw(ArgumentError("No recordings selected in $root."))
     bf.session = [isempty(s) ? "1" : s for s in bf.session]
@@ -320,22 +320,22 @@ Return the full paths of the study files.
 
 - `Vector{String}`
 """
-function study_files(study::NeuroAnalyzer.STUDY; all::Bool = false)::Vector{String}
+function study_files(study::NA.STUDY; all::Bool = false)::Vector{String}
     rows = all ? (1:DataFrames.nrow(study.design)) : findall(study.design.include)
     return [_study_path(study, f) for f in study.design.file[rows]]
 end
 
 # full path of a study file
-_study_path(study::NeuroAnalyzer.STUDY, f::String)::String =
+_study_path(study::NA.STUDY, f::String)::String =
     isabspath(f) ? f : joinpath(study.root, f)
 
 # file name stored in the design: relative to the root if it is inside the root
-function _study_rel(study::NeuroAnalyzer.STUDY, f::String)::String
+function _study_rel(study::NA.STUDY, f::String)::String
     r = relpath(abspath(f), study.root)
     return startswith(r, "..") ? abspath(f) : r
 end
 
-function Base.show(io::IO, ::MIME"text/plain", study::NeuroAnalyzer.STUDY)
+function Base.show(io::IO, ::MIME"text/plain", study::NA.STUDY)
     d = study.design
     inc = d[d.include, :]
     println(io, "NeuroAnalyzer STUDY", isempty(study.name) ? "" : ": $(study.name)")
@@ -359,7 +359,7 @@ function Base.show(io::IO, ::MIME"text/plain", study::NeuroAnalyzer.STUDY)
     return nothing
 end
 
-Base.show(io::IO, study::NeuroAnalyzer.STUDY) =
+Base.show(io::IO, study::NA.STUDY) =
     print(io, "STUDY($(repr(study.name)), $(DataFrames.nrow(study.design)) recordings)")
 
 """
@@ -378,7 +378,7 @@ Check the study recordings: load each file and compare it with the first include
 - `DataFrame`: one row per recording: `subject`, `session`, `file`, `data_type`, `sr`, `channels`, `epoch_len`, `epochs`, `conditions`, `ok` and `issue` (empty if compatible)
 """
 function study_check(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     ch::Union{String, Vector{String}, Regex} = "all",
     all::Bool = false,
 )::DataFrame
@@ -455,7 +455,7 @@ Named tuple:
 - `bad::BitMatrix`: bad channels, shape (recording, channel)
 - `labels::Vector{String}`: channel labels of `bad` (of all recordings, in order of appearance)
 """
-function study_overview(study::NeuroAnalyzer.STUDY; all::Bool = true)::NamedTuple
+function study_overview(study::NA.STUDY; all::Bool = true)::NamedTuple
     rows = all ? collect(1:DataFrames.nrow(study.design)) : findall(study.design.include)
     isempty(rows) && throw(ArgumentError("No recordings included."))
     d = study.design[rows, :]
@@ -521,7 +521,7 @@ function study_overview(study::NeuroAnalyzer.STUDY; all::Bool = true)::NamedTupl
 end
 
 # properties of a recording that must match across the study
-_study_sig(obj::NeuroAnalyzer.NEURO, chi::Vector{Int64}) = (
+_study_sig(obj::NA.NEURO, chi::Vector{Int64}) = (
     data_type = datatype(obj),
     sr = sr(obj),
     labels = labels(obj)[chi],
@@ -569,16 +569,16 @@ const _SILENT_N = Ref(0)
 const _SILENT_V = Ref(true)
 function _silent(f::Function)
     lock(_SILENT_LOCK) do
-        _SILENT_N[] == 0 && (_SILENT_V[] = NeuroAnalyzer.verbose)
+        _SILENT_N[] == 0 && (_SILENT_V[] = NA.verbose)
         _SILENT_N[] += 1
-        return NeuroAnalyzer.verbose = false
+        return NA.verbose = false
     end
     try
         return f()
     finally
         lock(_SILENT_LOCK) do
             _SILENT_N[] -= 1
-            return _SILENT_N[] == 0 && (NeuroAnalyzer.verbose = _SILENT_V[])
+            return _SILENT_N[] == 0 && (NA.verbose = _SILENT_V[])
         end
     end
 end

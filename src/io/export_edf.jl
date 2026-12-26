@@ -27,7 +27,7 @@ Export a recording to EDF+ (European Data Format, 16-bit integers; one of the fo
 - `Nothing`
 """
 function export_edf(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     plus::Bool = true,
     record_duration::Real = 1,
@@ -55,7 +55,7 @@ Export a recording to BDF+ (BioSemi Data Format, 24-bit integers; one of the for
 - `Nothing`
 """
 function export_bdf(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     plus::Bool = true,
     record_duration::Real = 1,
@@ -164,7 +164,7 @@ function _edf_write_records(
 end
 
 function _export_edf(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     bdf::Bool,
     plus::Bool,

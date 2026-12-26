@@ -109,13 +109,13 @@ With a high sampling rate and `tau = 1`, neighboring samples of a low-pass filte
 2. Olofsen E, Sleigh JW, Dahan A. Permutation entropy of the electroencephalogram: a measure of anaesthetic drug effect. Br J Anaesth. 2008;101(6):810-821.
 """
 function permutation_entropy(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     m::Int64 = 3,
     tau::Int64 = 1,
     norm::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::Matrix{Float64}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

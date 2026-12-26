@@ -112,12 +112,12 @@ Perform wavelet band-pass filtering.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function wbp(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
     frq::Real,
     ncyc::Int64 = 6,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     wbp!(obj_new; ch = ch, pad = pad, frq = frq, ncyc = ncyc)
 
@@ -142,7 +142,7 @@ Perform wavelet band-pass filtering.
 - `Nothing`
 """
 function wbp!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
     frq::Real,

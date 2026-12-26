@@ -46,7 +46,7 @@ end
 # filtered peak: `:channel` (label), `:frequency` (Hz), `:bandwidth` (optimized notch bandwidth,
 # Hz); the filtered frequencies are added to the `:notch` header field
 function _iir!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Vector{Int64},
     fline::Real,
     pr::Real,
@@ -71,8 +71,8 @@ function _iir!(
     _info("Removing power line noise at $fline Hz and its harmonics")
 
     # messages of the internal filtering are not shown; verbose is restored even if an error occurs
-    verbose_tmp = NeuroAnalyzer.verbose
-    NeuroAnalyzer.verbose = false
+    verbose_tmp = NA.verbose
+    NA.verbose = false
     try
         progbar = Progress(
             length(ch);
@@ -115,7 +115,7 @@ function _iir!(
         end
         progress_bar && finish!(progbar)
     finally
-        NeuroAnalyzer.verbose = verbose_tmp
+        NA.verbose = verbose_tmp
     end
 
     isempty(no_peak) || _warn(
@@ -192,7 +192,7 @@ The rest of the spectrum is not changed; non-stationary noise (amplitude or freq
 3. Mullen T. CleanLine EEGLAB plugin. San Diego, CA: Neuroimaging Informatics Tools and Resources Clearinghouse (NITRC); 2012.
 """
 function remove_powerline(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pl_frq::Real = obj.header.recording[:line_frequency],
     method::Symbol = :iir,
@@ -211,7 +211,7 @@ function remove_powerline(
     wstep::Real = 1,
     bw::Real = 2,
     maxiter::Int64 = 10,
-)::Tuple{NeuroAnalyzer.NEURO, DataFrame}
+)::Tuple{NA.NEURO, DataFrame}
     obj_new = deepcopy(obj)
     df = remove_powerline!(
         obj_new;
@@ -273,7 +273,7 @@ Remove power line noise and its harmonics in-place (see `remove_powerline()`).
     - `:cleanline`: one row per channel and line frequency: `:channel`, `:frequency` (Hz), `:windows` (proportion of windows with a significant sinusoid), `:reduction` (dB)
 """
 function remove_powerline!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pl_frq::Real = obj.header.recording[:line_frequency],
     method::Symbol = :iir,
@@ -407,7 +407,7 @@ For each channel and epoch, the prominence of the power spectrum at 50 and 60 Hz
 
 - `Float64`: power line frequency in Hz (50 or 60), 0 if not detected
 """
-function detect_powerline(obj::NeuroAnalyzer.NEURO; pr::Real = 3)::Float64
+function detect_powerline(obj::NA.NEURO; pr::Real = 3)::Float64
     sr(obj) > 2 * (minimum(_LINE_FREQUENCIES) + 5) ||
         throw(
             ArgumentError(
@@ -459,7 +459,7 @@ Detect the power line noise frequency (see `detect_powerline()`) and store it in
 
 - `Nothing`
 """
-function detect_powerline!(obj::NeuroAnalyzer.NEURO; pr::Real = 3)::Nothing
+function detect_powerline!(obj::NA.NEURO; pr::Real = 3)::Nothing
     noise_frq = detect_powerline(obj; pr = pr)
     if noise_frq == 0
         _warn(

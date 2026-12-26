@@ -915,7 +915,7 @@ function import_fiff(
     allow_maxshield::Bool = false,
     clean_labels::Bool = true,
     channel_locs::Symbol = :fiff,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     detect_format(file_name) === :fiff ||
@@ -1443,7 +1443,7 @@ function import_fiff(
         (r[:data_type] = data_type == "meg" ? "erf" : "erp")
 
     locs = _initialize_locs()
-    obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
     if !isnothing(ep)
         obj.epochs[!, :condition] = ep.condition
         isempty(ep.onset) || (obj.epochs[!, :onset] = ep.onset ./ sfreq)
@@ -1465,7 +1465,7 @@ function import_fiff(
         # the bundled layout describes the 306-channel Vectorview/TRIUX helmet only
         channel_locs === :fiff &&
             _info("Using the bundled 306-channel Vectorview/TRIUX layout")
-        lay = import_locs_csv(joinpath(NeuroAnalyzer.res_path, "meg_306flattened.csv"))
+        lay = import_locs_csv(joinpath(NA.res_path, "meg_306flattened.csv"))
         lay[!, :label] = _match_labels(lay[!, :label], clabels)
         add_locs!(obj; locs = lay)
     elseif channel_locs !== :none

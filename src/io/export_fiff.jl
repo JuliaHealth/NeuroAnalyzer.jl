@@ -113,7 +113,7 @@ The object must be continuous (one epoch).
 2. MNE-Python FIFF writer (mne/_fiff/write.py, mne/io/base.py), used as the reference implementation.
 """
 function export_fiff(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     locs_unit::Symbol = :auto,
     split_size::Real = 2.0,

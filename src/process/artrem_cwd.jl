@@ -44,7 +44,7 @@ function _artrem_cwd(
 
     # forward CWD → complex coefficient matrix (frequencies × time); complex coefficients
     # are needed for an accurate reconstruction
-    coef = NeuroAnalyzer._cwd(s; wt = wt, complex = true)
+    coef = NA._cwd(s; wt = wt, complex = true)
 
     # find the nearest frequency and time indices for the artifact window
     f_idx1 = vsearch(fseg[1], f)
@@ -84,14 +84,14 @@ Remove an artifact from one channel and one epoch of a NEURO object using contin
 - `NeuroAnalyzer.NEURO`: new object with the artifact removed from the specified channel and epoch
 """
 function artrem_cwd(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Int64,
     wt::T = wavelet(Morlet(2π); β = 1),
     tseg::Tuple{Real, Real},
     fseg::Tuple{Real, Real},
     type::Symbol = :pd,
-)::NeuroAnalyzer.NEURO where {T <: CWT}
+)::NA.NEURO where {T <: CWT}
     obj_new = deepcopy(obj)
     artrem_cwd!(obj_new; ch = ch, ep = ep, wt = wt, tseg = tseg, fseg = fseg, type = type)
 
@@ -121,7 +121,7 @@ Remove an artifact from one channel and one epoch of a NEURO object in-place usi
 - `Nothing`
 """
 function artrem_cwd!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Int64,
     wt::T = wavelet(Morlet(2π); β = 1),

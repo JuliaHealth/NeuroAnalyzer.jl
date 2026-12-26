@@ -162,13 +162,13 @@ Remove a trend from selected channels of a NEURO object.
 - `NeuroAnalyzer.NEURO`: new object with detrended channels
 """
 function detrend(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     type::Symbol = :linear,
     offset::Real = 0,
     order::Int64 = 1,
     f::Float64 = 1.0,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     detrend!(obj_new; ch = ch, type = type, offset = offset, order = order, f = f)
 
@@ -200,7 +200,7 @@ Remove a trend in-place from selected channels of a NEURO object.
 - `Nothing`
 """
 function detrend!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     type::Symbol = :linear,
     offset::Real = 0,

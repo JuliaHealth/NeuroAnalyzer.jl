@@ -42,7 +42,7 @@ Export a recording to the BrainVision Core Data Format (BrainVision Recorder/Ana
 - `Vector{String}`: names of the written files (header, signal, markers)
 """
 function export_bv(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     overwrite::Bool = false,
 )::Vector{String}
@@ -93,7 +93,7 @@ function export_bv(
     w_l = max(6, maximum(length.(clabels)) + 2)
     open(files[1], "w") do io
         println(io, "Brain Vision Data Exchange Header File Version 1.0")
-        println(io, "; Data exported by NeuroAnalyzer $(NeuroAnalyzer._VER)")
+        println(io, "; Data exported by NeuroAnalyzer $(NA._VER)")
         println(io)
         println(io, "[Common Infos]")
         println(io, "Codepage=UTF-8")
@@ -190,7 +190,7 @@ function export_bv(
         )
     open(files[3], "w") do io
         println(io, "Brain Vision Data Exchange Marker File, Version 1.0")
-        println(io, "; Data exported by NeuroAnalyzer $(NeuroAnalyzer._VER)")
+        println(io, "; Data exported by NeuroAnalyzer $(NA._VER)")
         println(io)
         println(io, "[Common Infos]")
         println(io, "Codepage=UTF-8")

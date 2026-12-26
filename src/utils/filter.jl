@@ -45,7 +45,7 @@ Convenience wrapper that reads the sampling rate from `obj`.
 
 - `Int64`: estimated FIR filter order
 """
-function fir_order_bw(obj::NeuroAnalyzer.NEURO; bw::Real, a::Real = 60)::Int64
+function fir_order_bw(obj::NA.NEURO; bw::Real, a::Real = 60)::Int64
     return fir_order_bw(; bw = bw, a = a, fs = sr(obj))
 end
 
@@ -93,7 +93,7 @@ Convenience wrapper that reads the sampling rate from `obj`.
 
 - `Tuple{Int64, Int64}`: `(lower_order, upper_order)` recommended filter order range
 """
-function fir_order_f(obj::NeuroAnalyzer.NEURO; f::Real)::Tuple{Int64, Int64}
+function fir_order_f(obj::NA.NEURO; f::Real)::Tuple{Int64, Int64}
     return fir_order_f(; fs = sr(obj), f = f)
 end
 
@@ -229,7 +229,7 @@ Convenience wrapper that reads the sampling rate from `obj`.
 - `Int64`: minimum filter order satisfying the specifications
 """
 function iir_order(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     fprototype::Symbol,
     ftype::Symbol,
     cutoff::Union{Real, Tuple{Real, Real}},

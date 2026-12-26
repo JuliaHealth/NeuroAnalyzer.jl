@@ -417,7 +417,7 @@ Plot a spectrogram or scalogram using various time-frequency analysis methods.
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_spectrogram(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     seg::Tuple{Real, Real} = (0, 10),
     ep::Int64 = 0,
     ch::Union{String, Vector{String}, Regex} = datatype(obj),
@@ -495,7 +495,7 @@ function plot_spectrogram(
     # calculate spectrogram
     if length(ch) == 1 || type === :topo
         if method === :stft
-            spec_data = NeuroAnalyzer._spectrogram(
+            spec_data = NA._spectrogram(
                 signal; fs = fs, db = false, method = :stft,
                 wlen = wlen, woverlap = woverlap, w = w,
             )
@@ -503,7 +503,7 @@ function plot_spectrogram(
             title == "default" && (title = "Spectrogram (short-time Fourier)$ep_suffix")
 
         elseif method === :mt
-            spec_data = NeuroAnalyzer._spectrogram(
+            spec_data = NA._spectrogram(
                 signal; fs = fs, db = false, method = :mt,
                 nt = nt, fsmo = fsmo, wlen = wlen, woverlap = woverlap, w = w,
             )
@@ -513,18 +513,18 @@ function plot_spectrogram(
         elseif method === :mw
             # no whole-signal taper (`w`): it would fade the edges of the time axis
             spec_data =
-                NeuroAnalyzer.mwspectrogram(signal; fs = fs, ncyc = ncyc, db = false)
+                NA.mwspectrogram(signal; fs = fs, ncyc = ncyc, db = false)
             sp, sf, st = spec_data.p, spec_data.f, spec_data.t
             title == "default" && (title = "Spectrogram (Morlet wavelet)$ep_suffix")
 
         elseif method === :gh
             spec_data =
-                NeuroAnalyzer.ghtspectrogram(signal; fs = fs, db = false, gw = gw)
+                NA.ghtspectrogram(signal; fs = fs, db = false, gw = gw)
             sp, sf, st = spec_data.p, spec_data.f, spec_data.t
             title == "default" && (title = "Spectrogram (Gaussian-Hilbert)$ep_suffix")
 
         elseif method === :cwt
-            spec_data = NeuroAnalyzer.cwtspectrogram(signal; fs = fs, wt = wt)
+            spec_data = NA.cwtspectrogram(signal; fs = fs, wt = wt)
             sp, sf, st = spec_data.m, spec_data.f, spec_data.t
             coi && (sc = spec_data.coi)
             sf[1] > flim[1] && (flim = (sf[1], flim[2]))
@@ -534,7 +534,7 @@ function plot_spectrogram(
         elseif method === :hht
             imf = _emd(signal, t)
             spec_data =
-                NeuroAnalyzer.hhtspectrogram(imf[1:(end - 1), :], t; fs = fs, db = false)
+                NA.hhtspectrogram(imf[1:(end - 1), :], t; fs = fs, db = false)
             sp, sf, st = spec_data.p, spec_data.f, spec_data.t
             title == "default" && (title = "Spectrogram (Hilbert-Huang)$ep_suffix")
         end
@@ -568,14 +568,14 @@ function plot_spectrogram(
         elseif method === :hht
             imf = _emd(signal[1, :], t)
             spec_data =
-                NeuroAnalyzer.hhtspectrogram(imf[1:(end - 1), :], t; fs = fs, db = db)
+                NA.hhtspectrogram(imf[1:(end - 1), :], t; fs = fs, db = db)
             sp_tmp, sf = spec_data.p, spec_data.f
             sp = zeros(size(signal, 1), length(sp_tmp))
             sp[1, :] = sp_tmp
             for idx in axes(signal, 1)[(begin + 1):end]
                 imf = _emd(signal[idx, :], t)
                 sp[idx, :] =
-                    NeuroAnalyzer.hhtspectrogram(imf[1:(end - 1), :], t; fs = fs, db = db).p
+                    NA.hhtspectrogram(imf[1:(end - 1), :], t; fs = fs, db = db).p
             end
             title == "default" && (title = "Spectrogram (Hilbert-Huang)$ep_suffix")
         end

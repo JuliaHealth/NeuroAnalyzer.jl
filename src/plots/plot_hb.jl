@@ -19,7 +19,7 @@ Plot the oxygenated (HbO, red) and deoxygenated (HbR, blue) hemoglobin concentra
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_hb(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     pair::Union{Nothing, String, Vector{String}} = nothing,
     seg::Tuple{Real, Real} = (0, 60),
     ep::Int64 = 1,

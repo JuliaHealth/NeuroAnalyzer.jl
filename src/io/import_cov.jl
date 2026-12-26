@@ -39,7 +39,7 @@ The file stores the channel names only; channel types are taken from a FIFF meas
 
 - `NeuroAnalyzer.NOISECOV`
 """
-function import_cov(file_name::String; info::Union{Nothing, String} = nothing)::NeuroAnalyzer.NOISECOV
+function import_cov(file_name::String; info::Union{Nothing, String} = nothing)::NA.NOISECOV
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     _is_fiff_name(file_name) ||
         throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz)."))
@@ -89,7 +89,7 @@ function import_cov(file_name::String; info::Union{Nothing, String} = nothing)::
     meth = g("mne_cov_method")
     bads = _fiff_name_list(_fiff_get(fo, "mne_ch_name_list"; block = "bad_channels"))
     _info("Imported: noise covariance, $n channels ($(join(["$t: $(count(==(t), types))" for t in unique(types)], ", ")))")
-    return NeuroAnalyzer.NOISECOV(
+    return NA.NOISECOV(
         c,
         names,
         types,
@@ -118,7 +118,7 @@ Save a noise covariance matrix (`noise_cov()`, `import_cov()`) as a FIFF file of
 
 - `Nothing`
 """
-function export_cov(file_name::String, nc::NeuroAnalyzer.NOISECOV; overwrite::Bool = false)::Nothing
+function export_cov(file_name::String, nc::NA.NOISECOV; overwrite::Bool = false)::Nothing
     lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
         throw(ArgumentError("file_name must have the .fif extension."))
     !overwrite && isfile(file_name) &&

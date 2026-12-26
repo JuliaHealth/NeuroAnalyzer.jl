@@ -35,7 +35,7 @@ function import_gdf(
     detect_type::Bool = true,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) ||
@@ -526,7 +526,7 @@ function import_gdf(
 
     # the unit of the positions is not stored in the file (guessed by locs_coord())
     locs = _xyz_locs(clabels, xyz)
-    obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
     DataFrames.nrow(locs) == 0 && _initialize_locs!(obj)
 
     _imported(obj)

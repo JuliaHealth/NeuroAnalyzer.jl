@@ -198,7 +198,7 @@ _simnibs_pos(c::Vector{Float64}, lbl::String)::Union{Nothing, String, Vector{Flo
 
 # list (poslist) of a montage: TDCSLIST or TMSLISTs (one per coil model)
 function _simnibs_lists(
-    m::NeuroAnalyzer.NIBSMONTAGE,
+    m::NA.NIBSMONTAGE,
     name::String,
     cond::_Mat5Struct,
     anisotropy::Symbol,
@@ -306,7 +306,7 @@ Positions are labels of the EEG cap of the montage (`subpath/eeg_positions/<cap>
 """
 function export_simnibs(
     file_name::String,
-    x::Union{NeuroAnalyzer.NIBSMONTAGE, NeuroAnalyzer.NIBSPROTOCOL};
+    x::Union{NA.NIBSMONTAGE, NA.NIBSPROTOCOL};
     subpath::String,
     pathfem::String = "",
     fields::Vector{Symbol} = [:magnE, :E],
@@ -328,7 +328,7 @@ function export_simnibs(
         haskey(_SIMNIBS_FIELD_CODES, f) ||
             throw(ArgumentError("fields must be one or more of $(join(":" .* string.(sort(collect(keys(_SIMNIBS_FIELD_CODES)))), ", "))."))
     end
-    m = x isa NeuroAnalyzer.NIBSPROTOCOL ? x.montage : x
+    m = x isa NA.NIBSPROTOCOL ? x.montage : x
     m.type === :tms && :v in fields && throw(ArgumentError("The potential (:v) is not calculated for TMS."))
     DataFrames.nrow(m.elements) > 0 || throw(ArgumentError("The montage has no electrodes or coil positions."))
     # coordinates are in the space of the subject
@@ -344,7 +344,7 @@ function export_simnibs(
     isdir(subpath) && labels && !isfile(cap) &&
         throw(ArgumentError("EEG cap $(basename(cap)) of the montage not found in $(dirname(cap))."))
     isnothing(cond) && get(m.header, :conductivity, nothing) isa DataFrame && (cond = m.header[:conductivity])
-    nm = x isa NeuroAnalyzer.NIBSPROTOCOL ? get(x.header, :name, "") : ""
+    nm = x isa NA.NIBSPROTOCOL ? get(x.header, :name, "") : ""
     isempty(nm) && (nm = get(m.header, :name, ""))
     nm isa String || (nm = "")
 

@@ -42,7 +42,7 @@ function import_bem(
     path::String;
     layers::Int64 = 3,
     conductivity::Union{Nothing, AbstractVector{<:Real}} = nothing,
-)::NeuroAnalyzer.BEM
+)::NA.BEM
     if isdir(path)
         layers in (1, 3) || throw(ArgumentError("layers must be 1 or 3."))
         files = String[]
@@ -58,7 +58,7 @@ function import_bem(
     end
     bem = _import_bem_fiff(path)
     if !isnothing(conductivity)
-        bem = NeuroAnalyzer.BEM(
+        bem = NA.BEM(
             bem.surfaces,
             conductivity;
             solution = bem.solution,
@@ -72,7 +72,7 @@ end
 function import_bem(
     file_names::AbstractVector{<:AbstractString};
     conductivity::Union{Nothing, AbstractVector{<:Real}} = nothing,
-)::NeuroAnalyzer.BEM
+)::NA.BEM
     isempty(file_names) && throw(ArgumentError("file_names must not be empty."))
     if isnothing(conductivity)
         haskey(_BEM_SIGMA, length(file_names)) || throw(
@@ -80,7 +80,7 @@ function import_bem(
         )
         conductivity = _BEM_SIGMA[length(file_names)]
     end
-    surfs = NeuroAnalyzer.SURFACE[]
+    surfs = NA.SURFACE[]
     for f in file_names
         # BEM surfaces only (not cortical surfaces, e.g. lh.white, rh.pial: import_surf())
         splitext(basename(f))[1] in _BEM_FILES || throw(
@@ -101,7 +101,7 @@ function import_bem(
         s.header[:surface] = n == "outer_skin" ? "scalp" : n
         push!(surfs, s)
     end
-    bem = NeuroAnalyzer.BEM(
+    bem = NA.BEM(
         surfs,
         conductivity;
         header = Dict{Symbol, Any}(:files => String.(file_names), :file_type => "surfaces"),
@@ -112,7 +112,7 @@ function import_bem(
 end
 
 # MNE-Python FIFF: BEM surfaces and solution
-function _import_bem_fiff(file_name::String)::NeuroAnalyzer.BEM
+function _import_bem_fiff(file_name::String)::NA.BEM
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     _is_fiff_name(file_name) ||
@@ -130,7 +130,7 @@ function _import_bem_fiff(file_name::String)::NeuroAnalyzer.BEM
     # surfaces, in file order
     ids = Int64[]
     sigma = Union{Nothing, Float64}[]
-    surfs = NeuroAnalyzer.SURFACE[]
+    surfs = NA.SURFACE[]
     for i in insts
         g(t) = _fiff_get(fo, t; block = "bem_surf", inst = i)
         nodes = g("bem_surf_nodes")
@@ -149,7 +149,7 @@ function _import_bem_fiff(file_name::String)::NeuroAnalyzer.BEM
         push!(sigma, isnothing(s) ? nothing : parse(Float64, string(Float32(first(s)))))
         push!(
             surfs,
-            NeuroAnalyzer.SURFACE(
+            NA.SURFACE(
                 1000 .* Float64.(nodes),
                 Int64.(tris);
                 values = values,
@@ -198,7 +198,7 @@ function _import_bem_fiff(file_name::String)::NeuroAnalyzer.BEM
         :solver => isempty(sol) ? nothing : "MNE-Python",
         :surface_ids => ids[p],
     )
-    bem = NeuroAnalyzer.BEM(surfs, Float64.(sigma); solution = sol, method = method, header = header)
+    bem = NA.BEM(surfs, Float64.(sigma); solution = sol, method = method, header = header)
     _bem_warn_crossings(bem)
     return bem
 end

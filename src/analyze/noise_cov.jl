@@ -25,12 +25,12 @@ The covariance is in the units of the channels (μV², fT², (fT/cm)²); channel
 - `NeuroAnalyzer.NOISECOV`: covariance (units of the channels), degrees of freedom (number of samples - 1), method, shrinkage, regularization; `header[:sss]`: the data were Maxwell-filtered (`maxwell_filter()`), `header[:sss_rank]`: number of SSS components (used by `whitener()`)
 """
 function noise_cov(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     method::Symbol = :empirical,
     reg::Real = 0.0,
-)::NeuroAnalyzer.NOISECOV
+)::NA.NOISECOV
     _check_var(method, [:empirical, :ledoit_wolf], "method")
     reg >= 0 || throw(ArgumentError("reg must be ≥ 0."))
     ch = get_channel(obj; ch = ch)
@@ -83,7 +83,7 @@ function noise_cov(
         header[:sss_rank] = rec[:sss_info][:rank]
     end
     _info("Noise covariance ($method): $(length(ch)) channels, $n samples" * (method === :ledoit_wolf ? ", shrinkage $(round(shrinkage; digits = 4))" : ""))
-    return NeuroAnalyzer.NOISECOV(
+    return NA.NOISECOV(
         c,
         labels(obj)[ch],
         String.(types),

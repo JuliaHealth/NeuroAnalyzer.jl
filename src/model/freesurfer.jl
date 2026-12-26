@@ -48,7 +48,7 @@ _freesurfer_running(dir::String)::Bool =
 
 # landmarks of the MRI estimated from those of the average brain (fsaverage, MNI305) with the Talairach
 # transform of the subject (scanner RAS → MNI305); frame :tkr
-function _freesurfer_landmarks(dir::String, t1::NeuroAnalyzer.MRI)::Union{Nothing, DataFrame}
+function _freesurfer_landmarks(dir::String, t1::NA.MRI)::Union{Nothing, DataFrame}
     f = joinpath(dir, "mri", "transforms", "talairach.xfm")
     isfile(f) || return nothing
     m = match(r"Linear_Transform\s*=\s*([^;]+);", read(f, String))
@@ -230,7 +230,7 @@ function run_freesurfer(
             for (s, n) in zip(surfs, ("inner_skull", "outer_skull", "scalp"))
                 s.header[:surface] = n
             end
-            m = bem_repair(NeuroAnalyzer.BEM(surfs, conductivity); mindist = mindist)
+            m = bem_repair(NA.BEM(surfs, conductivity); mindist = mindist)
             for (f, s) in zip(f_bem, m.surfaces)
                 export_surf(f, s; overwrite = true)
             end
@@ -242,7 +242,7 @@ function run_freesurfer(
     end
 
     src = nothing
-    surfaces = Dict{String, NeuroAnalyzer.SURFACE}()
+    surfaces = Dict{String, NA.SURFACE}()
     if :cortex in steps
         src = source_space(dir; spacing = spacing)
         for h in ("lh", "rh"), s in ("white", "pial", "inflated")

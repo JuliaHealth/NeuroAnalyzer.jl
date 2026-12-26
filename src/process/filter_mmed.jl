@@ -128,12 +128,12 @@ Apply a weighted moving median filter to selected channels of a NEURO object.
 - `NeuroAnalyzer.NEURO`: new object with filtered channels
 """
 function filter_mmed(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     k::Int64 = 8,
     t::Real = 0,
     ww::AbstractVector = ones(2 * k + 1),
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     filter_mmed!(obj_new; ch = ch, k = k, t = t, ww = ww)
 
@@ -158,7 +158,7 @@ Apply a weighted moving median filter in-place to selected channels of a NEURO o
 - `Nothing`
 """
 function filter_mmed!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     k::Int64 = 8,
     t::Real = 0,

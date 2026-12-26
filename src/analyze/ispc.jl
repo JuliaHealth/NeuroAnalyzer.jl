@@ -89,9 +89,9 @@ Named tuple:
 - `ispca::Array{Float64, 3}`: ISPC angle matrices, shape `(channels, channels, epochs)`; `ispca[i, j, :]` is the preferred phase difference channel `i` - channel `j` (`ispca[j, i, :] == -ispca[i, j, :]`)
 """
 function ispc(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     ispcv::Array{Float64, 3},
     ispca::Array{Float64, 3},
@@ -161,13 +161,13 @@ Named tuple:
 - `s2ph::Array{Float64, 3}`: signal 2 phases, shape (channels, samples, epochs)
 """
 function ispc(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     ispcv::Matrix{Float64},
     ispca::Matrix{Float64},

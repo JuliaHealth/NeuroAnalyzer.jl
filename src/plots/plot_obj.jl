@@ -5,7 +5,7 @@
 
 # channels of an object-level plot (indices), at least `min_n`
 function _plot_obj_ch(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{String, Vector{String}, Regex};
     exclude_bad_channels::Bool = false,
     min_n::Int64 = 1,
@@ -30,7 +30,7 @@ Named tuple:
 - `suffix::String`: title suffix: the epoch or the time window
 """
 function _plot_obj_signal(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{Int64, AbstractVector{Int64}};
     seg::Tuple{Real, Real},
     ep::Int64,
@@ -62,7 +62,7 @@ Locations of the channels `ch` of a topographical object-level plot (`type = :to
 - `DataFrame`: one row per channel
 """
 function _plot_obj_locs(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{Int64, AbstractVector{Int64}},
 )::DataFrame
     _has_locs(obj)
@@ -79,7 +79,7 @@ end
 
 # a single channel of an object-level plot: index and label
 function _plot_obj_ch1(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{String, Vector{String}, Regex};
     exclude_bad_channels::Bool = false,
     name::String = "ch",
@@ -91,7 +91,7 @@ function _plot_obj_ch1(
 end
 
 # epoch of an object-level plot (a continuous object has one epoch)
-function _plot_obj_ep(obj::NeuroAnalyzer.NEURO, ep::Int64)::Int64
+function _plot_obj_ep(obj::NA.NEURO, ep::Int64)::Int64
     _check_epochs(obj, ep)
     return ep
 end
@@ -102,7 +102,7 @@ _plot_obj_dflt(v::String, d::String)::String = v == "default" ? d : v
 # ICA decomposition of an object-level plot: the given `ic` and `ic_mw`, or calculated with
 # `ica_decompose()` (`kwargs` are passed to it); `computed` is `true` if it was calculated
 function _plot_obj_ica(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{String, Vector{String}, Regex},
     ic::Union{Nothing, Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Union{Nothing, Matrix{Float64}},

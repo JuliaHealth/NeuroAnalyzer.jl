@@ -36,7 +36,7 @@ end
 ```
 """
 function test_stimulus!(
-    w::NeuroAnalyzer.TESTWINDOW,
+    w::NA.TESTWINDOW,
     type::String;
     rng::Random.AbstractRNG = Random.default_rng(),
     kwargs...,

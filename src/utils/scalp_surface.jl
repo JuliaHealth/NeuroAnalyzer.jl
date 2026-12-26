@@ -20,12 +20,12 @@ The head is separated from the air by an intensity threshold (no tissue segmenta
 - `NeuroAnalyzer.SURFACE`
 """
 function scalp_surface(
-    mri::NeuroAnalyzer.MRI;
+    mri::NA.MRI;
     threshold::Union{Nothing, Real} = nothing,
     volume::Int64 = 1,
     step::Int64 = 2,
     smooth::Real = 1.0,
-)::NeuroAnalyzer.SURFACE
+)::NA.SURFACE
     # validate
     1 <= volume <= size(mri.data, 4) ||
         throw(ArgumentError("volume must be in [1, $(size(mri.data, 4))]."))
@@ -89,7 +89,7 @@ function scalp_surface(
         :step => step,
         :smooth => Float64(smooth),
     )
-    srf = NeuroAnalyzer.SURFACE(vertices, faces; frame = mri.frame, header = header)
+    srf = NA.SURFACE(vertices, faces; frame = mri.frame, header = header)
     push!(srf.history, "scalp_surface(MRI, threshold = $threshold, volume = $volume, step = $step, smooth = $smooth)")
     return srf
 end

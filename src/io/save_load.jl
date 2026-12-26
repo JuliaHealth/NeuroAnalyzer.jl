@@ -35,7 +35,7 @@ Values that are not numbers, strings or arrays of them (e.g. symbols, vectors of
 Nothing
 """
 function save_neuro(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     overwrite::Bool = false,
     compress::Int64 = 1,
@@ -57,7 +57,7 @@ function save_neuro(
             a = HDF5.attributes(f)
             a["format"] = _NEURO_FORMAT
             a["format_version"] = _NEURO_FORMAT_VERSION
-            a["neuroanalyzer_version"] = string(pkgversion(NeuroAnalyzer))
+            a["neuroanalyzer_version"] = string(pkgversion(NA))
 
             d = obj.data
             if compress > 0 && all(>(0), size(d))
@@ -113,7 +113,7 @@ function load_neuro(
     file_name::String;
     ch::Union{Nothing, String, Vector{String}, Regex} = nothing,
     ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol} = :all,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     if ep isa Symbol
         ep === :all || throw(ArgumentError("ep must be an epoch number, a vector of epoch numbers or :all."))
@@ -215,7 +215,7 @@ function _load_neuro_hdf5(
     f, fmt::Int64;
     ch::Union{Nothing, String, Vector{String}, Regex} = nothing,
     ep::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}} = nothing,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     _neuro_migrate(f, fmt)
     for k in ("data", "time_pts", "epoch_time", "history", "header", "markers", "epochs",
         "locs")
@@ -231,7 +231,7 @@ function _load_neuro_hdf5(
     end
     # the file size was stored in the header of older files
     delete!(recording, :file_size_mb)
-    header = NeuroAnalyzer.HEADER(subject, recording, read(h["notes"]))
+    header = NA.HEADER(subject, recording, read(h["notes"]))
     hist = read(f["history"])
     history = isempty(hist) ? String[] : Vector{String}(hist)
 
@@ -239,7 +239,7 @@ function _load_neuro_hdf5(
     ch_n, ep_len, ep_n = size(ds)
     # the header and metadata are selected on an object without samples (the data are
     # read afterwards)
-    obj = NeuroAnalyzer.NEURO(
+    obj = NA.NEURO(
         header, history, _h5_read(f["markers"]), _h5_read(f["epochs"]),
         _h5_read(f["locs"]), Vector{Float64}(read(f["time_pts"])),
         Vector{Float64}(read(f["epoch_time"])), zeros(Float64, ch_n, 0, ep_n),

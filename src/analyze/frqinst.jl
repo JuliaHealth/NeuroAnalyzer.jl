@@ -26,7 +26,7 @@ Uses the Hilbert transform; best results for narrowband signals. Broadband signa
 function _frqinst(s::AbstractVector)::Vector{Float64}
     ph = phases(s)
 
-    return NeuroAnalyzer._derivative(DSP.unwrap(ph)) / (2 * π)
+    return NA._derivative(DSP.unwrap(ph)) / (2 * π)
 end
 
 """
@@ -102,9 +102,9 @@ Estimate the instantaneous frequency of a signal via the Hilbert transform:
 Uses the Hilbert transform; best results for narrowband signals. Broadband signals produce meaningless instantaneous frequencies.
 """
 function frqinst(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

@@ -21,7 +21,7 @@ Save a study (design, cached measures and history; not the recordings) to a `.hd
 - `Nothing`
 """
 function save_study(
-    study::NeuroAnalyzer.STUDY; file_name::String, overwrite::Bool = false,
+    study::NA.STUDY; file_name::String, overwrite::Bool = false,
 )::Nothing
     # validate
     (isfile(file_name) && !overwrite) && throw(
@@ -37,7 +37,7 @@ function save_study(
             a = HDF5.attributes(f)
             a["format"] = _STUDY_FORMAT
             a["format_version"] = _STUDY_FORMAT_VERSION
-            a["neuroanalyzer_version"] = string(pkgversion(NeuroAnalyzer))
+            a["neuroanalyzer_version"] = string(pkgversion(NA))
             f["name"] = study.name
             f["notes"] = study.notes
             f["root"] = study.root
@@ -69,7 +69,7 @@ Load a study saved by `save_study()` (NeuroAnalyzer v0.26.12 or later).
 """
 function load_study(
     file_name::String; root::Union{Nothing, String} = nothing,
-)::NeuroAnalyzer.STUDY
+)::NA.STUDY
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
 
@@ -85,7 +85,7 @@ function load_study(
         )
         dirname(abspath(file_name))
     end
-    study = NeuroAnalyzer.STUDY(
+    study = NA.STUDY(
         d["name"],
         d["notes"],
         r,

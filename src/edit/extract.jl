@@ -17,7 +17,7 @@ Extract data from a single channel as a 3-D array.
 
 - `Array{Float64, 3}`: shape (1, epoch_len, nepochs)
 """
-function extract_channel(obj::NeuroAnalyzer.NEURO; ch::String)::Array{Float64, 3}
+function extract_channel(obj::NA.NEURO; ch::String)::Array{Float64, 3}
     # resolve channel names to integer indices
     ch = get_channel(obj; ch = ch)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -43,7 +43,7 @@ The returned object has a single epoch; time vectors are rebuilt consistently fr
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function extract_epoch(obj::NeuroAnalyzer.NEURO; ep::Int64)::NeuroAnalyzer.NEURO
+function extract_epoch(obj::NA.NEURO; ep::Int64)::NA.NEURO
     # the data are replaced, not modified: they do not have to be copied
     obj_new = _copy_shared(obj)
     extract_epoch!(obj_new; ep = ep)
@@ -65,7 +65,7 @@ Extract epoch.
 
 - `Nothing`
 """
-function extract_epoch!(obj::NeuroAnalyzer.NEURO; ep::Int64)::Nothing
+function extract_epoch!(obj::NA.NEURO; ep::Int64)::Nothing
     # validate
     _check_epochs(obj, ep)
 
@@ -106,7 +106,7 @@ Optionally return the corresponding time vectors alongside the data.
 - Additionally `Vector{Float64}` epoch time if `etime=true`
 """
 function extract_data(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     time::Bool = false,

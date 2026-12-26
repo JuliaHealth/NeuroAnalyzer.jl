@@ -186,7 +186,7 @@ function _plot_lines(
 
     if ci95
         # mean and 95% CI
-        m = NeuroAnalyzer._msci95(y_avg[:, i1:i2])
+        m = NA._msci95(y_avg[:, i1:i2])
         GLMakie.band!(ax, xr, m.ul, m.ll; alpha = 0.25, color = :grey, strokewidth = 0.5)
         GLMakie.lines!(ax, xr, m.sm; color = :black, linewidth = 2)
     else

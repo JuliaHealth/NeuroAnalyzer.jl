@@ -1,5 +1,3 @@
-using Test
-
 @info "Test: tdcs_dose()"
 @test tdcs_dose(current = 2.0, pad_area = 35, duration = 1200)[1] == 2.4
 
@@ -50,7 +48,7 @@ d = tpcs_dose(; current = 2.0, pad_area = 35, duration = 1200, pw = 10, isi = 10
 @info "Test: nibs_montage()"
 # TES: anode and cathode, total current split among the electrodes
 m = nibs_montage(; anode = "F3", cathode = "Fp2", current = 2, width = 50, height = 70)
-@test m isa NeuroAnalyzer.NIBSMONTAGE && m.type === :tes
+@test m isa NA.NIBSMONTAGE && m.type === :tes
 @test m.elements.label == ["F3", "Fp2"] && m.elements.current == [2.0, -2.0]
 @test m.elements.channel == [1, 2] && m.elements.thickness == [[4.0], [4.0]]
 @test all(isnan, m.elements.x) && m.cap == "EEG10-10_UI_Jurak_2007"
@@ -81,7 +79,7 @@ t = nibs_montage(; type = :tms, label = "C3", ydir = "Cz", coil = "Magstim_70mm_
 
 @info "Test: nibs_protocol()"
 p = nibs_protocol(; type = :tDCS, montage = m, duration = 1200, ramp_in = 30, ramp_out = 30, sessions = 10)
-@test p isa NeuroAnalyzer.NIBSPROTOCOL && p.duration == 1200 && p.sessions == 10 && isempty(p.waveform)
+@test p isa NA.NIBSPROTOCOL && p.duration == 1200 && p.sessions == 10 && isempty(p.waveform)
 p_acs = nibs_protocol(; type = :tACS, montage = m, duration = 1200, frequency = 10)
 @test p_acs.waveform == Dict{Symbol, Any}(:frequency => 10.0, :phase => 0.0, :offset => 0.0)
 @test nibs_protocol(; type = :tRNS, montage = m, duration = 600).waveform[:band] == (100.0, 640.0)

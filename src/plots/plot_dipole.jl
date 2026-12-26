@@ -31,7 +31,7 @@ end
 # - frames: the same frame; `trans` (4×4, dipole frame → `frame`); `landmarks` of the
 #   anatomy (head frame of the dipole → `frame` of the landmarks)
 function _dipole_points(
-    d::NeuroAnalyzer.DIPOLE,
+    d::NA.DIPOLE,
     t::Int64,
     frame::Symbol;
     trans::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
@@ -95,7 +95,7 @@ end
 # dipole of the spherical head model (frame :unknown: positions in the sphere of the fit)
 # mapped to the head frame of the template (mm) as the channel locations of plot_locs3d():
 # sphere of the fit → unit sphere → head frame; dipoles in the head frame are kept
-function _dipole_head(d::NeuroAnalyzer.DIPOLE)::NeuroAnalyzer.DIPOLE
+function _dipole_head(d::NA.DIPOLE)::NA.DIPOLE
     d.frame === :head && return d
     f = _locs3d_fit()
     r = d.sphere_radius > 0 ? d.sphere_radius : 1.0
@@ -103,7 +103,7 @@ function _dipole_head(d::NeuroAnalyzer.DIPOLE)::NeuroAnalyzer.DIPOLE
     q = d.q ./ f.s
     c = vec(f.o)
     # sphere of the template (mm): the unit sphere in the head frame
-    return NeuroAnalyzer.DIPOLE(pos, q, copy(d.gof), c, mean(1 ./ f.s), :head, deepcopy(d.header))
+    return NA.DIPOLE(pos, q, copy(d.gof), c, mean(1 ./ f.s), :head, deepcopy(d.header))
 end
 
 # arrow vectors (n × 3) of the moments: `len` mm for the largest moment
@@ -141,7 +141,7 @@ Plot a dipole (position: dot, moment: arrow) in the ICBM152 template head (Brain
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` and `type = :surface` (the figure is shown in the interactive window)
 """
 function plot_dipole(
-    d::NeuroAnalyzer.DIPOLE;
+    d::NA.DIPOLE;
     t::Int64 = 1,
     type::Symbol = :surface,
     alpha::Float64 = 0.3,

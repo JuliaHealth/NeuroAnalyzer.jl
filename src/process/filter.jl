@@ -707,7 +707,7 @@ Apply a pre-designed filter to selected channels of a NEURO object.
 - Taper the signal before filtering to reduce edge artifacts.
 """
 function filter_apply(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     flt::_FLT_TYPES,
     dir::Symbol = :twopass,
@@ -717,7 +717,7 @@ function filter_apply(
     bw::Union{Nothing, Real} = nothing,
     fcheck::AbstractVector{<:Real} = Float64[],
     boundaries::Bool = true,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     filter_apply!(
         obj_new;
@@ -737,7 +737,7 @@ end
 
 # per-channel/epoch worker (avoids repeating the length warning in every thread)
 function _filter_one(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch_idx::Int64,
     ep_idx::Int64,
     flt::_FLT_TYPES,
@@ -755,7 +755,7 @@ end
 
 # segments of each epoch between markers of type "boundary" (a boundary marker is the first
 # sample of a new segment); one segment per epoch if there are no boundaries
-function _boundary_segments(obj::NeuroAnalyzer.NEURO)::Vector{Vector{UnitRange{Int64}}}
+function _boundary_segments(obj::NA.NEURO)::Vector{Vector{UnitRange{Int64}}}
     l = epoch_len(obj)
     fs = sr(obj)
     cuts = [Int64[] for _ = 1:nepochs(obj)]
@@ -798,7 +798,7 @@ Delegates to `filter_apply` and copies the result back.
 - `Nothing`
 """
 function filter_apply!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     flt::_FLT_TYPES,
     dir::Symbol = :twopass,
@@ -941,7 +941,7 @@ Combines `filter_create`, `filter_report` and `filter_apply`. When `preview=true
 - `GLMakie.Figure`: filter frequency-response plot (when `preview=true`)
 """
 function filter(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     fprototype::Symbol,
     ftype::Union{Nothing, Symbol} = nothing,
@@ -957,7 +957,7 @@ function filter(
     fcheck::AbstractVector{<:Real} = Float64[],
     boundaries::Bool = true,
     preview::Bool = false,
-)::Union{NeuroAnalyzer.NEURO, GLMakie.Figure}
+)::Union{NA.NEURO, GLMakie.Figure}
     # preview: the filter response only, the signal is not filtered (no copy needed)
     preview && return filter!(
         obj;
@@ -1013,7 +1013,7 @@ Arguments as in `filter`. When `preview=true`, the filter frequency response is 
 - `GLMakie.Figure`: filter frequency-response plot (when `preview=true`)
 """
 function filter!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     fprototype::Symbol,
     ftype::Union{Symbol, Nothing} = nothing,
@@ -1142,7 +1142,7 @@ end
 Update the low-pass and high-pass frequencies (`:lowpass`, `:highpass`) of the channels `ch` after filtering: low-pass (`:lp`) at `cutoff`: low-pass frequency = min(current, `cutoff`); high-pass (`:hp`): high-pass frequency = max(current, `cutoff`); band-pass (`:bp`, `(f1, f2)`): both; band-stop (`:bs`) or unknown filter (`ftype` or `cutoff` is `nothing`): unchanged.
 """
 function _filters_update!(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::AbstractVector{<:Integer},
     ftype::Union{Nothing, Symbol},
     cutoff::Union{Nothing, Real, Tuple{Real, Real}},
@@ -1169,7 +1169,7 @@ end
 Add the notch frequency `f` (Hz) to the notch frequencies (`:notch`) of the channels `ch`.
 """
 function _notch_add!(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::AbstractVector{<:Integer},
     f::Real,
 )::Nothing

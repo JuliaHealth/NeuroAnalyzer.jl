@@ -38,7 +38,7 @@ Compute time axes for a NEURO recording.
 
 - Both vectors contain `n_samples × n_epochs` and `n_samples` points respectively (exact, see [`_time_axis`](@ref)).
 """
-function _get_t(obj::NeuroAnalyzer.NEURO)::Tuple{Vector{Float64}, Vector{Float64}}
+function _get_t(obj::NA.NEURO)::Tuple{Vector{Float64}, Vector{Float64}}
     fs       = sr(obj)
     n_smps   = size(obj.data, 2)   # samples per epoch
     n_epochs = size(obj.data, 3)   # number of epochs
@@ -110,7 +110,7 @@ Map a sample range `[from, to]` to the range of epochs that contain these sample
 - An `AbstractUnitRange{Int64}` otherwise.
 """
 function _s2epoch(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     from::Int64,
     to::Int64,
 )::Union{Int64, AbstractUnitRange{Int64}}
@@ -139,7 +139,7 @@ This is the inverse of `_s2epoch`.
     - `t1 = (ep - 1) * epoch_len(obj) + 1` — first sample (1-based)
     - `t2 =  ep      * epoch_len(obj)`     — last  sample (1-based)
 """
-function _epoch2s(obj::NeuroAnalyzer.NEURO, ep::Int64)::Tuple{Int64, Int64}
+function _epoch2s(obj::NA.NEURO, ep::Int64)::Tuple{Int64, Int64}
     el = epoch_len(obj)
     t1 = (ep - 1) * el + 1    # first sample of this epoch (1-based)
     t2 = ep * el        # last  sample of this epoch (1-based)

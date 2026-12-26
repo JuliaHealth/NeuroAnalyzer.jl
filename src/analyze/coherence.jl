@@ -259,8 +259,8 @@ Named tuple:
 The cross-power spectrum is `S1 · conj(S2)`: the imaginary part of coherence is positive if the signal of `obj2` lags the signal of `obj1` (by less than half a cycle).
 """
 function coherence(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
@@ -272,7 +272,7 @@ function coherence(
     wlen::Int64 = sr(obj1),
     wstep::Int64 = round(Int64, wlen * 0.9),
     w::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     coh::Array{ComplexF64, 2},
     imcoh::Array{Float64, 2},

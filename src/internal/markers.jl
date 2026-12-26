@@ -44,7 +44,7 @@ end
 
 Return a vector of time points (in seconds) marking the start of each epoch in `obj`.
 """
-function _get_epoch_markers(obj::NeuroAnalyzer.NEURO)::Vector{Float64}
+function _get_epoch_markers(obj::NA.NEURO)::Vector{Float64}
     return s2t.(collect(1:epoch_len(obj):(epoch_len(obj) * nepochs(obj))), sr(obj))
 end
 
@@ -72,7 +72,7 @@ end
 
 Return `true` if `obj.markers` is non-empty.
 """
-_has_markers(obj::NeuroAnalyzer.NEURO)::Bool = !isempty(obj.markers)
+_has_markers(obj::NA.NEURO)::Bool = !isempty(obj.markers)
 
 """
     _a2df(annotations)
@@ -268,7 +268,7 @@ end
 
 Convert the markers of an object saved by an older version of NeuroAnalyzer: the `id` column is renamed to `type` and its values are mapped to the standard marker types (see `_marker_type()`), channel numbers (`0` = all channels) are converted to channel labels.
 """
-function _markers_upgrade!(obj::NeuroAnalyzer.NEURO)::Nothing
+function _markers_upgrade!(obj::NA.NEURO)::Nothing
     # marker `id` (before v0.26.12): free-form → standard marker type
     if "id" in names(obj.markers) && !("type" in names(obj.markers))
         DataFrames.rename!(obj.markers, :id => :type)
@@ -571,7 +571,7 @@ end
 Mark the segment `t1`–`t2` (seconds) as bad: add a marker of type `"BAD"` (value `"manual"`) for the channels `ch` (labels; empty: all channels). Used by the interactive signal plot (`b`).
 """
 function _mark_bad!(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     t1::Real,
     t2::Real,
     ch::Vector{String},
@@ -590,7 +590,7 @@ Delete the markers of type `"BAD"` overlapping the segment `t1`–`t2` (seconds)
 
 - `Int64`: number of deleted markers
 """
-function _unmark_bad!(obj::NeuroAnalyzer.NEURO, t1::Real, t2::Real)::Int64
+function _unmark_bad!(obj::NA.NEURO, t1::Real, t2::Real)::Int64
     m = obj.markers
     del = findall(
         i ->
@@ -610,7 +610,7 @@ Epochs that contain a bad segment: a marker of type `"BAD"` of all channels, or 
 
 - `Vector{Int64}`: sorted epoch numbers
 """
-function _bad_marker_epochs(obj::NeuroAnalyzer.NEURO, ch::Vector{String})::Vector{Int64}
+function _bad_marker_epochs(obj::NA.NEURO, ch::Vector{String})::Vector{Int64}
     fs = sr(obj)
     n = epoch_len(obj)
     ep_n = nepochs(obj)
@@ -637,7 +637,7 @@ Samples of a continuous object covered by bad segments: markers of type `"BAD"` 
 
 - `BitVector`: `true` for the samples in bad segments
 """
-function _bad_samples(obj::NeuroAnalyzer.NEURO, ch::AbstractVector{<:Integer})::BitVector
+function _bad_samples(obj::NA.NEURO, ch::AbstractVector{<:Integer})::BitVector
     n = epoch_len(obj)
     fs = sr(obj)
     lbl = Set(labels(obj)[ch])
@@ -658,7 +658,7 @@ end
 Signal of the channels `ch` (channel numbers), shape (channels, samples, epochs). For a continuous object with `exclude_bad_segments = true`, the samples of bad segments (markers of type `"BAD"` of all channels or of any of the channels `ch`) are removed and the remaining parts are joined; epoched objects are returned unchanged (see the `reject` column of the epoch metadata).
 """
 function _seg_data(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::AbstractVector{<:Integer},
     exclude_bad_segments::Bool,
 )::AbstractArray{Float64, 3}
@@ -680,10 +680,10 @@ Signals of the paired channels `ch1` of `obj1` (epochs `ep1`) and `ch2` of `obj2
 - `Tuple`: signals of `obj1` and `obj2`
 """
 function _seg_data(
-    obj1::NeuroAnalyzer.NEURO,
+    obj1::NA.NEURO,
     ch1::AbstractVector{<:Integer},
     ep1::AbstractVector{<:Integer},
-    obj2::NeuroAnalyzer.NEURO,
+    obj2::NA.NEURO,
     ch2::AbstractVector{<:Integer},
     ep2::AbstractVector{<:Integer},
     exclude_bad_segments::Bool,
@@ -706,7 +706,7 @@ end
 Differences between consecutive samples of the channels `ch` (channel numbers), shape (channels, samples - 1, epochs). For a continuous object with `exclude_bad_segments = true`, the differences involving a sample of a bad segment (markers of type `"BAD"` of all channels or of any of the channels `ch`) are removed, so that no difference spans the joint of two good parts (see `_seg_data()`).
 """
 function _seg_diff(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::AbstractVector{<:Integer},
     exclude_bad_segments::Bool,
 )::Array{Float64, 3}
@@ -780,7 +780,7 @@ Samples at which a new continuous part of the signal begins: markers of type `"b
 
 - `BitVector`: `true` for the first sample after each discontinuity
 """
-function _boundary_cuts(obj::NeuroAnalyzer.NEURO)::BitVector
+function _boundary_cuts(obj::NA.NEURO)::BitVector
     n = epoch_len(obj)
     cut = falses(n)
     for m in eachrow(obj.markers)
@@ -801,7 +801,7 @@ Good spans of a continuous signal: the continuous parts outside bad segments (ma
 - `Union{Nothing, Vector{UnitRange{Int64}}}`: sample ranges of the good spans; `nothing` if `exclude_bad_segments = false`, for epoched objects and if the whole signal is one span
 """
 function _good_spans(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::AbstractVector{<:Integer},
     exclude_bad_segments::Bool,
 )::Union{Nothing, Vector{UnitRange{Int64}}}
@@ -816,9 +816,9 @@ end
 Good spans common to two continuous objects of the same length (paired signals): samples in bad segments of either object are not used, and the spans are split at the discontinuities of both objects. See `_good_spans(obj, ch, exclude_bad_segments)`.
 """
 function _good_spans(
-    obj1::NeuroAnalyzer.NEURO,
+    obj1::NA.NEURO,
     ch1::AbstractVector{<:Integer},
-    obj2::NeuroAnalyzer.NEURO,
+    obj2::NA.NEURO,
     ch2::AbstractVector{<:Integer},
     exclude_bad_segments::Bool,
 )::Union{Nothing, Vector{UnitRange{Int64}}}

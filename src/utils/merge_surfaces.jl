@@ -21,7 +21,7 @@ All surfaces must be in the same coordinate frame (see `surface_transform()`).
 
 - `NeuroAnalyzer.SURFACE`
 """
-function merge_surfaces(srfs::AbstractVector{NeuroAnalyzer.SURFACE})::NeuroAnalyzer.SURFACE
+function merge_surfaces(srfs::AbstractVector{NA.SURFACE})::NA.SURFACE
     # validate
     length(srfs) >= 2 || throw(ArgumentError("At least 2 surfaces must be given."))
     frames = unique([s.frame for s in srfs])
@@ -71,7 +71,7 @@ function merge_surfaces(srfs::AbstractVector{NeuroAnalyzer.SURFACE})::NeuroAnaly
         :vertices => [(first_v[k] + 1):(first_v[k] + nv[k]) for k in eachindex(srfs)],
     )
     isempty(regions) || (header[:regions] = regions)
-    srf_new = NeuroAnalyzer.SURFACE(
+    srf_new = NA.SURFACE(
         vertices,
         faces,
         values,
@@ -110,5 +110,5 @@ function _merge_regions(
     return out, labels_new
 end
 
-merge_surfaces(srf::NeuroAnalyzer.SURFACE...)::NeuroAnalyzer.SURFACE =
-    merge_surfaces(collect(NeuroAnalyzer.SURFACE, srf))
+merge_surfaces(srf::NA.SURFACE...)::NA.SURFACE =
+    merge_surfaces(collect(NA.SURFACE, srf))

@@ -93,9 +93,9 @@ Return the derivative of a discrete signal using the symmetric difference quotie
 - `NeuroAnalyzer.NEURO`: new object with differentiated channels
 """
 function derivative(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     derivative!(obj_new; ch = ch)
 
@@ -117,7 +117,7 @@ Return the derivative of a discrete signal using the symmetric difference quotie
 - `Nothing`
 """
 function derivative!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
 )::Nothing
     # resolve channel names to integer indices

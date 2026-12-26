@@ -39,10 +39,10 @@ The same signal `s` is added to every selected channel in every epoch. `s` must 
 - `NeuroAnalyzer.NEURO`: new object with `s` added to the selected channels
 """
 function add_signal(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     s::AbstractVector,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     add_signal!(obj_new; ch = ch, s = s)
 
@@ -65,7 +65,7 @@ Add a signal vector to selected channels of a NEURO object in-place.
 - `Nothing`
 """
 function add_signal!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     s::AbstractVector,
 )::Nothing

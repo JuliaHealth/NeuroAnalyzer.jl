@@ -399,7 +399,7 @@ function import_recording(
     format::Union{Nothing, Symbol} = nothing,
     series::Union{Nothing, String} = nothing,
     line_frequency::Real = 50,
-)::Union{NeuroAnalyzer.NEURO, DataFrame}
+)::Union{NA.NEURO, DataFrame}
     # validate (folders: DigiTrack exams, EGI MFF, CTF, BTi, Alice 4)
     (isfile(file_name) || isdir(file_name)) ||
         throw(ArgumentError("File $file_name cannot be loaded."))

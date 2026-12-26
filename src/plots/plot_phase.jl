@@ -601,7 +601,7 @@ Calculate and plot ITPC (Inter-Trial-Phase Clustering) of an epoched NEURO objec
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` for `type = :topo` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_itpc(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     type::Symbol = :polar,
     t::Union{Nothing, Real} = nothing,
@@ -619,7 +619,7 @@ function plot_itpc(
     cart::Bool = false,
     head::Bool = true,
     gui::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Union{Nothing, GLMakie.Figure}
     # validate
     _check_var(type, [:polar, :spec, :frq, :topo], "type")
@@ -715,7 +715,7 @@ end
 
 # signals of two channels of one epoch and their phase synchronization (`ispc()` or `pli()`)
 function _plot_obj_coupling(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch1::String,
     ch2::String,
     ep::Int64,
@@ -752,11 +752,11 @@ Calculate (`ispc()`) and plot ISPC (Inter-Subject-Phase Clustering) of two chann
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_ispc(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch1::String,
     ch2::String,
     ep::Int64 = 1,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::GLMakie.Figure
     d = _plot_obj_coupling(obj, ch1, ch2, ep, exclude_bad_channels, ispc)
     r = d.r
@@ -790,11 +790,11 @@ Calculate (`pli()`) and plot PLI (Phase Lag Index) of two channels of a NEURO ob
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_pli(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch1::String,
     ch2::String,
     ep::Int64 = 1,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::GLMakie.Figure
     d = _plot_obj_coupling(obj, ch1, ch2, ep, exclude_bad_channels, pli)
     r = d.r

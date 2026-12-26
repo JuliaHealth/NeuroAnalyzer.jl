@@ -20,9 +20,9 @@ Source or detector labels, optode-pair mappings, and channel location entries ar
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function delete_optode(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     opt::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     delete_optode!(obj_new; opt = opt)
 
@@ -44,7 +44,7 @@ Delete optode(s) in-place.
 - `Nothing`
 """
 function delete_optode!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     opt::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
 )::Nothing
     # validate
@@ -127,9 +127,9 @@ Return a copy of `obj` with all channels of the specified NIRS source-detector p
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function delete_pair(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     pair::Union{String, Vector{String}},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     delete_pair!(obj_new; pair = pair)
 
@@ -151,7 +151,7 @@ Delete all channels of the specified NIRS source-detector pair(s) in-place. See 
 - `Nothing`
 """
 function delete_pair!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     pair::Union{String, Vector{String}},
 )::Nothing
     # validate

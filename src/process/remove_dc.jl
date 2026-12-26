@@ -114,10 +114,10 @@ Remove mean value (DC offset).
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function remove_dc(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     n::Union{Int64, Tuple{Int64, Int64}} = 0,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     remove_dc!(obj_new; ch = ch, n = n)
 
@@ -140,7 +140,7 @@ Remove mean value (DC offset).
 - `Nothing`
 """
 function remove_dc!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     n::Union{Int64, Tuple{Int64, Int64}} = 0,
 )::Nothing

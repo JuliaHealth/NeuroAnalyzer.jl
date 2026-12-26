@@ -110,7 +110,7 @@ A study (`export_bids(study; …)`) is exported recording by recording; the subj
 - `Vector{String}`: the written files of the recording (data and sidecars; for a study: of all recordings)
 """
 function export_bids(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     root::String,
     subject::String,
     session::String = "",
@@ -159,9 +159,9 @@ function export_bids(
 
     # data file (without personal data)
     # (only the header is changed: the signal is not copied)
-    o = NeuroAnalyzer.NEURO((
+    o = NA.NEURO((
         f === :header ? deepcopy(obj.header) : getfield(obj, f) for
-        f in fieldnames(NeuroAnalyzer.NEURO)
+        f in fieldnames(NA.NEURO)
     )...)
     for k in (:first_name, :middle_name, :last_name)
         haskey(o.header.subject, k) && (o.header.subject[k] = "")
@@ -434,7 +434,7 @@ function export_bids(
 end
 
 function export_bids(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     root::String,
     task::String,
     acq::String = "",
@@ -487,7 +487,7 @@ function _bids_dataset!(root::String, name::String, authors::Vector{String} = St
             "BIDSVersion" => _BIDS_VERSION,
             "DatasetType" => "raw",
             "GeneratedBy" => [
-                Dict("Name" => "NeuroAnalyzer", "Version" => string(NeuroAnalyzer._VER)),
+                Dict("Name" => "NeuroAnalyzer", "Version" => string(NA._VER)),
             ],
         )
         isempty(authors) || (d["Authors"] = authors)

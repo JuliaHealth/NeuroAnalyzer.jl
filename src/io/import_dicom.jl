@@ -171,7 +171,7 @@ Classic (one image per file, e.g. MR Image Storage) and enhanced (multi-frame: a
 function import_dicom(
     path::String;
     series::Union{Nothing, Int64, String} = nothing,
-)::NeuroAnalyzer.MRI
+)::NA.MRI
     # a file: its series, from its directory
     if isfile(path) && uppercase(basename(path)) != "DICOMDIR"
         _is_dicom(path) || throw(ArgumentError("$path is not a DICOM file."))
@@ -439,5 +439,5 @@ function import_dicom(
         :te => te / 1000,
         :tr => isnan(tr) ? nothing : tr / 1000,
     )
-    return NeuroAnalyzer.MRI(data, Matrix(affine), :ras, header, String[])
+    return NA.MRI(data, Matrix(affine), :ras, header, String[])
 end

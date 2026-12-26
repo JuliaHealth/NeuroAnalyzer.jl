@@ -56,14 +56,14 @@ CS = (s1 · s2) / (‖s1‖ · ‖s2‖) ∈ [-1, 1]
 - `Matrix{Float64}`: cosine similarity values, shape (channels, epochs)
 """
 function cosim(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::Matrix{Float64}
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
@@ -128,10 +128,10 @@ CS = (s1 · s2) / (‖s1‖ · ‖s2‖) ∈ [-1, 1]
 - `Array{Float64, 3}`: cosine similarity values, shape (channels, channels, epochs)
 """
 function cosim(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

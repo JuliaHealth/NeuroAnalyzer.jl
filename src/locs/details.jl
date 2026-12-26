@@ -26,7 +26,7 @@ Named tuple:
 - `phi_sph::Float64`: spherical azimuth angle, the angle with respect to the z-axis (elevation), in degrees
 """
 function locs_details(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     out::Bool = true,
 )::@NamedTuple{

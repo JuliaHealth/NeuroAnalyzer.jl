@@ -58,7 +58,7 @@ function _resample(s::AbstractArray; old_sr::Int64, new_sr::Int64)::Array{Float6
     ch_n, _, ep_n = size(s)
 
     # dry run
-    s_tmp = NeuroAnalyzer._resample(s[1, :, 1]; old_sr = old_sr, new_sr = new_sr)
+    s_tmp = NA._resample(s[1, :, 1]; old_sr = old_sr, new_sr = new_sr)
 
     # pre-allocate output
     s_new = zeros(ch_n, length(s_tmp), ep_n)
@@ -66,7 +66,7 @@ function _resample(s::AbstractArray; old_sr::Int64, new_sr::Int64)::Array{Float6
     # calculate over channels and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
-        s_new[ch_idx, :, ep_idx] = NeuroAnalyzer._resample(
+        s_new[ch_idx, :, ep_idx] = NA._resample(
             @view(s[ch_idx, :, ep_idx]),
             old_sr = old_sr,
             new_sr = new_sr,
@@ -90,7 +90,7 @@ Resample all channels to `new_sr` sampling frequency.
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function resample(obj::NeuroAnalyzer.NEURO; new_sr::Int64)::NeuroAnalyzer.NEURO
+function resample(obj::NA.NEURO; new_sr::Int64)::NA.NEURO
     obj_new = _copy_shared(obj)
     resample!(obj_new; new_sr = new_sr)
 
@@ -111,7 +111,7 @@ Resample all channels to `new_sr` sampling frequency in-place.
 
 - `Nothing`
 """
-function resample!(obj::NeuroAnalyzer.NEURO; new_sr::Int64)::Nothing
+function resample!(obj::NA.NEURO; new_sr::Int64)::Nothing
     # validate
     new_sr >= 1 || throw(ArgumentError("new_sr must be ≥ 1."))
 
@@ -138,7 +138,7 @@ Upsample all channels to `new_sr` sampling frequency.
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function upsample(obj::NeuroAnalyzer.NEURO; new_sr::Int64)::NeuroAnalyzer.NEURO
+function upsample(obj::NA.NEURO; new_sr::Int64)::NA.NEURO
     obj_new = _copy_shared(obj)
     upsample!(obj_new; new_sr = new_sr)
 
@@ -148,7 +148,7 @@ end
 # resampled copy of obj: data, sampling rate and time axes (markers are stored in seconds
 # and do not change)
 function _resample_obj!(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     new_sr::Int64,
     fname::String,
 )::Nothing
@@ -157,7 +157,7 @@ function _resample_obj!(
         "The resampling ratio $(numerator(r))/$(denominator(r)) is complex and slow; a sampling rate with a simpler ratio to $(sr(obj)) Hz is faster.",
     )
 
-    obj.data = NeuroAnalyzer._resample(obj.data; old_sr = sr(obj), new_sr = new_sr)
+    obj.data = NA._resample(obj.data; old_sr = sr(obj), new_sr = new_sr)
     # anti-aliasing: the signal contains no frequencies above the new Nyquist frequency
     rec = obj.header.recording
     _rec_filters!(rec)
@@ -175,10 +175,10 @@ end
 
 # out-of-place version of _resample_obj!()
 function _resample_obj(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     new_sr::Int64,
     fname::String,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = _copy_shared(obj)
     _resample_obj!(obj_new, new_sr, fname)
 
@@ -199,7 +199,7 @@ Upsample all channels to `new_sr` sampling frequency in-place.
 
 - `Nothing`
 """
-function upsample!(obj::NeuroAnalyzer.NEURO; new_sr::Int64)::Nothing
+function upsample!(obj::NA.NEURO; new_sr::Int64)::Nothing
     # validate
     new_sr > sr(obj) ||
         throw(ArgumentError("new_sr must be > $(sr(obj)) Hz (the current sampling rate)."))
@@ -223,7 +223,7 @@ Downsample all channels to `new_sr` sampling frequency.
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function downsample(obj::NeuroAnalyzer.NEURO; new_sr::Int64)::NeuroAnalyzer.NEURO
+function downsample(obj::NA.NEURO; new_sr::Int64)::NA.NEURO
     obj_new = _copy_shared(obj)
     downsample!(obj_new; new_sr = new_sr)
 
@@ -244,7 +244,7 @@ Downsample all channels to `new_sr` sampling frequency in-place.
 
 - `Nothing`
 """
-function downsample!(obj::NeuroAnalyzer.NEURO; new_sr::Int64)::Nothing
+function downsample!(obj::NA.NEURO; new_sr::Int64)::Nothing
     # validate
     1 <= new_sr < sr(obj) ||
         throw(

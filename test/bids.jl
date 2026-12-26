@@ -1,4 +1,3 @@
-using Test
 using CSV
 using DataFrames
 
@@ -17,19 +16,19 @@ d4 = joinpath(bids_root, "ds004504")
 f1 = joinpath(d1, "sub-002", "eeg", "sub-002_task-FaceRecognition_eeg.set")
 
 @info "Test: BIDS entities and sidecars"
-e = NeuroAnalyzer._bids_entities("sub-01_ses-2_task-x_acq-y_run-3_eeg.vhdr")
+e = NA._bids_entities("sub-01_ses-2_task-x_acq-y_run-3_eeg.vhdr")
 @test e == Dict("sub" => "01", "ses" => "2", "task" => "x", "acq" => "y", "run" => "3",
     "suffix" => "eeg")
-@test NeuroAnalyzer._bids_entities("task-x_events.json") == Dict("task" => "x",
+@test NA._bids_entities("task-x_events.json") == Dict("task" => "x",
     "suffix" => "events")
-@test NeuroAnalyzer._bids_root(f1) == abspath(d1)
+@test NA._bids_root(f1) == abspath(d1)
 # inheritance: coordsystem.json in the subject folder, events.json in the dataset root
-@test NeuroAnalyzer._bids_sidecar(f1, "coordsystem", ".json") ==
+@test NA._bids_sidecar(f1, "coordsystem", ".json") ==
       joinpath(abspath(d1), "sub-002", "sub-002_task-FaceRecognition_coordsystem.json")
-@test NeuroAnalyzer._bids_sidecars(f1, "events", ".json") ==
+@test NA._bids_sidecars(f1, "events", ".json") ==
       [joinpath(abspath(d1), "task-FaceRecognition_events.json")]
-@test isnothing(NeuroAnalyzer._bids_sidecar(f1, "optodes", ".tsv"))
-@test NeuroAnalyzer._bids_json(f1, "eeg")["PowerLineFrequency"] == 50
+@test isnothing(NA._bids_sidecar(f1, "optodes", ".tsv"))
+@test NA._bids_json(f1, "eeg")["PowerLineFrequency"] == 50
 
 @info "Test: bids_files()"
 bf = bids_files(d1)
@@ -208,7 +207,7 @@ st2 = study_bids(
 @info "Test: export_bids()"
 br = mktempdir()
 e_b = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edfplus.edf"))
-NeuroAnalyzer.filter!(
+NA.filter!(
     e_b;
     ch = "all",
     fprototype = :butterworth,
@@ -240,12 +239,12 @@ dd = joinpath(br, "sub-01", "eeg")
     "sub-01_task-rest_events.json", "sub-01_electrodes.tsv",
     "sub-01_coordsystem.json"])
 @test isfile(joinpath(br, "dataset_description.json")) && isfile(joinpath(br, "README"))
-dsd = NeuroAnalyzer.JSON.parsefile(joinpath(br, "dataset_description.json"))
+dsd = NA.JSON.parsefile(joinpath(br, "dataset_description.json"))
 @test dsd["Authors"] == ["A. Author"] && dsd["License"] == "CC0"
-ej = NeuroAnalyzer.JSON.parsefile(joinpath(dd, "sub-01_task-rest_events.json"))
+ej = NA.JSON.parsefile(joinpath(dd, "sub-01_task-rest_events.json"))
 @test haskey(ej, "value") && haskey(ej, "sample") && haskey(ej, "channel") &&
       !haskey(ej, "onset")
-js = NeuroAnalyzer.JSON.parsefile(joinpath(dd, "sub-01_task-rest_eeg.json"))
+js = NA.JSON.parsefile(joinpath(dd, "sub-01_task-rest_eeg.json"))
 @test js["TaskName"] == "rest" && js["SamplingFrequency"] == 200 &&
       js["RecordingType"] == "continuous"
 @test js["EEGChannelCount"] == count(==("eeg"), e_b.header.recording[:channel_type])
@@ -257,7 +256,7 @@ ch = CSV.read(
 @test js["MISCChannelCount"] == count(==("MISC"), ch.type)
 @test ch.name == labels(e_b) && ch.status[3] == "bad" && ch.units[1] == "uV" &&
       ch.low_cutoff[1] == 0.5
-cs = NeuroAnalyzer.JSON.parsefile(joinpath(dd, "sub-01_coordsystem.json"))
+cs = NA.JSON.parsefile(joinpath(dd, "sub-01_coordsystem.json"))
 @test cs["EEGCoordinateSystem"] == "Other" && cs["EEGCoordinateUnits"] == "n/a"
 @test !occursin("Secret", read(joinpath(dd, "sub-01_task-rest_eeg.vhdr"), String))
 # round trip
@@ -277,7 +276,7 @@ p = CSV.read(joinpath(br, "participants.tsv"), DataFrame; missingstring = "n/a")
 # EDF, epochs
 e_ep = epoch(e_b; ep_len = 10)
 export_bids(e_ep; root = br, subject = "01", task = "rest", run = "2", format = :edf)
-js = NeuroAnalyzer.JSON.parsefile(joinpath(dd, "sub-01_task-rest_run-2_eeg.json"))
+js = NA.JSON.parsefile(joinpath(dd, "sub-01_task-rest_run-2_eeg.json"))
 @test js["RecordingType"] == "epoched" && js["EpochLength"] == 10
 ev = CSV.read(
     joinpath(dd, "sub-01_task-rest_run-2_events.tsv"),
@@ -298,7 +297,7 @@ ii = import_bids(fi[1])
 @test datatype(ii) == "ecog" && labels(ii) == labels(o)
 @test count(ii.header.recording[:bad_channel]) == count(o.header.recording[:bad_channel])
 @test nrow(ii.markers) == nrow(o.markers)
-js = NeuroAnalyzer.JSON.parsefile(
+js = NA.JSON.parsefile(
     joinpath(br, "sub-jh101", "ses-pre", "ieeg", "sub-jh101_ses-pre_task-ictal_ieeg.json"),
 )
 @test js["ECOGChannelCount"] == count(==("ecog"), o.header.recording[:channel_type])
@@ -333,7 +332,7 @@ f_ef = joinpath(bf_, "eeg_raw.fif")
 export_fiff(e_b; file_name = f_ef)
 e_f = import_fiff(f_ef)
 fe = export_bids(e_f; root = bf_, subject = "05", task = "rest")
-cs = NeuroAnalyzer.JSON.parsefile(joinpath(bf_, "sub-05", "eeg", "sub-05_coordsystem.json"))
+cs = NA.JSON.parsefile(joinpath(bf_, "sub-05", "eeg", "sub-05_coordsystem.json"))
 @test cs["EEGCoordinateSystem"] == "CapTrak" && cs["EEGCoordinateUnits"] == "m"
 el = CSV.read(joinpath(bf_, "sub-05", "eeg", "sub-05_electrodes.tsv"), DataFrame)
 e_fh = locs_head_frame(e_f)
@@ -348,7 +347,7 @@ m_b = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
 fm = export_bids(m_b; root = bf_, subject = "04", task = "rest")
 dm = joinpath(bf_, "sub-04", "meg")
 @test "sub-04_coordsystem.json" in basename.(fm) && "sub-04_electrodes.tsv" in basename.(fm)
-cs = NeuroAnalyzer.JSON.parsefile(joinpath(dm, "sub-04_coordsystem.json"))
+cs = NA.JSON.parsefile(joinpath(dm, "sub-04_coordsystem.json"))
 @test cs["MEGCoordinateSystem"] == "ElektaNeuromag" && cs["MEGCoordinateUnits"] == "m"
 @test cs["EEGCoordinateSystem"] == "CapTrak" && cs["EEGCoordinateUnits"] == "m"
 el = CSV.read(joinpath(dm, "sub-04_electrodes.tsv"), DataFrame)
@@ -358,7 +357,7 @@ m_bh = locs_head_frame(m_b)
 @test el.y ≈ m_bh.locs[indexin(el.name, m_bh.locs.label), :loc_y] atol = 1e-6
 # MEG without EEG positions: coordsystem.json only
 m_nl = deepcopy(m_b)
-NeuroAnalyzer.delete_channel!(m_nl; ch = "eeg")
+NA.delete_channel!(m_nl; ch = "eeg")
 fm = export_bids(m_nl; root = bf_, subject = "06", task = "rest")
 @test "sub-06_coordsystem.json" in basename.(fm) && !("sub-06_electrodes.tsv" in basename.(fm))
 mb = import_bids(fm[1])

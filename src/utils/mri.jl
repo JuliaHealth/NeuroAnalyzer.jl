@@ -16,12 +16,12 @@ Convert voxel indices of an MRI volume to coordinates (mm, in the frame of the v
 
 - `Vector{Float64}` or `Matrix{Float64}`: coordinates (x, y, z) in mm, in the shape of `ijk`
 """
-function vox2mm(mri::NeuroAnalyzer.MRI, ijk::AbstractVector{<:Real})::Vector{Float64}
+function vox2mm(mri::NA.MRI, ijk::AbstractVector{<:Real})::Vector{Float64}
     length(ijk) == 3 || throw(ArgumentError("ijk must have 3 elements (i, j, k)."))
     return mri.affine[1:3, 1:3] * ijk .+ mri.affine[1:3, 4]
 end
 
-function vox2mm(mri::NeuroAnalyzer.MRI, ijk::AbstractMatrix{<:Real})::Matrix{Float64}
+function vox2mm(mri::NA.MRI, ijk::AbstractMatrix{<:Real})::Matrix{Float64}
     size(ijk, 2) == 3 || throw(ArgumentError("ijk must have 3 columns (i, j, k)."))
     return ijk * mri.affine[1:3, 1:3]' .+ mri.affine[1:3, 4]'
 end
@@ -40,12 +40,12 @@ Convert coordinates (mm, in the frame of the volume) to voxel indices of an MRI 
 
 - `Vector{Float64}` or `Matrix{Float64}`: 0-based voxel indices (fractional; round to get the nearest voxel), in the shape of `xyz`; the Julia index of voxel (i, j, k) is `data[i + 1, j + 1, k + 1, :]`
 """
-function mm2vox(mri::NeuroAnalyzer.MRI, xyz::AbstractVector{<:Real})::Vector{Float64}
+function mm2vox(mri::NA.MRI, xyz::AbstractVector{<:Real})::Vector{Float64}
     length(xyz) == 3 || throw(ArgumentError("xyz must have 3 elements (x, y, z)."))
     return mri.affine[1:3, 1:3] \ (xyz .- mri.affine[1:3, 4])
 end
 
-function mm2vox(mri::NeuroAnalyzer.MRI, xyz::AbstractMatrix{<:Real})::Matrix{Float64}
+function mm2vox(mri::NA.MRI, xyz::AbstractMatrix{<:Real})::Matrix{Float64}
     size(xyz, 2) == 3 || throw(ArgumentError("xyz must have 3 columns (x, y, z)."))
     return (mri.affine[1:3, 1:3] \ (xyz .- mri.affine[1:3, 4]')')'
 end
@@ -63,11 +63,11 @@ Return the voxel size of an MRI volume: the lengths of the voxel axes in mm (the
 
 - `Vector{Float64}`: voxel size along the 3 voxel axes (mm)
 """
-function voxel_size(mri::NeuroAnalyzer.MRI)::Vector{Float64}
+function voxel_size(mri::NA.MRI)::Vector{Float64}
     return [LinearAlgebra.norm(@view(mri.affine[1:3, i])) for i = 1:3]
 end
 
-function Base.show(io::IO, ::MIME"text/plain", mri::NeuroAnalyzer.MRI)
+function Base.show(io::IO, ::MIME"text/plain", mri::NA.MRI)
     nx, ny, nz, nv = size(mri.data)
     vs = round.(voxel_size(mri); digits = 3)
     println(io, "NeuroAnalyzer MRI")
@@ -78,10 +78,10 @@ function Base.show(io::IO, ::MIME"text/plain", mri::NeuroAnalyzer.MRI)
     return nothing
 end
 
-Base.show(io::IO, mri::NeuroAnalyzer.MRI) =
+Base.show(io::IO, mri::NA.MRI) =
     print(io, "MRI($(join(size(mri.data), " × ")), $(mri.frame))")
 
-function Base.show(io::IO, ::MIME"text/plain", srf::NeuroAnalyzer.SURFACE)
+function Base.show(io::IO, ::MIME"text/plain", srf::NA.SURFACE)
     println(io, "NeuroAnalyzer SURFACE")
     println(io, "  vertices: $(size(srf.vertices, 1)), triangles: $(size(srf.faces, 1))")
     vals = [
@@ -94,12 +94,12 @@ function Base.show(io::IO, ::MIME"text/plain", srf::NeuroAnalyzer.SURFACE)
     return nothing
 end
 
-Base.show(io::IO, srf::NeuroAnalyzer.SURFACE) = print(
+Base.show(io::IO, srf::NA.SURFACE) = print(
     io,
     "SURFACE($(size(srf.vertices, 1)) vertices, $(size(srf.faces, 1)) triangles, $(srf.frame))",
 )
 
-function Base.show(io::IO, ::MIME"text/plain", bem::NeuroAnalyzer.BEM)
+function Base.show(io::IO, ::MIME"text/plain", bem::NA.BEM)
     println(io, "NeuroAnalyzer BEM")
     println(io, "  layers: $(length(bem.surfaces)) (innermost first)")
     for (s, c) in zip(bem.surfaces, bem.conductivity)
@@ -116,13 +116,13 @@ function Base.show(io::IO, ::MIME"text/plain", bem::NeuroAnalyzer.BEM)
     return nothing
 end
 
-Base.show(io::IO, bem::NeuroAnalyzer.BEM) = print(
+Base.show(io::IO, bem::NA.BEM) = print(
     io,
     "BEM($(length(bem.surfaces)) layer$(length(bem.surfaces) == 1 ? "" : "s"), " *
     "$(isempty(bem.solution) ? "not solved" : "solved"), $(bem.frame))",
 )
 
-function Base.show(io::IO, ::MIME"text/plain", src::NeuroAnalyzer.SOURCESPACE)
+function Base.show(io::IO, ::MIME"text/plain", src::NA.SOURCESPACE)
     println(io, "NeuroAnalyzer SOURCESPACE")
     println(io, "  sources: $(size(src.pos, 1))")
     for (k, (n, t)) in enumerate(zip(src.spaces, src.kind))
@@ -135,12 +135,12 @@ function Base.show(io::IO, ::MIME"text/plain", src::NeuroAnalyzer.SOURCESPACE)
     return nothing
 end
 
-Base.show(io::IO, src::NeuroAnalyzer.SOURCESPACE) = print(
+Base.show(io::IO, src::NA.SOURCESPACE) = print(
     io,
     "SOURCESPACE($(size(src.pos, 1)) sources, $(join(string.(src.spaces), " + ")), $(src.frame))",
 )
 
-function Base.show(io::IO, ::MIME"text/plain", fwd::NeuroAnalyzer.FORWARD)
+function Base.show(io::IO, ::MIME"text/plain", fwd::NA.FORWARD)
     println(io, "NeuroAnalyzer FORWARD")
     types = ["$(t) $(count(==(t), fwd.channel_type))" for t in unique(fwd.channel_type)]
     println(io, "  channels: $(length(fwd.labels)) ($(join(types, ", ")))")
@@ -151,12 +151,12 @@ function Base.show(io::IO, ::MIME"text/plain", fwd::NeuroAnalyzer.FORWARD)
     return nothing
 end
 
-Base.show(io::IO, fwd::NeuroAnalyzer.FORWARD) = print(
+Base.show(io::IO, fwd::NA.FORWARD) = print(
     io,
     "FORWARD($(length(fwd.labels)) channels, $(size(fwd.src.pos, 1)) sources, $(fwd.orientation), $(fwd.frame))",
 )
 
-function Base.show(io::IO, ::MIME"text/plain", nc::NeuroAnalyzer.NOISECOV)
+function Base.show(io::IO, ::MIME"text/plain", nc::NA.NOISECOV)
     println(io, "NeuroAnalyzer NOISECOV")
     types = ["$(t) $(count(==(t), nc.channel_type))" for t in unique(nc.channel_type)]
     println(io, "  channels: $(length(nc.labels)) ($(join(types, ", ")))")
@@ -168,10 +168,10 @@ function Base.show(io::IO, ::MIME"text/plain", nc::NeuroAnalyzer.NOISECOV)
     return nothing
 end
 
-Base.show(io::IO, nc::NeuroAnalyzer.NOISECOV) =
+Base.show(io::IO, nc::NA.NOISECOV) =
     print(io, "NOISECOV($(length(nc.labels)) channels, $(nc.method), nfree = $(nc.nfree))")
 
-function Base.show(io::IO, ::MIME"text/plain", stc::NeuroAnalyzer.SOURCEESTIMATE)
+function Base.show(io::IO, ::MIME"text/plain", stc::NA.SOURCEESTIMATE)
     println(io, "NeuroAnalyzer SOURCEESTIMATE")
     kind = size(stc.data, 2) == 1 ? "scalar" : "vector (x, y, z)"
     println(io, "  sources: $(size(stc.data, 1)) ($(join(string.(stc.src.spaces), ", "))), $kind")
@@ -184,13 +184,13 @@ function Base.show(io::IO, ::MIME"text/plain", stc::NeuroAnalyzer.SOURCEESTIMATE
     return nothing
 end
 
-Base.show(io::IO, stc::NeuroAnalyzer.SOURCEESTIMATE) = print(
+Base.show(io::IO, stc::NA.SOURCEESTIMATE) = print(
     io,
     "SOURCEESTIMATE($(size(stc.data, 1)) sources, $(length(stc.time)) time point$(_pl(stc.time)), " *
     "$(size(stc.data, 2) == 1 ? "scalar" : "vector"), $(stc.measure))",
 )
 
-function Base.show(io::IO, ::MIME"text/plain", inv::NeuroAnalyzer.INVERSE)
+function Base.show(io::IO, ::MIME"text/plain", inv::NA.INVERSE)
     println(io, "NeuroAnalyzer INVERSE")
     types = ["$(t) $(count(==(t), inv.channel_type))" for t in unique(inv.channel_type)]
     println(io, "  channels: $(length(inv.labels)) ($(join(types, ", ")))")
@@ -204,7 +204,7 @@ function Base.show(io::IO, ::MIME"text/plain", inv::NeuroAnalyzer.INVERSE)
     return nothing
 end
 
-Base.show(io::IO, inv::NeuroAnalyzer.INVERSE) = print(
+Base.show(io::IO, inv::NA.INVERSE) = print(
     io,
     "INVERSE($(length(inv.labels)) channels, $(size(inv.src.pos, 1)) sources, " *
     "$(inv.orientation === :fixed ? "fixed" : inv.loose < 1 ? "loose" : "free"), $(inv.frame))",

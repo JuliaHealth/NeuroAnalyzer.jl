@@ -137,7 +137,7 @@ function _meg_object(;
     subject_id::String = "",
     notes::Vector{<:Pair} = Pair{String, String}[],
     epochs::Union{Nothing, NamedTuple} = nothing,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     ch_n, n, _ = size(data)
     clean_labels && (clabels = _clean_labels(clabels))
     ch_type = copy(ch_type)
@@ -222,7 +222,7 @@ function _meg_object(;
         handedness = "", weight = -1, height = -1,
     )
     locs = _mff_locs_table(clabels, pos)
-    obj = NeuroAnalyzer.NEURO(
+    obj = NA.NEURO(
         _create_header(; subject = s, recording = r, notes = _header_notes(notes...)),
         String[],
         sort(markers, :start),

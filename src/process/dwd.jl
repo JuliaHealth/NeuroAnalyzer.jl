@@ -114,7 +114,7 @@ Perform discrete wavelet decomposition on selected channels of a NEURO object.
 - `Array{Float64, 4}`: DWD coefficients of shape `(channels, n_nodes, samples, epochs)`
 """
 function dwd(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     wt::T = wavelet(WT.haar),
     type::Symbol,

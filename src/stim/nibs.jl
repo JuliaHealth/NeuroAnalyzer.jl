@@ -79,7 +79,7 @@ function nibs_montage(;
     cap::String = "EEG10-10_UI_Jurak_2007",
     frame::Symbol = :unknown,
     name::String = "",
-)::NeuroAnalyzer.NIBSMONTAGE
+)::NA.NIBSMONTAGE
     # validate
     _check_var(type, [:tes, :tms], "type")
     if !isnothing(anode) || !isnothing(cathode)
@@ -126,7 +126,7 @@ function nibs_montage(;
         df.intensity = Float64.(_nibs_vec(intensity, n, "intensity"))
     end
 
-    return NeuroAnalyzer.NIBSMONTAGE(type, df, cap, frame, Dict{Symbol, Any}(:name => name))
+    return NA.NIBSMONTAGE(type, df, cap, frame, Dict{Symbol, Any}(:name => name))
 end
 
 """
@@ -180,7 +180,7 @@ The duration is given for TES (including the ramps) and computed from the pulse 
 """
 function nibs_protocol(;
     type::Symbol,
-    montage::NeuroAnalyzer.NIBSMONTAGE,
+    montage::NA.NIBSMONTAGE,
     duration::Union{Nothing, Real} = nothing,
     ramp_in::Real = 0,
     ramp_out::Real = 0,
@@ -202,7 +202,7 @@ function nibs_protocol(;
     mt_type::Union{Nothing, Symbol} = nothing,
     mt_intensity::Union{Nothing, Real} = nothing,
     name::String = "",
-)::NeuroAnalyzer.NIBSPROTOCOL
+)::NA.NIBSPROTOCOL
     # validate
     _check_var(type, [_NIBS_TES_TYPES..., _NIBS_TMS_TYPES...], "type")
     tes = type in _NIBS_TES_TYPES
@@ -336,7 +336,7 @@ function nibs_protocol(;
         end
     end
 
-    return NeuroAnalyzer.NIBSPROTOCOL(
+    return NA.NIBSPROTOCOL(
         type, montage, w, d, Float64(ramp_in), Float64(ramp_out), sham, sessions,
         Dict{Symbol, Any}(:name => name),
     )
@@ -422,7 +422,7 @@ function nibs_coil(
     step::Real = 1.5,
     didt_max::Real = NaN,
     name::String = "",
-)::NeuroAnalyzer.NIBSCOIL
+)::NA.NIBSCOIL
     # validate
     _check_var(type, [:fig8], "type")
     0 < r_in <= r_out || throw(ArgumentError("r_in must be > 0 and ≤ r_out."))
@@ -432,13 +432,13 @@ function nibs_coil(
     mm(x) = isinteger(x) ? string(Int64(x)) : string(x)
     isempty(name) && (name = "figure-8 coil, $(mm(2 * r_in))–$(mm(2 * r_out)) mm, $turns turns")
 
-    return NeuroAnalyzer.NIBSCOIL(
+    return NA.NIBSCOIL(
         name, type, c.pos, c.mom, Float64(didt_max),
         Dict{Symbol, Any}(:r_in => r_in, :r_out => r_out, :turns => turns, :step => step, :source => "built-in"),
     )
 end
 
-function Base.show(io::IO, ::MIME"text/plain", c::NeuroAnalyzer.NIBSCOIL)
+function Base.show(io::IO, ::MIME"text/plain", c::NA.NIBSCOIL)
     println(io, "NeuroAnalyzer NIBSCOIL ($(c.type))")
     println(io, "  name: $(c.name)")
     println(io, "  dipoles: $(size(c.pos, 1))")
@@ -446,9 +446,9 @@ function Base.show(io::IO, ::MIME"text/plain", c::NeuroAnalyzer.NIBSCOIL)
     return nothing
 end
 
-Base.show(io::IO, c::NeuroAnalyzer.NIBSCOIL) = print(io, "NIBSCOIL($(c.type), $(size(c.pos, 1)) dipoles)")
+Base.show(io::IO, c::NA.NIBSCOIL) = print(io, "NIBSCOIL($(c.type), $(size(c.pos, 1)) dipoles)")
 
-function Base.show(io::IO, ::MIME"text/plain", m::NeuroAnalyzer.NIBSMONTAGE)
+function Base.show(io::IO, ::MIME"text/plain", m::NA.NIBSMONTAGE)
     println(io, "NeuroAnalyzer NIBSMONTAGE ($(m.type === :tes ? "TES electrodes" : "TMS coil positions"))")
     isempty(get(m.header, :name, "")) || println(io, "  name: $(m.header[:name])")
     for r in eachrow(m.elements)
@@ -467,14 +467,14 @@ function Base.show(io::IO, ::MIME"text/plain", m::NeuroAnalyzer.NIBSMONTAGE)
     return nothing
 end
 
-Base.show(io::IO, m::NeuroAnalyzer.NIBSMONTAGE) =
+Base.show(io::IO, m::NA.NIBSMONTAGE) =
     print(
         io,
         "NIBSMONTAGE($(m.type), $(DataFrames.nrow(m.elements)) " *
         (m.type === :tes ? "electrode" : "coil position") * (DataFrames.nrow(m.elements) == 1 ? ")" : "s)"),
     )
 
-function Base.show(io::IO, ::MIME"text/plain", p::NeuroAnalyzer.NIBSPROTOCOL)
+function Base.show(io::IO, ::MIME"text/plain", p::NA.NIBSPROTOCOL)
     println(io, "NeuroAnalyzer NIBSPROTOCOL: $(p.type)$(p.sham ? " (sham)" : "")")
     isempty(get(p.header, :name, "")) || println(io, "  name: $(p.header[:name])")
     println(io, "  montage: $(p.montage)")
@@ -485,5 +485,5 @@ function Base.show(io::IO, ::MIME"text/plain", p::NeuroAnalyzer.NIBSPROTOCOL)
     return nothing
 end
 
-Base.show(io::IO, p::NeuroAnalyzer.NIBSPROTOCOL) =
+Base.show(io::IO, p::NA.NIBSPROTOCOL) =
     print(io, "NIBSPROTOCOL($(p.type), $(round(p.duration; digits = 2)) s)")

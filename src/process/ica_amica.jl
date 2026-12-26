@@ -153,7 +153,7 @@ function _ica_amica(
         ok = success(
             pipeline(
                 cmd;
-                stdout = NeuroAnalyzer.verbose ? stdout : log_file,
+                stdout = NA.verbose ? stdout : log_file,
                 stderr = log_file,
             ),
         )

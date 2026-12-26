@@ -108,7 +108,7 @@ Return the row index (or indices) in `obj.locs` for the given channel(s).
 Accepts integer channel indices.
 """
 _loc_idx(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
 )::Union{Int64, Vector{Int64}} = _find_bylabel(obj.locs, labels(obj)[ch])
 
@@ -120,7 +120,7 @@ Return the row index (or indices) in `obj.locs` for the given channel(s).
 Accepts channel name(s)/regex.
 """
 _loc_idx(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{String, Vector{String}, Regex},
 )::Vector{Int64} = _find_bylabel(obj.locs, labels(obj)[get_channel(obj; ch = ch)])
 
@@ -130,7 +130,7 @@ _loc_idx(
 Return the location label(s) in `obj.locs` corresponding to channel index/indices `ch`.
 """
 _idx2lab(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
 )::Union{String, Vector{String}} = obj.locs[
     _loc_idx(obj, ch), :label,
@@ -142,7 +142,7 @@ _idx2lab(
 Return the location label(s) in `obj.locs` corresponding to channel name(s) `ch`.
 """
 _idx2lab(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{String, Vector{String}, Regex},
 )::Vector{String} = obj.locs[_loc_idx(obj, ch), :label]
 
@@ -156,7 +156,7 @@ Validates that all requested channels have location data before returning.
 Accepts integer indices.
 """
 function _ch_locs(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
 )::DataFrame
     # validate before indexing, so that an out-of-range index gives a clear error
@@ -176,7 +176,7 @@ Validates that all requested channels have location data before returning.
 Accepts channel names/regex.
 """
 _ch_locs(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{String, Vector{String}, Regex},
 )::DataFrame = _ch_locs(obj, get_channel(obj; ch = ch))
 
@@ -249,7 +249,7 @@ Covers channel types: `eeg`, `meg`, `grad`, `mag`, `ecog`, `seeg`, `ieeg`, `nirs
 
 All coordinate columns are initialised to 0.0.
 """
-function _initialize_locs(obj::NeuroAnalyzer.NEURO)::DataFrame
+function _initialize_locs(obj::NA.NEURO)::DataFrame
     locs_ch = get_channel(
         obj;
         ch = get_channel(
@@ -278,7 +278,7 @@ end
 Initialise `obj.locs` in-place with zero-valued location entries for all locatable
 channels. See `_initialize_locs(obj)` for the list of covered channel types.
 """
-function _initialize_locs!(obj::NeuroAnalyzer.NEURO)::Nothing
+function _initialize_locs!(obj::NA.NEURO)::Nothing
     obj.locs = _initialize_locs(obj)
     return nothing
 end
@@ -328,14 +328,14 @@ end
 
 Return `obj.locs` with all coordinate columns rounded to 2 decimal places.
 """
-_locs_round(obj::NeuroAnalyzer.NEURO)::DataFrame = _locs_round(obj.locs)
+_locs_round(obj::NA.NEURO)::DataFrame = _locs_round(obj.locs)
 
 """
     _locs_round!(obj)
 
 Round all coordinate columns in `obj.locs` to 2 decimal places in-place.
 """
-function _locs_round!(obj::NeuroAnalyzer.NEURO)::Nothing
+function _locs_round!(obj::NA.NEURO)::Nothing
     _locs_round!(obj.locs)
     return nothing
 end
@@ -378,7 +378,7 @@ Throw `ArgumentError` if `obj.locs` is empty.
 
 Use this as a guard before any function that requires location data to be loaded.
 """
-function _has_locs(obj::NeuroAnalyzer.NEURO)::Nothing
+function _has_locs(obj::NA.NEURO)::Nothing
     isempty(obj.locs) && throw(
         ArgumentError(
             "Channel locations is empty, use load_locs() or add_locs() first.",
@@ -462,7 +462,7 @@ end
 
 Normalize location coordinates to the [-1, 1] range using min-max scaling (all axes jointly, so the aspect ratio is preserved).
 """
-function _locs_norm(obj::NeuroAnalyzer.NEURO)::NeuroAnalyzer.NEURO
+function _locs_norm(obj::NA.NEURO)::NA.NEURO
     # create new dataset
     obj_tmp = deepcopy(obj)
     _locs_norm!(obj_tmp.locs)
@@ -474,7 +474,7 @@ end
 
 Normalize location coordinates to the [-1, 1] range using min-max scaling (all axes jointly, so the aspect ratio is preserved) in-place.
 """
-function _locs_norm!(obj::NeuroAnalyzer.NEURO)::Nothing
+function _locs_norm!(obj::NA.NEURO)::Nothing
     _locs_norm!(obj.locs)
     return nothing
 end
@@ -582,7 +582,7 @@ function _locs_helmet(locs::DataFrame; dev_head::Union{Nothing, AbstractMatrix} 
 end
 
 # device → head transform of an object (nothing if not available)
-function _dev_head(obj::NeuroAnalyzer.NEURO)::Union{Nothing, Matrix{Float64}}
+function _dev_head(obj::NA.NEURO)::Union{Nothing, Matrix{Float64}}
     t = get(obj.header.recording, :dev_head_t, nothing)
     return t isa AbstractMatrix && size(t) == (4, 4) ? Matrix{Float64}(t) : nothing
 end

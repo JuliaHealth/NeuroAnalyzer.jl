@@ -188,7 +188,7 @@ The decomposition of a long continuous signal is preferred: calculate it before 
 4. Groppe DM, Makeig S, Kutas M. Identifying reliable independent components via split-half comparisons. Neuroimage. 2009;45(4):1199-1211.
 """
 function ica_decompose(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     n::Union{Nothing, Int64} = nothing,
     method::Symbol = :fastica,
@@ -200,7 +200,7 @@ function ica_decompose(
     amica_models::Int64 = 1,
     amica_threads::Int64 = Sys.CPU_THREADS,
     amica_outdir::Union{Nothing, String} = nothing,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
@@ -263,13 +263,13 @@ function ica_decompose(
 end
 
 # signal of the channels `ch` with the epochs joined along time (channels × all samples)
-_ica_signal(obj::NeuroAnalyzer.NEURO, ch::Vector{Int64})::Matrix{Float64} =
+_ica_signal(obj::NA.NEURO, ch::Vector{Int64})::Matrix{Float64} =
     reshape(obj.data[ch, :, :], length(ch), :)
 
 # components with the epochs joined (components × all samples; the memory is shared); their
 # size must match the object
 function _ica_join(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ic::Union{Matrix{Float64}, Array{Float64, 3}},
 )::Matrix{Float64}
     (size(ic, 2), size(ic, 3)) == (epoch_len(obj), nepochs(obj)) || throw(
@@ -283,14 +283,14 @@ end
 
 # joined components split into the epochs of the object (continuous objects: unchanged)
 _ica_split(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ic::Matrix{Float64},
 )::Union{Matrix{Float64}, Array{Float64, 3}} =
     nepochs(obj) == 1 ? ic : reshape(ic, size(ic, 1), epoch_len(obj), nepochs(obj))
 
 # do epochs of the same source recording overlap (from their onsets)? Equal onsets of all
 # epochs: the onsets are not known
-function _ica_overlap(obj::NeuroAnalyzer.NEURO)::Bool
+function _ica_overlap(obj::NA.NEURO)::Bool
     nepochs(obj) > 1 || return false
     ep = _epochs_table(obj)
     allequal(ep.onset) && return false
@@ -301,7 +301,7 @@ function _ica_overlap(obj::NeuroAnalyzer.NEURO)::Bool
 end
 
 # epochs of an object to decompose
-function _ica_check_epochs(obj::NeuroAnalyzer.NEURO)::Nothing
+function _ica_check_epochs(obj::NA.NEURO)::Nothing
     nepochs(obj) == 1 && return nothing
     datatype(obj) in ("erp", "erf") && throw(
         ArgumentError("ICA cannot be calculated from averaged epochs (ERP/ERF object)."),
@@ -435,14 +435,14 @@ Remove independent component(s) from selected channels of a NEURO object: the ba
 - `NeuroAnalyzer.NEURO`: reconstructed NEURO object
 """
 function ica_remove(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
     ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
     keep::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-)::NeuroAnalyzer.NEURO
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+)::NA.NEURO
     obj_new = deepcopy(obj)
     ica_remove!(
         obj_new;
@@ -477,13 +477,13 @@ Reconstruct selected channels of a NEURO object (continuous or epoched) by remov
 - `Nothing`
 """
 function ica_remove!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
     ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
     keep::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Nothing
     # resolve channel names to integer indices
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -564,7 +564,7 @@ ica_remove!(obj; ch = "eeg", ic = ic, ic_mw = ic_mw, ic_idx = a.ic_idx)
 1. Gramfort A, Luessi M, Larson E, et al. MEG and EEG data analysis with MNE-Python. Front Neurosci. 2013;7:267.
 """
 function ica_find_artifacts(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ic::Union{Matrix{Float64}, Array{Float64, 3}},
     eog::Union{Nothing, String, Vector{String}, Regex} = nothing,
     ecg::Union{Nothing, String, Vector{String}, Regex} = nothing,
@@ -572,7 +572,7 @@ function ica_find_artifacts(
     r::Union{Nothing, Real} = nothing,
     eog_flim::Tuple{Real, Real} = (1, 10),
     ecg_flim::Tuple{Real, Real} = (8, 16),
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     ic_idx::Vector{Int64},
     eog::Vector{Int64},

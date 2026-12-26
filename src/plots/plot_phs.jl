@@ -287,7 +287,7 @@ Plot phase spectrum using various estimation methods with customizable visualiza
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_phs(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     seg::Tuple{Real, Real} = (0, 10),
     ep::Int64 = 0,
     ch::Union{String, Vector{String}, Regex} = "all",

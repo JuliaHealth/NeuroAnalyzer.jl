@@ -177,7 +177,7 @@ function import_bids(
     optodes::Bool = true,
     detect_type::Bool = true,
     clean_labels::Bool = true,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     (isfile(file_name) || isdir(file_name)) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
     file_name = String(rstrip(file_name, ['/', '\\']))
@@ -310,7 +310,7 @@ function _bids_ras(x::Vector{Float64}, y::Vector{Float64}, sys::String)
 end
 
 # optode positions from optodes.tsv (NIRS)
-function _bids_optodes!(obj::NeuroAnalyzer.NEURO, ot::DataFrame, cs::Dict)::Nothing
+function _bids_optodes!(obj::NA.NEURO, ot::DataFrame, cs::Dict)::Nothing
     rec = obj.header.recording
     ol = string.(rec[:optode_labels])
     src = string.(rec[:src_labels])
@@ -399,7 +399,7 @@ end
 
 # apply channels.tsv: types (EEG-like data only), status, filters
 function _bids_apply_channels!(
-    obj::NeuroAnalyzer.NEURO, ct::DataFrame, names_tsv::Vector{String}; types::Bool,
+    obj::NA.NEURO, ct::DataFrame, names_tsv::Vector{String}; types::Bool,
 )::Nothing
     rec = obj.header.recording
     l = labels(obj)
@@ -455,7 +455,7 @@ end
 # impedances (kΩ) from electrodes.tsv; channels without a value (n/a) keep the impedance of the
 # recording file
 function _bids_impedance!(
-    obj::NeuroAnalyzer.NEURO, el::DataFrame, names_el::Vector{String},
+    obj::NA.NEURO, el::DataFrame, names_el::Vector{String},
 )::Nothing
     imp = _ch_impedance(obj)
     ll = lowercase.(labels(obj))

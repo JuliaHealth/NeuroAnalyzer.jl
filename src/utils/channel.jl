@@ -18,7 +18,7 @@ Return list of channel names of specified type or their numbers if names are spe
 - `ch::Union{Vector{String}, Vector{Int64}}`: channel names (when `ch` is not given) or channel numbers (when `ch` is given); both in the order of the channels in the object, without duplicates
 """
 function get_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "",
     type::Union{String, Vector{String}, Symbol} = :all,
     wl::Real = 0,

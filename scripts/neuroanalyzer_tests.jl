@@ -269,6 +269,7 @@ end
 function child(args)::Nothing
     file, testfiles, progress, problems, from, skipped, threads = args
     Core.eval(Main, :(using NeuroAnalyzer, Test))
+    Core.eval(Main, :(const NA = NeuroAnalyzer))
     Core.eval(Main, :(global testfiles_path = $testfiles))
     # NeuroAnalyzer uses all CPU threads for BLAS: too many for several processes
     n = parse(Int, threads)

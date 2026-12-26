@@ -101,14 +101,14 @@ function _snr(
     ep_n >= 2 || throw(ArgumentError("OBJ must contain ≥ 2 epochs."))
 
     f, _ = _freqs(t)
-    sp = @views NeuroAnalyzer.ftransform(s[1, :, 1])
+    sp = @views NA.ftransform(s[1, :, 1])
     amp = zeros(ch_n, length(sp.a), ep_n)
     sn = zeros(ch_n, length(f))
 
     # create spectrum for each channel
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
-        amp[ch_idx, :, ep_idx] = NeuroAnalyzer.ftransform(@view(s[ch_idx, :, ep_idx])).a
+        amp[ch_idx, :, ep_idx] = NA.ftransform(@view(s[ch_idx, :, ep_idx])).a
     end
 
     # calculate SNR for each channel spectrum
@@ -146,10 +146,10 @@ Named tuple:
 - `f::Vector{Float64}`: frequencies
 """
 function snr(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     type::Symbol = :rms,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     sn::Matrix{Float64},
     f::Vector{Float64},

@@ -112,10 +112,10 @@ Trim signal by removing parts of the signal.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function trim(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     seg::Tuple{Real, Real},
     keep::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # the data are replaced, not modified: they do not have to be copied
     obj_new = _copy_shared(obj)
     trim!(obj_new; seg = seg, keep = keep)
@@ -139,14 +139,14 @@ Trim signal by removing parts of the signal.
 - `Nothing`
 """
 function trim!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     seg::Tuple{Real, Real},
     keep::Bool = false,
 )::Nothing
     # validate
     nepochs(obj) == 1 ||
         throw(ArgumentError("trim() must be applied to continuous object."))
-    NeuroAnalyzer._check_segment(obj, seg)
+    NA._check_segment(obj, seg)
 
     # first and last sample of the segment
     s1, s2 = vsearch(seg[1], obj.time_pts), vsearch(seg[2], obj.time_pts)
@@ -211,7 +211,7 @@ Crop signal by removing parts of the signal.
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function crop(obj::NeuroAnalyzer.NEURO; seg::Tuple{Real, Real})::NeuroAnalyzer.NEURO
+function crop(obj::NA.NEURO; seg::Tuple{Real, Real})::NA.NEURO
     # validate
     nepochs(obj) == 1 ||
         throw(ArgumentError("crop() must be applied to continuous object."))
@@ -235,7 +235,7 @@ Crop signal by removing parts of the signal.
 
 - `Nothing`
 """
-function crop!(obj::NeuroAnalyzer.NEURO; seg::Tuple{Real, Real})::Nothing
+function crop!(obj::NA.NEURO; seg::Tuple{Real, Real})::Nothing
     nepochs(obj) == 1 ||
         throw(ArgumentError("crop!() must be applied to continuous object."))
 

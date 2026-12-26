@@ -19,7 +19,7 @@ export insert_channel!
 # ------------------------------------------------------------------------------
 
 # resolve a channel name that must match exactly one channel
-function _single_channel(obj::NeuroAnalyzer.NEURO, ch::String)::Int64
+function _single_channel(obj::NA.NEURO, ch::String)::Int64
     idx = get_channel(obj; ch = ch)
     idx isa Integer && return Int64(idx)
     isempty(idx) && throw(ArgumentError("No channels selected."))
@@ -28,7 +28,7 @@ function _single_channel(obj::NeuroAnalyzer.NEURO, ch::String)::Int64
 end
 
 # true if the object holds (not yet applied) SSP projection vectors
-_has_ssp(obj::NeuroAnalyzer.NEURO)::Bool =
+_has_ssp(obj::NA.NEURO)::Bool =
     haskey(obj.header.recording, :ssp_data) &&
     !isempty(obj.header.recording[:ssp_data])
 
@@ -67,7 +67,7 @@ Return the type string of a single channel.
 
 - `String`: channel type (e.g. `"eeg"`, `"eog"`)
 """
-function channel_type(obj::NeuroAnalyzer.NEURO; ch::String)::String
+function channel_type(obj::NA.NEURO; ch::String)::String
     return obj.header.recording[:channel_type][_single_channel(obj, ch)]
 end
 
@@ -87,10 +87,10 @@ Return a copy of `obj` with the type of one channel changed. Channel order is re
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function set_channel_type(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     type::String,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     set_channel_type!(obj_new; ch = ch, type = type)
 
@@ -113,7 +113,7 @@ Set the type of one channel in-place.
 - `Nothing`
 """
 function set_channel_type!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     type::String,
 )::Nothing
@@ -154,10 +154,10 @@ Return a copy of `obj` with one channel renamed. Also updates the matching entri
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function rename_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     name::String,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     rename_channel!(obj_new; ch = ch, name = name)
 
@@ -180,7 +180,7 @@ Rename one channel in-place.
 - `Nothing`
 """
 function rename_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     name::String,
 )::Nothing
@@ -215,11 +215,11 @@ Return a copy of `obj` with one field of one channel's header entry changed. Edi
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function edit_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     field::Symbol,
     value::String,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     edit_channel!(obj_new; ch = ch, field = field, value = value)
 
@@ -243,7 +243,7 @@ Edit one field of one channel's header entry in-place.
 - `Nothing`
 """
 function edit_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     field::Symbol,
     value::String,
@@ -284,10 +284,10 @@ Return a copy of `obj` with one channel's data replaced.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function replace_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     s::AbstractArray,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     replace_channel!(obj_new; ch = ch, s = s)
 
@@ -310,7 +310,7 @@ Replace one channel's data in-place.
 - `Nothing`
 """
 function replace_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     s::AbstractArray,
 )::Nothing
@@ -347,7 +347,7 @@ Return a copy of `obj` with channel labels replaced. Labels in `obj.locs` are re
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function add_label(obj::NeuroAnalyzer.NEURO; clabels::Vector{String})::NeuroAnalyzer.NEURO
+function add_label(obj::NA.NEURO; clabels::Vector{String})::NA.NEURO
     obj_new = deepcopy(obj)
     add_label!(obj_new; clabels = clabels)
 
@@ -368,7 +368,7 @@ Replace channel labels in-place.
 
 - `Nothing`
 """
-function add_label!(obj::NeuroAnalyzer.NEURO; clabels::Vector{String})::Nothing
+function add_label!(obj::NA.NEURO; clabels::Vector{String})::Nothing
     # validate
     length(clabels) == nchannels(obj) ||
         throw(ArgumentError("clabels length must be $(nchannels(obj))."))
@@ -415,12 +415,12 @@ Channels of another object are appended with `append_channel(obj1, obj2)`.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function append_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     data::Array{<:Number, 3},
     label::Union{String, Vector{String}},
     type::Union{String, Vector{String}},
     unit::Union{String, Vector{String}},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     append_channel!(obj_new; data = data, label = label, type = type, unit = unit)
 
@@ -445,7 +445,7 @@ Add new channel(s) in-place.
 - `Nothing`
 """
 function append_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     data::Array{<:Number, 3},
     label::Union{String, Vector{String}},
     type::Union{String, Vector{String}},
@@ -466,7 +466,7 @@ end
 # `nirs_opt = true`: NIRS optical channels may be added (their optode description is set by
 # the caller)
 function _append_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     data::Array{<:Number, 3},
     label::Union{String, Vector{String}},
     type::Union{String, Vector{String}},
@@ -618,10 +618,10 @@ Markers and SSP projectors of `obj2` are not copied.
 The channel labels of `obj2` must not exist in `obj1` (rename them with `rename_channel()`). The data type of `obj1` is kept; functions for a channel type (e.g. referencing of EEG channels, NIRS processing) use the channels of that type.
 """
 function append_channel(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj1)
     append_channel!(obj_new, obj2; ch = ch)
 
@@ -657,8 +657,8 @@ Markers and SSP projectors of `obj2` are not copied.
 The channel labels of `obj2` must not exist in `obj1` (rename them with `rename_channel()`). The data type of `obj1` is kept; functions for a channel type (e.g. referencing of EEG channels, NIRS processing) use the channels of that type.
 """
 function append_channel!(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
 )::Nothing
     # validate
@@ -817,13 +817,13 @@ The per-channel header fields of the new channels are set as by `append_channel(
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function insert_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     data::Array{<:Number, 3},
     label::Union{String, Vector{String}},
     type::Union{String, Vector{String}},
     unit::Union{String, Vector{String}},
     pos::Int64,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     insert_channel!(
         obj_new;
@@ -858,7 +858,7 @@ The per-channel header fields of the new channels are set as by `append_channel(
 - `Nothing`
 """
 function insert_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     data::Array{<:Number, 3},
     label::Union{String, Vector{String}},
     type::Union{String, Vector{String}},

@@ -29,7 +29,7 @@ Save a boundary element model as a FIFF file of MNE-Python: BEM surfaces (`*-bem
 
 - `Nothing`
 """
-function export_bem(file_name::String, bem::NeuroAnalyzer.BEM; overwrite::Bool = false)::Nothing
+function export_bem(file_name::String, bem::NA.BEM; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))
     haskey(_FRAME_FIFF, bem.frame) || throw(ArgumentError("bem must be in the :tkr or :head frame."))
     !isempty(bem.solution) && bem.method !== :linear &&
@@ -80,7 +80,7 @@ end
 # not used)
 function _write_src(
     io::IO,
-    src::NeuroAnalyzer.SOURCESPACE,
+    src::NA.SOURCESPACE,
     T::Union{Nothing, AbstractMatrix{<:Real}} = nothing;
     full::Bool = false,
 )
@@ -186,7 +186,7 @@ Save a source space as a FIFF file of MNE-Python (`*-src.fif`, `mne.read_source_
 
 - `Nothing`
 """
-function export_src(file_name::String, src::NeuroAnalyzer.SOURCESPACE; overwrite::Bool = false)::Nothing
+function export_src(file_name::String, src::NA.SOURCESPACE; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))
     haskey(_FRAME_FIFF, src.frame) || throw(ArgumentError("src must be in the :tkr or :head frame."))
     _fiff_new_file(file_name) do io
@@ -213,7 +213,7 @@ Save a forward solution as a FIFF file of MNE-Python (`*-fwd.fif`, `mne.read_for
 
 - `Nothing`
 """
-function export_fwd(file_name::String, fwd::NeuroAnalyzer.FORWARD; overwrite::Bool = false)::Nothing
+function export_fwd(file_name::String, fwd::NA.FORWARD; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))
     fwd.orientation === :free || throw(ArgumentError("Only free orientation forward solutions can be saved."))
     fwd.frame === :head || throw(ArgumentError("fwd must be in the head frame."))
@@ -312,7 +312,7 @@ Save an inverse operator as a FIFF file of MNE-Python (`*-inv.fif`, `mne.minimum
 
 - `Nothing`
 """
-function export_inv(file_name::String, inv::NeuroAnalyzer.INVERSE; overwrite::Bool = false)::Nothing
+function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))
     haskey(_FRAME_FIFF, inv.frame) || throw(ArgumentError("inv must be in the :head or :tkr frame."))
     mh = get(inv.header, :mri_head_t, nothing)
@@ -516,7 +516,7 @@ end
 # projection items of an inverse operator: those of the imported file (`header[:proj_items]`), or
 # the vectors of the projector `header[:proj]` (units of NeuroAnalyzer → SI) and the EEG average
 # reference (applied by `whitener()`), if not among them
-function _inv_proj_items(inv::NeuroAnalyzer.INVERSE, scale::AbstractVector{<:Real})
+function _inv_proj_items(inv::NA.INVERSE, scale::AbstractVector{<:Real})
     items = get(inv.header, :proj_items, nothing)
     isnothing(items) || return items
     T = @NamedTuple{description::String, kind::Any, ch_names::Vector{String}, vectors::Matrix{Float64}, active::Bool}

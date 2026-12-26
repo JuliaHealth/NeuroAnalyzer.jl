@@ -18,7 +18,7 @@ If the markers table is empty, a warning is issued and no file is written.
 - `Nothing`
 """
 function export_markers(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     overwrite::Bool = false,
 )::Nothing

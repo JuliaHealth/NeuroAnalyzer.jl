@@ -401,8 +401,8 @@ Named tuple:
 - `coi::Vector{Float64}`: cone of influence in seconds for each frequency: values closer than `coi` to the beginning or the end of the epoch are affected by edge effects (see `coi_mask()`)
 """
 function wcoherence(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
@@ -412,7 +412,7 @@ function wcoherence(
     smooth::Bool = true,
     ts::Real = 1,
     ss::Real = 0.6,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     coh::Array{ComplexF64, 3},
     imcoh::Array{Float64, 3},

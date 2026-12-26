@@ -1,50 +1,50 @@
-using NeuroAnalyzer
-using Test
 using CSV
 using DataFrames
 using FileIO
 using GLMakie
 
 @info "Test: TPT"
-smp = NeuroAnalyzer._parse_tpt_sample("tpt: 1 -2 3 0.5 -1.25 9.81")
+smp = NA._parse_tpt_sample("tpt: 1 -2 3 0.5 -1.25 9.81")
 @test (smp.x, smp.y, smp.z, smp.accx, smp.accy, smp.accz) ==
       (1.0, -2.0, 3.0, 0.5, -1.25, 9.81)
-@test isnothing(NeuroAnalyzer._parse_tpt_sample("tpt: 1 2"))
-o = NeuroAnalyzer._build_tpt_object(
-    [1.0, 2.0],
-    [3.0, 4.0],
-    [5.0, 6.0],
-    [7.0, 8.0],
-    [9.0, 10.0],
-    [11.0, 12.0],
+@test isnothing(NA._parse_tpt_sample("tpt: 1 2"))
+samples = [collect(values(smp)) .+ i for i = 0:49]
+f = () -> isempty(samples) ? nothing : popfirst!(samples)
+r = NA._tpt_recorder(
+    f; duration = 1, beep = false, file_name = joinpath(mktempdir(), "tpt.hdf"),
 )
-@test datatype(o) == "tpt"
-@test o.data[:, :, 1] == [1.0 2.0; 3.0 4.0; 5.0 6.0; 7.0 8.0; 9.0 10.0; 11.0 12.0]
-@test labels(o) == ["pos_x", "pos_y", "pos_z", "acc_x", "acc_y", "acc_z"]
-@test sr(o) == NeuroAnalyzer._TPT_FS
 # the window is built without displaying it (no serial device needed)
-w = NeuroAnalyzer._tpt_build(2)
-acc = ([0.1, 0.2], [0.3, 0.4], [-0.5, 9.8])
-w.show!(acc, 2)
-@test all(length(p[]) == 2 for p in w.pts) && w.pts[3][][2][2] ≈ 9.8f0
+w = NA._tpt_window(r)
 img0 = w.img[]
-w.pinch!(true)
+NA._rec_start!(r)
+wait(r.task)
+@atomic r.phase = NA._REC_RECORDING
+w.refresh!()
 @test w.img[] != img0
-w.pinch!(false)
+@test count(p -> isnan(p[1]), w.points[]) == 3 # acceleration only
+@atomic r.phase = NA._REC_FINISHED
+w.refresh!()
 @test w.img[] == img0
+o = recorder_stop!(r)
+@test datatype(o) == "tpt"
+@test o.data[:, 1, 1] == [1.0, -2.0, 3.0, 0.5, -1.25, 9.81] && size(o.data, 2) == 50
+@test labels(o) == ["pos_x", "pos_y", "pos_z", "acc_x", "acc_y", "acc_z"]
+@test o.header.recording[:unit] == ["", "", "", "m/s²", "m/s²", "m/s²"]
+@test sr(o) == NA._TPT_FS
+@test_throws ArgumentError tpt(; port_name = "none")
 
 @info "Test: avh()"
 # spatialization: symmetric in front, louder on the side of the source
-d_l, d_r = NeuroAnalyzer._avh_weights(0.0, 0.3)
+d_l, d_r = NA._avh_weights(0.0, 0.3)
 @test d_l == d_r > 0
-d_l, d_r = NeuroAnalyzer._avh_weights(-0.3, 0.0)
+d_l, d_r = NA._avh_weights(-0.3, 0.0)
 @test d_l > d_r > 0
 # inside the drawn head: equally loud in both ears, louder than any source in front of it
 for (x, y) in ((0.0, 0.0), (-0.05, 0.0), (0.03, 0.05), (0.0, -0.07))
-    @test NeuroAnalyzer._avh_weights(x, y) == (0.81, 0.81)
+    @test NA._avh_weights(x, y) == (0.81, 0.81)
 end
 # next to the ear, outside the head
-d_l, d_r = NeuroAnalyzer._avh_weights(0.07, 0.0)
+d_l, d_r = NA._avh_weights(0.07, 0.0)
 @test d_r > 0.9 > d_l > 0
 # the tool in a hidden window; `av_plan`: clicks on the options of the controls or on the picture
 # (position of the source), one after another
@@ -61,10 +61,10 @@ function av_run(av_plan; language = "EN", size = (600, 425), seed = 1)
     end
     av_w = test_window(; visible = false, size = size, bg = :white) do w
         a = av_a[] =
-            NeuroAnalyzer._avh_build!(
+            NA._avh_build!(
             w,
             language;
-            rng = NeuroAnalyzer.Random.Xoshiro(seed),
+            rng = NA.Random.Xoshiro(seed),
         )
         av_n, av_done = Ref(0), Ref(0)
         w.input = function ()
@@ -87,7 +87,7 @@ function av_run(av_plan; language = "EN", size = (600, 425), seed = 1)
             end
             return nothing
         end
-        return av_s[] = NeuroAnalyzer._avh_run!(w, a)
+        return av_s[] = NA._avh_run!(w, a)
     end
     return (w = av_w, s = av_s[], a = av_a[], seen = av_seen)
 end
@@ -109,7 +109,7 @@ av = av_run([
 @test allequal(s.utterance for s in av.seen[1:4])
 @test av.seen[5].x ≈ -0.25 atol = 0.005
 @test (av.seen[5].left, av.seen[5].right) ==
-      NeuroAnalyzer._avh_weights(av.seen[5].x, av.seen[5].y)
+      NA._avh_weights(av.seen[5].x, av.seen[5].y)
 @test all(startswith(s.utterance, "pl_m_0") for s in av.seen[1:6])
 @test av.seen[9].utterance in ("pl_w_06", "pl_w_07", "pl_w_08", "pl_w_09", "pl_w_10")
 # noise has no settings of a voice, and they cannot be changed
@@ -145,11 +145,11 @@ av_e = av_run([(:play, 1), :esc])
 @test av_e.w.aborted && isnothing(av_e.s)
 # saved settings
 av_f = joinpath(mktempdir(), "avh.csv")
-NeuroAnalyzer._avh_save(av_f, av.s)
+NA._avh_save(av_f, av.s)
 av_l = readlines(av_f)
 @test length(av_l) == 10 && av_l[1:2] == ["\"AH type\",voice", "\"AVH language\",EN"]
 @test "\"AVH utterance\",$(av.s.utterance)" in av_l && "\"distance L\",$(av.s.left)" in av_l
-NeuroAnalyzer._avh_save(av_f, merge(av.s, (type = "noise", language = missing)))
+NA._avh_save(av_f, merge(av.s, (type = "noise", language = missing)))
 @test readlines(av_f)[1:2] == ["\"AH type\",noise", "\"AVH language\",NA"]
 # checked before the window opens
 @test_throws "language must be" avh(; language = "FR")
@@ -158,9 +158,9 @@ NeuroAnalyzer._avh_save(av_f, merge(av.s, (type = "noise", language = missing)))
 
 @info "Test: FTT"
 # taps: the last press has no release (still pressed at the end) and is dropped
-n_taps, t_ms, d_ms = NeuroAnalyzer._ftt_taps([0.1, 0.5, 0.9], [0.2, 0.65])
+n_taps, t_ms, d_ms = NA._ftt_taps([0.1, 0.5, 0.9], [0.2, 0.65])
 @test n_taps == 2 && t_ms ≈ [100.0, 500.0] && d_ms ≈ [100.0, 150.0]
-res = NeuroAnalyzer._ftt_result(
+res = NA._ftt_result(
     [[0.1], [0.2, 0.4]],
     [[0.2], [0.3, 0.5]],
     [Float64[], [0.1]],
@@ -169,15 +169,15 @@ res = NeuroAnalyzer._ftt_result(
 )
 @test res.taps == [1, 2] && res.taps_int == [0, 1]
 @test res.tap_t[2] ≈ [200.0, 400.0] && res.tap_d_int[2] ≈ [100.0]
-@test NeuroAnalyzer._ftt_check(5, 2, 1, -1, "") === nothing
-@test_throws ArgumentError NeuroAnalyzer._ftt_check(0, 2, 1, -1, "")
-@test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 0, 1, -1, "")
-@test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 2, -1, -1, "")
-@test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 2, 1, -1, "/dev/ttyUSB0")
-@test_throws ArgumentError NeuroAnalyzer._ftt_check(5, 2, 1, 28, "")
-@test NeuroAnalyzer._ftt_check(5, 2, 1, 28, "/dev/ttyUSB0") === nothing
+@test NA._ftt_check(5, 2, 1, -1, "") === nothing
+@test_throws ArgumentError NA._ftt_check(0, 2, 1, -1, "")
+@test_throws ArgumentError NA._ftt_check(5, 0, 1, -1, "")
+@test_throws ArgumentError NA._ftt_check(5, 2, -1, -1, "")
+@test_throws ArgumentError NA._ftt_check(5, 2, 1, -1, "/dev/ttyUSB0")
+@test_throws ArgumentError NA._ftt_check(5, 2, 1, 28, "")
+@test NA._ftt_check(5, 2, 1, 28, "/dev/ttyUSB0") === nothing
 # taps of one period: those started before it or not released before its end are left out
-fi_p, fi_r = NeuroAnalyzer._ftt_period(
+fi_p, fi_r = NA._ftt_period(
     [0.9, 1.2, 1.5, 1.95, 2.5],
     [1.1, 1.3, 1.6, 2.05],
     1.0,
@@ -219,7 +219,7 @@ function fi_run(fi_plan; is_button = false, trials = 2, interval = 0.4)
             append!(fi_ev, [(t + d, what) for (d, what) in get(fi_plan, fi_beeps[], [])])
             return nothing
         end
-        return NeuroAnalyzer._ftt_run!(
+        return NA._ftt_run!(
             w, fi_t, fi_i, fi_p, fi_r;
             duration = 0.6,
             trials = trials,
@@ -245,9 +245,9 @@ fi = fi_run(fi_plan)
 @test fi.w.events.label == ["start", "trial", "interval", "trial", "interval"]
 @test fi.w.events.onset[2:5] == [fi.t[1], fi.i[1], fi.t[2], fi.i[2]]
 @test all(fi.w.events.duration[[2, 4]] .>= 0.59)
-fi_n(t, len) = length(NeuroAnalyzer._ftt_period(fi.p, fi.r, t, len)[1])
+fi_n(t, len) = length(NA._ftt_period(fi.p, fi.r, t, len)[1])
 @test fi_n.(fi.t, 0.6) == [3, 1] && fi_n.(fi.i, 0.4) == [1, 0]
-fi_p, fi_r = NeuroAnalyzer._ftt_period(fi.p, fi.r, fi.t[1], 0.6)
+fi_p, fi_r = NA._ftt_period(fi.p, fi.r, fi.t[1], 0.6)
 @test all(0 .< fi_p .< fi_r .< 0.6) && argmax(fi_r .- fi_p) == 2
 # a button; no intervals
 fi = fi_run(Dict(1 => [(0.2, :down), (0.3, :up)]); is_button = true, trials = 1, interval = 0)
@@ -263,7 +263,7 @@ tw_dir = mktempdir()
 tw_file = joinpath(tw_dir, "test.csv")
 tw_seen = Int64[]
 tw = test_window(; visible = false, size = (200, 100), file_name = tw_file) do w
-    @test w isa NeuroAnalyzer.TESTWINDOW
+    @test w isa NA.TESTWINDOW
     @test w.sync === :timer && w.refresh_rate == 60
     # the warm-up is not logged
     @test isempty(w.flips) && nrow(w.events) == 0
@@ -348,7 +348,7 @@ end
 # without the do block ESC throws an error and closes the window
 tw = test_window(; visible = false)
 GLMakie.events(tw.scene).keyboardbutton[] = tw_esc
-@test_throws NeuroAnalyzer._TestAborted test_flip!(tw)
+@test_throws NA._TestAborted test_flip!(tw)
 @test isnothing(tw.screen)
 # an error in the test: rethrown, the log is saved
 @test_throws ErrorException test_window(;
@@ -364,7 +364,7 @@ end
 tl_dir = mktempdir()
 tl_file = joinpath(tl_dir, "log.csv")
 tl_read(name) = CSV.read(joinpath(tl_dir, name), DataFrame)
-tl_info() = NeuroAnalyzer.TOML.parsefile(joinpath(tl_dir, "log_info.toml"))
+tl_info() = NA.TOML.parsefile(joinpath(tl_dir, "log_info.toml"))
 write(joinpath(tl_dir, "log_trials.csv"), "old")
 tl_w = test_window(; visible = false, file_name = tl_file, overwrite = true) do w
     # empty files without the warm-up and without those of the previous test
@@ -419,13 +419,13 @@ end
 @test !isfile(joinpath(tl_dir, "log_clicks.csv"))
 @test !any(endswith(".tmp"), readdir(tl_dir))
 # refresh rate from intervals with missed refreshes
-@test NeuroAnalyzer._test_refresh_rate(cumsum([0, 1, 1, 2, 1, 1, 3, 1, 1] ./ 75)) ≈ 75
+@test NA._test_refresh_rate(cumsum([0, 1, 1, 2, 1, 1, 3, 1, 1] ./ 75)) ≈ 75
 
 # a key pressed during the rehearsal, read only after it, is not a response to the first stimulus
 test_window(; visible = false) do w
     is_waiting = false
     w.input = function ()
-        is_waiting && (is_waiting = false; NeuroAnalyzer._test_key!(w, "space"))
+        is_waiting && (is_waiting = false; NA._test_key!(w, "space"))
         return nothing
     end
     test_prepare!(w -> (is_waiting = true; nothing), w)
@@ -455,7 +455,7 @@ test_window(; visible = false) do w
     @test maximum(first, k) == 12 && all(x -> x[2] && !x[3], k)
     # after ESC: no more frames
     w.aborted = true
-    NeuroAnalyzer._test_settle!(w, false)
+    NA._test_settle!(w, false)
     @test length(w.flips) == 3
     w.aborted = false
 end
@@ -499,7 +499,7 @@ cp(joinpath(testfiles_path, "tester"), te_dir; follow_symlinks = true)
 te_file = joinpath(te_dir, "tester-test-gonogo.toml")
 te_toml = read(te_file, String)
 te = test_load(te_file)
-@test te isa NeuroAnalyzer.EXPERIMENT
+@test te isa NA.EXPERIMENT
 @test te.name == "Go/NoGo test" && te.seed == 7 && length(te.blocks) == 3
 te_df = test_trials(te)
 @test nrow(te_df) == 13 && te_df.block == [fill("main", 12); "end"]
@@ -516,12 +516,12 @@ te_k = te_df.kind[1:12]
 @test isequal(test_trials(te), te_df)
 @test any(s -> !isequal(test_trials(te; seed = s), te_df), 1:5)
 # random order within each repetition
-te_o = NeuroAnalyzer._test_order(
-    4, 5, "random", Pair{Vector{Any}, Int64}[], NeuroAnalyzer.Random.Xoshiro(1), "",
+te_o = NA._test_order(
+    4, 5, "random", Pair{Vector{Any}, Int64}[], NA.Random.Xoshiro(1), "",
 )
 @test all(i -> sort(te_o[(4i - 3):(4i)]) == 1:4, 1:5) && te_o != repeat(1:4; outer = 5)
-@test NeuroAnalyzer._test_order(
-    2, 2, "sequential", Pair{Vector{Any}, Int64}[], NeuroAnalyzer.Random.Xoshiro(1), "",
+@test NA._test_order(
+    2, 2, "sequential", Pair{Vector{Any}, Int64}[], NA.Random.Xoshiro(1), "",
 ) == [1, 2, 1, 2]
 # the same experiment in JSON
 @test isequal(test_trials(test_load(joinpath(te_dir, "tester-test-gonogo.json"))), te_df)
@@ -608,7 +608,7 @@ tr_csv = CSV.read(
     DataFrame,
 )
 @test nrow(tr_csv) == 13 && isequal(tr_csv.no, tr_w.trials.no)
-tr_info = NeuroAnalyzer.TOML.parsefile(
+tr_info = NA.TOML.parsefile(
     joinpath(te_dir, "data", tr_out[findfirst(endswith("_info.toml"), tr_out)]),
 )
 @test tr_info["seed"] == 7 && tr_info["subject"] == "01" && !tr_info["aborted"]
@@ -616,19 +616,19 @@ tr_info = NeuroAnalyzer.TOML.parsefile(
 # the trials are saved during the experiment
 tr_dir = mktempdir()
 test_window(; visible = false, file_name = joinpath(tr_dir, "tr.csv")) do w
-    plan, stimuli = NeuroAnalyzer._test_plan(te, NeuroAnalyzer.Random.Xoshiro(7))
-    w.trials, rows = NeuroAnalyzer._test_trials(plan)
-    conv = NeuroAnalyzer._test_units("px", 1.0, nothing)
+    plan, stimuli = NA._test_plan(te, NA.Random.Xoshiro(7))
+    w.trials, rows = NA._test_trials(plan)
+    conv = NA._test_units("px", 1.0, nothing)
     images = Dict{String, Any}(
         s.fields["file"] => load(s.fields["file"]) for
         s in stimuli if s.fields["type"] == "image"
     )
-    foreach(s -> NeuroAnalyzer._test_plot!(w, s, images, conv), stimuli)
-    NeuroAnalyzer._test_log_add!(w, :trials)
+    foreach(s -> NA._test_plot!(w, s, images, conv), stimuli)
+    NA._test_log_add!(w, :trials)
     read_trials() = CSV.read(joinpath(tr_dir, "tr_trials.csv"), DataFrame)
     @test nrow(read_trials()) == 0 && names(read_trials()) == names(w.trials)
     for i = 1:5
-        NeuroAnalyzer._test_run_trial!(w, plan[i], rows[i])
+        NA._test_run_trial!(w, plan[i], rows[i])
     end
     # the first one is a screen with instructions, the last trial is not saved yet
     d = read_trials()
@@ -675,7 +675,7 @@ tq_col = [:block, :trial, :step, :answer, :color, :kind, :letter, :no]
 # a new set of files, the old one is not changed
 @test length(readlines(tq_base * "_trials.csv")) == 7
 tq_1 = tq_new()
-tq_d = NeuroAnalyzer.TOML.parsefile(tq_1)
+tq_d = NA.TOML.parsefile(tq_1)
 @test tq_d["resumed_from"] == basename(tq_base) && tq_d["resumed_rows"] == 5
 @test tq_d["subject"] == "01" && tq_d["session"] == "2" && tq_d["n_finished"] == 8
 @test nrow(CSV.read(replace(tq_1, "_info.toml" => "_trials.csv"), DataFrame)) == 8
@@ -689,7 +689,7 @@ sleep(1.1)
 tq_w = tq_run(replace(tq_1, "_info.toml" => ".csv")) # any file of the session
 @test tq_w.header[:resumed_rows] == 7 && nrow(tq_w.trials) == 6
 @test tq_w.trials.trial == [8:12; 1] && tq_w.events.block[1] == "start"
-@test NeuroAnalyzer.TOML.parsefile(tq_new())["resumed_from"] ==
+@test NA.TOML.parsefile(tq_new())["resumed_from"] ==
       replace(basename(tq_1), "_info.toml" => "")
 for f in readdir(tq_dir; join = true)
     startswith(f, tq_base) || rm(f)
@@ -717,11 +717,11 @@ write(tq_base * "_trials.csv", join(tq_csv))
 write(tq_base * "_info.toml", tq_info)
 # which trials are left: two blocks, the second one after a break; two rows in each trial
 tq_plan = [
-    NeuroAnalyzer._TestTrial(b, "", t, Dict{String, Any}(), NeuroAnalyzer._TestStep[]) for
+    NA._TestTrial(b, "", t, Dict{String, Any}(), NA._TestStep[]) for
     (b, t) in ((1, 0), (2, 1), (2, 2), (3, 0), (4, 0), (5, 1), (5, 2), (5, 3), (6, 0))
 ]
 tq_rows = [1, 1, 3, 5, 5, 5, 7, 9, 11]
-tq_left(n) = NeuroAnalyzer._test_left(tq_plan, tq_rows, 10, n)
+tq_left(n) = NA._test_left(tq_plan, tq_rows, 10, n)
 @test tq_left(0) == tq_left(1) == (1:9, 0)
 @test tq_left(2) == tq_left(3) == ([1; 3:9], 2)
 @test tq_left(4) == (4:9, 4)
@@ -729,34 +729,34 @@ tq_left(n) = NeuroAnalyzer._test_left(tq_plan, tq_rows, 10, n)
 @test_throws "All trials" tq_left(10)
 # names of the keys
 @test isnothing(
-    NeuroAnalyzer._test_check_keys(
+    NA._test_check_keys(
         ["left", "right", "up", "down", "end", "home", "page_up", "1", "kp_1", "f1", "left_shift"],
     ),
 )
-@test_throws ArgumentError NeuroAnalyzer._test_check_keys(["Left"])
-@test_throws ArgumentError NeuroAnalyzer._test_check_keys(["escape"])
+@test_throws ArgumentError NA._test_check_keys(["Left"])
+@test_throws ArgumentError NA._test_check_keys(["escape"])
 # settings
 te_set = joinpath(te_dir, "tester-test-settings.toml")
-@test NeuroAnalyzer._test_settings(te_set) ==
+@test NA._test_settings(te_set) ==
       (
     number = 0, size_cm = [51.9, 32.4], distance_cm = 60.0, gamma = [2.2, 2.2, 2.2],
     sound_device = "", sound_latency = 0.02, sound_output_delay = 0.0,
     sound_calibration = nothing,
 )
 write(joinpath(te_dir, "set.toml"), "[sound]\ndevice = \"pulse\"\nlatency = 0.05\n")
-te_s = NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
+te_s = NA._test_settings(joinpath(te_dir, "set.toml"))
 @test te_s.sound_device == "pulse" && te_s.sound_latency == 0.05
 write(joinpath(te_dir, "set.toml"), "[sound]\noutput_delay = -0.01\ncalibration = [-20, 74.5]\n")
-te_s = NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
+te_s = NA._test_settings(joinpath(te_dir, "set.toml"))
 @test te_s.sound_output_delay == -0.01 && te_s.sound_calibration == (-20.0, 74.5)
 for te_bad in ("output_delay = 20", "calibration = 94", "calibration = [3, 94]")
     write(joinpath(te_dir, "set.toml"), "[sound]\n$te_bad\n")
-    @test_throws first(split(te_bad)) NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
+    @test_throws first(split(te_bad)) NA._test_settings(joinpath(te_dir, "set.toml"))
 end
 write(joinpath(te_dir, "set.toml"), "[sound]\nlatency = 0\n")
-@test_throws "latency must be" NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
+@test_throws "latency must be" NA._test_settings(joinpath(te_dir, "set.toml"))
 write(joinpath(te_dir, "set.toml"), "[monitor]\nsize = [50, 30]\n")
-@test_throws ArgumentError NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
+@test_throws ArgumentError NA._test_settings(joinpath(te_dir, "set.toml"))
 write(joinpath(te_dir, "deg.toml"), replace(te_toml, "\"cm\"" => "\"deg\""))
 @test_throws ArgumentError test_run(
     joinpath(te_dir, "deg.toml");
@@ -764,32 +764,32 @@ write(joinpath(te_dir, "deg.toml"), replace(te_toml, "\"cm\"" => "\"deg\""))
     save = false,
 )
 # at 57.3 cm 1 cm is 1 degree
-tr_u = NeuroAnalyzer._test_units("deg", 40.0, 57.29)
+tr_u = NA._test_units("deg", 40.0, 57.29)
 @test tr_u.length(1) ≈ 40 atol = 0.01
 @test tr_u.position(-10) ≈ -40 * 57.29 * tand(10)
-@test NeuroAnalyzer._test_units("cm", 40.0, nothing).length(2) == 80
+@test NA._test_units("cm", 40.0, nothing).length(2) == 80
 
 # shapes and fixation: the experiment is in the artifact
 ts_toml = read(joinpath(te_dir, "tester-test-shapes.toml"), String)
 ts_file = joinpath(te_dir, "shapes.toml") # with errors
 ts = test_load(joinpath(te_dir, "tester-test-shapes.toml"))
-_, ts_stim = NeuroAnalyzer._test_plan(ts, NeuroAnalyzer.Random.Xoshiro(1))
+_, ts_stim = NA._test_plan(ts, NA.Random.Xoshiro(1))
 @test length(ts_stim) == 10
 test_window(; visible = false, size = (200, 100), bg = :black) do w
     ts_plots = Dict{String, Any}()
-    ts_u = NeuroAnalyzer._test_units("px", 1.0, nothing)
+    ts_u = NA._test_units("px", 1.0, nothing)
     for (k, d) in ts.stimuli
-        s = NeuroAnalyzer._TestStimulus(
-            NeuroAnalyzer._test_stimulus(d, Dict{String, Any}(), te_dir, ""),
+        s = NA._TestStimulus(
+            NA._test_stimulus(d, Dict{String, Any}(), te_dir, ""),
             nothing,
         )
-        NeuroAnalyzer._test_plot!(w, s, Dict{String, Any}(), ts_u)
+        NA._test_plot!(w, s, Dict{String, Any}(), ts_u)
         @test !s.plot.visible[]
         ts_plots[k] = s
     end
     # picture of the given stimuli, the later ones above the earlier ones
     function ts_shot(names...)
-        p = NeuroAnalyzer._test_plots([ts_plots[n] for n in names])
+        p = NA._test_plots([ts_plots[n] for n in names])
         foreach(x -> x.visible = true, p)
         test_flip!(w)
         img = GLMakie.RGBf.(GLMakie.colorbuffer(w.screen))
@@ -870,11 +870,11 @@ for (d, st, on) in (
     write(joinpath(ts_drm, d, "enabled"), (on == "On" ? "enabled" : "disabled") * "\n")
     write(joinpath(ts_drm, d, "dpms"), on * "\n")
 end
-@test NeuroAnalyzer._test_monitor_asleep("DP-1"; dir = ts_drm) === true
-@test NeuroAnalyzer._test_monitor_asleep("DP-2"; dir = ts_drm) === false
-@test isnothing(NeuroAnalyzer._test_monitor_asleep("HDMI-A-1"; dir = ts_drm))
-@test isnothing(NeuroAnalyzer._test_monitor_asleep("screen"; dir = ts_drm))
-@test isnothing(NeuroAnalyzer._test_monitor_asleep("DP-1"; dir = joinpath(ts_drm, "none")))
+@test NA._test_monitor_asleep("DP-1"; dir = ts_drm) === true
+@test NA._test_monitor_asleep("DP-2"; dir = ts_drm) === false
+@test isnothing(NA._test_monitor_asleep("HDMI-A-1"; dir = ts_drm))
+@test isnothing(NA._test_monitor_asleep("screen"; dir = ts_drm))
+@test isnothing(NA._test_monitor_asleep("DP-1"; dir = joinpath(ts_drm, "none")))
 # power saving: settings of the desktop
 ts_kde = """
 [AC][Display]
@@ -891,34 +891,34 @@ TurnOffDisplayWhenIdle=false
 [LowBattery][Display]
 DimDisplayWhenIdle=false
 """
-@test NeuroAnalyzer._test_idle_kde(ts_kde, "AC") == 120
-@test NeuroAnalyzer._test_idle_kde(ts_kde, "Battery") == Inf
-@test isnan(NeuroAnalyzer._test_idle_kde(ts_kde, "LowBattery"))
-@test isnan(NeuroAnalyzer._test_idle_kde("", "AC"))
-@test NeuroAnalyzer._test_idle_gnome("uint32 300\n") == 300
-@test NeuroAnalyzer._test_idle_gnome("uint32 0\n") == Inf
-@test NeuroAnalyzer._test_idle_gnome("") == Inf
+@test NA._test_idle_kde(ts_kde, "AC") == 120
+@test NA._test_idle_kde(ts_kde, "Battery") == Inf
+@test isnan(NA._test_idle_kde(ts_kde, "LowBattery"))
+@test isnan(NA._test_idle_kde("", "AC"))
+@test NA._test_idle_gnome("uint32 300\n") == 300
+@test NA._test_idle_gnome("uint32 0\n") == Inf
+@test NA._test_idle_gnome("") == Inf
 ts_xset = "DPMS (Display Power Management Signaling):\n  Standby: 0    Suspend: 900    Off: 1200\n  DPMS is Enabled\n  Monitor is On\n"
-@test NeuroAnalyzer._test_idle_x11(ts_xset) == 900
-@test NeuroAnalyzer._test_idle_x11(replace(ts_xset, "Enabled" => "Disabled")) == Inf
-@test NeuroAnalyzer._test_idle_x11("  Server does not have the DPMS Extension\n") == Inf
+@test NA._test_idle_x11(ts_xset) == 900
+@test NA._test_idle_x11(replace(ts_xset, "Enabled" => "Disabled")) == Inf
+@test NA._test_idle_x11("  Server does not have the DPMS Extension\n") == Inf
 # state of the monitor with X11
-@test !NeuroAnalyzer._test_asleep_x11(ts_xset)
-@test NeuroAnalyzer._test_asleep_x11(replace(ts_xset, "is On" => "is Off"))
-@test NeuroAnalyzer._test_asleep_x11(replace(ts_xset, "is On" => "is in Standby"))
-@test !NeuroAnalyzer._test_asleep_x11("")
-@test NeuroAnalyzer._test_read(`no-such-program-na`) == ""
+@test !NA._test_asleep_x11(ts_xset)
+@test NA._test_asleep_x11(replace(ts_xset, "is On" => "is Off"))
+@test NA._test_asleep_x11(replace(ts_xset, "is On" => "is in Standby"))
+@test !NA._test_asleep_x11("")
+@test NA._test_read(`no-such-program-na`) == ""
 
 # block of the power saving
-@test contains(string(NeuroAnalyzer._test_block_cmd("KDE")), "systemd-inhibit")
-@test contains(string(NeuroAnalyzer._test_block_cmd("ubuntu:GNOME")), "gnome-session-inhibit")
-@test isnothing(NeuroAnalyzer._test_block_cmd("XFCE"))
+@test contains(string(NA._test_block_cmd("KDE")), "systemd-inhibit")
+@test contains(string(NA._test_block_cmd("ubuntu:GNOME")), "gnome-session-inhibit")
+@test isnothing(NA._test_block_cmd("XFCE"))
 withenv("XDG_CURRENT_DESKTOP" => "XFCE") do
-    @test isnothing(NeuroAnalyzer._test_block_power())
+    @test isnothing(NA._test_block_power())
 end
 # the program is not installed
 withenv("XDG_CURRENT_DESKTOP" => "KDE", "PATH" => mktempdir()) do
-    @test isnothing(NeuroAnalyzer._test_block_power())
+    @test isnothing(NA._test_block_power())
 end
 
 # gamma correction
@@ -942,7 +942,7 @@ ts_w = test_run(ts; settings = joinpath(te_dir, "tester-test-settings.toml"),
 # values sent to the monitor: pixel of the back buffer at the center of the window and in its corner
 # `(:)`: all pixels
 function ts_sent(w, all = nothing)
-    NeuroAnalyzer._test_render(w)
+    NA._test_render(w)
     px = zeros(UInt8, 3, 200, 100)
     GLMakie.glBindFramebuffer(GLMakie.GL_READ_FRAMEBUFFER, 0)
     GLMakie.glReadBuffer(GLMakie.GL_BACK)
@@ -951,18 +951,18 @@ function ts_sent(w, all = nothing)
     isnothing(all) || return Int64.(px)
     return Int64.(px[:, 100, 50]), Int64.(px[:, 1, 1])
 end
-_, ts_stim = NeuroAnalyzer._test_plan(ts_g, NeuroAnalyzer.Random.Xoshiro(1))
+_, ts_stim = NA._test_plan(ts_g, NA.Random.Xoshiro(1))
 for ts_gamma in (nothing, 2.2, [1.8, 2.2, 2.6])
     test_window(; visible = false, size = (200, 100), bg = :gray50, gamma = ts_gamma) do w
         ts_e = isnothing(ts_gamma) ? ones(3) : ts_gamma .* ones(3)
         ts_f(c) = [round(Int64, 255 * (c[i] / 255)^(1 / ts_e[i])) for i = 1:3]
         for s in ts_stim
-            s = NeuroAnalyzer._TestStimulus(s.fields, nothing)
-            NeuroAnalyzer._test_plot!(
+            s = NA._TestStimulus(s.fields, nothing)
+            NA._test_plot!(
                 w,
                 s,
                 Dict{String, Any}(),
-                NeuroAnalyzer._test_units("px", 1.0, nothing),
+                NA._test_units("px", 1.0, nothing),
             )
             s.plot.visible = true
             c = s.fields["color"]
@@ -984,7 +984,7 @@ for (ts_from, ts_to) in ("= 2.2 " => "= [2.2, 2.1] ", "= 2.2 " => "= \"2.2\" ")
             ts_from => ts_to,
         ),
     )
-    @test_throws "gamma must be" NeuroAnalyzer._test_settings(joinpath(te_dir, "set.toml"))
+    @test_throws "gamma must be" NA._test_settings(joinpath(te_dir, "set.toml"))
 end
 
 # dithering: the mean of the values sent to the monitor is not limited to 256 levels
@@ -993,14 +993,14 @@ ts_g = test_load(joinpath(te_dir, "tester-test-dither.toml"))
 ts_w = test_run(ts_g; settings = joinpath(te_dir, "tester-test-settings.toml"),
     visible = false, save = false, size = (200, 100))
 @test ts_w.header[:dither]
-_, ts_stim = NeuroAnalyzer._test_plan(ts_g, NeuroAnalyzer.Random.Xoshiro(1))
+_, ts_stim = NA._test_plan(ts_g, NA.Random.Xoshiro(1))
 for ts_dither in (true, false)
     test_window(; visible = false, size = (200, 100), bg = ts_g.window["background"],
         gamma = 2.2, dither = ts_dither) do w
         for s in ts_stim
-            s = NeuroAnalyzer._TestStimulus(s.fields, nothing)
-            NeuroAnalyzer._test_plot!(w, s, Dict{String, Any}(),
-                NeuroAnalyzer._test_units("px", 1.0, nothing))
+            s = NA._TestStimulus(s.fields, nothing)
+            NA._test_plot!(w, s, Dict{String, Any}(),
+                NA._test_units("px", 1.0, nothing))
             s.plot.visible = true
             GLMakie.translate!(s.plot, 0, 0, s.fields["type"] == "grating" ? 1 : 2)
         end
@@ -1036,11 +1036,11 @@ end
 # gratings, Gabor patches, checkerboards and noise
 ts = test_load(joinpath(te_dir, "tester-test-patterns.toml"))
 ts_row = Dict{String, Any}("angle" => 45, "seed" => 1)
-ts_u = NeuroAnalyzer._test_units("px", 1.0, nothing)
-ts_field(k, x...) = NeuroAnalyzer._test_stimulus(
+ts_u = NA._test_units("px", 1.0, nothing)
+ts_field(k, x...) = NA._test_stimulus(
     merge(ts.stimuli[k], Dict{String, Any}(x...)), ts_row, te_dir, k)
 ts_pattern(k, x...; kwargs...) =
-    NeuroAnalyzer._test_pattern(ts_field(k, x...), ts_u, "gray50"; kwargs...)
+    NA._test_pattern(ts_field(k, x...), ts_u, "gray50"; kwargs...)
 ts_red(img) = Float64.(getfield.(img, :r))
 ts_opacity(img) = Float64.(getfield.(img, :alpha))
 ts_bg = Float64(GLMakie.to_color("gray50").r)
@@ -1084,30 +1084,30 @@ ts_img = ts_red(ts_pattern("uniform")) ./ ts_bg .- 1
 ts_img = ts_red(ts_pattern("gauss")) ./ ts_bg .- 1
 @test sqrt(sum(abs2, ts_img) / 6400) ≈ 0.2 atol = 0.01
 # degrees: cycles per degree in the center of the screen
-ts_deg = NeuroAnalyzer._test_units("deg", 40.0, 57.29)
+ts_deg = NA._test_units("deg", 40.0, 57.29)
 ts_img = ts_red(
-    NeuroAnalyzer._test_pattern(
+    NA._test_pattern(
         ts_field("grating", "size" => 4, "spatial_frequency" => 1), ts_deg, "gray50"))
 @test size(ts_img) == (160, 160)
 @test count(diff(ts_img[:, 1] .> ts_bg) .!= 0) == 8 # 4 cycles
 
 # whole numbers of frames in a cycle
-@test NeuroAnalyzer._test_cycle(59.94, 12.0, "flicker", 2) == 5
-@test NeuroAnalyzer._test_cycle(59.94, 8.57, "flicker", 2) == 7
-@test NeuroAnalyzer._test_cycle(60.0, 60.0, "reversal", 1) == 1
-@test_throws "the closest: 12.0, 15.0" NeuroAnalyzer._test_cycle(60.0, 13.0, "flicker", 2)
-@test_throws "the closest: 20.0, 30.0" NeuroAnalyzer._test_cycle(60.0, 25.0, "flicker", 2)
-@test_throws ArgumentError NeuroAnalyzer._test_cycle(60.0, 60.0, "flicker", 2)
+@test NA._test_cycle(59.94, 12.0, "flicker", 2) == 5
+@test NA._test_cycle(59.94, 8.57, "flicker", 2) == 7
+@test NA._test_cycle(60.0, 60.0, "reversal", 1) == 1
+@test_throws "the closest: 12.0, 15.0" NA._test_cycle(60.0, 13.0, "flicker", 2)
+@test_throws "the closest: 20.0, 30.0" NA._test_cycle(60.0, 25.0, "flicker", 2)
+@test_throws ArgumentError NA._test_cycle(60.0, 60.0, "flicker", 2)
 
 # flicker and reversal in the window, frame by frame
 test_window(; visible = false, size = (200, 100)) do w
     ts_shown(k, n) = begin
-        s = NeuroAnalyzer._TestStimulus(ts_field(k), nothing)
-        NeuroAnalyzer._test_plot!(w, s, Dict{String, Any}(), ts_u)
-        p = NeuroAnalyzer._test_plots([s])
+        s = NA._TestStimulus(ts_field(k), nothing)
+        NA._test_plot!(w, s, Dict{String, Any}(), ts_u)
+        p = NA._test_plots([s])
         out = Float64[]
-        NeuroAnalyzer._test_show!(w, p, n, k, Returns(false)) do i
-            NeuroAnalyzer._test_animate!([s], i)
+        NA._test_show!(w, p, n, k, Returns(false)) do i
+            NA._test_animate!([s], i)
             # pixel to the upper right of the center
             push!(out, GLMakie.colorbuffer(w.screen)[50, 101].r)
         end
@@ -1143,8 +1143,8 @@ for (k, x, msg) in (
     @test_throws msg ts_field(k, x...)
 end
 @test_throws "2 pixels per cycle" ts_pattern("grating", "spatial_frequency" => 0.6)
-@test_throws "black background" NeuroAnalyzer._test_pattern(ts_field("grating"), ts_u, "black")
-@test_throws "must be ≤ 0.25" NeuroAnalyzer._test_pattern(
+@test_throws "black background" NA._test_pattern(ts_field("grating"), ts_u, "black")
+@test_throws "must be ≤ 0.25" NA._test_pattern(
     ts_field("grating"), ts_u, GLMakie.RGBf(0.8, 0.8, 0.8))
 # also when the file is loaded
 write(
@@ -1180,8 +1180,8 @@ ts_fit = test_gamma(ts_v, 0.5 .+ 120 .* ts_v .^ 2.3)
 @test_throws ArgumentError test_gamma(255 .* ts_v, ts_v)
 
 # responses: keys pressed at given steps of the trials; the screen is checked at the onset
-tr_plan, tr_stim = NeuroAnalyzer._test_plan(te, NeuroAnalyzer.Random.Xoshiro(7))
-tr_tab, tr_rows = NeuroAnalyzer._test_trials(tr_plan)
+tr_plan, tr_stim = NA._test_plan(te, NA.Random.Xoshiro(7))
+tr_tab, tr_rows = NA._test_trials(tr_plan)
 tr_shown = String[]
 tr_w = test_window(; visible = false, size = (300, 200), bg = :black) do w
     img = Dict{String, Any}(
@@ -1189,7 +1189,7 @@ tr_w = test_window(; visible = false, size = (300, 200), bg = :black) do w
             FileIO.load(joinpath(te_dir, "tester-test-picture.png")),
     )
     for s in tr_stim
-        NeuroAnalyzer._test_plot!(w, s, img, NeuroAnalyzer._test_units("cm", 30.0, nothing))
+        NA._test_plot!(w, s, img, NA._test_units("cm", 30.0, nothing))
     end
     test_prepare!(w)
     # the image: 1:1, upright, centered (top half red, left half green)
@@ -1228,7 +1228,7 @@ tr_w = test_window(; visible = false, size = (300, 200), bg = :black) do w
         return nothing
     end
     for i = 2:5
-        NeuroAnalyzer._test_run_trial!(w, tr_plan[i], tr_rows[i])
+        NA._test_run_trial!(w, tr_plan[i], tr_rows[i])
     end
 end
 # only the trials that were run are kept
@@ -1244,24 +1244,24 @@ true
 
 @info "Test: visual stimuli that change in time"
 tv = test_load(joinpath(te_dir, "tester-test-motion.toml"))
-tv_u = NeuroAnalyzer._test_units("px", 1.0, nothing)
-tv_field(k, x...) = NeuroAnalyzer._test_stimulus(
+tv_u = NA._test_units("px", 1.0, nothing)
+tv_field(k, x...) = NA._test_stimulus(
     merge(tv.stimuli[k], Dict{String, Any}(x...)),
     Dict{String, Any}("direction" => 0, "seed" => 1), te_dir, k)
 function tv_stim(w, k, x...)
     f = tv_field(k, x...)
     images = Dict{String, Any}()
     f["type"] == "image" && (images[f["file"]] = FileIO.load(f["file"]))
-    f["type"] == "movie" && (images[f["file"]] = NeuroAnalyzer._test_movie_load(f["file"]))
-    s = NeuroAnalyzer._TestStimulus(f, nothing)
-    NeuroAnalyzer._test_plot!(w, s, images, tv_u)
+    f["type"] == "movie" && (images[f["file"]] = NA._test_movie_load(f["file"]))
+    s = NA._TestStimulus(f, nothing)
+    NA._test_plot!(w, s, images, tv_u)
     return s
 end
 # picture of the refresh `i` (nothing: not animated): colors × x × y, y upwards
 function tv_shot(w, s, i = nothing)
-    plots = NeuroAnalyzer._test_plots([s])
+    plots = NA._test_plots([s])
     foreach(p -> p.visible = true, plots)
-    isnothing(i) || NeuroAnalyzer._test_animate!([s], i)
+    isnothing(i) || NA._test_animate!([s], i)
     img = GLMakie.colorbuffer(w.screen)
     foreach(p -> p.visible = false, plots)
     return [Float64(getfield(img[101 - y, x], c)) for c in (:r, :g, :b), x = 1:200, y = 1:100]
@@ -1292,10 +1292,10 @@ test_window(; visible = false, size = (200, 100), bg = "gray50") do w
 
     # dynamic noise: a new picture each 3 frames, the same values as calculated in Julia
     s = tv_stim(w, "noise")
-    tv_key(k) = NeuroAnalyzer._test_noise_key(1, k)
+    tv_key(k) = NA._test_noise_key(1, k)
     for (i, k) in ((0, 0), (2, 0), (3, 1), (7, 2))
         img = tv_shot(w, s, i)[1, 61:140, 31:70]
-        r = [NeuroAnalyzer._test_pcg3d(UInt32(x), UInt32(y), tv_key(k))[1] >> 31 for x = 0:19, y = 0:9]
+        r = [NA._test_pcg3d(UInt32(x), UInt32(y), tv_key(k))[1] >> 31 for x = 0:19, y = 0:9]
         @test (img .> 0.5) == (repeat(r; inner = (4, 4)) .== 1)
     end
     # distribution
@@ -1326,8 +1326,8 @@ test_window(; visible = false, size = (200, 100), bg = "gray50") do w
     for (i, a) in ((0, 0.25), (1, 0.5), (2, 0.25), (3, 0))
         @test tv_shot(w, s, i)[1, 88, 58] ≈ a + (1 - a) * tv_bg atol = 1.01 / 255
     end
-    @test_throws "cannot be loaded" NeuroAnalyzer._test_movie_load(joinpath(te_dir, "tester-test-motion.csv"))
-    @test_throws "does not fit in the memory" NeuroAnalyzer._test_movie_load(
+    @test_throws "cannot be loaded" NA._test_movie_load(joinpath(te_dir, "tester-test-motion.csv"))
+    @test_throws "does not fit in the memory" NA._test_movie_load(
         joinpath(te_dir, "tester-test-movie.mkv"); memory = 5000.0)
 
     # sinusoidal flicker: 7 Hz (not a whole number of frames), starts at the maximum
@@ -1394,29 +1394,29 @@ end
 
 # random dots: the state, without the window
 function tv_dots(; n = 1000, n_signal = 500, lifetime = 0, position = false, different = false, seed = 1)
-    d = NeuroAnalyzer._TestDots(GLMakie.Point2f(0, 0), (50.0, 50.0), true, n_signal, 0.0, 2.0,
+    d = NA._TestDots(GLMakie.Point2f(0, 0), (50.0, 50.0), true, n_signal, 0.0, 2.0,
         lifetime, position, different, fill((0.0, 0.0), n), zeros(n), zeros(Int64, n), collect(1:n),
-        NeuroAnalyzer.Random.Xoshiro(0), 0)
-    NeuroAnalyzer._test_dots_start!(d, seed)
+        NA.Random.Xoshiro(0), 0)
+    NA._test_dots_start!(d, seed)
     return d
 end
 # dots that moved by 2 px to the right
 tv_right(a, b) = [isapprox(q[1] - p[1], 2; atol = 1e-9) && isapprox(q[2], p[2]; atol = 1e-9) for (p, q) in zip(a, b)]
-tv_step(d) = (a = copy(d.xy); NeuroAnalyzer._test_dots_step!(d); tv_right(a, d.xy))
+tv_step(d) = (a = copy(d.xy); NA._test_dots_step!(d); tv_right(a, d.xy))
 d = tv_dots()
 @test all(p -> all(abs.(p) .<= 50), d.xy)
 a, b = tv_step(d), tv_step(d)
 @test 470 <= count(a) <= 500 && count(a .!= b) < 40 # a few return at the opposite side
 xy = copy(d.xy)
-NeuroAnalyzer._test_dots_step!(d)
+NA._test_dots_step!(d)
 # all dots move by 2 px
 @test count(hypot(q[1] - p[1], q[2] - p[2]) ≈ 2 for (p, q) in zip(xy, d.xy)) > 940
 for _ = 1:500
-    NeuroAnalyzer._test_dots_step!(d)
+    NA._test_dots_step!(d)
 end
 @test all(p -> all(abs.(p) .<= 50), d.xy)
 # still uniform: visible part of the square = pi / 4
-@test count(p -> !isnan(p[1]), NeuroAnalyzer._test_dots_points(d)) / 1000 ≈ pi / 4 atol = 0.05
+@test count(p -> !isnan(p[1]), NA._test_dots_points(d)) / 1000 ≈ pi / 4 atol = 0.05
 @test all(k -> 200 < count(p -> 25 * k < p[1] + 50 <= 25 * (k + 1), d.xy) < 300, 0:3)
 d = tv_dots(; different = true)
 a, b = tv_step(d), tv_step(d)
@@ -1425,7 +1425,7 @@ d = tv_dots(; n_signal = 0)
 @test count(tv_step(d)) == 0
 d = tv_dots(; n_signal = 0, position = true)
 xy = copy(d.xy)
-NeuroAnalyzer._test_dots_step!(d)
+NA._test_dots_step!(d)
 @test count(hypot(q[1] - p[1], q[2] - p[2]) < 3 for (p, q) in zip(xy, d.xy)) < 20
 # lifetime 5 frames: 1/5 of the dots replaced in each frame
 d = tv_dots(; n_signal = 1000, lifetime = 5)
@@ -1442,14 +1442,14 @@ test_window(; visible = false, size = (200, 100), bg = "gray50") do w
     @test tv_shot(w, s, 0) == a && tv_shot(w, s, 5) == b
     # without a seed: different in each presentation
     s = tv_stim(w, "dots")
-    NeuroAnalyzer._test_seed!([s], 1)
+    NA._test_seed!([s], 1)
     a = tv_shot(w, s, 0)
-    NeuroAnalyzer._test_seed!([s], 2)
+    NA._test_seed!([s], 2)
     @test tv_shot(w, s, 0) != a
 end
 
 # whole experiment
-tv_plan(seed) = NeuroAnalyzer._test_plan(tv, NeuroAnalyzer.Random.Xoshiro(seed))[1]
+tv_plan(seed) = NA._test_plan(tv, NA.Random.Xoshiro(seed))[1]
 tv_seeds(plan) = [s.seed for t in plan for s in t.steps]
 @test tv_seeds(tv_plan(3)) == tv_seeds(tv_plan(3)) != tv_seeds(tv_plan(4))
 # only the steps with random stimuli without a seed
@@ -1460,13 +1460,13 @@ tv_w = test_run(tv; visible = false, save = false, size = (200, 100))
 # clicks on a moving stimulus: 5 px to the right and 10 px up after 5 frames
 test_window(; visible = false, size = (200, 100)) do w
     w.refresh_rate = 60.0
-    plan, stimuli = NeuroAnalyzer._test_plan(tv, NeuroAnalyzer.Random.Xoshiro(3))
+    plan, stimuli = NA._test_plan(tv, NA.Random.Xoshiro(3))
     images = Dict{String, Any}()
     for s in stimuli
         f = s.fields
-        f["type"] == "movie" && (images[f["file"]] = NeuroAnalyzer._test_movie_load(f["file"]))
+        f["type"] == "movie" && (images[f["file"]] = NA._test_movie_load(f["file"]))
         f["type"] == "image" && (images[f["file"]] = FileIO.load(f["file"]))
-        NeuroAnalyzer._test_plot!(w, s, images, tv_u)
+        NA._test_plot!(w, s, images, tv_u)
     end
     step = plan[1].steps[3]
     o = test_show!(w; frames = 1)
@@ -1475,8 +1475,8 @@ test_window(; visible = false, size = (200, 100)) do w
         empty!(w.clicks)
         empty!(w.keys)
         push!(w.clicks, ("left", x, y, t, ""))
-        NeuroAnalyzer._test_key!(w, "mouse_left", t)
-        r = NeuroAnalyzer._test_responses!(w, step, o)
+        NA._test_key!(w, "mouse_left", t)
+        r = NA._test_responses!(w, step, o)
         @test first.(r) == (hit ? ["moving"] : String[])
     end
 end
@@ -1523,7 +1523,7 @@ test_window(; visible = false, size = (200, 100), bg = "gray50") do w
         end
         out
     end
-    a, b = (shown(NeuroAnalyzer.Random.Xoshiro(1)) for _ = 1:2)
+    a, b = (shown(NA.Random.Xoshiro(1)) for _ = 1:2)
     @test isequal(a, b) && !isequal(a[1], a[2])
 end
 
@@ -1555,11 +1555,11 @@ true
 # samples of the sounds of the experiment in the artifact, at 48 kHz
 tn = test_load(joinpath(te_dir, "tester-test-sound.toml"))
 @test tn.window["cursor"]
-tn_field(k, x...) = NeuroAnalyzer._test_stimulus(
+tn_field(k, x...) = NA._test_stimulus(
     merge(tn.stimuli[k], Dict{String, Any}(x...)),
     Dict{String, Any}("frequency" => 1000), te_dir, k,
 )
-tn_data(k, x...) = NeuroAnalyzer._test_sound_data(tn_field(k, x...), 48000.0)
+tn_data(k, x...) = NA._test_sound_data(tn_field(k, x...), 48000.0)
 tn_rms(x) = sqrt(sum(abs2, x) / length(x))
 # tone: 0.05 s, amplitude -20 dB, both ears; ramps of 10 ms
 tn_x = tn_data("tone")
@@ -1586,7 +1586,7 @@ tn_x = tn_data("pink", "ramp" => 0, "duration" => 4)
 @test tn_rms(tn_x) ≈ 10^(-30 / 20) / sqrt(2) atol = 1e-5
 # the same power in each octave; white noise: twice as much in the higher one (3 dB)
 tn_oct(x, f) =
-    sum(abs2, NeuroAnalyzer.rfft(Float64.(x))[(round(Int64, f * 4) + 1):round(Int64, 2f * 4)])
+    sum(abs2, NA.rfft(Float64.(x))[(round(Int64, f * 4) + 1):round(Int64, 2f * 4)])
 @test tn_oct(tn_x[1, :], 1000) / tn_oct(tn_x[1, :], 4000) ≈ 1 atol = 0.15
 tn_x = tn_data("white", "ramp" => 0, "duration" => 4)
 @test tn_oct(tn_x[1, :], 4000) / tn_oct(tn_x[1, :], 1000) ≈ 4 atol = 0.5
@@ -1603,12 +1603,12 @@ tn_x = tn_data("file")
 @test maximum(abs, tn_data("file", "level" => -20)) ≈ 0.05 atol = 3e-3
 
 # mixing: exact position of the onset, sum of the sounds, volume, limits
-tn_play(x, t, l = 1, r = 1) = NeuroAnalyzer._TestPlay(
-    Float32.(x), l, r, t, 1, 0, 0, NaN, NeuroAnalyzer._PLAY_WAITING, false,
+tn_play(x, t, l = 1, r = 1) = NA._TestPlay(
+    Float32.(x), l, r, t, 1, 0, 0, NaN, NA._PLAY_WAITING, false,
 )
 function tn_mix(a, n, t)
     out = fill(9.0f0, 2, n)
-    GC.@preserve out NeuroAnalyzer._test_mix!(a, pointer(out), n, t)
+    GC.@preserve out NA._test_mix!(a, pointer(out), n, t)
     return out
 end
 function tn_add!(a, p)
@@ -1616,15 +1616,15 @@ function tn_add!(a, p)
     @atomic a.slots[i].play = p
     return p
 end
-tn_a = NeuroAnalyzer._TestAudio(true, "", 1000.0, 0.02)
+tn_a = NA._TestAudio(true, "", 1000.0, 0.02)
 @test tn_mix(tn_a, 4, 0.0) == zeros(2, 4)
 tn_p = tn_add!(tn_a, tn_play([1 2 3; 4 5 6] ./ 10, 5.006, 0.5, 1))
 @test tn_mix(tn_a, 5, 5.0) == zeros(2, 5) && isnan(tn_p.onset)
 tn_x = tn_mix(tn_a, 3, 5.005)
 @test tn_x ≈ [0 0.05 0.1; 0 0.4 0.5] && tn_p.onset ≈ 5.006
-@test (@atomic tn_p.state) == NeuroAnalyzer._PLAY_ON
+@test (@atomic tn_p.state) == NA._PLAY_ON
 @test tn_mix(tn_a, 3, 5.008) ≈ [0.15 0 0; 0.6 0 0]
-@test (@atomic tn_p.state) == NeuroAnalyzer._PLAY_DONE && isnothing(@atomic tn_a.slots[1].play)
+@test (@atomic tn_p.state) == NA._PLAY_DONE && isnothing(@atomic tn_a.slots[1].play)
 # too late: starts at once; two sounds are added and limited to 1
 tn_p = tn_add!(tn_a, tn_play(fill(0.7, 2, 2), 1.0))
 tn_add!(tn_a, tn_play(fill(0.7, 2, 1), 6.0))
@@ -1636,18 +1636,18 @@ tn_q = tn_add!(tn_a, tn_play(ones(2, 100), 7.1))
 @atomic tn_p.stop = true
 @atomic tn_q.stop = true
 @test tn_mix(tn_a, 20, 7.005)[1, :] ≈ [0.9:-0.1:0.1; zeros(11)]
-@test tn_p.pos == 14 && (@atomic tn_p.state) == NeuroAnalyzer._PLAY_DONE
+@test tn_p.pos == 14 && (@atomic tn_p.state) == NA._PLAY_DONE
 @test isnan(tn_q.onset) && all(s -> isnothing(@atomic s.play), tn_a.slots)
 # clock: wandering reports are averaged, a lasting shift is an interruption
-tn_a = NeuroAnalyzer._TestAudio(true, "", 1000.0, 0.02)
+tn_a = NA._TestAudio(true, "", 1000.0, 0.02)
 for i = 0:2000
-    NeuroAnalyzer._test_audio_clock!(tn_a, 3 + 0.01 * i + 0.004 * sinpi(2 * i / 200), 10)
+    NA._test_audio_clock!(tn_a, 3 + 0.01 * i + 0.004 * sinpi(2 * i / 200), 10)
     tn_a.n += 10
 end
 @test tn_a.t0 ≈ 3 atol = 1e-3
 @test (@atomic tn_a.gaps) == 0
 for i = 2001:2100
-    NeuroAnalyzer._test_audio_clock!(tn_a, 3.05 + 0.01 * i, 10)
+    NA._test_audio_clock!(tn_a, 3.05 + 0.01 * i, 10)
     tn_a.n += 10
 end
 @test tn_a.t0 ≈ 3.05 atol = 1e-3
@@ -1698,7 +1698,7 @@ end
 # sounds in a script
 tn_w = test_window(; visible = false, size = (200, 100)) do w
     s = test_sound!(w; frequency = 440, duration = 0.05, label = "a4")
-    @test s isa NeuroAnalyzer.TESTSOUND && s.rate == 48000 && size(s.data) == (2, 2400)
+    @test s isa NA.TESTSOUND && s.rate == 48000 && size(s.data) == (2, 2400)
     l = test_sound!(w; style = :pink, duration = 5, level = -30)
     # the rehearsal does not play anything
     test_prepare!(w -> test_show!(w; frames = 2, sound = s), w)
@@ -1717,7 +1717,7 @@ tn_w = test_window(; visible = false, size = (200, 100)) do w
     @test_throws "duration" test_sound!(w; frequency = 440)
     @test_throws "unknown field" test_sound!(w; frequency = 440, duration = 1, freq = 3)
     @test_throws "test_sound!()" test_stimulus!(w, "sound"; frequency = 440)
-    bad = NeuroAnalyzer.TESTSOUND("", s.data, 44100.0, s.fields)
+    bad = NA.TESTSOUND("", s.data, 44100.0, s.fields)
     @test_throws "sampling rate" test_play!(w, bad)
 end
 # stopped before the onset by the end of the test
@@ -1752,8 +1752,8 @@ for to_delay in (0.0, 0.03)
         @test all(abs.(to_e.duration .* 60 .- 12) .< to_e.dropped .+ 0.5)
     end
     # volume of the channels
-    @test w.sounds.left[1:3] ≈ [1, 1, 0.5 * NeuroAnalyzer._avh_weights(0.2, 0.1)[1]]
-    @test w.sounds.right[1:3] ≈ [0.5, 1, 0.5 * NeuroAnalyzer._avh_weights(0.2, 0.1)[2]]
+    @test w.sounds.left[1:3] ≈ [1, 1, 0.5 * NA._avh_weights(0.2, 0.1)[1]]
+    @test w.sounds.right[1:3] ≈ [0.5, 1, 0.5 * NA._avh_weights(0.2, 0.1)[2]]
     @test w.sounds.right[3] > w.sounds.left[3]
 end
 # level_spl without the calibration; too loud: before the window opens
@@ -1896,9 +1896,9 @@ tc_w = test_window(; visible = false, size = (400, 300),
     @test !any(p.visible[] for c in items for p in c.plots)
     # colors: selected, disabled, hovered
     tc_box(c, i) = c.plots[2i - 1].color[]
-    tc_col = NeuroAnalyzer._TEST_CONTROL_COLORS
+    tc_col = NA._TEST_CONTROL_COLORS
     @test tc_box(lang, 3) == tc_col.selected[1] && tc_box(lang, 1) == tc_col.normal[1]
-    NeuroAnalyzer._test_hover!([lang, off], -70.0, 100.0)
+    NA._test_hover!([lang, off], -70.0, 100.0)
     @test tc_box(lang, 1) == tc_col.hovered[1] && lang.hovered == 1
     test_enable!(lang, false)
     @test tc_box(lang, 3) == tc_col.disabled[1] && lang.selected == 3
@@ -2005,19 +2005,19 @@ rs_acts = Dict(
     ("rating", 1, "late") => [(2, w -> rs_click(w, -250, 0))],
 )
 function rs_run(e, acts; file_name = "")
-    plan, stimuli = NeuroAnalyzer._test_plan(e, NeuroAnalyzer.Random.Xoshiro(e.seed))
+    plan, stimuli = NA._test_plan(e, NA.Random.Xoshiro(e.seed))
     feedback = Dict{Any, String}()
     w = test_window(; visible = false, size = (800, 600), file_name) do w
-        conv = NeuroAnalyzer._test_units("px", 1.0, nothing)
-        foreach(s -> NeuroAnalyzer._test_plot!(w, s, Dict{String, Any}(), conv), stimuli)
-        w.trials, rows = NeuroAnalyzer._test_trials(plan)
-        isempty(file_name) || NeuroAnalyzer._test_log_add!(w, :trials)
+        conv = NA._test_units("px", 1.0, nothing)
+        foreach(s -> NA._test_plot!(w, s, Dict{String, Any}(), conv), stimuli)
+        w.trials, rows = NA._test_trials(plan)
+        isempty(file_name) || NA._test_log_add!(w, :trials)
         # the rehearsal is not saved
         trials = w.trials
         w.trials = copy(trials)
         test_prepare!(w) do w
             for i in eachindex(plan)
-                NeuroAnalyzer._test_run_trial!(w, plan[i], rows[i])
+                NA._test_run_trial!(w, plan[i], rows[i])
             end
         end
         @test !any(ismissing, w.trials.onset) && !any(ismissing, w.trials.response[1:7])
@@ -2030,12 +2030,12 @@ function rs_run(e, acts; file_name = "")
             end
         end)
         for i in eachindex(plan)
-            NeuroAnalyzer._test_run_trial!(w, plan[i], rows[i])
+            NA._test_run_trial!(w, plan[i], rows[i])
         end
-        NeuroAnalyzer._test_wait_release!(w)
+        NA._test_wait_release!(w)
         w.input = nothing
         # nothing is left on the screen
-        @test !any(p -> p.visible[], NeuroAnalyzer._test_plots(stimuli))
+        @test !any(p -> p.visible[], NA._test_plots(stimuli))
         return nothing
     end
     return w, feedback, stimuli
@@ -2075,8 +2075,8 @@ rs_csv = CSV.read(joinpath(rs_dir, "rs_trials.csv"), DataFrame; types = Dict(:re
 @test isequal(rs_csv.response, rs_t.response) && isequal(rs_csv.response_duration, rs_t.response_duration)
 @test isequal(CSV.read(joinpath(rs_dir, "rs_keys.csv"), DataFrame).duration, rs_w.keys.duration)
 # areas that can be clicked
-rs_in(name, x, y) = NeuroAnalyzer._test_inside(
-    only(last(c) for c in NeuroAnalyzer._test_plan(rs_e, NeuroAnalyzer.Random.Xoshiro(5))[1][2].steps[1].click if first(c) == name) |>
+rs_in(name, x, y) = NA._test_inside(
+    only(last(c) for c in NA._test_plan(rs_e, NA.Random.Xoshiro(5))[1][2].steps[1].click if first(c) == name) |>
     s -> only(p.outline for p in rs_stim if p.fields == s.fields), Float64(x), Float64(y),
 )
 @test rs_in("gabor", 48, 248) && !rs_in("gabor", 52, 200)
@@ -2130,7 +2130,7 @@ test_window(; visible = false, size = (800, 600), file_name = joinpath(rs_dir, "
     vas = test_scale!(v -> push!(log, v), w; label = "vas", range = (-1, 1), size = (400, 20),
         position = (0, 50), labels = ["a", "b", "c"], value = 0.12345678)
     @test vas.value == 0.1235 && length(vas.plots) == 5
-    @test NeuroAnalyzer._test_scale_value(test_scale!(w; range = (0, 1), step = 0.1), 0.32) == 0.3
+    @test NA._test_scale_value(test_scale!(w; range = (0, 1), step = 0.1), 0.32) == 0.3
     a = test_input!(t -> push!(log, t), w; label = "a", max_length = 3, position = (0, -50))
     b = test_input!(w; label = "b", text = "x", position = (0, -150), characters = "ąż")
     @test isempty(a.text) && b.text == "x"
@@ -2157,7 +2157,7 @@ test_window(; visible = false, size = (800, 600), file_name = joinpath(rs_dir, "
     test_select!(vas, NaN)
     @test vas.plots[2].color[].alpha == 0
     test_enable!(a, false)
-    @test NeuroAnalyzer._test_focus([a]) === nothing
+    @test NA._test_focus([a]) === nothing
     for f in (
         () -> test_select!(vas, 2), () -> test_select!(vas, "a"), () -> test_select!(a, 1),
         () -> test_select!(a, "abcd"), () -> test_scale!(w; range = (1, 0)),

@@ -618,7 +618,7 @@ For NIRS objects, the optodes (sources in red, detectors in green) and the sourc
 - `Union{GLMakie.Figure, Nothing}`
 """
 function plot_locs(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     sch::Union{String, Vector{String}, Regex} = "",
     slabels::Bool = true,
@@ -721,7 +721,7 @@ end
 
 # plot_locs() for NIRS objects: optodes and the source-detector pairs of the channels `ch`
 function _plot_locs_nirs_obj(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Vector{Int64};
     sch::Union{String, Vector{String}, Regex},
     slabels::Bool,

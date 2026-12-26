@@ -78,7 +78,7 @@ mutable struct HEADER
 end
 
 mutable struct NEURO
-    header::NeuroAnalyzer.HEADER
+    header::NA.HEADER
     history::Vector{String}
     markers::DataFrame
     epochs::DataFrame
@@ -91,7 +91,7 @@ end
 # without the epoch metadata (as before v0.26.12): default table (no conditions, onsets of
 # consecutive epochs, source = recording file name)
 NEURO(
-    header::NeuroAnalyzer.HEADER,
+    header::NA.HEADER,
     history::Vector{String},
     markers::DataFrame,
     locs::DataFrame,
@@ -776,6 +776,7 @@ mutable struct TESTWINDOW
     held::Vector{Tuple{String, Int64, Int64}} # keys that are held down: key, row of keys, row of trials (0: none)
     typed::Union{Nothing, Vector{Tuple{Char, Float64}}} # typed characters and their times (nothing: no text field is shown)
     animated::IdDict{Any, Any}      # plots of test_stimulus!() that change in time and their parameters
+    marked::Any                     # rows of the log written as markers to the running recordings (nothing: warm-up)
 end
 
 """
@@ -806,6 +807,40 @@ mutable struct TESTCONTROL
     range::NTuple{3, Float64}               # scale: lowest and highest value, step (0: continuous)
     text::String                            # text of a text field
     max_length::Int64                       # its largest number of characters
+end
+
+"""
+Recording of a signal in real time (`recorder()`). All times are in seconds from the start of the
+recording.
+"""
+mutable struct RECORDER
+    fs::Int64                       # sampling rate in Hz
+    label::Vector{String}           # channels: labels, types, units
+    type::Vector{String}
+    unit::Vector{String}
+    data_type::String               # data type of the NEURO object
+    source::Function                # returns new samples (channels × samples) or nothing
+    prepare::Function               # called before the recording
+    close::Function                 # called after the recording
+    beep::Bool                      # sound at the start and at the end
+    n_max::Int64                    # samples to record (0: until stopped)
+    file_name::String               # file of the NEURO object (empty: not saved)
+    file_raw::String                # file written during the recording (.rec)
+    date::String                    # start of the recording
+    t0::UInt64                      # start of the recording (time_ns())
+    @atomic phase::Int64            # 0: ready, 1: preparing, 2: recording, 3: finished, 4: error
+    @atomic stop::Bool              # the recording is being stopped
+    @atomic n::Int64                # recorded samples
+    buffer::Matrix{Float64}         # last samples: arrival time and channels × samples (ring buffer)
+    pending::Vector{Float64}        # samples not written to the file: arrival time and channels
+    markers::Vector{@NamedTuple{time::Float64, type::String, value::String}}
+    written::NTuple{2, Int64}       # samples and markers written to the files
+    lock::ReentrantLock             # buffer, pending, markers
+    event::Threads.Event            # wakes up the task that writes the files
+    task::Union{Nothing, Task}      # acquisition
+    writer::Union{Nothing, Task}    # writes the files
+    error::Any                      # error that stopped the recording (nothing: none)
+    closed::Bool                    # stopped with recorder_stop!()
 end
 
 """

@@ -250,8 +250,8 @@ Named tuple:
 - `lags::Vector{Float64}`: lag values in seconds
 """
 function xcor(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
@@ -260,8 +260,8 @@ function xcor(
     demean::Bool = true,
     biased::Bool = true,
     method::Symbol = :sum,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     xc::Array{Float64, 3},
     lags::Vector{Float64},

@@ -103,11 +103,11 @@ Calculate stationarity for a NEURO object.
 - `Union{Matrix{Float64}, Array{Float64, 3}}`
 """
 function stationarity(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     window::Int64 = 10,
     method::Symbol = :hilbert,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Union{Matrix{Float64}, Array{Float64, 3}}
     # validate
     _check_var(method, [:mean, :var, :cov, :hilbert, :adf], "method")

@@ -47,7 +47,7 @@ function import_nk(
     detect_type::Bool = true,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
@@ -158,7 +158,7 @@ function import_nk(
         "System" => strip(_nk_text(buf[1:16], "")),
         "Amplifier" => strip(_nk_text(buf[112:122], "")),
     )
-    obj = NeuroAnalyzer.NEURO(
+    obj = NA.NEURO(
         _create_header(; subject = s, recording = r, notes = notes),
         String[],
         markers,

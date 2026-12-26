@@ -81,7 +81,7 @@ function import_inflated(
     file_name::String;
     values::Bool = true,
     offset::Bool = true,
-)::NeuroAnalyzer.SURFACE
+)::NA.SURFACE
     srf = _silent(() -> import_surf(file_name; tkr = true))
     nv = size(srf.vertices, 1)
 

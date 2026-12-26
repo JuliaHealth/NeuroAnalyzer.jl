@@ -323,7 +323,7 @@ Plot Power Spectral Density (PSD) using various estimation methods with customiz
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_psd(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     seg::Tuple{Real, Real} = (0, 10),
     ep::Int64 = 0,
     ch::Union{String, Vector{String}, Regex} = datatype(obj),
@@ -354,7 +354,7 @@ function plot_psd(
     ch_locs::Bool = false,
     ch_locs_pos::Symbol = :outside,
     gui::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Union{Nothing, GLMakie.Figure}
     _check_var(ch_locs_pos, [:outside, :rt, :lt, :rb, :lb], "ch_locs_pos")
 

@@ -314,8 +314,8 @@ function plot_filter(;
     # validate the initial design with the full filter_create checks (warnings shown)
     flt0 = design(cutoff, order, bw, rp, rs)
 
-    v = NeuroAnalyzer.verbose
-    NeuroAnalyzer.verbose = false
+    v = NA.verbose
+    NA.verbose = false
 
     try
         # reactive parameters
@@ -453,7 +453,7 @@ function plot_filter(;
             return fig
         end
     finally
-        NeuroAnalyzer.verbose = v
+        NA.verbose = v
     end
 end
 
@@ -473,7 +473,7 @@ Plot the frequency response of a filter for the sampling rate of a NEURO object.
 - `GLMakie.Figure`: the figure, if `gui=false`
 """
 function plot_filter(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     fprototype::Symbol,
     ftype::Union{Nothing, Symbol} = nothing,
     cutoff::Union{Real, Tuple{Real, Real}},

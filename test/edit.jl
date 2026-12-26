@@ -1,5 +1,3 @@
-using NeuroAnalyzer
-using Test
 using Wavelets
 using ContinuousWavelets
 using DataFrames
@@ -98,7 +96,7 @@ end
 @test e_r.history[end] ==
       "reorder_channels(obj; order=[\"Cz\", \"fp1\", \"XX\"], keep_rest=true)"
 @test channel_order(e_r) ==
-      NeuroAnalyzer._sort_channels(e_r.header.recording[:channel_type])
+      NA._sort_channels(e_r.header.recording[:channel_type])
 e_r = reorder_channels(e10; order = ["O2", "O1"], keep_rest = false)
 @test labels(e_r) == ["O2", "O1"] && size(e_r.data, 1) == 2
 @test length(e_r.history) == length(e10.history) + 1
@@ -200,11 +198,11 @@ a_on = e_t.epochs.onset[e_t.epochs.condition .== "a"]
 @test all(minimum(abs.(a_on .- b)) == 10 for b in [20.0, 50.0, 70.0])
 # order-preserving matching that minimizes the sum of onset differences
 tbl = DataFrame(; source = fill("x", 6), onset = [0.0, 1.0, 2.0, 10.0, 11.0, 19.0])
-@test NeuroAnalyzer._mintime_match(tbl, [4], [1, 2, 3, 5, 6]) == [5]
-@test NeuroAnalyzer._mintime_match(tbl, [1, 4], [2, 3, 5, 6]) == [2, 5]
+@test NA._mintime_match(tbl, [4], [1, 2, 3, 5, 6]) == [5]
+@test NA._mintime_match(tbl, [1, 4], [2, 3, 5, 6]) == [2, 5]
 # epochs of another source recording are not matched
 tbl.source[5] = "y"
-@test NeuroAnalyzer._mintime_match(tbl, [4], [1, 2, 3, 5, 6]) == [3]
+@test NA._mintime_match(tbl, [4], [1, 2, 3, 5, 6]) == [3]
 # rejected epochs are neither counted nor deleted
 e_rj = deepcopy(e_eq)
 e_rj.epochs[1, :reject] = true
@@ -274,18 +272,18 @@ d = extract_data(e10; ch = "all")
 
 @info "Test: trim()"
 s = collect(1:100)
-@test NeuroAnalyzer._trim(s, seg = (1, 10)) == 11:100
+@test NA._trim(s, seg = (1, 10)) == 11:100
 m = rand(10, 100)
-@test size(NeuroAnalyzer._trim(m, seg = (1, 10))) == (10, 90)
+@test size(NA._trim(m, seg = (1, 10))) == (10, 90)
 a = rand(10, 100, 10)
-@test size(NeuroAnalyzer._trim(a, seg = (1, 10))) == (10, 90, 10)
-e_tmp = NeuroAnalyzer.trim(eeg; seg = (0, 11))
+@test size(NA._trim(a, seg = (1, 10))) == (10, 90, 10)
+e_tmp = NA.trim(eeg; seg = (0, 11))
 @test size(e_tmp) == (24, 305663, 1)
-e_tmp = NeuroAnalyzer.trim(eeg; seg = (0, 21), keep = true)
+e_tmp = NA.trim(eeg; seg = (0, 21), keep = true)
 @test size(e_tmp) == (24, 5377, 1)
 
 @info "Test: crop()"
-e_tmp = NeuroAnalyzer.crop(eeg; seg = (0, 21))
+e_tmp = NA.crop(eeg; seg = (0, 21))
 @test size(e_tmp) == (24, 5377, 1)
 
 @info "Test: epoch() with exclude_bad_segments"
@@ -356,22 +354,22 @@ e_rf2.header.recording[:bad_channel][fp1_rf] = true
 @info "Test: bad segments (interactive plot: b, u)"
 e_bad = deepcopy(eeg)
 e_bad.markers = e_bad.markers[1:0, :]
-NeuroAnalyzer._mark_bad!(e_bad, 2.0, 3.5, String[])
-NeuroAnalyzer._mark_bad!(e_bad, 5.0, 7.0, ["Fp1", "F7"])
+NA._mark_bad!(e_bad, 2.0, 3.5, String[])
+NA._mark_bad!(e_bad, 5.0, 7.0, ["Fp1", "F7"])
 @test e_bad.markers[!, :type] == ["BAD", "BAD"] &&
       e_bad.markers[!, :value] == ["manual", "manual"]
 @test e_bad.markers[!, :start] == [2.0, 5.0] && e_bad.markers[!, :length] == [1.5, 2.0]
 @test e_bad.markers[!, :channel] == [String[], ["Fp1", "F7"]]
-@test_throws ArgumentError NeuroAnalyzer._mark_bad!(e_bad, 3.0, 2.0, String[])
-@test_throws ArgumentError NeuroAnalyzer._mark_bad!(e_bad, 1.0, 2.0, ["XX"])
+@test_throws ArgumentError NA._mark_bad!(e_bad, 3.0, 2.0, String[])
+@test_throws ArgumentError NA._mark_bad!(e_bad, 1.0, 2.0, ["XX"])
 # unmark: only BAD markers overlapping the segment
 add_marker!(e_bad; type = "stim", start = 6.0, value = "s1")
-@test NeuroAnalyzer._unmark_bad!(e_bad, 6.5, 8.0) == 1
+@test NA._unmark_bad!(e_bad, 6.5, 8.0) == 1
 @test e_bad.markers[!, :type] == ["BAD", "stim"]
-@test NeuroAnalyzer._unmark_bad!(e_bad, 10.0, 11.0) == 0
+@test NA._unmark_bad!(e_bad, 10.0, 11.0) == 0
 # shading in the (non-interactive) plot
-@test NeuroAnalyzer.plot(e_bad; ch = "eeg", seg = (0, 10), gui = false) isa
-      NeuroAnalyzer.GLMakie.Figure
+@test NA.plot(e_bad; ch = "eeg", seg = (0, 10), gui = false) isa
+      NA.GLMakie.Figure
 
 @info "Test: delete_marker()"
 eeg_mrk = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edfplus.edf"))
@@ -420,14 +418,14 @@ e10_tmp = join_epoch(e10, e10)
 @test size(e10_tmp) == (29, 4000, 10)
 
 @info "Test: create_object()"
-@test create_object(data_type = "eeg") isa NeuroAnalyzer.NEURO
-@test create_object(data_type = "ecog") isa NeuroAnalyzer.NEURO
-@test create_object(data_type = "seeg") isa NeuroAnalyzer.NEURO
-@test create_object(data_type = "meg") isa NeuroAnalyzer.NEURO
-@test create_object(data_type = "nirs") isa NeuroAnalyzer.NEURO
-@test create_object(data_type = "mep") isa NeuroAnalyzer.NEURO
-@test create_object(data_type = "sensors") isa NeuroAnalyzer.NEURO
-@test create_object(data_type = "eda") isa NeuroAnalyzer.NEURO
+@test create_object(data_type = "eeg") isa NA.NEURO
+@test create_object(data_type = "ecog") isa NA.NEURO
+@test create_object(data_type = "seeg") isa NA.NEURO
+@test create_object(data_type = "meg") isa NA.NEURO
+@test create_object(data_type = "nirs") isa NA.NEURO
+@test create_object(data_type = "mep") isa NA.NEURO
+@test create_object(data_type = "sensors") isa NA.NEURO
+@test create_object(data_type = "eda") isa NA.NEURO
 
 @info "Test: append_channel()"
 e = create_object(; data_type = "ecog")
@@ -501,7 +499,7 @@ reference_avg!(n_m2)
 n_m3 = delete_channel(n_m2; ch = "Cz-avg")
 @test length(n_m3.header.recording[:gain]) == nchannels(n_m3)
 @test_throws ArgumentError reference_avg(n_m)
-@test_throws ArgumentError NeuroAnalyzer._ptp_thresholds(n_m2, 100, "reject")
+@test_throws ArgumentError NA._ptp_thresholds(n_m2, 100, "reject")
 # NIRS channels appended to an EEG object: optical channels first, optode description
 e_n3 = append_channel(e_n, n_m)
 r = e_n3.header.recording
@@ -546,7 +544,7 @@ r = e_i.header.recording
 @test r[:lowpass][5] == e10.header.recording[:lowpass][3]
 @test r[:bad_channel] == vcat(e10.header.recording[:bad_channel][1:2], [false, false],
     e10.header.recording[:bad_channel][3:end])
-@test channel_order(e_i) == NeuroAnalyzer._sort_channels(r[:channel_type])
+@test channel_order(e_i) == NA._sort_channels(r[:channel_type])
 @test length(e_i.history) == length(e10.history) + 1
 @test startswith(e_i.history[end], "insert_channel(obj; label=[\"X1\", \"X2\"]")
 # first and last position
@@ -639,7 +637,7 @@ j_z = deepcopy(e_z)
 j_z.header.recording[:impedance][1:3] = [NaN, 1, 100]
 j2_z = deepcopy(e_z)
 j2_z.header.recording[:impedance][4] = NaN
-NeuroAnalyzer._merge_headers!(j_z, j2_z)
+NA._merge_headers!(j_z, j2_z)
 @test imp_h(j_z)[1:5] == [1, 2, 100, 4, 5]
 # new objects
 n_z = create_object(; data_type = "eeg")
@@ -683,7 +681,7 @@ d2 = delete_channel(n2; ch = "S1_D2 690")
 @test !has_label(d2, "S1_D2 690") && !has_label(d2, "S1_D2 830") && has_label(d2, "S1_D2 690 OD")
 @test nchannels(d2) == nchannels(n2) - 2
 @test nlab(d2) == nlab(n2) - 2 && size(d2.header.recording[:optode_pairs], 1) == nlab(d2)
-@test od2conc(d2) isa NeuroAnalyzer.NEURO
+@test od2conc(d2) isa NA.NEURO
 # keeping one wavelength keeps the other wavelengths of the pair
 @test sort(labels(keep_channel(n2; ch = "S1_D1 690"))) == ["S1_D1 690", "S1_D1 830"]
 # keeping only the concentration channels
@@ -722,7 +720,7 @@ load_locs!(
     file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
 )
 e_rej = epoch(e_rej; ep_len = 2)
-rng_ = NeuroAnalyzer.Random.MersenneTwister(7)
+rng_ = NA.Random.MersenneTwister(7)
 ch_n, ep_l, ep_n = size(e_rej.data)
 t_ = collect(0:(ep_l * ep_n - 1)) ./ sr(e_rej)
 common =
@@ -963,8 +961,8 @@ e_tmp = add_markers(eeg; markers = mrk)
 add_markers!(e_tmp; markers = mrk[1:1, :])
 @test nrow(e_tmp.markers) == 1
 @test_throws ArgumentError add_markers(eeg; markers = DataFrame(:a => [1]))
-@test NeuroAnalyzer._check_marker_cols(mrk) === nothing
-@test_throws ArgumentError NeuroAnalyzer._check_marker_cols(mrk[!, 1:3])
+@test NA._check_marker_cols(mrk) === nothing
+@test_throws ArgumentError NA._check_marker_cols(mrk[!, 1:3])
 e_tmp = add_markers(eeg; markers = mrk)
 out = mktemp() do path, io
     redirect_stdout(io) do
@@ -1100,7 +1098,7 @@ mrk2[!, :channel] = [0, 1, 999]
 # export_markers() → CSV → add_markers() round trip
 f_tmp = tempname() * ".csv"
 export_markers(e_tmp3; file_name = f_tmp)
-m_csv = NeuroAnalyzer.CSV.read(
+m_csv = NA.CSV.read(
     f_tmp,
     DataFrame;
     types = Dict(:type => String, :value => String, :channel => String),
@@ -1149,36 +1147,36 @@ rm(f_old)
 # objects saved with channel numbers are converted on loading
 e_old = deepcopy(e_tmp)
 e_old.markers[!, :channel] = [0, 2, 0]
-NeuroAnalyzer._markers_upgrade!(e_old)
+NA._markers_upgrade!(e_old)
 @test e_old.markers[!, :channel] == [String[], [labels(eeg)[2]], String[]]
 # marker types: names used by formats and programs → standard types
-@test NeuroAnalyzer._marker_type("Stimulus") == "stim"
-@test NeuroAnalyzer._marker_type("Response") == "response"
-@test NeuroAnalyzer._marker_type("Comment") == "annotation"
-@test NeuroAnalyzer._marker_type("New Segment") == "boundary"
-@test NeuroAnalyzer._marker_type("BAD boundary") == "boundary"
-@test NeuroAnalyzer._marker_type("BAD_ACQ_SKIP") == "BAD"
-@test NeuroAnalyzer._marker_type("Badania") == "other"
-@test NeuroAnalyzer._marker_type("SyncStatus"; default = "stim") == "stim"
-@test NeuroAnalyzer._gdf_marker_type(0x0101) == "BAD"
-@test NeuroAnalyzer._gdf_marker_type(0x7ffe) == "boundary"
-@test NeuroAnalyzer._gdf_marker_type(0x0301) == "stim"
-@test NeuroAnalyzer._gdf_marker_type(0x8301) == "stim"
-@test NeuroAnalyzer._gdf_marker_type(0x0410) == "annotation"
+@test NA._marker_type("Stimulus") == "stim"
+@test NA._marker_type("Response") == "response"
+@test NA._marker_type("Comment") == "annotation"
+@test NA._marker_type("New Segment") == "boundary"
+@test NA._marker_type("BAD boundary") == "boundary"
+@test NA._marker_type("BAD_ACQ_SKIP") == "BAD"
+@test NA._marker_type("Badania") == "other"
+@test NA._marker_type("SyncStatus"; default = "stim") == "stim"
+@test NA._gdf_marker_type(0x0101) == "BAD"
+@test NA._gdf_marker_type(0x7ffe) == "boundary"
+@test NA._gdf_marker_type(0x0301) == "stim"
+@test NA._gdf_marker_type(0x8301) == "stim"
+@test NA._gdf_marker_type(0x0410) == "annotation"
 # objects and tables with the `id` column (before v0.26.12) are converted
 e_old = deepcopy(e_tmp)
 DataFrames.rename!(e_old.markers, :type => :id)
 e_old.markers[!, :id] = ["NA", "mrk", "3"]
 e_old.markers[1, :value] = "DELETED"
 e_old.markers[!, :channel] = [0, 0, 0]
-NeuroAnalyzer._markers_upgrade!(e_old)
+NA._markers_upgrade!(e_old)
 @test names(e_old.markers) == ["type", "start", "length", "value", "channel"]
 @test e_old.markers[!, :type] == ["boundary", "stim", "stim"]
 mrk_old = DataFrame(:id => ["Stimulus", "x"], :start => [1.0, 2.0], :length => zeros(2),
     :value => ["S  1", "y"], :channel => [0, 0])
 @test add_markers(eeg; markers = mrk_old).markers[!, :type] == ["stim", "other"]
 # trim(): the cut is marked by a boundary marker
-@test NeuroAnalyzer.trim(e_tmp; seg = (4, 6)).markers[!, :type] == ["a", "boundary", "b"]
+@test NA.trim(e_tmp; seg = (4, 6)).markers[!, :type] == ["a", "boundary", "b"]
 # epoch(): markers can be selected by type
 e_ep = add_marker(eeg; type = "stim", start = 10.0, value = "A")
 e_ep = add_marker(e_ep; type = "stim", start = 30.0, value = "A")
@@ -1242,7 +1240,7 @@ add_marker!(e_x; type = "BAD", start = 20.0, len = 1.0, value = "", ch = "Fp1")
 e_x2 = edit_marker(e_x; n = 1, start = 11.0, new_value = "A2")
 @test e_x2.markers[1, :trial_type] == "face"
 @test delete_marker(e_x; n = 2).markers[!, :trial_type] == ["face", "house"]
-e_x2 = NeuroAnalyzer.trim(e_x; seg = (15, 16))
+e_x2 = NA.trim(e_x; seg = (15, 16))
 @test "boundary" in e_x2.markers[!, :type] && "response_time" in names(e_x2.markers)
 @test count(ismissing, e_x2.markers[!, :trial_type]) == 2
 @test nrow(delete_channel(e_x; ch = "Fp1").markers) == 2
@@ -1297,22 +1295,22 @@ e_tmp = add_markers(
         :channel => [0],
     ),
 )
-er = NeuroAnalyzer.reflect(e_tmp; n = 256)
+er = NA.reflect(e_tmp; n = 256)
 @test epoch_len(er) == 2560 + 2 * 256
 # reflected edges: mirrored first / last n samples
 @test er.data[1, 1:256, 1] == reverse(e10.data[1, 1:256, 1])
 @test er.data[1, 257:2816, 1] == e10.data[1, :, 1]
 # the marker at 12 s (epoch 2, 2 s into the epoch) moves with its epoch
 @test er.markers[1, :start] ≈ (2560 + 512) / 256 + 1 + 2.0
-ec = NeuroAnalyzer.chop(er; n = 256)
+ec = NA.chop(er; n = 256)
 @test ec.data == e10.data
 @test ec.markers[!, :start] ≈ [12.0]
 er2 = deepcopy(e_tmp)
-NeuroAnalyzer.reflect!(er2; n = 256)
+NA.reflect!(er2; n = 256)
 @test er2.data == er.data
-NeuroAnalyzer.chop!(er2; n = 256)
+NA.chop!(er2; n = 256)
 @test er2.data == e10.data
-@test_throws ArgumentError NeuroAnalyzer.chop(e10; n = 2000)
+@test_throws ArgumentError NA.chop(e10; n = 2000)
 
 @info "Test: join_epoch() values"
 e1 = keep_epoch(e10; ep = 1:2)
@@ -1340,29 +1338,29 @@ c2 = crop(eeg; seg = (100, 120))
 cj = join_epoch(c1, c2)
 fkw = (; ch = "Fp1", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4,
     report = false)
-f1 = NeuroAnalyzer.filter(c1; fkw...)
-f2 = NeuroAnalyzer.filter(c2; fkw...)
-fj = NeuroAnalyzer.filter(cj; fkw...)
+f1 = NA.filter(c1; fkw...)
+f2 = NA.filter(c2; fkw...)
+fj = NA.filter(cj; fkw...)
 n1 = epoch_len(c1)
 @test fj.data[1, 1:n1, 1] ≈ f1.data[1, :, 1]
 @test fj.data[1, (n1 + 1):end, 1] ≈ f2.data[1, :, 1]
-fj2 = NeuroAnalyzer.filter(cj; fkw..., boundaries = false)
+fj2 = NA.filter(cj; fkw..., boundaries = false)
 @test !(fj2.data[1, 1:n1, 1] ≈ f1.data[1, :, 1])
 @test occursin("boundaries=true", fj.history[end])
 # FIR: segments shorter than the filter are left unfiltered
 cs = join_epoch(c1, crop(eeg; seg = (100, 100.1)))
-fs_ = NeuroAnalyzer.filter(cs; ch = "Fp1", fprototype = :fir, ftype = :hp, cutoff = 1,
+fs_ = NA.filter(cs; ch = "Fp1", fprototype = :fir, ftype = :hp, cutoff = 1,
     bw = 0.5, report = false)
 @test fs_.data[1, (n1 + 1):end, 1] == cs.data[1, (n1 + 1):end, 1]
-@test fs_.data[1, 1:n1, 1] ≈ NeuroAnalyzer.filter(c1; ch = "Fp1", fprototype = :fir,
+@test fs_.data[1, 1:n1, 1] ≈ NA.filter(c1; ch = "Fp1", fprototype = :fir,
     ftype = :hp, cutoff = 1, bw = 0.5, report = false).data[
     1,
     :,
     1,
 ]
 # boundaries of trim()
-ct = NeuroAnalyzer.trim(cj; seg = (5, 6))
-@test length(NeuroAnalyzer._boundary_segments(ct)[1]) == 3
+ct = NA.trim(cj; seg = (5, 6))
+@test length(NA._boundary_segments(ct)[1]) == 3
 
 @info "Test: append_epoch()"
 e1 = keep_epoch(e10; ep = 1:2)
@@ -1371,8 +1369,8 @@ a = append_epoch(e1, e2)
 @test size(a.data) == (nchannels(e10), epoch_len(e10), 5)
 @test a.data == e10.data[:, :, 1:5]
 @test nrow(a.epochs) == 5
-@test a.epochs[!, :onset] == vcat(NeuroAnalyzer._epochs_table(e1)[!, :onset],
-    NeuroAnalyzer._epochs_table(e2)[!, :onset])
+@test a.epochs[!, :onset] == vcat(NA._epochs_table(e1)[!, :onset],
+    NA._epochs_table(e2)[!, :onset])
 @test a.epoch_time == e10.epoch_time && length(a.time_pts) == 5 * epoch_len(e10)
 @test a.history[end] == "append_epoch(obj, <not stored: NEURO>)"
 # several objects; markers shifted to their epochs
@@ -1414,14 +1412,14 @@ extract_epoch!(e_tmp; ep = 3)
 @test e_tmp.data[:, :, 1] == e10.data[:, :, 3]
 @test_throws ArgumentError extract_epoch(e10; ep = 11)
 e_tmp = deepcopy(eeg)
-NeuroAnalyzer.trim!(e_tmp; seg = (0, 11))
-@test e_tmp.data == NeuroAnalyzer.trim(eeg; seg = (0, 11)).data
+NA.trim!(e_tmp; seg = (0, 11))
+@test e_tmp.data == NA.trim(eeg; seg = (0, 11)).data
 @test e_tmp.data[:, 1, 1] == eeg.data[:, 11 * 256 + 2, 1]
 e_tmp = deepcopy(eeg)
-NeuroAnalyzer.crop!(e_tmp; seg = (1, 2))
+NA.crop!(e_tmp; seg = (1, 2))
 @test e_tmp.data[:, :, 1] == eeg.data[:, 257:513, 1]
-@test_throws ArgumentError NeuroAnalyzer.crop(e10; seg = (1, 2))
-@test_throws ArgumentError NeuroAnalyzer.trim!(e10; seg = (1, 2))
+@test_throws ArgumentError NA.crop(e10; seg = (1, 2))
+@test_throws ArgumentError NA.trim!(e10; seg = (1, 2))
 # trim removes the markers in the segment and shifts the later ones
 e_tmp = add_markers(
     eeg;
@@ -1433,29 +1431,29 @@ e_tmp = add_markers(
         :channel => [0, 0],
     ),
 )
-e_tmp = NeuroAnalyzer.trim(e_tmp; seg = (4, 6))
+e_tmp = NA.trim(e_tmp; seg = (4, 6))
 # a "DELETED" boundary marker is placed at the cut; [4 s, 6 s] = 513 samples are removed
 @test e_tmp.markers[!, :value] == ["DELETED", "y"]
 @test e_tmp.markers[1, :start] == 4.0
 @test e_tmp.markers[2, :start] ≈ 20.0 - 513 / 256
 
 @info "Test: channel helpers"
-@test NeuroAnalyzer._single_channel(e10, "Fp2") == 2
-@test_throws ArgumentError NeuroAnalyzer._single_channel(e10, r"Fp" |> string)
-@test !NeuroAnalyzer._has_ssp(e10)
+@test NA._single_channel(e10, "Fp2") == 2
+@test_throws ArgumentError NA._single_channel(e10, r"Fp" |> string)
+@test !NA._has_ssp(e10)
 lr = DataFrame(:label => ["a", "b", "a"])
-NeuroAnalyzer._rename_locs!(lr, "a", "c")
+NA._rename_locs!(lr, "a", "c")
 @test lr[!, :label] == ["c", "b", "c"]
 rec = Dict{Symbol, Any}(:magnetometers => [1, 4], :gradiometers => [2, 3])
-NeuroAnalyzer._update_meg_sensor_lists!(rec, 4, "grad")
+NA._update_meg_sensor_lists!(rec, 4, "grad")
 @test rec[:magnetometers] == [1] && rec[:gradiometers] == [2, 3, 4]
-NeuroAnalyzer._update_meg_sensor_lists!(rec, 2, "eeg")
+NA._update_meg_sensor_lists!(rec, 2, "eeg")
 @test rec[:gradiometers] == [3, 4]
-e_tmp = NeuroAnalyzer._delete_channel(e10, [2, 3])
+e_tmp = NA._delete_channel(e10, [2, 3])
 @test labels(e_tmp) == labels(e10)[[1; 4:24]]
 @test e_tmp.data == e10.data[[1; 4:24], :, :]
-@test_throws ArgumentError NeuroAnalyzer._delete_channel(e10, collect(1:24))
-@test_throws ArgumentError NeuroAnalyzer._delete_channel(e10, [30])
+@test_throws ArgumentError NA._delete_channel(e10, collect(1:24))
+@test_throws ArgumentError NA._delete_channel(e10, [30])
 
 @info "Test: delete/keep channel values"
 e_tmp = delete_channel(e10; ch = ["F3", "Fp1"])
@@ -1486,7 +1484,7 @@ rb_fs = sr(rb_eeg)
 rb_eeg.data[1, :, 1] .= 20 .* sin.(2π * 5 .* rb_eeg.time_pts)
 add_marker!(rb_eeg; start = 50, value = "rb_x")
 rb_t = trim(trim(rb_eeg; seg = (10, 20.03)); seg = (40, 41))
-rb_b = NeuroAnalyzer.t2s(rb_t.markers[rb_t.markers.type .== "boundary", :start][1], rb_fs)
+rb_b = NA.t2s(rb_t.markers[rb_t.markers.type .== "boundary", :start][1], rb_fs)
 rb_t.data[1, rb_b:end, 1] .+= 100
 rb_n = round(Int64, 0.1 * rb_fs)
 # :offset: step removed locally, length and data outside the windows unchanged
@@ -1510,20 +1508,20 @@ rb_c = repair_boundaries(rb_t; method = :crossfade, wlen = 0.1)
 @test rb_c.data[:, rb_b:(rb_b + 500), :] == rb_t.data[:, (rb_b + rb_n):(rb_b + rb_n + 500), :]
 @test maximum(abs.(diff(rb_c.data[1, (rb_b - 2rb_n):(rb_b + rb_n), 1]))) < 8
 @test rb_c.markers[rb_c.markers.type .== "boundary", :start][1] ≈
-      NeuroAnalyzer.s2t(rb_b - rb_n + rb_n ÷ 2, rb_fs)
+      NA.s2t(rb_b - rb_n + rb_n ÷ 2, rb_fs)
 @test rb_t.markers[rb_t.markers.value .== "rb_x", :start][1] -
       rb_c.markers[rb_c.markers.value .== "rb_x", :start][1] ≈ rb_n / rb_fs
 @test rb_c.history[end] == "repair_boundaries(obj; method=:crossfade, wlen=0.1)"
 @test all(endswith(" (repaired: crossfade)"), rb_c.markers[rb_c.markers.type .== "boundary", :value])
 # crossfade of the trends and residuals: continuous level, equal power
-rb_rng = NeuroAnalyzer.Random.Xoshiro(1)
+rb_rng = NA.Random.Xoshiro(1)
 rb_l = randn(rb_rng, 10_000)
 rb_r = randn(rb_rng, 10_000) .+ 5
-rb_x = NeuroAnalyzer._rb_crossfade(rb_l, rb_r)
+rb_x = NA._rb_crossfade(rb_l, rb_r)
 @test abs(rb_x[1] - rb_l[1]) < 0.5 && abs(rb_x[end] - rb_r[end]) < 0.5
 # residual variance in the middle ≈ 1 (linear weights would give ≈ 0.5)
 rb_m = rb_x[4000:6000]
-@test 0.9 < sum(abs2, rb_m .- NeuroAnalyzer._rb_linfit(rb_m)) / length(rb_m) < 1.1
+@test 0.9 < sum(abs2, rb_m .- NA._rb_linfit(rb_m)) / length(rb_m) < 1.1
 # in-place, epoched objects, errors
 rb_i = deepcopy(rb_t)
 repair_boundaries!(rb_i; method = :offset)
@@ -1540,13 +1538,13 @@ repair_boundaries!(rb_i; method = :offset)
 fs_p = 256
 n_p = 10 * fs_p
 t_p = (0:(n_p - 1)) ./ fs_p
-clean_p = 10 .* sin.(2π * 10 .* t_p) .+ 2 .* randn(NeuroAnalyzer.Random.Xoshiro(1), n_p)
+clean_p = 10 .* sin.(2π * 10 .* t_p) .+ 2 .* randn(NA.Random.Xoshiro(1), n_p)
 pops_p = zeros(n_p)
 pops_p[1200:end] .+= 200 .* exp.(-(0:(n_p - 1200)) ./ 40)
 pops_p[1900:end] .-= 150 .* exp.(-(0:(n_p - 1900)) ./ 20)
 x = clean_p .+ pops_p
 x0 = copy(x)
-p = NeuroAnalyzer._remove_pops(x; r = 128)
+p = NA._remove_pops(x; r = 128)
 @test x == x0
 @test p.pop_loc == [1200, 1900]
 @test isapprox(p.amp, [200, -150]; rtol = 0.05)
@@ -1555,18 +1553,18 @@ p = NeuroAnalyzer._remove_pops(x; r = 128)
 @test maximum(abs.(p.s .- clean_p)) < 10
 @test sqrt(sum(abs2, p.s .- clean_p) / n_p) < 1
 # detection only
-p = NeuroAnalyzer._remove_pops(x; r = 128, repair = false)
+p = NA._remove_pops(x; r = 128, repair = false)
 @test p.s == x && p.pop_loc == [1200, 1900]
 # no pops in a clean signal; a single-sample spike is not a pop
-p = NeuroAnalyzer._remove_pops(clean_p; r = 128)
+p = NA._remove_pops(clean_p; r = 128)
 @test isempty(p.pop_loc) && p.s == clean_p
 x_sp = copy(clean_p)
 x_sp[1500] += 300
-@test isempty(NeuroAnalyzer._remove_pops(x_sp; r = 128).pop_loc)
+@test isempty(NA._remove_pops(x_sp; r = 128).pop_loc)
 # exponential fit
 @test all(
     isapprox.(
-        values(NeuroAnalyzer._pop_fit(50 .* exp.(-(0:99) ./ 12))),
+        values(NA._pop_fit(50 .* exp.(-(0:99) ./ 12))),
         (50, 12);
         rtol = 0.02,
     ),
@@ -1574,22 +1572,22 @@ x_sp[1500] += 300
 # a step that does not recover is not a pop: not repaired (a warning is shown)
 x_st = copy(clean_p)
 x_st[1200:end] .+= 300
-p = NeuroAnalyzer._remove_pops(x_st; r = 128)
+p = NA._remove_pops(x_st; r = 128)
 @test isempty(p.pop_loc) && p.s == x_st
 # acceptance: a small pop (relative to the signal SD) or a shape that does not follow the model is rejected
-@test isempty(NeuroAnalyzer._remove_pops(x; r = 128, a_min = 100).pop_loc)
+@test isempty(NA._remove_pops(x; r = 128, a_min = 100).pop_loc)
 x_bl = copy(clean_p)
 x_bl[1200:1327] .+= 300 .* sin.(π .* (0:127) ./ 127) .^ 8   # a fast bump that returns (not a step with exponential recovery)
-@test isempty(NeuroAnalyzer._remove_pops(x_bl; r = 128).pop_loc)
+@test isempty(NA._remove_pops(x_bl; r = 128).pop_loc)
 # a pop at the very beginning of the signal (e.g. a filter transient) is not analyzed
 x_b = copy(clean_p)
 x_b[2:end] .+= 300 .* exp.(-(0:(n_p - 2)) ./ 40)
-@test isempty(NeuroAnalyzer._remove_pops(x_b; r = 128).pop_loc)
-@test_throws ArgumentError NeuroAnalyzer._remove_pops(x; r = 128, a_min = -1)
-@test_throws ArgumentError NeuroAnalyzer._remove_pops(x; r = 128, r2_min = 2)
-@test_throws ArgumentError NeuroAnalyzer._remove_pops(x; r = 4)
-@test_throws ArgumentError NeuroAnalyzer._remove_pops(x; r = 128, z = 0)
-@test_throws ArgumentError NeuroAnalyzer._remove_pops(x[1:100]; r = 128)
+@test isempty(NA._remove_pops(x_b; r = 128).pop_loc)
+@test_throws ArgumentError NA._remove_pops(x; r = 128, a_min = -1)
+@test_throws ArgumentError NA._remove_pops(x; r = 128, r2_min = 2)
+@test_throws ArgumentError NA._remove_pops(x; r = 4)
+@test_throws ArgumentError NA._remove_pops(x; r = 128, z = 0)
+@test_throws ArgumentError NA._remove_pops(x[1:100]; r = 128)
 # NEURO object: channel 1 with the pops, channel 2 clean
 o_p = create_object(; data_type = "eeg")
 o_p.header.recording[:sampling_rate] = fs_p
@@ -1650,7 +1648,7 @@ let ec = epoch(e10_c; ep_len = 2)
 end
 
 @info "Test: plinterpolate_channel(): weights of the channels"
-let o = keep_epoch(epoch(e10_c; ep_len = 1); ep = 1:2), N = NeuroAnalyzer
+let o = keep_epoch(epoch(e10_c; ep_len = 1); ep = 1:2), N = NA
     ref = setdiff(get_channel(o; ch = "eeg"), get_channel(o; ch = "Cz"))
     l = lowercase.(labels(o))
     locs = N._locs_unit(o.locs)

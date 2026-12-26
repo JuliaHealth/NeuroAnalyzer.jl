@@ -34,11 +34,11 @@ The volume is shown in the closest RAS orientation (voxel axes permuted and flip
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_volume(
-    mri::NeuroAnalyzer.MRI;
+    mri::NA.MRI;
     mode::Symbol = :slices,
     volume::Int64 = 1,
     pos::AbstractVector{<:Real} = [0, 0, 0],
-    mask::Union{Nothing, NeuroAnalyzer.MRI, AbstractArray{Bool, 3}} = nothing,
+    mask::Union{Nothing, NA.MRI, AbstractArray{Bool, 3}} = nothing,
     labels::Bool = false,
     lut::Union{Nothing, AbstractDict} = nothing,
     select::Union{Nothing, AbstractVector{<:Integer}} = nothing,
@@ -68,7 +68,7 @@ function plot_volume(
     sz3 = size(mri.data)[1:3]
     inside = if isnothing(mask)
         nothing
-    elseif mask isa NeuroAnalyzer.MRI
+    elseif mask isa NA.MRI
         size(mask.data)[1:3] == sz3 && isapprox(mask.affine, mri.affine; atol = 1e-3) ||
             throw(ArgumentError("mask must have the voxel grid (size and affine) of mri."))
         mask.data[:, :, :, 1] .> 0
@@ -81,7 +81,7 @@ function plot_volume(
 
     # reorient the volume and the mask to the closest RAS orientation
     vox = mri.data[:, :, :, volume]
-    tmp(d) = NeuroAnalyzer.MRI(
+    tmp(d) = NA.MRI(
         reshape(Float32.(d), sz3..., 1), mri.affine, mri.frame, Dict{Symbol, Any}(), String[]
     )
     v, a = _mri_ras(tmp(vox), 1)

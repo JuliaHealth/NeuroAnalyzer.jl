@@ -210,7 +210,7 @@ Named tuple:
 4. Barnett L, Barrett AB, Seth AK. Granger causality and transfer entropy are equivalent for Gaussian variables. Phys Rev Lett. 2009;103(23):238701.
 """
 function transfer_entropy(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     lag::Int64 = 1,
     dsrc::Int64 = 1,
@@ -219,8 +219,8 @@ function transfer_entropy(
     k::Int64 = 4,
     nperm::Int64 = 0,
     rng::AbstractRNG = Random.MersenneTwister(42),
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     te::Matrix{Float64},
     te_eff::Matrix{Float64},

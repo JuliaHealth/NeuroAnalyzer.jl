@@ -20,9 +20,9 @@ Markers within deleted epochs are dropped; markers after deleted epochs are shif
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function delete_epoch(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     ep = _ep(obj, ep)
     # the data are replaced, not modified: they do not have to be copied
     obj_new = _copy_shared(obj)
@@ -46,7 +46,7 @@ Delete epoch(s) in-place.
 - `Nothing`
 """
 function delete_epoch!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::Nothing
     ep = _ep(obj, ep)
@@ -92,9 +92,9 @@ Implemented by computing the complement set and delegating to `delete_epoch`.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function keep_epoch(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     ep = _ep(obj, ep)
     # the data are replaced, not modified: they do not have to be copied
     obj_new = _copy_shared(obj)
@@ -118,7 +118,7 @@ Keep only the specified epoch(s) in-place.
 - `Nothing`
 """
 function keep_epoch!(
-    obj::NeuroAnalyzer.NEURO; ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
+    obj::NA.NEURO; ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
 )::Nothing
     # validate
     nepochs(obj) > 1 || throw(ArgumentError("OBJ contains only one epoch."))

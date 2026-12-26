@@ -87,7 +87,7 @@ The signal on the scalp is modelled as a spherical spline fitted to the good EEG
 Perrin F, Pernier J, Bertrand O, Echallier JF. Spherical splines for scalp potential and current density mapping. Electroencephalography and Clinical Neurophysiology. 1989;72(2):184–187.
 """
 function sphinterpolate_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
@@ -95,7 +95,7 @@ function sphinterpolate_channel(
     n::Int64 = 50,
     lambda::Real = 1e-5,
     reset_bads::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     ep = _ep(obj, ep)
     obj_new = deepcopy(obj)
     sphinterpolate_channel!(
@@ -127,7 +127,7 @@ Interpolate EEG channel(s) using spherical splines in-place (see `sphinterpolate
 - `Nothing`
 """
 function sphinterpolate_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,

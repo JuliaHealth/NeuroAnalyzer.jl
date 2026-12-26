@@ -26,7 +26,7 @@ The sources (the source spaces stored in the file, `import_src()`) are transform
 
 - `NeuroAnalyzer.FORWARD`
 """
-function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
+function import_fwd(file_name::String)::NA.FORWARD
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     _is_fiff_name(file_name) ||
@@ -96,7 +96,7 @@ function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
         (src.frame === :tkr && frame === :head && !isnothing(mri_head)) ||
             throw(ArgumentError("$file_name: sources cannot be transformed from :$(src.frame) to :$frame."))
         R = mri_head[1:3, 1:3]
-        src = NeuroAnalyzer.SOURCESPACE(
+        src = NA.SOURCESPACE(
             _apply_transform(mri_head, src.pos),
             src.normals * permutedims(R),
             src.space,
@@ -125,7 +125,7 @@ function import_fwd(file_name::String)::NeuroAnalyzer.FORWARD
         :dev_head_t => dev_head,
         :bads => bads,
     )
-    return NeuroAnalyzer.FORWARD(gain, labels, ch_type, src, oris[1], frame, header, String[])
+    return NA.FORWARD(gain, labels, ch_type, src, oris[1], frame, header, String[])
 end
 
 # channel type of a forward solution row: "eeg", "mag", "grad" (from ch_info; by name if missing)
@@ -147,7 +147,7 @@ function _fwd_channel_unit(ch, type::String)::String
 end
 
 # factors from the units of the rows of a forward solution to the units of NeuroAnalyzer signals
-function _fwd_to_na(fwd::NeuroAnalyzer.FORWARD)::Vector{Float64}
+function _fwd_to_na(fwd::NA.FORWARD)::Vector{Float64}
     u = get(fwd.header, :units, nothing)
     (isnothing(u) || length(u) != length(fwd.labels)) && (u = [get(_FWD_UNITS, t, "") for t in fwd.channel_type])
     return [_FWD_TO_NA[x] for x in u]

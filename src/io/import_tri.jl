@@ -16,7 +16,7 @@ The file holds the number of vertices, one line per vertex (x, y, z in mm, optio
 
 - `NeuroAnalyzer.SURFACE`
 """
-function import_tri(file_name::String; frame::Symbol = :tkr)::NeuroAnalyzer.SURFACE
+function import_tri(file_name::String; frame::Symbol = :tkr)::NA.SURFACE
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
@@ -56,7 +56,7 @@ function import_tri(file_name::String; frame::Symbol = :tkr)::NeuroAnalyzer.SURF
     faces, flipped = _mesh_outward(vertices, faces)
 
     _info("Imported: $nv vertices, $nt triangles")
-    return NeuroAnalyzer.SURFACE(
+    return NA.SURFACE(
         vertices,
         faces;
         values = values,

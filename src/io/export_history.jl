@@ -26,7 +26,7 @@ Entries that cannot be repeated are written as comments, with the reason:
 The history contains the processing that changes the object; analyses and plots are not recorded. Channels are written as labels; the arguments are written as given in the call, so the script repeats the processing with the same settings (the filter design measured when the filter was applied is written as a comment).
 """
 function export_history(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     source::String = string(obj.header.recording[:file_name]),
     overwrite::Bool = false,
@@ -43,7 +43,7 @@ function export_history(
     isempty(obj.history) && _warn("The processing history is empty.")
 
     io = IOBuffer()
-    println(io, "# processing history exported by NeuroAnalyzer v$(NeuroAnalyzer._VER)")
+    println(io, "# processing history exported by NeuroAnalyzer v$(NA._VER)")
     println(io, "# $(Dates.format(Dates.now(), "yyyy-mm-dd HH:MM"))")
     println(io)
     println(io, "using NeuroAnalyzer")
@@ -81,7 +81,7 @@ function _hist_script(h::AbstractString)::Tuple{String, Bool}
     # in-place version if it exists: no copy of the object
     endswith(name, "!") && return (h, true)
     nb = Symbol(name * "!")
-    isdefined(NeuroAnalyzer, nb) && return (name * "!" * h[(length(name) + 1):end], true)
+    isdefined(NA, nb) && return (name * "!" * h[(length(name) + 1):end], true)
     return ("obj = " * h, true)
 end
 
@@ -89,7 +89,7 @@ end
 function _hist_call(ex)::Union{Nothing, String}
     ex isa Expr && ex.head === :call || return nothing
     f = ex.args[1]
-    f isa Symbol && isdefined(NeuroAnalyzer, f) || return nothing
+    f isa Symbol && isdefined(NA, f) || return nothing
     pos = [a for a in ex.args[2:end] if !(a isa Expr && a.head in (:parameters, :kw))]
     !isempty(pos) && pos[1] === :obj || return nothing
     return string(f)

@@ -380,7 +380,7 @@ Print the summary of an imported recording: data type, channels × samples × ep
 
 - `Nothing`
 """
-function _imported(obj::NeuroAnalyzer.NEURO; source::String = "")::Nothing
+function _imported(obj::NA.NEURO; source::String = "")::Nothing
     _info(
         "Imported: " *
         uppercase(obj.header.recording[:data_type]) *
@@ -395,11 +395,11 @@ end
 
 Copy of an object that shares the signal data (`data`) with `obj`, for functions that replace the data with a new array: the data are not copied only to be discarded. The caller must not modify `data` in place, and must return the object through `_own_data!()` if the data may not have been replaced.
 """
-_copy_shared(obj::NeuroAnalyzer.NEURO)::NeuroAnalyzer.NEURO =
+_copy_shared(obj::NA.NEURO)::NA.NEURO =
     Base.deepcopy_internal(obj, IdDict{Any, Any}(obj.data => obj.data))
 
 # copy the data of `obj_new` if they are still shared with `obj`
-function _own_data!(obj_new::NeuroAnalyzer.NEURO, obj::NeuroAnalyzer.NEURO)::NeuroAnalyzer.NEURO
+function _own_data!(obj_new::NA.NEURO, obj::NA.NEURO)::NA.NEURO
     obj_new.data === obj.data && (obj_new.data = copy(obj.data))
     return obj_new
 end

@@ -101,7 +101,7 @@ Add a FreeSurfer annotation (atlas labels, `import_annot()`) to a cortical surfa
 
 - `Nothing`
 """
-function surface_annot!(srf::NeuroAnalyzer.SURFACE, file_name::String; name::Symbol = :aparc)::Nothing
+function surface_annot!(srf::NA.SURFACE, file_name::String; name::Symbol = :aparc)::Nothing
     a = import_annot(file_name)
     length(a.labels) == size(srf.vertices, 1) || throw(
         ArgumentError(

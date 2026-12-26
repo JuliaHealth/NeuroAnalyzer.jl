@@ -119,13 +119,13 @@ Named tuple:
 2. Costa M, Goldberger AL, Peng CK. Multiscale entropy analysis of biological signals. Phys Rev E Stat Nonlin Soft Matter Phys. 2005;71(2):021906.
 """
 function multiscale_entropy(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     m::Int64 = 2,
     r::Real = 0.2,
     scales::AbstractVector{Int64} = 1:20,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     mse::Array{Float64, 3},
     scales::Vector{Int64},

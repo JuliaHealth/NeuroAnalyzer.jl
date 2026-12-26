@@ -29,11 +29,11 @@ e = equalize_epochs(e; method = :mintime)
 ```
 """
 function equalize_epochs(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     condition::Union{Nothing, Vector{String}} = nothing,
     method::Symbol = :random,
     rng::AbstractRNG = Random.default_rng(),
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     equalize_epochs!(obj_new; condition = condition, method = method, rng = rng)
 
@@ -59,7 +59,7 @@ Equalize the number of epochs across conditions in-place (see `equalize_epochs()
 - `Nothing`
 """
 function equalize_epochs!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     condition::Union{Nothing, Vector{String}} = nothing,
     method::Symbol = :random,
     rng::AbstractRNG = Random.default_rng(),

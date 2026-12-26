@@ -14,7 +14,7 @@ Calculate non-phase-locked signal.
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function npl(obj::NeuroAnalyzer.NEURO)::NeuroAnalyzer.NEURO
+function npl(obj::NA.NEURO)::NA.NEURO
     obj_new = deepcopy(obj)
     npl!(obj_new)
 
@@ -34,7 +34,7 @@ Calculate non-phase-locked signal.
 
 - `Nothing`
 """
-function npl!(obj::NeuroAnalyzer.NEURO)::Nothing
+function npl!(obj::NA.NEURO)::Nothing
     # validate
     datatype(obj) in ["erp", "erf"] || throw(ArgumentError("OBJ must be ERP/ERF."))
 

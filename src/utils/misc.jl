@@ -197,7 +197,7 @@ The formula is `nt = floor(df × T) - 1`, where `T = epoch_len / fs` is the epoc
 - `Int64`: recommended number of Slepian tapers (≥ 1)
 """
 function ntapers(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     df::Real,
 )::Int64
     # validate that df lies within (0, Nyquist)
@@ -227,7 +227,7 @@ Return a single channel's signal in trials × time format.
 - `Matrix{Float64}`: matrix of shape `(n_epochs, epoch_len)`
 """
 function trtm(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
 )::Matrix{Float64}

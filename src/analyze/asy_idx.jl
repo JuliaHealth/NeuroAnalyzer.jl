@@ -39,7 +39,7 @@ Named tuple:
 - `nasi::Float64`: normalized band asymmetry
 """
 function asy_idx(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     flim::Tuple{Real, Real},
@@ -51,8 +51,8 @@ function asy_idx(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     asi::Float64,
     nasi::Float64,

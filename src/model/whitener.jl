@@ -32,7 +32,7 @@ Named tuple:
 - `labels::Vector{String}`: channels (columns of `W`)
 """
 function whitener(
-    nc::NeuroAnalyzer.NOISECOV;
+    nc::NA.NOISECOV;
     ch::Vector{String} = nc.labels,
     proj::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     avg_ref::Bool = false,

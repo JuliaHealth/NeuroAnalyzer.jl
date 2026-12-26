@@ -19,7 +19,7 @@ All data, time, and header fields are initialized to empty/zero values. Use `cre
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function create_object(; data_type::String)::NeuroAnalyzer.NEURO
+function create_object(; data_type::String)::NA.NEURO
     # validate
     _check_var(data_type, _DATA_TYPES, "data_type")
 
@@ -119,7 +119,7 @@ function create_object(; data_type::String)::NeuroAnalyzer.NEURO
     hdr = _create_header(; subject = s, recording = r)
     locs = _initialize_locs()
 
-    return NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, ep_time, data)
+    return NA.NEURO(hdr, String[], markers, locs, time_pts, ep_time, data)
 end
 
 """
@@ -138,7 +138,7 @@ Return a copy of `obj` with time vectors built from a specified sampling rate.
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function create_time(obj::NeuroAnalyzer.NEURO; fs::Int64)::NeuroAnalyzer.NEURO
+function create_time(obj::NA.NEURO; fs::Int64)::NA.NEURO
     obj_new = deepcopy(obj)
     create_time!(obj_new; fs = fs)
 
@@ -159,7 +159,7 @@ Build time vectors from a specified sampling rate in-place.
 
 - `Nothing`
 """
-function create_time!(obj::NeuroAnalyzer.NEURO; fs::Int64)::Nothing
+function create_time!(obj::NA.NEURO; fs::Int64)::Nothing
     # validate
     length(obj.data) > 0 || throw(ArgumentError("OBJ does not contain data."))
     fs > 0 || throw(ArgumentError("fs must be > 0."))
@@ -192,11 +192,11 @@ Auto-generates channel labels of the form `"ch-1"`, `"ch-2"`, … and sets chann
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function create_data(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     data::Array{Float64, 3},
     fs::Int64,
     type::String,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     create_data!(obj_new; data = data, fs = fs, type = type)
 
@@ -220,7 +220,7 @@ Populate `obj` with data, channel metadata and time vectors in-place.
 - `Nothing`
 """
 function create_data!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     data::Array{Float64, 3},
     fs::Int64,
     type::String,

@@ -32,7 +32,7 @@ function _phs(
     fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
     length(s) >= 2 || throw(ArgumentError("s must contain at least 2 samples."))
 
-    ph = NeuroAnalyzer.ftransform(s).ph
+    ph = NA.ftransform(s).ph
     f = _freqs(s, fs)[1]
 
     return (; ph, f)
@@ -143,9 +143,9 @@ Named tuple:
 - `f::Vector{Float64}`: frequencies
 """
 function phs(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     ph::Array{Float64, 3},
     f::Vector{Float64},

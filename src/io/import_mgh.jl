@@ -33,7 +33,7 @@ Both are kept in the header (`:vox2ras`, `:vox2ras_tkr`). Files without valid or
 
 - `NeuroAnalyzer.MRI`
 """
-function import_mgh(file_name::String; tkr::Bool = false)::NeuroAnalyzer.MRI
+function import_mgh(file_name::String; tkr::Bool = false)::NA.MRI
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     fl = lowercase(file_name)
@@ -129,5 +129,5 @@ function import_mgh(file_name::String; tkr::Bool = false)::NeuroAnalyzer.MRI
         :ti => ti,
         :fov => fov,
     )
-    return NeuroAnalyzer.MRI(data, tkr ? vox2ras_tkr : vox2ras, frame, header, String[])
+    return NA.MRI(data, tkr ? vox2ras_tkr : vox2ras, frame, header, String[])
 end

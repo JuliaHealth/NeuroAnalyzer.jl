@@ -7,7 +7,7 @@ export erp_auc
 
 # error if epoch 1 of `obj` is not an average: ERP, ERF and MEP objects, NIRS objects
 # averaged by average_epochs() or imported as averages (onset of the epoch: NaN)
-function _check_averaged(obj::NeuroAnalyzer.NEURO)::Nothing
+function _check_averaged(obj::NA.NEURO)::Nothing
     _check_datatype(obj, ["erp", "erf", "mep", "nirs"])
     datatype(obj) == "nirs" &&
         !isnan(_epochs_table(obj).onset[1]) &&
@@ -19,7 +19,7 @@ end
 
 # `f` (e.g. mean) of the samples of each channel and epoch in the time segment `t` (epoch
 # time, for continuous objects the time of the recording), shape (channels, epochs)
-function _amp_seg(f::Function, obj::NeuroAnalyzer.NEURO, t::Tuple{Real, Real})::Matrix{Float64}
+function _amp_seg(f::Function, obj::NA.NEURO, t::Tuple{Real, Real})::Matrix{Float64}
     # validate
     _check_tuple(t, (obj.epoch_time[1], obj.epoch_time[end]), "t")
 
@@ -55,7 +55,7 @@ Detect the positive and negative peak of each channel's ERP/ERF/MEP or averaged 
 
 - `Matrix{Int64}`: shape `(channels, 2)` - column 1 is the positive peak sample index, column 2 is the negative peak sample index
 """
-function erp_peaks(obj::NeuroAnalyzer.NEURO)::Matrix{Int64}
+function erp_peaks(obj::NA.NEURO)::Matrix{Int64}
     # validate
     _check_averaged(obj)
 
@@ -90,7 +90,7 @@ Calculate amplitude at a given time point.
 
 - `Matrix{Float64}`: amplitude for each channel per epoch, shape (channels, epochs) or `(channels, 1)` for continuous objects
 """
-function amp_at(obj::NeuroAnalyzer.NEURO; t::Real)::Matrix{Float64}
+function amp_at(obj::NA.NEURO; t::Real)::Matrix{Float64}
     # validate
     t >= obj.epoch_time[1] || throw(ArgumentError("t must be ≥ $(obj.epoch_time[1])."))
     t <= obj.epoch_time[end] || throw(ArgumentError("t must be ≤ $(obj.epoch_time[end])."))
@@ -112,7 +112,7 @@ Calculate mean amplitude over a time segment.
 
 - `Matrix{Float64}`: mean amplitude for each channel per epoch, shape (channels, epochs) or `(channels, 1)` for continuous objects
 """
-function avgamp_at(obj::NeuroAnalyzer.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
+function avgamp_at(obj::NA.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
     return _amp_seg(mean, obj, t)
 end
 
@@ -130,7 +130,7 @@ Calculate maximum amplitude over a time segment.
 
 - `Matrix{Float64}`: maximum amplitude for each channel per epoch, shape (channels, epochs) or `(channels, 1)` for continuous objects
 """
-function maxamp_at(obj::NeuroAnalyzer.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
+function maxamp_at(obj::NA.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
     return _amp_seg(maximum, obj, t)
 end
 
@@ -148,7 +148,7 @@ Calculate minimum amplitude over a time segment.
 
 - `Matrix{Float64}`: minimum amplitude for each channel per epoch, shape (channels, epochs) or `(channels, 1)` for continuous objects
 """
-function minamp_at(obj::NeuroAnalyzer.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
+function minamp_at(obj::NA.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
     return _amp_seg(minimum, obj, t)
 end
 
@@ -173,11 +173,11 @@ Compute area under curve of an ERP/ERF/MEP or an averaged NIRS response (epoch 1
 - `Vector{Float64}`: area under the curve for each channel (`:neg`: negative area)
 """
 function erp_auc(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     seg::Tuple{Real, Real} = (obj.epoch_time[1], obj.epoch_time[end]),
     type::Symbol = :all,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Vector{Float64}
     # validate
     _check_averaged(obj)

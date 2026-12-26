@@ -30,7 +30,7 @@ function import_artemis123(
     file_name::String;
     clean_labels::Bool = true,
     line_frequency::Real = 60,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))

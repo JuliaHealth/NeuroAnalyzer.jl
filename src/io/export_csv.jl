@@ -32,7 +32,7 @@ The primary signal data is always written to `file_name` (time × channels; the 
 - `Nothing`
 """
 function export_csv(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     names::Bool = true,
     header::Bool = false,

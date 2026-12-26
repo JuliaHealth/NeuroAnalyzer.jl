@@ -29,7 +29,7 @@ Parallel processing (`ntasks > 1`) is faster if `f` has steps that use one threa
 The cached measures (`study.measures`) of the previous files are kept, but they are out of date: `study_measure!()` recomputes them.
 """
 function study_apply!(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     f::Function;
     out_dir::String,
     overwrite::Bool = false,
@@ -46,7 +46,7 @@ function study_apply!(
 end
 
 # rows of the design to process (included recordings, or all)
-function _study_rows(study::NeuroAnalyzer.STUDY, all::Bool)::Vector{Int64}
+function _study_rows(study::NA.STUDY, all::Bool)::Vector{Int64}
     rows = all ? collect(1:DataFrames.nrow(study.design)) : findall(study.design.include)
     isempty(rows) && throw(ArgumentError("No recordings to process."))
     return rows
@@ -55,7 +55,7 @@ end
 # output files of the recordings `rows`: the same relative path in the output folder, with
 # the suffix `suffix` (e.g. "-ica") and the extension `.hdf`
 function _study_out_paths(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     rows::Vector{Int64},
     out_dir::String;
     suffix::String = "",
@@ -91,7 +91,7 @@ end
 # or returns a new one, which is saved to `out_dir`; the design then points to the new files;
 # with ntasks > 1, `f` is called from several threads
 function _study_apply!(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     f::Function;
     out_dir::String,
     overwrite::Bool,
@@ -110,7 +110,7 @@ function _study_apply!(
         try
             obj = _silent(() -> load_neuro(src[k]))
             r = f(obj, rows[k])
-            r isa NeuroAnalyzer.NEURO && (obj = r)
+            r isa NA.NEURO && (obj = r)
             mkpath(dirname(dst[k]))
             _silent(() -> save_neuro(obj; file_name = dst[k], overwrite = true))
             ok[k] = true
@@ -130,10 +130,10 @@ function _study_apply!(
     else
         # messages and progress bars of several recordings would be mixed up; the settings are
         # changed here once, not by the tasks
-        pb = NeuroAnalyzer.progress_bar
+        pb = NA.progress_bar
         sem = Base.Semaphore(ntasks)
         try
-            NeuroAnalyzer.progress_bar = false
+            NA.progress_bar = false
             _silent() do
                 @sync for k in eachindex(rows)
                     Threads.@spawn Base.acquire(sem) do
@@ -143,7 +143,7 @@ function _study_apply!(
                 end
             end
         finally
-            NeuroAnalyzer.progress_bar = pb
+            NA.progress_bar = pb
         end
     end
     finish!(p)

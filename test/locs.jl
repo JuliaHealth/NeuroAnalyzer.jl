@@ -1,5 +1,3 @@
-using NeuroAnalyzer
-using Test
 using DataFrames
 
 # location values are stored exactly (no rounding); reference values have 2 decimals
@@ -215,7 +213,7 @@ locs2 = locs_rotz(locs; a = 20)
 locs_tmp = locs_generate(locs_tmp)
 eeg_tmp = locs_generate(eeg_tmp)
 @test locs_tmp isa DataFrame
-@test eeg_tmp isa NeuroAnalyzer.NEURO
+@test eeg_tmp isa NA.NEURO
 
 @info "Test: locs_origin()"
 @test locs_origin(locs, y = 0.2) isa DataFrame
@@ -402,7 +400,7 @@ eeg_tmp = edit_locs(eeg; ch = "Fp1", theta = 100.0, name = "Fp1x", type = "eog")
 
 @info "Test: edit_locs() interactive editor"
 # the editor is built without displaying it; widgets are driven programmatically
-ed = NeuroAnalyzer._edit_locs_build(eeg)
+ed = NA._edit_locs_build(eeg)
 c = ed.ctl
 @test ed.cur[] == 1
 c[:next].clicks[] += 1
@@ -413,7 +411,7 @@ c[:prev].clicks[] += 1
 ed.cur[] = 1
 r1 = findfirst(==("Fp1"), ed.obj.locs[!, :label])
 x0 = ed.obj.locs[r1, :loc_x]
-NeuroAnalyzer.GLMakie.Makie.set!(c[:coord][:loc_x], "0.5")
+NA.GLMakie.Makie.set!(c[:coord][:loc_x], "0.5")
 @test ed.obj.locs[r1, :loc_x] == 0.5
 # a typed coordinate is committed when the box loses focus
 c[:coord][:loc_y].focused[] = true
@@ -421,7 +419,7 @@ c[:coord][:loc_y].displayed_string[] = "0.25"
 c[:coord][:loc_y].focused[] = false
 @test ed.obj.locs[r1, :loc_y] == 0.25
 c[:undo].clicks[] += 1
-@test NeuroAnalyzer._el_numchar('5') && !NeuroAnalyzer._el_numchar('a')
+@test NA._el_numchar('5') && !NA._el_numchar('a')
 c[:undo].clicks[] += 1
 @test ed.obj.locs[r1, :loc_x] == x0
 c[:flip].clicks[] += 1
@@ -443,7 +441,7 @@ c[:norm].clicks[] += 1
 @test maximum(
     sqrt.(ed.obj.locs.loc_x .^ 2 .+ ed.obj.locs.loc_y .^ 2 .+ ed.obj.locs.loc_z .^ 2),
 ) ≈ 1
-NeuroAnalyzer.GLMakie.Makie.set!(c[:label], "Fp1x")
+NA.GLMakie.Makie.set!(c[:label], "Fp1x")
 @test labels(ed.obj)[1] == "Fp1x"
 @test "Fp1x" in ed.obj.locs[!, :label]
 # deleting needs a confirming second click
@@ -478,21 +476,21 @@ end
 # unit guessed from the head size (median distance from the origin)
 l1 = DataFrame(:label => ["a", "b", "c"], :loc_x => [0.08, 0.0, -0.08],
     :loc_y => [0.0, 0.09, 0.0], :loc_z => [0.0, 0.0, 0.085])
-@test NeuroAnalyzer._locs_guess_unit(l1) == "m"
+@test NA._locs_guess_unit(l1) == "m"
 l1.loc_x .*= 100;
 l1.loc_y .*= 100;
 l1.loc_z .*= 100
-@test NeuroAnalyzer._locs_guess_unit(l1) == "cm"
+@test NA._locs_guess_unit(l1) == "cm"
 l1.loc_x .*= 10;
 l1.loc_y .*= 10;
 l1.loc_z .*= 10
-@test NeuroAnalyzer._locs_guess_unit(l1) == "mm"
+@test NA._locs_guess_unit(l1) == "mm"
 l1.loc_x ./= 85;
 l1.loc_y ./= 85;
 l1.loc_z ./= 85
-@test NeuroAnalyzer._locs_guess_unit(l1) == ""
-@test NeuroAnalyzer._locs_unit_name("millimeter") == "mm" &&
-      NeuroAnalyzer._locs_unit_name("n/a") == ""
+@test NA._locs_guess_unit(l1) == ""
+@test NA._locs_unit_name("millimeter") == "mm" &&
+      NA._locs_unit_name("n/a") == ""
 # no stored values: guessed (the .ced locations are on the unit sphere)
 e2 = deepcopy(eeg)
 c = locs_coord(e2)
@@ -523,7 +521,7 @@ set_locs_coord!(e3; system = "CapTrak", unit = "")
 @test locs_coord(e3).system == "CapTrak" && locs_coord(e3).guessed
 @test_throws ArgumentError set_locs_coord!(e3; unit = "inch")
 e5 = deepcopy(eeg)
-e5.locs = NeuroAnalyzer._initialize_locs()
+e5.locs = NA._initialize_locs()
 @test_throws ArgumentError set_locs_coord!(e5)
 # ELC files: UnitPosition
 e6 = deepcopy(eeg)

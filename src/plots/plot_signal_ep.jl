@@ -34,7 +34,7 @@ Plot epoched signal with interactive editing.
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_ep(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
     ep::Int64 = 1,
     xlabel::String = "default",
@@ -52,7 +52,7 @@ function plot_ep(
     ep_labels::Bool = true,
     res::Int64 = 1,
     gui::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Union{Nothing, GLMakie.Figure}
     # validate
     res >= 1 || throw(ArgumentError("res must be ≥ 1."))
@@ -266,7 +266,7 @@ function plot_ep(
         if ci95
             for idx in eachindex(ctypes_uni)
                 msci95_data =
-                    @lift(NeuroAnalyzer._msci95($s[_avg_rows(idx), :]))
+                    @lift(NA._msci95($s[_avg_rows(idx), :]))
                 GLMakie.band!(
                     ax1,
                     @lift(_pts(idx .+ $gain .* $msci95_data.ul)),

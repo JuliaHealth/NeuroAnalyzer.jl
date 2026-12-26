@@ -22,7 +22,7 @@ Named tuple:
 - `r_idx::Vector{Int64}`: sample indices of detected R-peaks
 """
 function hrv_detect(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
 )::@NamedTuple{
     nn_seg::Vector{Float64},
     r_idx::Vector{Int64},

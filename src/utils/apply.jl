@@ -21,10 +21,10 @@ The result may be a vector (e.g. `"cumsum(obj)"`, `"obj .^ 2"`) or a single numb
 - `Array{Float64, 3}`: result array, shape (channels, length of the result of `f`, epochs)
 """
 function apply(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     f::String,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Array{Float64, 3}
     # resolve channel names to integer indices
     ch = _get_ch(obj, ch, exclude_bad_channels)

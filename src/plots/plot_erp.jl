@@ -186,7 +186,7 @@ function plot_erp(
         leg = false
 
         # calculate mean and 95% CI
-        msci95_data = NeuroAnalyzer._msci95(s_avg)
+        msci95_data = NA._msci95(s_avg)
         s_m = msci95_data.sm
         s_u = msci95_data.ul
         s_l = msci95_data.ll
@@ -557,7 +557,7 @@ Plot Event-Related Potential/Field (ERP/ERF) from a NEURO object.
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_erp(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     tm::Union{Nothing, Int64, Vector{Int64}} = nothing,
     tm_topo::Bool = false,
@@ -583,7 +583,7 @@ function plot_erp(
     ch_locs::Bool = false,
     ch_locs_pos::Symbol = :outside,
     gui::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Union{Nothing, GLMakie.Figure}
     _check_var(ch_locs_pos, [:outside, :rt, :lt, :rb, :lb], "ch_locs_pos")
 
@@ -950,7 +950,7 @@ end
 # channels: all channels of the type of the plotted channels `ch` that have locations
 function _erp_topo_row!(
     fig::GLMakie.Figure,
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::AbstractVector{<:Integer},
     t::AbstractVector,
     tm::Vector{Int64};

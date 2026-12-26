@@ -103,7 +103,7 @@ Perform continuous wavelet decomposition on selected channels of a NEURO object.
 - `Array{Float64, 4}` or `Array{ComplexF64, 4}`: CWT coefficients of shape `(channels, n_scales, samples, epochs)`
 """
 function cwd(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     wt::T = wavelet(Morlet(2π); β = 2),
     complex::Bool = false,

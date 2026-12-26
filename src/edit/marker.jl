@@ -82,7 +82,7 @@ Print a formatted table of all markers (extra columns as `name=value`).
 
 - `Nothing`
 """
-function view_marker(obj::NeuroAnalyzer.NEURO)::Nothing
+function view_marker(obj::NA.NEURO)::Nothing
     _has_markers(obj) || throw(ArgumentError("OBJ has no markers."))
 
     println(
@@ -133,11 +133,11 @@ Delete markers: by number (`n`) or by value and/or type.
 `n` cannot be combined with `value` or `type`; markers matching both `value` and `type` are deleted if both are given. At least one of `n`, `value` and `type` must be given.
 """
 function delete_marker(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     n::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}} = nothing,
     value::Union{Nothing, String, Vector{String}, Regex} = nothing,
     type::Union{Nothing, String, Vector{String}, Regex} = nothing,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     delete_marker!(obj_new; n = n, value = value, type = type)
 
@@ -165,7 +165,7 @@ Delete markers in-place: by number (`n`) or by value and/or type.
 `n` cannot be combined with `value` or `type`; markers matching both `value` and `type` are deleted if both are given. At least one of `n`, `value` and `type` must be given.
 """
 function delete_marker!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     n::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}} = nothing,
     value::Union{Nothing, String, Vector{String}, Regex} = nothing,
     type::Union{Nothing, String, Vector{String}, Regex} = nothing,
@@ -204,13 +204,13 @@ Append a new marker.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function add_marker(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     type::String = "stim",
     start::Real,
     len::Real = 0.0,
     value::String,
     ch::Union{String, Vector{String}} = "",
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     add_marker!(obj_new; type = type, start = start, len = len, value = value, ch = ch)
 
@@ -236,7 +236,7 @@ Add a marker in-place.
 - `Nothing`
 """
 function add_marker!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     type::String = "stim",
     start::Real,
     len::Real = 0.0,
@@ -310,7 +310,7 @@ edit_marker(obj; shift = Dict("vis" => 0.023, "aud" => 0.008))  # latency per va
 ```
 """
 function edit_marker(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     n::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}} = nothing,
     value::Union{Nothing, String, Vector{String}, Regex} = nothing,
     type::Union{Nothing, String, Vector{String}, Regex} = nothing,
@@ -320,7 +320,7 @@ function edit_marker(
     len::Union{Nothing, Real} = nothing,
     ch::Union{Nothing, String, Vector{String}} = nothing,
     shift::Union{Nothing, Real, AbstractDict} = nothing,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     edit_marker!(
         obj_new;
@@ -377,7 +377,7 @@ edit_marker(obj; shift = Dict("vis" => 0.023, "aud" => 0.008))  # latency per va
 ```
 """
 function edit_marker!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     n::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}} = nothing,
     value::Union{Nothing, String, Vector{String}, Regex} = nothing,
     type::Union{Nothing, String, Vector{String}, Regex} = nothing,
@@ -502,12 +502,12 @@ Return a copy of `obj` with events detected in an event channel added as markers
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function channel2marker(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     v::Real = 1.0,
     type::String = "stim",
     value::String = "",
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     channel2marker!(obj_new; ch = ch, v = v, type = type, value = value)
 
@@ -532,7 +532,7 @@ Convert an event channel to markers in-place.
 - `Nothing`
 """
 function channel2marker!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     v::Real = 1.0,
     type::String = "stim",
@@ -621,7 +621,7 @@ The provided DataFrame must start with the columns `type`, `start`, `length`, `v
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function add_markers(obj::NeuroAnalyzer.NEURO; markers::DataFrame)::NeuroAnalyzer.NEURO
+function add_markers(obj::NA.NEURO; markers::DataFrame)::NA.NEURO
     # validate
     _check_marker_cols(markers)
 
@@ -650,7 +650,7 @@ The provided DataFrame must start with the columns `type`, `start`, `length`, `v
 
 - `Nothing`
 """
-function add_markers!(obj::NeuroAnalyzer.NEURO; markers::DataFrame)::Nothing
+function add_markers!(obj::NA.NEURO; markers::DataFrame)::Nothing
     _check_marker_cols(markers)
     obj.markers = _marker_channels(markers, labels(obj))
     _history!(obj, "add_markers", (; markers))

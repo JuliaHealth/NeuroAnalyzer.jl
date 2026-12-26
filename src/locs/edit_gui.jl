@@ -40,7 +40,7 @@ Named tuple:
 - `ctl::Dict{Symbol, Any}`: widgets (used by the tests)
 - `cur::Observable{Int64}`: current channel number
 """
-function _edit_locs_build(obj::NeuroAnalyzer.NEURO)
+function _edit_locs_build(obj::NA.NEURO)
     _check_chtype(obj, ["eeg", "meg"])
     nchannels(obj) > 0 || throw(ArgumentError("OBJ must contain ≥ 1 channel."))
 
@@ -575,7 +575,7 @@ Open the interactive location editor and wait until its window is closed.
 - `Union{Nothing, NeuroAnalyzer.NEURO}`: edited copy of `obj` if the changes were applied,
   `nothing` if cancelled
 """
-function _edit_locs_gui(obj::NeuroAnalyzer.NEURO)::Union{Nothing, NeuroAnalyzer.NEURO}
+function _edit_locs_gui(obj::NA.NEURO)::Union{Nothing, NA.NEURO}
     ed = _edit_locs_build(obj)
     screen = GLMakie.Screen(; title = "NeuroAnalyzer: edit_locs()")
     on(_ -> close(screen), ed.ctl[:apply].clicks)

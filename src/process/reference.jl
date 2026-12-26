@@ -20,14 +20,14 @@ export reference_rest!
 # ------------------------------------------------------------------------------
 
 # indices (into obj.data) of EEG channels, in data order
-function _eeg_ch_idx(obj::NeuroAnalyzer.NEURO)::Vector{Int64}
+function _eeg_ch_idx(obj::NA.NEURO)::Vector{Int64}
     ch = get_channel(obj; ch = get_channel(obj; type = "eeg"))
     isempty(ch) && throw(ArgumentError("OBJ does not contain EEG channels."))
     return ch
 end
 
 # channel locations for channels `ch`, row i corresponding to ch[i]
-function _locs_ch_order(obj::NeuroAnalyzer.NEURO, ch::Vector{Int64})::DataFrame
+function _locs_ch_order(obj::NA.NEURO, ch::Vector{Int64})::DataFrame
     _has_locs(obj)
     _check_ch_locs(ch, labels(obj), obj.locs[!, :label])
     rows = _find_bylabel(obj.locs, labels(obj)[ch])
@@ -78,8 +78,8 @@ end
 
 # append suffix (one String for all, or one per channel) to labels in header and locs
 function _append_label_suffix!(
-    obj_tmp::NeuroAnalyzer.NEURO,
-    obj::NeuroAnalyzer.NEURO,
+    obj_tmp::NA.NEURO,
+    obj::NA.NEURO,
     ch::Vector{Int64},
     suffix::Union{String, Vector{String}},
 )::Nothing
@@ -148,7 +148,7 @@ function _wmedian!(v::AbstractVector{Float64}, w::AbstractVector{Float64})::Floa
     return NaN
 end
 
-function _copy_into!(obj::NeuroAnalyzer.NEURO, obj_tmp::NeuroAnalyzer.NEURO)::Nothing
+function _copy_into!(obj::NA.NEURO, obj_tmp::NA.NEURO)::Nothing
     obj.data = obj_tmp.data
     obj.header = obj_tmp.header
     obj.history = obj_tmp.history
@@ -176,10 +176,10 @@ Re-reference EEG channels to a common electrode or the average of multiple elect
 - Reference channels that are EEG channels are re-referenced too; with a single reference electrode that channel becomes flat (zero).
 """
 function reference_ce(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     med::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     reference_ce!(obj_new; ch = ch, med = med)
 
@@ -206,7 +206,7 @@ Re-reference EEG channels to a common electrode in-place. Only EEG-type channels
 - Reference channels that are EEG channels are re-referenced too; with a single reference electrode that channel becomes flat (zero).
 """
 function reference_ce!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     med::Bool = false,
 )::Nothing
@@ -282,14 +282,14 @@ Re-reference EEG channels to the common average reference (CAR). Only EEG-type c
 - A bad channel affects the reference of all channels: interpolate the bad channels before, or use `exclude_bad_channels = true`.
 """
 function reference_avg(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     exclude_fpo::Bool = false,
     exclude_current::Bool = false,
     average::Bool = true,
     med::Bool = false,
     weighted::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-)::NeuroAnalyzer.NEURO
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+)::NA.NEURO
     obj_new = deepcopy(obj)
     reference_avg!(
         obj_new;
@@ -330,13 +330,13 @@ Re-reference EEG channels to the common average reference in-place. Only EEG-typ
 - A bad channel affects the reference of all channels: interpolate the bad channels before, or use `exclude_bad_channels = true`.
 """
 function reference_avg!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     exclude_fpo::Bool = false,
     exclude_current::Bool = false,
     average::Bool = true,
     med::Bool = false,
     weighted::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Nothing
     # validate
     _check_chtype(obj, "eeg")
@@ -435,7 +435,7 @@ end
 # internal helper: auricular/mastoid reference, shared by reference_a and reference_m
 # ------------------------------------------------------------------------------
 function _reference_paired!(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     r1::String,
     r2::String,
     type::Symbol,
@@ -500,12 +500,12 @@ end
 
 # out-of-place version of _reference_paired!()
 function _reference_paired(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     r1::String,
     r2::String,
     type::Symbol,
     name::String,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     _reference_paired!(obj_new, r1, r2, type, name)
 
@@ -535,10 +535,10 @@ Re-reference EEG channels to auricular electrodes (A1, A2). Only EEG-type channe
 - For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
 """
 function reference_a(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     type::Symbol = :l,
     med::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     reference_a!(obj_new; type = type, med = med)
 
@@ -568,7 +568,7 @@ Re-reference EEG channels to auricular electrodes in-place. Only EEG-type channe
 - For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
 """
 function reference_a!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     type::Symbol = :l,
     med::Bool = false,
 )::Nothing
@@ -601,10 +601,10 @@ Re-reference EEG channels to mastoid electrodes (M1, M2). Only EEG-type channels
 - For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
 """
 function reference_m(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     type::Symbol = :l,
     med::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     reference_m!(obj_new; type = type, med = med)
 
@@ -634,7 +634,7 @@ Re-reference EEG channels to mastoid electrodes in-place. Only EEG-type channels
 - For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
 """
 function reference_m!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     type::Symbol = :l,
     med::Bool = false,
 )::Nothing
@@ -728,7 +728,7 @@ end
 # used by both reference_plap and reference_slap
 # ------------------------------------------------------------------------------
 function _laplacian_reference(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     nn::Int64,
     weighted::Bool,
     med::Bool,
@@ -803,12 +803,12 @@ Re-reference EEG channels using the planar Laplacian. Neighbours and distances a
 - `NeuroAnalyzer.NEURO`: new re-referenced object
 """
 function reference_plap(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     nn::Int64 = 4,
     large::Bool = false,
     weighted::Bool = false,
     med::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     reference_plap!(obj_new; nn = nn, large = large, weighted = weighted, med = med)
 
@@ -833,7 +833,7 @@ Re-reference EEG channels using the planar Laplacian in-place. Only EEG-type cha
 - `Nothing`
 """
 function reference_plap!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     nn::Int64 = 4,
     large::Bool = false,
     weighted::Bool = false,
@@ -875,12 +875,12 @@ Re-reference EEG channels using the spherical Laplacian. Neighbours and distance
 - `NeuroAnalyzer.NEURO`: new re-referenced object
 """
 function reference_slap(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     nn::Int64 = 4,
     large::Bool = false,
     weighted::Bool = false,
     med::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     reference_slap!(obj_new; nn = nn, large = large, weighted = weighted, med = med)
 
@@ -905,7 +905,7 @@ Re-reference EEG channels using the spherical Laplacian in-place. Only EEG-type 
 - `Nothing`
 """
 function reference_slap!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     nn::Int64 = 4,
     large::Bool = false,
     weighted::Bool = false,
@@ -1001,11 +1001,11 @@ Re-reference EEG channels using the reference electrode standardization techniqu
 2. Yao D, Qin Y, Hu S, Dong L, Bringas Vega ML, Valdés Sosa PA. Which reference should we use for EEG and ERP practice? Brain Topography. 2019;32(4):530–549.
 """
 function reference_rest(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ndip::Int64 = 3000,
     rdip::Real = 0.85,
     model::Symbol = :shell3,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     reference_rest!(obj_new; ndip = ndip, rdip = rdip, model = model)
 
@@ -1031,7 +1031,7 @@ Re-reference EEG channels using the reference electrode standardization techniqu
 - `Nothing`
 """
 function reference_rest!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ndip::Int64 = 3000,
     rdip::Real = 0.85,
     model::Symbol = :shell3,
@@ -1176,11 +1176,11 @@ Examples of montages:
 - bipolar longitudinal: ["FPz-Fz", "Fz-Cz", "Cz-Pz", "Pz-Oz", "Fp1-F7", "Fp1-F3", "F7-T7", "F7-T3", "T7-P7", "T7-T5", "T3-P7", "T3-T5", "P7-O1", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "F8-T8", "F8-T4", "T8-P8", "T8-T6", "T4-P8", "T4-T6", "T6-O2", "P8-O2", "Fp2-F4", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
 """
 function reference_custom(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ref_list::Vector{String} = _BIP_LONGITUDINAL,
     ref_name::String = "longitudinal-BIP",
     loc::Symbol = :mid,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     reference_custom!(obj_new; ref_list = ref_list, ref_name = ref_name, loc = loc)
 
@@ -1222,7 +1222,7 @@ Examples of montages:
 - bipolar longitudinal: ["FPz-Fz", "Fz-Cz", "Cz-Pz", "Pz-Oz", "Fp1-F7", "Fp1-F3", "F7-T7", "F7-T3", "T7-P7", "T7-T5", "T3-P7", "T3-T5", "P7-O1", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "F8-T8", "F8-T4", "T8-P8", "T8-T6", "T4-P8", "T4-T6", "T6-O2", "P8-O2", "Fp2-F4", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
 """
 function reference_custom!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ref_list::Vector{String} = _BIP_LONGITUDINAL,
     ref_name::String = "longitudinal-BIP",
     loc::Symbol = :mid,

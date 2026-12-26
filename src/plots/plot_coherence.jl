@@ -175,7 +175,7 @@ function plot_coherence(
     if ci95
 
         # calculate mean and 95% CI
-        msci95_data = NeuroAnalyzer._msci95(coh)
+        msci95_data = NA._msci95(coh)
         coh_m = msci95_data.sm
         coh_u = msci95_data.ul
         coh_l = msci95_data.ll
@@ -253,7 +253,7 @@ Calculate (`coherence()`) and plot the coherence spectra of pairs of channels of
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_coherence(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     type::Symbol = :msc,
@@ -266,7 +266,7 @@ function plot_coherence(
     ci95::Bool = false,
     leg::Bool = true,
     mono::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
     kwargs...,
 )::GLMakie.Figure
     _check_var(type, [:msc, :coh, :imcoh], "type")

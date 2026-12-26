@@ -259,7 +259,7 @@ Generate spherical coordinates according to the 10/10 system for all channels in
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function locs_generate(obj::NeuroAnalyzer.NEURO)::NeuroAnalyzer.NEURO
+function locs_generate(obj::NA.NEURO)::NA.NEURO
     obj_new = deepcopy(obj)
     locs_generate!(obj_new)
 
@@ -279,7 +279,7 @@ Generate spherical coordinates according to the 10/10 system, modifying `locs` i
 
 - `Nothing`
 """
-function locs_generate!(obj::NeuroAnalyzer.NEURO)::Nothing
+function locs_generate!(obj::NA.NEURO)::Nothing
     obj.locs = locs_generate(obj.locs)
     _history!(obj, "locs_generate", NamedTuple())
 

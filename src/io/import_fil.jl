@@ -31,7 +31,7 @@ function import_fil(
     file_name::String;
     precision::DataType = Float32,
     clean_labels::Bool = true,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     precision in (Float32, Float64) || throw(ArgumentError("precision must be Float32 or Float64."))

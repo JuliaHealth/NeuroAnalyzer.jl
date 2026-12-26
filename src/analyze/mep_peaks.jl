@@ -13,7 +13,7 @@ Detect a pair of positive and negative peaks of MEP.
 
 - `Matrix{Int64}`: peak positions (samples), shape (channels, 2): positive peak, negative peak (searched from 20 samples after the stimulation sample)
 """
-function mep_peaks(obj::NeuroAnalyzer.NEURO)::Matrix{Int64}
+function mep_peaks(obj::NA.NEURO)::Matrix{Int64}
     # validate
     _check_datatype(obj, "mep")
 

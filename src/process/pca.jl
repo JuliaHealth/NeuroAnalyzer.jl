@@ -86,10 +86,10 @@ Named tuple:
 - `pc_model::MultivariateStats.PCA{Float64}`: PC model
 """
 function pca_decompose(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     n::Int64,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     pc::Array{Float64, 3},
     pcv::Matrix{Float64},
@@ -158,12 +158,12 @@ Reconstruct signal using PCA components (`pc` and `pca`).
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function pca_reconstruct(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pc::Array{Float64, 3},
     pc_model::MultivariateStats.PCA{Float64},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-)::NeuroAnalyzer.NEURO
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+)::NA.NEURO
     obj_new = deepcopy(obj)
     pca_reconstruct!(
         obj_new;
@@ -194,11 +194,11 @@ Reconstruct signals using PCA components (`pc` and `pc_model`).
 - `Nothing`
 """
 function pca_reconstruct!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pc::Array{Float64, 3},
     pc_model::MultivariateStats.PCA{Float64},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Nothing
     # resolve channel names to integer indices
     ch = _get_ch(obj, ch, exclude_bad_channels)

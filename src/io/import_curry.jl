@@ -45,7 +45,7 @@ function import_curry(
     detect_type::Bool = true,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
@@ -168,7 +168,7 @@ function import_curry(
     pos = [_curry_ras(c.pos) for c in ch]
     isnothing(T) || (pos[is_meg] = [T[1:3, 1:3] * x .+ T[1:3, 4] for x in pos[is_meg]])
     locs = _mff_locs_table(clabels, Tuple.(pos))
-    obj = NeuroAnalyzer.NEURO(
+    obj = NA.NEURO(
         _create_header(; subject = s, recording = r, notes = notes),
         String[],
         sort(markers, :start),

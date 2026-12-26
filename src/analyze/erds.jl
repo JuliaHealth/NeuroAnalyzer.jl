@@ -8,7 +8,7 @@ export erds_tf
 # positive values: ERS (power increase)
 
 # epochs of the trials: of ERP/ERF objects the epochs after the average (epoch 1)
-function _erds_epochs(obj::NeuroAnalyzer.NEURO)::Vector{Int64}
+function _erds_epochs(obj::NA.NEURO)::Vector{Int64}
     ep = datatype(obj) in ("erp", "erf") ? collect(2:nepochs(obj)) : collect(1:nepochs(obj))
     length(ep) >= 2 || throw(ArgumentError("ERD/ERS requires ≥ 2 epochs (trials)."))
     return ep
@@ -195,7 +195,7 @@ The band-pass filter is applied to each epoch, mirrored at both ends (the filter
 4. Graimann B, Huggins JE, Levine SP, Pfurtscheller G. Visualization of significant ERD/ERS patterns in multichannel EEG and ECoG data. Clin Neurophysiol. 2002;113(1):43–47.
 """
 function erds(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     flim::Tuple{Real, Real},
     bl::Tuple{Real, Real},
@@ -208,7 +208,7 @@ function erds(
     alpha::Real = 0.05,
     correction::Symbol = :fdr,
     rng::AbstractRNG = Random.default_rng(),
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     erds::Matrix{Float64},
     p::Matrix{Float64},
@@ -356,7 +356,7 @@ The time resolution of the map depends on the method: the wavelets of low freque
 2. Graimann B, Huggins JE, Levine SP, Pfurtscheller G. Visualization of significant ERD/ERS patterns in multichannel EEG and ECoG data. Clin Neurophysiol. 2002;113(1):43–47.
 """
 function erds_tf(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     bl::Tuple{Real, Real},
     flim::Union{Nothing, Tuple{Real, Real}} = nothing,
@@ -368,7 +368,7 @@ function erds_tf(
     alpha::Real = 0.05,
     correction::Symbol = :fdr,
     rng::AbstractRNG = Random.default_rng(),
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
     kwargs...,
 )::@NamedTuple{
     erds::Array{Float64, 3},
@@ -394,7 +394,7 @@ function erds_tf(
     o = length(ep) == nepochs(o) ? o : _silent(() -> keep_epoch(o; ep = ep))
     itv && (o.data .-= mean(o.data; dims = 3))
     sp = _silent(
-        () -> NeuroAnalyzer.spectrogram(
+        () -> NA.spectrogram(
             o;
             ch = labels(o),
             db = false,

@@ -6,6 +6,9 @@ https://neuroanalyzer.org
 
 module NeuroAnalyzer
 
+# short name of the module, used in its code and tests (not exported)
+const NA = NeuroAnalyzer
+
 VERSION >= v"1.11.0" ||
     throw(ArgumentError("NeuroAnalyzer requires Julia 1.11.0 or above."))
 
@@ -266,6 +269,7 @@ include("internal/ml.jl")
 include("internal/tpt.jl")
 include("internal/plots.jl")
 include("internal/recorder.jl")
+include("internal/recorder_serial.jl")
 include("internal/reflect_chop.jl")
 include("internal/select.jl")
 include("internal/cm.jl")
@@ -298,7 +302,6 @@ include("utils/misc.jl")
 include("utils/note.jl")
 include("utils/pad.jl")
 include("utils/phase.jl")
-include("utils/play.jl")
 include("utils/time.jl")
 include("utils/to_df.jl")
 include("utils/vector.jl")
@@ -633,8 +636,8 @@ include("plots/plot_signal_cont2.jl")
 include("plots/plot_signal_ep.jl")
 
 # recorder
-include("recorder/edar.jl")
-include("recorder/rt_plotter.jl")
+include("recorder/recorder.jl")
+include("recorder/eda.jl")
 
 # tester
 include("tester/avh.jl")
@@ -674,6 +677,11 @@ include("study/measure.jl")
 include("study/average.jl")
 include("study/stats.jl")
 
+# old names of renamed functions: kept for one minor release, not loaded from the version in the name
+# of the file on ("-": including its -dev version); create_release_STABLE.sh of that version deletes
+# the file, its line below and its tests (test/deprecated_until_*.jl)
+_VER < v"0.28-" && include("deprecated/until_0.28.jl")
+
 # ------------------------------------------------------------------------------
 
 # code in __init__() runs every time the package is loaded
@@ -688,8 +696,8 @@ function __init__()
     global colors = @load_preference("colors", true)
 
     # show major parameters
-    _info("NeuroAnalyzer v$(NeuroAnalyzer._VER)")
-    _info("NeuroAnalyzer path: $(NeuroAnalyzer._PATH)")
+    _info("NeuroAnalyzer v$(NA._VER)")
+    _info("NeuroAnalyzer path: $(NA._PATH)")
     _info("Preferences")
     _info("  Progress bar: $progress_bar")
     _info("  Verbose: $verbose")

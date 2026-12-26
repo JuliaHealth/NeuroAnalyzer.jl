@@ -20,7 +20,7 @@ Interpolate channel using linear regression: the channel is modelled as a linear
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function lrinterpolate_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Int64,
     ep_ref::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = setdiff(
@@ -29,7 +29,7 @@ function lrinterpolate_channel(
     ),
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     reset_bads::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     lrinterpolate_channel!(
         obj_new; ch = ch, ep = ep, ep_ref = ep_ref, seg = seg, reset_bads = reset_bads,
@@ -57,7 +57,7 @@ Interpolate channel using linear regression.
 - `Nothing`
 """
 function lrinterpolate_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Int64,
     ep_ref::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = setdiff(

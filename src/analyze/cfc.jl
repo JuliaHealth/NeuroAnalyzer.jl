@@ -34,7 +34,7 @@ end
 Analytic signal of the band `band` of the channels `ch` and epochs `ep` (zero-phase Butterworth band-pass filter, Hilbert transform), shape (channels, samples, epochs).
 """
 function _cfc_analytic(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Vector{Int64},
     ep::Vector{Int64},
     band::Tuple{Real, Real};
@@ -160,13 +160,13 @@ The bands are filtered within each epoch: the filter edge transients affect the 
 2. Friston, K. J. (1997). Another neural code? NeuroImage, 5(3), 213-220.
 """
 function aac(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     flo::Tuple{Real, Real},
     fhi::Tuple{Real, Real},
     method::Symbol = :pearson,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Array{Float64, 3}
     _check_aac_method(method)
     _cfc_check_bands(flo, fhi, sr(obj))
@@ -218,8 +218,8 @@ Calculate amplitude-amplitude coupling (AAC) between the low-frequency band of c
 - `Matrix{Float64}`: AAC, shape `(channel pairs, epochs)`
 """
 function aac(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
@@ -228,7 +228,7 @@ function aac(
     fhi::Tuple{Real, Real},
     method::Symbol = :pearson,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Matrix{Float64}
     _check_aac_method(method)
     ch1, ch2, ep1, ep2 = _cfc_pairs(obj1, obj2, ch1, ch2, ep1, ep2, exclude_bad_channels)
@@ -284,7 +284,7 @@ Non-sinusoidal oscillations (e.g. sharp waves, sawtooth-like rhythms) have harmo
 4. Vinck, M., van Wingerden, M., Womelsdorf, T., Fries, P., & Pennartz, C. M. (2010). The pairwise phase consistency: a bias-free measure of rhythmic neuronal synchronization. NeuroImage, 51(1), 112-122.
 """
 function ppc(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     flo::Tuple{Real, Real},
     fhi::Tuple{Real, Real},
@@ -292,7 +292,7 @@ function ppc(
     across_epochs::Bool = false,
     debiased::Bool = false,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     ppcv::Array{Float64, 3},
     ppca::Array{Float64, 3},
@@ -360,8 +360,8 @@ Named tuple:
 - `nm::Tuple{Int64, Int64}`: the ratio `n:m` used
 """
 function ppc(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
@@ -372,7 +372,7 @@ function ppc(
     across_epochs::Bool = false,
     debiased::Bool = false,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     ppcv::Matrix{Float64},
     ppca::Matrix{Float64},
@@ -405,8 +405,8 @@ end
 
 # channel pairs and epochs of two objects (as aecor())
 function _cfc_pairs(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO,
+    obj1::NA.NEURO,
+    obj2::NA.NEURO,
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol},
@@ -516,14 +516,14 @@ PAC is biased upwards for short signals and depends on the amplitude distributio
 3. Aru, J., Aru, J., Priesemann, V., Wibral, M., Lana, L., Pipa, G., ... & Vicente, R. (2015). Untangling cross-frequency coupling in neuroscience. Current Opinion in Neurobiology, 31, 51-61.
 """
 function pac(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     flo::Tuple{Real, Real},
     fhi::Tuple{Real, Real},
     method::Symbol = :mi,
     nbins::Int64 = 18,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     pacv::Array{Float64, 3},
     paca::Array{Float64, 3},
@@ -592,8 +592,8 @@ Named tuple:
 - `bins::Vector{Float64}`: centers of the phase bins in radians
 """
 function pac(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
@@ -603,7 +603,7 @@ function pac(
     method::Symbol = :mi,
     nbins::Int64 = 18,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     pacv::Matrix{Float64},
     paca::Matrix{Float64},

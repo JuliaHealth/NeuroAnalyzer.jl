@@ -13,7 +13,7 @@ Calculate standard deviation of a NEURO object (along epochs; for ERP/ERF object
 
 - `s::Matrix{Float64}`
 """
-function Statistics.std(obj::NeuroAnalyzer.NEURO)::Matrix{Float64}
+function Statistics.std(obj::NA.NEURO)::Matrix{Float64}
     nepochs(obj) > 1 || throw(ArgumentError("OBJ must have > 1 epoch."))
     # ERP/ERF: the first epoch is the average
     datatype(obj) in ("erp", "erf") && nepochs(obj) < 3 &&

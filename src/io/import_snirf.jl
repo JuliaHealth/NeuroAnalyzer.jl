@@ -25,7 +25,7 @@ Load Shared Near Infrared Spectroscopy Format (SNIRF) file and return `NeuroAnal
 
 1. https://github.com/fNIRS/snirf/blob/v1.1/snirf_specification.md
 """
-function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NeuroAnalyzer.NEURO
+function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NA.NEURO
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     detect_format(file_name) === :snirf ||
@@ -590,7 +590,7 @@ function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NeuroA
 
     history = String[]
 
-    obj = NeuroAnalyzer.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
     if !isempty(hrf_cond) && size(data, 3) == length(hrf_cond)
         obj.epochs[!, :condition] =
             [txt("$n_id/stim$c/name", string(c)) for c in hrf_cond]

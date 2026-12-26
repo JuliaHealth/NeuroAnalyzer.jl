@@ -38,7 +38,7 @@ Named tuple:
 - `unit::String`: `"m"`, `"cm"`, `"mm"` or `""` (unknown)
 - `guessed::Bool`: `true` if the unit was guessed (no valid stored unit, or the stored unit is unknown)
 """
-function locs_coord(obj::NeuroAnalyzer.NEURO)::NamedTuple
+function locs_coord(obj::NA.NEURO)::NamedTuple
     rec = obj.header.recording
     sys_ok, unit_ok = _locs_coord_valid(obj)
     sys = sys_ok ? string(get(rec, :coord_system, "")) : ""
@@ -64,10 +64,10 @@ Return a copy of `obj` with the coordinate system and unit of the channel locati
 - `NeuroAnalyzer.NEURO`
 """
 function set_locs_coord(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     system::Union{Nothing, String} = nothing,
     unit::Union{Nothing, String} = nothing,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     set_locs_coord!(obj_new; system = system, unit = unit)
 
@@ -90,7 +90,7 @@ Set the coordinate system and unit of the channel locations (`obj.locs`) in the 
 - `Nothing`
 """
 function set_locs_coord!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     system::Union{Nothing, String} = nothing,
     unit::Union{Nothing, String} = nothing,
 )::Nothing
@@ -107,7 +107,7 @@ end
 # store the coordinate system and unit of the current locations (with the locations they
 # describe, to detect later changes)
 function _set_locs_coord!(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     system::AbstractString,
     unit::AbstractString,
 )::Nothing
@@ -124,7 +124,7 @@ end
 # do the stored system and unit still apply to the current locations? (system, unit)
 # - unit: the scale is the same (median distance from the origin within 2×)
 # - system: at most half of the channels present in both have moved
-function _locs_coord_valid(obj::NeuroAnalyzer.NEURO)::Tuple{Bool, Bool}
+function _locs_coord_valid(obj::NA.NEURO)::Tuple{Bool, Bool}
     rec = obj.header.recording
     DataFrames.nrow(obj.locs) == 0 && return (false, false)
     ref = get(rec, :coord_ref, nothing)

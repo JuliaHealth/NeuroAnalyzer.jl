@@ -850,7 +850,7 @@ Named tuple:
 1. Barnett, L., & Seth, A. K. (2014). The MVGC multivariate Granger causality toolbox: a new approach to Granger-causal inference. Journal of Neuroscience Methods, 223, 50–68.
 """
 function granger(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     order::Union{Int, Nothing} = nothing,
     maxorder::Int = 20,
@@ -860,7 +860,7 @@ function granger(
     rng::AbstractRNG = Random.MersenneTwister(42),
     maxiter::Int = 500,
     tol::Real = 1e-10,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -916,7 +916,7 @@ Named tuple:
 - `p_perm_max` controls the family-wise error over frequencies for each channel pair (not over channel pairs); see also the notes of `granger()`.
 """
 function granger_spectral(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     order::Union{Int, Nothing} = nothing,
     maxorder::Int = 20,
@@ -926,7 +926,7 @@ function granger_spectral(
     rng::AbstractRNG = Random.MersenneTwister(42),
     maxiter::Int = 500,
     tol::Real = 1e-10,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

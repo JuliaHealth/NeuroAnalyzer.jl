@@ -1,4 +1,3 @@
-using Test
 using DataFrames
 using StatsKit # re-exports Statistics (not a dependency of NeuroAnalyzer)
 using GLMakie
@@ -26,7 +25,7 @@ end
 @info "Test: study_create()"
 st = study_create(files; group = ["p", "p", "c", "p", "c"], root = root,
     covariates = (; age = [30, 30, 40, 50, 60]), name = "test", notes = "n")
-@test st isa NeuroAnalyzer.STUDY && st.notes == "n"
+@test st isa NA.STUDY && st.notes == "n"
 @test st.design.subject == ["01", "01", "02", "03", "04"]
 @test st.design.session == ["1", "2", "1", "1", "1"]
 @test propertynames(st.design) == [:subject, :session, :group, :file, :include, :age]
@@ -54,9 +53,9 @@ s1 = study_create(["hdr1.hdf", "hdr2.hdf"]; root = root)
 s1 = study_create(["hdr1.hdf", "hdr2.hdf"]; root = root, group = ["a", "b"])
 @test s1.design.group == ["a", "b"] && s1.design.subject == ["S01", "S02"]
 # header fields of a file (empty: none or not readable)
-@test NeuroAnalyzer._study_file_ids(joinpath(root, "hdr1.hdf")) ==
+@test NA._study_file_ids(joinpath(root, "hdr1.hdf")) ==
       (; id = "S01", session = "1", group = "patient")
-@test NeuroAnalyzer._study_file_ids(joinpath(root, "nofile.hdf")) ==
+@test NA._study_file_ids(joinpath(root, "nofile.hdf")) ==
       (; id = "", session = "", group = "")
 @test_throws ArgumentError study_create(["nofile.hdf"]; root = root)
 @test_throws ArgumentError study_create([files[1], files[1]]; root = root)
@@ -98,7 +97,7 @@ c = study_check(study_create(["c3.hdf", "c4.hdf"]; root = root))
 @test c.ok == [true, false] && occursin("epoch()", c.issue[2])
 
 @info "Test: study_apply!()"
-hp!(obj) = NeuroAnalyzer.filter!(obj; ch = "all", fprototype = :butterworth, ftype = :hp,
+hp!(obj) = NA.filter!(obj; ch = "all", fprototype = :butterworth, ftype = :hp,
     cutoff = 1, order = 4)
 s4 = deepcopy(st)
 r = study_apply!(s4, hp!; out_dir = "derivatives")
@@ -107,7 +106,7 @@ r = study_apply!(s4, hp!; out_dir = "derivatives")
 @test all(isfile, study_files(s4))
 o = load_neuro(study_files(s4)[1])
 @test startswith(o.history[end], "filter(obj; ch=\"all\", fprototype=:butterworth")
-@test o.data ≈ NeuroAnalyzer.filter(e; ch = "all", fprototype = :butterworth,
+@test o.data ≈ NA.filter(e; ch = "all", fprototype = :butterworth,
     ftype = :hp, cutoff = 1, order = 4).data
 @test occursin("study_apply!(study, hp!", s4.history[end])
 # existing output files
@@ -128,7 +127,7 @@ r = study_apply!(s5, obj -> obj.data[1, 1, 1] == e.data[1, 1, 1] ? error("first"
 @test s5.design.file[1] == files[1] && s5.design.file[2] == joinpath("d3", files[2])
 # recordings processed in parallel: the same results, settings are restored
 par_f(obj) = (hp!(obj); obj.data[1, 1, 1] == 0 ? error("zero") : obj)
-par_set = (NeuroAnalyzer.verbose, NeuroAnalyzer.progress_bar)
+par_set = (NA.verbose, NA.progress_bar)
 par_1, par_3 = deepcopy(st), deepcopy(st)
 r1 = study_apply!(par_1, par_f; out_dir = "par1")
 r3 = study_apply!(par_3, par_f; out_dir = "par3", ntasks = 3)
@@ -138,7 +137,7 @@ r3 = study_apply!(par_3, par_f; out_dir = "par3", ntasks = 3)
     load_neuro(a).data == load_neuro(b).data for
     (a, b) in zip(study_files(par_1), study_files(par_3))
 )
-@test par_set == (NeuroAnalyzer.verbose, NeuroAnalyzer.progress_bar)
+@test par_set == (NA.verbose, NA.progress_bar)
 # at most ntasks recordings at the same time; an error in one recording
 par_n, par_max = Threads.Atomic{Int64}(0), Threads.Atomic{Int64}(0)
 r3 = study_apply!(deepcopy(st), function (obj)
@@ -162,7 +161,7 @@ r = study_apply!(s5, hp!; out_dir = "d4")
 ec = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 load_locs!(ec; file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
 ec = crop(ec; seg = (0, 30))
-NeuroAnalyzer.filter!(ec; ch = "all", fprototype = :butterworth, ftype = :hp, cutoff = 1,
+NA.filter!(ec; ch = "all", fprototype = :butterworth, ftype = :hp, cutoff = 1,
     order = 4)
 root_p = mktempdir()
 files_p = String[]
@@ -188,7 +187,7 @@ os = load_neuro.(study_files(sp))
 @test sort(labels(os[1])) == sort(labels(ec))
 @test all(o -> !any(o.header.recording[:bad_channel]), os)
 # the interpolated channels follow the true signal, the others are unchanged
-tr_cor(o, c) = NeuroAnalyzer.cor(o.data[get_channel(o; ch = c)[1], :, 1],
+tr_cor(o, c) = NA.cor(o.data[get_channel(o; ch = c)[1], :, 1],
     ec.data[get_channel(ec; ch = c)[1], :, 1])
 @test tr_cor(os[1], "T4") > 0.9
 @test tr_cor(os[2], "O2") > 0.9
@@ -222,7 +221,7 @@ r = study_ica!(sp; eog = "Fp1", r = 0.5)
 @test all(isfile, joinpath.(root_p, sp.design.ica_file))
 @test sp.design.ica_remove == sp.design.ica_auto
 x = study_ica(sp; subject = "02")
-@test x.obj isa NeuroAnalyzer.NEURO
+@test x.obj isa NA.NEURO
 @test size(x.ic) == (r.n[2], signal_len(ec))
 @test x.remove == x.auto
 # the stored decomposition reproduces the components of ica_decompose()
@@ -249,7 +248,7 @@ r = study_ica_remove!(deepcopy(sp); out_dir = "clean2")
 @test !r.ok[3] && occursin("changed", r.error[3])
 # another version of the same recordings (filtered): check_signal = false
 sf = deepcopy(sp)
-study_apply!(sf, obj -> NeuroAnalyzer.filter!(obj; ch = "all", fprototype = :butterworth,
+study_apply!(sf, obj -> NA.filter!(obj; ch = "all", fprototype = :butterworth,
     ftype = :lp, cutoff = 40, order = 4); out_dir = "lp")
 @test !study_ica_remove!(deepcopy(sf); out_dir = "clean3").ok[3]
 r = study_ica_remove!(sf; out_dir = "clean4", check_signal = false)
@@ -623,10 +622,10 @@ mxs_c = study_stats(mxs, :erp; factor = [:group, :session],
 @test !any(mxs_c.mask[setdiff(1:4, mxs_cz), :])
 @test cluster_summary(mxs_c).channels[1] == "Cz"
 @test mxs_c.sphericity === :none && all(mxs_c.eps .== 1)
-@test NeuroAnalyzer._study_stats_label(mxs_r) == "group × session"
-@test NeuroAnalyzer._study_stats_label(study_stats(mxs, :erp; factor = [:group, :session],
+@test NA._study_stats_label(mxs_r) == "group × session"
+@test NA._study_stats_label(study_stats(mxs, :erp; factor = [:group, :session],
     effect = :session, condition = "a", correction = :none)) == "session: 1, 2, 3"
-@test NeuroAnalyzer._study_stats_t(mxs_c) && !NeuroAnalyzer._study_stats_t(mxs_r)
+@test NA._study_stats_t(mxs_c) && !NA._study_stats_t(mxs_r)
 @test plot_study_stats(mxs_c) isa GLMakie.Figure
 @test plot_study_stats(mxs_r) isa GLMakie.Figure
 @test plot_study_clusters(mxs_c) isa GLMakie.Figure
@@ -684,8 +683,8 @@ s8 = load_study(sf)
 @test eltype.(eachcol(s8.design)) == eltype.(eachcol(st.design))
 # root layout of files saved with JLD2 by NeuroAnalyzer before v0.26.12 → clear error
 f_jld2 = joinpath(root, "legacy_jld2.hdf")
-NeuroAnalyzer.HDF5.h5open(f_jld2, "w") do h
-    NeuroAnalyzer.HDF5.create_group(h, "_types")
+NA.HDF5.h5open(f_jld2, "w") do h
+    NA.HDF5.create_group(h, "_types")
     return h["single_stored_object"] = zeros(UInt8, 1)
 end
 @test_throws "not supported" load_study(f_jld2)
@@ -702,9 +701,9 @@ s9 = load_study(sf; root = root)
 @info "Test: plot_study_erp()"
 x = st.measures[:erp].data
 m_erp = st.measures[:erp]
-d_erp, i_erp = NeuroAnalyzer._study_measure_rows(st, m_erp)
+d_erp, i_erp = NA._study_measure_rows(st, m_erp)
 # conditions (within subjects): subject 01 = mean of its 2 sessions
-lv, S, subj = NeuroAnalyzer._study_level_erps(
+lv, S, subj = NA._study_level_erps(
     m_erp, d_erp, i_erp, [1]; factor = :condition, levels = nothing,
     condition = nothing,
     group = nothing,
@@ -713,7 +712,7 @@ lv, S, subj = NeuroAnalyzer._study_level_erps(
 @test S[1][1, :] ≈ (x[1, 1, 1, :] .+ x[2, 1, 1, :]) ./ 2
 @test S[2][3, :] ≈ x[4, 2, 1, :]
 # groups (between subjects), region of interest: mean of Fp1 and Fp2; Fp2 is bad in 03
-lv, S, subj = NeuroAnalyzer._study_level_erps(
+lv, S, subj = NA._study_level_erps(
     m_erp, d_erp, i_erp, [1, 2]; factor = :group, levels = ["c", "p"], condition = "a",
     group = nothing,
 )
@@ -721,14 +720,14 @@ lv, S, subj = NeuroAnalyzer._study_level_erps(
 @test S[1][1, :] ≈ (x[3, 1, 1, :] .+ x[3, 1, 2, :]) ./ 2
 @test S[2][2, :] ≈ x[4, 1, 1, :]
 # grand average and bands
-g = NeuroAnalyzer._ga_band(S[1], :ci95)
+g = NA._ga_band(S[1], :ci95)
 @test g.m ≈ vec(mean(S[1]; dims = 1)) && g.n == 2
 @test g.ul .- g.m ≈ vec(std(S[1]; dims = 1)) ./ sqrt(2) .* 12.706204736174698 rtol = 1e-6
-g = NeuroAnalyzer._ga_band(S[1], :se)
+g = NA._ga_band(S[1], :se)
 @test g.ul .- g.m ≈ vec(std(S[1]; dims = 1)) ./ sqrt(2)
-g = NeuroAnalyzer._ga_band(S[1], :sd)
+g = NA._ga_band(S[1], :sd)
 @test g.ul .- g.m ≈ vec(std(S[1]; dims = 1))
-@test NeuroAnalyzer._true_runs([false, true, true, false, true]) == [(2, 3), (5, 5)]
+@test NA._true_runs([false, true, true, false, true]) == [(2, 3), (5, 5)]
 # plots
 @test plot_study_erp(st; ch = "Fp1") isa GLMakie.Figure
 @test plot_study_erp(st; ch = ["Fp1", "Fp2"], factor = :group, condition = "a",
@@ -749,8 +748,8 @@ r = study_stats(st, :erp; factor = :condition, correction = :none)
 
 @info "Test: plot_study_psd()"
 m_psd = st.measures[:psd]
-d_psd, i_psd = NeuroAnalyzer._study_measure_rows(st, m_psd)
-lv, S, subj = NeuroAnalyzer._study_level_erps(
+d_psd, i_psd = NA._study_measure_rows(st, m_psd)
+lv, S, subj = NA._study_level_erps(
     m_psd, d_psd, i_psd, [3]; factor = :condition, levels = ["b"], condition = nothing,
     group = nothing, db = true,
 )
@@ -839,10 +838,10 @@ rcn = study_stats(st, :erp; factor = :condition, correction = :none)
 
 @info "Test: plot_study_stats()"
 lbl = ["O1", "Fp1-avg", "Cz", "T3", "Fz", "F4", "F7", "P3", "EOG", "Pz", "F3"]
-@test lbl[NeuroAnalyzer._region_order(lbl)] ==
+@test lbl[NA._region_order(lbl)] ==
       ["Fp1-avg", "F7", "F3", "Fz", "F4", "Cz", "T3", "P3", "Pz", "O1", "EOG"]
-@test NeuroAnalyzer._channel_region("C4")[1] == "central"
-@test NeuroAnalyzer._channel_region("ECG")[1] == "other"
+@test NA._channel_region("C4")[1] == "central"
+@test NA._channel_region("ECG")[1] == "other"
 r = study_stats(st, :erp; factor = :condition, correction = :none)
 @test plot_study_stats(r) isa GLMakie.Figure
 @test plot_study_stats(r; value = :p, sig = :both, order = :none, mono = true) isa
@@ -855,7 +854,7 @@ r3 = study_stats(st, :erp; condition = "a", levels = ["p", "c"], correction = :f
 
 @info "Test: plot_study_topo()"
 # subject averages of the levels (all channels)
-lv, A, subj = NeuroAnalyzer._study_level_data(
+lv, A, subj = NA._study_level_data(
     m_erp, d_erp, i_erp; factor = :group, levels = ["c", "p"], condition = "a",
     group = nothing,
 )
@@ -1055,7 +1054,7 @@ study_measure!(sfc, :fc; ch = "all", fun = :coherence, flim = (1, 30))
 mco = sfc.measures[:coherence]
 @test size(mco.data, 3) == 6 && size(mco.data, 4) == length(mco.f) > 1 && isempty(mco.t)
 o1a = keep_epoch(o1; ep = get_epochs(o1; condition = "a"))
-co1 = NeuroAnalyzer.coherence(o1a, o1a; ch1 = "Fp1", ch2 = "Cz", flim = (1, 30))
+co1 = NA.coherence(o1a, o1a; ch1 = "Fp1", ch2 = "Cz", flim = (1, 30))
 @test mco.data[1, 1, 3, :] ≈ co1.msc[1, :] && mco.f ≈ co1.f
 @test all(isnan, mco.data[4, 1, 1, :])
 rco = study_stats(sfc, :coherence; factor = :condition, nperm = 20,

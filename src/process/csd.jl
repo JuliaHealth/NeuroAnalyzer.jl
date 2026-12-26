@@ -31,11 +31,11 @@ The algorithm (Perrin et al. 1989):
 2. Kayser J, Tenke CE. Principal components analysis of Laplacian waveforms as a generic method for identifying ERP generator patterns: I. Evaluation with auditory oddball tasks. Clinical Neurophysiology. 2006;117(2):348–368.
 """
 function csd(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     m::Int64 = 4,
     n::Int64 = 8,
     lambda::Float64 = 10^-5,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     csd!(obj_new; m = m, n = n, lambda = lambda)
 
@@ -64,7 +64,7 @@ Transform EEG data using the CSD transformation in-place.
 2. Kayser J, Tenke CE. Principal components analysis of Laplacian waveforms as a generic method for identifying ERP generator patterns: I. Evaluation with auditory oddball tasks. Clinical Neurophysiology. 2006;117(2):348–368.
 """
 function csd!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     m::Int64 = 4,
     n::Int64 = 8,
     lambda::Float64 = 10^-5,

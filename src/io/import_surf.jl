@@ -29,7 +29,7 @@ Files without volume geometry are kept in surface RAS (`frame = :tkr`). Files sa
 
 - `NeuroAnalyzer.SURFACE`
 """
-function import_surf(file_name::String; tkr::Bool = false)::NeuroAnalyzer.SURFACE
+function import_surf(file_name::String; tkr::Bool = false)::NA.SURFACE
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     bytes = read(file_name)
@@ -120,5 +120,5 @@ function import_surf(file_name::String; tkr::Bool = false)::NeuroAnalyzer.SURFAC
         :volume_dim => valid && haskey(geom, "volume") ? Int64.(_num(geom["volume"])) : nothing,
         :voxel_size => valid && haskey(geom, "voxelsize") ? _num(geom["voxelsize"]) : nothing,
     )
-    return NeuroAnalyzer.SURFACE(v, faces; frame = frame, header = header)
+    return NA.SURFACE(v, faces; frame = frame, header = header)
 end

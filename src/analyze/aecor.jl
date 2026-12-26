@@ -93,14 +93,14 @@ With `orthogonalize = true`, the analytic signal of one channel `Y` is orthogona
 2. Hipp, J. F., Hawellek, D. J., Corbetta, M., Siegel, M., & Engel, A. K. (2012). Large-scale cortical correlation structure of spontaneous oscillatory activity. Nature Neuroscience, 15(6), 884-890.
 """
 function aecor(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     orthogonalize::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Matrix{Float64}
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
@@ -162,10 +162,10 @@ Calculate Amplitude Envelope Correlation (AEC) for a NEURO object.
 See `aecor(obj1, obj2)`.
 """
 function aecor(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     orthogonalize::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -251,13 +251,13 @@ Calculate Envelope-to-Signal Correlation (ESC) for two NEURO objects.
 - `Matrix{Float64}`: ESC value, shape (channels, epochs)
 """
 function escor(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Matrix{Float64}
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
@@ -313,9 +313,9 @@ Calculate Envelope-to-Signal Correlation (ESC) for a NEURO object.
 - `Array{Float64, 3}`: ESC value, shape `(channels, channels, epochs)`; `[i, j]`: signal of channel i vs envelope of channel j (not symmetric)
 """
 function escor(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

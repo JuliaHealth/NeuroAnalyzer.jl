@@ -25,10 +25,10 @@ The source estimate contains the sources of `src` with values in the files, in t
 """
 function import_stc(
     file_name::String,
-    src::NeuroAnalyzer.SOURCESPACE;
+    src::NA.SOURCESPACE;
     measure::Symbol = :unknown,
     units::String = "",
-)::NeuroAnalyzer.SOURCEESTIMATE
+)::NA.SOURCEESTIMATE
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     stem, ext = splitext(file_name)
@@ -87,7 +87,7 @@ function import_stc(
         "Imported: $(size(data, 1)) sources ($(join(string.(src_new.spaces), ", "))), " *
         "$(length(time)) time point$(_pl(time))",
     )
-    stc = NeuroAnalyzer.SOURCEESTIMATE(data, src_new, time; measure = measure, units = units)
+    stc = NA.SOURCEESTIMATE(data, src_new, time; measure = measure, units = units)
     stc.header[:file_name] = file_name
     stc.header[:files] = first.(files)
     stc.header[:file_type] = ext == ".stc" ? "STC" : "W"

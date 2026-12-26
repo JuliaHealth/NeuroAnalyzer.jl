@@ -27,7 +27,7 @@ The volume is shown in the closest RAS orientation: the voxel axes are permuted 
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_slices(
-    mri::NeuroAnalyzer.MRI;
+    mri::NA.MRI;
     pos::Union{Nothing, AbstractVector{<:Real}} = nothing,
     volume::Int64 = 1,
     cmap::Symbol = :grays,
@@ -35,7 +35,7 @@ function plot_slices(
     crosshair::Bool = true,
     cb::Bool = false,
     title::String = "",
-    dipole::Union{Nothing, NeuroAnalyzer.DIPOLE} = nothing,
+    dipole::Union{Nothing, NA.DIPOLE} = nothing,
     t::Int64 = 1,
     trans::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     landmarks::Union{Nothing, DataFrame} = nothing,
@@ -135,7 +135,7 @@ end
 # voxel data of volume `vol` and the affine in the closest RAS orientation: voxel axes
 # permuted and flipped (no resampling) so that the diagonal of the affine is positive
 function _mri_ras(
-    mri::NeuroAnalyzer.MRI,
+    mri::NA.MRI,
     vol::Int64,
 )::Tuple{Array{Float32, 3}, Matrix{Float64}}
     r = mri.affine[1:3, 1:3]

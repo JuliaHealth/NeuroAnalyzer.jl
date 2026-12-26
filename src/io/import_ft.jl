@@ -37,7 +37,7 @@ function import_ft(
     detect_type::Bool = false,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::Union{NeuroAnalyzer.NEURO, DataFrame}
+)::Union{NA.NEURO, DataFrame}
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     _check_var(type, [:eeg, :ecog, :seeg, :ieeg, :meg, :nirs, :events], "type")
@@ -326,7 +326,7 @@ function import_ft(
             push!(coords, _ft_coord(sens["grad"]))
         else
             # bundled layout of the Vectorview / TRIUX sensors
-            locs = import_locs_csv(joinpath(NeuroAnalyzer.res_path, "meg_306flattened.csv"))
+            locs = import_locs_csv(joinpath(NA.res_path, "meg_306flattened.csv"))
             locs[!, :label] = _match_labels(locs[!, :label], clabels)
             locs = locs[in(clabels).(locs.label), :]
         end
@@ -472,7 +472,7 @@ function import_ft(
         notes = _header_notes("Averaged epochs" => nave > 0 ? nave : ""),
     )
 
-    obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
     if is_ep
         any(!isempty, cond) && (obj.epochs[!, :condition] = cond)
         if !isnothing(trialinfo)

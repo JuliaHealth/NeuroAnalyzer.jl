@@ -32,7 +32,7 @@ r = test_click(w; from = t)
 ```
 """
 function test_click(
-    w::NeuroAnalyzer.TESTWINDOW;
+    w::NA.TESTWINDOW;
     button::String = "left",
     area::Union{Nothing, NTuple{4, Real}} = nothing,
     from::Real = 0,
@@ -77,24 +77,24 @@ Create a button, hidden, to be shown with `test_controls!()`.
 """
 function test_button!(
     f::Function,
-    w::NeuroAnalyzer.TESTWINDOW,
+    w::NA.TESTWINDOW,
     label::String;
     position::NTuple{2, Real} = (0, 0),
     size::NTuple{2, Real} = (160, 40),
     font_size::Real = 20,
     font::Union{Nothing, String} = nothing,
     enabled::Bool = true,
-)::NeuroAnalyzer.TESTCONTROL
+)::NA.TESTCONTROL
     all(size .> 0) || throw(ArgumentError("size must be > 0."))
     box = GLMakie.Rect2f(position .- size ./ 2, size)
     return _test_control!(w, f, :button, label, [label], [box], 0, enabled, font_size, font)
 end
 
 test_button!(
-    w::NeuroAnalyzer.TESTWINDOW,
+    w::NA.TESTWINDOW,
     label::String;
     kwargs...,
-)::NeuroAnalyzer.TESTCONTROL = test_button!(Returns(nothing), w, label; kwargs...)
+)::NA.TESTCONTROL = test_button!(Returns(nothing), w, label; kwargs...)
 
 """
     test_choice!(w, options; <keyword arguments>)
@@ -123,7 +123,7 @@ Create a list of options, one of which is selected (e.g. a setting or a rating s
 """
 function test_choice!(
     f::Function,
-    w::NeuroAnalyzer.TESTWINDOW,
+    w::NA.TESTWINDOW,
     options::Vector{String};
     label::String = "choice",
     selected::Int64 = 1,
@@ -134,7 +134,7 @@ function test_choice!(
     font_size::Real = 20,
     font::Union{Nothing, String} = nothing,
     enabled::Bool = true,
-)::NeuroAnalyzer.TESTCONTROL
+)::NA.TESTCONTROL
     n = length(options)
     n >= 2 || throw(ArgumentError("At least 2 options are required."))
     0 <= selected <= n || throw(ArgumentError("selected must be 0 to $n."))
@@ -155,10 +155,10 @@ function test_choice!(
 end
 
 test_choice!(
-    w::NeuroAnalyzer.TESTWINDOW,
+    w::NA.TESTWINDOW,
     options::Vector{String};
     kwargs...,
-)::NeuroAnalyzer.TESTCONTROL = test_choice!(Returns(nothing), w, options; kwargs...)
+)::NA.TESTCONTROL = test_choice!(Returns(nothing), w, options; kwargs...)
 
 """
     test_scale!(w; <keyword arguments>)
@@ -199,7 +199,7 @@ pain.value
 """
 function test_scale!(
     f::Function,
-    w::NeuroAnalyzer.TESTWINDOW;
+    w::NA.TESTWINDOW;
     label::String = "scale",
     range::NTuple{2, Real} = (0, 100),
     step::Real = 0,
@@ -211,7 +211,7 @@ function test_scale!(
     font::Union{Nothing, String} = nothing,
     color::Union{String, Symbol, GLMakie.Colorant} = :white,
     enabled::Bool = true,
-)::NeuroAnalyzer.TESTCONTROL
+)::NA.TESTCONTROL
     _test_check_open(w)
     all(isfinite, range) && range[1] < range[2] ||
         throw(ArgumentError("range must be (lowest, highest)."))
@@ -267,7 +267,7 @@ function test_scale!(
     return c
 end
 
-test_scale!(w::NeuroAnalyzer.TESTWINDOW; kwargs...)::NeuroAnalyzer.TESTCONTROL =
+test_scale!(w::NA.TESTWINDOW; kwargs...)::NA.TESTCONTROL =
     test_scale!(Returns(nothing), w; kwargs...)
 
 """
@@ -307,7 +307,7 @@ recall.text
 """
 function test_input!(
     f::Function,
-    w::NeuroAnalyzer.TESTWINDOW;
+    w::NA.TESTWINDOW;
     label::String = "input",
     text::String = "",
     characters::String = "",
@@ -317,7 +317,7 @@ function test_input!(
     font_size::Real = 24,
     font::Union{Nothing, String} = nothing,
     enabled::Bool = true,
-)::NeuroAnalyzer.TESTCONTROL
+)::NA.TESTCONTROL
     _test_check_open(w)
     max_length >= 1 || throw(ArgumentError("max_length must be ≥ 1."))
     length(text) <= max_length ||
@@ -346,7 +346,7 @@ function test_input!(
     return c
 end
 
-test_input!(w::NeuroAnalyzer.TESTWINDOW; kwargs...)::NeuroAnalyzer.TESTCONTROL =
+test_input!(w::NA.TESTWINDOW; kwargs...)::NA.TESTCONTROL =
     test_input!(Returns(nothing), w; kwargs...)
 
 """
@@ -363,7 +363,7 @@ Enable or disable a control. A disabled control is grayed out and does not react
 
 - `Nothing`
 """
-function test_enable!(c::NeuroAnalyzer.TESTCONTROL, enabled::Bool)::Nothing
+function test_enable!(c::NA.TESTCONTROL, enabled::Bool)::Nothing
     c.enabled = enabled
     c.hovered = 0
     return _test_control_color!(c)
@@ -383,7 +383,7 @@ Set the value of a control: select an option of a list created with `test_choice
 
 - `Nothing`
 """
-function test_select!(c::NeuroAnalyzer.TESTCONTROL, value::Union{Real, String})::Nothing
+function test_select!(c::NA.TESTCONTROL, value::Union{Real, String})::Nothing
     c.type === :button && throw(ArgumentError("A button has no value."))
     (value isa String) == (c.type === :input) ||
         throw(ArgumentError("value must be a $(c.type === :input ? "text" : "number")."))
@@ -441,12 +441,12 @@ w.clicks
 """
 function test_controls!(
     f::Function,
-    w::NeuroAnalyzer.TESTWINDOW,
-    items::Union{NeuroAnalyzer.TESTCONTROL, GLMakie.AbstractPlot}...;
+    w::NA.TESTWINDOW,
+    items::Union{NA.TESTCONTROL, GLMakie.AbstractPlot}...;
     end_buttons::Union{TESTCONTROL, Vector{TESTCONTROL}} = TESTCONTROL[],
     duration::Real = Inf,
     label::String = "controls",
-)::Union{Nothing, NeuroAnalyzer.TESTCONTROL}
+)::Union{Nothing, NA.TESTCONTROL}
     _test_check_open(w)
     controls = TESTCONTROL[c for c in items if c isa TESTCONTROL]
     isempty(controls) && throw(ArgumentError("At least one control is required."))
@@ -479,8 +479,8 @@ function test_controls!(
 end
 
 test_controls!(
-    w::NeuroAnalyzer.TESTWINDOW,
-    items::Union{NeuroAnalyzer.TESTCONTROL, GLMakie.AbstractPlot}...;
+    w::NA.TESTWINDOW,
+    items::Union{NA.TESTCONTROL, GLMakie.AbstractPlot}...;
     kwargs...,
-)::Union{Nothing, NeuroAnalyzer.TESTCONTROL} =
+)::Union{Nothing, NA.TESTCONTROL} =
     test_controls!((x, y) -> nothing, w, items...; kwargs...)

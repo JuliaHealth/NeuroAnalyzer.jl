@@ -78,7 +78,7 @@ function _ch_units(ch_type::String)::String
 end
 
 """Get channel units from the object header."""
-_ch_units(obj::NeuroAnalyzer.NEURO, ch::String)::String =
+_ch_units(obj::NA.NEURO, ch::String)::String =
     _ch_units(obj.header.recording[:channel_type][_ch_idx(obj, ch)[1]])
 
 # ------------------------------------------------------------------------------
@@ -130,12 +130,12 @@ _ch_types_expand(type::Union{String, AbstractVector{String}})::Vector{String} =
     )
 
 # true if the object contains channels of the type(s)
-_has_chtype(obj::NeuroAnalyzer.NEURO, type::Union{String, AbstractVector{String}})::Bool =
+_has_chtype(obj::NA.NEURO, type::Union{String, AbstractVector{String}})::Bool =
     any(in(_ch_types_expand(type)), obj.header.recording[:channel_type])
 
 # error unless the object contains channels of the type(s)
 function _check_chtype(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     type::Union{String, AbstractVector{String}},
 )::Nothing
     _has_chtype(obj, type) && return nothing
@@ -227,7 +227,7 @@ end
 
 # impedances of the channels (kΩ); NaN: unknown (also if the header has no impedances, e.g.
 # objects saved by older versions)
-function _ch_impedance(obj::NeuroAnalyzer.NEURO)::Vector{Float64}
+function _ch_impedance(obj::NA.NEURO)::Vector{Float64}
     rec = obj.header.recording
     _rec_has_ch_field(rec, :impedance, nchannels(obj)) || return fill(NaN, nchannels(obj))
     return Vector{Float64}(rec[:impedance])
@@ -254,7 +254,7 @@ end
 
 # signal channels (labels) of the type of channel `ch` (e.g. the EEG channels for an EEG
 # channel of an object with EEG and NIRS channels); empty if `ch` is not a signal channel
-function _signal_channels_like(obj::NeuroAnalyzer.NEURO, ch::String)::Vector{String}
+function _signal_channels_like(obj::NA.NEURO, ch::String)::Vector{String}
     i = findfirst(==(ch), labels(obj))
     isnothing(i) && return String[]
     t = obj.header.recording[:channel_type][i]
@@ -311,7 +311,7 @@ end
 
 """Get integer indices from channel names."""
 function _ch_idx(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     l::Union{String, Vector{String}, Regex},
 )::Vector{Int64}
     cl = labels(obj)
@@ -335,7 +335,7 @@ function _ch_idx(
             for type in _CH_TYPE_GROUPS[token]
                 append!(l_tmp, get_channel(obj; type = type))
             end
-        elseif token in NeuroAnalyzer._CHANNEL_TYPES
+        elseif token in NA._CHANNEL_TYPES
             append!(l_tmp, get_channel(obj; type = token))
         else
             push!(l_tmp, token)
@@ -488,15 +488,15 @@ Unlike `get_channel()`, the order of the channels given by the user is kept and 
 - `Tuple{Vector{Int64}, Vector{Int64}}`: channel numbers in `obj1` and `obj2`
 """
 function _ch_pairs(
-    obj1::NeuroAnalyzer.NEURO,
+    obj1::NA.NEURO,
     ch1::Union{String, Vector{String}, Regex},
-    obj2::NeuroAnalyzer.NEURO,
+    obj2::NA.NEURO,
     ch2::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Tuple{Vector{Int64}, Vector{Int64}}
     # resolve each token separately: keeps the order of the tokens and repeated channels;
     # a token expanding to several channels (keyword, regex) is in the object order
-    function _resolve(obj::NeuroAnalyzer.NEURO, ch)::Vector{Int64}
+    function _resolve(obj::NA.NEURO, ch)::Vector{Int64}
         ch isa Vector{String} || return sort(_ch_idx(obj, ch))
         idx = Int64[]
         for token in ch
@@ -539,7 +539,7 @@ end
 Channel numbers of the channel name(s) `ch` (see `get_channel()`); if `exclude_bad_channels` is `true`, the channels marked as bad are not included.
 """
 _get_ch(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{String, Vector{String}, Regex},
     exclude_bad_channels::Bool,
 )::Vector{Int64} = get_channel(obj; ch = ch, exclude = exclude_bad_channels ? "bad" : "")
@@ -550,7 +550,7 @@ _get_ch(
 Channel number of the channel name `ch`, which must resolve to exactly one channel; if `exclude_bad_channels` is `true` and the channel is marked as bad, an error is thrown.
 """
 function _get_single_ch(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{String, Vector{String}, Regex},
     exclude_bad_channels::Bool,
 )::Int64

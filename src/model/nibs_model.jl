@@ -355,14 +355,14 @@ Named tuple:
 3. Heller L, van Hulsteyn DB. Brain stimulation using electromagnetic sources: theoretical aspects. Biophysical Journal. 1992;63(1):129–38.
 """
 function nibs_model(
-    m::NeuroAnalyzer.NIBSMONTAGE;
+    m::NA.NIBSMONTAGE;
     model::Symbol = :sphere,
     radii::AbstractVector{<:Real} = [80, 82, 87, 92],
     conductivity::AbstractVector{<:Real} = [0.275, 1.654, 0.01, 0.465],
     depth::Real = 0,
     nmax::Int64 = 300,
     points::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
-    coil::Union{Nothing, NeuroAnalyzer.NIBSCOIL} = nothing,
+    coil::Union{Nothing, NA.NIBSCOIL} = nothing,
     plot::Bool = false,
     quantity::Union{Nothing, Symbol} = nothing,
     cmap::Symbol = :bluesreds,

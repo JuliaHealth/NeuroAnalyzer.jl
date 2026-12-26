@@ -62,7 +62,7 @@ Named tuple:
 1. Zalesky, A., Fornito, A., & Bullmore, E. T. (2010). Network-based statistic: identifying differences in brain networks. NeuroImage, 53(4), 1197-1207.
 """
 function study_stats(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     kind::Symbol;
     factor::Union{Symbol, Vector{Symbol}} = :group,
     effect::Union{Nothing, Symbol} = nothing,

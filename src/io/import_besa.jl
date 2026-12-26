@@ -29,7 +29,7 @@ function import_besa(
     detect_type::Bool = true,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
@@ -86,7 +86,7 @@ function import_besa(
         gain = ones(ch_n),
         bad_channels = zeros(Bool, ch_n),
     )
-    obj = NeuroAnalyzer.NEURO(
+    obj = NA.NEURO(
         _create_header(; subject = s, recording = r),
         String[],
         markers,

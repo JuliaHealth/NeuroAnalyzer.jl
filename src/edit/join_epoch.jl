@@ -26,9 +26,9 @@ The header is that of `obj1`; a channel marked as bad in either object is marked
 `append_epoch()` to append the epochs of other objects as new epochs.
 """
 function join_epoch(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO,
-)::NeuroAnalyzer.NEURO
+    obj1::NA.NEURO,
+    obj2::NA.NEURO,
+)::NA.NEURO
     obj_new = deepcopy(obj1)
     join_epoch!(obj_new, obj2)
 
@@ -53,7 +53,7 @@ The header is that of `obj1`; a channel marked as bad in either object is marked
 
 - `Nothing`
 """
-function join_epoch!(obj1::NeuroAnalyzer.NEURO, obj2::NeuroAnalyzer.NEURO)::Nothing
+function join_epoch!(obj1::NA.NEURO, obj2::NA.NEURO)::Nothing
     # validate
     _check_compatible(obj1, obj2)
     nepochs(obj1) == nepochs(obj2) ||
@@ -126,9 +126,9 @@ The epochs are separate segments of the signal: filters do not run across epochs
 `join_epoch()` to join objects in time.
 """
 function append_epoch(
-    obj::NeuroAnalyzer.NEURO,
-    objs::NeuroAnalyzer.NEURO...,
-)::NeuroAnalyzer.NEURO
+    obj::NA.NEURO,
+    objs::NA.NEURO...,
+)::NA.NEURO
     obj_new = deepcopy(obj)
     append_epoch!(obj_new, objs...)
 
@@ -155,7 +155,7 @@ The epoch metadata (condition, source, rejection, onset) and the markers of all 
 
 The epochs are separate segments of the signal: filters do not run across epochs, so no boundary markers are needed. The header is that of `obj`; a channel marked as bad in any object is marked as bad, header fields missing in `obj` (and its channel locations, if it has none) are taken from the other objects, and differences (e.g. of the low-pass, high-pass or notch frequencies) are reported.
 """
-function append_epoch!(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)::Nothing
+function append_epoch!(obj::NA.NEURO, objs::NA.NEURO...)::Nothing
     # validate
     isempty(objs) && throw(ArgumentError("At least one object must be appended."))
     for o in objs
@@ -206,7 +206,7 @@ end
 # (or empty) in `obj` and channel locations (if `obj` has none) are taken from the other objects;
 # differences of the filters and other fields of the channels are reported (those of `obj` are
 # kept)
-function _merge_headers!(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)::Nothing
+function _merge_headers!(obj::NA.NEURO, objs::NA.NEURO...)::Nothing
     r = obj.header.recording
     _rec_filters!(r)
     ch_n = nchannels(obj)
@@ -255,7 +255,7 @@ function _merge_headers!(obj::NeuroAnalyzer.NEURO, objs::NeuroAnalyzer.NEURO...)
 end
 
 # data type, sampling rate, channel labels and types of two objects match
-function _check_compatible(obj1::NeuroAnalyzer.NEURO, obj2::NeuroAnalyzer.NEURO)::Nothing
+function _check_compatible(obj1::NA.NEURO, obj2::NA.NEURO)::Nothing
     datatype(obj1) == datatype(obj2) ||
         throw(ArgumentError("OBJ1 and OBJ2 must have the same data type."))
     sr(obj1) == sr(obj2) ||
@@ -274,7 +274,7 @@ function _check_compatible(obj1::NeuroAnalyzer.NEURO, obj2::NeuroAnalyzer.NEURO)
 end
 
 # epoch metadata of an object; epochs without a source get the file name of the object
-function _epochs_meta(obj::NeuroAnalyzer.NEURO)::DataFrame
+function _epochs_meta(obj::NA.NEURO)::DataFrame
     t = copy(_epochs_table(obj))
     src = _epochs_source(obj.header)
     t[!, :source] = String[isempty(s) ? src : s for s in t[!, :source]]

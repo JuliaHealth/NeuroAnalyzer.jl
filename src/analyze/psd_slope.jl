@@ -82,7 +82,7 @@ function _psd_slope(
     f = f[f1_idx:f2_idx]
     pw = pw[f1_idx:f2_idx]
 
-    lr = NeuroAnalyzer.linreg(f, pw)
+    lr = NA.linreg(f, pw)
     lf = lr.lf
     # slope (power per Hz) of the fitted line
     ls = lr.c[2]
@@ -230,7 +230,7 @@ Named tuple:
 - `f::Vector{Float64}`: range of frequencies for the linear fit
 """
 function psd_slope(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     flim::Tuple{Real, Real} = (0, sr(obj) / 2),
     db::Bool = false,
@@ -242,8 +242,8 @@ function psd_slope(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     lf::Array{Float64, 3},
     ls::Matrix{Float64},

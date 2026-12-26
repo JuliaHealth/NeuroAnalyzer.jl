@@ -27,7 +27,7 @@ The model is trained with all other signal channels as features and the target c
 - `NeuroAnalyzer.NEURO`: output NEURO object with the specified channel/epoch replaced by the model's prediction
 """
 function mlinterpolate_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Int64,
     ep_ref::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = setdiff(
@@ -38,7 +38,7 @@ function mlinterpolate_channel(
     ntrees::Int64 = 100,
     rng::AbstractRNG = Random.default_rng(),
     reset_bads::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     mlinterpolate_channel!(
         obj_new;
@@ -77,7 +77,7 @@ Interpolate a channel using a machine-learning regression model, modifying `obj`
 - `Nothing`
 """
 function mlinterpolate_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Int64,
     ep_ref::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = setdiff(

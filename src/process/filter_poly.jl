@@ -171,11 +171,11 @@ Apply a piecewise polynomial filter to selected channels of a NEURO object.
 - `NeuroAnalyzer.NEURO`: new object with filtered channels
 """
 function filter_poly(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     order::Int64 = 8,
     window::Int64 = 10,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     filter_poly!(obj_new; ch = ch, order = order, window = window)
 
@@ -199,7 +199,7 @@ Apply a piecewise polynomial filter in-place to selected channels of a NEURO obj
 - `Nothing`
 """
 function filter_poly!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     order::Int64 = 8,
     window::Int64 = 10,

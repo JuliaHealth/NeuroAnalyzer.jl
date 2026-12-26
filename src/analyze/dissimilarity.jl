@@ -17,9 +17,9 @@ Calculate the variance across channels at each time point of an ERP/ERF object (
 - `Vector{Float64}`: topographical variance
 """
 function topo_var(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Vector{Float64}
     # validate
     datatype(obj) in ["erp", "erf"] ||
@@ -113,11 +113,11 @@ Named tuple:
 - `sc::Vector{Float64}`: spatial correlation ∈ [-1, 1], one value per time point
 """
 function diss(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     gd::Vector{Float64},
     sc::Vector{Float64},

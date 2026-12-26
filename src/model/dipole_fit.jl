@@ -262,7 +262,7 @@ function dipole_fit(
     ρmax::Real = 0.95,
     n_grid::Int = 7,
     n_starts::Int = 5,
-)::NeuroAnalyzer.DIPOLE
+)::NA.DIPOLE
     _wip()
 
     # validate
@@ -307,7 +307,7 @@ function dipole_fit(
 
     if mode == :fixed
         x, Q, g = fit_window(D, Vector{Float64}[])
-        return NeuroAnalyzer.DIPOLE(reshape(x ./ loc_scale .+ c, 1, 3), Q, [g], c, R_loc)
+        return NA.DIPOLE(reshape(x ./ loc_scale .+ c, 1, 3), Q, [g], c, R_loc)
     else
         pos = zeros(nt, 3)
         Q = zeros(3, nt)
@@ -320,7 +320,7 @@ function dipole_fit(
             gof[t] = g
             prev = [x]
         end
-        return NeuroAnalyzer.DIPOLE(pos, Q, gof, c, R_loc)
+        return NA.DIPOLE(pos, Q, gof, c, R_loc)
     end
 end
 
@@ -360,17 +360,17 @@ Fit a single equivalent current dipole to MEG and/or EEG data with a boundary el
 function dipole_fit(
     s::AbstractMatrix{<:Real},
     file_name::String,
-    bem::NeuroAnalyzer.BEM,
+    bem::NA.BEM,
     head_mri::AbstractMatrix{<:Real};
     ch::Vector{String},
-    noise::Union{Nothing, NeuroAnalyzer.NOISECOV} = nothing,
+    noise::Union{Nothing, NA.NOISECOV} = nothing,
     proj::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     mode::Symbol = :fixed,
     mindist::Real = 5.0,
     grid::Real = 10.0,
     n_starts::Int64 = 5,
-    coil_def::String = joinpath(NeuroAnalyzer.res_path, "coil_def.dat"),
-)::NeuroAnalyzer.DIPOLE
+    coil_def::String = joinpath(NA.res_path, "coil_def.dat"),
+)::NA.DIPOLE
     size(s, 1) == length(ch) || throw(ArgumentError("s must have one row per channel of ch."))
     _check_transform(head_mri)
     model = _fwd_model_fiff(file_name, bem, head_mri; coil_def = coil_def, ch = ch)
@@ -410,15 +410,15 @@ Fit a single equivalent current dipole to EEG data with a 3-layer boundary eleme
 function dipole_fit(
     s::AbstractMatrix{<:Real},
     eeg::DataFrame,
-    bem::NeuroAnalyzer.BEM,
+    bem::NA.BEM,
     head_mri::AbstractMatrix{<:Real};
-    noise::Union{Nothing, NeuroAnalyzer.NOISECOV} = nothing,
+    noise::Union{Nothing, NA.NOISECOV} = nothing,
     proj::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     mode::Symbol = :fixed,
     mindist::Real = 5.0,
     grid::Real = 10.0,
     n_starts::Int64 = 5,
-)::NeuroAnalyzer.DIPOLE
+)::NA.DIPOLE
     all(c -> c in names(eeg), ("label", "x", "y", "z")) ||
         throw(ArgumentError("eeg must have the columns label, x, y, z (mm, head frame)."))
     size(s, 1) == DataFrames.nrow(eeg) || throw(ArgumentError("s must have one row per electrode of eeg."))
@@ -489,15 +489,15 @@ end
 function _dipole_fit_bem(
     D::Matrix{Float64},
     model,
-    bem::NeuroAnalyzer.BEM,
+    bem::NA.BEM,
     head_mri::AbstractMatrix{<:Real};
-    noise::Union{Nothing, NeuroAnalyzer.NOISECOV},
+    noise::Union{Nothing, NA.NOISECOV},
     mode::Symbol,
     mindist::Real,
     grid::Real,
     n_starts::Int64,
     proj::Union{Nothing, Matrix{Float64}} = nothing,
-)::NeuroAnalyzer.DIPOLE
+)::NA.DIPOLE
     _check_var(mode, [:fixed, :moving], "mode")
     mindist >= 0 || throw(ArgumentError("mindist must be ≥ 0."))
     grid > 0 || throw(ArgumentError("grid must be > 0."))
@@ -578,7 +578,7 @@ function _dipole_fit_bem(
         x, Q, gf = fit(Dw, Vector{Float64}[])
         pos = _apply_transform(mri_head, reshape(x, 1, 3))
         _info("Dipole: position $(round.(vec(pos); digits = 1)) mm (head), GOF $(round(gf; digits = 3))")
-        return NeuroAnalyzer.DIPOLE(pos, Q .* 1e9, [gf], sc, sr, :head, header)
+        return NA.DIPOLE(pos, Q .* 1e9, [gf], sc, sr, :head, header)
     else
         nt = size(D, 2)
         pos = zeros(nt, 3)
@@ -592,7 +592,7 @@ function _dipole_fit_bem(
             gof[t] = gf
             prev = [x]
         end
-        return NeuroAnalyzer.DIPOLE(pos, Q, gof, sc, sr, :head, header)
+        return NA.DIPOLE(pos, Q, gof, sc, sr, :head, header)
     end
 end
 
@@ -604,7 +604,7 @@ _show_gof(g::AbstractVector{<:Real}; mean::Bool = true)::String =
     "$(_show_r(minimum(g)))–$(_show_r(maximum(g)))" *
     (mean ? " (mean $(_show_r(sum(g) / length(g))))" : "")
 
-function Base.show(io::IO, ::MIME"text/plain", d::NeuroAnalyzer.DIPOLE)
+function Base.show(io::IO, ::MIME"text/plain", d::NA.DIPOLE)
     np = size(d.pos, 1)
     nt = size(d.q, 2)
     qn = [LinearAlgebra.norm(c) for c in eachcol(d.q)]
@@ -625,7 +625,7 @@ function Base.show(io::IO, ::MIME"text/plain", d::NeuroAnalyzer.DIPOLE)
     return nothing
 end
 
-Base.show(io::IO, d::NeuroAnalyzer.DIPOLE) = print(
+Base.show(io::IO, d::NA.DIPOLE) = print(
     io,
     "DIPOLE($(size(d.pos, 1) == 1 ? "fixed" : "moving"), $(size(d.q, 2)) time point" *
     "$(size(d.q, 2) == 1 ? "" : "s"), GOF $(_show_gof(d.gof; mean = false)))",

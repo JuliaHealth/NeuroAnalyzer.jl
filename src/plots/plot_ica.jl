@@ -4,7 +4,7 @@ export plot_ica
 # of the mixing matrix), interpolated on a grid; returns the maps (NaN outside the head),
 # grid coordinates, electrode positions and axis limits
 function _ica_maps(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     chn::Vector{Int64},
     ic_mw::Matrix{Float64},
     imethod::Symbol;
@@ -58,7 +58,7 @@ end
 
 # build the plot_ica() window (without displaying it); the widgets are returned for testing
 function _plot_ica_build(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
@@ -521,7 +521,7 @@ ica_remove!(eeg; ch = "eeg", ic = r.ic, ic_mw = r.ic_mw, ic_idx = r.ic_idx)
 - without `ic` and `ic_mw`, with `gui = true`: named tuple `(ic_idx, ic, ic_mw, ic_var)`: the marked components and the decomposition
 """
 function plot_ica(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ic::Union{Nothing, Matrix{Float64}, Array{Float64, 3}} = nothing,
     ic_mw::Union{Nothing, Matrix{Float64}} = nothing,

@@ -61,7 +61,7 @@ For `:fc` and `:cor`, the measure has also the fields `fun::Symbol`, `channels::
 ITPC is biased by the number of epochs: for random phases its expected value is about `√(π / 4N)` (N: number of epochs). If the numbers of epochs differ between recordings or conditions, compare ITPC z (`z = true`), or equalize the numbers of epochs first.
 """
 function study_measure!(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     kind::Symbol;
     ch::Union{String, Vector{String}, Regex},
     condition::Union{Nothing, String, Vector{String}} = nothing,
@@ -102,8 +102,8 @@ function study_measure!(
             ArgumentError("nperm is not used with :$kind: the subjects are tested by study_stats()."),
         )
         fc_sig =
-            fc_e.two ? (Tuple{NeuroAnalyzer.NEURO, NeuroAnalyzer.NEURO}, (:ch1, :ch2)) :
-            (Tuple{NeuroAnalyzer.NEURO}, (:ch,))
+            fc_e.two ? (Tuple{NA.NEURO, NA.NEURO}, (:ch1, :ch2)) :
+            (Tuple{NA.NEURO}, (:ch,))
         hasmethod(fc_e.f, fc_sig[1], (fc_sig[2]..., :exclude_bad_channels, keys(kwargs)...)) ||
             throw(
                 ArgumentError(
@@ -137,7 +137,7 @@ function study_measure!(
                 ),
             )
         end
-        hasmethod(erds_tf, Tuple{NeuroAnalyzer.NEURO}, (:ch, :bl, keys(kwargs)...)) ||
+        hasmethod(erds_tf, Tuple{NA.NEURO}, (:ch, :bl, keys(kwargs)...)) ||
             throw(
                 ArgumentError(
                     "Unknown arguments of erds_tf(): $(join(string.(keys(kwargs)), ", ")).",
@@ -394,7 +394,7 @@ end
 
 # measure `kind` (or name of an :fc or :cor measure) of the study; an error if not computed, a
 # warning if out of date
-function _study_measure(study::NeuroAnalyzer.STUDY, kind::Symbol)
+function _study_measure(study::NA.STUDY, kind::Symbol)
     if !haskey(study.measures, kind)
         ms = join(":" .* string.(sort(collect(keys(study.measures)))), ", ")
         throw(

@@ -20,7 +20,7 @@ _hist_ok(v)::Bool =
 
 History representation of the value `v` of argument `k`: Julia code (`repr`); channel numbers of channel arguments (`ch`, `ch1`, `ch2`, `sch`) are written as channel labels of `obj`; values that are not stored (large arrays, tables, models, objects) are written as `<not stored: T>` (not valid Julia code: `export_history()` comments such calls out).
 """
-function _hist_val(obj::NeuroAnalyzer.NEURO, k::Symbol, v)::String
+function _hist_val(obj::NA.NEURO, k::Symbol, v)::String
     if k in (:ch, :ch1, :ch2, :sch) && !(v isa Bool) &&
        (v isa Integer || v isa AbstractVector{<:Integer})
         l = labels(obj)[v]
@@ -49,7 +49,7 @@ Add the call `name(obj; kw...)` to the processing history of `obj`.
 - `Nothing`
 """
 function _history!(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     name::String,
     kw::NamedTuple = NamedTuple();
     args::Tuple = (),

@@ -36,7 +36,7 @@ Named tuple:
 The averages can be plotted with the plots of arrays, e.g. `plot_psd(f, data[1, :, :]; clabels = labels)`; for ERPs `study_erp()` returns a NEURO object for `plot_erp()` and `plot_topo()`.
 """
 function study_average(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     kind::Symbol;
     by::Union{Symbol, Vector{Symbol}} = :group,
     condition::Union{Nothing, String, Vector{String}} = nothing,
@@ -125,10 +125,10 @@ The header and channel locations are those of the first recording. Channels mark
 - `NeuroAnalyzer.NEURO`
 """
 function study_erp(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     condition::Union{Nothing, String} = nothing,
     group::Union{Nothing, String} = nothing,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     m = _study_measure(study, :erp)
     if isnothing(condition)
         length(m.conditions) == 1 || throw(
@@ -214,7 +214,7 @@ The recordings of one subject are averaged first (unless `sessions = true`), as 
     - covariates of the design table (`sessions = false`: the mean of a numeric covariate over the sessions of a subject; other covariates that differ between the sessions: `missing`)
 """
 function study_values(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     kind::Symbol;
     ch::Union{Nothing, String, Vector{String}} = nothing,
     tlim::Union{Nothing, Tuple{Real, Real}} = nothing,
@@ -242,7 +242,7 @@ end
 # subject-level values (see study_values()), the unit of the values and a description of
 # the averaged points
 function _study_values(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     kind::Symbol;
     ch::Union{Nothing, String, Vector{String}},
     tlim::Union{Nothing, Tuple{Real, Real}},
@@ -402,7 +402,7 @@ function _study_value_mask(
 end
 
 # design rows of the included recordings and their rows in the measure
-function _study_measure_rows(study::NeuroAnalyzer.STUDY, m)
+function _study_measure_rows(study::NA.STUDY, m)
     d = study.design[study.design.include, :]
     idx = indexin(d.file, m.files)
     any(isnothing, idx) && throw(

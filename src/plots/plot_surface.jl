@@ -34,7 +34,7 @@ With `gui = true` the plot is shown in an interactive window: rotate (left mouse
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_surface(
-    srf::NeuroAnalyzer.SURFACE;
+    srf::NA.SURFACE;
     values::Union{Nothing, Symbol} = nothing,
     component::Int64 = 0,
     color::Symbol = :gray,
@@ -49,7 +49,7 @@ function plot_surface(
     cam::Tuple{Real, Real} = (20, 45),
     title::String = "",
     gui::Bool = true,
-    dipole::Union{Nothing, NeuroAnalyzer.DIPOLE} = nothing,
+    dipole::Union{Nothing, NA.DIPOLE} = nothing,
     t::Int64 = 1,
     trans::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     landmarks::Union{Nothing, DataFrame} = nothing,

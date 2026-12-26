@@ -49,6 +49,7 @@ By default the window is full screen (the monitor is taken over by the window, a
 - The log is saved during the test: when `w.block` or `w.trial` changes and at least every second, the finished rows are added to the files, so that a crash of Julia or a power failure loses only the current trial (up to about 1 s of the data). The files are written in the background: the presentation does not wait for the disk. When the window is closed, they are replaced by complete ones. `interrupted = true` in `<name>_info.toml`: the program ended without closing the window; the stimulus that was on the screen and the sounds that were still played (and those after them) are then missing.
 - Anti-aliasing of the edges is off, so that images and gratings are shown without modification.
 - The power saving of the monitor (dimming, switching off) is blocked while the window is open, on Linux with KDE Plasma or GNOME; the settings of the system are not changed. If this is not possible, there is a warning in full screen (Linux with X11); on Windows and macOS turn it off before the test. A monitor that is already asleep is an error (Linux; with X11 the program `xset` is required). Turn off also the automatic lock of the screen.
+- Recordings that are running (`recorder()`) get markers at the onset of the stimuli with a label and of the sounds (type `"stim"`) and at the presses of the keys (type `"response"`).
 - Gamma correction applies to everything in the window, including the background. Photographs are already encoded for a monitor without the correction: with it they look too bright and pale.
 - The monitor receives 8 bits per channel. Without dithering, a grating with a contrast of 0.01 has only 3 levels of gray, and with gamma correction some neighboring levels become identical (for `gamma = 2.2`, 184 of the 256 levels of 8-bit colors remain different). With `dither = true` each pixel is rounded up or down at random, independently in each frame, so that its mean luminance is correct (noisy-bit method, Allard and Faubert 2008). The noise has at most 1 level and is normally invisible; levels that can be shown exactly have no noise. Use colors that are not limited to 8 bits, e.g. `RGBf(0.503, 0.503, 0.503)`.
 
@@ -87,7 +88,7 @@ function test_window(;
     sound_output_delay::Real = 0,
     sound_calibration::Union{Nothing, Tuple{Real, Real}} = nothing,
     visible::Bool = true,
-)::NeuroAnalyzer.TESTWINDOW
+)::NA.TESTWINDOW
     G = GLMakie.GLFW
 
     # validate before the window opens: a test must not fail when its log is saved
@@ -197,6 +198,7 @@ function test_window(;
         Tuple{String, Int64, Int64}[],
         nothing,
         IdDict{Any, Any}(),
+        nothing,
     )
 
     try
@@ -287,6 +289,13 @@ function test_window(;
         for _ = 1:2
             w.aborted || test_show!(w; frames = 3, end_keys = ["space"])
         end
+        # also those that add markers to a recording
+        r = _recorder(_nill; fs = 1, nch = 1)
+        _test_key!(w, "space", 0.0)
+        push!(w.sounds, ("", 0, "", 0.0, 0.0, 1.0, 1.0))
+        _test_mark!(w, _TestMarked(0, 0, 0, Int64[]), [r])
+        _test_mark!(w)
+        empty!(w.sounds)
         if file_name != "" && !w.aborted
             # also those that save the log, with a row in each table
             w.file_name = file_name
@@ -301,6 +310,7 @@ function test_window(;
         end
         _test_reset!(w)
         w.t0 = time_ns()
+        w.marked = _TestMarked(0, 0, 0, Int64[])
         header[:date] = string(Dates.now())
         w.file_name = file_name
         if file_name != ""
@@ -323,7 +333,7 @@ function test_window(;
     return w
 end
 
-function test_window(f::Function; kwargs...)::NeuroAnalyzer.TESTWINDOW
+function test_window(f::Function; kwargs...)::NA.TESTWINDOW
     w = test_window(; kwargs...)
     try
         f(w)
@@ -349,7 +359,7 @@ Close the test window and save its log (if `file_name` was given to `test_window
 
 - `Nothing`
 """
-function test_close!(w::NeuroAnalyzer.TESTWINDOW)::Nothing
+function test_close!(w::NA.TESTWINDOW)::Nothing
     isnothing(w.screen) && return nothing
     try
         # end the last stimulus
@@ -364,6 +374,7 @@ function test_close!(w::NeuroAnalyzer.TESTWINDOW)::Nothing
         _test_unblock_power!(w)
         try
             _test_sound_close!(w)
+            _test_mark!(w)
         finally
             try
                 GLMakie.destroy!(screen)
@@ -392,7 +403,7 @@ Use it to control every frame; `test_show!()` shows stimuli for a given time.
 
 - `t::Float64`: time of the flip, in seconds from the opening of the window
 """
-function test_flip!(w::NeuroAnalyzer.TESTWINDOW)::Float64
+function test_flip!(w::NA.TESTWINDOW)::Float64
     _test_check_open(w)
     return _test_flip_check!(w)
 end
@@ -432,7 +443,7 @@ end
 """
 function test_show!(
     @nospecialize(f::Function),
-    w::NeuroAnalyzer.TESTWINDOW,
+    w::NA.TESTWINDOW,
     @nospecialize(stimuli::GLMakie.AbstractPlot...);
     duration::Union{Nothing, Real} = nothing,
     frames::Union{Nothing, Int64} = nothing,
@@ -463,7 +474,7 @@ function test_show!(
 end
 
 function test_show!(
-    w::NeuroAnalyzer.TESTWINDOW,
+    w::NA.TESTWINDOW,
     @nospecialize(stimuli::GLMakie.AbstractPlot...);
     kwargs...,
 )::Float64
@@ -501,7 +512,7 @@ test_prepare!(w) do w
 end
 ```
 """
-function test_prepare!(f::Function, w::NeuroAnalyzer.TESTWINDOW)::Nothing
+function test_prepare!(f::Function, w::NA.TESTWINDOW)::Nothing
     _test_check_open(w)
     # the current state of the scene stays on the screen during the rehearsal
     is_shown = w.pending > 0
@@ -566,10 +577,11 @@ function test_prepare!(f::Function, w::NeuroAnalyzer.TESTWINDOW)::Nothing
     # taken for the response to the first stimulus
     _test_input!(w)
     forget!()
+    isnothing(w.marked) || (w.marked.keys = nrow(w.keys))
     return nothing
 end
 
-test_prepare!(w::NeuroAnalyzer.TESTWINDOW)::Nothing = test_prepare!(Returns(nothing), w)
+test_prepare!(w::NA.TESTWINDOW)::Nothing = test_prepare!(Returns(nothing), w)
 
 """
     test_response(w; <keyword arguments>)
@@ -599,7 +611,7 @@ r = test_response(w; keys = ["left", "right"], from = t)
 ```
 """
 function test_response(
-    w::NeuroAnalyzer.TESTWINDOW;
+    w::NA.TESTWINDOW;
     keys::Vector{String} = ["any"],
     from::Real = 0,
     to::Real = Inf,
@@ -634,7 +646,7 @@ taps = test_responses(w; keys = ["space"], from = t)
 ```
 """
 function test_responses(
-    w::NeuroAnalyzer.TESTWINDOW;
+    w::NA.TESTWINDOW;
     keys::Vector{String} = ["any"],
     from::Real = 0,
     to::Real = Inf,
@@ -662,7 +674,7 @@ Number of frames closest to a duration at the measured refresh rate (at least 1)
 
 - `n::Int64`
 """
-function test_frames(w::NeuroAnalyzer.TESTWINDOW, duration::Real)::Int64
+function test_frames(w::NA.TESTWINDOW, duration::Real)::Int64
     isfinite(duration) && duration > 0 || throw(ArgumentError("duration must be > 0."))
     return max(1, round(Int64, duration * w.refresh_rate))
 end
@@ -680,7 +692,7 @@ Current time on the clock of the test window, to compare with the times of flips
 
 - `t::Float64`: seconds from the opening of the window
 """
-test_time(w::NeuroAnalyzer.TESTWINDOW)::Float64 = _test_time(w)
+test_time(w::NA.TESTWINDOW)::Float64 = _test_time(w)
 
 """
     test_timing(w)
@@ -704,7 +716,7 @@ Named tuple:
 - `max::Float64`: longest interval between flips, in ms
 """
 function test_timing(
-    w::NeuroAnalyzer.TESTWINDOW,
+    w::NA.TESTWINDOW,
 )::@NamedTuple{
     refresh_rate::Float64,
     sync::Symbol,

@@ -15,7 +15,7 @@ Both file formats carry metadata (subject, recording info, stimulation parameter
 
 - `NeuroAnalyzer.NEURO`
 """
-function import_duomag(file_name::String)::NeuroAnalyzer.NEURO
+function import_duomag(file_name::String)::NA.NEURO
     # validate
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
@@ -282,7 +282,7 @@ function import_duomag(file_name::String)::NeuroAnalyzer.NEURO
     )
 
     locs = _initialize_locs()
-    obj = NeuroAnalyzer.NEURO(hdr, String[], markers_df, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, String[], markers_df, locs, time_pts, epoch_time, data)
 
     _imported(obj)
 

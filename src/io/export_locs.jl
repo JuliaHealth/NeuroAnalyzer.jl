@@ -25,7 +25,7 @@ The output format is determined automatically from `file_name`'s extension:
 - `Nothing`
 """
 function export_locs(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     overwrite::Bool = false,
 )::Nothing

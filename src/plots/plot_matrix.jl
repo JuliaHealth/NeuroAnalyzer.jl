@@ -282,7 +282,7 @@ Calculate and plot the auto-correlation or auto-covariance of a channel (`acor()
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_xac(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch1::String,
     ch2::Union{Nothing, String} = nothing,
     type::Symbol = :cor,
@@ -290,7 +290,7 @@ function plot_xac(
     xlabel::String = "Lag [s]",
     ylabel::String = "default",
     title::String = "default",
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
     kwargs...,
 )::GLMakie.Figure
     _check_var(type, [:cor, :cov], "type")

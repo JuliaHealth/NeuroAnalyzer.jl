@@ -28,7 +28,7 @@ function import_bv(
     detect_type::Bool = true,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) ||
@@ -451,7 +451,7 @@ function import_bv(
         ),
     )
 
-    obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
     if any(!isempty, ep_cond)
         obj.epochs[!, :condition] = ep_cond
         _info("Epoch conditions: $(Base.join(unique(ep_cond), ", "))")

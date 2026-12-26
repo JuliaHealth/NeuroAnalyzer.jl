@@ -9,8 +9,8 @@ export version
 
 """Helper: print NA settings"""
 function _print_settings()::Nothing
-    println("     NeuroAnalyzer: $(NeuroAnalyzer._VER)")
-    println("NeuroAnalyzer path: $(NeuroAnalyzer._PATH)")
+    println("     NeuroAnalyzer: $(NA._VER)")
+    println("NeuroAnalyzer path: $(NA._PATH)")
     println("     Julia version: $VERSION")
     println("                OS: $(_sys_os())")
     println("               CPU: $(_sys_cpu())")
@@ -18,10 +18,10 @@ function _print_settings()::Nothing
     println("      Plugins path: $plugins_path")
     println("    Resources path: $res_path")
     println(" Show progress bar: $progress_bar")
-    println("           Verbose: $(NeuroAnalyzer.verbose)")
-    println("Exclude bad channels: $(NeuroAnalyzer.exclude_bad_channels)")
-    println("Exclude bad segments: $(NeuroAnalyzer.exclude_bad_segments)")
-    println("            Colors: $(NeuroAnalyzer.colors)")
+    println("           Verbose: $(NA.verbose)")
+    println("Exclude bad channels: $(NA.exclude_bad_channels)")
+    println("Exclude bad segments: $(NA.exclude_bad_segments)")
+    println("            Colors: $(NA.colors)")
     println(
         "           Threads: $(Threads.nthreads()) [set using `JULIA_NUM_THREADS` " *
         "environment variable or Julia --threads command-line option]",
@@ -54,7 +54,7 @@ function _print_package_versions()::Nothing
     # independent of the environment NeuroAnalyzer was installed in
     println("Imported packages:")
     for pkg in _NA_REQUIRED_PACKAGES
-        m = getfield(NeuroAnalyzer, Symbol(pkg))
+        m = getfield(NA, Symbol(pkg))
         ver = something(pkgversion(m), "stdlib")
         println("$(lpad(pkg, 25)) $ver")
     end
@@ -96,7 +96,7 @@ Change `progress_bar` preference.
 - `Nothing`
 """
 function set_progress_bar(value::Bool)::Nothing
-    NeuroAnalyzer.progress_bar = value
+    NA.progress_bar = value
     @set_preferences!("progress_bar" => value)
 
     return nothing
@@ -116,7 +116,7 @@ Change `verbose` preference.
 - `Nothing`
 """
 function set_verbose(value::Bool)::Nothing
-    NeuroAnalyzer.verbose = value
+    NA.verbose = value
     @set_preferences!("verbose" => value)
 
     return nothing
@@ -136,7 +136,7 @@ Change `colors` preference.
 - `Nothing`
 """
 function set_colors(value::Bool)::Nothing
-    NeuroAnalyzer.colors = value
+    NA.colors = value
     @set_preferences!("colors" => value)
 
     return nothing
@@ -163,7 +163,7 @@ function set_prefs(;
     progress_bar::Bool,
     verbose::Bool,
     exclude_bad_channels::Bool,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
     colors::Bool,
 )::Nothing
     set_progress_bar(progress_bar)
@@ -190,11 +190,11 @@ Nothing
 """
 function version()::String
     VER =
-        string(Int(NeuroAnalyzer._VER.major)) *
+        string(Int(NA._VER.major)) *
         "." *
-        string(Int(NeuroAnalyzer._VER.minor)) *
+        string(Int(NA._VER.minor)) *
         "." *
-        string(Int(NeuroAnalyzer._VER.patch))
+        string(Int(NA._VER.patch))
 
     return VER
 end
@@ -213,7 +213,7 @@ Change the `exclude_bad_channels` preference: the default of the `exclude_bad_ch
 - `Nothing`
 """
 function set_exclude_bad_channels(value::Bool)::Nothing
-    NeuroAnalyzer.exclude_bad_channels = value
+    NA.exclude_bad_channels = value
     @set_preferences!("exclude_bad_channels" => value)
 
     return nothing
@@ -233,7 +233,7 @@ Change the `exclude_bad_segments` preference: the default of the `exclude_bad_se
 - `Nothing`
 """
 function set_exclude_bad_segments(value::Bool)::Nothing
-    NeuroAnalyzer.exclude_bad_segments = value
+    NA.exclude_bad_segments = value
     @set_preferences!("exclude_bad_segments" => value)
 
     return nothing

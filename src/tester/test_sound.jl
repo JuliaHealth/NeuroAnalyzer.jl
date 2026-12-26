@@ -57,10 +57,10 @@ w.sounds
 ```
 """
 function test_sound!(
-    w::NeuroAnalyzer.TESTWINDOW;
+    w::NA.TESTWINDOW;
     label::String = "",
     kwargs...,
-)::NeuroAnalyzer.TESTSOUND
+)::NA.TESTSOUND
     _test_check_open(w)
     d = Dict{String, Any}(
         string(k) => v isa Symbol ? string(v) : v isa Tuple ? collect(Any, v) : v for
@@ -90,8 +90,8 @@ Play a sound. The function returns immediately; several sounds can be played at 
 The onset and duration of the sound are written to `w.sounds` at the next flip after its onset and end.
 """
 function test_play!(
-    w::NeuroAnalyzer.TESTWINDOW,
-    s::NeuroAnalyzer.TESTSOUND;
+    w::NA.TESTWINDOW,
+    s::NA.TESTSOUND;
     volume::Union{Real, Tuple{Real, Real}} = 1,
     at::Union{Nothing, Real} = nothing,
 )::Nothing
@@ -117,7 +117,7 @@ Stop all sounds, with a fade out of $(round(Int64, 1000 * _TEST_SOUND_FADE)) ms.
 
 - `Nothing`
 """
-function test_stop!(w::NeuroAnalyzer.TESTWINDOW)::Nothing
+function test_stop!(w::NA.TESTWINDOW)::Nothing
     _test_check_open(w)
     isnothing(w.audio) && return nothing
     foreach(p -> (@atomic p.stop = true), (w.audio::_TestAudio).pending)

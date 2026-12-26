@@ -392,13 +392,13 @@ Named tuple:
 - `ph::Array{Float64, 3}: phases in radians
 """
 function transform(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
     h::Bool = false,
     db::Bool = false,
     nf::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     c::Array{ComplexF64, 3},
     a::Array{Float64, 3},
@@ -489,13 +489,13 @@ Calculate complex analytic signal (`s + i·H(s)`) using Hilbert transformation f
 - `Array{ComplexF64, 3}`: complex analytic signal, shape (channels, samples, epochs)
 """
 function hanalytic(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Array{ComplexF64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return NeuroAnalyzer._hanalytic(@view(obj.data[ch, :, :]))
+    return NA._hanalytic(@view(obj.data[ch, :, :]))
 end

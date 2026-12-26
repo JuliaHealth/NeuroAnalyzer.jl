@@ -50,7 +50,7 @@ _, _, _, _, df, _ = cor_test(ones(5), zeros(5))
 @test sem(1:5) ≈ 0.7071067811865476
 
 @info "Test: semd()"
-@test NeuroAnalyzer.semd(1:5) == 0.886004796826744
+@test NA.semd(1:5) == 0.886004796826744
 
 @info "Test: sem_diff()"
 @test sem_diff(1:5, 2:6) == 1.0
@@ -58,7 +58,7 @@ _, _, _, _, df, _ = cor_test(ones(5), zeros(5))
 @test sem_diff(1:5, 1:3) ≈ sqrt((4 * 2.5 + 2 * 1.0) / 6 * (1 / 5 + 1 / 3))
 
 @info "Test: linreg()"
-_, _, c, _, _, _, _ = NeuroAnalyzer.linreg(ones(100), zeros(100))
+_, _, c, _, _, _, _ = NA.linreg(ones(100), zeros(100))
 @test c[1] == 0.0
 @test isnan(c[2])
 
@@ -90,8 +90,8 @@ st = summary_stats([1, 2.5, 3, NaN, 4, missing, 5.1])
 @test p2z(0.05, twotailed = true) == 1.9599639845400576
 
 @info "Test: distance()"
-@test NeuroAnalyzer.distance((0, 0), (1, 1)) == 1.4142135623730951
-@test NeuroAnalyzer.distance((0, 0, 0), (1, 2, 2)) == 3.0
+@test NA.distance((0, 0), (1, 1)) == 1.4142135623730951
+@test NA.distance((0, 0, 0), (1, 2, 2)) == 3.0
 
 @info "Test: count_thresh()"
 m = [1 4 7; 2 5 8; 3 6 9]
@@ -133,11 +133,11 @@ s = bootstrap_stat(x; n1 = 100, f = v -> abs(maximum(v)))
 @test cl2z(0.95) == 1.9599639845400576
 
 @info "Test: permute()"
-s = NeuroAnalyzer.permute(rand(5), 10)
+s = NA.permute(rand(5), 10)
 @test size(s) == (10, 5)
-s = NeuroAnalyzer.permute(rand(4, 8), 10)
+s = NA.permute(rand(4, 8), 10)
 @test size(s) == (10, 4, 8)
-s = NeuroAnalyzer.permute(rand(2, 4, 8), 10)
+s = NA.permute(rand(2, 4, 8), 10)
 @test size(s) == (10, 2, 4, 8)
 
 @info "Test: r2f()"
@@ -171,7 +171,7 @@ s = NeuroAnalyzer.permute(rand(2, 4, 8), 10)
 @test sen_diff(10, 15) == 5
 
 @info "Test: rmna()"
-@test NeuroAnalyzer.rmna([1, NaN, 2.0, missing]) == [1.0, 2.0]
+@test NA.rmna([1, NaN, 2.0, missing]) == [1.0, 2.0]
 
 @info "Test: cim()"
 @test cim([1, 2, 3, 4], d = :t) == (0.4457397432394794, 4.554260256760521)
@@ -251,13 +251,13 @@ ct = cor_test(x, y)
 
 @info "Test: linreg() values"
 # scipy.stats.linregress
-lr = NeuroAnalyzer.linreg(x, y)
+lr = NA.linreg(x, y)
 @test lr.c ≈ [0.17857142857142883, 1.0714285714285714]
 @test lr.se ≈ [1.0920632036729039, 0.21626073957839226]
 @test lr.R2 ≈ 0.8035714285714286
 @test lr.R2adj ≈ 0.7708333333333334
 @test lr.lf ≈ lr.c[1] .+ lr.c[2] .* x
-@test_throws ArgumentError NeuroAnalyzer.linreg(x, y[1:7])
+@test_throws ArgumentError NA.linreg(x, y[1:7])
 
 @info "Test: rfz() / r1r2_zscore() values"
 @test rfz(0.5) ≈ atanh(0.5)
@@ -277,7 +277,7 @@ lr = NeuroAnalyzer.linreg(x, y)
 @test_throws ArgumentError ses(2)
 @test_throws ArgumentError sek(3)
 @test_throws ArgumentError ses([1.0, 2.0])
-@test NeuroAnalyzer.semd(x) ≈ 1.253 * std(x) / sqrt(8)
+@test NA.semd(x) ≈ 1.253 * std(x) / sqrt(8)
 @test sep(0.2, 100) ≈ 0.04
 @test sen_diff(9, 16) == 5.0
 @test_throws ArgumentError sep(1.2, 10)
@@ -338,20 +338,20 @@ df = DataFrame(m, ["a", "b", "c"])
 @test pcacomp(df, ["a", "b", "c"]).pcv ≈ pcacomp(m).pcv
 @test_throws ArgumentError pcacomp(df, ["a", "x"])
 mz = copy(m)
-NeuroAnalyzer._zstd_columns!(mz)
+NA._zstd_columns!(mz)
 @test vec(mean(mz; dims = 1)) ≈ zeros(3) atol = 1e-12
 @test vec(std(mz; dims = 1)) ≈ ones(3)
 mz = [1.0 2.0; 1.0 3.0]
-NeuroAnalyzer._zstd_columns!(mz)
+NA._zstd_columns!(mz)
 @test mz[:, 1] == [0.0, 0.0]
-@test NeuroAnalyzer._fit_pca(m, 2, false) isa NeuroAnalyzer.MultivariateStats.PCA
+@test NA._fit_pca(m, 2, false) isa NA.MultivariateStats.PCA
 
 @info "Test: bootstrap_ci() / bootstrap_stat() values"
 # the bootstrap CI of the mean of a constant signal is the constant; noise: the CI contains the mean
 s = repeat([1.0, 2.0, 3.0], 1, 50)
 gm, ll, ul = bootstrap_ci(s; n1 = 100, n2 = 20)
 @test gm ≈ [1.0, 2.0, 3.0] && ll ≈ gm && ul ≈ gm
-s = randn(NeuroAnalyzer.Random.MersenneTwister(1), 5, 200) .+ 3
+s = randn(NA.Random.MersenneTwister(1), 5, 200) .+ 3
 gm, ll, ul = bootstrap_ci(s; n1 = 500, n2 = 200)
 @test all(ll .< gm .< ul)
 @test all(abs.(gm .- 3) .< 0.3)
@@ -360,11 +360,11 @@ gm, ll, ul = bootstrap_ci(s; n1 = 500, n2 = 200)
 # default n2 = number of epochs (here 200): the same CI width
 gm, ll, ul = bootstrap_ci(s; n1 = 500)
 @test all(abs.((ul .- ll) .- 2 * 1.96 / sqrt(200)) .< 0.1)
-s_rng = randn(NeuroAnalyzer.Random.Xoshiro(5), 4, 20)
-@test bootstrap_ci(s_rng; n1 = 50, rng = NeuroAnalyzer.Random.Xoshiro(1)) == bootstrap_ci(s_rng; n1 = 50, rng = NeuroAnalyzer.Random.Xoshiro(1))
-@test bootstrap_ci(s_rng; n1 = 50, rng = NeuroAnalyzer.Random.Xoshiro(1)) != bootstrap_ci(s_rng; n1 = 50, rng = NeuroAnalyzer.Random.Xoshiro(2))
-@test bootstrap_stat(s_rng; n1 = 50, f = maximum, rng = NeuroAnalyzer.Random.Xoshiro(1)) ==
-      bootstrap_stat(s_rng; n1 = 50, f = maximum, rng = NeuroAnalyzer.Random.Xoshiro(1))
+s_rng = randn(NA.Random.Xoshiro(5), 4, 20)
+@test bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1)) == bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1))
+@test bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1)) != bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(2))
+@test bootstrap_stat(s_rng; n1 = 50, f = maximum, rng = NA.Random.Xoshiro(1)) ==
+      bootstrap_stat(s_rng; n1 = 50, f = maximum, rng = NA.Random.Xoshiro(1))
 @test_throws ArgumentError bootstrap_ci(s; cl = 1.5)
 @test_throws ArgumentError bootstrap_ci(s; n1 = 0)
 @test all(
@@ -372,45 +372,45 @@ s_rng = randn(NeuroAnalyzer.Random.Xoshiro(5), 4, 20)
     4.0,
 )
 @test_throws ArgumentError bootstrap_stat(s; f = "undefined_fn(obj)")
-bm = NeuroAnalyzer._bootstrap_means(repeat([1.0, 2.0], 1, 4), 5, 3)
+bm = NA._bootstrap_means(repeat([1.0, 2.0], 1, 4), 5, 3)
 @test bm ≈ repeat([1.0 2.0], 5)
 
 @info "Test: permute() values"
 # cyclic shifts: every row is a rotation of the input
 s = collect(1.0:5.0)
-pm = NeuroAnalyzer.permute(s, 20)
+pm = NA.permute(s, 20)
 @test all(any(circshift(s, k) == pm[i, :] for k = 1:4) for i = 1:20)
-pm = NeuroAnalyzer.permute([1.0 2 3; 4 5 6], 5)
+pm = NA.permute([1.0 2 3; 4 5 6], 5)
 @test all(sort(pm[i, 2, :]) == [4.0, 5, 6] for i = 1:5)
 for dims_rng in ((20,), (3, 20), (3, 20, 4))
     local x_rng = reshape(collect(1.0:prod(dims_rng)), dims_rng)
-    @test NeuroAnalyzer.permute(x_rng, 10; rng = NeuroAnalyzer.Random.Xoshiro(1)) ==
-          NeuroAnalyzer.permute(x_rng, 10; rng = NeuroAnalyzer.Random.Xoshiro(1))
-    @test NeuroAnalyzer.permute(x_rng, 10; rng = NeuroAnalyzer.Random.Xoshiro(1)) !=
-          NeuroAnalyzer.permute(x_rng, 10; rng = NeuroAnalyzer.Random.Xoshiro(2))
+    @test NA.permute(x_rng, 10; rng = NA.Random.Xoshiro(1)) ==
+          NA.permute(x_rng, 10; rng = NA.Random.Xoshiro(1))
+    @test NA.permute(x_rng, 10; rng = NA.Random.Xoshiro(1)) !=
+          NA.permute(x_rng, 10; rng = NA.Random.Xoshiro(2))
 end
-@test_throws ArgumentError NeuroAnalyzer.permute([1.0], 5)
-@test_throws ArgumentError NeuroAnalyzer.permute(s, 0)
+@test_throws ArgumentError NA.permute([1.0], 5)
+@test_throws ArgumentError NA.permute(s, 0)
 
 @info "Test: cimd() values"
 # order statistics: ranks n/2 ∓ 1.96 √n / 2 (n = 100 → 40, 61)
 x = collect(1.0:100.0)
-@test NeuroAnalyzer._cimd_sorted(x, 0.95) == (40.0, 61.0)
-@test NeuroAnalyzer._cimd_sorted(x, 0.99) == (37.0, 64.0)
+@test NA._cimd_sorted(x, 0.95) == (40.0, 61.0)
+@test NA._cimd_sorted(x, 0.99) == (37.0, 64.0)
 
 @info "Test: summary_stats() helpers"
-st = NeuroAnalyzer._summary_stats([1.0, 2.0, 3.0], 4)
+st = NA._summary_stats([1.0, 2.0, 3.0], 4)
 @test st.ms == 1 && st.m == 2.0 && st.v == 1.0 && st.me == 2.0
-@test isnan(NeuroAnalyzer._summary_stats([5.0], 1).v)
+@test isnan(NA._summary_stats([5.0], 1).v)
 gd = [[1.0, 2.0, 3.0], [4.0, 6.0]]
-df = NeuroAnalyzer._build_summary_df(idx -> (gd[idx], length(gd[idx])), ["a", "b"])
+df = NA._build_summary_df(idx -> (gd[idx], length(gd[idx])), ["a", "b"])
 @test df[!, :group] == ["a", "b"]
 @test df[!, :mean] == [2.0, 5.0]
 @test df[!, :n] == [3, 2]
-@test_throws ArgumentError NeuroAnalyzer._build_summary_df(idx -> (Float64[], 1), ["a"])
+@test_throws ArgumentError NA._build_summary_df(idx -> (Float64[], 1), ["a"])
 out = mktemp() do path, io
     redirect_stdout(io) do
-        return NeuroAnalyzer._print_summary_table(["a", "b"], df, 2)
+        return NA._print_summary_table(["a", "b"], df, 2)
     end
     flush(io)
     return read(path, String)
@@ -681,9 +681,9 @@ let rng = Xoshiro(1), a = randn(rng, 9, 6), b = randn(rng, 11, 6) .+ 0.3, c3 = r
 end
 # statistics of the permutations: a permutation equal to the data gives the statistics of the data
 let rng = Xoshiro(2), D = randn(rng, 10, 7), s = zeros(7)
-    NeuroAnalyzer._cp_perm_sign(D)(s, ones(10))
+    NA._cp_perm_sign(D)(s, ones(10))
     @test s ≈ mass_ttest(D).t
-    NeuroAnalyzer._cp_perm_sign(D)(s, -ones(10))
+    NA._cp_perm_sign(D)(s, -ones(10))
     @test s ≈ -mass_ttest(D).t
 end
 # the largest cluster of permutations: fast statistics (no missing values) vs the general ones

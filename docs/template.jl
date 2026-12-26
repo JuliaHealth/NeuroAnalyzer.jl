@@ -33,10 +33,10 @@ const SECTIONS = [
     "Analyze" => "analyze",
     "Model" => "model",
     "Plot" => "plots",
-    # "GUI" => "gui",
     "NeuroRecorder" => "recorder",
     "NeuroStim" => "stim",
     "NeuroTester" => "tester",
+    "Deprecated" => "deprecated",
 ]
 
 # source directory of a docstring (nothing if it is not in src/, e.g. a plugin)

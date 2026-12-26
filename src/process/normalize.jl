@@ -224,12 +224,12 @@ Normalize selected channels of a NEURO object.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function normalize(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     method::Symbol,
     bych::Bool = false,
     n::Real = 1,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     normalize!(obj_new; ch = ch, method = method, bych = bych, n = n)
 
@@ -272,7 +272,7 @@ Normalize selected channels in-place.
 - `Nothing`
 """
 function normalize!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     method::Symbol,
     bych::Bool = false,
@@ -289,7 +289,7 @@ function normalize!(
         # normalize each (channel, epoch) slice independently
         @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = idx[1], idx[2]
-            obj.data[ch[ch_idx], :, ep_idx] = NeuroAnalyzer._normalize(
+            obj.data[ch[ch_idx], :, ep_idx] = NA._normalize(
                 @view(obj.data[ch[ch_idx], :, ep_idx]),
                 n,
                 method = method,
@@ -297,7 +297,7 @@ function normalize!(
         end
     else
         # normalize the entire selected channel block at once
-        obj.data[ch, :, :] = NeuroAnalyzer._normalize(
+        obj.data[ch, :, :] = NA._normalize(
             obj.data[ch, :, :],
             n;
             method = method,

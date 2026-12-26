@@ -43,7 +43,7 @@ d.iclabel[d.iclabel.eye .>= 0.9, :component]
 2. Pion-Tonachini L, Kreutz-Delgado K, Makeig S. ICLabel: An automated electroencephalographic independent component classifier, dataset, and website. Neuroimage. 2019;198:181-197.
 """
 function import_set_ica(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
 )::@NamedTuple{
     ic::Union{Matrix{Float64}, Array{Float64, 3}},

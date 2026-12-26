@@ -24,10 +24,10 @@ Return a copy of `obj` with the channels in a given order: the data and all per-
 Channel locations and markers refer to the channels by label and are not changed. For NIRS objects, the channels described by the optode pairs (intensity or OD) must stay the first channels.
 """
 function reorder_channels(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     order::Union{Vector{String}, Symbol},
     keep_rest::Bool = true,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = _copy_shared(obj)
     reorder_channels!(obj_new; order = order, keep_rest = keep_rest)
 
@@ -57,7 +57,7 @@ Put the channels in a given order in-place: the data and all per-channel header 
 Channel locations and markers refer to the channels by label and are not changed. For NIRS objects, the channels described by the optode pairs (intensity or OD) must stay the first channels.
 """
 function reorder_channels!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     order::Union{Vector{String}, Symbol},
     keep_rest::Bool = true,
 )::Nothing
@@ -86,7 +86,7 @@ end
 
 # channel indices in the requested order
 function _reorder_idx(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     order::Union{Vector{String}, Symbol},
 )::Vector{Int64}
     clabels = labels(obj)

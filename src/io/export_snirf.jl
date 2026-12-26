@@ -41,7 +41,7 @@ The object must be continuous (one epoch).
 1. Tucker S, Dubb J, Kura S, et al. Introduction to the shared near infrared spectroscopy format. Neurophotonics. 2023;10(1):013507.
 """
 function export_snirf(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     overwrite::Bool = false,
 )::Nothing

@@ -21,12 +21,12 @@ Average EEG/MEG/NIRS epochs and prepend the average as epoch 1. Non-signal chann
 - `NeuroAnalyzer.NEURO`
 """
 function average_epochs(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     bl::Tuple{Real, Real} = (0, 0),
     blfirst::Bool = false,
     condition::Union{Nothing, String, Vector{String}, Regex} = nothing,
     rejected::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # the data are replaced, not modified: they do not have to be copied
     obj_new = _copy_shared(obj)
     average_epochs!(
@@ -54,7 +54,7 @@ Average EEG/MEG epochs in-place and prepend the average as epoch 1. Non-signal c
 - `Nothing`
 """
 function average_epochs!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     bl::Tuple{Real, Real} = (0, 0),
     blfirst::Bool = false,
     condition::Union{Nothing, String, Vector{String}, Regex} = nothing,
@@ -153,7 +153,7 @@ Sort epochs 2:end of an ERP/ERF object according to a permutation vector. Epoch 
 
 - `NeuroAnalyzer.NEURO`
 """
-function sort_epochs(obj::NeuroAnalyzer.NEURO; s::Vector{Int64})::NeuroAnalyzer.NEURO
+function sort_epochs(obj::NA.NEURO; s::Vector{Int64})::NA.NEURO
     obj_new = deepcopy(obj)
     sort_epochs!(obj_new; s = s)
 
@@ -174,7 +174,7 @@ Sort epochs 2:end in-place of an ERP/ERF object according to a permutation vecto
 
 - `Nothing`
 """
-function sort_epochs!(obj::NeuroAnalyzer.NEURO; s::Vector{Int64})::Nothing
+function sort_epochs!(obj::NA.NEURO; s::Vector{Int64})::Nothing
     # validate
     _check_datatype(obj, ["erp", "erf"])
     length(s) == nepochs(obj) - 1 ||

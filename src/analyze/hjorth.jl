@@ -127,10 +127,10 @@ Named tuple:
 - `h_comp::Matrix{Float64}`: complexity, shape (channels, epochs)
 """
 function hjorth(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     h_act::Matrix{Float64},
     h_mob::Matrix{Float64},

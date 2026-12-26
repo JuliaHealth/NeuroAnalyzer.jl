@@ -29,7 +29,7 @@ Locations are stored as given, in their original units.
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function add_locs(obj::NeuroAnalyzer.NEURO; locs::DataFrame)::NeuroAnalyzer.NEURO
+function add_locs(obj::NA.NEURO; locs::DataFrame)::NA.NEURO
     obj_new = deepcopy(obj)
     add_locs!(obj_new; locs = locs)
 
@@ -62,7 +62,7 @@ Electrode locations:
 
 - `Nothing`
 """
-function add_locs!(obj::NeuroAnalyzer.NEURO; locs::DataFrame)::Nothing
+function add_locs!(obj::NA.NEURO; locs::DataFrame)::Nothing
     no_match = setdiff(labels(obj), locs[!, :label])
     length(no_match) > 0 && _warn(
         "Location$(_pl(no_match)): $(uppercase.(no_match)) could not be found in the LOCS object.",

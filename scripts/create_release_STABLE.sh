@@ -1,6 +1,8 @@
 #! /usr/bin/env bash
 
 # Create a STABLE release of NeuroAnalyzer.jl:
+# - a new minor version: delete the expired old names of renamed functions on devel (see
+#   prune_deprecated.sh)
 # - format and analyze the code on devel, run the tests with code coverage (see code_analysis.jl;
 #   reports: jet_report.txt, coverage_report.txt)
 # - merge devel into main
@@ -120,6 +122,7 @@ export GIT_AUTHOR_EMAIL="$NA_GIT_EMAIL" GIT_COMMITTER_EMAIL="$NA_GIT_EMAIL"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NA_DIR="$(dirname "$SCRIPT_DIR")"
 CODE_ANALYSIS_SCRIPT="$SCRIPT_DIR/code_analysis.jl"
+PRUNE_DEPRECATED_SCRIPT="$SCRIPT_DIR/prune_deprecated.sh"
 UPDATE_REGISTRY_SCRIPT="$SCRIPT_DIR/update_registry.sh"
 PUBLISH_ARTIFACTS_SCRIPT="$SCRIPT_DIR/publish_artifacts.sh"
 UPDATE_ARTIFACTS_SCRIPT="$SCRIPT_DIR/update_artifacts.jl"
@@ -128,7 +131,7 @@ CREATE_DOCKER_SCRIPT="$SCRIPT_DIR/create_docker.sh"
 export NA_ARTIFACTS_DIR="${NA_ARTIFACTS_DIR:-$(dirname "$NA_DIR")/NeuroAnalyzer-artifacts}"
 REGISTRY_BRANCH="my-update"
 
-REQUIRED_PATHS=("$CODE_ANALYSIS_SCRIPT")
+REQUIRED_PATHS=("$CODE_ANALYSIS_SCRIPT" "$PRUNE_DEPRECATED_SCRIPT")
 [[ "$REGISTRY" -eq 1 ]] && REQUIRED_PATHS+=("$UPDATE_REGISTRY_SCRIPT" "$SCRIPT_DIR/update_registry.jl")
 [[ "$DOCKER" -eq 1 ]] && REQUIRED_PATHS+=("$CREATE_DOCKER_SCRIPT" "$NA_DIR/Dockerfile")
 for path in "${REQUIRED_PATHS[@]}" "$PUBLISH_ARTIFACTS_SCRIPT" "$UPDATE_ARTIFACTS_SCRIPT" "$PUBLISH_ZENODO_SCRIPT" \
@@ -237,6 +240,13 @@ PROJECT_VERSION="$(project_version)"
 if [[ "$PROJECT_VERSION" != "${VERSION}-dev" ]]; then
   echo "Error: devel Project.toml version '$PROJECT_VERSION' does not match expected '${VERSION}-dev'." >&2
   exit 1
+fi
+
+# a new minor version: delete the expired old names of renamed functions (before the tests)
+NA_DIR="$NA_DIR" bash "$PRUNE_DEPRECATED_SCRIPT" "$VERSION"
+if [[ -n "$(git status --porcelain)" ]]; then
+  git add --all
+  git commit -m "update: deprecated functions removed"
 fi
 
 echo "Formatting the code"

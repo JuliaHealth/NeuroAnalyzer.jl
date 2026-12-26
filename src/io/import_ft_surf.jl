@@ -65,7 +65,7 @@ function import_ft_surf(
     file_name::String;
     unit::Union{Nothing, Symbol} = nothing,
     frame::Union{Nothing, Symbol} = nothing,
-)::Vector{NeuroAnalyzer.SURFACE}
+)::Vector{NA.SURFACE}
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     lowercase(splitext(file_name)[2]) == ".mat" ||
@@ -81,7 +81,7 @@ function import_ft_surf(
     meshes = reduce(vcat, [_ft_meshes(d[k]) for k in sort(collect(keys(d)))]; init = Dict{String, Any}[])
     isempty(meshes) && throw(ArgumentError("$file_name contains no FieldTrip triangle meshes."))
 
-    srfs = NeuroAnalyzer.SURFACE[]
+    srfs = NA.SURFACE[]
     for (i, m) in enumerate(meshes)
         pos = m["pos"]
         tri = m["tri"]
@@ -138,7 +138,7 @@ function import_ft_surf(
             "Imported mesh $i: $(size(faces, 1)) triangles, $n vertices" *
             "$(isnothing(cs) ? "" : " ($cs)")$(flipped ? "; triangles reversed (normals outwards)" : "")",
         )
-        push!(srfs, NeuroAnalyzer.SURFACE(v, faces; values = vals, frame = f, header = header))
+        push!(srfs, NA.SURFACE(v, faces; values = vals, frame = f, header = header))
     end
     return srfs
 end

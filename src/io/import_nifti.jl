@@ -19,7 +19,7 @@ Voxel data are kept in the orientation of the file (not resampled) and scaled wi
 function import_nifti(
     file_name::String;
     frame::Union{Nothing, Symbol} = nothing,
-)::NeuroAnalyzer.MRI
+)::NA.MRI
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     fl = lowercase(file_name)
@@ -116,7 +116,7 @@ function import_nifti(
         :tr => tr,
         :extensions => length(vol.extensions),
     )
-    return NeuroAnalyzer.MRI(data, affine, frame, header, String[])
+    return NA.MRI(data, affine, frame, header, String[])
 end
 
 # string from a NUL-padded header field

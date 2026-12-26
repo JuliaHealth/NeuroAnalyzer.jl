@@ -1,5 +1,3 @@
-using NeuroAnalyzer
-using Test
 using DataFrames
 
 @info "Initializing"
@@ -71,13 +69,13 @@ x = rfft2(v1)
 @test nextpow2(5) == 8
 
 @info "Test: gradient()"
-g, g_l = NeuroAnalyzer.gradient(rand(10))
+g, g_l = NA.gradient(rand(10))
 @test size(g) == (10,)
 @test size(g_l) == (10,)
-g, g_l = NeuroAnalyzer.gradient(rand(10, 10))
+g, g_l = NA.gradient(rand(10, 10))
 @test size(g) == (10, 10)
 @test size(g_l) == (10, 10)
-g, g_l = NeuroAnalyzer.gradient(rand(10, 10, 10))
+g, g_l = NA.gradient(rand(10, 10, 10))
 @test size(g) == (10, 10, 10)
 @test size(g_l) == (10, 10, 10)
 
@@ -103,28 +101,28 @@ x[10] *= 1000
 @test e2t(e10; ep = 1:10) == (0.0, 25599 / 256)
 
 @info "Test: freqs()"
-f, nf = NeuroAnalyzer._freqs(0:(1 / 10):10)
+f, nf = NA._freqs(0:(1 / 10):10)
 @test length(f) == 51
 @test nf == 5
-f, nf = NeuroAnalyzer._freqs(0:(1 / 10):10; nf = true)
+f, nf = NA._freqs(0:(1 / 10):10; nf = true)
 @test length(f) == 101
 @test nf == 5
-f, nf = NeuroAnalyzer._freqs(rand(100), 10)
+f, nf = NA._freqs(rand(100), 10)
 @test length(f) == 51
 @test nf == 5
-f, nf = NeuroAnalyzer._freqs(rand(100), 10; nf = true)
+f, nf = NA._freqs(rand(100), 10; nf = true)
 @test length(f) == 100
 @test nf == 5
-f, nf = NeuroAnalyzer.freqs(100, 10)
+f, nf = NA.freqs(100, 10)
 @test length(f) == 51
 @test nf == 5
-f, nf = NeuroAnalyzer.freqs(100, 10; nf = true)
+f, nf = NA.freqs(100, 10; nf = true)
 @test length(f) == 100
 @test nf == 5
-f, nf = NeuroAnalyzer.freqs(e10)
+f, nf = NA.freqs(e10)
 @test length(f) == 1281
 @test nf == 128
-f, nf = NeuroAnalyzer.freqs(e10; nf = true)
+f, nf = NA.freqs(e10; nf = true)
 @test length(f) == 2560
 @test nf == 128
 
@@ -198,13 +196,13 @@ s = generate_morlet_fwhm(100, 10)
 @test length(get_channel(e10; ch = r"Fp.*")) == 2
 @test get_channel(e10; type = :all) == get_channel(e10; type = "all") == get_channel(e10) == labels(e10)
 @test_throws ArgumentError get_channel(e10; type = :eeg)
-@test NeuroAnalyzer._ep(e10, :all) == collect(1:10) && NeuroAnalyzer._ep(e10, 2:3) == [2, 3] && NeuroAnalyzer._ep(e10, 4) == 4
-@test isnothing(NeuroAnalyzer._ep(e10, nothing))
-@test_throws ArgumentError NeuroAnalyzer._ep(e10, :x)
+@test NA._ep(e10, :all) == collect(1:10) && NA._ep(e10, 2:3) == [2, 3] && NA._ep(e10, 4) == 4
+@test isnothing(NA._ep(e10, nothing))
+@test_throws ArgumentError NA._ep(e10, :x)
 
 @info "Test: cwtfrq()"
 s = rand(100)
-@test length(NeuroAnalyzer._cwtfrq(s, fs = 10)) == 12
+@test length(NA._cwtfrq(s, fs = 10)) == 12
 @test length(cwtfrq(e10)) == 30
 
 @info "Test: cwtcoi() / coi_mask()"
@@ -218,7 +216,7 @@ fi = sortperm(f)[2:end]
 # a spike: the wavelet power decays to e⁻² at the COI
 x = zeros(2560)
 x[1280] = 1
-cwl = NeuroAnalyzer.ContinuousWavelets
+cwl = NA.ContinuousWavelets
 w = abs2.(cwl.cwt(x, cwl.wavelet(cwl.Morlet(2π); β = 2)))
 for idx in (5, 10, 20)
     local r, k
@@ -226,7 +224,7 @@ for idx in (5, 10, 20)
     k = findlast(>=(exp(-2)), r[1280:end]) - 1
     @test abs(k / 256 - c[idx]) <= 1 / 256
 end
-@test length(NeuroAnalyzer._cwtcoi(rand(100); fs = 10)) == 12
+@test length(NA._cwtcoi(rand(100); fs = 10)) == 12
 t = collect(0:0.1:1)
 m = coi_mask(t, [0.0, 0.25, 2.0])
 @test size(m) == (3, 11)
@@ -236,7 +234,7 @@ m = coi_mask(t, [0.0, 0.25, 2.0])
 @test_throws ArgumentError coi_mask(t, [-1.0])
 
 @info "Test: history()"
-@test NeuroAnalyzer.history(e10) isa Vector{String}
+@test NA.history(e10) isa Vector{String}
 
 @info "Test: labels()"
 @test length(labels(e10)) == 24
@@ -414,7 +412,7 @@ s = repr(MIME("text/plain"), e10)
 @test repr([eeg, e10]) == "NeuroAnalyzer.NEURO[NEURO(EEG, 24 ch, 256 Hz, 1205.0 s), NEURO(EEG, 24 ch, 256 Hz, 10 epochs × 10.0 s)]"
 
 @info "Test: describe()"
-@test isa(NeuroAnalyzer.describe(e10; df = true), DataFrame)
+@test isa(NA.describe(e10; df = true), DataFrame)
 
 @info "Test: ntapers()"
 @test ntapers(e10, df = 1) == 9
@@ -494,12 +492,12 @@ eeg_tmp = anonymize(eeg)
 
 @info "Test: fft0() / rfft0() / ifft0() / fft2() values"
 x = [1.0, -2.0, 3.0, 0.5, 4.0]
-@test fft0(x) ≈ NeuroAnalyzer.FFTW.fft(x)
-@test fft0(x, 3) ≈ NeuroAnalyzer.FFTW.fft(vcat(x, zeros(3)))
-@test rfft0(x, 3) ≈ NeuroAnalyzer.FFTW.rfft(vcat(x, zeros(3)))
+@test fft0(x) ≈ NA.FFTW.fft(x)
+@test fft0(x, 3) ≈ NA.FFTW.fft(vcat(x, zeros(3)))
+@test rfft0(x, 3) ≈ NA.FFTW.rfft(vcat(x, zeros(3)))
 @test real.(ifft0(fft0(x, 3), 3)) ≈ x
-@test fft2(x) ≈ NeuroAnalyzer.FFTW.fft(vcat(x, zeros(3)))
-@test rfft2(x) ≈ NeuroAnalyzer.FFTW.rfft(vcat(x, zeros(3)))
+@test fft2(x) ≈ NA.FFTW.fft(vcat(x, zeros(3)))
+@test rfft2(x) ≈ NA.FFTW.rfft(vcat(x, zeros(3)))
 # DC bin = sum, Parseval
 @test real(fft0(x)[1]) ≈ sum(x)
 @test sum(abs2, fft0(x)) / length(x) ≈ sum(abs2, x)
@@ -512,10 +510,10 @@ x = [1.0, -2.0, 3.0, 0.5, 4.0]
 @test f2t(t2f(250)) ≈ 250
 @test t2f(100) == 10.0
 # DFT bins: k × fs / n
-f, nf = NeuroAnalyzer.freqs(8, 8)
+f, nf = NA.freqs(8, 8)
 @test f == [0.0, 1.0, 2.0, 3.0, 4.0]
 @test nf == 4.0
-f, nf = NeuroAnalyzer.freqs(8, 8; nf = true)
+f, nf = NA.freqs(8, 8; nf = true)
 # full spectrum, centered (fftshift order)
 @test f == [-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0]
 
@@ -593,21 +591,21 @@ for type in (:whiten, :whiteu, :pink)
     @test extrema(s) == (-2.0, 2.0)
 end
 for type_rng in (:whiten, :whiteu, :pink)
-    @test generate_noise(50; type = type_rng, rng = NeuroAnalyzer.Random.Xoshiro(1)) ==
-          generate_noise(50; type = type_rng, rng = NeuroAnalyzer.Random.Xoshiro(1))
-    @test generate_noise(50; type = type_rng, rng = NeuroAnalyzer.Random.Xoshiro(1)) !=
-          generate_noise(50; type = type_rng, rng = NeuroAnalyzer.Random.Xoshiro(2))
+    @test generate_noise(50; type = type_rng, rng = NA.Random.Xoshiro(1)) ==
+          generate_noise(50; type = type_rng, rng = NA.Random.Xoshiro(1))
+    @test generate_noise(50; type = type_rng, rng = NA.Random.Xoshiro(1)) !=
+          generate_noise(50; type = type_rng, rng = NA.Random.Xoshiro(2))
 end
 @test_throws ArgumentError generate_noise(10; type = :x)
 # pink noise: power ∝ 1/f → log-log PSD slope ≈ -1
 s = generate_noise(2^16; type = :pink)
-p = abs2.(NeuroAnalyzer.FFTW.rfft(s))[2:end]
+p = abs2.(NA.FFTW.rfft(s))[2:end]
 fr = 1:length(p)
 @test -1.3 < ([ones(length(p)) log.(fr)] \ log.(p))[2] < -0.7
 s = generate_signal(500, 3)
 @test extrema(s) == (-3.0, 3.0)
-@test generate_signal(50; rng = NeuroAnalyzer.Random.Xoshiro(1)) == generate_signal(50; rng = NeuroAnalyzer.Random.Xoshiro(1))
-@test generate_signal(50; rng = NeuroAnalyzer.Random.Xoshiro(1)) != generate_signal(50; rng = NeuroAnalyzer.Random.Xoshiro(2))
+@test generate_signal(50; rng = NA.Random.Xoshiro(1)) == generate_signal(50; rng = NA.Random.Xoshiro(1))
+@test generate_signal(50; rng = NA.Random.Xoshiro(1)) != generate_signal(50; rng = NA.Random.Xoshiro(2))
 @test_throws ArgumentError generate_signal(0)
 # square wave: period 2, duty cycle (2 - w) / 2, amplitude a, offset
 s = generate_square(0:0.5:3.5, 2, 0)
@@ -635,9 +633,9 @@ x[[30, 35, 70]] .= [1.0, 2.0, 1.5]
 @test_throws ArgumentError findpeaks(x; d = 0)
 
 @info "Test: gradient() values"
-g, gl = NeuroAnalyzer.gradient(3.0 .* (1:10))
+g, gl = NA.gradient(3.0 .* (1:10))
 @test all(x -> x[1] ≈ 3, g)
-g, gl = NeuroAnalyzer.gradient(3.0 .* (1:10); rev = true)
+g, gl = NA.gradient(3.0 .* (1:10); rev = true)
 @test all(x -> x[1] ≈ -3, g)
 
 @info "Test: l1() / l2() / tavg() / cums() values"
@@ -652,14 +650,14 @@ b = zeros(2, 3, 2)
 
 @info "Test: perm_cmp() values"
 # no difference → no significant cells; a large shift → all cells significant
-a1 = randn(NeuroAnalyzer.Random.MersenneTwister(1), 2, 3, 20)
-a2 = randn(NeuroAnalyzer.Random.MersenneTwister(2), 2, 3, 20) .+ 5
+a1 = randn(NA.Random.MersenneTwister(1), 2, 3, 20)
+a2 = randn(NA.Random.MersenneTwister(2), 2, 3, 20) .+ 5
 zm, bm = perm_cmp(a1, a2; perm_n = 500)
 @test all(bm)
 @test all(zm .> 0)
 # reproducible with a seeded generator
-@test perm_cmp(a1, a2; perm_n = 20, rng = NeuroAnalyzer.Random.Xoshiro(1)).zmap ==
-      perm_cmp(a1, a2; perm_n = 20, rng = NeuroAnalyzer.Random.Xoshiro(1)).zmap
+@test perm_cmp(a1, a2; perm_n = 20, rng = NA.Random.Xoshiro(1)).zmap ==
+      perm_cmp(a1, a2; perm_n = 20, rng = NA.Random.Xoshiro(1)).zmap
 @test_throws ArgumentError perm_cmp(a1, zeros(2, 3, 2))
 @test_throws ArgumentError perm_cmp(a1, a1; p = 1.5)
 
@@ -734,12 +732,12 @@ p = phases(cos.(2π * 8 .* t))
 @test band_frq(100; band = :gamma_higher) == (49.8, 49.9)
 @test band_frq(256; band = :list) == (0.0, 128.0)
 @test_throws ArgumentError band_frq(256; band = :x)
-@test NeuroAnalyzer._band_table(:theta, 128.0) == (4.0, 8.0)
-@test isnothing(NeuroAnalyzer._band_table(:list, 128.0))
-@test_throws ArgumentError NeuroAnalyzer._band_table(:x, 128.0)
-@test NeuroAnalyzer._clamp_band((8.0, 13.0), 128.0, :alpha, "") == (8.0, 13.0)
-@test NeuroAnalyzer._clamp_band((8.0, 130.0), 128.0, :alpha, "") == (8.0, 127.9)
-@test NeuroAnalyzer._clamp_band((130.0, 150.0), 128.0, :alpha, "") == (127.8, 127.9)
+@test NA._band_table(:theta, 128.0) == (4.0, 8.0)
+@test isnothing(NA._band_table(:list, 128.0))
+@test_throws ArgumentError NA._band_table(:x, 128.0)
+@test NA._clamp_band((8.0, 13.0), 128.0, :alpha, "") == (8.0, 13.0)
+@test NA._clamp_band((8.0, 130.0), 128.0, :alpha, "") == (8.0, 127.9)
+@test NA._clamp_band((130.0, 150.0), 128.0, :alpha, "") == (127.8, 127.9)
 
 @info "Test: printing (info, header, channel_info, view_header, _band_list)"
 function capture(f)
@@ -751,10 +749,10 @@ function capture(f)
         return read(path, String)
     end
 end
-out = capture(() -> NeuroAnalyzer._print_header(e10))
+out = capture(() -> NA._print_header(e10))
 @test occursin("Sampling rate (Hz): 256", out)
 @test occursin("Number of epochs: 10", out)
-out = capture(() -> NeuroAnalyzer.header(e10))
+out = capture(() -> NA.header(e10))
 @test occursin("Data type: EEG", out)
 out = capture(() -> info(e10))
 @test occursin("Fp1", out)
@@ -770,9 +768,9 @@ nn = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"))
 out = capture(() -> view_header(e10))
 @test occursin("Header fields: subject, recording, notes", out)
 @test occursin("header.recording[:sampling_rate]: 256", out)
-out = capture(() -> NeuroAnalyzer._band_list([:list, :a, :b]))
+out = capture(() -> NA._band_list([:list, :a, :b]))
 @test out == "Available band names: :a, :b\n"
-d = NeuroAnalyzer.describe(e10; df = true)
+d = NA.describe(e10; df = true)
 @test d[1, 1] == "Fp1" || d[1, :label] == "Fp1"
 
 @info "Test: to_df()"
@@ -846,11 +844,6 @@ f = cwtfrq(e10)
 @test paired_labels(["a", "b"]; unq = false) == ["a-a", "a-b", "b-a", "b-b"]
 @test paired_labels(["a", "b"], ["c", "d"]) == ["a-c", "b-d"]
 
-@info "Test: play()"
-# argument validation only (no audio output in tests)
-@test_throws ArgumentError play(e10; ch = "Fp1", seg = (0, 1), ep = 11)
-@test_throws ArgumentError play(e10; ch = "Fp1", seg = (1, 0), ep = 1)
-
 @info "Test: mni2tal() / tal2mni() round trips"
 @test aff_tal2mni(aff_mni2tal([10.0, -20.0, 30.0])) ≈ [10.0, -20.0, 30.0]
 @test tal2mni(mni2tal([10.0, -20.0, 30.0])) ≈ [10.0, -20.0, 30.0] atol = 1e-6
@@ -858,11 +851,11 @@ f = cwtfrq(e10)
 
 @info "Test: MRI / SURFACE structures"
 # 3D data: one volume; default affine: 1 mm voxels, unknown frame
-mri = NeuroAnalyzer.MRI(rand(4, 5, 6))
+mri = NA.MRI(rand(4, 5, 6))
 @test size(mri.data) == (4, 5, 6, 1) && eltype(mri.data) == Float32
 @test mri.frame === :unknown && voxel_size(mri) == [1.0, 1.0, 1.0] && isempty(mri.history)
 aff_mri = [0 0 -2.0 90; 1.5 0 0 -126; 0 1.5 0 -72; 0 0 0 1]
-mri = NeuroAnalyzer.MRI(
+mri = NA.MRI(
     rand(Int16, 4, 5, 6, 2);
     affine = aff_mri,
     frame = :ras,
@@ -882,71 +875,71 @@ ijk = [0 0 0; 1 2 3; 0.5 1.5 2.5]
 @test mm2vox(mri, vox2mm(mri, ijk)) ≈ ijk
 @test_throws ArgumentError vox2mm(mri, [1, 2])
 @test_throws ArgumentError mm2vox(mri, rand(2, 2))
-@test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); frame = :xyz)
-@test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); affine = zeros(4, 4))
-@test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); affine = [zeros(3, 4); 0 0 0 1])
-@test_throws ArgumentError NeuroAnalyzer.MRI(rand(4, 5, 6); affine = rand(3, 3))
-@test_throws ArgumentError NeuroAnalyzer.MRI(rand(0, 5, 6))
+@test_throws ArgumentError NA.MRI(rand(4, 5, 6); frame = :xyz)
+@test_throws ArgumentError NA.MRI(rand(4, 5, 6); affine = zeros(4, 4))
+@test_throws ArgumentError NA.MRI(rand(4, 5, 6); affine = [zeros(3, 4); 0 0 0 1])
+@test_throws ArgumentError NA.MRI(rand(4, 5, 6); affine = rand(3, 3))
+@test_throws ArgumentError NA.MRI(rand(0, 5, 6))
 # tetrahedron
 v_srf = [0.0 0 0; 1 0 0; 0 1 0; 0 0 1]
 f_srf = [1 3 2; 1 2 4; 1 4 3; 2 3 4]
-srf = NeuroAnalyzer.SURFACE(v_srf, f_srf; frame = :tkr)
+srf = NA.SURFACE(v_srf, f_srf; frame = :tkr)
 @test size(srf.vertices) == (4, 3) && size(srf.faces) == (4, 3) && srf.frame === :tkr
 @test repr(srf) == "SURFACE(4 vertices, 4 triangles, tkr)"
 @test occursin("vertices: 4, triangles: 4", repr(MIME("text/plain"), srf))
 @test isempty(srf.values) && occursin("values: none", repr(MIME("text/plain"), srf))
 # per-vertex values: a vector is one component
-srf = NeuroAnalyzer.SURFACE(
+srf = NA.SURFACE(
     v_srf,
     f_srf;
     values = Dict(:magnE => [1.0, 2, 3, 4], :E => rand(4, 3)),
 )
 @test size(srf.values[:magnE]) == (4, 1) && size(srf.values[:E]) == (4, 3)
 @test occursin("values: E (3 components), magnE (1 component)", repr(MIME("text/plain"), srf))
-@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, f_srf; values = Dict(:x => rand(3)))
-@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, f_srf; values = Dict(:x => rand(4, 0)))
-@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, [1 2 5])
-@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, [1 2])
-@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf[:, 1:2], f_srf)
-@test_throws ArgumentError NeuroAnalyzer.SURFACE([v_srf; NaN 0 0], f_srf)
-@test_throws ArgumentError NeuroAnalyzer.SURFACE(v_srf, f_srf; frame = :xyz)
+@test_throws ArgumentError NA.SURFACE(v_srf, f_srf; values = Dict(:x => rand(3)))
+@test_throws ArgumentError NA.SURFACE(v_srf, f_srf; values = Dict(:x => rand(4, 0)))
+@test_throws ArgumentError NA.SURFACE(v_srf, [1 2 5])
+@test_throws ArgumentError NA.SURFACE(v_srf, [1 2])
+@test_throws ArgumentError NA.SURFACE(v_srf[:, 1:2], f_srf)
+@test_throws ArgumentError NA.SURFACE([v_srf; NaN 0 0], f_srf)
+@test_throws ArgumentError NA.SURFACE(v_srf, f_srf; frame = :xyz)
 # BEM: 3 nested tetrahedra (innermost first)
 srf3 = [
-    NeuroAnalyzer.SURFACE(
+    NA.SURFACE(
         (v_srf .- 0.25) .* s,
         f_srf;
         frame = :tkr,
         header = Dict{Symbol, Any}(:surface => n),
     ) for (s, n) in ((1, "inner_skull"), (2, "outer_skull"), (3, "scalp"))
 ]
-bem = NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3])
+bem = NA.BEM(srf3, [0.3, 0.006, 0.3])
 @test length(bem.surfaces) == 3 && bem.frame === :tkr && bem.method === :linear
 @test isempty(bem.solution) && repr(bem) == "BEM(3 layers, not solved, tkr)"
 @test occursin("outer_skull: 4 vertices, 4 triangles, σ = 0.006 S/m", repr(MIME("text/plain"), bem))
 @test occursin("solution: not computed", repr(MIME("text/plain"), bem))
 # solution: all vertices (linear) or all triangles (constant) of all surfaces
-bem = NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3]; solution = rand(12, 12))
+bem = NA.BEM(srf3, [0.3, 0.006, 0.3]; solution = rand(12, 12))
 @test repr(bem) == "BEM(3 layers, solved, tkr)"
 @test occursin("solution: 12 × 12 (linear collocation)", repr(MIME("text/plain"), bem))
-@test NeuroAnalyzer.BEM(srf3[1:1], [0.3]; solution = rand(4, 4), method = :constant).method === :constant
-@test_throws ArgumentError NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3]; solution = rand(11, 11))
-@test_throws ArgumentError NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3]; solution = fill(NaN, 12, 12))
-@test_throws ArgumentError NeuroAnalyzer.BEM(srf3, [0.3, 0.006, 0.3]; method = :galerkin)
-@test_throws ArgumentError NeuroAnalyzer.BEM(srf3, [0.3, 0.006])
-@test_throws ArgumentError NeuroAnalyzer.BEM(srf3, [0.3, 0.0, 0.3])
-@test_throws ArgumentError NeuroAnalyzer.BEM(NeuroAnalyzer.SURFACE[], Float64[])
+@test NA.BEM(srf3[1:1], [0.3]; solution = rand(4, 4), method = :constant).method === :constant
+@test_throws ArgumentError NA.BEM(srf3, [0.3, 0.006, 0.3]; solution = rand(11, 11))
+@test_throws ArgumentError NA.BEM(srf3, [0.3, 0.006, 0.3]; solution = fill(NaN, 12, 12))
+@test_throws ArgumentError NA.BEM(srf3, [0.3, 0.006, 0.3]; method = :galerkin)
+@test_throws ArgumentError NA.BEM(srf3, [0.3, 0.006])
+@test_throws ArgumentError NA.BEM(srf3, [0.3, 0.0, 0.3])
+@test_throws ArgumentError NA.BEM(NA.SURFACE[], Float64[])
 # surfaces in different frames, open mesh, inconsistent orientation
-@test_throws ArgumentError NeuroAnalyzer.BEM([srf3[1], NeuroAnalyzer.SURFACE(v_srf .* 2, f_srf)], [0.3, 0.3])
-@test_throws ArgumentError NeuroAnalyzer.BEM([NeuroAnalyzer.SURFACE(v_srf, f_srf[1:3, :])], [0.3])
-@test_throws ArgumentError NeuroAnalyzer.BEM([NeuroAnalyzer.SURFACE(v_srf, [f_srf[1:3, :]; 2 4 3])], [0.3])
+@test_throws ArgumentError NA.BEM([srf3[1], NA.SURFACE(v_srf .* 2, f_srf)], [0.3, 0.3])
+@test_throws ArgumentError NA.BEM([NA.SURFACE(v_srf, f_srf[1:3, :])], [0.3])
+@test_throws ArgumentError NA.BEM([NA.SURFACE(v_srf, [f_srf[1:3, :]; 2 4 3])], [0.3])
 # normals pointing inwards, surfaces not ordered innermost first
-@test_throws ArgumentError NeuroAnalyzer.BEM([NeuroAnalyzer.SURFACE(v_srf, f_srf[:, [1, 3, 2]])], [0.3])
-@test_throws ArgumentError NeuroAnalyzer.BEM(srf3[[2, 1, 3]], [0.3, 0.006, 0.3])
+@test_throws ArgumentError NA.BEM([NA.SURFACE(v_srf, f_srf[:, [1, 3, 2]])], [0.3])
+@test_throws ArgumentError NA.BEM(srf3[[2, 1, 3]], [0.3, 0.006, 0.3])
 
 @info "Test: SOURCESPACE structure"
 # two spaces: a surface (tetrahedron) and discrete points
 p_src = [v_srf; 5.0 5 5; 6 6 6]
-src = NeuroAnalyzer.SOURCESPACE(
+src = NA.SOURCESPACE(
     p_src, repeat([0.0 0 1], 6), [1, 1, 1, 1, 2, 2], [1, 2, 3, 4, 7, 9],
     [:lh, :discrete], [:surface, :discrete], [f_srf, zeros(Int64, 0, 3)],
     :tkr, Dict{Symbol, Any}(), String[],
@@ -954,7 +947,7 @@ src = NeuroAnalyzer.SOURCESPACE(
 @test repr(src) == "SOURCESPACE(6 sources, lh + discrete, tkr)"
 @test occursin("discrete (discrete): 2 sources", repr(MIME("text/plain"), src))
 mk_srcspace(; space = [1, 1, 1, 1, 2, 2], kind = [:surface, :discrete], tri = [f_srf, zeros(Int64, 0, 3)], frame = :tkr, nn = repeat([0.0 0 1], 6)) =
-    NeuroAnalyzer.SOURCESPACE(p_src, nn, space, [1, 2, 3, 4, 7, 9], [:lh, :discrete], kind, tri, frame, Dict{Symbol, Any}(), String[])
+    NA.SOURCESPACE(p_src, nn, space, [1, 2, 3, 4, 7, 9], [:lh, :discrete], kind, tri, frame, Dict{Symbol, Any}(), String[])
 @test_throws ArgumentError mk_srcspace(space = [1, 2, 1, 1, 2, 2])
 @test_throws ArgumentError mk_srcspace(space = [1, 1, 1, 1, 1, 1])
 @test_throws ArgumentError mk_srcspace(kind = [:surface, :grid])
@@ -964,33 +957,33 @@ mk_srcspace(; space = [1, 1, 1, 1, 2, 2], kind = [:surface, :discrete], tri = [f
 
 @info "Test: FORWARD structure"
 # fixed (1 column per source) and free (3 columns per source) orientation
-fwd = NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
+fwd = NA.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
 @test repr(fwd) == "FORWARD(3 channels, 6 sources, fixed, tkr)"
-@test NeuroAnalyzer.FORWARD(rand(3, 18), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :free, :tkr, Dict{Symbol, Any}(), String[]).orientation === :free
-@test_throws ArgumentError NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :free, :tkr, Dict{Symbol, Any}(), String[])
-@test_throws ArgumentError NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
-@test_throws ArgumentError NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :rotating, :tkr, Dict{Symbol, Any}(), String[])
-@test_throws ArgumentError NeuroAnalyzer.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :head, Dict{Symbol, Any}(), String[])
-@test_throws ArgumentError NeuroAnalyzer.FORWARD(fill(NaN, 3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
+@test NA.FORWARD(rand(3, 18), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :free, :tkr, Dict{Symbol, Any}(), String[]).orientation === :free
+@test_throws ArgumentError NA.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :free, :tkr, Dict{Symbol, Any}(), String[])
+@test_throws ArgumentError NA.FORWARD(rand(3, 6), ["Fz", "Cz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
+@test_throws ArgumentError NA.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :rotating, :tkr, Dict{Symbol, Any}(), String[])
+@test_throws ArgumentError NA.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :head, Dict{Symbol, Any}(), String[])
+@test_throws ArgumentError NA.FORWARD(fill(NaN, 3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
 
 @info "Test: SOURCEESTIMATE structure"
 # scalar (sources × time points) and vector (sources × 3 × time points)
 t_stc = [-0.1, 0.0, 0.1, 0.2]
-stc = NeuroAnalyzer.SOURCEESTIMATE(rand(6, 4), src, t_stc; measure = :current, units = "nAm")
+stc = NA.SOURCEESTIMATE(rand(6, 4), src, t_stc; measure = :current, units = "nAm")
 @test size(stc.data) == (6, 1, 4) && stc.time == t_stc && stc.units == "nAm"
 @test repr(stc) == "SOURCEESTIMATE(6 sources, 4 time points, scalar, current)"
 @test occursin("time points: 4 (-0.1–0.2 s)", repr(MIME("text/plain"), stc))
 @test occursin("measure: current (nAm)", repr(MIME("text/plain"), stc))
-stc = NeuroAnalyzer.SOURCEESTIMATE(rand(6, 3, 1), src, [0.1])
+stc = NA.SOURCEESTIMATE(rand(6, 3, 1), src, [0.1])
 @test repr(stc) == "SOURCEESTIMATE(6 sources, 1 time point, vector, unknown)"
 @test occursin("vector (x, y, z)", repr(MIME("text/plain"), stc))
-@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(5, 4), src, t_stc)
-@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(6, 2, 4), src, t_stc)
-@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(6, 3), src, t_stc)
-@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(6, 4), src, [0.0, 0.1, 0.1, 0.2])
-@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(fill(NaN, 6, 4), src, t_stc)
-@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(6, 4), src, t_stc; measure = :lcmv)
-@test_throws ArgumentError NeuroAnalyzer.SOURCEESTIMATE(rand(6), src, [0.0])
+@test_throws ArgumentError NA.SOURCEESTIMATE(rand(5, 4), src, t_stc)
+@test_throws ArgumentError NA.SOURCEESTIMATE(rand(6, 2, 4), src, t_stc)
+@test_throws ArgumentError NA.SOURCEESTIMATE(rand(6, 3), src, t_stc)
+@test_throws ArgumentError NA.SOURCEESTIMATE(rand(6, 4), src, [0.0, 0.1, 0.1, 0.2])
+@test_throws ArgumentError NA.SOURCEESTIMATE(fill(NaN, 6, 4), src, t_stc)
+@test_throws ArgumentError NA.SOURCEESTIMATE(rand(6, 4), src, t_stc; measure = :lcmv)
+@test_throws ArgumentError NA.SOURCEESTIMATE(rand(6), src, [0.0])
 
 @info "Test: coregister(), coreg_error()"
 # synthetic digitization with a known head → MRI transform: points on the scalp of the sample
@@ -1002,14 +995,14 @@ rx(a) = [1 0 0; 0 cosd(a) -sind(a); 0 sind(a) cosd(a)]
 T_true = [rz(6) * rx(-4) [2.0, -3.0, 25.0]; 0 0 0 1]
 up = findall(>(lm.z[2] - 30), scalp.vertices[:, 3])[1:12:end]
 mri_pts = [Matrix(lm[:, [:x, :y, :z]]); scalp.vertices[up, :]]
-head_pts = NeuroAnalyzer._apply_transform(inv(T_true), mri_pts)
+head_pts = NA._apply_transform(inv(T_true), mri_pts)
 dig_syn = DataFrame(
     :label => [lm.label; "extra_" .* string.(1:length(up))],
     :kind => [fill("cardinal", 3); fill("extra", length(up))],
     :x => head_pts[:, 1], :y => head_pts[:, 2], :z => head_pts[:, 3],
 )
 DataFrames.metadata!(dig_syn, "frame", :head; style = :note)
-moved(T) = maximum(NeuroAnalyzer.LinearAlgebra.norm.(eachrow(NeuroAnalyzer._apply_transform(T, head_pts) .- mri_pts)))
+moved(T) = maximum(NA.LinearAlgebra.norm.(eachrow(NA._apply_transform(T, head_pts) .- mri_pts)))
 T = coregister(scalp, lm, dig_syn)
 @test moved(T) < 0.5
 @test T == coregister(scalp, lm, dig_syn; fid_match = :matched)
@@ -1021,7 +1014,7 @@ dig_s = copy(dig_syn)
 dig_s[!, :x] .*= 0.95; dig_s[!, :y] .*= 0.95; dig_s[!, :z] .*= 0.95
 DataFrames.metadata!(dig_s, "frame", :head; style = :note)
 Ts = coregister(scalp, lm, dig_s; fid_match = :matched, scale = true)
-@test NeuroAnalyzer.LinearAlgebra.det(Ts[1:3, 1:3])^(1 / 3) ≈ 1 / 0.95 atol = 0.01
+@test NA.LinearAlgebra.det(Ts[1:3, 1:3])^(1 / 3) ≈ 1 / 0.95 atol = 0.01
 # outliers omitted
 dig_o = copy(dig_syn)
 dig_o[4, :z] += 30
@@ -1040,30 +1033,30 @@ lm_elc = import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))
 # EEGLAB fiducials (channels without data): by labels or, unlabelled, by positions;
 # EEGLAB coordinates (x: nose, y: left) → x: right, y: nose; unit guessed (m, cm → mm)
 set_fid(l, p) = (; label = l, type = "FID", pos = p)
-sl, sp, sf = NeuroAnalyzer._set_landmarks([set_fid("FidT10", [0.0, -0.08, 0.0]),
+sl, sp, sf = NA._set_landmarks([set_fid("FidT10", [0.0, -0.08, 0.0]),
     set_fid("FidNz", [0.1, 0.0, 0.0]), set_fid("FidT9", [0.0, 0.08, 0.0])])
 @test sl == ["nasion", "lpa", "rpa"] && sf === :unknown
 @test sp ≈ [0 100 0; -80 0 0; 80 0 0]
-sl, sp, _ = NeuroAnalyzer._set_landmarks([set_fid("E130", [10.356, 0.0, -2.694]),
+sl, sp, _ = NA._set_landmarks([set_fid("E130", [10.356, 0.0, -2.694]),
     set_fid("E131", [0.046, 6.712, -3.712]), set_fid("E132", [0.046, -6.712, -3.712])])
 @test sl == ["nasion", "lpa", "rpa"] && sp[1, :] ≈ [0, 103.56, -26.94] && sp[2, 1] < 0
-@test isempty(first(NeuroAnalyzer._set_landmarks([(; label = "A1", type = "EEG", pos = [0.0, 8.0, 0.0])])))
+@test isempty(first(NA._set_landmarks([(; label = "A1", type = "EEG", pos = [0.0, 8.0, 0.0])])))
 @test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "bids", "ds004504",
     "sub-001", "eeg", "sub-001_task-eyesclosed_eeg.set"))
 locs_h = locs_transform(locs_elc, head_frame(lm_elc))
 T_tm = inv(head_frame(lm))
-adj = NeuroAnalyzer._coreg_adjacency(scalp)
+adj = NA._coreg_adjacency(scalp)
 for m in (:closest, :radial)
     lp = locs_project(locs_h, scalp, T_tm; method = m)
-    p_mri = NeuroAnalyzer._apply_transform(T_tm, Matrix(lp[:, [:loc_x, :loc_y, :loc_z]]))
-    @test maximum(NeuroAnalyzer._coreg_dist(p_mri, scalp, adj)) < 1e-6
+    p_mri = NA._apply_transform(T_tm, Matrix(lp[:, [:loc_x, :loc_y, :loc_z]]))
+    @test maximum(NA._coreg_dist(p_mri, scalp, adj)) < 1e-6
     @test DataFrames.nrow(lp) == DataFrames.nrow(locs_h) && lp.label == locs_h.label
 end
 # radial projection keeps the direction from the center of the scalp
 c = vec(sum(scalp.vertices; dims = 1)) ./ size(scalp.vertices, 1)
-p0 = NeuroAnalyzer._apply_transform(T_tm, Matrix(locs_h[:, [:loc_x, :loc_y, :loc_z]]))
-p1 = NeuroAnalyzer._apply_transform(T_tm, Matrix(locs_project(locs_h, scalp, T_tm; method = :radial)[:, [:loc_x, :loc_y, :loc_z]]))
-@test all(i -> NeuroAnalyzer.LinearAlgebra.normalize(p0[i, :] .- c) ≈ NeuroAnalyzer.LinearAlgebra.normalize(p1[i, :] .- c), axes(p0, 1))
+p0 = NA._apply_transform(T_tm, Matrix(locs_h[:, [:loc_x, :loc_y, :loc_z]]))
+p1 = NA._apply_transform(T_tm, Matrix(locs_project(locs_h, scalp, T_tm; method = :radial)[:, [:loc_x, :loc_y, :loc_z]]))
+@test all(i -> NA.LinearAlgebra.normalize(p0[i, :] .- c) ≈ NA.LinearAlgebra.normalize(p1[i, :] .- c), axes(p0, 1))
 # selected channels only
 lp = locs_project(locs_h, scalp, T_tm; labels = ["Cz"])
 @test lp[lp.label .!= "Cz", :loc_x] == locs_h[locs_h.label .!= "Cz", :loc_x]
@@ -1097,19 +1090,19 @@ vol = source_space_volume(bem320; pos = 10, mindist = 5)
 @test_throws ArgumentError source_space_volume(bem320; pos = 0)
 
 @info "Test: NOISECOV structure"
-nc = NeuroAnalyzer.NOISECOV([2.0 0.5; 0.5 1.0], ["Fz", "Cz"], ["eeg", "eeg"]; nfree = 99)
+nc = NA.NOISECOV([2.0 0.5; 0.5 1.0], ["Fz", "Cz"], ["eeg", "eeg"]; nfree = 99)
 @test nc.units == ["μV", "μV"] && nc.method === :unknown && nc.shrinkage == 0
 @test repr(nc) == "NOISECOV(2 channels, unknown, nfree = 99)"
 @test occursin("channels: 2 (eeg 2)", repr(MIME("text/plain"), nc))
-@test_throws ArgumentError NeuroAnalyzer.NOISECOV([2.0 0.5; 0.4 1.0], ["Fz", "Cz"], ["eeg", "eeg"])
-@test_throws ArgumentError NeuroAnalyzer.NOISECOV([2.0 0.5; 0.5 1.0], ["Fz", "Fz"], ["eeg", "eeg"])
-@test_throws ArgumentError NeuroAnalyzer.NOISECOV(ones(3, 3), ["Fz", "Cz"], ["eeg", "eeg"])
-@test_throws ArgumentError NeuroAnalyzer.NOISECOV([2.0 0.5; 0.5 1.0], ["Fz", "Cz"], ["eeg"])
+@test_throws ArgumentError NA.NOISECOV([2.0 0.5; 0.4 1.0], ["Fz", "Cz"], ["eeg", "eeg"])
+@test_throws ArgumentError NA.NOISECOV([2.0 0.5; 0.5 1.0], ["Fz", "Fz"], ["eeg", "eeg"])
+@test_throws ArgumentError NA.NOISECOV(ones(3, 3), ["Fz", "Cz"], ["eeg", "eeg"])
+@test_throws ArgumentError NA.NOISECOV([2.0 0.5; 0.5 1.0], ["Fz", "Cz"], ["eeg"])
 
 @info "Test: head_frame()"
 # axes: x from LPA through RPA, y through the nasion, origin on the LPA–RPA line
 T = head_frame([10.0, 90, 5], [-70.0, 0, 0], [80.0, 0, 0])
-@test T[1:3, 1:3]' * T[1:3, 1:3] ≈ NeuroAnalyzer.LinearAlgebra.I(3) && NeuroAnalyzer.LinearAlgebra.det(T[1:3, 1:3]) ≈ 1
+@test T[1:3, 1:3]' * T[1:3, 1:3] ≈ NA.LinearAlgebra.I(3) && NA.LinearAlgebra.det(T[1:3, 1:3]) ≈ 1
 @test T * [10.0, 90, 5, 1] ≈ [0, sqrt(90^2 + 5^2), 0, 1]
 @test T * [-70.0, 0, 0, 1] ≈ [-80, 0, 0, 1] && T * [80.0, 0, 0, 1] ≈ [70, 0, 0, 1]
 @test_throws ArgumentError head_frame([0.0, 90, 0], [10.0, 0, 0], [10.0, 0, 0])
@@ -1133,10 +1126,10 @@ lm_h = landmarks_transform(lm, T)
 sk = import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"); tkr = true)
 sk_h = surface_transform(sk, T)
 @test sk_h.frame === :head && sk.frame === :tkr && length(sk_h.history) == 1
-@test NeuroAnalyzer.LinearAlgebra.norm(sk_h.vertices[1, :] - sk_h.vertices[2, :]) ≈
-      NeuroAnalyzer.LinearAlgebra.norm(sk.vertices[1, :] - sk.vertices[2, :])
-@test NeuroAnalyzer._mesh_signed_volume(sk_h.vertices, sk_h.faces) ≈
-      NeuroAnalyzer._mesh_signed_volume(sk.vertices, sk.faces)
+@test NA.LinearAlgebra.norm(sk_h.vertices[1, :] - sk_h.vertices[2, :]) ≈
+      NA.LinearAlgebra.norm(sk.vertices[1, :] - sk.vertices[2, :])
+@test NA._mesh_signed_volume(sk_h.vertices, sk_h.faces) ≈
+      NA._mesh_signed_volume(sk.vertices, sk.faces)
 @test_throws ArgumentError surface_transform(sk, T; frame = :xyz)
 @test_throws ArgumentError surface_transform(sk, T[1:3, :])
 @test_throws ArgumentError surface_transform(sk, [-1.0 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 1])
@@ -1151,7 +1144,7 @@ locs_h = locs_transform(locs, T)
 @test Matrix(locs_h[:, 2:end]) ≈ Matrix(locs_cart2pol(locs_cart2sph(locs_h))[:, 2:end])
 sk = surface_transform(import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"); frame = :mni)[1], T)
 d = [minimum(sum(abs2, sk.vertices .- [r.loc_x r.loc_y r.loc_z]; dims = 2)) for r in eachrow(locs_h)]
-@test NeuroAnalyzer.median(sqrt.(d)) < 10
+@test NA.median(sqrt.(d)) < 10
 # unit of the locations kept (cm → cm)
 locs_cm = locs_transform(locs_scale(locs; r = 0.1), T; unit = "cm")
 @test Matrix(locs_cm[:, [:loc_x, :loc_y, :loc_z]]) ≈ Matrix(locs_h[:, [:loc_x, :loc_y, :loc_z]]) ./ 10
@@ -1191,9 +1184,9 @@ has_p = [!all(iszero, r) for r in eachrow(xyz_f)]
 @test all(iszero, Matrix(meg_fh.locs[.!has_p, [:loc_x, :loc_y, :loc_z]]))
 @test Matrix(meg_fh.locs[:, 2:end]) ≈ Matrix(locs_cart2pol(locs_cart2sph(meg_fh.locs))[:, 2:end])
 # EEG electrodes: positions of the file (head frame, m)
-fif_f, _, _ = NeuroAnalyzer.load_fiff(f_fif; read_data = false)
+fif_f, _, _ = NA.load_fiff(f_fif; read_data = false)
 mi_f = fif_f[:meas_info]
-lab_f = NeuroAnalyzer._fiff_labels(mi_f)
+lab_f = NA._fiff_labels(mi_f)
 i_f = findfirst(==("EEG 001"), lab_f)
 @test collect(meg_fh.locs[meg_fh.locs.label .== "EEG 001", [:loc_x, :loc_y, :loc_z]][1, :]) ≈
       mi_f[:ch_info][i_f].loc[1:3] atol = 1e-6
@@ -1201,7 +1194,7 @@ i_f = findfirst(==("EEG 001"), lab_f)
 lm_f = import_landmarks(f_fif)
 @test landmarks_frame(lm_f) === :head
 eeg_fh = meg_fh.locs[startswith.(meg_fh.locs.label, "EEG"), :]
-@test lm_f[lm_f.label .== "nasion", :y][1] > 1000 * NeuroAnalyzer.median(eeg_fh.loc_y)
+@test lm_f[lm_f.label .== "nasion", :y][1] > 1000 * NA.median(eeg_fh.loc_y)
 # in-place, once only
 meg_tmp = deepcopy(meg_f)
 locs_head_frame!(meg_tmp)
@@ -1218,11 +1211,11 @@ meg_tmp.locs.loc_x .+= 0.05
 @info "Test: merge_surfaces()"
 t_v = [0.0 0 0; 1 0 0; 0 1 0; 0 0 1]
 t_f = [1 3 2; 1 2 4; 1 4 3; 2 3 4]
-s1 = NeuroAnalyzer.SURFACE(t_v, t_f; values = Dict(:a => [1.0, 2, 3, 4], :b => ones(4)),
+s1 = NA.SURFACE(t_v, t_f; values = Dict(:a => [1.0, 2, 3, 4], :b => ones(4)),
     frame = :tkr, header = Dict{Symbol, Any}(:file_name => "s1"))
-s2 = NeuroAnalyzer.SURFACE(t_v .+ 5, t_f; values = Dict(:a => [5.0, 6, 7, 8], :b => ones(4, 3)),
+s2 = NA.SURFACE(t_v .+ 5, t_f; values = Dict(:a => [5.0, 6, 7, 8], :b => ones(4, 3)),
     frame = :tkr)
-s3 = NeuroAnalyzer.SURFACE(t_v .+ 10, t_f; frame = :tkr)
+s3 = NA.SURFACE(t_v .+ 10, t_f; frame = :tkr)
 ms = merge_surfaces(s1, s2)
 @test size(ms.vertices) == (8, 3) && ms.vertices[5:8, :] == t_v .+ 5
 @test ms.faces == [t_f; t_f .+ 4] && ms.frame === :tkr
@@ -1233,11 +1226,11 @@ ms = merge_surfaces(s1, s2)
 @test ms.history == ["merge_surfaces(2 surfaces)"]
 ms = merge_surfaces([s1, s2, s3])
 @test size(ms.faces, 1) == 12 && isempty(ms.values) && ms.header[:vertices][3] == 9:12
-@test NeuroAnalyzer._mesh_signed_volume(ms.vertices, ms.faces) ≈ 3 / 6
+@test NA._mesh_signed_volume(ms.vertices, ms.faces) ≈ 3 / 6
 # the inputs are not changed
 @test s1.faces == t_f && s2.vertices == t_v .+ 5
 @test_throws ArgumentError merge_surfaces(s1)
-@test_throws ArgumentError merge_surfaces(s1, NeuroAnalyzer.SURFACE(t_v, t_f; frame = :ras))
+@test_throws ArgumentError merge_surfaces(s1, NA.SURFACE(t_v, t_f; frame = :ras))
 # inflated hemispheres side by side (right: the left one mirrored)
 lh_i = import_inflated(joinpath(testfiles_path, "mesh", "lh.inflated"))
 rh_i = deepcopy(lh_i)
@@ -1284,7 +1277,7 @@ sa3.header[:regions] = Dict{Symbol, DataFrame}()
 # source space with their triangles (left: 12 of 18 vertices with values, right: all 18)
 src_t = import_src(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
 stc_t = import_stc(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"), src_t; measure = :current, units = "A·m")
-srf_t = [NeuroAnalyzer.SURFACE(src_t.pos[src_t.space .== h, :], src_t.triangles[h]; frame = src_t.frame) for h in 1:2]
+srf_t = [NA.SURFACE(src_t.pos[src_t.space .== h, :], src_t.triangles[h]; frame = src_t.frame) for h in 1:2]
 lh_s = findall(==(1), stc_t.src.space)
 v_lh = stc_t.src.vertices[lh_s]
 # 0 steps: values at the sources only
@@ -1320,7 +1313,7 @@ ss = stc_surface(stc_t, srf_t; t = 3, name = :x)
 srf_h = deepcopy(srf_t[2]); srf_h.header[:hemisphere] = "rh"
 @test stc_surface(stc_t, srf_h; smooth = 0).values[:stc][:, 1] == stc_t.data[stc_t.src.space .== 2, 1, 1]
 # vector source estimate: components smoothed separately
-stc_v = NeuroAnalyzer.SOURCEESTIMATE(cat(stc_t.data, 2 .* stc_t.data, -stc_t.data; dims = 2), stc_t.src, stc_t.time)
+stc_v = NA.SOURCEESTIMATE(cat(stc_t.data, 2 .* stc_t.data, -stc_t.data; dims = 2), stc_t.src, stc_t.time)
 sv = stc_surface(stc_v, srf_t[1]; space = :lh, smooth = 2)
 @test size(sv.values[:stc]) == (18, 3) && sv.values[:stc][:, 2] ≈ 2 .* sv.values[:stc][:, 1]
 @test_throws ArgumentError stc_surface(stc_t, srf_t[1])                          # space not known
@@ -1329,7 +1322,7 @@ sv = stc_surface(stc_v, srf_t[1]; space = :lh, smooth = 2)
 @test_throws ArgumentError stc_surface(stc_t, srf_t[1]; space = :lh, smooth = -1)
 @test_throws ArgumentError stc_surface(stc_t, srf_t[1]; space = :lh, smooth = :linear)
 @test_throws ArgumentError stc_surface(stc_t, srf_t[1:1])                        # one surface per space
-@test_throws ArgumentError stc_surface(stc_t, NeuroAnalyzer.SURFACE(srf_t[1].vertices[1:4, :], [1 2 3; 1 3 4; 1 4 2; 2 4 3]); space = :lh)
+@test_throws ArgumentError stc_surface(stc_t, NA.SURFACE(srf_t[1].vertices[1:4, :], [1 2 3; 1 3 4; 1 4 2; 2 4 3]); space = :lh)
 vsrc_t = import_src(joinpath(testfiles_path, "mesh", "mne-test-vol-src.fif"))
 vstc_t = import_stc(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"), vsrc_t)
 @test_throws ArgumentError stc_surface(vstc_t, srf_t[1])                         # no cortical space
@@ -1343,7 +1336,7 @@ cav = [(i - 40)^2 + (j - 35)^2 + (k - 30)^2 <= 8^2 for (i, j, k) in g]
 blob = [(i - 74)^2 + (j - 5)^2 + (k - 5)^2 <= 3^2 for (i, j, k) in g]
 vol = 100.0 .* (ell .& .!cav) .+ 100.0 .* blob
 aff_s = [-1.5 0 0 60; 0 1.5 0 -50; 0 0 1.5 -40; 0 0 0 1]
-mri = NeuroAnalyzer.MRI(vol; affine = aff_s, frame = :ras)
+mri = NA.MRI(vol; affine = aff_s, frame = :ras)
 srf = scalp_surface(mri; step = 1)
 @test srf.frame === :ras && srf.header[:surface] == "scalp" && srf.header[:threshold] ≈ 10
 # one closed surface (no cavity, no blob): every edge in two triangles in opposite
@@ -1354,7 +1347,7 @@ edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
 # outward normals and the volume of the ellipsoid (mm³)
 sv = sum(eachrow(srf.faces)) do t
     a, b, c = (srf.vertices[k, :] for k in t)
-    return NeuroAnalyzer.LinearAlgebra.dot(a, NeuroAnalyzer.LinearAlgebra.cross(b, c)) / 6
+    return NA.LinearAlgebra.dot(a, NA.LinearAlgebra.cross(b, c)) / 6
 end
 @test sv ≈ 4 / 3 * pi * (30 * 25 * 20) * 1.5^3 rtol = 0.05
 # extent along x (mm): 2 × 30 voxels × 1.5 mm
@@ -1367,7 +1360,7 @@ srf2 = scalp_surface(mri; step = 2, smooth = 0)
 @test_throws ArgumentError scalp_surface(mri; threshold = 1000)
 
 @info "Test: vsearch() vs findmin()"
-let rng = NeuroAnalyzer.Random.Xoshiro(1), y = [-1.0, 0.0, 0.5, 2.25, 3.0, 7.0, 99.0]
+let rng = NA.Random.Xoshiro(1), y = [-1.0, 0.0, 0.5, 2.25, 3.0, 7.0, 99.0]
     # sorted, sorted with repeated values, unsorted; ties: the first index
     for x in (collect(0.0:0.5:20.0), sort(round.(5 .* rand(rng, 40); digits = 1)), 5 .* rand(rng, 40))
         ref = [findmin(abs.(x .- v)) for v in y]
@@ -1378,22 +1371,22 @@ let rng = NeuroAnalyzer.Random.Xoshiro(1), y = [-1.0, 0.0, 0.5, 2.25, 3.0, 7.0, 
 end
 
 @info "Test: perm_cmp() vs direct calculation"
-let rng = NeuroAnalyzer.Random.Xoshiro(1), a = randn(rng, 4, 5, 6), b = randn(rng, 4, 5, 6) .+ 0.5
-    r = perm_cmp(a, b; perm_n = 50, rng = NeuroAnalyzer.Random.Xoshiro(2))
-    ab, rg = cat(a, b; dims = 3), NeuroAnalyzer.Random.Xoshiro(2)
+let rng = NA.Random.Xoshiro(1), a = randn(rng, 4, 5, 6), b = randn(rng, 4, 5, 6) .+ 0.5
+    r = perm_cmp(a, b; perm_n = 50, rng = NA.Random.Xoshiro(2))
+    ab, rg = cat(a, b; dims = 3), NA.Random.Xoshiro(2)
     m = map(1:50) do _
-        i = NeuroAnalyzer.StatsBase.sample(rg, 1:12, 12; replace = false)
-        NeuroAnalyzer.mean(ab[:, :, i[7:12]]; dims = 3) .- NeuroAnalyzer.mean(ab[:, :, i[1:6]]; dims = 3)
+        i = NA.StatsBase.sample(rg, 1:12, 12; replace = false)
+        NA.mean(ab[:, :, i[7:12]]; dims = 3) .- NA.mean(ab[:, :, i[1:6]]; dims = 3)
     end
     M = cat(m...; dims = 3)
-    df = NeuroAnalyzer.mean(b; dims = 3) .- NeuroAnalyzer.mean(a; dims = 3)
-    @test r.zmap ≈ ((df .- NeuroAnalyzer.mean(M; dims = 3)) ./ NeuroAnalyzer.std(M; dims = 3))[:, :, 1]
+    df = NA.mean(b; dims = 3) .- NA.mean(a; dims = 3)
+    @test r.zmap ≈ ((df .- NA.mean(M; dims = 3)) ./ NA.std(M; dims = 3))[:, :, 1]
 end
 
 @info "Test: _point_inside(), _vertex_dist()"
 let v = [0.0 0 0; 1 0 0; 0 1 0; 0 0 1], f = [1 3 2; 1 2 4; 1 4 3; 2 3 4]
-    @test NeuroAnalyzer._point_inside(0.1, 0.1, 0.1, v, f) && !NeuroAnalyzer._point_inside(0.5, 0.5, 0.5, v, f)
-    @test NeuroAnalyzer._vertex_dist(2.0, 0.0, 0.0, v) == 1.0
+    @test NA._point_inside(0.1, 0.1, 0.1, v, f) && !NA._point_inside(0.5, 0.5, 0.5, v, f)
+    @test NA._vertex_dist(2.0, 0.0, 0.0, v) == 1.0
 end
 
 true

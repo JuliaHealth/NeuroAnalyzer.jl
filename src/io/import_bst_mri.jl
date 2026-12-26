@@ -15,7 +15,7 @@ Brainstorm stores the voxels (`Cube`) with their size (`Voxsize`, mm) and the tr
 
 - `NeuroAnalyzer.MRI`
 """
-function import_bst_mri(file_name::String)::NeuroAnalyzer.MRI
+function import_bst_mri(file_name::String)::NA.MRI
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     lowercase(splitext(file_name)[2]) == ".mat" ||
@@ -52,5 +52,5 @@ function import_bst_mri(file_name::String)::NeuroAnalyzer.MRI
     )
     _info("Imported: $(join(size(data)[1:3], " × ")) voxels, $(size(data, 4)) volume(s) (frame: head)")
 
-    return NeuroAnalyzer.MRI(data; affine = affine, frame = :head, header = header)
+    return NA.MRI(data; affine = affine, frame = :head, header = header)
 end

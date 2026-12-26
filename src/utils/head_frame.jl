@@ -105,13 +105,13 @@ Transform the vertices of a surface with a 4×4 affine transform, e.g. to the he
 - `NeuroAnalyzer.SURFACE`
 """
 function surface_transform(
-    srf::NeuroAnalyzer.SURFACE,
+    srf::NA.SURFACE,
     T::AbstractMatrix{<:Real};
     frame::Symbol = :head,
-)::NeuroAnalyzer.SURFACE
+)::NA.SURFACE
     _check_transform(T)
     frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
-    srf_new = NeuroAnalyzer.SURFACE(
+    srf_new = NA.SURFACE(
         _apply_transform(T, srf.vertices),
         copy(srf.faces),
         deepcopy(srf.values),
@@ -234,10 +234,10 @@ Transform the channel locations of `obj` with a 4×4 affine transform (mm), e.g.
 - `NeuroAnalyzer.NEURO`
 """
 function locs_transform(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     T::AbstractMatrix{<:Real};
     system::String = "CapTrak",
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     locs_transform!(obj_new, T; system = system)
     return obj_new
@@ -259,7 +259,7 @@ Transform the channel locations of `obj` with a 4×4 affine transform (mm), see 
 - `Nothing`
 """
 function locs_transform!(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     T::AbstractMatrix{<:Real};
     system::String = "CapTrak",
 )::Nothing
@@ -276,7 +276,7 @@ end
 # transform of the locations of obj back to the head frame (mm), or the reason it is not
 # possible: the center subtracted by import_fiff() (`:locs_origin`, m), only while the
 # locations are the imported ones (coordinate system "" still valid, see locs_coord())
-function _locs_head_frame_t(obj::NeuroAnalyzer.NEURO)::Union{Matrix{Float64}, String}
+function _locs_head_frame_t(obj::NA.NEURO)::Union{Matrix{Float64}, String}
     DataFrames.nrow(obj.locs) > 0 || return "OBJ has no channel locations."
     rec = obj.header.recording
     o = get(rec, :locs_origin, Float64[])
@@ -304,7 +304,7 @@ Return a copy of `obj` with the channel locations moved back to the head frame o
 
 - `NeuroAnalyzer.NEURO`
 """
-function locs_head_frame(obj::NeuroAnalyzer.NEURO)::NeuroAnalyzer.NEURO
+function locs_head_frame(obj::NA.NEURO)::NA.NEURO
     obj_new = deepcopy(obj)
     locs_head_frame!(obj_new)
     return obj_new
@@ -327,7 +327,7 @@ It applies to the locations as imported by `import_fiff()`: an error is thrown i
 
 - `Nothing`
 """
-function locs_head_frame!(obj::NeuroAnalyzer.NEURO)::Nothing
+function locs_head_frame!(obj::NA.NEURO)::Nothing
     t = _locs_head_frame_t(obj)
     t isa String && throw(ArgumentError(t))
     locs_transform!(obj, t; system = "CapTrak")

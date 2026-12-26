@@ -89,7 +89,7 @@ Uses the first channel and first epoch to determine the wavelet frequency grid.
 - `Vector{Float64}`: center frequencies in Hz (rounded to 2 decimal places)
 """
 function cwtfrq(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     wt::T = wavelet(Morlet(2π); β = 2),
 ) where {T <: CWT}
     return _cwtfrq(@view(obj.data[1, :, 1]); fs = sr(obj), wt = wt)
@@ -203,7 +203,7 @@ The COI is the e-folding time of the wavelet power (Torrence & Compo 1998): the 
 Torrence C, Compo GP. A practical guide to wavelet analysis. Bulletin of the American Meteorological Society. 1998;79(1):61-78.
 """
 function cwtcoi(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     wt::T = wavelet(Morlet(2π); β = 2),
 )::Vector{Float64} where {T <: CWT}
     return _cwtcoi(@view(obj.data[1, :, 1]); fs = sr(obj), wt = wt)

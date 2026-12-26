@@ -35,13 +35,13 @@ Map a source estimate onto several surfaces, `srfs[i]` being the surface of the 
 - `Vector{NeuroAnalyzer.SURFACE}`
 """
 function stc_surface(
-    stc::NeuroAnalyzer.SOURCEESTIMATE,
-    srf::NeuroAnalyzer.SURFACE;
+    stc::NA.SOURCEESTIMATE,
+    srf::NA.SURFACE;
     space::Union{Nothing, Symbol} = nothing,
     t::Int64 = 1,
     smooth::Union{Int64, Symbol} = 10,
     name::Symbol = :stc,
-)::NeuroAnalyzer.SURFACE
+)::NA.SURFACE
     # validate
     _in(t, (1, length(stc.time)), "t")
     m, s, k = _stc_surface_mat(stc, srf, space, smooth)
@@ -60,12 +60,12 @@ function stc_surface(
 end
 
 function stc_surface(
-    stc::NeuroAnalyzer.SOURCEESTIMATE,
-    srfs::AbstractVector{NeuroAnalyzer.SURFACE};
+    stc::NA.SOURCEESTIMATE,
+    srfs::AbstractVector{NA.SURFACE};
     t::Int64 = 1,
     smooth::Union{Int64, Symbol} = 10,
     name::Symbol = :stc,
-)::Vector{NeuroAnalyzer.SURFACE}
+)::Vector{NA.SURFACE}
     cortical = findall(==(:surface), stc.src.kind)
     length(srfs) == length(cortical) || throw(
         ArgumentError(
@@ -81,8 +81,8 @@ end
 # vertices × sources of the space of the surface (sparse), the sources of that space (rows of
 # stc.data) and the space (index of stc.src.spaces)
 function _stc_surface_mat(
-    stc::NeuroAnalyzer.SOURCEESTIMATE,
-    srf::NeuroAnalyzer.SURFACE,
+    stc::NA.SOURCEESTIMATE,
+    srf::NA.SURFACE,
     space::Union{Nothing, Symbol},
     smooth::Union{Int64, Symbol},
 )::Tuple{SparseArrays.SparseMatrixCSC{Float64, Int64}, Vector{Int64}, Int64}
@@ -111,8 +111,8 @@ end
 
 # space of stc (index) of the surface: given, hemisphere of the surface, or the only one
 function _stc_space(
-    stc::NeuroAnalyzer.SOURCEESTIMATE,
-    srf::NeuroAnalyzer.SURFACE,
+    stc::NA.SOURCEESTIMATE,
+    srf::NA.SURFACE,
     space::Union{Nothing, Symbol},
     cortical::Vector{Int64},
 )::Int64

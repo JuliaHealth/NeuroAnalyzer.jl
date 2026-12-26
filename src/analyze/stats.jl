@@ -27,8 +27,8 @@ Named tuple:
 - `e_dev_mean::Vector{Float64}`: deviation of the epoch mean from the mean of all epochs
 """
 function epoch_stats(
-    obj::NeuroAnalyzer.NEURO;
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    obj::NA.NEURO;
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     e_mean::Vector{Float64},
     e_median::Vector{Float64},
@@ -111,8 +111,8 @@ Named tuple:
 - `c_dev_mean::Matrix{Float64}`: deviation of the channel mean from the mean of all channels (in the same epoch)
 """
 function channel_stats(
-    obj::NeuroAnalyzer.NEURO;
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    obj::NA.NEURO;
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     c_mean::Matrix{Float64},
     c_median::Matrix{Float64},

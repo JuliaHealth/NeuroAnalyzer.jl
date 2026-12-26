@@ -21,7 +21,7 @@ function import_stl(
     file_name::String;
     unit::Symbol = :mm,
     frame::Symbol = :unknown,
-)::NeuroAnalyzer.SURFACE
+)::NA.SURFACE
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     lowercase(splitext(file_name)[2]) == ".stl" ||
@@ -76,7 +76,7 @@ function import_stl(
         :file_type => binary ? "STL (binary)" : "STL (ASCII)",
         :unit => unit,
     )
-    return NeuroAnalyzer.SURFACE(v, faces; frame = frame, header = header)
+    return NA.SURFACE(v, faces; frame = frame, header = header)
 end
 
 # merged vertices and triangles (1-based vertex indices) of an STL mesh, with the

@@ -20,7 +20,7 @@ Each row corresponds to one time point across all epochs (epochs are concatenate
 - For multi-epoch objects the time column contains `obj.time_pts`, which spans the full concatenated signal, not individual epoch times.
 - Channel columns are named via `labels(obj)`; ensure the object has channel labels assigned before calling this function.
 """
-function to_df(obj::NeuroAnalyzer.NEURO)::DataFrame
+function to_df(obj::NA.NEURO)::DataFrame
 
     # reshape (channels × samples × epochs) → (channels × total_samples),
     # then transpose to (total_samples × channels) for row-per-time-point layout

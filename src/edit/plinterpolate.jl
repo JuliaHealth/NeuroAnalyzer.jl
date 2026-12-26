@@ -3,7 +3,7 @@ export plinterpolate_channel!
 export plinterpolate
 
 # sample range (within an epoch) of the time segment seg, in seconds of the epoch time
-function _epoch_seg(obj::NeuroAnalyzer.NEURO, seg::Tuple{Real, Real})::UnitRange{Int64}
+function _epoch_seg(obj::NA.NEURO, seg::Tuple{Real, Real})::UnitRange{Int64}
     seg[1] < seg[2] || throw(ArgumentError("seg[1] must be < seg[2]."))
     et = obj.epoch_time
     et[1] <= seg[1] && seg[2] <= et[end] ||
@@ -45,13 +45,13 @@ The channel is interpolated from the other good signal channels (bad channels ar
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function plinterpolate_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     imethod::Symbol = :tp,
     reset_bads::Bool = false,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     ep = _ep(obj, ep)
     obj_new = deepcopy(obj)
     plinterpolate_channel!(
@@ -85,7 +85,7 @@ Interpolate channel using planar interpolation.
 - `Nothing`
 """
 function plinterpolate_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,

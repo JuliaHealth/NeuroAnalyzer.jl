@@ -19,7 +19,7 @@ The NIRS format is a MATLAB `.mat` file containing raw intensity data (`d`), a t
 
 1. https://github.com/BUNPC/Homer3/wiki/HOMER3-file-formats
 """
-function import_nirs(file_name::String)::NeuroAnalyzer.NEURO
+function import_nirs(file_name::String)::NA.NEURO
     # validate
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
@@ -206,7 +206,7 @@ function import_nirs(file_name::String)::NeuroAnalyzer.NEURO
     )
     hdr = _create_header(; subject = s, recording = r)
 
-    obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
     # unit of the optode positions (system unknown)
     DataFrames.nrow(obj.locs) > 0 && _set_locs_coord!(
         obj,

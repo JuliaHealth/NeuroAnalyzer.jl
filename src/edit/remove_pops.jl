@@ -224,7 +224,7 @@ It is recommended to remove the DC offset (`remove_dc()`) and slow drifts (high-
 Large steps that do not return to the previous level within `r` samples (e.g. amplifier saturation, a lost electrode) are not pops: they are not repaired, a warning is shown and these segments should be checked (and rejected if necessary).
 """
 function remove_pops(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     repair::Bool = true,
     window::Real = 10.0,
@@ -232,7 +232,7 @@ function remove_pops(
     z::Real = 10,
     a_min::Real = 5,
     r2_min::Real = 0.8,
-)::Union{Tuple{NeuroAnalyzer.NEURO, DataFrame}, DataFrame}
+)::Union{Tuple{NA.NEURO, DataFrame}, DataFrame}
     # detection only: obj is not modified (no copy needed)
     repair || return remove_pops!(
         obj;
@@ -281,7 +281,7 @@ Detect and repair electrode pops in-place (see `remove_pops()`).
 - `DataFrame`: detected pops: `:channel` (label), `:sample`, `:time` (s), `:amplitude` (channel units), `:tau` (recovery time constant, s)
 """
 function remove_pops!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     repair::Bool = true,
     window::Real = 10.0,

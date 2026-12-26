@@ -22,7 +22,7 @@ function _draw_head_labels!(
         plane === :xy ? fid_names :
         plane === :xz ? ["IN", "LPA", "RPA"] : ["NAS", "IN", "RPA"]
     # (eachindex of a NamedTuple gives its keys, not positions)
-    for (idx, pt) in enumerate(values(NeuroAnalyzer._FIDUCIAL_POINTS))
+    for (idx, pt) in enumerate(values(NA._FIDUCIAL_POINTS))
         fid_names[idx] in visible || continue
         fid_loc_x, fid_loc_y = if plane === :xy
             pt[1], pt[2]
@@ -444,7 +444,7 @@ end
 
 # position and moment of a dipole at time point t
 function _dipole_at(
-    d::NeuroAnalyzer.DIPOLE,
+    d::NA.DIPOLE,
     t::Int64,
 )::Tuple{Vector{Float64}, Vector{Float64}}
     1 <= t <= size(d.q, 2) || throw(ArgumentError("t must be in [1, $(size(d.q, 2))]."))
@@ -516,7 +516,7 @@ Add a head outline with the locations of the plotted channels (`plot_locs(; ps =
 """
 function _ch_locs_inset!(
     fig::GLMakie.Figure,
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{Integer, AbstractVector{<:Integer}},
     colors::AbstractVector;
     pos::Symbol = :outside,
@@ -908,7 +908,7 @@ function _scale_labels!(
             # top of the value at the bottom of the label (label centered at its tick)
             p[k] = GLMakie.Point2f(x, vp.origin[2] + fy * vp.widths[2] - fs / 2)
         end
-        txt.val = t
+        txt[] = t
         pos[] = p
         return nothing
     end

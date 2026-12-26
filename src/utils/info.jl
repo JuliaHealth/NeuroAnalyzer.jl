@@ -60,7 +60,7 @@ Return the sampling rate of a NEURO object.
 
 - `Int64`: sampling rate in Hz
 """
-function sr(obj::NeuroAnalyzer.NEURO)::Int64
+function sr(obj::NA.NEURO)::Int64
     return obj.header.recording[:sampling_rate]
 end
 
@@ -78,7 +78,7 @@ Return the number of channels of a given type.
 
 - `Int64`: number of channels of the requested type
 """
-function nchannels(obj::NeuroAnalyzer.NEURO; type::String = "all")::Int64
+function nchannels(obj::NA.NEURO; type::String = "all")::Int64
     # validate
     _check_var(type, _CHANNEL_TYPES, "type")
     length(obj.header.recording[:channel_type]) != 0 ||
@@ -104,7 +104,7 @@ Return the number of epochs.
 
 - `Int64`: number of epochs (third data dimension)
 """
-function nepochs(obj::NeuroAnalyzer.NEURO)::Int64
+function nepochs(obj::NA.NEURO)::Int64
     return size(obj.data, 3)
 end
 
@@ -121,7 +121,7 @@ Return the total signal length in samples (across all epochs).
 
 - `Int64`: total number of samples; for a 3-D array this equals `epoch_len × nepochs`
 """
-function signal_len(obj::NeuroAnalyzer.NEURO)::Int64
+function signal_len(obj::NA.NEURO)::Int64
     return size(obj.data, 2) * size(obj.data, 3)
 end
 
@@ -138,7 +138,7 @@ Return the epoch length in samples.
 
 - `Int64`: number of samples per epoch (second data dimension)
 """
-function epoch_len(obj::NeuroAnalyzer.NEURO)::Int64
+function epoch_len(obj::NA.NEURO)::Int64
     return size(obj.data, 2)
 end
 
@@ -155,7 +155,7 @@ Return the total signal duration in seconds.
 
 - `Float64`: duration in seconds
 """
-function signal_duration(obj::NeuroAnalyzer.NEURO)::Float64
+function signal_duration(obj::NA.NEURO)::Float64
     return signal_len(obj) / sr(obj)
 end
 
@@ -172,7 +172,7 @@ Return the epoch duration in seconds.
 
 - `Float64`: duration of one epoch in seconds
 """
-function epoch_duration(obj::NeuroAnalyzer.NEURO)::Float64
+function epoch_duration(obj::NA.NEURO)::Float64
     return size(obj, 2) / sr(obj)
 end
 
@@ -198,7 +198,7 @@ faces = keep_epoch(obj; ep = get_epochs(obj; condition = "face"))
 ```
 """
 function get_epochs(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     condition::Union{Nothing, String, Vector{String}, Regex} = nothing,
     rejected::Bool = false,
 )::Vector{Int64}
@@ -229,7 +229,7 @@ Return the condition labels of the epochs (epoch metadata, `obj.epochs`), in the
 
 - `Vector{String}`: unique condition labels (without the empty label of epochs without a condition)
 """
-function epoch_conditions(obj::NeuroAnalyzer.NEURO)::Vector{String}
+function epoch_conditions(obj::NA.NEURO)::Vector{String}
     return Base.filter(!isempty, unique(_epochs_table(obj).condition))
 end
 
@@ -246,7 +246,7 @@ Return the processing history log: one entry per processing call, written as Jul
 
 - `Vector{String}`: list of processing steps applied to the object
 """
-function history(obj::NeuroAnalyzer.NEURO)::Vector{String}
+function history(obj::NA.NEURO)::Vector{String}
     return obj.history
 end
 
@@ -263,7 +263,7 @@ Return channel labels.
 
 - `Vector{String}`: channel label strings
 """
-function labels(obj::NeuroAnalyzer.NEURO)::Vector{String}
+function labels(obj::NA.NEURO)::Vector{String}
     # validate
     length(obj.header.recording[:label]) > 0 ||
         throw(ArgumentError("OBJ has no channel labels."))
@@ -283,7 +283,7 @@ Return optode labels (NIRS objects only).
 
 - `Vector{String}`: optode label strings
 """
-function optode_labels(obj::NeuroAnalyzer.NEURO)::Vector{String}
+function optode_labels(obj::NA.NEURO)::Vector{String}
     # validate
     _check_chtype(obj, "nirs")
     length(obj.header.recording[:optode_labels]) > 0 ||
@@ -305,7 +305,7 @@ Return source labels (NIRS objects only).
 
 - `Vector{String}`: source label strings
 """
-function source_labels(obj::NeuroAnalyzer.NEURO)::Vector{String}
+function source_labels(obj::NA.NEURO)::Vector{String}
     # validate
     _check_chtype(obj, "nirs")
     length(obj.header.recording[:src_labels]) > 0 ||
@@ -327,7 +327,7 @@ Return detector labels (NIRS objects only).
 
 - `Vector{String}`: detector label strings
 """
-function detector_labels(obj::NeuroAnalyzer.NEURO)::Vector{String}
+function detector_labels(obj::NA.NEURO)::Vector{String}
     # validate
     _check_chtype(obj, "nirs")
     length(obj.header.recording[:det_labels]) > 0 ||
@@ -349,7 +349,7 @@ Return channel type strings.
 
 - `Vector{String}`: channel type strings (one per channel)
 """
-function chtypes(obj::NeuroAnalyzer.NEURO)::Vector{String}
+function chtypes(obj::NA.NEURO)::Vector{String}
     # validate
     length(obj.header.recording[:channel_type]) > 0 ||
         throw(ArgumentError("OBJ has no channel types."))
@@ -359,7 +359,7 @@ end
 
 # internal helper: print the common header/info block
 # both `header()` and `info()` display identical metadata; extracted here to avoid duplication
-function _print_header(obj::NeuroAnalyzer.NEURO)
+function _print_header(obj::NA.NEURO)
     println("              Data type: $(uppercase(obj.header.recording[:data_type]))")
     println("            File format: $(obj.header.recording[:file_type])")
     println("            Source file: $(obj.header.recording[:file_name])")
@@ -470,7 +470,7 @@ Print object header metadata to stdout.
 
 - `Nothing`
 """
-function header(obj::NeuroAnalyzer.NEURO)::Nothing
+function header(obj::NA.NEURO)::Nothing
     _print_header(obj)
 
     return nothing
@@ -490,7 +490,7 @@ Print object metadata and channel table. Optionally return data as a DataFrame.
 
 - `Nothing` if `df=false`, or a `DataFrame` if `df=true`.
 """
-function info(obj::NeuroAnalyzer.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
+function info(obj::NA.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
     _print_header(obj)
     println()
     println("Channels:")
@@ -545,7 +545,7 @@ Return or print information for a single channel.
 - `Nothing` when `pr=true`, or `String` when `pr=false`.
 """
 function channel_info(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     pr::Bool = true,
 )::Union{Nothing, String}
@@ -603,7 +603,7 @@ Region picks select channels whose label contains the region letter (`F`, `T`, `
 - `Vector{String}`: channel names matching the pick
 """
 function channel_pick(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     pick::Union{Symbol, Vector{Symbol}},
 )::Vector{String}
     # validate
@@ -684,7 +684,7 @@ Return channel names belonging to a predefined spatial cluster.
 
 - `Vector{String}`: channel names present in the object that belong to the cluster
 """
-function channel_cluster(obj::NeuroAnalyzer.NEURO; cluster::Symbol)::Vector{String}
+function channel_cluster(obj::NA.NEURO; cluster::Symbol)::Vector{String}
     # validate
     length(labels(obj)) != 0 || throw(ArgumentError("OBJ does not contain channel labels."))
     _check_var(cluster, [:f1, :f2, :t1, :t2, :c1, :c2, :p1, :p2, :o], "cluster")
@@ -767,7 +767,7 @@ When `band = :list`, the available band names are printed to stdout and the func
 
 - `Tuple{Float64, Float64}`: `(low_Hz, high_Hz)` limits, clamped to the Nyquist frequency if necessary
 """
-function band_frq(obj::NeuroAnalyzer.NEURO; band::Symbol)::Tuple{Float64, Float64}
+function band_frq(obj::NA.NEURO; band::Symbol)::Tuple{Float64, Float64}
     # validate
     bands = [
         :list, :total, :delta, :theta, :alpha, :alpha_lower, :alpha_higher,
@@ -856,7 +856,7 @@ Statistics reported: range, mean, SD, minimum, Q1 (25th percentile), median, Q3 
 
 - `Nothing` when `df=false`, or a `DataFrame` when `df=true`
 """
-function describe(obj::NeuroAnalyzer.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
+function describe(obj::NA.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
     d = zeros(8, nchannels(obj))
     @inbounds Threads.@threads for idx = 1:nchannels(obj)
         # all samples of the channel across epochs
@@ -924,7 +924,7 @@ Return the size of the object data array.
 
 - `Tuple{Int64, Int64, Int64}`: (channels, samples, epochs).
 """
-function Base.size(obj::NeuroAnalyzer.NEURO)::Tuple{Int64, Int64, Int64}
+function Base.size(obj::NA.NEURO)::Tuple{Int64, Int64, Int64}
     return size(obj.data)
 end
 
@@ -942,7 +942,7 @@ Return the size of the object data array along dimension `d`.
 
 - `Int64`: size along dimension `d`
 """
-function Base.size(obj::NeuroAnalyzer.NEURO, d::Int64)::Int64
+function Base.size(obj::NA.NEURO, d::Int64)::Int64
 
     # validate
     d in [1, 2, 3] || throw(ArgumentError("d must be in [1, 3]."))
@@ -963,7 +963,7 @@ Return the data type string of the object.
 
 - `String`: data type (e.g. `"eeg"`, `"meg"`, `"nirs"`).
 """
-function datatype(obj::NeuroAnalyzer.NEURO)::String
+function datatype(obj::NA.NEURO)::String
     return obj.header.recording[:data_type]
 end
 
@@ -980,7 +980,7 @@ Return the channel order indices stored in the object header.
 
 - `Vector{Int64}`: channel order indices
 """
-function channel_order(obj::NeuroAnalyzer.NEURO)::Vector{Int64}
+function channel_order(obj::NA.NEURO)::Vector{Int64}
     return obj.header.recording[:channel_order]
 end
 
@@ -997,7 +997,7 @@ Remove subject's data from the header.
 
 - `NeuroAnalyzer.NEURO`: new NEURO object without subject's data
 """
-function anonymize(obj::NeuroAnalyzer.NEURO)::NeuroAnalyzer.NEURO
+function anonymize(obj::NA.NEURO)::NA.NEURO
     # create new dataset
     obj_tmp = deepcopy(obj)
     anonymize!(obj_tmp)
@@ -1018,7 +1018,7 @@ Remove subject's data from the header in-place.
 
 - `Nothing`
 """
-function anonymize!(obj::NeuroAnalyzer.NEURO)::Nothing
+function anonymize!(obj::NA.NEURO)::Nothing
     obj.header.subject[:first_name] = ""
     obj.header.subject[:middle_name] = ""
     obj.header.subject[:last_name] = ""
@@ -1031,14 +1031,14 @@ end
 _show_s(n::Integer, fs::Real)::String = string(round(n / fs; digits = 2)) * " s"
 
 # continuous: length; epoched: number of epochs × epoch length
-function _show_len(obj::NeuroAnalyzer.NEURO)::String
+function _show_len(obj::NA.NEURO)::String
     fs = sr(obj)
     ne = nepochs(obj)
     ne == 1 && return "$(_show_s(signal_len(obj), fs)) ($(signal_len(obj)) samples)"
     return "$ne × $(_show_s(epoch_len(obj), fs)) ($(epoch_len(obj)) samples)"
 end
 
-function Base.show(io::IO, ::MIME"text/plain", obj::NeuroAnalyzer.NEURO)
+function Base.show(io::IO, ::MIME"text/plain", obj::NA.NEURO)
     rec = obj.header.recording
     println(io, "NeuroAnalyzer NEURO ($(uppercase(datatype(obj))))")
     # channels by type, in order of appearance
@@ -1064,7 +1064,7 @@ function Base.show(io::IO, ::MIME"text/plain", obj::NeuroAnalyzer.NEURO)
     return nothing
 end
 
-Base.show(io::IO, obj::NeuroAnalyzer.NEURO) = print(
+Base.show(io::IO, obj::NA.NEURO) = print(
     io,
     "NEURO($(uppercase(datatype(obj))), $(nchannels(obj)) ch, $(sr(obj)) Hz, " *
     (nepochs(obj) == 1 ? _show_s(signal_len(obj), sr(obj)) :

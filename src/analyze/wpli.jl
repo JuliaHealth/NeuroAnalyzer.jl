@@ -146,15 +146,15 @@ Named tuple:
 wPLI calculated within single epochs is biased upwards for short epochs of narrowband signals (few independent time points), even for zero-lag coupling; with several epochs, `across_epochs = true` (optionally with `debiased = true`) is recommended.
 """
 function wpli(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     debiased::Bool = false,
     across_epochs::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     pv::Matrix{Float64},
     sd::Array{Float64, 3},
@@ -237,11 +237,11 @@ Calculate weighted PLI (Phase Lag Index) for a NEURO object.
 wPLI calculated within single epochs is biased upwards for short epochs of narrowband signals; with several epochs, `across_epochs = true` (optionally with `debiased = true`) is recommended.
 """
 function wpli(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     debiased::Bool = false,
     across_epochs::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

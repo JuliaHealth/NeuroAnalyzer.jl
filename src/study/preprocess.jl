@@ -16,7 +16,7 @@ export study_ica_remove!
 # "1, 4"), so that they can be edited directly and are saved with the study
 
 # items of a list in a String column of the design ("" or a missing column: none)
-function _study_list(study::NeuroAnalyzer.STUDY, col::Symbol, r::Int64)::Vector{String}
+function _study_list(study::NA.STUDY, col::Symbol, r::Int64)::Vector{String}
     hasproperty(study.design, col) || return String[]
     v = study.design[r, col]
     (ismissing(v) || isnothing(v)) && return String[]
@@ -24,7 +24,7 @@ function _study_list(study::NeuroAnalyzer.STUDY, col::Symbol, r::Int64)::Vector{
 end
 
 # a String column of the design (created with "" if it does not exist)
-function _study_col!(study::NeuroAnalyzer.STUDY, col::Symbol)::Nothing
+function _study_col!(study::NA.STUDY, col::Symbol)::Nothing
     n = DataFrames.nrow(study.design)
     if !hasproperty(study.design, col)
         study.design[!, col] = fill("", n)
@@ -35,7 +35,7 @@ function _study_col!(study::NeuroAnalyzer.STUDY, col::Symbol)::Nothing
 end
 
 # component numbers of the design column `col`
-function _study_ic_list(study::NeuroAnalyzer.STUDY, col::Symbol, r::Int64)::Vector{Int64}
+function _study_ic_list(study::NA.STUDY, col::Symbol, r::Int64)::Vector{Int64}
     l = _study_list(study, col, r)
     idx = tryparse.(Int64, l)
     any(isnothing, idx) && throw(
@@ -48,7 +48,7 @@ end
 
 # row of the design of a subject (and session)
 function _study_row(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     subject::String,
     session::Union{Nothing, String},
 )::Int64
@@ -72,7 +72,7 @@ function _study_row(
 end
 
 # numbers of the EEG channels (get_channel(; type) returns their labels)
-function _study_eeg(obj::NeuroAnalyzer.NEURO)::Vector{Int64}
+function _study_eeg(obj::NA.NEURO)::Vector{Int64}
     l = get_channel(obj; type = "eeg")
     return isempty(l) ? Int64[] : get_channel(obj; ch = l)
 end
@@ -84,7 +84,7 @@ end
 # channels: `locs`, or the union of the EEG channels of the recordings (the order of the
 # recording with the most EEG channels, then the other channels in the order they are found)
 function _study_ref_locs(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     rows::Vector{Int64},
     locs::Union{Nothing, DataFrame},
 )::DataFrame
@@ -119,7 +119,7 @@ _study_locs_r(d::DataFrame, idx::AbstractVector{Int64})::Float64 =
 
 # add the EEG channels of `ref` that are missing in `obj` (zero signals, positions from `ref`
 # scaled to the size of the positions of `obj`); returns their labels
-function _study_add_missing!(obj::NeuroAnalyzer.NEURO, ref::DataFrame)::Vector{String}
+function _study_add_missing!(obj::NA.NEURO, ref::DataFrame)::Vector{String}
     have = lowercase.(labels(obj))
     miss = String[String(l) for l in ref.label if !(lowercase(l) in have)]
     isempty(miss) && return miss
@@ -194,7 +194,7 @@ The interpolated channels are unmarked as bad.
 - `DataFrame`: one row per recording: `subject`, `session`, `file` (output), `interpolated` (labels), `added` (labels of the added missing channels), `ok` and `error`
 """
 function study_interpolate!(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     out_dir::String,
     marked::Bool = true,
     detect::Union{Nothing, Symbol, Vector{Symbol}} = nothing,
@@ -214,7 +214,7 @@ function study_interpolate!(
 
     interpolated = Dict{Int64, String}()
     added = Dict{Int64, String}()
-    function _int(obj::NeuroAnalyzer.NEURO, r::Int64)::Nothing
+    function _int(obj::NA.NEURO, r::Int64)::Nothing
         eeg0 = labels(obj)[_study_eeg(obj)]
         isempty(eeg0) && throw(ArgumentError("The recording has no EEG channels."))
         miss = add_missing ? _study_add_missing!(obj, ref) : String[]
@@ -324,9 +324,9 @@ end
 # signal with the unmixing matrix; epoched recordings: the epochs are joined, the components
 # are returned for each epoch)
 function _study_ica_load(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     r::Int64,
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     check_signal::Bool = true,
 )
     _study_list(study, :ica_file, r) |> isempty && throw(
@@ -391,7 +391,7 @@ Decompose a high-pass filtered signal (e.g. 1 Hz), preferably continuous: the de
 See also `study_import_ica!()`: decompositions calculated in EEGLAB.
 """
 function study_ica!(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     ch::Union{String, Vector{String}, Regex} = "eeg",
     out_dir::String = "ica",
     method::Symbol = :fastica,
@@ -528,7 +528,7 @@ study_ica_remove!(study; out_dir = "clean")
 ```
 """
 function study_import_ica!(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     set_files::Union{Nothing, Vector{String}} = nothing,
     set_dir::Union{Nothing, String} = nothing,
     out_dir::String = "ica",
@@ -605,7 +605,7 @@ end
 # paths of the `.set` files in the folder `dir` and its subfolders, by file name; `nothing`: the
 # study folder or, for a study in the `derivatives` folder of a BIDS dataset, the dataset folder
 function _study_set_files(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     dir::Union{Nothing, String},
 )::Dict{String, Vector{String}}
     if isnothing(dir)
@@ -626,7 +626,7 @@ end
 
 # the EEGLAB dataset the recording `obj` was imported from, among the files `found`
 function _study_set_file(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     found::Dict{String, Vector{String}},
 )::String
     f = unique(_epochs_table(obj).source)
@@ -667,7 +667,7 @@ Named tuple:
 - `remove::Vector{Int64}`: components selected for removal
 """
 function study_ica(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     subject::String,
     session::Union{Nothing, String} = nothing,
 )::NamedTuple
@@ -702,7 +702,7 @@ Select the independent components to remove from a recording of the study (the `
 - `Nothing`
 """
 function study_ica_select!(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     subject::String,
     session::Union{Nothing, String} = nothing,
     ic_idx::Union{Int64, Vector{Int64}},
@@ -741,7 +741,7 @@ Remove the selected independent components (the `ica_remove` column of the desig
 - `DataFrame`: one row per recording: `subject`, `session`, `file` (output), `removed` (components), `ok` and `error`
 """
 function study_ica_remove!(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     out_dir::String,
     check_signal::Bool = true,
     overwrite::Bool = false,
@@ -750,7 +750,7 @@ function study_ica_remove!(
     hasproperty(study.design, :ica_file) ||
         throw(ArgumentError("No ICA decompositions (see study_ica!())."))
     removed = Dict{Int64, String}()
-    function _rm(obj::NeuroAnalyzer.NEURO, r::Int64)::Nothing
+    function _rm(obj::NA.NEURO, r::Int64)::Nothing
         idx = _study_ic_list(study, :ica_remove, r)
         if !isempty(idx)
             d = _study_ica_load(study, r, obj; check_signal = check_signal)

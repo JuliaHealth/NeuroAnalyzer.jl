@@ -137,11 +137,11 @@ The reference is the mean of the selected channels in each epoch (`ref = :channe
 - `NeuroAnalyzer.NEURO`: new object with denoised channels
 """
 function denoise_wien(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ref::Symbol = :channels,
     fsmooth::Real = 2,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     denoise_wien!(obj_new; ch = ch, ref = ref, fsmooth = fsmooth)
 
@@ -165,7 +165,7 @@ Denoise selected channels of a NEURO object in-place with a Wiener filter (see `
 - `Nothing`
 """
 function denoise_wien!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ref::Symbol = :channels,
     fsmooth::Real = 2,

@@ -106,11 +106,11 @@ Perform FFT-based denoising on selected channels of a NEURO object.
 - `NeuroAnalyzer.NEURO`: new object with denoised channels
 """
 function denoise_fft(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
     t::Real = 0,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     denoise_fft!(obj_new; ch = ch, pad = pad, t = t)
 
@@ -134,7 +134,7 @@ Perform FFT-based denoising in-place on selected channels of a NEURO object.
 - `Nothing`
 """
 function denoise_fft!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
     t::Real = 0,

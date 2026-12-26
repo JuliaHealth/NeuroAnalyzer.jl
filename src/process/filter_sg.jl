@@ -91,11 +91,11 @@ Apply a Savitzky-Golay filter to selected channels of a NEURO object.
 - `NeuroAnalyzer.NEURO`: new object with filtered channels
 """
 function filter_sg(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     order::Int64 = 6,
     window::Int64 = 11,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     filter_sg!(obj_new; ch = ch, order = order, window = window)
 
@@ -119,7 +119,7 @@ Apply a Savitzky-Golay filter in-place to selected channels of a NEURO object.
 - `Nothing`
 """
 function filter_sg!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     order::Int64 = 6,
     window::Int64 = 11,

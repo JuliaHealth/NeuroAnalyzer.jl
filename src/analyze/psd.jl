@@ -729,7 +729,7 @@ Named tuple:
 - `:welch`, `:fft`, `:mt` and `:stft` return a one-sided PSD (units²/Hz). `:mw` and `:gh` return band power (units²) at each frequency and are not directly comparable with the other methods.
 """
 function psd(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     db::Bool = false,
     method::Symbol = :welch,
@@ -742,8 +742,8 @@ function psd(
     gw::Real = 5,
     flim::Tuple{Real, Real} = (0, sr(obj) / 2),
     demean::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     p::Array{Float64, 3},
     f::Vector{Float64},

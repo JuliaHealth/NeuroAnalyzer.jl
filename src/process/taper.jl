@@ -74,10 +74,10 @@ Taper the signal.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function taper(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     t::Vector{<:Real},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     taper!(obj_new; ch = ch, t = t)
 
@@ -100,7 +100,7 @@ Taper the signal.
 - `Nothing`
 """
 function taper!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     t::Vector{<:Real},
 )::Nothing

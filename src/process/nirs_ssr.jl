@@ -28,13 +28,13 @@ The short channels are not changed.
 2. Scholkmann F, Kleiser S, Metz AJ, et al. A review on continuous wave functional near-infrared spectroscopy and imaging instrumentation and methodology. NeuroImage. 2014;85:6–27.
 """
 function nirs_ssr(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = get_channel(
         obj;
         type = ["nirs_hbo", "nirs_hbr"],
     ),
     short_t::Real = 15,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     nirs_ssr!(obj_new; ch = ch, short_t = short_t)
 
@@ -57,7 +57,7 @@ Short-separation regression of NIRS signals. See `nirs_ssr()`.
 - `Nothing`
 """
 function nirs_ssr!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = get_channel(
         obj;
         type = ["nirs_hbo", "nirs_hbr"],

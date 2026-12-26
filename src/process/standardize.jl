@@ -51,9 +51,9 @@ Standardize channels.
 - `Vector{ZScoreTransform{Float64, Vector{Float64}}}`
 """
 function standardize(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-)::Tuple{NeuroAnalyzer.NEURO, Vector{ZScoreTransform{Float64, Vector{Float64}}}}
+)::Tuple{NA.NEURO, Vector{ZScoreTransform{Float64, Vector{Float64}}}}
     obj_new = deepcopy(obj)
     scaler = standardize!(obj_new; ch = ch)
 
@@ -75,7 +75,7 @@ Standardize channels.
 - `Vector{ZScoreTransform{Float64, Vector{Float64}}}`
 """
 function standardize!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
 )::Vector{ZScoreTransform{Float64, Vector{Float64}}}
     # resolve channel names to integer indices

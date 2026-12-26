@@ -95,7 +95,7 @@ end
 
 """Assert that all channel names in `ch` exist in the object."""
 function _check_channels(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{String, Vector{String}, Regex},
 )::Nothing
     _check_channels(get_channel(obj; type = :all), ch)
@@ -104,7 +104,7 @@ end
 
 """Assert that all channel names in `ch` exist among channels of `type`."""
 function _check_channels(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Union{String, Vector{String}, Regex},
     type::String,
 )::Nothing
@@ -140,7 +140,7 @@ end
 
 """Assert that all epoch indices are within `[1, nepochs(obj)]` (`:all`: all epochs)."""
 function _check_epochs(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     epoch::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::Nothing
     epoch isa Symbol && (_ep(obj, epoch); return nothing)
@@ -179,7 +179,7 @@ Epochs of the argument `ep`: `:all` → all epochs of `obj` (`1:nepochs(obj)`); 
 ranges → `Vector{Int64}`; one epoch number and `nothing` unchanged.
 """
 function _ep(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol},
 )::Union{Nothing, Int64, Vector{Int64}}
     if ep isa Symbol
@@ -190,13 +190,13 @@ function _ep(
 end
 
 """Assert that the time segment `seg` is valid for `obj`."""
-function _check_segment(obj::NeuroAnalyzer.NEURO, seg::Tuple{Real, Real})::Nothing
+function _check_segment(obj::NA.NEURO, seg::Tuple{Real, Real})::Nothing
     _check_segment(obj, seg[1], seg[2])
     return nothing
 end
 
 """Assert that the time segment `[from, to]` lies within `obj`'s time axis."""
-function _check_segment(obj::NeuroAnalyzer.NEURO, from::Real, to::Real)::Nothing
+function _check_segment(obj::NA.NEURO, from::Real, to::Real)::Nothing
     t0, t1 = obj.time_pts[1], obj.time_pts[end]
     to >= from ||
         throw(ArgumentError("Segment end ($to) must be ≥ than segment start ($from)."))
@@ -253,7 +253,7 @@ function _check_markers(markers::Vector{String}, marker::String)::Nothing
 end
 
 """Assert that `marker` is a known marker value in `obj`."""
-function _check_markers(obj::NeuroAnalyzer.NEURO, marker::String)::Nothing
+function _check_markers(obj::NA.NEURO, marker::String)::Nothing
     marker in unique(obj.markers[!, :value]) ||
         throw(ArgumentError("Marker '$marker' not found."))
     return nothing
@@ -265,7 +265,7 @@ end
 
 """Assert that `obj`'s data type matches `type` (String or Vector{String})."""
 function _check_datatype(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     type::Union{String, Vector{String}},
 )::Nothing
     dt = datatype(obj)

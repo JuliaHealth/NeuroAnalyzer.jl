@@ -37,7 +37,7 @@ Named tuple:
 - `U::Matrix{Float64}`: orthonormal basis of the noise subspace (in SI units)
 """
 function generate_ssp_projectors(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     pidx::Union{Int64, Vector{Int64}} = 0,
 )::@NamedTuple{
     ssp_projectors::Matrix{Float64},
@@ -142,9 +142,9 @@ Apply SSP projectors generated from embedded projections to a MEG object. All ep
 - `NeuroAnalyzer.NEURO`: output NEURO object with SSP projections applied
 """
 function apply_ssp_projectors(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     pidx::Union{Int64, Vector{Int64}} = 0,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     apply_ssp_projectors!(obj_new; pidx = pidx)
 
@@ -166,7 +166,7 @@ Apply SSP projectors from embedded projections. All epochs are processed.
 - `Nothing`
 """
 function apply_ssp_projectors!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     pidx::Union{Int64, Vector{Int64}} = 0,
 )::Nothing
     # validate

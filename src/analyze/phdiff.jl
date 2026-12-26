@@ -24,8 +24,8 @@ function _phdiff(
     pad::Int64 = 0,
     h::Bool = false,
 )::Vector{Float64}
-    h1 = h ? NeuroAnalyzer.htransform(s1) : NeuroAnalyzer.ftransform(s1; pad = pad)
-    h2 = h ? NeuroAnalyzer.htransform(s2) : NeuroAnalyzer.ftransform(s2; pad = pad)
+    h1 = h ? NA.htransform(s1) : NA.ftransform(s1; pad = pad)
+    h2 = h ? NA.htransform(s2) : NA.ftransform(s2; pad = pad)
     ph1 = h1.ph
     ph2 = h2.ph
 
@@ -84,7 +84,7 @@ function _phdiff(
     if avg === :phase
         @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             s_ch = @view(s[idx[1], :, idx[2]])
-            ph[:, idx] = h ? phases(s_ch) : NeuroAnalyzer.ftransform(s_ch; pad = pad).ph
+            ph[:, idx] = h ? phases(s_ch) : NA.ftransform(s_ch; pad = pad).ph
         end
     end
     cs = Base.cis.(ph)
@@ -133,12 +133,12 @@ Calculate phase difference between channels and mean phase of reference `ch`.
 - `Array{Float64, 3}`
 """
 function phdiff(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     avg::Symbol = :phase,
     pad::Int64 = 0,
     h::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

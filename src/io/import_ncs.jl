@@ -23,7 +23,7 @@ Events are read from the Neuralynx event file (`.nev`) in the folder of the sign
 
 - `NeuroAnalyzer.NEURO`
 """
-function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer.NEURO
+function import_ncs(file_name::String; line_frequency::Real = 50)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) ||
@@ -187,7 +187,7 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NeuroAnalyzer
     )
 
     locs = _initialize_locs()
-    obj = NeuroAnalyzer.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
     _initialize_locs!(obj)
 
     _imported(obj)

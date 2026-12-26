@@ -145,7 +145,7 @@ Blocks (`[[blocks]]`), presented in the order of the file:
 
 With `seed` the order of the trials and the random durations are the same for each participant; without it they are different in each run. The seed is saved in the log.
 """
-function test_load(file_name::String)::NeuroAnalyzer.EXPERIMENT
+function test_load(file_name::String)::NA.EXPERIMENT
     file_name = abspath(file_name)
     d = _test_read(file_name)
     src = basename(file_name)
@@ -258,7 +258,7 @@ List the trials of an experiment in the order of presentation, e.g. to check the
 - `df::DataFrame`: block, number of the trial in the block, step with the response, number of the response in this step, columns of the conditions, and the columns filled in by `test_run()`: `onset`, `response`, `rt`, `response_duration`, `correct`
 """
 function test_trials(
-    e::NeuroAnalyzer.EXPERIMENT;
+    e::NA.EXPERIMENT;
     seed::Union{Nothing, Int64} = e.seed,
 )::DataFrame
     rng = isnothing(seed) ? Random.Xoshiro() : Random.Xoshiro(seed)

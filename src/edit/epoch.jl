@@ -30,17 +30,17 @@ Epochs are created either by splitting at marker positions (when `marker_value` 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function epoch(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     marker_value::Union{String, Vector{String}, Regex} = "",
     marker_type::String = "",
     offset::Real = 0,
     ep_len::Union{Real, Nothing} = nothing,
     overlap::Real = 0,
     condition::Union{String, AbstractDict} = "value",
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
     reject::Union{Nothing, Real, AbstractDict} = nothing,
     flat::Union{Nothing, Real, AbstractDict} = nothing,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # the data are replaced, not modified: they do not have to be copied
     obj_new = _copy_shared(obj)
     epoch!(
@@ -84,14 +84,14 @@ Epochs are created either by splitting at marker positions (when `marker_value` 
 - `Nothing`
 """
 function epoch!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     marker_value::Union{String, Vector{String}, Regex} = "",
     marker_type::String = "",
     offset::Real = 0,
     ep_len::Union{Real, Nothing} = nothing,
     overlap::Real = 0,
     condition::Union{String, AbstractDict} = "value",
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
     reject::Union{Nothing, Real, AbstractDict} = nothing,
     flat::Union{Nothing, Real, AbstractDict} = nothing,
 )::Nothing
@@ -314,7 +314,7 @@ Return a copy of `obj` with the epoch time axis shifted by `ts` seconds.
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function epoch_ts(obj::NeuroAnalyzer.NEURO; ts::Real)::NeuroAnalyzer.NEURO
+function epoch_ts(obj::NA.NEURO; ts::Real)::NA.NEURO
     obj_new = deepcopy(obj)
     epoch_ts!(obj_new; ts = ts)
 
@@ -335,7 +335,7 @@ Shift the epoch time axis by `ts` seconds in-place.
 
 - `Nothing`
 """
-function epoch_ts!(obj::NeuroAnalyzer.NEURO; ts::Real)::Nothing
+function epoch_ts!(obj::NA.NEURO; ts::Real)::Nothing
     obj.epoch_time .+= ts
     _history!(obj, "epoch_ts", (; ts))
 
@@ -358,10 +358,10 @@ Return a copy of `obj` trimmed to a sub-range within each epoch.
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function subepoch(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ep_start::Real,
     ep_end::Real,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # the data are replaced, not modified: they do not have to be copied
     obj_new = _copy_shared(obj)
     subepoch!(obj_new; ep_start = ep_start, ep_end = ep_end)
@@ -385,7 +385,7 @@ Trim each epoch to a sub-range in-place.
 - `Nothing`
 """
 function subepoch!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ep_start::Real,
     ep_end::Real,
 )::Nothing

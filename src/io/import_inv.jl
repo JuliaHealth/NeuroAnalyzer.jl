@@ -22,7 +22,7 @@ Inverse operators with a diagonal noise covariance: `apply_inverse()` of MNE-Pyt
 
 - `NeuroAnalyzer.INVERSE`
 """
-function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
+function import_inv(file_name::String)::NA.INVERSE
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     _is_fiff_name(file_name) ||
@@ -185,7 +185,7 @@ function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
         Float64(orient_prior[1])
     end
 
-    noise = NeuroAnalyzer.NOISECOV(
+    noise = NA.NOISECOV(
         C .* scale .* scale',
         labels,
         types,
@@ -219,7 +219,7 @@ function import_inv(file_name::String)::NeuroAnalyzer.INVERSE
         :ch_info => [get(chs, l, nothing) for l in labels],
         :units => "A·m",
     )
-    return NeuroAnalyzer.INVERSE(
+    return NA.INVERSE(
         labels,
         types,
         src,
@@ -300,11 +300,11 @@ end
 
 # source space moved to `frame` (MRI → head transform of the file)
 function _src_to_frame(
-    src::NeuroAnalyzer.SOURCESPACE,
+    src::NA.SOURCESPACE,
     frame::Symbol,
     mri_head::Union{Nothing, AbstractMatrix},
     file_name::String,
-)::NeuroAnalyzer.SOURCESPACE
+)::NA.SOURCESPACE
     src.frame === frame && return src
     T = if src.frame === :tkr && frame === :head && !isnothing(mri_head)
         mri_head
@@ -313,7 +313,7 @@ function _src_to_frame(
     else
         throw(ArgumentError("$file_name: sources cannot be transformed from :$(src.frame) to :$frame."))
     end
-    return NeuroAnalyzer.SOURCESPACE(
+    return NA.SOURCESPACE(
         _apply_transform(T, src.pos),
         src.normals * permutedims(T[1:3, 1:3]),
         src.space,

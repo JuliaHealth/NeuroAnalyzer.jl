@@ -25,7 +25,7 @@ function _locs3d_fit()::NamedTuple
     return lock(_LOCS3D_LOCK) do
         isnothing(_LOCS3D_FIT[]) || return _LOCS3D_FIT[]
         _LOCS3D_FIT[] = _silent() do
-            f_1005 = joinpath(NeuroAnalyzer._PATH, "locs", "standard_1005.elc")
+            f_1005 = joinpath(NA._PATH, "locs", "standard_1005.elc")
             locs = locs_transform(
                 import_locs(f_1005),
                 head_frame(import_landmarks(f_1005));
@@ -89,7 +89,7 @@ function _locs3d_template()::NamedTuple
             brain = surface_transform(import_bst_surf(joinpath(d, "tess_cortex_pial_low.mat")), t_head)
             head.vertices .= _locs3d_sphere(head.vertices)
             brain.vertices .= _locs3d_sphere(brain.vertices)
-            f_1005 = joinpath(NeuroAnalyzer._PATH, "locs", "standard_1005.elc")
+            f_1005 = joinpath(NA._PATH, "locs", "standard_1005.elc")
             lm = import_landmarks(f_1005)
             lm = _locs3d_landmarks(landmarks_transform(lm, head_frame(lm)))
             return (; head, brain, landmarks = lm)
@@ -101,7 +101,7 @@ end
 # external surface (and its landmarks) of plot_locs3d() → unit sphere: vertices and head
 # labels (nothing: no landmarks)
 function _locs3d_external(
-    mesh::NeuroAnalyzer.SURFACE,
+    mesh::NA.SURFACE,
     landmarks::Union{Nothing, DataFrame},
 )::Tuple{Matrix{Float64}, Union{Nothing, Dict{String, Vector{Float64}}}}
     if isnothing(landmarks)
@@ -167,7 +167,7 @@ function plot_locs3d(
     cam::Tuple{Real, Real} = (20, 45),
     mesh_type::Symbol = :disabled,
     mesh_alpha::Float64 = 0.95,
-    mesh::Union{Nothing, NeuroAnalyzer.SURFACE} = nothing,
+    mesh::Union{Nothing, NA.SURFACE} = nothing,
     landmarks::Union{Nothing, DataFrame} = nothing,
     frame::Symbol = :sphere,
     unit::Union{Nothing, String} = nothing,
@@ -388,7 +388,7 @@ Keyboard shortcuts: `HOME` (initial view), `r` (right), `l` (left), `f` (front),
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_locs3d(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     sch::Union{String, Vector{String}, Regex} = "",
     slabels::Bool = true,
@@ -398,7 +398,7 @@ function plot_locs3d(
     cam::Tuple{Real, Real} = (20, 45),
     mesh_type::Symbol = :disabled,
     mesh_alpha::Float64 = 0.95,
-    mesh::Union{Nothing, NeuroAnalyzer.SURFACE} = nothing,
+    mesh::Union{Nothing, NA.SURFACE} = nothing,
     landmarks::Union{Nothing, DataFrame} = nothing,
     frame::Symbol = :sphere,
     gui::Bool = true,

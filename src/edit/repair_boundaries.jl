@@ -95,10 +95,10 @@ The boundary markers are kept: the signal on both sides of a boundary is still n
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function repair_boundaries(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     method::Symbol = :crossfade,
     wlen::Real = 0.1,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     repair_boundaries!(obj_new; method = method, wlen = wlen)
     return obj_new
@@ -120,7 +120,7 @@ Repair the signal at discontinuities: markers of type `"boundary"` (cuts of `tri
 - `Nothing`
 """
 function repair_boundaries!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     method::Symbol = :crossfade,
     wlen::Real = 0.1,
 )::Nothing

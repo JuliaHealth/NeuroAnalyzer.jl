@@ -83,7 +83,7 @@ Convert a time point in seconds to a sample number using the object's sampling r
 
 - `Int64`: sample number (≥ 1)
 """
-function t2s(obj::NeuroAnalyzer.NEURO; t::Real)::Int64
+function t2s(obj::NA.NEURO; t::Real)::Int64
     return t2s(t, sr(obj))
 end
 
@@ -101,7 +101,7 @@ Convert a sample number to the time point in seconds using the object's sampling
 
 - `Float64`: time in seconds
 """
-function s2t(obj::NeuroAnalyzer.NEURO; s::Int64)::Float64
+function s2t(obj::NA.NEURO; s::Int64)::Float64
     return s2t(s, sr(obj))
 end
 
@@ -167,7 +167,7 @@ Convert a duration in seconds to a number of samples using the object's sampling
 
 - `Int64`: number of samples (≥ 0)
 """
-function t2n(obj::NeuroAnalyzer.NEURO; t::Real)::Int64
+function t2n(obj::NA.NEURO; t::Real)::Int64
     return t2n(t, sr(obj))
 end
 
@@ -185,7 +185,7 @@ Convert a number of samples to a duration in seconds using the object's sampling
 
 - `Float64`: duration in seconds
 """
-function n2t(obj::NeuroAnalyzer.NEURO; n::Real)::Float64
+function n2t(obj::NA.NEURO; n::Real)::Float64
     return n2t(n, sr(obj))
 end
 
@@ -254,7 +254,7 @@ Return a copy of the object's markers DataFrame with `:start` and `:length` conv
 
 - `DataFrame`: new DataFrame with `:start` and `:length` expressed in seconds
 """
-function markers_s2t(obj::NeuroAnalyzer.NEURO)::DataFrame
+function markers_s2t(obj::NA.NEURO)::DataFrame
     return markers_s2t(obj.markers; fs = sr(obj))
 end
 
@@ -271,7 +271,7 @@ Convert `:start` and `:length` columns of the object's markers DataFrame from sa
 
 - `Nothing`
 """
-function markers_s2t!(obj::NeuroAnalyzer.NEURO)::Nothing
+function markers_s2t!(obj::NA.NEURO)::Nothing
     markers_s2t!(obj.markers; fs = sr(obj))
 
     return nothing
@@ -292,7 +292,7 @@ Return the time segment in seconds spanning a contiguous range of epoch indices.
 - `Tuple{Float64, Float64}`: `(start_time, end_time)` in seconds
 """
 function e2t(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::Tuple{Float64, Float64}
     ep = _ep(obj, ep)

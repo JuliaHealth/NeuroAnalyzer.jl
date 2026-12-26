@@ -90,14 +90,14 @@ Named tuple (all values in seconds, shape (channels, epochs)):
 2. Golesorkhi M, et al. The brain and its time: intrinsic neural timescales are key for input processing. Commun Biol. 2021;4:970.
 """
 function acw(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     l::Real = 1.0,
     demean::Bool = true,
     biased::Bool = true,
     method::Symbol = :sum,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     acw50::Matrix{Float64},
     acw0::Matrix{Float64},

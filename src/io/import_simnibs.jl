@@ -50,7 +50,7 @@ function _simnibs_montage(
     p::AbstractDict,
     k_pos::Union{Nothing, Int64},
     name::String,
-)::Union{Nothing, NeuroAnalyzer.NIBSMONTAGE}
+)::Union{Nothing, NA.NIBSMONTAGE}
     cap = get(mat, "eeg_cap", "")
     cap = cap isa String && !isempty(cap) ? splitext(basename(cap))[1] : ""
     xyz(e, k) = (c = _simnibs_vec(e, k); length(c) == 3 ? c : fill(NaN, 3))
@@ -92,7 +92,7 @@ function _simnibs_montage(
             :didt => [(d = _simnibs_vec(q, "didt"); isempty(d) ? NaN : d[1] / 1e6) for q in pos],
             :intensity => fill(NaN, length(pos)),
         )
-        return NeuroAnalyzer.NIBSMONTAGE(
+        return NA.NIBSMONTAGE(
             :tms, df, cap, :ras,
             Dict{Symbol, Any}(:name => name, :source => "SimNIBS", :matsimnibs => mtx),
         )
@@ -122,7 +122,7 @@ function _simnibs_montage(
             :height => [length(d) < 2 ? NaN : d[2] for d in dims],
             :thickness => [_simnibs_vec(e, "thickness") for e in el],
         )
-        return NeuroAnalyzer.NIBSMONTAGE(
+        return NA.NIBSMONTAGE(
             :tes, df, cap, :ras, Dict{Symbol, Any}(:name => name, :source => "SimNIBS"),
         )
     end
@@ -130,7 +130,7 @@ function _simnibs_montage(
 end
 
 # montage of one list (poslist) of a SimNIBS session file (.mat)
-function _simnibs_session(file_name::String, list::Union{Nothing, Int64})::NeuroAnalyzer.NIBSMONTAGE
+function _simnibs_session(file_name::String, list::Union{Nothing, Int64})::NA.NIBSMONTAGE
     lowercase(splitext(file_name)[2]) == ".mat" ||
         throw(ArgumentError("$file_name is not a SimNIBS session file (.mat)."))
     mat = try
@@ -212,7 +212,7 @@ function import_simnibs(
     surface::Bool = true,
     sim::Union{Nothing, String} = nothing,
     list::Union{Nothing, Int64} = nothing,
-)::Union{NamedTuple, NeuroAnalyzer.NIBSMONTAGE}
+)::Union{NamedTuple, NA.NIBSMONTAGE}
     # SimNIBS session: montage of one list
     isfile(path) && return _simnibs_session(path, list)
     # validate
@@ -297,7 +297,7 @@ function import_simnibs(
     end
 
     # volumes
-    volumes = Dict{Symbol, NeuroAnalyzer.MRI}()
+    volumes = Dict{Symbol, NA.MRI}()
     if !isempty(fields)
         isdir(vol_dir) || throw(
             ArgumentError("No $(basename(vol_dir)) folder in $path: run the simulation with the $(space === :subject ? "map_to_vol" : "map_to_MNI") option."),
@@ -328,7 +328,7 @@ function import_simnibs(
         isdir(ov_dir) || throw(
             ArgumentError("No subject_overlays folder in $path: run the simulation with the map_to_surf option (or use surface = false)."),
         )
-        hemis = NeuroAnalyzer.SURFACE[]
+        hemis = NA.SURFACE[]
         units = Dict{Symbol, String}()
         for h in ("lh", "rh")
             fs = joinpath(ov_dir, "$h.central")

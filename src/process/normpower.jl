@@ -69,9 +69,9 @@ Return a signal with normalized power (amplitudes divided by the root-mean-squar
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function normpower(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     normpower!(obj_new; ch = ch)
 
@@ -93,7 +93,7 @@ Return a signal with normalized power (amplitudes divided by the root-mean-squar
 - `Nothing`
 """
 function normpower!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
 )::Nothing
     # resolve channel names to integer indices

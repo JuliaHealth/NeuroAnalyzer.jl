@@ -521,7 +521,7 @@ Channel adjacency for `cluster_perm()`: channels are adjacent if the distance of
 - `BitMatrix`: channels × channels (`true`: adjacent)
 """
 function channel_adjacency(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     dist::Union{Nothing, Real} = nothing,
 )::BitMatrix

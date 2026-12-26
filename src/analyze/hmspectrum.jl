@@ -25,9 +25,9 @@ Named tuple:
 1. Huang et al. (1998), "The empirical mode decomposition and the Hilbert spectrum for nonlinear and non-stationary time series analysis."
 """
 function hmspectrum(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     p::Matrix{Float64},
     f::Vector{Float64},
@@ -38,7 +38,7 @@ function hmspectrum(
     _get_single_ch(obj, ch, exclude_bad_channels)
 
     # compute HHT time-frequency spectrogram (power, no dB scaling)
-    spec = NeuroAnalyzer.spectrogram(
+    spec = NA.spectrogram(
         obj;
         ch = ch,
         exclude_bad_channels = exclude_bad_channels,

@@ -51,7 +51,7 @@ Plot signal from a NEURO object.
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
     ep::Int64 = 1,
     seg::Tuple{Real, Real} = (0, 10),
@@ -83,7 +83,7 @@ function plot(
     ch_locs::Bool = false,
     ch_locs_pos::Symbol = :outside,
     gui::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Union{Nothing, GLMakie.Figure}
     # validate and clamp n_channels/n_epochs to object dimensions
     n_channels > nchannels(obj) && (n_channels = nchannels(obj))
@@ -214,8 +214,8 @@ Plot two signals from NEURO objects for comparison (e.g. before and after proces
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
     seg::Tuple{Real, Real} = (0, 10),
     xlabel::String = "default",

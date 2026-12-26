@@ -14,7 +14,7 @@ Detect pinches in TPT recording: peaks of the movement envelope (3-D acceleratio
 
 - `Vector{Int64}`: index of pinches locations
 """
-function tpt_detect(obj::NeuroAnalyzer.NEURO)::Vector{Int64}
+function tpt_detect(obj::NA.NEURO)::Vector{Int64}
     _check_datatype(obj, "tpt")
 
     # acceleration channels: X, Y, Z (channels 4-6 of a TPT recording)
@@ -48,7 +48,7 @@ Named tuple:
 Return nothing if no pinches are detected.
 """
 function tpt_analyze(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
 )::Union{
     @NamedTuple{
         n::Int64,

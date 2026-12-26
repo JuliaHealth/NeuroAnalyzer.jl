@@ -15,7 +15,7 @@ Determine appropriate segment length for analysis, returning either the requeste
         - if epoch duration > `def_l` seconds: returns `def_l * sr(obj)`
         - otherwise: returns the full epoch length
 """
-function _len(obj::NeuroAnalyzer.NEURO, len::Int64, def_l::Int64)::Int64
+function _len(obj::NA.NEURO, len::Int64, def_l::Int64)::Int64
     len >= 0 || throw(ArgumentError("Length must be non-negative."))
     def_l > 0 || throw(ArgumentError("Default length must be positive."))
     # return requested length if specified (len > 0)

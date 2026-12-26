@@ -19,7 +19,7 @@ Only the sources in use are kept (e.g. 4098 of about 155000 vertices of each whi
 
 - `NeuroAnalyzer.SOURCESPACE`
 """
-function import_src(file_name::String)::NeuroAnalyzer.SOURCESPACE
+function import_src(file_name::String)::NA.SOURCESPACE
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     _is_fiff_name(file_name) ||
@@ -53,7 +53,7 @@ function _patch_normals(n::Matrix{Float64}, nearest::Vector{Int64}, row::Vector{
 end
 
 # source spaces of a FIFF object (see _fiff_read_tags())
-function _fiff_src(fo::Vector{Any}, file_name::String)::NeuroAnalyzer.SOURCESPACE
+function _fiff_src(fo::Vector{Any}, file_name::String)::NA.SOURCESPACE
     insts = _fiff_instances(fo, "mne_source_space")
     isempty(insts) && throw(ArgumentError("$file_name contains no source spaces."))
 
@@ -161,7 +161,7 @@ function _fiff_src(fo::Vector{Any}, file_name::String)::NeuroAnalyzer.SOURCESPAC
     )
     # patch normals (cortical patch statistics; normals for spaces without patch information)
     has_patch && (header[:patch_normals] = reduce(vcat, patch))
-    return NeuroAnalyzer.SOURCESPACE(
+    return NA.SOURCESPACE(
         reduce(vcat, pos),
         reduce(vcat, nn),
         space,

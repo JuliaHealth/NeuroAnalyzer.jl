@@ -15,7 +15,7 @@ Brainstorm stores surfaces in meters, in its subject coordinate system (SCS, the
 
 - `NeuroAnalyzer.SURFACE`
 """
-function import_bst_surf(file_name::String)::NeuroAnalyzer.SURFACE
+function import_bst_surf(file_name::String)::NA.SURFACE
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     lowercase(splitext(file_name)[2]) == ".mat" ||
@@ -59,5 +59,5 @@ function import_bst_surf(file_name::String)::NeuroAnalyzer.SURFACE
         :coord_system => "SCS",
         :unit => :mm,
     )
-    return NeuroAnalyzer.SURFACE(v, faces; values = vals, frame = :head, header = header)
+    return NA.SURFACE(v, faces; values = vals, frame = :head, header = header)
 end

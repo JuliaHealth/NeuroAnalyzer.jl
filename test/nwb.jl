@@ -1,9 +1,8 @@
-using Test
 using DataFrames
 
 # NWB test files (nwb/README.md): synthetic (pynwb), DANDI 000576 (trials, coordinates),
 # DANDI 001347 (sEEG depth electrodes)
-H = NeuroAnalyzer.HDF5
+H = NA.HDF5
 nwb_root = joinpath(testfiles_path, "nwb")
 f_syn = joinpath(nwb_root, "synthetic", "synthetic_eeg.nwb")
 f_ndx = joinpath(nwb_root, "synthetic", "synthetic_ndx_events.nwb")
@@ -14,9 +13,9 @@ f_1347 =
 
 @info "Test: NWB objects"
 H.h5open(f_syn, "r") do f
-    o = NeuroAnalyzer._nwb_objects(f)
-    @test NeuroAnalyzer._nwb_type(f) == ("NWBFile", "core")
-    es = NeuroAnalyzer._nwb_objects(f; types = ["ElectricalSeries"])
+    o = NA._nwb_objects(f)
+    @test NA._nwb_type(f) == ("NWBFile", "core")
+    es = NA._nwb_objects(f; types = ["ElectricalSeries"])
     @test sort(es.path) ==
           [
         "/acquisition/EEG",
@@ -25,77 +24,77 @@ H.h5open(f_syn, "r") do f
     ]
     # the device is linked from both electrode groups: listed once
     @test count(==("Device"), o.type) == 1 && !any(startswith("/specifications"), o.path)
-    @test sort(NeuroAnalyzer._nwb_objects(f; types = ["EventsTable"]).path) ==
+    @test sort(NA._nwb_objects(f; types = ["EventsTable"]).path) ==
           ["/events/button_presses", "/events/stimuli"]
 end
 
 @info "Test: NWB tables"
 H.h5open(f_syn, "r") do f
-    e = NeuroAnalyzer._nwb_table(f, f["general/extracellular_ephys/electrodes"])
+    e = NA._nwb_table(f, f["general/extracellular_ephys/electrodes"])
     @test nrow(e) == 82 && names(e)[1] == "id"
     @test e.label[1:3] == ["Fp1", "Fpz", "Fp2"] && e.x[1] ≈ -28.296923
     @test eltype(e.bad) == Bool && e.label[e.bad] == ["T7"]
     # references: paths of the electrode groups
     @test unique(e.group) ==
           ["/general/extracellular_ephys/EEG", "/general/extracellular_ephys/EOG"]
-    t = NeuroAnalyzer._nwb_table(f, f["intervals/trials"])
+    t = NA._nwb_table(f, f["intervals/trials"])
     @test nrow(t) == 22 && count(==("target"), t.condition) == 5
     @test all(isnan, t.response_time[t.condition .== "standard"])
     @test t.stop_time .- t.start_time ≈ ones(22)
-    s = NeuroAnalyzer._nwb_table(f, f["events/stimuli"])
+    s = NA._nwb_table(f, f["events/stimuli"])
     @test s.timestamp ≈ t.start_time &&
           s.stimulus[t.condition .== "target"] == fill("tone 2000 Hz", 5)
     # ragged column (tags of invalid_times)
-    bad_t = NeuroAnalyzer._nwb_table(f, f["intervals/invalid_times"])
+    bad_t = NA._nwb_table(f, f["intervals/invalid_times"])
     @test bad_t.tags == [["movement"]] && bad_t.start_time == [12.0]
 end
 # legacy ndx-events: ragged event times, LabeledEvents labels
 H.h5open(f_ndx, "r") do f
-    a = NeuroAnalyzer._nwb_table(f, f["acquisition/annotated_events"])
+    a = NA._nwb_table(f, f["acquisition/annotated_events"])
     @test a.label == ["seizure onset", "artifact"] && a.event_times == [[8.2], [3.3, 6.6]]
-    @test NeuroAnalyzer._nwb_type(f["acquisition/stimulus_codes"]) ==
+    @test NA._nwb_type(f["acquisition/stimulus_codes"]) ==
           ("LabeledEvents", "ndx-events")
-    @test NeuroAnalyzer._nwb_attr(f["acquisition/stimulus_codes/data"], "labels") ==
+    @test NA._nwb_attr(f["acquisition/stimulus_codes/data"], "labels") ==
           ["", "face", "house"]
 end
 # compound references (trials → signal), DANDI 000576
 H.h5open(f_576, "r") do f
-    t = NeuroAnalyzer._nwb_table(f, f["intervals/trials"])
+    t = NA._nwb_table(f, f["intervals/trials"])
     @test nrow(t) == 17 && Set(t.condition) == Set(["Neutral", "Aversive"])
     @test t.timeseries[1][1].timeseries == "/processing/ecephys/LFP/ecephys.ieeg"
     @test t.timeseries[1][1].count == 52000
-    e = NeuroAnalyzer._nwb_table(f, f["general/extracellular_ephys/electrodes"])
+    e = NA._nwb_table(f, f["general/extracellular_ephys/electrodes"])
     @test e.label == ["AL2-AL1", "AR2-AR1"] && e.is_inside_soz == [0, 1]
 end
 
 @info "Test: NWB series"
 H.h5open(f_syn, "r") do f
-    s = NeuroAnalyzer._nwb_series(f, f["acquisition/EEG"])
+    s = NA._nwb_series(f, f["acquisition/EEG"])
     @test s.type == "ElectricalSeries" && size(s.data) == (80, 7500) && s.rate == 250.0
     @test s.electrodes == 1:80 &&
           s.electrodes_table == "/general/extracellular_ephys/electrodes"
     @test s.unit == "volts" && s.conversion == 1e-7 &&
           s.channel_conversion[1:4] == [2, 2, 2, 1]
-    raw = NeuroAnalyzer._nwb_series(f, f["acquisition/EEG"]; scaled = false)
+    raw = NA._nwb_series(f, f["acquisition/EEG"]; scaled = false)
     @test eltype(raw.data) == Int16
     # scaled: value × channel_conversion × conversion (V)
     @test s.data[1, :] ≈ Float64.(raw.data[1, :]) .* 2 .* 1e-7
     @test s.data[4, :] ≈ Float64.(raw.data[4, :]) .* 1e-7
     @test 10e-6 < maximum(abs.(s.data[1, :])) < 500e-6
-    eog = NeuroAnalyzer._nwb_series(f, f["acquisition/EOG"])
+    eog = NA._nwb_series(f, f["acquisition/EOG"])
     @test isnothing(eog.rate) && length(eog.timestamps) == 7500 &&
           size(eog.data) == (2, 7500)
     @test eog.electrodes == [81, 82] && !issorted(diff(eog.timestamps))
-    r = NeuroAnalyzer._nwb_series(f, f["acquisition/respiration"])
+    r = NA._nwb_series(f, f["acquisition/respiration"])
     @test r.type == "TimeSeries" && r.rate == 25.0 && size(r.data) == (750,) &&
           isnothing(r.electrodes)
 end
 H.h5open(f_1347, "r") do f
-    es = NeuroAnalyzer._nwb_objects(f; types = ["ElectricalSeries"])
+    es = NA._nwb_objects(f; types = ["ElectricalSeries"])
     @test es.path == ["/processing/ecephys/LFP/v_trace"]
-    s = NeuroAnalyzer._nwb_series(f, f[es.path[1]])
+    s = NA._nwb_series(f, f[es.path[1]])
     @test size(s.data) == (88, 240000) && s.rate == 200.0 && length(s.electrodes) == 88
-    e = NeuroAnalyzer._nwb_table(f, f[s.electrodes_table])
+    e = NA._nwb_table(f, f[s.electrodes_table])
     @test length(unique(e.group)) == 7 && all(isnan, e.x)
 end
 
@@ -133,10 +132,10 @@ l2 = nwb_series(f_1347)
 n5 = import_nwb(f_1347)
 @test nchannels(n5) == 88 && sr(n5) == 200 && labels(n5)[1] == "LaTH1"
 @test_throws ArgumentError nwb_series(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
-@test NeuroAnalyzer._nwb_datetime("2016-12-17T12:02:00+01:00") == ("2016-12-17", "11:02:00")
-@test NeuroAnalyzer._nwb_datetime("2025-02-28T16:19:55.220891-05:00") ==
+@test NA._nwb_datetime("2016-12-17T12:02:00+01:00") == ("2016-12-17", "11:02:00")
+@test NA._nwb_datetime("2025-02-28T16:19:55.220891-05:00") ==
       ("2025-02-28", "21:19:55")
-@test NeuroAnalyzer._nwb_datetime("2020-01-01") == ("2020-01-01", "")
+@test NA._nwb_datetime("2020-01-01") == ("2020-01-01", "")
 
 @info "Test: nwb_series(), import_nwb(; series)"
 l = nwb_series(f_syn)
@@ -181,10 +180,10 @@ n5 = import_nwb(f_1347)
 n6 = import_nwb(f_576)
 @test labels(n6) == ["AL2-AL1", "AR2-AR1"] && sr(n6) == 2000 && signal_len(n6) == 884000
 @test_throws ArgumentError nwb_series(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
-@test NeuroAnalyzer._nwb_datetime("2016-12-17T12:02:00+01:00") == ("2016-12-17", "11:02:00")
-@test NeuroAnalyzer._nwb_datetime("2025-02-28T16:19:55.220891-05:00") ==
+@test NA._nwb_datetime("2016-12-17T12:02:00+01:00") == ("2016-12-17", "11:02:00")
+@test NA._nwb_datetime("2025-02-28T16:19:55.220891-05:00") ==
       ("2025-02-28", "21:19:55")
-@test NeuroAnalyzer._nwb_datetime("2020-01-01") == ("2020-01-01", "")
+@test NA._nwb_datetime("2020-01-01") == ("2020-01-01", "")
 
 @info "Test: import_nwb(): electrodes, resampling, metadata, events"
 rec1 = n1.header.recording
@@ -247,19 +246,19 @@ m7 = n7.markers
 @test datatype(n5) == "seeg" && nrow(n5.markers) == 0 && locs_coord(n5).unit == ""
 @test occursin("Lab: Karl Deisseroth Lab", n5.header.notes)
 # helpers
-@test NeuroAnalyzer._nwb_filtering("0.1-100 Hz") == "HP: 0.1 Hz LP: 100 Hz"
-@test NeuroAnalyzer._nwb_filtering("Passband, 0.5 to 1000 Hz") == "HP: 0.5 Hz LP: 1000 Hz"
-@test NeuroAnalyzer._nwb_filtering("unknown") == "unknown"
-@test NeuroAnalyzer._nwb_ch_type("LAMY1", "LAMY electrode group for shank LAMY") == "seeg"
-@test NeuroAnalyzer._nwb_ch_type("G1", "grid subdural") == "ecog"
-@test NeuroAnalyzer._nwb_ch_type("ECG", "EEG 10-10 EEG cap scalp") == "ecg"
-@test NeuroAnalyzer._nwb_ch_type("A1", "ieeg iEEG electrodes Intracranial") == "ieeg"
-@test NeuroAnalyzer._nwb_ch_type("X1", "") == "eeg"
-@test NeuroAnalyzer._nwb_ch_type("A1", "EEG 10-10 EEG cap scalp") == "ref"
-@test NeuroAnalyzer._nwb_datatype(["seeg", "ecog"]) == "ieeg"
-@test NeuroAnalyzer._nwb_datatype(["ecog", "eog"]) == "ecog"
-@test NeuroAnalyzer._nwb_datatype(["eog"]) == "eeg"
-@test NeuroAnalyzer._nwb_resample([0.0 1.0 3.0], [0.0, 0.1, 0.4], 10) ≈
+@test NA._nwb_filtering("0.1-100 Hz") == "HP: 0.1 Hz LP: 100 Hz"
+@test NA._nwb_filtering("Passband, 0.5 to 1000 Hz") == "HP: 0.5 Hz LP: 1000 Hz"
+@test NA._nwb_filtering("unknown") == "unknown"
+@test NA._nwb_ch_type("LAMY1", "LAMY electrode group for shank LAMY") == "seeg"
+@test NA._nwb_ch_type("G1", "grid subdural") == "ecog"
+@test NA._nwb_ch_type("ECG", "EEG 10-10 EEG cap scalp") == "ecg"
+@test NA._nwb_ch_type("A1", "ieeg iEEG electrodes Intracranial") == "ieeg"
+@test NA._nwb_ch_type("X1", "") == "eeg"
+@test NA._nwb_ch_type("A1", "EEG 10-10 EEG cap scalp") == "ref"
+@test NA._nwb_datatype(["seeg", "ecog"]) == "ieeg"
+@test NA._nwb_datatype(["ecog", "eog"]) == "ecog"
+@test NA._nwb_datatype(["eog"]) == "eeg"
+@test NA._nwb_resample([0.0 1.0 3.0], [0.0, 0.1, 0.4], 10) ≈
       [0.0 1.0 1.6666666666666667 2.3333333333333335 3.0]
 
 @info "Test: import_recording() (NWB)"
@@ -269,7 +268,7 @@ m7 = n7.markers
 # NWB 2.x identified by the root neurodata type only (no NWB root datasets)
 fr = tempname() * ".h5"
 H.h5open(fr, "w") do f
-    NeuroAnalyzer._nwb_attrs!(f, "NWBFile")
+    NA._nwb_attrs!(f, "NWBFile")
     return f["x"] = [1.0]
 end
 @test detect_format(fr) === :nwb
@@ -278,7 +277,7 @@ rm(fr)
 
 @info "Test: export_nwb()"
 e_x = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edfplus.edf"))
-NeuroAnalyzer.filter!(
+NA.filter!(
     e_x;
     ch = "all",
     fprototype = :butterworth,
@@ -328,12 +327,12 @@ l = nwb_series(fx)
       e_x.data[setdiff(1:nchannels(e_x), el_x), :, 1] rtol = 1e-6
 # NWB file structure: root, cached schema, links
 H.h5open(fx, "r") do f
-    @test NeuroAnalyzer._nwb_type(f) == ("NWBFile", "core")
-    @test NeuroAnalyzer._nwb_attr(f, "nwb_version") == NeuroAnalyzer._NWB_EXPORT_VERSION
-    @test NeuroAnalyzer._nwb_ref_path(f, NeuroAnalyzer._nwb_attr(f, ".specloc")) ==
+    @test NA._nwb_type(f) == ("NWBFile", "core")
+    @test NA._nwb_attr(f, "nwb_version") == NA._NWB_EXPORT_VERSION
+    @test NA._nwb_ref_path(f, NA._nwb_attr(f, ".specloc")) ==
           "/specifications"
     @test sort(keys(f["specifications"])) == ["core", "hdmf-common", "hdmf-experimental"]
-    @test keys(f["specifications/core"]) == [NeuroAnalyzer._NWB_EXPORT_VERSION]
+    @test keys(f["specifications/core"]) == [NA._NWB_EXPORT_VERSION]
     @test all(
         in(keys(f)),
         ["acquisition", "analysis", "processing", "stimulus", "general",
@@ -342,10 +341,10 @@ H.h5open(fx, "r") do f
     @test read(f["general/subject/sex"]) == "F" &&
           read(f["general/experimenter"]) == ["Doe, Jane"]
     d = f["general/extracellular_ephys/EEG/device"]
-    @test NeuroAnalyzer._nwb_type(d)[1] == "Device"
-    @test NeuroAnalyzer._nwb_objid(d) ==
-          NeuroAnalyzer._nwb_objid(f["general/devices/amplifier"])
-    @test NeuroAnalyzer._nwb_type(f["events/markers/timestamp"]) ==
+    @test NA._nwb_type(d)[1] == "Device"
+    @test NA._nwb_objid(d) ==
+          NA._nwb_objid(f["general/devices/amplifier"])
+    @test NA._nwb_type(f["events/markers/timestamp"]) ==
           ("TimestampVectorData", "core")
     @test read(f["acquisition/ElectricalSeries/channel_conversion"])[1] == 1e-6
 end
@@ -354,7 +353,7 @@ e_ep = epoch(e_x; ep_len = 10)
 fe = tempname() * ".nwb"
 export_nwb(e_ep; file_name = fe)
 H.h5open(fe, "r") do f
-    t = NeuroAnalyzer._nwb_table(f, f["intervals/trials"])
+    t = NA._nwb_table(f, f["intervals/trials"])
     @test nrow(t) == nepochs(e_ep) && t.start_time[2] == 10.0 && t.stop_time[1] == 10.0
 end
 @test signal_len(import_nwb(fe; events = false)) == epoch_len(e_ep) * nepochs(e_ep)
@@ -397,14 +396,14 @@ n_ep = import_nwb(fe)
     file_name = fx, overwrite = true)
 rm(fx)
 rm(fe)
-@test NeuroAnalyzer._nwb_ch_type("X1", "reference reference electrodes scalp") == "ref"
+@test NA._nwb_ch_type("X1", "reference reference electrodes scalp") == "ref"
 
 @info "Test: NWB writing"
 fw = tempname() * ".nwb"
 H.h5open(fw, "w") do f
     g = H.create_group(f, "groups")
     for nm in ("A", "B")
-        NeuroAnalyzer._nwb_attrs!(
+        NA._nwb_attrs!(
             H.create_group(g, nm),
             "ElectrodeGroup";
             description = "shaft $nm",
@@ -414,29 +413,29 @@ H.h5open(fw, "w") do f
         :bad => [false, true, false],
         :group => ["/groups/A", "/groups/A", "/groups/B"],
         :tags => [["x"], String[], ["y", "z"]])
-    NeuroAnalyzer._nwb_table!(f, f, "electrodes", df; neurodata_type = "ElectrodesTable",
+    NA._nwb_table!(f, f, "electrodes", df; neurodata_type = "ElectrodesTable",
         namespace = "core", description = "test electrodes",
         references = ["group"])
     tr = DataFrame(:start_time => [0.0, 1.0], :electrode => [3, 1])
-    NeuroAnalyzer._nwb_table!(f, f, "trials", tr; neurodata_type = "TimeIntervals",
+    NA._nwb_table!(f, f, "trials", tr; neurodata_type = "TimeIntervals",
         namespace = "core", regions = Dict("electrode" => "/electrodes"))
     x = Float32.(reshape(1:4000, 4, 1000))
-    ds = NeuroAnalyzer._nwb_dataset!(f, "data", x; compress = 4, shuffle = true)
-    return NeuroAnalyzer._nwb_attrs!(ds, "VectorData"; unit = "volts")
+    ds = NA._nwb_dataset!(f, "data", x; compress = 4, shuffle = true)
+    return NA._nwb_attrs!(ds, "VectorData"; unit = "volts")
 end
 H.h5open(fw, "r") do f
-    e = NeuroAnalyzer._nwb_table(f, f["electrodes"])
+    e = NA._nwb_table(f, f["electrodes"])
     @test e.id == [0, 1, 2] && e.label == ["a1", "a2", "b1"] &&
           e.bad == [false, true, false]
-    @test NeuroAnalyzer._nwb_isbool(f["electrodes/bad"])
+    @test NA._nwb_isbool(f["electrodes/bad"])
     @test e.group == ["/groups/A", "/groups/A", "/groups/B"]
     @test e.tags == [["x"], String[], ["y", "z"]]
-    @test NeuroAnalyzer._nwb_attr(f["electrodes"], "colnames") ==
+    @test NA._nwb_attr(f["electrodes"], "colnames") ==
           ["label", "x", "bad", "group", "tags"]
-    @test NeuroAnalyzer._nwb_type(f["electrodes"]) == ("ElectrodesTable", "core")
+    @test NA._nwb_type(f["electrodes"]) == ("ElectrodesTable", "core")
     @test occursin(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-        NeuroAnalyzer._nwb_attr(f["electrodes"], "object_id"))
-    t = NeuroAnalyzer._nwb_table(f, f["trials"])
+        NA._nwb_attr(f["electrodes"], "object_id"))
+    t = NA._nwb_table(f, f["trials"])
     @test t.electrode == [3, 1] &&
           DataFrames.colmetadata(t, "electrode", "table") == "/electrodes"
     @test read(f["trials/electrode"]) == [2, 0]
@@ -445,7 +444,7 @@ H.h5open(fw, "r") do f
           [H.Filters.Shuffle(), H.Filters.Deflate(level = 4)]
 end
 rm(fw)
-@test_throws ArgumentError NeuroAnalyzer._nwb_dataset!(nothing, "x", [1]; compress = 10)
+@test_throws ArgumentError NA._nwb_dataset!(nothing, "x", [1]; compress = 10)
 
 true
 

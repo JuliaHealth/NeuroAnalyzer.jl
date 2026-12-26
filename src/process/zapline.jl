@@ -10,7 +10,7 @@
 # chunk: `:start`, `:stop` (seconds), `:nremove`, `:reduction` (dB), `:prominence` (dB, after
 # cleaning)
 function _zapline!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Vector{Int64},
     fline::Real,
     nremove::Union{Int64, Symbol},
@@ -271,8 +271,8 @@ function _zl_adaptive_chunks(
     n, c = size(X)
     n < 2 * n_min && return [1:n]
     # messages of the internal filtering are not shown
-    verbose_tmp = NeuroAnalyzer.verbose
-    NeuroAnalyzer.verbose = false
+    verbose_tmp = NA.verbose
+    NA.verbose = false
     Xf = try
         flt = filter_create(;
             fprototype = :butterworth,
@@ -283,7 +283,7 @@ function _zl_adaptive_chunks(
         )
         reduce(hcat, [_filter_apply(@view(X[:, j]); flt = flt) for j = 1:c])
     finally
-        NeuroAnalyzer.verbose = verbose_tmp
+        NA.verbose = verbose_tmp
     end
     seg = fs
     nseg = n ÷ seg

@@ -638,7 +638,54 @@ function _test_flip_check!(w::TESTWINDOW)::Float64
         throw(_TestAborted())
     end
     _test_log!(w)
+    _test_mark!(w)
     return t
+end
+
+# rows of the log already written as markers to the recordings that are running (recorder())
+mutable struct _TestMarked
+    events::Int64
+    keys::Int64
+    sounds::Int64
+    waiting::Vector{Int64} # sounds whose onset is not known yet
+end
+
+# add new stimuli, keys and sounds of the log to the recordings; both use the clock time_ns()
+function _test_mark!(w::TESTWINDOW)::Nothing
+    isnothing(w.marked) && return nothing
+    # the lock is held only for a moment, when a recording starts or ends
+    recs = lock(() -> copy(_RECORDERS), _RECORDERS_LOCK)
+    _test_mark!(w, w.marked::_TestMarked, recs)
+    return nothing
+end
+
+function _test_mark!(w::TESTWINDOW, m::_TestMarked, recs::Vector{RECORDER})::Nothing
+    mark(type, value, t) =
+        for r in recs
+            _rec_marker!(r, type, value, t + (Int64(w.t0) - Int64(r.t0)) / 1e9)
+        end
+    onset = w.events.onset::Vector{Float64}
+    label = w.events.label::Vector{String}
+    for i = (m.events + 1):length(onset)
+        label[i] == "" || mark("stim", label[i], onset[i])
+    end
+    m.events = length(onset)
+    t = w.keys.time::Vector{Float64}
+    key = w.keys.key::Vector{String}
+    for i = (m.keys + 1):length(t)
+        mark("response", key[i], t[i])
+    end
+    m.keys = length(t)
+    onset = w.sounds.onset::Vector{Float64}
+    label = w.sounds.label::Vector{String}
+    append!(m.waiting, (m.sounds + 1):length(onset))
+    m.sounds = length(onset)
+    filter!(m.waiting) do i
+        isnan(onset[i]) && return true
+        mark("stim", label[i], onset[i])
+        return false
+    end
+    return nothing
 end
 
 # show stimuli for `n` frames (typemax(Int64): no limit) or until `is_over(onset)` is true, checked

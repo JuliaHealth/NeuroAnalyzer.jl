@@ -43,7 +43,7 @@ function import_alice4(
     detect_type::Bool = true,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     (isfile(file_name) || isdir(file_name)) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
@@ -163,7 +163,7 @@ function _import_alice4_native(
     detect_type::Bool,
     clean_labels::Bool,
     line_frequency::Real,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     files = _alice4_files(file_name)
     isempty(files) &&
         throw(ArgumentError("The signal files (d<number>.001, …) of $file_name are missing."))
@@ -291,7 +291,7 @@ function _import_alice4_native(
         bad_channels = zeros(Bool, ch_n),
     )
     time_pts = _time_axis(size(data, 2), fs)
-    obj = NeuroAnalyzer.NEURO(
+    obj = NA.NEURO(
         _create_header(; subject = s, recording = r),
         String[],
         markers,

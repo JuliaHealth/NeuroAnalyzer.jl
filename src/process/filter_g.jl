@@ -151,12 +151,12 @@ Replace selected channels of a NEURO object with the amplitude envelope of the b
 - `NeuroAnalyzer.NEURO`: new object; the selected channels contain the amplitude envelope
 """
 function filter_g(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
     f::Real,
     gw::Real = 5,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     filter_g!(obj_new; ch = ch, pad = pad, f = f, gw = gw)
 
@@ -181,7 +181,7 @@ Replace selected channels of a NEURO object in-place with the amplitude envelope
 - `Nothing`
 """
 function filter_g!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
     f::Real,

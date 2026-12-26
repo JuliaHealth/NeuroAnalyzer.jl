@@ -6,7 +6,7 @@ export nirs_quality
 # NIRS: optical channels (described by :wavelength_index / :optode_pairs) come first; for
 # each source-detector pair: its label ("S1_D1"), its row in :optode_pairs and the channels
 # of the pair of a given type
-function _nirs_pairs(obj::NeuroAnalyzer.NEURO)::Vector{NamedTuple}
+function _nirs_pairs(obj::NA.NEURO)::Vector{NamedTuple}
     rec = obj.header.recording
     chp = rec[:optode_pairs]
     n_opt = size(chp, 1)
@@ -26,7 +26,7 @@ end
 
 # channels of `pair` of type `type`, ordered by wavelength index
 function _nirs_pair_ch(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     pair::NamedTuple,
     type::String,
 )::Vector{Int64}
@@ -55,7 +55,7 @@ Named tuple:
 - `d::Vector{Float64}`: source-detector distances in mm
 """
 function nirs_distance(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
 )::@NamedTuple{
     ch::Vector{String},
     d::Vector{Float64},
@@ -121,7 +121,7 @@ Named tuple:
 1. Pollonini L, Olds C, Abaya H, Bortfeld H, Beauchamp MS, Oghalai JS. Auditory cortex activation to natural speech and simulated cochlear implant speech measured with functional near-infrared spectroscopy. Hearing Research. 2014;309:84–93.
 """
 function nirs_sci(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     flim::Tuple{Real, Real} = (0.5, 2.5),
 )::@NamedTuple{
     pair::Vector{String},
@@ -173,7 +173,7 @@ Named tuple:
 - `cv::Matrix{Float64}`: CV in %, shape (channels, epochs)
 """
 function nirs_cv(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
 )::@NamedTuple{
     ch::Vector{String},
     cv::Matrix{Float64},
@@ -212,7 +212,7 @@ Bad pairs can be removed using `delete_pair()`.
 - `DataFrame`: columns `pair`, `distance` (mm), `sci`, `cv` (`NaN` without intensity channels), `bad`
 """
 function nirs_quality(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     sci_t::Real = 0.75,
     cv_t::Real = 15,
     flim::Tuple{Real, Real} = (0.5, 2.5),
@@ -245,7 +245,7 @@ end
 
 # NIRS channel locations: midpoints of the source and detector of each optical channel
 # (labels = channel labels), e.g. for topographical maps of channel values
-function _nirs_chlocs(obj::NeuroAnalyzer.NEURO)::DataFrame
+function _nirs_chlocs(obj::NA.NEURO)::DataFrame
     rec = obj.header.recording
     chp = rec[:optode_pairs]
     lbl = String[]

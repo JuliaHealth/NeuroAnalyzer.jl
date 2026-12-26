@@ -649,7 +649,7 @@ Calculate (`eros()`) and plot Event-Related Oscillations (ERO) spectrograms of a
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_eros(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     db::Bool = true,
     frq::Symbol = :lin,
@@ -663,7 +663,7 @@ function plot_eros(
     mono::Bool = false,
     smooth::Bool = false,
     ks::Int64 = 3,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
@@ -708,7 +708,7 @@ Calculate (`erop()`) and plot the Event-Related Oscillations (ERO) power spectru
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_erop(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     db::Bool = true,
     frq::Symbol = :lin,
@@ -717,7 +717,7 @@ function plot_erop(
     ylabel::String = "default",
     title::String = "default",
     mono::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
@@ -754,11 +754,11 @@ Calculate (`emd()`) and plot the intrinsic mode functions (IMF) of a channel of 
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_imf(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Int64 = 1,
     n::Union{Nothing, Int64} = nothing,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
@@ -785,13 +785,13 @@ Calculate (`frqinst()`) and plot the instantaneous frequency of a channel of a N
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_fi(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Int64 = 1,
     xlabel::String = "default",
     ylabel::String = "default",
     title::String = "default",
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
     ep = _plot_obj_ep(obj, ep)
@@ -819,12 +819,12 @@ Calculate (`dwd()`) and plot the discrete wavelet decomposition coefficients of 
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_dwc(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Int64 = 1,
     type::Symbol = :sdwt,
     n::Union{Nothing, Int64} = nothing,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
@@ -857,14 +857,14 @@ Calculate and plot an envelope of a channel of a NEURO object: of one epoch, or 
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_env(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     type::Symbol = :amp,
     ep::Union{Nothing, Int64} = nothing,
     xlabel::String = "default",
     ylabel::String = "default",
     title::String = "default",
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
     kwargs...,
 )::GLMakie.Figure
     _check_var(type, [:amp, :pow, :spec, :hilbert], "type")

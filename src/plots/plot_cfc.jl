@@ -86,7 +86,7 @@ Calculate and plot phase-amplitude coupling (PAC, see `pac()`) of a channel (or 
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_pac(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ch2::Union{Nothing, String, Vector{String}, Regex} = nothing,
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
@@ -97,7 +97,7 @@ function plot_pac(
     order::Int64 = 4,
     title::String = "default",
     mono::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::GLMakie.Figure
     _, l1 = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels, name = "ch")
     _, l2 = isnothing(ch2) ? (0, l1) :

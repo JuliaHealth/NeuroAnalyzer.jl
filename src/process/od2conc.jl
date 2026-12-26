@@ -110,11 +110,11 @@ The new channels (types `nirs_hbo`, `nirs_hbr`, `nirs_hbt`) are inserted after t
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function od2conc(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = get_channel(obj; type = "nirs_od"),
     ppf::Union{Nothing, Vector{<:Real}} = nothing,
     age::Union{Nothing, Real} = nothing,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     od2conc!(obj_new; ch = ch, ppf = ppf, age = age)
 
@@ -138,7 +138,7 @@ Convert NIRS optical density (OD) to concentration (HbO, HbR, HbT) using the mod
 - `Nothing`
 """
 function od2conc!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = get_channel(obj; type = "nirs_od"),
     ppf::Union{Nothing, Vector{<:Real}} = nothing,
     age::Union{Nothing, Real} = nothing,

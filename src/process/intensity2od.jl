@@ -61,9 +61,9 @@ The OD is `−log(|I| / Ī)`, where `Ī` is the mean absolute intensity of the c
 - `NeuroAnalyzer.NEURO`: output NEURO object with OD channels inserted after the optical (intensity / OD) channels
 """
 function intensity2od(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = get_channel(obj; type = "nirs_int"),
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     intensity2od!(obj_new; ch = ch)
 
@@ -85,7 +85,7 @@ Convert NIRS intensity channels to optical density in-place.
 - `Nothing`
 """
 function intensity2od!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = get_channel(obj; type = "nirs_int"),
 )::Nothing
     # resolve channel names to integer indices

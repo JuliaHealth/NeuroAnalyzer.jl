@@ -52,8 +52,10 @@ function rt_run(file::String; dir::String, threads::Int, processes::Dict{String,
     )
     load_path = join([project; Base.load_path()], Sys.iswindows() ? ";" : ":")
     # NeuroAnalyzer uses all CPU threads for BLAS: too many for several processes
+    # the test files do not have to load NeuroAnalyzer and Test, nor define NA
     code = """
     using NeuroAnalyzer, Test
+    const NA = NeuroAnalyzer
     NeuroAnalyzer.LinearAlgebra.BLAS.set_num_threads($threads)
     global testfiles_path = $(repr(testfiles_path))
     @testset $(repr(file * ".jl")) failfast=true begin

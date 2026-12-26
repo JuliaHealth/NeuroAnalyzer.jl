@@ -57,7 +57,7 @@ w.trials
 ```
 """
 function test_run(
-    e::NeuroAnalyzer.EXPERIMENT;
+    e::NA.EXPERIMENT;
     subject::String = "",
     session::String = "",
     settings::String = "",
@@ -67,13 +67,13 @@ function test_run(
     fullscreen::Bool = true,
     size::Tuple{Int64, Int64} = (1200, 800),
     visible::Bool = true,
-)::NeuroAnalyzer.TESTWINDOW
+)::NA.TESTWINDOW
     return _test_run(
         e, nothing; subject, session, settings, seed, out_dir, save, fullscreen, size, visible,
     )
 end
 
-test_run(file_name::String; kwargs...)::NeuroAnalyzer.TESTWINDOW =
+test_run(file_name::String; kwargs...)::NA.TESTWINDOW =
     test_run(test_load(file_name); kwargs...)
 
 """
@@ -113,7 +113,7 @@ function test_resume(
     fullscreen::Bool = true,
     size::Tuple{Int64, Int64} = (1200, 800),
     visible::Bool = true,
-)::NeuroAnalyzer.TESTWINDOW
+)::NA.TESTWINDOW
     s = _test_session(file_name)
     if settings == ""
         settings = joinpath(s.dir, s.name * "_settings.toml")

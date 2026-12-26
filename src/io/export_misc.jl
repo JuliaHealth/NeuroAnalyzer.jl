@@ -20,7 +20,7 @@ Save a dipole fitted in the head frame (`dipole_fit()` with a BEM head model) as
 """
 function export_dip(
     file_name::String,
-    dip::NeuroAnalyzer.DIPOLE;
+    dip::NA.DIPOLE;
     times::Union{Nothing, AbstractVector{<:Real}} = nothing,
     overwrite::Bool = false,
 )::Nothing
@@ -65,7 +65,7 @@ Save an MRI volume as a NIfTI-1 file (`.nii`, gzip-compressed `.nii.gz`); the af
 
 - `Nothing`
 """
-function export_nifti(file_name::String, mri::NeuroAnalyzer.MRI; overwrite::Bool = false)::Nothing
+function export_nifti(file_name::String, mri::NA.MRI; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".nii", ".nii.gz"))
     data = size(mri.data, 4) == 1 ? mri.data[:, :, :, 1] : mri.data
     vol = NIfTI.NIVolume(
@@ -97,7 +97,7 @@ Save a triangulated surface as a FreeSurfer triangle surface (e.g. `lh.white`, `
 
 - `Nothing`
 """
-function export_surf(file_name::String, srf::NeuroAnalyzer.SURFACE; overwrite::Bool = false)::Nothing
+function export_surf(file_name::String, srf::NA.SURFACE; overwrite::Bool = false)::Nothing
     !overwrite && isfile(file_name) &&
         throw(ArgumentError("File $file_name cannot be saved, to overwrite use overwrite=true."))
     open(file_name, "w") do io

@@ -15,7 +15,7 @@ Iterates over the `:subject` and `:recording` sub-dictionaries of `obj.header` a
 
 - `Nothing`
 """
-function view_header(obj::NeuroAnalyzer.NEURO)::Nothing
+function view_header(obj::NA.NEURO)::Nothing
     # print the top-level header field names (struct fields, not dict keys)
     fields = Base.join(fieldnames(typeof(obj.header)), ", ")
     println("Header fields: $fields")

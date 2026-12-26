@@ -120,12 +120,12 @@ The signal is decomposed into Intrinsic Mode Functions (IMFs), from the fastest 
 - `Matrix{Float64}`: intrinsic mode functions (IMF) by rows, with the residual as the last row; the rows sum to the signal
 """
 function emd(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     ep::Int64,
     epsilon::Real = 0.3,
     max_imf::Int64 = 20,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Matrix{Float64}
     # resolve channel name to a single integer index; [1] selects the first (and expected only) result from get_channel
     ch = _get_single_ch(obj, ch, exclude_bad_channels)

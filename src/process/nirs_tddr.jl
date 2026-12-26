@@ -68,9 +68,9 @@ TDDR assumes that the temporal derivative of the signal (below 0.5 Hz) is normal
 1. Fishburn FA, Ludlum RS, Vaidya CJ, Medvedev AV. Temporal Derivative Distribution Repair (TDDR): A motion correction method for fNIRS. NeuroImage. 2019;184:171–179.
 """
 function tddr(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = get_channel(obj; type = "nirs_od"),
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     tddr!(obj_new; ch = ch)
 
@@ -92,7 +92,7 @@ Correct motion artifacts in NIRS signals using temporal derivative distribution 
 - `Nothing`
 """
 function tddr!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = get_channel(obj; type = "nirs_od"),
 )::Nothing
     # validate

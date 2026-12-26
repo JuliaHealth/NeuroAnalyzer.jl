@@ -133,7 +133,7 @@ function plot_mep(
 
     if ci95
         # get mean and 95%CI
-        msci95_data = NeuroAnalyzer._msci95(s)
+        msci95_data = NA._msci95(s)
         s_m = msci95_data.sm
         s_u = msci95_data.ul
         s_l = msci95_data.ll
@@ -308,7 +308,7 @@ Plot Motor Evoked Potentials (MEPs) from a NEURO object with customizable visual
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_mep(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     xlabel::String = "default",
     ylabel::String = "default",
@@ -352,7 +352,7 @@ function plot_mep(
     t = obj.epoch_time
 
     if length(ch) == 1
-        xl, yl, tt = NeuroAnalyzer._set_defaults(
+        xl, yl, tt = NA._set_defaults(
             xlabel, ylabel, title,
             "Time [ms]", "Amplitude [$units]",
             "MEP amplitude, channel: $(clabels[1])",
@@ -361,7 +361,7 @@ function plot_mep(
             mono = mono, yrev = yrev, zl = zl)
 
     elseif type === :normal
-        xl, yl, tt = NeuroAnalyzer._set_defaults(
+        xl, yl, tt = NA._set_defaults(
             xlabel, ylabel, title,
             "Time [ms]", "Amplitude [$units]",
             "MEP amplitude, $(length(ch)) channels",
@@ -371,7 +371,7 @@ function plot_mep(
             avg = avg, ci95 = ci95, leg = leg, zl = zl)
 
     elseif type === :stack
-        xl, yl, tt = NeuroAnalyzer._set_defaults(
+        xl, yl, tt = NA._set_defaults(
             xlabel, ylabel, title,
             "Time [ms]", "",
             "MEP amplitude, $(length(ch)) channels",

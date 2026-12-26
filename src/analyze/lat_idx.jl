@@ -40,7 +40,7 @@ Hemisphere channels are detected automatically via `channel_pick()`.
 - `Float64`: lateralization index (positive = right-dominant)
 """
 function lat_idx(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     frq::Union{Real, Tuple{<:Real, <:Real}},
     method::Symbol = :welch,
     nt::Int64 = 7,
@@ -50,7 +50,7 @@ function lat_idx(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::Float64
     # validate
     # hemispheres are detected from 10-20 style EEG labels

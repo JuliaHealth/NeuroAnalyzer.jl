@@ -35,7 +35,7 @@ Bad segments (markers of type `"BAD"`) are shaded: over all channels, or over th
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_cont(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
     seg::Tuple{Real, Real} = (0, 10),
     xlabel::String = "default",
@@ -52,7 +52,7 @@ function plot_cont(
     res::Int64 = 1,
     snap::Bool = true,
     gui::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Union{Nothing, GLMakie.Figure}
     # validate
     res >= 1 || throw(ArgumentError("res must be ≥ 1."))
@@ -340,7 +340,7 @@ function plot_cont(
         elseif type === :butterfly
             if ci95
                 for idx in eachindex(ctypes_uni)
-                    msci95_data = NeuroAnalyzer._msci95(s[_avg_rows(idx), :])
+                    msci95_data = NA._msci95(s[_avg_rows(idx), :])
                     s_m = _draw_lift(g -> idx .+ g .* msci95_data.sm, gain)
                     s_u = _draw_lift(g -> idx .+ g .* msci95_data.ul, gain)
                     s_l = _draw_lift(g -> idx .+ g .* msci95_data.ll, gain)
@@ -711,4 +711,316 @@ function plot_cont(
     end
 
     return gui ? nothing : fig
+end
+
+"""
+    plot_cont(r; <keyword arguments>)
+
+Plot a signal in real time, during its recording.
+
+The channels are drawn as in the plot of a continuous signal: one row for each channel, common scale for the channels of the same type (updated automatically), last values on the right side. The segment of `l` seconds is filled from left to right, then the next one is shown. The markers of the recording are drawn too.
+
+Keys: `Alt` + `↑` / `↓`: amplitude, `↑` / `↓`: scroll the channels, `Page Up` / `Page Down`: more or fewer channels.
+
+Closing the window does not stop the recording. The window is not updated during a test: check the signal before it.
+
+# Arguments
+
+- `r::NeuroAnalyzer.RECORDER`: recording started with `recorder()`
+- `ch::Union{String, Vector{String}, Regex}="all"`: label(s) or type of the channels
+- `l::Real=10`: length of the displayed segment in seconds, at most $_REC_BUFFER
+- `xlabel::String="default"`: x-axis label
+- `ylabel::String="default"`: y-axis label
+- `title::String="default"`: plot title
+- `markers::Bool=true`: draw markers
+- `scale::Bool=true`: draw scale reference
+- `group_ch::Bool=true`: group channels by type
+- `n_channels::Int64=20`: maximum number of visible channels
+- `gui::Bool=true`: show the window until it is closed or 2 s after the end of the recording; `false`: return the plot of the last segment
+
+# Returns
+
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true`
+"""
+function plot_cont(
+    r::NA.RECORDER;
+    ch::Union{String, Vector{String}, Regex} = "all",
+    l::Real = 10,
+    xlabel::String = "default",
+    ylabel::String = "default",
+    title::String = "default",
+    markers::Bool = true,
+    scale::Bool = true,
+    group_ch::Bool = true,
+    n_channels::Int64 = 20,
+    gui::Bool = true,
+)::Union{Nothing, GLMakie.Figure}
+    w = _rec_window(r; ch, l, xlabel, ylabel, title, markers, scale, group_ch, n_channels)
+    gui || return w.fig
+    _rec_show(r, w, "NeuroRecorder: plot_cont()")
+    return nothing
+end
+
+# channels of a recording: labels, a type or "all"
+function _live_channels(r::RECORDER, ch::Union{String, Vector{String}, Regex})::Vector{Int64}
+    idx = if ch isa Regex
+        findall(x -> occursin(ch, x), r.label)
+    elseif ch == "all"
+        collect(eachindex(r.label))
+    elseif ch isa String && !(ch in r.label)
+        findall(==(lowercase(ch)), r.type)
+    else
+        names = ch isa String ? [ch] : ch
+        for x in names
+            x in r.label || throw(ArgumentError("Channel \"$x\" does not exist."))
+        end
+        Int64[findfirst(==(x), r.label) for x in names]
+    end
+    isempty(idx) && throw(ArgumentError("No channels selected."))
+    return idx
+end
+
+# lowest scale of a row: the noise of a flat signal is not magnified
+const _LIVE_SCALE_MIN = Dict("eda" => 0.5, "accel" => 1.0)
+# largest number of points drawn for a channel (about 2 per pixel)
+const _LIVE_POINTS = 4000
+
+# points of one row: samples `t`, `y`; if there are too many, the lowest and the highest value of each
+# `step` samples, so that short peaks are not lost. A NaN point separates the rows
+function _live_points!(
+    pts::Vector{GLMakie.Point2f},
+    t::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    step::Int64,
+)::Nothing
+    if step == 1
+        for i in eachindex(t, y)
+            push!(pts, GLMakie.Point2f(t[i], y[i]))
+        end
+    else
+        for i0 in firstindex(y):step:lastindex(y)
+            i1 = min(i0 + step - 1, lastindex(y))
+            lo = hi = i0
+            for i = i0:i1
+                y[i] < y[lo] && (lo = i)
+                y[i] > y[hi] && (hi = i)
+            end
+            a, b = minmax(lo, hi)
+            push!(pts, GLMakie.Point2f(t[a], y[a]), GLMakie.Point2f(t[b], y[b]))
+        end
+    end
+    push!(pts, GLMakie.Point2f(NaN, NaN))
+    return nothing
+end
+
+# plot of a recording in the position `pos` of the figure; `refresh!()` draws the new samples
+function _plot_live!(
+    fig::GLMakie.Figure,
+    pos,
+    r::RECORDER;
+    ch::Union{String, Vector{String}, Regex} = "all",
+    l::Real = 10,
+    xlabel::String = "default",
+    ylabel::String = "default",
+    title::String = "default",
+    markers::Bool = true,
+    scale::Bool = true,
+    group_ch::Bool = true,
+    n_channels::Int64 = 20,
+)::NamedTuple
+    # validate
+    l_max = size(r.buffer, 2) / r.fs
+    0 < l <= l_max || throw(ArgumentError("l must be > 0 and ≤ $(round(l_max; digits = 2))."))
+    n_channels >= 1 || throw(ArgumentError("n_channels must be ≥ 1."))
+    ch_idx = _live_channels(r, ch)
+    group_ch && (ch_idx = ch_idx[_sort_channels(r.type[ch_idx])])
+    ch_n = length(ch_idx)
+    ctypes = r.type[ch_idx]
+    cunits = r.unit[ch_idx]
+    ctypes_uni = unique(ctypes)
+    ctypes_uni_pos = zeros(Int64, ch_n)
+    ctypes_uni_pos[[findfirst(==(c), ctypes) for c in ctypes_uni]] .= 1
+    xl, yl, tt = _set_defaults(xlabel, ylabel, title, "Time [s]", "", "")
+
+    # samples in the segment
+    n_seg = max(2, round(Int64, l * r.fs))
+    step = n_seg <= _LIVE_POINTS ? 1 : cld(2 * n_seg, _LIVE_POINTS)
+
+    ax = GLMakie.Axis(
+        pos;
+        xlabel = xl,
+        ylabel = yl,
+        title = tt,
+        _TIME_AXIS_KWARGS...,
+        yticks = (1:ch_n, r.label[ch_idx]),
+        _AXIS_LOCK_KWARGS...,
+        yticklabelspace = 100.0,
+    )
+    _style_axis!(ax)
+    # last values: labels of an empty axis
+    ax_v = GLMakie.Axis(
+        pos;
+        yaxisposition = :right,
+        yticks = (1:ch_n, fill("", ch_n)),
+        yticklabelspace = 90.0,
+        yticklabelsize = 12,
+        yticksvisible = false,
+        xgridvisible = false,
+        ygridvisible = false,
+        backgroundcolor = :transparent,
+        _AXIS_LOCK_KWARGS...,
+    )
+    GLMakie.hidexdecorations!(ax_v)
+    GLMakie.hidespines!(ax_v)
+
+    ch1 = Ref(1)
+    nch = Ref(min(n_channels, ch_n))
+    function show_channels!()
+        for a in (ax, ax_v)
+            # reversed: the first channel at the top
+            GLMakie.ylims!(a, ch1[] + nch[] - 0.5, ch1[] - 0.5)
+        end
+        return nothing
+    end
+    show_channels!()
+    GLMakie.xlims!(ax, 0, l)
+
+    # one line for all channels: only one plot has to be updated
+    points = Observable(GLMakie.Point2f[])
+    GLMakie.lines!(ax, points; color = :black, linewidth = 1)
+    gain = Observable(1.0)
+    # center of each channel, scale (one row) of each channel and of each type
+    c = fill(NaN, ch_n)
+    d = ones(ch_n)
+    rows = Observable(Tuple{Int64, Float64, String}[])
+    t_seg = Observable(0.0) # start of the segment
+    if scale
+        bars = GLMakie.@lift(
+            [GLMakie.Rect2f($t_seg, x[1] - 0.49, l / 1000, 0.98) for x in $rows]
+        )
+        GLMakie.poly!(ax, bars; color = :red, strokecolor = :red, strokewidth = 2)
+        _scale_labels!(fig, ax, rows, gain, length(ctypes_uni))
+    end
+    m_x = Observable(Float64[])
+    m_txt = Ref{Any}(nothing) # labels of the markers
+    markers && GLMakie.vlines!(ax, m_x; linestyle = :dash, linewidth = 1, color = :black)
+
+    # scale and center of the channels from the displayed samples; changed only if they no longer fit,
+    # so that the traces do not move all the time
+    function rescale!(x::AbstractMatrix, force::Bool)
+        changed = false
+        rs = Float64[]
+        st = [_plot_stats(@view(x[i, :])) for i = 1:ch_n]
+        for ct in ctypes_uni
+            idx = findall(==(ct), ctypes)
+            lo = get(_LIVE_SCALE_MIN, ct, 0.0)
+            is_each = ct in _PLOT_SCALE_EACH
+            for i in (is_each ? [[j] for j in idx] : [idx])
+                sc = max(_plot_scale(st[i]), lo)
+                if force || isnan(c[i[1]]) || sc > d[i[1]] || sc < d[i[1]] / 3
+                    d[i] .= round(sc; sigdigits = 2)
+                    changed = true
+                end
+            end
+            push!(rs, is_each ? NaN : d[idx[1]])
+        end
+        for i = 1:ch_n
+            m = _plot_center(st[i])
+            (force || isnan(c[i]) || abs(m - c[i]) > d[i] / 5) && (c[i] = m)
+        end
+        changed &&
+            (rows[] = _scale_rows(:normal, rs, ctypes_uni_pos, ctypes, ctypes_uni, cunits))
+        return nothing
+    end
+
+    last = (n = Ref(-1), seg = Ref(-1), gain = Ref(NaN), scale = Ref(0.0), values = Ref(0.0), markers = Ref(-1))
+    function refresh!()
+        n = @atomic r.n
+        n > 0 || return nothing
+        n == last.n[] && gain[] == last.gain[] && length(r.markers) == last.markers[] && return nothing
+        seg = (n - 1) ÷ n_seg
+        i0 = seg * n_seg + 1
+        # copy: the acquisition does not wait until the plot is ready
+        x, ta, mrk = Base.@lock r.lock begin
+            k = mod1.(i0:n, size(r.buffer, 2))
+            r.buffer[ch_idx .+ 1, k], r.buffer[1, k],
+            (length(r.markers) != last.markers[] || seg != last.seg[]) ? copy(r.markers) : nothing
+        end
+        t = ((i0:n) .- 1) ./ r.fs
+        now = time()
+        new_seg = seg != last.seg[]
+        if new_seg
+            t_seg[] = t[1]
+            GLMakie.xlims!(ax, t[1], t[1] + n_seg / r.fs)
+        end
+        # the first samples of a segment do not show the amplitude of the signal yet
+        if last.n[] < 0 || now - last.scale[] > 1 && (length(t) > r.fs || seg == 0)
+            rescale!(x, last.n[] < 0)
+            last.scale[] = now
+        end
+        pts = sizehint!(GLMakie.Point2f[], ch_n * (min(length(t), 2 * cld(length(t), step)) + 1))
+        for i = 1:ch_n
+            # all channels are drawn also while some of them are not visible: they can be scrolled
+            _live_points!(pts, t, [i - gain[] * (v - c[i]) / d[i] for v in @view(x[i, :])], step)
+        end
+        points[] = pts
+        if now - last.values[] > 0.25 || (@atomic r.phase) != _REC_RECORDING
+            ax_v.yticks = (
+                1:ch_n,
+                [rstrip(string(round(x[i, end]; sigdigits = 4)) * " " * cunits[i]) for i = 1:ch_n],
+            )
+            last.values[] = now
+        end
+        if markers && !isnothing(mrk)
+            idx = findall(m -> m.time >= ta[1] - 1 / r.fs && m.time <= ta[end] + 1, mrk)
+            xm = [t[clamp(searchsortedfirst(ta, mrk[i].time), 1, length(t))] for i in idx]
+            m_x[] = xm
+            isnothing(m_txt[]) || (delete!(ax, m_txt[]); m_txt[] = nothing)
+            isempty(idx) || (m_txt[] = GLMakie.textlabel!(
+                ax, [GLMakie.Point2f(v, ch1[] + nch[] - 0.5) for v in xm];
+                text = [mrk[i].type * " / " * mrk[i].value for i in idx],
+                text_align = (:left, :center),
+                fontsize = 8,
+                cornerradius = 0,
+                cornervertices = 2,
+                padding = 2,
+                strokewidth = 1,
+                offset = (0, 5),
+                text_rotation = pi / 2,
+            ))
+            last.markers[] = length(mrk)
+        end
+        last.n[] = n
+        last.seg[] = seg
+        last.gain[] = gain[]
+        return nothing
+    end
+
+    GLMakie.on(GLMakie.events(fig).keyboardbutton) do e
+        K = GLMakie.Keyboard
+        e.action in (K.press, K.repeat) || return nothing
+        alt = GLMakie.ispressed(fig, K.left_alt) || GLMakie.ispressed(fig, K.right_alt)
+        if alt
+            e.key == K.up && (gain[] *= 1.25)
+            e.key == K.down && (gain[] /= 1.25)
+            return nothing
+        end
+        if e.key == K.down
+            ch1[] = min(ch1[] + 1, ch_n - nch[] + 1)
+        elseif e.key == K.up
+            ch1[] = max(ch1[] - 1, 1)
+        elseif e.key == K.page_up
+            nch[] = min(nch[] + 1, ch_n)
+            ch1[] = min(ch1[], ch_n - nch[] + 1)
+        elseif e.key == K.page_down
+            nch[] = max(nch[] - 1, 1)
+        else
+            return nothing
+        end
+        show_channels!()
+        last.markers[] = -1 # labels of the markers are at the bottom row
+        return nothing
+    end
+
+    return (; ax, points, gain, refresh!)
 end

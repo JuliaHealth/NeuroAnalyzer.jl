@@ -17,7 +17,7 @@ const _EXPORT_DATATYPES = Dict{Symbol, Vector{String}}(
 )
 
 # check the data type of OBJ for an export format
-function _check_export_datatype(obj::NeuroAnalyzer.NEURO, fmt::Symbol)::Nothing
+function _check_export_datatype(obj::NA.NEURO, fmt::Symbol)::Nothing
     dt = datatype(obj)
     dt in _EXPORT_DATATYPES[fmt] || throw(
         ArgumentError(
@@ -82,7 +82,7 @@ This is a meta-function: the format is selected by the file name extension (or b
 - `Vector{String}`: names of the written files (FIFF split parts, CSV sidecar files)
 """
 function export_recording(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     file_name::String,
     format::Union{Nothing, Symbol} = nothing,
     overwrite::Bool = false,

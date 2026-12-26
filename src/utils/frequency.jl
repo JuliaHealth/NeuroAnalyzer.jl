@@ -197,6 +197,6 @@ Uses the epoch length and sampling rate of `obj`.
 - `Vector{Float64}`: frequency vector in Hz, rounded to 3 decimal places
 - `Float64`: Nyquist frequency in Hz
 """
-function freqs(obj::NeuroAnalyzer.NEURO; nf::Bool = false)::Tuple{Vector{Float64}, Float64}
+function freqs(obj::NA.NEURO; nf::Bool = false)::Tuple{Vector{Float64}, Float64}
     return freqs(epoch_len(obj), sr(obj); nf = nf)
 end

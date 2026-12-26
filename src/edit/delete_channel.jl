@@ -22,9 +22,9 @@ For NIRS objects, a deleted intensity or OD channel is deleted together with the
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function delete_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # resolve channel names to integer indices
     ch_idx = get_channel(obj; ch = ch)
     ch_idx = ch_idx isa Integer ? [Int64(ch_idx)] : Vector{Int64}(ch_idx)
@@ -36,7 +36,7 @@ end
 # NIRS: add to `ch_idx` the intensity / OD channels of the same type and optode pair at the
 # other wavelengths (channels described by :wavelength_index / :optode_pairs come first)
 function _nirs_pair_wl(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch_idx::Vector{Int64};
     msg::String,
 )::Vector{Int64}
@@ -61,7 +61,7 @@ end
 # index-based core of delete_channel(); used directly by keep_channel() so
 # that channels are never re-resolved by (possibly duplicated) labels
 function _delete_channel!(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch_idx::Vector{Int64},
 )::Nothing
     ch_n = nchannels(obj)
@@ -104,7 +104,7 @@ end
 # keep the channels `idx` (indices, in the new order: a subset and/or a permutation of the
 # channels): data and all per-channel header fields; locations and markers refer to the
 # channels by label and are not changed
-function _select_channels!(obj::NeuroAnalyzer.NEURO, idx::Vector{Int64})::Nothing
+function _select_channels!(obj::NA.NEURO, idx::Vector{Int64})::Nothing
     ch_n = nchannels(obj)
     allunique(idx) && all(i -> 1 <= i <= ch_n, idx) ||
         throw(ArgumentError("Channel indices must be unique and in [1, $ch_n]."))
@@ -175,9 +175,9 @@ end
 
 # out-of-place version of _delete_channel!()
 function _delete_channel(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch_idx::Vector{Int64},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = _copy_shared(obj)
     _delete_channel!(obj_new, ch_idx)
 
@@ -199,7 +199,7 @@ Delete channel(s) in-place.
 - `Nothing`
 """
 function delete_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
 )::Nothing
     # resolve channel names to integer indices
@@ -228,9 +228,9 @@ For NIRS objects, keeping an intensity or OD channel keeps the channels of the s
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
 function keep_channel(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = _copy_shared(obj)
     keep_channel!(obj_new; ch = ch)
 
@@ -252,7 +252,7 @@ Keep only the specified channel(s) in-place.
 - `Nothing`
 """
 function keep_channel!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
 )::Nothing
     ch_n = nchannels(obj)

@@ -73,7 +73,7 @@ function import_nwb(
     epochs::Bool = true,
     locs_axes::Symbol = :ras,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
@@ -223,7 +223,7 @@ function import_nwb(
         markers = sort!(mk[inside, :], :start)
     end
 
-    obj = NeuroAnalyzer.NEURO(
+    obj = NA.NEURO(
         hdr,
         String[],
         markers,

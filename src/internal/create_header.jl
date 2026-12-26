@@ -441,8 +441,8 @@ function _create_header(;
     subject::Dict,
     recording::Dict,
     notes::String = "",
-)::NeuroAnalyzer.HEADER
-    return NeuroAnalyzer.HEADER(subject, recording, notes)
+)::NA.HEADER
+    return NA.HEADER(subject, recording, notes)
 end
 
 # header notes from labelled parts, one line each ("label" => text; "" => text without a

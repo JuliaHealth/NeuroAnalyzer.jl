@@ -86,10 +86,10 @@ Perform convolution in the time domain.
 - `Union{NeuroAnalyzer.NEURO, Array{ComplexF64, 3}}`: convoluted signal
 """
 function tconv(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     kernel::AbstractVector,
-)::Union{NeuroAnalyzer.NEURO, Array{ComplexF64, 3}}
+)::Union{NA.NEURO, Array{ComplexF64, 3}}
     # complex kernel: the complex result is returned, obj is not modified (no copy needed)
     eltype(kernel) <: Complex && return tconv!(obj; ch = ch, kernel = kernel)
 
@@ -111,7 +111,7 @@ Perform convolution in the time domain.
 - `kernel::AbstractVector`: convolution kernel
 """
 function tconv!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     kernel::AbstractVector,
 )::Union{Nothing, Array{ComplexF64, 3}}

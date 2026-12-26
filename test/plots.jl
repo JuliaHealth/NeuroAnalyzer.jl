@@ -1,6 +1,4 @@
-using NeuroAnalyzer
 using Cairo
-using Test
 using DataFrames
 using GLMakie
 
@@ -16,12 +14,12 @@ load_locs!(
 isfile("test.png") && rm("test.png")
 
 @info "Test: plot_compose()"
-p1 = NeuroAnalyzer.plot(e10; ch = "Fp1", ep = 1, n_epochs = 1, xlabel = "", gui = false);
-p2 = NeuroAnalyzer.plot(e10; ch = "Fp2", ep = 1, n_epochs = 1, xlabel = "", gui = false);
-p3 = NeuroAnalyzer.plot(e10; ch = "Cz", ep = 1, n_epochs = 1, xlabel = "", gui = false);
+p1 = NA.plot(e10; ch = "Fp1", ep = 1, n_epochs = 1, xlabel = "", gui = false);
+p2 = NA.plot(e10; ch = "Fp2", ep = 1, n_epochs = 1, xlabel = "", gui = false);
+p3 = NA.plot(e10; ch = "Cz", ep = 1, n_epochs = 1, xlabel = "", gui = false);
 pp = [p1, p2, p3]
 l = (2, 2)
-p = NeuroAnalyzer.plot_compose(pp; layout = l)
+p = NA.plot_compose(pp; layout = l)
 @test p isa GLMakie.Figure
 # one image per plot, filled row by row; the last cell is empty
 @test size(p.scene) == 2 .* size(p1.scene)
@@ -64,10 +62,10 @@ p = plot_locs(
 # at its midpoint; no label for a line shorter than a marker
 lx = [-1.0, 1.0, -1.0, 1.0, 0.5]
 ly = [-1.0, 1.0, 1.0, -1.0, 0.5]
-lp = NeuroAnalyzer._connection_label_pos(lx, ly, [(1, 2), (3, 4), (2, 5)], [0.5, 0.9, 0.7], 14, 12, 0.003, nothing)
+lp = NA._connection_label_pos(lx, ly, [(1, 2), (3, 4), (2, 5)], [0.5, 0.9, 0.7], 14, 12, 0.003, nothing)
 @test lp[2] == (0.0, 0.0) && lp[1] != (0.0, 0.0)
 @test abs(lp[1][1] - lp[2][1]) > 0.06 || abs(lp[1][2] - lp[2][2]) > 0.03
-lp = NeuroAnalyzer._connection_label_pos([0.0, 0.01], [0.0, 0.0], [(1, 2)], [0.5], 14, 12, 0.003, ["A", "B"])
+lp = NA._connection_label_pos([0.0, 0.01], [0.0, 0.0], [(1, 2)], [0.5], 14, 12, 0.003, ["A", "B"])
 @test all(isnan, lp[1])
 
 @info "Test: plot_erp()"
@@ -75,16 +73,16 @@ e10_erp = average_epochs(e10)
 p = plot_erp(e10_erp; ch = "Fp1", gui = false)
 @test p isa GLMakie.Figure
 # the time axis is in milliseconds
-@test NeuroAnalyzer._main_axis(p).xlabel[] == "Time [ms]"
+@test NA._main_axis(p).xlabel[] == "Time [ms]"
 @test maximum(
-    first.(only(filter(x -> x isa Lines, NeuroAnalyzer._main_axis(p).scene.plots))[1][]),
+    first.(only(filter(x -> x isa Lines, NA._main_axis(p).scene.plots))[1][]),
 ) ≈
       1000 * e10_erp.epoch_time[end]
 p = plot_erp(e10_erp; ch = "Fp1", tm = 200, peaks = false, gui = false)
 @test only(
     only(
         filter(x -> x isa VLines && x.linewidth[] == 0.5,
-            NeuroAnalyzer._main_axis(p).scene.plots),
+            NA._main_axis(p).scene.plots),
     )[1][],
 ) ≈ 200 atol = 1000 / sr(e10_erp)
 p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], avg = true, gui = false)
@@ -220,7 +218,7 @@ p = plot_locs(e10; ch = "eeg", sch = ["Fp1", "Fp2"], gui = false)
 @info "Test: plot_psd()"
 # log frequency axis: the x-axis ends at the highest plotted frequency (not at the next decade)
 f_log = collect(0:0.5:128.0)
-p_log = abs.(randn(NeuroAnalyzer.Random.MersenneTwister(1), 3, length(f_log))) .+ 1
+p_log = abs.(randn(NA.Random.MersenneTwister(1), 3, length(f_log))) .+ 1
 for fig in (plot_psd(f_log, p_log[1, :]; frq = :log), plot_psd(f_log, p_log; frq = :log),
     plot_phs(f_log, p_log[1, :]; frq = :log), plot_phs(f_log, p_log; frq = :log))
     ax_log = first(c for c in fig.content if c isa GLMakie.Axis)
@@ -255,8 +253,8 @@ p = plot_psd(e10; db = true, ep = 1, ch = ["Fp1", "Fp2"], type = :topo, gui = fa
 @test p isa GLMakie.Figure
 
 @info "Test: plot_save()"
-p = NeuroAnalyzer.plot(e10; ch = "Fp1", gui = false)
-NeuroAnalyzer.plot_save(p; file_name = "test.png")
+p = NA.plot(e10; ch = "Fp1", gui = false)
+NA.plot_save(p; file_name = "test.png")
 @test isfile("test.png")
 isfile("test.png") && rm("test.png")
 
@@ -265,17 +263,17 @@ t = 0:0.1:1
 s = sin.(t)
 p = plot_signal(t, s)
 @test p isa GLMakie.Figure
-p = NeuroAnalyzer.plot(e10; ch = "Fp1", gui = false)
+p = NA.plot(e10; ch = "Fp1", gui = false)
 @test p isa GLMakie.Figure
-p = NeuroAnalyzer.plot(e10; ch = ["Fp1", "Fp2"], type = :butterfly, gui = false)
+p = NA.plot(e10; ch = ["Fp1", "Fp2"], type = :butterfly, gui = false)
 @test p isa GLMakie.Figure
 # epoched signal: the view starts at epoch `ep` (clamped so that n_epochs epochs are shown)
 view_x0(f) = [a.targetlimits[].origin[1] for a in f.content if a isa GLMakie.Axis][1]
-@test view_x0(NeuroAnalyzer.plot(e10; ch = "Fp1", ep = 3, gui = false)) ≈
+@test view_x0(NA.plot(e10; ch = "Fp1", ep = 3, gui = false)) ≈
       2 * epoch_duration(e10)
-@test view_x0(NeuroAnalyzer.plot(e10; ch = "Fp1", ep = nepochs(e10), gui = false)) ≈
+@test view_x0(NA.plot(e10; ch = "Fp1", ep = nepochs(e10), gui = false)) ≈
       (nepochs(e10) - 5) * epoch_duration(e10)
-p = NeuroAnalyzer.plot(
+p = NA.plot(
     e10;
     ch = ["Fp1", "Fp2"],
     type = :butterfly,
@@ -283,7 +281,7 @@ p = NeuroAnalyzer.plot(
     gui = false,
 )
 @test p isa GLMakie.Figure
-p = NeuroAnalyzer.plot(
+p = NA.plot(
     e10;
     ch = ["Fp1", "Fp2"],
     type = :butterfly,
@@ -346,7 +344,7 @@ m = spec_markers(eeg_mrk; seg = (0, 30), flim = (0, 40))
 @test m.x == [4.0, 25.0] && first.(m.lbl) == [4.0, 25.0]
 # signal plot: one plot of all labels, none without markers
 function sig_labels(obj)
-    ax = first(filter(x -> x isa GLMakie.Axis, NeuroAnalyzer.plot(obj; ch = ["Fp1", "Fp2"], gui = false).content))
+    ax = first(filter(x -> x isa GLMakie.Axis, NA.plot(obj; ch = ["Fp1", "Fp2"], gui = false).content))
     return [p for p in ax.scene.plots if p isa GLMakie.Makie.TextLabel]
 end
 lbl = sig_labels(eeg_mrk)
@@ -378,15 +376,15 @@ for e in (:local, :head, :box)
 end
 @test_throws ArgumentError plot_topo(e10; ch = "eeg", tpos = 0, extrapolate = :circle)
 xe = [0.0, 0.5, -0.5, 0.0, 0.0, 0.5, 0.5]; ye = [0.0, 0.0, 0.0, 0.5, -0.5, 0.5, 0.5]
-r = NeuroAnalyzer._topo_extrapolate(collect(1.0:7), xe, ye, :local)
+r = NA._topo_extrapolate(collect(1.0:7), xe, ye, :local)
 @test length(r.x) > 7 && r.s[1:7] == 1:7 && !isempty(r.polygon) && all(v -> 1 <= v <= 7, r.s)
-@test NeuroAnalyzer._in_polygon(0.0, 0.0, r.polygon) && !NeuroAnalyzer._in_polygon(2.0, 0.0, r.polygon)
-r = NeuroAnalyzer._topo_extrapolate(collect(1.0:7), xe, ye, :head)
+@test NA._in_polygon(0.0, 0.0, r.polygon) && !NA._in_polygon(2.0, 0.0, r.polygon)
+r = NA._topo_extrapolate(collect(1.0:7), xe, ye, :head)
 @test isempty(r.polygon) && r.radius == 1 && all(x -> hypot(x...) > 1.1, zip(r.x[8:end], r.y[8:end]))
-@test NeuroAnalyzer._topo_polygon_out([(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)], 0.5)[1] == (1.5, 0.0)
-@test length(NeuroAnalyzer._topo_extrapolate(collect(1.0:7), xe, ye, :box).x) == 11
+@test NA._topo_polygon_out([(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)], 0.5)[1] == (1.5, 0.0)
+@test length(NA._topo_extrapolate(collect(1.0:7), xe, ye, :box).x) == 11
 # channels at the same position, one with a coordinate of -0.0
-r = NeuroAnalyzer._topo_extrapolate(collect(1.0:8), [xe; -0.0], [ye; 0.5], :local)
+r = NA._topo_extrapolate(collect(1.0:8), [xe; -0.0], [ye; 0.5], :local)
 @test r.s[1:8] == 1:8 && all(isfinite, r.s)
 # several time points: one map per time point, shared colorbar
 @test plot_topo(e10; ch = "eeg", tpos = [0, 0.5, 1], ps = :s) isa GLMakie.Figure
@@ -490,37 +488,37 @@ p = plot_locs(e10; weights = rand(19), ch = "eeg", gui = false)
 
 @info "Test: plot_dipole()"
 # moving dipole in the head frame (mm, nAm): 3 time points, GOF per position
-dm = NeuroAnalyzer.DIPOLE([0.0 10 50; 0 20 50; 0 30 50], [10.0 0 0; 0 10 0; 0 0 20],
+dm = NA.DIPOLE([0.0 10 50; 0 20 50; 0 30 50], [10.0 0 0; 0 10 0; 0 0 20],
     [0.5, 0.9, 0.7], zeros(3), 80.0, :head, Dict{Symbol, Any}())
-dp = NeuroAnalyzer._dipole_points(dm, 0, :head)
+dp = NA._dipole_points(dm, 0, :head)
 @test dp.pos == dm.pos && dp.q == permutedims(dm.q) && dp.gof == dm.gof
-dp = NeuroAnalyzer._dipole_points(dm, 2, :head)
+dp = NA._dipole_points(dm, 2, :head)
 @test dp.pos == dm.pos[2:2, :] && dp.q == [0.0 10 0] && dp.gof == [0.9]
 # fixed dipole: one position; t = 0: the moment of the largest magnitude
-df = NeuroAnalyzer.DIPOLE([5.0 0 40], [1.0 0 3; 0 2 0; 0 0 0], [0.8], zeros(3), 80.0,
+df = NA.DIPOLE([5.0 0 40], [1.0 0 3; 0 2 0; 0 0 0], [0.8], zeros(3), 80.0,
     :head, Dict{Symbol, Any}())
-dp = NeuroAnalyzer._dipole_points(df, 0, :head)
+dp = NA._dipole_points(df, 0, :head)
 @test dp.pos == df.pos && dp.q == [3.0 0 0] && dp.gof == [0.8]
-@test NeuroAnalyzer._dipole_points(df, 2, :head).pos == df.pos
+@test NA._dipole_points(df, 2, :head).pos == df.pos
 # head → other frame: transform, or landmarks of the anatomy
 T_d = [1.0 0 0 1; 0 1 0 2; 0 0 1 3; 0 0 0 1]
-dp = NeuroAnalyzer._dipole_points(dm, 1, :tkr; trans = T_d)
+dp = NA._dipole_points(dm, 1, :tkr; trans = T_d)
 @test dp.pos == [1.0 12 53] && dp.q == [10.0 0 0]
 lm_d = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
-dp = NeuroAnalyzer._dipole_points(dm, 1, :tkr; landmarks = lm_d)
-@test dp.pos ≈ NeuroAnalyzer._apply_transform(inv(head_frame(lm_d)), dm.pos[1:1, :])
-@test_throws ArgumentError NeuroAnalyzer._dipole_points(dm, 4, :head)
-@test_throws ArgumentError NeuroAnalyzer._dipole_points(dm, 1, :tkr)
-@test_throws ArgumentError NeuroAnalyzer._dipole_points(dm, 1, :tkr; trans = T_d, landmarks = lm_d)
+dp = NA._dipole_points(dm, 1, :tkr; landmarks = lm_d)
+@test dp.pos ≈ NA._apply_transform(inv(head_frame(lm_d)), dm.pos[1:1, :])
+@test_throws ArgumentError NA._dipole_points(dm, 4, :head)
+@test_throws ArgumentError NA._dipole_points(dm, 1, :tkr)
+@test_throws ArgumentError NA._dipole_points(dm, 1, :tkr; trans = T_d, landmarks = lm_d)
 # arrows: 20 mm for the largest moment
-@test NeuroAnalyzer._dipole_arrows([3.0 4 0; 0 0 1], 20) ≈ [12.0 16 0; 0 0 4]
+@test NA._dipole_arrows([3.0 4 0; 0 0 1], 20) ≈ [12.0 16 0; 0 0 4]
 # spherical model (unit sphere) → head frame of the template, as the locations of plot_locs3d()
-du = NeuroAnalyzer.DIPOLE((0, 0, 0.5), (1, 0, 0))
-dh = NeuroAnalyzer._dipole_head(du)
-@test dh.frame === :head && NeuroAnalyzer._locs3d_sphere(dh.pos) ≈ [0 0 0.5]
-@test NeuroAnalyzer._dipole_head(dm) === dm
+du = NA.DIPOLE((0, 0, 0.5), (1, 0, 0))
+dh = NA._dipole_head(du)
+@test dh.frame === :head && NA._locs3d_sphere(dh.pos) ≈ [0 0 0.5]
+@test NA._dipole_head(dm) === dm
 # ICBM152 template: MRI, cortex and scalp in the head frame of the landmarks
-tpl = NeuroAnalyzer._dipole_template()
+tpl = NA._dipole_template()
 @test tpl.mri.frame === :head && tpl.brain.frame === :head && tpl.head.frame === :head
 p = plot_dipole(du; gui = false)
 @test p isa GLMakie.Figure
@@ -530,22 +528,22 @@ p = plot_dipole(df; type = :slices)
 @test p isa GLMakie.Figure
 @test_throws ArgumentError plot_dipole(du; type = :xyz, gui = false)
 @test_throws ArgumentError plot_dipole(du; t = 2, gui = false)
-d_tkr = NeuroAnalyzer.DIPOLE([0.0 0 50], [1.0; 0; 0;;], [0.9], zeros(3), 80.0, :tkr,
+d_tkr = NA.DIPOLE([0.0 0 50], [1.0; 0; 0;;], [0.9], zeros(3), 80.0, :tkr,
     Dict{Symbol, Any}())
 @test_throws ArgumentError plot_dipole(d_tkr; gui = false)
 
 @info "Test: plot_stc()"
 src_p = import_src(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
 stc_p = import_stc(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"), src_p; measure = :current, units = "A·m")
-srf_p = [NeuroAnalyzer.SURFACE(src_p.pos[src_p.space .== h, :], src_p.triangles[h]; frame = src_p.frame) for h in 1:2]
+srf_p = [NA.SURFACE(src_p.pos[src_p.space .== h, :], src_p.triangles[h]; frame = src_p.frame) for h in 1:2]
 @test plot_stc(stc_p, srf_p; t = 2, gui = false) isa GLMakie.Figure
 srf_ph = deepcopy(srf_p[1]); srf_ph.header[:hemisphere] = "lh"
 @test plot_stc(stc_p, srf_ph; smooth = :nearest, cmap = :viridis, clim = (-1e-9, 1e-9), gui = false) isa GLMakie.Figure
-stc_pv = NeuroAnalyzer.SOURCEESTIMATE(repeat(stc_p.data; inner = (1, 3, 1)), stc_p.src, stc_p.time)
+stc_pv = NA.SOURCEESTIMATE(repeat(stc_p.data; inner = (1, 3, 1)), stc_p.src, stc_p.time)
 @test plot_stc(stc_pv, srf_p; component = 0, gui = false) isa GLMakie.Figure
 @test plot_stc(stc_pv, srf_p; component = 2, gui = false) isa GLMakie.Figure
-@test NeuroAnalyzer._stc_label(stc_p) == "current [A·m]"
-@test NeuroAnalyzer._stc_label(stc_p; units = false) == "current"
+@test NA._stc_label(stc_p) == "current [A·m]"
+@test NA._stc_label(stc_p; units = false) == "current"
 @test_throws ArgumentError plot_stc(stc_p, srf_p; component = 2, gui = false)
 @test_throws ArgumentError plot_stc(stc_pv, srf_p; component = 4, gui = false)
 # over time: time course of the peak source, animation
@@ -562,7 +560,7 @@ plot_stc(stc_p, srf_p; t = 1:2, file_name = joinpath(tmp_p, "stc.gif"), fps = 5)
 @info "Test: plot_slices()"
 # qform with rotation and qfac = -1, 3 volumes
 mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-qform.nii.gz"))
-v, a = NeuroAnalyzer._mri_ras(mri, 2)
+v, a = NA._mri_ras(mri, 2)
 @test all(>(0), [a[d, d] for d = 1:3]) && sort(collect(size(v))) == [4, 5, 6]
 # every voxel keeps its coordinates and value
 @test all(CartesianIndices(v)) do I
@@ -577,7 +575,7 @@ p = plot_slices(mri; pos = [1000, 0, 0], crosshair = false, clim = (0, 100))
 @test_throws ArgumentError plot_slices(mri; pos = [0, 0])
 @test_throws ArgumentError plot_slices(mri; clim = (1, 0))
 # dipole: slices through its position (frame of the volume: transform)
-mri_d = NeuroAnalyzer.MRI(rand(20, 20, 20); affine = [2.0 0 0 -20; 0 2 0 -20; 0 0 2 -20; 0 0 0 1],
+mri_d = NA.MRI(rand(20, 20, 20); affine = [2.0 0 0 -20; 0 2 0 -20; 0 0 2 -20; 0 0 0 1],
     frame = :tkr)
 p = plot_slices(mri_d; dipole = dm, t = 0, trans = T_d)
 @test p isa GLMakie.Figure
@@ -616,7 +614,7 @@ msh_c = first(pl for pl in p.content[1].scene.plots if pl isa GLMakie.Mesh).colo
 srf.values[:allnan] = fill(NaN, size(srf.vertices, 1), 1)
 @test_throws ArgumentError plot_surface(srf; values = :allnan, gui = false)
 # dipole: with the surface (frame of the surface: transform, or the same frame)
-srf_d = NeuroAnalyzer.SURFACE(srf.vertices, srf.faces; frame = :head)
+srf_d = NA.SURFACE(srf.vertices, srf.faces; frame = :head)
 @test plot_surface(srf_d; dipole = dm, t = 0, alpha = 0.4, gui = false) isa GLMakie.Figure
 srf_d.frame = :tkr
 @test plot_surface(srf_d; dipole = df, trans = T_d, gui = false) isa GLMakie.Figure
@@ -629,8 +627,8 @@ aff = [1.0 0 0 -10; 0 1 0 -10; 0 0 1 -10; 0 0 0 1]
 lab = zeros(Float32, 20, 20, 20, 1)
 lab[3:8, 3:8, 3:8, 1] .= 17
 lab[12:18, 10:15, 5:9, 1] .= 53
-seg = NeuroAnalyzer.MRI(lab, aff, :ras, Dict{Symbol, Any}(), String[])
-t1 = NeuroAnalyzer.MRI(lab .+ 10, aff, :ras, Dict{Symbol, Any}(), String[])
+seg = NA.MRI(lab, aff, :ras, Dict{Symbol, Any}(), String[])
+t1 = NA.MRI(lab .+ 10, aff, :ras, Dict{Symbol, Any}(), String[])
 @test plot_volume(mri; volume = 2, cb = true, title = "slices", gui = false) isa GLMakie.Figure
 @test plot_volume(mri; mode = :mip, axes = false, gui = false) isa GLMakie.Figure
 @test plot_volume(mri; mode = :volume, clim = (0, 100), alpha = 0.5, gui = false) isa GLMakie.Figure
@@ -646,7 +644,7 @@ p = plot_volume(seg; mode = :volume, labels = true, lut = Dict(17 => :gold), sel
 @test_throws ArgumentError plot_volume(seg; mode = :mip, labels = true, gui = false)
 @test_throws ArgumentError plot_volume(seg; select = [17], gui = false)
 @test_throws ArgumentError plot_volume(seg; labels = true, select = [99], gui = false)
-t1h = NeuroAnalyzer.MRI(lab .+ 0.5f0, aff, :ras, Dict{Symbol, Any}(), String[])
+t1h = NA.MRI(lab .+ 0.5f0, aff, :ras, Dict{Symbol, Any}(), String[])
 @test_throws ArgumentError plot_volume(t1h; labels = true, gui = false)
 @test_throws ArgumentError plot_volume(t1; mask = mri, gui = false)
 @test_throws ArgumentError plot_volume(t1; mask = falses(20, 20, 20), gui = false)
@@ -680,7 +678,7 @@ p = plot_eros(s, f, t)
 @info "Test: plot_erds(), plot_erds_topo()"
 # 10 Hz power drops after the event in Fp1
 ed = epoch_ts(e10; ts = -5.0)
-rng_ed = NeuroAnalyzer.Random.Xoshiro(1)
+rng_ed = NA.Random.Xoshiro(1)
 for ep = 1:nepochs(ed), c = 1:nchannels(ed)
     amp_ed = c == 1 ? [0 <= x < 3 ? 2.0 : 10.0 for x in ed.epoch_time] :
         fill(10.0, epoch_len(ed))
@@ -727,7 +725,7 @@ hm = only(filter(x -> x isa Heatmap, ax_ed.scene.plots))
 @test_throws ArgumentError plot_erds(tf.f, tf.t, tf.erds[1:3, :, 1])
 @test_throws ArgumentError plot_erds(tf.f, tf.t, tf.erds[:, :, 1]; crange = (1, 0))
 r = erds(ed; ch = "eeg", flim = (8, 12), bl = (-4, -1))
-locs_ed = NeuroAnalyzer._plot_obj_locs(ed, get_channel(ed; ch = "eeg"))
+locs_ed = NA._plot_obj_locs(ed, get_channel(ed; ch = "eeg"))
 @test plot_erds_topo(locs_ed, r.t, r.erds; mask = r.erds .< -50, lim = (0, 3)) isa
       GLMakie.Figure
 @test_throws ArgumentError plot_erds_topo(locs_ed[1:3, :], r.t, r.erds)
@@ -745,7 +743,7 @@ p = plot_erop(sp, sf)
 @test p isa GLMakie.Figure
 
 @info "Test: plot(obj1, obj2)"
-p = NeuroAnalyzer.plot(eeg, eeg; ch = "all", gui = false)
+p = NA.plot(eeg, eeg; ch = "all", gui = false)
 @test p isa GLMakie.Figure
 
 @info "Test: plot_icatopo()"
@@ -763,7 +761,7 @@ p = plot_icatopo(
 
 @info "Test: plot_ica()"
 # the window is built without displaying it; widgets are driven programmatically
-pv = NeuroAnalyzer._plot_ica_build(
+pv = NA._plot_ica_build(
     eeg_new;
     ch = "eeg",
     ic = ica_data.ic,
@@ -821,9 +819,9 @@ p = plot_ica(eeg_new; ch = "eeg", ic = ica_data.ic, ic_mw = ica_data.ic_mw, gui 
 
 @info "Test: plot_ica(obj) / plot_icatopo(obj) without ic and ic_mw"
 # the decomposition is calculated (ica_decompose(), deterministic for a given rng)
-r_ica = NeuroAnalyzer._plot_obj_ica(eeg_new, "eeg", nothing, nothing, nothing; iter = 10)
+r_ica = NA._plot_obj_ica(eeg_new, "eeg", nothing, nothing, nothing; iter = 10)
 @test r_ica[4] && r_ica[1] == ica_data.ic && r_ica[2] == ica_data.ic_mw && r_ica[3] == ica_data.ic_var
-r_ica = NeuroAnalyzer._plot_obj_ica(eeg_new, "eeg", ica_data.ic, ica_data.ic_mw, nothing)
+r_ica = NA._plot_obj_ica(eeg_new, "eeg", ica_data.ic, ica_data.ic_mw, nothing)
 @test !r_ica[4] && r_ica[1] === ica_data.ic
 @test plot_ica(eeg_new; ch = "eeg", iter = 10, gui = false) isa GLMakie.Figure
 @test plot_icatopo(eeg_new; ch = "eeg", iter = 10, ic_idx = 2, tpos = 8.01) isa GLMakie.Figure
@@ -835,7 +833,7 @@ r_ica = NeuroAnalyzer._plot_obj_ica(eeg_new, "eeg", ica_data.ic, ica_data.ic_mw,
 @info "Test: plot_ica() / plot_icatopo() of epoched objects"
 e_icp = epoch(eeg_new; ep_len = 2)
 d_icp = ica_decompose(e_icp; ch = "eeg", n = 5, iter = 10)
-v_icp = NeuroAnalyzer._plot_ica_build(
+v_icp = NA._plot_ica_build(
     e_icp; ch = "eeg", ic = d_icp.ic, ic_mw = d_icp.ic_mw, ic_var = d_icp.ic_var, wlen = 5,
 )
 c_icp = get_channel(e_icp; ch = "eeg")
@@ -847,9 +845,9 @@ r_icp = ica_remove(e_icp; ch = "eeg", ic = d_icp.ic, ic_mw = d_icp.ic_mw, ic_idx
 @test last.(v_icp.ctl[:clean][]) ≈
       Float32.(reshape(r_icp.data[c_icp[1], :, :], :)[1:(5 * sr(e_icp))]) rtol = 1e-4
 # the power spectrum: average over the epochs
-p_icp = NeuroAnalyzer._psd(permutedims(d_icp.ic[1, :, :]); fs = sr(e_icp))
+p_icp = NA._psd(permutedims(d_icp.ic[1, :, :]); fs = sr(e_icp))
 @test last.(v_icp.ctl[:psd][]) ≈
-      Float32.(10 .* log10.(vec(NeuroAnalyzer.Statistics.mean(p_icp.p; dims = 1))[p_icp.f .<= 80]))
+      Float32.(10 .* log10.(vec(NA.Statistics.mean(p_icp.p; dims = 1))[p_icp.f .<= 80]))
 # epochs shorter than 1 s
 @test plot_ica(epoch(eeg_new; ep_len = 0.5); ch = "eeg", n = 5, iter = 10, gui = false) isa GLMakie.Figure
 @test plot_icatopo(e_icp; ch = "eeg", ic = d_icp.ic, ic_mw = d_icp.ic_mw, ic_idx = 2, tpos = 8.01) isa GLMakie.Figure
@@ -858,8 +856,8 @@ p_icp = NeuroAnalyzer._psd(permutedims(d_icp.ic[1, :, :]); fs = sr(e_icp))
 @info "Test: plot_pca(obj) / plot_scree(obj)"
 pca_axes(f) = [c for c in f.content if c isa GLMakie.Axis]
 pca_r = pca_decompose(e10; ch = "eeg", n = length(get_channel(e10; type = "eeg")))
-pca_v = 100 .* NeuroAnalyzer.MultivariateStats.principalvars(pca_r.pc_model) ./
-        NeuroAnalyzer.MultivariateStats.var(pca_r.pc_model)
+pca_v = 100 .* NA.MultivariateStats.principalvars(pca_r.pc_model) ./
+        NA.MultivariateStats.var(pca_r.pc_model)
 p = plot_scree(e10; ch = "eeg")
 bars = [only(b[1][])[2] for b in pca_axes(p)[1].scene.plots if b isa GLMakie.BarPlot]
 @test bars ≈ pca_v
@@ -877,7 +875,7 @@ p = plot_pca(eeg; ch = ["Fp1", "Fp2", "F3"], seg = (0, 5))
 @test_throws ArgumentError plot_scree(e10; ch = "Fp1")
 
 @info "Test: add_inset()"
-p = NeuroAnalyzer.plot(e10; ep = 1, gui = false)
+p = NA.plot(e10; ep = 1, gui = false)
 pl = plot_locs(eeg; ch = "eeg", sch = "eeg", ps = :s, gui = false)
 pp = add_inset(p, pl)
 @test pp isa GLMakie.Figure
@@ -901,9 +899,9 @@ c = plot2canvas(p)
 mep = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.m"))
 p = plot_mep(mep; ch = "MEP1")
 # the time axis is in milliseconds
-@test NeuroAnalyzer._main_axis(p).xlabel[] == "Time [ms]"
+@test NA._main_axis(p).xlabel[] == "Time [ms]"
 @test maximum(
-    first.(only(filter(x -> x isa Lines, NeuroAnalyzer._main_axis(p).scene.plots))[1][]),
+    first.(only(filter(x -> x isa Lines, NA._main_axis(p).scene.plots))[1][]),
 ) ≈
       1000 * mep.epoch_time[end]
 @test p isa GLMakie.Figure
@@ -919,7 +917,7 @@ p = plot_mep(mep; ch = "all", type = :stack)
 @info "Test: plot_ci()"
 s = eeg.data[1, 1:100, :]
 t = eeg.epoch_time[1:100]
-s_avg, s_l, s_u = NeuroAnalyzer.bootstrap_ci(s; cl = 0.95)
+s_avg, s_l, s_u = NA.bootstrap_ci(s; cl = 0.95)
 p = plot_ci(s_avg, s_l, s_u, t)
 @test p isa GLMakie.Figure
 
@@ -947,7 +945,7 @@ gs_tmp = granger_spectral(e10; ch = ["Fp1", "Fp2"], order = 2, nfrq = 32, nperm 
 @test_throws ArgumentError plot_granger((x = 1,))
 
 @info "Test: plot_coherence()"
-coh, imcoh, mscoh, f = NeuroAnalyzer.coherence(
+coh, imcoh, mscoh, f = NA.coherence(
     e10,
     e10;
     ch1 = ["Fp1", "Fp2"],
@@ -1004,25 +1002,25 @@ p = plot_gridlocs()
 @test plot_gridlocs(; system = "10-5", mono = true) isa GLMakie.Figure
 @test_throws ArgumentError plot_gridlocs(; system = "10-30")
 # grid positions (column, row) of 10-10 / 10-5 labels
-@test NeuroAnalyzer._gridlocs_pos("Cz") == (0.0, 4.0) && NeuroAnalyzer._gridlocs_pos("C3") == (-2.0, 4.0)
-@test NeuroAnalyzer._gridlocs_pos("C1h") == (-0.5, 4.0) && NeuroAnalyzer._gridlocs_pos("FTT10h") == (4.5, 3.5)
-@test NeuroAnalyzer._gridlocs_pos("T7") == NeuroAnalyzer._gridlocs_pos("C7") && NeuroAnalyzer._gridlocs_pos("Iz") == (0.0, 9.0)
-@test length(NeuroAnalyzer._GRIDLOCS_1010) == 73 && length(NeuroAnalyzer._gridlocs_1005()) == 336
-@test_throws ArgumentError NeuroAnalyzer._gridlocs_pos("XYZ1")
+@test NA._gridlocs_pos("Cz") == (0.0, 4.0) && NA._gridlocs_pos("C3") == (-2.0, 4.0)
+@test NA._gridlocs_pos("C1h") == (-0.5, 4.0) && NA._gridlocs_pos("FTT10h") == (4.5, 3.5)
+@test NA._gridlocs_pos("T7") == NA._gridlocs_pos("C7") && NA._gridlocs_pos("Iz") == (0.0, 9.0)
+@test length(NA._GRIDLOCS_1010) == 73 && length(NA._gridlocs_1005()) == 336
+@test_throws ArgumentError NA._gridlocs_pos("XYZ1")
 # MEG helmet in channel-grid topographical plots: polar radius = angle from the vertex / 90°
-lh = NeuroAnalyzer._locs_helmet(DataFrame(label = ["a", "b", "c"], loc_radius = zeros(3), loc_theta = zeros(3),
+lh = NA._locs_helmet(DataFrame(label = ["a", "b", "c"], loc_radius = zeros(3), loc_theta = zeros(3),
     loc_x = [0.0, 1.0, 0.0], loc_y = [0.0, 0.0, 0.5], loc_z = [1.0, 0.0, -0.5], loc_radius_sph = zeros(3),
     loc_theta_sph = zeros(3), loc_phi_sph = zeros(3)))
 @test lh.loc_radius ≈ [0.0, 1.0, 1.5] && lh.loc_theta[2:3] ≈ [0.0, 90.0]
 # positions rotated back to the orientation of the helmet (inverse rotation of the device → head
 # transform): a sensor in front in the head frame is at the vertex of the helmet
 dh = [1.0 0 0 0; 0 0 1 0; 0 -1 0 0; 0 0 0 1]
-lh = NeuroAnalyzer._locs_helmet(DataFrame(label = ["a"], loc_radius = [0.0], loc_theta = [0.0], loc_x = [0.0],
+lh = NA._locs_helmet(DataFrame(label = ["a"], loc_radius = [0.0], loc_theta = [0.0], loc_x = [0.0],
     loc_y = [1.0], loc_z = [0.0], loc_radius_sph = [0.0], loc_theta_sph = [0.0], loc_phi_sph = [0.0]); dev_head = dh)
 @test lh.loc_radius ≈ [0.0] atol = 1e-12
-@test NeuroAnalyzer._topo_grid_box([0.0, 1.0], [0.0, 0.0]) == (0.3, 0.15)
-@test NeuroAnalyzer._topo_grid_box([0.0, -0.0], [0.0, 0.0]) == NeuroAnalyzer._topo_grid_box([0.0, 0.0], [0.0, 0.0])
-@test all(NeuroAnalyzer._topo_grid_box([0.0, 0.1, 0.2], [0.0, 0.0, 0.0]) .≈ (0.105, 0.0525))
+@test NA._topo_grid_box([0.0, 1.0], [0.0, 0.0]) == (0.3, 0.15)
+@test NA._topo_grid_box([0.0, -0.0], [0.0, 0.0]) == NA._topo_grid_box([0.0, 0.0], [0.0, 0.0])
+@test all(NA._topo_grid_box([0.0, 0.1, 0.2], [0.0, 0.0, 0.0]) .≈ (0.105, 0.0525))
 
 @info "Test: plot_fi()"
 t = e10.epoch_time
@@ -1033,7 +1031,7 @@ p = plot_fi(fi[1, :, 1], t)
 @info "Test: plot_phase()"
 s = e10.data[1, :, 1]
 X = ftransform(s)
-f, _ = NeuroAnalyzer._freqs(s, sr(e10))
+f, _ = NA._freqs(s, sr(e10))
 p = plot_phase(rad2deg.(X.ph[1:100]), f[1:100]; unit = :rad, type = :stem)
 @test p isa GLMakie.Figure
 p = plot_phase(rad2deg.(X.ph[1:100]), f[1:100]; unit = :deg, type = :stem)
@@ -1055,14 +1053,14 @@ p = plot_locs3d(e10.locs; gui = false)
 @test p isa GLMakie.Figure
 # template: fit to the unit sphere (T7/T8, Oz/Fpz on the equator, Cz on top), cortex inside
 # the scalp
-f_1005 = joinpath(NeuroAnalyzer._PATH, "locs", "standard_1005.elc")
+f_1005 = joinpath(NA._PATH, "locs", "standard_1005.elc")
 l_1005 = locs_transform(import_locs(f_1005), head_frame(import_landmarks(f_1005)); unit = "mm")
-_q1005(l) = vec(NeuroAnalyzer._locs3d_sphere(Matrix(l_1005[l_1005.label .== l, [:loc_x, :loc_y, :loc_z]])))
+_q1005(l) = vec(NA._locs3d_sphere(Matrix(l_1005[l_1005.label .== l, [:loc_x, :loc_y, :loc_z]])))
 c = _q1005("Cz")[3]   # scale of the unit sphere (< 1: the scalp bulges out of the sphere)
 @test 0.9 < c < 1
 @test _q1005("T7")[1] ≈ -c && _q1005("T8")[1] ≈ c && _q1005("Oz")[2] ≈ -c && _q1005("Fpz")[2] ≈ c
 @test _q1005("T7")[3] + _q1005("T8")[3] + _q1005("Oz")[3] + _q1005("Fpz")[3] ≈ 0 atol = 1e-9
-tmpl = NeuroAnalyzer._locs3d_template()
+tmpl = NA._locs3d_template()
 @test maximum(abs, tmpl.brain.vertices) < maximum(abs, tmpl.head.vertices)
 @test tmpl.landmarks["NAS"][2] > 0.8 && tmpl.landmarks["LPA"][1] < -0.8 < 0.8 < tmpl.landmarks["RPA"][1]
 # external surface with its landmarks (fsaverage scalp, MRI surface RAS) or in the head frame
@@ -1070,11 +1068,11 @@ sk = import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"); tkr = true
 lm = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
 p = plot_locs3d(e10; ch = "eeg", mesh = sk, landmarks = lm, head_labels = true, gui = false)
 @test p isa GLMakie.Figure
-v, l = NeuroAnalyzer._locs3d_external(sk, lm)
-@test v ≈ NeuroAnalyzer._locs3d_sphere(surface_transform(sk, head_frame(lm)).vertices)
+v, l = NA._locs3d_external(sk, lm)
+@test v ≈ NA._locs3d_sphere(surface_transform(sk, head_frame(lm)).vertices)
 @test sort(collect(keys(l))) == ["LPA", "NAS", "RPA"]
 # the nasion is on the y axis of the head frame
-@test l["NAS"][1] ≈ NeuroAnalyzer._locs3d_sphere([0.0 0 0])[1]
+@test l["NAS"][1] ≈ NA._locs3d_sphere([0.0 0 0])[1]
 p = plot_locs3d(e10; ch = "eeg", mesh = surface_transform(sk, head_frame(lm)), gui = false)
 @test p isa GLMakie.Figure
 p = plot_locs3d(e10.locs; landmarks = lm, gui = false)
@@ -1091,8 +1089,8 @@ p = plot_locs3d(e_h; ch = "eeg", frame = :head, mesh_type = :head, gui = false)
 @test p isa GLMakie.Figure
 # FIFF: positions moved back to the head frame automatically (locs_head_frame())
 m_fif = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
-@test NeuroAnalyzer._locs_head_frame_t(m_fif) isa Matrix
-@test NeuroAnalyzer._locs_head_frame_t(locs_head_frame(m_fif)) isa String
+@test NA._locs_head_frame_t(m_fif) isa Matrix
+@test NA._locs_head_frame_t(locs_head_frame(m_fif)) isa String
 p = plot_locs3d(m_fif; ch = ["mag", "eeg"], sch = "eeg", frame = :head, mesh_type = :brain, slabels = false, gui = false)
 @test p isa GLMakie.Figure
 p = plot_locs3d(locs_head_frame(m_fif); ch = "mag", frame = :head, mesh_type = :head, gui = false)
@@ -1119,10 +1117,10 @@ e_b.header.recording[:bad_channel][get_channel(e_b; ch = "C3")] .= true
 @test plot_topo3d(m_fif; ch = "eeg", seg = (1.0, 1.1), frame = :head, slabels = false, gui = false) isa GLMakie.Figure
 # measure-level: the spline passes through the values at the electrodes
 @test plot_topo3d(collect(1.0:19.0); locs = e10.locs[1:19, :], gui = false) isa GLMakie.Figure
-u_t = NeuroAnalyzer._topo3d_unit([1.0 0 0; 0 2 0; 0 0 3; 1 1 1])
+u_t = NA._topo3d_unit([1.0 0 0; 0 2 0; 0 0 3; 1 1 1])
 @test u_t ≈ [1 0 0; 0 1 0; 0 0 1; 1 1 1] ./ [1, 1, 1, sqrt(3)]
 s_t = rand(4)
-@test NeuroAnalyzer._sph_fit(u_t, s_t)(u_t) ≈ s_t atol = 1e-4
+@test NA._sph_fit(u_t, s_t)(u_t) ≈ s_t atol = 1e-4
 @test_throws ArgumentError plot_topo3d(e10; ch = "eeg", gui = false)
 @test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = 1.0, seg = (1, 2), gui = false)
 @test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = -1.0, gui = false)
@@ -1157,7 +1155,7 @@ p = plot_dwc(dc; t = t, n = 4)
       GLMakie.Figure
 @test plot_spectrogram(e10; ep = 1, ch = "eeg", type = :topo, method = :gh, gui = false) isa
       GLMakie.Figure
-@test NeuroAnalyzer.plot(e10_erp; ch = ["Fp1", "Fp2"], type = :butterfly, gui = false) isa
+@test NA.plot(e10_erp; ch = ["Fp1", "Fp2"], type = :butterfly, gui = false) isa
       GLMakie.Figure
 @test plot_mep(mep; ch = labels(mep)[1], type = :stack) isa GLMakie.Figure
 @test plot_topo(e10; ch = "eeg", tpos = 1, sch = r"^Fp") isa GLMakie.Figure
@@ -1170,11 +1168,11 @@ hm_tp = only(filter(x -> x isa Heatmap, p.content[1].scene.plots))
 v_tp = Float32.(e10_erp.data[get_channel(e10_erp; ch = "eeg"), tp_idx, 1])
 @test all(x -> isnan(x) || any(isapprox(x; atol = 1e-3), v_tp), hm_tp[3][])
 # vector method with the default channels (all rows of locs)
-@test plot_topo(rand(NeuroAnalyzer.DataFrames.nrow(e10.locs)); locs = e10.locs) isa
+@test plot_topo(rand(NA.DataFrames.nrow(e10.locs)); locs = e10.locs) isa
       GLMakie.Figure
 # fixed color range
 p = plot_topo(
-    rand(NeuroAnalyzer.DataFrames.nrow(e10.locs));
+    rand(NA.DataFrames.nrow(e10.locs));
     locs = e10.locs,
     nmethod = :none,
     crange = (-2, 2),
@@ -1182,7 +1180,7 @@ p = plot_topo(
 hm_cr = only(filter(x -> x isa Heatmap, p.content[1].scene.plots))
 @test hm_cr.colorrange[] == [-2, 2]
 @test_throws ArgumentError plot_topo(
-    rand(NeuroAnalyzer.DataFrames.nrow(e10.locs));
+    rand(NA.DataFrames.nrow(e10.locs));
     locs = e10.locs,
     crange = (1, 0),
 )
@@ -1221,7 +1219,7 @@ end
 @test plot_erp(e10_erp; ch = ["F3", "F4", "P3"], ch_locs = true, gui = false) isa
       GLMakie.Figure
 @test plot_erp(e10_erp; ch = "Cz", ch_locs = true, gui = false) isa GLMakie.Figure
-@test NeuroAnalyzer.plot(
+@test NA.plot(
     e10_erp;
     ch = ["F3", "F4"],
     ci95 = true,
@@ -1341,18 +1339,18 @@ n_hb = od2conc(intensity2od(nirs))
 ch_hbo = get_channel(n_hb; type = "nirs_hbo")
 @test plot_topo(n_hb; ch = ch_hbo, data = [1.0, 2.0]) isa GLMakie.Figure
 # auxiliary channels are scaled one by one (each within its row)
-p = NeuroAnalyzer.plot(nirs; ch = "all", gui = false)
+p = NA.plot(nirs; ch = "all", gui = false)
 @test p isa GLMakie.Figure
 sg = zeros(3, 100)
 sg[1, :] = sin.(1:100)
 sg[2, :] = 100 .* sin.(1:100)
 sg[3, :] = 0.01 .* sin.(1:100)
-@test isnan(NeuroAnalyzer._plot_scale_group!(sg, [true, true, true], "nirs_aux", 1))
+@test isnan(NA._plot_scale_group!(sg, [true, true, true], "nirs_aux", 1))
 # bad channels are drawn in gray in the rows where they are shown (rows are display
 # positions: channel subsets and type grouping reorder the channels)
 n_bad = od2conc(intensity2od(nirs))
 n_bad.header.recording[:bad_channel][get_channel(n_bad; ch = "S1_D2 HbR")] .= true
-p = NeuroAnalyzer.plot(n_bad; ch = ["S1_D2 HbR", "S1_D1 HbO", "S1_D2 HbO"], gui = false)
+p = NA.plot(n_bad; ch = ["S1_D2 HbR", "S1_D1 HbO", "S1_D2 HbO"], gui = false)
 bad_lines = [
     x for x in p.content[1].scene.plots if x isa GLMakie.Lines && length(x[1][]) > 2
 ]
@@ -1419,7 +1417,7 @@ hm_st = only(filter(x -> x isa Heatmap, axes_of(p)[1].scene.plots))
 @test hm_st[3][][1, :] == [1.0, 2.0, 3.0]
 e_erp = average_epochs(e10)
 ch_eeg = get_channel(e_erp; ch = get_channel(e_erp; type = "eeg"))
-locs_e = e_erp.locs[NeuroAnalyzer._find_bylabel(e_erp.locs, labels(e_erp)[ch_eeg]), :]
+locs_e = e_erp.locs[NA._find_bylabel(e_erp.locs, labels(e_erp)[ch_eeg]), :]
 p = plot_erp_topo(
     locs_e,
     e_erp.epoch_time,
@@ -1438,18 +1436,18 @@ hm_st = only(filter(x -> x isa Heatmap, axes_of(p)[1].scene.plots))
 @test hm_st[3][][:, 1] ≈ mep.data[1, :, 1]
 
 @info "Test: plot_psd_3d() / plot_psd_topo() / plot_phs_3d() / plot_phs_topo() / plot_spectrogram_topo()"
-pw, fw = NeuroAnalyzer._psd(e10.data[ch_eeg, :, 1]; fs = sr(e10))
-ph_3d, fp_3d = NeuroAnalyzer._phs(e10.data[ch_eeg, :, 1]; fs = sr(e10))
+pw, fw = NA._psd(e10.data[ch_eeg, :, 1]; fs = sr(e10))
+ph_3d, fp_3d = NA._phs(e10.data[ch_eeg, :, 1]; fs = sr(e10))
 p = plot_psd_3d(fw, pw; clabels = labels(e10)[ch_eeg])
 @test p isa GLMakie.Figure
 p = plot_psd_3d(fw, pw; clabels = labels(e10)[ch_eeg], db = false, flim = (0, 40))
 @test p isa GLMakie.Figure
 # log frequency scale: log10-transformed frequencies, ticks labeled in Hz
-@test NeuroAnalyzer._log_freq_ticks(1, 40) ==
+@test NA._log_freq_ticks(1, 40) ==
       (log10.([1.0, 2.0, 5.0, 10.0, 20.0]), ["1", "2", "5", "10", "20"])
-@test NeuroAnalyzer._log_freq_ticks(0.5, 3)[2] == ["0.5", "1", "2"]
-@test NeuroAnalyzer._log_freq_ticks(3, 9)[2] == ["3", "4", "5", "6", "7", "8", "9"]
-@test_throws ArgumentError NeuroAnalyzer._log_freq_ticks(0, 40)
+@test NA._log_freq_ticks(0.5, 3)[2] == ["0.5", "1", "2"]
+@test NA._log_freq_ticks(3, 9)[2] == ["3", "4", "5", "6", "7", "8", "9"]
+@test_throws ArgumentError NA._log_freq_ticks(0, 40)
 for (fun, ff, v) in ((plot_psd_3d, fw, pw), (plot_phs_3d, fp_3d, ph_3d)),
     variant in (:w, :s)
 
@@ -1459,16 +1457,16 @@ for (fun, ff, v) in ((plot_psd_3d, fw, pw), (plot_phs_3d, fp_3d, ph_3d)),
     local pl = ax.scene.plots[1]
     local x = variant === :w ? [pt[1] for pt in pl[1][]] : collect(pl[1][])
     @test minimum(x) ≈ log10(ff[2]) && maximum(x) ≈ log10(40)
-    @test ax.xticks[] == NeuroAnalyzer._log_freq_ticks(ff[2], 40)
+    @test ax.xticks[] == NA._log_freq_ticks(ff[2], 40)
 end
 p = plot_psd_topo(locs_e, fw, pw; gui = false)
 @test p isa GLMakie.Figure
-ph, fp = NeuroAnalyzer._phs(e10.data[ch_eeg, :, 1]; fs = sr(e10))
+ph, fp = NA._phs(e10.data[ch_eeg, :, 1]; fs = sr(e10))
 p = plot_phs_3d(fp, ph; clabels = labels(e10)[ch_eeg])
 @test p isa GLMakie.Figure
 p = plot_phs_topo(locs_e, fp, ph; gui = false)
 @test p isa GLMakie.Figure
-sp = NeuroAnalyzer._spectrogram(
+sp = NA._spectrogram(
     e10.data[ch_eeg, :, 1];
     fs = sr(e10),
     method = :stft,
@@ -1492,63 +1490,63 @@ p = plot_topo_grid(locs_e, sp.t, sp.f, sp.p; cb_title = "power", gui = false)
 @test plot_topo_grid(locs_e, sp.t, sp.f[2:end], sp.p[2:end, :, :]; yscale = :log,
     crange = :channel, mono = true, gui = false) isa GLMakie.Figure
 # common range of the values; full plots of the channels
-@test NeuroAnalyzer._topo_grid_range([1.0 2.0; 3.0 NaN], :common) == (1.0, 3.0)
-@test isnothing(NeuroAnalyzer._topo_grid_range([1.0 2.0], :channel))
-@test NeuroAnalyzer._topo_grid_range([1.0 2.0], (0, 5)) == (0.0, 5.0)
+@test NA._topo_grid_range([1.0 2.0; 3.0 NaN], :common) == (1.0, 3.0)
+@test isnothing(NA._topo_grid_range([1.0 2.0], :channel))
+@test NA._topo_grid_range([1.0 2.0], (0, 5)) == (0.0, 5.0)
 
 @info "Test: general plot types (_plot_lines, _plot_3d, _plot_tfmap, _polar_rays!)"
 # lines: one channel; x-axis limits, log scale (x ≤ 0 truncated), y-axis limits
-p = NeuroAnalyzer._plot_lines(fw, pw[1, :]; xlim = (0, 40), xaxis = :frq, xscale = :log,
+p = NA._plot_lines(fw, pw[1, :]; xlim = (0, 40), xaxis = :frq, xscale = :log,
     ylim = (0, 1), title = "t", wtitle = "w")
 ax = axes_of(p)[1]
 @test ax.title[] == "t" && ax.xscale[] == log10
 @test first(only(line_data(ax)))[1] == fw[2] && last(only(line_data(ax)))[1] == fw[vsearch(40, fw)]
-@test NeuroAnalyzer._plot_lines(e10.epoch_time, e10.data[1, :, 1]; xaxis = :time) isa GLMakie.Figure
-@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1, 1:10])
-@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1, :]; xaxis = :angle)
-@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1, :]; xscale = :ln)
+@test NA._plot_lines(e10.epoch_time, e10.data[1, :, 1]; xaxis = :time) isa GLMakie.Figure
+@test_throws ArgumentError NA._plot_lines(fw, pw[1, 1:10])
+@test_throws ArgumentError NA._plot_lines(fw, pw[1, :]; xaxis = :angle)
+@test_throws ArgumentError NA._plot_lines(fw, pw[1, :]; xscale = :ln)
 # lines: several channels (one line per channel; average; mean and 95% CI)
-p = NeuroAnalyzer._plot_lines(fw, pw[1:3, :]; clabels = ["a", "b", "c"], avg = true)
+p = NA._plot_lines(fw, pw[1:3, :]; clabels = ["a", "b", "c"], avg = true)
 @test length(line_data(axes_of(p)[1])) == 4
-p = NeuroAnalyzer._plot_lines(fw, pw[1:3, :]; bad = [true, false, false], exclude_bad = true,
+p = NA._plot_lines(fw, pw[1:3, :]; bad = [true, false, false], exclude_bad = true,
     ci95 = true)
 @test length(line_data(axes_of(p)[1])) == 1
-@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1:3, :]; avg = true, ci95 = true)
-@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1:3, :]; clabels = ["a"])
-@test_throws ArgumentError NeuroAnalyzer._plot_lines(fw, pw[1:2, :]; bad = [true, true],
+@test_throws ArgumentError NA._plot_lines(fw, pw[1:3, :]; avg = true, ci95 = true)
+@test_throws ArgumentError NA._plot_lines(fw, pw[1:3, :]; clabels = ["a"])
+@test_throws ArgumentError NA._plot_lines(fw, pw[1:2, :]; bad = [true, true],
     exclude_bad = true)
 # 3D
-@test NeuroAnalyzer._plot_3d(fw, pw; variant = :s, xscale = :log, xlim = (0, 40)) isa GLMakie.Figure
-@test_throws ArgumentError NeuroAnalyzer._plot_3d(fw, pw; variant = :x)
+@test NA._plot_3d(fw, pw; variant = :s, xscale = :log, xlim = (0, 40)) isa GLMakie.Figure
+@test_throws ArgumentError NA._plot_3d(fw, pw; variant = :x)
 # time-frequency map: color range, thresholding
-p = NeuroAnalyzer._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1]; crange = (0, 1), cb_title = "p")
+p = NA._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1]; crange = (0, 1), cb_title = "p")
 hm = only(filter(x -> x isa Heatmap, axes_of(p)[1].scene.plots))
 @test collect(hm.colorrange[]) == [0, 1]
-p = NeuroAnalyzer._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1]; threshold = sort(vec(sp.p[:, :, 1]))[end ÷ 2],
+p = NA._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1]; threshold = sort(vec(sp.p[:, :, 1]))[end ÷ 2],
     threshold_type = :g, smooth = true, yscale = :log, ylim = (0, 20))
 @test p isa GLMakie.Figure
-@test_throws ArgumentError NeuroAnalyzer._plot_tfmap(sp.t, sp.f[1:3], sp.p[:, :, 1])
+@test_throws ArgumentError NA._plot_tfmap(sp.t, sp.f[1:3], sp.p[:, :, 1])
 # time-frequency map: outlined points
-p = NeuroAnalyzer._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1];
+p = NA._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1];
     mask = sp.p[:, :, 1] .> sort(vec(sp.p[:, :, 1]))[end ÷ 2], yscale = :log)
 @test any(x -> x isa Contour, axes_of(p)[1].scene.plots)
-@test_throws ArgumentError NeuroAnalyzer._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1];
+@test_throws ArgumentError NA._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1];
     mask = trues(2, 2))
 # windows of a topographic series
-w, pw_t = NeuroAnalyzer._topo_windows(collect(0.0:0.1:1.0); width = 0.5)
+w, pw_t = NA._topo_windows(collect(0.0:0.1:1.0); width = 0.5)
 @test w == [(0.0, 0.5), (0.5, 1.0)] && pw_t == [1:5, 6:11]
-w, pw_t = NeuroAnalyzer._topo_windows(collect(0.0:0.1:1.0); windows = [(0.2, 0.4)])
+w, pw_t = NA._topo_windows(collect(0.0:0.1:1.0); windows = [(0.2, 0.4)])
 @test pw_t == [[3, 4]]
-@test_throws ArgumentError NeuroAnalyzer._topo_windows(collect(0.0:0.1:1.0);
+@test_throws ArgumentError NA._topo_windows(collect(0.0:0.1:1.0);
     windows = [(2, 3)])
-@test_throws ArgumentError NeuroAnalyzer._plot_topo_series([("a", zeros(2, 2), (0, 1), "")],
+@test_throws ArgumentError NA._plot_topo_series([("a", zeros(2, 2), (0, 1), "")],
     ["w1"], locs_ed)
 # polar: one ray per phase, of the given lengths
 pf = GLMakie.Figure()
-pax = NeuroAnalyzer._polar_axis(pf[1, 1])
-pl = NeuroAnalyzer._polar_rays!(pax, [0.0, π / 2]; r = [1.0, 0.5])
+pax = NA._polar_axis(pf[1, 1])
+pl = NA._polar_rays!(pax, [0.0, π / 2]; r = [1.0, 0.5])
 @test count(isnan, first.(pl[1][])) == 2
-@test_throws ArgumentError NeuroAnalyzer._polar_rays!(pax, [0.0, π / 2]; r = [1.0])
+@test_throws ArgumentError NA._polar_rays!(pax, [0.0, π / 2]; r = [1.0])
 # errors
 @test_throws ArgumentError plot_topo_grid(locs_e[1:3, :], fw, pw; gui = false)
 @test_throws ArgumentError plot_topo_grid(locs_e, fw[1:10], pw; gui = false)
@@ -1567,27 +1565,27 @@ f = filter_create(;
     order = 4,
 )
 fr = collect(0.0:1.0:128.0)
-H = NeuroAnalyzer._filter_freqz(f, fr, 256)
-@test H ≈ NeuroAnalyzer.DSP.freqresp(f, 2π .* fr ./ 256)
+H = NA._filter_freqz(f, fr, 256)
+@test H ≈ NA.DSP.freqresp(f, 2π .* fr ./ 256)
 @test abs(H[1]) ≈ 1
-g1, ph1, gd1 = NeuroAnalyzer._filter_response(f, fr, 256, :onepass)
-g2, ph2, gd2 = NeuroAnalyzer._filter_response(f, fr, 256, :twopass)
+g1, ph1, gd1 = NA._filter_response(f, fr, 256, :onepass)
+g2, ph2, gd2 = NA._filter_response(f, fr, 256, :twopass)
 # two-pass: squared magnitude (dB × 2), zero phase
 @test g2 ≈ 2 .* g1
 @test all(iszero, ph2)
 @test g1[31] ≈ -3.01 atol = 0.02
 # FIR (symmetric, N taps): constant group delay (N - 1) / 2
 fir = filter_create(; fprototype = :fir, ftype = :lp, cutoff = 30, fs = 256, order = 51)
-Hf = NeuroAnalyzer._filter_freqz(fir, fr, 256)
-gd = NeuroAnalyzer._group_delay(Hf, fr, 256)
+Hf = NA._filter_freqz(fir, fr, 256)
+gd = NA._group_delay(Hf, fr, 256)
 @test all(x -> isnan(x) || isapprox(x, 25; atol = 1e-3), gd[2:20])
-@test NeuroAnalyzer._bw_effective(fir, :fir, 256, :hamming, false, nothing) ≈ 3.3 * 256 / 51
-@test isnothing(NeuroAnalyzer._bw_effective(f, :butterworth, 256, :hamming, false, nothing))
-@test NeuroAnalyzer._bw_effective(fir, :remez, 256, :hamming, false, 4) == 4
-@test NeuroAnalyzer._fmt(1.234) == "1.23"
-@test NeuroAnalyzer._fmt((1.0, 2.555)) == "(1.0, 2.56)"
-@test NeuroAnalyzer._fmt(Float64[]) == "not reached"
-ttl = NeuroAnalyzer._filter_title(f; fprototype = :butterworth, ftype = :lp, cutoff = 30,
+@test NA._bw_effective(fir, :fir, 256, :hamming, false, nothing) ≈ 3.3 * 256 / 51
+@test isnothing(NA._bw_effective(f, :butterworth, 256, :hamming, false, nothing))
+@test NA._bw_effective(fir, :remez, 256, :hamming, false, 4) == 4
+@test NA._fmt(1.234) == "1.23"
+@test NA._fmt((1.0, 2.555)) == "(1.0, 2.56)"
+@test NA._fmt(Float64[]) == "not reached"
+ttl = NA._filter_title(f; fprototype = :butterworth, ftype = :lp, cutoff = 30,
     order = 4, bw = nothing,
     bw_eff = nothing, rp = nothing, rs = nothing, fs = 256, dir = :twopass,
     window = :hamming, custom_w = false, status = "")
@@ -1595,28 +1593,28 @@ ttl = NeuroAnalyzer._filter_title(f; fprototype = :butterworth, ftype = :lp, cut
 # short lines: the header must fit when the figure is scaled down
 @test maximum(length, split(ttl, '\n')) <= 80
 fig = GLMakie.Figure()
-ax = NeuroAnalyzer._filter_axis(fig, (1, 1), "t", "Gain [dB]", (0, 128))
+ax = NA._filter_axis(fig, (1, 1), "t", "Gain [dB]", (0, 128))
 @test ax isa GLMakie.Axis && ax.ylabel[] == "Gain [dB]" && ax.xlabel[] == "Frequency [Hz]"
 
 @info "Test: plot helpers (varia, locs)"
-@test NeuroAnalyzer._ylims_padded([1.0, 4.0]) == (0, 6)
-@test NeuroAnalyzer._ylims_padded([-2.0, 4.0]) == (-3, 6)
-@test NeuroAnalyzer._passes_threshold(5, 3, :g)
-@test !NeuroAnalyzer._passes_threshold(5, 3, :l)
-@test NeuroAnalyzer._passes_threshold(3, 3, :eq)
-@test NeuroAnalyzer._passes_threshold(3, 4, :neq)
-@test NeuroAnalyzer._passes_threshold(3, 3, :geq) &&
-      NeuroAnalyzer._passes_threshold(3, 3, :leq)
-@test NeuroAnalyzer._passes_threshold(3, (1, 5), :in) &&
-      !NeuroAnalyzer._passes_threshold(5, (1, 5), :bin)
+@test NA._ylims_padded([1.0, 4.0]) == (0, 6)
+@test NA._ylims_padded([-2.0, 4.0]) == (-3, 6)
+@test NA._passes_threshold(5, 3, :g)
+@test !NA._passes_threshold(5, 3, :l)
+@test NA._passes_threshold(3, 3, :eq)
+@test NA._passes_threshold(3, 4, :neq)
+@test NA._passes_threshold(3, 3, :geq) &&
+      NA._passes_threshold(3, 3, :leq)
+@test NA._passes_threshold(3, (1, 5), :in) &&
+      !NA._passes_threshold(5, (1, 5), :bin)
 fig = GLMakie.Figure()
 ax = GLMakie.Axis(fig[1, 1])
 GLMakie.current_axis!(ax)
 n0 = length(ax.scene.plots)
-NeuroAnalyzer._draw_connection!([0.0, 1.0], [0.0, 1.0], 1, 2, 0.5, 2.0, false, true)
+NA._draw_connection!([0.0, 1.0], [0.0, 1.0], 1, 2, 0.5, 2.0, false, true)
 @test length(ax.scene.plots) > n0
 n0 = length(ax.scene.plots)
-NeuroAnalyzer._draw_connection_label!((0.5, 0.5), 0.5, 8, false)
+NA._draw_connection_label!((0.5, 0.5), 0.5, 8, false)
 @test length(ax.scene.plots) > n0
 
 @info "Test: plot_env()"
@@ -1730,8 +1728,8 @@ p = plot_itpc_topo(it_locs, e10.epoch_time, it_f, it_s; flim = (5, 20), frq = :l
 # ITPC at one frequency: the row of the ITPC spectrogram at this frequency
 it_r = itpc_spec(e10; ch = "Fp1", flim = (2, 20), nfrq = 5)
 # the number of wavelet cycles of this row (ncyc = (3, 10) over flim)
-it_nc = NeuroAnalyzer._itpc_ncyc(it_r.f[3], (3, 10); flim = (it_r.f[1], it_r.f[end]))
-@test NeuroAnalyzer._itpc_frq(e10, get_channel(e10; ch = "Fp1")[1], it_r.f[3]; ncyc = it_nc).itpcv ≈ it_r.itpcs[3, :]
+it_nc = NA._itpc_ncyc(it_r.f[3], (3, 10); flim = (it_r.f[1], it_r.f[end]))
+@test NA._itpc_frq(e10, get_channel(e10; ch = "Fp1")[1], it_r.f[3]; ncyc = it_nc).itpcv ≈ it_r.itpcs[3, :]
 p = plot_itpc(e10; ch = "Fp1", t = 2)
 @test any(c -> c isa GLMakie.PolarAxis && occursin("ITPC = ", c.title[]), p.content)
 p = plot_itpc(e10; ch = "Fp1", t = 2, z = true)
@@ -1847,7 +1845,7 @@ eeg_bc.header.recording[:bad_channel] .= e_bc.header.recording[:bad_channel]
 for o in (eeg_bc, e_bc)
     sbar = [
         scale_txt(
-            NeuroAnalyzer.plot(o; ch = "eeg", type = :butterfly, avg = true,
+            NA.plot(o; ch = "eeg", type = :butterfly, avg = true,
                 exclude_bad_channels = x, gui = false),
         ) for x in (false, true)
     ]
@@ -1882,16 +1880,16 @@ true
 
 @info "Test: save file dialog"
 # commands of the systems; the preferred program of the desktop first
-sd_prog(; kwargs...) = [first(c.exec) for c in NeuroAnalyzer._save_dialog_cmds("/tmp/a b.png"; kwargs...)]
+sd_prog(; kwargs...) = [first(c.exec) for c in NA._save_dialog_cmds("/tmp/a b.png"; kwargs...)]
 @test sd_prog(os = :linux, desktop = "KDE") == ["kdialog", "zenity"]
 @test sd_prog(os = :linux, desktop = "ubuntu:GNOME") == ["zenity", "kdialog"]
 @test sd_prog(os = :macos) == ["osascript"]
 @test sd_prog(os = :windows) == ["powershell"]
-@test "/tmp/a b.png" in NeuroAnalyzer._save_dialog_cmds("/tmp/a b.png"; os = :linux, desktop = "KDE")[1].exec
+@test "/tmp/a b.png" in NA._save_dialog_cmds("/tmp/a b.png"; os = :linux, desktop = "KDE")[1].exec
 if !Sys.iswindows()
     sd_dir = mktempdir()
     sd_file = joinpath(sd_dir, "a b")
-    sd_dialog(cmds...) = NeuroAnalyzer._save_dialog("x.png"; cmds = Cmd[cmds...])
+    sd_dialog(cmds...) = NA._save_dialog("x.png"; cmds = Cmd[cmds...])
     @test sd_dialog(`echo $sd_file.png`) == sd_file * ".png"
     @test sd_dialog(`echo $sd_file.PNG`) == sd_file * ".PNG"
     @test sd_dialog(`echo $sd_file`) == sd_file * ".png"
@@ -1900,26 +1898,26 @@ if !Sys.iswindows()
     @test isnothing(sd_dialog(`no-such-program-na`, `false`))   # not installed, failed
     @test sd_dialog(`no-such-program-na`, `echo $sd_file`) == sd_file * ".png"
     sd_fig = plot_surface(srf; gui = false)
-    NeuroAnalyzer._save_figure(sd_fig; cmds = [`echo $sd_file`])
+    NA._save_figure(sd_fig; cmds = [`echo $sd_file`])
     @test isfile(sd_file * ".png")
     # the extension was added: the dialog did not ask about overwriting this file
     @test_throws ArgumentError sd_dialog(`echo $sd_file`)
     # no dialog: the proposed file
-    NeuroAnalyzer._save_figure(sd_fig; path = joinpath(sd_dir, "c.png"), cmds = Cmd[])
+    NA._save_figure(sd_fig; path = joinpath(sd_dir, "c.png"), cmds = Cmd[])
     @test isfile(joinpath(sd_dir, "c.png"))
     # cancelled: nothing is saved
-    NeuroAnalyzer._save_figure(sd_fig; path = joinpath(sd_dir, "d.png"), cmds = [`echo`])
+    NA._save_figure(sd_fig; path = joinpath(sd_dir, "d.png"), cmds = [`echo`])
     @test !isfile(joinpath(sd_dir, "d.png"))
 end
 
 @info "Test: _cell_edges(), _rbf_eval()"
-@test NeuroAnalyzer._cell_edges(1:4) == (0.5, 4.5) && NeuroAnalyzer._cell_edges([0.0, 0.5, 1.0]) == (-0.25, 1.25)
+@test NA._cell_edges(1:4) == (0.5, 4.5) && NA._cell_edges([0.0, 0.5, 1.0]) == (-0.25, 1.25)
 # not equally spaced, decreasing, one point: heat map
-@test all(isnothing, NeuroAnalyzer._cell_edges.(([1.0, 2.0, 4.0], [3.0, 2.0, 1.0], [1.0])))
+@test all(isnothing, NA._cell_edges.(([1.0, 2.0, 4.0], [3.0, 2.0, 1.0], [1.0])))
 # the splines pass through the data; grid (threads) and single points: the same values
 let x = [0.0, 0.5, -0.4, 0.1, -0.6], y = [0.7, -0.2, 0.1, -0.5, -0.6], s = [1.0, -2.0, 3.0, 0.5, 2.0]
     for m in (:tp, :mq, :imq, :ga)
-        itp = NeuroAnalyzer._interpolator(m, x, y, s)
+        itp = NA._interpolator(m, x, y, s)
         @test itp(x, y) ≈ s
         gx, gy = repeat(collect(-1:0.05:1), 41), repeat(collect(-1:0.05:1); inner = 41)
         @test itp(gx, gy)[1:7:end] == itp(gx[1:7:end], gy[1:7:end])

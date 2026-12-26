@@ -22,7 +22,7 @@ function _epochs_default(
 end
 
 # source recording of the epochs: the name of the imported file (without the folder)
-_epochs_source(hdr::NeuroAnalyzer.HEADER)::String =
+_epochs_source(hdr::NA.HEADER)::String =
     basename(string(get(hdr.recording, :file_name, "")))
 
 """
@@ -34,7 +34,7 @@ Convert an object saved before v0.26.12: the `:epoch_id` header field is removed
 
 - `Nothing`
 """
-function _epochs_upgrade!(obj::NeuroAnalyzer.NEURO)::Nothing
+function _epochs_upgrade!(obj::NA.NEURO)::Nothing
     haskey(obj.header.recording, :epoch_id) || return nothing
     ep_id = string(obj.header.recording[:epoch_id])
     delete!(obj.header.recording, :epoch_id)
@@ -54,7 +54,7 @@ Epoch metadata of `obj`; if the table does not match the number of epochs (e.g. 
 
 - `DataFrame`
 """
-function _epochs_table(obj::NeuroAnalyzer.NEURO)::DataFrame
+function _epochs_table(obj::NA.NEURO)::DataFrame
     DataFrames.nrow(obj.epochs) == nepochs(obj) && return obj.epochs
     return _epochs_default(
         nepochs(obj), epoch_duration(obj);
@@ -162,7 +162,7 @@ function _make_epochs_bymarkers(
     return epochs, mrk_tmp
 end
 
-function _epochs_tps(obj::NeuroAnalyzer.NEURO)::Matrix{Float64}
+function _epochs_tps(obj::NA.NEURO)::Matrix{Float64}
     ep_l = epoch_len(obj)
     ep_n = nepochs(obj)
     tps = zeros(2, ep_n)
@@ -176,7 +176,7 @@ function _epochs_tps(obj::NeuroAnalyzer.NEURO)::Matrix{Float64}
     return tps
 end
 
-function _markers_epochs(obj::NeuroAnalyzer.NEURO)::Vector{Int64}
+function _markers_epochs(obj::NA.NEURO)::Vector{Int64}
     mrk_start = obj.markers[!, :start]
     mrk_epoch = zeros(Int64, length(mrk_start))
     ep_tps = _epochs_tps(obj)
@@ -195,7 +195,7 @@ end
 # must be of one type (objects with channels of several types, e.g. MEG magnetometers and
 # gradiometers or EEG and NIRS, need thresholds per channel type)
 function _ptp_thresholds(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     t::Union{Nothing, Real, AbstractDict},
     name::String,
 )::Dict{String, Float64}
@@ -267,7 +267,7 @@ Named tuple:
 - `n_flat::Int64`: number of epochs below `flat` (and not above `reject`)
 """
 function _ptp_bad_epochs(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     reject::Union{Nothing, Real, AbstractDict},
     flat::Union{Nothing, Real, AbstractDict},
 )::@NamedTuple{ep::Vector{Int64}, n_reject::Int64, n_flat::Int64}

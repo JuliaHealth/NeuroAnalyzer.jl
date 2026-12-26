@@ -552,7 +552,7 @@ The processing follows MNE-Python (`mne.preprocessing.maxwell_filter`, defaults 
 2. Taulu S, Simola J. Spatiotemporal signal space separation method for rejecting nearby interference in MEG measurements. Phys Med Biol. 2006;51(7):1759–1768.
 """
 function maxwell_filter(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     int_order::Int64 = 8,
     ext_order::Int64 = 3,
     origin::Union{Symbol, Vector{<:Real}} = :auto,
@@ -567,7 +567,7 @@ function maxwell_filter(
     head_pos::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     mc_interp::Symbol = :hann,
     destination::Union{Nothing, AbstractMatrix{<:Real}, AbstractVector{<:Real}} = nothing,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     maxwell_filter!(
         obj_new;
@@ -600,7 +600,7 @@ Apply Maxwell filtering (SSS / tSSS / movement compensation) in-place. See `maxw
 - `Nothing`
 """
 function maxwell_filter!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     int_order::Int64 = 8,
     ext_order::Int64 = 3,
     origin::Union{Symbol, Vector{<:Real}} = :auto,

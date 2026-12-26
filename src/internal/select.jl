@@ -68,7 +68,7 @@ Resolve a channel selection for `obj`.
 - `Union{Int64, Vector{Int64}}`: channel index/indices
 """
 function _select_channels(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     channel::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
     def_chn::Int64 = 0,
 )::Union{Int64, Vector{Int64}}
@@ -87,7 +87,7 @@ Resolve an epoch selection for `obj`.
 - `Union{Int64, Vector{Int64}}`: epoch index/indices
 """
 function _select_epochs(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     epoch::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
     def_ep::Int64 = 0,
 )::Union{Int64, Vector{Int64}}

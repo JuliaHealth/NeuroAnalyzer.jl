@@ -38,7 +38,7 @@ Without `ch` (and without any other keyword argument), opens the interactive edi
 - `NeuroAnalyzer.NEURO`: output NEURO object; for the interactive editor: the edited copy if the changes were applied, otherwise an unchanged copy
 """
 function edit_locs(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Nothing} = nothing,
     x::Union{Real, Nothing} = nothing,
     y::Union{Real, Nothing} = nothing,
@@ -50,7 +50,7 @@ function edit_locs(
     phi_sph::Union{Real, Nothing} = nothing,
     name::String = "",
     type::String = "",
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     if isnothing(ch)
         _el_no_kwargs(x, y, z, theta, radius, theta_sph, radius_sph, phi_sph, name, type)
         obj_new = _edit_locs_gui(obj)
@@ -103,7 +103,7 @@ Without `ch` (and without any other keyword argument), opens the interactive edi
 - `Nothing`
 """
 function edit_locs!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Nothing} = nothing,
     x::Union{Real, Nothing} = nothing,
     y::Union{Real, Nothing} = nothing,

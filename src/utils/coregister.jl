@@ -42,7 +42,7 @@ The transform is rigid (rotation and translation), or with `scale = true` includ
 - `Matrix{Float64}`: 4×4 affine transform (mm → mm) from the head frame to the frame of `scalp`
 """
 function coregister(
-    scalp::NeuroAnalyzer.SURFACE,
+    scalp::NA.SURFACE,
     lm_mri::DataFrame,
     dig::DataFrame;
     kinds::Vector{String} = ["hpi", "eeg", "extra"],
@@ -115,7 +115,7 @@ Distances of the digitized points, transformed with `T` (`coregister()`, `import
 - `DataFrame`: columns `:label`, `:kind`, `:distance` (mm, to the closest point of the scalp)
 """
 function coreg_error(
-    scalp::NeuroAnalyzer.SURFACE,
+    scalp::NA.SURFACE,
     dig::DataFrame,
     T::AbstractMatrix{<:Real};
     kinds::Vector{String} = ["cardinal", "hpi", "eeg", "extra"],
@@ -167,7 +167,7 @@ function _coreg_icp(
     fp::Matrix{Float64},
     fq::Matrix{Float64},
     fw::Vector{Float64},
-    scalp::NeuroAnalyzer.SURFACE,
+    scalp::NA.SURFACE,
     adj::Vector{Vector{Int64}};
     fid_match::Symbol,
     scale::Bool,
@@ -190,7 +190,7 @@ function _coreg_icp(
 end
 
 # triangles of each vertex
-function _coreg_adjacency(srf::NeuroAnalyzer.SURFACE)::Vector{Vector{Int64}}
+function _coreg_adjacency(srf::NA.SURFACE)::Vector{Vector{Int64}}
     adj = [Int64[] for _ in 1:size(srf.vertices, 1)]
     for (i, f) in enumerate(eachrow(srf.faces)), v in f
         push!(adj[v], i)
@@ -212,7 +212,7 @@ end
 # closest points of the surface: projection on the triangles of the nearest vertex
 function _coreg_closest(
     p::AbstractMatrix{<:Real},
-    srf::NeuroAnalyzer.SURFACE,
+    srf::NA.SURFACE,
     adj::Vector{Vector{Int64}},
 )::Matrix{Float64}
     v = srf.vertices
@@ -233,7 +233,7 @@ function _coreg_closest(
     return q
 end
 
-_coreg_dist(p::AbstractMatrix{<:Real}, srf::NeuroAnalyzer.SURFACE, adj::Vector{Vector{Int64}})::Vector{Float64} =
+_coreg_dist(p::AbstractMatrix{<:Real}, srf::NA.SURFACE, adj::Vector{Vector{Int64}})::Vector{Float64} =
     LinearAlgebra.norm.(eachrow(p .- _coreg_closest(p, srf, adj)))
 
 # closest point of triangle abc to point p
@@ -269,7 +269,7 @@ Typical transforms: `coregister()` (digitized positions, head frame → MRI) or 
 """
 function locs_project(
     locs::DataFrame,
-    scalp::NeuroAnalyzer.SURFACE,
+    scalp::NA.SURFACE,
     T::AbstractMatrix{<:Real};
     method::Symbol = :closest,
     labels::Union{Nothing, Vector{String}} = nothing,
@@ -326,8 +326,8 @@ Project the locations of the EEG channels of `obj` onto the scalp surface of an 
 - `Nothing`
 """
 function locs_project!(
-    obj::NeuroAnalyzer.NEURO,
-    scalp::NeuroAnalyzer.SURFACE,
+    obj::NA.NEURO,
+    scalp::NA.SURFACE,
     T::AbstractMatrix{<:Real};
     method::Symbol = :closest,
 )::Nothing
@@ -359,11 +359,11 @@ Return a copy of `obj` with the locations of the EEG channels projected onto the
 - `NeuroAnalyzer.NEURO`
 """
 function locs_project(
-    obj::NeuroAnalyzer.NEURO,
-    scalp::NeuroAnalyzer.SURFACE,
+    obj::NA.NEURO,
+    scalp::NA.SURFACE,
     T::AbstractMatrix{<:Real};
     method::Symbol = :closest,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     locs_project!(obj_new, scalp, T; method = method)
     return obj_new
@@ -374,7 +374,7 @@ end
 function _surface_radial(
     p::AbstractMatrix{<:Real},
     c::AbstractVector{<:Real},
-    srf::NeuroAnalyzer.SURFACE,
+    srf::NA.SURFACE,
 )::Matrix{Float64}
     v = srf.vertices
     q = Matrix{Float64}(p)

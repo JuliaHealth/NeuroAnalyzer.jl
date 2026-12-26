@@ -560,7 +560,7 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_topo(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     data::Union{Nothing, AbstractArray} = nothing,
     ch::Union{String, Vector{String}, Regex},
     sch::Union{Nothing, String, Vector{String}, Regex} = nothing,
@@ -587,7 +587,7 @@ function plot_topo(
     threshold_method::Symbol = :reg,
     nr::Int64 = 1,
     nc::Int64 = 0,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::GLMakie.Figure
     # NIRS optical channels: the values belong to channels (source-detector pairs), located
     # at the midpoints of their optodes; other channels (e.g. EEG recorded with NIRS) keep
@@ -598,7 +598,7 @@ function plot_topo(
             in(labels(obj)).(obj.locs[!, :label]) .& .!in(cl[!, :label]).(obj.locs[!, :label]),
             :,
         ]
-        obj = NeuroAnalyzer.NEURO(
+        obj = NA.NEURO(
             obj.header, obj.history, obj.markers,
             DataFrames.nrow(other) == 0 ? cl : vcat(cl, other; cols = :union),
             obj.time_pts, obj.epoch_time, obj.data,
@@ -823,7 +823,7 @@ Create a topographical plot of Independent Component Analysis (ICA) components f
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_icatopo(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ic::Union{Nothing, Matrix{Float64}, Array{Float64, 3}} = nothing,
     ic_mw::Union{Nothing, Matrix{Float64}} = nothing,

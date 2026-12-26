@@ -26,7 +26,7 @@ A simulation of a TES head model takes a few minutes; TMS: one simulation per co
 Named tuple of `import_simnibs()` (`volumes`, `surface`, `montage`, `header`) of the simulation, or a vector of them if there are several simulations (TMS: one per coil position)
 """
 function run_simnibs(
-    x::Union{NeuroAnalyzer.NIBSMONTAGE, NeuroAnalyzer.NIBSPROTOCOL};
+    x::Union{NA.NIBSMONTAGE, NA.NIBSPROTOCOL};
     subpath::String,
     out_dir::String,
     fields::Vector{Symbol} = [:magnE, :E],
@@ -72,7 +72,7 @@ function run_simnibs(
     )
 
     _info("Running SimNIBS ($exe) in $out_dir")
-    out = NeuroAnalyzer.verbose ? stdout : devnull
+    out = NA.verbose ? stdout : devnull
     try
         run(pipeline(Cmd([exe, session, "--cpus", string(cpus)]); stdout = out, stderr = out))
     catch err

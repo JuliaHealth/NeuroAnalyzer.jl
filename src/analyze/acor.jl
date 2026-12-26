@@ -164,14 +164,14 @@ Named tuple:
 - `lags::Vector{Float64}`: lags in seconds
 """
 function acor(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     l::Int64 = round(Int64, min(size(obj.data, 2) - 1, 10 * log10(size(obj.data, 2)))),
     demean::Bool = true,
     biased::Bool = true,
     method::Symbol = :sum,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     autocor::Array{Float64, 3},
     lags::Vector{Float64},

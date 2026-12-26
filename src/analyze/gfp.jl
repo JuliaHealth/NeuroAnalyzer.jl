@@ -87,10 +87,10 @@ GFP is the population standard deviation across all channels at each time point.
 GFP(t) = std_channels( s[:, t] )
 """
 function erp_gfp(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     norm::Bool = false,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Union{Vector{Float64}, Matrix{Float64}}
     # validate
     _check_datatype(obj, ["erp", "erf"])

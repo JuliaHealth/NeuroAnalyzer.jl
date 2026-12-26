@@ -193,8 +193,8 @@ Named tuple:
 - `p::Vector{Float64}`: p-values per epoch
 """
 function mdiff(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
@@ -202,7 +202,7 @@ function mdiff(
     n::Int64 = 3,
     method::Symbol = :absdiff,
     rng::AbstractRNG = Random.default_rng(),
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     st::Matrix{Float64},
     sts::Vector{Float64},
@@ -226,7 +226,7 @@ function mdiff(
     epoch_len(obj1) == epoch_len(obj2) ||
         throw(ArgumentError("OBJ1 and OBJ2 must have the same epoch lengths."))
 
-    return NeuroAnalyzer._mdiff(
+    return NA._mdiff(
         @view(obj1.data[ch1, :, ep1]),
         @view(obj2.data[ch2, :, ep2]);
         n = n,

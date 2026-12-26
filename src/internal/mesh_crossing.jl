@@ -103,8 +103,8 @@ end
 # vertices of `inner` that are outside `outer`, and whether `inner` is completely inside `outer`
 # (no vertices outside and no crossing triangles)
 function _surface_nested(
-    inner::NeuroAnalyzer.SURFACE,
-    outer::NeuroAnalyzer.SURFACE,
+    inner::NA.SURFACE,
+    outer::NA.SURFACE,
 )::@NamedTuple{nested::Bool, outside::BitVector}
     g = _TriGrid(outer.vertices, outer.faces)
     out = zeros(Bool, size(inner.vertices, 1))

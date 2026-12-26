@@ -140,7 +140,7 @@ Perform convolution in the frequency domain on selected channels of a `NeuroAnal
 - `Array{ComplexF64, 3}`: convolved signal for the selected channels
 """
 function fconv(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     kernel::AbstractVector,
     norm::Bool = true,

@@ -155,7 +155,7 @@ end
 Flags (channels × epochs) of one detection method; `across` sets how the robust statistics are compared: `:channels` (between the channels of each epoch, for `channel_reject()`) or `:epochs` (between the epochs of each channel, for `epoch_reject()`).
 """
 function _reject_flags(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Vector{Int64},
     method::Symbol;
     across::Symbol,
@@ -276,7 +276,7 @@ end
 # channels `ch` with electrode impedance > `imp_t` kΩ (:imp method); channels of unknown
 # impedance are not flagged
 function _reject_impedance(
-    obj::NeuroAnalyzer.NEURO, ch::Vector{Int64}, imp_t::Real,
+    obj::NA.NEURO, ch::Vector{Int64}, imp_t::Real,
 )::Vector{Bool}
     imp = _ch_impedance(obj)[ch]
     n = count(isnan, imp)
@@ -292,7 +292,7 @@ end
 # channels and methods used by epoch_reject() and segment_reject(): the impedance is one value
 # per channel, so :imp does not detect epochs, but leaves the channels with high impedance out
 function _reject_drop_impedance(
-    obj::NeuroAnalyzer.NEURO, ch::Vector{Int64}, method::Vector{Symbol}, imp_t::Real,
+    obj::NA.NEURO, ch::Vector{Int64}, method::Vector{Symbol}, imp_t::Real,
 )::Tuple{Vector{Int64}, Vector{Symbol}}
     :imp in method || return ch, method
     method = Base.filter(!=(:imp), method)
@@ -361,7 +361,7 @@ The other methods use absolute criteria:
 - `Vector{Bool}`: bad-channel mask (length = number of selected channels); `true` = bad
 """
 function channel_reject(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
     w::Int64 = sr(obj),
@@ -422,7 +422,7 @@ Detect bad channels and mark them in the `:bad_channel` field of the object head
 - `Nothing`
 """
 function channel_reject!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
     w::Int64 = sr(obj),
@@ -509,7 +509,7 @@ With many channels and `nbad = 1`, the statistical methods are sensitive: the ro
 See also `epoch_reject!()`, which marks the bad epochs in the epoch metadata (`obj.epochs.reject`).
 """
 function epoch_reject(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
     w::Int64 = sr(obj),
@@ -574,7 +574,7 @@ Epochs that contain a bad segment (a marker of type `"BAD"`, e.g. marked in the 
 - `Nothing`
 """
 function epoch_reject!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
     w::Int64 = sr(obj),
@@ -681,7 +681,7 @@ As in `epoch_reject()` (`:imp` leaves the channels with high impedance out); the
 See also `segment_reject!()`, which adds the bad segments as markers of type `"BAD"`.
 """
 function segment_reject(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     seg_len::Real = 1.0,
     method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],
@@ -788,7 +788,7 @@ Detect bad segments of a continuous recording and add them as markers of type `"
 - `Nothing`
 """
 function segment_reject!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     seg_len::Real = 1.0,
     method::Union{Symbol, Vector{Symbol}} = [:flat, :amp, :p2p],

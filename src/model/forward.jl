@@ -32,12 +32,12 @@ With the head model of `run_freesurfer()` (`head`) and the digitized points of t
 """
 function forward_eeg(
     eeg::DataFrame,
-    src::NeuroAnalyzer.SOURCESPACE,
-    bem::NeuroAnalyzer.BEM,
+    src::NA.SOURCESPACE,
+    bem::NA.BEM,
     head_mri::AbstractMatrix{<:Real};
     mindist::Real = 5.0,
     ref::Union{Nothing, AbstractVector{<:Real}} = nothing,
-)::NeuroAnalyzer.FORWARD
+)::NA.FORWARD
     # validate
     isnothing(ref) || length(ref) == 3 || throw(ArgumentError("ref must be a position (x, y, z)."))
     all(c -> c in names(eeg), ("label", "x", "y", "z")) ||
@@ -65,7 +65,7 @@ function forward_eeg(
 
     # sources in the head frame
     mri_head = inv(Matrix{Float64}(head_mri))
-    src_head = NeuroAnalyzer.SOURCESPACE(
+    src_head = NA.SOURCESPACE(
         _apply_transform(mri_head, src.pos),
         src.normals * permutedims(mri_head[1:3, 1:3]),
         src.space,
@@ -78,7 +78,7 @@ function forward_eeg(
         String[],
     )
     _info("EEG forward solution: $(nel) electrodes, $n sources ($(length(bem.surfaces))-layer BEM)")
-    return NeuroAnalyzer.FORWARD(
+    return NA.FORWARD(
         gain,
         String.(eeg.label),
         fill("eeg", nel),
@@ -102,7 +102,7 @@ function forward_eeg(
     mindist::Real = 5.0,
     ref::Union{Nothing, AbstractVector{<:Real}} = nothing,
     omit::Union{Nothing, Real} = nothing,
-)::NeuroAnalyzer.FORWARD
+)::NA.FORWARD
     T = _head_coregister(dig, head, omit)
     eeg = dig[(dig.kind .== "eeg") .& (dig.label .!= "eeg_0"), :]
     DataFrames.nrow(eeg) > 0 || throw(ArgumentError("dig has no EEG electrodes (kind \"eeg\")."))
@@ -121,10 +121,10 @@ end
 # sources inside a closed surface and at least mindist (mm) from its vertices (as MNE-Python);
 # triangles with omitted sources are dropped
 function _src_inside(
-    src::NeuroAnalyzer.SOURCESPACE,
-    srf::NeuroAnalyzer.SURFACE,
+    src::NA.SOURCESPACE,
+    srf::NA.SURFACE,
     mindist::Real,
-)::NeuroAnalyzer.SOURCESPACE
+)::NA.SOURCESPACE
     keep = _inside_surface(src.pos, srf)
     if mindist > 0
         idx = findall(keep)
@@ -142,7 +142,7 @@ end
 
 # sources of `src` with `keep` (in the order of `src`): triangles renumbered, triangles with
 # omitted sources dropped, spaces without sources dropped
-function _src_subset(src::NeuroAnalyzer.SOURCESPACE, keep::AbstractVector{Bool})::NeuroAnalyzer.SOURCESPACE
+function _src_subset(src::NA.SOURCESPACE, keep::AbstractVector{Bool})::NA.SOURCESPACE
     length(keep) == size(src.pos, 1) || throw(ArgumentError("keep must have one value per source."))
     any(keep) || throw(ArgumentError("No sources selected."))
     all(keep) && return src
@@ -163,7 +163,7 @@ function _src_subset(src::NeuroAnalyzer.SOURCESPACE, keep::AbstractVector{Bool})
         (header[:spaces] = header[:spaces][used])
     haskey(header, :patch_normals) && size(header[:patch_normals], 1) == length(keep) &&
         (header[:patch_normals] = header[:patch_normals][keep, :])
-    return NeuroAnalyzer.SOURCESPACE(
+    return NA.SOURCESPACE(
         src.pos[keep, :],
         src.normals[keep, :],
         newspace[src.space[keep]],
@@ -293,15 +293,15 @@ With the head model of `run_freesurfer()` (`head`), the head is coregistered wit
 """
 function forward(
     file_name::String,
-    src::NeuroAnalyzer.SOURCESPACE,
-    bem::NeuroAnalyzer.BEM,
+    src::NA.SOURCESPACE,
+    bem::NA.BEM,
     head_mri::AbstractMatrix{<:Real};
     meg::Bool = true,
     eeg::Bool = true,
     mindist::Real = 5.0,
     exclude_bads::Bool = false,
-    coil_def::String = joinpath(NeuroAnalyzer.res_path, "coil_def.dat"),
-)::NeuroAnalyzer.FORWARD
+    coil_def::String = joinpath(NA.res_path, "coil_def.dat"),
+)::NA.FORWARD
     meg || eeg || throw(ArgumentError("meg and/or eeg must be true."))
     isempty(bem.solution) && throw(ArgumentError("bem has no solution (bem_solve())."))
     bem.method === :linear || throw(ArgumentError("Only linear collocation BEM solutions are supported."))
@@ -320,7 +320,7 @@ function forward(
     neeg = length(labels) - nmeg
 
     mh = inv(Matrix{Float64}(head_mri))
-    src_h = NeuroAnalyzer.SOURCESPACE(
+    src_h = NA.SOURCESPACE(
         _apply_transform(mh, src.pos),
         src.normals * permutedims(mh[1:3, 1:3]),
         src.space,
@@ -333,7 +333,7 @@ function forward(
         String[],
     )
     _info("Forward solution: $nmeg MEG + $neeg EEG channels, $n sources")
-    return NeuroAnalyzer.FORWARD(
+    return NA.FORWARD(
         gain,
         labels,
         types,
@@ -358,7 +358,7 @@ function forward(
     head::NamedTuple;
     omit::Union{Nothing, Real} = nothing,
     kwargs...,
-)::NeuroAnalyzer.FORWARD
+)::NA.FORWARD
     T = _head_coregister(import_dig(file_name), head, omit)
     return forward(file_name, head.src, head.bem, T; kwargs...)
 end
@@ -368,7 +368,7 @@ end
 # ------------------------------------------------------------------------------
 
 # multipliers source_mult / (4π) of the BEM vertices (MNE-Python _add_gamma_multipliers)
-function _bem_mults(bem::NeuroAnalyzer.BEM)::Vector{Float64}
+function _bem_mults(bem::NA.BEM)::Vector{Float64}
     σ = bem.conductivity
     σ_out = [σ[2:end]; 0.0]
     return reduce(vcat, [fill(2 / (σ[i] + σ_out[i]) / (4π), size(s.vertices, 1)) for (i, s) in enumerate(bem.surfaces)])
@@ -389,7 +389,7 @@ const _NO_COILS = (rmag = zeros(0, 3), cosmag = zeros(0, 3), ws = Float64[], bin
 function _fwd_model_eeg(
     pos::AbstractMatrix{<:Real},
     labels::Vector{String},
-    bem::NeuroAnalyzer.BEM,
+    bem::NA.BEM,
     head_mri::AbstractMatrix{<:Real};
     ref::Union{Nothing, AbstractVector{<:Real}} = nothing,
 )
@@ -427,7 +427,7 @@ function _fwd_model_meg(
     chs::AbstractVector,
     names::Vector{String},
     dev_head::AbstractMatrix{<:Real},
-    bem::NeuroAnalyzer.BEM,
+    bem::NA.BEM,
     head_mri::AbstractMatrix{<:Real},
     coil_def::String;
     comp::Union{Nothing, Matrix{Float64}} = nothing,
@@ -526,12 +526,12 @@ end
 # MEG and EEG channels of a FIFF measurement (MEG rows first)
 function _fwd_model_fiff(
     file_name::String,
-    bem::NeuroAnalyzer.BEM,
+    bem::NA.BEM,
     head_mri::AbstractMatrix{<:Real};
     meg::Bool = true,
     eeg::Bool = true,
     exclude_bads::Bool = false,
-    coil_def::String = joinpath(NeuroAnalyzer.res_path, "coil_def.dat"),
+    coil_def::String = joinpath(NA.res_path, "coil_def.dat"),
     ch::Union{Nothing, Vector{String}} = nothing,
 )
     isempty(bem.solution) && throw(ArgumentError("bem has no solution (bem_solve())."))

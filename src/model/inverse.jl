@@ -32,8 +32,8 @@ The channels are those of the forward solution and the noise covariance (`ch`), 
 - `NeuroAnalyzer.INVERSE`
 """
 function inverse_operator(
-    fwd::NeuroAnalyzer.FORWARD,
-    nc::NeuroAnalyzer.NOISECOV;
+    fwd::NA.FORWARD,
+    nc::NA.NOISECOV;
     ch::Union{Nothing, Vector{String}} = nothing,
     proj::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     loose::Real = 0.2,
@@ -42,7 +42,7 @@ function inverse_operator(
     limit::Real = 10.0,
     rank::Union{Nothing, AbstractDict} = nothing,
     use_cps::Bool = true,
-)::NeuroAnalyzer.INVERSE
+)::NA.INVERSE
     # validate
     0 <= loose <= 1 || throw(ArgumentError("loose must be in [0, 1]."))
     depth >= 0 || throw(ArgumentError("depth must be ≥ 0."))
@@ -130,7 +130,7 @@ function inverse_operator(
     F = LinearAlgebra.svd(Gw)
 
     idx = [findfirst(==(l), nc.labels) for l in ch]
-    noise = NeuroAnalyzer.NOISECOV(
+    noise = NA.NOISECOV(
         nc.cov[idx, idx],
         copy(ch),
         nc.channel_type[idx],
@@ -163,7 +163,7 @@ function inverse_operator(
         :use_cps => use_cps && haskey(src.header, :patch_normals),
         :units => "A·m",
     )
-    return NeuroAnalyzer.INVERSE(
+    return NA.INVERSE(
         copy(ch),
         types,
         src,
@@ -184,7 +184,7 @@ function inverse_operator(
 end
 
 # normals of the sources: of the cortical patches (use_cps, patch information) or of the sources
-_src_normals(src::NeuroAnalyzer.SOURCESPACE, use_cps::Bool)::Matrix{Float64} =
+_src_normals(src::NA.SOURCESPACE, use_cps::Bool)::Matrix{Float64} =
     use_cps && haskey(src.header, :patch_normals) && size(src.header[:patch_normals]) == size(src.normals) ?
     Matrix{Float64}(src.header[:patch_normals]) : Matrix{Float64}(src.normals)
 
@@ -242,8 +242,8 @@ Orientations of free and loose inverse operators (`pick_ori`):
 The inverse kernel is computed once and applied to all epochs. Single epochs and continuous data have a lower signal-to-noise ratio than averages: use `λ = 1`. Source estimates of long recordings are large (sources × time points; e.g. 8000 sources × 600 s at 1000 Hz: 38 GB): use `seg` to estimate time windows, or downsample the data first (`resample()`).
 """
 function apply_inverse(
-    inv::NeuroAnalyzer.INVERSE,
-    obj::NeuroAnalyzer.NEURO;
+    inv::NA.INVERSE,
+    obj::NA.NEURO;
     method::Symbol = :dspm,
     λ::Real = 1 / 9,
     pick_ori::Union{Nothing, Symbol} = nothing,
@@ -253,7 +253,7 @@ function apply_inverse(
     eloreta_iter::Int64 = 20,
     eloreta_eps::Real = 1e-6,
     force_equal::Bool = false,
-)::Union{NeuroAnalyzer.SOURCEESTIMATE, Vector{NeuroAnalyzer.SOURCEESTIMATE}}
+)::Union{NA.SOURCEESTIMATE, Vector{NA.SOURCEESTIMATE}}
     # validate
     if ep isa Symbol
         ep === :all || throw(ArgumentError("ep must be an epoch number, a vector of epochs or :all."))
@@ -289,7 +289,7 @@ function apply_inverse(
         force_equal = force_equal,
     )
     el = method === :eloreta ? ", eloreta_iter = $eloreta_iter, eloreta_eps = $eloreta_eps, force_equal = $force_equal" : ""
-    stcs = NeuroAnalyzer.SOURCEESTIMATE[]
+    stcs = NA.SOURCEESTIMATE[]
     for e in eps_
         stc = _apply_kernel(kern, inv, view(obj.data, idx, tidx, e), t[tidx], nave_ep(e))
         stc.header[:epoch] = e
@@ -306,7 +306,7 @@ end
 
 # source estimate of data (channels of the inverse operator × time points, NeuroAnalyzer units)
 function _apply_inverse(
-    inv::NeuroAnalyzer.INVERSE,
+    inv::NA.INVERSE,
     data::AbstractMatrix{<:Real},
     time::AbstractVector{<:Real};
     method::Symbol = :dspm,
@@ -316,7 +316,7 @@ function _apply_inverse(
     eloreta_iter::Int64 = 20,
     eloreta_eps::Real = 1e-6,
     force_equal::Bool = false,
-)::NeuroAnalyzer.SOURCEESTIMATE
+)::NA.SOURCEESTIMATE
     kern = _inverse_kernel(
         inv;
         method = method,
@@ -333,7 +333,7 @@ end
 # the noise normalization of each source for nave = 1 (dSPM, sLORETA; `nothing` otherwise):
 # computed once, applied to any number of epochs and time windows
 function _inverse_kernel(
-    inv::NeuroAnalyzer.INVERSE;
+    inv::NA.INVERSE;
     method::Symbol = :dspm,
     λ::Real = 1 / 9,
     pick_ori::Union{Nothing, Symbol} = nothing,
@@ -408,11 +408,11 @@ end
 # source estimate of data with a kernel of _inverse_kernel(); noise covariance of the average / nave
 function _apply_kernel(
     kern::NamedTuple,
-    inv::NeuroAnalyzer.INVERSE,
+    inv::NA.INVERSE,
     data::AbstractMatrix{<:Real},
     time::AbstractVector{<:Real},
     nave::Int64,
-)::NeuroAnalyzer.SOURCEESTIMATE
+)::NA.SOURCEESTIMATE
     nave >= 1 || throw(ArgumentError("nave must be ≥ 1."))
     size(data, 1) == length(inv.labels) ||
         throw(ArgumentError("data must have one row per channel of the inverse operator ($(length(inv.labels)))."))
@@ -442,7 +442,7 @@ function _apply_kernel(
 
     measure = method === :mne ? (free && isnothing(pick_ori) ? :amplitude : :current) : method
     curr = method in (:mne, :eloreta)
-    stc = NeuroAnalyzer.SOURCEESTIMATE(
+    stc = NA.SOURCEESTIMATE(
         data_out,
         src,
         collect(Float64, time);
@@ -461,7 +461,7 @@ end
 # orientation prior and without the depth prior; returns the SVD of G R^(1/2) (eigen fields,
 # singular values) and the eigen leads weighted by R^(1/2); cached in inv.header[:eloreta]
 function _eloreta(
-    inv::NeuroAnalyzer.INVERSE,
+    inv::NA.INVERSE,
     λ::Float64,
     max_iter::Int64,
     eps::Float64,

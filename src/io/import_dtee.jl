@@ -86,7 +86,7 @@ function import_dtee(
     detect_type::Bool = true,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     # ------------------------------------------------------------------ #
@@ -325,7 +325,7 @@ function import_dtee(
     hdr_obj = _create_header(; subject = s, recording = r, notes = join(notes, "\n"))
 
     locs = _initialize_locs()
-    obj = NeuroAnalyzer.NEURO(hdr_obj, String[], markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr_obj, String[], markers, locs, time_pts, epoch_time, data)
     _initialize_locs!(obj)
 
     _imported(obj)

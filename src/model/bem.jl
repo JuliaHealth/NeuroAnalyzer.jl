@@ -3,13 +3,13 @@ export bem_repair
 export bem_solve
 
 # names of the surfaces of a BEM model for messages
-function _bem_names(surfaces::Vector{NeuroAnalyzer.SURFACE})::Vector{String}
+function _bem_names(surfaces::Vector{NA.SURFACE})::Vector{String}
     default = length(surfaces) == 3 ? ["inner skull", "outer skull", "scalp"] : ["surface $i" for i in eachindex(surfaces)]
     return [replace(string(get(s.header, :surface, d)), "_" => " ") for (s, d) in zip(surfaces, default)]
 end
 
 # pairs of successive surfaces that cross: messages (empty: each surface is inside the next one)
-function _bem_crossings(surfaces::Vector{NeuroAnalyzer.SURFACE})::Vector{String}
+function _bem_crossings(surfaces::Vector{NA.SURFACE})::Vector{String}
     n = _bem_names(surfaces)
     msg = String[]
     for i = 1:(length(surfaces) - 1)
@@ -22,7 +22,7 @@ function _bem_crossings(surfaces::Vector{NeuroAnalyzer.SURFACE})::Vector{String}
 end
 
 # warning for imported models with crossing surfaces
-function _bem_warn_crossings(bem::NeuroAnalyzer.BEM)::Nothing
+function _bem_warn_crossings(bem::NA.BEM)::Nothing
     msg = _bem_crossings(bem.surfaces)
     isempty(msg) || _warn(
         "The surfaces cross: $(join(msg, "; ")). The model cannot be used for forward solutions: check the surfaces on the MRI, repair them with bem_repair().",
@@ -48,7 +48,7 @@ The innermost surface (inner skull) is not changed. The vertices of the next sur
 
 - `NeuroAnalyzer.BEM`: repaired model, without a solution if any vertex was moved (`bem_solve()`); number of the moved vertices of each surface and the largest shifts (mm) in `header[:repair]`
 """
-function bem_repair(bem::NeuroAnalyzer.BEM; mindist::Real = 2.0)::NeuroAnalyzer.BEM
+function bem_repair(bem::NA.BEM; mindist::Real = 2.0)::NA.BEM
     (isfinite(mindist) && mindist > 0) || throw(ArgumentError("mindist must be > 0."))
     names = _bem_names(bem.surfaces)
     surfs = deepcopy(bem.surfaces)
@@ -74,7 +74,7 @@ function bem_repair(bem::NeuroAnalyzer.BEM; mindist::Real = 2.0)::NeuroAnalyzer.
     header = copy(bem.header)
     header[:repair] = (mindist = Float64(mindist), moved = moved, max_shift = shift)
     header[:solver] = nothing
-    return NeuroAnalyzer.BEM(
+    return NA.BEM(
         surfs, copy(bem.conductivity), zeros(0, 0), :linear, bem.frame, header,
         [bem.history; "bem_repair(BEM, mindist=$mindist)"],
     )
@@ -82,8 +82,8 @@ end
 
 # vertices of `outer` moved away from the point c until they are at least `mindist` from `inner`
 function _bem_push_out(
-    outer::NeuroAnalyzer.SURFACE,
-    inner::NeuroAnalyzer.SURFACE,
+    outer::NA.SURFACE,
+    inner::NA.SURFACE,
     c::NTuple{3, Float64},
     mindist::Float64,
     name::String,
@@ -122,7 +122,7 @@ function _bem_push_out(
             end
         end
         if all(==(0), s)
-            srf = NeuroAnalyzer.SURFACE(v, outer.faces; frame = outer.frame)
+            srf = NA.SURFACE(v, outer.faces; frame = outer.frame)
             _surface_nested(inner, srf).nested && return v
             break
         end
@@ -208,10 +208,10 @@ Coarser surfaces may cross even if the original ones do not (`bem_repair()`).
 
 - `NeuroAnalyzer.BEM`: without a solution if any surface was changed
 """
-function bem_decimate(bem::NeuroAnalyzer.BEM; triangles::Int64 = 5120)::NeuroAnalyzer.BEM
+function bem_decimate(bem::NA.BEM; triangles::Int64 = 5120)::NA.BEM
     triangles >= 20 || throw(ArgumentError("triangles must be ≥ 20."))
     names = _bem_names(bem.surfaces)
-    surfs = NeuroAnalyzer.SURFACE[]
+    surfs = NA.SURFACE[]
     for (s, n) in zip(bem.surfaces, names)
         keep, f = collect(axes(s.vertices, 1)), s.faces
         while size(f, 1) > triangles
@@ -231,7 +231,7 @@ function bem_decimate(bem::NeuroAnalyzer.BEM; triangles::Int64 = 5120)::NeuroAna
         _info("$n: $(size(s.faces, 1)) → $(size(f, 1)) triangles")
         push!(
             surfs,
-            NeuroAnalyzer.SURFACE(
+            NA.SURFACE(
                 s.vertices[keep, :],
                 f;
                 # normals of the original triangles are not those of the coarser ones
@@ -244,7 +244,7 @@ function bem_decimate(bem::NeuroAnalyzer.BEM; triangles::Int64 = 5120)::NeuroAna
     all(size(a.faces) == size(b.faces) for (a, b) in zip(surfs, bem.surfaces)) && return deepcopy(bem)
     header = copy(bem.header)
     header[:solver] = nothing
-    return NeuroAnalyzer.BEM(
+    return NA.BEM(
         surfs, copy(bem.conductivity), zeros(0, 0), :linear, bem.frame, header,
         [bem.history; "bem_decimate(BEM, triangles=$triangles)"],
     )
@@ -272,7 +272,7 @@ The solution depends only on the surfaces and the conductivities, so it is calcu
 1. de Munck JC. A linear discretization of the volume conductor boundary integral equation using analytically integrated elements. IEEE Trans Biomed Eng. 1992;39(9):986-990
 2. Hämäläinen MS, Sarvas J. Realistic conductivity geometry model of the human head for interpretation of neuromagnetic data. IEEE Trans Biomed Eng. 1989;36(2):165-171
 """
-function bem_solve(bem::NeuroAnalyzer.BEM)::NeuroAnalyzer.BEM
+function bem_solve(bem::NA.BEM)::NA.BEM
     length(bem.surfaces) in (1, 3) || throw(ArgumentError("bem must have 1 or 3 layers."))
     msg = _bem_crossings(bem.surfaces)
     isempty(msg) || throw(ArgumentError("The surfaces cross: $(join(msg, "; ")). Use bem_repair()."))
@@ -303,7 +303,7 @@ function bem_solve(bem::NeuroAnalyzer.BEM)::NeuroAnalyzer.BEM
     header = copy(bem.header)
     header[:solver] = "NeuroAnalyzer"
     _info("BEM solution: $(length(nv)) layer$(length(nv) == 1 ? "" : "s"), $n × $n")
-    return NeuroAnalyzer.BEM(
+    return NA.BEM(
         deepcopy(bem.surfaces), copy(σ), sol, :linear, bem.frame, header, [bem.history; "bem_solve(BEM)"],
     )
 end
@@ -326,7 +326,7 @@ end
 
 # coefficients of the linear collocation: solid angles of the triangles seen from the vertices (rows),
 # weighted by the linear basis function of each vertex (columns); all surfaces, innermost first
-function _bem_coefficients(surfaces::Vector{NeuroAnalyzer.SURFACE})::Matrix{Float64}
+function _bem_coefficients(surfaces::Vector{NA.SURFACE})::Matrix{Float64}
     nv = [size(s.vertices, 1) for s in surfaces]
     off = cumsum([0; nv])
     # transposed: each thread writes its own columns

@@ -134,7 +134,7 @@ function source_space(
     subject_dir::String;
     spacing::String = "oct6",
     surface::String = "white",
-)::NeuroAnalyzer.SOURCESPACE
+)::NA.SOURCESPACE
     isdir(joinpath(subject_dir, "surf")) ||
         throw(ArgumentError("$subject_dir is not a FreeSurfer subject folder (no surf/)."))
     m = match(r"^(oct|ico)(\d)$", spacing)
@@ -201,7 +201,7 @@ function source_space(
         push!(tris, t_src)
     end
     _info("Source space ($spacing): $(count(==(1), space)) + $(count(==(2), space)) sources (lh + rh)")
-    return NeuroAnalyzer.SOURCESPACE(
+    return NA.SOURCESPACE(
         reduce(vcat, pos),
         reduce(vcat, nn),
         space,
@@ -232,12 +232,12 @@ Create a volume source space: the points of a regular grid inside a closed surfa
 - `NeuroAnalyzer.SOURCESPACE`: space `:volume`; grid size and voxel → mm transform in `header[:spaces]`
 """
 function source_space_volume(
-    surface::Union{NeuroAnalyzer.SURFACE, NeuroAnalyzer.BEM};
+    surface::Union{NA.SURFACE, NA.BEM};
     pos::Real = 5.0,
     mindist::Real = 5.0,
     exclude::Real = 0.0,
-)::NeuroAnalyzer.SOURCESPACE
-    srf = surface isa NeuroAnalyzer.BEM ? surface.surfaces[1] : surface
+)::NA.SOURCESPACE
+    srf = surface isa NA.BEM ? surface.surfaces[1] : surface
     pos > 0 || throw(ArgumentError("pos must be > 0."))
     mindist >= 0 || throw(ArgumentError("mindist must be ≥ 0."))
     exclude >= 0 || throw(ArgumentError("exclude must be ≥ 0."))
@@ -269,7 +269,7 @@ function source_space_volume(
     isempty(used) && throw(ArgumentError("No grid points inside the surface."))
     vox2mm = Float64[pos 0 0 minn[1] * pos; 0 pos 0 minn[2] * pos; 0 0 pos minn[3] * pos; 0 0 0 1]
     _info("Volume source space: $(length(used)) sources (grid $(join(ns, " × ")), $pos mm)")
-    return NeuroAnalyzer.SOURCESPACE(
+    return NA.SOURCESPACE(
         rr[used, :],
         repeat([0.0 0.0 1.0], length(used)),
         fill(1, length(used)),
@@ -316,7 +316,7 @@ function _vertex_dist(x1::Real, x2::Real, x3::Real, v::AbstractMatrix{<:Real})::
 end
 
 # points inside a closed triangle mesh
-function _inside_surface(p::AbstractMatrix{<:Real}, srf::NeuroAnalyzer.SURFACE)::BitVector
+function _inside_surface(p::AbstractMatrix{<:Real}, srf::NA.SURFACE)::BitVector
     # Vector{Bool}, not BitVector: threads writing bits of the same 64-bit chunk would race
     inside = zeros(Bool, size(p, 1))
     Threads.@threads for i in axes(p, 1)

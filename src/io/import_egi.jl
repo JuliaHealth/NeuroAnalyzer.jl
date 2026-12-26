@@ -40,7 +40,7 @@ function import_egi(
     category::Union{Nothing, String, Int64} = nothing,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     if isdir(file_name)
@@ -126,7 +126,7 @@ function _egi_object(;
     start::Union{Nothing, DateTime},
     notes::String,
     line_frequency::Real,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     ch_n, n, ep_n = size(data)
     r = _create_recording_eeg(;
         data_type = data_type,
@@ -150,7 +150,7 @@ function _egi_object(;
         impedance = impedance,
         bad_channels = bad_channels,
     )
-    obj = NeuroAnalyzer.NEURO(
+    obj = NA.NEURO(
         _create_header(; subject = subject, recording = r, notes = notes),
         String[],
         sort(markers, :start),
@@ -177,7 +177,7 @@ function _import_mff(
     category::Union{Nothing, String, Int64},
     clean_labels::Bool,
     line_frequency::Real,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # recording: start and time unit of the file (MFF 3: μs, older files: ns)
     info = _xml_root(joinpath(dir, "info.xml"))
     rec_time = _xml_text(info, "recordTime")
@@ -789,7 +789,7 @@ function _import_egi_raw(
     file_name::String,
     category::Union{Nothing, String, Int64},
     line_frequency::Real,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     h = _egi_raw_read(file_name)
     fs, ch_n = h.fs, h.ch_n
     data, ev = h.data, h.events

@@ -41,7 +41,7 @@ function _denoise_cwd(
 
     # perform CWD and keep only the noise frequency band
     # complex coefficients are needed for an accurate reconstruction
-    s_cwd = NeuroAnalyzer._cwd(s; wt = wt, complex = true)
+    s_cwd = NA._cwd(s; wt = wt, complex = true)
     f = _cwtfrq(s; fs = fs, wt = wt)
     f_idx1 = vsearch(nf - w, f)
     f_idx2 = vsearch(nf + w, f)
@@ -147,13 +147,13 @@ Perform denoising by zeroing a frequency band in the continuous wavelet domain o
 - `NeuroAnalyzer.NEURO`: new object with denoised channels
 """
 function denoise_cwd(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     wt::T = wavelet(Morlet(2π); β = 1),
     nf::Real,
     w::Int64 = 5,
     type::Symbol = :pd,
-)::NeuroAnalyzer.NEURO where {T <: CWT}
+)::NA.NEURO where {T <: CWT}
     obj_new = deepcopy(obj)
     denoise_cwd!(obj_new; ch = ch, wt = wt, nf = nf, w = w, type = type)
 
@@ -182,7 +182,7 @@ Perform denoising by zeroing a frequency band in the continuous wavelet domain i
 - `Nothing`
 """
 function denoise_cwd!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     wt::T = wavelet(Morlet(2π); β = 1),
     nf::Real,
@@ -325,13 +325,13 @@ Perform denoising using discrete wavelet decomposition (DWD) on selected channel
 - `NeuroAnalyzer.NEURO`: new object with denoised channels
 """
 function denoise_dwd(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     wt::T1 = wavelet(WT.haar),
     l::Int64 = 0,
     dnt::T2 = VisuShrink(SoftTH(), 1.0),
     smooth::Symbol = :regular,
-)::NeuroAnalyzer.NEURO where {T1 <: DiscreteWavelet, T2 <: DNFT}
+)::NA.NEURO where {T1 <: DiscreteWavelet, T2 <: DNFT}
     obj_new = deepcopy(obj)
     denoise_dwd!(obj_new; ch = ch, wt = wt, l = l, dnt = dnt, smooth = smooth)
 
@@ -359,7 +359,7 @@ Perform denoising using discrete wavelet decomposition (DWD) in-place on selecte
 - `Nothing`
 """
 function denoise_dwd!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     wt::T1 = wavelet(WT.haar),
     l::Int64 = 0,

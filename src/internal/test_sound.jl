@@ -504,8 +504,14 @@ function _test_audio_device(name::String)::Cint
     )
 end
 
-# open the audio stream; `simulated`: no device is used
-function _test_audio_open(name::String, latency::Float64, simulated::Bool)::_TestAudio
+# open the audio stream; `simulated`: no device is used; `settle`: time for the clock of the stream
+# to settle, s (not needed if the time of the onset does not matter)
+function _test_audio_open(
+    name::String,
+    latency::Float64,
+    simulated::Bool;
+    settle::Float64 = 0.5,
+)::_TestAudio
     simulated && return _TestAudio(true, "", 48000.0, latency)
     _test_pa_init()
     i = _test_audio_device(name)
@@ -551,7 +557,7 @@ function _test_audio_open(name::String, latency::Float64, simulated::Bool)::_Tes
         ).output_latency
         # the reported times need some time to settle
         t = time()
-        while a.n < 0.5 * rate
+        while a.n <= settle * rate
             time() - t < 5 ||
                 throw(ArgumentError("The sound output \"$(a.device)\" does not respond."))
             sleep(0.01)
@@ -587,6 +593,32 @@ function _test_audio_close!(a::_TestAudio)::Nothing
         a.stream = C_NULL
     end
     filter!(x -> x !== a, _TEST_AUDIO_OPEN)
+    return nothing
+end
+
+# play samples (samples × 1 or 2 channels, in [-1, 1]) at the sampling rate `fs` outside of a test and
+# wait until they end
+function _sound_play(y::AbstractVecOrMat{<:Real}, fs::Real)::Nothing
+    # nobody waits for the onset: a long latency, so that the sound is not interrupted
+    a = _test_audio_open("", 0.1, false; settle = 0.0)
+    try
+        f = Dict{String, Any}("file" => "", "level" => 0.0, "ear" => "both")
+        x = _test_sound_data(f, a.rate, (Matrix{Float64}(reshape(y, size(y, 1), :)), Float64(fs)))
+        # onset in the past: as soon as possible
+        p = _TestPlay(x, 1, 1, 0, 0, 0, 0, NaN, _PLAY_WAITING, false)
+        push!(a.pending, p)
+        @atomic a.slots[1].play = p
+        t = time() + size(x, 2) / a.rate + 5
+        while (@atomic p.state) != _PLAY_DONE
+            time() < t ||
+                throw(ArgumentError("The sound output \"$(a.device)\" does not respond."))
+            sleep(0.01)
+        end
+        # its last samples are not heard yet, and would be lost when the stream is closed
+        sleep(2 * a.latency)
+    finally
+        _test_audio_close!(a)
+    end
     return nothing
 end
 

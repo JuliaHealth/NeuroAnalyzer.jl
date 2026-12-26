@@ -11,7 +11,7 @@
 # channel and line frequency: `:channel`, `:frequency` (Hz), `:windows` (proportion of windows
 # with a significant sinusoid), `:reduction` (reduction of the power at the frequency, dB)
 function _cleanline!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Vector{Int64},
     fline::Real,
     p::Real,

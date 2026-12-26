@@ -58,11 +58,11 @@ Perform convolution band-pass filtering on selected channels of a NEURO object.
 - `NeuroAnalyzer.NEURO`: new object with filtered channels
 """
 function cbp(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
     frq::Real,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     obj_new = deepcopy(obj)
     cbp!(obj_new; ch = ch, pad = pad, frq = frq)
 
@@ -86,7 +86,7 @@ Perform convolution band-pass filtering in-place on selected channels of a NEURO
 - `Nothing`
 """
 function cbp!(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
     frq::Real,

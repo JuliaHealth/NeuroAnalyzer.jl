@@ -325,12 +325,12 @@ Named tuple:
 - `ul::Matrix{Float64}`: upper 95% CI
 """
 function msci95(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     n::Int64 = 3,
     method::Symbol = :normal,
     rng::AbstractRNG = Random.default_rng(),
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     sm::Matrix{Float64},
     se::Matrix{Float64},
@@ -341,7 +341,7 @@ function msci95(
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return NeuroAnalyzer._msci95(
+    return NA._msci95(
         @view(obj.data[ch, :, :]);
         n = n,
         method = method,
@@ -375,14 +375,14 @@ Named tuple:
 - `ul::Matrix{Float64}`: upper 95% CI bound, shape (channels, epochs)
 """
 function msci95(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    exclude_bad_segments::Bool = NeuroAnalyzer.exclude_bad_segments,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_segments::Bool = NA.exclude_bad_segments,
 )::@NamedTuple{
     sm::Matrix{Float64},
     se::Matrix{Float64},
@@ -408,5 +408,5 @@ function msci95(
         throw(ArgumentError("OBJ1 and OBJ2 must have the same epoch lengths."))
 
     s1, s2 = _seg_data(obj1, ch1, ep1, obj2, ch2, ep2, exclude_bad_segments)
-    return NeuroAnalyzer._msci95(s1, s2)
+    return NA._msci95(s1, s2)
 end

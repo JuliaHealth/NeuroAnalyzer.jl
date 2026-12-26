@@ -32,8 +32,8 @@ Plot a source estimate of a cortical source space on the full surfaces of the su
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` or `file_name`
 """
 function plot_stc(
-    stc::NeuroAnalyzer.SOURCEESTIMATE,
-    srf::Union{NeuroAnalyzer.SURFACE, AbstractVector{NeuroAnalyzer.SURFACE}};
+    stc::NA.SOURCEESTIMATE,
+    srf::Union{NA.SURFACE, AbstractVector{NA.SURFACE}};
     t::Union{Int64, AbstractVector{<:Integer}} = 1,
     smooth::Union{Int64, Symbol} = 10,
     component::Int64 = 0,
@@ -67,9 +67,9 @@ function plot_stc(
     isnothing(clim) || clim[1] < clim[2] || throw(ArgumentError("clim[1] must be < clim[2]."))
 
     # vertices × sources of each surface (computed once)
-    srfs = srf isa NeuroAnalyzer.SURFACE ? [srf] : collect(srf)
+    srfs = srf isa NA.SURFACE ? [srf] : collect(srf)
     cortical = findall(==(:surface), stc.src.kind)
-    if srf isa NeuroAnalyzer.SURFACE
+    if srf isa NA.SURFACE
         mats = [_stc_surface_mat(stc, srf, nothing, smooth)]
     else
         length(srfs) == length(cortical) || throw(
@@ -189,7 +189,7 @@ function plot_stc(
 end
 
 # label of the values of a source estimate: measure (units)
-function _stc_label(stc::NeuroAnalyzer.SOURCEESTIMATE; units::Bool = true)::String
+function _stc_label(stc::NA.SOURCEESTIMATE; units::Bool = true)::String
     m = Dict(
         :current => "current",
         :amplitude => "amplitude",

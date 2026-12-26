@@ -49,7 +49,7 @@ Named tuple:
 - `t::Vector{Float64}`: time
 """
 function eros(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     pad::Int64 = 0,
     method::Symbol = :stft,
@@ -62,7 +62,7 @@ function eros(
     gw::Real = 5,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     wt::T = wavelet(Morlet(2π); β = 2),
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     s::Array{Float64, 3},
     f::Vector{Float64},
@@ -78,7 +78,7 @@ function eros(
         throw(ArgumentError("ERP/ERF OBJ must contain single trials (epochs 2:end)."))
 
     # compute per-epoch power spectra for the selected channel
-    spec_data = NeuroAnalyzer.spectrogram(
+    spec_data = NA.spectrogram(
         obj;
         ch = ch, exclude_bad_channels = exclude_bad_channels,
         method = method,

@@ -1,6 +1,4 @@
-using NeuroAnalyzer
 using DataFrames
-using Test
 using Wavelets
 using ContinuousWavelets
 using LinearAlgebra: LinearAlgebra
@@ -27,78 +25,78 @@ a1 = ones(2, 3, 2)
 a2 = zeros(2, 3, 2)
 
 @info "Test: add_signal()"
-@test NeuroAnalyzer._add_signal(v1, v2) == v1 + v2
+@test NA._add_signal(v1, v2) == v1 + v2
 x = rand(epoch_len(e10))
 e10_tmp = add_signal(e10; ch = "Fp1", s = x)
 e10_tmp.data[1, :, 1] == e10.data[1, :, 1] + x
 
 @info "Test: cbp()"
-@test length(NeuroAnalyzer._cbp(rand(100), fs = 10, frq = 4)) == 100
-@test length(NeuroAnalyzer._cbp(rand(100), fs = 10, frq = 4, pad = 20)) == 100
+@test length(NA._cbp(rand(100), fs = 10, frq = 4)) == 100
+@test length(NA._cbp(rand(100), fs = 10, frq = 4, pad = 20)) == 100
 # zero-phase, unit gain at frq (away from the edges)
 x = cos.(2π * 4 .* (0:999) ./ 100)
-@test NeuroAnalyzer._cbp(x, fs = 100, frq = 4)[300:700] ≈ x[300:700] atol = 0.05
+@test NA._cbp(x, fs = 100, frq = 4)[300:700] ≈ x[300:700] atol = 0.05
 e10_tmp = cbp(e10; ch = "all", frq = 4)
 @test size(e10_tmp) == size(e10)
 
 @info "Test: cwd()"
 s = rand(100)
-NeuroAnalyzer._log_off()
-ct = NeuroAnalyzer._cwd(s; wt = wavelet(Morlet(π); β = 32, Q = 128))
-NeuroAnalyzer._log_on()
+NA._log_off()
+ct = NA._cwd(s; wt = wavelet(Morlet(π); β = 32, Q = 128))
+NA._log_on()
 @test size(ct) == (130, 100)
-ct = NeuroAnalyzer.cwd(e10; ch = "Fp1", wt = wavelet(Morlet(π); β = 32, Q = 128));
+ct = NA.cwd(e10; ch = "Fp1", wt = wavelet(Morlet(π); β = 32, Q = 128));
 @test size(ct) == (1, 131, 2560, 10)
 
 @info "Test: icwd()"
 # accurate reconstruction from complex coefficients
 x = sin.(2π * 10 .* (0:1023) ./ 256) .+ 0.5 .* sin.(2π * 40 .* (0:1023) ./ 256)
-r = icwd(NeuroAnalyzer._cwd(x; complex = true); type = :pd)
-@test NeuroAnalyzer.norm(r .- x) / NeuroAnalyzer.norm(x) < 0.05
+r = icwd(NA._cwd(x; complex = true); type = :pd)
+@test NA.norm(r .- x) / NA.norm(x) < 0.05
 # artrem_cwd(): removing a band outside the signal leaves it (nearly) unchanged
-r = NeuroAnalyzer._artrem_cwd(
+r = NA._artrem_cwd(
     x,
     collect(0:1023) ./ 256;
     fs = 256,
     tseg = (1, 2),
     fseg = (60, 70),
 )
-@test NeuroAnalyzer.norm(r .- x) / NeuroAnalyzer.norm(x) < 0.02
+@test NA.norm(r .- x) / NA.norm(x) < 0.02
 # artrem_cwd(): the artifact is reconstructed and subtracted, the signal far from it is not changed
 tb = collect(0:1023) ./ 256
 xb = x .+ 5 .* exp.(-(tb .- 2) .^ 2 ./ (2 * 0.1^2))
-r = NeuroAnalyzer._artrem_cwd(xb, tb; fs = 256, tseg = (1.5, 2.5), fseg = (0, 5))
+r = NA._artrem_cwd(xb, tb; fs = 256, tseg = (1.5, 2.5), fseg = (0, 5))
 far = (tb .< 1) .| (tb .> 3)
 @test maximum(abs.(r[far] .- xb[far])) < 0.01
 @test maximum(abs.(r .- x)) < 0.5
-NeuroAnalyzer._log_off()
-ct = NeuroAnalyzer._cwd(s; wt = wavelet(Morlet(π); β = 32, Q = 128))
+NA._log_off()
+ct = NA._cwd(s; wt = wavelet(Morlet(π); β = 32, Q = 128))
 s_new = icwd(ct; wt = wavelet(Morlet(π); β = 32, Q = 128), type = :nd)
 @test length(s_new) == 100
 s_new = icwd(ct; wt = wavelet(Morlet(π); β = 32, Q = 128), type = :pd)
 @test length(s_new) == 100
 s_new = icwd(ct; wt = wavelet(Morlet(π); β = 32, Q = 128), type = :df)
 @test length(s_new) == 100
-NeuroAnalyzer._log_on()
+NA._log_on()
 
 @info "Test: denoise_fft()"
 s = rand(100)
-s2, f = NeuroAnalyzer._denoise_fft(s)
+s2, f = NA._denoise_fft(s)
 @test length(s2) == 100
 @test length(f) == 100
 # the sign of the signal is kept (no bin exceeds the threshold → the signal is unchanged)
 x = sin.(2π .* (1:100) ./ 10)
-@test NeuroAnalyzer._denoise_fft(x; t = 1e10).s ≈ x
+@test NA._denoise_fft(x; t = 1e10).s ≈ x
 e10_tmp = denoise_fft(e10; ch = "all")
 @test size(e10_tmp) == size(e10)
 
 @info "Test: denoise_dwd()"
-s = NeuroAnalyzer._denoise_dwd(rand(100); wt = wavelet(WT.haar))
+s = NA._denoise_dwd(rand(100); wt = wavelet(WT.haar))
 # :undersmooth keeps the lowest-frequency subspace (Haar: the means of 2^l samples)
-dn_x = randn(NeuroAnalyzer.Random.Xoshiro(1), 64) .+ 5
+dn_x = randn(NA.Random.Xoshiro(1), 64) .+ 5
 dn_m(x) = vec(sum(reshape(x, 8, :); dims = 1)) ./ 8
-dn_u = NeuroAnalyzer._denoise_dwd(dn_x; l = 3, smooth = :undersmooth)
-dn_r = NeuroAnalyzer._denoise_dwd(dn_x; l = 3)
+dn_u = NA._denoise_dwd(dn_x; l = 3, smooth = :undersmooth)
+dn_r = NA._denoise_dwd(dn_x; l = 3)
 @test dn_m(dn_u) ≈ dn_m(dn_x)
 @test !(dn_m(dn_r) ≈ dn_m(dn_x))
 @test sum(abs2, dn_u .- 5) < sum(abs2, dn_x .- 5)
@@ -107,13 +105,13 @@ e10_tmp = denoise_dwd(e10; ch = "all", wt = wavelet(WT.haar))
 @test size(e10_tmp) == size(e10)
 
 @info "Test: denoise_wien()"
-s = NeuroAnalyzer._denoise_wien(a1; fs = 10)
+s = NA._denoise_wien(a1; fs = 10)
 @test size(s) == (2, 3, 2)
-xw = randn(NeuroAnalyzer.Random.MersenneTwister(1), 3, 256, 2)
-@test NeuroAnalyzer._denoise_wien(xw; fs = 256) == NeuroAnalyzer._denoise_wien(xw; fs = 256)
+xw = randn(NA.Random.MersenneTwister(1), 3, 256, 2)
+@test NA._denoise_wien(xw; fs = 256) == NA._denoise_wien(xw; fs = 256)
 # a signal common to all channels is kept, independent noise is removed, and activity
 # present in one channel only is attenuated
-rng_w = NeuroAnalyzer.Random.MersenneTwister(2)
+rng_w = NA.Random.MersenneTwister(2)
 t_w = (0:2559) ./ 256
 common_w = 10 .* sin.(2π * 10 .* t_w)
 xw = zeros(8, 2560, 1)
@@ -121,10 +119,10 @@ for idx = 1:8
     xw[idx, :, 1] = common_w .+ 10 .* randn(rng_w, 2560)
 end
 xw[1, :, 1] .+= 10 .* sin.(2π * 6 .* t_w)
-yw = NeuroAnalyzer._denoise_wien(xw; fs = 256)
+yw = NA._denoise_wien(xw; fs = 256)
 @test sqrt(sum(abs2, yw[2, :, 1] .- common_w) / 2560) < 3
-fw_in = abs.(NeuroAnalyzer.rfft(xw[1, :, 1]))
-fw_out = abs.(NeuroAnalyzer.rfft(yw[1, :, 1]))
+fw_in = abs.(NA.rfft(xw[1, :, 1]))
+fw_out = abs.(NA.rfft(yw[1, :, 1]))
 @test fw_out[61] / fw_in[61] < 0.1      # 6 Hz, channel 1 only
 @test fw_out[101] / fw_in[101] > 0.9    # 10 Hz, all channels
 # ref = :epochs: noisy trials of the same response
@@ -132,28 +130,28 @@ xe = zeros(1, 256, 30)
 for idx = 1:30
     xe[1, :, idx] = common_w[1:256] .+ 10 .* randn(rng_w, 256)
 end
-ye = NeuroAnalyzer._denoise_wien(xe; fs = 256, ref = :epochs)
+ye = NA._denoise_wien(xe; fs = 256, ref = :epochs)
 @test sqrt(sum(abs2, ye[1, :, 1] .- common_w[1:256]) / 256) <
       sqrt(sum(abs2, xe[1, :, 1] .- common_w[1:256]) / 256) / 2
-@test_throws ArgumentError NeuroAnalyzer._denoise_wien(xw[1:1, :, :]; fs = 256)
-@test_throws ArgumentError NeuroAnalyzer._denoise_wien(xw; fs = 256, ref = :epochs)
-@test_throws ArgumentError NeuroAnalyzer._denoise_wien(xw; fs = 256, ref = :x)
-@test_throws ArgumentError NeuroAnalyzer._denoise_wien(xw; fs = 256, fsmooth = -1)
+@test_throws ArgumentError NA._denoise_wien(xw[1:1, :, :]; fs = 256)
+@test_throws ArgumentError NA._denoise_wien(xw; fs = 256, ref = :epochs)
+@test_throws ArgumentError NA._denoise_wien(xw; fs = 256, ref = :x)
+@test_throws ArgumentError NA._denoise_wien(xw; fs = 256, fsmooth = -1)
 e10_tmp = denoise_wien(e10; ch = "all")
 @test size(e10_tmp) == size(e10)
 @test size(denoise_wien(e10; ch = "all", ref = :epochs)) == size(e10)
 
 @info "Test: derivative()"
-@test NeuroAnalyzer._derivative(v1) == [0.5, 1.0, 1.0, 1.0, 0.5]
-@test NeuroAnalyzer._derivative(a1) ==
+@test NA._derivative(v1) == [0.5, 1.0, 1.0, 1.0, 0.5]
+@test NA._derivative(a1) ==
       [0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0]
-e10_tmp = NeuroAnalyzer.derivative(e10; ch = "all")
+e10_tmp = NA.derivative(e10; ch = "all")
 @test size(e10_tmp) == size(e10)
 
 @info "Test: detrend()"
-@test round.(NeuroAnalyzer._detrend(v1)) == [0.0, 0.0, 0.0, 0.0, 0.0]
+@test round.(NA._detrend(v1)) == [0.0, 0.0, 0.0, 0.0, 0.0]
 let s = e10.data[1, :, 1], A = hcat(1:length(s), ones(length(s)))
-    @test NeuroAnalyzer._detrend(s) ≈ s .- A * (A \ s)
+    @test NA._detrend(s) ≈ s .- A * (A \ s)
 end
 e10_tmp = detrend(e10; ch = "all", type = :ls)
 @test size(e10_tmp) == size(e10)
@@ -167,33 +165,33 @@ e10_tmp = detrend(e10; ch = "all", type = :loess)
 @test size(e10_tmp) == size(e10)
 
 @info "Test: dwd()"
-NeuroAnalyzer._log_off()
+NA._log_off()
 s = rand(100)
-dt = NeuroAnalyzer._dwd(s; type = :sdwt)
+dt = NA._dwd(s; type = :sdwt)
 @test size(dt) == (7, 100)
-dt = NeuroAnalyzer._dwd(s; type = :acdwt)
+dt = NA._dwd(s; type = :acdwt)
 @test size(dt) == (7, 100)
-NeuroAnalyzer._log_on()
+NA._log_on()
 dt = dwd(e10; ch = "all", type = :sdwt, l = 2)
 @test size(dt) == (24, 7, 2560, 10)
 dt = dwd(e10; ch = "all", type = :acdwt, l = 2)
 @test size(dt) == (24, 7, 2560, 10)
 
 @info "Test: idwd()"
-NeuroAnalyzer._log_off()
+NA._log_off()
 s = rand(256)
-dt = NeuroAnalyzer._dwd(s; type = :sdwt, l = 2)
+dt = NA._dwd(s; type = :sdwt, l = 2)
 s_new = idwd(dt; type = :sdwt)
 @test length(s_new) == 256
 s = rand(256)
-dt = NeuroAnalyzer._dwd(s; type = :acdwt, l = 2)
+dt = NA._dwd(s; type = :acdwt, l = 2)
 s_new = idwd(dt; type = :acdwt)
 @test length(s_new) == 256
 # exact reconstruction from the full packet decomposition
 for ty in (:sdwt, :acdwt)
-    @test idwd(NeuroAnalyzer._dwd(s; type = ty, l = 3); type = ty) ≈ s
+    @test idwd(NA._dwd(s; type = ty, l = 3); type = ty) ≈ s
     for w in (WT.db4, WT.sym8, WT.coif2), n in (8, 96, 256)
-        wp_d = NeuroAnalyzer._dwd(s[1:n]; wt = wavelet(w), type = ty, l = 3)
+        wp_d = NA._dwd(s[1:n]; wt = wavelet(w), type = ty, l = 3)
         @test idwd(wp_d; wt = wavelet(w), type = ty) ≈ s[1:n]
         # the reconstructions from single nodes add up to the signal
         @test sum(idwd(wp_d; wt = wavelet(w), type = ty, c = k) for k = 8:15) ≈ s[1:n]
@@ -203,15 +201,15 @@ end
 # with the previous and the next sample), at level 2 of samples 2 apart
 wp_x = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0]
 wp_p(k) = circshift(wp_x, k)
-wp_d = NeuroAnalyzer._dwd(wp_x; type = :sdwt, l = 2)
+wp_d = NA._dwd(wp_x; type = :sdwt, l = 2)
 @test wp_d[1, :] == wp_x
 @test wp_d[2, :] ≈ (wp_x .+ wp_p(1)) ./ sqrt(2)
 @test abs.(wp_d[3, :]) ≈ abs.(wp_x .- wp_p(1)) ./ sqrt(2)
 @test wp_d[4, :] ≈ (wp_x .+ wp_p(1) .+ wp_p(2) .+ wp_p(3)) ./ 2
-wp_d = NeuroAnalyzer._dwd(wp_x; type = :acdwt, l = 1)
+wp_d = NA._dwd(wp_x; type = :acdwt, l = 1)
 @test wp_d[2, :] ≈ (wp_x .+ (wp_p(1) .+ wp_p(-1)) ./ 2) ./ sqrt(2)
 @test wp_d[3, :] ≈ (wp_x .- (wp_p(1) .+ wp_p(-1)) ./ 2) ./ sqrt(2)
-NeuroAnalyzer._log_on()
+NA._log_on()
 
 @info "Test: average_epochs()"
 e_erp = average_epochs(e10)
@@ -247,14 +245,14 @@ end
 @test_throws ArgumentError bpsplit(e10; ch = "Fp1", fprototype = :butterworth)
 
 @info "Test: fconv()"
-@test NeuroAnalyzer._fconv(v1, kernel = v2) ≈ ComplexF64[
+@test NA._fconv(v1, kernel = v2) ≈ ComplexF64[
     1.5999999999999996 + 4.13548630602436e-17im,
     2.4999999999999996 + 0.0im,
     3.499999999999999 + 7.236218295908405e-17im,
     2.6999999999999997 - 2.632430811870764e-17im,
     1.8999999999999997 + 0.0im,
 ]
-@test NeuroAnalyzer._fconv(a1, kernel = [0.5, 1.0, 0.5]) == ComplexF64[
+@test NA._fconv(a1, kernel = [0.5, 1.0, 0.5]) == ComplexF64[
     0.75 + 0.0im 1.0 + 0.0im 0.75 + 0.0im; 0.75 + 0.0im 1.0 + 0.0im 0.75 + 0.0im;;;
     0.75 + 0.0im 1.0 + 0.0im 0.75 + 0.0im; 0.75 + 0.0im 1.0 + 0.0im 0.75 + 0.0im
 ]
@@ -263,31 +261,31 @@ s_conv = fconv(e10; ch = "all", kernel = [0.0, 0.5, 1.0, 0.5, 0.0])
 
 @info "Test: filter_mavg()"
 # centered windows, truncated at the edges
-@test NeuroAnalyzer._filter_mavg(vcat(v1, v1), k = 2) ==
+@test NA._filter_mavg(vcat(v1, v1), k = 2) ==
       [2.0, 2.5, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.5, 4.0]
 # weighted mean: a constant signal is unchanged
-@test NeuroAnalyzer._filter_mavg(fill(2.0, 20), k = 3, ww = NeuroAnalyzer.DSP.hanning(7)) ≈
+@test NA._filter_mavg(fill(2.0, 20), k = 3, ww = NA.DSP.hanning(7)) ≈
       fill(2.0, 20)
 e10_tmp = filter_mavg(e10; ch = "all", k = 2)
 @test size(e10_tmp) == size(e10)
 
 @info "Test: filter_mmed()"
-@test NeuroAnalyzer._filter_mmed(vcat(v1, v1), k = 2) ==
+@test NA._filter_mmed(vcat(v1, v1), k = 2) ==
       [2.0, 2.5, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.5, 4.0]
 # weighted median: values are not rescaled by the weights
-@test NeuroAnalyzer._filter_mmed(fill(2.0, 20), k = 3, ww = NeuroAnalyzer.DSP.hanning(7)) ≈
+@test NA._filter_mmed(fill(2.0, 20), k = 3, ww = NA.DSP.hanning(7)) ≈
       fill(2.0, 20)
 e10_tmp = filter_mmed(e10; ch = "all", k = 2)
 @test size(e10_tmp) == size(e10)
 
 @info "Test: filter_poly()"
-s = NeuroAnalyzer._filter_poly(rand(20))
+s = NA._filter_poly(rand(20))
 @test length(s) == 20
 e10_tmp = filter_poly(e10; ch = "all")
 @test size(e10_tmp) == size(e10)
 
 @info "Test: filter_sg()"
-s = NeuroAnalyzer._filter_sg(rand(20))
+s = NA._filter_sg(rand(20))
 @test length(s) == 20
 e10_tmp = filter_poly(e10; ch = "all")
 @test size(e10_tmp) == size(e10)
@@ -297,34 +295,34 @@ e10_tmp = filter_poly(e10; ch = "all")
 rec0 = eeg.header.recording
 @test rec0[:lowpass][1] == 104.0 && rec0[:highpass][1] == 0.18 &&
       !haskey(rec0, :prefiltering)
-f_tmp = NeuroAnalyzer.filter(eeg; ch = "Fp1", fprototype = :butterworth, ftype = :lp,
+f_tmp = NA.filter(eeg; ch = "Fp1", fprototype = :butterworth, ftype = :lp,
     cutoff = 40, order = 4)
 i1, i2 = get_channel(f_tmp; ch = ["Fp1", "Fp2"])
 @test f_tmp.header.recording[:lowpass][i1] == 40.0
 @test f_tmp.header.recording[:lowpass][i2] == 104.0 && rec0[:lowpass][i1] == 104.0
-f_tmp = NeuroAnalyzer.filter(f_tmp; ch = "Fp1", fprototype = :butterworth, ftype = :bp,
+f_tmp = NA.filter(f_tmp; ch = "Fp1", fprototype = :butterworth, ftype = :bp,
     cutoff = (1, 80), order = 4)
 @test f_tmp.header.recording[:lowpass][i1] == 40.0 &&
       f_tmp.header.recording[:highpass][i1] == 1.0
 @test all(isempty, rec0[:notch])
 f_tmp2 =
-    NeuroAnalyzer.filter(f_tmp; ch = "Fp1", fprototype = :iirnotch, cutoff = 50, bw = 2)
+    NA.filter(f_tmp; ch = "Fp1", fprototype = :iirnotch, cutoff = 50, bw = 2)
 @test f_tmp2.header.recording[:lowpass] == f_tmp.header.recording[:lowpass]
 @test f_tmp2.header.recording[:highpass] == f_tmp.header.recording[:highpass]
 # notch filters are recorded in :notch (once per frequency)
 @test f_tmp2.header.recording[:notch][i1] == [50.0] &&
       isempty(f_tmp2.header.recording[:notch][i2])
-NeuroAnalyzer.filter!(f_tmp2; ch = "Fp1", fprototype = :iirnotch, cutoff = 50, bw = 2)
+NA.filter!(f_tmp2; ch = "Fp1", fprototype = :iirnotch, cutoff = 50, bw = 2)
 @test f_tmp2.header.recording[:notch][i1] == [50.0]
 # resampling: notches above the new Nyquist frequency are dropped
 @test isempty(resample(f_tmp2; new_sr = 64).header.recording[:notch][i1])
-f_tmp2 = NeuroAnalyzer.filter(f_tmp; ch = "Fp1", fprototype = :butterworth, ftype = :hp,
+f_tmp2 = NA.filter(f_tmp; ch = "Fp1", fprototype = :butterworth, ftype = :hp,
     cutoff = 0.5, order = 4)
 @test f_tmp2.header.recording[:highpass][i1] == 1.0
 # resampling: no frequencies above the new Nyquist frequency
 @test all(==(64.0), resample(eeg; new_sr = 128).header.recording[:lowpass])
 @test all(==(104.0), resample(eeg; new_sr = 512).header.recording[:lowpass])
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :butterworth,
@@ -333,7 +331,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     order = 8,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :butterworth,
@@ -342,7 +340,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     order = 4,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :butterworth,
@@ -351,7 +349,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     order = 2,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :butterworth,
@@ -360,7 +358,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     order = 4,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :chebyshev1,
@@ -370,7 +368,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 35,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :chebyshev1,
@@ -380,7 +378,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 2,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :chebyshev1,
@@ -390,7 +388,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 50,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :chebyshev1,
@@ -400,7 +398,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 50,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :chebyshev2,
@@ -410,7 +408,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 35,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :chebyshev2,
@@ -420,7 +418,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 2,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :chebyshev2,
@@ -430,7 +428,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 50,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :chebyshev2,
@@ -440,7 +438,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 50,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :elliptic,
@@ -450,7 +448,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 35,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :elliptic,
@@ -460,7 +458,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 2,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :elliptic,
@@ -470,7 +468,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 50,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :elliptic,
@@ -480,7 +478,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     rs = 50,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :fir,
@@ -489,7 +487,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 1,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :fir,
@@ -498,7 +496,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 0.5,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :fir,
@@ -507,7 +505,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 1,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :fir,
@@ -516,7 +514,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 1,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :firls,
@@ -526,7 +524,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 2,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :firls,
@@ -536,7 +534,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 2,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :firls,
@@ -545,7 +543,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 0.5,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :firls,
@@ -554,7 +552,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 0.5,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :remez,
@@ -564,7 +562,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 10,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :remez,
@@ -574,7 +572,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 0.5,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :remez,
@@ -584,7 +582,7 @@ eeg_tmp = NeuroAnalyzer.filter(
     bw = 0.1,
 )
 @test size(eeg_tmp) == size(e10)
-eeg_tmp = NeuroAnalyzer.filter(
+eeg_tmp = NA.filter(
     e10;
     ch = "all",
     fprototype = :remez,
@@ -596,10 +594,10 @@ eeg_tmp = NeuroAnalyzer.filter(
 @test size(eeg_tmp) == size(e10)
 
 @info "Test: filter_g()"
-s = NeuroAnalyzer._filter_g(rand(10); fs = 10, f = 4)
+s = NA._filter_g(rand(10); fs = 10, f = 4)
 @test length(s) == 10
 # envelope of a sine at f equals its amplitude
-@test NeuroAnalyzer._filter_g(2 .* cos.(2π * 10 .* (0:999) ./ 100); fs = 100, f = 10)[200:800] ≈
+@test NA._filter_g(2 .* cos.(2π * 10 .* (0:999) ./ 100); fs = 100, f = 10)[200:800] ≈
       fill(2.0, 601) atol = 1e-3
 e10_tmp = filter_g(e10; ch = "all", f = 20)
 @test size(e10_tmp) == size(e10)
@@ -612,7 +610,7 @@ e10_int = lrinterpolate_channel(e10_tmp; ch = "Fp1", ep = 1)
 # segment of epoch 1 only, trained on the rest of the epoch; the samples outside the
 # segment are not changed
 e10_seg = deepcopy(e10)
-r_seg = NeuroAnalyzer._epoch_seg(e10_seg, (2, 4))
+r_seg = NA._epoch_seg(e10_seg, (2, 4))
 e10_seg.data[1, r_seg, 1] .= 0
 e10_int = lrinterpolate_channel(e10_seg; ch = "Fp1", ep = 1, ep_ref = Int64[], seg = (2, 4))
 @test all(!iszero, e10_int.data[1, r_seg, 1])
@@ -638,9 +636,9 @@ e10_bad.header.recording[:bad_channel][2] = true
 ]
 
 @info "Test: normalize()"
-@test NeuroAnalyzer._normalize(v1, method = :none) == v1
-@test NeuroAnalyzer._normalize(m1, method = :none) == m1
-@test NeuroAnalyzer._normalize(a1, method = :none) == a1
+@test NA._normalize(v1, method = :none) == v1
+@test NA._normalize(m1, method = :none) == m1
+@test NA._normalize(a1, method = :none) == a1
 @test normalize_zscore(v1) == [
     -1.2649110640673518,
     -0.6324555320336759,
@@ -793,7 +791,7 @@ e10_bad.header.recording[:bad_channel][2] = true
     -18.36840028483855 -0.6931471805599453 -0.20273255405408216;
     0.20273255405408216 0.6931471805599454 18.36840028483855
 ]
-e10_tmp = NeuroAnalyzer.normalize(e10; ch = "all", method = :zscore)
+e10_tmp = NA.normalize(e10; ch = "all", method = :zscore)
 @test size(e10_tmp) == size(e10)
 
 @info "Test: plinterpolate_channel()"
@@ -804,7 +802,7 @@ e10_int = plinterpolate_channel(e10_tmp; ch = "Fp1", ep = 1)
 # all epochs by default; segment only
 @test plinterpolate_channel(e10_tmp; ch = "Fp1").data[1, :, :] != e10_tmp.data[1, :, :]
 e10_int = plinterpolate_channel(e10_tmp; ch = "Fp1", ep = 1, seg = (2, 4))
-r_seg = NeuroAnalyzer._epoch_seg(e10_tmp, (2, 4))
+r_seg = NA._epoch_seg(e10_tmp, (2, 4))
 @test all(!iszero, e10_int.data[1, r_seg, 1])
 @test all(iszero, e10_int.data[1, setdiff(1:epoch_len(e10), r_seg), 1])
 @test_throws ArgumentError plinterpolate_channel(e10_tmp; ch = "Fp1", seg = (0, 100))
@@ -818,7 +816,7 @@ ch_eeg_sph = get_channel(e10; ch = "eeg")
 locs_sph = e10.locs[[findfirst(==(l), e10.locs.label) for l in labels(e10)[ch_eeg_sph]], :]
 p_sph = Matrix{Float64}(locs_sph[:, [:loc_x, :loc_y, :loc_z]])
 p_sph ./= sqrt.(sum(abs2, p_sph; dims = 2))
-@test NeuroAnalyzer._sph_g(p_sph, p_sph; m = 4, n = 8) ≈ gh(locs_sph; m = 4, n = 8).G
+@test NA._sph_g(p_sph, p_sph; m = 4, n = 8) ≈ gh(locs_sph; m = 4, n = 8).G
 # a constant field is reproduced exactly (the spline has a constant term)
 e10_c = deepcopy(e10)
 e10_c.data[ch_eeg_sph, :, :] .= 7.0
@@ -835,7 +833,7 @@ e10_int = sphinterpolate_channel(e10_tmp; ch = ["C3", "C4"], ep = 1:2)
       e10_tmp.data[setdiff(1:nchannels(e10), c34), :, :]
 # segment only
 e10_int = sphinterpolate_channel(e10_tmp; ch = "C3", ep = 1, seg = (2, 4))
-r_seg = NeuroAnalyzer._epoch_seg(e10_tmp, (2, 4))
+r_seg = NA._epoch_seg(e10_tmp, (2, 4))
 @test all(!iszero, e10_int.data[c34[1], r_seg, 1])
 @test all(iszero, e10_int.data[c34[1], setdiff(1:epoch_len(e10), r_seg), 1])
 # bad channels are not used
@@ -877,7 +875,7 @@ lrinterpolate_channel!(e_tmp; ch = "C3", ep = 1, reset_bads = true)
 @test !e_tmp.header.recording[:bad_channel][c3]
 
 @info "Test: remove_dc()"
-@test NeuroAnalyzer._remove_dc(v1) == [-2.0, -1.0, 0.0, 1.0, 2.0]
+@test NA._remove_dc(v1) == [-2.0, -1.0, 0.0, 1.0, 2.0]
 e10_tmp = remove_dc(e10; ch = "all")
 @test size(e10_tmp) == size(e10)
 
@@ -898,10 +896,10 @@ e10_tmp = reference_ce(e10; ch = "Fp1")
 r5 = get_channel(e10; ch = labels(e10)[1:5])
 e10_tmp = reference_ce(e10; ch = labels(e10)[1:5])
 @test e10_tmp.data[ch_eeg, :, :] ≈
-      e10.data[ch_eeg, :, :] .- NeuroAnalyzer.mean(e10.data[r5, :, :]; dims = 1)
+      e10.data[ch_eeg, :, :] .- NA.mean(e10.data[r5, :, :]; dims = 1)
 e10_tmp = reference_ce(e10; ch = labels(e10)[1:5], med = true)
 @test e10_tmp.data[ch_eeg, :, :] ≈
-      e10.data[ch_eeg, :, :] .- NeuroAnalyzer.median(e10.data[r5, :, :]; dims = 1)
+      e10.data[ch_eeg, :, :] .- NA.median(e10.data[r5, :, :]; dims = 1)
 # regex selects all matching labels (Fp1, Fp2)
 fp = get_channel(e10; ch = r"^Fp")
 @test length(fp) == 2
@@ -957,7 +955,7 @@ e10_sim.data[ch_eeg, :, :] .= 5.0
 e10_sim.data[ch_eeg, :, :] .= 0.0
 e10_sim.data[ch_eeg[1], :, :] .= 1.0
 out = reference_avg(e10_sim; weighted = true).data[ch_eeg, 1, 1]
-locs = e10.locs[NeuroAnalyzer._find_bylabel(e10.locs, labels(e10)[ch_eeg]), :]
+locs = e10.locs[NA._find_bylabel(e10.locs, labels(e10)[ch_eeg]), :]
 px = locs[!, :loc_radius] .* cosd.(locs[!, :loc_theta])
 py = locs[!, :loc_radius] .* sind.(locs[!, :loc_theta])
 n = length(ch_eeg)
@@ -1026,13 +1024,13 @@ for f in (reference_plap, reference_slap)
 end
 @test_throws ArgumentError reference_slap(e10; nn = length(ch_eeg))
 # large Laplacian: next-nearest electrodes in the directions of the nearest ones
-locs81 = import_locs(joinpath(NeuroAnalyzer._PATH, "locs", "standard-10-20-cap81.locs"))
+locs81 = import_locs(joinpath(NA._PATH, "locs", "standard-10-20-cap81.locs"))
 lbl81 = String.(locs81.label)
 c3 = findfirst(==("C3"), lbl81)
 for sph in (false, true)
-    local _, nb = NeuroAnalyzer._laplacian_neighbours(locs81; nn = 4, large = false, spherical = sph, lbl = lbl81)
+    local _, nb = NA._laplacian_neighbours(locs81; nn = 4, large = false, spherical = sph, lbl = lbl81)
     @test sort(lbl81[nb[c3]]) == sort(["C5", "C1", "FC3", "CP3"])
-    _, nb = NeuroAnalyzer._laplacian_neighbours(locs81; nn = 4, large = true, spherical = sph, lbl = lbl81)
+    _, nb = NA._laplacian_neighbours(locs81; nn = 4, large = true, spherical = sph, lbl = lbl81)
     @test sort(lbl81[nb[c3]]) == sort(["T7", "Cz", "F3", "P3"])
     @test all(i -> !(i in nb[i]) && allunique(nb[i]) && 1 <= length(nb[i]) <= 4, eachindex(nb))
 end
@@ -1049,8 +1047,8 @@ end
 
 @info "Test: reference_rest()"
 # shell factors: equal conductivities → homogeneous sphere
-@test NeuroAnalyzer._shell_factors([0.87, 0.92, 1.0], [0.33, 0.33, 0.33], 50) ≈ ones(50)
-@test NeuroAnalyzer._shell_factors([1.0], [0.33], 10) ≈ ones(10)
+@test NA._shell_factors([0.87, 0.92, 1.0], [0.33, 0.33, 0.33], 50) ≈ ones(50)
+@test NA._shell_factors([1.0], [0.33], 10) ≈ ones(10)
 e10_tmp = reference_rest(e10; ndip = 500)
 @test size(e10_tmp) == size(e10)
 @test all(isfinite, e10_tmp.data)
@@ -1082,20 +1080,20 @@ e_tmp.data[ch_eeg, :, :] .= 5.0
 @test maximum(abs.(csd(e_tmp).data[ch_eeg, :, :])) < 1e-6
 
 @info "Test: standardize()"
-m_s, sc = NeuroAnalyzer._standardize(a1)
+m_s, sc = NA._standardize(a1)
 @test length(sc) == 2
-m_s, sc = NeuroAnalyzer.standardize(e10; ch = "all")
+m_s, sc = NA.standardize(e10; ch = "all")
 @test length(sc) == 10
 
 @info "Test: taper()"
-@test NeuroAnalyzer._taper(v1, t = v1) == [1, 4, 9, 16, 25]
+@test NA._taper(v1, t = v1) == [1, 4, 9, 16, 25]
 e10_tmp = taper(e10; ch = "all", t = e10.data[1, :, 1])
 @test size(e10_tmp) == size(e10)
 
 @info "Test: tconv()"
-@test round.(NeuroAnalyzer._tconv(v1, kernel = [0.2, 0.1, 0.2]), digits = 2) ==
+@test round.(NA._tconv(v1, kernel = [0.2, 0.1, 0.2]), digits = 2) ==
       [0.5, 1.0, 1.5, 2.0, 1.3]
-@test round.(NeuroAnalyzer._tconv(a1, kernel = [0.2, 0.1, 0.2]), digits = 2) ==
+@test round.(NA._tconv(a1, kernel = [0.2, 0.1, 0.2]), digits = 2) ==
       [0.3 0.5 0.3; 0.3 0.5 0.3;;; 0.3 0.5 0.3; 0.3 0.5 0.3]
 e10_tmp = tconv(e10; ch = "all", kernel = [0.2, 0.1, 0.2])
 @test size(e10_tmp) == size(e10)
@@ -1103,10 +1101,10 @@ e10_tmp = tconv(e10; ch = "all", kernel = [0.2, 0.1, 0.2])
 x_imp = zeros(50)
 x_imp[25] = 1
 for k = 1:6
-    @test length(NeuroAnalyzer._tconv(x_imp; kernel = ones(k))) == 50
-    @test length(NeuroAnalyzer._fconv(x_imp; kernel = ones(k))) == 50
+    @test length(NA._tconv(x_imp; kernel = ones(k))) == 50
+    @test length(NA._fconv(x_imp; kernel = ones(k))) == 50
 end
-@test argmax(NeuroAnalyzer._tconv(x_imp; kernel = [1.0, 2, 3, 2, 1])) == 25
+@test argmax(NA._tconv(x_imp; kernel = [1.0, 2, 3, 2, 1])) == 25
 @test size(tconv(e10; ch = "all", kernel = ones(4))) == size(e10)
 # kernels of other types than Float64 and ComplexF64
 e10_tmp = tconv(e10; ch = "all", kernel = [1.0, 2.0, 1.0])
@@ -1115,15 +1113,15 @@ e10_tmp = tconv(e10; ch = "all", kernel = [1.0, 2.0, 1.0])
 @test tconv(e10; ch = "all", kernel = trues(3)).data == tconv(e10; ch = "all", kernel = ones(3)).data
 @test tconv(e10; ch = "Fp1", kernel = ComplexF32[1, 2im, 1]) ==
       tconv(e10; ch = "Fp1", kernel = ComplexF64[1, 2im, 1])
-@test NeuroAnalyzer._tconv([1, 2, 3]; kernel = [0, 1, 0]) == [1.0, 2.0, 3.0]
+@test NA._tconv([1, 2, 3]; kernel = [0, 1, 0]) == [1.0, 2.0, 3.0]
 @test size(fconv(e10; ch = "all", kernel = ones(4))) == size(e10.data)
 
 @info "Test: wbp()"
-@test length(NeuroAnalyzer._wbp(e10.data[1, :, 1], fs = 10, frq = 4)) == 2560
-@test length(NeuroAnalyzer._wbp(e10.data[1, :, 1], fs = 10, frq = 4, pad = 100)) == 2560
+@test length(NA._wbp(e10.data[1, :, 1], fs = 10, frq = 4)) == 2560
+@test length(NA._wbp(e10.data[1, :, 1], fs = 10, frq = 4, pad = 100)) == 2560
 # unit gain at frq
 x = cos.(2π * 10 .* (0:2559) ./ 256)
-@test NeuroAnalyzer._wbp(x, fs = 256, frq = 10)[500:2000] ≈ x[500:2000] atol = 1e-6
+@test NA._wbp(x, fs = 256, frq = 10)[500:2000] ≈ x[500:2000] atol = 1e-6
 e10_tmp = wbp(e10; ch = "all", frq = 4)
 @test size(e10_tmp) == size(e10)
 
@@ -1155,7 +1153,7 @@ n_opt = 8
 @test r2[:optode_pairs][(n_opt + 1):(n_opt + 3), :] == repeat(r2[:optode_pairs][5:5, :], 3)
 @test all(==("μM·mm"), r2[:unit][(n_opt + 1):(n_opt + 6)])
 # the OD → concentration conversion can be repeated after the concentration channels
-@test od2conc(n_tmp2) isa NeuroAnalyzer.NEURO
+@test od2conc(n_tmp2) isa NA.NEURO
 # DPF (Scholkmann & Wolf 2013)
 @test nirs_dpf(; age = 30, wl = 760) ≈ 6.30 atol = 0.01
 @test nirs_dpf(; age = 30, wl = [760, 850]) isa Vector{Float64}
@@ -1193,8 +1191,8 @@ q = nirs_quality(nirs)
 # a pair whose wavelengths do not share the cardiac pulsation (one replaced by noise)
 n_q = deepcopy(nirs)
 n_q.data[3, :, 1] .=
-    NeuroAnalyzer.Statistics.mean(n_q.data[3, :, 1]) .+
-    randn(NeuroAnalyzer.Random.MersenneTwister(1), size(n_q.data, 2))
+    NA.Statistics.mean(n_q.data[3, :, 1]) .+
+    randn(NA.Random.MersenneTwister(1), size(n_q.data, 2))
 @test nirs_sci(n_q).sci[1] < 0.3
 
 @info "Test: tddr()"
@@ -1203,8 +1201,8 @@ n_m = deepcopy(n_tmp)
 n_m.data[5, 4000:end, 1] .+= 1.0
 n_t = tddr(n_m; ch = "S1_D1 690 OD")
 @test abs(
-    NeuroAnalyzer.Statistics.mean(n_t.data[5, 4100:4500, 1]) -
-    NeuroAnalyzer.Statistics.mean(n_t.data[5, 3500:3900, 1]),
+    NA.Statistics.mean(n_t.data[5, 4100:4500, 1]) -
+    NA.Statistics.mean(n_t.data[5, 3500:3900, 1]),
 ) < 0.2
 @test n_t.data[6, :, :] == n_m.data[6, :, :]
 n_t2 = deepcopy(n_m)
@@ -1228,9 +1226,9 @@ function _nirs_sim(n0)
     for o in onsets
         u[(round(Int, o * fs) + 1):round(Int, (o + 15) * fs)] .= 1
     end
-    reg = NeuroAnalyzer.DSP.conv(u, h)[1:epoch_len(n)]
+    reg = NA.DSP.conv(u, h)[1:epoch_len(n)]
     ho, hr, ht = get_channel(n; ch = ["S1_D1 HbO", "S1_D1 HbR", "S1_D1 HbT"])
-    a = NeuroAnalyzer.Statistics.std(n.data[ho, :, 1])
+    a = NA.Statistics.std(n.data[ho, :, 1])
     n.data[ho, :, 1] .+= a .* reg
     n.data[hr, :, 1] .-= a / 3 .* reg
     n.data[ht, :, 1] .+= 2a / 3 .* reg
@@ -1261,21 +1259,21 @@ g_c = nirs_glm(n_c; condition = Dict("task_b" => "task"))
 
 # whitened cross-products: as from the filtered design matrix
 glm_n, glm_a = 2000, [0.5, 0.2, -0.1]
-glm_dct = NeuroAnalyzer._dct_drift(glm_n, 10, 0.05)
+glm_dct = NA._dct_drift(glm_n, 10, 0.05)
 glm_X = hcat(sin.((1:glm_n) ./ 7), cos.((1:glm_n) .^ 1.1), ones(glm_n), glm_dct)
 glm_e = sin.((1:glm_n) .^ 1.3)
 glm_f(x) = x[4:end] .- sum(glm_a[j] .* x[(4 - j):(end - j)] for j = 1:3)
 glm_Xw = reduce(hcat, glm_f.(eachcol(glm_X)))
-glm_w = NeuroAnalyzer._glm_whitened(
-    glm_X, NeuroAnalyzer._dct_basis(sin, glm_n, size(glm_dct, 2)), glm_e, glm_a,
+glm_w = NA._glm_whitened(
+    glm_X, NA._dct_basis(sin, glm_n, size(glm_dct, 2)), glm_e, glm_a,
 )
 @test glm_w[1] ≈ glm_Xw' * glm_Xw
 @test glm_w[2] ≈ glm_Xw' * glm_f(glm_e)
 @test glm_w[3] ≈ sum(abs2, glm_f(glm_e))
 # least squares: well- and ill-conditioned design (QR)
-@test NeuroAnalyzer._ols(glm_X, [glm_e glm_X[:, 1]]) ≈ glm_X \ [glm_e glm_X[:, 1]]
+@test NA._ols(glm_X, [glm_e glm_X[:, 1]]) ≈ glm_X \ [glm_e glm_X[:, 1]]
 glm_X2 = hcat(glm_X, glm_X[:, 1] .+ 1e-5 .* glm_e)
-@test NeuroAnalyzer._ols(glm_X2, [glm_e;;]) == glm_X2 \ [glm_e;;]
+@test NA._ols(glm_X2, [glm_e;;]) == glm_X2 \ [glm_e;;]
 
 @info "Test: nirs_ssr()"
 n_s = nirs_ssr(n_sim)
@@ -1307,9 +1305,9 @@ export_snirf(n_s; file_name = f_snirf)
 @test_throws ArgumentError export_snirf(n_s; file_name = f_snirf)
 r_s = import_snirf(f_snirf)
 # written with HDF5.jl: strings are variable-length (SNIRF specification)
-@test NeuroAnalyzer.HDF5.h5open(f_snirf, "r") do h
+@test NA.HDF5.h5open(f_snirf, "r") do h
     all(
-        k -> NeuroAnalyzer.HDF5.API.h5t_is_variable_str(NeuroAnalyzer.HDF5.datatype(h[k])),
+        k -> NA.HDF5.API.h5t_is_variable_str(NA.HDF5.datatype(h[k])),
         ("formatVersion", "nirs/metaDataTags/SubjectID", "nirs/probe/sourceLabels"),
     )
 end
@@ -1332,7 +1330,7 @@ remove_powerline!(e10_tmp; pl_frq = 50, ch = "Fp1")
 @test size(e10_tmp) == (24, 2560, 1)
 
 @info "Test: ica_decompose()"
-ica_data = NeuroAnalyzer._ica_decompose(rand(10, 1000); n = 5)
+ica_data = NA._ica_decompose(rand(10, 1000); n = 5)
 @test size(ica_data.ic) == (5, 1000)
 @test size(ica_data.ic_mw) == (10, 5)
 ica_data = ica_decompose(eeg; ch = "all", n = 5, iter = 10)
@@ -1355,20 +1353,20 @@ e_tmp = ica_remove(
 @test e_tmp.data ≈ eeg.data
 
 # reproducible by default and with a seeded generator; the global generator is not changed
-x_rng = rand(NeuroAnalyzer.Random.Xoshiro(3), 5, 2000)
-f_rng_ica = (; kw...) -> NeuroAnalyzer._ica_decompose(x_rng; n = 3, iter = 20, kw...).ic
+x_rng = rand(NA.Random.Xoshiro(3), 5, 2000)
+f_rng_ica = (; kw...) -> NA._ica_decompose(x_rng; n = 3, iter = 20, kw...).ic
 @test f_rng_ica() == f_rng_ica()
-@test f_rng_ica(; rng = NeuroAnalyzer.Random.Xoshiro(1)) == f_rng_ica(; rng = NeuroAnalyzer.Random.Xoshiro(1))
-@test f_rng_ica(; rng = NeuroAnalyzer.Random.Xoshiro(1)) != f_rng_ica(; rng = NeuroAnalyzer.Random.Xoshiro(2))
-g_rng = copy(NeuroAnalyzer.Random.default_rng())
+@test f_rng_ica(; rng = NA.Random.Xoshiro(1)) == f_rng_ica(; rng = NA.Random.Xoshiro(1))
+@test f_rng_ica(; rng = NA.Random.Xoshiro(1)) != f_rng_ica(; rng = NA.Random.Xoshiro(2))
+g_rng = copy(NA.Random.default_rng())
 f_rng_ica()
 # (not compared directly: starting threads changes the part of its state used to seed the tasks)
-@test rand(copy(NeuroAnalyzer.Random.default_rng()), 4) == rand(g_rng, 4)
+@test rand(copy(NA.Random.default_rng()), 4) == rand(g_rng, 4)
 
 @info "Test: ica_decompose(method = :infomax)"
 # known sources: 2 super-Gaussian (Laplace), 1 sub-Gaussian (uniform), 1 sinusoid (sub-Gaussian),
 # mixed into 6 channels
-rng_ica = NeuroAnalyzer.Random.MersenneTwister(7)
+rng_ica = NA.Random.MersenneTwister(7)
 n_ica = 20_000
 lap_ica() = (u = rand(rng_ica, n_ica) .- 0.5; -sign.(u) .* log.(1 .- 2 .* abs.(u)))
 src_ica = permutedims(
@@ -1378,31 +1376,31 @@ src_ica = permutedims(
 x_ica = randn(rng_ica, 6, 4) * src_ica
 best_r(ic) = [
     maximum(
-        abs(NeuroAnalyzer.Statistics.cor(ic[i, :], src_ica[j, :])) for i in axes(ic, 1)
+        abs(NA.Statistics.cor(ic[i, :], src_ica[j, :])) for i in axes(ic, 1)
     ) for j = 1:4
 ]
 # extended Infomax separates sub- and super-Gaussian sources (PCA reduction 6 → 4)
-r_ica = NeuroAnalyzer._ica_infomax(x_ica; n = 4)
+r_ica = NA._ica_infomax(x_ica; n = 4)
 @test size(r_ica.ic) == (4, n_ica) && size(r_ica.ic_mw) == (6, 4)
 @test all(best_r(r_ica.ic) .> 0.99)
 # the components reconstruct the (demeaned) data
-@test r_ica.ic_mw * r_ica.ic ≈ x_ica .- NeuroAnalyzer.Statistics.mean(x_ica; dims = 2)
+@test r_ica.ic_mw * r_ica.ic ≈ x_ica .- NA.Statistics.mean(x_ica; dims = 2)
 # logistic Infomax separates only the super-Gaussian sources
-r_ica = NeuroAnalyzer._ica_infomax(x_ica; n = 4, extended = false)
+r_ica = NA._ica_infomax(x_ica; n = 4, extended = false)
 @test all(best_r(r_ica.ic)[1:2] .> 0.99) && minimum(best_r(r_ica.ic)[3:4]) < 0.9
 # reproducible
-@test NeuroAnalyzer._ica_infomax(x_ica; n = 4).ic ==
-      NeuroAnalyzer._ica_infomax(x_ica; n = 4).ic
+@test NA._ica_infomax(x_ica; n = 4).ic ==
+      NA._ica_infomax(x_ica; n = 4).ic
 # rank: 6 channels mixing 4 sources
-@test NeuroAnalyzer._data_rank(x_ica) == 4
-@test NeuroAnalyzer._ica_infomax(x_ica; n = 4, iter = 5, rng = NeuroAnalyzer.Random.Xoshiro(1)).ic !=
-      NeuroAnalyzer._ica_infomax(x_ica; n = 4, iter = 5, rng = NeuroAnalyzer.Random.Xoshiro(2)).ic
-@test_throws ArgumentError NeuroAnalyzer._ica_infomax(x_ica; n = 5)
+@test NA._data_rank(x_ica) == 4
+@test NA._ica_infomax(x_ica; n = 4, iter = 5, rng = NA.Random.Xoshiro(1)).ic !=
+      NA._ica_infomax(x_ica; n = 4, iter = 5, rng = NA.Random.Xoshiro(2)).ic
+@test_throws ArgumentError NA._ica_infomax(x_ica; n = 5)
 # a single component: the first principal component
-r_ica = NeuroAnalyzer._ica_infomax(x_ica; n = 1)
+r_ica = NA._ica_infomax(x_ica; n = 1)
 @test size(r_ica.ic) == (1, size(x_ica, 2))
-pc1 = LinearAlgebra.svd(x_ica .- NeuroAnalyzer.Statistics.mean(x_ica; dims = 2)).Vt[1, :]
-@test abs(NeuroAnalyzer.Statistics.cor(vec(r_ica.ic), pc1)) ≈ 1
+pc1 = LinearAlgebra.svd(x_ica .- NA.Statistics.mean(x_ica; dims = 2)).Vt[1, :]
+@test abs(NA.Statistics.cor(vec(r_ica.ic), pc1)) ≈ 1
 ica_data = ica_decompose(eeg; ch = "all", n = 5, method = :infomax, iter = 10)
 @test size(ica_data.ic) == (5, 308480) && size(ica_data.ic_mw) == (24, 5)
 @test issorted(ica_data.ic_var; rev = true)
@@ -1416,12 +1414,12 @@ ica_data = ica_decompose(e_rk; ch = "all", method = :infomax, iter = 10)
 @info "Test: ica_find_artifacts()"
 # synthetic components: IC 3 follows EOG1, IC 6 follows the ECG (with a little noise), the others are noise
 e_fa = crop(eeg; seg = (10, 70))
-rng_fa = NeuroAnalyzer.Random.MersenneTwister(1)
+rng_fa = NA.Random.MersenneTwister(1)
 ic_fa = randn(rng_fa, 12, epoch_len(e_fa))
 eog_fa = e_fa.data[get_channel(e_fa; ch = "EOG1")[1], :, 1]
 ecg_fa = e_fa.data[get_channel(e_fa; ch = "ECG")[1], :, 1]
-ic_fa[3, :] = eog_fa ./ NeuroAnalyzer.Statistics.std(eog_fa) .+ 0.05 .* ic_fa[3, :]
-ic_fa[6, :] = ecg_fa ./ NeuroAnalyzer.Statistics.std(ecg_fa) .+ 0.05 .* ic_fa[6, :]
+ic_fa[3, :] = eog_fa ./ NA.Statistics.std(eog_fa) .+ 0.05 .* ic_fa[3, :]
+ic_fa[6, :] = ecg_fa ./ NA.Statistics.std(ecg_fa) .+ 0.05 .* ic_fa[6, :]
 a_fa = ica_find_artifacts(e_fa; ic = ic_fa, eog = "EOG1", ecg = "ECG")
 @test a_fa.ic_idx == [3, 6] && a_fa.eog == [3] && a_fa.ecg == [6]
 @test size(a_fa.r_eog) == (12, 1) && size(a_fa.r_ecg) == (12, 1)
@@ -1449,10 +1447,10 @@ e_fa2 = add_marker(e_fa; type = "BAD", start = 5.0, len = 20.0, value = "bad")
 @test ica_find_artifacts(e_fa2; ic = ic_fa, eog = "EOG1", exclude_bad_segments = false).r_eog ==
       ica_find_artifacts(e_fa; ic = ic_fa, eog = "EOG1").r_eog
 # adaptive z-score: the second outlier is found after the first one is excluded
-@test NeuroAnalyzer._z_outliers([1.0; zeros(11)], 3) == [1]
-@test NeuroAnalyzer._z_outliers([1.0; 0.9; zeros(20)], 3) == [1, 2]
-@test NeuroAnalyzer._z_outliers([1.0; 0.9; zeros(20)], 3; max_iter = 1) == [1]
-@test isempty(NeuroAnalyzer._z_outliers(zeros(5), 3))
+@test NA._z_outliers([1.0; zeros(11)], 3) == [1]
+@test NA._z_outliers([1.0; 0.9; zeros(20)], 3) == [1, 2]
+@test NA._z_outliers([1.0; 0.9; zeros(20)], 3; max_iter = 1) == [1]
+@test isempty(NA._z_outliers(zeros(5), 3))
 @test_throws ArgumentError ica_find_artifacts(e_fa; ic = ic_fa[:, 1:100], eog = "EOG1")
 @test_throws ArgumentError ica_find_artifacts(e_fa; ic = ic_fa, eog = "EOG1", z = nothing)
 @test_throws ArgumentError ica_find_artifacts(e_fa; ic = ic_fa, eog = "EOG1", r = 1.5)
@@ -1557,16 +1555,16 @@ rm_ie = ica_remove(; ic = de_ie.ic, ic_mw = de_ie.ic_mw, ic_idx = 2)
 @test_throws ArgumentError ica_remove(c_ie; ch = "eeg", ic = de_ie.ic, ic_mw = de_ie.ic_mw, ic_idx = 1)
 @test_throws ArgumentError ica_remove(e_ie; ch = "eeg", ic = de_ie.ic[:, :, 1:5], ic_mw = de_ie.ic_mw, ic_idx = 1)
 # artifact components: IC 3 follows EOG1, IC 6 follows the ECG
-rng_ie = NeuroAnalyzer.Random.MersenneTwister(3)
+rng_ie = NA.Random.MersenneTwister(3)
 ic_ie = randn(rng_ie, 12, sz_ie...)
 eog_ie, ecg_ie = e_ie.data[8, :, :], e_ie.data[9, :, :]
-ic_ie[3, :, :] = eog_ie ./ NeuroAnalyzer.Statistics.std(eog_ie) .+ 0.05 .* ic_ie[3, :, :]
-ic_ie[6, :, :] = -ecg_ie ./ NeuroAnalyzer.Statistics.std(ecg_ie) .+ 0.05 .* ic_ie[6, :, :]
+ic_ie[3, :, :] = eog_ie ./ NA.Statistics.std(eog_ie) .+ 0.05 .* ic_ie[3, :, :]
+ic_ie[6, :, :] = -ecg_ie ./ NA.Statistics.std(ecg_ie) .+ 0.05 .* ic_ie[6, :, :]
 a_ie = ica_find_artifacts(e_ie; ic = ic_ie, eog = "EOG1", ecg = "ECG")
 @test a_ie.ic_idx == [3, 6] && a_ie.r_eog[3, 1] > 0.8 && a_ie.r_ecg[6, 1] < -0.8
 # short epochs of a filtered signal: the correlations are close to those of the continuous
 # signal (no edge effects of the filter)
-f_ie = NeuroAnalyzer.filter(eeg; ch = ["Fp1", "F3", "Cz", "O1", "EOG1", "ECG"], fprototype = :butterworth,
+f_ie = NA.filter(eeg; ch = ["Fp1", "F3", "Cz", "O1", "EOG1", "ECG"], fprototype = :butterworth,
     ftype = :bp, cutoff = (1, 40), order = 4)
 f_ie = crop(keep_channel(f_ie; ch = ["Fp1", "F3", "Cz", "O1", "EOG1", "ECG"]); seg = (100, 160))
 g_ie = epoch(f_ie; ep_len = 2)
@@ -1578,8 +1576,8 @@ ag_ie = ica_find_artifacts(g_ie; ic = g_ie.data[1:4, :, :], eog = "EOG1", ecg = 
 x_ie = 500 .+ 100 .* cos.(2π * 50 .* (0:999) ./ 250) .+ sin.(2π * 5 .* (0:999) ./ 250)
 flt_ie = filter_create(; fprototype = :butterworth, ftype = :bp, cutoff = (1, 10), fs = 250, order = 4)
 s_ie = sin.(2π * 5 .* (0:999) ./ 250)
-@test maximum(abs, (NeuroAnalyzer._filter_mirror(x_ie; flt = flt_ie) .- s_ie)[26:975]) < 2
-@test maximum(abs, (NeuroAnalyzer._filter_apply(x_ie; flt = flt_ie) .- s_ie)[26:975]) > 20
+@test maximum(abs, (NA._filter_mirror(x_ie; flt = flt_ie) .- s_ie)[26:975]) < 2
+@test maximum(abs, (NA._filter_apply(x_ie; flt = flt_ie) .- s_ie)[26:975]) > 20
 # rejected epochs are not used: an epoch with a large artifact of another component
 b_ie = deepcopy(e_ie)
 ic_ie[9, :, 4] = 1000 .* sin.(2π * 3 .* (1:sz_ie[1]) ./ sr(e_ie))
@@ -1591,16 +1589,16 @@ rej_ie(x) = ica_find_artifacts(b_ie; ic = ic_ie, eog = "EOG1", exclude_bad_segme
 b_ie.epochs.reject .= true
 @test_throws ArgumentError rej_ie(true)
 # overlapping epochs (also marker-based ones), unknown onsets
-@test !NeuroAnalyzer._ica_overlap(c_ie) && !NeuroAnalyzer._ica_overlap(e_ie)
+@test !NA._ica_overlap(c_ie) && !NA._ica_overlap(e_ie)
 o_ie = epoch(c_ie; ep_len = 2, overlap = 1)
-@test NeuroAnalyzer._ica_overlap(o_ie)
+@test NA._ica_overlap(o_ie)
 o_ie.epochs.onset .= 0
-@test !NeuroAnalyzer._ica_overlap(o_ie)
+@test !NA._ica_overlap(o_ie)
 # averaged epochs cannot be decomposed
 @test_throws ArgumentError ica_decompose(average_epochs(e_ie); ch = "eeg", n = 5)
 
 @info "Test: pca_decompose()"
-pc, pcv, pcm, pc_model = NeuroAnalyzer._pca_decompose(rand(4, 4, 2); n = 2)
+pc, pcv, pcm, pc_model = NA._pca_decompose(rand(4, 4, 2); n = 2)
 @test size(pc) == (2, 4, 2)
 @test size(pcv) == (2, 2)
 @test length(pcm) == 4
@@ -1610,16 +1608,16 @@ pc, pcv, pcm, _ = pca_decompose(e10; ch = "all", n = 4)
 @test length(pcm) == 24
 
 @info "Test: pca_reconstruct()"
-pc, pcv, pcm, pc_model = NeuroAnalyzer._pca_decompose(rand(4, 4, 2); n = 2)
-s = NeuroAnalyzer._pca_reconstruct(rand(4, 4, 2); pc = pc, pc_model = pc_model)
+pc, pcv, pcm, pc_model = NA._pca_decompose(rand(4, 4, 2); n = 2)
+s = NA._pca_reconstruct(rand(4, 4, 2); pc = pc, pc_model = pc_model)
 @test size(s) == (4, 4, 2)
 pc, pcv, pcm, pc_model = pca_decompose(e10; ch = "all", n = 4)
 e10_rec = pca_reconstruct(e10; ch = "all", pc = pc, pc_model = pc_model)
 @test size(e10_rec.data) == size(e10)
 # all components: exact reconstruction of every epoch
 x = rand(4, 50, 3)
-pc, _, _, pc_model = NeuroAnalyzer._pca_decompose(x; n = 4)
-@test NeuroAnalyzer._pca_reconstruct(x; pc = pc, pc_model = pc_model) ≈ x
+pc, _, _, pc_model = NA._pca_decompose(x; n = 4)
+@test NA._pca_reconstruct(x; pc = pc, pc_model = pc_model) ≈ x
 
 @info "Test: reference_custom()"
 e10_tmp = reference_custom(e10)
@@ -1628,8 +1626,8 @@ e10_tmp = reference_custom(e10)
       length(e10_tmp.header.recording[:highpass]) == 23
 
 @info "Test: normpower()"
-@test NeuroAnalyzer._rms(NeuroAnalyzer._normpower(1:10)) ≈ 1
-@test NeuroAnalyzer._normpower(zeros(5)) == zeros(5)
+@test NA._rms(NA._normpower(1:10)) ≈ 1
+@test NA._normpower(zeros(5)) == zeros(5)
 @test size(normpower(e10, ch = "all")) == size(e10)
 
 @info "Test: sort_epochs()"
@@ -1638,7 +1636,7 @@ e = sort_epochs(e10_erp; s = collect((nepochs(e10_erp)):-1:2))
 @test size(e.data) == (19, 2560, 11)
 
 @info "Test: denoise_cwd()"
-s = NeuroAnalyzer._denoise_cwd(rand(100); fs = 10, nf = 2)
+s = NA._denoise_cwd(rand(100); fs = 10, nf = 2)
 @test length(s) == 100
 e10_tmp = denoise_cwd(e10; ch = "all", nf = 50)
 @test size(e10_tmp) == size(e10)
@@ -1651,20 +1649,20 @@ e10_tmp = artrem_cwd(e10; ch = "Fp1", ep = 1, tseg = (0.2, 0.4), fseg = (10, 12.
 # 20 Hz + 4 Hz + linear trend: two IMFs and the trend as the residual
 t_emd = collect(0:(1 / 256):(4 - 1 / 256))
 x_emd = 5 .* sin.(2π * 20 .* t_emd) .+ 10 .* sin.(2π * 4 .* t_emd) .+ 2 .* t_emd
-imf_emd = NeuroAnalyzer._emd(x_emd, t_emd)
+imf_emd = NA._emd(x_emd, t_emd)
 @test size(imf_emd) == (3, length(t_emd))
 @test vec(sum(imf_emd; dims = 1)) ≈ x_emd
-@test NeuroAnalyzer.Statistics.cor(imf_emd[1, :], 5 .* sin.(2π * 20 .* t_emd)) > 0.99
-@test NeuroAnalyzer.Statistics.cor(imf_emd[2, :], 10 .* sin.(2π * 4 .* t_emd)) > 0.99
+@test NA.Statistics.cor(imf_emd[1, :], 5 .* sin.(2π * 20 .* t_emd)) > 0.99
+@test NA.Statistics.cor(imf_emd[2, :], 10 .* sin.(2π * 4 .* t_emd)) > 0.99
 @test maximum(abs.(imf_emd[3, :] .- 2 .* t_emd)) < 1
 # the rows (IMFs and residual) always sum to the signal
 imf_emd = emd(e10; ch = "Fp1", ep = 1)
 @test vec(sum(imf_emd; dims = 1)) ≈ e10.data[1, :, 1]
 @test size(emd(e10; ch = "Fp1", ep = 1, max_imf = 2), 1) == 3
 # a trend (no oscillation) is returned as the residual only
-@test size(NeuroAnalyzer._emd(t_emd, t_emd), 1) == 1
-@test_throws ArgumentError NeuroAnalyzer._emd(x_emd, t_emd; epsilon = 0)
-@test_throws ArgumentError NeuroAnalyzer._emd(x_emd, t_emd[1:10])
+@test size(NA._emd(t_emd, t_emd), 1) == 1
+@test_throws ArgumentError NA._emd(x_emd, t_emd; epsilon = 0)
+@test_throws ArgumentError NA._emd(x_emd, t_emd[1:10])
 
 @info "Test: process regressions"
 # resample: time axes use the new sampling rate; epoch offset is kept; markers unchanged
@@ -1699,15 +1697,15 @@ e_tmp = deepcopy(e10)
 @test tconv!(deepcopy(e10); ch = "Fp1", kernel = ComplexF64[0.2 + 0.1im, 0.5, 0.2]) isa
       Array{ComplexF64, 3}
 # normalize: :fisher available; rank keeps shape; softmax does not overflow
-@test size(NeuroAnalyzer._normalize(rand(3, 4); method = :fisher)) == (3, 4)
+@test size(NA._normalize(rand(3, 4); method = :fisher)) == (3, 4)
 @test normalize_rank(ones(2, 3)) == fill(3.5, 2, 3)
 @test normalize_rank(ones(2, 3); bych = true) == fill(2.0, 2, 3)
 @test normalize_rank(ones(2, 3, 2); bych = true) == fill(2.0, 2, 3, 2)
 @test sum(normalize_softmax([1000.0, 1001.0])) ≈ 1
 # weighted median with equal weights is the median
 X = rand(6, 50)
-@test NeuroAnalyzer._wmedian_cols(X, ones(6)) ≈
-      vec(NeuroAnalyzer.Statistics.median(X; dims = 1))
+@test NA._wmedian_cols(X, ones(6)) ≈
+      vec(NA.Statistics.median(X; dims = 1))
 
 @info "Test: maxwell_filter()"
 # reference: MaxFilter output (MNE-Python testing data); per-channel SNR of the MEG channels,
@@ -1723,13 +1721,13 @@ function _mf_snr(out, ref_file)
         n = min(size(out.data, 2), size(ref.data, 2))
         x = out.data[j, 1:n, 1]
         y = ref.data[i, 1:n, 1]
-        push!(r, NeuroAnalyzer.norm(y) / NeuroAnalyzer.norm(x .- y))
+        push!(r, NA.norm(y) / NA.norm(x .- y))
     end
-    return minimum(r), NeuroAnalyzer.Statistics.median(r)
+    return minimum(r), NA.Statistics.median(r)
 end
 raw = import_fiff(joinpath(sss_path, "test_move_anon_raw.fif"); allow_maxshield = true)
 # the references are 1 s long
-raw = NeuroAnalyzer.trim(raw; seg = (0, 1), keep = true)
+raw = NA.trim(raw; seg = (0, 1), keep = true)
 erm = import_fiff(joinpath(sss_path, "test_move_anon_erm_raw.fif"); allow_maxshield = true)
 o = [0.0, 0.0, 0.04]
 e_o = (; coord_frame = :meg, origin = [0.0, 0.013, -0.006])
@@ -1742,8 +1740,8 @@ mn, md = _mf_snr(maxwell_filter(raw; origin = o), "test_move_anon_regIn_raw_sss.
 @test mn > 20 && md > 200
 # fine calibration: channel names "MEG 0113" (data) and "MEG0113" (file) must match
 cal = read_fine_calibration(joinpath(sss_path, "sss_cal_3053.dat"))
-@test haskey(cal, NeuroAnalyzer._sss_name("MEG 0113")) &&
-      NeuroAnalyzer._sss_name("MEG0113") == "MEG113"
+@test haskey(cal, NA._sss_name("MEG 0113")) &&
+      NA._sss_name("MEG0113") == "MEG113"
 mn, md = _mf_snr(
     maxwell_filter(
         raw;
@@ -1791,13 +1789,13 @@ mn, md = _mf_snr(
 )
 @test mn > 5 && md > 100
 # internal helpers: Hann window is COLA at 50% overlap, quaternion average of one position
-@test all(NeuroAnalyzer._sss_hann(8)[1:4] .+ NeuroAnalyzer._sss_hann(8)[5:8] .≈ 1)
-R = NeuroAnalyzer._vec_rotation([1.0, 0.0, 0.0], [0.0, 0.0, -1.0])
-@test R * [1.0, 0.0, 0.0] ≈ [0.0, 0.0, -1.0] && R' * R ≈ NeuroAnalyzer.I(3)
+@test all(NA._sss_hann(8)[1:4] .+ NA._sss_hann(8)[5:8] .≈ 1)
+R = NA._vec_rotation([1.0, 0.0, 0.0], [0.0, 0.0, -1.0])
+@test R * [1.0, 0.0, 0.0] ≈ [0.0, 0.0, -1.0] && R' * R ≈ NA.I(3)
 
 @info "Test: chpi_head_positions()"
 c = import_fiff(joinpath(sss_path, "chpi5_raw.fif"))
-c = NeuroAnalyzer.trim(c; seg = (0, 3), keep = true)
+c = NA.trim(c; seg = (0, 3), keep = true)
 hp = chpi_head_positions(c)
 @test size(hp, 2) == 10 && all(hp[:, 8] .> 0.98)
 ref = [
@@ -1809,7 +1807,7 @@ ref[:, 1] .-= c.header.recording[:first_time]
 for r in eachrow(ref)
     0 < r[1] < 3 || continue
     local k = argmin(abs.(hp[:, 1] .- r[1]))
-    @test NeuroAnalyzer.norm(hp[k, 5:7] .- r[5:7]) < 0.002
+    @test NA.norm(hp[k, 5:7] .- r[5:7]) < 0.002
 end
 
 @info "Test: apply_ssp_projectors()"
@@ -1844,10 +1842,10 @@ sine_amp(s, f) = (
 @info "Test: filter_create() / _filter_apply() vs SciPy / MNE"
 # MNE filter_data(method = "iir", iir_params = (order = 4, ftype = "butter", output = "sos"), phase = "zero")
 f = filter_create(; fprototype = :butterworth, ftype = :lp, cutoff = 30, fs = fs, order = 4)
-@test NeuroAnalyzer._filter_apply(xm; flt = f)[[401, 513, 601]] ≈
+@test NA._filter_apply(xm; flt = f)[[401, 513, 601]] ≈
       [-0.9244172619059996, 6.06058617302202e-07, -0.98116451395666] atol = 1e-12
 f = filter_create(; fprototype = :butterworth, ftype = :hp, cutoff = 40, fs = fs, order = 4)
-@test NeuroAnalyzer._filter_apply(xm; flt = f)[[401, 513, 601]] ≈
+@test NA._filter_apply(xm; flt = f)[[401, 513, 601]] ≈
       [-0.704915844879155, 0.2999917628471555, -0.07129865301596978] atol = 1e-12
 # scipy.signal.firwin(101, 30, window = "hamming", fs = 256)
 f = filter_create(; fprototype = :fir, ftype = :lp, cutoff = 30, fs = fs, order = 101)
@@ -1915,7 +1913,7 @@ for (p, ref) in (
         rp = 0.5,
         rs = 20,
     )
-    @test abs.(NeuroAnalyzer.DSP.freqresp(f, 2π .* fr ./ fs)) ≈ ref atol = 1e-10
+    @test abs.(NA.DSP.freqresp(f, 2π .* fr ./ fs)) ≈ ref atol = 1e-10
 end
 @test_throws ArgumentError filter_create(;
     fprototype = :butterworth,
@@ -1963,7 +1961,7 @@ for p in (:butterworth, :chebyshev1, :chebyshev2, :elliptic, :fir, :firls, :reme
         p === :fir ? (order = 151,) : (order = 151, bw = 6)
     p in (:butterworth,) && (kw = (order = 6,))
     local f = filter_create(; fprototype = p, ftype = ft, cutoff = c, fs = fs, kw...)
-    local y = NeuroAnalyzer._filter_apply(xs; flt = f)
+    local y = NA._filter_apply(xs; flt = f)
     # Chebyshev I / elliptic: pass-band ripple rp = 0.5 dB (twice for two-pass filtering); Chebyshev II:
     # the cutoff is the stop-band edge, so frequencies near it are in the transition band
     lo = p in (:chebyshev1, :elliptic) ? 10^(-2 * 0.5 / 20) - 0.02 : 0.9
@@ -1979,28 +1977,28 @@ end
 @info "Test: two-pass FIR filtering of long signals"
 # DSP.filtfilt(b, x) filtered in place and was corrupted when filt! used FFT overlap-save (DSP.jl ≤ 0.8.6)
 # reference: forward and reverse convolution (the middle is unaffected by the edge extension)
-xl = randn(NeuroAnalyzer.Random.MersenneTwister(1), 100_000) .+ 100
+xl = randn(NA.Random.MersenneTwister(1), 100_000) .+ 100
 f = filter_create(; fprototype = :fir, ftype = :hp, cutoff = 0.5, fs = fs, bw = 0.5)
 fc(v) =
-    NeuroAnalyzer.DSP.conv(v, f)[((length(f) - 1) ÷ 2 + 1):((length(f) - 1) ÷ 2 + length(
+    NA.DSP.conv(v, f)[((length(f) - 1) ÷ 2 + 1):((length(f) - 1) ÷ 2 + length(
         v,
     ))]
-yl = NeuroAnalyzer._filter_apply(xl; flt = f)
+yl = NA._filter_apply(xl; flt = f)
 @test yl[20_000:80_000] ≈ reverse(fc(reverse(fc(xl))))[20_000:80_000] atol = 1e-9
-@test_throws ArgumentError NeuroAnalyzer._filter_apply(xl[1:(length(f) - 1)]; flt = f)
+@test_throws ArgumentError NA._filter_apply(xl[1:(length(f) - 1)]; flt = f)
 
 @info "Test: filter() / filter_apply() / filter!() on objects"
 f = filter_create(; fprototype = :butterworth, ftype = :lp, cutoff = 30, fs = fs, order = 4)
 e_f = filter_apply(eb; ch = "Fp1", flt = f, report = false)
-@test e_f.data[1, :, 3] ≈ NeuroAnalyzer._filter_apply(eb.data[1, :, 3]; flt = f)
+@test e_f.data[1, :, 3] ≈ NA._filter_apply(eb.data[1, :, 3]; flt = f)
 @test e_f.data[2, :, :] == eb.data[2, :, :]
 e_tmp = deepcopy(eb)
 filter_apply!(e_tmp; ch = "Fp1", flt = f, report = false)
 @test e_tmp.data == e_f.data
-@test NeuroAnalyzer._filter_one(eb, 1, 3, f, :twopass) ≈ e_f.data[1, :, 3]
-@test NeuroAnalyzer._filter_one(eb, 1, 3, f, :onepass) ≈
-      NeuroAnalyzer.DSP.filt(f, eb.data[1, :, 3])
-e_f2 = NeuroAnalyzer.filter(
+@test NA._filter_one(eb, 1, 3, f, :twopass) ≈ e_f.data[1, :, 3]
+@test NA._filter_one(eb, 1, 3, f, :onepass) ≈
+      NA.DSP.filt(f, eb.data[1, :, 3])
+e_f2 = NA.filter(
     eb;
     ch = "Fp1",
     fprototype = :butterworth,
@@ -2011,7 +2009,7 @@ e_f2 = NeuroAnalyzer.filter(
 )
 @test e_f2.data ≈ e_f.data
 e_tmp = deepcopy(eb)
-NeuroAnalyzer.filter!(
+NA.filter!(
     e_tmp;
     ch = "Fp1",
     fprototype = :butterworth,
@@ -2046,12 +2044,12 @@ rep = filter_report(
 @test rep.gain_at[60.0] < -40
 @test rep.summary isa String
 @test_throws ArgumentError filter_report(f; fs = fs, fcheck = [200.0], verbose = false)
-@test NeuroAnalyzer._fir_window(:hamming, 11) == NeuroAnalyzer.DSP.hamming(11)
-@test NeuroAnalyzer._fir_window(:rect, 4) == ones(4)
-@test NeuroAnalyzer._transition_edges(:lp, 30, 4) == [(28.0, 32.0)]
-@test NeuroAnalyzer._transition_edges(:bp, (10, 20), 2) == [(9.0, 11.0), (19.0, 21.0)]
-@test NeuroAnalyzer._check_edges(:lp, 30, 4, 128; strict = true) === nothing
-@test_throws ArgumentError NeuroAnalyzer._check_edges(:lp, 126, 8, 128; strict = true)
+@test NA._fir_window(:hamming, 11) == NA.DSP.hamming(11)
+@test NA._fir_window(:rect, 4) == ones(4)
+@test NA._transition_edges(:lp, 30, 4) == [(28.0, 32.0)]
+@test NA._transition_edges(:bp, (10, 20), 2) == [(9.0, 11.0), (19.0, 21.0)]
+@test NA._check_edges(:lp, 30, 4, 128; strict = true) === nothing
+@test_throws ArgumentError NA._check_edges(:lp, 126, 8, 128; strict = true)
 
 @info "Test: csd() vs MNE"
 # MNE compute_current_source_density(sphere = (0, 0, 0, 1), lambda2 = 1e-5, stiffness = 4,
@@ -2093,34 +2091,34 @@ e_r = reference_custom(eb; ref_list = ["Fp1-F3", "Cz"], ref_name = "test")
 @test labels(e_r)[1] == "Fp1-F3"
 @test e_r.header.recording[:reference] == "test"
 e_r = reference_custom(e10; ref_list = ["Fp1-F3", "Cz"])
-lfp1 = e10.locs[NeuroAnalyzer._find_bylabel(e10.locs, "Fp1"), :]
-lf3 = e10.locs[NeuroAnalyzer._find_bylabel(e10.locs, "F3"), :]
-lm = e_r.locs[NeuroAnalyzer._find_bylabel(e_r.locs, "Fp1-F3"), :]
+lfp1 = e10.locs[NA._find_bylabel(e10.locs, "Fp1"), :]
+lf3 = e10.locs[NA._find_bylabel(e10.locs, "F3"), :]
+lm = e_r.locs[NA._find_bylabel(e_r.locs, "Fp1-F3"), :]
 pm = [lm.loc_x, lm.loc_y, lm.loc_z]
 p1 = [lfp1.loc_x, lfp1.loc_y, lfp1.loc_z]
 p2 = [lf3.loc_x, lf3.loc_y, lf3.loc_z]
 @test LinearAlgebra.norm(pm) ≈ (LinearAlgebra.norm(p1) + LinearAlgebra.norm(p2)) / 2
 @test LinearAlgebra.normalize(pm) ≈ LinearAlgebra.normalize(p1 .+ p2)
 @test lm.loc_radius_sph ≈ LinearAlgebra.norm(pm)
-@test e_r.locs[NeuroAnalyzer._find_bylabel(e_r.locs, "Cz"), :loc_x] ==
-      e10.locs[NeuroAnalyzer._find_bylabel(e10.locs, "Cz"), :loc_x]
-@test isempty(NeuroAnalyzer._find_bylabel(e_r.locs, "Fp1"))
+@test e_r.locs[NA._find_bylabel(e_r.locs, "Cz"), :loc_x] ==
+      e10.locs[NA._find_bylabel(e10.locs, "Cz"), :loc_x]
+@test isempty(NA._find_bylabel(e_r.locs, "Fp1"))
 e_r = reference_custom(e10; ref_list = ["Fp1-F3", "Cz"], loc = :first)
-lm = e_r.locs[NeuroAnalyzer._find_bylabel(e_r.locs, "Fp1-F3"), :]
+lm = e_r.locs[NA._find_bylabel(e_r.locs, "Fp1-F3"), :]
 @test lm.loc_x == lfp1.loc_x && lm.loc_theta == lfp1.loc_theta
 @test_throws ArgumentError reference_custom(e10; loc = :last)
-@test NeuroAnalyzer._parse_montage_entry("Fp1-F3", ["Fp1", "F3"]) == ("Fp1", "F3")
-@test NeuroAnalyzer._parse_montage_entry("Fp1", ["Fp1", "F3"]) == ("Fp1", nothing)
-@test NeuroAnalyzer._parse_montage_entry("A-B-C", ["A-B", "C"]) == ("A-B", "C")
-@test_throws ArgumentError NeuroAnalyzer._parse_montage_entry("X-Y", ["Fp1"])
-@test NeuroAnalyzer._eeg_ch_idx(eb) == ch_eeg
-@test NeuroAnalyzer._inv_dist_weights([0.0 2.0; Inf 0.5]) == [0.0 0.5; 0.0 2.0]
-@test NeuroAnalyzer._lap_suffix("plap", true, true) == "-wplapmed"
-@test NeuroAnalyzer._lap_name("planar", 4, true, true) ==
+@test NA._parse_montage_entry("Fp1-F3", ["Fp1", "F3"]) == ("Fp1", "F3")
+@test NA._parse_montage_entry("Fp1", ["Fp1", "F3"]) == ("Fp1", nothing)
+@test NA._parse_montage_entry("A-B-C", ["A-B", "C"]) == ("A-B", "C")
+@test_throws ArgumentError NA._parse_montage_entry("X-Y", ["Fp1"])
+@test NA._eeg_ch_idx(eb) == ch_eeg
+@test NA._inv_dist_weights([0.0 2.0; Inf 0.5]) == [0.0 0.5; 0.0 2.0]
+@test NA._lap_suffix("plap", true, true) == "-wplapmed"
+@test NA._lap_name("planar", 4, true, true) ==
       "weighted planar Laplacian (median, 4)"
-lo = NeuroAnalyzer._locs_ch_order(eb, [3, 1])
+lo = NA._locs_ch_order(eb, [3, 1])
 @test lo[!, :label] == ["F3", "Fp1"]
-d = NeuroAnalyzer._locs_gc_dist(lo)
+d = NA._locs_gc_dist(lo)
 @test d[1, 1] ≈ 0 atol = 1e-7
 @test d[1, 2] ≈ acos(
     clamp(
@@ -2129,13 +2127,13 @@ d = NeuroAnalyzer._locs_gc_dist(lo)
             collect(lo[2, [:loc_x, :loc_y, :loc_z]]),
         ) /
         (
-            NeuroAnalyzer.norm(collect(lo[1, [:loc_x, :loc_y, :loc_z]])) *
-            NeuroAnalyzer.norm(collect(lo[2, [:loc_x, :loc_y, :loc_z]]))
+            NA.norm(collect(lo[1, [:loc_x, :loc_y, :loc_z]])) *
+            NA.norm(collect(lo[2, [:loc_x, :loc_y, :loc_z]]))
         ), -1, 1),
 )
-px, py = NeuroAnalyzer._locs_polar_xy(lo)
+px, py = NA._locs_polar_xy(lo)
 @test px ≈ lo.loc_radius .* cosd.(lo.loc_theta) && py ≈ lo.loc_radius .* sind.(lo.loc_theta)
-ch_l, s_l = NeuroAnalyzer._laplacian_reference(
+ch_l, s_l = NA._laplacian_reference(
     eb;
     nn = 3,
     weighted = false,
@@ -2143,36 +2141,36 @@ ch_l, s_l = NeuroAnalyzer._laplacian_reference(
     spherical = true,
 )
 @test ch_l == ch_eeg && size(s_l) == (length(ch_eeg), 2560, 10)
-e_p = NeuroAnalyzer._reference_paired(eb, "A1", "A2", :l, "test")
-@test e_p isa NeuroAnalyzer.NEURO
+e_p = NA._reference_paired(eb, "A1", "A2", :l, "test")
+@test e_p isa NA.NEURO
 e_tmp = deepcopy(eb)
-NeuroAnalyzer._append_label_suffix!(e_tmp, eb, [1, 2], "-x")
+NA._append_label_suffix!(e_tmp, eb, [1, 2], "-x")
 @test labels(e_tmp)[1:2] == ["Fp1-x", "Fp2-x"]
 @test "Fp1-x" in e_tmp.locs[!, :label]
 e_tmp = deepcopy(eb)
-NeuroAnalyzer._copy_into!(e_tmp, reference_avg(eb))
+NA._copy_into!(e_tmp, reference_avg(eb))
 @test e_tmp.data == reference_avg(eb).data
 
 @info "Test: resample() values"
 # 10 Hz sine: down- and upsampling keep the waveform (away from the edges)
 x = sin.(2π * 10 .* (0:2559) ./ 256)
-y = NeuroAnalyzer._resample(x; old_sr = 256, new_sr = 128)
+y = NA._resample(x; old_sr = 256, new_sr = 128)
 @test length(y) == 1280
 @test maximum(abs.(y[200:1080] .- sin.(2π * 10 .* (199:1079) ./ 128))) < 1e-3
-y = NeuroAnalyzer._resample(x; old_sr = 256, new_sr = 512)
+y = NA._resample(x; old_sr = 256, new_sr = 512)
 @test length(y) == 5120
 @test maximum(abs.(y[400:4700] .- sin.(2π * 10 .* (399:4699) ./ 512))) < 1e-3
-@test NeuroAnalyzer._resample(x; old_sr = 256, new_sr = 256) == x
-@test_throws ArgumentError NeuroAnalyzer._resample(x; old_sr = 0, new_sr = 256)
-r = NeuroAnalyzer._resample_obj(eb, 128, "resample")
+@test NA._resample(x; old_sr = 256, new_sr = 256) == x
+@test_throws ArgumentError NA._resample(x; old_sr = 0, new_sr = 256)
+r = NA._resample_obj(eb, 128, "resample")
 @test sr(r) == 128 && size(r.data, 2) == 1280
 @test r.history[end] == "resample(obj; new_sr=128)"
 
 @info "Test: detect_powerline()"
 x =
-    0.2 .* randn(NeuroAnalyzer.Random.MersenneTwister(3), 2560) .+
+    0.2 .* randn(NA.Random.MersenneTwister(3), 2560) .+
     sin.(2π * 50 .* (0:2559) ./ 256)
-@test NeuroAnalyzer._detect_powerline(x; fs = 256) == 50.0
+@test NA._detect_powerline(x; fs = 256) == 50.0
 e_tmp = keep_epoch(eb; ep = 1)
 e_tmp.data[1, :, 1] = x
 @test detect_powerline(keep_channel(e_tmp; ch = "Fp1")) == 50.0
@@ -2180,19 +2178,19 @@ e_tmp.data[1, :, 1] = x
 tt_pl = (0:2559) ./ 256
 x_pl =
     5 .* sin.(2π * 10 .* tt_pl) .+
-    0.5 .* randn(NeuroAnalyzer.Random.MersenneTwister(4), 2560)
-@test NeuroAnalyzer._detect_powerline(x_pl; fs = 256) == 0.0
-@test NeuroAnalyzer._detect_powerline(x_pl .+ 0.5 .* sin.(2π * 60 .* tt_pl); fs = 256) ==
+    0.5 .* randn(NA.Random.MersenneTwister(4), 2560)
+@test NA._detect_powerline(x_pl; fs = 256) == 0.0
+@test NA._detect_powerline(x_pl .+ 0.5 .* sin.(2π * 60 .* tt_pl); fs = 256) ==
       60.0
-@test NeuroAnalyzer._detect_powerline(x_pl .+ 0.5 .* sin.(2π * 50 .* tt_pl); fs = 256) ==
+@test NA._detect_powerline(x_pl .+ 0.5 .* sin.(2π * 50 .* tt_pl); fs = 256) ==
       50.0
-@test NeuroAnalyzer._detect_powerline(
+@test NA._detect_powerline(
     x_pl .+ 0.5 .* sin.(2π * 50 .* tt_pl);
     fs = 256,
     pr = 100,
 ) == 0.0
-@test NeuroAnalyzer._line_prominence(fill(1.0, 21), collect(40.0:60.0), 50) == 0
-@test_throws ArgumentError NeuroAnalyzer._detect_powerline(x_pl; fs = 1)
+@test NA._line_prominence(fill(1.0, 21), collect(40.0:60.0), 50) == 0
+@test_throws ArgumentError NA._detect_powerline(x_pl; fs = 1)
 e_tmp.data[1, :, 1] = x_pl
 @test detect_powerline(keep_channel(e_tmp; ch = "Fp1")) == 0.0
 
@@ -2235,11 +2233,11 @@ mlinterpolate_channel!(
 @test !e_tmp.header.recording[:bad_channel][get_channel(eb; ch = "Cz")[1]]
 # random forest: reproducible with the same rng, better than the mean of the channel
 e_rf = mlinterpolate_channel(
-    eb; ch = "Cz", ep = 1, ntrees = 20, rng = NeuroAnalyzer.Random.Xoshiro(1),
+    eb; ch = "Cz", ep = 1, ntrees = 20, rng = NA.Random.Xoshiro(1),
 )
 @test e_rf.data ==
       mlinterpolate_channel(
-    eb; ch = "Cz", ep = 1, ntrees = 20, rng = NeuroAnalyzer.Random.Xoshiro(1),
+    eb; ch = "Cz", ep = 1, ntrees = 20, rng = NA.Random.Xoshiro(1),
 ).data
 @test sum(abs2, e_rf.data[cz, :, 1] .- eb.data[cz, :, 1]) <
       0.5 * sum(abs2, eb.data[cz, :, 1] .- sum(eb.data[cz, :, 1]) / 2560)
@@ -2251,39 +2249,39 @@ e_rf = mlinterpolate_channel(
 )
 
 @info "Test: RandomForest"
-rf_rng = NeuroAnalyzer.Random.Xoshiro(1)
+rf_rng = NA.Random.Xoshiro(1)
 rf_x = randn(rf_rng, 3000, 5)
 # step function of one feature: found by a tree that tries all features
 rf_y = ifelse.(rf_x[:, 2] .> 0, 1.0, -1.0)
-rf_t = NeuroAnalyzer.RandomForest.rf_fit(rf_x, rf_y; ntrees = 10, mtry = 5, rng = rf_rng)
+rf_t = NA.RandomForest.rf_fit(rf_x, rf_y; ntrees = 10, mtry = 5, rng = rf_rng)
 @test all(t.feature[1] == 2 for t in rf_t)
 @test all(abs(t.threshold[1]) < 0.05 for t in rf_t)
-@test NeuroAnalyzer.RandomForest.rf_predict(rf_t, [0.0 2.0 0.0 0.0 0.0; 0.0 -2.0 0.0 0.0 0.0]) ≈ [1, -1]
+@test NA.RandomForest.rf_predict(rf_t, [0.0 2.0 0.0 0.0 0.0; 0.0 -2.0 0.0 0.0 0.0]) ≈ [1, -1]
 # non-linear function with an interaction: new samples; a large offset has no effect
 rf_f(x) = @. sin(2 * x[:, 1]) + x[:, 2] * x[:, 3]
 rf_xn = randn(rf_rng, 1000, 5)
-rf_t = NeuroAnalyzer.RandomForest.rf_fit(
-    rf_x, rf_f(rf_x); mtry = 3, rng = NeuroAnalyzer.Random.Xoshiro(2),
+rf_t = NA.RandomForest.rf_fit(
+    rf_x, rf_f(rf_x); mtry = 3, rng = NA.Random.Xoshiro(2),
 )
-rf_p = NeuroAnalyzer.RandomForest.rf_predict(rf_t, rf_xn)
+rf_p = NA.RandomForest.rf_predict(rf_t, rf_xn)
 @test sum(abs2, rf_p .- rf_f(rf_xn)) < 0.3 * sum(abs2, rf_f(rf_xn))
-rf_t = NeuroAnalyzer.RandomForest.rf_fit(
-    rf_x, rf_f(rf_x) .+ 1e6; mtry = 3, rng = NeuroAnalyzer.Random.Xoshiro(2),
+rf_t = NA.RandomForest.rf_fit(
+    rf_x, rf_f(rf_x) .+ 1e6; mtry = 3, rng = NA.Random.Xoshiro(2),
 )
-@test NeuroAnalyzer.RandomForest.rf_predict(rf_t, rf_xn) .- 1e6 ≈ rf_p atol = 1e-3
+@test NA.RandomForest.rf_predict(rf_t, rf_xn) .- 1e6 ≈ rf_p atol = 1e-3
 # constant response, constant feature: no split
-rf_t = NeuroAnalyzer.RandomForest.rf_fit(rf_x, fill(0.1, 3000); ntrees = 2, rng = rf_rng)
+rf_t = NA.RandomForest.rf_fit(rf_x, fill(0.1, 3000); ntrees = 2, rng = rf_rng)
 @test all(length(t.feature) == 1 for t in rf_t)
-rf_t = NeuroAnalyzer.RandomForest.rf_fit(ones(100, 1), randn(rf_rng, 100); ntrees = 2, rng = rf_rng)
+rf_t = NA.RandomForest.rf_fit(ones(100, 1), randn(rf_rng, 100); ntrees = 2, rng = rf_rng)
 @test all(length(t.feature) == 1 for t in rf_t)
-@test_throws ArgumentError NeuroAnalyzer.RandomForest.rf_fit(rf_x, rf_y[1:10])
-@test_throws ArgumentError NeuroAnalyzer.RandomForest.rf_fit(rf_x, rf_y; ntrees = 0)
-@test_throws ArgumentError NeuroAnalyzer.RandomForest.rf_fit(rf_x, rf_y; mtry = 6)
-@test_throws ArgumentError NeuroAnalyzer.RandomForest.rf_fit(rf_x, rf_y; min_leaf = 0)
-@test_throws ArgumentError NeuroAnalyzer.RandomForest.rf_fit(fill(NaN, 10, 2), ones(10))
+@test_throws ArgumentError NA.RandomForest.rf_fit(rf_x, rf_y[1:10])
+@test_throws ArgumentError NA.RandomForest.rf_fit(rf_x, rf_y; ntrees = 0)
+@test_throws ArgumentError NA.RandomForest.rf_fit(rf_x, rf_y; mtry = 6)
+@test_throws ArgumentError NA.RandomForest.rf_fit(rf_x, rf_y; min_leaf = 0)
+@test_throws ArgumentError NA.RandomForest.rf_fit(fill(NaN, 10, 2), ones(10))
 
 @info "Test: plinterpolate()"
-ploc = eb.locs[NeuroAnalyzer._find_bylabel(eb.locs, labels(eb)[ch_eeg]), :]
+ploc = eb.locs[NA._find_bylabel(eb.locs, labels(eb)[ch_eeg]), :]
 pi_ = plinterpolate(eb.data[ch_eeg, 1, 1]; locs = ploc, ch = 1, ifactor = 50)
 @test size(pi_.int_s) == (50, 50)
 @test length(pi_.int_x) == 50 && all(isfinite, pi_.int_s)
@@ -2291,14 +2289,14 @@ pi_ = plinterpolate(eb.data[ch_eeg, 1, 1]; locs = ploc, ch = 1, ifactor = 50)
 @info "Test: read_cross_talk()"
 ct = read_cross_talk(joinpath(testfiles_path, "meg", "SSS", "ct_sparse.fif"))
 @test size(ct.decoupler, 1) == size(ct.decoupler, 2) == length(ct.ch_names)
-@test all(NeuroAnalyzer.diag(ct.decoupler) .≈ 1)
+@test all(NA.diag(ct.decoupler) .≈ 1)
 @test_throws ArgumentError read_cross_talk(joinpath(testfiles_path, "no_such_file.fif"))
 # gzip-compressed copy
 let f = joinpath(mktempdir(), "ct_sparse.fif.gz")
     write(
         f,
-        NeuroAnalyzer.CodecZlib.transcode(
-            NeuroAnalyzer.CodecZlib.GzipCompressor,
+        NA.CodecZlib.transcode(
+            NA.CodecZlib.GzipCompressor,
             read(joinpath(testfiles_path, "meg", "SSS", "ct_sparse.fif")),
         ),
     )
@@ -2309,7 +2307,7 @@ end
 @test_throws ArgumentError edit_montage(joinpath(testfiles_path, "no_such_file.mnt"))
 if Sys.islinux()
     withenv("EDITOR" => "true") do
-        @test edit_montage(joinpath(NeuroAnalyzer._PATH, "montages", "bip_long.mnt")) ===
+        @test edit_montage(joinpath(NA._PATH, "montages", "bip_long.mnt")) ===
               nothing
     end
 end
@@ -2319,106 +2317,106 @@ end
 for fir_n in (512, 9)
     fir_h = [0.1, 0.4, -0.3, 0.2, 0.05, 0.7, -0.2, 0.3, 0.1, 0.6, 0.2, -0.5, 0.3, 0.1, 0.2, 0.4, -0.1, 0.3, 0.2]
     fir_w = range(0, π; length = fir_n)
-    @test NeuroAnalyzer._fir_freqresp(fir_h, fir_n) ≈
+    @test NA._fir_freqresp(fir_h, fir_n) ≈
           [sum(fir_h[k] * cis(-w * (k - 1)) for k in eachindex(fir_h)) for w in fir_w]
 end
 ins_d = rand(4, 5, 2)
-ins_o = NeuroAnalyzer._data_insert_ch(ins_d, 3, 2)
+ins_o = NA._data_insert_ch(ins_d, 3, 2)
 @test size(ins_o) == (6, 5, 2)
 @test ins_o[[1, 2, 3, 6], :, :] == ins_d
-@test NeuroAnalyzer._ssp_unit_scale("fT") == 1e15
-@test NeuroAnalyzer._ssp_unit_scale("fT/cm") == 1e13
-@test NeuroAnalyzer._ssp_unit_scale("T") == 1.0
+@test NA._ssp_unit_scale("fT") == 1e15
+@test NA._ssp_unit_scale("fT/cm") == 1e13
+@test NA._ssp_unit_scale("T") == 1.0
 s_i = reshape([1.0 2.0; 4.0 8.0], 2, 2, 1)
-@test NeuroAnalyzer._intensity2od(s_i)[:, :, 1] ≈ -log.([1 / 1.5 2 / 1.5; 4 / 6 8 / 6])
-z = NeuroAnalyzer._filter_g_analytic(2 .* cos.(2π * 10 .* (0:999) ./ 100); fs = 100, f = 10)
+@test NA._intensity2od(s_i)[:, :, 1] ≈ -log.([1 / 1.5 2 / 1.5; 4 / 6 8 / 6])
+z = NA._filter_g_analytic(2 .* cos.(2π * 10 .* (0:999) ./ 100); fs = 100, f = 10)
 @test abs.(z[200:800]) ≈ fill(2.0, 601) atol = 1e-3
 @test maximum(abs.(angle.(z[200:800] .* exp.(-im .* 2π * 10 .* (199:799) ./ 100)))) < 1e-3
 
 @info "Test: Maxwell / cHPI helpers"
-@test NeuroAnalyzer._sss_ncomp(8) == 80
-@test NeuroAnalyzer._sss_ncomp(3) == 15
-@test NeuroAnalyzer._sss_idx(1, -1) == 1
-@test NeuroAnalyzer._sss_idx(2, 2) == 8
-deg, ord = NeuroAnalyzer._sss_degrees_orders(2)
+@test NA._sss_ncomp(8) == 80
+@test NA._sss_ncomp(3) == 15
+@test NA._sss_idx(1, -1) == 1
+@test NA._sss_idx(2, 2) == 8
+deg, ord = NA._sss_degrees_orders(2)
 @test deg == [1, 1, 1, 2, 2, 2, 2, 2]
 @test ord == [-1, 0, 1, -2, -1, 0, 1, 2]
-@test NeuroAnalyzer._lfact(5) ≈ log(120)
-@test NeuroAnalyzer._lfact(0) == 0.0
+@test NA._lfact(5) ≈ log(120)
+@test NA._lfact(0) == 0.0
 # dual numbers: value and gradient
-d = NeuroAnalyzer._d3sqrt(NeuroAnalyzer._D3(4.0, 1.0, 0.0, 2.0))
+d = NA._d3sqrt(NA._D3(4.0, 1.0, 0.0, 2.0))
 @test (d.v, d.gx, d.gy, d.gz) == (2.0, 0.25, 0.0, 0.5)
-@test NeuroAnalyzer._D3(3).v == 3.0 && NeuroAnalyzer._D3(3).gx == 0.0
+@test NA._D3(3).v == 3.0 && NA._D3(3).gx == 0.0
 # solid harmonics: gradients (dual numbers) = finite differences; regular harmonics of degree l scale as r^l
 p0 = [0.03, -0.02, 0.07]
-R, Ir = NeuroAnalyzer._sss_harmonics(p0, 3)
+R, Ir = NA._sss_harmonics(p0, 3)
 h = 1e-7
 for k = 1:3
     e_k = zeros(3)
     e_k[k] = h
-    Rp, Ip = NeuroAnalyzer._sss_harmonics(p0 .+ e_k, 3)
-    Rm, Im = NeuroAnalyzer._sss_harmonics(p0 .- e_k, 3)
+    Rp, Ip = NA._sss_harmonics(p0 .+ e_k, 3)
+    Rm, Im = NA._sss_harmonics(p0 .- e_k, 3)
     local g = getfield.(R, (:gx, :gy, :gz)[k])
     @test g ≈ (getfield.(Rp, :v) .- getfield.(Rm, :v)) ./ (2h) rtol = 1e-5
     gi = getfield.(Ir, (:gx, :gy, :gz)[k])
     @test gi ≈ (getfield.(Ip, :v) .- getfield.(Im, :v)) ./ (2h) rtol = 1e-5
 end
-R2, _ = NeuroAnalyzer._sss_harmonics(2 .* p0, 3)
-deg, _ = NeuroAnalyzer._sss_degrees_orders(3)
+R2, _ = NA._sss_harmonics(2 .* p0, 3)
+deg, _ = NA._sss_degrees_orders(3)
 @test getfield.(R2, :v) ≈ getfield.(R, :v) .* 2.0 .^ deg
 # rotations ↔ quaternions
 q = [0.1, -0.2, 0.3]
-Rq = NeuroAnalyzer._quat2rot(q)
-@test Rq' * Rq ≈ NeuroAnalyzer.I(3) && NeuroAnalyzer.det(Rq) ≈ 1
-@test NeuroAnalyzer._rot2quat(Rq) ≈ q
-@test NeuroAnalyzer._hom(Rq, [1.0, 2.0, 3.0]) == [Rq [1.0, 2.0, 3.0]; 0 0 0 1]
+Rq = NA._quat2rot(q)
+@test Rq' * Rq ≈ NA.I(3) && NA.det(Rq) ≈ 1
+@test NA._rot2quat(Rq) ≈ q
+@test NA._hom(Rq, [1.0, 2.0, 3.0]) == [Rq [1.0, 2.0, 3.0]; 0 0 0 1]
 # Kabsch: exact recovery of a rigid transform
-A = randn(NeuroAnalyzer.Random.MersenneTwister(5), 6, 3)
+A = randn(NA.Random.MersenneTwister(5), 6, 3)
 B = (Rq * A')' .+ [0.1 -0.2 0.05]
-Rk, tk = NeuroAnalyzer._kabsch(A, B)
+Rk, tk = NA._kabsch(A, B)
 @test Rk ≈ Rq && tk ≈ [0.1, -0.2, 0.05]
 # Nelder-Mead: minimum of a quadratic
-xm_, fm_ = NeuroAnalyzer._nelder_mead(x -> sum(abs2, x .- [1.0, -2.0]), [0.0, 0.0])
+xm_, fm_ = NA._nelder_mead(x -> sum(abs2, x .- [1.0, -2.0]), [0.0, 0.0])
 @test xm_ ≈ [1.0, -2.0] atol = 1e-4
 @test fm_ < 1e-8
 # orthonormal basis / pseudoinverse
 Ao = [1.0 2.0; 2.0 4.0; 0.0 1.0]
-Q = NeuroAnalyzer._orth(Ao)
-@test Q' * Q ≈ NeuroAnalyzer.I(size(Q, 2))
+Q = NA._orth(Ao)
+@test Q' * Q ≈ NA.I(size(Q, 2))
 @test Q * Q' * Ao ≈ Ao
-Pi, nrm = NeuroAnalyzer._col_norm_pinv(Ao)
-@test Pi ≈ NeuroAnalyzer.pinv(Ao)
+Pi, nrm = NA._col_norm_pinv(Ao)
+@test Pi ≈ NA.pinv(Ao)
 # tSSS projector: a time course shared by both inputs is found
 tk_ = sin.(2π .* (1:200) ./ 37)
-U = NeuroAnalyzer._tsss_projector(
-    0.01 .* randn(NeuroAnalyzer.Random.MersenneTwister(1), 5, 200) .+
+U = NA._tsss_projector(
+    0.01 .* randn(NA.Random.MersenneTwister(1), 5, 200) .+
     [1.0, 2, 3, 4, 5] * tk_',
-    0.01 .* randn(NeuroAnalyzer.Random.MersenneTwister(2), 5, 200) .+
+    0.01 .* randn(NA.Random.MersenneTwister(2), 5, 200) .+
     [5.0, 4, 3, 2, 1] * tk_', 0.98)
 @test size(U, 2) >= 1
-@test abs(NeuroAnalyzer.norm(U' * tk_) / NeuroAnalyzer.norm(tk_)) > 0.9
+@test abs(NA.norm(U' * tk_) / NA.norm(tk_)) > 0.9
 # coil integration points: weights of a magnetometer sum to its area normal
 meg_raw = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 mr = meg_raw.header.recording
-pts, wn, cidx = NeuroAnalyzer._sss_coil_points(
+pts, wn, cidx = NA._sss_coil_points(
     mr[:coil_loc][mr[:magnetometers][1:2], :],
     mr[:coil_id][mr[:magnetometers][1:2]],
-    NeuroAnalyzer.Matrix{Float64}(NeuroAnalyzer.I(4)),
+    NA.Matrix{Float64}(NA.I(4)),
 )
 @test size(pts, 2) == 3 && size(wn) == size(pts) && sort(unique(cidx)) == [1, 2]
-@test size(NeuroAnalyzer._vv_mag_acc(0.0258), 2) == 4
-@test size(NeuroAnalyzer._vv_mag_normal(0.0258), 2) == 4
-cp_ = NeuroAnalyzer._chpi_coil_points(
+@test size(NA._vv_mag_acc(0.0258), 2) == 4
+@test size(NA._vv_mag_normal(0.0258), 2) == 4
+cp_ = NA._chpi_coil_points(
     mr[:coil_loc][mr[:magnetometers][1:30], :],
     mr[:coil_id][mr[:magnetometers][1:30]],
 )
 @test size(cp_[1], 2) == 3
 # dipole forward model and fit quality: the exact field of a dipole has goodness of fit 1
-chpi_fwd(rq) = NeuroAnalyzer._chpi_mag_dipole_fwd(rq, cp_..., 30)
+chpi_fwd(rq) = NA._chpi_mag_dipole_fwd(rq, cp_..., 30)
 rq = [0.0, 0.0, 0.04]
 b = chpi_fwd(rq) * [1e-8, 0.0, 2e-8]
-@test NeuroAnalyzer._chpi_gof(rq, b, chpi_fwd) ≈ 1.0
-@test NeuroAnalyzer._chpi_gof([0.0, 0.03, 0.0], b, chpi_fwd) < 1.0
+@test NA._chpi_gof(rq, b, chpi_fwd) ≈ 1.0
+@test NA._chpi_gof([0.0, 0.03, 0.0], b, chpi_fwd) < 1.0
 
 @info "Test: SSS basis and helpers"
 # a magnetic dipole at the expansion origin is a pure l = 1 internal multipole: its field on the
@@ -2426,26 +2424,26 @@ b = chpi_fwd(rq) * [1e-8, 0.0, 2e-8]
 mag_i = mr[:magnetometers][1:20]
 grad_i = mr[:gradiometers][1:20]
 sel = vcat(mag_i, grad_i)
-pts, wn, cidx = NeuroAnalyzer._sss_coil_points(
+pts, wn, cidx = NA._sss_coil_points(
     mr[:coil_loc][sel, :],
     mr[:coil_id][sel],
-    NeuroAnalyzer.Matrix{Float64}(NeuroAnalyzer.I(4)),
+    NA.Matrix{Float64}(NA.I(4)),
 )
-S_in, S_out = NeuroAnalyzer._sss_basis(pts, wn, cidx, length(sel), [0.0, 0.0, 0.0], 3, 2)
-@test size(S_in) == (40, NeuroAnalyzer._sss_ncomp(3))
-@test size(S_out) == (40, NeuroAnalyzer._sss_ncomp(2))
+S_in, S_out = NA._sss_basis(pts, wn, cidx, length(sel), [0.0, 0.0, 0.0], 3, 2)
+@test size(S_in) == (40, NA._sss_ncomp(3))
+@test size(S_out) == (40, NA._sss_ncomp(2))
 b =
-    NeuroAnalyzer._chpi_mag_dipole_fwd([0.0, 0.0, 0.0], pts, wn, cidx, length(sel)) *
+    NA._chpi_mag_dipole_fwd([0.0, 0.0, 0.0], pts, wn, cidx, length(sel)) *
     [1e-8, -2e-8, 0.5e-8]
 B1 = S_in[:, 1:3]
-@test NeuroAnalyzer.norm(b .- B1 * (B1 \ b)) / NeuroAnalyzer.norm(b) < 1e-6
+@test NA.norm(b .- B1 * (B1 \ b)) / NA.norm(b) < 1e-6
 # an off-origin dipole needs higher orders
 b2 =
-    NeuroAnalyzer._chpi_mag_dipole_fwd([0.0, 0.02, 0.04], pts, wn, cidx, length(sel)) *
+    NA._chpi_mag_dipole_fwd([0.0, 0.02, 0.04], pts, wn, cidx, length(sel)) *
     [1e-8, 0.0, 0.0]
-@test NeuroAnalyzer.norm(b2 .- B1 * (B1 \ b2)) / NeuroAnalyzer.norm(b2) > 1e-3
+@test NA.norm(b2 .- B1 * (B1 \ b2)) / NA.norm(b2) > 1e-3
 # information-based regularization returns a subset of the internal components
-keep = NeuroAnalyzer._sss_regularize_in(
+keep = NA._sss_regularize_in(
     hcat(S_in, S_out),
     size(S_in, 2),
     3,
@@ -2454,20 +2452,20 @@ keep = NeuroAnalyzer._sss_regularize_in(
 @test !isempty(keep) && all(in(1:size(S_in, 2)), keep)
 # fine calibration orientation: unit columns; an orthogonal calibration frame is used as is
 o0 = vec([1.0 0 0; 0 1 0; 0 0 1])
-@test NeuroAnalyzer._fine_cal_orientation(o0, 2 .* o0) ≈ o0
-oc = vec(NeuroAnalyzer._quat2rot([0.05, 0.0, 0.0]))
-@test NeuroAnalyzer._fine_cal_orientation(o0, oc) ≈ oc
+@test NA._fine_cal_orientation(o0, 2 .* o0) ≈ o0
+oc = vec(NA._quat2rot([0.05, 0.0, 0.0]))
+@test NA._fine_cal_orientation(o0, oc) ≈ oc
 # calibration file that only rotates ez: the original frame is rotated onto the new ez
-ez = [0.0, 0.1, 1.0] ./ NeuroAnalyzer.norm([0.0, 0.1, 1.0])
+ez = [0.0, 0.1, 1.0] ./ NA.norm([0.0, 0.1, 1.0])
 oz = vcat([1.0, 0, 0], [0.0, 1, 0], ez)
-R_ = reshape(NeuroAnalyzer._fine_cal_orientation(o0, oz), 3, 3)
-@test R_[:, 3] ≈ ez && R_' * R_ ≈ NeuroAnalyzer.I(3)
+R_ = reshape(NA._fine_cal_orientation(o0, oz), 3, 3)
+@test R_[:, 3] ≈ ez && R_' * R_ ≈ NA.I(3)
 # average head transform of a buffer: one position → that position; two equal-length positions with
 # opposite translations → zero translation
-T1 = NeuroAnalyzer._hom(NeuroAnalyzer._quat2rot([0.1, 0.0, 0.0]), [0.01, 0.0, 0.0])
-@test NeuroAnalyzer._sss_avg_trans([0], [T1], [[0.1, 0.0, 0.0, 0.01, 0.0, 0.0]], 10, 20) ==
+T1 = NA._hom(NA._quat2rot([0.1, 0.0, 0.0]), [0.01, 0.0, 0.0])
+@test NA._sss_avg_trans([0], [T1], [[0.1, 0.0, 0.0, 0.01, 0.0, 0.0]], 10, 20) ==
       T1
-Ta = NeuroAnalyzer._sss_avg_trans(
+Ta = NA._sss_avg_trans(
     [0, 15],
     [T1, T1],
     [[0.1, 0.0, 0.0, 0.01, 0.0, 0.0], [0.1, 0.0, 0.0, -0.01, 0.0, 0.0]],
@@ -2475,7 +2473,7 @@ Ta = NeuroAnalyzer._sss_avg_trans(
     20,
 )
 @test Ta[1:3, 4] ≈ [0.0, 0.0, 0.0] atol = 1e-12
-@test Ta[1:3, 1:3] ≈ NeuroAnalyzer._quat2rot([0.1, 0.0, 0.0])
+@test Ta[1:3, 1:3] ≈ NA._quat2rot([0.1, 0.0, 0.0])
 
 @info "Test: in-place variants = non-mutating variants"
 cmpdata(a, b) = a.data ≈ b.data && labels(a) == labels(b)
@@ -2487,17 +2485,17 @@ for (f, f!, o, kw) in (
     (denoise_fft, denoise_fft!, eb, (ch = "Fp1",)),
     (denoise_wien, denoise_wien!, eb, (ch = ["Fp1", "Fp2", "F3"],)),
     (denoise_dwd, denoise_dwd!, eb, (ch = "Fp1", wt = wavelet(WT.haar))),
-    (NeuroAnalyzer.derivative, derivative!, eb, (ch = "Fp1",)),
+    (NA.derivative, derivative!, eb, (ch = "Fp1",)),
     (detrend, detrend!, eb, (ch = "Fp1", type = :linear)),
     (filter_g, filter_g!, eb, (ch = "Fp1", f = 20)),
     (filter_mavg, filter_mavg!, eb, (ch = "Fp1", k = 2)),
     (filter_mmed, filter_mmed!, eb, (ch = "Fp1", k = 2)),
     (filter_poly, filter_poly!, eb, (ch = "Fp1",)),
     (filter_sg, filter_sg!, eb, (ch = "Fp1",)),
-    (NeuroAnalyzer.normalize, NeuroAnalyzer.normalize!, eb, (ch = "Fp1", method = :zscore)),
+    (NA.normalize, NA.normalize!, eb, (ch = "Fp1", method = :zscore)),
     (normpower, normpower!, eb, (ch = "Fp1",)),
     (remove_dc, remove_dc!, eb, (ch = "Fp1",)),
-    (taper, taper!, eb, (ch = "Fp1", t = NeuroAnalyzer.DSP.hanning(2560))),
+    (taper, taper!, eb, (ch = "Fp1", t = NA.DSP.hanning(2560))),
     (wbp, wbp!, eb, (ch = "Fp1", frq = 4)),
     (reference_avg, reference_avg!, eb, ()),
     (reference_a, reference_a!, eb, ()),
@@ -2553,24 +2551,24 @@ detect_powerline!(e_tmp)
 
 @info "Test: process values (synthetic)"
 # derivative of a linear ramp; detrend removes a linear trend; remove_dc removes the mean
-@test NeuroAnalyzer._derivative(2.0 .* collect(1:10))[2:9] ≈ fill(2.0, 8)
+@test NA._derivative(2.0 .* collect(1:10))[2:9] ≈ fill(2.0, 8)
 x = 3.0 .* (1:100) .+ sin.(2π .* (1:100) ./ 20)
-@test NeuroAnalyzer._detrend(x; type = :linear) ≈
-      NeuroAnalyzer._detrend(sin.(2π .* (1:100) ./ 20); type = :linear) atol = 1e-10
-@test sum(NeuroAnalyzer._remove_dc(x)) ≈ 0 atol = 1e-9
+@test NA._detrend(x; type = :linear) ≈
+      NA._detrend(sin.(2π .* (1:100) ./ 20); type = :linear) atol = 1e-10
+@test sum(NA._remove_dc(x)) ≈ 0 atol = 1e-9
 # taper: elementwise product
-@test NeuroAnalyzer._taper([1.0, 2.0, 3.0]; t = [0.0, 0.5, 1.0]) == [0.0, 1.0, 3.0]
+@test NA._taper([1.0, 2.0, 3.0]; t = [0.0, 0.5, 1.0]) == [0.0, 1.0, 3.0]
 # moving average of a constant, Savitzky-Golay of a polynomial of its order
-@test NeuroAnalyzer._filter_sg(collect(1.0:50) .^ 2; order = 2, window = 11)[10:40] ≈
+@test NA._filter_sg(collect(1.0:50) .^ 2; order = 2, window = 11)[10:40] ≈
       (collect(10.0:40)) .^ 2 rtol = 1e-8
 # normalize: z-score of a NEURO channel
 # bych = false: the selected data are normalized jointly (all epochs); bych = true: per channel and epoch
-e_n = NeuroAnalyzer.normalize(eb; ch = "Fp1", method = :zscore)
+e_n = NA.normalize(eb; ch = "Fp1", method = :zscore)
 @test sum(e_n.data[1, :, :]) ≈ 0 atol = 1e-6
-@test NeuroAnalyzer.Statistics.std(vec(e_n.data[1, :, :])) ≈ 1
-e_n = NeuroAnalyzer.normalize(eb; ch = "Fp1", method = :zscore, bych = true)
+@test NA.Statistics.std(vec(e_n.data[1, :, :])) ≈ 1
+e_n = NA.normalize(eb; ch = "Fp1", method = :zscore, bych = true)
 @test sum(e_n.data[1, :, 3]) ≈ 0 atol = 1e-8
-@test NeuroAnalyzer.Statistics.std(e_n.data[1, :, 3]) ≈ 1
+@test NA.Statistics.std(e_n.data[1, :, 3]) ≈ 1
 # add_signal adds the signal to every epoch
 e_a = add_signal(eb; ch = "Fp1", s = collect(1.0:2560))
 @test e_a.data[1, :, 4] == eb.data[1, :, 4] .+ (1.0:2560)
@@ -2582,7 +2580,7 @@ e_pl = keep_epoch(epoch(eeg; ep_len = 20); ep = 1)
 tp_ = (0:(epoch_len(e_pl) - 1)) ./ sr(e_pl)
 e_pl.data[1, :, 1] =
     sin.(2π * 10 .* tp_) .+ sin.(2π * 50 .* tp_) .+
-    0.05 .* randn(NeuroAnalyzer.Random.MersenneTwister(1), length(tp_))
+    0.05 .* randn(NA.Random.MersenneTwister(1), length(tp_))
 e_out, df_pl = remove_powerline(e_pl; ch = "Fp1", pl_frq = 50)
 amp_f(s, f) = (
     mid = 1001:(length(s) - 1000);
@@ -2603,10 +2601,10 @@ amp_f(s, f) = (
 # harmonics: 50 Hz + 100 Hz removed; a channel without line noise is not modified
 e_pl.data[1, :, 1] =
     sin.(2π * 10 .* tp_) .+ sin.(2π * 50 .* tp_) .+ 0.3 .* sin.(2π * 100 .* tp_) .+
-    0.05 .* randn(NeuroAnalyzer.Random.MersenneTwister(1), length(tp_))
+    0.05 .* randn(NA.Random.MersenneTwister(1), length(tp_))
 e_pl.data[2, :, 1] =
     sin.(2π * 10 .* tp_) .+
-    0.05 .* randn(NeuroAnalyzer.Random.MersenneTwister(2), length(tp_))
+    0.05 .* randn(NA.Random.MersenneTwister(2), length(tp_))
 e_out, df_pl = remove_powerline(e_pl; ch = ["Fp1", "Fp2"], pl_frq = 50)
 @test df_pl[!, :channel] == ["Fp1", "Fp1"] && df_pl[!, :frequency] == [50, 100]
 @test amp_f(e_out.data[1, :, 1], 50) < 0.05 && amp_f(e_out.data[1, :, 1], 100) < 0.03
@@ -2615,7 +2613,7 @@ e_out, df_pl = remove_powerline(e_pl; ch = ["Fp1", "Fp2"], pl_frq = 50)
 # 60 Hz
 e_pl.data[1, :, 1] =
     sin.(2π * 10 .* tp_) .+ sin.(2π * 60 .* tp_) .+
-    0.05 .* randn(NeuroAnalyzer.Random.MersenneTwister(1), length(tp_))
+    0.05 .* randn(NA.Random.MersenneTwister(1), length(tp_))
 e_out, df_pl = remove_powerline(e_pl; ch = "Fp1", pl_frq = 60)
 @test df_pl[!, :frequency] == [60] && amp_f(e_out.data[1, :, 1], 60) < 0.05
 @test_throws ArgumentError remove_powerline(e_pl; ch = "Fp1", pl_frq = 0)
@@ -2627,11 +2625,11 @@ e_out, df_pl = remove_powerline(e_pl; ch = "Fp1", pl_frq = 60)
 # (50 Hz and 100 Hz) with one spatial pattern
 e_zl = keep_epoch(epoch(eeg; ep_len = 120); ep = 1)
 ch_zl = get_channel(e_zl; ch = "eeg")
-rng_zl = NeuroAnalyzer.Random.MersenneTwister(5)
+rng_zl = NA.Random.MersenneTwister(5)
 n_zl = epoch_len(e_zl)
 tz = (0:(n_zl - 1)) ./ sr(e_zl)
 brain =
-    NeuroAnalyzer._zl_smooth(randn(rng_zl, n_zl, 8), 8) * randn(rng_zl, 8, length(ch_zl))
+    NA._zl_smooth(randn(rng_zl, n_zl, 8), 8) * randn(rng_zl, 8, length(ch_zl))
 line =
     (sin.(2π * 50 .* tz) .+ 0.3 .* sin.(2π * 100 .* tz .+ 1)) *
     randn(rng_zl, 1, length(ch_zl))
@@ -2719,10 +2717,10 @@ end
 e_cl = deepcopy(e_pl)
 e_cl.data[1, :, 1] =
     sin.(2π * 10 .* tp_) .+ sin.(2π * 50 .* tp_ .+ 0.4) .+ 0.3 .* sin.(2π * 100 .* tp_) .+
-    0.05 .* randn(NeuroAnalyzer.Random.MersenneTwister(1), length(tp_))
+    0.05 .* randn(NA.Random.MersenneTwister(1), length(tp_))
 e_cl.data[2, :, 1] =
     sin.(2π * 10 .* tp_) .+
-    0.05 .* randn(NeuroAnalyzer.Random.MersenneTwister(2), length(tp_))
+    0.05 .* randn(NA.Random.MersenneTwister(2), length(tp_))
 e_out, df_cl = remove_powerline(e_cl; ch = "Fp1", pl_frq = 50, method = :cleanline)
 @test amp_f(e_out.data[1, :, 1], 50) < 0.05 && amp_f(e_out.data[1, :, 1], 100) < 0.03
 @test amp_f(e_out.data[1, :, 1], 10) > 0.95
@@ -2783,8 +2781,8 @@ for (f!, f, kw) in (
     (reference_plap!, reference_plap, (;)),
     (remove_dc!, remove_dc, (; ch = "eeg")),
     (
-        NeuroAnalyzer.filter!,
-        NeuroAnalyzer.filter,
+        NA.filter!,
+        NA.filter,
         (; ch = "eeg", fprototype = :fir, ftype = :lp, cutoff = 30, bw = 5),
     ),
     (keep_channel!, keep_channel, (; ch = ["Fp1", "Cz"])),
@@ -2812,16 +2810,16 @@ e_ce = reference_ce(e_io; ch = "Cz")
 
 @info "Test: threaded loops"
 # reference of the epochs: every channel is denoised as when it is alone
-thr_x = randn(NeuroAnalyzer.Random.Xoshiro(1), 16, 256, 8)
+thr_x = randn(NA.Random.Xoshiro(1), 16, 256, 8)
 thr_ref = reduce(
     vcat,
-    [NeuroAnalyzer._denoise_wien(thr_x[i:i, :, :]; fs = 256, ref = :epochs) for i = 1:16],
+    [NA._denoise_wien(thr_x[i:i, :, :]; fs = 256, ref = :epochs) for i = 1:16],
 )
-@test all(_ -> NeuroAnalyzer._denoise_wien(thr_x; fs = 256, ref = :epochs) == thr_ref, 1:20)
+@test all(_ -> NA._denoise_wien(thr_x; fs = 256, ref = :epochs) == thr_ref, 1:20)
 # functions can be called from threaded code (e.g. many recordings in parallel)
 thr_obj = keep_epoch(e10; ep = 1:4)
 for thr_fn in (
-    o -> NeuroAnalyzer.filter(o; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4),
+    o -> NA.filter(o; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4),
     o -> reference_avg(o),
     o -> remove_dc(o; ch = "eeg"),
     o -> resample(o; new_sr = 128),
@@ -2837,25 +2835,25 @@ for thr_fn in (
 end
 
 @info "Test: _wmedian!(), _filter_poly(), _fastica!(), bpsplit() of short epochs"
-let rng = NeuroAnalyzer.Random.Xoshiro(1)
+let rng = NA.Random.Xoshiro(1)
     # weighted median: short vectors (insertion sort) and long ones
     for k in (5, 64, 65, 200)
         v, w = randn(rng, k), rand(rng, k)
         i = sortperm(v)
         c = cumsum(w[i])
-        @test NeuroAnalyzer._wmedian!(copy(v), copy(w)) ≈ v[i][findfirst(>=(c[end] / 2), c)]
+        @test NA._wmedian!(copy(v), copy(w)) ≈ v[i][findfirst(>=(c[end] / 2), c)]
     end
     # polynomials of the given order are not changed
     t = range(-1, 1, 100)
     x = collect(1 .+ 2 .* t .- 3 .* t .^ 2)
-    @test NeuroAnalyzer._filter_poly(x; order = 3, window = 20) ≈ x atol = 1e-6
+    @test NA._filter_poly(x; order = 3, window = 20) ≈ x atol = 1e-6
     # independent sources of a mixture are found
     s = [sign.(sin.(0.11 .* (1:5200)))'; (mod.(1:5200, 37) ./ 37 .- 0.5)'; rand(rng, 5200)' .- 0.5]
-    o = keep_channel(NeuroAnalyzer.trim(eeg; seg = (0, 5000 / sr(eeg)), keep = true); ch = ["Fp1", "Fp2", "F3"])
+    o = keep_channel(NA.trim(eeg; seg = (0, 5000 / sr(eeg)), keep = true); ch = ["Fp1", "Fp2", "F3"])
     s = s[:, 1:signal_len(o)]
     o.data = reshape([1.0 0.5 0.3; 0.4 1.0 -0.6; -0.2 0.7 1.0] * s, 3, :, 1)
     d = ica_decompose(o; ch = "all", n = 3, method = :fastica)
-    r = abs.(NeuroAnalyzer.cor(d.ic', s'))
+    r = abs.(NA.cor(d.ic', s'))
     @test all(>(0.98), maximum(r; dims = 2)) && sort(vec(getindex.(argmax(r; dims = 2), 2))) == 1:3
 end
 # epochs shorter than the filter

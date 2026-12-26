@@ -214,7 +214,7 @@ The object must be continuous (one epoch) and contain markers.
 2. Friston KJ, et al. Statistical parametric maps in functional imaging: a general linear approach. Human Brain Mapping. 1994;2(4):189–210.
 """
 function nirs_glm(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = get_channel(
         obj;
         type = ["nirs_hbo", "nirs_hbr"],
@@ -225,7 +225,7 @@ function nirs_glm(
     duration::Union{Nothing, Real} = nothing,
     drift::Real = 0.01,
     ar::Int64 = 2 * sr(obj),
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::DataFrame
     # validate
     _check_chtype(obj, "nirs")

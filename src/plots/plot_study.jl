@@ -42,7 +42,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_study_erp(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
     levels::Union{Nothing, Vector{String}} = nothing,
@@ -215,7 +215,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_study_psd(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
     levels::Union{Nothing, Vector{String}} = nothing,
@@ -730,7 +730,7 @@ The value of a channel in a window is the mean over the points of the window; th
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_study_topo(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     kind::Symbol = :erp;
     factor::Symbol = :condition,
     levels::Union{Nothing, Vector{String}} = nothing,
@@ -924,7 +924,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_study_tf(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
     levels::Union{Nothing, Vector{String}} = nothing,
@@ -973,7 +973,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_study_itpc(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
     levels::Union{Nothing, Vector{String}} = nothing,
@@ -1020,7 +1020,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_study_erds(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
     levels::Union{Nothing, Vector{String}} = nothing,
@@ -1041,7 +1041,7 @@ end
 # frequency × time maps of the levels of a factor (plot_study_tf(), plot_study_itpc(),
 # plot_study_erds())
 function _plot_study_tf(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     kind::Symbol;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
@@ -1435,7 +1435,7 @@ $(_STUDY_VALUES_DOC)
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_study_values(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     kind::Symbol;
     ch::Union{Nothing, String, Vector{String}} = nothing,
     tlim::Union{Nothing, Tuple{Real, Real}} = nothing,
@@ -1629,7 +1629,7 @@ $(_STUDY_VALUES_DOC)
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_study_covariate(
-    study::NeuroAnalyzer.STUDY,
+    study::NA.STUDY,
     kind::Symbol;
     covariate::Symbol,
     ch::Union{Nothing, String, Vector{String}} = nothing,
@@ -1763,7 +1763,7 @@ Plot an overview of the study recordings (see `study_overview()`):
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_study_overview(
-    study::NeuroAnalyzer.STUDY;
+    study::NA.STUDY;
     all::Bool = true,
     all_channels::Bool = false,
     title::String = "default",

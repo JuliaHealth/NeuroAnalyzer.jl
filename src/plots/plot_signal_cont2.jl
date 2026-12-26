@@ -25,8 +25,8 @@ Plot two continuous signals overlayed for comparison.
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_cont(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
     seg::Tuple{Real, Real} = (0, 10),
     xlabel::String = "default",

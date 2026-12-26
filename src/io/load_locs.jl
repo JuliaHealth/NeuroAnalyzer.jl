@@ -43,7 +43,7 @@ Channel locations:
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function load_locs(obj::NeuroAnalyzer.NEURO; file_name::String)::NeuroAnalyzer.NEURO
+function load_locs(obj::NA.NEURO; file_name::String)::NA.NEURO
     obj_new = deepcopy(obj)
     load_locs!(obj_new; file_name = file_name)
 
@@ -92,7 +92,7 @@ Channel locations:
 
 - `Nothing`
 """
-function load_locs!(obj::NeuroAnalyzer.NEURO; file_name::String)::Nothing
+function load_locs!(obj::NA.NEURO; file_name::String)::Nothing
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
     length(obj.header.recording[:label]) > 0 ||

@@ -39,7 +39,7 @@ Named tuple:
 Low bands need long FIR filters (e.g. 1691 taps for `:delta` at 256 Hz with the default `bw = 0.5` Hz). Filter the continuous signal before epoching, or use an IIR prototype for short epochs.
 """
 function bpsplit(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     band::Vector{Symbol} = [
         :delta,

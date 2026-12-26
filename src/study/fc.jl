@@ -280,7 +280,7 @@ end
 # (pair, 1), (pair, frequency) or (pair, frequency, time point), averaged over the epochs;
 # frequencies and time points
 function _study_fc(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     chi::Vector{Int64},
     fun::Symbol,
     pairs::AbstractMatrix{<:Integer};

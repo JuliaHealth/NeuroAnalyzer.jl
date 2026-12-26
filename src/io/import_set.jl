@@ -39,7 +39,7 @@ function import_set(
     detect_type::Bool = true,
     clean_labels::Bool = true,
     line_frequency::Real = 50,
-)::NeuroAnalyzer.NEURO
+)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     dataset = _set_read(file_name)
@@ -323,7 +323,7 @@ function import_set(
     isempty(run) || (hdr.recording[:run] = run)
     isempty(condition) || (hdr.recording[:condition] = condition)
 
-    obj = NeuroAnalyzer.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
     if ep_n > 1
         obj.epochs[!, :condition] = ep_cond
         isnothing(ep_onset) || (obj.epochs[!, :onset] = ep_onset)

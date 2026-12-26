@@ -523,7 +523,7 @@ Named tuple:
 With `fsmo`, the multitaper spectrogram smooths each frequency over ±W(f) Hz (as `tapsmofrq` of FieldTrip `mtmconvol`, with one window length `wlen` for all frequencies): broader smoothing at high frequencies lowers the variance of broadband (e.g. gamma) power; the time resolution is `wlen` at all frequencies. A narrow-band peak is spread over ±W, and with W increasing with frequency the spread is asymmetric (the power density is higher on the low-frequency side), so the peak frequency is biased downwards: use a constant `fsmo` (or `nt`) to locate peaks. The number of tapers grows with `W × wlen`; for broad smoothing use shorter windows.
 """
 function spectrogram(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
     method::Symbol = :stft,
@@ -536,7 +536,7 @@ function spectrogram(
     wlen::Int64 = sr(obj),
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     p::Array{Float64, 4},
     f::Vector{Float64},
@@ -645,7 +645,7 @@ function spectrogram(
 
             # hhtspectrogram requires time points for EMD
             p[:, :, ch_local, ep_idx] =
-                NeuroAnalyzer.hhtspectrogram(
+                NA.hhtspectrogram(
                     @view(obj.data[ch_idx, :, ep_idx]),
                     obj.epoch_time,
                     fs = fs,

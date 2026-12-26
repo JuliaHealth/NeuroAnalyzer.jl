@@ -26,7 +26,7 @@ ACW markers are the ACW values averaged across epochs (not the ACW of the averag
 - `GLMakie.Figure`: the plotted figure
 """
 function plot_acf(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol} = nothing,
     l::Real = 1.0,
@@ -36,7 +36,7 @@ function plot_acf(
     title::String = "Auto-correlation function",
     mono::Bool = false,
     leg::Bool = true,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::GLMakie.Figure
     ep = _ep(obj, ep)
     # validate

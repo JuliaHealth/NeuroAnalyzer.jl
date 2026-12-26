@@ -115,11 +115,11 @@ Named tuple:
 - `itpcph::Matrix{Float64}`: instantaneous phases at `t`, shape (channels, epochs)
 """
 function itpc(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     t::Real,
     w::Union{Vector{<:Real}, Nothing} = nothing,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     itpcv::Vector{Float64},
     itpcz::Vector{Float64},
@@ -301,7 +301,7 @@ Named tuple:
 - `itpcz::Vector{Float64}`: Rayleigh's ITPC z statistic at every time point
 """
 function _itpc_frq(
-    obj::NeuroAnalyzer.NEURO,
+    obj::NA.NEURO,
     ch::Int64,
     frq::Real;
     w::Union{AbstractVector, Nothing} = nothing,
@@ -372,14 +372,14 @@ Named tuple:
 - `f::Vector{Float64}`: frequency vector
 """
 function itpc_spec(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::String,
     flim::Tuple{Real, Real} = (0, sr(obj) / 2),
     nfrq::Int64 = _tlength(flim),
     frq::Symbol = :lin,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = (3, 10),
     w::Union{Vector{<:Real}, Nothing} = nothing,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     itpcs::Matrix{Float64},
     itpczs::Matrix{Float64},

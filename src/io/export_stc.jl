@@ -23,7 +23,7 @@ Save a scalar source estimate as source estimate files of MNE-Python and MNE-C (
 """
 function export_stc(
     file_name::String,
-    stc::NeuroAnalyzer.SOURCEESTIMATE;
+    stc::NA.SOURCEESTIMATE;
     overwrite::Bool = false,
 )::Vector{String}
     # validate

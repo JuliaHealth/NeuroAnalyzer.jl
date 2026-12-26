@@ -16,7 +16,7 @@ Expand signal by adding reflected signal before the signal and after the signal,
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function reflect(obj::NeuroAnalyzer.NEURO; n::Int64 = sr(obj))::NeuroAnalyzer.NEURO
+function reflect(obj::NA.NEURO; n::Int64 = sr(obj))::NA.NEURO
     obj_new = deepcopy(obj)
     reflect!(obj_new; n = n)
 
@@ -37,7 +37,7 @@ Expand signal by adding reflected signal before the signal and after the signal,
 
 - `Nothing`
 """
-function reflect!(obj::NeuroAnalyzer.NEURO; n::Int64 = sr(obj))::Nothing
+function reflect!(obj::NA.NEURO; n::Int64 = sr(obj))::Nothing
     # validate
     n >= 1 || throw(ArgumentError("n must be ≥ 1."))
     # add up to one epoch
@@ -86,7 +86,7 @@ Reduce signal by removing reflected signal before the signal and after the signa
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function chop(obj::NeuroAnalyzer.NEURO; n::Int64 = sr(obj))::NeuroAnalyzer.NEURO
+function chop(obj::NA.NEURO; n::Int64 = sr(obj))::NA.NEURO
     obj_new = deepcopy(obj)
     chop!(obj_new; n = n)
 
@@ -107,7 +107,7 @@ Reduce signal by removing reflected signal before the signal and after the signa
 
 - `Nothing`
 """
-function chop!(obj::NeuroAnalyzer.NEURO; n::Int64 = sr(obj))::Nothing
+function chop!(obj::NA.NEURO; n::Int64 = sr(obj))::Nothing
     # validate
     n >= 1 || throw(ArgumentError("n must be ≥ 1."))
     el = epoch_len(obj)

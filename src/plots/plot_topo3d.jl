@@ -66,7 +66,7 @@ function plot_topo3d(
     locs::DataFrame,
     ch::Union{Int64, AbstractVector{Int64}} = 1:DataFrames.nrow(locs),
     bad::AbstractVector{<:Integer} = Int64[],
-    mesh::Union{Nothing, NeuroAnalyzer.SURFACE} = nothing,
+    mesh::Union{Nothing, NA.SURFACE} = nothing,
     landmarks::Union{Nothing, DataFrame} = nothing,
     frame::Symbol = :sphere,
     unit::Union{Nothing, String} = nothing,
@@ -179,7 +179,7 @@ function plot_topo3d(
         end
     end
 
-    srf = NeuroAnalyzer.SURFACE(V, F; values = Dict(:topo => reshape(vals, :, 1)))
+    srf = NA.SURFACE(V, F; values = Dict(:topo => reshape(vals, :, 1)))
     fig = plot_surface(
         srf;
         values = :topo,
@@ -279,14 +279,14 @@ Plot a topographical map of EEG channel values on a 3D head (see `plot_topo3d(s;
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
 """
 function plot_topo3d(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     data::Union{Nothing, AbstractVector, AbstractMatrix} = nothing,
     tpos::Union{Nothing, Real} = nothing,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     amethod::Symbol = :mean,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
-    mesh::Union{Nothing, NeuroAnalyzer.SURFACE} = nothing,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    mesh::Union{Nothing, NA.SURFACE} = nothing,
     landmarks::Union{Nothing, DataFrame} = nothing,
     frame::Symbol = :sphere,
     coverage::Real = 0.5,

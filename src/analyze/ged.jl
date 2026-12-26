@@ -98,13 +98,13 @@ Named tuple:
 S2 may be rank-deficient (e.g. average reference, removed ICA components, interpolated channels): the problem is solved in the subspace of the reference signal (eigenvalues of S2 above 1e-9 of the largest one).
 """
 function ged(
-    obj1::NeuroAnalyzer.NEURO,
-    obj2::NeuroAnalyzer.NEURO;
+    obj1::NA.NEURO,
+    obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{
     sged::Array{Float64, 3},
     ress::Matrix{Float64},

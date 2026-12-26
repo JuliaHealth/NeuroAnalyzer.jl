@@ -188,11 +188,11 @@ _nibs_area(shape::Symbol, w::Real, h::Real)::Float64 =
     (shape === :ellipse ? π / 4 : 1.0) * w * h / 100
 
 # time at full current of a TES protocol (s): linear ramps count half; sham: the ramps only
-_nibs_dose_time(p::NeuroAnalyzer.NIBSPROTOCOL)::Float64 =
+_nibs_dose_time(p::NA.NIBSPROTOCOL)::Float64 =
     p.sham ? (p.ramp_in + p.ramp_out) / 2 : p.duration - (p.ramp_in + p.ramp_out) / 2
 
 # dose of each electrode of a TES protocol: f(|current|, area, time) → named tuple
-function _nibs_dose(p::NeuroAnalyzer.NIBSPROTOCOL, type::Symbol, f::Function)::DataFrame
+function _nibs_dose(p::NA.NIBSPROTOCOL, type::Symbol, f::Function)::DataFrame
     p.type === type || throw(ArgumentError("protocol must be a $type protocol (type: $(p.type))."))
     el = p.montage.elements
     t = _nibs_dose_time(p)
@@ -227,7 +227,7 @@ The electrode area is computed from its shape and size (rectangle: width × heig
 
 - `DataFrame`: one row per electrode: `:label`, `:current` (mA), `:area` (cm²), `:charge` (C), `:current_density` (A/m²), `:charge_density` (kC/m²)
 """
-tdcs_dose(p::NeuroAnalyzer.NIBSPROTOCOL)::DataFrame =
+tdcs_dose(p::NA.NIBSPROTOCOL)::DataFrame =
     _nibs_dose(p, :tDCS, (i, a, t) -> tdcs_dose(; current = i, pad_area = a, duration = t))
 
 """
@@ -245,7 +245,7 @@ The current of each electrode of the montage is its amplitude (peak-to-peak: 2 �
 
 - `DataFrame`: one row per electrode: `:label`, `:current` (mA), `:area` (cm²), `:charge` (C), `:current_density` (A/m²), `:charge_density` (kC/m²)
 """
-tacs_dose(p::NeuroAnalyzer.NIBSPROTOCOL)::DataFrame = _nibs_dose(
+tacs_dose(p::NA.NIBSPROTOCOL)::DataFrame = _nibs_dose(
     p,
     :tACS,
     (i, a, t) -> tacs_dose(;
@@ -273,7 +273,7 @@ Pulse width and interval are taken from the protocol waveform. The electrode are
 
 - `DataFrame`: one row per electrode: `:label`, `:current` (mA), `:area` (cm²), `:charge` (C), `:current_density` (A/m²), `:charge_density` (kC/m²)
 """
-tpcs_dose(p::NeuroAnalyzer.NIBSPROTOCOL)::DataFrame = _nibs_dose(
+tpcs_dose(p::NA.NIBSPROTOCOL)::DataFrame = _nibs_dose(
     p,
     :tPCS,
     (i, a, t) -> tpcs_dose(; current = i, pad_area = a, duration = t, pw = p.waveform[:pw], isi = p.waveform[:isi]),
