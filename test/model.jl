@@ -2,6 +2,7 @@ using Test
 using DataFrames
 using LinearAlgebra
 using Random
+using Statistics
 using GLMakie
 
 @info "Test: efield2d()"
@@ -199,6 +200,167 @@ fe0 = forward_eeg(el, src36, bem3, T_hm; mindist = 0)
 @test size(forward_eeg(el, src36, bem3, T_hm; mindist = 20).src.pos, 1) < 36
 @test_throws ArgumentError forward_eeg(el, src36, NeuroAnalyzer.BEM(bem3.surfaces, bem3.conductivity), T_hm)
 @test_throws ArgumentError forward_eeg(el[:, [:label, :x]], src36, bem3, T_hm)
+
+@info "Test: bem_solve(), bem_decimate(), bem_repair()"
+# BEM solution; reference: MNE-Python (make_bem_solution(), float32 in the file), 3 layers with the
+# isolated skull approach
+bem_ns = bem_solve(NeuroAnalyzer.BEM(bem3.surfaces, bem3.conductivity))
+@test size(bem_ns.solution) == (486, 486) && bem_ns.method === :linear
+@test maximum(abs.(bem_ns.solution .- bem3.solution)) < 1e-6 * maximum(abs.(bem3.solution))
+@test bem_ns.header[:solver] == "NeuroAnalyzer" && last(bem_ns.history) == "bem_solve(BEM)"
+# concentric spheres; reference: analytical solution of the potential of a radial dipole in a
+# homogeneous sphere (1 layer, 1280 triangles)
+v_ico, f_ico = NeuroAnalyzer._ico_surface(3)
+f_ico, _ = NeuroAnalyzer._mesh_outward(v_ico, f_ico)
+sph(r; f = f_ico, v = v_ico) = NeuroAnalyzer.SURFACE(v .* r, f; frame = :tkr)
+bem_s = bem_solve(NeuroAnalyzer.BEM([sph(90)], [0.3]))
+z_d = 0.05                                      # dipole (m) on the z axis, radial, 1 A·m
+rr = v_ico .* 0.09
+g_inf = [(rr[i, 3] - z_d) / norm(rr[i, :] .- [0, 0, z_d])^3 for i in axes(rr, 1)]
+v_bem = bem_s.solution * (g_inf .* 2 ./ (4π * 0.3))
+b_d = z_d / 0.09
+v_an = map(eachrow(v_ico)) do u
+    # V = Σ (2n + 1) b^(n - 1) P_n(cos θ) / (4π σ R²)
+    c, p0, p1, s = u[3], 1.0, u[3], 0.0
+    for n = 1:200
+        s += (2n + 1) * b_d^(n - 1) * p1
+        p0, p1 = p1, ((2n + 1) * c * p1 - n * p0) / (n + 1)
+    end
+    s / (4π * 0.3 * 0.09^2)
+end
+v_bem .-= sum(v_bem) / length(v_bem)
+v_an .-= sum(v_an) / length(v_an)
+@test cor(v_bem, v_an) > 0.999 && norm(v_bem .- v_an) / norm(v_an) < 0.03
+# 1 or 3 layers
+@test_throws ArgumentError bem_solve(NeuroAnalyzer.BEM([sph(80), sph(90)], [0.3, 0.3]))
+
+# decimation: one step back of the subdivision, whatever the order of the vertices and triangles
+v_ico2, f_ico2 = NeuroAnalyzer._ico_surface(2)
+rng_bem = Xoshiro(1)
+pv, pf = randperm(rng_bem, 642), randperm(rng_bem, 1280)
+f_mix = invperm(pv)[f_ico][pf, :]
+bem_mix = NeuroAnalyzer.BEM([sph(80; v = v_ico[pv, :], f = f_mix), sph(90)], [0.3, 0.3])
+bem_d = bem_decimate(bem_mix; triangles = 320)
+tri_set(v, f) = Set(Set(round.(Int, 1000 .* v[i, :]) for i in t) for t in eachrow(f))
+for (s, r) in zip(bem_d.surfaces, (80, 90))
+    @test size(s.vertices) == (162, 3) && tri_set(s.vertices, s.faces) == tri_set(v_ico2 .* r, f_ico2)
+end
+@test size(bem_decimate(bem_mix; triangles = 100).surfaces[1].faces, 1) == 80
+@test bem_decimate(bem_mix).surfaces[1].faces == f_mix
+@test_throws ArgumentError bem_decimate(bem_mix; triangles = 10)
+# not a subdivided mesh: octahedron with one triangle divided into 3
+v_oct, f_oct = NeuroAnalyzer._oct_surface(1)
+f_oct, _ = NeuroAnalyzer._mesh_outward(v_oct, f_oct)
+for _ = 1:12
+    local t_o = f_oct[1, :]
+    global v_oct = [v_oct; 1.1 .* sum(v_oct[t_o, :]; dims = 1) ./ 3]
+    local n_o = size(v_oct, 1)
+    global f_oct = [f_oct[2:end, :]; t_o[1] t_o[2] n_o; t_o[2] t_o[3] n_o; t_o[3] t_o[1] n_o]
+end
+@test size(f_oct, 1) == 32 && isnothing(NeuroAnalyzer._mesh_unsubdivide(f_oct, size(v_oct, 1)))
+@test_throws ArgumentError bem_decimate(NeuroAnalyzer.BEM([sph(10; v = v_oct, f = f_oct)], [0.3]); triangles = 20)
+
+# crossing surfaces: the outer skull is cut flat in front, as in an MRI with a part of the head missing
+flat(r, y) = (s = sph(r); s.vertices[:, 2] .= min.(s.vertices[:, 2], y); s)
+bem_x = NeuroAnalyzer.BEM([sph(80), flat(85, 74), flat(92, 77)], [0.3, 0.006, 0.3])
+@test isempty(NeuroAnalyzer._bem_crossings(bem_s.surfaces)) && isempty(NeuroAnalyzer._bem_crossings(bem3.surfaces))
+msg_x = NeuroAnalyzer._bem_crossings(bem_x.surfaces)
+@test length(msg_x) == 1 && startswith(msg_x[1], "inner skull crosses outer skull")
+@test_throws ArgumentError bem_solve(bem_x)
+bem_r = bem_repair(bem_x; mindist = 3)
+@test isempty(NeuroAnalyzer._bem_crossings(bem_r.surfaces))
+@test bem_r.surfaces[1].vertices == bem_x.surfaces[1].vertices
+for i = 2:3
+    local s_o, s_i = bem_r.surfaces[i], bem_r.surfaces[i - 1]
+    local g_i = NeuroAnalyzer._TriGrid(s_i.vertices, s_i.faces)
+    local d_r = NeuroAnalyzer._signed_dist(s_o.vertices, axes(s_o.vertices, 1), s_i.vertices, s_i.faces, g_i)[1]
+    @test minimum(d_r) > 2.98
+end
+@test bem_r.header[:repair].moved[1] == 0 && all(>(0), bem_r.header[:repair].moved[2:3])
+# only the vertices that were too close are moved
+far = findall(v -> v[2] < 60, eachrow(bem_x.surfaces[2].vertices))
+@test bem_r.surfaces[2].vertices[far, :] == bem_x.surfaces[2].vertices[far, :]
+@test size(bem_solve(bem_r).solution, 1) == 3 * 642
+# nothing to repair: the solution is kept
+@test bem_repair(bem_ns; mindist = 0.5).solution == bem_ns.solution
+@test_throws ArgumentError bem_repair(bem_x; mindist = 0)
+# edges crossing the other surface although all vertices are on the right side
+t_in = NeuroAnalyzer.SURFACE([0 0 -0.9; 0.1 0 0.9; -0.1 0.1 0.9; -0.1 -0.1 0.9], [1 2 4; 1 3 2; 1 4 3; 2 3 4])
+v_c = [-1.0 -1 -1; 1 -1 -1; 1 1 -1; -1 1 -1; -1 -1 1; 1 -1 1; 1 1 1; -1 1 1; 0.02 0.01 0.0]
+f_c = [1 3 2; 1 4 3; 1 2 6; 1 6 5; 2 3 7; 2 7 6; 3 4 8; 3 8 7; 4 1 5; 4 5 8; 5 6 9; 6 7 9; 7 8 9; 8 5 9]
+r_c = NeuroAnalyzer._surface_nested(t_in, NeuroAnalyzer.SURFACE(v_c, f_c))
+@test !r_c.nested
+# point inside a mesh with the grid = with the solid angle
+p_rnd = 2 .* rand(rng_bem, 2000, 3) .- 1
+g_c = NeuroAnalyzer._TriGrid(v_ico, f_ico)
+@test [NeuroAnalyzer._grid_inside(Tuple(p), v_ico, f_ico, g_c) for p in eachrow(p_rnd)] ==
+    NeuroAnalyzer._inside_surface(p_rnd, NeuroAnalyzer.SURFACE(v_ico, f_ico))
+
+@info "Test: run_freesurfer(), forward_eeg() and forward() with a head model"
+d_fs = mktempdir()
+kw_fs = (subject = "s1", subjects_dir = d_fs)
+@test_throws ArgumentError run_freesurfer("no_such_file.nii.gz"; kw_fs...)
+@test_throws ArgumentError run_freesurfer(""; subject = "bad name", subjects_dir = d_fs)
+@test_throws ArgumentError run_freesurfer(""; subject = "-s", subjects_dir = d_fs)
+@test_throws ArgumentError run_freesurfer(""; subject = "s1", subjects_dir = joinpath(d_fs, "with space"))
+@test_throws ArgumentError run_freesurfer(""; kw_fs..., steps = [:skull])
+@test_throws ArgumentError run_freesurfer(""; kw_fs..., steps = Symbol[])
+@test_throws ArgumentError run_freesurfer(""; kw_fs..., conductivity = [0.3])
+@test_throws ArgumentError run_freesurfer(""; kw_fs..., spacing = "5mm")
+@test_throws ArgumentError run_freesurfer(""; kw_fs..., freesurfer = d_fs)
+@test isempty(readdir(d_fs))
+# a running or interrupted reconstruction
+mkpath(joinpath(d_fs, "s1", "scripts"))
+touch(joinpath(d_fs, "s1", "scripts", "IsRunning.lh+rh"))
+@test_throws ArgumentError run_freesurfer(""; kw_fs...)
+rm(joinpath(d_fs, "s1", "scripts", "IsRunning.lh+rh"))
+# finished subject: only loaded, FreeSurfer is not needed (volume of fsaverage, BEM surfaces of sample)
+d_s1 = joinpath(d_fs, "s1")
+foreach(d -> mkpath(joinpath(d_s1, d)), ("bem", "mri/transforms"))
+cp(joinpath(testfiles_path, "mri", "mri-test-mgh.mgz"), joinpath(d_s1, "mri", "T1.mgz"); follow_symlinks = true)
+write(
+    joinpath(d_s1, "mri", "transforms", "talairach.xfm"),
+    "MNI Transform File\nTransform_Type = Linear;\nLinear_Transform =\n1 0 0 0\n0 1 0 10\n0 0 1 0;\n",
+)
+for (n, srf) in zip(("inner_skull", "outer_skull", "outer_skin"), bem3.surfaces)
+    export_surf(joinpath(d_s1, "bem", "$n.surf"), srf)
+end
+hd = run_freesurfer(""; kw_fs..., steps = [:bem], mindist = 0.5)
+@test hd.dir == d_s1 && isnothing(hd.src) && isempty(hd.surfaces) && hd.mri.frame === :tkr
+@test hd.bem.solution ≈ bem3.solution rtol = 1e-4
+@test import_bem(joinpath(d_s1, "bem", "s1-na-bem-sol.fif")).solution ≈ hd.bem.solution rtol = 1e-6
+# landmarks of the average brain moved by the inverse of the transform (y: -10 mm)
+lm_fsa = import_landmarks(joinpath(tf, "fsaverage-fiducials.fif"))
+T_fsa = hd.mri.header[:vox2ras_tkr] * inv(hd.mri.header[:vox2ras])
+for r in eachrow(hd.landmarks)
+    q = lm_fsa[findfirst(==(r.label), lm_fsa.label), :]
+    @test [r.x, r.y, r.z] ≈ (T_fsa * [q.x, q.y - 10, q.z, 1])[1:3] atol = 1e-6
+end
+# smaller surfaces and other conductivities
+hd = run_freesurfer(""; kw_fs..., steps = [:bem], mindist = 0.5, triangles = 80, conductivity = [0.33, 0.0042, 0.33])
+@test size(hd.bem.solution) == (126, 126) && hd.bem.conductivity == [0.33, 0.0042, 0.33]
+
+# head model and digitization: coregistration, then the forward solution
+hm = (
+    bem = bem3,
+    src = src36,
+    scalp = import_surf(joinpath(tf, "sample-outer_skin.surf"); tkr = true),
+    landmarks = import_landmarks(joinpath(tf, "sample-fiducials.fif")),
+)
+dig_me = import_dig(joinpath(tf, "mne-test-meg-eeg-info.fif"))
+T_me = coregister(hm.scalp, hm.landmarks, dig_me)
+fh = forward_eeg(dig_me, hm; mindist = 0)
+@test fh.labels == filter(l -> startswith(l, "eeg_") && l != "eeg_0", dig_me.label)
+@test fh.gain ≈ forward_eeg(dig_me[in(fh.labels).(dig_me.label), :], src36, bem3, T_me; mindist = 0).gain
+fh = forward(joinpath(tf, "mne-test-meg-eeg-info.fif"), hm; mindist = 0)
+@test fh.labels == fwd_ref.labels
+# close to the solution with the manual coregistration
+for ty in ("grad", "mag", "eeg")
+    i = findall(==(ty), fh.channel_type)
+    @test cor(vec(fh.gain[i, :]), vec(fwd_ref.gain[i, :])) > 0.9
+end
+@test_throws ArgumentError forward_eeg(dig_me, (bem = bem3, src = nothing, scalp = hm.scalp, landmarks = hm.landmarks))
+@test_throws ArgumentError forward_eeg(dig_me[dig_me.kind .!= "eeg", :], hm)
 
 # CTF recording with third-order gradient compensation (271 axial gradiometers, reference sensors);
 # reference: MNE-Python; the head is shifted by 50 mm to fit in the helmet

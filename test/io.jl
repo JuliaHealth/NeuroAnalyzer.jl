@@ -612,6 +612,22 @@ bem = import_bem(bem_dir)
 @test length(import_bem(bem_dir; layers = 1).surfaces) == 1
 @test_throws ArgumentError import_bem(bem_dir; layers = 2)
 @test_throws ArgumentError import_bem(tmp)
+# crossing surfaces: imported with a warning (narrow outer skull, crosses the inner skull and the scalp)
+bem_c = import_bem(bem_dir)
+@test isempty(NeuroAnalyzer._bem_crossings(bem_c.surfaces))
+bem_c.surfaces[2].vertices = bem_c.surfaces[2].vertices .* [0.3 1 1]
+@test length(NeuroAnalyzer._bem_crossings(bem_c.surfaces)) == 2
+@test occursin("bem_repair", mktemp() do f, io
+    v_old = NeuroAnalyzer.verbose
+    NeuroAnalyzer.verbose = true
+    try
+        redirect_stdout(() -> redirect_stderr(() -> NeuroAnalyzer._bem_warn_crossings(bem_c), io), io)
+    finally
+        NeuroAnalyzer.verbose = v_old
+    end
+    flush(io)
+    read(f, String)
+end)
 # surface files, innermost first; FreeSurfer .surf
 f3 = joinpath.(bem_dir, ["inner_skull.tri", "outer_skull.tri", "outer_skin.tri"])
 @test import_bem(f3; conductivity = [0.33, 0.0042, 0.33]).conductivity == [0.33, 0.0042, 0.33]

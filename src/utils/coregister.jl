@@ -17,7 +17,7 @@ const _COREG_FIDUCIALS = ("nasion", "lpa", "rpa")
 Coregister the digitized head (EEG/MEG measurement, head frame) with the MRI of the subject: find the transform from the head frame to the frame of the MRI surfaces (usually `:tkr`, MRI surface RAS), as `mne coreg`.
 
 1. Fiducials: the digitized landmarks (nasion, LPA, RPA) are fitted to the landmarks of the MRI (`import_landmarks()`, e.g. `*-fiducials.fif`), weighted by `weights`.
-2. Iterative closest point (ICP): the head shape points (`kinds`: HPI coils, EEG electrodes, extra points) are fitted to the closest points of the scalp surface, together with the landmarks (fitted to the closest points of the scalp, `fid_match = :nearest`, or to the landmarks of the MRI, `fid_match = :matched`), until the transform changes by less than `tol`.
+2. Iterative closest point (ICP): the head shape points (`kinds`: HPI coils, EEG electrodes, extra points) are fitted to the closest points of the scalp surface, together with the landmarks (fitted to the landmarks of the MRI, `fid_match = :matched`, or to the closest points of the scalp, `fid_match = :nearest`), until the transform changes by less than `tol`.
 3. Optionally (`omit`), head shape points farther than `omit` mm from the scalp are omitted (e.g. points on the hair or the nose bridge, moved digitizer) and ICP is repeated.
 
 The head shape points are matched to the closest points of the scalp triangles and ICP is run until it converges; MNE-Python matches the closest vertices and stops when the changes are below 0.2 mm and 0.2°, so its transform can differ by a few mm along the scalp (with a slightly larger distance to the scalp; with the same matching and number of iterations, the transforms agree within about 1 mm).
@@ -31,7 +31,7 @@ The transform is rigid (rotation and translation), or with `scale = true` includ
 - `dig::DataFrame`: digitized points in the head frame (`import_dig()`)
 - `kinds::Vector{String}=["hpi", "eeg", "extra"]`: kinds of the digitized points used as the head shape
 - `weights::Dict{String, <:Real}=Dict("nasion" => 10, "lpa" => 1, "rpa" => 1)`: weights of the landmarks (head shape points: weight 1)
-- `fid_match::Symbol=:nearest`: target of the landmarks during ICP: `:nearest` (closest point of the scalp) or `:matched` (landmarks of the MRI)
+- `fid_match::Symbol=:matched`: target of the landmarks during ICP: `:matched` (landmarks of the MRI; they keep the head from rotating along the scalp) or `:nearest` (closest point of the scalp; if the landmarks of the MRI are not reliable)
 - `scale::Bool=false`: fit a uniform scaling as well
 - `omit::Union{Nothing, Real}=nothing`: omit head shape points farther than `omit` mm from the scalp after the first fit
 - `iterations::Int64=50`: maximum number of ICP iterations
@@ -47,7 +47,7 @@ function coregister(
     dig::DataFrame;
     kinds::Vector{String} = ["hpi", "eeg", "extra"],
     weights::Dict{String, <:Real} = Dict("nasion" => 10, "lpa" => 1, "rpa" => 1),
-    fid_match::Symbol = :nearest,
+    fid_match::Symbol = :matched,
     scale::Bool = false,
     omit::Union{Nothing, Real} = nothing,
     iterations::Int64 = 50,
@@ -236,37 +236,13 @@ end
 _coreg_dist(p::AbstractMatrix{<:Real}, srf::NeuroAnalyzer.SURFACE, adj::Vector{Vector{Int64}})::Vector{Float64} =
     LinearAlgebra.norm.(eachrow(p .- _coreg_closest(p, srf, adj)))
 
-# closest point of triangle abc to point p (Ericson, Real-Time Collision Detection, 5.1.5)
-function _closest_point_triangle(
+# closest point of triangle abc to point p
+_closest_point_triangle(
     p::AbstractVector{<:Real},
     a::AbstractVector{<:Real},
     b::AbstractVector{<:Real},
     c::AbstractVector{<:Real},
-)::Vector{Float64}
-    ab = b .- a
-    ac = c .- a
-    ap = p .- a
-    d1 = LinearAlgebra.dot(ab, ap)
-    d2 = LinearAlgebra.dot(ac, ap)
-    (d1 <= 0 && d2 <= 0) && return Float64.(a)
-    bp = p .- b
-    d3 = LinearAlgebra.dot(ab, bp)
-    d4 = LinearAlgebra.dot(ac, bp)
-    (d3 >= 0 && d4 <= d3) && return Float64.(b)
-    vc = d1 * d4 - d3 * d2
-    (vc <= 0 && d1 >= 0 && d3 <= 0) && return a .+ (d1 / (d1 - d3)) .* ab
-    cp = p .- c
-    d5 = LinearAlgebra.dot(ab, cp)
-    d6 = LinearAlgebra.dot(ac, cp)
-    (d6 >= 0 && d5 <= d6) && return Float64.(c)
-    vb = d5 * d2 - d1 * d6
-    (vb <= 0 && d2 >= 0 && d6 <= 0) && return a .+ (d2 / (d2 - d6)) .* ac
-    va = d3 * d6 - d5 * d4
-    (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) &&
-        return b .+ ((d4 - d3) / ((d4 - d3) + (d5 - d6))) .* (c .- b)
-    den = 1 / (va + vb + vc)
-    return a .+ ab .* (vb * den) .+ ac .* (vc * den)
-end
+)::Vector{Float64} = collect(_closest_on_tri(ntuple.((k -> Float64(p[k]), k -> Float64(a[k]), k -> Float64(b[k]), k -> Float64(c[k])), 3)...))
 
 """
     locs_project(locs, scalp, T; <keyword arguments>)

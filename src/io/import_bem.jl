@@ -20,12 +20,12 @@ A complete model (surfaces, conductivities and, optionally, the solution) is sto
 
 - BEM model (`*-bem.fif`, e.g. `sample-5120-5120-5120-bem.fif`, `make_bem_model()`) or BEM solution (`*-bem-sol.fif`, `make_bem_solution()`); conductivities from the file (1 layer: 0.3 S/m; 3 layers: 0.3, 0.006, 0.3 S/m if missing); vertex coordinates converted from m to mm; vertex normals stored as `values[:normals]`; frame `:tkr` or `:head`
 
-The surface files of a FreeSurfer subject (`bem/` folder, made by `mne watershed_bem` or `mne flash_bem`) are not models: each file holds one surface only (`inner_skull`, `outer_skull`, `outer_skin`, as FreeSurfer surfaces `.surf` or MNE ASCII triangles `.tri`; each can be loaded as a `SURFACE` with `import_surf(file_name; tkr = true)` or `import_tri()`). From them, a model is assembled: the surfaces are ordered by their names, the conductivities are given by `conductivity` (default: 1 layer: 0.3 S/m; 3 layers: 0.3, 0.006, 0.3 S/m), and there is no solution. Two ways:
+The surface files of a FreeSurfer subject (`bem/` folder, made by `mne watershed_bem` or `mne flash_bem`) are not models: each file holds one surface only (`inner_skull`, `outer_skull`, `outer_skin`, as FreeSurfer surfaces `.surf` or MNE ASCII triangles `.tri`; each can be loaded as a `SURFACE` with `import_surf(file_name; tkr = true)` or `import_tri()`). From them, a model is assembled: the surfaces are ordered by their names, the conductivities are given by `conductivity` (default: 1 layer: 0.3 S/m; 3 layers: 0.3, 0.006, 0.3 S/m), and there is no solution (`bem_solve()`). Two ways:
 
 - the `bem/` folder: `.surf` is used if both `.surf` and `.tri` exist; 3 layers, or 1 layer (inner skull) with `layers = 1`
 - a vector of surface files, innermost first; other surfaces (e.g. the cortex: `lh.white`, `rh.pial`) are not BEM surfaces and are not accepted (`import_surf()`)
 
-Surfaces are ordered innermost first (inner skull, outer skull, scalp); MNE-Python FIFF files store them outermost first, the blocks of the solution matrix are reordered accordingly. Surfaces read from `.surf` and `.tri` files are in MRI surface RAS (`:tkr`), the frame of the MNE-Python BEM models. The model is checked when it is created (closed surfaces with the normals pointing outwards, ordered innermost first).
+Surfaces are ordered innermost first (inner skull, outer skull, scalp); MNE-Python FIFF files store them outermost first, the blocks of the solution matrix are reordered accordingly. Surfaces read from `.surf` and `.tri` files are in MRI surface RAS (`:tkr`), the frame of the MNE-Python BEM models. The model is checked when it is created (closed surfaces with the normals pointing outwards, ordered innermost first); if the surfaces cross, a warning is shown and the model must be repaired (`bem_repair()`).
 
 # Arguments
 
@@ -107,6 +107,7 @@ function import_bem(
         header = Dict{Symbol, Any}(:files => String.(file_names), :file_type => "surfaces"),
     )
     _info("Imported: BEM, $(length(surfs)) layer$(length(surfs) == 1 ? "" : "s")")
+    _bem_warn_crossings(bem)
     return bem
 end
 
@@ -197,5 +198,7 @@ function _import_bem_fiff(file_name::String)::NeuroAnalyzer.BEM
         :solver => isempty(sol) ? nothing : "MNE-Python",
         :surface_ids => ids[p],
     )
-    return NeuroAnalyzer.BEM(surfs, Float64.(sigma); solution = sol, method = method, header = header)
+    bem = NeuroAnalyzer.BEM(surfs, Float64.(sigma); solution = sol, method = method, header = header)
+    _bem_warn_crossings(bem)
+    return bem
 end

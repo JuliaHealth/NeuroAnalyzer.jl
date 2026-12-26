@@ -422,7 +422,7 @@ function dipole_fit(
     all(c -> c in names(eeg), ("label", "x", "y", "z")) ||
         throw(ArgumentError("eeg must have the columns label, x, y, z (mm, head frame)."))
     size(s, 1) == DataFrames.nrow(eeg) || throw(ArgumentError("s must have one row per electrode of eeg."))
-    isempty(bem.solution) && throw(ArgumentError("bem has no solution (import a *-bem-sol.fif file)."))
+    isempty(bem.solution) && throw(ArgumentError("bem has no solution (bem_solve())."))
     _check_transform(head_mri)
     model = _fwd_model_eeg(Float64.(Matrix(eeg[:, [:x, :y, :z]])), String.(eeg.label), bem, head_mri)
     isnothing(proj) || size(proj) == (size(s, 1), size(s, 1)) ||

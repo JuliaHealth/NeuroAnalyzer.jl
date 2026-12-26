@@ -3,22 +3,28 @@ export forward_eeg
 
 """
     forward_eeg(eeg, src, bem, head_mri; <keyword arguments>)
+    forward_eeg(dig, head; <keyword arguments>)
 
-Compute the EEG forward solution (lead field) with a boundary element model (linear collocation, BEM solution of `import_bem()`):
+Compute the EEG forward solution (lead field) with a boundary element model (linear collocation, BEM solution of `bem_solve()` or `import_bem()`):
 
 1. sources outside the inner skull or closer than `mindist` to it are omitted
 2. the potential of a unit dipole (x, y, z of the head frame) at each source is computed at the vertices of the BEM surfaces in an infinite homogeneous medium
 3. the BEM solution matrix turns these potentials into the potentials on the scalp surface
 4. the potential at each electrode is interpolated in the scalp triangle onto which the electrode projects
 
+With the head model of `run_freesurfer()` (`head`) and the digitized points of the recording (`dig`), the head is coregistered with the MRI first (`coregister()`: landmarks, then the head shape points and electrodes fitted to the scalp); the electrodes are the points of the kind `"eeg"`, without the reference (`"eeg_0"`). The automatic coregistration is less exact than a manual one (electrodes shifted by several mm); for the best accuracy check it (`coreg_error()`) and give a corrected transform as `head_mri`.
+
 # Arguments
 
 - `eeg::DataFrame`: electrodes: `:label` and positions `:x`, `:y`, `:z` (mm, head frame), e.g. the `"eeg"` points of `import_dig()` or EEG positions moved to the head frame (`locs_head_frame()`)
 - `src::NeuroAnalyzer.SOURCESPACE`: source space in the frame of the MRI (`:tkr`, `import_src()`, `source_space()`, `source_space_volume()`)
-- `bem::NeuroAnalyzer.BEM`: BEM model with its solution (`import_bem()` of a `*-bem-sol.fif` file), frame of the MRI
+- `bem::NeuroAnalyzer.BEM`: BEM model with its solution (`bem_solve()`, `import_bem()` of a `*-bem-sol.fif` file), frame of the MRI
 - `head_mri::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the head frame to the MRI (`coregister()`, `import_trans()`)
+- `dig::DataFrame`: digitized points in the head frame: electrodes, landmarks and, for a better fit, head shape points (`import_dig()`)
+- `head::NamedTuple`: head model of the subject (`run_freesurfer()`) with the fields `bem`, `src`, `scalp` and `landmarks`
 - `mindist::Real=5.0`: minimum distance of the sources to the inner skull (mm)
 - `ref::Union{Nothing, AbstractVector{<:Real}}=nothing`: position (x, y, z, mm, head frame) of the reference electrode of the recording: the potential at the reference is subtracted (when the FIFF channels store the position of the reference); `nothing`: potentials against infinity (re-referencing, e.g. to the average, can be applied to the gain matrix)
+- `omit::Union{Nothing, Real}=nothing`: with `head`: omit head shape points farther than `omit` mm from the scalp, see `coregister()`
 
 # Returns
 
@@ -37,7 +43,7 @@ function forward_eeg(
     all(c -> c in names(eeg), ("label", "x", "y", "z")) ||
         throw(ArgumentError("eeg must have the columns label, x, y, z (mm, head frame)."))
     DataFrames.nrow(eeg) > 0 || throw(ArgumentError("eeg has no electrodes."))
-    isempty(bem.solution) && throw(ArgumentError("bem has no solution (import a *-bem-sol.fif file)."))
+    isempty(bem.solution) && throw(ArgumentError("bem has no solution (bem_solve())."))
     bem.method === :linear || throw(ArgumentError("Only linear collocation BEM solutions are supported."))
     src.frame === bem.frame ||
         throw(ArgumentError("src (:$(src.frame)) and bem (:$(bem.frame)) must be in the same frame."))
@@ -88,6 +94,28 @@ function forward_eeg(
         ),
         String[],
     )
+end
+
+function forward_eeg(
+    dig::DataFrame,
+    head::NamedTuple;
+    mindist::Real = 5.0,
+    ref::Union{Nothing, AbstractVector{<:Real}} = nothing,
+    omit::Union{Nothing, Real} = nothing,
+)::NeuroAnalyzer.FORWARD
+    T = _head_coregister(dig, head, omit)
+    eeg = dig[(dig.kind .== "eeg") .& (dig.label .!= "eeg_0"), :]
+    DataFrames.nrow(eeg) > 0 || throw(ArgumentError("dig has no EEG electrodes (kind \"eeg\")."))
+    return forward_eeg(eeg, head.src, head.bem, T; mindist = mindist, ref = ref)
+end
+
+# head → MRI transform for the head model of run_freesurfer()
+function _head_coregister(dig::DataFrame, head::NamedTuple, omit::Union{Nothing, Real})::Matrix{Float64}
+    for (k, how) in ((:bem, "steps = [:cortex, :bem]"), (:src, "steps = [:cortex, :bem]"), (:scalp, ""), (:landmarks, "marked on the MRI"))
+        isnothing(get(head, k, nothing)) &&
+            throw(ArgumentError("head has no $k" * (isempty(how) ? "" : " ($how)") * ", see run_freesurfer()."))
+    end
+    return coregister(head.scalp, head.landmarks, dig; omit = omit)
 end
 
 # sources inside a closed surface and at least mindist (mm) from its vertices (as MNE-Python);
@@ -233,6 +261,7 @@ end
 
 """
     forward(file_name, src, bem, head_mri; <keyword arguments>)
+    forward(file_name, head; <keyword arguments>)
 
 Compute the MEG and EEG forward solution (lead field) of a FIFF measurement (Neuromag/MEGIN, MNE-Python; channel positions, MEG coil types and the device → head transform of the file) with a boundary element model (`forward_eeg()` for EEG electrodes given as positions).
 
@@ -242,17 +271,21 @@ Compute the MEG and EEG forward solution (lead field) of a FIFF measurement (Neu
 
 Rows: MEG channels, then EEG channels, in the order of the file.
 
+With the head model of `run_freesurfer()` (`head`), the head is coregistered with the MRI first (`coregister()`), using the digitized points of the file (`import_dig()`).
+
 # Arguments
 
 - `file_name::String`: FIFF file with the measurement information (raw, epochs, evoked, `*-info.fif`)
 - `src::NeuroAnalyzer.SOURCESPACE`: source space in the frame of the MRI (`:tkr`)
-- `bem::NeuroAnalyzer.BEM`: BEM model with its solution (`import_bem()`), frame of the MRI
+- `bem::NeuroAnalyzer.BEM`: BEM model with its solution (`bem_solve()`, `import_bem()`), frame of the MRI
 - `head_mri::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the head frame to the MRI (`coregister()`, `import_trans()`)
+- `head::NamedTuple`: head model of the subject (`run_freesurfer()`) with the fields `bem`, `src`, `scalp` and `landmarks`
 - `meg::Bool=true`: MEG channels
 - `eeg::Bool=true`: EEG channels (requires a 3-layer BEM model)
 - `mindist::Real=5.0`: minimum distance of the sources to the inner skull (mm)
 - `exclude_bads::Bool=false`: omit the bad channels of the file
 - `coil_def::String=joinpath(NeuroAnalyzer.res_path, "coil_def.dat")`: MEG coil definitions (file of MNE-Python)
+- `omit::Union{Nothing, Real}=nothing`: with `head`: omit head shape points farther than `omit` mm from the scalp, see `coregister()`
 
 # Returns
 
@@ -270,7 +303,7 @@ function forward(
     coil_def::String = joinpath(NeuroAnalyzer.res_path, "coil_def.dat"),
 )::NeuroAnalyzer.FORWARD
     meg || eeg || throw(ArgumentError("meg and/or eeg must be true."))
-    isempty(bem.solution) && throw(ArgumentError("bem has no solution (import a *-bem-sol.fif file)."))
+    isempty(bem.solution) && throw(ArgumentError("bem has no solution (bem_solve())."))
     bem.method === :linear || throw(ArgumentError("Only linear collocation BEM solutions are supported."))
     src.frame === bem.frame ||
         throw(ArgumentError("src (:$(src.frame)) and bem (:$(bem.frame)) must be in the same frame."))
@@ -318,6 +351,16 @@ function forward(
         ),
         String[],
     )
+end
+
+function forward(
+    file_name::String,
+    head::NamedTuple;
+    omit::Union{Nothing, Real} = nothing,
+    kwargs...,
+)::NeuroAnalyzer.FORWARD
+    T = _head_coregister(import_dig(file_name), head, omit)
+    return forward(file_name, head.src, head.bem, T; kwargs...)
 end
 
 # ------------------------------------------------------------------------------
@@ -491,7 +534,7 @@ function _fwd_model_fiff(
     coil_def::String = joinpath(NeuroAnalyzer.res_path, "coil_def.dat"),
     ch::Union{Nothing, Vector{String}} = nothing,
 )
-    isempty(bem.solution) && throw(ArgumentError("bem has no solution (import a *-bem-sol.fif file)."))
+    isempty(bem.solution) && throw(ArgumentError("bem has no solution (bem_solve())."))
     bem.method === :linear || throw(ArgumentError("Only linear collocation BEM solutions are supported."))
     fs, fo, _ = load_fiff(file_name; read_data = false)
     mi = fs[:meas_info]

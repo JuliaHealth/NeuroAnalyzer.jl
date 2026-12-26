@@ -1010,9 +1010,10 @@ dig_syn = DataFrame(
 )
 DataFrames.metadata!(dig_syn, "frame", :head; style = :note)
 moved(T) = maximum(NeuroAnalyzer.LinearAlgebra.norm.(eachrow(NeuroAnalyzer._apply_transform(T, head_pts) .- mri_pts)))
-T = coregister(scalp, lm, dig_syn; fid_match = :matched)
+T = coregister(scalp, lm, dig_syn)
 @test moved(T) < 0.5
-@test moved(coregister(scalp, lm, dig_syn)) < 3
+@test T == coregister(scalp, lm, dig_syn; fid_match = :matched)
+@test moved(coregister(scalp, lm, dig_syn; fid_match = :nearest)) < 3
 e = coreg_error(scalp, dig_syn, T; kinds = ["extra"])
 @test DataFrames.nrow(e) == length(up) && maximum(e.distance) < 0.5
 # scaling: head 5% smaller
