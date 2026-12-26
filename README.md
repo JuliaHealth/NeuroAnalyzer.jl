@@ -16,6 +16,22 @@ Note: this toolbox is under active development and its API is subject to changes
 
 ## Installation
 
+A single command installs (or updates) Julia and NeuroAnalyzer.
+
+Linux and macOS:
+
+```sh
+curl -fsSL https://neuroanalyzer.org/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://neuroanalyzer.org/install.ps1 | iex
+```
+
+### From Julia
+
 We recommend installing NeuroAnalyzer from the project repository (which is always up to date).
 
 The stable branch is `main` and is installed by default:

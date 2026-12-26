@@ -19,7 +19,7 @@ steps:
       - mkdir ~/NeuroAnalyzer/plugins
 
       - apt-get update
-      - apt-get install -y xvfb ncftp git libpcre3
+      - apt-get install -y xvfb lftp ca-certificates git libpcre3
 
       - ln -s /usr/lib/x86_64-linux-gnu/libpcre.so.3 /usr/lib/x86_64-linux-gnu/libpcre.so.1
 
@@ -31,4 +31,17 @@ steps:
       - DISPLAY=:0 xvfb-run -a -s '-screen 0 1024x768x24' julia --project make_html.jl
       - mv build docs
       - sed -i 's/main\/docs\/src\/index.md/main\/docs\//g' docs/index.html
-      - ncftpput -R -u "$FTP_USER" -p "$FTP_PASS" $FTP / docs
+      # encrypted connection only, with the certificate checked: the secret "ftp" must be
+      # h7530498.hostingrd.pl (the certificate is not valid for ftp.h7530498.hostingrd.pl)
+      - |
+        lftp <<EOF
+        set cmd:fail-exit yes
+        set ssl:verify-certificate yes
+        set ftp:ssl-force yes
+        set ftp:ssl-protect-data yes
+        set net:max-retries 3
+        set net:reconnect-interval-base 5
+        open -u "$FTP_USER","$FTP_PASS" "$FTP"
+        mirror --reverse --dereference --no-perms docs /docs
+        bye
+        EOF

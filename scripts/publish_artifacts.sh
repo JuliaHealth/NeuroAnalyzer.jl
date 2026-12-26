@@ -33,7 +33,9 @@
 #                                        ../NeuroAnalyzer-artifacts next to NeuroAnalyzer.jl)
 #   NA_DIR                               NeuroAnalyzer.jl checkout (default: parent of the
 #                                        script directory)
-#   NA_FTP_HOST, NA_FTP_USER, NA_FTP_PASS  FTP login (only needed for uploading)
+#   NA_FTP_HOST, NA_FTP_USER, NA_FTP_PASS  FTP login (only needed for uploading); the
+#                                        certificate of the server is checked: the host is
+#                                        h7530498.hostingrd.pl, without "ftp."
 
 # fail on errors
 set -euo pipefail
@@ -120,7 +122,9 @@ upload() {
   echo "Uploading $name"
   lftp <<EOF
 set cmd:fail-exit yes
-set ssl:verify-certificate no
+set ssl:verify-certificate yes
+set ftp:ssl-force yes
+set ftp:ssl-protect-data yes
 set net:max-retries 3
 set net:reconnect-interval-base 5
 open -u "$NA_FTP_USER","$NA_FTP_PASS" "$NA_FTP_HOST"

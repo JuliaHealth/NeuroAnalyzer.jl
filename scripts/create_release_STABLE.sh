@@ -70,7 +70,7 @@ if [[ -z "$VERSION" ]]; then
   exit 1
 fi
 
-for cmd in git julia find grep sed mktemp ncftpput lftp curl tar gzip cmp stat python3; do
+for cmd in git julia find grep sed mktemp lftp curl tar gzip cmp stat python3; do
   require_cmd "$cmd"
 done
 [[ "$REGISTRY" -eq 1 ]] && require_cmd gh && require_cmd xdg-open
@@ -163,7 +163,7 @@ if [[ "$DOCKER" -eq 1 ]]; then
   rm -rf "$DOCKER_CHECK_CFG"
 fi
 
-# temporary files (docs build, FTP login file) are removed on exit
+# temporary files (docs build) are removed on exit
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -334,10 +334,20 @@ julia --project make_html.jl
 mv build docs
 sed -i 's/main\/docs\/src\/index.md/main\/docs\//g' docs/index.html
 
-# FTP credentials are read from a private login file, not passed on the command line
-FTP_LOGIN="$TMP_DIR/ftp_login.cfg"
-( umask 077; printf 'host %s\nuser %s\npass %s\n' "$NA_FTP_HOST" "$NA_FTP_USER" "$NA_FTP_PASS" > "$FTP_LOGIN" )
-ncftpput -R -f "$FTP_LOGIN" / docs
+# encrypted connection only, with the certificate checked: the host must be
+# h7530498.hostingrd.pl (the certificate is not valid for ftp.h7530498.hostingrd.pl)
+# (the login is passed inside the script, not on the command line)
+lftp <<EOF
+set cmd:fail-exit yes
+set ssl:verify-certificate yes
+set ftp:ssl-force yes
+set ftp:ssl-protect-data yes
+set net:max-retries 3
+set net:reconnect-interval-base 5
+open -u "$NA_FTP_USER","$NA_FTP_PASS" "$NA_FTP_HOST"
+mirror --reverse --dereference --no-perms docs /docs
+bye
+EOF
 
 # create ZIP archive and publish it as a new version on zenodo.org
 cd "$NA_DIR"

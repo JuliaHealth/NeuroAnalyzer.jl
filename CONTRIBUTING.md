@@ -58,6 +58,12 @@ julia --project -e 'using Pkg; Pkg.test(; test_args = ["process", "analyze"])'
 
 The first run downloads about 1.5 GB of test files. The files are tested in parallel; the number of processes and their threads can be set with the environment variables described in [`test/runtests.jl`](test/runtests.jl).
 
+`Pkg.test()` stops testing a file at its first problem. To run all tests on another computer without stopping on errors, and save the report, logs and details of the system to one archive that can be shared:
+
+```sh
+julia scripts/neuroanalyzer_tests.jl
+```
+
 ## License
 
 Contributions are distributed under the license of the project, [The 2-Clause BSD License](LICENSE).

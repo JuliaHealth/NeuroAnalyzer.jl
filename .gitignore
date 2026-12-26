@@ -5,3 +5,5 @@
 *.cov
 /scripts/sysimage/
 /scripts/neurotester_check/
+/scripts/neuroanalyzer_benchmark/
+/scripts/neuroanalyzer_tests/
