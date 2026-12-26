@@ -227,7 +227,7 @@ function Base.summary(
     )
 
     df = _build_summary_df(g) do idx
-        return rmna(x[idx]), length(x[idx])
+        return rmna(vec(x[idx])), length(x[idx])
     end
 
     _print_summary_table(g, df, d)

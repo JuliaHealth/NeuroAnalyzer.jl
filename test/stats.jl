@@ -697,4 +697,6 @@ let rng = Xoshiro(3), x = randn(rng, 8, 1, 30), y = randn(rng, 9, 1, 30), z = ra
     end
 end
 
+@test nrow(summary(m1, m2; g = ["a", "b"])) == 2
+
 true

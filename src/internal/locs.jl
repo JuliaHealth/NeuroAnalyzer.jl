@@ -162,6 +162,7 @@ function _ch_locs(
     # validate before indexing, so that an out-of-range index gives a clear error
     _check_ch_locs(ch, labels(obj), obj.locs[!, :label])
     chl = labels(obj)[ch]
+    chl isa String && (chl = [chl])
     chs = intersect(obj.locs[!, :label], chl)
     return Base.filter(:label => in(chs), obj.locs)
 end

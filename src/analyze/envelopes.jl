@@ -265,11 +265,11 @@ function tenv_mean(
 }
     # validate
     if dims == 1
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
     elseif dims == 2
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     elseif dims == 3
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     end
 
@@ -322,11 +322,11 @@ function tenv_median(
 }
     # validate
     if dims == 1
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
     elseif dims == 2
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     elseif dims == 3
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     end
 
@@ -493,11 +493,11 @@ function penv_mean(
 }
     # validate
     if dims == 1
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
     elseif dims == 2
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     elseif dims == 3
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     end
 
@@ -586,11 +586,11 @@ function penv_median(
 }
     # validate
     if dims == 1
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
     elseif dims == 2
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     elseif dims == 3
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     end
 
@@ -821,11 +821,11 @@ function senv_mean(
 } where {T <: CWT}
     # validate
     if dims == 1
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
     elseif dims == 2
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     elseif dims == 3
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     end
 
@@ -925,11 +925,11 @@ function senv_median(
 } where {T <: CWT}
     # validate
     if dims == 1
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
     elseif dims == 2
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     elseif dims == 3
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     end
 
@@ -1057,11 +1057,11 @@ function henv_mean(
 }
     # validate
     if dims == 1
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
     elseif dims == 2
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     elseif dims == 3
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     end
 
@@ -1116,11 +1116,11 @@ function henv_median(
 }
     # validate
     if dims == 1
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
     elseif dims == 2
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     elseif dims == 3
-        nchannels(obj) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
+        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 || throw(ArgumentError("Number of channels must be ≥ 2."))
         nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
     end
 
