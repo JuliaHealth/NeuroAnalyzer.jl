@@ -66,6 +66,7 @@ using p7zip_jll: p7zip
 
 const CHILD = !isempty(ARGS) && ARGS[1] == "--child"
 CHILD && @eval using NeuroAnalyzer
+CHILD && @eval import Pkg
 
 # version of the format of report.toml
 const FORMAT = 1
@@ -95,6 +96,8 @@ const RESULTS = joinpath(@__DIR__, "neurotester_check")
 function present(name::String, full::Bool, quick::Bool, monitor::Int, dir::String, trace::Bool)
     GLM = NeuroAnalyzer.GLMakie
     G = GLM.GLFW
+    # before the tests: it reads all files of the package
+    versions = revisions()
     # loaded in all processes at the same time, but only one window is open at a time
     touch(joinpath(dir, name * ".ready"))
     while !isfile(joinpath(dir, name * ".go"))
@@ -157,10 +160,8 @@ function present(name::String, full::Bool, quick::Bool, monitor::Int, dir::Strin
         ws = G.GetWindowSize(win)
         scale = G.GetWindowContentScale(win)
         gl(x) = unsafe_string(GLM.glGetString(x))
-        root = pkgdir(NeuroAnalyzer)
-        commit = isdir(joinpath(root, ".git")) ? output(`git -C $root rev-parse --short HEAD`) : ""
         d = Dict{String, Any}(
-            "neuroanalyzer" => string(pkgversion(NeuroAnalyzer), commit == "" ? "" : " ($commit)"),
+            versions...,
             "glmakie" => string(pkgversion(GLM)),
             "glfw" => string(G.GetVersion()),
             "gl_vendor" => gl(GLM.GL_VENDOR),
@@ -236,6 +237,53 @@ function present(name::String, full::Bool, quick::Bool, monitor::Int, dir::Strin
     return nothing
 end
 
+# commit of a git repository; empty: not known
+function commit(root::String)::String
+    c = output(`git -C $root rev-parse HEAD`)
+    c == "" && return ""
+    changed = output(`git -C $root status --porcelain -- src Project.toml`) != ""
+    return first(c, 8) * (changed ? ", with uncommitted changes" : "")
+end
+
+# commit of a package installed by Pkg, which does not save it: the one with the same files (git tree)
+# in the repositories downloaded by Pkg; not found: hash of the tree (`git log --format="%h %T"`)
+function installed_commit(root::String)::String
+    tree = try
+        bytes2hex(Pkg.GitTools.tree_hash(root))
+    catch
+        return ""
+    end
+    for depot in DEPOT_PATH
+        clones = joinpath(depot, "clones")
+        for d in (isdir(clones) ? readdir(clones; join = true) : String[])
+            isdir(d) || continue
+            for l in eachsplit(output(`git --git-dir=$d log --all --format="%H %T"`), '\n')
+                endswith(l, " " * tree) && return String(first(l, 8))
+            end
+        end
+    end
+    return "tree " * first(tree, 8)
+end
+
+# version and revision of the tested NeuroAnalyzer, and of this script if it is from another copy (the
+# results may be wrong if their versions differ)
+function revisions()::Dict{String, Any}
+    root = pkgdir(NeuroAnalyzer)
+    c = ispath(joinpath(root, ".git")) ? commit(root) : installed_commit(root)
+    d = Dict{String, Any}(
+        "neuroanalyzer" => string(pkgversion(NeuroAnalyzer), c == "" ? "" : " ($c)"),
+    )
+    copy = dirname(@__DIR__)
+    if realpath(copy) != realpath(root)
+        # the script may be also in a folder that is not a copy of the repository
+        is_copy = ispath(joinpath(copy, ".git")) &&
+            field(contents(joinpath(copy, "Project.toml")), "name") == "NeuroAnalyzer"
+        c = is_copy ? commit(copy) : ""
+        d["script"] = "from another copy of NeuroAnalyzer (" * (c == "" ? "revision not known" : c) * ")"
+    end
+    return d
+end
+
 # text of an error, without the name of the user in the paths
 message(err)::String = replace(sprint(showerror, err), homedir() => "~")
 
@@ -294,10 +342,10 @@ function system_linux!(d::Dict{String, Any})::Nothing
         ""
     end
     d["desktop"] = version == "" ? desktop : version
-    # address, class: name (revision)
+    # address, class: name [vendor:device] (revision); the numbers identify the model
     gpus = [
-        replace(l, r"^\S+\s+[^:]*:\s*" => "", r"\s*\(rev \w+\)" => "") for
-        l in split(output(`lspci`), '\n') if occursin(r"VGA|3D controller|Display controller", l)
+        replace(l, r"^\S+\s+[^:]*:\s*" => "", r"\s*\(prog-if.*?\)" => "") for
+        l in split(output(`lspci -nn`), '\n') if occursin(r"VGA|3D controller|Display controller", l)
     ]
     d["gpu"] = String.(gpus)
     drivers = String[]
@@ -627,7 +675,7 @@ function results(r, dir::String, status::String)::Dict{String, Any}
     get(info, "aborted", false) && (d["status"] = "aborted")
     details = read_toml(joinpath(dir, r.name * "_details.toml"))
     for k in ("platform", "open_time", "framebuffer", "window", "scale", "focused", "gl_vendor",
-        "gl_renderer", "gl_version", "neuroanalyzer", "glmakie", "glfw", "monitor_off_after")
+        "gl_renderer", "gl_version", "neuroanalyzer", "script", "glmakie", "glfw", "monitor_off_after")
         haskey(details, k) && (d[k] = details[k])
     end
     haskey(d, "open_time") && (d["open_time"] = rounded(d["open_time"]))
@@ -740,6 +788,32 @@ function print_table(io::IO, head::Vector{String}, rows::Vector{Vector{String}})
     return nothing
 end
 
+# name of the graphics card that shows the stimuli, with the chip if it is known:
+#   "AMD Radeon Pro W7500 (radeonsi, navi33, ...)"      AMD Radeon Pro W7500 (Navi 33)
+#   "AMD Radeon Graphics (radeonsi, renoir, ...)"       AMD Radeon Graphics (Renoir, Ryzen 5 PRO 4650U)
+#   "Mesa Intel(R) UHD Graphics 620 (KBL GT2)"          Intel UHD Graphics 620 (KBL GT2)
+#   "NVIDIA GeForce RTX 3060/PCIe/SSE2"                 NVIDIA GeForce RTX 3060
+function gpu_name(system::Dict)::String
+    x = replace(cell(system, "gl_renderer"), r"\((R|TM|C)\)"i => "", r"/PCIe.*$" => "")
+    x == "–" && return cell(system, "gpu")
+    # OpenGL through Vulkan: the name of the card is in the brackets
+    startswith(x, "zink") && return x
+    contains(x, "Intel") && return replace(x, r"^Mesa\s+(DRI\s+)?" => "")
+    name = String(replace(x, r"\s*\(.*$" => ""))
+    details = String[]
+    m = match(r"^AMD.*?\((?:radeonsi, )?(\w+), ", x)
+    if !isnothing(m)
+        chip = lowercase(m[1])
+        occursin(r"^(?!gfx)[a-z]+\d*$", chip) &&
+            (chip = replace(uppercasefirst(chip), r"(?<=[a-z])(?=\d)" => " "))
+        push!(details, chip)
+    end
+    # all integrated cards have the same name: the model is given by the processor
+    cpu = match(r"^(?:AMD )?(.*?)\s+(?:with|w/)\s.*Radeon", cell(system, "cpu"))
+    name == "AMD Radeon Graphics" && !isnothing(cpu) && push!(details, cpu[1])
+    return isempty(details) ? name : "$name ($(join(details, ", ")))"
+end
+
 # a column for each system
 function compare(io::IO, reports::Vector{Dict{String, Any}})::Nothing
     names = length(reports) == 1 ? [""] : ["System $i" for i in eachindex(reports)]
@@ -755,9 +829,10 @@ function compare(io::IO, reports::Vector{Dict{String, Any}})::Nothing
     table(
         "",
         Pair{String, Any}[
-            label => (r -> cell(r, "system", key)) for (label, key) in (
+            label => (r -> key == "gpu_name" ? gpu_name(r["system"]) : cell(r, "system", key)) for (label, key) in (
                 "Operating system" => "os", "Kernel" => "kernel", "Architecture" => "arch",
-                "Desktop" => "desktop", "Session" => "session", "Graphics card" => "gpu",
+                "Desktop" => "desktop", "Session" => "session",
+                "Graphics card used" => "gpu_name", "Graphics cards" => "gpu",
                 "Kernel driver / version" => "gpu_driver", "NVIDIA driver" => "nvidia_driver",
                 "OpenGL renderer" => "gl_renderer", "OpenGL version" => "gl_version",
                 "Displays" => "displays", "Variable refresh rate" => "vrr", "HDR" => "hdr",
@@ -767,7 +842,7 @@ function compare(io::IO, reports::Vector{Dict{String, Any}})::Nothing
                 "On battery" => "on_battery", "Monitor switched off after" => "monitor_off_after",
                 "Sleep of the monitor blocked by" => "sleep_blocked",
                 "Sound server" => "sound_server", "Julia" => "julia",
-                "NeuroAnalyzer" => "neuroanalyzer", "GLMakie" => "glmakie", "GLFW" => "glfw",
+                "NeuroAnalyzer" => "neuroanalyzer", "Script" => "script", "GLMakie" => "glmakie", "GLFW" => "glfw",
             )
         ],
     )
@@ -871,8 +946,6 @@ function website(io::IO, reports::Vector{Dict{String, Any}})::Nothing
         t = get(r["test"], mode * "_full", nothing)
         t isa Dict || continue
         s = r["system"]
-        # "AMD Radeon Pro W7500 (radeonsi, ...)", "NVIDIA GeForce RTX 3060/PCIe/SSE2"
-        gpu = replace(cell(s, "gl_renderer"), r"\s*\(.*$|/PCIe.*$" => "")
         m = match(r"(Mesa|NVIDIA|Metal).*", cell(s, "gl_version"))
         p = t["problems"]
         push!(
@@ -880,7 +953,7 @@ function website(io::IO, reports::Vector{Dict{String, Any}})::Nothing
             plain.([
                 cell(s, "os"),
                 replace(cell(s, "desktop"), "plasmashell" => "KDE Plasma"),
-                gpu,
+                gpu_name(s),
                 isnothing(m) ? cell(s, "gl_version") : String(m.match),
                 MODE_NAMES[mode],
                 cell(t, "refresh_rate"),
@@ -1129,8 +1202,8 @@ function main(args)::Nothing
         d["problems"] = problems(d)
         d["n_problems"] = length(d["problems"])
         # the same in all windows
-        for k in ("gl_vendor", "gl_renderer", "gl_version", "neuroanalyzer", "glmakie", "glfw",
-            "monitor_off_after")
+        for k in ("gl_vendor", "gl_renderer", "gl_version", "neuroanalyzer", "script", "glmakie",
+            "glfw", "monitor_off_after")
             haskey(d, k) && (system[k] = pop!(d, k))
         end
     end

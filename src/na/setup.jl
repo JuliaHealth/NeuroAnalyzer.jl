@@ -12,6 +12,9 @@ function _print_settings()::Nothing
     println("     NeuroAnalyzer: $(NeuroAnalyzer._VER)")
     println("NeuroAnalyzer path: $(NeuroAnalyzer._PATH)")
     println("     Julia version: $VERSION")
+    println("                OS: $(_sys_os())")
+    println("               CPU: $(_sys_cpu())")
+    println("               GPU: $(_sys_gpu())")
     println("      Plugins path: $plugins_path")
     println("    Resources path: $res_path")
     println(" Show progress bar: $progress_bar")
@@ -61,7 +64,7 @@ end
 """
     info()
 
-Show NeuroAnalyzer and imported packages versions.
+Show NeuroAnalyzer settings, details of the computer (operating system, processor, graphics cards) and versions of NeuroAnalyzer and imported packages.
 
 # Arguments
 

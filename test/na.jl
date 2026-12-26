@@ -47,6 +47,47 @@ out = capture_out(info)
 @test occursin("NeuroAnalyzer: $(NeuroAnalyzer._VER)", out)
 @test occursin("Imported packages:", out)
 @test occursin("DSP", out)
+@test occursin("OS: $(NeuroAnalyzer._sys_os())", out)
+@test occursin("CPU: $(NeuroAnalyzer._sys_cpu())", out)
+@test occursin("GPU: $(NeuroAnalyzer._sys_gpu())", out)
+@test occursin(string(Sys.ARCH), NeuroAnalyzer._sys_os())
+@test NeuroAnalyzer._sys_read("/no/such/file") == ""
+@test NeuroAnalyzer._sys_output(`no_such_program`) == ""
+@test NeuroAnalyzer._sys_gpus_linux("/no/such/folder") == String[]
+pci_ids = """
+# comment
+1002  Advanced Micro Devices, Inc. [AMD/ATI]
+\t1636  Renoir [Radeon Vega Series / Radeon Vega Mobile Series]
+\t7489  Navi 33 [Radeon Pro W7500]
+\t\t1002 0e0d  Subsystem
+10de  NVIDIA Corporation
+\t2504  GA106 [GeForce RTX 3060 Lite Hash Rate]
+1af4  Red Hat, Inc.
+\t1050  Virtio 1.0 GPU
+C 03  Display controller
+\t7489  not a device
+"""
+pci_names(ids) = NeuroAnalyzer._pci_names(IOBuffer(pci_ids), ids)
+@test pci_names(["1002:7489", "10de:2504"]) == Dict(
+    "1002:7489" => "AMD Radeon Pro W7500 (Navi 33)",
+    "10de:2504" => "NVIDIA GeForce RTX 3060 Lite Hash Rate (GA106)",
+)
+@test pci_names(["1af4:1050"]) == Dict("1af4:1050" => "Red Hat, Inc. Virtio 1.0 GPU")
+@test isempty(pci_names(["1002:ffff", "8086:0001"]))
+# the texts of macOS and Windows are the same on all systems
+@test NeuroAnalyzer._sys_os_apple(
+    "<key>ProductName</key>\n\t<string>macOS</string>\n\t<key>ProductVersion</key>\n\t<string>15.2</string>",
+) == "macOS 15.2"
+@test NeuroAnalyzer._sys_os_apple("") == "macOS"
+@test startswith(NeuroAnalyzer._sys_os_windows(v"10.0.26100"), "Windows 11 (build 26100")
+@test startswith(NeuroAnalyzer._sys_os_windows(v"10.0.19045"), "Windows 10 (build 19045")
+@test NeuroAnalyzer._sys_gpus_apple(
+    "Graphics/Displays:\n\n    Intel UHD Graphics 630:\n\n      Chipset Model: Intel UHD Graphics 630\n      Type: GPU\n\n      Chipset Model: AMD Radeon Pro 5300M\n",
+) == ["Intel UHD Graphics 630", "AMD Radeon Pro 5300M"]
+@test NeuroAnalyzer._sys_gpus_windows(
+    "\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\0000\r\n    DriverDesc    REG_SZ    NVIDIA GeForce RTX 3060\r\n\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\0001\r\n    DriverDesc    REG_SZ    NVIDIA GeForce RTX 3060\r\n\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\0002\r\n    DriverDesc    REG_SZ    Intel(R) UHD Graphics 770\r\n\r\nEnd of search: 3 match(es) found.\r\n",
+) == ["NVIDIA GeForce RTX 3060", "Intel(R) UHD Graphics 770"]
+@test isempty(NeuroAnalyzer._sys_gpus_windows(""))
 @test occursin("Threads:", capture_out(NeuroAnalyzer._print_settings))
 @test capture_out(NeuroAnalyzer._print_thread_warnings) isa String
 @test occursin("FFTW", capture_out(NeuroAnalyzer._print_package_versions))
