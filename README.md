@@ -32,7 +32,9 @@ irm https://neuroanalyzer.org/install.ps1 | iex
 
 ### From Julia
 
-We recommend installing NeuroAnalyzer from the project repository (which is always up to date).
+Install NeuroAnalyzer from the project repository on Codeberg, as shown below.
+
+> **Do not use `Pkg.add("NeuroAnalyzer")`.** The version in the Julia General registry (0.26.9) is old and will not be updated: the registration service of the registry supports only GitHub and GitLab, while NeuroAnalyzer is developed on Codeberg (the [JuliaHealth](https://github.com/JuliaHealth/NeuroAnalyzer.jl) repository on GitHub is only a mirror). New versions are released only in the Codeberg repository. If you have installed NeuroAnalyzer from the registry, run the command below to switch to the current version.
 
 The stable branch is `main` and is installed by default:
 
@@ -48,6 +50,23 @@ using Pkg
 Pkg.add(url = "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl",
         rev = "devel")
 ```
+
+### Fixed version for a study
+
+The version number shows what to expect from an update: a new minor version (e.g. 0.27 → 0.28) may break scripts or change results, a patch version (e.g. 0.27.0 → 0.27.1) does not. The [changelog](https://neuroanalyzer.org/changelog.html) lists both kinds of changes.
+
+To keep the same version throughout a study, install a release by its number in the folder of the study:
+
+```julia
+using Pkg
+Pkg.activate("my_study")
+Pkg.add(url = "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl",
+        rev = "0.27.0")
+```
+
+`Pkg.update()` then updates the other packages, but not NeuroAnalyzer. To keep the versions of all packages, do not run it and keep the `Project.toml` and `Manifest.toml` files of the folder.
+
+This works for release 0.26.12 and newer; older releases may fail to install, because their resource files were not kept on the server.
 
 ## Quickstart
 

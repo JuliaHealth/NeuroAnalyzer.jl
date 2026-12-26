@@ -1,7 +1,8 @@
 # Rewrite Artifacts.toml of NeuroAnalyzer.jl from the local artifact archives.
 #
-# For every artifact the archive neuroanalyzer-<name>[-dev].tar.gz is read from the artifacts
-# directory and its entry is replaced: git-tree-sha1, download URL and sha256. Entries of artifacts
+# For every artifact the archive neuroanalyzer-<name>[-dev].tar.gz (stable resources:
+# neuroanalyzer-resources-<version>.tar.gz, version from Project.toml, see publish_artifacts.sh) is
+# read from the artifacts directory and its entry is replaced: git-tree-sha1, download URL and sha256. Entries of artifacts
 # that are not listed below are removed. The test files are lazy artifacts: they are not downloaded
 # when NeuroAnalyzer is installed, only when the tests are run (test/testfiles.jl).
 #
@@ -47,17 +48,22 @@ function main(args)
     isdir(art_dir) || error("artifacts directory $art_dir not found (set NA_ARTIFACTS_DIR)")
 
     old = TOML.parsefile(toml_file)
-    suffix = channel == "dev" ? "-dev" : ""
+    version = TOML.parsefile(joinpath(na_dir, "Project.toml"))["version"]
+    channel == "stable" && occursin("-", version) &&
+        error("stable requires a stable version in Project.toml (found: $version)")
+    # each release has its own resources, so that old releases can still be installed
+    suffix(base) =
+        channel == "dev" ? "-dev" : base == "neuroanalyzer-resources" ? "-$version" : ""
 
     # check all archives before Artifacts.toml is modified
     for (_, base) in ARTIFACTS
-        archive = joinpath(art_dir, "$base$suffix.tar.gz")
+        archive = joinpath(art_dir, "$base$(suffix(base)).tar.gz")
         isfile(archive) || error("archive not found: $archive")
     end
 
     for (name, base) in ARTIFACTS
-        archive = joinpath(art_dir, "$base$suffix.tar.gz")
-        url = "$BASE_URL/$base$suffix.tar.gz"
+        archive = joinpath(art_dir, "$base$(suffix(base)).tar.gz")
+        url = "$BASE_URL/$base$(suffix(base)).tar.gz"
 
         @info "$name: $archive"
         sha = bytes2hex(open(sha256, archive))

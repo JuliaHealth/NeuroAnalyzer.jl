@@ -13,7 +13,7 @@ VERSION >= v"1.11.0" ||
 
 # set constants
 
-const _VER = v"0.27.1-dev"
+const _VER = v"0.27.0-dev"
 # false for the stable branch, true for the devel branch
 const _ALLOW_WIP = occursin("dev", string(_VER))
 const _FIDUCIAL_POINTS = (

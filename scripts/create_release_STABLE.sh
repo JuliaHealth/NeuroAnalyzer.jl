@@ -271,7 +271,8 @@ if [[ "$(project_version)" != "$VERSION" ]] || ! grep -q "^const _VER = v\"$VERS
   exit 1
 fi
 
-# stable artifacts: copies of the "-dev" archives; Artifacts.toml gets the stable URLs and
+# stable artifacts: copies of the "-dev" archives (the resources have the version in the name, so
+# that the previous releases can still be installed); Artifacts.toml gets the stable URLs and
 # checksums (--keep-tree: fails if the archives differ from those referenced on devel);
 # the archives are uploaded only after Artifacts.toml has been updated successfully
 echo "Publishing the stable artifacts"

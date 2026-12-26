@@ -9,9 +9,15 @@
 #   - update Artifacts.toml of NeuroAnalyzer.jl if the devel branch is checked out
 #     (the change is not committed)
 # stable (--stable, used by create_release_STABLE.sh):
-#   - copy neuroanalyzer-<name>-dev.tar.gz to neuroanalyzer-<name>.tar.gz, so that the stable
-#     release ships exactly the archives that devel was tested with
+#   - copy neuroanalyzer-<name>-dev.tar.gz to the stable archive, so that the stable release ships
+#     exactly the archives that devel was tested with
 #   - upload the archive unless the server already has it
+#   The resources are needed to install NeuroAnalyzer: each release has its own archive,
+#   neuroanalyzer-resources-<version>.tar.gz (version from Project.toml), which must stay on the
+#   server, so that old releases can still be installed. The test files are needed only to run the
+#   tests: neuroanalyzer-test-files-<group>.tar.gz are replaced by each release.
+#   neuroanalyzer-resources.tar.gz and neuroanalyzer-test-files.tar.gz (without a version or a group)
+#   belong to release 0.26.12: do not delete them from the server.
 #
 # The test files (one directory) are published as several archives, so that a change of a small file
 # does not require uploading all of them: the large subdirectories (TEST_GROUPS below) have their
@@ -54,7 +60,7 @@ require_cmd() {
   fi
 }
 
-for cmd in tar pigz curl cmp stat git julia; do
+for cmd in tar pigz curl cmp stat sha256sum git julia; do
   require_cmd "$cmd"
 done
 
@@ -105,8 +111,35 @@ if [[ ! -d "$ARTIFACTS_DIR" ]]; then
   exit 1
 fi
 
-SUFFIX=""
-[[ "$CHANNEL" == "dev" ]] && SUFFIX="-dev"
+# stable: version of the release
+VERSION=""
+if [[ "$CHANNEL" == "stable" ]]; then
+  VERSION="$(sed -nE 's/^version[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$NA_DIR/Project.toml" | head -n 1)"
+  if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Error: --stable requires a stable version in $NA_DIR/Project.toml (found: '$VERSION')." >&2
+    exit 1
+  fi
+fi
+
+# end of the archive name of an artifact (the same rule is in update_artifacts.jl)
+archive_suffix() {
+  if [[ "$CHANNEL" == "dev" ]]; then
+    echo "-dev"
+  elif [[ "$1" == "resources" ]]; then
+    echo "-$VERSION"
+  fi
+}
+
+# the resources of a published release must not change: the archive must be the one in
+# Artifacts.toml of its tag
+check_released() {
+  local toml
+  toml="$(git -C "$NA_DIR" show "refs/tags/$VERSION:Artifacts.toml" 2>/dev/null)" || return 0
+  if ! grep -q "$(sha256sum "$1" | cut -d ' ' -f 1)" <<< "$toml"; then
+    echo "Error: release $VERSION is already published with other resources than $(basename "$1")." >&2
+    exit 1
+  fi
+}
 
 # size of the file on the server (empty if it is not there)
 remote_size() {
@@ -178,8 +211,9 @@ trap 'if [[ -n "$TMP_FILE" ]]; then rm -f "$TMP_FILE"; fi' EXIT
 FAILED=0
 for name in "${NAMES[@]}"; do
   dir="neuroanalyzer-$name"
-  archive="$ARTIFACTS_DIR/$dir$SUFFIX.tar.gz"
-  url="$BASE_URL/$dir$SUFFIX.tar.gz"
+  suffix="$(archive_suffix "$name")"
+  archive="$ARTIFACTS_DIR/$dir$suffix.tar.gz"
+  url="$BASE_URL/$dir$suffix.tar.gz"
   CHANGED=0 # a changed archive may have the same size as the one on the server
 
   if [[ "$VERIFY_ONLY" -eq 0 ]]; then
@@ -209,11 +243,12 @@ for name in "${NAMES[@]}"; do
         echo "Error: devel archive not found: $source_file" >&2
         exit 1
       fi
+      [[ "$name" == "resources" ]] && check_released "$source_file"
       if [[ -f "$archive" ]] && cmp -s "$source_file" "$archive"; then
         echo "$(basename "$archive"): unchanged"
       else
         if [[ -f "$archive" ]]; then
-          echo "Note: replacing $(basename "$archive"); previous stable releases referencing the old archive will fail to download it."
+          echo "Note: replacing $(basename "$archive")"
         fi
         cp -f "$source_file" "$archive"
         CHANGED=1
