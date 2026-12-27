@@ -18,6 +18,9 @@ function device(fs, nch; block = 1)
     end
 end
 ramp(n, nch) = [1000.0 * (c - 1) + k for c = 1:nch, k = 0:(n - 1)]
+# time of a marker (s): between the beginning and the end of the call that added it (with code
+# coverage the first call takes up to 0.3 s: it is compiled)
+marker_at(t, t1, t2) = t1 - 0.05 <= t <= t2 + 0.05
 # message shown by f()
 function shown(f)
     file = tempname()
@@ -40,8 +43,9 @@ r = recorder(
     duration = 1.5, file_name = file,
 )
 # markers: position in the signal according to the clock of the device
-t_marker = time()
+t1 = time()
 recorder_marker!(r; value = "now")
+t2 = time()
 @test r isa NA.RECORDER && isfile(raw)
 @test occursin("3 channel(s), 200 Hz", string(r))
 sleep(1)
@@ -58,7 +62,7 @@ obj = recorder_stop!(r)
 @test obj.header.recording[:channel_type] == ["eda", "accel", "other"]
 @test obj.header.recording[:unit] == ["μS", "m/s²", ""]
 @test obj.markers.type == ["stim"] && obj.markers.value == ["now"]
-@test obj.markers.start[1] ≈ max(0, t_marker - f.t0[]) atol = 0.05
+@test marker_at(obj.markers.start[1], t1 - f.t0[], t2 - f.t0[])
 # saved, the files of the recording are deleted
 @test readdir(rec_dir) == ["rec.hdf"]
 @test load_neuro(file).data == obj.data
@@ -78,17 +82,18 @@ obj = recorder_stop!(r)
 # `do` block; the file is in the folder of the user
 withenv("HOME" => rec_dir, "USERPROFILE" => rec_dir) do
     local f = device(50, 1)
-    local t = NaN
+    local t1, t2 = NaN, NaN
     local obj = recorder(f; fs = 50, nch = 1, type = "eda", data_type = "eda") do r
         @test startswith(r.file_raw, joinpath(rec_dir, "NeuroAnalyzer", "recordings"))
         sleep(0.3)
-        t = time()
+        t1 = time()
         recorder_marker!(r; type = "annotation", value = "x, \"y\"")
+        t2 = time()
         return sleep(0.3)
     end
     @test datatype(obj) == "eda" && obj.data[1, :, 1] == 0:(size(obj.data, 2) - 1)
     @test obj.markers.value == ["x, \"y\""]
-    @test obj.markers.start[1] ≈ t - f.t0[] atol = 0.05
+    @test marker_at(obj.markers.start[1], t1 - f.t0[], t2 - f.t0[])
     @test_throws ArgumentError recover_recording()
     # an error in the block: the file is kept
     _, msg = shown() do
@@ -154,9 +159,10 @@ t0 = NaN; k = 0
 f() = (global k, t0; isnan(t0) && (t0 = time()); time() - t0 < k / 100 ? nothing : (k += 1; [k - 1, 1000 + k - 1]))
 r = recorder(f; fs = 100, nch = 2, type = "eda", file_name = $(repr(file)))
 sleep(0.5)
-t = time() - t0
+t1 = time() - t0
 recorder_marker!(r; value = "m1")
-println(stdout, "started ", t); flush(stdout)
+t2 = time() - t0
+println(stdout, "started ", t1, " ", t2); flush(stdout)
 sleep(60)
 """
 p = open(`$(Base.julia_cmd()) -t 2 --project=$(Base.active_project()) -e $code`)
@@ -173,7 +179,7 @@ obj = recover_recording(raw)
 n = size(obj.data, 2)
 @test n > 120 && obj.data[:, :, 1] == ramp(n, 2)
 @test obj.markers.value == ["m1"]
-@test obj.markers.start[1] ≈ parse(Float64, split(line)[2]) atol = 0.05
+@test marker_at(obj.markers.start[1], parse.(Float64, split(line)[2:3])...)
 @test obj.header.recording[:channel_type] == ["eda", "eda"] && sr(obj) == 100
 # the files are kept and protected
 @test isfile(raw)
