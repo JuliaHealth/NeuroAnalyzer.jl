@@ -687,7 +687,7 @@ function timing(dir::String, name::String, block::String, rate::Float64)
     d = [(t[i] - t[i - 1]) * 1000 for i in idx]
     ok = d[dropped[idx] .== 0]
     err = (duration[rows] .- frames[rows] ./ rate) .* 1000
-    return Dict{String, Any}(
+    r = Dict{String, Any}(
         "flips" => length(idx),
         "dropped" => Int(sum(dropped[idx]; init = 0.0)),
         "interruptions" => count(>(0), dropped[idx]),
@@ -698,6 +698,17 @@ function timing(dir::String, name::String, block::String, rate::Float64)
         "duration_error_sd" => length(err) < 2 ? NaN : rounded(std(err)),
         "duration_error_max" => rounded(maximum(abs, err)),
     )
+    if block == "late"
+        # other frames may be late too: was a refresh missed when the frame was delayed on purpose?
+        # by the number of the frame, not by its time: the frames after a delayed one may come faster
+        step = frames[rows[1]] / (N_LATE + 1)
+        last = cumsum(1 .+ dropped[idx])
+        r["detected"] = count(1:N_LATE) do k
+            i = findfirst(>=(k * step), last)
+            return !isnothing(i) && dropped[idx[i]] > 0
+        end
+    end
+    return r
 end
 
 # delays between the onsets of the stimuli and of their sounds
@@ -771,8 +782,9 @@ function results(r, dir::String, status::String)::Dict{String, Any}
         haskey(details, k) && (d[k] = details[k])
     end
     haskey(d, "open_time") && (d["open_time"] = rounded(d["open_time"]))
-    for k in ("sync", "refresh_rate", "nominal_refresh_rate", "monitor", "monitor_size_px",
-        "monitor_size_mm", "size_px", "power_saving_blocked")
+    for k in ("sync", "refresh_rate", "nominal_refresh_rate", "flip_rate",
+        "flip_intervals_ms", "monitor", "monitor_size_px", "monitor_size_mm", "size_px",
+        "power_saving_blocked")
         haskey(info, k) && (d[k] = info[k])
     end
     haskey(info, "refresh_rate") || return d
@@ -792,6 +804,10 @@ function results(r, dir::String, status::String)::Dict{String, Any}
     return d
 end
 
+# are the times of the flips those of the display? otherwise they are those of the clock of the
+# computer: always regular, whatever the monitor shows
+synchronized(d::Dict)::Bool = get(d, "sync", "") != "timer"
+
 # problems found in a display mode
 function problems(d::Dict{String, Any})::Vector{String}
     p = String[]
@@ -803,11 +819,17 @@ function problems(d::Dict{String, Any})::Vector{String}
         )
     get(d, "monitor_slept", false) &&
         push!(p, "the monitor was switched off during the tests")
-    get(d, "sync", "") == "timer" &&
+    sync = synchronized(d)
+    if !sync
+        rate =
+            haskey(d, "flip_rate") ?
+            " ($(d["flip_rate"]) flips per second, monitor: $(d["nominal_refresh_rate"]) Hz)" :
+            ""
         push!(
             p,
-            "the flips are not synchronized with the monitor: do not use this mode for experiments",
+            "the flips are not synchronized with the monitor$rate: do not use this mode for experiments",
         )
+    end
     if haskey(d, "framebuffer")
         expected =
             d["fullscreen"] ? get(d, "monitor_size_px", d["framebuffer"]) :
@@ -837,21 +859,21 @@ function problems(d::Dict{String, Any})::Vector{String}
     end
     for b in ("trials", "steady", "gamma")
         n = haskey(d, b) ? d[b]["dropped"] : 0
-        n > 0 && push!(p, "$b: $n dropped frame(s) of $(d[b]["flips"] + n)")
+        n > 0 && push!(
+            p,
+            "$b: $n $(sync ? "dropped" : "late") frame(s) of $(d[b]["flips"] + n)",
+        )
     end
-    if haskey(d, "trials") && d["trials"]["dropped"] == 0 &&
+    if sync && haskey(d, "trials") && d["trials"]["dropped"] == 0 &&
        d["trials"]["duration_error_max"] > frame / 2
         push!(
             p,
             "trials: durations of the stimuli wrong by up to $(d["trials"]["duration_error_max"]) ms",
         )
     end
-    if haskey(d, "late") && d["late"]["interruptions"] < N_LATE
-        push!(
-            p,
-            "late: only $(d["late"]["interruptions"]) of $N_LATE frames delayed on purpose were detected",
-        )
-    end
+    n = haskey(d, "late") ? get(d["late"], "detected", N_LATE) : N_LATE
+    n < N_LATE &&
+        push!(p, "late: only $n of $N_LATE frames delayed on purpose were detected")
     x = get(d, "shown_after", NaN)
     x > frame / 2 && push!(
         p,
@@ -978,6 +1000,8 @@ function compare(io::IO, reports::Vector{Dict{String, Any}})::Nothing
         "Problems" => ("n_problems",), "Status" => ("status",),
         "Source of the flip times" => ("sync",),
         "Refresh rate (Hz)" => ("refresh_rate",),
+        "Measured flips per second" => ("flip_rate",),
+        "Intervals then: shortest, median, longest (ms)" => ("flip_intervals_ms",),
         "Monitor (px)" => ("monitor_size_px",), "Window (px)" => ("framebuffer",),
         "Scale" => ("scale",), "Keyboard focus" => ("focused",),
         "Power saving blocked" => ("power_saving_blocked",),
@@ -989,7 +1013,7 @@ function compare(io::IO, reports::Vector{Dict{String, Any}})::Nothing
         "Steady: dropped frames" => ("steady", "dropped"),
         "Steady: SD of the interval (ms)" => ("steady", "interval_sd"),
         "Steady: longest interval (ms)" => ("steady", "interval_max"),
-        "Late: detected, of $N_LATE" => ("late", "interruptions"),
+        "Late: detected, of $N_LATE" => ("late", "detected"),
         "Gamma: dropped frames" => ("gamma", "dropped"),
         "Gamma: SD of the interval (ms)" => ("gamma", "interval_sd"),
         "Picture shown after the logged flip (ms)" => ("shown_after",),
@@ -997,6 +1021,10 @@ function compare(io::IO, reports::Vector{Dict{String, Any}})::Nothing
         "Sound: SD of the delay (ms)" => ("sound", "delay_sd"),
         "Sound: interruptions" => ("sound", "gaps"),
     )
+    # the times of the clock of the computer are left out, they say nothing about the monitor
+    timed(r, name, k) =
+        synchronized(get(r["test"], name, Dict())) ||
+        !(k[1] in ("trials", "steady", "late", "gamma"))
     for mode in MODES, window in ("full", "window")
         name = "$(mode)_$window"
         any(r -> haskey(r["test"], name), reports) || continue
@@ -1009,7 +1037,8 @@ function compare(io::IO, reports::Vector{Dict{String, Any}})::Nothing
         table(
             "",
             Pair{String, Any}[
-                label => (r -> cell(r["test"], name, k...)) for (label, k) in metrics
+                label => (r -> timed(r, name, k) ? cell(r["test"], name, k...) : "–") for
+                (label, k) in metrics
             ],
         )
         for (i, r) in enumerate(reports)
@@ -1051,6 +1080,10 @@ function load_report(path::String)::Dict{String, Any}
     # the problems are found again: the file may have been edited or saved by an older script
     for (k, x) in d["test"]
         occursin(r"^[a-z0-9]+_(full|window)$", k) || error("unknown test")
+        # older reports counted all late frames of this test
+        late = get(x, "late", nothing)
+        late isa Dict && !haskey(late, "detected") && late["interruptions"] <= N_LATE &&
+            (late["detected"] = late["interruptions"])
         x["problems"] = problems(x)
         x["n_problems"] = length(x["problems"])
     end
@@ -1093,8 +1126,8 @@ function website(io::IO, reports::Vector{Dict{String, Any}})::Nothing
                 MODE_NAMES[mode],
                 cell(t, "refresh_rate"),
                 cell(t, "sync"),
-                cell(t, "trials", "dropped"),
-                cell(t, "trials", "duration_error_max"),
+                synchronized(t) ? cell(t, "trials", "dropped") : "–",
+                synchronized(t) ? cell(t, "trials", "duration_error_max") : "–",
                 (isempty(p) ? "none" : join(p, "; ")) *
                 (r["quick"] == true ? " (short tests)" : ""),
                 first(cell(r, "date"), 10),
@@ -1123,7 +1156,7 @@ function website(io::IO, reports::Vector{Dict{String, Any}})::Nothing
         """
 
         - **Display mode**: on Linux with Wayland NeuroTester runs through XWayland by default
-        - **Flip times**: source of the times: `oml`: display system, `swap`: graphics driver (less exact), `timer`: the display is not synchronized
+        - **Flip times**: source of the times: `oml`: display system, `swap`: graphics driver (less exact), `timer`: the display is not synchronized; the refresh rate is then that of the video mode, and the dropped frames and errors of the duration are not known
         - **Dropped frames**, **largest error of the duration**: in a series of short stimuli (100 to 250 ms)""",
     )
     return nothing

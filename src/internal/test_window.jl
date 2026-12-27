@@ -800,6 +800,11 @@ function _test_measure!(w::TESTWINDOW, nominal::Float64; n::Int64 = 120)::Nothin
         end
         t = [_test_flip!(w; poll = false) for _ = 1:n]
         rate = _test_refresh_rate(t)
+        # saved with the log: why the display is regarded as (not) synchronized
+        d = 1000 .* diff(t)
+        w.header[:flip_rate] = round(rate; digits = 3)
+        w.header[:flip_intervals_ms] =
+            round.([minimum(d), median(d), maximum(d)]; digits = 3)
         if rate > 1.5 * nominal
             _warn(
                 "Flips are not synchronized with the display (vertical synchronization is off?); frames are timed by the clock at $nominal Hz.",

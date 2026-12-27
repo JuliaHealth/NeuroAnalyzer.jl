@@ -432,6 +432,24 @@ end
 @test !any(endswith(".tmp"), readdir(tl_dir))
 # refresh rate from intervals with missed refreshes
 @test NA._test_refresh_rate(cumsum([0, 1, 1, 2, 1, 1, 3, 1, 1] ./ 75)) ≈ 75
+# the measured rate of the flips is saved, also if the display is not synchronized; whether the
+# flips of a hidden window are synchronized depends on the driver
+test_window(; visible = false, file_name = joinpath(tl_dir, "rate.csv")) do w
+    @test !haskey(w.header, :flip_rate)
+    w.sync = :swap
+    NA._test_measure!(w, 60.0; n = 20)
+    @test (w.sync === :timer) == (w.header[:flip_rate] > 90)
+    w.sync === :timer && @test w.refresh_rate == 60
+    @test issorted(w.header[:flip_intervals_ms]) &&
+          length(w.header[:flip_intervals_ms]) == 3
+    # rate of a display that is certainly slower than the flips
+    w.sync = :swap
+    NA._test_measure!(w, w.header[:flip_rate] / 100; n = 20)
+    @test w.sync === :timer
+    return w.sync = :none
+end
+tl_rate = NA.TOML.parsefile(joinpath(tl_dir, "rate_info.toml"))
+@test tl_rate["flip_rate"] > 0 && length(tl_rate["flip_intervals_ms"]) == 3
 
 # a key pressed during the rehearsal, read only after it, is not a response to the first stimulus
 test_window(; visible = false) do w
