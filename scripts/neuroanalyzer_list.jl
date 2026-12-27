@@ -72,13 +72,20 @@ println("written: $OUT")
 const SITE = get(ENV, "NA_SITE_DIR", joinpath(dirname(pkgdir(NeuroAnalyzer)), "neuroanalyzer.org"))
 # reference of this version: the last release or devel
 const DOCS = "https://neuroanalyzer.org/docs/" * (isempty(NeuroAnalyzer._VER.prerelease) ? "" : "devel/")
+# titles of the lists: the same as in the API reference (SECTIONS in docs/template.jl)
+const TITLES = Dict(
+    "na" => "Setup",
+    "io" => "IO",
+    "plots" => "Plot",
+)
+_title(g::String)::String = get(TITLES, g, uppercasefirst(g))
 if isdir(SITE)
     open(joinpath(SITE, "functions.qmd"), "w") do io
         nf = sum(length, values(entries))
         println(io, "# NeuroAnalyzer Functions\n")
-        println(io, "All $nf exported functions of NeuroAnalyzer $(NeuroAnalyzer._VER), with a one-line description (the first sentence of the docstring), grouped by the folder of the source code. The details of each function are in the [API reference]($DOCS).\n")
-        for g in sort(collect(keys(entries)))
-            println(io, "\n# ", uppercasefirst(g), "\n")
+        println(io, "All $nf exported functions of NeuroAnalyzer $(NeuroAnalyzer._VER), with a one-line description (the first sentence of the docstring), grouped as in the API reference. The details of each function are in the [API reference]($DOCS).\n")
+        for g in sort(collect(keys(entries)); by = _title)
+            println(io, "\n# ", _title(g), "\n")
             for (name, desc) in sort(entries[g])
                 println(io, "- `", name, "`: ", desc)
             end

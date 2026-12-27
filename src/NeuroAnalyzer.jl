@@ -650,11 +650,11 @@ include("tester/test_stimulus.jl")
 include("tester/test_sound.jl")
 include("tester/test_controls.jl")
 
-# stim
-include("stim/ect.jl")
-include("stim/nibs.jl")
-include("stim/simnibs.jl")
-include("stim/tes_dose.jl")
+# stimulation
+include("stimulation/ect.jl")
+include("stimulation/nibs.jl")
+include("stimulation/simnibs.jl")
+include("stimulation/tes_dose.jl")
 
 # modeling
 include("model/whitener.jl")

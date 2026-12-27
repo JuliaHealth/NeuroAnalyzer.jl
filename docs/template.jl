@@ -19,7 +19,7 @@ const NA = NeuroAnalyzer
 
 # section title => source directory (in this order)
 const SECTIONS = [
-    "NeuroAnalyzer" => "na",
+    "Setup" => "na",
     "Utils" => "utils",
     "Stats" => "stats",
     "IO" => "io",
@@ -30,9 +30,9 @@ const SECTIONS = [
     "Model" => "model",
     "Study" => "study",
     "Plot" => "plots",
-    "NeuroRecorder" => "recorder",
-    "NeuroStim" => "stim",
-    "NeuroTester" => "tester",
+    "Recorder" => "recorder",
+    "Stimulation" => "stimulation",
+    "Tester" => "tester",
     "Deprecated" => "deprecated",
 ]
 
@@ -71,9 +71,9 @@ open(OUT, "a") do io
     println(io, "# NeuroAnalyzer.jl documentation")
     println(io)
     if isempty(VERSION_NA.prerelease)
-        println(io, "Stable version: $VERSION_NA. See also the [development version](https://neuroanalyzer.org/docs/devel/).")
+        println(io, "Stable version: $VERSION_NA. See also the [development version](https://neuroanalyzer.org/docs/devel/) and the [NeuroAnalyzer website](https://neuroanalyzer.org/).")
     else
-        println(io, "**Development version: $VERSION_NA.** See also the [stable version](https://neuroanalyzer.org/docs/).")
+        println(io, "**Development version: $VERSION_NA.** See also the [stable version](https://neuroanalyzer.org/docs/) and the [NeuroAnalyzer website](https://neuroanalyzer.org/).")
     end
     println(io)
     println(
