@@ -1658,7 +1658,7 @@ eeg = import_gdf(joinpath(testfiles_path, "eeg", "eeg-test-gdf_2.20.gdf"))
 eeg = import_gdf(joinpath(testfiles_path, "eeg", "eeg-test-gdf_1.99.gdf"))
 @test (sr(eeg), nchannels(eeg), signal_len(eeg)) == (250, 6, 250)
 @test eeg.data[1:2, 1:3, 1] ≈
-      [      4.150453955901427 4.446478980697337 2.200350957503624;
+      [         4.150453955901427 4.446478980697337 2.200350957503624;
     0.19226367589837492 1.9134813458457314 3.3630884260318914] rtol = 1e-6
 @test nrow(eeg.markers) == 1 && eeg.markers.start == [0.0]
 @test nrow(eeg.locs) == 3 && eeg.locs.label == labels(eeg)[1:3]
@@ -2562,7 +2562,7 @@ av_fif = import_fiff(joinpath(testfiles_path, "meg", "meg-test-average.fif"))
 @test av_fif.epoch_time[1] ≈ -0.1 && av_fif.epoch_time[end] ≈ 0.4
 @test av_fif.epochs.condition == ["3"] && occursin("198", av_fif.header.notes)
 @test av_fif.data[1:2, 1:3, 1] ≈
-      [      15.338127191869429 14.525825553180622 13.709545185229336;
+      [         15.338127191869429 14.525825553180622 13.709545185229336;
     -30.654813877679636 -30.096822847823496 -29.542675125476414] rtol = 1e-6
 # gap: copy of an exported file with a skip of one buffer (tag 301: Int32, 4 bytes) before the
 # 3rd data buffer (tag 300)
@@ -2700,7 +2700,7 @@ c_s, r_s = NA._fiff_fit_sphere(sp_pts)
 # MNE-Python: info["dev_head_t"], fit_sphere_to_headshape(info, dig_kinds = ("eeg", "extra"))
 R_t, t_t = NA._fiff_dev_head_t(mi)
 @test R_t ≈
-      [                                                         0.9914199709892273 -0.039936363697052 -0.12446729093790054;
+      [                                                            0.9914199709892273 -0.039936363697052 -0.12446729093790054;
     0.06066115200519562 0.984011709690094 0.1674562394618988;
     0.11578965932130814 -0.17356973886489868 0.9779911637306213] rtol = 1e-6
 @test t_t ≈ [-0.006129309069365263, 6.360560655593872e-05, 0.06474152207374573] rtol = 1e-6
