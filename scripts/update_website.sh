@@ -6,6 +6,8 @@
 # - write functions.qmd (list of all exported functions) from the code of the release
 # - commit it on main and push
 # - optionally (NA_LIST_DIR) save the list as a text file, too: neuroanalyzer.txt
+# - copy the data files of the tutorials from devel to stable: files-devel => files (folders outside
+#   git, tutorials/files is a link to one of them); files that are not in files-devel are deleted
 # Nothing is published: this is done by ./update_site.sh --all in the website repository.
 # Both are run by create_release.sh.
 #
@@ -37,6 +39,13 @@ git -C "$NA_SITE_DIR" rev-parse -q --verify main &>/dev/null ||
 [[ -z "$(git -C "$NA_SITE_DIR" status --porcelain)" ]] ||
   fail "$NA_SITE_DIR has uncommitted changes."
 
+# data files of the tutorials (see update_site.sh, which creates files-devel)
+[[ -L "$NA_SITE_DIR/tutorials/files" ]] ||
+  fail "$NA_SITE_DIR/tutorials/files is not a link to the folder with the data files."
+DATA_DIR="$(dirname "$(readlink "$NA_SITE_DIR/tutorials/files")")"
+[[ -d "$DATA_DIR/files" ]] || fail "folder not found: $DATA_DIR/files"
+command -v rsync &>/dev/null || fail "required command 'rsync' not found in PATH."
+
 git -C "$NA_SITE_DIR" checkout -q main
 if git -C "$NA_SITE_DIR" rev-parse -q --verify devel &>/dev/null; then
   if ! git -C "$NA_SITE_DIR" merge --no-edit devel; then
@@ -67,6 +76,16 @@ if [[ -n "${NA_LIST_DIR:-}" ]]; then
   else
     echo "Warning: could not write $NA_LIST_DIR/neuroanalyzer.txt (see NA_LIST_DIR)." >&2
   fi
+fi
+
+# an empty files-devel (e.g. not synchronized yet) would delete all files
+if [[ ! -d "$DATA_DIR/files-devel" ]]; then
+  echo "Data files of the tutorials: no folder files-devel, nothing to copy."
+elif [[ -z "$(ls -A "$DATA_DIR/files-devel")" ]]; then
+  fail "$DATA_DIR/files-devel is empty."
+else
+  echo "Data files of the tutorials: files-devel => files"
+  rsync -a --delete --itemize-changes "$DATA_DIR/files-devel/" "$DATA_DIR/files/"
 fi
 
 git -C "$NA_SITE_DIR" add functions.qmd changelog.qmd

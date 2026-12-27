@@ -15,7 +15,8 @@
 # - website repository: merge devel into main, set the version and the date in the changelog (heading
 #   "## v<version> (unreleased)") and refresh the lists of functions
 #   (functions.qmd and, if NA_LIST_DIR is set, neuroanalyzer.txt in that folder; see
-#   neuroanalyzer_list.jl, update_website.sh)
+#   neuroanalyzer_list.jl, update_website.sh); copy the data files of the tutorials from devel to
+#   stable (files-devel => files)
 # - create the codeberg.org release
 # - create the ZIP archive and publish it as a new version on zenodo.org (description: the
 #   introduction of README.md)
@@ -445,8 +446,8 @@ echo "Release: https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl/releases/tag
 echo "Update docs"
 bash "$UPDATE_DOCS_SCRIPT" "$VERSION"
 
-# website: merge devel into main and refresh the list of functions; the release is not stopped if
-# it fails (the website is then not published)
+# website: merge devel into main, refresh the list of functions and copy the data files of the
+# tutorials; the release is not stopped if it fails (the website is then not published)
 echo "Preparing the website"
 FAILED=()
 WEBSITE=1

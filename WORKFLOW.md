@@ -22,15 +22,14 @@ Mistake on a published page: correct it in WEB on `main`, then `./update_site.sh
 
 1. WEB, `main`: finish the changelog: 4-5 most important changes. The script replaces "unreleased" with the date.
 2. NA `README.md` and the download page: change the example version.
-3. New data files of tutorials? In their folder: `rsync -a --delete files-devel/ files/`
-4. Start Docker.
-5. NA (commits and pushes all changes in NA and WEB, publishes the website and continues `devel` as 0.27.0-dev):
+3. Start Docker.
+4. NA (commits and pushes all changes in NA and WEB, copies the data files of tutorials from `files-devel` to `files`, publishes the website and continues `devel` as 0.27.0-dev):
 
    ```sh
    scripts/create_release.sh 0.27.0
    ```
 
-6. Look at the published site.
+5. Look at the published site.
 
 ## Right after the release
 
