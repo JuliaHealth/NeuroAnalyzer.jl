@@ -2,14 +2,12 @@
 
 using Pkg
 @info "Activating packages..."
-# the code of this checkout
-Pkg.develop(; path = dirname(@__DIR__))
-Pkg.add("Documenter")
 Pkg.instantiate()
 using Documenter
-using NeuroAnalyzer
+# the docstrings of this checkout (the package is not loaded, its dependencies are not needed)
+include("docstrings.jl")
 
-const DEVEL = !isempty(pkgversion(NeuroAnalyzer).prerelease)
+const DEVEL = !isempty(VERSION_NA.prerelease)
 
 makedocs(; sitename = DEVEL ? "NeuroAnalyzer.jl (devel)" : "NeuroAnalyzer.jl",
     modules = [NeuroAnalyzer],

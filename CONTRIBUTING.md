@@ -37,6 +37,7 @@ julia --project -e 'using Pkg; Pkg.instantiate()'
 ## Code
 
 - Exported functions need a docstring that describes the arguments and the returned values.
+- Docstrings may contain values of constants (`$_TPT_FS`), but not results of NeuroAnalyzer functions: the reference is built from the source files, without loading the package (`docs/docstrings.jl`).
 - Functions that use random numbers take the generator as a keyword argument: `rng::AbstractRNG = Random.default_rng()`.
 - Formatting rules are in [`.JuliaFormatter.toml`](.JuliaFormatter.toml). Do not reformat code that your pull request does not otherwise change.
 

@@ -19,11 +19,10 @@ steps:
         from_secret: ftp_user
       NA_FTP_PASS:
         from_secret: ftp_pass
-      # limits the memory needed for compiling the packages
-      JULIA_NUM_PRECOMPILE_TASKS: 2
     commands:
-      # OpenGL (Mesa software rendering) and a virtual X server for GLMakie
+      # NeuroAnalyzer and its dependencies are not installed: the docstrings are read from the source
+      # files (docs/docstrings.jl)
       - apt-get update
-      - apt-get install -y --no-install-recommends ca-certificates git lftp libgl1 libglx-mesa0 libgl1-mesa-dri libxt6 libxrender1 libxext6 xauth xvfb
+      - apt-get install -y --no-install-recommends ca-certificates git lftp
       - if [ "$CI_COMMIT_BRANCH" = "devel" ]; then VERSION=devel; else VERSION=stable; fi
-      - xvfb-run -a -s "-screen 0 1024x768x24" bash scripts/update_docs.sh "$VERSION"
+      - bash scripts/update_docs.sh "$VERSION"
