@@ -6,8 +6,8 @@
 #   - pack the directory neuroanalyzer-<name> into neuroanalyzer-<name>-dev.tar.gz, unless the
 #     contents are the same as in the existing archive (pigz: gzip on all processors)
 #   - upload the archive if it was packed again or the server does not have it
-#   - update Artifacts.toml of NeuroAnalyzer.jl if the devel branch is checked out
-#     (the change is not committed)
+#   - update Artifacts.toml of NeuroAnalyzer.jl if the devel branch is checked out; commit it and push
+#     devel (not with --no-upload)
 # stable (--stable, used by create_release.sh):
 #   - copy neuroanalyzer-<name>-dev.tar.gz to the stable archive, so that the stable release ships
 #     exactly the archives that devel was tested with
@@ -315,7 +315,19 @@ done
 if [[ "$CHANNEL" == "dev" && "$VERIFY_ONLY" -eq 0 ]]; then
   if [[ "$(git -C "$NA_DIR" rev-parse --abbrev-ref HEAD)" == "devel" ]]; then
     julia --startup-file=no "$SCRIPT_DIR/update_artifacts.jl" dev
-    echo "Artifacts.toml updated; review and commit it: git -C \"$NA_DIR\" diff Artifacts.toml"
+    if git -C "$NA_DIR" diff --quiet HEAD -- Artifacts.toml; then
+      echo "Artifacts.toml: unchanged"
+    elif [[ "$UPLOAD" -eq 0 ]]; then
+      echo "Artifacts.toml updated, but not committed: the archives were not uploaded."
+    else
+      # only this file, not the other changes
+      git -C "$NA_DIR" commit -q -m "update: artifacts" -- Artifacts.toml
+      echo "Artifacts.toml updated and committed"
+      if ! git -C "$NA_DIR" push codeberg devel; then
+        echo "Error: could not push devel; run later: git -C \"$NA_DIR\" push codeberg devel" >&2
+        exit 1
+      fi
+    fi
   else
     echo "Note: devel is not checked out in $NA_DIR; Artifacts.toml was not updated."
   fi

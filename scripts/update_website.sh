@@ -4,9 +4,9 @@
 # - merge its devel branch (tutorials of the functions that have just been released) into main
 # - changelog.qmd: set the version and the date in the heading "## v<version> (unreleased)"
 # - write functions.qmd (list of all exported functions) from the code of the release
-# - commit it on main
+# - commit it on main and push
 # - optionally (NA_LIST_DIR) save the list as a text file, too: neuroanalyzer.txt
-# Nothing is pushed nor published: this is done by ./update_site.sh --all in the website repository.
+# Nothing is published: this is done by ./update_site.sh --all in the website repository.
 # Both are run by create_release.sh.
 #
 # usage: update_website.sh <version> (e.g. 0.27.0; the version of the working copy of
@@ -73,4 +73,7 @@ git -C "$NA_SITE_DIR" add functions.qmd changelog.qmd
 if ! git -C "$NA_SITE_DIR" diff --cached --quiet; then
   git -C "$NA_SITE_DIR" commit -q -m "update: changelog and functions of NeuroAnalyzer $VERSION"
 fi
+# also the merge of devel; not an error: update_site.sh pushes what has not been pushed yet
+git -C "$NA_SITE_DIR" push -q codeberg main ||
+  echo "Warning: main of the website could not be pushed; update_site.sh will push it." >&2
 echo "Website: main contains devel and the functions of NeuroAnalyzer $VERSION (not published yet)."

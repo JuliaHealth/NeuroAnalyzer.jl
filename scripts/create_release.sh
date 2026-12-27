@@ -1,6 +1,7 @@
 #! /usr/bin/env bash
 
 # Create a stable release of NeuroAnalyzer.jl and start the next development version:
+# - commit and push all changes in NeuroAnalyzer.jl (devel) and in the website repository
 # - a new minor version: delete the expired old names of renamed functions on devel (see
 #   prune_deprecated.sh)
 # - format and analyze the code on devel, run the tests with code coverage (see code_analysis.jl;
@@ -16,7 +17,8 @@
 #   (functions.qmd and, if NA_LIST_DIR is set, neuroanalyzer.txt in that folder; see
 #   neuroanalyzer_list.jl, update_website.sh)
 # - create the codeberg.org release
-# - create the ZIP archive and publish it as a new version on zenodo.org
+# - create the ZIP archive and publish it as a new version on zenodo.org (description: the
+#   introduction of README.md)
 # - build the Docker image of the release and push it to Docker Hub (see create_docker.sh)
 # - render all pages of the website with the release and publish them (update_site.sh --all in the
 #   website repository)
@@ -213,6 +215,46 @@ project_version() {
   grep -m1 -E '^version[[:space:]]*=' Project.toml | sed -E 's/^version[[:space:]]*=[[:space:]]*"([^"]*)"/\1/' || true
 }
 
+# stop if the changes in a repository cannot be committed
+check_changes() { # folder, allowed branches
+  local dir="$1" branch
+  shift
+  if [[ -n "$(git -C "$dir" ls-files --unmerged)" ]]; then
+    echo "Error: unfinished merge in $dir." >&2
+    exit 1
+  fi
+  branch="$(git -C "$dir" branch --show-current)"
+  if [[ -n "$(git -C "$dir" status --porcelain)" && " $* " != *" $branch "* ]]; then
+    echo "Error: uncommitted changes on the branch '$branch' of $dir (allowed: $*)." >&2
+    exit 1
+  fi
+}
+
+# commit all changes in a repository (if there are any) on its current branch and push the branch
+commit_push() { # folder
+  if [[ -n "$(git -C "$1" status --porcelain)" ]]; then
+    echo "Committing the changes in $1:"
+    git -C "$1" add --all
+    git -C "$1" status --short
+    git -C "$1" commit -q -m "update: changes for $VERSION"
+  fi
+  push_codeberg "$1" "$(git -C "$1" branch --show-current)"
+}
+
+# push to codeberg; repeated, as the server is sometimes not available for a while
+push_codeberg() { # folder, what to push
+  local dir="$1" i
+  shift
+  for i in 1 2 3 4 5; do
+    git -C "$dir" push codeberg "$@" && return 0
+    [[ "$i" -eq 5 ]] && break
+    echo "Push to codeberg failed, trying again in ${NA_PUSH_WAIT:-60} s ($i of 5)" >&2
+    sleep "${NA_PUSH_WAIT:-60}"
+  done
+  echo "Error: could not push $* of $dir to codeberg." >&2
+  return 1
+}
+
 # switch to devel and start the next development version
 start_devel() {
   cd "$NA_DIR"
@@ -244,7 +286,7 @@ start_devel() {
     git add --all
     git commit -m "$DEV_VERSION initiated"
   fi
-  git push codeberg devel
+  push_codeberg "$NA_DIR" devel
 }
 
 cd "$NA_DIR"
@@ -255,11 +297,9 @@ if ! git remote get-url codeberg &>/dev/null; then
   exit 1
 fi
 
-# working tree should be clean before we start rewriting files and merging
-if [[ -n "$(git status --porcelain)" ]]; then
-  echo "Error: working tree in $NA_DIR is not clean. Commit or stash changes first." >&2
-  exit 1
-fi
+# uncommitted changes are committed below, when all checks have passed
+check_changes "$NA_DIR" devel
+check_changes "$NA_SITE_DIR" main devel
 
 # local branches must contain everything that is on codeberg (pushes are never forced)
 git fetch codeberg
@@ -275,20 +315,19 @@ if [[ "$DEVEL_ONLY" -eq 1 ]]; then
     echo "Error: there is no release $VERSION (tag not found)." >&2
     exit 1
   fi
+  commit_push "$NA_DIR"
   start_devel
   echo "Development version: $DEV_VERSION"
   return 0
 fi
 
-# the website is published at the end: its repository must be clean, too
-if [[ -n "$(git -C "$NA_SITE_DIR" status --porcelain)" ]]; then
-  echo "Error: working tree in $NA_SITE_DIR is not clean. Commit or stash changes first." >&2
-  exit 1
-fi
-
 # the changelog must have one section of the release (the date is set by update_website.sh)
-CHANGELOG_SECTIONS="$(git -C "$NA_SITE_DIR" show main:changelog.qmd |
-                        grep -cE "^## v([0-9.]+ \(unreleased\)|${VERSION//./\\.} \([0-9/]+\))\$" || true)"
+if [[ "$(git -C "$NA_SITE_DIR" branch --show-current)" == "main" ]]; then
+  CHANGELOG="$(cat "$NA_SITE_DIR/changelog.qmd")"
+else
+  CHANGELOG="$(git -C "$NA_SITE_DIR" show main:changelog.qmd)"
+fi
+CHANGELOG_SECTIONS="$(grep -cE "^## v([0-9.]+ \(unreleased\)|${VERSION//./\\.} \([0-9/]+\))\$" <<< "$CHANGELOG" || true)"
 if [[ "$CHANGELOG_SECTIONS" -ne 1 ]]; then
   echo "Error: changelog.qmd (branch main of $NA_SITE_DIR) must have one section '## v$VERSION (unreleased)', found: $CHANGELOG_SECTIONS." >&2
   exit 1
@@ -301,7 +340,6 @@ if git rev-parse -q --verify "refs/tags/$VERSION" &>/dev/null ||
   exit 1
 fi
 
-# format and analyze the code on devel; formatting changes are committed there
 git checkout devel
 
 # devel has the version of the last release with "-dev"; the new one must be the next patch, minor or
@@ -321,22 +359,29 @@ case "$VERSION" in
     exit 1 ;;
 esac
 
+# all checks have passed: commit and push the changes
+commit_push "$NA_DIR"
+commit_push "$NA_SITE_DIR"
+
 # a new minor version: delete the expired old names of renamed functions (before the tests)
 NA_DIR="$NA_DIR" bash "$PRUNE_DEPRECATED_SCRIPT" "$VERSION"
 if [[ -n "$(git status --porcelain)" ]]; then
   git add --all
   git commit -m "update: deprecated functions removed"
+  push_codeberg "$NA_DIR" devel
 fi
 
 # functions that are not finished (see CONTRIBUTING.md): only a reminder
 echo "Functions with the WIP status:"
 grep -rnE '^[[:space:]]+_wip\(\)' src || echo "none"
 
+# formatting changes are committed on devel
 echo "Formatting the code"
 find . -name "*.jl" -not -path "./.git/*" -exec "$JLFMT" --prioritize-config-file --inplace --verbose {} +
 if [[ -n "$(git status --porcelain)" ]]; then
   git add --all
   git commit -m "update: code formatting"
+  push_codeberg "$NA_DIR" devel
 fi
 
 echo "Running code analysis and tests"
@@ -376,8 +421,8 @@ NA_DIR="$NA_DIR" bash "$PUBLISH_ARTIFACTS_SCRIPT" --stable
 git add --all
 git commit -m "update: version $VERSION"
 git tag -a "$VERSION" -m "stable v$VERSION release"
-git push codeberg main devel
-git push codeberg "refs/tags/$VERSION"
+push_codeberg "$NA_DIR" main devel
+push_codeberg "$NA_DIR" "refs/tags/$VERSION"
 
 # create the codeberg.org release for the tag (source archives are added by codeberg);
 # skipped if the release already exists (e.g. when the script is re-run)

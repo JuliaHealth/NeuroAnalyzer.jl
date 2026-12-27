@@ -2,8 +2,11 @@
 """Publish a new version of NeuroAnalyzer.jl on zenodo.org.
 
 A new version of the latest Zenodo record is created; its files are replaced with the release
-ZIP archive, its version and publication date are updated (all other metadata are copied from
-the previous version) and it is published.
+ZIP archive, its version, publication date and description are updated (all other metadata are
+copied from the previous version) and it is published. The description is the introduction of
+README.md in the ZIP archive: the text between the badges and the first "## " heading.
+
+Needs the Python package markdown (python3-markdown).
 
 usage: publish_zenodo.py [--draft] [--check] <version> <zip file>
   --draft  do not publish: leave the new version as a draft for review on zenodo.org
@@ -24,6 +27,12 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
+
+try:
+    import markdown
+except ImportError:
+    sys.exit("Error: Python package markdown not found (python3-markdown).")
 
 API = "https://zenodo.org/api"
 # concept record: all NeuroAnalyzer versions (DOI 10.5281/zenodo.7372648)
@@ -51,6 +60,19 @@ def request(method, url, token=None, data=None, json_data=None, headers=None):
     except urllib.error.URLError as e:
         fail(f"{method} {url}: {e.reason}")
     return json.loads(body) if body else None
+
+
+def description(zip_file):
+    """Introduction of README.md as HTML (None if it is not found)."""
+    with zipfile.ZipFile(zip_file) as z:
+        if "README.md" not in z.namelist():
+            return None
+        text = z.read("README.md").decode("utf-8")
+    text, heading, _ = text.partition("\n## ")
+    # without the banner and the badges
+    paragraphs = [p for p in text.split("\n\n") if not p.strip().startswith(("![", "[![", "# "))]
+    text = "\n\n".join(paragraphs).strip()
+    return markdown.markdown(text) if heading and text else None
 
 
 def main(args):
@@ -120,6 +142,11 @@ def main(args):
     meta = draft["metadata"]
     meta.pop("doi", None)
     meta["version"] = version
+    desc = description(zip_file)
+    if desc:
+        meta["description"] = desc
+    else:
+        print("Warning: no introduction in README.md; the previous description is used", file=sys.stderr)
     meta["publication_date"] = datetime.date.today().isoformat()
     # date entries without a date (e.g. {"type": "updated"}) are rejected by the API
     dates = [d for d in meta.get("dates", []) if d.get("start") or d.get("end")]
