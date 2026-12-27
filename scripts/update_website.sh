@@ -4,8 +4,9 @@
 # - merge its devel branch (tutorials of the functions that have just been released) into main
 # - write functions.qmd (list of all exported functions) from the code of the release
 # - commit it on main
-# Nothing is pushed nor published: run ./update_site.sh --all in the website repository afterwards.
-# Called by create_release_STABLE.sh.
+# - optionally (NA_LIST_DIR) save the list as a text file, too: neuroanalyzer.txt
+# Nothing is pushed nor published: this is done by ./update_site.sh --all in the website repository.
+# Both are run by create_release.sh.
 #
 # usage: update_website.sh <version> (e.g. 0.27.0; the version of the working copy of
 #        NeuroAnalyzer.jl, i.e. its main branch after the release)
@@ -13,6 +14,7 @@
 # environment variables (optional):
 #   NA_DIR       NeuroAnalyzer.jl repository (default: the parent folder of this script)
 #   NA_SITE_DIR  website repository (default: neuroanalyzer.org next to NeuroAnalyzer.jl)
+#   NA_LIST_DIR  folder for neuroanalyzer.txt (default: not set, the file is not saved)
 
 # fail on errors
 set -euo pipefail
@@ -42,12 +44,20 @@ if git -C "$NA_SITE_DIR" rev-parse -q --verify devel &>/dev/null; then
   fi
 fi
 
-# the script also writes neuroanalyzer.txt to the current folder: not needed here
+# neuroanalyzer.txt is written to the current folder
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 (cd "$TMP_DIR" && julia --startup-file=no --project="$NA_DIR" "$NA_DIR/scripts/neuroanalyzer_list.jl")
 grep -qF "NeuroAnalyzer $VERSION," "$NA_SITE_DIR/functions.qmd" ||
   fail "functions.qmd was not written for the version $VERSION."
+if [[ -n "${NA_LIST_DIR:-}" ]]; then
+  # cat: a link to the file is kept
+  if cat "$TMP_DIR/neuroanalyzer.txt" > "$NA_LIST_DIR/neuroanalyzer.txt"; then
+    echo "List of functions: $NA_LIST_DIR/neuroanalyzer.txt"
+  else
+    echo "Warning: could not write $NA_LIST_DIR/neuroanalyzer.txt (see NA_LIST_DIR)." >&2
+  fi
+fi
 
 git -C "$NA_SITE_DIR" add functions.qmd
 if ! git -C "$NA_SITE_DIR" diff --cached --quiet; then

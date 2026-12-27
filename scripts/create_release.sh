@@ -1,6 +1,6 @@
 #! /usr/bin/env bash
 
-# Create a STABLE release of NeuroAnalyzer.jl:
+# Create a stable release of NeuroAnalyzer.jl and start the next development version:
 # - a new minor version: delete the expired old names of renamed functions on devel (see
 #   prune_deprecated.sh)
 # - format and analyze the code on devel, run the tests with code coverage (see code_analysis.jl;
@@ -10,23 +10,26 @@
 # - publish the "-dev" artifact archives as stable ones and recalculate the checksums in
 #   Artifacts.toml (see publish_artifacts.sh)
 # - tag and push to codeberg
-# - optionally (--registry) update the fork of the Julia General registry
 # - rebuild and upload the documentation (see update_docs.sh)
-# - website repository: merge devel into main and refresh the list of functions (functions.qmd),
-#   not published (see update_website.sh)
+# - website repository: merge devel into main and refresh the lists of functions
+#   (functions.qmd and, if NA_LIST_DIR is set, neuroanalyzer.txt in that folder; see
+#   neuroanalyzer_list.jl, update_website.sh)
 # - create the codeberg.org release
 # - create the ZIP archive and publish it as a new version on zenodo.org
 # - build the Docker image of the release and push it to Docker Hub (see create_docker.sh)
+# - render all pages of the website with the release and publish them (update_site.sh --all in the
+#   website repository)
+# - switch to devel: merge main, set the version to the next patch version with "-dev" (0.27.0 =>
+#   0.27.1-dev), use the "-dev" artifact archives, push
 #
-# usage: create_release_STABLE.sh [--registry] [--zenodo-draft] [--no-docker] <version> (e.g. 0.25.11)
-#   --registry  also update the fork of the Julia General registry (disabled by default:
-#               NeuroAnalyzer is no longer published there); needs gh, NA_GITHUB_TOKEN and
-#               NA_GH_USER
+# usage: create_release.sh [--zenodo-draft] [--no-docker] [--devel-only] <version> (e.g. 0.25.11)
 #   --zenodo-draft  leave the new zenodo.org version as a draft to be reviewed and published
 #                   manually
 #   --no-docker  do not build and push the Docker image (by default it is built; needs a
 #                running Docker daemon, NA_DOCKER_USER and NA_DOCKER_TOKEN: Docker Hub access
 #                token)
+#   --devel-only  only the last step: start the next development version after the release
+#                 <version> (e.g. if the script was interrupted after the release was pushed)
 
 # fail on errors
 set -euo pipefail
@@ -49,16 +52,16 @@ JLFMT="$HOME/.julia/bin/jlfmt"
 export JULIA_APPS_JULIA_CMD="$(command -v julia)"
 
 # preflight: arguments
-USAGE="Usage: $0 [--registry] [--zenodo-draft] [--no-docker] <version> (e.g. 0.25.11)"
-REGISTRY=0
+USAGE="Usage: $0 [--zenodo-draft] [--no-docker] [--devel-only] <version> (e.g. 0.25.11)"
 DOCKER=1
+DEVEL_ONLY=0
 ZENODO_OPTS=()
 VERSION=""
 for arg in "$@"; do
   case "$arg" in
-    --registry) REGISTRY=1 ;;
     --zenodo-draft) ZENODO_OPTS=(--draft) ;;
     --no-docker) DOCKER=0 ;;
+    --devel-only) DEVEL_ONLY=1; DOCKER=0 ;;
     -*)
       echo "Error: unknown option '$arg'. $USAGE" >&2
       exit 1
@@ -77,10 +80,9 @@ if [[ -z "$VERSION" ]]; then
   exit 1
 fi
 
-for cmd in git julia find grep sed mktemp lftp curl tar gzip cmp stat python3; do
+for cmd in git julia find grep sed sort mktemp lftp curl tar gzip cmp stat python3 quarto rsync; do
   require_cmd "$cmd"
 done
-[[ "$REGISTRY" -eq 1 ]] && require_cmd gh && require_cmd xdg-open
 [[ "$DOCKER" -eq 1 ]] && require_cmd docker
 
 if ! "$JLFMT" --version &>/dev/null; then
@@ -99,7 +101,14 @@ if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; th
   exit 1
 fi
 
-echo "Creating STABLE release: $VERSION"
+# the next development version: the next patch version
+DEV_VERSION="${VERSION%.*}.$((${VERSION##*.} + 1))-dev"
+
+if [[ "$DEVEL_ONLY" -eq 1 ]]; then
+  echo "Starting the development version: $DEV_VERSION"
+else
+  echo "Creating stable release: $VERSION"
+fi
 
 # preflight: required environment variables — fail fast rather than partway through
 : "${NA_GIT_NAME:?NA_GIT_NAME not set}"
@@ -110,10 +119,6 @@ echo "Creating STABLE release: $VERSION"
 : "${NA_FTP_USER:?NA_FTP_USER not set}"
 : "${NA_FTP_PASS:?NA_FTP_PASS not set}"
 THREADS="${THREADS:-auto}"
-if [[ "$REGISTRY" -eq 1 ]]; then
-  : "${NA_GITHUB_TOKEN:?NA_GITHUB_TOKEN not set}"
-  : "${NA_GH_USER:?NA_GH_USER not set}"
-fi
 if [[ "$DOCKER" -eq 1 ]]; then
   : "${NA_DOCKER_USER:?NA_DOCKER_USER not set (or use --no-docker)}"
   : "${NA_DOCKER_TOKEN:?NA_DOCKER_TOKEN not set (or use --no-docker)}"
@@ -128,7 +133,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NA_DIR="$(dirname "$SCRIPT_DIR")"
 CODE_ANALYSIS_SCRIPT="$SCRIPT_DIR/code_analysis.jl"
 PRUNE_DEPRECATED_SCRIPT="$SCRIPT_DIR/prune_deprecated.sh"
-UPDATE_REGISTRY_SCRIPT="$SCRIPT_DIR/update_registry.sh"
 PUBLISH_ARTIFACTS_SCRIPT="$SCRIPT_DIR/publish_artifacts.sh"
 UPDATE_ARTIFACTS_SCRIPT="$SCRIPT_DIR/update_artifacts.jl"
 PUBLISH_ZENODO_SCRIPT="$SCRIPT_DIR/publish_zenodo.py"
@@ -136,26 +140,19 @@ UPDATE_DOCS_SCRIPT="$SCRIPT_DIR/update_docs.sh"
 UPDATE_WEBSITE_SCRIPT="$SCRIPT_DIR/update_website.sh"
 CREATE_DOCKER_SCRIPT="$SCRIPT_DIR/create_docker.sh"
 export NA_ARTIFACTS_DIR="${NA_ARTIFACTS_DIR:-$(dirname "$NA_DIR")/NeuroAnalyzer-artifacts}"
-REGISTRY_BRANCH="my-update"
+# website repository
+export NA_SITE_DIR="${NA_SITE_DIR:-$(dirname "$NA_DIR")/neuroanalyzer.org}"
 
 REQUIRED_PATHS=("$CODE_ANALYSIS_SCRIPT" "$PRUNE_DEPRECATED_SCRIPT")
-[[ "$REGISTRY" -eq 1 ]] && REQUIRED_PATHS+=("$UPDATE_REGISTRY_SCRIPT" "$SCRIPT_DIR/update_registry.jl")
 [[ "$DOCKER" -eq 1 ]] && REQUIRED_PATHS+=("$CREATE_DOCKER_SCRIPT" "$NA_DIR/Dockerfile")
 for path in "${REQUIRED_PATHS[@]}" "$PUBLISH_ARTIFACTS_SCRIPT" "$UPDATE_ARTIFACTS_SCRIPT" "$PUBLISH_ZENODO_SCRIPT" "$UPDATE_DOCS_SCRIPT" \
-            "$UPDATE_WEBSITE_SCRIPT" \
+            "$UPDATE_WEBSITE_SCRIPT" "$NA_SITE_DIR/update_site.sh" \
             "$NA_ARTIFACTS_DIR"/neuroanalyzer-{resources,test-files-{meg,bids,eeg,nwb,other}}-dev.tar.gz; do
   if [[ ! -e "$path" ]]; then
     echo "Error: expected path not found: $path" >&2
     exit 1
   fi
 done
-
-# preflight: gh authentication
-# gh auth status exits 0 for an invalid token (gh ≤ 2.46); make an authenticated request instead
-if [[ "$REGISTRY" -eq 1 ]] && ! gh api user --silent &>/dev/null; then
-  echo "Error: gh is not authenticated. Run 'gh auth login' first." >&2
-  exit 1
-fi
 
 # preflight: Docker daemon running and Docker Hub login valid (fail before the release starts)
 if [[ "$DOCKER" -eq 1 ]]; then
@@ -213,6 +210,40 @@ project_version() {
   grep -m1 -E '^version[[:space:]]*=' Project.toml | sed -E 's/^version[[:space:]]*=[[:space:]]*"([^"]*)"/\1/' || true
 }
 
+# switch to devel and start the next development version
+start_devel() {
+  cd "$NA_DIR"
+  # the "-dev" archives must be on the server before Artifacts.toml points to them
+  echo "Checking the devel artifacts"
+  NA_DIR="$NA_DIR" bash "$PUBLISH_ARTIFACTS_SCRIPT" --verify-only
+
+  git checkout devel
+  git merge --no-edit main
+
+  # already done, but not pushed (the script was interrupted)
+  if [[ "$(project_version)" != "$DEV_VERSION" ]]; then
+    if [[ "$(project_version)" != "$VERSION" ]]; then
+      echo "Error: version '$(project_version)' of devel after merging main, expected '$VERSION'." >&2
+      exit 1
+    fi
+    sed -i -E "s/^(version[[:space:]]*=[[:space:]]*)\"[^\"]*\"/\1\"$DEV_VERSION\"/" Project.toml
+    sed -i -E "s/^(const _VER = v)\"[^\"]*\"/\1\"$DEV_VERSION\"/" src/NeuroAnalyzer.jl
+    if [[ "$(project_version)" != "$DEV_VERSION" ]] || ! grep -q "^const _VER = v\"$DEV_VERSION\"" src/NeuroAnalyzer.jl; then
+      echo "Error: could not set version $DEV_VERSION in Project.toml / src/NeuroAnalyzer.jl." >&2
+      exit 1
+    fi
+    # "-dev" artifact archives: URLs and checksums
+    # (if it fails, the changes above are undone, so that this step can be repeated)
+    if ! NA_DIR="$NA_DIR" julia --startup-file=no "$UPDATE_ARTIFACTS_SCRIPT" dev; then
+      git checkout -q -- Project.toml src/NeuroAnalyzer.jl Artifacts.toml
+      exit 1
+    fi
+    git add --all
+    git commit -m "$DEV_VERSION initiated"
+  fi
+  git push codeberg devel
+}
+
 cd "$NA_DIR"
 
 # codeberg remote must exist before we try to push to it
@@ -235,6 +266,22 @@ for branch in devel main; do
     exit 1
   fi
 done
+
+if [[ "$DEVEL_ONLY" -eq 1 ]]; then
+  if ! git rev-parse -q --verify "refs/tags/$VERSION" &>/dev/null; then
+    echo "Error: there is no release $VERSION (tag not found)." >&2
+    exit 1
+  fi
+  start_devel
+  echo "Development version: $DEV_VERSION"
+  return 0
+fi
+
+# the website is published at the end: its repository must be clean, too
+if [[ -n "$(git -C "$NA_SITE_DIR" status --porcelain)" ]]; then
+  echo "Error: working tree in $NA_SITE_DIR is not clean. Commit or stash changes first." >&2
+  exit 1
+fi
 
 # the release tag must not exist yet
 if git rev-parse -q --verify "refs/tags/$VERSION" &>/dev/null ||
@@ -327,22 +374,18 @@ else
 fi
 echo "Release: https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl/releases/tag/$VERSION"
 
-# update the fork of the Julia General registry and push the registry branch (main is checked out)
-if [[ "$REGISTRY" -eq 1 ]]; then
-  echo "Update registry"
-  REGISTRY_BRANCH="$REGISTRY_BRANCH" "$UPDATE_REGISTRY_SCRIPT"
-fi
-
 # re-generate the documentation from the released code and upload it
 echo "Update docs"
 bash "$UPDATE_DOCS_SCRIPT" "$VERSION"
 
-# website: merge devel into main and refresh the list of functions; the release is complete if it
-# fails (e.g. uncommitted changes in the website repository)
+# website: merge devel into main and refresh the list of functions; the release is not stopped if
+# it fails (the website is then not published)
 echo "Preparing the website"
-WEBSITE_MSG="publish the pages: ./update_site.sh --all"
+FAILED=()
+WEBSITE=1
 if ! NA_DIR="$NA_DIR" bash "$UPDATE_WEBSITE_SCRIPT" "$VERSION"; then
-  WEBSITE_MSG="not prepared (see the error above): run scripts/update_website.sh $VERSION of NeuroAnalyzer.jl, then ./update_site.sh --all"
+  WEBSITE=0
+  FAILED+=("website not prepared: git checkout main, run scripts/update_website.sh $VERSION, then ./update_site.sh --all in $NA_SITE_DIR")
 fi
 
 # create ZIP archive and publish it as a new version on zenodo.org
@@ -352,22 +395,40 @@ git archive --format zip --output "../NeuroAnalyzer-$VERSION.zip" "$VERSION"
 echo "Update zenodo.org"
 python3 "$PUBLISH_ZENODO_SCRIPT" "${ZENODO_OPTS[@]}" "$VERSION" "../NeuroAnalyzer-$VERSION.zip"
 
-# Docker image of the release (installs the pushed tag from codeberg.org): last step, the
-# release is complete if it fails (re-run: create_docker.sh <version>)
+# Docker image of the release (installs the pushed tag from codeberg.org); the release is complete
+# if it fails (re-run: create_docker.sh <version>)
 if [[ "$DOCKER" -eq 1 ]]; then
   echo "Building the Docker image"
   if ! bash "$CREATE_DOCKER_SCRIPT" "$VERSION"; then
-    echo "Error: the Docker image was not built or pushed; run scripts/create_docker.sh $VERSION manually." >&2
-    exit 1
+    FAILED+=("Docker image not built or not pushed: run scripts/create_docker.sh $VERSION")
   fi
 fi
 
-if [[ "$REGISTRY" -eq 1 ]]; then
-  echo "Opening https://github.com/$NA_GH_USER/General/tree/$REGISTRY_BRANCH"
-  xdg-open "https://github.com/$NA_GH_USER/General/tree/$REGISTRY_BRANCH" &>/dev/null || true
+# website: render all pages with the release (the pushed tag) and publish them
+if [[ "$WEBSITE" -eq 1 ]]; then
+  echo "Publishing the website"
+  if ! (cd "$NA_SITE_DIR" && ./update_site.sh --all); then
+    FAILED+=("website not published: run ./update_site.sh --all in $NA_SITE_DIR")
+  fi
 fi
 
-echo "Release $VERSION is complete. Website (neuroanalyzer.org repository): $WEBSITE_MSG"
+# start the next development version (in a subshell: an error does not stop the script before the
+# summary below)
+echo "Starting the development version: $DEV_VERSION"
+set +e
+( set -e; start_devel )
+DEVEL_STATUS=$?
+set -e
+if [[ "$DEVEL_STATUS" -ne 0 ]]; then
+  FAILED+=("development version $DEV_VERSION not started: run scripts/create_release.sh --devel-only $VERSION")
+fi
+
+if [[ ${#FAILED[@]} -gt 0 ]]; then
+  echo "Release $VERSION is published, but these steps failed (see the errors above):" >&2
+  printf '  - %s\n' "${FAILED[@]}" >&2
+  exit 1
+fi
+echo "Release $VERSION is complete, devel is $DEV_VERSION. Look at https://neuroanalyzer.org"
 }
 
 main "$@"

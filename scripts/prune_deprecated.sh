@@ -9,7 +9,7 @@
 # is deleted. Patch releases do not delete anything. The changes are not committed; the working tree
 # must be clean, so that everything that is deleted can be restored from git.
 #
-# usage: prune_deprecated.sh <version> (e.g. 0.28.0); used by create_release_STABLE.sh
+# usage: prune_deprecated.sh <version> (e.g. 0.28.0); used by create_release.sh
 #
 # environment:
 #   NA_DIR  NeuroAnalyzer.jl checkout (default: parent of the script directory)

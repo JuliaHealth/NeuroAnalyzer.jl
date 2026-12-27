@@ -8,7 +8,7 @@
 # usage: update_docs.sh [--no-upload] stable|devel|<version>
 #   stable       the last stable release (the newest tag)
 #   devel        the devel branch
-#   <version>    this release, as the stable documentation (used by create_release_STABLE.sh)
+#   <version>    this release, as the stable documentation (used by create_release.sh)
 #   --no-upload  only build; the pages are left in ./docs-<stable|devel> of the current folder
 
 # fail on errors

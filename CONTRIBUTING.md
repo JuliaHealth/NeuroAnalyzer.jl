@@ -66,7 +66,7 @@ end
 
 Do not keep the old name if a script could run and give a wrong result, or lose data, without an error: the old name now means something else, or the arguments or the returned values are different. Remove such a function at once and describe the change only in the changelog.
 
-The old names stop working when the version number is raised. `scripts/create_release_STABLE.sh` deletes their files and tests (`scripts/prune_deprecated.sh`); list the removed names in the changelog of that version, under "Scripts to update".
+The old names stop working when the version number is raised. `scripts/create_release.sh` deletes their files and tests (`scripts/prune_deprecated.sh`); list the removed names in the changelog of that version, under "Scripts to update".
 
 ### Work in progress: `_wip()`
 
@@ -93,7 +93,7 @@ Together with `_wip()`:
 
 Remove `_wip()` when everything from this line is done, there are tests that check the values of the results (not only their size or type), and the docstring is complete. Remove the line of the docstring in the same change and add "no longer WIP" to the changelog.
 
-A function with `_wip()` may be changed or removed in any version, without a deprecated name. All of them are reviewed before each minor release (`scripts/create_release_STABLE.sh` lists them): finish the function, keep `_wip()` if there is still a plan to finish it, or remove the function.
+A function with `_wip()` may be changed or removed in any version, without a deprecated name. All of them are reviewed before each minor release (`scripts/create_release.sh` lists them): finish the function, keep `_wip()` if there is still a plan to finish it, or remove the function.
 
 ### BLAS threads
 

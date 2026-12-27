@@ -1,17 +1,25 @@
 #!/usr/bin/env julia
 
-# Code analysis run before every stable release (create_release_STABLE.sh):
+# Code analysis run before every stable release (create_release.sh):
 # - Aqua quality checks: a failure stops the release
 # - JET static analysis: report only (many reports are not errors), saved to jet_report.txt
 # - the test suite: a failure stops the release
 # - code coverage of the tests: report only, the summary is printed, coverage of each file is saved
 #   to coverage_report.txt
 #
-# Aqua, JET and CoverageTools must be installed in the default (global) environment.
+# Aqua, JET and CoverageTools are used from the default (global) environment; they are installed there
+# if missing.
 
 using Logging
 using Pkg
 using Printf
+# before NeuroAnalyzer.jl is activated: these packages are not its dependencies
+missing_pkgs =
+    filter(p -> isnothing(Base.find_package(p)), ["Aqua", "CoverageTools", "JET"])
+if !isempty(missing_pkgs)
+    @info "Installing missing packages: $(join(missing_pkgs, ", "))"
+    Pkg.add(missing_pkgs)
+end
 # NeuroAnalyzer.jl is the parent folder of this script
 Pkg.activate(dirname(@__DIR__))
 Pkg.instantiate()

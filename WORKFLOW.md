@@ -22,33 +22,21 @@ Mistake on a published page: correct it in WEB on `main`, then `./update_site.sh
 
 1. WEB, `main`: finish the changelog: date, "MINOR release" or "PATCH release", 4-5 most important changes.
 2. NA `README.md` and the download page: change the example version.
-3. Commit everything in NA and WEB.
-4. Start Docker.
-5. NA:
+3. New data files of tutorials? In their folder: `rsync -a --delete files-devel/ files/`
+4. Commit everything in NA and WEB.
+5. Start Docker.
+6. NA (also publishes the website and starts 0.27.1-dev on `devel`):
 
    ```sh
-   scripts/create_release_STABLE.sh 0.27.0
+   scripts/create_release.sh 0.27.0
    ```
 
-6. New data files of tutorials? In their folder: `rsync -a --delete files-devel/ files/`
-7. WEB:
-
-   ```sh
-   ./update_site.sh --all
-   ```
-
-8. Look at the published site.
+7. Look at the published site.
 
 ## Right after the release
 
-1. NA:
-
-   ```sh
-   scripts/create_release_DEVEL.sh 0.27.1
-   ```
-
-2. WEB, `main`: add an empty changelog section for 0.27.1, `./update_site.sh`.
-3. WEB: `git checkout devel`, `git merge main`.
+1. WEB, `main`: add an empty changelog section for 0.27.1, `./update_site.sh`.
+2. WEB: `git checkout devel`, `git merge main`.
 
 ## Which version number is next?
 

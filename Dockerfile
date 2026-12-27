@@ -21,7 +21,6 @@ RUN mkdir -p ~/NeuroAnalyzer ~/.julia/config
 ENV JULIA_NUM_THREADS=auto
 
 # NeuroAnalyzer version: git tag (e.g. 0.27.1) or branch of the codeberg.org repository
-# (NeuroAnalyzer is not published in the General registry)
 ARG NA_REV=main
 
 # install NeuroAnalyzer and load it once: precompilation and download of the resources at

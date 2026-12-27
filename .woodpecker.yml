@@ -1,7 +1,7 @@
 # API reference of the devel branch, rebuilt after every push to devel:
 # https://neuroanalyzer.org/docs/devel/
 # Started manually: also that of the last stable release (branch main); it is normally updated by
-# scripts/create_release_STABLE.sh.
+# scripts/create_release.sh.
 steps:
   docs:
     image: julia:1.13-trixie

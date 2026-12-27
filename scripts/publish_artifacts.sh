@@ -8,7 +8,7 @@
 #   - upload the archive if it was packed again or the server does not have it
 #   - update Artifacts.toml of NeuroAnalyzer.jl if the devel branch is checked out
 #     (the change is not committed)
-# stable (--stable, used by create_release_STABLE.sh):
+# stable (--stable, used by create_release.sh):
 #   - copy neuroanalyzer-<name>-dev.tar.gz to the stable archive, so that the stable release ships
 #     exactly the archives that devel was tested with
 #   - upload the archive unless the server already has it
@@ -23,7 +23,7 @@
 # does not require uploading all of them: the large subdirectories (TEST_GROUPS below) have their
 # own archives neuroanalyzer-test-files-<subdirectory>, the remaining ones are in
 # neuroanalyzer-test-files-other. test/testfiles.jl joins them. After changing the groups update
-# also update_artifacts.jl, create_release_STABLE.sh and test/testfiles.jl.
+# also update_artifacts.jl, create_release.sh and test/testfiles.jl.
 #
 # usage: publish_artifacts.sh [--stable] [--no-upload] [--verify-only] [--force] [name...]
 #   --stable       publish the stable archives (see above)
