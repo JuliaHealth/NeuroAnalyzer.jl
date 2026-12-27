@@ -135,10 +135,12 @@ function _study_apply!(
         try
             NA.progress_bar = false
             _silent() do
-                @sync for k in eachindex(rows)
-                    Threads.@spawn Base.acquire(sem) do
-                        _one(k)
-                        next!(p)
+                _blas_serial() do
+                    @sync for k in eachindex(rows)
+                        Threads.@spawn Base.acquire(sem) do
+                            _one(k)
+                            next!(p)
+                        end
                     end
                 end
             end

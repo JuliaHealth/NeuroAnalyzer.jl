@@ -1,10 +1,11 @@
 export dipole_fit
 
 # ------------------------------------------------------------------------------
-# Draft: single equivalent current dipole fit, homogeneous spherical head.
+# Single equivalent current dipole fit, spherical head (concentric shells or homogeneous).
 # Coordinates: NeuroAnalyzer uses RAS (x=right, y=anterior, z=superior).
 # Forward model: Brody series for the surface potential of a dipole in a
-# homogeneous conducting sphere (Neumann BC), electrodes projected onto sphere.
+# homogeneous conducting sphere (Neumann BC), its terms scaled by the shell factors for a
+# multi-shell sphere; electrodes projected onto the outer sphere.
 # ------------------------------------------------------------------------------
 
 """
@@ -199,11 +200,11 @@ function _residual_var(B::AbstractMatrix{Float64}, D::AbstractMatrix{Float64})::
     return r / v
 end
 
-# relative residual variance for dipole position x, with optimal moments
-function _dipole_cost(x, U, R, σ, H, D, ρmax)
+# relative residual variance for dipole position x, with optimal moments (ρmax: fraction of R)
+function _dipole_cost(x, U, R, σ, H, D, ρmax; nmax::Int = 400, g = nothing)
     ρ = norm(x)
     ρ > ρmax * R && return 1.0 + (ρ / R - ρmax) * 10      # soft wall
-    return _residual_var(_orth!(H * _leadfield(x, U, R, σ)), D)
+    return _residual_var(_orth!(H * _leadfield(x, U, R, σ; nmax = nmax, g = g)), D)
 end
 
 # minimum of the function f found by the Nelder-Mead method started at each of the positions
@@ -211,16 +212,12 @@ end
 function _best_start(f, starts::Vector{Vector{Float64}}, opt)::Tuple{Vector{Float64}, Float64}
     xs = similar(starts)
     fs = fill(Inf, length(starts))
-    nb = BLAS.get_num_threads()
-    BLAS.set_num_threads(1)
-    try
+    _blas_serial() do
         Threads.@threads for i in eachindex(starts)
             res = Optim.optimize(f, starts[i], Optim.NelderMead(), opt)
             xs[i] = Optim.minimizer(res)
             fs[i] = Optim.minimum(res)
         end
-    finally
-        BLAS.set_num_threads(nb)
     end
     i = argmin(fs)
     return xs[i], fs[i]
@@ -229,7 +226,11 @@ end
 """
     dipole_fit(s, locs; <keyword arguments>)
 
-Fit a single current dipole to EEG data.
+Fit a single current dipole to EEG data, with a sphere fitted to the channel locations as the head model. By default the sphere has four shells (brain, cerebrospinal fluid, skull, scalp).
+
+A single conductivity `σ` gives a homogeneous sphere, which has no skull: with real data its dipoles are about one third too close to the center of the head, although the goodness of fit is close to 1.
+
+The shape of the head is not taken into account; for localization in the brain use the method with a boundary element model of the head: `dipole_fit(s, file_name, bem, head_mri)`.
 
 # Arguments
 
@@ -238,9 +239,10 @@ Fit a single current dipole to EEG data.
 - `mode::Symbol=:fixed`:
     - `:fixed`: one position for all time points, moment varies with time;
     - `:moving`: independent fit per time point
-- `σ::Real=0.33`: conductivity [S/m]
+- `σ::Union{Real, AbstractVector{<:Real}}=[0.275, 1.654, 0.01, 0.465]`: conductivities of the shells [S/m], innermost first (default: brain, cerebrospinal fluid, skull, scalp); a single number: homogeneous sphere (`radii` is not used)
+- `radii::AbstractVector{<:Real}=[80, 82, 87, 92]`: outer radii of the shells, innermost first; only their ratios are used (the outer shell is the sphere fitted to the channel locations)
 - `loc_scale::Real=1e-3`: factor converting `locs` units to meters (1e-3 = locs in mm)
-- `ρmax::Real=0.95`: max dipole eccentricity (fraction of sphere radius)
+- `ρmax::Real=0.95`: max dipole eccentricity (fraction of the radius of the innermost shell)
 - `n_grid::Int=7`: grid points per axis for the initial search
 - `n_starts::Int=5`: best grid points refined by Nelder-Mead
 
@@ -257,14 +259,13 @@ function dipole_fit(
     s::AbstractMatrix{<:Real},
     locs::DataFrame;
     mode::Symbol = :fixed,
-    σ::Real = 0.33,
+    σ::Union{Real, AbstractVector{<:Real}} = [0.275, 1.654, 0.01, 0.465],
+    radii::AbstractVector{<:Real} = [80, 82, 87, 92],
     loc_scale::Real = 1e-3,
     ρmax::Real = 0.95,
     n_grid::Int = 7,
     n_starts::Int = 5,
 )::NA.DIPOLE
-    _wip()
-
     # validate
     _check_var(mode, [:fixed, :moving], "mode")
     nch, nt = size(s)
@@ -272,7 +273,15 @@ function dipole_fit(
         throw(ArgumentError("Number of rows in locs must equal number of channels."))
     nch >= 8 || throw(ArgumentError("Too few channels for a stable fit (≥ 8 needed)."))
     0 < ρmax < 1 || throw(ArgumentError("ρmax must be in (0, 1)."))
-    σ > 0 || throw(ArgumentError("σ must be > 0."))
+    if σ isa Real
+        σ > 0 || throw(ArgumentError("σ must be > 0."))
+    else
+        isempty(σ) && throw(ArgumentError("σ must not be empty."))
+        length(σ) == length(radii) ||
+            throw(ArgumentError("σ and radii must have the same length."))
+        issorted(radii) && first(radii) > 0 ||
+            throw(ArgumentError("radii must be positive and increasing."))
+    end
     loc_scale > 0 || throw(ArgumentError("loc_scale must be > 0."))
     n_grid >= 2 || throw(ArgumentError("n_grid must be ≥ 2."))
     n_starts >= 1 || throw(ArgumentError("n_starts must be ≥ 1."))
@@ -284,24 +293,33 @@ function dipole_fit(
     U ./= sqrt.(sum(abs2, U; dims = 2))
     R = R_loc * loc_scale
 
+    # shells: the dipole stays in the innermost one (r1: its radius / R)
+    σ1, r1 = σ isa Real ? (σ, 1.0) : (first(σ), first(radii) / last(radii))
+    ρm = ρmax * r1
+    # degree at which the terms of the most eccentric dipole are negligible
+    nmax = clamp(ceil(Int, log(1e-14) / log(ρm)), 20, 400)
+    gs = σ isa Real ? nothing : _shell_factors(radii, σ, nmax)
+    lf(x) = _leadfield(x, U, R, σ1; nmax = nmax, g = gs)
+
     H = _avgref(nch)
     # average-referenced data
     D = H * Float64.(s)
 
     # candidate grid inside the sphere (in meters)
-    ax = range(-ρmax, ρmax; length = n_grid) .* R
-    grid = [[x, y, z] for x in ax for y in ax for z in ax if norm([x, y, z]) <= ρmax * R]
+    ax = range(-ρm, ρm; length = n_grid) .* R
+    grid = [[x, y, z] for x in ax for y in ax for z in ax if norm([x, y, z]) <= ρm * R]
 
     # the lead fields of the grid do not depend on the data
-    bases = [_orth!(H * _leadfield(g, U, R, σ)) for g in grid]
+    bases = [_orth!(H * lf(x)) for x in grid]
     opt = Optim.Options(; iterations = 500, g_abstol = 1e-8)
 
     function fit_window(Dw, seeds)
         Dr = _reduce_data(Dw)
         costs = [_residual_var(b, Dr) for b in bases]
         starts = vcat(seeds, grid[sortperm(costs)[1:min(n_starts, length(grid))]])
-        best_x, best_f = _best_start(x -> _dipole_cost(x, U, R, σ, H, Dr, ρmax), starts, opt)
-        L = H * _leadfield(best_x, U, R, σ)
+        best_x, best_f = _best_start(
+            x -> _dipole_cost(x, U, R, σ1, H, Dr, ρm; nmax = nmax, g = gs), starts, opt)
+        L = H * lf(best_x)
         return best_x, L \ Dw, 1 - best_f
     end
 

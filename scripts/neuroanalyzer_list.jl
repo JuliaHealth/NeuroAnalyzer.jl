@@ -1,8 +1,9 @@
 # Generates neuroanalyzer.txt in the current folder: all exported NeuroAnalyzer functions
 # with a one-line description (first sentence of the docstring), grouped by source folder.
 # Also writes neuroanalyzer.org/functions.qmd (rendered with the other pages of the website;
-# neuroanalyzer.org is next to the NeuroAnalyzer.jl folder).
-# Run from the output folder: julia --project=<NeuroAnalyzer.jl> <NeuroAnalyzer.jl>/misc/neuroanalyzer_list.jl
+# neuroanalyzer.org is next to the NeuroAnalyzer.jl folder, or set with NA_SITE_DIR); for a stable
+# release: update_website.sh.
+# Run from the output folder: julia --project=<NeuroAnalyzer.jl> <NeuroAnalyzer.jl>/scripts/neuroanalyzer_list.jl
 
 using NeuroAnalyzer
 using Markdown
@@ -68,12 +69,14 @@ end
 println("written: $OUT")
 
 # neuroanalyzer.org: a page with one list per source folder
-const SITE = joinpath(dirname(pkgdir(NeuroAnalyzer)), "neuroanalyzer.org")
+const SITE = get(ENV, "NA_SITE_DIR", joinpath(dirname(pkgdir(NeuroAnalyzer)), "neuroanalyzer.org"))
+# reference of this version: the last release or devel
+const DOCS = "https://neuroanalyzer.org/docs/" * (isempty(NeuroAnalyzer._VER.prerelease) ? "" : "devel/")
 if isdir(SITE)
     open(joinpath(SITE, "functions.qmd"), "w") do io
         nf = sum(length, values(entries))
         println(io, "# NeuroAnalyzer Functions\n")
-        println(io, "All $nf exported functions of NeuroAnalyzer $(NeuroAnalyzer._VER), with a one-line description (the first sentence of the docstring), grouped by the folder of the source code. The details of each function are in the [API reference](https://neuroanalyzer.org/docs).\n")
+        println(io, "All $nf exported functions of NeuroAnalyzer $(NeuroAnalyzer._VER), with a one-line description (the first sentence of the docstring), grouped by the folder of the source code. The details of each function are in the [API reference]($DOCS).\n")
         for g in sort(collect(keys(entries)))
             println(io, "\n# ", uppercasefirst(g), "\n")
             for (name, desc) in sort(entries[g])

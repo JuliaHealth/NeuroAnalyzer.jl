@@ -51,7 +51,7 @@ function rt_run(file::String; dir::String, threads::Int, processes::Dict{String,
         "[extras]\nNeuroAnalyzer = \"$(Base.PkgId(NeuroAnalyzer).uuid)\"\n",
     )
     load_path = join([project; Base.load_path()], Sys.iswindows() ? ";" : ":")
-    # NeuroAnalyzer uses all CPU threads for BLAS: too many for several processes
+    # as many BLAS threads as Julia threads: several processes run at the same time
     # the test files do not have to load NeuroAnalyzer and Test, nor define NA
     code = """
     using NeuroAnalyzer, Test

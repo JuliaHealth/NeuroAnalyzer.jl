@@ -21,6 +21,8 @@ _eda_recorder(f::Function; kwargs...)::RECORDER = _recorder(
 
 Record electrodermal activity (EDA).
 
+**Work in progress**: tested only with a simulated device; to be checked with the Arduino and the GSR sensor.
+
 EDA (also known as Galvanic Skin Response / skin conductance) is recorded using a Grove GSR sensor via an Arduino connected over a virtual serial port. The signal is plotted during the recording, see `plot_cont()`.
 
 The recording is started with the button RECORD. The window closes at the end of the recording; if it is closed earlier, the samples recorded so far are returned. For a recording during a test, see `recorder()`.
@@ -46,6 +48,8 @@ function eda(;
     file_name::String = "",
     overwrite::Bool = false,
 )::NA.NEURO
+    _wip()
+
     duration > 0 || throw(ArgumentError("duration must be > 0."))
     r = _rec_with_port(port_name, _EDA_BAUDRATE, _parse_eda_sample) do f, prepare, close
         return _eda_recorder(f; duration, file_name, overwrite, prepare, close)

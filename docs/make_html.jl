@@ -2,13 +2,16 @@
 
 using Pkg
 @info "Activating packages..."
-Pkg.add(; url = "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl")
+# the code of this checkout
+Pkg.develop(; path = dirname(@__DIR__))
 Pkg.add("Documenter")
 Pkg.instantiate()
 using Documenter
 using NeuroAnalyzer
 
-makedocs(; sitename = "NeuroAnalyzer.jl",
+const DEVEL = !isempty(pkgversion(NeuroAnalyzer).prerelease)
+
+makedocs(; sitename = DEVEL ? "NeuroAnalyzer.jl (devel)" : "NeuroAnalyzer.jl",
     modules = [NeuroAnalyzer],
     authors = "Adam Wysokiński",
     linkcheck = false,

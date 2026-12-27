@@ -1099,25 +1099,30 @@ ts_img = ts_red(
 @test_throws "the closest: 20.0, 30.0" NA._test_cycle(60.0, 25.0, "flicker", 2)
 @test_throws ArgumentError NA._test_cycle(60.0, 60.0, "flicker", 2)
 
-# flicker and reversal in the window, frame by frame
+# flicker and reversal in the window, frame by frame (frames may be skipped on a busy computer:
+# compared by their numbers)
 test_window(; visible = false, size = (200, 100)) do w
     ts_shown(k, n) = begin
         s = NA._TestStimulus(ts_field(k), nothing)
         NA._test_plot!(w, s, Dict{String, Any}(), ts_u)
         p = NA._test_plots([s])
-        out = Float64[]
+        frame, out = Int64[], Float64[]
         NA._test_show!(w, p, n, k, Returns(false)) do i
             NA._test_animate!([s], i)
+            push!(frame, i)
             # pixel to the upper right of the center
             push!(out, GLMakie.colorbuffer(w.screen)[50, 101].r)
         end
         @test !any(x -> x.visible[], p)
-        return out .> 0.9
+        @test frame[1] == 0 && length(unique(out .> 0.9)) == 2
+        return frame, out .> 0.9
     end
     # 12 Hz: 3 frames on, 2 off
-    @test ts_shown("flicker", 10) == repeat([true, true, true, false, false], 2)
+    frame, on = ts_shown("flicker", 30)
+    @test on == (mod.(frame, 5) .< 3)
     # 10 reversals per second: every 6 frames
-    @test ts_shown("checkerboard", 24) == repeat([true, false]; inner = 6, outer = 2)
+    frame, on = ts_shown("checkerboard", 48)
+    @test on == (mod.(frame, 12) .< 6)
 end
 ts_w = test_run(ts; visible = false, save = false, size = (200, 100))
 @test ts_w.events.label ==

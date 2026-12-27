@@ -55,6 +55,8 @@ Pkg.add(url = "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl",
 
 The version number shows what to expect from an update: a new minor version (e.g. 0.27 → 0.28) may break scripts or change results, a patch version (e.g. 0.27.0 → 0.27.1) does not. The [changelog](https://neuroanalyzer.org/changelog.html) lists both kinds of changes.
 
+The old name of a renamed function works, with a warning, until the next minor version, unless this could give wrong results (see [deprecated functions](https://neuroanalyzer.org/tutorials/neuroanalyzer_download.html#deprecated-functions)).
+
 To keep the same version throughout a study, install a release by its number in the folder of the study:
 
 ```julia

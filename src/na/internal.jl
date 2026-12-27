@@ -35,11 +35,8 @@ _deprecated(s1::String, s2::String)::Nothing =
     _warn("Function $s1() is deprecated, please use $s2() instead.")
 
 """Display WIP (Work In Progress) message."""
-function _wip()::Nothing
-    m = "This function has the WIP (Work In Progress) status and is not ready for production use."
-    # devel branch: warning; stable branch: error
-    return _ALLOW_WIP ? _warn(m) : _error(m)
-end
+_wip()::Nothing =
+    _warn("This function has the WIP (Work In Progress) status and is not ready for production use.")
 
 # ------------------------------------------------------------------------------
 # details of the computer, for _print_settings() and the messages shown when the package is loaded:

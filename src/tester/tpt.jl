@@ -85,6 +85,8 @@ end
 
 Perform the **Two-Point Pinch Test (TPT)**.
 
+**Work in progress**: tested only with a simulated device; to be checked with the Arduino and the accelerometer.
+
 Orientation and acceleration are sampled at $_TPT_FS Hz from an **MMA7660** accelerometer connected via an Arduino on a USB virtual serial port.
 
 The test window shows a finger graphic, a live plot of the acceleration and a status label. Pressing **RECORD** flushes stale serial data for 2 seconds, then captures exactly `duration × $_TPT_FS` samples (after a beep) before closing automatically. If the window is closed before the end of the test, the samples recorded so far are returned.
@@ -119,6 +121,8 @@ function tpt(;
     file_name::String = "",
     overwrite::Bool = false,
 )::NA.NEURO
+    _wip()
+
     duration > 0 || throw(ArgumentError("duration must be > 0."))
     read_sample(line) = (s = _parse_tpt_sample(line); isnothing(s) ? nothing : collect(s))
     r = _rec_with_port(port_name, _TPT_BAUDRATE, read_sample) do f, prepare, close

@@ -284,40 +284,42 @@ function nirs_glm(
     # one row per channel and condition: (beta, se, t, df, p)
     rows =
         Vector{Vector{Tuple{Float64, Float64, Float64, Int64, Float64}}}(undef, length(ch))
-    Threads.@threads for ch_idx in eachindex(ch)
-        b = B_ols[:, ch_idx]
-        res = @view(Y[:, ch_idx])
-        a = Float64[]
-        if ar > 0
-            # AR order by BIC (models of all orders from one Levinson-Durbin recursion)
-            pmax = min(ar, n ÷ 4)
-            as, es = _ar_yw(res .- mean(res), pmax)
-            best = (Inf, 0)
-            for p = 1:pmax
-                es[p] > 0 || break
-                bic = n * log(es[p]) + p * log(n)
-                bic < best[1] && (best = (bic, p))
+    _blas_serial() do
+        Threads.@threads for ch_idx in eachindex(ch)
+            b = B_ols[:, ch_idx]
+            res = @view(Y[:, ch_idx])
+            a = Float64[]
+            if ar > 0
+                # AR order by BIC (models of all orders from one Levinson-Durbin recursion)
+                pmax = min(ar, n ÷ 4)
+                as, es = _ar_yw(res .- mean(res), pmax)
+                best = (Inf, 0)
+                for p = 1:pmax
+                    es[p] > 0 || break
+                    bic = n * log(es[p]) + p * log(n)
+                    bic < best[1] && (best = (bic, p))
+                end
+                best[2] > 0 && (a = as[best[2]])
             end
-            best[2] > 0 && (a = as[best[2]])
-        end
-        if isempty(a)
-            XtX = XtX_ols
-            rss = sum(abs2, res)
-        else
-            # the whitened model is fitted to the whitened residuals of the ordinary least
-            # squares: its estimates are the corrections of b
-            XtX, Xte, ete = _glm_whitened(X, X_sin, res, a)
-            db = Symmetric(XtX) \ Xte
-            b .+= db
-            rss = ete - dot(db, Xte)
-        end
-        dfr = n - length(a) - k
-        sigma2 = rss / dfr
-        cov_b = sigma2 .* inv(Symmetric(XtX))
-        rows[ch_idx] = map(eachindex(conds)) do j
-            se = sqrt(cov_b[j, j])
-            tv = b[j] / se
-            (b[j], se, tv, dfr, 2 * ccdf(TDist(dfr), abs(tv)))
+            if isempty(a)
+                XtX = XtX_ols
+                rss = sum(abs2, res)
+            else
+                # the whitened model is fitted to the whitened residuals of the ordinary least
+                # squares: its estimates are the corrections of b
+                XtX, Xte, ete = _glm_whitened(X, X_sin, res, a)
+                db = Symmetric(XtX) \ Xte
+                b .+= db
+                rss = ete - dot(db, Xte)
+            end
+            dfr = n - length(a) - k
+            sigma2 = rss / dfr
+            cov_b = sigma2 .* inv(Symmetric(XtX))
+            rows[ch_idx] = map(eachindex(conds)) do j
+                se = sqrt(cov_b[j, j])
+                tv = b[j] / se
+                (b[j], se, tv, dfr, 2 * ccdf(TDist(dfr), abs(tv)))
+            end
         end
     end
 

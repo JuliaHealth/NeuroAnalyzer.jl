@@ -17,8 +17,6 @@ VERSION >= v"1.11.0" ||
 # set constants
 
 const _VER = v"0.27.0-dev"
-# false for the stable branch, true for the devel branch
-const _ALLOW_WIP = occursin("dev", string(_VER))
 const _FIDUCIAL_POINTS = (
     nasion = (0.0, 1.03, -0.2),
     inion = (0.0, -1.03, -0.2),
@@ -264,6 +262,7 @@ include("internal/markers.jl")
 include("internal/meg.jl")
 include("internal/mesh.jl")
 include("internal/mesh_crossing.jl")
+include("internal/blas.jl")
 include("internal/misc.jl")
 include("internal/ml.jl")
 include("internal/tpt.jl")
@@ -717,8 +716,9 @@ function __init__()
     # oversubscription), and large single transforms gain nothing
     FFTW.set_num_threads(1)
     _info("  FFTW Threads: 1")
-    BLAS.set_num_threads(max(1, Sys.CPU_THREADS - 1))
-    _info("  BLAS Threads: $(max(1, Sys.CPU_THREADS - 1))")
+    # BLAS: at most 8 threads (see internal/blas.jl)
+    _blas_init()
+    _info("  BLAS Threads: $(BLAS.get_num_threads())")
 
     # setup resources
     global res_path = joinpath(artifact"NeuroAnalyzer_resources", "neuroanalyzer-resources")

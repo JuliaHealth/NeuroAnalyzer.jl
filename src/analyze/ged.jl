@@ -140,14 +140,16 @@ function ged(
     ress = zeros(ch_n, ep_n)
     ress_norm = zeros(ch_n, ep_n)
 
-    @inbounds Threads.@threads for ep_idx = 1:ep_n
-        ged_data = _ged(
-            @view(obj1.data[ch1, :, ep1[ep_idx]]),
-            @view(obj2.data[ch2, :, ep2[ep_idx]]),
-        )
-        sged[:, :, ep_idx] = ged_data.sged
-        ress[:, ep_idx] = ged_data.ress
-        ress_norm[:, ep_idx] = ged_data.ress_norm
+    _blas_serial() do
+        @inbounds Threads.@threads for ep_idx = 1:ep_n
+            ged_data = _ged(
+                @view(obj1.data[ch1, :, ep1[ep_idx]]),
+                @view(obj2.data[ch2, :, ep2[ep_idx]]),
+            )
+            sged[:, :, ep_idx] = ged_data.sged
+            ress[:, ep_idx] = ged_data.ress
+            ress_norm[:, ep_idx] = ged_data.ress_norm
+        end
     end
 
     return (; sged, ress, ress_norm)

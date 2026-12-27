@@ -1,47 +1,29 @@
+# API reference of the devel branch, rebuilt after every push to devel:
+# https://neuroanalyzer.org/docs/devel/
+# Started manually: also that of the last stable release (branch main); it is normally updated by
+# scripts/create_release_STABLE.sh.
 steps:
   docs:
-    image: julia
+    image: julia:1.13-trixie
     pull: true
     when:
-      - event: [manual]   # workflow should run if you execute it manually
-        branch: main
+      - event: push
+        branch: devel
+      - event: manual
+        branch: [main, devel]
     environment:
-      FTP:
+      # must be h7530498.hostingrd.pl (the certificate is not valid for ftp.h7530498.hostingrd.pl)
+      NA_FTP_HOST:
         from_secret: ftp
-      FTP_USER:
+      NA_FTP_USER:
         from_secret: ftp_user
-      FTP_PASS:
+      NA_FTP_PASS:
         from_secret: ftp_pass
+      # limits the memory needed for compiling the packages
+      JULIA_NUM_PRECOMPILE_TASKS: 2
     commands:
-      - export CI="1"
-
-      - mkdir ~/NeuroAnalyzer
-      - mkdir ~/NeuroAnalyzer/plugins
-
+      # OpenGL (Mesa software rendering) and a virtual X server for GLMakie
       - apt-get update
-      - apt-get install -y xvfb lftp ca-certificates git libpcre3
-
-      - ln -s /usr/lib/x86_64-linux-gnu/libpcre.so.3 /usr/lib/x86_64-linux-gnu/libpcre.so.1
-
-      - git clone --depth 1 https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl
-
-      - cd NeuroAnalyzer.jl/docs
-      - cat header.md > src/index.md
-      - ./template.sh >> src/index.md
-      - DISPLAY=:0 xvfb-run -a -s '-screen 0 1024x768x24' julia --project make_html.jl
-      - mv build docs
-      - sed -i 's/main\/docs\/src\/index.md/main\/docs\//g' docs/index.html
-      # encrypted connection only, with the certificate checked: the secret "ftp" must be
-      # h7530498.hostingrd.pl (the certificate is not valid for ftp.h7530498.hostingrd.pl)
-      - |
-        lftp <<EOF
-        set cmd:fail-exit yes
-        set ssl:verify-certificate yes
-        set ftp:ssl-force yes
-        set ftp:ssl-protect-data yes
-        set net:max-retries 3
-        set net:reconnect-interval-base 5
-        open -u "$FTP_USER","$FTP_PASS" "$FTP"
-        mirror --reverse --dereference --no-perms docs /docs
-        bye
-        EOF
+      - apt-get install -y --no-install-recommends ca-certificates git lftp libgl1 libglx-mesa0 libgl1-mesa-dri libxt6 libxrender1 libxext6 xauth xvfb
+      - if [ "$CI_COMMIT_BRANCH" = "devel" ]; then VERSION=devel; else VERSION=stable; fi
+      - xvfb-run -a -s "-screen 0 1024x768x24" bash scripts/update_docs.sh "$VERSION"

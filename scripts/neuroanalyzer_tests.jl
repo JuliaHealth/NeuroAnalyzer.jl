@@ -271,7 +271,7 @@ function child(args)::Nothing
     Core.eval(Main, :(using NeuroAnalyzer, Test))
     Core.eval(Main, :(const NA = NeuroAnalyzer))
     Core.eval(Main, :(global testfiles_path = $testfiles))
-    # NeuroAnalyzer uses all CPU threads for BLAS: too many for several processes
+    # as many BLAS threads as Julia threads: several processes run at the same time
     n = parse(Int, threads)
     Core.eval(Main, :(NeuroAnalyzer.LinearAlgebra.BLAS.set_num_threads($n)))
     k = parse.(Int, split(skipped, ','; keepempty = false))

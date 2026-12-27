@@ -658,6 +658,15 @@ R = Rmm * 1e-3
 # dipole at the center, radial moment: V = 3 q cosθ / (4πσR²)
 V = NA._leadfield([0.0, 0.0, 0.0], U, R, σ) * [0.0, 0.0, 1.0]
 @test maximum(abs.(V .- 3 .* U[:, 3] ./ (4π * σ * R^2))) < 1e-8
+# dipoles at any position: gradient of the closed-form potential of a current source at `y` in a
+# homogeneous sphere, at the point `x` of its surface
+v_src(x, y) = (2 / norm(x .- y) + log(2 * R^2 / (R^2 - dot(x, y) + R * norm(x .- y))) / R) / (4π * σ)
+for ecc in (0.1, 0.5, 0.9)
+    local y = ecc * R .* normalize(randn(Random.Xoshiro(2), 3))
+    local h = [1e-6 .* (1:3 .== j) for j = 1:3]
+    local L = [(v_src(R .* U[i, :], y .+ h[j]) - v_src(R .* U[i, :], y .- h[j])) / 2e-6 for i = 1:n, j = 1:3]
+    @test NA._leadfield(y, U, R, σ) ≈ L rtol = 1e-6
+end
 # recover an off-center dipole (fixed mode) from noisy data
 x_true = [0.02, -0.015, 0.03] # m
 qt = [1.0, 0.5, -0.8]
@@ -665,7 +674,7 @@ H = NA._avgref(n)
 wave = sin.(2π .* 10 .* (0:0.01:0.1))'
 S = (H * NA._leadfield(x_true, U, R, σ) * qt) * wave
 S .+= 0.01 * maximum(abs.(S)) .* randn(rng, size(S))
-d = dipole_fit(S, locs)
+d = dipole_fit(S, locs; σ = σ)
 @test d isa NA.DIPOLE
 @test size(d.pos) == (1, 3) && size(d.q) == (3, length(wave))
 # position error < 2 mm, goodness of fit close to 1
@@ -673,6 +682,33 @@ d = dipole_fit(S, locs)
 @test d.gof[1] > 0.99
 @test d.sphere_radius ≈ Rmm atol = 1e-6
 @test_throws ArgumentError dipole_fit(S[1:4, :], locs[1:4, :])
+# head with a skull (4-shell sphere, default): exact position and moment (tangential, radial);
+# the homogeneous sphere puts the dipole too deep, with a goodness of fit close to 1
+σ4, r4 = [0.275, 1.654, 0.01, 0.465], [80, 82, 87, 92]
+g4h = NA._shell_factors(r4, σ4, 300)
+for ecc in (0.3, 0.7, 0.8), q in ([1.0, 0.0, 0.0], [0.3, 0.0, 1.0])
+    local x = [0.0, 0.0, ecc * R]
+    local s = reshape(NA._leadfield(x, U, R, σ4[1]; nmax = 300, g = g4h) * q, :, 1)
+    local d4 = dipole_fit(s, locs)
+    @test vec(d4.pos) ≈ x .* 1e3 .+ ctr atol = 0.05
+    @test vec(d4.q) ≈ q rtol = 0.01
+    @test d4.gof[1] > 0.99999
+    local d1 = dipole_fit(s, locs; σ = 0.33)
+    @test 0.55 < norm(vec(d1.pos) .- ctr) / (ecc * Rmm) < 0.75 && d1.gof[1] > 0.99
+end
+# equal conductivities: same as the homogeneous sphere; the unit of the radii does not matter
+d1 = dipole_fit(S, locs; σ = fill(σ, 4))
+@test d1.pos ≈ d.pos atol = 0.01
+@test dipole_fit(S, locs; radii = r4 ./ 1000).pos ≈ dipole_fit(S, locs).pos atol = 0.01
+# the dipole stays in the innermost shell
+s = reshape(NA._leadfield([0.0, 0.0, 0.93 * R], U, R, σ) * qt, :, 1)
+@test norm(vec(dipole_fit(s, locs).pos) .- ctr) <= 0.951 * 80 / 92 * Rmm
+@test_throws ArgumentError dipole_fit(S, locs; σ = 0)
+@test_throws ArgumentError dipole_fit(S, locs; σ = [0.33, 0.01, 0.33])
+@test_throws ArgumentError dipole_fit(S, locs; σ = [0.33, 0.0, 0.01, 0.33])
+@test_throws ArgumentError dipole_fit(S, locs; radii = [92, 87, 82, 80])
+@test_throws ArgumentError dipole_fit(S, locs; radii = [-80, 82, 87, 92])
+@test_throws ArgumentError dipole_fit(S, locs; σ = Float64[], radii = Float64[])
 
 @info "Test: dipole fit helpers"
 # least-squares sphere through the electrodes: the cap's center and radius

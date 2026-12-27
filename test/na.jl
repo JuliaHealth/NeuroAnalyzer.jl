@@ -176,4 +176,42 @@ quiet(NA.plugins_reload)
 NA.plugins_path = pp0
 rm(tmp; recursive = true)
 
+@info "Test: BLAS threads"
+let B = NA.BLAS, n0 = NA.BLAS.get_num_threads(), vars = ("OPENBLAS_NUM_THREADS", "GOTO_NUM_THREADS", "OMP_NUM_THREADS")
+    # at most 8; a lower number is kept
+    withenv((v => nothing for v in vars)...) do
+        for (n, m) in ((9, 8), (8, 8), (2, 2))
+            B.set_num_threads(n)
+            NA._blas_init()
+            @test B.get_num_threads() == m
+        end
+    end
+    # set by the user
+    withenv("OPENBLAS_NUM_THREADS" => "9") do
+        B.set_num_threads(9)
+        NA._blas_init()
+        @test B.get_num_threads() == 9
+    end
+    # one BLAS thread in threaded loops, restored afterwards, also after an error and by nested calls
+    B.set_num_threads(3)
+    m = Threads.nthreads() == 1 ? 3 : 1
+    @test NA._blas_serial(B.get_num_threads) == m
+    @test NA._blas_serial(() -> (NA._blas_serial(() -> 0); B.get_num_threads())) == m
+    @test_throws ErrorException NA._blas_serial(() -> error("x"))
+    @test B.get_num_threads() == 3
+    # overlapping calls: the first one ends while the second one is running
+    a_in, a_out, b_in, b_out = (Channel{Nothing}(1) for _ = 1:4)
+    a = Threads.@spawn NA._blas_serial(() -> (put!(a_in, nothing); take!(a_out)))
+    take!(a_in)
+    b = Threads.@spawn NA._blas_serial(() -> (put!(b_in, nothing); take!(b_out)))
+    take!(b_in)
+    put!(a_out, nothing)
+    wait(a)
+    @test B.get_num_threads() == m
+    put!(b_out, nothing)
+    wait(b)
+    @test B.get_num_threads() == 3
+    B.set_num_threads(n0)
+end
+
 true

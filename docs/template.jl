@@ -75,6 +75,13 @@ end
 open(OUT, "a") do io
     println(io, "# NeuroAnalyzer.jl documentation")
     println(io)
+    version = pkgversion(NA)
+    if isempty(version.prerelease)
+        println(io, "Stable version: $version. See also the [development version](https://neuroanalyzer.org/docs/devel/).")
+    else
+        println(io, "**Development version: $version.** See also the [stable version](https://neuroanalyzer.org/docs/).")
+    end
+    println(io)
     println(
         io,
         "This documentation has been generated using [Documenter.jl](https://juliadocs.github.io/Documenter.jl/stable/).",

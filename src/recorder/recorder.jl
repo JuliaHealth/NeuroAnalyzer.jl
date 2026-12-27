@@ -11,6 +11,8 @@ export recover_recording
 
 Record a signal in real time, with a defined sampling rate and number of channels, from any device.
 
+**Work in progress**: tested only with simulated devices; to be checked with a real one connected to a serial port.
+
 The recording runs in the background and the function returns when it has started. In the meantime, `plot_cont(r)` shows the signal, and tests can be presented: `test_run()`, `test_window()`, `ftt()` and `avh()` add markers to all recordings that are running. `recorder_stop!()` ends the recording and returns it as a NEURO object.
 
 With the first argument `g` (`do` block), the recording is stopped at the end of the block and the NEURO object is returned. After an error in the block, the samples recorded so far stay in the file (see `recover_recording()`).
@@ -76,6 +78,8 @@ function recorder(
     prepare::Function = _nill,
     close::Function = _nill,
 )::NA.RECORDER
+    _wip()
+
     r = _recorder(
         f; fs, nch, label, type, unit, data_type, duration, file_name, overwrite, beep, prepare, close,
     )

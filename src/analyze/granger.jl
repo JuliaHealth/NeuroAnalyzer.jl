@@ -579,10 +579,7 @@ function _gc_perm(
     sh = rand(rng, m:(n - m), ch, ep, nperm)
     nt = min(Threads.nthreads(), nperm)
     chunks = collect(Iterators.partition(1:nperm, cld(nperm, nt)))
-    # BLAS runs single-threaded inside the threaded loop (no oversubscription)
-    nb = BLAS.get_num_threads()
-    BLAS.set_num_threads(1)
-    res = try
+    res = _blas_serial() do
         tasks = map(chunks) do idx
             Threads.@spawn begin
                 y = similar(x)
@@ -615,8 +612,6 @@ function _gc_perm(
             end
         end
         fetch.(tasks)
-    finally
-        BLAS.set_num_threads(nb)
     end
     pt = (1 .+ sum(r[1] for r in res)) ./ (nperm + 1)
     ps = (1 .+ sum(r[2] for r in res)) ./ (nperm + 1)
