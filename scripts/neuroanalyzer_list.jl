@@ -77,7 +77,6 @@ const DOCS =
     (isempty(NeuroAnalyzer._VER.prerelease) ? "" : "devel/")
 # titles of the lists: the same as in the API reference (SECTIONS in docs/template.jl)
 const TITLES = Dict(
-    "na" => "Setup",
     "io" => "IO",
     "plots" => "Plot",
 )

@@ -105,11 +105,15 @@ end
 
 """Helper: install plugin from URL"""
 function _install_from_remote(plugin::String)::Nothing
+    present = readdir(plugins_path)
     try
         run(Cmd(`$(git()) clone $plugin`; dir = plugins_path))
     catch e
         throw(ErrorException("Cannot clone $plugin: $e"))
     end
+    # on Windows git may end without an error although nothing was cloned
+    isempty(setdiff(readdir(plugins_path), present)) &&
+        throw(ErrorException("Cannot clone $plugin."))
     return nothing
 end
 
@@ -129,7 +133,8 @@ function _install_from_archive(plugin::String)::Nothing
         Sys.which("tar") === nothing &&
             throw(ErrorException("Required command not found: tar"))
         _info("Installing from .TAR.GZ archive")
-        run(Cmd(`tar --overwrite -xzf $plugin`; dir = plugins_path))
+        # existing files are overwritten by default; tar of Windows and macOS has no --overwrite
+        run(Cmd(`tar -xzf $plugin`; dir = plugins_path))
     else
         throw(ArgumentError("Plugin must be a .zip or .tar.gz file, got: $plugin"))
     end

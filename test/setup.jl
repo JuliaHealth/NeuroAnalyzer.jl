@@ -136,6 +136,10 @@ run(Cmd(`tar -czf $arch naplugin2`; dir = src2))
 quiet(() -> plugins_install(arch))
 @test isdir(joinpath(tmp, "naplugin2"))
 @test NA.test_plugin_fn2() == 43
+# installed again: the existing files are overwritten
+write(joinpath(tmp, "naplugin2", "src", "naplugin2.jl"), "test_plugin_fn2() = 0\n")
+quiet(() -> plugins_install(arch))
+@test NA.test_plugin_fn2() == 43
 @test_throws ArgumentError NA._install_from_archive(
     joinpath(tmp, "naplugin2.rar"),
 )

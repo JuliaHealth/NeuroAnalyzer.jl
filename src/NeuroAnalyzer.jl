@@ -221,9 +221,9 @@ include("structs.jl")
 
 # load NA functions
 
-include("na/internal.jl")
-include("na/setup.jl")
-include("na/plugins.jl")
+include("setup/internal.jl")
+include("setup/setup.jl")
+include("setup/plugins.jl")
 
 # load sub-modules
 

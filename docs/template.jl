@@ -19,7 +19,7 @@ const NA = NeuroAnalyzer
 
 # section title => source directory (in this order)
 const SECTIONS = [
-    "Setup" => "na",
+    "Setup" => "setup",
     "Utils" => "utils",
     "Stats" => "stats",
     "IO" => "io",

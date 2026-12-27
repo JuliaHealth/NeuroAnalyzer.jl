@@ -1805,6 +1805,9 @@ e10_tmp.data = zeros(size(e10.data))
 z3 = zipratio(e10_tmp)
 @test z1 > z3
 @test z2 > z3
+@test 0 < z3 < z2 < 1
+# no external program is needed
+@test withenv(() -> zipratio(e10_tmp), "PATH" => "") == z3
 
 @info "Test: hhtspectrogram()"
 imf = emd(e10; ch = "Fp1", ep = 1)[1:(end - 1), :]
