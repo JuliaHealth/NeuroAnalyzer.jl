@@ -39,7 +39,7 @@ julia --project -e 'using Pkg; Pkg.instantiate()'
 - Exported functions need a docstring that describes the arguments and the returned values.
 - Docstrings may contain values of constants (`$_TPT_FS`), but not results of NeuroAnalyzer functions: the reference is built from the source files, without loading the package (`docs/docstrings.jl`).
 - Functions that use random numbers take the generator as a keyword argument: `rng::AbstractRNG = Random.default_rng()`.
-- Formatting rules are in [`.JuliaFormatter.toml`](.JuliaFormatter.toml). Do not reformat code that your pull request does not otherwise change.
+- Formatting rules are in [`.JuliaFormatter.toml`](.JuliaFormatter.toml). The Julia extension for VS Code/VSCodium reads the same rules from [`JuliaFormat.toml`](JuliaFormat.toml); if you change a rule, change it in both files. Do not reformat code that your pull request does not otherwise change.
 
 ### Renamed and removed functions: `_deprecated()`
 

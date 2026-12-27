@@ -98,11 +98,12 @@ function rt_main()
         foreach(p -> kill(p, Base.SIGKILL), values(processes))
     end
     @info "Testing $(length(files)) files, $jobs at a time, $threads threads each"
-    passed = asyncmap(files; ntasks = jobs) do file
-        return !stopped[] && rt_run(file; dir, threads, processes)
-    end
-    all(passed) ? rm(dir; recursive = true) : @info "Logs of the tests: $dir"
+    # the files are tested inside the test set, so that its time is the total time of the tests
     @testset "NeuroAnalyzer.jl" begin
+        passed = asyncmap(files; ntasks = jobs) do file
+            return !stopped[] && rt_run(file; dir, threads, processes)
+        end
+        all(passed) ? rm(dir; recursive = true) : @info "Logs of the tests: $dir"
         @testset "$file.jl" for (file, ok) in zip(files, passed)
             @test ok
         end
