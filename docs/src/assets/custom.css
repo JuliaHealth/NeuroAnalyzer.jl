@@ -1,3 +1,41 @@
+/* fonts of the website (neuroanalyzer.org); JuliaMono: characters that Fira Code does not have */
+@import url("https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Fira+Code:wght@300..700&display=swap");
+
+:root:root body,
+:root:root button:not(.copy-button),
+:root:root input,
+:root:root select {
+    font-family: "EB Garamond", Georgia, serif;
+}
+
+:root:root code,
+:root:root pre,
+:root:root .search-result-code-title {
+    font-family: "Fira Code", "JuliaMono", monospace;
+    font-variant-ligatures: none;
+}
+
+/* EB Garamond is smaller than the default font */
+:root:root #documenter .docs-main article.content,
+:root:root #documenter .docs-main .docs-navbar {
+    font-size: 1.2rem;
+}
+
+:root:root #documenter .docs-sidebar {
+    font-size: 1.1rem;
+}
+
+:root:root #documenter article.content pre code,
+:root:root #documenter article.content :not(pre) > code {
+    font-size: 0.8em;
+}
+
+/* use the whole width of the window (by default the text is at most 52rem wide) */
+:root:root #documenter .docs-main {
+    max-width: none;
+}
+
 /* banner of the main page: dark letters in the light themes, white letters in the dark themes */
 img[src$="assets/neuroanalyzer-dark.png"] {
     display: none;
