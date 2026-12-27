@@ -2,6 +2,7 @@
 
 # Prepare the website repository (neuroanalyzer.org) for a stable release:
 # - merge its devel branch (tutorials of the functions that have just been released) into main
+# - changelog.qmd: set the version and the date in the heading "## v<version> (unreleased)"
 # - write functions.qmd (list of all exported functions) from the code of the release
 # - commit it on main
 # - optionally (NA_LIST_DIR) save the list as a text file, too: neuroanalyzer.txt
@@ -44,6 +45,15 @@ if git -C "$NA_SITE_DIR" rev-parse -q --verify devel &>/dev/null; then
   fi
 fi
 
+# heading of the release in the changelog, e.g. "## v0.27.1 (unreleased)" => "## v0.27.1 (31/01/2027)";
+# the version is also changed, e.g. if a minor version is released instead of a patch
+CHANGELOG="$NA_SITE_DIR/changelog.qmd"
+if grep -qE '^## v[0-9.]+ \(unreleased\)$' "$CHANGELOG"; then
+  sed -i -E "s#^\#\# v[0-9.]+ \(unreleased\)\$#\#\# v$VERSION ($(date +%d/%m/%Y))#" "$CHANGELOG"
+fi
+grep -qE "^## v${VERSION//./\\.} \([0-9/]+\)\$" "$CHANGELOG" ||
+  fail "no section of the version $VERSION in $CHANGELOG."
+
 # neuroanalyzer.txt is written to the current folder
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -59,8 +69,8 @@ if [[ -n "${NA_LIST_DIR:-}" ]]; then
   fi
 fi
 
-git -C "$NA_SITE_DIR" add functions.qmd
+git -C "$NA_SITE_DIR" add functions.qmd changelog.qmd
 if ! git -C "$NA_SITE_DIR" diff --cached --quiet; then
-  git -C "$NA_SITE_DIR" commit -q -m "update: functions of NeuroAnalyzer $VERSION"
+  git -C "$NA_SITE_DIR" commit -q -m "update: changelog and functions of NeuroAnalyzer $VERSION"
 fi
 echo "Website: main contains devel and the functions of NeuroAnalyzer $VERSION (not published yet)."

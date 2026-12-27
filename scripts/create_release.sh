@@ -11,7 +11,8 @@
 #   Artifacts.toml (see publish_artifacts.sh)
 # - tag and push to codeberg
 # - rebuild and upload the documentation (see update_docs.sh)
-# - website repository: merge devel into main and refresh the lists of functions
+# - website repository: merge devel into main, set the version and the date in the changelog (heading
+#   "## v<version> (unreleased)") and refresh the lists of functions
 #   (functions.qmd and, if NA_LIST_DIR is set, neuroanalyzer.txt in that folder; see
 #   neuroanalyzer_list.jl, update_website.sh)
 # - create the codeberg.org release
@@ -282,6 +283,14 @@ fi
 # the website is published at the end: its repository must be clean, too
 if [[ -n "$(git -C "$NA_SITE_DIR" status --porcelain)" ]]; then
   echo "Error: working tree in $NA_SITE_DIR is not clean. Commit or stash changes first." >&2
+  exit 1
+fi
+
+# the changelog must have one section of the release (the date is set by update_website.sh)
+CHANGELOG_SECTIONS="$(git -C "$NA_SITE_DIR" show main:changelog.qmd |
+                        grep -cE "^## v([0-9.]+ \(unreleased\)|${VERSION//./\\.} \([0-9/]+\))\$" || true)"
+if [[ "$CHANGELOG_SECTIONS" -ne 1 ]]; then
+  echo "Error: changelog.qmd (branch main of $NA_SITE_DIR) must have one section '## v$VERSION (unreleased)', found: $CHANGELOG_SECTIONS." >&2
   exit 1
 fi
 

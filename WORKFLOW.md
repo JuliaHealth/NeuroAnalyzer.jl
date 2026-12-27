@@ -20,7 +20,7 @@ Mistake on a published page: correct it in WEB on `main`, then `./update_site.sh
 
 ## Release (e.g. 0.27.0)
 
-1. WEB, `main`: finish the changelog: version instead of "Unreleased", date, "MINOR release" or "PATCH release", 4-5 most important changes.
+1. WEB, `main`: finish the changelog: "MINOR release" or "PATCH release", 4-5 most important changes. The script replaces "unreleased" with the date.
 2. NA `README.md` and the download page: change the example version.
 3. New data files of tutorials? In their folder: `rsync -a --delete files-devel/ files/`
 4. Commit everything in NA and WEB.
@@ -35,7 +35,7 @@ Mistake on a published page: correct it in WEB on `main`, then `./update_site.sh
 
 ## Right after the release
 
-1. WEB, `main`: add an empty changelog section `## Unreleased`, `./update_site.sh`.
+1. WEB, `main`: add an empty changelog section, e.g. `## v0.27.1 (unreleased)`, `./update_site.sh`.
 2. WEB: `git checkout devel`, `git merge main`.
 
 ## Which version number is next?
