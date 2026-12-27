@@ -291,11 +291,15 @@ function _nev_markers(
     port(x) = (m = match(r"port (\d+)"i, x.txt); isnothing(m) ? "" : String(m[1]))
     is_ttl(x) = occursin(r"^TTL "i, x.txt) || (x.ttl != 0 && isempty(x.txt))
     ports = unique(port.(Base.filter(is_ttl, ev)))
-    for x in ev
+    for (i, x) in enumerate(ev)
         if is_ttl(x)
             x.ttl == 0 && continue
+            # duration: until the next change of the value of the port (0: not known)
+            j = findnext(y -> is_ttl(y) && port(y) == port(x), ev, i + 1)
+            len =
+                isnothing(j) || ev[j].ttl == x.ttl ? 0.0 : max(ev[j].start - x.start, 0.0)
             v = length(ports) > 1 ? "port $(port(x)): $(x.ttl)" : string(x.ttl)
-            push!(markers, ("stim", x.start, 0.0, v, String[]))
+            push!(markers, ("stim", x.start, len, v, String[]))
         elseif !isempty(x.txt)
             push!(markers, ("annotation", x.start, 0.0, x.txt, String[]))
         end

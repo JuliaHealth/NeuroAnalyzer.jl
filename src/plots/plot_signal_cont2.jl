@@ -162,7 +162,7 @@ function plot_cont(
             ax1,
             t[1:res:end],
             lift(g -> idx .+ g .* s1[idx, 1:res:end], gain);
-            linewidth = 1.5,
+            linewidth = _SIGNAL_LINEWIDTH,
             alpha = 0.4,
             color = :blue,
         )
@@ -170,7 +170,7 @@ function plot_cont(
             ax1,
             t[1:res:end],
             lift(g -> idx .+ g .* s2[idx, 1:res:end], gain);
-            linewidth = 1.5,
+            linewidth = _SIGNAL_LINEWIDTH,
             color = :black,
         )
     end

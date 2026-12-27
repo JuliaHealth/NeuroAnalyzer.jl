@@ -1147,7 +1147,11 @@ function import_fiff(
             0 <= evts[row, 1] - offset < size(data, 2) || continue
             push!(m_id, "stim")
             push!(m_start, (evts[row, 1] - offset) / sfreq)
-            push!(m_len, 0.0)
+            # an event lasts until the next change of the trigger channel (0: end not known)
+            len =
+                row < size(evts, 1) && evts[row + 1, 2] == evts[row, 3] ?
+                max(evts[row + 1, 1] - evts[row, 1], 0) : 0
+            push!(m_len, len / sfreq)
             push!(m_val, string(evts[row, 3]))
             push!(m_ch, String[])
             push!(m_extra, Dict{String, Any}())

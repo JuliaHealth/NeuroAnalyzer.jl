@@ -489,15 +489,16 @@ end
 """
     channel2marker(obj; <keyword arguments>)
 
-Return a copy of `obj` with events detected in an event channel added as markers.
+Return a copy of `obj` with events detected in an event channel added as markers. An event is a period of a constant value of the channel other than its resting level: the marker starts at its first sample and has its duration. A direct change between two values (e.g. 1 → 32) is the end of one event and the start of the next one.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::String`: channel name; must resolve to exactly one channel
-- `v::Real=1.0`: signal value interpreted as an event
+- `v::Union{Nothing, Real, Vector{<:Real}}=nothing`: signal value(s) interpreted as events; `nothing`: all values other than the resting level
+- `rest::Union{Nothing, Real}=nothing`: resting level of the channel (no event); `nothing`: 0 if the channel has this value, otherwise its most frequent value
 - `type::String="stim"`: marker type
-- `value::String=""`: marker value string (default: channel label)
+- `value::String=""`: value of all markers; by default the value of each marker is the amplitude of the channel during the event (e.g. `"32"`)
 
 # Returns
 
@@ -506,12 +507,13 @@ Return a copy of `obj` with events detected in an event channel added as markers
 function channel2marker(
     obj::NA.NEURO;
     ch::String,
-    v::Real = 1.0,
+    v::Union{Nothing, Real, Vector{<:Real}} = nothing,
+    rest::Union{Nothing, Real} = nothing,
     type::String = "stim",
     value::String = "",
 )::NA.NEURO
     obj_new = deepcopy(obj)
-    channel2marker!(obj_new; ch = ch, v = v, type = type, value = value)
+    channel2marker!(obj_new; ch, v, rest, type, value)
 
     return obj_new
 end
@@ -519,15 +521,16 @@ end
 """
     channel2marker!(obj; <keyword arguments>)
 
-Convert an event channel to markers in-place.
+Convert an event channel to markers in-place. An event is a period of a constant value of the channel other than its resting level: the marker starts at its first sample and has its duration. A direct change between two values (e.g. 1 → 32) is the end of one event and the start of the next one.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::String`: channel name; must resolve to exactly one channel
-- `v::Real=1.0`: signal value interpreted as an event
+- `v::Union{Nothing, Real, Vector{<:Real}}=nothing`: signal value(s) interpreted as events; `nothing`: all values other than the resting level
+- `rest::Union{Nothing, Real}=nothing`: resting level of the channel (no event); `nothing`: 0 if the channel has this value, otherwise its most frequent value
 - `type::String="stim"`: marker type
-- `value::String=""`: marker value string (default: channel label)
+- `value::String=""`: value of all markers; by default the value of each marker is the amplitude of the channel during the event (e.g. `"32"`)
 
 # Returns
 
@@ -536,7 +539,8 @@ Convert an event channel to markers in-place.
 function channel2marker!(
     obj::NA.NEURO;
     ch::String,
-    v::Real = 1.0,
+    v::Union{Nothing, Real, Vector{<:Real}} = nothing,
+    rest::Union{Nothing, Real} = nothing,
     type::String = "stim",
     value::String = "",
 )::Nothing
@@ -545,64 +549,70 @@ function channel2marker!(
     isempty(ch) && throw(ArgumentError("No channels selected."))
     length(ch) == 1 || throw(ArgumentError("ch must resolve to exactly one channel."))
     ch = ch[1]
+    ch_label = labels(obj)[ch]
 
-    # check if the event channel contain events
-    ev_ch = obj.data[ch, :, :][:]
-    length(unique(ev_ch)) > 1 ||
-        throw(ArgumentError("Channel $ch does not contain events."))
+    # amplitudes of the channel
+    x = _event_code.(vec(obj.data[ch, :, :]))
+    levels = sort(unique(x))
+    length(levels) > 1 || throw(ArgumentError("Channel $ch_label does not contain events."))
 
-    # extract events
-    ev_v = unique(ev_ch)
-    v in ev_v || throw(ArgumentError("Event channel does not contain value $v."))
-    _info("Event channel contains values: $ev_v")
+    # resting level: not an event
+    rest_v = if !isnothing(rest)
+        _event_code(rest)
+    elseif 0.0 in levels
+        0.0
+    else
+        levels[argmax([count(==(l), x) for l in levels])]
+    end
 
-    # edges of the samples equal to v (a trigger channel may contain several event codes,
-    # so jumps of the channel value itself are not reliable: e.g. 1 → 32 is the end of
-    # event 1 and the start of event 32)
-    ev_segs = diff(Int8.(ev_ch .== v))
-
-    ev_start = findall(ev_segs .== 1)
-    ev_end   = findall(ev_segs .== -1)
-
-    # an edge at position i lies between samples i and i + 1, so an event detected at
-    # edge i starts at sample i + 1, i.e. at i / fs seconds
-    # does the signal start with an active event? (edge 0: starts at sample 1, t = 0)
-    !isempty(ev_end) && (isempty(ev_start) || ev_end[1] < ev_start[1]) &&
-        pushfirst!(ev_start, 0)
-
-    # does the signal end with an active event? (it lasts through the last sample)
-    !isempty(ev_start) && (isempty(ev_end) || ev_end[end] < ev_start[end]) &&
-        push!(ev_end, length(ev_ch))
-
-    length(ev_start) == length(ev_end) || throw(
+    # events: periods of a constant value; a direct change between two codes (1 → 32) is the
+    # end of one event and the start of the next one
+    edges = findall(!iszero, diff(x))
+    ev_start = [0; edges]
+    ev_len = diff([ev_start; length(x)])
+    ev_v = x[ev_start .+ 1]
+    length(edges) > length(x) / 4 && throw(
         ArgumentError(
-            "Mismatched event start/end edges in channel $(labels(obj)[ch]).",
+            "Channel $ch_label is not an event channel: its value changes in $(length(edges)) of $(length(x)) samples.",
         ),
     )
+    sel = if isnothing(v)
+        ev_v .!= rest_v
+    else
+        codes = _event_code.(v isa Real ? [v] : v)
+        for c in codes
+            c in levels || throw(
+                ArgumentError("Channel $ch_label does not contain value $(_code_str(c))."),
+            )
+        end
+        in.(ev_v, Ref(codes))
+    end
+    any(sel) || throw(ArgumentError("Channel $ch_label does not contain events."))
+    ev_start, ev_len, ev_v = ev_start[sel], ev_len[sel], ev_v[sel]
 
-    ev_len = ev_end .- ev_start
-
-    ch_label = labels(obj)[ch]
-    ev_desc = fill(value == "" ? ch_label : value, length(ev_start))
-    ev_type = fill(type, length(ev_start))
-    # the events apply to all channels
-    ev_ch_v = [String[] for _ in eachindex(ev_start)]
-
-    _info("$(length(ev_start)) events found and added as markers")
+    isnothing(v) && _info("Resting level of channel $ch_label: $(_code_str(rest_v))")
+    u = sort(unique(ev_v))
+    _info(
+        "$(length(ev_v)) events added as markers; amplitudes (events): " *
+        join(
+            ["$(_code_str(l)) ($(count(==(l), ev_v)))" for l in first(u, 20)], ", ",
+        ) * (length(u) > 20 ? ", …" : ""),
+    )
 
     _markers_append!(
         obj.markers,
         DataFrame(
-            :type    => ev_type,
-            :start   => ev_start ./ sr(obj),
-            :length  => ev_len ./ sr(obj),
-            :value   => ev_desc,
-            :channel => ev_ch_v,
+            :type   => fill(type, length(ev_v)),
+            :start  => ev_start ./ sr(obj),
+            :length => ev_len ./ sr(obj),
+            :value  => value == "" ? _code_str.(ev_v) : fill(value, length(ev_v)),
+            # the events apply to all channels
+            :channel => [String[] for _ in ev_v],
         ),
     )
     sort!(obj.markers, :start)
 
-    _history!(obj, "channel2marker", (; ch, v, type, value))
+    _history!(obj, "channel2marker", (; ch = ch_label, v, rest, type, value))
 
     return nothing
 end

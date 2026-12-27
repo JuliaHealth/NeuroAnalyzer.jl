@@ -106,9 +106,20 @@ function import_nirs(file_name::String)::NA.NEURO
             :channel => Vector{String}[],
         )
         for col = 1:s_n
-            for samp in findall(!iszero, stim[:, col])
-                # value: the condition (column of the stimulus matrix)
-                push!(df, ("stim", time_pts[samp], 0.0, string(col), String[]))
+            # onsets (single samples), or blocks of samples of the same value: their duration
+            s = stim[:, col]
+            i = 1
+            while i <= length(s)
+                j = i
+                while j < length(s) && s[j + 1] == s[i]
+                    j += 1
+                end
+                if !iszero(s[i])
+                    len = j == i ? 0.0 : (j - i + 1) / sampling_rate_exact
+                    # value: the condition (column of the stimulus matrix)
+                    push!(df, ("stim", time_pts[i], len, string(col), String[]))
+                end
+                i = j + 1
             end
         end
         df

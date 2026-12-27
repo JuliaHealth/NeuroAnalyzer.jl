@@ -385,21 +385,61 @@ end
     0.01
 m = spec_markers(eeg_mrk; seg = (0, 30), flim = (0, 40))
 @test m.x == [4.0, 25.0] && first.(m.lbl) == [4.0, 25.0]
-# signal plot: one plot of all labels, none without markers
-function sig_labels(obj)
-    ax = first(
-        filter(
-            x -> x isa GLMakie.Axis,
-            NA.plot(obj; ch = ["Fp1", "Fp2"], gui = false).content,
-        ),
+# signal plot: labels above the plot (ticks of the top axis), none without markers
+function sig_markers(obj; kwargs...)
+    p = NA.plot(obj; ch = ["Fp1", "Fp2"], gui = false, kwargs...)
+    ax = [c for c in p.content if c isa GLMakie.Axis]
+    lin = [p for p in ax[1].scene.plots if p isa GLMakie.Makie.VLines]
+    return (
+        ticks = [a.xticks[] for a in ax[2:end] if a.xticklabelrotation[] ≈ pi / 2],
+        x = [p[1][] for p in lin],
+        color = [p.color[] for p in lin],
+        title = [a.title[] for a in ax],
     )
-    return [p for p in ax.scene.plots if p isa GLMakie.Makie.TextLabel]
 end
-lbl = sig_labels(eeg_mrk)
-@test length(lbl) == 1 && first.(lbl[1][1][]) == [4.0, 25.0] &&
-      lbl[1].text[] == ["stim / x", "stim / x"]
+m = sig_markers(eeg_mrk; title = "t")
+@test m.ticks == [([4.0, 25.0], ["stim / x", "stim / x"])] && m.x == [[4.0, 25.0]]
+# the title above the labels
+@test m.title == ["", "t"]
+# colors of the lines: the same for the same value
+eeg_mrk.markers.value = ["x", "y"]
+c = only(sig_markers(eeg_mrk).color)
+@test c[1] != c[2]
+c = only(sig_markers(eeg_mrk; marker_color = :type).color)
+@test c[1] == c[2] == GLMakie.RGBAf(NA._marker_type_color("stim"))
+c = only(sig_markers(eeg_mrk; mono = true).color)
+@test all(==(GLMakie.RGBAf(0, 0, 0, 1)), c)
+@test_throws ArgumentError sig_markers(eeg_mrk; marker_color = :x)
+# epochs: labels of the markers and numbers of the epochs
+m = sig_markers(e10_mrk; title = "t")
+@test m.ticks == [([4.0, 25.0], ["stim / x", "stim / x"])]
+# (axes: plot, epoch numbers, labels of the markers)
+@test m.title == ["", "", "t"]
+m = sig_markers(e10_mrk; title = "t", ep_labels = false)
+@test m.title == ["", "t"]
 eeg_mrk.markers = eeg_mrk.markers[1:0, :]
-@test isempty(sig_labels(eeg_mrk))
+m = sig_markers(eeg_mrk; title = "t")
+@test isempty(m.ticks) && isempty(m.x) && m.title == ["t"]
+# a label that would be drawn over the previous one is left out; long labels are shortened
+@test NA._marker_ticks([5.0, 1.0, 1.01], ["c", "a", "b"], 10) == ([1.0, 5.0], ["a", "c"])
+@test NA._marker_labels(
+    ["stim", "annotation", "annotation"],
+    ["s71", "eyes closed", "a"^30],
+) == ["stim / s71", "eyes closed", "a"^19 * "…"]
+# epoch numbers: at the epoch centers, moved aside if the label of a marker is there
+@test NA._epoch_number_pos(2, 1.0, 5, Float64[]) == [0.5, 1.5]
+@test NA._epoch_number_pos(3, 1.0, 5, [0.2, 1.5, 2.48]) ≈ [0.5, 1.58, 2.56]
+@test NA._epoch_number_pos(1, 1.0, 5, [0.5, 0.6]) ≈ [0.42]
+# the color of a value does not change when markers are added
+d = Dict{String, GLMakie.RGBAf}()
+c1 = NA._marker_colors!(d, ["stim"], ["b"], :value)
+c2 = NA._marker_colors!(d, ["stim", "stim"], ["a", "b"], :value)
+@test c1[1] == c2[2] != c2[1]
+# more than 6 values: colors for the most frequent ones, the others are black
+val = [string.(1:8); "8"]
+c = NA._marker_colors!(empty(d), fill("stim", 9), val, :value)
+@test c[8] == c[9] == GLMakie.RGBAf(NA._group_colors(6)[1])
+@test allunique(c[1:6]) && c[6] == c[7] == GLMakie.RGBAf(0, 0, 0, 1)
 # cone of influence: shaded on linear and log frequency axes
 cw = cwtspectrogram(e10.data[1, :, 1]; fs = sr(e10))
 for frq in (:lin, :log)
@@ -1056,6 +1096,60 @@ p = plot_mep(mep; ch = ["MEP1", "MEP2"], avg = false, ci95 = true)
 p = plot_mep(mep; ch = "all", type = :stack)
 @test p isa GLMakie.Figure
 
+@info "Test: plot_markers()"
+mrk = DataFrame(
+    :type => ["stim", "stim", "stim", "response", "annotation"],
+    :start => [1.0, 3.0, 5.0, 5.5, 6.0],
+    :length => [0.0, 0.5, 0.0, 0.0, 3.0],
+    :value => ["10", "2", "10", "key", "eyes open"],
+    :channel => [String[] for _ = 1:5],
+    :trial_type => ["a", "b", missing, "a", "a"],
+)
+p = plot_markers(mrk)
+@test p isa GLMakie.Figure
+# rows: codes in the numerical order, then texts
+@test NA._main_axis(p).yticks[][2] ==
+      ["2 (n = 1)", "10 (n = 2)", "eyes open (n = 1)", "key (n = 1)"]
+@test all(NA._main_axis(p).limits[][1] .≈ (-0.09, 9.09))
+@test count(x -> x isa GLMakie.Legend, p.content) == 1
+# bars: only the markers with a duration (stim, annotation)
+@test count(x -> x isa GLMakie.Poly, NA._main_axis(p).scene.plots) == 2
+p = plot_markers(mrk; by = "type", mono = true)
+@test NA._main_axis(p).yticks[][2] ==
+      ["annotation (n = 1)", "response (n = 1)", "stim (n = 3)"]
+@test !any(x -> x isa GLMakie.Legend, p.content)
+p = plot_markers(mrk; by = "trial_type", type = "stim")
+@test NA._main_axis(p).yticks[][2] == ["(missing) (n = 1)", "a (n = 1)", "b (n = 1)"]
+# markers at least partially within the time limits
+p = plot_markers(mrk; tlim = (3.2, 7), title = "t")
+@test NA._main_axis(p).yticks[][2] ==
+      ["2 (n = 1)", "10 (n = 1)", "eyes open (n = 1)", "key (n = 1)"]
+@test_throws ArgumentError plot_markers(mrk; by = "start")
+@test_throws ArgumentError plot_markers(mrk; by = "x")
+@test_throws ArgumentError plot_markers(mrk; value = "x")
+@test_throws ArgumentError plot_markers(mrk; tlim = (2, 1))
+@test sort(["s111", "b", "s70", "10", "9"]; by = NA._marker_row_key) ==
+      ["9", "10", "b", "s70", "s111"]
+# many values: only the most frequent ones
+mrk_n = DataFrame(
+    :type => fill("stim", 60),
+    :start => 1.0:60.0,
+    :length => zeros(60),
+    :value => string.([1:50; fill(50, 10)]),
+    :channel => [String[] for _ = 1:60],
+)
+p = plot_markers(mrk_n)
+@test length(NA._main_axis(p).yticks[][2]) == NA._EVENT_ROWS_MAX
+@test NA._main_axis(p).yticks[][2][end] == "50 (n = 11)"
+# object: the time range of the signal
+mrk_o = deepcopy(eeg)
+mrk_o.markers = mrk[1:0, 1:5]
+@test_throws ArgumentError plot_markers(mrk_o)
+mrk_o.markers = mrk[:, 1:5]
+p = plot_markers(mrk_o)
+@test NA._main_axis(p).limits[][1][2] ≈ 1.01 * mrk_o.time_pts[end]
+@test plot_markers(mrk_o; value = r"^1", tlim = (0, 4)) isa GLMakie.Figure
+
 @info "Test: plot_ci()"
 s = eeg.data[1, 1:100, :]
 t = eeg.epoch_time[1:100]
@@ -1629,7 +1723,7 @@ p = NA.plot(n_bad; ch = ["S1_D2 HbR", "S1_D1 HbO", "S1_D2 HbO"], gui = false)
 bad_lines = [
     x for x in p.content[1].scene.plots if x isa GLMakie.Lines && length(x[1][]) > 2
 ]
-bad_gray = [x.color[] == GLMakie.to_color(:lightgray) for x in bad_lines]
+bad_gray = [x.color[] == GLMakie.to_color(NA._BAD_CH_COLOR) for x in bad_lines]
 @test count(bad_gray) == 1
 # HbO rows first, then HbR (the bad channel): the last row
 @test bad_gray[end]

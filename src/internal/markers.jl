@@ -856,3 +856,15 @@ function _boundary_markers(start::Vector{Float64}, value::Vector{String})::DataF
         :value => value, :channel => [String[] for _ = 1:n],
     )
 end
+
+# amplitude of an event channel as an event code: whole numbers without the errors of the
+# scaling of the signal (e.g. 31.99998 → 32), other amplitudes with 6 significant digits
+function _event_code(x::Real)::Float64
+    r = round(Float64(x))
+    abs(x - r) <= 1e-4 * abs(x) && return r + 0.0
+    return abs(x) < 1e-9 ? 0.0 : round(Float64(x); sigdigits = 6)
+end
+
+# event code as a marker value: "32", "0.5"
+_code_str(x::Float64)::String =
+    isinteger(x) && abs(x) < 2.0^53 ? string(Int64(x)) : string(x)

@@ -162,6 +162,40 @@ function _make_epochs_bymarkers(
     return epochs, mrk_tmp
 end
 
+# Split long markers (rows `idx` of `markers`) into epochs of `ep_len` s with an overlap (s): the
+# first sample of each epoch and the row of its marker. Epochs that do not fit in their marker or in
+# the signal (`n` samples) are left out.
+function _split_markers(
+    markers::DataFrame,
+    idx::Vector{Int64},
+    ep_len::Real,
+    overlap::Real,
+    n::Int64,
+    fs::Int64,
+)::Tuple{Vector{Int64}, Vector{Int64}}
+    ep_n = t2n(ep_len, fs)
+    ovl_n = round(Int64, overlap * fs)
+    ovl_n < ep_n || throw(
+        ArgumentError("overlap must be < ep_len ($ep_n samples after rounding)."),
+    )
+    starts, rows = Int64[], Int64[]
+    n_short = 0
+    for i in idx
+        s1 = t2s(markers[i, :start], fs)
+        # last sample of the marker
+        s2 = s1 + round(Int64, markers[i, :length] * fs) - 1
+        s2 - s1 + 1 < ep_n && (n_short += 1)
+        s = collect(s1:(ep_n - ovl_n):(min(s2, n) - ep_n + 1))
+        append!(starts, s)
+        append!(rows, fill(i, length(s)))
+    end
+    isempty(starts) && throw(
+        ArgumentError("No markers with a length of at least ep_len ($ep_len s)."),
+    )
+    n_short > 0 && _info("$n_short marker(s) shorter than ep_len skipped")
+    return (starts, rows)
+end
+
 function _epochs_tps(obj::NA.NEURO)::Matrix{Float64}
     ep_l = epoch_len(obj)
     ep_n = nepochs(obj)

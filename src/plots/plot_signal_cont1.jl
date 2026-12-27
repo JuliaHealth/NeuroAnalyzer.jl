@@ -16,7 +16,8 @@ Bad segments (markers of type `"BAD"`) are shaded: over all channels, or over th
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `markers::Bool`: if `true`, draw markers if available
+- `markers::Bool`: if `true`, draw markers if available, with their labels above the plot (long labels are shortened)
+- `marker_color::Symbol=:value`: colors of the marker lines: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
 - `scale::Bool=true`: if `true`, draw scale reference
 - `group_ch::Bool=true`: if `true`, group channels by type (e.g. EEG, EOG, ECG)
 - `type::Symbol=:normal`: plot type:
@@ -43,6 +44,7 @@ function plot_cont(
     title::String = "default",
     mono::Bool = false,
     markers::Bool = true,
+    marker_color::Symbol = :value,
     scale::Bool = true,
     group_ch::Bool = true,
     type::Symbol = :normal,
@@ -122,7 +124,8 @@ function plot_cont(
     end
 
     # signal-dependent data, recomputed after the signal is modified
-    local t, s, y_off, r, markers_pos, markers_id, markers_desc
+    local t, s, y_off, r, markers_pos, markers_txt, markers_col
+    value_colors = Dict{String, GLMakie.RGBAf}()
     markers_init = markers
     # vertical scaling of the traces (Alt + ↑ / ↓ in the GUI)
     gain = Observable(1.0)
@@ -153,9 +156,11 @@ function plot_cont(
         # prepare markers
         markers = markers_init && _has_markers(obj)
         if markers
-            markers_pos  = obj.markers[!, :start]
-            markers_id   = obj.markers[!, :type]
-            markers_desc = obj.markers[!, :value]
+            m_type, m_value = obj.markers[!, :type], obj.markers[!, :value]
+            markers_pos = obj.markers[!, :start]
+            markers_txt = _marker_labels(m_type, m_value)
+            markers_col =
+                _marker_colors!(value_colors, m_type, m_value, marker_color; mono)
         end
         return nothing
     end
@@ -163,7 +168,7 @@ function plot_cont(
 
     # y-axis labels colors
     if type === :normal
-        ytc = [bad_ch[][c] ? :lightgray : :black for c in ch_idx]
+        ytc = [bad_ch[][c] ? _BAD_CH_COLOR : :black for c in ch_idx]
     else
         ytc = repeat([:black], ch_n)
     end
@@ -177,13 +182,17 @@ function plot_cont(
     GLMakie.activate!(; title = "plot_cont()")
     fig = GLMakie.Figure(; size = plot_size, figure_padding = (10, 20, 10, 10))
 
+    # labels of the markers above the plot (markers may also be added in the GUI)
+    top_labels = markers_init && (gui || markers)
+
     # create axis with customizable properties
     ax1 = GLMakie.Axis(
         fig[1, 1];
         # the time bar below (GUI) shows the x-axis label
         xlabel = gui ? "" : xl,
         ylabel = yl,
-        title = tt,
+        # with the labels of the markers the title is drawn above them (by the top axis)
+        title = top_labels ? "" : tt,
         _TIME_AXIS_KWARGS...,
         yticks = (1:ch_n, clabels),
         xautolimitmargin = (0, 0),
@@ -200,6 +209,7 @@ function plot_cont(
         GLMakie.ylims!(ax1, ch_n + 0.5, 0.5)
     end
     _style_axis!(ax1)
+    ax_m = top_labels ? _top_axis!(ax1, fig[1, 1]; xlim = seg, title = tt) : nothing
 
     vmarker1 = Observable(NaN)
     vmarker2 = Observable(NaN)
@@ -331,10 +341,10 @@ function plot_cont(
         if type === :normal
             for idx = 1:ch_n
                 line_color = _draw_lift(bad_ch, sel_ch) do b, sc
-                    return ch_idx[idx] in sc ? :blue : (b[ch_idx[idx]] ? :lightgray : :black)
+                    return ch_idx[idx] in sc ? :blue : (b[ch_idx[idx]] ? _BAD_CH_COLOR : :black)
                 end
                 y = _draw_lift(g -> y_off[idx] .+ g .* s[idx, :], gain)
-                GLMakie.lines!(ax1, t, y; linewidth = 1.5, color = line_color)
+                GLMakie.lines!(ax1, t, y; linewidth = _SIGNAL_LINEWIDTH, color = line_color)
             end
 
         elseif type === :butterfly
@@ -428,26 +438,15 @@ function plot_cont(
                 ax1,
                 markers_pos;
                 linestyle = :dash,
-                linewidth = 1,
-                color = :black,
+                linewidth = _MARKER_LINEWIDTH,
+                color = markers_col,
             )
-            # one plot of all labels: a plot for each label is very slow for many markers
-            if !isempty(markers_pos)
-                markers_ypos = _draw_lift(ch1, nch) do v1, v2
-                    return [Point2(x, v1 + (v2 - 1) + 0.5) for x in markers_pos]
-                end
-                GLMakie.textlabel!(
-                    ax1, markers_ypos;
-                    text = string.(markers_id, " / ", markers_desc),
-                    text_align = (:left, :center),
-                    fontsize = 8,
-                    cornerradius = 0,
-                    cornervertices = 2,
-                    padding = 2,
-                    strokewidth = 1,
-                    offset = (0, 5),
-                    text_rotation = pi / 2,
-                )
+        end
+        if !isnothing(ax_m)
+            lbl = markers ? markers_txt : String[]
+            ticks = _marker_ticks(markers ? markers_pos : Float64[], lbl, seg_len)
+            for (k, v) in pairs(_marker_axis_kwargs(ticks, _marker_label_space(lbl)))
+                setproperty!(ax_m, k, v)
             end
         end
 
@@ -461,7 +460,7 @@ function plot_cont(
                 markers_pos;
                 linestyle = :dash,
                 linewidth = 1,
-                color = :black,
+                color = markers_col,
             )
 
             t_rectangle = _draw_lift(seg_pos) do v
@@ -735,6 +734,7 @@ Closing the window does not stop the recording. The window is not updated during
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `markers::Bool=true`: draw markers
+- `marker_color::Symbol=:value`: colors of the marker lines: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
 - `scale::Bool=true`: draw scale reference
 - `group_ch::Bool=true`: group channels by type
 - `n_channels::Int64=20`: maximum number of visible channels
@@ -752,12 +752,16 @@ function plot_cont(
     ylabel::String = "default",
     title::String = "default",
     markers::Bool = true,
+    marker_color::Symbol = :value,
     scale::Bool = true,
     group_ch::Bool = true,
     n_channels::Int64 = 20,
     gui::Bool = true,
 )::Union{Nothing, GLMakie.Figure}
-    w = _rec_window(r; ch, l, xlabel, ylabel, title, markers, scale, group_ch, n_channels)
+    w = _rec_window(
+        r;
+        ch, l, xlabel, ylabel, title, markers, marker_color, scale, group_ch, n_channels,
+    )
     gui || return w.fig
     _rec_show(r, w, "NeuroRecorder: plot_cont()")
     return nothing
@@ -829,6 +833,7 @@ function _plot_live!(
     ylabel::String = "default",
     title::String = "default",
     markers::Bool = true,
+    marker_color::Symbol = :value,
     scale::Bool = true,
     group_ch::Bool = true,
     n_channels::Int64 = 20,
@@ -856,7 +861,7 @@ function _plot_live!(
         pos;
         xlabel = xl,
         ylabel = yl,
-        title = tt,
+        title = markers ? "" : tt,
         _TIME_AXIS_KWARGS...,
         yticks = (1:ch_n, r.label[ch_idx]),
         _AXIS_LOCK_KWARGS...,
@@ -890,10 +895,12 @@ function _plot_live!(
     end
     show_channels!()
     GLMakie.xlims!(ax, 0, l)
+    # labels of the markers above the plot
+    ax_m = markers ? _top_axis!(ax, pos; xlim = (0, l), title = tt) : nothing
 
     # one line for all channels: only one plot has to be updated
     points = Observable(GLMakie.Point2f[])
-    GLMakie.lines!(ax, points; color = :black, linewidth = 1)
+    GLMakie.lines!(ax, points; color = :black, linewidth = _SIGNAL_LINEWIDTH)
     gain = Observable(1.0)
     # center of each channel, scale (one row) of each channel and of each type
     c = fill(NaN, ch_n)
@@ -907,9 +914,10 @@ function _plot_live!(
         GLMakie.poly!(ax, bars; color = :red, strokecolor = :red, strokewidth = 2)
         _scale_labels!(fig, ax, rows, gain, length(ctypes_uni))
     end
-    m_x = Observable(Float64[])
-    m_txt = Ref{Any}(nothing) # labels of the markers
-    markers && GLMakie.vlines!(ax, m_x; linestyle = :dash, linewidth = 1, color = :black)
+    m_plt = Ref{Any}(nothing) # lines of the markers
+    m_space = Ref(0.0) # height of their labels
+    value_colors = Dict{String, GLMakie.RGBAf}()
+    markers && _check_var(marker_color, [:value, :type, :none], "marker_color")
 
     # scale and center of the channels from the displayed samples; changed only if they no longer fit,
     # so that the traces do not move all the time
@@ -1000,22 +1008,21 @@ function _plot_live!(
         if markers && !isnothing(mrk)
             idx = findall(m -> m.time >= ta[1] - 1 / r.fs && m.time <= ta[end] + 1, mrk)
             xm = [t[clamp(searchsortedfirst(ta, mrk[i].time), 1, length(t))] for i in idx]
-            m_x[] = xm
-            isnothing(m_txt[]) || (delete!(ax, m_txt[]); m_txt[] = nothing)
+            m_type, m_value = getfield.(mrk[idx], :type), getfield.(mrk[idx], :value)
+            col = _marker_colors!(value_colors, m_type, m_value, marker_color)
+            isnothing(m_plt[]) || (delete!(ax, m_plt[]); m_plt[] = nothing)
             isempty(idx) || (
-                m_txt[] = GLMakie.textlabel!(
-                    ax, [GLMakie.Point2f(v, ch1[] + nch[] - 0.5) for v in xm];
-                    text = [mrk[i].type * " / " * mrk[i].value for i in idx],
-                    text_align = (:left, :center),
-                    fontsize = 8,
-                    cornerradius = 0,
-                    cornervertices = 2,
-                    padding = 2,
-                    strokewidth = 1,
-                    offset = (0, 5),
-                    text_rotation = pi / 2,
+                m_plt[] = GLMakie.vlines!(
+                    ax, xm; linestyle = :dash, linewidth = _MARKER_LINEWIDTH,
+                    color = col,
                 )
             )
+            lbl = _marker_labels(m_type, m_value)
+            m_space[] = max(m_space[], _marker_label_space(lbl))
+            ticks = _marker_ticks(xm, lbl, n_seg / r.fs)
+            for (k, v) in pairs(_marker_axis_kwargs(ticks, m_space[]))
+                setproperty!(ax_m, k, v)
+            end
             last.markers[] = length(mrk)
         end
         last.n[] = n
@@ -1046,7 +1053,6 @@ function _plot_live!(
             return nothing
         end
         show_channels!()
-        last.markers[] = -1 # labels of the markers are at the bottom row
         return nothing
     end
 

@@ -242,6 +242,13 @@ pts = filter(p -> !isnan(p[1]), w.points[])
 @test extrema(p -> p[1], pts) == (5, Float32(6.999))
 @test w.ax.limits[][1] == (5, 10) || w.ax.finallimits[].origin[1] ≈ 5
 @test length(pts) <= 4 * 2 * 1000
+# the label of the marker above the plot
+@test any(
+    c ->
+        c isa GLMakie.Axis && c.xticks[] isa Tuple && c.xticks[][2] == ["stim / a"] &&
+        isapprox(c.xticks[][1], [6.0]; atol = 0.01),
+    w.fig.content,
+)
 # positive values point up (reversed axis): the peak of the first channel
 @test minimum(p -> p[2], pts) < 0
 # noise of a flat signal is not magnified

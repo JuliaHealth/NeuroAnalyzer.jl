@@ -23,7 +23,8 @@ Epochs are created either by splitting at marker positions (when `marker_value` 
 - `reject::Union{Nothing, Real, AbstractDict}=nothing`: epochs with a peak-to-peak amplitude above this threshold in at least one channel are skipped; a number (for the signal channels, which must be of one type, e.g. the EEG channels) or a dictionary of channel types and thresholds (e.g. `Dict("eeg" => 150, "eog" => 250)`), in the units of the channels (e.g. μV); channels marked as bad are not checked
 - `flat::Union{Nothing, Real, AbstractDict}=nothing`: epochs with a peak-to-peak amplitude below this threshold in at least one channel are skipped (flat signal); as `reject`
 - `condition::Union{String, AbstractDict}="value"`: condition label of each marker-based epoch (`obj.epochs.condition`): the name of a marker column (`"value"`, `"type"` or an extra column, e.g. `"trial_type"` of BIDS events) or a dictionary of marker values and condition labels (e.g. `Dict("s70" => "face", "s71" => "face", "s130" => "house")`; values not in the dictionary are their own labels)
-- `overlap::Real=0`: overlap of consecutive fixed-length epochs in seconds (0 ≤ `overlap` < `ep_len`); markers inside the overlapping parts appear in each epoch; not used for marker-based epoching
+- `overlap::Real=0`: overlap of consecutive fixed-length epochs in seconds (0 ≤ `overlap` < `ep_len`); markers inside the overlapping parts appear in each epoch; for marker-based epoching only with `split = true`
+- `split::Bool=false`: if `true`, long markers (e.g. sleep stages, periods with eyes open or closed) are split into epochs of `ep_len` seconds (with `overlap`), beginning at the start of the marker: each epoch gets the condition label of its marker, a last part shorter than `ep_len` and markers shorter than `ep_len` are left out; the markers of the output are parts of the original ones, one for each epoch; `offset` must be 0
 
 # Returns
 
@@ -36,6 +37,7 @@ function epoch(
     offset::Real = 0,
     ep_len::Union{Real, Nothing} = nothing,
     overlap::Real = 0,
+    split::Bool = false,
     condition::Union{String, AbstractDict} = "value",
     exclude_bad_segments::Bool = NA.exclude_bad_segments,
     reject::Union{Nothing, Real, AbstractDict} = nothing,
@@ -50,6 +52,7 @@ function epoch(
         offset = offset,
         ep_len = ep_len,
         overlap = overlap,
+        split = split,
         condition = condition,
         exclude_bad_segments = exclude_bad_segments,
         reject = reject,
@@ -77,7 +80,8 @@ Epochs are created either by splitting at marker positions (when `marker_value` 
 - `reject::Union{Nothing, Real, AbstractDict}=nothing`: epochs with a peak-to-peak amplitude above this threshold in at least one channel are skipped; a number (for the signal channels, which must be of one type, e.g. the EEG channels) or a dictionary of channel types and thresholds (e.g. `Dict("eeg" => 150, "eog" => 250)`), in the units of the channels (e.g. μV); channels marked as bad are not checked
 - `flat::Union{Nothing, Real, AbstractDict}=nothing`: epochs with a peak-to-peak amplitude below this threshold in at least one channel are skipped (flat signal); as `reject`
 - `condition::Union{String, AbstractDict}="value"`: condition label of each marker-based epoch (`obj.epochs.condition`): the name of a marker column (`"value"`, `"type"` or an extra column, e.g. `"trial_type"` of BIDS events) or a dictionary of marker values and condition labels (e.g. `Dict("s70" => "face", "s71" => "face", "s130" => "house")`; values not in the dictionary are their own labels)
-- `overlap::Real=0`: overlap of consecutive fixed-length epochs in seconds (0 ≤ `overlap` < `ep_len`); markers inside the overlapping parts appear in each epoch; not used for marker-based epoching
+- `overlap::Real=0`: overlap of consecutive fixed-length epochs in seconds (0 ≤ `overlap` < `ep_len`); markers inside the overlapping parts appear in each epoch; for marker-based epoching only with `split = true`
+- `split::Bool=false`: if `true`, long markers (e.g. sleep stages, periods with eyes open or closed) are split into epochs of `ep_len` seconds (with `overlap`), beginning at the start of the marker: each epoch gets the condition label of its marker, a last part shorter than `ep_len` and markers shorter than `ep_len` are left out; the markers of the output are parts of the original ones, one for each epoch; `offset` must be 0
 
 # Returns
 
@@ -90,6 +94,7 @@ function epoch!(
     offset::Real = 0,
     ep_len::Union{Real, Nothing} = nothing,
     overlap::Real = 0,
+    split::Bool = false,
     condition::Union{String, AbstractDict} = "value",
     exclude_bad_segments::Bool = NA.exclude_bad_segments,
     reject::Union{Nothing, Real, AbstractDict} = nothing,
@@ -103,9 +108,15 @@ function epoch!(
     by_marker = !(marker_value isa String && marker_value == "")
     marker_value isa Vector && isempty(marker_value) &&
         throw(ArgumentError("marker_value must not be an empty list."))
-    overlap == 0 || (!by_marker && !isnothing(ep_len)) ||
+    !split || by_marker ||
+        throw(ArgumentError("split requires marker_value."))
+    !split || offset == 0 ||
+        throw(ArgumentError("offset must be 0 with split = true."))
+    overlap == 0 || ((!by_marker || split) && !isnothing(ep_len)) ||
         throw(
-            ArgumentError("overlap can only be used for fixed-length epoching (ep_len)."),
+            ArgumentError(
+                "overlap can only be used for fixed-length epoching (ep_len) or with split = true.",
+            ),
         )
     overlap == 0 || overlap < ep_len ||
         throw(ArgumentError("overlap must be < ep_len."))
@@ -150,23 +161,39 @@ function epoch!(
             ),
         )
 
-        offset + ep_len >= maximum(mrk_len) || throw(
-            ArgumentError(
-                "offset + ep_len must be ≥ $(maximum(mrk_len)) (maximum marker length).",
-            ),
-        )
+        split || offset + ep_len >= maximum(mrk_len) ||
+            throw(
+                ArgumentError(
+                    "offset + ep_len must be ≥ $(maximum(mrk_len)) (maximum marker length); to split long markers into epochs use split = true.",
+                ),
+            )
 
         # 1-based sample number of each marker (a marker at t = 0 s is sample 1)
         mrk_smp = t2s.(mrk_start, fs)
-        epochs, obj.markers = _make_epochs_bymarkers(
+        # long markers: each epoch within a marker is regarded as a marker
+        if split
+            mrk_smp, mrk_idx =
+                _split_markers(obj.markers, mrk_idx, ep_len, overlap, signal_len(obj), fs)
+        end
+        mrk_tbl =
+            split ? obj.markers[setdiff(1:nrow(obj.markers), mrk_idx), :] : obj.markers
+        epochs, mrk_new = _make_epochs_bymarkers(
             obj.data;
             marker       = "",
-            markers      = deepcopy(obj.markers),
+            markers      = deepcopy(mrk_tbl),
             marker_start = mrk_smp,
             offset       = t2n(offset, fs),
             ep_len       = t2n(ep_len, fs),
             fs           = fs,
         )
+        if split
+            # parts of the split markers, one for each epoch
+            m = deepcopy(obj.markers[mrk_idx, :])
+            m[!, :start] = s2t.((0:(nrow(m) - 1)) .* t2n(ep_len, fs) .+ 1, fs)
+            m[!, :length] .= Float64(ep_len)
+            mrk_new = sort!(vcat(m, mrk_new), :start)
+        end
+        obj.markers = mrk_new
         # first samples of the epochs kept by _make_epochs_bymarkers (epochs that fall,
         # even partially, outside the signal are dropped)
         ep_starts = mrk_smp .- t2n(offset, fs)
@@ -241,6 +268,7 @@ function epoch!(
             offset,
             ep_len,
             overlap,
+            split,
             condition,
             exclude_bad_segments,
             reject,

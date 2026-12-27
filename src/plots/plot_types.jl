@@ -15,6 +15,7 @@
 # - `_phase_axis()`, `_phase_bars!()`: values over phase bins as bars (phase in degrees)
 # - `_topo_grid()` (plot_topo_grid.jl): small plots at the channel locations
 # - `_mask_segments!()`: marked (e.g. significant) segments of lines, into an axis
+# - `_plot_events()`: events over x (e.g. time) in rows, with their durations
 # - `_topo_windows()`, `_plot_topo_series()`: rows of small topographical maps (e.g. time windows or frequency
 #   bands), with significant channels marked
 
@@ -954,4 +955,105 @@ function _topo_image_xy(pl::GLMakie.Figure, img::AbstractMatrix, locs::DataFrame
         p in xy
     ]
     return px, py
+end
+
+# largest number of rows of `_plot_events()`
+const _EVENT_ROWS_MAX = 40
+
+"""
+    _plot_events(x, len, rows; <keyword arguments>)
+
+Events over `x` in rows: the start of each event is drawn as a vertical line, its length as a bar. The label of each row has the number of its events. If there are more than $(_EVENT_ROWS_MAX) rows, only the rows with the largest numbers of events are drawn (with a warning).
+
+# Arguments
+
+- `x::AbstractVector`: starts of the events
+- `len::AbstractVector`: lengths of the events (`0`: no bar)
+- `rows::Vector{String}`: row of each event
+- `rlabels::Vector{String}=unique(rows)`: rows, from the top
+- `groups::Vector{String}=fill("", length(x))`: group of each event (colors)
+- `glabels::Vector{String}=unique(groups)`: groups, in the order of the colors
+- `colors::AbstractVector=_group_colors(length(glabels))`: colors of the groups
+- `xlim::Tuple{Real, Real}=(minimum(x), maximum(x .+ len))`: x-axis limits
+- `xaxis::Symbol=:plain`: x-axis ticks: `:frq` (frequency), `:time` or `:plain`
+- `xlabel::String=""`: x-axis label
+- `ylabel::String=""`: y-axis label
+- `title::String=""`: plot title
+- `leg::Bool=true`: if `true`, draw a legend of the groups (if there are several)
+- `wtitle::String="plot()"`: window title
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+"""
+function _plot_events(
+    x::AbstractVector,
+    len::AbstractVector,
+    rows::Vector{String};
+    rlabels::Vector{String} = unique(rows),
+    groups::Vector{String} = fill("", length(x)),
+    glabels::Vector{String} = unique(groups),
+    colors::AbstractVector = _group_colors(length(glabels)),
+    xlim::Tuple{Real, Real} = (minimum(x), maximum(x .+ len)),
+    xaxis::Symbol = :plain,
+    xlabel::String = "",
+    ylabel::String = "",
+    title::String = "",
+    leg::Bool = true,
+    wtitle::String = "plot()",
+)::GLMakie.Figure
+    length(x) == length(len) == length(rows) == length(groups) ||
+        throw(ArgumentError("x, len, rows and groups must have the same length."))
+    length(glabels) == length(colors) ||
+        throw(ArgumentError("glabels and colors must have the same length."))
+
+    n = Dict(r => count(==(r), rows) for r in rlabels)
+    if length(rlabels) > _EVENT_ROWS_MAX
+        _warn(
+            "$(length(rlabels)) rows: only the $(_EVENT_ROWS_MAX) with the largest numbers of events are drawn.",
+        )
+        top = sort(rlabels; by = r -> -n[r])[1:_EVENT_ROWS_MAX]
+        rlabels = Base.filter(in(top), rlabels)
+    end
+    n_r = length(rlabels)
+    pos = Dict(r => i for (i, r) in enumerate(rlabels))
+    short(s) = length(s) > 30 ? first(s, 29) * "…" : s
+
+    GLMakie.activate!(; title = wtitle)
+    fig = GLMakie.Figure(; size = (900, max(250, 130 + 26 * n_r)))
+    ax = _lines_axis(
+        fig;
+        xlabel, ylabel, title, xaxis,
+        xscale = :lin,
+        yticks = (1:n_r, ["$(short(r)) (n = $(n[r]))" for r in rlabels]),
+        yreversed = true,
+        ygridvisible = false,
+    )
+    # margins: events at the limits are not hidden by the frame of the plot
+    d = 0.01 * (xlim[2] - xlim[1])
+    GLMakie.xlims!(ax, xlim[1] - d, xlim[2] + d)
+    # (reversed axis: the first row at the top)
+    GLMakie.ylims!(ax, n_r + 0.6, 0.4)
+    n_r > 1 &&
+        GLMakie.hlines!(ax, 1.5:1:(n_r - 0.5); color = :lightgray, linewidth = 0.5)
+
+    h = 0.35
+    for (g, c) in zip(glabels, colors)
+        idx = [i for i in eachindex(x) if groups[i] == g && haskey(pos, rows[i])]
+        isempty(idx) && continue
+        bars = [
+            GLMakie.Rect2f(x[i], pos[rows[i]] - h, len[i], 2h) for i in idx if len[i] > 0
+        ]
+        isempty(bars) || GLMakie.poly!(ax, bars; color = (c, 0.3))
+        GLMakie.linesegments!(
+            ax,
+            [GLMakie.Point2f(x[i], pos[rows[i]] + d) for i in idx for d in (-h, h)];
+            color = c,
+            linewidth = 1.5,
+            label = g,
+        )
+    end
+    leg && length(unique(groups)) > 1 && _side_legend!(fig, ax)
+
+    return fig
 end

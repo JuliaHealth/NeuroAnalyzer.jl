@@ -500,6 +500,12 @@ end
 const _MONO_CMAP = :grays
 const _MONO_MAXGRAY = 0.6
 
+# line widths of the signal plots: signals (one row for each channel), markers
+const _SIGNAL_LINEWIDTH = 0.75
+const _MARKER_LINEWIDTH = 2
+# color of the bad channels in the signal plots (a lighter gray is too pale for thin lines)
+const _BAD_CH_COLOR = :gray70
+
 # continuous color scale `name`, or the monochrome color scale
 _palette(name::Symbol; mono::Bool) = mono ? _MONO_CMAP : name
 
@@ -936,4 +942,158 @@ function _scale_labels!(
         space = :pixel,
     )
     return plt, listeners
+end
+
+"""
+    _top_axis!(ax; <keyword arguments>)
+
+Top x-axis of a signal plot (epoch numbers, labels of the markers): a transparent axis without y decorations in the layout cell of `ax`, with the same x limits. The title of the plot is drawn above its tick labels.
+
+# Arguments
+
+- `ax::GLMakie.Axis`: axis of the plot
+- `pos`: its position in the figure
+- `xlim::Tuple{Real, Real}`: current x limits
+- `title::String=""`: title of the plot
+- `kwargs...`: ticks and other properties of the axis
+
+# Returns
+
+- `GLMakie.Axis`
+"""
+function _top_axis!(
+    ax::GLMakie.Axis,
+    pos;
+    xlim::Tuple{Real, Real},
+    title::String = "",
+    kwargs...,
+)::GLMakie.Axis
+    ax_t = GLMakie.Axis(
+        pos;
+        xaxisposition = :top,
+        title = title,
+        backgroundcolor = :transparent,
+        xticksvisible = false,
+        xgridvisible = false,
+        ygridvisible = false,
+        xautolimitmargin = (0, 0),
+        _AXIS_LOCK_KWARGS...,
+    )
+    GLMakie.hideydecorations!(ax_t)
+    GLMakie.hidespines!(ax_t)
+    _style_axis!(ax_t)
+    for (k, v) in kwargs
+        setproperty!(ax_t, k, v)
+    end
+    # same limits before linking (linking an axis without limits resets them to auto)
+    GLMakie.xlims!(ax_t, xlim)
+    GLMakie.linkxaxes!(ax, ax_t)
+    # mouse events (e.g. epoch selection, channel info) are handled by ax
+    foreach(
+        k -> GLMakie.Makie.deregister_interaction!(ax_t, k),
+        collect(keys(GLMakie.Makie.interactions(ax_t))),
+    )
+    return ax_t
+end
+
+# labels of the markers above the signal plots: font size, their largest number of characters
+const _MARKER_LABEL_SIZE = 10
+const _MARKER_LABEL_MAX = 20
+
+# labels of the markers: "type / value"; if it is too long: only the value, shortened
+function _marker_labels(type::AbstractVector, value::AbstractVector)::Vector{String}
+    n = _MARKER_LABEL_MAX
+    return map(type, value) do t, v
+        s = "$t / $v"
+        length(s) <= n && return s
+        s = string(isempty(v) ? t : v)
+        return length(s) <= n ? s : first(s, n - 1) * "…"
+    end
+end
+
+# ticks of the top axis for the markers at `x`: in a plot of `l` seconds, a label that would
+# be drawn over the previous one is left out (the axis is assumed to be about 1000 px wide)
+function _marker_ticks(
+    x::AbstractVector{<:Real},
+    labels::Vector{String},
+    l::Real,
+)::Tuple{Vector{Float64}, Vector{String}}
+    idx = Int64[]
+    for i in sortperm(x)
+        (isempty(idx) || (x[i] - x[idx[end]]) * 1000 / l >= _MARKER_LABEL_SIZE) &&
+            push!(idx, i)
+    end
+    return (Float64.(x[idx]), labels[idx])
+end
+
+# positions of the numbers of `n_ep` epochs of `l` seconds above the plot, in a plot of `n` epochs:
+# the centers of the epochs; a number that would be covered by the label of a marker (at `x`; closer
+# than 16 px) is moved to the right or to the left, to the nearest free position in its epoch
+function _epoch_number_pos(
+    n_ep::Int64,
+    l::Real,
+    n::Int64,
+    x::AbstractVector{<:Real},
+)::Vector{Float64}
+    d = 16 * n * l / 1000
+    return map(1:n_ep) do i
+        c = (i - 0.5) * l
+        near = Base.filter(v -> abs(v - c) < l / 2 + d, x)
+        for s = 0:(d / 4):(l / 2 - d / 2), p in (c + s, c - s)
+            all(v -> abs(v - p) >= d - 1e-9, near) && return p
+        end
+        return c
+    end
+end
+
+# height of the rotated labels (px); fixed, so that the plot does not change its size when it is
+# scrolled
+_marker_label_space(labels::Vector{String})::Float64 =
+    isempty(labels) ? 0.0 : 0.5 * _MARKER_LABEL_SIZE * maximum(length, labels)
+
+# properties of the top axis with the labels of the markers
+_marker_axis_kwargs(ticks, space::Real)::NamedTuple = (;
+    xticks = ticks,
+    xticksvisible = true,
+    xticksize = 3,
+    xticklabelsize = _MARKER_LABEL_SIZE,
+    xticklabelrotation = pi / 2,
+    xticklabelspace = Float64(space),
+)
+
+"""
+    _marker_colors!(d, type, value, by; mono=false)
+
+Colors of the lines of markers in the signal plots. The colors of the values are kept in `d`, so that they do not change when markers are added or deleted.
+
+# Arguments
+
+- `d::Dict{String, GLMakie.RGBAf}`: colors of the values used so far
+- `type::AbstractVector`, `value::AbstractVector`: types and values of the markers
+- `by::Symbol`: `:value`: a color for each value (if there are more than 6 values: for the 6 most frequent ones, the others are black), `:type`: a color for each type (as in `plot_markers()`), `:none`: black
+- `mono::Bool=false`: if `true`, black
+
+# Returns
+
+- `Vector{GLMakie.RGBAf}`
+"""
+function _marker_colors!(
+    d::Dict{String, GLMakie.RGBAf},
+    type::AbstractVector,
+    value::AbstractVector,
+    by::Symbol;
+    mono::Bool = false,
+)::Vector{GLMakie.RGBAf}
+    _check_var(by, [:value, :type, :none], "marker_color")
+    (mono || by === :none) && return fill(GLMakie.RGBAf(0, 0, 0, 1), length(value))
+    by === :type && return [GLMakie.RGBAf(_marker_type_color(string(t))) for t in type]
+    # 6 colors: the 7th of the palette (yellow) is too light for lines
+    val = string.(value)
+    u = setdiff(unique(val), keys(d))
+    for v in sort(u; by = v -> (-count(==(v), val), _marker_row_key(v)))
+        d[v] = GLMakie.RGBAf(
+            length(d) < 6 ? _group_colors(6)[length(d) + 1] : GLMakie.RGBf(0, 0, 0),
+        )
+    end
+    return [d[v] for v in val]
 end

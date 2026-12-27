@@ -14,7 +14,8 @@ Plot epoched signal with interactive editing.
 - `ylabel::String="default"`: y-axis label, default is no label
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `markers::Bool`: draw markers if available
+- `markers::Bool`: draw markers if available, with their labels above the plot
+- `marker_color::Symbol=:value`: colors of the marker lines: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
 - `scale::Bool=true`: draw scale
 - `group_ch::Bool=true`: group channels by type
 - `type::Symbol=:normal`: plot type:
@@ -42,6 +43,7 @@ function plot_ep(
     title::String = "default",
     mono::Bool = false,
     markers::Bool = true,
+    marker_color::Symbol = :value,
     scale::Bool = true,
     group_ch::Bool = true,
     type::Symbol = :normal,
@@ -161,14 +163,9 @@ function plot_ep(
 
     # y-axis labels colors
     if type === :normal
-        ytc = [bad_ch[][c] ? :lightgray : :black for c in ch_idx]
+        ytc = [bad_ch[][c] ? _BAD_CH_COLOR : :black for c in ch_idx]
     else
         ytc = repeat([:black], ch_n)
-    end
-
-    # prepare markers
-    if markers
-        markers_pos = Observable(obj.markers[!, :start])
     end
 
     # prepare plot
@@ -192,8 +189,8 @@ function plot_ep(
         fig[1, 1];
         xlabel = xl,
         ylabel = yl,
-        # with epoch numbers the title is drawn above them (by the twin axis)
-        title = ep_labels ? "" : tt,
+        # with epoch numbers or labels of the markers the title is drawn above them (by the top axis)
+        title = ep_labels || markers ? "" : tt,
         _TIME_AXIS_KWARGS...,
         yticks = (1:ch_n, clabels),
         xautolimitmargin = (0, 0),
@@ -211,33 +208,25 @@ function plot_ep(
     end
     _style_axis!(ax1)
 
-    # epoch numbers above the plot: top x-axis of a twin axis (same layout cell, linked x),
-    # ticks at the epoch centers; renumbered after epoch deletion
+    # epoch numbers above the plot: at the epoch centers, moved aside from the labels of the
+    # markers; renumbered after epoch deletion
     if ep_labels
-        ax_ep = GLMakie.Axis(
-            fig[1, 1];
-            xaxisposition = :top,
-            title = tt,
-            backgroundcolor = :transparent,
-            xticks = lift(n -> (((1:n) .- 0.5) .* ep_len, string.(1:n)), ep_n),
-            xticksvisible = false,
-            xticklabelsize = 12,
-            xgridvisible = false,
-            ygridvisible = false,
-            xautolimitmargin = (0, 0),
-            _AXIS_LOCK_KWARGS...,
+        ax_ep = _top_axis!(ax1, fig[1, 1]; xlim = seg, title = markers ? "" : tt)
+        on(ep_n; update = true) do n
+            x = markers ? obj.markers[!, :start] : Float64[]
+            ax_ep.xticks = (_epoch_number_pos(n, ep_len, n_epochs, x), string.(1:n))
+            return nothing
+        end
+    end
+
+    # labels of the markers above the plot
+    marker_space = 0.0
+    ax_m = nothing
+    if markers
+        marker_space = _marker_label_space(
+            _marker_labels(obj.markers[!, :type], obj.markers[!, :value]),
         )
-        GLMakie.hideydecorations!(ax_ep)
-        GLMakie.hidespines!(ax_ep)
-        _style_axis!(ax_ep)
-        # same limits before linking (linking an axis without limits resets them to auto)
-        GLMakie.xlims!(ax_ep, seg)
-        GLMakie.linkxaxes!(ax1, ax_ep)
-        # mouse events (epoch selection, channel info) are handled by ax1
-        foreach(
-            k -> Makie.deregister_interaction!(ax_ep, k),
-            collect(keys(Makie.interactions(ax_ep))),
-        )
+        ax_m = _top_axis!(ax1, fig[1, 1]; xlim = seg, title = tt)
     end
 
     # highlight selected epochs (drawn first so that signal stays on top)
@@ -250,9 +239,9 @@ function plot_ep(
     # draw channels
     if type === :normal
         for idx = 1:ch_n
-            line_color = @lift($bad_ch[ch_idx[idx]] ? :lightgray : :black)
+            line_color = @lift($bad_ch[ch_idx[idx]] ? _BAD_CH_COLOR : :black)
             y = @lift(_pts(y_base[idx] .+ $gain .* $s[idx, :]))
-            GLMakie.lines!(ax1, y; linewidth = 1.5, color = line_color)
+            GLMakie.lines!(ax1, y; linewidth = _SIGNAL_LINEWIDTH, color = line_color)
         end
 
     elseif type === :butterfly
@@ -373,27 +362,24 @@ function plot_ep(
 
     # draw event markers
     if markers
-        GLMakie.vlines!(ax1, markers_pos; linestyle = :dash, linewidth = 1, color = :black)
-        markers_ypos = lift(markers_pos, ch1, nch) do mp, v1, v2
-            return [Point2(p, v1 + (v2 - 1) + 0.5) for p in mp]
-        end
-        # labels are redrawn (not updated) after epoch deletion:
-        # textlabel!() leaves stale backgrounds when its positions become empty
-        draw_marker_labels() =
-            isempty(obj.markers) ? nothing :
-            GLMakie.textlabel!(
-                ax1, markers_ypos;
-                text = string.(obj.markers[!, :type], " / ", obj.markers[!, :value]),
-                text_align = (:left, :center),
-                fontsize = 8,
-                cornerradius = 0,
-                cornervertices = 2,
-                padding = 2,
-                strokewidth = 1,
-                offset = (0, 5),
-                text_rotation = pi / 2,
+        value_colors = Dict{String, GLMakie.RGBAf}()
+        # drawn again after epoch deletion
+        function draw_markers()
+            m_type, m_value = obj.markers[!, :type], obj.markers[!, :value]
+            x = obj.markers[!, :start]
+            ticks = _marker_ticks(x, _marker_labels(m_type, m_value), n_epochs * ep_len)
+            for (k, v) in pairs(_marker_axis_kwargs(ticks, marker_space))
+                setproperty!(ax_m, k, v)
+            end
+            isempty(x) && return nothing
+            return GLMakie.vlines!(
+                ax1, x;
+                linestyle = :dash,
+                linewidth = _MARKER_LINEWIDTH,
+                color = _marker_colors!(value_colors, m_type, m_value, marker_color; mono),
             )
-        markers_labels = draw_marker_labels()
+        end
+        markers_lines = draw_markers()
     end
 
     if gui
@@ -603,10 +589,8 @@ function plot_ep(
                         ep_n[] = length(ep_keep)
                         s[] = s[][:, cols]
                         if markers
-                            # delete labels before updating positions, so they never receive an empty vector
-                            !isnothing(markers_labels) && delete!(ax1, markers_labels)
-                            markers_pos[] = obj.markers[!, :start]
-                            markers_labels = draw_marker_labels()
+                            isnothing(markers_lines) || delete!(ax1, markers_lines)
+                            markers_lines = draw_markers()
                         end
                         GLMakie.xlims!(ax2, 0, ep_n[])
                         seg_pos[] = clamp(seg_pos[], 0.0, seg_pos_max())

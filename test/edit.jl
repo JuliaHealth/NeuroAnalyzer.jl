@@ -319,6 +319,69 @@ add_marker!(e_bs2; type = "BAD", start = 39.0, len = 2.0, value = "y")
 @test_throws ArgumentError epoch(e_bs2; marker_value = "A", offset = 0.5, ep_len = 2,
     exclude_bad_segments = true)
 
+@info "Test: epoch() with split (long markers)"
+e_sp = deepcopy(eeg)
+e_sp.markers = e_sp.markers[1:0, :]
+fs_sp = sr(e_sp)
+# two adjacent stages, one that is too short, and an event inside the first one
+add_marker!(
+    e_sp;
+    type = "annotation",
+    start = 10.0,
+    len = 35.0,
+    value = "stage 1",
+    ch = "O1",
+)
+add_marker!(e_sp; type = "annotation", start = 45.0, len = 20.0, value = "stage 2")
+add_marker!(e_sp; type = "annotation", start = 65.0, len = 4.0, value = "stage 1")
+add_marker!(e_sp; type = "stim", start = 21.5, value = "A")
+m_sp = deepcopy(e_sp.markers)
+ep_sp = epoch(e_sp; marker_value = r"^stage", ep_len = 10, split = true)
+@test ep_sp.epochs.onset == [10.0, 20.0, 30.0, 45.0, 55.0]
+@test ep_sp.epochs.condition == ["stage 1", "stage 1", "stage 1", "stage 2", "stage 2"]
+@test ep_sp.data[:, :, 2] == e_sp.data[:, (20 * fs_sp + 1):(30 * fs_sp), 1]
+@test ep_sp.data[:, :, 5] == e_sp.data[:, (55 * fs_sp + 1):(65 * fs_sp), 1]
+@test ep_sp.epoch_time[1] == 0
+# a part of the marker in each epoch, other markers are kept; the input is not changed
+@test ep_sp.markers.value ==
+      ["stage 1", "stage 1", "A", "stage 1", "stage 2", "stage 2"]
+@test ep_sp.markers.start == [0.0, 10.0, 11.5, 20.0, 30.0, 40.0]
+@test ep_sp.markers.length[[1, 2, 4, 5, 6]] == fill(10.0, 5)
+@test ep_sp.markers.channel[1] == ["O1"] && isempty(ep_sp.markers.channel[5])
+@test e_sp.markers == m_sp && nepochs(e_sp) == 1
+# overlap, condition labels, one of the values
+ep_sp = epoch(e_sp; marker_value = "stage 2", ep_len = 10, overlap = 5, split = true,
+    condition = Dict("stage 2" => "N2"))
+@test ep_sp.epochs.onset == [45.0, 50.0, 55.0] && all(==("N2"), ep_sp.epochs.condition)
+@test ep_sp.data[:, :, 2] == e_sp.data[:, (50 * fs_sp + 1):(60 * fs_sp), 1]
+@test ep_sp.markers.start == [0.0, 10.0, 20.0]
+# the marker is as long as the epoch
+@test epoch(e_sp; marker_value = "stage 2", ep_len = 20, split = true).data ==
+      epoch(e_sp; marker_value = "stage 2", ep_len = 20).data
+# bad segments
+e_sp2 = deepcopy(e_sp)
+add_marker!(e_sp2; type = "BAD", start = 22.0, len = 1.0, value = "x")
+ep_sp = epoch(e_sp2; marker_value = r"^stage", ep_len = 10, split = true,
+    exclude_bad_segments = true)
+@test ep_sp.epochs.onset == [10.0, 30.0, 45.0, 55.0]
+# a marker that ends after the signal
+e_sp2.markers = e_sp2.markers[1:0, :]
+t_sp = signal_len(e_sp2) / fs_sp
+push!(e_sp2.markers, ("annotation", t_sp - 25, 60.0, "end", String[]))
+ep_sp = epoch(e_sp2; marker_value = "end", ep_len = 10, split = true)
+@test ep_sp.epochs.onset ≈ [t_sp - 25, t_sp - 15]
+@test_throws "split = true" epoch(e_sp; marker_value = "stage 2", ep_len = 10)
+@test_throws "No markers with a length" epoch(e_sp; marker_value = "A", ep_len = 10,
+    split = true)
+@test_throws ArgumentError epoch(e_sp; ep_len = 10, split = true)
+@test_throws ArgumentError epoch(e_sp; marker_value = "stage 2", split = true)
+@test_throws ArgumentError epoch(e_sp; marker_value = "stage 2", split = true, overlap = 1)
+@test_throws ArgumentError epoch(e_sp; marker_value = "stage 2", ep_len = 10, offset = 1,
+    split = true)
+@test_throws ArgumentError epoch(e_sp; marker_value = "stage 2", ep_len = 10,
+    overlap = 10, split = true)
+@test_throws ArgumentError epoch(e_sp; marker_value = "stage 2", ep_len = 10, overlap = 5)
+
 @info "Test: epoch() with reject and flat (peak-to-peak thresholds)"
 e_rf = deepcopy(eeg)
 e_rf.markers = e_rf.markers[1:0, :]
@@ -402,10 +465,10 @@ channel2marker!(eeg_mrk; ch = "Mark2", type = "stim")
 @test nrow(eeg_mrk.markers) == 1094
 
 @info "Test: epoch()"
-eeg_mrk2 = epoch(eeg_mrk; marker_value = "Mark2", offset = 0.2, ep_len = 1.2)
+eeg_mrk2 = epoch(eeg_mrk; marker_value = "1", offset = 0.2, ep_len = 1.2)
 @test size(eeg_mrk2) == (29, 240, 1049)
 # each epoch contains its marker at the offset (other markers inside the epoch are kept)
-m_tmp = eeg_mrk2.markers[eeg_mrk2.markers.value .== "Mark2", :]
+m_tmp = eeg_mrk2.markers[eeg_mrk2.markers.value .== "1", :]
 @test any(isapprox.(m_tmp.start, 0.2; atol = 1e-9)) &&
       any(isapprox.(m_tmp.start, 1.2 + 0.2; atol = 1e-9))
 @test all(0 .<= eeg_mrk2.markers.start .< 1.2 * 1049)
@@ -1301,6 +1364,32 @@ e_tmp2 = channel2marker(e_tmp; ch = labels(eeg)[24], v = 1, value = "code 1")
 @test e_tmp2.markers[!, :length] ≈ [44 / 256, 76 / 256]
 e_tmp2 = channel2marker(e_tmp; ch = labels(eeg)[24], v = 32, value = "code 32")
 @test e_tmp2.markers[!, :start] ≈ [300 / 256]
+# all codes at once: the values are the amplitudes
+e_tmp2 = channel2marker(e_tmp; ch = labels(eeg)[24])
+@test e_tmp2.markers[!, :value] == ["1", "32", "1"]
+@test e_tmp2.markers[!, :start] ≈ [1.0, 300 / 256, 4.0]
+@test e_tmp2.markers[!, :length] ≈ [44 / 256, 50 / 256, 76 / 256]
+@test isempty(e_tmp.markers)
+e_tmp2 = channel2marker(e_tmp; ch = labels(eeg)[24], v = [1, 32], value = "pulse")
+@test e_tmp2.markers[!, :value] == fill("pulse", 3)
+@test_throws ArgumentError channel2marker(e_tmp; ch = labels(eeg)[24], v = [1, 7])
+# resting level other than 0; amplitudes that are not whole numbers; errors of the scaling;
+# an event at the end of the signal
+e_tmp.data[24, :, 1] .= 255.0
+e_tmp.data[24, 257:300, 1] .= 0.5
+e_tmp.data[24, 1025:1100, 1] .= 31.99998
+e_tmp.data[24, (end - 9):end, 1] .= 4.0
+e_tmp2 = channel2marker(e_tmp; ch = labels(eeg)[24])
+@test e_tmp2.markers[!, :value] == ["0.5", "32", "4"]
+@test e_tmp2.markers[end, :length] ≈ 10 / 256
+# 0 is an event if the resting level is given
+e_tmp.data[24, 257:300, 1] .= 0.0
+e_tmp2 = channel2marker(e_tmp; ch = labels(eeg)[24], rest = 255)
+@test e_tmp2.markers[!, :value] == ["0", "32", "4"]
+# not an event channel, no events
+@test_throws ArgumentError channel2marker(e_tmp; ch = labels(eeg)[1])
+e_tmp.data[24, :, 1] .= 0.0
+@test_throws ArgumentError channel2marker(e_tmp; ch = labels(eeg)[24])
 
 @info "Test: reflect() / chop()"
 e_tmp = add_markers(

@@ -2569,6 +2569,12 @@ meg = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 @test nrow(meg.markers) == 10
 @test meg.markers[[1, 2, 10], :start] ≈ [17.944, 18.945, 26.985]
 @test meg.markers[!, :value] == string.(1:10)
+# durations: the same as of the pulses of the trigger channel
+meg_t = deepcopy(meg)
+meg_t.markers = meg.markers[1:0, :]
+channel2marker!(meg_t; ch = labels(meg)[findfirst(contains(r"^STI ?101$"), labels(meg))])
+@test meg.markers.length ≈ meg_t.markers.length && all(>(0), meg.markers.length)
+@test meg.markers.value == meg_t.markers.value
 @test meg.header.recording[:first_time] == 9.0
 # labels: "MEG0111" in the file → "MEG 0111" (spacing only, leading zeros kept); raw labels with clean_labels = false
 meg_raw =
@@ -3290,6 +3296,19 @@ eeg = import_ncs(joinpath(ncs_dir, "a.ncs"))
 # 3.05 s, after a gap of 0.05 s
 @test eeg.markers.value[eeg.markers.type .== "stim"] == ["5"]
 @test eeg.markers.start[eeg.markers.type .== "stim"] ≈ [3.0] atol = 1e-3
+# (the end of the input is not in the file)
+@test eeg.markers.length[eeg.markers.type .== "stim"] == [0.0]
+# the second record: the input changes back to 0 after 20 ms
+nev_b[(16384 + 185):(16384 + 368)] = nev_b[(16384 + 1):(16384 + 184)]
+nev_b[(16384 + 191):(16384 + 198)] =
+    reinterpret(UInt8, [ncs_t0 + UInt64(3_070_000)])
+nev_b[(16384 + 201):(16384 + 202)] .= 0x00
+nev_b[(16384 + 241):(16384 + 296)] =
+    codeunits("TTL Input on AcqSystem1_0 board 0 port 1 value (0x0000).")
+write(joinpath(ncs_dir, "Events.nev"), nev_b)
+eeg = import_ncs(joinpath(ncs_dir, "a.ncs"))
+@test eeg.markers.value[eeg.markers.type .== "stim"] == ["5"]
+@test eeg.markers.length[eeg.markers.type .== "stim"] ≈ [0.02] atol = 1e-3
 rm(joinpath(ncs_dir, "Events.nev"))
 @test all(==("boundary"), import_ncs(joinpath(ncs_dir, "a.ncs")).markers.type)
 
@@ -3400,6 +3419,15 @@ mat = NA.matread(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
 s_mat = mat["s"] isa AbstractVector ? reshape(mat["s"], :, 1) : mat["s"]
 @test nrow(n.markers) == count(!iszero, s_mat)
 @test all(in(string.(1:size(s_mat, 2))), n.markers[!, :value])
+# stimuli of a file edited to a block of 100 samples and an onset (one sample)
+mat["s"] = zeros(size(mat["d"], 1), 2)
+mat["s"][51:150, 1] .= 1
+mat["s"][201, 2] = 1
+NA.MAT.matwrite(joinpath(tmp, "blocks.nirs"), mat)
+n = import_nirs(joinpath(tmp, "blocks.nirs"))
+@test n.markers.value == ["1", "2"]
+@test n.markers.start ≈ [50, 200] ./ 25.040064102564102 rtol = 1e-3
+@test n.markers.length ≈ [100 / 25.040064102564102, 0] rtol = 1e-3
 
 # Aurora: motion sensors (samples × 4 sensors × 3 axes) as auxiliary channels
 n = import_nirs(joinpath(testfiles_path, "nirs", "aurora", "2022-05-23_004.nirs"))

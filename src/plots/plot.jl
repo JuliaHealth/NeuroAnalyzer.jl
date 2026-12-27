@@ -17,7 +17,8 @@ Plot signal from a NEURO object.
 - `xlabel::String="default"`: x-axis label
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
-- `markers::Bool=true`: draw markers if available
+- `markers::Bool=true`: draw markers if available, with their labels above the plot
+- `marker_color::Symbol=:value`: colors of the marker lines: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
 - `scale::Bool=true`: draw scales
 - `group_ch::Bool=true`: group channels by type
 - `type::Symbol=:normal`: plot type:
@@ -61,6 +62,7 @@ function plot(
     ylabel::String = "default",
     title::String = "default",
     markers::Bool = true,
+    marker_color::Symbol = :value,
     scale::Bool = true,
     group_ch::Bool = true,
     type::Symbol = :normal,
@@ -149,6 +151,7 @@ function plot(
                 ylabel = ylabel,
                 title = title,
                 markers = markers,
+                marker_color = marker_color,
                 scale = scale,
                 group_ch = group_ch,
                 type = type,
@@ -170,6 +173,7 @@ function plot(
                 ylabel = ylabel,
                 title = title,
                 markers = markers,
+                marker_color = marker_color,
                 scale = scale,
                 group_ch = group_ch,
                 type = type,
