@@ -40,7 +40,11 @@ function import_stl(
     msh = try
         FileIO.load(FileIO.File{FileIO.DataFormat{fmt}}(file_name))
     catch err
-        throw(ArgumentError("$file_name cannot be read as an STL file: $(sprint(showerror, err))."))
+        throw(
+            ArgumentError(
+                "$file_name cannot be read as an STL file: $(sprint(showerror, err)).",
+            ),
+        )
     end
     pts = GeometryBasics.coordinates(msh)
     fcs = GeometryBasics.faces(msh)
@@ -50,7 +54,8 @@ function import_stl(
     vertices, faces, keep, n_flip = _stl_mesh(pts, fcs, nrm)
     n_degen = count(!, keep)
     faces = faces[keep, :]
-    isempty(faces) && throw(ArgumentError("$file_name contains no non-degenerate triangles."))
+    isempty(faces) &&
+        throw(ArgumentError("$file_name contains no non-degenerate triangles."))
 
     # vertices not used by any triangle are removed (e.g. corners of degenerate triangles)
     used = sort(unique(vec(faces)))

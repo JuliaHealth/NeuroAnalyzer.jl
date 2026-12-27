@@ -111,23 +111,65 @@ function export_recording(
 
     # invokelatest(): only the exporter of this format is compiled, not all of them
     if fmt === :fiff
-        return Base.invokelatest(export_fiff, obj; file_name = file_name, overwrite = overwrite, kwargs...)
+        return Base.invokelatest(
+            export_fiff,
+            obj;
+            file_name = file_name,
+            overwrite = overwrite,
+            kwargs...,
+        )
     elseif fmt === :bv
-        return Base.invokelatest(export_bv, obj; file_name = file_name, overwrite = overwrite, kwargs...)
+        return Base.invokelatest(
+            export_bv,
+            obj;
+            file_name = file_name,
+            overwrite = overwrite,
+            kwargs...,
+        )
     elseif fmt === :edf
-        Base.invokelatest(export_edf, obj; file_name = file_name, overwrite = overwrite, kwargs...)
+        Base.invokelatest(
+            export_edf,
+            obj;
+            file_name = file_name,
+            overwrite = overwrite,
+            kwargs...,
+        )
         return [file_name]
     elseif fmt === :bdf
-        Base.invokelatest(export_bdf, obj; file_name = file_name, overwrite = overwrite, kwargs...)
+        Base.invokelatest(
+            export_bdf,
+            obj;
+            file_name = file_name,
+            overwrite = overwrite,
+            kwargs...,
+        )
         return [file_name]
     elseif fmt === :nwb
-        Base.invokelatest(export_nwb, obj; file_name = file_name, overwrite = overwrite, kwargs...)
+        Base.invokelatest(
+            export_nwb,
+            obj;
+            file_name = file_name,
+            overwrite = overwrite,
+            kwargs...,
+        )
         return [file_name]
     elseif fmt === :snirf
-        Base.invokelatest(export_snirf, obj; file_name = file_name, overwrite = overwrite, kwargs...)
+        Base.invokelatest(
+            export_snirf,
+            obj;
+            file_name = file_name,
+            overwrite = overwrite,
+            kwargs...,
+        )
         return [file_name]
     elseif fmt === :csv
-        Base.invokelatest(export_csv, obj; file_name = file_name, overwrite = overwrite, kwargs...)
+        Base.invokelatest(
+            export_csv,
+            obj;
+            file_name = file_name,
+            overwrite = overwrite,
+            kwargs...,
+        )
         base = replace(file_name, r"\.csv$"i => "")
         written = [file_name]
         for (k, sfx) in _CSV_SIDECARS
@@ -142,7 +184,13 @@ function export_recording(
                 "save_neuro() does not accept: " * join(string.(bad), ", ") * ".",
             ),
         )
-        Base.invokelatest(save_neuro, obj; file_name = file_name, overwrite = overwrite, kwargs...)
+        Base.invokelatest(
+            save_neuro,
+            obj;
+            file_name = file_name,
+            overwrite = overwrite,
+            kwargs...,
+        )
         return [file_name]
     end
 end

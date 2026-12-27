@@ -53,7 +53,8 @@ function _study_row(
     session::Union{Nothing, String},
 )::Int64
     rows = findall(
-        r -> study.design.subject[r] == subject &&
+        r ->
+            study.design.subject[r] == subject &&
             (isnothing(session) || string(study.design.session[r]) == session),
         1:DataFrames.nrow(study.design),
     )
@@ -90,7 +91,11 @@ function _study_ref_locs(
 )::DataFrame
     if !isnothing(locs)
         all(c -> hasproperty(locs, c), [:label, :loc_x, :loc_y, :loc_z]) ||
-            throw(ArgumentError("locs must contain the columns label, loc_x, loc_y and loc_z."))
+            throw(
+                ArgumentError(
+                    "locs must contain the columns label, loc_x, loc_y and loc_z.",
+                ),
+            )
         return locs
     end
     found = DataFrame[]
@@ -103,10 +108,12 @@ function _study_ref_locs(
     end
     found = found[sortperm(DataFrames.nrow.(found); rev = true)]
     ref = copy(found[1])
-    for d in found[2:end], j in 1:DataFrames.nrow(d)
+    for d in found[2:end], j = 1:DataFrames.nrow(d)
         lowercase(d.label[j]) in lowercase.(ref.label) && continue
         all(c -> hasproperty(d, c), names(ref)) || throw(
-            ArgumentError("The channel locations of the recordings have different columns: use locs."),
+            ArgumentError(
+                "The channel locations of the recordings have different columns: use locs.",
+            ),
         )
         push!(ref, d[j, names(ref)])
     end
@@ -131,7 +138,11 @@ function _study_add_missing!(obj::NA.NEURO, ref::DataFrame)::Vector{String}
     lo = lowercase.(String.(obj.locs.label))
     lr = lowercase.(String.(ref.label))
     common = intersect(lo, lr)
-    isempty(common) && throw(ArgumentError("The recording has no channel positions in common with the reference."))
+    isempty(common) && throw(
+        ArgumentError(
+            "The recording has no channel positions in common with the reference.",
+        ),
+    )
     io = [findfirst(==(c), lo) for c in common]
     ir = [findfirst(==(c), lr) for c in common]
     s = _study_locs_r(obj.locs, io) / _study_locs_r(ref, ir)
@@ -147,7 +158,9 @@ function _study_add_missing!(obj::NA.NEURO, ref::DataFrame)::Vector{String}
     )
     cols = names(obj.locs)
     all(c -> hasproperty(ref, c), cols) || throw(
-        ArgumentError("The reference locations must contain the columns $(join(cols, ", "))."),
+        ArgumentError(
+            "The reference locations must contain the columns $(join(cols, ", ")).",
+        ),
     )
     for l in miss
         row = Dict{String, Any}(c => ref[findfirst(==(lowercase(l)), lr), c] for c in cols)
@@ -231,7 +244,8 @@ function study_interpolate!(
         end
         for l in _study_list(study, :bad_channels, r)
             i = findfirst(==(lowercase(l)), lowercase.(lbl))
-            isnothing(i) && throw(ArgumentError("Channel $l (column bad_channels) not found."))
+            isnothing(i) &&
+                throw(ArgumentError("Channel $l (column bad_channels) not found."))
             push!(bad, lbl[i])
         end
         ch_int = unique([bad; miss])
@@ -309,7 +323,7 @@ function _study_ica_read(file::String)
     return HDF5.h5open(file, "r") do f
         HDF5.read_attribute(f, "format") == _STUDY_ICA_FORMAT ||
             throw(ArgumentError("$file is not an ICA file of a study."))
-        (
+        return (
             labels = Vector{String}(read(f["labels"])),
             ic_mw = Matrix{Float64}(read(f["ic_mw"])),
             ic_uw = Matrix{Float64}(read(f["ic_uw"])),
@@ -330,12 +344,18 @@ function _study_ica_load(
     check_signal::Bool = true,
 )
     _study_list(study, :ica_file, r) |> isempty && throw(
-        ArgumentError("No ICA decomposition of recording $(study.design.file[r]) (see study_ica!())."),
+        ArgumentError(
+            "No ICA decomposition of recording $(study.design.file[r]) (see study_ica!()).",
+        ),
     )
     d = _study_ica_read(_study_path(study, study.design.ica_file[r]))
     chi = get_channel(obj; ch = d.labels)
     length(chi) == length(d.labels) ||
-        throw(ArgumentError("Channels of the ICA decomposition not found in $(study.design.file[r])."))
+        throw(
+            ArgumentError(
+                "Channels of the ICA decomposition not found in $(study.design.file[r]).",
+            ),
+        )
     x = _ica_signal(obj, chi)
     if check_signal
         isapprox(_study_ica_fp(x), d.fp; rtol = 1e-9) || throw(
@@ -435,7 +455,8 @@ function study_ica!(
             )
             d = _silent(
                 () -> ica_decompose(
-                    obj; ch = lbl, method = method, n = nk, exclude_bad_channels = false, kwargs...,
+                    obj; ch = lbl, method = method, n = nk,
+                    exclude_bad_channels = false, kwargs...,
                 ),
             )
             # unmixing matrix: components = ic_uw × demeaned signal
@@ -450,7 +471,14 @@ function study_ica!(
             if auto
                 try
                     sel = _silent(
-                        () -> ica_find_artifacts(obj; ic = d.ic, eog = eog, ecg = ecg, z = z, r = r),
+                        () -> ica_find_artifacts(
+                            obj;
+                            ic = d.ic,
+                            eog = eog,
+                            ecg = ecg,
+                            z = z,
+                            r = r,
+                        ),
                     ).ic_idx
                 catch e
                     aerr[k] = sprint(showerror, e)
@@ -468,7 +496,9 @@ function study_ica!(
     finish!(p)
 
     nf = count(.!ok)
-    nf > 0 && _warn("$nf of $(length(rows)) recordings could not be decomposed (see the returned table).")
+    nf > 0 && _warn(
+        "$nf of $(length(rows)) recordings could not be decomposed (see the returned table).",
+    )
     push!(
         study.history,
         "study_ica!(study; ch = $(repr(ch)), out_dir = $(repr(out_dir)), method = :$method, n = $(repr(n)), auto = $auto, all = $all)" *
@@ -535,17 +565,20 @@ function study_import_ica!(
     overwrite::Bool = false,
     all::Bool = false,
 )::DataFrame
-    isnothing(set_files) || length(set_files) == DataFrames.nrow(study.design) || throw(
-        ArgumentError(
-            "set_files has $(length(set_files)) files, the design table has $(DataFrames.nrow(study.design)) rows.",
-        ),
-    )
+    isnothing(set_files) || length(set_files) == DataFrames.nrow(study.design) ||
+        throw(
+            ArgumentError(
+                "set_files has $(length(set_files)) files, the design table has $(DataFrames.nrow(study.design)) rows.",
+            ),
+        )
     isnothing(set_files) || isnothing(set_dir) ||
         throw(ArgumentError("Only one of set_files and set_dir can be used."))
     rows = _study_rows(study, all)
     src, dst = _study_out_paths(study, rows, out_dir; suffix = "-ica")
     _study_check_out(dst, overwrite)
-    found = isnothing(set_files) ? _study_set_files(study, set_dir) : Dict{String, Vector{String}}()
+    found =
+        isnothing(set_files) ? _study_set_files(study, set_dir) :
+        Dict{String, Vector{String}}()
     foreach(c -> _study_col!(study, c), (:ica_file, :ica_auto, :ica_remove))
 
     nc = zeros(Int64, length(rows))
@@ -582,7 +615,9 @@ function study_import_ica!(
     finish!(p)
 
     nf = count(.!ok)
-    nf > 0 && _warn("$nf of $(length(rows)) decompositions could not be imported (see the returned table).")
+    nf > 0 && _warn(
+        "$nf of $(length(rows)) decompositions could not be imported (see the returned table).",
+    )
     push!(
         study.history,
         "study_import_ica!(study; set_files = $(repr(set_files)), set_dir = $(repr(set_dir)), out_dir = $(repr(out_dir)), all = $all)" *
@@ -636,9 +671,12 @@ function _study_set_file(
         ),
     )
     x = get(found, f[1], String[])
-    isempty(x) && throw(ArgumentError("The dataset $(f[1]) was not found; use set_dir or set_files."))
+    isempty(x) &&
+        throw(ArgumentError("The dataset $(f[1]) was not found; use set_dir or set_files."))
     length(x) == 1 || throw(
-        ArgumentError("Several datasets $(f[1]) were found ($(join(x, ", "))); use set_dir or set_files."),
+        ArgumentError(
+            "Several datasets $(f[1]) were found ($(join(x, ", "))); use set_dir or set_files.",
+        ),
     )
     return x[1]
 end
@@ -771,6 +809,11 @@ function study_ica_remove!(
         history = "study_ica_remove!(study; out_dir = $(repr(out_dir)), check_signal = $check_signal, all = $all)",
     )
     t = res.table
-    DataFrames.insertcols!(t, :file, :removed => [get(removed, r, "") for r in res.rows]; after = true)
+    DataFrames.insertcols!(
+        t,
+        :file,
+        :removed => [get(removed, r, "") for r in res.rows];
+        after = true,
+    )
     return t
 end

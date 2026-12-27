@@ -34,9 +34,12 @@ function import_artemis123(
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
-    lowercase(splitext(file_name)[2]) in (".bin", ".txt") && _is_artemis123(file_name) || throw(
-        ArgumentError("$file_name is not an ARTEMIS123 recording (.bin with a .txt header)."),
-    )
+    lowercase(splitext(file_name)[2]) in (".bin", ".txt") && _is_artemis123(file_name) ||
+        throw(
+            ArgumentError(
+                "$file_name is not an ARTEMIS123 recording (.bin with a .txt header).",
+            ),
+        )
     bin = _companion_file(file_name, ".bin")
     isempty(bin) && throw(ArgumentError("The signal of $file_name (.bin) is missing."))
     h = _artemis123_header(_companion_file(file_name, ".txt"))
@@ -56,7 +59,11 @@ function import_artemis123(
     # types, geometry
     names = [c.name for c in h.ch]
     is_ref = [occursin(r"^REF_0(0[1-9]|1[0-2])$", l) for l in names]
-    ch_type = [startswith(l, "MEG") ? "meg" : r ? "meg_ref" : startswith(l, "TRG") ? "mrk" : "other" for (l, r) in zip(names, is_ref)]
+    ch_type = [
+        startswith(l, "MEG") ? "meg" :
+        r ? "meg_ref" : startswith(l, "TRG") ? "mrk" : "other" for
+        (l, r) in zip(names, is_ref)
+    ]
     units = [t in ("meg", "meg_ref") ? "fT" : "V" for t in ch_type]
     coil_id = zeros(Int64, ch_n)
     coil_loc = fill(NaN, ch_n, 12)
@@ -68,30 +75,46 @@ function import_artemis123(
         p = collect(_ARTEMIS123_COILS[l]) ./ 39.370078
         z = LinearAlgebra.normalize(p[4:6] .- p[1:3])
         f = 1 / (1 + z[3])
-        ex, ey = z[3] < -1 + 1.0e-12 ? ([1.0, 0, 0], [0.0, -1, 0]) :
-            ([1 - f * z[1]^2, -f * z[1] * z[2], -z[1]], [-f * z[1] * z[2], 1 - f * z[2]^2, -z[2]])
+        ex, ey =
+            z[3] < -1 + 1.0e-12 ? ([1.0, 0, 0], [0.0, -1, 0]) :
+            (
+                [1 - f * z[1]^2, -f * z[1] * z[2], -z[1]],
+                [-f * z[1] * z[2], 1 - f * z[2]^2, -z[2]],
+            )
         coil_loc[i, :] = [p[1:3]; ex; ey; z]
     end
 
     markers = _egi_markers()
-    for i in findall(==("mrk"), ch_type), e in _analog_trigger_events(vec(@view data[i, :, :]))
+    for i in findall(==("mrk"), ch_type),
+        e in _analog_trigger_events(vec(@view data[i, :, :]))
+
         push!(markers, ("stim", e.start / h.fs, e.len / h.fs, names[i], String[]))
     end
     m = match(r"_(\d{4}-\d\d-\d\d)-(\d\d)h-(\d\d)m(?:-(\d\d)s)?", basename(bin))
     get_par(k) = get(h.par, k, "")
-    flt(k) = get_par("Temporal Filter Active?") == "TRUE" ? something(tryparse(Float64, get_par(k)), 0.0) : 0.0
+    flt(k) =
+        get_par("Temporal Filter Active?") == "TRUE" ?
+        something(tryparse(Float64, get_par(k)), 0.0) : 0.0
     return _meg_object(;
         file_name = bin, file_type = "ARTEMIS123", data = data, fs = h.fs,
         clabels = names, ch_type = ch_type, units = units,
         coil_id = coil_id, coil_loc = coil_loc, markers = markers,
-        bad_channels = [c.locked || c.scale == 0 || (startswith(c.name, "REF") && !r) for (c, r) in zip(h.ch, is_ref)],
+        bad_channels = [
+            c.locked || c.scale == 0 || (startswith(c.name, "REF") && !r) for
+            (c, r) in zip(h.ch, is_ref)
+        ],
         clean_labels = clean_labels, line_frequency = line_frequency,
-        lowpass = flt("Temporal Filter High Cutoff Freq"), highpass = flt("Temporal Filter Low Cutoff Freq"),
+        lowpass = flt("Temporal Filter High Cutoff Freq"),
+        highpass = flt("Temporal Filter Low Cutoff Freq"),
         recording = get_par("Project Name"),
         recording_date = isnothing(m) ? "" : String(m[1]),
         recording_time = isnothing(m) ? "" : "$(m[2]):$(m[3]):$(something(m[4], "00"))",
         subject_id = get_par("Subject ID"),
-        notes = ["Purpose" => get_par("Purpose"), "Notes" => get_par("Notes"), "Comments" => h.comments],
+        notes = [
+            "Purpose" => get_par("Purpose"),
+            "Notes" => get_par("Notes"),
+            "Comments" => h.comments,
+        ],
     )
 end
 
@@ -99,7 +122,8 @@ end
 function _is_artemis123(file_name::String)::Bool
     lowercase(splitext(file_name)[2]) in (".bin", ".txt") || return false
     f = _companion_file(file_name, ".txt")
-    return !isempty(f) && startswith(String(open(io -> read(io, 19), f)), "<start main header>")
+    return !isempty(f) &&
+           startswith(String(open(io -> read(io, 19), f)), "<start main header>")
 end
 
 # header: parameters, channels (name, scale, locked reset), number of samples and comments
@@ -261,11 +285,16 @@ const _ARTEMIS123_COILS = Dict{String, NTuple{6, Float64}}(
     "MEG_121" => (-3.24454, 0.48346, -1.58979, -6.63007, 1.0948, -1.22095),
     "MEG_122" => (3.24454, -0.65992, -1.54654, 6.63007, -1.24165, -1.13258),
     "MEG_123" => (-3.24454, -0.65992, -1.54654, -6.63007, -1.24165, -1.13258),
-    "REF_001" => (-2.26079604, 3.98626183, 5.04439808, -2.20703425, 3.92437924, 4.93090704),
-    "REF_002" => (1.93013445, 4.03046866, 5.17689263, 1.8763992, 3.96852956, 5.06341985),
-    "REF_003" => (-2.73073962, 4.07852721, 5.1569653, -2.8596759, 4.06162797, 5.1051015),
-    "REF_004" => (1.70031266, 4.21202221, 5.57217923, 1.57144014, 4.22797498, 5.62449924),
-    "REF_005" => (-2.4058382, 3.78665997, 5.47001894, -2.41506358, 3.66222139, 5.53350068),
+    "REF_001" =>
+        (-2.26079604, 3.98626183, 5.04439808, -2.20703425, 3.92437924, 4.93090704),
+    "REF_002" =>
+        (1.93013445, 4.03046866, 5.17689263, 1.8763992, 3.96852956, 5.06341985),
+    "REF_003" =>
+        (-2.73073962, 4.07852721, 5.1569653, -2.8596759, 4.06162797, 5.1051015),
+    "REF_004" =>
+        (1.70031266, 4.21202221, 5.57217923, 1.57144014, 4.22797498, 5.62449924),
+    "REF_005" =>
+        (-2.4058382, 3.78665997, 5.47001894, -2.41506358, 3.66222139, 5.53350068),
     "REF_006" => (2.07781, 3.83073028, 5.60154279, 2.08802749, 3.70619491, 5.66468189),
     "REF_007" => (-4.50056, 0.78066, 1.76423, -5.88573, 0.92199, 1.96135),
     "REF_008" => (4.50056, 0.78066, 1.76423, 5.88573, 0.92199, 1.96135),

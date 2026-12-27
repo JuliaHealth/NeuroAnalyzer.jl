@@ -10,7 +10,7 @@ function _in_polygon(px::Real, py::Real, poly::Vector{Tuple{Float64, Float64}}):
     inside = false
     n = length(poly)
     j = n
-    for i in 1:n
+    for i = 1:n
         xi, yi = poly[i]
         xj, yj = poly[j]
         if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi
@@ -65,14 +65,22 @@ function _topo_extrapolate(
 
     # spacing of the channels: median length of the edges of their Delaunay triangulation
     tri0 = DelaunayTriangulation.triangulate(up)
-    el = [hypot(up[a][1] - up[b][1], up[a][2] - up[b][2]) for (a, b) in DelaunayTriangulation.each_solid_edge(tri0)]
+    el = [
+        hypot(up[a][1] - up[b][1], up[a][2] - up[b][2]) for
+        (a, b) in DelaunayTriangulation.each_solid_edge(tri0)
+    ]
     dist = median(el)
 
     extra = Tuple{Float64, Float64}[]
     if extrapolate === :box
         (xmin, xmax), (ymin, ymax) = extrema(first.(up)), extrema(last.(up))
         dx, dy = xmax - xmin, ymax - ymin
-        extra = [(xmin - dx, ymin - dy), (xmin - dx, ymax + dy), (xmax + dx, ymin - dy), (xmax + dx, ymax + dy)]
+        extra = [
+            (xmin - dx, ymin - dy),
+            (xmin - dx, ymax + dy),
+            (xmax + dx, ymin - dy),
+            (xmax + dx, ymax + dy),
+        ]
     elseif extrapolate === :head
         # outside the head circle, so that the values at the edge of the head are not pinned
         re = 1.1 * radius + dist
@@ -98,7 +106,7 @@ function _topo_extrapolate(
         for k in eachindex(hull)
             a, b = hull[k], hull[mod1(k + 1, length(hull))]
             m = max(1, round(Int64, hypot(b[1] - a[1], b[2] - a[2]) / dist))
-            for t in 0:(m - 1)
+            for t = 0:(m - 1)
                 push!(extra, (a[1] + (b[1] - a[1]) * t / m, a[2] + (b[2] - a[2]) * t / m))
             end
         end
@@ -126,11 +134,14 @@ function _topo_extrapolate(
 end
 
 # polygon pushed outwards from its center by d (vertices)
-function _topo_polygon_out(poly::Vector{Tuple{Float64, Float64}}, d::Real)::Vector{Tuple{Float64, Float64}}
+function _topo_polygon_out(
+    poly::Vector{Tuple{Float64, Float64}},
+    d::Real,
+)::Vector{Tuple{Float64, Float64}}
     isempty(poly) && return poly
     c = (sum(first.(poly)) / length(poly), sum(last.(poly)) / length(poly))
     return map(poly) do (x, y)
         r = hypot(x - c[1], y - c[2])
-        r > 0 ? (x + d * (x - c[1]) / r, y + d * (y - c[2]) / r) : (x, y)
+        return r > 0 ? (x + d * (x - c[1]) / r, y + d * (y - c[2]) / r) : (x, y)
     end
 end

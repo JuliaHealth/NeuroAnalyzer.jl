@@ -1259,11 +1259,12 @@ function plot_study_clusters(
     title::String = "default",
     mono::Bool = false,
 )::GLMakie.Figure
-    haskey(st, :kind) && st.kind in _STUDY_PAIR_KINDS && throw(
-        ArgumentError(
-            "Clusters of :fc and :cor measures: see cluster_summary() and plot_matrix(fc_matrix(st; value = :mask)).",
-        ),
-    )
+    haskey(st, :kind) && st.kind in _STUDY_PAIR_KINDS &&
+        throw(
+            ArgumentError(
+                "Clusters of :fc and :cor measures: see cluster_summary() and plot_matrix(fc_matrix(st; value = :mask)).",
+            ),
+        )
     cs = cluster_summary(st)
     haskey(st, :null) && !isempty(st.null) ||
         throw(ArgumentError("st has no null distribution (run study_stats() again)."))
@@ -1391,7 +1392,9 @@ end
 
 # name of the measure in plot titles
 _study_kind_name(kind::Symbol, m) =
-    kind === :erp ? "ERP" : kind === :psd ? "PSD" : kind === :itpc ? "ITPC" :
+    kind === :erp ? "ERP" :
+    kind === :psd ? "PSD" :
+    kind === :itpc ? "ITPC" :
     kind === :erds ? "ERD/ERS" :
     kind in _STUDY_PAIR_KINDS ? get(_FC_NAMES, m.fun, uppercase(string(m.fun))) : "TF power"
 
@@ -1577,7 +1580,8 @@ function plot_study_values(
             # drawn above the distributions (transparent plots are drawn last in
             # GLMakie)
             length(xs) >= 2 && GLMakie.translate!(
-                GLMakie.lines!(ax, xs, ys; color = (:gray, 0.6), linewidth = 1), 0, 0, 10,
+                GLMakie.lines!(ax, xs, ys; color = (:gray, 0.6), linewidth = 1), 0, 0,
+                10,
             )
         end
     end

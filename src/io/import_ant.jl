@@ -48,12 +48,16 @@ function import_ant(
     chunks = _ant_chunks(buf)
     for c in ("eeph", "raw3/chan", "raw3/ep  ", "raw3/data")
         haskey(chunks, c) || throw(
-            ArgumentError("$file_name: chunk \"$c\" is missing (incomplete file or unsupported data)."),
+            ArgumentError(
+                "$file_name: chunk \"$c\" is missing (incomplete file or unsupported data).",
+            ),
         )
     end
     w = buf[1:4] == b"RF64" ? 8 : 4
     hdr = _ant_sections(buf[chunks["eeph"]])
-    info = haskey(chunks, "info") ? _ant_sections(buf[chunks["info"]]) : Dict{String, Vector{String}}()
+    info =
+        haskey(chunks, "info") ? _ant_sections(buf[chunks["info"]]) :
+        Dict{String, Vector{String}}()
     fs = _ant_number(hdr, "Sampling Rate")
     n = round(Int64, _ant_number(hdr, "Samples"))
     ch = _ant_channels(hdr)
@@ -83,10 +87,14 @@ function import_ant(
     # start of the recording: day number (from 1899-12-30) and fraction of a second
     d0 = _ant_number(info, "StartDate")
     t0 = d0 > 0 ? (d0, _ant_number(info, "StartFraction")) : nothing
-    start = d0 > 0 ? DateTime(1899, 12, 30) + Millisecond(round(Int64, 1000 * _ant_seconds(t0...))) : nothing
+    start =
+        d0 > 0 ?
+        DateTime(1899, 12, 30) + Millisecond(round(Int64, 1000 * _ant_seconds(t0...))) :
+        nothing
 
     # parts of the recording, events, impedances
-    trg = haskey(chunks, "evt ") ? _ant_triggers(buf[chunks["evt "]], w) :
+    trg =
+        haskey(chunks, "evt ") ? _ant_triggers(buf[chunks["evt "]], w) :
         Tuple{Int64, String}[]
     parts = _ant_parts(file_name, trg, t0, n, fs)
     evt = _ant_events(file_name)
@@ -155,7 +163,10 @@ end
 _is_ant(file_name::String)::Bool = _is_ant(open(io -> read(io, 16), file_name))
 _is_ant(b::Vector{UInt8})::Bool =
     length(b) >= 16 &&
-    ((b[1:4] == b"RIFF" && b[9:12] == b"CNT ") || (b[1:4] == b"RF64" && b[13:16] == b"CNT "))
+    (
+        (b[1:4] == b"RIFF" && b[9:12] == b"CNT ") ||
+        (b[1:4] == b"RF64" && b[13:16] == b"CNT ")
+    )
 
 # ------------------------------------------------------------------------------
 # container and header
@@ -222,12 +233,15 @@ function _ant_channels(hdr::Dict{String, Vector{String}})::Vector{NamedTuple}
         m = match(r"^(.+?)\s+([-+.\deE]+)\s+([-+.\deE]+)\s+(\S+)(.*)$", l)
         isnothing(m) && throw(ArgumentError("Invalid channel in the header: $l"))
         ref = match(r"REF:(\S+)", m[5])
-        push!(ch, (
-            label = String(m[1]),
-            gain = parse(Float64, m[2]) * parse(Float64, m[3]),
-            unit = String(m[4]),
-            ref = isnothing(ref) ? "" : String(ref[1]),
-        ))
+        push!(
+            ch,
+            (
+                label = String(m[1]),
+                gain = parse(Float64, m[2]) * parse(Float64, m[3]),
+                unit = String(m[4]),
+                ref = isnothing(ref) ? "" : String(ref[1]),
+            ),
+        )
     end
     return ch
 end
@@ -249,7 +263,8 @@ end
 # `n` (≤ 32) bits at the bit position `p` (from 0), the most significant first
 @inline function _ant_bits(b::AbstractVector{UInt8}, p::Int64, n::Int64)::Int64
     o = p >> 3
-    x = UInt64(b[o + 1]) << 32 | UInt64(b[o + 2]) << 24 | UInt64(b[o + 3]) << 16 |
+    x =
+        UInt64(b[o + 1]) << 32 | UInt64(b[o + 2]) << 24 | UInt64(b[o + 3]) << 16 |
         UInt64(b[o + 4]) << 8 | UInt64(b[o + 5])
     return (x << (24 + (p & 7))) >> (64 - n) % Int64
 end
@@ -274,13 +289,22 @@ function _ant_decode(
     ch_n::Int64,
     n::Int64,
 )::Array{Float64, 3}
-    seq = [_ant_uint(buf, o, 2) + 1 for o in range(first(chunks["raw3/chan"]) - 1; step = 2, length = ch_n)]
+    seq = [
+        _ant_uint(buf, o, 2) + 1 for
+        o in range(first(chunks["raw3/chan"]) - 1; step = 2, length = ch_n)
+    ]
     isperm(seq) || throw(ArgumentError("Invalid order of the channels in the file."))
     r = chunks["raw3/ep  "]
-    ep = [_ant_uint(buf, o, w) for o in range(first(r) - 1; step = w, length = length(r) ÷ w)]
+    ep = [
+        _ant_uint(buf, o, w) for o in range(first(r) - 1; step = w, length = length(r) ÷ w)
+    ]
     len, offs = ep[1], ep[2:end]
     len > 0 && length(offs) == cld(n, len) ||
-        throw(ArgumentError("The signal is incomplete: $(length(offs)) block(s) of $len samples, $n samples expected."))
+        throw(
+            ArgumentError(
+                "The signal is incomplete: $(length(offs)) block(s) of $len samples, $n samples expected.",
+            ),
+        )
     # (bits are read 5 bytes at a time)
     raw = [@view(buf[chunks["raw3/data"]]); zeros(UInt8, 5)]
     stops = [offs[2:end]; length(raw) - 5]
@@ -334,10 +358,11 @@ function _ant_block!(x::Vector{Int64}, y::Vector{Int64}, b::Vector{UInt8}, p::In
             v = _ant_sbits(b, p, nx)
             p += nx
         end
-        x[i] = v + (
-            method == 1 || (method == 2 && i == 2) ? x[i - 1] :
-            method == 2 ? 2 * x[i - 1] - x[i - 2] : x[i - 1] + y[i] - y[i - 1]
-        )
+        x[i] =
+            v + (
+                method == 1 || (method == 2 && i == 2) ? x[i - 1] :
+                method == 2 ? 2 * x[i - 1] - x[i - 2] : x[i - 1] + y[i] - y[i - 1]
+            )
     end
     # blocks start at whole bytes
     return 8 * cld(p, 8)
@@ -354,7 +379,10 @@ _ant_seconds(day::Float64, fraction::Float64)::Float64 = round(day * 86400) + fr
 # of the recording
 function _ant_triggers(b::Vector{UInt8}, w::Int64)::Vector{Tuple{Int64, String}}
     return [
-        (_ant_uint(b, o, w), String(strip(replace(String(Char.(b[(o + w + 1):(o + w + 8)])), '\0' => ' '))))
+        (
+            _ant_uint(b, o, w),
+            String(strip(replace(String(Char.(b[(o + w + 1):(o + w + 8)])), '\0' => ' '))),
+        )
         for o in range(0; step = w + 8, length = length(b) ÷ (w + 8))
     ]
 end
@@ -418,12 +446,14 @@ function _ant_markers(
         end
     end
     skipped > 0 && _info("$skipped event$(_pl(skipped)) outside the signal skipped")
-    any(p -> isnan(p[2]), parts) && any(e -> isempty(e.impedance), evt) && _warn(
-        "The recording has pauses of unknown duration (there is no .seg file): times of the events of the .evt file may be wrong.",
-    )
+    any(p -> isnan(p[2]), parts) && any(e -> isempty(e.impedance), evt) &&
+        _warn(
+            "The recording has pauses of unknown duration (there is no .seg file): times of the events of the .evt file may be wrong.",
+        )
 
     m = DataFrame(
-        :type => String[], :start => Float64[], :length => Float64[], :value => String[],
+        :type => String[], :start => Float64[], :length => Float64[],
+        :value => String[],
         :channel => Vector{String}[], :condition => String[],
     )
     for (s, len, code, text) in ev
@@ -461,7 +491,11 @@ function _ant_events(file_name::String)::Vector{NamedTuple}
     isempty(f) && return ev
     b = read(f)
     o = Ref(0)
-    num(T) = (v = ltoh(only(reinterpret(T, b[(o[] + 1):(o[] + sizeof(T))]))); o[] += sizeof(T); v)
+    num(T) = (
+        v = ltoh(only(reinterpret(T, b[(o[] + 1):(o[] + sizeof(T))])));
+        o[] += sizeof(T);
+        v
+    )
     function str()
         # length: 1 byte, or 0xFF and 2 bytes
         k = Int64(num(UInt8))
@@ -477,18 +511,21 @@ function _ant_events(file_name::String)::Vector{NamedTuple}
         if t == 8
             k = Int64(num(UInt32))
             o[] += k
-            return transcode(String, collect(ltoh.(reinterpret(UInt16, b[(o[] - k + 1):o[]]))))
+            return transcode(
+                String,
+                collect(ltoh.(reinterpret(UInt16, b[(o[] - k + 1):o[]]))),
+            )
         elseif t == 0x200c
             T = num_types[num(UInt16)]
             num(UInt32)
             return [num(T) for _ = 1:num(UInt32)]
         end
-        throw(ArgumentError("Unknown type of value: $t"))
+        return throw(ArgumentError("Unknown type of value: $t"))
     end
     heads = [
         k for k = 1:(length(b) - 13) if
         b[k] == 0xff && b[k + 1] == 0xff && b[k + 2] == 0xff && b[k + 3] == 0xff &&
-        @view(b[(k + 5):(k + 12)]) == b"class dc"
+            @view(b[(k + 5):(k + 12)]) == b"class dc"
     ]
     failed = 0
     for h in heads

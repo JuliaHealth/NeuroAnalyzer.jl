@@ -227,7 +227,9 @@ function od2conc!(
     # OD channels of each pair (all wavelengths) and their path length factors (by wavelength)
     pair_ch = [vcat(idx1, other_wl(idx1)) for idx1 in lst]
     all(==(length(wl)) ∘ length, pair_ch) || throw(
-        ArgumentError("OD channels of all wavelengths of each optode pair must be selected."),
+        ArgumentError(
+            "OD channels of all wavelengths of each optode pair must be selected.",
+        ),
     )
     pair_l = [rho[idx] .* pf[wl_idx[c]] for (idx, c) in enumerate(pair_ch)]
 

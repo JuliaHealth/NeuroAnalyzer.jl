@@ -81,7 +81,12 @@ function clean(txt::AbstractString)::String
     Sys.iswindows() && insert!(dirs, 2, tempdir() => "<temp>")
     for (d, x) in dirs
         length(d) > 1 || continue
-        txt = replace(txt, d => x, replace(d, "\\" => "\\\\") => x, replace(d, "\\" => "/") => x)
+        txt = replace(
+            txt,
+            d => x,
+            replace(d, "\\" => "\\\\") => x,
+            replace(d, "\\" => "/") => x,
+        )
     end
     for name in (get(ENV, "USER", ""), get(ENV, "USERNAME", ""), gethostname())
         # short names could be parts of the results
@@ -153,7 +158,10 @@ root_name(_) = nothing
 targets(_) = Symbol[]
 function targets(ex::Expr)::Vector{Symbol}
     h, a = ex.head, ex.args
-    names(x) = x isa Expr && x.head in (:tuple, :parameters) ? reduce(vcat, map(names, x.args); init = Symbol[]) : filter(!isnothing, [root_name(x)])
+    names(x) =
+        x isa Expr && x.head in (:tuple, :parameters) ?
+        reduce(vcat, map(names, x.args); init = Symbol[]) :
+        filter(!isnothing, [root_name(x)])
     if h === :(=)
         return Symbol[names(a[1]); targets(a[2])]
     elseif h === :function || h === :macro
@@ -166,7 +174,8 @@ function targets(ex::Expr)::Vector{Symbol}
         # f!(x, ...) changes x
         x = filter(x -> !(x isa Expr && x.head === :parameters), a[2:end])
         return isempty(x) ? Symbol[] : names(x[1])
-    elseif endswith(string(h), "=") && !(h in (:(==), :(!=), :(<=), :(>=))) && length(a) == 2
+    elseif endswith(string(h), "=") && !(h in (:(==), :(!=), :(<=), :(>=))) &&
+           length(a) == 2
         # x += 1
         return names(a[1])
     end
@@ -198,14 +207,21 @@ end
 
 # title of the section: @info "Test: ..."
 function title(ex)
-    ex isa Expr && ex.head === :macrocall && ex.args[1] === Symbol("@info") || return nothing
+    ex isa Expr && ex.head === :macrocall && ex.args[1] === Symbol("@info") ||
+        return nothing
     return ex.args[end] isa String ? replace(ex.args[end], r"^Test:\s*" => "") : nothing
 end
 
 # `progress`: what was run, one line for the start and one for the end of each statement: after a
 # crash the last one shows its cause; `from`: the statements up to this one were tested before the
 # crash, they are repeated without saving the results
-function run_statements(file::String, progress::String, problems::String, from::Int, skipped::Vector{Int})
+function run_statements(
+    file::String,
+    progress::String,
+    problems::String,
+    from::Int,
+    skipped::Vector{Int},
+)
     ts = Test.get_testset()
     source = readlines(file)
     all = statements(file)
@@ -219,7 +235,10 @@ function run_statements(file::String, progress::String, problems::String, from::
         ts.passed, ts.broken = 0, 0
         empty!(ts.problems)
         # does the statement depend on an earlier error?
-        cause = maximum((lost[x] for x in uses!(Set{Symbol}(), ex) if haskey(lost, x)); init = 0)
+        cause = maximum(
+            (lost[x] for x in uses!(Set{Symbol}(), ex) if haskey(lost, x));
+            init = 0,
+        )
         failed = i in skipped
         t = time()
         if !failed
@@ -245,9 +264,14 @@ function run_statements(file::String, progress::String, problems::String, from::
         next = i < length(all) ? all[i + 1][1] : length(source) + 1
         code = join(source[line:max(line, min(next - 1, line + 19))], '\n')
         for r in Iterators.take(ts.problems, PROBLEMS_LIMIT)
-            at = r isa String || isnothing(r.source) || String(r.source.file) != file ? line : r.source.line
+            at =
+                r isa String || isnothing(r.source) || String(r.source.file) != file ?
+                line : r.source.line
             d = Dict{String, Any}(
-                "kind" => r isa Test.Fail ? "failed test" : r isa Test.Error ? "error in a test" : r isa String ? "error" : "failed test",
+                "kind" =>
+                    r isa Test.Fail ? "failed test" :
+                    r isa Test.Error ? "error in a test" :
+                    r isa String ? "error" : "failed test",
                 "line" => at,
                 "section" => section,
                 "code" => clean(rstrip(replace(code, r"(\n\s*(#.*)?)+$" => ""))),
@@ -293,7 +317,13 @@ function probe(file::String)::Nothing
             GLM = na.GLMakie
             screen = GLM.Screen(; visible = false)
             GLM.GLFW.MakeContextCurrent(GLM.to_native(screen))
-            d["opengl"] = join((unsafe_string(GLM.glGetString(x)) for x in (GLM.GL_RENDERER, GLM.GL_VERSION)), ", ")
+            d["opengl"] = join(
+                (
+                    unsafe_string(GLM.glGetString(x)) for
+                    x in (GLM.GL_RENDERER, GLM.GL_VERSION)
+                ),
+                ", ",
+            )
             close(screen)
         catch err
             d["opengl"] = "not available: " * shorten(clean(sprint(showerror, err)), 500)
@@ -316,32 +346,58 @@ function system_details()::Dict{String, Any}
         "memory_gb" => round(Sys.total_memory() / 2^30; digits = 1),
         "free_memory_gb" => round(Sys.free_memory() / 2^30; digits = 1),
         # tests may depend on the decimal separator and the names of the months
-        "locale" => join(("$k=$(ENV[k])" for k in ("LANG", "LC_ALL", "LC_NUMERIC", "LC_TIME") if haskey(ENV, k)), ", "),
-        "neuroanalyzer" => string(TOML.parsefile(joinpath(ROOT, "Project.toml"))["version"]),
+        "locale" => join(
+            (
+                "$k=$(ENV[k])" for
+                k in ("LANG", "LC_ALL", "LC_NUMERIC", "LC_TIME") if haskey(ENV, k)
+            ),
+            ", ",
+        ),
+        "neuroanalyzer" =>
+            string(TOML.parsefile(joinpath(ROOT, "Project.toml"))["version"]),
     )
     # difference from UTC, h
     h = round(Dates.value(now() - now(UTC)) / 3.6e6; digits = 2)
     d["time_zone"] = h < 0 ? "UTC$h" : "UTC+$h"
     if ispath(joinpath(ROOT, ".git"))
         d["commit"] = output(`git -C $ROOT rev-parse --short HEAD`)
-        x = split(output(`git -C $ROOT status --porcelain --untracked-files=no`), '\n'; keepempty = false)
+        x = split(
+            output(`git -C $ROOT status --porcelain --untracked-files=no`),
+            '\n';
+            keepempty = false,
+        )
         d["changed_files"] = length(x)
     end
     if Sys.islinux()
-        m = match(r"^PRETTY_NAME=\"?(.*?)\"?$"m, isfile("/etc/os-release") ? read("/etc/os-release", String) : "")
+        m = match(
+            r"^PRETTY_NAME=\"?(.*?)\"?$"m,
+            isfile("/etc/os-release") ? read("/etc/os-release", String) : "",
+        )
         d["os"] = isnothing(m) ? "Linux" : String(m[1])
         d["kernel"] = output(`uname -r`)
-        d["display"] = haskey(ENV, "WAYLAND_DISPLAY") ? "Wayland" : haskey(ENV, "DISPLAY") ? "X11" : "none"
-        gpus = filter(contains(r"VGA|3D controller|Display controller"), split(output(`lspci`), '\n'))
+        d["display"] =
+            haskey(ENV, "WAYLAND_DISPLAY") ? "Wayland" :
+            haskey(ENV, "DISPLAY") ? "X11" : "none"
+        gpus = filter(
+            contains(r"VGA|3D controller|Display controller"),
+            split(output(`lspci`), '\n'),
+        )
         d["gpu"] = join((replace(x, r"^\S+\s+[^:]*:\s*" => "") for x in gpus), ", ")
     elseif Sys.isapple()
         d["os"] = "macOS " * output(`sw_vers -productVersion`)
         txt = output(`system_profiler SPDisplaysDataType`)
-        d["gpu"] = join((m[1] for m in eachmatch(r"^\s*Chipset Model:\s*(.*?)\s*$"m, txt)), ", ")
+        d["gpu"] =
+            join((m[1] for m in eachmatch(r"^\s*Chipset Model:\s*(.*?)\s*$"m, txt)), ", ")
     elseif Sys.iswindows()
-        ps(x) = replace(output(`powershell -NoProfile -NonInteractive -Command $x`), "\r" => "")
-        d["os"] = ps("\$o = Get-CimInstance Win32_OperatingSystem; \$o.Caption + ' ' + \$o.Version")
-        d["gpu"] = replace(ps("Get-CimInstance Win32_VideoController | ForEach-Object { \$_.Name }"), "\n" => ", ")
+        ps(x) =
+            replace(output(`powershell -NoProfile -NonInteractive -Command $x`), "\r" => "")
+        d["os"] = ps(
+            "\$o = Get-CimInstance Win32_OperatingSystem; \$o.Caption + ' ' + \$o.Version",
+        )
+        d["gpu"] = replace(
+            ps("Get-CimInstance Win32_VideoController | ForEach-Object { \$_.Name }"),
+            "\n" => ", ",
+        )
     else
         d["os"] = string(Sys.KERNEL)
     end
@@ -354,7 +410,7 @@ end
 
 function usage_error(msg::String)
     println(stderr, msg, "\nSee the beginning of ", @__FILE__, " for the options.")
-    exit(2)
+    return exit(2)
 end
 
 function options(args)
@@ -370,7 +426,8 @@ function options(args)
             usage_error("Unknown option: $a")
         else
             f = replace(a, r"\.jl$" => "")
-            f in files || usage_error("No such test file: $a; available: $(join(files, ", ")).")
+            f in files ||
+                usage_error("No such test file: $a; available: $(join(files, ", ")).")
             push!(selected, f)
         end
     end
@@ -386,7 +443,8 @@ function options(args)
     memory = Sys.isapple() ? Sys.total_memory() / 2 : Sys.free_memory()
     jobs = max(1, min(Sys.CPU_THREADS ÷ threads, floor(Int, memory / 2^30 / MEMORY)))
     testfiles = get(opt, "testfiles", "")
-    testfiles == "" || isdir(testfiles) || usage_error("--testfiles: folder $testfiles not found.")
+    testfiles == "" || isdir(testfiles) ||
+        usage_error("--testfiles: folder $testfiles not found.")
     return (;
         files,
         threads,
@@ -400,7 +458,10 @@ end
 # run a program, show its output and save it to a file
 function run_shown(cmd::Cmd, log::String)::Bool
     out = Pipe()
-    p = run(pipeline(ignorestatus(cmd); stdin = devnull, stdout = out, stderr = out); wait = false)
+    p = run(
+        pipeline(ignorestatus(cmd); stdin = devnull, stdout = out, stderr = out);
+        wait = false,
+    )
     close(out.in)
     open(log, "a") do io
         for l in eachline(out)
@@ -418,7 +479,11 @@ end
 function install(tmp::String, log::String)::Tuple{String, Bool}
     env = mkpath(joinpath(tmp, "environment"))
     project = TOML.parsefile(joinpath(ROOT, "Project.toml"))
-    open(io -> TOML.print(io, Dict("deps" => project["deps"])), joinpath(env, "Project.toml"), "w")
+    open(
+        io -> TOML.print(io, Dict("deps" => project["deps"])),
+        joinpath(env, "Project.toml"),
+        "w",
+    )
     manifest = joinpath(ROOT, "Manifest.toml")
     if isfile(manifest)
         v = tryparse(VersionNumber, get(TOML.parsefile(manifest), "julia_version", ""))
@@ -442,7 +507,9 @@ function packages(env::String)::Dict{String, Any}
     f = joinpath(env, "Manifest.toml")
     isfile(f) || return Dict{String, Any}()
     deps = get(TOML.parsefile(f), "deps", Dict())
-    return Dict{String, Any}(k => x[1]["version"] for (k, x) in deps if haskey(x[1], "version"))
+    return Dict{String, Any}(
+        k => x[1]["version"] for (k, x) in deps if haskey(x[1], "version")
+    )
 end
 
 # folder with the test files, and the error if they could not be downloaded
@@ -458,7 +525,8 @@ function test_files()::Tuple{String, String}
             println("The test files could not be downloaded (attempt $i of 3):\n", msg)
         end
         Base.invokelatest() do
-            isdefined(m, :testfiles_path) && (path = String(getglobal(m, :testfiles_path)))
+            return isdefined(m, :testfiles_path) &&
+                   (path = String(getglobal(m, :testfiles_path)))
         end
         msg == "" && break
         i < 3 && sleep(10)
@@ -469,7 +537,16 @@ end
 # load path of the processes with the tests: only the temporary environment, not the ones of the user
 search_path(dirs...) = join([dirs...; "@stdlib"], Sys.iswindows() ? ";" : ":")
 
-function start(file::String, dir::String, env::String, testfiles::String, attempt::Int, from::Int, skipped::Vector{Int}, threads::Int)
+function start(
+    file::String,
+    dir::String,
+    env::String,
+    testfiles::String,
+    attempt::Int,
+    from::Int,
+    skipped::Vector{Int},
+    threads::Int,
+)
     # own project of the process: settings changed by the tests (`set_verbose()` etc.) are saved
     # there; [extras], not [deps]: NeuroAnalyzer itself is loaded from the environment
     project = mkpath(joinpath(dir, "project_$attempt"))
@@ -500,7 +577,10 @@ end
 function read_progress(f::String)
     isfile(f) || return Vector{SubString{String}}[]
     txt = read(f, String)
-    return [split(l, '\t') for l in split(txt[1:something(findlast('\n', txt), 0)], '\n'; keepempty = false)]
+    return [
+        split(l, '\t') for
+        l in split(txt[1:something(findlast('\n', txt), 0)], '\n'; keepempty = false)
+    ]
 end
 
 # wait for the process; the reason if it did not end by itself
@@ -524,7 +604,14 @@ function wait_for(p::Base.Process, progress::String, limit::Int)::String
     return ""
 end
 
-function test_file(file::String, tmp::String, env::String, testfiles::String, opt, processes)::Dict{String, Any}
+function test_file(
+    file::String,
+    tmp::String,
+    env::String,
+    testfiles::String,
+    opt,
+    processes,
+)::Dict{String, Any}
     dir = mkpath(joinpath(tmp, file))
     skipped, extra = Int[], Dict{String, Any}[]
     from, status = 0, "complete"
@@ -539,7 +626,9 @@ function test_file(file::String, tmp::String, env::String, testfiles::String, op
         done = !isempty(x) && x[end][1] == "done"
         done && success(p) && break
         if reason == ""
-            reason = p.termsignal > 0 ? "Julia crashed (signal $(p.termsignal))" : "Julia ended (exit code $(p.exitcode))"
+            reason =
+                p.termsignal > 0 ? "Julia crashed (signal $(p.termsignal))" :
+                "Julia ended (exit code $(p.exitcode))"
         end
         # only of the last start
         lines = readlines(joinpath(dir, "log"))
@@ -559,7 +648,13 @@ function test_file(file::String, tmp::String, env::String, testfiles::String, op
         s = x[findlast(r -> r[1] == "start", x)]
         k = parse(Int, s[2])
         d["line"], d["section"] = parse(Int, s[3]), String(s[5])
-        d["code"] = clean(strip(string(Base.remove_linenums!(statements(joinpath(TESTS, "$file.jl"))[k][2]))))
+        d["code"] = clean(
+            strip(
+                string(
+                    Base.remove_linenums!(statements(joinpath(TESTS, "$file.jl"))[k][2]),
+                ),
+            ),
+        )
         push!(skipped, k)
         from = max(from, k)
         if attempt > RESTARTS
@@ -581,7 +676,16 @@ function test_file(file::String, tmp::String, env::String, testfiles::String, op
             elseif r[1] == "end"
                 s, passed, broken, problems = parse(Float64, r[3]), parse.(Int, r[4:6])...
                 if isempty(sections) || sections[end]["name"] != name
-                    push!(sections, Dict("name" => name, "line" => line, "time" => 0.0, "passed" => 0, "problems" => 0))
+                    push!(
+                        sections,
+                        Dict(
+                            "name" => name,
+                            "line" => line,
+                            "time" => 0.0,
+                            "passed" => 0,
+                            "problems" => 0,
+                        ),
+                    )
                 end
                 x = sections[end]
                 x["time"] = round(x["time"] + s; digits = 3)
@@ -598,7 +702,16 @@ function test_file(file::String, tmp::String, env::String, testfiles::String, op
     if !(saved isa Dict)
         # interrupted by a crash; the problems are also in the log
         saved = Dict("problem" => [])
-        push!(extra, Dict("kind" => "report", "line" => 0, "section" => "", "code" => "", "text" => "The list of problems is damaged, see the log."))
+        push!(
+            extra,
+            Dict(
+                "kind" => "report",
+                "line" => 0,
+                "section" => "",
+                "code" => "",
+                "text" => "The list of problems is damaged, see the log.",
+            ),
+        )
     end
     problems = sort([saved["problem"]; extra]; by = x -> x["line"])
     return Dict{String, Any}(
@@ -629,20 +742,50 @@ function write_report(folder::String, d::Dict{String, Any})::Nothing
         println(io, "# NeuroAnalyzer tests\n")
         println(io, "| | |\n|:---|:---|")
         println(io, "| date | ", d["date"], " |")
-        foreach(k -> println(io, "| ", replace(k, "_" => " "), " | ", cell(d["system"][k]), " |"), sort(collect(keys(d["system"]))))
-        println(io, "| settings | $(d["jobs"]) files at a time, $(d["threads"]) threads each |\n")
-        foreach(x -> (println(io, "**$(x["title"])**\n"); block(io, x["text"])), d["setup_problem"])
+        foreach(
+            k -> println(
+                io,
+                "| ",
+                replace(k, "_" => " "),
+                " | ",
+                cell(d["system"][k]),
+                " |",
+            ),
+            sort(collect(keys(d["system"]))),
+        )
+        println(
+            io,
+            "| settings | $(d["jobs"]) files at a time, $(d["threads"]) threads each |\n",
+        )
+        foreach(
+            x -> (println(io, "**$(x["title"])**\n"); block(io, x["text"])),
+            d["setup_problem"],
+        )
 
         println(io, "## Results\n")
-        println(io, "| file | passed | problems | possible consequences of earlier ones | time, s | status |")
+        println(
+            io,
+            "| file | passed | problems | possible consequences of earlier ones | time, s | status |",
+        )
         println(io, "|:---|---:|---:|---:|---:|:---|")
         files = sort(collect(d["file"]); by = first)
         for (f, r) in files
-            println(io, "| $f.jl | $(r["passed"]) | $(r["n_problems"]) | $(r["n_consequences"]) | $(round(Int, r["time"])) | $(r["status"]) |")
+            println(
+                io,
+                "| $f.jl | $(r["passed"]) | $(r["n_problems"]) | $(r["n_consequences"]) | $(round(Int, r["time"])) | $(r["status"]) |",
+            )
         end
         total(k) = sum(r[k] for (_, r) in files; init = 0)
-        println(io, "| **total** | $(total("passed")) | $(total("n_problems")) | $(total("n_consequences")) | | |\n")
-        isempty(d["not_tested"]) || println(io, "Not tested (interrupted or not finished yet): ", join(d["not_tested"], ", "), "\n")
+        println(
+            io,
+            "| **total** | $(total("passed")) | $(total("n_problems")) | $(total("n_consequences")) | | |\n",
+        )
+        isempty(d["not_tested"]) || println(
+            io,
+            "Not tested (interrupted or not finished yet): ",
+            join(d["not_tested"], ", "),
+            "\n",
+        )
 
         for (f, r) in files
             isempty(r["problem"]) && continue
@@ -650,7 +793,10 @@ function write_report(folder::String, d::Dict{String, Any})::Nothing
             for x in r["problem"]
                 println(io, "### $f.jl:$(x["line"]), $(x["kind"])\n")
                 x["section"] == "" || println(io, "Section: ", x["section"], "\n")
-                haskey(x, "cause") && println(io, "May be a consequence of the problem in line $(x["cause"]).\n")
+                haskey(x, "cause") && println(
+                    io,
+                    "May be a consequence of the problem in line $(x["cause"]).\n",
+                )
                 x["code"] == "" || block(io, x["code"])
                 block(io, x["text"])
             end
@@ -671,7 +817,13 @@ end
 function archive(folder::String)::String
     f = folder * ".zip"
     try
-        run(pipeline(Cmd(`$(p7zip()) a -tzip $f $(basename(folder))`; dir = dirname(folder)); stdout = devnull, stderr = devnull))
+        run(
+            pipeline(
+                Cmd(`$(p7zip()) a -tzip $f $(basename(folder))`; dir = dirname(folder));
+                stdout = devnull,
+                stderr = devnull,
+            ),
+        )
         return f
     catch
         return ""
@@ -690,8 +842,14 @@ function main(args)::Int
         # not in the folder of a package installed by Pkg: the results would be lost with its update
         joinpath(pwd(), "neuroanalyzer_tests")
     end
-    os = Sys.islinux() ? "linux" : Sys.isapple() ? "macos" : Sys.iswindows() ? "windows" : lowercase(string(Sys.KERNEL))
-    folder = joinpath(out, "$(os)-$(Sys.ARCH)_julia-$(VERSION)_$(Dates.format(now(), "yyyymmdd-HHMMSS"))")
+    os =
+        Sys.islinux() ? "linux" :
+        Sys.isapple() ? "macos" :
+        Sys.iswindows() ? "windows" : lowercase(string(Sys.KERNEL))
+    folder = joinpath(
+        out,
+        "$(os)-$(Sys.ARCH)_julia-$(VERSION)_$(Dates.format(now(), "yyyymmdd-HHMMSS"))",
+    )
     logs = mkpath(joinpath(folder, "logs"))
     d = Dict{String, Any}(
         "format" => FORMAT,
@@ -704,9 +862,12 @@ function main(args)::Int
         "setup_problem" => Dict{String, Any}[],
         "not_tested" => copy(opt.files),
     )
-    setup_problem(title, text) = push!(d["setup_problem"], Dict("title" => title, "text" => text))
+    setup_problem(title, text) =
+        push!(d["setup_problem"], Dict("title" => title, "text" => text))
     println("Results: $folder\n")
-    get(system, "display", "") == "none" && println("There is no display: tests with plots will fail. Run the script with xvfb-run.\n")
+    get(system, "display", "") == "none" && println(
+        "There is no display: tests with plots will fail. Run the script with xvfb-run.\n",
+    )
 
     tmp = mktempdir()
     # no process is left running when the script is interrupted
@@ -714,7 +875,7 @@ function main(args)::Int
     stopped = Ref(false)
     atexit() do
         stopped[] = true
-        foreach(((p, _),) -> kill(p, Base.SIGKILL), values(processes))
+        return foreach(((p, _),) -> kill(p, Base.SIGKILL), values(processes))
     end
 
     println("Installing the packages; the first time it may take more than 10 minutes")
@@ -731,7 +892,10 @@ function main(args)::Int
         merge!(system, TOML.parsefile(details))
     else
         txt = join(last(readlines(joinpath(logs, "installation.log")), 100), '\n')
-        setup_problem("NeuroAnalyzer could not be installed or loaded, no tests were run", shorten(txt))
+        setup_problem(
+            "NeuroAnalyzer could not be installed or loaded, no tests were run",
+            shorten(txt),
+        )
     end
 
     if ok
@@ -739,18 +903,24 @@ function main(args)::Int
         if testfiles == ""
             println("\nPreparing the test files; the first time about 1.5 GB is downloaded")
             testfiles, msg = test_files()
-            msg == "" || setup_problem("Not all test files could be downloaded, many tests fail for this reason", msg)
+            msg == "" || setup_problem(
+                "Not all test files could be downloaded, many tests fail for this reason",
+                msg,
+            )
         end
         write_report(folder, d)
-        println("\nTesting $(length(opt.files)) files, $(opt.jobs) at a time, $(opt.threads) threads each")
+        println(
+            "\nTesting $(length(opt.files)) files, $(opt.jobs) at a time, $(opt.threads) threads each",
+        )
         # what is being tested
         timer = Timer(120; interval = 120) do _
             x = map(sort(collect(processes); by = first)) do (f, (_, progress))
                 r = filter(r -> r[1] == "start", read_progress(progress))
-                return isempty(r) ? f : "$f $(100 * parse(Int, r[end][2]) ÷ parse(Int, r[end][4]))%"
+                return isempty(r) ? f :
+                       "$f $(100 * parse(Int, r[end][2]) ÷ parse(Int, r[end][4]))%"
             end
             isempty(x) || println("  running: ", join(x, ", "))
-            flush(stdout)
+            return flush(stdout)
         end
         asyncmap(opt.files; ntasks = opt.jobs) do file
             stopped[] && return nothing
@@ -759,8 +929,23 @@ function main(args)::Int
             catch err
                 # an error of this script must not stop the other tests
                 txt = shorten(clean(sprint(showerror, err, catch_backtrace())))
-                x = Dict{String, Any}("kind" => "error of the test script", "line" => 0, "section" => "", "code" => "", "text" => txt)
-                Dict{String, Any}("status" => "failed", "time" => 0.0, "passed" => 0, "broken" => 0, "n_problems" => 1, "n_consequences" => 0, "problem" => [x], "section" => [])
+                x = Dict{String, Any}(
+                    "kind" => "error of the test script",
+                    "line" => 0,
+                    "section" => "",
+                    "code" => "",
+                    "text" => txt,
+                )
+                Dict{String, Any}(
+                    "status" => "failed",
+                    "time" => 0.0,
+                    "passed" => 0,
+                    "broken" => 0,
+                    "n_problems" => 1,
+                    "n_consequences" => 0,
+                    "problem" => [x],
+                    "section" => [],
+                )
             end
             save_log(joinpath(tmp, file, "log"), joinpath(logs, "$file.log"))
             d["file"][file] = r
@@ -768,7 +953,11 @@ function main(args)::Int
             # after each file: nothing is lost if the script is interrupted
             write_report(folder, d)
             n = r["n_problems"]
-            println("$file.jl: $(r["passed"]) tests passed, ", n == 0 ? "no problems" : "PROBLEMS: $n", " ($(round(Int, r["time"])) s)")
+            println(
+                "$file.jl: $(r["passed"]) tests passed, ",
+                n == 0 ? "no problems" : "PROBLEMS: $n",
+                " ($(round(Int, r["time"])) s)",
+            )
             flush(stdout)
             return nothing
         end
@@ -777,12 +966,20 @@ function main(args)::Int
     write_report(folder, d)
 
     n = sum(r["n_problems"] for r in values(d["file"]); init = length(d["setup_problem"]))
-    println("\n", n == 0 ? "No problems were found." : "Problems: $n", "\nReport: $(joinpath(folder, "report.md"))")
+    println(
+        "\n",
+        n == 0 ? "No problems were found." : "Problems: $n",
+        "\nReport: $(joinpath(folder, "report.md"))",
+    )
     f = archive(folder)
     if f == ""
-        println("The archive could not be created; to share the results send the whole folder.")
+        println(
+            "The archive could not be created; to share the results send the whole folder.",
+        )
     else
-        println("Archive with all results: $f\n\nTo share the results send this file or attach it to an issue (issues are public):\n$ISSUES")
+        println(
+            "Archive with all results: $f\n\nTo share the results send this file or attach it to an issue (issues are public):\n$ISSUES",
+        )
     end
     return n == 0 ? 0 : 1
 end

@@ -48,7 +48,10 @@ function import_trans(
     stored = Tuple{Symbol, Symbol, Matrix{Float64}}[]
     for (f, t, rot, move, _, _) in trans
         haskey(_FIFF_TRANS_FRAMES, f) && haskey(_FIFF_TRANS_FRAMES, t) || continue
-        push!(stored, (_FIFF_TRANS_FRAMES[f], _FIFF_TRANS_FRAMES[t], [rot 1000 .* move; 0 0 0 1]))
+        push!(
+            stored,
+            (_FIFF_TRANS_FRAMES[f], _FIFF_TRANS_FRAMES[t], [rot 1000 .* move; 0 0 0 1]),
+        )
     end
     for (f, t, T) in stored
         f === from && t === to && return T
@@ -57,5 +60,7 @@ function import_trans(
         f === to && t === from && return inv(T)
     end
     avail = join(["$(f) → $(t)" for (f, t, _) in stored], ", ")
-    throw(ArgumentError("$file_name has no $from → $to transform (available: $avail)."))
+    return throw(
+        ArgumentError("$file_name has no $from → $to transform (available: $avail)."),
+    )
 end

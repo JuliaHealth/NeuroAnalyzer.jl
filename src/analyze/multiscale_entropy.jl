@@ -146,7 +146,12 @@ function multiscale_entropy(
 end
 
 # check the arguments of `multiscale_entropy()`; `n`: number of samples
-function _check_multiscale_entropy(n::Int64, m::Int64, r::Real, scales::AbstractVector{Int64})::Nothing
+function _check_multiscale_entropy(
+    n::Int64,
+    m::Int64,
+    r::Real,
+    scales::AbstractVector{Int64},
+)::Nothing
     m >= 1 || throw(ArgumentError("m must be ≥ 1."))
     r > 0 || throw(ArgumentError("r must be > 0."))
     isempty(scales) && throw(ArgumentError("scales must not be empty."))

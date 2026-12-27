@@ -46,7 +46,8 @@ const _DCM_FG_PIXEL_MEASURES = (0x0028, 0x9110)
 const _DCM_FG_PIXEL_VALUE = (0x0028, 0x9145)
 
 # uncompressed transfer syntaxes (implicit/explicit VR little endian, explicit VR big endian)
-const _DCM_UNCOMPRESSED = ("1.2.840.10008.1.2", "1.2.840.10008.1.2.1", "1.2.840.10008.1.2.2")
+const _DCM_UNCOMPRESSED =
+    ("1.2.840.10008.1.2", "1.2.840.10008.1.2.1", "1.2.840.10008.1.2.2")
 
 # DICOM Part 10 file: "DICM" after the 128-byte preamble
 function _is_dicom(file_name::AbstractString)::Bool
@@ -92,7 +93,10 @@ function _dcm_fg(pf, sh, seq, tag)
 end
 
 _dcm_val(v, default) = isnothing(v) || v isa AbstractString ? default : Float64(first(v))
-_dcm_num(d, t, default) = (v = get(d, t, nothing); isnothing(v) || v isa AbstractString ? default : Float64(first(v)))
+_dcm_num(d, t, default) = (
+    v = get(d, t, nothing);
+    isnothing(v) || v isa AbstractString ? default : Float64(first(v))
+)
 
 # headers (up to group 0x0028: without the pixel data) of the image files; files that
 # cannot be parsed and files without an image are skipped
@@ -139,7 +143,9 @@ function dicom_series(path::String)::DataFrame
                 description = String(_dcm_str(h, _DCM_SERIES_DESCRIPTION)),
                 modality = String(_dcm_str(h, _DCM_MODALITY)),
                 files = count(==(u), uids),
-                frames = sum(Int(_dcm_num(hs[i], _DCM_FRAMES, 1)) for i in findall(==(u), uids)),
+                frames = sum(
+                    Int(_dcm_num(hs[i], _DCM_FRAMES, 1)) for i in findall(==(u), uids)
+                ),
                 rows = Int(h[_DCM_ROWS]),
                 columns = Int(get(h, _DCM_COLUMNS, 0)),
                 uid = String(u),
@@ -277,7 +283,9 @@ function import_dicom(
                 iop = _dcm_fg(pf[k], sh, _DCM_FG_ORIENTATION, _DCM_IOP)
                 ps = _dcm_fg(pf[k], sh, _DCM_FG_PIXEL_MEASURES, _DCM_PIXEL_SPACING)
                 (isnothing(ipp) || isnothing(iop) || isnothing(ps)) && throw(
-                    ArgumentError("$f, frame $k: no image position, orientation or pixel spacing."),
+                    ArgumentError(
+                        "$f, frame $k: no image position, orientation or pixel spacing.",
+                    ),
                 )
                 push!(
                     frames,
@@ -296,9 +304,17 @@ function import_dicom(
                             0.0,
                         ),
                         key = (
-                            _dcm_val(_dcm_fg(pf[k], sh, _DCM_FG_MR_ECHO, _DCM_EFFECTIVE_TE), 0.0),
                             _dcm_val(
-                                _dcm_fg(pf[k], sh, _DCM_FG_FRAME_CONTENT, _DCM_TEMPORAL_INDEX),
+                                _dcm_fg(pf[k], sh, _DCM_FG_MR_ECHO, _DCM_EFFECTIVE_TE),
+                                0.0,
+                            ),
+                            _dcm_val(
+                                _dcm_fg(
+                                    pf[k],
+                                    sh,
+                                    _DCM_FG_FRAME_CONTENT,
+                                    _DCM_TEMPORAL_INDEX,
+                                ),
                                 0.0,
                             ),
                             0.0,
@@ -309,8 +325,14 @@ function import_dicom(
             end
             if isnan(fg.tr)
                 fg = (
-                    tr = _dcm_val(_dcm_fg(pf[1], sh, _DCM_FG_MR_TIMING, _DCM_REPETITION_TIME), NaN),
-                    te = _dcm_val(_dcm_fg(pf[1], sh, _DCM_FG_MR_ECHO, _DCM_EFFECTIVE_TE), NaN),
+                    tr = _dcm_val(
+                        _dcm_fg(pf[1], sh, _DCM_FG_MR_TIMING, _DCM_REPETITION_TIME),
+                        NaN,
+                    ),
+                    te = _dcm_val(
+                        _dcm_fg(pf[1], sh, _DCM_FG_MR_ECHO, _DCM_EFFECTIVE_TE),
+                        NaN,
+                    ),
                     thickness = _dcm_val(
                         _dcm_fg(pf[1], sh, _DCM_FG_PIXEL_MEASURES, _DCM_SLICE_THICKNESS),
                         NaN,
@@ -348,14 +370,18 @@ function import_dicom(
     end
     nk = length(pos)
     n % nk == 0 || throw(
-        ArgumentError("$n images cannot be split into $nk slices of equal number of volumes."),
+        ArgumentError(
+            "$n images cannot be split into $nk slices of equal number of volumes.",
+        ),
     )
     nv = n ÷ nk
     vol_of = zeros(Int64, n)
     for k = 1:nk
         idx = findall(==(k), slice_of)
         length(idx) == nv || throw(
-            ArgumentError("Slices of the series have different numbers of images (volumes)."),
+            ArgumentError(
+                "Slices of the series have different numbers of images (volumes).",
+            ),
         )
         vol_of[idx[sortperm([frames[i].key for i in idx])]] = 1:nv
     end

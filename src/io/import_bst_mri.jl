@@ -34,8 +34,15 @@ function import_bst_mri(file_name::String)::NA.MRI
     scs = get(d, "SCS", nothing)
     R = scs isa AbstractDict ? get(scs, "R", nothing) : nothing
     T = scs isa AbstractDict ? get(scs, "T", nothing) : nothing
-    (R isa AbstractMatrix{<:Real} && size(R) == (3, 3) && T isa AbstractArray{<:Real} && length(T) == 3) ||
-        throw(ArgumentError("$file_name: the MRI → SCS transform (SCS.R, SCS.T) is not defined."))
+    (
+        R isa AbstractMatrix{<:Real} && size(R) == (3, 3) && T isa AbstractArray{<:Real} &&
+        length(T) == 3
+    ) ||
+        throw(
+            ArgumentError(
+                "$file_name: the MRI → SCS transform (SCS.R, SCS.T) is not defined.",
+            ),
+        )
 
     # 0-based voxel index i → MRI mm (i + 1) × voxel size → SCS (mm) → RAS orientation
     vox2mri = [LinearAlgebra.Diagonal(Float64.(vec(vs))) Float64.(vec(vs)); 0 0 0 1]
@@ -50,7 +57,9 @@ function import_bst_mri(file_name::String)::NA.MRI
         :comment => string(get(d, "Comment", "")),
         :voxel_size => Float64.(vec(vs)),
     )
-    _info("Imported: $(join(size(data)[1:3], " × ")) voxels, $(size(data, 4)) volume(s) (frame: head)")
+    _info(
+        "Imported: $(join(size(data)[1:3], " × ")) voxels, $(size(data, 4)) volume(s) (frame: head)",
+    )
 
     return NA.MRI(data; affine = affine, frame = :head, header = header)
 end

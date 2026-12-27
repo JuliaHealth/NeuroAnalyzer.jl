@@ -183,7 +183,9 @@ function _ep(
     ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol},
 )::Union{Nothing, Int64, Vector{Int64}}
     if ep isa Symbol
-        ep === :all || throw(ArgumentError("ep must be an epoch number, a vector of epoch numbers or :all."))
+        ep === :all || throw(
+            ArgumentError("ep must be an epoch number, a vector of epoch numbers or :all."),
+        )
         return collect(1:nepochs(obj))
     end
     return ep isa AbstractVector ? collect(Int64, ep) : ep

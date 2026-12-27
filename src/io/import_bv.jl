@@ -243,7 +243,8 @@ function import_bv(
             k = parse(Int64, m[1])
             v = tryparse.(Float64, (m[2], m[3], m[4]))
             (1 <= k <= ch_n && !any(isnothing, v) && v[1] > 0) || continue
-            bv_xyz[k, :] = v[1] .* [sind(v[2]) * cosd(v[3]), sind(v[2]) * sind(v[3]), cosd(v[2])]
+            bv_xyz[k, :] =
+                v[1] .* [sind(v[2]) * cosd(v[3]), sind(v[2]) * sind(v[3]), cosd(v[2])]
             bv_radius = max(bv_radius, v[1])
         end
     end
@@ -499,7 +500,9 @@ function _bv_segments(
     isempty(zero_mrk) && return 0.0, cond, keep
     offset = [mod(mrk_pos[k] - 1, n) for k in zero_mrk]
     if !allequal(offset)
-        _warn("Time 0 is not at the same position in all segments; the epochs start at 0 s.")
+        _warn(
+            "Time 0 is not at the same position in all segments; the epochs start at 0 s.",
+        )
         return 0.0, cond, keep
     end
     for k in zero_mrk
@@ -509,7 +512,8 @@ function _bv_segments(
         v = markers[k, :value]
         if v == "marker"
             m = findfirst(
-                j -> mrk_pos[j] == mrk_pos[k] && markers[j, :type] in ("stim", "response"),
+                j ->
+                    mrk_pos[j] == mrk_pos[k] && markers[j, :type] in ("stim", "response"),
                 eachindex(mrk_pos),
             )
             v = isnothing(m) ? "" : markers[m, :value]

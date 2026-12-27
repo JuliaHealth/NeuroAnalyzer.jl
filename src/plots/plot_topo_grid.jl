@@ -8,7 +8,7 @@ export plot_topo_grid
 # sizes of the figure and of the small plots (pixels), by the number of channels
 function _topo_grid_sizes(ch_n::Int64, gui::Bool)::NTuple{2, Tuple{Int64, Int64}}
     gui && return ch_n <= 64 ? ((1000, 1000), (150, 75)) :
-                  ch_n <= 100 ? ((1200, 1200), (110, 55)) : ((1400, 1400), (90, 45))
+           ch_n <= 100 ? ((1200, 1200), (110, 55)) : ((1400, 1400), (90, 45))
     return ch_n <= 64 ? ((500, 500), (70, 35)) :
            ch_n <= 100 ? ((700, 700), (60, 30)) : ((1200, 1200), (70, 35))
 end
@@ -61,7 +61,9 @@ function _topo_grid(
     ch_n = DataFrames.nrow(locs)
     ch_n >= 1 || throw(ArgumentError("locs must contain ≥ 1 channel."))
     length(labels) == ch_n || throw(
-        ArgumentError("Length of labels ($(length(labels))) and number of locs ($ch_n) must be equal."),
+        ArgumentError(
+            "Length of labels ($(length(labels))) and number of locs ($ch_n) must be equal.",
+        ),
     )
     plot_size, marker_size = _topo_grid_sizes(ch_n, gui)
     loc_x, loc_y = _topo_grid_xy(locs, cart)
@@ -82,7 +84,7 @@ function _topo_grid(
         GLMakie.Box(pp[:, :]; color = :transparent, strokecolor = :black, strokewidth = 1.5)
         io = IOBuffer()
         show(io, MIME"image/png"(), pp)
-        FileIO.load(io)
+        return FileIO.load(io)
     end
 
     # limits: all small plots (e.g. MEG sensors outside the head outline)
@@ -112,7 +114,7 @@ function _topo_grid(
     # draw head outline
     head && _draw_head_outline!(ax; lw = 2)
 
-    for idx in 1:ch_n
+    for idx = 1:ch_n
         GLMakie.scatter!(
             ax,
             loc_x[idx],
@@ -130,7 +132,9 @@ function _topo_grid(
                 if event.button == Mouse.left && event.action == Mouse.press
                     mx, my = mouseposition(ax)
                     idx = findfirst(
-                        i -> abs(mx - loc_x[i]) <= box_w / 2 && abs(my - loc_y[i]) <= box_h / 2,
+                        i ->
+                            abs(mx - loc_x[i]) <= box_w / 2 &&
+                            abs(my - loc_y[i]) <= box_h / 2,
                         1:ch_n,
                     )
                     isnothing(idx) || display(GLMakie.Screen(), full(idx))
@@ -198,7 +202,8 @@ end
 function _cell_edges(x::AbstractVector)::Union{Nothing, Tuple{Float64, Float64}}
     length(x) >= 2 || return nothing
     d = (x[end] - x[1]) / (length(x) - 1)
-    d > 0 && all(i -> abs(x[i] - x[1] - (i - 1) * d) <= 1e-3 * d, eachindex(x)) || return nothing
+    d > 0 && all(i -> abs(x[i] - x[1] - (i - 1) * d) <= 1e-3 * d, eachindex(x)) ||
+        return nothing
     return (x[1] - d / 2, x[end] + d / 2)
 end
 
@@ -250,11 +255,15 @@ function plot_topo_grid(
 )::Union{Nothing, GLMakie.Figure}
     # validate
     size(s, 2) == length(x) || throw(
-        ArgumentError("Number of columns of s ($(size(s, 2))) and length of x ($(length(x))) must be equal."),
+        ArgumentError(
+            "Number of columns of s ($(size(s, 2))) and length of x ($(length(x))) must be equal.",
+        ),
     )
     locs = _topo_grid_locs(locs, size(s, 1))
     length(bad) == size(s, 1) || throw(
-        ArgumentError("Length of bad ($(length(bad))) and number of channels ($(size(s, 1))) must be equal."),
+        ArgumentError(
+            "Length of bad ($(length(bad))) and number of channels ($(size(s, 1))) must be equal.",
+        ),
     )
     xs = _topo_grid_scale(xscale, "xscale")
     xscale === :log && any(<=(0), x) &&
@@ -277,7 +286,9 @@ function plot_topo_grid(
             title = _topo_grid_title(clabels[idx], title),
             wtitle = "plot_topo_grid()",
         ),
-        labels = [bad[idx] ? clabels[idx] * " (bad)" : clabels[idx] for idx in eachindex(clabels)],
+        labels = [
+            bad[idx] ? clabels[idx] * " (bad)" : clabels[idx] for idx in eachindex(clabels)
+        ],
         axis_kwargs = (; xscale = xs, yautolimitmargin = (0.1, 0.1)),
         title = title,
         cart = cart,
@@ -334,10 +345,14 @@ function plot_topo_grid(
 )::Union{Nothing, GLMakie.Figure}
     # validate
     size(s, 1) == length(y) || throw(
-        ArgumentError("Size of s along dimension 1 ($(size(s, 1))) and length of y ($(length(y))) must be equal."),
+        ArgumentError(
+            "Size of s along dimension 1 ($(size(s, 1))) and length of y ($(length(y))) must be equal.",
+        ),
     )
     size(s, 2) == length(x) || throw(
-        ArgumentError("Size of s along dimension 2 ($(size(s, 2))) and length of x ($(length(x))) must be equal."),
+        ArgumentError(
+            "Size of s along dimension 2 ($(size(s, 2))) and length of x ($(length(x))) must be equal.",
+        ),
     )
     locs = _topo_grid_locs(locs, size(s, 3))
     ys = _topo_grid_scale(yscale, "yscale")

@@ -12,7 +12,8 @@ function _plot_obj_ch(
 )::Vector{Int64}
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
-    length(ch) >= min_n || throw(ArgumentError("At least $min_n channels must be selected."))
+    length(ch) >= min_n ||
+        throw(ArgumentError("At least $min_n channels must be selected."))
     return ch
 end
 
@@ -45,11 +46,19 @@ function _plot_obj_signal(
         s1, s2 = vsearch(seg[1], obj.time_pts), vsearch(seg[2], obj.time_pts)
         t = obj.time_pts[s1:s2]
         _, t_s1, _, t_s2 = _convert_t(t[1], t[end])
-        return (signal = @view(obj.data[ch, s1:s2, 1]), t = t, suffix = "\n[time window: $t_s1:$t_s2]")
+        return (
+            signal = @view(obj.data[ch, s1:s2, 1]),
+            t = t,
+            suffix = "\n[time window: $t_s1:$t_s2]",
+        )
     end
     ep != 0 || throw(ArgumentError("For epoched object, ep must be specified."))
     _check_epochs(obj, ep)
-    return (signal = @view(obj.data[ch, :, ep]), t = obj.epoch_time, suffix = "\n[epoch: $ep]")
+    return (
+        signal = @view(obj.data[ch, :, ep]),
+        t = obj.epoch_time,
+        suffix = "\n[epoch: $ep]",
+    )
 end
 
 """
@@ -73,7 +82,8 @@ function _plot_obj_locs(
     )
     locs = _locs_unit(obj.locs)[_find_bylabel(obj.locs, [labels(obj)[ch];]), :]
     # MEG: sensors of the helmet around the head (azimuthal projection)
-    any(in(("mag", "grad")), [types;]) && (locs = _locs_helmet(locs; dev_head = _dev_head(obj)))
+    any(in(("mag", "grad")), [types;]) &&
+        (locs = _locs_helmet(locs; dev_head = _dev_head(obj)))
     return locs
 end
 
@@ -116,6 +126,10 @@ function _plot_obj_ica(
         return (r.ic, r.ic_mw, r.ic_var, true)
     end
     isempty(kwargs) ||
-        throw(ArgumentError("Keyword arguments $(join(keys(kwargs), ", ")) are used only when ic and ic_mw are not given."))
+        throw(
+            ArgumentError(
+                "Keyword arguments $(join(keys(kwargs), ", ")) are used only when ic and ic_mw are not given.",
+            ),
+        )
     return (ic, ic_mw, ic_var, false)
 end

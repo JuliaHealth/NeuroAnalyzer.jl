@@ -154,7 +154,7 @@ function repair_boundaries!(
     n_skip = 0
 
     if method === :offset
-        for ep in eachindex(segs), k in 1:(length(segs[ep]) - 1)
+        for ep in eachindex(segs), k = 1:(length(segs[ep]) - 1)
             r1 = segs[ep][k]
             r2 = segs[ep][k + 1]
             # windows: at most half of a segment between two boundaries
@@ -182,7 +182,7 @@ function repair_boundaries!(
     else
         rs = segs[1]
         # last boundary first: the positions of the earlier ones do not change
-        for k in (length(rs) - 1):-1:1
+        for k = (length(rs) - 1):-1:1
             r1 = rs[k]
             r2 = rs[k + 1]
             n = min(
@@ -204,7 +204,8 @@ function repair_boundaries!(
                     blend[ch, :] = _rb_crossfade(obj.data[ch, il, 1], obj.data[ch, ir, 1])
                 else
                     # non-signal channels: cut in the middle of the crossfade
-                    blend[ch, :] = vcat(obj.data[ch, il[1:h], 1], obj.data[ch, ir[(h + 1):n], 1])
+                    blend[ch, :] =
+                        vcat(obj.data[ch, il[1:h], 1], obj.data[ch, ir[(h + 1):n], 1])
                 end
             end
             obj.data = cat(
@@ -216,7 +217,8 @@ function repair_boundaries!(
             # markers: the samples from b on move back by n (those inside the crossfade
             # into it); the boundary marker goes to the middle of the crossfade
             is_b = [
-                m[:type] == "boundary" && t2s(m[:start], fs) == b for m in eachrow(obj.markers)
+                m[:type] == "boundary" && t2s(m[:start], fs) == b for
+                m in eachrow(obj.markers)
             ]
             obj.markers = _remap_markers(obj.markers, fs, s -> s >= b ? s - n : s)
             obj.markers[is_b, :start] .= s2t(b - n + h, fs)

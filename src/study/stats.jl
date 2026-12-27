@@ -90,7 +90,8 @@ function study_stats(
     kind = m.kind
     # FC: connections sharing a channel are adjacent (network-based statistic)
     # (measures of single channels: channel adjacency as for the other measures)
-    kind in _STUDY_PAIR_KINDS && m.layout !== :chan && correction === :cluster && isnothing(ch_adj) &&
+    kind in _STUDY_PAIR_KINDS && m.layout !== :chan && correction === :cluster &&
+        isnothing(ch_adj) &&
         (ch_adj = pair_adjacency(m.pairs))
     d, idx = _study_measure_rows(study, m)
     if !isnothing(session)
@@ -141,7 +142,11 @@ function study_stats(
         within = true
     else
         isnothing(effect) || effect === factor ||
-            throw(ArgumentError("effect is used with a mixed design (factor = [:group, :session])."))
+            throw(
+                ArgumentError(
+                    "effect is used with a mixed design (factor = [:group, :session]).",
+                ),
+            )
         levels isa Vector{Vector{String}} &&
             throw(ArgumentError("levels must be a vector of levels of $factor."))
         within = factor in (:condition, :session)
@@ -206,7 +211,8 @@ function study_stats(
             c = _one_condition()
             lv = isempty(wlev) ? unique(d.session) : wlev
             for l in lv
-                l in d.session || throw(ArgumentError("Level $(repr(l)) not found in session."))
+                l in d.session ||
+                    throw(ArgumentError("Level $(repr(l)) not found in session."))
             end
             Y = fill(NaN, length(subj), length(lv), rest...)
             for (k, s) in enumerate(subj), (l, ses) in enumerate(lv)
@@ -221,7 +227,9 @@ function study_stats(
         Y = Y[keep, ntuple(_ -> Colon(), ndims(Y) - 1)...]
         sg = sg[keep]
         length(blv) >= 2 || throw(
-            ArgumentError("At least 2 levels of $bf are needed (levels: $(join(repr.(blv), ", ")))."),
+            ArgumentError(
+                "At least 2 levels of $bf are needed (levels: $(join(repr.(blv), ", "))).",
+            ),
         )
     elseif factor === :condition
         !isnothing(condition) &&
@@ -383,8 +391,11 @@ function study_stats(
         measure = measure,
         factor = factor,
         effect = mixed ? eff : factor,
-        levels = mixed ? (factor[1] === bf ? [string.(blv), string.(lv)] :
-                  [string.(lv), string.(blv)]) : string.(lv),
+        levels = mixed ?
+                 (
+            factor[1] === bf ? [string.(blv), string.(lv)] :
+            [string.(lv), string.(blv)]
+        ) : string.(lv),
         test = test,
         n = n,
         stat = stat,
@@ -443,8 +454,12 @@ function cluster_summary(st::NamedTuple)::DataFrame
                 "st must be a result of study_stats() with correction = :cluster.",
             ),
         )
-    has_t = st.kind in (:erp, :tf, :itpc, :erds) || (st.kind in _STUDY_PAIR_KINDS && !isempty(st.t))
-    has_f = st.kind in (:psd, :tf, :itpc, :erds) || (st.kind in _STUDY_PAIR_KINDS && !isempty(st.f))
+    has_t =
+        st.kind in (:erp, :tf, :itpc, :erds) ||
+        (st.kind in _STUDY_PAIR_KINDS && !isempty(st.t))
+    has_f =
+        st.kind in (:psd, :tf, :itpc, :erds) ||
+        (st.kind in _STUDY_PAIR_KINDS && !isempty(st.f))
     df = DataFrame(
         :id => Int64[], :sign => Int64[], :mass => Float64[], :size => Int64[],
         :p => Float64[], :significant => Bool[],

@@ -301,7 +301,8 @@ function export_nwb(
             tr = DataFrame(
                 :start_time => [(k - 1) * el_s for k = 1:nepochs(obj)],
                 :stop_time => [k * el_s for k = 1:nepochs(obj)],
-                :zero_time => [(k - 1) * el_s - obj.epoch_time[1] for k = 1:nepochs(obj)],
+                :zero_time =>
+                    [(k - 1) * el_s - obj.epoch_time[1] for k = 1:nepochs(obj)],
                 :condition => string.(ep.condition),
                 :reject => Vector{Bool}(ep.reject),
                 :source => string.(ep.source),

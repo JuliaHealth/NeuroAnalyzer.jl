@@ -882,7 +882,11 @@ function import_locs_elp(file_name::String)::DataFrame
         )
         # optional channel type before the label
         i = length(w) >= 4 && tryparse(Float64, w[2]) === nothing ? 2 : 1
-        length(w) >= i + 2 || throw(ArgumentError("$file_name is not a BESA .elp file (line \"$l\": label, theta and phi expected)."))
+        length(w) >= i + 2 || throw(
+            ArgumentError(
+                "$file_name is not a BESA .elp file (line \"$l\": label, theta and phi expected).",
+            ),
+        )
         t = tryparse(Float64, w[i + 1])
         p = tryparse(Float64, w[i + 2])
         (isnothing(t) || isnothing(p)) &&

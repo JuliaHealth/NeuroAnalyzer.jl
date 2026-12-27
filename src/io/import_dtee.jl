@@ -124,7 +124,8 @@ function import_dtee(
     age = isempty(patient) ? nothing : _xml_attr(patient[1], "age")
     dev = _xml_find(eef, "device")
     device = isempty(dev) ? "" : something(_xml_attr(dev[1], "name"), "")
-    app = Base.filter(n -> _xml_attr(n, "type") == "recorder", _xml_find(eef, "application"))
+    app =
+        Base.filter(n -> _xml_attr(n, "type") == "recorder", _xml_find(eef, "application"))
     recorder =
         isempty(app) ? "" :
         strip(

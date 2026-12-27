@@ -145,8 +145,10 @@ e, sh, l, s, ns = NA.entropy(e10; ch = "all")
 @info "Test: permutation_entropy()"
 # example of Bandt & Pompe (2002)
 x_pe = [4, 7, 9, 10, 6, 11, 3]
-@test NA._permutation_entropy(x_pe; m = 2, norm = false) ≈ -(4 / 6 * log2(4 / 6) + 2 / 6 * log2(2 / 6))
-@test NA._permutation_entropy(x_pe; m = 3, norm = false) ≈ -(2 * 2 / 5 * log2(2 / 5) + 1 / 5 * log2(1 / 5))
+@test NA._permutation_entropy(x_pe; m = 2, norm = false) ≈
+      -(4 / 6 * log2(4 / 6) + 2 / 6 * log2(2 / 6))
+@test NA._permutation_entropy(x_pe; m = 3, norm = false) ≈
+      -(2 * 2 / 5 * log2(2 / 5) + 1 / 5 * log2(1 / 5))
 # monotonic and flat signals: one pattern; white noise: all patterns equally frequent
 @test NA._permutation_entropy(collect(1.0:100)) == 0
 @test NA._permutation_entropy(ones(100)) == 0
@@ -170,7 +172,9 @@ q_en = round.(w_en)
 function apen_def(x, m, r)
     phi(k) = begin
         v = [x[i:(i + k - 1)] for i = 1:(length(x) - k + 1)]
-        NA.Statistics.mean(log(count(b -> maximum(abs.(a .- b)) <= r, v) / length(v)) for a in v)
+        NA.Statistics.mean(
+            log(count(b -> maximum(abs.(a .- b)) <= r, v) / length(v)) for a in v
+        )
     end
     return phi(m) - phi(m + 1)
 end
@@ -235,13 +239,15 @@ end
 @test_throws ArgumentError spectral_entropy(e10; ch = "Fp1", f = (10, 10))
 # bad segments of a continuous signal are not used
 c_en = keep_channel(crop(eeg; seg = (100, 120)); ch = ["O1", "O2"])
-c_en.data[:, (5 * sr(c_en)):(8 * sr(c_en)), 1] .+= 1000 .* randn(rng_en, 2, 3 * sr(c_en) + 1)
+c_en.data[:, (5 * sr(c_en)):(8 * sr(c_en)), 1] .+=
+    1000 .* randn(rng_en, 2, 3 * sr(c_en) + 1)
 b_obj = add_marker(c_en; type = "BAD", start = 4.9, len = 3.2, value = "bad")
 for f_en in (permutation_entropy, approximate_entropy, spectral_entropy)
     @test f_en(b_obj; ch = "O1", exclude_bad_segments = false) == f_en(c_en; ch = "O1")
     @test f_en(b_obj; ch = "O1", exclude_bad_segments = true) != f_en(c_en; ch = "O1")
 end
-@test multiscale_entropy(b_obj; ch = "O1", exclude_bad_segments = true).mse != multiscale_entropy(c_en; ch = "O1").mse
+@test multiscale_entropy(b_obj; ch = "O1", exclude_bad_segments = true).mse !=
+      multiscale_entropy(c_en; ch = "O1").mse
 
 @info "Test: negentropy()"
 n = NA._negentropy(rand(10000))
@@ -494,7 +500,7 @@ wc = NA._wcoherence(s1, s2; fs = 200, flim = (5, 40))
 # across epochs without smoothing: phase-consistent coupling in channel 1 only
 s1 = randn(2, 400, 20)
 s2 = randn(2, 400, 20)
-for ep_idx in 1:20
+for ep_idx = 1:20
     local x
     x = sin.(2π * 10 .* t[1:400] .+ 2π * rand())
     s1[1, :, ep_idx] .+= 2 .* x
@@ -520,7 +526,14 @@ c = cwtcoi(e10)
 @test wc.coi ≈ c[sortperm(cwtfrq(e10))][2:end]
 wc = NA._wcoherence(s1, s1; fs = 200)
 @test all(isapprox.(wc.msc, 1; atol = 1e-8))
-@test_throws ArgumentError wcoherence(e10, e10; ch1 = "O1", ch2 = "O2", ep1 = 1:2, ep2 = 1:3)
+@test_throws ArgumentError wcoherence(
+    e10,
+    e10;
+    ch1 = "O1",
+    ch2 = "O2",
+    ep1 = 1:2,
+    ep2 = 1:3,
+)
 @test_throws ArgumentError wcoherence(e10, e10; ch1 = ["O1", "O2"], ch2 = "O2")
 
 @info "Test: frqinst()"
@@ -661,12 +674,25 @@ iv, izv, f = itpc_spec(e10; ch = "Fp1", flim = (0, 4), nfrq = 5)
 pl = deepcopy(e10)
 tt = pl.epoch_time
 for ep_idx = 1:nepochs(pl), ch_idx = 1:2
-    pl.data[ch_idx, :, ep_idx] .= ch_idx == 1 ? sin.(2pi * 10 .* tt) :
-                                  sin.(2pi * 10 .* tt .+ 2pi * rand(NA.Random.Xoshiro(ep_idx)))
+    pl.data[ch_idx, :, ep_idx] .=
+        ch_idx == 1 ? sin.(2pi * 10 .* tt) :
+        sin.(2pi * 10 .* tt .+ 2pi * rand(NA.Random.Xoshiro(ep_idx)))
 end
-r = itpc_spec(pl; ch = labels(pl)[1], flim = (5, 15), nfrq = 3, exclude_bad_channels = false)
+r = itpc_spec(
+    pl;
+    ch = labels(pl)[1],
+    flim = (5, 15),
+    nfrq = 3,
+    exclude_bad_channels = false,
+)
 @test all(>(0.99), r.itpcs[2, 300:(end - 300)])
-r2 = itpc_spec(pl; ch = labels(pl)[2], flim = (5, 15), nfrq = 3, exclude_bad_channels = false)
+r2 = itpc_spec(
+    pl;
+    ch = labels(pl)[2],
+    flim = (5, 15),
+    nfrq = 3,
+    exclude_bad_channels = false,
+)
 @test maximum(r2.itpcs[2, 300:(end - 300)]) < 0.7
 # number of cycles: geometric from ncyc[1] to ncyc[2]; ITPC at one frequency as in the map
 @test NA._itpc_ncyc(5, (3, 12); flim = (5, 15)) == 3
@@ -710,9 +736,11 @@ st, sts, p = mdiff(e10, e10; ch1 = "Fp1", ch2 = "Fp1", method = :diff2int)
 
 # reproducible with a seeded generator
 for method_rng in (:absdiff, :diff2int)
-    local f_rng = seed -> mdiff(
-        e10, e10; ch1 = ["Fp1", "Fp2"], ch2 = ["C3", "C4"], n = 5, method = method_rng,
-        rng = NA.Random.Xoshiro(seed))
+    local f_rng =
+        seed -> mdiff(
+            e10, e10; ch1 = ["Fp1", "Fp2"], ch2 = ["C3", "C4"], n = 5,
+            method = method_rng,
+            rng = NA.Random.Xoshiro(seed))
     @test f_rng(1) == f_rng(1)
     @test f_rng(1).st != f_rng(2).st
 end
@@ -844,8 +872,9 @@ for kw in ((; lag = 0), (; dsrc = 0), (; dtrg = 0), (; tau = 0), (; k = 0), (; n
 end
 @test_throws ArgumentError NA._transfer_entropy(s_te[:, 1:10, 1:1]; lag = 9)
 
-f_te = seed -> NA._transfer_entropy(
-    s_te[:, 1:128, 1:2]; nperm = 9, rng = NA.Random.Xoshiro(seed)).te_eff
+f_te =
+    seed -> NA._transfer_entropy(
+        s_te[:, 1:128, 1:2]; nperm = 9, rng = NA.Random.Xoshiro(seed)).te_eff
 @test f_te(1) == f_te(1)
 @test f_te(1) != f_te(2)
 
@@ -891,7 +920,13 @@ sm, ss, su, sl = msci95(e10; ch = "all", method = :boot)
 @test size(ss) == (10, 2560)
 @test size(su) == (10, 2560)
 @test size(sl) == (10, 2560)
-f_ms = seed -> msci95(e10; ch = ["Fp1", "Fp2", "C3"], method = :boot, rng = NA.Random.Xoshiro(seed))
+f_ms =
+    seed -> msci95(
+        e10;
+        ch = ["Fp1", "Fp2", "C3"],
+        method = :boot,
+        rng = NA.Random.Xoshiro(seed),
+    )
 @test f_ms(1) == f_ms(1)
 @test f_ms(1) != f_ms(2)
 f_ms = seed -> NA._msci95(collect(1.0:20); method = :boot, rng = NA.Random.Xoshiro(seed))
@@ -968,7 +1003,13 @@ r = erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), method = :hilbert, itv =
 @test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 200), bl = (-4, -1))
 @test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-9, -8))
 @test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-1, -4))
-@test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), tlim = (0, 9))
+@test_throws ArgumentError erds(
+    ed;
+    ch = "Fp1",
+    flim = (8, 12),
+    bl = (-4, -1),
+    tlim = (0, 9),
+)
 @test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), method = :x)
 @test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), nboot = -1)
 @test_throws ArgumentError erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), alpha = 1)
@@ -1268,7 +1309,9 @@ sn, f = NA.snr(e10; ch = "all", type = :mean)
 @test length(f) == 1281
 
 @info "Test: _morlet_conv()"
-let s = e10.data[1, 1:1000, 1], f = [0.0, 5.0, 10.0, 20.0], ncyc = [3, 4, 5, 6], t = [1.0, 2.0, 2.0, 1.0]
+let s = e10.data[1, 1:1000, 1], f = [0.0, 5.0, 10.0, 20.0], ncyc = [3, 4, 5, 6],
+    t = [1.0, 2.0, 2.0, 1.0]
+
     NA._morlet_conv(s; fs = 256, f = f, ncyc = ncyc, t = t) do idx, y
         kernel = generate_morlet(256, f[idx], t[idx]; ncyc = ncyc[idx], complex = true)
         @test y ≈ NA._fconv(s; kernel = kernel)
@@ -1794,7 +1837,10 @@ pv2 = wpli(e10, e10; ch1 = ["Fp1", "F3"], ch2 = ["Fp2", "F4"], across_epochs = t
 pw = wpli(e10; ch = ["Fp1", "Fp2", "F3", "F4"], across_epochs = true, debiased = true)
 @test size(pw) == (4, 4, 1) && pw ≈ permutedims(pw, (2, 1, 3))
 @test pw[1, 2, 1] ≈ wpli(e10, e10; ch1 = "Fp1", ch2 = "Fp2", across_epochs = true,
-    debiased = true).pv[1, 1]
+    debiased = true).pv[
+    1,
+    1,
+]
 @test_throws ArgumentError wpli(keep_epoch(e10; ep = 1); ch = ["Fp1", "Fp2"],
     across_epochs = true)
 @test_throws ArgumentError wpli(
@@ -1845,7 +1891,7 @@ esc = escor(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
 o_cfc = deepcopy(e10)
 t_cfc = o_cfc.epoch_time
 rng_cfc = NA.Random.Xoshiro(1)
-for ep in 1:nepochs(o_cfc)
+for ep = 1:nepochs(o_cfc)
     local m1 = 1 .+ 0.8 .* sin.(2π * 0.3 .* t_cfc .+ 2π * rand(rng_cfc))
     local m2 = 1 .+ 0.8 .* sin.(2π * 0.37 .* t_cfc .+ 2π * rand(rng_cfc))
     o_cfc.data[1, :, ep] = sin.(2π * 6 .* t_cfc) .+ 0.5 .* sin.(2π * 24 .* t_cfc .+ 0.5)
@@ -1863,31 +1909,89 @@ p = ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28))
 # 4·φlo - φhi of sin(6 Hz) and sin(24 Hz + 0.5): π/2 - 0.5
 @test all(abs.(p.ppca[1, 1, :] .- (π / 2 - 0.5)) .< 0.1)
 @test all(0 .<= p.ppcv .<= 1)
-p2 = ppc(o_cfc, o_cfc; ch1 = ch_cfc[1:2], ch2 = ch_cfc[1:2], ep1 = 1:2, ep2 = 1:2, flo = (4, 8), fhi = (20, 28))
+p2 = ppc(
+    o_cfc,
+    o_cfc;
+    ch1 = ch_cfc[1:2],
+    ch2 = ch_cfc[1:2],
+    ep1 = 1:2,
+    ep2 = 1:2,
+    flo = (4, 8),
+    fhi = (20, 28),
+)
 @test size(p2.ppcv) == (2, 2)
 @test p2.ppcv ≈ [p.ppcv[1, 1, 1:2]'; p.ppcv[2, 2, 1:2]']
-@test ppc(o_cfc; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28), nm = (1, 3)).ppcv[1, 1, 1] < 0.1
+@test ppc(o_cfc; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28), nm = (1, 3)).ppcv[1, 1, 1] <
+      0.1
 # pairwise phase consistency across epochs: mean of cos(θj - θk) over pairs of epochs
-pp = ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), across_epochs = true, debiased = true)
+pp = ppc(
+    o_cfc;
+    ch = ch_cfc,
+    flo = (4, 8),
+    fhi = (20, 28),
+    across_epochs = true,
+    debiased = true,
+)
 @test size(pp.ppcv) == (4, 4, 1)
 @test size(pp.ppca) == (4, 4, 1)
 th_cfc = p.ppca[1, 2, :]
-@test pp.ppcv[1, 2, 1] ≈ mean(cos(th_cfc[j] - th_cfc[k]) for j in 1:10 for k in 1:10 if j != k)
+@test pp.ppcv[1, 2, 1] ≈
+      mean(cos(th_cfc[j] - th_cfc[k]) for j = 1:10 for k = 1:10 if j != k)
 @test pp.ppcv[1, 1, 1] > 0.99
 @test abs(pp.ppca[1, 1, 1] - (π / 2 - 0.5)) < 0.1
 @test all(-1 / 9 - 1e-10 .<= pp.ppcv .<= 1 + 1e-10)
-pp2 = ppc(o_cfc, o_cfc; ch1 = ch_cfc[1:2], ch2 = ch_cfc[1:2], flo = (4, 8), fhi = (20, 28), across_epochs = true, debiased = true)
+pp2 = ppc(
+    o_cfc,
+    o_cfc;
+    ch1 = ch_cfc[1:2],
+    ch2 = ch_cfc[1:2],
+    flo = (4, 8),
+    fhi = (20, 28),
+    across_epochs = true,
+    debiased = true,
+)
 @test size(pp2.ppcv) == (2, 1)
 @test pp2.ppcv[:, 1] ≈ [pp.ppcv[1, 1, 1], pp.ppcv[2, 2, 1]]
 # the phase of the 24 Hz rhythm random in each epoch: no consistency across epochs
 o_rph = deepcopy(o_cfc)
-for ep in 1:nepochs(o_rph)
-    o_rph.data[1, :, ep] = sin.(2π * 6 .* t_cfc) .+ 0.5 .* sin.(2π * 24 .* t_cfc .+ 2π * rand(rng_cfc))
+for ep = 1:nepochs(o_rph)
+    o_rph.data[1, :, ep] =
+        sin.(2π * 6 .* t_cfc) .+ 0.5 .* sin.(2π * 24 .* t_cfc .+ 2π * rand(rng_cfc))
 end
 @test all(ppc(o_rph; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28)).ppcv .> 0.95)
-@test abs(ppc(o_rph; ch = ch_cfc[1], flo = (4, 8), fhi = (20, 28), across_epochs = true, debiased = true).ppcv[1, 1, 1]) < 0.4
-@test_throws ArgumentError ppc(o_cfc, o_cfc; ch1 = ch_cfc[1], ch2 = ch_cfc[1], ep1 = 1, ep2 = 1, flo = (4, 8), fhi = (20, 28), across_epochs = true, debiased = true)
-@test_throws ArgumentError ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), debiased = true)
+@test abs(
+    ppc(
+        o_rph;
+        ch = ch_cfc[1],
+        flo = (4, 8),
+        fhi = (20, 28),
+        across_epochs = true,
+        debiased = true,
+    ).ppcv[
+        1,
+        1,
+        1,
+    ],
+) < 0.4
+@test_throws ArgumentError ppc(
+    o_cfc,
+    o_cfc;
+    ch1 = ch_cfc[1],
+    ch2 = ch_cfc[1],
+    ep1 = 1,
+    ep2 = 1,
+    flo = (4, 8),
+    fhi = (20, 28),
+    across_epochs = true,
+    debiased = true,
+)
+@test_throws ArgumentError ppc(
+    o_cfc;
+    ch = ch_cfc,
+    flo = (4, 8),
+    fhi = (20, 28),
+    debiased = true,
+)
 # across epochs, not debiased: length of the mean vector of the epoch phases
 pb = ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), across_epochs = true)
 @test size(pb.ppcv) == (4, 4, 1)
@@ -1901,23 +2005,48 @@ a = aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (25, 35))
 a2 = aac(o_cfc, o_cfc; ch1 = ch_cfc[3], ch2 = ch_cfc[3], flo = (4, 8), fhi = (25, 35))
 @test size(a2) == (1, 10)
 @test a2[1, :] ≈ a[3, 3, :]
-@test all(aac(o_cfc, o_cfc; ch1 = ch_cfc[3], ch2 = ch_cfc[3], flo = (4, 8), fhi = (25, 35), method = :spearman) .> 0.95)
+@test all(
+    aac(
+        o_cfc,
+        o_cfc;
+        ch1 = ch_cfc[3],
+        ch2 = ch_cfc[3],
+        flo = (4, 8),
+        fhi = (25, 35),
+        method = :spearman,
+    ) .> 0.95,
+)
 @test_throws ArgumentError aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (6, 35))
 @test_throws ArgumentError aac(o_cfc; ch = ch_cfc, flo = (8, 4), fhi = (25, 35))
 @test_throws ArgumentError aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (25, 200))
-@test_throws ArgumentError aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (25, 35), method = :kendall)
-@test_throws ArgumentError ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), nm = (0, 4))
+@test_throws ArgumentError aac(
+    o_cfc;
+    ch = ch_cfc,
+    flo = (4, 8),
+    fhi = (25, 35),
+    method = :kendall,
+)
+@test_throws ArgumentError ppc(
+    o_cfc;
+    ch = ch_cfc,
+    flo = (4, 8),
+    fhi = (20, 28),
+    nm = (0, 4),
+)
 @test NA._ppc(2π * 6 .* t_cfc, 2π * 24 .* t_cfc; nm = (1, 4))[1] ≈ 1
 
 @info "Test: pac()"
 # C3: the amplitude of 40 Hz modulated by the phase of 6 Hz (largest at the peaks of the
 # cosine: Hilbert phase 0); C4: not modulated; the frequency of the 6 Hz rhythm drifts
 # (5-7 Hz), its phase differs between epochs
-for ep in 1:nepochs(o_cfc)
+for ep = 1:nepochs(o_cfc)
     local f_lo = 6 .+ sin.(2π * (0.1 + 0.2 * rand(rng_cfc)) .* t_cfc .+ 2π * rand(rng_cfc))
     local lo = cos.(2π .* cumsum(f_lo) ./ sr(o_cfc) .+ 2π * rand(rng_cfc))
-    o_cfc.data[5, :, ep] = lo .+ (1 .+ 0.8 .* lo) .* 0.3 .* sin.(2π * 40 .* t_cfc) .+ 0.1 .* randn(rng_cfc, length(t_cfc))
-    o_cfc.data[6, :, ep] = lo .+ 0.3 .* sin.(2π * 40 .* t_cfc) .+ 0.1 .* randn(rng_cfc, length(t_cfc))
+    o_cfc.data[5, :, ep] =
+        lo .+ (1 .+ 0.8 .* lo) .* 0.3 .* sin.(2π * 40 .* t_cfc) .+
+        0.1 .* randn(rng_cfc, length(t_cfc))
+    o_cfc.data[6, :, ep] =
+        lo .+ 0.3 .* sin.(2π * 40 .* t_cfc) .+ 0.1 .* randn(rng_cfc, length(t_cfc))
 end
 ch_pac = labels(o_cfc)[5:6]
 p = pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (30, 50))
@@ -1931,7 +2060,7 @@ p = pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (30, 50))
 @test all(abs.(p.paca[1, 1, :]) .< 0.1)
 @test all(sum(p.pacd; dims = 3) .≈ 1)
 # the amplitude distribution peaks at phase 0
-@test all(abs.(p.bins[argmax(p.pacd[1, 1, :, ep])]) < 0.4 for ep in 1:10)
+@test all(abs.(p.bins[argmax(p.pacd[1, 1, :, ep])]) < 0.4 for ep = 1:10)
 pm = pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (30, 50), method = :mvl, nbins = 12)
 @test all(pm.pacv[1, 1, :] .> 0.3)
 @test all(pm.pacv[2, 2, :] .< 0.05)
@@ -1943,9 +2072,23 @@ p2 = pac(o_cfc, o_cfc; ch1 = ch_pac[1], ch2 = ch_pac[1], flo = (4, 8), fhi = (30
 @test size(p2.pacd) == (1, 18, 10)
 @test p2.pacv[1, :] ≈ p.pacv[1, 1, :]
 # surrogates: the amplitude of the next epoch (another phase)
-ps = pac(o_cfc, o_cfc; ch1 = ch_pac[1], ch2 = ch_pac[1], ep2 = circshift(1:10, 1), flo = (4, 8), fhi = (30, 50))
+ps = pac(
+    o_cfc,
+    o_cfc;
+    ch1 = ch_pac[1],
+    ch2 = ch_pac[1],
+    ep2 = circshift(1:10, 1),
+    flo = (4, 8),
+    fhi = (30, 50),
+)
 @test mean(ps.pacv) < mean(p2.pacv) / 3
-@test_throws ArgumentError pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (30, 50), method = :plv)
+@test_throws ArgumentError pac(
+    o_cfc;
+    ch = ch_pac,
+    flo = (4, 8),
+    fhi = (30, 50),
+    method = :plv,
+)
 @test_throws ArgumentError pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (30, 50), nbins = 1)
 @test_throws ArgumentError pac(o_cfc; ch = ch_pac, flo = (4, 8), fhi = (6, 50))
 # uniform amplitude → MI 0, MVL 0
@@ -1969,7 +2112,8 @@ ps = psa(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
 cr = corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
 @test size(cr) == (1, 1)
 # ep: :all, ranges and vectors
-@test corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = :all, ep2 = :all) == corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1:10, ep2 = collect(1:10))
+@test corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = :all, ep2 = :all) ==
+      corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1:10, ep2 = collect(1:10))
 @test size(corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1:2:10, ep2 = 1:2:10)) == (1, 5)
 @test_throws ArgumentError corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = :first)
 
@@ -2075,9 +2219,10 @@ x = rand(200)
 @test size(aecor(e10; ch = ["Fp1", "Fp2"])) == (2, 2, 10)
 aec_o = aecor(e10; ch = ["Fp1", "Fp2", "F3"], orthogonalize = true)
 @test size(aec_o) == (3, 3, 10)
-@test all(aec_o[i, i, ep] == 0 for i in 1:3, ep in 1:10)
+@test all(aec_o[i, i, ep] == 0 for i = 1:3, ep = 1:10)
 @test aec_o ≈ permutedims(aec_o, (2, 1, 3))
-@test aecor(e10, e10; ch1 = ["Fp1", "Fp2"], ch2 = ["Fp2", "F3"], orthogonalize = true) ≈ [aec_o[1, 2, :]'; aec_o[2, 3, :]']
+@test aecor(e10, e10; ch1 = ["Fp1", "Fp2"], ch2 = ["Fp2", "F3"], orthogonalize = true) ≈
+      [aec_o[1, 2, :]'; aec_o[2, 3, :]']
 @test all(-1 .<= aec_o .<= 1)
 @test size(escor(e10; ch = ["Fp1", "Fp2"])) == (2, 2, 10)
 # Granger causality: x drives y (lag 1)
@@ -2159,8 +2304,10 @@ gsp = NA._granger_spectral(
 @test size(gsp.p_perm) == size(gsp.p_perm_max) == (3, 3, 32)
 @test all(gsp.p_perm_max .>= gsp.p_perm)
 @test minimum(gsp.p_perm_max[1, 2, :]) == 0.02
-f_gc = seed -> NA._granger_spectral(
-    x_ch[:, 1:500, :]; fs = 100, order = 1, nfrq = 16, nperm = 19, rng = NA.Random.Xoshiro(seed)).p_perm
+f_gc =
+    seed -> NA._granger_spectral(
+        x_ch[:, 1:500, :]; fs = 100, order = 1, nfrq = 16, nperm = 19,
+        rng = NA.Random.Xoshiro(seed)).p_perm
 @test isequal(f_gc(1), f_gc(1))
 @test !isequal(f_gc(1), f_gc(2))
 @test_throws ArgumentError NA._granger(x_ch[:, 1:10, :]; order = 5, nperm = 9)
@@ -2406,7 +2553,8 @@ src_b = mod_b .* sin.(2π * 21.3 .* tv)
 @test NA._aecor(src_a, mod_a .* cos.(2π * 20 .* tv); orthogonalize = true) > 0.99
 @test NA._aecor(src_a, 0.5 .* src_a; orthogonalize = true) == 0
 @test NA._aecor(src_a .+ 0.6 .* src_b, src_b .+ 0.6 .* src_a) > 0.7
-@test abs(NA._aecor(src_a .+ 0.6 .* src_b, src_b .+ 0.6 .* src_a; orthogonalize = true)) < 0.3
+@test abs(NA._aecor(src_a .+ 0.6 .* src_b, src_b .+ 0.6 .* src_a; orthogonalize = true)) <
+      0.3
 # ITPC: identical epochs → 1
 ep3 = repeat(reshape(xa, 1, :, 1), 1, 1, 5)
 r = NA._itpc_spec(ep3)
@@ -3016,12 +3164,30 @@ let N = NA, fs = 100
         # spectrograms: the same as in DSP
         r = N._spectrogram(x; fs = fs, wlen = 101, woverlap = 50, db = false)
         d = DSP.spectrogram(x, 101, 50; wh...)
-        @test near(r.p, DSP.power(d)) && r.t ≈ collect(DSP.time(d)) && r.f ≈ collect(DSP.freq(d))
-        r = N._spectrogram(x; fs = fs, method = :mt, nt = 3, wlen = 101, woverlap = 50, db = false)
+        @test near(r.p, DSP.power(d)) && r.t ≈ collect(DSP.time(d)) &&
+              r.f ≈ collect(DSP.freq(d))
+        r = N._spectrogram(
+            x;
+            fs = fs,
+            method = :mt,
+            nt = 3,
+            wlen = 101,
+            woverlap = 50,
+            db = false,
+        )
         d = DSP.mt_spectrogram(x, 101, 50; fs = fs, nw = 2, ntapers = 3)
-        @test near(r.p, DSP.power(d)) && r.t ≈ collect(DSP.time(d)) && r.f ≈ collect(DSP.freq(d))
+        @test near(r.p, DSP.power(d)) && r.t ≈ collect(DSP.time(d)) &&
+              r.f ≈ collect(DSP.freq(d))
         # the same smoothing at all frequencies: W = 2 Hz, NW = 2.02, 3 tapers
-        r = N._spectrogram(x; fs = fs, method = :mt, fsmo = 2, wlen = 101, woverlap = 50, db = false)
+        r = N._spectrogram(
+            x;
+            fs = fs,
+            method = :mt,
+            fsmo = 2,
+            wlen = 101,
+            woverlap = 50,
+            db = false,
+        )
         d = DSP.mt_spectrogram(x, 101, 50; fs = fs, nw = 2.02, ntapers = 3)
         @test near(r.p, DSP.power(d))
         r = N.ghtspectrogram(x; fs = fs, db = false)
@@ -3031,7 +3197,8 @@ let N = NA, fs = 100
         # cross-spectrum, also the DC and Nyquist bins
         for dm in (false, true)
             c = DSP.mt_cross_power_spectra(
-                [x y]'; fs = fs, demean = dm, nfft = DSP.nextfastfft(n), nw = 4, ntapers = 7,
+                [x y]'; fs = fs, demean = dm, nfft = DSP.nextfastfft(n), nw = 4,
+                ntapers = 7,
             )
             @test near(N._cpsd(x, y; fs = fs, demean = dm).pxy, DSP.power(c)[1, 2, :])
             @test near(N._cpsd(x, x; fs = fs, demean = dm).pxy, DSP.power(c)[1, 1, :])
@@ -3042,7 +3209,8 @@ let N = NA, fs = 100
     for method in (:welch, :stft, :fft, :mt, :gh)
         p = N._psd(s; fs = fs, method = method).p
         @test all(
-            p[ch, :, ep] ≈ N._psd(s[ch, :, ep]; fs = fs, method = method).p for ch = 1:3, ep = 1:2
+            p[ch, :, ep] ≈ N._psd(s[ch, :, ep]; fs = fs, method = method).p for
+            ch = 1:3, ep = 1:2
         )
     end
     @test_throws ArgumentError N._psd(s; fs = fs, wlen = 2000)
@@ -3064,11 +3232,13 @@ let N = NA, o = e10_2, ch = ["Fp1", "Cz", "O2"], i = get_channel(e10_2; ch = ch)
     )
         r = spectrogram(o; ch = ch, kw...)
         q = f(x(2, 2))
-        @test r.p[:, :, 2, 2] ≈ q.p && r.f ≈ q.f && r.t ≈ q.t .+ (kw.method === :hht ? 0 : o.epoch_time[1])
+        @test r.p[:, :, 2, 2] ≈ q.p && r.f ≈ q.f &&
+              r.t ≈ q.t .+ (kw.method === :hht ? 0 : o.epoch_time[1])
     end
     # connectivity: channel pairs of one object vs pairs of signals
     @test wpli(o; ch = ch)[3, 1, 2] ≈ N._wpli(x(3, 2), x(1, 2)).pv
-    @test wpli(o; ch = ch, debiased = true)[2, 1, 1] ≈ N._wpli(x(2, 1), x(1, 1); debiased = true).pv
+    @test wpli(o; ch = ch, debiased = true)[2, 1, 1] ≈
+          N._wpli(x(2, 1), x(1, 1); debiased = true).pv
     @test ispc(o; ch = ch).ispcv[3, 1, 2] ≈ N._ispc(x(3, 2), x(1, 2)).ispcv
     @test ispc(o; ch = ch).ispca[3, 1, 2] ≈ N._ispc(x(3, 2), x(1, 2)).ispca
     for orth in (false, true)
@@ -3083,19 +3253,30 @@ let ch3 = ["Fp1", "F3", "C4"], ep = 1:2
     ob = keep_epoch(keep_channel(e10; ch = ch3); ep = ep)
     d = ob.data
     fs = sr(ob)
-    ref(f) = [f(d[i, :, k], d[j, :, k]) for i = 1:3, j = 1:3, k = ep]
-    eq(a, b) = all(k -> all(i == j || isapprox(a[i, j, k], b[i, j, k]; atol = 1e-9) for i = 1:3, j = 1:3), ep)
+    ref(f) = [f(d[i, :, k], d[j, :, k]) for i = 1:3, j = 1:3, k in ep]
+    eq(a, b) = all(
+        k -> all(
+            i == j || isapprox(a[i, j, k], b[i, j, k]; atol = 1e-9) for i = 1:3, j = 1:3
+        ),
+        ep,
+    )
     # phases of the analytic signal
-    ph = [angle.(DSP.hilbert(d[i, :, k])) for i = 1:3, k = ep]
+    ph = [angle.(DSP.hilbert(d[i, :, k])) for i = 1:3, k in ep]
     dph(i, j, k) = ph[i, k] .- ph[j, k]
-    r_plv = [abs(mean(cis.(dph(i, j, k)))) for i = 1:3, j = 1:3, k = ep]
-    r_iplv = [abs(imag(mean(cis.(dph(i, j, k))))) for i = 1:3, j = 1:3, k = ep]
-    r_pli = [abs(mean(sign.(sin.(dph(i, j, k))))) for i = 1:3, j = 1:3, k = ep]
+    r_plv = [abs(mean(cis.(dph(i, j, k)))) for i = 1:3, j = 1:3, k in ep]
+    r_iplv = [abs(imag(mean(cis.(dph(i, j, k))))) for i = 1:3, j = 1:3, k in ep]
+    r_pli = [abs(mean(sign.(sin.(dph(i, j, k))))) for i = 1:3, j = 1:3, k in ep]
     @test eq(plv(ob; ch = "all"), r_plv)
     @test eq(iplv(ob; ch = "all"), r_iplv)
     @test eq(pli(ob; ch = "all"), r_pli)
     @test eq(ispc(ob; ch = "all").ispcv, r_plv)
-    @test eq(dpli(ob; ch = "all"), [dpli(ob, ob; ch1 = ch3[i], ch2 = ch3[j], ep1 = k, ep2 = k).pv[1] for i = 1:3, j = 1:3, k = ep])
+    @test eq(
+        dpli(ob; ch = "all"),
+        [
+            dpli(ob, ob; ch1 = ch3[i], ch2 = ch3[j], ep1 = k, ep2 = k).pv[1] for
+            i = 1:3, j = 1:3, k in ep
+        ],
+    )
     @test eq(first.(psi(ob; ch = "all")), first.(ref((x, y) -> NA._psi(x, y; fs = fs))))
     @test eq(psa(ob; ch = "all"), ref((x, y) -> NA._psa(x, y)))
     c = cph(ob; ch = "all")
@@ -3114,7 +3295,10 @@ let x = sin.(0.3 .* (1:300)) .+ 0.5 .* randn(Xoshiro(1), 300), r = 0.3
     b = count(near(i, j, 2) for i = 1:n, j = 1:(n + 1) if i != j)
     a = count(near(i, j, 3) for i = 1:n, j = 1:n if i != j)
     @test NA._sample_entropy(x, 2, r) ≈ -log(a / b)
-    phi(k) = mean(log(count(j -> near(i, j, k), 1:(300 - k + 1)) / (300 - k + 1)) for i = 1:(300 - k + 1))
+    phi(k) = mean(
+        log(count(j -> near(i, j, k), 1:(300 - k + 1)) / (300 - k + 1)) for
+        i = 1:(300 - k + 1)
+    )
     @test abs(NA._apen_phi(x, r, Val(2))) ≈ abs(phi(2))
     i1, i2 = rand(Xoshiro(2), 1:4, 500), rand(Xoshiro(3), 1:3, 500)
     p = [count((i1 .== i) .& (i2 .== j)) / 500 for i = 1:4, j = 1:3]

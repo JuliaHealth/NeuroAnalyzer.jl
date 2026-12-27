@@ -331,8 +331,12 @@ function _colorbar!(pos, args...; ax, n::Int64 = 5, kwargs...)
     axs = ax isa AbstractVector ? ax : [ax]
     # 3D axes fill their layout cell (no aspect gap; a height linked to their viewport would
     # feed back into the layout): the colorbar fills the cell as well
-    h = all(a -> a isa GLMakie.Axis, axs) ?
-        GLMakie.lift((vps...) -> maximum(vp.widths[2] for vp in vps), [a.scene.viewport for a in axs]...) :
+    h =
+        all(a -> a isa GLMakie.Axis, axs) ?
+        GLMakie.lift(
+            (vps...) -> maximum(vp.widths[2] for vp in vps),
+            [a.scene.viewport for a in axs]...,
+        ) :
         GLMakie.Auto()
     return GLMakie.Colorbar(
         pos,
@@ -864,7 +868,14 @@ function _scale_rows(
     if type === :butterfly
         for idx in eachindex(ctypes_uni)
             isnan(r[idx]) && continue
-            push!(out, (idx, Float64(r[idx]), String(cunits[findfirst(==(ctypes_uni[idx]), ctypes)])))
+            push!(
+                out,
+                (
+                    idx,
+                    Float64(r[idx]),
+                    String(cunits[findfirst(==(ctypes_uni[idx]), ctypes)]),
+                ),
+            )
         end
     else
         idx2 = 1
@@ -897,7 +908,8 @@ function _scale_labels!(
         t = fill("", n)
         y0, h = lim.origin[2], lim.widths[2]
         # right edge of the tick labels
-        x = vp.origin[1] - ax.yticklabelpad[] -
+        x =
+            vp.origin[1] - ax.yticklabelpad[] -
             (ax.yticksvisible[] ? ax.yticksize[] * (1 - ax.ytickalign[]) : 0)
         for (k, (row, r, u)) in enumerate(rws)
             k > n && break

@@ -130,7 +130,11 @@ end
 
 # numbers of pairs of the sequences `e` (sorted by the first column) with all of the M + 1 samples
 # and with the first M samples within `r`
-function _count_matches(e::Matrix{Float64}, r::Float64, ::Val{M})::Tuple{Int64, Int64} where {M}
+function _count_matches(
+    e::Matrix{Float64},
+    r::Float64,
+    ::Val{M},
+)::Tuple{Int64, Int64} where {M}
     n = size(e, 1)
     a, b = 0, 0
     j2 = 1
@@ -141,7 +145,11 @@ function _count_matches(e::Matrix{Float64}, r::Float64, ::Val{M})::Tuple{Int64, 
         ei = ntuple(k -> e[i, k], Val(M + 1))
         @simd for j = (i + 1):j2
             # the first samples are within r
-            mb = mapreduce(k -> k == 1 || abs(e[j, k] - ei[k]) <= r, &, ntuple(identity, Val(M)))
+            mb = mapreduce(
+                k -> k == 1 || abs(e[j, k] - ei[k]) <= r,
+                &,
+                ntuple(identity, Val(M)),
+            )
             b += mb
             a += mb & (abs(e[j, M + 1] - ei[M + 1]) <= r)
         end

@@ -37,12 +37,20 @@ function import_inv(file_name::String)::NA.INVERSE
     orientation = ori == 1 ? :fixed : :free
     frame = get(_FIFF_FRAMES, Int(first(something(g("mne_coord_frame"), 0))), :unknown)
     frame in (:head, :tkr) ||
-        throw(ArgumentError("$file_name: only inverse operators in the head or MRI frame are supported."))
+        throw(
+            ArgumentError(
+                "$file_name: only inverse operators in the head or MRI frame are supported.",
+            ),
+        )
     nsrc = Int(first(something(g("mne_source_space_npoints"), 0)))
     source_nn = g("mne_inverse_source_orientations")
     sing = g("mne_inverse_sing")
     (source_nn isa AbstractMatrix && !isnothing(sing)) ||
-        throw(ArgumentError("$file_name: corrupted inverse operator (source orientations, singular values)."))
+        throw(
+            ArgumentError(
+                "$file_name: corrupted inverse operator (source orientations, singular values).",
+            ),
+        )
     source_nn = Float64.(source_nn)
     sing = Float64.(vec(sing))
 
@@ -81,10 +89,11 @@ function import_inv(file_name::String)::NA.INVERSE
             if length(v) == n * n
                 reshape(v, n, n)
             else
-                length(v) == n * (n + 1) ÷ 2 || throw(ArgumentError("$file_name: corrupted covariance."))
+                length(v) == n * (n + 1) ÷ 2 ||
+                    throw(ArgumentError("$file_name: corrupted covariance."))
                 a = zeros(n, n)
                 k = 0
-                for r in 1:n, s in 1:r
+                for r = 1:n, s = 1:r
                     k += 1
                     a[r, s] = a[s, r] = v[k]
                 end
@@ -114,7 +123,8 @@ function import_inv(file_name::String)::NA.INVERSE
     for ch in _fiff_getall(fo, "ch_info")
         hasproperty(ch, :ch_name) && (chs[String(ch.ch_name)] = ch)
     end
-    types = [haskey(chs, l) ? _fwd_channel_type(chs[l], l) : _type_from_name(l) for l in labels]
+    types =
+        [haskey(chs, l) ? _fwd_channel_type(chs[l], l) : _type_from_name(l) for l in labels]
     na = [_na_unit(t, get(chs, l, nothing)) for (l, t) in zip(labels, types)]
     scale = first.(na)
     units = last.(na)
@@ -122,7 +132,8 @@ function import_inv(file_name::String)::NA.INVERSE
     # noise covariance (SI) and its eigen decomposition (as prepare_inverse_operator() of
     # MNE-Python: a diagonal covariance is its own eigen decomposition)
     C = nz.data isa AbstractVector ? Matrix(LinearAlgebra.Diagonal(nz.data)) : nz.data
-    size(C) == (nch, nch) || throw(ArgumentError("$file_name: noise covariance does not match the channels."))
+    size(C) == (nch, nch) ||
+        throw(ArgumentError("$file_name: noise covariance does not match the channels."))
     eig, eigvec = if nz.data isa AbstractVector
         nz.data, Matrix{Float64}(LinearAlgebra.I, nch, nch)
     elseif !isnothing(nz.eig) && !isnothing(nz.eigvec)
@@ -138,12 +149,14 @@ function import_inv(file_name::String)::NA.INVERSE
     nzero = eig .> 0
     W = (eigvec .* (1 ./ sqrt.(max.(eig, 0))))[nzero, :]
     # rank of the inverse operator (compute_rank_inverse() of MNE-Python)
-    rank = nz.data isa AbstractVector ? nch - _fiff_projector_rank(projs, labels) : count(nzero)
+    rank =
+        nz.data isa AbstractVector ? nch - _fiff_projector_rank(projs, labels) :
+        count(nzero)
     # eigen fields of the whitened channels: columns of the non-zero rows of the whitener (files
     # of MNE-Python: all channels, MNE-C: the non-zero components)
     size(fields, 2) == nch ? (fields = fields[:, nzero]) :
-        size(fields, 2) == count(nzero) ||
-        throw(ArgumentError("$file_name: eigen fields do not match the noise covariance."))
+    size(fields, 2) == count(nzero) ||
+    throw(ArgumentError("$file_name: eigen fields do not match the noise covariance."))
     k = min(length(sing), rank)
     W = (W * P) ./ scale'
 
@@ -153,7 +166,11 @@ function import_inv(file_name::String)::NA.INVERSE
     weighted && (leads = leads ./ sqrt.(source_cov))
     ncol = size(leads, 1)
     ncol == length(source_cov) == size(source_nn, 1) ||
-        throw(ArgumentError("$file_name: eigen leads, source covariance and orientations do not match."))
+        throw(
+            ArgumentError(
+                "$file_name: eigen leads, source covariance and orientations do not match.",
+            ),
+        )
 
     # source spaces, in the frame of the inverse operator
     mri_head = nothing
@@ -172,7 +189,11 @@ function import_inv(file_name::String)::NA.INVERSE
         delete!(src.header, :patch_normals)
     end
     size(src.pos, 1) == nsrc ||
-        throw(ArgumentError("$file_name: $(size(src.pos, 1)) sources in the source spaces, $nsrc in the inverse operator."))
+        throw(
+            ArgumentError(
+                "$file_name: $(size(src.pos, 1)) sources in the source spaces, $nsrc in the inverse operator.",
+            ),
+        )
     # source orientations: rotated with the sources when the file is in the MRI frame (head
     # frame: as stored)
     depth_prior = haskey(covs, :depth) ? covs[:depth].data : nothing
@@ -206,7 +227,11 @@ function import_inv(file_name::String)::NA.INVERSE
     header = Dict{Symbol, Any}(
         :file_name => file_name,
         :file_type => "FIFF",
-        :methods => get(Dict(1 => ["MEG"], 2 => ["EEG"], 3 => ["MEG", "EEG"]), methods, String[]),
+        :methods => get(
+            Dict(1 => ["MEG"], 2 => ["EEG"], 3 => ["MEG", "EEG"]),
+            methods,
+            String[],
+        ),
         :depth_prior => depth_prior,
         :orient_prior => orient_prior,
         :projs => [p.description for p in projs],
@@ -241,8 +266,24 @@ end
 
 # projection items of a FIFF file (SSP, EEG average reference): description, kind, channels,
 # vectors (vectors × channels, SI), active
-function _fiff_projs(fo::Vector{Any})::Vector{@NamedTuple{description::String, kind::Any, ch_names::Vector{String}, vectors::Matrix{Float64}, active::Bool}}
-    projs = @NamedTuple{description::String, kind::Any, ch_names::Vector{String}, vectors::Matrix{Float64}, active::Bool}[]
+function _fiff_projs(
+    fo::Vector{Any},
+)::Vector{
+    @NamedTuple{
+        description::String,
+        kind::Any,
+        ch_names::Vector{String},
+        vectors::Matrix{Float64},
+        active::Bool,
+    },
+}
+    projs = @NamedTuple{
+        description::String,
+        kind::Any,
+        ch_names::Vector{String},
+        vectors::Matrix{Float64},
+        active::Bool,
+    }[]
     for inst in _fiff_instances(fo, "xfit_proj_item")
         p(t) = _fiff_get(fo, t; block = "xfit_proj_item", inst = inst)
         desc = something(p("description"), p("name"), "")
@@ -311,7 +352,11 @@ function _src_to_frame(
     elseif src.frame === :head && frame === :tkr && !isnothing(mri_head)
         inv(mri_head)
     else
-        throw(ArgumentError("$file_name: sources cannot be transformed from :$(src.frame) to :$frame."))
+        throw(
+            ArgumentError(
+                "$file_name: sources cannot be transformed from :$(src.frame) to :$frame.",
+            ),
+        )
     end
     return NA.SOURCESPACE(
         _apply_transform(T, src.pos),

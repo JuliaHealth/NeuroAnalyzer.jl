@@ -193,10 +193,13 @@ _nibs_dose_time(p::NA.NIBSPROTOCOL)::Float64 =
 
 # dose of each electrode of a TES protocol: f(|current|, area, time) → named tuple
 function _nibs_dose(p::NA.NIBSPROTOCOL, type::Symbol, f::Function)::DataFrame
-    p.type === type || throw(ArgumentError("protocol must be a $type protocol (type: $(p.type))."))
+    p.type === type ||
+        throw(ArgumentError("protocol must be a $type protocol (type: $(p.type))."))
     el = p.montage.elements
     t = _nibs_dose_time(p)
-    t > 0 || throw(ArgumentError("The protocol delivers no current (duration at full current: 0 s)."))
+    t > 0 || throw(
+        ArgumentError("The protocol delivers no current (duration at full current: 0 s)."),
+    )
     area = [_nibs_area(r.shape, r.width, r.height) for r in eachrow(el)]
     d = [
         r.current == 0 ? (charge = 0.0, current_density = 0.0, charge_density = 0.0) :
@@ -276,5 +279,11 @@ Pulse width and interval are taken from the protocol waveform. The electrode are
 tpcs_dose(p::NA.NIBSPROTOCOL)::DataFrame = _nibs_dose(
     p,
     :tPCS,
-    (i, a, t) -> tpcs_dose(; current = i, pad_area = a, duration = t, pw = p.waveform[:pw], isi = p.waveform[:isi]),
+    (i, a, t) -> tpcs_dose(;
+        current = i,
+        pad_area = a,
+        duration = t,
+        pw = p.waveform[:pw],
+        isi = p.waveform[:isi],
+    ),
 )

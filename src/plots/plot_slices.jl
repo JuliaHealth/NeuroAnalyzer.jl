@@ -41,10 +41,12 @@ function plot_slices(
     landmarks::Union{Nothing, DataFrame} = nothing,
 )::GLMakie.Figure
     # validate
-    dp = isnothing(dipole) ? nothing :
+    dp =
+        isnothing(dipole) ? nothing :
         _dipole_points(dipole, t, mri.frame; trans = trans, landmarks = landmarks)
     if isnothing(pos)
-        pos = isnothing(dp) ? [0, 0, 0] :
+        pos =
+            isnothing(dp) ? [0, 0, 0] :
             dp.pos[length(dp.gof) == size(dp.pos, 1) ? argmax(dp.gof) : 1, :]
     end
     length(pos) == 3 || throw(ArgumentError("pos must have 3 coordinates (x, y, z)."))
@@ -57,7 +59,7 @@ function plot_slices(
     sz = size(v)
 
     # slice indices (1-based) of pos; outside the volume: centre
-    p = round.(Int, (inv(a)*[Float64.(pos); 1])[1:3]) .+ 1
+    p = round.(Int, (inv(a) * [Float64.(pos); 1])[1:3]) .+ 1
     if !all(1 .<= p .<= sz)
         _info("pos is outside the volume, the centre of the volume is used")
         p = (sz .+ 1) .÷ 2

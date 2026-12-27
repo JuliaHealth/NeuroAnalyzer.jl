@@ -62,10 +62,10 @@ function av_run(av_plan; language = "EN", size = (600, 425), seed = 1)
     av_w = test_window(; visible = false, size = size, bg = :white) do w
         a = av_a[] =
             NA._avh_build!(
-            w,
-            language;
-            rng = NA.Random.Xoshiro(seed),
-        )
+                w,
+                language;
+                rng = NA.Random.Xoshiro(seed),
+            )
         av_n, av_done = Ref(0), Ref(0)
         w.input = function ()
             # a click every 3 frames
@@ -91,11 +91,13 @@ function av_run(av_plan; language = "EN", size = (600, 425), seed = 1)
     end
     return (w = av_w, s = av_s[], a = av_a[], seen = av_seen)
 end
-av = av_run([
-    (:softer, 1), (:softer, 1), (:louder, 1), (-0.25, 0.0), (:play, 1),
-    (:gender, 2), (:character, 3), (:play, 1), (:type, 3), (:gender, 1), (:play, 1), (:stop, 1),
-    (0.25, 0.0), (:type, 1), (:louder, 1), (:louder, 1), (:finish, 1),
-]; language = "PL")
+av = av_run(
+    [
+        (:softer, 1), (:softer, 1), (:louder, 1), (-0.25, 0.0), (:play, 1),
+        (:gender, 2), (:character, 3), (:play, 1), (:type, 3), (:gender, 1), (:play, 1),
+        (:stop, 1),
+        (0.25, 0.0), (:type, 1), (:louder, 1), (:louder, 1), (:finish, 1),
+    ]; language = "PL")
 # at the start: a male voice in the center of the head
 @test isequal(
     av.seen[1][[:type, :language, :gender, :character, :volume, :left, :right, :x, :y]],
@@ -129,15 +131,17 @@ av = av_run([
 av_plan = [fill((:play, 1), 6); (0.1, 0.2); (:finish, 1)]
 av = av_run(av_plan)
 av_u = [s.utterance for s in av.seen]
-@test !allequal(av_u) && av_u == [s.utterance for s in av_run(av_plan; size = (900, 500)).seen]
+@test !allequal(av_u) &&
+      av_u == [s.utterance for s in av_run(av_plan; size = (900, 500)).seen]
 # all boxes and the picture are in the window and do not overlap
 av_b = [b for c in av.a.controls for b in c.boxes]
-av_in(b) = all(abs.(b.origin) .<= (300, 212.5)) && all(abs.(b.origin .+ b.widths) .<= (300, 212.5))
+av_in(b) =
+    all(abs.(b.origin) .<= (300, 212.5)) && all(abs.(b.origin .+ b.widths) .<= (300, 212.5))
 @test all(av_in, av_b)
 @test all(b -> b.origin[1] + b.widths[1] < av.a.area[1], av_b)
 @test all(
     i == j || any(av_b[i].origin .+ av_b[i].widths .<= av_b[j].origin) ||
-    any(av_b[j].origin .+ av_b[j].widths .<= av_b[i].origin) for i in eachindex(av_b),
+        any(av_b[j].origin .+ av_b[j].widths .<= av_b[i].origin) for i in eachindex(av_b),
     j in eachindex(av_b)
 )
 # ESC: no settings
@@ -234,8 +238,10 @@ fi_plan = Dict(
     # a tap made during the beep, three taps (one with auto-repeat of the key) and one that is
     # still pressed at the end of the trial
     1 => [
-        (0.0, :down), (0.0, :up), (0.15, :down), (0.2, :up), (0.25, :down), (0.28, :repeat),
-        (0.31, :repeat), (0.35, :up), (0.4, :down), (0.45, :up), (0.55, :down), (0.75, :up),
+        (0.0, :down), (0.0, :up), (0.15, :down), (0.2, :up), (0.25, :down),
+        (0.28, :repeat),
+        (0.31, :repeat), (0.35, :up), (0.4, :down), (0.45, :up), (0.55, :down),
+        (0.75, :up),
     ],
     2 => [(0.25, :down), (0.3, :up)],
     3 => [(0.2, :down), (0.25, :up)],
@@ -250,7 +256,12 @@ fi_n(t, len) = length(NA._ftt_period(fi.p, fi.r, t, len)[1])
 fi_p, fi_r = NA._ftt_period(fi.p, fi.r, fi.t[1], 0.6)
 @test all(0 .< fi_p .< fi_r .< 0.6) && argmax(fi_r .- fi_p) == 2
 # a button; no intervals
-fi = fi_run(Dict(1 => [(0.2, :down), (0.3, :up)]); is_button = true, trials = 1, interval = 0)
+fi = fi_run(
+    Dict(1 => [(0.2, :down), (0.3, :up)]);
+    is_button = true,
+    trials = 1,
+    interval = 0,
+)
 @test fi.beeps == 2 && isempty(fi.i) && fi_n.(fi.t, 0.6) == [1]
 # ESC in the second trial: only the first one is complete
 fi = fi_run(Dict(1 => [(0.2, :down), (0.3, :up)], 3 => [(0.2, :esc)]))
@@ -391,7 +402,8 @@ tl_w = test_window(; visible = false, file_name = tl_file, overwrite = true) do 
     @test isequal(tl_read("log_keys.csv"), w.keys[1:3, :]) # pressed before the first flip
     @test tl_read("log_sounds.csv") == w.sounds[1:2, :]
     d = tl_read("log_flips.csv")
-    @test d.flip == 1:nrow(d) && d.time == w.flips[1:nrow(d)] && 15 < nrow(d) < length(w.flips)
+    @test d.flip == 1:nrow(d) && d.time == w.flips[1:nrow(d)] &&
+          15 < nrow(d) < length(w.flips)
     # a long stimulus: about every second
     test_show!(w; duration = 1.3, label = "long")
     @test tl_read("log.csv").label[end] == "second" && nrow(tl_read("log.csv")) == 6
@@ -457,7 +469,7 @@ test_window(; visible = false) do w
     w.aborted = true
     NA._test_settle!(w, false)
     @test length(w.flips) == 3
-    w.aborted = false
+    return w.aborted = false
 end
 
 @info "Test: test_response()"
@@ -641,7 +653,10 @@ end
 @info "Test: test_resume()"
 # sessions that ended early are made from the complete one
 tq_dir = joinpath(te_dir, "data")
-tq_base = joinpath(tq_dir, replace(tr_out[findfirst(endswith("_info.toml"), tr_out)], "_info.toml" => ""))
+tq_base = joinpath(
+    tq_dir,
+    replace(tr_out[findfirst(endswith("_info.toml"), tr_out)], "_info.toml" => ""),
+)
 tq_info = read(tq_base * "_info.toml", String)
 tq_csv = readlines(tq_base * "_trials.csv"; keep = true)
 # `n`: rows of the trials in the file; `last`: a part of the next one; `change`: of _info.toml
@@ -653,10 +668,13 @@ function tq_cut(n; last = "", change = "interrupted = false" => "interrupted = t
 end
 tq_run(f = tq_base * "_info.toml"; kwargs...) =
     test_resume(f; visible = false, size = (300, 200), kwargs...)
-tq_new() = joinpath(tq_dir, only(
-    f for f in readdir(tq_dir) if
-    endswith(f, "_info.toml") && !occursin(basename(tq_base), f) && !(f in tq_old)
-))
+tq_new() = joinpath(
+    tq_dir,
+    only(
+        f for f in readdir(tq_dir) if
+        endswith(f, "_info.toml") && !occursin(basename(tq_base), f) && !(f in tq_old)
+    ),
+)
 tq_old = String[]
 @test occursin("n_finished = 13", tq_info)
 @test_throws "All trials" tq_run()
@@ -683,7 +701,14 @@ tq_d = NA.TOML.parsefile(tq_1)
 @test_throws "already resumed" tq_run()
 @test_throws "All trials" tq_run(tq_1)
 # the resumed session was stopped with ESC in its third trial: resumed again
-write(tq_1, replace(read(tq_1, String), "aborted = false" => "aborted = true", "n_finished = 8" => "n_finished = 2"))
+write(
+    tq_1,
+    replace(
+        read(tq_1, String),
+        "aborted = false" => "aborted = true",
+        "n_finished = 8" => "n_finished = 2",
+    ),
+)
 push!(tq_old, basename(tq_1))
 sleep(1.1)
 tq_w = tq_run(replace(tq_1, "_info.toml" => ".csv")) # any file of the session
@@ -730,7 +755,19 @@ tq_left(n) = NA._test_left(tq_plan, tq_rows, 10, n)
 # names of the keys
 @test isnothing(
     NA._test_check_keys(
-        ["left", "right", "up", "down", "end", "home", "page_up", "1", "kp_1", "f1", "left_shift"],
+        [
+        "left",
+        "right",
+        "up",
+        "down",
+        "end",
+        "home",
+        "page_up",
+        "1",
+        "kp_1",
+        "f1",
+        "left_shift",
+    ],
     ),
 )
 @test_throws ArgumentError NA._test_check_keys(["Left"])
@@ -746,7 +783,10 @@ te_set = joinpath(te_dir, "tester-test-settings.toml")
 write(joinpath(te_dir, "set.toml"), "[sound]\ndevice = \"pulse\"\nlatency = 0.05\n")
 te_s = NA._test_settings(joinpath(te_dir, "set.toml"))
 @test te_s.sound_device == "pulse" && te_s.sound_latency == 0.05
-write(joinpath(te_dir, "set.toml"), "[sound]\noutput_delay = -0.01\ncalibration = [-20, 74.5]\n")
+write(
+    joinpath(te_dir, "set.toml"),
+    "[sound]\noutput_delay = -0.01\ncalibration = [-20, 74.5]\n",
+)
 te_s = NA._test_settings(joinpath(te_dir, "set.toml"))
 @test te_s.sound_output_delay == -0.01 && te_s.sound_calibration == (-20.0, 74.5)
 for te_bad in ("output_delay = 20", "calibration = 94", "calibration = [3, 94]")
@@ -966,7 +1006,7 @@ for ts_gamma in (nothing, 2.2, [1.8, 2.2, 2.6])
             )
             s.plot.visible = true
             c = s.fields["color"]
-            c = [parse(Int64, c[i:(i+1)]; base = 16) for i in (2, 4, 6)]
+            c = [parse(Int64, c[i:(i + 1)]; base = 16) for i in (2, 4, 6)]
             ts_px, ts_bg = ts_sent(w)
             @test ts_px == ts_f(c)
             @test ts_bg == ts_f([128, 128, 128]) || ts_bg == ts_f([127, 127, 127])
@@ -1048,7 +1088,8 @@ ts_bg = Float64(GLMakie.to_color("gray50").r)
 ts_img = ts_red(ts_pattern("grating"))
 @test size(ts_img) == (80, 40) && all(ts_img .== ts_img[:, 1])
 @test ts_img ≈ reverse(ts_img; dims = 1) && ts_img[40, 1] > ts_bg > ts_img[30, 1]
-@test ts_img[:, 1] ≈ ts_bg .* (1 .+ 0.5 .* cospi.(2 .* 0.05 .* ((1:80) .- 40.5))) atol = 1e-6
+@test ts_img[:, 1] ≈ ts_bg .* (1 .+ 0.5 .* cospi.(2 .* 0.05 .* ((1:80) .- 40.5))) atol =
+    1e-6
 # phase: 90° moves the bars by a quarter of a cycle (5 px) to the left
 @test ts_red(ts_pattern("grating", "phase" => 90))[1:75, 1] ≈
       ts_red(ts_pattern("grating"))[6:80, 1] atol = 1e-6
@@ -1111,7 +1152,7 @@ test_window(; visible = false, size = (200, 100)) do w
             NA._test_animate!([s], i)
             push!(frame, i)
             # pixel to the upper right of the center
-            push!(out, GLMakie.colorbuffer(w.screen)[50, 101].r)
+            return push!(out, GLMakie.colorbuffer(w.screen)[50, 101].r)
         end
         @test !any(x -> x.visible[], p)
         @test frame[1] == 0 && length(unique(out .> 0.9)) == 2
@@ -1154,13 +1195,22 @@ end
 # also when the file is loaded
 write(
     joinpath(te_dir, "black.toml"),
-    replace(read(joinpath(te_dir, "tester-test-patterns.toml"), String), "gray50" => "black"),
+    replace(
+        read(joinpath(te_dir, "tester-test-patterns.toml"), String),
+        "gray50" => "black",
+    ),
 )
 @test_throws "black background" test_load(joinpath(te_dir, "black.toml"))
 
 # stimuli in scripts
 test_window(; visible = false, size = (200, 100)) do w
-    p = test_stimulus!(w, "checkerboard"; size = (80, 40), check = 10, colors = [:white, :black])
+    p = test_stimulus!(
+        w,
+        "checkerboard";
+        size = (80, 40),
+        check = 10,
+        colors = [:white, :black],
+    )
     @test !p.visible[]
     p.visible = true
     @test GLMakie.colorbuffer(w.screen)[50, 101] == GLMakie.RGBf(1, 1, 1)
@@ -1269,7 +1319,9 @@ function tv_shot(w, s, i = nothing)
     isnothing(i) || NA._test_animate!([s], i)
     img = GLMakie.colorbuffer(w.screen)
     foreach(p -> p.visible = false, plots)
-    return [Float64(getfield(img[101 - y, x], c)) for c in (:r, :g, :b), x = 1:200, y = 1:100]
+    return [
+        Float64(getfield(img[101 - y, x], c)) for c in (:r, :g, :b), x = 1:200, y = 1:100
+    ]
 end
 tv_bg = Float64(GLMakie.to_color("gray50").r)
 # x and y of the center of the pixels different from the background
@@ -1304,10 +1356,24 @@ test_window(; visible = false, size = (200, 100), bg = "gray50") do w
         @test (img .> 0.5) == (repeat(r; inner = (4, 4)) .== 1)
     end
     # distribution
-    img = tv_shot(w, tv_stim(w, "noise", "element" => 1, "style" => "uniform"), 0)[1, 61:140, 31:70] ./ tv_bg .- 1
+    img =
+        tv_shot(w, tv_stim(w, "noise", "element" => 1, "style" => "uniform"), 0)[
+            1,
+            61:140,
+            31:70,
+        ] ./ tv_bg .- 1
     @test minimum(img) < -0.98 && maximum(img) > 0.98 && abs(sum(img) / 3200) < 0.04
     @test sum(abs2, img) / 3200 ≈ 1 / 3 atol = 0.03
-    img = tv_shot(w, tv_stim(w, "noise", "element" => 1, "style" => "gauss", "contrast" => 0.2), 0)[1, 61:140, 31:70] ./ tv_bg .- 1
+    img =
+        tv_shot(
+            w,
+            tv_stim(w, "noise", "element" => 1, "style" => "gauss", "contrast" => 0.2),
+            0,
+        )[
+            1,
+            61:140,
+            31:70,
+        ] ./ tv_bg .- 1
     @test sqrt(sum(abs2, img) / 3200) ≈ 0.2 atol = 0.01
     @test_throws "rate = 25.0 is not possible" tv_stim(w, "noise", "rate" => 25)
 
@@ -1331,12 +1397,26 @@ test_window(; visible = false, size = (200, 100), bg = "gray50") do w
     for (i, a) in ((0, 0.25), (1, 0.5), (2, 0.25), (3, 0))
         @test tv_shot(w, s, i)[1, 88, 58] ≈ a + (1 - a) * tv_bg atol = 1.01 / 255
     end
-    @test_throws "cannot be loaded" NA._test_movie_load(joinpath(te_dir, "tester-test-motion.csv"))
+    @test_throws "cannot be loaded" NA._test_movie_load(
+        joinpath(te_dir, "tester-test-motion.csv"),
+    )
     @test_throws "does not fit in the memory" NA._test_movie_load(
         joinpath(te_dir, "tester-test-movie.mkv"); memory = 5000.0)
 
     # sinusoidal flicker: 7 Hz (not a whole number of frames), starts at the maximum
-    for (k, x) in (("sin", ()), ("text", ("text" => "■", "size" => 60, "flicker" => 7, "flicker_wave" => "sin", "flicker_phase" => 90)))
+    for (k, x) in (
+        ("sin", ()),
+        (
+            "text",
+            (
+                "text" => "■",
+                "size" => 60,
+                "flicker" => 7,
+                "flicker_wave" => "sin",
+                "flicker_phase" => 90,
+            ),
+        ),
+    )
         s = tv_stim(w, k, x...)
         img = [maximum(tv_shot(w, s, i)[1, :, :]) for i = 0:20]
         lev = tv_bg .+ (1 - tv_bg) .* (1 .+ cospi.(2 .* 7 .* (0:20) ./ 60)) ./ 2
@@ -1350,13 +1430,20 @@ test_window(; visible = false, size = (200, 100), bg = "gray50") do w
         @test all(abs.(tv_center(tv_shot(w, s, i)) .- (i, 20 * sinpi(2 * i / 60))) .< 0.6)
     end
     # both pictures of a pattern reversal move
-    s = tv_stim(w, "radial", "size" => 40, "motion" => Dict{String, Any}("velocity" => Any[60, 0]))
+    s = tv_stim(
+        w,
+        "radial",
+        "size" => 40,
+        "motion" => Dict{String, Any}("velocity" => Any[60, 0]),
+    )
     @test all(abs.(tv_center(tv_shot(w, s, 9)) .- (9, 0)) .< 0.6)
 
     # radial checkerboard: 8 sectors, 4 rings of 10 px
     s = tv_stim(w, "radial")
     img = tv_shot(w, s, 0)
-    px(r, deg) = img[1, round(Int64, 100.5 + r * cosd(deg)), round(Int64, 50.5 + r * sind(deg))] > 0.5
+    px(r, deg) =
+        img[1, round(Int64, 100.5 + r * cosd(deg)), round(Int64, 50.5 + r * sind(deg))] >
+        0.5
     @test [px(r, 22.5) for r in (5, 15, 25, 35)] == [true, false, true, false]
     @test [px(25, d) for d = 22.5:45:360] == repeat([true, false], 4)
     @test img[1, 100, 95] ≈ tv_bg atol = 1.01 / 255 # beyond the disk
@@ -1398,15 +1485,26 @@ test_window(; visible = false, size = (200, 100), bg = "gray50") do w
 end
 
 # random dots: the state, without the window
-function tv_dots(; n = 1000, n_signal = 500, lifetime = 0, position = false, different = false, seed = 1)
+function tv_dots(;
+    n = 1000,
+    n_signal = 500,
+    lifetime = 0,
+    position = false,
+    different = false,
+    seed = 1,
+)
     d = NA._TestDots(GLMakie.Point2f(0, 0), (50.0, 50.0), true, n_signal, 0.0, 2.0,
-        lifetime, position, different, fill((0.0, 0.0), n), zeros(n), zeros(Int64, n), collect(1:n),
+        lifetime, position, different, fill((0.0, 0.0), n), zeros(n), zeros(Int64, n),
+        collect(1:n),
         NA.Random.Xoshiro(0), 0)
     NA._test_dots_start!(d, seed)
     return d
 end
 # dots that moved by 2 px to the right
-tv_right(a, b) = [isapprox(q[1] - p[1], 2; atol = 1e-9) && isapprox(q[2], p[2]; atol = 1e-9) for (p, q) in zip(a, b)]
+tv_right(a, b) = [
+    isapprox(q[1] - p[1], 2; atol = 1e-9) && isapprox(q[2], p[2]; atol = 1e-9) for
+    (p, q) in zip(a, b)
+]
 tv_step(d) = (a = copy(d.xy); NA._test_dots_step!(d); tv_right(a, d.xy))
 d = tv_dots()
 @test all(p -> all(abs.(p) .<= 50), d.xy)
@@ -1439,7 +1537,8 @@ d = tv_dots(; n_signal = 1000, lifetime = 5)
 test_window(; visible = false, size = (200, 100), bg = "gray50") do w
     w.refresh_rate = 60.0
     s = tv_stim(w, "dots", "seed" => 5)
-    @test s.dots.lifetime == 6 && s.dots.step == 1 && s.dots.n_signal == round(0.5 * round(200 * 4 / pi))
+    @test s.dots.lifetime == 6 && s.dots.step == 1 &&
+          s.dots.n_signal == round(0.5 * round(200 * 4 / pi))
     # after dropped frames: the same picture as without them; the same again
     a = tv_shot(w, s, 0)
     b = [tv_shot(w, s, i) for i = 1:5][end]
@@ -1490,7 +1589,13 @@ end
 tv_font = GLMakie.Makie.assetpath("fonts", "TeXGyreHerosMakie-Bold.otf")
 cp(tv_font, joinpath(te_dir, "bold.otf"))
 tv_toml = read(joinpath(te_dir, "tester-test-motion.toml"), String)
-write(joinpath(te_dir, "font.toml"), replace(tv_toml, "background = \"gray50\"" => "background = \"gray50\"\nfont = \"bold.otf\""))
+write(
+    joinpath(te_dir, "font.toml"),
+    replace(
+        tv_toml,
+        "background = \"gray50\"" => "background = \"gray50\"\nfont = \"bold.otf\"",
+    ),
+)
 tv_f = test_load(joinpath(te_dir, "font.toml"))
 @test tv_f.window["font"] == joinpath(te_dir, "bold.otf")
 test_window(; visible = false, size = (200, 100), bg = "gray50") do w
@@ -1498,7 +1603,10 @@ test_window(; visible = false, size = (200, 100), bg = "gray50") do w
     b = tv_shot(w, tv_stim(w, "text", "font" => "bold.otf"))
     @test sum(b .> 0.8) > 1.2 * sum(a .> 0.8)
 end
-write(joinpath(te_dir, "font.toml"), replace(tv_toml, "background = \"gray50\"" => "font = \"No Such Font\""))
+write(
+    joinpath(te_dir, "font.toml"),
+    replace(tv_toml, "background = \"gray50\"" => "font = \"No Such Font\""),
+)
 @test_throws "is not installed" test_load(joinpath(te_dir, "font.toml"))
 @test_throws "not found" tv_field("text", "font" => "missing.ttf")
 
@@ -1514,7 +1622,10 @@ test_window(; visible = false, size = (200, 100), bg = "gray50") do w
     out = Bool[]
     test_show!(i -> push!(out, at(101, 51)), w, p; frames = 24)
     @test out == repeat([true, false]; inner = 6, outer = 2)
-    @test !any(s -> s[1].reversed isa GLMakie.AbstractPlot && s[1].reversed.visible[], values(w.animated))
+    @test !any(
+        s -> s[1].reversed isa GLMakie.AbstractPlot && s[1].reversed.visible[],
+        values(w.animated),
+    )
     p = test_stimulus!(w, "rectangle"; size = 10, motion = (velocity = (120, 0),))
     x = Float64[]
     test_show!(i -> push!(x, GLMakie.translation(p)[][1]), w, p; frames = 4)
@@ -1604,7 +1715,8 @@ tn_x = tn_data("train")
 # file: 1 channel, 44100 Hz, resampled to 48000 Hz without a change of the frequency
 tn_x = tn_data("file")
 @test size(tn_x, 2) == 4800 && all(iszero, tn_x[1, :])
-@test maximum(abs, tn_x[2, 1000:3800] .- 0.5 .* sinpi.(2 .* 500 .* (999:3799) ./ 48000)) < 1e-3
+@test maximum(abs, tn_x[2, 1000:3800] .- 0.5 .* sinpi.(2 .* 500 .* (999:3799) ./ 48000)) <
+      1e-3
 @test maximum(abs, tn_data("file", "level" => -20)) ≈ 0.05 atol = 3e-3
 
 # mixing: exact position of the onset, sum of the sounds, volume, limits
@@ -1736,7 +1848,13 @@ to_soa(w, name, step) =
     w.sounds.onset[w.sounds.label .== name] .- w.events.onset[w.events.label .== step]
 for to_delay in (0.0, 0.03)
     write(to_set, "[sound]\noutput_delay = $to_delay\ncalibration = [-20, 70]\n")
-    w = test_run(to_file; settings = to_set, visible = false, save = false, size = (200, 100))
+    w = test_run(
+        to_file;
+        settings = to_set,
+        visible = false,
+        save = false,
+        size = (200, 100),
+    )
     @test nrow(w.sounds) == 4 * 5 && w.sounds.trial == repeat(1:4; inner = 5)
     @test w.header[:sound_output_delay] == to_delay
     # a frame dropped just before the onset (busy computer) is counted
@@ -1772,17 +1890,33 @@ rm(to_set)
 test_window(; visible = false, size = (200, 100), sound_calibration = (-20, 70)) do w
     rms(s) = sqrt(sum(abs2, s.data) / length(s.data))
     ref = rms(test_sound!(w; frequency = 1000, duration = 1, level = -30, ramp = 0))
-    @test rms(test_sound!(w; frequency = 1000, duration = 1, level_spl = 60, ramp = 0)) ≈ ref
-    @test rms(test_sound!(w; style = "pink", duration = 1, level_spl = 60, ramp = 0)) ≈ ref rtol = 1e-3
+    @test rms(test_sound!(w; frequency = 1000, duration = 1, level_spl = 60, ramp = 0)) ≈
+          ref
+    @test rms(test_sound!(w; style = "pink", duration = 1, level_spl = 60, ramp = 0)) ≈ ref rtol =
+        1e-3
     s = test_sound!(w; file = joinpath(te_dir, "tester-test-sound.wav"), level_spl = 60)
     @test rms(s) ≈ ref rtol = 0.01
     @test maximum(test_sound!(w; style = "click", level_spl = 60).data) ≈ 10^(-30 / 20)
-    @test test_sound!(w; frequency = 500, duration = 1, volume = (0.2, 0.4)).fields["volume"] == (0.2, 0.4)
-    @test_throws "at most 90.0" test_sound!(w; frequency = 500, duration = 1, level_spl = 91)
-    @test_throws "at most 80.0" test_sound!(w; style = "white", duration = 1, level_spl = 81)
+    @test test_sound!(w; frequency = 500, duration = 1, volume = (0.2, 0.4)).fields["volume"] ==
+          (0.2, 0.4)
+    @test_throws "at most 90.0" test_sound!(
+        w;
+        frequency = 500,
+        duration = 1,
+        level_spl = 91,
+    )
+    @test_throws "at most 80.0" test_sound!(
+        w;
+        style = "white",
+        duration = 1,
+        level_spl = 81,
+    )
 end
 @test_throws "sound_output_delay" test_window(; visible = false, sound_output_delay = 20)
-@test_throws "sound_calibration" test_window(; visible = false, sound_calibration = (10, 70))
+@test_throws "sound_calibration" test_window(;
+    visible = false,
+    sound_calibration = (10, 70),
+)
 # scripts
 to_w = test_window(; visible = false, size = (200, 100)) do w
     sq = poly!(w.scene, GLMakie.Rect(-10, -10, 20, 20); color = :white, visible = false)
@@ -1793,7 +1927,7 @@ to_w = test_window(; visible = false, size = (200, 100)) do w
             test_show!(w; frames = 10, next_sound = a)
             test_show!(w, sq; frames = 5, sound = a)
         end
-        test_show!(w, sq; frames = 5, sound = b)
+        return test_show!(w, sq; frames = 5, sound = b)
     end
     @test nrow(w.sounds) == 0 && isempty(w.audio.next) && w.audio.prolonged == 0
     test_show!(w; frames = 10, next_sound = a, label = "before")
@@ -1802,7 +1936,8 @@ to_w = test_window(; visible = false, size = (200, 100)) do w
     @test w.audio.prolonged == 0 && w.sounds.trial == [1]
     # not announced: the last picture stays longer
     seen = Bool[]
-    w.input = () -> (length(w.flips) > length(seen) && push!(seen, sq.visible[]); nothing)
+    w.input =
+        () -> (length(w.flips) > length(seen) && push!(seen, sq.visible[]); nothing)
     n = length(w.flips)
     append!(seen, falses(n))
     test_show!(w; frames = 10, sound = b, label = "not announced")
@@ -1820,7 +1955,10 @@ end
 @test to_w.header[:sound_prolonged] == 2
 if to_w.header[:sound_shifted] == 1
     @test to_w.sounds.onset[[1, 2, 4]] ≈
-          [only(to_w.events.onset[to_w.events.label .== l]) for l in ("announced", "not announced", "later")] atol =
+          [
+        only(to_w.events.onset[to_w.events.label .== l]) for
+        l in ("announced", "not announced", "later")
+    ] atol =
         0.008
 end
 
@@ -1844,7 +1982,8 @@ tc_w = test_window(; visible = false, size = (400, 300),
         i == 6 && tc_click(w, -50, 30, GLMakie.Mouse.right)
         return nothing
     end
-    @test w.keys.key == ["mouse_left", "mouse_right"] && w.clicks.button == ["left", "right"]
+    @test w.keys.key == ["mouse_left", "mouse_right"] &&
+          w.clicks.button == ["left", "right"]
     r = test_click(w; from = t)
     @test (r.button, r.x, r.y) == ("left", 10, -20) && r.rt == w.clicks.time[1] - t > 0
     @test test_click(w; button = "any", area = (-50, 30, 10, 10)).button == "right"
@@ -1860,17 +1999,31 @@ tc_w = test_window(; visible = false, size = (400, 300),
         label = "language", position = (0, 100), size = (60, 30), gap = 10)
     @test [b.origin[1] for b in lang.boxes] == [-100, -30, 40]
     @test all(b.origin[2] == 85 for b in lang.boxes)
-    grid = test_choice!(w, ["1", "2", "3"]; columns = 2, size = (40, 20), gap = 0, selected = 0)
+    grid = test_choice!(
+        w,
+        ["1", "2", "3"];
+        columns = 2,
+        size = (40, 20),
+        gap = 0,
+        selected = 0,
+    )
     @test [Tuple(b.origin) for b in grid.boxes] == [(-40, 0), (0, 0), (-40, -20)]
     ok = test_button!(() -> push!(log, :ok), w, "OK"; position = (0, -60))
     off = test_button!(() -> push!(log, :off), w, "off"; position = (-120, -120),
         size = (80, 20), enabled = false)
-    ending = test_button!(() -> push!(log, :end), w, "End"; position = (120, -120), size = (80, 20))
+    ending = test_button!(
+        () -> push!(log, :end),
+        w,
+        "End";
+        position = (120, -120),
+        size = (80, 20),
+    )
     items = (lang, grid, ok, off, ending)
     @test !any(p.visible[] for c in items for p in c.plots)
     tc_click(w, 120, -120) # before the controls appear: ignored
     acts = Dict(
-        2 => (50, 100), 3 => (0, -60), 4 => (50, 100), 5 => (-120, -120), 6 => (-180, 0),
+        2 => (50, 100), 3 => (0, -60), 4 => (50, 100), 5 => (-120, -120),
+        6 => (-180, 0),
         7 => (-20, -10), 9 => (120, -120),
     )
     seen = Int64[]
@@ -1926,8 +2079,9 @@ end
 # ESC while the controls are shown
 tc_w = test_window(; visible = false) do w
     b = test_button!(w, "End")
-    w.input = () -> length(w.flips) > 3 &&
-        (GLMakie.events(w.scene).keyboardbutton[] = tw_esc)
+    w.input =
+        () -> length(w.flips) > 3 &&
+              (GLMakie.events(w.scene).keyboardbutton[] = tw_esc)
     return test_controls!(w, b; end_buttons = b)
 end
 @test tc_w.aborted && isnothing(tc_w.screen)
@@ -1941,8 +2095,9 @@ rs_release(w, k) = rs_key(w, k, GLMakie.Keyboard.release)
 rs_type(w, c) = GLMakie.events(w.scene).unicode_input[] = c
 rs_move(w, x, y) =
     GLMakie.events(w.scene).mouseposition[] = size(w.scene) ./ 2 .+ Float64.((x, y))
-rs_button(w, action) = GLMakie.events(w.scene).mousebutton[] =
-    GLMakie.Makie.MouseButtonEvent(GLMakie.Mouse.left, action)
+rs_button(w, action) =
+    GLMakie.events(w.scene).mousebutton[] =
+        GLMakie.Makie.MouseButtonEvent(GLMakie.Mouse.left, action)
 function rs_click(w, x, y)
     rs_move(w, x, y)
     rs_button(w, GLMakie.Mouse.press)
@@ -1952,8 +2107,10 @@ function rs_participant(w, acts, f = Returns(nothing))
     n_done = Dict{Any, Int64}()
     n_events, n_flips = 0, 0
     w.input = function ()
-        w.pending == 0 && nrow(w.events) > 0 && isnan(w.events.duration[end]) || return nothing
-        nrow(w.events) == n_events || ((n_events, n_flips) = (nrow(w.events), length(w.flips)))
+        w.pending == 0 && nrow(w.events) > 0 && isnan(w.events.duration[end]) ||
+            return nothing
+        nrow(w.events) == n_events ||
+            ((n_events, n_flips) = (nrow(w.events), length(w.flips)))
         id = (w.block, w.trial, w.events.label[end])
         f(id)
         a = get(acts, id, [])
@@ -1971,12 +2128,15 @@ rs_dir = mktempdir()
 rs_saved() = CSV.read(joinpath(rs_dir, "rs_trials.csv"), DataFrame)
 rs_acts = Dict(
     # not on the stimulus, then on it
-    ("start", 0, "start") => [(1, w -> rs_click(w, 0, 0)), (3, w -> rs_click(w, 200, 0))],
-    ("search", 1, "target") => [(1, w -> rs_click(w, 0, 100)), (3, w -> rs_click(w, -280, 0))],
+    ("start", 0, "start") =>
+        [(1, w -> rs_click(w, 0, 0)), (3, w -> rs_click(w, 200, 0))],
+    ("search", 1, "target") =>
+        [(1, w -> rs_click(w, 0, 100)), (3, w -> rs_click(w, -280, 0))],
     # the upper one of two stimuli
     ("search", 2, "target") => [(2, w -> rs_click(w, -150, 0))],
     # beside the circle, within the square around it
-    ("search", 3, "target") => [(1, w -> rs_click(w, 255, 55)), (2, w -> rs_click(w, 0, -200))],
+    ("search", 3, "target") =>
+        [(1, w -> rs_click(w, 255, 55)), (2, w -> rs_click(w, 0, -200))],
     # released in the next trial: the trial is saved after the release
     ("search", 4, "target") => [(2, w -> rs_key(w, K.space))],
     ("position", 1, "flash") => [
@@ -1988,8 +2148,10 @@ rs_acts = Dict(
         (4, w -> @test rs_saved().response_duration == w.trials.response_duration[1:4]),
     ],
     ("series", 1, "sequence") => [
-        (1, w -> rs_key(w, K._1)), (3, w -> rs_release(w, K._1)), (3, w -> rs_key(w, K.a)),
-        (4, w -> rs_key(w, K._2)), (6, w -> rs_key(w, K._3)), (7, w -> rs_key(w, K._1)),
+        (1, w -> rs_key(w, K._1)), (3, w -> rs_release(w, K._1)),
+        (3, w -> rs_key(w, K.a)),
+        (4, w -> rs_key(w, K._2)), (6, w -> rs_key(w, K._3)),
+        (7, w -> rs_key(w, K._1)),
     ],
     ("series", 1, "feedback") => [(1, w -> (rs_release(w, K._3); rs_release(w, K._2)))],
     ("series", 2, "sequence") => [(1, w -> rs_key(w, K._3)), (4, w -> rs_key(w, K._1))],
@@ -1998,13 +2160,17 @@ rs_acts = Dict(
     ("rating", 1, "pain") => [
         (1, w -> rs_click(w, 0, -80)), (2, w -> rs_move(w, 0, 0)),
         (3, w -> rs_button(w, GLMakie.Mouse.press)), (4, w -> rs_move(w, 126, 5)),
-        (5, w -> rs_button(w, GLMakie.Mouse.release)), (6, w -> rs_move(w, -100, 0)),
+        (5, w -> rs_button(w, GLMakie.Mouse.release)),
+        (6, w -> rs_move(w, -100, 0)),
         (8, w -> rs_click(w, 0, -80)),
     ],
     ("rating", 1, "recall") => [
-        (1, w -> foreach(c -> rs_type(w, c), " Óxx")), (2, w -> rs_key(w, K.backspace)),
-        (2, w -> rs_key(w, K.backspace, K.repeat)), (3, w -> foreach(c -> rs_type(w, c), "smałego")),
-        (4, w -> rs_key(w, K.backspace)), (4, w -> rs_type(w, 'a')), (5, w -> rs_key(w, K.enter)),
+        (1, w -> foreach(c -> rs_type(w, c), " Óxx")),
+        (2, w -> rs_key(w, K.backspace)),
+        (2, w -> rs_key(w, K.backspace, K.repeat)),
+        (3, w -> foreach(c -> rs_type(w, c), "smałego")),
+        (4, w -> rs_key(w, K.backspace)), (4, w -> rs_type(w, 'a')),
+        (5, w -> rs_key(w, K.enter)),
     ],
     # not confirmed
     ("rating", 1, "late") => [(2, w -> rs_click(w, -250, 0))],
@@ -2028,12 +2194,17 @@ function rs_run(e, acts; file_name = "")
         @test !any(ismissing, w.trials.onset) && !any(ismissing, w.trials.response[1:7])
         w.trials = trials
         @test isempty(w.held) && nrow(w.keys) == nrow(w.clicks) == 0 && isnothing(w.typed)
-        rs_participant(w, acts, function (id)
-            id[3] == "feedback" || return nothing
-            for s in stimuli
-                s.fields["type"] == "text" && s.plot.visible[] && (feedback[id] = s.fields["text"])
-            end
-        end)
+        rs_participant(
+            w,
+            acts,
+            function (id)
+                id[3] == "feedback" || return nothing
+                for s in stimuli
+                    s.fields["type"] == "text" && s.plot.visible[] &&
+                        (feedback[id] = s.fields["text"])
+                end
+            end,
+        )
         for i in eachindex(plan)
             NA._test_run_trial!(w, plan[i], rows[i])
         end
@@ -2051,7 +2222,8 @@ rs_row(b, s = "") = rs_t[(rs_t.block .== b) .&& (s == "" .|| rs_t.step .== s), :
 @test !rs_w.aborted && nrow(rs_t) == nrow(test_trials(rs_e)) == 21
 @test rs_w.events.trial[1] == 0 && rs_w.clicks.control[1:2] == ["", "sun"]
 d = rs_row("search")
-@test d.response == ["house", "tree", "word", "space"] && d.correct == [true, true, false, true]
+@test d.response == ["house", "tree", "word", "space"] &&
+      d.correct == [true, true, false, true]
 @test all(0 .< d.rt .< 1) && all(d.response_duration .> 0) && all(d.response_number .== 1)
 @test d.response_duration[4] == only(rs_w.keys.duration[rs_w.keys.key .== "space"]) > 0.01
 @test [rs_fb[("search", i, "feedback")] for i = 1:4] ==
@@ -2061,7 +2233,8 @@ d = rs_row("search")
 d = rs_row("series")
 @test d.response_number == repeat(1:3, 4)
 @test isequal(d.response, ["1", "2", "3", "3", "1", fill(missing, 7)...])
-@test d.correct == [true, true, true, true, false, false, false, false, false, true, true, true]
+@test d.correct ==
+      [true, true, true, true, false, false, false, false, false, true, true, true]
 @test all(diff(d.rt[1:3]) .> 0) && all(ismissing, d.rt[6:12])
 @test all(d.response_duration[1:3] .> 0) && ismissing(d.response_duration[4])
 @test d.onset[1] == d.onset[3] < d.onset[4]
@@ -2074,15 +2247,29 @@ d = rs_row("rating")
 @test d.response == ["good", "7.5", "Ósma", "0.0"]
 @test isequal(d.correct, [missing, missing, true, missing])
 @test all(d.rt[1:3] .> 0) && ismissing(d.rt[4]) && all(ismissing, d.response_duration)
-@test rs_w.clicks.control[(end - 4):end] == ["mood: good", "", "pain: 5.0", "Done", "pain: 0.0"]
+@test rs_w.clicks.control[(end - 4):end] ==
+      ["mood: good", "", "pain: 5.0", "Done", "pain: 0.0"]
 # files
-rs_csv = CSV.read(joinpath(rs_dir, "rs_trials.csv"), DataFrame; types = Dict(:response => String))
-@test isequal(rs_csv.response, rs_t.response) && isequal(rs_csv.response_duration, rs_t.response_duration)
-@test isequal(CSV.read(joinpath(rs_dir, "rs_keys.csv"), DataFrame).duration, rs_w.keys.duration)
+rs_csv = CSV.read(
+    joinpath(rs_dir, "rs_trials.csv"),
+    DataFrame;
+    types = Dict(:response => String),
+)
+@test isequal(rs_csv.response, rs_t.response) &&
+      isequal(rs_csv.response_duration, rs_t.response_duration)
+@test isequal(
+    CSV.read(joinpath(rs_dir, "rs_keys.csv"), DataFrame).duration,
+    rs_w.keys.duration,
+)
 # areas that can be clicked
 rs_in(name, x, y) = NA._test_inside(
-    only(last(c) for c in NA._test_plan(rs_e, NA.Random.Xoshiro(5))[1][2].steps[1].click if first(c) == name) |>
-    s -> only(p.outline for p in rs_stim if p.fields == s.fields), Float64(x), Float64(y),
+    only(
+        last(c) for
+        c in NA._test_plan(rs_e, NA.Random.Xoshiro(5))[1][2].steps[1].click if
+        first(c) == name
+    ) |>
+    s -> only(p.outline for p in rs_stim if p.fields == s.fields), Float64(x),
+    Float64(y),
 )
 @test rs_in("gabor", 48, 248) && !rs_in("gabor", 52, 200)
 @test rs_in("ring", 200, 248) && !rs_in("ring", 240, 240)
@@ -2092,19 +2279,51 @@ rs_in(name, x, y) = NA._test_inside(
 # errors in experiment files
 rs_toml = read(joinpath(te_dir, "tester-test-responses.toml"), String)
 for (rs_from, rs_to, rs_msg) in (
-    ("click = [\"house\", \"sun\"]", "click = [\"house\", \"moon\"]", "\"moon\" is not in \"show\""),
+    (
+        "click = [\"house\", \"sun\"]",
+        "click = [\"house\", \"moon\"]",
+        "\"moon\" is not in \"show\"",
+    ),
     ("click = [\"house\", \"sun\"], correct = \"sun\"", "click = []", "\"click\" is empty"),
     ("correct = \"sun\"", "correct = \"Sun\"", "or \"click\""),
-    ("type = \"rectangle\"\nsize = [200, 100]", "type = \"line\"\npoints = [[0, 0], [5, 5]]", "cannot be clicked"),
+    (
+        "type = \"rectangle\"\nsize = [200, 100]",
+        "type = \"line\"\npoints = [[0, 0], [5, 5]]",
+        "cannot be clicked",
+    ),
     ("responses = 3", "responses = 0", "responses must be"),
     ("responses = 3", "responses = 2", "one value or 2"),
     ("correct = \"\$sequence\"", "correct = [\"1\", \"2\"]", "one value or 3"),
-    ("correct = \"\$sequence\"", "correct = [\"1\", \"2\", \"9\"]", "\"9\" is not in \"keys\""),
-    ("{ name = \"pain\", show = \"pain\" }", "{ name = \"pain\", show = \"pain\", keys = \"a\" }", "not allowed with \"scale\""),
-    ("{ name = \"pain\", show = \"pain\" }", "{ name = \"pain\", show = \"pain\", responses = 2 }", "requires"),
-    ("{ name = \"pain\", show = \"pain\" }", "{ name = \"pain\", show = \"pain\", correct = 5 }", "\"correct\" is not allowed"),
-    ("{ name = \"pain\", show = \"pain\" }", "{ name = \"pain\", show = [\"pain\", \"mood\"] }", "only one"),
-    ("[\"question\", \"mood\"]", "[\"question\", \"mood\"], correct = \"god\"", "not in \"options\""),
+    (
+        "correct = \"\$sequence\"",
+        "correct = [\"1\", \"2\", \"9\"]",
+        "\"9\" is not in \"keys\"",
+    ),
+    (
+        "{ name = \"pain\", show = \"pain\" }",
+        "{ name = \"pain\", show = \"pain\", keys = \"a\" }",
+        "not allowed with \"scale\"",
+    ),
+    (
+        "{ name = \"pain\", show = \"pain\" }",
+        "{ name = \"pain\", show = \"pain\", responses = 2 }",
+        "requires",
+    ),
+    (
+        "{ name = \"pain\", show = \"pain\" }",
+        "{ name = \"pain\", show = \"pain\", correct = 5 }",
+        "\"correct\" is not allowed",
+    ),
+    (
+        "{ name = \"pain\", show = \"pain\" }",
+        "{ name = \"pain\", show = [\"pain\", \"mood\"] }",
+        "only one",
+    ),
+    (
+        "[\"question\", \"mood\"]",
+        "[\"question\", \"mood\"], correct = \"god\"",
+        "not in \"options\"",
+    ),
     ("missed = \"none\"", "missed = \"pain\"", "cannot collect"),
     ("show = [\"sun\", \"none\"]\nclick = \"sun\"", "show = \"pain\"", "not saved"),
     ("[\"bad\", \"neutral\", \"good\"]", "[\"bad\"]", "at least 2"),
@@ -2130,22 +2349,31 @@ end
 
 # controls and durations of the keys in scripts
 rs_dir = mktempdir()
-test_window(; visible = false, size = (800, 600), file_name = joinpath(rs_dir, "k.csv")) do w
+test_window(;
+    visible = false,
+    size = (800, 600),
+    file_name = joinpath(rs_dir, "k.csv"),
+) do w
     log = Any[]
-    vas = test_scale!(v -> push!(log, v), w; label = "vas", range = (-1, 1), size = (400, 20),
-        position = (0, 50), labels = ["a", "b", "c"], value = 0.12345678)
+    vas =
+        test_scale!(v -> push!(log, v), w; label = "vas", range = (-1, 1), size = (400, 20),
+            position = (0, 50), labels = ["a", "b", "c"], value = 0.12345678)
     @test vas.value == 0.1235 && length(vas.plots) == 5
     @test NA._test_scale_value(test_scale!(w; range = (0, 1), step = 0.1), 0.32) == 0.3
     a = test_input!(t -> push!(log, t), w; label = "a", max_length = 3, position = (0, -50))
     b = test_input!(w; label = "b", text = "x", position = (0, -150), characters = "ąż")
     @test isempty(a.text) && b.text == "x"
-    acts = Dict(("", 0, "form") => [
-        (1, w -> rs_type(w, 'q')), (1, w -> rs_type(w, '\U10FFFF')), # no font has it
-        (2, w -> (rs_move(w, -100, 50); rs_button(w, GLMakie.Mouse.press))),
-        (3, w -> rs_move(w, 999, 0)), (5, w -> rs_button(w, GLMakie.Mouse.release)),
-        (6, w -> rs_click(w, 0, -150)), (7, w -> rs_type(w, 'ż')),
-        (8, w -> rs_click(w, 0, -50)), (9, w -> rs_type(w, 'r')), (10, w -> rs_key(w, K.kp_enter)),
-    ])
+    acts = Dict(
+        ("", 0, "form") => [
+            (1, w -> rs_type(w, 'q')), (1, w -> rs_type(w, '\U10FFFF')), # no font has it
+            (2, w -> (rs_move(w, -100, 50); rs_button(w, GLMakie.Mouse.press))),
+            (3, w -> rs_move(w, 999, 0)),
+            (5, w -> rs_button(w, GLMakie.Mouse.release)),
+            (6, w -> rs_click(w, 0, -150)), (7, w -> rs_type(w, 'ż')),
+            (8, w -> rs_click(w, 0, -50)), (9, w -> rs_type(w, 'r')),
+            (10, w -> rs_key(w, K.kp_enter)),
+        ],
+    )
     rs_participant(w, acts)
     @test test_controls!(w, vas, a, b; end_buttons = [a, b], label = "form") === a
     rs_release(w, K.kp_enter)
@@ -2154,7 +2382,8 @@ test_window(; visible = false, size = (800, 600), file_name = joinpath(rs_dir, "
     @test w.clicks.control == ["vas: -0.5", "b", "a"] && isnothing(w.typed)
     # the first click on a scale ends the presentation
     rs_participant(w, Dict(("", 0, "quick") => [(2, w -> rs_click(w, 0, 50))]))
-    @test test_controls!(w, vas; end_buttons = vas, label = "quick") === vas && vas.value == 0
+    @test test_controls!(w, vas; end_buttons = vas, label = "quick") === vas &&
+          vas.value == 0
     w.input = nothing
     test_select!(vas, -1)
     test_select!(a, "abc")
@@ -2168,7 +2397,8 @@ test_window(; visible = false, size = (800, 600), file_name = joinpath(rs_dir, "
         () -> test_select!(a, "abcd"), () -> test_scale!(w; range = (1, 0)),
         () -> test_scale!(w; labels = ["a"]), () -> test_scale!(w; value = 101),
         () -> test_scale!(w; step = 200), () -> test_input!(w; max_length = 0),
-        () -> test_input!(w; text = "ab", max_length = 1), () -> test_input!(w; characters = "\U10FFFF"),
+        () -> test_input!(w; text = "ab", max_length = 1),
+        () -> test_input!(w; characters = "\U10FFFF"),
         () -> test_stimulus!(w, "scale"),
     )
         @test_throws ArgumentError f()

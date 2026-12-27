@@ -99,7 +99,11 @@ function _test_program(w::TESTWINDOW, old, names::Vector{String})
         version = first(split(source(old.shader[k]), '\n'))
         shader = GLA.compile_shader(
             cache.context,
-            GLMakie.ShaderSource(GLMakie.GL_FRAGMENT_SHADER, "", "neurotester_stimulus.frag"),
+            GLMakie.ShaderSource(
+                GLMakie.GL_FRAGMENT_SHADER,
+                "",
+                "neurotester_stimulus.frag",
+            ),
             version * "\n" * _TEST_STIMULUS_SHADER,
         )
         shaders = [i == k ? shader : s for (i, s) in enumerate(old.shader)]
@@ -248,7 +252,8 @@ end
 # positions in the window; NaN: not drawn
 function _test_dots_points(d::_TestDots)::Vector{GLMakie.Point2f}
     return map(d.xy) do (x, y)
-        d.is_circle && hypot(x / d.half[1], y / d.half[2]) > 1 && return GLMakie.Point2f(NaN)
+        d.is_circle && hypot(x / d.half[1], y / d.half[2]) > 1 &&
+            return GLMakie.Point2f(NaN)
         return d.center + GLMakie.Point2f(x, y)
     end
 end
@@ -338,7 +343,8 @@ mutable struct _TestStimulus
 end
 _TestStimulus(fields::Dict{String, Any}, plot) = _TestStimulus(
     fields, plot, nothing, 0, nothing, GLMakie.Point2f[], TESTCONTROL[], 60.0, 0,
-    Dict{Symbol, Any}(), nothing, nothing, GLMakie.RGBAf(0, 0, 0, 1), 0.0, 0.0, 0, nothing, nothing,
+    Dict{Symbol, Any}(), nothing, nothing, GLMakie.RGBAf(0, 0, 0, 1), 0.0, 0.0, 0,
+    nothing, nothing,
     0, nothing,
 )
 
@@ -406,7 +412,8 @@ function _test_animate!(stimuli::Vector{_TestStimulus}, i::Int64)::Nothing
         end
         isnothing(s.flicker) || _test_fade!(s, i)
         # drifting grating
-        s.drift == 0 || (s.uniforms[:phase] = Float32(mod(s.phase - s.drift * i / s.rate, 1)))
+        s.drift == 0 ||
+            (s.uniforms[:phase] = Float32(mod(s.phase - s.drift * i / s.rate, 1)))
         # dynamic noise
         s.hold == 0 || (s.uniforms[:noise_key] = _test_noise_key(s.seed, fld(i, s.hold)))
         isnothing(s.dots) || _test_animate_dots!(s, s.dots, i)
@@ -456,7 +463,8 @@ function _test_upload!(
     t::GLMakie.GLAbstraction.Texture,
     img::Matrix{GLMakie.RGB{GLMakie.N0f8}},
 )::Nothing
-    size(t) == size(img) || throw(ArgumentError("Size of the frames of the movie has changed."))
+    size(t) == size(img) ||
+        throw(ArgumentError("Size of the frames of the movie has changed."))
     GLMakie.gl_switch_context!(t.context)
     GLMakie.glBindTexture(t.texturetype, t.id)
     # rows are not padded

@@ -82,14 +82,16 @@ function plot_volume(
     # reorient the volume and the mask to the closest RAS orientation
     vox = mri.data[:, :, :, volume]
     tmp(d) = NA.MRI(
-        reshape(Float32.(d), sz3..., 1), mri.affine, mri.frame, Dict{Symbol, Any}(), String[]
+        reshape(Float32.(d), sz3..., 1), mri.affine, mri.frame, Dict{Symbol, Any}(),
+        String[],
     )
     v, a = _mri_ras(tmp(vox), 1)
     m = isnothing(inside) ? nothing : _mri_ras(tmp(inside), 1)[1] .> 0
     # data and colors
     if labels
         lv = round.(Int64, v)
-        all(lv .== v) || throw(ArgumentError("labels = true requires integer voxel values."))
+        all(lv .== v) ||
+            throw(ArgumentError("labels = true requires integer voxel values."))
         isnothing(m) || (lv[.!m] .= 0)
         lbl = sort(setdiff(unique(lv), 0))
         isnothing(select) || (lbl = intersect(lbl, select))
@@ -100,8 +102,11 @@ function plot_volume(
         vi = Float32[get(idx, l, 1) for l in lv]
         pal = GLMakie.to_colormap(:tab20)
         cols = [
-            GLMakie.RGBAf(GLMakie.to_color(haskey(something(lut, Dict()), l) ? lut[l] :
-                pal[mod1(i, length(pal))]), alpha) for (i, l) in enumerate(lbl)
+            GLMakie.RGBAf(
+                GLMakie.to_color(
+                    haskey(something(lut, Dict()), l) ? lut[l] :
+                    pal[mod1(i, length(pal))],
+                ), alpha) for (i, l) in enumerate(lbl)
         ]
         colors = [GLMakie.RGBAf(0, 0, 0, 0); cols]
     else
@@ -150,7 +155,8 @@ function plot_volume(
     )
     if axes && dark
         for d in (:x, :y, :z)
-            for p in (:labelcolor, :ticklabelcolor, :spinecolor_1, :spinecolor_2, :spinecolor_3)
+            for p in
+                (:labelcolor, :ticklabelcolor, :spinecolor_1, :spinecolor_2, :spinecolor_3)
                 hasproperty(ax, Symbol(d, p)) && setproperty!(ax, Symbol(d, p), :white)
             end
         end
@@ -175,9 +181,21 @@ function plot_volume(
         else
             vd = copy(v)
             isnothing(m) || (vd[.!m] .= NaN32)
-            kw = (colormap = cmap, colorrange = clim, alpha = alpha, nan_color = :transparent)
+            kw = (
+                colormap = cmap,
+                colorrange = clim,
+                alpha = alpha,
+                nan_color = :transparent,
+            )
         end
-        p = GLMakie.volumeslices!(ax, ctr..., vd; kw..., interpolate = false, bbox_visible = false)
+        p = GLMakie.volumeslices!(
+            ax,
+            ctr...,
+            vd;
+            kw...,
+            interpolate = false,
+            bbox_visible = false,
+        )
         # slice indices, shared by the 3D view, the 2D views and the sliders
         idx = [GLMakie.Observable(si[d]) for d = 1:3]
         on(i -> (p.yz_index[] = i), idx[1]; update = true)
@@ -208,13 +226,13 @@ function plot_volume(
             )
             _style_axis!(ax2)
             sl = GLMakie.lift(
-                i -> d == 1 ? vd[i, :, :] : d == 2 ? vd[:, i, :] : vd[:, :, i], idx[d]
+                i -> d == 1 ? vd[i, :, :] : d == 2 ? vd[:, i, :] : vd[:, :, i], idx[d],
             )
             GLMakie.heatmap!(ax2, ctr[dx], ctr[dy], sl; kw...)
             GLMakie.vlines!(ax2, GLMakie.lift(i -> ctr[dx][i], idx[dx]);
-                            color = (:red, 0.6), linewidth = 1)
+                color = (:red, 0.6), linewidth = 1)
             GLMakie.hlines!(ax2, GLMakie.lift(i -> ctr[dy][i], idx[dy]);
-                            color = (:red, 0.6), linewidth = 1)
+                color = (:red, 0.6), linewidth = 1)
             # click or drag (left button held): move the crosshair (and the other slices)
             # to the mouse position
             function follow!()
@@ -246,11 +264,11 @@ function plot_volume(
             sg = GLMakie.SliderGrid(
                 fig[3, 1:2],
                 (label = "x [mm]", range = 1:sz[1], startvalue = si[1],
-                 format = i -> string(round(ctr[1][i]; digits = 1))),
+                    format = i -> string(round(ctr[1][i]; digits = 1))),
                 (label = "y [mm]", range = 1:sz[2], startvalue = si[2],
-                 format = i -> string(round(ctr[2][i]; digits = 1))),
+                    format = i -> string(round(ctr[2][i]; digits = 1))),
                 (label = "z [mm]", range = 1:sz[3], startvalue = si[3],
-                 format = i -> string(round(ctr[3][i]; digits = 1))),
+                    format = i -> string(round(ctr[3][i]; digits = 1))),
             )
             for d = 1:3
                 on(i -> (idx[d][] = i), sg.sliders[d].value)
@@ -278,8 +296,10 @@ function plot_volume(
         else
             # density increases with the intensity: background (low intensities) is transparent
             cm = GLMakie.to_colormap(cmap)
-            cm = [GLMakie.RGBAf(GLMakie.RGBf(c), alpha * (i - 1) / (length(cm) - 1))
-                  for (i, c) in enumerate(cm)]
+            cm = [
+                GLMakie.RGBAf(GLMakie.RGBf(c), alpha * (i - 1) / (length(cm) - 1))
+                for (i, c) in enumerate(cm)
+            ]
             p = GLMakie.volume!(
                 ax, edg..., vv;
                 algorithm = :absorption,

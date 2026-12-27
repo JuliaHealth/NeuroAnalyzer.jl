@@ -45,7 +45,8 @@ function _filter_poly_config(n::Int64; order::Int64, window::Int64)::NamedTuple
     if half > 0 && window_n - 1 > m
         t = collect(1.0:m)
         smoother = reduce(
-            hcat, [Loess.predict(Loess.loess(t, Float64.(1:m .== i); span = 1.0), t) for i = 1:m],
+            hcat,
+            [Loess.predict(Loess.loess(t, Float64.(1:m .== i); span = 1.0), t) for i = 1:m],
         )
     end
     return (;

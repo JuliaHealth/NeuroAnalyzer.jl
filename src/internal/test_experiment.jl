@@ -9,7 +9,8 @@ const _TEST_OUTCOMES = ("correct", "incorrect", "missed")
 const _TEST_STIMULI =
     (
         "text", "image", "rectangle", "circle", "polygon", "line", "fixation",
-        "grating", "gabor", "checkerboard", "noise", "dots", "movie", "sound", "choice", "scale",
+        "grating", "gabor", "checkerboard", "noise", "dots", "movie", "sound", "choice",
+        "scale",
         "input",
     )
 # stimuli that collect a response: a list of options, a rating scale and a text field
@@ -30,40 +31,112 @@ const _TEST_COLUMNS = (
 )
 # fields of the experiment file
 const _TEST_FIELDS = (
-    top        = ("format", "experiment", "window", "stimuli", "trials", "blocks"),
+    top = ("format", "experiment", "window", "stimuli", "trials", "blocks"),
     experiment = ("name", "version", "author", "description", "seed"),
-    window     = ("background", "units", "font", "gamma_correction", "dither", "cursor"),
-    text       = ("type", "text", "size", "color", "font", "angle", "position"),
-    image      = ("type", "file", "size", "angle", "mask", "sd", "position"),
-    rectangle  = ("type", "size", "color", "line_color", "line_width", "angle", "position"),
-    circle     = ("type", "size", "color", "line_color", "line_width", "angle", "position"),
-    polygon    = ("type", "points", "color", "line_color", "line_width", "angle", "position"),
-    line       = ("type", "points", "color", "line_width", "angle", "position"),
-    fixation   = ("type", "style", "size", "color", "line_width", "position"),
-    grating    = ("type", "size", "spatial_frequency", "angle", "phase", "wave", "contrast", "colors", "mask", "sd", "reversal", "drift", "position"),
-    gabor      = ("type", "size", "spatial_frequency", "angle", "phase", "contrast", "colors", "sd", "reversal", "drift", "position"),
-    checkerboard = ("type", "size", "check", "rings", "sectors", "contrast", "colors", "mask", "sd", "reversal", "position"),
-    noise      = ("type", "size", "element", "style", "seed", "rate", "contrast", "colors", "mask", "sd", "position"),
-    dots       = (
-    "type", "number", "size", "dot_size", "color", "coherence", "direction", "speed", "lifetime",
-    "noise", "signal", "mask", "seed", "position"
+    window = ("background", "units", "font", "gamma_correction", "dither", "cursor"),
+    text = ("type", "text", "size", "color", "font", "angle", "position"),
+    image = ("type", "file", "size", "angle", "mask", "sd", "position"),
+    rectangle = ("type", "size", "color", "line_color", "line_width", "angle", "position"),
+    circle = ("type", "size", "color", "line_color", "line_width", "angle", "position"),
+    polygon = ("type", "points", "color", "line_color", "line_width", "angle", "position"),
+    line = ("type", "points", "color", "line_width", "angle", "position"),
+    fixation = ("type", "style", "size", "color", "line_width", "position"),
+    grating = (
+        "type",
+        "size",
+        "spatial_frequency",
+        "angle",
+        "phase",
+        "wave",
+        "contrast",
+        "colors",
+        "mask",
+        "sd",
+        "reversal",
+        "drift",
+        "position",
     ),
-    movie      = ("type", "file", "size", "loop", "angle", "mask", "sd", "position"),
-    sound      = (
-    "type", "file", "style", "frequency", "duration", "ramp", "level", "level_spl", "ear",
-    "modulation", "depth", "rate", "seed", "volume", "position", "delay"
+    gabor = (
+        "type",
+        "size",
+        "spatial_frequency",
+        "angle",
+        "phase",
+        "contrast",
+        "colors",
+        "sd",
+        "reversal",
+        "drift",
+        "position",
     ),
-    choice     = ("type", "options", "size", "columns", "gap", "font", "font_size", "confirm", "position"),
-    scale      = (
-    "type", "range", "step", "labels", "size", "font", "font_size", "color", "confirm", "position"
+    checkerboard = (
+        "type",
+        "size",
+        "check",
+        "rings",
+        "sectors",
+        "contrast",
+        "colors",
+        "mask",
+        "sd",
+        "reversal",
+        "position",
     ),
-    input      = ("type", "size", "font", "font_size", "max_length", "characters", "confirm", "position"),
-    step       = (
-    "name", "show", "duration", "frames", "keys", "click", "responses", "correct",
-    "end_on_response", "response_until", "feedback"
+    noise = (
+        "type",
+        "size",
+        "element",
+        "style",
+        "seed",
+        "rate",
+        "contrast",
+        "colors",
+        "mask",
+        "sd",
+        "position",
     ),
-    block      = ("name", "trials", "conditions", "repeat", "order", "max_repeat"),
-    screen     = ("name", "show", "duration", "frames", "keys", "click", "end_on_response"),
+    dots = (
+        "type", "number", "size", "dot_size", "color", "coherence", "direction",
+        "speed", "lifetime",
+        "noise", "signal", "mask", "seed", "position",
+    ),
+    movie = ("type", "file", "size", "loop", "angle", "mask", "sd", "position"),
+    sound = (
+        "type", "file", "style", "frequency", "duration", "ramp", "level", "level_spl",
+        "ear",
+        "modulation", "depth", "rate", "seed", "volume", "position", "delay",
+    ),
+    choice = (
+        "type",
+        "options",
+        "size",
+        "columns",
+        "gap",
+        "font",
+        "font_size",
+        "confirm",
+        "position",
+    ),
+    scale = (
+        "type", "range", "step", "labels", "size", "font", "font_size", "color",
+        "confirm", "position",
+    ),
+    input = (
+        "type",
+        "size",
+        "font",
+        "font_size",
+        "max_length",
+        "characters",
+        "confirm",
+        "position",
+    ),
+    step = (
+        "name", "show", "duration", "frames", "keys", "click", "responses", "correct",
+        "end_on_response", "response_until", "feedback",
+    ),
+    block = ("name", "trials", "conditions", "repeat", "order", "max_repeat"),
+    screen = ("name", "show", "duration", "frames", "keys", "click", "end_on_response"),
 )
 
 # step of a trial, with the values of the condition
@@ -305,13 +378,15 @@ function _test_pattern_fields!(
                 _test_error(where, "$k must be a whole number ≥ 1.")
             s[k] = isnothing(x) ? nothing : Int64(x)
         end
-        iseven(s["sectors"]) || _test_error(where, "the number of \"sectors\" must be even.")
+        iseven(s["sectors"]) ||
+            _test_error(where, "the number of \"sectors\" must be even.")
         s["mask"] = "circle"
         return s
     end
     haskey(d, "rings") && _test_error(where, "\"rings\" require \"sectors\".")
     s["sectors"] = nothing
-    key = type == "checkerboard" ? "check" : type == "noise" ? "element" : "spatial_frequency"
+    key =
+        type == "checkerboard" ? "check" : type == "noise" ? "element" : "spatial_frequency"
     s[key] = _test_positive(d, key, where)
     isnothing(s[key]) && _test_error(where, "\"$key\" is missing.")
     if type in ("grating", "gabor")
@@ -321,7 +396,8 @@ function _test_pattern_fields!(
             s[k] = Float64(x)
         end
         s["wave"] =
-            type == "gabor" ? "sin" : _test_choice(d, "wave", ("sin", "square"), where, "sin")
+            type == "gabor" ? "sin" :
+            _test_choice(d, "wave", ("sin", "square"), where, "sin")
     elseif type == "noise"
         # dynamic: different pictures in each presentation
         s["rate"] = _test_positive(d, "rate", where)
@@ -329,7 +405,8 @@ function _test_pattern_fields!(
     end
     if type in ("grating", "gabor")
         x = get(d, "drift", 0)
-        _test_isnum(x) || _test_error(where, "drift must be a number, in cycles per second.")
+        _test_isnum(x) ||
+            _test_error(where, "drift must be a number, in cycles per second.")
         s["drift"] = Float64(x)
         x == 0 || isnothing(s["reversal"]) ||
             _test_error(where, "\"reversal\" and \"drift\" cannot be used together.")
@@ -385,7 +462,8 @@ function _test_font(v, dir::String, where::String)::Union{Nothing, String}
     found = lowercase("$(f.family_name) $(f.style_name)")
     all(x -> occursin(x, found), split(lowercase(name), r"[\s_-]+"; keepempty = false)) ||
         _test_error(
-            where, "font \"$name\" is not installed (the most similar: \"$(f.family_name) $(f.style_name)\").",
+            where,
+            "font \"$name\" is not installed (the most similar: \"$(f.family_name) $(f.style_name)\").",
         )
     return name
 end
@@ -686,7 +764,8 @@ function _test_step_click(
         type = stimuli[i].fields["type"]
         type in ("sound", "line", _TEST_ANSWERS...) &&
             _test_error(where, "click: \"$name\" ($type) cannot be clicked.")
-        name in keys && _test_error(where, "\"$name\" is both in \"click\" and in \"keys\".")
+        name in keys &&
+            _test_error(where, "\"$name\" is both in \"click\" and in \"keys\".")
         push!(out, name => stimuli[i])
     end
     haskey(d, "click") && isempty(out) && _test_error(where, "\"click\" is empty.")
@@ -702,7 +781,8 @@ function _test_step_answer(
     k = findall(s -> s.fields["type"] in _TEST_ANSWERS, stimuli)
     isempty(k) && return nothing
     length(k) == 1 || _test_error(
-        where, "only one stimulus can collect a response ($(join(_TEST_ANSWERS, ", "))).",
+        where,
+        "only one stimulus can collect a response ($(join(_TEST_ANSWERS, ", "))).",
     )
     for x in ("keys", "click")
         haskey(d, x) && _test_error(
@@ -747,7 +827,8 @@ function _test_step_correct(
     return map(x) do c
         r = name(c)
         isnothing(r) && _test_error(
-            where, "the correct key \"$c\" is not in \"keys\"$(isempty(click) ? "" : " or \"click\"").",
+            where,
+            "the correct key \"$c\" is not in \"keys\"$(isempty(click) ? "" : " or \"click\"").",
         )
         return r
     end
@@ -806,7 +887,8 @@ function _test_steps(
                 _test_error(wh, "responses must be a whole number ≥ 1.")
             n_responses = Int64(v)
         end
-        correct = haskey(d, "correct") ?
+        correct =
+            haskey(d, "correct") ?
             _test_step_correct(d["correct"], n_responses, keys, click, answer, wh) : missing
         until = 0
         if n_responses > 0
@@ -1034,7 +1116,7 @@ function _test_trials(plan::Vector{_TestTrial})::Tuple{DataFrame, Vector{Int64}}
     df = DataFrame(;
         block = String[plan[x[1]].name for x in idx],
         trial = Int64[plan[x[1]].trial for x in idx],
-        step  = String[x[2] for x in idx],
+        step = String[x[2] for x in idx],
         response_number = Int64[x[3] for x in idx],
     )
     for col in
@@ -1081,16 +1163,20 @@ function _test_session(file_name::String)::_TestSession
     info_file = base * "_info.toml"
     isfile(info_file) || throw(ArgumentError("File $info_file not found."))
     info = _test_read(info_file)
-    all(k -> haskey(info, k), ("experiment_file", "trials_checksum", "seed", "interrupted")) ||
+    all(
+        k -> haskey(info, k),
+        ("experiment_file", "trials_checksum", "seed", "interrupted"),
+    ) ||
         throw(ArgumentError("$info_file: not a session of test_run() that can be resumed."))
 
     # resumed twice: some of the trials would be presented again
     for f in readdir(dir)
         endswith(f, "_info.toml") || continue
         d = TOML.tryparsefile(joinpath(dir, f))
-        d isa AbstractDict && get(d, "resumed_from", "") == name && throw(
-            ArgumentError("The session was already resumed: use $(joinpath(dir, f))."),
-        )
+        d isa AbstractDict && get(d, "resumed_from", "") == name &&
+            throw(
+                ArgumentError("The session was already resumed: use $(joinpath(dir, f))."),
+            )
     end
 
     # the experiment must be the same
@@ -1163,7 +1249,11 @@ function _test_settings(
     wh = basename(file_name)
     _test_check_fields(d, ("monitor", "sound"), wh)
     s = _test_table(d, "sound", wh)
-    _test_check_fields(s, ("device", "latency", "output_delay", "calibration"), "$wh, sound")
+    _test_check_fields(
+        s,
+        ("device", "latency", "output_delay", "calibration"),
+        "$wh, sound",
+    )
     device = _test_string(s, "device", "$wh, sound", "")
     latency = _test_positive(s, "latency", "$wh, sound")
     output_delay = get(s, "output_delay", 0)
@@ -1171,9 +1261,11 @@ function _test_settings(
         _test_error("$wh, sound", "output_delay must be a number, -1 to 1, in seconds.")
     cal = get(s, "calibration", nothing)
     if !isnothing(cal)
-        cal isa AbstractVector && length(cal) == 2 && all(_test_isnum, cal) && cal[1] <= 0 ||
+        cal isa AbstractVector && length(cal) == 2 && all(_test_isnum, cal) &&
+        cal[1] <= 0 ||
             _test_error(
-                "$wh, sound", "calibration must be [level, spl]: level ≤ 0 of a tone, its dB SPL.",
+                "$wh, sound",
+                "calibration must be [level, spl]: level ≤ 0 of a tone, its dB SPL.",
             )
         cal = (Float64(cal[1]), Float64(cal[2]))
     end
@@ -1200,12 +1292,12 @@ function _test_settings(
         end
     end
     return (
-        number      = Int64(number),
-        size_cm     = isnothing(size) ? nothing : Float64.(size),
-        distance_cm = isnothing(dist) ? nothing : Float64(dist),
-        gamma       = gamma,
-        sound_device  = device,
-        sound_latency = isnothing(latency) ? _TEST_SOUND_LATENCY : latency,
+        number             = Int64(number),
+        size_cm            = isnothing(size) ? nothing : Float64.(size),
+        distance_cm        = isnothing(dist) ? nothing : Float64(dist),
+        gamma              = gamma,
+        sound_device       = device,
+        sound_latency      = isnothing(latency) ? _TEST_SOUND_LATENCY : latency,
         sound_output_delay = Float64(output_delay),
         sound_calibration  = cal,
     )
@@ -1324,7 +1416,10 @@ function _test_shape_picture(
     parts, lw = _test_shape_parts(scene, f, units)
     is_line = f["type"] == "line"
     fill = GLMakie.to_color(f["color"])
-    line = is_line ? fill : isnothing(get(f, "line_color", nothing)) ? nothing : GLMakie.to_color(f["line_color"])
+    line =
+        is_line ? fill :
+        isnothing(get(f, "line_color", nothing)) ? nothing :
+        GLMakie.to_color(f["line_color"])
     pts = reduce(vcat, parts)
     margin = isnothing(line) ? 1 : lw / 2 + 1
     x0, y0 = floor.(Int64, (minimum(first, pts), minimum(last, pts)) .- margin)
@@ -1340,7 +1435,8 @@ function _test_shape_picture(
             if !isnothing(line)
                 b = clamp(lw / 2 - abs(d) + 0.5, 0, 1) * line.alpha
                 o = b + a * (1 - b)
-                o > 0 && (c = (GLMakie.RGBf(line.r, line.g, line.b) * b + c * (a * (1 - b))) / o)
+                o > 0 &&
+                    (c = (GLMakie.RGBf(line.r, line.g, line.b) * b + c * (a * (1 - b))) / o)
                 a = o
             end
             img[i, j] = GLMakie.RGBAf(c.r, c.g, c.b, a)
@@ -1382,17 +1478,22 @@ function _test_outline(
         x, y = units.position.(f["position"])
         rx, ry = units.length.(length(f["size"]) == 1 ? f["size"][[1, 1]] : f["size"]) ./ 2
         return f["mask"] == "circle" ? _test_ellipse(x, y, rx, ry) :
-            GLMakie.Point2f[(x - rx, y - ry), (x + rx, y - ry), (x + rx, y + ry), (x - rx, y + ry)]
+               GLMakie.Point2f[
+            (x - rx, y - ry),
+            (x + rx, y - ry),
+            (x + rx, y + ry),
+            (x - rx, y + ry),
+        ]
     end
     # coordinates of the window => from its center
     b = GLMakie.Makie.boundingbox(s.plot, :pixel)
     x, y = b.origin[1:2] .- size(w.scene) ./ 2 .+ b.widths[1:2] ./ 2
     rx, ry = b.widths[1:2] ./ 2
     f["type"] == "fixation" || get(f, "mask", "") == "circle" ?
-        (return _test_ellipse(x, y, rx, ry)) :
-        return GLMakie.Point2f[
-            (x - rx, y - ry), (x + rx, y - ry), (x + rx, y + ry), (x - rx, y + ry),
-        ]
+    (return _test_ellipse(x, y, rx, ry)) :
+    return GLMakie.Point2f[
+        (x - rx, y - ry), (x + rx, y - ry), (x + rx, y + ry), (x - rx, y + ry),
+    ]
 end
 
 # is the point inside the polygon?
@@ -1401,7 +1502,8 @@ function _test_inside(pts::Vector{GLMakie.Point2f}, x::Float64, y::Float64)::Boo
     j = length(pts)
     for i in eachindex(pts)
         (x1, y1), (x2, y2) = pts[i], pts[j]
-        (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 && (is_in = !is_in)
+        (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 &&
+            (is_in = !is_in)
         j = i
     end
     return is_in
@@ -1490,7 +1592,10 @@ function _test_pattern(
     p = if type == "checkerboard" && !isnothing(f["sectors"])
         # radial; the first sector starts at the right horizontal line, counterclockwise
         r = [2 * hypot(i / nx, j / ny) for i in x, j in y]
-        k = [floor(Int64, mod(atan(j / ny, i / nx), 2pi) / 2pi * f["sectors"]) for i in x, j in y]
+        k = [
+            floor(Int64, mod(atan(j / ny, i / nx), 2pi) / 2pi * f["sectors"]) for
+            i in x, j in y
+        ]
         n = if isnothing(f["rings"])
             # width proportional to the distance from the center, equal to that of the sectors
             [floor(Int64, log(i) / log1p(2pi / f["sectors"])) for i in r]
@@ -1567,18 +1672,21 @@ function _test_answer_controls(
     font_size = isnothing(f["font_size"]) ? h / 36 : units.length(f["font_size"])
     dims =
         !isnothing(f["size"]) ? Tuple(units.length.(f["size"])) :
-        type == "choice" ? (h / 5, h / 15) : type == "scale" ? (0.8 * h, h / 20) : (0.8 * h, h / 15)
+        type == "choice" ? (h / 5, h / 15) :
+        type == "scale" ? (0.8 * h, h / 20) : (0.8 * h, h / 15)
     label, font = f["label"], f["font"]
     if type == "choice"
         gap = isnothing(f["gap"]) ? h / 200 : units.length(f["gap"])
         c = test_choice!(
             w, f["options"];
-            label, selected = 0, position, size = dims, columns = f["columns"], gap, font, font_size,
+            label, selected = 0, position, size = dims, columns = f["columns"], gap,
+            font, font_size,
         )
     elseif type == "scale"
         c = test_scale!(
             w;
-            label, range = Tuple(f["range"]), step = f["step"], labels = f["labels"], position,
+            label, range = Tuple(f["range"]), step = f["step"], labels = f["labels"],
+            position,
             size = dims, font, font_size, color = f["color"],
         )
     else
@@ -1597,7 +1705,8 @@ function _test_answer_controls(
     end
     b = test_button!(
         w, f["confirm"];
-        position = (position[1], y - font_size), size = (h / 6, 2 * font_size), font, font_size,
+        position = (position[1], y - font_size), size = (h / 6, 2 * font_size), font,
+        font_size,
     )
     return [c, b]
 end
@@ -1661,15 +1770,22 @@ function _test_plot!(
     s.rate = w.refresh_rate
     m = f["motion"]
     is_moving = !isnothing(m)
-    is_moving && (s.motion = (
-        velocity  = units.length(1.0) .* m.velocity,
-        amplitude = map(units.position, m.amplitude),
-        frequency = m.frequency,
-        phase     = m.phase,
-    ))
+    is_moving && (
+        s.motion = (
+            velocity  = units.length(1.0) .* m.velocity,
+            amplitude = map(units.position, m.amplitude),
+            frequency = m.frequency,
+            phase     = m.phase,
+        )
+    )
     opacity = f["opacity"]
     is_sin = !isnothing(f["flicker"]) && f["flicker_wave"] == "sin"
-    is_sin && (s.flicker = (_test_check_rate(s.rate, f["flicker"], "flicker"), deg2rad(f["flicker_phase"])))
+    is_sin && (
+        s.flicker = (
+            _test_check_rate(s.rate, f["flicker"], "flicker"),
+            deg2rad(f["flicker_phase"]),
+        )
+    )
     # largest opacity during the flicker
     s.color = GLMakie.RGBAf(0, 0, 0, opacity)
     angle = deg2rad(get(f, "angle", 0.0))
@@ -1707,11 +1823,14 @@ function _test_plot!(
             s.movie = images[f["file"]]
             s.plot = _test_image!(w, img, corner, px; interpolate)
             s.texture = w.screen.cache[objectid(s.plot)].uniforms[:image]
-            is_plain || (s.uniforms = _test_shader!(
-                w, s.plot, px;
-                mask = _TEST_MASKS[f["mask"]], mask_sd = Float32(_test_mask_sd(f, units, px)),
-                opacity = Float32(opacity),
-            ))
+            is_plain || (
+                s.uniforms = _test_shader!(
+                    w, s.plot, px;
+                    mask = _TEST_MASKS[f["mask"]],
+                    mask_sd = Float32(_test_mask_sd(f, units, px)),
+                    opacity = Float32(opacity),
+                )
+            )
         else
             if !is_plain || is_turned
                 img = _test_mask_image(img, f, px, units)
@@ -1743,7 +1862,8 @@ function _test_plot!(
             color_mean, color_amplitude = _test_pattern_colors(f, background, type)
             s.uniforms = _test_shader!(
                 w, s.plot, dims;
-                mask = _TEST_MASKS[f["mask"]], mask_sd = Float32(_test_mask_sd(f, units, dims)),
+                mask = _TEST_MASKS[f["mask"]],
+                mask_sd = Float32(_test_mask_sd(f, units, dims)),
                 opacity = Float32(opacity), color_mean = GLMakie.Vec3f(color_mean...),
                 color_amplitude = GLMakie.Vec3f(color_amplitude...),
                 contrast = Float32(f["contrast"]),
@@ -1752,7 +1872,8 @@ function _test_plot!(
                 s.hold = _test_cycle(s.rate, f["rate"], "rate", 1)
                 isnothing(f["seed"]) || (s.seed = f["seed"])
                 s.uniforms[:kind] = Int32(2)
-                s.uniforms[:element] = Float32(max(1, round(Int64, units.length(f["element"]))))
+                s.uniforms[:element] =
+                    Float32(max(1, round(Int64, units.length(f["element"]))))
                 s.uniforms[:noise_style] = Int32(findfirst(==(f["style"]), _TEST_NOISE) - 1)
             else
                 s.drift = _test_check_rate(s.rate, f["drift"], "drift")
@@ -1782,7 +1903,8 @@ function _test_plot!(
         _test_plot_dots!(w, s, (x, y), units)
     elseif opacity < 1 || is_sin
         img, corner = _test_shape_picture(w.scene, f, units)
-        opacity < 1 && (img = [GLMakie.RGBAf(c.r, c.g, c.b, c.alpha * opacity) for c in img])
+        opacity < 1 &&
+            (img = [GLMakie.RGBAf(c.r, c.g, c.b, c.alpha * opacity) for c in img])
         s.plot = _test_image!(w, img, corner, size(img); interpolate = is_moving)
         s.color = GLMakie.RGBAf(0, 0, 0, 1)
         is_sin && (s.uniforms = _test_shader!(w, s.plot, size(img)))
@@ -1833,10 +1955,12 @@ function _test_plot_dots!(
     # the dots move in the rectangle around the ellipse
     n = round(Int64, f["number"] * (is_circle ? 4 / pi : 1))
     d = _TestDots(
-        GLMakie.Point2f(center...), Tuple(dims ./ 2), is_circle, round(Int64, f["coherence"] * n),
+        GLMakie.Point2f(center...), Tuple(dims ./ 2), is_circle,
+        round(Int64, f["coherence"] * n),
         deg2rad(f["direction"]), units.length(1.0) * f["speed"] / s.rate,
         isnothing(f["lifetime"]) ? 0 : max(1, round(Int64, f["lifetime"] * s.rate)),
-        f["noise"] == "position", f["signal"] == "different", fill((0.0, 0.0), n), zeros(n),
+        f["noise"] == "position", f["signal"] == "different", fill((0.0, 0.0), n),
+        zeros(n),
         zeros(Int64, n), collect(1:n), Random.Xoshiro(0), 0,
     )
     isnothing(f["seed"]) || (s.seed = f["seed"])
@@ -2075,7 +2199,8 @@ function _test_run_trial!(
             # name the clicked stimuli before the clicks are saved
             isnothing(clicked) || k == 0 && clicked === s ||
                 _test_responses!(
-                    w, clicked, clicked === s ? w.events[end, :onset]::Float64 : t_clicked,
+                    w, clicked,
+                    clicked === s ? w.events[end, :onset]::Float64 : t_clicked,
                 )
             return nothing
         end

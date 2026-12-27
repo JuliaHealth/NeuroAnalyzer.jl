@@ -31,7 +31,11 @@ function import_nifti(
     vol = try
         NIfTI.niread(file_name)
     catch err
-        throw(ArgumentError("$file_name cannot be read as a NIfTI file: $(sprint(showerror, err))."))
+        throw(
+            ArgumentError(
+                "$file_name cannot be read as a NIfTI file: $(sprint(showerror, err)).",
+            ),
+        )
     end
     hdr = vol.header
     raw = vol.raw
@@ -87,14 +91,16 @@ function import_nifti(
     end
 
     # repetition time (s), 4D data only
-    tr = length(sz) >= 4 && !isnothing(tscale) && hdr.pixdim[5] > 0 ?
+    tr =
+        length(sz) >= 4 && !isnothing(tscale) && hdr.pixdim[5] > 0 ?
         Float64(hdr.pixdim[5]) * tscale : nothing
 
     _info(
         "Imported: $(join(sz3, " × ")) voxels, $nv volume$(nv == 1 ? "" : "s") " *
         "($(nifti2 ? "NIfTI-2" : "NIfTI-1"), $(eltype(raw)), affine from $source)",
     )
-    length(sz) > 4 && _info("Dimensions $(join(sz, " × ")) reshaped to $(join(size(data), " × "))")
+    length(sz) > 4 &&
+        _info("Dimensions $(join(sz, " × ")) reshaped to $(join(size(data), " × "))")
 
     header = Dict{Symbol, Any}(
         :file_name => file_name,
@@ -158,6 +164,7 @@ function _nifti_qform(hdr, sscale::Float64)::Matrix{Float64}
     vs[3] *= qfac
     aff = Matrix{Float64}(LinearAlgebra.I, 4, 4)
     aff[1:3, 1:3] .= r .* vs' .* sscale
-    aff[1:3, 4] .= [Float64(hdr.qoffset_x), Float64(hdr.qoffset_y), Float64(hdr.qoffset_z)] .* sscale
+    aff[1:3, 4] .=
+        [Float64(hdr.qoffset_x), Float64(hdr.qoffset_y), Float64(hdr.qoffset_z)] .* sscale
     return aff
 end

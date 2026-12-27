@@ -5,7 +5,8 @@ const _FS_CORTEX_FILES = ("white", "pial", "inflated", "sphere")
 
 # FreeSurfer installation folder: given, FREESURFER_HOME, on the PATH, standard folders; nothing: not found
 function _freesurfer_home(freesurfer::String = "")::Union{Nothing, String}
-    ok(d) = isfile(joinpath(d, "bin", "recon-all")) && isfile(joinpath(d, "SetUpFreeSurfer.sh"))
+    ok(d) =
+        isfile(joinpath(d, "bin", "recon-all")) && isfile(joinpath(d, "SetUpFreeSurfer.sh"))
     if !isempty(freesurfer)
         d = abspath(expanduser(freesurfer))
         ok(d) || throw(ArgumentError("FreeSurfer not found in $freesurfer."))
@@ -20,14 +21,29 @@ function _freesurfer_home(freesurfer::String = "")::Union{Nothing, String}
         push!(dirs, d)
         # folders of the versions, the newest first
         v = [x for x in readdir(d) if occursin(r"^\d+(\.\d+)*", x)]
-        append!(dirs, joinpath.(d, sort(v; by = x -> VersionNumber(match(r"^\d+(\.\d+){0,2}", x).match), rev = true)))
+        append!(
+            dirs,
+            joinpath.(
+                d,
+                sort(
+                    v;
+                    by = x -> VersionNumber(match(r"^\d+(\.\d+){0,2}", x).match),
+                    rev = true,
+                ),
+            ),
+        )
     end
     i = findfirst(ok, dirs)
     return isnothing(i) ? nothing : abspath(dirs[i])
 end
 
 # run a FreeSurfer program in the environment of FreeSurfer; its output is saved to `log`
-function _freesurfer_run(cmd::Vector{String}, home::String, subjects_dir::String, log::String)::Nothing
+function _freesurfer_run(
+    cmd::Vector{String},
+    home::String,
+    subjects_dir::String,
+    log::String,
+)::Nothing
     env = copy(ENV)
     env["FREESURFER_HOME"] = home
     env["SUBJECTS_DIR"] = subjects_dir
@@ -36,15 +52,21 @@ function _freesurfer_run(cmd::Vector{String}, home::String, subjects_dir::String
     c = setenv(Cmd(["bash", "-c", sh, "bash", cmd...]), env)
     ok = open(log, "a") do io
         p = run(pipeline(ignorestatus(c); stdout = io, stderr = io))
-        success(p)
+        return success(p)
     end
     ok && return nothing
-    throw(ErrorException("FreeSurfer ($(cmd[1])) failed, log: $log\n" * join(last(readlines(log), 15), "\n")))
+    return throw(
+        ErrorException(
+            "FreeSurfer ($(cmd[1])) failed, log: $log\n" *
+            join(last(readlines(log), 15), "\n"),
+        ),
+    )
 end
 
 # is a FreeSurfer reconstruction running in the subject folder (or was it interrupted)
 _freesurfer_running(dir::String)::Bool =
-    isdir(joinpath(dir, "scripts")) && any(startswith("IsRunning"), readdir(joinpath(dir, "scripts")))
+    isdir(joinpath(dir, "scripts")) &&
+    any(startswith("IsRunning"), readdir(joinpath(dir, "scripts")))
 
 # landmarks of the MRI estimated from those of the average brain (fsaverage, MNI305) with the Talairach
 # transform of the subject (scanner RAS → MNI305); frame :tkr
@@ -142,7 +164,11 @@ function run_freesurfer(
         throw(ArgumentError("spacing must be \"oct<n>\", \"ico<n>\" or \"all\"."))
     subjects_dir = abspath(expanduser(subjects_dir))
     occursin(r"\s", subjects_dir) &&
-        throw(ArgumentError("The path of subjects_dir must not contain spaces (FreeSurfer does not support them)."))
+        throw(
+            ArgumentError(
+                "The path of subjects_dir must not contain spaces (FreeSurfer does not support them).",
+            ),
+        )
     dir = joinpath(subjects_dir, subject)
 
     # what has to be done
@@ -150,7 +176,8 @@ function run_freesurfer(
     ws = joinpath(dir, "bem", "watershed")
     f_ws = [joinpath(ws, "$(subject)_$(n)_surface") for n in _BEM_FILES]
     f_bem = [joinpath(dir, "bem", "$n.surf") for n in _BEM_FILES]
-    f_cortex = [joinpath(dir, "surf", "$h.$s") for h in ("lh", "rh") for s in _FS_CORTEX_FILES]
+    f_cortex =
+        [joinpath(dir, "surf", "$h.$s") for h in ("lh", "rh") for s in _FS_CORTEX_FILES]
     _freesurfer_running(dir) && throw(
         ArgumentError(
             "FreeSurfer is running for the subject $subject, or was interrupted: wait until it is finished, " *
@@ -165,22 +192,48 @@ function run_freesurfer(
         Sys.iswindows() && throw(ArgumentError("FreeSurfer is not available for Windows."))
         home = _freesurfer_home(freesurfer)
         isnothing(home) && throw(
-            ArgumentError("FreeSurfer not found: install it (https://surfer.nmr.mgh.harvard.edu) or give its folder with freesurfer."),
+            ArgumentError(
+                "FreeSurfer not found: install it (https://surfer.nmr.mgh.harvard.edu) or give its folder with freesurfer.",
+            ),
         )
-        any(isfile, (get(ENV, "FS_LICENSE", ""), joinpath(home, "license.txt"), joinpath(home, ".license"))) ||
-            throw(ArgumentError("FreeSurfer license file not found ($(joinpath(home, "license.txt")) or FS_LICENSE)."))
+        any(
+            isfile,
+            (
+                get(ENV, "FS_LICENSE", ""),
+                joinpath(home, "license.txt"),
+                joinpath(home, ".license"),
+            ),
+        ) ||
+            throw(
+                ArgumentError(
+                    "FreeSurfer license file not found ($(joinpath(home, "license.txt")) or FS_LICENSE).",
+                ),
+            )
         log = joinpath(dir, "scripts", "run_freesurfer.log")
         if need_cortex || need_t1
             args = ["recon-all", "-s", subject]
-            if !isdir(joinpath(dir, "mri", "orig")) && !isfile(joinpath(dir, "mri", "orig.mgz"))
-                isempty(t1) && throw(ArgumentError("t1 is needed: the subject $subject has not been reconstructed yet."))
+            if !isdir(joinpath(dir, "mri", "orig")) &&
+               !isfile(joinpath(dir, "mri", "orig.mgz"))
+                isempty(t1) && throw(
+                    ArgumentError(
+                        "t1 is needed: the subject $subject has not been reconstructed yet.",
+                    ),
+                )
                 t1 = abspath(expanduser(t1))
                 isfile(t1) || throw(ArgumentError("File $t1 not found."))
                 occursin(r"\s", t1) &&
-                    throw(ArgumentError("The path of t1 must not contain spaces (FreeSurfer does not support them)."))
+                    throw(
+                        ArgumentError(
+                            "The path of t1 must not contain spaces (FreeSurfer does not support them).",
+                        ),
+                    )
                 # an existing folder is not accepted together with a new image
                 isdir(dir) && !isempty(setdiff(readdir(dir), ["scripts"])) &&
-                    throw(ArgumentError("$dir exists, but has no MRI: delete it or choose another name of the subject."))
+                    throw(
+                        ArgumentError(
+                            "$dir exists, but has no MRI: delete it or choose another name of the subject.",
+                        ),
+                    )
                 append!(args, ["-i", t1])
                 # recon-all creates the folder itself
                 log = joinpath(subjects_dir, "$subject-run_freesurfer.log")
@@ -188,8 +241,17 @@ function run_freesurfer(
                 _info("The subject $subject exists: its MRI is used, not $t1")
             end
             mkpath(subjects_dir)
-            _info("Running recon-all of $home: " * (need_cortex ? "this may take several hours" : "this takes about 15 minutes") * ", log: $log")
-            append!(args, [need_cortex ? "-all" : "-autorecon1", "-threads", string(threads)])
+            _info(
+                "Running recon-all of $home: " *
+                (
+                    need_cortex ? "this may take several hours" :
+                    "this takes about 15 minutes"
+                ) * ", log: $log",
+            )
+            append!(
+                args,
+                [need_cortex ? "-all" : "-autorecon1", "-threads", string(threads)],
+            )
             try
                 _freesurfer_run(args, home, subjects_dir, log)
             catch err
@@ -209,10 +271,21 @@ function run_freesurfer(
             mkpath(dirname(log))
             _info("Running mri_watershed of $home")
             _freesurfer_run(
-                ["mri_watershed", "-useSRAS", "-surf", joinpath(ws, subject), f_t1, joinpath(ws, "ws.mgz")],
+                [
+                    "mri_watershed",
+                    "-useSRAS",
+                    "-surf",
+                    joinpath(ws, subject),
+                    f_t1,
+                    joinpath(ws, "ws.mgz"),
+                ],
                 home, subjects_dir, log,
             )
-            all(isfile, f_ws) || throw(ErrorException("FreeSurfer (mri_watershed) did not write the surfaces, log: $log"))
+            all(isfile, f_ws) || throw(
+                ErrorException(
+                    "FreeSurfer (mri_watershed) did not write the surfaces, log: $log",
+                ),
+            )
         end
     elseif !isempty(t1)
         _info("The subject $subject exists: its MRI is used, not $t1")
@@ -252,5 +325,13 @@ function run_freesurfer(
             surfaces["$h.$s"] = srf
         end
     end
-    return (dir = dir, mri = mri, scalp = scalp, landmarks = lm, bem = bem, src = src, surfaces = surfaces)
+    return (
+        dir = dir,
+        mri = mri,
+        scalp = scalp,
+        landmarks = lm,
+        bem = bem,
+        src = src,
+        surfaces = surfaces,
+    )
 end

@@ -5,7 +5,9 @@ export nibs_protocol
 # a scalar or a vector of n values → vector of n values
 function _nibs_vec(x, n::Int64, name::String)::Vector
     x isa AbstractVector || return fill(x, n)
-    length(x) == n || throw(ArgumentError("$name must have $n values (one per element) or be a single value."))
+    length(x) == n || throw(
+        ArgumentError("$name must have $n values (one per element) or be a single value."),
+    )
     return collect(x)
 end
 
@@ -87,12 +89,19 @@ function nibs_montage(;
         !isnothing(anode) && !isnothing(cathode) ||
             throw(ArgumentError("Both anode and cathode must be given."))
         isnothing(label) || throw(ArgumentError("Use either anode and cathode or label."))
-        current isa Real || throw(ArgumentError("With anode and cathode, current must be the total current (mA)."))
+        current isa Real || throw(
+            ArgumentError(
+                "With anode and cathode, current must be the total current (mA).",
+            ),
+        )
         current > 0 || throw(ArgumentError("current must be > 0 mA."))
         an = anode isa String ? [anode] : anode
         ca = cathode isa String ? [cathode] : cathode
         label = [an; ca]
-        current = [fill(current / length(an), length(an)); fill(-current / length(ca), length(ca))]
+        current = [
+            fill(current / length(an), length(an));
+            fill(-current / length(ca), length(ca))
+        ]
     end
     isnothing(label) && throw(ArgumentError("label (or anode and cathode) must be given."))
     lbl = label isa String ? [label] : label
@@ -110,7 +119,8 @@ function nibs_montage(;
     )
     if type === :tes
         isnothing(current) && throw(ArgumentError("current must be given (mA)."))
-        df.channel = isnothing(channel) ? collect(1:n) : Int64.(_nibs_vec(channel, n, "channel"))
+        df.channel =
+            isnothing(channel) ? collect(1:n) : Int64.(_nibs_vec(channel, n, "channel"))
         df.current = Float64.(_nibs_vec(current, n, "current"))
         df.shape = Symbol.(_nibs_vec(shape, n, "shape"))
         df.width = Float64.(_nibs_vec(width, n, "width"))
@@ -119,7 +129,8 @@ function nibs_montage(;
         1 <= length(th) <= 3 || throw(ArgumentError("thickness must have 1–3 values (mm)."))
         df.thickness = [copy(th) for _ = 1:n]
     else
-        isnothing(current) || throw(ArgumentError("current is a TES parameter, use didt or intensity."))
+        isnothing(current) ||
+            throw(ArgumentError("current is a TES parameter, use didt or intensity."))
         df.coil = String.(_nibs_vec(coil, n, "coil"))
         df.distance = Float64.(_nibs_vec(distance, n, "distance"))
         df.didt = Float64.(_nibs_vec(didt, n, "didt"))
@@ -210,8 +221,10 @@ function nibs_protocol(;
     given = Dict{Symbol, Any}(
         k => v for (k, v) in (
             :frequency => frequency, :phase => phase, :offset => offset, :band => band,
-            :pw => pw, :isi => isi, :polarity => polarity, :pulses => pulses, :ipi => ipi,
-            :trains => trains, :iti => iti, :pulse => pulse, :mt => mt, :mt_type => mt_type,
+            :pw => pw, :isi => isi, :polarity => polarity, :pulses => pulses,
+            :ipi => ipi,
+            :trains => trains, :iti => iti, :pulse => pulse, :mt => mt,
+            :mt_type => mt_type,
             :mt_intensity => mt_intensity,
         ) if !isnothing(v)
     )
@@ -228,24 +241,31 @@ function nibs_protocol(;
     # motor threshold: all TMS types
     tes || append!(accepted, [:mt, :mt_type, :mt_intensity])
     wrong = setdiff(collect(keys(given)), accepted)
-    isempty(wrong) || throw(ArgumentError("$(join(string.(sort(wrong)), ", ")) $(length(wrong) == 1 ? "is not a parameter" : "are not parameters") of $type."))
+    isempty(wrong) || throw(
+        ArgumentError(
+            "$(join(string.(sort(wrong)), ", ")) $(length(wrong) == 1 ? "is not a parameter" : "are not parameters") of $type.",
+        ),
+    )
     get(given, :pulse, :biphasic) in (:biphasic, :monophasic) ||
         throw(ArgumentError("pulse must be :biphasic or :monophasic."))
 
     w = Dict{Symbol, Any}()
     if type === :tACS
-        haskey(given, :frequency) || throw(ArgumentError("frequency must be given for tACS."))
+        haskey(given, :frequency) ||
+            throw(ArgumentError("frequency must be given for tACS."))
         frequency > 0 || throw(ArgumentError("frequency must be > 0 Hz."))
         w[:frequency] = Float64(frequency)
         w[:phase] = Float64(something(phase, 0))
         w[:offset] = Float64(something(offset, 0))
     elseif type === :tRNS
         b = Float64.(something(band, (100, 640)))
-        0 <= b[1] < b[2] || throw(ArgumentError("band must be (low, high) Hz with 0 ≤ low < high."))
+        0 <= b[1] < b[2] ||
+            throw(ArgumentError("band must be (low, high) Hz with 0 ≤ low < high."))
         w[:band] = (b[1], b[2])
         w[:offset] = Float64(something(offset, 0))
     elseif type === :tPCS
-        !isnothing(pw) && !isnothing(isi) || throw(ArgumentError("pw and isi must be given for tPCS."))
+        !isnothing(pw) && !isnothing(isi) ||
+            throw(ArgumentError("pw and isi must be given for tPCS."))
         pw > 0 || throw(ArgumentError("pw must be > 0 ms."))
         isi > pw || throw(ArgumentError("isi must be > pw."))
         _check_var(something(polarity, :mono), [:mono, :bi], "polarity")
@@ -276,7 +296,8 @@ function nibs_protocol(;
         w[:pulse] = something(pulse, :biphasic)
     elseif type in (:iTBS, :cTBS)
         n = something(pulses, 600)
-        n >= 3 && n % 3 == 0 || throw(ArgumentError("pulses must be a multiple of 3 (bursts of 3 pulses)."))
+        n >= 3 && n % 3 == 0 ||
+            throw(ArgumentError("pulses must be a multiple of 3 (bursts of 3 pulses)."))
         w[:pulses] = n
         w[:burst_pulses] = 3
         w[:burst_frequency] = 50.0
@@ -291,21 +312,30 @@ function nibs_protocol(;
 
     # motor threshold (% MSO) and the intensity relative to it (% MT) → stimulator output (% MSO)
     if !tes
-        isnothing(mt) || 0 < mt <= 100 || throw(ArgumentError("mt must be in (0, 100] % MSO."))
+        isnothing(mt) || 0 < mt <= 100 ||
+            throw(ArgumentError("mt must be in (0, 100] % MSO."))
         _check_var(something(mt_type, :rmt), [:rmt, :amt], "mt_type")
-        isnothing(mt_intensity) || mt_intensity > 0 || throw(ArgumentError("mt_intensity must be > 0 % MT."))
+        isnothing(mt_intensity) || mt_intensity > 0 ||
+            throw(ArgumentError("mt_intensity must be > 0 % MT."))
         w[:mt] = isnothing(mt) ? nothing : Float64(mt)
         w[:mt_type] = something(mt_type, :rmt)
         w[:mt_intensity] = isnothing(mt_intensity) ? nothing : Float64(mt_intensity)
         w[:intensity] = nothing
         if !isnothing(mt) && !isnothing(mt_intensity)
             i = mt * mt_intensity / 100
-            i <= 100 || throw(ArgumentError("mt × mt_intensity = $(round(i; digits = 1)) % MSO exceeds 100 % MSO."))
+            i <= 100 || throw(
+                ArgumentError(
+                    "mt × mt_intensity = $(round(i; digits = 1)) % MSO exceeds 100 % MSO.",
+                ),
+            )
             # the intensities of the montage (if given) must agree
             for (l, im) in zip(montage.elements.label, montage.elements.intensity)
-                isnan(im) || abs(im - i) <= 0.5 || throw(
-                    ArgumentError("Intensity of $l in the montage ($im % MSO) differs from mt × mt_intensity ($(round(i; digits = 1)) % MSO)."),
-                )
+                isnan(im) || abs(im - i) <= 0.5 ||
+                    throw(
+                        ArgumentError(
+                            "Intensity of $l in the montage ($im % MSO) differs from mt × mt_intensity ($(round(i; digits = 1)) % MSO).",
+                        ),
+                    )
             end
             w[:intensity] = i
         end
@@ -316,8 +346,10 @@ function nibs_protocol(;
         isnothing(duration) && throw(ArgumentError("duration must be given for $type (s)."))
         d = Float64(duration)
     else
-        isnothing(duration) || throw(ArgumentError("duration of $type is computed from the pulse sequence."))
-        ramp_in == 0 && ramp_out == 0 || throw(ArgumentError("ramp_in and ramp_out are TES parameters."))
+        isnothing(duration) ||
+            throw(ArgumentError("duration of $type is computed from the pulse sequence."))
+        ramp_in == 0 && ramp_out == 0 ||
+            throw(ArgumentError("ramp_in and ramp_out are TES parameters."))
         d = if type === :TMS
             isnothing(w[:isi]) ? 0.0 : (w[:pulses] - 1) * w[:isi]
         elseif type === :rTMS
@@ -330,8 +362,9 @@ function nibs_protocol(;
             else
                 bpt = round(Int64, w[:train] * w[:frequency])
                 nt = cld(nb, bpt)
-                (nt - 1) * (w[:train] + w[:iti]) + (nb - (nt - 1) * bpt - 1) / w[:frequency] +
-                    2 / w[:burst_frequency]
+                (nt - 1) * (w[:train] + w[:iti]) +
+                (nb - (nt - 1) * bpt - 1) / w[:frequency] +
+                2 / w[:burst_frequency]
             end
         end
     end
@@ -428,13 +461,25 @@ function nibs_coil(
     0 < r_in <= r_out || throw(ArgumentError("r_in must be > 0 and ≤ r_out."))
     turns >= 1 || throw(ArgumentError("turns must be ≥ 1."))
     0 < step <= r_out || throw(ArgumentError("step must be > 0 and ≤ r_out."))
-    c = _coil_fig8(; r_in = r_in / 1000, r_out = r_out / 1000, turns = turns, step = step / 1000)
+    c = _coil_fig8(;
+        r_in = r_in / 1000,
+        r_out = r_out / 1000,
+        turns = turns,
+        step = step / 1000,
+    )
     mm(x) = isinteger(x) ? string(Int64(x)) : string(x)
-    isempty(name) && (name = "figure-8 coil, $(mm(2 * r_in))–$(mm(2 * r_out)) mm, $turns turns")
+    isempty(name) &&
+        (name = "figure-8 coil, $(mm(2 * r_in))–$(mm(2 * r_out)) mm, $turns turns")
 
     return NA.NIBSCOIL(
         name, type, c.pos, c.mom, Float64(didt_max),
-        Dict{Symbol, Any}(:r_in => r_in, :r_out => r_out, :turns => turns, :step => step, :source => "built-in"),
+        Dict{Symbol, Any}(
+            :r_in => r_in,
+            :r_out => r_out,
+            :turns => turns,
+            :step => step,
+            :source => "built-in",
+        ),
     )
 end
 
@@ -442,19 +487,32 @@ function Base.show(io::IO, ::MIME"text/plain", c::NA.NIBSCOIL)
     println(io, "NeuroAnalyzer NIBSCOIL ($(c.type))")
     println(io, "  name: $(c.name)")
     println(io, "  dipoles: $(size(c.pos, 1))")
-    print(io, "  dI/dt at 100% MSO: $(isnan(c.didt_max) ? "unknown" : "$(c.didt_max) A/µs")")
+    print(
+        io,
+        "  dI/dt at 100% MSO: $(isnan(c.didt_max) ? "unknown" : "$(c.didt_max) A/µs")",
+    )
     return nothing
 end
 
-Base.show(io::IO, c::NA.NIBSCOIL) = print(io, "NIBSCOIL($(c.type), $(size(c.pos, 1)) dipoles)")
+Base.show(io::IO, c::NA.NIBSCOIL) =
+    print(io, "NIBSCOIL($(c.type), $(size(c.pos, 1)) dipoles)")
 
 function Base.show(io::IO, ::MIME"text/plain", m::NA.NIBSMONTAGE)
-    println(io, "NeuroAnalyzer NIBSMONTAGE ($(m.type === :tes ? "TES electrodes" : "TMS coil positions"))")
+    println(
+        io,
+        "NeuroAnalyzer NIBSMONTAGE ($(m.type === :tes ? "TES electrodes" : "TMS coil positions"))",
+    )
     isempty(get(m.header, :name, "")) || println(io, "  name: $(m.header[:name])")
     for r in eachrow(m.elements)
-        pos = all(isfinite, (r.x, r.y, r.z)) ? "($(round(r.x; digits = 1)), $(round(r.y; digits = 1)), $(round(r.z; digits = 1))) mm" : r.label
+        pos =
+            all(isfinite, (r.x, r.y, r.z)) ?
+            "($(round(r.x; digits = 1)), $(round(r.y; digits = 1)), $(round(r.z; digits = 1))) mm" :
+            r.label
         if m.type === :tes
-            println(io, "  $(rpad(r.label, 8)) $(lpad(round(r.current; digits = 3), 7)) mA  channel $(r.channel)  $(r.shape) $(r.width) × $(r.height) mm  at $pos")
+            println(
+                io,
+                "  $(rpad(r.label, 8)) $(lpad(round(r.current; digits = 3), 7)) mA  channel $(r.channel)  $(r.shape) $(r.width) × $(r.height) mm  at $pos",
+            )
         else
             println(
                 io,
@@ -471,7 +529,8 @@ Base.show(io::IO, m::NA.NIBSMONTAGE) =
     print(
         io,
         "NIBSMONTAGE($(m.type), $(DataFrames.nrow(m.elements)) " *
-        (m.type === :tes ? "electrode" : "coil position") * (DataFrames.nrow(m.elements) == 1 ? ")" : "s)"),
+        (m.type === :tes ? "electrode" : "coil position") *
+        (DataFrames.nrow(m.elements) == 1 ? ")" : "s)"),
     )
 
 function Base.show(io::IO, ::MIME"text/plain", p::NA.NIBSPROTOCOL)
@@ -479,8 +538,14 @@ function Base.show(io::IO, ::MIME"text/plain", p::NA.NIBSPROTOCOL)
     isempty(get(p.header, :name, "")) || println(io, "  name: $(p.header[:name])")
     println(io, "  montage: $(p.montage)")
     isempty(p.waveform) ||
-        println(io, "  waveform: $(join(["$k = $v" for (k, v) in sort(collect(p.waveform); by = first) if !isnothing(v)], ", "))")
-    println(io, "  duration: $(round(p.duration; digits = 2)) s$(p.ramp_in + p.ramp_out > 0 ? " (ramps: $(p.ramp_in) s, $(p.ramp_out) s)" : "")")
+        println(
+            io,
+            "  waveform: $(join(["$k = $v" for (k, v) in sort(collect(p.waveform); by = first) if !isnothing(v)], ", "))",
+        )
+    println(
+        io,
+        "  duration: $(round(p.duration; digits = 2)) s$(p.ramp_in + p.ramp_out > 0 ? " (ramps: $(p.ramp_in) s, $(p.ramp_out) s)" : "")",
+    )
     print(io, "  sessions: $(p.sessions)")
     return nothing
 end

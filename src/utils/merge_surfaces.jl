@@ -58,7 +58,9 @@ function merge_surfaces(srfs::AbstractVector{NA.SURFACE})::NA.SURFACE
         tabs = [get(get(s.header, :regions, Dict()), k, nothing) for s in srfs]
         all(isnothing, tabs) && continue
         if any(isnothing, tabs)
-            _warn("Values :$k are atlas labels only in some surfaces, the regions are not kept.")
+            _warn(
+                "Values :$k are atlas labels only in some surfaces, the regions are not kept.",
+            )
             continue
         end
         regions[k], labels = _merge_regions(tabs, [s.values[k] for s in srfs])

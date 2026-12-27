@@ -399,7 +399,10 @@ function _nwb_write_chunks(ds::HDF5.Dataset, x::Array, n::Int64, level::Int64)::
     per = prod(size(x)[1:(end - 1)])
     idx = 1:cld(size(x, ndims(x)), n)
     # compressed chunks are kept in the memory until they are written: up to 256 MB at once
-    for part in Iterators.partition(idx, max(Threads.nthreads(), 2^28 ÷ (per * n * sizeof(eltype(x)))))
+    for part in Iterators.partition(
+        idx,
+        max(Threads.nthreads(), 2^28 ÷ (per * n * sizeof(eltype(x)))),
+    )
         z = Vector{Vector{UInt8}}(undef, length(part))
         Threads.@threads for i in eachindex(part)
             k = part[i]
@@ -407,10 +410,17 @@ function _nwb_write_chunks(ds::HDF5.Dataset, x::Array, n::Int64, level::Int64)::
             b = zeros(eltype(x), per * n)
             r = ((k - 1) * n * per + 1):min(k * n * per, length(x))
             copyto!(b, 1, x, first(r), length(r))
-            z[i] = transcode(CodecZlib.ZlibCompressor(; level = level), collect(reinterpret(UInt8, b)))
+            z[i] = transcode(
+                CodecZlib.ZlibCompressor(; level = level),
+                collect(reinterpret(UInt8, b)),
+            )
         end
         for (i, k) in enumerate(part)
-            HDF5.do_write_chunk(ds, (ntuple(_ -> 1, ndims(x) - 1)..., (k - 1) * n + 1), z[i])
+            HDF5.do_write_chunk(
+                ds,
+                (ntuple(_ -> 1, ndims(x) - 1)..., (k - 1) * n + 1),
+                z[i],
+            )
         end
     end
     return nothing

@@ -86,9 +86,11 @@ function _recorder(
     nch > 0 || throw(ArgumentError("nch must be > 0."))
     duration >= 0 && isfinite(duration) || throw(ArgumentError("duration must be ≥ 0."))
     type = type isa String ? fill(lowercase(type), nch) : lowercase.(type)
-    unit = isnothing(unit) ? _ch_units.(type) : unit isa String ? fill(unit, nch) : copy(unit)
+    unit =
+        isnothing(unit) ? _ch_units.(type) : unit isa String ? fill(unit, nch) : copy(unit)
     for (name, v) in (("label", label), ("type", type), ("unit", unit))
-        length(v) == nch || throw(ArgumentError("$name must have $nch value(s), one per channel."))
+        length(v) == nch ||
+            throw(ArgumentError("$name must have $nch value(s), one per channel."))
     end
     any(isempty, label) && throw(ArgumentError("label must not be empty."))
     allunique(label) || throw(ArgumentError("Labels of the channels must be unique."))
@@ -103,9 +105,12 @@ function _recorder(
             throw(ArgumentError("file_name must have the extension .hdf."))
         isdir(dirname(file_name)) ||
             throw(ArgumentError("Folder $(dirname(file_name)) does not exist."))
-        isfile(file_name) && !overwrite && throw(
-            ArgumentError("File $file_name already exists; use overwrite=true to overwrite."),
-        )
+        isfile(file_name) && !overwrite &&
+            throw(
+                ArgumentError(
+                    "File $file_name already exists; use overwrite=true to overwrite.",
+                ),
+            )
         # never overwritten: it may be the only copy of a recording
         raw = splitext(file_name)[1] * ".rec"
         isfile(raw) && throw(
@@ -118,7 +123,8 @@ function _recorder(
     n_max = duration == 0 ? 0 : max(1, round(Int64, duration * fs))
     n = clamp(_REC_BUFFER * fs, 1, max(fs, _REC_BUFFER_MAX ÷ (nch + 1)))
     return RECORDER(
-        fs, copy(label), type, unit, data_type, source, prepare, close, beep, n_max, file_name, "",
+        fs, copy(label), type, unit, data_type, source, prepare, close, beep, n_max,
+        file_name, "",
         "", 0, _REC_READY, false, 0, zeros(nch + 1, n), Float64[],
         @NamedTuple{time::Float64, type::String, value::String}[], (0, 0), ReentrantLock(),
         Threads.Event(true), nothing, nothing, nothing, false,
@@ -163,7 +169,12 @@ _rec_add!(::RECORDER, x, ::Float64) = throw(
     ArgumentError("The source must return numbers or nothing, not $(typeof(x))."),
 )
 
-function _rec_marker!(r::RECORDER, type::String, value::String, t::Float64 = _rec_time(r))::Nothing
+function _rec_marker!(
+    r::RECORDER,
+    type::String,
+    value::String,
+    t::Float64 = _rec_time(r),
+)::Nothing
     lock(() -> push!(r.markers, (time = t, type = type, value = value)), r.lock)
     return nothing
 end
@@ -252,7 +263,15 @@ function _rec_write(file::String, x::Vector{UInt8})::Bool
         GC.@preserve x begin
             h, p, l = io.handle, pointer(x), Csize_t(length(x))
             state = ccall(:jl_gc_safe_enter, Int8, ())
-            n = ccall(:jl_fs_write, Int32, (Base.OS_HANDLE, Ptr{UInt8}, Csize_t, Int64), h, p, l, -1)
+            n = ccall(
+                :jl_fs_write,
+                Int32,
+                (Base.OS_HANDLE, Ptr{UInt8}, Csize_t, Int64),
+                h,
+                p,
+                l,
+                -1,
+            )
             ccall(:jl_gc_safe_leave, Cvoid, (Int8,), state)
         end
     finally
@@ -280,7 +299,8 @@ function _rec_open!(r::RECORDER)::Nothing
     end
     h *= "\n"^mod(-ncodeunits(h), 8)
     x = vcat(
-        Vector{UInt8}(_REC_MAGIC), reinterpret(UInt8, [Int64(ncodeunits(h))]), Vector{UInt8}(h),
+        Vector{UInt8}(_REC_MAGIC), reinterpret(UInt8, [Int64(ncodeunits(h))]),
+        Vector{UInt8}(h),
     )
     _rec_write(raw, x) ||
         throw(ArgumentError("$raw cannot be written; the disk may be full."))
@@ -350,10 +370,13 @@ function _rec_read(file::String, n::Int64 = -1)::Tuple{Dict{String, Any}, Matrix
         filesize(file) >= 16 && String(read(io, 8)) == _REC_MAGIC ||
             throw(ArgumentError("$file is not a file of a recording."))
         l = read(io, Int64)
-        16 + l <= filesize(file) && l > 0 || throw(ArgumentError("$file has no complete header."))
+        16 + l <= filesize(file) && l > 0 ||
+            throw(ArgumentError("$file has no complete header."))
         h = TOML.parse(String(read(io, l)))
         h["format_version"] <= _REC_FORMAT_VERSION || throw(
-            ArgumentError("$file was written by a newer version of NeuroAnalyzer ($(h["neuroanalyzer_version"]))."),
+            ArgumentError(
+                "$file was written by a newer version of NeuroAnalyzer ($(h["neuroanalyzer_version"])).",
+            ),
         )
         k = length(h["label"]) + 1
         # the last sample may be incomplete
@@ -362,7 +385,9 @@ function _rec_read(file::String, n::Int64 = -1)::Tuple{Dict{String, Any}, Matrix
     end
 end
 
-function _rec_read_markers(file_raw::String)::Vector{@NamedTuple{time::Float64, type::String, value::String}}
+function _rec_read_markers(
+    file_raw::String,
+)::Vector{@NamedTuple{time::Float64, type::String, value::String}}
     file = _rec_markers_file(file_raw)
     m = @NamedTuple{time::Float64, type::String, value::String}[]
     isfile(file) || return m
@@ -372,7 +397,14 @@ function _rec_read_markers(file_raw::String)::Vector{@NamedTuple{time::Float64, 
     n > 0 || return m
     for row in CSV.File(x[1:n]; types = [Float64, String, String], strict = false)
         ismissing(row.time) && continue
-        push!(m, (time = row.time, type = coalesce(row.type, ""), value = coalesce(row.value, "")))
+        push!(
+            m,
+            (
+                time = row.time,
+                type = coalesce(row.type, ""),
+                value = coalesce(row.value, ""),
+            ),
+        )
     end
     return m
 end
@@ -383,7 +415,10 @@ end
 # The arrival times are irregular (the devices and the system send the samples in packets), but
 # only later than expected, never earlier: after an interruption the smallest delay of 1 s of the
 # signal is larger than before it.
-function _rec_gaps(t::AbstractVector{<:Real}, fs::Int64)::Tuple{Vector{Int64}, Vector{Int64}}
+function _rec_gaps(
+    t::AbstractVector{<:Real},
+    fs::Int64,
+)::Tuple{Vector{Int64}, Vector{Int64}}
     pos, lost = Int64[], Int64[]
     n = length(t)
     min_gap = max(_REC_GAP, 1.5 / fs)
@@ -400,7 +435,12 @@ function _rec_gaps(t::AbstractVector{<:Real}, fs::Int64)::Tuple{Vector{Int64}, V
 end
 
 # position in the signal (s from its first sample) of the time `x`
-function _rec_position(t::AbstractVector{<:Real}, fs::Int64, gaps::Vector{Int64}, x::Float64)::Float64
+function _rec_position(
+    t::AbstractVector{<:Real},
+    fs::Int64,
+    gaps::Vector{Int64},
+    x::Float64,
+)::Float64
     n = length(t)
     i = clamp(searchsortedlast(t, x), 1, n)
     # the part of the signal without interruptions
@@ -412,7 +452,11 @@ function _rec_position(t::AbstractVector{<:Real}, fs::Int64, gaps::Vector{Int64}
 end
 
 # measured sampling rate; nothing: the recording is too short
-function _rec_rate(t::AbstractVector{<:Real}, fs::Int64, lost::Int64)::Union{Nothing, Float64}
+function _rec_rate(
+    t::AbstractVector{<:Real},
+    fs::Int64,
+    lost::Int64,
+)::Union{Nothing, Float64}
     n = length(t)
     n >= 10 * fs || return nothing
     delay(i) = t[i] - i / fs
@@ -449,7 +493,13 @@ function _rec_object(
     for i in gaps
         _markers_push!(
             obj.markers,
-            (type = "boundary", start = (i - 1) / fs, length = 0.0, value = "gap", channel = String[]),
+            (
+                type = "boundary",
+                start = (i - 1) / fs,
+                length = 0.0,
+                value = "gap",
+                channel = String[],
+            ),
         )
     end
     for m in markers
@@ -467,9 +517,10 @@ function _rec_object(
         "The signal was interrupted $(length(gaps)) time(s), about $(sum(lost)) sample(s) were lost; the places have markers of the type \"boundary\".",
     )
     rate = _rec_rate(t, fs, sum(lost; init = 0))
-    isnothing(rate) || abs(rate / fs - 1) < 0.01 || _warn(
-        "The measured sampling rate is $(round(rate; digits = 2)) Hz, not $fs Hz.",
-    )
+    isnothing(rate) || abs(rate / fs - 1) < 0.01 ||
+        _warn(
+            "The measured sampling rate is $(round(rate; digits = 2)) Hz, not $fs Hz.",
+        )
     return obj
 end
 

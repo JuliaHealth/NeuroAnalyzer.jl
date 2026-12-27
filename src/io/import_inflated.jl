@@ -28,7 +28,9 @@ function import_curv(file_name::String)::Vector{Float64}
 
     io = IOBuffer(bytes)
     rd(T) = ntoh(read(io, T))
-    rd3() = (Int64(read(io, UInt8)) << 16) | (Int64(read(io, UInt8)) << 8) | Int64(read(io, UInt8))
+    rd3() =
+        (Int64(read(io, UInt8)) << 16) | (Int64(read(io, UInt8)) << 8) |
+        Int64(read(io, UInt8))
     magic = rd3()
     if magic == _FS_CURV_MAGIC
         # new format: vertices, faces, values per vertex (Int32), values (Float32)
@@ -38,10 +40,18 @@ function import_curv(file_name::String)::Vector{Float64}
         _ = rd(Int32)
         vpv = Int64(rd(Int32))
         vpv == 1 ||
-            throw(ArgumentError("$file_name has $vpv values per vertex: only 1 is supported."))
+            throw(
+                ArgumentError(
+                    "$file_name has $vpv values per vertex: only 1 is supported.",
+                ),
+            )
         nv > 0 || throw(ArgumentError("$file_name has $nv vertices."))
         bytesavailable(io) >= 4 * nv ||
-            throw(ArgumentError("$file_name is truncated: $(bytesavailable(io)) of $(4 * nv) data bytes."))
+            throw(
+                ArgumentError(
+                    "$file_name is truncated: $(bytesavailable(io)) of $(4 * nv) data bytes.",
+                ),
+            )
         x = Float64[rd(Float32) for _ = 1:nv]
     else
         # old format: vertices, faces (3 bytes), values (Int16 / 100)
@@ -92,7 +102,9 @@ function import_inflated(
     # per-vertex data of the hemisphere: ?h.sulc, ?h.curv
     if values
         if isempty(hemi)
-            _info("Hemisphere unknown (file name not lh.* or rh.*): no sulcal depth and curvature added")
+            _info(
+                "Hemisphere unknown (file name not lh.* or rh.*): no sulcal depth and curvature added",
+            )
         else
             for (k, f) in ((:sulc, "sulc"), (:curv, "curv"))
                 fv = joinpath(dirname(file_name), "$hemi.$f")
@@ -126,7 +138,10 @@ function import_inflated(
 
     _info(
         "Imported: $(size(srf.faces, 1)) triangles, $nv vertices" *
-        (isempty(srf.values) ? "" : " ($(join(string.(sort(collect(keys(srf.values)))), ", ")))"),
+        (
+            isempty(srf.values) ? "" :
+            " ($(join(string.(sort(collect(keys(srf.values)))), ", ")))"
+        ),
     )
 
     return srf

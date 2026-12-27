@@ -54,7 +54,7 @@ open(io -> show(io, MIME"text/plain"(), jet_report), jet_file, "w")
 # the tests
 function clean_coverage(na_dir::String)
     with_logger(ConsoleLogger(stderr, Logging.Warn)) do # one message per file otherwise
-        clean_folder(na_dir)
+        return clean_folder(na_dir)
     end
     return nothing
 end
@@ -62,7 +62,7 @@ end
 function report_coverage(na_dir::String)
     src_dir = joinpath(na_dir, "src")
     coverage = with_logger(ConsoleLogger(stderr, Logging.Warn)) do
-        process_folder(src_dir)
+        return process_folder(src_dir)
     end
     percent(covered, total) = total == 0 ? 100.0 : 100 * covered / total
     row(name, (covered, total)) =
@@ -74,7 +74,7 @@ function report_coverage(na_dir::String)
     sort!(files; by = f -> (percent(f[2]...), f[1]))
 
     # subfolders of src/
-    folders = Dict{String,Tuple{Int,Int}}()
+    folders = Dict{String, Tuple{Int, Int}}()
     for (file, lines) in files
         folder = length(splitpath(file)) > 1 ? first(splitpath(file)) * "/" : "(src)"
         folders[folder] = get(folders, folder, (0, 0)) .+ lines
@@ -88,7 +88,11 @@ function report_coverage(na_dir::String)
     file_rows = [row(file, lines) for (file, lines) in files]
 
     coverage_file = joinpath(na_dir, "coverage_report.txt")
-    write(coverage_file, join([summary_rows; ""; "Files, the least covered first:"; file_rows], "\n"), "\n")
+    write(
+        coverage_file,
+        join([summary_rows; ""; "Files, the least covered first:"; file_rows], "\n"),
+        "\n",
+    )
     println(join(summary_rows, "\n"))
     @info "Coverage of each file: $coverage_file"
     return nothing

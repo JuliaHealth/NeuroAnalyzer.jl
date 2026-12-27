@@ -62,8 +62,10 @@ const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
     :corm => _fc_entry(corm, nothing, :sym; kind = :cor),
     :cosim => _fc_entry(cosim, nothing, :sym),
     :mutual_information => _fc_entry(mutual_information, nothing, :sym),
-    :coherence => _fc_entry(coherence, :msc, :sym; two = true, epochs = false, freq = :f),
-    :imcoh => _fc_entry(coherence, :imcoh, :anti; two = true, epochs = false, freq = :f),
+    :coherence =>
+        _fc_entry(coherence, :msc, :sym; two = true, epochs = false, freq = :f),
+    :imcoh =>
+        _fc_entry(coherence, :imcoh, :anti; two = true, epochs = false, freq = :f),
     :wcoherence => _fc_entry(
         wcoherence,
         :msc,
@@ -77,12 +79,15 @@ const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
     :dpli => _fc_entry(dpli, nothing, :dir),
     :escor => _fc_entry(escor, nothing, :dir),
     :granger => _fc_entry(granger, :gc, :dir; epochs = false),
-    :granger_spectral => _fc_entry(granger_spectral, :gc, :dir; epochs = false, freq = :frq),
+    :granger_spectral =>
+        _fc_entry(granger_spectral, :gc, :dir; epochs = false, freq = :frq),
     :transfer_entropy => _fc_entry(transfer_entropy, :te, :dir; epochs = false),
     :corr => _fc_entry(corr, nothing, :sym; kind = :cor),
     :covm => _fc_entry(covm, nothing, :sym; kind = :cor),
-    :xcor => _fc_entry(xcor, :xc, :lag; two = true, time = :lags, lag = true, kind = :cor),
-    :xcov => _fc_entry(xcov, :xc, :lag; two = true, time = :lags, lag = true, kind = :cor),
+    :xcor =>
+        _fc_entry(xcor, :xc, :lag; two = true, time = :lags, lag = true, kind = :cor),
+    :xcov =>
+        _fc_entry(xcov, :xc, :lag; two = true, time = :lags, lag = true, kind = :cor),
     :acor => _fc_entry(acor, :autocor, :chan; time = :lags, lag = true, kind = :cor),
     :acov => _fc_entry(acov, :autocov, :chan; time = :lags, lag = true, kind = :cor),
     :aac => _fc_entry(aac, nothing, :cfc),
@@ -216,7 +221,8 @@ function fc_matrix(
         throw(ArgumentError("fc_matrix() is not used for measures of single channels."))
     x = getfield(r, value)
     if haskey(r, :levels) && value in (:data, :sd)
-        1 <= level <= size(x, 1) || throw(ArgumentError("level must be in 1:$(size(x, 1))."))
+        1 <= level <= size(x, 1) ||
+            throw(ArgumentError("level must be in 1:$(size(x, 1))."))
         x = selectdim(x, 1, level)
     end
     # points of the pair: frequencies (dimension 2) and time points (dimension 3)
@@ -244,7 +250,9 @@ function fc_matrix(
             trues(1)
         end
         size(msk) == size(x)[2:end] ||
-            throw(ArgumentError("Values do not match the frequencies and time points of r."))
+            throw(
+                ArgumentError("Values do not match the frequencies and time points of r."),
+            )
         return msk
     end
     # (local names differ from those of fc_matrix(): a closure shares the variables of the
@@ -302,7 +310,9 @@ function _study_fc(
         r = e.f(obj; ch = lbl, exclude_bad_channels = false, kwargs...)
         A = isnothing(e.field) ? r : getfield(r, e.field)
         size(A, 1) == length(chi) || throw(
-            ArgumentError("$fun() returned $(size(A, 1)) values for $(length(chi)) channels."),
+            ArgumentError(
+                "$fun() returned $(size(A, 1)) values for $(length(chi)) channels.",
+            ),
         )
         e.epochs && (A = dropdims(mean(A; dims = ndims(A)); dims = ndims(A)))
         x = collect(Float64, A)
@@ -319,7 +329,8 @@ function _study_fc(
         rest = size(A)[3:end]
         x = zeros(np, rest...)
         for k = 1:np
-            selectdim(x, 1, k) .= A[pairs[k, 1], pairs[k, 2], ntuple(_ -> Colon(), length(rest))...]
+            selectdim(x, 1, k) .=
+                A[pairs[k, 1], pairs[k, 2], ntuple(_ -> Colon(), length(rest))...]
         end
     end
     ndims(x) == 1 && (x = reshape(x, :, 1))
@@ -331,7 +342,12 @@ function _study_fc(
         x = x[:, keep]
         t = t[keep]
     end
-    size(x)[2:end] == (isempty(f) && isempty(t) ? (1,) : Tuple(length(v) for v in (f, t) if !isempty(v))) ||
-        throw(ArgumentError("$fun() returned values that do not match its frequencies and time points."))
+    size(x)[2:end] ==
+    (isempty(f) && isempty(t) ? (1,) : Tuple(length(v) for v in (f, t) if !isempty(v))) ||
+        throw(
+            ArgumentError(
+                "$fun() returned values that do not match its frequencies and time points.",
+            ),
+        )
     return (; x, f, t)
 end

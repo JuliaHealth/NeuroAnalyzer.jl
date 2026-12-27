@@ -116,7 +116,9 @@ function load_neuro(
 )::NA.NEURO
     # validate
     if ep isa Symbol
-        ep === :all || throw(ArgumentError("ep must be an epoch number, a vector of epoch numbers or :all."))
+        ep === :all || throw(
+            ArgumentError("ep must be an epoch number, a vector of epoch numbers or :all."),
+        )
         ep = nothing
     end
     ep isa AbstractVector && (ep = collect(Int64, ep))
@@ -149,7 +151,11 @@ end
 # write the signal `d` to the dataset `ds` (chunks of one channel and epoch, filters: shuffle
 # and deflate): the chunks are compressed here in parallel, as HDF5 compresses them one at a
 # time (and only one thread can use HDF5); the file is the same as written by HDF5
-function _h5_write_chunks(ds::HDF5.Dataset, d::AbstractArray{<:Real, 3}, level::Int64)::Nothing
+function _h5_write_chunks(
+    ds::HDF5.Dataset,
+    d::AbstractArray{<:Real, 3},
+    level::Int64,
+)::Nothing
     n = HDF5.get_chunk(ds)[2]
     idx = vec(CartesianIndices((size(d, 1), cld(size(d, 2), n), size(d, 3))))
     # compressed chunks are kept in the memory until they are written: up to 256 MB at once

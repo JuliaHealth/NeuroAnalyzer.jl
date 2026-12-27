@@ -1,7 +1,10 @@
 # signed volume enclosed by a triangle mesh, about the centroid of its vertices (positive:
 # counter-clockwise winding seen from outside, normals pointing outwards; for nearly closed
 # surfaces, e.g. a decimated cortex, the sign is still meaningful)
-function _mesh_signed_volume(v::AbstractMatrix{<:Real}, f::AbstractMatrix{<:Integer})::Float64
+function _mesh_signed_volume(
+    v::AbstractMatrix{<:Real},
+    f::AbstractMatrix{<:Integer},
+)::Float64
     c = vec(sum(v; dims = 1)) ./ size(v, 1)
     s = 0.0
     @inbounds for i in axes(f, 1)

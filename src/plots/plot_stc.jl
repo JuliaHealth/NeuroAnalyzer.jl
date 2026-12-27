@@ -64,7 +64,8 @@ function plot_stc(
         lowercase(splitext(file_name)[2]) in (".mp4", ".mkv", ".webm", ".gif") ||
             throw(ArgumentError("file_name must end with .mp4, .mkv, .webm or .gif."))
     end
-    isnothing(clim) || clim[1] < clim[2] || throw(ArgumentError("clim[1] must be < clim[2]."))
+    isnothing(clim) || clim[1] < clim[2] ||
+        throw(ArgumentError("clim[1] must be < clim[2]."))
 
     # vertices × sources of each surface (computed once)
     srfs = srf isa NA.SURFACE ? [srf] : collect(srf)
@@ -77,7 +78,10 @@ function plot_stc(
                 "Give one surface per cortical space of stc ($(join(":" .* string.(stc.src.spaces[cortical]), ", "))); $(length(srfs)) given.",
             ),
         )
-        mats = [_stc_surface_mat(stc, s, stc.src.spaces[k], smooth) for (s, k) in zip(srfs, cortical)]
+        mats = [
+            _stc_surface_mat(stc, s, stc.src.spaces[k], smooth) for
+            (s, k) in zip(srfs, cortical)
+        ]
     end
     spaces = [stc.src.spaces[k] for (_, _, k) in mats]
     s_plot = length(srfs) == 1 ? srfs[1] : _silent(() -> merge_surfaces(srfs))
@@ -93,7 +97,8 @@ function plot_stc(
     # values of the vertices at time point i (vector estimates: components spread, then amplitude)
     function vals_at(i::Int64)::Vector{Float64}
         v = reduce(vcat, [Matrix(m * stc.data[s, :, i]) for (m, s, _) in mats])
-        return component > 0 ? v[:, component] : ncomp == 1 ? v[:, 1] : vec(sqrt.(sum(abs2, v; dims = 2)))
+        return component > 0 ? v[:, component] :
+               ncomp == 1 ? v[:, 1] : vec(sqrt.(sum(abs2, v; dims = 2)))
     end
     signed = minimum(x) < 0
     isnothing(cmap) && (cmap = signed ? :bwr : :hot)
@@ -126,7 +131,14 @@ function plot_stc(
     )
     GLMakie.hidedecorations!(ax)
     GLMakie.hidespines!(ax)
-    m = GLMakie.mesh!(ax, s_plot.vertices, s_plot.faces; color = col, colormap = cmap, colorrange = clim)
+    m = GLMakie.mesh!(
+        ax,
+        s_plot.vertices,
+        s_plot.faces;
+        color = col,
+        colormap = cmap,
+        colorrange = clim,
+    )
     cb && _colorbar!(fig[1, 2], m; ax = ax, label = cb_title, labelsize = 16)
 
     # time course of the peak source
@@ -149,7 +161,7 @@ function plot_stc(
     # animation
     if !isempty(file_name)
         GLMakie.record(fig, file_name, tt; framerate = fps) do i
-            ti[] = i
+            return ti[] = i
         end
         _info("Animation ($(length(tt)) time points) saved as $file_name")
         return nothing
@@ -163,7 +175,10 @@ function plot_stc(
     GLMakie.Label(ctrl[1, 3], lift(i -> "$(ms(i)) ms", sl.value); width = 90)
     on(i -> (ti[] = i), sl.value)
     playing = Observable(false)
-    step!(d) = GLMakie.set_close_to!(sl, tt[mod1(something(findfirst(==(sl.value[]), tt), 1) + d, length(tt))])
+    step!(d) = GLMakie.set_close_to!(
+        sl,
+        tt[mod1(something(findfirst(==(sl.value[]), tt), 1) + d, length(tt))],
+    )
     function toggle!()
         playing[] = !playing[]
         playing[] && @async while playing[] && events(fig).window_open[]

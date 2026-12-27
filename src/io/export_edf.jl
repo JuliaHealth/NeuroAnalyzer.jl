@@ -145,7 +145,11 @@ function _edf_write_records(
                 for i = 1:ch_n
                     v = j <= n ? Float64(x[i, j]) : 0.0
                     isnan(v) && (v = 0.0)
-                    d = clamp(round(Int32, (v - plo[i]) * g[i] + dmin), Int32(dmin), Int32(dmax))
+                    d = clamp(
+                        round(Int32, (v - plo[i]) * g[i] + dmin),
+                        Int32(dmin),
+                        Int32(dmax),
+                    )
                     o = bps * ((i - 1) * spr + k - 1)
                     buf[o + 1, b] = d % UInt8
                     buf[o + 2, b] = (d >> 8) % UInt8
@@ -363,7 +367,17 @@ function _export_edf(
     g = [(dmax - dmin) / (phi[i] - plo[i]) for i = 1:ch_n]
     open(file_name, "w") do io
         write(io, hdr)
-        _edf_write_records(io, x, plo, g, dmin, dmax, spr, plus ? ann_bytes : nothing, ann_spr)
+        _edf_write_records(
+            io,
+            x,
+            plo,
+            g,
+            dmin,
+            dmax,
+            spr,
+            plus ? ann_bytes : nothing,
+            ann_spr,
+        )
         return nothing
     end
 

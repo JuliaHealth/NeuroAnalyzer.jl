@@ -57,7 +57,8 @@ function import_mgh(file_name::String; tkr::Bool = false)::NA.MRI
     io = IOBuffer(bytes)
     rd(T) = ntoh(read(io, T))
     version = rd(Int32)
-    version == 1 || throw(ArgumentError("$file_name is not an MGH file (version $version)."))
+    version == 1 ||
+        throw(ArgumentError("$file_name is not an MGH file (version $version)."))
     dims = [Int64(rd(Int32)) for _ = 1:4]   # width, height, depth, frames
     type = rd(Int32)
     dof = rd(Int32)
@@ -88,7 +89,11 @@ function import_mgh(file_name::String; tkr::Bool = false)::NA.MRI
     n = prod(dims)
     nb = n * sizeof(T)
     length(bytes) >= _MGH_HEADER_SIZE + nb ||
-        throw(ArgumentError("$file_name is truncated: $(length(bytes) - _MGH_HEADER_SIZE) of $nb data bytes."))
+        throw(
+            ArgumentError(
+                "$file_name is truncated: $(length(bytes) - _MGH_HEADER_SIZE) of $nb data bytes.",
+            ),
+        )
     raw = reinterpret(T, @view(bytes[(_MGH_HEADER_SIZE + 1):(_MGH_HEADER_SIZE + nb)]))
     data = Array{Float32, 4}(undef, dims...)
     vec(data) .= ntoh.(raw)
@@ -111,7 +116,9 @@ function import_mgh(file_name::String; tkr::Bool = false)::NA.MRI
         "Imported: $(join(dims[1:3], " × ")) voxels, $(dims[4]) volume$(dims[4] == 1 ? "" : "s") " *
         "(MGH$(gz ? ", compressed" : ""), $tname, $(tkr ? "surface RAS" : "scanner RAS"))",
     )
-    good_ras || _info("No orientation in the file (goodRASFlag = 0): default LIA orientation, 1 mm voxels")
+    good_ras || _info(
+        "No orientation in the file (goodRASFlag = 0): default LIA orientation, 1 mm voxels",
+    )
 
     header = Dict{Symbol, Any}(
         :file_name => file_name,

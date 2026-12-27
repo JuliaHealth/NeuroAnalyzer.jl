@@ -15,8 +15,12 @@ function _dipole_template()::NamedTuple
             mri = import_bst_mri(joinpath(d, "subjectimage_T1.mat"))
             mri.affine = t_head * mri.affine
             push!(mri.history, "head_frame()")
-            brain = surface_transform(import_bst_surf(joinpath(d, "tess_cortex_pial_low.mat")), t_head)
-            head = surface_transform(import_bst_surf(joinpath(d, "tess_head.mat")), t_head)
+            brain = surface_transform(
+                import_bst_surf(joinpath(d, "tess_cortex_pial_low.mat")),
+                t_head,
+            )
+            head =
+                surface_transform(import_bst_surf(joinpath(d, "tess_head.mat")), t_head)
             return (; mri, brain, head)
         end
         return _DIPOLE_TEMPLATE[]
@@ -77,7 +81,9 @@ function _dipole_points(
         )
         lf = landmarks_frame(landmarks)
         lf === :unknown || lf === frame || frame === :unknown ||
-            _warn("landmarks (frame :$lf) and the anatomy (frame :$frame) are in different frames")
+            _warn(
+                "landmarks (frame :$lf) and the anatomy (frame :$frame) are in different frames",
+            )
         T = inv(head_frame(landmarks))
         pos = _apply_transform(T, pos)
         q = q * T[1:3, 1:3]'

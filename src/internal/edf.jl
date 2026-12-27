@@ -112,7 +112,8 @@ function _resample_signals!(
     m = size(out, 2)
     # the buffers of a task take up to 8 signals: long signals are resampled by a few tasks
     bytes = 8 * sizeof(Float64) * max(m, maximum(len(ch) for (ch, _) in jobs))
-    n_tasks = clamp(max(sizeof(out) ÷ 2, 2^28) ÷ bytes, 1, min(Threads.nthreads(), length(jobs)))
+    n_tasks =
+        clamp(max(sizeof(out) ÷ 2, 2^28) ÷ bytes, 1, min(Threads.nthreads(), length(jobs)))
     next = Threads.Atomic{Int64}(1)
     @sync for _ = 1:n_tasks
         Threads.@spawn begin
@@ -317,15 +318,24 @@ _sample_size(::Type{_Trigger24}) = 3
 # little-endian sample at the byte position `o` (from 1); the caller checks the bounds
 Base.@propagate_inbounds _raw_sample(b::Vector{UInt8}, o::Int64, ::Type{_Int24})::Float64 =
     Float64(_int24(b[o], b[o + 1], b[o + 2]))
-Base.@propagate_inbounds _raw_sample(b::Vector{UInt8}, o::Int64, ::Type{_Trigger24})::Float64 =
+Base.@propagate_inbounds _raw_sample(
+    b::Vector{UInt8},
+    o::Int64,
+    ::Type{_Trigger24},
+)::Float64 =
     Float64(UInt16(b[o]) | (UInt16(b[o + 1]) << 8))
-@inline function _raw_sample(b::Vector{UInt8}, o::Int64, ::Type{T})::Float64 where {T <: Real}
+@inline function _raw_sample(
+    b::Vector{UInt8},
+    o::Int64,
+    ::Type{T},
+)::Float64 where {T <: Real}
     @boundscheck checkbounds(b, o:(o + sizeof(T) - 1))
     return GC.@preserve b Float64(ltoh(unsafe_load(Ptr{T}(pointer(b, o)))))
 end
 
 # calibration of a channel: physical value = ((digital value - offset) × gain + base) × scale
-const _Calibration = @NamedTuple{offset::Float64, gain::Float64, base::Float64, scale::Float64}
+const _Calibration =
+    @NamedTuple{offset::Float64, gain::Float64, base::Float64, scale::Float64}
 
 const _NO_CALIBRATION = (offset = 0.0, gain = 1.0, base = 0.0, scale = 1.0)
 
@@ -359,7 +369,10 @@ function _decode_records!(
 )::Nothing where {T}
     sz = _sample_size(T)
     (isempty(recs) || n == 0) && return nothing
-    checkbounds(raw, (first(recs) * rec_bytes + at + 1):(last(recs) * rec_bytes + at + n * sz))
+    checkbounds(
+        raw,
+        (first(recs) * rec_bytes + at + 1):(last(recs) * rec_bytes + at + n * sz),
+    )
     checkbounds(dst, row, (first(recs) * n + 1):((last(recs) + 1) * n))
     @inbounds for rec in recs
         o = rec * rec_bytes + at + 1
@@ -432,7 +445,8 @@ function _read_records(
     ) do x, row, _
         ch = chs[row]
         return _decode_records!(
-            reshape(x, 1, :), 1, raw, types[ch], 0:(n_rec - 1), rec_bytes, at[ch], spr[ch], cal[ch],
+            reshape(x, 1, :), 1, raw, types[ch], 0:(n_rec - 1), rec_bytes, at[ch], spr[ch],
+            cal[ch],
         )
     end
     return data, length(full) < length(chs)
@@ -516,7 +530,9 @@ function _read_annotations(
     at = cumsum(sz) .- sz
     rec_bytes = sum(sz)
     return String[
-        _tal_string(@view(raw[(rec * rec_bytes + at[ch] + 1):(rec * rec_bytes + at[ch] + sz[ch])]))
+        _tal_string(
+            @view(raw[(rec * rec_bytes + at[ch] + 1):(rec * rec_bytes + at[ch] + sz[ch])]),
+        )
         for rec = 0:(n_rec - 1) for ch in chs
     ]
 end
@@ -585,7 +601,9 @@ function _edf_markers(
             m.start = t1
         end
     else
-        _warn("The data records are not in the order of time; the markers may be misplaced.")
+        _warn(
+            "The data records are not in the order of time; the markers may be misplaced.",
+        )
         markers[!, :start] .-= starts[1]
     end
     gaps = diff(starts) .- dur
@@ -649,7 +667,7 @@ function _scale_channels!(
         throw(DimensionMismatch("One gain for each channel expected."))
     x = reshape(data, ch_n, :)
     Threads.@threads for j in axes(x, 2)
-        @inbounds @simd for i in 1:ch_n
+        @inbounds @simd for i = 1:ch_n
             x[i, j] = (x[i, j] * g1[i]) * g2[i]
         end
     end

@@ -10,7 +10,11 @@ function _check_export(file_name::String, overwrite::Bool, ext::Tuple)::Nothing
     any(e -> endswith(lowercase(file_name), e), ext) ||
         throw(ArgumentError("file_name must end with $(join(ext, " or "))."))
     !overwrite && isfile(file_name) &&
-        throw(ArgumentError("File $file_name cannot be saved, to overwrite use overwrite=true."))
+        throw(
+            ArgumentError(
+                "File $file_name cannot be saved, to overwrite use overwrite=true.",
+            ),
+        )
     return nothing
 end
 
@@ -31,7 +35,8 @@ Save a boundary element model as a FIFF file of MNE-Python: BEM surfaces (`*-bem
 """
 function export_bem(file_name::String, bem::NA.BEM; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))
-    haskey(_FRAME_FIFF, bem.frame) || throw(ArgumentError("bem must be in the :tkr or :head frame."))
+    haskey(_FRAME_FIFF, bem.frame) ||
+        throw(ArgumentError("bem must be in the :tkr or :head frame."))
     !isempty(bem.solution) && bem.method !== :linear &&
         throw(ArgumentError("Only linear collocation solutions can be saved."))
     cf = _FRAME_FIFF[bem.frame]
@@ -39,7 +44,10 @@ function export_bem(file_name::String, bem::NA.BEM; overwrite::Bool = false)::No
     # surface identifiers: from the names, otherwise by position (1: brain, 3: skull, 4: head)
     ids = Dict("inner_skull" => 1, "csf" => 2, "outer_skull" => 3, "scalp" => 4)
     default = ns == 1 ? [1] : ns == 3 ? [1, 3, 4] : collect(1:ns)
-    sid = [get(ids, string(get(s.header, :surface, "")), default[i]) for (i, s) in enumerate(bem.surfaces)]
+    sid = [
+        get(ids, string(get(s.header, :surface, "")), default[i]) for
+        (i, s) in enumerate(bem.surfaces)
+    ]
     order = ns:-1:1                              # outermost first
     tag(x) = _find_fiff_tag(x)
     blk(x) = _find_fiff_block(x)
@@ -48,8 +56,10 @@ function export_bem(file_name::String, bem::NA.BEM; overwrite::Bool = false)::No
         _fiff_write_int(io, tag("bem_coord_frame"), cf)
         for i in order
             s = bem.surfaces[i]
-            nn = haskey(s.values, :normals) && size(s.values[:normals], 2) == 3 ? s.values[:normals] :
-                 _vertex_normals(s.vertices, s.faces)
+            nn =
+                haskey(s.values, :normals) && size(s.values[:normals], 2) == 3 ?
+                s.values[:normals] :
+                _vertex_normals(s.vertices, s.faces)
             _fiff_start_block(io, blk("bem_surf"))
             _fiff_write_float(io, tag("bem_sigma"), bem.conductivity[i])
             _fiff_write_int(io, tag("bem_surf_id"), sid[i])
@@ -68,9 +78,11 @@ function export_bem(file_name::String, bem::NA.BEM; overwrite::Bool = false)::No
             _fiff_write_int(io, tag("bem_approx"), 2)
             _fiff_write_float_matrix(io, tag("bem_pot_solution"), bem.solution[idx, idx])
         end
-        _fiff_end_block(io, blk("bem"))
+        return _fiff_end_block(io, blk("bem"))
     end
-    _info("Saved: BEM ($ns layer$(ns == 1 ? "" : "s")$(isempty(bem.solution) ? "" : ", solution")) to $file_name")
+    _info(
+        "Saved: BEM ($ns layer$(ns == 1 ? "" : "s")$(isempty(bem.solution) ? "" : ", solution")) to $file_name",
+    )
     return nothing
 end
 
@@ -106,7 +118,10 @@ function _write_src(
             # full grid: all points, sources in use selected
             shape = info[:shape]
             V = info[:vox2mm]
-            grid = [Float64[i, j, l] for l in 0:(shape[3] - 1) for j in 0:(shape[2] - 1) for i in 0:(shape[1] - 1)]
+            grid = [
+                Float64[i, j, l] for l = 0:(shape[3] - 1) for j = 0:(shape[2] - 1) for
+                i = 0:(shape[1] - 1)
+            ]
             g = _apply_transform(V, permutedims(reduce(hcat, grid)))
             isnothing(T) || (g = _apply_transform(T, g))
             inuse = zeros(Int64, size(g, 1))
@@ -125,9 +140,14 @@ function _write_src(
             _fiff_write_coord_trans(io, 2001, cf, Vm)
             # parent MRI (required by MNE-Python; no MRI interpolator)
             _fiff_start_block(io, blk("mne_parent_mri_file"))
-            _fiff_write_string(io, tag("mne_file_name"), string(get(src.header, :mri_file, "unknown")))
+            _fiff_write_string(
+                io,
+                tag("mne_file_name"),
+                string(get(src.header, :mri_file, "unknown")),
+            )
             _fiff_end_block(io, blk("mne_parent_mri_file"))
-        elseif full && kind === :surface && get(info, :npoints, 0) >= maximum(src.vertices[sel]; init = 0) > 0
+        elseif full && kind === :surface &&
+               get(info, :npoints, 0) >= maximum(src.vertices[sel]; init = 0) > 0
             # full surface: sources at their vertex numbers, triangles between them
             npt = info[:npoints]
             v = src.vertices[sel]
@@ -154,7 +174,11 @@ function _write_src(
             # points in use only (surfaces: the triangles between them)
             np = length(sel)
             _fiff_write_int(io, tag("mne_source_space_npoints"), np)
-            _fiff_write_float_matrix(io, tag("mne_source_space_points"), pos[sel, :] ./ 1000)
+            _fiff_write_float_matrix(
+                io,
+                tag("mne_source_space_points"),
+                pos[sel, :] ./ 1000,
+            )
             _fiff_write_float_matrix(io, tag("mne_source_space_normals"), nn[sel, :])
             _fiff_write_int(io, tag("mne_source_space_selection"), ones(Int64, np))
             _fiff_write_int(io, tag("mne_source_space_nuse"), np)
@@ -186,13 +210,18 @@ Save a source space as a FIFF file of MNE-Python (`*-src.fif`, `mne.read_source_
 
 - `Nothing`
 """
-function export_src(file_name::String, src::NA.SOURCESPACE; overwrite::Bool = false)::Nothing
+function export_src(
+    file_name::String,
+    src::NA.SOURCESPACE;
+    overwrite::Bool = false,
+)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))
-    haskey(_FRAME_FIFF, src.frame) || throw(ArgumentError("src must be in the :tkr or :head frame."))
+    haskey(_FRAME_FIFF, src.frame) ||
+        throw(ArgumentError("src must be in the :tkr or :head frame."))
     _fiff_new_file(file_name) do io
         _fiff_start_block(io, _find_fiff_block("mne"))
         _write_src(io, src)
-        _fiff_end_block(io, _find_fiff_block("mne"))
+        return _fiff_end_block(io, _find_fiff_block("mne"))
     end
     _info("Saved: source space ($(size(src.pos, 1)) sources) to $file_name")
     return nothing
@@ -215,10 +244,12 @@ Save a forward solution as a FIFF file of MNE-Python (`*-fwd.fif`, `mne.read_for
 """
 function export_fwd(file_name::String, fwd::NA.FORWARD; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))
-    fwd.orientation === :free || throw(ArgumentError("Only free orientation forward solutions can be saved."))
+    fwd.orientation === :free ||
+        throw(ArgumentError("Only free orientation forward solutions can be saved."))
     fwd.frame === :head || throw(ArgumentError("fwd must be in the head frame."))
     mh = get(fwd.header, :mri_head_t, nothing)
-    isnothing(mh) && throw(ArgumentError("fwd has no MRI → head transform (header[:mri_head_t])."))
+    isnothing(mh) &&
+        throw(ArgumentError("fwd has no MRI → head transform (header[:mri_head_t])."))
     mri_head = Matrix{Float64}(mh)
     tag(x) = _find_fiff_tag(x)
     blk(x) = _find_fiff_block(x)
@@ -242,7 +273,7 @@ function export_fwd(file_name::String, fwd::NA.FORWARD; overwrite::Bool = false)
             _fiff_write_coord_trans(io, 1, 4, D)
         end
         _fiff_write_int(io, tag("nchan"), nch)
-        for i in 1:nch
+        for i = 1:nch
             ch = isnothing(chs) ? nothing : chs[i]
             _fiff_write_ch_info(
                 io;
@@ -251,7 +282,8 @@ function export_fwd(file_name::String, fwd::NA.FORWARD; overwrite::Bool = false)
                 kind = isnothing(ch) ? kinds[fwd.channel_type[i]] : ch.kind,
                 range = 1.0,
                 cal = 1.0,
-                coil_type = isnothing(ch) ? (fwd.channel_type[i] == "eeg" ? 1 : 0) : ch.coil_type,
+                coil_type = isnothing(ch) ? (fwd.channel_type[i] == "eeg" ? 1 : 0) :
+                            ch.coil_type,
                 loc = isnothing(ch) ? zeros(12) : ch.loc,
                 unit = isnothing(ch) ? (fwd.channel_type[i] == "eeg" ? 107 : 112) : ch.unit,
                 unit_mul = 0,
@@ -269,7 +301,10 @@ function export_fwd(file_name::String, fwd::NA.FORWARD; overwrite::Bool = false)
         _write_src(io, fwd.src, inv(mri_head))
         # forward solutions: MEG, EEG
         ns = size(fwd.src.pos, 1)
-        for (method, sel) in ((1, findall(!=("eeg"), fwd.channel_type)), (2, findall(==("eeg"), fwd.channel_type)))
+        for (method, sel) in (
+            (1, findall(!=("eeg"), fwd.channel_type)),
+            (2, findall(==("eeg"), fwd.channel_type)),
+        )
             isempty(sel) && continue
             _fiff_start_block(io, blk("mne_forward_solution"))
             _fiff_write_int(io, tag("mne_included_methods"), method)
@@ -281,13 +316,19 @@ function export_fwd(file_name::String, fwd::NA.FORWARD; overwrite::Bool = false)
             _fiff_write_int(io, tag("mne_nrow"), 3 * ns)
             _fiff_write_int(io, tag("mne_ncol"), length(sel))
             _fiff_write_name_list(io, tag("mne_col_names"), fwd.labels[sel])
-            _fiff_write_float_matrix(io, tag("mne_forward_solution"), permutedims(fwd.gain[sel, :]))
+            _fiff_write_float_matrix(
+                io,
+                tag("mne_forward_solution"),
+                permutedims(fwd.gain[sel, :]),
+            )
             _fiff_end_block(io, blk("mne_named_matrix"))
             _fiff_end_block(io, blk("mne_forward_solution"))
         end
-        _fiff_end_block(io, blk("mne"))
+        return _fiff_end_block(io, blk("mne"))
     end
-    _info("Saved: forward solution ($nch channels, $(size(fwd.src.pos, 1)) sources) to $file_name")
+    _info(
+        "Saved: forward solution ($nch channels, $(size(fwd.src.pos, 1)) sources) to $file_name",
+    )
     return nothing
 end
 
@@ -314,7 +355,8 @@ Save an inverse operator as a FIFF file of MNE-Python (`*-inv.fif`, `mne.minimum
 """
 function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))
-    haskey(_FRAME_FIFF, inv.frame) || throw(ArgumentError("inv must be in the :head or :tkr frame."))
+    haskey(_FRAME_FIFF, inv.frame) ||
+        throw(ArgumentError("inv must be in the :head or :tkr frame."))
     mh = get(inv.header, :mri_head_t, nothing)
     if isnothing(mh)
         inv.frame === :tkr ||
@@ -340,12 +382,14 @@ function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)
     all(>(0), ρ) || throw(ArgumentError("inv has a whitener with zero rows."))
     E = W ./ ρ
     N = LinearAlgebra.nullspace(E)
-    size(N, 2) >= nch - r || throw(ArgumentError("inv has a whitener of rank < its number of rows."))
+    size(N, 2) >= nch - r ||
+        throw(ArgumentError("inv has a whitener of rank < its number of rows."))
     eigvec = [permutedims(N[:, 1:(nch - r)]); E]
     eig = [zeros(nch - r); 1 ./ ρ .^ 2]
     fields = [zeros(size(inv.eigen_fields, 1), nch - r) inv.eigen_fields]
     C = inv.noise_cov.cov ./ (scale .* scale')
-    size(C) == (nch, nch) || throw(ArgumentError("The noise covariance of inv does not match the channels."))
+    size(C) == (nch, nch) ||
+        throw(ArgumentError("The noise covariance of inv does not match the channels."))
     projs = _inv_proj_items(inv, scale)
 
     # channels: ch_info of the forward solution or of the file, otherwise default
@@ -358,8 +402,18 @@ function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)
     long_names = short != labels
     function chinfo(i)
         ch = chs[i]
-        isnothing(ch) && return (kind = dkind[types[i]], coil_type = dcoil[types[i]], loc = zeros(12), unit = dunit[types[i]])
-        return (kind = ch.kind, coil_type = ch.coil_type, loc = Float64.(ch.loc), unit = ch.unit)
+        isnothing(ch) && return (
+            kind = dkind[types[i]],
+            coil_type = dcoil[types[i]],
+            loc = zeros(12),
+            unit = dunit[types[i]],
+        )
+        return (
+            kind = ch.kind,
+            coil_type = ch.coil_type,
+            loc = Float64.(ch.loc),
+            unit = ch.unit,
+        )
     end
     methods = (any(in(("mag", "grad")), types) ? 1 : 0) + (any(==("eeg"), types) ? 2 : 0)
 
@@ -367,7 +421,11 @@ function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)
         _fiff_start_block(io, blk("mne"))
         # channels
         _fiff_start_block(io, blk("mne_parent_meas_file"))
-        _fiff_write_string(io, tag("mne_file_name"), string(get(inv.header, :meas_file, "unknown")))
+        _fiff_write_string(
+            io,
+            tag("mne_file_name"),
+            string(get(inv.header, :meas_file, "unknown")),
+        )
         dh = get(inv.header, :dev_head_t, nothing)
         if !isnothing(dh)
             D = Matrix{Float64}(dh)
@@ -375,7 +433,7 @@ function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)
             _fiff_write_coord_trans(io, 1, 4, D)
         end
         _fiff_write_int(io, tag("nchan"), nch)
-        for i in 1:nch
+        for i = 1:nch
             c = chinfo(i)
             _fiff_write_ch_info(
                 io;
@@ -392,7 +450,7 @@ function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)
             )
         end
         if long_names
-            for i in 1:nch
+            for i = 1:nch
                 c = chinfo(i)
                 _fiff_start_block(io, blk("ch_info"))
                 _fiff_write_int(io, tag("ch_scan_no"), i)
@@ -412,7 +470,11 @@ function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)
         _fiff_end_block(io, blk("mne_parent_meas_file"))
         # MRI → head transform
         _fiff_start_block(io, blk("mne_parent_mri_file"))
-        _fiff_write_string(io, tag("mne_file_name"), string(get(inv.src.header, :mri_file, "unknown")))
+        _fiff_write_string(
+            io,
+            tag("mne_file_name"),
+            string(get(inv.src.header, :mri_file, "unknown")),
+        )
         Tm = copy(mri_head)
         Tm[1:3, 4] ./= 1000
         _fiff_write_coord_trans(io, 5, 4, Tm)
@@ -441,12 +503,24 @@ function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)
         _fiff_write_int(io, tag("mne_included_methods"), methods)
         _fiff_write_int(io, tag("mne_coord_frame"), _FRAME_FIFF[inv.frame])
         _fiff_write_int(io, tag("mne_inverse_source_unit"), 202)
-        _fiff_write_int(io, tag("mne_source_orientation"), inv.orientation === :fixed ? 1 : 2)
+        _fiff_write_int(
+            io,
+            tag("mne_source_orientation"),
+            inv.orientation === :fixed ? 1 : 2,
+        )
         _fiff_write_int(io, tag("mne_source_space_npoints"), nsrc)
         _fiff_write_int(io, tag("nchan"), nch)
         _fiff_write_float_matrix(io, tag("mne_inverse_source_orientations"), inv.source_nn)
         _fiff_write_float(io, tag("mne_inverse_sing"), inv.sing)
-        _write_inv_cov(io, 1, C; names = labels, nfree = inv.noise_cov.nfree, eig = eig, eigvec = eigvec)
+        _write_inv_cov(
+            io,
+            1,
+            C;
+            names = labels,
+            nfree = inv.noise_cov.nfree,
+            eig = eig,
+            eigvec = eigvec,
+        )
         _write_inv_cov(io, 2, inv.source_cov)
         dp = get(inv.header, :depth_prior, nothing)
         isnothing(dp) || _write_inv_cov(io, 5, dp)
@@ -455,9 +529,11 @@ function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)
         _write_named_matrix(io, tag("mne_inverse_fields"), fields; col_names = labels)
         _write_named_matrix(io, tag("mne_inverse_leads"), permutedims(inv.eigen_leads))
         _fiff_end_block(io, blk("mne_inverse_solution"))
-        _fiff_end_block(io, blk("mne"))
+        return _fiff_end_block(io, blk("mne"))
     end
-    _info("Saved: inverse operator ($nch channels, $nsrc sources, $ncol columns, rank $(length(inv.sing))) to $file_name")
+    _info(
+        "Saved: inverse operator ($nch channels, $nsrc sources, $ncol columns, rank $(length(inv.sing))) to $file_name",
+    )
     return nothing
 end
 
@@ -483,7 +559,7 @@ function _write_inv_cov(
     if data isa AbstractVector
         _fiff_write_double(io, tag("mne_cov_diag"), data)
     else
-        _fiff_write_double(io, tag("mne_cov"), [data[r, s] for r in 1:n for s in 1:r])
+        _fiff_write_double(io, tag("mne_cov"), [data[r, s] for r = 1:n for s = 1:r])
     end
     if !isnothing(eig) && !isnothing(eigvec)
         _fiff_write_float_matrix(io, tag("mne_cov_eigenvectors"), eigvec)
@@ -519,7 +595,13 @@ end
 function _inv_proj_items(inv::NA.INVERSE, scale::AbstractVector{<:Real})
     items = get(inv.header, :proj_items, nothing)
     isnothing(items) || return items
-    T = @NamedTuple{description::String, kind::Any, ch_names::Vector{String}, vectors::Matrix{Float64}, active::Bool}
+    T = @NamedTuple{
+        description::String,
+        kind::Any,
+        ch_names::Vector{String},
+        vectors::Matrix{Float64},
+        active::Bool,
+    }
     out = T[]
     nch = length(inv.labels)
     V = zeros(nch, 0)
@@ -528,14 +610,32 @@ function _inv_proj_items(inv::NA.INVERSE, scale::AbstractVector{<:Real})
         Psi = Matrix{Float64}(P) ./ scale .* scale'
         F = LinearAlgebra.svd(Matrix{Float64}(LinearAlgebra.I, nch, nch) .- Psi)
         V = F.U[:, F.S .> 0.5]
-        size(V, 2) > 0 && push!(out, (description = "NeuroAnalyzer projector", kind = 1, ch_names = copy(inv.labels), vectors = permutedims(V), active = true))
+        size(V, 2) > 0 && push!(
+            out,
+            (
+                description = "NeuroAnalyzer projector",
+                kind = 1,
+                ch_names = copy(inv.labels),
+                vectors = permutedims(V),
+                active = true,
+            ),
+        )
     end
     eeg = findall(==("eeg"), inv.channel_type)
     if !isempty(eeg)
         a = zeros(nch)
         a[eeg] .= 1 / sqrt(length(eeg))
         if LinearAlgebra.norm(a .- V * (V' * a)) > 1e-3
-            push!(out, (description = "Average EEG reference", kind = 10, ch_names = inv.labels[eeg], vectors = fill(1 / sqrt(length(eeg)), 1, length(eeg)), active = true))
+            push!(
+                out,
+                (
+                    description = "Average EEG reference",
+                    kind = 10,
+                    ch_names = inv.labels[eeg],
+                    vectors = fill(1 / sqrt(length(eeg)), 1, length(eeg)),
+                    active = true,
+                ),
+            )
         end
     end
     return out

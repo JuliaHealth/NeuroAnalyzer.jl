@@ -56,10 +56,16 @@ function plot_erds(
 )::GLMakie.Figure
     # validate
     size(e, ndims(e)) == length(t) || throw(
-        ArgumentError("Number of time points of e ($(size(e, ndims(e)))) and length of t ($(length(t))) must be equal."),
+        ArgumentError(
+            "Number of time points of e ($(size(e, ndims(e)))) and length of t ($(length(t))) must be equal.",
+        ),
     )
     isnothing(mask) || size(mask) == size(e) ||
-        throw(ArgumentError("Size of mask $(size(mask)) and size of e $(size(e)) do not match."))
+        throw(
+            ArgumentError(
+                "Size of mask $(size(mask)) and size of e $(size(e)) do not match.",
+            ),
+        )
     isnothing(bl) || bl[1] < bl[2] ||
         throw(ArgumentError("bl must contain two strictly ascending values."))
 
@@ -139,7 +145,9 @@ function plot_erds(
 )::GLMakie.Figure
     # validate
     size(e) == (length(f), length(t)) || throw(
-        ArgumentError("Size of e $(size(e)) must be (frequencies, time points) = ($(length(f)), $(length(t)))."),
+        ArgumentError(
+            "Size of e $(size(e)) must be (frequencies, time points) = ($(length(f)), $(length(t))).",
+        ),
     )
     isnothing(bl) || bl[1] < bl[2] ||
         throw(ArgumentError("bl must contain two strictly ascending values."))
@@ -221,14 +229,22 @@ function plot_erds_topo(
 )::GLMakie.Figure
     # validate
     size(e, 2) == length(t) || throw(
-        ArgumentError("Number of time points of e ($(size(e, 2))) and length of t ($(length(t))) must be equal."),
+        ArgumentError(
+            "Number of time points of e ($(size(e, 2))) and length of t ($(length(t))) must be equal.",
+        ),
     )
     DataFrames.nrow(locs) == size(e, 1) || throw(
-        ArgumentError("Number of locations ($(DataFrames.nrow(locs))) and number of channels ($(size(e, 1))) must be equal."),
+        ArgumentError(
+            "Number of locations ($(DataFrames.nrow(locs))) and number of channels ($(size(e, 1))) must be equal.",
+        ),
     )
     size(e, 1) >= 3 || throw(ArgumentError("At least 3 channels are needed."))
     isnothing(mask) || size(mask) == size(e) ||
-        throw(ArgumentError("Size of mask $(size(mask)) and size of e $(size(e)) do not match."))
+        throw(
+            ArgumentError(
+                "Size of mask $(size(mask)) and size of e $(size(e)) do not match.",
+            ),
+        )
     isnothing(crange) || crange[1] < crange[2] ||
         throw(ArgumentError("crange[1] must be < crange[2]."))
     locs = _locs_unit(locs)
@@ -333,7 +349,8 @@ function plot_erds(
             kwargs...)
         tt = _plot_obj_dflt(
             title,
-            "ERD/ERS, $clabel" * (isnothing(r.mask) ? "" : ", significant regions outlined"),
+            "ERD/ERS, $clabel" *
+            (isnothing(r.mask) ? "" : ", significant regions outlined"),
         )
         return plot_erds(
             r.f, r.t, r.erds[:, :, 1];

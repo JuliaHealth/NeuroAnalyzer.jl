@@ -140,7 +140,8 @@ r3 = study_apply!(par_3, par_f; out_dir = "par3", ntasks = 3)
 @test par_set == (NA.verbose, NA.progress_bar)
 # at most ntasks recordings at the same time; an error in one recording
 par_n, par_max = Threads.Atomic{Int64}(0), Threads.Atomic{Int64}(0)
-r3 = study_apply!(deepcopy(st), function (obj)
+r3 = study_apply!(deepcopy(st),
+    function (obj)
         Threads.atomic_max!(par_max, Threads.atomic_add!(par_n, 1) + 1)
         sleep(0.2)
         Threads.atomic_sub!(par_n, 1)
@@ -159,7 +160,10 @@ r = study_apply!(s5, hp!; out_dir = "d4")
 # continuous recordings with channel positions: 01: T4 marked bad; 02: O2 missing;
 # 03: C3 listed in the bad_channels column
 ec = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
-load_locs!(ec; file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
+load_locs!(
+    ec;
+    file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
+)
 ec = crop(ec; seg = (0, 30))
 NA.filter!(ec; ch = "all", fprototype = :butterworth, ftype = :hp, cutoff = 1,
     order = 4)
@@ -192,7 +196,8 @@ tr_cor(o, c) = NA.cor(o.data[get_channel(o; ch = c)[1], :, 1],
 @test tr_cor(os[1], "T4") > 0.9
 @test tr_cor(os[2], "O2") > 0.9
 @test tr_cor(os[3], "C3") > 0.9
-@test os[1].data[get_channel(os[1]; ch = "Fp1"), :, :] == ec.data[get_channel(ec; ch = "Fp1"), :, :]
+@test os[1].data[get_channel(os[1]; ch = "Fp1"), :, :] ==
+      ec.data[get_channel(ec; ch = "Fp1"), :, :]
 @test occursin("study_interpolate!(study; out_dir = \"interp\"", sp.history[end])
 # only the marked channels, without adding the missing ones
 sq = study_create(files_p; root = root_p)
@@ -248,12 +253,16 @@ r = study_ica_remove!(deepcopy(sp); out_dir = "clean2")
 @test !r.ok[3] && occursin("changed", r.error[3])
 # another version of the same recordings (filtered): check_signal = false
 sf = deepcopy(sp)
-study_apply!(sf, obj -> NA.filter!(obj; ch = "all", fprototype = :butterworth,
-    ftype = :lp, cutoff = 40, order = 4); out_dir = "lp")
+study_apply!(sf,
+    obj -> NA.filter!(obj; ch = "all", fprototype = :butterworth,
+        ftype = :lp, cutoff = 40, order = 4); out_dir = "lp")
 @test !study_ica_remove!(deepcopy(sf); out_dir = "clean3").ok[3]
 r = study_ica_remove!(sf; out_dir = "clean4", check_signal = false)
 @test all(r.ok)
-@test_throws ArgumentError study_ica_remove!(study_create(files_p; root = root_p); out_dir = "x")
+@test_throws ArgumentError study_ica_remove!(
+    study_create(files_p; root = root_p);
+    out_dir = "x",
+)
 sq = study_create(files_p[1:1]; root = root_p)
 r = study_ica!(sq; n = 100, out_dir = "ica2")
 @test !r.ok[1] && occursin("rank", r.error[1])
@@ -312,7 +321,12 @@ s_si = study_create(["sub-01.hdf", "sub-02.hdf"]; root = root_si)
 @test_throws ArgumentError study_import_ica!(s_si; set_files = [f_si], out_dir = "ica2")
 r = study_import_ica!(s_si; set_files = [f_si, "none.set"], out_dir = "ica2")
 @test r.ok == [true, false] && occursin("not found", r.error[2])
-@test_throws ArgumentError study_import_ica!(s_si; set_files = [f_si, f_si], set_dir = root_si, out_dir = "ica4")
+@test_throws ArgumentError study_import_ica!(
+    s_si;
+    set_files = [f_si, f_si],
+    set_dir = root_si,
+    out_dir = "ica4",
+)
 @test_throws ArgumentError study_import_ica!(s_si; set_dir = "none", out_dir = "ica4")
 # .set files in the study folder (with subfolders); several files of the same name
 mkpath(joinpath(root_si, "set"))
@@ -327,7 +341,10 @@ r = study_import_ica!(s_si; out_dir = "ica6")
 root_sb = mktempdir()
 mkpath(joinpath(root_sb, "sub-01", "eeg"))
 cp(f_si, joinpath(root_sb, "sub-01", "eeg", "sub-01_task-attention_eeg.set"))
-write(joinpath(root_sb, "dataset_description.json"), "{\"Name\": \"ica\", \"BIDSVersion\": \"1.9.0\"}")
+write(
+    joinpath(root_sb, "dataset_description.json"),
+    "{\"Name\": \"ica\", \"BIDSVersion\": \"1.9.0\"}",
+)
 s_sb = study_bids(root_sb)
 r = study_import_ica!(s_sb)
 @test r.ok == [true] && r.n == [25] && r.ica_remove == ["2"]
@@ -623,8 +640,10 @@ mxs_c = study_stats(mxs, :erp; factor = [:group, :session],
 @test cluster_summary(mxs_c).channels[1] == "Cz"
 @test mxs_c.sphericity === :none && all(mxs_c.eps .== 1)
 @test NA._study_stats_label(mxs_r) == "group × session"
-@test NA._study_stats_label(study_stats(mxs, :erp; factor = [:group, :session],
-    effect = :session, condition = "a", correction = :none)) == "session: 1, 2, 3"
+@test NA._study_stats_label(
+    study_stats(mxs, :erp; factor = [:group, :session],
+        effect = :session, condition = "a", correction = :none),
+) == "session: 1, 2, 3"
 @test NA._study_stats_t(mxs_c) && !NA._study_stats_t(mxs_r)
 @test plot_study_stats(mxs_c) isa GLMakie.Figure
 @test plot_study_stats(mxs_r) isa GLMakie.Figure
@@ -993,8 +1012,9 @@ mfc = sfc.measures[:plv]
 @test mfc.labels[1] == "Fp1 – Fp2" && all(==(""), mfc.unit)
 # the mean of plv() over the epochs of the condition
 o1 = load_neuro(study_files(sfc)[1])
-pv1 = dropdims(mean(plv(keep_epoch(o1; ep = get_epochs(o1; condition = "a")); ch = "all");
-    dims = 3); dims = 3)
+pv1 = dropdims(
+    mean(plv(keep_epoch(o1; ep = get_epochs(o1; condition = "a")); ch = "all");
+        dims = 3); dims = 3)
 @test mfc.data[1, 1, :, 1] ≈ [pv1[mfc.pairs[k, 1], mfc.pairs[k, 2]] for k = 1:6]
 # subject 03: Fp2 bad → pairs with Fp2 are NaN
 @test isnan.(mfc.data[4, 1, :, 1]) == [true, false, false, true, true, false]
@@ -1035,7 +1055,9 @@ fm = fc_matrix(rfc)
 @test isequal(fm[1, 2], rfc.stat[1, 1])
 @test isequal(fc_matrix([1.0, 2.0], [1 2; 2 1], 2; symmetric = false), [NaN 1.0; 2.0 NaN])
 @test_throws ArgumentError fc_matrix([1.0], [1 2; 2 1], 2)
-@test_throws ArgumentError fc_matrix(study_stats(st, :erp; condition = "a", correction = :none))
+@test_throws ArgumentError fc_matrix(
+    study_stats(st, :erp; condition = "a", correction = :none),
+)
 afc = study_average(sfc, :wpli_d)
 @test afc.kind === :fc && afc.measure === :wpli_d && size(afc.data) == (4, 6, 1)
 @test fc_matrix(afc; value = :data, level = 2)[1, 3] == afc.data[2, 2, 1]
@@ -1129,8 +1151,12 @@ xc1 = xcor(o1a, o1a; ch1 = "Fp1", ch2 = "Cz", l = 0.05)
 @test mxc.data[1, 1, 3, :] ≈ vec(mean(xc1.xc[1, :, :]; dims = 2))
 rxc = study_stats(sfc, :xcor; factor = :condition, correction = :none)
 @test size(rxc.stat) == (6, length(mxc.t))
-@test :t_start in propertynames(cluster_summary(study_stats(sfc, :xcor;
-    factor = :condition, nperm = 20, rng = Random.Xoshiro(1))))
+@test :t_start in propertynames(
+    cluster_summary(
+        study_stats(sfc, :xcor;
+            factor = :condition, nperm = 20, rng = Random.Xoshiro(1)),
+    ),
+)
 # [j, i] at the lags -tlim
 fx = fc_matrix(rxc; tlim = (0.01, 0.03))
 @test isequal(fx, permutedims(fc_matrix(rxc; tlim = (-0.03, -0.01))))

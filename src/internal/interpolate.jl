@@ -35,7 +35,7 @@ Spherical spline (Perrin et al. 1989; `m = 4`, 50 Legendre terms, `λ = 1e-8`, s
 function _sph_fit(xyz::AbstractMatrix{<:Real}, s::AbstractVector{<:Real})::Function
     xyz = Matrix{Float64}(xyz)
     np = length(s)
-    A = [           (_sph_g(xyz, xyz; m = 4, n = 50) + 1e-8 * I(np)) ones(np);
+    A = [            (_sph_g(xyz, xyz; m = 4, n = 50) + 1e-8 * I(np)) ones(np);
         ones(1, np) 0.0]
     c = A \ [Vector{Float64}(s); 0.0]
     return u -> [_sph_g(Matrix{Float64}(u), xyz; m = 4, n = 50) ones(size(u, 1))] * c
@@ -140,7 +140,8 @@ function _interpolator(
     )
     # radial basis functions
     itp_si isa ScatteredInterpolation.RBFInterpolant && return (x, y) -> _rbf_eval(
-        Vector{Float64}(itp_si.w), Vector{Float64}(loc_x), Vector{Float64}(loc_y), itp_si.rbf, x, y,
+        Vector{Float64}(itp_si.w), Vector{Float64}(loc_x), Vector{Float64}(loc_y),
+        itp_si.rbf, x, y,
     )
     # query points as a (2 × n_points) matrix
     return (x, y) -> vec(ScatteredInterpolation.evaluate(itp_si, Matrix{Float64}([x y]')))

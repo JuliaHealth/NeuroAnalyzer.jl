@@ -47,7 +47,10 @@ end
 
 # analytic signals of the channels `ch` of a (channels, samples, epochs) array, shape
 # (samples, channels, epochs); for functions that compare each channel with all others
-function _hilbert_channels(s::AbstractArray, ch::AbstractVector{<:Integer})::Array{ComplexF64, 3}
+function _hilbert_channels(
+    s::AbstractArray,
+    ch::AbstractVector{<:Integer},
+)::Array{ComplexF64, 3}
     c = Array{ComplexF64, 3}(undef, size(s, 2), length(ch), size(s, 3))
     @inbounds Threads.@threads for idx in CartesianIndices((length(ch), size(s, 3)))
         c[:, idx[1], idx[2]] = _hilbert(@view(s[ch[idx[1]], :, idx[2]]))
@@ -56,7 +59,10 @@ function _hilbert_channels(s::AbstractArray, ch::AbstractVector{<:Integer})::Arr
 end
 
 # cosines and sines of the phases of the channels `ch`, shape (samples, channels, epochs)
-function _hilbert_cossin(s::AbstractArray, ch::AbstractVector{<:Integer})::NTuple{2, Array{Float64, 3}}
+function _hilbert_cossin(
+    s::AbstractArray,
+    ch::AbstractVector{<:Integer},
+)::NTuple{2, Array{Float64, 3}}
     u = _hilbert_channels(s, ch)
     c, d = Array{Float64, 3}(undef, size(u)), Array{Float64, 3}(undef, size(u))
     Threads.@threads for idx in CartesianIndices((size(u, 2), size(u, 3)))

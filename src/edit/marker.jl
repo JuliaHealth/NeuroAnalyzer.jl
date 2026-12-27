@@ -436,7 +436,9 @@ function edit_marker!(
         ds = Dict{String, Float64}(string(k) => Float64(v) for (k, v) in shift)
         dly = [get(ds, string(m[i, :value]), 0.0) for i in idx]
         any(i -> haskey(ds, string(m[i, :value])), idx) ||
-            _warn("No edited marker has a value in the shift dictionary; no markers shifted.")
+            _warn(
+                "No edited marker has a value in the shift dictionary; no markers shifted.",
+            )
     elseif !isnothing(shift)
         dly = fill(Float64(shift), length(idx))
     end

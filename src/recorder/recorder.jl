@@ -81,7 +81,8 @@ function recorder(
     _wip()
 
     r = _recorder(
-        f; fs, nch, label, type, unit, data_type, duration, file_name, overwrite, beep, prepare, close,
+        f; fs, nch, label, type, unit, data_type, duration, file_name, overwrite, beep,
+        prepare, close,
     )
     Threads.nthreads(:default) + Threads.nthreads(:interactive) > 1 || _warn(
         "Julia has only one thread: samples may be lost during a test (start it e.g. with `julia -t 4`).",
@@ -121,18 +122,29 @@ function _rec_block(g::Function, r::RECORDER)::NEURO
         g(r)
     catch
         _rec_close!(r)
-        _warn("The samples recorded before the error are in $(r.file_raw); convert them with recover_recording().")
+        _warn(
+            "The samples recorded before the error are in $(r.file_raw); convert them with recover_recording().",
+        )
         rethrow()
     end
     return recorder_stop!(r)
 end
 
 # open a serial port for a recording created by `f(source, prepare, close)`
-function _rec_with_port(f::Function, port_name::String, baudrate::Int64, parse::Function)::RECORDER
+function _rec_with_port(
+    f::Function,
+    port_name::String,
+    baudrate::Int64,
+    parse::Function,
+)::RECORDER
     sp = _serial_open(port_name; baudrate = baudrate)
     try
         # samples buffered before the recording are discarded for 2 s
-        return f(_serial_source(sp, parse), () -> _serial_flush(sp, 2), () -> _serial_close(sp))
+        return f(
+            _serial_source(sp, parse),
+            () -> _serial_flush(sp, 2),
+            () -> _serial_close(sp),
+        )
     catch
         _serial_close(sp)
         rethrow()
@@ -268,6 +280,10 @@ precompile(_rec_writer!, (NA.RECORDER,))
 for names in ((:value,), (:type, :value))
     precompile(
         Core.kwcall,
-        (NamedTuple{names, NTuple{length(names), String}}, typeof(recorder_marker!), NA.RECORDER),
+        (
+            NamedTuple{names, NTuple{length(names), String}},
+            typeof(recorder_marker!),
+            NA.RECORDER,
+        ),
     )
 end

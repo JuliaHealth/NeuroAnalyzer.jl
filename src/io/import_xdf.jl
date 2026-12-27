@@ -73,7 +73,7 @@ function import_xdf(
     is_event =
         [
             occursin(r"marker|event|stim|trigger"i, stream_type[k]) ||
-            streams[s_names[k]]["dtype"] <: AbstractString for k in eachindex(s_names)
+                streams[s_names[k]]["dtype"] <: AbstractString for k in eachindex(s_names)
         ]
     other_idx = setdiff(findall(is_event), eeg_idx)
     skipped_idx = setdiff(eachindex(s_names), eeg_idx, other_idx)
@@ -198,14 +198,16 @@ end
 const _XDF_CH_TYPE = Dict(
     "eeg" => "eeg", "eog" => "eog", "emg" => "emg", "ecg" => "ecg", "ekg" => "ecg",
     "ieeg" => "ieeg", "seeg" => "seeg", "ecog" => "ecog", "ref" => "ref",
-    "aux" => "other", "misc" => "other", "resp" => "other", "gsr" => "eda", "eda" => "eda",
+    "aux" => "other", "misc" => "other", "resp" => "other", "gsr" => "eda",
+    "eda" => "eda",
     "acc" => "accel", "accelerometer" => "accel", "trigger" => "mrk", "trig" => "mrk",
     "stim" => "mrk", "marker" => "mrk", "markers" => "mrk", "triggers" => "mrk",
 )
 
 # units of XDF streams (names; symbols are recognized by _normalize_unit())
 const _XDF_UNIT = Dict(
-    "microvolts" => "μV", "microvolt" => "μV", "millivolts" => "mV", "millivolt" => "mV",
+    "microvolts" => "μV", "microvolt" => "μV", "millivolts" => "mV",
+    "millivolt" => "mV",
     "volts" => "V", "volt" => "V", "nanovolts" => "nV", "nanovolt" => "nV",
 )
 
@@ -225,10 +227,15 @@ function _xdf_channels(
     xyz = fill(NaN, ch_n, 3)
     ref = ""
     desc = try
-        _xml_child(EzXML.root(EzXML.parsexml(strip(header, ['\0', ' ', '\n', '\r', '\t']))), "desc")
+        _xml_child(
+            EzXML.root(EzXML.parsexml(strip(header, ['\0', ' ', '\n', '\r', '\t']))),
+            "desc",
+        )
     catch err
         err isa EzXML.XMLError || rethrow()
-        _warn("The description of the stream $name is not valid XML; channel labels not read.")
+        _warn(
+            "The description of the stream $name is not valid XML; channel labels not read.",
+        )
         nothing
     end
     isnothing(desc) && return clabels, ch_type, units, xyz, ref
@@ -239,7 +246,8 @@ function _xdf_channels(
         labels = _xml_text.(ch, "label")
         for (k, c) in enumerate(ch)
             # (a label used by several channels does not identify them)
-            isempty(labels[k]) || count(==(labels[k]), labels) > 1 || (clabels[k] = labels[k])
+            isempty(labels[k]) || count(==(labels[k]), labels) > 1 ||
+                (clabels[k] = labels[k])
             ch_type[k] = get(_XDF_CH_TYPE, lowercase(_xml_text(c, "type")), "")
             u = _xml_text(c, "unit")
             units[k] = get(_XDF_UNIT, lowercase(u), u)

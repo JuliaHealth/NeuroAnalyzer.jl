@@ -5,10 +5,12 @@
 
 # classes of the MEG coils (names of `fiff_coil_type`)
 const _MEG_PLANAR = (
-    "nm_122", "vv_planar_w", "vv_planar_t1", "vv_planar_t2", "vv_planar_t3", "vv_planar_t4",
+    "nm_122", "vv_planar_w", "vv_planar_t1", "vv_planar_t2", "vv_planar_t3",
+    "vv_planar_t4",
 )
 const _MEG_AXIAL = (
-    "axial_grad_5cm", "ctf_grad", "magnes_grad", "kit_grad", "baby_grad", "artemis123_grad",
+    "axial_grad_5cm", "ctf_grad", "magnes_grad", "kit_grad", "baby_grad",
+    "artemis123_grad",
     "kriss_grad", "compumedics_adult_grad", "compumedics_pediatric_grad",
 )
 const _MEG_MAG = (
@@ -20,7 +22,8 @@ const _MEG_MAG = (
 # class of a MEG coil from its FIFF name: planar ("pgrad") or axial ("agrad") gradiometer,
 # magnetometer ("mag"); "": not known
 _meg_coil_class(name::String)::String =
-    name in _MEG_PLANAR ? "pgrad" : name in _MEG_AXIAL ? "agrad" : name in _MEG_MAG ? "mag" : ""
+    name in _MEG_PLANAR ? "pgrad" :
+    name in _MEG_AXIAL ? "agrad" : name in _MEG_MAG ? "mag" : ""
 
 # two unit vectors orthogonal to the normal `ez` of a coil and to each other (their direction in
 # the plane of the coil is arbitrary)
@@ -69,7 +72,9 @@ end
 
 # events of a trigger channel: start (samples from 0), length (samples) and code of each
 # change of the signal to a value other than 0 (a trigger active at the start is an event)
-function _trigger_events(x::AbstractVector{<:Real})::Vector{NamedTuple{(:start, :len, :code), NTuple{3, Int64}}}
+function _trigger_events(
+    x::AbstractVector{<:Real},
+)::Vector{NamedTuple{(:start, :len, :code), NTuple{3, Int64}}}
     ev = NamedTuple{(:start, :len, :code), NTuple{3, Int64}}[]
     s = 1
     for i = 2:(length(x) + 1)
@@ -172,7 +177,8 @@ function _meg_object(;
     lowpass = lowpass > 0 ? min(lowpass, fs / 2) : 0.0
     nyquist = fs / 2
     # integer sampling rate; the markers stay at their samples
-    data, sampling_rate = _integer_rate(data, fs; kmax, nearest = findall(==("mrk"), ch_type))
+    data, sampling_rate =
+        _integer_rate(data, fs; kmax, nearest = findall(==("mrk"), ch_type))
     if sampling_rate != fs
         k = size(data, 2) / n * fs / sampling_rate
         markers[!, :start] .*= k
@@ -182,9 +188,11 @@ function _meg_object(;
     # positions (mm): electrodes and MEG sensors (without the reference sensors)
     ok = [all(isfinite, r[1:3]) && any(!iszero, r[1:3]) for r in eachrow(coil_loc)]
     pos = map(1:ch_n) do i
-        p = ok[i] && (is_meg[i] || ch_type[i] in ("eeg", "ecog", "seeg", "dbs")) ?
+        p =
+            ok[i] && (is_meg[i] || ch_type[i] in ("eeg", "ecog", "seeg", "dbs")) ?
             coil_loc[i, 1:3] : fill(NaN, 3)
-        is_meg[i] && !isnothing(dev_head) && (p = dev_head[1:3, 1:3] * p .+ dev_head[1:3, 4])
+        is_meg[i] && !isnothing(dev_head) &&
+            (p = dev_head[1:3, 1:3] * p .+ dev_head[1:3, 4])
         return Tuple(1000 .* p)
     end
     coil_loc = replace(coil_loc, NaN => 0.0)
@@ -212,7 +220,8 @@ function _meg_object(;
         dev_head_t = isnothing(dev_head) ? zeros(0, 0) : dev_head,
     )
     # (not known: the Nyquist frequency of the file)
-    r[:lowpass] = fill(min(lowpass > 0 ? Float64(lowpass) : nyquist, sampling_rate / 2), ch_n)
+    r[:lowpass] =
+        fill(min(lowpass > 0 ? Float64(lowpass) : nyquist, sampling_rate / 2), ch_n)
     r[:highpass] = fill(Float64(highpass), ch_n)
     notch > 0 && (r[:notch] = [[Float64(notch)] for _ = 1:ch_n])
 
@@ -235,7 +244,9 @@ function _meg_object(;
         _set_locs_coord!(obj, "", "mm")
         _info("Locs for $(DataFrames.nrow(locs)) channels found")
         any(is_meg) && isnothing(dev_head) &&
-            _info("The position of the head is not known: MEG sensors are in the coordinates of the device")
+            _info(
+                "The position of the head is not known: MEG sensors are in the coordinates of the device",
+            )
     else
         _initialize_locs!(obj)
     end
@@ -252,7 +263,9 @@ end
 
 # events of an analog trigger channel (V): pulses of more than 1.25 V from the median of the
 # signal, detected at a half of their height; signals with a range below 2.5 V have no events
-function _analog_trigger_events(x::AbstractVector{<:Real})::Vector{NamedTuple{(:start, :len, :code), NTuple{3, Int64}}}
+function _analog_trigger_events(
+    x::AbstractVector{<:Real},
+)::Vector{NamedTuple{(:start, :len, :code), NTuple{3, Int64}}}
     lo, hi = extrema(x)
     hi - lo > 2.5 || return NamedTuple{(:start, :len, :code), NTuple{3, Int64}}[]
     m = Statistics.median(x)

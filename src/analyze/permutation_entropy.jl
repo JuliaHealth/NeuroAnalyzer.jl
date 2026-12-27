@@ -70,7 +70,8 @@ function _permutation_entropy(
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
-        e[ch_idx, ep_idx] = _permutation_entropy(@view(s[ch_idx, :, ep_idx]); m = m, tau = tau, norm = norm)
+        e[ch_idx, ep_idx] =
+            _permutation_entropy(@view(s[ch_idx, :, ep_idx]); m = m, tau = tau, norm = norm)
     end
 
     return e
@@ -121,7 +122,12 @@ function permutation_entropy(
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return _permutation_entropy(_seg_data(obj, ch, exclude_bad_segments); m = m, tau = tau, norm = norm)
+    return _permutation_entropy(
+        _seg_data(obj, ch, exclude_bad_segments);
+        m = m,
+        tau = tau,
+        norm = norm,
+    )
 end
 
 # Shannon entropy of the probabilities `p`, in bits (0 log 0 = 0)

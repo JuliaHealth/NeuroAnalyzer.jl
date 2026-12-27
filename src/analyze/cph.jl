@@ -45,7 +45,11 @@ function _cph(
 end
 
 # spectra of a signal multiplied by the tapers of _cpsd_mt_config(), one column for each taper
-function _mt_spectra!(y::AbstractMatrix{ComplexF64}, s::AbstractVector, cfg::NamedTuple)::Nothing
+function _mt_spectra!(
+    y::AbstractMatrix{ComplexF64},
+    s::AbstractVector,
+    cfg::NamedTuple,
+)::Nothing
     x = zeros(cfg.nfft)
     @inbounds for k in axes(cfg.tapers, 2)
         for i in eachindex(s)
@@ -181,7 +185,12 @@ function _cph(
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
         ph[ch_idx, :, ep_idx] = DSP.angle.(
-            _cpsd_mt(@view(s1[ch_idx, :, ep_idx]), @view(s2[ch_idx, :, ep_idx]), cfg; demean = false),
+            _cpsd_mt(
+                @view(s1[ch_idx, :, ep_idx]),
+                @view(s2[ch_idx, :, ep_idx]),
+                cfg;
+                demean = false,
+            ),
         )
     end
 

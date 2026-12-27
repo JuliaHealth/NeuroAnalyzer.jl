@@ -152,7 +152,8 @@ const _MRI_FRAMES = (:ras, :tkr, :mni, :head, :unknown)
 function _check_affine(a::AbstractMatrix)::Nothing
     size(a) == (4, 4) || throw(ArgumentError("affine must be a 4×4 matrix."))
     all(isfinite, a) || throw(ArgumentError("affine must be finite."))
-    a[4, :] == [0, 0, 0, 1] || throw(ArgumentError("The last row of affine must be [0 0 0 1]."))
+    a[4, :] == [0, 0, 0, 1] ||
+        throw(ArgumentError("The last row of affine must be [0 0 0 1]."))
     return nothing
 end
 
@@ -240,7 +241,8 @@ SURFACE(
     Matrix{Float64}(vertices),
     Matrix{Int64}(faces),
     Dict{Symbol, Matrix{Float64}}(
-        k => Matrix{Float64}(v isa AbstractVector ? reshape(v, :, 1) : v) for (k, v) in values
+        k => Matrix{Float64}(v isa AbstractVector ? reshape(v, :, 1) : v) for
+        (k, v) in values
     ),
     frame,
     header,
@@ -289,26 +291,46 @@ mutable struct BEM
         # validate
         isempty(surfaces) && throw(ArgumentError("surfaces must not be empty."))
         length(conductivity) == length(surfaces) ||
-            throw(ArgumentError("conductivity must have $(length(surfaces)) values (one per surface)."))
+            throw(
+                ArgumentError(
+                    "conductivity must have $(length(surfaces)) values (one per surface).",
+                ),
+            )
         all(c -> isfinite(c) && c > 0, conductivity) ||
             throw(ArgumentError("conductivity must be > 0."))
         frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
         all(s -> s.frame === frame, surfaces) ||
-            throw(ArgumentError("all surfaces must be in the frame of the model (:$frame)."))
+            throw(
+                ArgumentError("all surfaces must be in the frame of the model (:$frame)."),
+            )
         for (i, s) in enumerate(surfaces)
             _check_closed(s, "surfaces[$i]")
         end
         # normals outwards and nesting (necessary condition): enclosed volumes > 0, increasing
         vol = [_mesh_signed_volume(s.vertices, s.faces) for s in surfaces]
         all(>(0), vol) ||
-            throw(ArgumentError("surfaces must be oriented with the normals pointing outwards."))
+            throw(
+                ArgumentError(
+                    "surfaces must be oriented with the normals pointing outwards.",
+                ),
+            )
         issorted(vol; lt = <=) ||
-            throw(ArgumentError("surfaces must be ordered innermost first (increasing enclosed volume)."))
-        method in _BEM_METHODS || throw(ArgumentError("method must be one of $(_BEM_METHODS)."))
+            throw(
+                ArgumentError(
+                    "surfaces must be ordered innermost first (increasing enclosed volume).",
+                ),
+            )
+        method in _BEM_METHODS ||
+            throw(ArgumentError("method must be one of $(_BEM_METHODS)."))
         if !isempty(solution)
-            nsol = sum(s -> method === :linear ? size(s.vertices, 1) : size(s.faces, 1), surfaces)
+            nsol = sum(
+                s -> method === :linear ? size(s.vertices, 1) : size(s.faces, 1),
+                surfaces,
+            )
             size(solution) == (nsol, nsol) ||
-                throw(ArgumentError("solution must be $nsol × $nsol for method = :$method."))
+                throw(
+                    ArgumentError("solution must be $nsol × $nsol for method = :$method."),
+                )
             all(isfinite, solution) || throw(ArgumentError("solution must be finite."))
         end
         return new(surfaces, conductivity, solution, method, frame, header, history)
@@ -362,7 +384,8 @@ mutable struct SOURCESPACE
         n = size(pos, 1)
         n > 0 || throw(ArgumentError("pos must not be empty."))
         size(pos, 2) == 3 || throw(ArgumentError("pos must have 3 columns."))
-        size(normals) == size(pos) || throw(ArgumentError("normals must have the size of pos."))
+        size(normals) == size(pos) ||
+            throw(ArgumentError("normals must have the size of pos."))
         all(isfinite, pos) && all(isfinite, normals) ||
             throw(ArgumentError("pos and normals must be finite."))
         length(space) == n && length(vertices) == n ||
@@ -370,19 +393,35 @@ mutable struct SOURCESPACE
         ns = length(spaces)
         length(kind) == ns && length(triangles) == ns ||
             throw(ArgumentError("kind and triangles must have one value per space."))
-        all(in(_SRC_KINDS), kind) || throw(ArgumentError("kind must be one of $(_SRC_KINDS)."))
+        all(in(_SRC_KINDS), kind) ||
+            throw(ArgumentError("kind must be one of $(_SRC_KINDS)."))
         all(s -> 1 <= s <= ns, space) || throw(ArgumentError("space must be in [1, $ns]."))
         issorted(space) || throw(ArgumentError("sources must be ordered by space."))
-        for i in 1:ns
+        for i = 1:ns
             ni = count(==(i), space)
             ni > 0 || throw(ArgumentError("space $(spaces[i]) has no sources."))
             t = triangles[i]
             size(t, 2) == 3 || throw(ArgumentError("triangles[$i] must have 3 columns."))
             all(x -> 1 <= x <= ni, t) ||
-                throw(ArgumentError("triangles[$i] must be in [1, $ni] (sources of space $(spaces[i]))."))
+                throw(
+                    ArgumentError(
+                        "triangles[$i] must be in [1, $ni] (sources of space $(spaces[i])).",
+                    ),
+                )
         end
         frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
-        return new(pos, normals, space, vertices, spaces, kind, triangles, frame, header, history)
+        return new(
+            pos,
+            normals,
+            space,
+            vertices,
+            spaces,
+            kind,
+            triangles,
+            frame,
+            header,
+            history,
+        )
     end
 end
 
@@ -413,7 +452,8 @@ mutable struct NOISECOV
     )
         n = length(labels)
         n > 0 || throw(ArgumentError("labels must not be empty."))
-        size(cov) == (n, n) || throw(ArgumentError("cov must be $n × $n (one row and column per channel)."))
+        size(cov) == (n, n) ||
+            throw(ArgumentError("cov must be $n × $n (one row and column per channel)."))
         length(channel_type) == n && length(units) == n ||
             throw(ArgumentError("channel_type and units must have one value per channel."))
         allunique(labels) || throw(ArgumentError("labels must be unique."))
@@ -423,7 +463,18 @@ mutable struct NOISECOV
         nfree >= 0 || throw(ArgumentError("nfree must be ≥ 0."))
         0 <= shrinkage <= 1 || throw(ArgumentError("shrinkage must be in [0, 1]."))
         reg >= 0 || throw(ArgumentError("reg must be ≥ 0."))
-        return new(cov, labels, channel_type, units, nfree, method, shrinkage, reg, header, history)
+        return new(
+            cov,
+            labels,
+            channel_type,
+            units,
+            nfree,
+            method,
+            shrinkage,
+            reg,
+            header,
+            history,
+        )
     end
 end
 
@@ -432,7 +483,10 @@ NOISECOV(
     cov::AbstractMatrix{<:Real},
     labels::AbstractVector{<:AbstractString},
     channel_type::AbstractVector{<:AbstractString};
-    units::AbstractVector{<:AbstractString} = [get(Dict("eeg" => "μV", "mag" => "fT", "grad" => "fT/cm"), t, "") for t in channel_type],
+    units::AbstractVector{<:AbstractString} = [
+        get(Dict("eeg" => "μV", "mag" => "fT", "grad" => "fT/cm"), t, "") for
+        t in channel_type
+    ],
     nfree::Integer = 0,
     method::Symbol = :unknown,
 ) = NOISECOV(
@@ -476,16 +530,28 @@ mutable struct FORWARD
         nch = size(gain, 1)
         nch > 0 || throw(ArgumentError("gain must not be empty."))
         length(labels) == nch && length(channel_type) == nch ||
-            throw(ArgumentError("labels and channel_type must have one value per row of gain."))
+            throw(
+                ArgumentError(
+                    "labels and channel_type must have one value per row of gain.",
+                ),
+            )
         orientation in _FWD_ORIENTATIONS ||
             throw(ArgumentError("orientation must be one of $(_FWD_ORIENTATIONS)."))
         ncol = (orientation === :free ? 3 : 1) * size(src.pos, 1)
         size(gain, 2) == ncol ||
-            throw(ArgumentError("gain must have $ncol columns ($(orientation) orientation, $(size(src.pos, 1)) sources)."))
+            throw(
+                ArgumentError(
+                    "gain must have $ncol columns ($(orientation) orientation, $(size(src.pos, 1)) sources).",
+                ),
+            )
         all(isfinite, gain) || throw(ArgumentError("gain must be finite."))
         frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
         src.frame === frame ||
-            throw(ArgumentError("src must be in the frame of the forward solution (:$frame)."))
+            throw(
+                ArgumentError(
+                    "src must be in the frame of the forward solution (:$frame).",
+                ),
+            )
         return new(gain, labels, channel_type, src, orientation, frame, header, history)
     end
 end
@@ -516,15 +582,24 @@ mutable struct SOURCEESTIMATE
         size(data, 1) == n ||
             throw(ArgumentError("data must have one row per source ($n sources)."))
         size(data, 2) in (1, 3) ||
-            throw(ArgumentError("data must have 1 (scalar) or 3 (vector) components per source."))
+            throw(
+                ArgumentError(
+                    "data must have 1 (scalar) or 3 (vector) components per source.",
+                ),
+            )
         size(data, 3) == length(time) ||
-            throw(ArgumentError("data must have one column per time point ($(length(time)) time points)."))
+            throw(
+                ArgumentError(
+                    "data must have one column per time point ($(length(time)) time points).",
+                ),
+            )
         isempty(time) && throw(ArgumentError("time must not be empty."))
         all(isfinite, time) || throw(ArgumentError("time must be finite."))
         (length(time) == 1 || all(>(0), diff(time))) ||
             throw(ArgumentError("time must be strictly increasing."))
         all(isfinite, data) || throw(ArgumentError("data must be finite."))
-        measure in _STC_MEASURES || throw(ArgumentError("measure must be one of $(_STC_MEASURES)."))
+        measure in _STC_MEASURES ||
+            throw(ArgumentError("measure must be one of $(_STC_MEASURES)."))
         return new(data, src, time, measure, units, header, history)
     end
 end
@@ -540,7 +615,9 @@ SOURCEESTIMATE(
 ) = SOURCEESTIMATE(
     ndims(data) == 2 ? reshape(Array{Float64}(data), size(data, 1), 1, size(data, 2)) :
     ndims(data) == 3 ? Array{Float64, 3}(data) :
-    throw(ArgumentError("data must be sources × time points or sources × 3 × time points.")),
+    throw(
+        ArgumentError("data must be sources × time points or sources × 3 × time points."),
+    ),
     src,
     Vector{Float64}(time),
     measure,
@@ -592,21 +669,28 @@ mutable struct INVERSE
     )
         nch = length(labels)
         nch > 0 || throw(ArgumentError("labels must not be empty."))
-        length(channel_type) == nch || throw(ArgumentError("channel_type must have one value per channel."))
+        length(channel_type) == nch ||
+            throw(ArgumentError("channel_type must have one value per channel."))
         orientation in _FWD_ORIENTATIONS ||
             throw(ArgumentError("orientation must be one of $(_FWD_ORIENTATIONS)."))
         ncol = (orientation === :free ? 3 : 1) * size(src.pos, 1)
         size(source_nn) == (ncol, 3) || throw(ArgumentError("source_nn must be $ncol × 3."))
-        length(source_cov) == ncol || throw(ArgumentError("source_cov must have $ncol values."))
-        size(whitener, 2) == nch || throw(ArgumentError("whitener must have one column per channel."))
+        length(source_cov) == ncol ||
+            throw(ArgumentError("source_cov must have $ncol values."))
+        size(whitener, 2) == nch ||
+            throw(ArgumentError("whitener must have one column per channel."))
         k = length(sing)
         size(eigen_fields) == (k, size(whitener, 1)) ||
             throw(ArgumentError("eigen_fields must be $k × $(size(whitener, 1))."))
-        size(eigen_leads) == (ncol, k) || throw(ArgumentError("eigen_leads must be $ncol × $k."))
+        size(eigen_leads) == (ncol, k) ||
+            throw(ArgumentError("eigen_leads must be $ncol × $k."))
         0 <= loose <= 1 || throw(ArgumentError("loose must be in [0, 1]."))
-        orientation === :fixed && loose != 0 && throw(ArgumentError("loose must be 0 for a fixed orientation."))
+        orientation === :fixed && loose != 0 &&
+            throw(ArgumentError("loose must be 0 for a fixed orientation."))
         frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
-        src.frame === frame || throw(ArgumentError("src must be in the frame of the inverse operator (:$frame)."))
+        src.frame === frame || throw(
+            ArgumentError("src must be in the frame of the inverse operator (:$frame)."),
+        )
         return new(
             labels, channel_type, src, orientation, loose, depth, source_nn, source_cov,
             whitener, eigen_fields, sing, eigen_leads, noise_cov, frame, header, history,
@@ -616,7 +700,8 @@ end
 
 # non-invasive brain stimulation (NIBS): columns of the montage elements
 const _NIBS_POS_COLS = [:label, :x, :y, :z, :ydir, :ydir_x, :ydir_y, :ydir_z]
-const _NIBS_TES_COLS = [_NIBS_POS_COLS; [:channel, :current, :shape, :width, :height, :thickness]]
+const _NIBS_TES_COLS =
+    [_NIBS_POS_COLS; [:channel, :current, :shape, :width, :height, :thickness]]
 const _NIBS_TMS_COLS = [_NIBS_POS_COLS; [:coil, :distance, :didt, :intensity]]
 const _NIBS_SHAPES = (:rect, :ellipse, :custom)
 const _NIBS_TES_TYPES = (:tDCS, :tACS, :tRNS, :tPCS)
@@ -644,36 +729,64 @@ mutable struct NIBSMONTAGE
         frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
         cols = type === :tes ? _NIBS_TES_COLS : _NIBS_TMS_COLS
         miss = setdiff(cols, Symbol.(names(elements)))
-        isempty(miss) || throw(ArgumentError("elements must have the columns $(join(":" .* string.(miss), ", "))."))
+        isempty(miss) || throw(
+            ArgumentError(
+                "elements must have the columns $(join(":" .* string.(miss), ", ")).",
+            ),
+        )
         n = DataFrames.nrow(elements)
         n >= (type === :tes ? 2 : 1) ||
-            throw(ArgumentError(type === :tes ? "A TES montage must have ≥ 2 electrodes." : "A TMS montage must have ≥ 1 coil position."))
+            throw(
+                ArgumentError(
+                    type === :tes ? "A TES montage must have ≥ 2 electrodes." :
+                    "A TMS montage must have ≥ 1 coil position.",
+                ),
+            )
         for (i, r) in enumerate(eachrow(elements))
             !isempty(r.label) || all(isfinite, (r.x, r.y, r.z)) ||
-                throw(ArgumentError("Element $i must have a label or coordinates (x, y, z)."))
+                throw(
+                    ArgumentError("Element $i must have a label or coordinates (x, y, z)."),
+                )
         end
         if type === :tes
             all(s -> s in _NIBS_SHAPES, elements.shape) ||
-                throw(ArgumentError("shape must be one of $(join(":" .* string.(_NIBS_SHAPES), ", "))."))
+                throw(
+                    ArgumentError(
+                        "shape must be one of $(join(":" .* string.(_NIBS_SHAPES), ", ")).",
+                    ),
+                )
             # custom shapes (e.g. imported): size may be unknown (NaN)
             all(
-                r -> r.width > 0 && r.height > 0 || r.shape === :custom && isnan(r.width) && isnan(r.height),
+                r ->
+                    r.width > 0 && r.height > 0 ||
+                    r.shape === :custom && isnan(r.width) && isnan(r.height),
                 eachrow(elements),
             ) || throw(ArgumentError("width and height must be > 0 mm."))
             all(t -> !isempty(t) && all(>(0), t), elements.thickness) ||
                 throw(ArgumentError("thickness must be ≥ 1 value > 0 mm per electrode."))
-            all(isfinite, elements.current) || throw(ArgumentError("current must be finite."))
+            all(isfinite, elements.current) ||
+                throw(ArgumentError("current must be finite."))
             # one current per channel; the currents of the channels sum to 0
             ch = unique(elements.channel)
             all(>=(1), ch) || throw(ArgumentError("channel must be ≥ 1."))
             i_ch = [unique(elements.current[elements.channel .== c]) for c in ch]
             all(==(1) ∘ length, i_ch) ||
-                throw(ArgumentError("Electrodes of the same channel must have the same current."))
+                throw(
+                    ArgumentError(
+                        "Electrodes of the same channel must have the same current.",
+                    ),
+                )
             abs(sum(first.(i_ch))) <= 1e-9 * max(1.0, maximum(abs, elements.current)) ||
-                throw(ArgumentError("The currents of the channels must sum to 0 mA (sum: $(sum(first.(i_ch))) mA)."))
+                throw(
+                    ArgumentError(
+                        "The currents of the channels must sum to 0 mA (sum: $(sum(first.(i_ch))) mA).",
+                    ),
+                )
         else
-            all(>=(0), elements.distance) || throw(ArgumentError("distance must be ≥ 0 mm."))
-            all(d -> isnan(d) || d > 0, elements.didt) || throw(ArgumentError("didt must be > 0 A/µs."))
+            all(>=(0), elements.distance) ||
+                throw(ArgumentError("distance must be ≥ 0 mm."))
+            all(d -> isnan(d) || d > 0, elements.didt) ||
+                throw(ArgumentError("didt must be > 0 A/µs."))
             all(i -> isnan(i) || 0 < i <= 100, elements.intensity) ||
                 throw(ArgumentError("intensity must be in (0, 100] % MSO."))
         end
@@ -700,10 +813,14 @@ mutable struct NIBSCOIL
     )
         # validate
         type in (:fig8,) || throw(ArgumentError("type must be :fig8."))
-        size(pos, 2) == 3 && size(mom, 2) == 3 || throw(ArgumentError("pos and mom must have 3 columns (x, y, z)."))
-        size(pos, 1) == size(mom, 1) >= 1 || throw(ArgumentError("pos and mom must have the same number of dipoles (≥ 1)."))
-        all(isfinite, pos) && all(isfinite, mom) || throw(ArgumentError("pos and mom must be finite."))
-        isnan(didt_max) || didt_max > 0 || throw(ArgumentError("didt_max must be > 0 A/µs."))
+        size(pos, 2) == 3 && size(mom, 2) == 3 ||
+            throw(ArgumentError("pos and mom must have 3 columns (x, y, z)."))
+        size(pos, 1) == size(mom, 1) >= 1 ||
+            throw(ArgumentError("pos and mom must have the same number of dipoles (≥ 1)."))
+        all(isfinite, pos) && all(isfinite, mom) ||
+            throw(ArgumentError("pos and mom must be finite."))
+        isnan(didt_max) || didt_max > 0 ||
+            throw(ArgumentError("didt_max must be > 0 A/µs."))
         return new(name, type, pos, mom, didt_max, header)
     end
 end
@@ -732,17 +849,31 @@ mutable struct NIBSPROTOCOL
     )
         # validate
         type in (_NIBS_TES_TYPES..., _NIBS_TMS_TYPES...) || throw(
-            ArgumentError("type must be one of $(join(":" .* string.((_NIBS_TES_TYPES..., _NIBS_TMS_TYPES...)), ", "))."),
+            ArgumentError(
+                "type must be one of $(join(":" .* string.((_NIBS_TES_TYPES..., _NIBS_TMS_TYPES...)), ", ")).",
+            ),
         )
         mt = type in _NIBS_TES_TYPES ? :tes : :tms
-        montage.type === mt || throw(ArgumentError("A $type protocol requires a :$mt montage."))
+        montage.type === mt ||
+            throw(ArgumentError("A $type protocol requires a :$mt montage."))
         mt === :tes && duration <= 0 && throw(ArgumentError("duration must be > 0 s."))
         duration >= 0 || throw(ArgumentError("duration must be ≥ 0 s."))
-        ramp_in >= 0 && ramp_out >= 0 || throw(ArgumentError("ramp_in and ramp_out must be ≥ 0 s."))
+        ramp_in >= 0 && ramp_out >= 0 ||
+            throw(ArgumentError("ramp_in and ramp_out must be ≥ 0 s."))
         ramp_in + ramp_out <= duration ||
             throw(ArgumentError("ramp_in + ramp_out must be ≤ duration ($duration s)."))
         sessions >= 1 || throw(ArgumentError("sessions must be ≥ 1."))
-        return new(type, montage, waveform, duration, ramp_in, ramp_out, sham, sessions, header)
+        return new(
+            type,
+            montage,
+            waveform,
+            duration,
+            ramp_in,
+            ramp_out,
+            sham,
+            sessions,
+            header,
+        )
     end
 end
 

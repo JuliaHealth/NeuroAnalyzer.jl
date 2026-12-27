@@ -44,10 +44,13 @@ function noise_cov(
         seg[1] < seg[2] || throw(ArgumentError("seg[1] must be < seg[2]."))
         findall(x -> seg[1] <= x <= seg[2], t)
     end
-    isempty(idx) && throw(ArgumentError("No samples in seg $seg (epoch time $(t[1])-$(t[end]) s)."))
+    isempty(idx) &&
+        throw(ArgumentError("No samples in seg $seg (epoch time $(t[1])-$(t[end]) s)."))
     x = reduce(vcat, [permutedims(obj.data[ch, idx, ep]) for ep in axes(obj.data, 3)])
     n = size(x, 1)
-    n > length(ch) || _warn("Fewer samples ($n) than channels ($(length(ch))): the covariance is rank-deficient.")
+    n > length(ch) || _warn(
+        "Fewer samples ($n) than channels ($(length(ch))): the covariance is rank-deficient.",
+    )
     x = x .- sum(x; dims = 1) ./ n
     c = (x' * x) ./ n
 
@@ -82,7 +85,10 @@ function noise_cov(
     if header[:sss] && haskey(rec, :sss_info) && haskey(rec[:sss_info], :rank)
         header[:sss_rank] = rec[:sss_info][:rank]
     end
-    _info("Noise covariance ($method): $(length(ch)) channels, $n samples" * (method === :ledoit_wolf ? ", shrinkage $(round(shrinkage; digits = 4))" : ""))
+    _info(
+        "Noise covariance ($method): $(length(ch)) channels, $n samples" *
+        (method === :ledoit_wolf ? ", shrinkage $(round(shrinkage; digits = 4))" : ""),
+    )
     return NA.NOISECOV(
         c,
         labels(obj)[ch],

@@ -168,7 +168,8 @@ function import_edf(
         return (;
             patient, recording, recording_date, recording_time, file_type, ch_n,
             clabels, transducers, units, prefiltering, ch_type, annotation_channels,
-            sampling_rate, gain, annotations, data, n_rec, interrupted, data_records_duration,
+            sampling_rate, gain, annotations, data, n_rec, interrupted,
+            data_records_duration,
         )
     end
     # file closed here in all cases (including exceptions)

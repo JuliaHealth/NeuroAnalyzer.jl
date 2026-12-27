@@ -17,14 +17,14 @@ const _ICO_TRIS = [
 # subdivided icosahedron (as MNE-C: new vertices in the order m(v0,v2), m(v1,v2), m(v0,v1));
 # the vertex order of MNE-Python is reproduced for grades 0-4
 function _ico_surface(grade::Int64)::Tuple{Matrix{Float64}, Matrix{Int64}}
-    rr = [_ICO_RR[i, :] for i in 1:12]
+    rr = [_ICO_RR[i, :] for i = 1:12]
     tris = _ICO_TRIS .+ 1
-    for _ in 1:grade
+    for _ = 1:grade
         edge = Dict{Tuple{Int64, Int64}, Int64}()
         mid(i, j) = get!(edge, (min(i, j), max(i, j))) do
             m = rr[i] .+ rr[j]
             push!(rr, m ./ LinearAlgebra.norm(m))
-            length(rr)
+            return length(rr)
         end
         new = Vector{Vector{Int64}}()
         for t in eachrow(tris)
@@ -44,7 +44,7 @@ function _oct_surface(level::Int64)::Tuple{Matrix{Float64}, Matrix{Int64}}
     rr = Float64[1 0 0; -1 0 0; 0 1 0; 0 -1 0; 0 0 1; 0 0 -1]
     tris = [0 4 2; 2 4 1; 1 4 3; 3 4 0; 0 2 5; 2 1 5; 1 3 5; 3 0 5][:, [3, 2, 1]] .+ 1
     nm(x) = x ./ sqrt.(sum(x .^ 2; dims = 2))
-    for _ in 2:level
+    for _ = 2:level
         nt = size(tris, 1)
         a = nm(rr[tris[:, 1], :] .+ rr[tris[:, 3], :])
         b = nm(rr[tris[:, 1], :] .+ rr[tris[:, 2], :])
@@ -55,7 +55,7 @@ function _oct_surface(level::Int64)::Tuple{Matrix{Float64}, Matrix{Int64}}
         ci = bi .+ nt
         rr = [rr; a; b; c]
         new = zeros(Int64, 4 * nt, 3)
-        for k in 1:nt
+        for k = 1:nt
             new[4k - 3, :] = [tris[k, 1], bi[k], ai[k]]
             new[4k - 2, :] = [bi[k], tris[k, 2], ci[k]]
             new[4k - 1, :] = [ai[k], bi[k], ci[k]]
@@ -67,7 +67,7 @@ function _oct_surface(level::Int64)::Tuple{Matrix{Float64}, Matrix{Int64}}
     out = zeros(size(rr))
     n = 0
     t2 = similar(tris)
-    for k in axes(tris, 1), j in 1:3
+    for k in axes(tris, 1), j = 1:3
         c1, c2, c3 = rr[tris[k, j], 1], rr[tris[k, j], 2], rr[tris[k, j], 3]
         idx = nothing
         for i = 1:n
@@ -89,7 +89,10 @@ end
 
 # vertex normals of a triangle mesh: sum of the unit normals of the triangles of each
 # vertex, normalized (as MNE-Python complete_surface_info)
-function _vertex_normals(v::AbstractMatrix{<:Real}, f::AbstractMatrix{<:Integer})::Matrix{Float64}
+function _vertex_normals(
+    v::AbstractMatrix{<:Real},
+    f::AbstractMatrix{<:Integer},
+)::Matrix{Float64}
     nn = zeros(size(v))
     @inbounds for j in axes(f, 1)
         t = (f[j, 1], f[j, 2], f[j, 3])
@@ -184,7 +187,9 @@ function source_space(
                 if inuse[mmap[i]]
                     neigh = sort(setdiff(unique(vec(srf.faces[adj[mmap[i]], :])), mmap[i]))
                     free = filter(x -> !inuse[x], neigh)
-                    isempty(free) && throw(ArgumentError("No free neighbor of vertex $(mmap[i]) ($hemi)."))
+                    isempty(free) && throw(
+                        ArgumentError("No free neighbor of vertex $(mmap[i]) ($hemi)."),
+                    )
                     mmap[i] = last(free)
                 end
                 inuse[mmap[i]] = true
@@ -200,7 +205,9 @@ function source_space(
         append!(vert, used)
         push!(tris, t_src)
     end
-    _info("Source space ($spacing): $(count(==(1), space)) + $(count(==(2), space)) sources (lh + rh)")
+    _info(
+        "Source space ($spacing): $(count(==(1), space)) + $(count(==(2), space)) sources (lh + rh)",
+    )
     return NA.SOURCESPACE(
         reduce(vcat, pos),
         reduce(vcat, nn),
@@ -210,7 +217,11 @@ function source_space(
         [:surface, :surface],
         tris,
         :tkr,
-        Dict{Symbol, Any}(:subject_dir => subject_dir, :spacing => spacing, :surface => surface),
+        Dict{Symbol, Any}(
+            :subject_dir => subject_dir,
+            :spacing => spacing,
+            :surface => surface,
+        ),
         String[],
     )
 end
@@ -250,7 +261,10 @@ function source_space_volume(
     maxn = gi.(vec(maximum(v; dims = 1)))
     ns = maxn .- minn .+ 1
     # x fastest, then y, then z
-    grid = [Float64[x, y, z] .* pos for z in minn[3]:maxn[3] for y in minn[2]:maxn[2] for x in minn[1]:maxn[1]]
+    grid = [
+        Float64[x, y, z] .* pos for z = minn[3]:maxn[3] for y = minn[2]:maxn[2] for
+        x = minn[1]:maxn[1]
+    ]
     rr = permutedims(reduce(hcat, grid))
     d = LinearAlgebra.norm.(eachrow(rr .- cm'))
     ok = (d .>= exclude) .& (d .<= maxdist)
@@ -267,7 +281,12 @@ function source_space_volume(
     end
     used = findall(ok)
     isempty(used) && throw(ArgumentError("No grid points inside the surface."))
-    vox2mm = Float64[pos 0 0 minn[1] * pos; 0 pos 0 minn[2] * pos; 0 0 pos minn[3] * pos; 0 0 0 1]
+    vox2mm = Float64[
+        pos 0 0 minn[1] * pos;
+        0 pos 0 minn[2] * pos;
+        0 0 pos minn[3] * pos;
+        0 0 0 1
+    ]
     _info("Volume source space: $(length(used)) sources (grid $(join(ns, " × ")), $pos mm)")
     return NA.SOURCESPACE(
         rr[used, :],
@@ -278,7 +297,15 @@ function source_space_volume(
         [:volume],
         [zeros(Int64, 0, 3)],
         srf.frame,
-        Dict{Symbol, Any}(:spaces => [Dict{Symbol, Any}(:shape => collect(ns), :vox2mm => vox2mm, :npoints => prod(ns))]),
+        Dict{Symbol, Any}(
+            :spaces => [
+                Dict{Symbol, Any}(
+                    :shape => collect(ns),
+                    :vox2mm => vox2mm,
+                    :npoints => prod(ns),
+                ),
+            ],
+        ),
         String[],
     )
 end

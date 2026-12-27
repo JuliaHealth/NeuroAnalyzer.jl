@@ -654,7 +654,7 @@ e10_bad.header.recording[:bad_channel][2] = true
 @test normalize_minmax(v1) == [-1.0, -0.5, 0.0, 0.5, 1.0]
 @test normalize_minmax(m1; bych = true) == [-1 0 1; -1 0 1]
 @test normalize_minmax(m1; bych = false) ==
-      [                                  -1.0 -0.6 -0.19999999999999996;
+      [                                     -1.0 -0.6 -0.19999999999999996;
     0.19999999999999996 0.6000000000000001 1.0]
 @test normalize_n(v1) == [0.0, 0.25, 0.5, 0.75, 1.0]
 @test normalize_n(m1; bych = true) == [0.0 0.5 1.0; 0.0 0.5 1.0]
@@ -739,10 +739,10 @@ e10_bad.header.recording[:bad_channel][2] = true
 @test normalize_invroot(v1) ==
       [1.0, 0.7071067811865475, 0.5773502691896258, 0.5, 0.4472135954999579]
 @test normalize_invroot(m1; bych = true) ==
-      [                                  1.0 0.7071067811865475 0.5773502691896258;
+      [                                     1.0 0.7071067811865475 0.5773502691896258;
     0.5 0.4472135954999579 0.4082482904638631]
 @test normalize_invroot(m1; bych = false) ==
-      [                                  1.0 0.7071067811865475 0.5773502691896258;
+      [                                     1.0 0.7071067811865475 0.5773502691896258;
     0.5 0.4472135954999579 0.4082482904638631]
 @test normalize_softmax(v1) ≈ [
     0.011656230956039607,
@@ -983,7 +983,8 @@ car_all = sum(e10_bad.data[ch_eeg, :, :]; dims = 1) ./ length(ch_eeg)
 # the value of the bad channel does not change the other channels, with any type of the reference
 e10_bad2 = deepcopy(e10_bad)
 e10_bad2.data[ch_eeg[3], :, :] .*= -3
-for kw in ((; med = true), (; weighted = true), (; exclude_current = true), (; average = false))
+for kw in
+    ((; med = true), (; weighted = true), (; exclude_current = true), (; average = false))
     @test reference_avg(e10_bad; exclude_bad_channels = true, kw...).data[ch_good, :, :] ≈
           reference_avg(e10_bad2; exclude_bad_channels = true, kw...).data[ch_good, :, :]
 end
@@ -1028,17 +1029,28 @@ locs81 = import_locs(joinpath(NA._PATH, "locs", "standard-10-20-cap81.locs"))
 lbl81 = String.(locs81.label)
 c3 = findfirst(==("C3"), lbl81)
 for sph in (false, true)
-    local _, nb = NA._laplacian_neighbours(locs81; nn = 4, large = false, spherical = sph, lbl = lbl81)
+    local _, nb = NA._laplacian_neighbours(
+        locs81;
+        nn = 4,
+        large = false,
+        spherical = sph,
+        lbl = lbl81,
+    )
     @test sort(lbl81[nb[c3]]) == sort(["C5", "C1", "FC3", "CP3"])
-    _, nb = NA._laplacian_neighbours(locs81; nn = 4, large = true, spherical = sph, lbl = lbl81)
+    _, nb =
+        NA._laplacian_neighbours(locs81; nn = 4, large = true, spherical = sph, lbl = lbl81)
     @test sort(lbl81[nb[c3]]) == sort(["T7", "Cz", "F3", "P3"])
-    @test all(i -> !(i in nb[i]) && allunique(nb[i]) && 1 <= length(nb[i]) <= 4, eachindex(nb))
+    @test all(
+        i -> !(i in nb[i]) && allunique(nb[i]) && 1 <= length(nb[i]) <= 4,
+        eachindex(nb),
+    )
 end
 for f in (reference_plap, reference_slap)
     local e10_l = f(e10; large = true)
     @test size(e10_l) == size(e10)
     @test occursin("large", e10_l.header.recording[:reference])
-    @test endswith(labels(e10_l)[ch_eeg[1]], "lplap") || endswith(labels(e10_l)[ch_eeg[1]], "lslap")
+    @test endswith(labels(e10_l)[ch_eeg[1]], "lplap") ||
+          endswith(labels(e10_l)[ch_eeg[1]], "lslap")
     # constant signal → 0
     e10_sim.data[ch_eeg, :, :] .= 5.0
     @test all(isapprox.(f(e10_sim; large = true).data[ch_eeg, :, :], 0; atol = 1e-10))
@@ -1110,7 +1122,8 @@ end
 e10_tmp = tconv(e10; ch = "all", kernel = [1.0, 2.0, 1.0])
 @test tconv(e10; ch = "all", kernel = [1, 2, 1]).data == e10_tmp.data
 @test tconv(e10; ch = "all", kernel = Float32[1, 2, 1]).data == e10_tmp.data
-@test tconv(e10; ch = "all", kernel = trues(3)).data == tconv(e10; ch = "all", kernel = ones(3)).data
+@test tconv(e10; ch = "all", kernel = trues(3)).data ==
+      tconv(e10; ch = "all", kernel = ones(3)).data
 @test tconv(e10; ch = "Fp1", kernel = ComplexF32[1, 2im, 1]) ==
       tconv(e10; ch = "Fp1", kernel = ComplexF64[1, 2im, 1])
 @test NA._tconv([1, 2, 3]; kernel = [0, 1, 0]) == [1.0, 2.0, 3.0]
@@ -1172,7 +1185,10 @@ dpf = nirs_dpf(; age = 30, wl = nirs.header.recording[:wavelengths])
 @test od2conc(n_tmp; age = 30).data ≈ od2conc(n_tmp; ppf = dpf).data
 @test_throws ArgumentError od2conc(n_tmp; ppf = [1.0, 1.0], age = 30)
 # OD channels of one wavelength only
-@test_throws ArgumentError od2conc(n_tmp; ch = labels(n_tmp)[findfirst(==("nirs_od"), n_tmp.header.recording[:channel_type])])
+@test_throws ArgumentError od2conc(
+    n_tmp;
+    ch = labels(n_tmp)[findfirst(==("nirs_od"), n_tmp.header.recording[:channel_type])],
+)
 # long signal: the results are always the same (threaded BLAS calls gave wrong samples)
 n_long = deepcopy(n_tmp)
 n_long.data = repeat(n_tmp.data, 1, 20, 1)
@@ -1521,7 +1537,10 @@ eeg_tmp = ica_remove(
 
 @info "Test: ICA of epoched objects"
 # the epochs are joined: the same decomposition as that of the continuous signal
-c_ie = keep_channel(crop(eeg; seg = (10, 70)); ch = ["Fp1", "Fp2", "F3", "F4", "Cz", "O1", "O2", "EOG1", "ECG"])
+c_ie = keep_channel(
+    crop(eeg; seg = (10, 70));
+    ch = ["Fp1", "Fp2", "F3", "F4", "Cz", "O1", "O2", "EOG1", "ECG"],
+)
 e_ie = epoch(c_ie; ep_len = 2)
 c_ie = trim(c_ie; seg = (signal_len(e_ie) / sr(c_ie), c_ie.time_pts[end]))
 @test signal_len(c_ie) == signal_len(e_ie)
@@ -1544,16 +1563,41 @@ re_ie = ica_remove(e_ie; ch = "eeg", ic = de_ie.ic, ic_mw = de_ie.ic_mw, ic_idx 
 @test reshape(re_ie.data, nchannels(e_ie), :) ≈ rc_ie.data[:, :, 1]
 @test re_ie.data[8:9, :, :] == e_ie.data[8:9, :, :]
 @test occursin("ica_remove", re_ie.history[end])
-re_ie = ica_remove(e_ie; ch = "eeg", ic = de_ie.ic, ic_mw = de_ie.ic_mw, ic_idx = 1:5, keep = true)
+re_ie = ica_remove(
+    e_ie;
+    ch = "eeg",
+    ic = de_ie.ic,
+    ic_mw = de_ie.ic_mw,
+    ic_idx = 1:5,
+    keep = true,
+)
 @test re_ie.data ≈ e_ie.data
 # matrices
 rm_ie = ica_remove(; ic = de_ie.ic, ic_mw = de_ie.ic_mw, ic_idx = 2)
 @test size(rm_ie) == (7, sz_ie...)
 @test reshape(rm_ie, 7, :) ≈ ica_remove(; ic = dc_ie.ic, ic_mw = dc_ie.ic_mw, ic_idx = 2)
 # the size of the components must match the object
-@test_throws ArgumentError ica_remove(e_ie; ch = "eeg", ic = dc_ie.ic, ic_mw = dc_ie.ic_mw, ic_idx = 1)
-@test_throws ArgumentError ica_remove(c_ie; ch = "eeg", ic = de_ie.ic, ic_mw = de_ie.ic_mw, ic_idx = 1)
-@test_throws ArgumentError ica_remove(e_ie; ch = "eeg", ic = de_ie.ic[:, :, 1:5], ic_mw = de_ie.ic_mw, ic_idx = 1)
+@test_throws ArgumentError ica_remove(
+    e_ie;
+    ch = "eeg",
+    ic = dc_ie.ic,
+    ic_mw = dc_ie.ic_mw,
+    ic_idx = 1,
+)
+@test_throws ArgumentError ica_remove(
+    c_ie;
+    ch = "eeg",
+    ic = de_ie.ic,
+    ic_mw = de_ie.ic_mw,
+    ic_idx = 1,
+)
+@test_throws ArgumentError ica_remove(
+    e_ie;
+    ch = "eeg",
+    ic = de_ie.ic[:, :, 1:5],
+    ic_mw = de_ie.ic_mw,
+    ic_idx = 1,
+)
 # artifact components: IC 3 follows EOG1, IC 6 follows the ECG
 rng_ie = NA.Random.MersenneTwister(3)
 ic_ie = randn(rng_ie, 12, sz_ie...)
@@ -1564,17 +1608,29 @@ a_ie = ica_find_artifacts(e_ie; ic = ic_ie, eog = "EOG1", ecg = "ECG")
 @test a_ie.ic_idx == [3, 6] && a_ie.r_eog[3, 1] > 0.8 && a_ie.r_ecg[6, 1] < -0.8
 # short epochs of a filtered signal: the correlations are close to those of the continuous
 # signal (no edge effects of the filter)
-f_ie = NA.filter(eeg; ch = ["Fp1", "F3", "Cz", "O1", "EOG1", "ECG"], fprototype = :butterworth,
-    ftype = :bp, cutoff = (1, 40), order = 4)
-f_ie = crop(keep_channel(f_ie; ch = ["Fp1", "F3", "Cz", "O1", "EOG1", "ECG"]); seg = (100, 160))
+f_ie =
+    NA.filter(eeg; ch = ["Fp1", "F3", "Cz", "O1", "EOG1", "ECG"], fprototype = :butterworth,
+        ftype = :bp, cutoff = (1, 40), order = 4)
+f_ie = crop(
+    keep_channel(f_ie; ch = ["Fp1", "F3", "Cz", "O1", "EOG1", "ECG"]);
+    seg = (100, 160),
+)
 g_ie = epoch(f_ie; ep_len = 2)
-af_ie = ica_find_artifacts(f_ie; ic = f_ie.data[1:4, :, 1], eog = "EOG1", ecg = "ECG", r = 0.9)
-ag_ie = ica_find_artifacts(g_ie; ic = g_ie.data[1:4, :, :], eog = "EOG1", ecg = "ECG", r = 0.9)
+af_ie =
+    ica_find_artifacts(f_ie; ic = f_ie.data[1:4, :, 1], eog = "EOG1", ecg = "ECG", r = 0.9)
+ag_ie =
+    ica_find_artifacts(g_ie; ic = g_ie.data[1:4, :, :], eog = "EOG1", ecg = "ECG", r = 0.9)
 @test ag_ie.r_eog ≈ af_ie.r_eog atol = 0.05
 @test ag_ie.r_ecg ≈ af_ie.r_ecg atol = 0.05
 # signal with strong line noise and an offset: no transients at the ends
 x_ie = 500 .+ 100 .* cos.(2π * 50 .* (0:999) ./ 250) .+ sin.(2π * 5 .* (0:999) ./ 250)
-flt_ie = filter_create(; fprototype = :butterworth, ftype = :bp, cutoff = (1, 10), fs = 250, order = 4)
+flt_ie = filter_create(;
+    fprototype = :butterworth,
+    ftype = :bp,
+    cutoff = (1, 10),
+    fs = 250,
+    order = 4,
+)
 s_ie = sin.(2π * 5 .* (0:999) ./ 250)
 @test maximum(abs, (NA._filter_mirror(x_ie; flt = flt_ie) .- s_ie)[26:975]) < 2
 @test maximum(abs, (NA._filter_apply(x_ie; flt = flt_ie) .- s_ie)[26:975]) > 20
@@ -1583,7 +1639,8 @@ b_ie = deepcopy(e_ie)
 ic_ie[9, :, 4] = 1000 .* sin.(2π * 3 .* (1:sz_ie[1]) ./ sr(e_ie))
 b_ie.data[8, :, 4] = ic_ie[9, :, 4]
 b_ie.epochs.reject[4] = true
-rej_ie(x) = ica_find_artifacts(b_ie; ic = ic_ie, eog = "EOG1", exclude_bad_segments = x).r_eog
+rej_ie(x) =
+    ica_find_artifacts(b_ie; ic = ic_ie, eog = "EOG1", exclude_bad_segments = x).r_eog
 @test abs(rej_ie(false)[9, 1]) > 0.9 && abs(rej_ie(true)[9, 1]) < 0.2
 @test rej_ie(true)[3, 1] > 0.8
 b_ie.epochs.reject .= true
@@ -2256,7 +2313,8 @@ rf_y = ifelse.(rf_x[:, 2] .> 0, 1.0, -1.0)
 rf_t = NA.RandomForest.rf_fit(rf_x, rf_y; ntrees = 10, mtry = 5, rng = rf_rng)
 @test all(t.feature[1] == 2 for t in rf_t)
 @test all(abs(t.threshold[1]) < 0.05 for t in rf_t)
-@test NA.RandomForest.rf_predict(rf_t, [0.0 2.0 0.0 0.0 0.0; 0.0 -2.0 0.0 0.0 0.0]) ≈ [1, -1]
+@test NA.RandomForest.rf_predict(rf_t, [0.0 2.0 0.0 0.0 0.0; 0.0 -2.0 0.0 0.0 0.0]) ≈
+      [1, -1]
 # non-linear function with an interaction: new samples; a large offset has no effect
 rf_f(x) = @. sin(2 * x[:, 1]) + x[:, 2] * x[:, 3]
 rf_xn = randn(rf_rng, 1000, 5)
@@ -2315,7 +2373,27 @@ end
 @info "Test: small processing helpers"
 # FIR frequency response at n frequencies (0 to Nyquist), also of filters longer than the FFT
 for fir_n in (512, 9)
-    fir_h = [0.1, 0.4, -0.3, 0.2, 0.05, 0.7, -0.2, 0.3, 0.1, 0.6, 0.2, -0.5, 0.3, 0.1, 0.2, 0.4, -0.1, 0.3, 0.2]
+    fir_h = [
+        0.1,
+        0.4,
+        -0.3,
+        0.2,
+        0.05,
+        0.7,
+        -0.2,
+        0.3,
+        0.1,
+        0.6,
+        0.2,
+        -0.5,
+        0.3,
+        0.1,
+        0.2,
+        0.4,
+        -0.1,
+        0.3,
+        0.2,
+    ]
     fir_w = range(0, π; length = fir_n)
     @test NA._fir_freqresp(fir_h, fir_n) ≈
           [sum(fir_h[k] * cis(-w * (k - 1)) for k in eachindex(fir_h)) for w in fir_w]
@@ -2819,7 +2897,14 @@ thr_ref = reduce(
 # functions can be called from threaded code (e.g. many recordings in parallel)
 thr_obj = keep_epoch(e10; ep = 1:4)
 for thr_fn in (
-    o -> NA.filter(o; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4),
+    o -> NA.filter(
+        o;
+        ch = "eeg",
+        fprototype = :butterworth,
+        ftype = :hp,
+        cutoff = 1,
+        order = 4,
+    ),
     o -> reference_avg(o),
     o -> remove_dc(o; ch = "eeg"),
     o -> resample(o; new_sr = 128),
@@ -2848,13 +2933,21 @@ let rng = NA.Random.Xoshiro(1)
     x = collect(1 .+ 2 .* t .- 3 .* t .^ 2)
     @test NA._filter_poly(x; order = 3, window = 20) ≈ x atol = 1e-6
     # independent sources of a mixture are found
-    s = [sign.(sin.(0.11 .* (1:5200)))'; (mod.(1:5200, 37) ./ 37 .- 0.5)'; rand(rng, 5200)' .- 0.5]
-    o = keep_channel(NA.trim(eeg; seg = (0, 5000 / sr(eeg)), keep = true); ch = ["Fp1", "Fp2", "F3"])
+    s = [
+        sign.(sin.(0.11 .* (1:5200)))';
+        (mod.(1:5200, 37) ./ 37 .- 0.5)';
+        rand(rng, 5200)' .- 0.5
+    ]
+    o = keep_channel(
+        NA.trim(eeg; seg = (0, 5000 / sr(eeg)), keep = true);
+        ch = ["Fp1", "Fp2", "F3"],
+    )
     s = s[:, 1:signal_len(o)]
     o.data = reshape([1.0 0.5 0.3; 0.4 1.0 -0.6; -0.2 0.7 1.0] * s, 3, :, 1)
     d = ica_decompose(o; ch = "all", n = 3, method = :fastica)
     r = abs.(NA.cor(d.ic', s'))
-    @test all(>(0.98), maximum(r; dims = 2)) && sort(vec(getindex.(argmax(r; dims = 2), 2))) == 1:3
+    @test all(>(0.98), maximum(r; dims = 2)) &&
+          sort(vec(getindex.(argmax(r; dims = 2), 2))) == 1:3
 end
 # epochs shorter than the filter
 @test_throws ArgumentError bpsplit(epoch(eeg; ep_len = 1); ch = "Fp1")

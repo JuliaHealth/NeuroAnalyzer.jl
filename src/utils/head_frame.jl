@@ -40,7 +40,8 @@ function head_frame(
     l = Float64.(lpa)
     r = Float64.(rpa)
     d = r .- l
-    LinearAlgebra.norm(d) > 0 || throw(ArgumentError("lpa and rpa must be different points."))
+    LinearAlgebra.norm(d) > 0 ||
+        throw(ArgumentError("lpa and rpa must be different points."))
     ex = d ./ LinearAlgebra.norm(d)
     o = l .+ LinearAlgebra.dot(n .- l, ex) .* ex
     v = n .- o
@@ -67,7 +68,9 @@ Return the transform from the coordinates of the anatomical landmarks to the hea
 """
 function head_frame(lm::DataFrame)::Matrix{Float64}
     all(c -> c in names(lm), ("label", "x", "y", "z")) ||
-        throw(ArgumentError("lm must have the columns label, x, y, z (import_landmarks())."))
+        throw(
+            ArgumentError("lm must have the columns label, x, y, z (import_landmarks())."),
+        )
     function p(l)
         i = findfirst(==(l), lowercase.(string.(lm.label)))
         isnothing(i) && throw(ArgumentError("lm has no \"$l\" landmark."))
@@ -146,7 +149,9 @@ function landmarks_transform(
     _check_transform(T)
     frame in _MRI_FRAMES || throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
     all(c -> c in names(lm), ("label", "x", "y", "z")) ||
-        throw(ArgumentError("lm must have the columns label, x, y, z (import_landmarks())."))
+        throw(
+            ArgumentError("lm must have the columns label, x, y, z (import_landmarks())."),
+        )
     lm_new = copy(lm)
     p = _apply_transform(T, Float64.(Matrix(lm[:, [:x, :y, :z]])))
     lm_new[!, :x] = p[:, 1]
@@ -266,7 +271,11 @@ function locs_transform!(
     DataFrames.nrow(obj.locs) > 0 || throw(ArgumentError("OBJ has no channel locations."))
     c = locs_coord(obj)
     isempty(c.unit) &&
-        throw(ArgumentError("The unit of the channel locations is unknown; set it with set_locs_coord!()."))
+        throw(
+            ArgumentError(
+                "The unit of the channel locations is unknown; set it with set_locs_coord!().",
+            ),
+        )
     locs_transform!(obj.locs, T; unit = c.unit)
     _set_locs_coord!(obj, system, c.unit)
     _history!(obj, "locs_transform!", (; T = T, system = system))

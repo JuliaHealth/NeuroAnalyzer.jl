@@ -69,7 +69,8 @@ function test_run(
     visible::Bool = true,
 )::NA.TESTWINDOW
     return _test_run(
-        e, nothing; subject, session, settings, seed, out_dir, save, fullscreen, size, visible,
+        e, nothing; subject, session, settings, seed, out_dir, save, fullscreen, size,
+        visible,
     )
 end
 
@@ -178,7 +179,7 @@ function _test_run(
         k = get(resumed.info, "resumed_rows", 0)
         n = k + length(resumed.trial)
         checksum == resumed.info["trials_checksum"] &&
-            n <= nrow(trials) && trials.trial[(k + 1):n] == resumed.trial || throw(
+        n <= nrow(trials) && trials.trial[(k + 1):n] == resumed.trial || throw(
             ArgumentError(
                 "The trials are not the same as in the interrupted session (conditions or data changed, or another version of Julia): the session cannot be resumed.",
             ),
@@ -193,7 +194,8 @@ function _test_run(
             get!(() -> _test_sound_load(s.fields["file"]), images, s.fields["file"])
         end
         s.fields["type"] == "sound" && _test_sound_level(
-            s.fields, cfg.sound_calibration, get(images, get(s.fields, "file", ""), nothing),
+            s.fields, cfg.sound_calibration,
+            get(images, get(s.fields, "file", ""), nothing),
         )
         s.fields["type"] in ("image", "movie") || continue
         f = s.fields["file"]
@@ -224,19 +226,19 @@ function _test_run(
     end
 
     w = test_window(;
-        file_name  = file_name,
-        fullscreen = fullscreen,
-        size       = size,
-        monitor    = cfg.number,
-        bg         = e.window["background"],
-        gamma      = is_gamma ? cfg.gamma : nothing,
-        dither     = e.window["dither"],
-        cursor     = e.window["cursor"],
-        sound_device  = cfg.sound_device,
-        sound_latency = cfg.sound_latency,
+        file_name          = file_name,
+        fullscreen         = fullscreen,
+        size               = size,
+        monitor            = cfg.number,
+        bg                 = e.window["background"],
+        gamma              = is_gamma ? cfg.gamma : nothing,
+        dither             = e.window["dither"],
+        cursor             = e.window["cursor"],
+        sound_device       = cfg.sound_device,
+        sound_latency      = cfg.sound_latency,
         sound_output_delay = cfg.sound_output_delay,
         sound_calibration  = cfg.sound_calibration,
-        visible    = visible,
+        visible            = visible,
     )
     try
         if save
@@ -312,8 +314,9 @@ function _test_run(
     end
     w.aborted && _info("The test was aborted by the user")
     save && _info("Data saved in $(joinpath(out_dir, base))*")
-    save && w.aborted && _info(
-        "To continue the session: test_resume($(repr(joinpath(out_dir, base * "_info.toml"))))",
-    )
+    save && w.aborted &&
+        _info(
+            "To continue the session: test_resume($(repr(joinpath(out_dir, base * "_info.toml"))))",
+        )
     return w
 end

@@ -27,7 +27,10 @@ Image properties:
 
 1. Wysokiński A. EEG_ADC: Digitizer and Analyzer of Electroconvulsive Therapy Paper Electroencephalogram Recordings. JECT 2022; 4: 255-256
 """
-function import_thymatron(file_name::Union{String, Vector{String}}; line_frequency::Real = 50)::NA.NEURO
+function import_thymatron(
+    file_name::Union{String, Vector{String}};
+    line_frequency::Real = 50,
+)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     data_tmp = Vector{Vector{Float64}}()

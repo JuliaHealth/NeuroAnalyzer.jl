@@ -51,7 +51,8 @@ function test_gamma(
 )::@NamedTuple{gamma::Float64, l_min::Float64, l_max::Float64, max_error::Float64}
     length(v) == length(l) || throw(ArgumentError("v and l must have the same length."))
     all(x -> 0 <= x <= 1, v) || throw(ArgumentError("v must be in [0, 1]."))
-    length(unique(v)) >= 4 || throw(ArgumentError("At least 4 different levels are required."))
+    length(unique(v)) >= 4 ||
+        throw(ArgumentError("At least 4 different levels are required."))
     all(x -> isfinite(x) && x >= 0, l) || throw(ArgumentError("l must be ≥ 0."))
     cov(v, l) > 0 || throw(ArgumentError("The luminance does not increase with the level."))
 

@@ -27,13 +27,18 @@ function export_trans(
     # validate
     _check_transform(T)
     codes = Dict(v => k for (k, v) in _FIFF_TRANS_FRAMES)
-    haskey(codes, from) || throw(ArgumentError("from must be one of $(Tuple(keys(codes)))."))
+    haskey(codes, from) ||
+        throw(ArgumentError("from must be one of $(Tuple(keys(codes)))."))
     haskey(codes, to) || throw(ArgumentError("to must be one of $(Tuple(keys(codes)))."))
     from === to && throw(ArgumentError("from and to must be different frames."))
     lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
         throw(ArgumentError("file_name must have the .fif extension."))
     !overwrite && isfile(file_name) &&
-        throw(ArgumentError("File $file_name cannot be saved, to overwrite use overwrite=true."))
+        throw(
+            ArgumentError(
+                "File $file_name cannot be saved, to overwrite use overwrite=true.",
+            ),
+        )
 
     # mm → m
     Tm = Matrix{Float64}(T)
@@ -43,7 +48,7 @@ function export_trans(
     open(file_name, "w") do io
         _fiff_start_file(io, machid, t_id)
         _fiff_write_coord_trans(io, codes[from], codes[to], Tm)
-        _fiff_end_file(io)
+        return _fiff_end_file(io)
     end
     _info("Saved: $from → $to transform to $file_name")
     return nothing

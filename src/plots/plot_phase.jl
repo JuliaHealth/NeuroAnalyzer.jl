@@ -191,7 +191,10 @@ function _plot_phase_coupling(
     ax5 = _polar_axis(fig[3, 1]; title = "Phases")
     _polar_rays!(ax5, s1ph; color = :black)
     _polar_rays!(ax5, s2ph; color = :gray)
-    ax6 = _polar_axis(fig[3, 2]; title = "Phase difference and $name = $(round(value; digits = 2))")
+    ax6 = _polar_axis(
+        fig[3, 2];
+        title = "Phase difference and $name = $(round(value; digits = 2))",
+    )
     _polar_rays!(ax6, phd)
     GLMakie.lines!(ax6, [0, angle], [0, value]; color = :red, linewidth = 2)
 
@@ -556,7 +559,10 @@ function plot_itpc_topo(
             cb_title = cb_title,
             mono = mono,
         ),
-        axis_kwargs = (; yscale = frq === :log ? log10 : identity, yautolimitmargin = (0, 0)),
+        axis_kwargs = (;
+            yscale = frq === :log ? log10 : identity,
+            yautolimitmargin = (0, 0),
+        ),
         title = title,
         cart = cart,
         head = head,
@@ -630,7 +636,8 @@ function plot_itpc(
     if type in (:frq, :topo) && !isnothing(f)
         0 < f <= sr(obj) / 2 || throw(ArgumentError("f must be in (0, $(sr(obj) / 2)] Hz."))
     end
-    type === :frq && isnothing(f) && throw(ArgumentError("For type = :frq f must be specified."))
+    type === :frq && isnothing(f) &&
+        throw(ArgumentError("For type = :frq f must be specified."))
     _check_ncyc(ncyc)
     # number of wavelet cycles at the frequency f (as in the time-frequency map)
     nc_f = isnothing(f) ? 0 : _itpc_ncyc(f, ncyc; flim = flim, frq = frq)
@@ -701,7 +708,10 @@ function plot_itpc(
         )
     end
     # ITPC over time at the frequency f
-    s = reduce(vcat, (r = _itpc_frq(obj, c, f; w = w, ncyc = nc_f); permutedims(z ? r.itpcz : r.itpcv)) for c in ch)
+    s = reduce(
+        vcat,
+        (r = _itpc_frq(obj, c, f; w = w, ncyc = nc_f); permutedims(z ? r.itpcz : r.itpcv)) for c in ch
+    )
     return plot_itpc_topo(
         locs, obj.epoch_time, s;
         xlabel = xl,
@@ -722,8 +732,10 @@ function _plot_obj_coupling(
     exclude_bad_channels::Bool,
     fun::Function,
 )
-    c1, l1 = _plot_obj_ch1(obj, ch1; exclude_bad_channels = exclude_bad_channels, name = "ch1")
-    c2, l2 = _plot_obj_ch1(obj, ch2; exclude_bad_channels = exclude_bad_channels, name = "ch2")
+    c1, l1 =
+        _plot_obj_ch1(obj, ch1; exclude_bad_channels = exclude_bad_channels, name = "ch1")
+    c2, l2 =
+        _plot_obj_ch1(obj, ch2; exclude_bad_channels = exclude_bad_channels, name = "ch2")
     ep = _plot_obj_ep(obj, ep)
     r = fun(obj, obj; ch1 = l1, ch2 = l2, ep1 = ep, ep2 = ep, exclude_bad_channels = false)
     return (

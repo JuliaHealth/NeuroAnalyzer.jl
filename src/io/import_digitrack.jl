@@ -149,7 +149,11 @@ end
 
 # signals of a DigiTrack file (channels × samples × 1): one line per time point, tab-separated
 # values (decimal separator may be a comma) with a trailing tab; blank lines are ignored
-function _digitrack_samples(raw::Vector{UInt8}, ch_n::Int64, file_name::String)::Array{Float64, 3}
+function _digitrack_samples(
+    raw::Vector{UInt8},
+    ch_n::Int64,
+    file_name::String,
+)::Array{Float64, 3}
     txt = String(replace!(raw, UInt8(',') => UInt8('.')))
     lines = _line_ranges(txt)
     data = zeros(ch_n, length(lines), 1)

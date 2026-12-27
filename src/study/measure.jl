@@ -96,15 +96,22 @@ function study_measure!(
         fc_e = _STUDY_FC[fun]
         fc_layout = fc_e.layout
         for k in (:ch, :ch1, :ch2, :ep1, :ep2)
-            haskey(kwargs, k) && throw(ArgumentError("$k is not used with :$kind (see ch)."))
+            haskey(kwargs, k) &&
+                throw(ArgumentError("$k is not used with :$kind (see ch)."))
         end
         get(kwargs, :nperm, 0) == 0 || throw(
-            ArgumentError("nperm is not used with :$kind: the subjects are tested by study_stats()."),
+            ArgumentError(
+                "nperm is not used with :$kind: the subjects are tested by study_stats().",
+            ),
         )
         fc_sig =
             fc_e.two ? (Tuple{NA.NEURO, NA.NEURO}, (:ch1, :ch2)) :
             (Tuple{NA.NEURO}, (:ch,))
-        hasmethod(fc_e.f, fc_sig[1], (fc_sig[2]..., :exclude_bad_channels, keys(kwargs)...)) ||
+        hasmethod(
+            fc_e.f,
+            fc_sig[1],
+            (fc_sig[2]..., :exclude_bad_channels, keys(kwargs)...),
+        ) ||
             throw(
                 ArgumentError(
                     "Unknown arguments of $fun(): $(join(string.(keys(kwargs)), ", ")).",
@@ -164,7 +171,8 @@ function study_measure!(
     params =
         kind === :erp ? (; ch, condition, bl) :
         kind === :erds ? (; ch, condition, bl, kwargs...) :
-        kind in _STUDY_PAIR_KINDS ? (; ch, condition, fun, kwargs...) : (; ch, condition, kwargs...)
+        kind in _STUDY_PAIR_KINDS ? (; ch, condition, fun, kwargs...) :
+        (; ch, condition, kwargs...)
 
     # the state of a random number generator before the calculations, as text (it can be saved)
     params = map(v -> v isa AbstractRNG ? repr(copy(v)) : v, params)
@@ -295,8 +303,10 @@ function study_measure!(
                     f = r.f
                     t = r.t
                 end
-                (length(r.f) == length(f) && r.f ≈ f && length(r.t) == length(t) &&
-                 r.t ≈ t) || throw(
+                (
+                    length(r.f) == length(f) && r.f ≈ f && length(r.t) == length(t) &&
+                    r.t ≈ t
+                ) || throw(
                     ArgumentError(
                         "Frequencies or time points of $(files[k]) differ from those of $ref_file.",
                     ),
@@ -309,8 +319,10 @@ function study_measure!(
                     f = r.f
                     t = r.t
                 end
-                (length(r.f) == length(f) && r.f ≈ f && length(r.t) == length(t) &&
-                 r.t ≈ t) || throw(
+                (
+                    length(r.f) == length(f) && r.f ≈ f && length(r.t) == length(t) &&
+                    r.t ≈ t
+                ) || throw(
                     ArgumentError(
                         "Frequencies or time points of $(files[k]) differ from those of $ref_file.",
                     ),

@@ -199,7 +199,10 @@ function plot_cont(
         # scale values below the channel labels, updated with the gain
         _scale_labels!(
             fig, ax1,
-            lift(rr -> _scale_rows(:normal, rr, ctypes_uni_pos, ctypes, ctypes_uni, cunits), r),
+            lift(
+                rr -> _scale_rows(:normal, rr, ctypes_uni_pos, ctypes, ctypes_uni, cunits),
+                r,
+            ),
             gain, length(ctypes_uni),
         )
     end

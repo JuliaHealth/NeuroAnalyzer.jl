@@ -55,7 +55,8 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NA.NEURO
 
         # parse 16 KiB text header
         header = split(
-            strip(replace(String(Char.(read(fid, HEADER_SIZE))), '\0' => "")), r"\r?\n",
+            strip(replace(String(Char.(read(fid, HEADER_SIZE))), '\0' => "")),
+            r"\r?\n",
         )
         # "-Key Value": strip only the leading dash (values may be negative)
         header = [lstrip(strip(l), '-') for l in header]
@@ -108,7 +109,13 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NA.NEURO
     # ------------------------------------------------------------------ #
     gain = ADBitVolts * 1.0e6 * (inverted ? -1 : 1)   # ADC LSB → μV
     # a block never holds more than 512 samples
-    data = _ncs_samples(raw, BLOCK_SIZE, 20, clamp.(dwNumValidSamples, 0, SAMPLES_PER_BLOCK), gain)
+    data = _ncs_samples(
+        raw,
+        BLOCK_SIZE,
+        20,
+        clamp.(dwNumValidSamples, 0, SAMPLES_PER_BLOCK),
+        gain,
+    )
 
     ch_n = length(unique(dwChannelNumber))
     ch_n > 1 && _warn(
@@ -236,7 +243,9 @@ function _ncs_event_file(dir::String)::String
     f = Base.filter(f -> lowercase(splitext(f)[2]) == ".nev", readdir(dir))
     k = findfirst(x -> lowercase(x) == "events.nev", f)
     isnothing(k) && length(f) > 1 &&
-        _warn("Several event files ($(join(f, ", "))), none is Events.nev: events not read.")
+        _warn(
+            "Several event files ($(join(f, ", "))), none is Events.nev: events not read.",
+        )
     return !isnothing(k) ? joinpath(dir, f[k]) : length(f) == 1 ? joinpath(dir, f[1]) : ""
 end
 
@@ -272,7 +281,9 @@ function _nev_markers(
         (k == 0 || (k == length(starts) && t > starts[k] + n_valid[k] / fs)) && continue
         start = (before[k] + min((t - starts[k]) * fs, n_valid[k])) / fs
         txt = buf[(p + 57):(p + rec)]
-        txt = strip(_tal_string(txt[1:(something(findfirst(iszero, txt), length(txt) + 1) - 1)]))
+        txt = strip(
+            _tal_string(txt[1:(something(findfirst(iszero, txt), length(txt) + 1) - 1)]),
+        )
         push!(ev, (; start, ttl = Int64(val(UInt16, 16)), txt = String(txt)))
     end
     # TTL inputs: "TTL Input on <system> board <n> port <n> value (0x0001)."; the port is added
@@ -289,6 +300,8 @@ function _nev_markers(
             push!(markers, ("annotation", x.start, 0.0, x.txt, String[]))
         end
     end
-    _info("Events: $(DataFrames.nrow(markers)) of $(length(ev)) read from $(basename(file_name))")
+    _info(
+        "Events: $(DataFrames.nrow(markers)) of $(length(ev)) read from $(basename(file_name))",
+    )
     return markers
 end

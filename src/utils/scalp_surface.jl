@@ -53,7 +53,12 @@ function scalp_surface(
     head[2:(end - 1), 2:(end - 1), 2:(end - 1)] .= lab .== argmax(n)
     air = ImageMorphology.label_components(.!head)
     f = Float32.(air .!= air[1, 1, 1])
-    smooth > 0 && (f = ImageFiltering.imfilter(f, ImageFiltering.Kernel.gaussian((smooth, smooth, smooth))))
+    smooth > 0 && (
+        f = ImageFiltering.imfilter(
+            f,
+            ImageFiltering.Kernel.gaussian((smooth, smooth, smooth)),
+        )
+    )
 
     # boundary (0.5 level) by marching cubes; vertices in 0-based voxel indices of the
     # padded, subsampled grid
@@ -90,6 +95,9 @@ function scalp_surface(
         :smooth => Float64(smooth),
     )
     srf = NA.SURFACE(vertices, faces; frame = mri.frame, header = header)
-    push!(srf.history, "scalp_surface(MRI, threshold = $threshold, volume = $volume, step = $step, smooth = $smooth)")
+    push!(
+        srf.history,
+        "scalp_surface(MRI, threshold = $threshold, volume = $volume, step = $step, smooth = $smooth)",
+    )
     return srf
 end

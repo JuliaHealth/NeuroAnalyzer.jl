@@ -358,7 +358,10 @@ function _study_value_mask(
     chi = indexin(chs, m.labels)
     any(isnothing, chi) && throw(
         ArgumentError(
-            (kind in _STUDY_PAIR_KINDS && m.layout !== :chan ? "Channel pairs" : "Channels") *
+            (
+                kind in _STUDY_PAIR_KINDS && m.layout !== :chan ? "Channel pairs" :
+                "Channels"
+            ) *
             " not in measure :$measure: $(join(chs[isnothing.(chi)], ", ")).",
         ),
     )

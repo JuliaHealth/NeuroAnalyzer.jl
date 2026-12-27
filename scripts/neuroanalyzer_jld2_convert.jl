@@ -195,7 +195,11 @@ end
 
 Convert all `.hdf` files saved with JLD2 in `dir` and its subfolders in place; with `backup = true` the original files are kept as `<name>.hdf.jld2`. Files already in the current format and other files are skipped. With `progress = true` a line is printed for each file (`[i/n] status kind file`). Returns a table: `file`, `kind`, `status`.
 """
-function convert_jld2_dir(dir::String; backup::Bool = true, progress::Bool = true)::DataFrame
+function convert_jld2_dir(
+    dir::String;
+    backup::Bool = true,
+    progress::Bool = true,
+)::DataFrame
     isdir(dir) || throw(ArgumentError("Folder $dir does not exist."))
     out = DataFrame(:file => String[], :kind => Symbol[], :status => String[])
     # all .hdf files first: the total is known for the progress

@@ -40,7 +40,12 @@ end
 # bins of the samples of a signal and their number: √n bins of equal width
 function _mi_bins(s::AbstractVector)::Tuple{Vector{Int64}, Int64}
     id = zeros(Int64, length(s))
-    nb = InformationMeasures.get_bin_ids!(s, "uniform_width", round(Int64, sqrt(length(s))), id)
+    nb = InformationMeasures.get_bin_ids!(
+        s,
+        "uniform_width",
+        round(Int64, sqrt(length(s))),
+        id,
+    )
     return id, nb
 end
 
@@ -173,7 +178,8 @@ function _mutual_information(
 
     mi = zeros(ch_n, ch_n, ep_n)
     # samples of each channel are binned once
-    bins = Matrix{Tuple{Vector{Int64}, Int64}}(undef, method === :ml ? (ch_n, ep_n) : (0, 0))
+    bins =
+        Matrix{Tuple{Vector{Int64}, Int64}}(undef, method === :ml ? (ch_n, ep_n) : (0, 0))
     @inbounds Threads.@threads for idx in CartesianIndices(bins)
         bins[idx] = _mi_bins(@view(s[idx[1], :, idx[2]]))
     end

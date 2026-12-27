@@ -66,7 +66,11 @@ function import_fwd(file_name::String)::NA.FORWARD
         append!(labels, names)
     end
     allequal(oris) && allequal(frames) && allequal(npts) ||
-        throw(ArgumentError("$file_name: forward solutions with different orientations, frames or sources."))
+        throw(
+            ArgumentError(
+                "$file_name: forward solutions with different orientations, frames or sources.",
+            ),
+        )
     gain = length(gains) == 1 ? gains[1] : reduce(vcat, gains)
     frame = get(_FIFF_FRAMES, frames[1], :unknown)
 
@@ -91,10 +95,18 @@ function import_fwd(file_name::String)::NA.FORWARD
     # sources: in the MRI frame in the file → frame of the forward solution
     src = _fiff_src(fo, file_name)
     size(src.pos, 1) == npts[1] ||
-        throw(ArgumentError("$file_name: $(size(src.pos, 1)) sources in the source spaces, $(npts[1]) in the forward solution."))
+        throw(
+            ArgumentError(
+                "$file_name: $(size(src.pos, 1)) sources in the source spaces, $(npts[1]) in the forward solution.",
+            ),
+        )
     if src.frame !== frame
         (src.frame === :tkr && frame === :head && !isnothing(mri_head)) ||
-            throw(ArgumentError("$file_name: sources cannot be transformed from :$(src.frame) to :$frame."))
+            throw(
+                ArgumentError(
+                    "$file_name: sources cannot be transformed from :$(src.frame) to :$frame.",
+                ),
+            )
         R = mri_head[1:3, 1:3]
         src = NA.SOURCESPACE(
             _apply_transform(mri_head, src.pos),
@@ -120,7 +132,9 @@ function import_fwd(file_name::String)::NA.FORWARD
         :file_type => "FIFF",
         :ch_info => [get(chs, l, nothing) for l in labels],
         :methods => methods,
-        :units => [_fwd_channel_unit(get(chs, l, nothing), t) for (l, t) in zip(labels, ch_type)],
+        :units => [
+            _fwd_channel_unit(get(chs, l, nothing), t) for (l, t) in zip(labels, ch_type)
+        ],
         :mri_head_t => mri_head,
         :dev_head_t => dev_head,
         :bads => bads,
@@ -136,7 +150,8 @@ function _fwd_channel_type(ch, label::String)::String
     end
     _find_fiff_chtype(ch.kind) == "eeg" && return "eeg"
     _find_fiff_chtype(ch.kind) == "meg" || return _find_fiff_chtype(ch.kind)
-    return _meg_coil_class(_find_fiff_coiltype(ch.coil_type)) in ("pgrad", "agrad") ? "grad" : "mag"
+    return _meg_coil_class(_find_fiff_coiltype(ch.coil_type)) in ("pgrad", "agrad") ?
+           "grad" : "mag"
 end
 
 # units of a forward solution row: from the unit of the channel (ch_info; gradiometers: T or T/m),
@@ -149,6 +164,7 @@ end
 # factors from the units of the rows of a forward solution to the units of NeuroAnalyzer signals
 function _fwd_to_na(fwd::NA.FORWARD)::Vector{Float64}
     u = get(fwd.header, :units, nothing)
-    (isnothing(u) || length(u) != length(fwd.labels)) && (u = [get(_FWD_UNITS, t, "") for t in fwd.channel_type])
+    (isnothing(u) || length(u) != length(fwd.labels)) &&
+        (u = [get(_FWD_UNITS, t, "") for t in fwd.channel_type])
     return [_FWD_TO_NA[x] for x in u]
 end

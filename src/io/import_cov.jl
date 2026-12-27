@@ -2,7 +2,8 @@ export import_cov
 export export_cov
 
 # NeuroAnalyzer units of the channel types: factor from SI (V, T, T/m) and unit
-const _NA_UNIT = Dict("eeg" => (1e6, "μV"), "mag" => (1e15, "fT"), "grad" => (1e13, "fT/cm"))
+const _NA_UNIT =
+    Dict("eeg" => (1e6, "μV"), "mag" => (1e15, "fT"), "grad" => (1e13, "fT/cm"))
 
 # factor and unit of a channel: gradiometers measuring the field difference in T (axial: CTF,
 # Magnes, KIT; unit of the channel in ch_info) are in fT
@@ -12,7 +13,11 @@ function _na_unit(type::String, ch = nothing)::Tuple{Float64, String}
 end
 # factor from SI of a channel in the NeuroAnalyzer unit u (of its type if there is no unit)
 _na_factor(u::String, type::String)::Float64 =
-    get(Dict("μV" => 1e6, "fT" => 1e15, "fT/cm" => 1e13), u, get(_NA_UNIT, type, (1.0, ""))[1])
+    get(
+        Dict("μV" => 1e6, "fT" => 1e15, "fT/cm" => 1e13),
+        u,
+        get(_NA_UNIT, type, (1.0, ""))[1],
+    )
 
 # channel type from a Neuromag/MNE-Python channel name (MEG xxx1: magnetometer, xxx2/xxx3:
 # gradiometer; EEG xxx: EEG)
@@ -49,16 +54,19 @@ function import_cov(file_name::String; info::Union{Nothing, String} = nothing)::
     isnothing(dim) && throw(ArgumentError("$file_name contains no covariance matrix."))
     n = Int(first(dim))
     names = _fiff_name_list(g("mne_row_names"))
-    length(names) == n || throw(ArgumentError("$file_name: $(length(names)) channel names for a $n × $n matrix."))
+    length(names) == n || throw(
+        ArgumentError("$file_name: $(length(names)) channel names for a $n × $n matrix."),
+    )
     full = g("mne_cov")
     diag = g("mne_cov_diag")
     c = zeros(n, n)
     if !isnothing(full)
         v = Float64.(vec(full))
-        length(v) == n * (n + 1) ÷ 2 || throw(ArgumentError("$file_name: corrupted covariance matrix."))
+        length(v) == n * (n + 1) ÷ 2 ||
+            throw(ArgumentError("$file_name: corrupted covariance matrix."))
         # lower triangle, row by row
         k = 0
-        for i in 1:n, j in 1:i
+        for i = 1:n, j = 1:i
             k += 1
             c[i, j] = v[k]
             c[j, i] = v[k]
@@ -76,8 +84,13 @@ function import_cov(file_name::String; info::Union{Nothing, String} = nothing)::
     else
         fs, _, _ = load_fiff(info; read_data = false)
         mi = fs[:meas_info]
-        d_ch = Dict{String, Any}(String(l) => ch for (l, ch) in zip(mi[:ch_names], mi[:ch_info]))
-        d = Dict(String(l) => _fwd_channel_type(ch, String(l)) for (l, ch) in zip(mi[:ch_names], mi[:ch_info]))
+        d_ch = Dict{String, Any}(
+            String(l) => ch for (l, ch) in zip(mi[:ch_names], mi[:ch_info])
+        )
+        d = Dict(
+            String(l) => _fwd_channel_type(ch, String(l)) for
+            (l, ch) in zip(mi[:ch_names], mi[:ch_info])
+        )
         [get(d, l, _type_from_name(l)) for l in names]
     end
     na = [_na_unit(t, get(d_ch, l, nothing)) for (l, t) in zip(names, types)]
@@ -88,7 +101,9 @@ function import_cov(file_name::String; info::Union{Nothing, String} = nothing)::
     nf = g("mne_cov_nfree")
     meth = g("mne_cov_method")
     bads = _fiff_name_list(_fiff_get(fo, "mne_ch_name_list"; block = "bad_channels"))
-    _info("Imported: noise covariance, $n channels ($(join(["$t: $(count(==(t), types))" for t in unique(types)], ", ")))")
+    _info(
+        "Imported: noise covariance, $n channels ($(join(["$t: $(count(==(t), types))" for t in unique(types)], ", ")))",
+    )
     return NA.NOISECOV(
         c,
         names,
@@ -98,7 +113,11 @@ function import_cov(file_name::String; info::Union{Nothing, String} = nothing)::
         :imported,
         0.0,
         0.0,
-        Dict{Symbol, Any}(:file_name => file_name, :method => isnothing(meth) ? "" : String(meth), :bads => bads),
+        Dict{Symbol, Any}(
+            :file_name => file_name,
+            :method => isnothing(meth) ? "" : String(meth),
+            :bads => bads,
+        ),
         String[],
     )
 end
@@ -122,11 +141,15 @@ function export_cov(file_name::String, nc::NA.NOISECOV; overwrite::Bool = false)
     lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||
         throw(ArgumentError("file_name must have the .fif extension."))
     !overwrite && isfile(file_name) &&
-        throw(ArgumentError("File $file_name cannot be saved, to overwrite use overwrite=true."))
+        throw(
+            ArgumentError(
+                "File $file_name cannot be saved, to overwrite use overwrite=true.",
+            ),
+        )
     n = length(nc.labels)
     s = [1 / _na_factor(u, t) for (u, t) in zip(nc.units, nc.channel_type)]
     c = nc.cov .* s .* s'
-    v = Float64[c[i, j] for i in 1:n for j in 1:i]
+    v = Float64[c[i, j] for i = 1:n for j = 1:i]
     tag(x) = _find_fiff_tag(x)
     machid = (rand(Int32), rand(Int32))
     t_id = (Int32(round(Int64, datetime2unix(Dates.now(Dates.UTC)))), Int32(0))
@@ -144,9 +167,13 @@ function export_cov(file_name::String, nc::NA.NOISECOV; overwrite::Bool = false)
             _fiff_write_name_list(io, tag("mne_ch_name_list"), bads)
             _fiff_end_block(io, _find_fiff_block("bad_channels"))
         end
-        _fiff_write_string(io, tag("mne_cov_method"), nc.method === :ledoit_wolf ? "ledoit_wolf" : "empirical")
+        _fiff_write_string(
+            io,
+            tag("mne_cov_method"),
+            nc.method === :ledoit_wolf ? "ledoit_wolf" : "empirical",
+        )
         _fiff_end_block(io, _find_fiff_block("mne_cov"))
-        _fiff_end_file(io)
+        return _fiff_end_file(io)
     end
     _info("Saved: noise covariance ($n channels) to $file_name")
     return nothing

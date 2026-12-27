@@ -294,9 +294,11 @@ const fiff_tags = _fiff_table(
         3518 => "mne_source_space_type", 3519 => "mne_source_space_vertices",
         3520 => "mne_forward_solution", 3521 => "mne_source_orientation",
         3530 => "mne_cov_kind", 3531 => "mne_cov_dim", 3532 => "mne_cov",
-        3533 => "mne_cov_diag", 3534 => "mne_cov_eigenvalues", 3535 => "mne_cov_eigenvectors",
+        3533 => "mne_cov_diag", 3534 => "mne_cov_eigenvalues",
+        3535 => "mne_cov_eigenvectors",
         3536 => "mne_cov_nfree", 3537 => "mne_cov_method", 3538 => "mne_cov_score",
-        3540 => "mne_inverse_leads", 3541 => "mne_inverse_fields", 3542 => "mne_inverse_sing",
+        3540 => "mne_inverse_leads", 3541 => "mne_inverse_fields",
+        3542 => "mne_inverse_sing",
         3543 => "mne_priors_used", 3544 => "mne_inverse_full",
         3545 => "mne_inverse_source_orientations", 3546 => "mne_inverse_leads_weighted",
         3547 => "mne_inverse_source_unit",
@@ -502,12 +504,13 @@ end
 # decode a matrix of values of the type T stored in rows
 function _fiff_rows(::Type{T}, b::AbstractVector{UInt8}, nr::Int64, nc::Int64) where {T}
     x = reinterpret(T, b)
-    length(x) == nr * nc || throw(DimensionMismatch("$(length(x)) values, $nr × $nc expected."))
+    length(x) == nr * nc ||
+        throw(DimensionMismatch("$(length(x)) values, $nr × $nc expected."))
     m = Matrix{typeof(_fiff_value(zero(T)))}(undef, nr, nc)
     # in blocks: values that are close in both layouts
     bs = 32
-    for c0 in 1:bs:nc, r0 in 1:bs:nr
-        for c in c0:min(c0 + bs - 1, nc), r in r0:min(r0 + bs - 1, nr)
+    for c0 = 1:bs:nc, r0 = 1:bs:nr
+        for c = c0:min(c0 + bs - 1, nc), r = r0:min(r0 + bs - 1, nr)
             @inbounds m[r, c] = _fiff_value(x[(r - 1) * nc + c])
         end
     end
@@ -727,7 +730,7 @@ function _fiff_sparse(
 )::SparseArrays.SparseMatrixCSC{T, Int64} where {T}
     # row (column) of each stored value
     other = Vector{Int64}(undef, length(vals))
-    for i in 1:(length(ptr) - 1), k in (ptr[i] + 1):ptr[i + 1]
+    for i = 1:(length(ptr) - 1), k = (ptr[i] + 1):ptr[i + 1]
         other[k] = i
     end
     idx .+= 1
@@ -753,7 +756,11 @@ function _fiff_open(f::Function, file_name::String)
         bytes = try
             read(CodecZlib.GzipDecompressorStream(fid))
         catch err
-            throw(ArgumentError("$file_name cannot be decompressed: $(sprint(showerror, err))."))
+            throw(
+                ArgumentError(
+                    "$file_name cannot be decompressed: $(sprint(showerror, err)).",
+                ),
+            )
         end
         return f(IOBuffer(bytes))
     end

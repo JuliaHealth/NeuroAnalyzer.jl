@@ -194,9 +194,11 @@ s = generate_morlet_fwhm(100, 10)
 @info "Test: get_channel()"
 @test length(get_channel(e10; type = ["eeg", "eeg", "ecg", "mrk"])) == 20
 @test length(get_channel(e10; ch = r"Fp.*")) == 2
-@test get_channel(e10; type = :all) == get_channel(e10; type = "all") == get_channel(e10) == labels(e10)
+@test get_channel(e10; type = :all) == get_channel(e10; type = "all") == get_channel(e10) ==
+      labels(e10)
 @test_throws ArgumentError get_channel(e10; type = :eeg)
-@test NA._ep(e10, :all) == collect(1:10) && NA._ep(e10, 2:3) == [2, 3] && NA._ep(e10, 4) == 4
+@test NA._ep(e10, :all) == collect(1:10) && NA._ep(e10, 2:3) == [2, 3] &&
+      NA._ep(e10, 4) == 4
 @test isnothing(NA._ep(e10, nothing))
 @test_throws ArgumentError NA._ep(e10, :x)
 
@@ -409,7 +411,8 @@ s = repr(MIME("text/plain"), eeg)
 @test occursin("length: 1205.0 s (308480 samples)", s) && occursin("eeg-test-edf.edf", s)
 s = repr(MIME("text/plain"), e10)
 @test occursin("epochs: 10 × 10.0 s (2560 samples)", s)
-@test repr([eeg, e10]) == "NeuroAnalyzer.NEURO[NEURO(EEG, 24 ch, 256 Hz, 1205.0 s), NEURO(EEG, 24 ch, 256 Hz, 10 epochs × 10.0 s)]"
+@test repr([eeg, e10]) ==
+      "NeuroAnalyzer.NEURO[NEURO(EEG, 24 ch, 256 Hz, 1205.0 s), NEURO(EEG, 24 ch, 256 Hz, 10 epochs × 10.0 s)]"
 
 @info "Test: describe()"
 @test isa(NA.describe(e10; df = true), DataFrame)
@@ -604,8 +607,10 @@ fr = 1:length(p)
 @test -1.3 < ([ones(length(p)) log.(fr)] \ log.(p))[2] < -0.7
 s = generate_signal(500, 3)
 @test extrema(s) == (-3.0, 3.0)
-@test generate_signal(50; rng = NA.Random.Xoshiro(1)) == generate_signal(50; rng = NA.Random.Xoshiro(1))
-@test generate_signal(50; rng = NA.Random.Xoshiro(1)) != generate_signal(50; rng = NA.Random.Xoshiro(2))
+@test generate_signal(50; rng = NA.Random.Xoshiro(1)) ==
+      generate_signal(50; rng = NA.Random.Xoshiro(1))
+@test generate_signal(50; rng = NA.Random.Xoshiro(1)) !=
+      generate_signal(50; rng = NA.Random.Xoshiro(2))
 @test_throws ArgumentError generate_signal(0)
 # square wave: period 2, duty cycle (2 - w) / 2, amplitude a, offset
 s = generate_square(0:0.5:3.5, 2, 0)
@@ -895,7 +900,10 @@ srf = NA.SURFACE(
     values = Dict(:magnE => [1.0, 2, 3, 4], :E => rand(4, 3)),
 )
 @test size(srf.values[:magnE]) == (4, 1) && size(srf.values[:E]) == (4, 3)
-@test occursin("values: E (3 components), magnE (1 component)", repr(MIME("text/plain"), srf))
+@test occursin(
+    "values: E (3 components), magnE (1 component)",
+    repr(MIME("text/plain"), srf),
+)
 @test_throws ArgumentError NA.SURFACE(v_srf, f_srf; values = Dict(:x => rand(3)))
 @test_throws ArgumentError NA.SURFACE(v_srf, f_srf; values = Dict(:x => rand(4, 0)))
 @test_throws ArgumentError NA.SURFACE(v_srf, [1 2 5])
@@ -915,13 +923,17 @@ srf3 = [
 bem = NA.BEM(srf3, [0.3, 0.006, 0.3])
 @test length(bem.surfaces) == 3 && bem.frame === :tkr && bem.method === :linear
 @test isempty(bem.solution) && repr(bem) == "BEM(3 layers, not solved, tkr)"
-@test occursin("outer_skull: 4 vertices, 4 triangles, σ = 0.006 S/m", repr(MIME("text/plain"), bem))
+@test occursin(
+    "outer_skull: 4 vertices, 4 triangles, σ = 0.006 S/m",
+    repr(MIME("text/plain"), bem),
+)
 @test occursin("solution: not computed", repr(MIME("text/plain"), bem))
 # solution: all vertices (linear) or all triangles (constant) of all surfaces
 bem = NA.BEM(srf3, [0.3, 0.006, 0.3]; solution = rand(12, 12))
 @test repr(bem) == "BEM(3 layers, solved, tkr)"
 @test occursin("solution: 12 × 12 (linear collocation)", repr(MIME("text/plain"), bem))
-@test NA.BEM(srf3[1:1], [0.3]; solution = rand(4, 4), method = :constant).method === :constant
+@test NA.BEM(srf3[1:1], [0.3]; solution = rand(4, 4), method = :constant).method ===
+      :constant
 @test_throws ArgumentError NA.BEM(srf3, [0.3, 0.006, 0.3]; solution = rand(11, 11))
 @test_throws ArgumentError NA.BEM(srf3, [0.3, 0.006, 0.3]; solution = fill(NaN, 12, 12))
 @test_throws ArgumentError NA.BEM(srf3, [0.3, 0.006, 0.3]; method = :galerkin)
@@ -946,8 +958,25 @@ src = NA.SOURCESPACE(
 )
 @test repr(src) == "SOURCESPACE(6 sources, lh + discrete, tkr)"
 @test occursin("discrete (discrete): 2 sources", repr(MIME("text/plain"), src))
-mk_srcspace(; space = [1, 1, 1, 1, 2, 2], kind = [:surface, :discrete], tri = [f_srf, zeros(Int64, 0, 3)], frame = :tkr, nn = repeat([0.0 0 1], 6)) =
-    NA.SOURCESPACE(p_src, nn, space, [1, 2, 3, 4, 7, 9], [:lh, :discrete], kind, tri, frame, Dict{Symbol, Any}(), String[])
+mk_srcspace(;
+    space = [1, 1, 1, 1, 2, 2],
+    kind = [:surface, :discrete],
+    tri = [f_srf, zeros(Int64, 0, 3)],
+    frame = :tkr,
+    nn = repeat([0.0 0 1], 6),
+) =
+    NA.SOURCESPACE(
+        p_src,
+        nn,
+        space,
+        [1, 2, 3, 4, 7, 9],
+        [:lh, :discrete],
+        kind,
+        tri,
+        frame,
+        Dict{Symbol, Any}(),
+        String[],
+    )
 @test_throws ArgumentError mk_srcspace(space = [1, 2, 1, 1, 2, 2])
 @test_throws ArgumentError mk_srcspace(space = [1, 1, 1, 1, 1, 1])
 @test_throws ArgumentError mk_srcspace(kind = [:surface, :grid])
@@ -957,14 +986,77 @@ mk_srcspace(; space = [1, 1, 1, 1, 2, 2], kind = [:surface, :discrete], tri = [f
 
 @info "Test: FORWARD structure"
 # fixed (1 column per source) and free (3 columns per source) orientation
-fwd = NA.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
+fwd = NA.FORWARD(
+    rand(3, 6),
+    ["Fz", "Cz", "Pz"],
+    fill("eeg", 3),
+    src,
+    :fixed,
+    :tkr,
+    Dict{Symbol, Any}(),
+    String[],
+)
 @test repr(fwd) == "FORWARD(3 channels, 6 sources, fixed, tkr)"
-@test NA.FORWARD(rand(3, 18), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :free, :tkr, Dict{Symbol, Any}(), String[]).orientation === :free
-@test_throws ArgumentError NA.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :free, :tkr, Dict{Symbol, Any}(), String[])
-@test_throws ArgumentError NA.FORWARD(rand(3, 6), ["Fz", "Cz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
-@test_throws ArgumentError NA.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :rotating, :tkr, Dict{Symbol, Any}(), String[])
-@test_throws ArgumentError NA.FORWARD(rand(3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :head, Dict{Symbol, Any}(), String[])
-@test_throws ArgumentError NA.FORWARD(fill(NaN, 3, 6), ["Fz", "Cz", "Pz"], fill("eeg", 3), src, :fixed, :tkr, Dict{Symbol, Any}(), String[])
+@test NA.FORWARD(
+    rand(3, 18),
+    ["Fz", "Cz", "Pz"],
+    fill("eeg", 3),
+    src,
+    :free,
+    :tkr,
+    Dict{Symbol, Any}(),
+    String[],
+).orientation === :free
+@test_throws ArgumentError NA.FORWARD(
+    rand(3, 6),
+    ["Fz", "Cz", "Pz"],
+    fill("eeg", 3),
+    src,
+    :free,
+    :tkr,
+    Dict{Symbol, Any}(),
+    String[],
+)
+@test_throws ArgumentError NA.FORWARD(
+    rand(3, 6),
+    ["Fz", "Cz"],
+    fill("eeg", 3),
+    src,
+    :fixed,
+    :tkr,
+    Dict{Symbol, Any}(),
+    String[],
+)
+@test_throws ArgumentError NA.FORWARD(
+    rand(3, 6),
+    ["Fz", "Cz", "Pz"],
+    fill("eeg", 3),
+    src,
+    :rotating,
+    :tkr,
+    Dict{Symbol, Any}(),
+    String[],
+)
+@test_throws ArgumentError NA.FORWARD(
+    rand(3, 6),
+    ["Fz", "Cz", "Pz"],
+    fill("eeg", 3),
+    src,
+    :fixed,
+    :head,
+    Dict{Symbol, Any}(),
+    String[],
+)
+@test_throws ArgumentError NA.FORWARD(
+    fill(NaN, 3, 6),
+    ["Fz", "Cz", "Pz"],
+    fill("eeg", 3),
+    src,
+    :fixed,
+    :tkr,
+    Dict{Symbol, Any}(),
+    String[],
+)
 
 @info "Test: SOURCEESTIMATE structure"
 # scalar (sources × time points) and vector (sources × 3 × time points)
@@ -1002,7 +1094,8 @@ dig_syn = DataFrame(
     :x => head_pts[:, 1], :y => head_pts[:, 2], :z => head_pts[:, 3],
 )
 DataFrames.metadata!(dig_syn, "frame", :head; style = :note)
-moved(T) = maximum(NA.LinearAlgebra.norm.(eachrow(NA._apply_transform(T, head_pts) .- mri_pts)))
+moved(T) =
+    maximum(NA.LinearAlgebra.norm.(eachrow(NA._apply_transform(T, head_pts) .- mri_pts)))
 T = coregister(scalp, lm, dig_syn)
 @test moved(T) < 0.5
 @test T == coregister(scalp, lm, dig_syn; fid_match = :matched)
@@ -1011,7 +1104,9 @@ e = coreg_error(scalp, dig_syn, T; kinds = ["extra"])
 @test DataFrames.nrow(e) == length(up) && maximum(e.distance) < 0.5
 # scaling: head 5% smaller
 dig_s = copy(dig_syn)
-dig_s[!, :x] .*= 0.95; dig_s[!, :y] .*= 0.95; dig_s[!, :z] .*= 0.95
+dig_s[!, :x] .*= 0.95;
+dig_s[!, :y] .*= 0.95;
+dig_s[!, :z] .*= 0.95
 DataFrames.metadata!(dig_s, "frame", :head; style = :note)
 Ts = coregister(scalp, lm, dig_s; fid_match = :matched, scale = true)
 @test NA.LinearAlgebra.det(Ts[1:3, 1:3])^(1 / 3) ≈ 1 / 0.95 atol = 0.01
@@ -1040,9 +1135,13 @@ sl, sp, sf = NA._set_landmarks([set_fid("FidT10", [0.0, -0.08, 0.0]),
 sl, sp, _ = NA._set_landmarks([set_fid("E130", [10.356, 0.0, -2.694]),
     set_fid("E131", [0.046, 6.712, -3.712]), set_fid("E132", [0.046, -6.712, -3.712])])
 @test sl == ["nasion", "lpa", "rpa"] && sp[1, :] ≈ [0, 103.56, -26.94] && sp[2, 1] < 0
-@test isempty(first(NA._set_landmarks([(; label = "A1", type = "EEG", pos = [0.0, 8.0, 0.0])])))
-@test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "bids", "ds004504",
-    "sub-001", "eeg", "sub-001_task-eyesclosed_eeg.set"))
+@test isempty(
+    first(NA._set_landmarks([(; label = "A1", type = "EEG", pos = [0.0, 8.0, 0.0])])),
+)
+@test_throws ArgumentError import_landmarks(
+    joinpath(testfiles_path, "bids", "ds004504",
+        "sub-001", "eeg", "sub-001_task-eyesclosed_eeg.set"),
+)
 locs_h = locs_transform(locs_elc, head_frame(lm_elc))
 T_tm = inv(head_frame(lm))
 adj = NA._coreg_adjacency(scalp)
@@ -1055,8 +1154,18 @@ end
 # radial projection keeps the direction from the center of the scalp
 c = vec(sum(scalp.vertices; dims = 1)) ./ size(scalp.vertices, 1)
 p0 = NA._apply_transform(T_tm, Matrix(locs_h[:, [:loc_x, :loc_y, :loc_z]]))
-p1 = NA._apply_transform(T_tm, Matrix(locs_project(locs_h, scalp, T_tm; method = :radial)[:, [:loc_x, :loc_y, :loc_z]]))
-@test all(i -> NA.LinearAlgebra.normalize(p0[i, :] .- c) ≈ NA.LinearAlgebra.normalize(p1[i, :] .- c), axes(p0, 1))
+p1 = NA._apply_transform(
+    T_tm,
+    Matrix(
+        locs_project(locs_h, scalp, T_tm; method = :radial)[:, [:loc_x, :loc_y, :loc_z]],
+    ),
+)
+@test all(
+    i ->
+        NA.LinearAlgebra.normalize(p0[i, :] .- c) ≈
+        NA.LinearAlgebra.normalize(p1[i, :] .- c),
+    axes(p0, 1),
+)
 # selected channels only
 lp = locs_project(locs_h, scalp, T_tm; labels = ["Cz"])
 @test lp[lp.label .!= "Cz", :loc_x] == locs_h[locs_h.label .!= "Cz", :loc_x]
@@ -1067,8 +1176,10 @@ lp = locs_project(locs_h, scalp, T_tm; labels = ["Cz"])
 # fsaverage3 (642 vertices per hemisphere; reference: mne.setup_source_space, MNE 1.13)
 fs3 = joinpath(testfiles_path, "mesh", "fsaverage3")
 src = source_space(fs3; spacing = "oct4")
-@test count(==(1), src.space) == 258 && count(==(2), src.space) == 258 && src.spaces == [:lh, :rh]
-@test src.vertices[1:6] == [1, 2, 10, 12, 14, 17] && src.vertices[end-2:end] == [635, 641, 642]
+@test count(==(1), src.space) == 258 && count(==(2), src.space) == 258 &&
+      src.spaces == [:lh, :rh]
+@test src.vertices[1:6] == [1, 2, 10, 12, 14, 17] &&
+      src.vertices[(end - 2):end] == [635, 641, 642]
 @test src.pos[1, :] ≈ [-36.7855, -18.6004, 64.8213] atol = 1e-3
 @test src.normals[1, :] ≈ [-0.631497, -0.27111, 0.726437] atol = 1e-5
 @test size(src.triangles[1]) == (512, 3) && src.frame === :tkr
@@ -1084,9 +1195,12 @@ src = source_space(fs3; spacing = "oct3")
 bem320 = import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
 vol = source_space_volume(bem320; pos = 10, mindist = 5)
 @test length(vol.vertices) == 1494 && vol.vertices[1:5] == [606, 607, 608, 609, 610]
-@test vol.pos[1, :] ≈ [-20.0, -50.0, -30.0] && vol.header[:spaces][1][:shape] == [15, 18, 17]
-@test vol.header[:spaces][1][:vox2mm][1:3, 4] == [-70.0, -90.0, -50.0] && vol.kind == [:volume]
-@test length(source_space_volume(bem320; pos = 10, mindist = 0, exclude = 30).vertices) == 1418
+@test vol.pos[1, :] ≈ [-20.0, -50.0, -30.0] &&
+      vol.header[:spaces][1][:shape] == [15, 18, 17]
+@test vol.header[:spaces][1][:vox2mm][1:3, 4] == [-70.0, -90.0, -50.0] &&
+      vol.kind == [:volume]
+@test length(source_space_volume(bem320; pos = 10, mindist = 0, exclude = 30).vertices) ==
+      1418
 @test_throws ArgumentError source_space_volume(bem320; pos = 0)
 
 @info "Test: NOISECOV structure"
@@ -1102,7 +1216,8 @@ nc = NA.NOISECOV([2.0 0.5; 0.5 1.0], ["Fz", "Cz"], ["eeg", "eeg"]; nfree = 99)
 @info "Test: head_frame()"
 # axes: x from LPA through RPA, y through the nasion, origin on the LPA–RPA line
 T = head_frame([10.0, 90, 5], [-70.0, 0, 0], [80.0, 0, 0])
-@test T[1:3, 1:3]' * T[1:3, 1:3] ≈ NA.LinearAlgebra.I(3) && NA.LinearAlgebra.det(T[1:3, 1:3]) ≈ 1
+@test T[1:3, 1:3]' * T[1:3, 1:3] ≈ NA.LinearAlgebra.I(3) &&
+      NA.LinearAlgebra.det(T[1:3, 1:3]) ≈ 1
 @test T * [10.0, 90, 5, 1] ≈ [0, sqrt(90^2 + 5^2), 0, 1]
 @test T * [-70.0, 0, 0, 1] ≈ [-80, 0, 0, 1] && T * [80.0, 0, 0, 1] ≈ [70, 0, 0, 1]
 @test_throws ArgumentError head_frame([0.0, 90, 0], [10.0, 0, 0], [10.0, 0, 0])
@@ -1139,15 +1254,23 @@ lm = import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"); fra
 T = head_frame(lm)
 locs_h = locs_transform(locs, T)
 @test locs_h[locs_h.label .== "Nz", [:loc_x, :loc_z]] |> Matrix |> vec ≈ [0, 0] atol = 1e-9
-@test locs_h[locs_h.label .== "LPA", :loc_x][1] < 0 < locs_h[locs_h.label .== "RPA", :loc_x][1]
+@test locs_h[locs_h.label .== "LPA", :loc_x][1] < 0 <
+      locs_h[locs_h.label .== "RPA", :loc_x][1]
 # spherical and polar coordinates follow the Cartesian ones
 @test Matrix(locs_h[:, 2:end]) ≈ Matrix(locs_cart2pol(locs_cart2sph(locs_h))[:, 2:end])
-sk = surface_transform(import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"); frame = :mni)[1], T)
-d = [minimum(sum(abs2, sk.vertices .- [r.loc_x r.loc_y r.loc_z]; dims = 2)) for r in eachrow(locs_h)]
+sk = surface_transform(
+    import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"); frame = :mni)[1],
+    T,
+)
+d = [
+    minimum(sum(abs2, sk.vertices .- [r.loc_x r.loc_y r.loc_z]; dims = 2)) for
+    r in eachrow(locs_h)
+]
 @test NA.median(sqrt.(d)) < 10
 # unit of the locations kept (cm → cm)
 locs_cm = locs_transform(locs_scale(locs; r = 0.1), T; unit = "cm")
-@test Matrix(locs_cm[:, [:loc_x, :loc_y, :loc_z]]) ≈ Matrix(locs_h[:, [:loc_x, :loc_y, :loc_z]]) ./ 10
+@test Matrix(locs_cm[:, [:loc_x, :loc_y, :loc_z]]) ≈
+      Matrix(locs_h[:, [:loc_x, :loc_y, :loc_z]]) ./ 10
 locs_tmp = deepcopy(locs)
 locs_transform!(locs_tmp, T)
 @test locs_tmp == locs_h
@@ -1162,7 +1285,8 @@ locs_0h = locs_transform(locs_0, T)
 # NEURO: unit of the locations kept, coordinate system set
 eeg_l = load_locs(eeg; file_name = joinpath(testfiles_path, "mesh", "standard_1020.elc"))
 eeg_h = locs_transform(eeg_l, T)
-@test locs_coord(eeg_h).system == "CapTrak" && locs_coord(eeg_h).unit == locs_coord(eeg_l).unit
+@test locs_coord(eeg_h).system == "CapTrak" &&
+      locs_coord(eeg_h).unit == locs_coord(eeg_l).unit
 @test eeg_h.locs == locs_transform(eeg_l.locs, T; unit = locs_coord(eeg_l).unit)
 @test eeg_h.history[end] != eeg_l.history[end]
 
@@ -1180,15 +1304,19 @@ o_f = meg_f.header.recording[:locs_origin]
 xyz_f = Matrix(meg_f.locs[:, [:loc_x, :loc_y, :loc_z]])
 has_p = [!all(iszero, r) for r in eachrow(xyz_f)]
 @test !all(has_p)
-@test Matrix(meg_fh.locs[has_p, [:loc_x, :loc_y, :loc_z]]) ≈ xyz_f[has_p, :] .+ o_f' atol = 1e-9
+@test Matrix(meg_fh.locs[has_p, [:loc_x, :loc_y, :loc_z]]) ≈ xyz_f[has_p, :] .+ o_f' atol =
+    1e-9
 @test all(iszero, Matrix(meg_fh.locs[.!has_p, [:loc_x, :loc_y, :loc_z]]))
-@test Matrix(meg_fh.locs[:, 2:end]) ≈ Matrix(locs_cart2pol(locs_cart2sph(meg_fh.locs))[:, 2:end])
+@test Matrix(meg_fh.locs[:, 2:end]) ≈
+      Matrix(locs_cart2pol(locs_cart2sph(meg_fh.locs))[:, 2:end])
 # EEG electrodes: positions of the file (head frame, m)
 fif_f, _, _ = NA.load_fiff(f_fif; read_data = false)
 mi_f = fif_f[:meas_info]
 lab_f = NA._fiff_labels(mi_f)
 i_f = findfirst(==("EEG 001"), lab_f)
-@test collect(meg_fh.locs[meg_fh.locs.label .== "EEG 001", [:loc_x, :loc_y, :loc_z]][1, :]) ≈
+@test collect(
+    meg_fh.locs[meg_fh.locs.label .== "EEG 001", [:loc_x, :loc_y, :loc_z]][1, :],
+) ≈
       mi_f[:ch_info][i_f].loc[1:3] atol = 1e-6
 # in the head frame of the digitized landmarks: the nasion lies in front of the EEG electrodes
 lm_f = import_landmarks(f_fif)
@@ -1205,7 +1333,10 @@ meg_tmp = deepcopy(meg_f)
 meg_tmp.locs.loc_x .+= 0.05
 @test_throws ArgumentError locs_head_frame(meg_tmp)
 # MEG sensors in the device frame (no device → head transform), other formats
-@test !haskey(import_fiff(joinpath(testfiles_path, "meg", "empty_room_raw.fif")).header.recording, :locs_origin)
+@test !haskey(
+    import_fiff(joinpath(testfiles_path, "meg", "empty_room_raw.fif")).header.recording,
+    :locs_origin,
+)
 @test_throws ArgumentError locs_head_frame(eeg)
 
 @info "Test: merge_surfaces()"
@@ -1244,7 +1375,10 @@ hm = merge_surfaces(lh_i, rh_i)
 @test !haskey(hm.header, :regions)
 # atlas labels: the regions are kept (the same atlas: the same regions, labels not changed)
 annot_f = joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc")
-sa1 = import_surf(joinpath(testfiles_path, "mesh", "fsaverage3", "surf", "lh.white"); tkr = true)
+sa1 = import_surf(
+    joinpath(testfiles_path, "mesh", "fsaverage3", "surf", "lh.white");
+    tkr = true,
+)
 sa2 = deepcopy(sa1)
 sa3 = deepcopy(sa1)
 surface_annot!(sa1, "$annot_f.annot")
@@ -1266,7 +1400,8 @@ sm_lab = Int64.(vec(sm.values[:aparc]))
 @test sm_reg.name[sm_lab[644:end]] ==
       sa3.header[:regions][:aparc].name[Int64.(sa3.values[:aparc][2:end])]
 # merged surfaces can be merged again; the inputs are not changed
-@test DataFrames.nrow(merge_surfaces(sm, sa1).header[:regions][:aparc]) == DataFrames.nrow(sm_reg)
+@test DataFrames.nrow(merge_surfaces(sm, sa1).header[:regions][:aparc]) ==
+      DataFrames.nrow(sm_reg)
 @test sa2.header[:regions][:aparc].n == sa1.header[:regions][:aparc].n
 # labels only in some surfaces
 sa3.header[:regions] = Dict{Symbol, DataFrame}()
@@ -1276,8 +1411,15 @@ sa3.header[:regions] = Dict{Symbol, DataFrame}()
 # MNE-Python test source estimate (NEURO-testing-data); full surfaces: all sources of the test
 # source space with their triangles (left: 12 of 18 vertices with values, right: all 18)
 src_t = import_src(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
-stc_t = import_stc(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"), src_t; measure = :current, units = "A·m")
-srf_t = [NA.SURFACE(src_t.pos[src_t.space .== h, :], src_t.triangles[h]; frame = src_t.frame) for h in 1:2]
+stc_t = import_stc(
+    joinpath(testfiles_path, "mesh", "mne-test-lh.stc"),
+    src_t;
+    measure = :current,
+    units = "A·m",
+)
+srf_t = [
+    NA.SURFACE(src_t.pos[src_t.space .== h, :], src_t.triangles[h]; frame = src_t.frame) for h = 1:2
+]
 lh_s = findall(==(1), stc_t.src.space)
 v_lh = stc_t.src.vertices[lh_s]
 # 0 steps: values at the sources only
@@ -1289,13 +1431,15 @@ s0 = stc_surface(stc_t, srf_t[1]; space = :lh, smooth = 0)
 @test !haskey(srf_t[1].values, :stc)
 # 1 step: mean of the neighbors with values (the vertex included), as MNE-Python
 s1 = stc_surface(stc_t, srf_t[1]; space = :lh, smooth = 1, t = 2)
-x = zeros(18); has = falses(18)
-x[v_lh] = stc_t.data[lh_s, 1, 2]; has[v_lh] .= true
-nb = [Set{Int}([i]) for i in 1:18]
+x = zeros(18);
+has = falses(18)
+x[v_lh] = stc_t.data[lh_s, 1, 2];
+has[v_lh] .= true
+nb = [Set{Int}([i]) for i = 1:18]
 for f in eachrow(srf_t[1].faces), a in f, b in f
     push!(nb[a], b)
 end
-for i in 1:18
+for i = 1:18
     local n
     n = [j for j in nb[i] if has[j]]
     @test s1.values[:stc][i, 1] ≈ (isempty(n) ? 0.0 : sum(x[n]) / length(n))
@@ -1309,11 +1453,18 @@ sn = stc_surface(stc_t, srf_t[1]; space = :lh, smooth = :nearest)
       stc_t.data[stc_t.src.space .== 2, 1, 1]
 # both hemispheres; the space from the hemisphere of the surface
 ss = stc_surface(stc_t, srf_t; t = 3, name = :x)
-@test length(ss) == 2 && [s.header[:stc][:space] for s in ss] == [:lh, :rh] && size(ss[2].values[:x]) == (18, 1)
-srf_h = deepcopy(srf_t[2]); srf_h.header[:hemisphere] = "rh"
-@test stc_surface(stc_t, srf_h; smooth = 0).values[:stc][:, 1] == stc_t.data[stc_t.src.space .== 2, 1, 1]
+@test length(ss) == 2 && [s.header[:stc][:space] for s in ss] == [:lh, :rh] &&
+      size(ss[2].values[:x]) == (18, 1)
+srf_h = deepcopy(srf_t[2]);
+srf_h.header[:hemisphere] = "rh"
+@test stc_surface(stc_t, srf_h; smooth = 0).values[:stc][:, 1] ==
+      stc_t.data[stc_t.src.space .== 2, 1, 1]
 # vector source estimate: components smoothed separately
-stc_v = NA.SOURCEESTIMATE(cat(stc_t.data, 2 .* stc_t.data, -stc_t.data; dims = 2), stc_t.src, stc_t.time)
+stc_v = NA.SOURCEESTIMATE(
+    cat(stc_t.data, 2 .* stc_t.data, -stc_t.data; dims = 2),
+    stc_t.src,
+    stc_t.time,
+)
 sv = stc_surface(stc_v, srf_t[1]; space = :lh, smooth = 2)
 @test size(sv.values[:stc]) == (18, 3) && sv.values[:stc][:, 2] ≈ 2 .* sv.values[:stc][:, 1]
 @test_throws ArgumentError stc_surface(stc_t, srf_t[1])                          # space not known
@@ -1322,7 +1473,11 @@ sv = stc_surface(stc_v, srf_t[1]; space = :lh, smooth = 2)
 @test_throws ArgumentError stc_surface(stc_t, srf_t[1]; space = :lh, smooth = -1)
 @test_throws ArgumentError stc_surface(stc_t, srf_t[1]; space = :lh, smooth = :linear)
 @test_throws ArgumentError stc_surface(stc_t, srf_t[1:1])                        # one surface per space
-@test_throws ArgumentError stc_surface(stc_t, NA.SURFACE(srf_t[1].vertices[1:4, :], [1 2 3; 1 3 4; 1 4 2; 2 4 3]); space = :lh)
+@test_throws ArgumentError stc_surface(
+    stc_t,
+    NA.SURFACE(srf_t[1].vertices[1:4, :], [1 2 3; 1 3 4; 1 4 2; 2 4 3]);
+    space = :lh,
+)
 vsrc_t = import_src(joinpath(testfiles_path, "mesh", "mne-test-vol-src.fif"))
 vstc_t = import_stc(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"), vsrc_t)
 @test_throws ArgumentError stc_surface(vstc_t, srf_t[1])                         # no cortical space
@@ -1362,7 +1517,11 @@ srf2 = scalp_surface(mri; step = 2, smooth = 0)
 @info "Test: vsearch() vs findmin()"
 let rng = NA.Random.Xoshiro(1), y = [-1.0, 0.0, 0.5, 2.25, 3.0, 7.0, 99.0]
     # sorted, sorted with repeated values, unsorted; ties: the first index
-    for x in (collect(0.0:0.5:20.0), sort(round.(5 .* rand(rng, 40); digits = 1)), 5 .* rand(rng, 40))
+    for x in (
+        collect(0.0:0.5:20.0),
+        sort(round.(5 .* rand(rng, 40); digits = 1)),
+        5 .* rand(rng, 40),
+    )
         ref = [findmin(abs.(x .- v)) for v in y]
         @test vsearch(y, x) == last.(ref)
         i, d = vsearch(y, x; acc = true)
@@ -1376,7 +1535,7 @@ let rng = NA.Random.Xoshiro(1), a = randn(rng, 4, 5, 6), b = randn(rng, 4, 5, 6)
     ab, rg = cat(a, b; dims = 3), NA.Random.Xoshiro(2)
     m = map(1:50) do _
         i = NA.StatsBase.sample(rg, 1:12, 12; replace = false)
-        NA.mean(ab[:, :, i[7:12]]; dims = 3) .- NA.mean(ab[:, :, i[1:6]]; dims = 3)
+        return NA.mean(ab[:, :, i[7:12]]; dims = 3) .- NA.mean(ab[:, :, i[1:6]]; dims = 3)
     end
     M = cat(m...; dims = 3)
     df = NA.mean(b; dims = 3) .- NA.mean(a; dims = 3)

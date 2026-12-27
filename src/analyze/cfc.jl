@@ -103,11 +103,12 @@ function _ppc_epochs(
 end
 
 function _ppc_check_epochs(across_epochs::Bool, debiased::Bool)::Nothing
-    debiased && !across_epochs && throw(
-        ArgumentError(
-            "debiased requires across_epochs = true (the samples of an epoch are not independent).",
-        ),
-    )
+    debiased && !across_epochs &&
+        throw(
+            ArgumentError(
+                "debiased requires across_epochs = true (the samples of an epoch are not independent).",
+            ),
+        )
     return nothing
 end
 
@@ -239,7 +240,11 @@ function aac(
 
     r = zeros(length(ch1), length(ep1))
     @inbounds for idx in CartesianIndices(r)
-        r[idx] = _aac(@view(alo[idx[1], :, idx[2]]), @view(ahi[idx[1], :, idx[2]]); method = method)
+        r[idx] = _aac(
+            @view(alo[idx[1], :, idx[2]]),
+            @view(ahi[idx[1], :, idx[2]]);
+            method = method,
+        )
     end
 
     return r
@@ -456,7 +461,7 @@ function _pac(
         s[b] += a[i]
         n[b] += 1
     end
-    m = [n[b] > 0 ? s[b] / n[b] : 0.0 for b in 1:nbins]
+    m = [n[b] > 0 ? s[b] / n[b] : 0.0 for b = 1:nbins]
     p = m ./ sum(m)
     v = if method === :mi
         # Kullback-Leibler distance of the amplitude distribution from the uniform
@@ -469,7 +474,12 @@ function _pac(
     return v, DSP.angle(z), p
 end
 
-function _pac_check(method::Symbol, nbins::Int64, flo::Tuple{Real, Real}, fhi::Tuple{Real, Real})::Nothing
+function _pac_check(
+    method::Symbol,
+    nbins::Int64,
+    flo::Tuple{Real, Real},
+    fhi::Tuple{Real, Real},
+)::Nothing
     _check_var(method, [:mi, :mvl], "method")
     nbins >= 2 || throw(ArgumentError("nbins must be ≥ 2."))
     fhi[2] - fhi[1] < 2 * flo[2] && _warn(

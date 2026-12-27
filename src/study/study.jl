@@ -65,12 +65,12 @@ function study_create(
         [_study_file_ids(isabspath(f) ? f : joinpath(root, f)) for f in files] : nothing
     ne(x) = isempty(x) ? nothing : x
     isempty(subject) && (
-        subject = [something(bids(bn[i], "sub"), ne(hdr[i].id), bn[i]) for i in 1:n]
+        subject = [something(bids(bn[i], "sub"), ne(hdr[i].id), bn[i]) for i = 1:n]
     )
     isempty(session) && (
-        session = [something(bids(bn[i], "ses"), ne(hdr[i].session), "1") for i in 1:n]
+        session = [something(bids(bn[i], "ses"), ne(hdr[i].session), "1") for i = 1:n]
     )
-    isempty(group) && (group = [something(ne(hdr[i].group), "all") for i in 1:n])
+    isempty(group) && (group = [something(ne(hdr[i].group), "all") for i = 1:n])
 
     design = DataFrame(
         :subject => subject,
@@ -108,7 +108,11 @@ function _study_file_ids(
             subj = _h5_read(f["header/subject"])
             rec = _h5_read(f["header/recording"])
             g(d, k) = String(strip(string(get(d, k, ""))))
-            (; id = g(subj, :id), session = g(rec, :session), group = g(subj, :group))
+            return (;
+                id = g(subj, :id),
+                session = g(rec, :session),
+                group = g(subj, :group),
+            )
         end
     catch
         empty

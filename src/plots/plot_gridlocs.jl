@@ -26,7 +26,6 @@ const _GRIDLOCS_LABELS = [
     "O1", "Oz", "O2",
 ]
 
-
 # 10-10 system (ACNS 2006; American Clinical Neurophysiology Society, 73 positions with the
 # nasion and inion)
 const _GRIDLOCS_1010 = [
@@ -72,7 +71,10 @@ end
 function _gridlocs_1005()::Vector{String}
     f = joinpath(NA._PATH, "locs", "standard_1005.elc")
     l = _silent(() -> import_locs(f)).label
-    return [x for x in l if !(x in ("LPA", "RPA", "T3", "T4", "T5", "T6", "M1", "M2", "A1", "A2"))]
+    return [
+        x for
+        x in l if !(x in ("LPA", "RPA", "T3", "T4", "T5", "T6", "M1", "M2", "A1", "A2"))
+    ]
 end
 
 # ------------------------------------------------------------------------------
@@ -99,7 +101,10 @@ In the 10-10 and 10-5 layouts, the electrodes are placed on a grid of rows (fron
 """
 function plot_gridlocs(; system::String = "10-20", mono::Bool = false)::GLMakie.Figure
     _check_var(system, ["10-20", "10-10", "10-5"], "system")
-    system == "10-20" || return _plot_gridlocs_grid(system == "10-10" ? _GRIDLOCS_1010 : _gridlocs_1005(); mono = mono)
+    system == "10-20" || return _plot_gridlocs_grid(
+        system == "10-10" ? _GRIDLOCS_1010 : _gridlocs_1005();
+        mono = mono,
+    )
     # set color palette
     pal = _palette(:darktest; mono = mono)
 
@@ -211,11 +216,23 @@ function _plot_gridlocs_grid(clabels::Vector{String}; mono::Bool = false)::GLMak
     # thin lines joining the electrodes of each row and column
     for yy in unique(y)
         xs = x[y .== yy]
-        length(xs) > 1 && GLMakie.lines!(ax, [minimum(xs), maximum(xs)], [yy, yy]; color = :black, linewidth = 0.3)
+        length(xs) > 1 && GLMakie.lines!(
+            ax,
+            [minimum(xs), maximum(xs)],
+            [yy, yy];
+            color = :black,
+            linewidth = 0.3,
+        )
     end
     for xx in unique(x)
         ys = y[x .== xx]
-        length(ys) > 1 && GLMakie.lines!(ax, [xx, xx], [minimum(ys), maximum(ys)]; color = :black, linewidth = 0.3)
+        length(ys) > 1 && GLMakie.lines!(
+            ax,
+            [xx, xx],
+            [minimum(ys), maximum(ys)];
+            color = :black,
+            linewidth = 0.3,
+        )
     end
 
     GLMakie.scatter!(

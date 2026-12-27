@@ -1057,8 +1057,14 @@ function Base.show(io::IO, ::MIME"text/plain", obj::NA.NEURO)
         isempty(cond) || println(io, "  conditions: $(join(cond, ", "))")
     end
     println(io, "  markers: $(DataFrames.nrow(obj.markers))")
-    println(io, "  locations: $(DataFrames.nrow(obj.locs) == 0 ? "none" : "$(DataFrames.nrow(obj.locs)) channels")")
-    print(io, "  history: $(length(obj.history)) step$(length(obj.history) == 1 ? "" : "s")")
+    println(
+        io,
+        "  locations: $(DataFrames.nrow(obj.locs) == 0 ? "none" : "$(DataFrames.nrow(obj.locs)) channels")",
+    )
+    print(
+        io,
+        "  history: $(length(obj.history)) step$(length(obj.history) == 1 ? "" : "s")",
+    )
     f = get(rec, :file_name, "")
     isempty(f) || print(io, "\n  file: $f")
     return nothing
@@ -1067,6 +1073,8 @@ end
 Base.show(io::IO, obj::NA.NEURO) = print(
     io,
     "NEURO($(uppercase(datatype(obj))), $(nchannels(obj)) ch, $(sr(obj)) Hz, " *
-    (nepochs(obj) == 1 ? _show_s(signal_len(obj), sr(obj)) :
-        "$(nepochs(obj)) epochs × $(_show_s(epoch_len(obj), sr(obj)))") * ")",
+    (
+        nepochs(obj) == 1 ? _show_s(signal_len(obj), sr(obj)) :
+        "$(nepochs(obj)) epochs × $(_show_s(epoch_len(obj), sr(obj)))"
+    ) * ")",
 )

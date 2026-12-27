@@ -188,7 +188,9 @@ function import_ft(
     is_ep = !joined && (ep_n > 1 || averaged || !isnothing(trialinfo) || t0[1] < 0)
     ep_t0 = is_ep ? t0[1] : 0.0
     if is_ep && any(t -> abs(t - t0[1]) > 0.5 / fsample, t0)
-        _warn("The trials have different times of the first sample; the epochs start at 0 s.")
+        _warn(
+            "The trials have different times of the first sample; the epochs start at 0 s.",
+        )
         ep_t0 = 0.0
     end
     epoch_time = _time_axis(size(data, 2), sampling_rate; t0 = ep_t0)
@@ -314,7 +316,8 @@ function import_ft(
             elseif units[ch_idx] == "T/cm"
                 gain[ch_idx] = 1.0e15
                 units[ch_idx] = "fT/cm"
-            elseif units[ch_idx] == "V" && ch_type[ch_idx] in ("eeg", "emg", "eog", "ecg", "ref")
+            elseif units[ch_idx] == "V" &&
+                   ch_type[ch_idx] in ("eeg", "emg", "eog", "ecg", "ref")
                 gain[ch_idx] = 1.0e6
                 units[ch_idx] = "μV"
             end
@@ -480,7 +483,8 @@ function import_ft(
                 k in names(obj.epochs) || (obj.epochs[!, k] = v)
             end
         end
-        isnothing(sampleinfo) || (obj.epochs[!, :onset] = (sampleinfo[:, 1] .- 1) ./ fsample)
+        isnothing(sampleinfo) ||
+            (obj.epochs[!, :onset] = (sampleinfo[:, 1] .- 1) ./ fsample)
         any(!isempty, cond) && _info("Epoch conditions: $(join(unique(cond), ", "))")
     end
     # EEG without electrode positions: standard positions of known labels
@@ -645,7 +649,11 @@ function _ft_dataset(
             ),
         )
         ok(mat[variable]) ||
-            throw(ArgumentError("$file_name: variable $variable does not contain FieldTrip data."))
+            throw(
+                ArgumentError(
+                    "$file_name: variable $variable does not contain FieldTrip data.",
+                ),
+            )
     end
     _info("Reading object: $variable")
     type === :events && return mat[variable]
@@ -658,7 +666,8 @@ function _ft_dataset(
     return items[item]
 end
 
-_ft_matrix(x::AbstractMatrix)::Matrix{Float64} = x isa Matrix{Float64} ? x : Matrix{Float64}(x)
+_ft_matrix(x::AbstractMatrix)::Matrix{Float64} =
+    x isa Matrix{Float64} ? x : Matrix{Float64}(x)
 
 # trials of the same length → channels × samples × trials (one trial: not copied)
 function _ft_stack(trials::Vector{Matrix{Float64}})::Array{Float64, 3}
@@ -711,7 +720,9 @@ function _ft_trials(
     fs isa AbstractArray && (fs = isempty(fs) ? nothing : fs[1])
     if !(fs isa Real)
         length(time[1]) > 1 || throw(
-            ArgumentError("Dataset does not contain the sampling rate ('fsample' or 'time')."),
+            ArgumentError(
+                "Dataset does not contain the sampling rate ('fsample' or 'time').",
+            ),
         )
         fs = (length(time[1]) - 1) / (time[1][end] - time[1][1])
         # (rounding errors of the time axis)
@@ -763,11 +774,15 @@ function _ft_channel_types!(
     sens::AbstractDict,
     data_type::String,
 )::Nothing
-    lab = Dict(k => _ft_strings(get(sens[k], "label", Any[])) for k in ("elec", "grad", "opto"))
+    lab = Dict(
+        k => _ft_strings(get(sens[k], "label", Any[])) for k in ("elec", "grad", "opto")
+    )
     grad_type = _ft_strings(get(sens["grad"], "chantype", Any[]))
-    length(grad_type) == length(lab["grad"]) || (grad_type = fill("meg", length(lab["grad"])))
+    length(grad_type) == length(lab["grad"]) ||
+        (grad_type = fill("meg", length(lab["grad"])))
     el_type = data_type in ("ecog", "seeg", "ieeg") ? data_type : "eeg"
-    guess = _set_channel_types(ft_labels, data_type in ("meg", "nirs") ? "other" : data_type)
+    guess =
+        _set_channel_types(ft_labels, data_type in ("meg", "nirs") ? "other" : data_type)
     for i in findall(isempty, ch_type)
         l = ft_labels[i]
         k = findfirst(==(l), lab["grad"])
@@ -789,18 +804,23 @@ function _ft_channel_types!(
     el = [i for i in eachindex(units) if units[i] in ("", "unknown") && is_el(ch_type[i])]
     if !isempty(el)
         sd = [
-            sqrt(sum(var(x[i, :]; corrected = false) * size(x, 2) for x in trials) /
-                 sum(size.(trials, 2))) for i in el
+            sqrt(
+                sum(var(x[i, :]; corrected = false) * size(x, 2) for x in trials) /
+                sum(size.(trials, 2)),
+            ) for i in el
         ]
         sd = Base.filter(x -> isfinite(x) && x > 0, sd)
         u = !isempty(sd) && median(sd) < 0.01 ? "V" : "μV"
         units[el] .= u
-        _info("Units of the EEG channels are not stored in the file: assumed $u, from the amplitude")
+        _info(
+            "Units of the EEG channels are not stored in the file: assumed $u, from the amplitude",
+        )
     end
     for i in findall(isempty, units)
         t = ch_type[i]
         units[i] =
-            t == "megplanar" ? "T/m" : startswith(t, "meg") || startswith(t, "ref") ? "T" :
+            t == "megplanar" ? "T/m" :
+            startswith(t, "meg") || startswith(t, "ref") ? "T" :
             ""
     end
     return nothing

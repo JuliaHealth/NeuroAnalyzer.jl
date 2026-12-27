@@ -56,14 +56,19 @@ function plot_surface(
 )::Union{Nothing, GLMakie.Figure}
     # validate
     _in(alpha, (0.0, 1.0), "alpha")
-    dp = isnothing(dipole) ? nothing :
+    dp =
+        isnothing(dipole) ? nothing :
         _dipole_points(dipole, t, srf.frame; trans = trans, landmarks = landmarks)
     isnothing(clim) || clim[1] < clim[2] ||
         throw(ArgumentError("clim[1] must be < clim[2]."))
     if !isnothing(weights)
         isnothing(values) && throw(ArgumentError("weights are used only with values."))
         length(weights) == size(srf.vertices, 1) ||
-            throw(ArgumentError("weights must have $(size(srf.vertices, 1)) elements (one per vertex)."))
+            throw(
+                ArgumentError(
+                    "weights must have $(size(srf.vertices, 1)) elements (one per vertex).",
+                ),
+            )
         all(w -> 0 <= w <= 1, weights) || throw(ArgumentError("weights must be in [0, 1]."))
     end
     vals = nothing
@@ -109,12 +114,27 @@ function plot_surface(
     axes || GLMakie.hidespines!(ax)
 
     # atlas labels (surface_annot!()): regions in their colors, vertices without a region gray
-    regions = isnothing(values) ? nothing : get(get(srf.header, :regions, Dict()), values, nothing)
+    regions =
+        isnothing(values) ? nothing :
+        get(get(srf.header, :regions, Dict()), values, nothing)
     if isnothing(vals)
-        GLMakie.mesh!(ax, srf.vertices, srf.faces; color = color, alpha = alpha, transparency = alpha < 1)
+        GLMakie.mesh!(
+            ax,
+            srf.vertices,
+            srf.faces;
+            color = color,
+            alpha = alpha,
+            transparency = alpha < 1,
+        )
     elseif !isnothing(regions)
-        rc = [GLMakie.RGBAf(r / 255, g / 255, b / 255, alpha) for (r, g, b) in zip(regions.r, regions.g, regions.b)]
-        vc = [1 <= l <= length(rc) ? rc[Int(l)] : GLMakie.RGBAf(0.6, 0.6, 0.6, alpha) for l in vals]
+        rc = [
+            GLMakie.RGBAf(r / 255, g / 255, b / 255, alpha) for
+            (r, g, b) in zip(regions.r, regions.g, regions.b)
+        ]
+        vc = [
+            1 <= l <= length(rc) ? rc[Int(l)] : GLMakie.RGBAf(0.6, 0.6, 0.6, alpha) for
+            l in vals
+        ]
         GLMakie.mesh!(ax, srf.vertices, srf.faces; color = vc, transparency = alpha < 1)
     elseif !isnothing(weights)
         # colors of the values blended with nan_color by the weights
@@ -123,7 +143,7 @@ function plot_surface(
         vc = map(vals, weights) do v, w
             isfinite(v) || return GLMakie.RGBAf(nc.r, nc.g, nc.b, alpha)
             c = cg[clamp((v - clim[1]) / (clim[2] - clim[1]), 0, 1)]
-            GLMakie.RGBAf(
+            return GLMakie.RGBAf(
                 w * c.r + (1 - w) * nc.r,
                 w * c.g + (1 - w) * nc.g,
                 w * c.b + (1 - w) * nc.b,

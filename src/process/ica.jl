@@ -335,7 +335,9 @@ function _ica_vaf(
         # reconstruct signal using only the i-th component
         # variance of d - ic_mw[:, idx] * ic[idx, :]', without calculating this matrix
         @views begin
-            ss = sd - 2 * _dot(ic_mw[:, idx], di[:, idx]) + sum(abs2, ic_mw[:, idx]) * sum(abs2, ic[idx, :])
+            ss =
+                sd - 2 * _dot(ic_mw[:, idx], di[:, idx]) +
+                sum(abs2, ic_mw[:, idx]) * sum(abs2, ic[idx, :])
             m = md - mean(ic_mw[:, idx]) * mean(ic[idx, :])
         end
         ic_var[idx] = 100.0 * (1.0 - (ss - length(d) * m^2) / (length(d) - 1) / total_var)
@@ -593,10 +595,11 @@ function ica_find_artifacts(
         0 < flim[1] < flim[2] < fs / 2 ||
             throw(ArgumentError("$nm must be increasing and in (0, $(fs / 2)) Hz."))
     end
-    !isnothing(z) && sqrt(n - 1) <= z && _warn(
-        "With $n components, z-scores cannot exceed $(round(sqrt(n - 1); digits = 2)): " *
-        "z = $z is never reached, use r.",
-    )
+    !isnothing(z) && sqrt(n - 1) <= z &&
+        _warn(
+            "With $n components, z-scores cannot exceed $(round(sqrt(n - 1); digits = 2)): " *
+            "z = $z is never reached, use r.",
+        )
 
     # reference channels: given or by channel type
     function ref_ch(c, type)
@@ -632,10 +635,11 @@ function ica_find_artifacts(
     # correlations of the band-pass filtered components and reference channels
     function ref_cor(chs, flim)
         isempty(chs) && return zeros(n, 0)
-        ep_n > 1 && epoch_len(obj) / fs < 1 / flim[1] && _warn(
-            "Epochs ($(round(epoch_len(obj) / fs; digits = 2)) s) are shorter than one period of " *
-            "$(flim[1]) Hz: the correlations are less reliable.",
-        )
+        ep_n > 1 && epoch_len(obj) / fs < 1 / flim[1] &&
+            _warn(
+                "Epochs ($(round(epoch_len(obj) / fs; digits = 2)) s) are shorter than one period of " *
+                "$(flim[1]) Hz: the correlations are less reliable.",
+            )
         flt = filter_create(;
             fprototype = :butterworth,
             ftype = :bp,
@@ -701,7 +705,11 @@ end
 
 # indices of the outliers of `x`: adaptive z-score (values with z > thr are flagged and
 # the z-scores of the remaining values are calculated again, at most `max_iter` times)
-function _z_outliers(x::AbstractVector{<:Real}, thr::Real; max_iter::Int64 = 2)::Vector{Int64}
+function _z_outliers(
+    x::AbstractVector{<:Real},
+    thr::Real;
+    max_iter::Int64 = 2,
+)::Vector{Int64}
     bad = falses(length(x))
     for _ = 1:max_iter
         g = findall(!, bad)

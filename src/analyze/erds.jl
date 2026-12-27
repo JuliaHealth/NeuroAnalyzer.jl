@@ -34,7 +34,10 @@ function _erds_pct(A::AbstractMatrix, bi::AbstractVector{<:Integer})::Matrix{Flo
 end
 
 # indices of the time points `t` in `tlim` (seconds); `nothing`: all time points
-function _erds_tlim(tlim::Union{Nothing, Tuple{Real, Real}}, t::AbstractVector)::Vector{Int64}
+function _erds_tlim(
+    tlim::Union{Nothing, Tuple{Real, Real}},
+    t::AbstractVector,
+)::Vector{Int64}
     isnothing(tlim) && return collect(eachindex(t))
     _check_tuple(tlim, (t[1], t[end]), "tlim")
     ti = findall(x -> tlim[1] <= x <= tlim[2], t)
@@ -44,7 +47,11 @@ end
 
 # power (time × trial) of the filtered trials `x`, mirrored at both ends (the mirrored parts are
 # removed)
-function _erds_power!(P::AbstractMatrix{Float64}, x::AbstractMatrix{Float64}, method::Symbol)::Nothing
+function _erds_power!(
+    P::AbstractMatrix{Float64},
+    x::AbstractMatrix{Float64},
+    method::Symbol,
+)::Nothing
     nt = size(P, 1)
     @inbounds for k in axes(P, 2)
         if method === :filter
@@ -132,9 +139,10 @@ function _erds_check_boot(nboot::Int64, alpha::Real, correction::Symbol)::Nothin
     nboot >= 0 || throw(ArgumentError("nboot must be ≥ 0."))
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
     _check_var(correction, [:none, :bonferroni, :holm, :fdr, :by], "correction")
-    nboot > 0 && nboot < 1 / alpha && _warn(
-        "nboot = $nboot is too small for p < $alpha: use nboot ≥ $(ceil(Int64, 2 / alpha)).",
-    )
+    nboot > 0 && nboot < 1 / alpha &&
+        _warn(
+            "nboot = $nboot is too small for p < $alpha: use nboot ≥ $(ceil(Int64, 2 / alpha)).",
+        )
     return nothing
 end
 

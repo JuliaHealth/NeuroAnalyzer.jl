@@ -23,22 +23,39 @@ function import_hpi(file_name::String; measurement::Int64 = 1)::DataFrame
     curry = _curry_files(file_name)
     if !isnothing(curry)
         df = _curry_hpi_table(curry, measurement)
-        _info("Imported: $(DataFrames.nrow(df)) HPI coils ($(count(df.used)) used), sample: $(DataFrames.metadata(df, "sample"))")
+        _info(
+            "Imported: $(DataFrames.nrow(df)) HPI coils ($(count(df.used)) used), sample: $(DataFrames.metadata(df, "sample"))",
+        )
         return df
     end
     _is_fiff_name(file_name) ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz) or a Curry recording."))
-    measurement == 1 || throw(ArgumentError("FIFF files store one measurement of the HPI coils (measurement = 1)."))
+        throw(
+            ArgumentError(
+                "$file_name is not a FIFF file (.fif, .fif.gz) or a Curry recording.",
+            ),
+        )
+    measurement == 1 || throw(
+        ArgumentError(
+            "FIFF files store one measurement of the HPI coils (measurement = 1).",
+        ),
+    )
 
     _, _, _, fo = _fiff_read_tags(file_name; skip = ["data_buffer"])
     # fitted coils (device frame) and their match with the digitized points
-    fitted = filter(d -> d isa Tuple && length(d) >= 5 && d[1] == 2, _fiff_getall(fo, "dig_point"; block = "hpi_result"))
-    isempty(fitted) && throw(ArgumentError("$file_name contains no fitted HPI coils (hpi_result)."))
+    fitted = filter(
+        d -> d isa Tuple && length(d) >= 5 && d[1] == 2,
+        _fiff_getall(fo, "dig_point"; block = "hpi_result"),
+    )
+    isempty(fitted) &&
+        throw(ArgumentError("$file_name contains no fitted HPI coils (hpi_result)."))
     order = _fiff_vec(_fiff_get(fo, "hpi_digitization_order"; block = "hpi_result"))
     used = _fiff_vec(_fiff_get(fo, "hpi_coils_used"; block = "hpi_result"))
     good = _fiff_vec(_fiff_get(fo, "hpi_fit_goodness"; block = "hpi_result"))
     # digitized coils (head frame)
-    dig = Dict(d[2] => 1000 .* [d[3], d[4], d[5]] for d in _fiff_getall(fo, "dig_point"; block = "isotrak") if d isa Tuple && d[1] == 2)
+    dig = Dict(
+        d[2] => 1000 .* [d[3], d[4], d[5]] for
+        d in _fiff_getall(fo, "dig_point"; block = "isotrak") if d isa Tuple && d[1] == 2
+    )
     isempty(dig) && throw(ArgumentError("$file_name contains no digitized HPI coils."))
 
     n = length(fitted)
@@ -51,7 +68,7 @@ function import_hpi(file_name::String; measurement::Int64 = 1)::DataFrame
             dev = 1000 .* [fitted[i][3], fitted[i][4], fitted[i][5]],
             goodness = length(good) == n ? Float64(good[i]) : NaN,
             used = isempty(used) || i in used,
-        ) for i in 1:n
+        ) for i = 1:n
     ]
     df = DataFrame(
         :coil => [r.coil for r in rows],
@@ -86,7 +103,10 @@ Named tuple:
 - `T::Matrix{Float64}`: 4×4 transform (mm) from the device frame to the head frame
 - `error::Vector{Float64}`: distance (mm) between the transformed fitted position and the digitized position of each coil (all coils)
 """
-function hpi_dev_head(hpi::DataFrame; used::Bool = true)::@NamedTuple{T::Matrix{Float64}, error::Vector{Float64}}
+function hpi_dev_head(
+    hpi::DataFrame;
+    used::Bool = true,
+)::@NamedTuple{T::Matrix{Float64}, error::Vector{Float64}}
     all(c -> c in names(hpi), ("x", "y", "z", "dev_x", "dev_y", "dev_z", "used")) ||
         throw(ArgumentError("hpi must have the columns of import_hpi()."))
     sel = used ? hpi.used : trues(DataFrames.nrow(hpi))

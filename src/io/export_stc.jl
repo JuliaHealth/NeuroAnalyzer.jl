@@ -31,10 +31,18 @@ function export_stc(
     ext = lowercase(ext)
     ext in (".stc", ".w") || throw(ArgumentError("file_name must end with .stc or .w."))
     size(stc.data, 2) == 1 ||
-        throw(ArgumentError("Only scalar source estimates can be saved (vector estimates: use a component or the amplitude)."))
+        throw(
+            ArgumentError(
+                "Only scalar source estimates can be saved (vector estimates: use a component or the amplitude).",
+            ),
+        )
     nt = length(stc.time)
     ext == ".w" && nt != 1 &&
-        throw(ArgumentError(".w files have one time point; stc has $nt (select one time point)."))
+        throw(
+            ArgumentError(
+                ".w files have one time point; stc has $nt (select one time point).",
+            ),
+        )
     if nt > 1
         dt = diff(stc.time)
         all(d -> isapprox(d, dt[1]; rtol = 1e-6), dt) ||
@@ -57,11 +65,17 @@ function export_stc(
         ext == ".w" && throw(ArgumentError(".w files are for cortical source spaces only."))
         push!(files, ("$stem-vl$ext", collect(axes(stc.data, 1))))
     else
-        throw(ArgumentError("Only cortical (:lh, :rh) or single volume/discrete source spaces can be saved."))
+        throw(
+            ArgumentError(
+                "Only cortical (:lh, :rh) or single volume/discrete source spaces can be saved.",
+            ),
+        )
     end
     for (f, _) in files
         !overwrite && isfile(f) &&
-            throw(ArgumentError("File $f cannot be saved, to overwrite use overwrite=true."))
+            throw(
+                ArgumentError("File $f cannot be saved, to overwrite use overwrite=true."),
+            )
     end
 
     for (f, s) in files
@@ -75,7 +89,9 @@ function export_stc(
             _write_w(f, v, vec(vals))
         end
     end
-    _info("Saved: $(size(stc.data, 1)) sources, $nt time point$(_pl(stc.time)) to $(join(first.(files), ", "))")
+    _info(
+        "Saved: $(size(stc.data, 1)) sources, $nt time point$(_pl(stc.time)) to $(join(first.(files), ", "))",
+    )
 
     return first.(files)
 end
@@ -95,14 +111,18 @@ function _write_stc(
         write(fid, hton(UInt32(length(v))))
         write(fid, hton.(UInt32.(v)))
         write(fid, hton(UInt32(length(time))))
-        write(fid, hton.(Float32.(vec(vals))))
+        return write(fid, hton.(Float32.(vec(vals))))
     end
     return nothing
 end
 
 # MNE .w (big endian): 2 bytes (latency: 0); number of vertices (3-byte integer); vertex number
 # (0-based, 3-byte integer) and value (float32) of each vertex
-function _write_w(file_name::String, v::AbstractVector{<:Integer}, vals::AbstractVector{<:Real})::Nothing
+function _write_w(
+    file_name::String,
+    v::AbstractVector{<:Integer},
+    vals::AbstractVector{<:Real},
+)::Nothing
     write3(fid, x) = write(fid, UInt8[(x >> 16) & 0xff, (x >> 8) & 0xff, x & 0xff])
     all(<(2^24), v) && length(v) < 2^24 ||
         throw(ArgumentError(".w files store vertex numbers < 2²⁴."))

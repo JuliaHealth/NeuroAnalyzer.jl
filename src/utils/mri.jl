@@ -104,11 +104,17 @@ function Base.show(io::IO, ::MIME"text/plain", bem::NA.BEM)
     println(io, "  layers: $(length(bem.surfaces)) (innermost first)")
     for (s, c) in zip(bem.surfaces, bem.conductivity)
         # surface type, otherwise the file name (e.g. inner_skull.surf), otherwise "surface"
-        name = haskey(s.header, :surface) ? string(s.header[:surface]) :
-            haskey(s.header, :file_name) ? basename(string(s.header[:file_name])) : "surface"
-        println(io, "    $name: $(size(s.vertices, 1)) vertices, $(size(s.faces, 1)) triangles, σ = $c S/m")
+        name =
+            haskey(s.header, :surface) ? string(s.header[:surface]) :
+            haskey(s.header, :file_name) ? basename(string(s.header[:file_name])) :
+            "surface"
+        println(
+            io,
+            "    $name: $(size(s.vertices, 1)) vertices, $(size(s.faces, 1)) triangles, σ = $c S/m",
+        )
     end
-    sol = isempty(bem.solution) ? "not computed" :
+    sol =
+        isempty(bem.solution) ? "not computed" :
         "$(size(bem.solution, 1)) × $(size(bem.solution, 2)) ($(bem.method) collocation)"
     println(io, "  solution: $sol")
     print(io, "  frame: $(bem.frame)")
@@ -144,7 +150,10 @@ function Base.show(io::IO, ::MIME"text/plain", fwd::NA.FORWARD)
     println(io, "NeuroAnalyzer FORWARD")
     types = ["$(t) $(count(==(t), fwd.channel_type))" for t in unique(fwd.channel_type)]
     println(io, "  channels: $(length(fwd.labels)) ($(join(types, ", ")))")
-    println(io, "  sources: $(size(fwd.src.pos, 1)) ($(join(string.(fwd.src.spaces), ", "))), $(fwd.orientation) orientation")
+    println(
+        io,
+        "  sources: $(size(fwd.src.pos, 1)) ($(join(string.(fwd.src.spaces), ", "))), $(fwd.orientation) orientation",
+    )
     println(io, "  gain: $(size(fwd.gain, 1)) × $(size(fwd.gain, 2))")
     print(io, "  frame: $(fwd.frame)")
     haskey(fwd.header, :file_name) && print(io, "\n  file: $(fwd.header[:file_name])")
@@ -174,7 +183,10 @@ Base.show(io::IO, nc::NA.NOISECOV) =
 function Base.show(io::IO, ::MIME"text/plain", stc::NA.SOURCEESTIMATE)
     println(io, "NeuroAnalyzer SOURCEESTIMATE")
     kind = size(stc.data, 2) == 1 ? "scalar" : "vector (x, y, z)"
-    println(io, "  sources: $(size(stc.data, 1)) ($(join(string.(stc.src.spaces), ", "))), $kind")
+    println(
+        io,
+        "  sources: $(size(stc.data, 1)) ($(join(string.(stc.src.spaces), ", "))), $kind",
+    )
     t = stc.time
     tr = length(t) == 1 ? "$(_show_r(t[1])) s" : "$(_show_r(t[1]))–$(_show_r(t[end])) s"
     println(io, "  time point$(_pl(t)): $(length(t)) ($tr)")
@@ -194,8 +206,13 @@ function Base.show(io::IO, ::MIME"text/plain", inv::NA.INVERSE)
     println(io, "NeuroAnalyzer INVERSE")
     types = ["$(t) $(count(==(t), inv.channel_type))" for t in unique(inv.channel_type)]
     println(io, "  channels: $(length(inv.labels)) ($(join(types, ", ")))")
-    ori = inv.orientation === :fixed ? "fixed" : inv.loose < 1 ? "loose ($(_show_r(inv.loose)))" : "free"
-    println(io, "  sources: $(size(inv.src.pos, 1)) ($(join(string.(inv.src.spaces), ", "))), $ori orientation")
+    ori =
+        inv.orientation === :fixed ? "fixed" :
+        inv.loose < 1 ? "loose ($(_show_r(inv.loose)))" : "free"
+    println(
+        io,
+        "  sources: $(size(inv.src.pos, 1)) ($(join(string.(inv.src.spaces), ", "))), $ori orientation",
+    )
     dep = inv.depth == 0 ? "none" : isnan(inv.depth) ? "yes" : _show_r(inv.depth)
     println(io, "  depth weighting: $dep")
     println(io, "  rank: $(length(inv.sing))")

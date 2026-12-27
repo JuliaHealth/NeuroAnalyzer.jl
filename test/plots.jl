@@ -57,15 +57,41 @@ p = plot_locs(
     gui = false,
 )
 @test p isa GLMakie.Figure
-@test plot_locs(e10; ch = "eeg", connections = rand(19, 19), threshold = 0.5, plane = :yz, slabels = false, gui = false) isa GLMakie.Figure
+@test plot_locs(
+    e10;
+    ch = "eeg",
+    connections = rand(19, 19),
+    threshold = 0.5,
+    plane = :yz,
+    slabels = false,
+    gui = false,
+) isa GLMakie.Figure
 # labels of the connections: separated (crossing lines with the same midpoint), the strongest
 # at its midpoint; no label for a line shorter than a marker
 lx = [-1.0, 1.0, -1.0, 1.0, 0.5]
 ly = [-1.0, 1.0, 1.0, -1.0, 0.5]
-lp = NA._connection_label_pos(lx, ly, [(1, 2), (3, 4), (2, 5)], [0.5, 0.9, 0.7], 14, 12, 0.003, nothing)
+lp = NA._connection_label_pos(
+    lx,
+    ly,
+    [(1, 2), (3, 4), (2, 5)],
+    [0.5, 0.9, 0.7],
+    14,
+    12,
+    0.003,
+    nothing,
+)
 @test lp[2] == (0.0, 0.0) && lp[1] != (0.0, 0.0)
 @test abs(lp[1][1] - lp[2][1]) > 0.06 || abs(lp[1][2] - lp[2][2]) > 0.03
-lp = NA._connection_label_pos([0.0, 0.01], [0.0, 0.0], [(1, 2)], [0.5], 14, 12, 0.003, ["A", "B"])
+lp = NA._connection_label_pos(
+    [0.0, 0.01],
+    [0.0, 0.0],
+    [(1, 2)],
+    [0.5],
+    14,
+    12,
+    0.003,
+    ["A", "B"],
+)
 @test all(isnan, lp[1])
 
 @info "Test: plot_erp()"
@@ -95,7 +121,12 @@ p = plot_erp(e10_erp; ch = "Fp1", ci95 = true, gui = false)
 @test p isa GLMakie.Figure
 p = plot_erp(e10_erp; ch = r"^Fp[12]$", ci95 = true, gui = false)
 @test p isa GLMakie.Figure
-@test_throws ArgumentError plot_erp(keep_epoch(e10_erp; ep = 1:2); ch = "Fp1", ci95 = true, gui = false)
+@test_throws ArgumentError plot_erp(
+    keep_epoch(e10_erp; ep = 1:2);
+    ch = "Fp1",
+    ci95 = true,
+    gui = false,
+)
 p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], ci95 = true, ci_over = :epochs, gui = false)
 @test p isa GLMakie.Figure
 @test_throws ArgumentError plot_erp(e10_erp; ch = "Fp1", ci_over = :x, gui = false)
@@ -320,13 +351,24 @@ p = plot_spectrogram(e10; ep = 1, ch = "Fp1", method = :cwt, coi = false, gui = 
 # markers: only those in the segment or the epoch, in the time of the plot, labels within the axis;
 # one plot of all lines and one of all labels
 function spec_markers(obj; kwargs...)
-    ax = first(filter(x -> x isa GLMakie.Axis, plot_spectrogram(obj; ch = "Fp1", gui = false, kwargs...).content))
+    ax = first(
+        filter(
+            x -> x isa GLMakie.Axis,
+            plot_spectrogram(obj; ch = "Fp1", gui = false, kwargs...).content,
+        ),
+    )
     pl(T) = [p[1][] for p in ax.scene.plots if p isa T]
     x, lbl = pl(GLMakie.Makie.VLines), pl(GLMakie.Makie.TextLabel)
     @test length(x) == length(lbl) <= 1
     return (x = reduce(vcat, x; init = Float64[]), lbl = reduce(vcat, lbl; init = []))
 end
-mrk = DataFrame(:type => "stim", :start => [4.0, 25.0], :length => 0.0, :value => "x", :channel => [String[], String[]])
+mrk = DataFrame(
+    :type => "stim",
+    :start => [4.0, 25.0],
+    :length => 0.0,
+    :value => "x",
+    :channel => [String[], String[]],
+)
 eeg_mrk = deepcopy(eeg)
 eeg_mrk.markers = copy(mrk)
 e10_mrk = deepcopy(e10)
@@ -339,16 +381,23 @@ for frq in (:lin, :log)
 end
 @test spec_markers(e10_mrk; ep = 1, flim = (0, 40)).x == [4.0]
 @test isempty(spec_markers(e10_mrk; ep = 2, flim = (0, 40)).x)
-@test spec_markers(e10_mrk; ep = 3, flim = (0, 40)).x ≈ [5.0 + e10.epoch_time[1]] atol = 0.01
+@test spec_markers(e10_mrk; ep = 3, flim = (0, 40)).x ≈ [5.0 + e10.epoch_time[1]] atol =
+    0.01
 m = spec_markers(eeg_mrk; seg = (0, 30), flim = (0, 40))
 @test m.x == [4.0, 25.0] && first.(m.lbl) == [4.0, 25.0]
 # signal plot: one plot of all labels, none without markers
 function sig_labels(obj)
-    ax = first(filter(x -> x isa GLMakie.Axis, NA.plot(obj; ch = ["Fp1", "Fp2"], gui = false).content))
+    ax = first(
+        filter(
+            x -> x isa GLMakie.Axis,
+            NA.plot(obj; ch = ["Fp1", "Fp2"], gui = false).content,
+        ),
+    )
     return [p for p in ax.scene.plots if p isa GLMakie.Makie.TextLabel]
 end
 lbl = sig_labels(eeg_mrk)
-@test length(lbl) == 1 && first.(lbl[1][1][]) == [4.0, 25.0] && lbl[1].text[] == ["stim / x", "stim / x"]
+@test length(lbl) == 1 && first.(lbl[1][1][]) == [4.0, 25.0] &&
+      lbl[1].text[] == ["stim / x", "stim / x"]
 eeg_mrk.markers = eeg_mrk.markers[1:0, :]
 @test isempty(sig_labels(eeg_mrk))
 # cone of influence: shaded on linear and log frequency axes
@@ -375,21 +424,39 @@ for e in (:local, :head, :box)
     @test plot_topo(e10; ch = "eeg", tpos = 0, extrapolate = e) isa GLMakie.Figure
 end
 @test_throws ArgumentError plot_topo(e10; ch = "eeg", tpos = 0, extrapolate = :circle)
-xe = [0.0, 0.5, -0.5, 0.0, 0.0, 0.5, 0.5]; ye = [0.0, 0.0, 0.0, 0.5, -0.5, 0.5, 0.5]
+xe = [0.0, 0.5, -0.5, 0.0, 0.0, 0.5, 0.5];
+ye = [0.0, 0.0, 0.0, 0.5, -0.5, 0.5, 0.5]
 r = NA._topo_extrapolate(collect(1.0:7), xe, ye, :local)
-@test length(r.x) > 7 && r.s[1:7] == 1:7 && !isempty(r.polygon) && all(v -> 1 <= v <= 7, r.s)
+@test length(r.x) > 7 && r.s[1:7] == 1:7 && !isempty(r.polygon) &&
+      all(v -> 1 <= v <= 7, r.s)
 @test NA._in_polygon(0.0, 0.0, r.polygon) && !NA._in_polygon(2.0, 0.0, r.polygon)
 r = NA._topo_extrapolate(collect(1.0:7), xe, ye, :head)
-@test isempty(r.polygon) && r.radius == 1 && all(x -> hypot(x...) > 1.1, zip(r.x[8:end], r.y[8:end]))
-@test NA._topo_polygon_out([(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)], 0.5)[1] == (1.5, 0.0)
+@test isempty(r.polygon) && r.radius == 1 &&
+      all(x -> hypot(x...) > 1.1, zip(r.x[8:end], r.y[8:end]))
+@test NA._topo_polygon_out([(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)], 0.5)[1] ==
+      (1.5, 0.0)
 @test length(NA._topo_extrapolate(collect(1.0:7), xe, ye, :box).x) == 11
 # channels at the same position, one with a coordinate of -0.0
 r = NA._topo_extrapolate(collect(1.0:8), [xe; -0.0], [ye; 0.5], :local)
 @test r.s[1:8] == 1:8 && all(isfinite, r.s)
 # several time points: one map per time point, shared colorbar
 @test plot_topo(e10; ch = "eeg", tpos = [0, 0.5, 1], ps = :s) isa GLMakie.Figure
-@test plot_topo(e10; ch = "eeg", tpos = [0, 0.5, 1, 1.5], nr = 2, ps = :s, nmethod = :none) isa GLMakie.Figure
-@test plot_topo(e10; ch = "eeg", tpos = [0, 0.5], ps = :s, nmethod = :zscore, title = "maps") isa GLMakie.Figure
+@test plot_topo(
+    e10;
+    ch = "eeg",
+    tpos = [0, 0.5, 1, 1.5],
+    nr = 2,
+    ps = :s,
+    nmethod = :none,
+) isa GLMakie.Figure
+@test plot_topo(
+    e10;
+    ch = "eeg",
+    tpos = [0, 0.5],
+    ps = :s,
+    nmethod = :zscore,
+    title = "maps",
+) isa GLMakie.Figure
 @test p isa GLMakie.Figure
 
 @info "Test: plot_matrix()"
@@ -534,11 +601,26 @@ d_tkr = NA.DIPOLE([0.0 0 50], [1.0; 0; 0;;], [0.9], zeros(3), 80.0, :tkr,
 
 @info "Test: plot_stc()"
 src_p = import_src(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
-stc_p = import_stc(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"), src_p; measure = :current, units = "A·m")
-srf_p = [NA.SURFACE(src_p.pos[src_p.space .== h, :], src_p.triangles[h]; frame = src_p.frame) for h in 1:2]
+stc_p = import_stc(
+    joinpath(testfiles_path, "mesh", "mne-test-lh.stc"),
+    src_p;
+    measure = :current,
+    units = "A·m",
+)
+srf_p = [
+    NA.SURFACE(src_p.pos[src_p.space .== h, :], src_p.triangles[h]; frame = src_p.frame) for h = 1:2
+]
 @test plot_stc(stc_p, srf_p; t = 2, gui = false) isa GLMakie.Figure
-srf_ph = deepcopy(srf_p[1]); srf_ph.header[:hemisphere] = "lh"
-@test plot_stc(stc_p, srf_ph; smooth = :nearest, cmap = :viridis, clim = (-1e-9, 1e-9), gui = false) isa GLMakie.Figure
+srf_ph = deepcopy(srf_p[1]);
+srf_ph.header[:hemisphere] = "lh"
+@test plot_stc(
+    stc_p,
+    srf_ph;
+    smooth = :nearest,
+    cmap = :viridis,
+    clim = (-1e-9, 1e-9),
+    gui = false,
+) isa GLMakie.Figure
 stc_pv = NA.SOURCEESTIMATE(repeat(stc_p.data; inner = (1, 3, 1)), stc_p.src, stc_p.time)
 @test plot_stc(stc_pv, srf_p; component = 0, gui = false) isa GLMakie.Figure
 @test plot_stc(stc_pv, srf_p; component = 2, gui = false) isa GLMakie.Figure
@@ -548,7 +630,8 @@ stc_pv = NA.SOURCEESTIMATE(repeat(stc_p.data; inner = (1, 3, 1)), stc_p.src, stc
 @test_throws ArgumentError plot_stc(stc_pv, srf_p; component = 4, gui = false)
 # over time: time course of the peak source, animation
 p = plot_stc(stc_p, srf_p; t = 3, gui = false)
-@test length(p.content) == 3 && p.content[3] isa GLMakie.Axis && p.content[1].title[] == "current at $(round(1000 * stc_p.time[3]; digits = 1)) ms"
+@test length(p.content) == 3 && p.content[3] isa GLMakie.Axis &&
+      p.content[1].title[] == "current at $(round(1000 * stc_p.time[3]; digits = 1)) ms"
 @test length(plot_stc(stc_p, srf_p; timecourse = false, gui = false).content) == 2
 tmp_p = mktempdir()
 plot_stc(stc_p, srf_p; t = 1:2, file_name = joinpath(tmp_p, "stc.gif"), fps = 5)
@@ -564,7 +647,7 @@ v, a = NA._mri_ras(mri, 2)
 @test all(>(0), [a[d, d] for d = 1:3]) && sort(collect(size(v))) == [4, 5, 6]
 # every voxel keeps its coordinates and value
 @test all(CartesianIndices(v)) do I
-    ijk = round.(Int, (inv(mri.affine)*a*[[Tuple(I)...] .- 1; 1])[1:3]) .+ 1
+    ijk = round.(Int, (inv(mri.affine) * a * [[Tuple(I)...] .- 1; 1])[1:3]) .+ 1
     return v[I] == mri.data[ijk..., 2]
 end
 p = plot_slices(mri; volume = 2, cb = true, title = "qform")
@@ -589,9 +672,17 @@ c = sum(srf.vertices; dims = 1) ./ size(srf.vertices, 1)
 srf.values[:dist] = sqrt.(sum((srf.vertices .- c) .^ 2; dims = 2))
 srf.values[:vec] = srf.vertices .- c
 @test plot_surface(srf; gui = false) isa GLMakie.Figure
-@test plot_surface(srf; values = :dist, axes = true, title = "x", gui = false) isa GLMakie.Figure
+@test plot_surface(srf; values = :dist, axes = true, title = "x", gui = false) isa
+      GLMakie.Figure
 @test plot_surface(srf; values = :vec, gui = false) isa GLMakie.Figure
-p = plot_surface(srf; values = :vec, component = 3, clim = (-50, 50), alpha = 0.5, gui = false)
+p = plot_surface(
+    srf;
+    values = :vec,
+    component = 3,
+    clim = (-50, 50),
+    alpha = 0.5,
+    gui = false,
+)
 @test p isa GLMakie.Figure
 @test_throws ArgumentError plot_surface(srf; values = :nope, gui = false)
 @test_throws ArgumentError plot_surface(srf; values = :vec, component = 4, gui = false)
@@ -603,11 +694,27 @@ srf.values[:nan][1:10] .= NaN
 w_s = rand(size(srf.vertices, 1))
 @test plot_surface(srf; values = :nan, weights = w_s, gui = false) isa GLMakie.Figure
 @test_throws ArgumentError plot_surface(srf; weights = w_s, gui = false)
-@test_throws ArgumentError plot_surface(srf; values = :dist, weights = w_s[1:5], gui = false)
-@test_throws ArgumentError plot_surface(srf; values = :dist, weights = w_s .+ 1, gui = false)
+@test_throws ArgumentError plot_surface(
+    srf;
+    values = :dist,
+    weights = w_s[1:5],
+    gui = false,
+)
+@test_throws ArgumentError plot_surface(
+    srf;
+    values = :dist,
+    weights = w_s .+ 1,
+    gui = false,
+)
 # merged surfaces with atlas labels: regions of both surfaces in their colors
-srf_a = import_surf(joinpath(testfiles_path, "mesh", "fsaverage3", "surf", "lh.white"); tkr = true)
-surface_annot!(srf_a, joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"))
+srf_a = import_surf(
+    joinpath(testfiles_path, "mesh", "fsaverage3", "surf", "lh.white");
+    tkr = true,
+)
+surface_annot!(
+    srf_a,
+    joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"),
+)
 p = plot_surface(merge_surfaces(srf_a, srf_a); values = :aparc, gui = false)
 msh_c = first(pl for pl in p.content[1].scene.plots if pl isa GLMakie.Mesh).color[]
 @test length(msh_c) == 1284 && msh_c[1] == msh_c[643] && eltype(msh_c) <: GLMakie.RGBAf
@@ -629,13 +736,23 @@ lab[3:8, 3:8, 3:8, 1] .= 17
 lab[12:18, 10:15, 5:9, 1] .= 53
 seg = NA.MRI(lab, aff, :ras, Dict{Symbol, Any}(), String[])
 t1 = NA.MRI(lab .+ 10, aff, :ras, Dict{Symbol, Any}(), String[])
-@test plot_volume(mri; volume = 2, cb = true, title = "slices", gui = false) isa GLMakie.Figure
+@test plot_volume(mri; volume = 2, cb = true, title = "slices", gui = false) isa
+      GLMakie.Figure
 @test plot_volume(mri; mode = :mip, axes = false, gui = false) isa GLMakie.Figure
-@test plot_volume(mri; mode = :volume, clim = (0, 100), alpha = 0.5, gui = false) isa GLMakie.Figure
+@test plot_volume(mri; mode = :volume, clim = (0, 100), alpha = 0.5, gui = false) isa
+      GLMakie.Figure
 @test plot_volume(t1; mask = seg, gui = false) isa GLMakie.Figure
-@test plot_volume(t1; mode = :volume, mask = lab[:, :, :, 1] .> 0, gui = false) isa GLMakie.Figure
+@test plot_volume(t1; mode = :volume, mask = lab[:, :, :, 1] .> 0, gui = false) isa
+      GLMakie.Figure
 @test plot_volume(seg; labels = true, gui = false) isa GLMakie.Figure
-p = plot_volume(seg; mode = :volume, labels = true, lut = Dict(17 => :gold), select = [17], gui = false)
+p = plot_volume(
+    seg;
+    mode = :volume,
+    labels = true,
+    lut = Dict(17 => :gold),
+    select = [17],
+    gui = false,
+)
 @test p isa GLMakie.Figure
 @test_throws ArgumentError plot_volume(mri; mode = :surface, gui = false)
 @test_throws ArgumentError plot_volume(mri; volume = 4, gui = false)
@@ -680,7 +797,8 @@ p = plot_eros(s, f, t)
 ed = epoch_ts(e10; ts = -5.0)
 rng_ed = NA.Random.Xoshiro(1)
 for ep = 1:nepochs(ed), c = 1:nchannels(ed)
-    amp_ed = c == 1 ? [0 <= x < 3 ? 2.0 : 10.0 for x in ed.epoch_time] :
+    amp_ed =
+        c == 1 ? [0 <= x < 3 ? 2.0 : 10.0 for x in ed.epoch_time] :
         fill(10.0, epoch_len(ed))
     ed.data[c, :, ep] = amp_ed .* sin.(2π * 10 .* ed.epoch_time .+ 2π * rand(rng_ed))
 end
@@ -820,21 +938,30 @@ p = plot_ica(eeg_new; ch = "eeg", ic = ica_data.ic, ic_mw = ica_data.ic_mw, gui 
 @info "Test: plot_ica(obj) / plot_icatopo(obj) without ic and ic_mw"
 # the decomposition is calculated (ica_decompose(), deterministic for a given rng)
 r_ica = NA._plot_obj_ica(eeg_new, "eeg", nothing, nothing, nothing; iter = 10)
-@test r_ica[4] && r_ica[1] == ica_data.ic && r_ica[2] == ica_data.ic_mw && r_ica[3] == ica_data.ic_var
+@test r_ica[4] && r_ica[1] == ica_data.ic && r_ica[2] == ica_data.ic_mw &&
+      r_ica[3] == ica_data.ic_var
 r_ica = NA._plot_obj_ica(eeg_new, "eeg", ica_data.ic, ica_data.ic_mw, nothing)
 @test !r_ica[4] && r_ica[1] === ica_data.ic
 @test plot_ica(eeg_new; ch = "eeg", iter = 10, gui = false) isa GLMakie.Figure
-@test plot_icatopo(eeg_new; ch = "eeg", iter = 10, ic_idx = 2, tpos = 8.01) isa GLMakie.Figure
+@test plot_icatopo(eeg_new; ch = "eeg", iter = 10, ic_idx = 2, tpos = 8.01) isa
+      GLMakie.Figure
 @test_throws ArgumentError plot_ica(eeg_new; ch = "eeg", ic = ica_data.ic, gui = false)
-@test_throws ArgumentError plot_ica(eeg_new; ch = "eeg", ic = ica_data.ic, ic_mw = ica_data.ic_mw,
+@test_throws ArgumentError plot_ica(eeg_new; ch = "eeg", ic = ica_data.ic,
+    ic_mw = ica_data.ic_mw,
     iter = 10, gui = false)
-@test_throws ArgumentError plot_icatopo(eeg_new; ch = "eeg", ic_mw = ica_data.ic_mw, tpos = 8.01)
+@test_throws ArgumentError plot_icatopo(
+    eeg_new;
+    ch = "eeg",
+    ic_mw = ica_data.ic_mw,
+    tpos = 8.01,
+)
 
 @info "Test: plot_ica() / plot_icatopo() of epoched objects"
 e_icp = epoch(eeg_new; ep_len = 2)
 d_icp = ica_decompose(e_icp; ch = "eeg", n = 5, iter = 10)
 v_icp = NA._plot_ica_build(
-    e_icp; ch = "eeg", ic = d_icp.ic, ic_mw = d_icp.ic_mw, ic_var = d_icp.ic_var, wlen = 5,
+    e_icp; ch = "eeg", ic = d_icp.ic, ic_mw = d_icp.ic_mw, ic_var = d_icp.ic_var,
+    wlen = 5,
 )
 c_icp = get_channel(e_icp; ch = "eeg")
 s_icp = reshape(e_icp.data[c_icp[1], :, :], :)
@@ -849,15 +976,30 @@ p_icp = NA._psd(permutedims(d_icp.ic[1, :, :]); fs = sr(e_icp))
 @test last.(v_icp.ctl[:psd][]) ≈
       Float32.(10 .* log10.(vec(NA.Statistics.mean(p_icp.p; dims = 1))[p_icp.f .<= 80]))
 # epochs shorter than 1 s
-@test plot_ica(epoch(eeg_new; ep_len = 0.5); ch = "eeg", n = 5, iter = 10, gui = false) isa GLMakie.Figure
-@test plot_icatopo(e_icp; ch = "eeg", ic = d_icp.ic, ic_mw = d_icp.ic_mw, ic_idx = 2, tpos = 8.01) isa GLMakie.Figure
-@test_throws ArgumentError plot_ica(e_icp; ch = "eeg", ic = reshape(d_icp.ic, 5, :), ic_mw = d_icp.ic_mw, gui = false)
+@test plot_ica(epoch(eeg_new; ep_len = 0.5); ch = "eeg", n = 5, iter = 10, gui = false) isa
+      GLMakie.Figure
+@test plot_icatopo(
+    e_icp;
+    ch = "eeg",
+    ic = d_icp.ic,
+    ic_mw = d_icp.ic_mw,
+    ic_idx = 2,
+    tpos = 8.01,
+) isa GLMakie.Figure
+@test_throws ArgumentError plot_ica(
+    e_icp;
+    ch = "eeg",
+    ic = reshape(d_icp.ic, 5, :),
+    ic_mw = d_icp.ic_mw,
+    gui = false,
+)
 
 @info "Test: plot_pca(obj) / plot_scree(obj)"
 pca_axes(f) = [c for c in f.content if c isa GLMakie.Axis]
 pca_r = pca_decompose(e10; ch = "eeg", n = length(get_channel(e10; type = "eeg")))
-pca_v = 100 .* NA.MultivariateStats.principalvars(pca_r.pc_model) ./
-        NA.MultivariateStats.var(pca_r.pc_model)
+pca_v =
+    100 .* NA.MultivariateStats.principalvars(pca_r.pc_model) ./
+    NA.MultivariateStats.var(pca_r.pc_model)
 p = plot_scree(e10; ch = "eeg")
 bars = [only(b[1][])[2] for b in pca_axes(p)[1].scene.plots if b isa GLMakie.BarPlot]
 @test bars ≈ pca_v
@@ -969,10 +1111,22 @@ p = plot_heatmap(m; x = e10.epoch_time, y = 1:nchannels(e10))
 @test p isa GLMakie.Figure
 # equal units on both axes: data aspect ratio of the axis
 s = -80:80
-p = plot_heatmap([hypot(i, j) <= 80 ? hypot(i, j) : NaN for j in s, i in s]; x = s, y = s, aspect = :equal, cmap = :inferno)
+p = plot_heatmap(
+    [hypot(i, j) <= 80 ? hypot(i, j) : NaN for j in s, i in s];
+    x = s,
+    y = s,
+    aspect = :equal,
+    cmap = :inferno,
+)
 @test p isa GLMakie.Figure && p.content[1].aspect[] isa GLMakie.DataAspect
-@test plot_heatmap(m; x = e10.epoch_time, y = 1:nchannels(e10)).content[1].aspect[] === nothing
-@test_throws ArgumentError plot_heatmap(m; x = e10.epoch_time, y = 1:nchannels(e10), aspect = :square)
+@test plot_heatmap(m; x = e10.epoch_time, y = 1:nchannels(e10)).content[1].aspect[] ===
+      nothing
+@test_throws ArgumentError plot_heatmap(
+    m;
+    x = e10.epoch_time,
+    y = 1:nchannels(e10),
+    aspect = :square,
+)
 
 @info "Test: plot_connectivity_circle()"
 l = get_channel(eeg; type = "eeg")
@@ -1004,22 +1158,29 @@ p = plot_gridlocs()
 # grid positions (column, row) of 10-10 / 10-5 labels
 @test NA._gridlocs_pos("Cz") == (0.0, 4.0) && NA._gridlocs_pos("C3") == (-2.0, 4.0)
 @test NA._gridlocs_pos("C1h") == (-0.5, 4.0) && NA._gridlocs_pos("FTT10h") == (4.5, 3.5)
-@test NA._gridlocs_pos("T7") == NA._gridlocs_pos("C7") && NA._gridlocs_pos("Iz") == (0.0, 9.0)
+@test NA._gridlocs_pos("T7") == NA._gridlocs_pos("C7") &&
+      NA._gridlocs_pos("Iz") == (0.0, 9.0)
 @test length(NA._GRIDLOCS_1010) == 73 && length(NA._gridlocs_1005()) == 336
 @test_throws ArgumentError NA._gridlocs_pos("XYZ1")
 # MEG helmet in channel-grid topographical plots: polar radius = angle from the vertex / 90°
-lh = NA._locs_helmet(DataFrame(label = ["a", "b", "c"], loc_radius = zeros(3), loc_theta = zeros(3),
-    loc_x = [0.0, 1.0, 0.0], loc_y = [0.0, 0.0, 0.5], loc_z = [1.0, 0.0, -0.5], loc_radius_sph = zeros(3),
-    loc_theta_sph = zeros(3), loc_phi_sph = zeros(3)))
+lh = NA._locs_helmet(
+    DataFrame(; label = ["a", "b", "c"], loc_radius = zeros(3), loc_theta = zeros(3),
+        loc_x = [0.0, 1.0, 0.0], loc_y = [0.0, 0.0, 0.5], loc_z = [1.0, 0.0, -0.5],
+        loc_radius_sph = zeros(3),
+        loc_theta_sph = zeros(3), loc_phi_sph = zeros(3)),
+)
 @test lh.loc_radius ≈ [0.0, 1.0, 1.5] && lh.loc_theta[2:3] ≈ [0.0, 90.0]
 # positions rotated back to the orientation of the helmet (inverse rotation of the device → head
 # transform): a sensor in front in the head frame is at the vertex of the helmet
 dh = [1.0 0 0 0; 0 0 1 0; 0 -1 0 0; 0 0 0 1]
-lh = NA._locs_helmet(DataFrame(label = ["a"], loc_radius = [0.0], loc_theta = [0.0], loc_x = [0.0],
-    loc_y = [1.0], loc_z = [0.0], loc_radius_sph = [0.0], loc_theta_sph = [0.0], loc_phi_sph = [0.0]); dev_head = dh)
+lh = NA._locs_helmet(
+    DataFrame(; label = ["a"], loc_radius = [0.0], loc_theta = [0.0], loc_x = [0.0],
+        loc_y = [1.0], loc_z = [0.0], loc_radius_sph = [0.0], loc_theta_sph = [0.0],
+        loc_phi_sph = [0.0]); dev_head = dh)
 @test lh.loc_radius ≈ [0.0] atol = 1e-12
 @test NA._topo_grid_box([0.0, 1.0], [0.0, 0.0]) == (0.3, 0.15)
-@test NA._topo_grid_box([0.0, -0.0], [0.0, 0.0]) == NA._topo_grid_box([0.0, 0.0], [0.0, 0.0])
+@test NA._topo_grid_box([0.0, -0.0], [0.0, 0.0]) ==
+      NA._topo_grid_box([0.0, 0.0], [0.0, 0.0])
 @test all(NA._topo_grid_box([0.0, 0.1, 0.2], [0.0, 0.0, 0.0]) .≈ (0.105, 0.0525))
 
 @info "Test: plot_fi()"
@@ -1054,15 +1215,19 @@ p = plot_locs3d(e10.locs; gui = false)
 # template: fit to the unit sphere (T7/T8, Oz/Fpz on the equator, Cz on top), cortex inside
 # the scalp
 f_1005 = joinpath(NA._PATH, "locs", "standard_1005.elc")
-l_1005 = locs_transform(import_locs(f_1005), head_frame(import_landmarks(f_1005)); unit = "mm")
-_q1005(l) = vec(NA._locs3d_sphere(Matrix(l_1005[l_1005.label .== l, [:loc_x, :loc_y, :loc_z]])))
+l_1005 =
+    locs_transform(import_locs(f_1005), head_frame(import_landmarks(f_1005)); unit = "mm")
+_q1005(l) =
+    vec(NA._locs3d_sphere(Matrix(l_1005[l_1005.label .== l, [:loc_x, :loc_y, :loc_z]])))
 c = _q1005("Cz")[3]   # scale of the unit sphere (< 1: the scalp bulges out of the sphere)
 @test 0.9 < c < 1
-@test _q1005("T7")[1] ≈ -c && _q1005("T8")[1] ≈ c && _q1005("Oz")[2] ≈ -c && _q1005("Fpz")[2] ≈ c
+@test _q1005("T7")[1] ≈ -c && _q1005("T8")[1] ≈ c && _q1005("Oz")[2] ≈ -c &&
+      _q1005("Fpz")[2] ≈ c
 @test _q1005("T7")[3] + _q1005("T8")[3] + _q1005("Oz")[3] + _q1005("Fpz")[3] ≈ 0 atol = 1e-9
 tmpl = NA._locs3d_template()
 @test maximum(abs, tmpl.brain.vertices) < maximum(abs, tmpl.head.vertices)
-@test tmpl.landmarks["NAS"][2] > 0.8 && tmpl.landmarks["LPA"][1] < -0.8 < 0.8 < tmpl.landmarks["RPA"][1]
+@test tmpl.landmarks["NAS"][2] > 0.8 &&
+      tmpl.landmarks["LPA"][1] < -0.8 < 0.8 < tmpl.landmarks["RPA"][1]
 # external surface with its landmarks (fsaverage scalp, MRI surface RAS) or in the head frame
 sk = import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"); tkr = true)
 lm = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
@@ -1078,57 +1243,167 @@ p = plot_locs3d(e10; ch = "eeg", mesh = surface_transform(sk, head_frame(lm)), g
 p = plot_locs3d(e10.locs; landmarks = lm, gui = false)
 @test p isa GLMakie.Figure
 # head frame: locations and surface with the same transform
-l_h = locs_transform(import_locs(joinpath(testfiles_path, "mesh", "standard_1020.elc")), head_frame(import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))))
-p = plot_locs3d(l_h; frame = :head, mesh = surface_transform(sk, head_frame(lm)), mesh_alpha = 0.6, slabels = false, gui = false)
+l_h = locs_transform(
+    import_locs(joinpath(testfiles_path, "mesh", "standard_1020.elc")),
+    head_frame(import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))),
+)
+p = plot_locs3d(
+    l_h;
+    frame = :head,
+    mesh = surface_transform(sk, head_frame(lm)),
+    mesh_alpha = 0.6,
+    slabels = false,
+    gui = false,
+)
 @test p isa GLMakie.Figure
 p = plot_locs3d(l_h; frame = :head, mesh_type = :head, gui = false)
 @test p isa GLMakie.Figure
 e_h = load_locs(e10; file_name = joinpath(testfiles_path, "mesh", "standard_1020.elc"))
-locs_transform!(e_h, head_frame(import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))))
+locs_transform!(
+    e_h,
+    head_frame(import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))),
+)
 p = plot_locs3d(e_h; ch = "eeg", frame = :head, mesh_type = :head, gui = false)
 @test p isa GLMakie.Figure
 # FIFF: positions moved back to the head frame automatically (locs_head_frame())
 m_fif = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
 @test NA._locs_head_frame_t(m_fif) isa Matrix
 @test NA._locs_head_frame_t(locs_head_frame(m_fif)) isa String
-p = plot_locs3d(m_fif; ch = ["mag", "eeg"], sch = "eeg", frame = :head, mesh_type = :brain, slabels = false, gui = false)
+p = plot_locs3d(
+    m_fif;
+    ch = ["mag", "eeg"],
+    sch = "eeg",
+    frame = :head,
+    mesh_type = :brain,
+    slabels = false,
+    gui = false,
+)
 @test p isa GLMakie.Figure
-p = plot_locs3d(locs_head_frame(m_fif); ch = "mag", frame = :head, mesh_type = :head, gui = false)
+p = plot_locs3d(
+    locs_head_frame(m_fif);
+    ch = "mag",
+    frame = :head,
+    mesh_type = :head,
+    gui = false,
+)
 @test p isa GLMakie.Figure
 @test_throws ArgumentError plot_locs3d(l_h; frame = :xyz, gui = false)
 @test_throws ArgumentError plot_locs3d(l_h; frame = :head, unit = "km", gui = false)
 @test_throws ArgumentError plot_locs3d(e10; ch = "eeg", mesh = sk, gui = false)
-@test_throws ArgumentError plot_locs3d(e10; ch = "eeg", mesh = sk, landmarks = lm, mesh_type = :head, gui = false)
+@test_throws ArgumentError plot_locs3d(
+    e10;
+    ch = "eeg",
+    mesh = sk,
+    landmarks = lm,
+    mesh_type = :head,
+    gui = false,
+)
 
 @info "Test: plot_topo3d()"
 p = plot_topo3d(e10; ch = "eeg", tpos = 1.0, gui = false)
 @test p isa GLMakie.Figure
-@test plot_topo3d(e10; ch = "eeg", seg = (1.0, 1.5), amethod = :median, head_labels = true, gui = false) isa GLMakie.Figure
-@test plot_topo3d(e10; ch = "eeg", data = rand(19), coverage = Inf, cb = false, gui = false) isa GLMakie.Figure
-@test plot_topo3d(e10; ch = "eeg", data = rand(19, 5), crange = (0, 1), smarkers = false, slabels = false, gui = false) isa GLMakie.Figure
+@test plot_topo3d(
+    e10;
+    ch = "eeg",
+    seg = (1.0, 1.5),
+    amethod = :median,
+    head_labels = true,
+    gui = false,
+) isa GLMakie.Figure
+@test plot_topo3d(
+    e10;
+    ch = "eeg",
+    data = rand(19),
+    coverage = Inf,
+    cb = false,
+    gui = false,
+) isa GLMakie.Figure
+@test plot_topo3d(
+    e10;
+    ch = "eeg",
+    data = rand(19, 5),
+    crange = (0, 1),
+    smarkers = false,
+    slabels = false,
+    gui = false,
+) isa GLMakie.Figure
 # subject scalp with its landmarks; bad channel (marked, not interpolated)
 e_b = deepcopy(e10)
 e_b.header.recording[:bad_channel][get_channel(e_b; ch = "C3")] .= true
-@test plot_topo3d(e_b; ch = "eeg", tpos = 1.0, mesh = sk, landmarks = lm, exclude_bad_channels = true, gui = false) isa GLMakie.Figure
-@test plot_topo3d(e_b; ch = "eeg", tpos = 1.0, exclude_bad_channels = false, gui = false) isa GLMakie.Figure
+@test plot_topo3d(
+    e_b;
+    ch = "eeg",
+    tpos = 1.0,
+    mesh = sk,
+    landmarks = lm,
+    exclude_bad_channels = true,
+    gui = false,
+) isa GLMakie.Figure
+@test plot_topo3d(
+    e_b;
+    ch = "eeg",
+    tpos = 1.0,
+    exclude_bad_channels = false,
+    gui = false,
+) isa GLMakie.Figure
 # head frame: real positions on the template or on the subject scalp
-@test plot_topo3d(e_h; ch = "eeg", tpos = 1.0, frame = :head, gui = false) isa GLMakie.Figure
-@test plot_topo3d(e_h; ch = "eeg", tpos = 1.0, frame = :head, mesh = surface_transform(sk, head_frame(lm)), gui = false) isa GLMakie.Figure
-@test plot_topo3d(m_fif; ch = "eeg", seg = (1.0, 1.1), frame = :head, slabels = false, gui = false) isa GLMakie.Figure
+@test plot_topo3d(e_h; ch = "eeg", tpos = 1.0, frame = :head, gui = false) isa
+      GLMakie.Figure
+@test plot_topo3d(
+    e_h;
+    ch = "eeg",
+    tpos = 1.0,
+    frame = :head,
+    mesh = surface_transform(sk, head_frame(lm)),
+    gui = false,
+) isa GLMakie.Figure
+@test plot_topo3d(
+    m_fif;
+    ch = "eeg",
+    seg = (1.0, 1.1),
+    frame = :head,
+    slabels = false,
+    gui = false,
+) isa GLMakie.Figure
 # measure-level: the spline passes through the values at the electrodes
-@test plot_topo3d(collect(1.0:19.0); locs = e10.locs[1:19, :], gui = false) isa GLMakie.Figure
+@test plot_topo3d(collect(1.0:19.0); locs = e10.locs[1:19, :], gui = false) isa
+      GLMakie.Figure
 u_t = NA._topo3d_unit([1.0 0 0; 0 2 0; 0 0 3; 1 1 1])
 @test u_t ≈ [1 0 0; 0 1 0; 0 0 1; 1 1 1] ./ [1, 1, 1, sqrt(3)]
 s_t = rand(4)
 @test NA._sph_fit(u_t, s_t)(u_t) ≈ s_t atol = 1e-4
 @test_throws ArgumentError plot_topo3d(e10; ch = "eeg", gui = false)
-@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = 1.0, seg = (1, 2), gui = false)
+@test_throws ArgumentError plot_topo3d(
+    e10;
+    ch = "eeg",
+    tpos = 1.0,
+    seg = (1, 2),
+    gui = false,
+)
 @test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = -1.0, gui = false)
 @test_throws ArgumentError plot_topo3d(e10; ch = "eeg", seg = (2, 1), gui = false)
 @test_throws ArgumentError plot_topo3d(e10; ch = "eeg", data = rand(3), gui = false)
-@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = 1.0, coverage = 0, gui = false)
-@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = 1.0, landmarks = lm, gui = false)
-@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = 1.0, frame = :xyz, gui = false)
+@test_throws ArgumentError plot_topo3d(
+    e10;
+    ch = "eeg",
+    tpos = 1.0,
+    coverage = 0,
+    gui = false,
+)
+@test_throws ArgumentError plot_topo3d(
+    e10;
+    ch = "eeg",
+    tpos = 1.0,
+    landmarks = lm,
+    gui = false,
+)
+@test_throws ArgumentError plot_topo3d(
+    e10;
+    ch = "eeg",
+    tpos = 1.0,
+    frame = :xyz,
+    gui = false,
+)
 @test_throws ArgumentError plot_topo3d(e10; ch = ["Fp1", "Fp2"], tpos = 1.0, gui = false)
 @test_throws ArgumentError plot_topo3d(rand(3); locs = e10.locs, ch = 1:4, gui = false)
 
@@ -1500,7 +1775,8 @@ p = NA._plot_lines(fw, pw[1, :]; xlim = (0, 40), xaxis = :frq, xscale = :log,
     ylim = (0, 1), title = "t", wtitle = "w")
 ax = axes_of(p)[1]
 @test ax.title[] == "t" && ax.xscale[] == log10
-@test first(only(line_data(ax)))[1] == fw[2] && last(only(line_data(ax)))[1] == fw[vsearch(40, fw)]
+@test first(only(line_data(ax)))[1] == fw[2] &&
+      last(only(line_data(ax)))[1] == fw[vsearch(40, fw)]
 @test NA._plot_lines(e10.epoch_time, e10.data[1, :, 1]; xaxis = :time) isa GLMakie.Figure
 @test_throws ArgumentError NA._plot_lines(fw, pw[1, 1:10])
 @test_throws ArgumentError NA._plot_lines(fw, pw[1, :]; xaxis = :angle)
@@ -1554,7 +1830,14 @@ pl = NA._polar_rays!(pax, [0.0, π / 2]; r = [1.0, 0.5])
 @test_throws ArgumentError plot_topo_grid(locs_e, fw, pw; ylim = :all, gui = false)
 @test_throws ArgumentError plot_topo_grid(locs_e, fw, pw; bad = [true], gui = false)
 @test_throws ArgumentError plot_topo_grid(locs_e, sp.t, sp.f[1:3], sp.p; gui = false)
-@test_throws ArgumentError plot_topo_grid(locs_e, sp.t, sp.f, sp.p; yscale = :log, gui = false)
+@test_throws ArgumentError plot_topo_grid(
+    locs_e,
+    sp.t,
+    sp.f,
+    sp.p;
+    yscale = :log,
+    gui = false,
+)
 
 @info "Test: plot_filter() helpers"
 f = filter_create(;
@@ -1672,9 +1955,20 @@ p = plot_pac(r.bins, r.pacd[1, :, 1]; pacv = r.pacv[1], paca = r.paca[1])
 @test p isa GLMakie.Figure
 @test any(c -> c isa GLMakie.PolarAxis && occursin("MI = ", c.title[]), p.content)
 @test any(c -> c isa GLMakie.Axis && c.xticks[] == -180:90:180, p.content)
-p = plot_pac(e10; ch = "Fp1", flo = (4, 8), fhi = (20, 40), method = :mvl, ep = 1:3, mono = true)
+p = plot_pac(
+    e10;
+    ch = "Fp1",
+    flo = (4, 8),
+    fhi = (20, 40),
+    method = :mvl,
+    ep = 1:3,
+    mono = true,
+)
 @test any(c -> c isa GLMakie.PolarAxis && occursin("MVL = ", c.title[]), p.content)
-@test any(c -> c isa GLMakie.Label && occursin("channel Fp1 (mean of 3 epochs)", c.text[]), p.content)
+@test any(
+    c -> c isa GLMakie.Label && occursin("channel Fp1 (mean of 3 epochs)", c.text[]),
+    p.content,
+)
 p = plot_pac(e10; ch = "Fp1", ch2 = "O1", flo = (4, 8), fhi = (20, 40), ep = 1, title = "x")
 @test any(c -> c isa GLMakie.Label && c.text[] == "x", p.content)
 @test_throws ArgumentError plot_pac(r.bins, r.pacd[1, 1:5, 1]; pacv = 0.1, paca = 0.0)
@@ -1705,7 +1999,10 @@ ax = axes_of(p)[1]
 @info "Test: plot_itpc_topo()"
 it_ch = ["Fp1", "Fp2", "Cz", "O1", "O2"]
 it_locs = e10.locs[[findfirst(==(c), e10.locs.label) for c in it_ch], :]
-it_s = cat((itpc_spec(e10; ch = c, flim = (2, 20), nfrq = 5).itpcs for c in it_ch)...; dims = 3)
+it_s = cat(
+    (itpc_spec(e10; ch = c, flim = (2, 20), nfrq = 5).itpcs for c in it_ch)...;
+    dims = 3,
+)
 # ITPC over time at one frequency: (channels, time points)
 p = plot_itpc_topo(it_locs, e10.epoch_time, permutedims(it_s[3, :, :]); gui = false)
 @test p isa GLMakie.Figure
@@ -1717,10 +2014,27 @@ p = plot_itpc_topo(it_locs, e10.epoch_time, 10 .* permutedims(it_s[3, :, :]);
 it_f = itpc_spec(e10; ch = "Fp1", flim = (2, 20), nfrq = 5).f
 p = plot_itpc_topo(it_locs, e10.epoch_time, it_f, it_s; gui = false)
 @test p isa GLMakie.Figure
-p = plot_itpc_topo(it_locs, e10.epoch_time, it_f, it_s; flim = (5, 20), frq = :log, mono = true, gui = false)
+p = plot_itpc_topo(
+    it_locs,
+    e10.epoch_time,
+    it_f,
+    it_s;
+    flim = (5, 20),
+    frq = :log,
+    mono = true,
+    gui = false,
+)
 @test p isa GLMakie.Figure
-@test_throws ArgumentError plot_itpc_topo(it_locs[1:4, :], e10.epoch_time, permutedims(it_s[3, :, :]))
-@test_throws ArgumentError plot_itpc_topo(it_locs, e10.epoch_time[1:10], permutedims(it_s[3, :, :]))
+@test_throws ArgumentError plot_itpc_topo(
+    it_locs[1:4, :],
+    e10.epoch_time,
+    permutedims(it_s[3, :, :]),
+)
+@test_throws ArgumentError plot_itpc_topo(
+    it_locs,
+    e10.epoch_time[1:10],
+    permutedims(it_s[3, :, :]),
+)
 @test_throws ArgumentError plot_itpc_topo(it_locs, e10.epoch_time, it_f[1:4], it_s)
 @test_throws ArgumentError plot_itpc_topo(it_locs, e10.epoch_time, it_f, it_s; frq = :ln)
 
@@ -1729,7 +2043,8 @@ p = plot_itpc_topo(it_locs, e10.epoch_time, it_f, it_s; flim = (5, 20), frq = :l
 it_r = itpc_spec(e10; ch = "Fp1", flim = (2, 20), nfrq = 5)
 # the number of wavelet cycles of this row (ncyc = (3, 10) over flim)
 it_nc = NA._itpc_ncyc(it_r.f[3], (3, 10); flim = (it_r.f[1], it_r.f[end]))
-@test NA._itpc_frq(e10, get_channel(e10; ch = "Fp1")[1], it_r.f[3]; ncyc = it_nc).itpcv ≈ it_r.itpcs[3, :]
+@test NA._itpc_frq(e10, get_channel(e10; ch = "Fp1")[1], it_r.f[3]; ncyc = it_nc).itpcv ≈
+      it_r.itpcs[3, :]
 p = plot_itpc(e10; ch = "Fp1", t = 2)
 @test any(c -> c isa GLMakie.PolarAxis && occursin("ITPC = ", c.title[]), p.content)
 p = plot_itpc(e10; ch = "Fp1", t = 2, z = true)
@@ -1742,7 +2057,15 @@ p = plot_itpc(e10; ch = "Fp1", type = :frq, f = it_r.f[3], flim = (2, 20))
 p = plot_itpc(e10; ch = it_ch, type = :topo, f = 10, gui = false)
 @test p isa GLMakie.Figure
 @test count(x -> x isa GLMakie.Makie.Scatter, axes_of(p)[1].scene.plots) == length(it_ch)
-p = plot_itpc(e10; ch = it_ch, type = :topo, flim = (2, 20), nfrq = 3, z = true, gui = false)
+p = plot_itpc(
+    e10;
+    ch = it_ch,
+    type = :topo,
+    flim = (2, 20),
+    nfrq = 3,
+    z = true,
+    gui = false,
+)
 @test p isa GLMakie.Figure
 @test_throws ArgumentError plot_itpc(e10; ch = "Fp1")
 @test_throws ArgumentError plot_itpc(e10; ch = "Fp1", type = :frq)
@@ -1753,35 +2076,68 @@ p = plot_itpc(e10; ch = it_ch, type = :topo, flim = (2, 20), nfrq = 3, z = true,
 
 @info "Test: object-level plots of measures (plot_*(obj))"
 @test plot_eros(e10; ch = "Fp1", tm = 1000) isa GLMakie.Figure
-@test plot_eros(average_epochs(e10); ch = "Fp1", method = :mt, flim = (0, 40)) isa GLMakie.Figure
+@test plot_eros(average_epochs(e10); ch = "Fp1", method = :mt, flim = (0, 40)) isa
+      GLMakie.Figure
 @test plot_erop(e10; ch = "Fp1", flim = (0, 40), frq = :log) isa GLMakie.Figure
 @test plot_imf(e10; ch = "Fp1", ep = 2, max_imf = 4) isa GLMakie.Figure
 p = plot_fi(e10; ch = "Fp1", ep = 2)
-@test any(d -> [q[2] for q in d] ≈ frqinst(e10; ch = "Fp1")[1, :, 2], line_data(axes_of(p)[1]))
+@test any(
+    d -> [q[2] for q in d] ≈ frqinst(e10; ch = "Fp1")[1, :, 2],
+    line_data(axes_of(p)[1]),
+)
 @test plot_dwc(e10; ch = "Fp1", l = 3) isa GLMakie.Figure
 for tp in (:amp, :pow, :spec, :hilbert)
     @test plot_env(e10; ch = "Fp1", type = tp) isa GLMakie.Figure
 end
 p = plot_env(e10; ch = "Fp1", ep = 3)
-@test any(d -> [q[2] for q in d] ≈ tenv(e10; ch = "Fp1").e[1, :, 3], line_data(axes_of(p)[1]))
+@test any(
+    d -> [q[2] for q in d] ≈ tenv(e10; ch = "Fp1").e[1, :, 3],
+    line_data(axes_of(p)[1]),
+)
 @test occursin("[epoch: 3]", axes_of(p)[1].title[])
 p = plot_ispc(e10; ch1 = "Fp1", ch2 = "Fp2", ep = 2)
 r = ispc(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 2, ep2 = 2)
-@test any(c -> c isa GLMakie.PolarAxis && occursin("ISPC = $(round(r.ispcv[1]; digits = 2))", c.title[]), p.content)
+@test any(
+    c ->
+        c isa GLMakie.PolarAxis &&
+        occursin("ISPC = $(round(r.ispcv[1]; digits = 2))", c.title[]),
+    p.content,
+)
 p = plot_pli(e10; ch1 = "Fp1", ch2 = "Fp2")
 @test count(c -> c isa GLMakie.PolarAxis, p.content) == 2
 @test plot_coherence(e10; ch1 = "Fp1", ch2 = "Fp2", flim = (0, 40)) isa GLMakie.Figure
-p = plot_coherence(e10; ch1 = ["Fp1", "F3"], ch2 = ["Fp2", "F4"], type = :imcoh, flim = (0, 40))
+p = plot_coherence(
+    e10;
+    ch1 = ["Fp1", "F3"],
+    ch2 = ["Fp2", "F4"],
+    type = :imcoh,
+    flim = (0, 40),
+)
 @test p isa GLMakie.Figure
 @test plot_granger(e10; ch = ["Fp1", "Fp2", "C3"], order = 2) isa GLMakie.Figure
-@test plot_granger(e10; ch = ["Fp1", "Fp2"], spectral = true, order = 2, nfrq = 32) isa GLMakie.Figure
+@test plot_granger(e10; ch = ["Fp1", "Fp2"], spectral = true, order = 2, nfrq = 32) isa
+      GLMakie.Figure
 p = plot_xac(e10; ch1 = "Fp1", ep = 2)
-@test any(d -> [q[2] for q in d] ≈ acor(e10; ch = "Fp1").autocor[1, :, 2], line_data(axes_of(p)[1]))
+@test any(
+    d -> [q[2] for q in d] ≈ acor(e10; ch = "Fp1").autocor[1, :, 2],
+    line_data(axes_of(p)[1]),
+)
 p = plot_xac(e10; ch1 = "Fp1", ch2 = "Fp2", type = :cov, ep = 3)
-@test any(d -> [q[2] for q in d] ≈ xcov(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 3, ep2 = 3).xc[1, :, 1], line_data(axes_of(p)[1]))
+@test any(
+    d ->
+        [q[2] for q in d] ≈
+        xcov(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 3, ep2 = 3).xc[1, :, 1],
+    line_data(axes_of(p)[1]),
+)
 @test occursin("[epoch: 3]", axes_of(p)[1].title[])
 @test plot_connectivity_circle(e10; ch = "eeg", ep = 2) isa GLMakie.Figure
-@test plot_connectivity_circle(e10; ch = ["Fp1", "Fp2", "C3"], measure = :ispc, threshold = 0.5, threshold_type = :g) isa GLMakie.Figure
+@test plot_connectivity_circle(
+    e10;
+    ch = ["Fp1", "Fp2", "C3"],
+    measure = :ispc,
+    threshold = 0.5,
+    threshold_type = :g,
+) isa GLMakie.Figure
 # errors: several channels where one is required, wrong types and epochs
 @test_throws ArgumentError plot_eros(e10; ch = "eeg")
 @test_throws ArgumentError plot_env(e10; ch = "Fp1", type = :x)
@@ -1858,18 +2214,52 @@ end
 cm = :viridis
 heatmap_cmap(f) = [x.colormap[] for x in f.content[1].scene.plots if x isa GLMakie.Heatmap]
 c_cm = corm(e10; ch = "eeg")[:, :, 1, 1]
-@test heatmap_cmap(plot_matrix(c_cm; xlabels = labels(e10)[channels], ylabels = labels(e10)[channels], cmap = cm)) == [cm]
+@test heatmap_cmap(
+    plot_matrix(
+        c_cm;
+        xlabels = labels(e10)[channels],
+        ylabels = labels(e10)[channels],
+        cmap = cm,
+    ),
+) == [cm]
 @test plot_topo(e10; ch = "eeg", tpos = 0, cmap = cm) isa GLMakie.Figure
 @test plot_topo(e10; ch = "eeg", tpos = [0, 0.5], ps = :s, cmap = cm) isa GLMakie.Figure
-@test plot_icatopo(eeg_new; ch = "eeg", ic = ica_data.ic, ic_mw = ica_data.ic_mw, ic_idx = 2:3, tpos = 8.01, cmap = cm) isa GLMakie.Figure
-@test plot_ica(eeg_new; ch = "eeg", ic = ica_data.ic, ic_mw = ica_data.ic_mw, cmap = cm, gui = false) isa GLMakie.Figure
-@test plot_erp(e10_erp; ch = ["Fp1", "Fp2"], type = :stack, cmap = cm, gui = false) isa GLMakie.Figure
-@test plot_erp(e10_erp; ch = "eeg", tm = [100, 250], tm_topo = true, cmap = cm, gui = false) isa GLMakie.Figure
+@test plot_icatopo(
+    eeg_new;
+    ch = "eeg",
+    ic = ica_data.ic,
+    ic_mw = ica_data.ic_mw,
+    ic_idx = 2:3,
+    tpos = 8.01,
+    cmap = cm,
+) isa GLMakie.Figure
+@test plot_ica(
+    eeg_new;
+    ch = "eeg",
+    ic = ica_data.ic,
+    ic_mw = ica_data.ic_mw,
+    cmap = cm,
+    gui = false,
+) isa GLMakie.Figure
+@test plot_erp(e10_erp; ch = ["Fp1", "Fp2"], type = :stack, cmap = cm, gui = false) isa
+      GLMakie.Figure
+@test plot_erp(
+    e10_erp;
+    ch = "eeg",
+    tm = [100, 250],
+    tm_topo = true,
+    cmap = cm,
+    gui = false,
+) isa GLMakie.Figure
 @test plot_spectrogram(e10; ep = 1, ch = "Fp1", cmap = cm, gui = false) isa GLMakie.Figure
-@test plot_spectrogram(e10; ep = 1, ch = ["Fp1", "Fp2"], cmap = cm, gui = false) isa GLMakie.Figure
-@test plot_spectrogram(e10; ep = 1, ch = "eeg", type = :topo, cmap = cm, gui = false) isa GLMakie.Figure
-@test plot_psd(e10; ep = 1, ch = ["Fp1", "Fp2"], type = :s3d, cmap = cm, gui = false) isa GLMakie.Figure
-@test plot_phs(e10; ep = 1, ch = ["Fp1", "Fp2"], type = :s3d, cmap = cm, gui = false) isa GLMakie.Figure
+@test plot_spectrogram(e10; ep = 1, ch = ["Fp1", "Fp2"], cmap = cm, gui = false) isa
+      GLMakie.Figure
+@test plot_spectrogram(e10; ep = 1, ch = "eeg", type = :topo, cmap = cm, gui = false) isa
+      GLMakie.Figure
+@test plot_psd(e10; ep = 1, ch = ["Fp1", "Fp2"], type = :s3d, cmap = cm, gui = false) isa
+      GLMakie.Figure
+@test plot_phs(e10; ep = 1, ch = ["Fp1", "Fp2"], type = :s3d, cmap = cm, gui = false) isa
+      GLMakie.Figure
 er_cm = eros(e10_erp; ch = "Fp1")
 @test plot_eros(er_cm.s, er_cm.f, er_cm.t; cmap = cm) isa GLMakie.Figure
 @test plot_mep(mep; ch = "all", type = :stack, cmap = cm) isa GLMakie.Figure
@@ -1880,12 +2270,14 @@ true
 
 @info "Test: save file dialog"
 # commands of the systems; the preferred program of the desktop first
-sd_prog(; kwargs...) = [first(c.exec) for c in NA._save_dialog_cmds("/tmp/a b.png"; kwargs...)]
+sd_prog(; kwargs...) =
+    [first(c.exec) for c in NA._save_dialog_cmds("/tmp/a b.png"; kwargs...)]
 @test sd_prog(os = :linux, desktop = "KDE") == ["kdialog", "zenity"]
 @test sd_prog(os = :linux, desktop = "ubuntu:GNOME") == ["zenity", "kdialog"]
 @test sd_prog(os = :macos) == ["osascript"]
 @test sd_prog(os = :windows) == ["powershell"]
-@test "/tmp/a b.png" in NA._save_dialog_cmds("/tmp/a b.png"; os = :linux, desktop = "KDE")[1].exec
+@test "/tmp/a b.png" in
+      NA._save_dialog_cmds("/tmp/a b.png"; os = :linux, desktop = "KDE")[1].exec
 if !Sys.iswindows()
     sd_dir = mktempdir()
     sd_file = joinpath(sd_dir, "a b")
@@ -1915,7 +2307,9 @@ end
 # not equally spaced, decreasing, one point: heat map
 @test all(isnothing, NA._cell_edges.(([1.0, 2.0, 4.0], [3.0, 2.0, 1.0], [1.0])))
 # the splines pass through the data; grid (threads) and single points: the same values
-let x = [0.0, 0.5, -0.4, 0.1, -0.6], y = [0.7, -0.2, 0.1, -0.5, -0.6], s = [1.0, -2.0, 3.0, 0.5, 2.0]
+let x = [0.0, 0.5, -0.4, 0.1, -0.6], y = [0.7, -0.2, 0.1, -0.5, -0.6],
+    s = [1.0, -2.0, 3.0, 0.5, 2.0]
+
     for m in (:tp, :mq, :imq, :ga)
         itp = NA._interpolator(m, x, y, s)
         @test itp(x, y) ≈ s

@@ -55,11 +55,21 @@ function coregister(
 )::Matrix{Float64}
     # validate
     all(c -> c in names(lm_mri), ("label", "x", "y", "z")) ||
-        throw(ArgumentError("lm_mri must have the columns label, x, y, z (import_landmarks())."))
+        throw(
+            ArgumentError(
+                "lm_mri must have the columns label, x, y, z (import_landmarks()).",
+            ),
+        )
     all(c -> c in names(dig), ("label", "kind", "x", "y", "z")) ||
-        throw(ArgumentError("dig must have the columns label, kind, x, y, z (import_dig())."))
+        throw(
+            ArgumentError("dig must have the columns label, kind, x, y, z (import_dig())."),
+        )
     landmarks_frame(lm_mri) === scalp.frame ||
-        throw(ArgumentError("lm_mri (:$(landmarks_frame(lm_mri))) and scalp (:$(scalp.frame)) must be in the same frame."))
+        throw(
+            ArgumentError(
+                "lm_mri (:$(landmarks_frame(lm_mri))) and scalp (:$(scalp.frame)) must be in the same frame.",
+            ),
+        )
     landmarks_frame(dig) === :head ||
         throw(ArgumentError("dig must be in the head frame (:$(landmarks_frame(dig)))."))
     iterations > 0 || throw(ArgumentError("iterations must be > 0."))
@@ -67,28 +77,64 @@ function coregister(
     isnothing(omit) || omit > 0 || throw(ArgumentError("omit must be > 0."))
 
     # landmarks present in both, with their weights
-    fid = [l for l in _COREG_FIDUCIALS if l in lm_mri.label && l in dig.label && get(weights, l, 0) > 0]
+    fid = [
+        l for l in _COREG_FIDUCIALS if
+        l in lm_mri.label && l in dig.label && get(weights, l, 0) > 0
+    ]
     length(fid) == 3 ||
-        throw(ArgumentError("nasion, LPA and RPA (with weights > 0) must be present in lm_mri and dig."))
+        throw(
+            ArgumentError(
+                "nasion, LPA and RPA (with weights > 0) must be present in lm_mri and dig.",
+            ),
+        )
     fp = _coreg_xyz(dig, fid)
     fq = _coreg_xyz(lm_mri, fid)
     fw = Float64[weights[l] for l in fid]
 
     # head shape points
     hsp = _coreg_xyz(dig, dig.label[in(kinds).(dig.kind)])
-    size(hsp, 1) >= 3 || throw(ArgumentError("dig must have at least 3 head shape points of kinds $kinds."))
+    size(hsp, 1) >= 3 ||
+        throw(ArgumentError("dig must have at least 3 head shape points of kinds $kinds."))
 
     # 1. fiducials
     T = _coreg_fit(fp, fq, fw; scale = scale)
     # 2. ICP (3. omit distant points and repeat)
     adj = _coreg_adjacency(scalp)
-    T = _coreg_icp(T, hsp, fp, fq, fw, scalp, adj; fid_match = fid_match, scale = scale, iterations = iterations, tol = tol)
+    T = _coreg_icp(
+        T,
+        hsp,
+        fp,
+        fq,
+        fw,
+        scalp,
+        adj;
+        fid_match = fid_match,
+        scale = scale,
+        iterations = iterations,
+        tol = tol,
+    )
     if !isnothing(omit)
         d = _coreg_dist(_apply_transform(T, hsp), scalp, adj)
         keep = d .<= omit
-        _info("$(count(!, keep)) of $(length(d)) head shape points farther than $omit mm from the scalp omitted")
-        count(keep) >= 3 || throw(ArgumentError("fewer than 3 head shape points within $omit mm of the scalp."))
-        T = _coreg_icp(T, hsp[keep, :], fp, fq, fw, scalp, adj; fid_match = fid_match, scale = scale, iterations = iterations, tol = tol)
+        _info(
+            "$(count(!, keep)) of $(length(d)) head shape points farther than $omit mm from the scalp omitted",
+        )
+        count(keep) >= 3 || throw(
+            ArgumentError("fewer than 3 head shape points within $omit mm of the scalp."),
+        )
+        T = _coreg_icp(
+            T,
+            hsp[keep, :],
+            fp,
+            fq,
+            fw,
+            scalp,
+            adj;
+            fid_match = fid_match,
+            scale = scale,
+            iterations = iterations,
+            tol = tol,
+        )
     end
     d = _coreg_dist(_apply_transform(T, hsp), scalp, adj)
     _info(
@@ -133,7 +179,10 @@ function coreg_error(
 end
 
 # coordinates (n × 3) of the labelled points, in the order of `labels`
-function _coreg_xyz(df::DataFrame, labels::AbstractVector{<:AbstractString})::Matrix{Float64}
+function _coreg_xyz(
+    df::DataFrame,
+    labels::AbstractVector{<:AbstractString},
+)::Matrix{Float64}
     idx = [findfirst(==(l), df.label) for l in labels]
     return Float64.(Matrix(df[idx, [:x, :y, :z]]))
 end
@@ -155,7 +204,9 @@ function _coreg_fit(
     d = sign(LinearAlgebra.det(F.V * F.U'))
     D = LinearAlgebra.Diagonal([1.0, 1.0, d == 0 ? 1.0 : d])
     R = F.V * D * F.U'
-    s = scale ? sum(F.S .* LinearAlgebra.diag(D)) / sum(w .* vec(sum(P .^ 2; dims = 2))) : 1.0
+    s =
+        scale ? sum(F.S .* LinearAlgebra.diag(D)) / sum(w .* vec(sum(P .^ 2; dims = 2))) :
+        1.0
     t = mq .- s .* (R * mp)
     return [s .* R t; 0 0 0 1]
 end
@@ -176,13 +227,19 @@ function _coreg_icp(
 )::Matrix{Float64}
     p = [hsp; fp]
     w = [ones(size(hsp, 1)); fw]
-    for _ in 1:iterations
+    for _ = 1:iterations
         q = _coreg_closest(_apply_transform(T, hsp), scalp, adj)
         # landmarks: closest points of the scalp or the landmarks of the MRI
-        qf = fid_match === :nearest ? _coreg_closest(_apply_transform(T, fp), scalp, adj) : fq
+        qf =
+            fid_match === :nearest ? _coreg_closest(_apply_transform(T, fp), scalp, adj) :
+            fq
         T_new = _coreg_fit(p, [q; qf], w; scale = scale)
         # change: largest displacement of the head shape points
-        ch = maximum(LinearAlgebra.norm.(eachrow(_apply_transform(T_new, hsp) .- _apply_transform(T, hsp))))
+        ch = maximum(
+            LinearAlgebra.norm.(
+                eachrow(_apply_transform(T_new, hsp) .- _apply_transform(T, hsp)),
+            ),
+        )
         T = T_new
         ch < tol && break
     end
@@ -191,7 +248,7 @@ end
 
 # triangles of each vertex
 function _coreg_adjacency(srf::NA.SURFACE)::Vector{Vector{Int64}}
-    adj = [Int64[] for _ in 1:size(srf.vertices, 1)]
+    adj = [Int64[] for _ = 1:size(srf.vertices, 1)]
     for (i, f) in enumerate(eachrow(srf.faces)), v in f
         push!(adj[v], i)
     end
@@ -199,7 +256,10 @@ function _coreg_adjacency(srf::NA.SURFACE)::Vector{Vector{Int64}}
 end
 
 # index of the vertex nearest to the point `p` and its squared distance
-function _nearest_vertex(v::AbstractMatrix{<:Real}, p::AbstractVector{<:Real})::Tuple{Int64, Float64}
+function _nearest_vertex(
+    v::AbstractMatrix{<:Real},
+    p::AbstractVector{<:Real},
+)::Tuple{Int64, Float64}
     k, best = 1, Inf
     p1, p2, p3 = p[1], p[2], p[3]
     @inbounds for i in axes(v, 1)
@@ -233,7 +293,11 @@ function _coreg_closest(
     return q
 end
 
-_coreg_dist(p::AbstractMatrix{<:Real}, srf::NA.SURFACE, adj::Vector{Vector{Int64}})::Vector{Float64} =
+_coreg_dist(
+    p::AbstractMatrix{<:Real},
+    srf::NA.SURFACE,
+    adj::Vector{Vector{Int64}},
+)::Vector{Float64} =
     LinearAlgebra.norm.(eachrow(p .- _coreg_closest(p, srf, adj)))
 
 # closest point of triangle abc to point p
@@ -242,7 +306,19 @@ _closest_point_triangle(
     a::AbstractVector{<:Real},
     b::AbstractVector{<:Real},
     c::AbstractVector{<:Real},
-)::Vector{Float64} = collect(_closest_on_tri(ntuple.((k -> Float64(p[k]), k -> Float64(a[k]), k -> Float64(b[k]), k -> Float64(c[k])), 3)...))
+)::Vector{Float64} = collect(
+    _closest_on_tri(
+        ntuple.(
+            (
+                k -> Float64(p[k]),
+                k -> Float64(a[k]),
+                k -> Float64(b[k]),
+                k -> Float64(c[k]),
+            ),
+            3,
+        )...,
+    ),
+)
 
 """
     locs_project(locs, scalp, T; <keyword arguments>)
@@ -334,10 +410,15 @@ function locs_project!(
     DataFrames.nrow(obj.locs) > 0 || throw(ArgumentError("OBJ has no channel locations."))
     c = locs_coord(obj)
     isempty(c.unit) &&
-        throw(ArgumentError("The unit of the channel locations is unknown; set it with set_locs_coord!()."))
+        throw(
+            ArgumentError(
+                "The unit of the channel locations is unknown; set it with set_locs_coord!().",
+            ),
+        )
     eeg = get_channel(obj; type = "eeg")
     isempty(eeg) && throw(ArgumentError("OBJ has no EEG channels."))
-    obj.locs[!, :] = locs_project(obj.locs, scalp, T; method = method, labels = eeg, unit = c.unit)[!, :]
+    obj.locs[!, :] =
+        locs_project(obj.locs, scalp, T; method = method, labels = eeg, unit = c.unit)[!, :]
     _history!(obj, "locs_project!", (; T = T, method = method))
     return nothing
 end

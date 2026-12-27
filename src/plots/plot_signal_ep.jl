@@ -234,7 +234,10 @@ function plot_ep(
         GLMakie.xlims!(ax_ep, seg)
         GLMakie.linkxaxes!(ax1, ax_ep)
         # mouse events (epoch selection, channel info) are handled by ax1
-        foreach(k -> Makie.deregister_interaction!(ax_ep, k), collect(keys(Makie.interactions(ax_ep))))
+        foreach(
+            k -> Makie.deregister_interaction!(ax_ep, k),
+            collect(keys(Makie.interactions(ax_ep))),
+        )
     end
 
     # highlight selected epochs (drawn first so that signal stays on top)
@@ -360,7 +363,10 @@ function plot_ep(
         # scale values below the channel labels, updated with the gain
         _scale_labels!(
             fig, ax1,
-            lift(rr -> _scale_rows(type, rr, ctypes_uni_pos, ctypes, ctypes_uni, cunits), r),
+            lift(
+                rr -> _scale_rows(type, rr, ctypes_uni_pos, ctypes, ctypes_uni, cunits),
+                r,
+            ),
             gain, length(ctypes_uni),
         )
     end

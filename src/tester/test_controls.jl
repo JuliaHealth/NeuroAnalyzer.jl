@@ -259,7 +259,8 @@ function test_scale!(
     foreach(p -> GLMakie.translate!(p, 0, 0, 1000), plots)
     m = _TEST_SCALE_MARGIN
     c = TESTCONTROL(
-        :scale, label, copy(labels), [GLMakie.Rect2f(x0 - m, y0, size[1] + 2 * m, size[2])],
+        :scale, label, copy(labels),
+        [GLMakie.Rect2f(x0 - m, y0, size[1] + 2 * m, size[2])],
         plots, 0, enabled, 0, f, NaN, Float64.((range..., step)), "", 0,
     )
     isnothing(value) || (c.value = _test_scale_value(c, Float64(value)))
@@ -326,10 +327,12 @@ function test_input!(
     font_size > 0 || throw(ArgumentError("font_size must be > 0."))
     box = GLMakie.Rect2f(position .- size ./ 2, size)
     plots = _test_box!(
-        w, box, "", font_size, font; word_wrap_width = max(size[1] - font_size, font_size),
+        w, box, "", font_size, font;
+        word_wrap_width = max(size[1] - font_size, font_size),
     )
     for a in text * characters
-        _test_can_draw(plots[2], a) || throw(ArgumentError("The character $(repr(a)) cannot be drawn."))
+        _test_can_draw(plots[2], a) ||
+            throw(ArgumentError("The character $(repr(a)) cannot be drawn."))
     end
     if characters != ""
         # the first drawing of a character takes about 35 ms; the picture is not shown
@@ -339,7 +342,8 @@ function test_input!(
         plots[2].visible = false
     end
     c = TESTCONTROL(
-        :input, label, String[], [box], plots, 0, enabled, 0, f, NaN, (0.0, 0.0, 0.0), text,
+        :input, label, String[], [box], plots, 0, enabled, 0, f, NaN, (0.0, 0.0, 0.0),
+        text,
         max_length,
     )
     _test_control_color!(c)

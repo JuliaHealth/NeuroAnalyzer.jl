@@ -18,15 +18,25 @@ function _simnibs_structs(x)::Vector{Dict{String, Any}}
     x isa AbstractDict && return [Dict{String, Any}(x)]
     if x isa MAT.MatlabStructArray
         isempty(x.names) && return Dict{String, Any}[]
-        return [Dict{String, Any}(n => x[n][i] for n in x.names) for i in eachindex(x[x.names[1]])]
+        return [
+            Dict{String, Any}(n => x[n][i] for n in x.names) for
+            i in eachindex(x[x.names[1]])
+        ]
     end
-    x isa AbstractArray && return reduce(vcat, [_simnibs_structs(y) for y in vec(x)]; init = Dict{String, Any}[])
+    x isa AbstractArray && return reduce(
+        vcat,
+        [_simnibs_structs(y) for y in vec(x)];
+        init = Dict{String, Any}[],
+    )
     return Dict{String, Any}[]
 end
 
 # value of a MAT field as a vector of Float64 (empty if missing)
 _simnibs_vec(d::AbstractDict, k::String)::Vector{Float64} =
-    (v = get(d, k, nothing); v isa AbstractArray{<:Real} || v isa Real ? Float64.(vec([v;])) : Float64[])
+    (
+        v = get(d, k, nothing);
+        v isa AbstractArray{<:Real} || v isa Real ? Float64.(vec([v;])) : Float64[]
+    )
 
 # unit of a field or overlay (angles of the overlays: radians)
 _simnibs_unit(f::String)::String =
@@ -35,11 +45,15 @@ _simnibs_unit(f::String)::String =
 # tissues (SimNIBS tissue tags) and conductivities (S/m) of a list of a SimNIBS session
 function _simnibs_cond(p::AbstractDict)::DataFrame
     cond = _simnibs_structs(get(p, "cond", nothing))
-    tags = [i for i in eachindex(cond) if get(cond[i], "name", "") isa String && !isempty(cond[i]["name"])]
+    tags = [
+        i for i in eachindex(cond) if
+        get(cond[i], "name", "") isa String && !isempty(cond[i]["name"])
+    ]
     return DataFrame(
         :tag => tags,
         :tissue => [String(cond[i]["name"]) for i in tags],
-        :conductivity => [(v = _simnibs_vec(cond[i], "value"); isempty(v) ? NaN : v[1]) for i in tags],
+        :conductivity =>
+            [(v = _simnibs_vec(cond[i], "value"); isempty(v) ? NaN : v[1]) for i in tags],
     )
 end
 
@@ -64,12 +78,13 @@ function _simnibs_montage(
         # centre; z points into the head; position on the scalp: centre + distance × z
         mtx = [
             (m = get(q, "matsimnibs", nothing);
-             m isa AbstractMatrix{<:Real} && size(m) == (4, 4) ? Float64.(m) : nothing)
+                m isa AbstractMatrix{<:Real} && size(m) == (4, 4) ? Float64.(m) : nothing)
             for q in pos
         ]
         dist = [(d = _simnibs_vec(q, "distance"); isempty(d) ? NaN : d[1]) for q in pos]
         ctr = [
-            isnothing(m) ? xyz(q, "centre") : m[1:3, 4] .+ (isnan(d) ? 0.0 : d) .* m[1:3, 3]
+            isnothing(m) ? xyz(q, "centre") :
+            m[1:3, 4] .+ (isnan(d) ? 0.0 : d) .* m[1:3, 3]
             for (q, m, d) in zip(pos, mtx, dist)
         ]
         # direction of the coil handle (y axis): a point 10 mm from the position
@@ -89,7 +104,9 @@ function _simnibs_montage(
             :coil => fill(basename(string(get(p, "fnamecoil", ""))), length(pos)),
             :distance => dist,
             # A/s → A/µs
-            :didt => [(d = _simnibs_vec(q, "didt"); isempty(d) ? NaN : d[1] / 1e6) for q in pos],
+            :didt => [
+                (d = _simnibs_vec(q, "didt"); isempty(d) ? NaN : d[1] / 1e6) for q in pos
+            ],
             :intensity => fill(NaN, length(pos)),
         )
         return NA.NIBSMONTAGE(
@@ -116,8 +133,11 @@ function _simnibs_montage(
             :ydir_z => [c[3] for c in ydir],
             :channel => ch,
             # A → mA
-            :current => [1 <= c <= length(currents) ? 1_000 * currents[c] : NaN for c in ch],
-            :shape => [s in ("rect", "rectangle") ? :rect : s == "ellipse" ? :ellipse : :custom for s in shp],
+            :current =>
+                [1 <= c <= length(currents) ? 1_000 * currents[c] : NaN for c in ch],
+            :shape => [
+                s in ("rect", "rectangle") ? :rect : s == "ellipse" ? :ellipse : :custom for s in shp
+            ],
             :width => [isempty(d) ? NaN : d[1] for d in dims],
             :height => [length(d) < 2 ? NaN : d[2] for d in dims],
             :thickness => [_simnibs_vec(e, "thickness") for e in el],
@@ -142,19 +162,30 @@ function _simnibs_session(file_name::String, list::Union{Nothing, Int64})::NA.NI
     isempty(pl) && throw(ArgumentError("$file_name contains no stimulation (poslist)."))
     types = [replace(string(get(p, "type", "")), "LIST" => "") for p in pl]
     # lists with electrodes or coil positions (the SimNIBS GUI may save empty lists)
-    full = [!isempty(_simnibs_structs(get(p, "electrode", nothing))) || !isempty(_simnibs_structs(get(p, "pos", nothing))) for p in pl]
-    lists = join(["$i: $t$(full[i] ? "" : " (empty)")" for (i, t) in enumerate(types)], ", ")
+    full = [
+        !isempty(_simnibs_structs(get(p, "electrode", nothing))) ||
+            !isempty(_simnibs_structs(get(p, "pos", nothing))) for p in pl
+    ]
+    lists =
+        join(["$i: $t$(full[i] ? "" : " (empty)")" for (i, t) in enumerate(types)], ", ")
     if isnothing(list)
         count(full) == 1 ||
-            throw(ArgumentError("$file_name contains $(count(full)) lists with electrodes or coil positions ($lists), select one with list."))
+            throw(
+                ArgumentError(
+                    "$file_name contains $(count(full)) lists with electrodes or coil positions ($lists), select one with list.",
+                ),
+            )
         list = findfirst(full)
     end
-    1 <= list <= length(pl) || throw(ArgumentError("list must be in [1, $(length(pl))] ($lists)."))
+    1 <= list <= length(pl) ||
+        throw(ArgumentError("list must be in [1, $(length(pl))] ($lists)."))
     p = pl[list]
     n = get(p, "name", "")
     name = n isa String && !isempty(n) ? n : "$(types[list]) $list"
     m = _simnibs_montage(mat, p, nothing, name)
-    isnothing(m) && throw(ArgumentError("List $list of $file_name has no electrodes or coil positions."))
+    isnothing(m) && throw(
+        ArgumentError("List $list of $file_name has no electrodes or coil positions."),
+    )
     sp = get(mat, "subpath", "")
     merge!(
         m.header,
@@ -162,13 +193,16 @@ function _simnibs_session(file_name::String, list::Union{Nothing, Int64})::NA.NI
             :file_name => file_name,
             :list => list,
             :type => types[list],
-            :subject => sp isa String && !isempty(sp) ? basename(rstrip(sp, ['/', '\\'])) : nothing,
+            :subject =>
+                sp isa String && !isempty(sp) ? basename(rstrip(sp, ['/', '\\'])) : nothing,
             :date => get(mat, "date", nothing),
             :anisotropy => get(p, "anisotropy_type", nothing),
             :conductivity => _simnibs_cond(p),
         ),
     )
-    _info("Imported SimNIBS session $(basename(file_name)), list $list ($(types[list])): $(DataFrames.nrow(m.elements)) $(m.type === :tes ? "electrodes" : "coil positions")")
+    _info(
+        "Imported SimNIBS session $(basename(file_name)), list $list ($(types[list])): $(DataFrames.nrow(m.elements)) $(m.type === :tes ? "electrodes" : "coil positions")",
+    )
     return m
 end
 
@@ -220,29 +254,47 @@ function import_simnibs(
     _check_var(space, [:subject, :mni], "space")
     fn_ok = [:v, :E, :magnE, :J, :magnJ, :conductivity]
     for f in fields
-        f in fn_ok || throw(ArgumentError("fields must be one or more of $(join(":" .* string.(fn_ok), ", "))."))
+        f in fn_ok || throw(
+            ArgumentError(
+                "fields must be one or more of $(join(":" .* string.(fn_ok), ", ")).",
+            ),
+        )
     end
 
     # simulations: results (<simulation>.msh) or volumes of the folder
     vol_dir = joinpath(path, space === :subject ? "subject_volumes" : "mni_volumes")
     sims = [splitext(f)[1] for f in readdir(path) if endswith(f, ".msh")]
     if isempty(sims) && isdir(vol_dir)
-        sims = unique([replace(f, r"(_MNI)?_(v|E|magnE|J|magnJ|conductivity)\.nii(\.gz)?$" => "")
-                       for f in readdir(vol_dir) if occursin(r"\.nii(\.gz)?$", f)])
+        sims = unique([
+            replace(f, r"(_MNI)?_(v|E|magnE|J|magnJ|conductivity)\.nii(\.gz)?$" => "")
+            for f in readdir(vol_dir) if occursin(r"\.nii(\.gz)?$", f)
+        ])
     end
     isempty(sims) && throw(ArgumentError("No SimNIBS simulation found in $path."))
     if isnothing(sim)
         length(sims) == 1 || throw(
-            ArgumentError("$path contains $(length(sims)) simulations, select one with sim: $(join(sims, ", "))."),
+            ArgumentError(
+                "$path contains $(length(sims)) simulations, select one with sim: $(join(sims, ", ")).",
+            ),
         )
         sim = sims[1]
     else
-        sim in sims || throw(ArgumentError("Simulation $sim not found in $path; available: $(join(sims, ", "))."))
+        sim in sims || throw(
+            ArgumentError(
+                "Simulation $sim not found in $path; available: $(join(sims, ", ")).",
+            ),
+        )
     end
 
     # settings of the simulation (.mat) and the SimNIBS version (log)
-    mats = sort([f for f in readdir(path; join = true) if occursin(r"^simnibs_simulation_.*\.mat$", basename(f))])
-    logs = sort([f for f in readdir(path; join = true) if occursin(r"^simnibs_simulation_.*\.log$", basename(f))])
+    mats = sort([
+        f for f in readdir(path; join = true) if
+        occursin(r"^simnibs_simulation_.*\.mat$", basename(f))
+    ])
+    logs = sort([
+        f for f in readdir(path; join = true) if
+        occursin(r"^simnibs_simulation_.*\.log$", basename(f))
+    ])
     header = Dict{Symbol, Any}(
         :program => "SimNIBS",
         :version => nothing,
@@ -269,7 +321,8 @@ function import_simnibs(
         end
         header[:date] = get(mat, "date", nothing)
         sp = get(mat, "subpath", "")
-        header[:subject] = sp isa String && !isempty(sp) ? basename(rstrip(sp, ['/', '\\'])) : nothing
+        header[:subject] =
+            sp isa String && !isempty(sp) ? basename(rstrip(sp, ['/', '\\'])) : nothing
         # simulation of the session (poslist) with this output file
         pl = _simnibs_structs(get(mat, "poslist", nothing))
         # by the output file (fnamefem), or by the numbers of the list and the position in the
@@ -286,7 +339,9 @@ function import_simnibs(
         end
         isnothing(k) && length(pl) == 1 && (k = 1)
         if isnothing(k)
-            _info("Simulation $sim not found in $(basename(mats[end])): the montage is not imported")
+            _info(
+                "Simulation $sim not found in $(basename(mats[end])): the montage is not imported",
+            )
         else
             p = pl[k]
             header[:type] = replace(string(get(p, "type", "")), "LIST" => "")
@@ -300,12 +355,18 @@ function import_simnibs(
     volumes = Dict{Symbol, NA.MRI}()
     if !isempty(fields)
         isdir(vol_dir) || throw(
-            ArgumentError("No $(basename(vol_dir)) folder in $path: run the simulation with the $(space === :subject ? "map_to_vol" : "map_to_MNI") option."),
+            ArgumentError(
+                "No $(basename(vol_dir)) folder in $path: run the simulation with the $(space === :subject ? "map_to_vol" : "map_to_MNI") option.",
+            ),
         )
         for f in fields
-            fn = joinpath(vol_dir, sim * (space === :mni ? "_MNI_" : "_") * string(f) * ".nii.gz")
+            fn = joinpath(
+                vol_dir,
+                sim * (space === :mni ? "_MNI_" : "_") * string(f) * ".nii.gz",
+            )
             isfile(fn) || (fn = replace(fn, r"\.gz$" => ""))
-            isfile(fn) || throw(ArgumentError("Volume of the field $f not found: $fn(.gz)."))
+            isfile(fn) ||
+                throw(ArgumentError("Volume of the field $f not found: $fn(.gz)."))
             v = import_nifti(fn; frame = space === :subject ? :ras : :mni)
             merge!(
                 v.header,
@@ -326,7 +387,9 @@ function import_simnibs(
     if surface
         ov_dir = joinpath(path, "subject_overlays")
         isdir(ov_dir) || throw(
-            ArgumentError("No subject_overlays folder in $path: run the simulation with the map_to_surf option (or use surface = false)."),
+            ArgumentError(
+                "No subject_overlays folder in $path: run the simulation with the map_to_surf option (or use surface = false).",
+            ),
         )
         hemis = NA.SURFACE[]
         units = Dict{Symbol, String}()
@@ -342,7 +405,11 @@ function import_simnibs(
                 q = f[(length(pre) + 1):end]
                 x = import_curv(joinpath(ov_dir, f))
                 length(x) == size(s.vertices, 1) ||
-                    throw(ArgumentError("$f has $(length(x)) values, $(size(s.vertices, 1)) expected (vertices of $h.central)."))
+                    throw(
+                        ArgumentError(
+                            "$f has $(length(x)) values, $(size(s.vertices, 1)) expected (vertices of $h.central).",
+                        ),
+                    )
                 k = Symbol(replace(q, "." => "_"))
                 s.values[k] = reshape(x, :, 1)
                 units[k] = _simnibs_unit(q)
@@ -365,7 +432,10 @@ function import_simnibs(
 
     _info(
         "Imported SimNIBS simulation $sim: $(length(volumes)) volume$(length(volumes) == 1 ? "" : "s")" *
-        (isnothing(srf) ? "" : ", surface ($(size(srf.vertices, 1)) vertices, $(length(srf.values)) fields)") *
+        (
+            isnothing(srf) ? "" :
+            ", surface ($(size(srf.vertices, 1)) vertices, $(length(srf.values)) fields)"
+        ) *
         (isnothing(montage) ? "" : ", $(DataFrames.nrow(montage.elements)) electrodes"),
     )
 

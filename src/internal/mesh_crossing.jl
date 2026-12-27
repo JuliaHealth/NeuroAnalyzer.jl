@@ -13,7 +13,8 @@ struct _TriGrid
     cells::Matrix{Vector{Int64}}    # triangles whose bounding box overlaps the cell
 end
 
-_vtx(v::AbstractMatrix{<:Real}, i::Integer)::NTuple{3, Float64} = @inbounds (v[i, 1], v[i, 2], v[i, 3])
+_vtx(v::AbstractMatrix{<:Real}, i::Integer)::NTuple{3, Float64} =
+    @inbounds (v[i, 1], v[i, 2], v[i, 3])
 
 function _TriGrid(v::AbstractMatrix{<:Real}, f::AbstractMatrix{<:Integer})
     x0, x1 = extrema(@view(v[:, 1]))
@@ -89,8 +90,17 @@ function _edges_cross(
             p, q = _vtx(v1, i), _vtx(v1, j)
             i1, i2 = floor.(Int64, (minmax(p[1], q[1]) .- g2.x0) ./ g2.h) .+ 1
             j1, j2 = floor.(Int64, (minmax(p[2], q[2]) .- g2.y0) ./ g2.h) .+ 1
-            for cj = max(j1, 1):min(j2, g2.ny), ci = max(i1, 1):min(i2, g2.nx), u in g2.cells[ci, cj]
-                if _segment_tri(p, q, _vtx(v2, f2[u, 1]), _vtx(v2, f2[u, 2]), _vtx(v2, f2[u, 3]))
+            for cj = max(j1, 1):min(j2, g2.ny),
+                ci = max(i1, 1):min(i2, g2.nx),
+                u in g2.cells[ci, cj]
+
+                if _segment_tri(
+                    p,
+                    q,
+                    _vtx(v2, f2[u, 1]),
+                    _vtx(v2, f2[u, 2]),
+                    _vtx(v2, f2[u, 3]),
+                )
                     found[] = true
                     break
                 end
@@ -111,7 +121,8 @@ function _surface_nested(
     Threads.@threads for i in eachindex(out)
         out[i] = !_grid_inside(_vtx(inner.vertices, i), outer.vertices, outer.faces, g)
     end
-    nested = !any(out) &&
+    nested =
+        !any(out) &&
         !_edges_cross(inner.vertices, inner.faces, outer.vertices, outer.faces, g) &&
         !_edges_cross(
             outer.vertices, outer.faces, inner.vertices, inner.faces,

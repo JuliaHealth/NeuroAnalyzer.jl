@@ -335,12 +335,14 @@ function import_cnt(
         seek(fid, begdata)
         # CNT stores samples in multiplexed order: ch1_s1, ch2_s1, ..., chN_s1, ch1_s2, ...
         # read into a flat buffer - avoids millions of individual _fread calls
-        raw = read!(fid, Matrix{data_format === :i32 ? Int32 : Int16}(undef, ch_n, nums))
+        raw =
+            read!(fid, Matrix{data_format === :i32 ? Int32 : Int16}(undef, ch_n, nums))
 
         # scale to μV: value_μV = (raw - baseline) × sensitivity × (calibration / 204.8)
         data = zeros(ch_n, nums, 1)
         _scale_samples!(
-            data, raw, ltoh, csenstivity .* (ccalib ./ 204.8); offset = Float64.(cbaseline),
+            data, raw, ltoh, csenstivity .* (ccalib ./ 204.8);
+            offset = Float64.(cbaseline),
         )
 
         # ------------------------------------------------------------ #

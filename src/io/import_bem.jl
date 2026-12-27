@@ -1,7 +1,8 @@
 export import_bem
 
 # FIFF BEM surface identifiers (FIFFV_BEM_SURF_ID_*): name, innermost first
-const _FIFF_BEM_SURF = Dict(1 => "inner_skull", 2 => "csf", 3 => "outer_skull", 4 => "scalp")
+const _FIFF_BEM_SURF =
+    Dict(1 => "inner_skull", 2 => "csf", 3 => "outer_skull", 4 => "scalp")
 # FIFF BEM approximation (FIFFV_BEM_APPROX_*): collocation method
 const _FIFF_BEM_APPROX = Dict(1 => :constant, 2 => :linear)
 # default conductivities (S/m) of MNE-Python, innermost first: brain, skull, scalp
@@ -116,7 +117,11 @@ function _import_bem_fiff(file_name::String)::NA.BEM
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     _is_fiff_name(file_name) ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz) or a bem/ folder."))
+        throw(
+            ArgumentError(
+                "$file_name is not a FIFF file (.fif, .fif.gz) or a bem/ folder.",
+            ),
+        )
 
     _, _, _, fo = _fiff_read_tags(file_name)
     insts = _fiff_instances(fo, "bem_surf")
@@ -142,7 +147,8 @@ function _import_bem_fiff(file_name::String)::NA.BEM
         s = g("bem_sigma")
         nn = g("bem_surf_normals")
         values = Dict{Symbol, Matrix{Float64}}()
-        nn isa AbstractMatrix && size(nn) == size(nodes) && (values[:normals] = Float64.(nn))
+        nn isa AbstractMatrix && size(nn) == size(nodes) &&
+            (values[:normals] = Float64.(nn))
         name = get(_FIFF_BEM_SURF, id, "surface")
         push!(ids, id)
         # float32 in the file: shortest decimal representation (0.3, not 0.30000001192092896)
@@ -154,13 +160,18 @@ function _import_bem_fiff(file_name::String)::NA.BEM
                 Int64.(tris);
                 values = values,
                 frame = frame,
-                header = Dict{Symbol, Any}(:surface => name, :id => id, :file_name => file_name),
+                header = Dict{Symbol, Any}(
+                    :surface => name,
+                    :id => id,
+                    :file_name => file_name,
+                ),
             ),
         )
     end
 
     # innermost first: by identifier (brain < CSF < skull < head), otherwise reverse file order
-    p = all(in(keys(_FIFF_BEM_SURF)), ids) && allunique(ids) ? sortperm(ids) :
+    p =
+        all(in(keys(_FIFF_BEM_SURF)), ids) && allunique(ids) ? sortperm(ids) :
         collect(length(ids):-1:1)
     surfs = surfs[p]
     sigma = sigma[p]
@@ -174,13 +185,17 @@ function _import_bem_fiff(file_name::String)::NA.BEM
     # solution: blocks of rows/columns per surface (vertices or triangles) in file order
     sol = _fiff_get(fo, "bem_pot_solution"; block = "bem")
     approx = _fiff_get(fo, "bem_approx"; block = "bem")
-    method = isnothing(approx) ? :linear : get(_FIFF_BEM_APPROX, Int(first(approx)), :unknown)
+    method =
+        isnothing(approx) ? :linear : get(_FIFF_BEM_APPROX, Int(first(approx)), :unknown)
     method in _BEM_METHODS ||
         throw(ArgumentError("$file_name: unsupported BEM approximation $(first(approx))."))
     if isnothing(sol)
         sol = zeros(0, 0)
     else
-        n = [method === :linear ? size(s.vertices, 1) : size(s.faces, 1) for s in surfs[invperm(p)]]
+        n = [
+            method === :linear ? size(s.vertices, 1) : size(s.faces, 1) for
+            s in surfs[invperm(p)]
+        ]
         off = cumsum([0; n])
         blocks = [(off[i] + 1):off[i + 1] for i in eachindex(n)]
         idx = reduce(vcat, collect.(blocks[p]))

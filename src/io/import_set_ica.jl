@@ -62,10 +62,15 @@ function import_set_ica(
     # channels of the decomposition: the original labels or those cleaned by import_set()
     raw = _set_labels(dataset)
     all(1 .<= d.ch .<= length(raw)) ||
-        throw(ArgumentError("$file_name: invalid channel numbers of the ICA decomposition."))
+        throw(
+            ArgumentError("$file_name: invalid channel numbers of the ICA decomposition."),
+        )
     cleaned = _clean_labels(raw)
     l_obj = labels(obj)
-    ch = [something(findfirst(==(raw[i]), l_obj), findfirst(==(cleaned[i]), l_obj), 0) for i in d.ch]
+    ch = [
+        something(findfirst(==(raw[i]), l_obj), findfirst(==(cleaned[i]), l_obj), 0) for
+        i in d.ch
+    ]
     missing_ch = cleaned[d.ch[ch .== 0]]
     isempty(missing_ch) || throw(
         ArgumentError(
@@ -73,7 +78,11 @@ function import_set_ica(
         ),
     )
     allunique(ch) ||
-        throw(ArgumentError("$file_name: labels of the channels of the ICA decomposition are not unique."))
+        throw(
+            ArgumentError(
+                "$file_name: labels of the channels of the ICA decomposition are not unique.",
+            ),
+        )
 
     # order of the channels of obj
     p = sortperm(ch)
@@ -93,7 +102,8 @@ function import_set_ica(
     )
 
     return (;
-        ic = _ica_split(obj, ic), ic_mw, ic_var, ic_uw, ch = l_obj[ch], reject, iclabel = _set_iclabel(dataset, n),
+        ic = _ica_split(obj, ic), ic_mw, ic_var, ic_uw, ch = l_obj[ch], reject,
+        iclabel = _set_iclabel(dataset, n),
     )
 end
 
@@ -104,7 +114,9 @@ _set_matrix(v)::Matrix{Float64} =
 
 # ICA decomposition of an EEGLAB dataset: mixing and unmixing matrix and the channel numbers;
 # `nothing`: no decomposition
-function _set_ica(dataset::AbstractDict)::Union{
+function _set_ica(
+    dataset::AbstractDict,
+)::Union{
     Nothing,
     @NamedTuple{ic_mw::Matrix{Float64}, ic_uw::Matrix{Float64}, ch::Vector{Int64}},
 }
@@ -114,9 +126,12 @@ function _set_ica(dataset::AbstractDict)::Union{
     if isempty(w)
         ic_uw = LinearAlgebra.pinv(ic_mw)
     else
-        isempty(s) || size(w, 2) == size(s, 1) || throw(
-            ArgumentError("ICA weights $(size(w)) and sphere $(size(s)) of the dataset do not match."),
-        )
+        isempty(s) || size(w, 2) == size(s, 1) ||
+            throw(
+                ArgumentError(
+                    "ICA weights $(size(w)) and sphere $(size(s)) of the dataset do not match.",
+                ),
+            )
         ic_uw = isempty(s) ? w : w * s
         isempty(ic_mw) && (ic_mw = LinearAlgebra.pinv(ic_uw))
     end
@@ -146,11 +161,15 @@ function _set_iclabel(dataset::AbstractDict, n::Int64)::Union{Nothing, DataFrame
         d = get(d, k, nothing)
         d isa AbstractDict || return nothing
     end
-    cls = [replace(lowercase(c), " " => "_") for c in _set_strings(get(d, "classes", nothing))]
+    cls = [
+        replace(lowercase(c), " " => "_") for c in _set_strings(get(d, "classes", nothing))
+    ]
     p = _set_matrix(get(d, "classifications", nothing))
     isempty(p) && return nothing
     if size(p) != (n, length(cls))
-        _warn("The ICLabel classification does not match the ICA decomposition; not imported.")
+        _warn(
+            "The ICLabel classification does not match the ICA decomposition; not imported.",
+        )
         return nothing
     end
     df = DataFrame(:component => 1:n)

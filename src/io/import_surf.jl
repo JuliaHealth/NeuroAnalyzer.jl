@@ -37,7 +37,9 @@ function import_surf(file_name::String; tkr::Bool = false)::NA.SURFACE
         throw(ArgumentError("$file_name is too short to be a FreeSurfer surface file."))
     magic = (UInt32(bytes[1]) << 16) | (UInt32(bytes[2]) << 8) | UInt32(bytes[3])
     magic in _FS_QUAD_MAGICS &&
-        throw(ArgumentError("$file_name is a FreeSurfer quadrangle surface: not supported."))
+        throw(
+            ArgumentError("$file_name is a FreeSurfer quadrangle surface: not supported."),
+        )
     magic == _FS_TRIANGLE_MAGIC ||
         throw(ArgumentError("$file_name is not a FreeSurfer triangle surface file."))
 
@@ -54,7 +56,11 @@ function import_surf(file_name::String; tkr::Bool = false)::NA.SURFACE
     (nv > 0 && nf > 0) ||
         throw(ArgumentError("$file_name has $nv vertices and $nf triangles."))
     bytesavailable(io) >= 12 * (nv + nf) ||
-        throw(ArgumentError("$file_name is truncated: $(bytesavailable(io)) of $(12 * (nv + nf)) data bytes."))
+        throw(
+            ArgumentError(
+                "$file_name is truncated: $(bytesavailable(io)) of $(12 * (nv + nf)) data bytes.",
+            ),
+        )
 
     # vertices (Float32) and triangles (0-based Int32), row by row
     v = Matrix{Float64}(undef, nv, 3)
@@ -106,7 +112,9 @@ function import_surf(file_name::String; tkr::Bool = false)::NA.SURFACE
         frame = :ras
     end
 
-    _info("Imported: $nf triangles, $nv vertices ($(frame === :ras ? "scanner RAS" : "surface RAS"))")
+    _info(
+        "Imported: $nf triangles, $nv vertices ($(frame === :ras ? "scanner RAS" : "surface RAS"))",
+    )
     !tkr && !real_ras && isnothing(c_ras) &&
         _info("No volume geometry in the file: surface RAS coordinates are kept")
 
@@ -117,8 +125,10 @@ function import_surf(file_name::String; tkr::Bool = false)::NA.SURFACE
         :use_real_ras => real_ras,
         :c_ras => c_ras,
         :volume_file => valid ? get(geom, "filename", nothing) : nothing,
-        :volume_dim => valid && haskey(geom, "volume") ? Int64.(_num(geom["volume"])) : nothing,
-        :voxel_size => valid && haskey(geom, "voxelsize") ? _num(geom["voxelsize"]) : nothing,
+        :volume_dim =>
+            valid && haskey(geom, "volume") ? Int64.(_num(geom["volume"])) : nothing,
+        :voxel_size =>
+            valid && haskey(geom, "voxelsize") ? _num(geom["voxelsize"]) : nothing,
     )
     return NA.SURFACE(v, faces; frame = frame, header = header)
 end

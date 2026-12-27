@@ -1,7 +1,8 @@
 export import_ft_surf
 
 # FieldTrip length units → mm
-const _FT_SURF_UNIT_MM = Dict("m" => 1000.0, "dm" => 100.0, "cm" => 10.0, "mm" => 1.0, "um" => 0.001)
+const _FT_SURF_UNIT_MM =
+    Dict("m" => 1000.0, "dm" => 100.0, "cm" => 10.0, "mm" => 1.0, "um" => 0.001)
 # FieldTrip coordinate systems → (frame, ALS orientation)
 const _FT_SURF_FRAMES = Dict(
     "mni" => (:mni, false), "spm" => (:mni, false), "tal" => (:mni, false),
@@ -37,7 +38,10 @@ function _ft_meshes(x, parent::Dict = Dict{String, Any}())::Vector{Dict{String, 
     elseif x isa MAT.MatlabStructArray
         if "pos" in x.names && "tri" in x.names
             for i in eachindex(x["pos"])
-                append!(out, _ft_meshes(Dict{String, Any}(n => x[n][i] for n in x.names), parent))
+                append!(
+                    out,
+                    _ft_meshes(Dict{String, Any}(n => x[n][i] for n in x.names), parent),
+                )
             end
         end
     end
@@ -78,19 +82,30 @@ function import_ft_surf(
     catch err
         throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
     end
-    meshes = reduce(vcat, [_ft_meshes(d[k]) for k in sort(collect(keys(d)))]; init = Dict{String, Any}[])
-    isempty(meshes) && throw(ArgumentError("$file_name contains no FieldTrip triangle meshes."))
+    meshes = reduce(
+        vcat,
+        [_ft_meshes(d[k]) for k in sort(collect(keys(d)))];
+        init = Dict{String, Any}[],
+    )
+    isempty(meshes) &&
+        throw(ArgumentError("$file_name contains no FieldTrip triangle meshes."))
 
     srfs = NA.SURFACE[]
     for (i, m) in enumerate(meshes)
         pos = m["pos"]
         tri = m["tri"]
         (pos isa AbstractMatrix{<:Real} && size(pos, 2) == 3 && !isempty(pos)) ||
-            throw(ArgumentError("$file_name: mesh $i: pos must be a non-empty n × 3 matrix."))
+            throw(
+                ArgumentError("$file_name: mesh $i: pos must be a non-empty n × 3 matrix."),
+            )
         (tri isa AbstractMatrix{<:Real} && size(tri, 2) == 3 && !isempty(tri)) ||
-            throw(ArgumentError("$file_name: mesh $i: tri must be a non-empty m × 3 matrix."))
+            throw(
+                ArgumentError("$file_name: mesh $i: tri must be a non-empty m × 3 matrix."),
+            )
         all(x -> isinteger(x) && 1 <= x <= size(pos, 1), tri) ||
-            throw(ArgumentError("$file_name: mesh $i: tri contains invalid vertex indices."))
+            throw(
+                ArgumentError("$file_name: mesh $i: tri contains invalid vertex indices."),
+            )
         n = size(pos, 1)
 
         # unit
@@ -108,7 +123,8 @@ function import_ft_surf(
         # frame
         cs = get(m, "coordsys", nothing)
         cs = cs isa AbstractString ? lowercase(cs) : nothing
-        f, als = isnothing(frame) ? get(_FT_SURF_FRAMES, something(cs, ""), (:unknown, false)) :
+        f, als =
+            isnothing(frame) ? get(_FT_SURF_FRAMES, something(cs, ""), (:unknown, false)) :
             (frame, false)
         als && (v = _als2ras(v))
         faces, flipped = _mesh_outward(v, Int64.(tri))
@@ -132,7 +148,9 @@ function import_ft_surf(
             :tissue => tissue isa AbstractString ? String(tissue) : nothing,
             :conductivity => get(m, "_conductivity", nothing),
         )
-        lbl = m isa AbstractDict && haskey(m, "hemispherelabel") ? m["hemispherelabel"] : nothing
+        lbl =
+            m isa AbstractDict && haskey(m, "hemispherelabel") ? m["hemispherelabel"] :
+            nothing
         lbl isa AbstractArray && (header[:hemisphere_label] = String.(vec(lbl)))
         _info(
             "Imported mesh $i: $(size(faces, 1)) triangles, $n vertices" *

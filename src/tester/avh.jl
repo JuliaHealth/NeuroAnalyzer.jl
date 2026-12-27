@@ -323,11 +323,12 @@ function avh(;
     if file_name != ""
         dir = dirname(abspath(file_name))
         isdir(dir) || throw(ArgumentError("Folder $dir does not exist."))
-        isfile(file_name) && !overwrite && throw(
-            ArgumentError(
-                "File $file_name already exists; use overwrite=true to overwrite.",
-            ),
-        )
+        isfile(file_name) && !overwrite &&
+            throw(
+                ArgumentError(
+                    "File $file_name already exists; use overwrite=true to overwrite.",
+                ),
+            )
     end
 
     s = Ref{Union{Nothing, _AVH_SETTINGS}}(nothing)

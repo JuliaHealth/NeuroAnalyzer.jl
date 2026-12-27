@@ -99,7 +99,8 @@ function _phdiff(
                 @views m .+= cs[:, r, ep_idx]
             end
             # wrapped to (-π, π]
-            @views phd[ch_idx, :, ep_idx] .= angle.(Base.cis.(ph[:, ch_idx, ep_idx] .- angle.(m)))
+            @views phd[ch_idx, :, ep_idx] .=
+                angle.(Base.cis.(ph[:, ch_idx, ep_idx] .- angle.(m)))
 
         elseif avg === :signal
             ref_channels = setdiff(ch, ch_idx)

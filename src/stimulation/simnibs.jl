@@ -43,15 +43,20 @@ function run_simnibs(
     cpus >= 1 || throw(ArgumentError("cpus must be ≥ 1."))
     exe = _simnibs_exe(simnibs)
     isnothing(exe) && throw(
-        ArgumentError("SimNIBS not found: install it (https://simnibs.github.io) or give its folder with simnibs."),
+        ArgumentError(
+            "SimNIBS not found: install it (https://simnibs.github.io) or give its folder with simnibs.",
+        ),
     )
     subpath = abspath(expanduser(subpath))
     isdir(subpath) || throw(ArgumentError("Head model folder $subpath not found."))
     out_dir = abspath(expanduser(out_dir))
     # results of an earlier simulation
-    if isdir(out_dir) && any(f -> occursin(r"^simnibs_simulation_.*\.mat$", f), readdir(out_dir))
+    if isdir(out_dir) &&
+       any(f -> occursin(r"^simnibs_simulation_.*\.mat$", f), readdir(out_dir))
         overwrite || throw(
-            ArgumentError("$out_dir contains the results of a SimNIBS simulation, to delete them use overwrite=true."),
+            ArgumentError(
+                "$out_dir contains the results of a SimNIBS simulation, to delete them use overwrite=true.",
+            ),
         )
         rm(out_dir; recursive = true)
     end
@@ -74,10 +79,19 @@ function run_simnibs(
     _info("Running SimNIBS ($exe) in $out_dir")
     out = NA.verbose ? stdout : devnull
     try
-        run(pipeline(Cmd([exe, session, "--cpus", string(cpus)]); stdout = out, stderr = out))
+        run(
+            pipeline(
+                Cmd([exe, session, "--cpus", string(cpus)]);
+                stdout = out,
+                stderr = out,
+            ),
+        )
     catch err
         err isa ProcessFailedException || rethrow()
-        logs = sort([f for f in readdir(out_dir; join = true) if occursin(r"^simnibs_simulation_.*\.log$", basename(f))])
+        logs = sort([
+            f for f in readdir(out_dir; join = true) if
+            occursin(r"^simnibs_simulation_.*\.log$", basename(f))
+        ])
         msg = isempty(logs) ? "" : "\n" * join(last(readlines(logs[end]), 15), "\n")
         throw(ErrorException("SimNIBS failed (session: $session).$msg"))
     end
@@ -87,7 +101,10 @@ function run_simnibs(
     isempty(sims) && throw(ErrorException("SimNIBS did not write results to $out_dir."))
     flds = space === :none ? Symbol[] : fields
     sp = space === :mni ? :mni : :subject
-    res = NamedTuple[import_simnibs(out_dir; fields = flds, space = sp, surface = surface, sim = s) for s in sims]
+    res = NamedTuple[
+        import_simnibs(out_dir; fields = flds, space = sp, surface = surface, sim = s)
+        for s in sims
+    ]
 
     return length(res) == 1 ? res[1] : res
 end

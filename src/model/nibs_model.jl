@@ -205,7 +205,8 @@ function _sphere_tes(
 )::@NamedTuple{v::Vector{Float64}, e::Matrix{Float64}}
     np = size(u, 1)
     ρv = ρ isa Real ? fill(Float64(ρ), np) : Float64.(ρ)
-    length(ρv) == np || throw(ArgumentError("Length of ρ must be equal to the number of points."))
+    length(ρv) == np ||
+        throw(ArgumentError("Length of ρ must be equal to the number of points."))
     # radial coefficients of each point (computed once per radius)
     ρu = unique(ρv)
     rad = [_sphere_radial(co, x) for x in ρu]
@@ -374,11 +375,17 @@ function nibs_model(
     _check_var(quantity, [:potential, :field, :radial], "quantity")
     if tms
         DataFrames.nrow(m.elements) == 1 || throw(
-            ArgumentError("A TMS montage must have one coil position ($(DataFrames.nrow(m.elements)) given)."),
+            ArgumentError(
+                "A TMS montage must have one coil position ($(DataFrames.nrow(m.elements)) given).",
+            ),
         )
         model === :sphere || throw(ArgumentError("TMS requires model = :sphere."))
         quantity === :field ||
-            throw(ArgumentError("TMS: quantity must be :field (the induced field has no potential and no radial component)."))
+            throw(
+                ArgumentError(
+                    "TMS: quantity must be :field (the induced field has no potential and no radial component).",
+                ),
+            )
         isnothing(coil) && (coil = nibs_coil(:fig8))
     end
     if model === :sphere
@@ -388,15 +395,21 @@ function nibs_model(
         all(>(0), radii) && all(>(0), diff(radii)) ||
             throw(ArgumentError("radii must be positive and increasing."))
         all(>(0), conductivity) || throw(ArgumentError("conductivity must be > 0."))
-        0 <= depth < radii[end] || throw(ArgumentError("depth must be in [0, $(radii[end])) mm."))
+        0 <= depth < radii[end] ||
+            throw(ArgumentError("depth must be in [0, $(radii[end])) mm."))
         nmax >= 10 || throw(ArgumentError("nmax must be ≥ 10."))
     end
     if !isnothing(points)
         model === :sphere || throw(ArgumentError("points requires model = :sphere."))
-        size(points, 2) == 3 || throw(ArgumentError("points must have 3 columns (x, y, z)."))
+        size(points, 2) == 3 ||
+            throw(ArgumentError("points must have 3 columns (x, y, z)."))
         all(isfinite, points) || throw(ArgumentError("points must be finite."))
         all(<=(radii[end]), sqrt.(sum(abs2, points; dims = 2))) ||
-            throw(ArgumentError("points must be inside the head (≤ $(radii[end]) mm from the center)."))
+            throw(
+                ArgumentError(
+                    "points must be inside the head (≤ $(radii[end]) mm from the center).",
+                ),
+            )
     end
     el = m.elements
 
@@ -418,18 +431,26 @@ function nibs_model(
     # labels without a 10-10 position: coordinates not generated (0, 0, 0)
     for (l, r) in zip(locs.label, eachrow(locs))
         r.loc_x == 0 && r.loc_y == 0 && r.loc_z == 0 &&
-            throw(ArgumentError("Electrode location $l is not a position of the 10-10 system."))
+            throw(
+                ArgumentError(
+                    "Electrode location $l is not a position of the 10-10 system.",
+                ),
+            )
     end
     # positions at the same place (aliases, e.g. an electrode T3 of the montage and T7 of the
     # cap): one of them is kept, the electrode of the montage if it is one of them
     el_lab = lowercase.(pos_lab)
     key(r) = round.((r.loc_x, r.loc_y, r.loc_z); digits = 6) .+ 0.0
     keep = trues(DataFrames.nrow(locs))
-    for i in 1:DataFrames.nrow(locs), j in 1:(i - 1)
+    for i = 1:DataFrames.nrow(locs), j = 1:(i - 1)
         keep[j] && keep[i] && key(locs[i, :]) == key(locs[j, :]) || continue
         drop = lowercase(locs.label[i]) in el_lab ? j : i
         lowercase(locs.label[drop]) in el_lab &&
-            throw(ArgumentError("Electrodes $(locs.label[j]) and $(locs.label[i]) are at the same position."))
+            throw(
+                ArgumentError(
+                    "Electrodes $(locs.label[j]) and $(locs.label[i]) are at the same position.",
+                ),
+            )
         keep[drop] = false
     end
     locs = locs[keep, :]
@@ -446,7 +467,8 @@ function nibs_model(
         u ./= sqrt.(sum(abs2, u; dims = 2))
         # coil frame: z axis away from the head, y axis (handle) towards ydir (default: backwards)
         cz = u[el_ch[1], :]
-        yd = isempty(el.ydir[1]) ? [0.0, -1.0, 0.0] :
+        yd =
+            isempty(el.ydir[1]) ? [0.0, -1.0, 0.0] :
             u[findfirst(==(lowercase(el.ydir[1])), lowercase.(clabels)), :]
         cy = yd .- sum(yd .* cz) .* cz
         # handle direction along the normal (e.g. backwards at Oz): upwards
@@ -454,7 +476,11 @@ function nibs_model(
             cy = [0.0, 0.0, 1.0] .- cz[3] .* cz
         end
         cy ./= sqrt(sum(abs2, cy))
-        cx = [cy[2] * cz[3] - cy[3] * cz[2], cy[3] * cz[1] - cy[1] * cz[3], cy[1] * cz[2] - cy[2] * cz[1]]
+        cx = [
+            cy[2] * cz[3] - cy[3] * cz[2],
+            cy[3] * cz[1] - cy[1] * cz[3],
+            cy[1] * cz[2] - cy[2] * cz[1],
+        ]
         rot = hcat(cx, cy, cz)
         # coil dipoles in the head (m): windings `distance` above the scalp
         cpos = coil.pos * rot' .+ ((radii[end] + el.distance[1]) / 1000) .* cz'
@@ -463,7 +489,9 @@ function nibs_model(
         didt = el.didt[1]
         if isnan(didt)
             (isnan(el.intensity[1]) || isnan(coil.didt_max)) && throw(
-                ArgumentError("TMS: didt of the montage, or intensity of the montage and didt_max of the coil, must be given."),
+                ArgumentError(
+                    "TMS: didt of the montage, or intensity of the montage and didt_max of the coil, must be given.",
+                ),
             )
             didt = el.intensity[1] / 100 * coil.didt_max
         end
@@ -491,8 +519,11 @@ function nibs_model(
         u ./= sqrt.(sum(abs2, u; dims = 2))
         # electrodes: disks of the area of the electrodes; angular radius α
         a = [
-            (e.shape === :ellipse ? sqrt(e.width * e.height) / 2 :
-             isfinite(e.width) && isfinite(e.height) ? sqrt(e.width * e.height / π) : 5.0) / radii[end]
+            (
+                e.shape === :ellipse ? sqrt(e.width * e.height) / 2 :
+                isfinite(e.width) && isfinite(e.height) ? sqrt(e.width * e.height / π) :
+                5.0
+            ) / radii[end]
             for e in eachrow(el)
         ]
         # mA → A, mm → m
@@ -533,7 +564,9 @@ function nibs_model(
         # superposition of the electrodes; distance +1: finite at the electrode itself
         v = zeros(ch_n)
         for (ch, i) in zip(el_ch, el.current)
-            r = [hypot(loc_x[idx] - loc_x[ch], loc_y[idx] - loc_y[ch]) for idx = 1:ch_n] .+ 1
+            r =
+                [hypot(loc_x[idx] - loc_x[ch], loc_y[idx] - loc_y[ch]) for idx = 1:ch_n] .+
+                1
             v .+= i ./ r
         end
         v[el_ch] .= el.current
@@ -542,21 +575,25 @@ function nibs_model(
         field_radial = nothing
     end
 
-
     fig = nothing
     if plot
         if quantity === :potential
             q, unit, qn = v, model === :sphere ? "V" : "A.U.", ""
         else
-            model === :sphere || throw(ArgumentError("quantity = :$quantity requires model = :sphere."))
-            q, unit, qn = quantity === :field ? (field_magnitude, "V/m", "|E|, ") : (field_radial, "V/m", "radial E, ")
+            model === :sphere ||
+                throw(ArgumentError("quantity = :$quantity requires model = :sphere."))
+            q, unit, qn =
+                quantity === :field ? (field_magnitude, "V/m", "|E|, ") :
+                (field_radial, "V/m", "radial E, ")
         end
         # EEG-type object holding the values as a constant 2-sample signal
         obj = create_object(; data_type = "eeg")
         create_data!(obj; data = reshape(repeat(q, 1, 2), ch_n, 2, 1), fs = 1, type = "eeg")
         obj.header.recording[:label] = clabels
         obj.locs = locs
-        where = model === :sphere ? (depth > 0 ? "$depth mm below the scalp" : "scalp") : "planar"
+        where =
+            model === :sphere ? (depth > 0 ? "$depth mm below the scalp" : "scalp") :
+            "planar"
         if tms
             ttl = "TMS model ($qn$where): $(el.label[1]), dI/dt $(round(didt; digits = 1)) A/µs"
         else
@@ -565,7 +602,8 @@ function nibs_model(
             ttl = "TES model ($qn$where): $(join(an, ", ")) (+) / $(join(ca, ", ")) (−)"
         end
         fig = plot_topo(
-            obj; ch = "eeg", tpos = 0, title = ttl, nmethod = :none, cb_title = "[$unit]",
+            obj; ch = "eeg", tpos = 0, title = ttl, nmethod = :none,
+            cb_title = "[$unit]",
             cmap = cmap,
         )
     end

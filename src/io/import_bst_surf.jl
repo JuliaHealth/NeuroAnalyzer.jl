@@ -26,7 +26,11 @@ function import_bst_surf(file_name::String)::NA.SURFACE
         throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
     end
     (haskey(d, "Vertices") && haskey(d, "Faces")) ||
-        throw(ArgumentError("$file_name is not a Brainstorm surface (no Vertices and Faces)."))
+        throw(
+            ArgumentError(
+                "$file_name is not a Brainstorm surface (no Vertices and Faces).",
+            ),
+        )
     vert = d["Vertices"]
     fc = d["Faces"]
     (vert isa AbstractMatrix{<:Real} && size(vert, 2) == 3 && !isempty(vert)) ||
@@ -49,7 +53,9 @@ function import_bst_surf(file_name::String)::NA.SURFACE
     end
 
     comment = get(d, "Comment", "")
-    _info("Imported: $(size(faces, 1)) triangles, $(size(v, 1)) vertices (Brainstorm SCS → head frame, mm)")
+    _info(
+        "Imported: $(size(faces, 1)) triangles, $(size(v, 1)) vertices (Brainstorm SCS → head frame, mm)",
+    )
     flipped && _info("Triangles reversed: normals point outwards")
 
     header = Dict{Symbol, Any}(

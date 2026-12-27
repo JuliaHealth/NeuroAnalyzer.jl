@@ -111,9 +111,11 @@ function _transfer_entropy(
     l = max(maximum(src), maximum(trg))
     # parts of the signal long enough for the past samples (and for the permutations)
     blocks = filter(b -> length(b[2]) > 2 * (l + 1), _te_blocks(s, spans))
-    isempty(blocks) && throw(ArgumentError("The signal is too short for the past of $l samples."))
+    isempty(blocks) &&
+        throw(ArgumentError("The signal is too short for the past of $l samples."))
     n = sum(b -> length(b[2]) - l, blocks)
-    n > k + 1 || throw(ArgumentError("The signal is too short for k = $k ($n time points)."))
+    n > k + 1 ||
+        throw(ArgumentError("The signal is too short for k = $k ($n time points)."))
 
     # each epoch (good span) is demeaned; the channels are standardized over the samples used
     # (not over the bad segments, left at 0)
@@ -134,7 +136,8 @@ function _transfer_entropy(
         # every channel of every block is circularly shifted by an independent random lag
         pmean, cnt = zeros(ch_n, ch_n), zeros(Int64, ch_n, ch_n)
         xp = copy(x)
-        progbar = Progress(nperm; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+        progbar =
+            Progress(nperm; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
         for _ = 1:nperm
             for c = 1:ch_n, (e, b) in blocks
                 m = length(b)

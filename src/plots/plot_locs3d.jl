@@ -85,8 +85,12 @@ function _locs3d_template()::NamedTuple
         _LOCS3D_TEMPLATE[] = _silent() do
             d = joinpath(res_path, "icbm152")
             t_head = head_frame(import_landmarks(joinpath(d, "subjectimage_T1.mat")))
-            head = surface_transform(import_bst_surf(joinpath(d, "tess_head.mat")), t_head)
-            brain = surface_transform(import_bst_surf(joinpath(d, "tess_cortex_pial_low.mat")), t_head)
+            head =
+                surface_transform(import_bst_surf(joinpath(d, "tess_head.mat")), t_head)
+            brain = surface_transform(
+                import_bst_surf(joinpath(d, "tess_cortex_pial_low.mat")),
+                t_head,
+            )
             head.vertices .= _locs3d_sphere(head.vertices)
             brain.vertices .= _locs3d_sphere(brain.vertices)
             f_1005 = joinpath(NA._PATH, "locs", "standard_1005.elc")
@@ -114,10 +118,12 @@ function _locs3d_external(
     end
     f_lm = landmarks_frame(landmarks)
     f_lm !== mesh.frame && f_lm !== :unknown && mesh.frame !== :unknown &&
-        _warn("landmarks (frame :$f_lm) and mesh (frame :$(mesh.frame)) are in different frames")
+        _warn(
+            "landmarks (frame :$f_lm) and mesh (frame :$(mesh.frame)) are in different frames",
+        )
     t = head_frame(landmarks)
     return _locs3d_sphere(_apply_transform(t, mesh.vertices)),
-           _locs3d_landmarks(landmarks_transform(landmarks, t))
+    _locs3d_landmarks(landmarks_transform(landmarks, t))
 end
 
 """
@@ -409,13 +415,17 @@ function plot_locs3d(
     _check_var(frame, [:sphere, :head], "frame")
 
     # resolve channel names to integer indices
-    ch   = get_channel(obj; ch = ch)
-    chs  = intersect(obj.locs[!, :label], labels(obj)[ch])
+    ch  = get_channel(obj; ch = ch)
+    chs = intersect(obj.locs[!, :label], labels(obj)[ch])
     # head frame: the locations in their unit; otherwise scaled to the unit sphere (the whole
     # montage, before selecting the channels)
     unit = frame === :head ? locs_coord(obj).unit : nothing
     frame === :head && isempty(unit) &&
-        throw(ArgumentError("The unit of the channel locations is unknown; set it with set_locs_coord!()."))
+        throw(
+            ArgumentError(
+                "The unit of the channel locations is unknown; set it with set_locs_coord!().",
+            ),
+        )
     l_obj = obj.locs
     if frame === :head
         # positions imported by import_fiff() (centered on the head sphere): back to the head
@@ -438,7 +448,7 @@ function plot_locs3d(
         locs;
         ch          = ch,
         sch         = sch_resolved,
-        slabels   = slabels,
+        slabels     = slabels,
         head_labels = head_labels,
         mono        = mono,
         cart        = cart,

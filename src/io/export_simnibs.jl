@@ -48,7 +48,8 @@ function _mat5_matrix(io::IO, name::String, x)::Nothing
         dims = isempty(u) ? (0, 0) : (1, length(u))
     else
         cls = _MX_DOUBLE
-        v = x isa Real ? fill(Float64(x), 1, 1) :
+        v =
+            x isa Real ? fill(Float64(x), 1, 1) :
             x isa AbstractVector ? reshape(Float64.(x), 1, :) : Float64.(x)
         dims = isempty(v) ? (0, 0) : size(v)
     end
@@ -69,7 +70,8 @@ function _mat5_matrix(io::IO, name::String, x)::Nothing
         end
         _mat5_element(b, _MI_INT8, nm)
         for e in x.elements
-            length(e) == length(x.names) || throw(ArgumentError("Struct element must have $(length(x.names)) fields."))
+            length(e) == length(x.names) ||
+                throw(ArgumentError("Struct element must have $(length(x.names)) fields."))
             for f in e
                 _mat5_matrix(b, "", f)
             end
@@ -116,7 +118,14 @@ const _SIMNIBS_COND = Dict{Int64, Tuple{String, Float64}}(
 )
 
 # SimNIBS field codes of the fields of import_simnibs()
-const _SIMNIBS_FIELD_CODES = Dict(:v => "v", :E => "E", :magnE => "e", :J => "J", :magnJ => "j", :conductivity => "s")
+const _SIMNIBS_FIELD_CODES = Dict(
+    :v => "v",
+    :E => "E",
+    :magnE => "e",
+    :J => "J",
+    :magnJ => "j",
+    :conductivity => "s",
+)
 
 # conductivities (COND struct array of 1000 tissue tags, as the SimNIBS GUI saves them):
 # standard values, replaced by the rows of cond (:tag, :conductivity, optional :tissue)
@@ -126,10 +135,12 @@ function _simnibs_cond_struct(cond::Union{Nothing, DataFrame})::_Mat5Struct
         all(in(names(cond)), ["tag", "conductivity"]) ||
             throw(ArgumentError("cond must have the columns :tag and :conductivity (S/m)."))
         for r in eachrow(cond)
-            1 <= r.tag <= 1000 || throw(ArgumentError("Tissue tags of cond must be in [1, 1000]."))
+            1 <= r.tag <= 1000 ||
+                throw(ArgumentError("Tissue tags of cond must be in [1, 1000]."))
             isfinite(r.conductivity) && r.conductivity > 0 ||
                 throw(ArgumentError("Conductivity of tissue $(r.tag) must be > 0 S/m."))
-            nm = "tissue" in names(cond) ? String(r.tissue) : first(get(c, r.tag, ("", 0.0)))
+            nm =
+                "tissue" in names(cond) ? String(r.tissue) : first(get(c, r.tag, ("", 0.0)))
             c[r.tag] = (nm, Float64(r.conductivity))
         end
     end
@@ -137,7 +148,17 @@ function _simnibs_cond_struct(cond::Union{Nothing, DataFrame})::_Mat5Struct
         haskey(c, t) ? Any["COND", c[t][1], c[t][2], "", Float64[], Float64[]] :
         Any["COND", Float64[], Float64[], "", Float64[], Float64[]] for t = 1:1000
     ]
-    return _Mat5Struct(["type", "name", "value", "descrip", "distribution_type", "distribution_parameters"], el)
+    return _Mat5Struct(
+        [
+            "type",
+            "name",
+            "value",
+            "descrip",
+            "distribution_type",
+            "distribution_parameters",
+        ],
+        el,
+    )
 end
 
 # SimNIBS installation: bin/simnibs (the path given: the executable or the installation
@@ -152,13 +173,19 @@ function _simnibs_exe(simnibs::String = "")::Union{Nothing, String}
     end
     p = Sys.which("simnibs")
     isnothing(p) || return p
-    homes = filter(isdir, [homedir(), joinpath(homedir(), "Applications"), get(ENV, "LOCALAPPDATA", "")])
+    homes = filter(
+        isdir,
+        [homedir(), joinpath(homedir(), "Applications"), get(ENV, "LOCALAPPDATA", "")],
+    )
     dirs = String[]
     for h in homes
         append!(dirs, [joinpath(h, d) for d in readdir(h) if occursin(r"^SimNIBS-\d", d)])
     end
     # newest version first
-    ver(d) = (m = match(r"SimNIBS-(\d+)\.(\d+)", basename(d)); isnothing(m) ? (0, 0) : parse.(Int64, (m[1], m[2])))
+    ver(d) = (
+        m = match(r"SimNIBS-(\d+)\.(\d+)", basename(d));
+        isnothing(m) ? (0, 0) : parse.(Int64, (m[1], m[2]))
+    )
     for d in sort(dirs; by = ver, rev = true)
         isfile(joinpath(d, "bin", exe)) && return joinpath(d, "bin", exe)
     end
@@ -179,7 +206,11 @@ end
 # (path relative to its coil_models folder, e.g. legacy_and_other/Magstim_70mm_Fig8.ccd) or
 # the name as given (resolved by SimNIBS)
 function _simnibs_coil(coil::String, coil_dir::Union{Nothing, String})::String
-    isempty(coil) && throw(ArgumentError("Coil model of the TMS montage is not given (coil, e.g. \"Magstim_70mm_Fig8.ccd\")."))
+    isempty(coil) && throw(
+        ArgumentError(
+            "Coil model of the TMS montage is not given (coil, e.g. \"Magstim_70mm_Fig8.ccd\").",
+        ),
+    )
     isfile(expanduser(coil)) && return abspath(expanduser(coil))
     if !isnothing(coil_dir)
         isfile(joinpath(coil_dir, coil)) && return coil
@@ -205,7 +236,16 @@ function _simnibs_lists(
     coil_dir::Union{Nothing, String},
 )::Vector{_Mat5Struct}
     df = m.elements
-    cl = ["cond", "anisotropy_type", "fn_tensor_nifti", "aniso_maxratio", "aniso_maxcond", "name", "solver_options", "type"]
+    cl = [
+        "cond",
+        "anisotropy_type",
+        "fn_tensor_nifti",
+        "aniso_maxratio",
+        "aniso_maxcond",
+        "name",
+        "solver_options",
+        "type",
+    ]
     cv(t) = Any[cond, string(anisotropy), "", 10.0, 2.0, name, "", t]
     pos(r) = _simnibs_pos([r.x, r.y, r.z], r.label)
     ydir(r) = _simnibs_pos([r.ydir_x, r.ydir_y, r.ydir_z], r.ydir)
@@ -213,40 +253,76 @@ function _simnibs_lists(
         # channels 1, 2, …: the same current for all electrodes of a channel
         chs = sort(unique(df.channel))
         chs == collect(1:length(chs)) ||
-            throw(ArgumentError("Channels of the montage must be numbered 1, 2, … (SimNIBS channels)."))
+            throw(
+                ArgumentError(
+                    "Channels of the montage must be numbered 1, 2, … (SimNIBS channels).",
+                ),
+            )
         cur = Float64[]
         for c in chs
             i = df.current[df.channel .== c]
-            all(≈(i[1]), i) || throw(ArgumentError("Electrodes of channel $c have different currents."))
+            all(≈(i[1]), i) ||
+                throw(ArgumentError("Electrodes of channel $c have different currents."))
             push!(cur, i[1])
         end
         abs(sum(cur)) <= 1e-6 * max(1, maximum(abs, cur)) ||
-            throw(ArgumentError("Currents of the channels must sum to 0 mA (sum: $(sum(cur)) mA)."))
+            throw(
+                ArgumentError(
+                    "Currents of the channels must sum to 0 mA (sum: $(sum(cur)) mA).",
+                ),
+            )
         el = Vector{Any}[]
         for r in eachrow(df)
-            r.shape === :custom && throw(ArgumentError("Electrode $(r.label): custom shapes cannot be exported to SimNIBS."))
+            r.shape === :custom && throw(
+                ArgumentError(
+                    "Electrode $(r.label): custom shapes cannot be exported to SimNIBS.",
+                ),
+            )
             p = pos(r)
-            isnothing(p) && throw(ArgumentError("Electrode $(r.label) has no position (label or coordinates)."))
+            isnothing(p) && throw(
+                ArgumentError(
+                    "Electrode $(r.label) has no position (label or coordinates).",
+                ),
+            )
             push!(
                 el,
                 Any[
-                    "ELECTRODE", r.label, "plane", r.shape === :rect ? "rect" : "ellipse", p,
-                    [r.width, r.height], something(ydir(r), Float64[]), Float64[], r.thickness,
+                    "ELECTRODE", r.label, "plane", r.shape === :rect ? "rect" : "ellipse",
+                    p,
+                    [r.width, r.height], something(ydir(r), Float64[]), Float64[],
+                    r.thickness,
                     Float64(r.channel), Float64[], Float64[], Float64[],
                 ],
             )
         end
         en = [
-            "type", "name", "definition", "shape", "centre", "dimensions", "pos_ydir", "vertices",
+            "type", "name", "definition", "shape", "centre", "dimensions", "pos_ydir",
+            "vertices",
             "thickness", "channelnr", "holes", "plug", "dimensions_sponge",
         ]
         # mA → A
-        return [_Mat5Struct([cl; ["currents", "fnamefem", "electrode"]], [[cv("TDCSLIST"); Any[cur ./ 1000, "", _Mat5Struct(en, el)]]])]
+        return [
+            _Mat5Struct(
+                [cl; ["currents", "fnamefem", "electrode"]],
+                [[cv("TDCSLIST"); Any[cur ./ 1000, "", _Mat5Struct(en, el)]]],
+            ),
+        ]
     end
     # TMS: one list per coil model
     mtx = get(m.header, :matsimnibs, nothing)
-    mtx isa AbstractVector && length(mtx) == DataFrames.nrow(df) || (mtx = fill(nothing, DataFrames.nrow(df)))
-    pn = ["type", "name", "date", "matsimnibs", "didt", "fnamefem", "centre", "pos_ydir", "distance"]
+    mtx isa AbstractVector && length(mtx) == DataFrames.nrow(df) ||
+        (mtx = fill(nothing, DataFrames.nrow(df)))
+    pn = [
+        "type",
+        "name",
+        "date",
+        "matsimnibs",
+        "didt",
+        "fnamefem",
+        "centre",
+        "pos_ydir",
+        "distance",
+    ]
     lists = _Mat5Struct[]
     for c in unique(df.coil)
         ps = Vector{Any}[]
@@ -255,23 +331,42 @@ function _simnibs_lists(
             M = mtx[k]
             if isnothing(M)
                 p = pos(r)
-                isnothing(p) && throw(ArgumentError("Coil position $(r.label) has no position (label or coordinates)."))
+                isnothing(p) && throw(
+                    ArgumentError(
+                        "Coil position $(r.label) has no position (label or coordinates).",
+                    ),
+                )
                 y = ydir(r)
                 isnothing(y) && throw(
-                    ArgumentError("Coil position $(r.label) has no orientation: give ydir (the position the coil handle points to)."),
+                    ArgumentError(
+                        "Coil position $(r.label) has no orientation: give ydir (the position the coil handle points to).",
+                    ),
                 )
             else
                 p, y = Float64[], Float64[]
             end
-            isfinite(r.didt) && r.didt > 0 || throw(ArgumentError("dI/dt of coil position $(r.label) must be > 0 A/µs."))
+            isfinite(r.didt) && r.didt > 0 ||
+                throw(ArgumentError("dI/dt of coil position $(r.label) must be > 0 A/µs."))
             # A/µs → A/s
             push!(
                 ps,
-                Any["POSITION", r.label, "", isnothing(M) ? Float64[] : M, r.didt * 1e6, "", p, y,
+                Any["POSITION", r.label, "", isnothing(M) ? Float64[] : M, r.didt * 1e6, "",
+                    p, y,
                     isfinite(r.distance) ? r.distance : 4.0],
             )
         end
-        push!(lists, _Mat5Struct([cl; ["fnamecoil", "suppl", "pos"]], [[cv("TMSLIST"); Any[_simnibs_coil(c, coil_dir), Float64[], _Mat5Struct(pn, ps)]]]))
+        push!(
+            lists,
+            _Mat5Struct(
+                [cl; ["fnamecoil", "suppl", "pos"]],
+                [
+                    [
+                        cv("TMSLIST");
+                        Any[_simnibs_coil(c, coil_dir), Float64[], _Mat5Struct(pn, ps)]
+                    ],
+                ],
+            ),
+        )
     end
     return lists
 end
@@ -318,37 +413,72 @@ function export_simnibs(
     overwrite::Bool = false,
 )::Nothing
     # validate
-    lowercase(splitext(file_name)[2]) == ".mat" || throw(ArgumentError("file_name must have the .mat extension."))
+    lowercase(splitext(file_name)[2]) == ".mat" ||
+        throw(ArgumentError("file_name must have the .mat extension."))
     !overwrite && isfile(file_name) &&
-        throw(ArgumentError("File $file_name cannot be saved, to overwrite use overwrite=true."))
+        throw(
+            ArgumentError(
+                "File $file_name cannot be saved, to overwrite use overwrite=true.",
+            ),
+        )
     _check_var(space, [:subject, :mni, :both, :none], "space")
     _check_var(anisotropy, [:scalar, :vn, :dir, :mc], "anisotropy")
     isempty(fields) && throw(ArgumentError("fields must not be empty."))
     for f in fields
         haskey(_SIMNIBS_FIELD_CODES, f) ||
-            throw(ArgumentError("fields must be one or more of $(join(":" .* string.(sort(collect(keys(_SIMNIBS_FIELD_CODES)))), ", "))."))
+            throw(
+                ArgumentError(
+                    "fields must be one or more of $(join(":" .* string.(sort(collect(keys(_SIMNIBS_FIELD_CODES)))), ", ")).",
+                ),
+            )
     end
     m = x isa NA.NIBSPROTOCOL ? x.montage : x
-    m.type === :tms && :v in fields && throw(ArgumentError("The potential (:v) is not calculated for TMS."))
-    DataFrames.nrow(m.elements) > 0 || throw(ArgumentError("The montage has no electrodes or coil positions."))
+    m.type === :tms && :v in fields &&
+        throw(ArgumentError("The potential (:v) is not calculated for TMS."))
+    DataFrames.nrow(m.elements) > 0 ||
+        throw(ArgumentError("The montage has no electrodes or coil positions."))
     # coordinates are in the space of the subject
     df = m.elements
-    coords = any(all(isfinite, (r.x, r.y, r.z)) || all(isfinite, (r.ydir_x, r.ydir_y, r.ydir_z)) for r in eachrow(df))
+    coords = any(
+        all(isfinite, (r.x, r.y, r.z)) || all(isfinite, (r.ydir_x, r.ydir_y, r.ydir_z))
+        for r in eachrow(df)
+    )
     coords && !(m.frame in (:ras, :unknown)) &&
-        throw(ArgumentError("Coordinates of the montage must be in the space of the subject (frame :ras), not :$(m.frame)."))
+        throw(
+            ArgumentError(
+                "Coordinates of the montage must be in the space of the subject (frame :ras), not :$(m.frame).",
+            ),
+        )
     subpath = abspath(expanduser(subpath))
-    isdir(subpath) || _warn("Head model folder $subpath not found: the session is written, but it must exist when SimNIBS runs")
+    isdir(subpath) || _warn(
+        "Head model folder $subpath not found: the session is written, but it must exist when SimNIBS runs",
+    )
     # EEG cap of the labels
-    cap = joinpath(subpath, "eeg_positions", (isempty(m.cap) ? "EEG10-10_UI_Jurak_2007" : m.cap) * ".csv")
+    cap = joinpath(
+        subpath,
+        "eeg_positions",
+        (isempty(m.cap) ? "EEG10-10_UI_Jurak_2007" : m.cap) * ".csv",
+    )
     labels = any(!all(isfinite, (r.x, r.y, r.z)) for r in eachrow(df))
     isdir(subpath) && labels && !isfile(cap) &&
-        throw(ArgumentError("EEG cap $(basename(cap)) of the montage not found in $(dirname(cap))."))
-    isnothing(cond) && get(m.header, :conductivity, nothing) isa DataFrame && (cond = m.header[:conductivity])
+        throw(
+            ArgumentError(
+                "EEG cap $(basename(cap)) of the montage not found in $(dirname(cap)).",
+            ),
+        )
+    isnothing(cond) && get(m.header, :conductivity, nothing) isa DataFrame &&
+        (cond = m.header[:conductivity])
     nm = x isa NA.NIBSPROTOCOL ? get(x.header, :name, "") : ""
     isempty(nm) && (nm = get(m.header, :name, ""))
     nm isa String || (nm = "")
 
-    lists = _simnibs_lists(m, nm, _simnibs_cond_struct(cond), anisotropy, _simnibs_coil_dir(_simnibs_exe(simnibs)))
+    lists = _simnibs_lists(
+        m,
+        nm,
+        _simnibs_cond_struct(cond),
+        anisotropy,
+        _simnibs_coil_dir(_simnibs_exe(simnibs)),
+    )
     pathfem = abspath(expanduser(isempty(pathfem) ? splitext(file_name)[1] : pathfem))
     codes = join(unique(_SIMNIBS_FIELD_CODES[f] for f in fields))
     _mat5_write(
@@ -370,6 +500,8 @@ function export_simnibs(
             "poslist" => _Mat5Cell(collect(Any, lists)),
         ],
     )
-    _info("Saved: SimNIBS session ($(m.type === :tes ? "TDCS" : "TMS"), $(DataFrames.nrow(df)) $(m.type === :tes ? "electrodes" : "coil positions")) to $file_name")
+    _info(
+        "Saved: SimNIBS session ($(m.type === :tes ? "TDCS" : "TMS"), $(DataFrames.nrow(df)) $(m.type === :tes ? "electrodes" : "coil positions")) to $file_name",
+    )
     return nothing
 end

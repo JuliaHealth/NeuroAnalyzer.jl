@@ -13,7 +13,9 @@ const NeuroAnalyzer = Core.eval(Base.__toplevel__, :(module NeuroAnalyzer end))
 
 const ROOT = dirname(@__DIR__)
 const SRC = joinpath(ROOT, "src")
-const VERSION_NA = VersionNumber(match(r"^version\s*=\s*\"([^\"]+)\""m, read(joinpath(ROOT, "Project.toml"), String))[1])
+const VERSION_NA = VersionNumber(
+    match(r"^version\s*=\s*\"([^\"]+)\""m, read(joinpath(ROOT, "Project.toml"), String))[1],
+)
 
 # functions defined in src/ (also without a docstring) and those that extend another package
 # (`Base.size(obj)`, or `import Base: filter`), which are public without being exported
@@ -33,7 +35,8 @@ function _name(ex)::Union{Nothing, Symbol, Expr}
         while s isa Expr && s.head in (:where, :(::))
             s = s.args[1]
         end
-        s isa Expr && s.head === :call || return s isa Symbol && ex.head === :function ? s : nothing
+        s isa Expr && s.head === :call ||
+            return s isa Symbol && ex.head === :function ? s : nothing
         n = s.args[1]
         n isa Expr && n.head === :curly && (n = n.args[1])
         return n isa Symbol || (n isa Expr && n.head === :.) ? n : nothing
@@ -44,7 +47,8 @@ function _name(ex)::Union{Nothing, Symbol, Expr}
 end
 
 _isdoc(ex::Expr)::Bool =
-    ex.head === :macrocall && ex.args[1] in (GlobalRef(Core, Symbol("@doc")), Symbol("@doc"))
+    ex.head === :macrocall &&
+    ex.args[1] in (GlobalRef(Core, Symbol("@doc")), Symbol("@doc"))
 
 function _define(ex)::Union{Nothing, Symbol}
     n = _name(ex)
@@ -81,7 +85,9 @@ function _text(ex, where::String)::String
     try
         return Core.eval(Main, _value(ex))
     catch e
-        error("The docstring in $where cannot be read without NeuroAnalyzer: $(sprint(showerror, e))")
+        error(
+            "The docstring in $where cannot be read without NeuroAnalyzer: $(sprint(showerror, e))",
+        )
     end
 end
 
@@ -108,7 +114,11 @@ function _read_expr(ex, file::String)::Nothing
         b = Base.Docs.Binding(NeuroAnalyzer, v)
         m = get(Base.Docs.meta(NeuroAnalyzer), b, nothing)
         k = isnothing(m) ? 1 : length(m.order) + 1
-        d = Dict{Symbol, Any}(:path => file, :linenumber => line.line, :module => NeuroAnalyzer)
+        d = Dict{Symbol, Any}(
+            :path => file,
+            :linenumber => line.line,
+            :module => NeuroAnalyzer,
+        )
         Base.Docs.doc!(NeuroAnalyzer, b, Base.Docs.docstr(text, d), Tuple{Val{k}})
     elseif ex.head === :const && ex.args[1] isa Expr && ex.args[1].head === :(=)
         n, x = ex.args[1].args

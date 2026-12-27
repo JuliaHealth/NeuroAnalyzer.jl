@@ -90,7 +90,9 @@ function _split(
     wstep::Int64 = round(Int64, wlen * 0.9),
 )::Vector{Vector{Float64}}
     idx_mat = _window_indices(length(s), wlen, wstep, false)
-    return [Vector{Float64}(@view(s[idx_mat[i, 1]:idx_mat[i, 2]])) for i in axes(idx_mat, 1)]
+    return [
+        Vector{Float64}(@view(s[idx_mat[i, 1]:idx_mat[i, 2]])) for i in axes(idx_mat, 1)
+    ]
 end
 
 """
@@ -116,7 +118,9 @@ function _fsplit(
     wstep::Int64 = round(Int64, wlen * 0.9),
 )::Vector{Vector{Float64}}
     idx_mat = _window_indices(length(s), wlen, wstep, true)
-    return [Vector{Float64}(@view(s[idx_mat[i, 1]:idx_mat[i, 2]])) for i in axes(idx_mat, 1)]
+    return [
+        Vector{Float64}(@view(s[idx_mat[i, 1]:idx_mat[i, 2]])) for i in axes(idx_mat, 1)
+    ]
 end
 
 """
@@ -223,7 +227,8 @@ Calculate the dot product of two real vectors. Used in multithreaded loops inste
 - `Float64`
 """
 function _dot(x::AbstractVector, y::AbstractVector)::Float64
-    length(x) == length(y) || throw(ArgumentError("Both vectors must have the same length."))
+    length(x) == length(y) ||
+        throw(ArgumentError("Both vectors must have the same length."))
     d = 0.0
     @inbounds @simd for i in eachindex(x, y)
         d += x[i] * y[i]

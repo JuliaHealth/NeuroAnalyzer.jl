@@ -221,7 +221,8 @@ function plot_connectivity_circle(
     ch = _plot_obj_ch(obj, ch; exclude_bad_channels = exclude_bad_channels, min_n = 2)
     ep = _plot_obj_ep(obj, ep)
     clabels = labels(obj)[ch]
-    m = measure === :pli ? pli(obj; ch = clabels, exclude_bad_channels = false) :
+    m =
+        measure === :pli ? pli(obj; ch = clabels, exclude_bad_channels = false) :
         ispc(obj; ch = clabels, exclude_bad_channels = false).ispcv
     return plot_connectivity_circle(
         m[:, :, ep];

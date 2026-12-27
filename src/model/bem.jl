@@ -4,8 +4,13 @@ export bem_solve
 
 # names of the surfaces of a BEM model for messages
 function _bem_names(surfaces::Vector{NA.SURFACE})::Vector{String}
-    default = length(surfaces) == 3 ? ["inner skull", "outer skull", "scalp"] : ["surface $i" for i in eachindex(surfaces)]
-    return [replace(string(get(s.header, :surface, d)), "_" => " ") for (s, d) in zip(surfaces, default)]
+    default =
+        length(surfaces) == 3 ? ["inner skull", "outer skull", "scalp"] :
+        ["surface $i" for i in eachindex(surfaces)]
+    return [
+        replace(string(get(s.header, :surface, d)), "_" => " ") for
+        (s, d) in zip(surfaces, default)
+    ]
 end
 
 # pairs of successive surfaces that cross: messages (empty: each surface is inside the next one)
@@ -16,7 +21,10 @@ function _bem_crossings(surfaces::Vector{NA.SURFACE})::Vector{String}
         r = _surface_nested(surfaces[i], surfaces[i + 1])
         r.nested && continue
         p = round(100 * count(r.outside) / length(r.outside); digits = 2)
-        push!(msg, "$(n[i]) crosses $(n[i + 1]) ($(count(r.outside)) of its vertices, $p%, are outside)")
+        push!(
+            msg,
+            "$(n[i]) crosses $(n[i + 1]) ($(count(r.outside)) of its vertices, $p%, are outside)",
+        )
     end
     return msg
 end
@@ -65,10 +73,14 @@ function bem_repair(bem::NA.BEM; mindist::Real = 2.0)::NA.BEM
         # normals saved with the vertices are no longer valid
         delete!(surfs[i].values, :normals)
         p = round(100 * moved[i] / length(d); digits = 1)
-        _info("$(names[i]): $(moved[i]) vertices ($p%) moved outwards, by up to $(round(shift[i]; digits = 1)) mm")
+        _info(
+            "$(names[i]): $(moved[i]) vertices ($p%) moved outwards, by up to $(round(shift[i]; digits = 1)) mm",
+        )
     end
     if all(==(0), moved)
-        _info("The surfaces do not cross and are at least $mindist mm apart: nothing to repair")
+        _info(
+            "The surfaces do not cross and are at least $mindist mm apart: nothing to repair",
+        )
         return deepcopy(bem)
     end
     header = copy(bem.header)
@@ -130,7 +142,11 @@ function _bem_push_out(
             push!_out(k, s[k] + 0.01)
         end
     end
-    throw(ArgumentError("The $name surface cannot be repaired: its shape is too different from the surface inside it."))
+    return throw(
+        ArgumentError(
+            "The $name surface cannot be repaired: its shape is too different from the surface inside it.",
+        ),
+    )
 end
 
 # coarser mesh of a mesh made by dividing each triangle into 4 (e.g. a subdivided icosahedron): the
@@ -179,7 +195,10 @@ function _mesh_unsubdivide(
     new = zeros(Int64, nv)
     new[keep] = eachindex(keep)
     # each triangle of three midpoints is the middle of a coarser triangle
-    tris = [Int64[new[opp[(t[mod1(k + 1, 3)], t[k])]] for k = 1:3] for t in eachrow(f) if all(==(2), kind[t])]
+    tris = [
+        Int64[new[opp[(t[mod1(k + 1, 3)], t[k])]] for k = 1:3] for
+        t in eachrow(f) if all(==(2), kind[t])
+    ]
     length(tris) == size(f, 1) ÷ 4 || return nothing
     return keep, permutedims(reduce(hcat, tris))
 end
@@ -219,7 +238,11 @@ function bem_decimate(bem::NA.BEM; triangles::Int64 = 5120)::NA.BEM
             isnothing(r) && throw(
                 ArgumentError(
                     "The $n surface ($(size(s.faces, 1)) triangles) cannot be reduced to $triangles triangles: " *
-                    (size(f, 1) == size(s.faces, 1) ? "it is not a subdivided mesh." : "the coarsest possible has $(size(f, 1))."),
+                    (
+                        size(f, 1) == size(s.faces, 1) ?
+                        "it is not a subdivided mesh." :
+                        "the coarsest possible has $(size(f, 1))."
+                    ),
                 ),
             )
             keep, f = keep[r[1]], r[2]
@@ -235,13 +258,16 @@ function bem_decimate(bem::NA.BEM; triangles::Int64 = 5120)::NA.BEM
                 s.vertices[keep, :],
                 f;
                 # normals of the original triangles are not those of the coarser ones
-                values = Dict{Symbol, Matrix{Float64}}(k => x[keep, :] for (k, x) in s.values if k !== :normals),
+                values = Dict{Symbol, Matrix{Float64}}(
+                    k => x[keep, :] for (k, x) in s.values if k !== :normals
+                ),
                 frame = s.frame,
                 header = copy(s.header),
             ),
         )
     end
-    all(size(a.faces) == size(b.faces) for (a, b) in zip(surfs, bem.surfaces)) && return deepcopy(bem)
+    all(size(a.faces) == size(b.faces) for (a, b) in zip(surfs, bem.surfaces)) &&
+        return deepcopy(bem)
     header = copy(bem.header)
     header[:solver] = nothing
     return NA.BEM(
@@ -275,13 +301,16 @@ The solution depends only on the surfaces and the conductivities, so it is calcu
 function bem_solve(bem::NA.BEM)::NA.BEM
     length(bem.surfaces) in (1, 3) || throw(ArgumentError("bem must have 1 or 3 layers."))
     msg = _bem_crossings(bem.surfaces)
-    isempty(msg) || throw(ArgumentError("The surfaces cross: $(join(msg, "; ")). Use bem_repair()."))
+    isempty(msg) ||
+        throw(ArgumentError("The surfaces cross: $(join(msg, "; ")). Use bem_repair()."))
     nv = [size(s.vertices, 1) for s in bem.surfaces]
     n = sum(nv)
     # the matrix, its transposed copy and the work space of the inversion
     gb = 3 * 8 * n^2 / 1024^3
     gb < Sys.total_memory() / 1024^3 || throw(
-        ArgumentError("The solution ($n × $n) needs about $(round(Int64, gb)) GB of memory, use bem_decimate()."),
+        ArgumentError(
+            "The solution ($n × $n) needs about $(round(Int64, gb)) GB of memory, use bem_decimate().",
+        ),
     )
 
     σ = bem.conductivity
@@ -304,7 +333,8 @@ function bem_solve(bem::NA.BEM)::NA.BEM
     header[:solver] = "NeuroAnalyzer"
     _info("BEM solution: $(length(nv)) layer$(length(nv) == 1 ? "" : "s"), $n × $n")
     return NA.BEM(
-        deepcopy(bem.surfaces), copy(σ), sol, :linear, bem.frame, header, [bem.history; "bem_solve(BEM)"],
+        deepcopy(bem.surfaces), copy(σ), sol, :linear, bem.frame, header,
+        [bem.history; "bem_solve(BEM)"],
     )
 end
 
@@ -312,7 +342,11 @@ end
 const _BEM_IP_LIMIT = 0.1
 
 # (I + deflation - γ ⊙ C / 2π)⁻¹ for the coefficients C of the surfaces with nv vertices; C is overwritten
-function _bem_invert!(C::Matrix{Float64}, γ::AbstractMatrix{Float64}, nv::Vector{Int64})::Matrix{Float64}
+function _bem_invert!(
+    C::Matrix{Float64},
+    γ::AbstractMatrix{Float64},
+    nv::Vector{Int64},
+)::Matrix{Float64}
     off = cumsum([0; nv])
     for j in eachindex(nv), i in eachindex(nv)
         b = @view C[(off[i] + 1):off[i + 1], (off[j] + 1):off[j + 1]]
@@ -333,11 +367,17 @@ function _bem_coefficients(surfaces::Vector{NA.SURFACE})::Matrix{Float64}
     Ct = zeros(off[end], off[end])
     for (j, sj) in enumerate(surfaces)
         f = sj.faces
-        tris = [(_vtx(sj.vertices, f[t, 1]), _vtx(sj.vertices, f[t, 2]), _vtx(sj.vertices, f[t, 3])) for t in axes(f, 1)]
+        tris = [
+            (
+                _vtx(sj.vertices, f[t, 1]),
+                _vtx(sj.vertices, f[t, 2]),
+                _vtx(sj.vertices, f[t, 3]),
+            ) for t in axes(f, 1)
+        ]
         ntri = zeros(Int64, nv[j])
         foreach(k -> ntri[k] += 1, f)
         for (i, si) in enumerate(surfaces)
-            Threads.@threads for p in 1:nv[i]
+            Threads.@threads for p = 1:nv[i]
                 col = @view Ct[(off[j] + 1):off[j + 1], off[i] + p]
                 _bem_row!(col, _vtx(si.vertices, p), tris, f, i == j ? p : 0)
                 # triangles of the vertex itself: the missing part of the solid angle (2π from the
@@ -378,10 +418,14 @@ function _bem_row!(
         l1, l2, l3 = sqrt(_dot3(v1, v1)), sqrt(_dot3(v2, v2)), sqrt(_dot3(v3, v3))
         det = _dot3(_cross3(v1, v2), v3)
         # half of the solid angle
-        ω = atan(det, l1 * l2 * l3 + _dot3(v1, v2) * l3 + _dot3(v1, v3) * l2 + _dot3(v2, v3) * l1)
+        ω = atan(
+            det,
+            l1 * l2 * l3 + _dot3(v1, v2) * l3 + _dot3(v1, v3) * l2 + _dot3(v2, v3) * l1,
+        )
         # vertex in the plane of the triangle: no contribution
         abs(ω) < π / 1e6 && continue
-        β1, β2, β3 = _bem_edge(v1, l1, v2, l2), _bem_edge(v2, l2, v3, l3), _bem_edge(v3, l3, v1, l1)
+        β1, β2, β3 =
+            _bem_edge(v1, l1, v2, l2), _bem_edge(v2, l2, v3, l3), _bem_edge(v3, l3, v1, l1)
         o = (β3 - β1) .* v1 .+ (β1 - β2) .* v2 .+ (β2 - β3) .* v3
         row[i1] += (2 * ω * _dot3(_cross3(v2, v3), n) - det * _dot3(v3 .- v2, o)) / n2
         row[i2] += (2 * ω * _dot3(_cross3(v3, v1), n) - det * _dot3(v1 .- v3, o)) / n2
@@ -391,7 +435,12 @@ function _bem_row!(
 end
 
 # integral of 1/distance along the edge from r1 to r2 (relative to the point), divided by its length
-function _bem_edge(r1::T, l1::Float64, r2::T, l2::Float64)::Float64 where {T <: NTuple{3, Float64}}
+function _bem_edge(
+    r1::T,
+    l1::Float64,
+    r2::T,
+    l2::Float64,
+)::Float64 where {T <: NTuple{3, Float64}}
     e = r2 .- r1
     s = sqrt(_dot3(e, e))
     return log((l1 * s + _dot3(r1, e)) / (l2 * s + _dot3(r2, e))) / s

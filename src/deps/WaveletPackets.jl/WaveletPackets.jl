@@ -100,7 +100,7 @@ function wpd(s::AbstractVector, wt::WT.OrthoFilter, l::Int64; type::Symbol)::Mat
     f = wpd_filters(wt, type)
     dc = zeros(length(s), 2^(l + 1) - 1)
     dc[:, 1] = s
-    for k = 1:(2^l - 1)
+    for k = 1:(2 ^ l - 1)
         # 2^depth of the node
         st = prevpow(2, k)
         v = @view dc[:, k]
@@ -141,7 +141,7 @@ function iwpd(
         lo, hi = reverse(f.lo) ./ 2, reverse(f.hi) ./ 2
         lo_first = 1 - length(lo) - f.lo_first
         hi_first = 1 - length(hi) - f.hi_first
-        for k = (2^l - 1):-1:1
+        for k = (2 ^ l - 1):-1:1
             st = prevpow(2, k)
             v = @view dc[:, k]
             circ_filter!(v, @view(dc[:, 2k]), lo, lo_first * st, st)
@@ -149,7 +149,7 @@ function iwpd(
         end
     else
         # the autocorrelation filters add up to a unit impulse × √2
-        for k = (2^l - 1):-1:1
+        for k = (2 ^ l - 1):-1:1
             @views @. dc[:, k] = (dc[:, 2k] + dc[:, 2k + 1]) / sqrt(2)
         end
     end

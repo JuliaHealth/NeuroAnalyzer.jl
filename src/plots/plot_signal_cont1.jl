@@ -415,8 +415,10 @@ function plot_cont(
                 end
             end
             # scale values below the channel labels, updated with the gain
-            sc_rows = Observable(_scale_rows(type, r, ctypes_uni_pos, ctypes, ctypes_uni, cunits))
-            scale_txt[], sc_listeners = _scale_labels!(fig, ax1, sc_rows, gain, length(ctypes_uni))
+            sc_rows =
+                Observable(_scale_rows(type, r, ctypes_uni_pos, ctypes, ctypes_uni, cunits))
+            scale_txt[], sc_listeners =
+                _scale_labels!(fig, ax1, sc_rows, gain, length(ctypes_uni))
             append!(draw_listeners, sc_listeners)
         end
 
@@ -762,7 +764,10 @@ function plot_cont(
 end
 
 # channels of a recording: labels, a type or "all"
-function _live_channels(r::RECORDER, ch::Union{String, Vector{String}, Regex})::Vector{Int64}
+function _live_channels(
+    r::RECORDER,
+    ch::Union{String, Vector{String}, Regex},
+)::Vector{Int64}
     idx = if ch isa Regex
         findall(x -> occursin(ch, x), r.label)
     elseif ch == "all"
@@ -798,7 +803,7 @@ function _live_points!(
             push!(pts, GLMakie.Point2f(t[i], y[i]))
         end
     else
-        for i0 in firstindex(y):step:lastindex(y)
+        for i0 = firstindex(y):step:lastindex(y)
             i1 = min(i0 + step - 1, lastindex(y))
             lo = hi = i0
             for i = i0:i1
@@ -830,7 +835,8 @@ function _plot_live!(
 )::NamedTuple
     # validate
     l_max = size(r.buffer, 2) / r.fs
-    0 < l <= l_max || throw(ArgumentError("l must be > 0 and ≤ $(round(l_max; digits = 2))."))
+    0 < l <= l_max ||
+        throw(ArgumentError("l must be > 0 and ≤ $(round(l_max; digits = 2))."))
     n_channels >= 1 || throw(ArgumentError("n_channels must be ≥ 1."))
     ch_idx = _live_channels(r, ch)
     group_ch && (ch_idx = ch_idx[_sort_channels(r.type[ch_idx])])
@@ -933,18 +939,27 @@ function _plot_live!(
         return nothing
     end
 
-    last = (n = Ref(-1), seg = Ref(-1), gain = Ref(NaN), scale = Ref(0.0), values = Ref(0.0), markers = Ref(-1))
+    last = (
+        n = Ref(-1),
+        seg = Ref(-1),
+        gain = Ref(NaN),
+        scale = Ref(0.0),
+        values = Ref(0.0),
+        markers = Ref(-1),
+    )
     function refresh!()
         n = @atomic r.n
         n > 0 || return nothing
-        n == last.n[] && gain[] == last.gain[] && length(r.markers) == last.markers[] && return nothing
+        n == last.n[] && gain[] == last.gain[] && length(r.markers) == last.markers[] &&
+            return nothing
         seg = (n - 1) ÷ n_seg
         i0 = seg * n_seg + 1
         # copy: the acquisition does not wait until the plot is ready
         x, ta, mrk = Base.@lock r.lock begin
             k = mod1.(i0:n, size(r.buffer, 2))
             r.buffer[ch_idx .+ 1, k], r.buffer[1, k],
-            (length(r.markers) != last.markers[] || seg != last.seg[]) ? copy(r.markers) : nothing
+            (length(r.markers) != last.markers[] || seg != last.seg[]) ?
+            copy(r.markers) : nothing
         end
         t = ((i0:n) .- 1) ./ r.fs
         now = time()
@@ -958,16 +973,27 @@ function _plot_live!(
             rescale!(x, last.n[] < 0)
             last.scale[] = now
         end
-        pts = sizehint!(GLMakie.Point2f[], ch_n * (min(length(t), 2 * cld(length(t), step)) + 1))
+        pts = sizehint!(
+            GLMakie.Point2f[],
+            ch_n * (min(length(t), 2 * cld(length(t), step)) + 1),
+        )
         for i = 1:ch_n
             # all channels are drawn also while some of them are not visible: they can be scrolled
-            _live_points!(pts, t, [i - gain[] * (v - c[i]) / d[i] for v in @view(x[i, :])], step)
+            _live_points!(
+                pts,
+                t,
+                [i - gain[] * (v - c[i]) / d[i] for v in @view(x[i, :])],
+                step,
+            )
         end
         points[] = pts
         if now - last.values[] > 0.25 || (@atomic r.phase) != _REC_RECORDING
             ax_v.yticks = (
                 1:ch_n,
-                [rstrip(string(round(x[i, end]; sigdigits = 4)) * " " * cunits[i]) for i = 1:ch_n],
+                [
+                    rstrip(string(round(x[i, end]; sigdigits = 4)) * " " * cunits[i])
+                    for i = 1:ch_n
+                ],
             )
             last.values[] = now
         end
@@ -976,18 +1002,20 @@ function _plot_live!(
             xm = [t[clamp(searchsortedfirst(ta, mrk[i].time), 1, length(t))] for i in idx]
             m_x[] = xm
             isnothing(m_txt[]) || (delete!(ax, m_txt[]); m_txt[] = nothing)
-            isempty(idx) || (m_txt[] = GLMakie.textlabel!(
-                ax, [GLMakie.Point2f(v, ch1[] + nch[] - 0.5) for v in xm];
-                text = [mrk[i].type * " / " * mrk[i].value for i in idx],
-                text_align = (:left, :center),
-                fontsize = 8,
-                cornerradius = 0,
-                cornervertices = 2,
-                padding = 2,
-                strokewidth = 1,
-                offset = (0, 5),
-                text_rotation = pi / 2,
-            ))
+            isempty(idx) || (
+                m_txt[] = GLMakie.textlabel!(
+                    ax, [GLMakie.Point2f(v, ch1[] + nch[] - 0.5) for v in xm];
+                    text = [mrk[i].type * " / " * mrk[i].value for i in idx],
+                    text_align = (:left, :center),
+                    fontsize = 8,
+                    cornerradius = 0,
+                    cornervertices = 2,
+                    padding = 2,
+                    strokewidth = 1,
+                    offset = (0, 5),
+                    text_rotation = pi / 2,
+                )
+            )
             last.markers[] = length(mrk)
         end
         last.n[] = n

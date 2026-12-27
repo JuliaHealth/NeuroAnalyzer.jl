@@ -40,8 +40,11 @@ function import_besa(
     lines = Base.filter(!isempty, strip.(readlines(file_name)))
     isempty(lines) && throw(ArgumentError("$file_name is empty."))
     # header: key= value pairs (keys may contain [], /: BeginSweep[ms], Bins/uV)
-    hdr = Dict(String(m[1]) => String(m[2]) for m in eachmatch(r"([\w\[\]/]+)=\s*(\S+)", lines[1]))
-    besa = ext == ".avr" ? _besa_avr(file_name, lines, hdr) : _besa_mul(file_name, lines, hdr)
+    hdr = Dict(
+        String(m[1]) => String(m[2]) for m in eachmatch(r"([\w\[\]/]+)=\s*(\S+)", lines[1])
+    )
+    besa =
+        ext == ".avr" ? _besa_avr(file_name, lines, hdr) : _besa_mul(file_name, lines, hdr)
     data, clabels_tmp, t0, di = besa.data, besa.labels, besa.t0, besa.di
     ch_n = size(data, 1)
 
@@ -135,13 +138,16 @@ function _besa_locs(file_name::String, clabels::Vector{String})::DataFrame
 end
 
 # numbers of the lines k:end
-_besa_values(lines, k::Int64)::Vector{Float64} = [parse(Float64, x) for l in lines[k:end] for x in split(l)]
+_besa_values(lines, k::Int64)::Vector{Float64} =
+    [parse(Float64, x) for l in lines[k:end] for x in split(l)]
 
 # .avr (vectorized): data (channels × time points × 1), labels, time of the first point and
 # sampling interval (ms)
 function _besa_avr(file_name::String, lines, hdr::Dict{String, String})::NamedTuple
     (haskey(hdr, "Npts") && haskey(hdr, "DI")) ||
-        throw(ArgumentError("$file_name is not a BESA .avr file (Npts= and DI= not found)."))
+        throw(
+            ArgumentError("$file_name is not a BESA .avr file (Npts= and DI= not found)."),
+        )
     npts = parse(Int64, hdr["Npts"])
     di = parse(Float64, hdr["DI"])
     npts > 0 && di > 0 || throw(ArgumentError("$file_name: Npts and DI must be > 0."))
@@ -154,37 +160,70 @@ function _besa_avr(file_name::String, lines, hdr::Dict{String, String})::NamedTu
     end
     v = _besa_values(lines, k)
     length(v) % npts == 0 ||
-        throw(ArgumentError("$file_name: $(length(v)) values are not a multiple of Npts = $npts."))
+        throw(
+            ArgumentError(
+                "$file_name: $(length(v)) values are not a multiple of Npts = $npts.",
+            ),
+        )
     ch_n = length(v) ÷ npts
     haskey(hdr, "Nchan") && round(Int64, parse(Float64, hdr["Nchan"])) != ch_n &&
-        throw(ArgumentError("$file_name: $ch_n channels in the data, Nchan = $(hdr["Nchan"])."))
+        throw(
+            ArgumentError(
+                "$file_name: $ch_n channels in the data, Nchan = $(hdr["Nchan"]).",
+            ),
+        )
     isempty(labels) && (labels = _besa_labels(file_name, ch_n))
     length(labels) == ch_n ||
         throw(ArgumentError("$file_name: $(length(labels)) labels for $ch_n channels."))
     # one line per channel
     data = reshape(permutedims(reshape(v, npts, ch_n)), ch_n, npts, 1)
-    return (data = data, labels = labels, t0 = parse(Float64, get(hdr, "TSB", "0")), di = di)
+    return (
+        data = data,
+        labels = labels,
+        t0 = parse(Float64, get(hdr, "TSB", "0")),
+        di = di,
+    )
 end
 
 # .mul (multiplexed): as _besa_avr()
 function _besa_mul(file_name::String, lines, hdr::Dict{String, String})::NamedTuple
-    (haskey(hdr, "TimePoints") && haskey(hdr, "Channels") && haskey(hdr, "SamplingInterval[ms]")) ||
-        throw(ArgumentError("$file_name is not a BESA .mul file (TimePoints=, Channels= and SamplingInterval[ms]= not found)."))
+    (
+        haskey(hdr, "TimePoints") && haskey(hdr, "Channels") &&
+        haskey(hdr, "SamplingInterval[ms]")
+    ) ||
+        throw(
+            ArgumentError(
+                "$file_name is not a BESA .mul file (TimePoints=, Channels= and SamplingInterval[ms]= not found).",
+            ),
+        )
     npts = parse(Int64, hdr["TimePoints"])
     ch_n = parse(Int64, hdr["Channels"])
     di = parse(Float64, hdr["SamplingInterval[ms]"])
     npts > 0 && ch_n > 0 && di > 0 ||
-        throw(ArgumentError("$file_name: TimePoints, Channels and SamplingInterval must be > 0."))
+        throw(
+            ArgumentError(
+                "$file_name: TimePoints, Channels and SamplingInterval must be > 0.",
+            ),
+        )
     length(lines) >= 2 || throw(ArgumentError("$file_name: channel labels not found."))
     labels = [replace(String(l), "'" => "") for l in split(lines[2])]
     length(labels) == ch_n ||
         throw(ArgumentError("$file_name: $(length(labels)) labels, Channels = $ch_n."))
     v = _besa_values(lines, 3)
     length(v) == npts * ch_n ||
-        throw(ArgumentError("$file_name: $(length(v)) values, TimePoints × Channels = $(npts * ch_n)."))
+        throw(
+            ArgumentError(
+                "$file_name: $(length(v)) values, TimePoints × Channels = $(npts * ch_n).",
+            ),
+        )
     # one line per time point
     data = reshape(reshape(v, ch_n, npts), ch_n, npts, 1)
-    return (data = data, labels = labels, t0 = parse(Float64, get(hdr, "BeginSweep[ms]", "0")), di = di)
+    return (
+        data = data,
+        labels = labels,
+        t0 = parse(Float64, get(hdr, "BeginSweep[ms]", "0")),
+        di = di,
+    )
 end
 
 # channel labels of a BESA data file without a line of labels: from the BESA electrode file of
@@ -199,14 +238,16 @@ function _besa_labels(file_name::String, ch_n::Int64)::Vector{String}
             w = split(strip(l))
             isempty(w) && continue
             # type column (EEG, MEG, POL, ...) before the label
-            i = length(w) >= 2 && uppercase(w[1]) in ("EEG", "MEG", "POL", "ICR", "REF", "MAG", "GRAD") &&
+            i =
+                length(w) >= 2 &&
+                uppercase(w[1]) in ("EEG", "MEG", "POL", "ICR", "REF", "MAG", "GRAD") &&
                 (ext in (".ela", ".ELA") || length(w) >= 4) ? 2 : 1
             push!(lbl, replace(String(w[i]), "'" => ""))
         end
         length(lbl) == ch_n && return lbl
         _warn("$f: $(length(lbl)) labels for $ch_n channels; not used.")
     end
-    return ["ch-$i" for i in 1:ch_n]
+    return ["ch-$i" for i = 1:ch_n]
 end
 
 """
@@ -232,7 +273,11 @@ function import_bsa(file_name::String)::DataFrame
 
     lines = Base.filter(!isempty, strip.(readlines(file_name)))
     (!isempty(lines) && startswith(lines[1], "BSA_")) ||
-        throw(ArgumentError("$file_name is not a BESA source configuration file (no BSA_ version line)."))
+        throw(
+            ArgumentError(
+                "$file_name is not a BESA source configuration file (no BSA_ version line).",
+            ),
+        )
     version = String(split(lines[1][5:end], "|")[1])
     df = DataFrame(
         :type => String[],
@@ -251,11 +296,26 @@ function import_bsa(file_name::String)::DataFrame
         (startswith(l, "Type") || startswith(l, "=")) && continue
         w = split(l)
         length(w) >= 10 ||
-            throw(ArgumentError("$file_name: source line with $(length(w)) fields (10 expected): $l"))
+            throw(
+                ArgumentError(
+                    "$file_name: source line with $(length(w)) fields (10 expected): $l",
+                ),
+            )
         p = parse.(Float64, w[2:7])
-        push!(df, (String(w[1]), p..., parse(Int64, w[8]), parse(Int64, w[9]), parse(Float64, w[10])))
+        push!(
+            df,
+            (
+                String(w[1]),
+                p...,
+                parse(Int64, w[8]),
+                parse(Int64, w[9]),
+                parse(Float64, w[10]),
+            ),
+        )
     end
     DataFrames.metadata!(df, "version", version; style = :note)
-    _info("Imported: $(DataFrames.nrow(df)) source$(_pl(DataFrames.nrow(df))) (BESA $version)")
+    _info(
+        "Imported: $(DataFrames.nrow(df)) source$(_pl(DataFrames.nrow(df))) (BESA $version)",
+    )
     return df
 end

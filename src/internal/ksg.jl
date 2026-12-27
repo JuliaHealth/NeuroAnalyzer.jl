@@ -52,7 +52,8 @@ function _count_closer!(
     e::Vector{Float64},
 )::Nothing
     Threads.@threads for i in eachindex(c)
-        @inbounds c[i] = NearestNeighbors.inrangecount(tree, @view(p[:, i]), prevfloat(e[i]))
+        @inbounds c[i] =
+            NearestNeighbors.inrangecount(tree, @view(p[:, i]), prevfloat(e[i]))
     end
     return nothing
 end

@@ -345,7 +345,10 @@ function plot_spectrogram_topo(
             cb = cb,
             cb_title = cb_title,
         ),
-        axis_kwargs = (; yscale = frq === :log ? log10 : identity, yautolimitmargin = (0, 0)),
+        axis_kwargs = (;
+            yscale = frq === :log ? log10 : identity,
+            yautolimitmargin = (0, 0),
+        ),
         title = title,
         cart = cart,
         head = head,

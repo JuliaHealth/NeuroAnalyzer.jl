@@ -21,7 +21,10 @@ Limit the number of BLAS threads to `_BLAS_THREADS`. A lower number (set before 
 - `Nothing`
 """
 function _blas_init()::Nothing
-    any(v -> haskey(ENV, v), ("OPENBLAS_NUM_THREADS", "GOTO_NUM_THREADS", "OMP_NUM_THREADS")) &&
+    any(
+        v -> haskey(ENV, v),
+        ("OPENBLAS_NUM_THREADS", "GOTO_NUM_THREADS", "OMP_NUM_THREADS"),
+    ) &&
         return nothing
     BLAS.get_num_threads() > _BLAS_THREADS && BLAS.set_num_threads(_BLAS_THREADS)
     return nothing
@@ -54,14 +57,14 @@ function _blas_serial(f::Function)
             _blas_before[] = BLAS.get_num_threads()
             BLAS.set_num_threads(1)
         end
-        _blas_running[] += 1
+        return _blas_running[] += 1
     end
     try
         return f()
     finally
         lock(_blas_lock) do
             _blas_running[] -= 1
-            _blas_running[] == 0 && BLAS.set_num_threads(_blas_before[])
+            return _blas_running[] == 0 && BLAS.set_num_threads(_blas_before[])
         end
     end
 end

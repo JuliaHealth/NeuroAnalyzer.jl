@@ -39,14 +39,23 @@ function whitener(
     combine_meg::Bool = true,
     rank::Union{Nothing, AbstractDict} = nothing,
     tol::Real = 1e-10,
-)::@NamedTuple{W::Matrix{Float64}, rank::Dict{String, Int64}, group::Vector{String}, labels::Vector{String}}
+)::@NamedTuple{
+    W::Matrix{Float64},
+    rank::Dict{String, Int64},
+    group::Vector{String},
+    labels::Vector{String},
+}
     # validate
     nch = length(ch)
     nch > 0 || throw(ArgumentError("ch must not be empty."))
     allunique(ch) || throw(ArgumentError("ch must be unique."))
     idx = [findfirst(==(l), nc.labels) for l in ch]
     any(isnothing, idx) &&
-        throw(ArgumentError("Channels not in the noise covariance: $(join(ch[isnothing.(idx)], ", "))."))
+        throw(
+            ArgumentError(
+                "Channels not in the noise covariance: $(join(ch[isnothing.(idx)], ", ")).",
+            ),
+        )
     isnothing(proj) || size(proj) == (nch, nch) ||
         throw(ArgumentError("proj must be $nch × $nch (channels of ch)."))
     0 < tol < 1 || throw(ArgumentError("tol must be in (0, 1)."))
@@ -63,13 +72,18 @@ function whitener(
     gname = copy(types)
     im, ig = findall(==("mag"), types), findall(==("grad"), types)
     # (round-off of projectors, e.g. 1e-18, is not mixing)
-    mixed = !isempty(im) && !isempty(ig) &&
+    mixed =
+        !isempty(im) && !isempty(ig) &&
         max(maximum(abs, P[im, ig]), maximum(abs, P[ig, im])) > 1e-8 * maximum(abs, P)
     sss = get(nc.header, :sss, false)
     (combine_meg || mixed || sss) && (gname[[im; ig]] .= "meg")
     groups = unique(gname)
     isnothing(rank) || all(in(groups), keys(rank)) ||
-        throw(ArgumentError("rank has groups not in the channels: $(join(setdiff(keys(rank), groups), ", ")) (groups: $(join(groups, ", ")))."))
+        throw(
+            ArgumentError(
+                "rank has groups not in the channels: $(join(setdiff(keys(rank), groups), ", ")) (groups: $(join(groups, ", "))).",
+            ),
+        )
 
     rows = Matrix{Float64}[]
     rk = Dict{String, Int64}()
@@ -90,9 +104,14 @@ function whitener(
             end
             r_est
         end
-        0 <= r <= length(i) || throw(ArgumentError("rank of $g must be in [0, $(length(i))]."))
+        0 <= r <= length(i) ||
+            throw(ArgumentError("rank of $g must be in [0, $(length(i))]."))
         r > 0 && any(<=(0), vals[1:r]) &&
-            throw(ArgumentError("rank of $g ($r) is larger than the number of positive eigenvalues."))
+            throw(
+                ArgumentError(
+                    "rank of $g ($r) is larger than the number of positive eigenvalues.",
+                ),
+            )
         rk[g] = r
         r == 0 && continue
         w = zeros(r, nch)
@@ -100,7 +119,8 @@ function whitener(
         push!(rows, w)
         append!(group, fill(g, r))
     end
-    isempty(rows) && throw(ArgumentError("The noise covariance has rank 0 for the channels of ch."))
+    isempty(rows) &&
+        throw(ArgumentError("The noise covariance has rank 0 for the channels of ch."))
     W = reduce(vcat, rows) * P
     return (W = W, rank = rk, group = group, labels = copy(ch))
 end

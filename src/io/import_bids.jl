@@ -6,7 +6,8 @@ const _BIDS_MODALITIES = ("eeg", "ieeg", "meg", "nirs")
 
 # extensions of BIDS data files (companion files, e.g. .eeg, .vmrk, .fdt, are not listed)
 const _BIDS_DATA_EXT = (
-    ".edf", ".bdf", ".vhdr", ".set", ".fif", ".snirf", ".nwb", ".con", ".sqd", "_meg.bin",
+    ".edf", ".bdf", ".vhdr", ".set", ".fif", ".snirf", ".nwb", ".con", ".sqd",
+    "_meg.bin",
 )
 
 # folders with MEG recordings: CTF (`*_meg.ds`), BTi/4D (`*_meg`)

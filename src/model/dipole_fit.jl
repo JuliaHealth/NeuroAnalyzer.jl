@@ -209,7 +209,11 @@ end
 
 # minimum of the function f found by the Nelder-Mead method started at each of the positions
 # starts (in parallel): position and value
-function _best_start(f, starts::Vector{Vector{Float64}}, opt)::Tuple{Vector{Float64}, Float64}
+function _best_start(
+    f,
+    starts::Vector{Vector{Float64}},
+    opt,
+)::Tuple{Vector{Float64}, Float64}
     xs = similar(starts)
     fs = fill(Inf, length(starts))
     _blas_serial() do
@@ -389,18 +393,24 @@ function dipole_fit(
     n_starts::Int64 = 5,
     coil_def::String = joinpath(NA.res_path, "coil_def.dat"),
 )::NA.DIPOLE
-    size(s, 1) == length(ch) || throw(ArgumentError("s must have one row per channel of ch."))
+    size(s, 1) == length(ch) ||
+        throw(ArgumentError("s must have one row per channel of ch."))
     _check_transform(head_mri)
     model = _fwd_model_fiff(file_name, bem, head_mri; coil_def = coil_def, ch = ch)
     length(model.labels) == length(ch) ||
-        throw(ArgumentError("Channels not found in $file_name: $(join(setdiff(ch, model.labels), ", "))."))
+        throw(
+            ArgumentError(
+                "Channels not found in $file_name: $(join(setdiff(ch, model.labels), ", ")).",
+            ),
+        )
     # rows of s in the order of the model
     order = [findfirst(==(l), ch) for l in model.labels]
     isnothing(proj) || size(proj) == (length(ch), length(ch)) ||
         throw(ArgumentError("proj must be $(length(ch)) × $(length(ch)) (channels of ch)."))
-    return _dipole_fit_bem(Float64.(s[order, :]), model, bem, head_mri; noise = noise, mode = mode,
-                           mindist = mindist, grid = grid, n_starts = n_starts,
-                           proj = isnothing(proj) ? nothing : Float64.(proj[order, order]))
+    return _dipole_fit_bem(Float64.(s[order, :]), model, bem, head_mri; noise = noise,
+        mode = mode,
+        mindist = mindist, grid = grid, n_starts = n_starts,
+        proj = isnothing(proj) ? nothing : Float64.(proj[order, order]))
 end
 
 """
@@ -439,22 +449,35 @@ function dipole_fit(
 )::NA.DIPOLE
     all(c -> c in names(eeg), ("label", "x", "y", "z")) ||
         throw(ArgumentError("eeg must have the columns label, x, y, z (mm, head frame)."))
-    size(s, 1) == DataFrames.nrow(eeg) || throw(ArgumentError("s must have one row per electrode of eeg."))
+    size(s, 1) == DataFrames.nrow(eeg) ||
+        throw(ArgumentError("s must have one row per electrode of eeg."))
     isempty(bem.solution) && throw(ArgumentError("bem has no solution (bem_solve())."))
     _check_transform(head_mri)
-    model = _fwd_model_eeg(Float64.(Matrix(eeg[:, [:x, :y, :z]])), String.(eeg.label), bem, head_mri)
+    model = _fwd_model_eeg(
+        Float64.(Matrix(eeg[:, [:x, :y, :z]])),
+        String.(eeg.label),
+        bem,
+        head_mri,
+    )
     isnothing(proj) || size(proj) == (size(s, 1), size(s, 1)) ||
-        throw(ArgumentError("proj must be $(size(s, 1)) × $(size(s, 1)) (electrodes of eeg)."))
+        throw(
+            ArgumentError(
+                "proj must be $(size(s, 1)) × $(size(s, 1)) (electrodes of eeg).",
+            ),
+        )
     return _dipole_fit_bem(Float64.(s), model, bem, head_mri; noise = noise, mode = mode,
-                           mindist = mindist, grid = grid, n_starts = n_starts,
-                           proj = isnothing(proj) ? nothing : Float64.(proj))
+        mindist = mindist, grid = grid, n_starts = n_starts,
+        proj = isnothing(proj) ? nothing : Float64.(proj))
 end
 
 # least-squares dipole moment for a lead field L (channels × 3) and data D, as MNE-Python:
 # the component of the weakest singular value is omitted when it is < 0.2 of the strongest
 # (e.g. the radial component in MEG, poorly determined); returns the moments and the residual
 # variance fraction
-function _dip_lsq(L::AbstractMatrix{<:Real}, D::AbstractMatrix{<:Real})::Tuple{Matrix{Float64}, Float64}
+function _dip_lsq(
+    L::AbstractMatrix{<:Real},
+    D::AbstractMatrix{<:Real},
+)::Tuple{Matrix{Float64}, Float64}
     F = LinearAlgebra.svd(L)
     k = _dip_rank(F.S)
     one = F.U[:, 1:k]' * D
@@ -535,10 +558,15 @@ function _dipole_fit_bem(
     # channel type (whitener())
     if isnothing(noise)
         length(unique(model.types)) == 1 ||
-            throw(ArgumentError("Channels of different types need a noise covariance (noise_cov())."))
+            throw(
+                ArgumentError(
+                    "Channels of different types need a noise covariance (noise_cov()).",
+                ),
+            )
         W = H
     else
-        all(in(noise.labels), model.labels) || throw(ArgumentError("noise must contain all channels."))
+        all(in(noise.labels), model.labels) ||
+            throw(ArgumentError("noise must contain all channels."))
         W = whitener(noise; ch = model.labels, proj = proj, avg_ref = true).W
     end
     Dw = W * D
@@ -560,7 +588,8 @@ function _dipole_fit_bem(
         # outside the inner skull or closer than mindist: penalty growing with the distance
         dmin = _vertex_dist(x[1], x[2], x[3], iv)
         inside = _point_inside(x[1], x[2], x[3], iv, inner.faces)
-        (inside && dmin >= mindist) || return 1.0 + (inside ? mindist - dmin : mindist + dmin)
+        (inside && dmin >= mindist) ||
+            return 1.0 + (inside ? mindist - dmin : mindist + dmin)
         return _dip_resid(_dip_basis!(lf(x)), Dt)
     end
 
@@ -595,7 +624,9 @@ function _dipole_fit_bem(
     if mode === :fixed
         x, Q, gf = fit(Dw, Vector{Float64}[])
         pos = _apply_transform(mri_head, reshape(x, 1, 3))
-        _info("Dipole: position $(round.(vec(pos); digits = 1)) mm (head), GOF $(round(gf; digits = 3))")
+        _info(
+            "Dipole: position $(round.(vec(pos); digits = 1)) mm (head), GOF $(round(gf; digits = 3))",
+        )
         return NA.DIPOLE(pos, Q .* 1e9, [gf], sc, sr, :head, header)
     else
         nt = size(D, 2)
@@ -603,7 +634,7 @@ function _dipole_fit_bem(
         Q = zeros(3, nt)
         gof = zeros(nt)
         prev = Vector{Float64}[]
-        for t in 1:nt
+        for t = 1:nt
             x, q, gf = fit(Dw[:, t:t], prev)
             pos[t, :] = _apply_transform(mri_head, reshape(x, 1, 3))
             Q[:, t] = vec(q) .* 1e9
@@ -618,7 +649,8 @@ end
 _show_r(x::Real)::String = string(round(x; sigdigits = 3))
 _show_v(v::AbstractVector{<:Real})::String = "[" * join(_show_r.(v), ", ") * "]"
 _show_gof(g::AbstractVector{<:Real}; mean::Bool = true)::String =
-    isempty(g) ? "none" : length(g) == 1 ? _show_r(g[1]) :
+    isempty(g) ? "none" :
+    length(g) == 1 ? _show_r(g[1]) :
     "$(_show_r(minimum(g)))–$(_show_r(maximum(g)))" *
     (mean ? " (mean $(_show_r(sum(g) / length(g))))" : "")
 
@@ -626,7 +658,10 @@ function Base.show(io::IO, ::MIME"text/plain", d::NA.DIPOLE)
     np = size(d.pos, 1)
     nt = size(d.q, 2)
     qn = [LinearAlgebra.norm(c) for c in eachcol(d.q)]
-    println(io, "NeuroAnalyzer DIPOLE ($(np == 1 ? "fixed" : "moving")$(d.frame === :unknown ? "" : ", frame: $(d.frame)"))")
+    println(
+        io,
+        "NeuroAnalyzer DIPOLE ($(np == 1 ? "fixed" : "moving")$(d.frame === :unknown ? "" : ", frame: $(d.frame)"))",
+    )
     if np == 1
         println(io, "  position: $(_show_v(d.pos[1, :]))")
     else
@@ -639,7 +674,10 @@ function Base.show(io::IO, ::MIME"text/plain", d::NA.DIPOLE)
         println(io, "  moment magnitude: $(_show_r(minimum(qn)))–$(_show_r(maximum(qn)))")
     end
     println(io, "  GOF: $(_show_gof(d.gof))")
-    print(io, "  sphere: center $(_show_v(d.sphere_center)), radius $(_show_r(d.sphere_radius))")
+    print(
+        io,
+        "  sphere: center $(_show_v(d.sphere_center)), radius $(_show_r(d.sphere_radius))",
+    )
     return nothing
 end
 

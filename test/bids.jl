@@ -359,7 +359,8 @@ m_bh = locs_head_frame(m_b)
 m_nl = deepcopy(m_b)
 NA.delete_channel!(m_nl; ch = "eeg")
 fm = export_bids(m_nl; root = bf_, subject = "06", task = "rest")
-@test "sub-06_coordsystem.json" in basename.(fm) && !("sub-06_electrodes.tsv" in basename.(fm))
+@test "sub-06_coordsystem.json" in basename.(fm) &&
+      !("sub-06_electrodes.tsv" in basename.(fm))
 mb = import_bids(fm[1])
 @test datatype(mb) == "meg" && nrow(mb.locs) == nrow(m_nl.locs)
 # a study: subjects, groups and covariates

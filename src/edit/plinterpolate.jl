@@ -148,12 +148,16 @@ function plinterpolate_channel!(
     w = [
         _interpolator(
             imethod, loc_x, loc_y, Float64.(eachindex(ref_num) .== idx),
-        )(target[1:1], target[2:2])[1] for idx in eachindex(ref_num)
+        )(
+            target[1:1],
+            target[2:2],
+        )[1] for idx in eachindex(ref_num)
     ]
 
     # value at the location of ch, interpolated from the reference channels at each sample
     for ep_idx in ep
-        @views obj.data[ch_idx, t_rng, ep_idx] = transpose(obj.data[ref_num, t_rng, ep_idx]) * w
+        @views obj.data[ch_idx, t_rng, ep_idx] =
+            transpose(obj.data[ref_num, t_rng, ep_idx]) * w
     end
 
     reset_bads && (obj.header.recording[:bad_channel][ch_idx] = false)

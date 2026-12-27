@@ -36,7 +36,9 @@ _deprecated(s1::String, s2::String)::Nothing =
 
 """Display WIP (Work In Progress) message."""
 _wip()::Nothing =
-    _warn("This function has the WIP (Work In Progress) status and is not ready for production use.")
+    _warn(
+        "This function has the WIP (Work In Progress) status and is not ready for production use.",
+    )
 
 # ------------------------------------------------------------------------------
 # details of the computer, for _print_settings() and the messages shown when the package is loaded:
@@ -133,13 +135,24 @@ function _sys_gpus_linux(root::String = "/sys/bus/pci/devices")::Vector{String}
     ids, drivers = String[], String[]
     for d in readdir(root; join = true)
         startswith(_sys_read(joinpath(d, "class")), "0x03") || continue
-        push!(ids, join((replace(_sys_read(joinpath(d, f)), "0x" => "") for f in ("vendor", "device")), ":"))
+        push!(
+            ids,
+            join(
+                (
+                    replace(_sys_read(joinpath(d, f)), "0x" => "") for
+                    f in ("vendor", "device")
+                ),
+                ":",
+            ),
+        )
         driver = joinpath(d, "driver")
         push!(drivers, islink(driver) ? basename(readlink(driver)) : "")
     end
     isempty(ids) && return String[]
     files = filter(isfile, ["/usr/share/misc/pci.ids", "/usr/share/hwdata/pci.ids"])
-    names = isempty(files) ? Dict{String, String}() : open(io -> _pci_names(io, unique(ids)), files[1])
+    names =
+        isempty(files) ? Dict{String, String}() :
+        open(io -> _pci_names(io, unique(ids)), files[1])
     return [
         get(names, id, "PCI device $id") * (driver == "" ? "" : ", driver: $driver") for
         (id, driver) in zip(ids, drivers)
@@ -165,7 +178,8 @@ function _sys_gpus()::Vector{String}
             return _sys_gpus_apple(_sys_output(`system_profiler SPDisplaysDataType`))
         elseif Sys.iswindows()
             # class of the display adapters; much faster than PowerShell
-            key = raw"HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+            key =
+                raw"HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
             return _sys_gpus_windows(_sys_output(`reg query $key /s /v DriverDesc`))
         end
     catch

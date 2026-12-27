@@ -50,7 +50,17 @@ function plot_granger(
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
 
     if ndims(g.gc) == 2
-        return _plot_granger_matrix(g, labels, alpha, sig, values, title, cb_title, cmap, mono)
+        return _plot_granger_matrix(
+            g,
+            labels,
+            alpha,
+            sig,
+            values,
+            title,
+            cb_title,
+            cmap,
+            mono,
+        )
     elseif ndims(g.gc) == 3 && hasproperty(g, :frq)
         isnothing(flim) && (flim = (0, g.frq[end]))
         _check_tuple(flim, extrema(g.frq), "flim")

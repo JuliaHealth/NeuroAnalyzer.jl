@@ -54,7 +54,10 @@ function stc_surface(
         :units => stc.units,
         :smooth => smooth,
     )
-    push!(srf_new.history, "stc_surface(STC, SURFACE; space=:$(stc.src.spaces[k]), t=$t, smooth=$(repr(smooth)), name=:$name)")
+    push!(
+        srf_new.history,
+        "stc_surface(STC, SURFACE; space=:$(stc.src.spaces[k]), t=$t, smooth=$(repr(smooth)), name=:$name)",
+    )
 
     return srf_new
 end
@@ -73,7 +76,14 @@ function stc_surface(
         ),
     )
     return [
-        stc_surface(stc, srf; space = stc.src.spaces[k], t = t, smooth = smooth, name = name)
+        stc_surface(
+            stc,
+            srf;
+            space = stc.src.spaces[k],
+            t = t,
+            smooth = smooth,
+            name = name,
+        )
         for (srf, k) in zip(srfs, cortical)
     ]
 end
@@ -128,12 +138,20 @@ function _stc_space(
         elseif length(cortical) == 1
             return cortical[1]
         else
-            throw(ArgumentError("Give the space of the surface (space): one of $(join(":" .* string.(names), ", "))."))
+            throw(
+                ArgumentError(
+                    "Give the space of the surface (space): one of $(join(":" .* string.(names), ", ")).",
+                ),
+            )
         end
     end
     k = findfirst(==(space), stc.src.spaces)
     (!isnothing(k) && k in cortical) ||
-        throw(ArgumentError("space must be one of $(join(":" .* string.(names), ", ")) (cortical spaces of stc)."))
+        throw(
+            ArgumentError(
+                "space must be one of $(join(":" .* string.(names), ", ")) (cortical spaces of stc).",
+            ),
+        )
     return k
 end
 
@@ -154,7 +172,7 @@ function _stc_smooth_mat(
     # row r: vertex used[r] = v[p[r]], the source p[r]
     p = sortperm(v)
     mat = SparseArrays.sparse(1:ns, p, 1.0, ns, ns)
-    for _ in 1:steps
+    for _ = 1:steps
         e_use = e[:, used]
         cnt = vec(sum(e_use; dims = 2))
         new = findall(>(0), cnt)
@@ -165,7 +183,10 @@ function _stc_smooth_mat(
 end
 
 # mesh edges with the vertices themselves (sparse, symmetric, ones)
-function _stc_edges(faces::AbstractMatrix{<:Integer}, nv::Int64)::SparseArrays.SparseMatrixCSC{Float64, Int64}
+function _stc_edges(
+    faces::AbstractMatrix{<:Integer},
+    nv::Int64,
+)::SparseArrays.SparseMatrixCSC{Float64, Int64}
     f1, f2, f3 = faces[:, 1], faces[:, 2], faces[:, 3]
     return SparseArrays.sparse(
         vcat(f1, f2, f3, f2, f3, f1, 1:nv),

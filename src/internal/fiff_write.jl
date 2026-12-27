@@ -197,7 +197,11 @@ function _fiff_short_names(names::AbstractVector{<:AbstractString})::Vector{Stri
 end
 
 # dense int32 matrix: data in row-major (C) order, then dims (reversed), then ndim
-function _fiff_write_int_matrix(io::IO, kind::Integer, m::AbstractMatrix{<:Integer})::Nothing
+function _fiff_write_int_matrix(
+    io::IO,
+    kind::Integer,
+    m::AbstractMatrix{<:Integer},
+)::Nothing
     payload = vcat(
         _fiff_be_bytes(Int32.(vec(permutedims(m)))),
         _fiff_be_bytes(Int32[size(m, 2), size(m, 1), 2]),
@@ -212,7 +216,7 @@ function _fiff_new_file(f::Function, file_name::String)::Nothing
     open(file_name, "w") do io
         _fiff_start_file(io, machid, t_id)
         f(io)
-        _fiff_end_file(io)
+        return _fiff_end_file(io)
     end
     return nothing
 end

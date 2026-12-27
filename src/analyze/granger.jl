@@ -611,7 +611,7 @@ function _gc_perm(
                 (ct, cs, cm)
             end
         end
-        fetch.(tasks)
+        return fetch.(tasks)
     end
     pt = (1 .+ sum(r[1] for r in res)) ./ (nperm + 1)
     ps = (1 .+ sum(r[2] for r in res)) ./ (nperm + 1)

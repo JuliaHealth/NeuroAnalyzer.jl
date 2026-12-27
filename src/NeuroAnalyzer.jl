@@ -709,7 +709,7 @@ function __init__()
     _info("  GPU: $(_sys_gpu())")
     _info("  Free memory: $(round(Sys.free_memory() / 2^20, digits = 1)) MB")
     _info("  Threads: $(Threads.nthreads()) (CPU threads: $(Sys.CPU_THREADS))")
-    
+
     # set package options
     # FFTW: one thread - most transforms are small (Welch / STFT segments, wavelets) and many run
     # inside Julia-threaded loops; multi-threaded FFTW makes them ~100× slower (thread overhead and
@@ -723,7 +723,7 @@ function __init__()
     # setup resources
     global res_path = joinpath(artifact"NeuroAnalyzer_resources", "neuroanalyzer-resources")
     _info("Resources path: $res_path")
-    
+
     # load plugins (not while another package that depends on NeuroAnalyzer is
     # being precompiled: plugins are included into this module)
     global plugins_path = joinpath(homedir(), "NeuroAnalyzer", "plugins")

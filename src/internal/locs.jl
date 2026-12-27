@@ -566,9 +566,14 @@ end
 # orientation of the helmet (device frame, inverse rotation of `dev_head`, the device → head
 # transform), so that a tilted or rotated head does not distort the layout of the sensors.
 # locs: on the unit sphere (_locs_unit()), centered on the head
-function _locs_helmet(locs::DataFrame; dev_head::Union{Nothing, AbstractMatrix} = nothing)::DataFrame
+function _locs_helmet(
+    locs::DataFrame;
+    dev_head::Union{Nothing, AbstractMatrix} = nothing,
+)::DataFrame
     l = copy(locs)
-    R = isnothing(dev_head) || size(dev_head) != (4, 4) ? nothing : permutedims(Float64.(dev_head[1:3, 1:3]))
+    R =
+        isnothing(dev_head) || size(dev_head) != (4, 4) ? nothing :
+        permutedims(Float64.(dev_head[1:3, 1:3]))
     for i in axes(l, 1)
         p = [l[i, :loc_x], l[i, :loc_y], l[i, :loc_z]]
         isnothing(R) || (p = R * p)
@@ -596,10 +601,14 @@ _topo_grid_lim(lim::Real, pos::AbstractVector, margin::Real)::Float64 =
 # 0.15, smaller for dense montages (e.g. MEG helmets): 1.05 × the median distance of each
 # channel to its nearest neighbor (positions of the same sensor, e.g. gradiometer pairs, are
 # counted once)
-function _topo_grid_box(loc_x::AbstractVector, loc_y::AbstractVector)::Tuple{Float64, Float64}
+function _topo_grid_box(
+    loc_x::AbstractVector,
+    loc_y::AbstractVector,
+)::Tuple{Float64, Float64}
     # + 0.0: -0.0 and 0.0 are the same position
     p = unique([
-        (round(x; digits = 6) + 0.0, round(y; digits = 6) + 0.0) for (x, y) in zip(loc_x, loc_y)
+        (round(x; digits = 6) + 0.0, round(y; digits = 6) + 0.0) for
+        (x, y) in zip(loc_x, loc_y)
     ])
     length(p) < 2 && return (0.3, 0.15)
     d = [minimum(hypot(a[1] - b[1], a[2] - b[2]) for b in p if b != a) for a in p]

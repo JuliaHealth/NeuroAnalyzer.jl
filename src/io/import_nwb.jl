@@ -93,7 +93,8 @@ function import_nwb(
         meta = _nwb_metadata(f)
         ep = epochs ? _nwb_epochs(f, s) : nothing
         mrk = events ? _nwb_markers(f; trials = isnothing(ep)) : nothing
-        return (series = s, path = sel.path, electrodes = el, meta = meta, markers = mrk,
+        return (series = s, path = sel.path, electrodes = el, meta = meta,
+            markers = mrk,
             epochs = ep)
     end
     s = r.series
@@ -138,7 +139,9 @@ function import_nwb(
         if size(data, 2) % ep_n == 0
             data = reshape(data, size(data, 1), :, ep_n)
         else
-            _warn("The epochs do not have an integer number of samples: the signal is continuous.")
+            _warn(
+                "The epochs do not have an integer number of samples: the signal is continuous.",
+            )
             ep = nothing
         end
     end
@@ -605,8 +608,9 @@ function _nwb_epochs(f::HDF5.File, s::NamedTuple)::Union{Nothing, NamedTuple}
     tab = DataFrame(
         :condition => isnothing(cn) ? fill("", n) : string.(t[!, cn]),
         :reject => "reject" in names(t) ? t.reject .== true : falses(n),
-        :onset => "onset" in names(t) && eltype(t.onset) <: Real ? Float64.(t.onset) :
-                  start .- s.starting_time,
+        :onset =>
+            "onset" in names(t) && eltype(t.onset) <: Real ? Float64.(t.onset) :
+            start .- s.starting_time,
     )
     "source" in names(t) &&
         DataFrames.insertcols!(tab, 2, :source => string.(t.source))
@@ -616,7 +620,9 @@ function _nwb_epochs(f::HDF5.File, s::NamedTuple)::Union{Nothing, NamedTuple}
         if all(abs.(z .- z[1]) .< tol)
             t0 = z[1]
         else
-            _warn("Time 0 is not at the same position in all epochs; the epochs start at 0 s.")
+            _warn(
+                "Time 0 is not at the same position in all epochs; the epochs start at 0 s.",
+            )
         end
     end
     skip = [

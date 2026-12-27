@@ -130,7 +130,12 @@ function psa(
         c1, s1 = @view(c[:, ch_idx1, ep_idx]), @view(s[:, ch_idx1, ep_idx])
         for ch_idx2 = 1:ch_idx1
             ps[ch_idx1, ch_idx2, ep_idx] = real(
-                _mean_phasor(c1, s1, @view(c[:, ch_idx2, ep_idx]), @view(s[:, ch_idx2, ep_idx])),
+                _mean_phasor(
+                    c1,
+                    s1,
+                    @view(c[:, ch_idx2, ep_idx]),
+                    @view(s[:, ch_idx2, ep_idx]),
+                ),
             )
         end
     end

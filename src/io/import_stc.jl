@@ -33,8 +33,10 @@ function import_stc(
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     stem, ext = splitext(file_name)
     ext = lowercase(ext)
-    ext in (".stc", ".w") || throw(ArgumentError("$file_name is not a source estimate file (.stc, .w)."))
-    measure in _STC_MEASURES || throw(ArgumentError("measure must be one of $(_STC_MEASURES)."))
+    ext in (".stc", ".w") ||
+        throw(ArgumentError("$file_name is not a source estimate file (.stc, .w)."))
+    measure in _STC_MEASURES ||
+        throw(ArgumentError("measure must be one of $(_STC_MEASURES)."))
 
     # files and the spaces of src they belong to
     m = match(r"^(.*)-(lh|rh)$", stem)
@@ -50,7 +52,11 @@ function import_stc(
     else
         k = findall(in((:volume, :discrete)), src.kind)
         length(k) == 1 ||
-            throw(ArgumentError("src must have one volume or discrete space for $file_name ($(length(k)) found)."))
+            throw(
+                ArgumentError(
+                    "src must have one volume or discrete space for $file_name ($(length(k)) found).",
+                ),
+            )
         push!(files, (file_name, k[1]))
     end
 
@@ -81,7 +87,8 @@ function import_stc(
     end
     keep = row .> 0
     src_new = _src_subset(src, keep)
-    data = reduce(vcat, [permutedims(parts[file[i]].values[row[i], :]) for i in findall(keep)])
+    data =
+        reduce(vcat, [permutedims(parts[file[i]].values[row[i], :]) for i in findall(keep)])
 
     _info(
         "Imported: $(size(data, 1)) sources ($(join(string.(src_new.spaces), ", "))), " *
@@ -107,7 +114,11 @@ function _read_stc(
         vertices = Int64.(ntoh.(read!(fid, Vector{UInt32}(undef, nv)))) .+ 1
         nt = Int64(ntoh(read(fid, UInt32)))
         filesize(file_name) == 16 + 4 * nv + 4 * nv * nt ||
-            throw(ArgumentError("$file_name is not a valid STC file (size does not match $nv vertices × $nt time points)."))
+            throw(
+                ArgumentError(
+                    "$file_name is not a valid STC file (size does not match $nv vertices × $nt time points).",
+                ),
+            )
         v = Float64.(ntoh.(read!(fid, Vector{Float32}(undef, nv * nt))))
         # tmin and tstep in ms; time points as MNE-Python: tmin + k * tstep
         time = (tmin .+ (0:(nt - 1)) .* tstep) ./ 1000
@@ -120,15 +131,23 @@ end
 function _read_w(
     file_name::String,
 )::@NamedTuple{vertices::Vector{Int64}, values::Matrix{Float64}, time::Vector{Float64}}
-    read3(fid) = (b = read(fid, 3); length(b) == 3 || throw(EOFError()); (Int64(b[1]) << 16) | (Int64(b[2]) << 8) | Int64(b[3]))
+    read3(fid) = (
+        b = read(fid, 3);
+        length(b) == 3 || throw(EOFError());
+        (Int64(b[1]) << 16) | (Int64(b[2]) << 8) | Int64(b[3])
+    )
     open(file_name, "r") do fid
         skip(fid, 2)
         nv = read3(fid)
         filesize(file_name) == 5 + 7 * nv ||
-            throw(ArgumentError("$file_name is not a valid w file (size does not match $nv vertices)."))
+            throw(
+                ArgumentError(
+                    "$file_name is not a valid w file (size does not match $nv vertices).",
+                ),
+            )
         vertices = zeros(Int64, nv)
         values = zeros(nv, 1)
-        for i in 1:nv
+        for i = 1:nv
             vertices[i] = read3(fid) + 1
             values[i] = Float64(ntoh(read(fid, Float32)))
         end

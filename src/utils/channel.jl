@@ -38,7 +38,11 @@ function get_channel(
     # return channel names
     ch = String[]
     if type isa Symbol
-        type === :all || throw(ArgumentError("type must be a channel type, a vector of channel types or :all."))
+        type === :all || throw(
+            ArgumentError(
+                "type must be a channel type, a vector of channel types or :all.",
+            ),
+        )
         type = "all"
     end
     isa(type, String) && (type = [type])

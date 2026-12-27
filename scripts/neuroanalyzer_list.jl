@@ -69,9 +69,12 @@ end
 println("written: $OUT")
 
 # neuroanalyzer.org: a page with one list per source folder
-const SITE = get(ENV, "NA_SITE_DIR", joinpath(dirname(pkgdir(NeuroAnalyzer)), "neuroanalyzer.org"))
+const SITE =
+    get(ENV, "NA_SITE_DIR", joinpath(dirname(pkgdir(NeuroAnalyzer)), "neuroanalyzer.org"))
 # reference of this version: the last release or devel
-const DOCS = "https://neuroanalyzer.org/docs/" * (isempty(NeuroAnalyzer._VER.prerelease) ? "" : "devel/")
+const DOCS =
+    "https://neuroanalyzer.org/docs/" *
+    (isempty(NeuroAnalyzer._VER.prerelease) ? "" : "devel/")
 # titles of the lists: the same as in the API reference (SECTIONS in docs/template.jl)
 const TITLES = Dict(
     "na" => "Setup",
@@ -84,7 +87,10 @@ if isdir(SITE)
         nf = sum(length, values(entries))
         println(io, "---\nformat:\n    html:\n        link-external-icon: true\n---\n")
         println(io, "# NeuroAnalyzer Functions\n")
-        println(io, "All $nf exported functions of NeuroAnalyzer $(NeuroAnalyzer._VER), with a one-line description (the first sentence of the docstring), grouped as in the API reference. The details of each function are in the [API reference]($DOCS).\n")
+        println(
+            io,
+            "All $nf exported functions of NeuroAnalyzer $(NeuroAnalyzer._VER), with a one-line description (the first sentence of the docstring), grouped as in the API reference. The details of each function are in the [API reference]($DOCS).\n",
+        )
         # in alphabetical order, deprecated functions at the end
         for g in sort(collect(keys(entries)); by = g -> (g == "deprecated", _title(g)))
             println(io, "\n## ", _title(g), "\n")

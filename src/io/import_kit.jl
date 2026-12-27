@@ -39,11 +39,13 @@ function import_kit(
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
-    isempty(mrk) == isempty(elp) || throw(ArgumentError("mrk and elp must be used together."))
+    isempty(mrk) == isempty(elp) ||
+        throw(ArgumentError("mrk and elp must be used together."))
     for f in (mrk, elp)
         isempty(f) || isfile(f) || throw(ArgumentError("File $f cannot be loaded."))
     end
-    _is_kit(file_name) || throw(ArgumentError("$file_name is not a KIT / Yokogawa / Ricoh file."))
+    _is_kit(file_name) ||
+        throw(ArgumentError("$file_name is not a KIT / Yokogawa / Ricoh file."))
 
     h = _kit_header(file_name)
     data = _kit_read(file_name, h)
@@ -57,7 +59,8 @@ function import_kit(
         T = head_frame(head.nasion, head.lpa, head.rpa)
         q = _apply_transform(T, head.coils)
         dev_head = _coreg_fit(head.dev, q, ones(size(q, 1)))
-        err = maximum(LinearAlgebra.norm.(eachrow(_apply_transform(dev_head, head.dev) .- q)))
+        err =
+            maximum(LinearAlgebra.norm.(eachrow(_apply_transform(dev_head, head.dev) .- q)))
         err > 0.005 && _warn(
             "The measured head coils do not match the digitized coils (up to $(round(1000 * err; digits = 1)) mm): the positions of the MEG sensors relative to the head are not accurate.",
         )
@@ -75,7 +78,8 @@ function import_kit(
         if c.type in _KIT_MEG
             isempty(l) && (l = "MEG " * lpad(i, 3, '0'))
             push!(ch_type, c.type > 0x100 ? "meg_ref" : "meg")
-            coil_id[i] = c.type == 0x101 ? 6002 : c.type == 2 ? 6001 : c.type == 1 ? 2000 : 0
+            coil_id[i] =
+                c.type == 0x101 ? 6002 : c.type == 2 ? 6001 : c.type == 1 ? 2000 : 0
             coil_class[i] = c.type == 1 ? "mag" : c.type == 3 ? "pgrad" : "agrad"
             θ, φ = deg2rad(c.loc[4]), deg2rad(c.loc[5])
             ez = [sin(θ) * cos(φ), sin(θ) * sin(φ), cos(θ)]
@@ -89,14 +93,21 @@ function import_kit(
                 coil_id[i] = 1
                 q = get(h.electrodes, lowercase(c.name), nothing)
                 isnothing(q) || isnothing(h.dig) ||
-                    (coil_loc[i, 1:3] = _apply_transform(head_frame(h.dig.nasion, h.dig.lpa, h.dig.rpa), permutedims(q)))
+                    (
+                        coil_loc[i, 1:3] = _apply_transform(
+                            head_frame(h.dig.nasion, h.dig.lpa, h.dig.rpa),
+                            permutedims(q),
+                        )
+                    )
             end
         end
         push!(clabels, l)
     end
 
     markers = _egi_markers()
-    for i in findall(==("mrk"), ch_type), e in _analog_trigger_events(vec(@view data[i, :, :]))
+    for i in findall(==("mrk"), ch_type),
+        e in _analog_trigger_events(vec(@view data[i, :, :]))
+
         push!(markers, ("stim", e.start / h.fs, e.len / h.fs, clabels[i], String[]))
     end
 
@@ -105,13 +116,19 @@ function import_kit(
         file_name = file_name, file_type = "KIT", data = data, fs = h.fs,
         clabels = clabels, ch_type = ch_type,
         units = [t in ("meg", "meg_ref") ? "T" : "V" for t in ch_type],
-        coil_id = coil_id, coil_loc = coil_loc, coil_class = coil_class, dev_head = dev_head,
+        coil_id = coil_id, coil_loc = coil_loc, coil_class = coil_class,
+        dev_head = dev_head,
         markers = markers, clean_labels = clean_labels, line_frequency = line_frequency,
         lowpass = h.lowpass, highpass = h.highpass, notch = h.notch,
         recording_date = date, recording_time = time,
         notes = ["System" => h.system, "Comment" => h.comment],
         epochs = h.epoched ?
-            (t0 = -h.pre / h.fs, condition = fill("", ep_n), extra = Pair{Symbol, Any}[], averaged = false) : nothing,
+                 (
+            t0 = -h.pre / h.fs,
+            condition = fill("", ep_n),
+            extra = Pair{Symbol, Any}[],
+            averaged = false,
+        ) : nothing,
     )
 end
 
@@ -119,21 +136,33 @@ end
 # gradiometer, 2nd order axial gradiometer
 const _KIT_MEG = (1, 2, 3, 4, 0x101, 0x102, 0x103, 0x104)
 # other channels: type and the prefix of the label if the channel has no name
-const _KIT_OTHER = Dict(-1 => ("mrk", "TRIGGER"), -2 => ("eeg", "EEG"), -3 => ("ecg", "ECG"), -4 => ("other", "MISC"))
+const _KIT_OTHER = Dict(
+    -1 => ("mrk", "TRIGGER"),
+    -2 => ("eeg", "EEG"),
+    -3 => ("ecg", "ECG"),
+    -4 => ("other", "MISC"),
+)
 # coordinates of the KIT device (x to the front, y to the left) → x to the right, y to the front
 const _KIT_RAS = [0.0 -1 0 0; 1 0 0 0; 0 0 1 0; 0 0 0 1]
 # gains and filters of the amplifiers
 const _KIT_GAIN = (1, 2, 5, 10, 20, 50, 100, 200)
-const _KIT_HP = ((0, 1, 3, 3), (0, 0.03, 0.1, 0.3, 1, 3, 10, 30), (0, 0.03, 0.1, 0.3, 1, 3, 10, 30), (0, 1, 3, 10, 30, 100, 200, 500))
+const _KIT_HP = (
+    (0, 1, 3, 3),
+    (0, 0.03, 0.1, 0.3, 1, 3, 10, 30),
+    (0, 0.03, 0.1, 0.3, 1, 3, 10, 30),
+    (0, 1, 3, 10, 30, 100, 200, 500),
+)
 const _KIT_LP = (
     (10, 20, 50, 100, 200, 500, 1000, 2000), (10, 20, 50, 100, 200, 500, 1000, 2000),
-    (10, 20, 50, 100, 200, 500, 1000, 10000), (10, 30, 100, 300, 1000, 2000, 5000, 10000),
+    (10, 20, 50, 100, 200, 500, 1000, 10000),
+    (10, 30, 100, 300, 1000, 2000, 5000, 10000),
 )
 const _KIT_NOTCH = ((0, 50, 60, 60), (0, 0, 0), (0, 60, 50, 50))
 # type of the electronics → rows of the tables above
 const _KIT_FLL = Dict(
     0 => (1, 1, 1), 10 => (1, 1, 1), 20 => (1, 1, 1), 50 => (2, 1, 1), 60 => (2, 1, 1),
-    100 => (3, 3, 3), 101 => (1, 3, 2), 120 => (3, 3, 3), 200 => (4, 4, 3), 300 => (2, 2, 2),
+    100 => (3, 3, 3), 101 => (1, 3, 2), 120 => (3, 3, 3), 200 => (4, 4, 3),
+    300 => (2, 2, 2),
 )
 # systems with a known scaling of the files older than version 2.003
 const _KIT_OLD = (32, 33, 34, 51)
@@ -142,12 +171,16 @@ const _KIT_OLD = (32, 33, 34, 51)
 # the file, 16 bytes per item)
 _is_kit(b::Vector{UInt8})::Bool =
     length(b) >= 32 && (d = Int64.(ltoh.(reinterpret(Int32, b[1:32])));
-    d[1] == 0 && d[2] == 16 && 9 < d[4] <= d[3] <= 1024 && d[5] >= 16 * d[4])
+        d[1] == 0 && d[2] == 16 && 9 < d[4] <= d[3] <= 1024 && d[5] >= 16 * d[4])
 _is_kit(file_name::String)::Bool = _is_kit(open(io -> read(io, 32), file_name))
 
 # directories: offset, size and number of the items; section `i` is counted from 0
 function _kit_dirs(io::IO)::Vector{NamedTuple{(:offset, :size, :count), NTuple{3, Int64}}}
-    rd() = (o = _le_read(io, UInt32); v = _le_read(io, Int32, 3); (offset = Int64(o), size = Int64(v[1]), count = Int64(v[3])))
+    rd() = (
+        o = _le_read(io, UInt32);
+        v = _le_read(io, Int32, 3);
+        (offset = Int64(o), size = Int64(v[1]), count = Int64(v[3]))
+    )
     seekstart(io)
     d = [rd()]
     append!(d, [rd() for _ = 2:d[1].count])
@@ -177,17 +210,24 @@ function _kit_header(file_name::String)::NamedTuple
         skip(io, 4)
         bits, stored = i32(), Float64(i32())
         ch_n > 0 || throw(ArgumentError("$file_name: invalid number of channels."))
-        bits in (16, 32) || throw(ArgumentError("$file_name: signals of $bits bits are not supported."))
+        bits in (16, 32) ||
+            throw(ArgumentError("$file_name: signals of $bits bits are not supported."))
         if old
             sys in _KIT_OLD || throw(
-                ArgumentError("$file_name: files of version $ver.$(lpad(rev, 3, '0')) are not supported; open the file in MEG160 and save it in the current format."),
+                ArgumentError(
+                    "$file_name: files of version $ver.$(lpad(rev, 3, '0')) are not supported; open the file in MEG160 and save it in the current format.",
+                ),
             )
-            _warn("File of an old version ($ver.$(lpad(rev, 3, '0'))): the known scaling of the system $sys is used; check the amplitudes.")
+            _warn(
+                "File of an old version ($ver.$(lpad(rev, 3, '0'))): the known scaling of the system $sys is used; check the amplitudes.",
+            )
             range, stored = 5.0, 11.0
         end
         if !haskey(_KIT_FLL, fll)
             k = maximum(filter(<(fll), collect(keys(_KIT_FLL))); init = 0)
-            _warn("Unknown type of the electronics ($fll): the settings of the type $k are used; check the amplitudes and the filters.")
+            _warn(
+                "Unknown type of the electronics ($fll): the settings of the type $k are used; check the amplitudes and the filters.",
+            )
             fll = k
         end
 
@@ -209,7 +249,11 @@ function _kit_header(file_name::String)::NamedTuple
                 type == -2 && (skip(io, 6); gain = f64())
                 type == -3 && (skip(io, 8); gain = f64())
             elseif type != 0
-                throw(ArgumentError("$file_name: unknown type of the channel $(i + 1) ($type)."))
+                throw(
+                    ArgumentError(
+                        "$file_name: unknown type of the channel $(i + 1) ($type).",
+                    ),
+                )
             end
             return (type = type, name = name, loc = loc, gain = gain)
         end
@@ -235,15 +279,18 @@ function _kit_header(file_name::String)::NamedTuple
         volt = range / 2.0^stored
         scale = map(1:ch_n) do i
             ch[i].type in _KIT_MEG && return volt / gain * sens[2, i]
-            ch[i].type in (-2, -3) && ch[i].gain != 0 && return ch[i].gain / 2.0^(stored - 14)
+            ch[i].type in (-2, -3) && ch[i].gain != 0 &&
+                return ch[i].gain / 2.0^(stored - 14)
             return volt
         end
 
         # acquisition: continuous (1), averaged (2), epochs (3)
         go(8)
         acq, fs = i32(), f64()
-        acq == 2 && throw(ArgumentError("$file_name: averaged KIT files are not supported."))
-        acq in (1, 3) || throw(ArgumentError("$file_name: unknown type of the acquisition ($acq)."))
+        acq == 2 &&
+            throw(ArgumentError("$file_name: averaged KIT files are not supported."))
+        acq in (1, 3) ||
+            throw(ArgumentError("$file_name: unknown type of the acquisition ($acq)."))
         fs > 0 || throw(ArgumentError("$file_name: invalid sampling rate."))
         n, pre, ep_n = if acq == 1
             skip(io, 4)
@@ -256,9 +303,11 @@ function _kit_header(file_name::String)::NamedTuple
 
         dig, electrodes = _kit_file_dig(io, d)
         return (
-            ch = ch, scale = scale, fs = fs, n = n, ep_n = ep_n, pre = pre, epoched = acq == 3,
+            ch = ch, scale = scale, fs = fs, n = n, ep_n = ep_n, pre = pre,
+            epoched = acq == 3,
             offset = d[10].offset, bits = bits, time = time, comment = comment,
-            system = Base.join(filter(!isempty, replace.(names, '\n' => '/')), ", ") * " ($sys)",
+            system = Base.join(filter(!isempty, replace.(names, '\n' => '/')), ", ") *
+                     " ($sys)",
             highpass = opt(_KIT_HP[row[1]], hp), lowpass = opt(_KIT_LP[row[2]], lp),
             notch = opt(_KIT_NOTCH[row[3]], bs), dig = dig, electrodes = electrodes,
         )
@@ -274,7 +323,9 @@ function _kit_read(file_name::String, h::NamedTuple)::Array{Float64, 3}
     if k < n * ep_n
         h.epoched ? (ep_n = k ÷ n) : (n = k)
         n * ep_n > 0 || throw(ArgumentError("$file_name has no signal."))
-        _warn("The signal is truncated: $(h.epoched ? "$ep_n of $(h.ep_n) epochs" : "$n of $(h.n) samples") imported.")
+        _warn(
+            "The signal is truncated: $(h.epoched ? "$ep_n of $(h.ep_n) epochs" : "$n of $(h.n) samples") imported.",
+        )
     end
     x = Array{T}(undef, ch_n, n, ep_n)
     open(io -> (seek(io, h.offset); read!(io, x)), file_name)
@@ -285,7 +336,11 @@ end
 
 # coregistration items: measured positions of the head coils (m, device; `nothing`: not measured)
 # of the last item (`all`: also of an item whose coregistration was not completed)
-function _kit_coils(io::IO, dir::NamedTuple; all::Bool = false)::Vector{Union{Nothing, Vector{Float64}}}
+function _kit_coils(
+    io::IO,
+    dir::NamedTuple;
+    all::Bool = false,
+)::Vector{Union{Nothing, Vector{Float64}}}
     coils = Union{Nothing, Vector{Float64}}[]
     seek(io, dir.offset)
     for _ = 1:dir.count
@@ -306,7 +361,10 @@ end
 
 # digitized points stored in the file: landmarks, digitized and measured head coils (m;
 # `nothing`: not stored) and the positions of the electrodes
-function _kit_file_dig(io::IO, d::Vector{<:NamedTuple})::Tuple{Union{Nothing, NamedTuple}, Dict{String, Vector{Float64}}}
+function _kit_file_dig(
+    io::IO,
+    d::Vector{<:NamedTuple},
+)::Tuple{Union{Nothing, NamedTuple}, Dict{String, Vector{Float64}}}
     pts = Dict{String, Vector{Float64}}()
     (length(d) > 26 && d[27].count > 0 && d[13].count > 0) || return nothing, pts
     seek(io, d[27].offset)
@@ -320,7 +378,9 @@ function _kit_file_dig(io::IO, d::Vector{<:NamedTuple})::Tuple{Union{Nothing, Na
     hpi = [pop!(pts, "hpi_$k", nothing) for k = 1:5]
     k = [i for i = 1:min(5, length(coils)) if !isnothing(hpi[i]) && !isnothing(coils[i])]
     if any(isnothing, lm) || length(k) < 3
-        _info("The coregistration of the file is not complete: the position of the head is not used")
+        _info(
+            "The coregistration of the file is not complete: the position of the head is not used",
+        )
         return nothing, pts
     end
     m(v) = permutedims(reduce(hcat, v[k]))
@@ -343,7 +403,11 @@ function _kit_dig(mrk::String, elp::String)::NamedTuple
     length(fid) == 3 || throw(ArgumentError("$elp does not contain the 3 landmarks."))
     k = [i for i = 1:min(length(pts), length(coils)) if !isnothing(coils[i])]
     (length(pts) == length(coils) && length(k) >= 3) ||
-        throw(ArgumentError("The head coils of $mrk ($(length(coils))) and $elp ($(length(pts))) do not match."))
+        throw(
+            ArgumentError(
+                "The head coils of $mrk ($(length(coils))) and $elp ($(length(pts))) do not match.",
+            ),
+        )
     m(v) = permutedims(reduce(hcat, v[k]))
     return (nasion = fid[1], lpa = fid[2], rpa = fid[3], coils = m(pts), dev = m(coils))
 end

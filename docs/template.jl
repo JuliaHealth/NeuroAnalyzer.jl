@@ -56,7 +56,9 @@ for (b, multidoc) in Base.Docs.meta(NA)
     dirs = filter(!isnothing, [_doc_dir(multidoc.docs[sig]) for sig in multidoc.order])
     isempty(dirs) && continue
     haskey(entries, dirs[1]) ||
-        error("$(b.var) is not in the documentation: add the folder src/$(dirs[1]) to SECTIONS")
+        error(
+            "$(b.var) is not in the documentation: add the folder src/$(dirs[1]) to SECTIONS",
+        )
     push!(entries[dirs[1]], "NeuroAnalyzer.$(b.var)")
 end
 
@@ -71,9 +73,15 @@ open(OUT, "a") do io
     println(io, "# NeuroAnalyzer.jl documentation")
     println(io)
     if isempty(VERSION_NA.prerelease)
-        println(io, "Stable version: $VERSION_NA. See also the [development version](https://neuroanalyzer.org/docs/devel/) and the [NeuroAnalyzer website](https://neuroanalyzer.org/).")
+        println(
+            io,
+            "Stable version: $VERSION_NA. See also the [development version](https://neuroanalyzer.org/docs/devel/) and the [NeuroAnalyzer website](https://neuroanalyzer.org/).",
+        )
     else
-        println(io, "**Development version: $VERSION_NA.** See also the [stable version](https://neuroanalyzer.org/docs/) and the [NeuroAnalyzer website](https://neuroanalyzer.org/).")
+        println(
+            io,
+            "**Development version: $VERSION_NA.** See also the [stable version](https://neuroanalyzer.org/docs/) and the [NeuroAnalyzer website](https://neuroanalyzer.org/).",
+        )
     end
     println(io)
     println(

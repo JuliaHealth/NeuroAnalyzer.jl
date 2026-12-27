@@ -21,7 +21,8 @@ function _topo3d_on_scalp(
 end
 
 # unit vectors of the rows of X
-_topo3d_unit(X::AbstractMatrix{<:Real})::Matrix{Float64} = X ./ sqrt.(sum(abs2, X; dims = 2))
+_topo3d_unit(X::AbstractMatrix{<:Real})::Matrix{Float64} =
+    X ./ sqrt.(sum(abs2, X; dims = 2))
 
 """
     plot_topo3d(s; <keyword arguments>)
@@ -112,8 +113,9 @@ function plot_topo3d(
     else
         locs = _locs_unit(locs)
         P = zeros(nl, 3)
-        for i in 1:nl
-            P[i, :] .= sph2cart(locs.loc_radius_sph[i], locs.loc_theta_sph[i], locs.loc_phi_sph[i])
+        for i = 1:nl
+            P[i, :] .=
+                sph2cart(locs.loc_radius_sph[i], locs.loc_theta_sph[i], locs.loc_phi_sph[i])
         end
     end
     all(isfinite, P[ch, :]) && all(>(0), sum(abs2, P[ch, :]; dims = 2)) ||
@@ -213,7 +215,8 @@ function plot_topo3d(
             )
             slabels && GLMakie.text!(
                 ax, GLMakie.Point3f.(eachrow(c' .+ (pos .- c') .* 1.1));
-                text = string.(locs[rows, :label]), fontsize = font_size, align = (:center, :bottom),
+                text = string.(locs[rows, :label]), fontsize = font_size,
+                align = (:center, :bottom),
                 offset = (0, marker_size / 2),
             )
         end
@@ -228,13 +231,19 @@ function plot_topo3d(
         )
         slabels && GLMakie.text!(
             ax, GLMakie.Point3f.(eachrow(c' .+ (pos .- c') .* 1.1));
-            text = string.(locs[brows, :label]), fontsize = font_size, align = (:center, :bottom),
+            text = string.(locs[brows, :label]), fontsize = font_size,
+            align = (:center, :bottom),
             offset = (0, marker_size),
             color = :red,
         )
     end
     head_labels &&
-        _draw_head_labels!(ax; font_size = font_size, scale = frame === :sphere ? head_r : 1.0, landmarks = lm)
+        _draw_head_labels!(
+            ax;
+            font_size = font_size,
+            scale = frame === :sphere ? head_r : 1.0,
+            landmarks = lm,
+        )
 
     if gui
         GLMakie.activate!(; title = "plot_topo3d()")
@@ -330,7 +339,8 @@ function plot_topo3d(
         # the time from the start of the recording
         erp_type = datatype(obj) in ("erp", "erf")
         tp = erp_type ? obj.epoch_time : obj.time_pts
-        X = nepochs(obj) == 1 || erp_type ? obj.data[:, :, 1] :
+        X =
+            nepochs(obj) == 1 || erp_type ? obj.data[:, :, 1] :
             reshape(obj.data, size(obj.data, 1), size(obj.data, 2) * size(obj.data, 3))
         _r(x) = round(x; digits = 3)
         if !isnothing(tpos)
@@ -361,7 +371,9 @@ function plot_topo3d(
     if frame === :head
         unit = locs_coord(obj).unit
         isempty(unit) && throw(
-            ArgumentError("The unit of the channel locations is unknown; set it with set_locs_coord!()."),
+            ArgumentError(
+                "The unit of the channel locations is unknown; set it with set_locs_coord!().",
+            ),
         )
         # positions imported by import_fiff() (centered on the head sphere): back to the head
         # frame of the landmarks, see locs_head_frame()
@@ -401,8 +413,8 @@ function plot_topo3d(
         cb          = cb,
         cb_title    = cb_title,
         title       = title,
-        smarkers  = smarkers,
-        slabels   = slabels,
+        smarkers    = smarkers,
+        slabels     = slabels,
         head_labels = head_labels,
         cam         = cam,
         gui         = gui,

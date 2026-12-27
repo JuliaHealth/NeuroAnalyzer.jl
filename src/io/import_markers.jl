@@ -112,8 +112,12 @@ function _besa_evt(file_name::String)::DataFrame
     it = findfirst(==("Tmu"), hdr)
     ic = findfirst(==("Code"), hdr)
     itr = findfirst(==("TriNo"), hdr)
-    (isnothing(it) || isnothing(ic)) && throw(ArgumentError("$file_name: Tmu and Code columns expected."))
-    im = findfirst(h -> startswith(lowercase(h), "comn") || startswith(lowercase(h), "comment"), hdr)
+    (isnothing(it) || isnothing(ic)) &&
+        throw(ArgumentError("$file_name: Tmu and Code columns expected."))
+    im = findfirst(
+        h -> startswith(lowercase(h), "comn") || startswith(lowercase(h), "comment"),
+        hdr,
+    )
     df = DataFrame(
         :type => String[],
         :start => Float64[],

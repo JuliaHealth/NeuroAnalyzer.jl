@@ -176,21 +176,22 @@ function cluster_perm(
         GG = cat(G...; dims = 1)
         nk = size(GG, 2)
         signed = !ftest
-        statf = perm -> begin
-            isnothing(perm) && return _mt_fmix(G, effect, signed)[1:2]
-            if effect === :within
-                Y = similar(GG)
-                for s in axes(GG, 1)
-                    Y[s, :, :] = GG[s, perm[s], :]
+        statf =
+            perm -> begin
+                isnothing(perm) && return _mt_fmix(G, effect, signed)[1:2]
+                if effect === :within
+                    Y = similar(GG)
+                    for s in axes(GG, 1)
+                        Y[s, :, :] = GG[s, perm[s], :]
+                    end
+                    H = [Y[(ns[i] + 1):ns[i + 1], :, :] for i in eachindex(G)]
+                else
+                    H = [GG[perm[(ns[i] + 1):ns[i + 1]], :, :] for i in eachindex(G)]
                 end
-                H = [Y[(ns[i] + 1):ns[i + 1], :, :] for i in eachindex(G)]
-            else
-                H = [GG[perm[(ns[i] + 1):ns[i + 1]], :, :] for i in eachindex(G)]
+                # signed t: degrees of freedom (2nd value) as for the t-tests
+                r = _mt_fmix(H, effect, signed)
+                return signed ? (r[1], r[3]) : r[1:2]
             end
-            # signed t: degrees of freedom (2nd value) as for the t-tests
-            r = _mt_fmix(H, effect, signed)
-            return signed ? (r[1], r[3]) : r[1:2]
-        end
         permf =
             effect === :within ? () -> [randperm(rng, nk) for _ in axes(GG, 1)] :
             () -> randperm(rng, size(GG, 1))
@@ -227,7 +228,9 @@ function cluster_perm(
             (size(xs[1], 2) - 1) * (size(xs[1], 1) - 1)
         d2 > 0 || throw(ArgumentError("Not enough observations."))
         thr = quantile(Distributions.FDist(d1, d2), 1 - cluster_alpha)
-        p = test === :anova ? vec(mass_anova(xs...).p) : vec(mass_anova_rm(xs[1]; sphericity = :none).p)
+        p =
+            test === :anova ? vec(mass_anova(xs...).p) :
+            vec(mass_anova_rm(xs[1]; sphericity = :none).p)
     else
         st, df = statf(nothing)
         d =
@@ -242,7 +245,8 @@ function cluster_perm(
     end
 
     # observed clusters (neighbors of each channel, without the channel itself)
-    nbr = isnothing(ch_adj) ? nothing :
+    nbr =
+        isnothing(ch_adj) ? nothing :
         [Base.filter(!=(c), findall(@view ch_adj[c, :])) for c in axes(ch_adj, 1)]
     obs = _cp_clusters(st, sz, thr, ftest, tail, nbr)
 
@@ -263,7 +267,13 @@ function cluster_perm(
         any(isnan, GG) ? nothing :
         effect === :between ? _cp_perm_groups(mean(GG; dims = 2), diff(ns), signed) :
         effect === :within ? _cp_perm_within(GG, diff(ns), signed) :
-        _cp_perm_groups(GG .- mean(GG; dims = 2), diff(ns), signed; d1 = mix_d1, d2 = mix_d2)
+        _cp_perm_groups(
+            GG .- mean(GG; dims = 2),
+            diff(ns),
+            signed;
+            d1 = mix_d1,
+            d2 = mix_d2,
+        )
     else
         any(isnan, X) ? nothing : _cp_perm_within(X, [n], false)
     end
@@ -370,7 +380,8 @@ function _cp_perm_groups(
             sse = ss[j] - ss1
             if sse > 1e-14 * ss[j]
                 f = (ss1 / d1) / (sse / d2)
-                con = nk == 1 ? S[1, 1] - S[2, 1] : (S[1, 1] - S[1, 2]) - (S[2, 1] - S[2, 2])
+                con =
+                    nk == 1 ? S[1, 1] - S[2, 1] : (S[1, 1] - S[1, 2]) - (S[2, 1] - S[2, 2])
                 s[j] = signed ? copysign(sqrt(f), con) : f
             else
                 s[j] = NaN

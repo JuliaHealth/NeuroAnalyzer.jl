@@ -361,8 +361,10 @@ gm, ll, ul = bootstrap_ci(s; n1 = 500, n2 = 200)
 gm, ll, ul = bootstrap_ci(s; n1 = 500)
 @test all(abs.((ul .- ll) .- 2 * 1.96 / sqrt(200)) .< 0.1)
 s_rng = randn(NA.Random.Xoshiro(5), 4, 20)
-@test bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1)) == bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1))
-@test bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1)) != bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(2))
+@test bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1)) ==
+      bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1))
+@test bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1)) !=
+      bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(2))
 @test bootstrap_stat(s_rng; n1 = 50, f = maximum, rng = NA.Random.Xoshiro(1)) ==
       bootstrap_stat(s_rng; n1 = 50, f = maximum, rng = NA.Random.Xoshiro(1))
 @test_throws ArgumentError bootstrap_ci(s; cl = 1.5)
@@ -533,9 +535,9 @@ end
 # correction = "none" and "GG"
 mx_g1 = [0.36 -0.16 2.77; 0.31 2.12 2.87; 1.07 3.39 2.77; -2.04 1.8 1.13; 1.73 2.11 2.38]
 mx_g2 = [3.2 3.39 2.23; 2.06 2.86 2.45; 1.44 3.28 2.72; 1.83 1.41 3.27; 1.05 3.11 3.67;
-         1.08 2.93 3.69; 0.1 2.08 3.38]
+    1.08 2.93 3.69; 0.1 2.08 3.38]
 mx_g3 = [2.17 2.19 1.68; 0.61 3.67 4.72; -0.01 2.1 1.9; 3.76 4.99 4.83; 0.85 -0.65 3.12;
-         3.73 2.53 1.84]
+    3.73 2.53 1.84]
 mx_r = mass_anova_mixed(mx_g1, mx_g2, mx_g3; sphericity = :none)
 @test all(mx_r.within.eps .== 1)
 @test mx_r.between.f[] ≈ 2.04631614 && mx_r.between.p[] ≈ 0.16375361
@@ -554,11 +556,11 @@ mx_r = mass_anova_mixed(mx_g1, mx_g2, mx_g3)
 # sphericity violated (variance increasing over 4 visits); reference: afex
 # summary()$pval.adjustments (GG eps, Pr(>F[GG]), HF eps, Pr(>F[HF]))
 mx_h1 = [1.59 1.32 1.64 -3.18; 0.3 -0.28 1.35 18.87; 3.57 7.81 3.54 17.83;
-         0.07 0.6 1.94 10.67]
+    0.07 0.6 1.94 10.67]
 mx_h2 = [2.05 5.53 -4.87 13.62; 1.44 2.86 -3.42 0.58; 0.35 0.44 0.22 -1.63;
-         0.94 -2.69 0.2 4.56; 1.02 1.41 -4.1 0.69]
+    0.94 -2.69 0.2 4.56; 1.02 1.41 -4.1 0.69]
 mx_h3 = [1.45 2.27 1.62 9.95; 0.23 1.78 10.11 8.43; -0.59 2.38 2.84 -3.82;
-         0.74 2.61 5.24 5.53]
+    0.74 2.61 5.24 5.53]
 mx_r = mass_anova_mixed(mx_h1, mx_h2, mx_h3)
 @test mx_r.within.eps[] ≈ 0.4982294133 && mx_r.within.p[] ≈ 0.02887398555
 @test mx_r.interaction.p[] ≈ 0.2258670217
@@ -591,7 +593,8 @@ mx_r = mass_anova_mixed(mx_a, mx_b)
       mx_r.interaction.f[] ≈ 0.57880523
 @test mx_r.interaction.f[] ≈
       mass_ttest(mx_a[:, 1] .- mx_a[:, 2], mx_b[:, 1] .- mx_b[:, 2]).t[]^2
-@test mx_r.between.f[] ≈ mass_ttest(vec(mean(mx_a; dims = 2)), vec(mean(mx_b; dims = 2))).t[]^2
+@test mx_r.between.f[] ≈
+      mass_ttest(vec(mean(mx_a; dims = 2)), vec(mean(mx_b; dims = 2))).t[]^2
 # points: subjects × levels × channels × time points; NaN: subject left out of the point
 mx_x = randn(Xoshiro(11), 6, 2, 3, 10)
 mx_y = randn(Xoshiro(12), 5, 2, 3, 10)
@@ -631,7 +634,13 @@ mx_z = randn(Xoshiro(15), 8, 2, 3, 30)
 mx_c = cluster_perm(mx_x, mx_y, mx_z; test = :anova_mixed, nperm = 300, rng = Xoshiro(1))
 @test mx_c.stat ≈ mass_anova_mixed(mx_x, mx_y, mx_z).interaction.f
 @test mx_c.clusters.p[1] < 0.05 && all(mx_c.mask[2, 12:18])
-@test_throws ArgumentError cluster_perm(mx_x, mx_y, mx_z; test = :anova_mixed, tail = :right)
+@test_throws ArgumentError cluster_perm(
+    mx_x,
+    mx_y,
+    mx_z;
+    test = :anova_mixed,
+    tail = :right,
+)
 @test_throws ArgumentError cluster_perm(mx_x, mx_y; test = :anova_mixed, effect = :xyz)
 @test_throws ArgumentError cluster_perm(mx_x; test = :anova_mixed)
 @test_throws ArgumentError cluster_perm(mx_x, mx_y[:, 1:1, :, :]; test = :anova_mixed)
@@ -643,8 +652,10 @@ for s = 1:60
     mx_n2 = randn(Xoshiro(300 + s), 7, 2, 3, 20)
     mx_n1[:, 2, :, :] .+= 1
     mx_n2[:, 2, :, :] .+= 1
-    global mx_fp += any(cluster_perm(mx_n1, mx_n2; test = :anova_mixed, nperm = 100,
-        rng = Xoshiro(s)).mask)
+    global mx_fp += any(
+        cluster_perm(mx_n1, mx_n2; test = :anova_mixed, nperm = 100,
+            rng = Xoshiro(s)).mask,
+    )
 end
 @test mx_fp / 60 <= 0.12
 
@@ -659,7 +670,8 @@ adj = channel_adjacency(eeg; ch = ["Fp1", "Fp2", "F3", "O1", "O2"])
 @test_throws ArgumentError channel_adjacency(eeg; ch = ["Fp1", "xyz"])
 
 @info "Test: mass and cluster statistics with missing values"
-let rng = Xoshiro(1), a = randn(rng, 9, 6), b = randn(rng, 11, 6) .+ 0.3, c3 = randn(rng, 8, 6)
+let rng = Xoshiro(1), a = randn(rng, 9, 6), b = randn(rng, 11, 6) .+ 0.3,
+    c3 = randn(rng, 8, 6)
     # points without missing values: the same with and without them elsewhere
     an, bn = copy(a), copy(b)
     an[2, 3] = bn[5, 3] = NaN
@@ -667,7 +679,10 @@ let rng = Xoshiro(1), a = randn(rng, 9, 6), b = randn(rng, 11, 6) .+ 0.3, c3 = r
     for (f, g) in (
         (() -> mass_ttest(a), () -> mass_ttest(an)),
         (() -> mass_ttest(a, b), () -> mass_ttest(an, bn)),
-        (() -> mass_ttest(a, b; equal_var = false), () -> mass_ttest(an, bn; equal_var = false)),
+        (
+            () -> mass_ttest(a, b; equal_var = false),
+            () -> mass_ttest(an, bn; equal_var = false),
+        ),
         (() -> mass_anova(a, b, c3), () -> mass_anova(an, bn, c3)),
     )
         x, y = f(), g()
@@ -677,7 +692,8 @@ let rng = Xoshiro(1), a = randn(rng, 9, 6), b = randn(rng, 11, 6) .+ 0.3, c3 = r
     # the point with missing values: the remaining observations
     @test mass_ttest(an).t[3] ≈ mass_ttest(a[[1; 3:9], :]).t[3]
     @test mass_ttest(an, bn).t[3] ≈ mass_ttest(a[[1; 3:9], :], b[[1:4; 6:11], :]).t[3]
-    @test mass_anova(an, bn, c3).f[3] ≈ mass_anova(a[[1; 3:9], :], b[[1:4; 6:11], :], c3).f[3]
+    @test mass_anova(an, bn, c3).f[3] ≈
+          mass_anova(a[[1; 3:9], :], b[[1:4; 6:11], :], c3).f[3]
 end
 # statistics of the permutations: a permutation equal to the data gives the statistics of the data
 let rng = Xoshiro(2), D = randn(rng, 10, 7), s = zeros(7)
@@ -687,9 +703,15 @@ let rng = Xoshiro(2), D = randn(rng, 10, 7), s = zeros(7)
     @test s ≈ -mass_ttest(D).t
 end
 # the largest cluster of permutations: fast statistics (no missing values) vs the general ones
-let rng = Xoshiro(3), x = randn(rng, 8, 1, 30), y = randn(rng, 9, 1, 30), z = randn(rng, 8, 1, 30)
+let rng = Xoshiro(3), x = randn(rng, 8, 1, 30), y = randn(rng, 9, 1, 30),
+    z = randn(rng, 8, 1, 30)
     # a channel with missing values is not joined with the first one
-    nan_ch(q) = (w = fill(0.0, size(q, 1), 1, 30); w[1:2, 1, :] .= NaN; w .+= 1e-9 .* (1:size(q, 1)); cat(q, w; dims = 2))
+    nan_ch(q) = (
+        w = fill(0.0, size(q, 1), 1, 30);
+        w[1:2, 1, :] .= NaN;
+        w .+= 1e-9 .* (1:size(q, 1));
+        cat(q, w; dims = 2)
+    )
     for g in ((x,), (x, y), (x, y, z))
         c1 = cluster_perm(g...; nperm = 100, rng = Xoshiro(5))
         c2 = cluster_perm(nan_ch.(g)...; nperm = 100, rng = Xoshiro(5))

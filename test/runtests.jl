@@ -34,14 +34,24 @@ function rt_files(selected::Vector{String})
     selected = [replace(f, r"\.jl$" => "") for f in selected]
     unknown = setdiff(selected, files)
     isempty(unknown) || throw(
-        ArgumentError("No such test files: $(join(unknown, ", ")); available: $(join(files, ", "))."),
+        ArgumentError(
+            "No such test files: $(join(unknown, ", ")); available: $(join(files, ", ")).",
+        ),
     )
     isempty(selected) || filter!(in(selected), files)
-    return sort(files; by = f -> something(findfirst(==(f), RT_SLOWEST), length(RT_SLOWEST) + 1))
+    return sort(
+        files;
+        by = f -> something(findfirst(==(f), RT_SLOWEST), length(RT_SLOWEST) + 1),
+    )
 end
 
 # start one test file and wait for it
-function rt_run(file::String; dir::String, threads::Int, processes::Dict{String,Base.Process})
+function rt_run(
+    file::String;
+    dir::String,
+    threads::Int,
+    processes::Dict{String, Base.Process},
+)
     # own project of the process, before the project of the tests: settings changed by the tests
     # (`set_verbose()` etc.) are saved there, not in the preferences read by the other processes;
     # [extras], not [deps]: NeuroAnalyzer itself is loaded from the project of the tests
@@ -69,7 +79,8 @@ function rt_run(file::String; dir::String, threads::Int, processes::Dict{String,
     log = joinpath(dir, "$file.log")
     @info "Running $file.jl tests"
     t = time()
-    processes[file] = run(pipeline(cmd; stdin = devnull, stdout = log, stderr = log); wait = false)
+    processes[file] =
+        run(pipeline(cmd; stdin = devnull, stdout = log, stderr = log); wait = false)
     wait(processes[file])
     ok = success(processes[file])
     delete!(processes, file)
@@ -89,13 +100,13 @@ function rt_main()
     jobs = min(Sys.CPU_THREADS ÷ threads, floor(Int, Sys.free_memory() / 2^30 / RT_MEMORY))
     jobs = min(rt_setting("NA_TEST_JOBS", max(1, jobs)), length(files))
     dir = mktempdir(; cleanup = false)
-    processes = Dict{String,Base.Process}()
+    processes = Dict{String, Base.Process}()
     # no process is left running when the tests are interrupted (SIGKILL: after SIGTERM a process with
     # GLMakie windows may hang) and no other one is started
     stopped = Ref(false)
     atexit() do
         stopped[] = true
-        foreach(p -> kill(p, Base.SIGKILL), values(processes))
+        return foreach(p -> kill(p, Base.SIGKILL), values(processes))
     end
     @info "Testing $(length(files)) files, $jobs at a time, $threads threads each"
     # the files are tested inside the test set, so that its time is the total time of the tests

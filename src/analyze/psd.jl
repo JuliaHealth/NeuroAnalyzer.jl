@@ -851,7 +851,7 @@ function mwpsd(
     pw = zeros(length(s_w))
     _morlet_conv(s_w; fs = fs, f = f, ncyc = ncyc_v, t = t) do frq_idx, y
         pw .= abs2.(y)
-        p[frq_idx] = Statistics.median!(pw)
+        return p[frq_idx] = Statistics.median!(pw)
     end
 
     db && (p = pow2db.(p))

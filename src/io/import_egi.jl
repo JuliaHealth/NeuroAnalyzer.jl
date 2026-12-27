@@ -47,7 +47,11 @@ function import_egi(
         # "x.mff/" → "x.mff"
         dir = String(rstrip(file_name, ['/', '\\']))
         _is_mff(dir) ||
-            throw(ArgumentError("$dir is not an EGI MFF recording (info.xml or signal1.bin not found)."))
+            throw(
+                ArgumentError(
+                    "$dir is not an EGI MFF recording (info.xml or signal1.bin not found).",
+                ),
+            )
         return _import_mff(dir, category, clean_labels, line_frequency)
     end
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
@@ -207,7 +211,9 @@ function _import_mff(
             append!(ch_type, p.types)
             append!(units, p.units)
         else
-            _warn("PNS channels do not match the EEG signal (sampling rate or length); not imported.")
+            _warn(
+                "PNS channels do not match the EEG signal (sampling rate or length); not imported.",
+            )
         end
     end
     units, scale = _resolve_units(units, ch_type)
@@ -228,7 +234,9 @@ function _import_mff(
     ep = nothing
 
     if isempty(segs)
-        isnothing(category) || throw(ArgumentError("$dir is not a segmented or averaged file (no categories)."))
+        isnothing(category) || throw(
+            ArgumentError("$dir is not a segmented or averaged file (no categories)."),
+        )
         pauses = String[]
         for k = 2:length(parts)
             gap = (parts[k].t1 - parts[k - 1].t2) / 1e9
@@ -243,7 +251,10 @@ function _import_mff(
                     channel = String[],
                 ),
             )
-            push!(pauses, "$(round(gap, digits = 3)) s at $(round(parts[k].s0 / fs, digits = 3)) s")
+            push!(
+                pauses,
+                "$(round(gap, digits = 3)) s at $(round(parts[k].s0 / fs, digits = 3)) s",
+            )
         end
         isempty(pauses) || _info("Pauses of the recording: $(Base.join(pauses, ", "))")
         push!(notes, "Pauses" => Base.join(pauses, ", "))
@@ -278,7 +289,11 @@ function _import_mff(
             pos = _mff_position(s.t1, parts, fs)
             k = isnothing(pos) ? -1 : round(Int64, pos * fs)
             (n > 0 && 0 <= k <= size(data, 2) - n) ||
-                throw(ArgumentError("$dir: a segment of category \"$(s.category)\" is outside the signal."))
+                throw(
+                    ArgumentError(
+                        "$dir: a segment of category \"$(s.category)\" is outside the signal.",
+                    ),
+                )
             push!(s0, k)
         end
         signal = data
@@ -290,7 +305,9 @@ function _import_mff(
         # epoch time: relative to the event of the segment
         off = [(s.ev - s.t1) / 1e9 for s in segs]
         maximum(off) - minimum(off) > 1 / fs &&
-            _warn("The events of the segments are at different times; the epoch time is relative to the event of the first segment.")
+            _warn(
+                "The events of the segments are at different times; the epoch time is relative to the event of the first segment.",
+            )
         t0 = off[1] == 0 ? 0.0 : -off[1]
 
         # events of the imported segments
@@ -373,7 +390,8 @@ function _import_mff(
     return obj
 end
 
-const _MFF_TIME = r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?\d*(?:(Z)|([+-])(\d{2}):?(\d{2}))?$"
+const _MFF_TIME =
+    r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?\d*(?:(Z)|([+-])(\d{2}):?(\d{2}))?$"
 
 # time stamp with a UTC offset → ns since the Unix epoch (`nothing` if it cannot be read)
 function _mff_time(s::AbstractString)::Union{Nothing, Int64}
@@ -442,16 +460,22 @@ function _mff_read_signal(file_name::String)::Tuple{Matrix{Float64}, Vector{Int6
                 hs, ds, nc = rd(io), rd(io), rd(io)
                 (nc > 0 && ds > 0 && hs >= 16 + 8 * nc && p0 + hs <= sz) ||
                     err("invalid block header.")
-                (ch_n == 0 || nc == ch_n) || err("the number of channels changes between blocks.")
+                (ch_n == 0 || nc == ch_n) ||
+                    err("the number of channels changes between blocks.")
                 ch_n = nc
                 offs = [rd(io) for _ = 1:nc]
                 # depth (bits; 1 byte) and sampling rate (3 bytes) of each channel
                 df = [ltoh(read(io, UInt32)) for _ = 1:nc]
                 (allequal(df) && (fs == 0 || fs == Int64(df[1] >> 8))) ||
-                    err("channels with different sampling rates or sample sizes are not supported.")
+                    err(
+                        "channels with different sampling rates or sample sizes are not supported.",
+                    )
                 fs = Int64(df[1] >> 8)
                 depth = df[1] & 0xff
-                T = depth == 32 ? Float32 : depth == 64 ? Float64 : depth == 16 ? Int16 :
+                T =
+                    depth == 32 ? Float32 :
+                    depth == 64 ? Float64 :
+                    depth == 16 ? Int16 :
                     err("unsupported sample size ($depth bits).")
                 # samples per channel: from the offsets of the channels; in some files with PNS
                 # signals each channel is stored with fewer samples than the offsets imply (the
@@ -460,8 +484,10 @@ function _mff_read_signal(file_name::String)::Tuple{Matrix{Float64}, Vector{Int6
                 (fs > 0 && b > 0 && ds % sizeof(T) == 0 && b % sizeof(T) == 0) ||
                     err("invalid block header.")
                 n = b ÷ sizeof(T)
-                (all(offs[i] == (i - 1) * b for i = 1:nc) && offs[nc] < ds <= nc * b &&
-                 ds % (nc * sizeof(T)) == 0) ||
+                (
+                    all(offs[i] == (i - 1) * b for i = 1:nc) && offs[nc] < ds <= nc * b &&
+                    ds % (nc * sizeof(T)) == 0
+                ) ||
                     err("channels with different numbers of samples are not supported.")
                 seek(io, p0 + hs)
             elseif isempty(pos)
@@ -521,14 +547,18 @@ end
 function _mff_sensors(file_name::String)::Vector{<:NamedTuple}
     isfile(file_name) || return NamedTuple[]
     num(s, k) = something(tryparse(Float64, _xml_text(s, k)), NaN)
-    out = NamedTuple{(:name, :number, :type, :x, :y, :z), Tuple{String, String, String, Float64, Float64, Float64}}[]
+    out = NamedTuple{
+        (:name, :number, :type, :x, :y, :z),
+        Tuple{String, String, String, Float64, Float64, Float64},
+    }[]
     for s in _xml_find(_xml_root(file_name), "sensor")
         nm = _xml_text(s, "name")
         push!(
             out,
             (
                 name = nm == "None" ? "" : nm, number = _xml_text(s, "number"),
-                type = _xml_text(s, "type"), x = num(s, "x"), y = num(s, "y"), z = num(s, "z"),
+                type = _xml_text(s, "type"), x = num(s, "x"), y = num(s, "y"),
+                z = num(s, "z"),
             ),
         )
     end
@@ -547,7 +577,9 @@ end
 function _mff_labels(dir::String, ch_n::Int64)::Vector{String}
     s = _mff_eeg_sensors(dir)
     if length(s) != ch_n
-        _warn("The sensor layout has $(length(s)) channels, the signal $ch_n; channels are named E1, E2, …")
+        _warn(
+            "The sensor layout has $(length(s)) channels, the signal $ch_n; channels are named E1, E2, …",
+        )
         return ["E$i" for i = 1:ch_n]
     end
     lbl = _mff_sensor_label.(s)
@@ -566,7 +598,10 @@ function _mff_locs(dir::String, clabels::Vector{String})::DataFrame
         (c.type == "1" ? "ref" : c.number) => (c.x, c.y, c.z)
         for c in _mff_sensors(joinpath(dir, "coordinates.xml")) if c.type in ("0", "1")
     )
-    return _mff_locs_table(clabels, [get(xyz, c.type == "1" ? "ref" : c.number, (NaN, NaN, NaN)) for c in s])
+    return _mff_locs_table(
+        clabels,
+        [get(xyz, c.type == "1" ? "ref" : c.number, (NaN, NaN, NaN)) for c in s],
+    )
 end
 
 # locations from labels and positions; positions that are not finite (unknown) are skipped
@@ -623,14 +658,22 @@ end
 
 # uninterrupted parts of the recording (epochs.xml): start and end (ns since the start of the
 # recording), number of samples before the part and in the part
-function _mff_parts(dir::String, blocks::Vector{Int64}, unit::Int64, fs::Int64)::Vector{<:NamedTuple}
+function _mff_parts(
+    dir::String,
+    blocks::Vector{Int64},
+    unit::Int64,
+    fs::Int64,
+)::Vector{<:NamedTuple}
     f = joinpath(dir, "epochs.xml")
     whole = [(t1 = 0, t2 = round(Int64, sum(blocks) * 1e9 / fs), s0 = 0, n = sum(blocks))]
     isfile(f) || return whole
     parts = eltype(whole)[]
     s0 = 0
     for e in _xml_find(_xml_root(f), "epoch")
-        v = [tryparse(Int64, _xml_text(e, k)) for k in ("beginTime", "endTime", "firstBlock", "lastBlock")]
+        v = [
+            tryparse(Int64, _xml_text(e, k)) for
+            k in ("beginTime", "endTime", "firstBlock", "lastBlock")
+        ]
         (any(isnothing, v) || !(1 <= v[3] <= v[4] <= length(blocks))) &&
             throw(ArgumentError("$f: invalid epoch."))
         n = sum(blocks[v[3]:v[4]])
@@ -641,13 +684,19 @@ function _mff_parts(dir::String, blocks::Vector{Int64}, unit::Int64, fs::Int64):
     s0 == sum(blocks) ||
         throw(ArgumentError("$f: the epochs have $s0 samples, the signal $(sum(blocks))."))
     all(p -> abs((p.t2 - p.t1) * fs / 1e9 - p.n) <= 1, parts) ||
-        _warn("$f: durations of the epochs do not match the signal; event times may be inaccurate.")
+        _warn(
+            "$f: durations of the epochs do not match the signal; event times may be inaccurate.",
+        )
     return parts
 end
 
 # time (ns since the start of the recording) → time in the concatenated signal (s); during a
 # pause: the join; `nothing`: outside the recording
-function _mff_position(t::Int64, parts::Vector{<:NamedTuple}, fs::Int64)::Union{Nothing, Float64}
+function _mff_position(
+    t::Int64,
+    parts::Vector{<:NamedTuple},
+    fs::Int64,
+)::Union{Nothing, Float64}
     t < parts[1].t1 && return nothing
     for p in parts
         t < p.t1 && return p.s0 / fs
@@ -684,12 +733,16 @@ function _mff_events(
             push!(description, _xml_text(e, "description"))
             push!(
                 keys_ev,
-                Dict(_xml_text(k, "keyCode") => _xml_text(k, "data") for k in _xml_find(e, "key")),
+                Dict(
+                    _xml_text(k, "keyCode") => _xml_text(k, "data") for
+                    k in _xml_find(e, "key")
+                ),
             )
         end
     end
     # extra columns
-    any(!isempty(l) && l != v for (l, v) in zip(label, markers.value)) && (markers[!, :label] = label)
+    any(!isempty(l) && l != v for (l, v) in zip(label, markers.value)) &&
+        (markers[!, :label] = label)
     any(!isempty, description) && (markers[!, :description] = description)
     for k in sort(unique(Iterators.flatten(keys.(keys_ev))))
         isempty(k) && continue
@@ -707,7 +760,16 @@ function _mff_segments(dir::String, unit::Int64)::Vector{<:NamedTuple}
     f = joinpath(dir, "categories.xml")
     segs = NamedTuple{
         (:category, :name, :status, :t1, :t2, :ev, :n_avg, :bad),
-        Tuple{String, String, String, Int64, Int64, Int64, String, Vector{Tuple{Int64, Int64}}},
+        Tuple{
+            String,
+            String,
+            String,
+            Int64,
+            Int64,
+            Int64,
+            String,
+            Vector{Tuple{Int64, Int64}},
+        },
     }[]
     isfile(f) || return segs
     for c in _xml_find(_xml_root(f), "cat"), s in _xml_find(c, "seg")
@@ -721,7 +783,13 @@ function _mff_segments(dir::String, unit::Int64)::Vector{<:NamedTuple}
             _xml_attr(ch, "exclusion") == "badChannels" || continue
             sig = tryparse(Int64, something(_xml_attr(ch, "signalBin"), "1"))
             isnothing(sig) && continue
-            append!(bad, [(sig, parse(Int64, x)) for x in split(EzXML.nodecontent(ch)) if all(isdigit, x)])
+            append!(
+                bad,
+                [
+                    (sig, parse(Int64, x)) for
+                    x in split(EzXML.nodecontent(ch)) if all(isdigit, x)
+                ],
+            )
         end
         n_avg = ""
         for k in _xml_find(s, "key")
@@ -744,7 +812,8 @@ function _mff_subject(dir::String)::Tuple{Dict, Vector{Pair{String, String}}}
     files = [joinpath(dir, "subject.xml")]
     d = joinpath(dir, "subjects")
     isdir(d) && append!(
-        files, [joinpath(d, f) for f in readdir(d) if lowercase(splitext(f)[2]) == ".xml"],
+        files,
+        [joinpath(d, f) for f in readdir(d) if lowercase(splitext(f)[2]) == ".xml"],
     )
     v = Dict{String, String}()
     i = findfirst(isfile, files)
@@ -753,7 +822,8 @@ function _mff_subject(dir::String)::Tuple{Dict, Vector{Pair{String, String}}}
             v[_xml_text(x, "name")] = _xml_text(x, "data")
         end
     end
-    val(k...) = something(findfirst(!isempty, [get(v, x, "") for x in k]), 0) |>
+    val(k...) =
+        something(findfirst(!isempty, [get(v, x, "") for x in k]), 0) |>
         j -> j == 0 ? "" : get(v, k[j], "")
     s = _create_subject(;
         id = val("Patient ID", "localIdentifier"),
@@ -773,8 +843,12 @@ function _mff_reference(dir::String)::String
     if isfile(f)
         for e in _xml_find(_xml_root(f), "entry")
             isempty(_xml_find(e, "method")) && continue
-            EzXML.nodecontent(_xml_find(e, "method")[1]) == "Montage Operations Tool" || continue
-            any(s -> occursin("Average Reference", EzXML.nodecontent(s)), _xml_find(e, "setting")) &&
+            EzXML.nodecontent(_xml_find(e, "method")[1]) == "Montage Operations Tool" ||
+                continue
+            any(
+                s -> occursin("Average Reference", EzXML.nodecontent(s)),
+                _xml_find(e, "setting"),
+            ) &&
                 return "average"
         end
     end
@@ -799,15 +873,20 @@ function _import_egi_raw(
 
     if h.segmented
         # time 0: the first sample at which every segment has an event
-        i = findfirst(s -> all(any(!iszero, @view ev[:, s, e]) for e in axes(ev, 3)), axes(ev, 2))
+        i = findfirst(
+            s -> all(any(!iszero, @view ev[:, s, e]) for e in axes(ev, 3)),
+            axes(ev, 2),
+        )
         (size(ev, 1) == 0 || isnothing(i)) || (t0 = -(i - 1) / fs)
         if !isnothing(category)
             idx = _egi_category(file_name, cats, h.cat_names, category)
-            isempty(idx) && throw(ArgumentError("$file_name has no segments of this category."))
+            isempty(idx) &&
+                throw(ArgumentError("$file_name has no segments of this category."))
             data, ev, cats, onset = data[:, :, idx], ev[:, :, idx], cats[idx], onset[idx]
         end
     else
-        isnothing(category) || throw(ArgumentError("$file_name is not a segmented file (no categories)."))
+        isnothing(category) ||
+            throw(ArgumentError("$file_name is not a segmented file (no categories)."))
         # epoch-marked continuous files
         k_ep = findfirst(==("epoc"), h.codes)
         k_t0 = findfirst(==("tim0"), h.codes)
@@ -844,7 +923,10 @@ function _import_egi_raw(
             while s2 < n && ev[k, s2 + 1, e] == ev[k, s, e]
                 s2 += 1
             end
-            push!(markers, ("stim", ((e - 1) * n + s - 1) / fs, (s2 - s + 1) / fs, code, String[]))
+            push!(
+                markers,
+                ("stim", ((e - 1) * n + s - 1) / fs, (s2 - s + 1) / fs, code, String[]),
+            )
             s = s2 + 1
         end
     end
@@ -869,7 +951,8 @@ function _import_egi_raw(
         locs = _initialize_locs(),
         subject = _create_subject(;
             id = "", first_name = "", middle_name = "", last_name = "",
-            handedness = "", head_circumference = -1, nasion_inion = -1, tragus_tragus = -1,
+            handedness = "", head_circumference = -1, nasion_inion = -1,
+            tragus_tragus = -1,
             weight = -1, height = -1,
         ),
         recording = "",
@@ -945,7 +1028,8 @@ function _egi_raw_read(file_name::String)::NamedTuple
             read!(io, buf)
             _scale_samples!(@view(data[:, :, e]), buf, ntoh, fill(Float64(gain), ch_n))
             _scale_samples!(
-                @view(events[:, :, e]), buf, ntoh, ones(ev_n); rows = (ch_n + 1):(ch_n + ev_n),
+                @view(events[:, :, e]), buf, ntoh, ones(ev_n);
+                rows = (ch_n + 1):(ch_n + ev_n),
             )
         end
         return (

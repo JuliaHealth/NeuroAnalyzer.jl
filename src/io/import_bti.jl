@@ -68,7 +68,9 @@ function import_bti(
     cfg = _bti_config(config)
     ch = map(h.ch) do c
         i = findfirst(x -> x.no == c.no, cfg.ch)
-        isnothing(i) && throw(ArgumentError("Channel $(c.label) (number $(c.no)) is not in $config."))
+        isnothing(i) && throw(
+            ArgumentError("Channel $(c.label) (number $(c.no)) is not in $config."),
+        )
         x = cfg.ch[i]
         return (; x..., label = x.type == 1 || isempty(c.label) ? x.name : c.label,
             cal = h.format <= 2 ? c.scale * x.units_per_bit / x.gain : c.scale * x.gain)
@@ -83,8 +85,14 @@ function import_bti(
     # epochs of the same length; the time of the trigger is the start of the fixed event
     fs = 1 / h.period
     is_ep = size(data, 3) > 1
-    epochs = is_ep ?
-        (t0 = -h.trigger, condition = fill("", size(data, 3)), extra = Pair{Symbol, Any}[], averaged = false) : nothing
+    epochs =
+        is_ep ?
+        (
+            t0 = -h.trigger,
+            condition = fill("", size(data, 3)),
+            extra = Pair{Symbol, Any}[],
+            averaged = false,
+        ) : nothing
 
     # types and units
     ch_type = map(ch) do c
@@ -94,7 +102,10 @@ function import_bti(
         t = detect_type ? _set_channel_types([c.label], "other")[1] : "other"
         return t in ("eog", "ecg", "emg") ? t : c.type == 2 ? "eeg" : "other"
     end
-    units = [t in ("meg", "meg_ref") ? "T" : t == "mrk" ? "" : "V" for (t, c) in zip(ch_type, ch)]
+    units = [
+        t in ("meg", "meg_ref") ? "T" : t == "mrk" ? "" : "V" for
+        (t, c) in zip(ch_type, ch)
+    ]
 
     markers = _egi_markers()
     for i in findall(==("mrk"), ch_type)
@@ -117,12 +128,14 @@ function import_bti(
         if ch_type[i] in ("meg", "meg_ref")
             T = c.loc
             coil_loc[i, :] = _meg_loc(head_dev, T[1:3, 4], T[1:3, 1], T[1:3, 2], T[1:3, 3])
-            coil_id[i] = c.type == 1 ? (c.loops > 1 ? 4002 : 4001) :
+            coil_id[i] =
+                c.type == 1 ? (c.loops > 1 ? 4002 : 4001) :
                 c.loops < 2 ? 4003 : c.name in ("GxxA", "GyyA") ? 4004 : 4005
         elseif c.type == 2
             coil_id[i] = 1
             p = get(cfg.electrodes, c.label, get(cfg.electrodes, c.name, nothing))
-            isnothing(p) || isnothing(head) || (coil_loc[i, 1:3] = head[1:3, 1:3] * p .+ head[1:3, 4])
+            isnothing(p) || isnothing(head) ||
+                (coil_loc[i, 1:3] = head[1:3, 1:3] * p .+ head[1:3, 4])
         end
     end
 
@@ -132,7 +145,8 @@ function import_bti(
         clabels = [c.label for c in ch], ch_type = ch_type, units = units,
         coil_id = coil_id, coil_loc = coil_loc, dev_head = dev_head, markers = markers,
         clean_labels = clean_labels,
-        line_frequency = line_frequency > 0 ? line_frequency : cfg.line_frequency > 0 ? cfg.line_frequency : 50,
+        line_frequency = line_frequency > 0 ? line_frequency :
+                         cfg.line_frequency > 0 ? cfg.line_frequency : 50,
         lowpass = h.lowpass, highpass = h.highpass,
         recording_date = date, recording_time = time,
         notes = ["Site" => cfg.site], epochs = epochs,
@@ -179,8 +193,11 @@ function _bti_header(file_name::String)::Union{Nothing, NamedTuple}
         skip(io, 16)
         proc_n = Int64(_be_read(io, Int32))
         ch_n = Int64(_be_read(io, Int16))
-        (format in 1:4 && ep_n > 0 && ch_n > 0 && ev_n >= 0 && proc_n >= 0 && 0 < period < 10 &&
-            p + 56 * ep_n + 104 * ch_n < size) || return nothing
+        (
+            format in 1:4 && ep_n > 0 && ch_n > 0 && ev_n >= 0 && proc_n >= 0 &&
+            0 < period < 10 &&
+            p + 56 * ep_n + 104 * ch_n < size
+        ) || return nothing
         skip(io, 38)
         _bti_align(io)
         pts = map(1:ep_n) do _
@@ -215,7 +232,8 @@ function _bti_header(file_name::String)::Union{Nothing, NamedTuple}
             fixed != 0 && l == "Trigger" && (trigger = t)
         end
         time, hp, lp = _bti_processes(io, proc_n, size - 8)
-        return (format = format, pts = pts, period = period, ch = ch, trigger = trigger, time = time,
+        return (format = format, pts = pts, period = period, ch = ch, trigger = trigger,
+            time = time,
             highpass = hp, lowpass = lp)
     end
 end
@@ -249,7 +267,8 @@ function _bti_processes(io::IO, n::Int64, stop::Int64)::Tuple{Int64, Float64, Fl
                 occursin("filt", type) && s == "b_filt_lp" && (lp = f)
             elseif s in ("b_filt_b_pass", "b_filt_b_reject")
                 hi, lo = Float64.(_be_read(io, Float32, 2))
-                occursin("filt", type) && s == "b_filt_b_pass" && ((hp, lp) = (min(hi, lo), max(hi, lo)))
+                occursin("filt", type) && s == "b_filt_b_pass" &&
+                    ((hp, lp) = (min(hi, lo), max(hi, lo)))
             else
                 m = _be_read(io, Int32)
                 skip(io, 32 + max(0, m))
@@ -294,7 +313,8 @@ function _bti_config(file_name::String)::NamedTuple
         sens_n, blk_n = Int64.(_be_read(io, Int16, 2))
         skip(io, 4 + 4 + 32)
         T = [_bti_transform(io) for _ = 1:sens_n]
-        dewar_head = isempty(T) || any(isnan, T[1]) ? Matrix{Float64}(LinearAlgebra.I, 4, 4) : T[1]
+        dewar_head =
+            isempty(T) || any(isnan, T[1]) ? Matrix{Float64}(LinearAlgebra.I, 4, 4) : T[1]
         electrodes = Dict{String, Vector{Float64}}()
         for _ = 1:blk_n
             skip(io, 4)
@@ -344,11 +364,30 @@ function _bti_config(file_name::String)::NamedTuple
                 throw(ArgumentError("$file_name: unknown type of the channel $name ($type)."))
             end
             _bti_align(io)
-            return (name = name, no = no, type = type, gain = gain, units_per_bit = upb, loc = loc, loops = loops)
+            return (
+                name = name,
+                no = no,
+                type = type,
+                gain = gain,
+                units_per_bit = upb,
+                loc = loc,
+                loops = loops,
+            )
         end
-        return (site = site, line_frequency = line, dewar_head = dewar_head, electrodes = electrodes, ch = ch)
+        return (
+            site = site,
+            line_frequency = line,
+            dewar_head = dewar_head,
+            electrodes = electrodes,
+            ch = ch,
+        )
     catch e
-        e isa EOFError ? throw(ArgumentError("$file_name is not a config file of a BTi / 4D recording, or it is truncated.")) : rethrow()
+        e isa EOFError ?
+        throw(
+            ArgumentError(
+                "$file_name is not a config file of a BTi / 4D recording, or it is truncated.",
+            ),
+        ) : rethrow()
     end
 end
 
@@ -362,7 +401,8 @@ end
 
 # landmarks of the head shape file (m, head coordinates of 4D)
 function _bti_landmarks(file_name::String)::NamedTuple
-    filesize(file_name) >= 20 + 5 * 24 || throw(ArgumentError("$file_name is not a head shape file."))
+    filesize(file_name) >= 20 + 5 * 24 ||
+        throw(ArgumentError("$file_name is not a head shape file."))
     p = open(io -> (seek(io, 16); _be_read(io, Float64, 9)), file_name)
     return (lpa = p[1:3], rpa = p[4:6], nasion = p[7:9])
 end

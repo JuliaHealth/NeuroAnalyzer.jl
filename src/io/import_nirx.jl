@@ -73,7 +73,8 @@ function import_nirx(file_name::String)::NA.NEURO
         # "first name\0last name"
         subject = String.(split(get(inf, "name", ""), "\\0"))
         study_type = [
-            get(inf, k, "") for k in ("study type", "experiment history", "additional notes")
+            get(inf, k, "") for
+            k in ("study type", "experiment history", "additional notes")
         ]
     end
 
@@ -112,13 +113,14 @@ function import_nirx(file_name::String)::NA.NEURO
 
     # raw light intensity (V): one .wl file per wavelength, rows = time points, columns =
     # source-detector pairs
-    read_wl(f) = Matrix{Float64}(
-        CSV.read(
-            f, DataFrame;
-            header = false, delim = ' ', ignorerepeated = true, ntasks = 1,
-            types = Float64, select = cols,
-        ),
-    )'
+    read_wl(f) =
+        Matrix{Float64}(
+            CSV.read(
+                f, DataFrame;
+                header = false, delim = ' ', ignorerepeated = true, ntasks = 1,
+                types = Float64, select = cols,
+            ),
+        )'
     wl = Matrix{Float64}[]
     saturated = nothing
     for idx in eachindex(wavelengths)

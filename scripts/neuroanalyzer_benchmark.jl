@@ -84,25 +84,49 @@ const SETUP = quote
     u ./= sqrt.(sum(abs2, u; dims = 2))
     dip_locs = NeuroAnalyzer.DataFrames.DataFrame(
         :loc_x => 90 .* u[:, 1], :loc_y => 90 .* u[:, 2], :loc_z => 90 .* u[:, 3])
-    dip_s = NeuroAnalyzer._leadfield([0.02, -0.01, 0.03], u, 0.09, 0.33) * randn(rng(8), 3, 500)
+    dip_s =
+        NeuroAnalyzer._leadfield([0.02, -0.01, 0.03], u, 0.09, 0.33) * randn(rng(8), 3, 500)
     dip_s, dip_locs = dip_s[1:60, :], dip_locs[1:60, :]
     # triangulated sphere: 20 rings of 40 vertices and 2 poles
-    sph_v = reduce(vcat, [[70 * sinpi(k / 21) * cospi(j / 20) 70 * sinpi(k / 21) * sinpi(j / 20) 70 * cospi(k / 21)] for k = 1:20 for j = 1:40])
+    sph_v = reduce(
+        vcat,
+        [
+            [
+                70 * sinpi(k / 21) * cospi(j / 20) 70 * sinpi(k / 21) * sinpi(j / 20) 70 * cospi(k / 21)
+            ] for k = 1:20 for j = 1:40
+        ],
+    )
     sph_v = [sph_v; 0 0 70; 0 0 -70]
-    sph_f = reduce(vcat, [[i i+40 mod1(i + 1, 40)+40*((i-1)÷40); mod1(i + 1, 40)+40*((i-1)÷40) i+40 mod1(i + 1, 40)+40*((i-1)÷40)+40] for i = 1:760])
-    sph_f = [sph_f; reduce(vcat, [[801 j mod1(j + 1, 40); 802 mod1(j + 1, 40)+760 j+760] for j = 1:40])]
+    sph_f = reduce(
+        vcat,
+        [
+            [
+                i i+40 mod1(i + 1, 40)+40*((i-1)÷40);
+                mod1(i + 1, 40)+40*((i-1)÷40) i+40 mod1(i + 1, 40)+40*((i-1)÷40)+40
+            ] for i = 1:760
+        ],
+    )
+    sph_f = [
+        sph_f;
+        reduce(vcat, [[801 j mod1(j + 1, 40); 802 mod1(j + 1, 40)+760 j+760] for j = 1:40])
+    ]
 end
 
 const BENCHMARKS = [
     # io
     "import_edf" => :(import_edf(EDF)),
-    "save_neuro" => :(save_neuro(ep20; file_name = joinpath(TMP, "save.hdf"), overwrite = true)),
+    "save_neuro" =>
+        :(save_neuro(ep20; file_name = joinpath(TMP, "save.hdf"), overwrite = true)),
     "load_neuro" => :(load_neuro(hdf)),
     "import_recording" => :(import_recording(EDF)),
-    "export_edf" => :(export_edf(eeg; file_name = joinpath(TMP, "x.edf"), overwrite = true)),
-    "export_bv" => :(export_bv(eeg; file_name = joinpath(TMP, "x.vhdr"), overwrite = true)),
-    "export_nwb" => :(export_nwb(eeg1; file_name = joinpath(TMP, "x.nwb"), overwrite = true)),
-    "export_csv" => :(export_csv(eeg1; file_name = joinpath(TMP, "x.csv"), overwrite = true)),
+    "export_edf" =>
+        :(export_edf(eeg; file_name = joinpath(TMP, "x.edf"), overwrite = true)),
+    "export_bv" =>
+        :(export_bv(eeg; file_name = joinpath(TMP, "x.vhdr"), overwrite = true)),
+    "export_nwb" =>
+        :(export_nwb(eeg1; file_name = joinpath(TMP, "x.nwb"), overwrite = true)),
+    "export_csv" =>
+        :(export_csv(eeg1; file_name = joinpath(TMP, "x.csv"), overwrite = true)),
     # edit
     "epoch" => :(epoch(eeg; ep_len = 4)),
     "keep_channel" => :(keep_channel(eeg; ch = "eeg")),
@@ -114,7 +138,8 @@ const BENCHMARKS = [
     "filter FIR lp" => :(NeuroAnalyzer.filter(
         eeg; ch = "eeg", fprototype = :fir, ftype = :lp, cutoff = 40, bw = 5)),
     "filter Butterworth hp" => :(NeuroAnalyzer.filter(
-        eeg; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 0.5, order = 4)),
+        eeg; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 0.5,
+        order = 4)),
     "reference_avg" => :(reference_avg(eeg)),
     "reference_ce" => :(reference_ce(eeg; ch = "Cz")),
     "normalize zscore" => :(normalize(eeg; ch = "eeg", method = :zscore)),
@@ -132,7 +157,14 @@ const BENCHMARKS = [
     "filter_mavg" => :(filter_mavg(eeg; ch = "eeg")),
     "wbp" => :(wbp(ep; ch = "eeg", frq = 10)),
     "fconv" => :(fconv(ep; ch = "eeg", kernel = [0.0, 0.5, 1.0, 0.5, 0.0])),
-    "cwd" => :(cwd(ep20; ch = ch5, wt = NeuroAnalyzer.ContinuousWavelets.wavelet(NeuroAnalyzer.ContinuousWavelets.Morlet(2π); β = 2))),
+    "cwd" => :(cwd(
+        ep20;
+        ch = ch5,
+        wt = NeuroAnalyzer.ContinuousWavelets.wavelet(
+            NeuroAnalyzer.ContinuousWavelets.Morlet(2π);
+            β = 2,
+        ),
+    )),
     "derivative" => :(derivative(ep; ch = "eeg")),
     "bpsplit" => :(bpsplit(eeg; ch = ch5)),
     # analyze
@@ -179,40 +211,81 @@ const BENCHMARKS = [
     "itpc_spec" => :(itpc_spec(ep20; ch = "Cz")),
     "erds_tf" => :(erds_tf(ep20; ch = "Cz", bl = (0, 1), nboot = 30, rng = rng(1))),
     # stats
-    "mass_ttest" => :(for _ = 1:10; mass_ttest(g1, g2); end),
+    "mass_ttest" => :(
+        for _ = 1:10
+            ;mass_ttest(g1, g2);
+        end
+    ),
     "mass_anova_rm" => :(mass_anova_rm(g_rm)),
     "cluster_perm t-test" => :(cluster_perm(g1; nperm = 1000, rng = rng(1))),
     "cluster_perm ANOVA" => :(cluster_perm(g1, g2, g3; nperm = 200, rng = rng(1))),
-    "cluster_perm rmANOVA" => :(cluster_perm(g_rm; test = :anova_rm, nperm = 200, rng = rng(1))),
+    "cluster_perm rmANOVA" =>
+        :(cluster_perm(g_rm; test = :anova_rm, nperm = 200, rng = rng(1))),
     "bootstrap_ci" => :(bootstrap_ci(ep.data[5, :, :]; n1 = 1000, n2 = 100)),
     # utils
     "perm_cmp" => :(perm_cmp(m1, m2; perm_n = 500, rng = rng(1))),
     "describe" => :(NeuroAnalyzer.describe(ep; df = true)),
     "source_space_volume" => :(source_space_volume(
-        NeuroAnalyzer.SURFACE(sph_v, sph_f, Dict{Symbol, Matrix{Float64}}(), :ras, Dict{Symbol, Any}(), String[]); pos = 7)),
+        NeuroAnalyzer.SURFACE(
+            sph_v,
+            sph_f,
+            Dict{Symbol, Matrix{Float64}}(),
+            :ras,
+            Dict{Symbol, Any}(),
+            String[],
+        ); pos = 7)),
     # model
     "dipole_fit" => :(dipole_fit(dip_s, dip_locs)),
-    "nibs_model" => :(nibs_model(nibs_montage(; anode = "F3", cathode = "Fp2", current = 2); points = 70 .* u)),
+    "nibs_model" => :(nibs_model(
+        nibs_montage(; anode = "F3", cathode = "Fp2", current = 2);
+        points = 70 .* u,
+    )),
     # plots (figures are not rendered, except for the small plots of the topographical ones)
     "plot signal" => :(NeuroAnalyzer.plot(eeg1; ch = "eeg", gui = false)),
-    "plot butterfly" => :(NeuroAnalyzer.plot(eeg1; ch = "eeg", type = :butterfly, gui = false)),
+    "plot butterfly" =>
+        :(NeuroAnalyzer.plot(eeg1; ch = "eeg", type = :butterfly, gui = false)),
     "plot_psd" => :(plot_psd(ep20; ep = 1, ch = "eeg", gui = false)),
     "plot_psd topo" => :(plot_psd(ep20; ep = 1, ch = ch5, type = :topo, gui = false)),
     "plot_topo" => :(plot_topo(ep20; ch = "eeg", tpos = 1)),
     # low-level functions called by many others; repeated, if one call is too short to be measured
-    "get_channel" => :(for _ = 1:1000; get_channel(eeg; ch = "eeg"); end),
-    "_hilbert" => :(for i = 1:5; NeuroAnalyzer._hilbert(x1); end),
+    "get_channel" => :(
+        for _ = 1:1000
+            ;get_channel(eeg; ch = "eeg");
+        end
+    ),
+    "_hilbert" => :(
+        for i = 1:5
+            ;NeuroAnalyzer._hilbert(x1);
+        end
+    ),
     "_psd" => :(NeuroAnalyzer._psd(x1; fs = 256)),
     "_spectrogram" => :(NeuroAnalyzer._spectrogram(x1; fs = 256)),
     "_normalize" => :(NeuroAnalyzer._normalize(ep.data; method = :zscore)),
     "_fconv" => :(NeuroAnalyzer._fconv(ep20.data; kernel = ones(64))),
-    "_dot" => :(for _ = 1:200; NeuroAnalyzer._dot(x1, x1); end),
+    "_dot" => :(
+        for _ = 1:200
+            ;NeuroAnalyzer._dot(x1, x1);
+        end
+    ),
     "_plot_stats" => :(NeuroAnalyzer._plot_stats(x1)),
     "_sample_entropy" => :(NeuroAnalyzer._sample_entropy(x1[1:100_000], 2, 2.0)),
-    "_sph_g" => :(for _ = 1:10; NeuroAnalyzer._sph_g(u, u; m = 4, n = 50); end),
-    "_interpolate2d" => :(NeuroAnalyzer._interpolate2d(u[:, 3], u[:, 1], u[:, 2], 200, :tp)),
-    "_leadfield" => :(for _ = 1:50; NeuroAnalyzer._leadfield([0.02, -0.01, 0.06], u, 0.09, 0.33); end),
-    "vsearch" => :(for _ = 1:100; vsearch(0.0:10.0:1000.0, eeg.time_pts); end),
+    "_sph_g" => :(
+        for _ = 1:10
+            ;NeuroAnalyzer._sph_g(u, u; m = 4, n = 50);
+        end
+    ),
+    "_interpolate2d" =>
+        :(NeuroAnalyzer._interpolate2d(u[:, 3], u[:, 1], u[:, 2], 200, :tp)),
+    "_leadfield" => :(
+        for _ = 1:50
+            ;NeuroAnalyzer._leadfield([0.02, -0.01, 0.06], u, 0.09, 0.33);
+        end
+    ),
+    "vsearch" => :(
+        for _ = 1:100
+            ;vsearch(0.0:10.0:1000.0, eeg.time_pts);
+        end
+    ),
 ]
 
 # ------------------------------------------------------------------------------
@@ -223,7 +296,8 @@ const MARK = "@@"
 
 code(ex)::String = string(Base.remove_linenums!(deepcopy(ex)))
 
-answer(x::Dict) = (println(MARK, replace(sprint(TOML.print, x), '\n' => '\t')); flush(stdout))
+answer(x::Dict) =
+    (println(MARK, replace(sprint(TOML.print, x), '\n' => '\t')); flush(stdout))
 
 function worker(edf::String, locs::String)
     t_load = @elapsed @eval(Main, using NeuroAnalyzer)
@@ -234,7 +308,8 @@ function worker(edf::String, locs::String)
         t_setup = @elapsed Core.eval(Main, SETUP)
         deps = Dict(
             p.name => string(p.version) for
-            p in values(Pkg.dependencies()) if p.version !== nothing && p.name != "NeuroAnalyzer"
+            p in values(Pkg.dependencies()) if
+            p.version !== nothing && p.name != "NeuroAnalyzer"
         )
         answer(Dict("load" => t_load, "setup" => t_setup, "deps" => deps))
         fs = [Core.eval(Main, :(() -> $ex)) for (_, ex) in BENCHMARKS]
@@ -270,7 +345,7 @@ function measure(procs::Vector, i::Int)::Vector{Dict{String, Any}}
     calls = receive.(procs)
     times = [Float64[], Float64[]]
     memory = [Inf, Inf]
-    active = [k for k in 1:2 if !haskey(calls[k], "error")]
+    active = [k for k = 1:2 if !haskey(calls[k], "error")]
     # a benchmark that fails in one of the versions is not measured
     while length(active) == 2 && (
         length(times[1]) < SAMPLES_MIN ||
@@ -317,7 +392,10 @@ name(v::Version)::String = "$(v.version)_$(v.commit)$(v.dirty ? "-dirty" : "")"
 function Version(rev::String)
     if rev == "."
         project = read(joinpath(ROOT, "Project.toml"), String)
-        dirty = !isempty(git("status", "--porcelain", "--", "src", "Project.toml", "Artifacts.toml"))
+        dirty =
+            !isempty(
+                git("status", "--porcelain", "--", "src", "Project.toml", "Artifacts.toml"),
+            )
         commit = git("rev-parse", "HEAD")
     else
         success(`git -C $ROOT rev-parse --quiet --verify $rev^"{commit}"`) ||
@@ -343,7 +421,11 @@ function prepare(v::Version, dir::String, log::String)::String
     src = mkpath(joinpath(dir, "NeuroAnalyzer"))
     if v.rev == "."
         # tracked and new files, so that the working copy may be edited during the measurements
-        for f in split(git("ls-files", "-z", "-co", "--exclude-standard"), '\0'; keepempty = false)
+        for f in split(
+            git("ls-files", "-z", "-co", "--exclude-standard"),
+            '\0';
+            keepempty = false,
+        )
             isfile(joinpath(ROOT, f)) || continue
             mkpath(dirname(joinpath(src, f)))
             cp(joinpath(ROOT, f), joinpath(src, f))
@@ -361,7 +443,13 @@ function prepare(v::Version, dir::String, log::String)::String
     env = mkpath(joinpath(dir, "env"))
     cmd = "using Pkg; Pkg.develop(; path = ARGS[1]); Pkg.precompile(\"NeuroAnalyzer\")"
     julia = Base.julia_cmd()
-    if !success(pipeline(`$julia --startup-file=no --project=$env -e $cmd $src`; stdout = log, stderr = log))
+    if !success(
+        pipeline(
+            `$julia --startup-file=no --project=$env -e $cmd $src`;
+            stdout = log,
+            stderr = log,
+        ),
+    )
         println(stderr, read(log, String))
         error("NeuroAnalyzer $(name(v)) could not be installed.")
     end
@@ -388,10 +476,22 @@ function compare(old::Dict, new::Dict, threshold::Float64)::String
     for c in CONDITIONS
         o[c] == n[c] || println(io, "- WARNING: not comparable, different: $c")
     end
-    println(io, "- measured: ", join(unique([o["date"], n["date"]]), ", "), "; load average before: ", join(unique([o["loadavg"], n["loadavg"]]), ", "))
+    println(
+        io,
+        "- measured: ",
+        join(unique([o["date"], n["date"]]), ", "),
+        "; load average before: ",
+        join(unique([o["loadavg"], n["loadavg"]]), ", "),
+    )
     busy = max(o["loadavg"], n["loadavg"]) > LOAD_MAX * Sys.CPU_THREADS
-    busy && println(io, "- WARNING: the computer was busy with other programs, the results may be unreliable")
-    println(io, "- time: median of the samples; ratio: new / old; slower or faster: both the median and the minimum changed more than $(threshold) times")
+    busy && println(
+        io,
+        "- WARNING: the computer was busy with other programs, the results may be unreliable",
+    )
+    println(
+        io,
+        "- time: median of the samples; ratio: new / old; slower or faster: both the median and the minimum changed more than $(threshold) times",
+    )
     println(io, "- memory: allocated by one call\n")
 
     bo, bn = old["benchmarks"], new["benchmarks"]
@@ -403,7 +503,8 @@ function compare(old::Dict, new::Dict, threshold::Float64)::String
         if haskey(a, "error") || haskey(b, "error")
             failed = [(o, a), (n, b)]
             for (i, r) in failed
-                haskey(r, "error") && push!(skipped, "$name: failed in $(i["name"]): $(r["error"])")
+                haskey(r, "error") &&
+                    push!(skipped, "$name: failed in $(i["name"]): $(r["error"])")
             end
             continue
         end
@@ -422,7 +523,17 @@ function compare(old::Dict, new::Dict, threshold::Float64)::String
     end
     sort!(rows; by = r -> r.t, rev = true)
 
-    table = [["benchmark", "old [ms]", "new [ms]", "ratio", "ratio (min)", "old [MB]", "new [MB]", "ratio", "change"]]
+    table = [[
+        "benchmark",
+        "old [ms]",
+        "new [ms]",
+        "ratio",
+        "ratio (min)",
+        "old [MB]",
+        "new [MB]",
+        "ratio",
+        "change",
+    ]]
     for r in rows
         push!(
             table,
@@ -434,16 +545,33 @@ function compare(old::Dict, new::Dict, threshold::Float64)::String
     end
     w = [maximum(length(row[i]) for row in table) for i in eachindex(table[1])]
     left(i) = i == 1 || i == length(w)
-    line(row) = "| " * join([left(i) ? rpad(row[i], w[i]) : lpad(row[i], w[i]) for i in eachindex(w)], " | ") * " |"
+    line(row) =
+        "| " *
+        join(
+            [left(i) ? rpad(row[i], w[i]) : lpad(row[i], w[i]) for i in eachindex(w)],
+            " | ",
+        ) * " |"
     println(io, line(table[1]))
-    println(io, "| ", join([left(i) ? "-"^w[i] : "-"^(w[i] - 1) * ":" for i in eachindex(w)], " | "), " |")
+    println(
+        io,
+        "| ",
+        join([left(i) ? "-"^w[i] : "-"^(w[i] - 1) * ":" for i in eachindex(w)], " | "),
+        " |",
+    )
     foreach(row -> println(io, line(row)), table[2:end])
 
     if !isempty(rows)
         slower = count(r -> occursin("SLOWER", r.change), rows)
         faster = count(r -> occursin("faster", r.change), rows)
-        println(io, "\n- slower: $slower, faster: $faster, unchanged: $(length(rows) - slower - faster)")
-        println(io, "- geometric mean of the time ratios: ", ratio(exp(mean(log(r.t) for r in rows))))
+        println(
+            io,
+            "\n- slower: $slower, faster: $faster, unchanged: $(length(rows) - slower - faster)",
+        )
+        println(
+            io,
+            "- geometric mean of the time ratios: ",
+            ratio(exp(mean(log(r.t) for r in rows))),
+        )
     end
     @printf(io, "- `using NeuroAnalyzer`: %.1f s vs %.1f s\n", old["load"], new["load"])
     # the compilation time depends on what has been compiled before
@@ -458,16 +586,22 @@ function compare(old::Dict, new::Dict, threshold::Float64)::String
         foreach(s -> println(io, "- ", s), skipped)
     end
     deps = [
-        "$d $(old["deps"][d]) → $(new["deps"][d])" for d in sort(collect(keys(old["deps"]))) if
+        "$d $(old["deps"][d]) → $(new["deps"][d])" for
+        d in sort(collect(keys(old["deps"]))) if
         haskey(new["deps"], d) && old["deps"][d] != new["deps"][d]
     ]
-    isempty(deps) || println(io, "\nDependencies with different versions: ", join(deps, ", "))
+    isempty(deps) ||
+        println(io, "\nDependencies with different versions: ", join(deps, ", "))
     return String(take!(io))
 end
 
 # ------------------------------------------------------------------------------
 
-function measure(versions::Vector{Version}, threads::Int, filt::String)::Vector{Dict{String, Any}}
+function measure(
+    versions::Vector{Version},
+    threads::Int,
+    filt::String,
+)::Vector{Dict{String, Any}}
     # Pkg is used instead of artifact"...", see test/testfiles.jl
     eeg_files = Pkg.Artifacts.ensure_artifact_installed(
         "NeuroAnalyzer_test-files-eeg",
@@ -501,7 +635,7 @@ function measure(versions::Vector{Version}, threads::Int, filt::String)::Vector{
         end
         try
             results = receive.(procs)
-            for k in 1:2
+            for k = 1:2
                 results[k]["benchmarks"] = Dict{String, Any}()
                 results[k]["info"] = merge(
                     info,
@@ -513,7 +647,11 @@ function measure(versions::Vector{Version}, threads::Int, filt::String)::Vector{
                 r = measure(procs, i)
                 foreach(k -> results[k]["benchmarks"][n] = r[k], 1:2)
                 if all(haskey(x, "median") for x in r)
-                    @printf("  %-24s %10.2f ms %10.2f ms\n", n, (1000 * x["median"] for x in r)...)
+                    @printf(
+                        "  %-24s %10.2f ms %10.2f ms\n",
+                        n,
+                        (1000 * x["median"] for x in r)...
+                    )
                 else
                     @printf("  %-24s failed\n", n)
                 end
@@ -560,7 +698,10 @@ function main(args::Vector{String})
         end
         results = TOML.parsefile.(files)
         isempty(filt) ||
-            foreach(r -> filter!(b -> occursin(Regex(filt), first(b)), r["benchmarks"]), results)
+            foreach(
+                r -> filter!(b -> occursin(Regex(filt), first(b)), r["benchmarks"]),
+                results,
+            )
     else
         results = measure(versions, threads, filt)
         mkpath(OUT)

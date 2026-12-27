@@ -1135,7 +1135,10 @@ fd2, fb2, _ = NA._create_fiff_block(fio, [200])
 @test isempty(fd2[2]) && fd2[[1, 3]] == fd[[1, 3]]
 @test fb2 == fb
 # (truncated file)
-@test_throws EOFError NA._read_fiff_tag(IOBuffer(fiff_tag(200, 3, bebytes(Int32, [3]))[1:18]), [200])
+@test_throws EOFError NA._read_fiff_tag(
+    IOBuffer(fiff_tag(200, 3, bebytes(Int32, [3]))[1:18]),
+    [200],
+)
 bidx, btypes = NA._get_blocks(fb)
 @test bidx == [[1, 2, 3]]
 @test btypes == [101]
@@ -1428,7 +1431,10 @@ dp = NA.DIPOLE([1.0 2.0 3.0], [1.0 2.0; 3.0 4.0; 5.0 6.0], [0.9], zeros(3), 1.0)
 dpm = NA.DIPOLE([0.0 0 1; 0 0 2], ones(3, 2), [0.8, 0.9], zeros(3), 1.0)
 @test repr(dpm) == "DIPOLE(moving, 2 time points, GOF 0.8–0.9)"
 @test occursin("GOF: 0.8–0.9 (mean 0.85)", repr(MIME("text/plain"), dpm))
-@test occursin("moment: [1.0, 2.0, 2.0] (magnitude 3.0)", repr(MIME("text/plain"), NA.DIPOLE((0, 0, 0), (1, 2, 2))))
+@test occursin(
+    "moment: [1.0, 2.0, 2.0] (magnitude 3.0)",
+    repr(MIME("text/plain"), NA.DIPOLE((0, 0, 0), (1, 2, 2))),
+)
 @test NA._dipole_at(dp, 2) == ([1.0, 2.0, 3.0], [2.0, 4.0, 6.0])
 @test_throws ArgumentError NA._dipole_at(dp, 3)
 # head outline (circle, nose, two ears) and fiducial labels
@@ -1558,7 +1564,14 @@ ep_f, mrk_e = NA._make_epochs_bymarkers(
 # markers before the first epoch, at its ends and after the last epoch
 o_f = deepcopy(e10)
 tps_f = NA._epochs_tps(o_f)
-t_f = [tps_f[1, 2], tps_f[2, 2], (tps_f[2, 1] + tps_f[1, 2]) / 2, -1.0, tps_f[2, end] + 1, NaN]
+t_f = [
+    tps_f[1, 2],
+    tps_f[2, 2],
+    (tps_f[2, 1] + tps_f[1, 2]) / 2,
+    -1.0,
+    tps_f[2, end] + 1,
+    NaN,
+]
 o_f.markers = DataFrame(
     :type => fill("stim", 6),
     :start => t_f,
@@ -1584,7 +1597,8 @@ o_f.data[eeg_f[1], 6, 5] = NaN
 @test isequal(
     NA._ptp(o_f.data, eeg_f),
     dropdims(
-        maximum(o_f.data[eeg_f, :, :]; dims = 2) .- minimum(o_f.data[eeg_f, :, :]; dims = 2);
+        maximum(o_f.data[eeg_f, :, :]; dims = 2) .-
+        minimum(o_f.data[eeg_f, :, :]; dims = 2);
         dims = 2,
     ),
 )
@@ -1593,7 +1607,8 @@ o_f.data[eeg_f[1], 6, 5] = NaN
 @test NA._seg_diff(e10, [3, 1], true) == diff(e10.data[[3, 1], :, :]; dims = 2)
 o_f = deepcopy(eeg)
 o_f.markers = DataFrame(
-    :type => ["BAD"], :start => [1.0], :length => [0.5], :value => [""], :channel => [String[]],
+    :type => ["BAD"], :start => [1.0], :length => [0.5], :value => [""],
+    :channel => [String[]],
 )
 bad_f = NA._bad_samples(o_f, 1:2)
 @test any(bad_f)

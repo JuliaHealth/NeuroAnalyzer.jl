@@ -238,7 +238,10 @@ function plot_phs_topo(
             flim = flim,
             frq = frq,
         ),
-        axis_kwargs = (; xscale = frq === :lin ? identity : log10, yautolimitmargin = (0.1, 0.1)),
+        axis_kwargs = (;
+            xscale = frq === :lin ? identity : log10,
+            yautolimitmargin = (0.1, 0.1),
+        ),
         title = title,
         cart = cart,
         head = head,

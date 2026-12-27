@@ -25,25 +25,37 @@ function export_dip(
     overwrite::Bool = false,
 )::Nothing
     _check_export(file_name, overwrite, (".dip",))
-    dip.frame === :head || throw(ArgumentError("Only dipoles in the head frame (dipole_fit() with a BEM model) can be saved."))
+    dip.frame === :head || throw(
+        ArgumentError(
+            "Only dipoles in the head frame (dipole_fit() with a BEM model) can be saved.",
+        ),
+    )
     nt = size(dip.q, 2)
     isnothing(times) && (times = get(dip.header, :times, (0:(nt - 1)) ./ 1000))
     length(times) == nt || throw(ArgumentError("times must have $nt values."))
     gof = length(dip.gof) == nt ? dip.gof : fill(isempty(dip.gof) ? 0.0 : dip.gof[1], nt)
     open(file_name, "w") do io
         println(io, "# CoordinateSystem \"Head\"")
-        println(io, "#   begin     end   X (mm)   Y (mm)   Z (mm)   Q(nAm)  Qx(nAm)  Qy(nAm)  Qz(nAm)    g/%")
-        for t in 1:nt
+        println(
+            io,
+            "#   begin     end   X (mm)   Y (mm)   Z (mm)   Q(nAm)  Qx(nAm)  Qy(nAm)  Qz(nAm)    g/%",
+        )
+        for t = 1:nt
             p = dip.pos[size(dip.pos, 1) == 1 ? 1 : t, :]
             q = dip.q[:, t]
             ms = 1000 * times[t]
-            println(io, join([
-                lpad(string(round(ms; digits = 1)), 9), lpad(string(round(ms; digits = 1)), 7),
-                [lpad(string(round(x; digits = 2)), 8) for x in p]...,
-                lpad(string(round(LinearAlgebra.norm(q); digits = 3)), 8),
-                [lpad(string(round(x; digits = 3)), 8) for x in q]...,
-                lpad(string(round(100 * gof[t]; digits = 2)), 6),
-            ], " "))
+            println(
+                io,
+                join(
+                    [
+                        lpad(string(round(ms; digits = 1)), 9),
+                        lpad(string(round(ms; digits = 1)), 7),
+                        [lpad(string(round(x; digits = 2)), 8) for x in p]...,
+                        lpad(string(round(LinearAlgebra.norm(q); digits = 3)), 8),
+                        [lpad(string(round(x; digits = 3)), 8) for x in q]...,
+                        lpad(string(round(100 * gof[t]; digits = 2)), 6),
+                    ], " "),
+            )
         end
     end
     _info("Saved: dipole ($nt time points) to $file_name")
@@ -99,7 +111,11 @@ Save a triangulated surface as a FreeSurfer triangle surface (e.g. `lh.white`, `
 """
 function export_surf(file_name::String, srf::NA.SURFACE; overwrite::Bool = false)::Nothing
     !overwrite && isfile(file_name) &&
-        throw(ArgumentError("File $file_name cannot be saved, to overwrite use overwrite=true."))
+        throw(
+            ArgumentError(
+                "File $file_name cannot be saved, to overwrite use overwrite=true.",
+            ),
+        )
     open(file_name, "w") do io
         write(io, UInt8[0xff, 0xff, 0xfe])
         write(io, "created by NeuroAnalyzer\n\n")
@@ -110,8 +126,11 @@ function export_surf(file_name::String, srf::NA.SURFACE; overwrite::Bool = false
         for r in eachrow(srf.faces), x in r
             write(io, hton(Int32(x - 1)))
         end
-        srf.frame === :ras && write(io, hton(Int32(_FS_TAG_OLD_USEREALRAS)), hton(Int32(1)))
+        return srf.frame === :ras &&
+               write(io, hton(Int32(_FS_TAG_OLD_USEREALRAS)), hton(Int32(1)))
     end
-    _info("Saved: surface ($(size(srf.vertices, 1)) vertices, $(size(srf.faces, 1)) triangles) to $file_name")
+    _info(
+        "Saved: surface ($(size(srf.vertices, 1)) vertices, $(size(srf.faces, 1)) triangles) to $file_name",
+    )
     return nothing
 end

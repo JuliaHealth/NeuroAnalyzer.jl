@@ -87,7 +87,8 @@ function import_set(
     else
         # channel types stored by EEGLAB; empty (or missing) types default to EEG
         ch_type = repeat(["eeg"], ch_n)
-        if haskey(dataset, "chanlocs") && length(dataset["chanlocs"]) > 0 && haskey(dataset["chanlocs"], "type")
+        if haskey(dataset, "chanlocs") && length(dataset["chanlocs"]) > 0 &&
+           haskey(dataset["chanlocs"], "type")
             t = lowercase.(string.(dataset["chanlocs"]["type"][:]))
             if length(t) == ch_n
                 for idx = 1:ch_n
@@ -113,7 +114,8 @@ function import_set(
 
     # history: a string or a char/cell array (one row per line)
     history = get(dataset, "history", "")
-    history = history isa AbstractString ? split(history, "\n") :
+    history =
+        history isa AbstractString ? split(history, "\n") :
         String[string(x) for x in (history isa AbstractArray ? vec(history) : [history])]
     # remove first two entries, 1st is empty, second is EEGLAB version
     length(history) > 2 && (history = history[3:end])
@@ -198,7 +200,10 @@ function import_set(
             start = (Float64.(events["latency"][:]) .- 1) ./ sampling_rate
             # durations are in samples (optional field)
             len = if haskey(events, "duration")
-                [d isa Real && isfinite(d) ? d / sampling_rate : 0.0 for d in events["duration"][:]]
+                [
+                    d isa Real && isfinite(d) ? d / sampling_rate : 0.0 for
+                    d in events["duration"][:]
+                ]
             else
                 zeros(length(start))
             end
@@ -222,7 +227,8 @@ function import_set(
             # other event fields: extra marker columns (EEGLAB indices of the original
             # events and of the epochs are not kept); `value` → `event_value`
             for k in sort(collect(keys(events)))
-                k in ("type", "latency", "duration", "channel", "urevent", "epoch") && continue
+                k in ("type", "latency", "duration", "channel", "urevent", "epoch") &&
+                    continue
                 col = _set_event_column(vec(events[k]))
                 isnothing(col) && continue
                 nm = k in ("value", "start", "length") ? "event_$k" : k
@@ -265,7 +271,8 @@ function import_set(
         err isa ArgumentError || rethrow()
         nothing
     end
-    ica_note = isnothing(ica) ? "" :
+    ica_note =
+        isnothing(ica) ? "" :
         "$(size(ica.ic_mw, 2)) components, $(length(ica.ch)) channels (use import_set_ica())"
     isempty(ica_note) || _info("ICA decomposition found: $ica_note")
 
@@ -359,7 +366,10 @@ function import_set(
 
     # condition of the dataset: epochs without a condition
     isempty(condition) ||
-        (obj.epochs[!, :condition] = [isempty(c) ? condition : c for c in obj.epochs.condition])
+        (
+            obj.epochs[!, :condition] =
+                [isempty(c) ? condition : c for c in obj.epochs.condition]
+        )
     ep_c = epoch_conditions(obj)
     isempty(ep_c) || _info("Epoch conditions: $(Base.join(ep_c, ", "))")
     # chanlocs in the EEGLAB coordinate system (x towards the nose, rotated on import); the
@@ -467,7 +477,7 @@ function _set_epochs(
     onset_ok = !isnothing(eur) && !isnothing(ur_lat)
     # latency 0 within half a sample (latencies are in ms)
     tol = 500 / fs
-    for idx in 1:ep_n
+    for idx = 1:ep_n
         t = _set_vec(etype[idx])
         l = _set_vec(elat[idx])
         length(t) == length(l) || (onset_ok = false; continue)
@@ -496,7 +506,8 @@ end
 # reference electrode(s)); if it is "common" (unspecified common reference) or empty, the
 # reference of the channels (EEG.chanlocs.ref, the same for all channels)
 function _set_ref(dataset::AbstractDict)::String
-    kw(r) = lowercase(r) in ("average", "averef", "avg") ? "average" :
+    kw(r) =
+        lowercase(r) in ("average", "averef", "avg") ? "average" :
         lowercase(r) == "common" ? "common" : "common ($(Base.join(split(r), ", ")))"
     r = _set_id(get(dataset, "ref", ""))
     (isempty(r) || lowercase(r) == "common") || return kw(r)
@@ -517,7 +528,8 @@ function _set_descriptions(v)::Vector{String}
     v isa AbstractArray || return String[]
     d = String[]
     for x in vec(v)
-        t = x isa AbstractString ? String(strip(x)) :
+        t =
+            x isa AbstractString ? String(strip(x)) :
             Base.join(_set_strings(x isa AbstractArray ? x : string(x)), " ")
         isempty(t) || push!(d, t)
     end
@@ -551,8 +563,9 @@ function _set_nodatchans(
         fld(k) = haskey(nd, k) ? vec(nd[k]) : fill(nothing, n)
         typ = fld("type")
         x, y, z = fld("X"), fld("Y"), fld("Z")
-        for i in 1:n
-            p = x[i] isa Real && y[i] isa Real && z[i] isa Real ?
+        for i = 1:n
+            p =
+                x[i] isa Real && y[i] isa Real && z[i] isa Real ?
                 Float64[x[i], y[i], z[i]] : nothing
             push!(out, (; label = _set_id(lbl[i]), type = _set_id(typ[i]), pos = p))
         end
@@ -571,7 +584,8 @@ end
 # values of an EEGLAB event field as a marker column: numbers (`missing` for empty values;
 # integers as Int64) or strings (`""` for empty values); `nothing` if all values are empty
 function _set_event_column(v::AbstractVector)
-    isempt(x) = x isa AbstractArray && isempty(x) || x isa AbstractString && isempty(strip(x))
+    isempt(x) =
+        x isa AbstractArray && isempty(x) || x isa AbstractString && isempty(strip(x))
     vals = [x isa AbstractArray && length(x) == 1 ? only(x) : x for x in v]
     all(isempt, vals) && return nothing
     if all(x -> isempt(x) || x isa Real, vals)
@@ -597,10 +611,13 @@ function _set_recording_time(dataset::AbstractDict)::Tuple{String, String}
         if t0 isa AbstractArray{<:Real} && length(t0) == 6 && all(isfinite, t0)
             v = vec(t0)
             sec = floor(Int64, v[6])
-            dt = Dates.DateTime(Int64.(v[1:5])..., sec) +
-                 Dates.Millisecond(round(Int64, (v[6] - sec) * 1000))
+            dt =
+                Dates.DateTime(Int64.(v[1:5])..., sec) +
+                Dates.Millisecond(round(Int64, (v[6] - sec) * 1000))
         elseif rt isa Real && isfinite(rt) && rt > 0
-            dt = Dates.DateTime(0, 1, 1) + Dates.Millisecond(round(Int64, (rt - 1) * 86_400_000))
+            dt =
+                Dates.DateTime(0, 1, 1) +
+                Dates.Millisecond(round(Int64, (rt - 1) * 86_400_000))
         end
     catch
         dt = nothing
@@ -625,7 +642,8 @@ function _set_reject(
     r isa AbstractDict || return rej_ep, rej_ch, rej_n
     flag(v) = v isa Real ? v != 0 && isfinite(v) : false
     ep_fields = [
-        "rejmanual", "rejjp", "rejkurt", "rejthresh", "rejconst", "rejfreq", "rejglobal",
+        "rejmanual", "rejjp", "rejkurt", "rejthresh", "rejconst", "rejfreq",
+        "rejglobal",
         "icarejmanual", "icarejjp", "icarejkurt", "icarejthresh", "icarejconst",
         "icarejfreq",
     ]
@@ -639,7 +657,10 @@ function _set_reject(
     end
     # channel marks (rejglobalE: channels unless it holds the marks of the components)
     ch_fields = ["rejmanualE", "rejjpE", "rejkurtE", "rejthreshE", "rejconstE", "rejfreqE"]
-    any(k -> any(flag, vec(something(get(r, k, nothing), Any[]))), Base.filter(startswith("icarej"), collect(keys(r)))) ||
+    any(
+        k -> any(flag, vec(something(get(r, k, nothing), Any[]))),
+        Base.filter(startswith("icarej"), collect(keys(r))),
+    ) ||
         push!(ch_fields, "rejglobalE")
     for k in ch_fields
         v = get(r, k, nothing)

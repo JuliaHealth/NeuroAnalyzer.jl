@@ -39,14 +39,20 @@ function forward_eeg(
     ref::Union{Nothing, AbstractVector{<:Real}} = nothing,
 )::NA.FORWARD
     # validate
-    isnothing(ref) || length(ref) == 3 || throw(ArgumentError("ref must be a position (x, y, z)."))
+    isnothing(ref) || length(ref) == 3 ||
+        throw(ArgumentError("ref must be a position (x, y, z)."))
     all(c -> c in names(eeg), ("label", "x", "y", "z")) ||
         throw(ArgumentError("eeg must have the columns label, x, y, z (mm, head frame)."))
     DataFrames.nrow(eeg) > 0 || throw(ArgumentError("eeg has no electrodes."))
     isempty(bem.solution) && throw(ArgumentError("bem has no solution (bem_solve())."))
-    bem.method === :linear || throw(ArgumentError("Only linear collocation BEM solutions are supported."))
+    bem.method === :linear ||
+        throw(ArgumentError("Only linear collocation BEM solutions are supported."))
     src.frame === bem.frame ||
-        throw(ArgumentError("src (:$(src.frame)) and bem (:$(bem.frame)) must be in the same frame."))
+        throw(
+            ArgumentError(
+                "src (:$(src.frame)) and bem (:$(bem.frame)) must be in the same frame.",
+            ),
+        )
     _check_transform(head_mri)
     mindist >= 0 || throw(ArgumentError("mindist must be ≥ 0."))
 
@@ -77,7 +83,9 @@ function forward_eeg(
         src.header,
         String[],
     )
-    _info("EEG forward solution: $(nel) electrodes, $n sources ($(length(bem.surfaces))-layer BEM)")
+    _info(
+        "EEG forward solution: $(nel) electrodes, $n sources ($(length(bem.surfaces))-layer BEM)",
+    )
     return NA.FORWARD(
         gain,
         String.(eeg.label),
@@ -105,15 +113,30 @@ function forward_eeg(
 )::NA.FORWARD
     T = _head_coregister(dig, head, omit)
     eeg = dig[(dig.kind .== "eeg") .& (dig.label .!= "eeg_0"), :]
-    DataFrames.nrow(eeg) > 0 || throw(ArgumentError("dig has no EEG electrodes (kind \"eeg\")."))
+    DataFrames.nrow(eeg) > 0 ||
+        throw(ArgumentError("dig has no EEG electrodes (kind \"eeg\")."))
     return forward_eeg(eeg, head.src, head.bem, T; mindist = mindist, ref = ref)
 end
 
 # head → MRI transform for the head model of run_freesurfer()
-function _head_coregister(dig::DataFrame, head::NamedTuple, omit::Union{Nothing, Real})::Matrix{Float64}
-    for (k, how) in ((:bem, "steps = [:cortex, :bem]"), (:src, "steps = [:cortex, :bem]"), (:scalp, ""), (:landmarks, "marked on the MRI"))
+function _head_coregister(
+    dig::DataFrame,
+    head::NamedTuple,
+    omit::Union{Nothing, Real},
+)::Matrix{Float64}
+    for (k, how) in (
+        (:bem, "steps = [:cortex, :bem]"),
+        (:src, "steps = [:cortex, :bem]"),
+        (:scalp, ""),
+        (:landmarks, "marked on the MRI"),
+    )
         isnothing(get(head, k, nothing)) &&
-            throw(ArgumentError("head has no $k" * (isempty(how) ? "" : " ($how)") * ", see run_freesurfer()."))
+            throw(
+                ArgumentError(
+                    "head has no $k" * (isempty(how) ? "" : " ($how)") *
+                    ", see run_freesurfer().",
+                ),
+            )
     end
     return coregister(head.scalp, head.landmarks, dig; omit = omit)
 end
@@ -130,20 +153,28 @@ function _src_inside(
         idx = findall(keep)
         d = zeros(length(idx))
         Threads.@threads for i in eachindex(idx)
-            d[i] = _vertex_dist(src.pos[idx[i], 1], src.pos[idx[i], 2], src.pos[idx[i], 3], srf.vertices)
+            d[i] = _vertex_dist(
+                src.pos[idx[i], 1],
+                src.pos[idx[i], 2],
+                src.pos[idx[i], 3],
+                srf.vertices,
+            )
         end
         keep[idx[d .< mindist]] .= false
     end
     all(keep) && return src
     any(keep) || throw(ArgumentError("No sources inside the inner skull."))
-    _info("$(count(!, keep)) sources outside the inner skull or closer than $mindist mm omitted")
+    _info(
+        "$(count(!, keep)) sources outside the inner skull or closer than $mindist mm omitted",
+    )
     return _src_subset(src, keep)
 end
 
 # sources of `src` with `keep` (in the order of `src`): triangles renumbered, triangles with
 # omitted sources dropped, spaces without sources dropped
 function _src_subset(src::NA.SOURCESPACE, keep::AbstractVector{Bool})::NA.SOURCESPACE
-    length(keep) == size(src.pos, 1) || throw(ArgumentError("keep must have one value per source."))
+    length(keep) == size(src.pos, 1) ||
+        throw(ArgumentError("keep must have one value per source."))
     any(keep) || throw(ArgumentError("No sources selected."))
     all(keep) && return src
     used = [k for k in eachindex(src.spaces) if any(keep[src.space .== k])]
@@ -208,7 +239,7 @@ function _project_tri(
         x = (Float64(p[i, 1]), Float64(p[i, 2]), Float64(p[i, 3]))
         best = Inf
         bt = 1
-        @inbounds for t in 1:nt
+        @inbounds for t = 1:nt
             dr = x .- r1[t]
             v1 = _dot3(r12[t], dr)
             v2 = _dot3(r13[t], dr)
@@ -221,7 +252,12 @@ function _project_tri(
                 # nearest point of the edges
                 p0 = clamp(pp + 0.5 * (qq * c[t]) / a[t], 0.0, 1.0)
                 d0 = trid(pp, qq, p0, 0.0, a[t], b[t], c[t], dist)
-                t1 = clamp(0.5 * ((2a[t] - c[t]) * (1 - pp) + (2b[t] - c[t]) * qq) / (a[t] + b[t] - c[t]), 0.0, 1.0)
+                t1 = clamp(
+                    0.5 * ((2a[t] - c[t]) * (1 - pp) + (2b[t] - c[t]) * qq) /
+                    (a[t] + b[t] - c[t]),
+                    0.0,
+                    1.0,
+                )
                 d1 = trid(pp, qq, 1 - t1, t1, a[t], b[t], c[t], dist)
                 q2 = clamp(qq + 0.5 * (pp * c[t]) / b[t], 0.0, 1.0)
                 d2 = trid(pp, qq, 0.0, q2, a[t], b[t], c[t], dist)
@@ -245,15 +281,18 @@ end
 function _coil_defs(file_name::String)::Dict{Tuple{Int64, Int64}, NamedTuple}
     isfile(file_name) || throw(ArgumentError("Coil definition file $file_name not found."))
     defs = Dict{Tuple{Int64, Int64}, NamedTuple}()
-    lines = [l for l in readlines(file_name) if !isempty(strip(l)) && !startswith(strip(l), "#")]
+    lines = [
+        l for l in readlines(file_name) if !isempty(strip(l)) && !startswith(strip(l), "#")
+    ]
     i = 1
     while i <= length(lines)
         h = split(lines[i])
         cls, id, acc, np = parse.(Int64, h[1:4])
         base = parse(Float64, h[6])
-        pts = [parse.(Float64, split(lines[i + k])[1:7]) for k in 1:np]
+        pts = [parse.(Float64, split(lines[i + k])[1:7]) for k = 1:np]
         m = permutedims(reduce(hcat, pts))
-        defs[(id, acc)] = (class = cls, base = base, w = m[:, 1], rr = m[:, 2:4], nn = m[:, 5:7])
+        defs[(id, acc)] =
+            (class = cls, base = base, w = m[:, 1], rr = m[:, 2:4], nn = m[:, 5:7])
         i += np + 1
     end
     return defs
@@ -304,14 +343,27 @@ function forward(
 )::NA.FORWARD
     meg || eeg || throw(ArgumentError("meg and/or eeg must be true."))
     isempty(bem.solution) && throw(ArgumentError("bem has no solution (bem_solve())."))
-    bem.method === :linear || throw(ArgumentError("Only linear collocation BEM solutions are supported."))
+    bem.method === :linear ||
+        throw(ArgumentError("Only linear collocation BEM solutions are supported."))
     src.frame === bem.frame ||
-        throw(ArgumentError("src (:$(src.frame)) and bem (:$(bem.frame)) must be in the same frame."))
+        throw(
+            ArgumentError(
+                "src (:$(src.frame)) and bem (:$(bem.frame)) must be in the same frame.",
+            ),
+        )
     _check_transform(head_mri)
 
     src = _src_inside(src, bem.surfaces[1], mindist)
     n = size(src.pos, 1)
-    model = _fwd_model_fiff(file_name, bem, head_mri; meg = meg, eeg = eeg, exclude_bads = exclude_bads, coil_def = coil_def)
+    model = _fwd_model_fiff(
+        file_name,
+        bem,
+        head_mri;
+        meg = meg,
+        eeg = eeg,
+        exclude_bads = exclude_bads,
+        coil_def = coil_def,
+    )
     gain = _fwd_gain(model, src.pos ./ 1000)
     labels = model.labels
     types = model.types
@@ -371,7 +423,13 @@ end
 function _bem_mults(bem::NA.BEM)::Vector{Float64}
     σ = bem.conductivity
     σ_out = [σ[2:end]; 0.0]
-    return reduce(vcat, [fill(2 / (σ[i] + σ_out[i]) / (4π), size(s.vertices, 1)) for (i, s) in enumerate(bem.surfaces)])
+    return reduce(
+        vcat,
+        [
+            fill(2 / (σ[i] + σ_out[i]) / (4π), size(s.vertices, 1)) for
+            (i, s) in enumerate(bem.surfaces)
+        ],
+    )
 end
 
 # head → MRI transform in m
@@ -382,7 +440,13 @@ function _hm_m(head_mri::AbstractMatrix{<:Real})::Matrix{Float64}
 end
 
 # empty MEG part of a forward model
-const _NO_COILS = (rmag = zeros(0, 3), cosmag = zeros(0, 3), ws = Float64[], bins = Int64[], comp = nothing)
+const _NO_COILS = (
+    rmag = zeros(0, 3),
+    cosmag = zeros(0, 3),
+    ws = Float64[],
+    bins = Int64[],
+    comp = nothing,
+)
 
 # EEG: electrode rows of the BEM solution (interpolated in the scalp triangles; reference
 # subtracted), × multipliers
@@ -397,11 +461,13 @@ function _fwd_model_eeg(
     el = _apply_transform(head_mri, Float64.(pos)) ./ 1000
     scalp = bem.surfaces[end]
     off = sum(size(s.vertices, 1) for s in bem.surfaces[1:(end - 1)]; init = 0)
-    pts = isnothing(ref) ? el : [el; (_apply_transform(head_mri, reshape(Float64.(ref), 1, 3)) ./ 1000)]
+    pts =
+        isnothing(ref) ? el :
+        [el; (_apply_transform(head_mri, reshape(Float64.(ref), 1, 3)) ./ 1000)]
     w, tri = _project_tri(pts, scalp.vertices ./ 1000, scalp.faces)
     solp = zeros(size(pts, 1), size(bem.solution, 2))
     for i in axes(pts, 1)
-        for j in 1:3
+        for j = 1:3
             @views solp[i, :] .+= w[i, j] .* bem.solution[off + scalp.faces[tri[i], j], :]
         end
     end
@@ -442,7 +508,11 @@ function _fwd_model_meg(
     for (k, ch) in enumerate(chs)
         # lower 16 bits: coil type, upper 16 bits: order of the gradient compensation
         key = (Int64(ch.coil_type) & 0xFFFF, 2)
-        haskey(defs, key) || throw(ArgumentError("No coil definition for coil type $(ch.coil_type) ($(names[k]))."))
+        haskey(defs, key) || throw(
+            ArgumentError(
+                "No coil definition for coil type $(ch.coil_type) ($(names[k])).",
+            ),
+        )
         d = defs[key]
         l = ch.loc
         T = dev_head * [l[4:6] l[7:9] l[10:12] l[1:3]; 0 0 0 1]
@@ -468,7 +538,13 @@ function _fwd_model_meg(
     for (si, s) in enumerate(bem.surfaces)
         v = s.vertices ./ 1000
         coeff = _bem_field_coefs(rmag_m, wc, bins, nc, v, s.faces)
-        LinearAlgebra.mul!(sol, coeff, view(bem.solution, (offs[si] + 1):offs[si + 1], :), σ[si] - σ_out[si], 1)
+        LinearAlgebra.mul!(
+            sol,
+            coeff,
+            view(bem.solution, (offs[si] + 1):offs[si + 1], :),
+            σ[si] - σ_out[si],
+            1,
+        )
     end
     sol .*= _bem_mults(bem)'
     # gradient compensation of the volume currents (of the primary currents: _fwd_gain())
@@ -498,20 +574,28 @@ function _fwd_compensation(
     chs = mi[:ch_info]
     orders = unique(Int64(chs[i].coil_type) >> 16 for i in meg_idx)
     length(orders) == 1 ||
-        throw(ArgumentError("MEG channels with different orders of the gradient compensation ($(join(orders, ", "))) are not supported."))
+        throw(
+            ArgumentError(
+                "MEG channels with different orders of the gradient compensation ($(join(orders, ", "))) are not supported.",
+            ),
+        )
     order = orders[1]
     order == 0 && return nothing
     comps = _fiff_ctf_comps(fo, mi)
     k = findfirst(c -> c.order == order, comps)
     if isnothing(k)
-        _warn("The recording has gradient compensation of order $order, but the file has no matrix of this order: the lead field is not compensated.")
+        _warn(
+            "The recording has gradient compensation of order $order, but the file has no matrix of this order: the lead field is not compensated.",
+        )
         return nothing
     end
     c = comps[k]
     # reference sensors used by the selected channels (channels without a row: not compensated)
     rows = [findfirst(==(i), c.rows) for i in meg_idx]
     if any(isnothing, c.cols)
-        _warn("The recording has gradient compensation of order $order, but the file does not contain all reference sensors: the lead field is not compensated.")
+        _warn(
+            "The recording has gradient compensation of order $order, but the file does not contain all reference sensors: the lead field is not compensated.",
+        )
         return nothing
     end
     n = length(meg_idx)
@@ -519,7 +603,9 @@ function _fwd_compensation(
     for (i, r) in enumerate(rows)
         isnothing(r) || (C[i, :] = c.data[r, :])
     end
-    _info("Gradient compensation of order $order applied to the lead field ($(length(c.cols)) reference sensors)")
+    _info(
+        "Gradient compensation of order $order applied to the lead field ($(length(c.cols)) reference sensors)",
+    )
     return Int64.(c.cols), [Matrix{Float64}(LinearAlgebra.I, n, n) -C]
 end
 
@@ -535,24 +621,43 @@ function _fwd_model_fiff(
     ch::Union{Nothing, Vector{String}} = nothing,
 )
     isempty(bem.solution) && throw(ArgumentError("bem has no solution (bem_solve())."))
-    bem.method === :linear || throw(ArgumentError("Only linear collocation BEM solutions are supported."))
+    bem.method === :linear ||
+        throw(ArgumentError("Only linear collocation BEM solutions are supported."))
     fs, fo, _ = load_fiff(file_name; read_data = false)
     mi = fs[:meas_info]
     chs = mi[:ch_info]
     names = String.(mi[:ch_names])
     bads = exclude_bads ? Set(mi[:bads]) : Set{String}()
     use(i) = !(names[i] in bads) && (isnothing(ch) || names[i] in ch)
-    meg_idx = meg ? [i for i in eachindex(chs) if _find_fiff_chtype(chs[i].kind) == "meg" && use(i)] : Int64[]
-    eeg_idx = eeg ? [i for i in eachindex(chs) if _find_fiff_chtype(chs[i].kind) == "eeg" && use(i)] : Int64[]
-    isempty(meg_idx) && isempty(eeg_idx) && throw(ArgumentError("$file_name has no MEG or EEG channels."))
+    meg_idx =
+        meg ?
+        [i for i in eachindex(chs) if _find_fiff_chtype(chs[i].kind) == "meg" && use(i)] :
+        Int64[]
+    eeg_idx =
+        eeg ?
+        [i for i in eachindex(chs) if _find_fiff_chtype(chs[i].kind) == "eeg" && use(i)] :
+        Int64[]
+    isempty(meg_idx) && isempty(eeg_idx) &&
+        throw(ArgumentError("$file_name has no MEG or EEG channels."))
     parts = []
     if !isempty(meg_idx)
         dh = _fiff_dev_head_t(mi)
         isnothing(dh) && throw(ArgumentError("$file_name has no device → head transform."))
         ref_idx, comp = something(_fwd_compensation(fo, mi, meg_idx), (Int64[], nothing))
         idx = [meg_idx; ref_idx]
-        m = _fwd_model_meg(chs[idx], names[idx], [dh[1] dh[2]; 0 0 0 1], bem, head_mri, coil_def; comp = comp)
-        push!(parts, merge(m, (chs = chs[meg_idx], dev_head = [dh[1] 1000 .* dh[2]; 0 0 0 1])))
+        m = _fwd_model_meg(
+            chs[idx],
+            names[idx],
+            [dh[1] dh[2]; 0 0 0 1],
+            bem,
+            head_mri,
+            coil_def;
+            comp = comp,
+        )
+        push!(
+            parts,
+            merge(m, (chs = chs[meg_idx], dev_head = [dh[1] 1000 .* dh[2]; 0 0 0 1])),
+        )
     end
     if !isempty(eeg_idx)
         pos = permutedims(reduce(hcat, [1000 .* chs[i].loc[1:3] for i in eeg_idx]))
@@ -560,8 +665,18 @@ function _fwd_model_fiff(
         has_ref = any(!iszero, refs)
         # one reference electrode for all channels (MNE-Python: per channel)
         has_ref && !all(r -> r ≈ refs[1, :], eachrow(refs)) &&
-            throw(ArgumentError("EEG channels with different reference electrodes are not supported."))
-        e = _fwd_model_eeg(pos, names[eeg_idx], bem, head_mri; ref = has_ref ? refs[1, :] : nothing)
+            throw(
+                ArgumentError(
+                    "EEG channels with different reference electrodes are not supported.",
+                ),
+            )
+        e = _fwd_model_eeg(
+            pos,
+            names[eeg_idx],
+            bem,
+            head_mri;
+            ref = has_ref ? refs[1, :] : nothing,
+        )
         push!(parts, merge(e, (chs = chs[eeg_idx], dev_head = nothing)))
     end
     length(parts) == 1 && return parts[1]
@@ -608,7 +723,8 @@ function _bem_field_coefs(
         @inbounds for p in eachindex(bins)
             d = (rr[p, 1] - v[vi, 1], rr[p, 2] - v[vi, 2], rr[p, 3] - v[vi, 3])
             d2 = _dot3(d, d)
-            coeff[bins[p], vi] += _dot3(_cross3(d, n), (wc[p, 1], wc[p, 2], wc[p, 3])) / (3 * d2 * sqrt(d2))
+            coeff[bins[p], vi] +=
+                _dot3(_cross3(d, n), (wc[p, 1], wc[p, 2], wc[p, 3])) / (3 * d2 * sqrt(d2))
         end
     end
     return coeff
@@ -637,7 +753,12 @@ end
 
 # magnetic field of the primary currents of three orthogonal unit dipoles at the position x (head
 # frame, m) at the coils: added to the columns k + 1 … k + 3 of G, without the factor 1e-7
-function _dipole_field!(G::AbstractMatrix{Float64}, k::Int64, c::NamedTuple, x::NTuple{3, Float64})::Nothing
+function _dipole_field!(
+    G::AbstractMatrix{Float64},
+    k::Int64,
+    c::NamedTuple,
+    x::NTuple{3, Float64},
+)::Nothing
     rr, nn = c.rmag, c.cosmag
     @inbounds for p in eachindex(c.bins)
         d = (rr[p, 1] - x[1], rr[p, 2] - x[2], rr[p, 3] - x[3])
@@ -667,9 +788,19 @@ function _fwd_gain(model::NamedTuple, pos_mri::AbstractMatrix{<:Real})::Matrix{F
         m = min(bl, n - k0)
         Threads.@threads for k = 1:m
             i = k0 + k
-            _dipole_potential!(G, 3 * (k - 1), model.bem_rr, (pos_mri[i, 1], pos_mri[i, 2], pos_mri[i, 3]), R)
+            _dipole_potential!(
+                G,
+                3 * (k - 1),
+                model.bem_rr,
+                (pos_mri[i, 1], pos_mri[i, 2], pos_mri[i, 3]),
+                R,
+            )
         end
-        LinearAlgebra.mul!(view(gain, :, (3 * k0 + 1):(3 * (k0 + m))), model.sol, view(G, :, 1:(3 * m)))
+        LinearAlgebra.mul!(
+            view(gain, :, (3 * k0 + 1):(3 * (k0 + m))),
+            model.sol,
+            view(G, :, 1:(3 * m)),
+        )
     end
     if nm > 0
         # MEG: primary currents (head frame)
@@ -677,7 +808,12 @@ function _fwd_gain(model::NamedTuple, pos_mri::AbstractMatrix{<:Real})::Matrix{F
         # gradient compensation: field at the channels and the reference sensors
         gp = isnothing(c.comp) ? gain : zeros(size(c.comp, 2), 3 * n)
         Threads.@threads for k = 1:n
-            _dipole_field!(gp, 3 * (k - 1), c, (pos_head[k, 1], pos_head[k, 2], pos_head[k, 3]))
+            _dipole_field!(
+                gp,
+                3 * (k - 1),
+                c,
+                (pos_head[k, 1], pos_head[k, 2], pos_head[k, 3]),
+            )
         end
         gm = view(gain, 1:nm, :)
         isnothing(c.comp) || LinearAlgebra.mul!(gm, c.comp, gp, 1, 1)
@@ -688,7 +824,10 @@ end
 
 # header of a rotated source space: patch normals (cortical patch statistics) rotated as the
 # normals
-function _src_header_rotated(h::Dict{Symbol, Any}, R::AbstractMatrix{<:Real})::Dict{Symbol, Any}
+function _src_header_rotated(
+    h::Dict{Symbol, Any},
+    R::AbstractMatrix{<:Real},
+)::Dict{Symbol, Any}
     haskey(h, :patch_normals) || return h
     h2 = copy(h)
     h2[:patch_normals] = h[:patch_normals] * permutedims(R)

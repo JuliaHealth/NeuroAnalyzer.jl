@@ -21,7 +21,11 @@ Calculate Amplitude Envelope Correlation (AEC) for 1-D signal vectors.
 1. Bruns, A., Eckhorn, R., Jokeit, H., & Ebner, A. (2000). Amplitude envelope correlation detects coupling among incoherent brain signals. Neuroreport, 11(7), 1509-1514.
 2. Hipp, J. F., Hawellek, D. J., Corbetta, M., Siegel, M., & Engel, A. K. (2012). Large-scale cortical correlation structure of spontaneous oscillatory activity. Nature Neuroscience, 15(6), 884-890.
 """
-function _aecor(s1::AbstractVector, s2::AbstractVector; orthogonalize::Bool = false)::Float64
+function _aecor(
+    s1::AbstractVector,
+    s2::AbstractVector;
+    orthogonalize::Bool = false,
+)::Float64
     # validate
     length(s1) == length(s2) ||
         throw(ArgumentError("Both signals must have the same length."))

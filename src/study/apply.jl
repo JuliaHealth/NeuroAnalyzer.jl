@@ -82,7 +82,9 @@ function _study_check_out(dst::Vector{String}, overwrite::Bool)::Nothing
     overwrite && return nothing
     ex = Base.filter(isfile, dst)
     isempty(ex) || throw(
-        ArgumentError("Output files exist: $(join(ex, ", ")); to overwrite use overwrite=true."),
+        ArgumentError(
+            "Output files exist: $(join(ex, ", ")); to overwrite use overwrite=true.",
+        ),
     )
     return nothing
 end

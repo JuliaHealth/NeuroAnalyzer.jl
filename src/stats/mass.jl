@@ -255,7 +255,7 @@ function mass_anova_mixed(
         df1 .*= ep
         df2 .*= ep
         p = _mt_fp(f, df1, df2)
-        (f = reshape(f, sz), df1 = reshape(df1, sz), df2 = reshape(df2, sz),
+        return (f = reshape(f, sz), df1 = reshape(df1, sz), df2 = reshape(df2, sz),
             p = reshape(p, sz), eps = reshape(ep, sz))
     end
     return (between = res[1], within = res[2], interaction = res[3])
@@ -268,7 +268,8 @@ function _mt_mix_groups(xs)::Vector{Array{Float64, 3}}
     sz = size(xs[1])[2:end]
     all(size(x)[2:end] == sz for x in xs) ||
         throw(ArgumentError("Groups must have the same dimensions (except the first)."))
-    sz[1] >= 2 || throw(ArgumentError("At least 2 levels of the within-subject factor are needed."))
+    sz[1] >= 2 ||
+        throw(ArgumentError("At least 2 levels of the within-subject factor are needed."))
     return [reshape(collect(Float64, x), size(x, 1), size(x, 2), :) for x in xs]
 end
 

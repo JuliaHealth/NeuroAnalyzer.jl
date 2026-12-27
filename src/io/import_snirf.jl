@@ -304,7 +304,8 @@ function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NA.NEU
         ) for idx = 1:ch_n
     ]
     unknown = count(==("other"), data_type_label)
-    unknown > 0 && _warn("$unknown channel(s) have no NIRS channel type: imported as other.")
+    unknown > 0 &&
+        _warn("$unknown channel(s) have no NIRS channel type: imported as other.")
 
     # missing units: intensity in V, other data unitless
     data_unit = [
@@ -616,8 +617,11 @@ function _snirf_labels(l, wavelengths::Vector{Float64})::Vector{String}
     size(l, 1) == 1 && return string.(l[1, :])
     nm = [replace(string(w), r"\.0$" => "") for w in wavelengths]
     return map(eachcol(l)) do c
-        b = [strip(chopsuffix(string(v), get(nm, k, "")), [' ', '_']) for (k, v) in enumerate(c)]
-        string(allequal(b) && !isempty(b[1]) ? b[1] : c[1])
+        b = [
+            strip(chopsuffix(string(v), get(nm, k, "")), [' ', '_']) for
+            (k, v) in enumerate(c)
+        ]
+        return string(allequal(b) && !isempty(b[1]) ? b[1] : c[1])
     end
 end
 
@@ -648,7 +652,11 @@ function _snirf_type(dt::Integer, label::AbstractString, order::Integer)::String
     dt in (1, 51, 101, 151, 201, 251) && return "nirs_int"
     # time domain: moments
     dt in (301, 351) &&
-        return get(["nirs_int", "nirs_dmean", "nirs_dvar", "nirs_dskew"], order + 1, "other")
+        return get(
+            ["nirs_int", "nirs_dmean", "nirs_dvar", "nirs_dskew"],
+            order + 1,
+            "other",
+        )
     # diffuse correlation spectroscopy: blood flow index
     dt == 410 && return "nirs_bfi"
     # not given: raw intensity

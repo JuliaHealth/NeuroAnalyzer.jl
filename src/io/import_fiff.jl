@@ -52,25 +52,43 @@ function _fiff_ctf_comps(fo::Vector{Any}, mi::Dict{Symbol, Any})
         return isnothing(i) ? findfirst(ch -> ch.ch_name == n, chs) : i
     end
     cal(i) = isnothing(i) ? 1.0 : Float64(chs[i].range) * Float64(chs[i].cal)
-    comps = @NamedTuple{order::Int64, rows::Vector{Union{Nothing, Int64}}, cols::Vector{Union{Nothing, Int64}}, data::Matrix{Float64}}[]
+    comps = @NamedTuple{
+        order::Int64,
+        rows::Vector{Union{Nothing, Int64}},
+        cols::Vector{Union{Nothing, Int64}},
+        data::Matrix{Float64},
+    }[]
     insts = _fiff_instances(fo, "mne_ctf_comp_data")
     # the weights are in a named matrix block inside each block of compensation data
-    mats = unique(Int64[x[5] for x in fo if x[3] == "mne_named_matrix" && x[2] == "mne_ctf_comp_data"])
-    length(insts) == length(mats) || throw(ArgumentError("Corrupted gradient compensation data."))
+    mats = unique(
+        Int64[
+            x[5] for x in fo if x[3] == "mne_named_matrix" && x[2] == "mne_ctf_comp_data"
+        ],
+    )
+    length(insts) == length(mats) ||
+        throw(ArgumentError("Corrupted gradient compensation data."))
     for (i, j) in zip(insts, mats)
         kind = _fiff_get(fo, "mne_ctf_comp_kind"; block = "mne_ctf_comp_data", inst = i)
-        isnothing(kind) && throw(ArgumentError("Gradient compensation data without the order."))
+        isnothing(kind) &&
+            throw(ArgumentError("Gradient compensation data without the order."))
         kind = Int64(first(kind))
         m(t) = _fiff_get(fo, t; block = "mne_named_matrix", inst = j)
         rows = Union{Nothing, Int64}[ch_idx(n) for n in _fiff_name_list(m("mne_row_names"))]
         cols = Union{Nothing, Int64}[ch_idx(n) for n in _fiff_name_list(m("mne_col_names"))]
         data = Matrix{Float64}(m("mne_ctf_comp_data"))
         size(data) == (length(rows), length(cols)) ||
-            throw(ArgumentError("Gradient compensation matrix does not match its channels."))
+            throw(
+                ArgumentError("Gradient compensation matrix does not match its channels."),
+            )
         # weights of the raw (not calibrated) signals → weights of the signals in T
-        calibrated = _fiff_get(fo, "mne_ctf_comp_calibrated"; block = "mne_ctf_comp_data", inst = i)
-        (isnothing(calibrated) || first(calibrated) == 0) && (data = cal.(rows) .* data ./ cal.(cols)')
-        push!(comps, (order = get(ctf_kind, kind, kind), rows = rows, cols = cols, data = data))
+        calibrated =
+            _fiff_get(fo, "mne_ctf_comp_calibrated"; block = "mne_ctf_comp_data", inst = i)
+        (isnothing(calibrated) || first(calibrated) == 0) &&
+            (data = cal.(rows) .* data ./ cal.(cols)')
+        push!(
+            comps,
+            (order = get(ctf_kind, kind, kind), rows = rows, cols = cols, data = data),
+        )
     end
     return comps
 end
@@ -347,7 +365,12 @@ function _fiff_raw_data(
 end
 
 # values of a data buffer → data, from the element o + 1
-function _fiff_buffer!(data::Matrix{Float64}, o::Int64, ::Type{T}, b::Vector{UInt8})::Nothing where {T}
+function _fiff_buffer!(
+    data::Matrix{Float64},
+    o::Int64,
+    ::Type{T},
+    b::Vector{UInt8},
+)::Nothing where {T}
     x = reinterpret(T, b)
     checkbounds(data, (o + 1):(o + length(x)))
     @inbounds for k in eachindex(x)
@@ -368,7 +391,9 @@ function _fiff_next_file(fo::Vector{Any}, file_name::String)::Union{Nothing, Str
             next_file = joinpath(dirname(file_name), basename(name))
             # parts compressed or decompressed after they were saved
             isfile(next_file) && return next_file
-            alt = endswith(lowercase(next_file), ".gz") ? next_file[1:(end - 3)] : next_file * ".gz"
+            alt =
+                endswith(lowercase(next_file), ".gz") ? next_file[1:(end - 3)] :
+                next_file * ".gz"
             return isfile(alt) ? alt : next_file
         elseif !isnothing(num)
             # MNE default naming: xxx_raw.fif → xxx_raw-1.fif → xxx_raw-2.fif ...
@@ -487,7 +512,9 @@ function _fiff_evoked(fo::Vector{Any}, nchan::Int64)::Vector{Dict{Symbol, Any}}
                 out,
                 Dict{Symbol, Any}(
                     :comment => string(something(c, comment, "")),
-                    :kind => string(something(_fiff_get(fo, "aspect_kind"; inst = a), "average")),
+                    :kind => string(
+                        something(_fiff_get(fo, "aspect_kind"; inst = a), "average"),
+                    ),
                     :nave => isnothing(nave) ? 0 : Int64(nave),
                     :first_samp => Int64(first_samp),
                     :baseline => any(isnothing, bl) ? nothing : Float64.(bl),
@@ -518,7 +545,8 @@ function _fiff_epochs(fo::Vector{Any}, nchan::Int64)::Union{Nothing, Dict{Symbol
         l = _fiff_vec(_fiff_get(fo, "mne_event_list"; inst = inst))
         length(l) == 3 * ep_n || continue
         events = permutedims(reshape(Int64.(l), 3, :))
-        for x in split(string(something(_fiff_get(fo, "description"; inst = inst), "")), ';')
+        for x in
+            split(string(something(_fiff_get(fo, "description"; inst = inst), "")), ';')
             m = match(r"^(.*):(-?\d+)$"s, x)
             isnothing(m) || (event_id[parse(Int64, m[2])] = String(m[1]))
         end
@@ -927,9 +955,10 @@ function import_fiff(
     mi = fiff[:meas_info]
     maxshield = mi[:maxshield]
     raw = fiff[:raw_data]
-    isnothing(raw) || isnothing(category) || throw(
-        ArgumentError("$file_name contains continuous data (no categories)."),
-    )
+    isnothing(raw) || isnothing(category) ||
+        throw(
+            ArgumentError("$file_name contains continuous data (no categories)."),
+        )
     # averages or epochs: signal, first sample relative to the trigger, conditions, …
     ep = isnothing(raw) ? _fiff_segments(fiff, file_name, category) : nothing
     data = isnothing(raw) ? ep.data : raw[:data]
@@ -1191,7 +1220,8 @@ function import_fiff(
     n_an = DataFrames.nrow(markers)
     for (s, n) in skips
         any(
-            k -> markers.type[k] == "BAD" && abs(markers.start[k] * sfreq - s) <= 1 &&
+            k ->
+                markers.type[k] == "BAD" && abs(markers.start[k] * sfreq - s) <= 1 &&
                 abs(markers.length[k] * sfreq - n) <= 1,
             1:n_an,
         ) || push!(
@@ -1454,7 +1484,8 @@ function import_fiff(
     end
     _initialize_locs!(obj)
     is_306 = length(magnetometers) == 102 && length(gradiometers) == 204
-    l, l_origin = channel_locs === :fiff ? _fiff_locs_origin(mi, clabels) : (nothing, Float64[])
+    l, l_origin =
+        channel_locs === :fiff ? _fiff_locs_origin(mi, clabels) : (nothing, Float64[])
     if !isnothing(l) && nrow(l) > 0
         add_locs!(obj; locs = l)
         # head coordinates in meters (re-centered on the fitted head sphere)
@@ -1509,7 +1540,8 @@ function _fiff_segments(
         return i
     end
     bl_note(b) =
-        "Baseline" => isnothing(b) ? "" : "$(round(b[1]; digits = 4)) to $(round(b[2]; digits = 4)) s"
+        "Baseline" =>
+            isnothing(b) ? "" : "$(round(b[1]; digits = 4)) to $(round(b[2]; digits = 4)) s"
     none = Pair{String, Vector}[]
 
     ep = fiff[:epochs]
@@ -1520,9 +1552,10 @@ function _fiff_segments(
         isempty(ave) && (ave = ev)
         cats = [x[:comment] for x in ave]
         k = isnothing(category) ? 1 : find_cat(cats)
-        isnothing(category) && length(cats) > 1 && _info(
-            "$file_name contains $(length(cats)) averages ($(join(cats, ", "))): importing $(cats[1]) (see the argument `category`)",
-        )
+        isnothing(category) && length(cats) > 1 &&
+            _info(
+                "$file_name contains $(length(cats)) averages ($(join(cats, ", "))): importing $(cats[1]) (see the argument `category`)",
+            )
         a = ave[k]
         return (;
             data = reshape(a[:data], size(a[:data])..., 1),
@@ -1545,13 +1578,17 @@ function _fiff_segments(
     next_file = ep[:next_file]
     while !isnothing(next_file) && !(abspath(next_file) in visited)
         if !isfile(next_file)
-            _warn("Next part of split FIFF file not found: $next_file; data are incomplete.")
+            _warn(
+                "Next part of split FIFF file not found: $next_file; data are incomplete.",
+            )
             break
         end
         push!(visited, abspath(next_file))
         part = first(load_fiff(next_file))
-        (part[:meas_info][:ch_names] == fiff[:meas_info][:ch_names] &&
-         !isnothing(part[:epochs])) ||
+        (
+            part[:meas_info][:ch_names] == fiff[:meas_info][:ch_names] &&
+            !isnothing(part[:epochs])
+        ) ||
             throw(ArgumentError("$next_file does not match the channels of $file_name."))
         push!(parts, part[:epochs])
         next_file = part[:epochs][:next_file]
@@ -1564,8 +1601,9 @@ function _fiff_segments(
     condition =
         has_events ? [get(event_id, id, string(id)) for id in events[:, 3]] : fill("", n)
     onset = has_events ? events[:, 1] .+ ep[:first_samp] : Int64[]
-    md = all(p -> !isnothing(p[:metadata]), parts) ?
-         reduce(vcat, [p[:metadata] for p in parts]) : []
+    md =
+        all(p -> !isnothing(p[:metadata]), parts) ?
+        reduce(vcat, [p[:metadata] for p in parts]) : []
 
     idx = collect(1:n)
     if !isnothing(category)

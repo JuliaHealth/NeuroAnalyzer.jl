@@ -279,7 +279,9 @@ function plot_erp_topo(
         throw(ArgumentError("Signal contains non-finite values"))
     locs = _topo_grid_locs(locs, size(s, 1))
     length(bad) == size(s, 1) || throw(
-        ArgumentError("Length of bad ($(length(bad))) and number of channels ($(size(s, 1))) must be equal."),
+        ArgumentError(
+            "Length of bad ($(length(bad))) and number of channels ($(size(s, 1))) must be equal.",
+        ),
     )
 
     # small plot: ERP with zero lines and response time
@@ -304,7 +306,9 @@ function plot_erp_topo(
             rt = rt,
             yrev = yrev,
         ),
-        labels = [bad[idx] ? clabels[idx] * " (bad)" : clabels[idx] for idx in eachindex(clabels)],
+        labels = [
+            bad[idx] ? clabels[idx] * " (bad)" : clabels[idx] for idx in eachindex(clabels)
+        ],
         axis_kwargs = (; yreversed = yrev, yautolimitmargin = (0.1, 0.1)),
         title = title,
         cart = cart,
@@ -1005,15 +1009,15 @@ function _erp_topo_row!(
     for (i, m) in enumerate(tm)
         pl = plot_topo(
             v[ch_rows, i];
-            locs      = locs,
-            ch        = ch_rows,
-            bad       = bad_rows,
-            cb        = false,
-            ps        = :m,
-            nmethod   = :none,
-            crange    = crange,
-            cmap      = cmap,
-            mono      = mono,
+            locs    = locs,
+            ch      = ch_rows,
+            bad     = bad_rows,
+            cb      = false,
+            ps      = :m,
+            nmethod = :none,
+            crange  = crange,
+            cmap    = cmap,
+            mono    = mono,
             slabels = false,
         )
         ax_t = GLMakie.Axis(

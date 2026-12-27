@@ -58,7 +58,7 @@ end
 function _test_pa(code::Cint)::Nothing
     code < 0 || return nothing
     msg = unsafe_string(@ccall libportaudio.Pa_GetErrorText(code::Cint)::Cstring)
-    throw(ArgumentError("Sound cannot be played: $msg."))
+    return throw(ArgumentError("Sound cannot be played: $msg."))
 end
 
 # start the library when the first sound is created
@@ -104,12 +104,14 @@ function _test_sound_fields(
     s["ear"] = _test_choice(d, "ear", ("both", "left", "right"), where, "both")
     s["volume"] = _test_sound_volume(d, where)
     # nothing: a constant time after the onset of the stimuli
-    s["delay"] = haskey(d, "delay") ? Float64(_test_nonnegative(d, "delay", where, 0.0)) : nothing
+    s["delay"] =
+        haskey(d, "delay") ? Float64(_test_nonnegative(d, "delay", where, 0.0)) : nothing
     is_file = haskey(d, "file")
     if haskey(d, "level_spl")
         haskey(d, "level") &&
             _test_error(where, "either \"level\" or \"level_spl\" must be given.")
-        _test_isnum(d["level_spl"]) || _test_error(where, "level_spl must be a number, in dB SPL.")
+        _test_isnum(d["level_spl"]) ||
+            _test_error(where, "level_spl must be a number, in dB SPL.")
         s["level_spl"] = Float64(d["level_spl"])
         s["level"] = nothing # calculated from the calibration: _test_sound_level()
     else
@@ -124,7 +126,8 @@ function _test_sound_fields(
     # fields used by some of the sounds
     allowed(keys, name) =
         for k in _TEST_FIELDS.sound
-            k in ("type", "ear", "level", "level_spl", "volume", "position", "delay", keys...) ||
+            k in
+            ("type", "ear", "level", "level_spl", "volume", "position", "delay", keys...) ||
                 !haskey(d, k) ||
                 _test_error(where, "\"$k\" is not used by $name.")
         end
@@ -168,10 +171,11 @@ function _test_sound_fields(
         _test_isnum(x) && isinteger(x) && x >= 0 ||
             _test_error(where, "seed must be a whole number ≥ 0.")
         s["seed"] = Int64(x)
-        isnothing(s["level"]) || s["level"] <= _TEST_NOISE_MAX || _test_error(
-            where,
-            "level of noise must be ≤ $(round(Int64, _TEST_NOISE_MAX)) dB: its peaks would be cut off.",
-        )
+        isnothing(s["level"]) || s["level"] <= _TEST_NOISE_MAX ||
+            _test_error(
+                where,
+                "level of noise must be ≤ $(round(Int64, _TEST_NOISE_MAX)) dB: its peaks would be cut off.",
+            )
     end
     s["modulation"] = _test_positive(d, "modulation", where)
     haskey(d, "depth") &&
@@ -186,13 +190,18 @@ end
 function _test_sound_volume(d::Dict{String, Any}, where::String)::Tuple{Float64, Float64}
     v = get(d, "volume", 1)
     two = v isa AbstractVector
-    (two ? length(v) == 2 : true) && all(x -> _test_isnum(x) && 0 <= x <= 1, two ? v : [v]) ||
+    (two ? length(v) == 2 : true) &&
+    all(x -> _test_isnum(x) && 0 <= x <= 1, two ? v : [v]) ||
         _test_error(where, "volume must be a number or [left, right], 0 to 1.")
     l, r = two ? Float64.((v[1], v[2])) : (Float64(v), Float64(v))
     haskey(d, "position") || return (l, r)
     p = d["position"]
-    p isa AbstractVector && length(p) == 2 && all(x -> _test_isnum(x) && abs(x) <= 0.5, p) ||
-        _test_error(where, "position of a sound must be [x, y], -0.5 to 0.5 (center of the head: [0, 0]).")
+    p isa AbstractVector && length(p) == 2 &&
+    all(x -> _test_isnum(x) && abs(x) <= 0.5, p) ||
+        _test_error(
+            where,
+            "position of a sound must be [x, y], -0.5 to 0.5 (center of the head: [0, 0]).",
+        )
     two && _test_error(where, "\"position\" requires one \"volume\" for both ears.")
     get(d, "ear", "both") == "both" ||
         _test_error(where, "\"position\" requires ear = \"both\".")
@@ -370,7 +379,8 @@ mutable struct _TestAudio
 end
 
 _TestAudio(simulated::Bool, device::String, rate::Float64, latency::Float64) = _TestAudio(
-    simulated, C_NULL, device, rate, latency, [_TestSlot(nothing) for _ = 1:_TEST_SOUND_SLOTS],
+    simulated, C_NULL, device, rate, latency,
+    [_TestSlot(nothing) for _ = 1:_TEST_SOUND_SLOTS],
     _TestPlay[], TESTSOUND[], NaN, 0, 0, 0, 0, NaN, 0, 0, 0, false,
 )
 
@@ -497,7 +507,7 @@ function _test_audio_device(name::String)::Cint
         push!(names, unsafe_string(d.name))
         names[end] == name && return i
     end
-    throw(
+    return throw(
         ArgumentError(
             "Unknown sound output \"$name\" (available: \"$(join(names, "\", \""))\").",
         ),
@@ -550,7 +560,7 @@ function _test_audio_open(
                 Cint,
                 (Ptr{Cvoid},),
                 a.stream
-            )
+            ),
         )
         a.latency = unsafe_load(
             @ccall libportaudio.Pa_GetStreamInfo(a.stream::Ptr{Cvoid})::Ptr{_PaStreamInfo}
@@ -581,7 +591,7 @@ function _test_audio_close!(a::_TestAudio)::Nothing
         @atomic a.quit = true
         t = time()
         while (@ccall libportaudio.Pa_IsStreamActive(a.stream::Ptr{Cvoid})::Cint) == 1 &&
-            time() - t < 2
+              time() - t < 2
             sleep(0.005)
         end
         @threadcall(
@@ -603,7 +613,11 @@ function _sound_play(y::AbstractVecOrMat{<:Real}, fs::Real)::Nothing
     a = _test_audio_open("", 0.1, false; settle = 0.0)
     try
         f = Dict{String, Any}("file" => "", "level" => 0.0, "ear" => "both")
-        x = _test_sound_data(f, a.rate, (Matrix{Float64}(reshape(y, size(y, 1), :)), Float64(fs)))
+        x = _test_sound_data(
+            f,
+            a.rate,
+            (Matrix{Float64}(reshape(y, size(y, 1), :)), Float64(fs)),
+        )
         # onset in the past: as soon as possible
         p = _TestPlay(x, 1, 1, 0, 0, 0, 0, NaN, _PLAY_WAITING, false)
         push!(a.pending, p)
@@ -746,7 +760,10 @@ function _test_sound(
 )::TESTSOUND
     haskey(f, "file") && isnothing(wav) && (wav = _test_sound_load(f["file"]))
     c = get(w.header, :sound_calibration, nothing)
-    f = merge(f, Dict("level" => _test_sound_level(f, isnothing(c) ? c : (c[1], c[2]), wav)))
+    f = merge(
+        f,
+        Dict("level" => _test_sound_level(f, isnothing(c) ? c : (c[1], c[2]), wav)),
+    )
     rate = _test_audio!(w).rate
     return TESTSOUND(label, _test_sound_data(f, rate, wav), rate, f)
 end
@@ -774,7 +791,8 @@ function _test_play!(
     left, right = left * l, right * r
     rehearsal = w.sync === :none
     p = _TestPlay(
-        s.data, left, right, w.t0 / 1e9 + t - _test_sound_output(w), rehearsal ? 0 : nrow(w.sounds) + 1,
+        s.data, left, right, w.t0 / 1e9 + t - _test_sound_output(w),
+        rehearsal ? 0 : nrow(w.sounds) + 1,
         0, 0, NaN, _PLAY_WAITING, false,
     )
     rehearsal && return nothing
@@ -807,7 +825,8 @@ function _test_sound_log!(w::TESTWINDOW)::Nothing
                 @atomic p.state = _PLAY_ON
             end
             len = size(p.data, 2)
-            p.pos = isnan(p.onset) ? 0 : clamp(round(Int64, (now - p.onset) * a.rate), 0, len)
+            p.pos =
+                isnan(p.onset) ? 0 : clamp(round(Int64, (now - p.onset) * a.rate), 0, len)
             (stop || p.pos == len) && (@atomic p.state = _PLAY_DONE)
         end
     end

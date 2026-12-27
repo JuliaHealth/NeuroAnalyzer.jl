@@ -17,7 +17,11 @@ The array has the shape of the data of MNE-Python objects (`get_data()`): channe
 
 - `NeuroAnalyzer.NEURO`
 """
-function import_npy(file_name::String; sampling_rate::Int64, line_frequency::Real = 50)::NA.NEURO
+function import_npy(
+    file_name::String;
+    sampling_rate::Int64,
+    line_frequency::Real = 50,
+)::NA.NEURO
     # validate
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))

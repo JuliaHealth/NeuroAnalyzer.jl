@@ -159,10 +159,12 @@ function export_bids(
 
     # data file (without personal data)
     # (only the header is changed: the signal is not copied)
-    o = NA.NEURO((
-        f === :header ? deepcopy(obj.header) : getfield(obj, f) for
-        f in fieldnames(NA.NEURO)
-    )...)
+    o = NA.NEURO(
+        (
+            f === :header ? deepcopy(obj.header) : getfield(obj, f) for
+            f in fieldnames(NA.NEURO)
+        )...,
+    )
     for k in (:first_name, :middle_name, :last_name)
         haskey(o.header.subject, k) && (o.header.subject[k] = "")
     end
@@ -355,7 +357,9 @@ function export_bids(
     # electrodes / optodes and the coordinate system (iEEG: always, n/a without locations;
     # MEG: always, the EEG electrodes only - the MEG sensors are stored in the FIFF file)
     l_exp = obj.locs
-    lc = DataFrames.nrow(l_exp) > 0 ? locs_coord(obj) : (system = "", unit = "", guessed = false)
+    lc =
+        DataFrames.nrow(l_exp) > 0 ? locs_coord(obj) :
+        (system = "", unit = "", guessed = false)
     t_hf = _locs_head_frame_t(obj)
     if t_hf isa Matrix
         # import_fiff(): positions centered on the head sphere → head frame of the landmarks
@@ -418,8 +422,7 @@ function export_bids(
             cs["MEGCoordinateSystem"] = geom ? "ElektaNeuromag" : "Other"
             cs["MEGCoordinateUnits"] = "m"
             geom || (
-                cs["MEGCoordinateSystemDescription"] =
-                    "MEG sensor positions exported by NeuroAnalyzer (head frame; x: right, y: anterior, z: superior)"
+                cs["MEGCoordinateSystemDescription"] = "MEG sensor positions exported by NeuroAnalyzer (head frame; x: right, y: anterior, z: superior)"
             )
         end
         f = joinpath(dir, sbase * "_coordsystem.json")

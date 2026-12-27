@@ -42,7 +42,8 @@ function _wcoh_setup(
     # frequencies: ascending, without the low-pass (0 Hz) bin, within flim
     f_all = _cwtfrq(s; fs = fs, wt = wt)
     f_idx = sortperm(f_all)
-    f_idx = f_idx[(f_all[f_idx] .> 0) .& (f_all[f_idx] .>= flim[1]) .& (f_all[f_idx] .<= flim[2])]
+    f_idx =
+        f_idx[(f_all[f_idx] .> 0) .& (f_all[f_idx] .>= flim[1]) .& (f_all[f_idx] .<= flim[2])]
     isempty(f_idx) && throw(ArgumentError("No wavelet frequencies within flim."))
     f = f_all[f_idx]
 
@@ -68,7 +69,8 @@ function _wcoh_setup(
     # scale smoothing: f is sorted, so the neighbours within ±ss/2 octaves are contiguous
     lf = log2.(f)
     ss_rng = [
-        findfirst(>=(l - ss / 2 - 1e-12), lf):findlast(<=(l + ss / 2 + 1e-12), lf) for l in lf
+        findfirst(>=(l - ss / 2 - 1e-12), lf):findlast(<=(l + ss / 2 + 1e-12), lf) for
+        l in lf
     ]
 
     # cone of influence of the wavelets
@@ -330,11 +332,11 @@ function _wcoherence(
     # silence ContinuousWavelets logging; always restore it, even on error
     _log_off()
     try
-        @inbounds Threads.@threads for ch_idx in 1:ch_n
+        @inbounds Threads.@threads for ch_idx = 1:ch_n
             s12 = zeros(ComplexF64, length(f), length(t))
             s11 = zeros(length(f), length(t))
             s22 = zeros(length(f), length(t))
-            for ep_idx in 1:ep_n
+            for ep_idx = 1:ep_n
                 sp = _wcoh_spectra(
                     @view(s1[ch_idx, :, ep_idx]),
                     @view(s2[ch_idx, :, ep_idx]),

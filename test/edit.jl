@@ -68,7 +68,11 @@ e10_tmp = keep_channel(e10; ch = labels(e10))
 @test e10_tmp.data == e10.data && e10_tmp.data !== e10.data
 @test resample(e10; new_sr = sr(e10)).data !== e10.data
 let d = copy(e10.data), l = labels(e10)
-    for f in (o -> keep_channel(o; ch = "eeg"), o -> delete_channel(o; ch = "Fp1"), o -> resample(o; new_sr = 128))
+    for f in (
+        o -> keep_channel(o; ch = "eeg"),
+        o -> delete_channel(o; ch = "Fp1"),
+        o -> resample(o; new_sr = 128),
+    )
         t = f(e10)
         t.data .= 0
         t.header.recording[:label][1] = "x"
@@ -606,7 +610,10 @@ delete_optode!(n; opt = 1)
 
 @info "Test: electrode impedances of the header"
 imp_h(o) = o.header.recording[:impedance]
-e_z = keep_epoch(epoch(import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf")); ep_len = 10); ep = 1:3)
+e_z = keep_epoch(
+    epoch(import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf")); ep_len = 10);
+    ep = 1:3,
+)
 @test length(imp_h(e_z)) == nchannels(e_z) && all(isnan, imp_h(e_z))
 # impedance = number of the channel, to follow the channels
 e_z.header.recording[:impedance] = collect(1.0:nchannels(e_z))
@@ -620,11 +627,17 @@ o_z = reorder_channels(e_z; order = reverse(labels(e_z)))
 @test z_of(rename_channel(e_z; ch = "Cz", name = "Q1"), "Q1") == z0["Cz"]
 # added channel: unknown
 a_z = append_channel(
-    e_z; data = zeros(1, epoch_len(e_z), nepochs(e_z)), label = "new", type = "eeg", unit = "μV")
+    e_z; data = zeros(1, epoch_len(e_z), nepochs(e_z)), label = "new", type = "eeg",
+    unit = "μV")
 @test isnan(z_of(a_z, "new")) && z_of(a_z, "ECG") == z0["ECG"]
 @test length(imp_h(a_z)) == nchannels(a_z)
 # channels of another object
-@test follows(append_channel(keep_channel(e_z; ch = ["Cz", "Fp1"]), keep_channel(e_z; ch = ["O2", "O1"])))
+@test follows(
+    append_channel(
+        keep_channel(e_z; ch = ["Cz", "Fp1"]),
+        keep_channel(e_z; ch = ["O2", "O1"]),
+    ),
+)
 # an object without this field (saved by an older version)
 old_z = keep_channel(e_z; ch = ["O2", "O1"])
 delete!(old_z.header.recording, :impedance)
@@ -660,7 +673,8 @@ e_z.header.recording[:impedance][findfirst(==("F3"), labels(e_z))] = NaN
 # EEG channels of a NIRS object: OD and concentration channels are inserted before them
 n_eeg_z = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
 _add_z!(o) = append_channel!(
-    o; data = zeros(1, epoch_len(o), nepochs(o)), label = "Cz", type = "eeg", unit = "μV")
+    o; data = zeros(1, epoch_len(o), nepochs(o)), label = "Cz", type = "eeg",
+    unit = "μV")
 _add_z!(n_eeg_z)
 n_eeg_z.header.recording[:impedance][end] = 7
 n_eeg_z.header.recording[:gain][end] = 2
@@ -678,7 +692,8 @@ has_label(o, l) = l in labels(o)
 nlab(o) = length(o.header.recording[:wavelength_index])
 # a single channel is deleted with the other wavelengths of its optode pair
 d2 = delete_channel(n2; ch = "S1_D2 690")
-@test !has_label(d2, "S1_D2 690") && !has_label(d2, "S1_D2 830") && has_label(d2, "S1_D2 690 OD")
+@test !has_label(d2, "S1_D2 690") && !has_label(d2, "S1_D2 830") &&
+      has_label(d2, "S1_D2 690 OD")
 @test nchannels(d2) == nchannels(n2) - 2
 @test nlab(d2) == nlab(n2) - 2 && size(d2.header.recording[:optode_pairs], 1) == nlab(d2)
 @test od2conc(d2) isa NA.NEURO
@@ -816,7 +831,9 @@ r_imp[:impedance][ix_("O1")] = NaN
 @test findall(channel_reject(e_imp; ch = "eeg", method = :imp)) == [ix_("F3")]
 @test findall(channel_reject(e_imp; ch = "eeg", method = :imp, imp_t = 10)) ==
       sort([ix_("F3"), ix_("P3")])
-@test findall(channel_reject(e_imp; ch = "eeg", method = [:amp, :imp], amp_t = 150, tc = 0.01)) ==
+@test findall(
+    channel_reject(e_imp; ch = "eeg", method = [:amp, :imp], amp_t = 150, tc = 0.01),
+) ==
       sort([ix_("F3"), ix_("O1")])
 @test channel_reject(e_imp; ch = "F3", method = :imp) == [true]
 @test_throws ArgumentError channel_reject(e_imp; ch = "O1", method = :imp)
@@ -832,7 +849,8 @@ imp_ep.data[ix_("F3"), :, :] .= 0.0
 imp_ep.data[ix_("Cz"), :, 3] .= 0.0
 @test epoch_reject(imp_ep; ch = "eeg", method = :flat) == 1:nepochs(imp_ep)
 @test epoch_reject(imp_ep; ch = "eeg", method = [:flat, :imp]) == [2, 3]
-@test epoch_reject(imp_ep; ch = "eeg", method = [:flat, :imp], imp_t = 100) == 1:nepochs(imp_ep)
+@test epoch_reject(imp_ep; ch = "eeg", method = [:flat, :imp], imp_t = 100) ==
+      1:nepochs(imp_ep)
 @test_throws ArgumentError epoch_reject(imp_ep; ch = "eeg", method = :imp)
 @test_throws ArgumentError epoch_reject(imp_ep; ch = "F3", method = [:flat, :imp])
 @test_throws ArgumentError epoch_reject(e_rej; ch = "eeg", method = [:flat, :imp])
@@ -1402,8 +1420,22 @@ subepoch!(e_tmp; ep_start = 2.0, ep_end = 3.996)
 # markers in later epochs: 2.5 s into epoch 3 → 0.5 s into trimmed epoch 3 (4.5 s);
 # 1.0 s into epoch 3 is outside the retained window and is dropped
 e_subep_mrk = deepcopy(e10)
-add_marker!(e_subep_mrk; type = "t", start = 22.5, len = 1 / 256, value = "subep_in", ch = String[])
-add_marker!(e_subep_mrk; type = "t", start = 21.0, len = 1 / 256, value = "subep_out", ch = String[])
+add_marker!(
+    e_subep_mrk;
+    type = "t",
+    start = 22.5,
+    len = 1 / 256,
+    value = "subep_in",
+    ch = String[],
+)
+add_marker!(
+    e_subep_mrk;
+    type = "t",
+    start = 21.0,
+    len = 1 / 256,
+    value = "subep_out",
+    ch = String[],
+)
 subepoch!(e_subep_mrk; ep_start = 2.0, ep_end = 3.996)
 @test e_subep_mrk.markers[e_subep_mrk.markers.value .== "subep_in", :start] == [4.5]
 @test !any(e_subep_mrk.markers.value .== "subep_out")
@@ -1500,19 +1532,25 @@ rb_o = repair_boundaries(rb_t; method = :offset, wlen = 0.1)
 @test rb_o.markers[rb_o.markers.type .!= "boundary", :value] ==
       rb_t.markers[rb_t.markers.type .!= "boundary", :value]
 @test rb_o.data[:, 1:(rb_b - rb_n - 1), :] == rb_t.data[:, 1:(rb_b - rb_n - 1), :]
-@test rb_o.data[:, (rb_b + rb_n):(rb_b + 500), :] == rb_t.data[:, (rb_b + rb_n):(rb_b + 500), :]
+@test rb_o.data[:, (rb_b + rb_n):(rb_b + 500), :] ==
+      rb_t.data[:, (rb_b + rb_n):(rb_b + 500), :]
 # :crossfade: n samples removed per boundary, markers shifted, boundary in the middle of the crossfade
 rb_c = repair_boundaries(rb_t; method = :crossfade, wlen = 0.1)
-@test signal_len(rb_c) == signal_len(rb_t) - 2rb_n && length(rb_c.time_pts) == signal_len(rb_c)
+@test signal_len(rb_c) == signal_len(rb_t) - 2rb_n &&
+      length(rb_c.time_pts) == signal_len(rb_c)
 @test rb_c.data[:, 1:(rb_b - rb_n - 1), :] == rb_t.data[:, 1:(rb_b - rb_n - 1), :]
-@test rb_c.data[:, rb_b:(rb_b + 500), :] == rb_t.data[:, (rb_b + rb_n):(rb_b + rb_n + 500), :]
+@test rb_c.data[:, rb_b:(rb_b + 500), :] ==
+      rb_t.data[:, (rb_b + rb_n):(rb_b + rb_n + 500), :]
 @test maximum(abs.(diff(rb_c.data[1, (rb_b - 2rb_n):(rb_b + rb_n), 1]))) < 8
 @test rb_c.markers[rb_c.markers.type .== "boundary", :start][1] ≈
       NA.s2t(rb_b - rb_n + rb_n ÷ 2, rb_fs)
 @test rb_t.markers[rb_t.markers.value .== "rb_x", :start][1] -
       rb_c.markers[rb_c.markers.value .== "rb_x", :start][1] ≈ rb_n / rb_fs
 @test rb_c.history[end] == "repair_boundaries(obj; method=:crossfade, wlen=0.1)"
-@test all(endswith(" (repaired: crossfade)"), rb_c.markers[rb_c.markers.type .== "boundary", :value])
+@test all(
+    endswith(" (repaired: crossfade)"),
+    rb_c.markers[rb_c.markers.type .== "boundary", :value],
+)
 # crossfade of the trends and residuals: continuous level, equal power
 rb_rng = NA.Random.Xoshiro(1)
 rb_l = randn(rb_rng, 10_000)

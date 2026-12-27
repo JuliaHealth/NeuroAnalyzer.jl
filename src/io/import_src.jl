@@ -43,9 +43,14 @@ const _FIFF_SRC_SKIP = [
 
 # sums of the normals n of the vertices nearest to each source (nearest: 0-based numbers of the
 # source vertices; row: vertex → source, 0: not a source)
-function _patch_normals(n::Matrix{Float64}, nearest::Vector{Int64}, row::Vector{Int64}, n_src::Int64)::Matrix{Float64}
+function _patch_normals(
+    n::Matrix{Float64},
+    nearest::Vector{Int64},
+    row::Vector{Int64},
+    n_src::Int64,
+)::Matrix{Float64}
     acc = zeros(n_src, 3)
-    for c in 1:3, (j, v) in enumerate(nearest)
+    for c = 1:3, (j, v) in enumerate(nearest)
         r = 0 <= v < length(row) ? row[v + 1] : 0
         r > 0 && (acc[r, c] += n[j, c])
     end
@@ -71,11 +76,13 @@ function _fiff_src(fo::Vector{Any}, file_name::String)::NA.SOURCESPACE
     for (k, i) in enumerate(insts)
         g(t) = _fiff_get(fo, t; block = "mne_source_space", inst = i)
         rr = g("mne_source_space_points")
-        rr isa AbstractMatrix || throw(ArgumentError("$file_name: source space without points."))
+        rr isa AbstractMatrix ||
+            throw(ArgumentError("$file_name: source space without points."))
         npt = size(rr, 1)
         sel = g("mne_source_space_selection")
         used = isnothing(sel) ? collect(1:npt) : findall(!=(0), vec(sel))
-        isempty(used) && throw(ArgumentError("$file_name: source space $k has no sources in use."))
+        isempty(used) &&
+            throw(ArgumentError("$file_name: source space $k has no sources in use."))
         n = g("mne_source_space_normals")
         n isa AbstractMatrix && size(n) == size(rr) || (n = repeat([0.0 0.0 1.0], npt))
         t = g("mne_source_space_type")
@@ -110,7 +117,9 @@ function _fiff_src(fo::Vector{Any}, file_name::String)::NA.SOURCESPACE
             # forward solution): triangles with excluded vertices are dropped
             keep = vec(all(!=(0), t_src; dims = 2))
             if !all(keep)
-                _info("Source space $k: $(count(!, keep)) triangles with excluded sources dropped")
+                _info(
+                    "Source space $k: $(count(!, keep)) triangles with excluded sources dropped",
+                )
                 t_src = t_src[keep, :]
             end
         else
@@ -134,7 +143,13 @@ function _fiff_src(fo::Vector{Any}, file_name::String)::NA.SOURCESPACE
         end
         name = kind === :surface ? get(_FIFF_SRC_HEMI, id, :surface) : kind
         # unique names: volume, volume_2, ...
-        name in names && (name = Symbol(name, "_", count(x -> startswith(string(x), string(name)), names) + 1))
+        name in names && (
+            name = Symbol(
+                name,
+                "_",
+                count(x -> startswith(string(x), string(name)), names) + 1,
+            )
+        )
 
         push!(pos, 1000 .* Float64.(rr[used, :]))
         push!(nn, Float64.(n[used, :]))

@@ -88,7 +88,9 @@ _is_alice4(file_name::String)::Bool = _is_alice4(open(io -> read(io, 137), file_
 function _alice4_files(file_name::String)::Vector{String}
     dir = isdir(file_name) ? file_name : dirname(abspath(file_name))
     # recording number: as in the file name, whatever its first letter
-    m = isdir(file_name) ? nothing : match(r"^[a-z](\d+)\.(\d{3,}|rsl)$"i, basename(file_name))
+    m =
+        isdir(file_name) ? nothing :
+        match(r"^[a-z](\d+)\.(\d{3,}|rsl)$"i, basename(file_name))
     isdir(file_name) || !isnothing(m) || return String[]
     parts = Tuple{String, Int64, String}[]
     for f in readdir(dir)
@@ -107,13 +109,20 @@ function _alice4_files(file_name::String)::Vector{String}
 end
 
 # tables of a file: tag of the items => items (position from 0, number, size)
-function _alice4_tables(b::Vector{UInt8})::Dict{Int64, NamedTuple{(:at, :n, :size), NTuple{3, Int64}}}
+function _alice4_tables(
+    b::Vector{UInt8},
+)::Dict{Int64, NamedTuple{(:at, :n, :size), NTuple{3, Int64}}}
     d = Dict{Int64, NamedTuple{(:at, :n, :size), NTuple{3, Int64}}}()
-    for o in 7:19:(137 - 19)
+    for o = 7:19:(137 - 19)
         # an entry: tag 0x1004, size 19, position, number and size of the items, their tag
         b[(o + 1):(o + 2)] == UInt8[0x04, 0x10] || break
-        t = (at = _ant_uint(b, o + 5, 4), n = _ant_uint(b, o + 9, 4), size = _ant_uint(b, o + 13, 4))
-        t.at + t.n * t.size <= length(b) || (t = (; t..., n = max(0, length(b) - t.at) ÷ max(1, t.size)))
+        t = (
+            at = _ant_uint(b, o + 5, 4),
+            n = _ant_uint(b, o + 9, 4),
+            size = _ant_uint(b, o + 13, 4),
+        )
+        t.at + t.n * t.size <= length(b) ||
+            (t = (; t..., n = max(0, length(b) - t.at) ÷ max(1, t.size)))
         get!(d, _ant_uint(b, o + 17, 2), t)
     end
     return d
@@ -139,7 +148,11 @@ end
 
 # samples of a channel in 1 s: 10 bits (4 samples in 5 bytes, the first bit is the highest one),
 # 8 bits, or 4 bits (the higher half of a byte)
-function _alice4_samples!(x::AbstractVector{Float64}, b::AbstractVector{UInt8}, bits::Int64)::Nothing
+function _alice4_samples!(
+    x::AbstractVector{Float64},
+    b::AbstractVector{UInt8},
+    bits::Int64,
+)::Nothing
     if bits == 10
         for k in eachindex(x)
             o, s = divrem(10 * (k - 1), 8)
@@ -166,7 +179,9 @@ function _import_alice4_native(
 )::NA.NEURO
     files = _alice4_files(file_name)
     isempty(files) &&
-        throw(ArgumentError("The signal files (d<number>.001, …) of $file_name are missing."))
+        throw(
+            ArgumentError("The signal files (d<number>.001, …) of $file_name are missing."),
+        )
 
     # parts of the recording
     parts = try
@@ -174,7 +189,8 @@ function _import_alice4_native(
             b = read(f)
             t = _alice4_tables(b)
             return (
-                file = f, buf = b, chs = _alice4_channels(b, t[0x1005]), sig = t[0x1006],
+                file = f, buf = b, chs = _alice4_channels(b, t[0x1005]),
+                sig = t[0x1006],
                 start = _ant_uint(b, 273, 4), n = t[0x1006].n,
             )
         end
@@ -186,12 +202,17 @@ function _import_alice4_native(
     isempty(parts) && throw(ArgumentError("$file_name contains no signals."))
     chs = parts[1].chs
     all(p -> p.chs == chs, parts) || throw(
-        ArgumentError("The parts of the recording have different channels or sampling rates."),
+        ArgumentError(
+            "The parts of the recording have different channels or sampling rates.",
+        ),
     )
     for c in chs
-        (c.bits in (4, 8, 10) && c.fs > 0 && c.size == cld(c.fs * max(c.bits, 8), 8)) || throw(
-            ArgumentError("Channel $(c.label): unsupported encoding ($(c.bits) bits, $(c.fs) Hz)."),
-        )
+        (c.bits in (4, 8, 10) && c.fs > 0 && c.size == cld(c.fs * max(c.bits, 8), 8)) ||
+            throw(
+                ArgumentError(
+                    "Channel $(c.label): unsupported encoding ($(c.bits) bits, $(c.fs) Hz).",
+                ),
+            )
         all(p -> 5 + c.at + c.size <= p.sig.size, parts) ||
             throw(ArgumentError("Channel $(c.label): invalid position of the samples."))
     end
@@ -221,8 +242,9 @@ function _import_alice4_native(
     clabels = [c.label for c in chs]
     clean_labels && (clabels = _clean_labels(clabels))
     clabels = _nk_unique(clabels)
-    ch_type = detect_type ? [get(_ALICE4_CHANNEL_TYPE, c.type, "other") for c in chs] :
-              repeat(["eeg"], ch_n)
+    ch_type =
+        detect_type ? [get(_ALICE4_CHANNEL_TYPE, c.type, "other") for c in chs] :
+        repeat(["eeg"], ch_n)
     units, mult = _resolve_units([c.type in (0x02, 0x04) ? "μV" : "" for c in chs], ch_type)
     for ch in findall(!isone, mult)
         sig[ch] .*= mult[ch]
@@ -262,8 +284,9 @@ function _import_alice4_native(
 
     # patient: recording number, name
     t = get(_alice4_tables(parts[1].buf), 0x1002, nothing)
-    patient = isnothing(t) || t.n == 0 || t.size < 28 ? "" :
-              _alice4_text(@view(parts[1].buf[(t.at + 9):(t.at + 28)]))
+    patient =
+        isnothing(t) || t.n == 0 || t.size < 28 ? "" :
+        _alice4_text(@view(parts[1].buf[(t.at + 9):(t.at + 28)]))
     s = _create_subject(;
         id = "", first_name = "", middle_name = "", last_name = patient,
         head_circumference = -1, nasion_inion = -1, tragus_tragus = -1,
@@ -315,8 +338,10 @@ function _alice4_events(file_name::String)::Vector{Tuple{Float64, Float64, Strin
         _warn("$file_name is not an Alice 4 event file; events not read.")
         return Tuple{Float64, Float64, String}[]
     end
-    items(tag) = haskey(d, tag) ? range(d[tag].at; step = d[tag].size, length = d[tag].n) : (1:0)
-    names = Dict(b[o + 6] => _alice4_text(@view(b[(o + 7):(o + 26)])) for o in items(0x102b))
+    items(tag) =
+        haskey(d, tag) ? range(d[tag].at; step = d[tag].size, length = d[tag].n) : (1:0)
+    names =
+        Dict(b[o + 6] => _alice4_text(@view(b[(o + 7):(o + 26)])) for o in items(0x102b))
     return [
         (
             _ant_uint(b, o + 7, 4) / 2, _ant_uint(b, o + 11, 2) / 2,

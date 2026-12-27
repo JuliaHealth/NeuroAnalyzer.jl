@@ -52,7 +52,8 @@ function import_nk(
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     f_eeg = _companion_file(file_name, ".eeg")
-    isempty(f_eeg) && throw(ArgumentError("The signal file (.eeg) of $file_name is missing."))
+    isempty(f_eeg) &&
+        throw(ArgumentError("The signal file (.eeg) of $file_name is missing."))
     buf = read(f_eeg)
     _is_nk(buf) || throw(ArgumentError("$f_eeg is not a Nihon Kohden file."))
     if !isempty(encoding)
@@ -104,7 +105,8 @@ function import_nk(
     default = _nk_default_labels()
     clabels = [get(el.labels, i, get(default, i, "Ch$(i + 1)")) for i in idx]
     ch_type = [
-        _nk_channel_type(i, l, get(default, i, ""), detect_type) for (i, l) in zip(idx, clabels)
+        _nk_channel_type(i, l, get(default, i, ""), detect_type) for
+        (i, l) in zip(idx, clabels)
     ]
     push!(clabels, "Events")
     push!(ch_type, "mrk")
@@ -217,13 +219,16 @@ function _nk_blocks(b::Vector{UInt8})::Vector{NamedTuple}
             o == 0 && continue
             ch_n = Int64(b[o + 38 + 1])
             fs = _nk_u16(b, o + 26) & 0x3fff
-            push!(parts, (
-                address = o + 39 + 10 * ch_n,
-                index = Int64[b[o + 39 + 10 * k + 1] for k = 0:(ch_n - 1)],
-                fs = fs,
-                n = _nk_u32(b, o + 28) * fs ÷ 10,
-                start = _nk_start(b[(o + 21):(o + 26)]),
-            ))
+            push!(
+                parts,
+                (
+                    address = o + 39 + 10 * ch_n,
+                    index = Int64[b[o + 39 + 10 * k + 1] for k = 0:(ch_n - 1)],
+                    fs = fs,
+                    n = _nk_u32(b, o + 28) * fs ÷ 10,
+                    start = _nk_start(b[(o + 21):(o + 26)]),
+                ),
+            )
         end
     end
     ext = b[1:9] == b"EEG-1200A" ? _nk_u32(b, 0x3ee) : 0
@@ -277,7 +282,22 @@ end
 # default labels of the channels: index (from 0) => label
 function _nk_default_labels()::Dict{Int64, String}
     l = [
-        ["Fp1", "Fp2", "F3", "F4", "C3", "C4", "P3", "P4", "O1", "O2", "F7", "F8", "T3", "T4"]
+        [
+            "Fp1",
+            "Fp2",
+            "F3",
+            "F4",
+            "C3",
+            "C4",
+            "P3",
+            "P4",
+            "O1",
+            "O2",
+            "F7",
+            "F8",
+            "T3",
+            "T4",
+        ]
         ["T5", "T6", "Fz", "Cz", "Pz", "E", "PG1", "PG2", "A1", "A2", "T1", "T2"]
         ["X$i" for i = 1:11]
         ["NA$i" for i = 1:5]
@@ -294,7 +314,12 @@ end
 # inputs in μV (±3.2 mV); others (DC inputs: 42-73, marks: 76, 77) in mV (±12 V)
 _nk_is_micro(i::Int64)::Bool = !(42 <= i <= 73 || i in (76, 77))
 
-function _nk_channel_type(i::Int64, label::String, default::String, detect_type::Bool)::String
+function _nk_channel_type(
+    i::Int64,
+    label::String,
+    default::String,
+    detect_type::Bool,
+)::String
     _nk_is_micro(i) || return "other"
     # ground electrode; auxiliary inputs that were not named; not used
     (i == 19 && label == "E") && return "other"
@@ -378,12 +403,20 @@ function _nk_events(
             t = num.((r[21:22], r[23:24], r[25:26]))
             any(isnothing, t) && continue
             text, start = r[1:20], sum(t .* (3600, 60, 1)) + 0.0
-            clock = tryparse(DateTime, "20" * String(Char.(r[28:39])), dateformat"yyyymmddHHMMSS")
+            clock = tryparse(
+                DateTime,
+                "20" * String(Char.(r[28:39])),
+                dateformat"yyyymmddHHMMSS",
+            )
             if length(sub) == length(log)
                 iszero(sub[i][1]) || (text = [text; sub[i][1:20]])
                 start += something(num(sub[i][25:30]), 0) / 1.0e6
                 isnothing(clock) ||
-                    (clock += Millisecond(round(Int64, something(num(sub[i][35:40]), 0) / 1000)))
+                    (
+                        clock += Millisecond(
+                            round(Int64, something(num(sub[i][35:40]), 0) / 1000),
+                        )
+                    )
             end
             value = String(strip(_nk_text(text, encoding)))
             if value == "P_COMMENT" && !isnothing(clock)
@@ -416,12 +449,22 @@ function _nk_comments(file_name::String, encoding::String)::Vector{NamedTuple}
     o += _nk_u32(b, o + 17)
     for _ = 1:n
         o + 48 <= length(b) || break
-        t = tryparse(DateTime, String(Char.(b[(o + 5):(o + 18)])), dateformat"yyyymmddHHMMSS")
+        t = tryparse(
+            DateTime,
+            String(Char.(b[(o + 5):(o + 18)])),
+            dateformat"yyyymmddHHMMSS",
+        )
         us = tryparse(Int64, String(Char.(b[(o + 19):(o + 24)])))
-        isnothing(t) || isnothing(us) || push!(c, (
-            time = t + Millisecond(round(Int64, us / 1000)),
-            text = String(strip(_nk_text(b[(o + 49):min(o + sz, length(b))], encoding))),
-        ))
+        isnothing(t) || isnothing(us) ||
+            push!(
+                c,
+                (
+                    time = t + Millisecond(round(Int64, us / 1000)),
+                    text = String(
+                        strip(_nk_text(b[(o + 49):min(o + sz, length(b))], encoding)),
+                    ),
+                ),
+            )
         o += sz
     end
     return c

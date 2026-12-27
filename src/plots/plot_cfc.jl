@@ -31,7 +31,9 @@ function plot_pac(
     # validate
     length(bins) >= 2 || throw(ArgumentError("bins must contain ≥ 2 phase bins."))
     length(pacd) == length(bins) || throw(
-        ArgumentError("Length of pacd ($(length(pacd))) and number of bins ($(length(bins))) must be equal."),
+        ArgumentError(
+            "Length of pacd ($(length(pacd))) and number of bins ($(length(bins))) must be equal.",
+        ),
     )
     all(isfinite, pacd) || throw(ArgumentError("pacd must contain finite values."))
 
@@ -46,7 +48,13 @@ function plot_pac(
         title = "Amplitude of the high-frequency band",
     )
     # the dashed line: the uniform distribution (no coupling)
-    _phase_bars!(ax1, bins, pacd; color = mono ? :lightgrey : :lightblue, ref = 1 / length(bins))
+    _phase_bars!(
+        ax1,
+        bins,
+        pacd;
+        color = mono ? :lightgrey : :lightblue,
+        ref = 1 / length(bins),
+    )
 
     ax2 = _polar_axis(
         fig[1, 2];
@@ -54,8 +62,20 @@ function plot_pac(
     )
     _polar_profile!(ax2, bins, pacd; color = :black)
     # uniform distribution
-    _polar_profile!(ax2, bins, fill(1 / length(bins), length(bins)); color = :grey, linewidth = 1)
-    GLMakie.lines!(ax2, [0, paca], [0, maximum(pacd)]; color = mono ? :black : :red, linewidth = 2)
+    _polar_profile!(
+        ax2,
+        bins,
+        fill(1 / length(bins), length(bins));
+        color = :grey,
+        linewidth = 1,
+    )
+    GLMakie.lines!(
+        ax2,
+        [0, paca],
+        [0, maximum(pacd)];
+        color = mono ? :black : :red,
+        linewidth = 2,
+    )
     GLMakie.rlims!(ax2, 0, maximum(pacd) * 1.05)
 
     return fig
@@ -100,7 +120,8 @@ function plot_pac(
     exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::GLMakie.Figure
     _, l1 = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels, name = "ch")
-    _, l2 = isnothing(ch2) ? (0, l1) :
+    _, l2 =
+        isnothing(ch2) ? (0, l1) :
         _plot_obj_ch1(obj, ch2; exclude_bad_channels = exclude_bad_channels, name = "ch2")
     ep = _ep(obj, ep)
 

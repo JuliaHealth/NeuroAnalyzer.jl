@@ -294,17 +294,28 @@ function plot_xac(
     kwargs...,
 )::GLMakie.Figure
     _check_var(type, [:cor, :cov], "type")
-    _, l1 = _plot_obj_ch1(obj, ch1; exclude_bad_channels = exclude_bad_channels, name = "ch1")
+    _, l1 =
+        _plot_obj_ch1(obj, ch1; exclude_bad_channels = exclude_bad_channels, name = "ch1")
     ep = _plot_obj_ep(obj, ep)
     # epoch of the result: the cross-functions are calculated for the epoch ep only
     ep_r = ep
     name = type === :cor ? "correlation" : "covariance"
     if isnothing(ch2)
-        r = (type === :cor ? acor : acov)(obj; ch = l1, exclude_bad_channels = false, kwargs...)
+        r = (type === :cor ? acor : acov)(
+            obj;
+            ch = l1,
+            exclude_bad_channels = false,
+            kwargs...,
+        )
         m = type === :cor ? r.autocor : r.autocov
         tt = "Auto-$name, channel $l1"
     else
-        _, l2 = _plot_obj_ch1(obj, ch2; exclude_bad_channels = exclude_bad_channels, name = "ch2")
+        _, l2 = _plot_obj_ch1(
+            obj,
+            ch2;
+            exclude_bad_channels = exclude_bad_channels,
+            name = "ch2",
+        )
         r = (type === :cor ? xcor : xcov)(
             obj, obj;
             ch1 = l1, ch2 = l2, ep1 = ep, ep2 = ep,

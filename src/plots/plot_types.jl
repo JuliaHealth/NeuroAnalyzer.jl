@@ -41,7 +41,8 @@ function _xlim_idx(
 end
 
 # axis of a line plot (at `fig[1, 1]` or at a grid position); `kwargs` are passed to the axis
-_lines_axis(fig::GLMakie.Figure; kwargs...)::GLMakie.Axis = _lines_axis(fig[1, 1]; kwargs...)
+_lines_axis(fig::GLMakie.Figure; kwargs...)::GLMakie.Axis =
+    _lines_axis(fig[1, 1]; kwargs...)
 function _lines_axis(
     pos::GLMakie.GridPosition;
     xlabel::String,
@@ -102,7 +103,9 @@ function _plot_lines(
     wtitle::String = "plot()",
 )::GLMakie.Figure
     length(y) == length(x) || throw(
-        ArgumentError("Length of values ($(length(y))) and length of x ($(length(x))) must be equal."),
+        ArgumentError(
+            "Length of values ($(length(y))) and length of x ($(length(x))) must be equal.",
+        ),
     )
     xlim, i1, i2 = _xlim_idx(x, xlim, xscale)
 
@@ -165,10 +168,13 @@ function _plot_lines(
 )::GLMakie.Figure
     # validate
     size(y, 2) == length(x) || throw(
-        ArgumentError("Number of columns of values ($(size(y, 2))) and length of x ($(length(x))) must be equal."),
+        ArgumentError(
+            "Number of columns of values ($(size(y, 2))) and length of x ($(length(x))) must be equal.",
+        ),
     )
     ch_n = size(y, 1)
-    length(bad) == ch_n || throw(ArgumentError("Length of bad must match number of channels."))
+    length(bad) == ch_n ||
+        throw(ArgumentError("Length of bad must match number of channels."))
     length(clabels) == ch_n ||
         throw(ArgumentError("Length of clabels must match number of channels."))
     avg && ci95 && throw(ArgumentError("avg and ci95 cannot both be true."))
@@ -260,7 +266,9 @@ function _plot_3d(
     # validate
     _check_var(variant, [:w, :s], "variant")
     size(y, 2) == length(x) || throw(
-        ArgumentError("Number of columns of values ($(size(y, 2))) and length of x ($(length(x))) must be equal."),
+        ArgumentError(
+            "Number of columns of values ($(size(y, 2))) and length of x ($(length(x))) must be equal.",
+        ),
     )
     ch_n = size(y, 1)
     xlim, i1, i2 = _xlim_idx(x, xlim, xscale)
@@ -306,7 +314,13 @@ function _plot_3d(
             )
         end
     else
-        GLMakie.surface!(ax, xv, 1:ch_n, y[:, i1:i2]'; colormap = _palette(cmap; mono = mono))
+        GLMakie.surface!(
+            ax,
+            xv,
+            1:ch_n,
+            y[:, i1:i2]';
+            colormap = _palette(cmap; mono = mono),
+        )
     end
 
     # keyboard shortcuts: views and saving
@@ -370,17 +384,27 @@ function _plot_tfmap(
     wtitle::String = "plot()",
 )::GLMakie.Figure
     # validate
-    isnothing(mask) || size(mask) == size(z) || throw(
-        ArgumentError("Size of mask $(size(mask)) and size of values $(size(z)) do not match."),
-    )
-    isnothing(coi) || length(coi) == length(y) || throw(
-        ArgumentError("Length of coi ($(length(coi))) and length of y ($(length(y))) do not match."),
-    )
+    isnothing(mask) || size(mask) == size(z) ||
+        throw(
+            ArgumentError(
+                "Size of mask $(size(mask)) and size of values $(size(z)) do not match.",
+            ),
+        )
+    isnothing(coi) || length(coi) == length(y) ||
+        throw(
+            ArgumentError(
+                "Length of coi ($(length(coi))) and length of y ($(length(y))) do not match.",
+            ),
+        )
     size(z, 2) == length(x) || throw(
-        ArgumentError("Size of values ($(size(z, 2))) and length of x ($(length(x))) do not match."),
+        ArgumentError(
+            "Size of values ($(size(z, 2))) and length of x ($(length(x))) do not match.",
+        ),
     )
     size(z, 1) == length(y) || throw(
-        ArgumentError("Size of values ($(size(z, 1))) and length of y ($(length(y))) do not match."),
+        ArgumentError(
+            "Size of values ($(size(z, 1))) and length of y ($(length(y))) do not match.",
+        ),
     )
     ks > 0 || throw(ArgumentError("ks must be ≥ 1."))
     _check_var(yscale, [:lin, :log], "yscale")
@@ -643,7 +667,11 @@ function _polar_rays!(
     n = length(ph)
     rv = r isa Real ? fill(Float64(r), n) : r
     length(rv) == n ||
-        throw(ArgumentError("Length of r ($(length(rv))) and length of phases ($n) must be equal."))
+        throw(
+            ArgumentError(
+                "Length of r ($(length(rv))) and length of phases ($n) must be equal.",
+            ),
+        )
     return GLMakie.lines!(
         ax,
         vec(vcat(zeros(n)', ph', fill(NaN, n)')),
@@ -663,7 +691,11 @@ function _polar_profile!(
     linewidth::Real = 1.5,
 )
     length(θ) == length(r) ||
-        throw(ArgumentError("Length of r ($(length(r))) and length of phases ($(length(θ))) must be equal."))
+        throw(
+            ArgumentError(
+                "Length of r ($(length(r))) and length of phases ($(length(θ))) must be equal.",
+            ),
+        )
     return GLMakie.lines!(ax, [θ; θ[1]], [r; r[1]]; color = color, linewidth = linewidth)
 end
 
@@ -697,7 +729,11 @@ function _phase_bars!(
     ref::Union{Nothing, Real} = nothing,
 )
     length(bins) == length(v) ||
-        throw(ArgumentError("Length of v ($(length(v))) and number of bins ($(length(bins))) must be equal."))
+        throw(
+            ArgumentError(
+                "Length of v ($(length(v))) and number of bins ($(length(bins))) must be equal.",
+            ),
+        )
     GLMakie.barplot!(
         ax, rad2deg.(bins), v;
         width = 360 / length(bins), gap = 0.05, color = color,
@@ -766,7 +802,11 @@ function _mask_segments!(
     linewidth::Real = 5,
 )::Nothing
     size(mask) == size(y) ||
-        throw(ArgumentError("Size of mask $(size(mask)) and size of values $(size(y)) do not match."))
+        throw(
+            ArgumentError(
+                "Size of mask $(size(mask)) and size of values $(size(y)) do not match.",
+            ),
+        )
     for k in axes(y, 1)
         any(@view mask[k, :]) || continue
         GLMakie.lines!(ax, x, [mask[k, i] ? y[k, i] : NaN for i in axes(y, 2)];
@@ -811,7 +851,9 @@ function _plot_topo_series(
         throw(ArgumentError("Length of sig must match the number of windows."))
     for (_, v, _, _) in rows
         size(v) == (DataFrames.nrow(locs), nw) || throw(
-            ArgumentError("Values must have the shape (channels, windows) = ($(DataFrames.nrow(locs)), $nw)."),
+            ArgumentError(
+                "Values must have the shape (channels, windows) = ($(DataFrames.nrow(locs)), $nw).",
+            ),
         )
     end
 

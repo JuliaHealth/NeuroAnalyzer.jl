@@ -796,7 +796,13 @@ function plot_fi(
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
     ep = _plot_obj_ep(obj, ep)
     fi = frqinst(obj; ch = clabel, exclude_bad_channels = false)
-    return plot_fi(fi[1, :, ep], obj.epoch_time; xlabel = xlabel, ylabel = ylabel, title = title)
+    return plot_fi(
+        fi[1, :, ep],
+        obj.epoch_time;
+        xlabel = xlabel,
+        ylabel = ylabel,
+        title = title,
+    )
 end
 
 """
@@ -830,7 +836,11 @@ function plot_dwc(
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
     ep = _plot_obj_ep(obj, ep)
     dc = dwd(obj; ch = clabel, type = type, kwargs...)
-    return plot_dwc(dc[1, :, :, ep]; n = isnothing(n) ? size(dc, 2) - 1 : n, t = obj.epoch_time)
+    return plot_dwc(
+        dc[1, :, :, ep];
+        n = isnothing(n) ? size(dc, 2) - 1 : n,
+        t = obj.epoch_time,
+    )
 end
 
 """
@@ -882,7 +892,8 @@ function plot_env(
     xl = _plot_obj_dflt(xlabel, type === :pow ? "Frequency [Hz]" : "Time [s]")
     yl = _plot_obj_dflt(
         ylabel,
-        type === :pow ? "Power [dB]" : type === :spec ? "Frequency [Hz]" : "Amplitude [$units]",
+        type === :pow ? "Power [dB]" :
+        type === :spec ? "Frequency [Hz]" : "Amplitude [$units]",
     )
 
     if isnothing(ep)
@@ -894,7 +905,10 @@ function plot_env(
             eu = r.eu[:, 1],
             xlabel = xl,
             ylabel = yl,
-            title = _plot_obj_dflt(title, "$name, channel $clabel\n[mean ± 95% CI of $(nepochs(obj)) epochs]"),
+            title = _plot_obj_dflt(
+                title,
+                "$name, channel $clabel\n[mean ± 95% CI of $(nepochs(obj)) epochs]",
+            ),
         )
     end
     r = fun(obj; ch = clabel, exclude_bad_channels = false, kwargs...)

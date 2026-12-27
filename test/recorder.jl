@@ -64,7 +64,13 @@ obj = recorder_stop!(r)
 @test load_neuro(file).data == obj.data
 @test_throws ArgumentError recorder(device(1, 1); fs = 1, nch = 1, file_name = file)
 # blocks of samples, stopped by the user
-r = recorder(device(1000, 2; block = 10); fs = 1000, nch = 2, file_name = file, overwrite = true)
+r = recorder(
+    device(1000, 2; block = 10);
+    fs = 1000,
+    nch = 2,
+    file_name = file,
+    overwrite = true,
+)
 sleep(0.7)
 obj = recorder_stop!(r)
 @test size(obj.data, 2) >= 500 && obj.data[:, :, 1] == ramp(size(obj.data, 2), 2)
@@ -123,7 +129,8 @@ obj, msg = shown(() -> recorder_stop!(r))
 rm(joinpath(rec_dir, "x.hdf"))
 # wrong number of channels: an error at the start or, if the first sample comes later, at the end
 @test_throws ArgumentError recorder(
-    _ -> sleep(0.2), device(100, 2); fs = 100, nch = 3, file_name = joinpath(rec_dir, "x.hdf"),
+    _ -> sleep(0.2), device(100, 2); fs = 100, nch = 3,
+    file_name = joinpath(rec_dir, "x.hdf"),
 )
 @test length(readdir(rec_dir)) == n_files
 # the file cannot be written: the samples stay in the memory
@@ -192,11 +199,13 @@ t = ceil.((k ./ 100 .* 1.003) ./ 0.016) .* 0.016
 @test NA._rec_gaps(t, 100) == ([1001], [25])
 @test NA._rec_rate(t, 100, 25) ≈ 100 / 1.003 atol = 0.05
 h = Dict{String, Any}(
-    "sampling_rate" => 100, "data_type" => "sensors", "label" => ["a"], "type" => ["other"],
+    "sampling_rate" => 100, "data_type" => "sensors", "label" => ["a"],
+    "type" => ["other"],
     "unit" => [""], "date" => "2027-01-01T10:20:30",
 )
 m = @NamedTuple{time::Float64, type::String, value::String}[
-    (time = 5 * 1.003, type = "stim", value = "a"), (time = 20.25 * 1.003, type = "stim", value = "b"),
+    (time = 5 * 1.003, type = "stim", value = "a"),
+    (time = 20.25 * 1.003, type = "stim", value = "b"),
     (time = 100.0, type = "stim", value = "late"),
 ]
 obj, msg = shown(() -> NA._rec_object(h, [t'; k'], m))
@@ -233,7 +242,8 @@ pts = filter(p -> !isnan(p[1]), w.points[])
 @test count(p -> abs(p[2] - 4) < 0.02, pts) == 2 * cld(2000, 3) # the last row
 fig = plot_cont(r; ch = "eeg", l = 2, gui = false)
 @test fig isa GLMakie.Figure
-@test NA._live_channels(r, ["ch3", "ch1"]) == [3, 1] && NA._live_channels(r, r"ch[12]") == [1, 2]
+@test NA._live_channels(r, ["ch3", "ch1"]) == [3, 1] &&
+      NA._live_channels(r, r"ch[12]") == [1, 2]
 @test_throws ArgumentError plot_cont(r; ch = "ch9", gui = false)
 @test_throws ArgumentError plot_cont(r; l = 100, gui = false)
 
@@ -242,7 +252,12 @@ fig = plot_cont(r; ch = "eeg", l = 2, gui = false)
 @test isnothing(NA._parse_eda_sample("noise"))
 @test_throws ArgumentError eda(; duration = 0)
 @test_throws ArgumentError eda(; port_name = "none")
-r = NA._eda_recorder(device(50, 1); duration = 1, beep = false, file_name = joinpath(rec_dir, "eda.hdf"))
+r = NA._eda_recorder(
+    device(50, 1);
+    duration = 1,
+    beep = false,
+    file_name = joinpath(rec_dir, "eda.hdf"),
+)
 w = NA._rec_window(r; record = true, l = 1)
 # the button starts the recording once
 w.bt_record.clicks[] += 1
@@ -279,8 +294,10 @@ t0 = (Int64(w.t0) - Int64(r.t0)) / 1e9
 obj = recorder_stop!(r)
 m = obj.markers
 @test !("rehearsal" in m.value)
-@test filter(:value => startswith("square"), m).value == ["square 1", "square 2", "square 3"]
-@test count(==("tone"), m.value) == 3 && count(==("space"), m.value) == 3 && count(==("blank"), m.value) == 3 && nrow(m) == 12
+@test filter(:value => startswith("square"), m).value ==
+      ["square 1", "square 2", "square 3"]
+@test count(==("tone"), m.value) == 3 && count(==("space"), m.value) == 3 &&
+      count(==("blank"), m.value) == 3 && nrow(m) == 12
 @test filter(:value => ==("space"), m).type == fill("response", 3)
 # the same times as in the log of the test
 for (value, t) in (

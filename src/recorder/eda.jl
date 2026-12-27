@@ -13,7 +13,8 @@ end
 
 # recording (not started) with the channel of eda()
 _eda_recorder(f::Function; kwargs...)::RECORDER = _recorder(
-    f; fs = _EDA_FS, nch = 1, label = ["eda1"], type = "eda", data_type = "eda", beep = true, kwargs...,
+    f; fs = _EDA_FS, nch = 1, label = ["eda1"], type = "eda", data_type = "eda",
+    beep = true, kwargs...,
 )
 
 """
@@ -54,7 +55,12 @@ function eda(;
     r = _rec_with_port(port_name, _EDA_BAUDRATE, _parse_eda_sample) do f, prepare, close
         return _eda_recorder(f; duration, file_name, overwrite, prepare, close)
     end
-    w = _rec_window(r; record = true, l = min(duration, _REC_BUFFER), title = "Electrodermal activity")
+    w = _rec_window(
+        r;
+        record = true,
+        l = min(duration, _REC_BUFFER),
+        title = "Electrodermal activity",
+    )
     _rec_show(r, w, "NeuroRecorder: eda()")
     return recorder_stop!(r)
 end

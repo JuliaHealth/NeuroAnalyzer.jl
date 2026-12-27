@@ -59,7 +59,11 @@ function import_landmarks(
     elseif ext == ".xml"
         _landmarks_egi(file_name)..., "EGI coordinates"
     else
-        throw(ArgumentError("$file_name: unsupported landmark file (.fif, .fif.gz, .mat, .elc, .set, .xml or a Curry recording)."))
+        throw(
+            ArgumentError(
+                "$file_name: unsupported landmark file (.fif, .fif.gz, .mat, .elc, .set, .xml or a Curry recording).",
+            ),
+        )
     end
     isempty(lbl) && throw(ArgumentError("$file_name contains no anatomical landmarks."))
     isnothing(frame) || (f = frame)
@@ -123,14 +127,26 @@ function _landmarks_bst(file_name::String)
     end
     scs = get(d, "SCS", nothing)
     (scs isa AbstractDict && all(k -> haskey(scs, k), ("NAS", "LPA", "RPA", "R", "T"))) ||
-        throw(ArgumentError("$file_name is not a Brainstorm MRI with fiducials (SCS: NAS, LPA, RPA, R, T)."))
+        throw(
+            ArgumentError(
+                "$file_name is not a Brainstorm MRI with fiducials (SCS: NAS, LPA, RPA, R, T).",
+            ),
+        )
     R = scs["R"]
     T = scs["T"]
-    (R isa AbstractMatrix{<:Real} && size(R) == (3, 3) && T isa AbstractArray{<:Real} && length(T) == 3) ||
-        throw(ArgumentError("$file_name: the MRI → SCS transform (SCS.R, SCS.T) is not defined."))
+    (
+        R isa AbstractMatrix{<:Real} && size(R) == (3, 3) && T isa AbstractArray{<:Real} &&
+        length(T) == 3
+    ) ||
+        throw(
+            ArgumentError(
+                "$file_name: the MRI → SCS transform (SCS.R, SCS.T) is not defined.",
+            ),
+        )
     lbl = String[]
     pos = Vector{Float64}[]
-    add!(l, p) = p isa AbstractArray{<:Real} && length(p) == 3 &&
+    add!(l, p) =
+        p isa AbstractArray{<:Real} && length(p) == 3 &&
         (push!(lbl, l); push!(pos, R * Float64.(vec(p)) .+ Float64.(vec(T))))
     for (k, l) in ("NAS" => "nasion", "LPA" => "lpa", "RPA" => "rpa")
         add!(l, scs[k])
@@ -155,7 +171,10 @@ function _landmarks_elc(file_name::String)
     for (i, l) in enumerate(lines)
         if startswith(lowercase(l), "unitposition")
             u = lowercase(last(split(l)))
-            scale = u == "m" ? 1000.0 : u == "cm" ? 10.0 : u == "mm" ? 1.0 :
+            scale =
+                u == "m" ? 1000.0 :
+                u == "cm" ? 10.0 :
+                u == "mm" ? 1.0 :
                 throw(ArgumentError("$file_name: unknown unit $u."))
         elseif startswith(lowercase(l), "numberpositions")
             n = parse(Int64, last(split(l)))
@@ -166,12 +185,24 @@ function _landmarks_elc(file_name::String)
         end
     end
     (isnothing(n) || isnothing(ip) || isnothing(il)) &&
-        throw(ArgumentError("$file_name is not an ASA electrode file (NumberPositions, Positions, Labels)."))
+        throw(
+            ArgumentError(
+                "$file_name is not an ASA electrode file (NumberPositions, Positions, Labels).",
+            ),
+        )
     # positions may be written as "label: x y z" or "x y z"; labels may be several per line
     pp = [split(last(split(l, ':'))) for l in lines[(ip + 1):(il - 1)] if !isempty(l)]
-    labels = reduce(vcat, [split(l) for l in lines[(il + 1):end] if !isempty(l)]; init = SubString{String}[])
+    labels = reduce(
+        vcat,
+        [split(l) for l in lines[(il + 1):end] if !isempty(l)];
+        init = SubString{String}[],
+    )
     (length(pp) >= n && length(labels) >= n) ||
-        throw(ArgumentError("$file_name: fewer positions or labels than NumberPositions ($n)."))
+        throw(
+            ArgumentError(
+                "$file_name: fewer positions or labels than NumberPositions ($n).",
+            ),
+        )
     lbl = String[]
     pos = Vector{Float64}[]
     for i = 1:n

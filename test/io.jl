@@ -162,7 +162,8 @@ for m = 1:2
     @test all(any(isapprox(a_am.ic[i, :], ic_ref[j, :]) for j = 1:4) for i = 1:4)
     @test a_am.ic_mw * a_am.ic ≈ x_am .- mn_am
 end
-a_am3 = import_amica(e_am; ch = "all", path = joinpath(testfiles_path, "eeg", "amicaout-pca"))
+a_am3 =
+    import_amica(e_am; ch = "all", path = joinpath(testfiles_path, "eeg", "amicaout-pca"))
 @test size(a_am3.ic) == (3, size(x_am, 2)) && size(a_am3.ic_mw) == (4, 3)
 @test_throws ArgumentError import_amica(e_am; ch = "all", path = d_am, model = 3)
 # epoched signal: components of each epoch
@@ -192,14 +193,18 @@ open(f_bstl, "w") do io
     for (j, t) in enumerate(eachrow(srf_ref.faces))
         a, b, c = (srf_ref.vertices[k, :] ./ 10 for k in t)
         nrm = NA.LinearAlgebra.normalize(NA.LinearAlgebra.cross(b - a, c - a))
-        foreach(x -> write(io, htol(Float32(x))), [nrm; a; (iseven(j) ? (c, b) : (b, c))...])
+        foreach(
+            x -> write(io, htol(Float32(x))),
+            [nrm; a; (iseven(j) ? (c, b) : (b, c))...],
+        )
         write(io, UInt16(0))
     end
 end
 srf = import_stl(f_bstl; unit = :cm, frame = :head)
 @test size(srf.vertices) == size(srf_ref.vertices) && size(srf.faces) == size(srf_ref.faces)
 @test srf.frame === :head && srf.header[:file_type] == "STL (binary)" && isempty(srf.values)
-@test sortslices(srf.vertices; dims = 1) ≈ sortslices(srf_ref.vertices; dims = 1) atol = 1e-4
+@test sortslices(srf.vertices; dims = 1) ≈ sortslices(srf_ref.vertices; dims = 1) atol =
+    1e-4
 # every edge is shared by two triangles, in opposite directions (closed, consistent winding)
 edg = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(srf.faces) for i = 1:3]
 @test allunique(edg) && Set(reverse.(edg)) == Set(edg)
@@ -228,7 +233,7 @@ open(f_stl, "w") do io
         println(io, "    endloop")
         println(io, "  endfacet")
     end
-    println(io, "endsolid tetra")
+    return println(io, "endsolid tetra")
 end
 srf = import_stl(f_stl; unit = :m)
 @test size(srf.vertices) == (4, 3) && size(srf.faces) == (4, 3)
@@ -256,19 +261,24 @@ sv = sum(eachrow(srf.faces)) do t
     return NA.LinearAlgebra.dot(a, NA.LinearAlgebra.cross(b, c)) / 6
 end
 @test sv > 0
-@test import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"); tkr = true).frame === :tkr
+@test import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"); tkr = true).frame ===
+      :tkr
 # file without volume geometry
 srf = import_surf(joinpath(testfiles_path, "mesh", "sample-outer_skin.surf"))
 @test srf.frame === :tkr && isnothing(srf.header[:c_ras])
 # edited copies of the fsaverage scalp: c_ras = [1, 2, 3], useRealRAS, wrong magic number
 srf0 = import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
 b_srf = read(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
-b_srf = [b_srf[1:(first(findfirst(codeunits("cras "), b_srf)) - 1)]; codeunits("cras   = 1 2 3\n")]
+b_srf = [
+    b_srf[1:(first(findfirst(codeunits("cras "), b_srf)) - 1)];
+    codeunits("cras   = 1 2 3\n")
+]
 f_srf = joinpath(tmp, "lh.test")
 write(f_srf, b_srf)
 srf = import_surf(f_srf)
 @test srf.frame === :ras && srf.header[:c_ras] == [1, 2, 3] && srf.faces == srf0.faces
-@test srf.vertices ≈ srf0.vertices .+ [1 2 3] && endswith(srf.header[:volume_file], "T1.mgz")
+@test srf.vertices ≈ srf0.vertices .+ [1 2 3] &&
+      endswith(srf.header[:volume_file], "T1.mgz")
 srf = import_surf(f_srf; tkr = true)
 @test srf.frame === :tkr && srf.vertices == srf0.vertices
 # the flag (Int32) precedes the length of the geometry tag (Int32) and "valid"
@@ -293,13 +303,13 @@ sulc = import_curv(joinpath(testfiles_path, "mesh", "lh.sulc"))
 f_curv = joinpath(tmp, "rh.sulc")
 open(f_curv, "w") do io
     write(io, UInt8[0, 0, 4, 0, 0, 4])
-    foreach(x -> write(io, hton(Int16(x))), [100, -250, 0, 7])
+    return foreach(x -> write(io, hton(Int16(x))), [100, -250, 0, 7])
 end
 @test import_curv(f_curv) == [1.0, -2.5, 0.0, 0.07]
 f_curv2 = joinpath(tmp, "curv2")
 open(f_curv2, "w") do io
     write(io, UInt8[0xff, 0xff, 0xff], hton(Int32(2)), hton(Int32(0)), hton(Int32(2)))
-    foreach(x -> write(io, hton(Float32(x))), 1:4)
+    return foreach(x -> write(io, hton(Float32(x))), 1:4)
 end
 @test_throws ArgumentError import_curv(f_curv2)
 @test_throws ArgumentError import_curv(joinpath(tmp, "no_such_file"))
@@ -346,7 +356,8 @@ sim = import_simnibs(d_sim)
 @test sim.header[:simulation] == "ernie_TDCS_1_scalar" && sim.header[:type] == "TDCS"
 @test sim.header[:subject] == "m2m_ernie" && sim.header[:anisotropy] == "scalar"
 cond = sim.header[:conductivity]
-@test cond[cond.tissue .== "GM", :conductivity] == [0.275] && cond[cond.tissue .== "Scalp", :tag] == [5]
+@test cond[cond.tissue .== "GM", :conductivity] == [0.275] &&
+      cond[cond.tissue .== "Scalp", :tag] == [5]
 # volumes: subject space, E with 3 components; maxima of the full volumes
 @test sort(collect(keys(sim.volumes))) == [:E, :magnE]
 vm = sim.volumes[:magnE]
@@ -356,7 +367,8 @@ vm = sim.volumes[:magnE]
 @test maximum(vm.data) ≈ 0.48433977f0
 # surface: both hemispheres (left first), fields with units
 srf = sim.surface
-@test srf.frame === :ras && size(srf.vertices, 1) == 761 + 792 && size(srf.faces, 1) == 1396 + 1457
+@test srf.frame === :ras && size(srf.vertices, 1) == 761 + 792 &&
+      size(srf.faces, 1) == 1396 + 1457
 @test sort(collect(keys(srf.values))) == [:E_angle, :E_magn, :E_normal, :v]
 @test srf.header[:units][:E_magn] == "V/m" && srf.header[:units][:E_angle] == "rad"
 @test srf.header[:units][:v] == "V"
@@ -369,9 +381,16 @@ srf = sim.surface
 mt = sim.montage.elements
 @test mt.label == ["F3", "F4"] && mt.channel == [1, 2] && mt.current == [2.0, -2.0]
 @test mt.x ≈ [-44.97, 52.38] && mt.ydir_y ≈ [89.54, 89.87] && mt.shape == [:rect, :rect]
-@test mt.width == [70.0, 70.0] && mt.height == [50.0, 50.0] && mt.thickness[1] == [4.0, 1.0, 4.0]
+@test mt.width == [70.0, 70.0] && mt.height == [50.0, 50.0] &&
+      mt.thickness[1] == [4.0, 1.0, 4.0]
 # MNI space, selected fields, no surface
-sim = import_simnibs(d_sim; space = :mni, fields = [:magnE], surface = false, sim = "ernie_TDCS_1_scalar")
+sim = import_simnibs(
+    d_sim;
+    space = :mni,
+    fields = [:magnE],
+    surface = false,
+    sim = "ernie_TDCS_1_scalar",
+)
 @test collect(keys(sim.volumes)) == [:magnE] && isnothing(sim.surface)
 @test sim.volumes[:magnE].frame === :mni && maximum(sim.volumes[:magnE].data) ≈ 0.44250217f0
 @test isempty(import_simnibs(d_sim; fields = Symbol[], surface = false).volumes)
@@ -386,10 +405,12 @@ sim = import_simnibs(d_sim; space = :mni, fields = [:magnE], surface = false, si
 # position is given by the matrix matsimnibs (centre, axes), the montage by the position on the scalp
 d_tms = joinpath(testfiles_path, "stim", "simnibs-test-tms")
 sim = import_simnibs(d_tms)
-@test sim.header[:type] == "TMS" && sim.header[:simulation] == "ernie_TMS_1-0001_Magstim_70mm_Fig8_scalar"
+@test sim.header[:type] == "TMS" &&
+      sim.header[:simulation] == "ernie_TMS_1-0001_Magstim_70mm_Fig8_scalar"
 @test sim.montage.type === :tms && sim.montage.frame === :ras
 mt = sim.montage.elements
-@test mt.label == ["F3"] && mt.coil == ["Magstim_70mm_Fig8.ccd"] && mt.distance == [4.0] && mt.didt == [1.0]
+@test mt.label == ["F3"] && mt.coil == ["Magstim_70mm_Fig8.ccd"] && mt.distance == [4.0] &&
+      mt.didt == [1.0]
 # scalp position = coil centre + distance × z axis of the coil (into the head): near the F3 electrode of tDCS
 mtx = sim.montage.header[:matsimnibs][1]
 @test [mt.x[1], mt.y[1], mt.z[1]] ≈ mtx[1:3, 4] .+ 4 .* mtx[1:3, 3]
@@ -403,18 +424,22 @@ mtx = sim.montage.header[:matsimnibs][1]
 m_ses = import_simnibs(joinpath(testfiles_path, "stim", "simnibs-test-session-tdcs.mat"))
 @test m_ses isa NA.NIBSMONTAGE && m_ses.type === :tes && m_ses.frame === :ras
 @test m_ses.elements.label == ["F3", "F4"] && m_ses.elements.current == [2.0, -2.0]
-@test m_ses.header[:list] == 1 && m_ses.header[:type] == "TDCS" && m_ses.header[:subject] == "m2m_ernie"
+@test m_ses.header[:list] == 1 && m_ses.header[:type] == "TDCS" &&
+      m_ses.header[:subject] == "m2m_ernie"
 @test m_ses.header[:conductivity][2, :tissue] == "GM"
 f_tms = joinpath(testfiles_path, "stim", "simnibs-test-session-tms.mat")
 m_ses = import_simnibs(f_tms)
 @test m_ses.type === :tms && m_ses.header[:list] == 2 && m_ses.elements.label == ["F3"]
 @test m_ses.elements.coil == ["Magstim_70mm_Fig8.ccd"] && m_ses.elements.didt == [1.0]
 # same coil position as the simulation
-@test [m_ses.elements.x[1], m_ses.elements.y[1], m_ses.elements.z[1]] ≈ [mt.x[1], mt.y[1], mt.z[1]]
+@test [m_ses.elements.x[1], m_ses.elements.y[1], m_ses.elements.z[1]] ≈
+      [mt.x[1], mt.y[1], mt.z[1]]
 @test import_simnibs(f_tms; list = 2).type === :tms
 @test_throws ArgumentError import_simnibs(f_tms; list = 1)
 @test_throws ArgumentError import_simnibs(f_tms; list = 3)
-@test_throws ArgumentError import_simnibs(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+@test_throws ArgumentError import_simnibs(
+    joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"),
+)
 
 @info "Test: export_simnibs()"
 # head model folder with the EEG cap (the cap file is only checked for existence)
@@ -427,7 +452,21 @@ f_ses = joinpath(tmp, "ses-tdcs.mat")
 @test isnothing(export_simnibs(f_ses, m_tdcs; subpath = d_m2m))
 m2 = import_simnibs(f_ses)
 @test m2.type === :tes && m2.frame === :ras && m2.header[:subject] == "m2m_test"
-for c in [:label, :channel, :current, :x, :y, :z, :ydir_x, :ydir_y, :ydir_z, :shape, :width, :height, :thickness]
+for c in [
+    :label,
+    :channel,
+    :current,
+    :x,
+    :y,
+    :z,
+    :ydir_x,
+    :ydir_y,
+    :ydir_z,
+    :shape,
+    :width,
+    :height,
+    :thickness,
+]
     @test m2.elements[!, c] == m_tdcs.elements[!, c]
 end
 @test m2.header[:conductivity] == m_tdcs.header[:conductivity]
@@ -438,55 +477,156 @@ mat = NA.MAT.matread(f_ses)
 @test mat["eeg_cap"] == joinpath(d_m2m, "eeg_positions", "EEG10-10_UI_Jurak_2007.csv")
 @test_throws ArgumentError export_simnibs(f_ses, m_tdcs; subpath = d_m2m)
 # protocol, labels, channels with several electrodes, settings
-hd = nibs_montage(; label = ["C3", "FC1", "FC5", "CP1", "CP5"], current = [2, -2, -2, -2, -2], channel = [1, 2, 2, 2, 2],
-                  shape = :ellipse, width = 12, height = 12, ydir = "Cz")
-p_hd = nibs_protocol(; type = :tACS, montage = hd, duration = 600, frequency = 10, name = "HD tACS")
-export_simnibs(f_ses, p_hd; subpath = d_m2m, pathfem = joinpath(tmp, "out"), fields = [:v, :magnE, :J],
-               space = :both, surface = false, anisotropy = :vn,
-               cond = DataFrame(:tag => [2], :conductivity => [0.3]), overwrite = true)
+hd = nibs_montage(; label = ["C3", "FC1", "FC5", "CP1", "CP5"],
+    current = [2, -2, -2, -2, -2], channel = [1, 2, 2, 2, 2],
+    shape = :ellipse, width = 12, height = 12, ydir = "Cz")
+p_hd = nibs_protocol(;
+    type = :tACS,
+    montage = hd,
+    duration = 600,
+    frequency = 10,
+    name = "HD tACS",
+)
+export_simnibs(f_ses, p_hd; subpath = d_m2m, pathfem = joinpath(tmp, "out"),
+    fields = [:v, :magnE, :J],
+    space = :both, surface = false, anisotropy = :vn,
+    cond = DataFrame(:tag => [2], :conductivity => [0.3]), overwrite = true)
 m2 = import_simnibs(f_ses)
 @test m2.header[:name] == "HD tACS" && m2.header[:anisotropy] == "vn"
 @test m2.elements.label == hd.elements.label && m2.elements.channel == [1, 2, 2, 2, 2]
 @test m2.elements.current == [2.0, -2.0, -2.0, -2.0, -2.0] && all(isnan, m2.elements.x)
 @test m2.elements.shape == fill(:ellipse, 5) && m2.elements.width == fill(12.0, 5)
 cond = m2.header[:conductivity]
-@test cond[cond.tag .== 2, :conductivity] == [0.3] && cond[cond.tag .== 3, :conductivity] == [1.654]
+@test cond[cond.tag .== 2, :conductivity] == [0.3] &&
+      cond[cond.tag .== 3, :conductivity] == [1.654]
 mat = NA.MAT.matread(f_ses)
-@test mat["fields"] == "veJ" && mat["map_to_MNI"] == 1 && mat["map_to_vol"] == 1 && mat["map_to_surf"] == 0
+@test mat["fields"] == "veJ" && mat["map_to_MNI"] == 1 && mat["map_to_vol"] == 1 &&
+      mat["map_to_surf"] == 0
 @test mat["pathfem"] == joinpath(tmp, "out")
 # TMS: 4×4 coil matrices of an imported session; labels with the handle direction
 m_tms = import_simnibs(f_tms)
 export_simnibs(f_ses, m_tms; subpath = d_m2m, overwrite = true)
 m2 = import_simnibs(f_ses)
 @test m2.type === :tms && m2.header[:matsimnibs] == m_tms.header[:matsimnibs]
-@test [m2.elements.x m2.elements.y m2.elements.z] ≈ [m_tms.elements.x m_tms.elements.y m_tms.elements.z]
+@test [m2.elements.x m2.elements.y m2.elements.z] ≈
+      [m_tms.elements.x m_tms.elements.y m_tms.elements.z]
 @test m2.elements.didt == [1.0] && m2.elements.coil == ["Magstim_70mm_Fig8.ccd"]
-t = nibs_montage(; type = :tms, label = ["C3", "C4"], ydir = ["CP3", "CP4"], coil = "Magstim_70mm_Fig8.ccd", didt = 50)
+t = nibs_montage(;
+    type = :tms,
+    label = ["C3", "C4"],
+    ydir = ["CP3", "CP4"],
+    coil = "Magstim_70mm_Fig8.ccd",
+    didt = 50,
+)
 export_simnibs(f_ses, t; subpath = d_m2m, overwrite = true)
 m2 = import_simnibs(f_ses)
-@test m2.elements.label == ["C3", "C4"] && m2.elements.didt == [50.0, 50.0] && m2.elements.distance == [4.0, 4.0]
+@test m2.elements.label == ["C3", "C4"] && m2.elements.didt == [50.0, 50.0] &&
+      m2.elements.distance == [4.0, 4.0]
 # errors
 @test_throws ArgumentError export_simnibs(joinpath(tmp, "ses.txt"), hd; subpath = d_m2m)
-@test_throws ArgumentError export_simnibs(f_ses, hd; subpath = d_m2m, overwrite = true, fields = [:x])
-@test_throws ArgumentError export_simnibs(f_ses, hd; subpath = d_m2m, overwrite = true, fields = Symbol[])
-@test_throws ArgumentError export_simnibs(f_ses, hd; subpath = d_m2m, overwrite = true, space = :tkr)
-@test_throws ArgumentError export_simnibs(f_ses, hd; subpath = d_m2m, overwrite = true, anisotropy = :x)
-@test_throws ArgumentError export_simnibs(f_ses, t; subpath = d_m2m, overwrite = true, fields = [:v])
-@test_throws ArgumentError export_simnibs(f_ses, hd; subpath = d_m2m, overwrite = true, cond = DataFrame(:tag => [2]))
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    hd;
+    subpath = d_m2m,
+    overwrite = true,
+    fields = [:x],
+)
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    hd;
+    subpath = d_m2m,
+    overwrite = true,
+    fields = Symbol[],
+)
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    hd;
+    subpath = d_m2m,
+    overwrite = true,
+    space = :tkr,
+)
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    hd;
+    subpath = d_m2m,
+    overwrite = true,
+    anisotropy = :x,
+)
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    t;
+    subpath = d_m2m,
+    overwrite = true,
+    fields = [:v],
+)
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    hd;
+    subpath = d_m2m,
+    overwrite = true,
+    cond = DataFrame(:tag => [2]),
+)
 # TMS without the handle direction, coil model or dI/dt
-@test_throws ArgumentError export_simnibs(f_ses, nibs_montage(; type = :tms, label = "C3", coil = "c.ccd"); subpath = d_m2m, overwrite = true)
-@test_throws ArgumentError export_simnibs(f_ses, nibs_montage(; type = :tms, label = "C3", ydir = "CP3"); subpath = d_m2m, overwrite = true)
-@test_throws ArgumentError export_simnibs(f_ses, nibs_montage(; type = :tms, label = "C3", ydir = "CP3", coil = "c.ccd", didt = NaN); subpath = d_m2m, overwrite = true)
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    nibs_montage(; type = :tms, label = "C3", coil = "c.ccd");
+    subpath = d_m2m,
+    overwrite = true,
+)
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    nibs_montage(; type = :tms, label = "C3", ydir = "CP3");
+    subpath = d_m2m,
+    overwrite = true,
+)
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    nibs_montage(; type = :tms, label = "C3", ydir = "CP3", coil = "c.ccd", didt = NaN);
+    subpath = d_m2m,
+    overwrite = true,
+)
 # channels not numbered 1, 2, …; coordinates not in the space of the subject; cap not in the head model
-@test_throws ArgumentError export_simnibs(f_ses, nibs_montage(; label = ["C3", "C4"], current = [1, -1], channel = [1, 3]); subpath = d_m2m, overwrite = true)
-m_mni = nibs_montage(; label = ["a", "b"], current = [1, -1], x = [-40, 40], y = 0, z = 60, frame = :mni)
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    nibs_montage(; label = ["C3", "C4"], current = [1, -1], channel = [1, 3]);
+    subpath = d_m2m,
+    overwrite = true,
+)
+m_mni = nibs_montage(;
+    label = ["a", "b"],
+    current = [1, -1],
+    x = [-40, 40],
+    y = 0,
+    z = 60,
+    frame = :mni,
+)
 @test_throws ArgumentError export_simnibs(f_ses, m_mni; subpath = d_m2m, overwrite = true)
-@test_throws ArgumentError export_simnibs(f_ses, nibs_montage(; anode = "C3", cathode = "C4", current = 1, cap = "other_cap"); subpath = d_m2m, overwrite = true)
+@test_throws ArgumentError export_simnibs(
+    f_ses,
+    nibs_montage(; anode = "C3", cathode = "C4", current = 1, cap = "other_cap");
+    subpath = d_m2m,
+    overwrite = true,
+)
 
 @info "Test: run_simnibs()"
-@test_throws ArgumentError run_simnibs(hd; subpath = d_m2m, out_dir = joinpath(tmp, "out"), simnibs = joinpath(tmp, "no_such_simnibs"))
-@test_throws ArgumentError run_simnibs(hd; subpath = d_m2m, out_dir = joinpath(tmp, "out"), space = :both)
-@test_throws ArgumentError run_simnibs(hd; subpath = d_m2m, out_dir = joinpath(tmp, "out"), cpus = 0)
+@test_throws ArgumentError run_simnibs(
+    hd;
+    subpath = d_m2m,
+    out_dir = joinpath(tmp, "out"),
+    simnibs = joinpath(tmp, "no_such_simnibs"),
+)
+@test_throws ArgumentError run_simnibs(
+    hd;
+    subpath = d_m2m,
+    out_dir = joinpath(tmp, "out"),
+    space = :both,
+)
+@test_throws ArgumentError run_simnibs(
+    hd;
+    subpath = d_m2m,
+    out_dir = joinpath(tmp, "out"),
+    cpus = 0,
+)
 
 @info "Test: import_bst_surf()"
 # ICBM152 2023b scalp: SCS (m, ALS) → head frame (mm, RAS); Brainstorm winding is reversed
@@ -496,8 +636,12 @@ srf = import_bst_surf(joinpath(testfiles_path, "mesh", "tess_head.mat"))
 @test _closed_outward(srf)
 # nose in front (+y), ears at ±x
 @test round.(vec(maximum(srf.vertices; dims = 1))) == [88.0, 116.0, 149.0]
-@test_throws ArgumentError import_bst_surf(joinpath(testfiles_path, "mesh", "subjectimage_T1.mat"))
-@test_throws ArgumentError import_bst_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
+@test_throws ArgumentError import_bst_surf(
+    joinpath(testfiles_path, "mesh", "subjectimage_T1.mat"),
+)
+@test_throws ArgumentError import_bst_surf(
+    joinpath(testfiles_path, "mesh", "outer_skin.surf"),
+)
 
 @info "Test: import_bst_mri()"
 f_bmri = joinpath(testfiles_path, "mesh", "subjectimage_T1.mat")
@@ -510,10 +654,13 @@ bmat = NA.MAT.matread(f_bmri)
 lm_b = import_landmarks(f_bmri)
 for (k, l) in ("NAS" => "nasion", "LPA" => "lpa", "RPA" => "rpa")
     ijk = vec(bmat["SCS"][k]) .- 1
-    @test (bmri.affine * [ijk; 1])[1:3] ≈ collect(lm_b[lm_b.label .== l, [:x, :y, :z]][1, :])
+    @test (bmri.affine * [ijk; 1])[1:3] ≈
+          collect(lm_b[lm_b.label .== l, [:x, :y, :z]][1, :])
 end
 @test_throws ArgumentError import_bst_mri(joinpath(testfiles_path, "mesh", "tess_head.mat"))
-@test_throws ArgumentError import_bst_mri(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+@test_throws ArgumentError import_bst_mri(
+    joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"),
+)
 @test_throws ArgumentError import_bst_mri(joinpath(tmp, "no_such_file.mat"))
 
 @info "Test: import_ft_surf()"
@@ -523,7 +670,10 @@ srf = import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"))
 @test all(s -> s.frame === :unknown && s.header[:unit] === :mm, srf)
 @test [s.header[:conductivity] for s in srf] ≈ [0.33, 0.004125, 0.33] atol = 1e-6
 @test all(_closed_outward, srf)
-@test all(s -> s.frame === :mni, import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"); frame = :mni))
+@test all(
+    s -> s.frame === :mni,
+    import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"); frame = :mni),
+)
 # synthetic mesh: tetrahedron in m, CTF (ALS) head coordinates, inward winding, per-vertex value
 f_ft = joinpath(tmp, "ft_mesh.mat")
 NA.MAT.matwrite(
@@ -540,7 +690,8 @@ NA.MAT.matwrite(
 )
 srf = import_ft_surf(f_ft)
 @test length(srf) == 1 && srf[1].frame === :head && srf[1].header[:coord_system] == "ctf"
-@test srf[1].vertices[2, :] ≈ [0.0, 100.0, 0.0] && srf[1].vertices[3, :] ≈ [-100.0, 0.0, 0.0]
+@test srf[1].vertices[2, :] ≈ [0.0, 100.0, 0.0] &&
+      srf[1].vertices[3, :] ≈ [-100.0, 0.0, 0.0]
 @test _closed_outward(srf[1]) && srf[1].values[:curv] == reshape([1.0, 2.0, 3.0, 4.0], :, 1)
 srf = import_ft_surf(f_ft; unit = :mm, frame = :unknown)
 @test srf[1].frame === :unknown && srf[1].vertices[2, :] ≈ [0.1, 0.0, 0.0]
@@ -556,10 +707,13 @@ bem = import_bem(joinpath(testfiles_path, "mesh", "sample-320-320-320-bem-sol.fi
 @test [s.header[:surface] for s in bem.surfaces] == ["inner_skull", "outer_skull", "scalp"]
 @test bem.header[:surface_ids] == [1, 3, 4] && bem.conductivity == [0.3, 0.006, 0.3]
 @test all(s -> size(s.vertices, 1) == 162 && size(s.faces, 1) == 320, bem.surfaces)
-@test bem.surfaces[1].vertices[1, :] ≈ [0.6140999612398446, -7.900900207459927, 102.72470116615295]
-@test bem.surfaces[3].vertices[1, :] ≈ [-1.3635000213980675, -0.8710999973118305, 115.84559828042984]
+@test bem.surfaces[1].vertices[1, :] ≈
+      [0.6140999612398446, -7.900900207459927, 102.72470116615295]
+@test bem.surfaces[3].vertices[1, :] ≈
+      [-1.3635000213980675, -0.8710999973118305, 115.84559828042984]
 @test bem.surfaces[2].faces[1, :] == [1, 45, 43]
-@test bem.surfaces[3].values[:normals][1, :] ≈ [-0.028582070730491904, -0.06498447851084319, 0.997476858270622] atol = 1e-6
+@test bem.surfaces[3].values[:normals][1, :] ≈
+      [-0.028582070730491904, -0.06498447851084319, 0.997476858270622] atol = 1e-6
 @test size(bem.solution) == (486, 486)
 @test sum(bem.solution) ≈ 174.9599609375 rtol = 1e-6
 @test bem.solution[1, 1:2] == [1.0249923467636108, -0.001957377651706338]
@@ -568,12 +722,18 @@ bem = import_bem(joinpath(testfiles_path, "mesh", "sample-320-320-320-bem-sol.fi
 bem = import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
 @test length(bem.surfaces) == 1 && isempty(bem.solution) && bem.conductivity == [0.3]
 @test bem.surfaces[1].header[:surface] == "inner_skull"
-@test bem.surfaces[1].vertices[6, :] ≈ [19.889499992132187, -68.17799806594849, 77.85079628229141]
+@test bem.surfaces[1].vertices[6, :] ≈
+      [19.889499992132187, -68.17799806594849, 77.85079628229141]
 @test_throws ArgumentError import_bem(joinpath(tmp, "no_such_file.fif"))
 @test_throws ArgumentError import_bem(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
-@test_throws ArgumentError import_bem(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
+@test_throws ArgumentError import_bem(
+    joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"),
+)
 # conductivities given
-@test import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"); conductivity = [0.33]).conductivity == [0.33]
+@test import_bem(
+    joinpath(testfiles_path, "mesh", "sample-320-bem.fif");
+    conductivity = [0.33],
+).conductivity == [0.33]
 
 @info "Test: import_tri(), import_bem() (bem/ folder, surface files)"
 # MNE ASCII triangles: nested tetrahedra (scaled 1, 2, 3), triangles clockwise (MNE-C):
@@ -581,15 +741,16 @@ bem = import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
 tet_v = [0.0 0 0; 1 0 0; 0 1 0; 0 0 1] .- 0.25
 tet_f = [1 2 3; 1 4 2; 1 3 4; 2 4 3]
 bem_dir = mkpath(joinpath(tmp, "bem"))
-for (k, (n, numbered)) in enumerate((("inner_skull", true), ("outer_skull", false), ("outer_skin", true)))
+for (k, (n, numbered)) in
+    enumerate((("inner_skull", true), ("outer_skull", false), ("outer_skin", true)))
     open(joinpath(bem_dir, "$n.tri"), "w") do io
         println(io, 4)
-        for i in 1:4
+        for i = 1:4
             p = join(tet_v[i, :] .* k, " ")
             println(io, numbered ? "$i $p 0 0 1" : p)
         end
         println(io, 4)
-        for i in 1:4
+        for i = 1:4
             println(io, (numbered ? "$i " : "") * join(tet_f[i, :], " "))
         end
     end
@@ -615,20 +776,27 @@ bem_c = import_bem(bem_dir)
 @test isempty(NA._bem_crossings(bem_c.surfaces))
 bem_c.surfaces[2].vertices = bem_c.surfaces[2].vertices .* [0.3 1 1]
 @test length(NA._bem_crossings(bem_c.surfaces)) == 2
-@test occursin("bem_repair", mktemp() do f, io
-    v_old = NA.verbose
-    NA.verbose = true
-    try
-        redirect_stdout(() -> redirect_stderr(() -> NA._bem_warn_crossings(bem_c), io), io)
-    finally
-        NA.verbose = v_old
-    end
-    flush(io)
-    read(f, String)
-end)
+@test occursin(
+    "bem_repair",
+    mktemp() do f, io
+        v_old = NA.verbose
+        NA.verbose = true
+        try
+            redirect_stdout(
+                () -> redirect_stderr(() -> NA._bem_warn_crossings(bem_c), io),
+                io,
+            )
+        finally
+            NA.verbose = v_old
+        end
+        flush(io)
+        read(f, String)
+    end,
+)
 # surface files, innermost first; FreeSurfer .surf
 f3 = joinpath.(bem_dir, ["inner_skull.tri", "outer_skull.tri", "outer_skin.tri"])
-@test import_bem(f3; conductivity = [0.33, 0.0042, 0.33]).conductivity == [0.33, 0.0042, 0.33]
+@test import_bem(f3; conductivity = [0.33, 0.0042, 0.33]).conductivity ==
+      [0.33, 0.0042, 0.33]
 @test_throws ArgumentError import_bem(f3[[2, 1, 3]])
 @test_throws ArgumentError import_bem(f3[1:2])
 bem = import_bem([joinpath(testfiles_path, "mesh", "outer_skin.surf")])
@@ -647,34 +815,66 @@ T = import_trans(joinpath(testfiles_path, "mesh", "sample_audvis_raw-trans.fif")
     -0.03578702 0.58295429 0.81171638 -27.55522
     0 0 0 1
 ] atol = 1e-5
-@test import_trans(joinpath(testfiles_path, "mesh", "sample_audvis_raw-trans.fif"); from = :tkr, to = :head) ≈ inv(T)
+@test import_trans(
+    joinpath(testfiles_path, "mesh", "sample_audvis_raw-trans.fif");
+    from = :tkr,
+    to = :head,
+) ≈ inv(T)
 # several transforms: device → head, MRI → head
-Tdh = import_trans(joinpath(testfiles_path, "mesh", "all-trans.fif"); from = :device, to = :head)
+Tdh = import_trans(
+    joinpath(testfiles_path, "mesh", "all-trans.fif");
+    from = :device,
+    to = :head,
+)
 @test Tdh[1:3, 4] ≈ [-6.12931, 0.06361, 64.74152] atol = 1e-4
-@test import_trans(joinpath(testfiles_path, "mesh", "all-trans.fif"); from = :tkr, to = :head) ≈ inv(T) atol = 1e-4
-@test_throws ArgumentError import_trans(joinpath(testfiles_path, "mesh", "all-trans.fif"); from = :device, to = :tkr)
-@test_throws ArgumentError import_trans(joinpath(testfiles_path, "mesh", "all-trans.fif"); from = :head, to = :head)
-@test_throws ArgumentError import_trans(joinpath(testfiles_path, "mesh", "all-trans.fif"); from = :mni)
-@test_throws ArgumentError import_trans(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
+@test import_trans(
+    joinpath(testfiles_path, "mesh", "all-trans.fif");
+    from = :tkr,
+    to = :head,
+) ≈ inv(T) atol = 1e-4
+@test_throws ArgumentError import_trans(
+    joinpath(testfiles_path, "mesh", "all-trans.fif");
+    from = :device,
+    to = :tkr,
+)
+@test_throws ArgumentError import_trans(
+    joinpath(testfiles_path, "mesh", "all-trans.fif");
+    from = :head,
+    to = :head,
+)
+@test_throws ArgumentError import_trans(
+    joinpath(testfiles_path, "mesh", "all-trans.fif");
+    from = :mni,
+)
+@test_throws ArgumentError import_trans(
+    joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"),
+)
 @test_throws ArgumentError import_trans(joinpath(tmp, "no_such_file.fif"))
 
 @info "Test: import_src()"
 # small MNE-Python source spaces (NEURO-testing-data/FORMATS/FIF/source-spaces, reference values
 # from mne.read_source_spaces, MNE 1.13; vertex numbers 1-based, mm)
 src = import_src(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
-@test size(src.pos) == (36, 3) && src.spaces == [:lh, :rh] && src.kind == [:surface, :surface]
-@test src.space == [fill(1, 18); fill(2, 18)] && src.vertices[1:3] == [1, 2, 3] && src.frame === :tkr
-@test src.pos[1, :] ≈ [-29.197003692388535, -69.52133774757385, 40.47296568751335] atol = 1e-4
-@test src.pos[19, :] ≈ [31.519930809736252, -69.44847851991653, 42.515501379966736] atol = 1e-4
-@test src.normals[1, :] ≈ [0.9691943526268005, -0.20279982686042786, -0.1397661566734314] atol = 1e-6
+@test size(src.pos) == (36, 3) && src.spaces == [:lh, :rh] &&
+      src.kind == [:surface, :surface]
+@test src.space == [fill(1, 18); fill(2, 18)] && src.vertices[1:3] == [1, 2, 3] &&
+      src.frame === :tkr
+@test src.pos[1, :] ≈ [-29.197003692388535, -69.52133774757385, 40.47296568751335] atol =
+    1e-4
+@test src.pos[19, :] ≈ [31.519930809736252, -69.44847851991653, 42.515501379966736] atol =
+    1e-4
+@test src.normals[1, :] ≈ [0.9691943526268005, -0.20279982686042786, -0.1397661566734314] atol =
+    1e-6
 @test size(src.triangles[1]) == (32, 3) && src.triangles[1][1:2, :] == [18 16 17; 16 8 9]
 @test src.triangles[2][1:2, :] == [18 16 14; 16 9 11]
-@test src.header[:subject] == "sample" && [s[:id] for s in src.header[:spaces]] == [101, 102]
+@test src.header[:subject] == "sample" &&
+      [s[:id] for s in src.header[:spaces]] == [101, 102]
 @test repr(src) == "SOURCESPACE(36 sources, lh + rh, tkr)"
 @test occursin("lh (surface): 18 sources, 32 triangles", repr(MIME("text/plain"), src))
 # discrete points (grid in a sphere without an MRI)
 src = import_src(joinpath(testfiles_path, "mesh", "mne-test-discrete-src.fif"))
-@test size(src.pos, 1) == 163 && src.kind == [:discrete] && src.vertices[1:3] == [104, 112, 113]
+@test size(src.pos, 1) == 163 && src.kind == [:discrete] &&
+      src.vertices[1:3] == [104, 112, 113]
 @test src.pos[1, :] ≈ [0.0, -50.0, -25.0] atol = 1e-4
 @test isempty(src.triangles[1])
 # volume grid inside the inner skull
@@ -684,7 +884,9 @@ src = import_src(joinpath(testfiles_path, "mesh", "mne-test-vol-src.fif"))
 @test src.pos[1, :] ≈ [-20.0, -60.0, -20.0] atol = 1e-4
 @test src.header[:spaces][1][:shape] == [9, 10, 10]
 @test src.header[:spaces][1][:vox2mm][1:3, 4] ≈ [-80.0, -100.0, -60.0] atol = 1e-4
-@test_throws ArgumentError import_src(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
+@test_throws ArgumentError import_src(
+    joinpath(testfiles_path, "mesh", "sample-320-bem.fif"),
+)
 @test_throws ArgumentError import_src(joinpath(tmp, "no_such_file.fif"))
 
 @info "Test: import_stc()"
@@ -692,15 +894,24 @@ src = import_src(joinpath(testfiles_path, "mesh", "mne-test-vol-src.fif"))
 # reference values from mne.read_source_estimate, MNE 1.13; vertex numbers 1-based)
 src = import_src(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
 # both hemispheres (the right one loaded with the left one); left: 12 of 18 sources
-stc = import_stc(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"), src; measure = :current, units = "A·m")
-@test size(stc.data) == (30, 1, 5) && stc.src.spaces == [:lh, :rh] && stc.src.space == [fill(1, 12); fill(2, 18)]
-@test stc.src.vertices[1:12] == [1, 2, 3, 5, 6, 8, 9, 11, 13, 14, 16, 18] && stc.src.vertices[13:end] == 1:18
-@test stc.time ≈ [-0.1, -0.09, -0.08, -0.07, -0.06] && stc.measure === :current && stc.units == "A·m"
+stc = import_stc(
+    joinpath(testfiles_path, "mesh", "mne-test-lh.stc"),
+    src;
+    measure = :current,
+    units = "A·m",
+)
+@test size(stc.data) == (30, 1, 5) && stc.src.spaces == [:lh, :rh] &&
+      stc.src.space == [fill(1, 12); fill(2, 18)]
+@test stc.src.vertices[1:12] == [1, 2, 3, 5, 6, 8, 9, 11, 13, 14, 16, 18] &&
+      stc.src.vertices[13:end] == 1:18
+@test stc.time ≈ [-0.1, -0.09, -0.08, -0.07, -0.06] && stc.measure === :current &&
+      stc.units == "A·m"
 @test stc.data[1, 1, 1:2] ≈ [3.4558420014541014e-10, 8.216181623943442e-10]
 @test stc.data[end, 1, 1:2] ≈ [-4.20857015903664e-10, -2.285353711828364e-10]
 @test sum(stc.data) ≈ -1.2198071885904938e-08 rtol = 1e-6
 @test stc.src.pos[2, :] == src.pos[2, :] && stc.src.pos[4, :] == src.pos[5, :]
-@test all(t -> all(<=(12), t), eachrow(stc.src.triangles[1])) && size(stc.src.triangles[2]) == (32, 3)
+@test all(t -> all(<=(12), t), eachrow(stc.src.triangles[1])) &&
+      size(stc.src.triangles[2]) == (32, 3)
 @test import_stc(joinpath(testfiles_path, "mesh", "mne-test-rh.stc"), src).data == stc.data
 @test length(stc.header[:files]) == 2 && stc.header[:file_type] == "STC"
 # w: first time point
@@ -710,13 +921,23 @@ w = import_stc(joinpath(testfiles_path, "mesh", "mne-test-rh.w"), src)
 # volume
 vsrc = import_src(joinpath(testfiles_path, "mesh", "mne-test-vol-src.fif"))
 vstc = import_stc(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"), vsrc)
-@test size(vstc.data) == (155, 1, 3) && vstc.src.vertices[1:3] == [202, 203, 204] && vstc.time ≈ [0.0, 0.005, 0.01]
+@test size(vstc.data) == (155, 1, 3) && vstc.src.vertices[1:3] == [202, 203, 204] &&
+      vstc.time ≈ [0.0, 0.005, 0.01]
 @test vstc.data[1, 1, :] ≈ [0.8333426117897034, -0.5904349684715271, -1.0560789108276367]
 @test sum(vstc.data) ≈ -12.593268394470215 rtol = 1e-6
 # a different source space, wrong file types
-@test_throws ArgumentError import_stc(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"), src)
-@test_throws ArgumentError import_stc(joinpath(testfiles_path, "mesh", "mne-test-lh.stc"), vsrc)
-@test_throws ArgumentError import_stc(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"), src)
+@test_throws ArgumentError import_stc(
+    joinpath(testfiles_path, "mesh", "mne-test-vl.stc"),
+    src,
+)
+@test_throws ArgumentError import_stc(
+    joinpath(testfiles_path, "mesh", "mne-test-lh.stc"),
+    vsrc,
+)
+@test_throws ArgumentError import_stc(
+    joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"),
+    src,
+)
 @test_throws ArgumentError import_stc(joinpath(tmp, "no_such_file.stc"), src)
 
 @info "Test: export_stc()"
@@ -733,9 +954,14 @@ f_w = export_stc(joinpath(d_stc, "x.w"), w)
 @test read(f_w[1]) == read(joinpath(testfiles_path, "mesh", "mne-test-lh.w"))
 @test read(f_w[2]) == read(joinpath(testfiles_path, "mesh", "mne-test-rh.w"))
 f_v = export_stc(joinpath(d_stc, "v.stc"), vstc)
-@test f_v == [joinpath(d_stc, "v-vl.stc")] && read(f_v[1]) == read(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"))
+@test f_v == [joinpath(d_stc, "v-vl.stc")] &&
+      read(f_v[1]) == read(joinpath(testfiles_path, "mesh", "mne-test-vl.stc"))
 # one hemisphere: the other one is saved without vertices
-stc_lh = NA.SOURCEESTIMATE(stc.data[stc.src.space .== 1, :, :], NA._src_subset(stc.src, stc.src.space .== 1), stc.time)
+stc_lh = NA.SOURCEESTIMATE(
+    stc.data[stc.src.space .== 1, :, :],
+    NA._src_subset(stc.src, stc.src.space .== 1),
+    stc.time,
+)
 f_lh = export_stc(joinpath(d_stc, "lh_only.stc"), stc_lh)
 @test filesize(f_lh[2]) == 16
 @test import_stc(f_lh[1], src).data ≈ stc_lh.data rtol = 1e-6
@@ -754,19 +980,26 @@ stc_u = NA.SOURCEESTIMATE(stc.data[:, 1, 1:3], stc.src, [0.0, 0.01, 0.03])
 ref_inv = NA.JSON.parsefile(joinpath(testfiles_path, "mesh", "mne-test-inv-reference.json"))
 iop = import_inv(joinpath(testfiles_path, "mesh", "mne-test-loose-inv.fif"))
 @test iop.labels == String.(ref_inv["names"]) && count(==("eeg"), iop.channel_type) == 20
-@test iop.orientation === :free && iop.loose ≈ 0.2 && isnan(iop.depth) && iop.frame === :head
-@test size(iop.src.pos, 1) == 36 && size(iop.source_nn) == (108, 3) && length(iop.sing) == 58
-@test size(iop.whitener) == (58, 60) && size(iop.eigen_fields) == (58, 58) && size(iop.eigen_leads) == (108, 58)
+@test iop.orientation === :free && iop.loose ≈ 0.2 && isnan(iop.depth) &&
+      iop.frame === :head
+@test size(iop.src.pos, 1) == 36 && size(iop.source_nn) == (108, 3) &&
+      length(iop.sing) == 58
+@test size(iop.whitener) == (58, 60) && size(iop.eigen_fields) == (58, 58) &&
+      size(iop.eigen_leads) == (108, 58)
 @test iop.sing[1:3] ≈ Float64.(ref_inv["inv"]["loose"]["sing"]) rtol = 1e-6
 @test sum(iop.source_cov) ≈ ref_inv["inv"]["loose"]["source_cov_sum"] rtol = 1e-6
-@test iop.header[:projs] == ["test-ssp", "Average EEG reference"] && NA.LinearAlgebra.rank(iop.header[:proj]) == 58
+@test iop.header[:projs] == ["test-ssp", "Average EEG reference"] &&
+      NA.LinearAlgebra.rank(iop.header[:proj]) == 58
 @test repr(iop) == "INVERSE(60 channels, 36 sources, loose, head)"
 @test occursin("depth weighting: yes", repr(MIME("text/plain"), iop))
 iop = import_inv(joinpath(testfiles_path, "mesh", "mne-test-fixed-inv.fif"))
-@test iop.orientation === :fixed && iop.loose == 0 && size(iop.source_nn) == (36, 3) && length(iop.sing) == 36
+@test iop.orientation === :fixed && iop.loose == 0 && size(iop.source_nn) == (36, 3) &&
+      length(iop.sing) == 36
 iop = import_inv(joinpath(testfiles_path, "mesh", "mne-test-nodepth-inv.fif"))
 @test iop.depth == 0 && isnothing(iop.header[:depth_prior])
-@test_throws ArgumentError import_inv(joinpath(testfiles_path, "mesh", "mne-test-60ch-cov.fif"))
+@test_throws ArgumentError import_inv(
+    joinpath(testfiles_path, "mesh", "mne-test-60ch-cov.fif"),
+)
 @test_throws ArgumentError import_inv(joinpath(tmp, "no_such_file.fif"))
 
 @info "Test: export_inv()"
@@ -777,21 +1010,32 @@ t_x = collect(0:4) ./ 1000
 fwd_x = import_fwd(joinpath(testfiles_path, "mesh", "mne-test-meg-eeg-fwd.fif"))
 nc_x = import_cov(joinpath(testfiles_path, "mesh", "mne-test-60ch-cov.fif"))
 iop_l = import_inv(joinpath(testfiles_path, "mesh", "mne-test-loose-inv.fif"))
-for iop in (iop_l, import_inv(joinpath(testfiles_path, "mesh", "mne-test-fixed-inv.fif")), inverse_operator(fwd_x, nc_x; ch = iop_l.labels, proj = iop_l.header[:proj]))
+for iop in (
+    iop_l,
+    import_inv(joinpath(testfiles_path, "mesh", "mne-test-fixed-inv.fif")),
+    inverse_operator(fwd_x, nc_x; ch = iop_l.labels, proj = iop_l.header[:proj]),
+)
     f = joinpath(tmp, "x-inv.fif")
     export_inv(f, iop; overwrite = true)
     iop2 = import_inv(f)
-    @test iop2.labels == iop.labels && iop2.orientation === iop.orientation && iop2.src.vertices == iop.src.vertices
+    @test iop2.labels == iop.labels && iop2.orientation === iop.orientation &&
+          iop2.src.vertices == iop.src.vertices
     @test iop2.sing ≈ iop.sing rtol = 1e-6
     for m in (:mne, :dspm, :sloreta)
         stc_x = NA._apply_inverse(iop, d_x, t_x; method = m, nave = 10).data
-        @test NA._apply_inverse(iop2, d_x, t_x; method = m, nave = 10).data ≈ stc_x rtol = 1e-5
+        @test NA._apply_inverse(iop2, d_x, t_x; method = m, nave = 10).data ≈ stc_x rtol =
+            1e-5
     end
 end
 # projectors of the file kept; of inverse_operator(): its projector and the EEG average reference
 export_inv(joinpath(tmp, "x-inv.fif"), iop_l; overwrite = true)
-@test import_inv(joinpath(tmp, "x-inv.fif")).header[:projs] == ["test-ssp", "Average EEG reference"]
-export_inv(joinpath(tmp, "x-inv.fif"), inverse_operator(fwd_x, nc_x; ch = iop_l.labels); overwrite = true)
+@test import_inv(joinpath(tmp, "x-inv.fif")).header[:projs] ==
+      ["test-ssp", "Average EEG reference"]
+export_inv(
+    joinpath(tmp, "x-inv.fif"),
+    inverse_operator(fwd_x, nc_x; ch = iop_l.labels);
+    overwrite = true,
+)
 @test import_inv(joinpath(tmp, "x-inv.fif")).header[:projs] == ["Average EEG reference"]
 # vertex numbers of the full surfaces kept
 iop_v = deepcopy(iop_l)
@@ -810,58 +1054,96 @@ iop_v.header[:mri_head_t] = nothing
 fwd = import_fwd(joinpath(testfiles_path, "mesh", "mne-test-meg-eeg-fwd.fif"))
 @test size(fwd.gain) == (366, 108) && fwd.orientation === :free && fwd.frame === :head
 @test fwd.labels[1:2] == ["MEG 0113", "MEG 0112"] && fwd.labels[end] == "EEG 060"
-@test count(==("grad"), fwd.channel_type) == 204 && count(==("mag"), fwd.channel_type) == 102
+@test count(==("grad"), fwd.channel_type) == 204 &&
+      count(==("mag"), fwd.channel_type) == 102
 @test count(==("eeg"), fwd.channel_type) == 60 && fwd.header[:methods] == ["MEG", "EEG"]
 @test fwd.header[:units][1] == "T/m/Am" && fwd.header[:units][end] == "V/Am"
-@test fwd.gain[1, 1:3] == [1.975151008082321e-6, -2.7150706955580972e-5, -2.3142880309023894e-5]
-@test fwd.gain[end, end-2:end] == [9.614790916442871, -10.795208930969238, 12.003522872924805]
+@test fwd.gain[1, 1:3] ==
+      [1.975151008082321e-6, -2.7150706955580972e-5, -2.3142880309023894e-5]
+@test fwd.gain[end, (end - 2):end] ==
+      [9.614790916442871, -10.795208930969238, 12.003522872924805]
 @test sum(abs.(fwd.gain)) ≈ 246143.8125 rtol = 1e-6
 # sources in the head frame (MRI → head transform of the file)
 @test size(fwd.src.pos, 1) == 36 && fwd.src.frame === :head
-@test fwd.src.pos[1, :] ≈ [-34.486855443849954, -26.40298929084785, 101.24933125663792] atol = 1e-3
-@test fwd.src.normals[1, :] ≈ [0.9715021279144658, -0.23386656293662766, 0.03860280264423843] atol = 1e-5
+@test fwd.src.pos[1, :] ≈ [-34.486855443849954, -26.40298929084785, 101.24933125663792] atol =
+    1e-3
+@test fwd.src.normals[1, :] ≈
+      [0.9715021279144658, -0.23386656293662766, 0.03860280264423843] atol = 1e-5
 @test fwd.header[:mri_head_t][1:3, 4] ≈ [-3.167, 6.855, 28.884] atol = 1e-3
 @test repr(fwd) == "FORWARD(366 channels, 36 sources, free, head)"
 @test occursin("channels: 366 (grad 204, mag 102, eeg 60)", repr(MIME("text/plain"), fwd))
-@test_throws ArgumentError import_fwd(joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"))
+@test_throws ArgumentError import_fwd(
+    joinpath(testfiles_path, "mesh", "mne-test-surf-src.fif"),
+)
 @test_throws ArgumentError import_fwd(joinpath(tmp, "no_such_file.fif"))
 
 @info "Test: import_dig()"
 # digitization of the MNE sample recording (NEURO-testing-data/FORMATS/FIF/digitization)
 dig = import_dig(joinpath(testfiles_path, "mesh", "mne-test-dig.fif"))
 @test DataFrames.nrow(dig) == 146 && landmarks_frame(dig) === :head
-@test [count(==(k), dig.kind) for k in ("cardinal", "hpi", "eeg", "extra")] == [3, 4, 61, 78]
+@test [count(==(k), dig.kind) for k in ("cardinal", "hpi", "eeg", "extra")] ==
+      [3, 4, 61, 78]
 @test dig.label[1:4] == ["lpa", "nasion", "rpa", "hpi_1"]
 @test [dig.x[1], dig.y[2], dig.x[3]] ≈ [-71.3766, 102.606, 75.2677] atol = 1e-3
 @test dig[4, [:x, :y, :z]] |> collect ≈ [32.9227, 98.9798, 79.8433] atol = 1e-3
-@test_throws ArgumentError import_dig(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
+@test_throws ArgumentError import_dig(
+    joinpath(testfiles_path, "mesh", "sample-320-bem.fif"),
+)
 @test_throws ArgumentError import_dig(joinpath(tmp, "no_such_file.fif"))
 
 @info "Test: import_annot(), surface_annot!()"
 # fsaverage3 (642 vertices; reference: nibabel.freesurfer.read_annot, nibabel 5.4.2)
 a = import_annot(joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"))
-@test length(a.labels) == 642 && DataFrames.nrow(a.regions) == 36 && count(==(0), a.labels) == 0
-@test a.regions.name[a.labels[[1, 101, 501]]] == ["precentral", "inferiorparietal", "superiorfrontal"]
-@test a.regions.n[1:4] == [51, 4, 0, 13] && collect(a.regions[2, [:r, :g, :b]]) == [25, 100, 40]
-a = import_annot(joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.a2009s.annot"))
+@test length(a.labels) == 642 && DataFrames.nrow(a.regions) == 36 &&
+      count(==(0), a.labels) == 0
+@test a.regions.name[a.labels[[1, 101, 501]]] ==
+      ["precentral", "inferiorparietal", "superiorfrontal"]
+@test a.regions.n[1:4] == [51, 4, 0, 13] &&
+      collect(a.regions[2, [:r, :g, :b]]) == [25, 100, 40]
+a = import_annot(
+    joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.a2009s.annot"),
+)
 @test DataFrames.nrow(a.regions) == 76 && a.regions.n[1:4] == [0, 9, 4, 11]
-@test a.regions.name[a.labels[[1, 101, 501]]] == ["G_precentral", "S_temporal_sup", "G_and_S_cingul-Ant"]
-srf = import_surf(joinpath(testfiles_path, "mesh", "fsaverage3", "surf", "lh.white"); tkr = true)
-surface_annot!(srf, joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"))
-surface_annot!(srf, joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.a2009s.annot"); name = :a2009s)
+@test a.regions.name[a.labels[[1, 101, 501]]] ==
+      ["G_precentral", "S_temporal_sup", "G_and_S_cingul-Ant"]
+srf = import_surf(
+    joinpath(testfiles_path, "mesh", "fsaverage3", "surf", "lh.white");
+    tkr = true,
+)
+surface_annot!(
+    srf,
+    joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"),
+)
+surface_annot!(
+    srf,
+    joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.a2009s.annot");
+    name = :a2009s,
+)
 @test size(srf.values[:aparc]) == (642, 1) && srf.values[:aparc][1] == 25
 @test DataFrames.nrow(srf.header[:regions][:a2009s]) == 76
-@test_throws ArgumentError surface_annot!(import_surf(joinpath(testfiles_path, "mesh", "sample-outer_skin.surf")), joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"))
-@test_throws ArgumentError import_annot(joinpath(testfiles_path, "mesh", "sample-fiducials.fif"))
+@test_throws ArgumentError surface_annot!(
+    import_surf(joinpath(testfiles_path, "mesh", "sample-outer_skin.surf")),
+    joinpath(testfiles_path, "mesh", "fsaverage3", "label", "lh.aparc.annot"),
+)
+@test_throws ArgumentError import_annot(
+    joinpath(testfiles_path, "mesh", "sample-fiducials.fif"),
+)
 @test_throws ArgumentError import_annot(joinpath(tmp, "no_such_file.annot"))
 
 @info "Test: export_trans()"
 T = import_trans(joinpath(testfiles_path, "mesh", "sample_audvis_raw-trans.fif"))
 export_trans(joinpath(tmp, "out-trans.fif"), T)
 @test import_trans(joinpath(tmp, "out-trans.fif")) ≈ T atol = 1e-4
-@test import_trans(joinpath(tmp, "out-trans.fif"); from = :tkr, to = :head) ≈ inv(T) atol = 1e-4
+@test import_trans(joinpath(tmp, "out-trans.fif"); from = :tkr, to = :head) ≈ inv(T) atol =
+    1e-4
 @test_throws ArgumentError export_trans(joinpath(tmp, "out-trans.fif"), T)
-export_trans(joinpath(tmp, "out-trans.fif"), inv(T); from = :tkr, to = :head, overwrite = true)
+export_trans(
+    joinpath(tmp, "out-trans.fif"),
+    inv(T);
+    from = :tkr,
+    to = :head,
+    overwrite = true,
+)
 @test import_trans(joinpath(tmp, "out-trans.fif")) ≈ T atol = 1e-4
 @test_throws ArgumentError export_trans(joinpath(tmp, "x-trans.fif"), T; from = :mni)
 @test_throws ArgumentError export_trans(joinpath(tmp, "x-trans.fif"), T; to = :head)
@@ -878,38 +1160,62 @@ hpi = import_hpi(joinpath(testfiles_path, "mesh", "mne-test-info.fif"))
 @test hpi.goodness[1] ≈ 0.987718 atol = 1e-5
 r = hpi_dev_head(hpi)
 # the transform stored by the acquisition software
-@test r.T ≈ import_trans(joinpath(testfiles_path, "mesh", "mne-test-info.fif"); from = :device, to = :head) atol = 1e-3
+@test r.T ≈ import_trans(
+    joinpath(testfiles_path, "mesh", "mne-test-info.fif");
+    from = :device,
+    to = :head,
+) atol = 1e-3
 @test round.(r.error; digits = 2) == [0.89, 5.51, 1.69, 0.96]
 @test hpi_dev_head(hpi; used = false).error[2] < 5.51
 @test_throws ArgumentError hpi_dev_head(hpi[1:2, :])
 @test_throws ArgumentError import_hpi(joinpath(testfiles_path, "mesh", "mne-test-dig.fif"))
-@test_throws ArgumentError import_hpi(joinpath(testfiles_path, "mesh", "mne-test-info.fif"); measurement = 2)
+@test_throws ArgumentError import_hpi(
+    joinpath(testfiles_path, "mesh", "mne-test-info.fif");
+    measurement = 2,
+)
 
 @info "Test: import_cov(), export_cov()"
 # MNE sample noise covariance, 6 MEG + 10 EEG channels (reference: mne.read_cov, MNE 1.13; SI → μV², fT², (fT/cm)²)
 nc = import_cov(joinpath(testfiles_path, "mesh", "mne-test-cov.fif"))
-@test nc isa NA.NOISECOV && length(nc.labels) == 16 && nc.nfree == 15972 && nc.method === :imported
+@test nc isa NA.NOISECOV && length(nc.labels) == 16 && nc.nfree == 15972 &&
+      nc.method === :imported
 @test nc.channel_type == [fill("grad", 2); "mag"; fill("grad", 2); "mag"; fill("eeg", 10)]
 @test nc.units[1] == "fT/cm" && nc.units[3] == "fT" && nc.units[end] == "μV"
-@test nc.cov[1, 1] ≈ 2.272355891906954e-23 * 1e26 && nc.cov[3, 1] ≈ 7.128527469430127e-25 * 1e28
-@test nc.cov[16, 16] ≈ 2.6879811258064514e-11 * 1e12 && nc.cov[16, 11] ≈ 1.4650316840374952e-11 * 1e12
+@test nc.cov[1, 1] ≈ 2.272355891906954e-23 * 1e26 &&
+      nc.cov[3, 1] ≈ 7.128527469430127e-25 * 1e28
+@test nc.cov[16, 16] ≈ 2.6879811258064514e-11 * 1e12 &&
+      nc.cov[16, 11] ≈ 1.4650316840374952e-11 * 1e12
 @test nc.cov ≈ nc.cov'
-@test import_cov(joinpath(testfiles_path, "mesh", "mne-test-cov.fif"); info = joinpath(testfiles_path, "mesh", "mne-test-meg-eeg-info.fif")).channel_type == nc.channel_type
+@test import_cov(
+    joinpath(testfiles_path, "mesh", "mne-test-cov.fif");
+    info = joinpath(testfiles_path, "mesh", "mne-test-meg-eeg-info.fif"),
+).channel_type == nc.channel_type
 export_cov(joinpath(tmp, "x-cov.fif"), nc)
 nc2 = import_cov(joinpath(tmp, "x-cov.fif"))
 @test nc2.cov ≈ nc.cov rtol = 1e-12
 @test nc2.labels == nc.labels && nc2.nfree == nc.nfree
 @test_throws ArgumentError export_cov(joinpath(tmp, "x-cov.fif"), nc)
-@test_throws ArgumentError import_cov(joinpath(testfiles_path, "mesh", "sample-320-bem.fif"))
+@test_throws ArgumentError import_cov(
+    joinpath(testfiles_path, "mesh", "sample-320-bem.fif"),
+)
 
 @info "Test: export_bem(), export_src(), export_fwd()"
 bem = import_bem(joinpath(testfiles_path, "mesh", "sample-320-320-320-bem-sol.fif"))
 export_bem(joinpath(tmp, "x-bem-sol.fif"), bem)
 bem2 = import_bem(joinpath(tmp, "x-bem-sol.fif"))
-@test bem2.solution == Float64.(Float32.(bem.solution)) && bem2.conductivity == bem.conductivity
-@test all(i -> bem2.surfaces[i].vertices ≈ bem.surfaces[i].vertices && bem2.surfaces[i].faces == bem.surfaces[i].faces, 1:3)
+@test bem2.solution == Float64.(Float32.(bem.solution)) &&
+      bem2.conductivity == bem.conductivity
+@test all(
+    i ->
+        bem2.surfaces[i].vertices ≈ bem.surfaces[i].vertices &&
+        bem2.surfaces[i].faces == bem.surfaces[i].faces,
+    1:3,
+)
 @test [s.header[:surface] for s in bem2.surfaces] == ["inner_skull", "outer_skull", "scalp"]
-export_bem(joinpath(tmp, "x-bem.fif"), import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif")))
+export_bem(
+    joinpath(tmp, "x-bem.fif"),
+    import_bem(joinpath(testfiles_path, "mesh", "sample-320-bem.fif")),
+)
 @test isempty(import_bem(joinpath(tmp, "x-bem.fif")).solution)
 @test_throws ArgumentError export_bem(joinpath(tmp, "x-bem.fif"), bem)
 for f in ("mne-test-surf-src.fif", "mne-test-discrete-src.fif", "mne-test-vol-src.fif")
@@ -926,17 +1232,30 @@ end
 fwd = import_fwd(joinpath(testfiles_path, "mesh", "mne-test-meg-eeg-fwd.fif"))
 export_fwd(joinpath(tmp, "x-fwd.fif"), fwd)
 fwd2 = import_fwd(joinpath(tmp, "x-fwd.fif"))
-@test fwd2.gain == fwd.gain && fwd2.labels == fwd.labels && fwd2.channel_type == fwd.channel_type
+@test fwd2.gain == fwd.gain && fwd2.labels == fwd.labels &&
+      fwd2.channel_type == fwd.channel_type
 @test fwd2.src.pos ≈ fwd.src.pos atol = 1e-3
 @test fwd2.header[:mri_head_t] ≈ fwd.header[:mri_head_t] atol = 1e-4
 
 @info "Test: export_dip(), export_nifti(), export_surf()"
-dp = NA.DIPOLE([1.0 2 3; 4 5 6], [10.0 20; 0 0; 0 5], [0.9, 0.8], zeros(3), 80.0, :head, Dict{Symbol, Any}())
+dp = NA.DIPOLE(
+    [1.0 2 3; 4 5 6],
+    [10.0 20; 0 0; 0 5],
+    [0.9, 0.8],
+    zeros(3),
+    80.0,
+    :head,
+    Dict{Symbol, Any}(),
+)
 export_dip(joinpath(tmp, "x.dip"), dp; times = [0.1, 0.11])
 l = readlines(joinpath(tmp, "x.dip"))
 @test l[1] == "# CoordinateSystem \"Head\"" && length(l) == 4
-@test parse.(Float64, split(l[4])) == [110.0, 110.0, 4.0, 5.0, 6.0, 20.616, 20.0, 0.0, 5.0, 80.0]
-@test_throws ArgumentError export_dip(joinpath(tmp, "y.dip"), NA.DIPOLE((0, 0, 0), (1, 1, 1)))
+@test parse.(Float64, split(l[4])) ==
+      [110.0, 110.0, 4.0, 5.0, 6.0, 20.616, 20.0, 0.0, 5.0, 80.0]
+@test_throws ArgumentError export_dip(
+    joinpath(tmp, "y.dip"),
+    NA.DIPOLE((0, 0, 0), (1, 1, 1)),
+)
 for f in ("mri-test-nifti-qform.nii.gz", "mri-test-nifti2.nii", "mri-test-nifti.nii")
     mri_x = import_nifti(joinpath(testfiles_path, "mri", f))
     export_nifti(joinpath(tmp, "x.nii.gz"), mri_x; overwrite = true)
@@ -955,20 +1274,28 @@ export_surf(joinpath(tmp, "xr.surf"), NA.SURFACE(srf.vertices, srf.faces; frame 
 # fsaverage (MNE-Python): MRI surface RAS; reference values from mne.io.read_fiducials()
 lm = import_landmarks(joinpath(testfiles_path, "mesh", "fsaverage-fiducials.fif"))
 @test lm.label == ["nasion", "lpa", "rpa"] && landmarks_frame(lm) === :tkr
-@test Matrix(lm[:, [:x, :y, :z]]) ≈ [1.4676 85.0672 -34.8361; -80.6161 -29.0888 -41.3108; 84.3628 -28.5028 -41.2774] atol = 1e-3
+@test Matrix(lm[:, [:x, :y, :z]]) ≈
+      [1.4676 85.0672 -34.8361; -80.6161 -29.0888 -41.3108; 84.3628 -28.5028 -41.2774] atol =
+    1e-3
 # landmarks on the scalp of the same subject (≤ 2.5 mm from a vertex)
 sk = import_surf(joinpath(testfiles_path, "mesh", "outer_skin.surf"); tkr = true)
-@test all(r -> minimum(sum(abs2, sk.vertices .- [r.x r.y r.z]; dims = 2)) < 2.5^2, eachrow(lm))
+@test all(
+    r -> minimum(sum(abs2, sk.vertices .- [r.x r.y r.z]; dims = 2)) < 2.5^2,
+    eachrow(lm),
+)
 # ICBM152 (Brainstorm): MRI → SCS → head frame (RAS), the frame of import_bst_surf()
 lm = import_landmarks(joinpath(testfiles_path, "mesh", "subjectimage_T1.mat"))
-@test lm.label == ["nasion", "lpa", "rpa", "ac", "pc", "ih"] && landmarks_frame(lm) === :head
+@test lm.label == ["nasion", "lpa", "rpa", "ac", "pc", "ih"] &&
+      landmarks_frame(lm) === :head
 @test lm[1, [:x, :y, :z]] |> collect ≈ [0.0, 101.605, 0.0] atol = 1e-3
 @test lm.x[2] ≈ -lm.x[3] && lm.y[2] ≈ -lm.y[3] && abs(lm.z[2]) < 1e-9
 # ASA .elc (FieldTrip standard_1020, MNI)
 lm = import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"); frame = :mni)
 @test lm.label == ["nasion", "lpa", "rpa", "inion"] && landmarks_frame(lm) === :mni
 @test lm[1, [:x, :y, :z]] |> collect ≈ [0.0083, 86.811, -39.983]
-@test landmarks_frame(import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc"))) === :unknown
+@test landmarks_frame(
+    import_landmarks(joinpath(testfiles_path, "mesh", "standard_1020.elc")),
+) === :unknown
 # measurement file: cardinal digitization points in the head frame
 lm = import_landmarks(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 @test lm.label == ["nasion", "lpa", "rpa"] && landmarks_frame(lm) === :head
@@ -976,11 +1303,20 @@ lm = import_landmarks(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 # EGI coordinates.xml (cm → mm), in the coordinates of the electrodes
 lm = import_landmarks(joinpath(testfiles_path, "locs", "locs.xml"))
 @test lm.label == ["nasion", "lpa", "rpa"] && landmarks_frame(lm) === :unknown
-@test Matrix(lm[:, [:x, :y, :z]]) ≈ [0.0 105.64 -20.51; -85.92 4.98 -41.28; 85.92 4.98 -41.28]
-l_egih = locs_transform(import_locs(joinpath(testfiles_path, "locs", "locs.xml")), head_frame(lm); unit = "cm")
+@test Matrix(lm[:, [:x, :y, :z]]) ≈
+      [0.0 105.64 -20.51; -85.92 4.98 -41.28; 85.92 4.98 -41.28]
+l_egih = locs_transform(
+    import_locs(joinpath(testfiles_path, "locs", "locs.xml")),
+    head_frame(lm);
+    unit = "cm",
+)
 @test abs(l_egih.loc_x[257]) < 1e-9 && l_egih.loc_z[257] > 9
-@test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "mesh", "outer_skin.surf"))
-@test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "mesh", "tess_head.mat"))
+@test_throws ArgumentError import_landmarks(
+    joinpath(testfiles_path, "mesh", "outer_skin.surf"),
+)
+@test_throws ArgumentError import_landmarks(
+    joinpath(testfiles_path, "mesh", "tess_head.mat"),
+)
 @test_throws ArgumentError import_landmarks(joinpath(testfiles_path, "locs", "locs.ced"))
 @test_throws ArgumentError import_landmarks(f_ft; frame = :xyz)
 
@@ -994,7 +1330,8 @@ mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti.nii"))
 @test count(>(0.5), mri.data) == 255940 && maximum(mri.data) ≈ 1.0
 @test mri.header[:file_type] == "NIfTI-1" && mri.header[:description] == "spm - algebra"
 @test isnothing(mri.header[:tr])
-@test import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti.nii"); frame = :mni).frame === :mni
+@test import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti.nii"); frame = :mni).frame ===
+      :mni
 # gzip, big-endian int16, 4D, qform only (rotation, qfac = -1), slope 2, intercept -1, TR in ms
 mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-qform.nii.gz"))
 @test size(mri.data) == (4, 5, 6, 3) && mri.frame === :ras
@@ -1015,16 +1352,21 @@ mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti2.nii"))
 @test mri.header[:file_type] == "NIfTI-2" && mri.header[:affine_source] === :sform
 @test mri.affine ≈ [0.9 0.2 0 -50; -0.2 0.9 0.1 20; 0 -0.1 1.2 10; 0 0 0 1]
 @test mri.header[:qform] ≈ [1.0 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 1] atol = 1e-6
-@test mri.data[3, 4, 5, 1] ≈ -0.5555840578664938 && mri.data[2, 1, 3, 1] ≈ -0.23228277208327797
+@test mri.data[3, 4, 5, 1] ≈ -0.5555840578664938 &&
+      mri.data[2, 1, 3, 1] ≈ -0.23228277208327797
 @test sum(Float64, mri.data) ≈ 13.891659271266786 atol = 1e-5
 # no sform/qform: voxel size only
 mri = import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti-noxform.nii"))
 @test size(mri.data) == (2, 3, 4, 1) && mri.frame === :unknown
-@test mri.affine == [1.5 0 0 0; 0 2 0 0; 0 0 3 0; 0 0 0 1] && mri.header[:affine_source] === :pixdim
+@test mri.affine == [1.5 0 0 0; 0 2 0 0; 0 0 3 0; 0 0 0 1] &&
+      mri.header[:affine_source] === :pixdim
 @test vec(mri.data) == 0:23
 @test_throws ArgumentError import_nifti(joinpath(tmp, "no_such_file.nii"))
 @test_throws ArgumentError import_nifti(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
-@test_throws ArgumentError import_nifti(joinpath(testfiles_path, "mri", "mri-test-nifti.nii"); frame = :xyz)
+@test_throws ArgumentError import_nifti(
+    joinpath(testfiles_path, "mri", "mri-test-nifti.nii");
+    frame = :xyz,
+)
 write(joinpath(tmp, "bad.nii"), zeros(UInt8, 400))
 @test_throws ArgumentError import_nifti(joinpath(tmp, "bad.nii"))
 
@@ -1041,7 +1383,8 @@ mri = import_mgh(joinpath(testfiles_path, "mri", "mri-test-mgh.mgz"))
 @test sum(Float64, mri.data) == 3.4640928e7
 # oblique, 3 frames, scan parameters
 mri = import_mgh(joinpath(testfiles_path, "mri", "mri-test-mgh-float.mgh"))
-@test size(mri.data) == (4, 5, 6, 3) && mri.frame === :ras && mri.header[:file_type] == "MGH"
+@test size(mri.data) == (4, 5, 6, 3) && mri.frame === :ras &&
+      mri.header[:file_type] == "MGH"
 @test mri.affine ≈ [
     -1.159110991546882 0.040449109974793 -0.6372175056104469 7.628751724988122
     -0.3105828541230249 -0.15095813354686857 2.378128106410494 -18.385823277118263
@@ -1049,9 +1392,11 @@ mri = import_mgh(joinpath(testfiles_path, "mri", "mri-test-mgh-float.mgh"))
     0 0 0 1
 ] atol = 1e-5
 @test voxel_size(mri) ≈ [1.2, 0.9, 2.5] atol = 1e-6
-@test mri.header[:vox2ras_tkr] ≈ [-1.2 0 0 2.4; 0 0 2.5 -7.5; 0 -0.9 0 2.25; 0 0 0 1] atol = 1e-6
+@test mri.header[:vox2ras_tkr] ≈ [-1.2 0 0 2.4; 0 0 2.5 -7.5; 0 -0.9 0 2.25; 0 0 0 1] atol =
+    1e-6
 @test mri.header[:c_ras] ≈ [3.5, -12.25, 20.0]
-@test mri.data[1, 1, 1, 1] == 106.09434509277344f0 && mri.data[4, 5, 6, 3] == 97.04942321777344f0
+@test mri.data[1, 1, 1, 1] == 106.09434509277344f0 &&
+      mri.data[4, 5, 6, 3] == 97.04942321777344f0
 @test mri.data[2, 3, 4, 1] == 79.68841552734375f0
 @test mri.header[:tr] ≈ 2.3 && mri.header[:te] ≈ 0.00298 && mri.header[:ti] ≈ 0.9
 @test mri.header[:flip_angle] ≈ 9.0 atol = 1e-6
@@ -1082,7 +1427,10 @@ mri = import_mgh(joinpath(testfiles_path, "mri", "mri-test-mgh-noras.mgh"))
 @test_throws ArgumentError import_mgh(joinpath(testfiles_path, "mri", "mri-test-nifti.nii"))
 write(joinpath(tmp, "bad.mgh"), zeros(UInt8, 400))
 @test_throws ArgumentError import_mgh(joinpath(tmp, "bad.mgh"))
-write(joinpath(tmp, "short.mgh"), read(joinpath(testfiles_path, "mri", "mri-test-mgh-float.mgh"))[1:500])
+write(
+    joinpath(tmp, "short.mgh"),
+    read(joinpath(testfiles_path, "mri", "mri-test-mgh-float.mgh"))[1:500],
+)
 @test_throws ArgumentError import_mgh(joinpath(tmp, "short.mgh"))
 
 @info "Test: dicom_series(), import_dicom()"
@@ -1130,7 +1478,9 @@ mri = import_dicom(d_dcm; series = 1)
 @test import_dicom(d_dcm_ts; series = 12).affine ≈ mri.affine
 @test_throws ArgumentError import_dicom(d_dcm_ts; series = 13)
 # Siemens mosaic: not supported (dcm_qa_ts, BSD-2-Clause)
-@test_throws ArgumentError import_dicom(joinpath(testfiles_path, "mri", "dcm_qa_ts", "1.dcm"))
+@test_throws ArgumentError import_dicom(
+    joinpath(testfiles_path, "mri", "dcm_qa_ts", "1.dcm"),
+)
 # real data (dcm_qa, BSD-2-Clause) compared with the dcm2niix conversions: volume `va` of
 # `a` and volume `vb` of `b` must be on the same voxel grid (signed permutation of the axes
 # and integer shift, as dcm2niix flips the rows) with the same voxel values
@@ -1150,7 +1500,8 @@ d_pdt2 = joinpath(testfiles_path, "mri", "dcm_qa_pdt2")
 mri = import_dicom(joinpath(d_pdt2, "In"))
 @test size(mri.data) == (64, 64, 35, 2) && mri.header[:manufacturer] == "SIEMENS"
 for e = 1:2
-    local ref = import_nifti(joinpath(d_pdt2, "Ref", "Siemens_pd+t2_tse_sag_ISO_1.8mm_3_e$e.nii"))
+    local ref =
+        import_nifti(joinpath(d_pdt2, "Ref", "Siemens_pd+t2_tse_sag_ISO_1.8mm_3_e$e.nii"))
     @test same_volume(mri, e, ref, 1)
 end
 # enhanced (multi-frame): Siemens XA10 fMRI, 4 files of 6 frames (1 volume each)
@@ -1210,10 +1561,12 @@ edf_edited(t_edf; reserved = "EDF+D")
 
 @info "Test: import_edf_annotations()"
 # annotation-only EDF+ (PhysioNet Sleep-EDF hypnogram SC4001EC), data record duration 0
-ann = import_edf_annotations(joinpath(testfiles_path, "eeg", "eeg-test-edf-annotations.edf"))
+ann =
+    import_edf_annotations(joinpath(testfiles_path, "eeg", "eeg-test-edf-annotations.edf"))
 @test ann[1:4, :start] == [0, 30630, 30750, 31140]
 @test ann[1:4, :length] == [30630, 120, 390, 30]
-@test ann[1:4, :value] == ["Sleep stage W", "Sleep stage 1", "Sleep stage 2", "Sleep stage 3"]
+@test ann[1:4, :value] ==
+      ["Sleep stage W", "Sleep stage 1", "Sleep stage 2", "Sleep stage 3"]
 @test ann[1:(end - 1), :start] .+ ann[1:(end - 1), :length] == ann[2:end, :start]
 # a regular EDF with signals is rejected
 @test_throws ArgumentError import_edf_annotations(
@@ -1305,7 +1658,7 @@ eeg = import_gdf(joinpath(testfiles_path, "eeg", "eeg-test-gdf_2.20.gdf"))
 eeg = import_gdf(joinpath(testfiles_path, "eeg", "eeg-test-gdf_1.99.gdf"))
 @test (sr(eeg), nchannels(eeg), signal_len(eeg)) == (250, 6, 250)
 @test eeg.data[1:2, 1:3, 1] ≈
-      [4.150453955901427 4.446478980697337 2.200350957503624;
+      [   4.150453955901427 4.446478980697337 2.200350957503624;
     0.19226367589837492 1.9134813458457314 3.3630884260318914] rtol = 1e-6
 @test nrow(eeg.markers) == 1 && eeg.markers.start == [0.0]
 @test nrow(eeg.locs) == 3 && eeg.locs.label == labels(eeg)[1:3]
@@ -1366,7 +1719,9 @@ bv_l = import_bv(bv_h2)
 @test size(bv_l.data) == (2, 1000, 10) && datatype(bv_l) == "eeg"
 @test vec(bv_l.data) == vec(eeg.data)
 write(bv_h2,
-    bv_seg("Averaged=YES\nAveragedSegments=12\nSegmentationType=MARKERBASED\nSegmentDataPoints=10000\n"))
+    bv_seg(
+        "Averaged=YES\nAveragedSegments=12\nSegmentationType=MARKERBASED\nSegmentDataPoints=10000\n",
+    ))
 bv_l = import_bv(bv_h2)
 @test size(bv_l.data) == (2, 10000, 1) && datatype(bv_l) == "erp"
 @test occursin("Averaged segments: 12", bv_l.header.notes)
@@ -1376,7 +1731,12 @@ write(bv_h2, bv_seg("SegmentationType=FIXTIME\nSegmentDataPoints=999\n"))
 bv_x = read(joinpath(bv_dir, "eeg-test-bv.eeg"))
 bv_b = length(bv_x) ÷ 20000
 write(joinpath(bv_dir, "vamp.eeg"),
-    vcat([vcat(bv_x[((i - 1) * 2bv_b + 1):(i * 2bv_b)], zeros(UInt8, bv_b)) for i = 1:10000]...))
+    vcat(
+        [
+            vcat(bv_x[((i - 1) * 2bv_b + 1):(i * 2bv_b)], zeros(UInt8, bv_b)) for
+            i = 1:10000
+        ]...,
+    ))
 write(joinpath(bv_dir, "vamp.ahdr"),
     replace(bv_hdr, r"DataFile=.*" => "DataFile=vamp.eeg"))
 bv_l = import_bv(joinpath(bv_dir, "vamp.ahdr"))
@@ -1406,17 +1766,25 @@ eeg = import_set(joinpath(testfiles_path, "eeg", "eeg-test-eeglab.set"))
 @test NA._set_ref(Dict{String, Any}("ref" => "Cz")) == "common (Cz)"
 @test NA._set_ref(Dict{String, Any}("ref" => String[])) == ""
 @test NA._set_ref(
-    Dict{String, Any}("ref" => "common", "chanlocs" => Dict{String, Any}("ref" => Any["average", "average"])),
+    Dict{String, Any}(
+        "ref" => "common",
+        "chanlocs" => Dict{String, Any}("ref" => Any["average", "average"]),
+    ),
 ) == "average"
 # event field descriptions: strings or lines (char matrix rows)
 @test NA._set_descriptions(Any[["Event type  ", "square or rt"], String[], "Latency"]) ==
       ["Event type square or rt", "Latency"]
 # reference electrodes without data (EEG.chaninfo.nodatchans), locations file (ds004504)
-eeg_ds = import_set(joinpath(testfiles_path, "bids", "ds004504", "sub-001", "eeg",
-    "sub-001_task-eyesclosed_eeg.set"))
+eeg_ds = import_set(
+    joinpath(testfiles_path, "bids", "ds004504", "sub-001", "eeg",
+        "sub-001_task-eyesclosed_eeg.set"),
+)
 @test eeg_ds.header.recording[:reference] == "common (A1, A2)"
 # recording date and time: EEG.etc.T0, EEG.etc.recordingtime (MATLAB date number)
-@test (eeg_ds.header.recording[:recording_date], eeg_ds.header.recording[:recording_time]) ==
+@test (
+    eeg_ds.header.recording[:recording_date],
+    eeg_ds.header.recording[:recording_time],
+) ==
       ("27.11.2014", "14:35:24")
 @test NA._set_recording_time(
     Dict{String, Any}("etc" => Dict{String, Any}("recordingtime" => 738603.498561529)),
@@ -1428,8 +1796,10 @@ eeg_ds = import_set(joinpath(testfiles_path, "bids", "ds004504", "sub-001", "eeg
 @test occursin("Channels without data: A1 (EEG), A2 (EEG)", eeg_ds.header.notes)
 @test occursin("Channel locations file: standard_1005.elc", eeg_ds.header.notes)
 nd = NA._set_nodatchans(
-    NA.MAT.matread(joinpath(testfiles_path, "bids", "ds004504", "sub-001", "eeg",
-        "sub-001_task-eyesclosed_eeg.set")),
+    NA.MAT.matread(
+        joinpath(testfiles_path, "bids", "ds004504", "sub-001", "eeg",
+            "sub-001_task-eyesclosed_eeg.set"),
+    ),
 )
 @test [c.label for c in nd] == ["A1", "A2"] && nd[1].pos ≈ [-24.9897, 86.0761, -67.986]
 @test nrow(eeg.locs) == 0 || locs_coord(eeg).system in ("EEGLAB", "")
@@ -1464,7 +1834,8 @@ eeg = import_set(joinpath(testfiles_path, "eeg", "eeg-test-10events.set"))
 @test eeg.markers[1:3, :start] == [0.499, 1.499, 2.499]
 @test eeg.markers[1, :value] == "S  1"
 # other event fields: extra marker columns (empty fields skipped); channel 0: all channels
-@test names(eeg.markers) == ["type", "start", "length", "value", "channel", "bvmknum", "code"]
+@test names(eeg.markers) ==
+      ["type", "start", "length", "value", "channel", "bvmknum", "code"]
 @test eeg.markers.bvmknum == 1:10 && all(==("Stimulus"), eeg.markers.code)
 @test all(isempty, eeg.markers.channel)
 @test NA._set_event_channels(2.0, ["Fp1", "Fp2"]) == ["Fp2"]
@@ -1485,10 +1856,12 @@ bad = eeg_rej.markers[eeg_rej.markers.type .== "BAD", :]
 @test bad.channel == [["chan1", "chan2"], ["chan1"], ["chan1"]]
 @test get_epochs(eeg_rej) == [1, 3, 4]
 rej = NA._set_reject(
-    Dict{String, Any}("reject" => Dict{String, Any}(
-        "rejkurt" => [0.0 1.0], "icarejthresh" => [1.0 0.0],
-        "rejglobalE" => [1.0 0.0; 0.0 0.0], "rejjpE" => [0.0 0.0; 0.0 1.0],
-    )), 2, 2,
+    Dict{String, Any}(
+        "reject" => Dict{String, Any}(
+            "rejkurt" => [0.0 1.0], "icarejthresh" => [1.0 0.0],
+            "rejglobalE" => [1.0 0.0; 0.0 0.0], "rejjpE" => [0.0 0.0; 0.0 1.0],
+        ),
+    ), 2, 2,
 )
 # rejglobalE holds the marks of the components (icarej…): not channels
 @test rej[1] == [true, true] && rej[2] == [false false; false true]
@@ -1536,7 +1909,8 @@ eeg = import_set(joinpath(testfiles_path, "eeg", "eeg-test-1channel.set"))
 # edited copies: one epoch starting at -0.5 s; polar coordinates only (T8: 90° to the right)
 mat_s = NA.matread(joinpath(testfiles_path, "eeg", "eeg-test-1channel.set"))["EEG"]
 mat_e = Dict{String, Any}(
-    k => mat_s[k] for k in ["setname", "nbchan", "trials", "pnts", "srate", "xmax", "data", "chaninfo"]
+    k => mat_s[k] for
+    k in ["setname", "nbchan", "trials", "pnts", "srate", "xmax", "data", "chaninfo"]
 )
 mat_e["xmin"], mat_e["event"], mat_e["epoch"] = -0.5, zeros(0, 0), zeros(0, 0)
 mat_e["ref"] = "common"
@@ -1557,21 +1931,42 @@ eeg = import_set(f_set1)
 f_sica = joinpath(testfiles_path, "eeg", "eeg-test-ica.set")
 e_sica = import_set(f_sica)
 @test occursin("ICA decomposition: 25 components, 30 channels", e_sica.header.notes)
-@test !occursin("ICA decomposition", import_set(joinpath(testfiles_path, "eeg", "eeg-test-7epochs.set")).header.notes)
+@test !occursin(
+    "ICA decomposition",
+    import_set(joinpath(testfiles_path, "eeg", "eeg-test-7epochs.set")).header.notes,
+)
 d_sica = import_set_ica(e_sica; file_name = f_sica)
-@test size(d_sica.ic) == (25, 3841) && size(d_sica.ic_mw) == (30, 25) && size(d_sica.ic_uw) == (25, 30)
+@test size(d_sica.ic) == (25, 3841) && size(d_sica.ic_mw) == (30, 25) &&
+      size(d_sica.ic_uw) == (25, 30)
 @test d_sica.ch == setdiff(labels(e_sica), ["EOG1", "EOG2"])
 @test d_sica.ic[1:3, 1] ≈ [-1.14831662178, -0.399237364531, -0.835051774979] rtol = 1e-4
 @test d_sica.ic[1:3, 3841] ≈ [2.08731794357, -3.50435638428, 1.81789922714] rtol = 1e-4
 @test d_sica.ic_mw[1:3, 2] ≈ [4.172933804, 1.582733037, 1.330100248]
 @test d_sica.ic_var[1:4] ≈ [28.45662223, 7.695939652, 6.705729917, 4.642976272] rtol = 1e-5
 @test d_sica.reject == [2]
-@test names(d_sica.iclabel) == ["component", "brain", "muscle", "eye", "heart", "line_noise", "channel_noise", "other", "class"]
-@test nrow(d_sica.iclabel) == 25 && d_sica.iclabel.class[1:3] == ["line_noise", "eye", "brain"]
+@test names(d_sica.iclabel) == [
+    "component",
+    "brain",
+    "muscle",
+    "eye",
+    "heart",
+    "line_noise",
+    "channel_noise",
+    "other",
+    "class",
+]
+@test nrow(d_sica.iclabel) == 25 &&
+      d_sica.iclabel.class[1:3] == ["line_noise", "eye", "brain"]
 @test d_sica.iclabel[d_sica.iclabel.eye .>= 0.8, :component] == [2]
 @test d_sica.iclabel.eye[2] ≈ 0.979676 atol = 1e-5
 # the marked component removed: less eye activity in the frontal channel
-c_sica = ica_remove(e_sica; ch = d_sica.ch, ic = d_sica.ic, ic_mw = d_sica.ic_mw, ic_idx = d_sica.reject)
+c_sica = ica_remove(
+    e_sica;
+    ch = d_sica.ch,
+    ic = d_sica.ic,
+    ic_mw = d_sica.ic_mw,
+    ic_idx = d_sica.reject,
+)
 @test c_sica.data[1, :, 1] ≈ e_sica.data[1, :, 1] .- d_sica.ic_mw[1, 2] .* d_sica.ic[2, :]
 @test sum(abs2, c_sica.data[1, :, 1]) < 0.5 * sum(abs2, e_sica.data[1, :, 1])
 # other order of the channels: the same components, rows of the mixing matrix as in the object
@@ -1580,34 +1975,81 @@ p_sica = reverse(1:32)
 o_sica.data = o_sica.data[p_sica, :, :]
 o_sica.header.recording[:label] = o_sica.header.recording[:label][p_sica]
 r_sica = import_set_ica(o_sica; file_name = f_sica)
-@test r_sica.ch == reverse(d_sica.ch) && r_sica.ic ≈ d_sica.ic && r_sica.ic_mw == reverse(d_sica.ic_mw; dims = 1)
+@test r_sica.ch == reverse(d_sica.ch) && r_sica.ic ≈ d_sica.ic &&
+      r_sica.ic_mw == reverse(d_sica.ic_mw; dims = 1)
 # epoched signal: components of each epoch
 o_sica = epoch(e_sica; ep_len = 5)
 r_sica = import_set_ica(o_sica; file_name = f_sica)
-@test size(r_sica.ic) == (25, 640, nepochs(o_sica)) && r_sica.ic[:, :, 2] ≈ d_sica.ic[:, 641:1280]
+@test size(r_sica.ic) == (25, 640, nepochs(o_sica)) &&
+      r_sica.ic[:, :, 2] ≈ d_sica.ic[:, 641:1280]
 # a channel of the decomposition is missing; a channel not used by it is not needed
-@test_throws ArgumentError import_set_ica(delete_channel(e_sica; ch = "Fz"); file_name = f_sica)
+@test_throws ArgumentError import_set_ica(
+    delete_channel(e_sica; ch = "Fz");
+    file_name = f_sica,
+)
 @test import_set_ica(delete_channel(e_sica; ch = "EOG1"); file_name = f_sica).ic ≈ d_sica.ic
 # no decomposition, not a SET file
-@test_throws ArgumentError import_set_ica(e_sica; file_name = joinpath(testfiles_path, "eeg", "eeg-test-7epochs.set"))
-@test_throws ArgumentError import_set_ica(e_sica; file_name = joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
-@test_throws ArgumentError import_set_ica(e_sica; file_name = joinpath(tmp, "no_such_file.set"))
+@test_throws ArgumentError import_set_ica(
+    e_sica;
+    file_name = joinpath(testfiles_path, "eeg", "eeg-test-7epochs.set"),
+)
+@test_throws ArgumentError import_set_ica(
+    e_sica;
+    file_name = joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"),
+)
+@test_throws ArgumentError import_set_ica(
+    e_sica;
+    file_name = joinpath(tmp, "no_such_file.set"),
+)
 # fields of the dataset: missing matrices are calculated, 1 × 1 matrices are numbers in MATLAB
 w_sica = [2.0 0.0; 1.0 1.0]
 sd_sica(kv...) = Dict{String, Any}("nbchan" => 2.0, kv...)
-i_sica = NA._set_ica(sd_sica("icaweights" => w_sica, "icasphere" => [1.0 0.0; 0.0 2.0], "icachansind" => [2.0 1.0]))
-@test i_sica.ic_uw == [2.0 0.0; 1.0 2.0] && i_sica.ic_mw ≈ inv(i_sica.ic_uw) && i_sica.ch == [2, 1]
+i_sica = NA._set_ica(
+    sd_sica(
+        "icaweights" => w_sica,
+        "icasphere" => [1.0 0.0; 0.0 2.0],
+        "icachansind" => [2.0 1.0],
+    ),
+)
+@test i_sica.ic_uw == [2.0 0.0; 1.0 2.0] && i_sica.ic_mw ≈ inv(i_sica.ic_uw) &&
+      i_sica.ch == [2, 1]
 i_sica = NA._set_ica(sd_sica("icawinv" => w_sica))
 @test i_sica.ic_uw ≈ inv(w_sica) && i_sica.ch == [1, 2]
-i_sica = NA._set_ica(sd_sica("icaweights" => 2.0, "icasphere" => 1.0, "icawinv" => 0.5, "icachansind" => 2.0))
+i_sica = NA._set_ica(
+    sd_sica(
+        "icaweights" => 2.0,
+        "icasphere" => 1.0,
+        "icawinv" => 0.5,
+        "icachansind" => 2.0,
+    ),
+)
 @test i_sica.ic_uw == fill(2.0, 1, 1) && i_sica.ch == [2]
 @test isnothing(NA._set_ica(sd_sica("icaweights" => zeros(0, 0), "icawinv" => zeros(0, 0))))
-@test_throws ArgumentError NA._set_ica(sd_sica("icaweights" => w_sica, "icasphere" => ones(3, 3)))
-@test_throws ArgumentError NA._set_ica(sd_sica("icaweights" => w_sica, "icachansind" => [1.0 2.0 3.0]))
-@test NA._set_ica_reject(sd_sica("reject" => Dict{String, Any}("gcompreject" => [0.0 1.0 1.0])), 3) == [2, 3]
-@test isempty(NA._set_ica_reject(sd_sica("reject" => Dict{String, Any}("gcompreject" => zeros(0, 0))), 3))
+@test_throws ArgumentError NA._set_ica(
+    sd_sica("icaweights" => w_sica, "icasphere" => ones(3, 3)),
+)
+@test_throws ArgumentError NA._set_ica(
+    sd_sica("icaweights" => w_sica, "icachansind" => [1.0 2.0 3.0]),
+)
+@test NA._set_ica_reject(
+    sd_sica("reject" => Dict{String, Any}("gcompreject" => [0.0 1.0 1.0])),
+    3,
+) == [2, 3]
+@test isempty(
+    NA._set_ica_reject(
+        sd_sica("reject" => Dict{String, Any}("gcompreject" => zeros(0, 0))),
+        3,
+    ),
+)
 @test isnothing(NA._set_iclabel(sd_sica("etc" => zeros(0, 0)), 2))
-il_sica = Dict{String, Any}("ic_classification" => Dict{String, Any}("ICLabel" => Dict{String, Any}("classes" => Any["Brain" "Line Noise"], "classifications" => [0.9 0.1; 0.2 0.8])))
+il_sica = Dict{String, Any}(
+    "ic_classification" => Dict{String, Any}(
+        "ICLabel" => Dict{String, Any}(
+            "classes" => Any["Brain" "Line Noise"],
+            "classifications" => [0.9 0.1; 0.2 0.8],
+        ),
+    ),
+)
 @test NA._set_iclabel(sd_sica("etc" => il_sica), 2).class == ["brain", "line_noise"]
 @test isnothing(NA._set_iclabel(sd_sica("etc" => il_sica), 3))
 
@@ -1657,7 +2099,9 @@ write(f_cnt2, cnt_b)
 # recognized by the contents (ANT Neuro files: import_ant())
 @test detect_format(f_cnt) === :cnt
 @test import_recording(f_cnt).data == eeg.data
-@test_throws "import_ant()" import_cnt(joinpath(testfiles_path, "eeg", "ant", "eeg-test-ant.cnt"))
+@test_throws "import_ant()" import_cnt(
+    joinpath(testfiles_path, "eeg", "ant", "eeg-test-ant.cnt"),
+)
 
 @info "Test: import_ant()"
 # eego recordings (MNE test data); reference values: BrainVision files exported by the ANT software
@@ -1691,7 +2135,8 @@ obj = import_ant(f_ant)
 f_ant2 = joinpath(tmp, "ant_only.cnt")
 write(f_ant2, read(f_ant)) # not cp(): the files of the artifacts are read-only
 o = import_ant(f_ant2)
-@test o.data == obj.data && o.markers.start ≈ [890 / 500] && !hasproperty(o.markers, :condition)
+@test o.data == obj.data && o.markers.start ≈ [890 / 500] &&
+      !hasproperty(o.markers, :condition)
 # damaged files: cut, or with an invalid block
 ant_b = read(f_ant)
 write(f_ant2, ant_b[1:100_000])
@@ -1708,7 +2153,10 @@ obj = import_ant(joinpath(ant_dir, "eeg-test-ant-riff.cnt"))
 @test obj.data[1:3, 1, 1] ≈ [-0.27860084, -0.24954273, 0.13562104] atol = 0.007
 @test obj.data[(end - 2):end, end, 1] ≈ [-556.77277, -535.84204, -583.43866] atol = 0.007
 @test obj.header.recording[:reference] == "common (CPz)"
-@test occursin("Channels with another reference: Fp1-Fz, Fpz-Fz, Fp2-Fz, CP3-Cz, CP4-Cz", obj.header.notes)
+@test occursin(
+    "Channels with another reference: Fp1-Fz, Fpz-Fz, Fp2-Fz, CP3-Cz, CP4-Cz",
+    obj.header.notes,
+)
 
 # pause of the recording (disconnected amplifier), impedances, bipolar channels
 f_ant3 = joinpath(ant_dir, "eeg-test-ant-pause.cnt")
@@ -1716,7 +2164,8 @@ obj = import_ant(f_ant3)
 @test (sr(obj), nchannels(obj), signal_len(obj)) == (1000, 88, 9572)
 @test obj.data[1, [1, 6075, 6076], 1] ≈ [-3677.0598, -3627.35, -3937.76] atol = 0.004
 @test obj.data[(end - 2):end, end, 1] ≈ [-6151.575, -6144.95, -10251.4] atol = 0.004
-@test obj.markers.value == ["Amplifier disconnected", "Amplifier reconnected", "gap: 6.345 s"]
+@test obj.markers.value ==
+      ["Amplifier disconnected", "Amplifier reconnected", "gap: 6.345 s"]
 @test obj.markers.type == ["annotation", "annotation", "boundary"]
 @test obj.markers.start ≈ [6.073, 6.075, 6.075]
 ant_imp = obj.header.recording[:impedance]
@@ -1734,10 +2183,16 @@ o = import_ant(f_ant2)
 # blocks of values that are not compressed (16 bits), or with an exception (1, 1 + 1, 2 + 300, 303;
 # residuals of 2 bits, exceptions of 10 bits)
 ant_x = zeros(Int64, 3)
-@test NA._ant_block!(ant_x, zeros(Int64, 3), [0x00, 0x00, 0x05, 0xff, 0xfe, 0x01, 0x00, zeros(UInt8, 5)...], 0) == 56
+@test NA._ant_block!(
+    ant_x,
+    zeros(Int64, 3),
+    [0x00, 0x00, 0x05, 0xff, 0xfe, 0x01, 0x00, zeros(UInt8, 5)...],
+    0,
+) == 56
 @test ant_x == [5, -2, 256]
 ant_bits = "0001" * "0010" * "1010" * "0"^15 * "1" * "01" * "10" * "0100101100" * "01"
-ant_bytes = [parse(UInt8, rpad(ant_bits, 48, '0')[(8 * k + 1):(8 * k + 8)]; base = 2) for k = 0:5]
+ant_bytes =
+    [parse(UInt8, rpad(ant_bits, 48, '0')[(8 * k + 1):(8 * k + 8)]; base = 2) for k = 0:5]
 ant_x = zeros(Int64, 4)
 @test NA._ant_block!(ant_x, zeros(Int64, 4), [ant_bytes; zeros(UInt8, 5)], 0) == 48
 @test ant_x == [1, 2, 302, 303]
@@ -1770,8 +2225,12 @@ obj = import_nk(f_nk; encoding = "GBK")
 @test all(==("annotation"), obj.markers.type)
 # another file of the recording; unknown encoding of the texts
 @test import_recording(joinpath(nk_dir, "eeg-test-nk.LOG")).data == obj.data
-@test import_nk(joinpath(nk_dir, "eeg-test-nk.21E")).markers.value[2:end] == obj.markers.value[2:end]
-@test all(in(["eeg", "other", "mrk"]), import_nk(f_nk; detect_type = false).header.recording[:channel_type])
+@test import_nk(joinpath(nk_dir, "eeg-test-nk.21E")).markers.value[2:end] ==
+      obj.markers.value[2:end]
+@test all(
+    in(["eeg", "other", "mrk"]),
+    import_nk(f_nk; detect_type = false).header.recording[:channel_type],
+)
 @test_throws ArgumentError import_nk(f_nk; encoding = "x")
 @test_throws ArgumentError import_nk(f_nk; block = 2)
 @test_throws ArgumentError import_nk(f_nk; line_frequency = 0)
@@ -1803,7 +2262,8 @@ nk_b2[(0x400 + 39):(0x400 + 42)] = nk_u32(length(nk_b))
 write(f_nk3, nk_b2)
 o = import_nk(f_nk3)
 @test signal_len(o) == 2 * 5800 && o.data[:, 5801:end, 1] == obj.data[:, :, 1]
-@test o.markers.type == ["boundary"] && o.markers.start == [29] && o.markers.value == ["gap: 11 s"]
+@test o.markers.type == ["boundary"] && o.markers.start == [29] &&
+      o.markers.value == ["gap: 11 s"]
 o = import_nk(f_nk3; block = 2)
 @test o.data == obj.data && o.header.recording[:recording_time] == "16:00:56"
 # parts with different sampling rates
@@ -1837,13 +2297,17 @@ f_ctf = joinpath(ctf_dir, "testdata_ctf_mc.ds")
 obj = import_ctf(f_ctf)
 @test (sr(obj), nchannels(obj), signal_len(obj), nepochs(obj)) == (1200, 333, 6000, 1)
 @test NA.datatype(obj) == "meg" && obj.header.recording[:file_type] == "CTF"
-@test [count(==(t), obj.header.recording[:channel_type]) for t in ("grad", "meg_ref", "mrk", "other")] ==
+@test [
+    count(==(t), obj.header.recording[:channel_type]) for
+    t in ("grad", "meg_ref", "mrk", "other")
+] ==
       [271, 27, 2, 33]
 k = findfirst(==("MLC11"), labels(obj))
 @test obj.header.recording[:unit][k] == "fT"
 @test obj.data[k, [1, 2, 6000], 1] ≈ [0, 380.5379337660807, 437.05346848381544]
 # sensor positions: head coordinates (mm)
-@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-0.690353, 14.660381, 103.741877] atol = 1e-5
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-0.690353, 14.660381, 103.741877] atol =
+    1e-5
 # MarkerFile.mrk
 @test nrow(obj.markers) == 36
 @test obj.markers.start[1:3] ≈ [0, 0.1425, 0.285] && all(==("HDAC006"), obj.markers.value)
@@ -1859,7 +2323,8 @@ o = import_ctf(f_ctf; continuous = true)
 @test o.markers.type == ["boundary"] && o.markers.value == ["gap: 99.0 s"]
 @test o.markers.start ≈ [1201 / 1200]
 k = findfirst(==("MLC11"), labels(o))
-@test o.data[k, [1, 2, 2402], 1] ≈ [-68633.87314589707, -68637.20767147891, -67313.40101548842]
+@test o.data[k, [1, 2, 2402], 1] ≈
+      [-68633.87314589707, -68637.20767147891, -67313.40101548842]
 @test_throws ArgumentError import_ctf(f_ctf; continuous = true, category = 1)
 # averaged dataset (ERF); bad channels (the names of the subject and operator were removed)
 f_ctf = joinpath(ctf_dir, "somMDYO-18av.ds")
@@ -1895,7 +2360,9 @@ f_kit = joinpath(kit_dir, "test_as-raw.con")
 @test detect_format(f_kit) === :kit
 obj = import_kit(f_kit)
 @test (sr(obj), nchannels(obj), signal_len(obj), nepochs(obj)) == (1000, 256, 200, 1)
-@test [count(==(t), obj.header.recording[:channel_type]) for t in ("grad", "meg_ref", "eeg")] == [157, 3, 32]
+@test [
+    count(==(t), obj.header.recording[:channel_type]) for t in ("grad", "meg_ref", "eeg")
+] == [157, 3, 32]
 @test obj.data[1, [1, 2, 200], 1] ≈ [54.081544921875, 21.0317119140625, 6.009060546875]
 @test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-24.261, 121.393, 39.18]
 @test nrow(obj.markers) == 1
@@ -1904,8 +2371,10 @@ obj = import_kit(f_kit)
 obj = import_kit(joinpath(kit_dir, "Example_PQA160C_1001-export_anonymyze.con"))
 @test (sr(obj), nchannels(obj), signal_len(obj)) == (2000, 186, 2000)
 @test obj.data[1, [1, 2, 2000], 1] ≈ [85.90809375, -59.39325, -242.87596875]
-@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-22.168228, 118.902988, 100.30564] atol = 1e-5
-@test obj.header.recording[:dev_head_t][1:3, 4] ≈ [1.602094, 4.067823, 17.808398] / 1000 atol = 1e-6
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-22.168228, 118.902988, 100.30564] atol =
+    1e-5
+@test obj.header.recording[:dev_head_t][1:3, 4] ≈ [1.602094, 4.067823, 17.808398] / 1000 atol =
+    1e-6
 @test obj.markers.start ≈ [0.2055, 0.563, 0.9205]
 @test all(==("TRIGGER 001"), obj.markers.value)
 # head coordinates from the marker coils and the digitizer
@@ -1915,8 +2384,10 @@ obj = import_kit(f_kit2)
 @test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [54.725, -41.582, 145.513]
 obj = import_kit(f_kit2; mrk = kit_mrk, elp = kit_elp)
 @test (nchannels(obj), signal_len(obj)) == (192, 2000)
-@test obj.data[1, [1, 2, 2000], 1] ≈ [1846.4257232666016, 1899.3759521484376, 4825.303115844727]
-@test obj.header.recording[:dev_head_t][1:3, 4] ≈ [-11.584472, -30.517455, 37.71917] / 1000 atol = 1e-6
+@test obj.data[1, [1, 2, 2000], 1] ≈
+      [1846.4257232666016, 1899.3759521484376, 4825.303115844727]
+@test obj.header.recording[:dev_head_t][1:3, 4] ≈ [-11.584472, -30.517455, 37.71917] / 1000 atol =
+    1e-6
 @test_throws ArgumentError import_kit(f_kit2; mrk = kit_mrk)
 @test_throws ArgumentError import_kit(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 @test_throws ArgumentError import_kit(joinpath(kit_dir, "no_such.con"))
@@ -1941,17 +2412,22 @@ bti_dir = joinpath(testfiles_path, "meg", "bti")
 @test detect_format(bti_dir) === detect_format(joinpath(bti_dir, "c,rfDC")) === :bti
 obj = import_bti(bti_dir)
 @test (sr(obj), nchannels(obj), signal_len(obj), nepochs(obj)) == (1018, 279, 458, 1)
-@test [count(==(t), obj.header.recording[:channel_type]) for t in ("mag", "meg_ref", "mrk")] == [248, 23, 2]
+@test [
+    count(==(t), obj.header.recording[:channel_type]) for t in ("mag", "meg_ref", "mrk")
+] == [248, 23, 2]
 k = findfirst(==("A1"), labels(obj))
-@test obj.data[k, [1, 2, 458], 1] ≈ [24.91430015582035, 24.91430015582035, -24.91430015582035]
-@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-27.596046, 27.444235, 101.708945] atol = 1e-5
+@test obj.data[k, [1, 2, 458], 1] ≈
+      [24.91430015582035, 24.91430015582035, -24.91430015582035]
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-27.596046, 27.444235, 101.708945] atol =
+    1e-5
 @test obj.markers.value == fill("4", 5)
 @test obj.markers.start[2] ≈ 0.100196 atol = 1e-6
 @test import_recording(joinpath(bti_dir, "c,rfDC")).data == obj.data
 # signal file without config
 write(joinpath(tmp, "c,rfDC"), read(joinpath(bti_dir, "c,rfDC")))
 @test_throws ArgumentError import_bti(joinpath(tmp, "c,rfDC"))
-@test import_bti(joinpath(tmp, "c,rfDC"); config = joinpath(bti_dir, "config")).data == obj.data
+@test import_bti(joinpath(tmp, "c,rfDC"); config = joinpath(bti_dir, "config")).data ==
+      obj.data
 @test_throws ArgumentError import_bti(joinpath(testfiles_path, "meg", "ctf"))
 
 @info "Test: import_fil()"
@@ -1964,7 +2440,8 @@ obj = import_fil(f_fil)
 @test [count(==(t), obj.header.recording[:channel_type]) for t in ("mag", "mrk")] == [74, 8]
 k = findfirst(==("G2-DU-Y"), labels(obj))
 @test obj.data[k, [1, 2, 6000], 1] ≈ [-303728.25, -303424.125, -299653.0]
-@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [50.876492, -42.843504, 43.450556] atol = 1e-5
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [50.876492, -42.843504, 43.450556] atol =
+    1e-5
 @test import_recording(f_fil).data == obj.data
 @test import_bids(f_fil).data == obj.data
 @test_throws ArgumentError import_fil(f_fil; precision = Int16)
@@ -1980,13 +2457,18 @@ f_art = joinpath(
 @test detect_format(f_art * ".bin") === detect_format(f_art * ".txt") === :artemis123
 obj = import_artemis123(f_art * ".bin")
 @test (sr(obj), nchannels(obj), signal_len(obj)) == (1000, 176, 1000)
-@test [count(==(t), obj.header.recording[:channel_type]) for t in ("grad", "meg_ref")] == [123, 12]
+@test [count(==(t), obj.header.recording[:channel_type]) for t in ("grad", "meg_ref")] ==
+      [123, 12]
 k = findfirst(==("MEG_059"), labels(obj))
-@test obj.data[k, [1, 2, 1000], 1] ≈ [-23879.07207012177, -27610.13209819794, -30124.135315418247]
-@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-50.209959, 39.764209, 74.038207] atol = 1e-5
+@test obj.data[k, [1, 2, 1000], 1] ≈
+      [-23879.07207012177, -27610.13209819794, -30124.135315418247]
+@test Vector(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-50.209959, 39.764209, 74.038207] atol =
+    1e-5
 @test count(obj.header.recording[:bad_channel]) == 14
 @test import_recording(f_art * ".txt").data == obj.data
-@test_throws ArgumentError import_artemis123(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
+@test_throws ArgumentError import_artemis123(
+    joinpath(testfiles_path, "meg", "meg-test-fiff.fif"),
+)
 
 @info "Test: import_fiff()"
 meg = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
@@ -2080,7 +2562,7 @@ av_fif = import_fiff(joinpath(testfiles_path, "meg", "meg-test-average.fif"))
 @test av_fif.epoch_time[1] ≈ -0.1 && av_fif.epoch_time[end] ≈ 0.4
 @test av_fif.epochs.condition == ["3"] && occursin("198", av_fif.header.notes)
 @test av_fif.data[1:2, 1:3, 1] ≈
-      [15.338127191869429 14.525825553180622 13.709545185229336;
+      [   15.338127191869429 14.525825553180622 13.709545185229336;
     -30.654813877679636 -30.096822847823496 -29.542675125476414] rtol = 1e-6
 # gap: copy of an exported file with a skip of one buffer (tag 301: Int32, 4 bytes) before the
 # 3rd data buffer (tag 300)
@@ -2109,7 +2591,8 @@ write(
 skip_f = import_fiff(f_skip)
 @test signal_len(skip_f) == signal_len(skip_o) + skip_n
 @test all(iszero, skip_f.data[:, (2 * skip_n + 1):(3 * skip_n), 1])
-@test skip_f.data[:, (3 * skip_n + 1):end, 1] ≈ skip_o.data[:, (2 * skip_n + 1):end, 1] rtol = 1e-6
+@test skip_f.data[:, (3 * skip_n + 1):end, 1] ≈ skip_o.data[:, (2 * skip_n + 1):end, 1] rtol =
+    1e-6
 skip_m = skip_f.markers[startswith.(skip_f.markers.value, "BAD_ACQ_SKIP"), :]
 @test skip_m.type == ["BAD"] && skip_m.start ≈ [2 * skip_n / sr(skip_o)]
 @test skip_m.length ≈ [skip_n / sr(skip_o)]
@@ -2176,7 +2659,10 @@ let d = joinpath(testfiles_path, "mesh")
     end
 end
 # not a FIFF file, damaged file
-write(joinpath(gz_dir, "x_raw.fif.gz"), gz_bytes(joinpath(testfiles_path, "locs", "locs.ced")))
+write(
+    joinpath(gz_dir, "x_raw.fif.gz"),
+    gz_bytes(joinpath(testfiles_path, "locs", "locs.ced")),
+)
 @test_throws ArgumentError import_fiff(joinpath(gz_dir, "x_raw.fif.gz"))
 @test_throws ArgumentError load_fiff(joinpath(gz_dir, "x_raw.fif.gz"))
 write(joinpath(gz_dir, "t_raw.fif.gz"), read(f_gz)[1:(end ÷ 2)])
@@ -2214,7 +2700,7 @@ c_s, r_s = NA._fiff_fit_sphere(sp_pts)
 # MNE-Python: info["dev_head_t"], fit_sphere_to_headshape(info, dig_kinds = ("eeg", "extra"))
 R_t, t_t = NA._fiff_dev_head_t(mi)
 @test R_t ≈
-      [                                                   0.9914199709892273 -0.039936363697052 -0.12446729093790054;
+      [                                                      0.9914199709892273 -0.039936363697052 -0.12446729093790054;
     0.06066115200519562 0.984011709690094 0.1674562394618988;
     0.11578965932130814 -0.17356973886489868 0.9779911637306213] rtol = 1e-6
 @test t_t ≈ [-0.006129309069365263, 6.360560655593872e-05, 0.06474152207374573] rtol = 1e-6
@@ -2302,43 +2788,67 @@ end
 # BESA averaged data (EEG.jl test files): 64 channels × 20 points, TSB = DI = 0.12207 ms
 obj = import_besa(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr"))
 @test datatype(obj) == "erp" && size(obj.data) == (64, 20, 1) && sr(obj) == 8192
-@test labels(obj)[[1, 2, 64]] == ["Fp1", "AF7", "O2"] && all(==("eeg"), obj.header.recording[:channel_type])
-@test isapprox(obj.epoch_time[1], 0.12207e-3; atol = 1e-9) && isapprox(obj.epoch_time[end], 20 / 8192; atol = 1e-6)
-@test obj.data[1, 1:2, 1] == [0.247085, 0.258438] && obj.data[1, end, 1] == 0.412131 && obj.data[64, end, 1] == -0.091329
-@test import_recording(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr")).data == obj.data
+@test labels(obj)[[1, 2, 64]] == ["Fp1", "AF7", "O2"] &&
+      all(==("eeg"), obj.header.recording[:channel_type])
+@test isapprox(obj.epoch_time[1], 0.12207e-3; atol = 1e-9) &&
+      isapprox(obj.epoch_time[end], 20 / 8192; atol = 1e-6)
+@test obj.data[1, 1:2, 1] == [0.247085, 0.258438] && obj.data[1, end, 1] == 0.412131 &&
+      obj.data[64, end, 1] == -0.091329
+@test import_recording(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr")).data ==
+      obj.data
 # without the line of labels: labels from the .elp file of the same name; negative TSB
 lns = readlines(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr"))
-write(joinpath(tmp, "b.avr"), "Npts= 20   TSB= -1.220700 DI= 0.122070 SB= 1.000 SC= 200.0 Nchan= 2\n" * lns[3] * "\n" * lns[4] * "\n")
+write(
+    joinpath(tmp, "b.avr"),
+    "Npts= 20   TSB= -1.220700 DI= 0.122070 SB= 1.000 SC= 200.0 Nchan= 2\n" * lns[3] *
+    "\n" * lns[4] * "\n",
+)
 o = import_besa(joinpath(tmp, "b.avr"))
 @test labels(o) == ["ch-1", "ch-2"] && isapprox(o.epoch_time[1], -1.2207e-3; atol = 1e-9)
 cp(joinpath(testfiles_path, "locs", "locs.elp"), joinpath(tmp, "b.elp"))
 @test labels(import_besa(joinpath(tmp, "b.avr"))) == ["Fpz", "Fp2"]
-write(joinpath(tmp, "c.avr"), "Npts= 20   TSB= 0 DI= 0.122070 SB= 1.000 SC= 200.0 Nchan= 3\n" * lns[3] * "\n")
+write(
+    joinpath(tmp, "c.avr"),
+    "Npts= 20   TSB= 0 DI= 0.122070 SB= 1.000 SC= 200.0 Nchan= 3\n" * lns[3] * "\n",
+)
 @test_throws ArgumentError import_besa(joinpath(tmp, "c.avr"))
 @test_throws ArgumentError import_besa(joinpath(testfiles_path, "eeg", "eeg-test-besa.bsa"))
 # multiplexed (.mul; synthetic: the data of the .avr file, one line per time point)
 om = import_besa(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul"))
-@test om.data == obj.data && labels(om) == labels(obj) && om.epoch_time == obj.epoch_time && sr(om) == 8192
-@test om.header.recording[:recording_time] == "12:00:00" && om.header.recording[:recording] == "Synthetic"
+@test om.data == obj.data && labels(om) == labels(obj) && om.epoch_time == obj.epoch_time &&
+      sr(om) == 8192
+@test om.header.recording[:recording_time] == "12:00:00" &&
+      om.header.recording[:recording] == "Synthetic"
 @test om.header.recording[:besa]["Bins/uV"] == "1.000" && datatype(om) == "erp"
-@test import_recording(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul")).data == obj.data
+@test import_recording(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul")).data ==
+      obj.data
 lm = readlines(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul"))
-write(joinpath(tmp, "m.mul"), replace(lm[1], "BeginSweep[ms]= 0.122070" => "BeginSweep[ms]= -1.220700") * "\n" * join(lm[2:end], "\n"))
+write(
+    joinpath(tmp, "m.mul"),
+    replace(lm[1], "BeginSweep[ms]= 0.122070" => "BeginSweep[ms]= -1.220700") * "\n" *
+    join(lm[2:end], "\n"),
+)
 @test isapprox(import_besa(joinpath(tmp, "m.mul")).epoch_time[1], -1.2207e-3; atol = 1e-9)
-write(joinpath(tmp, "n.mul"), replace(lm[1], "Channels= 64" => "Channels= 63") * "\n" * join(lm[2:end], "\n"))
+write(
+    joinpath(tmp, "n.mul"),
+    replace(lm[1], "Channels= 64" => "Channels= 63") * "\n" * join(lm[2:end], "\n"),
+)
 @test_throws ArgumentError import_besa(joinpath(tmp, "n.mul"))
 cp(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul"), joinpath(tmp, "m.txt"))
 @test_throws ArgumentError import_besa(joinpath(tmp, "m.txt"))
 # source configuration: two single dipoles
 d = import_bsa(joinpath(testfiles_path, "eeg", "eeg-test-besa.bsa"))
-@test nrow(d) == 2 && d.type == ["SngDip", "SngDip"] && metadata(d, "version") == "1.04.19990715"
-@test collect(d[1, [:x, :y, :z]]) ≈ [47.5, -3.779997, 6.809999] && collect(d[2, [:ori_x, :ori_y, :ori_z]]) ≈ [-0.873442, -0.458103, 0.165046]
+@test nrow(d) == 2 && d.type == ["SngDip", "SngDip"] &&
+      metadata(d, "version") == "1.04.19990715"
+@test collect(d[1, [:x, :y, :z]]) ≈ [47.5, -3.779997, 6.809999] &&
+      collect(d[2, [:ori_x, :ori_y, :ori_z]]) ≈ [-0.873442, -0.458103, 0.165046]
 @test d.color == [49152, 192] && d.state == [4, 2] && d.size == [4.5, 4.5]
 @test_throws ArgumentError import_bsa(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr"))
 # BESA event file: time in μs, code 1 (trigger) → stim
 m = import_markers(joinpath(testfiles_path, "events", "eeg-test-besa.evt"))
 @test nrow(m) == 51 && all(==("stim"), m.type) && all(==(1), m.code)
-@test m.start[1:2] ≈ [0.428711, 1.452637] && m.value[1:2] == ["2", "1"] && m.start[end] ≈ 61.867676
+@test m.start[1:2] ≈ [0.428711, 1.452637] && m.value[1:2] == ["2", "1"] &&
+      m.start[end] ≈ 61.867676
 
 # locations from the electrode file with the same name (.elp above: Fpz, Fp2; .sfp first)
 o = import_besa(joinpath(tmp, "b.avr"))
@@ -2354,16 +2864,22 @@ egi_mff = joinpath(testfiles_path, "eeg", "eeg-test-egi.mff")
 obj = import_egi(egi_mff)
 @test size(obj.data) == (129, 21926, 1) && sr(obj) == 1000 && datatype(obj) == "eeg"
 @test labels(obj)[[1, 2, 128, 129]] == ["E1", "E2", "E128", "VREF"]
-@test all(==("eeg"), obj.header.recording[:channel_type]) && all(==("μV"), obj.header.recording[:unit])
-@test obj.header.recording[:file_type] == "EGI MFF" && obj.header.recording[:reference] == "common (VREF)"
-@test obj.header.recording[:recording_date] == "2017-02-23" && obj.header.recording[:recording_time] == "11:35:13.22"
-@test obj.header.subject[:id] == "testfile23022017" && occursin("HydroCel GSN 128 1.0", obj.header.notes)
+@test all(==("eeg"), obj.header.recording[:channel_type]) &&
+      all(==("μV"), obj.header.recording[:unit])
+@test obj.header.recording[:file_type] == "EGI MFF" &&
+      obj.header.recording[:reference] == "common (VREF)"
+@test obj.header.recording[:recording_date] == "2017-02-23" &&
+      obj.header.recording[:recording_time] == "11:35:13.22"
+@test obj.header.subject[:id] == "testfile23022017" &&
+      occursin("HydroCel GSN 128 1.0", obj.header.notes)
 # samples of the file × gain calibration (GCAL), blocks 1 and 2; the reference is 0
 @test obj.data[1, 1, 1] ≈ -8850.5947265625 * 1.0101287109375
 @test obj.data[2, 4001, 1] ≈ -14586.9541015625 * 1.0095314453125
 @test all(iszero, obj.data[129, :, 1])
-@test sort(obj.markers.value) == ["DIN1", "DIN1", "DIN2", "DIN3", "DIN4", "DIN5", "DIN7", "DIN7"]
-@test obj.markers.start[1:2] ≈ [2.438, 5.45] && all(==(0.001), obj.markers.length) && all(==("stim"), obj.markers.type)
+@test sort(obj.markers.value) ==
+      ["DIN1", "DIN1", "DIN2", "DIN3", "DIN4", "DIN5", "DIN7", "DIN7"]
+@test obj.markers.start[1:2] ≈ [2.438, 5.45] && all(==(0.001), obj.markers.length) &&
+      all(==("stim"), obj.markers.type)
 @test obj.markers.gidx[1:2] == [1, 2] && obj.markers.description[1:2] == ["1", "2"]
 # locations (cm, y towards the nose)
 @test nrow(obj.locs) == 129 && locs_coord(obj).unit == "cm"
@@ -2378,15 +2894,22 @@ egi_avg = joinpath(testfiles_path, "eeg", "eeg-test-egi-evoked.mff")
 obj = import_egi(egi_avg)
 @test datatype(obj) == "erp" && size(obj.data) == (259, 5, 1) && sr(obj) == 250
 @test isapprox(obj.data[1:2, 1, 1], [-1842.684082, -1389.279663]; atol = 1e-6)
-@test isapprox(obj.data[256:259, 5, 1], [-1423.95483, 0, -0.02502500, 1.765718]; atol = 1e-5)
-@test labels(obj)[256:259] == ["E256", "VREF", "ECG", "EMG"] && obj.header.recording[:channel_type][257:259] == ["eeg", "ecg", "emg"]
+@test isapprox(
+    obj.data[256:259, 5, 1],
+    [-1423.95483, 0, -0.02502500, 1.765718];
+    atol = 1e-5,
+)
+@test labels(obj)[256:259] == ["E256", "VREF", "ECG", "EMG"] &&
+      obj.header.recording[:channel_type][257:259] == ["eeg", "ecg", "emg"]
 # time 0: the event, 12 ms after the start of the segment
 @test obj.epoch_time ≈ [-0.012, -0.008, -0.004, 0, 0.004]
 @test findall(obj.header.recording[:bad_channel]) == [8, 11, 17, 28, 258]
-@test obj.epochs.condition == ["Category 1"] && occursin("Averaged segments: 3", obj.header.notes)
+@test obj.epochs.condition == ["Category 1"] &&
+      occursin("Averaged segments: 3", obj.header.notes)
 @test obj.markers.value == ["cat1", "cat1"] && obj.markers.start ≈ [0.012, 0.012]
 o2 = import_egi(egi_avg; category = "Category 2")
-@test size(o2.data) == (259, 1, 1) && isapprox(o2.data[1:2, 1, 1], [-1841.940796, -1389.013184]; atol = 1e-6)
+@test size(o2.data) == (259, 1, 1) &&
+      isapprox(o2.data[1:2, 1, 1], [-1841.940796, -1389.013184]; atol = 1e-6)
 @test findall(o2.header.recording[:bad_channel]) == [257, 259] && nrow(o2.markers) == 0
 @test import_egi(egi_avg; category = 2).data == o2.data
 @test_throws ArgumentError import_egi(egi_avg; category = "Category 3")
@@ -2395,11 +2918,19 @@ o2 = import_egi(egi_avg; category = "Category 2")
 # simple binary, continuous (version 4), 257 channels, 1000 Hz; reference values: MNE-Python
 egi_raw = joinpath(testfiles_path, "eeg", "eeg-test-egi.raw")
 obj = import_egi(egi_raw)
-@test size(obj.data) == (257, 1586, 1) && sr(obj) == 1000 && labels(obj)[[1, 257]] == ["E1", "E257"]
-@test isapprox(obj.data[1:3, 1, 1], [-11114.76660156, -5163.89941406, 5353.13134766]; atol = 1e-6)
-@test all(==("eeg"), obj.header.recording[:channel_type]) && obj.header.recording[:file_type] == "EGI simple binary"
-@test obj.header.recording[:recording_date] == "2016-12-13" && obj.header.recording[:recording_time] == "11:25:06.92"
-@test nrow(obj.markers) == 269 && obj.markers.value[1:5] == ["DIN2", "DIN3", "DIN6", "DIN7", "DIN1"]
+@test size(obj.data) == (257, 1586, 1) && sr(obj) == 1000 &&
+      labels(obj)[[1, 257]] == ["E1", "E257"]
+@test isapprox(
+    obj.data[1:3, 1, 1],
+    [-11114.76660156, -5163.89941406, 5353.13134766];
+    atol = 1e-6,
+)
+@test all(==("eeg"), obj.header.recording[:channel_type]) &&
+      obj.header.recording[:file_type] == "EGI simple binary"
+@test obj.header.recording[:recording_date] == "2016-12-13" &&
+      obj.header.recording[:recording_time] == "11:25:06.92"
+@test nrow(obj.markers) == 269 &&
+      obj.markers.value[1:5] == ["DIN2", "DIN3", "DIN6", "DIN7", "DIN1"]
 @test obj.markers.start[1:5] ≈ [0, 0.001, 0.002, 0.003, 0.019]
 @test import_recording(egi_raw).data == obj.data
 @test_throws ArgumentError import_egi(egi_raw; category = 1)
@@ -2494,13 +3025,15 @@ lm_cur = import_landmarks(curry_meg)
 @test lm_cur.label == ["nasion", "lpa", "rpa"] && landmarks_frame(lm_cur) === :head
 @test Matrix(lm_cur[:, 2:4]) ≈ [0 99.4647 0; -65.5284 0 0; 73.7498 0 0] atol = 1e-9
 dig_cur = import_dig(curry_meg * ".dpa")
-@test [count(==(k), dig_cur.kind) for k in ("cardinal", "hpi", "eeg", "extra")] == [3, 5, 128, 0]
+@test [count(==(k), dig_cur.kind) for k in ("cardinal", "hpi", "eeg", "extra")] ==
+      [3, 5, 128, 0]
 @test landmarks_frame(dig_cur) === :head
 # HPI coils: errors of the fit computed independently (NumPy)
 hpi_cur = import_hpi(curry_meg)
-@test hpi_cur.label == ["hpi_$i" for i in 1:5] && all(hpi_cur.used)
+@test hpi_cur.label == ["hpi_$i" for i = 1:5] && all(hpi_cur.used)
 @test collect(hpi_cur[1, [:x, :y, :z]]) == [-50.3383, 47.4806, 96.383]
-@test collect(hpi_cur[1, [:dev_x, :dev_y, :dev_z, :deviation]]) == [-50.53, 62.27, 151.2, 0.002538]
+@test collect(hpi_cur[1, [:dev_x, :dev_y, :dev_z, :deviation]]) ==
+      [-50.53, 62.27, 151.2, 0.002538]
 @test import_hpi(curry_meg; measurement = 2).dev_x[1] == -50.54
 @test_throws ArgumentError import_hpi(curry_meg; measurement = 3)
 t_cur = hpi_dev_head(hpi_cur)
@@ -2510,7 +3043,8 @@ t_cur = hpi_dev_head(hpi_cur)
 # MEG sensors in the head frame
 @test collect(obj.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈
       (t_cur.T * [-47.34, 132.5, 135.31, 1])[1:3] atol = 1e-3
-@test collect(obj.locs[180, [:loc_x, :loc_y, :loc_z]]) ≈ [-20.6233, 98.8002, 48.0998] atol = 1e-3
+@test collect(obj.locs[180, [:loc_x, :loc_y, :loc_z]]) ≈ [-20.6233, 98.8002, 48.0998] atol =
+    1e-3
 # the geometry is exported to FIFF
 export_fiff(obj; file_name = joinpath(tmp, "cur_raw.fif"), overwrite = true)
 rec_fif = import_fiff(joinpath(tmp, "cur_raw.fif")).header.recording
@@ -2528,12 +3062,23 @@ write(cur_meg * ".hpi", replace(read(curry_meg * ".hpi", String), "50.53" => "x"
 rm(cur_meg * ".hpi")
 @test_throws ArgumentError import_hpi(cur_meg)
 o = import_curry(cur_meg)
-@test isempty(o.header.recording[:dev_head_t]) && o.header.recording[:coil_loc] == rec_cur[:coil_loc]
+@test isempty(o.header.recording[:dev_head_t]) &&
+      o.header.recording[:coil_loc] == rec_cur[:coil_loc]
 @test collect(o.locs[1, [:loc_x, :loc_y, :loc_z]]) ≈ [-47.34, 132.5, 135.31] atol = 1e-3
 cur_dpa = read(curry_meg * ".dpa", String)
-write(cur_meg * ".dpa", replace(cur_dpa, r"^LPA\r?$"m => "", r"^Nas\r?$"m => "", r"^RPA\r?$"m => ""))
+write(
+    cur_meg * ".dpa",
+    replace(cur_dpa, r"^LPA\r?$"m => "", r"^Nas\r?$"m => "", r"^RPA\r?$"m => ""),
+)
 @test import_landmarks(cur_meg) == lm_cur
-write(cur_meg * ".dpa", replace(cur_dpa, r"^LPA(?=\r?$)"m => "Left ear", "65.5284\t 8.43769e-15" => "65.5284\t 12.5"))
+write(
+    cur_meg * ".dpa",
+    replace(
+        cur_dpa,
+        r"^LPA(?=\r?$)"m => "Left ear",
+        "65.5284\t 8.43769e-15" => "65.5284\t 12.5",
+    ),
+)
 @test import_landmarks(cur_meg).label == lm_cur.label
 @test landmarks_frame(import_landmarks(cur_meg)) === :unknown
 
@@ -2546,8 +3091,12 @@ cur_tmp = joinpath(tmp, "cur.dat")
 write(cur_tmp, read(curry7)[1:(12 * 100 + 4)])
 @test import_curry(cur_tmp).data[:, :, 1] == x_cur[:, 1:100]
 cur_dap = read(joinpath(tmp, "cur.dap"), String)
-write(joinpath(tmp, "cur.dap"), replace(cur_dap,
-    "{0B86B22B-1A49-411A-9657-4A4BDA3D3ED8}" => "{2912E8D8-F5C8-4E25-A8E7-A1385967DA09}"))
+write(
+    joinpath(tmp, "cur.dap"),
+    replace(cur_dap,
+        "{0B86B22B-1A49-411A-9657-4A4BDA3D3ED8}" => "{2912E8D8-F5C8-4E25-A8E7-A1385967DA09}",
+    ),
+)
 @test_throws "compressed" import_curry(cur_tmp)
 rm(joinpath(tmp, "cur.dap"))
 @test_throws ArgumentError import_curry(cur_tmp)
@@ -2585,7 +3134,8 @@ npy_file(shape, x) = begin
     h = "{'descr': '<f8', 'fortran_order': False, 'shape': $shape, }"
     write(
         joinpath(tmp, "x.npy"),
-        [UInt8[0x93]; codeunits("NUMPY"); 0x01; 0x00; 0x76; 0x00; codeunits(rpad(h, 117) * "\n")
+        [UInt8[0x93]; codeunits("NUMPY"); 0x01; 0x00; 0x76; 0x00;
+            codeunits(rpad(h, 117) * "\n")
             reinterpret(UInt8, Float64.(x))],
     )
     return joinpath(tmp, "x.npy")
@@ -2614,7 +3164,8 @@ xdf_h = """<?xml version="1.0"?><info><name>amp</name><desc>
 <reference><label>TP9</label><label>TP10</label></reference>
 </desc></info>"""
 xdf_l, xdf_t, xdf_u, xdf_p, xdf_r = NA._xdf_channels(xdf_h, "amp", 3)
-@test xdf_l == ["C3", "VEOG", "TRG"] && xdf_t == ["eeg", "eog", "mrk"] && xdf_u[1:2] == ["μV", "mV"]
+@test xdf_l == ["C3", "VEOG", "TRG"] && xdf_t == ["eeg", "eog", "mrk"] &&
+      xdf_u[1:2] == ["μV", "mV"]
 @test xdf_p[1, :] == [-65.4, -11.6, 64.4] && all(isnan, xdf_p[2:3, :])
 @test xdf_r == "common (TP9, TP10)"
 # no description of the channels, or of another number of channels
@@ -2639,7 +3190,10 @@ eeg = import_ncs(joinpath(testfiles_path, "eeg", "neuralynx", "eeg-test-gaps.ncs
 @test sr(eeg) == 2000 && signal_len(eeg) == 11561
 # inverted input (the signal is inverted back, as in neo), name of the channel
 @test labels(eeg) == ["LAHC1"]
-ncs_raw = reinterpret(Int16, read(joinpath(testfiles_path, "eeg", "neuralynx", "eeg-test-gaps.ncs"))[16405:16424])
+ncs_raw = reinterpret(
+    Int16,
+    read(joinpath(testfiles_path, "eeg", "neuralynx", "eeg-test-gaps.ncs"))[16405:16424],
+)
 @test eeg.data[1, 1:10, 1] ≈ -0.30517578 .* ncs_raw rtol = 1e-6
 @test eeg.markers.type == ["boundary", "boundary", "boundary", "annotation", "annotation"]
 @test eeg.markers.start[1:3] ≈ [2.51, 4.0425, 5.311]
@@ -2648,7 +3202,10 @@ ncs_raw = reinterpret(Int16, read(joinpath(testfiles_path, "eeg", "neuralynx", "
 # edited copy of the event file: the first record is a TTL input during the second block of the
 # signal; the time stamps are relative to the first block of the signal
 ncs_dir = mkpath(joinpath(tmp, "ncs"))
-cp(joinpath(testfiles_path, "eeg", "neuralynx", "eeg-test-gaps.ncs"), joinpath(ncs_dir, "a.ncs"))
+cp(
+    joinpath(testfiles_path, "eeg", "neuralynx", "eeg-test-gaps.ncs"),
+    joinpath(ncs_dir, "a.ncs"),
+)
 nev_b = read(joinpath(testfiles_path, "eeg", "neuralynx", "Events.nev"))
 ncs_t0 = only(reinterpret(UInt64, read(joinpath(ncs_dir, "a.ncs"))[16385:16392]))
 nev_b[(16384 + 7):(16384 + 14)] = reinterpret(UInt8, [ncs_t0 + UInt64(3_050_000)])
@@ -2719,7 +3276,10 @@ n2 = import_snirf(f_sn2; block = 2)
 # averages: edited copy, two conditions (dataTypeIndex) of the first 4 channels, from -1 s
 NA.HDF5.h5open(f_sn, "r+") do f
     d, t = read(f["nirs/data1/dataTimeSeries"]), read(f["nirs/data1/time"])
-    foreach(k -> NA.HDF5.delete_object(f, k), ["nirs/data1/dataTimeSeries", "nirs/data1/time"])
+    foreach(
+        k -> NA.HDF5.delete_object(f, k),
+        ["nirs/data1/dataTimeSeries", "nirs/data1/time"],
+    )
     f["nirs/data1/dataTimeSeries"] = d[1:8, :]
     f["nirs/data1/time"] = t .- 3
     for j = 1:8
@@ -2727,9 +3287,12 @@ NA.HDF5.h5open(f_sn, "r+") do f
         for (k, v) in (
             "dataTypeLabel" => "HRF HbO", "dataType" => Int32(99999),
             "dataTypeIndex" => Int32(j > 4 ? 2 : 1),
-            "sourceIndex" => read(f["nirs/data1/measurementList$((j - 1) % 4 + 1)/sourceIndex"]),
-            "detectorIndex" => read(f["nirs/data1/measurementList$((j - 1) % 4 + 1)/detectorIndex"]),
-            "wavelengthIndex" => read(f["nirs/data1/measurementList$((j - 1) % 4 + 1)/wavelengthIndex"]),
+            "sourceIndex" =>
+                read(f["nirs/data1/measurementList$((j - 1) % 4 + 1)/sourceIndex"]),
+            "detectorIndex" =>
+                read(f["nirs/data1/measurementList$((j - 1) % 4 + 1)/detectorIndex"]),
+            "wavelengthIndex" =>
+                read(f["nirs/data1/measurementList$((j - 1) % 4 + 1)/wavelengthIndex"]),
         )
             haskey(g, k) && NA.HDF5.delete_object(g, k)
             g[k] = v
@@ -2744,7 +3307,11 @@ n = import_snirf(f_sn)
 @test n.epochs.condition == ["test", "2"] && nrow(n.markers) == 0
 @test n.data[:, :, 2] == n_raw.data[5:8, :, 1]
 # channel types from the SNIRF data types
-@test NA._snirf_type.([1, 99999, 301, 410, 102, 99999], ["", "HbO", "x", "", "", "x"], [-1, -1, 3, -1, -1, -1]) ==
+@test NA._snirf_type.(
+    [1, 99999, 301, 410, 102, 99999],
+    ["", "HbO", "x", "", "", "x"],
+    [-1, -1, 3, -1, -1, -1],
+) ==
       ["nirs_int", "nirs_hbo", "nirs_dskew", "nirs_bfi", "other", "other"]
 
 @info "Test: import_nirs()"
@@ -2764,7 +3331,8 @@ s_mat = mat["s"] isa AbstractVector ? reshape(mat["s"], :, 1) : mat["s"]
 
 # Aurora: motion sensors (samples × 4 sensors × 3 axes) as auxiliary channels
 n = import_nirs(joinpath(testfiles_path, "nirs", "aurora", "2022-05-23_004.nirs"))
-@test nchannels(n) == 40 + 12 && labels(n)[41:45] == ["AUX1_1", "AUX2_1", "AUX3_1", "AUX4_1", "AUX1_2"]
+@test nchannels(n) == 40 + 12 &&
+      labels(n)[41:45] == ["AUX1_1", "AUX2_1", "AUX3_1", "AUX4_1", "AUX1_2"]
 @test n.markers.value == ["1", "2", "3"]
 
 @info "Test: import_nirx()"
@@ -2779,7 +3347,8 @@ n = import_nirx(joinpath(testfiles_path, "nirs", "nirx", "NIRS-2020-08-18_001.hd
 # MNE: onsets 0.0, 7.52, 10.64 s, conditions 4, 2, 1
 @test n.markers[!, :start] == [0.0, 7.52, 10.64]
 @test n.markers[!, :value] == ["4", "2", "1"]
-@test n.header.recording[:recording_date] == "2020-08-18" && n.header.recording[:recording_time] == "14:26:39"
+@test n.header.recording[:recording_date] == "2020-08-18" &&
+      n.header.recording[:recording_time] == "14:26:39"
 @test n.header.recording[:recording] == "NIRScoutX 64x32"
 # NIRStar 15.0 (MNE: 20 channels, 92 samples at 6.25 Hz → 25 Hz)
 n = import_nirx(joinpath(testfiles_path, "nirs", "nirx-15.0", "NIRS-2019-10-27_003.hdr"))
@@ -2800,7 +3369,8 @@ n = import_nirx(joinpath(testfiles_path, "nirs", "aurora", "2022-05-23_004_confi
 @test (sr(n), nchannels(n)) == (10, 40)
 @test n.header.recording[:optode_pairs][1:4, :] == [1 1; 1 2; 1 3; 2 1]
 @test n.data[[1, 21], 1, 1] ≈ [0.00827438, 0.00607373] rtol = 1e-3
-@test n.markers.value == ["1", "2", "3"] && n.markers.start ≈ [19, 25, 31] ./ 10.172526041666666
+@test n.markers.value == ["1", "2", "3"] &&
+      n.markers.start ≈ [19, 25, 31] ./ 10.172526041666666
 @test NA._nirx_datetime("mer. 2 déc. 2020 17:04:21.750") == ("2020-12-02", "17:04:21")
 @test NA._nirx_datetime("x 10:00:00") == ("x", "10:00:00")
 
@@ -2868,7 +3438,11 @@ ftep = import_ft(f_ftep; type = :eeg)
 @test ftep.epochs.condition == ["7", "7", "109"]
 @test ftep.epochs.onset ≈ ([331, 1008, 1662] .- 1) ./ 400
 @test ftep.data[1, 1:2, 1] == [60.5926513671875, 66.21551513671875]
-ftc = import_ft(joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-cell.mat"); type = :eeg, item = 2)
+ftc = import_ft(
+    joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-cell.mat");
+    type = :eeg,
+    item = 2,
+)
 @test size(ftc.data)[1:2] == (125, 8)
 @test_throws ArgumentError import_ft(
     joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-cell.mat"); type = :eeg, item = 3,
@@ -2876,10 +3450,16 @@ ftc = import_ft(joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-cell.mat"); 
 @test import_ft(f_ftep; type = :eeg, variable = "data").data == ftep.data
 @test_throws ArgumentError import_ft(f_ftep; type = :eeg, variable = "x")
 # averages
-fta = import_ft(joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-average.mat"); type = :eeg)
+fta = import_ft(
+    joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-average.mat");
+    type = :eeg,
+)
 @test datatype(fta) == "erp" && size(fta.data) == (125, 8, 1) && fta.epoch_time[1] ≈ -0.01
 @test fta.data[1, 1, 1] ≈ 25.6805419921875
-fta = import_ft(joinpath(testfiles_path, "meg", "meg-test-fieldtrip-average.mat"); type = :meg)
+fta = import_ft(
+    joinpath(testfiles_path, "meg", "meg-test-fieldtrip-average.mat");
+    type = :meg,
+)
 @test datatype(fta) == "erf" && nepochs(fta) == 1
 # trials of different lengths (edited copy): joined, with markers
 ft_mat = NA.matread(f_ftep)
@@ -2888,7 +3468,9 @@ ft_d["trial"][2] = ft_d["trial"][2][:, 1:5]
 ft_d["time"][2] = ft_d["time"][2][:, 1:5]
 f_ftu = joinpath(tmp, "unequal.mat")
 NA.MAT.matwrite(
-    f_ftu, Dict("data" => Dict(k => ft_d[k] for k in ["label", "fsample", "trial", "time"])),
+    f_ftu, Dict(
+    "data" => Dict(k => ft_d[k] for k in ["label", "fsample", "trial", "time"]),
+),
 )
 ftu = import_ft(f_ftu; type = :eeg)
 @test nepochs(ftu) == 1 && signal_len(ftu) == 8 + 5 + 8
@@ -2958,11 +3540,15 @@ obj = import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi.mff"))
 @test length(imp_of(obj)) == 129 && !any(isnan, imp_of(obj))
 @test imp_of(obj)[[1, 2, 6, 129]] ≈
       [19.79130996769239, 21.61581720444222, 138.1330715462583, 15.94130787807577]
-@test all(isnan, imp_of(import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi-evoked.mff"))))
+@test all(
+    isnan,
+    imp_of(import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi-evoked.mff"))),
+)
 # rejection of the electrodes with high impedance
 b = channel_reject(obj; ch = ["E1", "E6", "VREF"], method = :imp)
 @test b == [false, true, false]
-@test channel_reject(obj; ch = ["E1", "E6", "VREF"], method = :imp, imp_t = 19) == [true, true, false]
+@test channel_reject(obj; ch = ["E1", "E6", "VREF"], method = :imp, imp_t = 19) ==
+      [true, true, false]
 
 # CNT: one byte per channel
 obj = import_cnt(joinpath(testfiles_path, "eeg", "eeg-test-cnt.cnt"))
@@ -2978,7 +3564,8 @@ l_imp = readlines(f_imp)
 c_imp = ["Fp1", "Fp2", "ECG", "X"]
 @test isequal(NA._bv_impedance(l_imp, c_imp), [5, 2, 36, NaN])
 # entries that are not numbers, other units, no table
-l_imp2 = replace.(l_imp, r"^Fp1: .*" => "Fp1:        ???", r"^ECG-: .*" => "ECG-: Out of Range!")
+l_imp2 =
+    replace.(l_imp, r"^Fp1: .*" => "Fp1:        ???", r"^ECG-: .*" => "ECG-: Out of Range!")
 @test isequal(NA._bv_impedance(l_imp2, c_imp), [NaN, 2, NaN, NaN])
 l_imp2 = replace.(l_imp, "Impedance [kOhm]" => "Impedance [Ohm]")
 @test NA._bv_impedance(l_imp2, ["Fp1"]) ≈ [0.005]
@@ -3172,7 +3759,8 @@ l = import_locs_sfp(joinpath(testfiles_path, "locs", "locs.sfp"))
 # BESA .elp: spherical (theta from the vertex, signed by hemisphere; phi from the right)
 l = import_locs(joinpath(testfiles_path, "locs", "locs.elp"))
 @test l.label == ["Fpz", "Fp2"] && l.loc_theta == [90.0, 72.0]
-@test [l[2, :loc_x], l[2, :loc_y], l[2, :loc_z]] ≈ [sind(92) * cosd(72), sind(92) * sind(72), cosd(92)]
+@test [l[2, :loc_x], l[2, :loc_y], l[2, :loc_z]] ≈
+      [sind(92) * cosd(72), sind(92) * sind(72), cosd(92)]
 write(joinpath(tmp, "std.elp"), "EEG T7 -90 0\nEEG Cz 0 0\nOz 90 -90\n")
 l = import_locs_elp(joinpath(tmp, "std.elp"))
 @test l.label == ["T7", "Cz", "Oz"] && [l.loc_x[1], l.loc_z[2], l.loc_y[3]] ≈ [-1, 1, -1]
@@ -3183,24 +3771,43 @@ write(joinpath(tmp, "kit.elp"), "%N\tName\n3\t2\n")
 f_exml = joinpath(testfiles_path, "locs", "locs.xml")
 l = import_locs(f_exml)
 @test l == import_locs_egi(f_exml)
-@test l.label == [["E$i" for i in 1:256]; "VREF"]
+@test l.label == [["E$i" for i = 1:256]; "VREF"]
 @test collect(l[1, [:loc_x, :loc_y, :loc_z]]) == [6.962, 5.382, -2.191]
 @test collect(l[257, [:loc_x, :loc_y, :loc_z]]) == [0.0, 0.0, 9.683]
 @test l.loc_radius_sph[1] ≈ hypot(6.962, 5.382, 2.191) atol = 1e-3
 # the same labels and positions as those imported with the recording
-@test import_locs_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi.mff", "coordinates.xml")) ==
+@test import_locs_egi(
+    joinpath(testfiles_path, "eeg", "eeg-test-egi.mff", "coordinates.xml"),
+) ==
       import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi.mff")).locs
 # edited copies: named sensor 1, sensor 2 without x
 x_exml = read(f_exml, String)
-write(joinpath(tmp, "c1.xml"), replace(replace(x_exml, "<name></name>" => "<name>Fz</name>"; count = 1), "<x>6.484</x>" => "<x></x>"; count = 1))
+write(
+    joinpath(tmp, "c1.xml"),
+    replace(
+        replace(x_exml, "<name></name>" => "<name>Fz</name>"; count = 1),
+        "<x>6.484</x>" => "<x></x>";
+        count = 1,
+    ),
+)
 l1 = import_locs_egi(joinpath(tmp, "c1.xml"))
 @test l1.label == ["Fz"; l.label[3:end]] && l1.loc_x == l.loc_x[[1; 3:257]]
 # invalid files: another root element, no electrodes, repeated labels, truncated
-write(joinpath(tmp, "c2.xml"), replace(x_exml, "<coordinates " => "<layout ", "</coordinates>" => "</layout>"))
-write(joinpath(tmp, "c3.xml"), replace(x_exml, "<type>0</type>" => "<type>2</type>", "<type>1</type>" => "<type>2</type>"))
+write(
+    joinpath(tmp, "c2.xml"),
+    replace(x_exml, "<coordinates " => "<layout ", "</coordinates>" => "</layout>"),
+)
+write(
+    joinpath(tmp, "c3.xml"),
+    replace(
+        x_exml,
+        "<type>0</type>" => "<type>2</type>",
+        "<type>1</type>" => "<type>2</type>",
+    ),
+)
 write(joinpath(tmp, "c4.xml"), replace(x_exml, "<name></name>" => "<name>A</name>"))
 write(joinpath(tmp, "c5.xml"), first(x_exml, 500))
-for i in 2:5
+for i = 2:5
     @test_throws ArgumentError import_locs_egi(joinpath(tmp, "c$i.xml"))
 end
 @test_throws ArgumentError import_locs_egi(joinpath(tmp, "no_such_file.xml"))
@@ -3240,7 +3847,8 @@ load_locs!(e_egil; file_name = joinpath(testfiles_path, "locs", "locs.xml"))
 # a recording with the reference named VREF (another net: the matching sensors only)
 e_egil = import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi.mff"))
 load_locs!(e_egil; file_name = joinpath(testfiles_path, "locs", "locs.xml"))
-@test nrow(e_egil.locs) == 129 && e_egil.locs[129, :label] == "VREF" && e_egil.locs.loc_z[129] == 9.683
+@test nrow(e_egil.locs) == 129 && e_egil.locs[129, :label] == "VREF" &&
+      e_egil.locs.loc_z[129] == 9.683
 
 @info "Test: export_locs()"
 @test_throws ArgumentError export_locs(eeg; file_name = joinpath(tmp, "locs_out.sfp"))
@@ -3494,7 +4102,10 @@ i_eeg = findall(ch -> ch.kind == 2 && !all(iszero, ch.loc[1:3]), mi2[:ch_info])
 @test length(i_eeg) >= 19
 @test all(i -> mi3[:ch_info][i].loc[1:3] ≈ mi2[:ch_info][i].loc[1:3], i_eeg)
 # channels without a position stay at (0, 0, 0)
-@test all(i -> all(iszero, mi3[:ch_info][i].loc[1:3]), setdiff(eachindex(mi3[:ch_info]), i_eeg))
+@test all(
+    i -> all(iszero, mi3[:ch_info][i].loc[1:3]),
+    setdiff(eachindex(mi3[:ch_info]), i_eeg),
+)
 @test NA._fiff_an_desc("BAD", "x") == "BAD_x"
 @test NA._fiff_an_desc("BAD", "BAD_ACQ") == "BAD_ACQ"
 @test NA._fiff_an_desc("boundary", "DELETED") == "BAD boundary"
@@ -3693,8 +4304,10 @@ export_edf(mep_o; file_name = joinpath(tmp, "mep.edf"))
 @test_throws ArgumentError export_bv(meg; file_name = joinpath(tmp, "meg.vhdr"))
 @test_throws ArgumentError export_edf(meg; file_name = joinpath(tmp, "meg.edf"))
 # missing values are saved as 0, the last incomplete record is padded (with 0 if in the range of the channel)
-let e_nan = keep_channel(import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf")); ch = ["Fp1", "Fp2"]),
-    f_nan = tempname() * ".edf"
+let e_nan = keep_channel(
+        import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"));
+        ch = ["Fp1", "Fp2"],
+    ), f_nan = tempname() * ".edf"
 
     e_nan = NA.trim(e_nan; seg = (0, 10.5), keep = true)
     n = signal_len(e_nan)
@@ -3704,7 +4317,8 @@ let e_nan = keep_channel(import_edf(joinpath(testfiles_path, "eeg", "eeg-test-ed
     s = copy(e_nan.data[:, :, 1])
     s[isnan.(s)] .= 0
     # resolution of 16 bits
-    @test maximum(abs, e_back.data[1:2, 1:n, 1] .- s) <= 1.01 * maximum(maximum(s; dims = 2) .- minimum(s; dims = 2)) / 65535
+    @test maximum(abs, e_back.data[1:2, 1:n, 1] .- s) <=
+          1.01 * maximum(maximum(s; dims = 2) .- minimum(s; dims = 2)) / 65535
     @test all(<(0.1), abs.(e_back.data[1, (n + 1):end, 1]))
     rm(f_nan)
 end

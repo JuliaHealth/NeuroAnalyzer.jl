@@ -84,11 +84,26 @@ function _connection_label_pos(
     # boxes: (x center, y center, half width, half height), data units
     tw(t) = 0.3 * font_size * length(t) * upp + 2 * upp
     th = 0.5 * font_size * upp + upp
-    obst = [(Float64(loc_x[i]), Float64(loc_y[i]), marker_size / 2 * upp, marker_size / 2 * upp) for i in eachindex(loc_x)]
+    obst = [
+        (
+            Float64(loc_x[i]),
+            Float64(loc_y[i]),
+            marker_size / 2 * upp,
+            marker_size / 2 * upp,
+        ) for i in eachindex(loc_x)
+    ]
     if !isnothing(ch_text)
         for i in eachindex(loc_x)
             isempty(ch_text[i]) && continue
-            push!(obst, (loc_x[i], loc_y[i] - (marker_size / 2 + 2 + font_size / 2) * upp, tw(ch_text[i]), th))
+            push!(
+                obst,
+                (
+                    loc_x[i],
+                    loc_y[i] - (marker_size / 2 + 2 + font_size / 2) * upp,
+                    tw(ch_text[i]),
+                    th,
+                ),
+            )
         end
     end
     overlap(a, b) =
@@ -118,8 +133,9 @@ function _connection_label_pos(
             b = (cx, cy, w, th)
             # (all markers: a line shortened by the projection would put its label on its
             # own channels)
-            ov = sum(overlap(b, o) for o in obst; init = 0.0) +
-                 sum(overlap(b, o) for o in placed; init = 0.0)
+            ov =
+                sum(overlap(b, o) for o in obst; init = 0.0) +
+                sum(overlap(b, o) for o in placed; init = 0.0)
             if ov < best_ov
                 best, best_ov = (cx, cy), ov
                 ov == 0 && break
@@ -295,7 +311,7 @@ function plot_locs(
         font_size   = 8
         lw          = 2
         sw          = 1
-        slabels   = false
+        slabels     = false
         sch_labels  = false
         grid        = false
     elseif ps === :s
@@ -305,7 +321,7 @@ function plot_locs(
         lw          = 1
         sw          = 0.0
         head_labels = false
-        slabels   = false
+        slabels     = false
         sch_labels  = false
         grid        = false
     end
@@ -508,7 +524,16 @@ function plot_locs(
         end
         # data units per pixel of the axis (padding: 10 px on each side with the grid)
         upp = (xl[2] - xl[1]) / (plot_size[1] - (grid ? 20 : 0))
-        c_pos = _connection_label_pos(loc_x, loc_y, c_pairs, c_vals, font_size, marker_size, upp, ch_text)
+        c_pos = _connection_label_pos(
+            loc_x,
+            loc_y,
+            c_pairs,
+            c_vals,
+            font_size,
+            marker_size,
+            upp,
+            ch_text,
+        )
         for k in eachindex(c_pairs)
             isnan(c_pos[k][1]) && continue
             _draw_connection_label!(c_pos[k], c_vals[k], font_size, mono)
@@ -652,7 +677,7 @@ function plot_locs(
         return _plot_locs_nirs_obj(
             obj, ch;
             sch         = sch,
-            slabels   = slabels,
+            slabels     = slabels,
             src_labels  = src_labels,
             det_labels  = det_labels,
             opt_labels  = opt_labels,
@@ -691,7 +716,7 @@ function plot_locs(
             locs;
             ch             = ch,
             sch            = sch_resolved,
-            slabels      = slabels,
+            slabels        = slabels,
             head           = head,
             head_labels    = head_labels,
             grid           = grid,

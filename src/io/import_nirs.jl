@@ -129,7 +129,9 @@ function import_nirs(file_name::String)::NA.NEURO
     ndims(aux) == 1 && (aux = reshape(aux, :, 1))
     aux = permutedims(Float64.(aux))
     if length(aux) > 0 && size(aux, 2) != size(data, 2)
-        _warn("The auxiliary channels have a different number of samples than the data; skipped.")
+        _warn(
+            "The auxiliary channels have a different number of samples than the data; skipped.",
+        )
     elseif length(aux) > 0
         data = vcat(data, aux)
         for i in axes(aux, 1)

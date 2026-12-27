@@ -28,7 +28,11 @@ function import_dig(file_name::String)::DataFrame
     curry = _curry_files(file_name)
     isnothing(curry) || return _curry_import_dig(file_name, curry)
     _is_fiff_name(file_name) ||
-        throw(ArgumentError("$file_name is not a FIFF file (.fif, .fif.gz) or a Curry recording."))
+        throw(
+            ArgumentError(
+                "$file_name is not a FIFF file (.fif, .fif.gz) or a Curry recording.",
+            ),
+        )
 
     _, _, _, fo = _fiff_read_tags(file_name; skip = ["data_buffer"])
     lbl = String[]
@@ -63,13 +67,15 @@ function _dig_table(
     frame::Symbol,
 )::DataFrame
     m = permutedims(reduce(hcat, pos))
-    df = DataFrame(:label => lbl, :kind => kind, :x => m[:, 1], :y => m[:, 2], :z => m[:, 3])
+    df =
+        DataFrame(:label => lbl, :kind => kind, :x => m[:, 1], :y => m[:, 2], :z => m[:, 3])
     DataFrames.metadata!(df, "frame", frame; style = :note)
     DataFrames.metadata!(df, "file_name", file_name; style = :note)
     DataFrames.metadata!(df, "file_type", file_type; style = :note)
     _info(
         "Imported: $(length(lbl)) digitized points (" *
-        join(["$k: $(count(==(k), kind))" for k in unique(kind)], ", ") * "), frame: $frame",
+        join(["$k: $(count(==(k), kind))" for k in unique(kind)], ", ") *
+        "), frame: $frame",
     )
     return df
 end
@@ -78,9 +84,14 @@ end
 function _curry_import_dig(file_name::String, f::NamedTuple)::DataFrame
     d = _curry_dig(f.lab)
     par = _curry_sections(f.par)
-    ch = _curry_channels(par, f.par == f.lab ? par : _curry_sections(f.lab), _curry_parameters(f.par, par).ch_n)
+    ch = _curry_channels(
+        par,
+        f.par == f.lab ? par : _curry_sections(f.lab),
+        _curry_parameters(f.par, par).ch_n,
+    )
     el = [_curry_ras(c.pos) for c in ch if c.group === :eeg && all(isfinite, c.pos)]
-    isempty(d.label) && isempty(el) && throw(ArgumentError("$file_name contains no digitized points."))
+    isempty(d.label) && isempty(el) &&
+        throw(ArgumentError("$file_name contains no digitized points."))
     return _dig_table(
         file_name, "Curry",
         [d.label; ["eeg_$i" for i in eachindex(el)]],

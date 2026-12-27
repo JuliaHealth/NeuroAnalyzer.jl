@@ -369,20 +369,25 @@ function _test_idle()::Float64
         p = "org.kde.Solid.PowerManagement"
         m = match(
             r"\"(\w+)\"",
-            _test_read(`busctl --user call $p /org/kde/Solid/PowerManagement $p currentProfile`),
+            _test_read(
+                `busctl --user call $p /org/kde/Solid/PowerManagement $p currentProfile`,
+            ),
         )
         return _test_idle_kde(
             isfile(f) ? read(f, String) : "",
             isnothing(m) ? "AC" : String(m[1]),
         )
     elseif contains(desktop, "GNOME")
-        return _test_idle_gnome(_test_read(`gsettings get org.gnome.desktop.session idle-delay`))
+        return _test_idle_gnome(
+            _test_read(`gsettings get org.gnome.desktop.session idle-delay`),
+        )
     end
     return _test_idle_x11(_test_read(`xset q`))
 end
 
 # X11: output of xset q (all monitors sleep together); false also if it is not known
-_test_asleep_x11(txt::String)::Bool = occursin(r"Monitor is (?:in )?(?:Off|Standby|Suspend)", txt)
+_test_asleep_x11(txt::String)::Bool =
+    occursin(r"Monitor is (?:in )?(?:Off|Standby|Suspend)", txt)
 
 # error if the monitor sleeps, before the window opens
 # Wayland: GLFW would wait for the window to be shown, without end and without reading the keyboard;
@@ -406,8 +411,10 @@ end
 # program that blocks the power saving of the monitor as long as `cat` runs; nothing: none is known
 # for this desktop
 function _test_block_cmd(desktop::String)::Union{Nothing, Cmd}
-    contains(uppercase(desktop), "KDE") && return `systemd-inhibit --what=idle --who=NeuroTester --why="Test in progress" --mode=block cat`
-    contains(uppercase(desktop), "GNOME") && return `gnome-session-inhibit --inhibit idle --app-id NeuroTester --reason "Test in progress" cat`
+    contains(uppercase(desktop), "KDE") &&
+        return `systemd-inhibit --what=idle --who=NeuroTester --why="Test in progress" --mode=block cat`
+    contains(uppercase(desktop), "GNOME") &&
+        return `gnome-session-inhibit --inhibit idle --app-id NeuroTester --reason "Test in progress" cat`
     return nothing
 end
 
@@ -458,8 +465,8 @@ end
 function _test_check_gamma(gamma)::Vector{Float64}
     g = gamma isa Real ? fill(gamma, 3) : gamma
     g isa AbstractVector &&
-        length(g) == 3 &&
-        all(x -> x isa Real && !(x isa Bool) && isfinite(x) && 0.5 <= x <= 5, g) ||
+    length(g) == 3 &&
+    all(x -> x isa Real && !(x isa Bool) && isfinite(x) && 0.5 <= x <= 5, g) ||
         throw(ArgumentError("gamma must be a number or [red, green, blue], 0.5 to 5."))
     return Float64.(g)
 end
@@ -713,7 +720,14 @@ function _test_show!(
     # stimuli created with test_stimulus!() that change in time
     animated = _test_animated!(w, stimuli)
     isempty(animated) ||
-        (stimuli = [stimuli; GLMakie.AbstractPlot[s.reversed for s in animated if !isnothing(s.reversed)]])
+        (
+            stimuli = [
+                stimuli;
+                GLMakie.AbstractPlot[
+                    s.reversed for s in animated if !isnothing(s.reversed)
+                ]
+            ]
+        )
 
     frames = n == typemax(Int64) ? 0 : n
     # nobody responds in a rehearsal
@@ -749,7 +763,9 @@ function _test_show!(
             w.events[end, :dropped] += w.dropped[end]
         end
     finally
-        w.shown = GLMakie.AbstractPlot[s for (s, v) in zip(stimuli, was_visible) if !v && s.visible[]]
+        w.shown = GLMakie.AbstractPlot[
+            s for (s, v) in zip(stimuli, was_visible) if !v && s.visible[]
+        ]
         # hidden at the next flip, which ends the event
         for (s, v) in zip(stimuli, was_visible)
             s.visible = v

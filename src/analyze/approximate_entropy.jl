@@ -46,7 +46,11 @@ function _apen_phi(x::Vector{Float64}, r::Float64, ::Val{K})::Float64 where {K}
         ci = 0
         @simd for j = (i + 1):j2
             # the first samples are within r
-            m = mapreduce(k -> k == 1 || abs(e[j, k] - ei[k]) <= r, &, ntuple(identity, Val(K)))
+            m = mapreduce(
+                k -> k == 1 || abs(e[j, k] - ei[k]) <= r,
+                &,
+                ntuple(identity, Val(K)),
+            )
             ci += m
             c[j] += m
         end

@@ -23,7 +23,10 @@ function _derivative(s::AbstractVector)::Vector{Float64}
 end
 
 # derivative written to `d`
-function _derivative!(d::AbstractVector{Float64}, s::AbstractVector)::AbstractVector{Float64}
+function _derivative!(
+    d::AbstractVector{Float64},
+    s::AbstractVector,
+)::AbstractVector{Float64}
     # validate
     n = length(s)
     n > 2 || throw(ArgumentError("Signal length must be > 2."))

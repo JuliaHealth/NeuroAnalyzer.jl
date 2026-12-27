@@ -708,7 +708,13 @@ function senv(
         f, t = cfg.f, cfg.t
 
     elseif method === :mw
-        f = _mwspec_prep(@view(obj.data[1, :, 1]); pad = pad, fs = fs, ncyc = ncyc, w = false).f
+        f = _mwspec_prep(
+            @view(obj.data[1, :, 1]);
+            pad = pad,
+            fs = fs,
+            ncyc = ncyc,
+            w = false,
+        ).f
         t = collect(0:(epoch_len(obj) + max(pad, 0) - 1)) ./ fs
 
     elseif method === :gh

@@ -34,17 +34,25 @@ function import_fil(
 )::NA.NEURO
     # validate
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    precision in (Float32, Float64) || throw(ArgumentError("precision must be Float32 or Float64."))
+    precision in (Float32, Float64) ||
+        throw(ArgumentError("precision must be Float32 or Float64."))
     _is_fil(file_name) || throw(
-        ArgumentError("$file_name is not a FIL OPM-MEG recording (*_meg.bin with *_channels.tsv and *_meg.json)."),
+        ArgumentError(
+            "$file_name is not a FIL OPM-MEG recording (*_meg.bin with *_channels.tsv and *_meg.json).",
+        ),
     )
     base = file_name[1:(end - length("_meg.bin"))]
     ch = _fil_table(base * "_channels.tsv")
     all(c -> haskey(ch, c), ("name", "type", "units")) ||
-        throw(ArgumentError("$(base)_channels.tsv must have the columns name, type and units."))
+        throw(
+            ArgumentError(
+                "$(base)_channels.tsv must have the columns name, type and units.",
+            ),
+        )
     js = JSON.parsefile(base * "_meg.json"; dicttype = Dict{String, Any})
     fs = get(js, "SamplingFrequency", nothing)
-    fs isa Real && fs > 0 || throw(ArgumentError("$(base)_meg.json has no SamplingFrequency."))
+    fs isa Real && fs > 0 ||
+        throw(ArgumentError("$(base)_meg.json has no SamplingFrequency."))
 
     # signal
     names = ch["name"]
@@ -52,21 +60,26 @@ function import_fil(
     ch_n > 0 || throw(ArgumentError("$(base)_channels.tsv has no channels."))
     n, rest = divrem(filesize(file_name), sizeof(precision) * ch_n)
     n > 0 || throw(ArgumentError("$file_name has no complete sample."))
-    rest == 0 || _warn("The size of $file_name is not a multiple of the number of channels: the end is skipped (or the samples are not $precision).")
+    rest == 0 || _warn(
+        "The size of $file_name is not a multiple of the number of channels: the end is skipped (or the samples are not $precision).",
+    )
     x = Matrix{precision}(undef, ch_n, n)
     open(io -> read!(io, x), file_name)
 
     # types and units
     ch_type = map(uppercase.(ch["type"])) do t
-        t in ("MEGMAG", "MEGOTHER", "MAG", "MEG") ? "meg" : startswith(t, "MEGREF") ? "meg_ref" :
-            t in ("TRIG", "STIM") ? "mrk" : t in ("EEG", "EOG", "ECG", "EMG") ? lowercase(t) : "other"
+        return t in ("MEGMAG", "MEGOTHER", "MAG", "MEG") ? "meg" :
+               startswith(t, "MEGREF") ? "meg_ref" :
+               t in ("TRIG", "STIM") ? "mrk" :
+               t in ("EEG", "EOG", "ECG", "EMG") ? lowercase(t) : "other"
     end
     units = replace.(ch["units"], "n/a" => "")
     gain = ones(ch_n)
     for i = 1:ch_n
         ch_type[i] in ("meg", "meg_ref") || continue
         g = get(_CURRY_MEG_UNITS, units[i], nothing)
-        isnothing(g) && throw(ArgumentError("Channel $(names[i]): unknown unit \"$(units[i])\"."))
+        isnothing(g) &&
+            throw(ArgumentError("Channel $(names[i]): unknown unit \"$(units[i])\"."))
         gain[i] = g
         units[i] = "fT"
     end
@@ -75,16 +88,31 @@ function import_fil(
 
     # geometry
     cs_f = base * "_coordsystem.json"
-    cs = isfile(cs_f) ? JSON.parsefile(cs_f; dicttype = Dict{String, Any}) : Dict{String, Any}()
+    cs =
+        isfile(cs_f) ? JSON.parsefile(cs_f; dicttype = Dict{String, Any}) :
+        Dict{String, Any}()
     coil_loc = fill(NaN, ch_n, 12)
     f = base * "_positions.tsv"
     if isfile(f)
         p = _fil_table(f)
         all(c -> haskey(p, c), ("name", "Px", "Py", "Pz", "Ox", "Oy", "Oz")) ||
-            throw(ArgumentError("$f must have the columns name, Px, Py, Pz, Ox, Oy and Oz."))
-        v = [something(tryparse(Float64, p[c][k]), NaN) for k in eachindex(p["name"]), c in ("Px", "Py", "Pz", "Ox", "Oy", "Oz")]
+            throw(
+                ArgumentError("$f must have the columns name, Px, Py, Pz, Ox, Oy and Oz."),
+            )
+        v = [
+            something(tryparse(Float64, p[c][k]), NaN) for
+            k in eachindex(p["name"]), c in ("Px", "Py", "Pz", "Ox", "Oy", "Oz")
+        ]
         ok = [all(isfinite, r) && any(!iszero, r[4:6]) for r in eachrow(v)]
-        s = any(ok) ? _fil_scale(cs, "MEGCoordinateUnits", LinearAlgebra.norm([-(quantile(c, [0.1, 0.9])...) for c in eachcol(v[ok, 1:3])])) : 1.0
+        s =
+            any(ok) ?
+            _fil_scale(
+                cs,
+                "MEGCoordinateUnits",
+                LinearAlgebra.norm([
+                    -(quantile(c, [0.1, 0.9])...) for c in eachcol(v[ok, 1:3])
+                ]),
+            ) : 1.0
         for k in findall(ok)
             i = findfirst(==(p["name"][k]), names)
             isnothing(i) && continue
@@ -99,17 +127,28 @@ function import_fil(
     dev_head = nothing
     hc = get(cs, "HeadCoilCoordinates", nothing)
     if hc isa AbstractDict
-        lm = Dict(lowercase(k)[1:min(3, end)] => Float64.(x) for (k, x) in hc if x isa AbstractVector && length(x) == 3 && all(y -> y isa Real, x))
+        lm = Dict(
+            lowercase(k)[1:min(3, end)] => Float64.(x) for (k, x) in hc if
+            x isa AbstractVector && length(x) == 3 && all(y -> y isa Real, x)
+        )
         if all(k -> haskey(lm, k), ("nas", "lpa", "rpa"))
-            s = _fil_scale(cs, "HeadCoilCoordinateUnits", LinearAlgebra.norm(lm["nas"] .- lm["rpa"]))
+            s = _fil_scale(
+                cs,
+                "HeadCoilCoordinateUnits",
+                LinearAlgebra.norm(lm["nas"] .- lm["rpa"]),
+            )
             dev_head = head_frame(s .* lm["nas"], s .* lm["lpa"], s .* lm["rpa"])
         else
-            _warn("$cs_f has no nasion, LPA and RPA: the position of the head is not known.")
+            _warn(
+                "$cs_f has no nasion, LPA and RPA: the position of the head is not known.",
+            )
         end
     end
 
     markers = _egi_markers()
-    for i in findall(==("mrk"), ch_type), e in _analog_trigger_events(vec(@view data[i, :, :]))
+    for i in findall(==("mrk"), ch_type),
+        e in _analog_trigger_events(vec(@view data[i, :, :]))
+
         push!(markers, ("stim", e.start / fs, e.len / fs, names[i], String[]))
     end
     lf = get(js, "PowerLineFrequency", 50)
@@ -118,21 +157,31 @@ function import_fil(
         clabels = names, ch_type = ch_type, units = units,
         coil_id = [t in ("meg", "meg_ref") ? 8002 : t == "eeg" ? 1 : 0 for t in ch_type],
         coil_loc = coil_loc, dev_head = dev_head, markers = markers,
-        bad_channels = haskey(ch, "status") ? Bool[lowercase(s) == "bad" for s in ch["status"]] : zeros(Bool, ch_n),
+        bad_channels = haskey(ch, "status") ?
+                       Bool[lowercase(s) == "bad" for s in ch["status"]] :
+                       zeros(Bool, ch_n),
         clean_labels = clean_labels, line_frequency = lf isa Real && lf > 0 ? lf : 50,
         recording = string(get(js, "TaskName", "")),
-        notes = [k => string(get(js, k, "")) for k in ("InstitutionName", "Manufacturer", "Instructions") if get(js, k, "") != "n/a"],
+        notes = [
+            k => string(get(js, k, "")) for
+            k in ("InstitutionName", "Manufacturer", "Instructions") if
+            get(js, k, "") != "n/a"
+        ],
     )
 end
 
 # FIL recording: *_meg.bin with *_channels.tsv and *_meg.json
 _is_fil(file_name::String)::Bool =
     endswith(file_name, "_meg.bin") &&
-    all(s -> isfile(file_name[1:(end - length("_meg.bin"))] * s), ("_channels.tsv", "_meg.json"))
+    all(
+        s -> isfile(file_name[1:(end - length("_meg.bin"))] * s),
+        ("_channels.tsv", "_meg.json"),
+    )
 
 # columns of a tab-separated file (text)
 function _fil_table(file_name::String)::Dict{String, Vector{String}}
-    lines = [String.(strip.(split(l, '\t'))) for l in eachline(file_name) if !isempty(strip(l))]
+    lines =
+        [String.(strip.(split(l, '\t'))) for l in eachline(file_name) if !isempty(strip(l))]
     isempty(lines) && throw(ArgumentError("$file_name is empty."))
     lines[1][1] = chopprefix(lines[1][1], "\ufeff")
     all(l -> length(l) == length(lines[1]), lines) ||

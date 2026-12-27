@@ -19,7 +19,9 @@ function _save_dialog_cmds(
         \$d.FileName = [System.IO.Path]::GetFileName(\$env:NA_SAVE_PATH)
         if (\$d.ShowDialog() -eq 'OK') { [Console]::Out.Write(\$d.FileName) }
         """
-        return [addenv(`powershell -NoProfile -STA -Command $script`, "NA_SAVE_PATH" => path)]
+        return [
+            addenv(`powershell -NoProfile -STA -Command $script`, "NA_SAVE_PATH" => path),
+        ]
     elseif os === :macos
         # the path is passed as arguments: no quoting in the script
         script = """
@@ -48,7 +50,9 @@ function _save_dialog(
     for cmd in cmds
         isnothing(Sys.which(first(cmd.exec))) && continue
         out = IOBuffer()
-        p = run(pipeline(ignorestatus(cmd); stdin = devnull, stdout = out, stderr = devnull))
+        p = run(
+            pipeline(ignorestatus(cmd); stdin = devnull, stdout = out, stderr = devnull),
+        )
         if success(p)
             f = String(chomp(String(take!(out))))
             (f == "" || lowercase(splitext(f)[2]) == ".png") && return f
@@ -58,7 +62,8 @@ function _save_dialog(
             return f
         end
         # kdialog and zenity: 1 if cancelled; any other failure: try the next program
-        first(cmd.exec) in ("kdialog", "zenity") && p.exitcode == 1 && p.termsignal == 0 && return ""
+        first(cmd.exec) in ("kdialog", "zenity") && p.exitcode == 1 && p.termsignal == 0 &&
+            return ""
     end
     return nothing
 end

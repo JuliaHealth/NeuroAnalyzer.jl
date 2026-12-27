@@ -177,7 +177,8 @@ NA.plugins_path = pp0
 rm(tmp; recursive = true)
 
 @info "Test: BLAS threads"
-let B = NA.BLAS, n0 = NA.BLAS.get_num_threads(), vars = ("OPENBLAS_NUM_THREADS", "GOTO_NUM_THREADS", "OMP_NUM_THREADS")
+let B = NA.BLAS, n0 = NA.BLAS.get_num_threads(),
+    vars = ("OPENBLAS_NUM_THREADS", "GOTO_NUM_THREADS", "OMP_NUM_THREADS")
     # at most 8; a lower number is kept
     withenv((v => nothing for v in vars)...) do
         for (n, m) in ((9, 8), (8, 8), (2, 2))

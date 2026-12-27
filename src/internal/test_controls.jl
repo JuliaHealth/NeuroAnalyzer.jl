@@ -76,7 +76,8 @@ function _test_control!(
         append!(plots, _test_box!(w, b, o, font_size, font))
     end
     c = TESTCONTROL(
-        type, label, options, boxes, plots, selected, enabled, 0, f, NaN, (0.0, 0.0, 0.0), "", 0,
+        type, label, options, boxes, plots, selected, enabled, 0, f, NaN,
+        (0.0, 0.0, 0.0), "", 0,
     )
     _test_control_color!(c)
     return c
@@ -92,7 +93,8 @@ function _test_control_color!(c::TESTCONTROL)::Nothing
         if !isnan(c.value)
             lo, hi, _ = c.range
             b = c.boxes[1]
-            x = b.origin[1] + _TEST_SCALE_MARGIN +
+            x =
+                b.origin[1] + _TEST_SCALE_MARGIN +
                 (c.value - lo) / (hi - lo) * (b.widths[1] - 2 * _TEST_SCALE_MARGIN)
             GLMakie.translate!(c.plots[2], x, 0, 1001)
         end
@@ -189,7 +191,12 @@ end
 _TestReact() = _TestReact(0, nothing, nothing, NaN)
 
 # end the presentation if the control is one of `ends`
-function _test_end!(s::_TestReact, c::TESTCONTROL, ends::Vector{TESTCONTROL}, t::Float64)::Nothing
+function _test_end!(
+    s::_TestReact,
+    c::TESTCONTROL,
+    ends::Vector{TESTCONTROL},
+    t::Float64,
+)::Nothing
     if any(b -> b === c, ends)
         s.ended, s.time, s.dragged = c, t, nothing
     end

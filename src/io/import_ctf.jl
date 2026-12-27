@@ -45,7 +45,11 @@ function import_ctf(
     ispath(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     line_frequency > 0 || throw(ArgumentError("line_frequency must be > 0."))
     ds = _ctf_dataset(file_name)
-    isnothing(ds) && throw(ArgumentError("$file_name is not a CTF dataset (.ds folder with .res4 and .meg4 files)."))
+    isnothing(ds) && throw(
+        ArgumentError(
+            "$file_name is not a CTF dataset (.ds folder with .res4 and .meg4 files).",
+        ),
+    )
 
     h = _ctf_res4(ds.res4)
     data = _ctf_meg4(ds.meg4, h)
@@ -61,17 +65,28 @@ function import_ctf(
         z = findfirst(iszero, vec(@view data[clk, :, :]))
         if !isnothing(z) && z > 1
             keep, n_end = fldmod1(z - 1, n)
-            _info("The recording was stopped after $(z - 1) of $(n * size(data, 3)) samples")
+            _info(
+                "The recording was stopped after $(z - 1) of $(n * size(data, 3)) samples",
+            )
         end
     end
 
     # trials: continuous signal or epochs
     ep_n = size(data, 3)
     averaged = h.nave > 0
-    joined = isnothing(clk) ? fill(h.pre == 0, ep_n - 1) :
-        [abs(data[clk, 1, t + 1] - data[clk, n, t] - 1 / h.fs) < 0.5 / h.fs for t = 1:(ep_n - 1)]
-    is_cont = averaged ? false : something(continuous, all(joined[1:max(0, keep - 1)]) && isnothing(category))
-    averaged && continuous === true && throw(ArgumentError("$file_name is an averaged dataset, not a continuous recording."))
+    joined =
+        isnothing(clk) ? fill(h.pre == 0, ep_n - 1) :
+        [
+            abs(data[clk, 1, t + 1] - data[clk, n, t] - 1 / h.fs) < 0.5 / h.fs for
+            t = 1:(ep_n - 1)
+        ]
+    is_cont =
+        averaged ? false :
+        something(continuous, all(joined[1:max(0, keep - 1)]) && isnothing(category))
+    averaged && continuous === true &&
+        throw(
+            ArgumentError("$file_name is an averaged dataset, not a continuous recording."),
+        )
     is_cont && !isnothing(category) &&
         throw(ArgumentError("category cannot be used for a continuous recording."))
 
@@ -94,9 +109,12 @@ function import_ctf(
         end
         cond = map(1:ep_n) do t
             l = [c.name for c in cls if c.name != "BAD" && any(r -> r[1] == t - 1, c.rows)]
-            isempty(l) ? (averaged ? "trial $t" : "") : Base.join(l, "+")
+            return isempty(l) ? (averaged ? "trial $t" : "") : Base.join(l, "+")
         end
-        bad = [any(c -> c.name == "BAD" && any(r -> r[1] == t - 1, c.rows), cls) for t = 1:ep_n]
+        bad = [
+            any(c -> c.name == "BAD" && any(r -> r[1] == t - 1, c.rows), cls) for
+            t = 1:ep_n
+        ]
         sel = collect(1:keep)
         cats = unique(cond[sel])
         if averaged && isnothing(category)
@@ -132,10 +150,23 @@ function import_ctf(
             push!(markers, ("stim", e.start / h.fs, e.len / h.fs, string(e.code), String[]))
         end
     end
-    append!(markers, _ctf_markers(_ctf_bad_segments(ds.dir), h, sel, size(data, 2) * size(data, 3), true))
+    append!(
+        markers,
+        _ctf_markers(
+            _ctf_bad_segments(ds.dir),
+            h,
+            sel,
+            size(data, 2) * size(data, 3),
+            true,
+        ),
+    )
     if is_cont
         b = [t for t = 1:(length(sel) - 1) if !joined[t]]
-        gap = [isnothing(clk) ? "gap" : "gap: $(round(data[clk, t * n + 1, 1] - data[clk, t * n, 1]; digits = 3)) s" for t in b]
+        gap = [
+            isnothing(clk) ? "gap" :
+            "gap: $(round(data[clk, t * n + 1, 1] - data[clk, t * n, 1]; digits = 3)) s"
+            for t in b
+        ]
         append!(markers, _boundary_markers(b .* n ./ h.fs, gap))
     end
 
@@ -149,7 +180,9 @@ function import_ctf(
     for (i, c) in enumerate(h.ch)
         if kind[i] in (0, 1, 5)
             if sum(abs2, c.pos[1]) < 1.0e-6 || sum(abs2, c.nrm[1]) < 1.0e-6
-                _warn("MEG channel $(c.name) has no position: imported as a channel of type `other`.")
+                _warn(
+                    "MEG channel $(c.name) has no position: imported as a channel of type `other`.",
+                )
                 ch_type[i] = "other"
                 continue
             end
@@ -189,11 +222,14 @@ function import_ctf(
     return _meg_object(;
         file_name = ds.dir, file_type = "CTF", data = data, fs = h.fs,
         clabels = clabels, ch_type = ch_type,
-        units = [k in (0, 1, 5) ? "T" : k in (9, 10) ? "V" : k == 13 ? "m" : "" for k in kind],
+        units = [
+            k in (0, 1, 5) ? "T" : k in (9, 10) ? "V" : k == 13 ? "m" : "" for k in kind
+        ],
         coil_id = coil_id, coil_loc = coil_loc, dev_head = dev_head, markers = markers,
         bad_channels = [first(split(c.name, '-')) in bads || c.name in bads for c in h.ch],
         clean_labels = clean_labels, line_frequency = line_frequency,
-        lowpass = isempty(lp) ? 0.0 : minimum(lp), highpass = isempty(hp) ? 0.0 : maximum(hp),
+        lowpass = isempty(lp) ? 0.0 : minimum(lp),
+        highpass = isempty(hp) ? 0.0 : maximum(hp),
         recording = h.title, recording_date = h.date, recording_time = h.time,
         subject_id = h.subject,
         notes = [
@@ -219,7 +255,10 @@ function _ctf_dataset(file_name::String)::Union{Nothing, NamedTuple}
     name = basename(dir)[1:(end - 3)]
     r = "$name.res4" in files ? "$name.res4" : files[k[1]]
     name = r[1:(end - 5)]
-    m = ["$name.meg4"; ["$name.$(i)_meg4" for i = 1:count(f -> endswith(f, "_meg4"), files)]]
+    m = [
+        "$name.meg4";
+        ["$name.$(i)_meg4" for i = 1:count(f -> endswith(f, "_meg4"), files)]
+    ]
     m[1] in files || return nothing
     return (
         dir = String(dir), name = name, res4 = joinpath(dir, r),
@@ -230,7 +269,8 @@ end
 # header (.res4)
 function _ctf_res4(file_name::String)::NamedTuple
     io = IOBuffer(read(file_name))
-    startswith(String(read(io, 8)), "MEG4") || throw(ArgumentError("$file_name is not a CTF header file."))
+    startswith(String(read(io, 8)), "MEG4") ||
+        throw(ArgumentError("$file_name is not a CTF header file."))
     io.size > 1844 || throw(ArgumentError("$file_name is truncated."))
     int(o, T) = (seek(io, o); Int64(_be_read(io, T)))
     txt(o, n) = (seek(io, o); _text_read(io, n))
@@ -270,12 +310,15 @@ function _ctf_res4(file_name::String)::NamedTuple
             push!(nrm, _be_read(io, Float64, 3))
         end
         seek(io, o + 1328)
-        return (name = l, kind = kind, proper_gain = proper_gain, gain = 1 / (proper_gain * q_gain),
+        return (name = l, kind = kind, proper_gain = proper_gain,
+            gain = 1 / (proper_gain * q_gain),
             grad_order = order, pos = pos, nrm = nrm)
     end
     return (
-        nave = nave, fs = fs, n = n, ep_n = ep_n, pre = pre, title = title, subject = subject,
-        desc = desc, date = _ctf_date(date), time = occursin(r"^\d+:\d+(:\d+)?$", time) ? time : "",
+        nave = nave, fs = fs, n = n, ep_n = ep_n, pre = pre, title = title,
+        subject = subject,
+        desc = desc, date = _ctf_date(date),
+        time = occursin(r"^\d+:\d+(:\d+)?$", time) ? time : "",
         filters = filters, ch = ch,
     )
 end
@@ -307,7 +350,8 @@ function _ctf_meg4(files::Vector{String}, h::NamedTuple)::Array{Float64, 3}
     t = 0
     for (f, k) in zip(files, ep)
         open(f) do io
-            startswith(String(read(io, 8)), "MEG4") || throw(ArgumentError("$f is not a CTF signal file."))
+            startswith(String(read(io, 8)), "MEG4") ||
+                throw(ArgumentError("$f is not a CTF signal file."))
             for _ = 1:k
                 read!(io, buf)
                 t += 1
@@ -372,7 +416,10 @@ function _ctf_markers(
             n_out += 1
             continue
         end
-        push!(markers, (bad ? "BAD" : "stim", max(0.0, t), bad ? r[3] : 0.0, c.name, String[]))
+        push!(
+            markers,
+            (bad ? "BAD" : "stim", max(0.0, t), bad ? r[3] : 0.0, c.name, String[]),
+        )
     end
     n_out > 0 && _info("$n_out event$(_pl(n_out)) outside the signal skipped")
     return markers
@@ -394,18 +441,28 @@ function _ctf_head_coils(dir::String, name::String)::Union{Nothing, NamedTuple}
         k = k == "left ear" ? "lpa" : k == "right ear" ? "rpa" : k
         get!(pts, (k, lowercase(m[2])), Float64.(v) ./ 100)
     end
-    coils = [k for k in ("nasion", "lpa", "rpa", "spare") if haskey(pts, (k, "dewar")) && haskey(pts, (k, "head"))]
+    coils = [
+        k for k in ("nasion", "lpa", "rpa", "spare") if
+        haskey(pts, (k, "dewar")) && haskey(pts, (k, "head"))
+    ]
     if length(setdiff(coils, ["spare"])) < 3
         _info("The positions of the head coils are not in $f")
         return nothing
     end
     p(w) = permutedims(reduce(hcat, [pts[(k, w)] for k in coils]))
     T = _coreg_fit(p("dewar"), p("head"), ones(length(coils)))
-    err = maximum(LinearAlgebra.norm.(eachrow(_apply_transform(T, p("dewar")) .- p("head"))))
-    err > 0.005 && _warn("The positions of the head coils in the dewar and head coordinates differ by up to $(round(1000 * err; digits = 1)) mm.")
+    err =
+        maximum(LinearAlgebra.norm.(eachrow(_apply_transform(T, p("dewar")) .- p("head"))))
+    err > 0.005 && _warn(
+        "The positions of the head coils in the dewar and head coordinates differ by up to $(round(1000 * err; digits = 1)) mm.",
+    )
     return (
         dewar_ctf = T,
-        ctf_head = head_frame(pts[("nasion", "head")], pts[("lpa", "head")], pts[("rpa", "head")]),
+        ctf_head = head_frame(
+            pts[("nasion", "head")],
+            pts[("lpa", "head")],
+            pts[("rpa", "head")],
+        ),
     )
 end
 

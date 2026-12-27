@@ -176,14 +176,22 @@ function plot_topo(
         cb_title    = ""
         lw          = 1
         sw          = 1
-        slabels   = false
+        slabels     = false
     end
 
     # extrapolation (extra points beyond the channels) and clipping region; the spherical
     # spline is fitted at the 3D positions and extrapolates on the sphere, nearest neighbour
     # interpolation shows the values of the channels (clipping only)
     ext = _topo_extrapolate(s, loc_x, loc_y, extrapolate)
-    imethod === :nn && (ext = (x = Float64.(loc_x), y = Float64.(loc_y), s = Float64.(s), radius = ext.radius, polygon = ext.polygon))
+    imethod === :nn && (
+        ext = (
+            x = Float64.(loc_x),
+            y = Float64.(loc_y),
+            s = Float64.(s),
+            radius = ext.radius,
+            polygon = ext.polygon,
+        )
+    )
     # interpolate signal (normalized after clipping, so that the color range describes the
     # visible map)
     s_interpolated, interpolated_x, interpolated_y =
@@ -197,7 +205,9 @@ function plot_topo(
     poly_g = _topo_polygon_out(ext.polygon, g)
     for i in eachindex(interpolated_x), j in eachindex(interpolated_y)
         px, py = interpolated_x[i], interpolated_y[j]
-        outside = isempty(ext.polygon) ? hypot(px, py) > ext.radius + g : !_in_polygon(px, py, poly_g)
+        outside =
+            isempty(ext.polygon) ? hypot(px, py) > ext.radius + g :
+            !_in_polygon(px, py, poly_g)
         outside && (s_interpolated[i, j] = NaN)
     end
     ok = .!isnan.(s_interpolated)
@@ -340,12 +350,21 @@ function plot_topo(
     end
 
     # mask: white area outside the clipping region (smooth edge; drawn before the head outline)
-    edge = isempty(ext.polygon) ?
-        [Point2f(ext.radius * cos(a), ext.radius * sin(a)) for a in range(0, 2π; length = 361)[1:360]] :
+    edge =
+        isempty(ext.polygon) ?
+        [
+            Point2f(ext.radius * cos(a), ext.radius * sin(a)) for
+            a in range(0, 2π; length = 361)[1:360]
+        ] :
         Point2f.(ext.polygon)
     big = 2 * lim
     outer = Point2f[(-big, -big), (big, -big), (big, big), (-big, big)]
-    GLMakie.poly!(ax, GeometryBasics.Polygon(outer, [edge]); color = :white, strokewidth = 0)
+    GLMakie.poly!(
+        ax,
+        GeometryBasics.Polygon(outer, [edge]);
+        color = :white,
+        strokewidth = 0,
+    )
 
     # draw head outline
     head && _draw_head_outline!(ax; lw = lw)
@@ -429,7 +448,6 @@ function plot_topo(
     # (below the largest marker drawn, so that highlighted electrodes do not cover the labels)
     m_extent = smarkers && highlight ? hl_size / 2 + hl_sw : marker_size / 2
     label_offset = smarkers ? (0, -(m_extent + 2)) : (0, 0)
-
 
     # draw labels
     if slabels
@@ -626,12 +644,16 @@ function plot_topo(
         figs = [
             plot_topo(
                 obj;
-                ch = ch, sch = sch, tpos = t, title = "default", cmap = cmap, mono = mono,
-                cb = cb && !shared, cb_title = cb_title, imethod = imethod, nmethod = nmethod,
-                crange = crange, mask = mask, extrapolate = extrapolate, contours = contours,
+                ch = ch, sch = sch, tpos = t, title = "default", cmap = cmap,
+                mono = mono,
+                cb = cb && !shared, cb_title = cb_title, imethod = imethod,
+                nmethod = nmethod,
+                crange = crange, mask = mask, extrapolate = extrapolate,
+                contours = contours,
                 smarkers = smarkers, slabels = slabels, ps = ps, head = head,
                 cart = cart, threshold = threshold, threshold_type = threshold_type,
-                threshold_method = threshold_method, exclude_bad_channels = exclude_bad_channels,
+                threshold_method = threshold_method,
+                exclude_bad_channels = exclude_bad_channels,
             ) for t in tpos
         ]
         fig = plot_compose(figs; layout = (nr, nc))
@@ -770,8 +792,8 @@ function plot_topo(
         mask             = mask,
         extrapolate      = extrapolate,
         contours         = contours,
-        smarkers       = smarkers,
-        slabels        = slabels,
+        smarkers         = smarkers,
+        slabels          = slabels,
         ps               = ps,
         head             = head,
         cart             = cart,
@@ -853,17 +875,17 @@ function plot_icatopo(
         )
         fig_tmp = plot_topo(
             obj_tmp;
-            ch         = ch,
-            tpos       = tpos,
-            title      = "IC $(ic_idx[idx])",
-            imethod    = imethod,
-            nmethod    = nmethod,
-            crange     = crange,
-            contours   = contours,
-            cmap       = cmap,
+            ch       = ch,
+            tpos     = tpos,
+            title    = "IC $(ic_idx[idx])",
+            imethod  = imethod,
+            nmethod  = nmethod,
+            crange   = crange,
+            contours = contours,
+            cmap     = cmap,
             smarkers = smarkers,
-            ps         = ps,
-            cb         = true,
+            ps       = ps,
+            cb       = true,
         )
         push!(fig_topo, fig_tmp)
     end
