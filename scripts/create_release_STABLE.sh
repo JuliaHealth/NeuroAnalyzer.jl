@@ -44,6 +44,9 @@ require_cmd() {
 }
 
 JLFMT="$HOME/.julia/bin/jlfmt"
+# jlfmt remembers the Julia it was installed with, which juliaup removes when it updates Julia:
+# use the current one
+export JULIA_APPS_JULIA_CMD="$(command -v julia)"
 
 # preflight: arguments
 USAGE="Usage: $0 [--registry] [--zenodo-draft] [--no-docker] <version> (e.g. 0.25.11)"
@@ -80,8 +83,8 @@ done
 [[ "$REGISTRY" -eq 1 ]] && require_cmd gh && require_cmd xdg-open
 [[ "$DOCKER" -eq 1 ]] && require_cmd docker
 
-if [[ ! -x "$JLFMT" ]]; then
-  echo "Error: required command '$JLFMT' not found or not executable." >&2
+if ! "$JLFMT" --version &>/dev/null; then
+  echo "Error: '$JLFMT' not found or does not work; install it: julia -e 'using Pkg; Pkg.Apps.add(\"JuliaFormatter\")'" >&2
   exit 1
 fi
 
