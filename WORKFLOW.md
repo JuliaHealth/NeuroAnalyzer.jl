@@ -20,7 +20,7 @@ Mistake on a published page: correct it in WEB on `main`, then `./update_site.sh
 
 ## Release (e.g. 0.27.0)
 
-1. WEB, `main`: finish the changelog: "MINOR release" or "PATCH release", 4-5 most important changes. The script replaces "unreleased" with the date.
+1. WEB, `main`: finish the changelog: 4-5 most important changes. The script replaces "unreleased" with the date.
 2. NA `README.md` and the download page: change the example version.
 3. New data files of tutorials? In their folder: `rsync -a --delete files-devel/ files/`
 4. Commit everything in NA and WEB.
