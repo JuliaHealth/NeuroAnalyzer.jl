@@ -163,6 +163,23 @@ e10_tmp = detrend(e10; ch = "all", type = :poly)
 @test size(e10_tmp) == size(e10)
 e10_tmp = detrend(e10; ch = "all", type = :loess)
 @test size(e10_tmp) == size(e10)
+# loess: the same trend as that of Loess.jl
+s = cumsum(randn(NA.Random.Xoshiro(1), 500)) .+ 10
+for n in (3, 10, 57, 500), f in (0.1, 0.35, 1.0)
+    t = 1.0:n
+    trend = NA.Loess.predict(NA.Loess.loess(t, s[1:n]; span = f), t)
+    @test NA._detrend(s[1:n]; type = :loess, f = f) ≈ s[1:n] .- trend atol = 1e-8
+end
+# each channel and epoch separately
+s = randn(NA.Random.Xoshiro(2), 3, 200, 4)
+dt = NA._detrend(s; type = :loess, f = 0.4)
+@test all(
+    dt[ch, :, ep] ≈ NA._detrend(s[ch, :, ep]; type = :loess, f = 0.4) for ch = 1:3, ep = 1:4
+)
+# long signals: a quadratic trend is removed exactly
+t = range(-1, 1, 400_000)
+@test maximum(abs, NA._detrend(100 .+ 5 .* t .- 20 .* t .^ 2; type = :loess)) < 1e-8
+@test_throws ArgumentError NA._detrend(s; type = :loess, f = 1.1)
 
 @info "Test: dwd()"
 NA._log_off()
@@ -654,7 +671,7 @@ e10_bad.header.recording[:bad_channel][2] = true
 @test normalize_minmax(v1) == [-1.0, -0.5, 0.0, 0.5, 1.0]
 @test normalize_minmax(m1; bych = true) == [-1 0 1; -1 0 1]
 @test normalize_minmax(m1; bych = false) ==
-      [                                           -1.0 -0.6 -0.19999999999999996;
+      [                                              -1.0 -0.6 -0.19999999999999996;
     0.19999999999999996 0.6000000000000001 1.0]
 @test normalize_n(v1) == [0.0, 0.25, 0.5, 0.75, 1.0]
 @test normalize_n(m1; bych = true) == [0.0 0.5 1.0; 0.0 0.5 1.0]
@@ -739,10 +756,10 @@ e10_bad.header.recording[:bad_channel][2] = true
 @test normalize_invroot(v1) ==
       [1.0, 0.7071067811865475, 0.5773502691896258, 0.5, 0.4472135954999579]
 @test normalize_invroot(m1; bych = true) ==
-      [                                           1.0 0.7071067811865475 0.5773502691896258;
+      [                                              1.0 0.7071067811865475 0.5773502691896258;
     0.5 0.4472135954999579 0.4082482904638631]
 @test normalize_invroot(m1; bych = false) ==
-      [                                           1.0 0.7071067811865475 0.5773502691896258;
+      [                                              1.0 0.7071067811865475 0.5773502691896258;
     0.5 0.4472135954999579 0.4082482904638631]
 @test normalize_softmax(v1) ≈ [
     0.011656230956039607,

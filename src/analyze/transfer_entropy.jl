@@ -7,49 +7,89 @@ _te_blocks(
 )::Vector{Tuple{Int64, UnitRange{Int64}}} =
     isnothing(spans) ? [(e, 1:size(s, 2)) for e in axes(s, 3)] : [(1, r) for r in spans]
 
-# states of the signal `v` (samples × epochs): one row per lag, one column per time point; the
-# first `l` samples of each block have no complete past
-function _te_embed(
-    v::AbstractMatrix,
+# states of the signal `v` (samples × epochs): one row of `p`, from `row` on, per lag, one column per
+# time point; the first `l` samples of each block have no complete past
+function _te_embed!(
+    p::Matrix{Float64},
+    row::Int64,
+    v::Matrix{Float64},
     blocks::Vector{Tuple{Int64, UnitRange{Int64}}},
     lags::AbstractVector{Int64},
     l::Int64,
-)::Matrix{Float64}
-    p = Matrix{Float64}(undef, length(lags), sum(b -> length(b[2]) - l, blocks))
+)::Nothing
     c = 0
-    for (e, r) in blocks, t = (first(r) + l):last(r)
+    @inbounds for (e, r) in blocks, t = (first(r) + l):last(r)
         c += 1
         for (i, d) in enumerate(lags)
-            p[i, c] = v[t - d, e]
+            p[row + i - 1, c] = v[t - d, e]
         end
     end
-    return p
+    return nothing
 end
 
-# transfer entropy (bits) between all pairs of channels of `x` (samples × epochs × channels)
+# channel `c` of `x`, each block circularly shifted
+function _te_shift!(
+    v::Matrix{Float64},
+    x::Array{Float64, 3},
+    c::Int64,
+    blocks::Vector{Tuple{Int64, UnitRange{Int64}}},
+    shifts::AbstractMatrix{Int64},
+)::Matrix{Float64}
+    for (i, (e, r)) in enumerate(blocks)
+        circshift!(@view(v[r, e]), @view(x[r, e, c]), shifts[i, c])
+    end
+    return v
+end
+
+# transfer entropy (bits) between all pairs of channels of `x` (samples × epochs × channels) for each
+# set of shifts (blocks × channels × sets); shape (channels, channels, sets)
 function _te_pairs(
     x::Array{Float64, 3},
-    blocks::Vector{Tuple{Int64, UnitRange{Int64}}};
+    blocks::Vector{Tuple{Int64, UnitRange{Int64}}},
+    shifts::Array{Int64, 3};
     k::Int64,
     src::AbstractVector{Int64},
     trg::AbstractVector{Int64},
-)::Matrix{Float64}
-    ch_n = size(x, 3)
+)::Array{Float64, 3}
+    ch_n, set_n = size(shifts, 2), size(shifts, 3)
     l = max(maximum(src), maximum(trg))
-    te = zeros(ch_n, ch_n)
-    pairs = [(i, j) for i = 1:ch_n for j = 1:ch_n if i != j]
-    Threads.@threads for (i, j) in pairs
-        xi, xj = @view(x[:, :, i]), @view(x[:, :, j])
-        # flat channels: no information
-        (all(iszero, xi) || all(iszero, xj)) && continue
-        te[i, j] =
-            _ksg_cmi(
-                _te_embed(xi, blocks, src, l),
-                _te_embed(xj, blocks, [0], l),
-                _te_embed(xj, blocks, trg, l),
-                k,
-            ) / log(2)
+    n = sum(b -> length(b[2]) - l, blocks)
+    te = zeros(ch_n, ch_n, set_n)
+    # flat channels: no information
+    used = [c for c = 1:ch_n if !all(iszero, @view(x[:, :, c]))]
+    length(used) > 1 || return te
+    # targets with their sources; if there are more threads than targets, the sources are divided
+    parts = clamp(cld(Threads.nthreads(), length(used) * set_n), 1, length(used) - 1)
+    jobs = Tuple{Int64, Int64, Vector{Int64}}[]
+    for set = 1:set_n, j in used, part = 1:parts
+        push!(jobs, (set, j, filter(!=(j), used)[part:parts:end]))
     end
+    progbar = Progress(
+        length(jobs);
+        dt = 1, barlen = 20, color = :white, enabled = progress_bar && set_n > 1,
+    )
+    # each task has its own work space
+    next = Threads.Atomic{Int64}(1)
+    @sync for _ = 1:min(Threads.nthreads(), length(jobs))
+        Threads.@spawn begin
+            w = _KsgCmi(length(src), length(trg), n)
+            v = zeros(size(x, 1), size(x, 2))
+            while (t = Threads.atomic_add!(next, 1)) <= length(jobs)
+                set, j, sources = jobs[t]
+                sh = @view(shifts[:, :, set])
+                _te_shift!(v, x, j, blocks, sh)
+                _te_embed!(w.yz, 1, v, blocks, 0:0, l)
+                _te_embed!(w.yz, 2, v, blocks, trg, l)
+                _ksg_target!(w)
+                for i in sources
+                    _te_embed!(w.xz, 1, _te_shift!(v, x, i, blocks, sh), blocks, src, l)
+                    te[i, j, set] = _ksg_cmi!(w, k; jobs = length(jobs)) / log(2)
+                end
+                next!(progbar)
+            end
+        end
+    end
+    finish!(progbar)
     return te
 end
 
@@ -130,26 +170,25 @@ function _transfer_entropy(
         end
     end
 
-    te = _te_pairs(x, blocks; k, src, trg)
+    # permutations: every channel of every block is circularly shifted by an independent random lag
+    # (the first set: no shifts)
+    shifts = zeros(Int64, length(blocks), ch_n, nperm + 1)
+    for i = 1:nperm, c = 1:ch_n, (j, (_, b)) in enumerate(blocks)
+        m = length(b)
+        mn = min(max(l + 1, m ÷ 10), m ÷ 2)
+        shifts[j, c, i + 1] = rand(rng, mn:(m - mn))
+    end
+    tes = _te_pairs(x, blocks, shifts; k, src, trg)
+
+    te = tes[:, :, 1]
     te_eff, p, p_adj = (fill(NaN, ch_n, ch_n) for _ = 1:3)
     if nperm > 0
-        # every channel of every block is circularly shifted by an independent random lag
         pmean, cnt = zeros(ch_n, ch_n), zeros(Int64, ch_n, ch_n)
-        xp = copy(x)
-        progbar =
-            Progress(nperm; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
-        for _ = 1:nperm
-            for c = 1:ch_n, (e, b) in blocks
-                m = length(b)
-                mn = min(max(l + 1, m ÷ 10), m ÷ 2)
-                xp[b, e, c] = circshift(x[b, e, c], rand(rng, mn:(m - mn)))
-            end
-            tp = _te_pairs(xp, blocks; k, src, trg)
+        for i = 1:nperm
+            tp = @view(tes[:, :, i + 1])
             pmean .+= tp ./ nperm
             cnt .+= tp .>= te
-            progress_bar && next!(progbar)
         end
-        progress_bar && finish!(progbar)
         te_eff = te .- pmean
         p = (cnt .+ 1) ./ (nperm + 1)
         for i = 1:ch_n
@@ -202,7 +241,7 @@ Named tuple:
 - If the past of the target is described incompletely (`dtrg` and `tau` too small), its own dynamics may be attributed to the source: with a high sampling rate neighboring samples are nearly equal, so downsample the signal or use a larger `tau` and several past samples.
 - Interactions are detected only if `lag` (with `dsrc` and `tau`) covers their delay: compare several values of `lag`.
 - The number of samples needed grows with `dsrc + dtrg`.
-- The calculation time grows with the number of samples, channel pairs and permutations: about 0.4 s per pair for 25,000 samples, multiplied by `nperm + 1`, divided by the number of threads.
+- The calculation time grows with the number of samples, channel pairs and permutations: about 0.05 s per pair for 25,000 samples, multiplied by `nperm + 1`, divided by the number of threads.
 - Volume conduction and a common reference create spurious interactions in scalp EEG, and a common source driving both channels with different delays is not distinguished from a direct interaction.
 
 # References

@@ -34,7 +34,7 @@ function _mutual_information(
     x, y = _ksg_prepare(s1, rng), _ksg_prepare(s2, rng)
     # flat signal: no information
     (all(iszero, x) || all(iszero, y)) && return 0.0
-    return _ksg_mi(reshape(x, 1, :), reshape(y, 1, :), k) / log(2)
+    return _ksg_mi(x, y, k) / log(2)
 end
 
 # bins of the samples of a signal and their number: √n bins of equal width

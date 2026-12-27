@@ -1,6 +1,85 @@
 export detrend
 export detrend!
 
+# samples at which the local regression is fitted; between them the trend is interpolated: the
+# signal is divided into halves until the parts have at most `leaf` samples (Cleveland & Grosse
+# 1991)
+function _loess_nodes(n::Int64, leaf::Int64)::Vector{Int64}
+    nodes = Set([1, n])
+    parts = [1:n]
+    while !isempty(parts)
+        r = pop!(parts)
+        length(r) <= leaf && continue
+        m = first(r) + (length(r) + 1) ÷ 2 - 1
+        push!(nodes, m)
+        length(r) > 1 && push!(parts, first(r):m, (m + 1):last(r))
+    end
+    return sort!(collect(nodes))
+end
+
+# weights of the `q` samples closest to the sample `v` of `n`, which give the value and the slope
+# (per sample) of the local quadratic fit at `v`: (samples, weights (samples × 2))
+function _loess_weights(
+    n::Int64,
+    q::Int64,
+    v::Int64,
+)::Tuple{UnitRange{Int64}, Matrix{Float64}}
+    from = clamp(v - (q - 1) ÷ 2, 1, n - q + 1)
+    r = from:(from + q - 1)
+    d = max(v - first(r), last(r) - v, 1)
+    # time is scaled to [-1, 1]: with the numbers of samples the fit is not accurate in long
+    # signals; in very short ones it has no single solution and would depend on the scale
+    scale = q < 8 ? 1 : d
+    w = [sqrt((1 - (abs(t - v) / d)^3)^3) for t in r]
+    x = [w[i] * ((r[i] - v) / scale)^p for i in eachindex(r), p = 0:2]
+    return r, (pinv(x)[1:2, :] .* w')' ./ [1 scale]
+end
+
+# remove the local regression (degree 2, tricubic weights, span `f`) from each channel and epoch;
+# the same as `Loess.jl`, but the weights are calculated once
+function _detrend_loess(s::AbstractArray, f::Float64)::Array{Float64, 3}
+    f <= 1 || throw(ArgumentError("f must be in (0, 1]."))
+    ch_n, n, ep_n = size(s)
+    s_new = Array{Float64, 3}(s)
+    nodes = _loess_nodes(n, floor(Int64, 0.2 * f * n))
+    q = max(1, floor(Int64, f * n))
+
+    # value and slope of the trend at the nodes, shape (channels, 2, nodes, epochs)
+    b = Array{Float64, 4}(undef, ch_n, 2, length(nodes), ep_n)
+    _blas_serial() do
+        Threads.@threads for i in eachindex(nodes)
+            r, w = _loess_weights(n, q, nodes[i])
+            for ep = 1:ep_n
+                mul!(@view(b[:, :, i, ep]), @view(s_new[:, r, ep]), w)
+            end
+        end
+    end
+
+    # subtract the trend: cubic polynomials between the nodes
+    Threads.@threads for ep = 1:ep_n
+        @inbounds for i in eachindex(nodes)
+            v = nodes[i]
+            for ch = 1:ch_n
+                s_new[ch, v, ep] -= b[ch, 1, i, ep]
+            end
+            i == length(nodes) && break
+            h = nodes[i + 1] - v
+            for t = 1:(h - 1)
+                u = t / h
+                h00, h10 = (1 + 2u) * (1 - u)^2, h * u * (1 - u)^2
+                h01, h11 = u^2 * (3 - 2u), h * u^2 * (u - 1)
+                @simd for ch = 1:ch_n
+                    s_new[ch, v + t, ep] -=
+                        h00 * b[ch, 1, i, ep] + h10 * b[ch, 2, i, ep] +
+                        h01 * b[ch, 1, i + 1, ep] + h11 * b[ch, 2, i + 1, ep]
+                end
+            end
+        end
+    end
+
+    return s_new
+end
+
 """
     _detrend(s; <keyword arguments>)
 
@@ -40,8 +119,7 @@ function _detrend(
     t = 1.0:length(s)
 
     if type === :loess
-        model = Loess.loess(t, Vector{Float64}(s); span = f)
-        return s .- Loess.predict(model, t)
+        return vec(_detrend(reshape(s, 1, :, 1); type = :loess, f = f))
 
     elseif type === :poly
         p = Polynomials.fit(t, s, order)
@@ -118,6 +196,9 @@ function _detrend(
     ch_n = size(s, 1)
     # number of epochs
     ep_n = size(s, 3)
+
+    # the weights of the local fits are the same for all channels and epochs
+    type === :loess && return _detrend_loess(s, f)
 
     # pre-allocate output
     s_new = similar(s, Float64)

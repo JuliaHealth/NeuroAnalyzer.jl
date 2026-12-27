@@ -1670,3 +1670,25 @@ for (m, n) in ((4, 50), (2, 1), (3, 7))
           g_ref.(clamp.(u_f * u_f', -1.0, 1.0), m, n)
 end
 @test size(NA._sph_g(zeros(0, 3), u_f; m = 4, n = 50)) == (0, 70)
+
+@info "Test: k-d tree"
+let r = NA.Random.Xoshiro(1)
+    for d = 1:4, n in (5, 40, 700), k in (1, 4, 30)
+        k < n - 1 || continue
+        # also equal and repeated values
+        for p in (randn(r, d, n), round.(randn(r, d, n); digits = 1))
+            dist = [maximum(abs, p[:, i] - p[:, j]) for i = 1:n, j = 1:n]
+            t = NA._kd_tree(p; leaf = NA._kd_leaf(k))
+            e = NA._kd_knn!(zeros(n), t, k)
+            @test e == [sort(x)[k + 1] for x in eachrow(dist)]
+            c = vec(sum(dist .< e; dims = 2))
+            @test NA._kd_count!(zeros(Int64, n), NA._kd_tree(p), e) == c
+            d == 1 &&
+                @test NA._count_closer!(zeros(Int64, n), sort(vec(p)), vec(p), e) == c
+        end
+    end
+    # the arrays of a tree are used again
+    p1, p2 = randn(r, 2, 300), randn(r, 2, 300)
+    t = NA._kd_build!(NA._kd_tree(p1), p2)
+    @test NA._kd_knn!(zeros(300), t, 4) == NA._kd_knn!(zeros(300), NA._kd_tree(p2), 4)
+end

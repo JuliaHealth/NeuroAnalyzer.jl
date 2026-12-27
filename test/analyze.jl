@@ -871,6 +871,23 @@ for kw in ((; lag = 0), (; dsrc = 0), (; dtrg = 0), (; tau = 0), (; k = 0), (; n
     @test_throws ArgumentError transfer_entropy(e10; ch = ["Fp1", "Fp2"], kw...)
 end
 @test_throws ArgumentError NA._transfer_entropy(s_te[:, 1:10, 1:1]; lag = 9)
+# the same as the estimator calculated from the distances between all points
+let lag = 2, dsrc = 2, dtrg = 2, tau = 3, k = 3, n = 200
+    x = [NA._ksg_prepare(v, NA.Random.Xoshiro(1)) for v in eachrow(s_te[1:2, 1:n, 1])]
+    t0 = (max(lag, 1) + tau + 1):n
+    # maximum norm of the differences of a set of signals, each at its own delay
+    d(v, lags) = [maximum(abs(v[a - l] - v[b - l]) for l in lags) for a in t0, b in t0]
+    dx, dy, dz = d(x[1], (lag, lag + tau)), d(x[2], 0), d(x[2], (1, 1 + tau))
+    e = [sort(r)[k + 1] for r in eachrow(max.(dx, dy, dz))]
+    cnt(m) = vec(sum(m .< e; dims = 2))
+    dg(m) = sum(1 / i for i = 1:(m - 1); init = 0.0) - MathConstants.eulergamma
+    te_ref =
+        dg(k) +
+        sum(dg.(cnt(dz)) .- dg.(cnt(max.(dx, dz))) .- dg.(cnt(max.(dy, dz)))) /
+        length(t0)
+    @test NA._transfer_entropy(s_te[1:2, 1:n, 1:1]; lag, dsrc, dtrg, tau, k).te[1, 2] ≈
+          te_ref / log(2) atol = 1e-6
+end
 
 f_te =
     seed -> NA._transfer_entropy(

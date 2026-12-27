@@ -128,7 +128,6 @@ using CodecZlib: CodecZlib
 using SparseArrays: SparseArrays
 # nearest neighbors (estimators of mutual information and transfer entropy), imported (not used):
 # its exported names (knn, inrange, ...) are generic
-using NearestNeighbors: NearestNeighbors
 # playback of sounds with a low latency (NeuroTester); the libraries without PortAudio.jl, which
 # searches for sound devices whenever it is loaded and cannot be loaded without ALSA
 using libportaudio_jll: libportaudio
@@ -252,6 +251,7 @@ include("internal/hdf5.jl")
 include("internal/nwb.jl")
 include("internal/interpolate.jl")
 include("internal/topo.jl")
+include("internal/kdtree.jl")
 include("internal/ksg.jl")
 include("internal/labeled_matrix.jl")
 include("internal/labels.jl")
