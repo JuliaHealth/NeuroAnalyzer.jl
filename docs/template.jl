@@ -28,6 +28,7 @@ const SECTIONS = [
     "Locs" => "locs",
     "Analyze" => "analyze",
     "Model" => "model",
+    "Study" => "study",
     "Plot" => "plots",
     "NeuroRecorder" => "recorder",
     "NeuroStim" => "stim",
@@ -54,7 +55,9 @@ for (b, multidoc) in Base.Docs.meta(NA)
     # one section per function: that of its first docstring
     dirs = filter(!isnothing, [_doc_dir(multidoc.docs[sig]) for sig in multidoc.order])
     isempty(dirs) && continue
-    haskey(entries, dirs[1]) && push!(entries[dirs[1]], "NeuroAnalyzer.$(b.var)")
+    haskey(entries, dirs[1]) ||
+        error("$(b.var) is not in the documentation: add the folder src/$(dirs[1]) to SECTIONS")
+    push!(entries[dirs[1]], "NeuroAnalyzer.$(b.var)")
 end
 
 # exported NeuroAnalyzer functions without a docstring are missing from the documentation

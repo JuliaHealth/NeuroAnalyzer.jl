@@ -1,0 +1,18 @@
+/* banner of the main page: dark letters in the light themes, white letters in the dark themes */
+img[src$="assets/neuroanalyzer.png"] {
+    display: none;
+}
+
+html.theme--documenter-dark img[src$="assets/neuroanalyzer.png"],
+html.theme--catppuccin-frappe img[src$="assets/neuroanalyzer.png"],
+html.theme--catppuccin-macchiato img[src$="assets/neuroanalyzer.png"],
+html.theme--catppuccin-mocha img[src$="assets/neuroanalyzer.png"] {
+    display: inline;
+}
+
+html.theme--documenter-dark img[src$="assets/neuroanalyzer-light.png"],
+html.theme--catppuccin-frappe img[src$="assets/neuroanalyzer-light.png"],
+html.theme--catppuccin-macchiato img[src$="assets/neuroanalyzer-light.png"],
+html.theme--catppuccin-mocha img[src$="assets/neuroanalyzer-light.png"] {
+    display: none;
+}

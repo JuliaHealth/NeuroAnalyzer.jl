@@ -15,5 +15,14 @@ makedocs(; sitename = DEVEL ? "NeuroAnalyzer.jl (devel)" : "NeuroAnalyzer.jl",
     linkcheck = false,
     remotes = nothing,
     warnonly = true,
+    # internal functions are not in the documentation; missing public ones: see template.jl
+    checkdocs = :none,
     clean = true,
-    format = Documenter.HTML(; size_threshold = 268435456))
+    # one large page; banner.css: banner for the light and dark themes
+    format = Documenter.HTML(;
+        assets = ["assets/banner.css"],
+        size_threshold = 268435456,
+        size_threshold_warn = 268435456,
+        search_size_threshold_warn = 268435456,
+        repolink = "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl",
+        edit_link = nothing))
