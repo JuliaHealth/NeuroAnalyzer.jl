@@ -11,8 +11,6 @@ NeuroAnalyzer is a free, non-commercial, collaborative project built for researc
 
 NeuroAnalyzer website is located at [https://neuroanalyzer.org](https://neuroanalyzer.org).
 
-You may also follow NeuroAnalyzer on [Mastodon](https://fediscience.org/web/tags/neuroanalyzer).
-
 Note: this toolbox is under active development and its API is subject to changes.
 
 ## Installation
