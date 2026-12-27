@@ -441,6 +441,75 @@ m_ses = import_simnibs(f_tms)
     joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"),
 )
 
+@info "Test: import_simnibs_head()"
+# head model of ernie (SimNIBS charm), reduced: a cylinder (radius 9 mm, height 32 mm) at the top
+# of the head; triangles and volumes (mm³): calculated with SimNIBS (all parts of the surfaces)
+d_head = joinpath(testfiles_path, "stim", "simnibs-test-head", "m2m_ernie")
+head = import_simnibs_head(d_head; largest = false)
+@test head.header[:subject] == "ernie" && head.header[:program] == "SimNIBS"
+@test length(head.surfaces) == 5
+for (name, nt, vol) in [
+    (:white, 224, 181.324),
+    (:grey, 866, 1052.762),
+    (:csf, 1196, 2846.826),
+    (:skull, 1284, 4168.732),
+    (:scalp, 1392, 5643.832),
+]
+    s = head.surfaces[name]
+    @test size(s.faces, 1) == nt && s.frame === :ras
+    @test isapprox(NA._mesh_signed_volume(s.vertices, s.faces), vol; atol = 0.001)
+    # all vertices are used; closed: each edge is used equally often in both directions
+    @test sort(unique(s.faces)) == 1:size(s.vertices, 1)
+    e = [(t[i], t[mod1(i + 1, 3)]) for t in eachrow(s.faces) for i = 1:3]
+    @test sort(e) == sort(reverse.(e))
+end
+@test head.surfaces[:skull].header[:surface] == "outer_skull"
+# segmentation in the same coordinates: vertices of the surfaces in its box; tissues
+seg = head.segmentation
+@test size(seg.data) == (22, 36, 22, 1) && seg.frame === :ras
+@test sort(unique(seg.data)) == [0, 1, 2, 3, 5, 7, 8, 9]
+vox = round.(Int64, mm2vox(seg, head.surfaces[:scalp].vertices))
+@test all(1 .<= vox .<= [22 36 22])
+@test head.tissues.tag[1:3] == 1:3 && head.tissues.tissue[7] == "Compact bone"
+@test head.tissues.color[3] ≈ NA.GLMakie.RGBf(104 / 255, 163 / 255, 1)
+# largest part only: white matter has two parts
+head = import_simnibs_head(d_head; surfaces = [:white], segmentation = false, frame = :mni)
+@test collect(keys(head.surfaces)) == [:white] && isnothing(head.segmentation)
+@test size(head.surfaces[:white].faces, 1) == 172 && head.surfaces[:white].frame === :mni
+@test _closed_outward(head.surfaces[:white])
+# segmentation only: the mesh is not read
+head = import_simnibs_head(d_head; surfaces = Symbol[])
+@test isempty(head.surfaces) && head.segmentation isa NeuroAnalyzer.MRI
+# mesh file without a segmentation and label file
+f_msh = joinpath(tmp, "test.msh")
+cp(joinpath(d_head, "ernie.msh"), f_msh; force = true)
+head = import_simnibs_head(f_msh)
+@test length(head.surfaces) == 5 && isnothing(head.segmentation)
+@test head.header[:subject] == "test"
+@test_throws ArgumentError import_simnibs_head(d_head; surfaces = [:pial])
+@test_throws ArgumentError import_simnibs_head(d_head; frame = :tkr)
+@test_throws ArgumentError import_simnibs_head(joinpath(tmp, "no_such_folder"))
+@test_throws ArgumentError import_simnibs_head(joinpath(d_head, "final_tissues.nii.gz"))
+# incomplete file, other Gmsh format, not a Gmsh file
+b_msh = read(f_msh)
+write(f_msh, b_msh[1:200_000])
+@test_throws ArgumentError import_simnibs_head(f_msh)
+write(f_msh, replace(b_msh[1:20], UInt8('2') => UInt8('4')), b_msh[21:end])
+@test_throws ArgumentError import_simnibs_head(f_msh)
+write(f_msh, "test")
+@test_throws ArgumentError import_simnibs_head(f_msh)
+# faces between the layers of two tetrahedra, node numbers that are not 1:n
+xyz = [0.0 1 0 0 1; 0 0 1 0 1; 0 0 0 1 1]
+tet = Int32[10 20; 20 30; 30 40; 40 50]
+NA._msh_index!(tet, Int32[10, 20, 30, 40, 50])
+@test tet == [1 2; 2 3; 3 4; 4 5]
+fcs, sides = NA._tet_interfaces(xyz, tet, [1, 2], 3)
+@test length(fcs) == 7 && count(==((1, 2)), sides) == 1
+@test Set(fcs[findfirst(==((1, 2)), sides)]) == Set([2, 3, 4])
+# electrode (layer of the air) on the head: not included
+fcs, sides = NA._tet_interfaces(xyz, tet, [1, 3], 3)
+@test length(fcs) == 4 && all(==((1, 3)), sides)
+
 @info "Test: export_simnibs()"
 # head model folder with the EEG cap (the cap file is only checked for existence)
 d_m2m = joinpath(tmp, "m2m_test")
