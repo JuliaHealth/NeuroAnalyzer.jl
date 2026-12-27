@@ -6,7 +6,7 @@
 # - format and analyze the code on devel, run the tests with code coverage (see code_analysis.jl;
 #   reports: jet_report.txt, coverage_report.txt)
 # - merge devel into main
-# - drop "-dev" from the version
+# - set the version of the release
 # - publish the "-dev" artifact archives as stable ones and recalculate the checksums in
 #   Artifacts.toml (see publish_artifacts.sh)
 # - tag and push to codeberg
@@ -19,8 +19,10 @@
 # - build the Docker image of the release and push it to Docker Hub (see create_docker.sh)
 # - render all pages of the website with the release and publish them (update_site.sh --all in the
 #   website repository)
-# - switch to devel: merge main, set the version to the next patch version with "-dev" (0.27.0 =>
-#   0.27.1-dev), use the "-dev" artifact archives, push
+# - switch to devel: merge main, add "-dev" to the version (0.27.0 => 0.27.0-dev), use the "-dev"
+#   artifact archives, push
+# The version of devel is that of the last release with "-dev": whether the next one is a minor or a
+# patch release is decided by the version given to this script.
 #
 # usage: create_release.sh [--zenodo-draft] [--no-docker] [--devel-only] <version> (e.g. 0.25.11)
 #   --zenodo-draft  leave the new zenodo.org version as a draft to be reviewed and published
@@ -101,8 +103,8 @@ if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; th
   exit 1
 fi
 
-# the next development version: the next patch version
-DEV_VERSION="${VERSION%.*}.$((${VERSION##*.} + 1))-dev"
+# version of devel after the release
+DEV_VERSION="$VERSION-dev"
 
 if [[ "$DEVEL_ONLY" -eq 1 ]]; then
   echo "Starting the development version: $DEV_VERSION"
@@ -293,11 +295,22 @@ fi
 # format and analyze the code on devel; formatting changes are committed there
 git checkout devel
 
-PROJECT_VERSION="$(project_version)"
-if [[ "$PROJECT_VERSION" != "${VERSION}-dev" ]]; then
-  echo "Error: devel Project.toml version '$PROJECT_VERSION' does not match expected '${VERSION}-dev'." >&2
+# devel has the version of the last release with "-dev"; the new one must be the next patch, minor or
+# major version
+DEVEL_VERSION="$(project_version)"
+if [[ ! "$DEVEL_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)-dev$ ]]; then
+  echo "Error: version '$DEVEL_VERSION' of devel is not <last release>-dev (e.g. 0.25.11-dev)." >&2
   exit 1
 fi
+MAJOR="${BASH_REMATCH[1]}" MINOR="${BASH_REMATCH[2]}" PATCH="${BASH_REMATCH[3]}"
+case "$VERSION" in
+  "$MAJOR.$MINOR.$((PATCH + 1))") echo "PATCH release (last release: ${DEVEL_VERSION%-dev})" ;;
+  "$MAJOR.$((MINOR + 1)).0") echo "MINOR release (last release: ${DEVEL_VERSION%-dev})" ;;
+  "$((MAJOR + 1)).0.0") echo "MAJOR release (last release: ${DEVEL_VERSION%-dev})" ;;
+  *)
+    echo "Error: the last release is ${DEVEL_VERSION%-dev}: the next one is $MAJOR.$MINOR.$((PATCH + 1)) (patch) or $MAJOR.$((MINOR + 1)).0 (minor), not $VERSION." >&2
+    exit 1 ;;
+esac
 
 # a new minor version: delete the expired old names of renamed functions (before the tests)
 NA_DIR="$NA_DIR" bash "$PRUNE_DEPRECATED_SCRIPT" "$VERSION"
@@ -324,13 +337,13 @@ julia -q --color=yes -O2 -g0 --threads "$THREADS" --cpu-target=native "$CODE_ANA
 echo "Checking the devel artifacts"
 NA_DIR="$NA_DIR" bash "$PUBLISH_ARTIFACTS_SCRIPT" --verify-only
 
-# merge devel into main and drop "-dev" from the version strings
+# merge devel into main and set the version of the release
 git checkout main
 git merge --no-edit devel
 
 PROJECT_VERSION="$(project_version)"
-if [[ "$PROJECT_VERSION" != "${VERSION}-dev" ]]; then
-  echo "Error: Project.toml version '$PROJECT_VERSION' after the merge does not match expected '${VERSION}-dev'." >&2
+if [[ "$PROJECT_VERSION" != "$DEVEL_VERSION" ]]; then
+  echo "Error: Project.toml version '$PROJECT_VERSION' after the merge does not match expected '$DEVEL_VERSION'." >&2
   exit 1
 fi
 
@@ -342,8 +355,8 @@ if [[ "$(project_version)" != "$VERSION" ]] || ! grep -q "^const _VER = v\"$VERS
   exit 1
 fi
 
-# stable artifacts: copies of the "-dev" archives (the resources have the version in the name, so
-# that the previous releases can still be installed); Artifacts.toml gets the stable URLs and
+# stable artifacts: copies of the "-dev" archives (with the version in the name, so that
+# the previous releases can still be installed and tested; unchanged test files: not copied); Artifacts.toml gets the stable URLs and
 # checksums (--keep-tree: fails if the archives differ from those referenced on devel);
 # the archives are uploaded only after Artifacts.toml has been updated successfully
 echo "Publishing the stable artifacts"
@@ -395,7 +408,7 @@ git archive --format zip --output "../NeuroAnalyzer-$VERSION.zip" "$VERSION"
 echo "Update zenodo.org"
 python3 "$PUBLISH_ZENODO_SCRIPT" "${ZENODO_OPTS[@]}" "$VERSION" "../NeuroAnalyzer-$VERSION.zip"
 
-# Docker image of the release (installs the pushed tag from codeberg.org); the release is complete
+# Docker image of the release (installs the pushed tag); the release is complete
 # if it fails (re-run: create_docker.sh <version>)
 if [[ "$DOCKER" -eq 1 ]]; then
   echo "Building the Docker image"

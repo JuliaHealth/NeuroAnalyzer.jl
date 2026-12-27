@@ -3,7 +3,8 @@
 # Build the API reference from the docstrings and upload it:
 # - stable version: https://neuroanalyzer.org/docs/
 # - devel version:  https://neuroanalyzer.org/docs/devel/
-# The code is downloaded from codeberg.org: only pushed changes are included.
+# The code is downloaded from codeberg.org or, if it is not available, from the GitHub mirror (updated
+# from codeberg.org after a push, so it may be a little older): only pushed changes are included.
 #
 # usage: update_docs.sh [--no-upload] stable|devel|<version>
 #   stable       the last stable release (the newest tag)
@@ -17,7 +18,11 @@ set -euo pipefail
 # the whole script is read before it runs (it may be replaced by a checkout)
 main() {
 local usage="Usage: $0 [--no-upload] stable|devel|<version>"
-local upload=1 ref="" url="https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl"
+local upload=1 ref="" url
+local urls=("https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl"
+            "https://github.com/JuliaHealth/NeuroAnalyzer.jl")
+# git stops a download without progress after 60 s
+export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
 local start_dir="$PWD"
 
 for arg in "$@"; do
@@ -49,14 +54,23 @@ if [[ "$ref" == "devel" ]]; then
   # this folder has nothing else, so old files can be deleted (/docs contains /docs/devel)
   name="devel" target="/docs/devel" branch="devel" mirror_opts="--delete"
 elif [[ "$ref" == "stable" ]]; then
-  ref="$(git ls-remote --tags --refs "$url" \
-           | sed -nE 's#.*refs/tags/([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -V | tail -n1)"
-  [[ -n "$ref" ]] || { echo "Error: no stable version found on codeberg.org." >&2; exit 1; }
+  ref=""
+  for url in "${urls[@]}"; do
+    ref="$(git ls-remote --tags --refs "$url" \
+             | sed -nE 's#.*refs/tags/([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -V | tail -n1)" || ref=""
+    [[ -n "$ref" ]] && break
+    echo "Warning: could not read the versions from $url." >&2
+  done
+  [[ -n "$ref" ]] || { echo "Error: no stable version found." >&2; exit 1; }
 fi
 
 DOCS_TMP="$(mktemp -d)"
 trap 'rm -rf "$DOCS_TMP"' EXIT
-git clone --quiet --depth 1 --branch "$ref" "$url" "$DOCS_TMP/NeuroAnalyzer.jl"
+for url in "${urls[@]}"; do
+  git clone --quiet --depth 1 --branch "$ref" "$url" "$DOCS_TMP/NeuroAnalyzer.jl" && break
+  echo "Warning: could not download $ref from $url." >&2
+done
+[[ -d "$DOCS_TMP/NeuroAnalyzer.jl/docs" ]] || { echo "Error: could not download NeuroAnalyzer.jl." >&2; exit 1; }
 cd "$DOCS_TMP/NeuroAnalyzer.jl/docs"
 
 for f in header.md make_index.sh template.jl make_html.jl; do

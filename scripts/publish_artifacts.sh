@@ -12,12 +12,12 @@
 #   - copy neuroanalyzer-<name>-dev.tar.gz to the stable archive, so that the stable release ships
 #     exactly the archives that devel was tested with
 #   - upload the archive unless the server already has it
-#   The resources are needed to install NeuroAnalyzer: each release has its own archive,
-#   neuroanalyzer-resources-<version>.tar.gz (version from Project.toml), which must stay on the
-#   server, so that old releases can still be installed. The test files are needed only to run the
-#   tests: neuroanalyzer-test-files-<group>.tar.gz are replaced by each release.
-#   neuroanalyzer-resources.tar.gz and neuroanalyzer-test-files.tar.gz (without a version or a group)
-#   belong to release 0.26.12: do not delete them from the server.
+#   The archives of a release are never replaced nor deleted, so that it can still be installed and
+#   tested: neuroanalyzer-<name>-<version>.tar.gz (version from Project.toml). Test files that have
+#   not changed since the previous release are not published again (1.4 GB): Artifacts.toml points to
+#   the archive of that release (see update_artifacts.jl).
+#   Archives without a version: neuroanalyzer-resources.tar.gz and neuroanalyzer-test-files.tar.gz
+#   belong to release 0.26.12, neuroanalyzer-test-files-<group>.tar.gz to release 0.27.0.
 #
 # The test files (one directory) are published as several archives, so that a change of a small file
 # does not require uploading all of them: the large subdirectories (TEST_GROUPS below) have their
@@ -121,22 +121,35 @@ if [[ "$CHANNEL" == "stable" ]]; then
   fi
 fi
 
-# end of the archive name of an artifact (the same rule is in update_artifacts.jl)
-archive_suffix() {
-  if [[ "$CHANNEL" == "dev" ]]; then
-    echo "-dev"
-  elif [[ "$1" == "resources" ]]; then
-    echo "-$VERSION"
+# stable: Artifacts.toml of the previous release (empty if there is none)
+PREVIOUS_TOML=""
+if [[ "$CHANNEL" == "stable" ]]; then
+  PREVIOUS="$({ git -C "$NA_DIR" tag; echo "$VERSION"; } | grep -xE '[0-9]+\.[0-9]+\.[0-9]+' | sort -Vu |
+                grep -xF -B1 "$VERSION" | head -n 1)"
+  if [[ "$PREVIOUS" != "$VERSION" ]]; then
+    PREVIOUS_TOML="$(git -C "$NA_DIR" show "refs/tags/$PREVIOUS:Artifacts.toml")"
   fi
+fi
+
+# URL of the archive in the previous release that is the same as the given file (empty: none); the
+# same rule is in update_artifacts.jl
+previous_url() {
+  local sha
+  sha="$(sha256sum "$1" | cut -d ' ' -f 1)"
+  awk -F '"' -v sha="$sha" '
+    /^[[:space:]]*\[/ { same = 0; url = "" }
+    /^[[:space:]]*sha256[[:space:]]*=/ { same = ($2 == sha) }
+    /^[[:space:]]*url[[:space:]]*=/ { url = $2 }
+    same && url != "" { print url; exit }' <<< "$PREVIOUS_TOML"
 }
 
-# the resources of a published release must not change: the archive must be the one in
+# the archives of a published release must not change: the archive must be the one in
 # Artifacts.toml of its tag
 check_released() {
   local toml
   toml="$(git -C "$NA_DIR" show "refs/tags/$VERSION:Artifacts.toml" 2>/dev/null)" || return 0
   if ! grep -q "$(sha256sum "$1" | cut -d ' ' -f 1)" <<< "$toml"; then
-    echo "Error: release $VERSION is already published with other resources than $(basename "$1")." >&2
+    echo "Error: release $VERSION is already published with another archive than $(basename "$1")." >&2
     exit 1
   fi
 }
@@ -211,10 +224,26 @@ trap 'if [[ -n "$TMP_FILE" ]]; then rm -f "$TMP_FILE"; fi' EXIT
 FAILED=0
 for name in "${NAMES[@]}"; do
   dir="neuroanalyzer-$name"
-  suffix="$(archive_suffix "$name")"
+  suffix="-dev"
+  [[ "$CHANNEL" == "stable" ]] && suffix="-$VERSION"
   archive="$ARTIFACTS_DIR/$dir$suffix.tar.gz"
   url="$BASE_URL/$dir$suffix.tar.gz"
   CHANGED=0 # a changed archive may have the same size as the one on the server
+
+  # stable: test files that have not changed since the previous release: its archive is used
+  if [[ "$CHANNEL" == "stable" && "$name" == test-files-* && -f "$ARTIFACTS_DIR/$dir-dev.tar.gz" ]]; then
+    previous="$(previous_url "$ARTIFACTS_DIR/$dir-dev.tar.gz")"
+    if [[ -n "$previous" ]]; then
+      echo "$name: unchanged since release $PREVIOUS"
+      if [[ "$(remote_size "$previous")" == "$(stat -c %s "$ARTIFACTS_DIR/$dir-dev.tar.gz")" ]]; then
+        echo "$previous: OK"
+      else
+        echo "Error: $previous is missing or differs from $dir-dev.tar.gz." >&2
+        FAILED=1
+      fi
+      continue
+    fi
+  fi
 
   if [[ "$VERIFY_ONLY" -eq 0 ]]; then
     if [[ "$CHANNEL" == "dev" ]]; then
@@ -243,7 +272,7 @@ for name in "${NAMES[@]}"; do
         echo "Error: devel archive not found: $source_file" >&2
         exit 1
       fi
-      [[ "$name" == "resources" ]] && check_released "$source_file"
+      check_released "$source_file"
       if [[ -f "$archive" ]] && cmp -s "$source_file" "$archive"; then
         echo "$(basename "$archive"): unchanged"
       else

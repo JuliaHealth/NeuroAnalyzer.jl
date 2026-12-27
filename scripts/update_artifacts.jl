@@ -1,9 +1,10 @@
 # Rewrite Artifacts.toml of NeuroAnalyzer.jl from the local artifact archives.
 #
-# For every artifact the archive neuroanalyzer-<name>[-dev].tar.gz (stable resources:
-# neuroanalyzer-resources-<version>.tar.gz, version from Project.toml, see publish_artifacts.sh) is
-# read from the artifacts directory and its entry is replaced: git-tree-sha1, download URL and sha256. Entries of artifacts
-# that are not listed below are removed. The test files are lazy artifacts: they are not downloaded
+# For every artifact the archive neuroanalyzer-<name>-dev.tar.gz or, for a stable release,
+# neuroanalyzer-<name>-<version>.tar.gz (version from Project.toml, see publish_artifacts.sh) is read
+# from the artifacts directory and its entry is replaced: git-tree-sha1, download URL and sha256.
+# Test files that have not changed since the previous release: the archive of that release is used.
+# Entries of artifacts that are not listed below are removed. The test files are lazy artifacts: they are not downloaded
 # when NeuroAnalyzer is installed, only when the tests are run (test/testfiles.jl).
 #
 # usage: julia update_artifacts.jl <dev|stable> [--keep-tree]
@@ -33,6 +34,19 @@ const ARTIFACTS = [
     ]...,
 ]
 
+# URLs of the archives of the previous release (Artifacts.toml of its tag): sha256 => URL; the same
+# rule is in publish_artifacts.sh
+function previous_urls(na_dir::String, version::String)
+    tags = filter(contains(r"^\d+\.\d+\.\d+$"), readlines(`git -C $na_dir tag`))
+    filter!(t -> VersionNumber(t) < VersionNumber(version), tags)
+    isempty(tags) && return Dict{String, String}()
+    tag = argmax(VersionNumber, tags)
+    toml = TOML.parse(read(`git -C $na_dir show refs/tags/$tag:Artifacts.toml`, String))
+    return Dict{String, String}(
+        d["sha256"] => d["url"] for a in values(toml) for d in get(a, "download", [])
+    )
+end
+
 function main(args)
     channel = isempty(args) ? "" : args[1]
     channel in ("dev", "stable") ||
@@ -51,22 +65,28 @@ function main(args)
     version = TOML.parsefile(joinpath(na_dir, "Project.toml"))["version"]
     channel == "stable" && occursin("-", version) &&
         error("stable requires a stable version in Project.toml (found: $version)")
-    # each release has its own resources, so that old releases can still be installed
-    suffix(base) =
-        channel == "dev" ? "-dev" : base == "neuroanalyzer-resources" ? "-$version" : ""
+    previous = channel == "dev" ? Dict{String, String}() : previous_urls(na_dir, version)
 
-    # check all archives before Artifacts.toml is modified
-    for (_, base) in ARTIFACTS
-        archive = joinpath(art_dir, "$base$(suffix(base)).tar.gz")
+    # archive, URL and sha256 of each artifact; all are checked before Artifacts.toml is modified
+    archives = map(ARTIFACTS) do (name, base)
+        # the stable archives are copies of the "-dev" ones
+        archive = joinpath(art_dir, "$base-dev.tar.gz")
         isfile(archive) || error("archive not found: $archive")
+        sha = bytes2hex(open(sha256, archive))
+        channel == "dev" && return (name, archive, "$BASE_URL/$base-dev.tar.gz", sha)
+        startswith(base, "neuroanalyzer-test-files") &&
+            haskey(previous, sha) &&
+            return (name, archive, previous[sha], sha)
+        # each release has its own archives, so that old releases can still be installed and tested
+        archive = joinpath(art_dir, "$base-$version.tar.gz")
+        isfile(archive) || error("archive not found: $archive")
+        bytes2hex(open(sha256, archive)) == sha ||
+            error("$archive differs from the \"-dev\" archive")
+        return (name, archive, "$BASE_URL/$base-$version.tar.gz", sha)
     end
 
-    for (name, base) in ARTIFACTS
-        archive = joinpath(art_dir, "$base$(suffix(base)).tar.gz")
-        url = "$BASE_URL/$base$(suffix(base)).tar.gz"
-
+    for (name, archive, url, sha) in archives
         @info "$name: $archive"
-        sha = bytes2hex(open(sha256, archive))
 
         # the tree hash takes long for large archives: reuse it if the archive is unchanged
         old_entry = get(old, name, Dict{String, Any}())

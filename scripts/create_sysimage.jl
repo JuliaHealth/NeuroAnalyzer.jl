@@ -3,7 +3,12 @@ using Pkg
 
 @info "Activating packages.."
 Pkg.activate(".")
-Pkg.add(; url = "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl#main")
+try
+    Pkg.add(; url = "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl", rev = "main")
+catch err
+    @warn "codeberg.org is not available, trying the GitHub mirror" err
+    Pkg.add(; url = "https://github.com/JuliaHealth/NeuroAnalyzer.jl", rev = "main")
+end
 Pkg.instantiate()
 
 @info "Generating sysimage.."

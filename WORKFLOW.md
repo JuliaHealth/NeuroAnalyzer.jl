@@ -20,12 +20,12 @@ Mistake on a published page: correct it in WEB on `main`, then `./update_site.sh
 
 ## Release (e.g. 0.27.0)
 
-1. WEB, `main`: finish the changelog: date, "MINOR release" or "PATCH release", 4-5 most important changes.
+1. WEB, `main`: finish the changelog: version instead of "Unreleased", date, "MINOR release" or "PATCH release", 4-5 most important changes.
 2. NA `README.md` and the download page: change the example version.
 3. New data files of tutorials? In their folder: `rsync -a --delete files-devel/ files/`
 4. Commit everything in NA and WEB.
 5. Start Docker.
-6. NA (also publishes the website and starts 0.27.1-dev on `devel`):
+6. NA (also publishes the website and continues `devel` as 0.27.0-dev):
 
    ```sh
    scripts/create_release.sh 0.27.0
@@ -35,10 +35,12 @@ Mistake on a published page: correct it in WEB on `main`, then `./update_site.sh
 
 ## Right after the release
 
-1. WEB, `main`: add an empty changelog section for 0.27.1, `./update_site.sh`.
+1. WEB, `main`: add an empty changelog section `## Unreleased`, `./update_site.sh`.
 2. WEB: `git checkout devel`, `git merge main`.
 
 ## Which version number is next?
 
+`devel` has the number of the last release with `-dev` (0.27.0-dev). The new number is chosen at the release:
+
 - Old scripts still work and give the same results: 0.27.1.
-- Otherwise: 0.28.0. If `devel` is already 0.27.1-dev, change it to 0.28.0-dev in `Project.toml`, in `src/NeuroAnalyzer.jl` (`_VER`) and in the changelog.
+- Otherwise: 0.28.0.
