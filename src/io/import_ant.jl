@@ -225,9 +225,17 @@ function _ant_number(d::Dict{String, Vector{String}}, k::String)::Float64
     return isempty(v) ? 0.0 : something(tryparse(Float64, v[1]), 0.0)
 end
 
+# channel of the header
+const _ANT_CHANNEL = @NamedTuple{
+    label::String,
+    gain::Float64,
+    unit::String,
+    ref::String,
+}
+
 # channels: `<label> <gain> <resolution> <unit> REF:<reference>`
-function _ant_channels(hdr::Dict{String, Vector{String}})::Vector{NamedTuple}
-    ch = NamedTuple{(:label, :gain, :unit, :ref), Tuple{String, Float64, String, String}}[]
+function _ant_channels(hdr::Dict{String, Vector{String}})::Vector{_ANT_CHANNEL}
+    ch = _ANT_CHANNEL[]
     for l in get(hdr, "Basic Channel Data", String[])
         startswith(l, ';') && continue
         m = match(r"^(.+?)\s+([-+.\deE]+)\s+([-+.\deE]+)\s+(\S+)(.*)$", l)
@@ -248,7 +256,7 @@ end
 
 # channels with a common reference: EEG, others (bipolar and auxiliary inputs): other; the labels
 # may show another type (EOG, ECG, …), but electrodes of some caps have names like RR1 or LM
-function _ant_channel_types(ch::Vector{NamedTuple}, detect_type::Bool)::Vector{String}
+function _ant_channel_types(ch::Vector{_ANT_CHANNEL}, detect_type::Bool)::Vector{String}
     has_ref = any(c -> !isempty(c.ref), ch)
     default = [has_ref && isempty(c.ref) ? "other" : "eeg" for c in ch]
     detect_type || return default
@@ -410,12 +418,22 @@ function _ant_parts(
     return [(0, 0.0); [(s, NaN) for (s, c) in trg if c == "__" && 0 < s < n]]
 end
 
+# event of the event file, see _ant_events()
+const _ANT_EVENT = @NamedTuple{
+    day::Float64,
+    fraction::Float64,
+    duration::Float64,
+    code::String,
+    text::String,
+    impedance::Vector{Float64},
+}
+
 # codes of disconnections of the amplifier
 const _ANT_AMP = Dict("9001" => "Amplifier disconnected", "9002" => "Amplifier reconnected")
 
 function _ant_markers(
     trg::Vector{Tuple{Int64, String}},
-    evt::Vector{NamedTuple},
+    evt::Vector{_ANT_EVENT},
     parts::Vector{Tuple{Int64, Float64}},
     t0::Union{Nothing, Tuple{Float64, Float64}},
     n::Int64,
@@ -482,11 +500,8 @@ Events of the event file (`.evt`) of an ANT Neuro recording: day number and frac
 
 The file is a sequence of objects: the marker 0xFFFFFFFF and the name of the class (`class dc…_c`), followed by its fields. All events start with the same fields; fields added by some classes are not needed and are skipped (up to the next object).
 """
-function _ant_events(file_name::String)::Vector{NamedTuple}
-    ev = NamedTuple{
-        (:day, :fraction, :duration, :code, :text, :impedance),
-        Tuple{Float64, Float64, Float64, String, String, Vector{Float64}},
-    }[]
+function _ant_events(file_name::String)::Vector{_ANT_EVENT}
+    ev = _ANT_EVENT[]
     f = _companion_file(file_name, ".evt")
     isempty(f) && return ev
     b = read(f)
@@ -567,7 +582,7 @@ function _ant_events(file_name::String)::Vector{NamedTuple}
 end
 
 # most recent known impedance of each channel
-function _ant_impedance(evt::Vector{NamedTuple}, ch_n::Int64)::Vector{Float64}
+function _ant_impedance(evt::Vector{_ANT_EVENT}, ch_n::Int64)::Vector{Float64}
     imp = fill(NaN, ch_n)
     for e in sort(evt; by = e -> _ant_seconds(e.day, e.fraction))
         for (k, v) in enumerate(e.impedance)

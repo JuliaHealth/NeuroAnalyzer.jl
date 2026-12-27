@@ -277,10 +277,19 @@ function _project_tri(
     return w, tri
 end
 
+# definition of a coil, see _coil_defs()
+const _COIL_DEF = @NamedTuple{
+    class::Int64,
+    base::Float64,
+    w::Vector{Float64},
+    rr::Matrix{Float64},
+    nn::Matrix{Float64},
+}
+
 # MEG coil definitions (MNE coil_def.dat): (coil type, accuracy) => (class, base, w, rr (m), nn)
-function _coil_defs(file_name::String)::Dict{Tuple{Int64, Int64}, NamedTuple}
+function _coil_defs(file_name::String)::Dict{Tuple{Int64, Int64}, _COIL_DEF}
     isfile(file_name) || throw(ArgumentError("Coil definition file $file_name not found."))
-    defs = Dict{Tuple{Int64, Int64}, NamedTuple}()
+    defs = Dict{Tuple{Int64, Int64}, _COIL_DEF}()
     lines = [
         l for l in readlines(file_name) if !isempty(strip(l)) && !startswith(strip(l), "#")
     ]

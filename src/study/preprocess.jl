@@ -708,7 +708,15 @@ function study_ica(
     study::NA.STUDY;
     subject::String,
     session::Union{Nothing, String} = nothing,
-)::NamedTuple
+)::@NamedTuple{
+    obj::NA.NEURO,
+    ch::Vector{String},
+    ic::Union{Matrix{Float64}, Array{Float64, 3}},
+    ic_mw::Matrix{Float64},
+    ic_var::Vector{Float64},
+    auto::Vector{Int64},
+    remove::Vector{Int64},
+}
     row = _study_row(study, subject, session)
     obj = _silent(() -> load_neuro(_study_path(study, study.design.file[row])))
     d = _study_ica_load(study, row, obj)

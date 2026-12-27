@@ -392,7 +392,15 @@ function _nwb_electrodes(
     rows::Vector{Int64};
     detect_type::Bool,
     locs_axes::Symbol,
-)::NamedTuple
+)::@NamedTuple{
+    labels::Union{Nothing, Vector{String}},
+    types::Vector{String},
+    bad::Vector{Bool},
+    filtering::Union{Nothing, Vector{String}},
+    reference::String,
+    impedance::Vector{Float64},
+    locs::DataFrame,
+}
     e = _nwb_table(f, f[table])[rows, :]
     n = DataFrames.nrow(e)
     cols = names(e)
@@ -521,7 +529,13 @@ end
 # ------------------------------------------------------------------------------
 
 # recording date and time, subject ID, device and header notes (pairs) of an NWB file
-function _nwb_metadata(f::HDF5.File)::NamedTuple
+function _nwb_metadata(f::HDF5.File)::@NamedTuple{
+    date::String,
+    time::String,
+    subject_id::String,
+    device::String,
+    notes::Vector{Pair{String, String}},
+}
     function rd(p)
         haskey(f, p) || return ""
         v = read(f[p])
@@ -585,7 +599,10 @@ Epochs of the series `s` (see `_nwb_series()`) from the trials of an NWB file: t
 - `Nothing`: the signal is continuous
 - named tuple: `table` (epochs table; column `source` only if it is in the file), `t0` (epoch time of the first sample, s)
 """
-function _nwb_epochs(f::HDF5.File, s::NamedTuple)::Union{Nothing, NamedTuple}
+function _nwb_epochs(f::HDF5.File, s::NamedTuple)::Union{Nothing, @NamedTuple{
+    table::DataFrame,
+    t0::Float64,
+}}
     (haskey(f, "intervals/trials") && !isnothing(s.rate)) || return nothing
     t = try
         _nwb_table(f, f["intervals/trials"])

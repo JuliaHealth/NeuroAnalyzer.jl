@@ -21,7 +21,7 @@ Named tuple:
 - `o::Vector{Float64}`: center (mm)
 - `s::Vector{Float64}`: scale of the x, y, z axes (1/mm)
 """
-function _locs3d_fit()::NamedTuple
+function _locs3d_fit()::@NamedTuple{o::Vector{Float64}, s::Vector{Float64}}
     return lock(_LOCS3D_LOCK) do
         isnothing(_LOCS3D_FIT[]) || return _LOCS3D_FIT[]
         _LOCS3D_FIT[] = _silent() do
@@ -78,7 +78,11 @@ Named tuple:
 - `brain::NeuroAnalyzer.SURFACE`
 - `landmarks::Dict{String, Vector{Float64}}`
 """
-function _locs3d_template()::NamedTuple
+function _locs3d_template()::@NamedTuple{
+    head::NA.SURFACE,
+    brain::NA.SURFACE,
+    landmarks::Dict{String, Vector{Float64}},
+}
     return lock(_LOCS3D_LOCK) do
         isnothing(_LOCS3D_TEMPLATE[]) || return _LOCS3D_TEMPLATE[]
         # no import messages for the built-in template

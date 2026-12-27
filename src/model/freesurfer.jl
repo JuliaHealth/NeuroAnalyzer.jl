@@ -147,7 +147,15 @@ function run_freesurfer(
     conductivity::AbstractVector{<:Real} = [0.3, 0.006, 0.3],
     freesurfer::String = "",
     threads::Int64 = 4,
-)::NamedTuple
+)::@NamedTuple{
+    dir::String,
+    mri::NA.MRI,
+    scalp::NA.SURFACE,
+    landmarks::Union{Nothing, DataFrame},
+    bem::Union{Nothing, NA.BEM},
+    src::Union{Nothing, NA.SOURCESPACE},
+    surfaces::Dict{String, NA.SURFACE},
+}
     # validate
     isempty(steps) && throw(ArgumentError("steps must not be empty."))
     for s in steps

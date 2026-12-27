@@ -5,7 +5,7 @@ export plot_dipole
 const _DIPOLE_TEMPLATE = Ref{Any}(nothing)
 const _DIPOLE_LOCK = ReentrantLock()
 
-function _dipole_template()::NamedTuple
+function _dipole_template()::@NamedTuple{mri::NA.MRI, brain::NA.SURFACE, head::NA.SURFACE}
     return lock(_DIPOLE_LOCK) do
         isnothing(_DIPOLE_TEMPLATE[]) || return _DIPOLE_TEMPLATE[]
         # no import messages for the built-in template
@@ -40,7 +40,7 @@ function _dipole_points(
     frame::Symbol;
     trans::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
     landmarks::Union{Nothing, DataFrame} = nothing,
-)::NamedTuple
+)::@NamedTuple{pos::Matrix{Float64}, q::Matrix{Float64}, gof::Vector{Float64}}
     nt = size(d.q, 2)
     np = size(d.pos, 1)
     0 <= t <= nt || throw(ArgumentError("t must be in [0, $nt]."))

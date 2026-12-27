@@ -38,7 +38,7 @@ Named tuple:
 - `unit::String`: `"m"`, `"cm"`, `"mm"` or `""` (unknown)
 - `guessed::Bool`: `true` if the unit was guessed (no valid stored unit, or the stored unit is unknown)
 """
-function locs_coord(obj::NA.NEURO)::NamedTuple
+function locs_coord(obj::NA.NEURO)::@NamedTuple{system::String, unit::String, guessed::Bool}
     rec = obj.header.recording
     sys_ok, unit_ok = _locs_coord_valid(obj)
     sys = sys_ok ? string(get(rec, :coord_system, "")) : ""

@@ -371,9 +371,11 @@ Read a Neuromag/MEGIN fine-calibration file (`sss_cal.dat`).
 
 - `Dict{String, NamedTuple}`: normalized channel name (e.g. `"MEG113"` for MEG0113) → `(loc = 12-element vector (r0, ex, ey, ez; device frame, m), imb_cal = calibration factor (magnetometers) or 1/3 imbalance terms (gradiometers))`
 """
-function read_fine_calibration(file_name::String)::Dict{String, NamedTuple}
+function read_fine_calibration(
+    file_name::String,
+)::Dict{String, @NamedTuple{loc::Vector{Float64}, imb_cal::Vector{Float64}}}
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
-    cal = Dict{String, NamedTuple}()
+    cal = Dict{String, @NamedTuple{loc::Vector{Float64}, imb_cal::Vector{Float64}}}()
     for (ln, line) in enumerate(eachline(file_name))
         s = strip(line)
         (isempty(s) || startswith(s, "#")) && continue
@@ -808,7 +810,12 @@ function maxwell_filter!(
     # sensors (unscaled); cached by transform
     cond_max = Ref(0.0)
     decomps = Dict{Matrix{Float64}, NamedTuple}()
-    function _decomp(T::Matrix{Float64})::NamedTuple
+    function _decomp(T::Matrix{Float64})::@NamedTuple{
+        in_keep::Vector{Int64},
+        n::Int64,
+        pS::Matrix{Float64},
+        S::Matrix{Float64},
+    }
         haskey(decomps, T) && return decomps[T]
         S = _decomp_basis(T)[good, :]
         in_keep =

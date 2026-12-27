@@ -132,7 +132,14 @@ _alice4_text(b::AbstractVector{UInt8})::String =
     String(strip(String(Char.(b[1:(something(findfirst(iszero, b), length(b) + 1) - 1)]))))
 
 # channels: label, type, sampling rate, position in an item with 1 s of signals, bits per sample
-function _alice4_channels(b::Vector{UInt8}, t::NamedTuple)::Vector{NamedTuple}
+function _alice4_channels(b::Vector{UInt8}, t::NamedTuple)::Vector{@NamedTuple{
+    label::String,
+    type::Int64,
+    fs::Int64,
+    size::Int64,
+    at::Int64,
+    bits::Int64,
+}}
     return map(0:(t.n - 1)) do k
         o = t.at + k * t.size
         return (

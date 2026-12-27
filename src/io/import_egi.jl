@@ -542,15 +542,22 @@ function _mff_calibration(
     return g
 end
 
+# sensor of an MFF sensor file, see _mff_sensors()
+const _MFF_SENSOR = @NamedTuple{
+    name::String,
+    number::String,
+    type::String,
+    x::Float64,
+    y::Float64,
+    z::Float64,
+}
+
 # sensors of an MFF sensor file (sensorLayout.xml, coordinates.xml): name, number, type (0: EEG,
 # 1: reference, 2: other points) and position
-function _mff_sensors(file_name::String)::Vector{<:NamedTuple}
-    isfile(file_name) || return NamedTuple[]
+function _mff_sensors(file_name::String)::Vector{_MFF_SENSOR}
+    isfile(file_name) || return _MFF_SENSOR[]
     num(s, k) = something(tryparse(Float64, _xml_text(s, k)), NaN)
-    out = NamedTuple{
-        (:name, :number, :type, :x, :y, :z),
-        Tuple{String, String, String, Float64, Float64, Float64},
-    }[]
+    out = _MFF_SENSOR[]
     for s in _xml_find(_xml_root(file_name), "sensor")
         nm = _xml_text(s, "name")
         push!(
@@ -621,14 +628,18 @@ function _mff_locs_table(
 end
 
 # sensors of an EGI coordinates.xml file (cm)
-function _egi_coordinates(file_name::String)::Vector{<:NamedTuple}
+function _egi_coordinates(file_name::String)::Vector{_MFF_SENSOR}
     EzXML.nodename(_xml_root(file_name)) == "coordinates" ||
         throw(ArgumentError("$file_name is not an EGI coordinates file (coordinates.xml)."))
     return _mff_sensors(file_name)
 end
 
 # PNS channels: labels, types and units; signals without a sensor are dropped if they are zero
-function _mff_pns(dir::String, data::Matrix{Float64})::NamedTuple
+function _mff_pns(dir::String, data::Matrix{Float64})::@NamedTuple{
+    labels::Vector{String},
+    types::Vector{String},
+    units::Vector{String},
+}
     f = joinpath(dir, "pnsSet.xml")
     sensors = isfile(f) ? _xml_find(_xml_root(f), "sensor") : EzXML.Node[]
     n = size(data, 1)
@@ -663,7 +674,7 @@ function _mff_parts(
     blocks::Vector{Int64},
     unit::Int64,
     fs::Int64,
-)::Vector{<:NamedTuple}
+)::Vector{@NamedTuple{t1::Int64, t2::Int64, s0::Int64, n::Int64}}
     f = joinpath(dir, "epochs.xml")
     whole = [(t1 = 0, t2 = round(Int64, sum(blocks) * 1e9 / fs), s0 = 0, n = sum(blocks))]
     isfile(f) || return whole
@@ -755,22 +766,22 @@ function _mff_events(
     return markers, n_out
 end
 
+# segment of a category, see _mff_segments()
+const _MFF_SEGMENT = @NamedTuple{
+    category::String,
+    name::String,
+    status::String,
+    t1::Int64,
+    t2::Int64,
+    ev::Int64,
+    n_avg::String,
+    bad::Vector{Tuple{Int64, Int64}},
+}
+
 # segments of the categories (categories.xml) in the order of the signal; times in ns
-function _mff_segments(dir::String, unit::Int64)::Vector{<:NamedTuple}
+function _mff_segments(dir::String, unit::Int64)::Vector{_MFF_SEGMENT}
     f = joinpath(dir, "categories.xml")
-    segs = NamedTuple{
-        (:category, :name, :status, :t1, :t2, :ev, :n_avg, :bad),
-        Tuple{
-            String,
-            String,
-            String,
-            Int64,
-            Int64,
-            Int64,
-            String,
-            Vector{Tuple{Int64, Int64}},
-        },
-    }[]
+    segs = _MFF_SEGMENT[]
     isfile(f) || return segs
     for c in _xml_find(_xml_root(f), "cat"), s in _xml_find(c, "seg")
         t1 = tryparse(Int64, _xml_text(s, "beginTime"))
@@ -972,7 +983,19 @@ end
 
 # read a simple binary file (big-endian): data (channels × samples × segments, μV) and event
 # channels
-function _egi_raw_read(file_name::String)::NamedTuple
+function _egi_raw_read(file_name::String)::@NamedTuple{
+    fs::Int64,
+    ch_n::Int64,
+    start::Union{Nothing, DateTime},
+    gain::Float64,
+    segmented::Bool,
+    cat_names::Vector{String},
+    cats::Vector{String},
+    onset::Vector{Float64},
+    codes::Vector{String},
+    data::Array{Float64, 3},
+    events::Array{Float64, 3},
+}
     return open(file_name) do io
         i16() = Int64(ntoh(read(io, Int16)))
         i32() = Int64(ntoh(read(io, Int32)))

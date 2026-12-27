@@ -459,7 +459,13 @@ Named tuple:
 - `bad::BitMatrix`: bad channels, shape (recording, channel)
 - `labels::Vector{String}`: channel labels of `bad` (of all recordings, in order of appearance)
 """
-function study_overview(study::NA.STUDY; all::Bool = true)::NamedTuple
+function study_overview(study::NA.STUDY; all::Bool = true)::@NamedTuple{
+    recordings::DataFrame,
+    epochs::DataFrame,
+    conditions::Vector{String},
+    bad::BitMatrix,
+    labels::Vector{String},
+}
     rows = all ? collect(1:DataFrames.nrow(study.design)) : findall(study.design.include)
     isempty(rows) && throw(ArgumentError("No recordings included."))
     d = study.design[rows, :]

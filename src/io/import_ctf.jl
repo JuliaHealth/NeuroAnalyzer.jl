@@ -243,7 +243,12 @@ end
 
 # files of the dataset `file_name` (the folder or its .res4 / .meg4 file) belongs to; `nothing`
 # if this is not a CTF dataset
-function _ctf_dataset(file_name::String)::Union{Nothing, NamedTuple}
+function _ctf_dataset(file_name::String)::Union{Nothing, @NamedTuple{
+    dir::String,
+    name::String,
+    res4::String,
+    meg4::Vector{String},
+}}
     dir = rstrip(isdir(file_name) ? file_name : dirname(abspath(file_name)), ['/', '\\'])
     lowercase(splitext(dir)[2]) == ".ds" || return nothing
     isdir(file_name) || lowercase(splitext(file_name)[2]) in (".res4", ".meg4") ||
@@ -267,7 +272,30 @@ function _ctf_dataset(file_name::String)::Union{Nothing, NamedTuple}
 end
 
 # header (.res4)
-function _ctf_res4(file_name::String)::NamedTuple
+function _ctf_res4(file_name::String)::@NamedTuple{
+    nave::Int64,
+    fs::Float64,
+    n::Int64,
+    ep_n::Int64,
+    pre::Int64,
+    title::String,
+    subject::String,
+    desc::String,
+    date::String,
+    time::String,
+    filters::Vector{@NamedTuple{freq::Float64, type::Int64}},
+    ch::Vector{
+        @NamedTuple{
+            name::String,
+            kind::Int64,
+            proper_gain::Float64,
+            gain::Float64,
+            grad_order::Int64,
+            pos::Vector{Vector{Float64}},
+            nrm::Vector{Vector{Float64}},
+        },
+    },
+}
     io = IOBuffer(read(file_name))
     startswith(String(read(io, 8)), "MEG4") ||
         throw(ArgumentError("$file_name is not a CTF header file."))
@@ -364,7 +392,10 @@ end
 
 # marker or class file: name and the rows (number of the trial, from 0, and time in s) of each
 # marker / class
-function _ctf_classes(file_name::String)::Vector{NamedTuple}
+function _ctf_classes(file_name::String)::Vector{@NamedTuple{
+    name::String,
+    rows::Vector{Vector{Float64}},
+}}
     out = NamedTuple{(:name, :rows), Tuple{String, Vector{Vector{Float64}}}}[]
     isfile(file_name) || return out
     lines = strip.(readlines(file_name))
@@ -387,7 +418,10 @@ function _ctf_classes(file_name::String)::Vector{NamedTuple}
 end
 
 # bad segments (trial from 1, start and end in s) as one class with the rows trial (from 0), start, length
-function _ctf_bad_segments(dir::String)::Vector{NamedTuple}
+function _ctf_bad_segments(dir::String)::Vector{@NamedTuple{
+    name::String,
+    rows::Vector{Vector{Float64}},
+}}
     f = joinpath(dir, "bad.segments")
     rows = Vector{Float64}[]
     for l in (isfile(f) ? readlines(f) : String[])
@@ -395,7 +429,7 @@ function _ctf_bad_segments(dir::String)::Vector{NamedTuple}
         (length(v) >= 3 && !any(isnothing, v[1:3])) || continue
         push!(rows, [v[1] - 1, v[2], v[3] - v[2]])
     end
-    return NamedTuple[(name = "BAD", rows = rows)]
+    return [(name = "BAD", rows = rows)]
 end
 
 # markers of the imported trials `sel`; time relative to the trigger → from the start of the signal
@@ -427,7 +461,10 @@ end
 
 # head coils: transforms dewar → CTF head coordinates → head coordinates of the landmarks (m);
 # `nothing` if they were not measured
-function _ctf_head_coils(dir::String, name::String)::Union{Nothing, NamedTuple}
+function _ctf_head_coils(dir::String, name::String)::Union{Nothing, @NamedTuple{
+    dewar_ctf::Matrix{Float64},
+    ctf_head::Matrix{Float64},
+}}
     f = joinpath(dir, "$name.hc")
     isfile(f) || return nothing
     pts = Dict{Tuple{String, String}, Vector{Float64}}()

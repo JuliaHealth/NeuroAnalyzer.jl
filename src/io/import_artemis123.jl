@@ -127,7 +127,13 @@ function _is_artemis123(file_name::String)::Bool
 end
 
 # header: parameters, channels (name, scale, locked reset), number of samples and comments
-function _artemis123_header(file_name::String)::NamedTuple
+function _artemis123_header(file_name::String)::@NamedTuple{
+    par::Dict{String, String},
+    ch::Vector{@NamedTuple{name::String, scale::Float64, locked::Bool}},
+    n::Int64,
+    comments::String,
+    fs::Float64,
+}
     par = Dict{String, String}()
     ch = NamedTuple{(:name, :scale, :locked), Tuple{String, Float64, Bool}}[]
     n = 0

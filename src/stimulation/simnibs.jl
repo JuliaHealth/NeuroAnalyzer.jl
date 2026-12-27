@@ -37,7 +37,7 @@ function run_simnibs(
     simnibs::String = "",
     cpus::Int64 = 1,
     overwrite::Bool = false,
-)::Union{NamedTuple, Vector{NamedTuple}}
+)::Union{_SIMNIBS_RESULTS, Vector{_SIMNIBS_RESULTS}}
     # validate
     _check_var(space, [:subject, :mni, :none], "space")
     cpus >= 1 || throw(ArgumentError("cpus must be ≥ 1."))
@@ -101,7 +101,7 @@ function run_simnibs(
     isempty(sims) && throw(ErrorException("SimNIBS did not write results to $out_dir."))
     flds = space === :none ? Symbol[] : fields
     sp = space === :mni ? :mni : :subject
-    res = NamedTuple[
+    res = _SIMNIBS_RESULTS[
         import_simnibs(out_dir; fields = flds, space = sp, surface = surface, sim = s)
         for s in sims
     ]

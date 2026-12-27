@@ -143,7 +143,12 @@ _besa_values(lines, k::Int64)::Vector{Float64} =
 
 # .avr (vectorized): data (channels × time points × 1), labels, time of the first point and
 # sampling interval (ms)
-function _besa_avr(file_name::String, lines, hdr::Dict{String, String})::NamedTuple
+function _besa_avr(file_name::String, lines, hdr::Dict{String, String})::@NamedTuple{
+    data::Array{Float64, 3},
+    labels::Vector{String},
+    t0::Float64,
+    di::Float64,
+}
     (haskey(hdr, "Npts") && haskey(hdr, "DI")) ||
         throw(
             ArgumentError("$file_name is not a BESA .avr file (Npts= and DI= not found)."),
@@ -186,7 +191,12 @@ function _besa_avr(file_name::String, lines, hdr::Dict{String, String})::NamedTu
 end
 
 # .mul (multiplexed): as _besa_avr()
-function _besa_mul(file_name::String, lines, hdr::Dict{String, String})::NamedTuple
+function _besa_mul(file_name::String, lines, hdr::Dict{String, String})::@NamedTuple{
+    data::Array{Float64, 3},
+    labels::Vector{String},
+    t0::Float64,
+    di::Float64,
+}
     (
         haskey(hdr, "TimePoints") && haskey(hdr, "Channels") &&
         haskey(hdr, "SamplingInterval[ms]")

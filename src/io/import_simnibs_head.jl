@@ -265,7 +265,12 @@ function import_simnibs_head(
     segmentation::Bool = true,
     largest::Bool = true,
     frame::Symbol = :ras,
-)::NamedTuple
+)::@NamedTuple{
+    surfaces::Dict{Symbol, NA.SURFACE},
+    segmentation::Union{Nothing, NA.MRI},
+    tissues::DataFrame,
+    header::Dict{Symbol, Any},
+}
     # validate
     isdir(path) || isfile(path) ||
         throw(ArgumentError("Folder or file $path does not exist."))

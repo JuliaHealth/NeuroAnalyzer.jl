@@ -350,7 +350,7 @@ end
 @info "Test: import_simnibs()"
 # SimNIBS 4.6.0 tDCS of ernie (F3 → F4, 2 mA), reduced: volumes cropped to 16³ voxels around the
 # maximum of magnE, surface patches around the maximum of E.magn of each hemisphere, no head mesh
-d_sim = joinpath(testfiles_path, "stim", "simnibs-test-tdcs")
+d_sim = joinpath(testfiles_path, "stimulation", "simnibs-test-tdcs")
 sim = import_simnibs(d_sim)
 @test sim.header[:program] == "SimNIBS" && sim.header[:version] == "4.6.0"
 @test sim.header[:simulation] == "ernie_TDCS_1_scalar" && sim.header[:type] == "TDCS"
@@ -403,7 +403,7 @@ sim = import_simnibs(
 @test_throws ArgumentError import_simnibs(tmp)
 # TMS: SimNIBS 4.6.0, Magstim 70 mm figure-8 coil over F3 (1 A/µs), reduced as above; the coil
 # position is given by the matrix matsimnibs (centre, axes), the montage by the position on the scalp
-d_tms = joinpath(testfiles_path, "stim", "simnibs-test-tms")
+d_tms = joinpath(testfiles_path, "stimulation", "simnibs-test-tms")
 sim = import_simnibs(d_tms)
 @test sim.header[:type] == "TMS" &&
       sim.header[:simulation] == "ernie_TMS_1-0001_Magstim_70mm_Fig8_scalar"
@@ -421,13 +421,14 @@ mtx = sim.montage.header[:matsimnibs][1]
 @test maximum(sim.surface.values[:E_magn][sim.surface.header[:vertices][2]]) ≈ 0.5464279
 @test nibs_protocol(; type = :iTBS, montage = sim.montage) isa NA.NIBSPROTOCOL
 # SimNIBS session files (GUI): montages of the lists; tms.mat: an empty TDCS list and a TMS list
-m_ses = import_simnibs(joinpath(testfiles_path, "stim", "simnibs-test-session-tdcs.mat"))
+m_ses =
+    import_simnibs(joinpath(testfiles_path, "stimulation", "simnibs-test-session-tdcs.mat"))
 @test m_ses isa NA.NIBSMONTAGE && m_ses.type === :tes && m_ses.frame === :ras
 @test m_ses.elements.label == ["F3", "F4"] && m_ses.elements.current == [2.0, -2.0]
 @test m_ses.header[:list] == 1 && m_ses.header[:type] == "TDCS" &&
       m_ses.header[:subject] == "m2m_ernie"
 @test m_ses.header[:conductivity][2, :tissue] == "GM"
-f_tms = joinpath(testfiles_path, "stim", "simnibs-test-session-tms.mat")
+f_tms = joinpath(testfiles_path, "stimulation", "simnibs-test-session-tms.mat")
 m_ses = import_simnibs(f_tms)
 @test m_ses.type === :tms && m_ses.header[:list] == 2 && m_ses.elements.label == ["F3"]
 @test m_ses.elements.coil == ["Magstim_70mm_Fig8.ccd"] && m_ses.elements.didt == [1.0]
@@ -444,7 +445,7 @@ m_ses = import_simnibs(f_tms)
 @info "Test: import_simnibs_head()"
 # head model of ernie (SimNIBS charm), reduced: a cylinder (radius 9 mm, height 32 mm) at the top
 # of the head; triangles and volumes (mm³): calculated with SimNIBS (all parts of the surfaces)
-d_head = joinpath(testfiles_path, "stim", "simnibs-test-head", "m2m_ernie")
+d_head = joinpath(testfiles_path, "stimulation", "simnibs-test-head", "m2m_ernie")
 head = import_simnibs_head(d_head; largest = false)
 @test head.header[:subject] == "ernie" && head.header[:program] == "SimNIBS"
 @test length(head.surfaces) == 5
@@ -483,6 +484,7 @@ head = import_simnibs_head(d_head; surfaces = Symbol[])
 # mesh file without a segmentation and label file
 f_msh = joinpath(tmp, "test.msh")
 cp(joinpath(d_head, "ernie.msh"), f_msh; force = true)
+chmod(f_msh, 0o644)
 head = import_simnibs_head(f_msh)
 @test length(head.surfaces) == 5 && isnothing(head.segmentation)
 @test head.header[:subject] == "test"
@@ -516,7 +518,8 @@ d_m2m = joinpath(tmp, "m2m_test")
 mkpath(joinpath(d_m2m, "eeg_positions"))
 touch(joinpath(d_m2m, "eeg_positions", "EEG10-10_UI_Jurak_2007.csv"))
 # round trip of a GUI session (coordinates, orientations, conductivities)
-m_tdcs = import_simnibs(joinpath(testfiles_path, "stim", "simnibs-test-session-tdcs.mat"))
+m_tdcs =
+    import_simnibs(joinpath(testfiles_path, "stimulation", "simnibs-test-session-tdcs.mat"))
 f_ses = joinpath(tmp, "ses-tdcs.mat")
 @test isnothing(export_simnibs(f_ses, m_tdcs; subpath = d_m2m))
 m2 = import_simnibs(f_ses)

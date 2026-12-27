@@ -1,5 +1,13 @@
 export import_simnibs
 
+# results of a simulation, see import_simnibs()
+const _SIMNIBS_RESULTS = @NamedTuple{
+    volumes::Dict{Symbol, NA.MRI},
+    surface::Union{Nothing, NA.SURFACE},
+    montage::Union{Nothing, NA.NIBSMONTAGE},
+    header::Dict{Symbol, Any},
+}
+
 # units of the SimNIBS fields (volumes: field name; surface overlays: quantity before the
 # first '.', e.g. "E.normal" → E)
 const _SIMNIBS_UNITS = Dict{String, String}(
@@ -246,7 +254,7 @@ function import_simnibs(
     surface::Bool = true,
     sim::Union{Nothing, String} = nothing,
     list::Union{Nothing, Int64} = nothing,
-)::Union{NamedTuple, NA.NIBSMONTAGE}
+)::Union{_SIMNIBS_RESULTS, NA.NIBSMONTAGE}
     # SimNIBS session: montage of one list
     isfile(path) && return _simnibs_session(path, list)
     # validate
@@ -439,5 +447,9 @@ function import_simnibs(
         (isnothing(montage) ? "" : ", $(DataFrames.nrow(montage.elements)) electrodes"),
     )
 
-    return (volumes = volumes, surface = srf, montage = montage, header = header)
+    # (not converted to the type of the results automatically: the returned type is a union)
+    return convert(
+        _SIMNIBS_RESULTS,
+        (volumes = volumes, surface = srf, montage = montage, header = header),
+    )
 end

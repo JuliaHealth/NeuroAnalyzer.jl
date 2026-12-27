@@ -202,6 +202,15 @@ function _nk_text(b::AbstractVector{UInt8}, encoding::String)::String
     return isvalid(s) ? s : String(Char.(b))
 end
 
+# part of a recording, see _nk_blocks()
+const _NK_PART = @NamedTuple{
+    address::Int64,
+    index::Vector{Int64},
+    fs::Int64,
+    n::Int64,
+    start::Union{Nothing, DateTime},
+}
+
 """
     _nk_blocks(b)
 
@@ -209,8 +218,8 @@ Parts of a Nihon Kohden recording (`b`: contents of the `.eeg` file): position o
 
 The device block (position 0) has the number (0x91) and the positions (0x92, every 20 bytes) of the control blocks, which have the number (17) and the positions (18, every 20 bytes) of the data blocks. A data block has the start (20: 6 bytes, BCD), the sampling rate (26), the duration in 0.1 s (28), the number of channels (38), 10 bytes for each channel (39, the first one is its index) and the signals. Recordings of EEG-1200A may have extended blocks (position at 0x3EE) with 16-bit numbers of channels and without the duration.
 """
-function _nk_blocks(b::Vector{UInt8})::Vector{NamedTuple}
-    parts = NamedTuple[]
+function _nk_blocks(b::Vector{UInt8})::Vector{_NK_PART}
+    parts = _NK_PART[]
     for c = 0:(b[0x91 + 1] - 1)
         ctl = _nk_u32(b, 0x92 + 20 * c)
         ctl == 0 && continue
@@ -264,7 +273,7 @@ function _nk_start(b::Vector{UInt8})::Union{Nothing, DateTime}
     return isnothing(Dates.validargs(DateTime, v..., 0)) ? DateTime(v...) : nothing
 end
 
-function _nk_pauses(parts::Vector{NamedTuple}, starts::Vector{Float64})::DataFrame
+function _nk_pauses(parts::Vector{_NK_PART}, starts::Vector{Float64})::DataFrame
     gap = map(2:length(parts)) do k
         p, q = parts[k - 1], parts[k]
         any(isnothing, (p.start, q.start)) && return ""
@@ -337,7 +346,10 @@ end
 
 # .21e file: labels of the channels (sections ELECTRODE and REFERENCE: `<index>=<label>`) and
 # system reference
-function _nk_electrodes(file_name::String, encoding::String)::NamedTuple
+function _nk_electrodes(file_name::String, encoding::String)::@NamedTuple{
+    labels::Dict{Int64, String},
+    reference::String,
+}
     labels = Dict{Int64, String}()
     reference = ""
     if isempty(file_name)
@@ -437,7 +449,10 @@ end
 
 # comments of a .cmt file: a header (17: its size, 21: number of comments, 37: size of a record),
 # records: a number, time (yyyymmddhhmmss and microseconds), 6 numbers, text
-function _nk_comments(file_name::String, encoding::String)::Vector{NamedTuple}
+function _nk_comments(file_name::String, encoding::String)::Vector{@NamedTuple{
+    time::DateTime,
+    text::String,
+}}
     c = NamedTuple{(:time, :text), Tuple{DateTime, String}}[]
     isempty(file_name) && return c
     b = read(file_name)
@@ -471,7 +486,10 @@ function _nk_comments(file_name::String, encoding::String)::Vector{NamedTuple}
 end
 
 # patient: identifier and name
-function _nk_patient(file_name::String, encoding::String)::NamedTuple
+function _nk_patient(file_name::String, encoding::String)::@NamedTuple{
+    id::String,
+    name::String,
+}
     isempty(file_name) && return (id = "", name = "")
     b = read(file_name)
     _is_nk(b) && length(b) >= 1602 || return (id = "", name = "")

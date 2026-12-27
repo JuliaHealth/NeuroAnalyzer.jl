@@ -367,7 +367,25 @@ function nibs_model(
     plot::Bool = false,
     quantity::Union{Nothing, Symbol} = nothing,
     cmap::Symbol = :bluesreds,
-)::NamedTuple
+)::@NamedTuple{
+    labels::Vector{String},
+    potential::Union{Nothing, Vector{Float64}},
+    field::Union{Nothing, Matrix{Float64}},
+    field_magnitude::Union{Nothing, Vector{Float64}},
+    field_radial::Union{Nothing, Vector{Float64}},
+    points::Union{
+        Nothing,
+        @NamedTuple{
+            potential::Union{Nothing, Vector{Float64}},
+            field::Matrix{Float64},
+            field_magnitude::Vector{Float64},
+            field_radial::Vector{Float64},
+            shell::Vector{Int64},
+        },
+    },
+    locs::DataFrame,
+    fig::Union{Nothing, GLMakie.Figure},
+}
     # validate
     tms = m.type === :tms
     _check_var(model, [:sphere, :planar], "model")

@@ -480,6 +480,14 @@ function _plot_ica_build(
     return (; fig, ctl, cur_ic, cur_ch, marked, applied)
 end
 
+# marked components and the decomposition, see plot_ica()
+const _PLOT_ICA_RESULTS = @NamedTuple{
+    ic_idx::Vector{Int64},
+    ic::Union{Matrix{Float64}, Array{Float64, 3}},
+    ic_mw::Matrix{Float64},
+    ic_var::Vector{Float64},
+}
+
 """
     plot_ica(obj; <keyword arguments>)
 
@@ -532,7 +540,7 @@ function plot_ica(
     cmap::Symbol = :bluesreds,
     gui::Bool = true,
     kwargs...,
-)::Union{Vector{Int64}, GLMakie.Figure, NamedTuple}
+)::Union{Vector{Int64}, GLMakie.Figure, _PLOT_ICA_RESULTS}
     ic, ic_mw, ic_var, computed = _plot_obj_ica(obj, ch, ic, ic_mw, ic_var; kwargs...)
     pv = _plot_ica_build(
         obj;
@@ -553,5 +561,7 @@ function plot_ica(
     _show_maximized(pv.fig; screen = screen)
 
     ic_idx = pv.applied[] ? findall(pv.marked[]) : Int64[]
-    return computed ? (; ic_idx, ic, ic_mw, ic_var) : ic_idx
+    computed || return ic_idx
+    # (not converted to the type of the results automatically: the returned type is a union)
+    return convert(_PLOT_ICA_RESULTS, (; ic_idx, ic, ic_mw, ic_var))
 end

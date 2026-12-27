@@ -45,7 +45,13 @@ function _topo_extrapolate(
     loc_x::AbstractVector{<:Real},
     loc_y::AbstractVector{<:Real},
     extrapolate::Symbol,
-)::NamedTuple
+)::@NamedTuple{
+    x::Vector{Float64},
+    y::Vector{Float64},
+    s::Vector{Float64},
+    radius::Float64,
+    polygon::Vector{Tuple{Float64, Float64}},
+}
     _check_var(extrapolate, _TOPO_EXTRAPOLATE, "extrapolate")
     x = Float64.(loc_x)
     y = Float64.(loc_y)

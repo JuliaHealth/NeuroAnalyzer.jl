@@ -214,7 +214,13 @@ const _CURRY_COMPRESSED = "{2912E8D8-F5C8-4E25-A8E7-A1385967DA09}"
 
 # files of the recording `file_name` belongs to: signal, parameters, channel labels, events and
 # head positions (`nothing`: no such file); `nothing` if this is not a (complete) Curry recording
-function _curry_files(file_name::String)::Union{Nothing, NamedTuple}
+function _curry_files(file_name::String)::Union{Nothing, @NamedTuple{
+    sig::String,
+    par::String,
+    lab::String,
+    ev::Union{Nothing, String},
+    hpi::Union{Nothing, String},
+}}
     dir, base = splitdir(file_name)
     m = match(
         r"^(.*?)(\.cdt(?:\.(?:dpa|dpo|cef|ceo|hpi))?|\.dat|\.dap|\.rs3|\.cef|\.ceo|\.hpi)$"i,
@@ -252,15 +258,19 @@ function _curry_text(file_name::String)::String
     return replace(chopprefix(s, "\ufeff"), "\r\n" => "\n")
 end
 
+# section of a Curry text file, see _curry_sections()
+const _CURRY_SECTION = @NamedTuple{
+    name::String,
+    par::Dict{String, String},
+    list::Vector{String},
+}
+
 # sections of a Curry text file, in the order of the file: name, parameters
 # (`<name> START` … `<name> END`: lines `key = value`) and list (`<name> START_LIST` …
 # `<name> END_LIST`: lines); the keys are in lowercase without underscores (Curry 6:
 # `NUM_SAMPLES`, Curry 7 and later: `NumSamples`)
-function _curry_sections(file_name::String)::Vector{NamedTuple}
-    sec = NamedTuple{
-        (:name, :par, :list),
-        Tuple{String, Dict{String, String}, Vector{String}},
-    }[]
+function _curry_sections(file_name::String)::Vector{_CURRY_SECTION}
+    sec = _CURRY_SECTION[]
     lines = split(_curry_text(file_name), '\n')
     i = 1
     while i <= length(lines)
@@ -299,7 +309,11 @@ function _curry_sections(file_name::String)::Vector{NamedTuple}
 end
 
 # list of the k-th section `name` (empty if there is no such section)
-function _curry_list(sec::Vector{NamedTuple}, name::String, k::Int64 = 1)::Vector{String}
+function _curry_list(
+    sec::Vector{_CURRY_SECTION},
+    name::String,
+    k::Int64 = 1,
+)::Vector{String}
     s = findall(s -> s.name == name, sec)
     return k <= length(s) ? sec[s[k]].list : String[]
 end
@@ -308,7 +322,22 @@ end
 # parameters and channels
 # ------------------------------------------------------------------------------
 
-function _curry_parameters(file_name::String, sec::Vector{NamedTuple})::NamedTuple
+function _curry_parameters(file_name::String, sec::Vector{_CURRY_SECTION})::@NamedTuple{
+    ch_n::Int64,
+    n::Int64,
+    ep_n::Int64,
+    fs::Float64,
+    t0::Float64,
+    ascii::Bool,
+    by_channel::Bool,
+    big_endian::Bool,
+    skip_lines::Int64,
+    skip_cols::Int64,
+    date::String,
+    time::String,
+    amplifier::String,
+    comments::String,
+}
     i = findfirst(s -> s.name == "DATA_PARAMETERS", sec)
     isnothing(i) && throw(ArgumentError("$file_name is not a Curry parameter file."))
     d = sec[i].par
@@ -364,10 +393,22 @@ end
 # coil and its FIFF code (0: unknown), trigger flag, position (mm) and coil normal (Curry
 # coordinates; NaN: unknown)
 function _curry_channels(
-    par::Vector{NamedTuple},
-    lab::Vector{NamedTuple},
+    par::Vector{_CURRY_SECTION},
+    lab::Vector{_CURRY_SECTION},
     ch_n::Int64,
-)::Vector{<:NamedTuple}
+)::Vector{
+    @NamedTuple{
+        label::String,
+        group::Symbol,
+        num::Int64,
+        unit::String,
+        coil::String,
+        coil_id::Int64,
+        trigger::Bool,
+        pos::NTuple{3, Float64},
+        nrm::NTuple{3, Float64},
+    },
+}
     nopos = (NaN, NaN, NaN)
     default(i) = (
         label = "EEG$i",
@@ -465,7 +506,7 @@ end
 # impedance (kΩ) of the electrode of each channel, NaN: unknown. The list contains the last (up
 # to 10) measurements of all channels, the most recent one first, in Ω; -1: not measured
 function _curry_impedance(
-    par::Vector{NamedTuple},
+    par::Vector{_CURRY_SECTION},
     ch::Vector{<:NamedTuple},
 )::Vector{Float64}
     out = fill(NaN, length(ch))
@@ -541,7 +582,12 @@ const _CURRY_LANDMARKS = Dict(
 # digitized points of the channel file: labels and kinds of `import_dig()`, positions (mm, x to
 # the right, y to the front) and coordinate frame: `:head` if the origin and the axes are those of
 # the landmarks (LPA and RPA on the x axis, nasion on the y axis)
-function _curry_dig(file_name::String)::NamedTuple
+function _curry_dig(file_name::String)::@NamedTuple{
+    label::Vector{String},
+    kind::Vector{String},
+    pos::Vector{Vector{Float64}},
+    frame::Symbol,
+}
     sec = _curry_sections(file_name)
     lbl = String[]
     kind = String[]
@@ -592,7 +638,10 @@ end
 
 # measurements of the HPI coils: sample and coils (rows: used in the fit, x, y, z (mm, device,
 # x to the right, y to the front), deviation)
-function _curry_hpi(file_name::String)::Vector{<:NamedTuple}
+function _curry_hpi(file_name::String)::Vector{@NamedTuple{
+    sample::Int64,
+    coils::Matrix{Float64},
+}}
     out = NamedTuple{(:sample, :coils), Tuple{Int64, Matrix{Float64}}}[]
     for l in split(_curry_text(file_name), '\n')
         w = split(l)
@@ -685,7 +734,10 @@ end
 
 # trials: labels and information (averages, total number of epochs, type, accept, correct,
 # response, response time; `nothing` if not stored)
-function _curry_trials(sec::Vector{NamedTuple}, ep_n::Int64)::NamedTuple
+function _curry_trials(sec::Vector{_CURRY_SECTION}, ep_n::Int64)::@NamedTuple{
+    label::Vector{String},
+    info::Union{Nothing, Matrix{Int64}},
+}
     rows = [
         tryparse.(Float64, split(l)) for
         l in _curry_list(sec, "EPOCH_INFORMATION") if !isempty(strip(l))

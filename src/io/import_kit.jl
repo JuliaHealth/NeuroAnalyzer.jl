@@ -187,7 +187,34 @@ function _kit_dirs(io::IO)::Vector{NamedTuple{(:offset, :size, :count), NTuple{3
     return d
 end
 
-function _kit_header(file_name::String)::NamedTuple
+# landmarks and head coils (digitized, measured), see _kit_file_dig() and _kit_dig()
+const _KIT_DIG = @NamedTuple{
+    nasion::Vector{Float64},
+    lpa::Vector{Float64},
+    rpa::Vector{Float64},
+    coils::Matrix{Float64},
+    dev::Matrix{Float64},
+}
+
+function _kit_header(file_name::String)::@NamedTuple{
+    ch::Vector{@NamedTuple{type::Int64, name::String, loc::Vector{Float64}, gain::Float64}},
+    scale::Vector{Float64},
+    fs::Float64,
+    n::Int64,
+    ep_n::Int64,
+    pre::Int64,
+    epoched::Bool,
+    offset::Int64,
+    bits::Int64,
+    time::Int64,
+    comment::String,
+    system::String,
+    highpass::Float64,
+    lowpass::Float64,
+    notch::Float64,
+    dig::Union{Nothing, _KIT_DIG},
+    electrodes::Dict{String, Vector{Float64}},
+}
     return open(file_name) do io
         d = _kit_dirs(io)
         i32() = Int64(_le_read(io, Int32))
@@ -364,7 +391,7 @@ end
 function _kit_file_dig(
     io::IO,
     d::Vector{<:NamedTuple},
-)::Tuple{Union{Nothing, NamedTuple}, Dict{String, Vector{Float64}}}
+)::Tuple{Union{Nothing, _KIT_DIG}, Dict{String, Vector{Float64}}}
     pts = Dict{String, Vector{Float64}}()
     (length(d) > 26 && d[27].count > 0 && d[13].count > 0) || return nothing, pts
     seek(io, d[27].offset)
@@ -388,7 +415,7 @@ function _kit_file_dig(
 end
 
 # landmarks and head coils from a marker measurement (.mrk) and a Polhemus file (.elp)
-function _kit_dig(mrk::String, elp::String)::NamedTuple
+function _kit_dig(mrk::String, elp::String)::_KIT_DIG
     _is_kit(mrk) || throw(ArgumentError("$mrk is not a KIT marker file."))
     coils = open(io -> (d = _kit_dirs(io); _kit_coils(io, d[13]; all = true)), mrk)
     # %F: nasion, left, right; other lines with 3 numbers: head coils (m)
