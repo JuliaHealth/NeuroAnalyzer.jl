@@ -82,11 +82,12 @@ _title(g::String)::String = get(TITLES, g, uppercasefirst(g))
 if isdir(SITE)
     open(joinpath(SITE, "functions.qmd"), "w") do io
         nf = sum(length, values(entries))
+        println(io, "---\nformat:\n    html:\n        link-external-icon: true\n---\n")
         println(io, "# NeuroAnalyzer Functions\n")
         println(io, "All $nf exported functions of NeuroAnalyzer $(NeuroAnalyzer._VER), with a one-line description (the first sentence of the docstring), grouped as in the API reference. The details of each function are in the [API reference]($DOCS).\n")
         # in alphabetical order, deprecated functions at the end
         for g in sort(collect(keys(entries)); by = g -> (g == "deprecated", _title(g)))
-            println(io, "\n# ", _title(g), "\n")
+            println(io, "\n## ", _title(g), "\n")
             for (name, desc) in sort(entries[g])
                 println(io, "- `", name, "`: ", desc)
             end
