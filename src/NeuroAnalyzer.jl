@@ -16,7 +16,7 @@ VERSION >= v"1.11.0" ||
 
 # set constants
 
-const _VER = v"0.28.0"
+const _VER = v"0.28.0-dev"
 const _FIDUCIAL_POINTS = (
     nasion = (0.0, 1.03, -0.2),
     inion = (0.0, -1.03, -0.2),
