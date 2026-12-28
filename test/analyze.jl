@@ -3381,4 +3381,11 @@ let A = randn(Xoshiro(1), ComplexF64, 5, 5), B = zeros(ComplexF64, 5, 5)
     end
 end
 
+@info "Test: single-channel envelope mean/median validation and _xcov() default lag"
+for fn in (tenv_mean, tenv_median, penv_mean, penv_median, senv_mean, senv_median, henv_mean, henv_median)
+    @test_throws ArgumentError fn(e10; ch = "Fp1", dims = 1)
+    @test_throws ArgumentError fn(e10; ch = "Fp1", dims = 3)
+end
+@test size(NeuroAnalyzer._xcov(rand(5, 20), rand(5, 20))) == (1, 9, 20)
+
 true
