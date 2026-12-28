@@ -3,11 +3,20 @@ using Pkg
 
 @info "Activating packages.."
 Pkg.activate(".")
-try
-    Pkg.add(; url = "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl", rev = "main")
-catch err
-    @warn "codeberg.org is not available, trying the GitHub mirror" err
-    Pkg.add(; url = "https://github.com/JuliaHealth/NeuroAnalyzer.jl", rev = "main")
+# codeberg.org is the primary source, the mirrors are used if it is not available
+na_urls = [
+    "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl",
+    "https://github.com/JuliaHealth/NeuroAnalyzer.jl",
+    "https://gitlab.com/AdamWysokinski/NeuroAnalyzer.jl",
+]
+for (idx, url) in enumerate(na_urls)
+    try
+        Pkg.add(; url = url, rev = "main")
+        break
+    catch err
+        (err isa InterruptException || idx == length(na_urls)) && rethrow()
+        @warn "Download from $url failed, trying $(na_urls[idx + 1])" err
+    end
 end
 Pkg.instantiate()
 
