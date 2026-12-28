@@ -155,6 +155,61 @@ function _remap_markers(markers::DataFrame, fs::Int64, f::Function)::DataFrame
     return m[.!isnothing.(s_new), :]
 end
 
+"""
+    _trim_markers(markers, fs, n, s1, s2; keep)
+
+Markers of a continuous signal of `n` samples after the samples `s1`–`s2` are kept (`keep = true`) or removed (`keep = false`). Markers that begin in the removed part are deleted, the others are moved. Bad segments (markers of type `"BAD"`) are cut instead: the part that is still in the signal is kept, with its length, also if the bad segment begins in the removed part.
+
+# Returns
+
+- `DataFrame`
+"""
+function _trim_markers(
+    markers::DataFrame,
+    fs::Int64,
+    n::Int64,
+    s1::Int64,
+    s2::Int64;
+    keep::Bool,
+)::DataFrame
+    n_del = s2 - s1 + 1
+    f = if keep
+        s -> s1 <= s <= s2 ? s - s1 + 1 : nothing
+    else
+        s -> s < s1 ? s : (s > s2 ? s - n_del : nothing)
+    end
+    bad = markers[!, :type] .== "BAD"
+    any(bad) || return _remap_markers(markers, fs, f)
+
+    m = copy(markers)
+    m[!, :start] = Float64.(m[!, :start])
+    m[!, :length] = Float64.(m[!, :length])
+    drop = Int64[]
+    for i in findall(bad)
+        # first and last sample of the bad segment
+        b1 = t2s(m[i, :start], fs)
+        b2 = max(b1, round(Int64, (m[i, :start] + m[i, :length]) * fs))
+        # its parts before, in and after s1–s2 (lengths; the signal ends at n)
+        n_in = max(0, min(b2, s2) - max(b1, s1) + 1)
+        n_before = max(0, min(b2, s1 - 1) - b1 + 1)
+        n_after = max(0, min(b2, max(n, b1)) - max(b1, s2 + 1) + 1)
+        n_left = keep ? n_in : n_before + n_after
+        if n_left == 0
+            push!(drop, i)
+            continue
+        end
+        # new first sample; the length changes only if a part was cut off
+        m[i, :start] =
+            s2t(keep ? max(b1, s1) - s1 + 1 : min(b1, s1) + max(0, b1 - s2 - 1), fs)
+        n_left < b2 - b1 + 1 && (m[i, :length] = n_left / fs)
+    end
+    s_new = [bad[i] ? nothing : f(t2s(m[i, :start], fs)) for i in axes(m, 1)]
+    for i in findall(.!bad)
+        isnothing(s_new[i]) ? push!(drop, i) : (m[i, :start] = s2t(s_new[i], fs))
+    end
+    return m[setdiff(axes(m, 1), drop), :]
+end
+
 # ------------------------------------------------------------------------------
 # marker channels: every marker holds a vector of channel labels (`channel` column,
 # `Vector{String}`); an empty vector means that the marker applies to all channels
@@ -543,6 +598,69 @@ function _marker_select(
     end
     type == "" || (sel .&= markers[!, :type] .== type)
     return BitVector(sel)
+end
+
+"""
+    _marker_blocks(markers, value, type, stop, n, fs)
+
+Blocks of a continuous signal of `n` samples that begin at the markers selected by `value` and `type` (see `_marker_select()`) and end as given by `stop` (see `marker_end` of `crop()`).
+
+# Returns
+
+- `Tuple{Vector{Int64}, Vector{Tuple{Int64, Int64}}}`: rows of the markers and the first and last sample of each block, in the order of time
+"""
+function _marker_blocks(
+    markers::DataFrame,
+    value::Union{String, Vector{String}, Regex},
+    type::String,
+    stop::Union{Symbol, String, Vector{String}, Regex},
+    n::Int64,
+    fs::Int64,
+)::Tuple{Vector{Int64}, Vector{Tuple{Int64, Int64}}}
+    stop isa Symbol && _check_var(stop, [:length, :next], "marker_end")
+    stop isa Union{String, Vector} && isempty(stop) &&
+        throw(ArgumentError("marker_end must not be empty."))
+    # samples of the markers (a marker may begin before the signal, e.g. in an edited table)
+    smp = [round(Int64, t * fs) + 1 for t in markers[!, :start]]
+    idx = [i for i in findall(_marker_select(markers, value, type)) if 1 <= smp[i] <= n]
+    isempty(idx) && throw(ArgumentError("No markers found at which the blocks begin."))
+    sort!(idx; by = i -> smp[i])
+    begins = unique(smp[idx])
+    ends =
+        stop isa Symbol ? Int64[] : sort(smp[findall(_marker_select(markers, stop, ""))])
+
+    # first element of the sorted vector x after the sample s
+    after(x, s) = (k = searchsortedfirst(x, s + 1); k > length(x) ? nothing : x[k])
+    rows, segs = Int64[], Tuple{Int64, Int64}[]
+    for i in idx
+        s1 = smp[i]
+        next = after(begins, s1)
+        # sample after the last one of the block (nothing: no end)
+        s2 = if stop === :length
+            s1 + round(Int64, max(markers[i, :length], 0) * fs)
+        elseif stop === :next
+            something(next, n + 1)
+        else
+            e = after(ends, s1)
+            isnothing(e) || (!isnothing(next) && next < e) ? nothing : e
+        end
+        # (a block has at least 2 samples)
+        isnothing(s2) && continue
+        s2 = min(s2, n + 1)
+        s2 - s1 >= 2 || continue
+        push!(rows, i)
+        push!(segs, (s1, s2 - 1))
+    end
+    why = stop === :length ? "without a duration" : "without an end"
+    isempty(rows) && throw(
+        ArgumentError(
+            "All selected markers are $why" *
+            (stop === :length ? "; use marker_end." : "."),
+        ),
+    )
+    n_skip = length(idx) - length(rows)
+    n_skip > 0 && _warn("$n_skip marker(s) $why skipped.")
+    return (rows, segs)
 end
 
 """
@@ -964,7 +1082,9 @@ function _code_events(
         codes = _event_code.(v isa Real ? [v] : v)
         for c in codes
             c in levels ||
-                throw(ArgumentError("Channel $label does not contain value $(_code_str(c))."))
+                throw(
+                    ArgumentError("Channel $label does not contain value $(_code_str(c))."),
+                )
         end
         in.(ev_v, Ref(codes))
     end

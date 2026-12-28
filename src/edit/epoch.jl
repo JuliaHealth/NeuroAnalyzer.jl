@@ -244,7 +244,8 @@ function epoch!(
                 fs           = sr(obj),
             )
         end
-        ep_cond = fill("", length(ep_starts))
+        # (condition of the signal, e.g. of a block cropped by markers)
+        ep_cond = fill(ep_tbl[1, :condition], length(ep_starts))
     end
 
     size(epochs, 3) == length(ep_starts) ||

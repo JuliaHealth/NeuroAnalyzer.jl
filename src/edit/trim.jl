@@ -99,7 +99,7 @@ end
 """
     trim(obj; <keyword arguments>)
 
-Trim signal by removing parts of the signal.
+Trim signal by removing parts of the signal. Markers that begin in the removed part are deleted; bad segments (markers of type `"BAD"`) are cut: their part that is still in the signal is kept.
 
 # Arguments
 
@@ -126,7 +126,7 @@ end
 """
     trim!(obj; <keyword arguments>)
 
-Trim signal by removing parts of the signal.
+Trim signal by removing parts of the signal. Markers that begin in the removed part are deleted; bad segments (markers of type `"BAD"`) are cut: their part that is still in the signal is kept.
 
 # Arguments
 
@@ -163,20 +163,14 @@ function trim!(
     elseif s1 == 1
         obj.epochs[1, :onset] += (s2 - s1 + 1) / sr(obj)
     end
+    n = signal_len(obj)
     obj.data = _trim(obj.data; seg = (s1, s2), keep = keep)
     obj.time_pts, obj.epoch_time = _get_t(obj)
 
+    # markers in the removed part are deleted, the others are moved; bad segments are cut
     fs = sr(obj)
-    if keep
-        # keep the markers inside the segment, relative to its start
-        obj.markers =
-            _remap_markers(obj.markers, fs, s -> s1 <= s <= s2 ? s - s1 + 1 : nothing)
-    else
-        # drop the markers inside the removed segment, shift the later ones back
-        n_del = s2 - s1 + 1
-        obj.markers = _remap_markers(
-            obj.markers, fs, s -> s < s1 ? s : (s > s2 ? s - n_del : nothing),
-        )
+    obj.markers = _trim_markers(obj.markers, fs, n, s1, s2; keep = keep)
+    if !keep
         # mark the position of the cut (the last sample if the end was removed)
         s_cut = min(s1, size(obj.data, 2))
         _markers_push!(
@@ -200,31 +194,63 @@ end
 """
     crop(obj; <keyword arguments>)
 
-Crop signal by removing parts of the signal.
+Crop signal by removing parts of the signal: keep one segment (`seg`), or split the signal into blocks by markers (`marker_value`, `marker_type`; e.g. eyes open and closed, blocks of a task), each block as a separate object. Markers that begin before the segment are not kept, except bad segments (markers of type `"BAD"`), of which the part in the segment is kept.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `seg::Tuple{Real, Real}`: segment to be cropped (from, to) in seconds
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be continuous (1 epoch)
+- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: segment to be cropped (from, to) in seconds
+- `marker_value::Union{String, Vector{String}, Regex}=""`: value(s) of the markers at which the blocks begin: one value, a list of values or a regular expression (e.g. `r"^eyes"`); if empty, all markers of the type `marker_type`
+- `marker_type::String=""`: if not empty, only markers of this type begin the blocks (e.g. `"annotation"`)
+- `marker_end::Union{Symbol, String, Vector{String}, Regex}=:length`: end of the blocks:
+    - `:length`: the end of the marker (its duration); markers without a duration are skipped
+    - `:next`: the next of the selected markers; the last block ends at the end of the signal
+    - value(s) of the markers that end the blocks (as `marker_value`, of any type), e.g. `"stop"`; a block without its end marker (the next block begins, or the signal ends before it) is skipped
 
 # Returns
 
-- `NeuroAnalyzer.NEURO`: output NEURO object
+- `NeuroAnalyzer.NEURO`: with `seg`: output NEURO object
+- `Vector{NeuroAnalyzer.NEURO}`: with `marker_value` or `marker_type`: the blocks, in the order of time (also if there is only one). A block begins at the first sample of its marker and ends before the first sample of the end marker. The value of the marker is the condition label of the block (`obj.epochs.condition`), `obj.epochs.onset` is its start in the recording
 """
-function crop(obj::NA.NEURO; seg::Tuple{Real, Real})::NA.NEURO
+function crop(
+    obj::NA.NEURO;
+    seg::Union{Nothing, Tuple{Real, Real}} = nothing,
+    marker_value::Union{String, Vector{String}, Regex} = "",
+    marker_type::String = "",
+    marker_end::Union{Symbol, String, Vector{String}, Regex} = :length,
+)::Union{NA.NEURO, Vector{NA.NEURO}}
     # validate
     nepochs(obj) == 1 ||
         throw(ArgumentError("crop() must be applied to continuous object."))
+    marker_value isa Vector && isempty(marker_value) &&
+        throw(ArgumentError("marker_value must not be an empty list."))
+    by_marker = marker_value != "" || marker_type != ""
+    isnothing(seg) == by_marker || throw(
+        ArgumentError("Either seg or marker_value (marker_type) must be given."),
+    )
+    by_marker || marker_end === :length ||
+        throw(ArgumentError("marker_end requires marker_value or marker_type."))
 
-    obj_tmp = trim(obj; seg = seg, keep = true)
+    by_marker || return trim(obj; seg = seg, keep = true)
 
-    return obj_tmp
+    _has_markers(obj) || throw(ArgumentError("OBJ does not contain markers."))
+    idx, segs = _marker_blocks(
+        obj.markers, marker_value, marker_type, marker_end, signal_len(obj), sr(obj),
+    )
+    blocks = map(idx, segs) do i, (s1, s2)
+        b = trim(obj; seg = (obj.time_pts[s1], obj.time_pts[s2]), keep = true)
+        b.epochs[1, :condition] = string(obj.markers[i, :value])
+        return b
+    end
+    _info("$(length(blocks)) block(s) cropped")
+
+    return blocks
 end
 
 """
     crop!(obj; <keyword arguments>)
 
-Crop signal by removing parts of the signal.
+Crop signal by removing parts of the signal. To split the signal into blocks by markers, use `crop()`. Bad segments (markers of type `"BAD"`) that are partly in the segment are kept, as in `crop()`.
 
 # Arguments
 

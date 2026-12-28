@@ -289,6 +289,57 @@ e_tmp = NA.trim(eeg; seg = (0, 21), keep = true)
 @info "Test: crop()"
 e_tmp = NA.crop(eeg; seg = (0, 21))
 @test size(e_tmp) == (24, 5377, 1)
+# blocks by markers (256 Hz)
+e_blk = add_markers(
+    eeg;
+    markers = DataFrame(
+        :type => ["annotation", "stim", "annotation", "stim", "stim", "stim"],
+        :start => [10.0, 12.0, 20.0, 40.0, 50.0, 60.0],
+        :length => [5.0, 0.0, 8.0, 0.0, 0.0, 0.0],
+        :value => ["eyes open", "s1", "eyes closed", "stop", "s1", "s1"],
+        :channel => [String[] for _ = 1:6],
+    ),
+)
+# duration of the marker
+b = crop(e_blk; marker_value = r"^eyes")
+@test b isa Vector{NA.NEURO} && signal_len.(b) == [5, 8] .* 256
+@test b[1].data[:, :, 1] == eeg.data[:, 2561:3840, 1]
+@test [x.epochs.condition[1] for x in b] == ["eyes open", "eyes closed"]
+@test [x.epochs.onset[1] for x in b] ≈ [10, 20]
+@test b[1].markers.value == ["eyes open", "s1"] && b[1].markers.start ≈ [0, 2]
+@test b[2].time_pts[1] == 0
+@test length(crop(e_blk; marker_type = "annotation")) == 2
+# the condition of the block is kept in its epochs
+@test epoch(b[2]; ep_len = 4).epochs.condition == fill("eyes closed", 2)
+# (one block is also a vector; markers without a duration are skipped)
+@test length(crop(e_blk; marker_value = ["eyes open", "s1"])) == 1
+@test_throws ArgumentError crop(e_blk; marker_value = "s1")
+# from marker to marker: nothing is lost between the blocks
+b = crop(e_blk; marker_value = "s1", marker_end = :next)
+@test signal_len.(b) == [38 * 256, 10 * 256, signal_len(eeg) - 60 * 256]
+@test b[2].data[:, 1, 1] == eeg.data[:, 50 * 256 + 1, 1]
+@test b[3].data[:, end, 1] == eeg.data[:, end, 1]
+# to an end marker: the last two blocks have none
+b = crop(e_blk; marker_value = "s1", marker_end = "stop")
+@test length(b) == 1 && signal_len(b[1]) == 28 * 256
+@test !("stop" in b[1].markers.value)
+b = crop(e_blk; marker_value = r"^eyes", marker_end = ["stop", "s1"])
+@test signal_len.(b) == [2, 20] .* 256
+# a new block begins before the end marker
+@test_throws ArgumentError crop(e_blk; marker_value = "eyes open", marker_end = "x")
+b = crop(e_blk; marker_value = r"^eyes", marker_end = "stop")
+@test [x.epochs.condition[1] for x in b] == ["eyes closed"]
+# a marker longer than the signal
+e_tmp = deepcopy(e_blk)
+e_tmp.markers[6, :length] = 1e6
+b = crop(e_tmp; marker_value = "s1")
+@test signal_len(only(b)) == signal_len(eeg) - 60 * 256
+@test_throws ArgumentError crop(e_blk)
+@test_throws ArgumentError crop(e_blk; seg = (0, 1), marker_value = "s1")
+@test_throws ArgumentError crop(e_blk; seg = (0, 1), marker_end = :next)
+@test_throws ArgumentError crop(e_blk; marker_value = "s1", marker_end = :x)
+@test_throws ArgumentError crop(e_blk; marker_value = "none", marker_end = :next)
+@test_throws ArgumentError crop(e_blk; marker_value = String[])
 
 @info "Test: epoch() with exclude_bad_segments"
 # fixed-length epochs (10 s): a bad segment of all channels (9-11 s) skips epochs 1 and 2,
@@ -1659,6 +1710,40 @@ NA.crop!(e_tmp; seg = (1, 2))
 @test e_tmp.data[:, :, 1] == eeg.data[:, 257:513, 1]
 @test_throws ArgumentError NA.crop(e10; seg = (1, 2))
 @test_throws ArgumentError NA.trim!(e10; seg = (1, 2))
+# bad segments partly in the removed part are cut (256 Hz); other markers that begin there
+# are deleted
+e_bad = deepcopy(eeg)
+e_bad.markers = e_bad.markers[1:0, :]
+for (t, l, v) in [(5, 10, "a"), (12, 1, "b"), (18, 10, "c"), (40, 2, "d"), (0, 60, "e")]
+    add_marker!(e_bad; type = "BAD", start = t, len = l, value = v)
+end
+add_marker!(e_bad; type = "annotation", start = 5, len = 10, value = "note")
+bads(o) = Dict(
+    m.value => (round(m.start; digits = 6), round(m.length; digits = 6)) for
+    m in eachrow(o.markers) if m.type != "boundary"
+)
+# kept: 10 s … 20 s (with its last sample)
+@test bads(crop(e_bad; seg = (10, 20))) == Dict(
+    "a" => (0, 5), "b" => (2, 1), "c" => (8, round(2 + 1 / 256; digits = 6)),
+    "e" => (0, round(10 + 1 / 256; digits = 6)),
+)
+# removed: 10 s … 20 s (with its last sample)
+d = 1 / 256
+r6(x) = round(x; digits = 6)
+@test bads(trim(e_bad; seg = (10, 20))) == Dict(
+    "a" => (5, 5), "c" => (10, r6(8 - d)), "d" => (r6(30 - d), 2), "e" => (0, r6(50 - d)),
+    "note" => (5, 10),
+)
+# the same samples of the signal are bad before and after
+delete_marker!(e_bad; value = "e")
+mask(o) = NA._bad_samples(o, 1:1)
+@test 0 < count(mask(e_bad)[2561:5121]) < 2561
+@test mask(crop(e_bad; seg = (10, 20))) == mask(e_bad)[2561:5121]
+@test mask(trim(e_bad; seg = (10, 20))) == mask(e_bad)[[1:2560; 5122:signal_len(eeg)]]
+# blocks
+add_marker!(e_bad; type = "stim", start = 14, len = 6, value = "block")
+b = only(crop(e_bad; marker_value = "block"))
+@test bads(b)["a"] == (0, 1) && bads(b)["c"] == (4, 2)
 # trim removes the markers in the segment and shifts the later ones
 e_tmp = add_markers(
     eeg;
