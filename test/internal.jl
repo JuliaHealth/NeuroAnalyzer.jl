@@ -289,8 +289,8 @@ df = NA._a2df(["1.0\x14stim\x14"])
 @test NA._initialize_locs() isa DataFrame
 
 add_locs!(e10; locs = locs)
-@test nrow(NeuroAnalyzer._ch_locs(e10, 1)) == 1
-@test NeuroAnalyzer._ch_locs(e10, 1)[1, :label] == labels(e10)[1]
+@test nrow(NA._ch_locs(e10, 1)) == 1
+@test NA._ch_locs(e10, 1)[1, :label] == labels(e10)[1]
 x, y, z, = e10.locs[!, :loc_x], e10.locs[!, :loc_y], e10.locs[!, :loc_z]
 xn, yn = NA._locs_norm(x, y)
 @test xn[1] ≈ -0.31 atol = 0.01

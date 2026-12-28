@@ -164,7 +164,7 @@ Calculate cross-covariance for a pair of 3-D arrays.
 
 - `s1::AbstractArray`: signal array, shape (channels, samples, epochs)
 - `s2::AbstractArray`: signal array, shape (channels, samples, epochs)
-- `l::Int64=round(Int64, min(size(s1, 1) - 1, 10 * log10(size(s1, 1))))`: lags range is `-l:l`
+- `l::Int64=round(Int64, min(size(s1, 2), 10 * log10(size(s1, 2))))`: lags range is `-l:l`
 - `demean::Bool=true`: subtract the mean before computing cross-covariance
 - `biased::Bool=true`: use biased (÷ n) or unbiased (÷ n−lag) estimator
 - `spans::Union{Nothing, Vector{UnitRange{Int64}}}=nothing`: good spans of a continuous signal (sample ranges, see `_good_spans()`): lagged products are computed only within the spans, see `_span_xcov()` (`method` is not used); `nothing`: the whole signal

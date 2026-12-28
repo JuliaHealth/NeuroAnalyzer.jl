@@ -3073,8 +3073,8 @@ end
     exclude_bad_channels = true)
 @test asy_idx(e_bc; ch1 = "O1", ch2 = "O2", flim = (8, 12)).asi isa Float64
 # wrappers pass the argument on
-tm_all = tenv_mean(e_bc; ch = ["O1", "O2"], dims = 1)
-tm_ex = tenv_mean(e_bc; ch = ["O1", "O2"], dims = 1, exclude_bad_channels = true)
+tm_all = tenv_mean(e_bc; ch = ["O1", "O2"], dims = 3)
+tm_ex = tenv_mean(e_bc; ch = ["O1", "O2"], dims = 3, exclude_bad_channels = true)
 @test tm_ex.em != tm_all.em
 # ICA: bad channels are not used for fitting; removal uses the same channels
 e_ica = keep_channel(eeg; ch = "eeg")
@@ -3382,10 +3382,21 @@ let A = randn(Xoshiro(1), ComplexF64, 5, 5), B = zeros(ComplexF64, 5, 5)
 end
 
 @info "Test: single-channel envelope mean/median validation and _xcov() default lag"
-for fn in (tenv_mean, tenv_median, penv_mean, penv_median, senv_mean, senv_median, henv_mean, henv_median)
+for fn in (
+    tenv_mean,
+    tenv_median,
+    penv_mean,
+    penv_median,
+    senv_mean,
+    senv_median,
+    henv_mean,
+    henv_median,
+)
     @test_throws ArgumentError fn(e10; ch = "Fp1", dims = 1)
-    @test_throws ArgumentError fn(e10; ch = "Fp1", dims = 3)
+    # 1 channel: the same as over the epochs
+    r2, r3 = fn(e10; ch = "Fp1", dims = 2), fn(e10; ch = "Fp1", dims = 3)
+    @test r3.em ≈ r2.em && r3.el ≈ r2.el && r3.eu ≈ r2.eu
 end
-@test size(NeuroAnalyzer._xcov(rand(5, 20), rand(5, 20))) == (1, 9, 20)
+@test size(NA._xcov(rand(5, 20), rand(5, 20))) == (1, 9, 20)
 
 true
