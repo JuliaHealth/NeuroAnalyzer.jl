@@ -84,7 +84,7 @@ To keep the same version throughout a study, install a release by its number in 
 using Pkg
 Pkg.activate("my_study")
 Pkg.add(url = "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl",
-        rev = "0.27.0")
+        rev = "0.28.0")
 ```
 
 `Pkg.update()` then updates the other packages, but not NeuroAnalyzer. To keep the versions of all packages, do not run it and keep the `Project.toml` and `Manifest.toml` files of the folder.
