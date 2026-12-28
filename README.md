@@ -39,7 +39,7 @@ irm https://neuroanalyzer.org/install.ps1 | iex
 
 Install NeuroAnalyzer from the project repository on Codeberg, as shown below.
 
-> **Do not use `Pkg.add("NeuroAnalyzer")`.** The version in the Julia General registry (0.26.9) is old and will not be updated: the registration service of the registry supports only GitHub and GitLab, while NeuroAnalyzer is developed on Codeberg (the [JuliaHealth](https://github.com/JuliaHealth/NeuroAnalyzer.jl) repository on GitHub is only a mirror). New versions are released only in the Codeberg repository. If you have installed NeuroAnalyzer from the registry, run the command below to switch to the current version.
+> **Do not use `Pkg.add("NeuroAnalyzer")`.** The version in the Julia General registry (0.26.9) is old and will not be updated: the registration service of the registry supports only GitHub and GitLab, while NeuroAnalyzer is developed on Codeberg (the repositories on GitHub and GitLab are only [mirrors](#mirrors)). New versions are released only in the Codeberg repository. If you have installed NeuroAnalyzer from the registry, run the command below to switch to the current version.
 
 The stable branch is `main` and is installed by default:
 
@@ -55,6 +55,22 @@ using Pkg
 Pkg.add(url = "https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl",
         rev = "devel")
 ```
+
+### Mirrors
+
+If Codeberg is not available, NeuroAnalyzer can be installed from one of its mirrors. They are updated automatically after each change in the Codeberg repository and have the same branches and releases:
+
+- GitHub: [JuliaHealth/NeuroAnalyzer.jl](https://github.com/JuliaHealth/NeuroAnalyzer.jl)
+- GitLab: [AdamWysokinski/NeuroAnalyzer.jl](https://gitlab.com/AdamWysokinski/NeuroAnalyzer.jl)
+
+For example, from GitLab:
+
+```julia
+using Pkg
+Pkg.add(url = "https://gitlab.com/AdamWysokinski/NeuroAnalyzer.jl")
+```
+
+Later updates will also come from the mirror. To switch back to Codeberg, run the installation command above again. The installation scripts (`install.sh`, `install.ps1`) try the mirrors automatically.
 
 ### Fixed version for a study
 
