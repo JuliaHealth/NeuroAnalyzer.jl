@@ -540,7 +540,9 @@ end
 # ------------------------------------------------------------------------------
 
 # recording date and time, subject ID, device and header notes (pairs) of an NWB file
-function _nwb_metadata(f::HDF5.File)::@NamedTuple{
+function _nwb_metadata(
+    f::HDF5.File,
+)::@NamedTuple{
     date::String,
     time::String,
     subject_id::String,
@@ -610,7 +612,10 @@ Epochs of the series `s` (see `_nwb_series()`) from the trials of an NWB file: t
 - `Nothing`: the signal is continuous
 - named tuple: `table` (epochs table; column `source` only if it is in the file), `t0` (epoch time of the first sample, s)
 """
-function _nwb_epochs(f::HDF5.File, s::NamedTuple)::Union{Nothing, @NamedTuple{
+function _nwb_epochs(
+    f::HDF5.File,
+    s::NamedTuple,
+)::Union{Nothing, @NamedTuple{
     table::DataFrame,
     t0::Float64,
 }}

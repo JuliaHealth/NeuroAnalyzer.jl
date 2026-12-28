@@ -681,7 +681,8 @@ function channel2marker!(
         (isnothing(v) && isnothing(mask)) ||
             throw(ArgumentError("thr cannot be used with v or mask."))
         ev_start, ev_len = _analog_events(
-            vec(obj.data[ch, :, :]), ch_label; fs = sr(obj), thr, rest, polarity, min_int,
+            vec(obj.data[ch, :, :]), ch_label; fs = sr(obj), thr, rest, polarity,
+            min_int,
             min_len,
         )
         ev_value = fill(ch_label, length(ev_start))

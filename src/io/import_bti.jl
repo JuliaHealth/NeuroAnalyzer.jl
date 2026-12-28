@@ -174,24 +174,29 @@ end
 _bti_align(io::IO) = skip(io, mod(-position(io), 8))
 
 # header of the signal file (`nothing`: not a signal file)
-function _bti_header(file_name::String)::Union{Nothing, @NamedTuple{
-    format::Int64,
-    pts::Vector{Int64},
-    period::Float64,
-    ch::Vector{
-        @NamedTuple{
-            label::String,
-            no::Int64,
-            scale::Float64,
-            unit::String,
-            index::Int64,
+function _bti_header(
+    file_name::String,
+)::Union{
+    Nothing,
+    @NamedTuple{
+        format::Int64,
+        pts::Vector{Int64},
+        period::Float64,
+        ch::Vector{
+            @NamedTuple{
+                label::String,
+                no::Int64,
+                scale::Float64,
+                unit::String,
+                index::Int64,
+            },
         },
+        trigger::Float64,
+        time::Int64,
+        highpass::Float64,
+        lowpass::Float64,
     },
-    trigger::Float64,
-    time::Int64,
-    highpass::Float64,
-    lowpass::Float64,
-}}
+}
     size = filesize(file_name)
     size > 128 || return nothing
     return open(file_name) do io
@@ -322,7 +327,9 @@ end
 
 # config: site, line frequency, transform dewar → head coordinates of 4D, positions of the
 # electrodes and the channels
-function _bti_config(file_name::String)::@NamedTuple{
+function _bti_config(
+    file_name::String,
+)::@NamedTuple{
     site::String,
     line_frequency::Int64,
     dewar_head::Matrix{Float64},
@@ -437,7 +444,9 @@ function _bti_transform(io::IO)::Matrix{Float64}
 end
 
 # landmarks of the head shape file (m, head coordinates of 4D)
-function _bti_landmarks(file_name::String)::@NamedTuple{
+function _bti_landmarks(
+    file_name::String,
+)::@NamedTuple{
     lpa::Vector{Float64},
     rpa::Vector{Float64},
     nasion::Vector{Float64},

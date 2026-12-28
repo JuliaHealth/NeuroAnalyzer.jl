@@ -34,7 +34,11 @@ end
 
 # fits of all windows and junctions of a signal of `n` samples: they are linear functions of the
 # samples in the window, the same for each window of the same length
-function _filter_poly_config(n::Int64; order::Int64, window::Int64)::@NamedTuple{
+function _filter_poly_config(
+    n::Int64;
+    order::Int64,
+    window::Int64,
+)::@NamedTuple{
     window::Int64,
     window_n::Int64,
     window_last::Int64,

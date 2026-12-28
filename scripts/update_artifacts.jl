@@ -66,7 +66,8 @@ function main(args)
         "public",
     )
     isfile(toml_file) || error("$toml_file not found")
-    isdir(art_dir) || error("folder with the archives $art_dir not found (set NA_ARTIFACTS_DIR)")
+    isdir(art_dir) ||
+        error("folder with the archives $art_dir not found (set NA_ARTIFACTS_DIR)")
 
     old = TOML.parsefile(toml_file)
     version = TOML.parsefile(joinpath(na_dir, "Project.toml"))["version"]

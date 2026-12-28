@@ -350,7 +350,10 @@ end
 
 # .21e file: labels of the channels (sections ELECTRODE and REFERENCE: `<index>=<label>`) and
 # system reference
-function _nk_electrodes(file_name::String, encoding::String)::@NamedTuple{
+function _nk_electrodes(
+    file_name::String,
+    encoding::String,
+)::@NamedTuple{
     labels::Dict{Int64, String},
     reference::String,
 }
@@ -453,7 +456,10 @@ end
 
 # comments of a .cmt file: a header (17: its size, 21: number of comments, 37: size of a record),
 # records: a number, time (yyyymmddhhmmss and microseconds), 6 numbers, text
-function _nk_comments(file_name::String, encoding::String)::Vector{@NamedTuple{
+function _nk_comments(
+    file_name::String,
+    encoding::String,
+)::Vector{@NamedTuple{
     time::DateTime,
     text::String,
 }}
@@ -490,7 +496,10 @@ function _nk_comments(file_name::String, encoding::String)::Vector{@NamedTuple{
 end
 
 # patient: identifier and name
-function _nk_patient(file_name::String, encoding::String)::@NamedTuple{
+function _nk_patient(
+    file_name::String,
+    encoding::String,
+)::@NamedTuple{
     id::String,
     name::String,
 }

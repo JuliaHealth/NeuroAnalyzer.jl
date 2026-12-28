@@ -147,7 +147,11 @@ _besa_values(lines, k::Int64)::Vector{Float64} =
 
 # .avr (vectorized): data (channels × time points × 1), labels, time of the first point and
 # sampling interval (ms)
-function _besa_avr(file_name::String, lines, hdr::Dict{String, String})::@NamedTuple{
+function _besa_avr(
+    file_name::String,
+    lines,
+    hdr::Dict{String, String},
+)::@NamedTuple{
     data::Array{Float64, 3},
     labels::Vector{String},
     t0::Float64,
@@ -195,7 +199,11 @@ function _besa_avr(file_name::String, lines, hdr::Dict{String, String})::@NamedT
 end
 
 # .mul (multiplexed): as _besa_avr()
-function _besa_mul(file_name::String, lines, hdr::Dict{String, String})::@NamedTuple{
+function _besa_mul(
+    file_name::String,
+    lines,
+    hdr::Dict{String, String},
+)::@NamedTuple{
     data::Array{Float64, 3},
     labels::Vector{String},
     t0::Float64,

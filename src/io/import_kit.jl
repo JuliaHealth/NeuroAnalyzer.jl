@@ -200,7 +200,9 @@ const _KIT_DIG = @NamedTuple{
     dev::Matrix{Float64},
 }
 
-function _kit_header(file_name::String)::@NamedTuple{
+function _kit_header(
+    file_name::String,
+)::@NamedTuple{
     ch::Vector{@NamedTuple{type::Int64, name::String, loc::Vector{Float64}, gain::Float64}},
     scale::Vector{Float64},
     fs::Float64,

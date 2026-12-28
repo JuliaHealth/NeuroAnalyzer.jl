@@ -56,7 +56,10 @@ Named tuple:
 - `lo_first::Int64`: position of the first tap of the low-pass filter relative to the output sample (in taps)
 - `hi_first::Int64`: position of the first tap of the high-pass filter
 """
-function wpd_filters(wt::WT.OrthoFilter, type::Symbol)::@NamedTuple{
+function wpd_filters(
+    wt::WT.OrthoFilter,
+    type::Symbol,
+)::@NamedTuple{
     lo::Vector{Float64},
     hi::Vector{Float64},
     lo_first::Int64,

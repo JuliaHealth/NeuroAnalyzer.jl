@@ -483,7 +483,10 @@ Named tuple:
 
 `study_create()`, `study_bids()`, `study_check()`, `study_files()`, `study_measure!()`, `plot_study_overview()`
 """
-function study_overview(study::NA.STUDY; all::Bool = true)::@NamedTuple{
+function study_overview(
+    study::NA.STUDY;
+    all::Bool = true,
+)::@NamedTuple{
     recordings::DataFrame,
     epochs::DataFrame,
     conditions::Vector{String},

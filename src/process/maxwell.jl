@@ -873,7 +873,9 @@ function maxwell_filter!(
     # sensors (unscaled); cached by transform
     cond_max = Ref(0.0)
     decomps = Dict{Matrix{Float64}, NamedTuple}()
-    function _decomp(T::Matrix{Float64})::@NamedTuple{
+    function _decomp(
+        T::Matrix{Float64},
+    )::@NamedTuple{
         in_keep::Vector{Int64},
         n::Int64,
         pS::Matrix{Float64},

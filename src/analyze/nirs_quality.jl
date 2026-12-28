@@ -6,7 +6,9 @@ export nirs_quality
 # NIRS: optical channels (described by :wavelength_index / :optode_pairs) come first; for
 # each source-detector pair: its label ("S1_D1"), its row in :optode_pairs and the channels
 # of the pair of a given type
-function _nirs_pairs(obj::NA.NEURO)::Vector{@NamedTuple{
+function _nirs_pairs(
+    obj::NA.NEURO,
+)::Vector{@NamedTuple{
     label::String,
     src::Int64,
     det::Int64,

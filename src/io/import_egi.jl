@@ -639,7 +639,10 @@ function _egi_coordinates(file_name::String)::Vector{_MFF_SENSOR}
 end
 
 # PNS channels: labels, types and units; signals without a sensor are dropped if they are zero
-function _mff_pns(dir::String, data::Matrix{Float64})::@NamedTuple{
+function _mff_pns(
+    dir::String,
+    data::Matrix{Float64},
+)::@NamedTuple{
     labels::Vector{String},
     types::Vector{String},
     units::Vector{String},
@@ -987,7 +990,9 @@ end
 
 # read a simple binary file (big-endian): data (channels × samples × segments, μV) and event
 # channels
-function _egi_raw_read(file_name::String)::@NamedTuple{
+function _egi_raw_read(
+    file_name::String,
+)::@NamedTuple{
     fs::Int64,
     ch_n::Int64,
     start::Union{Nothing, DateTime},

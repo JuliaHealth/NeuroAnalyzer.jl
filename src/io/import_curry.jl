@@ -218,13 +218,18 @@ const _CURRY_COMPRESSED = "{2912E8D8-F5C8-4E25-A8E7-A1385967DA09}"
 
 # files of the recording `file_name` belongs to: signal, parameters, channel labels, events and
 # head positions (`nothing`: no such file); `nothing` if this is not a (complete) Curry recording
-function _curry_files(file_name::String)::Union{Nothing, @NamedTuple{
-    sig::String,
-    par::String,
-    lab::String,
-    ev::Union{Nothing, String},
-    hpi::Union{Nothing, String},
-}}
+function _curry_files(
+    file_name::String,
+)::Union{
+    Nothing,
+    @NamedTuple{
+        sig::String,
+        par::String,
+        lab::String,
+        ev::Union{Nothing, String},
+        hpi::Union{Nothing, String},
+    },
+}
     dir, base = splitdir(file_name)
     m = match(
         r"^(.*?)(\.cdt(?:\.(?:dpa|dpo|cef|ceo|hpi))?|\.dat|\.dap|\.rs3|\.cef|\.ceo|\.hpi)$"i,
@@ -326,7 +331,10 @@ end
 # parameters and channels
 # ------------------------------------------------------------------------------
 
-function _curry_parameters(file_name::String, sec::Vector{_CURRY_SECTION})::@NamedTuple{
+function _curry_parameters(
+    file_name::String,
+    sec::Vector{_CURRY_SECTION},
+)::@NamedTuple{
     ch_n::Int64,
     n::Int64,
     ep_n::Int64,
@@ -586,7 +594,9 @@ const _CURRY_LANDMARKS = Dict(
 # digitized points of the channel file: labels and kinds of `import_dig()`, positions (mm, x to
 # the right, y to the front) and coordinate frame: `:head` if the origin and the axes are those of
 # the landmarks (LPA and RPA on the x axis, nasion on the y axis)
-function _curry_dig(file_name::String)::@NamedTuple{
+function _curry_dig(
+    file_name::String,
+)::@NamedTuple{
     label::Vector{String},
     kind::Vector{String},
     pos::Vector{Vector{Float64}},
@@ -642,7 +652,9 @@ end
 
 # measurements of the HPI coils: sample and coils (rows: used in the fit, x, y, z (mm, device,
 # x to the right, y to the front), deviation)
-function _curry_hpi(file_name::String)::Vector{@NamedTuple{
+function _curry_hpi(
+    file_name::String,
+)::Vector{@NamedTuple{
     sample::Int64,
     coils::Matrix{Float64},
 }}
@@ -738,7 +750,10 @@ end
 
 # trials: labels and information (averages, total number of epochs, type, accept, correct,
 # response, response time; `nothing` if not stored)
-function _curry_trials(sec::Vector{_CURRY_SECTION}, ep_n::Int64)::@NamedTuple{
+function _curry_trials(
+    sec::Vector{_CURRY_SECTION},
+    ep_n::Int64,
+)::@NamedTuple{
     label::Vector{String},
     info::Union{Nothing, Matrix{Int64}},
 }

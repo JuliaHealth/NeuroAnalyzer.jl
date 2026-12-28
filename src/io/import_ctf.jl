@@ -247,12 +247,17 @@ end
 
 # files of the dataset `file_name` (the folder or its .res4 / .meg4 file) belongs to; `nothing`
 # if this is not a CTF dataset
-function _ctf_dataset(file_name::String)::Union{Nothing, @NamedTuple{
-    dir::String,
-    name::String,
-    res4::String,
-    meg4::Vector{String},
-}}
+function _ctf_dataset(
+    file_name::String,
+)::Union{
+    Nothing,
+    @NamedTuple{
+        dir::String,
+        name::String,
+        res4::String,
+        meg4::Vector{String},
+    },
+}
     dir = rstrip(isdir(file_name) ? file_name : dirname(abspath(file_name)), ['/', '\\'])
     lowercase(splitext(dir)[2]) == ".ds" || return nothing
     isdir(file_name) || lowercase(splitext(file_name)[2]) in (".res4", ".meg4") ||
@@ -276,7 +281,9 @@ function _ctf_dataset(file_name::String)::Union{Nothing, @NamedTuple{
 end
 
 # header (.res4)
-function _ctf_res4(file_name::String)::@NamedTuple{
+function _ctf_res4(
+    file_name::String,
+)::@NamedTuple{
     nave::Int64,
     fs::Float64,
     n::Int64,
@@ -396,7 +403,9 @@ end
 
 # marker or class file: name and the rows (number of the trial, from 0, and time in s) of each
 # marker / class
-function _ctf_classes(file_name::String)::Vector{@NamedTuple{
+function _ctf_classes(
+    file_name::String,
+)::Vector{@NamedTuple{
     name::String,
     rows::Vector{Vector{Float64}},
 }}
@@ -422,7 +431,9 @@ function _ctf_classes(file_name::String)::Vector{@NamedTuple{
 end
 
 # bad segments (trial from 1, start and end in s) as one class with the rows trial (from 0), start, length
-function _ctf_bad_segments(dir::String)::Vector{@NamedTuple{
+function _ctf_bad_segments(
+    dir::String,
+)::Vector{@NamedTuple{
     name::String,
     rows::Vector{Vector{Float64}},
 }}
@@ -465,7 +476,10 @@ end
 
 # head coils: transforms dewar → CTF head coordinates → head coordinates of the landmarks (m);
 # `nothing` if they were not measured
-function _ctf_head_coils(dir::String, name::String)::Union{Nothing, @NamedTuple{
+function _ctf_head_coils(
+    dir::String,
+    name::String,
+)::Union{Nothing, @NamedTuple{
     dewar_ctf::Matrix{Float64},
     ctf_head::Matrix{Float64},
 }}
