@@ -215,7 +215,7 @@ function sphinterpolate_channel!(
     # interpolated positions are [G_int 1] [c; c0], i.e. a fixed linear map of V
     ng = length(ch_good)
     A =
-        [               (_sph_g(xyz_good, xyz_good; m = m, n = n) + lambda * I(ng)) ones(ng);
+        [            (_sph_g(xyz_good, xyz_good; m = m, n = n) + lambda * I(ng)) ones(ng);
             ones(1, ng) 0.0]
     B = [_sph_g(xyz_int, xyz_good; m = m, n = n) ones(length(ch_int))]
     W = (B / A)[:, 1:ng]
