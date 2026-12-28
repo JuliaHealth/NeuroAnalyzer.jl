@@ -682,7 +682,6 @@ include("study/stats.jl")
 # old names of renamed functions: kept for one minor release, not loaded from the version in the name
 # of the file on ("-": including its -dev version); create_release.sh of that version deletes
 # the file, its line below and its tests (test/deprecated_until_*.jl)
-_VER < v"0.28-" && include("deprecated/until_0.28.jl")
 
 # ------------------------------------------------------------------------------
 
