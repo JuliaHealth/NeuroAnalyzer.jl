@@ -2,7 +2,7 @@
 #
 # For every artifact the archive neuroanalyzer-<name>-dev.tar.gz or, for a stable release,
 # neuroanalyzer-<name>-<version>.tar.gz (version from Project.toml, see publish_artifacts.sh) is read
-# from the artifacts directory and its entry is replaced: git-tree-sha1, download URL and sha256.
+# from the folder public/ of the artifacts directory and its entry is replaced: git-tree-sha1, download URL and sha256.
 # Test files that have not changed since the previous release: the archive of that release is used.
 # Each artifact has two download sources: neuroanalyzer.org and, if it is not available, the mirror
 # (public Nextcloud folder, see publish_artifacts.sh).
@@ -17,8 +17,8 @@
 #
 # environment:
 #   NA_DIR            NeuroAnalyzer.jl checkout (default: parent of this script directory)
-#   NA_ARTIFACTS_DIR  directory with the archives (default: ../NeuroAnalyzer-artifacts next to
-#                     the NeuroAnalyzer.jl checkout)
+#   NA_ARTIFACTS_DIR  artifacts directory, the archives are in its folder public/ (default:
+#                     ../NeuroAnalyzer-artifacts next to the NeuroAnalyzer.jl checkout)
 
 using Pkg.Artifacts: bind_artifact!, unbind_artifact!
 using Pkg.TOML
@@ -61,10 +61,12 @@ function main(args)
     # NA_DIR: set when the script is run from a copy (release scripts)
     na_dir = get(ENV, "NA_DIR", dirname(@__DIR__))
     toml_file = joinpath(na_dir, "Artifacts.toml")
-    art_dir =
-        get(ENV, "NA_ARTIFACTS_DIR", joinpath(dirname(na_dir), "NeuroAnalyzer-artifacts"))
+    art_dir = joinpath(
+        get(ENV, "NA_ARTIFACTS_DIR", joinpath(dirname(na_dir), "NeuroAnalyzer-artifacts")),
+        "public",
+    )
     isfile(toml_file) || error("$toml_file not found")
-    isdir(art_dir) || error("artifacts directory $art_dir not found (set NA_ARTIFACTS_DIR)")
+    isdir(art_dir) || error("folder with the archives $art_dir not found (set NA_ARTIFACTS_DIR)")
 
     old = TOML.parsefile(toml_file)
     version = TOML.parsefile(joinpath(na_dir, "Project.toml"))["version"]

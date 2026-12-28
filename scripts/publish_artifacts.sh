@@ -19,9 +19,11 @@
 #   Archives without a version: neuroanalyzer-resources.tar.gz and neuroanalyzer-test-files.tar.gz
 #   belong to release 0.26.12, neuroanalyzer-test-files-<group>.tar.gz to release 0.27.0.
 #
-# Mirror: the archives are also copied to a public Nextcloud folder, the second download source in
-# Artifacts.toml, used if neuroanalyzer.org is not available. The Nextcloud client uploads them in the
-# background, so the mirror may be ready later than the server; its problems are only warnings.
+# The archives are in the folder public/ of the artifacts directory. It is the only folder shared
+# publicly by Nextcloud (never put other files there) and the mirror: the second download source in
+# Artifacts.toml, used if neuroanalyzer.org is not available. The Nextcloud client uploads the
+# archives in the background, also with --no-upload, so the mirror may be ready later than the server;
+# its problems are only warnings.
 #
 # The test files (one directory) are published as several archives, so that a change of a small file
 # does not require uploading all of them: the large subdirectories (TEST_GROUPS below) have their
@@ -31,7 +33,8 @@
 #
 # usage: publish_artifacts.sh [--stable] [--no-upload] [--verify-only] [--force] [name...]
 #   --stable       publish the stable archives (see above)
-#   --no-upload    only build (or copy) the archives locally
+#   --no-upload    only build (or copy) the archives, without uploading them to neuroanalyzer.org
+#                  (Nextcloud uploads them to the mirror)
 #   --verify-only  only check that the server and the mirror have the local archives (no build, no
 #                  upload)
 #   --force        upload even if the server already has the archive
@@ -44,8 +47,6 @@
 #                                        ../NeuroAnalyzer-artifacts next to NeuroAnalyzer.jl)
 #   NA_DIR                               NeuroAnalyzer.jl checkout (default: parent of the
 #                                        script directory)
-#   NA_MIRROR_DIR                        local (synchronized) folder of the mirror (default:
-#                                        ~/Nextcloud/NeuroAnalyzer-artifacts)
 #   NA_FTP_HOST, NA_FTP_USER, NA_FTP_PASS  FTP login (only needed for uploading); the
 #                                        certificate of the server is checked: the host is
 #                                        h7530498.hostingrd.pl, without "ftp."
@@ -57,7 +58,6 @@ BASE_URL="https://neuroanalyzer.org/artifacts"
 REMOTE_DIR="/artifacts"
 # also in update_artifacts.jl
 MIRROR_URL="https://nx67084.your-storageshare.de/public.php/dav/files/iepFn4BT5js9BHY"
-MIRROR_DIR="${NA_MIRROR_DIR:-$HOME/Nextcloud/NeuroAnalyzer-artifacts}"
 TEST_GROUPS=(meg bids eeg nwb)
 TEST_NAMES=("${TEST_GROUPS[@]/#/test-files-}" test-files-other)
 ALL_NAMES=(resources "${TEST_NAMES[@]}")
@@ -118,6 +118,13 @@ export NA_ARTIFACTS_DIR="$ARTIFACTS_DIR"
 
 if [[ ! -d "$ARTIFACTS_DIR" ]]; then
   echo "Error: artifacts directory not found: $ARTIFACTS_DIR (set NA_ARTIFACTS_DIR)." >&2
+  exit 1
+fi
+
+# folder with the archives
+PUBLIC_DIR="$ARTIFACTS_DIR/public"
+if [[ ! -d "$PUBLIC_DIR" ]]; then
+  echo "Error: folder with the archives not found: $PUBLIC_DIR" >&2
   exit 1
 fi
 
@@ -192,23 +199,6 @@ bye
 EOF
 }
 
-# copy an archive to the folder of the mirror, unless it is already there
-# (.part: not synchronized by Nextcloud, so the mirror never gets a partial file)
-copy_to_mirror() {
-  local file="$1" name="$2"
-  if [[ ! -d "$MIRROR_DIR" ]]; then
-    echo "Warning: folder of the mirror not found: $MIRROR_DIR (set NA_MIRROR_DIR); $name was not copied." >&2
-  elif cmp -s "$file" "$MIRROR_DIR/$name"; then
-    echo "$name: already in the folder of the mirror"
-  elif cp -f "$file" "$MIRROR_DIR/$name.part" && chmod 644 "$MIRROR_DIR/$name.part" &&
-       mv -f "$MIRROR_DIR/$name.part" "$MIRROR_DIR/$name"; then
-    echo "$name: copied to the folder of the mirror"
-  else
-    rm -f "$MIRROR_DIR/$name.part"
-    echo "Warning: $name could not be copied to $MIRROR_DIR." >&2
-  fi
-}
-
 # does the mirror have the archive? (by size, as for the server)
 check_mirror() {
   local file="$1" name="$2"
@@ -249,9 +239,15 @@ pack() {
 }
 
 # is the artifact identical to the contents of the archive?
-# (the compressed files are not compared: they depend on the program and its version)
+# (the compressed files are not compared: they depend on the program and its version; the permissions
+# are not the same on all computers, so only the names and contents of the files are compared)
 same_contents() {
-  [[ -f "$2" ]] && cmp -s <(pack "$1") <(pigz -dc "$2")
+  local differences
+  [[ -f "$2" ]] || return 1
+  cmp -s <(pack "$1" | tar -tf - | LC_ALL=C sort) <(pigz -dc "$2" | tar -tf - | LC_ALL=C sort) || return 1
+  differences="$(pigz -dc "$2" | LC_ALL=C tar -df - -C "$ARTIFACTS_DIR" 2>&1 |
+                   grep -vE ': (Mode|Mod time|Uid|Gid) differs$' || true)"
+  [[ -z "$differences" ]]
 }
 
 # remove an unfinished archive on errors
@@ -263,26 +259,33 @@ for name in "${NAMES[@]}"; do
   dir="neuroanalyzer-$name"
   suffix="-dev"
   [[ "$CHANNEL" == "stable" ]] && suffix="-$VERSION"
-  archive="$ARTIFACTS_DIR/$dir$suffix.tar.gz"
+  archive="$PUBLIC_DIR/$dir$suffix.tar.gz"
   url="$BASE_URL/$dir$suffix.tar.gz"
   CHANGED=0 # a changed archive may have the same size as the one on the server
 
   # stable: test files that have not changed since the previous release: its archive is used
-  if [[ "$CHANNEL" == "stable" && "$name" == test-files-* && -f "$ARTIFACTS_DIR/$dir-dev.tar.gz" ]]; then
-    previous="$(previous_url "$ARTIFACTS_DIR/$dir-dev.tar.gz")"
+  if [[ "$CHANNEL" == "stable" && "$name" == test-files-* && -f "$PUBLIC_DIR/$dir-dev.tar.gz" ]]; then
+    previous="$(previous_url "$PUBLIC_DIR/$dir-dev.tar.gz")"
     if [[ -n "$previous" ]]; then
       echo "$name: unchanged since release $PREVIOUS"
-      if [[ "$(remote_size "$previous")" == "$(stat -c %s "$ARTIFACTS_DIR/$dir-dev.tar.gz")" ]]; then
+      if [[ "$(remote_size "$previous")" == "$(stat -c %s "$PUBLIC_DIR/$dir-dev.tar.gz")" ]]; then
         echo "$previous: OK"
       else
         echo "Error: $previous is missing or differs from $dir-dev.tar.gz." >&2
         FAILED=1
       fi
       if [[ "$VERIFY_ONLY" -eq 0 && "$UPLOAD" -eq 1 ]]; then
-        copy_to_mirror "$ARTIFACTS_DIR/$dir-dev.tar.gz" "$(basename "$previous")"
+        # the mirror needs it under the name used in Artifacts.toml (.part: not synchronized)
+        mirrored="$PUBLIC_DIR/$(basename "$previous")"
+        if ! cmp -s "$PUBLIC_DIR/$dir-dev.tar.gz" "$mirrored"; then
+          TMP_FILE="$mirrored.part"
+          cp -f "$PUBLIC_DIR/$dir-dev.tar.gz" "$TMP_FILE"
+          mv -f "$TMP_FILE" "$mirrored"
+          TMP_FILE=""
+        fi
       fi
       if [[ "$VERIFY_ONLY" -eq 1 || "$UPLOAD" -eq 1 ]]; then
-        check_mirror "$ARTIFACTS_DIR/$dir-dev.tar.gz" "$(basename "$previous")"
+        check_mirror "$PUBLIC_DIR/$dir-dev.tar.gz" "$(basename "$previous")"
       fi
       continue
     fi
@@ -301,7 +304,7 @@ for name in "${NAMES[@]}"; do
       else
         echo "Packing $dir"
         # .part: not synchronized by Nextcloud
-        TMP_FILE="$(mktemp -p "$ARTIFACTS_DIR" --suffix=.part ".$dir.XXXXXX")"
+        TMP_FILE="$(mktemp -p "$PUBLIC_DIR" --suffix=.part ".$dir.XXXXXX")"
         pack "$name" | pigz -9n > "$TMP_FILE"
         chmod 644 "$TMP_FILE"
         mv -f "$TMP_FILE" "$archive"
@@ -310,7 +313,7 @@ for name in "${NAMES[@]}"; do
         echo "$(basename "$archive"): updated"
       fi
     else
-      source_file="$ARTIFACTS_DIR/$dir-dev.tar.gz"
+      source_file="$PUBLIC_DIR/$dir-dev.tar.gz"
       if [[ ! -f "$source_file" ]]; then
         echo "Error: devel archive not found: $source_file" >&2
         exit 1
@@ -322,7 +325,10 @@ for name in "${NAMES[@]}"; do
         if [[ -f "$archive" ]]; then
           echo "Note: replacing $(basename "$archive")"
         fi
-        cp -f "$source_file" "$archive"
+        TMP_FILE="$archive.part"
+        cp -f "$source_file" "$TMP_FILE"
+        mv -f "$TMP_FILE" "$archive"
+        TMP_FILE=""
         CHANGED=1
         echo "$(basename "$archive"): updated"
       fi
@@ -334,7 +340,6 @@ for name in "${NAMES[@]}"; do
       else
         echo "$(basename "$archive"): already on the server"
       fi
-      copy_to_mirror "$archive" "$(basename "$archive")"
     fi
   fi
 
