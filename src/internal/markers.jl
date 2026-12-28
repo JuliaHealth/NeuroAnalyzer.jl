@@ -421,6 +421,44 @@ function _markers_append!(markers::DataFrame, new::DataFrame)::Nothing
 end
 
 """
+    _markers_dedup(markers, tol)
+
+Return a copy of `markers` without duplicates: markers of the same type, value and channels (in any order), whose start and length differ by no more than `tol` (s). The first one is kept, its missing extra columns are filled with the values of the duplicate.
+"""
+function _markers_dedup(markers::DataFrame, tol::Real)::DataFrame
+    m = copy(markers)
+    n = DataFrames.nrow(m)
+    extra = _marker_extra_cols(m)
+    key = [
+        (string(t), string(v), sort(c)) for
+        (t, v, c) in zip(m[!, :type], m[!, :value], m[!, :channel])
+    ]
+    start, len = m[!, :start], m[!, :length]
+    # rounding errors of the times
+    tol += 1e-9
+
+    # only the neighbors in time are compared
+    p = sortperm(start)
+    pos = invperm(p)
+    keep = trues(n)
+    for i = 1:n, step in (-1, 1)
+        j = pos[i] + step
+        while keep[i] && 1 <= j <= n && abs(start[p[j]] - start[i]) <= tol
+            k = p[j]
+            if k < i && keep[k] && key[k] == key[i] && abs(len[k] - len[i]) <= tol
+                keep[i] = false
+                for c in extra
+                    ismissing(m[k, c]) && !ismissing(m[i, c]) && (m[k, c] = m[i, c])
+                end
+            end
+            j += step
+        end
+    end
+
+    return m[keep, :]
+end
+
+"""
     _bids_events(events, fs)
 
 Markers from a BIDS `events.tsv` table.
@@ -868,3 +906,142 @@ end
 # event code as a marker value: "32", "0.5"
 _code_str(x::Float64)::String =
     isinteger(x) && abs(x) < 2.0^53 ? string(Int64(x)) : string(x)
+
+"""
+    _code_events(x, label; v, rest, mask)
+
+Events of a trigger channel `x`: periods of a constant value other than the resting level (or of the values `v`). Returns the start (samples from 0), the length (samples) and the code of each event.
+"""
+function _code_events(
+    x::AbstractVector{<:Real},
+    label::String;
+    v::Union{Nothing, Real, Vector{<:Real}} = nothing,
+    rest::Union{Nothing, Real} = nothing,
+    mask::Union{Nothing, Integer} = nothing,
+)::Tuple{Vector{Int64}, Vector{Int64}, Vector{Float64}}
+    # amplitudes of the channel
+    x = _event_code.(x)
+
+    # the bits are selected before the events are detected: a change of another bit must not
+    # split an event
+    if !isnothing(mask)
+        mask > 0 || throw(ArgumentError("mask must be > 0."))
+        all(c -> isinteger(c) && abs(c) < 2.0^53, x) || throw(
+            ArgumentError(
+                "mask requires whole numbers, channel $label has other values.",
+            ),
+        )
+        # negative codes (16-bit codes read as signed numbers): two's complement
+        x = Float64.(Int64.(x) .& Int64(mask))
+    end
+
+    levels = sort(unique(x))
+    length(levels) > 1 || throw(ArgumentError("Channel $label does not contain events."))
+
+    # resting level: not an event
+    rest_v = if !isnothing(rest)
+        _event_code(rest)
+    elseif 0.0 in levels
+        0.0
+    else
+        levels[argmax([count(==(l), x) for l in levels])]
+    end
+
+    # a direct change between two codes (1 → 32) is the end of one event and the start of the
+    # next one
+    edges = findall(!iszero, diff(x))
+    ev_start = [0; edges]
+    ev_len = diff([ev_start; length(x)])
+    ev_v = x[ev_start .+ 1]
+    length(edges) > length(x) / 4 && throw(
+        ArgumentError(
+            "Channel $label is not an event channel: its value changes in $(length(edges)) of $(length(x)) samples; for analog channels use thr.",
+        ),
+    )
+    sel = if isnothing(v)
+        ev_v .!= rest_v
+    else
+        codes = _event_code.(v isa Real ? [v] : v)
+        for c in codes
+            c in levels ||
+                throw(ArgumentError("Channel $label does not contain value $(_code_str(c))."))
+        end
+        in.(ev_v, Ref(codes))
+    end
+    any(sel) || throw(ArgumentError("Channel $label does not contain events."))
+    ev_start, ev_len, ev_v = ev_start[sel], ev_len[sel], ev_v[sel]
+
+    isnothing(v) && _info("Resting level of channel $label: $(_code_str(rest_v))")
+    u = sort(unique(ev_v))
+    _info(
+        "$(length(ev_v)) events added as markers; amplitudes (events): " *
+        join(
+            ["$(_code_str(l)) ($(count(==(l), ev_v)))" for l in first(u, 20)], ", ",
+        ) * (length(u) > 20 ? ", …" : ""),
+    )
+
+    return ev_start, ev_len, ev_v
+end
+
+"""
+    _analog_events(x, label; fs, thr, rest, polarity, min_int, min_len)
+
+Events of an analog channel `x`: periods in which the signal differs from the resting level (default: median) by more than `thr`; events closer than `min_int` (s) are merged, then events shorter than `min_len` (s) are removed. Returns the start (samples from 0) and the length (samples) of each event.
+"""
+function _analog_events(
+    x::AbstractVector{<:Real},
+    label::String;
+    fs::Real,
+    thr::Real,
+    rest::Union{Nothing, Real} = nothing,
+    polarity::Symbol = :both,
+    min_int::Real = 0,
+    min_len::Real = 0,
+)::Tuple{Vector{Int64}, Vector{Int64}}
+    _check_var(polarity, [:pos, :neg, :both], "polarity")
+    (isfinite(thr) && thr > 0) || throw(ArgumentError("thr must be > 0."))
+    (isfinite(min_int) && min_int >= 0) || throw(ArgumentError("min_int must be ≥ 0."))
+    (isfinite(min_len) && min_len >= 0) || throw(ArgumentError("min_len must be ≥ 0."))
+
+    rest_v = if isnothing(rest)
+        ok = filter(!isnan, x)
+        isempty(ok) && throw(ArgumentError("Channel $label does not contain events."))
+        Statistics.median(ok)
+    else
+        rest
+    end
+
+    # samples beyond the threshold (missing samples, NaN: no event)
+    on = if polarity === :pos
+        x .- rest_v .> thr
+    elseif polarity === :neg
+        rest_v .- x .> thr
+    else
+        abs.(x .- rest_v) .> thr
+    end
+
+    # first sample of each event (from 0) and of the period after it
+    d = diff([false; on; false])
+    ev_start = findall(==(1), d) .- 1
+    ev_end = findall(==(-1), d) .- 1
+
+    # merge events separated by less than min_int
+    if length(ev_start) > 1
+        gap = ev_start[2:end] .- ev_end[1:(end - 1)] .>= round(Int64, min_int * fs)
+        ev_start = ev_start[[true; gap]]
+        ev_end = ev_end[[gap; true]]
+    end
+
+    ev_len = ev_end .- ev_start
+    sel = ev_len .>= round(Int64, min_len * fs)
+    any(sel) || throw(
+        ArgumentError("Channel $label does not contain events for these settings."),
+    )
+    ev_start, ev_len = ev_start[sel], ev_len[sel]
+
+    _info(
+        "$(length(ev_start)) events added as markers; resting level of channel $label: $(round(rest_v; sigdigits = 4)), duration of the events: $(round(minimum(ev_len) / fs; digits = 3))–$(round(maximum(ev_len) / fs; digits = 3)) s",
+    )
+
+    return ev_start, ev_len
+end

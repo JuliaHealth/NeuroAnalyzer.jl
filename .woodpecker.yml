@@ -8,7 +8,7 @@ when:
   - event: manual
     branch: [main, devel]
 
-# the code is downloaded below: from the GitHub mirror, if codeberg.org is not available
+# the code is downloaded below: from the GitHub or GitLab mirror, if codeberg.org is not available
 skip_clone: true
 
 steps:
@@ -32,6 +32,7 @@ steps:
       - export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
       - >-
         git clone --quiet --depth 1 --branch "$CI_COMMIT_BRANCH" https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl na ||
-        git clone --quiet --depth 1 --branch "$CI_COMMIT_BRANCH" https://github.com/JuliaHealth/NeuroAnalyzer.jl na
+        git clone --quiet --depth 1 --branch "$CI_COMMIT_BRANCH" https://github.com/JuliaHealth/NeuroAnalyzer.jl na ||
+        git clone --quiet --depth 1 --branch "$CI_COMMIT_BRANCH" https://gitlab.com/AdamWysokinski/NeuroAnalyzer.jl na
       - if [ "$CI_COMMIT_BRANCH" = "devel" ]; then VERSION=devel; else VERSION=stable; fi
       - bash na/scripts/update_docs.sh "$VERSION"

@@ -491,14 +491,21 @@ end
 
 Return a copy of `obj` with events detected in an event channel added as markers. An event is a period of a constant value of the channel other than its resting level: the marker starts at its first sample and has its duration. A direct change between two values (e.g. 1 → 32) is the end of one event and the start of the next one.
 
+With `thr`, events are detected in an analog channel (e.g. photodiode, microphone, EMG): an event is a period in which the signal differs from its resting level by more than `thr`. Signals that oscillate (sound, EMG) cross the threshold many times during one event: use `min_int` to merge these crossings into one event. The onset of weak EMG bursts is easier to detect in a transformed signal, e.g. `tkeo()`.
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::String`: channel name; must resolve to exactly one channel
 - `v::Union{Nothing, Real, Vector{<:Real}}=nothing`: signal value(s) interpreted as events; `nothing`: all values other than the resting level
-- `rest::Union{Nothing, Real}=nothing`: resting level of the channel (no event); `nothing`: 0 if the channel has this value, otherwise its most frequent value
+- `rest::Union{Nothing, Real}=nothing`: resting level of the channel (no event); `nothing`: 0 if the channel has this value, otherwise its most frequent value; with `thr`: the median of the signal (give `rest` if the events take more than half of the recording)
+- `mask::Union{Nothing, Integer}=nothing`: bits of the trigger codes to use (e.g. `0x00ff`: the lower 8 bits); the other bits are set to 0 before the events are detected, `v` and `rest` are compared with the masked codes
+- `thr::Union{Nothing, Real}=nothing`: threshold of an analog channel: distance from the resting level, in the units of the channel; cannot be used with `v` or `mask`
+- `polarity::Symbol=:both`: with `thr`: events above (`:pos`), below (`:neg`) or on both sides (`:both`) of the resting level
+- `min_int::Real=0`: with `thr`: minimum interval between events (s), from the end of one to the start of the next one; events closer to each other are merged
+- `min_len::Real=0`: with `thr`: minimum duration of an event (s); shorter events (after merging) are ignored
 - `type::String="stim"`: marker type
-- `value::String=""`: value of all markers; by default the value of each marker is the amplitude of the channel during the event (e.g. `"32"`)
+- `value::String=""`: value of all markers; by default the value of each marker is the amplitude of the channel during the event (e.g. `"32"`), with `thr`: the channel label
 
 # Returns
 
@@ -509,11 +516,18 @@ function channel2marker(
     ch::String,
     v::Union{Nothing, Real, Vector{<:Real}} = nothing,
     rest::Union{Nothing, Real} = nothing,
+    mask::Union{Nothing, Integer} = nothing,
+    thr::Union{Nothing, Real} = nothing,
+    polarity::Symbol = :both,
+    min_int::Real = 0,
+    min_len::Real = 0,
     type::String = "stim",
     value::String = "",
 )::NA.NEURO
     obj_new = deepcopy(obj)
-    channel2marker!(obj_new; ch, v, rest, type, value)
+    channel2marker!(
+        obj_new; ch, v, rest, mask, thr, polarity, min_int, min_len, type, value,
+    )
 
     return obj_new
 end
@@ -523,14 +537,21 @@ end
 
 Convert an event channel to markers in-place. An event is a period of a constant value of the channel other than its resting level: the marker starts at its first sample and has its duration. A direct change between two values (e.g. 1 → 32) is the end of one event and the start of the next one.
 
+With `thr`, events are detected in an analog channel (e.g. photodiode, microphone, EMG): an event is a period in which the signal differs from its resting level by more than `thr`. Signals that oscillate (sound, EMG) cross the threshold many times during one event: use `min_int` to merge these crossings into one event. The onset of weak EMG bursts is easier to detect in a transformed signal, e.g. `tkeo()`.
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::String`: channel name; must resolve to exactly one channel
 - `v::Union{Nothing, Real, Vector{<:Real}}=nothing`: signal value(s) interpreted as events; `nothing`: all values other than the resting level
-- `rest::Union{Nothing, Real}=nothing`: resting level of the channel (no event); `nothing`: 0 if the channel has this value, otherwise its most frequent value
+- `rest::Union{Nothing, Real}=nothing`: resting level of the channel (no event); `nothing`: 0 if the channel has this value, otherwise its most frequent value; with `thr`: the median of the signal (give `rest` if the events take more than half of the recording)
+- `mask::Union{Nothing, Integer}=nothing`: bits of the trigger codes to use (e.g. `0x00ff`: the lower 8 bits); the other bits are set to 0 before the events are detected, `v` and `rest` are compared with the masked codes
+- `thr::Union{Nothing, Real}=nothing`: threshold of an analog channel: distance from the resting level, in the units of the channel; cannot be used with `v` or `mask`
+- `polarity::Symbol=:both`: with `thr`: events above (`:pos`), below (`:neg`) or on both sides (`:both`) of the resting level
+- `min_int::Real=0`: with `thr`: minimum interval between events (s), from the end of one to the start of the next one; events closer to each other are merged
+- `min_len::Real=0`: with `thr`: minimum duration of an event (s); shorter events (after merging) are ignored
 - `type::String="stim"`: marker type
-- `value::String=""`: value of all markers; by default the value of each marker is the amplitude of the channel during the event (e.g. `"32"`)
+- `value::String=""`: value of all markers; by default the value of each marker is the amplitude of the channel during the event (e.g. `"32"`), with `thr`: the channel label
 
 # Returns
 
@@ -541,6 +562,11 @@ function channel2marker!(
     ch::String,
     v::Union{Nothing, Real, Vector{<:Real}} = nothing,
     rest::Union{Nothing, Real} = nothing,
+    mask::Union{Nothing, Integer} = nothing,
+    thr::Union{Nothing, Real} = nothing,
+    polarity::Symbol = :both,
+    min_int::Real = 0,
+    min_len::Real = 0,
     type::String = "stim",
     value::String = "",
 )::Nothing
@@ -551,68 +577,41 @@ function channel2marker!(
     ch = ch[1]
     ch_label = labels(obj)[ch]
 
-    # amplitudes of the channel
-    x = _event_code.(vec(obj.data[ch, :, :]))
-    levels = sort(unique(x))
-    length(levels) > 1 || throw(ArgumentError("Channel $ch_label does not contain events."))
-
-    # resting level: not an event
-    rest_v = if !isnothing(rest)
-        _event_code(rest)
-    elseif 0.0 in levels
-        0.0
+    if isnothing(thr)
+        (polarity === :both && iszero(min_int) && iszero(min_len)) ||
+            throw(ArgumentError("polarity, min_int and min_len require thr."))
+        ev_start, ev_len, ev_v =
+            _code_events(vec(obj.data[ch, :, :]), ch_label; v, rest, mask)
+        ev_value = _code_str.(ev_v)
     else
-        levels[argmax([count(==(l), x) for l in levels])]
+        (isnothing(v) && isnothing(mask)) ||
+            throw(ArgumentError("thr cannot be used with v or mask."))
+        ev_start, ev_len = _analog_events(
+            vec(obj.data[ch, :, :]), ch_label; fs = sr(obj), thr, rest, polarity, min_int,
+            min_len,
+        )
+        ev_value = fill(ch_label, length(ev_start))
     end
-
-    # events: periods of a constant value; a direct change between two codes (1 → 32) is the
-    # end of one event and the start of the next one
-    edges = findall(!iszero, diff(x))
-    ev_start = [0; edges]
-    ev_len = diff([ev_start; length(x)])
-    ev_v = x[ev_start .+ 1]
-    length(edges) > length(x) / 4 && throw(
-        ArgumentError(
-            "Channel $ch_label is not an event channel: its value changes in $(length(edges)) of $(length(x)) samples.",
-        ),
-    )
-    sel = if isnothing(v)
-        ev_v .!= rest_v
-    else
-        codes = _event_code.(v isa Real ? [v] : v)
-        for c in codes
-            c in levels || throw(
-                ArgumentError("Channel $ch_label does not contain value $(_code_str(c))."),
-            )
-        end
-        in.(ev_v, Ref(codes))
-    end
-    any(sel) || throw(ArgumentError("Channel $ch_label does not contain events."))
-    ev_start, ev_len, ev_v = ev_start[sel], ev_len[sel], ev_v[sel]
-
-    isnothing(v) && _info("Resting level of channel $ch_label: $(_code_str(rest_v))")
-    u = sort(unique(ev_v))
-    _info(
-        "$(length(ev_v)) events added as markers; amplitudes (events): " *
-        join(
-            ["$(_code_str(l)) ($(count(==(l), ev_v)))" for l in first(u, 20)], ", ",
-        ) * (length(u) > 20 ? ", …" : ""),
-    )
 
     _markers_append!(
         obj.markers,
         DataFrame(
-            :type   => fill(type, length(ev_v)),
+            :type   => fill(type, length(ev_start)),
             :start  => ev_start ./ sr(obj),
             :length => ev_len ./ sr(obj),
-            :value  => value == "" ? _code_str.(ev_v) : fill(value, length(ev_v)),
+            :value  => value == "" ? ev_value : fill(value, length(ev_start)),
             # the events apply to all channels
-            :channel => [String[] for _ in ev_v],
+            :channel => [String[] for _ in ev_start],
         ),
     )
     sort!(obj.markers, :start)
 
-    _history!(obj, "channel2marker", (; ch = ch_label, v, rest, type, value))
+    _history!(
+        obj, "channel2marker",
+        (;
+            ch = ch_label, v, rest, mask, thr, polarity, min_int, min_len, type, value,
+        ),
+    )
 
     return nothing
 end
@@ -620,52 +619,81 @@ end
 """
     add_markers(obj; <keyword arguments>)
 
-Return a copy of `obj` with its marker table replaced by `markers`.
+Return a copy of `obj` with its marker table replaced by `markers` or, with `merge = true`, with `markers` added to it.
 
 The provided DataFrame must start with the columns `type`, `start`, `length`, `value`, `channel` (a table with an `id` column instead of `type`, as used by NeuroAnalyzer before v0.26.12, is converted); extra columns (e.g. `trial_type`, `response_time`) may follow and are kept by all marker functions. The `channel` column holds vectors of channel labels (`String[]`: all channels); strings with labels separated by `;` (`""`: all channels, as written by `export_markers()`) and channel numbers (`0`: all channels) are converted.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `markers::DataFrame`: replacement marker table
+- `markers::DataFrame`: marker table; the times are relative to the start of the recording (use `edit_marker()` to correct a fixed delay)
+- `merge::Bool=false`: if `true`, add `markers` to the markers of `obj` and sort all of them by time; otherwise replace the markers of `obj`
+- `dedup::Bool=merge`: if `true`, remove duplicates from the resulting table: markers of the same type, value and channels, with the same start and length (within `tol`). The first one is kept (when merging: the marker of `obj`), its missing extra columns are filled with the values of the duplicate
+- `tol::Real=0.5 / sr(obj)`: largest difference of the start and of the length of duplicates (s); default: half a sample
 
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 """
-function add_markers(obj::NA.NEURO; markers::DataFrame)::NA.NEURO
-    # validate
-    _check_marker_cols(markers)
+function add_markers(
+    obj::NA.NEURO;
+    markers::DataFrame,
+    merge::Bool = false,
+    dedup::Bool = merge,
+    tol::Real = 0.5 / sr(obj),
+)::NA.NEURO
+    obj_new = deepcopy(obj)
+    add_markers!(obj_new; markers, merge, dedup, tol)
 
-    # create new dataset
-    obj_tmp         = deepcopy(obj)
-    obj_tmp.markers = _marker_channels(markers, labels(obj))
-
-    _history!(obj_tmp, "add_markers", (; markers))
-
-    return obj_tmp
+    return obj_new
 end
 
 """
     add_markers!(obj; <keyword arguments>)
 
-Replace `obj`'s marker table in-place.
+Replace `obj`'s marker table in-place or, with `merge = true`, add `markers` to it.
 
 The provided DataFrame must start with the columns `type`, `start`, `length`, `value`, `channel` (a table with an `id` column instead of `type`, as used by NeuroAnalyzer before v0.26.12, is converted); extra columns (e.g. `trial_type`, `response_time`) may follow and are kept by all marker functions. The `channel` column holds vectors of channel labels (`String[]`: all channels); strings with labels separated by `;` (`""`: all channels, as written by `export_markers()`) and channel numbers (`0`: all channels) are converted.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `markers::DataFrame`: replacement marker table
+- `markers::DataFrame`: marker table; the times are relative to the start of the recording (use `edit_marker()` to correct a fixed delay)
+- `merge::Bool=false`: if `true`, add `markers` to the markers of `obj` and sort all of them by time; otherwise replace the markers of `obj`
+- `dedup::Bool=merge`: if `true`, remove duplicates from the resulting table: markers of the same type, value and channels, with the same start and length (within `tol`). The first one is kept (when merging: the marker of `obj`), its missing extra columns are filled with the values of the duplicate
+- `tol::Real=0.5 / sr(obj)`: largest difference of the start and of the length of duplicates (s); default: half a sample
 
 # Returns
 
 - `Nothing`
 """
-function add_markers!(obj::NA.NEURO; markers::DataFrame)::Nothing
+function add_markers!(
+    obj::NA.NEURO;
+    markers::DataFrame,
+    merge::Bool = false,
+    dedup::Bool = merge,
+    tol::Real = 0.5 / sr(obj),
+)::Nothing
     _check_marker_cols(markers)
-    obj.markers = _marker_channels(markers, labels(obj))
-    _history!(obj, "add_markers", (; markers))
+    dedup &&
+        !(isfinite(tol) && tol >= 0) &&
+        throw(ArgumentError("tol must be a number ≥ 0."))
+
+    m = _marker_channels(markers, labels(obj))
+    if merge
+        new = m
+        m = copy(obj.markers)
+        _markers_append!(m, new)
+    end
+    if dedup
+        n = DataFrames.nrow(m)
+        m = _markers_dedup(m, tol)
+        _info("Duplicate markers removed: $(n - DataFrames.nrow(m))")
+    end
+    merge && sort!(m, :start)
+    obj.markers = m
+
+    _history!(obj, "add_markers", (; markers, merge, dedup, tol))
 
     return nothing
 end

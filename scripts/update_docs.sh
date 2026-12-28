@@ -3,8 +3,9 @@
 # Build the API reference from the docstrings and upload it:
 # - stable version: https://neuroanalyzer.org/docs/
 # - devel version:  https://neuroanalyzer.org/docs/devel/
-# The code is downloaded from codeberg.org or, if it is not available, from the GitHub mirror (updated
-# from codeberg.org after a push, so it may be a little older): only pushed changes are included.
+# The code is downloaded from codeberg.org or, if it is not available, from the GitHub or GitLab mirror
+# (updated from codeberg.org after a push, so it may be a little older): only pushed changes are
+# included.
 #
 # usage: update_docs.sh [--no-upload] stable|devel|<version>
 #   stable       the last stable release (the newest tag)
@@ -20,7 +21,8 @@ main() {
 local usage="Usage: $0 [--no-upload] stable|devel|<version>"
 local upload=1 ref="" url
 local urls=("https://codeberg.org/AdamWysokinski/NeuroAnalyzer.jl"
-            "https://github.com/JuliaHealth/NeuroAnalyzer.jl")
+            "https://github.com/JuliaHealth/NeuroAnalyzer.jl"
+            "https://gitlab.com/AdamWysokinski/NeuroAnalyzer.jl")
 # git stops a download without progress after 60 s
 export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
 local start_dir="$PWD"

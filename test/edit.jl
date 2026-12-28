@@ -1176,6 +1176,55 @@ mrk2[!, :channel] = [0, 1, 2]
       [String[], [labels(eeg)[1]], [labels(eeg)[2]]]
 mrk2[!, :channel] = [0, 1, 999]
 @test_throws ArgumentError add_markers(eeg; markers = mrk2)
+# merging: markers added to the existing ones, sorted by time, without duplicates
+mrg_a = DataFrame(:type => ["stim", "stim", "BAD"], :start => [1.0, 5.0, 8.0],
+    :length => [0.0, 0.0, 1.0], :value => ["x", "y", "auto"],
+    :channel => ["", "Fp1;F7", ""])
+mrg_b = DataFrame(
+    :type => ["stim", "stim", "stim", "stim", "response", "BAD", "stim"],
+    # 1st: duplicate (0.25 of a sample later); 2nd: the same marker, channels in another order
+    :start => [1.0 + 0.25 / 256, 5.0, 1.0, 1.0 + 1 / 256, 1.0, 8.0, 0.5],
+    :length => [0.0, 0.0, 0.0, 0.0, 0.0, 5.0, 0.0],
+    :value => ["x", "y", "z", "x", "x", "auto", "x"],
+    :channel => ["", "F7;Fp1", "", "", "", "", ""],
+    :rt => [0.3, missing, 0.4, missing, missing, missing, missing],
+)
+mrg_e = add_markers(eeg; markers = mrg_a)
+mrg_m = add_markers(mrg_e; markers = mrg_b, merge = true).markers
+@test nrow(mrg_m) == 8
+@test issorted(mrg_m.start)
+@test mrg_m.start ≈ [0.5, 1.0, 1.0, 1.0, 1.0 + 1 / 256, 5.0, 8.0, 8.0]
+@test count(==("BAD"), mrg_m.type) == 2
+# the existing marker is kept, with the extra column of its duplicate
+mrg_i = (mrg_m.start .== 1.0) .& (mrg_m.value .== "x") .& (mrg_m.type .== "stim")
+@test only(mrg_m[mrg_i, :rt]) == 0.3
+@test only(mrg_m[mrg_m.value .== "y", :channel]) == mrg_e.markers[2, :channel]
+@test nrow(add_markers(mrg_e; markers = mrg_b, merge = true, dedup = false).markers) == 10
+@test nrow(add_markers(mrg_e; markers = mrg_b, merge = true, tol = 0).markers) == 9
+@test nrow(add_markers(mrg_e; markers = mrg_b, merge = true, tol = 1 / 256).markers) == 7
+# merging the same table again changes nothing; the input object is not changed
+mrg_2 = add_markers(mrg_e; markers = mrg_b, merge = true)
+@test isequal(add_markers(mrg_2; markers = mrg_b, merge = true).markers, mrg_2.markers)
+@test nrow(mrg_e.markers) == 3 && names(mrg_e.markers) == NA._MARKER_FIXED
+@test nrow(add_markers(eeg; markers = mrg_b, merge = true).markers) == 7
+@test nrow(add_markers(mrg_e; markers = mrg_b[1:0, :], merge = true).markers) == 3
+# default: the table is replaced, without other changes; duplicates removed on request
+@test nrow(add_markers(mrg_e; markers = mrg_b).markers) == 7
+mrg_c = vcat(mrg_a, mrg_a)
+@test nrow(add_markers(eeg; markers = mrg_c).markers) == 6
+@test add_markers(eeg; markers = mrg_c, dedup = true).markers == mrg_e.markers
+add_markers!(mrg_e; markers = mrg_b, merge = true)
+@test isequal(mrg_e.markers, mrg_2.markers)
+@test occursin("merge=true", mrg_e.history[end])
+@test_throws ArgumentError add_markers(eeg; markers = mrg_b, merge = true, tol = -1)
+# object without a sampling rate: the table can be replaced
+mrg_0 = deepcopy(eeg)
+mrg_0.header.recording[:sampling_rate] = 0
+@test nrow(add_markers(mrg_0; markers = mrg_a).markers) == 3
+# an error does not change the object
+mrg_b[!, :channel] = fill("no such channel", 7)
+@test_throws ArgumentError add_markers!(mrg_e; markers = mrg_b, merge = true)
+@test isequal(mrg_e.markers, mrg_2.markers)
 # export_markers() → CSV → add_markers() round trip
 f_tmp = tempname() * ".csv"
 export_markers(e_tmp3; file_name = f_tmp)
@@ -1390,6 +1439,75 @@ e_tmp2 = channel2marker(e_tmp; ch = labels(eeg)[24], rest = 255)
 @test_throws ArgumentError channel2marker(e_tmp; ch = labels(eeg)[1])
 e_tmp.data[24, :, 1] .= 0.0
 @test_throws ArgumentError channel2marker(e_tmp; ch = labels(eeg)[24])
+# bit mask: code 5 in the lower byte, a response button (bit 9) pressed during the event
+ch_c2m = labels(eeg)[24]
+e_tmp.data[24, 257:356, 1] .= 5.0
+e_tmp.data[24, 301:400, 1] .+= 256.0
+@test channel2marker(e_tmp; ch = ch_c2m).markers[!, :value] == ["5", "261", "256"]
+e_tmp2 = channel2marker(e_tmp; ch = ch_c2m, mask = 0x00ff)
+@test e_tmp2.markers[!, :value] == ["5"]
+@test e_tmp2.markers[!, :start] ≈ [1.0]
+@test e_tmp2.markers[!, :length] ≈ [100 / 256]
+e_tmp2 = channel2marker(e_tmp; ch = ch_c2m, mask = 0x0100, v = 256, value = "button")
+@test e_tmp2.markers[!, :value] == ["button"]
+@test e_tmp2.markers[!, :start] ≈ [300 / 256]
+@test e_tmp2.markers[!, :length] ≈ [100 / 256]
+# 16-bit codes read as signed numbers: -32763 = 0x8005
+e_tmp.data[24, :, 1] .= -32768.0
+e_tmp.data[24, 257:356, 1] .= -32763.0
+@test channel2marker(e_tmp; ch = ch_c2m, mask = 0x00ff).markers[!, :value] == ["5"]
+@test_throws ArgumentError channel2marker(e_tmp; ch = ch_c2m, mask = 0)
+@test_throws ArgumentError channel2marker(e_tmp; ch = ch_c2m, mask = 0x00ff, v = 7)
+@test_throws ArgumentError channel2marker(e_tmp; ch = ch_c2m, mask = 0x0100)
+e_tmp.data[24, 1, 1] = 0.5
+@test_throws ArgumentError channel2marker(e_tmp; ch = ch_c2m, mask = 0x00ff)
+# threshold: noisy photodiode with a resting level of 20, pulses in both directions, a spike
+n_c2m = size(e_tmp.data, 2)
+pd_c2m = 20 .+ 0.1 .* randn(NA.Random.Xoshiro(1), n_c2m)
+pd_c2m[257:512] .+= 5
+pd_c2m[1025:1152] .-= 5
+pd_c2m[2000] += 5
+e_tmp.data[24, :, 1] = pd_c2m
+@test_throws ArgumentError channel2marker(e_tmp; ch = ch_c2m)
+e_tmp2 = channel2marker(e_tmp; ch = ch_c2m, thr = 2.5)
+@test e_tmp2.markers[!, :start] ≈ [256, 1024, 1999] ./ 256
+@test e_tmp2.markers[!, :length] ≈ [256, 128, 1] ./ 256
+@test e_tmp2.markers[!, :value] == fill(ch_c2m, 3)
+e_tmp2 = channel2marker(e_tmp; ch = ch_c2m, thr = 2.5, min_len = 0.01, value = "flash")
+@test e_tmp2.markers[!, :start] ≈ [1.0, 4.0]
+@test e_tmp2.markers[!, :value] == ["flash", "flash"]
+@test occursin("thr=2.5", e_tmp2.history[end])
+e_tmp2 = channel2marker(e_tmp; ch = ch_c2m, thr = 2.5, polarity = :pos)
+@test e_tmp2.markers[!, :start] ≈ [256, 1999] ./ 256
+e_tmp2 = channel2marker(e_tmp; ch = ch_c2m, thr = 2.5, polarity = :neg)
+@test e_tmp2.markers[!, :start] ≈ [4.0]
+# the resting level is given: the pulse downwards is the only event
+e_tmp2 = channel2marker(e_tmp; ch = ch_c2m, thr = 7.5, rest = 25, polarity = :neg)
+@test e_tmp2.markers[!, :start] ≈ [4.0]
+# tone bursts (32 Hz, 8 samples per cycle): many crossings, one event per burst
+e_tmp.data[24, :, 1] .= 0.0
+for i in (257, 1025)
+    e_tmp.data[24, i:(i + 127), 1] = sin.(2π .* (0.5:127.5) ./ 8)
+end
+@test nrow(channel2marker(e_tmp; ch = ch_c2m, thr = 0.5).markers) == 64
+e_tmp2 = channel2marker(e_tmp; ch = ch_c2m, thr = 0.5, min_int = 0.1)
+@test e_tmp2.markers[!, :start] ≈ [257, 1025] ./ 256
+@test e_tmp2.markers[!, :length] ≈ [126, 126] ./ 256
+# events separated by exactly min_int are not merged; events at the edges of the signal
+e_tmp.data[24, :, 1] .= 0.0
+e_tmp.data[24, [1:10; 36:45; (n_c2m - 9):n_c2m], 1] .= 1.0
+@test nrow(channel2marker(e_tmp; ch = ch_c2m, thr = 0.5, min_int = 25 / 256).markers) == 3
+e_tmp2 = channel2marker(e_tmp; ch = ch_c2m, thr = 0.5, min_int = 26 / 256)
+@test e_tmp2.markers[!, :start] ≈ [0, n_c2m - 10] ./ 256
+@test e_tmp2.markers[!, :length] ≈ [45, 10] ./ 256
+for kw in (
+    (; thr = 0), (; thr = 5), (; thr = 0.5, v = 1), (; thr = 0.5, mask = 1),
+    (; thr = 0.5, polarity = :up), (; thr = 0.5, min_int = -1),
+    (; thr = 0.5, min_len = -1), (; min_int = 0.1), (; min_len = 0.1), (; polarity = :pos),
+)
+    @test_throws ArgumentError channel2marker(e_tmp; ch = ch_c2m, kw...)
+end
+@test isempty(e_tmp.markers)
 
 @info "Test: reflect() / chop()"
 e_tmp = add_markers(
