@@ -25,6 +25,9 @@
 #   website repository)
 # - switch to devel: merge main, add "-dev" to the version (0.27.0 => 0.27.0-dev), use the "-dev"
 #   artifact archives, push
+# - website repository, if it was published: add an empty changelog section of the next patch release
+#   (on main, not published yet; the version is corrected at the release if it is a minor one), switch
+#   to devel, merge main, point tutorials/files to the data files of devel (files-devel), push
 # The version of devel is that of the last release with "-dev": whether the next one is a minor or a
 # patch release is decided by the version given to this script.
 #
@@ -242,6 +245,21 @@ commit_push() { # folder
   push_codeberg "$1" "$(git -C "$1" branch --show-current)"
 }
 
+# stop if devel of a repository cannot be merged into main automatically (nothing is changed)
+check_merge() { # folder, files whose conflicts are solved by the scripts
+  local dir="$1" merge conflicts
+  shift
+  git -C "$dir" rev-parse -q --verify refs/heads/devel &>/dev/null || return 0
+  merge="$(git -C "$dir" merge-tree --write-tree --name-only --no-messages main devel)" && return 0
+  # the first line is the ID of the tree, the next ones are the files with conflicts
+  conflicts="$(tail -n +2 <<< "$merge" | grep -vxF "$(printf '%s\n' "$@")" || true)"
+  if [[ -n "$conflicts" || -z "$merge" ]]; then
+    echo "Error: devel cannot be merged into main in $dir. Merge it manually, then start again. Conflicts:" >&2
+    echo "${conflicts:-unknown (git merge-tree failed)}" >&2
+    exit 1
+  fi
+}
+
 # push to codeberg; repeated, as the server is sometimes not available for a while
 push_codeberg() { # folder, what to push
   local dir="$1" i
@@ -288,6 +306,54 @@ start_devel() {
     git commit -m "$DEV_VERSION initiated"
   fi
   push_codeberg "$NA_DIR" devel
+}
+
+# website repository: add the changelog section of the next release, switch to devel, merge main and
+# use the data files of devel
+start_site_devel() {
+  local data_dir changelog="$NA_SITE_DIR/changelog.qmd"
+  local next="${VERSION%.*}.$((${VERSION##*.} + 1))"
+  git -C "$NA_SITE_DIR" rev-parse -q --verify refs/heads/devel &>/dev/null || return 0
+  if [[ -n "$(git -C "$NA_SITE_DIR" status --porcelain)" ]]; then
+    echo "Error: uncommitted changes in $NA_SITE_DIR." >&2
+    return 1
+  fi
+
+  # on main: the changelog of main is checked at the next release
+  git -C "$NA_SITE_DIR" checkout -q main
+  if ! grep -qE '^## v[0-9.]+ \(unreleased\)$' "$changelog"; then
+    if ! grep -qE "^## v${VERSION//./\\.} \(" "$changelog"; then
+      echo "Error: no section of the version $VERSION in $changelog." >&2
+      return 1
+    fi
+    sed -i -E "s/^## v${VERSION//./\\.} \(/## v$next (unreleased)\n\n&/" "$changelog"
+    git -C "$NA_SITE_DIR" commit -q -m "update: changelog: v$next" -- changelog.qmd
+    echo "Changelog: section v$next (unreleased) added."
+  fi
+  push_codeberg "$NA_SITE_DIR" main
+
+  git -C "$NA_SITE_DIR" checkout -q devel
+  if ! git -C "$NA_SITE_DIR" merge --no-edit main; then
+    if [[ "$(git -C "$NA_SITE_DIR" diff --name-only --diff-filter=U)" != "tutorials/files" ]]; then
+      git -C "$NA_SITE_DIR" merge --abort
+      echo "Error: main cannot be merged into devel automatically in $NA_SITE_DIR." >&2
+      return 1
+    fi
+    git -C "$NA_SITE_DIR" checkout --ours -- tutorials/files
+    git -C "$NA_SITE_DIR" add tutorials/files
+    git -C "$NA_SITE_DIR" commit -q --no-edit
+  fi
+  # the merge brings the link of main, i.e. to the data files of the published tutorials
+  data_dir="$(dirname "$(readlink "$NA_SITE_DIR/tutorials/files")")"
+  if [[ ! -d "$data_dir/files-devel" ]]; then
+    echo "Error: folder not found: $data_dir/files-devel" >&2
+    return 1
+  fi
+  ln -sfn "$data_dir/files-devel" "$NA_SITE_DIR/tutorials/files"
+  if [[ -n "$(git -C "$NA_SITE_DIR" status --porcelain -- tutorials/files)" ]]; then
+    git -C "$NA_SITE_DIR" commit -q -m "update: data files of devel" -- tutorials/files
+  fi
+  push_codeberg "$NA_SITE_DIR" devel
 }
 
 cd "$NA_DIR"
@@ -363,6 +429,11 @@ esac
 # all checks have passed: commit and push the changes
 commit_push "$NA_DIR"
 commit_push "$NA_SITE_DIR"
+
+# devel is merged into main after the tests (NeuroAnalyzer.jl) and after the release (website): a
+# conflict must be found before
+check_merge "$NA_DIR"
+check_merge "$NA_SITE_DIR" tutorials/files # see update_website.sh
 
 # a new minor version: delete the expired old names of renamed functions (before the tests)
 NA_DIR="$NA_DIR" bash "$PRUNE_DEPRECATED_SCRIPT" "$VERSION"
@@ -476,6 +547,7 @@ fi
 if [[ "$WEBSITE" -eq 1 ]]; then
   echo "Publishing the website"
   if ! (cd "$NA_SITE_DIR" && ./update_site.sh --all); then
+    WEBSITE=0
     FAILED+=("website not published: run ./update_site.sh --all in $NA_SITE_DIR")
   fi
 fi
@@ -489,6 +561,21 @@ DEVEL_STATUS=$?
 set -e
 if [[ "$DEVEL_STATUS" -ne 0 ]]; then
   FAILED+=("development version $DEV_VERSION not started: run scripts/create_release.sh --devel-only $VERSION")
+fi
+
+# website: continue on devel; not before main is published
+SITE_DEVEL="in $NA_SITE_DIR: add the changelog section of the next release on main and commit it, git checkout devel, git merge main, ./update_site.sh"
+if [[ "$WEBSITE" -eq 1 ]]; then
+  echo "Switching the website to devel"
+  set +e
+  ( set -e; start_site_devel )
+  DEVEL_STATUS=$?
+  set -e
+  if [[ "$DEVEL_STATUS" -ne 0 ]]; then
+    FAILED+=("website not switched to devel: $SITE_DEVEL")
+  fi
+else
+  FAILED+=("website not switched to devel; after it is published, $SITE_DEVEL")
 fi
 
 if [[ ${#FAILED[@]} -gt 0 ]]; then

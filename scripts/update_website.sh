@@ -49,8 +49,16 @@ command -v rsync &>/dev/null || fail "required command 'rsync' not found in PATH
 git -C "$NA_SITE_DIR" checkout -q main
 if git -C "$NA_SITE_DIR" rev-parse -q --verify devel &>/dev/null; then
   if ! git -C "$NA_SITE_DIR" merge --no-edit devel; then
-    git -C "$NA_SITE_DIR" merge --abort
-    fail "devel cannot be merged into main automatically in $NA_SITE_DIR."
+    # the link to the data files is different on each branch: that of main is kept
+    if [[ "$(git -C "$NA_SITE_DIR" diff --name-only --diff-filter=U)" == "tutorials/files" ]]; then
+      git -C "$NA_SITE_DIR" checkout --ours -- tutorials/files
+      git -C "$NA_SITE_DIR" add tutorials/files
+      git -C "$NA_SITE_DIR" commit -q --no-edit
+      echo "Merged: the link tutorials/files of main was kept."
+    else
+      git -C "$NA_SITE_DIR" merge --abort
+      fail "devel cannot be merged into main automatically in $NA_SITE_DIR."
+    fi
   fi
 fi
 
