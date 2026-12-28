@@ -19,6 +19,10 @@
 #   Archives without a version: neuroanalyzer-resources.tar.gz and neuroanalyzer-test-files.tar.gz
 #   belong to release 0.26.12, neuroanalyzer-test-files-<group>.tar.gz to release 0.27.0.
 #
+# Mirror: the archives are also copied to a public Nextcloud folder, the second download source in
+# Artifacts.toml, used if neuroanalyzer.org is not available. The Nextcloud client uploads them in the
+# background, so the mirror may be ready later than the server; its problems are only warnings.
+#
 # The test files (one directory) are published as several archives, so that a change of a small file
 # does not require uploading all of them: the large subdirectories (TEST_GROUPS below) have their
 # own archives neuroanalyzer-test-files-<subdirectory>, the remaining ones are in
@@ -28,7 +32,8 @@
 # usage: publish_artifacts.sh [--stable] [--no-upload] [--verify-only] [--force] [name...]
 #   --stable       publish the stable archives (see above)
 #   --no-upload    only build (or copy) the archives locally
-#   --verify-only  only check that the server has the local archives (no build, no upload)
+#   --verify-only  only check that the server and the mirror have the local archives (no build, no
+#                  upload)
 #   --force        upload even if the server already has the archive
 #   name           artifacts to publish (default: all): resources, test-files-<group> or
 #                  test-files (all groups)
@@ -39,6 +44,8 @@
 #                                        ../NeuroAnalyzer-artifacts next to NeuroAnalyzer.jl)
 #   NA_DIR                               NeuroAnalyzer.jl checkout (default: parent of the
 #                                        script directory)
+#   NA_MIRROR_DIR                        local (synchronized) folder of the mirror (default:
+#                                        ~/Nextcloud/NeuroAnalyzer-artifacts)
 #   NA_FTP_HOST, NA_FTP_USER, NA_FTP_PASS  FTP login (only needed for uploading); the
 #                                        certificate of the server is checked: the host is
 #                                        h7530498.hostingrd.pl, without "ftp."
@@ -48,6 +55,9 @@ set -euo pipefail
 
 BASE_URL="https://neuroanalyzer.org/artifacts"
 REMOTE_DIR="/artifacts"
+# also in update_artifacts.jl
+MIRROR_URL="https://nx67084.your-storageshare.de/public.php/dav/files/iepFn4BT5js9BHY"
+MIRROR_DIR="${NA_MIRROR_DIR:-$HOME/Nextcloud/NeuroAnalyzer-artifacts}"
 TEST_GROUPS=(meg bids eeg nwb)
 TEST_NAMES=("${TEST_GROUPS[@]/#/test-files-}" test-files-other)
 ALL_NAMES=(resources "${TEST_NAMES[@]}")
@@ -131,15 +141,15 @@ if [[ "$CHANNEL" == "stable" ]]; then
   fi
 fi
 
-# URL of the archive in the previous release that is the same as the given file (empty: none); the
-# same rule is in update_artifacts.jl
+# URL of the archive in the previous release that is the same as the given file (empty: none), not
+# that of the mirror; the same rule is in update_artifacts.jl
 previous_url() {
   local sha
   sha="$(sha256sum "$1" | cut -d ' ' -f 1)"
-  awk -F '"' -v sha="$sha" '
+  awk -F '"' -v sha="$sha" -v base="$BASE_URL/" '
     /^[[:space:]]*\[/ { same = 0; url = "" }
     /^[[:space:]]*sha256[[:space:]]*=/ { same = ($2 == sha) }
-    /^[[:space:]]*url[[:space:]]*=/ { url = $2 }
+    /^[[:space:]]*url[[:space:]]*=/ { url = (index($2, base) == 1) ? $2 : "" }
     same && url != "" { print url; exit }' <<< "$PREVIOUS_TOML"
 }
 
@@ -180,6 +190,33 @@ rm -f "$REMOTE_DIR/$name"
 mv "$REMOTE_DIR/$name.part" "$REMOTE_DIR/$name"
 bye
 EOF
+}
+
+# copy an archive to the folder of the mirror, unless it is already there
+# (.part: not synchronized by Nextcloud, so the mirror never gets a partial file)
+copy_to_mirror() {
+  local file="$1" name="$2"
+  if [[ ! -d "$MIRROR_DIR" ]]; then
+    echo "Warning: folder of the mirror not found: $MIRROR_DIR (set NA_MIRROR_DIR); $name was not copied." >&2
+  elif cmp -s "$file" "$MIRROR_DIR/$name"; then
+    echo "$name: already in the folder of the mirror"
+  elif cp -f "$file" "$MIRROR_DIR/$name.part" && chmod 644 "$MIRROR_DIR/$name.part" &&
+       mv -f "$MIRROR_DIR/$name.part" "$MIRROR_DIR/$name"; then
+    echo "$name: copied to the folder of the mirror"
+  else
+    rm -f "$MIRROR_DIR/$name.part"
+    echo "Warning: $name could not be copied to $MIRROR_DIR." >&2
+  fi
+}
+
+# does the mirror have the archive? (by size, as for the server)
+check_mirror() {
+  local file="$1" name="$2"
+  if [[ "$(remote_size "$MIRROR_URL/$name")" == "$(stat -c %s "$file")" ]]; then
+    echo "$MIRROR_URL/$name: OK"
+  else
+    echo "Warning: the mirror does not have $name yet; check later with --verify-only." >&2
+  fi
 }
 
 # directory of an artifact
@@ -241,6 +278,12 @@ for name in "${NAMES[@]}"; do
         echo "Error: $previous is missing or differs from $dir-dev.tar.gz." >&2
         FAILED=1
       fi
+      if [[ "$VERIFY_ONLY" -eq 0 && "$UPLOAD" -eq 1 ]]; then
+        copy_to_mirror "$ARTIFACTS_DIR/$dir-dev.tar.gz" "$(basename "$previous")"
+      fi
+      if [[ "$VERIFY_ONLY" -eq 1 || "$UPLOAD" -eq 1 ]]; then
+        check_mirror "$ARTIFACTS_DIR/$dir-dev.tar.gz" "$(basename "$previous")"
+      fi
       continue
     fi
   fi
@@ -291,6 +334,7 @@ for name in "${NAMES[@]}"; do
       else
         echo "$(basename "$archive"): already on the server"
       fi
+      copy_to_mirror "$archive" "$(basename "$archive")"
     fi
   fi
 
@@ -306,6 +350,7 @@ for name in "${NAMES[@]}"; do
       echo "Error: $url is missing or differs from $archive." >&2
       FAILED=1
     fi
+    check_mirror "$archive" "$(basename "$archive")"
   fi
 done
 

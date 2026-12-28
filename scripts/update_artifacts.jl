@@ -4,6 +4,8 @@
 # neuroanalyzer-<name>-<version>.tar.gz (version from Project.toml, see publish_artifacts.sh) is read
 # from the artifacts directory and its entry is replaced: git-tree-sha1, download URL and sha256.
 # Test files that have not changed since the previous release: the archive of that release is used.
+# Each artifact has two download sources: neuroanalyzer.org and, if it is not available, the mirror
+# (public Nextcloud folder, see publish_artifacts.sh).
 # Entries of artifacts that are not listed below are removed. The test files are lazy artifacts: they are not downloaded
 # when NeuroAnalyzer is installed, only when the tests are run (test/testfiles.jl).
 #
@@ -24,6 +26,8 @@ using SHA
 using Tar
 
 const BASE_URL = "https://neuroanalyzer.org/artifacts"
+# mirror with the same archives, also in publish_artifacts.sh
+const MIRROR_URL = "https://nx67084.your-storageshare.de/public.php/dav/files/iepFn4BT5js9BHY"
 # Artifacts.toml entry => archive base name; the top-level directory inside the archives of the test
 # files is neuroanalyzer-test-files (parts of one directory, see publish_artifacts.sh)
 const ARTIFACTS = [
@@ -34,8 +38,8 @@ const ARTIFACTS = [
     ]...,
 ]
 
-# URLs of the archives of the previous release (Artifacts.toml of its tag): sha256 => URL; the same
-# rule is in publish_artifacts.sh
+# URLs of the archives of the previous release (Artifacts.toml of its tag), without those of the
+# mirror: sha256 => URL; the same rule is in publish_artifacts.sh
 function previous_urls(na_dir::String, version::String)
     tags = filter(contains(r"^\d+\.\d+\.\d+$"), readlines(`git -C $na_dir tag`))
     filter!(t -> VersionNumber(t) < VersionNumber(version), tags)
@@ -43,7 +47,8 @@ function previous_urls(na_dir::String, version::String)
     tag = argmax(VersionNumber, tags)
     toml = TOML.parse(read(`git -C $na_dir show refs/tags/$tag:Artifacts.toml`, String))
     return Dict{String, String}(
-        d["sha256"] => d["url"] for a in values(toml) for d in get(a, "download", [])
+        d["sha256"] => d["url"] for a in values(toml) for d in get(a, "download", []) if
+        startswith(d["url"], BASE_URL)
     )
 end
 
@@ -108,16 +113,18 @@ function main(args)
             @info "$name: contents changed ($old_tree → $tree)"
         end
 
+        mirror_url = "$MIRROR_URL/$(basename(url))"
         bind_artifact!(
             toml_file,
             name,
             Base.SHA1(tree);
-            download_info = [(url, sha)],
+            download_info = [(url, sha), (mirror_url, sha)],
             lazy = startswith(name, "NeuroAnalyzer_test-files"),
             force = true,
         )
         println("  git-tree-sha1 = $tree")
         println("  url           = $url")
+        println("  mirror        = $mirror_url")
         println("  sha256        = $sha")
     end
 
