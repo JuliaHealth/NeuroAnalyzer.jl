@@ -80,6 +80,16 @@ This is a meta-function: the format is selected by the file name extension (or b
 # Returns
 
 - `Vector{String}`: names of the written files (FIFF split parts, CSV sidecar files)
+
+# See also
+
+`export_edf()`, `export_bdf()`, `export_bv()`, `export_fiff()`, `export_csv()`, `export_bids()`, `import_recording()`, `save_neuro()`, `export_snirf()`, `export_nwb()`
+
+# Examples
+
+```julia
+export_recording(eeg; file_name = "eeg.edf")
+```
 """
 function export_recording(
     obj::NA.NEURO;

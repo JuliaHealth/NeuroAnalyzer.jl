@@ -22,6 +22,10 @@ Computed as `p × (1 − p) / n` (the variance of a binomial proportion estimato
 # Returns
 
 - `Float64`: variance of the proportion
+
+# See also
+
+`stdp()`
 """
 function varp(p::Float64, n::Int64)::Float64
     # validate
@@ -46,6 +50,10 @@ Computed as `√(p × (1 − p) / n)`.
 # Returns
 
 - `Float64`: standard deviation of the proportion
+
+# See also
+
+`varp()`
 """
 function stdp(p::Float64, n::Int64)::Float64
     return sqrt(varp(p, n))
@@ -68,6 +76,10 @@ Calculate the variance of categorical data using group labels and counts.
 # Notes
 
 Formula: `(Σ(g² × x) − (Σ(g × x))² / Σx) / (Σx − 1)`
+
+# See also
+
+`stdc()`
 """
 function varc(g::Vector{Int64}, x::Vector{Int64})::Float64
     # validate
@@ -94,6 +106,10 @@ Calculate the standard deviation of categorical data.
 # Returns
 
 - `Float64`: standard deviation of the categorical variable
+
+# See also
+
+`varc()`
 """
 function stdc(g::Vector{Int64}, x::Vector{Int64})::Float64
     return sqrt(varc(g, x))
@@ -111,6 +127,10 @@ Calculate the range of an array (maximum − minimum).
 # Returns
 
 - `Float64`: range of `x`
+
+# See also
+
+`mrng()`
 """
 function rng(x::AbstractArray)::Float64
     length(x) > 0 || throw(ArgumentError("x must not be empty."))
@@ -130,6 +150,10 @@ Calculate the midrange of an array: `(maximum(x) + minimum(x)) / 2`.
 # Returns
 
 - `Float64`: midrange of `x`
+
+# See also
+
+`rng()`
 """
 function mrng(x::AbstractArray)::Float64
     # validate
@@ -152,6 +176,10 @@ Computed as `1 / √n`: the conservative (`p = 0.5`) 95% margin of error of a pr
 # Returns
 
 - `Float64`: margin of error
+
+# See also
+
+`cim()`
 """
 function moe(n::Int64)::Float64
     # validate
@@ -174,6 +202,10 @@ Computed as `1 / √length(x)`.
 # Returns
 
 - `Float64`: margin of error
+
+# See also
+
+`cim()`
 """
 function moe(x::AbstractArray)::Float64
     # validate

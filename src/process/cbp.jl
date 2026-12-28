@@ -56,6 +56,16 @@ Perform convolution band-pass filtering on selected channels of a NEURO object.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with filtered channels
+
+# See also
+
+`wbp()`, `filter()`
+
+# Examples
+
+```julia
+eeg = cbp(eeg; ch = "eeg", frq = 10)
+```
 """
 function cbp(
     obj::NA.NEURO;
@@ -84,6 +94,16 @@ Perform convolution band-pass filtering in-place on selected channels of a NEURO
 # Returns
 
 - `Nothing`
+
+# See also
+
+`wbp()`, `filter()`
+
+# Examples
+
+```julia
+cbp!(eeg; ch = "eeg", frq = 10)
+```
 """
 function cbp!(
     obj::NA.NEURO;

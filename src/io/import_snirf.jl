@@ -21,6 +21,10 @@ Load Shared Near Infrared Spectroscopy Format (SNIRF) file and return `NeuroAnal
 
 - `NeuroAnalyzer.NEURO`
 
+# See also
+
+`export_snirf()`, `import_nirs()`, `import_nirx()`, `intensity2od()`
+
 # References
 
 1. https://github.com/fNIRS/snirf/blob/v1.1/snirf_specification.md

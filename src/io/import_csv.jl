@@ -24,6 +24,10 @@ Gzip-compressed files (`.csv.gz`) are decompressed automatically by `CSV.jl`.
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`export_csv()`, `import_recording()`
 """
 function import_csv(
     file_name::String;

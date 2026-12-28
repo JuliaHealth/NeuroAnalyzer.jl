@@ -32,6 +32,17 @@ With `gui = true` the plot is shown in an interactive window: rotate (left mouse
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_slices()`, `plot_volume()`, `import_surf()`, `surface_annot!()`, `stc_surface()`
+
+# Examples
+
+```julia
+srf = import_surf("lh.pial")
+plot_surface(srf; color = :lightgray, gui = false)
+```
 """
 function plot_surface(
     srf::NA.SURFACE;

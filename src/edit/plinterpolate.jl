@@ -43,6 +43,18 @@ The channel is interpolated from the other good signal channels (bad channels ar
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`sphinterpolate_channel()`, `lrinterpolate_channel()`, `mlinterpolate_channel()`
+
+# Examples
+
+```julia
+eeg = plinterpolate_channel(eeg; ch = "Cz")
+# from 20 to 22 s
+eeg = plinterpolate_channel(eeg; ch = "Cz", seg = (20, 22))
+```
 """
 function plinterpolate_channel(
     obj::NA.NEURO;
@@ -69,20 +81,47 @@ end
 """
     plinterpolate_channel!(obj; <keyword arguments>)
 
-Interpolate channel using planar interpolation.
+Interpolate channel using planar interpolation in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::String`: channel to interpolate
 - `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) within to interpolate; `:all`: all epochs
-- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate; default: the whole epoch(s)
-- `imethod::Symbol=:tp`: interpolation method Shepard (`:sh`), Multiquadratic (`:mq`), InverseMultiquadratic (`:imq`), ThinPlate (`:tp`), NearestNeighbour (`:nn`), Gaussian (`:ga`), Sibson (`:sib`), Sibson-1 (`:sib1`), Laplace (`:lap`), Farin (`:far`), Hiyoshi (`:hiy`), Triangle (`:tri`), spherical spline (`:sph`, uses `sphinterpolate_channel()`)
+- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate, e.g. a short artifact in a continuous recording; default: the whole epoch(s)
+- `imethod::Symbol=:tp`: interpolation method:
+    - `:sh`: Shepard
+    - `:mq`: Multiquadratic
+    - `:imq`: Inverse Multiquadratic
+    - `:tp`: ThinPlate
+    - `:nn`: Nearest Neighbour
+    - `:ga`: Gaussian
+    - `:sib`: Sibson (natural neighbour)
+    - `:sib1`: Sibson-1 (smooth natural neighbour)
+    - `:lap`: Laplace (non-Sibsonian natural neighbour)
+    - `:far`: Farin (C1 natural neighbour)
+    - `:hiy`: Hiyoshi (C2 natural neighbour)
+    - `:tri`: piecewise linear on Delaunay triangles
+    - `:sph`: spherical spline (Perrin et al. 1989); delegates to `sphinterpolate_channel()` with its default parameters (EEG only, Cartesian locations required)
+
+The channel is interpolated from the other good signal channels (bad channels are not used), whose locations must be available; the interpolated value is computed exactly at the location of `ch`.
 - `reset_bads::Bool=false`: if `true`, unmark the interpolated channel(s) as bad (`obj.header.recording[:bad_channel]`)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`sphinterpolate_channel()`, `lrinterpolate_channel()`, `mlinterpolate_channel()`
+
+# Examples
+
+```julia
+plinterpolate_channel!(eeg; ch = "Cz")
+# from 20 to 22 s
+plinterpolate_channel!(eeg; ch = "Cz", seg = (20, 22))
+```
 """
 function plinterpolate_channel!(
     obj::NA.NEURO;
@@ -202,6 +241,10 @@ Named tuple:
 - `int_s::Matrix{Float64}`: interpolated map
 - `int_x::Vector{Float64}`: X-axis coordinates
 - `int_y::Vector{Float64}`: Y-axis coordinates
+
+# See also
+
+`plinterpolate_channel()`, `plot_topo()`
 """
 function plinterpolate(
     s::AbstractVector;

@@ -246,6 +246,10 @@ Session file: `NeuroAnalyzer.NIBSMONTAGE`. Output folder: named tuple:
 - `surface::Union{Nothing, NeuroAnalyzer.SURFACE}`: middle cortical surface with the fields
 - `montage::Union{Nothing, NeuroAnalyzer.NIBSMONTAGE}`: electrodes or coil position (`nothing` without the `.mat` file)
 - `header::Dict{Symbol, Any}`: simulation: `:program`, `:version`, `:simulation`, `:type` (`"TDCS"`, `"TMS"`), `:subject` (head model folder), `:date`, `:anisotropy`, `:conductivity` (tissues and conductivities, S/m), `:path`
+
+# See also
+
+`run_simnibs()`, `export_simnibs()`, `import_simnibs_head()`, `plot_slices()`
 """
 function import_simnibs(
     path::String;

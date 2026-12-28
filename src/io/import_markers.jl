@@ -24,6 +24,17 @@ Three layouts are recognized (the delimiter, comma, tab or semicolon, is detecte
 
 - The columns `type`, `value`, `channel` and `trial_type` are read as text (e.g. the code `001` keeps its zeros); other columns are parsed (numbers, text).
 - The marker channels are checked against the channels of the object by `add_markers()`; channel numbers (`0`: all channels) of old files are also converted by `add_markers()`.
+
+# See also
+
+`export_markers()`, `add_markers()`
+
+# Examples
+
+```julia
+m = import_markers("events.tsv")
+eeg = add_markers(eeg; markers = m)
+```
 """
 function import_markers(
     file_name::String;

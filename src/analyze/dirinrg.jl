@@ -77,6 +77,10 @@ A smooth, slowly-varying signal has low Dirichlet energy; a noisy or rapidly osc
 # Returns
 
 - `Matrix{Float64}`: Dirichlet energy, shape (channels, epochs)
+
+# See also
+
+`hfd()`, `hjorth()`, `ghexp()`, `zipratio()`
 """
 function dirinrg(
     obj::NA.NEURO;

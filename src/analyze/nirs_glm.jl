@@ -21,6 +21,17 @@ Named tuple:
 
 - `t::Vector{Float64}`: time points in seconds
 - `h::Vector{Float64}`: HRF
+
+# See also
+
+`nirs_glm()`
+
+# Examples
+
+```julia
+h = nirs_hrf(; fs = 10)
+plot_signal(h.t, h.h; title = "HRF")
+```
 """
 function nirs_hrf(;
     fs::Int64,
@@ -207,6 +218,17 @@ The object must be continuous (one epoch) and contain markers.
 # Returns
 
 - `DataFrame`: columns `channel`, `condition`, `beta` (in the units of the channel, for a block plateau), `se`, `t`, `df`, `p`
+
+# See also
+
+`nirs_hrf()`, `nirs_ssr()`, `average_epochs()`, `plot_hb()`
+
+# Examples
+
+```julia
+nirs = od2conc(intensity2od(nirs))
+g = nirs_glm(nirs)
+```
 
 # References
 

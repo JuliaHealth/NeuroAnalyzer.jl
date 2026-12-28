@@ -30,6 +30,10 @@ Coordinates are kept in the units of the file (e.g. mm, cm or m); they are only 
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`load_locs()`, `export_locs()`, `locs_details()`, `plot_locs()`
 """
 function import_locs(file_name::String)::DataFrame
     # validate
@@ -97,6 +101,10 @@ Load channel locations from a CED (EEGLAB) file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_ced(file_name::String)::DataFrame
     # validate
@@ -167,6 +175,10 @@ Load channel locations from an EEGLAB LOCS file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_locs(file_name::String)::DataFrame
     # validate
@@ -224,6 +236,10 @@ Load channel locations from an ELC file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_elc(file_name::String)::DataFrame
     # validate
@@ -286,6 +302,10 @@ Load channel locations from a TSV (BIDS-style) file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_tsv(file_name::String)::DataFrame
     # validate
@@ -366,6 +386,10 @@ Load channel locations from an SFP file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_sfp(file_name::String)::DataFrame
     # validate
@@ -442,6 +466,10 @@ Load channel locations from a CSD file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_csd(file_name::String)::DataFrame
     # validate
@@ -505,6 +533,10 @@ Load channel locations from a GEO file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_geo(file_name::String)::DataFrame
     # validate
@@ -570,6 +602,10 @@ Load channel locations from a MATLAB MAT file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_mat(file_name::String; clean_labels::Bool = true)::DataFrame
     # validate
@@ -615,6 +651,10 @@ Load channel locations from a TXT file (spherical theta/phi format).
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_txt(file_name::String)::DataFrame
     # validate
@@ -682,6 +722,10 @@ Load channel locations from a DAT file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_dat(file_name::String)::DataFrame
     # validate
@@ -758,6 +802,10 @@ Load channel locations from an ASC file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_asc(file_name::String)::DataFrame
     # validate
@@ -817,6 +865,10 @@ Load channel locations from a NeuroAnalyzer standard CSV file.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_csv(file_name::String)::DataFrame
     # validate
@@ -864,6 +916,10 @@ Each line contains an optional channel type (`EEG`, `MEG`, `POL`, …), the labe
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_elp(file_name::String)::DataFrame
     # validate
@@ -929,6 +985,10 @@ The positions are in cm, x towards the right ear, y towards the nose, z up. The 
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function import_locs_egi(file_name::String)::DataFrame
     # validate

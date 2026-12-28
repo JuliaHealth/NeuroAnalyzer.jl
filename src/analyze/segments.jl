@@ -14,6 +14,10 @@ Calculate mean of a segment (e.g. spectrogram).
 # Returns
 
 - `Vector{Float64}`: averaged segment
+
+# See also
+
+`seg_extract()`, `seg_select()`
 """
 function seg_mean(seg::AbstractArray)::Vector{Float64}
     # validate that the input is a proper 3-D array (channels, samples, epochs)
@@ -38,6 +42,10 @@ Named tuple:
 
 - `seg1::Vector{Float64}`: averaged segment 1
 - `seg2::Vector{Float64}`: averaged segment 2
+
+# See also
+
+`seg_extract()`, `seg_select()`
 """
 function seg_mean(
     seg1::AbstractArray,
@@ -67,6 +75,18 @@ Extract segment from a matrix.
 # Returns
 
 - `Union{AbstractMatrix, AbstractVector}`
+
+# See also
+
+`seg_mean()`, `seg_select()`
+
+# Examples
+
+```julia
+m = rand(10, 10)
+# rows 2-4, columns 3-6
+seg_extract(m, (2, 3, 4, 6))
+```
 """
 function seg_extract(
     m::AbstractMatrix,
@@ -129,6 +149,18 @@ Named tuple:
 
 - `idx::Vector{CartesianIndex{2}}`: Cartesian coordinates of matrix elements
 - `bm::Matrix{Bool}`: map of the segment
+
+# See also
+
+`seg_mean()`, `seg_select()`
+
+# Examples
+
+```julia
+m = rand(10, 10)
+seg = seg_extract(m; threshold = 0.5, threshold_type = :geq)
+m[seg.idx]
+```
 """
 function seg_extract(
     m::AbstractMatrix;
@@ -193,6 +225,10 @@ Interactive selection of a matrix area.
 # Returns
 
 - `Union{Nothing, <:Real, Tuple{Int64, Int64}, Tuple{Int64, Int64, Int64, Int64}, Union{AbstractMatrix, AbstractVector, Tuple{AbstractVector, AbstractVector}}}`: extracted segment or its coordinates
+
+# See also
+
+`seg_extract()`, `seg_mean()`, `plot_heatmap()`, `plot_spectrogram()`
 """
 function seg_select(
     m::AbstractMatrix;

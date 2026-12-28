@@ -30,6 +30,10 @@ Subject information of the dataset (used by EEGLAB studies) is stored in the hea
 
 - `NeuroAnalyzer.NEURO`
 
+# See also
+
+`import_set_ica()`, `load_locs()`, `import_recording()`
+
 # References
 
 1. https://eeglab.org/tutorials/ConceptsGuide/Data_Structures.html

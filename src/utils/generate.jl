@@ -33,6 +33,16 @@ Return an `n`-point symmetric window of the given type.
 # Returns
 
 - `Vector{Float64}`: generated window of length `n` (or `n + 1` if `even=true` and `n` was odd)
+
+# See also
+
+`taper()`
+
+# Examples
+
+```julia
+w = generate_window(:hann, 256)
+```
 """
 function generate_window(
     type::Symbol,
@@ -121,12 +131,23 @@ Computes `a × sin(2πft + φ)` where `φ = deg2rad(p)`.
 
 - `f::Real`: frequency in Hz
 - `t::AbstractVector`: time vector in seconds
-- `a::Real`: amplitude; the signal ranges over `[-a, +a]`
-- `p::Real`: phase shift in degrees
+- `a::Real=1`: amplitude; the signal ranges over `[-a, +a]`
+- `p::Real=0`: phase shift in degrees
 
 # Returns
 
 - `Vector{Float64}`: sine wave sampled at the points in `t`
+
+# See also
+
+`generate_cosine()`, `generate_csine()`
+
+# Examples
+
+```julia
+t = 0:(1 / 256):1
+s = generate_sine(10, t, 2)
+```
 """
 function generate_sine(
     f::Real,
@@ -148,12 +169,16 @@ Computes `a × cos(2πft + φ)` where `φ = deg2rad(p)`.
 
 - `f::Real`: frequency in Hz
 - `t::AbstractVector`: time vector in seconds
-- `a::Real`: amplitude; the signal ranges over `[-a, +a]`
-- `p::Real`: phase shift in degrees
+- `a::Real=1`: amplitude; the signal ranges over `[-a, +a]`
+- `p::Real=0`: phase shift in degrees
 
 # Returns
 
 - `Vector{Float64}`: cosine wave sampled at the points in `t`
+
+# See also
+
+`generate_sine()`, `generate_csine()`
 """
 function generate_cosine(
     f::Real,
@@ -175,11 +200,15 @@ Computes `a × exp(i × 2πft)`.
 
 - `f::Real`: frequency in Hz
 - `t::AbstractVector`: time vector in seconds
-- `a::Real`: amplitude; the signal ranges over `[-a, +a]`
+- `a::Real=1`: amplitude; the signal ranges over `[-a, +a]`
 
 # Returns
 
 - `Vector{ComplexF64}`: complex exponential sampled at the points in `t`
+
+# See also
+
+`generate_cosine()`, `generate_sine()`
 """
 function generate_csine(
     f::Real,
@@ -206,6 +235,10 @@ Produces either the normalized (`sin(2πf(t−peak)) / (π(t−peak))`) or unnor
 # Returns
 
 - `Vector{Float64}`: sinc function sampled at the points in `t`
+
+# See also
+
+`generate_square()`, `generate_triangle()`
 """
 function generate_sinc(
     t::AbstractVector = -2:0.01:2;
@@ -243,6 +276,16 @@ The wavelet is the product of a complex (or real) sine wave at frequency `f` and
 # Returns
 
 - `Union{Vector{Float64}, Vector{ComplexF64}}`: Morlet wavelet of length `length(-t:1/fs:t)`
+
+# See also
+
+`generate_gaussian()`, `generate_morlet_fwhm()`
+
+# Examples
+
+```julia
+w = generate_morlet(256, 10, 1; ncyc = 7, complex = true)
+```
 """
 function generate_morlet(
     fs::Int64,
@@ -282,6 +325,10 @@ The standard deviation of the Gaussian is `σ = ncyc / (2πf)`. The time axis sp
 # Returns
 
 - `Vector{Float64}`: Gaussian envelope of length `length(-t:1/fs:t)`
+
+# See also
+
+`generate_morlet()`, `generate_morlet_fwhm()`
 """
 function generate_gaussian(
     fs::Int64,
@@ -326,6 +373,16 @@ The raw noise is normalized to `[−1, 1]` and then scaled by `a`.
 # Returns
 
 - `Vector{Float64}`: noise signal of length `n`
+
+# See also
+
+`generate_signal()`
+
+# Examples
+
+```julia
+s = generate_noise(2560, 10; type = :pink)
+```
 """
 function generate_noise(
     n::Int64,
@@ -369,6 +426,10 @@ The cumulative sum introduces temporal autocorrelation, producing a Brownian-mot
 # Returns
 
 - `Vector{Float64}`: random walk signal of length `n`
+
+# See also
+
+`generate_noise()`
 """
 function generate_signal(
     n::Int64,
@@ -402,6 +463,10 @@ Uses the FWHM-based Gaussian envelope `exp(−4 ln 2 × t² / h²)` instead of a
 
 - `Vector{ComplexF64}`: complex Morlet wavelet of length `length(-t:1/fs:t)`
 
+# See also
+
+`generate_gaussian()`, `generate_morlet()`
+
 # References
 
 1. Cohen MX. A better way to define and describe Morlet wavelets for time-frequency analysis. NeuroImage. 2019 Oct;199:81–6.
@@ -434,12 +499,16 @@ Generate a square wave.
 - `t::AbstractVector`: time vector
 - `a::Real`: amplitude scaling factor
 - `p::Real`: phase (horizontal shift of the wave) = duty cycle
-- `w::Real`: width = duty-cycle threshold; samples where `mod(p + t, 2) > w` are high
+- `w::Real=1`: width = duty-cycle threshold; samples where `mod(p + t, 2) > w` are high
 - `offset::Real=0`: vertical amplitude offset
 
 # Returns
 
 - `Vector{Float64}`: square wave sampled at the points in `t`
+
+# See also
+
+`generate_triangle()`, `generate_sinc()`
 """
 function generate_square(
     t::AbstractVector,
@@ -461,11 +530,15 @@ Computes `a × |mod(t, 2) − 1|`, which produces a symmetric triangle wave with
 # Arguments
 
 - `t::AbstractVector`: time vector
-- `a::Real`: amplitude scaling factor
+- `a::Real=1`: amplitude scaling factor
 
 # Returns
 
 - `Vector{Float64}`: triangle wave sampled at the points in `t`
+
+# See also
+
+`generate_square()`, `generate_sinc()`
 """
 function generate_triangle(
     t::AbstractVector,

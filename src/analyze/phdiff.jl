@@ -132,6 +132,10 @@ Calculate phase difference between channels and mean phase of reference `ch`.
 # Returns
 
 - `Array{Float64, 3}`
+
+# See also
+
+`cph()`, `ispc()`
 """
 function phdiff(
     obj::NA.NEURO;

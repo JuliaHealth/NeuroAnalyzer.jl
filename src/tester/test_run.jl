@@ -49,7 +49,11 @@ The names start with `sub-<subject>_ses-<session>_task-<name>_<date and time>` (
 - `.csv`, `_flips.csv`, `_keys.csv`, `_clicks.csv`, `_sounds.csv`, `_info.toml`: see `test_window()`
 - `_experiment.toml` (or `.json`), `_settings.toml`: copies of the input files
 
-# Example
+# See also
+
+`test_load()`, `test_trials()`, `test_resume()`
+
+# Examples
 
 ```julia
 w = test_run("stroop.toml"; subject = "01", session = "1")
@@ -98,7 +102,11 @@ The session cannot be resumed (an error, before the window opens) if the experim
 
 - `w::NeuroAnalyzer.TESTWINDOW`: see `test_run()`; only the trials presented now
 
-# Example
+# See also
+
+`test_load()`, `test_trials()`, `test_run()`
+
+# Examples
 
 ```julia
 using CSV, DataFrames

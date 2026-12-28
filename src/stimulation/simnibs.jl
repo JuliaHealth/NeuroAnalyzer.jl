@@ -24,6 +24,17 @@ A simulation of a TES head model takes a few minutes; TMS: one simulation per co
 # Returns
 
 Named tuple of `import_simnibs()` (`volumes`, `surface`, `montage`, `header`) of the simulation, or a vector of them if there are several simulations (TMS: one per coil position)
+
+# See also
+
+`export_simnibs()`, `import_simnibs()`, `nibs_montage()`, `nibs_protocol()`, `nibs_model()`
+
+# Examples
+
+```julia
+m = nibs_montage(; anode = "C3", cathode = "Fp2", current = 2)
+r = run_simnibs(m; subpath = "m2m_ernie", out_dir = "tdcs")
+```
 """
 function run_simnibs(
     x::Union{NA.NIBSMONTAGE, NA.NIBSPROTOCOL};

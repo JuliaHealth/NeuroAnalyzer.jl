@@ -24,15 +24,15 @@ The two-slice layout mirrors erop() and allows comparison between phase-locked (
 - `ch::String`: channel name; must resolve to exactly one channel
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `method::Symbol=:stft`: spectrogram estimation method:
-- `:stft`: short-time Fourier transform
-- `:mt`: multi-tapered periodogram
-- `:mw`: Morlet wavelet convolution
-- `:gh`: Gaussian and Hilbert transform
-- `:cwt`: continuous wavelet transformation
+    - `:stft`: short-time Fourier transform
+    - `:mt`: multi-tapered periodogram
+    - `:mw`: Morlet wavelet convolution
+    - `:gh`: Gaussian and Hilbert transform
+    - `:cwt`: continuous wavelet transformation
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`
 - `wlen::Int64=sr(obj)`: window length, default is 1 second
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `pad::Int64=0`: number of zeros to append
 - `db::Bool=true`: normalize powers to dB
@@ -47,6 +47,10 @@ Named tuple:
 - `s::Array{Float64, 3}`: spectrogram(s)
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time
+
+# See also
+
+`erop()`, `plot_eros()`, `spectrogram()`
 """
 function eros(
     obj::NA.NEURO;

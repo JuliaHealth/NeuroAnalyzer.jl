@@ -238,6 +238,18 @@ With `gui = true`, left-clicking a channel opens its full plot in a new window.
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_topo()`, `plot_erp_topo()`, `plot_psd_topo()`
+
+# Examples
+
+```julia
+p = psd(eeg; ch = "eeg", db = true)
+ch = get_channel(eeg; ch = get_channel(eeg; type = "eeg"))
+plot_topo_grid(eeg.locs[ch, :], p.f, p.p[:, :, 1]; title = "PSD", gui = false)
+```
 """
 function plot_topo_grid(
     locs::DataFrame,
@@ -325,6 +337,10 @@ With `gui = true`, left-clicking a channel opens its full map in a new window.
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_topo()`, `plot_erp_topo()`, `plot_psd_topo()`
 """
 function plot_topo_grid(
     locs::DataFrame,

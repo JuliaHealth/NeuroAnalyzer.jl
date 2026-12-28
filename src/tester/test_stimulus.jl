@@ -16,7 +16,11 @@ Add a stimulus to the test window, hidden, to be shown with `test_show!()`. For 
 
 - `p::GLMakie.AbstractPlot`
 
-# Example
+# See also
+
+`test_show!()`, `test_prepare!()`, `test_window()`
+
+# Examples
 
 ```julia
 w = test_window() do w

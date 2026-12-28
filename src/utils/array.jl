@@ -21,6 +21,10 @@ Suitable for comparing spectrograms, feature maps, or any same-shaped numeric ar
 # Returns
 
 - `Float64`: L1 distance between `a1` and `a2`
+
+# See also
+
+`l2()`
 """
 function l1(a1::AbstractArray, a2::AbstractArray)::Float64
     # validate
@@ -46,6 +50,10 @@ Suitable for comparing spectrograms, feature maps, or any same-shaped numeric ar
 # Returns
 
 - `Float64`: L2 distance between `a1` and `a2`.
+
+# See also
+
+`l1()`
 """
 function l2(a1::AbstractArray, a2::AbstractArray)::Float64
     # validate
@@ -75,6 +83,10 @@ Named tuple:
 
 - `zmap::Matrix{Float64}`: Z-scored difference map `(a2 mean − a1 mean)` normalized by the permutation null distribution
 - `bm::BitMatrix`: Boolean mask where `true` indicates a **statistically significant** position (`|z| ≥ zval`)
+
+# See also
+
+`permute()`
 """
 function perm_cmp(
     a1::Array{<:Real, 3},
@@ -145,6 +157,10 @@ Average a 3-dimensional signal array across the trial (third) dimension.
 # Returns
 
 - `AbstractArray`: mean across epochs, shape `(channels, samples, 1)`
+
+# See also
+
+`average_epochs()`
 """
 function tavg(s::AbstractArray)::AbstractArray
     # validate that the input is a proper 3-D array (channels, samples, epochs)
@@ -170,6 +186,10 @@ Useful for downsampling a frequency axis (and its associated data) when the numb
 
 - `Array{eltype(a), ndims(a)}`: reduced data array
 - `Vector{eltype(f)}`: reduced frequency vector
+
+# See also
+
+`vreduce()`
 """
 function areduce(
     a::AbstractArray,

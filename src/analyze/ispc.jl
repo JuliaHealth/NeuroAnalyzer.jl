@@ -87,6 +87,17 @@ Named tuple:
 
 - `ispcv::Array{Float64, 3}`: ISPC value matrices, shape `(channels, channels, epochs)`
 - `ispca::Array{Float64, 3}`: ISPC angle matrices, shape `(channels, channels, epochs)`; `ispca[i, j, :]` is the preferred phase difference channel `i` - channel `j` (`ispca[j, i, :] == -ispca[i, j, :]`)
+
+# See also
+
+`plot_ispc()`, `plv()`, `pli()`, `itpc()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+i = ispc(e; ch = "eeg")
+```
 """
 function ispc(
     obj::NA.NEURO;
@@ -159,6 +170,10 @@ Named tuple:
 - `phd::Array{Float64, 3}`: phase difference (s1 - s2), shape (channels, samples, epochs)
 - `s1ph::Array{Float64, 3}`: signal 1 phases, shape (channels, samples, epochs)
 - `s2ph::Array{Float64, 3}`: signal 2 phases, shape (channels, samples, epochs)
+
+# See also
+
+`plot_ispc()`, `plv()`, `pli()`, `itpc()`
 """
 function ispc(
     obj1::NA.NEURO,

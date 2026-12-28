@@ -508,7 +508,7 @@ Calculate spectrogram for a NEURO object.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `wt::T where {T <: CWT}=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply a Hanning window to each STFT segment (`:stft` only; `:mt` uses Slepian tapers, the other methods are not tapered)
 
 # Returns
@@ -518,9 +518,23 @@ Named tuple:
 - `p::Array{Float64, 4}`: powers (magnitudes for `:cwt`), shape `(freq, time, channels, epochs)`
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
+
 # Notes
 
 With `fsmo`, the multitaper spectrogram smooths each frequency over ±W(f) Hz (as `tapsmofrq` of FieldTrip `mtmconvol`, with one window length `wlen` for all frequencies): broader smoothing at high frequencies lowers the variance of broadband (e.g. gamma) power; the time resolution is `wlen` at all frequencies. A narrow-band peak is spread over ±W, and with W increasing with frequency the spread is asymmetric (the power density is higher on the low-frequency side), so the peak frequency is biased downwards: use a constant `fsmo` (or `nt`) to locate peaks. The number of tapers grows with `W × wlen`; for broad smoothing use shorter windows.
+
+# See also
+
+`cwtspectrogram()`, `ghtspectrogram()`, `hhtspectrogram()`, `mwspectrogram()`, `plot_spectrogram()`, `plot_spectrogram_topo()`, `itpc_spec()`, `erds_tf()`, `psd()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+s = spectrogram(e; ch = "Fz", method = :mw, ncyc = (3, 10))
+# channel 1, epoch 1
+plot_spectrogram(s.t, s.f, s.p[:, :, 1, 1]; flim = (1, 40))
+```
 """
 function spectrogram(
     obj::NA.NEURO;
@@ -692,6 +706,17 @@ Named tuple:
 - `ph::Matrix{Float64}`: phases
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`cwtspectrogram()`, `ghtspectrogram()`, `hhtspectrogram()`, `spectrogram()`
+
+# Examples
+
+```julia
+s = extract_channel(eeg; ch = "Fz")[1, 1:2560, 1]
+p = mwspectrogram(s; fs = sr(eeg), ncyc = 16)
+```
 """
 function mwspectrogram(
     s::AbstractVector;
@@ -748,6 +773,10 @@ Named tuple:
 - `ph::Array{Float64, 3}`: phases
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`cwtspectrogram()`, `ghtspectrogram()`, `hhtspectrogram()`, `spectrogram()`
 """
 function mwspectrogram(
     s::AbstractMatrix;
@@ -855,6 +884,10 @@ Named tuple:
 - `ph::Matrix{Float64}`: phases
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`cwtspectrogram()`, `hhtspectrogram()`, `mwspectrogram()`, `spectrogram()`
 """
 function ghtspectrogram(
     s::AbstractVector;
@@ -905,6 +938,10 @@ Named tuple:
 - `ph::Array{Float64, 3}`: phases, shape (freq, time, channels)
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`cwtspectrogram()`, `hhtspectrogram()`, `mwspectrogram()`, `spectrogram()`
 """
 function ghtspectrogram(
     s::AbstractMatrix;
@@ -965,6 +1002,19 @@ Named tuple:
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
 - `coi::Vector{Float64}`: cone of influence in seconds for each frequency: values closer than `coi` to the beginning or the end of the signal are affected by edge effects (see `cwtcoi()`, `coi_mask()`)
+
+# See also
+
+`ghtspectrogram()`, `hhtspectrogram()`, `mwspectrogram()`, `spectrogram()`, `cwtfrq()`, `cwtcoi()`, `coi_mask()`
+
+# Examples
+
+```julia
+s = extract_channel(eeg; ch = "Fz")[1, 1:2560, 1]
+c = cwtspectrogram(s; fs = sr(eeg))
+# points affected by the edges
+m = coi_mask(c.t, c.coi)
+```
 """
 function cwtspectrogram(
     s::AbstractVector;
@@ -1005,6 +1055,10 @@ Named tuple:
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
 - `coi::Vector{Float64}`: cone of influence in seconds for each frequency: values closer than `coi` to the beginning or the end of the signal are affected by edge effects (see `cwtcoi()`, `coi_mask()`)
+
+# See also
+
+`ghtspectrogram()`, `hhtspectrogram()`, `mwspectrogram()`, `spectrogram()`, `cwtfrq()`, `cwtcoi()`, `coi_mask()`
 """
 function cwtspectrogram(
     s::AbstractMatrix;
@@ -1034,7 +1088,7 @@ end
 _hht_freqs(fs::Int64)::Vector{Float64} = collect(0:0.5:(fs / 2))
 
 """
-    hhtspectrogram(s, t; <keyword arguments>)
+    hhtspectrogram(s, tps; <keyword arguments>)
 
 Calculate spectrogram using Hilbert-Huang transform.
 
@@ -1055,6 +1109,10 @@ Named tuple:
 - `p::Matrix{Float64}`: powers, shape (frequencies, time points)
 - `f::Vector{Float64}`: frequencies (0.5 Hz resolution)
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`cwtspectrogram()`, `ghtspectrogram()`, `mwspectrogram()`, `spectrogram()`, `emd()`
 """
 function hhtspectrogram(
     s::AbstractVector,
@@ -1075,7 +1133,7 @@ function hhtspectrogram(
 end
 
 """
-    hhtspectrogram(imf, t; <keyword arguments>)
+    hhtspectrogram(imf, tps; <keyword arguments>)
 
 Calculate Hilbert spectrum (Hilbert spectral analysis of the Hilbert-Huang transform) of intrinsic mode functions: the instantaneous power of each IMF is assigned to the frequency bin of its instantaneous frequency.
 
@@ -1093,6 +1151,19 @@ Named tuple:
 - `p::Matrix{Float64}`: powers, shape (frequencies, time points)
 - `f::Vector{Float64}`: frequencies (0.5 Hz resolution)
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`cwtspectrogram()`, `ghtspectrogram()`, `mwspectrogram()`, `spectrogram()`, `emd()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+imf = emd(e; ch = "Fz", ep = 1)
+# without the residual (the last row)
+h = hhtspectrogram(imf[1:(end - 1), :], e.epoch_time; fs = sr(e))
+```
 """
 function hhtspectrogram(
     imf::AbstractMatrix,

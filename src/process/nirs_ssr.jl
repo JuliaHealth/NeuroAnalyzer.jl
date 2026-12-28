@@ -22,6 +22,17 @@ The short channels are not changed.
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 
+# See also
+
+`od2conc()`, `tddr()`
+
+# Examples
+
+```julia
+nirs = od2conc(intensity2od(nirs))
+nirs = nirs_ssr(nirs; short_t = 15)
+```
+
 # References
 
 1. Saager RB, Berger AJ. Direct characterization and removal of interfering absorption trends in two-layer turbid media. Journal of the Optical Society of America A. 2005;22(9):1874–1882.
@@ -44,17 +55,39 @@ end
 """
     nirs_ssr!(obj; <keyword arguments>)
 
-Short-separation regression of NIRS signals. See `nirs_ssr()`.
+Short-separation regression of NIRS signals in-place.
+
+Short-separation channels (source-detector distance below `short_t`, typically ~8 mm) measure mostly the extracerebral (scalp) hemodynamics: systemic physiology such as the heartbeat, respiration and Mayer waves, and blood flow changes in the skin. For each long channel, the nearest short channel (distance between the midpoints of the two pairs) of the same type (and, for OD channels, the same wavelength) is regressed out, separately in each epoch:
+
+`y_corrected = y − β · (x − mean(x))`, where `β = cov(x, y) / var(x)`
+
+The short channels are not changed.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}=get_channel(obj; type = ["nirs_hbo", "nirs_hbr"])`: long channels to correct, default is all HbO and HbR channels
 - `short_t::Real=15`: channels with source-detector distance < `short_t` mm are short-separation channels
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`od2conc()`, `tddr()`
+
+# Examples
+
+```julia
+nirs = od2conc(intensity2od(nirs))
+nirs_ssr!(nirs; short_t = 15)
+```
+
+# References
+
+1. Saager RB, Berger AJ. Direct characterization and removal of interfering absorption trends in two-layer turbid media. Journal of the Optical Society of America A. 2005;22(9):1874–1882.
+2. Scholkmann F, Kleiser S, Metz AJ, et al. A review on continuous wave functional near-infrared spectroscopy and imaging instrumentation and methodology. NeuroImage. 2014;85:6–27.
 """
 function nirs_ssr!(
     obj::NA.NEURO;

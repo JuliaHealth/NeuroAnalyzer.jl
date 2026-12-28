@@ -84,6 +84,17 @@ Named tuple (all values in seconds, shape (channels, epochs)):
 - `acwe::Matrix{Float64}`: ACW-e
 - `auc::Matrix{Float64}`: area under the ACF up to ACW-0
 
+# See also
+
+`acor()`, `acov()`, `pacor()`, `xcor()`, `xcov()`, `axc2frq()`, `plot_acf()`
+
+# Examples
+
+```julia
+a = acw(eeg; ch = "eeg", l = 1)
+a.acw50   # channels × epochs
+```
+
 # References
 
 1. Honey CJ, et al. Slow cortical dynamics and the accumulation of information over long timescales. Neuron. 2012;76(2):423-434.

@@ -214,6 +214,10 @@ Named tuple:
 
 - `ph::Array{Float64, 4}`: cross-power spectrum phase in radians, shape `(channels, channels, frequencies, epochs)`
 - `f::Vector{Float64}`: cross-power spectrum frequencies
+
+# See also
+
+`phdiff()`, `ispc()`, `phases()`
 """
 function cph(
     obj::NA.NEURO;
@@ -251,6 +255,10 @@ Named tuple:
 
 - `ph::Array{Float64, 3}`: cross-power spectrum phase in radians, shape `(channels, frequencies, epochs)`
 - `f::Vector{Float64}`: cross-power spectrum frequencies
+
+# See also
+
+`phdiff()`, `ispc()`, `phases()`
 """
 function cph(
     obj1::NA.NEURO,

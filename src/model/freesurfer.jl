@@ -128,7 +128,11 @@ Named tuple, in MRI surface RAS coordinates (`:tkr`):
 - `src::Union{Nothing, NeuroAnalyzer.SOURCESPACE}`: cortical source space (`nothing` without `:cortex`)
 - `surfaces::Dict{String, NeuroAnalyzer.SURFACE}`: `"lh.white"`, `"lh.pial"`, `"lh.inflated"` and the same of `"rh"`, with the regions of the Desikan-Killiany atlas (`:aparc`)
 
-# Example
+# See also
+
+`import_simnibs_head()`, `forward()`, `forward_eeg()`, `coregister()`
+
+# Examples
 
 ```julia
 head = run_freesurfer("anna_T1.nii.gz"; subject = "anna", subjects_dir = "subjects")

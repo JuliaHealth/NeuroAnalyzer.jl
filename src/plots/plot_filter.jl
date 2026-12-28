@@ -248,6 +248,17 @@ The filter is designed with `filter_create` (same validation, automatic FIR orde
 
 - `Union{Vector{Float64}, ZeroPoleGain{:z, ComplexF64, ComplexF64, Float64}, Biquad{:z, Float64}}`: the last valid filter, if `gui=true`
 - `GLMakie.Figure`: the figure, if `gui=false`
+
+# See also
+
+`filter()`, `filter_create()`, `filter_report()`, `plot_polezero()`
+
+# Examples
+
+```julia
+plot_filter(; fs = 256, fprototype = :butterworth, ftype = :lp, cutoff = 40, order = 8,
+    gui = false)
+```
 """
 function plot_filter(;
     fs::Int64,
@@ -471,6 +482,16 @@ Plot the frequency response of a filter for the sampling rate of a NEURO object.
 
 - `Union{Vector{Float64}, ZeroPoleGain{:z, ComplexF64, ComplexF64, Float64}, Biquad{:z, Float64}}`: the last valid filter, if `gui=true`
 - `GLMakie.Figure`: the figure, if `gui=false`
+
+# See also
+
+`filter()`, `filter_create()`, `filter_report()`, `plot_polezero()`
+
+# Examples
+
+```julia
+plot_filter(eeg; fprototype = :fir, ftype = :bp, cutoff = (1, 40), bw = 1, gui = false)
+```
 """
 function plot_filter(
     obj::NA.NEURO;
@@ -520,17 +541,18 @@ Plot a polar pole-zero map for digital filter analysis showing poles and zeros i
 
 # Arguments
 
-- `fig::Vector{Complex{Float64}}`: vector of complex pole locations in the z-plane
-- `z::Vector{Complex{Float64}}`: vector of complex zero locations in the z-plane
-- `m::Tuple{Real, Real}=(0, 0)`: major value to plot
-- `title::String=""`: plot title
-- `ticks::Bool=false`: if `true`, draw x- and y-axis ticks
-- `ms::Symbol=:circle`: marker shape for drawing complex numbers (`:circle` or `:xcross`)
+- `pol::Vector{Complex{Float64}}`: vector of complex pole locations in the z-plane
+- `zer::Vector{Complex{Float64}}`: vector of complex zero locations in the z-plane
+- `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_filter()`, `filter_create()`
 """
 function plot_polezero(
     pol::Vector{Complex{Float64}},

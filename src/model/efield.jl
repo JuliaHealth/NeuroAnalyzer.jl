@@ -21,6 +21,10 @@ Named tuple:
 - `norm_e::Matrix{Float64}`: magnitude of the electric field (rows: y, columns: x)
 - `ex::Matrix{Float64}`: X component of the unit field direction
 - `ey::Matrix{Float64}`: Y component of the unit field direction
+
+# See also
+
+`plot_efield2d()`
 """
 function efield2d(
     q::Vector{Int64},

@@ -37,6 +37,10 @@ Sleep stages, trends and calculated parameters (the other `.rsl` files) are not 
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_edf()`, `import_recording()`
 """
 function import_alice4(
     file_name::String;

@@ -13,6 +13,10 @@ Detect pinches in TPT recording: peaks of the movement envelope (3-D acceleratio
 # Returns
 
 - `Vector{Int64}`: index of pinches locations
+
+# See also
+
+`tpt()`, `tpt_analyze()`
 """
 function tpt_detect(obj::NA.NEURO)::Vector{Int64}
     _check_datatype(obj, "tpt")
@@ -43,9 +47,20 @@ Named tuple:
 - `t_rmssd::Float64`: ("root mean square of successive differences"), the square root of the mean of the squares of the successive differences between adjacent intervals [ms]; `NaN` for < 3 pinches
 - `t_sdsd::Float64`: ("standard deviation of successive differences"), the standard deviation of the successive differences between adjacent intervals [ms]; `NaN` for < 4 pinches
 
-# Note
+# Notes
 
 Return nothing if no pinches are detected.
+
+# See also
+
+`tpt()`, `tpt_detect()`
+
+# Examples
+
+```julia
+obj = tpt(; duration = 20, port_name = "/dev/ttyUSB0", file_name = "tpt.hdf")
+tpt_analyze(obj)
+```
 """
 function tpt_analyze(
     obj::NA.NEURO,

@@ -10,12 +10,26 @@ Return list of channel names of specified type or their numbers if names are spe
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}=""`: channel name or list of channel names
 - `type::Union{String, Vector{String}, Symbol}=:all`: channel type(s); `:all` (or `"all"`): all channels
-- `wl::Real`: return NIRS channels for wavelength (in nm)
+- `wl::Real=0`: return NIRS channels for wavelength (in nm)
 - `exclude::Union{String, Vector{String}, Regex}=""`: channel name or list of channel names to exclude from the list
 
 # Returns
 
 - `ch::Union{Vector{String}, Vector{Int64}}`: channel names (when `ch` is not given) or channel numbers (when `ch` is given); both in the order of the channels in the object, without duplicates
+
+# See also
+
+`channel_cluster()`, `channel_pick()`, `labels()`, `chtypes()`
+
+# Examples
+
+```julia
+# names of the EEG channels
+get_channel(eeg; type = "eeg")
+# channel numbers
+get_channel(eeg; ch = ["Fz", "Cz"])
+get_channel(eeg; ch = r"^F")
+```
 """
 function get_channel(
     obj::NA.NEURO;

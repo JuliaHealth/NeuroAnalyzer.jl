@@ -89,6 +89,10 @@ Named tuple:
 - `s1ph::Array{Float64, 3}`: signal 1 phases, shape (channels, samples, epochs)
 - `s2ph::Array{Float64, 3}`: signal 2 phases, shape (channels, samples, epochs)
 
+# See also
+
+`plv()`, `wpli()`, `ispc()`
+
 # References
 
 1. Aydore S, Pantazis D, Leahy RM. A note on the phase locking value and its properties. NeuroImage. 2013 July;74:231–44.
@@ -175,6 +179,10 @@ Unlike the standard PLV, the imaginary component is insensitive to spurious zero
 # Returns
 
 - `ipl::Array{Float64, 3}`: IPLV matrix, shape `(channels, channels, epochs)`; symmetric with zeros on the diagonal
+
+# See also
+
+`plv()`, `wpli()`, `ispc()`
 
 # References
 

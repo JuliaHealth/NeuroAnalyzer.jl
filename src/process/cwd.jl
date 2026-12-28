@@ -101,6 +101,19 @@ Perform continuous wavelet decomposition on selected channels of a NEURO object.
 # Returns
 
 - `Array{Float64, 4}` or `Array{ComplexF64, 4}`: CWT coefficients of shape `(channels, n_scales, samples, epochs)`
+
+# See also
+
+`icwd()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 4)
+c = cwd(e; ch = "Fz")
+# channel 1, epoch 1
+s = icwd(c[1, :, :, 1])
+```
 """
 function cwd(
     obj::NA.NEURO;
@@ -134,6 +147,19 @@ Reconstructs the original signal from a CWT coefficient matrix produced by [`cwd
 # Returns
 
 - `Vector{Float64}`: reconstructed signal
+
+# See also
+
+`cwd()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 4)
+c = cwd(e; ch = "Fz")
+# channel 1, epoch 1
+s = icwd(c[1, :, :, 1])
+```
 """
 function icwd(
     ct::AbstractMatrix{<:Number};

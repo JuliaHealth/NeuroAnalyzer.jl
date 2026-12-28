@@ -359,6 +359,19 @@ The other methods use absolute criteria:
 # Returns
 
 - `Vector{Bool}`: bad-channel mask (length = number of selected channels); `true` = bad
+
+# See also
+
+`epoch_reject()`, `segment_reject()`, `sphinterpolate_channel()`, `delete_channel()`
+
+# Examples
+
+```julia
+bad = channel_reject(eeg; ch = "eeg")
+bad = channel_reject(eeg; ch = "eeg", method = [:flat, :var, :kurt], z = 5)
+# labels of the bad channels
+labels(eeg)[get_channel(eeg; ch = "eeg")][bad]
+```
 """
 function channel_reject(
     obj::NA.NEURO;
@@ -409,17 +422,64 @@ end
 """
     channel_reject!(obj; <keyword arguments>)
 
-Detect bad channels and mark them in the `:bad_channel` field of the object header in-place. See `channel_reject()` for the methods and arguments.
+Detect bad channels using one or more artifact-detection methods and mark them in the `:bad_channel` field of the object header in-place.
+
+Each method flags channels in each epoch; a channel is marked bad if any of the selected methods flags it in at least a fraction `tc` of the epochs (for a continuous recording, in its only epoch). The marks of the selected channels are replaced, those of the other channels are not changed.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- other arguments as in `channel_reject()`
+- `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods (see below): `:flat`, `:rmse`, `:rmsd`, `:euclid`, `:var`, `:p2p`, `:tkeo`, `:kurt`, `:z`, `:ransac`, `:amp`, `:imp`; default: flat signal, amplitude and jumps (peak-to-peak amplitude)
+- `w::Int64=sr(obj)`: window length in samples (default = 1 s), used by `:flat`, `:p2p` and `:ransac`
+- `flat_tol::Float64=0.1`: a window is flat if the standard deviation of the signal in it is < `flat_tol` (signal units)
+- `flat_fr::Float64=0.3`: a channel is flat if more than this fraction of its windows is flat
+- `p::Float64=0.99`: `:z` flags only channels with more than `1 - p` of outlying samples
+- `tc::Float64=0.2`: fraction of epochs in which a channel must be flagged to be marked bad
+- `tkeo_method::Symbol=:pow`: TKEO variant; see `tkeo()` for options
+- `z::Real=3.5`: robust z-score threshold of the statistical methods (and of outlying samples in `:z`); must be > 0
+- `ransac_r::Float64=0.6`: `:ransac` flags only channels whose correlation with the signal predicted from their neighbors is below `ransac_r`
+- `ransac_tr::Float64=0.4`: not used (kept for compatibility)
+- `ransac_t::Float64=100.0`: not used (kept for compatibility)
+- `amp_t::Real=400.0`: amplitude threshold (signal units); channels with `|signal| > amp_t` are flagged
+- `imp_t::Real=50.0`: impedance threshold (kΩ) of `:imp`; must be > 0. The accepted impedance depends on the electrodes and the amplifier: usually 5–10 kΩ for passive gel electrodes, about 25 kΩ for active electrodes, 50–100 kΩ for saline nets with high-impedance amplifiers
+
+# Detection methods
+
+The statistical methods compute a statistic for each channel and epoch and flag channels whose robust z-score (median/MAD, computed across the channels of each epoch) exceeds `z`; they (and `:ransac`) need at least 3 channels:
+
+- `:var`: variance (log); flags both high (noise, artifacts) and low (flat, bridged, disconnected) variance
+- `:p2p`: largest peak-to-peak amplitude in windows of `w` samples (log): jumps, pops, large artifacts
+- `:kurt`: kurtosis: spiky signals (electrode pops, spikes)
+- `:tkeo`: mean Teager-Kaiser energy (log): high-frequency activity (muscle, noise)
+- `:rmse`: RMS deviation from the median signal of all channels (log): channels different from the others
+- `:rmsd`: as `:rmse`, ignoring a constant offset
+- `:euclid`: as `:rmse`, Euclidean distance
+- `:z`: fraction of outlying samples (robust z-score within the channel > `z`), which must also exceed `1 - p`: spikes, pops, bursts of artifacts
+
+The other methods use absolute criteria:
+
+- `:flat`: more than `flat_fr` of windows with SD < `flat_tol`: disconnected, saturated channels
+- `:amp`: `|signal| > amp_t` (the signal should be filtered, e.g. high-pass, so that DC offsets do not exceed the threshold)
+- `:ransac`: correlation with the signal predicted from the 3 nearest channels (inverse-distance weighted mean; median over windows of `w` samples) is abnormally low compared with the other channels (robust z-score < `-z`) and below `ransac_r`; requires channel locations
+- `:imp`: impedance of the electrode > `imp_t`; does not use the signal. The impedances (`obj.header.recording[:impedance]`, kΩ) are imported from EGI MFF, Neuroscan CNT, BrainVision, Curry, GDF, NWB, BIDS and FieldTrip files that contain them. Channels of unknown impedance (`NaN`) are not flagged; if all selected channels are of unknown impedance, an error is thrown. The impedance was measured once, usually before the recording: combine `:imp` with other methods to detect electrodes that got worse later
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`epoch_reject()`, `segment_reject()`, `sphinterpolate_channel()`, `delete_channel()`
+
+# Examples
+
+```julia
+channel_reject!(eeg; ch = "eeg")
+channel_reject!(eeg; ch = "eeg", method = [:flat, :var, :kurt], z = 5)
+# labels of the bad channels
+labels(eeg)[eeg.header.recording[:bad_channel]]
+```
 """
 function channel_reject!(
     obj::NA.NEURO;
@@ -506,7 +566,17 @@ With many channels and `nbad = 1`, the statistical methods are sensitive: the ro
 
 - `Vector{Int64}`: sorted indices of bad epochs
 
-See also `epoch_reject!()`, which marks the bad epochs in the epoch metadata (`obj.epochs.reject`).
+# See also
+
+`channel_reject()`, `segment_reject()`, `delete_epoch()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+bad = epoch_reject(e; ch = "eeg", method = [:flat, :amp], amp_t = 150)
+e = delete_epoch(e; ep = bad)
+```
 """
 function epoch_reject(
     obj::NA.NEURO;
@@ -557,21 +627,47 @@ end
 """
     epoch_reject!(obj; <keyword arguments>)
 
-Detect bad epochs and mark them in the `reject` column of the epoch metadata (`obj.epochs`) in-place. Epochs marked before stay marked (e.g. by a previous run with other channels or methods); to clear the marks use `obj.epochs.reject .= false`. See `epoch_reject()` for the methods and arguments.
+Detect bad epochs using one or more artifact-detection methods and mark them in the `reject` column of the epoch metadata (`obj.epochs`) in-place. Epochs marked before stay marked (e.g. by a previous run with other channels or methods); to clear the marks use `obj.epochs.reject .= false`.
+
+Each method flags channels in each epoch; an epoch is marked bad if at least `nbad` channels are flagged in it by any of the selected methods. The statistical methods compare each epoch with the other epochs of the same channel (robust z-score across epochs), so that channels with naturally larger or smaller signals are not penalized.
 
 Epochs that contain a bad segment (a marker of type `"BAD"`, e.g. marked in the interactive signal plot) are also marked, if the marker applies to all channels or to at least one of the channels `ch`.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
+- `method`: `Symbol[]`: no detection, only the bad segments are used; otherwise as in `channel_reject()`
+- `w`, `flat_tol`, `flat_fr`, `p`, `tc`, `tkeo_method`, `z`, `ransac_r`, `ransac_tr`, `ransac_t`, `amp_t`, `imp_t`: as in `channel_reject()`; `tc` is not used
+- `nbad::Int64=1`: minimum number of flagged channels to mark an epoch as bad; must be in `[1, number of selected channels]` (without the channels left out by `:imp`)
 - `bad_markers::Bool=true`: if `true`, mark the epochs that contain a bad segment
-- `method`: as in `epoch_reject()`; `Symbol[]`: no detection, only the bad segments are used
-- other arguments as in `epoch_reject()`
+
+# Detection methods
+
+As in `channel_reject()`; the statistical methods need at least 3 epochs. `:z` flags epochs in which more than `1 - p` of the samples of a channel are outlying (robust z-score > `z`, computed from all epochs of the channel).
+
+`:imp` is different: the impedance is one value per channel, so it cannot distinguish the epochs. Channels with impedance > `imp_t` are left out of the detection by the other methods, so that one bad electrode does not reject all epochs; `:imp` must be combined with at least one other method, e.g. `method = [:flat, :amp, :p2p, :imp]`.
+
+With many channels and `nbad = 1`, the statistical methods are sensitive: the robust z-scores of e.g. kurtosis have heavy tails, so spiky but artifact-free epochs may be flagged. Increase `z` or `nbad` to make the detection stricter.
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`channel_reject()`, `segment_reject()`, `delete_epoch()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+epoch_reject!(e; ch = "eeg", method = [:flat, :amp], amp_t = 150)
+# only the epochs that contain bad segments
+epoch_reject!(e; ch = "eeg", method = Symbol[])
+# delete the marked epochs
+delete_epoch!(e; ep = findall(e.epochs.reject))
+```
 """
 function epoch_reject!(
     obj::NA.NEURO;
@@ -678,7 +774,15 @@ As in `epoch_reject()` (`:imp` leaves the channels with high impedance out); the
 
 - `DataFrame`: bad segments, with columns `:start` (s), `:length` (s) and `:channel` (labels of the channels flagged in the segment)
 
-See also `segment_reject!()`, which adds the bad segments as markers of type `"BAD"`.
+# See also
+
+`channel_reject()`, `epoch_reject()`, `trim()`
+
+# Examples
+
+```julia
+seg = segment_reject(eeg; ch = "eeg", method = [:flat, :amp], amp_t = 150)
+```
 """
 function segment_reject(
     obj::NA.NEURO;
@@ -774,18 +878,42 @@ end
 """
     segment_reject!(obj; <keyword arguments>)
 
-Detect bad segments of a continuous recording and add them as markers of type `"BAD"` (value `"auto"`) in-place. The bad segments are used like those marked manually: with `exclude_bad_segments = true`, `epoch()` skips the epochs overlapping them and the analyses of continuous signals (e.g. `psd()`, `band_power()`) leave them out; `epoch_reject!()` marks the epochs containing them as rejected; they are shown in the signal plot and can be edited in the interactive plot. Markers identical to existing ones (e.g. added by a previous run) are not added again. See `segment_reject()` for the methods and arguments.
+Detect bad segments of a continuous recording using one or more artifact-detection methods and add them as markers of type `"BAD"` (value `"auto"`) in-place.
+
+The recording is divided into consecutive segments of `seg_len` seconds (the last segment ends at the end of the recording, overlapping the previous one if the recording length is not a multiple of `seg_len`), which are tested as the epochs in `epoch_reject()`: each method flags channels in each segment; a segment is bad if at least `nbad` channels are flagged in it by any of the selected methods. The statistical methods compare each segment with the other segments of the same channel (robust z-score across segments). Consecutive bad segments are merged.
+
+The bad segments are used like those marked manually: with `exclude_bad_segments = true`, `epoch()` skips the epochs overlapping them and the analyses of continuous signals (e.g. `psd()`, `band_power()`) leave them out; `epoch_reject!()` marks the epochs containing them as rejected; they are shown in the signal plot and can be edited in the interactive plot. Markers identical to existing ones (e.g. added by a previous run) are not added again.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous, 1 epoch)
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous, 1 epoch); modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
+- `seg_len::Real=1.0`: segment length in seconds
+- `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods, as in `channel_reject()`
+- `w::Int64=sr(obj)`: window length in samples (default = 1 s), used by `:flat`, `:p2p` and `:ransac`; a window longer than `seg_len` is the whole segment
+- `flat_tol`, `flat_fr`, `p`, `tkeo_method`, `z`, `ransac_r`, `amp_t`, `imp_t`: as in `channel_reject()`; `flat_fr` is the fraction of flat windows within a segment
+- `nbad::Int64=1`: minimum number of flagged channels to mark a segment as bad; must be in `[1, number of selected channels]` (without the channels left out by `:imp`)
 - `ch_markers::Bool=false`: if `true`, each marker applies to the channels flagged in the segment; if `false`, to all channels
-- other arguments as in `segment_reject()`
+
+# Detection methods
+
+As in `epoch_reject()` (`:imp` leaves the channels with high impedance out); the statistical methods need at least 3 segments. Each channel of each segment is tested, so with long recordings and many channels the statistical methods also flag some artifact-free segments (`:p2p` a few, `:kurt`, `:tkeo` and `:var` many more); increase `z` or `nbad` to make the detection stricter. `:amp` (absolute threshold) needs a signal without DC offsets (e.g. high-pass filtered).
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`channel_reject()`, `epoch_reject()`, `trim()`
+
+# Examples
+
+```julia
+segment_reject!(eeg; ch = "eeg", method = [:flat, :amp], amp_t = 150)
+# epochs without the bad segments
+e = epoch(eeg; ep_len = 2, exclude_bad_segments = true)
+```
 """
 function segment_reject!(
     obj::NA.NEURO;

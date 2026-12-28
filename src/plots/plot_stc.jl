@@ -30,6 +30,17 @@ Plot a source estimate of a cortical source space on the full surfaces of the su
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` or `file_name`
+
+# See also
+
+`apply_inverse()`, `import_stc()`, `stc_surface()`, `plot_surface()`
+
+# Examples
+
+```julia
+stc = import_stc("audvis-lh.stc", import_src("oct-6-src.fif"); units = "dSPM")
+plot_stc(stc, import_surf("lh.inflated"); smooth = 10, gui = false)
+```
 """
 function plot_stc(
     stc::NA.SOURCEESTIMATE,

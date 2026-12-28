@@ -118,6 +118,17 @@ The signal is decomposed into Intrinsic Mode Functions (IMFs), from the fastest 
 # Returns
 
 - `Matrix{Float64}`: intrinsic mode functions (IMF) by rows, with the residual as the last row; the rows sum to the signal
+
+# See also
+
+`hhtspectrogram()`, `plot_imf()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+imf = emd(e; ch = "Fz", ep = 1)
+```
 """
 function emd(
     obj::NA.NEURO;

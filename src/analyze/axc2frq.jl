@@ -13,6 +13,10 @@ Finds peaks in an auto-/cross-correlation or covariance vector, converts their l
 # Returns
 
 - `Vector{Float64}`: frequencies (Hz) dominating in the auto-/cross-correlation/covariance, sorted in ascending order
+
+# See also
+
+`acor()`, `acov()`, `acw()`, `pacor()`, `xcor()`, `xcov()`
 """
 function axc2frq(c::AbstractVector, l::AbstractVector)::Vector{Float64}
     # find indices of local peaks in the correlation/covariance vector

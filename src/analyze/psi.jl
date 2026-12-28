@@ -100,13 +100,22 @@ Calculate Phase Slope Index (PSI) for two NEURO objects.
 - `ch2::Union{String, Vector{String}, Regex}`: channel name(s) in `obj2`
 - `ep1::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj1`; `:all`: all epochs
 - `ep2::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj2`; `:all`: all epochs
-- `flim::Tuple{Real, Real}=(1, sr(obj1) / 2 - 1))`: frequency limits
+- `flim::Tuple{Real, Real}=(1, sr(obj1) / 2 - 1)`: frequency limits
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
 # Returns
 
 - `Matrix{Tuple{Float64, Float64}}`: PSI values (ch1 → ch2, ch2 → ch1), shape (channels, epochs)
 
+# See also
+
+`dpli()`, `granger()`
+
+# Examples
+
+```julia
+p = psi(eeg, eeg; ch1 = "F3", ch2 = "F4", flim = (8, 13))
+```
 """
 function psi(
     obj1::NA.NEURO,
@@ -163,12 +172,21 @@ Calculate Phase Slope Index (PSI) for a NEURO object.
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `flim::Tuple{Real, Real}=(1, sr(obj) / 2 - 1))`: frequency limits
+- `flim::Tuple{Real, Real}=(1, sr(obj) / 2 - 1)`: frequency limits
 
 # Returns
 
 - `Array{Tuple{Float64, Float64}, 3}`: PSI values, shape (channels, channels, epochs); `[i, j]` = (i → j, j → i)
 
+# See also
+
+`dpli()`, `granger()`
+
+# Examples
+
+```julia
+p = psi(eeg; ch = "eeg", flim = (8, 13))
+```
 """
 function psi(
     obj::NA.NEURO;

@@ -127,6 +127,10 @@ Each sequence is also compared with itself, so approximate entropy is always def
 
 All pairs of sequences are compared: the calculation is slow for long signals (e.g. minutes of a continuous recording); divide them into epochs.
 
+# See also
+
+`multiscale_entropy()`, `permutation_entropy()`, `spectral_entropy()`, `entropy()`, `negentropy()`
+
 # References
 
 1. Pincus SM. Approximate entropy as a measure of system complexity. Proc Natl Acad Sci U S A. 1991;88(6):2297-2301.

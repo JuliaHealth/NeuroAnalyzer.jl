@@ -23,6 +23,10 @@ Approximated as `1.253 × std(x) / √n` (valid for large normal samples).
 # Returns
 
 - `Float64`: standard error of the median
+
+# See also
+
+`sen()`, `sep()`
 """
 function semd(x::AbstractVector)::Float64
     # validate
@@ -39,12 +43,17 @@ Calculate the standard error of a proportion.
 Computed as `√(p(1 − p) / n)`.
 
 # Arguments
+
 - `p::Float64`: proportion; must be in `[0, 1]`
 - `n::Int64`: number of observations; must be ≥ 1
 
 # Returns
 
 - `Float64`: standard error of the proportion
+
+# See also
+
+`sen()`, `semd()`
 """
 function sep(p::Float64, n::Int64)::Float64
     # validate
@@ -66,6 +75,10 @@ Calculate the standard error of a count (`√n`).
 # Returns
 
 - `Float64`: √n.
+
+# See also
+
+`sep()`, `semd()`
 """
 function sen(n::Int64)::Float64
     # validate
@@ -91,6 +104,10 @@ For equal-length vectors this equals `√(SEM(x)² + SEM(y)²)`.
 # Returns
 
 - `Float64`: standard error of the mean difference
+
+# See also
+
+`sen_diff()`, `sep_diff()`
 """
 function sem_diff(x::AbstractVector, y::AbstractVector)::Float64
     # validate
@@ -112,6 +129,7 @@ Calculate the standard error of the difference between two proportions.
 Computed as `√(p1(1−p1)/n1 + p2(1−p2)/n2)`.
 
 # Arguments
+
 - `p1::Float64`: proportion of group 1; must be in `[0, 1]`
 - `p2::Float64`: proportion of group 2; must be in `[0, 1]`
 - `n1::Int64`: group 1 sample size; must be ≥ 1
@@ -120,6 +138,10 @@ Computed as `√(p1(1−p1)/n1 + p2(1−p2)/n2)`.
 # Returns
 
 - `Float64`: standard error of the difference in proportions
+
+# See also
+
+`sem_diff()`, `sen_diff()`
 """
 function sep_diff(
     p1::Float64,
@@ -151,6 +173,10 @@ Computed as `√(n1 + n2)`.
 # Returns
 
 - `Float64`: `√(n1 + n2)`
+
+# See also
+
+`sem_diff()`, `sep_diff()`
 """
 function sen_diff(n1::Int64, n2::Int64)::Float64
     # validate
@@ -176,6 +202,10 @@ Requires `n ≥ 3` so that the denominator is non-zero.
 # Returns
 
 - `Float64`: standard error of skewness
+
+# See also
+
+`sek()`
 """
 function ses(x::AbstractVector)::Float64
     # validate
@@ -197,6 +227,10 @@ Calculate the standard error of skewness for a sample of size `n`.
 # Returns
 
 - `Float64`: standard error of skewness
+
+# See also
+
+`sek()`
 """
 function ses(n::Int64)::Float64
     # validate
@@ -221,6 +255,10 @@ Requires `n ≥ 4` so that the `(n−3)` term in the denominator is non-zero.
 # Returns
 
 - `Float64`: standard error of kurtosis
+
+# See also
+
+`ses()`
 """
 function sek(x::AbstractVector)::Float64
     # validate
@@ -244,6 +282,10 @@ Computed as `2 × (n−1) × √(6n / ((n−2)(n−3)(n+3)(n+5)))`.
 # Returns
 
 - `Float64`: standard error of kurtosis
+
+# See also
+
+`ses()`
 """
 function sek(n::Int64)::Float64
     # validate

@@ -28,6 +28,10 @@ The upper triangle of the matrix is drawn (red: positive, blue: negative values)
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`pli()`, `fc_matrix()`, `plot_matrix()`
 """
 function plot_connectivity_circle(
     m::AbstractMatrix;
@@ -206,6 +210,18 @@ Calculate and plot the phase synchronization between the channels of a NEURO obj
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`pli()`, `fc_matrix()`, `plot_matrix()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+plot_connectivity_circle(e; ch = "eeg", measure = :pli, ep = 1, threshold = 0.2,
+    threshold_type = :geq)
+```
 """
 function plot_connectivity_circle(
     obj::NA.NEURO;

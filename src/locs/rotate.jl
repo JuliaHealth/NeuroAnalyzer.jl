@@ -21,6 +21,17 @@ Rotate channel locations around the Z axis.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`locs_rotx()`, `locs_roty()`, `locs_transform()`
+
+# Examples
+
+```julia
+# 90° in the xy plane
+locs = locs_rotz(locs; a = 90)
+```
 """
 function locs_rotz(
     locs::DataFrame;
@@ -55,11 +66,11 @@ end
 """
     locs_rotz!(locs; <keyword arguments>)
 
-Rotate channel locations in the xy-plane.
+Rotate channel locations around the Z axis in-place.
 
 # Arguments
 
-- `locs::DataFrame`
+- `locs::DataFrame`: modified in-place
 - `a::Real`: angle of rotation (in degrees); positive angle rotates anti-clockwise
 - `polar::Bool=true`: modify polar coordinates
 - `cart::Bool=true`: modify Cartesian coordinates
@@ -68,6 +79,17 @@ Rotate channel locations in the xy-plane.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_rotx()`, `locs_roty()`, `locs_transform()`
+
+# Examples
+
+```julia
+# 90° in the xy plane
+locs_rotz!(locs; a = 90)
+```
 """
 function locs_rotz!(
     locs::DataFrame;
@@ -98,6 +120,10 @@ Rotate channel locations around the Y axis (in the XZ-plane).
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`locs_rotx()`, `locs_rotz()`, `locs_transform()`
 """
 function locs_roty(
     locs::DataFrame;
@@ -139,11 +165,11 @@ end
 """
     locs_roty!(locs; <keyword arguments>)
 
-Rotate channel locations around the Y axis (in the XZ-plane).
+Rotate channel locations around the Y axis in-place (in the XZ-plane).
 
 # Arguments
 
-- `locs::DataFrame`
+- `locs::DataFrame`: modified in-place
 - `a::Real`: angle of rotation (in degrees); positive angle rotates clockwise
 - `polar::Bool=true`: modify polar coordinates
 - `cart::Bool=true`: modify Cartesian coordinates
@@ -152,6 +178,10 @@ Rotate channel locations around the Y axis (in the XZ-plane).
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_rotx()`, `locs_rotz()`, `locs_transform()`
 """
 function locs_roty!(
     locs::DataFrame;
@@ -182,6 +212,10 @@ Rotate channel locations around the X axis (in the YZ-plane).
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`locs_roty()`, `locs_rotz()`, `locs_transform()`
 """
 function locs_rotx(
     locs::DataFrame;
@@ -223,11 +257,11 @@ end
 """
     locs_rotx!(locs; <keyword arguments>)
 
-Rotate channel locations around the X axis (in the YZ-plane).
+Rotate channel locations around the X axis in-place (in the YZ-plane).
 
 # Arguments
 
-- `locs::DataFrame`
+- `locs::DataFrame`: modified in-place
 - `a::Real`: angle of rotation (in degrees); positive angle rotates anti-clockwise
 - `polar::Bool=true`: modify polar coordinates
 - `cart::Bool=true`: modify Cartesian coordinates
@@ -236,6 +270,10 @@ Rotate channel locations around the X axis (in the YZ-plane).
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_roty()`, `locs_rotz()`, `locs_transform()`
 """
 function locs_rotx!(
     locs::DataFrame;

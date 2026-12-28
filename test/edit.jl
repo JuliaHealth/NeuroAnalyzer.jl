@@ -1801,6 +1801,100 @@ e_tmp = delete_epoch(e10; ep = [2, 5])
 e_tmp = epoch_ts(e10; ts = -0.5)
 @test e_tmp.epoch_time ≈ e10.epoch_time .- 0.5
 
+@info "Test: merge_epochs()"
+let fs = 100, x = reshape(collect(1.0:4000.0), 2, 2000, 1)
+    # continuous signal of 20 s, 2 channels
+    c = create_object(; data_type = "eeg")
+    create_data!(c; data = x, fs = fs, type = "eeg")
+    add_marker!(c; start = 1.5, value = "a")
+    add_marker!(c; start = 7.2, len = 0.5, value = "b")
+    add_marker!(c; type = "BAD", start = 3.5, len = 2, value = "x")
+    first_smp(o, type) = t2s.(o.markers[o.markers.type .== type, :start], fs)
+    lens(o, type) = o.markers[o.markers.type .== type, :length]
+
+    # fixed-length epochs: the original signal and markers
+    e = epoch(c; ep_len = 2)
+    e0 = deepcopy(e)
+    m = merge_epochs(e)
+    @test m.data == c.data && nepochs(m) == 1
+    @test m.time_pts == c.time_pts && m.epoch_time == c.epoch_time
+    @test first_smp(m, "boundary") == 201:200:1801
+    @test all(m.markers[m.markers.type .== "boundary", :value] .== "epoch")
+    @test m.history[end] == "merge_epochs(obj; boundaries=:all, epoch_markers=false)"
+    g = merge_epochs(e; boundaries = :gaps)
+    @test isequal(g.markers, c.markers)
+    @test g.epochs.onset == [0.0] && g.epochs.reject == [false]
+    # the input is not changed and does not share the data
+    m.data .= 0
+    @test e.data == e0.data && isequal(e.markers, e0.markers) &&
+          isequal(e.epochs, e0.epochs)
+    # in-place
+    merge_epochs!(e0; boundaries = :gaps)
+    @test e0.data == g.data && isequal(e0.markers, g.markers)
+    @test e0.time_pts == g.time_pts && e0.epoch_time == g.epoch_time
+
+    # deleted epochs (2 s each): the joint is a gap, the bad segment is cut at it
+    d = merge_epochs(delete_epoch(e; ep = 3); boundaries = :gaps)
+    @test d.data == c.data[:, [1:400; 601:2000], :]
+    @test first_smp(d, "boundary") == [401]
+    @test first_smp(d, "BAD") == [351] && lens(d, "BAD") ≈ [0.5]
+    @test first_smp(d, "stim") == [151, 521] && lens(d, "stim")[2] ≈ 0.5
+    # the bad segment continues in the next epoch
+    d = merge_epochs(delete_epoch(e; ep = 1))
+    @test lens(d, "BAD") ≈ [2] && d.epochs.onset == [2.0]
+    @test length(first_smp(d, "boundary")) == 8
+
+    # rejected epochs are bad segments
+    r = deepcopy(e)
+    r.epochs.reject[[2, 10]] .= true
+    r = merge_epochs(r)
+    @test NA._bad_samples(r, 1:2) ==
+          [201 <= s <= 400 || 351 <= s <= 550 || s > 1800 for s = 1:2000]
+    @test r.epochs.reject == [false]
+
+    # marker-based epochs: time axis from 0, conditions kept as markers
+    o = epoch(c; marker_value = ["a", "b"], offset = 0.5, ep_len = 1.5)
+    @test o.epoch_time[1] == -0.5
+    m = merge_epochs(o; epoch_markers = true)
+    @test m.time_pts == m.epoch_time == (0:299) ./ fs
+    @test first_smp(m, "boundary") == [151] && m.epochs.condition == [""]
+    ep = m.markers[m.markers.type .== "epoch", :]
+    @test ep.value == ["a", "b"] && ep.length == [1.5, 1.5] &&
+          t2s.(ep.start, fs) == [1, 151]
+    e2 = epoch(m; marker_value = ["a", "b"], marker_type = "epoch", ep_len = 1.5)
+    @test e2.data == o.data && e2.epochs.condition == o.epochs.condition
+    @test merge_epochs(
+        epoch(c; marker_value = r"^b", ep_len = 1) |> x -> append_epoch(x, x),
+    ).epochs.condition == ["b"]
+    # epochs without a condition
+    m = merge_epochs(e; epoch_markers = true)
+    @test count(==("epoch"), m.markers.value) == 19
+
+    # a joint which already is a boundary gets no second marker
+    b = trim(c; seg = (2.0, 2.99))
+    @test first_smp(b, "boundary") == [201]
+    m = merge_epochs(epoch(b; ep_len = 2))
+    @test first_smp(m, "boundary") == 201:200:1601
+
+    # overlapping epochs: the shared parts are repeated
+    o = epoch(c; ep_len = 2, overlap = 1)
+    @test signal_len(merge_epochs(o)) == nepochs(o) * 200
+    @test NA._epochs_overlap(o.epochs, 200, fs) && !NA._epochs_overlap(e.epochs, 200, fs)
+    @test NA._epochs_overlap(o.epochs[[3, 1, 2], :], 200, fs)
+    @test !NA._epochs_overlap(o.epochs[[5, 1, 3], :], 200, fs)
+
+    # filters do not run across the joints
+    fkw = (; ch = "all", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 2,
+        report = false)
+    e3 = epoch(c; ep_len = 5)
+    @test NA.filter(merge_epochs(e3); fkw...).data[:, 501:1000, 1] ≈
+          NA.filter(e3; fkw...).data[:, :, 2]
+
+    @test_throws ArgumentError merge_epochs(c)
+    @test_throws ArgumentError merge_epochs(e; boundaries = :none)
+    @test_throws ArgumentError merge_epochs(average_epochs(e))
+end
+
 @info "Test: repair_boundaries()"
 # smooth channel (5 Hz sine), two cuts, a step of 100 at the first cut, a marker between the cuts
 rb_eeg = deepcopy(eeg)

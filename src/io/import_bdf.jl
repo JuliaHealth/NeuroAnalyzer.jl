@@ -28,6 +28,10 @@ The onsets of the annotations are relative to the first sample (the start of the
 - the Status channel keeps the 16 trigger bits (no scaling)
 - channel units are taken from the file header; channels whose NeuroAnalyzer unit is μV stored in V, mV or nV are converted to μV
 
+# See also
+
+`import_edf()`, `export_bdf()`, `import_recording()`
+
 # References
 
 1. https://www.biosemi.com/faq/file_format.htm

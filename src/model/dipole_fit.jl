@@ -258,6 +258,20 @@ The shape of the head is not taken into account; for localization in the brain u
     - `gof` (goodness of fit, 0–1, per fit)
     - `sphere_center`
     - `sphere_radius`
+
+# See also
+
+`plot_dipole()`, `export_dip()`, `forward()`, `apply_inverse()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+ch = get_channel(erp; ch = get_channel(erp; type = "eeg"))
+# the map at 100 ms (µV → V)
+s = erp.data[ch, [vsearch(0.1, erp.epoch_time)], 1] .* 1e-6
+d = dipole_fit(s, erp.locs[ch, :])
+```
 """
 function dipole_fit(
     s::AbstractMatrix{<:Real},
@@ -378,6 +392,10 @@ Fit a single equivalent current dipole to MEG and/or EEG data with a boundary el
 # Returns
 
 - `NeuroAnalyzer.DIPOLE`: positions (mm) and moments (nAm) in the head frame (`frame = :head`), goodness of fit (fraction of the variance of the (whitened) data explained), `sphere_center` and `sphere_radius`: sphere fitted to the inner skull (head frame, mm)
+
+# See also
+
+`plot_dipole()`, `export_dip()`, `forward()`, `apply_inverse()`
 """
 function dipole_fit(
     s::AbstractMatrix{<:Real},
@@ -434,6 +452,10 @@ Fit a single equivalent current dipole to EEG data with a 3-layer boundary eleme
 # Returns
 
 - `NeuroAnalyzer.DIPOLE`: head frame (mm, nAm)
+
+# See also
+
+`plot_dipole()`, `export_dip()`, `forward()`, `apply_inverse()`
 """
 function dipole_fit(
     s::AbstractMatrix{<:Real},

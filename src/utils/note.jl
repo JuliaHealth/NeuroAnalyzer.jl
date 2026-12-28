@@ -16,6 +16,10 @@ Return the header notes (`obj.header.notes`) stored in the object header.
 # Returns
 
 - `String`: header notes (empty string if no note has been set)
+
+# See also
+
+`add_note()`, `delete_note()`
 """
 function view_note(obj::NA.NEURO)::String
     return obj.header.notes
@@ -34,6 +38,10 @@ Return a copy of `obj` with the header notes set to `note`. The original object 
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new NEURO object with the updated header notes
+
+# See also
+
+`view_note()`, `delete_note()`
 """
 function add_note(obj::NA.NEURO; note::String)::NA.NEURO
     # create new dataset
@@ -50,12 +58,16 @@ Set the header notes in `obj` in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `note::String`: note text to store
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`view_note()`, `delete_note()`
 """
 function add_note!(obj::NA.NEURO; note::String)::Nothing
     obj.header.notes = note
@@ -76,6 +88,10 @@ Return a copy of `obj` with the header notes cleared. The original object is not
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new NEURO object with an empty header notes
+
+# See also
+
+`add_note()`, `view_note()`
 """
 function delete_note(obj::NA.NEURO)::NA.NEURO
     # create new dataset
@@ -92,11 +108,15 @@ Clear the header notes in `obj` in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`add_note()`, `view_note()`
 """
 function delete_note!(obj::NA.NEURO)::Nothing
     obj.header.notes = ""

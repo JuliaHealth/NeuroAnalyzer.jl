@@ -6,7 +6,7 @@ export cir
 export civ
 
 """
-    cl2z(ci; <keyword arguments>)
+    cl2z(cl; <keyword arguments>)
 
 Calculate Z-score of confidence level.
 
@@ -18,6 +18,10 @@ Calculate Z-score of confidence level.
 # Returns
 
 - `Float64`: corresponding Z-score
+
+# See also
+
+`crit_z()`
 """
 function cl2z(cl::Float64; twotailed::Bool = true)::Float64
     # validate
@@ -46,6 +50,10 @@ Calculate the confidence interval for the mean.
 # Returns
 
 - `Tuple{Float64, Float64}`: `(lower_bound, upper_bound)`; the interval covers the mean with probability `cl`
+
+# See also
+
+`cimd()`, `cir()`, `civ()`, `cip()`
 """
 function cim(
     x::AbstractVector;
@@ -102,6 +110,10 @@ Uses the order-statistic (binomial, normal approximation) method: the bounds are
 # Returns
 
 - `Tuple{Float64, Float64}`: `(lower_bound, upper_bound)`
+
+# See also
+
+`cim()`, `cir()`, `civ()`, `cip()`
 """
 function cimd(x::AbstractVector; cl::Float64 = 0.95)::Tuple{Float64, Float64}
     # validate
@@ -126,6 +138,10 @@ Medians are taken along the first dimension; the order-statistic CI method (see 
 # Returns
 
 - `Tuple{Float64, Float64}`: `(lower_bound, upper_bound)`
+
+# See also
+
+`cim()`, `cir()`, `civ()`, `cip()`
 """
 function cimd(x::AbstractArray; cl::Float64 = 0.95)::Tuple{Float64, Float64}
     # validate
@@ -150,6 +166,17 @@ Calculate the confidence interval for a proportion using the normal approximatio
 # Returns
 
 - `Tuple{Float64, Float64}`: `(lower_bound, upper_bound)`
+
+# See also
+
+`cim()`, `cimd()`, `cir()`, `civ()`
+
+# Examples
+
+```julia
+# 40% of 100
+cip(0.4, 100; cl = 0.95)
+```
 """
 function cip(p::Float64, n::Int64; cl::Float64 = 0.95)::Tuple{Float64, Float64}
     # validate
@@ -177,6 +204,10 @@ Calculate the confidence interval for a Pearson correlation coefficient computed
 # Returns
 
 - `Tuple{Float64, Float64}`: `(lower_bound, upper_bound)`
+
+# See also
+
+`cim()`, `cimd()`, `civ()`, `cip()`, `cor_test()`, `rfz()`, `r1r2_zscore()`
 """
 function cir(
     x::AbstractVector,
@@ -207,6 +238,10 @@ Transforms `r` to `z = arctanh(r)`, applies the normal CI, then back-transforms 
 # Returns
 
 - `Tuple{Float64, Float64}`: `(lower_bound, upper_bound)` in correlation units
+
+# See also
+
+`cim()`, `cimd()`, `civ()`, `cip()`, `cor_test()`, `rfz()`, `r1r2_zscore()`
 """
 function cir(; r::Float64, n::Int64, cl::Float64 = 0.95)::Tuple{Float64, Float64}
     # validate
@@ -273,6 +308,10 @@ Calculate the confidence interval for the variance using the chi-squared distrib
 # Returns
 
 - `Tuple{Float64, Float64}`: `(lower_bound, upper_bound)`
+
+# See also
+
+`cim()`, `cimd()`, `cir()`, `cip()`
 """
 function civ(x::AbstractVector; cl::Float64 = 0.95)::Tuple{Float64, Float64}
     # validate

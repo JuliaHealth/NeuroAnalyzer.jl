@@ -28,6 +28,17 @@ Channel types and units are taken from the file header (`hdr`). Files without it
 
 - `NeuroAnalyzer.NEURO` for EEG, MEG, and fNIRS data
 - `DataFrame` for event tables
+
+# See also
+
+`import_ft_surf()`, `import_recording()`
+
+# Examples
+
+```julia
+eeg = import_ft("data.mat"; type = :eeg)
+m = import_ft("events.mat"; type = :events)
+```
 """
 function import_ft(
     file_name::String;

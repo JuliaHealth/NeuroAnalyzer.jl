@@ -24,6 +24,10 @@ Both GDF 1.x and GDF 2.x variants are supported. Channels may have mixed data ty
 - `gain = (physical_max − physical_min) / (digital_max − digital_min)`
 - `value = (raw − digital_min) × gain + physical_min`
 
+# See also
+
+`import_edf()`, `import_recording()`
+
 # References
 
 1. Schlögl A et al. GDF v1.25. 1998.

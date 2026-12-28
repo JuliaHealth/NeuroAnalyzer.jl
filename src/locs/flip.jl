@@ -20,6 +20,10 @@ Flip channel locations along y axis.
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_flipx()`, `locs_flipz()`, `locs_swapxy()`
 """
 function locs_flipy(
     locs::DataFrame;
@@ -51,11 +55,11 @@ end
 """
     locs_flipy!(locs; <keyword arguments>)
 
-Flip channel locations along y axis.
+Flip channel locations along y axis in-place.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 - `polar::Bool=true`: modify polar coordinates
 - `cart::Bool=true`: modify Cartesian coordinates
 - `spherical::Bool=true`: modify spherical coordinates
@@ -63,6 +67,10 @@ Flip channel locations along y axis.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_flipx()`, `locs_flipz()`, `locs_swapxy()`
 """
 function locs_flipy!(
     locs::DataFrame; polar::Bool = true, cart::Bool = true, spherical::Bool = true,
@@ -87,6 +95,10 @@ Flip channel locations along x axis.
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_flipy()`, `locs_flipz()`, `locs_swapxy()`
 """
 function locs_flipx(
     locs::DataFrame;
@@ -116,11 +128,11 @@ end
 """
     locs_flipx!(locs; <keyword arguments>)
 
-Flip channel locations along x axis.
+Flip channel locations along x axis in-place.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 - `polar::Bool=true`: modify polar coordinates
 - `cart::Bool=true`: modify Cartesian coordinates
 - `spherical::Bool=true`: modify spherical coordinates
@@ -128,6 +140,10 @@ Flip channel locations along x axis.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_flipy()`, `locs_flipz()`, `locs_swapxy()`
 """
 function locs_flipx!(
     locs::DataFrame;
@@ -155,6 +171,10 @@ Flip channel locations along z axis.
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_flipx()`, `locs_flipy()`, `locs_swapxy()`
 """
 function locs_flipz(
     locs::DataFrame;
@@ -184,11 +204,11 @@ end
 """
     locs_flipz!(locs; <keyword arguments>)
 
-Flip channel locations along z axis.
+Flip channel locations along z axis in-place.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 - `polar::Bool=true`: modify polar coordinates
 - `cart::Bool=true`: modify Cartesian coordinates
 - `spherical::Bool=true`: modify spherical coordinates
@@ -196,6 +216,10 @@ Flip channel locations along z axis.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_flipx()`, `locs_flipy()`, `locs_swapxy()`
 """
 function locs_flipz!(
     locs::DataFrame;

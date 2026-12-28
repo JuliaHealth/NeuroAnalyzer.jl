@@ -306,6 +306,10 @@ The tool is shown in the window of NeuroTester (see `test_window()`): by default
 - Each gender and emotional aspect has 5 utterances in each language. **Play** and a click on the picture choose one of them at random, as the content of hallucinations is unpredictable; a change of the volume repeats the current one.
 - A click on the picture (view from above, nose up) places the source of the sound. The weight of each channel is `(1 − d)⁴`, where `d` is the distance to the ear; for the farther ear it is multiplied by 0.75. A source inside the drawn head has the same weight in both channels (0.81), so that the sound is heard inside the head; this is the position at the start.
 - The amplitude of each channel is the sound × volume × weight × $_AVH_GAIN.
+
+# See also
+
+`test_sound!()`
 """
 function avh(;
     language::String = "EN",

@@ -132,6 +132,16 @@ Create a cortical source space of a FreeSurfer subject: the vertices of the whit
 # Returns
 
 - `NeuroAnalyzer.SOURCESPACE`: spaces `:lh`, `:rh`; frame `:tkr` (MRI surface RAS)
+
+# See also
+
+`source_space_volume()`, `import_src()`, `forward()`
+
+# Examples
+
+```julia
+src = source_space("subjects/01"; spacing = "oct6")
+```
 """
 function source_space(
     subject_dir::String;
@@ -241,6 +251,17 @@ Create a volume source space: the points of a regular grid inside a closed surfa
 # Returns
 
 - `NeuroAnalyzer.SOURCESPACE`: space `:volume`; grid size and voxel → mm transform in `header[:spaces]`
+
+# See also
+
+`source_space()`, `forward()`
+
+# Examples
+
+```julia
+bem = import_bem("bem")
+src = source_space_volume(bem; pos = 7)
+```
 """
 function source_space_volume(
     surface::Union{NA.SURFACE, NA.BEM};

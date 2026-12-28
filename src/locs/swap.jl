@@ -16,6 +16,10 @@ Swap channel locations x and y axes: `(x, y) → (−y, x)`, i.e. a 90° rotatio
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_flipx()`, `locs_flipy()`, `locs_rotz()`
 """
 function locs_swapxy(
     locs::DataFrame;
@@ -46,11 +50,11 @@ end
 """
     locs_swapxy!(locs; <keyword arguments>)
 
-Swap channel locations x and y axes.
+Swap channel locations x and y axes in-place: `(x, y) → (−y, x)`, i.e. a 90° rotation about the z axis (so that nose direction +X becomes +Y).
 
 # Arguments
 
-- `locs::DataFrame`
+- `locs::DataFrame`: modified in-place
 - `polar::Bool=true`: modify polar coordinates
 - `cart::Bool=true`: modify Cartesian coordinates
 - `spherical::Bool=true`: modify spherical coordinates
@@ -58,6 +62,10 @@ Swap channel locations x and y axes.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_flipx()`, `locs_flipy()`, `locs_rotz()`
 """
 function locs_swapxy!(
     locs::DataFrame;

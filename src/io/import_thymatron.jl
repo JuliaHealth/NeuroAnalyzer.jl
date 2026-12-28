@@ -1,7 +1,7 @@
 export import_thymatron
 
 """
-    import_thymatron(file_name)
+    import_thymatron(file_name; <keyword arguments>)
 
 Import scanned images of EEG printed by Thymatron ECT equipment and return `NeuroAnalyzer.NEURO` object.
 
@@ -22,6 +22,10 @@ Image properties:
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_recording()`
 
 # References
 

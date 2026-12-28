@@ -180,6 +180,18 @@ The decomposition of a long continuous signal is preferred: calculate it before 
 - the samples of overlapping epochs are used several times (a warning is given)
 - epochs marked as rejected (`obj.epochs.reject`) are used as well (a warning is given): delete them before (`delete_epoch!()`)
 
+# See also
+
+`ica_find_artifacts()`, `plot_ica()`, `plot_icatopo()`, `ica_remove()`
+
+# Examples
+
+```julia
+i = ica_decompose(eeg; ch = "eeg", n = 15)
+# remove component 1
+eeg = ica_remove(eeg; ch = "eeg", ic = i.ic, ic_mw = i.ic_mw, ic_idx = 1)
+```
+
 # References
 
 1. Hyvärinen A, Oja E. Independent component analysis: algorithms and applications. Neural Netw. 2000;13(4-5):411-430.
@@ -418,7 +430,7 @@ function ica_remove(;
 end
 
 """
-    ica_remove(obj, ic, ic_mw; <keyword arguments>)
+    ica_remove(obj; <keyword arguments>)
 
 Remove independent component(s) from selected channels of a NEURO object: the back-projection of the removed components (`ic_mw[:, i] * ic[i, :]`) is subtracted from the signal, so channel means and the signal outside the ICA subspace are kept. The object may be continuous or epoched.
 
@@ -435,6 +447,18 @@ Remove independent component(s) from selected channels of a NEURO object: the ba
 # Returns
 
 - `NeuroAnalyzer.NEURO`: reconstructed NEURO object
+
+# See also
+
+`ica_decompose()`, `ica_find_artifacts()`, `plot_ica()`
+
+# Examples
+
+```julia
+ic, ic_mw, ic_var = ica_decompose(eeg; ch = "eeg", n = 10)
+# remove components 1 and 3
+eeg = ica_remove(eeg; ch = "eeg", ic = ic, ic_mw = ic_mw, ic_idx = [1, 3])
+```
 """
 function ica_remove(
     obj::NA.NEURO;
@@ -460,23 +484,35 @@ function ica_remove(
 end
 
 """
-    ica_remove!(obj, ic, ic_mw; <keyword arguments>)
+    ica_remove!(obj; <keyword arguments>)
 
-Reconstruct selected channels of a NEURO object (continuous or epoched) by removing independent component(s) in-place.
+Remove independent component(s) from selected channels of a NEURO object in-place: the back-projection of the removed components (`ic_mw[:, i] * ic[i, :]`) is subtracted from the signal, so channel means and the signal outside the ICA subspace are kept. The object may be continuous or epoched.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s), default is all channels
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
+- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: indices of components to keep or remove
 - `ic::Union{Matrix{Float64}, Array{Float64, 3}}`: independent components, shape (n, samples); epoched objects: (n, samples, epochs)
 - `ic_mw::Matrix{Float64}`: mixing matrix (component weights at the channels), shape (channels, n)
-- `keep::Bool=false`: if `true`, keep specified components; otherwise, remove them
+- `ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: indices of components to remove
+- `keep::Bool=false`: if `true`, keep specified components and remove all other components
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`ica_decompose()`, `ica_find_artifacts()`, `plot_ica()`
+
+# Examples
+
+```julia
+ic, ic_mw, ic_var = ica_decompose(eeg; ch = "eeg", n = 10)
+# remove components 1 and 3
+ica_remove!(eeg; ch = "eeg", ic = ic, ic_mw = ic_mw, ic_idx = [1, 3])
+```
 """
 function ica_remove!(
     obj::NA.NEURO;
@@ -550,6 +586,10 @@ Named tuple:
 - `ecg::Vector{Int64}`: components flagged as ECG artifacts, by decreasing |r|
 - `r_eog::Matrix{Float64}`: correlations of the components with the EOG channels, shape (n, EOG channels)
 - `r_ecg::Matrix{Float64}`: correlations of the components with the ECG channels, shape (n, ECG channels)
+
+# See also
+
+`ica_decompose()`, `plot_ica()`, `plot_icatopo()`, `ica_remove()`
 
 # Examples
 

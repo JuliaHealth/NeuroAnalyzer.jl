@@ -28,6 +28,10 @@ Note that `t2s(t1, fs):t2s(t2, fs)` includes both end points, i.e. it contains `
 # Returns
 
 - `Int64`: sample number (≥ 1)
+
+# See also
+
+`n2t()`, `t2n()`, `s2t()`
 """
 function t2s(t::Real, fs::Int64)::Int64
     # validate
@@ -55,6 +59,10 @@ To convert a number of samples to a duration use [`n2t`](@ref).
 # Returns
 
 - `Float64`: time in seconds
+
+# See also
+
+`n2t()`, `t2n()`, `t2s()`
 """
 function s2t(s::Real, fs::Int64)::Float64
     # validate
@@ -82,6 +90,10 @@ Convert a time point in seconds to a sample number using the object's sampling r
 # Returns
 
 - `Int64`: sample number (≥ 1)
+
+# See also
+
+`n2t()`, `t2n()`, `s2t()`
 """
 function t2s(obj::NA.NEURO; t::Real)::Int64
     return t2s(t, sr(obj))
@@ -100,6 +112,10 @@ Convert a sample number to the time point in seconds using the object's sampling
 # Returns
 
 - `Float64`: time in seconds
+
+# See also
+
+`n2t()`, `t2n()`, `t2s()`
 """
 function s2t(obj::NA.NEURO; s::Int64)::Float64
     return s2t(s, sr(obj))
@@ -120,6 +136,10 @@ E.g. a 10 s window at 256 Hz contains `t2n(10, 256) == 2560` samples. To convert
 # Returns
 
 - `Int64`: number of samples (≥ 0)
+
+# See also
+
+`n2t()`, `s2t()`, `t2s()`
 """
 function t2n(t::Real, fs::Int64)::Int64
     # validate
@@ -144,6 +164,10 @@ Computes `n / fs`. This is the inverse of [`t2n`](@ref). To convert a sample num
 # Returns
 
 - `Float64`: duration in seconds
+
+# See also
+
+`t2n()`, `s2t()`, `t2s()`
 """
 function n2t(n::Real, fs::Int64)::Float64
     # validate
@@ -166,6 +190,10 @@ Convert a duration in seconds to a number of samples using the object's sampling
 # Returns
 
 - `Int64`: number of samples (≥ 0)
+
+# See also
+
+`n2t()`, `s2t()`, `t2s()`
 """
 function t2n(obj::NA.NEURO; t::Real)::Int64
     return t2n(t, sr(obj))
@@ -184,6 +212,10 @@ Convert a number of samples to a duration in seconds using the object's sampling
 # Returns
 
 - `Float64`: duration in seconds
+
+# See also
+
+`t2n()`, `s2t()`, `t2s()`
 """
 function n2t(obj::NA.NEURO; n::Real)::Float64
     return n2t(n, sr(obj))
@@ -204,6 +236,10 @@ Return a copy of a markers DataFrame with `:start` and `:length` columns convert
 # Returns
 
 - `DataFrame`: new DataFrame with `:start` and `:length` expressed in seconds
+
+# See also
+
+`s2t()`, `add_markers()`
 """
 function markers_s2t(m::DataFrame; fs::Int64)::DataFrame
     # validate
@@ -223,12 +259,16 @@ Convert `:start` and `:length` columns of a markers DataFrame from sample number
 
 # Arguments
 
-- `m::DataFrame`: markers DataFrame; modified in-place
+- `m::DataFrame`: markers DataFrame containing integer `:start` and `:length` columns; modified in-place
 - `fs::Int64`: sampling rate in Hz; must be ≥ 1
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`s2t()`, `add_markers()`
 """
 function markers_s2t!(m::DataFrame; fs::Int64)::Nothing
     # validate
@@ -253,6 +293,10 @@ Return a copy of the object's markers DataFrame with `:start` and `:length` conv
 # Returns
 
 - `DataFrame`: new DataFrame with `:start` and `:length` expressed in seconds
+
+# See also
+
+`s2t()`, `add_markers()`
 """
 function markers_s2t(obj::NA.NEURO)::DataFrame
     return markers_s2t(obj.markers; fs = sr(obj))
@@ -265,11 +309,15 @@ Convert `:start` and `:length` columns of the object's markers DataFrame from sa
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`s2t()`, `add_markers()`
 """
 function markers_s2t!(obj::NA.NEURO)::Nothing
     markers_s2t!(obj.markers; fs = sr(obj))
@@ -290,6 +338,17 @@ Return the time segment in seconds spanning a contiguous range of epoch indices.
 # Returns
 
 - `Tuple{Float64, Float64}`: `(start_time, end_time)` in seconds
+
+# See also
+
+`s2t()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+e2t(e; ep = 2:3)
+```
 """
 function e2t(
     obj::NA.NEURO;

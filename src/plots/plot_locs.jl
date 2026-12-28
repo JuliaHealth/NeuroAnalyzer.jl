@@ -181,8 +181,8 @@ Preview channel locations with customizable visualization and connection mapping
 - `head::Bool=true`: if `true`, draw head outline
 - `head_labels::Bool=false`: draw head labels
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `grid::Bool=true`: if `true`, draw grid for locating positions
-- `ps::Symbol`: plot size:
+- `grid::Bool=false`: if `true`, draw grid for locating positions
+- `ps::Symbol=:l`: plot size:
     - `:l`: large (800×800 px)
     - `:m`: medium (300×300 px)
     - `:s`: small (100×100 px)
@@ -206,10 +206,15 @@ Preview channel locations with customizable visualization and connection mapping
 - `ch_info::Vector{String}=string.(1:DataFrames.nrow(locs))`: channel information details
 - `ch_colors::Union{Nothing, AbstractVector}=nothing`: marker color of each channel in `ch` (overrides `sch` / `mono` coloring)
 - `bad::Union{Nothing, AbstractVector{Bool}}=nothing`: bad channels (one value per row of `locs`), drawn with a red ×
+- `gui::Bool=true`: if `true`, keep window open and interactive
 
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_locs3d()`, `plot_locs_nirs()`, `plot_gridlocs()`, `load_locs()`, `edit_locs()`
 """
 function plot_locs(
     locs::DataFrame;
@@ -605,7 +610,7 @@ For NIRS objects, the optodes (sources in red, detectors in green) and the sourc
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `sch::Union{String, Vector{String}, Regex}`: significant channels to highlight
+- `sch::Union{String, Vector{String}, Regex}=""`: significant channels to highlight
 - `slabels::Bool=true`: if `true`, plot sensor labels
 - `src_labels::Bool=false`: if `true`, plot source labels (for NIRS data)
 - `det_labels::Bool=false`: if `true`, plot detector labels (for NIRS data)
@@ -613,8 +618,8 @@ For NIRS objects, the optodes (sources in red, detectors in green) and the sourc
 - `head::Bool=true`: if `true`, draw head outline
 - `head_labels::Bool=false`: if `true`, draw head labels
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `grid::Bool=true`: if `true`, draw grid for locating positions
-- `ps::Symbol`: plot size:
+- `grid::Bool=false`: if `true`, draw grid for locating positions
+- `ps::Symbol=:l`: plot size:
     - `:l`: large (800×800 px)
     - `:m`: medium (300×300 px)
     - `:s`: small (100×100 px)
@@ -641,6 +646,16 @@ For NIRS objects, the optodes (sources in red, detectors in green) and the sourc
 # Returns
 
 - `Union{GLMakie.Figure, Nothing}`
+
+# See also
+
+`plot_locs3d()`, `plot_locs_nirs()`, `plot_gridlocs()`, `load_locs()`, `edit_locs()`
+
+# Examples
+
+```julia
+plot_locs(eeg; ch = "eeg", sch = ["F3", "F4"], gui = false)
+```
 """
 function plot_locs(
     obj::NA.NEURO;

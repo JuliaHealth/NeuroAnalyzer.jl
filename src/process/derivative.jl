@@ -94,6 +94,10 @@ Return the derivative of a discrete signal using the symmetric difference quotie
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with differentiated channels
+
+# See also
+
+`detrend()`, `filter()`
 """
 function derivative(
     obj::NA.NEURO;
@@ -108,7 +112,7 @@ end
 """
     derivative!(obj; <keyword arguments>)
 
-Return the derivative of a discrete signal using the symmetric difference quotient in-place of selected channels of a NEURO object.
+Replace the signal of selected channels of a NEURO object in-place with its derivative, calculated using the symmetric difference quotient.
 
 # Arguments
 
@@ -118,6 +122,10 @@ Return the derivative of a discrete signal using the symmetric difference quotie
 # Returns
 
 - `Nothing`
+
+# See also
+
+`detrend()`, `filter()`
 """
 function derivative!(
     obj::NA.NEURO;

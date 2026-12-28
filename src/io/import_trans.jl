@@ -25,6 +25,10 @@ The matrix is used with `surface_transform()`, `landmarks_transform()` and `locs
 # Returns
 
 - `Matrix{Float64}`: 4×4 affine transform (mm → mm): `[x_to, y_to, z_to, 1] = T * [x_from, y_from, z_from, 1]`
+
+# See also
+
+`export_trans()`, `coregister()`, `head_frame()`
 """
 function import_trans(
     file_name::String;

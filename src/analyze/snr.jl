@@ -52,6 +52,10 @@ Calculate RMS-based SNR for a 1-D signal vector.
 # Returns
 
 - `Float64`: SNR value
+
+# See also
+
+`snr()`
 """
 function snr2(s::AbstractVector)::Float64
     a = _amp(s)
@@ -144,6 +148,10 @@ Named tuple:
 
 - `sn::Matrix{Float64}`: SNR for each channel over frequencies 1:Nyquist
 - `f::Vector{Float64}`: frequencies
+
+# See also
+
+`snr2()`
 """
 function snr(
     obj::NA.NEURO;

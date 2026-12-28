@@ -14,13 +14,13 @@ const _COREG_FIDUCIALS = ("nasion", "lpa", "rpa")
 """
     coregister(scalp, lm_mri, dig; <keyword arguments>)
 
-Coregister the digitized head (EEG/MEG measurement, head frame) with the MRI of the subject: find the transform from the head frame to the frame of the MRI surfaces (usually `:tkr`, MRI surface RAS), as `mne coreg`.
+Coregister the digitized head (EEG/MEG measurement, head frame) with the MRI of the subject: find the transform from the head frame to the frame of the MRI surfaces (usually `:tkr`, MRI surface RAS).
 
 1. Fiducials: the digitized landmarks (nasion, LPA, RPA) are fitted to the landmarks of the MRI (`import_landmarks()`, e.g. `*-fiducials.fif`), weighted by `weights`.
 2. Iterative closest point (ICP): the head shape points (`kinds`: HPI coils, EEG electrodes, extra points) are fitted to the closest points of the scalp surface, together with the landmarks (fitted to the landmarks of the MRI, `fid_match = :matched`, or to the closest points of the scalp, `fid_match = :nearest`), until the transform changes by less than `tol`.
 3. Optionally (`omit`), head shape points farther than `omit` mm from the scalp are omitted (e.g. points on the hair or the nose bridge, moved digitizer) and ICP is repeated.
 
-The head shape points are matched to the closest points of the scalp triangles and ICP is run until it converges; MNE-Python matches the closest vertices and stops when the changes are below 0.2 mm and 0.2°, so its transform can differ by a few mm along the scalp (with a slightly larger distance to the scalp; with the same matching and number of iterations, the transforms agree within about 1 mm).
+The head shape points are matched to the closest points of the scalp triangles and ICP is run until it converges.
 
 The transform is rigid (rotation and translation), or with `scale = true` includes a uniform scaling (to fit a template head, e.g. `fsaverage`, to the head of the subject). It maps head coordinates to MRI coordinates; its inverse (`inv(T)`) moves the MRI surfaces, BEM and source spaces to the head frame (`surface_transform()`). The fit can be checked with `coreg_error()`.
 
@@ -40,6 +40,20 @@ The transform is rigid (rotation and translation), or with `scale = true` includ
 # Returns
 
 - `Matrix{Float64}`: 4×4 affine transform (mm → mm) from the head frame to the frame of `scalp`
+
+# See also
+
+`coreg_error()`, `head_frame()`, `import_dig()`, `scalp_surface()`, `export_trans()`
+
+# Examples
+
+```julia
+scalp = import_surf("lh.seghead"; tkr = true)
+lm = import_landmarks("fiducials.fif")
+dig = import_dig("raw.fif")
+T = coregister(scalp, lm, dig)
+coreg_error(scalp, dig, T)
+```
 """
 function coregister(
     scalp::NA.SURFACE,
@@ -147,7 +161,7 @@ end
 """
     coreg_error(scalp, dig, T; <keyword arguments>)
 
-Distances of the digitized points, transformed with `T` (`coregister()`, `import_trans()`), to the scalp surface: the fit of a coregistration (MNE-Python: `compute_dig_mri_distances()`).
+Distances of the digitized points, transformed with `T` (`coregister()`, `import_trans()`), to the scalp surface: the fit of a coregistration.
 
 # Arguments
 
@@ -159,6 +173,10 @@ Distances of the digitized points, transformed with `T` (`coregister()`, `import
 # Returns
 
 - `DataFrame`: columns `:label`, `:kind`, `:distance` (mm, to the closest point of the scalp)
+
+# See also
+
+`coregister()`, `import_dig()`
 """
 function coreg_error(
     scalp::NA.SURFACE,
@@ -388,11 +406,16 @@ end
 """
     locs_project!(obj, scalp, T; <keyword arguments>)
 
-Project the locations of the EEG channels of `obj` onto the scalp surface of an MRI, see `locs_project()`. The unit and coordinate system of the locations are kept (`locs_coord()`).
+Project the locations of the EEG channels of `obj` onto the scalp surface of an MRI in-place. The unit and coordinate system of the locations are kept (`locs_coord()`).
+
+- `:closest`: closest point of the scalp
+- `:radial`: intersection of the scalp with the line from the center of the scalp through the location (keeps the arrangement of template montages)
+
+Typical transforms: `coregister()` (digitized positions, head frame → MRI) or `inv(head_frame(lm_mri))` (template positions in the head frame of their landmarks, e.g. `standard_1005.elc` moved with `locs_transform(locs, head_frame(lm_elc))`, → MRI of the subject, using the landmarks of the MRI).
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`
+- `obj::NeuroAnalyzer.NEURO`: modified in-place
 - `scalp::NeuroAnalyzer.SURFACE`: scalp surface
 - `T::AbstractMatrix{<:Real}`: 4×4 transform (mm) from the frame of the locations to the frame of `scalp`
 - `method::Symbol=:closest`: `:closest` or `:radial`
@@ -400,6 +423,10 @@ Project the locations of the EEG channels of `obj` onto the scalp surface of an 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`coregister()`, `head_frame()`, `locs_transform()`
 """
 function locs_project!(
     obj::NA.NEURO,
@@ -426,7 +453,12 @@ end
 """
     locs_project(obj, scalp, T; <keyword arguments>)
 
-Return a copy of `obj` with the locations of the EEG channels projected onto the scalp surface of an MRI, see `locs_project!()`.
+Return a copy of `obj` with the locations of the EEG channels projected onto the scalp surface of an MRI. The unit and coordinate system of the locations are kept (`locs_coord()`).
+
+- `:closest`: closest point of the scalp
+- `:radial`: intersection of the scalp with the line from the center of the scalp through the location (keeps the arrangement of template montages)
+
+Typical transforms: `coregister()` (digitized positions, head frame → MRI) or `inv(head_frame(lm_mri))` (template positions in the head frame of their landmarks, e.g. `standard_1005.elc` moved with `locs_transform(locs, head_frame(lm_elc))`, → MRI of the subject, using the landmarks of the MRI).
 
 # Arguments
 
@@ -438,6 +470,10 @@ Return a copy of `obj` with the locations of the EEG channels projected onto the
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`coregister()`, `head_frame()`, `locs_transform()`
 """
 function locs_project(
     obj::NA.NEURO,

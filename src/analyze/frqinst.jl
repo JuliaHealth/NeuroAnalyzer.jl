@@ -100,6 +100,10 @@ Estimate the instantaneous frequency of a signal via the Hilbert transform:
 # Notes
 
 Uses the Hilbert transform; best results for narrowband signals. Broadband signals produce meaningless instantaneous frequencies.
+
+# See also
+
+`plot_fi()`, `hanalytic()`, `hmspectrum()`
 """
 function frqinst(
     obj::NA.NEURO;

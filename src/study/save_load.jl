@@ -19,6 +19,17 @@ Save a study (design, cached measures and history; not the recordings) to a `.hd
 # Returns
 
 - `Nothing`
+
+# See also
+
+`load_study()`
+
+# Examples
+
+```julia
+save_study(study; file_name = "study.hdf")
+study = load_study("study.hdf")
+```
 """
 function save_study(
     study::NA.STUDY; file_name::String, overwrite::Bool = false,
@@ -66,6 +77,10 @@ Load a study saved by `save_study()` (NeuroAnalyzer v0.26.12 or later).
 # Returns
 
 - `NeuroAnalyzer.STUDY`
+
+# See also
+
+`save_study()`
 """
 function load_study(
     file_name::String; root::Union{Nothing, String} = nothing,

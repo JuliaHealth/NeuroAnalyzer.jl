@@ -32,6 +32,10 @@ Sampling rates that are not integers are converted (see `import_recording()`).
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_recording()`
 """
 function import_ctf(
     file_name::String;

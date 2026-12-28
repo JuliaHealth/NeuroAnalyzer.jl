@@ -15,6 +15,10 @@ Voxel data are kept in the orientation of the file (not resampled) and scaled wi
 # Returns
 
 - `NeuroAnalyzer.MRI`
+
+# See also
+
+`export_nifti()`, `import_mgh()`, `import_dicom()`, `plot_slices()`
 """
 function import_nifti(
     file_name::String;

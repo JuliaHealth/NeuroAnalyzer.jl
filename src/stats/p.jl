@@ -20,6 +20,10 @@ Convert a p-value to the corresponding Z-score.
 # Returns
 
 - `Float64`: Z-score such that `P(Z > z) = p` (one-tailed) or `P(|Z| > z) = p` (two-tailed)
+
+# See also
+
+`z2p()`, `norminv()`
 """
 function p2z(p::Float64 = 0.05; twotailed::Bool = false)::Float64
 
@@ -51,6 +55,10 @@ Derived probabilities (for `z ≥ 0`):
 - `P(Z < z)`: `1 - z2p(z; twotailed=false)`
 - `P(|Z| < z)`: `1 - z2p(z; twotailed=true)`
 - `P(0 < Z < z)`: `(1 - z2p(z; twotailed=true)) / 2`
+
+# See also
+
+`chi2p()`, `f2p()`, `t2p()`, `p2z()`, `norminv()`
 """
 function z2p(z::Real; twotailed::Bool = false)::Float64
     d = Distributions.Normal(0.0, 1.0)
@@ -84,6 +92,10 @@ Derived probabilities (for `t ≥ 0`):
 - `P(T < t)`: `1 - t2p(t; df=df, twotailed=false)`
 - `P(|T| < t)`: `1 - t2p(t; df=df, twotailed=true)`
 - `P(0 < T < t)`: `(1 - t2p(t; df=df, twotailed=true)) / 2`
+
+# See also
+
+`chi2p()`, `f2p()`, `z2p()`
 """
 function t2p(t::Real; df::Real, twotailed::Bool = false)::Float64
 
@@ -115,6 +127,10 @@ Convert a χ² statistic to a right-tailed p-value `P(χ² > chi)`.
 # Notes
 
 To obtain the left-tailed probability `P(χ² < chi)` use `1 - chi2p(chi; df=df)`.
+
+# See also
+
+`f2p()`, `t2p()`, `z2p()`
 """
 function chi2p(chi::Real; df::Real)::Float64
 
@@ -143,6 +159,10 @@ Convert an F-statistic to a right-tailed p-value `P(F > f)`.
 # Notes
 
 To obtain the left-tailed probability `P(F < f)` use `1 - f2p(f; df1=df1, df2=df2)`.
+
+# See also
+
+`chi2p()`, `t2p()`, `z2p()`
 """
 function f2p(f::Real; df1::Real, df2::Real)::Float64
 
@@ -155,7 +175,7 @@ function f2p(f::Real; df1::Real, df2::Real)::Float64
 end
 
 """
-    norminv(x::Real)
+    norminv(x)
 
 Return the quantile of the standard normal distribution at probability `x`.
 
@@ -168,6 +188,10 @@ Equivalent to `Φ⁻¹(x)` where `Φ` is the standard normal CDF.
 # Returns
 
 - `Float64`: normal quantile at `x`
+
+# See also
+
+`p2z()`, `z2p()`
 """
 function norminv(x::Real)::Float64
 
@@ -191,6 +215,10 @@ Computed as `o = p / (1 − p)`.
 # Returns
 
 - `Float64`: odds
+
+# See also
+
+`o2p()`
 """
 function p2o(p::Real)::Float64
 
@@ -215,6 +243,10 @@ Computed as `p = o / (1 + o)`.
 # Returns
 
 - `Float64`: probability ∈ `[0, 1)`
+
+# See also
+
+`p2o()`
 """
 function o2p(o::Real)::Float64
 

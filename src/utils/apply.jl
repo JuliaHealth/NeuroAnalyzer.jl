@@ -19,6 +19,16 @@ The result may be a vector (e.g. `"cumsum(obj)"`, `"obj .^ 2"`) or a single numb
 # Returns
 
 - `Array{Float64, 3}`: result array, shape (channels, length of the result of `f`, epochs)
+
+# See also
+
+`vch()`
+
+# Examples
+
+```julia
+a = apply(eeg; ch = "eeg", f = "mean(obj, dims = 1)")
+```
 """
 function apply(
     obj::NA.NEURO;

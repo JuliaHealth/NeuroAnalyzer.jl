@@ -31,6 +31,10 @@ Convert Cartesian coordinates to polar.
 
 - `Float64`: planar radius, the distance from the origin to the point
 - `Float64`: planar horizontal angle, the angle in the xy plane with respect to the x axis, in degrees
+
+# See also
+
+`pol2cart()`
 """
 function cart2pol(x::Real, y::Real)::Tuple{Float64, Float64}
     radius = hypot(x, y)
@@ -55,6 +59,10 @@ Convert Cartesian coordinates to spherical.
 - `Float64`: spherical radius, the distance from the origin to the point
 - `Float64`: spherical horizontal angle, the angle in the xy plane with respect to the x axis, in degrees
 - `Float64`: spherical azimuth angle, the angle with respect to the z axis (elevation), in degrees
+
+# See also
+
+`sph2cart()`
 """
 function cart2sph(x::Real, y::Real, z::Real)::Tuple{Float64, Float64, Float64}
     # radius = sqrt(x^2 + y^2 + z^2)
@@ -82,6 +90,10 @@ Convert polar coordinates to Cartesian.
 
 - `Float64`: x coordinate
 - `Float64`: y coordinate
+
+# See also
+
+`cart2pol()`
 """
 function pol2cart(radius::Real, theta::Real)::Tuple{Float64, Float64}
     x = radius * cosd(theta)
@@ -105,6 +117,10 @@ Convert polar coordinates to spherical.
 - `Float64`: spherical radius, the distance from the origin to the point
 - `Float64`: spherical horizontal angle, the angle in the xy plane with respect to the x axis, in degrees
 - `Float64`: spherical azimuth angle, the angle with respect to the z axis (elevation), in degrees
+
+# See also
+
+`sph2pol()`
 """
 function pol2sph(radius::Real, theta::Real)::Tuple{Float64, Float64, Float64}
     return Float64(radius), Float64(theta), 0.0
@@ -126,6 +142,10 @@ Convert spherical coordinates to Cartesian.
 - `Float64`: x coordinate
 - `Float64`: y coordinate
 - `Float64`: z coordinate
+
+# See also
+
+`cart2sph()`
 """
 function sph2cart(radius::Real, theta::Real, phi::Real)::Tuple{Float64, Float64, Float64}
     x = radius * sind(90 - phi) * cosd(theta)
@@ -140,7 +160,7 @@ end
 
 Convert spherical coordinates to polar (2D layout of the electrodes).
 
-Azimuthal equidistant projection, as in EEGLAB and MNE-Python: the polar radius is proportional to the angle from the vertex (z axis), `radius × (90 - phi) / 90`; points at the vertex have radius 0, points on the equator (`phi = 0`, e.g. Fpz, T7, Oz) the spherical radius, points below the equator a larger radius (outside the head outline).
+Azimuthal equidistant projection: the polar radius is proportional to the angle from the vertex (z axis), `radius × (90 - phi) / 90`; points at the vertex have radius 0, points on the equator (`phi = 0`, e.g. Fpz, T7, Oz) the spherical radius, points below the equator a larger radius (outside the head outline).
 
 # Arguments
 
@@ -152,6 +172,10 @@ Azimuthal equidistant projection, as in EEGLAB and MNE-Python: the polar radius 
 
 - `Real`: polar radius
 - `Real`: polar horizontal angle, the angle in the xy plane with respect to the x axis, in degrees
+
+# See also
+
+`pol2sph()`
 """
 function sph2pol(radius::Real, theta::Real, phi::Real)::Tuple{Float64, Float64}
     radius = radius * (90 - phi) / 90
@@ -171,6 +195,10 @@ Convert polar coordinates to Cartesian.
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_pol2sph()`, `locs_cart2pol()`
 """
 function locs_pol2cart(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
@@ -191,15 +219,19 @@ end
 """
     locs_pol2cart!(locs)
 
-Convert polar coordinates to Cartesian.
+Convert polar coordinates to Cartesian in-place.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_pol2sph()`, `locs_cart2pol()`
 """
 function locs_pol2cart!(locs::DataFrame)::Nothing
     locs[!, :] = locs_pol2cart(locs)[!, :]
@@ -219,6 +251,10 @@ Convert polar coordinates to spherical.
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_pol2cart()`, `locs_sph2pol()`
 """
 function locs_pol2sph(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
@@ -240,15 +276,19 @@ end
 """
     locs_pol2sph!(locs)
 
-Convert polar coordinates to spherical.
+Convert polar coordinates to spherical in-place.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_pol2cart()`, `locs_sph2pol()`
 """
 function locs_pol2sph!(locs::DataFrame)::Nothing
     locs[!, :] = locs_pol2sph(locs)[!, :]
@@ -268,6 +308,10 @@ Convert spherical coordinates to Cartesian.
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_sph2pol()`, `locs_cart2sph()`
 """
 function locs_sph2cart(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
@@ -291,15 +335,19 @@ end
 """
     locs_sph2cart!(locs)
 
-Convert spherical coordinates to Cartesian.
+Convert spherical coordinates to Cartesian in-place.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_sph2pol()`, `locs_cart2sph()`
 """
 function locs_sph2cart!(locs::DataFrame)::Nothing
     locs[!, :] = locs_sph2cart(locs)[!, :]
@@ -319,6 +367,10 @@ Convert spherical coordinates to polar.
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_sph2cart()`, `locs_pol2sph()`
 """
 function locs_sph2pol(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
@@ -340,15 +392,19 @@ end
 """
     locs_sph2pol!(locs)
 
-Convert spherical coordinates to polar.
+Convert spherical coordinates to polar in-place.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_sph2cart()`, `locs_pol2sph()`
 """
 function locs_sph2pol!(locs::DataFrame)::Nothing
     locs[!, :] = locs_sph2pol(locs)[!, :]
@@ -368,6 +424,10 @@ Convert Cartesian coordinates to spherical.
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_cart2pol()`, `locs_sph2cart()`
 """
 function locs_cart2sph(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
@@ -390,15 +450,19 @@ end
 """
     locs_cart2sph!(locs)
 
-Convert Cartesian coordinates to spherical.
+Convert Cartesian coordinates to spherical in-place.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_cart2pol()`, `locs_sph2cart()`
 """
 function locs_cart2sph!(locs::DataFrame)::Nothing
     locs[!, :] = locs_cart2sph(locs)[!, :]
@@ -418,6 +482,10 @@ Convert Cartesian coordinates to polar (2D layout of the electrodes): azimuthal 
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_cart2sph()`, `locs_sph2pol()`, `locs_pol2cart()`
 """
 function locs_cart2pol(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
@@ -440,15 +508,19 @@ end
 """
     locs_cart2pol!(locs)
 
-Convert Cartesian coordinates to polar.
+Convert Cartesian coordinates to polar in-place (2D layout of the electrodes): azimuthal equidistant projection of the positions (see `sph2pol()`); positions in the xy plane (z = 0) keep their distance from the origin.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_cart2sph()`, `locs_sph2pol()`, `locs_pol2cart()`
 """
 function locs_cart2pol!(locs::DataFrame)::Nothing
     locs[!, :] = locs_cart2pol(locs)[!, :]

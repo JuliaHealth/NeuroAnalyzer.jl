@@ -30,6 +30,19 @@ The channels are those of the forward solution and the noise covariance (`ch`), 
 # Returns
 
 - `NeuroAnalyzer.INVERSE`
+
+# See also
+
+`forward()`, `forward_eeg()`, `apply_inverse()`, `noise_cov()`, `export_inv()`
+
+# Examples
+
+```julia
+fwd = import_fwd("fwd.fif")
+nc = noise_cov(meg; ch = "meg", seg = (-0.2, 0))
+inv = inverse_operator(fwd, nc)
+stc = apply_inverse(inv, erf; method = :dspm)
+```
 """
 function inverse_operator(
     fwd::NA.FORWARD,
@@ -263,6 +276,18 @@ Orientations of free and loose inverse operators (`pick_ori`):
 # Notes
 
 The inverse kernel is computed once and applied to all epochs. Single epochs and continuous data have a lower signal-to-noise ratio than averages: use `λ = 1`. Source estimates of long recordings are large (sources × time points; e.g. 8000 sources × 600 s at 1000 Hz: 38 GB): use `seg` to estimate time windows, or downsample the data first (`resample()`).
+
+# See also
+
+`inverse_operator()`, `import_inv()`, `plot_stc()`, `stc_surface()`
+
+# Examples
+
+```julia
+inv = import_inv("inv.fif")
+stc = apply_inverse(inv, erf; method = :dspm, seg = (0, 0.3))
+plot_stc(stc, import_surf("lh.inflated"); gui = false)
+```
 """
 function apply_inverse(
     inv::NA.INVERSE,

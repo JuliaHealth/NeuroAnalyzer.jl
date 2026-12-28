@@ -83,6 +83,18 @@ The signal on the scalp is modelled as a spherical spline fitted to the good EEG
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 
+# See also
+
+`plinterpolate_channel()`, `lrinterpolate_channel()`, `mlinterpolate_channel()`
+
+# Examples
+
+```julia
+eeg = sphinterpolate_channel(eeg; ch = ["Fp1", "Cz"])
+# from 20 to 22 s
+eeg = sphinterpolate_channel(eeg; ch = "Cz", seg = (20, 22))
+```
+
 # References
 
 Perrin F, Pernier J, Bertrand O, Echallier JF. Spherical splines for scalp potential and current density mapping. Electroencephalography and Clinical Neurophysiology. 1989;72(2):184–187.
@@ -110,22 +122,40 @@ end
 """
     sphinterpolate_channel!(obj; <keyword arguments>)
 
-Interpolate EEG channel(s) using spherical splines in-place (see `sphinterpolate_channel()`).
+Interpolate EEG channel(s) using spherical splines in-place (Perrin et al. 1989).
+
+The signal on the scalp is modelled as a spherical spline fitted to the good EEG channels (bad channels and the interpolated channels are not used) and evaluated at the positions of the interpolated channels. The electrode positions are projected onto the unit sphere. The interpolation is linear: each interpolated channel is a fixed weighted sum of the good channels, computed once and applied to all samples.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"` with channel locations
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"` with channel locations (Cartesian coordinates); modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel(s) to interpolate
 - `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) within to interpolate; `:all`: all epochs
-- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate; default: the whole epoch(s)
-- `m::Int64=4`: spline flexibility constant; must be in `[2, 10]`
+- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate, e.g. a short artifact in a continuous recording; default: the whole epoch(s)
+- `m::Int64=4`: spline flexibility constant; must be in `[2, 10]`; higher values give a smoother (stiffer) spline
 - `n::Int64=50`: number of Legendre terms; must be ≥ 1
-- `lambda::Real=1e-5`: regularization of the spline fit; must be ≥ 0
+- `lambda::Real=1e-5`: regularization (smoothing) of the spline fit; must be ≥ 0
 - `reset_bads::Bool=false`: if `true`, unmark the interpolated channel(s) as bad (`obj.header.recording[:bad_channel]`)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`plinterpolate_channel()`, `lrinterpolate_channel()`, `mlinterpolate_channel()`
+
+# Examples
+
+```julia
+sphinterpolate_channel!(eeg; ch = ["Fp1", "Cz"])
+# from 20 to 22 s
+sphinterpolate_channel!(eeg; ch = "Cz", seg = (20, 22))
+```
+
+# References
+
+Perrin F, Pernier J, Bertrand O, Echallier JF. Spherical splines for scalp potential and current density mapping. Electroencephalography and Clinical Neurophysiology. 1989;72(2):184–187.
 """
 function sphinterpolate_channel!(
     obj::NA.NEURO;

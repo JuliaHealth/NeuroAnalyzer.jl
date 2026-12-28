@@ -112,6 +112,19 @@ Perform discrete wavelet decomposition on selected channels of a NEURO object.
 # Returns
 
 - `Array{Float64, 4}`: DWD coefficients of shape `(channels, n_nodes, samples, epochs)`
+
+# See also
+
+`idwd()`, `plot_dwc()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 8)
+d = dwd(e; ch = "Fz", type = :sdwt)
+# channel 1, epoch 1
+s = idwd(d[1, :, :, 1]; type = :sdwt)
+```
 """
 function dwd(
     obj::NA.NEURO;
@@ -151,6 +164,19 @@ Reconstructs a signal from the wavelet packet decomposition returned by `dwd()`.
 # Returns
 
 - `Vector{Float64}`: reconstructed signal
+
+# See also
+
+`dwd()`, `plot_dwc()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 8)
+d = dwd(e; ch = "Fz", type = :sdwt)
+# channel 1, epoch 1
+s = idwd(d[1, :, :, 1]; type = :sdwt)
+```
 """
 function idwd(
     dc::Matrix{Float64};

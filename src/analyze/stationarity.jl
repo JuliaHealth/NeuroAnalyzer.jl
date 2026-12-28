@@ -15,6 +15,10 @@ Calculate phase stationarity using Hilbert transformation for a 1-D signal vecto
 # Returns
 
 - `Vector{Float64}`
+
+# See also
+
+`stationarity()`, `stationarity_mean()`, `stationarity_var()`
 """
 function stationarity_hilbert(s::AbstractVector)::Vector{Float64}
     stph = diff(DSP.unwrap(DSP.angle.(hilbert(s))))
@@ -37,6 +41,10 @@ The signal is split into `window` consecutive, equal segments (trailing samples 
 # Returns
 
 - `Vector{Float64}`: segment means
+
+# See also
+
+`stationarity()`, `stationarity_hilbert()`, `stationarity_var()`
 """
 function stationarity_mean(s::AbstractVector; window::Int64)::Vector{Float64}
     # validate
@@ -66,6 +74,10 @@ The signal is split into `window` consecutive, equal segments (trailing samples 
 # Returns
 
 - `Vector{Float64}`: segment variances
+
+# See also
+
+`stationarity()`, `stationarity_hilbert()`, `stationarity_mean()`
 """
 function stationarity_var(s::AbstractVector; window::Int64)::Vector{Float64}
     # validate
@@ -101,6 +113,17 @@ Calculate stationarity for a NEURO object.
 # Returns
 
 - `Union{Matrix{Float64}, Array{Float64, 3}}`
+
+# See also
+
+`stationarity_hilbert()`, `stationarity_mean()`, `stationarity_var()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+s = stationarity(e; ch = "eeg", method = :mean, window = 256)
+```
 """
 function stationarity(
     obj::NA.NEURO;

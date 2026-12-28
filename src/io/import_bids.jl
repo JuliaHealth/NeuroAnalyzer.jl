@@ -169,6 +169,13 @@ Sidecars are found by the BIDS inheritance principle: a sidecar may be in the fo
 # See also
 
 `bids_files()`, `study_bids()`
+
+# Examples
+
+```julia
+f = bids_files("dataset"; modality = "eeg")
+eeg = import_bids(joinpath("dataset", f.file[1]))
+```
 """
 function import_bids(
     file_name::String;
@@ -531,6 +538,17 @@ The folders `derivatives`, `sourcedata`, `code` and `stimuli` and hidden folders
 # Returns
 
 - `DataFrame`: one row per data file: `subject`, `session` (`""`: none), `task`, `acq`, `run`, `modality`, `file` (relative to `root`), followed by the columns of `participants.tsv` (if present; `participant_id` is not repeated)
+
+# See also
+
+`import_bids()`, `study_bids()`
+
+# Examples
+
+```julia
+f = bids_files("dataset"; modality = "eeg")
+eeg = import_bids(joinpath("dataset", f.file[1]))
+```
 """
 function bids_files(
     root::String;

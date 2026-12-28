@@ -18,6 +18,17 @@ All data, time, and header fields are initialized to empty/zero values. Use `cre
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`create_data()`, `create_time()`, `append_channel()`
+
+# Examples
+
+```julia
+obj = create_object(; data_type = "eeg")
+obj = create_data(obj; data = randn(2, 2560, 1), fs = 256, type = "eeg")
+```
 """
 function create_object(; data_type::String)::NA.NEURO
     # validate
@@ -137,6 +148,10 @@ Return a copy of `obj` with time vectors built from a specified sampling rate.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`create_object()`, `create_data()`, `append_channel()`
 """
 function create_time(obj::NA.NEURO; fs::Int64)::NA.NEURO
     obj_new = deepcopy(obj)
@@ -150,14 +165,20 @@ end
 
 Build time vectors from a specified sampling rate in-place.
 
+`obj` must already contain data.
+
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `fs::Int64`: sampling rate in Hz; must be > 0
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`create_object()`, `create_data()`, `append_channel()`
 """
 function create_time!(obj::NA.NEURO; fs::Int64)::Nothing
     # validate
@@ -190,6 +211,18 @@ Auto-generates channel labels of the form `"ch-1"`, `"ch-2"`, … and sets chann
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`create_object()`, `create_time()`, `append_channel()`
+
+# Examples
+
+```julia
+obj = create_object(; data_type = "eeg")
+# 2 channels, 10 s at 256 Hz, 1 epoch
+obj = create_data(obj; data = randn(2, 2560, 1), fs = 256, type = "eeg")
+```
 """
 function create_data(
     obj::NA.NEURO;
@@ -208,9 +241,13 @@ end
 
 Populate `obj` with data, channel metadata and time vectors in-place.
 
+Auto-generates channel labels of the form `"ch-1"`, `"ch-2"`, … and sets channel type and units uniformly for all new channels.
+
+`obj` must be empty (no data, no time points).
+
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `data::Array{Float64, 3}`: signal data, shape (ch_n, epoch_len, n_epochs)
 - `fs::Int64`: sampling rate in Hz; must be > 0
 - `type::String`: channel type applied to all channels (must be a recognized type)
@@ -218,6 +255,18 @@ Populate `obj` with data, channel metadata and time vectors in-place.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`create_object()`, `create_time()`, `append_channel()`
+
+# Examples
+
+```julia
+obj = create_object(; data_type = "eeg")
+# 2 channels, 10 s at 256 Hz, 1 epoch
+create_data!(obj; data = randn(2, 2560, 1), fs = 256, type = "eeg")
+```
 """
 function create_data!(
     obj::NA.NEURO;

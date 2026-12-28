@@ -222,6 +222,18 @@ Normalize selected channels of a NEURO object.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`standardize()`, `normpower()`
+
+# Examples
+
+```julia
+eeg = normalize(eeg; ch = "eeg", method = :zscore)
+# each channel separately, in [-1, 1]
+eeg = normalize(eeg; ch = "eeg", method = :minmax, bych = true)
+```
 """
 function normalize(
     obj::NA.NEURO;
@@ -239,11 +251,11 @@ end
 """
     normalize!(obj; <keyword arguments>)
 
-Normalize selected channels in-place.
+Normalize selected channels of a NEURO object in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `method::Symbol`: normalization method:
     - `:zscore`: by z-score
@@ -270,6 +282,18 @@ Normalize selected channels in-place.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`standardize()`, `normpower()`
+
+# Examples
+
+```julia
+normalize!(eeg; ch = "eeg", method = :zscore)
+# each channel separately, in [-1, 1]
+normalize!(eeg; ch = "eeg", method = :minmax, bych = true)
+```
 """
 function normalize!(
     obj::NA.NEURO;
@@ -326,6 +350,10 @@ Normalize by z-score: `(x − x̄) / σ`. If `σ = 0`, subtracts the mean only.
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_fisher()`, `normalize_gauss()`, `normalize_rank()`, `normalize()`, `normalize_mad()`
 """
 function normalize_zscore(s::AbstractVector)::AbstractVector
     m = mean(s)
@@ -351,6 +379,10 @@ Normalize by z-score across the whole array, or per channel when `bych=true`.
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_fisher()`, `normalize_gauss()`, `normalize_rank()`, `normalize()`, `normalize_mad()`
 """
 function normalize_zscore(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
@@ -394,6 +426,17 @@ Normalize in [-n, +n]. Constant signals are mapped to `+n`.
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_n()`, `normalize_perc()`, `normalize()`
+
+# Examples
+
+```julia
+normalize_minmax([1, 2, 3, 4])      # [-1, 1]
+normalize_minmax([1, 2, 3, 4], 5)   # [-5, 5]
+```
 """
 function normalize_minmax(s::AbstractVector, n::Real = 1)::AbstractVector
     # replace negative zero to avoid unexpected behavior with extrema
@@ -421,6 +464,10 @@ Normalize to `[−n, +n]` across the array, or per channel when `bych=true`. Con
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_n()`, `normalize_perc()`, `normalize()`
 """
 function normalize_minmax(s::AbstractArray, n::Real = 1; bych::Bool = false)::AbstractArray
     # replace negative zero to avoid unexpected behavior with extrema
@@ -462,6 +509,10 @@ Normalize to `[0, n]` (default `[0, 1]`). Constant signals map to `n`.
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_minmax()`, `normalize_perc()`, `normalize()`
 """
 function normalize_n(s::AbstractVector, n::Real = 1)::AbstractVector
     # replace negative zero to avoid unexpected behavior with extrema
@@ -489,6 +540,10 @@ Normalize to `[0, n]`, or per channel when `bych=true`.
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_minmax()`, `normalize_perc()`, `normalize()`
 """
 function normalize_n(s::AbstractArray, n::Real = 1; bych::Bool = false)::AbstractArray
     # validate
@@ -532,6 +587,10 @@ Log-normalize: `log(1 + x + |min(x)|)`, ensuring the argument is always ≥ 1.
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_invroot()`, `normalize_log10()`, `normalize()`
 """
 function normalize_log(s::AbstractVector)::AbstractVector
     m = abs(minimum(s))
@@ -553,6 +612,10 @@ Normalize using log-transformation.
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_invroot()`, `normalize_log10()`, `normalize()`
 """
 function normalize_log(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
@@ -589,6 +652,10 @@ Normalize to Gaussian via rank-based inverse normal transform (Van der Waerden):
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_fisher()`, `normalize_rank()`, `normalize_zscore()`, `normalize()`
 """
 function normalize_gauss(s::AbstractVector)::AbstractVector
     # quantiles of the standard normal distribution at rank / (n + 1)
@@ -608,6 +675,10 @@ Normalize to Gaussian via rank-based inverse normal transform (Van der Waerden):
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_fisher()`, `normalize_rank()`, `normalize_zscore()`, `normalize()`
 """
 function normalize_gauss(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
@@ -643,6 +714,10 @@ Log₁₀-normalize: `log10(x + 1 + |min(x)|)`.
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_invroot()`, `normalize_log()`, `normalize()`
 """
 function normalize_log10(s::AbstractVector)::AbstractVector
     m = 1 + abs(minimum(s))
@@ -662,6 +737,10 @@ Log₁₀-normalize: `log10(x + 1 + |min(x)|)`.
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_invroot()`, `normalize_log()`, `normalize()`
 """
 function normalize_log10(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
@@ -699,6 +778,10 @@ Negative log-normalize: `−log(x)`. `bych` is ignored (element-wise operation).
 # Returns
 
 - `Vector{Float64}`
+
+# See also
+
+`normalize_neglog10()`, `normalize()`
 """
 function normalize_neglog(s::AbstractArray; bych::Bool = false)::AbstractArray
     return @. -log(s)
@@ -717,6 +800,10 @@ Negative log-normalize: `−log(x)`. `bych` is ignored (element-wise operation).
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_neglog()`, `normalize()`
 """
 function normalize_neglog10(s::AbstractArray; bych::Bool = false)::AbstractArray
     return @. -log10(s)
@@ -734,13 +821,17 @@ Shift signal to `(−∞, 0]` by subtracting the maximum.
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_pos()`, `normalize()`
 """
 function normalize_neg(s::AbstractVector)::AbstractVector
     return s .- maximum(s)
 end
 
 """
-    normalize_neg(s)
+    normalize_neg(s; <keyword arguments>)
 
 Shift signal to `(−∞, 0]` by subtracting the maximum.
 
@@ -752,6 +843,10 @@ Shift signal to `(−∞, 0]` by subtracting the maximum.
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_pos()`, `normalize()`
 """
 function normalize_neg(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
@@ -787,6 +882,10 @@ Shift signal to `[0, +∞)` by adding `|min(x)|`.
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_neg()`, `normalize()`
 """
 function normalize_pos(s::AbstractVector)::AbstractVector
     return s .+ abs(minimum(s))
@@ -805,6 +904,10 @@ Shift signal to `[0, +∞)` by adding `|min(x)|`.
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_neg()`, `normalize()`
 """
 function normalize_pos(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
@@ -840,6 +943,10 @@ Normalize to percentages: `(x − min) / (max − min)`. Constant signals produc
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_minmax()`, `normalize_n()`, `normalize()`
 """
 function normalize_perc(s::AbstractVector)::AbstractVector
     m1 = minimum(s)
@@ -860,6 +967,10 @@ Normalize to percentages: `(x − min) / (max − min)`. Constant signals produc
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_minmax()`, `normalize_n()`, `normalize()`
 """
 function normalize_perc(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
@@ -897,6 +1008,10 @@ Inverse-root normalize: `1 / √x`. Exact zeros are replaced with `eps()` to avo
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_log()`, `normalize_log10()`, `normalize()`
 """
 function normalize_invroot(s::AbstractVector)::AbstractVector
     sc = copy(s)
@@ -919,6 +1034,10 @@ Inverse-root normalize: `1 / √x`. Exact zeros are replaced with `eps()` to avo
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_log()`, `normalize_log10()`, `normalize()`
 """
 function normalize_invroot(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
@@ -958,6 +1077,10 @@ Softmax normalization: `exp(xᵢ) / Σexp(x)`. `bych` is ignored.
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_sigmoid()`, `normalize()`
 """
 function normalize_softmax(s::AbstractArray; bych::Bool = false)::AbstractArray
     # (subtracting the maximum does not change the result and prevents overflow)
@@ -978,6 +1101,10 @@ Sigmoid normalization: `1 / (1 + e^{−xᵢ})`. `bych` is ignored.
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_softmax()`, `normalize()`
 """
 function normalize_sigmoid(s::AbstractArray; bych::Bool = false)::AbstractArray
     return @. 1 / (1 + exp(-s))
@@ -997,6 +1124,10 @@ The `1.4826` factor is the standard consistency constant for a normal distributi
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_zscore()`, `normalize()`
 """
 function normalize_mad(s::AbstractVector)::AbstractVector
     m = median(s)
@@ -1024,6 +1155,10 @@ The `1.4826` factor is the standard consistency constant for a normal distributi
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_zscore()`, `normalize()`
 """
 function normalize_mad(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
@@ -1066,6 +1201,10 @@ Normalize using tied ranks (result is in `[1, n]`).
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_fisher()`, `normalize_gauss()`, `normalize_zscore()`, `normalize()`
 """
 function normalize_rank(s::AbstractVector)::AbstractVector
     sn = tiedrank(s)
@@ -1086,6 +1225,10 @@ Normalize using tied ranks (result is in `[1, n]`).
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_fisher()`, `normalize_gauss()`, `normalize_zscore()`, `normalize()`
 """
 function normalize_rank(s::AbstractArray; bych::Bool = false)::AbstractArray
     # validate
@@ -1123,6 +1266,10 @@ This is mathematically equivalent to `atanh`, and converts a uniform distributio
 # Returns
 
 - `AbstractVector`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_gauss()`, `normalize_rank()`, `normalize_zscore()`, `normalize()`
 """
 function normalize_fisher(s::AbstractVector)::AbstractVector
     sn = normalize_minmax(s)
@@ -1148,6 +1295,10 @@ This is mathematically equivalent to `atanh`, and converts a uniform distributio
 # Returns
 
 - `AbstractArray`: normalized signal, same shape as `s`
+
+# See also
+
+`normalize_gauss()`, `normalize_rank()`, `normalize_zscore()`, `normalize()`
 """
 function normalize_fisher(s::AbstractArray; bych::Bool = false)::AbstractArray
     sn = normalize_minmax(s)

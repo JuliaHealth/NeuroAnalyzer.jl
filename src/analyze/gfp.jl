@@ -46,6 +46,10 @@ Each column (time point) is divided by the GFP value at that time, so that the r
 # Returns
 
 - `Matrix{Float64}`: GFP-normalised signal (channels × samples)
+
+# See also
+
+`erp_gfp()`
 """
 function erp_gfp_norm(s::AbstractMatrix)::Matrix{Float64}
     g = _erp_gfp(s)
@@ -61,7 +65,7 @@ function erp_gfp_norm(s::AbstractMatrix)::Matrix{Float64}
 end
 
 """
-    erp_gfp(obj)
+    erp_gfp(obj; <keyword arguments>)
 
 Calculate GFP (Global Field Power).
 
@@ -85,6 +89,18 @@ It is zero when all channels agree and maximal when they diverge. GFP peaks may 
 GFP is the population standard deviation across all channels at each time point. It is zero when all channels have identical values and maximal when channel activity is maximally divergent.
 
 GFP(t) = std_channels( s[:, t] )
+
+# See also
+
+`diss()`, `topo_var()`, `erp_gfp_norm()`, `plot_gfp()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+g = erp_gfp(erp; ch = "eeg")
+plot_gfp(erp.epoch_time, g)
+```
 """
 function erp_gfp(
     obj::NA.NEURO;

@@ -49,7 +49,11 @@ With the first argument `g` (`do` block), the recording is stopped at the end of
 - Markers of the tests: type `"stim"`, value: label of the stimuli (at their onset; `"blank"`: empty screen; without a label (`""`) there is no marker) or of the sound; type `"response"`, value: name of the key.
 - Recording during a test needs Julia with at least 2 threads (e.g. `julia -t 4`): the main thread waits for the monitor.
 
-# Example
+# See also
+
+`recorder_marker!()`, `recorder_stop!()`, `recover_recording()`
+
+# Examples
 
 ```julia
 # lines "eda:<value>" sent by a device 100 times per second
@@ -186,6 +190,18 @@ Stop a recording and return it as a NEURO object, saved to `file_name` if it was
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`recorder()`, `recorder_marker!()`, `recover_recording()`
+
+# Examples
+
+```julia
+r = recorder(read_sample; fs = 10, nch = 2, file_name = "test.hdf")
+recorder_marker!(r; value = "start")
+obj = recorder_stop!(r)
+```
 """
 function recorder_stop!(r::NA.RECORDER)::NA.NEURO
     _rec_close!(r)
@@ -221,6 +237,18 @@ Add a marker to a running recording, at the current time.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`recorder()`, `recorder_stop!()`, `recover_recording()`
+
+# Examples
+
+```julia
+r = recorder(read_sample; fs = 10, nch = 2, file_name = "test.hdf")
+recorder_marker!(r; value = "start")
+obj = recorder_stop!(r)
+```
 """
 function recorder_marker!(r::NA.RECORDER; type::String = "stim", value::String)::Nothing
     (@atomic r.phase) == _REC_RECORDING ||
@@ -243,7 +271,11 @@ The files (`.rec`, `_markers.csv`) are not changed; delete them after saving the
 
 - `NeuroAnalyzer.NEURO`
 
-# Example
+# See also
+
+`recorder()`, `recorder_marker!()`, `recorder_stop!()`, `eda()`, `tpt()`
+
+# Examples
 
 ```julia
 e = recover_recording("sub-01_eda.rec")

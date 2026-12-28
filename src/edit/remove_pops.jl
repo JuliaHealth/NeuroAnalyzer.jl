@@ -222,6 +222,17 @@ Candidates are outliers of the first difference of the signal (robust z-score > 
 It is recommended to remove the DC offset (`remove_dc()`) and slow drifts (high-pass filter) before detecting pops.
 
 Large steps that do not return to the previous level within `r` samples (e.g. amplifier saturation, a lost electrode) are not pops: they are not repaired, a warning is shown and these segments should be checked (and rejected if necessary).
+
+# See also
+
+`remove_dc()`, `filter()`, `segment_reject()`
+
+# Examples
+
+```julia
+eeg = remove_dc(eeg; ch = "eeg")
+eeg, pops = remove_pops(eeg; ch = "eeg")
+```
 """
 function remove_pops(
     obj::NA.NEURO;
@@ -263,11 +274,13 @@ end
 """
     remove_pops!(obj; <keyword arguments>)
 
-Detect and repair electrode pops in-place (see `remove_pops()`).
+Detect and repair electrode pops in-place: abrupt steps of the signal followed by a slow (exponential) return to the previous level, caused by a sudden change of the electrode-skin contact.
+
+Candidates are outliers of the first difference of the signal (robust z-score > `z`, median and MAD calculated within `window`) after which the signal stays at the new level (single-sample spikes are not pops). Each candidate is modeled as `amplitude × exp(-t / tau)`, fitted to `r` samples after the jump; it is accepted as a pop if `|amplitude|` ≥ `a_min` × robust SD of the signal and the model explains the signal (R² ≥ `r2_min`), so that blinks, muscle and other fast activity are not treated as pops. The fitted pops are subtracted, so the underlying signal is preserved.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous)
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous); modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `repair::Bool=true`: repair the pops if `true`, only detect them if `false`
 - `window::Real=10.0`: window length (in seconds) for the robust statistics of the detection
@@ -279,6 +292,23 @@ Detect and repair electrode pops in-place (see `remove_pops()`).
 # Returns
 
 - `DataFrame`: detected pops: `:channel` (label), `:sample`, `:time` (s), `:amplitude` (channel units), `:tau` (recovery time constant, s)
+
+# Notes
+
+It is recommended to remove the DC offset (`remove_dc()`) and slow drifts (high-pass filter) before detecting pops.
+
+Large steps that do not return to the previous level within `r` samples (e.g. amplifier saturation, a lost electrode) are not pops: they are not repaired, a warning is shown and these segments should be checked (and rejected if necessary).
+
+# See also
+
+`remove_dc()`, `filter()`, `segment_reject()`
+
+# Examples
+
+```julia
+remove_dc!(eeg; ch = "eeg")
+pops = remove_pops!(eeg; ch = "eeg")
+```
 """
 function remove_pops!(
     obj::NA.NEURO;

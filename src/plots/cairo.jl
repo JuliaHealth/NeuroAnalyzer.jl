@@ -15,6 +15,10 @@ Render a `GLMakie.Figure` to an RGB Cairo surface via a temporary PNG file.
 # Returns
 
 - `Cairo.CairoSurfaceBase{UInt32}`
+
+# See also
+
+`add_to_canvas()`, `add_topmargin_canvas()`, `resize_canvas()`
 """
 function plot2canvas(fig::GLMakie.Figure)::Cairo.CairoSurfaceBase{UInt32}
     p_size = size(fig.scene)
@@ -49,6 +53,10 @@ Resize a Cairo surface by a uniform scale factor.
 # Returns
 
 - `Cairo.CairoSurfaceBase{UInt32}`: new surface of size `(w*r, h*r)`
+
+# See also
+
+`add_to_canvas()`, `add_topmargin_canvas()`, `plot2canvas()`
 """
 function resize_canvas(
     c::Cairo.CairoSurfaceBase{UInt32};
@@ -88,6 +96,10 @@ Create a new canvas with `c2` placed at the top and `c1` below it, effectively a
 # Returns
 
 - `Cairo.CairoSurfaceBase{UInt32}`: combined canvas of height `c1.height + c2.height`
+
+# See also
+
+`add_to_canvas()`, `plot2canvas()`, `resize_canvas()`
 """
 function add_topmargin_canvas(
     c1::Cairo.CairoSurfaceBase{UInt32},
@@ -129,6 +141,10 @@ Composite `c2` onto `c1` at position `(x, y)`, optionally adding a title label b
 # Returns
 
 - `c::Cairo.CairoSurfaceBase{UInt32}`
+
+# See also
+
+`add_topmargin_canvas()`, `plot2canvas()`, `resize_canvas()`
 """
 function add_to_canvas(
     c1::Cairo.CairoSurfaceBase{UInt32},

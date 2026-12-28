@@ -17,12 +17,16 @@ Plot Event-Related Potential/Field (single channel).
 - `ylabel::String=""`: y-axis label
 - `title::String=""`: plot title
 - `yrev::Bool=false`: if `true`, reverse the y-axis
-- `zl::Bool`: if `true`, draw vertical line at t = 0
+- `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_erp_stack()`, `plot_erp_topo()`, `plot_gfp()`, `average_epochs()`, `erp_peaks()`
 """
 function plot_erp(
     t::Union{AbstractVector, AbstractRange},
@@ -106,7 +110,7 @@ Plot multi-channel Event-Related Potential/Field with optional averaging and con
 - `avg::Bool=true`: if `true`, plot averaged ERP
 - `ci95::Bool=false`: if `true`, plot mean and ±95% CI
 - `leg::Bool=true`: if `true`, draw a legend with channel labels (outside the plot, on the right; not drawn if it does not fit: too many channels)
-- `zl::Bool`: if `true`, draw vertical line at t = 0
+- `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `bad::AbstractVector{Bool}=falses(size(s, 1))`: bad channels, drawn in light gray with a dashed line and labeled "(bad)"
 - `exclude_bad::Bool=false`: if `true`, the bad channels are not used for the average and the 95% CI
@@ -114,6 +118,10 @@ Plot multi-channel Event-Related Potential/Field with optional averaging and con
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_erp_stack()`, `plot_erp_topo()`, `plot_gfp()`, `average_epochs()`, `erp_peaks()`
 """
 function plot_erp(
     t::Union{AbstractVector, AbstractRange},
@@ -246,7 +254,7 @@ Plot topographical maps of Event-Related Potentials/Fields.
 - `yrev::Bool=false`: if `true`, reverse the y-axis
 - `cart::Bool=false`: if `true`, use Cartesian coordinates, otherwise use polar coordinates for XY plane and spherical coordinates for XZ and YZ planes
 - `head::Bool=true`: if `true`, draw head outline
-- `zl::Bool`: if `true`, draw vertical line at t = 0
+- `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `gui::Bool=true`: if `true`, keep window open and interactive
 - `bad::AbstractVector{Bool}=falses(size(s, 1))`: bad channels (one value per row of `locs`), drawn in light gray and labeled "(bad)"
@@ -254,6 +262,10 @@ Plot topographical maps of Event-Related Potentials/Fields.
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_erp()`, `plot_erp_stack()`, `plot_gfp()`
 """
 function plot_erp_topo(
     locs::DataFrame,
@@ -336,13 +348,17 @@ Plot stacked Event-Related Potentials/Fields.
 - `cb_title::String=""`: color bar title
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
 - `ks::Int64=3`: smoothing kernel size; larger kernel means more smoothing
-- `zl::Bool`: if `true`, draw vertical line at t = 0
+- `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `cmap::Symbol=:darktest`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_erp()`, `plot_erp_topo()`, `plot_gfp()`
 """
 function plot_erp_stack(
     t::AbstractVector,
@@ -435,7 +451,7 @@ function plot_erp_stack(
 end
 
 """
-    plot_gfp(t, s; <keyword arguments>)
+    plot_gfp(t, g; <keyword arguments>)
 
 Plot Global Field Power (GFP).
 
@@ -447,12 +463,17 @@ Plot Global Field Power (GFP).
 - `xlabel::String=""`: x-axis label
 - `ylabel::String=""`: y-axis label
 - `title::String=""`: plot title
-- `zl::Bool`: if `true`, draw vertical line at t = 0
+- `yrev::Bool=false`: if `true`, reverse the y-axis
+- `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_erp()`, `plot_erp_stack()`, `plot_erp_topo()`, `erp_gfp()`
 """
 function plot_gfp(
     t::Union{AbstractVector, AbstractRange},
@@ -547,7 +568,7 @@ Plot Event-Related Potential/Field (ERP/ERF) from a NEURO object.
 - `ks::Int64=3`: smoothing kernel size; larger kernel means more smoothing
 - `rt::Union{Nothing, Real, AbstractVector}=nothing`: response time (in milliseconds): a single value is drawn as a vertical line (`:normal`, `:gfp`, `:topo`), a vector (one value per epoch) over the stacked epochs (`:stack`); values outside the epoch time range are not plotted
 - `sort_epochs::Bool=false`:: sort epochs by rt vector
-- `zl::Bool`: if `true`, draw vertical line at t = 0
+- `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `cmap::Union{Nothing, Symbol}=nothing`: color map of the ERP image (`type = :stack`) and of the topographical maps (`tm_topo = true`); `nothing`: `:darktest` and `:bluesreds`
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `gui::Bool=true`: if `true`, keep window open and interactive
@@ -559,6 +580,19 @@ Plot Event-Related Potential/Field (ERP/ERF) from a NEURO object.
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_erp_stack()`, `plot_erp_topo()`, `plot_gfp()`, `average_epochs()`, `erp_peaks()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+plot_erp(erp; ch = "Cz", gui = false)
+# all channels, with the maps at the given times (ms)
+plot_erp(erp; ch = "eeg", tm = [100, 200], tm_topo = true, gui = false)
+```
 """
 function plot_erp(
     obj::NA.NEURO;

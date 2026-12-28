@@ -14,6 +14,10 @@ Both file formats carry metadata (subject, recording info, stimulation parameter
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`mep_peaks()`, `plot_mep()`
 """
 function import_duomag(file_name::String)::NA.NEURO
     # validate

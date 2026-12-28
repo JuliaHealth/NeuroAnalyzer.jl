@@ -17,6 +17,10 @@ Named tuple:
 
 - `f::Array{Float64, 3}`
 - `p::Array{Float64, 3}`
+
+# See also
+
+`mdiff()`
 """
 function vartest(
     obj::NA.NEURO;
@@ -80,6 +84,10 @@ Named tuple:
 
 - `f::Array{Float64, 3}`
 - `p::Array{Float64, 3}`
+
+# See also
+
+`mdiff()`
 """
 function vartest(
     obj1::NA.NEURO,

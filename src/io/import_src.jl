@@ -18,6 +18,10 @@ Only the sources in use are kept (e.g. 4098 of about 155000 vertices of each whi
 # Returns
 
 - `NeuroAnalyzer.SOURCESPACE`
+
+# See also
+
+`export_src()`, `source_space()`, `source_space_volume()`, `import_stc()`
 """
 function import_src(file_name::String)::NA.SOURCESPACE
     # validate

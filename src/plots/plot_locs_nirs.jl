@@ -27,7 +27,7 @@ The optodes are looked up in `locs` by their labels (`src_names`, `det_names`); 
 - `head_labels::Bool=true`: if `true`, draw head labels
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `grid::Bool=false`: if `true`, draw grid (useful for locating positions)
-- `ps::Symbol`: plot size:
+- `ps::Symbol=:l`: plot size:
     - `:l`: large (800×800 px)
     - `:m`: medium (300×300 px)
     - `:s`: small (100×100 px)
@@ -41,6 +41,10 @@ The optodes are looked up in `locs` by their labels (`src_names`, `det_names`); 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_locs()`, `plot_locs3d()`, `plot_gridlocs()`
 """
 function plot_locs_nirs(
     locs::DataFrame,

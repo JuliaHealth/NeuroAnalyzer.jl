@@ -78,6 +78,16 @@ Named tuple:
 - `phd::Array{Float64, 3}`: phase difference (s1 - s2)
 - `s1ph::Array{Float64, 3}`: signal 1 phase
 - `s2ph::Array{Float64, 3}`: signal 2 phase
+
+# See also
+
+`iplv()`, `ispc()`, `pli()`, `psa()`
+
+# Examples
+
+```julia
+p = plv(eeg, eeg; ch1 = "F3", ch2 = "F4")
+```
 """
 function plv(
     obj1::NA.NEURO,
@@ -154,6 +164,16 @@ Calculate Phase Locking Value (PLV) for a NEURO object.
 # Returns
 
 - `Array{Float64, 3}`: PLV value
+
+# See also
+
+`iplv()`, `ispc()`, `pli()`, `psa()`
+
+# Examples
+
+```julia
+p = plv(eeg; ch = "eeg")
+```
 """
 function plv(
     obj::NA.NEURO;

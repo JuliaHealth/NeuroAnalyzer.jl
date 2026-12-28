@@ -40,6 +40,10 @@ Export a recording to the BrainVision Core Data Format (BrainVision Recorder/Ana
 # Returns
 
 - `Vector{String}`: names of the written files (header, signal, markers)
+
+# See also
+
+`export_edf()`, `export_bdf()`, `export_fiff()`, `export_csv()`, `export_recording()`, `export_bids()`, `import_bv()`
 """
 function export_bv(
     obj::NA.NEURO;

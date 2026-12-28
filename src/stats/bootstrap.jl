@@ -48,6 +48,20 @@ Named tuple:
 - `gm::Vector{Float64}`: bootstrap grand mean (averaged across all `n1` resamples)
 - `ll::Vector{Float64}`: lower CI bound at each time point
 - `ul::Vector{Float64}`: upper CI bound at each time point
+
+# See also
+
+`bootstrap_stat()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 1)
+# samples × epochs of one channel
+s = permutedims(trtm(e; ch = "Fz"))
+b = bootstrap_ci(s; cl = 0.95)
+plot_ci(b.gm, b.ll, b.ul, e.epoch_time)
+```
 """
 function bootstrap_ci(
     s::AbstractMatrix;
@@ -100,6 +114,18 @@ At each of the `n1` iterations, `n2` epochs are drawn at random (with replacemen
 # Returns
 
 - `AbstractVector`: bootstrap distribution of the statistic; length `n1`
+
+# See also
+
+`bootstrap_ci()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 1)
+s = permutedims(trtm(e; ch = "Fz"))
+b = bootstrap_stat(s; f = "maximum(abs.(obj))")
+```
 """
 function bootstrap_stat(
     s::AbstractMatrix;

@@ -15,6 +15,17 @@ Saves plot as file (PNG/PDF).
 # Returns
 
 - `Nothing`
+
+# See also
+
+`plot_compose()`
+
+# Examples
+
+```julia
+fig = plot_psd(eeg; ch = "Fz", gui = false)
+plot_save(fig; file_name = "psd.png")
+```
 """
 function plot_save(fig::GLMakie.Figure; file_name::String)::Nothing
     # validate

@@ -44,7 +44,7 @@ Plot a topographical map of signal values across channel locations.
 - `contours::Int64=0`: plot contours (if > 0) over topo plot, number specifies how many levels to plot
 - `smarkers::Bool=true`: if `true`, plot sensor markers over topography
 - `slabels::Bool=true`: if `true`, plot sensor labels over topography
-- `ps::Symbol`: plot size:
+- `ps::Symbol=:l`: plot size:
     - `:l`: large (800×800 px)
     - `:m`: medium (300×300 px)
     - `:s`: small (100×100 px)
@@ -69,6 +69,10 @@ Plot a topographical map of signal values across channel locations.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_topo3d()`, `plot_topo_grid()`, `plot_locs()`
 """
 function plot_topo(
     s::AbstractVector;
@@ -512,7 +516,7 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `data::Union{Nothing, AbstractVector, AbstractMatrix}=nothing`: external data to plot:
+- `data::Union{Nothing, AbstractArray}=nothing`: external data to plot:
     - `Vector`: one value per channel
     - `Matrix`: (channels × values), will be averaged by channels
     - `nothing`: use data from NEURO object at specified time point(s) (default)
@@ -524,7 +528,7 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 - `cmap::Symbol=:bluesreds`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `cb::Bool=true`: if `true`, show colorbar
-- `cb_title::String="[A.U.]"`: colorbar title
+- `cb_title::String="default"`: colorbar title
 - `amethod::Symbol=:mean`: averaging method for matrix data:
     - `:mean`: mean averaging
     - `:median`: median averaging
@@ -549,7 +553,7 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 - `contours::Int64=0`: plot contours (if > 0) over topo plot, number specifies how many levels to plot
 - `smarkers::Bool=true`: if `true`, plot sensor markers over topography
 - `slabels::Bool=true`: if `true`, plot sensor labels over topography
-- `ps::Symbol`: plot size:
+- `ps::Symbol=:l`: plot size:
     - `:l`: large (800×800 px)
     - `:m`: medium (300×300 px)
     - `:s`: small (100×100 px)
@@ -576,6 +580,20 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_topo3d()`, `plot_topo_grid()`, `plot_locs()`
+
+# Examples
+
+```julia
+# the mean of the first 2 s
+plot_topo(eeg; ch = "eeg", tpos = 1.5)
+# external values
+bp = band_power(eeg; ch = "eeg", flim = (8, 13))
+plot_topo(eeg; ch = "eeg", data = bp[:, 1], cb_title = "Alpha power")
+```
 """
 function plot_topo(
     obj::NA.NEURO;
@@ -815,7 +833,7 @@ Create a topographical plot of Independent Component Analysis (ICA) components f
 - `ic_mw::Union{Nothing, Matrix{Float64}}=nothing`: weighting matrix for ICA components; given together with `ic`
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `ic_idx::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}}=nothing`: component indices to plot; `nothing`: all components
-- `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point(s) in seconds to plot, ignored if `data` is provided
+- `tpos::Union{Nothing, Real, AbstractVector}`: time point(s) in seconds to plot, ignored if `data` is provided
 - `imethod::Symbol=:tp`: interpolation method:
     - `:sh`: Shepard
     - `:mq`: Multiquadratic
@@ -835,7 +853,7 @@ Create a topographical plot of Independent Component Analysis (ICA) components f
 - `contours::Int64=0`: number of contour levels to plot
 - `cmap::Symbol=:bluesreds`: color map
 - `smarkers::Bool=true`: if `true`, plot sensor markers over topography
-- `ps::Symbol`: plot size:
+- `ps::Symbol=:l`: plot size:
     - `:l`: large (800×800 px)
     - `:m`: medium (300×300 px)
     - `:s`: small (100×100 px)
@@ -843,6 +861,17 @@ Create a topographical plot of Independent Component Analysis (ICA) components f
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`ica_decompose()`, `ica_find_artifacts()`, `plot_ica()`, `plot_topo()`
+
+# Examples
+
+```julia
+i = ica_decompose(eeg; ch = "eeg", n = 15)
+plot_icatopo(eeg; ch = "eeg", ic = i.ic, ic_mw = i.ic_mw, ic_idx = 1:4, tpos = 5)
+```
 """
 function plot_icatopo(
     obj::NA.NEURO;

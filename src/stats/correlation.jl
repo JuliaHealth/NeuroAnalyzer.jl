@@ -21,6 +21,10 @@ Applies `z = atanh(r)`. Because `atanh(±1)` is infinite, the boundary values `r
 
 - Boundary clamping: `rfz(1.0) ≈ 18.368`, `rfz(-1.0) ≈ -18.368`.
 - For values strictly inside `(−1, 1)` the result equals `atanh(r)` exactly.
+
+# See also
+
+`cor_test()`, `r1r2_zscore()`, `cir()`
 """
 function rfz(r::Float64)::Float64
     # validate
@@ -54,6 +58,17 @@ The test statistic is: `z = (atanh(r1) − atanh(r2)) / √(1/(n1 − 3) + 1/(n2
 # Notes
 
 Both samples must have `n > 3` for the Fisher Z standard error `1/√(n − 3)` to be defined.
+
+# See also
+
+`cor_test()`, `rfz()`, `cir()`
+
+# Examples
+
+```julia
+z = r1r2_zscore(; r1 = 0.6, r2 = 0.3, n1 = 50, n2 = 60)
+p = z2p(z; twotailed = true)
+```
 """
 function r1r2_zscore(; r1::Float64, r2::Float64, n1::Int64, n2::Int64)::Float64
     # validate
@@ -90,6 +105,17 @@ Named tuple:
 - `ts::Tuple{Float64, String}`: t-statistic and label `"t"`
 - `df::Int64`: degrees of freedom (`n − 2`, where `n` is the number of pairs)
 - `p::Float64`: two-tailed p-value (clamped to `eps()` if below machine epsilon)
+
+# See also
+
+`rfz()`, `r1r2_zscore()`, `cir()`
+
+# Examples
+
+```julia
+c = cor_test(randn(50), randn(50))
+c.r, c.p
+```
 """
 function cor_test(
     s1::AbstractVector,

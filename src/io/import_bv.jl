@@ -22,6 +22,10 @@ Channel locations are read from the `[Coordinates]` section of the header when a
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`export_bv()`, `import_recording()`
 """
 function import_bv(
     file_name::String;

@@ -23,6 +23,10 @@ Critical regions:
 - One-tailed left:  `(−∞, −z]`
 - One-tailed right: `[z, +∞)`
 - Two-tailed:       `(−∞, −z] ∪ [z, +∞)`
+
+# See also
+
+`crit_chi()`, `crit_t()`
 """
 function crit_z(alpha::Float64 = 0.05; twotailed::Bool = true)::Float64
     # validate
@@ -54,6 +58,10 @@ Critical regions:
 - One-tailed left:  `(−∞, −t]`
 - One-tailed right: `[t, +∞)`
 - Two-tailed:       `(−∞, −t] ∪ [t, +∞)`
+
+# See also
+
+`crit_chi()`, `crit_z()`
 """
 function crit_t(df::Real, alpha::Float64 = 0.05; twotailed::Bool = true)::Float64
     # validate
@@ -82,6 +90,10 @@ Calculate the critical χ² value for a given degrees of freedom and significanc
 # Notes
 
 To obtain the upper-tail critical value (i.e. `P(X > chi) = alpha`) pass `1 − alpha` as the `alpha` argument.
+
+# See also
+
+`crit_t()`, `crit_z()`
 """
 function crit_chi(df::Real, alpha::Float64 = 0.05)::Float64
     # validate

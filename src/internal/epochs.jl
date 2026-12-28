@@ -62,6 +62,17 @@ function _epochs_table(obj::NA.NEURO)::DataFrame
     )
 end
 
+# do any epochs (`l` samples) of the same source recording share samples? (epoch metadata `tbl`)
+function _epochs_overlap(tbl::DataFrame, l::Int64, fs::Int64)::Bool
+    source, onset = tbl[!, :source], tbl[!, :onset]
+    # (neighbours in time; unknown onsets, NaN: no overlap)
+    ord = sortperm(collect(zip(source, onset)))
+    return any(
+        source[i] == source[j] && onset[j] - onset[i] < (l - 0.5) / fs for
+        (i, j) in zip(ord[1:(end - 1)], ord[2:end])
+    )
+end
+
 function _make_epochs(
     s::AbstractMatrix;
     ep_len::Int64,

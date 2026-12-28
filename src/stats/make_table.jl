@@ -20,6 +20,16 @@ The header row is prepended to the data and printed as a single table body with 
 # Notes
 
 Values are rounded for display only; `data` is not modified.
+
+# See also
+
+`summary_stats()`
+
+# Examples
+
+```julia
+make_table(; header = ["Group" "N"], data = Any["A" 10; "B" 12])
+```
 """
 function make_table(; header::Matrix{String}, data::Matrix{Any}, digits::Int64 = 3)::Nothing
     # validate

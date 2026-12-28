@@ -29,6 +29,10 @@ Each recording is described by a row of the design table (`study.design`): subje
 
 - `NeuroAnalyzer.STUDY`
 
+# See also
+
+`study_bids()`, `study_check()`, `study_files()`, `study_overview()`, `study_measure!()`
+
 # Examples
 
 ```julia
@@ -134,6 +138,10 @@ Create a study (group-level analysis) from a design table: one row per recording
 # Returns
 
 - `NeuroAnalyzer.STUDY`
+
+# See also
+
+`study_bids()`, `study_check()`, `study_files()`, `study_overview()`, `study_measure!()`
 """
 function study_create(
     design::DataFrame; root::String = pwd(), name::String = "", notes::String = "",
@@ -200,6 +208,10 @@ A study has one recording per subject and session, so the recordings must be sel
 # Returns
 
 - `NeuroAnalyzer.STUDY`
+
+# See also
+
+`study_create()`, `study_check()`, `study_files()`, `study_overview()`, `study_measure!()`
 
 # Examples
 
@@ -323,6 +335,10 @@ Return the full paths of the study files.
 # Returns
 
 - `Vector{String}`
+
+# See also
+
+`study_create()`, `study_bids()`, `study_check()`, `study_overview()`, `study_measure!()`
 """
 function study_files(study::NA.STUDY; all::Bool = false)::Vector{String}
     rows = all ? (1:DataFrames.nrow(study.design)) : findall(study.design.include)
@@ -380,6 +396,10 @@ Check the study recordings: load each file and compare it with the first include
 # Returns
 
 - `DataFrame`: one row per recording: `subject`, `session`, `file`, `data_type`, `sr`, `channels`, `epoch_len`, `epochs`, `conditions`, `ok` and `issue` (empty if compatible)
+
+# See also
+
+`study_create()`, `study_bids()`, `study_files()`, `study_overview()`, `study_measure!()`, `study_apply!()`
 """
 function study_check(
     study::NA.STUDY;
@@ -458,6 +478,10 @@ Named tuple:
 - `conditions::Vector{String}`: conditions of all recordings (`""`: epochs without a condition)
 - `bad::BitMatrix`: bad channels, shape (recording, channel)
 - `labels::Vector{String}`: channel labels of `bad` (of all recordings, in order of appearance)
+
+# See also
+
+`study_create()`, `study_bids()`, `study_check()`, `study_files()`, `study_measure!()`, `plot_study_overview()`
 """
 function study_overview(study::NA.STUDY; all::Bool = true)::@NamedTuple{
     recordings::DataFrame,

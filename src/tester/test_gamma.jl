@@ -27,7 +27,11 @@ Named tuple:
 - Check the correction: repeat the measurement with `test_window(; gamma = ...)`; the new gamma should be close to 1.
 - For separate corrections of the three colors, measure red, green and blue patches one after another and use `gamma = [red, green, blue]`.
 
-# Example
+# See also
+
+`test_window()`
+
+# Examples
 
 ```julia
 using GLMakie

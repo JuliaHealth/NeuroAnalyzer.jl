@@ -25,6 +25,17 @@ Named tuple:
 - `ic_mw::Matrix{Float64}`: mixing matrix (component weights at the channels), shape (channels, components)
 - `ic_var::Vector{Float64}`: variance explained by each component (%); the components are sorted by it
 
+# See also
+
+`ica_decompose()`, `import_set_ica()`, `ica_remove()`
+
+# Examples
+
+```julia
+a = import_amica(eeg; ch = "eeg", path = "amicaout")
+eeg = ica_remove(eeg; ch = "eeg", ic = a.ic, ic_mw = a.ic_mw, ic_idx = 1)
+```
+
 # References
 
 1. Palmer JA, Kreutz-Delgado K, Makeig S. AMICA: An Adaptive Mixture of Independent Component Analyzers with Shared Components. Technical report, Swartz Center for Computational Neuroscience, UCSD; 2011.

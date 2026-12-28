@@ -54,6 +54,10 @@ Calculate amplitude difference to reference mean: amplitude difference between e
 # Returns
 
 - `Array{Float64, 3}`: amplitude difference, shape (channels, samples, epochs)
+
+# See also
+
+`amp()`, `rms()`
 """
 function ampdiff(
     obj::NA.NEURO;

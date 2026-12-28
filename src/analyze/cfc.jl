@@ -155,6 +155,16 @@ Calculate amplitude-amplitude coupling (AAC): the correlation of the amplitude e
 
 The bands are filtered within each epoch: the filter edge transients affect the start and the end of short epochs. The high-frequency band must be wide enough to follow the fluctuations of its envelope.
 
+# See also
+
+`pac()`, `ppc()`, `aecor()`
+
+# Examples
+
+```julia
+r = aac(eeg; ch = "eeg", flo = (4, 8), fhi = (30, 45))
+```
+
 # References
 
 1. Bruns, A., Eckhorn, R., Jokeit, H., & Ebner, A. (2000). Amplitude envelope correlation detects coupling among incoherent brain signals. Neuroreport, 11(7), 1509-1514.
@@ -217,6 +227,16 @@ Calculate amplitude-amplitude coupling (AAC) between the low-frequency band of c
 # Returns
 
 - `Matrix{Float64}`: AAC, shape `(channel pairs, epochs)`
+
+# See also
+
+`pac()`, `ppc()`, `aecor()`
+
+# Examples
+
+```julia
+r = aac(eeg, eeg; ch1 = "Fz", ch2 = "Pz", flo = (4, 8), fhi = (30, 45))
+```
 """
 function aac(
     obj1::NA.NEURO,
@@ -280,6 +300,17 @@ Named tuple:
 # Notes
 
 Non-sinusoidal oscillations (e.g. sharp waves, sawtooth-like rhythms) have harmonics at the integer multiples of their frequency, whose phases are locked to the fundamental: within-channel PPC at 1:m ratios is then high without coupling of two oscillations. The value of PPC also depends on the number of samples (it is biased upwards for short epochs); compare it with surrogate data (e.g. the high-frequency phase of another epoch or shifted in time). The pairwise phase consistency (`across_epochs = true, debiased = true`) is not biased by the number of epochs, but it measures the consistency of the n:m phase difference across the epochs: coupling with a phase difference that varies between the epochs is not detected.
+
+# See also
+
+`aac()`, `pac()`, `plv()`
+
+# Examples
+
+```julia
+# 1:2 phase synchronization of theta and alpha
+r = ppc(eeg; ch = "eeg", flo = (4, 6), fhi = (8, 12), nm = (1, 2))
+```
 
 # References
 
@@ -363,6 +394,16 @@ Named tuple:
 - `ppcv::Matrix{Float64}`: PPC value, shape `(channel pairs, epochs)` or `(channel pairs, 1)` if `across_epochs = true`
 - `ppca::Matrix{Float64}`: angle of the mean vector in radians
 - `nm::Tuple{Int64, Int64}`: the ratio `n:m` used
+
+# See also
+
+`aac()`, `pac()`, `plv()`
+
+# Examples
+
+```julia
+r = ppc(eeg, eeg; ch1 = "Fz", ch2 = "Pz", flo = (4, 6), fhi = (8, 12), nm = (1, 2))
+```
 """
 function ppc(
     obj1::NA.NEURO,
@@ -519,6 +560,17 @@ Named tuple:
 
 PAC is biased upwards for short signals and depends on the amplitude distribution; compare it with surrogate data (e.g. the amplitude of another epoch, see `pac(obj1, obj2)`). Non-sinusoidal oscillations and sharp transients (artifacts, spikes) produce spurious PAC.
 
+# See also
+
+`aac()`, `ppc()`, `plot_pac()`
+
+# Examples
+
+```julia
+r = pac(eeg; ch = "eeg", flo = (4, 8), fhi = (30, 45))
+r.pacv   # modulation index: phase channel × amplitude channel × epoch
+```
+
 # References
 
 1. Tort, A. B., Komorowski, R., Eichenbaum, H., & Kopell, N. (2010). Measuring phase-amplitude coupling between neuronal oscillations of different frequencies. Journal of Neurophysiology, 104(2), 1195-1210.
@@ -600,6 +652,17 @@ Named tuple:
 - `paca::Matrix{Float64}`: preferred phase in radians
 - `pacd::Array{Float64, 3}`: mean amplitude in each phase bin, normalized to sum 1, shape `(channel pairs, bins, epochs)`
 - `bins::Vector{Float64}`: centers of the phase bins in radians
+
+# See also
+
+`aac()`, `ppc()`, `plot_pac()`
+
+# Examples
+
+```julia
+# phase at Fz, amplitude at Pz
+r = pac(eeg, eeg; ch1 = "Fz", ch2 = "Pz", flo = (4, 8), fhi = (30, 45))
+```
 """
 function pac(
     obj1::NA.NEURO,

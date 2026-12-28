@@ -113,6 +113,17 @@ Named tuple:
 - The scales are in samples, so they depend on the sampling rate: compare signals with the same sampling rate and filters.
 - All pairs of sequences are compared: the calculation is slow for long signals (e.g. minutes of a continuous recording); divide them into epochs.
 
+# See also
+
+`approximate_entropy()`, `permutation_entropy()`, `spectral_entropy()`, `entropy()`, `negentropy()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+m = multiscale_entropy(e; ch = "Fz")
+```
+
 # References
 
 1. Costa M, Goldberger AL, Peng CK. Multiscale entropy analysis of complex physiologic time series. Phys Rev Lett. 2002;89(6):068102.

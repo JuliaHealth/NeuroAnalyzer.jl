@@ -21,6 +21,10 @@ The coordinate frame is stored in the metadata of the DataFrame (`landmarks_fram
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`coregister()`, `import_landmarks()`, `head_frame()`
 """
 function import_dig(file_name::String)::DataFrame
     # validate

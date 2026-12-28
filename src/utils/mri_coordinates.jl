@@ -21,6 +21,10 @@ Applies the Brett affine transformation:
 
 - `Vector{Float64}`: Talairach `[X, Y, Z]` coordinates
 
+# See also
+
+`aff_tal2mni()`, `mni2tal()`, `tal2mni()`
+
 # References
 
 1. Brett M. https://www.brainmap.org/training/BrettTransform.html
@@ -56,6 +60,10 @@ Applies the inverse of the Brett affine transformation:
 
 - `Vector{Float64}`: MNI `[X, Y, Z]` coordinates
 
+# See also
+
+`aff_mni2tal()`, `mni2tal()`, `tal2mni()`
+
 # References
 
 1. Brett M. https://www.brainmap.org/training/BrettTransform.html
@@ -90,6 +98,10 @@ The transform is piecewise-linear in z:
 # Returns
 
 - `Vector{Float64}`: Talairach `[X, Y, Z]` coordinates
+
+# See also
+
+`aff_mni2tal()`, `aff_tal2mni()`, `tal2mni()`
 
 # References
 
@@ -140,6 +152,10 @@ z < 0 - inverse of the lower matrix `[[0.9688, 0.042], [−0.0485, 0.839]]` (det
 # Returns
 
 - `m::Vector{Float64}`: MNI `[X, Y, Z]` coordinates
+
+# See also
+
+`aff_mni2tal()`, `aff_tal2mni()`, `mni2tal()`
 
 # References
 

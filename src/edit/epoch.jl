@@ -29,6 +29,27 @@ Epochs are created either by splitting at marker positions (when `marker_value` 
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`merge_epochs()`, `subepoch()`, `epoch_ts()`, `get_epochs()`, `epoch_reject()`, `average_epochs()`
+
+# Examples
+
+```julia
+# fixed length
+e = epoch(eeg; ep_len = 10)
+```
+
+```julia
+# from 0.2 s before to 0.8 s after the stimuli
+e = epoch(eeg; marker_value = ["s70", "s71"], offset = 0.2, ep_len = 1)
+```
+
+```julia
+# epochs of 2 s within long markers
+e = epoch(eeg; marker_value = "eyes closed", ep_len = 2, split = true)
+```
 """
 function epoch(
     obj::NA.NEURO;
@@ -71,7 +92,7 @@ Epochs are created either by splitting at marker positions (when `marker_value` 
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be continuous (1 epoch)
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be continuous (1 epoch); modified in-place
 - `marker_value::Union{String, Vector{String}, Regex}=""`: value(s) of the markers to split at: one value, a list of values or a regular expression (e.g. `r"^s7"`); if empty, split by `ep_len`
 - `marker_type::String=""`: if not empty, only markers of this type are used (e.g. `"stim"`, so that an annotation with the same value is not used)
 - `offset::Real=0`: time offset in seconds for marker-based epoching (each epoch begins at `marker_time - offset`)
@@ -86,6 +107,27 @@ Epochs are created either by splitting at marker positions (when `marker_value` 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`merge_epochs()`, `subepoch()`, `epoch_ts()`, `get_epochs()`, `epoch_reject()`, `average_epochs()`
+
+# Examples
+
+```julia
+# fixed length
+epoch!(eeg; ep_len = 10)
+```
+
+```julia
+# from 0.2 s before to 0.8 s after the stimuli
+epoch!(eeg; marker_value = ["s70", "s71"], offset = 0.2, ep_len = 1)
+```
+
+```julia
+# epochs of 2 s within long markers
+epoch!(eeg; marker_value = "eyes closed", ep_len = 2, split = true)
+```
 """
 function epoch!(
     obj::NA.NEURO;
@@ -342,6 +384,18 @@ Return a copy of `obj` with the epoch time axis shifted by `ts` seconds.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`subepoch()`, `epoch()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+# epoch time: -2 … 8 s
+e = epoch_ts(e; ts = -2)
+```
 """
 function epoch_ts(obj::NA.NEURO; ts::Real)::NA.NEURO
     obj_new = deepcopy(obj)
@@ -357,12 +411,24 @@ Shift the epoch time axis by `ts` seconds in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ts::Real`: time shift in seconds (positive → later start, negative → earlier start)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`subepoch()`, `epoch()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+# epoch time: -2 … 8 s
+epoch_ts!(e; ts = -2)
+```
 """
 function epoch_ts!(obj::NA.NEURO; ts::Real)::Nothing
     obj.epoch_time .+= ts
@@ -385,6 +451,17 @@ Return a copy of `obj` trimmed to a sub-range within each epoch.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`epoch_ts()`, `epoch()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+e = subepoch(e; ep_start = 2, ep_end = 4)
+```
 """
 function subepoch(
     obj::NA.NEURO;
@@ -405,13 +482,24 @@ Trim each epoch to a sub-range in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ep_start::Real`: sub-epoch start in seconds (relative to epoch start)
 - `ep_end::Real`: sub-epoch end in seconds (relative to epoch start)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`epoch_ts()`, `epoch()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+subepoch!(e; ep_start = 2, ep_end = 4)
+```
 """
 function subepoch!(
     obj::NA.NEURO;

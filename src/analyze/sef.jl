@@ -178,7 +178,7 @@ SEF is the frequency below which x percent of the total power of a given signal 
     - `:stft`: short-time Fourier transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `demean::Bool=true`: subtract DC component before estimating PSD
@@ -186,6 +186,10 @@ SEF is the frequency below which x percent of the total power of a given signal 
 # Returns
 
 - `Matrix{Float64}`: spectral edge frequency
+
+# See also
+
+`psd()`, `band_power()`
 """
 function sef(
     obj::NA.NEURO;

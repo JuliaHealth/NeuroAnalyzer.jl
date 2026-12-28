@@ -89,6 +89,16 @@ Apply a Savitzky-Golay filter to selected channels of a NEURO object.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with filtered channels
+
+# See also
+
+`filter_poly()`, `filter_mavg()`, `filter_mmed()`
+
+# Examples
+
+```julia
+eeg = filter_sg(eeg; ch = "eeg", order = 4, window = 15)
+```
 """
 function filter_sg(
     obj::NA.NEURO;
@@ -111,12 +121,22 @@ Apply a Savitzky-Golay filter in-place to selected channels of a NEURO object.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `order::Int64=6`: order of the polynomial used to fit the samples; must be less than `window`
-- `window::Int64=11`: length of the filter window (i.e., the number of coefficients); must be an odd number
+- `order::Int64=6`: polynomial degree; must satisfy `2 ≤ order < window`
+- `window::Int64=11`: filter window length (number of coefficients); must be odd and satisfy `1 ≤ window ≤ epoch_len(obj)`
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`filter_poly()`, `filter_mavg()`, `filter_mmed()`
+
+# Examples
+
+```julia
+filter_sg!(eeg; ch = "eeg", order = 4, window = 15)
+```
 """
 function filter_sg!(
     obj::NA.NEURO;

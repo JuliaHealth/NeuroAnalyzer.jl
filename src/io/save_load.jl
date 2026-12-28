@@ -27,12 +27,23 @@ Values that are not numbers, strings or arrays of them (e.g. symbols, vectors of
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `file_name::String`: name of the file to save to (`.hdf`)
-- `overwrite::Bool=false`
+- `overwrite::Bool=false`: if `true`, overwrite an existing file
 - `compress::Int64=1`: compression (deflate) level of `/data`, 0 (no compression, fastest) to 9; higher levels make slightly smaller files but are slower
 
-# Return
+# Returns
 
-Nothing
+- `Nothing`
+
+# See also
+
+`load_neuro()`, `export_recording()`, `save_study()`
+
+# Examples
+
+```julia
+save_neuro(eeg; file_name = "eeg.hdf")
+eeg = load_neuro("eeg.hdf")
+```
 """
 function save_neuro(
     obj::NA.NEURO;
@@ -108,6 +119,10 @@ Selected channels and/or epochs may be loaded: only these signals are read from 
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`save_neuro()`
 """
 function load_neuro(
     file_name::String;

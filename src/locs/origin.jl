@@ -16,6 +16,10 @@ Move locs origin ([0, 0, 0]) along the axes.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`locs_center()`, `locs_transform()`
 """
 function locs_origin(locs::DataFrame; x::Real = 0, y::Real = 0, z::Real = 0)::DataFrame
     locs_new = deepcopy(locs)
@@ -31,11 +35,11 @@ end
 """
     locs_origin!(obj; <keyword arguments>)
 
-Move locs origin ([0, 0, 0]) along the axes.
+Move locs origin ([0, 0, 0]) along the axes in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `x::Real=0`: move origin along X axis
 - `y::Real=0`: move origin along Y axis
 - `z::Real=0`: move origin along Z axis
@@ -43,6 +47,10 @@ Move locs origin ([0, 0, 0]) along the axes.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_center()`, `locs_transform()`
 """
 function locs_origin!(
     obj::NA.NEURO;
@@ -59,11 +67,11 @@ end
 """
     locs_origin!(locs; <keyword arguments>)
 
-Move locs origin ([0, 0, 0]) along the axes.
+Move locs origin ([0, 0, 0]) along the axes in-place.
 
 # Arguments
 
-- `locs::DataFrame`
+- `locs::DataFrame`: channel location data; modified in-place
 - `x::Real=0`: move origin along X axis
 - `y::Real=0`: move origin along Y axis
 - `z::Real=0`: move origin along Z axis
@@ -71,6 +79,10 @@ Move locs origin ([0, 0, 0]) along the axes.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_center()`, `locs_transform()`
 """
 function locs_origin!(locs::DataFrame; x::Real = 0, y::Real = 0, z::Real = 0)::Nothing
     locs[!, :] = locs_origin(locs; x = x, y = y, z = z)[!, :]

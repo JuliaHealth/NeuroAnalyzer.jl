@@ -63,6 +63,18 @@ TDDR assumes that the temporal derivative of the signal (below 0.5 Hz) is normal
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 
+# See also
+
+`intensity2od()`, `od2conc()`, `nirs_ssr()`
+
+# Examples
+
+```julia
+nirs = intensity2od(nirs)
+nirs = tddr(nirs)
+nirs = od2conc(nirs; age = 30)
+```
+
 # References
 
 1. Fishburn FA, Ludlum RS, Vaidya CJ, Medvedev AV. Temporal Derivative Distribution Repair (TDDR): A motion correction method for fNIRS. NeuroImage. 2019;184:171–179.
@@ -80,16 +92,34 @@ end
 """
     tddr!(obj; <keyword arguments>)
 
-Correct motion artifacts in NIRS signals using temporal derivative distribution repair (TDDR). See `tddr()`.
+Correct motion artifacts in NIRS signals in-place using temporal derivative distribution repair (TDDR).
+
+TDDR assumes that the temporal derivative of the signal (below 0.5 Hz) is normally distributed, while motion artifacts produce outlying derivatives. The derivatives are weighted with a robust (Tukey biweight) estimator, so that outlying derivatives (spikes and baseline shifts) are down-weighted, and the signal is reconstructed from the weighted derivatives; the high-frequency component (> 0.5 Hz) is kept unchanged. TDDR is parameter-free and is applied to OD or concentration channels (not to the raw intensity), separately in each epoch.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}=get_channel(obj; type = "nirs_od")`: channel name(s), default is all OD channels
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`intensity2od()`, `od2conc()`, `nirs_ssr()`
+
+# Examples
+
+```julia
+intensity2od!(nirs)
+tddr!(nirs)
+od2conc!(nirs; age = 30)
+```
+
+# References
+
+1. Fishburn FA, Ludlum RS, Vaidya CJ, Medvedev AV. Temporal Derivative Distribution Repair (TDDR): A motion correction method for fNIRS. NeuroImage. 2019;184:171–179.
 """
 function tddr!(
     obj::NA.NEURO;

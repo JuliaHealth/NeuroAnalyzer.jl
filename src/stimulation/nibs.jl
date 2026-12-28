@@ -58,6 +58,20 @@ The elements are stored in a DataFrame (`montage.elements`, one row per electrod
 # Returns
 
 - `NeuroAnalyzer.NIBSMONTAGE`
+
+# See also
+
+`nibs_model()`, `nibs_protocol()`, `nibs_coil()`, `export_simnibs()`
+
+# Examples
+
+```julia
+# tDCS, 2 mA, 5 × 7 cm pads
+m = nibs_montage(; anode = "C3", cathode = "Fp2", current = 2, width = 50, height = 70)
+# TMS, figure-of-eight coil over the left motor cortex
+m = nibs_montage(; type = :tms, label = "C3", ydir = "Cz",
+    coil = "Magstim_70mm_Fig8.ccd", intensity = 60)
+```
 """
 function nibs_montage(;
     type::Symbol = :tes,
@@ -188,6 +202,19 @@ The duration is given for TES (including the ramps) and computed from the pulse 
 # Returns
 
 - `NeuroAnalyzer.NIBSPROTOCOL`
+
+# See also
+
+`nibs_model()`, `nibs_montage()`, `nibs_coil()`, `tdcs_dose()`, `tacs_dose()`, `tpcs_dose()`, `run_simnibs()`
+
+# Examples
+
+```julia
+m = nibs_montage(; anode = "C3", cathode = "Fp2", current = 2)
+p = nibs_protocol(; type = :tDCS, montage = m, duration = 1200, ramp_in = 30,
+    ramp_out = 30)
+tdcs_dose(p)
+```
 """
 function nibs_protocol(;
     type::Symbol,
@@ -446,6 +473,10 @@ Coils:
 # Returns
 
 - `NeuroAnalyzer.NIBSCOIL`
+
+# See also
+
+`nibs_model()`, `nibs_montage()`, `nibs_protocol()`
 """
 function nibs_coil(
     type::Symbol = :fig8;

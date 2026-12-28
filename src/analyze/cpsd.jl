@@ -74,8 +74,8 @@ Calculate the complex cross power spectral density (CPSD) between two 1-D signal
 - `flim::Tuple{Real, Real}=(0, fs / 2)`: frequency limits
 - `demean::Bool=false`: if true, the channel-wise mean will be subtracted from the input signals before the cross spectral powers are computed
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
-- `wlen::Int64=fs`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `wstep::Int64=min(round(Int64, wlen * 0.90), wlen - 1)`: step between window starts
+- `wlen::Int64=fs`: window length in samples (default = 1 second); used by `:stft`
+- `wstep::Int64=max(1, wlen - round(Int64, wlen * 0.9))`: step between window starts in samples, from 1 to `wlen` (used by `:stft`); default: the windows overlap by 90%
 - `w::Bool=true`: if `true`, apply Hanning window; ignored when `method=:mt`
 
 # Returns
@@ -94,7 +94,7 @@ function _cpsd(
     demean::Bool = false,
     nt::Int64 = 7,
     wlen::Int64 = fs,
-    wstep::Int64 = round(Int64, wlen * 0.9),
+    wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
     w::Bool = true,
     mtc::Union{Nothing, NamedTuple} = nothing,
 )::@NamedTuple{
@@ -108,8 +108,8 @@ function _cpsd(
     fs >= 1 || throw(ArgumentError("fs must be ≥ 1."))
     wlen <= length(s1) || throw(ArgumentError("wlen must be ≤ $(length(s1))."))
     wlen >= 2 || throw(ArgumentError("wlen must be ≥ 2."))
-    wstep < wlen || throw(ArgumentError("wstep must be < $(wlen)."))
-    wstep >= 0 || throw(ArgumentError("wstep must be ≥ 0."))
+    wstep <= wlen || throw(ArgumentError("wstep must be ≤ $(wlen)."))
+    wstep >= 1 || throw(ArgumentError("wstep must be ≥ 1."))
     _check_tuple(flim, (0, fs / 2), "flim")
 
     n_samples = length(s1)
@@ -211,8 +211,8 @@ Calculate the complex cross power spectral density (CPSD) between two 3-D signal
 - `flim::Tuple{Real, Real}=(0, fs / 2)`: frequency limits
 - `demean::Bool=false`: if true, the channel-wise mean will be subtracted from the input signals before the cross spectral powers are computed
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
-- `wlen::Int64=fs`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `wstep::Int64=min(round(Int64, wlen * 0.90), wlen - 1)`: step between window starts
+- `wlen::Int64=fs`: window length in samples (default = 1 second); used by `:stft`
+- `wstep::Int64=max(1, wlen - round(Int64, wlen * 0.9))`: step between window starts in samples, from 1 to `wlen` (used by `:stft`); default: the windows overlap by 90%
 - `w::Bool=true`: if `true`, apply Hanning window
 
 # Returns
@@ -231,7 +231,7 @@ function _cpsd(
     demean::Bool = false,
     nt::Int64 = 7,
     wlen::Int64 = fs,
-    wstep::Int64 = round(Int64, wlen * 0.9),
+    wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
     w::Bool = true,
     mtc::Union{Nothing, NamedTuple} = nothing,
 )::@NamedTuple{
@@ -318,7 +318,7 @@ Calculate the complex cross power spectral density (CPSD) between paired channel
 - `demean::Bool=false`: if true, the channel-wise mean will be subtracted from the input signals before the cross spectral powers are computed
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj1)`: window length in samples, default is 1 second
-- `wstep::Int64=min(round(Int64, wlen * 0.90), wlen - 1)`: step between window starts
+- `wstep::Int64=max(1, wlen - round(Int64, wlen * 0.9))`: step between window starts in samples, from 1 to `wlen` (used by `:stft`); default: the windows overlap by 90%
 - `w::Bool=true`: if `true`, apply Hanning window
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
@@ -332,6 +332,16 @@ Named tuple:
 # Notes
 
 The cross-power spectrum is `S1 · conj(S2)`: the phase (`angle.(pxy)`) is positive if the signal of `obj2` lags the signal of `obj1`.
+
+# See also
+
+`coherence()`, `psd()`
+
+# Examples
+
+```julia
+c = cpsd(eeg, eeg; ch1 = "F3", ch2 = "F4")
+```
 """
 function cpsd(
     obj1::NA.NEURO,
@@ -345,7 +355,7 @@ function cpsd(
     demean::Bool = false,
     nt::Int64 = 7,
     wlen::Int64 = sr(obj1),
-    wstep::Int64 = round(Int64, wlen * 0.9),
+    wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
     w::Bool = true,
     exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::@NamedTuple{

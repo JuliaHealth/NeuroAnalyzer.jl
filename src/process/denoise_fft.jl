@@ -104,6 +104,10 @@ Perform FFT-based denoising on selected channels of a NEURO object.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with denoised channels
+
+# See also
+
+`denoise_cwd()`, `denoise_dwd()`, `denoise_wien()`
 """
 function denoise_fft(
     obj::NA.NEURO;
@@ -132,6 +136,10 @@ Perform FFT-based denoising in-place on selected channels of a NEURO object.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`denoise_cwd()`, `denoise_dwd()`, `denoise_wien()`
 """
 function denoise_fft!(
     obj::NA.NEURO;

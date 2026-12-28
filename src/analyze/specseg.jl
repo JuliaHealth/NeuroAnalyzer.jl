@@ -3,7 +3,7 @@ export spec_flim
 export spec_tlim
 
 """
-    spec_seg(sp, st, sf; <keyword arguments>)
+    spec_seg(sp, sf, st; <keyword arguments>)
 
 Return spectrogram segment.
 
@@ -23,6 +23,19 @@ Named tuple:
 - `segs::Vector{Tuple{Float64, Float64}}`: segment coordinates
 - `tidx::Tuple{Real, Real}`: time indices
 - `fidx::Tuple{Real, Real}`: frequency indices
+
+# See also
+
+`spec_flim()`, `spec_tlim()`, `spectrogram()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+s = spectrogram(e; ch = "Fz")
+seg = spec_seg(s.p[:, :, 1, 1], s.f, s.t; t = (2, 4), f = (8, 13))
+seg.segp
+```
 """
 function spec_seg(
     sp::Matrix{Float64},
@@ -82,6 +95,10 @@ Named tuple:
 - `segs::Vector{Tuple{Float64, Float64}}`: segment coordinates
 - `tidx::Tuple{Real, Real}`: time indices
 - `fidx::Tuple{Real, Real}`: frequency indices
+
+# See also
+
+`spec_flim()`, `spec_tlim()`, `spectrogram()`
 """
 function spec_seg(
     sp::AbstractArray,
@@ -128,7 +145,7 @@ Trim power spectrum or spectrogram array to a range of frequencies.
 
 - `p::AbstractArray`: powers
 - `f::AbstractVector`: frequencies
-- `spec_flim::Tuple{Real, Real}`: frequency limits
+- `flim::Tuple{Real, Real}`: frequency limits
 
 # Returns
 
@@ -136,6 +153,17 @@ Named tuple:
 
 - `p::Union{Array{Float64, 3}, Array{Float64, 4}}`: powers
 - `f::Vector{Float64}`: frequencies
+
+# See also
+
+`spec_tlim()`, `spec_seg()`, `spectrogram()`, `psd()`
+
+# Examples
+
+```julia
+p = psd(eeg; ch = "eeg")
+p = spec_flim(p.p, p.f; flim = (1, 40))
+```
 """
 function spec_flim(
     p::AbstractArray,
@@ -170,7 +198,7 @@ function spec_flim(
 end
 
 """
-    spec_tlim(p, f; <keyword arguments>)
+    spec_tlim(p, t; <keyword arguments>)
 
 Trim spectrogram array to a range of time points.
 
@@ -186,6 +214,18 @@ Named tuple:
 
 - `p::Array{Float64, 4}`: powers
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`spec_flim()`, `spec_seg()`, `spectrogram()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+s = spectrogram(e; ch = "eeg")
+s = spec_tlim(s.p, s.t; seg = (2, 4))
+```
 """
 function spec_tlim(
     p::AbstractArray,

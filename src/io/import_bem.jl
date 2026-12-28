@@ -38,6 +38,10 @@ Surfaces are ordered innermost first (inner skull, outer skull, scalp); MNE-Pyth
 # Returns
 
 - `NeuroAnalyzer.BEM`
+
+# See also
+
+`bem_decimate()`, `bem_repair()`, `bem_solve()`, `export_bem()`, `forward()`, `dipole_fit()`
 """
 function import_bem(
     path::String;

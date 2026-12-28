@@ -24,6 +24,10 @@ Thin wrapper around `Base.range` that always materialises the result as a `Vecto
 # Returns
 
 - `Vector{Float64}`: linearly spaced sequence of length `n`
+
+# See also
+
+`logspace()`
 """
 function linspace(start::Real, stop::Real, n::Int64)::Vector{Float64}
 
@@ -42,12 +46,17 @@ Requires `start > 0` and `stop > 0` (logarithmic spacing is undefined for non-po
 
 # Arguments
 
-- `start::Real`: start of the sequence; must be > 0
-- `stop::Real`: end of the sequence (inclusive); must be > 0
+- `start::Number`: start of the sequence; must be > 0
+- `stop::Number`: end of the sequence (inclusive); must be > 0
 - `n::Int64`: number of points; must be ≥ 2
 
 # Returns
+
 - `Vector{Float64}`: logarithmically spaced sequence of length `n`
+
+# See also
+
+`linspace()`
 """
 function logspace(start::Number, stop::Number, n::Int64)::Vector{Float64}
 
@@ -68,11 +77,15 @@ Selects the element that maximises `|x|²` (equivalent to maximising `|x|`).
 
 # Arguments
 
-- `x::Vector{ComplexF64}`: input complex vector; must not be empty
+- `x::Vector{<:Complex}`: input complex vector; must not be empty
 
 # Returns
 
 - `ComplexF64`: element of `x` with the largest absolute value
+
+# See also
+
+`cmin()`, `cextrema()`
 """
 function cmax(x::Vector{<:Complex})::ComplexF64
     return argmax(abs2, x)
@@ -92,6 +105,10 @@ Selects the element that minimises `|x|²` (equivalent to minimising `|x|`).
 # Returns
 
 - `ComplexF64`: element of `x` with the smallest absolute value
+
+# See also
+
+`cmax()`, `cextrema()`
 """
 function cmin(x::Vector{<:Complex})::ComplexF64
     return argmin(abs2, x)
@@ -104,13 +121,17 @@ Return the elements of a complex vector with the largest and smallest magnitudes
 
 # Arguments
 
-- `x::Vector{ComplexF64}`: input complex vector; must not be empty
+- `x::Vector{<:Complex}`: input complex vector; must not be empty
 
 # Returns
 
 Tuple containing:
 - `ComplexF64`: element with the largest absolute value (`cmax`)
 - `ComplexF64`: element with the smallest absolute value (`cmin`)
+
+# See also
+
+`cmax()`, `cmin()`
 """
 function cextrema(x::Vector{<:Complex})::Tuple{ComplexF64, ComplexF64}
     return (cmax(x), cmin(x))
@@ -195,6 +216,10 @@ The formula is `nt = floor(df × T) - 1`, where `T = epoch_len / fs` is the epoc
 # Returns
 
 - `Int64`: recommended number of Slepian tapers (≥ 1)
+
+# See also
+
+`psd()`
 """
 function ntapers(
     obj::NA.NEURO;
@@ -225,6 +250,17 @@ Return a single channel's signal in trials × time format.
 # Returns
 
 - `Matrix{Float64}`: matrix of shape `(n_epochs, epoch_len)`
+
+# See also
+
+`extract_channel()`, `plot_heatmap()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 1)
+m = trtm(e; ch = "Fz")
+```
 """
 function trtm(
     obj::NA.NEURO;

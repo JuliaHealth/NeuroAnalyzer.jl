@@ -37,6 +37,10 @@ Named tuple:
 - `system::String`: coordinate system (`""`: unknown)
 - `unit::String`: `"m"`, `"cm"`, `"mm"` or `""` (unknown)
 - `guessed::Bool`: `true` if the unit was guessed (no valid stored unit, or the stored unit is unknown)
+
+# See also
+
+`set_locs_coord()`, `load_locs()`
 """
 function locs_coord(obj::NA.NEURO)::@NamedTuple{system::String, unit::String, guessed::Bool}
     rec = obj.header.recording
@@ -51,7 +55,7 @@ end
 """
     set_locs_coord(obj; <keyword arguments>)
 
-Return a copy of `obj` with the coordinate system and unit of the channel locations set, see `set_locs_coord!()`.
+Return a copy of `obj` with the coordinate system and unit of the channel locations set, see `locs_coord()`. The values apply to the current locations: when the locations are changed afterwards, they are no longer used.
 
 # Arguments
 
@@ -62,6 +66,16 @@ Return a copy of `obj` with the coordinate system and unit of the channel locati
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`locs_coord()`, `locs_transform()`
+
+# Examples
+
+```julia
+eeg = set_locs_coord(eeg; unit = "mm")
+```
 """
 function set_locs_coord(
     obj::NA.NEURO;
@@ -77,17 +91,27 @@ end
 """
     set_locs_coord!(obj; <keyword arguments>)
 
-Set the coordinate system and unit of the channel locations (`obj.locs`) in the header, see `locs_coord()`. The values apply to the current locations: when the locations are changed afterwards, they are no longer used.
+Set the coordinate system and unit of the channel locations (`obj.locs`) in the header in-place, see `locs_coord()`. The values apply to the current locations: when the locations are changed afterwards, they are no longer used.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`
+- `obj::NeuroAnalyzer.NEURO`: modified in-place
 - `system::Union{Nothing, String}=nothing`: coordinate system, e.g. `"CapTrak"`, `"EEGLAB"`, `"MNI305"`, `"Other"` (BIDS names); `nothing`: unchanged (`""` if not set)
 - `unit::Union{Nothing, String}=nothing`: `"m"`, `"cm"`, `"mm"` or `""` (unknown); `nothing`: unchanged, or guessed if not set (see `locs_coord()`)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_coord()`, `locs_transform()`
+
+# Examples
+
+```julia
+set_locs_coord!(eeg; unit = "mm")
+```
 """
 function set_locs_coord!(
     obj::NA.NEURO;

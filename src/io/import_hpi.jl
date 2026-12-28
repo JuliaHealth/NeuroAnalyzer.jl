@@ -16,6 +16,18 @@ Curry recordings (see `import_curry()`) store any number of measurements in the 
 # Returns
 
 - `DataFrame`: one row per fitted coil: `:coil` (number of the fitted coil), `:label` (digitized point, `"hpi_<n>"`, see `import_dig()`), `:x`, `:y`, `:z` (digitized position, head frame, mm), `:dev_x`, `:dev_y`, `:dev_z` (fitted position, device frame, mm), `:goodness` (goodness of fit of the coil, 0-1), `:used` (coil used for the device → head transform); Curry: `:goodness` is `NaN` (not stored) and the additional column `:deviation` is the deviation of the fit, as in the file
+
+# See also
+
+`hpi_dev_head()`, `import_fiff()`
+
+# Examples
+
+```julia
+hpi = import_hpi("raw.fif")
+# device → head transform and the errors of the coils
+d = hpi_dev_head(hpi)
+```
 """
 function import_hpi(file_name::String; measurement::Int64 = 1)::DataFrame
     # validate
@@ -102,6 +114,10 @@ Named tuple:
 
 - `T::Matrix{Float64}`: 4×4 transform (mm) from the device frame to the head frame
 - `error::Vector{Float64}`: distance (mm) between the transformed fitted position and the digitized position of each coil (all coils)
+
+# See also
+
+`import_hpi()`
 """
 function hpi_dev_head(
     hpi::DataFrame;

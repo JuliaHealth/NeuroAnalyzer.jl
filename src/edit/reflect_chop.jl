@@ -15,6 +15,19 @@ Expand signal by adding reflected signal before the signal and after the signal,
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`chop()`, `taper()`
+
+# Examples
+
+```julia
+eeg = reflect(eeg; n = sr(eeg))
+eeg = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :butterworth, ftype = :hp,
+    cutoff = 1, order = 4)
+eeg = NeuroAnalyzer.chop(eeg; n = sr(eeg))
+```
 """
 function reflect(obj::NA.NEURO; n::Int64 = sr(obj))::NA.NEURO
     obj_new = deepcopy(obj)
@@ -26,16 +39,29 @@ end
 """
     reflect!(obj; <keyword arguments>)
 
-Expand signal by adding reflected signal before the signal and after the signal, i.e. a signal 1234 becomes 432112344321. This may reduce edge artifacts, but will also affect amplitude of the filtered signal.
+Expand signal in-place by adding reflected signal before the signal and after the signal, i.e. a signal 1234 becomes 432112344321. This may reduce edge artifacts, but will also affect amplitude of the filtered signal.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `n::Int64=sr(obj)`: number of samples to add, default is 1 second
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`chop()`, `taper()`
+
+# Examples
+
+```julia
+reflect!(eeg; n = sr(eeg))
+NeuroAnalyzer.filter!(eeg; ch = "eeg", fprototype = :butterworth, ftype = :hp,
+    cutoff = 1, order = 4)
+NeuroAnalyzer.chop!(eeg; n = sr(eeg))
+```
 """
 function reflect!(obj::NA.NEURO; n::Int64 = sr(obj))::Nothing
     # validate
@@ -85,6 +111,19 @@ Reduce signal by removing reflected signal before the signal and after the signa
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`reflect()`
+
+# Examples
+
+```julia
+eeg = reflect(eeg; n = sr(eeg))
+eeg = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :butterworth, ftype = :hp,
+    cutoff = 1, order = 4)
+eeg = NeuroAnalyzer.chop(eeg; n = sr(eeg))
+```
 """
 function chop(obj::NA.NEURO; n::Int64 = sr(obj))::NA.NEURO
     obj_new = deepcopy(obj)
@@ -96,16 +135,29 @@ end
 """
     chop!(obj; <keyword arguments>)
 
-Reduce signal by removing reflected signal before the signal and after the signal, i.e. a signal 432112344321 becomes 1234.
+Reduce signal in-place by removing reflected signal before the signal and after the signal, i.e. a signal 432112344321 becomes 1234.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `n::Int64=sr(obj)`: number of samples to remove, default is 1 second
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`reflect()`
+
+# Examples
+
+```julia
+reflect!(eeg; n = sr(eeg))
+NeuroAnalyzer.filter!(eeg; ch = "eeg", fprototype = :butterworth, ftype = :hp,
+    cutoff = 1, order = 4)
+NeuroAnalyzer.chop!(eeg; n = sr(eeg))
+```
 """
 function chop!(obj::NA.NEURO; n::Int64 = sr(obj))::Nothing
     # validate

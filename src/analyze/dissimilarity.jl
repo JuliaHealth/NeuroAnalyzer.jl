@@ -15,6 +15,17 @@ Calculate the variance across channels at each time point of an ERP/ERF object (
 # Returns
 
 - `Vector{Float64}`: topographical variance
+
+# See also
+
+`diss()`, `erp_gfp()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+v = topo_var(erp; ch = "eeg")
+```
 """
 function topo_var(
     obj::NA.NEURO;
@@ -100,7 +111,8 @@ Operates on ERP/ERF objects only and uses epoch 1 (the trial-averaged waveform).
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object: must be an ERP or ERF object
+- `obj1::NeuroAnalyzer.NEURO`: input NEURO object: must be an ERP or ERF object
+- `obj2::NeuroAnalyzer.NEURO`: input NEURO object: must be an ERP or ERF object
 - `ch1::Union{String, Vector{String}, Regex}`: channel name(s) in `obj1`
 - `ch2::Union{String, Vector{String}, Regex}`: channel name(s) in `obj2`
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
@@ -111,6 +123,20 @@ Named tuple:
 
 - `gd::Vector{Float64}`: global dissimilarity ∈ [0, 2], one value per time point
 - `sc::Vector{Float64}`: spatial correlation ∈ [-1, 1], one value per time point
+
+# See also
+
+`topo_var()`, `erp_gfp()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = ["s70", "s71"], offset = 0.2, ep_len = 1)
+a = average_epochs(e; condition = "s70")
+b = average_epochs(e; condition = "s71")
+d = diss(a, b; ch1 = "eeg", ch2 = "eeg")
+d.gd   # global dissimilarity of the maps at each time point
+```
 """
 function diss(
     obj1::NA.NEURO,

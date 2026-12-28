@@ -91,6 +91,16 @@ Estimate the FIR filter order (number of taps) for a given transition band width
 
 - `:fir`: N = ⌈k · fs / bw⌉, k = 0.9 (rect), 3.1 (hann), 3.3 (hamming), 5.5 (blackman)
 - `:firls`, `:remez`: harris' rule N = ⌈(A / 22) · fs / bw⌉, A = stop-band attenuation in dB
+
+# See also
+
+`fir_order_bw()`, `fir_order_f()`, `iir_order()`, `filter_create()`
+
+# Examples
+
+```julia
+n = filter_order(; fprototype = :fir, fs = 256, bw = 2)
+```
 """
 function filter_order(;
     fprototype::Symbol,
@@ -150,6 +160,19 @@ Create a FIR or IIR filter object.
 - `Vector{Float64}`: FIR filter coefficients (for `:fir`, `:firls`, `:remez`)
 - `ZeroPoleGain{:z, ComplexF64, ComplexF64, Float64}`: IIR filter in zero-pole-gain form (for `:butterworth`, `:chebyshev1`, `:chebyshev2`, `:elliptic`)
 - `Biquad{:z, Float64}`: second-order biquad filter (for `:iirnotch`)
+
+# See also
+
+`filter_apply()`, `filter_report()`, `filter_order()`, `plot_filter()`
+
+# Examples
+
+```julia
+flt = filter_create(; fprototype = :butterworth, ftype = :bp, cutoff = (1, 40), fs = 256,
+    order = 4)
+filter_report(flt; fs = 256)
+eeg = filter_apply(eeg; ch = "eeg", flt = flt)
+```
 """
 function filter_create(;
     fprototype::Symbol,
@@ -483,6 +506,17 @@ Named tuple:
 - `stop_att`: minimum stop-band attenuation (dB)
 - `summary::String`: one-line summary (stored in the object history by `filter_apply` and `filter`)
 - `f`, `gain_db`: frequency grid and gain
+
+# See also
+
+`filter_create()`, `plot_filter()`
+
+# Examples
+
+```julia
+flt = filter_create(; fprototype = :fir, ftype = :lp, cutoff = 40, fs = 256, bw = 10)
+filter_report(flt; fs = 256, cutoff = 40, bw = 10, ftype = :lp)
+```
 """
 function filter_report(
     flt::_FLT_TYPES;
@@ -688,7 +722,7 @@ Apply a pre-designed filter to selected channels of a NEURO object.
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `flt::Union{Vector{Float64}, ZeroPoleGain{:z, ComplexF64, ComplexF64, Float64}, Biquad{:z, Float64}}`: filter object returned by `filter_create`
-- `dir:Symbol=:twopass`: filtering direction:
+- `dir::Symbol=:twopass`: filtering direction:
     - `:twopass`: forward pass followed by reverse pass (zero phase distortion; magnitude response is squared)
     - `:onepass`: single forward pass (introduces phase delay)
     - `:reverse`: single reverse pass
@@ -705,6 +739,18 @@ Apply a pre-designed filter to selected channels of a NEURO object.
 
 - For best results apply to a continuous (single-epoch) signal. A warning is issued when `nepochs(obj) > 1`.
 - Taper the signal before filtering to reduce edge artifacts.
+
+# See also
+
+`filter_create()`, `filter()`
+
+# Examples
+
+```julia
+flt = filter_create(; fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4,
+    fs = sr(eeg))
+eeg = filter_apply(eeg; ch = "eeg", flt = flt)
+```
 """
 function filter_apply(
     obj::NA.NEURO;
@@ -780,14 +826,15 @@ end
 
 Apply a pre-designed filter in-place to selected channels of a NEURO object.
 
-Delegates to `filter_apply` and copies the result back.
-
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `flt::Union{Vector{Float64}, ZeroPoleGain{:z, ComplexF64, ComplexF64, Float64}, Biquad{:z, Float64}}`: filter object returned by `filter_create`
-- `dir:Symbol=:twopass`: filtering direction (`:twopass`, `:onepass`, `:reverse`)
+- `dir::Symbol=:twopass`: filtering direction:
+    - `:twopass`: forward pass followed by reverse pass (zero phase distortion; magnitude response is squared)
+    - `:onepass`: single forward pass (introduces phase delay)
+    - `:reverse`: single reverse pass
 - `report::Bool=true`: print the filter properties and measured frequency response (see `filter_report`)
 - `ftype::Union{Nothing, Symbol}=nothing`, `cutoff::Union{Nothing, Real, Tuple{Real, Real}}=nothing`, `bw::Union{Nothing, Real}=nothing`: optional design parameters; if all three are given, pass-band deviation and stop-band attenuation are also reported
 - `fcheck::AbstractVector{<:Real}=Float64[]`: frequencies (Hz) at which to report the gain
@@ -796,6 +843,23 @@ Delegates to `filter_apply` and copies the result back.
 # Returns
 
 - `Nothing`
+
+# Notes
+
+- For best results apply to a continuous (single-epoch) signal. A warning is issued when `nepochs(obj) > 1`.
+- Taper the signal before filtering to reduce edge artifacts.
+
+# See also
+
+`filter_create()`, `filter()`
+
+# Examples
+
+```julia
+flt = filter_create(; fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4,
+    fs = sr(eeg))
+filter_apply!(eeg; ch = "eeg", flt = flt)
+```
 """
 function filter_apply!(
     obj::NA.NEURO;
@@ -929,7 +993,7 @@ Combines `filter_create`, `filter_report` and `filter_apply`. When `preview=true
 - `bw::Union{Nothing, Real}=nothing`: transition band width in Hz
 - `w::Union{Nothing, AbstractVector}=nothing`: window vector for `:fir` or weight vector for `:firls`
 - `window::Symbol=:hamming`: window for `:fir` (`:rect`, `:hann`, `:hamming`, `:blackman`)
-- `dir:Symbol=:twopass`: filtering direction (`:twopass`, `:onepass`, `:reverse`)
+- `dir::Symbol=:twopass`: filtering direction (`:twopass`, `:onepass`, `:reverse`)
 - `report::Bool=true`: print the filter parameters and measured frequency response
 - `fcheck::AbstractVector{<:Real}=Float64[]`: frequencies (Hz) at which to report the gain
 - `boundaries::Bool=true`: filter the segments between markers of type `"boundary"` (e.g. joints of `join_epoch()` or cuts of `trim()`) separately, so that the filter does not run across discontinuities of the signal; segments too short to be filtered are left unfiltered (with a warning)
@@ -939,6 +1003,23 @@ Combines `filter_create`, `filter_report` and `filter_apply`. When `preview=true
 
 - `NeuroAnalyzer.NEURO`: filtered object (when `preview=false`)
 - `GLMakie.Figure`: filter frequency-response plot (when `preview=true`)
+
+# See also
+
+`filter_create()`, `filter_apply()`, `remove_powerline()`, `reflect()`, `taper()`
+
+# Examples
+
+```julia
+# (the name is also used by Base: call it as NeuroAnalyzer.filter)
+# high-pass and low-pass
+eeg = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :butterworth, ftype = :hp,
+    cutoff = 0.5, order = 4)
+eeg = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :fir, ftype = :lp,
+    cutoff = 40, bw = 10)
+# notch
+eeg = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :iirnotch, cutoff = 50, bw = 2)
+```
 """
 function filter(
     obj::NA.NEURO;
@@ -1003,14 +1084,52 @@ end
 """
     filter!(obj; <keyword arguments>)
 
-Design and apply a digital filter in-place to selected channels of a NEURO object.
+Design and apply a digital filter in-place to selected channels of a NEURO object in a single call.
 
-Arguments as in `filter`. When `preview=true`, the filter frequency response is plotted and returned without modifying the signal.
+Combines `filter_create`, `filter_report` and `filter_apply`. When `preview=true`, the filter frequency response is plotted without modifying the signal.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
+- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
+- `fprototype::Symbol`: filter prototype (`:fir`, `:firls`, `:remez`, `:butterworth`, `:chebyshev1`, `:chebyshev2`, `:elliptic`, `:iirnotch`)
+- `ftype::Union{Nothing, Symbol}=nothing`: filter type (`:lp`, `:hp`, `:bp`, `:bs`)
+- `cutoff::Union{Real, Tuple{Real, Real}}`: filter cutoff in Hz
+    - for `:lp`/`:hp`: single frequency
+    - for `:bp`/`:bs`: frequency range (f1, f2)
+- `order::Union{Nothing, Int64}=nothing`: filter order (number of taps for FIR, filter order for IIR); FIR: calculated from `bw` if `nothing`
+- `rp::Union{Nothing, Real}=nothing`: pass-band ripple in dB (default 0.5 dB)
+- `rs::Union{Nothing, Real}=nothing`: stop-band attenuation in dB (default 20 dB for IIR)
+- `bw::Union{Nothing, Real}=nothing`: transition band width in Hz
+- `w::Union{Nothing, AbstractVector}=nothing`: window vector for `:fir` or weight vector for `:firls`
+- `window::Symbol=:hamming`: window for `:fir` (`:rect`, `:hann`, `:hamming`, `:blackman`)
+- `dir::Symbol=:twopass`: filtering direction (`:twopass`, `:onepass`, `:reverse`)
+- `report::Bool=true`: print the filter parameters and measured frequency response
+- `fcheck::AbstractVector{<:Real}=Float64[]`: frequencies (Hz) at which to report the gain
+- `boundaries::Bool=true`: filter the segments between markers of type `"boundary"` (e.g. joints of `join_epoch()` or cuts of `trim()`) separately, so that the filter does not run across discontinuities of the signal; segments too short to be filtered are left unfiltered (with a warning)
+- `preview::Bool=false`: if `true`, plot the filter frequency response and return the figure without filtering the signal
 
 # Returns
 
-- `Nothing` when `preview=false`
+- `Nothing`: when `preview=false`
 - `GLMakie.Figure`: filter frequency-response plot (when `preview=true`)
+
+# See also
+
+`filter_create()`, `filter_apply()`, `remove_powerline()`, `reflect()`, `taper()`
+
+# Examples
+
+```julia
+# (the name is also used by Base: call it as NeuroAnalyzer.filter)
+# high-pass and low-pass
+NeuroAnalyzer.filter!(eeg; ch = "eeg", fprototype = :butterworth, ftype = :hp,
+    cutoff = 0.5, order = 4)
+NeuroAnalyzer.filter!(eeg; ch = "eeg", fprototype = :fir, ftype = :lp,
+    cutoff = 40, bw = 10)
+# notch
+NeuroAnalyzer.filter!(eeg; ch = "eeg", fprototype = :iirnotch, cutoff = 50, bw = 2)
+```
 """
 function filter!(
     obj::NA.NEURO;

@@ -178,6 +178,10 @@ Apply a piecewise polynomial filter to selected channels of a NEURO object.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with filtered channels
+
+# See also
+
+`filter_sg()`, `filter_mavg()`, `filter_mmed()`
 """
 function filter_poly(
     obj::NA.NEURO;
@@ -206,6 +210,10 @@ Apply a piecewise polynomial filter in-place to selected channels of a NEURO obj
 # Returns
 
 - `Nothing`
+
+# See also
+
+`filter_sg()`, `filter_mavg()`, `filter_mmed()`
 """
 function filter_poly!(
     obj::NA.NEURO;

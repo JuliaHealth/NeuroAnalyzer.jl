@@ -99,6 +99,16 @@ Named tuple:
 - `q3::Float64`: third quartile (75th percentile)
 - `mx::Float64`: maximum
 - `mo::Float64`: mode
+
+# See also
+
+`channel_stats()`, `epoch_stats()`, `describe()`
+
+# Examples
+
+```julia
+summary_stats(randn(50); g = "A")
+```
 """
 function summary_stats(
     x::AbstractVector;
@@ -173,6 +183,16 @@ Return summary statistics for each column of a matrix, printing a formatted tabl
 
 - `DataFrame`: one row per group with columns `:group`, `:n`, `:missing`, `:mean`, `:var`, `:std`, `:min`, `:Q1`,
   `:median`, `:Q3`, `:max`, `:mode`
+
+# See also
+
+`channel_stats()`, `epoch_stats()`, `describe()`
+
+# Examples
+
+```julia
+summary_stats(randn(50, 2); g = ["A", "B"])
+```
 """
 function summary_stats(
     x::AbstractMatrix;

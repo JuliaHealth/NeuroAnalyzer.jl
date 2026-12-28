@@ -241,6 +241,17 @@ Remove a trend from selected channels of a NEURO object.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with detrended channels
+
+# See also
+
+`remove_dc()`, `filter()`
+
+# Examples
+
+```julia
+eeg = detrend(eeg; ch = "eeg")
+eeg = detrend(eeg; ch = "eeg", type = :poly, order = 3)
+```
 """
 function detrend(
     obj::NA.NEURO;
@@ -279,6 +290,17 @@ Remove a trend in-place from selected channels of a NEURO object.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`remove_dc()`, `filter()`
+
+# Examples
+
+```julia
+detrend!(eeg; ch = "eeg")
+detrend!(eeg; ch = "eeg", type = :poly, order = 3)
+```
 """
 function detrend!(
     obj::NA.NEURO;

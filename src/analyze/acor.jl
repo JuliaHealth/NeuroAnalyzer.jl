@@ -162,6 +162,17 @@ Named tuple:
 
 - `autocor::Array{Float64, 3}`: auto-correlations, shape (channels, 2l+1, epochs)
 - `lags::Vector{Float64}`: lags in seconds
+
+# See also
+
+`acov()`, `acw()`, `pacor()`, `xcor()`, `xcov()`, `axc2frq()`, `plot_acf()`
+
+# Examples
+
+```julia
+# lags up to 0.5 s
+ac, l = acor(eeg; ch = "eeg", l = sr(eeg) ÷ 2)
+```
 """
 function acor(
     obj::NA.NEURO;

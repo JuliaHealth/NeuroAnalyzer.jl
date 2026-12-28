@@ -25,6 +25,10 @@ Export a recording to EDF+ (European Data Format, 16-bit integers; one of the fo
 # Returns
 
 - `Nothing`
+
+# See also
+
+`export_bdf()`, `export_bv()`, `export_fiff()`, `export_csv()`, `export_recording()`, `export_bids()`, `import_edf()`
 """
 function export_edf(
     obj::NA.NEURO;
@@ -53,6 +57,10 @@ Export a recording to BDF+ (BioSemi Data Format, 24-bit integers; one of the for
 # Returns
 
 - `Nothing`
+
+# See also
+
+`export_edf()`, `export_bv()`, `export_fiff()`, `export_csv()`, `export_recording()`, `export_bids()`, `import_bdf()`
 """
 function export_bdf(
     obj::NA.NEURO;

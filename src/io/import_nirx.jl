@@ -19,6 +19,10 @@ Load a NIRx recording (NIRStar: NIRScout, NIRSport; Aurora: NIRSport2) and retur
 
 - `NeuroAnalyzer.NEURO`
 
+# See also
+
+`import_nirs()`, `import_snirf()`, `intensity2od()`
+
 # References
 
 1. https://nirx.net/file-formats

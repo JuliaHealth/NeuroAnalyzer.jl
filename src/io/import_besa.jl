@@ -23,6 +23,10 @@ The channel locations are read from a BESA electrode file with the same name in 
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_bsa()`, `import_recording()`
 """
 function import_besa(
     file_name::String;
@@ -274,6 +278,10 @@ The file contains a version line (`BSA_<version>`), a line of column names and a
 # Returns
 
 - `DataFrame`: one row per source: `:type`, `:x`, `:y`, `:z` (mm), `:ori_x`, `:ori_y`, `:ori_z`, `:color`, `:state`, `:size`; the version of the file in the metadata (`metadata(df, "version")`)
+
+# See also
+
+`import_besa()`, `dipole_fit()`, `export_dip()`
 """
 function import_bsa(file_name::String)::DataFrame
     # validate

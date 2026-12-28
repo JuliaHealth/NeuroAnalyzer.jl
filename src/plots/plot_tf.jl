@@ -6,7 +6,7 @@ export plot_dwc
 export plot_env
 
 """
-    plot_eros(s, f, t; <keyword arguments>)
+    plot_eros(sp, sf, st; <keyword arguments>)
 
 Plot an Event-Related Oscillations (ERO) spectrogram with customizable visualization options.
 
@@ -17,7 +17,7 @@ Plot an Event-Related Oscillations (ERO) spectrogram with customizable visualiza
 - `st::AbstractVector`: vector of time values in seconds (the time axis is displayed in milliseconds)
 - `db::Bool=true`: whether to display power values in decibels
 - `frq::Symbol=:lin`: frequency scaling (`:lin` for linear, `:log` for logarithmic)
-- `flim::Tuple{Real, Real}=(f[1], f[end])`: frequency limits for the plot
+- `flim::Tuple{Real, Real}=(sf[1], sf[end])`: frequency limits for the plot
 - `tm::Union{Nothing, Int64, Vector{Int64}} = nothing`: time markers (in milliseconds) to be plot as vertical lines, useful for adding topoplots at these time points
 - `xlabel::String="default"`: x-axis label
 - `ylabel::String="default"`: y-axis label
@@ -32,6 +32,10 @@ Plot an Event-Related Oscillations (ERO) spectrogram with customizable visualiza
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`eros()`, `plot_erop()`, `plot_spectrogram()`
 """
 function plot_eros(
     sp::AbstractArray,
@@ -224,7 +228,7 @@ function plot_eros(
 end
 
 """
-    plot_erop(fig, f; <keyword arguments>)
+    plot_erop(sp, sf; <keyword arguments>)
 
 Plot the power spectrum of Event-Related Oscillations (ERO) with customizable visualization.
 
@@ -237,14 +241,17 @@ Plot the power spectrum of Event-Related Oscillations (ERO) with customizable vi
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `frq::Symbol=:lin`: frequency scaling (`:lin` for linear, `:log` for logarithmic)
-- `flim::Tuple{Real, Real}=(f[1], f[end])`: frequency limits for the plot
-- `cb::Bool=true`: if `true`, show colorbar
+- `flim::Tuple{Real, Real}=(sf[1], sf[end])`: frequency limits for the plot
 - `units::String="μV"`: power units
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`erop()`, `plot_eros()`
 """
 function plot_erop(
     sp::AbstractArray,
@@ -350,6 +357,10 @@ Plot intrinsic mode functions (IMF), the residual, and the reconstructed signal 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`emd()`, `plot_dwc()`
 """
 function plot_imf(
     imf::Matrix{Float64};
@@ -439,6 +450,10 @@ Plot instantaneous frequency over time from time-frequency analysis (e.g., Hilbe
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`frqinst()`
 """
 function plot_fi(
     fi::Vector{Float64},
@@ -492,6 +507,10 @@ Plot discrete wavelet decomposition (DWC) coefficients showing signal decomposit
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`dwd()`, `idwd()`, `plot_imf()`
 """
 function plot_dwc(
     dc::Matrix{Float64};
@@ -579,6 +598,10 @@ Plot an envelope (e.g. returned by `tenv()`, `henv()`, `penv()`, `senv()` or the
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`henv()`, `tenv()`, `penv()`, `senv()`
 """
 function plot_env(
     x::AbstractVector,
@@ -647,6 +670,17 @@ Calculate (`eros()`) and plot Event-Related Oscillations (ERO) spectrograms of a
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`eros()`, `plot_erop()`, `plot_spectrogram()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+plot_eros(erp; ch = "Cz")
+```
 """
 function plot_eros(
     obj::NA.NEURO;
@@ -706,6 +740,17 @@ Calculate (`erop()`) and plot the Event-Related Oscillations (ERO) power spectru
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`erop()`, `plot_eros()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+plot_erop(erp; ch = "Cz")
+```
 """
 function plot_erop(
     obj::NA.NEURO;
@@ -752,6 +797,16 @@ Calculate (`emd()`) and plot the intrinsic mode functions (IMF) of a channel of 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`emd()`, `plot_dwc()`
+
+# Examples
+
+```julia
+plot_imf(epoch(eeg; ep_len = 2); ch = "Fz", ep = 1)
+```
 """
 function plot_imf(
     obj::NA.NEURO;
@@ -783,6 +838,10 @@ Calculate (`frqinst()`) and plot the instantaneous frequency of a channel of a N
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`frqinst()`
 """
 function plot_fi(
     obj::NA.NEURO;
@@ -823,6 +882,16 @@ Calculate (`dwd()`) and plot the discrete wavelet decomposition coefficients of 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`dwd()`, `idwd()`, `plot_imf()`
+
+# Examples
+
+```julia
+plot_dwc(epoch(eeg; ep_len = 2); ch = "Fz", ep = 1, l = 3)
+```
 """
 function plot_dwc(
     obj::NA.NEURO;
@@ -865,6 +934,16 @@ Calculate and plot an envelope of a channel of a NEURO object: of one epoch, or 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`henv()`, `tenv()`, `penv()`, `senv()`
+
+# Examples
+
+```julia
+plot_env(epoch(eeg; ep_len = 10); ch = "Fz", type = :amp)
+```
 """
 function plot_env(
     obj::NA.NEURO;

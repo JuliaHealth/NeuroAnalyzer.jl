@@ -54,6 +54,10 @@ CS = (s1 · s2) / (‖s1‖ · ‖s2‖) ∈ [-1, 1]
 # Returns
 
 - `Matrix{Float64}`: cosine similarity values, shape (channels, epochs)
+
+# See also
+
+`corm()`, `covm()`, `corr()`
 """
 function cosim(
     obj1::NA.NEURO,
@@ -126,6 +130,10 @@ CS = (s1 · s2) / (‖s1‖ · ‖s2‖) ∈ [-1, 1]
 # Returns
 
 - `Array{Float64, 3}`: cosine similarity values, shape (channels, channels, epochs)
+
+# See also
+
+`corm()`, `covm()`, `corr()`
 """
 function cosim(
     obj::NA.NEURO;

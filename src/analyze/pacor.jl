@@ -256,8 +256,8 @@ For ERP/ERF objects, the PACF is calculated for the single trials (epochs 2:end)
 - `l::Real=1`: lag limit in seconds; lags vector is `−l:1/sr(obj):l`
 - `demean::Bool=true`: subtract the mean before computing PACF
 - `method::Symbol=:yw`: method of calculating auto-correlation:
-- `:yw`: Yule-Walker equations
-- `:reg`: successive regression models
+    - `:yw`: Yule-Walker equations
+    - `:reg`: successive regression models
 
 # Returns
 
@@ -265,6 +265,16 @@ Named tuple:
 
 - `pac::Array{Float64, 3}`: partial auto-correlations
 - `lags::Vector{Float64}`: lag values in seconds
+
+# See also
+
+`acor()`, `acov()`, `acw()`, `xcor()`, `xcov()`, `axc2frq()`
+
+# Examples
+
+```julia
+pac, l = pacor(eeg; ch = "eeg", l = 0.1)
+```
 """
 function pacor(
     obj::NA.NEURO;

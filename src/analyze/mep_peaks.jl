@@ -12,6 +12,10 @@ Detect a pair of positive and negative peaks of MEP.
 # Returns
 
 - `Matrix{Int64}`: peak positions (samples), shape (channels, 2): positive peak, negative peak (searched from 20 samples after the stimulation sample)
+
+# See also
+
+`plot_mep()`, `plot_mep_stack()`
 """
 function mep_peaks(obj::NA.NEURO)::Matrix{Int64}
     # validate

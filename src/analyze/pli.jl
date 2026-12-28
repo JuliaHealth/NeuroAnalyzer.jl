@@ -92,6 +92,17 @@ Named tuple:
 - `phd::Array{Float64, 3}`: phase difference (s1 - s2), wrapped to (-π, π]
 - `s1ph::Array{Float64, 3}`: signal 1 phase
 - `s2ph::Array{Float64, 3}`: signal 2 phase
+
+# See also
+
+`wpli()`, `dpli()`, `iplv()`, `plot_pli()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+p = pli(e, e; ch1 = "F3", ch2 = "F4")
+```
 """
 function pli(
     obj1::NA.NEURO,
@@ -168,6 +179,19 @@ Calculate Phase Lag Index (PLI) for a NEURO object.
 # Returns
 
 - `Array{Float64, 3}`: PLI value
+
+# See also
+
+`wpli()`, `dpli()`, `iplv()`, `plot_pli()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+p = pli(e; ch = "eeg")
+# epoch 1
+plot_connectivity_circle(p[:, :, 1]; clabels = get_channel(e; type = "eeg"))
+```
 """
 function pli(
     obj::NA.NEURO;

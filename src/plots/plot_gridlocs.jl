@@ -80,7 +80,7 @@ end
 # ------------------------------------------------------------------------------
 
 """
-    plot_gridlocs()
+    plot_gridlocs(; <keyword arguments>)
 
 Plot a simplified grid layout of the standard EEG electrode positions for reference.
 
@@ -98,6 +98,10 @@ In the 10-10 and 10-5 layouts, the electrodes are placed on a grid of rows (fron
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_locs()`, `plot_locs3d()`, `plot_locs_nirs()`
 """
 function plot_gridlocs(; system::String = "10-20", mono::Bool = false)::GLMakie.Figure
     _check_var(system, ["10-20", "10-10", "10-5"], "system")

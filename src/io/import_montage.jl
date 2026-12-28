@@ -26,6 +26,16 @@ Named tuple:
 
 - `ref_list::Vector{String}`: list of channel / channel-pair strings
 - `ref_name::String`: name of the montage
+
+# See also
+
+`edit_montage()`, `reference_custom()`
+
+# Examples
+
+```julia
+m = import_montage("bip-long.txt")
+```
 """
 function import_montage(
     file_name::String,

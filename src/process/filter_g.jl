@@ -149,6 +149,17 @@ Replace selected channels of a NEURO object with the amplitude envelope of the b
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object; the selected channels contain the amplitude envelope
+
+# See also
+
+`cbp()`, `wbp()`
+
+# Examples
+
+```julia
+# amplitude envelope at 10 Hz
+eeg = filter_g(eeg; ch = "eeg", f = 10)
+```
 """
 function filter_g(
     obj::NA.NEURO;
@@ -166,7 +177,7 @@ end
 """
     filter_g!(obj; <keyword arguments>)
 
-Replace selected channels of a NEURO object in-place with the amplitude envelope of the band around `f` (see `filter_g()`).
+Replace selected channels of a NEURO object in-place with the amplitude envelope of the band around `f`: the FFT of the signal is multiplied by a Gaussian kernel centered at `f` (positive frequencies only) and transformed back; the absolute value of this band-limited analytic signal is the envelope.
 
 # Arguments
 
@@ -174,11 +185,22 @@ Replace selected channels of a NEURO object in-place with the amplitude envelope
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `pad::Int64=0`: number of zeros to append; must be ≥ 0
 - `f::Real`: center frequency of the Gaussian kernel in Hz; must be ≥ 0 and < `fs/2`
-- `gw::Real=5`: Gaussian width in Hz (used by `:gh`) (full width parameter); must be > 0
+- `gw::Real=5`: Gaussian width in Hz (full width parameter); must be > 0
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`cbp()`, `wbp()`
+
+# Examples
+
+```julia
+# amplitude envelope at 10 Hz
+filter_g!(eeg; ch = "eeg", f = 10)
+```
 """
 function filter_g!(
     obj::NA.NEURO;

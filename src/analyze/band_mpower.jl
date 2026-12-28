@@ -226,7 +226,7 @@ For a given frequency band, computes four descriptors:
     - `:mw`: Morlet wavelet convolution
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: Morlet wavelet cycles, for tuple a variable number of cycles is used per frequency: `ncyc=linspace(ncyc[1], ncyc[2], nfrq)`, where `nfrq` is the length of `0:(fs / 2)`
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
@@ -240,6 +240,16 @@ Named tuple:
 - `maxfrq::Matrix{Float64}`: frequency of maximum band power, shape (channels, epochs)
 - `maxbp::Matrix{Float64}`: power at maximum band frequency, shape (channels, epochs)
 - `maxba::Matrix{Float64}`: amplitude at maximum band frequency, shape (channels, epochs)
+
+# See also
+
+`band_power()`, `total_power()`, `psd()`, `psd_rel()`, `peak_frq()`, `peak_amp()`, `peak_pow()`
+
+# Examples
+
+```julia
+mbp = band_mpower(eeg; ch = "eeg", flim = (8, 13))
+```
 """
 function band_mpower(
     obj::NA.NEURO;

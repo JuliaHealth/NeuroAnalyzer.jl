@@ -138,6 +138,17 @@ Perform convolution in the frequency domain on selected channels of a `NeuroAnal
 # Returns
 
 - `Array{ComplexF64, 3}`: convolved signal for the selected channels
+
+# See also
+
+`tconv()`
+
+# Examples
+
+```julia
+k = generate_morlet(sr(eeg), 10, 1)
+s = fconv(eeg; ch = "eeg", kernel = k)
+```
 """
 function fconv(
     obj::NA.NEURO;

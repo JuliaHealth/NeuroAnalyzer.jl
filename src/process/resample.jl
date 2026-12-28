@@ -89,6 +89,16 @@ Resample all channels to `new_sr` sampling frequency.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`downsample()`, `upsample()`
+
+# Examples
+
+```julia
+eeg = resample(eeg; new_sr = 128)
+```
 """
 function resample(obj::NA.NEURO; new_sr::Int64)::NA.NEURO
     obj_new = _copy_shared(obj)
@@ -104,12 +114,22 @@ Resample all channels to `new_sr` sampling frequency in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `new_sr::Int64`: new sampling rate
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`downsample()`, `upsample()`
+
+# Examples
+
+```julia
+resample!(eeg; new_sr = 128)
+```
 """
 function resample!(obj::NA.NEURO; new_sr::Int64)::Nothing
     # validate
@@ -137,6 +157,10 @@ Upsample all channels to `new_sr` sampling frequency.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`resample()`, `downsample()`
 """
 function upsample(obj::NA.NEURO; new_sr::Int64)::NA.NEURO
     obj_new = _copy_shared(obj)
@@ -192,12 +216,16 @@ Upsample all channels to `new_sr` sampling frequency in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `new_sr::Int64`: new sampling rate
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`resample()`, `downsample()`
 """
 function upsample!(obj::NA.NEURO; new_sr::Int64)::Nothing
     # validate
@@ -222,6 +250,10 @@ Downsample all channels to `new_sr` sampling frequency.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`resample()`, `upsample()`
 """
 function downsample(obj::NA.NEURO; new_sr::Int64)::NA.NEURO
     obj_new = _copy_shared(obj)
@@ -237,12 +269,16 @@ Downsample all channels to `new_sr` sampling frequency in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `new_sr::Int64`: new sampling rate
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`resample()`, `upsample()`
 """
 function downsample!(obj::NA.NEURO; new_sr::Int64)::Nothing
     # validate

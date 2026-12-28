@@ -33,7 +33,7 @@ The two-column layout allows direct comparison between the "evoked" power (colum
     - `:gh`: Gaussian and Hilbert transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `db::Bool=true`: normalize powers to dB
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
@@ -46,6 +46,10 @@ Named tuple:
 
 - `p::Matrix{Float64}`: powers, shape `(frequencies, 1)` or `(frequencies, 2)`
 - `f::Vector{Float64}`: frequencies
+
+# See also
+
+`eros()`, `plot_erop()`, `psd()`
 """
 function erop(
     obj::NA.NEURO;

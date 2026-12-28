@@ -20,6 +20,10 @@ Save a scalar source estimate as source estimate files of MNE-Python and MNE-C (
 # Returns
 
 - `Vector{String}`: names of the saved files
+
+# See also
+
+`export_bem()`, `export_fwd()`, `export_inv()`, `export_src()`, `export_trans()`, `export_cov()`, `import_stc()`
 """
 function export_stc(
     file_name::String,

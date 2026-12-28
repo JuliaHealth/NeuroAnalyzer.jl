@@ -65,6 +65,18 @@ Calculate upper cubic-spline envelope from local maxima for a 1-D signal vector.
 # Returns
 
 - `Vector{Float64}`: upper envelope (zeros if fewer than 2 peaks found)
+
+# See also
+
+`env_lo()`
+
+# Examples
+
+```julia
+t = 0:0.004:4
+s = generate_sine(10, t) .* generate_gaussian(250, 1, 2; ncyc = 5)
+e = env_up(s, collect(t); d = 10)
+```
 """
 function env_up(s::AbstractVector, x::AbstractVector; d::Int64 = 32)::Vector{Float64}
     # validate
@@ -107,6 +119,10 @@ Calculate lower cubic-spline envelope from local minima for a 1-D signal vector.
 # Returns
 
 - `Vector{Float64}`: lower envelope (zeros if fewer than 2 troughs found)
+
+# See also
+
+`env_up()`
 """
 function env_lo(s::AbstractVector, x::AbstractVector; d::Int64 = 32)::Vector{Float64}
     # validate
@@ -152,6 +168,10 @@ Calculate upper amplitude envelope using the Hilbert transform for a 1-D signal 
 # Notes
 
 The Hilbert transform works best for narrowband signals (energy concentrated around a single frequency).
+
+# See also
+
+`henv_lo()`, `henv()`
 """
 function henv_up(s::AbstractVector)::Vector{Float64}
     return abs.(_hilbert(s))
@@ -173,6 +193,10 @@ Calculate lower amplitude envelope using the Hilbert transform for a 1-D signal 
 # Notes
 
 The Hilbert transform works best for narrowband signals (energy concentrated around a single frequency).
+
+# See also
+
+`henv_up()`, `henv()`
 """
 function henv_lo(s::AbstractVector)::Vector{Float64}
     return abs.(_hilbert(-s))
@@ -196,6 +220,10 @@ Named tuple:
 
 - `e::Array{Float64, 3}`: temporal envelope, shape (channels, samples, epochs)
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`tenv_mean()`, `tenv_median()`, `plot_env()`
 """
 function tenv(
     obj::NA.NEURO;
@@ -250,6 +278,10 @@ Named tuple:
 - `el::Matrix{Float64}`: 95% CI lower bound
 - `eu::Matrix{Float64}`: 95% CI upper bound
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`tenv()`, `tenv_median()`
 """
 function tenv_mean(
     obj::NA.NEURO;
@@ -307,6 +339,10 @@ Named tuple:
 - `el::Matrix{Float64}`: 95% CI lower bound
 - `eu::Matrix{Float64}`: 95% CI upper bound
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`tenv()`, `tenv_mean()`
 """
 function tenv_median(
     obj::NA.NEURO;
@@ -363,7 +399,7 @@ Calculate power spectrum envelope (linear power) for a NEURO object.
     - `:gh`: Gaussian filter + Hilbert transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window length in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
@@ -375,6 +411,17 @@ Named tuple:
 
 - `e::Array{Float64, 3}`: power spectrum envelope, shape (channels, frequencies, epochs)
 - `f::Vector{Float64}`: frequencies
+
+# See also
+
+`penv_mean()`, `penv_median()`, `plot_env()`, `psd()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+p = penv(e; ch = "eeg")
+```
 """
 function penv(
     obj::NA.NEURO;
@@ -456,7 +503,7 @@ Calculate power spectrum envelope (linear power) (mean and 95% CI) for a NEURO o
     - `:gh`: Gaussian filter + Hilbert transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window length in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
@@ -470,6 +517,10 @@ Named tuple:
 - `el::Matrix{Float64}`: 95% CI lower bound
 - `eu::Matrix{Float64}`: 95% CI upper bound
 - `f::Vector{Float64}`: frequencies
+
+# See also
+
+`penv()`, `penv_median()`
 """
 function penv_mean(
     obj::NA.NEURO;
@@ -549,7 +600,7 @@ Calculate power spectrum envelope (linear power) (median and 95% CI) for a NEURO
     - `:gh`: Gaussian filter + Hilbert transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window length in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
@@ -563,6 +614,10 @@ Named tuple:
 - `el::Matrix{Float64}`: 95% CI lower bound
 - `eu::Matrix{Float64}`: 95% CI upper bound
 - `f::Vector{Float64}`: frequencies
+
+# See also
+
+`penv()`, `penv_mean()`
 """
 function penv_median(
     obj::NA.NEURO;
@@ -647,7 +702,7 @@ Calculate spectral envelope (dominant frequency over time) for a NEURO object.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window length in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 
 # Returns
@@ -656,6 +711,10 @@ Named tuple:
 
 - `e::Array{Float64, 3}`: spectral envelope, shape (channels, samples, epochs)
 - `t::Vector{Float64}`: spectrogram time
+
+# See also
+
+`senv_mean()`, `senv_median()`, `plot_env()`
 """
 function senv(
     obj::NA.NEURO;
@@ -789,7 +848,7 @@ Calculate spectral envelope (mean and 95% CI) for a NEURO object.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window length in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 
 # Returns
@@ -800,6 +859,10 @@ Named tuple:
 - `eu::Matrix{Float64}`: 95% CI upper bound
 - `el::Matrix{Float64}`: 95% CI lower bound
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`senv()`, `senv_median()`
 """
 function senv_mean(
     obj::NA.NEURO;
@@ -893,7 +956,7 @@ Calculate spectral envelope (median and 95% CI) for a NEURO object.
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window length in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 
 # Returns
@@ -904,6 +967,10 @@ Named tuple:
 - `el::Matrix{Float64}`: 95% CI lower bound
 - `eu::Matrix{Float64}`: 95% CI upper bound
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`senv()`, `senv_mean()`
 """
 function senv_median(
     obj::NA.NEURO;
@@ -988,6 +1055,10 @@ Named tuple:
 
 - `e::Array{Float64, 3}`: Hilbert spectrum amplitude envelope, shape (channels, samples, epochs)
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`henv_up()`, `henv_lo()`, `henv_mean()`, `henv_median()`, `plot_env()`
 """
 function henv(
     obj::NA.NEURO;
@@ -1049,6 +1120,18 @@ Named tuple:
 - `el::Matrix{Float64}`: 95% CI lower bound
 - `eu::Matrix{Float64}`: 95% CI upper bound
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`henv()`, `henv_median()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+# mean over the epochs
+h = henv_mean(e; ch = "eeg", dims = 2)
+```
 """
 function henv_mean(
     obj::NA.NEURO;
@@ -1107,6 +1190,10 @@ Named tuple:
 - `el::Matrix{Float64}`: 95% CI lower bound
 - `eu::Matrix{Float64}`: 95% CI upper bound
 - `t::Vector{Float64}`: time points
+
+# See also
+
+`henv()`, `henv_mean()`
 """
 function henv_median(
     obj::NA.NEURO;
@@ -1161,6 +1248,10 @@ Named tuple:
 
 - `ec::Vector{Float64}`: envelope correlation coefficient
 - `p::Vector{Float64}`: p-value
+
+# See also
+
+`aecor()`, `henv()`, `tenv()`
 """
 function env_cor(
     env1::Array{Float64, 3},

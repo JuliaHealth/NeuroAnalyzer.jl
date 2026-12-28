@@ -61,6 +61,13 @@ BIDS sidecars of NWB recordings (`*_ieeg.json`, `*_events.tsv`, …) are applied
 
 `nwb_series()`, `import_bids()`
 
+# Examples
+
+```julia
+nwb_series("recording.nwb")
+eeg = import_nwb("recording.nwb"; series = "/acquisition/EEG")
+```
+
 # References
 
 1. Rübel O et al. The Neurodata Without Borders ecosystem for neurophysiological data science. eLife 2022;11:e78362.
@@ -266,6 +273,10 @@ List the signals of a Neurodata Without Borders (NWB) file: its `ElectricalSerie
 # Returns
 
 - `DataFrame`: one row per series (`ElectricalSeries` first, those in `acquisition` before the others): `path`, `name`, `type` (neurodata type), `channels`, `samples`, `rate` (Hz; `NaN`: timestamps), `unit`, `description`
+
+# See also
+
+`import_nwb()`
 """
 function nwb_series(file_name::String)::DataFrame
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))

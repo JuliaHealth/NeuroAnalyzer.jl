@@ -22,6 +22,10 @@ The source estimate contains the sources of `src` with values in the files, in t
 # Returns
 
 - `NeuroAnalyzer.SOURCEESTIMATE`
+
+# See also
+
+`export_stc()`, `import_src()`, `plot_stc()`, `apply_inverse()`
 """
 function import_stc(
     file_name::String,

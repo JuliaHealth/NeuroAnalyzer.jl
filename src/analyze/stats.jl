@@ -2,7 +2,7 @@ export epoch_stats
 export channel_stats
 
 """
-    epoch_stats(obj)
+    epoch_stats(obj; <keyword arguments>)
 
 Calculate epochs statistics for a NEURO object.
 
@@ -25,6 +25,18 @@ Named tuple:
 - `e_median_diff::Vector{Float64}`: median diff value
 - `e_max_dif::Vector{Float64}`: max difference
 - `e_dev_mean::Vector{Float64}`: deviation of the epoch mean from the mean of all epochs
+
+# See also
+
+`channel_stats()`, `describe()`, `summary_stats()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+s = epoch_stats(e)
+s.e_var
+```
 """
 function epoch_stats(
     obj::NA.NEURO;
@@ -86,7 +98,7 @@ function epoch_stats(
 end
 
 """
-    channel_stats(obj)
+    channel_stats(obj; <keyword arguments>)
 
 Calculate channels statistics per epoch for a NEURO object.
 
@@ -109,6 +121,18 @@ Named tuple:
 - `c_median_diff::Matrix{Float64}`: median diff value
 - `c_max_dif::Matrix{Float64}`: max difference
 - `c_dev_mean::Matrix{Float64}`: deviation of the channel mean from the mean of all channels (in the same epoch)
+
+# See also
+
+`epoch_stats()`, `describe()`, `summary_stats()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+s = channel_stats(e)
+s.c_var   # channels × epochs
+```
 """
 function channel_stats(
     obj::NA.NEURO;

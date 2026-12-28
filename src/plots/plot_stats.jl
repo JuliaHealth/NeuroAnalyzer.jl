@@ -24,7 +24,7 @@ function _ylims_padded(s::AbstractArray)
 end
 
 """
-    plot_histogram(s; <keyword arguments>)
+    plot_histogram(s, x; <keyword arguments>)
 
 Plot histogram of signal data with optional statistical overlays and comparison.
 
@@ -32,7 +32,7 @@ Plot histogram of signal data with optional statistical overlays and comparison.
 
 - `s::AbstractVector`: signal vector
 - `x::Union{Nothing, Real}=nothing`: optional value to plot as vertical reference line
-- `type::Symbol`: type of histogram to plot:
+- `type::Symbol=:hist`: type of histogram to plot:
     - `:hist`: Standard histogram (default)
     - `:kd`: Kernel density estimate
 - `bins::Int64=15`: number of histogram bins
@@ -46,6 +46,17 @@ Plot histogram of signal data with optional statistical overlays and comparison.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_bar()`, `plot_box()`, `plot_dots()`, `plot_line()`, `plot_paired()`, `plot_violin()`, `plot_ci()`
+
+# Examples
+
+```julia
+s = extract_channel(eeg; ch = "Fz")[1, :, 1]
+plot_histogram(s; bins = 50, xlabel = "Amplitude [μV]")
+```
 """
 function plot_histogram(
     s::AbstractVector,
@@ -146,6 +157,10 @@ Create a bar plot from signal data with customizable labels and styling.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_box()`, `plot_dots()`, `plot_line()`, `plot_paired()`, `plot_violin()`, `plot_histogram()`, `plot_ci()`
 """
 function plot_bar(
     s::AbstractVector;
@@ -208,6 +223,10 @@ Create a line plot from signal data with customizable labels and styling.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_bar()`, `plot_box()`, `plot_dots()`, `plot_paired()`, `plot_violin()`, `plot_histogram()`, `plot_ci()`
 """
 function plot_line(
     s::AbstractVector;
@@ -267,6 +286,10 @@ Create a multi-line plot from multiple signal vectors (matrix rows) with customi
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_bar()`, `plot_box()`, `plot_dots()`, `plot_paired()`, `plot_violin()`, `plot_histogram()`, `plot_ci()`
 """
 function plot_line(
     s::AbstractMatrix;
@@ -348,6 +371,18 @@ Create a box plot from matrix data with customizable labels and styling.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_bar()`, `plot_dots()`, `plot_line()`, `plot_paired()`, `plot_violin()`, `plot_histogram()`, `plot_ci()`
+
+# Examples
+
+```julia
+# 3 groups of 20 values
+x = randn(3, 20)
+plot_box(x; glabels = ["A", "B", "C"], ylabel = "Amplitude [μV]")
+```
 """
 function plot_box(
     s::AbstractMatrix;
@@ -416,6 +451,10 @@ Create a violin plot from matrix data with customizable labels and styling.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_bar()`, `plot_box()`, `plot_dots()`, `plot_line()`, `plot_paired()`, `plot_histogram()`, `plot_ci()`
 """
 function plot_violin(
     s::AbstractMatrix;
@@ -485,6 +524,10 @@ Create a dots plot from matrix data with customizable labels and styling.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_bar()`, `plot_box()`, `plot_line()`, `plot_paired()`, `plot_violin()`, `plot_histogram()`, `plot_ci()`
 """
 function plot_dots(
     s::AbstractArray;
@@ -543,7 +586,7 @@ function plot_dots(
 end
 
 """
-    plot_paired(signal; <keyword arguments>)
+    plot_paired(s; <keyword arguments>)
 
 Create a paired data plot showing connections between paired observations (grouped by rows).
 
@@ -559,6 +602,10 @@ Create a paired data plot showing connections between paired observations (group
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_bar()`, `plot_box()`, `plot_dots()`, `plot_line()`, `plot_violin()`, `plot_histogram()`, `plot_ci()`
 """
 function plot_paired(
     s::AbstractArray;
@@ -627,7 +674,7 @@ function plot_paired(
 end
 
 """
-    plot_ci(s, s_ci_l, s_ci_h, t; <keyword arguments>)
+    plot_ci(s, s_l, s_u, t; <keyword arguments>)
 
 Plot a signal with its confidence interval (shaded region) over time.
 
@@ -645,6 +692,10 @@ Plot a signal with its confidence interval (shaded region) over time.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_bar()`, `plot_box()`, `plot_dots()`, `plot_line()`, `plot_paired()`, `plot_violin()`, `plot_histogram()`, `msci95()`, `bootstrap_ci()`
 """
 function plot_ci(
     s::AbstractVector,

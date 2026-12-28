@@ -1,7 +1,7 @@
 export merge_surfaces
 
 """
-    merge_surfaces(srf...)
+    merge_surfaces(srfs...)
     merge_surfaces(srfs)
 
 Merge surfaces into one `NeuroAnalyzer.SURFACE` object, e.g. the left and right hemispheres (`?h.pial`, `?h.inflated`, see `import_inflated()`) or the scalp and the cortex, to plot or process them together.
@@ -15,11 +15,15 @@ All surfaces must be in the same coordinate frame (see `surface_transform()`).
 
 # Arguments
 
-- `srf::NeuroAnalyzer.SURFACE...` or `srfs::AbstractVector{NeuroAnalyzer.SURFACE}`: at least two surfaces
+- `srfs::NeuroAnalyzer.SURFACE...` or `srfs::AbstractVector{NeuroAnalyzer.SURFACE}`: at least two surfaces
 
 # Returns
 
 - `NeuroAnalyzer.SURFACE`
+
+# See also
+
+`import_surf()`, `plot_surface()`
 """
 function merge_surfaces(srfs::AbstractVector{NA.SURFACE})::NA.SURFACE
     # validate

@@ -27,6 +27,16 @@ An error in one recording does not stop the others: its file is not changed and 
 Parallel processing (`ntasks > 1`) is faster if `f` has steps that use one thread (e.g. ICA); there is little to gain for steps that already use all threads (e.g. filtering of many channels). `f` must be safe to call from several threads: it must not modify variables shared by the recordings or make plots. The messages and progress bars of the processing functions are not shown. Random numbers of the default generator differ from those with `ntasks = 1`, but do not depend on the number of tasks above 1.
 
 The cached measures (`study.measures`) of the previous files are kept, but they are out of date: `study_measure!()` recomputes them.
+
+# See also
+
+`study_interpolate!()`, `study_check()`
+
+# Examples
+
+```julia
+study_apply!(study, obj -> resample(obj; new_sr = 256); out_dir = "resampled")
+```
 """
 function study_apply!(
     study::NA.STUDY,

@@ -18,6 +18,10 @@ Named tuple:
 
 - `labels::Vector{Int64}`: region of each vertex (row of `regions`; 0: no region)
 - `regions::DataFrame`: one row per region of the color table: `:name`, `:r`, `:g`, `:b` (color, 0-255), `:n` (number of vertices)
+
+# See also
+
+`import_curv()`, `import_inflated()`, `import_surf()`, `surface_annot!()`, `plot_surface()`
 """
 function import_annot(
     file_name::String,
@@ -107,6 +111,18 @@ Add a FreeSurfer annotation (atlas labels, `import_annot()`) to a cortical surfa
 # Returns
 
 - `Nothing`
+
+# See also
+
+`import_annot()`, `plot_surface()`, `stc_surface()`
+
+# Examples
+
+```julia
+srf = import_surf("lh.pial")
+surface_annot!(srf, "lh.aparc.annot")
+plot_surface(srf; values = :aparc, gui = false)
+```
 """
 function surface_annot!(srf::NA.SURFACE, file_name::String; name::Symbol = :aparc)::Nothing
     a = import_annot(file_name)

@@ -44,6 +44,10 @@ Calculate Phase Synchronization Analysis for two NEURO objects.
 # Returns
 
 - `Matrix{Float64}`: PSA value
+
+# See also
+
+`plv()`
 """
 function psa(
     obj1::NA.NEURO,
@@ -105,6 +109,10 @@ Calculate Phase Synchronization Analysis for a NEURO object.
 # Returns
 
 - `Array{Float64, 3}`: PSA value
+
+# See also
+
+`plv()`
 """
 function psa(
     obj::NA.NEURO;

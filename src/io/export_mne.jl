@@ -32,6 +32,10 @@ Save a boundary element model as a FIFF file of MNE-Python: BEM surfaces (`*-bem
 # Returns
 
 - `Nothing`
+
+# See also
+
+`export_fwd()`, `export_inv()`, `export_src()`, `export_stc()`, `export_trans()`, `export_cov()`, `import_bem()`
 """
 function export_bem(file_name::String, bem::NA.BEM; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))
@@ -209,6 +213,10 @@ Save a source space as a FIFF file of MNE-Python (`*-src.fif`, `mne.read_source_
 # Returns
 
 - `Nothing`
+
+# See also
+
+`export_bem()`, `export_fwd()`, `export_inv()`, `export_stc()`, `export_trans()`, `export_cov()`, `import_src()`
 """
 function export_src(
     file_name::String,
@@ -241,6 +249,10 @@ Save a forward solution as a FIFF file of MNE-Python (`*-fwd.fif`, `mne.read_for
 # Returns
 
 - `Nothing`
+
+# See also
+
+`export_bem()`, `export_inv()`, `export_src()`, `export_stc()`, `export_trans()`, `export_cov()`, `import_fwd()`
 """
 function export_fwd(file_name::String, fwd::NA.FORWARD; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))
@@ -352,6 +364,10 @@ Save an inverse operator as a FIFF file of MNE-Python (`*-inv.fif`, `mne.minimum
 # Returns
 
 - `Nothing`
+
+# See also
+
+`export_bem()`, `export_fwd()`, `export_src()`, `export_stc()`, `export_trans()`, `export_cov()`, `import_inv()`
 """
 function export_inv(file_name::String, inv::NA.INVERSE; overwrite::Bool = false)::Nothing
     _check_export(file_name, overwrite, (".fif", ".fiff"))

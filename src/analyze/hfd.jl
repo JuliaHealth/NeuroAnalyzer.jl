@@ -84,6 +84,10 @@ Calculate the Higuchi fractal dimension for a NEURO object.
 Wraps FractalDimensions.higuchi_dim() to compute the Higuchi fractal dimension (Higuchi, 1988) for neural signals.
 
 The Higuchi FD estimates the fractal dimension directly from the time series by measuring how the length of the signal scales with the lag parameter k. Values range from 1 (smooth/linear) to 2 (maximally irregular/random).
+
+# See also
+
+`hjorth()`, `ghexp()`, `zipratio()`, `dirinrg()`
 """
 function hfd(
     obj::NA.NEURO;

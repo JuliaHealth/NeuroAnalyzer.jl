@@ -16,6 +16,10 @@ The array has the shape of the data of MNE-Python objects (`get_data()`): channe
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_recording()`
 """
 function import_npy(
     file_name::String;

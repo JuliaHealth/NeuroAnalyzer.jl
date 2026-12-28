@@ -112,6 +112,16 @@ Remove mean value (DC offset).
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`detrend()`, `filter()`
+
+# Examples
+
+```julia
+eeg = remove_dc(eeg; ch = "eeg")
+```
 """
 function remove_dc(
     obj::NA.NEURO;
@@ -127,17 +137,27 @@ end
 """
     remove_dc!(obj; <keyword arguments>)
 
-Remove mean value (DC offset).
+Remove mean value (DC offset) in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `n::Union{Int64, Tuple{Int64, Int64}}=0`: if `n` is greater than 0, mean value is calculated for the first `n` samples or if `n` is a tuple greater than (0, 0), mean value is calculated for `n[1]` to `n[2]` samples
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`detrend()`, `filter()`
+
+# Examples
+
+```julia
+remove_dc!(eeg; ch = "eeg")
+```
 """
 function remove_dc!(
     obj::NA.NEURO;

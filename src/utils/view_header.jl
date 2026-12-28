@@ -11,9 +11,14 @@ Iterates over the `:subject` and `:recording` sub-dictionaries of `obj.header` a
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
    
+
 # Returns
 
 - `Nothing`
+
+# See also
+
+`header()`, `info()`
 """
 function view_header(obj::NA.NEURO)::Nothing
     # print the top-level header field names (struct fields, not dict keys)

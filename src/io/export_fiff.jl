@@ -107,6 +107,10 @@ The object must be continuous (one epoch).
 
 - `Vector{String}`: names of the written files (one per split part)
 
+# See also
+
+`export_edf()`, `export_bdf()`, `export_bv()`, `export_csv()`, `export_recording()`, `export_bids()`, `import_fiff()`
+
 # References
 
 1. Elekta Neuromag: Functional Image File Format Description. FIFF v1.3, 2011.

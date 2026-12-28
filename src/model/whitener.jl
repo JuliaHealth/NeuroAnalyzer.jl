@@ -30,6 +30,19 @@ Named tuple:
 - `rank::Dict{String, Int64}`: rank of each group
 - `group::Vector{String}`: group of each component (row of `W`)
 - `labels::Vector{String}`: channels (columns of `W`)
+
+# See also
+
+`noise_cov()`, `inverse_operator()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1)
+nc = noise_cov(e; ch = "eeg", seg = (-0.2, 0), method = :ledoit_wolf)
+w = whitener(nc)
+w.rank
+```
 """
 function whitener(
     nc::NA.NOISECOV;

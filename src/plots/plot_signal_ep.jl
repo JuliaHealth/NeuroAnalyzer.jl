@@ -1,7 +1,7 @@
 export plot_ep
 
 """
-    plot_ep(t, s; <keyword arguments>)
+    plot_ep(obj; <keyword arguments>)
 
 Plot epoched signal with interactive editing.
 
@@ -14,14 +14,14 @@ Plot epoched signal with interactive editing.
 - `ylabel::String="default"`: y-axis label, default is no label
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `markers::Bool`: draw markers if available, with their labels above the plot
+- `markers::Bool=true`: draw markers if available, with their labels above the plot
 - `marker_color::Symbol=:value`: colors of the marker lines: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
 - `scale::Bool=true`: draw scale
 - `group_ch::Bool=true`: group channels by type
 - `type::Symbol=:normal`: plot type:
     - `:normal`: standard multi-channel plot
     - `:butterfly`: butterfly plot showing all channels overlaid
-- `avg::Bool=false`: plot averaged channel in butterfly plot
+- `avg::Bool=true`: plot averaged channel in butterfly plot
 - `ci95::Bool=false`: plot averaged channels and 95% CI in butterfly plot
 - `n_channels::Int64=20`: number of visible channels
 - `n_epochs::Int64=5`: number of visible epochs
@@ -33,6 +33,10 @@ Plot epoched signal with interactive editing.
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_cont()`, `plot()`
 """
 function plot_ep(
     obj::NA.NEURO;

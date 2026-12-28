@@ -114,6 +114,17 @@ The test window shows a finger graphic, a live plot of the acceleration and a st
 # Notes
 
 The samples are also written to a file during the recording: after a crash use `recover_recording()`.
+
+# See also
+
+`tpt_detect()`, `tpt_analyze()`, `recorder()`
+
+# Examples
+
+```julia
+obj = tpt(; duration = 20, port_name = "/dev/ttyUSB0", file_name = "tpt.hdf")
+tpt_analyze(obj)
+```
 """
 function tpt(;
     duration::Int64 = 20,

@@ -18,6 +18,17 @@ Markers within deleted epochs are dropped; markers after deleted epochs are shif
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`keep_epoch()`, `epoch_reject()`, `get_epochs()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+e = delete_epoch(e; ep = [1:2; 5])
+```
 """
 function delete_epoch(
     obj::NA.NEURO;
@@ -36,14 +47,27 @@ end
 
 Delete epoch(s) in-place.
 
+Markers within deleted epochs are dropped; markers after deleted epochs are shifted to remain aligned with the new time axis.
+
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}`: epoch numbers to remove; `:all`: all epochs
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`keep_epoch()`, `epoch_reject()`, `get_epochs()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+delete_epoch!(e; ep = [1:2; 5])
+```
 """
 function delete_epoch!(
     obj::NA.NEURO;
@@ -90,6 +114,17 @@ Implemented by computing the complement set and delegating to `delete_epoch`.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`delete_epoch()`, `extract_epoch()`, `get_epochs()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = ["s70", "s71"], ep_len = 1)
+e = keep_epoch(e; ep = get_epochs(e; condition = "s71"))
+```
 """
 function keep_epoch(
     obj::NA.NEURO;
@@ -108,14 +143,27 @@ end
 
 Keep only the specified epoch(s) in-place.
 
+Implemented by computing the complement set and delegating to `delete_epoch`.
+
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: epoch numbers to keep
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`delete_epoch()`, `extract_epoch()`, `get_epochs()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = ["s70", "s71"], ep_len = 1)
+keep_epoch!(e; ep = get_epochs(e; condition = "s71"))
+```
 """
 function keep_epoch!(
     obj::NA.NEURO; ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},

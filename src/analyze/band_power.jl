@@ -182,7 +182,7 @@ Calculate absolute band power between two frequencies for a NEURO object.
     - `:gh`: Gaussian filter + Hilbert transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
@@ -191,6 +191,18 @@ Calculate absolute band power between two frequencies for a NEURO object.
 # Returns
 
 - `Matrix{Float64}`: band power, shape (channels, epochs)
+
+# See also
+
+`band_mpower()`, `total_power()`, `psd()`, `psd_rel()`
+
+# Examples
+
+```julia
+bp = band_power(eeg; ch = "eeg", flim = (8, 13))
+# limits of a named band
+bp = band_power(eeg; ch = "eeg", flim = band_frq(eeg; band = :alpha), method = :mt)
+```
 """
 function band_power(
     obj::NA.NEURO;

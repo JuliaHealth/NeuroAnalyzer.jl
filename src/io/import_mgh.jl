@@ -32,6 +32,10 @@ Both are kept in the header (`:vox2ras`, `:vox2ras_tkr`). Files without valid or
 # Returns
 
 - `NeuroAnalyzer.MRI`
+
+# See also
+
+`import_nifti()`, `plot_slices()`
 """
 function import_mgh(file_name::String; tkr::Bool = false)::NA.MRI
     # validate

@@ -26,6 +26,10 @@ Named tuple:
 - `reject::Vector{Int64}`: numbers of the components marked for rejection in EEGLAB (`EEG.reject.gcompreject`), e.g. for `ica_remove()`
 - `iclabel::Union{Nothing, DataFrame}`: ICLabel classification of the components (`EEG.etc.ic_classification.ICLabel`): component number (`:component`), probability of each class (`:brain`, `:muscle`, `:eye`, `:heart`, `:line_noise`, `:channel_noise`, `:other`) and the name of the most probable class (`:class`); `nothing` if the dataset is not classified
 
+# See also
+
+`import_set()`, `ica_remove()`, `import_amica()`
+
 # Examples
 
 ```julia

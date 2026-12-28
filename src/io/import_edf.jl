@@ -28,6 +28,10 @@ The onsets of the annotations are relative to the first sample (the start of the
 - `gain = (physical_max - physical_min) / (digital_max - digital_min)`
 - `value = (raw_value - digital_min) × gain + physical_min`
 
+# See also
+
+`import_bdf()`, `import_edf_annotations()`, `export_edf()`, `import_recording()`
+
 # References
 
 1. Kemp B et al. A simple format for exchange of digitized polygraphic recordings. *EEG Clin Neurophysiol*. 1992;82(5):391-3.

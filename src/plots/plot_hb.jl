@@ -17,6 +17,17 @@ Plot the oxygenated (HbO, red) and deoxygenated (HbR, blue) hemoglobin concentra
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`od2conc()`, `average_epochs()`, `nirs_glm()`
+
+# Examples
+
+```julia
+nirs = od2conc(intensity2od(nirs))
+plot_hb(nirs)
+```
 """
 function plot_hb(
     obj::NA.NEURO;

@@ -123,6 +123,10 @@ Named tuple:
 - `semi_p2p_amp::Matrix{Float64}`: half of the peak-to-peak amplitude, shape (channels, epochs)
 - `ms_amp::Matrix{Float64}`: mean square amplitude (`mean(s²)`), shape (channels, epochs)
 - `te_signal::Matrix{Float64}`: total signal energy (`Σ s²`), shape (channels, epochs)
+
+# See also
+
+`rms()`, `ampdiff()`
 """
 function amp(
     obj::NA.NEURO; ch::Union{String, Vector{String}, Regex},

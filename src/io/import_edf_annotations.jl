@@ -1,7 +1,7 @@
 export import_edf_annotations
 
 """
-    import_edf_annotations(file_name; <keyword arguments>)
+    import_edf_annotations(file_name)
 
 Load annotations from an EDF+ annotation-only file and return a `DataFrame` of event markers.
 
@@ -14,6 +14,10 @@ This function is intended for EDF+ files whose `data_records_duration` header fi
 # Returns
 
 - `DataFrame` with columns `:type`, `:start`, `:length`, `:value`, `:channel`
+
+# See also
+
+`import_edf()`, `add_markers()`
 """
 function import_edf_annotations(file_name::String)::DataFrame
     # validate

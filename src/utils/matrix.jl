@@ -86,6 +86,10 @@ Return the sorting permutation indices of a matrix column-wise or row-wise.
 # Returns
 
 - `Matrix{Int64}`: index matrix of the same size as `m`; each column (or row) contains the permutation that would sort that column (or row)
+
+# See also
+
+`m_sort()`
 """
 function m_sortperm(m::AbstractMatrix; rev::Bool = false, dims::Int64 = 1)::AbstractMatrix
     # validate
@@ -122,6 +126,17 @@ Sort a matrix using a pre-computed permutation index vector.
 # Returns
 
 - `AbstractMatrix`: sorted matrix with the same size and element type as `m`
+
+# See also
+
+`m_sortperm()`
+
+# Examples
+
+```julia
+m = rand(4, 3)
+m_sort(m, m_sortperm(m)[:, 1])
+```
 """
 function m_sort(
     m::AbstractMatrix,
@@ -179,6 +194,16 @@ Consecutive windows of length `wlen` start every `wlen - woverlap` samples, so n
 # Returns
 
 - `AbstractMatrix`: matrix of shape `(n_segments, wlen)`, where `n_segments = (length(x) - wlen) ÷ (wlen - woverlap) + 1`
+
+# See also
+
+`arr2mat()`
+
+# Examples
+
+```julia
+m = vec2mat(collect(1:10); wlen = 4, woverlap = 2)
+```
 """
 function vec2mat(x::AbstractVector; wlen::Int64, woverlap::Int64)::AbstractMatrix
     # validate
@@ -211,6 +236,10 @@ Reshape a 3-D array of shape `(1, samples, epochs)` into a `(epochs, samples)` m
 # Returns
 
 - `AbstractMatrix`: matrix of shape (size(x, 3), size(x, 2))
+
+# See also
+
+`vec2mat()`
 """
 function arr2mat(x::AbstractArray)::AbstractMatrix
     # validate

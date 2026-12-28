@@ -30,6 +30,16 @@ The primary signal data is always written to `file_name` (time × channels; the 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`export_edf()`, `export_bdf()`, `export_bv()`, `export_fiff()`, `export_recording()`, `export_bids()`, `import_csv()`
+
+# Examples
+
+```julia
+export_csv(eeg; file_name = "eeg.csv", header = true, epoch_time = true)
+```
 """
 function export_csv(
     obj::NA.NEURO;

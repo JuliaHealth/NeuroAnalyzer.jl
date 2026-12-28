@@ -24,6 +24,16 @@ Entries that cannot be repeated are written as comments, with the reason:
 # Notes
 
 The history contains the processing that changes the object; analyses and plots are not recorded. Channels are written as labels; the arguments are written as given in the call, so the script repeats the processing with the same settings (the filter design measured when the filter was applied is written as a comment).
+
+# See also
+
+`history()`
+
+# Examples
+
+```julia
+export_history(eeg; file_name = "processing.jl")
+```
 """
 function export_history(
     obj::NA.NEURO;

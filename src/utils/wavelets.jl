@@ -87,6 +87,10 @@ Uses the first channel and first epoch to determine the wavelet frequency grid.
 # Returns
 
 - `Vector{Float64}`: center frequencies in Hz (rounded to 2 decimal places)
+
+# See also
+
+`cwtcoi()`, `coi_mask()`, `cwtspectrogram()`
 """
 function cwtfrq(
     obj::NA.NEURO;
@@ -198,6 +202,10 @@ The COI is the e-folding time of the wavelet power (Torrence & Compo 1998): the 
 
 - `Vector{Float64}`: COI in seconds for each wavelet
 
+# See also
+
+`cwtfrq()`, `coi_mask()`, `cwtspectrogram()`
+
 # References
 
 Torrence C, Compo GP. A practical guide to wavelet analysis. Bulletin of the American Meteorological Society. 1998;79(1):61-78.
@@ -222,6 +230,19 @@ Return the time-frequency points affected by edge effects: points closer to the 
 # Returns
 
 - `BitMatrix`: `true` for the points within the COI (affected by edge effects), shape (frequencies, time points)
+
+# See also
+
+`cwtfrq()`, `cwtcoi()`, `cwtspectrogram()`, `wcoherence()`
+
+# Examples
+
+```julia
+s = extract_channel(eeg; ch = "Fz")[1, 1:2560, 1]
+c = cwtspectrogram(s; fs = sr(eeg))
+m = coi_mask(c.t, c.coi)
+c.m[m] .= NaN
+```
 """
 function coi_mask(t::AbstractVector, coi::AbstractVector)::BitMatrix
     # validate

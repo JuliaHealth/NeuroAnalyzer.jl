@@ -117,6 +117,10 @@ Named tuple:
 - `s1ph::Array{Float64, 3}`: signal 1 instantaneous phase, shape (channels, samples, epochs)
 - `s2ph::Array{Float64, 3}`: signal 2 instantaneous phase, shape (channels, samples, epochs)
 
+# See also
+
+`pli()`, `wpli()`, `psi()`
+
 # References
 
 1. Stam, C. J., & van Straaten, E. C. W. (2012). Go with the flow: Use of a directed phase lag index (dPLI) to characterize patterns of phase relations in a large-scale model of brain dynamics. NeuroImage, 62(3), 1415–1428.
@@ -207,6 +211,10 @@ where phd = s1_phase − s2_phase ∈ (−π, π].
 # Returns
 
 - `Array{Float64, 3}`: dPLI values, shape (channels, channels, epochs); `[i, j]` is the dPLI of channel i relative to channel j (`[j, i] = 1 - [i, j]`, diagonal 0.5)
+
+# See also
+
+`pli()`, `wpli()`, `psi()`
 
 # References
 

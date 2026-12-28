@@ -323,6 +323,10 @@ Named tuple:
 - `se::Matrix{Float64}`: standard error
 - `ll::Matrix{Float64}`: lower 95% CI
 - `ul::Matrix{Float64}`: upper 95% CI
+
+# See also
+
+`bootstrap_ci()`, `plot_ci()`
 """
 function msci95(
     obj::NA.NEURO;
@@ -357,7 +361,7 @@ Calculate mean difference, standard error and 95% CI between two NEURO objects.
 # Arguments
 
 - `obj1::NeuroAnalyzer.NEURO`: input NEURO object
-- `obj2:NeuroAnalyzer.NEURO`: input NEURO object
+- `obj2::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch1::Union{String, Vector{String}, Regex}`: channel name(s) in `obj1`
 - `ch2::Union{String, Vector{String}, Regex}`: channel name(s) in `obj2`
 - `ep1::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj1`; `:all`: all epochs
@@ -373,6 +377,10 @@ Named tuple:
 - `se::Matrix{Float64}`: pooled SE, shape (channels, epochs)
 - `ll::Matrix{Float64}`: lower 95% CI bound, shape (channels, epochs)
 - `ul::Matrix{Float64}`: upper 95% CI bound, shape (channels, epochs)
+
+# See also
+
+`bootstrap_ci()`, `plot_ci()`
 """
 function msci95(
     obj1::NA.NEURO,

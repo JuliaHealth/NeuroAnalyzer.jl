@@ -25,6 +25,10 @@ A recording is the signal `<name>.bin` with the header `<name>.txt`.
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_recording()`
 """
 function import_artemis123(
     file_name::String;

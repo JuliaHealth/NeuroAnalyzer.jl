@@ -53,12 +53,23 @@ The OD is `−log(|I| / Ī)`, where `Ī` is the mean absolute intensity of the c
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}=get_channel(obj, type="nirs_int"))`: list of channels, default
-  is all NIRS intensity channels
+- `ch::Union{String, Vector{String}, Regex}=get_channel(obj; type = "nirs_int")`: list of channels, default is all NIRS intensity channels
 
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object with OD channels inserted after the optical (intensity / OD) channels
+
+# See also
+
+`tddr()`, `od2conc()`
+
+# Examples
+
+```julia
+nirs = intensity2od(nirs)
+nirs = tddr(nirs)
+nirs = od2conc(nirs; age = 30)
+```
 """
 function intensity2od(
     obj::NA.NEURO;
@@ -73,16 +84,30 @@ end
 """
     intensity2od!(obj; <keyword arguments>)
 
-Convert NIRS intensity channels to optical density in-place.
+Convert NIRS intensity (RAW) channels to optical density (OD) and append the OD channels to the object in-place. Both the original intensity channels and the new OD channels are retained.
+
+The OD is `−log(|I| / Ī)`, where `Ī` is the mean absolute intensity of the channel in the epoch. Intensities must be finite and non-zero (an error lists the offending channels); negative intensities (e.g. after dark-current subtraction) are used as absolute values, as in Homer2/3, with a warning.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::Union{String, Vector{String}, Regex}=get_channel(obj, type="nirs_int"))`: list of channels, default is NIRS intensity channels
+- `ch::Union{String, Vector{String}, Regex}=get_channel(obj; type = "nirs_int")`: list of channels, default is all NIRS intensity channels
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`tddr()`, `od2conc()`
+
+# Examples
+
+```julia
+intensity2od!(nirs)
+tddr!(nirs)
+od2conc!(nirs; age = 30)
+```
 """
 function intensity2od!(
     obj::NA.NEURO;

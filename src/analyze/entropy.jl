@@ -268,11 +268,15 @@ Named tuple:
 - `nsent::Matrix{Float64}`: normalized sample entropy, shape (channels, epochs) (`NaN` if undefined, see Note)
 - `dent::Matrix{Float64}`: differential entropy, shape (channels, epochs)
 
-# Note
+# Notes
 
 Sample entropy approaches zero for completely regular signals and increases with irregularity; `sent` and `nsent` are `NaN` when sample entropy is undefined (Richman & Moorman, 2000): no pair of templates of length m + 1 = 3 matches within the tolerance r (0.2 × standard deviation of the signal), i.e. SampEn = −log(0/B), or no pair of templates of length m = 2 matches. This happens with short, irregular signals (e.g. about 0.3% of 100 samples of white noise); it is unlikely for EEG signals of usual lengths.
 
 Other estimators: `permutation_entropy()`, `approximate_entropy()`, `multiscale_entropy()` and `spectral_entropy()`.
+
+# See also
+
+`approximate_entropy()`, `multiscale_entropy()`, `permutation_entropy()`, `spectral_entropy()`, `negentropy()`
 """
 function entropy(
     obj::NA.NEURO;
@@ -423,6 +427,10 @@ Negentropy measures how far a signal's distribution departs from Gaussian: `ne =
 # Returns
 
 - `Matrix{Float64}`: negentropy (≥ 0; equals 0 for a Gaussian signal), shape (channel, epochs)
+
+# See also
+
+`approximate_entropy()`, `multiscale_entropy()`, `permutation_entropy()`, `spectral_entropy()`, `entropy()`
 """
 function negentropy(
     obj::NA.NEURO;

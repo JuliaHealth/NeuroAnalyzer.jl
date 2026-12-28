@@ -18,6 +18,10 @@ Requires at least 2 PCs; returns `nothing` with a warning otherwise.
 # Returns
 
 - `GLMakie.Figure`: biplot figure, or `nothing` if fewer than 2 PCs result
+
+# See also
+
+`plot_scree()`, `pca_decompose()`
 """
 function plot_pca(
     df::DataFrame,
@@ -56,6 +60,10 @@ Plot a PCA scree plot showing variance explained and eigenvalues per PC.
 # Returns
 
 - `GLMakie.Figure`: two-panel figure (% variance explained + eigenvalues)
+
+# See also
+
+`plot_pca()`, `pca_decompose()`
 """
 function plot_scree(
     df::DataFrame,
@@ -198,6 +206,16 @@ Calculate PCA of the channels of a NEURO object (`pca_decompose()`, one model fo
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_scree()`, `pca_decompose()`
+
+# Examples
+
+```julia
+plot_pca(eeg; ch = "eeg", seg = (0, 10))
+```
 """
 function plot_pca(
     obj::NA.NEURO;
@@ -246,6 +264,10 @@ Calculate PCA of the channels of a NEURO object (`pca_decompose()`, one model fo
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_pca()`, `pca_decompose()`
 """
 function plot_scree(
     obj::NA.NEURO;

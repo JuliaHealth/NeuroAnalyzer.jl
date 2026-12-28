@@ -14,6 +14,10 @@ The zip ratio is defined as the size of the data after maximal compression (Defl
 # Returns
 
 - `Float64`: ratio of compressed to uncompressed data size
+
+# See also
+
+`hfd()`, `hjorth()`, `ghexp()`, `dirinrg()`
 """
 function zipratio(obj::NA.NEURO)::Float64
     # the temporary folder is removed at the end, also after an error

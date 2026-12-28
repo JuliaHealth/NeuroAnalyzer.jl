@@ -22,6 +22,10 @@ Adjust p-values for multiple comparisons. `NaN` values are ignored (and kept).
 
 - `Array{Float64}`: adjusted p-values (same shape as `p`), at most 1
 
+# See also
+
+`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `cluster_perm()`
+
 # Examples
 
 ```julia
@@ -90,6 +94,20 @@ Named tuple:
 - `t::Array{Float64}`: t statistics, shape: the dimensions of `x` without the first
 - `df::Array{Float64}`: degrees of freedom
 - `p::Array{Float64}`: p-values (uncorrected)
+
+# See also
+
+`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `p_adjust()`, `cluster_perm()`
+
+# Examples
+
+```julia
+# subjects × channels × time points
+x = randn(12, 19, 50)
+y = randn(12, 19, 50)
+t = mass_ttest(x, y; paired = true)
+p = p_adjust(t.p; method = :fdr)
+```
 """
 function mass_ttest(
     x::AbstractArray{<:Real},
@@ -133,7 +151,7 @@ Mass-univariate one-way ANOVA (between groups): an F-test at every point (e.g. c
 
 # Arguments
 
-- `x1::AbstractArray{<:Real}, x2::AbstractArray{<:Real}, xs::AbstractArray{<:Real}...`: groups: observations × points (the same dimensions, except the number of observations)
+- `x1::AbstractArray{<:Real}`, `x2::AbstractArray{<:Real}`, `xs::AbstractArray{<:Real}...`: groups: observations × points (the same dimensions, except the number of observations)
 
 # Returns
 
@@ -142,6 +160,17 @@ Named tuple:
 - `f::Array{Float64}`: F statistics, shape: the dimensions of `x1` without the first
 - `df1::Array{Float64}`, `df2::Array{Float64}`: degrees of freedom
 - `p::Array{Float64}`: p-values (uncorrected)
+
+# See also
+
+`mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `cluster_perm()`
+
+# Examples
+
+```julia
+# 3 groups: subjects × points
+a = mass_anova(randn(12, 50), randn(10, 50), randn(11, 50))
+```
 """
 function mass_anova(
     x1::AbstractArray{<:Real}, x2::AbstractArray{<:Real}, xs::AbstractArray{<:Real}...,
@@ -181,6 +210,17 @@ Named tuple:
 - `df1::Array{Float64}`, `df2::Array{Float64}`: degrees of freedom (corrected: multiplied by `eps`)
 - `p::Array{Float64}`: p-values (uncorrected for multiple comparisons)
 - `eps::Array{Float64}`: sphericity correction ε (1 with `sphericity = :none` or 2 conditions)
+
+# See also
+
+`mass_anova()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `cluster_perm()`
+
+# Examples
+
+```julia
+# subjects × conditions × points
+a = mass_anova_rm(randn(12, 3, 50))
+```
 
 # References
 
@@ -225,7 +265,7 @@ The F-tests of the within-subject effects (within, interaction) assume sphericit
 
 # Arguments
 
-- `x1::AbstractArray{<:Real}, x2::AbstractArray{<:Real}, xs::AbstractArray{<:Real}...`: groups: subjects × levels × points (e.g. subjects × visits × channels × time points); the same dimensions, except the number of subjects
+- `x1::AbstractArray{<:Real}`, `x2::AbstractArray{<:Real}`, `xs::AbstractArray{<:Real}...`: groups: subjects × levels × points (e.g. subjects × visits × channels × time points); the same dimensions, except the number of subjects
 - `sphericity::Symbol=:gg`: correction of the degrees of freedom of the within-subject effects: `:gg` (Greenhouse-Geisser), `:hf` (Huynh-Feldt, Lecoutre 1991, as R car and afex) or `:none`
 
 # Returns
@@ -236,6 +276,18 @@ Named tuple, for each effect (`between`, `within`, `interaction`) a named tuple:
 - `df1::Array{Float64}`, `df2::Array{Float64}`: degrees of freedom (corrected: multiplied by `eps`)
 - `p::Array{Float64}`: p-values (uncorrected for multiple comparisons)
 - `eps::Array{Float64}`: sphericity correction ε (the same for `within` and `interaction`; 1 for `between`, with `sphericity = :none` or 2 levels)
+
+# See also
+
+`mass_anova()`, `mass_anova_rm()`, `mass_ttest()`, `p_adjust()`, `cluster_perm()`
+
+# Examples
+
+```julia
+# 2 groups: subjects × visits × points
+a = mass_anova_mixed(randn(12, 3, 50), randn(10, 3, 50))
+a.interaction.p
+```
 
 # References
 

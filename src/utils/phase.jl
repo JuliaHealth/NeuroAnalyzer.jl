@@ -14,6 +14,10 @@ For the unwrapped phase (suitable for differentiating to obtain instantaneous fr
 # Returns
 
 - `Vector{Float64}`: instantaneous phase in radians ∈ (−π, π]
+
+# See also
+
+`hanalytic()`, `htransform()`
 """
 function phases(s::AbstractVector)::Vector{Float64}
 

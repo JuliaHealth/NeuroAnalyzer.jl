@@ -83,7 +83,20 @@ Perform convolution in the time domain.
 
 # Returns
 
-- `Union{NeuroAnalyzer.NEURO, Array{ComplexF64, 3}}`: convoluted signal
+- `NeuroAnalyzer.NEURO`: output NEURO object with the convolved signal
+- `Array{ComplexF64, 3}`: convolved signal, if the kernel is complex
+
+# See also
+
+`generate_window()`, `filter_mavg()`
+
+# Examples
+
+```julia
+# smoothing with a window of 11 samples
+k = generate_window(:hann, 11)
+eeg = tconv(eeg; ch = "eeg", kernel = k ./ sum(k))
+```
 """
 function tconv(
     obj::NA.NEURO;
@@ -102,13 +115,30 @@ end
 """
     tconv!(obj; <keyword arguments>)
 
-Perform convolution in the time domain.
+Perform convolution in the time domain in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `kernel::AbstractVector`: convolution kernel
+
+# Returns
+
+- `Nothing`
+- `Array{ComplexF64, 3}`: convolved signal, if the kernel is complex (`obj` is not modified)
+
+# See also
+
+`generate_window()`, `filter_mavg()`
+
+# Examples
+
+```julia
+# smoothing with a window of 11 samples
+k = generate_window(:hann, 11)
+tconv!(eeg; ch = "eeg", kernel = k ./ sum(k))
+```
 """
 function tconv!(
     obj::NA.NEURO;

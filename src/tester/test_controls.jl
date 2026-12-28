@@ -24,7 +24,11 @@ First click of the mouse in a period of time. For the mouse as a response key (w
 
 - `r::Union{Nothing, @NamedTuple{button::String, x::Float64, y::Float64, rt::Float64}}`: button, position in pixels from the center of the window, and time from `from` in seconds; `nothing` if there was no click
 
-# Example
+# See also
+
+`test_response()`, `test_responses()`
+
+# Examples
 
 ```julia
 t = test_show!(w, target; duration = 3, end_keys = ["mouse_left"])
@@ -74,6 +78,20 @@ Create a button, hidden, to be shown with `test_controls!()`.
 # Returns
 
 - `c::NeuroAnalyzer.TESTCONTROL`
+
+# See also
+
+`test_choice!()`, `test_input!()`, `test_scale!()`, `test_controls!()`
+
+# Examples
+
+```julia
+w = test_window()
+b = test_button!(w, "Next"; position = (0, -200)) do c
+    println("clicked")
+end
+test_controls!(w, b; end_buttons = b)
+```
 """
 function test_button!(
     f::Function,
@@ -120,6 +138,20 @@ Create a list of options, one of which is selected (e.g. a setting or a rating s
 # Returns
 
 - `c::NeuroAnalyzer.TESTCONTROL`
+
+# See also
+
+`test_button!()`, `test_input!()`, `test_scale!()`, `test_controls!()`
+
+# Examples
+
+```julia
+w = test_window()
+sex = test_choice!(w, ["female", "male", "other"]; position = (0, 100))
+ok = test_button!(w, "OK"; position = (0, -100))
+test_controls!(w, [sex, ok]; end_buttons = ok)
+sex.value
+```
 """
 function test_choice!(
     f::Function,
@@ -188,7 +220,11 @@ For a scale with separate options (e.g. a Likert scale) use `test_choice!()`.
 
 - `c::NeuroAnalyzer.TESTCONTROL`
 
-# Example
+# See also
+
+`test_button!()`, `test_choice!()`, `test_input!()`, `test_controls!()`
+
+# Examples
 
 ```julia
 pain = test_scale!(w; label = "pain", labels = ["no pain", "worst pain"])
@@ -297,7 +333,11 @@ If there are more fields on the screen, the first one receives the typed text, u
 
 - `c::NeuroAnalyzer.TESTCONTROL`
 
-# Example
+# See also
+
+`test_button!()`, `test_choice!()`, `test_scale!()`, `test_controls!()`
+
+# Examples
 
 ```julia
 recall = test_input!(w; label = "recall")
@@ -366,6 +406,10 @@ Enable or disable a control. A disabled control is grayed out and does not react
 # Returns
 
 - `Nothing`
+
+# See also
+
+`test_select!()`, `test_controls!()`
 """
 function test_enable!(c::NA.TESTCONTROL, enabled::Bool)::Nothing
     c.enabled = enabled
@@ -386,6 +430,10 @@ Set the value of a control: select an option of a list created with `test_choice
 # Returns
 
 - `Nothing`
+
+# See also
+
+`test_enable!()`, `test_controls!()`
 """
 function test_select!(c::NA.TESTCONTROL, value::Union{Real, String})::Nothing
     c.type === :button && throw(ArgumentError("A button has no value."))
@@ -428,7 +476,11 @@ Show controls and react to the mouse and the keyboard until one of the controls 
 
 All clicks are in `w.clicks`; the column `control` has the label of the clicked control, for a list of options with the selected option, e.g. `"language: EN"`, for a scale with the value at the clicked position (before the marker was dragged).
 
-# Example
+# See also
+
+`test_button!()`, `test_choice!()`, `test_input!()`, `test_scale!()`, `test_enable!()`, `test_select!()`
+
+# Examples
 
 ```julia
 w = test_window() do w

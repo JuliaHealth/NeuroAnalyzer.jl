@@ -70,6 +70,10 @@ Calculate Root Mean Square (RMS) for a NEURO object.
 # Returns
 
 - `Matrix{Float64}`: RMS
+
+# See also
+
+`rmse()`, `amp()`, `ampdiff()`
 """
 function rms(
     obj::NA.NEURO;
@@ -165,6 +169,10 @@ Calculate Root Mean Square Error (RMSE) for two NEURO objects.
 # Returns
 
 - `Matrix{Float64}`: RMSE
+
+# See also
+
+`rms()`
 """
 function rmse(
     obj1::NA.NEURO,

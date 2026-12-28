@@ -58,6 +58,10 @@ Named tuple:
 
 - `ch::Vector{String}`: channel labels
 - `d::Vector{Float64}`: source-detector distances in mm
+
+# See also
+
+`nirs_cv()`, `nirs_sci()`, `nirs_quality()`
 """
 function nirs_distance(
     obj::NA.NEURO,
@@ -121,6 +125,10 @@ Named tuple:
 - `pair::Vector{String}`: source-detector pairs (e.g. `"S1_D1"`)
 - `sci::Matrix{Float64}`: SCI, shape (pairs, epochs)
 
+# See also
+
+`nirs_cv()`, `nirs_quality()`, `nirs_distance()`
+
 # References
 
 1. Pollonini L, Olds C, Abaya H, Bortfeld H, Beauchamp MS, Oghalai JS. Auditory cortex activation to natural speech and simulated cochlear implant speech measured with functional near-infrared spectroscopy. Hearing Research. 2014;309:84–93.
@@ -176,6 +184,10 @@ Named tuple:
 
 - `ch::Vector{String}`: channel labels
 - `cv::Matrix{Float64}`: CV in %, shape (channels, epochs)
+
+# See also
+
+`nirs_sci()`, `nirs_quality()`, `nirs_distance()`
 """
 function nirs_cv(
     obj::NA.NEURO,
@@ -215,6 +227,16 @@ Bad pairs can be removed using `delete_pair()`.
 # Returns
 
 - `DataFrame`: columns `pair`, `distance` (mm), `sci`, `cv` (`NaN` without intensity channels), `bad`
+
+# See also
+
+`nirs_cv()`, `nirs_sci()`, `nirs_distance()`, `nirs_dpf()`
+
+# Examples
+
+```julia
+q = nirs_quality(nirs; sci_t = 0.75, cv_t = 15)
+```
 """
 function nirs_quality(
     obj::NA.NEURO;

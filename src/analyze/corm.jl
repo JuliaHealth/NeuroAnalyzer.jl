@@ -96,7 +96,7 @@ Calculate correlation matrix for a NEURO object.
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}: channel name(s)
+- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: their samples are removed and the remaining parts are joined (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `norm::Bool=false`: normalize matrix
@@ -104,6 +104,17 @@ Calculate correlation matrix for a NEURO object.
 # Returns
 
 - `Array{Float64, 3}`: correlation matrix for each epoch, shape (channels, channels, epochs)
+
+# See also
+
+`covm()`, `corr()`, `cosim()`, `plot_matrix()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+m = corm(e; ch = "eeg")
+```
 """
 function corm(
     obj::NA.NEURO;

@@ -114,6 +114,19 @@ Calculate the Generalised Hurst Exponents (GHEs) for a NEURO object.
 # Returns
 
 - `Array{Float64, 4}`: shape `(channels, q, 2, epochs)`
+
+# See also
+
+`hfd()`, `hjorth()`, `zipratio()`, `dirinrg()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+h = ghexp(e; ch = "eeg", tau_range = 1:20)
+# multifractal analysis
+h = ghexp(e; ch = "eeg", tau_range = 1:20, q_range = 0.5:0.5:4)
+```
 """
 function ghexp(
     obj::NA.NEURO;

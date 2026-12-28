@@ -21,6 +21,10 @@ Only epochs that are not marked as rejected (see `epoch_reject!()`) are counted 
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 
+# See also
+
+`epoch_conditions()`, `get_epochs()`
+
 # Examples
 
 ```julia
@@ -43,20 +47,33 @@ end
 """
     equalize_epochs!(obj; <keyword arguments>)
 
-Equalize the number of epochs across conditions in-place (see `equalize_epochs()`).
+Equalize the number of epochs across conditions (epoch metadata, `obj.epochs`, see `epoch_conditions()`) in-place: epochs of the conditions with more epochs are deleted until each condition has as many epochs as the smallest one.
+
+Only epochs that are not marked as rejected (see `epoch_reject!()`) are counted and selected; rejected epochs, epochs of other conditions and epochs without a condition are kept.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `condition::Union{Nothing, Vector{String}}=nothing`: conditions to equalize (≥ 2); `nothing`: all conditions
 - `method::Symbol=:random`: selection of the epochs to keep:
     - `:random`: a random subset of the epochs of each condition
-    - `:mintime`: the epochs nearest in time to the epochs of the condition with the fewest epochs
-- `rng::AbstractRNG=Random.default_rng()`: random number generator for `method = :random`
+    - `:mintime`: the epochs nearest in time (onset in the source recording, `obj.epochs.onset`) to the epochs of the condition with the fewest epochs: an order-preserving matching that minimizes the sum of the onset differences; only epochs of the same source recording are matched
+- `rng::AbstractRNG=Random.default_rng()`: random number generator for `method = :random` (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`epoch_conditions()`, `get_epochs()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = ["s70", "s71"], offset = 0.5, ep_len = 2.5)
+equalize_epochs!(e; method = :mintime)
+```
 """
 function equalize_epochs!(
     obj::NA.NEURO;

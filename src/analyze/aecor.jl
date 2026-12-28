@@ -91,6 +91,18 @@ The signals must be narrow-band (filtered in the band of interest).
 
 With `orthogonalize = true`, the analytic signal of one channel `Y` is orthogonalized to the analytic signal of the other channel `X` at each time point: `Y⊥X = Im(Y · conj(X) / |X|)`, the component of `Y` perpendicular to `X`. The zero-lag component, which is shared by both channels when they record the same source (volume conduction, source leakage), is removed, so the correlation of the envelopes `|X|` and `|Y⊥X|` reflects coupling with a non-zero phase lag only. The value is the mean of the correlations of both directions (`|X|` with `|Y⊥X|` and `|Y|` with `|X⊥Y|`), so it is symmetric. Genuine coupling at zero lag is also removed; the orthogonalized AEC is usually lower than the AEC.
 
+# See also
+
+`escor()`, `env_cor()`, `pli()`, `plv()`
+
+# Examples
+
+```julia
+alpha = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :fir, ftype = :bp,
+    cutoff = (8, 13), bw = 2)
+r = aecor(alpha, alpha; ch1 = ["F3", "C3"], ch2 = ["F4", "C4"])
+```
+
 # References
 
 1. Bruns, A., Eckhorn, R., Jokeit, H., & Ebner, A. (2000). Amplitude envelope correlation detects coupling among incoherent brain signals. Neuroreport, 11(7), 1509-1514.
@@ -164,6 +176,18 @@ Calculate Amplitude Envelope Correlation (AEC) for a NEURO object.
 # Notes
 
 See `aecor(obj1, obj2)`.
+
+# See also
+
+`escor()`, `env_cor()`, `pli()`, `plv()`
+
+# Examples
+
+```julia
+alpha = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :fir, ftype = :bp,
+    cutoff = (8, 13), bw = 2)
+r = aecor(alpha; ch = "eeg")
+```
 """
 function aecor(
     obj::NA.NEURO;
@@ -253,6 +277,10 @@ Calculate Envelope-to-Signal Correlation (ESC) for two NEURO objects.
 # Returns
 
 - `Matrix{Float64}`: ESC value, shape (channels, epochs)
+
+# See also
+
+`aecor()`, `env_cor()`
 """
 function escor(
     obj1::NA.NEURO,
@@ -315,6 +343,10 @@ Calculate Envelope-to-Signal Correlation (ESC) for a NEURO object.
 # Returns
 
 - `Array{Float64, 3}`: ESC value, shape `(channels, channels, epochs)`; `[i, j]`: signal of channel i vs envelope of channel j (not symmetric)
+
+# See also
+
+`aecor()`, `env_cor()`
 """
 function escor(
     obj::NA.NEURO;

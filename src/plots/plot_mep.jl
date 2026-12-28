@@ -2,7 +2,7 @@ export plot_mep
 export plot_mep_stack
 
 """
-    plot_mep(t, s, bad; <keyword arguments>)
+    plot_mep(t, s; <keyword arguments>)
 
 Plot a single-channel Motor Evoked Potential (MEP) waveform with customizable visualization.
 
@@ -13,13 +13,17 @@ Plot a single-channel Motor Evoked Potential (MEP) waveform with customizable vi
 - `xlabel::String=""`: x-axis label
 - `ylabel::String=""`: y-axis label
 - `title::String=""`: plot title
-- `zl::Bool`: if `true`, draw vertical line at t = 0
+- `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `yrev::Bool=false`: if `true`, reverse the y-axis
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_mep_stack()`, `mep_peaks()`
 """
 function plot_mep(
     t::Union{AbstractVector, AbstractRange},
@@ -78,12 +82,16 @@ Plot multi-channel Motor Evoked Potentials (MEPs) with customizable visualizatio
 - `avg::Bool=true`: if `true`, plot averaged MEP across channels
 - `ci95::Bool=false`: if `true`, plot mean and ±95% confidence interval of averaged MEPs
 - `leg::Bool=true`: if `true`, draw a legend with channel labels (outside the plot, on the right; not drawn if it does not fit: too many channels)
-- `zl::Bool`: if `true`, draw vertical line at t = 0
+- `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_mep_stack()`, `mep_peaks()`
 """
 function plot_mep(
     t::Union{AbstractVector, AbstractRange},
@@ -176,14 +184,14 @@ function plot_mep(
 end
 
 """
-    plot_mep_stack(s; <keyword arguments>)
+    plot_mep_stack(t, s; <keyword arguments>)
 
 Plot Motor Evoked Potentials (MEPs) stacked by channels or epochs with customizable visualization.
 
 # Arguments
 
-- `t::Union{AbstractVector, AbstractRange}`: vector of time points in seconds (the time axis is displayed in milliseconds)
-- `s::AbstractMatrix`: signal amplitude values, shape (channel, samples)
+- `t::AbstractVector`: vector of time points in seconds (the time axis is displayed in milliseconds)
+- `s::AbstractArray`: signal amplitude values, shape (channel, samples)
 - `clabels::Vector{String}=string.(1:size(s, 1))`: channel labels (default: auto-generated)
 - `xlabel::String=""`: x-axis label
 - `ylabel::String=""`: y-axis label
@@ -192,13 +200,17 @@ Plot Motor Evoked Potentials (MEPs) stacked by channels or epochs with customiza
 - `cb_title::String=""`: color bar title
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
 - `ks::Int64=3`: smoothing kernel size; larger kernel means more smoothing
-- `zl::Bool`: if `true`, draw vertical line at t = 0
+- `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `cmap::Symbol=:darktest`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_mep()`, `mep_peaks()`
 """
 function plot_mep_stack(
     t::AbstractVector,
@@ -298,7 +310,7 @@ Plot Motor Evoked Potentials (MEPs) from a NEURO object with customizable visual
 - `ci95::Bool=false`: if `true`, plot mean and ±95% CI
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
 - `ks::Int64=3`: smoothing kernel size; larger kernel means more smoothing
-- `zl::Bool`: if `true`, draw vertical line at t = 0
+- `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `cmap::Symbol=:darktest`: color map (`type = :stack`)
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `gui::Bool=false`: ignored parameter (kept for compatibility)
@@ -306,6 +318,17 @@ Plot Motor Evoked Potentials (MEPs) from a NEURO object with customizable visual
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_mep_stack()`, `mep_peaks()`
+
+# Examples
+
+```julia
+mep = import_duomag("mep.ascii")
+plot_mep(mep; ch = "MEP1")
+```
 """
 function plot_mep(
     obj::NA.NEURO;

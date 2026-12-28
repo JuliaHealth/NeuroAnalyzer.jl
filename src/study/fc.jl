@@ -132,6 +132,10 @@ Adjacency of channel pairs (connections): two pairs are adjacent if they share a
 
 - `BitMatrix`: pair × pair adjacency (the diagonal is `false`)
 
+# See also
+
+`fc_matrix()`, `channel_adjacency()`, `cluster_perm()`
+
 # References
 
 1. Zalesky, A., Fornito, A., & Bullmore, E. T. (2010). Network-based statistic: identifying differences in brain networks. NeuroImage, 53(4), 1197-1207.
@@ -163,6 +167,10 @@ Channel × channel matrix of the values of channel pairs (connections), e.g. for
 # Returns
 
 - `Matrix{Float64}`: channel × channel matrix; `NaN` where there is no pair
+
+# See also
+
+`pair_adjacency()`, `plot_connectivity_circle()`, `study_stats()`
 """
 function fc_matrix(
     x::AbstractVector,
@@ -203,6 +211,10 @@ Channel × channel matrix of a result for a functional connectivity (`:fc`) or c
 # Returns
 
 - `Matrix{Float64}`: channel × channel matrix (channels: `r.channels`); symmetric for symmetric measures, antisymmetric for antisymmetric measures (`:imcoh`, `:psi`), for lagged measures (`:xcor`, `:xcov`) `[j, i]` is the value of i – j at the lags `-tlim`, otherwise `[i, j]` is the pair i – j; `NaN` where there is no pair
+
+# See also
+
+`pair_adjacency()`, `plot_connectivity_circle()`, `study_stats()`
 """
 function fc_matrix(
     r::NamedTuple;

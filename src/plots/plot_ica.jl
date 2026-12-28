@@ -527,6 +527,17 @@ ica_remove!(eeg; ch = "eeg", ic = r.ic, ic_mw = r.ic_mw, ic_idx = r.ic_idx)
 - `Vector{Int64}`: components marked for removal when the window is closed with Apply (empty if it is closed with Close), if `gui = true`
 - `GLMakie.Figure`: the figure (not displayed), if `gui = false`
 - without `ic` and `ic_mw`, with `gui = true`: named tuple `(ic_idx, ic, ic_mw, ic_var)`: the marked components and the decomposition
+
+# See also
+
+`ica_decompose()`, `ica_find_artifacts()`, `plot_icatopo()`, `ica_remove()`
+
+# Examples
+
+```julia
+i = ica_decompose(eeg; ch = "eeg", n = 15)
+plot_ica(eeg; ch = "eeg", ic = i.ic, ic_mw = i.ic_mw)
+```
 """
 function plot_ica(
     obj::NA.NEURO;

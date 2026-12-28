@@ -16,6 +16,10 @@ Nothing
 # Returns
 
 - `Nothing`
+
+# See also
+
+`plugins_install()`, `plugins_list()`, `plugins_remove()`, `plugins_update()`
 """
 function plugins_reload()::Nothing
     # validate
@@ -50,6 +54,10 @@ Nothing
 # Returns
 
 - `Nothing`
+
+# See also
+
+`plugins_install()`, `plugins_reload()`, `plugins_remove()`, `plugins_update()`
 """
 function plugins_list()::Nothing
     # validate
@@ -77,6 +85,10 @@ Remove NeuroAnalyzer plugin.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`plugins_install()`, `plugins_list()`, `plugins_reload()`, `plugins_update()`
 """
 function plugins_remove(plugin::String)::Nothing
     # validate
@@ -153,6 +165,17 @@ Install NeuroAnalyzer plugin from remote Git repository or from local .TAR.GZ/.Z
 # Returns
 
 - `Nothing`
+
+# See also
+
+`plugins_list()`, `plugins_reload()`, `plugins_remove()`, `plugins_update()`
+
+# Examples
+
+```julia
+plugins_install("https://codeberg.org/user/plugin")
+plugins_reload()
+```
 """
 function plugins_install(plugin::String)::Nothing
     # validate
@@ -202,6 +225,10 @@ Update NeuroAnalyzer plugin(s).
 # Returns
 
 - `Nothing`
+
+# See also
+
+`plugins_install()`, `plugins_list()`, `plugins_reload()`, `plugins_remove()`
 """
 function plugins_update(plugin::String = "")::Nothing
     # validate

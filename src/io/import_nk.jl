@@ -39,6 +39,10 @@ The files do not contain the positions of the electrodes (see `load_locs()`).
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_recording()`
 """
 function import_nk(
     file_name::String;

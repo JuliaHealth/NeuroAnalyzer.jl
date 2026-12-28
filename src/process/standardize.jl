@@ -49,6 +49,16 @@ Standardize channels.
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 - `Vector{ZScoreTransform{Float64, Vector{Float64}}}`
+
+# See also
+
+`normalize()`
+
+# Examples
+
+```julia
+eeg, scaler = standardize(eeg; ch = "eeg")
+```
 """
 function standardize(
     obj::NA.NEURO;
@@ -63,16 +73,26 @@ end
 """
     standardize!(obj; <keyword arguments>)
 
-Standardize channels.
+Standardize channels in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 
 # Returns
 
 - `Vector{ZScoreTransform{Float64, Vector{Float64}}}`
+
+# See also
+
+`normalize()`
+
+# Examples
+
+```julia
+scaler = standardize!(eeg; ch = "eeg")
+```
 """
 function standardize!(
     obj::NA.NEURO;

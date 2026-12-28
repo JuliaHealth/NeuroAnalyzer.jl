@@ -59,6 +59,10 @@ Return the sampling rate of a NEURO object.
 # Returns
 
 - `Int64`: sampling rate in Hz
+
+# See also
+
+`resample()`
 """
 function sr(obj::NA.NEURO)::Int64
     return obj.header.recording[:sampling_rate]
@@ -77,6 +81,10 @@ Return the number of channels of a given type.
 # Returns
 
 - `Int64`: number of channels of the requested type
+
+# See also
+
+`labels()`, `chtypes()`
 """
 function nchannels(obj::NA.NEURO; type::String = "all")::Int64
     # validate
@@ -103,6 +111,10 @@ Return the number of epochs.
 # Returns
 
 - `Int64`: number of epochs (third data dimension)
+
+# See also
+
+`epoch_len()`, `epoch_duration()`, `epoch_conditions()`
 """
 function nepochs(obj::NA.NEURO)::Int64
     return size(obj.data, 3)
@@ -120,6 +132,10 @@ Return the total signal length in samples (across all epochs).
 # Returns
 
 - `Int64`: total number of samples; for a 3-D array this equals `epoch_len × nepochs`
+
+# See also
+
+`signal_duration()`, `epoch_len()`
 """
 function signal_len(obj::NA.NEURO)::Int64
     return size(obj.data, 2) * size(obj.data, 3)
@@ -137,6 +153,10 @@ Return the epoch length in samples.
 # Returns
 
 - `Int64`: number of samples per epoch (second data dimension)
+
+# See also
+
+`epoch_duration()`, `nepochs()`, `signal_len()`, `signal_duration()`
 """
 function epoch_len(obj::NA.NEURO)::Int64
     return size(obj.data, 2)
@@ -154,6 +174,10 @@ Return the total signal duration in seconds.
 # Returns
 
 - `Float64`: duration in seconds
+
+# See also
+
+`signal_len()`, `epoch_len()`
 """
 function signal_duration(obj::NA.NEURO)::Float64
     return signal_len(obj) / sr(obj)
@@ -171,6 +195,10 @@ Return the epoch duration in seconds.
 # Returns
 
 - `Float64`: duration of one epoch in seconds
+
+# See also
+
+`epoch_len()`, `nepochs()`
 """
 function epoch_duration(obj::NA.NEURO)::Float64
     return size(obj, 2) / sr(obj)
@@ -190,6 +218,10 @@ Return the numbers of the epochs of the given condition(s) (epoch metadata, `obj
 # Returns
 
 - `Vector{Int64}`: epoch numbers
+
+# See also
+
+`epoch_conditions()`, `keep_epoch()`
 
 # Examples
 
@@ -228,6 +260,10 @@ Return the condition labels of the epochs (epoch metadata, `obj.epochs`), in the
 # Returns
 
 - `Vector{String}`: unique condition labels (without the empty label of epochs without a condition)
+
+# See also
+
+`get_epochs()`, `equalize_epochs()`
 """
 function epoch_conditions(obj::NA.NEURO)::Vector{String}
     return Base.filter(!isempty, unique(_epochs_table(obj).condition))
@@ -245,6 +281,10 @@ Return the processing history log: one entry per processing call, written as Jul
 # Returns
 
 - `Vector{String}`: list of processing steps applied to the object
+
+# See also
+
+`export_history()`
 """
 function history(obj::NA.NEURO)::Vector{String}
     return obj.history
@@ -262,6 +302,10 @@ Return channel labels.
 # Returns
 
 - `Vector{String}`: channel label strings
+
+# See also
+
+`nchannels()`, `chtypes()`, `channel_info()`, `channel_type()`
 """
 function labels(obj::NA.NEURO)::Vector{String}
     # validate
@@ -282,6 +326,10 @@ Return optode labels (NIRS objects only).
 # Returns
 
 - `Vector{String}`: optode label strings
+
+# See also
+
+`source_labels()`, `detector_labels()`
 """
 function optode_labels(obj::NA.NEURO)::Vector{String}
     # validate
@@ -304,6 +352,10 @@ Return source labels (NIRS objects only).
 # Returns
 
 - `Vector{String}`: source label strings
+
+# See also
+
+`optode_labels()`, `detector_labels()`
 """
 function source_labels(obj::NA.NEURO)::Vector{String}
     # validate
@@ -326,6 +378,10 @@ Return detector labels (NIRS objects only).
 # Returns
 
 - `Vector{String}`: detector label strings
+
+# See also
+
+`optode_labels()`, `source_labels()`
 """
 function detector_labels(obj::NA.NEURO)::Vector{String}
     # validate
@@ -348,6 +404,10 @@ Return channel type strings.
 # Returns
 
 - `Vector{String}`: channel type strings (one per channel)
+
+# See also
+
+`labels()`, `nchannels()`
 """
 function chtypes(obj::NA.NEURO)::Vector{String}
     # validate
@@ -458,7 +518,7 @@ function _print_header(obj::NA.NEURO)
 end
 
 """
-    header(obj; <keyword arguments>)
+    header(obj)
 
 Print object header metadata to stdout.
 
@@ -469,6 +529,10 @@ Print object header metadata to stdout.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`view_header()`
 """
 function header(obj::NA.NEURO)::Nothing
     _print_header(obj)
@@ -489,6 +553,10 @@ Print object metadata and channel table. Optionally return data as a DataFrame.
 # Returns
 
 - `Nothing` if `df=false`, or a `DataFrame` if `df=true`.
+
+# See also
+
+`version()`
 """
 function info(obj::NA.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
     _print_header(obj)
@@ -543,6 +611,10 @@ Return or print information for a single channel.
 # Returns
 
 - `Nothing` when `pr=true`, or `String` when `pr=false`.
+
+# See also
+
+`labels()`, `channel_type()`
 """
 function channel_info(
     obj::NA.NEURO;
@@ -589,7 +661,7 @@ Region picks select channels whose label contains the region letter (`F`, `T`, `
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`
-- `pick::Vector{Symbol}`: pick of electrodes; picks may be combined, e.g. `[:left, :frontal]`
+- `pick::Union{Symbol, Vector{Symbol}}`: pick of electrodes; picks may be combined, e.g. `[:left, :frontal]`
     - `:central` / `:c`
     - `:left` / `:l`
     - `:right` / `:r`
@@ -601,6 +673,16 @@ Region picks select channels whose label contains the region letter (`F`, `T`, `
 # Returns
 
 - `Vector{String}`: channel names matching the pick
+
+# See also
+
+`channel_cluster()`, `get_channel()`
+
+# Examples
+
+```julia
+channel_pick(eeg; pick = [:left, :frontal])
+```
 """
 function channel_pick(
     obj::NA.NEURO;
@@ -683,6 +765,16 @@ Return channel names belonging to a predefined spatial cluster.
 # Returns
 
 - `Vector{String}`: channel names present in the object that belong to the cluster
+
+# See also
+
+`channel_pick()`, `get_channel()`
+
+# Examples
+
+```julia
+channel_cluster(eeg; cluster = :f1)
+```
 """
 function channel_cluster(obj::NA.NEURO; cluster::Symbol)::Vector{String}
     # validate
@@ -737,7 +829,7 @@ function _clamp_band(bf::Tuple{Float64, Float64}, nqf::Float64, band::Symbol, la
 end
 
 """
-    band_frq(obj, band)
+    band_frq(obj; <keyword arguments>)
 
 Return the frequency limits for a named EEG band.
 
@@ -766,6 +858,16 @@ When `band = :list`, the available band names are printed to stdout and the func
 # Returns
 
 - `Tuple{Float64, Float64}`: `(low_Hz, high_Hz)` limits, clamped to the Nyquist frequency if necessary
+
+# See also
+
+`band_power()`, `bpsplit()`
+
+# Examples
+
+```julia
+band_frq(eeg; band = :alpha)
+```
 """
 function band_frq(obj::NA.NEURO; band::Symbol)::Tuple{Float64, Float64}
     # validate
@@ -789,7 +891,7 @@ function band_frq(obj::NA.NEURO; band::Symbol)::Tuple{Float64, Float64}
 end
 
 """
-    band_frq(fs, band)
+    band_frq(fs; <keyword arguments>)
 
 Return the frequency limits for a named EEG band.
 
@@ -818,6 +920,16 @@ When `band = :list`, the available band names are printed to stdout and the func
 # Returns
 
 - `Tuple{Float64, Float64}`: `(low_Hz, high_Hz)` limits, clamped to the Nyquist frequency if necessary
+
+# See also
+
+`band_power()`, `bpsplit()`
+
+# Examples
+
+```julia
+band_frq(256; band = :alpha)
+```
 """
 function band_frq(fs::Int64; band::Symbol)::Tuple{Float64, Float64}
     # validate
@@ -855,6 +967,10 @@ Statistics reported: range, mean, SD, minimum, Q1 (25th percentile), median, Q3 
 # Returns
 
 - `Nothing` when `df=false`, or a `DataFrame` when `df=true`
+
+# See also
+
+`channel_stats()`, `epoch_stats()`, `summary_stats()`
 """
 function describe(obj::NA.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
     d = zeros(8, nchannels(obj))
@@ -979,6 +1095,10 @@ Return the channel order indices stored in the object header.
 # Returns
 
 - `Vector{Int64}`: channel order indices
+
+# See also
+
+`reorder_channels()`
 """
 function channel_order(obj::NA.NEURO)::Vector{Int64}
     return obj.header.recording[:channel_order]
@@ -1012,7 +1132,7 @@ Remove subject's data from the header in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 
 # Returns
 

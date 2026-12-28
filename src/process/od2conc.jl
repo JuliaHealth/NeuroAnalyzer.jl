@@ -20,6 +20,16 @@ The equation was derived for ages 0–72 years and wavelengths 690–832 nm; val
 
 - `Union{Float64, Vector{Float64}}`: DPF value(s)
 
+# See also
+
+`od2conc()`
+
+# Examples
+
+```julia
+dpf = nirs_dpf(; age = 30, wl = [760, 850])
+```
+
 # References
 
 1. Scholkmann F, Wolf M. General equation for the differential pathlength factor of the frontal human head depending on wavelength and age. Journal of Biomedical Optics. 2013;18(10):105004.
@@ -101,13 +111,25 @@ The new channels (types `nirs_hbo`, `nirs_hbr`, `nirs_hbt`) are inserted after t
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}=get_channel(obj, type="nirs_od"))`: list of channels, default is all NIRS OD channels
+- `ch::Union{String, Vector{String}, Regex}=get_channel(obj; type = "nirs_od")`: list of channels, default is all NIRS OD channels
 - `ppf::Union{Nothing, Vector{<:Real}}=nothing`: partial path length factors for each wavelength
 - `age::Union{Nothing, Real}=nothing`: age of the subject in years, used to calculate the DPF; cannot be used together with `ppf`
 
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`intensity2od()`, `tddr()`, `nirs_ssr()`, `nirs_dpf()`
+
+# Examples
+
+```julia
+nirs = intensity2od(nirs)
+# concentrations in μM·mm
+nirs = od2conc(nirs)
+```
 """
 function od2conc(
     obj::NA.NEURO;
@@ -124,18 +146,42 @@ end
 """
     od2conc!(obj; <keyword arguments>)
 
-Convert NIRS optical density (OD) to concentration (HbO, HbR, HbT) using the modified Beer-Lambert law. See `od2conc()` for details.
+Convert NIRS optical density (OD) to concentration (HbO, HbR, HbT) in-place using the modified Beer-Lambert law.
+
+For each optode pair, the OD changes at all wavelengths are converted to the concentration changes of oxygenated (HbO) and deoxygenated (HbR) hemoglobin (least-squares solution using the extinction coefficients of Wray et al. 1988); HbT = HbO + HbR.
+
+The path length is set using one of:
+
+- default (`ppf` and `age` not given): partial path length factor 1 and no division by the source-detector distance, so the concentrations are in μM·mm (the convention of Homer3)
+- `age`: the differential pathlength factor (DPF) of each wavelength is calculated for the given age (see `nirs_dpf()`), and the OD is divided by DPF × source-detector distance: concentrations in μM
+- `ppf`: partial path length factors given for each wavelength (e.g. ~6 for a uniform absorption change, as small as 0.1 for a small localized change); with `ppf ≠ 1` the OD is divided by `ppf` × source-detector distance: concentrations in μM
+
+The source-detector distances are calculated from the 3-D optode positions in `obj.locs` and converted to mm using the unit of the locations (`locs_coord()`: read from SNIRF, NIRx, Homer `.nirs` and BIDS files, or guessed from the head size if the positions were changed or the unit is unknown); if it cannot be determined, mm are assumed (with a warning).
+
+The new channels (types `nirs_hbo`, `nirs_hbr`, `nirs_hbt`) are inserted after the optical channels; they keep the optode pair of their OD channels (wavelength index 0).
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}=get_channel(obj, type="nirs_od"))`: list of channels, default is all NIRS OD channels
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
+- `ch::Union{String, Vector{String}, Regex}=get_channel(obj; type = "nirs_od")`: list of channels, default is all NIRS OD channels
 - `ppf::Union{Nothing, Vector{<:Real}}=nothing`: partial path length factors for each wavelength
 - `age::Union{Nothing, Real}=nothing`: age of the subject in years, used to calculate the DPF; cannot be used together with `ppf`
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`intensity2od()`, `tddr()`, `nirs_ssr()`, `nirs_dpf()`
+
+# Examples
+
+```julia
+intensity2od!(nirs)
+# concentrations in μM·mm
+od2conc!(nirs)
+```
 """
 function od2conc!(
     obj::NA.NEURO;

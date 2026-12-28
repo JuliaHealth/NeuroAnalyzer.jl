@@ -20,6 +20,10 @@ Named tuple:
 - `p::Matrix{Float64}`: Hilbert marginal spectra, shape (frequency, epochs)
 - `f::Vector{Float64}`: frequencies
 
+# See also
+
+`emd()`, `hhtspectrogram()`, `frqinst()`
+
 # References
 
 1. Huang et al. (1998), "The empirical mode decomposition and the Hilbert spectrum for nonlinear and non-stationary time series analysis."

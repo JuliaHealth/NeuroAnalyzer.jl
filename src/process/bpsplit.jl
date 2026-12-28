@@ -37,6 +37,17 @@ Named tuple:
 # Notes
 
 Low bands need long FIR filters (e.g. 1691 taps for `:delta` at 256 Hz with the default `bw = 0.5` Hz). Filter the continuous signal before epoching, or use an IIR prototype for short epochs.
+
+# See also
+
+`band_frq()`, `filter()`
+
+# Examples
+
+```julia
+b = bpsplit(eeg; ch = "eeg", band = [:theta, :alpha, :beta])
+b.s   # band × channels × samples × epochs
+```
 """
 function bpsplit(
     obj::NA.NEURO;

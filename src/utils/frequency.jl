@@ -18,6 +18,10 @@ Computes `2π × f`.
 # Returns
 
 - `Float64`: frequency in rad/s
+
+# See also
+
+`rads2hz()`
 """
 function hz2rads(f::Real)::Float64
     return 2pi * f
@@ -37,6 +41,10 @@ Computes `f / 2π`.
 # Returns
 
 - `Float64`: frequency in Hz
+
+# See also
+
+`hz2rads()`
 """
 function rads2hz(f::Real)::Float64
     return f / 2pi
@@ -56,6 +64,10 @@ Computes `1000 / t`, rounded to 2 decimal places.
 # Returns
 
 - `Float64`: frequency in Hz
+
+# See also
+
+`f2t()`
 """
 function t2f(t::Real)::Float64
     # validate
@@ -78,6 +90,10 @@ Computes `1000 / f`, rounded to 2 decimal places.
 # Returns
 
 - `Float64`: cycle length in ms
+
+# See also
+
+`t2f()`
 """
 function f2t(f::Real)::Float64
     # validate
@@ -160,6 +176,12 @@ Return the frequency vector and Nyquist frequency for a signal of `n` samples.
 # Notes
 
 Bins are at `k × fs / n`. For odd `n` there is no bin at the Nyquist frequency; the highest positive bin is `fs/2 − fs/(2n)`.
+
+# Examples
+
+```julia
+f, nyquist = freqs(2560, 256)
+```
 """
 function freqs(
     n::Int64,

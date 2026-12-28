@@ -25,6 +25,10 @@ The sources (the source spaces stored in the file, `import_src()`) are transform
 # Returns
 
 - `NeuroAnalyzer.FORWARD`
+
+# See also
+
+`export_fwd()`, `forward()`, `inverse_operator()`
 """
 function import_fwd(file_name::String)::NA.FORWARD
     # validate

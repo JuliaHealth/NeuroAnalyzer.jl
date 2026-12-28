@@ -15,6 +15,10 @@ Labels are matched case-insensitively. Bipolar labels (e.g. `Fp1-Fz`) are stripp
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`load_locs()`, `edit_locs()`
 """
 function locs_generate(locs::DataFrame)::DataFrame
     # create new dataset
@@ -222,15 +226,21 @@ end
 """
     locs_generate!(locs)
 
-Generate spherical coordinates according to the 10/10 system, modifying `locs` in-place.
+Generate Cartesian and spherical electrode coordinates according to the 10/10 international system in-place.
+
+Labels are matched case-insensitively. Bipolar labels (e.g. `Fp1-Fz`) are stripped to their first component before matching. Unrecognized labels are reported in a warning but left with their original (zero) coordinates.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`load_locs()`, `edit_locs()`
 """
 function locs_generate!(locs::DataFrame)::Nothing
     locs_tmp = locs_generate(locs)
@@ -259,6 +269,10 @@ Generate spherical coordinates according to the 10/10 system for all channels in
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`load_locs()`, `edit_locs()`
 """
 function locs_generate(obj::NA.NEURO)::NA.NEURO
     obj_new = deepcopy(obj)
@@ -270,15 +284,19 @@ end
 """
     locs_generate!(obj)
 
-Generate spherical coordinates according to the 10/10 system, modifying `locs` in-place.
+Generate spherical coordinates according to the 10/10 system for all channels in a NEURO object in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`load_locs()`, `edit_locs()`
 """
 function locs_generate!(obj::NA.NEURO)::Nothing
     obj.locs = locs_generate(obj.locs)

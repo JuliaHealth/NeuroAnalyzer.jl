@@ -18,6 +18,16 @@ Source or detector labels, optode-pair mappings, and channel location entries ar
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`delete_pair()`
+
+# Examples
+
+```julia
+nirs = delete_optode(nirs; opt = 1)
+```
 """
 function delete_optode(
     obj::NA.NEURO;
@@ -34,14 +44,26 @@ end
 
 Delete optode(s) in-place.
 
+Source or detector labels, optode-pair mappings, and channel location entries are all updated consistently. All channels using the optode(s) are removed (intensity, OD and concentration channels).
+
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `opt::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: optode number(s) to be removed
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
+- `opt::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: optode number(s) to remove
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`delete_pair()`
+
+# Examples
+
+```julia
+delete_optode!(nirs; opt = 1)
+```
 """
 function delete_optode!(
     obj::NA.NEURO;
@@ -125,6 +147,16 @@ Return a copy of `obj` with all channels of the specified NIRS source-detector p
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`delete_optode()`, `delete_channel()`
+
+# Examples
+
+```julia
+nirs = delete_pair(nirs; pair = "S1_D1")
+```
 """
 function delete_pair(
     obj::NA.NEURO;
@@ -139,16 +171,26 @@ end
 """
     delete_pair!(obj; <keyword arguments>)
 
-Delete all channels of the specified NIRS source-detector pair(s) in-place. See `delete_pair()`.
+Delete all channels of the specified NIRS source-detector pair(s) in-place: intensity, OD and concentration channels at all wavelengths. The optodes (labels and locations) are kept, as they may be used by other pairs; use `delete_optode()` to remove optodes.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `pair::Union{String, Vector{String}}`: pair(s) given as `"source_detector"` labels, e.g. `"S1_D2"`
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`delete_optode()`, `delete_channel()`
+
+# Examples
+
+```julia
+delete_pair!(nirs; pair = "S1_D1")
+```
 """
 function delete_pair!(
     obj::NA.NEURO;

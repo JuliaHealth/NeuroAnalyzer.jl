@@ -9,8 +9,8 @@ Compute the Pearson correlation between paired channels across two NEURO objects
 
 - `obj1::NeuroAnalyzer.NEURO`: input NEURO object
 - `obj2::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch1::Union{String, Vector{String}, Regex}: channel name(s)
-- `ch2::Union{String, Vector{String}, Regex}: channel name(s)
+- `ch1::Union{String, Vector{String}, Regex}`: channel name(s)
+- `ch2::Union{String, Vector{String}, Regex}`: channel name(s)
 - `ep1::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj1`; `:all`: all epochs
 - `ep2::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj2`; `:all`: all epochs
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
@@ -19,6 +19,16 @@ Compute the Pearson correlation between paired channels across two NEURO objects
 # Returns
 
 - `Matrix{Float64}`: correlation coefficients, shape (channels, epochs)
+
+# See also
+
+`corm()`, `covm()`, `cosim()`, `cor_test()`
+
+# Examples
+
+```julia
+r = corr(eeg, eeg; ch1 = ["F3", "C3"], ch2 = ["F4", "C4"])
+```
 """
 function corr(
     obj1::NA.NEURO,
@@ -85,6 +95,10 @@ Compute the Pearson correlation between all channel pairs within a NEURO object.
 # Returns
 
 - `Array{Float64, 3}`: correlation coefficient, shape `(channels, channels, epochs)`
+
+# See also
+
+`corm()`, `covm()`, `cosim()`, `cor_test()`
 """
 function corr(
     obj::NA.NEURO;

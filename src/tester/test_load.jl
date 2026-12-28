@@ -144,6 +144,10 @@ Blocks (`[[blocks]]`), presented in the order of the file:
 - `trials`: name of the trials; `conditions`: CSV file, one trial for each row; `repeat`: number of repetitions of the conditions (default: 1); `order`: `"sequential"` (default), `"random"` (shuffled within each repetition) or `"full_random"` (all trials shuffled together); `max_repeat`: how many times in a row the same value of a column may occur, e.g. `{ condition = 3 }`
 
 With `seed` the order of the trials and the random durations are the same for each participant; without it they are different in each run. The seed is saved in the log.
+
+# See also
+
+`test_trials()`, `test_run()`, `test_resume()`
 """
 function test_load(file_name::String)::NA.EXPERIMENT
     file_name = abspath(file_name)
@@ -256,6 +260,10 @@ List the trials of an experiment in the order of presentation, e.g. to check the
 # Returns
 
 - `df::DataFrame`: block, number of the trial in the block, step with the response, number of the response in this step, columns of the conditions, and the columns filled in by `test_run()`: `onset`, `response`, `rt`, `response_duration`, `correct`
+
+# See also
+
+`test_load()`, `test_run()`, `test_resume()`
 """
 function test_trials(
     e::NA.EXPERIMENT;

@@ -78,7 +78,7 @@ function _sumsim(s1::AbstractArray, s2::AbstractArray; theta::Real)::Matrix{Floa
 end
 
 """
-    sumsim(obj; <keyword arguments>)
+    sumsim(obj1, obj2; <keyword arguments>)
 
 Calculate summed similarity using an exponential decay model between two NEURO objects.
 
@@ -100,6 +100,12 @@ Calculate summed similarity using an exponential decay model between two NEURO o
 # Notes
 
 Values of `ss` are in the range [0, 1]; higher value indicates larger similarity.
+
+# Examples
+
+```julia
+s = sumsim(eeg, eeg; ch1 = "F3", ch2 = "F4", theta = 0.01)
+```
 """
 function sumsim(
     obj1::NA.NEURO,

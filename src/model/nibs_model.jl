@@ -349,6 +349,18 @@ Named tuple:
 - `locs::DataFrame`: positions (unit sphere; polar coordinates of the map)
 - `fig::Union{Nothing, GLMakie.Figure}`: topographical map (`plot = true`)
 
+# See also
+
+`nibs_montage()`, `nibs_protocol()`, `nibs_coil()`, `run_simnibs()`
+
+# Examples
+
+```julia
+m = nibs_montage(; anode = "C3", cathode = "Fp2", current = 2)
+r = nibs_model(m)
+nibs_model(m; plot = true)
+```
+
 # References
 
 1. Rush S, Driscoll DA. Current distribution in the brain from surface electrodes. Anesthesia & Analgesia. 1968;47(6):717–23.

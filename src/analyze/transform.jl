@@ -112,6 +112,10 @@ Named tuple:
 # Notes
 
 `N` is the signal length before padding. To obtain the matching frequency vector use `f, _ = freqs(length(s) + pad, fs)`.
+
+# See also
+
+`transform()`, `htransform()`, `hanalytic()`
 """
 function ftransform(
     s::AbstractVector;
@@ -171,6 +175,10 @@ Named tuple:
 - `a::Array{Float64, 3}`: amplitudes, shape (channels, samples, epochs)
 - `p::Array{Float64, 3}`: powers, shape (channels, samples, epochs)
 - `ph::Array{Float64, 3}`: phases in radians, shape (channels, samples, epochs)
+
+# See also
+
+`transform()`, `htransform()`, `hanalytic()`
 """
 function ftransform(
     s::AbstractArray;
@@ -241,6 +249,10 @@ Named tuple:
 - `a::Vector{Float64}`: instantaneous amplitudes
 - `p::Vector{Float64}`: instantaneous powers
 - `ph::Vector{Float64}`: instantaneous phases in radians
+
+# See also
+
+`transform()`, `ftransform()`, `hanalytic()`
 """
 function htransform(
     s::AbstractVector;
@@ -285,6 +297,10 @@ Named tuple:
 - `a::Array{Float64, 3}`: amplitudes
 - `p::Array{Float64, 3}`: powers
 - `ph::Array{Float64, 3}`: phases (in radians)
+
+# See also
+
+`transform()`, `ftransform()`, `hanalytic()`
 """
 function htransform(
     s::AbstractArray;
@@ -388,6 +404,7 @@ Calculate Fourier/Hilbert transform for a NEURO object.
 - `h::Bool=false`: if true, use Hilbert transform instead of FFT
 - `db::Bool=false`: normalize powers to dB
 - `nf::Bool=false`: (FFT only) if true, return negative and positive frequency coefficients; otherwise positive frequencies only
+
 # Returns
 
 Named tuple:
@@ -396,6 +413,10 @@ Named tuple:
 - `a::Array{Float64, 3}`: amplitudes
 - `p::Array{Float64, 3}`: powers
 - `ph::Array{Float64, 3}: phases in radians
+
+# See also
+
+`ftransform()`, `htransform()`, `hanalytic()`
 """
 function transform(
     obj::NA.NEURO;
@@ -493,6 +514,10 @@ Calculate complex analytic signal (`s + i·H(s)`) using Hilbert transformation f
 # Returns
 
 - `Array{ComplexF64, 3}`: complex analytic signal, shape (channels, samples, epochs)
+
+# See also
+
+`transform()`, `ftransform()`, `htransform()`, `phases()`
 """
 function hanalytic(
     obj::NA.NEURO;

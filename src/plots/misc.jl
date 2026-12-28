@@ -18,6 +18,18 @@ The grid is filled row by row; if there are fewer plots than cells, the remainin
 # Returns
 
 - `GLMakie.Figure`: composite figure
+
+# See also
+
+`add_inset()`, `add_plot!()`, `plot_empty()`
+
+# Examples
+
+```julia
+p1 = plot_psd(eeg; ch = "Fz", gui = false)
+p2 = plot_psd(eeg; ch = "Pz", gui = false)
+fig = plot_compose([p1, p2]; layout = (1, 2))
+```
 """
 function plot_compose(
     vfig::Vector{GLMakie.Figure};
@@ -67,6 +79,10 @@ Return an empty `GLMakie.Figure`, useful for padding a grid of plots.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`add_inset()`, `add_plot!()`, `plot_compose()`
 """
 function plot_empty()::GLMakie.Figure
     return GLMakie.Figure()
@@ -89,6 +105,18 @@ Add plot `pl` (typically a locations plot, e.g. `plot_locs(obj; ps = :s)`) as an
 # Returns
 
 - `GLMakie.Figure`: `fig` with the inset (modified in place)
+
+# See also
+
+`add_plot!()`, `plot_compose()`, `plot_empty()`
+
+# Examples
+
+```julia
+fig = plot_psd(eeg; ch = "Fz", gui = false)
+locs = plot_locs(eeg; ch = "eeg", sch = "Fz", ps = :s, gui = false)
+fig = add_inset(fig, locs; pos = :rt)
+```
 """
 function add_inset(
     fig::GLMakie.Figure,
@@ -114,6 +142,10 @@ Draw plot `pl` in a grid position of another figure, e.g. `add_plot!(fig[1, 1:2]
 # Returns
 
 - `Nothing`
+
+# See also
+
+`add_inset()`, `plot_compose()`, `plot_empty()`
 """
 function add_plot!(
     pos::Union{GLMakie.GridPosition, GLMakie.GridSubposition},

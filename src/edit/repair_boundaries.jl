@@ -73,7 +73,7 @@ end
 """
     repair_boundaries(obj; <keyword arguments>)
 
-Repair the signal at discontinuities: markers of type `"boundary"` (cuts of `trim()`, joints of `join_epoch()`).
+Repair the signal at discontinuities: markers of type `"boundary"` (cuts of `trim()`, joints of `join_epoch()` and `merge_epochs()`).
 
 Methods:
 
@@ -93,6 +93,17 @@ The boundary markers are kept: the signal on both sides of a boundary is still n
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`trim()`, `join_epoch()`, `merge_epochs()`
+
+# Examples
+
+```julia
+eeg = trim(eeg; seg = (20, 30))
+eeg = repair_boundaries(eeg; method = :crossfade, wlen = 0.2)
+```
 """
 function repair_boundaries(
     obj::NA.NEURO;
@@ -107,17 +118,37 @@ end
 """
     repair_boundaries!(obj; <keyword arguments>)
 
-Repair the signal at discontinuities: markers of type `"boundary"` (cuts of `trim()`, joints of `join_epoch()`). See `repair_boundaries()`.
+Repair the signal at discontinuities in-place: markers of type `"boundary"` (cuts of `trim()`, joints of `join_epoch()` and `merge_epochs()`).
+
+Methods:
+
+- `:offset`: remove the level step at each boundary. The step is the difference of the mean levels in windows of `wlen` seconds before and after the boundary; half of it is added before and half subtracted after the boundary with raised-cosine ramps over the same windows, so the correction is local and the signal outside the windows keeps its level. The signal length is not changed; works for continuous and epoched objects.
+- `:crossfade`: overlap the last `wlen` seconds before each boundary with the first `wlen` seconds after it and blend them: linear trends with equal-gain raised-cosine weights (continuous level) and the fluctuations around them with equal-power weights (no dip of the amplitude). Each boundary shortens the signal by `wlen` seconds; markers after it are shifted back and the boundary marker is placed in the middle of the crossfade. Continuous objects only.
+
+Only signal channels (e.g. EEG, MEG, NIRS) are repaired; other channels (e.g. markers) are cut at the middle of the crossfade (`:crossfade`) or left unchanged (`:offset`). Windows are shortened at short segments (to half of a segment between two boundaries); boundaries with segments shorter than 4 samples are skipped.
+
+The boundary markers are kept: the signal on both sides of a boundary is still not continuous in time, and `filter()` and the analyses using boundaries still treat the segments separately. Repaired samples are interpolated, not recorded data: the value of each repaired boundary marker gets the suffix `" (repaired: <method>)"` (e.g. `"join (repaired: crossfade)"`); skipped boundaries are not marked.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `method::Symbol=:crossfade`: repair method: `:offset` or `:crossfade`
-- `wlen::Real=0.1`: window length in seconds
+- `wlen::Real=0.1`: window length in seconds (`:offset`: windows of the level estimation and of the correction ramps on each side; `:crossfade`: length of the crossfade)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`trim()`, `join_epoch()`, `merge_epochs()`
+
+# Examples
+
+```julia
+trim!(eeg; seg = (20, 30))
+repair_boundaries!(eeg; method = :crossfade, wlen = 0.2)
+```
 """
 function repair_boundaries!(
     obj::NA.NEURO;

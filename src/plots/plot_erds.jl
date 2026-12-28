@@ -40,6 +40,10 @@ Plot event-related desynchronization/synchronization (ERD/ERS) time courses (see
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`erds()`, `erds_tf()`, `plot_erds_topo()`
 """
 function plot_erds(
     t::AbstractVector,
@@ -124,6 +128,10 @@ Plot an event-related desynchronization/synchronization (ERD/ERS) time-frequency
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`erds()`, `erds_tf()`, `plot_erds_topo()`
 """
 function plot_erds(
     f::AbstractVector,
@@ -213,6 +221,10 @@ Plot topographical maps of event-related desynchronization/synchronization (ERD/
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`erds()`, `erds_tf()`, `plot_erds()`
 """
 function plot_erds_topo(
     locs::DataFrame,
@@ -316,6 +328,18 @@ The significance is tested if `nboot > 0` (bootstrap of the trials, see `erds()`
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`erds()`, `erds_tf()`, `plot_erds_topo()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = "s70", offset = 1, ep_len = 3)
+# time course of the 8-13 Hz band
+plot_erds(e; ch = "C3", bl = (-1, 0), flim = (8, 13))
+```
 """
 function plot_erds(
     obj::NA.NEURO;

@@ -294,7 +294,7 @@ Default method is Welch's periodogram.
     - `:gh`: Gaussian filter + Hilbert transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
@@ -306,6 +306,19 @@ Named tuple:
 
 - `p::Array{Float64, 3}`: relative powers, shape (channels, frequency_bins, epochs)
 - `f::Vector{Float64}`: corresponding frequencies in Hz
+
+# See also
+
+`band_power()`, `band_mpower()`, `total_power()`, `psd()`, `plot_psd()`
+
+# Examples
+
+```julia
+# power relative to the total power
+p = psd_rel(eeg; ch = "eeg")
+# relative to the power of the alpha band
+p = psd_rel(eeg; ch = "eeg", flim = (8, 13))
+```
 """
 function psd_rel(
     obj::NA.NEURO;

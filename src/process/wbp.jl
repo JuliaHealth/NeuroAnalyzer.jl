@@ -110,6 +110,16 @@ Perform wavelet band-pass filtering.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`cbp()`, `filter()`
+
+# Examples
+
+```julia
+eeg = wbp(eeg; ch = "eeg", frq = 10, ncyc = 8)
+```
 """
 function wbp(
     obj::NA.NEURO;
@@ -127,11 +137,11 @@ end
 """
     wbp!(obj; <keyword arguments>)
 
-Perform wavelet band-pass filtering.
+Perform wavelet band-pass filtering in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `pad::Int64=0`: pad the `signal` with `pad` zeros
 - `frq::Real`: filter frequency
@@ -140,6 +150,16 @@ Perform wavelet band-pass filtering.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`cbp()`, `filter()`
+
+# Examples
+
+```julia
+wbp!(eeg; ch = "eeg", frq = 10, ncyc = 8)
+```
 """
 function wbp!(
     obj::NA.NEURO;

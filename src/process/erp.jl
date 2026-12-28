@@ -19,6 +19,18 @@ Average EEG/MEG/NIRS epochs and prepend the average as epoch 1. Non-signal chann
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`epoch()`, `epoch_reject()`, `get_epochs()`, `sort_epochs()`, `npl()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = ["s70", "s71"], offset = 0.2, ep_len = 1)
+# one condition, baseline: 200 ms before the stimulus
+e = average_epochs(e; condition = "s71", bl = (-0.2, 0))
+```
 """
 function average_epochs(
     obj::NA.NEURO;
@@ -39,11 +51,11 @@ end
 """
     average_epochs!(obj; <keyword arguments>)
 
-Average EEG/MEG epochs in-place and prepend the average as epoch 1. Non-signal channels are removed. obj.header.recording[:data_type]` is updated to `"erp"` (EEG) or `"erf"` (MEG).
+Average EEG/MEG/NIRS epochs in-place and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"erp"` (EEG) or `"erf"` (MEG); for NIRS it stays `"nirs"` (epoch 1 is the averaged hemodynamic response, the auxiliary channels are removed).
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds; when not `(0, 0)` the mean of this window is subtracted from the signal
 - `blfirst::Bool=false`: when `true`, subtract the baseline from each epoch before averaging; when `false`, subtract the baseline from the averaged epoch only
 - `condition::Union{Nothing, String, Vector{String}, Regex}=nothing`: average only the epochs of these condition(s) (epoch metadata, see `get_epochs()`); `nothing`: all epochs
@@ -52,6 +64,18 @@ Average EEG/MEG epochs in-place and prepend the average as epoch 1. Non-signal c
 # Returns
 
 - `Nothing`
+
+# See also
+
+`epoch()`, `epoch_reject()`, `get_epochs()`, `sort_epochs()`, `npl()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = ["s70", "s71"], offset = 0.2, ep_len = 1)
+# one condition, baseline: 200 ms before the stimulus
+average_epochs!(e; condition = "s71", bl = (-0.2, 0))
+```
 """
 function average_epochs!(
     obj::NA.NEURO;
@@ -152,6 +176,10 @@ Sort epochs 2:end of an ERP/ERF object according to a permutation vector. Epoch 
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`average_epochs()`
 """
 function sort_epochs(obj::NA.NEURO; s::Vector{Int64})::NA.NEURO
     obj_new = deepcopy(obj)
@@ -161,18 +189,22 @@ function sort_epochs(obj::NA.NEURO; s::Vector{Int64})::NA.NEURO
 end
 
 """
-    sort_epochs(obj; <keyword arguments>)
+    sort_epochs!(obj; <keyword arguments>)
 
-Sort epochs 2:end in-place of an ERP/ERF object according to a permutation vector. Epoch 1 (the average) is always kept in place.
+Sort epochs 2:end of an ERP/ERF object in-place according to a permutation vector. Epoch 1 (the average) is always kept in place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object (must be ERP or ERF)
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (must be ERP or ERF); modified in-place
 - `s::Vector{Int64}`: permutation vector of length `nepochs(obj) - 1`; values must be in `2:nepochs(obj)` to avoid overwriting the average epoch
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`average_epochs()`
 """
 function sort_epochs!(obj::NA.NEURO; s::Vector{Int64})::Nothing
     # validate

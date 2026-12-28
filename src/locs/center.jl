@@ -4,7 +4,7 @@ export locs_center!
 """
     locs_center(locs; <keyword arguments>)
 
-Center channel locations at `(0, 0)`
+Center channel locations at `(0, 0)`.
 
 # Arguments
 
@@ -16,6 +16,10 @@ Center channel locations at `(0, 0)`
 # Returns
 
 - `DataFrame`: modified channel location data
+
+# See also
+
+`locs_origin()`, `locs_normalize()`
 """
 function locs_center(
     locs::DataFrame;
@@ -77,11 +81,11 @@ end
 """
     locs_center!(locs; <keyword arguments>)
 
-Center channel locations at `(0, 0)`.
+Center channel locations at `(0, 0)` in-place.
 
 # Arguments
 
-- `locs::DataFrame`: channel location data
+- `locs::DataFrame`: channel location data; modified in-place
 - `polar::Bool=true`: modify polar coordinates
 - `cart::Bool=true`: modify Cartesian coordinates
 - `spherical::Bool=true`: modify spherical coordinates
@@ -89,6 +93,10 @@ Center channel locations at `(0, 0)`.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_origin()`, `locs_normalize()`
 """
 function locs_center!(
     locs::DataFrame;

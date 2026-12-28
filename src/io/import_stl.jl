@@ -16,6 +16,10 @@ STL files store each triangle with its own three vertices: vertices shared by se
 # Returns
 
 - `NeuroAnalyzer.SURFACE`
+
+# See also
+
+`import_surf()`, `plot_surface()`
 """
 function import_stl(
     file_name::String;

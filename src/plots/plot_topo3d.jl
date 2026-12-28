@@ -61,6 +61,10 @@ With `gui = true` the plot is shown in an interactive window: rotate (left mouse
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_topo()`, `plot_topo_grid()`
 """
 function plot_topo3d(
     s::AbstractVector{<:Real};
@@ -286,6 +290,16 @@ Plot a topographical map of EEG channel values on a 3D head (see `plot_topo3d(s;
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_topo()`, `plot_topo_grid()`
+
+# Examples
+
+```julia
+plot_topo3d(eeg; ch = "eeg", tpos = 1.5, gui = false)
+```
 """
 function plot_topo3d(
     obj::NA.NEURO;

@@ -240,6 +240,16 @@ The `:ml` estimate depends on the number of bins and is biased upwards: it is po
 
 Both estimators treat the samples as independent: neighboring samples of a signal with a high sampling rate are not, so test the significance with surrogate signals (e.g. shifted in time).
 
+# See also
+
+`transfer_entropy()`, `entropy()`
+
+# Examples
+
+```julia
+m = mutual_information(eeg; ch = ["Fz", "Cz", "Pz"])
+```
+
 # References
 
 1. Kraskov A, Stögbauer H, Grassberger P. Estimating mutual information. Phys Rev E. 2004;69(6):066138.
@@ -295,6 +305,10 @@ Calculate mutual information (in bits) between matched channel pairs of two NEUR
 The `:ml` estimate depends on the number of bins and is biased upwards: it is positive also for independent signals. The `:ksg` estimate is almost unbiased for independent signals (small negative values are possible) and detects non-linear dependencies well, but it is slower. The signals are standardized before `:ksg` and very small noise (10⁻¹⁰ SD) is added to separate equal values (e.g. of quantized signals).
 
 Both estimators treat the samples as independent: neighboring samples of a signal with a high sampling rate are not, so test the significance with surrogate signals (e.g. shifted in time).
+
+# See also
+
+`transfer_entropy()`, `entropy()`
 
 # References
 

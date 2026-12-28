@@ -59,6 +59,17 @@ The measure is a named tuple with the fields:
 For `:fc` and `:cor`, the measure has also the fields `fun::Symbol`, `channels::Vector{String}` (channel labels), `pairs::Matrix{Int64}` (channel pairs, shape (pair, 2)) and `layout::Symbol` (`:sym`, `:anti`, `:dir`, `:cfc`, `:lag` or `:chan`); `labels` are the labels of the pairs (e.g. `"Fp1 – Fp2"`, separated by an en dash with spaces; channel labels for measures of single channels) and `unit` is empty. A pair is `NaN` if one of its channels is bad. Measures calculated over all epochs at once (`:coherence`, `:imcoh`, `:wcoherence`, `:granger`, `:granger_spectral`, `:transfer_entropy`; `across_epochs = true` of `wpli()` and `ppc()`) have one value per recording and condition, the other measures are averaged over the epochs. The permutation tests of `granger()`, `granger_spectral()` and `transfer_entropy()` (`nperm`) are not used: the subjects are tested by `study_stats()`. The signals must be prepared for the measure (e.g. filtered in the band of interest for phase and envelope measures). `fc_matrix()` converts the values of the pairs to a channel × channel matrix.
 
 ITPC is biased by the number of epochs: for random phases its expected value is about `√(π / 4N)` (N: number of epochs). If the numbers of epochs differ between recordings or conditions, compare ITPC z (`z = true`), or equalize the numbers of epochs first.
+
+# See also
+
+`study_create()`, `study_bids()`, `study_check()`, `study_files()`, `study_overview()`, `study_average()`, `study_values()`, `study_stats()`
+
+# Examples
+
+```julia
+study_measure!(study, :erp; ch = "eeg", bl = (-0.2, 0))
+study_measure!(study, :psd; ch = "eeg")
+```
 """
 function study_measure!(
     study::NA.STUDY,

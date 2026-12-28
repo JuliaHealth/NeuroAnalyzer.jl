@@ -25,6 +25,16 @@ The algorithm (Perrin et al. 1989):
 
 - `NeuroAnalyzer.NEURO`: new object with CSD-transformed data, channel types set to `"csd"`, and units set to `"μV/m²"`
 
+# See also
+
+`reference_slap()`, `reference_plap()`
+
+# Examples
+
+```julia
+eeg = csd(eeg)
+```
+
 # References
 
 1. Perrin F, Pernier J, Bertrand O, Echallier JF. Spherical splines for scalp potential and current density mapping. Electroencephalography and Clinical Neurophysiology. 1989;72(2):184–187.
@@ -45,7 +55,14 @@ end
 """
     csd!(obj; <keyword arguments>)
 
-Transform EEG data using the CSD transformation in-place.
+Transform EEG data in-place using the Current Source Density (CSD) transformation based on a spherical spline surface Laplacian.
+
+The algorithm (Perrin et al. 1989):
+
+1. Compute the G (potential) and H (Laplacian) spline matrices from electrode locations.
+2. Add a Tikhonov regularisation term `λI` to G.
+3. Solve for the constrained spline coefficients C.
+4. Compute the surface Laplacian as `H × C`.
 
 # Arguments
 
@@ -57,6 +74,16 @@ Transform EEG data using the CSD transformation in-place.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`reference_slap()`, `reference_plap()`
+
+# Examples
+
+```julia
+csd!(eeg)
+```
 
 # References
 
@@ -144,6 +171,16 @@ Named tuple:
 
 - `G::Matrix{Float64}`: potential spline matrix `(ch_n, ch_n)`
 - `H::Matrix{Float64}`: CSD spline matrix `(ch_n, ch_n)`
+
+# See also
+
+`csd()`
+
+# Examples
+
+```julia
+g, h = gh(eeg.locs)
+```
 
 # References
 

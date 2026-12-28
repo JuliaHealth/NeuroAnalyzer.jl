@@ -248,6 +248,10 @@ Named tuple:
 
 - `xc::Array{Float64, 3}`: cross-covariance
 - `lags::Vector{Float64}`: lag values in seconds
+
+# See also
+
+`acor()`, `acov()`, `acw()`, `pacor()`, `xcor()`, `axc2frq()`, `plot_xac()`
 """
 function xcov(
     obj1::NA.NEURO,

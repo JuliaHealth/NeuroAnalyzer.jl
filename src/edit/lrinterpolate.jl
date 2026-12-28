@@ -18,6 +18,20 @@ Interpolate channel using linear regression: the channel is modelled as a linear
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`mlinterpolate_channel()`, `plinterpolate_channel()`, `sphinterpolate_channel()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+# epoch 1; the model is fitted to the other epochs
+e = lrinterpolate_channel(e; ch = "Cz", ep = 1)
+# from 20 to 22 s of a continuous signal
+eeg = lrinterpolate_channel(eeg; ch = "Cz", ep = 1, seg = (20, 22))
+```
 """
 function lrinterpolate_channel(
     obj::NA.NEURO;
@@ -41,20 +55,34 @@ end
 """
     lrinterpolate_channel!(obj; <keyword arguments>)
 
-Interpolate channel using linear regression.
+Interpolate channel using linear regression in-place: the channel is modelled as a linear combination of the other good signal channels (bad channels are not used), the model is fitted to reference data and used to predict the channel.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::String`: channel to interpolate
 - `ep::Int64`: epoch index to interpolate (`1` for a continuous signal)
 - `ep_ref::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=setdiff(_c(nepochs(obj)), ep)`: reference epochs used for training; default is all epochs except `ep`
-- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate; default: the whole epoch
+- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate; the samples of epoch `ep` outside the segment are added to the training data, so that a segment of a continuous signal can be repaired; default: the whole epoch (requires reference epochs)
 - `reset_bads::Bool=false`: if `true`, unmark the interpolated channel(s) as bad (`obj.header.recording[:bad_channel]`)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`mlinterpolate_channel()`, `plinterpolate_channel()`, `sphinterpolate_channel()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+# epoch 1; the model is fitted to the other epochs
+lrinterpolate_channel!(e; ch = "Cz", ep = 1)
+# from 20 to 22 s of a continuous signal
+lrinterpolate_channel!(eeg; ch = "Cz", ep = 1, seg = (20, 22))
+```
 """
 function lrinterpolate_channel!(
     obj::NA.NEURO;

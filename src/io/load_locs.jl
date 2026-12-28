@@ -4,7 +4,7 @@ export load_locs!
 """
     load_locs(obj; <keyword arguments>)
 
-Load channel locations from `file_name` and return `NeuroAnalyzer.NEURO` object with `locs` data frame.
+Return a copy of `obj` with channel locations loaded from `file_name` (`obj.locs`).
 
 Accepted formats:
 
@@ -42,6 +42,16 @@ Channel locations:
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`import_locs()`, `add_locs()`, `export_locs()`
+
+# Examples
+
+```julia
+eeg = load_locs(eeg; file_name = "standard-10-20.ced")
+```
 """
 function load_locs(obj::NA.NEURO; file_name::String)::NA.NEURO
     obj_new = deepcopy(obj)
@@ -53,7 +63,7 @@ end
 """
     load_locs!(obj; <keyword arguments>)
 
-Load channel locations from `file_name` and return `NeuroAnalyzer.NEURO` object with `locs` data frame.
+Load channel locations from `file_name` and add them to `obj` (`obj.locs`) in-place.
 
 Accepted formats:
 
@@ -85,12 +95,22 @@ Channel locations:
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `file_name::String`: name of the file to load
 
-# Return
+# Returns
 
 - `Nothing`
+
+# See also
+
+`import_locs()`, `add_locs()`, `export_locs()`
+
+# Examples
+
+```julia
+load_locs!(eeg; file_name = "standard-10-20.ced")
+```
 """
 function load_locs!(obj::NA.NEURO; file_name::String)::Nothing
     isfile(file_name) ||

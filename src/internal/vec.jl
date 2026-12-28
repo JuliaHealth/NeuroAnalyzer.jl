@@ -78,7 +78,7 @@ The last window may be shorter than `wlen` if the signal length is not an exact 
 
 - `s::AbstractVector`: input signal
 - `wlen::Int64`: window length in samples
-- `wstep::Int64=round(Int64, wlen * 0.9)`: step between window starts
+- `wstep::Int64=max(1, wlen - round(Int64, wlen * 0.9))`: step between window starts in samples, from 1 to `wlen`; default: the windows overlap by 90%
 
 # Returns
 
@@ -87,7 +87,7 @@ The last window may be shorter than `wlen` if the signal length is not an exact 
 function _split(
     s::AbstractVector;
     wlen::Int64,
-    wstep::Int64 = round(Int64, wlen * 0.9),
+    wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
 )::Vector{Vector{Float64}}
     idx_mat = _window_indices(length(s), wlen, wstep, false)
     return [
@@ -106,7 +106,7 @@ Unlike `_split`, trailing partial windows are discarded.
 
 - `s::AbstractVector`: input signal
 - `wlen::Int64`: window length in samples
-- `wstep::Int64=round(Int64, wlen * 0.9)`: step between window starts
+- `wstep::Int64=max(1, wlen - round(Int64, wlen * 0.9))`: step between window starts in samples, from 1 to `wlen`; default: the windows overlap by 90%
 
 # Returns
 
@@ -115,7 +115,7 @@ Unlike `_split`, trailing partial windows are discarded.
 function _fsplit(
     s::AbstractVector;
     wlen::Int64,
-    wstep::Int64 = round(Int64, wlen * 0.9),
+    wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
 )::Vector{Vector{Float64}}
     idx_mat = _window_indices(length(s), wlen, wstep, true)
     return [
@@ -132,7 +132,7 @@ Return start/stop index pairs for all windows over a signal of length `n` (or `l
 
 - `n::Int64`: signal length
 - `wlen::Int64`: window length in samples
-- `wstep::Int64=round(Int64, wlen * 0.9)`: step between window starts
+- `wstep::Int64=max(1, wlen - round(Int64, wlen * 0.9))`: step between window starts in samples, from 1 to `wlen`; default: the windows overlap by 90%
 
 # Returns
 
@@ -141,7 +141,7 @@ Return start/stop index pairs for all windows over a signal of length `n` (or `l
 function _chunks(
     n::Int64;
     wlen::Int64,
-    wstep::Int64 = round(Int64, wlen * 0.9),
+    wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
 )::Matrix{Int64}
     return _window_indices(n, wlen, wstep, false)
 end
@@ -155,7 +155,7 @@ Return start/stop index pairs for all windows over a signal of length `n` (or `l
 
 - `s::AbstractVector`: input signal
 - `wlen::Int64`: window length in samples
-- `wstep::Int64=round(Int64, wlen * 0.9)`: step between window starts
+- `wstep::Int64=max(1, wlen - round(Int64, wlen * 0.9))`: step between window starts in samples, from 1 to `wlen`; default: the windows overlap by 90%
 
 # Returns
 
@@ -164,7 +164,7 @@ Return start/stop index pairs for all windows over a signal of length `n` (or `l
 _chunks(
     s::AbstractVector;
     wlen::Int64,
-    wstep::Int64 = round(Int64, wlen * 0.9),
+    wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
 )::Matrix{Int64} = _chunks(length(s); wlen = wlen, wstep = wstep)
 
 """
@@ -177,7 +177,7 @@ are omitted.
 
 - `n::Int64`: signal length
 - `wlen::Int64`: window length in samples
-- `wstep::Int64=round(Int64, wlen * 0.9)`: step between window starts
+- `wstep::Int64=max(1, wlen - round(Int64, wlen * 0.9))`: step between window starts in samples, from 1 to `wlen`; default: the windows overlap by 90%
 
 # Returns
 
@@ -186,7 +186,7 @@ are omitted.
 function _fchunks(
     n::Int64;
     wlen::Int64,
-    wstep::Int64 = round(Int64, wlen * 0.9),
+    wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
 )::Matrix{Int64}
     return _window_indices(n, wlen, wstep, true)
 end
@@ -200,7 +200,7 @@ Return start/stop index pairs for complete windows only. Trailing partial window
 
 - `s::AbstractVector`: input signal
 - `wlen::Int64`: window length in samples
-- `wstep::Int64=round(Int64, wlen * 0.9)`: step between window starts
+- `wstep::Int64=max(1, wlen - round(Int64, wlen * 0.9))`: step between window starts in samples, from 1 to `wlen`; default: the windows overlap by 90%
 
 # Returns
 
@@ -209,7 +209,7 @@ Return start/stop index pairs for complete windows only. Trailing partial window
 _fchunks(
     s::AbstractVector;
     wlen::Int64,
-    wstep::Int64 = round(Int64, wlen * 0.9),
+    wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
 )::Matrix{Int64} = _fchunks(length(s); wlen = wlen, wstep = wstep)
 
 """

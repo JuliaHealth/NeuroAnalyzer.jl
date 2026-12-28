@@ -53,7 +53,11 @@ By default the window is full screen (the monitor is taken over by the window, a
 - Gamma correction applies to everything in the window, including the background. Photographs are already encoded for a monitor without the correction: with it they look too bright and pale.
 - The monitor receives 8 bits per channel. Without dithering, a grating with a contrast of 0.01 has only 3 levels of gray, and with gamma correction some neighboring levels become identical (for `gamma = 2.2`, 184 of the 256 levels of 8-bit colors remain different). With `dither = true` each pixel is rounded up or down at random, independently in each frame, so that its mean luminance is correct (noisy-bit method, Allard and Faubert 2008). The noise has at most 1 level and is normally invisible; levels that can be shown exactly have no noise. Use colors that are not limited to 8 bits, e.g. `RGBf(0.503, 0.503, 0.503)`.
 
-# Example
+# See also
+
+`test_close!()`, `test_show!()`, `test_timing()`
+
+# Examples
 
 ```julia
 using GLMakie
@@ -358,6 +362,10 @@ Close the test window and save its log (if `file_name` was given to `test_window
 # Returns
 
 - `Nothing`
+
+# See also
+
+`test_window()`, `test_show!()`, `test_timing()`
 """
 function test_close!(w::NA.TESTWINDOW)::Nothing
     isnothing(w.screen) && return nothing
@@ -402,6 +410,20 @@ Use it to control every frame; `test_show!()` shows stimuli for a given time.
 # Returns
 
 - `t::Float64`: time of the flip, in seconds from the opening of the window
+
+# See also
+
+`test_show!()`, `test_time()`, `test_frames()`
+
+# Examples
+
+```julia
+w = test_window()
+s = test_stimulus!(w, :text; text = "+")
+s.visible = true
+t = test_flip!(w)   # time of the flip
+test_close!(w)
+```
 """
 function test_flip!(w::NA.TESTWINDOW)::Float64
     _test_check_open(w)
@@ -421,8 +443,8 @@ The stimuli appear at the next vertical refresh. The function returns during the
 - `f::Function`: function called before each frame, `f(i)`, where `i` is the number of refreshes since the onset (0: first frame), e.g. to change the color or the position of a stimulus
 - `w::NeuroAnalyzer.TESTWINDOW`
 - `stimuli`: Makie plots in `w.scene`, made visible for this time; none: empty screen (or only the plots that are always visible)
-- `duration::Real`: duration in seconds, rounded to a whole number of frames (see `test_frames()`)
-- `frames::Int64`: duration in frames, instead of `duration`
+- `duration::Union{Nothing, Real}=nothing`: duration in seconds, rounded to a whole number of frames (see `test_frames()`)
+- `frames::Union{Nothing, Int64}=nothing`: duration in frames, instead of `duration`
 - `label::String`: name of the event in the log; default: `"stimulus"`, without stimuli `"blank"`
 - `sound::Union{NeuroAnalyzer.TESTSOUND, Vector{NeuroAnalyzer.TESTSOUND}}`: sounds created with `test_sound!()`; they start 2 × latency of the sound after the onset of the stimuli (the same time in each trial, see `test_sound!()`), or at the time given by their `delay`, and are played to their end, also when the presentation ends earlier
 - `next_sound`: sounds that will be given to the next `test_show!()`; required only for sounds with a `delay` shorter than 2 × latency (e.g. `delay = 0`), which must be requested before the onset of their stimuli; without it (or if this presentation is too short or ended by a key) the last picture before them stays on the screen longer by the time that the sounds need (3 frames at 60 Hz)
@@ -432,7 +454,11 @@ The stimuli appear at the next vertical refresh. The function returns during the
 
 - `t::Float64`: onset of the stimuli, in seconds from the opening of the window
 
-# Example
+# See also
+
+`test_sound!()`, `test_play!()`, `test_stop!()`, `test_window()`, `test_close!()`, `test_timing()`, `test_stimulus!()`, `test_response()`, `test_flip!()`
+
+# Examples
 
 ```julia
 # square flickering at 1/4 of the refresh rate (15 Hz at 60 Hz) for 2 s
@@ -500,7 +526,11 @@ Call it when all stimuli have been added to `w.scene`, before the first trial, a
 
 - `Nothing`
 
-# Example
+# See also
+
+`test_show!()`, `test_stimulus!()`
+
+# Examples
 
 ```julia
 function trial(w, cross, square)
@@ -603,7 +633,11 @@ The keyboard is read continuously while the test waits for the next frame, so th
 
 All keys pressed in this period: `test_responses()`.
 
-# Example
+# See also
+
+`test_responses()`, `test_click()`
+
+# Examples
 
 ```julia
 t = test_show!(w, square; duration = 2, end_keys = ["left", "right"])
@@ -638,7 +672,11 @@ All keys pressed in a period of time, e.g. in tapping tasks or when the particip
 
 - `df::DataFrame`: a row for each pressed key: `key`, `rt` (time from `from`) and `duration` (how long it was held down; `NaN`: it has not been released yet), in seconds
 
-# Example
+# See also
+
+`test_response()`, `test_click()`
+
+# Examples
 
 ```julia
 t = test_show!(w, go; duration = 10)
@@ -673,6 +711,10 @@ Number of frames closest to a duration at the measured refresh rate (at least 1)
 # Returns
 
 - `n::Int64`
+
+# See also
+
+`test_show!()`
 """
 function test_frames(w::NA.TESTWINDOW, duration::Real)::Int64
     isfinite(duration) && duration > 0 || throw(ArgumentError("duration must be > 0."))
@@ -691,6 +733,10 @@ Current time on the clock of the test window, to compare with the times of flips
 # Returns
 
 - `t::Float64`: seconds from the opening of the window
+
+# See also
+
+`test_flip!()`
 """
 test_time(w::NA.TESTWINDOW)::Float64 = _test_time(w)
 
@@ -714,6 +760,10 @@ Named tuple:
 - `m::Float64`: mean interval between flips without dropped frames, in ms
 - `sd::Float64`: standard deviation of these intervals, in ms
 - `max::Float64`: longest interval between flips, in ms
+
+# See also
+
+`test_window()`, `test_close!()`, `test_show!()`, `test_flip!()`, `test_frames()`
 """
 function test_timing(
     w::NA.TESTWINDOW,

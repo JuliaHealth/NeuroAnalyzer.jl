@@ -14,6 +14,10 @@ The DAT format has a text header (`key.....= value` lines), a row of column name
 # Returns
 
 - `DataFrame`: one row per trial, e.g. with columns `:trial`, `:response`, `:type`, `:correct`, `:latency`
+
+# See also
+
+`import_cnt()`
 """
 function import_dat(file_name)::DataFrame
     # validate

@@ -23,7 +23,15 @@ The header is that of `obj1`; a channel marked as bad in either object is marked
 
 # See also
 
-`append_epoch()` to append the epochs of other objects as new epochs.
+`append_epoch()` to append the epochs of other objects as new epochs, `merge_epochs()` to merge the epochs of one object, `repair_boundaries()` to smooth the joints.
+
+# Examples
+
+```julia
+part1 = crop(eeg; seg = (0, 60))
+part2 = crop(eeg; seg = (90, 120))
+part1 = join_epoch(part1, part2)
+```
 """
 function join_epoch(
     obj1::NA.NEURO,
@@ -38,7 +46,7 @@ end
 """
     join_epoch!(obj1, obj2)
 
-Join two NeuroAnalyzer objects in time into the first object: each `obj2` epoch is appended (along time) to the respective `obj1` epoch, e.g. two parts of a continuous recording. Both objects must have the same data type, channel labels, number of epochs and sampling rate, but may differ in epoch lengths.
+Join two NeuroAnalyzer objects in time into the first object in-place: each `obj2` epoch is appended (along time) to the respective `obj1` epoch, e.g. two parts of a continuous recording. Both objects must have the same data type, channel labels, number of epochs and sampling rate, but may differ in epoch lengths.
 
 A marker of type `"boundary"` (value `"join"`) is placed at each joint (the first sample of the `obj2` signal), so that filtering does not run across it (see `filter()`).
 
@@ -52,6 +60,18 @@ The header is that of `obj1`; a channel marked as bad in either object is marked
 # Returns
 
 - `Nothing`
+
+# See also
+
+`append_epoch()` to append the epochs of other objects as new epochs, `merge_epochs()` to merge the epochs of one object, `repair_boundaries()` to smooth the joints.
+
+# Examples
+
+```julia
+part1 = crop(eeg; seg = (0, 60))
+part2 = crop(eeg; seg = (90, 120))
+join_epoch!(part1, part2)
+```
 """
 function join_epoch!(obj1::NA.NEURO, obj2::NA.NEURO)::Nothing
     # validate
@@ -123,7 +143,15 @@ The epochs are separate segments of the signal: filters do not run across epochs
 
 # See also
 
-`join_epoch()` to join objects in time.
+`join_epoch()` to join objects in time, `merge_epochs()` to merge epochs into a continuous signal.
+
+# Examples
+
+```julia
+e1 = epoch(crop(eeg; seg = (0, 60)); ep_len = 10)
+e2 = epoch(crop(eeg; seg = (90, 120)); ep_len = 10)
+e1 = append_epoch(e1, e2)
+```
 """
 function append_epoch(
     obj::NA.NEURO,
@@ -154,6 +182,18 @@ The epoch metadata (condition, source, rejection, onset) and the markers of all 
 # Notes
 
 The epochs are separate segments of the signal: filters do not run across epochs, so no boundary markers are needed. The header is that of `obj`; a channel marked as bad in any object is marked as bad, header fields missing in `obj` (and its channel locations, if it has none) are taken from the other objects, and differences (e.g. of the low-pass, high-pass or notch frequencies) are reported.
+
+# See also
+
+`join_epoch()` to join objects in time, `merge_epochs()` to merge epochs into a continuous signal.
+
+# Examples
+
+```julia
+e1 = epoch(crop(eeg; seg = (0, 60)); ep_len = 10)
+e2 = epoch(crop(eeg; seg = (90, 120)); ep_len = 10)
+append_epoch!(e1, e2)
+```
 """
 function append_epoch!(obj::NA.NEURO, objs::NA.NEURO...)::Nothing
     # validate

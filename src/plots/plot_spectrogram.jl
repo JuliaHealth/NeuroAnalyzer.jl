@@ -13,7 +13,7 @@ Plot a single-channel spectrogram (time vs. frequency).
 - `sp::Matrix{Float64}`: spectrogram power values
 - `db::Bool=true`: whether to display power values in decibels
 - `frq::Symbol=:lin`: frequency scaling (`:lin` for linear, `:log` for logarithmic)
-- `flim::Tuple{Real, Real}=(f[1], f[end])`: frequency limits for the plot
+- `flim::Tuple{Real, Real}=(sf[1], sf[end])`: frequency limits for the plot
 - `xlabel::String=""`: x-axis label
 - `ylabel::String=""`: y-axis label
 - `title::String=""`: plot title
@@ -41,6 +41,10 @@ Plot a single-channel spectrogram (time vs. frequency).
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_spectrogram_topo()`, `spectrogram()`
 """
 function plot_spectrogram(
     st::Vector{Float64},
@@ -110,7 +114,7 @@ Plot multiple-channel spectrogram.
 - `clabels::Vector{String}=string.(1:size(sp, 1))`: channel labels
 - `db::Bool=true`: whether powers are normalized to dB
 - `frq::Symbol=:lin`: frequency scaling (`:lin` for linear, `:log` for logarithmic)
-- `flim::Tuple{Real, Real}=(f[1], f[end])`: frequency limits for the plot
+- `flim::Tuple{Real, Real}=(sf[1], sf[end])`: frequency limits for the plot
 - `xlabel::String=""`: x-axis label
 - `ylabel::String=""`: y-axis label
 - `title::String=""`: plot title
@@ -137,6 +141,10 @@ Plot multiple-channel spectrogram.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_spectrogram_topo()`, `spectrogram()`
 """
 function plot_spectrogram(
     sf::Vector{Float64},
@@ -271,6 +279,10 @@ Plot a topographical map of spectrogram data across channel locations with custo
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_spectrogram()`, `spectrogram()`
 """
 function plot_spectrogram_topo(
     locs::DataFrame,
@@ -379,7 +391,7 @@ Plot a spectrogram or scalogram using various time-frequency analysis methods.
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`; one channel or `type = :topo` (several channels with `type = :normal` show a PSD, with `nt` tapers)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:stft` and `:mt`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window (to each segment for `:stft` and `:mt`; for several channels with `:mw` and `:gh`, to the whole signal before the PSD is calculated)
 - `gw::Real=10`: Gaussian width in Hz
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
@@ -418,6 +430,16 @@ Plot a spectrogram or scalogram using various time-frequency analysis methods.
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_spectrogram_topo()`, `spectrogram()`
+
+# Examples
+
+```julia
+plot_spectrogram(eeg; ch = "Fz", flim = (1, 40), seg = (0, 20), gui = false)
+```
 """
 function plot_spectrogram(
     obj::NA.NEURO;

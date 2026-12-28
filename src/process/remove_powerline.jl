@@ -185,6 +185,19 @@ The rest of the spectrum is not changed; non-stationary noise (amplitude or freq
     - `:zapline`: one row per chunk: `:start`, `:stop` (seconds), `:nremove` (number of removed components), `:reduction` (reduction of the power at the line frequency and its harmonics, dB), `:prominence` (remaining line peak, dB)
     - `:cleanline`: one row per channel and line frequency: `:channel` (label), `:frequency` (Hz), `:windows` (proportion of windows with a significant sinusoid), `:reduction` (reduction of the power at the frequency, dB)
 
+# See also
+
+`detect_powerline()`, `filter()`
+
+# Examples
+
+```julia
+# notch filters
+eeg, df = remove_powerline(eeg; ch = "eeg", pl_frq = 50)
+# only the line noise components
+eeg, df = remove_powerline(eeg; ch = "eeg", pl_frq = 50, method = :zapline)
+```
+
 # References
 
 1. de Cheveigné A. ZapLine: A simple and effective method to remove power line artifacts. NeuroImage. 2020;207:116356.
@@ -241,11 +254,36 @@ end
 """
     remove_powerline!(obj; <keyword arguments>)
 
-Remove power line noise and its harmonics in-place (see `remove_powerline()`).
+Remove power line noise and its harmonics from a continuous NEURO object in-place.
+
+`method = :iir` (notch filters), for each selected channel:
+
+1. the power spectrum (Welch, dB) is checked for a peak (prominence ≥ `pr` dB) at the power line frequency `pl_frq` (within `pl_frq ± d`); channels without a peak are not modified
+2. zero-phase IIR notch filters of bandwidths `q`, `2q`, …, 10 Hz are applied to the signal and the bandwidth giving the flattest spectrum (lowest variance of the PSD within `pl_frq ± d`) is used
+3. the procedure is repeated for each harmonic (`2 × pl_frq`, `3 × pl_frq`, … below the Nyquist frequency) that shows a peak in this channel (bandwidths up to 5 Hz, window `± d / 2`)
+
+`method = :zapline` (Zapline-plus): spatial filtering that removes only the line noise components of the selected channels together (at least 2 channels, e.g. all EEG channels), so that the signal at the line frequency and the spectrum around it are preserved, unlike notch filtering. For each chunk of the signal:
+
+1. the signal is smoothed with a moving average of one period of the line frequency (`sr / pl_frq` samples), which cancels the line frequency and all its harmonics
+2. the residual (signal minus smoothed signal) contains the line noise and high-frequency activity; denoising source separation (DSS) finds its spatial components ordered by the ratio of their power at the line frequency and its harmonics to their total power
+3. the first `nremove` components are regressed out of the residual, and the residual is added back to the smoothed signal
+
+with the Zapline-plus additions:
+
+- `nremove = :auto`: the number of components is detected per chunk by iterative outlier detection of the DSS scores (mean + `sigma` × SD); then components are added while the line peak remains in the cleaned chunk (prominence of the channel-averaged spectrum ≥ `pr` dB); at least 1 and at most `max_prop` × number of channels (if the peak remains, e.g. in heavily contaminated recordings, a warning suggests a `max_prop` value that would remove it, or `method = :iir`)
+- `chunk = :adaptive`: the signal is split where the spatial pattern of the line noise changes (peaks of the distance between the covariance matrices of consecutive 1-second segments of the signal band-passed at `pl_frq` ± 3 Hz), chunks at least `min_chunk` seconds long; `:fixed`: chunks of `chunk_len` seconds; `:none`: the whole signal
+
+`method = :cleanline` (CleanLine): estimation and subtraction of the line sinusoids, channel by channel (any number of channels), in sliding windows (`wlen` seconds, step `wstep`):
+
+1. the window is multiplied by Slepian tapers (time-bandwidth `wlen × bw / 2`) and Fourier transformed
+2. for the line frequency and each harmonic, the frequency within ± `bw / 2` with the largest Thomson F statistic (a sinusoid in the window) is found; if the sinusoid is significant (p < `p`, Bonferroni-corrected for the `bw × wlen` independent frequencies scanned), its amplitude and phase are estimated and it is subtracted from the window; repeated (up to `maxiter` times) until no significant sinusoid remains
+3. the fitted sinusoids of the overlapping windows are combined with smooth (Hann) weights and subtracted from the signal
+
+The rest of the spectrum is not changed; non-stationary noise (amplitude or frequency changes within a window) is removed incompletely.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be continuous (1 epoch); modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `pl_frq::Real=obj.header.recording[:line_frequency]`: power line frequency in Hz; default is read from the object header
 - `method::Symbol=:iir`: method: `:iir` (notch filters), `:zapline` (Zapline-plus) or `:cleanline` (CleanLine)
@@ -258,7 +296,7 @@ Remove power line noise and its harmonics in-place (see `remove_powerline()`).
 - `min_chunk::Real=30`: minimum chunk length in seconds for `chunk = :adaptive` (`:zapline`)
 - `sigma::Real=3`: outlier threshold (number of SDs) for `nremove = :auto` (`:zapline`)
 - `max_prop::Real=0.2`: maximum proportion of components removed for `nremove = :auto` (`:zapline`)
-- `nfft::Int64=1024`: FFT length for the DSS bias (`:zapline`)
+- `nfft::Int64=1024`: FFT length for the DSS bias (the power at the line frequency and its harmonics) (`:zapline`)
 - `p::Real=0.01`: significance level of the Thomson F-test, corrected for the number of scanned frequencies (`:cleanline`)
 - `wlen::Real=4`: window length in seconds (`:cleanline`)
 - `wstep::Real=1`: window step in seconds (`:cleanline`)
@@ -269,8 +307,27 @@ Remove power line noise and its harmonics in-place (see `remove_powerline()`).
 
 - `DataFrame`:
     - `:iir`: filtered peaks: `:channel` (label), `:frequency` (Hz), `:bandwidth` (optimized notch bandwidth, Hz)
-    - `:zapline`: one row per chunk: `:start`, `:stop` (seconds), `:nremove` (number of removed components), `:reduction` (dB), `:prominence` (dB)
-    - `:cleanline`: one row per channel and line frequency: `:channel`, `:frequency` (Hz), `:windows` (proportion of windows with a significant sinusoid), `:reduction` (dB)
+    - `:zapline`: one row per chunk: `:start`, `:stop` (seconds), `:nremove` (number of removed components), `:reduction` (reduction of the power at the line frequency and its harmonics, dB), `:prominence` (remaining line peak, dB)
+    - `:cleanline`: one row per channel and line frequency: `:channel` (label), `:frequency` (Hz), `:windows` (proportion of windows with a significant sinusoid), `:reduction` (reduction of the power at the frequency, dB)
+
+# See also
+
+`detect_powerline()`, `filter()`
+
+# Examples
+
+```julia
+# notch filters
+df = remove_powerline!(eeg; ch = "eeg", pl_frq = 50)
+# only the line noise components
+df = remove_powerline!(eeg; ch = "eeg", pl_frq = 50, method = :zapline)
+```
+
+# References
+
+1. de Cheveigné A. ZapLine: A simple and effective method to remove power line artifacts. NeuroImage. 2020;207:116356.
+2. Klug M, Kloosterman NA. Zapline-plus: A Zapline extension for automatic and adaptive removal of frequency-specific noise artifacts in M/EEG. Hum Brain Mapp. 2022;43(9):2743-2758.
+3. Mullen T. CleanLine EEGLAB plugin. San Diego, CA: Neuroimaging Informatics Tools and Resources Clearinghouse (NITRC); 2012.
 """
 function remove_powerline!(
     obj::NA.NEURO;
@@ -406,6 +463,16 @@ For each channel and epoch, the prominence of the power spectrum at 50 and 60 Hz
 # Returns
 
 - `Float64`: power line frequency in Hz (50 or 60), 0 if not detected
+
+# See also
+
+`remove_powerline()`
+
+# Examples
+
+```julia
+frq = detect_powerline(eeg)
+```
 """
 function detect_powerline(obj::NA.NEURO; pr::Real = 3)::Float64
     sr(obj) > 2 * (minimum(_LINE_FREQUENCIES) + 5) ||
@@ -448,16 +515,29 @@ end
 """
     detect_powerline!(obj; <keyword arguments>)
 
-Detect the power line noise frequency (see `detect_powerline()`) and store it in the object header (`obj.header.recording[:line_frequency]`); the header is not changed if no power line noise is detected.
+Detect the power line noise frequency (50 or 60 Hz) and store it in the object header (`obj.header.recording[:line_frequency]`) in-place; the header is not changed if no power line noise is detected.
+
+For each channel and epoch, the prominence of the power spectrum at 50 and 60 Hz over the neighbouring frequencies (2–5 Hz away) is calculated; the frequency detected in most channels/epochs is used.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `pr::Real=3`: minimum prominence in dB
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`remove_powerline()`
+
+# Examples
+
+```julia
+detect_powerline!(eeg)
+remove_powerline!(eeg; ch = "eeg")
+```
 """
 function detect_powerline!(obj::NA.NEURO; pr::Real = 3)::Nothing
     noise_frq = detect_powerline(obj; pr = pr)

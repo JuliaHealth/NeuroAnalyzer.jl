@@ -36,6 +36,10 @@ The object must be continuous (one epoch).
 
 - `Nothing`
 
+# See also
+
+`import_snirf()`, `export_recording()`
+
 # References
 
 1. Tucker S, Dubb J, Kura S, et al. Introduction to the shared near infrared spectroscopy format. Neurophotonics. 2023;10(1):013507.

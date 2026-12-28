@@ -141,6 +141,10 @@ Named tuple:
 
 - `ph::Array{Float64, 3}`: phases in radians, shape (channels, frequencies, epochs)
 - `f::Vector{Float64}`: frequencies
+
+# See also
+
+`plot_phs()`, `plot_phs_3d()`, `plot_phs_topo()`
 """
 function phs(
     obj::NA.NEURO;

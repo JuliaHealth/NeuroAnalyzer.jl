@@ -104,6 +104,10 @@ The signal should be much longer than `m!` samples (e.g. at least 5 × `m!`), ot
 
 With a high sampling rate and `tau = 1`, neighboring samples of a low-pass filtered signal are similar, so mostly rising and falling patterns occur: the result depends on the sampling rate and on the low-pass filter. Compare only signals with the same sampling rate and filters.
 
+# See also
+
+`approximate_entropy()`, `multiscale_entropy()`, `spectral_entropy()`, `entropy()`, `negentropy()`
+
 # References
 
 1. Bandt C, Pompe B. Permutation entropy: a natural complexity measure for time series. Phys Rev Lett. 2002;88(17):174102.

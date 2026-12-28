@@ -20,6 +20,10 @@ Plot phase spectrum.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_phs_3d()`, `plot_phs_topo()`, `phs()`
 """
 function plot_phs(
     f::Vector{Float64},
@@ -72,6 +76,10 @@ Plot multi-channel phase spectrum with customizable visualization options.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_phs_3d()`, `plot_phs_topo()`, `phs()`
 """
 function plot_phs(
     f::Vector{Float64},
@@ -124,7 +132,7 @@ The figure shown in an interactive window responds to the keyboard shortcuts of 
 - `ph::Matrix{Float64}`: matrix of phase values, shape (channels, frequencies)
 - `clabels::Vector{String}=string.(1:size(ph, 1))`: channel labels
 - `db::Bool=true`: whether powers are normalized to dB
-- `flim::Tuple{Real, Real}=(f[1], f[end]): frequency limits
+- `flim::Tuple{Real, Real}=(f[1], f[end])`: frequency limits
 - `xlabel::String=""`: x-axis label
 - `ylabel::String=""`: y-axis label
 - `zlabel::String=""`: y-axis label
@@ -139,6 +147,10 @@ The figure shown in an interactive window responds to the keyboard shortcuts of 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_phs()`, `plot_phs_topo()`, `phs()`
 """
 function plot_phs_3d(
     f::Vector{Float64},
@@ -200,6 +212,10 @@ Plot a topographical map of phase spectrum across channel locations.
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_phs()`, `plot_phs_3d()`, `phs()`
 """
 function plot_phs_topo(
     locs::DataFrame,
@@ -260,7 +276,7 @@ Plot phase spectrum using various estimation methods with customizable visualiza
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `seg::Tuple{Real, Real}=(0, 10)`: time segment to analyze (from, to) in seconds; default is 10 seconds or less if single epoch is shorter
 - `ep::Int64=0`: epoch to display
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
+- `ch::Union{String, Vector{String}, Regex}="all"`: channel name(s)
 - `flim::Tuple{Real, Real}=(0, sr(obj) / 2)`: frequency limits for the plots
 - `frq::Symbol=:lin`: frequency scaling (`:lin` for linear, `:log` for logarithmic)
 - `xlabel::String="default"`: x-axis label, default is Frequency [Hz]
@@ -288,6 +304,10 @@ Plot phase spectrum using various estimation methods with customizable visualiza
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_phs_3d()`, `plot_phs_topo()`, `phs()`
 """
 function plot_phs(
     obj::NA.NEURO;

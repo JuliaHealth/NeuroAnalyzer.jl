@@ -20,6 +20,17 @@ For NIRS objects, a deleted intensity or OD channel is deleted together with the
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`keep_channel()`, `delete_pair()`, `delete_optode()`
+
+# Examples
+
+```julia
+eeg = delete_channel(eeg; ch = ["A1", "A2"])
+eeg = delete_channel(eeg; ch = r"^EOG")
+```
 """
 function delete_channel(
     obj::NA.NEURO;
@@ -189,14 +200,29 @@ end
 
 Delete channel(s) in-place.
 
+All per-channel header fields are updated, including MEG sensor index lists (`:magnetometers`, `:gradiometers`), SSP channel mask and projection vectors, sensor geometry (`:coil_loc`), and MEP stimulation intensities and coil types.
+
+For NIRS objects, a deleted intensity or OD channel is deleted together with the channels of the same type and optode pair at the other wavelengths (the conversion to concentration requires all wavelengths of a pair); use `delete_pair()` to remove all channels of a source-detector pair. The optode labels and locations are kept (use `delete_optode()` to remove optodes).
+
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s) to remove
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`keep_channel()`, `delete_pair()`, `delete_optode()`
+
+# Examples
+
+```julia
+delete_channel!(eeg; ch = ["A1", "A2"])
+delete_channel!(eeg; ch = r"^EOG")
+```
 """
 function delete_channel!(
     obj::NA.NEURO;
@@ -226,6 +252,16 @@ For NIRS objects, keeping an intensity or OD channel keeps the channels of the s
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`delete_channel()`, `get_channel()`, `reorder_channels()`
+
+# Examples
+
+```julia
+eeg = keep_channel(eeg; ch = ["Fz", "Cz", "Pz"])
+```
 """
 function keep_channel(
     obj::NA.NEURO;
@@ -242,14 +278,26 @@ end
 
 Keep only the specified channel(s) in-place.
 
+For NIRS objects, keeping an intensity or OD channel keeps the channels of the same type and optode pair at the other wavelengths.
+
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s) to keep
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`delete_channel()`, `get_channel()`, `reorder_channels()`
+
+# Examples
+
+```julia
+keep_channel!(eeg; ch = ["Fz", "Cz", "Pz"])
+```
 """
 function keep_channel!(
     obj::NA.NEURO;

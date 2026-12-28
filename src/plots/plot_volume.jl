@@ -32,6 +32,17 @@ The volume is shown in the closest RAS orientation (voxel axes permuted and flip
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_slices()`, `plot_surface()`, `import_nifti()`
+
+# Examples
+
+```julia
+mri = import_mgh("T1.mgz")
+plot_volume(mri; mode = :slices, gui = false)
+```
 """
 function plot_volume(
     mri::NA.MRI;

@@ -35,6 +35,10 @@ Named tuple:
 
 - `ssp_projectors::Matrix{Float64}`: projection operator to be applied to the data of SSP channels (in data units)
 - `U::Matrix{Float64}`: orthonormal basis of the noise subspace (in SI units)
+
+# See also
+
+`apply_ssp_projectors()`
 """
 function generate_ssp_projectors(
     obj::NA.NEURO;
@@ -140,6 +144,10 @@ Apply SSP projectors generated from embedded projections to a MEG object. All ep
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object with SSP projections applied
+
+# See also
+
+`generate_ssp_projectors()`, `maxwell_filter()`
 """
 function apply_ssp_projectors(
     obj::NA.NEURO;
@@ -154,16 +162,20 @@ end
 """
     apply_ssp_projectors!(obj; <keyword arguments>)
 
-Apply SSP projectors from embedded projections. All epochs are processed.
+Apply SSP projectors generated from embedded projections to a MEG object in-place. All epochs are processed.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `pidx::Union{Int64, Vector{Int64}}=0`: projection index/indices to use; `0` (default) selects all available projections
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`generate_ssp_projectors()`, `maxwell_filter()`
 """
 function apply_ssp_projectors!(
     obj::NA.NEURO;

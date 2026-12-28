@@ -250,6 +250,10 @@ Named tuple:
 - `tissues::DataFrame`: tissues of the label file of the segmentation: `:tag`, `:tissue` (name), `:color` (no rows without the file)
 - `header::Dict{Symbol, Any}`: `:program`, `:subject`, `:path`
 
+# See also
+
+`import_simnibs()`, `run_simnibs()`, `run_freesurfer()`
+
 # Examples
 
 ```julia

@@ -21,6 +21,12 @@ so a factor of `10⁻³` is applied to convert the raw product to mC.
 # Returns
 
 - `Float64`: total charge in mC
+
+# Examples
+
+```julia
+ect_charge(; pw = 0.5, pint = 800, pf = 70, duration = 4)
+```
 """
 function ect_charge(; pw::Real, pint::Real, pf::Real, duration::Real)::Float64
     # validate

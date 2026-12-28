@@ -15,11 +15,15 @@ Appends `n` zeros to `x` before computing the FFT. When `n = 0` the input is tra
 # Arguments
 
 - `x::AbstractVector`: signal vector of length `L`
-- `n::Int64`: number of zeros to append; must be ≥ 0.
+- `n::Int64=0`: number of zeros to append; must be ≥ 0.
 
 # Returns
 
 - `Vector{ComplexF64}`: two-sided Fourier coefficients of length `L + n`.
+
+# See also
+
+`fft2()`, `ifft0()`, `rfft0()`
 """
 function fft0(x::AbstractVector, n::Int64 = 0)::Vector{ComplexF64}
     # validate
@@ -39,11 +43,15 @@ If a signal of length `L` was zero-padded by `n` samples before the forward FFT,
 # Arguments
 
 - `x::AbstractVector`: zero-padded spectrum (length `L + n`)
-- `n::Int64`: number of zeros that were appended during the forward FFT; must be ≥ 0
+- `n::Int64=0`: number of zeros that were appended during the forward FFT; must be ≥ 0
 
 # Returns
 
 - `Vector{ComplexF64}`: reconstructed signal of length `length(x) - n`
+
+# See also
+
+`fft0()`, `fft2()`
 """
 function ifft0(x::AbstractVector, n::Int64 = 0)::Vector{ComplexF64}
     # validate
@@ -72,6 +80,10 @@ Zero-padding to a power-of-2 length maximizes FFT efficiency (radix-2 algorithm)
 # Returns
 
 - `Vector{ComplexF64}`: two-sided Fourier coefficients of length `nextpow2(L)`
+
+# See also
+
+`fft0()`, `ifft0()`, `nextpow2()`
 """
 function fft2(x::AbstractVector)::Vector{ComplexF64}
     # compute the number of zeros needed to reach the next power of 2
@@ -90,6 +102,14 @@ Thin wrapper around `Base.nextpow(2, x)` with an explicit positivity guard.
 # Arguments
 
 - `x::Int64`: input value; must be > 0
+
+# Returns
+
+- `Int64`: the smallest power of 2 that is ≥ `x`
+
+# See also
+
+`pad2()`, `fft2()`
 
 # Examples
 
@@ -116,11 +136,15 @@ Appends `n` zeros to `x` before computing `rfft`, returning only the positive-fr
 # Arguments
 
 - `x::AbstractVector`: signal vector of length `L`
-- `n::Int64`: number of zeros to append; must be ≥ 0.
+- `n::Int64=0`: number of zeros to append; must be ≥ 0.
 
 # Returns
 
 - `Vector{ComplexF64}`: one-sided Fourier coefficients of length `(L + n) ÷ 2 + 1`
+
+# See also
+
+`rfft2()`, `fft0()`
 """
 function rfft0(x::AbstractVector, n::Int64 = 0)::Vector{ComplexF64}
     # validate
@@ -144,6 +168,10 @@ Zero-padding to a power-of-2 length maximizes FFT efficiency (radix-2 algorithm)
 # Returns
 
 - `Vector{ComplexF64}`: one-sided Fourier coefficients of length `nextpow2(L) ÷ 2 + 1`
+
+# See also
+
+`rfft0()`, `nextpow2()`
 """
 function rfft2(x::AbstractVector)::Vector{ComplexF64}
     # number of zeros needed to reach the next power-of-2 length

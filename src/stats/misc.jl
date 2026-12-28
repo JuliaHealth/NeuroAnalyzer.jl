@@ -17,6 +17,10 @@ Calculate the Euclidean distance between two points (2-D, 3-D, …).
 # Returns
 
 - `Float64`: Euclidean distance `√(Σ(p2ᵢ − p1ᵢ)²)`
+
+# See also
+
+`l2()`
 """
 function distance(p1::NTuple{N, Real}, p2::NTuple{N, Real})::Float64 where {N}
     return sqrt(sum(abs2, p2 .- p1))
@@ -44,6 +48,13 @@ Named tuple:
 
 - `x_t::Matrix{Bool}`: boolean mask; `true` where the condition holds
 - `n::Int64`: number of elements satisfying the condition
+
+# Examples
+
+```julia
+c = count_thresh(rand(10, 10); t = 0.5, t_type = :geq)
+c.n
+```
 """
 function count_thresh(
     x::AbstractMatrix;
@@ -69,7 +80,7 @@ function count_thresh(
 end
 
 """
-    cmp_stat(stat_dist, v)
+    cmp_stat(stat_dist, v; <keyword arguments>)
 
 Calculate the proportion of elements in a statistic distribution that are greater or lesser than a given value.
 
@@ -84,6 +95,17 @@ Calculate the proportion of elements in a statistic distribution that are greate
 # Returns
 
 - `Float64`: proportion of elements satisfying the condition
+
+# See also
+
+`permute()`
+
+# Examples
+
+```julia
+# proportion of a null distribution above the observed value
+p = cmp_stat(randn(1000), 1.96; type = :g)
+```
 """
 function cmp_stat(stat_dist::AbstractVector, v::Real; type::Symbol = :g)::Float64
     # validate
@@ -113,6 +135,16 @@ Each permutation randomly selects a split point and rotates the vector (moves th
 # Returns
 
 - `Matrix{Float64}`: matrix, shape (n, length(s))
+
+# See also
+
+`perm_cmp()`, `cluster_perm()`
+
+# Examples
+
+```julia
+p = permute(randn(100), 10)
+```
 """
 function permute(
     s::AbstractVector,
@@ -151,6 +183,10 @@ Each permutation randomly selects a split point along the second axis and rotate
 
 - `Array{Float64, 3}`: shape (n × size(s,1) × size(s,2)) for 2-D input
 - `Array{Float64, 4}`: shape (n × size(s,1) × size(s,2) × size(s,3)) for 3-D input
+
+# See also
+
+`perm_cmp()`, `cluster_perm()`
 """
 function permute(
     s::AbstractArray,
@@ -213,6 +249,12 @@ Return a copy of `x` with all `NaN` and `Missing` values removed.
 # Returns
 
 - `Vector{Float64}`: filtered vector converted to `Float64`
+
+# Examples
+
+```julia
+rmna([1, NaN, 3])
+```
 """
 function rmna(x::AbstractVector)::Vector{Float64}
     # filter missing first (type-level), then NaN (value-level)

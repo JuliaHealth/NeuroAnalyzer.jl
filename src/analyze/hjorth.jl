@@ -125,6 +125,10 @@ Named tuple:
 - `h_act::Matrix{Float64}`: activity, shape (channels, epochs)
 - `h_mob::Matrix{Float64}`: mobility, shape (channels, epochs)
 - `h_comp::Matrix{Float64}`: complexity, shape (channels, epochs)
+
+# See also
+
+`hfd()`, `ghexp()`, `zipratio()`, `dirinrg()`
 """
 function hjorth(
     obj::NA.NEURO;

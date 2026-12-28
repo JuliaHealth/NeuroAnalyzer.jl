@@ -17,6 +17,10 @@ The EEG stream is imported as the signal; its channel labels, types, units and m
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_recording()`
 """
 function import_xdf(
     file_name::String;

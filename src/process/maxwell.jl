@@ -370,6 +370,10 @@ Read a Neuromag/MEGIN fine-calibration file (`sss_cal.dat`).
 # Returns
 
 - `Dict{String, NamedTuple}`: normalized channel name (e.g. `"MEG113"` for MEG0113) → `(loc = 12-element vector (r0, ex, ey, ez; device frame, m), imb_cal = calibration factor (magnetometers) or 1/3 imbalance terms (gradiometers))`
+
+# See also
+
+`read_cross_talk()`, `maxwell_filter()`
 """
 function read_fine_calibration(
     file_name::String,
@@ -411,6 +415,10 @@ Named tuple:
 
 - `ch_names::Vector{String}`: normalized channel names (e.g. `"MEG113"` for MEG0113)
 - `decoupler::Matrix{Float64}`: cross-talk (decoupler) matrix
+
+# See also
+
+`read_fine_calibration()`, `maxwell_filter()`
 """
 function read_cross_talk(
     file_name::String,
@@ -524,7 +532,7 @@ Apply Maxwell filtering (signal-space separation, SSS), optionally temporal SSS 
 
 The measured field is expanded into internal (brain) and external (environment) multipole components; data are reconstructed from the regularized internal components only. Bad MEG channels are excluded from the expansion and reconstructed from it (they are marked as good afterwards). Non-MEG channels are not modified. SSP projectors present before SSS are removed (they are not valid after SSS).
 
-The processing follows MNE-Python (`mne.preprocessing.maxwell_filter`, defaults `st_fixed=True`, `st_only=False`): cross-talk compensation of the good channels, tSSS on the original data with the average head position of each buffer, then SSS reconstruction (with movement compensation) at `destination`. `st_overlap = false` and `mc_interp = :zero` give MaxFilter-like non-overlapping tSSS buffers and step changes between head positions.
+The steps of the processing: cross-talk compensation of the good channels, tSSS on the original data with the average head position of each buffer, then SSS reconstruction (with movement compensation) at `destination`. `st_overlap = false` and `mc_interp = :zero` give MaxFilter-like non-overlapping tSSS buffers and step changes between head positions.
 
 # Arguments
 
@@ -547,6 +555,20 @@ The processing follows MNE-Python (`mne.preprocessing.maxwell_filter`, defaults 
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`chpi_head_positions()`, `apply_ssp_projectors()`
+
+# Examples
+
+```julia
+# SSS
+meg = maxwell_filter(meg)
+# tSSS with the calibration files of the MEG system
+meg = maxwell_filter(meg; calibration = "sss_cal.dat", cross_talk = "ct_sparse.fif",
+    st_duration = 10)
+```
 
 # References
 
@@ -595,11 +617,52 @@ end
 """
     maxwell_filter!(obj; <keyword arguments>)
 
-Apply Maxwell filtering (SSS / tSSS / movement compensation) in-place. See `maxwell_filter()` for arguments.
+Apply Maxwell filtering (signal-space separation, SSS), optionally temporal SSS (tSSS) and head movement compensation to Neuromag/MEGIN Vectorview/TRIUX MEG data in-place.
+
+The measured field is expanded into internal (brain) and external (environment) multipole components; data are reconstructed from the regularized internal components only. Bad MEG channels are excluded from the expansion and reconstructed from it (they are marked as good afterwards). Non-MEG channels are not modified. SSP projectors present before SSS are removed (they are not valid after SSS).
+
+The steps of the processing: cross-talk compensation of the good channels, tSSS on the original data with the average head position of each buffer, then SSS reconstruction (with movement compensation) at `destination`. `st_overlap = false` and `mc_interp = :zero` give MaxFilter-like non-overlapping tSSS buffers and step changes between head positions.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous MEG data, 1 epoch); modified in-place
+- `int_order::Int64=8`: order of the internal expansion
+- `ext_order::Int64=3`: order of the external expansion
+- `origin::Union{Symbol, Vector{<:Real}}=:auto`: expansion origin (m) in `coord_frame`; `:auto` uses the head origin fitted to digitization points at import (`coord_frame = :head`) or (0, 0, 0) (`coord_frame = :meg`)
+- `coord_frame::Symbol=:head`: coordinate frame of the expansion, `:head` or `:meg` (use `:meg` for empty-room data)
+- `regularize::Symbol=:in`: `:in` (information-based removal of internal components) or `:none`
+- `mag_scale::Real=100.0`: magnetometer scaling relative to gradiometers (T vs T/m)
+- `calibration::Union{Nothing, String}=nothing`: fine-calibration file (`sss_cal.dat`)
+- `cross_talk::Union{Nothing, String}=nothing`: cross-talk compensation file (`ct_sparse.fif`)
+- `st_duration::Union{Nothing, Real}=nothing`: tSSS buffer length (s); `nothing` = SSS only
+- `st_correlation::Real=0.98`: tSSS subspace correlation limit
+- `st_overlap::Bool=true`: tSSS buffers overlap by 50% and are combined with a Hann window; `false`: non-overlapping buffers (a short last buffer is merged into the previous one)
+- `head_pos::Union{Nothing, AbstractMatrix{<:Real}}=nothing`: head positions for movement compensation, as returned by `chpi_head_positions()` (rows: t (s, from the start of the recording), q1, q2, q3, x, y, z, gof, err, v; device → head); the recording's device → head transform is used before the first position; times in MaxFilter / MNE-Python head position files (`.pos`) are from the start of the acquisition: subtract `obj.header.recording[:first_time]`
+- `mc_interp::Symbol=:hann`: interpolation of the reconstruction between consecutive head positions: `:hann` (cos²), `:linear` or `:zero` (step change)
+- `destination::Union{Nothing, AbstractMatrix{<:Real}, AbstractVector{<:Real}}=nothing`: head position to transform data to: 4 × 4 device → head transform or 3-element translation (m, without rotation); default: the recording's device → head transform
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`chpi_head_positions()`, `apply_ssp_projectors()`
+
+# Examples
+
+```julia
+# SSS
+maxwell_filter!(meg)
+# tSSS with the calibration files of the MEG system
+maxwell_filter!(meg; calibration = "sss_cal.dat", cross_talk = "ct_sparse.fif",
+    st_duration = 10)
+```
+
+# References
+
+1. Taulu S, Kajola M. Presentation of electromagnetic multichannel data: the signal space separation method. J Appl Phys. 2005;97(12):124905.
+2. Taulu S, Simola J. Spatiotemporal signal space separation method for rejecting nearby interference in MEG measurements. Phys Med Biol. 2006;51(7):1759–1768.
 """
 function maxwell_filter!(
     obj::NA.NEURO;

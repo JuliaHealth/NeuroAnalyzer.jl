@@ -26,7 +26,7 @@ Plot signal from a NEURO object.
     - `:butterfly`: butterfly plot showing all channels overlaid
     - `:stack`: for ERP/ERF/MEP
     - `:topo`: for ERP/ERF
-- `avg::Bool=false`: plot averaged channel in butterfly plot
+- `avg::Bool=true`: plot averaged channel in butterfly plot
 - `ci95::Bool=false`: plot averaged channels and 95% CI in butterfly plot
 - `n_channels::Int64=20`: number of visible channels
 - `n_epochs::Int64=5`: number of visible epochs
@@ -38,7 +38,7 @@ Plot signal from a NEURO object.
 - `yrev::Bool=false`: if `true`, reverse the y-axis (for ERP/ERF/MEP)
 - `smooth::Bool=false`: if `true`, smooth the image using Gaussian blur (for ERP/ERF/MEP)
 - `ks::Int64=3`: kernel size of the Gaussian blur (larger kernel means more smoothing) (for ERP/ERF/MEP)
-- `zl::Bool`: if `true`, draw a dashed line at t = 0 (for ERP/ERF/MEP)
+- `zl::Bool=true`: if `true`, draw a dashed line at t = 0 (for ERP/ERF/MEP)
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `res::Int64=1`: resampling factor (draw every `res`-nth sample)
 - `snap::Bool=true`: snap to grid when placing markers
@@ -50,6 +50,17 @@ Plot signal from a NEURO object.
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_cont()`, `plot_ep()`
+
+# Examples
+
+```julia
+plot(eeg; ch = "eeg", seg = (0, 20), gui = false)
+plot(eeg; ch = "eeg", type = :butterfly, gui = false)
+```
 """
 function plot(
     obj::NA.NEURO;
@@ -216,6 +227,19 @@ Plot two signals from NEURO objects for comparison (e.g. before and after proces
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_cont()`, `plot_ep()`
+
+# Examples
+
+```julia
+# the signal before (black) and after (blue) filtering
+flt = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :fir, ftype = :lp, cutoff = 20,
+    bw = 5)
+plot(flt, eeg; ch = "eeg", gui = false)
+```
 """
 function plot(
     obj1::NA.NEURO,
@@ -275,6 +299,10 @@ Plot a continuous signal with time and amplitude axes.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot()`, `plot_cont()`
 """
 function plot_signal(
     t::AbstractVector,

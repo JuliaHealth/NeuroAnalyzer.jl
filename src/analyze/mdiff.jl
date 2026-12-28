@@ -172,12 +172,12 @@ Calculate the mean difference and its bootstrap p-value for two NEURO objects.
 # Arguments
 
 - `obj1::NeuroAnalyzer.NEURO`: input NEURO object
-- `obj2:NeuroAnalyzer.NEURO`
+- `obj2::NeuroAnalyzer.NEURO`
 - `ch1::Union{String, Vector{String}, Regex}`: channel name(s) in `obj1`
 - `ch2::Union{String, Vector{String}, Regex}`: channel name(s) in `obj2`
 - `ep1::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj1`; `:all`: all epochs
 - `ep2::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj2`; `:all`: all epochs
-- `n::Int64`: number of bootstraps
+- `n::Int64=3`: number of bootstraps
 - `method::Symbol=:absdiff`: test statistic:
     - `:absdiff`: maximum absolute difference
     - `:diff2int`: integrated area of the squared difference
@@ -191,6 +191,18 @@ Named tuple:
 - `st::Matrix{Float64}`: bootstrap distributions, shape `(epochs, channels*n)`
 - `sts::Vector{Float64}`: observed statistics per epoch
 - `p::Vector{Float64}`: p-values per epoch
+
+# See also
+
+`vartest()`, `cluster_perm()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+d = mdiff(e, e; ch1 = "Fz", ch2 = "Pz", n = 100)
+d.p
+```
 """
 function mdiff(
     obj1::NA.NEURO,

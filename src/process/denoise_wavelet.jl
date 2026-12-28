@@ -145,6 +145,17 @@ Perform denoising by zeroing a frequency band in the continuous wavelet domain o
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with denoised channels
+
+# See also
+
+`denoise_dwd()`, `denoise_fft()`, `denoise_wien()`, `remove_powerline()`
+
+# Examples
+
+```julia
+# 45-55 Hz
+eeg = denoise_cwd(eeg; ch = "eeg", nf = 50, w = 5)
+```
 """
 function denoise_cwd(
     obj::NA.NEURO;
@@ -180,6 +191,17 @@ Perform denoising by zeroing a frequency band in the continuous wavelet domain i
 # Returns
 
 - `Nothing`
+
+# See also
+
+`denoise_dwd()`, `denoise_fft()`, `denoise_wien()`, `remove_powerline()`
+
+# Examples
+
+```julia
+# 45-55 Hz
+denoise_cwd!(eeg; ch = "eeg", nf = 50, w = 5)
+```
 """
 function denoise_cwd!(
     obj::NA.NEURO;
@@ -323,6 +345,19 @@ Perform denoising using discrete wavelet decomposition (DWD) on selected channel
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with denoised channels
+
+# See also
+
+`denoise_cwd()`, `denoise_fft()`, `denoise_wien()`
+
+# Examples
+
+```julia
+using Wavelets
+# the number of samples must be divisible by a power of 2, e.g. 8 s at 256 Hz: 2048 samples
+e = epoch(eeg; ep_len = 8)
+e = denoise_dwd(e; ch = "eeg", wt = wavelet(WT.db4))
+```
 """
 function denoise_dwd(
     obj::NA.NEURO;
@@ -348,15 +383,28 @@ Perform denoising using discrete wavelet decomposition (DWD) in-place on selecte
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `wt<:DiscreteWavelet`: discrete wavelet, e.g. `wt = wavelet(WT.haar)`; see Wavelets.jl documentation for the list of available wavelets
-- `l::Int64=0`: number of levels, default maximum number of levels available or total transformation
+- `l::Int64=0`: decomposition level; `0` uses the maximum available level (`maxtransformlevels(s)`); must be ≤ `maxtransformlevels(s)`
 - `dnt<:DNFT=VisuShrink(SoftTH(), 1.0)`: threshold type and threshold in units of the noise level (estimated from the finest detail coefficients), see Wavelets.jl documentation for the list of available threshold types; default: soft threshold of 1 × the noise level (the universal threshold of a signal of `n` samples is `VisuShrink(n)`)
-- `smooth::Symbol=:regular`: the smoothing method:
-    - `:regular`: smoothing thresholds all given coefficients
-    - `:undersmooth`: smoothing does not threshold the lowest frequency subspace node of the wavelet transform
+- `smooth::Symbol=:regular`: smoothing method:
+    - `:regular`: threshold all coefficients
+    - `:undersmooth`: do not threshold the lowest-frequency subspace
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`denoise_cwd()`, `denoise_fft()`, `denoise_wien()`
+
+# Examples
+
+```julia
+using Wavelets
+# the number of samples must be divisible by a power of 2, e.g. 8 s at 256 Hz: 2048 samples
+e = epoch(eeg; ep_len = 8)
+denoise_dwd!(e; ch = "eeg", wt = wavelet(WT.db4))
+```
 """
 function denoise_dwd!(
     obj::NA.NEURO;

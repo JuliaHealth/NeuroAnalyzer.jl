@@ -27,6 +27,10 @@ Surfaces, landmarks and channel locations transformed with the matrices of their
 # Returns
 
 - `Matrix{Float64}`: 4×4 affine transform (mm → mm): `[x_head, y_head, z_head, 1] = T * [x, y, z, 1]`
+
+# See also
+
+`import_landmarks()`, `landmarks_frame()`, `landmarks_transform()`, `surface_transform()`, `coregister()`
 """
 function head_frame(
     nasion::AbstractVector{<:Real},
@@ -65,6 +69,18 @@ Return the transform from the coordinates of the anatomical landmarks to the hea
 # Returns
 
 - `Matrix{Float64}`: 4×4 affine transform (mm → mm)
+
+# See also
+
+`import_landmarks()`, `landmarks_frame()`, `landmarks_transform()`, `surface_transform()`, `coregister()`
+
+# Examples
+
+```julia
+lm = import_landmarks("fiducials.fif")
+T = head_frame(lm)
+srf = surface_transform(import_surf("lh.pial"; tkr = true), T)
+```
 """
 function head_frame(lm::DataFrame)::Matrix{Float64}
     all(c -> c in names(lm), ("label", "x", "y", "z")) ||
@@ -106,6 +122,18 @@ Transform the vertices of a surface with a 4×4 affine transform, e.g. to the he
 # Returns
 
 - `NeuroAnalyzer.SURFACE`
+
+# See also
+
+`landmarks_transform()`, `head_frame()`
+
+# Examples
+
+```julia
+lm = import_landmarks("fiducials.fif")
+T = head_frame(lm)
+srf = surface_transform(import_surf("lh.pial"; tkr = true), T)
+```
 """
 function surface_transform(
     srf::NA.SURFACE,
@@ -140,6 +168,17 @@ Transform anatomical landmarks (`import_landmarks()`) with a 4×4 affine transfo
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`import_landmarks()`, `landmarks_frame()`, `head_frame()`
+
+# Examples
+
+```julia
+lm = import_landmarks("fiducials.fif")
+lm = landmarks_transform(lm, head_frame(lm))
+```
 """
 function landmarks_transform(
     lm::DataFrame,
@@ -175,6 +214,18 @@ Transform channel locations with a 4×4 affine transform (mm), e.g. to the head 
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`head_frame()`, `coregister()`, `locs_project()`, `locs_head_frame()`
+
+# Examples
+
+```julia
+# 10 mm up
+T = [1 0 0 0; 0 1 0 0; 0 0 1 10; 0 0 0 1]
+locs = locs_transform(locs, T; unit = "mm")
+```
 """
 function locs_transform(
     locs::DataFrame,
@@ -202,17 +253,29 @@ end
 """
     locs_transform!(locs, T; <keyword arguments>)
 
-Transform channel locations with a 4×4 affine transform (mm), see `locs_transform()`.
+Transform channel locations in-place with a 4×4 affine transform (mm), e.g. to the head frame of the landmarks of the montage (`head_frame()`). The locations keep their unit; Cartesian, spherical and polar coordinates are updated. Channels without a position (all coordinates 0) are left unchanged.
 
 # Arguments
 
-- `locs::DataFrame`
+- `locs::DataFrame`: modified in-place
 - `T::AbstractMatrix{<:Real}`: 4×4 affine transform (mm → mm, positive determinant)
 - `unit::Union{Nothing, String}=nothing`: unit of the locations: `"m"`, `"cm"` or `"mm"`; `nothing`: guessed from the size of the head (see `locs_coord()`)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`head_frame()`, `coregister()`, `locs_project()`, `locs_head_frame()`
+
+# Examples
+
+```julia
+# 10 mm up
+T = [1 0 0 0; 0 1 0 0; 0 0 1 10; 0 0 0 1]
+locs_transform!(locs, T; unit = "mm")
+```
 """
 function locs_transform!(
     locs::DataFrame,
@@ -226,7 +289,7 @@ end
 """
     locs_transform(obj, T; <keyword arguments>)
 
-Transform the channel locations of `obj` with a 4×4 affine transform (mm), e.g. to the head frame of the landmarks of the montage (`head_frame()`), see `locs_transform()`. The unit of the locations is kept (`locs_coord()`); the coordinate system is set to `system`.
+Transform the channel locations of `obj` with a 4×4 affine transform (mm), e.g. to the head frame of the landmarks of the montage (`head_frame()`). The unit of the locations is kept (`locs_coord()`); the coordinate system is set to `system`.
 
 # Arguments
 
@@ -237,6 +300,10 @@ Transform the channel locations of `obj` with a 4×4 affine transform (mm), e.g.
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`head_frame()`, `coregister()`, `locs_project()`, `locs_head_frame()`
 """
 function locs_transform(
     obj::NA.NEURO,
@@ -251,17 +318,21 @@ end
 """
     locs_transform!(obj, T; <keyword arguments>)
 
-Transform the channel locations of `obj` with a 4×4 affine transform (mm), see `locs_transform()`.
+Transform the channel locations of `obj` in-place with a 4×4 affine transform (mm), e.g. to the head frame of the landmarks of the montage (`head_frame()`). The unit of the locations is kept (`locs_coord()`); the coordinate system is set to `system`.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`
+- `obj::NeuroAnalyzer.NEURO`: modified in-place
 - `T::AbstractMatrix{<:Real}`: 4×4 affine transform (mm → mm, positive determinant)
 - `system::String="CapTrak"`: coordinate system of the transformed locations (BIDS name; `"CapTrak"`: head frame of `head_frame()`)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`head_frame()`, `coregister()`, `locs_project()`, `locs_head_frame()`
 """
 function locs_transform!(
     obj::NA.NEURO,
@@ -303,7 +374,11 @@ end
 """
     locs_head_frame(obj)
 
-Return a copy of `obj` with the channel locations moved back to the head frame of the digitized anatomical landmarks (Neuromag/MNE-Python head coordinates, BIDS `CapTrak`, see `head_frame()`), see `locs_head_frame!()`.
+Return a copy of `obj` with the channel locations moved back to the head frame of the digitized anatomical landmarks (Neuromag/MNE-Python head coordinates, BIDS `CapTrak`, see `head_frame()`).
+
+`import_fiff()` stores the positions of MEG sensors and EEG electrodes in the head frame, centered on the sphere fitted to the digitized head shape (as needed by topographic maps, interpolation, CSD, etc.); the center is stored in the header. `locs_head_frame()` adds it back, so the positions match the landmarks of the recording (`import_landmarks()`) and the surfaces in the same head frame (`surface_transform()`), e.g. for `plot_locs3d(obj; frame = :head)` or BIDS (`CapTrak`). The unit is kept and the coordinate system is set to `"CapTrak"`.
+
+It applies to the locations as imported by `import_fiff()`: an error is thrown if the center is not stored (other formats, MEG sensors in the device frame, e.g. empty-room recordings) or if most locations have been changed or transformed since the import (see `locs_coord()`).
 
 # Arguments
 
@@ -312,6 +387,10 @@ Return a copy of `obj` with the channel locations moved back to the head frame o
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`head_frame()`, `locs_transform()`, `locs_coord()`
 """
 function locs_head_frame(obj::NA.NEURO)::NA.NEURO
     obj_new = deepcopy(obj)
@@ -322,19 +401,23 @@ end
 """
     locs_head_frame!(obj)
 
-Move the channel locations back to the head frame of the digitized anatomical landmarks (Neuromag/MNE-Python head coordinates, BIDS `CapTrak`, see `head_frame()`).
+Move the channel locations of `obj` back to the head frame of the digitized anatomical landmarks (Neuromag/MNE-Python head coordinates, BIDS `CapTrak`, see `head_frame()`) in-place.
 
-`import_fiff()` stores the positions of MEG sensors and EEG electrodes in the head frame, centered on the sphere fitted to the digitized head shape (as needed by topographic maps, interpolation, CSD, etc.); the center is stored in the header. `locs_head_frame!()` adds it back, so the positions match the landmarks of the recording (`import_landmarks()`) and the surfaces in the same head frame (`surface_transform()`), e.g. for `plot_locs3d(obj; frame = :head)` or BIDS (`CapTrak`). The unit is kept and the coordinate system is set to `"CapTrak"`.
+`import_fiff()` stores the positions of MEG sensors and EEG electrodes in the head frame, centered on the sphere fitted to the digitized head shape (as needed by topographic maps, interpolation, CSD, etc.); the center is stored in the header. `locs_head_frame()` adds it back, so the positions match the landmarks of the recording (`import_landmarks()`) and the surfaces in the same head frame (`surface_transform()`), e.g. for `plot_locs3d(obj; frame = :head)` or BIDS (`CapTrak`). The unit is kept and the coordinate system is set to `"CapTrak"`.
 
 It applies to the locations as imported by `import_fiff()`: an error is thrown if the center is not stored (other formats, MEG sensors in the device frame, e.g. empty-room recordings) or if most locations have been changed or transformed since the import (see `locs_coord()`).
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`
+- `obj::NeuroAnalyzer.NEURO`: modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`head_frame()`, `locs_transform()`, `locs_coord()`
 """
 function locs_head_frame!(obj::NA.NEURO)::Nothing
     t = _locs_head_frame_t(obj)

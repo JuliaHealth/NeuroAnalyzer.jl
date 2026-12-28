@@ -80,6 +80,10 @@ Compressed or encrypted exports are not supported.
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_digitrack()`, `import_recording()`
 """
 function import_dtee(
     file_name::String;

@@ -135,6 +135,16 @@ The reference is the mean of the selected channels in each epoch (`ref = :channe
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with denoised channels
+
+# See also
+
+`denoise_cwd()`, `denoise_dwd()`, `denoise_fft()`
+
+# Examples
+
+```julia
+eeg = denoise_wien(eeg; ch = "eeg")
+```
 """
 function denoise_wien(
     obj::NA.NEURO;
@@ -151,18 +161,32 @@ end
 """
     denoise_wien!(obj; <keyword arguments>)
 
-Denoise selected channels of a NEURO object in-place with a Wiener filter (see `denoise_wien()`).
+Denoise selected channels of a NEURO object in-place with a Wiener filter that keeps the signal common to the channels (or epochs).
+
+The reference is the mean of the selected channels in each epoch (`ref = :channels`) or the mean of the epochs of each channel (`ref = :epochs`, e.g. the ERP). The noise of each signal is its difference from the reference. At each frequency, the signal is multiplied by `Ŝ / (Ŝ + N)`, where `Ŝ` is the power of the common signal (power of the reference minus the noise left in it) and `N` the noise power of the signal: frequencies at which the signal follows the reference are kept, frequencies dominated by activity not shared with the reference are attenuated. The filter does not shift the phase.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `ref::Symbol=:channels`: reference: `:channels` (mean of the selected channels) or `:epochs` (mean of the epochs of each channel)
-- `fsmooth::Real=2`: width (Hz) of the moving average smoothing the power spectra
+- `ref::Symbol=:channels`: reference:
+    - `:channels`: mean of the selected channels (in each epoch); requires ≥ 2 channels
+    - `:epochs`: mean of the epochs of each channel; requires ≥ 2 epochs
+- `fsmooth::Real=2`: width (Hz) of the moving average smoothing the power spectra; `0` for no smoothing
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`denoise_cwd()`, `denoise_dwd()`, `denoise_fft()`
+
+# Examples
+
+```julia
+denoise_wien!(eeg; ch = "eeg")
+```
 """
 function denoise_wien!(
     obj::NA.NEURO;

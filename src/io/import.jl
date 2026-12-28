@@ -271,6 +271,10 @@ Determine file format using content signature first and extension second.
 # Returns
 
 - `ext_fmt::Symbol`
+
+# See also
+
+`import_recording()`
 """
 function detect_format(file_name::String)::Symbol
     # a folder: EGI MFF recording, CTF dataset, DigiTrack exam (e.g. an exported .dtEE folder) with
@@ -394,7 +398,9 @@ Labels that would become identical after cleaning keep their original form.
 
 Sampling rates are stored as integers. A non-integer rate is converted on import: if `k × fs` is an integer for some `k ≤ 16`, the data are upsampled exactly by `k` (e.g. NIRx 12.5 Hz → 25 Hz, keeping the original samples); otherwise they are resampled to the nearest integer rate. Rates within 0.01% of an integer (e.g. estimated from time stamps) are only rounded.
  
+
 # Arguments
+
  
 - `file_name::String`: name of the file to load
 - `detect_type::Bool=true`: infer channel type from channel label
@@ -406,10 +412,25 @@ Sampling rates are stored as integers. A non-integer rate is converted on import
 - `series::Union{Nothing, String}=nothing`: signal of NWB files with several series (path or name, see `nwb_series()`); `nothing`: the first `ElectricalSeries`
 - `line_frequency::Real=50`: power line frequency in Hz (50 or 60), saved in the header, for the formats that do not store it (all except FIFF, SNIRF, NIRS, NIRx, DuoMAG, BTi/4D, FIL OPM-MEG)
  
+
 # Returns
+
  
 - `NeuroAnalyzer.NEURO`: for EEG, MEG, and fNIRS data
 - `DataFrame`: when `type = :events` (FieldTrip `.mat` files)
+
+# See also
+
+`detect_format()`, `export_recording()`, `load_neuro()`
+
+# Examples
+
+```julia
+# the format is detected
+eeg = import_recording("recording.edf")
+# arguments of the importer
+eeg = import_recording("recording.edf"; detect_type = false)
+```
 """
 function import_recording(
     file_name::String;

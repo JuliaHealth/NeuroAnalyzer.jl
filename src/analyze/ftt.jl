@@ -26,6 +26,17 @@ Named tuple:
 - `t_sdsd::Float64`: standard deviation of successive differences [ms]: `std(diff(ITI))`
 
 Intervals and their successive differences are computed within trials; values are `NaN` when there are too few taps.
+
+# See also
+
+`ftt()`
+
+# Examples
+
+```julia
+t = ftt(; duration = 5, trials = 2, interval = 2)
+ftt_analyze(t)
+```
 """
 function ftt_analyze(
     t::@NamedTuple{

@@ -18,6 +18,10 @@ Both the new format (32-bit floats) and the old format (16-bit integers / 100) a
 # Returns
 
 - `Vector{Float64}`: values (one per vertex)
+
+# See also
+
+`import_inflated()`, `import_annot()`, `import_surf()`, `plot_surface()`
 """
 function import_curv(file_name::String)::Vector{Float64}
     # validate
@@ -86,6 +90,10 @@ Inflated surfaces show the whole cortex, the sulci included, as a smooth surface
 # Returns
 
 - `NeuroAnalyzer.SURFACE`
+
+# See also
+
+`import_curv()`, `import_annot()`, `import_surf()`, `stc_surface()`, `plot_stc()`
 """
 function import_inflated(
     file_name::String;

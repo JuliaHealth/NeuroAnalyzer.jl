@@ -29,6 +29,10 @@ With the head model of `run_freesurfer()` (`head`) and the digitized points of t
 # Returns
 
 - `NeuroAnalyzer.FORWARD`: free orientation, head frame; gain in V per A·m
+
+# See also
+
+`forward()`, `inverse_operator()`, `noise_cov()`
 """
 function forward_eeg(
     eeg::DataFrame,
@@ -338,6 +342,18 @@ With the head model of `run_freesurfer()` (`head`), the head is coregistered wit
 # Returns
 
 - `NeuroAnalyzer.FORWARD`: free orientation, head frame
+
+# See also
+
+`forward_eeg()`, `inverse_operator()`, `import_fwd()`, `export_fwd()`
+
+# Examples
+
+```julia
+bem = bem_solve(import_bem("bem"))
+src = import_src("oct-6-src.fif")
+fwd = forward("raw.fif", src, bem, import_trans("trans.fif"))
+```
 """
 function forward(
     file_name::String,

@@ -96,6 +96,15 @@ Named tuple:
 # Notes
 
 S2 may be rank-deficient (e.g. average reference, removed ICA components, interpolated channels): the problem is solved in the subspace of the reference signal (eigenvalues of S2 above 1e-9 of the largest one).
+
+# Examples
+
+```julia
+# maximize the power of the alpha band relative to the broadband signal
+alpha = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :fir, ftype = :bp,
+    cutoff = (8, 13), bw = 2)
+g = ged(alpha, eeg; ch1 = "eeg", ch2 = "eeg")
+```
 """
 function ged(
     obj1::NA.NEURO,

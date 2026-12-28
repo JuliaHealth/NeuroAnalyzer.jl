@@ -16,14 +16,14 @@ Bad segments (markers of type `"BAD"`) are shaded: over all channels, or over th
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `markers::Bool`: if `true`, draw markers if available, with their labels above the plot (long labels are shortened)
+- `markers::Bool=true`: if `true`, draw markers if available, with their labels above the plot (long labels are shortened)
 - `marker_color::Symbol=:value`: colors of the marker lines: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
 - `scale::Bool=true`: if `true`, draw scale reference
 - `group_ch::Bool=true`: if `true`, group channels by type (e.g. EEG, EOG, ECG)
 - `type::Symbol=:normal`: plot type:
     - `:normal`: standard multi-channel plot
     - `:butterfly`: butterfly plot showing all channels overlaid
-- `avg::Bool=false`: if `true`, plot averaged channel in butterfly plot
+- `avg::Bool=true`: if `true`, plot averaged channel in butterfly plot
 - `ci95::Bool=false`: if `true`, plot mean and ±95% confidence interval of averaged channels in butterfly plot
 - `n_channels::Int64=20`: maximum number of visible channels
 - `res::Int64=1`: resampling factor (draw every `res`-nth sample)
@@ -34,6 +34,10 @@ Bad segments (markers of type `"BAD"`) are shaded: over all channels, or over th
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_ep()`, `plot()`
 """
 function plot_cont(
     obj::NA.NEURO;
@@ -743,6 +747,10 @@ Closing the window does not stop the recording. The window is not updated during
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true`
+
+# See also
+
+`plot_ep()`, `plot()`
 """
 function plot_cont(
     r::NA.RECORDER;

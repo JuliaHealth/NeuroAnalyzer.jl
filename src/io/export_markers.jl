@@ -16,6 +16,10 @@ If the markers table is empty, a warning is issued and no file is written.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`import_markers()`, `add_markers()`
 """
 function export_markers(
     obj::NA.NEURO;

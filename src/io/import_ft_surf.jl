@@ -64,6 +64,10 @@ Coordinates are converted to mm (field `unit`). The coordinate system (field `co
 # Returns
 
 - `Vector{NeuroAnalyzer.SURFACE}`: meshes in the order of the file (head models: order of the boundaries)
+
+# See also
+
+`import_ft()`, `import_bst_surf()`, `plot_surface()`
 """
 function import_ft_surf(
     file_name::String;

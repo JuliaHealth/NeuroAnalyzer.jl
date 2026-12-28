@@ -54,6 +54,19 @@ Detect the positive and negative peak of each channel's ERP/ERF/MEP or averaged 
 # Returns
 
 - `Matrix{Int64}`: shape `(channels, 2)` - column 1 is the positive peak sample index, column 2 is the negative peak sample index
+
+# See also
+
+`amp_at()`, `avgamp_at()`, `maxamp_at()`, `minamp_at()`, `plot_erp()`, `erp_auc()`, `average_epochs()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+p = erp_peaks(erp)
+# latencies of the positive peaks (s)
+erp.epoch_time[p[:, 1]]
+```
 """
 function erp_peaks(obj::NA.NEURO)::Matrix{Int64}
     # validate
@@ -89,6 +102,17 @@ Calculate amplitude at a given time point.
 # Returns
 
 - `Matrix{Float64}`: amplitude for each channel per epoch, shape (channels, epochs) or `(channels, 1)` for continuous objects
+
+# See also
+
+`avgamp_at()`, `maxamp_at()`, `minamp_at()`, `erp_peaks()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+a = amp_at(erp; t = 0.1)
+```
 """
 function amp_at(obj::NA.NEURO; t::Real)::Matrix{Float64}
     # validate
@@ -111,6 +135,18 @@ Calculate mean amplitude over a time segment.
 # Returns
 
 - `Matrix{Float64}`: mean amplitude for each channel per epoch, shape (channels, epochs) or `(channels, 1)` for continuous objects
+
+# See also
+
+`amp_at()`, `maxamp_at()`, `minamp_at()`, `erp_peaks()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+# mean amplitude between 100 and 200 ms
+a = avgamp_at(erp; t = (0.1, 0.2))
+```
 """
 function avgamp_at(obj::NA.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
     return _amp_seg(mean, obj, t)
@@ -129,6 +165,17 @@ Calculate maximum amplitude over a time segment.
 # Returns
 
 - `Matrix{Float64}`: maximum amplitude for each channel per epoch, shape (channels, epochs) or `(channels, 1)` for continuous objects
+
+# See also
+
+`amp_at()`, `avgamp_at()`, `minamp_at()`, `erp_peaks()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+a = maxamp_at(erp; t = (0.1, 0.2))
+```
 """
 function maxamp_at(obj::NA.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
     return _amp_seg(maximum, obj, t)
@@ -147,6 +194,17 @@ Calculate minimum amplitude over a time segment.
 # Returns
 
 - `Matrix{Float64}`: minimum amplitude for each channel per epoch, shape (channels, epochs) or `(channels, 1)` for continuous objects
+
+# See also
+
+`amp_at()`, `avgamp_at()`, `maxamp_at()`, `erp_peaks()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+a = minamp_at(erp; t = (0.1, 0.2))
+```
 """
 function minamp_at(obj::NA.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
     return _amp_seg(minimum, obj, t)
@@ -171,6 +229,17 @@ Compute area under curve of an ERP/ERF/MEP or an averaged NIRS response (epoch 1
 # Returns
 
 - `Vector{Float64}`: area under the curve for each channel (`:neg`: negative area)
+
+# See also
+
+`erp_peaks()`, `avgamp_at()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+a = erp_auc(erp; ch = "eeg", seg = (0.1, 0.3))
+```
 """
 function erp_auc(
     obj::NA.NEURO;

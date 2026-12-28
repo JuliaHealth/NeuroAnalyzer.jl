@@ -82,6 +82,18 @@ Remove an artifact from one channel and one epoch of a NEURO object using contin
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with the artifact removed from the specified channel and epoch
+
+# See also
+
+`denoise_cwd()`, `ica_remove()`, `plinterpolate_channel()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+# 1-5 Hz between 2 and 3 s of epoch 1
+e = artrem_cwd(e; ch = "Fp1", ep = 1, tseg = (2, 3), fseg = (1, 5))
+```
 """
 function artrem_cwd(
     obj::NA.NEURO;
@@ -119,6 +131,18 @@ Remove an artifact from one channel and one epoch of a NEURO object in-place usi
 # Returns
 
 - `Nothing`
+
+# See also
+
+`denoise_cwd()`, `ica_remove()`, `plinterpolate_channel()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+# 1-5 Hz between 2 and 3 s of epoch 1
+artrem_cwd!(e; ch = "Fp1", ep = 1, tseg = (2, 3), fseg = (1, 5))
+```
 """
 function artrem_cwd!(
     obj::NA.NEURO;

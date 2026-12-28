@@ -24,6 +24,16 @@ ACW markers are the ACW values averaged across epochs (not the ACW of the averag
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`acor()`, `acw()`
+
+# Examples
+
+```julia
+plot_acf(eeg; ch = "Fz", l = 1)
+```
 """
 function plot_acf(
     obj::NA.NEURO;

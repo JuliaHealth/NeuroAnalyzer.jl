@@ -165,6 +165,10 @@ The meshes are the scalp and cortex of the ICBM152 template head (Brainstorm), o
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_locs()`, `plot_locs_nirs()`, `plot_gridlocs()`
 """
 function plot_locs3d(
     locs::DataFrame;
@@ -378,10 +382,11 @@ Keyboard shortcuts: `HOME` (initial view), `r` (right), `l` (left), `f` (front),
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `sch::Union{String, Vector{String}, Regex}`: significant channels to highlight
+- `sch::Union{String, Vector{String}, Regex}=""`: significant channels to highlight
 - `slabels::Bool=true`: if `true`, plot sensor labels
-- `head_labels::Bool=true`: if `true`, plot head labels
+- `head_labels::Bool=false`: if `true`, plot head labels
 - `cart::Bool=false`: if `true`, use Cartesian coordinates, otherwise use polar coordinates for XY plane and spherical coordinates for XZ and YZ planes
+- `mono::Bool=false`: if `true`, use a monochrome palette
 - `cam::Tuple{Real, Real}=(20, 45)`: camera position as (XY plane angle, XZ plane angle) in degrees
 - `mesh_type::Symbol=:disabled`: type of mesh to plot:
     - `:disabled`: no mesh
@@ -396,6 +401,16 @@ Keyboard shortcuts: `HOME` (initial view), `r` (right), `l` (left), `f` (front),
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_locs()`, `plot_locs_nirs()`, `plot_gridlocs()`
+
+# Examples
+
+```julia
+plot_locs3d(eeg; ch = "eeg", mesh_type = :head, gui = false)
+```
 """
 function plot_locs3d(
     obj::NA.NEURO;

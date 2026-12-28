@@ -2711,6 +2711,29 @@ r2 = NA._cpsd(ya, xa; fs = fs, method = :stft, wlen = 256, wstep = 64)
 r1 = NA._cpsd(xa, ya; fs = fs, method = :stft, wlen = 256, wstep = 64)
 @test r2.pxy ≈ conj.(r1.pxy)
 @test_throws ArgumentError NA._cpsd(xa, ya; fs = fs, method = :x)
+# default step: the windows overlap by 90%
+@test NA._cpsd(xa, ya; fs = fs, method = :stft, wlen = 256).pxy ==
+      NA._cpsd(xa, ya; fs = fs, method = :stft, wlen = 256, wstep = 26).pxy
+@test NA._coherence(xa, ya; fs = fs, method = :stft, wlen = 256).msc ==
+      NA._coherence(xa, ya; fs = fs, method = :stft, wlen = 256, wstep = 26).msc
+@test size(NA._fchunks(100; wlen = 2), 1) == 99
+@test NA._cpsd(xa, ya; fs = fs, method = :stft, wlen = 256, wstep = 256).pxy isa Vector
+@test_throws ArgumentError NA._cpsd(
+    xa,
+    ya;
+    fs = fs,
+    method = :stft,
+    wlen = 256,
+    wstep = 257,
+)
+@test_throws ArgumentError NA._coherence(
+    xa,
+    ya;
+    fs = fs,
+    method = :stft,
+    wlen = 256,
+    wstep = 0,
+)
 # the sign of the phase is the same for all methods: positive if s2 lags s1
 let t = (0:2559) ./ 256, N = NA
     s1, s2 = sin.(2π * 10 .* t), sin.(2π * 10 .* t .- π / 4)

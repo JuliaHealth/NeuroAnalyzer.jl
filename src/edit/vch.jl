@@ -15,6 +15,17 @@ The formula is evaluated element-wise, sample by sample (it is broadcast with `@
 # Returns
 
 - `Array{Float64, 3}`: shape (1, time, epochs)
+
+# See also
+
+`apply()`, `append_channel()`
+
+# Examples
+
+```julia
+# mean of two channels
+s = vch(eeg; f = "(F3 + F4) / 2")
+```
 """
 function vch(obj::NA.NEURO; f::String)::Array{Float64, 3}
     # number of epochs

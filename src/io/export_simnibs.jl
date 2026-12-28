@@ -398,6 +398,10 @@ Positions are labels of the EEG cap of the montage (`subpath/eeg_positions/<cap>
 # Returns
 
 - `Nothing`
+
+# See also
+
+`run_simnibs()`, `import_simnibs()`, `nibs_montage()`, `nibs_protocol()`
 """
 function export_simnibs(
     file_name::String,

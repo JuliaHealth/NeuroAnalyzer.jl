@@ -23,7 +23,7 @@ Computes the log-ratio and normalized difference of mean band power between two 
     - `:gh`: Gaussian and Hilbert transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
@@ -37,6 +37,18 @@ Named tuple:
 
 - `asi::Float64`: log band asymmetry
 - `nasi::Float64`: normalized band asymmetry
+
+# See also
+
+`lat_idx()`, `band_power()`
+
+# Examples
+
+```julia
+# frontal alpha asymmetry
+a = asy_idx(eeg; ch1 = ["F3", "F7"], ch2 = ["F4", "F8"], flim = (8, 13))
+a.asi
+```
 """
 function asy_idx(
     obj::NA.NEURO;

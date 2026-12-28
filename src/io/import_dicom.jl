@@ -129,6 +129,10 @@ List the image series of DICOM files.
 # Returns
 
 - `DataFrame`: one row per series: `number` (series number), `description`, `modality`, `files`, `frames` (images; enhanced files hold many), `rows`, `columns`, `uid` (series instance UID), sorted by series number
+
+# See also
+
+`import_dicom()`
 """
 function dicom_series(path::String)::DataFrame
     _, hs = _dicom_headers(_dicom_files(path))
@@ -173,6 +177,17 @@ Classic (one image per file, e.g. MR Image Storage) and enhanced (multi-frame: a
 # Returns
 
 - `NeuroAnalyzer.MRI`
+
+# See also
+
+`dicom_series()`, `import_nifti()`, `plot_slices()`
+
+# Examples
+
+```julia
+dicom_series("DICOM")
+mri = import_dicom("DICOM"; series = 2)
+```
 """
 function import_dicom(
     path::String;

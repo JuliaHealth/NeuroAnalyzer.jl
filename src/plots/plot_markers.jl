@@ -45,6 +45,17 @@ Plot the markers (events) of an object over time: one row for each marker value 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`view_marker()`, `add_marker()`, `channel2marker()`
+
+# Examples
+
+```julia
+plot_markers(eeg)
+plot_markers(eeg; by = "type", tlim = (0, 60))
+```
 """
 function plot_markers(
     obj::NA.NEURO;
@@ -77,6 +88,10 @@ Plot a marker table (e.g. from `import_markers()`) over time: one row for each m
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`view_marker()`, `add_marker()`, `channel2marker()`
 """
 function plot_markers(
     markers::DataFrame;

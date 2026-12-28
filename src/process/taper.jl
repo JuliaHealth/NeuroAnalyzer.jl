@@ -67,11 +67,21 @@ Taper the signal.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `t::Vector{<:Real}`
+- `t::Vector{<:Real}`: taper; its length must be the epoch length
 
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`generate_window()`, `reflect()`
+
+# Examples
+
+```julia
+eeg = taper(eeg; ch = "eeg", t = generate_window(:hann, epoch_len(eeg)))
+```
 """
 function taper(
     obj::NA.NEURO;
@@ -87,17 +97,27 @@ end
 """
     taper!(obj; <keyword arguments>)
 
-Taper the signal.
+Taper the signal in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `t::Vector{<:Real}`
+- `t::Vector{<:Real}`: taper; its length must be the epoch length
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`generate_window()`, `reflect()`
+
+# Examples
+
+```julia
+taper!(eeg; ch = "eeg", t = generate_window(:hann, epoch_len(eeg)))
+```
 """
 function taper!(
     obj::NA.NEURO;

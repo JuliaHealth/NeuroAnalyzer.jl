@@ -709,7 +709,7 @@ Default method is Welch's periodogram.
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `adaptive::Bool=true`: if `true`, combine Slepian eigenspectra using Thomson's adaptive weights, otherwise use equal weights (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple, cycles vary per frequency: `ncyc = linspace(ncyc[1], ncyc[2], nfrq)`
 - `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
@@ -727,6 +727,19 @@ Named tuple:
 
 - Setting `demean=true` reduces (but doesn't fully eliminate) DC contamination; the 0 Hz bin is still present in the output.
 - `:welch`, `:fft`, `:mt` and `:stft` return a one-sided PSD (units²/Hz). `:mw` and `:gh` return band power (units²) at each frequency and are not directly comparable with the other methods.
+
+# See also
+
+`band_power()`, `band_mpower()`, `total_power()`, `psd_rel()`, `plot_psd()`, `plot_psd_3d()`, `plot_psd_topo()`, `spectrogram()`
+
+# Examples
+
+```julia
+p = psd(eeg; ch = "eeg")
+# multi-taper, dB
+p = psd(eeg; ch = "eeg", method = :mt, nt = 7, db = true)
+plot_psd(p.f, p.p[:, :, 1])
+```
 """
 function psd(
     obj::NA.NEURO;
@@ -806,6 +819,10 @@ Named tuple:
 - The 0 Hz bin is omitted: a Morlet wavelet is undefined at 0 Hz.
 - Each kernel is normalized to unit gain at its centre frequency and spans ±3 SD of its Gaussian (at least ±1 s), so low-frequency kernels are not truncated. Kernels longer than the signal give edge-dominated estimates.
 - Power at each frequency is the median over time of the squared wavelet magnitude (robust to transients; ≈ 0.69 × the mean for Gaussian noise). Values are band power, not PSD (units²/Hz); the Hanning window reduces power by ≈ 0.375.
+
+# See also
+
+`ghpsd()`, `psd()`
 """
 function mwpsd(
     s::AbstractVector;
@@ -884,6 +901,10 @@ Named tuple:
 
 - `filter_g` returns the amplitude envelope of the band-limited (analytic) signal, so power is its square averaged over time.
 - Values are band power, not PSD (units²/Hz); the Hanning window reduces power by ≈ 0.375.
+
+# See also
+
+`mwpsd()`, `psd()`
 """
 function ghpsd(
     s::AbstractVector;

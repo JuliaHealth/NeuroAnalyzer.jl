@@ -24,6 +24,10 @@ The positions of the EEG channels in the file are the 2-D layout of the display 
 # Notes
 
 Based on `loadcnt.m` by Sean Fitzgibbon and Arnaud Delorme (https://cnl.salk.edu/~arno/cntload/index.html).
+
+# See also
+
+`import_dat()`, `import_recording()`
 """
 function import_cnt(
     file_name::String;

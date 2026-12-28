@@ -36,6 +36,18 @@ Without `ch` (and without any other keyword argument), opens the interactive edi
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object; for the interactive editor: the edited copy if the changes were applied, otherwise an unchanged copy
+
+# See also
+
+`load_locs()`, `add_locs()`, `locs_transform()`, `set_locs_coord()`
+
+# Examples
+
+```julia
+# interactive editor
+eeg = edit_locs(eeg)
+eeg = edit_locs(eeg; ch = "Cz", x = 0, y = 0, z = 1)
+```
 """
 function edit_locs(
     obj::NA.NEURO;
@@ -81,11 +93,11 @@ end
 
 Edit channel location and properties in-place.
 
-Without `ch` (and without any other keyword argument), opens the interactive editor; the changes are written to `obj` when *Apply* is clicked (GLMakie window) for EEG and MEG objects: select a channel from the list or by clicking its electrode, edit its label, type, unit and coordinates, transform all locations (flip, swap X/Y, center, rotate, scale, normalize, move origin, convert between coordinate systems, generate 10-10 positions), load or save a locations file. Every location change can be undone. Coordinates are shown and edited as stored, in their original units.
+Without `ch` (and without any other keyword argument), opens the interactive editor (GLMakie window) for EEG and MEG objects: select a channel from the list or by clicking its electrode, edit its label, type, unit and coordinates, transform all locations (flip, swap X/Y, center, rotate, scale, normalize, move origin, convert between coordinate systems, generate 10-10 positions), load or save a locations file. Every location change can be undone. Coordinates are shown and edited as stored, in their original units. The changes are written to `obj` when *Apply* is clicked.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Nothing}=nothing`: channel name; must resolve to exactly one channel; if `nothing`, open the interactive editor
 - `x::Union{Real, Nothing}=nothing`: Cartesian X spherical coordinate
 - `y::Union{Real, Nothing}=nothing`: Cartesian Y spherical coordinate
@@ -101,6 +113,18 @@ Without `ch` (and without any other keyword argument), opens the interactive edi
 # Returns
 
 - `Nothing`
+
+# See also
+
+`load_locs()`, `add_locs()`, `locs_transform()`, `set_locs_coord()`
+
+# Examples
+
+```julia
+# interactive editor
+edit_locs!(eeg)
+edit_locs!(eeg; ch = "Cz", x = 0, y = 0, z = 1)
+```
 """
 function edit_locs!(
     obj::NA.NEURO;

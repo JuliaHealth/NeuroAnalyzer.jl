@@ -21,6 +21,17 @@ Named tuple:
 - `current_density::Float64`: current density in A/m²
 - `charge_density::Float64`: delivered charge density in kC/m²
 
+# See also
+
+`tacs_dose()`, `tpcs_dose()`
+
+# Examples
+
+```julia
+# 2 mA, 35 cm², 20 min
+tdcs_dose(; current = 2, pad_area = 35, duration = 1200)
+```
+
 # References
 
 1. Chhatbar PY, George MS, Kautz SA, Feng W. Quantitative reassessment of safety limits of tDCS for two animal studies. Brain Stimulation. 2017;10(5):1011–2.
@@ -79,6 +90,17 @@ Named tuple:
 - `charge::Float64`: total delivered charge in C
 - `current_density::Float64`: current density in A/m²
 - `charge_density::Float64`: delivered charge density in kC/m²
+
+# See also
+
+`tdcs_dose()`, `tpcs_dose()`
+
+# Examples
+
+```julia
+tacs_dose(; current = 2, pad_area = 35, duration = 1200, offset = 0, frequency = 10,
+    phase = 0)
+```
 """
 function tacs_dose(;
     current::Real,
@@ -142,6 +164,16 @@ Named tuple:
 - `charge::Float64`: total delivered charge in C
 - `current_density::Float64`: current density in A/m²
 - `charge_density::Float64`: delivered charge density in kC/m²
+
+# See also
+
+`tacs_dose()`, `tdcs_dose()`
+
+# Examples
+
+```julia
+tpcs_dose(; current = 2, pad_area = 35, duration = 1200, pw = 0.2, isi = 0.5)
+```
 """
 function tpcs_dose(;
     current::Real,
@@ -229,6 +261,10 @@ The electrode area is computed from its shape and size (rectangle: width × heig
 # Returns
 
 - `DataFrame`: one row per electrode: `:label`, `:current` (mA), `:area` (cm²), `:charge` (C), `:current_density` (A/m²), `:charge_density` (kC/m²)
+
+# See also
+
+`tacs_dose()`, `tpcs_dose()`
 """
 tdcs_dose(p::NA.NIBSPROTOCOL)::DataFrame =
     _nibs_dose(p, :tDCS, (i, a, t) -> tdcs_dose(; current = i, pad_area = a, duration = t))
@@ -247,6 +283,10 @@ The current of each electrode of the montage is its amplitude (peak-to-peak: 2 �
 # Returns
 
 - `DataFrame`: one row per electrode: `:label`, `:current` (mA), `:area` (cm²), `:charge` (C), `:current_density` (A/m²), `:charge_density` (kC/m²)
+
+# See also
+
+`tdcs_dose()`, `tpcs_dose()`
 """
 tacs_dose(p::NA.NIBSPROTOCOL)::DataFrame = _nibs_dose(
     p,
@@ -275,6 +315,10 @@ Pulse width and interval are taken from the protocol waveform. The electrode are
 # Returns
 
 - `DataFrame`: one row per electrode: `:label`, `:current` (mA), `:area` (cm²), `:charge` (C), `:current_density` (A/m²), `:charge_density` (kC/m²)
+
+# See also
+
+`tacs_dose()`, `tdcs_dose()`
 """
 tpcs_dose(p::NA.NIBSPROTOCOL)::DataFrame = _nibs_dose(
     p,

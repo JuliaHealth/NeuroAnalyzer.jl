@@ -28,6 +28,10 @@ Locations are stored as given, in their original units.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`load_locs()`, `import_locs()`, `edit_locs()`, `set_locs_coord()`
 """
 function add_locs(obj::NA.NEURO; locs::DataFrame)::NA.NEURO
     obj_new = deepcopy(obj)
@@ -39,28 +43,34 @@ end
 """
     add_locs!(obj; <keyword arguments>)
 
-Load electrode positions from `locs` and return `NeuroAnalyzer.NEURO` object attached with channel locations data.
+Add electrode positions from `locs` in-place.
 
 Electrode locations:
 
-- `labels`: channel label
-- `loc_theta`: polar angle
-- `loc_radius`: polar radius
-- `loc_x`: Cartesian X
-- `loc_y`: Cartesian Y
-- `loc_z`: Cartesian Z
-- `loc_radius_sph`: spherical radius
-- `loc_theta_sph`: spherical horizontal angle
-- `loc_phi_sph`: spherical azimuth angle
+- `labels`          channel label
+- `loc_theta`       polar angle
+- `loc_radius`      polar radius
+- `loc_x`           Cartesian x
+- `loc_y`           Cartesian y
+- `loc_z`           Cartesian z
+- `loc_radius_sph`  spherical radius
+- `loc_theta_sph`   spherical horizontal angle
+- `loc_phi_sph`     spherical azimuth angle
+
+Locations are stored as given, in their original units.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `locs::DataFrame`: channel location data
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`load_locs()`, `import_locs()`, `edit_locs()`, `set_locs_coord()`
 """
 function add_locs!(obj::NA.NEURO; locs::DataFrame)::Nothing
     no_match = setdiff(labels(obj), locs[!, :label])

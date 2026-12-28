@@ -108,6 +108,16 @@ A study (`export_bids(study; …)`) is exported recording by recording; the subj
 # Returns
 
 - `Vector{String}`: the written files of the recording (data and sidecars; for a study: of all recordings)
+
+# See also
+
+`export_edf()`, `export_bdf()`, `export_bv()`, `export_fiff()`, `export_csv()`, `export_recording()`, `import_bids()`, `study_bids()`
+
+# Examples
+
+```julia
+export_bids(eeg; root = "dataset", subject = "01", task = "rest")
+```
 """
 function export_bids(
     obj::NA.NEURO;

@@ -37,6 +37,10 @@ The same signal `s` is added to every selected channel in every epoch. `s` must 
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with `s` added to the selected channels
+
+# See also
+
+`replace_channel()`, `append_channel()`
 """
 function add_signal(
     obj::NA.NEURO;
@@ -54,6 +58,8 @@ end
 
 Add a signal vector to selected channels of a NEURO object in-place.
 
+The same signal `s` is added to every selected channel in every epoch. `s` must have the same length as one epoch of the signal (`epoch_len(obj)`). Channels are processed in parallel using `Threads.@threads`.
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
@@ -63,6 +69,10 @@ Add a signal vector to selected channels of a NEURO object in-place.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`replace_channel()`, `append_channel()`
 """
 function add_signal!(
     obj::NA.NEURO;

@@ -113,6 +113,18 @@ Named tuple:
 - `itpcz::Vector{Float64}`: Rayleigh's ITPC z statistic per channel
 - `itpca::Vector{Float64}`: ITPC angle per channel
 - `itpcph::Matrix{Float64}`: instantaneous phases at `t`, shape (channels, epochs)
+
+# See also
+
+`itpc_spec()`, `plot_itpc()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1)
+i = itpc(e; ch = "eeg", t = 0.1)
+i.itpcv
+```
 """
 function itpc(
     obj::NA.NEURO;
@@ -370,6 +382,18 @@ Named tuple:
 - `itpcs::Matrix{Float64}`: ITPC spectrogram, shape `(frequencies, samples)`
 - `itpczs::Matrix{Float64}`: ITPCZ spectrogram, shape `(frequencies, samples)`
 - `f::Vector{Float64}`: frequency vector
+
+# See also
+
+`itpc()`, `plot_itpc()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = "s70", offset = 0.5, ep_len = 1.5)
+i = itpc_spec(e; ch = "Cz", flim = (2, 40))
+plot_itpc_spec(e.epoch_time, i.f, i.itpcs)
+```
 """
 function itpc_spec(
     obj::NA.NEURO;

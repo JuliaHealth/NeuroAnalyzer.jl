@@ -696,6 +696,17 @@ Named tuple:
 - `f::Vector{Float64}`: frequencies of the fit
 - `model::Array{Float64, 3}`: full models (log10), shape (channels, frequencies, epochs)
 - `ap_fit::Array{Float64, 3}`: aperiodic components (log10), shape (channels, frequencies, epochs)
+
+# See also
+
+`psd()`, `psd_slope()`
+
+# Examples
+
+```julia
+f = fooof(eeg; ch = "eeg", flim = (1, 40))
+f.ap   # aperiodic component: offset, exponent
+```
 """
 function fooof(
     obj::NA.NEURO;

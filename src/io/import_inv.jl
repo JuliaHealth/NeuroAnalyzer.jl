@@ -21,6 +21,10 @@ Inverse operators with a diagonal noise covariance: `apply_inverse()` of MNE-Pyt
 # Returns
 
 - `NeuroAnalyzer.INVERSE`
+
+# See also
+
+`export_inv()`, `inverse_operator()`, `apply_inverse()`
 """
 function import_inv(file_name::String)::NA.INVERSE
     # validate

@@ -34,6 +34,10 @@ Load an EGI (Magstim EGI, Net Station) recording and return a `NeuroAnalyzer.NEU
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_recording()`
 """
 function import_egi(
     file_name::String;

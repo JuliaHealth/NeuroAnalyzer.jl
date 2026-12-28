@@ -25,6 +25,17 @@ The volume is shown in the closest RAS orientation: the voxel axes are permuted 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_volume()`, `plot_surface()`, `import_nifti()`, `import_mgh()`
+
+# Examples
+
+```julia
+mri = import_mgh("T1.mgz")
+plot_slices(mri; pos = [0, 0, 20])
+```
 """
 function plot_slices(
     mri::NA.MRI;

@@ -81,6 +81,10 @@ Print a formatted table of all markers (extra columns as `name=value`).
 # Returns
 
 - `Nothing`
+
+# See also
+
+`add_marker()`, `edit_marker()`, `delete_marker()`, `plot_markers()`
 """
 function view_marker(obj::NA.NEURO)::Nothing
     _has_markers(obj) || throw(ArgumentError("OBJ has no markers."))
@@ -131,6 +135,18 @@ Delete markers: by number (`n`) or by value and/or type.
 # Notes
 
 `n` cannot be combined with `value` or `type`; markers matching both `value` and `type` are deleted if both are given. At least one of `n`, `value` and `type` must be given.
+
+# See also
+
+`add_marker()`, `edit_marker()`, `view_marker()`
+
+# Examples
+
+```julia
+eeg = delete_marker(eeg; n = 1)
+eeg = delete_marker(eeg; value = "s70")
+eeg = delete_marker(eeg; type = "annotation")
+```
 """
 function delete_marker(
     obj::NA.NEURO;
@@ -151,7 +167,7 @@ Delete markers in-place: by number (`n`) or by value and/or type.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `n::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}}=nothing`: marker number(s)
 - `value::Union{Nothing, String, Vector{String}, Regex}=nothing`: marker value(s) or regex
 - `type::Union{Nothing, String, Vector{String}, Regex}=nothing`: marker type(s) or regex
@@ -163,6 +179,18 @@ Delete markers in-place: by number (`n`) or by value and/or type.
 # Notes
 
 `n` cannot be combined with `value` or `type`; markers matching both `value` and `type` are deleted if both are given. At least one of `n`, `value` and `type` must be given.
+
+# See also
+
+`add_marker()`, `edit_marker()`, `view_marker()`
+
+# Examples
+
+```julia
+delete_marker!(eeg; n = 1)
+delete_marker!(eeg; value = "s70")
+delete_marker!(eeg; type = "annotation")
+```
 """
 function delete_marker!(
     obj::NA.NEURO;
@@ -202,6 +230,18 @@ Append a new marker.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`add_markers()`, `edit_marker()`, `delete_marker()`, `channel2marker()`
+
+# Examples
+
+```julia
+eeg = add_marker(eeg; start = 12.5, value = "s1")
+# a period of 30 s
+eeg = add_marker(eeg; type = "annotation", start = 60, len = 30, value = "eyes open")
+```
 """
 function add_marker(
     obj::NA.NEURO;
@@ -224,7 +264,7 @@ Add a marker in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `type::String="stim"`: marker type: `"stim"`, `"response"`, `"annotation"`, `"BAD"` (bad segment), `"boundary"` (discontinuity), `"epoch"` or `"other"`
 - `start::Real`: marker start time in seconds (must be ≥ 0 and within signal)
 - `len::Real=0.0`: marker duration in seconds (must be ≥ 0)
@@ -234,6 +274,18 @@ Add a marker in-place.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`add_markers()`, `edit_marker()`, `delete_marker()`, `channel2marker()`
+
+# Examples
+
+```julia
+add_marker!(eeg; start = 12.5, value = "s1")
+# a period of 30 s
+add_marker!(eeg; type = "annotation", start = 60, len = 30, value = "eyes open")
+```
 """
 function add_marker!(
     obj::NA.NEURO;
@@ -299,14 +351,22 @@ Changes (at least one must be given):
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
 
+# See also
+
+`add_marker()`, `delete_marker()`, `view_marker()`
+
 # Examples
 
 ```julia
-edit_marker(obj; n = 2, start = 45, len = 0.5)         # one marker
-edit_marker(obj; value = ["11", "12"], new_value = "target")    # merge values
-edit_marker(obj; new_value = Dict("1" => "std", "2" => "dev"))  # rename values
-edit_marker(obj; type = "stim", shift = 0.023)          # latency correction
-edit_marker(obj; shift = Dict("vis" => 0.023, "aud" => 0.008))  # latency per value
+# one marker
+eeg = edit_marker(eeg; n = 2, start = 45, len = 0.5)
+# merge values
+eeg = edit_marker(eeg; value = ["s70", "s71"], new_value = "target")
+# rename values
+eeg = edit_marker(eeg; new_value = Dict("start" => "on", "stop" => "off"))
+# latency correction, also for each value
+eeg = edit_marker(eeg; type = "stim", shift = 0.023)
+eeg = edit_marker(eeg; shift = Dict("on" => 0.023, "off" => 0.008))
 ```
 """
 function edit_marker(
@@ -345,7 +405,7 @@ Edit markers in-place: change the value, type, start time, duration or channels 
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 
 Markers to edit (without `n`, `value` and `type`: all markers):
 
@@ -366,14 +426,22 @@ Changes (at least one must be given):
 
 - `Nothing`
 
+# See also
+
+`add_marker()`, `delete_marker()`, `view_marker()`
+
 # Examples
 
 ```julia
-edit_marker(obj; n = 2, start = 45, len = 0.5)         # one marker
-edit_marker(obj; value = ["11", "12"], new_value = "target")    # merge values
-edit_marker(obj; new_value = Dict("1" => "std", "2" => "dev"))  # rename values
-edit_marker(obj; type = "stim", shift = 0.023)          # latency correction
-edit_marker(obj; shift = Dict("vis" => 0.023, "aud" => 0.008))  # latency per value
+# one marker
+edit_marker!(eeg; n = 2, start = 45, len = 0.5)
+# merge values
+edit_marker!(eeg; value = ["s70", "s71"], new_value = "target")
+# rename values
+edit_marker!(eeg; new_value = Dict("start" => "on", "stop" => "off"))
+# latency correction, also for each value
+edit_marker!(eeg; type = "stim", shift = 0.023)
+edit_marker!(eeg; shift = Dict("on" => 0.023, "off" => 0.008))
 ```
 """
 function edit_marker!(
@@ -510,6 +578,19 @@ With `thr`, events are detected in an analog channel (e.g. photodiode, microphon
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`add_marker()`, `edit_marker()`, `delete_marker()`, `plot_markers()`
+
+# Examples
+
+```julia
+# trigger channel: each event gets its amplitude as the value
+eeg = channel2marker(eeg; ch = "TRIG")
+# photodiode (analog channel)
+eeg = channel2marker(eeg; ch = "PHOTO", thr = 0.5, polarity = :pos, value = "flash")
+```
 """
 function channel2marker(
     obj::NA.NEURO;
@@ -535,13 +616,13 @@ end
 """
     channel2marker!(obj; <keyword arguments>)
 
-Convert an event channel to markers in-place. An event is a period of a constant value of the channel other than its resting level: the marker starts at its first sample and has its duration. A direct change between two values (e.g. 1 → 32) is the end of one event and the start of the next one.
+Add events detected in an event channel as markers in-place. An event is a period of a constant value of the channel other than its resting level: the marker starts at its first sample and has its duration. A direct change between two values (e.g. 1 → 32) is the end of one event and the start of the next one.
 
 With `thr`, events are detected in an analog channel (e.g. photodiode, microphone, EMG): an event is a period in which the signal differs from its resting level by more than `thr`. Signals that oscillate (sound, EMG) cross the threshold many times during one event: use `min_int` to merge these crossings into one event. The onset of weak EMG bursts is easier to detect in a transformed signal, e.g. `tkeo()`.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::String`: channel name; must resolve to exactly one channel
 - `v::Union{Nothing, Real, Vector{<:Real}}=nothing`: signal value(s) interpreted as events; `nothing`: all values other than the resting level
 - `rest::Union{Nothing, Real}=nothing`: resting level of the channel (no event); `nothing`: 0 if the channel has this value, otherwise its most frequent value; with `thr`: the median of the signal (give `rest` if the events take more than half of the recording)
@@ -556,6 +637,19 @@ With `thr`, events are detected in an analog channel (e.g. photodiode, microphon
 # Returns
 
 - `Nothing`
+
+# See also
+
+`add_marker()`, `edit_marker()`, `delete_marker()`, `plot_markers()`
+
+# Examples
+
+```julia
+# trigger channel: each event gets its amplitude as the value
+channel2marker!(eeg; ch = "TRIG")
+# photodiode (analog channel)
+channel2marker!(eeg; ch = "PHOTO", thr = 0.5, polarity = :pos, value = "flash")
+```
 """
 function channel2marker!(
     obj::NA.NEURO;
@@ -634,6 +728,18 @@ The provided DataFrame must start with the columns `type`, `start`, `length`, `v
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`import_markers()`, `add_marker()`, `edit_marker()`, `delete_marker()`
+
+# Examples
+
+```julia
+m = import_markers("events.tsv")
+# keep the existing markers
+eeg = add_markers(eeg; markers = m, merge = true)
+```
 """
 function add_markers(
     obj::NA.NEURO;
@@ -657,7 +763,7 @@ The provided DataFrame must start with the columns `type`, `start`, `length`, `v
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `markers::DataFrame`: marker table; the times are relative to the start of the recording (use `edit_marker()` to correct a fixed delay)
 - `merge::Bool=false`: if `true`, add `markers` to the markers of `obj` and sort all of them by time; otherwise replace the markers of `obj`
 - `dedup::Bool=merge`: if `true`, remove duplicates from the resulting table: markers of the same type, value and channels, with the same start and length (within `tol`). The first one is kept (when merging: the marker of `obj`), its missing extra columns are filled with the values of the duplicate
@@ -666,6 +772,18 @@ The provided DataFrame must start with the columns `type`, `start`, `length`, `v
 # Returns
 
 - `Nothing`
+
+# See also
+
+`import_markers()`, `add_marker()`, `edit_marker()`, `delete_marker()`
+
+# Examples
+
+```julia
+m = import_markers("events.tsv")
+# keep the existing markers
+add_markers!(eeg; markers = m, merge = true)
+```
 """
 function add_markers!(
     obj::NA.NEURO;

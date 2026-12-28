@@ -168,6 +168,17 @@ For each time window, the amplitude of every HPI coil frequency is estimated by 
 # Returns
 
 - `Matrix{Float64}`: one row per accepted window with columns: time (s, window center, from the start of the data), q1, q2, q3 (rotation quaternion), x, y, z (translation, m) of the device → head transform, mean goodness of fit, mean coil position error (m), velocity (m/s). Usable as `head_pos` in `maxwell_filter()`.
+
+# See also
+
+`maxwell_filter()`, `import_hpi()`
+
+# Examples
+
+```julia
+pos = chpi_head_positions(meg)
+meg = maxwell_filter(meg; head_pos = pos)
+```
 """
 function chpi_head_positions(
     obj::NA.NEURO;

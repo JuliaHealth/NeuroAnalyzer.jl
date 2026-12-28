@@ -23,6 +23,10 @@ Plot Granger causality returned by `granger()` (matrix: rows = source, columns =
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`granger()`, `granger_spectral()`, `transfer_entropy()`
 """
 function plot_granger(
     g::NamedTuple;
@@ -272,6 +276,17 @@ Calculate (`granger()` or `granger_spectral()`) and plot Granger causality betwe
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`granger()`, `granger_spectral()`, `transfer_entropy()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+plot_granger(e; ch = ["Fz", "Cz", "Pz"], order = 5)
+```
 """
 function plot_granger(
     obj::NA.NEURO;

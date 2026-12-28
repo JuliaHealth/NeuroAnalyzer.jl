@@ -20,6 +20,17 @@ Named tuple:
 
 - `nn_seg::Vector{Float64}`: NN (normal-to-normal) interval durations [ms]
 - `r_idx::Vector{Int64}`: sample indices of detected R-peaks
+
+# See also
+
+`hrv_analyze()`
+
+# Examples
+
+```julia
+h = hrv_detect(eeg)
+hrv_analyze(h.nn_seg)
+```
 """
 function hrv_detect(
     obj::NA.NEURO,
@@ -82,6 +93,18 @@ Named tuple:
 - `pnn50::Float64`: proportion of NN50 to total number of NN intervals
 - `nn20::Int64`: number of pairs of successive NNs differing by > 20 ms
 - `pnn20::Float64`: proportion of NN20 to total number of NN intervals
+
+# See also
+
+`hrv_detect()`
+
+# Examples
+
+```julia
+h = hrv_detect(eeg)
+v = hrv_analyze(h.nn_seg)
+v.sdnn
+```
 """
 function hrv_analyze(
     nn_seg::Vector{Float64},

@@ -44,6 +44,10 @@ Named tuple:
 - `pcm::Vector{Float64}`: column means of the (possibly standardised) data
 - `pcp::Matrix{Float64}`: PC projection (loading) matrix
 - `pc_model::MultivariateStats.PCA{Float64}`: fitted PCA model object
+
+# See also
+
+`npca()`
 """
 function pcacomp(
     m::Matrix{Float64};
@@ -112,6 +116,10 @@ Named tuple:
 - `pcm::Vector{Float64}`: column means of the (possibly standardised) data
 - `pcp::Matrix{Float64}`: PC projection (loading) matrix
 - `pc_model::MultivariateStats.PCA{Float64}`: fitted PCA model object
+
+# See also
+
+`npca()`
 """
 function pcacomp(
     df::DataFrame,
@@ -155,6 +163,19 @@ Calculate the recommended number of principal components (PCs).
 # Returns
 
 - `Int64`: recommended number of PCs (≥ 1)
+
+# See also
+
+`pcacomp()`
+
+# Examples
+
+```julia
+x = randn(100, 5)
+# components that explain 80% of the variance
+n = npca(x; type = :var, value = 0.8)
+p = pcacomp(x; n = n)
+```
 """
 function npca(m::Matrix{Float64}; zstd::Bool = true, type::Symbol, value::Real)::Int64
     # validate

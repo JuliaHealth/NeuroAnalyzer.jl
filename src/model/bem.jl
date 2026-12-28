@@ -55,6 +55,10 @@ The innermost surface (inner skull) is not changed. The vertices of the next sur
 # Returns
 
 - `NeuroAnalyzer.BEM`: repaired model, without a solution if any vertex was moved (`bem_solve()`); number of the moved vertices of each surface and the largest shifts (mm) in `header[:repair]`
+
+# See also
+
+`bem_decimate()`, `bem_solve()`, `import_bem()`
 """
 function bem_repair(bem::NA.BEM; mindist::Real = 2.0)::NA.BEM
     (isfinite(mindist) && mindist > 0) || throw(ArgumentError("mindist must be > 0."))
@@ -226,6 +230,10 @@ Coarser surfaces may cross even if the original ones do not (`bem_repair()`).
 # Returns
 
 - `NeuroAnalyzer.BEM`: without a solution if any surface was changed
+
+# See also
+
+`bem_repair()`, `bem_solve()`, `import_bem()`
 """
 function bem_decimate(bem::NA.BEM; triangles::Int64 = 5120)::NA.BEM
     triangles >= 20 || throw(ArgumentError("triangles must be ≥ 20."))
@@ -292,6 +300,10 @@ The solution depends only on the surfaces and the conductivities, so it is calcu
 # Returns
 
 - `NeuroAnalyzer.BEM`: the same model with its solution (vertices × vertices of all surfaces)
+
+# See also
+
+`bem_decimate()`, `bem_repair()`, `import_bem()`, `forward()`, `forward_eeg()`
 
 # References
 

@@ -23,6 +23,18 @@ The covariance is in the units of the channels (μV², fT², (fT/cm)²); channel
 # Returns
 
 - `NeuroAnalyzer.NOISECOV`: covariance (units of the channels), degrees of freedom (number of samples - 1), method, shrinkage, regularization; `header[:sss]`: the data were Maxwell-filtered (`maxwell_filter()`), `header[:sss_rank]`: number of SSS components (used by `whitener()`)
+
+# See also
+
+`whitener()`, `inverse_operator()`, `import_cov()`, `export_cov()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1)
+# baseline of the epochs
+nc = noise_cov(e; ch = "eeg", seg = (-0.2, 0))
+```
 """
 function noise_cov(
     obj::NA.NEURO;

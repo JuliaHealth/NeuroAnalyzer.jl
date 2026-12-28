@@ -1,7 +1,7 @@
 export import_ncs
 
 """
-    import_ncs(file_name)
+    import_ncs(file_name; <keyword arguments>)
 
 Load a Neuralynx Continuously Sampled Channels (CSC/NCS) file and return a
 `NeuroAnalyzer.NEURO` object.
@@ -22,6 +22,10 @@ Events are read from the Neuralynx event file (`.nev`) in the folder of the sign
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_recording()`
 """
 function import_ncs(file_name::String; line_frequency::Real = 50)::NA.NEURO
     # validate

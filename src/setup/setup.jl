@@ -73,6 +73,10 @@ Nothing
 # Returns
 
 - `Nothing`
+
+# See also
+
+`version()`
 """
 function info()::Nothing
     _print_settings()
@@ -94,6 +98,10 @@ Change `progress_bar` preference.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`set_colors()`, `set_verbose()`, `set_prefs()`
 """
 function set_progress_bar(value::Bool)::Nothing
     NA.progress_bar = value
@@ -114,6 +122,10 @@ Change `verbose` preference.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`set_colors()`, `set_progress_bar()`, `set_prefs()`
 """
 function set_verbose(value::Bool)::Nothing
     NA.verbose = value
@@ -134,6 +146,10 @@ Change `colors` preference.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`set_verbose()`, `set_progress_bar()`, `set_prefs()`
 """
 function set_colors(value::Bool)::Nothing
     NA.colors = value
@@ -158,6 +174,17 @@ Set and save NeuroAnalyzer preferences.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`set_colors()`, `set_verbose()`, `set_progress_bar()`, `set_exclude_bad_channels()`, `set_exclude_bad_segments()`
+
+# Examples
+
+```julia
+set_prefs(; verbose = false, progress_bar = true, exclude_bad_channels = true,
+    colors = true)
+```
 """
 function set_prefs(;
     progress_bar::Bool,
@@ -187,6 +214,10 @@ Nothing
 # Returns
 
 - `VER::String`
+
+# See also
+
+`info()`
 """
 function version()::String
     VER =
@@ -211,6 +242,10 @@ Change the `exclude_bad_channels` preference: the default of the `exclude_bad_ch
 # Returns
 
 - `Nothing`
+
+# See also
+
+`set_exclude_bad_segments()`, `set_prefs()`
 """
 function set_exclude_bad_channels(value::Bool)::Nothing
     NA.exclude_bad_channels = value
@@ -231,6 +266,10 @@ Change the `exclude_bad_segments` preference: the default of the `exclude_bad_se
 # Returns
 
 - `Nothing`
+
+# See also
+
+`set_exclude_bad_channels()`, `set_prefs()`
 """
 function set_exclude_bad_segments(value::Bool)::Nothing
     NA.exclude_bad_segments = value

@@ -220,6 +220,17 @@ A `NamedTuple` with fields:
 | `tap_d_int`  | `Vector{Vector{Float64}}` | tap durations [ms] per interval        |
 
 All times are relative to the **start of their respective trial or interval** (the appearance of its picture on the screen). If the test is stopped with `ESC` or by closing the window, only the completed trials are returned.
+
+# See also
+
+`ftt_analyze()`
+
+# Examples
+
+```julia
+t = ftt(; duration = 5, trials = 2, interval = 2)
+ftt_analyze(t)
+```
 """
 function ftt(;
     duration::Int64 = 20,

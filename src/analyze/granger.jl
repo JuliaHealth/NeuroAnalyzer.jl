@@ -840,6 +840,18 @@ Named tuple:
 - Short epochs and heavy filtering (high-order or notch filters) distort the VAR fit.
 - Conditional GC needs channels·order ≪ samples·epochs; with many channels downsample or select fewer channels.
 
+# See also
+
+`granger_spectral()`, `transfer_entropy()`, `plot_granger()`, `psi()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+g = granger(e; ch = ["Fz", "Cz", "Pz"], order = 5)
+plot_granger(g; labels = ["Fz", "Cz", "Pz"])
+```
+
 # References
 
 1. Barnett, L., & Seth, A. K. (2014). The MVGC multivariate Granger causality toolbox: a new approach to Granger-causal inference. Journal of Neuroscience Methods, 223, 50–68.
@@ -909,6 +921,17 @@ Named tuple:
 - Averaging `gc[i, j, :]` over 0:fs/2 (trapezoid rule) reproduces the time-domain GC of `granger()`.
 - The reduced models are of infinite order; their accuracy depends on `nfrq` being large enough that the auto-covariance has decayed within 2·(nfrq - 1) lags (narrow spectral peaks, e.g. high-Q alpha or line noise, need more points).
 - `p_perm_max` controls the family-wise error over frequencies for each channel pair (not over channel pairs); see also the notes of `granger()`.
+
+# See also
+
+`granger()`, `transfer_entropy()`, `plot_granger()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+g = granger_spectral(e; ch = ["Fz", "Cz", "Pz"], order = 5)
+```
 """
 function granger_spectral(
     obj::NA.NEURO;

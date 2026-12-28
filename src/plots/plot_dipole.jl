@@ -145,6 +145,10 @@ Plot a dipole (position: dot, moment: arrow) in the ICBM152 template head (Brain
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` and `type = :surface` (the figure is shown in the interactive window)
+
+# See also
+
+`dipole_fit()`, `plot_slices()`, `plot_surface()`
 """
 function plot_dipole(
     d::NA.DIPOLE;

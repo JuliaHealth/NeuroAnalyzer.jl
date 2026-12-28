@@ -23,6 +23,10 @@ Plot two continuous signals overlayed for comparison.
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_ep()`, `plot()`
 """
 function plot_cont(
     obj1::NA.NEURO,

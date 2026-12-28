@@ -32,6 +32,10 @@ Supported files:
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`landmarks_frame()`, `landmarks_transform()`, `head_frame()`, `coregister()`
 """
 function import_landmarks(
     file_name::String;
@@ -88,6 +92,10 @@ Return the coordinate frame of landmarks loaded with `import_landmarks()`.
 # Returns
 
 - `Symbol`: `:ras`, `:tkr`, `:mni`, `:head` or `:unknown`
+
+# See also
+
+`import_landmarks()`, `landmarks_transform()`, `head_frame()`
 """
 landmarks_frame(lm::DataFrame)::Symbol = DataFrames.metadata(lm, "frame", :unknown)
 

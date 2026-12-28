@@ -16,6 +16,10 @@ Save a coordinate transform (4×4 matrix, mm), e.g. the head → MRI transform o
 # Returns
 
 - `Nothing`
+
+# See also
+
+`export_bem()`, `export_fwd()`, `export_inv()`, `export_src()`, `export_stc()`, `export_cov()`, `import_trans()`
 """
 function export_trans(
     file_name::String,

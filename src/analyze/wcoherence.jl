@@ -401,6 +401,18 @@ Named tuple:
 - `f::Vector{Float64}`: frequencies in Hz
 - `t::Vector{Float64}`: time points in seconds (within the epoch)
 - `coi::Vector{Float64}`: cone of influence in seconds for each frequency: values closer than `coi` to the beginning or the end of the epoch are affected by edge effects (see `coi_mask()`)
+
+# See also
+
+`coherence()`, `plot_heatmap()`, `coi_mask()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+w = wcoherence(e, e; ch1 = "F3", ch2 = "F4", ep1 = 1, ep2 = 1, flim = (1, 40))
+plot_heatmap(w.msc[1, :, :]; x = w.t, y = w.f, title = "F3-F4")
+```
 """
 function wcoherence(
     obj1::NA.NEURO,

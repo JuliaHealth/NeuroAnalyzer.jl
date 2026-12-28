@@ -1,7 +1,7 @@
 export edit_montage
 
 """
-    edit_montage(file_name; <keyword arguments>)
+    edit_montage(file_name)
 
 Open a montage file in the operating-system default text editor.
 
@@ -16,6 +16,10 @@ Open a montage file in the operating-system default text editor.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`import_montage()`, `reference_custom()`
 """
 function edit_montage(file_name::String)::Nothing
     isfile(file_name) || throw(ArgumentError("File '$file_name' not found."))

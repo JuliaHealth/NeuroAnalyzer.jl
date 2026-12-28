@@ -15,6 +15,10 @@ The NIRS format is a MATLAB `.mat` file containing raw intensity data (`d`), a t
 
 - `NeuroAnalyzer.NEURO`
 
+# See also
+
+`import_snirf()`, `import_nirx()`, `intensity2od()`
+
 # References
 
 1. https://github.com/BUNPC/Homer3/wiki/HOMER3-file-formats

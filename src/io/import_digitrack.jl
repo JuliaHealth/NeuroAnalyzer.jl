@@ -17,6 +17,10 @@ The Digitrack ASCII format has a 3-line text header followed by one line per cha
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_dtee()`, `import_recording()`
 """
 function import_digitrack(
     file_name::String;

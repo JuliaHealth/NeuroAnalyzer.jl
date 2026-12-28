@@ -15,6 +15,17 @@ Convert voxel indices of an MRI volume to coordinates (mm, in the frame of the v
 # Returns
 
 - `Vector{Float64}` or `Matrix{Float64}`: coordinates (x, y, z) in mm, in the shape of `ijk`
+
+# See also
+
+`mm2vox()`, `voxel_size()`
+
+# Examples
+
+```julia
+mri = import_mgh("T1.mgz")
+vox2mm(mri, [128, 128, 128])
+```
 """
 function vox2mm(mri::NA.MRI, ijk::AbstractVector{<:Real})::Vector{Float64}
     length(ijk) == 3 || throw(ArgumentError("ijk must have 3 elements (i, j, k)."))
@@ -39,6 +50,18 @@ Convert coordinates (mm, in the frame of the volume) to voxel indices of an MRI 
 # Returns
 
 - `Vector{Float64}` or `Matrix{Float64}`: 0-based voxel indices (fractional; round to get the nearest voxel), in the shape of `xyz`; the Julia index of voxel (i, j, k) is `data[i + 1, j + 1, k + 1, :]`
+
+# See also
+
+`vox2mm()`, `voxel_size()`
+
+# Examples
+
+```julia
+mri = import_mgh("T1.mgz")
+ijk = round.(Int64, mm2vox(mri, [0, 0, 20]))
+mri.data[(ijk .+ 1)..., 1]
+```
 """
 function mm2vox(mri::NA.MRI, xyz::AbstractVector{<:Real})::Vector{Float64}
     length(xyz) == 3 || throw(ArgumentError("xyz must have 3 elements (x, y, z)."))
@@ -62,6 +85,10 @@ Return the voxel size of an MRI volume: the lengths of the voxel axes in mm (the
 # Returns
 
 - `Vector{Float64}`: voxel size along the 3 voxel axes (mm)
+
+# See also
+
+`mm2vox()`, `vox2mm()`
 """
 function voxel_size(mri::NA.MRI)::Vector{Float64}
     return [LinearAlgebra.norm(@view(mri.affine[1:3, i])) for i = 1:3]

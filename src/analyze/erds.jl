@@ -195,6 +195,18 @@ Named tuple:
 
 The band-pass filter is applied to each epoch, mirrored at both ends (the filter transients fall into the mirrored parts); still, the first and last few cycles of the band are less reliable, so the epochs should extend beyond the baseline and the interval of interest. The bootstrap test covers the time points in `tlim` (by default all of them, including the edges of the epoch): with `correction = :fdr`, power changes at the edges would lower the threshold of the other points, so restrict `tlim` to the baseline and the interval of interest. The baseline should end before the event (with a margin of half the smoothing window). With `itv = true`, the evoked activity of all trials is subtracted in each bootstrap resample.
 
+# See also
+
+`erds_tf()`, `plot_erds()`, `plot_erds_topo()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = "s70", offset = 1, ep_len = 3)
+r = erds(e; ch = "C3", flim = (8, 13), bl = (-1, 0))
+plot_erds(r.t, r.erds; clabels = ["C3"], bl = (-1, 0))
+```
+
 # References
 
 1. Pfurtscheller G, Aranibar A. Evaluation of event-related desynchronization (ERD) preceding and following voluntary self-paced movement. Electroencephalogr Clin Neurophysiol. 1979;46(2):138–146.
@@ -357,6 +369,18 @@ Named tuple:
 # Notes
 
 The time resolution of the map depends on the method: the wavelets of low frequencies (and the windows of `:stft` and `:mt`) are long, so the edges of the epoch and the power near the baseline limits are smeared; the epochs should extend beyond the baseline and the interval of interest, and `tlim` should exclude the edges (the test with `correction = :fdr` would otherwise include them). For `:stft` and `:mt` the time points are the centers of the windows.
+
+# See also
+
+`erds()`, `plot_erds()`, `plot_erds_topo()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = "s70", offset = 1, ep_len = 3)
+r = erds_tf(e; ch = "C3", bl = (-1, 0), flim = (4, 40))
+plot_erds(r.f, r.t, r.erds[:, :, 1])
+```
 
 # References
 

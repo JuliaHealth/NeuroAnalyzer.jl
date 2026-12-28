@@ -205,6 +205,16 @@ The interpolated channels are unmarked as bad.
 # Returns
 
 - `DataFrame`: one row per recording: `subject`, `session`, `file` (output), `interpolated` (labels), `added` (labels of the added missing channels), `ok` and `error`
+
+# See also
+
+`study_apply!()`, `sphinterpolate_channel()`
+
+# Examples
+
+```julia
+study_interpolate!(study; out_dir = "interpolated", add_missing = true)
+```
 """
 function study_interpolate!(
     study::NA.STUDY;
@@ -409,6 +419,20 @@ Design columns (lists separated by commas, e.g. `"1, 4"`):
 Decompose a high-pass filtered signal (e.g. 1 Hz), preferably continuous: the decomposition of the continuous recordings can also be applied to their epoched versions (`study_ica_remove!()` with `check_signal = false`). Epoched recordings are decomposed as well (all epochs together, see the notes of `ica_decompose()`).
 
 See also `study_import_ica!()`: decompositions calculated in EEGLAB.
+
+# See also
+
+`study_ica()`, `study_ica_select!()`, `study_ica_remove!()`, `study_import_ica!()`
+
+# Examples
+
+```julia
+study_ica!(study; ch = "eeg", eog = "EOG", out_dir = "ica")
+# review the components of a subject
+i = study_ica(study; subject = "01")
+study_ica_select!(study; subject = "01", ic_idx = [1, 3])
+study_ica_remove!(study; out_dir = "clean")
+```
 """
 function study_ica!(
     study::NA.STUDY;
@@ -547,6 +571,10 @@ The component numbers are the same as in EEGLAB. The recordings may be continuou
 # Notes
 
 As in `study_ica!()`, the components are calculated from the signal minus the channel means, so they differ from those of `import_set_ica()` by a constant; the removal of components does not change the channel means.
+
+# See also
+
+`study_ica!()`, `study_ica()`, `study_ica_select!()`, `study_ica_remove!()`
 
 # Examples
 
@@ -703,6 +731,10 @@ Named tuple:
 - `ic_var::Vector{Float64}`: variance explained by each component
 - `auto::Vector{Int64}`: components found automatically
 - `remove::Vector{Int64}`: components selected for removal
+
+# See also
+
+`study_ica!()`, `study_ica_select!()`, `study_ica_remove!()`, `study_import_ica!()`
 """
 function study_ica(
     study::NA.STUDY;
@@ -746,6 +778,10 @@ Select the independent components to remove from a recording of the study (the `
 # Returns
 
 - `Nothing`
+
+# See also
+
+`study_ica!()`, `study_ica()`, `study_ica_remove!()`, `study_import_ica!()`
 """
 function study_ica_select!(
     study::NA.STUDY;
@@ -785,6 +821,10 @@ Remove the selected independent components (the `ica_remove` column of the desig
 # Returns
 
 - `DataFrame`: one row per recording: `subject`, `session`, `file` (output), `removed` (components), `ok` and `error`
+
+# See also
+
+`study_ica!()`, `study_ica()`, `study_ica_select!()`, `study_import_ica!()`
 """
 function study_ica_remove!(
     study::NA.STUDY;

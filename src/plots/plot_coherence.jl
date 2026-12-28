@@ -19,6 +19,10 @@ Plot single-channel coherence as a function of frequency.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`coherence()`
 """
 function plot_coherence(
     coh::Vector{Float64},
@@ -114,6 +118,10 @@ Plot multi-channel coherence as a function of frequency.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`coherence()`
 """
 function plot_coherence(
     coh::Matrix{Float64},
@@ -251,6 +259,17 @@ Calculate (`coherence()`) and plot the coherence spectra of pairs of channels of
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`coherence()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+plot_coherence(e; ch1 = ["F3", "C3"], ch2 = ["F4", "C4"], flim = (1, 40))
+```
 """
 function plot_coherence(
     obj::NA.NEURO;

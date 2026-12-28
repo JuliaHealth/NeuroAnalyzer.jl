@@ -126,6 +126,10 @@ Apply a weighted moving median filter to selected channels of a NEURO object.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new object with filtered channels
+
+# See also
+
+`filter_mavg()`, `filter_sg()`, `filter_poly()`
 """
 function filter_mmed(
     obj::NA.NEURO;
@@ -147,7 +151,7 @@ Apply a weighted moving median filter in-place to selected channels of a NEURO o
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `k::Int64=8`: half-window length; full window is `N = 2k + 1` samples; for a desired normalized cutoff `F = f/fs` of the (unweighted) moving average, `N ≈ sqrt(0.196202 + F^2) / F`, i.e. `k = round(Int, (N - 1) / 2)`; must satisfy `1 ≤ k < length(s)`
 - `t::Real=0`: threshold multiplier (≥ 0). `t = 0` filters all samples
@@ -156,6 +160,10 @@ Apply a weighted moving median filter in-place to selected channels of a NEURO o
 # Returns
 
 - `Nothing`
+
+# See also
+
+`filter_mavg()`, `filter_sg()`, `filter_poly()`
 """
 function filter_mmed!(
     obj::NA.NEURO;

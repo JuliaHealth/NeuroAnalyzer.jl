@@ -18,6 +18,17 @@ The head is separated from the air by an intensity threshold (no tissue segmenta
 # Returns
 
 - `NeuroAnalyzer.SURFACE`
+
+# See also
+
+`import_nifti()`, `coregister()`, `plot_surface()`
+
+# Examples
+
+```julia
+scalp = scalp_surface(import_mgh("T1.mgz"))
+plot_surface(scalp; gui = false)
+```
 """
 function scalp_surface(
     mri::NA.MRI;

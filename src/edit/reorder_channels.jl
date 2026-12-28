@@ -22,6 +22,17 @@ Return a copy of `obj` with the channels in a given order: the data and all per-
 # Notes
 
 Channel locations and markers refer to the channels by label and are not changed. For NIRS objects, the channels described by the optode pairs (intensity or OD) must stay the first channels.
+
+# See also
+
+`channel_order()`, `keep_channel()`
+
+# Examples
+
+```julia
+eeg = reorder_channels(eeg; order = ["Fz", "Cz", "Pz"])
+eeg = reorder_channels(eeg; order = :type)
+```
 """
 function reorder_channels(
     obj::NA.NEURO;
@@ -41,7 +52,7 @@ Put the channels in a given order in-place: the data and all per-channel header 
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `order::Union{Vector{String}, Symbol}`: new order:
     - channel labels, e.g. the order of a montage; labels that are not channels of `obj` are ignored (with a warning); labels are matched exactly or, if there is no exact match, ignoring case
     - `:type`: by channel type (the order used by the plots, see `channel_order()`)
@@ -55,6 +66,17 @@ Put the channels in a given order in-place: the data and all per-channel header 
 # Notes
 
 Channel locations and markers refer to the channels by label and are not changed. For NIRS objects, the channels described by the optode pairs (intensity or OD) must stay the first channels.
+
+# See also
+
+`channel_order()`, `keep_channel()`
+
+# Examples
+
+```julia
+reorder_channels!(eeg; order = ["Fz", "Cz", "Pz"])
+reorder_channels!(eeg; order = :type)
+```
 """
 function reorder_channels!(
     obj::NA.NEURO;

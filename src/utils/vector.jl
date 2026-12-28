@@ -44,6 +44,14 @@ Return the index of the element in `x` nearest to scalar `y`.
 
 - `Int64`: index of the nearest element
 - `Tuple{Int64, Real}`: `(index, |y − x[index]|)` when `acc=true`
+
+# Examples
+
+```julia
+# sample at 100 ms
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
+vsearch(0.1, erp.epoch_time)
+```
 """
 function vsearch(
     y::Real,
@@ -114,10 +122,10 @@ end
 
 Split a vector into contiguous pieces of equal length `n`.
 
-# Argument
+# Arguments
 
 - `x::AbstractVector`: input vector; must not be empty and its length must be divisible by `n`
-- `n::Int64`: length of each piece; must be ≥ 1
+- `n::Int64=1`: length of each piece; must be ≥ 1
 
 # Returns
 
@@ -140,7 +148,7 @@ end
 
 Find the minimum value of `x` and return the corresponding value from `y` at that index.
 
-# Argument
+# Arguments
 
 - `x::AbstractVector`: vector to find the minimum of; must not be empty
 - `y::AbstractVector`: vector to read the value from; must be the same length as `x`
@@ -149,6 +157,10 @@ Find the minimum value of `x` and return the corresponding value from `y` at tha
 
 - `Real`: `y[idx]` where `idx = argmin(x)`
 - `Int64`: index of the minimum value in `x`
+
+# See also
+
+`maxat()`
 """
 function minat(x::AbstractVector, y::AbstractVector)::Tuple{Real, Int64}
     # validate
@@ -166,7 +178,7 @@ end
 
 Find the maximum value of `x` and return the corresponding value from `y` at that index.
 
-# Argument
+# Arguments
 
 - `x::AbstractVector`: vector to find the maximum of; must not be empty
 - `y::AbstractVector`: vector to read the value from; must be the same length as `x`
@@ -175,6 +187,10 @@ Find the maximum value of `x` and return the corresponding value from `y` at tha
 
 - `Real`: `y[idx]` where `idx = argmax(x)`
 - `Int64`: index of the maximum value in `x`
+
+# See also
+
+`minat()`
 """
 function maxat(x::AbstractVector, y::AbstractVector)::Tuple{Real, Int64}
     # validate
@@ -204,6 +220,10 @@ Useful for downsampling a frequency axis (and its associated data) when the numb
 
 - `AbstractVector`: reduced data values
 - `AbstractVector`: reduced frequency grid
+
+# See also
+
+`areduce()`
 """
 function vreduce(
     x::AbstractVector,

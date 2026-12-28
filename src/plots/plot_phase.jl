@@ -18,11 +18,15 @@ Create a polar plot from signal data with customizable styling.
 - `m::Tuple{Real, Real}=(0, 0)`: major value to plot
 - `title::String=""`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `ticks::Bool=false`: draw x- and y-axis ticks
+- `ticks::Bool=true`: draw x- and y-axis ticks
 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_itpc()`
 """
 function plot_polar(
     s::Union{AbstractVector, AbstractMatrix};
@@ -83,6 +87,10 @@ Plot phase values from time-frequency analysis with customizable styling and uni
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`phs()`, `spectrogram()`
 """
 function plot_phase(
     ph::Vector{Float64},
@@ -222,6 +230,10 @@ Plot ISPC (Inter-Subject-Phase Clustering) of two signals, as calculated by `isp
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`ispc()`, `plot_pli()`
 """
 function plot_ispc(
     t::AbstractVector,
@@ -258,6 +270,10 @@ Plot PLI (Phase Lag Index) of two signals, as calculated by `pli()`.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`pli()`, `plot_ispc()`
 """
 function plot_pli(
     t::AbstractVector,
@@ -289,6 +305,10 @@ Plot ITPC (Inter-Trial-Phase Clustering) at a time point, as calculated by `itpc
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`itpc()`, `itpc_spec()`, `plot_itpc_spec()`, `plot_itpc_topo()`, `plot_itpc_frq()`
 """
 function plot_itpc(
     itpcph::AbstractVector;
@@ -339,6 +359,10 @@ Plot the time-frequency map of ITPC (Inter-Trial-Phase Clustering), as calculate
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_itpc()`, `plot_itpc_topo()`, `plot_itpc_frq()`
 """
 function plot_itpc_spec(
     t::AbstractVector,
@@ -381,6 +405,10 @@ Plot ITPC (Inter-Trial-Phase Clustering) over time at one frequency (a row of th
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_itpc()`, `plot_itpc_spec()`, `plot_itpc_topo()`
 """
 function plot_itpc_frq(
     t::AbstractVector,
@@ -430,6 +458,10 @@ With `gui = true`, left-clicking a channel opens its full plot (`plot_itpc_frq()
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_itpc()`, `plot_itpc_spec()`, `plot_itpc_frq()`
 """
 function plot_itpc_topo(
     locs::DataFrame,
@@ -499,6 +531,10 @@ With `gui = true`, left-clicking a channel opens its full map (`plot_itpc_spec()
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_itpc()`, `plot_itpc_spec()`, `plot_itpc_frq()`
 """
 function plot_itpc_topo(
     locs::DataFrame,
@@ -605,6 +641,17 @@ Calculate and plot ITPC (Inter-Trial-Phase Clustering) of an epoched NEURO objec
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` for `type = :topo` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`itpc()`, `itpc_spec()`, `plot_itpc_spec()`, `plot_itpc_topo()`, `plot_itpc_frq()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = "s70", offset = 0.5, ep_len = 1.5)
+plot_itpc(e; ch = "Cz", type = :polar, t = 0.1, f = 6, gui = false)
+```
 """
 function plot_itpc(
     obj::NA.NEURO;
@@ -762,6 +809,16 @@ Calculate (`ispc()`) and plot ISPC (Inter-Subject-Phase Clustering) of two chann
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`ispc()`, `plot_pli()`
+
+# Examples
+
+```julia
+plot_ispc(epoch(eeg; ep_len = 2); ch1 = "F3", ch2 = "F4")
+```
 """
 function plot_ispc(
     obj::NA.NEURO;
@@ -800,6 +857,16 @@ Calculate (`pli()`) and plot PLI (Phase Lag Index) of two channels of a NEURO ob
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`pli()`, `plot_ispc()`
+
+# Examples
+
+```julia
+plot_pli(epoch(eeg; ep_len = 2); ch1 = "F3", ch2 = "F4")
+```
 """
 function plot_pli(
     obj::NA.NEURO;

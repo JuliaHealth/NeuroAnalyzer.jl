@@ -164,7 +164,7 @@ Calculate peak frequency within a frequency band for a NEURO object.
     - `:stft`: short-time Fourier transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `demean::Bool=true`: subtract DC component before estimating PSD
@@ -172,6 +172,17 @@ Calculate peak frequency within a frequency band for a NEURO object.
 # Returns
 
 - `Matrix{Float64}`: peak frequency, shape (channels, epochs)
+
+# See also
+
+`peak_amp()`, `peak_pow()`, `band_mpower()`, `psd()`
+
+# Examples
+
+```julia
+# individual alpha frequency
+pf = peak_frq(eeg; ch = "eeg", flim = (8, 13))
+```
 """
 function peak_frq(
     obj::NA.NEURO;
@@ -366,7 +377,7 @@ Calculate amplitude at peak frequency within a frequency band for a NEURO object
     - `:stft`: short-time Fourier transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `demean::Bool=true`: subtract DC component before estimating PSD
@@ -374,6 +385,10 @@ Calculate amplitude at peak frequency within a frequency band for a NEURO object
 # Returns
 
 - `Matrix{Float64}`: amplitude at peak frequency, shape (channels, epochs)
+
+# See also
+
+`peak_frq()`, `peak_pow()`, `band_mpower()`
 """
 function peak_amp(
     obj::NA.NEURO;
@@ -567,7 +582,7 @@ Calculate power at peak frequency within a frequency band for a NEURO object.
     - `:stft`: short-time Fourier transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
 - `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
 - `demean::Bool=true`: subtract DC component before estimating PSD
@@ -575,6 +590,10 @@ Calculate power at peak frequency within a frequency band for a NEURO object.
 # Returns
 
 - `Matrix{Float64}`: peak power, shape (channels, epochs)
+
+# See also
+
+`peak_frq()`, `peak_amp()`, `band_mpower()`
 """
 function peak_pow(
     obj::NA.NEURO;

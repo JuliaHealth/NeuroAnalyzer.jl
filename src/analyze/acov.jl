@@ -167,6 +167,10 @@ Named tuple:
 
 - `autocov::Array{Float64, 3}`: auto-covariances of, shape (channels, 2l+1, epochs)
 - `lags::Vector{Float64}`: lags in seconds
+
+# See also
+
+`acor()`, `acw()`, `pacor()`, `xcor()`, `xcov()`, `axc2frq()`
 """
 function acov(
     obj::NA.NEURO;

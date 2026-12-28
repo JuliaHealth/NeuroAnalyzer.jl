@@ -31,6 +31,10 @@ The sampling rates of these systems are not integers (e.g. 678.17 Hz): the signa
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`import_recording()`
 """
 function import_bti(
     file_name::String;

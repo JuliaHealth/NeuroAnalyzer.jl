@@ -110,6 +110,17 @@ Trim signal by removing parts of the signal. Markers that begin in the removed p
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`crop()`, `segment_reject()`, `repair_boundaries()`
+
+# Examples
+
+```julia
+# remove the first 10 s
+eeg = trim(eeg; seg = (0, 10))
+```
 """
 function trim(
     obj::NA.NEURO;
@@ -126,17 +137,28 @@ end
 """
     trim!(obj; <keyword arguments>)
 
-Trim signal by removing parts of the signal. Markers that begin in the removed part are deleted; bad segments (markers of type `"BAD"`) are cut: their part that is still in the signal is kept.
+Trim signal by removing parts of the signal in-place. Markers that begin in the removed part are deleted; bad segments (markers of type `"BAD"`) are cut: their part that is still in the signal is kept.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `seg::Tuple{Real, Real}`: segment to be removed (from, to) in seconds
 - `keep::Bool=false`: if `true`, keep the segment
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`crop()`, `segment_reject()`, `repair_boundaries()`
+
+# Examples
+
+```julia
+# remove the first 10 s
+trim!(eeg; seg = (0, 10))
+```
 """
 function trim!(
     obj::NA.NEURO;
@@ -211,6 +233,20 @@ Crop signal by removing parts of the signal: keep one segment (`seg`), or split 
 
 - `NeuroAnalyzer.NEURO`: with `seg`: output NEURO object
 - `Vector{NeuroAnalyzer.NEURO}`: with `marker_value` or `marker_type`: the blocks, in the order of time (also if there is only one). A block begins at the first sample of its marker and ends before the first sample of the end marker. The value of the marker is the condition label of the block (`obj.epochs.condition`), `obj.epochs.onset` is its start in the recording
+
+# See also
+
+`trim()`, `epoch()`
+
+# Examples
+
+```julia
+eeg10 = crop(eeg; seg = (0, 10))
+# blocks of the signal: the duration of the markers
+blocks = crop(eeg; marker_value = ["eyes open", "eyes closed"])
+# from each "start" to the next "stop"
+blocks = crop(eeg; marker_value = "start", marker_end = "stop")
+```
 """
 function crop(
     obj::NA.NEURO;
@@ -250,16 +286,26 @@ end
 """
     crop!(obj; <keyword arguments>)
 
-Crop signal by removing parts of the signal. To split the signal into blocks by markers, use `crop()`. Bad segments (markers of type `"BAD"`) that are partly in the segment are kept, as in `crop()`.
+Crop signal by removing parts of the signal in-place: keep one segment. Markers that begin before the segment are not kept, except bad segments (markers of type `"BAD"`), of which the part in the segment is kept. To split the signal into blocks by markers, use `crop()`, which returns each block as a separate object.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be continuous (1 epoch); modified in-place
 - `seg::Tuple{Real, Real}`: segment to be cropped (from, to) in seconds
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`trim()`, `epoch()`
+
+# Examples
+
+```julia
+crop!(eeg; seg = (0, 10))
+```
 """
 function crop!(obj::NA.NEURO; seg::Tuple{Real, Real})::Nothing
     nepochs(obj) == 1 ||

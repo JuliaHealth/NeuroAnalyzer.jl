@@ -11,7 +11,7 @@ Plot matrix.
 
 # Arguments
 
-- `m::Matrix{<:Real}`: matrix to plot
+- `m::AbstractMatrix`: matrix to plot
 - `xlabels::Vector{String}`: labels for x-axis ticks
 - `ylabels::Vector{String}`: labels for y-axis ticks
 - `xlabel::String=""`: x-axis labels
@@ -26,6 +26,10 @@ Plot matrix.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_heatmap()`
 """
 function plot_matrix(
     m::AbstractMatrix;
@@ -116,6 +120,10 @@ Plot cross-correlation, auto-correlation, or covariance between signal(s) and la
 # Notes
 
 - Positive lags represent future correlation, negative lags represent past correlation
+
+# See also
+
+`xcor()`, `xcov()`
 """
 function plot_xac(
     m::AbstractVector,
@@ -181,6 +189,19 @@ Plot a heatmap with customizable labels, styling, and optional threshold highlig
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_matrix()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 1)
+# epochs of one channel
+plot_heatmap(trtm(e; ch = "Fz"); x = e.epoch_time, y = 1:nepochs(e), xlabel = "Time [s]",
+    ylabel = "Epoch")
+```
 """
 function plot_heatmap(
     m::AbstractMatrix;
@@ -280,6 +301,16 @@ Calculate and plot the auto-correlation or auto-covariance of a channel (`acor()
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`xcor()`, `xcov()`
+
+# Examples
+
+```julia
+plot_xac(eeg; ch1 = "F3", ch2 = "F4")
+```
 """
 function plot_xac(
     obj::NA.NEURO;

@@ -13,6 +13,10 @@ Calculate non-phase-locked signal.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`average_epochs()`
 """
 function npl(obj::NA.NEURO)::NA.NEURO
     obj_new = deepcopy(obj)
@@ -24,15 +28,19 @@ end
 """
     npl!(obj)
 
-Calculate non-phase-locked signal.
+Replace the epochs with the non-phase-locked signal in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be ERP/ERF object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be ERP/ERF object; modified in-place
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`average_epochs()`
 """
 function npl!(obj::NA.NEURO)::Nothing
     # validate

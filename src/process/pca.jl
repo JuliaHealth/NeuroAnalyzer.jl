@@ -84,6 +84,17 @@ Named tuple:
 - `pcv::Matrix{Float64}`: variance of each PC in each epoch (% of the total variance of the epoch)
 - `pcm::Vector{Float64}`: channel means of the model
 - `pc_model::MultivariateStats.PCA{Float64}`: PC model
+
+# See also
+
+`plot_pca()`, `plot_scree()`, `pca_reconstruct()`, `npca()`
+
+# Examples
+
+```julia
+p = pca_decompose(eeg; ch = "eeg", n = 5)
+p.pcv   # explained variance
+```
 """
 function pca_decompose(
     obj::NA.NEURO;
@@ -141,9 +152,9 @@ function _pca_reconstruct(
 end
 
 """
-    pca_reconstruct(obj, pc, pc_model; <keyword arguments>)
+    pca_reconstruct(obj; <keyword arguments>)
 
-Reconstruct signal using PCA components (`pc` and `pca`).
+Reconstruct signal using PCA components (`pc` and `pc_model`).
 
 # Arguments
 
@@ -156,6 +167,17 @@ Reconstruct signal using PCA components (`pc` and `pca`).
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`pca_decompose()`
+
+# Examples
+
+```julia
+pc, pcv, pcm, pc_model = pca_decompose(eeg; ch = "eeg", n = 5)
+eeg = pca_reconstruct(eeg; ch = "eeg", pc = pc, pc_model = pc_model)
+```
 """
 function pca_reconstruct(
     obj::NA.NEURO;
@@ -177,13 +199,13 @@ function pca_reconstruct(
 end
 
 """
-    pca_reconstruct!(obj, pc, pc_model; <keyword arguments>)
+    pca_reconstruct!(obj; <keyword arguments>)
 
-Reconstruct signals using PCA components (`pc` and `pc_model`).
+Reconstruct signal in-place using PCA components (`pc` and `pc_model`).
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `pc::Array{Float64, 3}`: PC(1)..PC(n) × epoch
@@ -192,6 +214,17 @@ Reconstruct signals using PCA components (`pc` and `pc_model`).
 # Returns
 
 - `Nothing`
+
+# See also
+
+`pca_decompose()`
+
+# Examples
+
+```julia
+pc, pcv, pcm, pc_model = pca_decompose(eeg; ch = "eeg", n = 5)
+pca_reconstruct!(eeg; ch = "eeg", pc = pc, pc_model = pc_model)
+```
 """
 function pca_reconstruct!(
     obj::NA.NEURO;

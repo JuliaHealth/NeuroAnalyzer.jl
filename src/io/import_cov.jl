@@ -43,6 +43,10 @@ The file stores the channel names only; channel types are taken from a FIFF meas
 # Returns
 
 - `NeuroAnalyzer.NOISECOV`
+
+# See also
+
+`export_cov()`, `noise_cov()`, `inverse_operator()`
 """
 function import_cov(file_name::String; info::Union{Nothing, String} = nothing)::NA.NOISECOV
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
@@ -136,6 +140,10 @@ Save a noise covariance matrix (`noise_cov()`, `import_cov()`) as a FIFF file of
 # Returns
 
 - `Nothing`
+
+# See also
+
+`export_bem()`, `export_fwd()`, `export_inv()`, `export_src()`, `export_stc()`, `export_trans()`, `import_cov()`
 """
 function export_cov(file_name::String, nc::NA.NOISECOV; overwrite::Bool = false)::Nothing
     lowercase(splitext(file_name)[2]) in (".fif", ".fiff") ||

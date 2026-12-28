@@ -166,6 +166,10 @@ Slow drifts leak into the low frequencies and lower the entropy: high-pass filte
 
 The result depends on the frequency range (leave out the frequencies removed by the filters) and on the frequency resolution of the spectrum (`method`, `wlen`): compare only values calculated with the same settings.
 
+# See also
+
+`approximate_entropy()`, `multiscale_entropy()`, `permutation_entropy()`, `entropy()`, `negentropy()`, `psd()`
+
 # References
 
 1. Inouye T, Shinosaki K, Sakamoto H, Toi S, Ukai S, Iyama A, et al. Quantification of EEG irregularity by use of the entropy of the power spectrum. Electroencephalogr Clin Neurophysiol. 1991;79(3):204-210.

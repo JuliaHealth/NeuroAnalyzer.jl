@@ -24,6 +24,10 @@ Named tuple:
 - `theta_sph::Float64`: spherical horizontal angle, the angle in the xy plane with respect to the x-axis, in degrees
 - `radius_sph::Float64`: spherical radius, the distance from the origin to the point
 - `phi_sph::Float64`: spherical azimuth angle, the angle with respect to the z-axis (elevation), in degrees
+
+# See also
+
+`load_locs()`, `edit_locs()`, `plot_locs()`
 """
 function locs_details(
     obj::NA.NEURO;

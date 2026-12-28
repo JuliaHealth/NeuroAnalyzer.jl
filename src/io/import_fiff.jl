@@ -601,6 +601,10 @@ Gzip-compressed files (`.fif.gz`) are decompressed in memory.
 - `Vector{Any}`: FIFF object (one `(index, tag, block, data, block_instance)` tuple per tag; data buffers are not decoded here)
 - `Matrix{Int64}`: FIFF blocks (tag position, kind, data type, size, block level, block type)
 
+# See also
+
+`import_fiff()`
+
 # References
 
 1. Elekta Neuromag: Functional Image File Format Description. FIFF v1.3, 2011.
@@ -936,6 +940,10 @@ When accepted with `allow_maxshield = true`, the recording header contains `:max
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`load_fiff()`, `import_locs_fiff()`, `import_hpi()`, `maxwell_filter()`, `export_fiff()`, `import_recording()`
 """
 function import_fiff(
     file_name::String;
@@ -1651,6 +1659,10 @@ Sensor orientations (coil normals) are not stored.
 # Returns
 
 - `DataFrame`: channel locations (`label`, `loc_radius`, `loc_theta`, `loc_x`, `loc_y`, `loc_z`, `loc_radius_sph`, `loc_theta_sph`, `loc_phi_sph`); labels match those created by `import_fiff()`
+
+# See also
+
+`import_locs()`, `import_dig()`
 """
 function import_locs_fiff(file_name::String; clean_labels::Bool = true)::DataFrame
     detect_format(file_name) === :fiff ||

@@ -18,6 +18,16 @@ The formula is: `n = round((a × fs) / (22 × bw))`, where 22 is the Harris empi
 # Returns
 
 - `Int64`: estimated FIR filter order
+
+# See also
+
+`fir_order_f()`, `iir_order()`, `filter_order()`
+
+# Examples
+
+```julia
+n = fir_order_bw(; bw = 2, a = 60, fs = 256)
+```
 """
 function fir_order_bw(; bw::Real, a::Real = 60, fs::Int64)::Int64
     # validate
@@ -44,6 +54,10 @@ Convenience wrapper that reads the sampling rate from `obj`.
 # Returns
 
 - `Int64`: estimated FIR filter order
+
+# See also
+
+`fir_order_f()`, `iir_order()`, `filter_order()`
 """
 function fir_order_bw(obj::NA.NEURO; bw::Real, a::Real = 60)::Int64
     return fir_order_bw(; bw = bw, a = a, fs = sr(obj))
@@ -64,6 +78,16 @@ The rule of thumb is that the filter should span 4–5 full cycles of the lowest
 # Returns
 
 - `Tuple{Int64, Int64}`: recommended filter order range (lower_order, upper_order)
+
+# See also
+
+`fir_order_bw()`, `iir_order()`, `filter_order()`
+
+# Examples
+
+```julia
+n = fir_order_f(; fs = 256, f = 1)
+```
 """
 function fir_order_f(; fs::Int64, f::Real)::Tuple{Int64, Int64}
     # validate
@@ -92,6 +116,10 @@ Convenience wrapper that reads the sampling rate from `obj`.
 # Returns
 
 - `Tuple{Int64, Int64}`: `(lower_order, upper_order)` recommended filter order range
+
+# See also
+
+`fir_order_bw()`, `iir_order()`, `filter_order()`
 """
 function fir_order_f(obj::NA.NEURO; f::Real)::Tuple{Int64, Int64}
     return fir_order_f(; fs = sr(obj), f = f)
@@ -130,6 +158,16 @@ The order is estimated via the appropriate `DSP.jl` design function (`buttord`, 
 # Returns
 
 - `order::Int64`: minimum filter order satisfying the specifications
+
+# See also
+
+`fir_order_bw()`, `fir_order_f()`, `filter_order()`
+
+# Examples
+
+```julia
+n = iir_order(; fprototype = :butterworth, ftype = :lp, cutoff = 40, bw = 5, fs = 256)
+```
 """
 function iir_order(;
     fprototype::Symbol,
@@ -227,6 +265,10 @@ Convenience wrapper that reads the sampling rate from `obj`.
 # Returns
 
 - `Int64`: minimum filter order satisfying the specifications
+
+# See also
+
+`fir_order_bw()`, `fir_order_f()`, `filter_order()`
 """
 function iir_order(
     obj::NA.NEURO;

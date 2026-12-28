@@ -57,7 +57,7 @@ end
 """
     normpower(obj; <keyword arguments>)
 
-Return a signal with normalized power (amplitudes divided by the root-mean-squared value of the entire signal).
+Return a copy of `obj` with normalized power of selected channels (amplitudes divided by the root-mean-squared value of the entire signal).
 
 # Arguments
 
@@ -67,6 +67,10 @@ Return a signal with normalized power (amplitudes divided by the root-mean-squar
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`normalize()`, `standardize()`
 """
 function normpower(
     obj::NA.NEURO;
@@ -81,16 +85,20 @@ end
 """
     normpower!(obj; <keyword arguments>)
 
-Return a signal with normalized power (amplitudes divided by the root-mean-squared value of the entire signal).
+Normalize the power of selected channels in-place (amplitudes divided by the root-mean-squared value of the entire signal).
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`normalize()`, `standardize()`
 """
 function normpower!(
     obj::NA.NEURO;

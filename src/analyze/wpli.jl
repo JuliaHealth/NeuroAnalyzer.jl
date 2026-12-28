@@ -144,6 +144,17 @@ Named tuple:
 # Notes
 
 wPLI calculated within single epochs is biased upwards for short epochs of narrowband signals (few independent time points), even for zero-lag coupling; with several epochs, `across_epochs = true` (optionally with `debiased = true`) is recommended.
+
+# See also
+
+`pli()`, `dpli()`, `iplv()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+w = wpli(e, e; ch1 = "F3", ch2 = "F4", debiased = true)
+```
 """
 function wpli(
     obj1::NA.NEURO,
@@ -235,6 +246,17 @@ Calculate weighted PLI (Phase Lag Index) for a NEURO object.
 # Notes
 
 wPLI calculated within single epochs is biased upwards for short epochs of narrowband signals; with several epochs, `across_epochs = true` (optionally with `debiased = true`) is recommended.
+
+# See also
+
+`pli()`, `dpli()`, `iplv()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+w = wpli(e; ch = "eeg")
+```
 """
 function wpli(
     obj::NA.NEURO;

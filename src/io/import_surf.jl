@@ -28,6 +28,10 @@ Files without volume geometry are kept in surface RAS (`frame = :tkr`). Files sa
 # Returns
 
 - `NeuroAnalyzer.SURFACE`
+
+# See also
+
+`import_curv()`, `import_inflated()`, `import_annot()`, `export_surf()`, `plot_surface()`
 """
 function import_surf(file_name::String; tkr::Bool = false)::NA.SURFACE
     # validate

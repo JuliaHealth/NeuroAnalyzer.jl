@@ -15,6 +15,17 @@ Peaks are detected using `findpeaks1d` and a minimum separation of `d` samples i
 # Returns
 
 - `Vector{Int64}`: indices of detected peaks in `signal`, sorted in ascending order
+
+# See also
+
+`env_up()`, `env_lo()`
+
+# Examples
+
+```julia
+s = generate_sine(2, collect(0:0.01:5))
+p = findpeaks(s; d = 20)
+```
 """
 function findpeaks(signal::AbstractVector; d::Int64 = 32)::Vector{Int64}
     d >= 1 || throw(ArgumentError("d must be ≥ 1."))

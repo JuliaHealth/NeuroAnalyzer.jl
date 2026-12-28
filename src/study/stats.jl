@@ -57,6 +57,21 @@ Named tuple:
 - `sphericity::Symbol`: the used sphericity correction (`:none` for `:cluster`), `eps::Array{Float64}`: its ε at every point (1: no correction)
 - for `:fc` and `:cor`: `fun::Symbol`, `channels::Vector{String}`, `pairs::Matrix{Int64}`, `layout::Symbol` (see `study_measure!()`); `labels` are the labels of the pairs, `stat` etc. have the shape (pair, 1), (pair, frequency) or (pair, frequency, time point); see `fc_matrix()`
 
+# See also
+
+`study_average()`, `study_erp()`, `study_values()`, `study_measure!()`, `cluster_summary()`, `cluster_perm()`
+
+# Examples
+
+```julia
+# groups
+st = study_stats(study, :erp; factor = :group, condition = "target")
+# conditions (within subjects)
+st = study_stats(study, :erp; factor = :condition, levels = ["target", "standard"])
+cluster_summary(st)
+plot_study_stats(st)
+```
+
 # References
 
 1. Zalesky, A., Fornito, A., & Bullmore, E. T. (2010). Network-based statistic: identifying differences in brain networks. NeuroImage, 53(4), 1197-1207.
@@ -441,6 +456,10 @@ Table of the clusters of a cluster-based permutation test of a study measure (`s
     - `f_start`, `f_end`: extent in Hz (`:psd`, `:tf`, `:itpc`, `:erds`, `:fc` with frequencies)
     - `n_channels`, `channels`: channels of the cluster (labels joined by ", "); for `:fc` and `:cor`: the channel pairs (connections)
     - `peak`: statistic of largest magnitude in the cluster, `peak_channel` (for `:fc` and `:cor`: the pair) and `peak_t` (with time points) and/or `peak_f` (with frequencies): its point
+
+# See also
+
+`study_stats()`, `plot_study_clusters()`
 """
 function cluster_summary(st::NamedTuple)::DataFrame
     all(

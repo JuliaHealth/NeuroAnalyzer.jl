@@ -66,6 +66,10 @@ Return the type string of a single channel.
 # Returns
 
 - `String`: channel type (e.g. `"eeg"`, `"eog"`)
+
+# See also
+
+`channel_info()`, `labels()`, `set_channel_type()`, `chtypes()`
 """
 function channel_type(obj::NA.NEURO; ch::String)::String
     return obj.header.recording[:channel_type][_single_channel(obj, ch)]
@@ -85,6 +89,10 @@ Return a copy of `obj` with the type of one channel changed. Channel order is re
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`channel_type()`, `edit_channel()`
 """
 function set_channel_type(
     obj::NA.NEURO;
@@ -100,17 +108,21 @@ end
 """
     set_channel_type!(obj; <keyword arguments>)
 
-Set the type of one channel in-place.
+Set the type of one channel in-place. Channel order is recomputed; for MEG data the magnetometer/gradiometer index lists are updated.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::String`: channel name; must resolve to exactly one channel
 - `type::String`: new channel type (must be a recognized type)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`channel_type()`, `edit_channel()`
 """
 function set_channel_type!(
     obj::NA.NEURO;
@@ -152,6 +164,10 @@ Return a copy of `obj` with one channel renamed. Also updates the matching entri
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`add_label()`, `edit_channel()`
 """
 function rename_channel(
     obj::NA.NEURO;
@@ -167,17 +183,21 @@ end
 """
     rename_channel!(obj; <keyword arguments>)
 
-Rename one channel in-place.
+Rename one channel in-place. Also updates the matching entries in `obj.locs`.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::String`: channel name; must resolve to exactly one channel
 - `name::String`: new name (must not be empty or already exist)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`add_label()`, `edit_channel()`
 """
 function rename_channel!(
     obj::NA.NEURO;
@@ -213,6 +233,16 @@ Return a copy of `obj` with one field of one channel's header entry changed. Edi
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`rename_channel()`, `set_channel_type()`
+
+# Examples
+
+```julia
+eeg = edit_channel(eeg; ch = "Fp1", field = :label, value = "Fpz")
+```
 """
 function edit_channel(
     obj::NA.NEURO;
@@ -229,11 +259,11 @@ end
 """
     edit_channel!(obj; <keyword arguments>)
 
-Edit one field of one channel's header entry in-place.
+Edit one field of one channel's header entry in-place. Editing `:label` behaves as `rename_channel()`, editing `:channel_type` as `set_channel_type()`.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::String`: channel name; must resolve to exactly one channel
 - `field::Symbol`: field to edit (`:channel_type` or `:label`)
 - `value::String`: new value
@@ -241,6 +271,16 @@ Edit one field of one channel's header entry in-place.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`rename_channel()`, `set_channel_type()`
+
+# Examples
+
+```julia
+edit_channel!(eeg; ch = "Fp1", field = :label, value = "Fpz")
+```
 """
 function edit_channel!(
     obj::NA.NEURO;
@@ -282,6 +322,17 @@ Return a copy of `obj` with one channel's data replaced.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`extract_channel()`, `insert_channel()`
+
+# Examples
+
+```julia
+s = extract_channel(eeg; ch = "Fp1")
+eeg = replace_channel(eeg; ch = "Fp1", s = s .* 2)
+```
 """
 function replace_channel(
     obj::NA.NEURO;
@@ -301,13 +352,24 @@ Replace one channel's data in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::String`: channel name; must resolve to exactly one channel
 - `s::AbstractArray`: replacement data, shape (1, epoch_len, nepochs)
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`extract_channel()`, `insert_channel()`
+
+# Examples
+
+```julia
+s = extract_channel(eeg; ch = "Fp1")
+replace_channel!(eeg; ch = "Fp1", s = s .* 2)
+```
 """
 function replace_channel!(
     obj::NA.NEURO;
@@ -346,6 +408,10 @@ Return a copy of `obj` with channel labels replaced. Labels in `obj.locs` are re
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`rename_channel()`, `labels()`
 """
 function add_label(obj::NA.NEURO; clabels::Vector{String})::NA.NEURO
     obj_new = deepcopy(obj)
@@ -357,16 +423,20 @@ end
 """
     add_label!(obj; <keyword arguments>)
 
-Replace channel labels in-place.
+Replace channel labels in-place. Labels in `obj.locs` are renamed accordingly.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `clabels::Vector{String}`: new labels; must be unique, non-empty and have length equal to `nchannels(obj)`
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`rename_channel()`, `labels()`
 """
 function add_label!(obj::NA.NEURO; clabels::Vector{String})::Nothing
     # validate
@@ -413,6 +483,17 @@ Channels of another object are appended with `append_channel(obj1, obj2)`.
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`insert_channel()`, `replace_channel()`, `delete_channel()`
+
+# Examples
+
+```julia
+s = randn(1, epoch_len(eeg), nepochs(eeg))
+eeg = append_channel(eeg; data = s, label = "X1", type = "eeg", unit = "μV")
+```
 """
 function append_channel(
     obj::NA.NEURO;
@@ -432,9 +513,15 @@ end
 
 Add new channel(s) in-place.
 
+If `obj.data` is empty the object is initialized with the provided data (time axes are created from the sampling rate); otherwise the new channels are concatenated along the first (channel) dimension.
+
+All per-channel header fields are extended with defaults: no filter for the low-pass, high-pass and notch frequencies (Nyquist frequency, 0 Hz, none), `""` for transducers and coil type, `1.0` for gain, a zero row for MEG sensor geometry (`:coil_loc`) and `0` for its coil code (`:coil_id`), `false` for SSP channel mask, `0` for MEP stimulation intensity. New MEG channels of type `"mag"`/`"grad"` are added to the magnetometer/gradiometer lists. NIRS channels cannot be appended (they are described by optode pairs); other channels (e.g. EEG, auxiliary) can be appended to NIRS objects.
+
+Channels of another object are appended with `append_channel(obj1, obj2)`.
+
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `data::Array{<:Number, 3}`: channel data, shape (ch_n, epoch_len, epoch_n)
 - `label::Union{String, Vector{String}}`: channel label(s)
 - `type::Union{String, Vector{String}}`: channel type(s)
@@ -443,6 +530,17 @@ Add new channel(s) in-place.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`insert_channel()`, `replace_channel()`, `delete_channel()`
+
+# Examples
+
+```julia
+s = randn(1, epoch_len(eeg), nepochs(eeg))
+append_channel!(eeg; data = s, label = "X1", type = "eeg", unit = "μV")
+```
 """
 function append_channel!(
     obj::NA.NEURO;
@@ -616,6 +714,16 @@ Markers and SSP projectors of `obj2` are not copied.
 # Notes
 
 The channel labels of `obj2` must not exist in `obj1` (rename them with `rename_channel()`). The data type of `obj1` is kept; functions for a channel type (e.g. referencing of EEG channels, NIRS processing) use the channels of that type.
+
+# See also
+
+`insert_channel()`, `replace_channel()`, `delete_channel()`
+
+# Examples
+
+```julia
+eeg = append_channel(eeg, aux; ch = ["EOG", "ECG"])
+```
 """
 function append_channel(
     obj1::NA.NEURO,
@@ -655,6 +763,16 @@ Markers and SSP projectors of `obj2` are not copied.
 # Notes
 
 The channel labels of `obj2` must not exist in `obj1` (rename them with `rename_channel()`). The data type of `obj1` is kept; functions for a channel type (e.g. referencing of EEG channels, NIRS processing) use the channels of that type.
+
+# See also
+
+`insert_channel()`, `replace_channel()`, `delete_channel()`
+
+# Examples
+
+```julia
+append_channel!(eeg, aux; ch = ["EOG", "ECG"])
+```
 """
 function append_channel!(
     obj1::NA.NEURO,
@@ -815,6 +933,17 @@ The per-channel header fields of the new channels are set as by `append_channel(
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`append_channel()`, `replace_channel()`, `reorder_channels()`
+
+# Examples
+
+```julia
+s = randn(1, epoch_len(eeg), nepochs(eeg))
+eeg = insert_channel(eeg; data = s, label = "X1", type = "eeg", unit = "μV", pos = 1)
+```
 """
 function insert_channel(
     obj::NA.NEURO;
@@ -846,7 +975,7 @@ The per-channel header fields of the new channels are set as by `append_channel(
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `data::Array{<:Number, 3}`: channel data, shape (ch_n, epoch_len, epoch_n)
 - `label::Union{String, Vector{String}}`: channel label(s)
 - `type::Union{String, Vector{String}}`: channel type(s)
@@ -856,6 +985,17 @@ The per-channel header fields of the new channels are set as by `append_channel(
 # Returns
 
 - `Nothing`
+
+# See also
+
+`append_channel()`, `replace_channel()`, `reorder_channels()`
+
+# Examples
+
+```julia
+s = randn(1, epoch_len(eeg), nepochs(eeg))
+insert_channel!(eeg; data = s, label = "X1", type = "eeg", unit = "μV", pos = 1)
+```
 """
 function insert_channel!(
     obj::NA.NEURO;

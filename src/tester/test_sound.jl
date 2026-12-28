@@ -27,7 +27,7 @@ The first sound opens the sound output, which takes about 1 s: create all sounds
 - `depth::Real=1`: depth of the modulation, 0 to 1
 - `rate::Real`: train of clicks: clicks per second; `duration` is then the duration of the train
 - `seed::Int64=1`: noise: the same seed gives the same samples
-- `label::String`: name in the log; default: the name of the file or the style
+- `label::String=""`: name in the log; default: the name of the file or the style
 
 # Returns
 
@@ -42,7 +42,11 @@ The first sound opens the sound output, which takes about 1 s: create all sounds
 - The onsets in `w.sounds` are calculated from the times reported by the sound system. The number of samples between sounds is exact, but the reported times may be wrong by a few ms, and without `sound_output_delay` they do not include the delay of the converter, of wireless headphones (often more than 100 ms) and of the way from a loudspeaker (3 ms per m).
 - `level` is relative: the sound pressure level (dB SPL) depends on the volume of the system and on the headphones. `Warning:` start with a low volume; loud sounds damage the hearing.
 
-# Example
+# See also
+
+`test_play!()`, `test_stop!()`, `test_show!()`
+
+# Examples
 
 ```julia
 w = test_window() do w
@@ -88,6 +92,10 @@ Play a sound. The function returns immediately; several sounds can be played at 
 - `Nothing`
 
 The onset and duration of the sound are written to `w.sounds` at the next flip after its onset and end.
+
+# See also
+
+`test_sound!()`, `test_stop!()`, `test_show!()`
 """
 function test_play!(
     w::NA.TESTWINDOW,
@@ -116,6 +124,10 @@ Stop all sounds, with a fade out of $(round(Int64, 1000 * _TEST_SOUND_FADE)) ms.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`test_sound!()`, `test_play!()`, `test_show!()`
 """
 function test_stop!(w::NA.TESTWINDOW)::Nothing
     _test_check_open(w)

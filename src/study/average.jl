@@ -34,6 +34,17 @@ Named tuple:
 # Notes
 
 The averages can be plotted with the plots of arrays, e.g. `plot_psd(f, data[1, :, :]; clabels = labels)`; for ERPs `study_erp()` returns a NEURO object for `plot_erp()` and `plot_topo()`.
+
+# See also
+
+`study_erp()`, `study_values()`, `study_stats()`
+
+# Examples
+
+```julia
+study_measure!(study, :erp; ch = "eeg", bl = (-0.2, 0))
+a = study_average(study, :erp; by = :group)
+```
 """
 function study_average(
     study::NA.STUDY,
@@ -123,6 +134,10 @@ The header and channel locations are those of the first recording. Channels mark
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# See also
+
+`study_average()`, `study_values()`, `study_stats()`, `plot_study_erp()`
 """
 function study_erp(
     study::NA.STUDY;
@@ -212,6 +227,17 @@ The recordings of one subject are averaged first (unless `sessions = true`), as 
     - `value`: mean of the measure (in dB for `db = true`)
     - `n_points`: number of averaged points (bad channels are left out)
     - covariates of the design table (`sessions = false`: the mean of a numeric covariate over the sessions of a subject; other covariates that differ between the sessions: `missing`)
+
+# See also
+
+`study_average()`, `study_erp()`, `study_stats()`, `plot_study_values()`
+
+# Examples
+
+```julia
+# mean amplitude of each subject at Pz, 300-500 ms
+v = study_values(study, :erp; ch = "Pz", tlim = (0.3, 0.5))
+```
 """
 function study_values(
     study::NA.STUDY,

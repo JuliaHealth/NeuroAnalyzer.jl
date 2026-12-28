@@ -16,6 +16,10 @@ Extract data from a single channel as a 3-D array.
 # Returns
 
 - `Array{Float64, 3}`: shape (1, epoch_len, nepochs)
+
+# See also
+
+`extract_data()`, `keep_channel()`
 """
 function extract_channel(obj::NA.NEURO; ch::String)::Array{Float64, 3}
     # resolve channel names to integer indices
@@ -32,7 +36,7 @@ end
 
 Return a new NEURO object containing only the specified epoch.
 
-The returned object has a single epoch; time vectors are rebuilt consistently from the original epoch time axis
+The returned object has a single epoch; time vectors are rebuilt consistently from the original epoch time axis.
 
 # Arguments
 
@@ -42,6 +46,10 @@ The returned object has a single epoch; time vectors are rebuilt consistently fr
 # Returns
 
 - `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`keep_epoch()`, `extract_data()`
 """
 function extract_epoch(obj::NA.NEURO; ep::Int64)::NA.NEURO
     # the data are replaced, not modified: they do not have to be copied
@@ -54,16 +62,22 @@ end
 """
     extract_epoch!(obj; <keyword arguments>)
 
-Extract epoch.
+Keep only the specified epoch in-place.
+
+The object then has a single epoch; time vectors are rebuilt consistently from the original epoch time axis.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ep::Int64`: epoch index
 
 # Returns
 
 - `Nothing`
+
+# See also
+
+`keep_epoch()`, `extract_data()`
 """
 function extract_epoch!(obj::NA.NEURO; ep::Int64)::Nothing
     # validate
@@ -104,6 +118,18 @@ Optionally return the corresponding time vectors alongside the data.
 - `Array{Float64, 3}`: data, shape (n_ch, epoch_len, n_ep)
 - Additionally `Vector{Float64}` time points if `time=true`
 - Additionally `Vector{Float64}` epoch time if `etime=true`
+
+# See also
+
+`extract_channel()`, `extract_epoch()`, `trtm()`
+
+# Examples
+
+```julia
+s = extract_data(eeg; ch = "eeg")
+# also the time points
+s, t = extract_data(eeg; ch = ["Fz", "Cz"], time = true)
+```
 """
 function extract_data(
     obj::NA.NEURO;

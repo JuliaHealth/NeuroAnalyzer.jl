@@ -244,6 +244,17 @@ Named tuple:
 - The calculation time grows with the number of samples, channel pairs and permutations: about 0.05 s per pair for 25,000 samples, multiplied by `nperm + 1`, divided by the number of threads.
 - Volume conduction and a common reference create spurious interactions in scalp EEG, and a common source driving both channels with different delays is not distinguished from a direct interaction.
 
+# See also
+
+`granger()`, `granger_spectral()`, `plot_granger()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+te = transfer_entropy(e; ch = ["Fz", "Cz", "Pz"])
+```
+
 # References
 
 1. Schreiber T. Measuring information transfer. Phys Rev Lett. 2000;85(2):461-464.

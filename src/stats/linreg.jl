@@ -32,6 +32,18 @@ To predict at new x-values:
 new_x = DataFrame(x = [3.5, 7])
 predict(lr, new_x)
 ```
+
+# See also
+
+`infcrit()`
+
+# Examples
+
+```julia
+x = collect(1.0:20)
+r = linreg(x, 2 .* x .+ randn(20))
+r.c   # intercept, slope
+```
 """
 function linreg(
     x::AbstractVector, y::AbstractVector,
@@ -84,6 +96,10 @@ Named tuple:
 - `k` = number of estimated parameters (`dof(m)`: coefficients + residual variance).
 - AIC = `2k − 2L`; BIC = `k × ln(n) − 2L`, where L = log-likelihood (as in `GLM.aic()`, `GLM.bic()` and R).
 - AICc correction is applied when the sample-to-parameter ratio `n/k < 40`.
+
+# See also
+
+`linreg()`
 """
 function infcrit(
     m::T,

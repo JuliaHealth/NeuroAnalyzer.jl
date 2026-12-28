@@ -18,6 +18,10 @@ Plot phase-amplitude coupling (PAC), as calculated by `pac()`: the distribution 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`pac()`
 """
 function plot_pac(
     bins::AbstractVector,
@@ -104,6 +108,16 @@ Calculate and plot phase-amplitude coupling (PAC, see `pac()`) of a channel (or 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`pac()`
+
+# Examples
+
+```julia
+plot_pac(eeg; ch = "Fz", flo = (4, 8), fhi = (30, 45))
+```
 """
 function plot_pac(
     obj::NA.NEURO;

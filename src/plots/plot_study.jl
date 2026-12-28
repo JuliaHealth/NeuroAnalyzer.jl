@@ -40,6 +40,17 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_measure!()`, `study_stats()`, `study_erp()`, `plot_study_topo()`
+
+# Examples
+
+```julia
+st = study_stats(study, :erp; factor = :condition)
+plot_study_erp(study; ch = "Pz", factor = :condition, diff = true, stats = st)
+```
 """
 function plot_study_erp(
     study::NA.STUDY;
@@ -213,6 +224,10 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_measure!()`, `study_stats()`, `plot_study_topo()`
 """
 function plot_study_psd(
     study::NA.STUDY;
@@ -521,6 +536,10 @@ Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_stats()`, `plot_study_clusters()`
 """
 function plot_study_stats(
     st::NamedTuple;
@@ -728,6 +747,16 @@ The value of a channel in a window is the mean over the points of the window; th
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_measure!()`, `study_stats()`, `plot_study_erp()`, `plot_study_psd()`
+
+# Examples
+
+```julia
+plot_study_topo(study, :erp; width = 0.05, lim = (0, 0.5))
+```
 """
 function plot_study_topo(
     study::NA.STUDY,
@@ -922,6 +951,10 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_measure!()`, `study_stats()`, `plot_study_erds()`
 """
 function plot_study_tf(
     study::NA.STUDY;
@@ -971,6 +1004,10 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_measure!()`, `study_stats()`, `plot_study_tf()`
 """
 function plot_study_itpc(
     study::NA.STUDY;
@@ -1018,6 +1055,10 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_measure!()`, `study_stats()`, `plot_study_tf()`
 """
 function plot_study_erds(
     study::NA.STUDY;
@@ -1252,6 +1293,10 @@ Plot the clusters of a cluster-based permutation test of a study measure (`study
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_stats()`, `cluster_summary()`, `plot_study_stats()`, `plot_study_values()`
 """
 function plot_study_clusters(
     st::NamedTuple;
@@ -1436,6 +1481,16 @@ $(_STUDY_VALUES_DOC)
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_values()`, `study_stats()`, `plot_study_covariate()`
+
+# Examples
+
+```julia
+plot_study_values(study, :erp; ch = "Pz", tlim = (0.3, 0.5), type = :violin)
+```
 """
 function plot_study_values(
     study::NA.STUDY,
@@ -1631,6 +1686,17 @@ $(_STUDY_VALUES_DOC)
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_values()`, `plot_study_values()`, `study_stats()`
+
+# Examples
+
+```julia
+plot_study_covariate(study, :erp; covariate = :age, ch = "Pz", tlim = (0.3, 0.5),
+    condition = "target")
+```
 """
 function plot_study_covariate(
     study::NA.STUDY,
@@ -1765,6 +1831,10 @@ Plot an overview of the study recordings (see `study_overview()`):
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_overview()`, `study_check()`
 """
 function plot_study_overview(
     study::NA.STUDY;

@@ -58,6 +58,20 @@ Named tuple:
 
 A significant cluster indicates that the conditions or groups differ; its extent in channels and time is a description, not a test of where or when the effect starts (Sassenhagen & Draschkow 2019).
 
+# See also
+
+`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `channel_adjacency()`, `pair_adjacency()`
+
+# Examples
+
+```julia
+# observations × channels × time points
+x = randn(12, 19, 50)
+y = randn(12, 19, 50)
+c = cluster_perm(x, y; paired = true, nperm = 500,
+    ch_adj = channel_adjacency(eeg; ch = get_channel(eeg; type = "eeg")[1:19]))
+```
+
 # References
 
 - Maris E, Oostenveld R. Nonparametric statistical testing of EEG- and MEG-data. J Neurosci Methods. 2007;164(1):177-190.
@@ -530,6 +544,16 @@ Channel adjacency for `cluster_perm()`: channels are adjacent if the distance of
 # Returns
 
 - `BitMatrix`: channels × channels (`true`: adjacent)
+
+# See also
+
+`cluster_perm()`
+
+# Examples
+
+```julia
+a = channel_adjacency(eeg; ch = "eeg")
+```
 """
 function channel_adjacency(
     obj::NA.NEURO;

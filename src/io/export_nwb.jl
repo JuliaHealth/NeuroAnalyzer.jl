@@ -63,6 +63,10 @@ Export a recording to a Neurodata Without Borders (NWB 2.x) file (read by pynwb,
 # Returns
 
 - `Nothing`
+
+# See also
+
+`import_nwb()`, `export_recording()`
 """
 function export_nwb(
     obj::NA.NEURO;

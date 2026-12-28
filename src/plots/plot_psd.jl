@@ -20,6 +20,10 @@ Plot the Power Spectral Density (PSD) with customizable visualization options.
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_psd_3d()`, `plot_psd_topo()`, `psd()`
 """
 function plot_psd(
     f::Vector{Float64},
@@ -53,6 +57,7 @@ end
     plot_psd(f, p; <keyword arguments>)
 
 Plot multi-channel Power Spectral Density (PSD) with customizable visualization options.
+
 # Arguments
 
 - `f::Vector{Float64}`: vector of frequency values in Hz
@@ -73,6 +78,10 @@ Plot multi-channel Power Spectral Density (PSD) with customizable visualization 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_psd_3d()`, `plot_psd_topo()`, `psd()`
 """
 function plot_psd(
     f::Vector{Float64},
@@ -129,7 +138,7 @@ The figure shown in an interactive window responds to the keyboard shortcuts of 
 - `p::Matrix{Float64}`: matrix of power values, shape (channels, frequencies)
 - `clabels::Vector{String}=string.(1:size(p, 1))`: channel labels
 - `db::Bool=true`: whether powers are normalized to dB
-- `flim::Tuple{Real, Real}=(f[1], f[end]): frequency limits
+- `flim::Tuple{Real, Real}=(f[1], f[end])`: frequency limits
 - `xlabel::String=""`: x-axis label
 - `ylabel::String=""`: y-axis label
 - `zlabel::String=""`: y-axis label
@@ -144,6 +153,10 @@ The figure shown in an interactive window responds to the keyboard shortcuts of 
 # Returns
 
 - `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`plot_psd()`, `plot_psd_topo()`, `psd()`
 """
 function plot_psd_3d(
     f::Vector{Float64},
@@ -207,6 +220,10 @@ On GLMakie, left-clicking a PSD opens a full plot of that channel in a new windo
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_psd()`, `plot_psd_3d()`, `psd()`
 """
 function plot_psd_topo(
     locs::DataFrame,
@@ -277,8 +294,8 @@ Plot Power Spectral Density (PSD) using various estimation methods with customiz
     - `:mw`: Morlet wavelet convolution
     - `:gh`: Gaussian and Hilbert transform
 - `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
-- `wlen::Int64=fs`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(min(round(Int64, wlen * 0.90), wlen - 1), wlen - 1)`: window overlap in samples
+- `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
 - `w::Bool=true`: if `true`, apply Hanning window
 - `flim::Tuple{Real, Real}=(method === :mw ? 1 : 0, sr(obj) / 2)`: frequency limits for the plots
 - `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
@@ -324,6 +341,16 @@ Plot Power Spectral Density (PSD) using various estimation methods with customiz
 # Returns
 
 - `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+
+# See also
+
+`plot_psd_3d()`, `plot_psd_topo()`, `psd()`
+
+# Examples
+
+```julia
+plot_psd(eeg; ch = "eeg", flim = (1, 40), avg = true, gui = false)
+```
 """
 function plot_psd(
     obj::NA.NEURO;

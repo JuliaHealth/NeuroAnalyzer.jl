@@ -23,6 +23,10 @@ The output format is determined automatically from `file_name`'s extension:
 # Returns
 
 - `Nothing`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function export_locs(
     obj::NA.NEURO;
@@ -69,6 +73,10 @@ The output format is determined automatically from `file_name`'s extension:
 # Returns
 
 - `Nothing`
+
+# See also
+
+`import_locs()`, `load_locs()`
 """
 function export_locs(
     locs::DataFrame;

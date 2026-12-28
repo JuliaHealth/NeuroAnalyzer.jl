@@ -15,6 +15,10 @@ The file holds the number of vertices, one line per vertex (x, y, z in mm, optio
 # Returns
 
 - `NeuroAnalyzer.SURFACE`
+
+# See also
+
+`import_surf()`, `import_bem()`
 """
 function import_tri(file_name::String; frame::Symbol = :tkr)::NA.SURFACE
     # validate

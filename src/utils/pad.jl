@@ -15,6 +15,10 @@ Append `n` zeros along the second axis (or at the end for 1-D input). Works with
 # Returns
 
 - `Union{AbstractVector, AbstractArray}`: padded array with the same number of dimensions as `x`
+
+# See also
+
+`pad2()`, `padm()`
 """
 function pad0(
     x::Union{AbstractVector, AbstractArray},
@@ -53,6 +57,10 @@ Pad an array with zeros along its second axis to the next power-of-2 length. Wor
 # Returns
 
 - `Union{AbstractVector, AbstractArray}`: padded array whose second dimension (or length, for 1-D) is a power of 2
+
+# See also
+
+`pad0()`, `padm()`
 """
 function pad2(
     x::Union{AbstractVector, AbstractArray},
@@ -79,7 +87,7 @@ function pad2(
 end
 
 """
-    padm(x, n)
+    padm(x, n; <keyword arguments>)
 
 Pad an array with mean values along its second axis (or at the end for 1-D input). Works with 1-, 2-, and 3-dimensional arrays.
 
@@ -94,6 +102,10 @@ Pad an array with mean values along its second axis (or at the end for 1-D input
 # Returns
 
 - `Union{AbstractVector, AbstractArray}`: padded array with the same number of dimensions as `x`
+
+# See also
+
+`pad0()`, `pad2()`
 """
 function padm(
     x::Union{AbstractVector, AbstractArray},

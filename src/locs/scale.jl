@@ -19,6 +19,10 @@ Scale channel locations.
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`locs_normalize()`, `locs_transform()`
 """
 function locs_scale(
     locs::DataFrame;
@@ -50,13 +54,13 @@ function locs_scale(
 end
 
 """
-    locs_scale!(locs, r, polar, cart, spherical)
+    locs_scale!(locs; <keyword arguments>)
 
-Scale channel locations.
+Scale channel locations in-place.
 
 # Arguments
 
-- `locs::DataFrame`
+- `locs::DataFrame`: modified in-place
 - `r::Real`: scaling factor
 - `polar::Bool=true`: modify polar coordinates
 - `cart::Bool=true`: modify Cartesian coordinates
@@ -65,6 +69,10 @@ Scale channel locations.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_normalize()`, `locs_transform()`
 """
 function locs_scale!(
     locs::DataFrame;
@@ -96,6 +104,10 @@ Imported locations are kept in their original units; plots and topographic inter
 # Returns
 
 - `DataFrame`
+
+# See also
+
+`locs_scale()`, `locs_center()`
 """
 function locs_normalize(
     locs::DataFrame;
@@ -141,11 +153,13 @@ end
 """
     locs_normalize!(locs; <keyword arguments>)
 
-Normalize channel locations to fit the unit sphere.
+Normalize channel locations to fit the unit sphere in-place.
+
+Imported locations are kept in their original units; plots and topographic interpolation scale them to the unit sphere internally, so calling this function is not required for them. Note that normalized coordinates are not suitable for computations that need physical distances (e.g. `od2conc()`, `dipole_fit()`).
 
 # Arguments
 
-- `locs::DataFrame`
+- `locs::DataFrame`: modified in-place
 - `polar::Bool=true`: modify polar coordinates
 - `cart::Bool=true`: modify Cartesian coordinates
 - `spherical::Bool=true`: modify spherical coordinates
@@ -153,6 +167,10 @@ Normalize channel locations to fit the unit sphere.
 # Returns
 
 - `Nothing`
+
+# See also
+
+`locs_scale()`, `locs_center()`
 """
 function locs_normalize!(
     locs::DataFrame;
