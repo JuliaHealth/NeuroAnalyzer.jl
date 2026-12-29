@@ -1535,6 +1535,78 @@ circle_widths(m) = [
 @test circle_widths([1 0.1 0.25; 0.1 1 0.5; 0.25 0.5 1]) ≈ [2, 5, 10]
 @test circle_widths([1 0.1 -0.25; 0.1 1 0.05; -0.25 0.05 1]) ≈ [4, 10, 2]
 @test circle_widths([1.0 0 0; 0 1 0; 0 0 1]) == zeros(3)
+circle_plots(p, T) = [x for x in p.content[1].scene.plots if x isa T]
+# missing values are not drawn
+@test circle_widths([1 NaN 0.5; NaN 1 1; 0.5 1 1]) == [5, 10]
+# directed: from the row to the column, both directions, without zeros
+g_c = [0 1 0.5; 0.2 0 0; 0 -0.4 0]
+p = plot_connectivity_circle(g_c; clabels = ["a", "b", "c"], directed = true)
+@test [x.linewidth[] for x in circle_plots(p, GLMakie.Lines)] == [10, 5, 2, 4]
+@test length(circle_plots(p, GLMakie.Poly)) == 4
+@test [x.color[] for x in circle_plots(p, GLMakie.Poly)] == [:red, :red, :red, :blue]
+p = plot_connectivity_circle(
+    [0 1; -1 0.0]; clabels = ["a", "b"], directed = true, threshold = 0,
+    threshold_type = :g,
+)
+@test length(circle_plots(p, GLMakie.Poly)) == 1
+# the line starts at the first channel, the head points to the second one; the opposite connection
+# is bent to the other side
+r1 = NA._circle_connection((-1.0, 0.0), (0.0, 1.0), 0.01, true)
+r2 = NA._circle_connection((0.0, 1.0), (-1.0, 0.0), 0.01, true)
+@test (r1.x[1], r1.y[1]) == (-1, 0)
+@test hypot(r1.head[1][1], r1.head[1][2] - 1) ≈ 0.03 atol = 1e-6
+@test hypot(r1.x[25] - r2.x[25], r1.y[25] - r2.y[25]) > 0.1
+@test isempty(NA._circle_connection((-1.0, 0.0), (0.0, 1.0), 0.01, false).head)
+# regions: left channels on the left, right on the right, front at the top, midline at the bottom
+l_c = ["O2", "Fp1", "Cz", "F7", "F8", "O1", "Fp2", "ECG"]
+r = NA._circle_layout(l_c, :region)
+xy = Dict(l => (cos(a), sin(a)) for (l, a) in zip(l_c, r.ang))
+@test all(l -> xy[l][1] < 0, ["Fp1", "F7", "O1"]) &&
+      all(l -> xy[l][1] > 0, ["Fp2", "F8", "O2"])
+@test xy["Fp1"][2] > xy["F7"][2] > xy["O1"][2]
+@test xy["Fp1"][1] ≈ -xy["Fp2"][1] && xy["Fp1"][2] ≈ xy["Fp2"][2]
+@test xy["Cz"][2] < 0
+@test [(a.name, a.side) for a in r.arcs] == [
+    ("occipital", :left), ("frontal", :left), ("frontal", :right), ("occipital", :right),
+    ("midline", :midline), ("other", :other),
+]
+# groups given by the user; each arc contains only its channels
+r = NA._circle_layout(["1", "2", "3", "4"], ["a", "b", "a", "b"])
+@test [a.name for a in r.arcs] == ["a", "b"]
+@test r.ang[1] > r.ang[3] > r.ang[2] > r.ang[4]
+@test r.arcs[1].from > r.ang[1] && r.ang[3] > r.arcs[1].to > r.arcs[2].from > r.ang[2]
+@test NA._circle_layout(["1", "2", "3", "4"], nothing).ang ≈ [π, π / 2, 0, -π / 2]
+# colors of the values
+circle_cb(p) = only(x for x in p.content if x isa GLMakie.Colorbar)
+p = plot_connectivity_circle(
+    m;
+    clabels = l,
+    groups = :region,
+    cmap = :bluesreds,
+    cb_title = "x",
+)
+@test all(
+    circle_cb(p).limits[] .≈
+    (-1, 1) .* maximum(abs(m[i, j]) for j in axes(m, 2) for i = 1:(j - 1)),
+)
+p = plot_connectivity_circle(
+    [0 1 2; 0 0 3; 0 0 0.0];
+    clabels = ["a", "b", "c"],
+    cmap = :viridis,
+)
+@test circle_cb(p).limits[] == (1, 3)
+@test [x.color[] for x in circle_plots(p, GLMakie.Lines)][[1, 3]] ==
+      GLMakie.to_colormap(:viridis)[[1, end]]
+p = plot_connectivity_circle(g_c; clabels = ["a", "b", "c"], cmap = :viridis, cb = false)
+@test !any(x -> x isa GLMakie.Colorbar, p.content)
+@test_throws ArgumentError plot_connectivity_circle(m; clabels = l, groups = :lobe)
+@test_throws ArgumentError plot_connectivity_circle(m; clabels = l, groups = ["a", "b"])
+@test_throws ArgumentError plot_connectivity_circle(
+    m;
+    clabels = l,
+    cmap = :viridis,
+    crange = (1, 0),
+)
 
 @info "Test: plot_imf()"
 imf = rand(5, 100)
@@ -2537,6 +2609,8 @@ p = plot_xac(e10; ch1 = "Fp1", ch2 = "Fp2", type = :cov, ep = 3)
 )
 @test occursin("[epoch: 3]", axes_of(p)[1].title[])
 @test plot_connectivity_circle(e10; ch = "eeg", ep = 2) isa GLMakie.Figure
+p = plot_connectivity_circle(e10; ch = "eeg", groups = :region, cmap = :viridis)
+@test only(x for x in p.content if x isa GLMakie.Colorbar).label[] == "PLI"
 @test plot_connectivity_circle(
     e10;
     ch = ["Fp1", "Fp2", "C3"],
