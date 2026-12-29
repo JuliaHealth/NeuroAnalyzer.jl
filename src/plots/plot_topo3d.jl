@@ -262,12 +262,14 @@ end
 
 Plot a topographical map of EEG channel values on a 3D head (see `plot_topo3d(s; locs)`): the values at a time point (`tpos`), averaged over a time segment (`seg`), or external values (`data`).
 
+With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) are saved as an animation. All frames have the same color range: `crange` or the range of the values at all time points (symmetric around 0 for values of both signs).
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s) (EEG channels with locations)
 - `data::Union{Nothing, AbstractVector, AbstractMatrix}=nothing`: external values: one value per channel, or a matrix (channels × values) averaged by `amethod`
-- `tpos::Union{Nothing, Real}=nothing`: time point in seconds (for ERP objects: time relative to the event in the averaged waveform)
+- `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds (for ERP objects: time relative to the event in the averaged waveform); several time points: only for an animation (`file_name`)
 - `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment in seconds, its values are averaged by `amethod` (for ERP objects: time relative to the event)
 - `amethod::Symbol=:mean`: averaging method of `seg` and of matrix `data`: `:mean` or `:median`
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the interpolation; bad channels are always marked with a red × (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
@@ -280,16 +282,18 @@ Plot a topographical map of EEG channel values on a 3D head (see `plot_topo3d(s;
 - `crange::Union{Nothing, Tuple{Real, Real}}=nothing`: color range; `nothing`: symmetric around 0 for values of both signs, otherwise the range of the values
 - `cb::Bool=true`: if `true`, show colorbar
 - `cb_title::String="default"`: colorbar title; default: the unit of the channels
-- `title::String="default"`: plot title; default: the time point or segment
+- `title::String="default"`: plot title; default: the time point or segment; animation: text before the time (`""`: no title)
 - `smarkers::Bool=true`: if `true`, plot sensor markers on the scalp
 - `slabels::Bool=true`: if `true`, plot sensor labels
 - `head_labels::Bool=false`: if `true`, plot the labels of the landmarks (NAS, IN, LPA, RPA)
 - `cam::Tuple{Real, Real}=(20, 45)`: camera position as (elevation, azimuth) in degrees
 - `gui::Bool=true`: if `true`, keep window open and interactive
+- `file_name::String=""`: save an animation of the time points `tpos` (one frame per time point) to this file (`.mp4`, `.mkv`, `.webm`, `.gif`); no window is shown
+- `fps::Int64=10`: frames (time points) per second of the animation
 
 # Returns
 
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window) or `file_name`
 
 # See also
 
@@ -299,13 +303,15 @@ Plot a topographical map of EEG channel values on a 3D head (see `plot_topo3d(s;
 
 ```julia
 plot_topo3d(eeg; ch = "eeg", tpos = 1.5, gui = false)
+# animation, 10 frames per second
+plot_topo3d(eeg; ch = "eeg", tpos = 1:0.02:3, file_name = "topo3d.mp4")
 ```
 """
 function plot_topo3d(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     data::Union{Nothing, AbstractVector, AbstractMatrix} = nothing,
-    tpos::Union{Nothing, Real} = nothing,
+    tpos::Union{Nothing, Real, AbstractVector} = nothing,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     amethod::Symbol = :mean,
     exclude_bad_channels::Bool = NA.exclude_bad_channels,
@@ -324,6 +330,8 @@ function plot_topo3d(
     head_labels::Bool = false,
     cam::Tuple{Real, Real} = (20, 45),
     gui::Bool = true,
+    file_name::String = "",
+    fps::Int64 = 10,
 )::Union{Nothing, GLMakie.Figure}
     # validate
     _check_chtype(obj, "eeg")
@@ -331,6 +339,37 @@ function plot_topo3d(
     _check_var(amethod, [:mean, :median], "amethod")
     count(!isnothing, (data, tpos, seg)) == 1 ||
         throw(ArgumentError("Give one of data, tpos or seg."))
+
+    # animation: one frame per time point, common color range
+    if !isempty(file_name)
+        _check_animation(file_name, fps)
+        tpos isa AbstractVector && length(tpos) > 1 ||
+            throw(ArgumentError("An animation requires several time points (tpos)."))
+        chi = get_channel(obj; ch = ch)
+        isempty(chi) && throw(ArgumentError("No channels selected."))
+        ts = _topo_values(obj, chi, tpos).t
+        if isnothing(crange)
+            crange = _topo_crange(
+                obj, chi, tpos; exclude_bad_channels = exclude_bad_channels,
+            )
+            crange[1] < 0 < crange[2] && (crange = _tuple_max(crange))
+        end
+        _record_frames(length(ts), file_name, fps) do i
+            return plot_topo3d(
+                obj;
+                ch, exclude_bad_channels, mesh, landmarks, frame, coverage, cmap, mono,
+                crange, cb, cb_title, smarkers, slabels, head_labels, cam,
+                tpos = ts[i], title = _topo_frame_title(title, ts[i]), gui = false,
+            )
+        end
+        return nothing
+    end
+    tpos isa AbstractVector && throw(
+        ArgumentError(
+            "Several time points (tpos) are only for an animation (file_name); give one.",
+        ),
+    )
+
     ch = get_channel(obj; ch = ch)
     ch = ch isa Integer ? [ch] : ch
     isempty(ch) && throw(ArgumentError("No channels selected."))

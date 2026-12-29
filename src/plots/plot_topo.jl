@@ -515,6 +515,8 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 
 For planar gradiometers of MEG (`ch = "grad"`), the values of the two sensors of each pair (e.g. `MEG 0112` and `MEG 0113`), which are at the same position, are combined (`gmethod`) and the pair is shown as one sensor (`MEG 011x`); the map of the root mean square is always positive and largest above the active sources. To show one orientation with its sign, select its sensors, e.g. `ch = r"MEG.*2\$"`. Magnetometers and gradiometers cannot be shown in one map.
 
+With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) are saved as an animation. All frames have the same color range: `crange`, the range of the values at the time points (`nmethod = :none`) or (−1, 1) (`nmethod = :minmax`); other normalizations require `crange`. Use `nmethod = :none` to show changes of the amplitude: with a normalization each frame is normalized separately. The time is shown in the title (`title`: text before the time, `""`: no title).
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
@@ -581,10 +583,12 @@ For planar gradiometers of MEG (`ch = "grad"`), the values of the two sensors of
     - `:loc`: threshold only at channel locations
 - `nr::Int64=1`: number of rows of the maps of several time points (`tpos`)
 - `nc::Int64=0`: number of columns of the maps of several time points; `0`: as many as needed for `nr` rows
+- `file_name::String=""`: save an animation of the time points `tpos` (one frame per time point) to this file (`.mp4`, `.mkv`, `.webm`, `.gif`); no window is shown
+- `fps::Int64=10`: frames (time points) per second of the animation
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `file_name`
 
 # See also
 
@@ -600,6 +604,8 @@ bp = band_power(eeg; ch = "eeg", flim = (8, 13))
 plot_topo(eeg; ch = "eeg", data = bp[:, 1], cb_title = "Alpha power")
 # planar gradiometers: root mean square of each pair
 plot_topo(erf; ch = "grad", tpos = 0.1, nmethod = :none, cb_title = "[fT/cm]")
+# animation, 10 frames per second
+plot_topo(eeg; ch = "eeg", tpos = 1:0.02:3, nmethod = :none, file_name = "topo.mp4")
 ```
 """
 function plot_topo(
@@ -632,7 +638,9 @@ function plot_topo(
     nr::Int64 = 1,
     nc::Int64 = 0,
     exclude_bad_channels::Bool = NA.exclude_bad_channels,
-)::GLMakie.Figure
+    file_name::String = "",
+    fps::Int64 = 10,
+)::Union{Nothing, GLMakie.Figure}
     # NIRS optical channels: the values belong to channels (source-detector pairs), located
     # at the midpoints of their optodes; other channels (e.g. EEG recorded with NIRS) keep
     # their locations (the data are shared, not copied)
@@ -649,48 +657,61 @@ function plot_topo(
         )
     end
 
-    # several time points: one map per time point (same settings), arranged in nr × nc, with
-    # one shared colorbar
-    if isnothing(data) && tpos isa AbstractVector && length(tpos) > 1
-        n = length(tpos)
-        nr >= 1 || throw(ArgumentError("nr must be ≥ 1."))
-        nc >= 0 || throw(ArgumentError("nc must be ≥ 0."))
-        nc == 0 ? (nc = ceil(Int64, n / nr)) : (nr * nc >= n || (nr = ceil(Int64, n / nc)))
+    # several time points: the same settings of all maps
+    animation = !isempty(file_name)
+    animation && _check_animation(file_name, fps)
+    several = isnothing(data) && tpos isa AbstractVector && length(tpos) > 1
+    animation && !several &&
+        throw(ArgumentError("An animation requires several time points (tpos)."))
+    if several
+        kw = (;
+            ch, sch, cmap, mono, cb_title, imethod, gmethod, nmethod, mask, extrapolate,
+            contours, smarkers, slabels, ps, head, cart, threshold, threshold_type,
+            threshold_method, exclude_bad_channels,
+        )
+        chi = get_channel(obj; ch = ch)
+        isempty(chi) && throw(ArgumentError("No channels selected."))
         # shared color range: given, the range of the normalized maps (minmax) or of the values
         shared = !isnothing(crange) || nmethod in (:minmax, :none)
         if isnothing(crange) && nmethod === :minmax
             crange = (-1.0, 1.0)
         elseif isnothing(crange) && nmethod === :none
-            chi = get_channel(obj; ch = ch)
-            tp = datatype(obj) in ("erp", "erf") ? obj.epoch_time : obj.time_pts
-            # (ERP/ERF: the averaged waveform is epoch 1; otherwise the time runs over all epochs)
-            x = datatype(obj) in ("erp", "erf") ? obj.data[:, :, 1] :
-                reshape(obj.data, size(obj.data, 1), :)
-            v = [x[c, vsearch(t, tp)] for c in chi, t in tpos]
-            is_grad = obj.header.recording[:channel_type][chi] .== "grad"
-            if any(is_grad)
-                # range of the combined values of the gradiometer pairs
-                l = Base.filter(:label => in(Set(labels(obj)[chi])), _locs_unit(obj.locs))
-                r = [findfirst(==(n), labels(obj)[chi]) for n in l[!, :label]]
-                v = _topo_grad_pairs(l, v[r, :], is_grad[r]; method = gmethod).values
-            end
-            crange = extrema(v)
-            crange[1] < crange[2] || (crange = (crange[1] - 1, crange[2] + 1))
+            crange = _topo_crange(
+                obj, chi, tpos;
+                gmethod = gmethod, exclude_bad_channels = exclude_bad_channels,
+            )
         end
+    end
+
+    # animation: one frame per time point
+    if animation
+        shared || throw(
+            ArgumentError("An animation with nmethod = :$nmethod requires crange."),
+        )
+        nmethod === :none || _info(
+            "Each frame is normalized separately; use nmethod = :none to show changes of the amplitude",
+        )
+        ts = _topo_values(obj, chi, tpos).t
+        _record_frames(length(ts), file_name, fps) do i
+            return plot_topo(
+                obj;
+                kw..., tpos = ts[i], title = _topo_frame_title(title, ts[i]), cb = cb,
+                crange = crange,
+            )
+        end
+        return nothing
+    end
+
+    # one map per time point, arranged in nr × nc, with one shared colorbar
+    if several
+        n = length(tpos)
+        nr >= 1 || throw(ArgumentError("nr must be ≥ 1."))
+        nc >= 0 || throw(ArgumentError("nc must be ≥ 0."))
+        nc == 0 ? (nc = ceil(Int64, n / nr)) : (nr * nc >= n || (nr = ceil(Int64, n / nc)))
         figs = [
             plot_topo(
                 obj;
-                ch = ch, sch = sch, tpos = t, title = "default", cmap = cmap,
-                mono = mono,
-                cb = cb && !shared, cb_title = cb_title, imethod = imethod,
-                gmethod = gmethod,
-                nmethod = nmethod,
-                crange = crange, mask = mask, extrapolate = extrapolate,
-                contours = contours,
-                smarkers = smarkers, slabels = slabels, ps = ps, head = head,
-                cart = cart, threshold = threshold, threshold_type = threshold_type,
-                threshold_method = threshold_method,
-                exclude_bad_channels = exclude_bad_channels,
+                kw..., tpos = t, title = "default", cb = cb && !shared, crange = crange,
             ) for t in tpos
         ]
         fig = plot_compose(figs; layout = (nr, nc))

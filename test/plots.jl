@@ -346,13 +346,21 @@ mktempdir() do d
     @test pdf_image(pdf)
     # too large text
     out = joinpath(d, "out.txt")
+    v = NA.verbose
+    NA.verbose = true
     open(out, "w") do io
         redirect_stdout(io) do
             plot_save(p; file_name = joinpath(d, "s.pdf"), width = 90, font_size = 8)
             println("---")
-            plot_save(p; file_name = joinpath(d, "l.pdf"), width = 90, font_size = 40)
+            return plot_save(
+                p;
+                file_name = joinpath(d, "l.pdf"),
+                width = 90,
+                font_size = 40,
+            )
         end
     end
+    NA.verbose = v
     @test occursin.("does not fit", split(read(out, String), "---")) == [false, true]
     @test size(p.scene) == (w, h)
     @test_throws ArgumentError plot_save(p; file_name = joinpath(d, "p.jpg"))
@@ -578,7 +586,85 @@ r = NA._topo_extrapolate(collect(1.0:8), [xe; -0.0], [ye; 0.5], :local)
     title = "maps",
 ) isa GLMakie.Figure
 # time points in later epochs, common color range of the values
-@test plot_topo(e10; ch = "eeg", tpos = [1, 15], ps = :s, nmethod = :none) isa GLMakie.Figure
+@test plot_topo(e10; ch = "eeg", tpos = [1, 15], ps = :s, nmethod = :none) isa
+      GLMakie.Figure
+# animation: one frame per time point, common color range
+tmp_t = mktempdir()
+frames(f) = NA._test_movie_load(f).frames
+f_t = joinpath(tmp_t, "topo.mp4")
+@test isnothing(
+    plot_topo(
+        e10;
+        ch = "eeg",
+        tpos = [1, 2, 15],
+        ps = :m,
+        nmethod = :none,
+        file_name = f_t,
+    ),
+)
+f = frames(f_t)
+@test length(f) == 3 && f[1] != f[2] != f[3]
+# maps of an odd height (267 px) are extended to an even one, without a line of random pixels
+@test all(x -> size(x) == (300, 268), f)
+@test all(x -> all(c -> NA.GLMakie.red(c) > 0.9, x[:, [1, end]]), f)
+# a frame is the map of its time point (also its orientation)
+c_t = get_channel(e10; ch = "eeg")
+r = NA._topo_crange(e10, c_t, [1, 2, 15])
+t = NA._topo_values(e10, c_t, [1, 2, 15]).t[2]
+p = plot_topo(
+    e10; ch = "eeg", tpos = t, ps = :m, nmethod = :none, crange = r,
+    title = NA._topo_frame_title("default", t),
+)
+x = rotr90(GLMakie.colorbuffer(p; px_per_unit = 1))
+@test NA.mean(abs.(Float64.(GLMakie.red.(x)) .- Float64.(GLMakie.red.(f[2][:, 2:end])))) < 0.03
+f_t = joinpath(tmp_t, "topo.gif")
+@test isnothing(
+    plot_topo(e10; ch = "eeg", tpos = 0:0.1:0.3, ps = :s, file_name = f_t, fps = 5),
+)
+@test length(frames(f_t)) == 4
+@test isnothing(
+    plot_topo(
+        e10;
+        ch = "eeg",
+        tpos = [0, 1],
+        ps = :s,
+        nmethod = :zscore,
+        crange = (-3, 3),
+        title = "",
+        file_name = f_t,
+    ),
+)
+@test length(frames(f_t)) == 2
+# without crange, the wrong type of file, one time point, no time points, time out of range
+for (kw, f) in (
+    ((; tpos = [0, 1], nmethod = :zscore), "topo.mp4"),
+    ((; tpos = [0, 1]), "topo.png"),
+    ((; tpos = [0, 1], fps = 0), "topo.mp4"),
+    ((; tpos = 1), "topo.mp4"),
+    ((; data = rand(19)), "topo.mp4"),
+    ((; tpos = [0, 1e6]), "topo.mp4"),
+)
+    @test_throws ArgumentError plot_topo(
+        e10;
+        ch = "eeg",
+        file_name = joinpath(tmp_t, f),
+        kw...,
+    )
+end
+@test NA._topo_frame_title("default", 0.1) == "0.100 s"
+@test NA._topo_frame_title("P300", 0.1) == "P300: 0.100 s"
+@test NA._topo_frame_title("", 0.1) == ""
+# common color range: values of the time points, without bad channels
+r = NA._topo_values(e10, c_t, [0, 15])
+@test r.values[:, 1] == e10.data[c_t, 1, 1]
+@test r.t[2] ≈ 15 atol = 1 / sr(e10)
+@test NA._topo_crange(e10, c_t, [0, 15]) == extrema(r.values)
+e_b = deepcopy(e10)
+e_b.data[c_t[1], :, :] .= 1e6
+e_b.header.recording[:bad_channel][c_t[1]] = true
+@test NA._topo_crange(e_b, c_t, [0, 15])[2] == 1e6
+@test NA._topo_crange(e_b, c_t, [0, 15]; exclude_bad_channels = true) ==
+      extrema(r.values[2:end, :])
 # planar gradiometers: the sensors of each pair are combined
 m_g = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
 g_idx = findall(==("grad"), m_g.header.recording[:channel_type])
@@ -614,6 +700,13 @@ topo_m(p) = [
 @test plot_topo(m_g; ch = "grad", data = rand(204), gmethod = :mean) isa GLMakie.Figure
 @test plot_topo(m_g; ch = "grad", tpos = [1, 2], ps = :s, nmethod = :none, slabels = false) isa
       GLMakie.Figure
+f_t = joinpath(tmp_t, "grad.gif")
+plot_topo(
+    m_g; ch = "grad", tpos = [1, 2], ps = :s, nmethod = :none, slabels = false,
+    file_name = f_t,
+)
+@test length(frames(f_t)) == 2
+@test NA._topo_crange(m_g, g_idx, [1, 2])[1] >= 0
 # a pair is bad or significant if any of its sensors is
 m_b = deepcopy(m_g)
 m_b.header.recording[:bad_channel][g_idx[g_i]] = true
@@ -1706,6 +1799,19 @@ s_t = rand(4)
 )
 @test_throws ArgumentError plot_topo3d(e10; ch = ["Fp1", "Fp2"], tpos = 1.0, gui = false)
 @test_throws ArgumentError plot_topo3d(rand(3); locs = e10.locs, ch = 1:4, gui = false)
+# animation
+f_t = joinpath(tmp_t, "topo3d.mp4")
+@test isnothing(plot_topo3d(e10; ch = "eeg", tpos = [1, 2, 15], file_name = f_t))
+@test length(frames(f_t)) == 3
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = [1, 2], gui = false)
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", tpos = 1, file_name = f_t)
+@test_throws ArgumentError plot_topo3d(e10; ch = "eeg", seg = (1, 2), file_name = f_t)
+@test_throws ArgumentError plot_topo3d(
+    e10;
+    ch = "eeg",
+    tpos = [1, 2],
+    file_name = joinpath(tmp_t, "topo3d.avi"),
+)
 
 @info "Test: plot_polezero()"
 p = plot_polezero(rand(ComplexF64, 2), rand(ComplexF64, 2))

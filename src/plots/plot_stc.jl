@@ -71,10 +71,7 @@ function plot_stc(
     t0 = t isa Integer ? Int64(t) : tt[1]
     _in(t0, (1, nt), "t")
     fps > 0 || throw(ArgumentError("fps must be > 0."))
-    if !isempty(file_name)
-        lowercase(splitext(file_name)[2]) in (".mp4", ".mkv", ".webm", ".gif") ||
-            throw(ArgumentError("file_name must end with .mp4, .mkv, .webm or .gif."))
-    end
+    isempty(file_name) || _check_animation(file_name, fps)
     isnothing(clim) || clim[1] < clim[2] ||
         throw(ArgumentError("clim[1] must be < clim[2]."))
 

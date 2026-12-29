@@ -238,3 +238,79 @@ function _check_topo_meg(types::AbstractVector{String})::Nothing
     )
     return nothing
 end
+
+"""
+    _topo_values(obj, ch, tpos)
+
+Values of the channels at several time points of a topographical map.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::Vector{Int64}`: channel numbers
+- `tpos::AbstractVector{<:Real}`: time points in seconds; ERP/ERF objects: relative to the event in the averaged waveform (epoch 1), otherwise from the start of the recording (over all epochs)
+
+# Returns
+
+Named tuple containing:
+
+- `values::Matrix{Float64}`: values, shape (channels, time points)
+- `t::Vector{Float64}`: times of the samples in seconds
+"""
+function _topo_values(
+    obj::NA.NEURO,
+    ch::Vector{Int64},
+    tpos::AbstractVector{<:Real},
+)::@NamedTuple{values::Matrix{Float64}, t::Vector{Float64}}
+    erp_type = datatype(obj) in ("erp", "erf")
+    tp = erp_type ? obj.epoch_time : obj.time_pts
+    all(t -> tp[1] <= t <= tp[end], tpos) ||
+        throw(ArgumentError("tpos must be in [$(tp[1]), $(tp[end])]."))
+    x = erp_type ? obj.data[:, :, 1] : reshape(obj.data, size(obj.data, 1), :)
+    idx = [vsearch(t, tp) for t in tpos]
+    return (values = x[ch, idx], t = tp[idx])
+end
+
+"""
+    _topo_crange(obj, ch, tpos; <keyword arguments>)
+
+Common color range of the topographical maps of several time points: the range of the values of the channels.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::Vector{Int64}`: channel numbers
+- `tpos::AbstractVector{<:Real}`: time points in seconds, see `_topo_values()`
+- `gmethod::Symbol=:rms`: how the pairs of planar gradiometers are combined, see `_topo_grad_pairs()`
+- `exclude_bad_channels::Bool=false`: if `true`, bad channels (and pairs with a bad gradiometer) are not used
+"""
+function _topo_crange(
+    obj::NA.NEURO,
+    ch::Vector{Int64},
+    tpos::AbstractVector{<:Real};
+    gmethod::Symbol = :rms,
+    exclude_bad_channels::Bool = false,
+)::Tuple{Float64, Float64}
+    v = _topo_values(obj, ch, tpos).values
+    bad = Bool.(obj.header.recording[:bad_channel][ch])
+    is_grad = obj.header.recording[:channel_type][ch] .== "grad"
+    if any(is_grad)
+        # range of the combined values of the gradiometer pairs
+        l = Base.filter(:label => in(Set(labels(obj)[ch])), _locs_unit(obj.locs))
+        r = [findfirst(==(n), labels(obj)[ch]) for n in l[!, :label]]
+        pairs = _topo_grad_pairs(l, v[r, :], is_grad[r]; method = gmethod)
+        v = pairs.values
+        bad = [any(bad[r[g]]) for g in pairs.rows]
+    end
+    exclude_bad_channels && !all(bad) && (v = v[.!bad, :])
+    lo, hi = extrema(v)
+    return lo < hi ? (lo, hi) : (lo - 1, hi + 1)
+end
+
+# title of a frame of an animation: the time with a fixed number of digits (the text does not
+# move), after the title given by the user; no title: ""
+function _topo_frame_title(title::String, t::Real)::String
+    isempty(title) && return ""
+    s = _cb_label(t, 3) * " s"
+    return title == "default" ? s : "$title: $s"
+end

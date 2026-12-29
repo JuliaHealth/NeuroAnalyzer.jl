@@ -1211,3 +1211,65 @@ function _save_raster(fig::GLMakie.Figure, file_name::String; pt::Real, px::Real
     end
     return nothing
 end
+
+"""
+    _check_animation(file_name, fps)
+
+Check the arguments of an animation: the type of the file (`.mp4`, `.mkv`, `.webm` or `.gif`) and the number of frames per second.
+"""
+function _check_animation(file_name::String, fps::Real)::Nothing
+    fps > 0 || throw(ArgumentError("fps must be > 0."))
+    lowercase(splitext(file_name)[2]) in (".mp4", ".mkv", ".webm", ".gif") ||
+        throw(ArgumentError("file_name must end with .mp4, .mkv, .webm or .gif."))
+    return nothing
+end
+
+"""
+    _record_frames(frame, n, file_name, fps)
+
+Save an animation of `n` figures of the same size: each figure is rendered to an image, no window is shown.
+
+# Arguments
+
+- `frame::Function`: `frame(i)` returns the figure of the frame `i`; its messages are shown only for the first frame
+- `n::Int64`: number of frames
+- `file_name::String`: name of the file (`.mp4`, `.mkv`, `.webm` or `.gif`)
+- `fps::Real`: frames per second
+"""
+function _record_frames(frame::Function, n::Int64, file_name::String, fps::Real)::Nothing
+    _check_animation(file_name, fps)
+    progbar = Progress(n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    # Makie renders the frames and the recorded figure in the same (hidden) window, so all frames
+    # are rendered first, to temporary files
+    mktempdir() do d
+        file(i) = joinpath(d, "$i.png")
+        render(i) = FileIO.save(file(i), GLMakie.colorbuffer(frame(i); px_per_unit = 1))
+        for i = 1:n
+            i == 1 ? render(i) : _silent(() -> render(i))
+            progress_bar && next!(progbar)
+        end
+        # videos have an even width and height: the last column or row is repeated if necessary
+        even(k) = [1:k; fill(k, k % 2)]
+        function image(i)
+            x = permutedims(FileIO.load(file(i)))
+            return x[even(size(x, 1)), even(size(x, 2))]
+        end
+
+        # figure filled with the image of the current frame, 1 pixel of the image = 1 pixel
+        img = Observable(image(1))
+        w, h = size(img[])
+        fig = GLMakie.Figure(; size = (w, h), figure_padding = 0)
+        ax = GLMakie.Axis(fig[1, 1])
+        GLMakie.hidedecorations!(ax)
+        GLMakie.hidespines!(ax)
+        GLMakie.image!(ax, (0, w), (0, h), img; interpolate = false)
+        GLMakie.limits!(ax, 0, w, h, 0) # y from the top
+        GLMakie.record(fig, file_name, 1:n; framerate = fps, px_per_unit = 1) do i
+            img[] = image(i)
+            return nothing
+        end
+    end
+    _info("Animation ($n frames) saved as $file_name")
+
+    return nothing
+end
