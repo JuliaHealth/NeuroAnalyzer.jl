@@ -3,7 +3,7 @@ export plot_cont
 """
     plot_cont(obj1, obj2; <keyword arguments>)
 
-Plot two continuous signals overlayed for comparison.
+Plot two continuous signals overlaid for comparison (any channel types). Both objects must have the same channels, units, sampling rate and length; both signals of a channel are drawn with the same amplitude scale, computed from the first signal.
 
 # Arguments
 
@@ -48,16 +48,8 @@ function plot_cont(
     n_channels >= 1 || throw(ArgumentError("n_channels must be ≥ 1."))
     # at most all channels are shown at once
     n_channels = min(n_channels, nchannels(obj1))
-    size(obj1) == size(obj2) ||
-        throw(ArgumentError("Size of OBJ1 and OBJ2 must equal."))
-    sr(obj1) == sr(obj2) ||
-        throw(ArgumentError("Sampling rate of OBJ1 and OBJ2 must equal."))
-    labels(obj1) == labels(obj2) ||
-        throw(ArgumentError("Labels of OBJ1 and OBJ2 must equal."))
-    obj1.header.recording[:channel_type] == obj2.header.recording[:channel_type] ||
-        throw(ArgumentError("Channel types of OBJ1 and OBJ2 must equal."))
-    obj1.header.recording[:unit] == obj2.header.recording[:unit] ||
-        throw(ArgumentError("Channel units of OBJ1 and OBJ2 must equal."))
+    _check_plot_pair(obj1, obj2)
+    nepochs(obj1) == 1 || throw(ArgumentError("Use plot_ep() for epoched objects."))
 
     # set maximum length to display
     if signal_len(obj1) <= seg[2] * sr(obj1)
@@ -99,27 +91,23 @@ function plot_cont(
     xl, yl, tt = _set_defaults(xlabel, ylabel, title, "Time [s]", "", "")
 
     # displayed segment
-    seg_pos = Observable(seg[1])
-    seg_len = (seg[2] - seg[1])
+    seg_pos = Observable(Float64(seg[1]))
+    seg_len = Float64(seg[2]) - Float64(seg[1])
+    # start of the displayed segment, limited to the signal
+    seg_clamp(x) = clamp(Float64(x), t[1], max(t[1], t[end] - seg_len))
 
     nch      = Observable(n_channels)
     ch1      = Observable(1)
     ch2_init = ch_n > nch[] ? ch1[] + nch[] - 1 : ch_n
 
-    # common amplitude scale of each channel type (one row = r signal units, computed from the
-    # first signal), robust to artifacts and the same for both signals, so that their
-    # amplitudes can be compared; each channel is centered (see _plot_center())
+    # common amplitude scale of each channel type (one row = r signal units), computed from the
+    # first signal and the same for both signals, so that their amplitudes can be compared;
+    # auxiliary channels are scaled separately (NaN: no scale bar)
     r = Observable(Float64[])
     for idx in eachindex(ctypes_uni)
         g_idx = ctypes .== ctypes_uni[idx]
-        group1 = s1[g_idx, :]
-        group2 = s2[g_idx, :]
-        sc = _plot_scale(group1)
-        push!(r[], round(sc; sigdigits = 3))
-        # the y-axis is reversed (first channel at the top): the values are negated, so that
-        # positive values point up
-        s1[g_idx, :] = .-(group1 .- _plot_center(group1)) ./ sc
-        s2[g_idx, :] = .-(group2 .- _plot_center(group2)) ./ sc
+        sc = _plot_scale_group!(s1, g_idx, ctypes_uni[idx], 1; s2 = s2)
+        push!(r[], isnan(sc) ? NaN : round(sc; sigdigits = 3))
     end
     # vertical scaling of the traces (Alt + ↑ / ↓ in the GUI)
     gain = Observable(1.0)
@@ -165,7 +153,7 @@ function plot_cont(
         GLMakie.lines!(
             ax1,
             t[1:res:end],
-            lift(g -> idx .+ g .* s1[idx, 1:res:end], gain);
+            lift(g -> idx .+ g .* s1[idx, :], gain);
             linewidth = _SIGNAL_LINEWIDTH,
             alpha = 0.4,
             color = :blue,
@@ -173,7 +161,7 @@ function plot_cont(
         GLMakie.lines!(
             ax1,
             t[1:res:end],
-            lift(g -> idx .+ g .* s2[idx, 1:res:end], gain);
+            lift(g -> idx .+ g .* s2[idx, :], gain);
             linewidth = _SIGNAL_LINEWIDTH,
             color = :black,
         )
@@ -188,6 +176,8 @@ function plot_cont(
         idx2 = 1
         for idx1 = 1:ch_n
             if ctypes_uni_pos[idx1] == 1
+                # no common scale (channels scaled separately)
+                isnan(r[][idx2]) && (idx2 += 1; continue)
                 s_rectangle = lift(seg_pos) do seg_pos
                     return Rect(seg_pos, (idx1 - 0.49), sb_w, 0.98)
                 end
@@ -295,16 +285,10 @@ function plot_cont(
                 if event.button == Mouse.left
 
                     # change time window
-                    if ax2_x >= 0 && ax2_y >= 0 && ax2_y <= 1
-                        if ax2_x <= ax2.limits[][1][2] - seg_len
-                            seg = (round(Int64, ax2_x), round(Int64, ax2_x) + seg_len)
-                            ax1.limits[] = (seg, ax1.limits[][2])
-                            seg_pos[] = round(Int64, ax2_x)
-                        else
-                            seg = (ceil(t[end]) - seg_len, ceil(t[end]))
-                            ax1.limits[] = (seg, ax1.limits[][2])
-                            seg_pos[] = seg[1]
-                        end
+                    if t[1] <= ax2_x <= t[end] && ax2_y >= 0 && ax2_y <= 1
+                        seg_pos[] = seg_clamp(round(ax2_x))
+                        ax1.limits[] =
+                            ((seg_pos[], seg_pos[] + seg_len), ax1.limits[][2])
                     end
 
                     # change channels window
@@ -356,29 +340,28 @@ function plot_cont(
                     end
                 end
                 if event.key == Keyboard.home
-                    seg_pos[] = 0
+                    seg_pos[] = t[1]
                     update_ax2 = true
                 end
                 if event.key == Keyboard._end
-                    seg_pos[] = ceil(Int64, t[end] - seg_len)
+                    seg_pos[] = seg_clamp(t[end] - seg_len)
                     update_ax2 = true
                 end
-                if event.key == Keyboard.left && seg_pos[] > 0
-                    seg_pos[] -= 1
+                if event.key == Keyboard.left
+                    seg_pos[] = seg_clamp(seg_pos[] - 1)
                     update_ax2 = true
                 end
                 # together with the plain arrow (1 s): back by the segment length
                 if ispressed(fig, Keyboard.left_shift & Keyboard.left)
-                    seg_pos[] = max(seg_pos[] - (seg_len - 1), 0)
+                    seg_pos[] = seg_clamp(seg_pos[] - (seg_len - 1))
                     update_ax2 = true
                 end
-                if event.key == Keyboard.right && seg_pos[] < t[end] - seg_len
-                    seg_pos[] += 1
+                if event.key == Keyboard.right
+                    seg_pos[] = seg_clamp(seg_pos[] + 1)
                     update_ax2 = true
                 end
-                if ispressed(fig, Keyboard.left_shift & Keyboard.right) &&
-                   seg_pos[] <= t[end] - seg_len - (seg_len - 1)
-                    seg_pos[] += (seg_len - 1)
+                if ispressed(fig, Keyboard.left_shift & Keyboard.right)
+                    seg_pos[] = seg_clamp(seg_pos[] + (seg_len - 1))
                     update_ax2 = true
                 end
 

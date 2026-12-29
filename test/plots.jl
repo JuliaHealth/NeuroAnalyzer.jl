@@ -903,6 +903,69 @@ p = plot_erop(sp, sf)
 @info "Test: plot(obj1, obj2)"
 p = NA.plot(eeg, eeg; ch = "all", gui = false)
 @test p isa GLMakie.Figure
+# traces of the first axis: channels in rows, obj1 and obj2 in turn
+cmp_lines(f) = [
+    last.(l[1][]) for
+    l in Base.filter(x -> x isa GLMakie.Lines, GLMakie.contents(f[1, 1])[1].scene.plots)
+]
+cmp_half(obj) = (o = deepcopy(obj); o.data .*= 0.5; o)
+# both signals have the scale of the first one: half of the amplitude is drawn as half
+function cmp_is_half(f, ch_n, n)
+    l = cmp_lines(f)
+    return length(l) == 2 * ch_n && all(length.(l) .== n) &&
+           all(k -> isapprox(l[2k] .- k, (l[2k - 1] .- k) ./ 2; atol = 1e-4), 1:ch_n)
+end
+chs_cmp = ["Fp1", "Fp2", "Cz"]
+@test cmp_is_half(
+    NA.plot(eeg, cmp_half(eeg); ch = chs_cmp, gui = false), 3, signal_len(eeg),
+)
+# resampled
+@test cmp_is_half(
+    NA.plot(eeg, cmp_half(eeg); ch = chs_cmp, res = 4, gui = false),
+    3,
+    length(1:4:signal_len(eeg)),
+)
+# epoched signals
+e10_h = cmp_half(e10)
+@test cmp_is_half(NA.plot(e10, e10_h; ch = chs_cmp, gui = false), 3, signal_len(e10))
+p = NA.plot(e10, e10_h; ch = chs_cmp, res = 7, ep = 3, n_epochs = 2, gui = false)
+@test cmp_is_half(p, 3, nepochs(e10) * length(1:7:epoch_len(e10)))
+@test view_x0(p) ≈ 2 * epoch_duration(e10)
+@test GLMakie.contents(p[1, 1])[1].targetlimits[].widths[1] ≈ 2 * epoch_duration(e10)
+p = NA.plot(e10, e10_h; ch = "Fp1", ep = nepochs(e10), n_epochs = 100, gui = false)
+@test view_x0(p) == 0
+# the same rows and scale as in the plot of a single object
+@test cmp_lines(NA.plot(e10, e10_h; ch = chs_cmp, gui = false))[1:2:end] ≈
+      cmp_lines(NA.plot(e10; ch = chs_cmp, gui = false))
+# other channel types: NIRS with auxiliary channels (scaled separately), MEP, ERP
+nirs_cmp = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
+@test "nirs_aux" in nirs_cmp.header.recording[:channel_type]
+n_cmp = nchannels(nirs_cmp)
+@test cmp_is_half(
+    NA.plot(nirs_cmp, cmp_half(nirs_cmp); gui = false), n_cmp, signal_len(nirs_cmp),
+)
+nirs_ep = epoch(nirs_cmp; ep_len = 20)
+@test cmp_is_half(
+    NA.plot(nirs_ep, cmp_half(nirs_ep); gui = false), n_cmp, signal_len(nirs_ep),
+)
+mep_cmp = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.m"))
+@test cmp_is_half(
+    NA.plot(mep_cmp, cmp_half(mep_cmp); gui = false),
+    nchannels(mep_cmp),
+    signal_len(mep_cmp),
+)
+erp_cmp = average_epochs(e10)
+@test NA.plot(erp_cmp, cmp_half(erp_cmp); gui = false) isa GLMakie.Figure
+# objects that cannot be compared
+@test_throws ArgumentError NA.plot(eeg, e10; gui = false)
+@test_throws ArgumentError NA.plot(e10, keep_epoch(e10; ep = 1:9); gui = false)
+@test_throws ArgumentError NA.plot(e10, e10; ep = 11, gui = false)
+@test_throws ArgumentError NA.plot(e10, e10; n_epochs = 0, gui = false)
+@test_throws ArgumentError plot_cont(e10, e10; gui = false)
+@test_throws ArgumentError plot_ep(eeg, eeg; gui = false)
+e10_t0 = deepcopy(e10)
+e10_t0.epoch_time .-= 1
+@test_throws ArgumentError NA.plot(e10, e10_t0; gui = false)
 
 @info "Test: plot_icatopo()"
 eeg_new = keep_epoch(e10; ep = 1)

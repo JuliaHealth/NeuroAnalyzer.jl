@@ -207,20 +207,23 @@ end
 """
     plot(obj1, obj2; <keyword arguments>)
 
-Plot two signals from NEURO objects for comparison (e.g. before and after processing); both signals of a channel are drawn with the same amplitude scale.
+Plot two signals from NEURO objects for comparison (e.g. before and after processing), continuous or epoched, with any channel types. Both objects must have the same channels, units, sampling rate, number of epochs and epoch time; both signals of a channel are drawn with the same amplitude scale, computed from the first signal. Averaged objects (ERP, ERF, MEP) are drawn as other signals: channels in rows, all epochs one after another.
 
 # Arguments
 
 - `obj1::NeuroAnalyzer.NEURO`: first NEURO object (drawn in blue)
 - `obj2::NeuroAnalyzer.NEURO`: second NEURO object (drawn in black)
 - `ch::Union{String, Vector{String}, Regex}="all"`: channel name or list of channel names
-- `seg::Tuple{Real, Real}=(0, 10)`: segment (from, to) in seconds to display, default is 10 seconds or less if single epoch is shorter
+- `ep::Int64=1`: first epoch to display (epoched objects)
+- `seg::Tuple{Real, Real}=(0, 10)`: segment (from, to) in seconds to display, default is 10 seconds or less if the signal is shorter (continuous objects)
 - `xlabel::String="default"`: x-axis label
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `scale::Bool=true`: draw scales
 - `group_ch::Bool=true`: group channels by type
 - `n_channels::Int64=20`: number of visible channels (at most the number of channels)
+- `n_epochs::Int64=5`: number of visible epochs (epoched objects)
+- `ep_labels::Bool=true`: if `true`, draw epoch numbers above the plot (epoched objects)
 - `res::Int64=1`: resampling factor (draw every `res`-nth sample)
 - `gui::Bool=true`: if `true`, keep window open and interactive
 
@@ -239,12 +242,16 @@ Plot two signals from NEURO objects for comparison (e.g. before and after proces
 flt = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :fir, ftype = :lp, cutoff = 20,
     bw = 5)
 plot(flt, eeg; ch = "eeg", gui = false)
+# epoched signals, epochs 3 and 4
+plot(epoch(flt; ep_len = 2), epoch(eeg; ep_len = 2); ch = "eeg", ep = 3, n_epochs = 2,
+    gui = false)
 ```
 """
 function plot(
     obj1::NA.NEURO,
     obj2::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
+    ep::Int64 = 1,
     seg::Tuple{Real, Real} = (0, 10),
     xlabel::String = "default",
     ylabel::String = "default",
@@ -252,31 +259,46 @@ function plot(
     scale::Bool = true,
     group_ch::Bool = true,
     n_channels::Int64 = 20,
+    n_epochs::Int64 = 5,
+    ep_labels::Bool = true,
     res::Int64 = 1,
     gui::Bool = true,
 )::Union{Nothing, GLMakie.Figure}
-    # validate
-    _check_chtype(obj1, ["eeg", "meg"])
-    _check_chtype(obj2, ["eeg", "meg"])
-    size(obj1) == size(obj2) ||
-        throw(ArgumentError("Both objects must have the same size."))
-    nepochs(obj1) == 1 ||
-        throw(ArgumentError("This function works for continuous EEG and MEG objects."))
+    _check_plot_pair(obj1, obj2)
 
-    fig = plot_cont(
-        obj1,
-        obj2;
-        ch = ch,
-        seg = seg,
-        xlabel = xlabel,
-        ylabel = ylabel,
-        title = title,
-        scale = scale,
-        group_ch = group_ch,
-        n_channels = n_channels,
-        res = res,
-        gui = gui,
-    )
+    if nepochs(obj1) == 1
+        fig = plot_cont(
+            obj1,
+            obj2;
+            ch = ch,
+            seg = seg,
+            xlabel = xlabel,
+            ylabel = ylabel,
+            title = title,
+            scale = scale,
+            group_ch = group_ch,
+            n_channels = n_channels,
+            res = res,
+            gui = gui,
+        )
+    else
+        fig = plot_ep(
+            obj1,
+            obj2;
+            ch = ch,
+            ep = ep,
+            xlabel = xlabel,
+            ylabel = ylabel,
+            title = title,
+            scale = scale,
+            group_ch = group_ch,
+            n_channels = n_channels,
+            n_epochs = n_epochs,
+            ep_labels = ep_labels,
+            res = res,
+            gui = gui,
+        )
+    end
 
     return fig
 end

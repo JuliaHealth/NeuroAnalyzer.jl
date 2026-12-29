@@ -635,7 +635,8 @@ include("plots/plot_study.jl")
 include("plots/plot.jl")
 include("plots/plot_signal_cont1.jl")
 include("plots/plot_signal_cont2.jl")
-include("plots/plot_signal_ep.jl")
+include("plots/plot_signal_ep1.jl")
+include("plots/plot_signal_ep2.jl")
 
 # recorder
 include("recorder/recorder.jl")

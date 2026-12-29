@@ -790,29 +790,55 @@ function _ctype_label(t::AbstractString)::String
 end
 
 # scale and center the rows `g_idx` of `s` (channels of one type) in place, negating them for
-# the reversed y-axis; return the common scale (`NaN` for types scaled channel by channel)
+# the reversed y-axis; return the common scale (`NaN` for types scaled channel by channel);
+# `s2`: second signal of the same channels, drawn over `s` for comparison: scaled as `s`, so
+# that the amplitudes can be compared, but centered on its own
 function _plot_scale_group!(
     s::AbstractMatrix,
     g_idx::AbstractVector{Bool},
     ctype::String,
-    k::Real,
+    k::Real;
+    s2::Union{Nothing, AbstractMatrix} = nothing,
 )::Float64
     idx = findall(g_idx)
     is_each = ctype in _PLOT_SCALE_EACH
     st = _tmap(i -> _plot_stats(@view(s[idx[i], :]); is_sd = !is_each), length(idx))
     c = Float64[_plot_center(x) for x in st]
+    c2 = isnothing(s2) ? Float64[] : _plot_center(@view(s2[idx, :]))[:]
     if is_each
         # signals of different devices (e.g. slow drifts, pulse, spikes): each channel is
         # scaled by its own 1st–99th percentile range (the MAD-based scale of `_plot_scale`
         # makes slow or spiky signals look flat)
         d = Float64[(x[2] - x[1] > 0 ? 1.2 * (x[2] - x[1]) : 1.0) * k for x in st]
         _center_scale!(s, idx, c, d)
+        isnothing(s2) || _center_scale!(s2, idx, c2, d)
         return NaN
     end
     sc = _plot_scale(st) * k
-    _center_scale!(s, idx, c, fill(sc, length(idx)))
+    d = fill(sc, length(idx))
+    _center_scale!(s, idx, c, d)
+    isnothing(s2) || _center_scale!(s2, idx, c2, d)
 
     return sc
+end
+
+# error unless the signals of both objects can be drawn over each other: the same channels,
+# sampling rate, size and time points
+function _check_plot_pair(obj1::NA.NEURO, obj2::NA.NEURO)::Nothing
+    size(obj1) == size(obj2) ||
+        throw(ArgumentError("Size of OBJ1 and OBJ2 must equal."))
+    sr(obj1) == sr(obj2) ||
+        throw(ArgumentError("Sampling rate of OBJ1 and OBJ2 must equal."))
+    labels(obj1) == labels(obj2) ||
+        throw(ArgumentError("Labels of OBJ1 and OBJ2 must equal."))
+    obj1.header.recording[:channel_type] == obj2.header.recording[:channel_type] ||
+        throw(ArgumentError("Channel types of OBJ1 and OBJ2 must equal."))
+    obj1.header.recording[:unit] == obj2.header.recording[:unit] ||
+        throw(ArgumentError("Channel units of OBJ1 and OBJ2 must equal."))
+    # epochs around an event: the event must be at the same position
+    isapprox(obj1.epoch_time[1], obj2.epoch_time[1]; atol = 0.5 / sr(obj1)) ||
+        throw(ArgumentError("Epoch start times of OBJ1 and OBJ2 must equal."))
+    return nothing
 end
 
 # rows `idx` of `s`: -(x - c) / d in place
