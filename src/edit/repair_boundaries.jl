@@ -73,7 +73,7 @@ end
 """
     repair_boundaries(obj; <keyword arguments>)
 
-Repair the signal at discontinuities: markers of type `"boundary"` (cuts of `trim()`, joints of `join_epoch()` and `merge_epochs()`).
+Repair the signal at discontinuities: markers of type `"boundary"` (cuts of `trim()`, joints of `join_epochs()` and `merge_epochs()`).
 
 Methods:
 
@@ -96,7 +96,7 @@ The boundary markers are kept: the signal on both sides of a boundary is still n
 
 # See also
 
-`trim()`, `join_epoch()`, `merge_epochs()`
+`trim()`, `join_epochs()`, `merge_epochs()`
 
 # Examples
 
@@ -118,7 +118,7 @@ end
 """
     repair_boundaries!(obj; <keyword arguments>)
 
-Repair the signal at discontinuities in-place: markers of type `"boundary"` (cuts of `trim()`, joints of `join_epoch()` and `merge_epochs()`).
+Repair the signal at discontinuities in-place: markers of type `"boundary"` (cuts of `trim()`, joints of `join_epochs()` and `merge_epochs()`).
 
 Methods:
 
@@ -141,7 +141,7 @@ The boundary markers are kept: the signal on both sides of a boundary is still n
 
 # See also
 
-`trim()`, `join_epoch()`, `merge_epochs()`
+`trim()`, `join_epochs()`, `merge_epochs()`
 
 # Examples
 

@@ -116,7 +116,7 @@ function load_locs!(obj::NA.NEURO; file_name::String)::Nothing
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
     length(obj.header.recording[:label]) > 0 ||
-        throw(ArgumentError("OBJ does not contain labels, use add_label() first."))
+        throw(ArgumentError("OBJ does not contain labels, use add_labels() first."))
 
     _info(
         "Send standard locations for your channels to adam.wysokinski@neuroanalyzer.org",

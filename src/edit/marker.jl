@@ -1,4 +1,4 @@
-export view_marker
+export view_markers
 export delete_marker
 export delete_marker!
 export add_marker
@@ -70,7 +70,7 @@ function _marker_channels(markers::DataFrame, clabels::Vector{String})::DataFram
 end
 
 """
-    view_marker(obj)
+    view_markers(obj)
 
 Print a formatted table of all markers (extra columns as `name=value`).
 
@@ -86,7 +86,7 @@ Print a formatted table of all markers (extra columns as `name=value`).
 
 `add_marker()`, `edit_marker()`, `delete_marker()`, `plot_markers()`
 """
-function view_marker(obj::NA.NEURO)::Nothing
+function view_markers(obj::NA.NEURO)::Nothing
     _has_markers(obj) || throw(ArgumentError("OBJ has no markers."))
 
     println(
@@ -138,7 +138,7 @@ Delete markers: by number (`n`) or by value and/or type.
 
 # See also
 
-`add_marker()`, `edit_marker()`, `view_marker()`
+`add_marker()`, `edit_marker()`, `view_markers()`
 
 # Examples
 
@@ -182,7 +182,7 @@ Delete markers in-place: by number (`n`) or by value and/or type.
 
 # See also
 
-`add_marker()`, `edit_marker()`, `view_marker()`
+`add_marker()`, `edit_marker()`, `view_markers()`
 
 # Examples
 
@@ -353,7 +353,7 @@ Changes (at least one must be given):
 
 # See also
 
-`add_marker()`, `delete_marker()`, `view_marker()`
+`add_marker()`, `delete_marker()`, `view_markers()`
 
 # Examples
 
@@ -428,7 +428,7 @@ Changes (at least one must be given):
 
 # See also
 
-`add_marker()`, `delete_marker()`, `view_marker()`
+`add_marker()`, `delete_marker()`, `view_markers()`
 
 # Examples
 

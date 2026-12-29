@@ -930,7 +930,7 @@ end
 """
     _boundary_cuts(obj)
 
-Samples at which a new continuous part of the signal begins: markers of type `"boundary"` (discontinuities, e.g. placed by `join_epoch()`).
+Samples at which a new continuous part of the signal begins: markers of type `"boundary"` (discontinuities, e.g. placed by `join_epochs()`).
 
 # Returns
 

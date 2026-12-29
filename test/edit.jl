@@ -43,9 +43,9 @@ replace_channel!(e10_tmp; ch = "F3", s = zeros(1, epoch_len(e10), nepochs(e10)))
 
 @info "Test: add_labels()"
 l = string.(1:24)
-e10_tmp = add_label(e10; clabels = l)
+e10_tmp = add_labels(e10; clabels = l)
 @test labels(e10_tmp) == l
-add_label!(e10_tmp; clabels = l)
+add_labels!(e10_tmp; clabels = l)
 @test labels(e10_tmp) == l
 
 @info "Test: delete_channel()"
@@ -528,11 +528,11 @@ e10 = epoch(eeg; ep_len = 10)
 e2 = subepoch(e10; ep_start = 2.0, ep_end = 3.996)
 @test size(e2) == (24, 512, 120)
 
-@info "Test: join_epoch()"
+@info "Test: join_epochs()"
 eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edfplus.edf"))
 e10 = epoch(eeg; ep_len = 10)
 keep_epoch!(e10; ep = 1:10)
-e10_tmp = join_epoch(e10, e10)
+e10_tmp = join_epochs(e10, e10)
 @test size(e10_tmp) == (29, 4000, 10)
 
 @info "Test: create_object()"
@@ -636,17 +636,17 @@ c = od2conc(intensity2od(e_n3))
 @test count(==("nirs_hbo"), c.header.recording[:channel_type]) == n_opt ÷ 2
 @test get_channel(c; type = "eeg") == ["Fp1", "Cz"]
 @test_throws ArgumentError append_channel(n_m, e_n3)
-# join_epoch(), append_epoch(): bad channels of both objects, missing header fields
+# join_epochs(), append_epochs(): bad channels of both objects, missing header fields
 e_j1 = keep_epoch(e_a; ep = 1:2)
 e_j2 = keep_epoch(e_a; ep = 3:4)
 e_j2.header.recording[:bad_channel][3] = true
-e_j = join_epoch(e_j1, e_j2)
+e_j = join_epochs(e_j1, e_j2)
 @test e_j.header.recording[:bad_channel] == [false, false, true]
-e_j = append_epoch(e_j1, e_j2)
+e_j = append_epochs(e_j1, e_j2)
 @test e_j.header.recording[:bad_channel] == [false, false, true]
 e_j3 = deepcopy(e_j2)
 set_channel_type!(e_j3; ch = "Cz", type = "eog")
-@test_throws ArgumentError join_epoch(e_j1, e_j3)
+@test_throws ArgumentError join_epochs(e_j1, e_j3)
 
 @info "Test: insert_channel()"
 lbl = labels(e10)
@@ -1098,13 +1098,13 @@ add_markers!(e_tmp; markers = mrk[1:1, :])
 e_tmp = add_markers(eeg; markers = mrk)
 out = mktemp() do path, io
     redirect_stdout(io) do
-        return view_marker(e_tmp)
+        return view_markers(e_tmp)
     end
     flush(io)
     return read(path, String)
 end
 @test occursin("'x'", out) && occursin("12.5", out)
-@test_throws ArgumentError view_marker(eeg)
+@test_throws ArgumentError view_markers(eeg)
 e_tmp = add_marker(e_tmp; type = "c", start = 5.0, value = "z")
 # markers are kept sorted by start
 @test e_tmp.markers[!, :value] == ["x", "z", "y"]
@@ -1189,7 +1189,7 @@ e_tmp3 = edit_marker(e_tmp2; n = 1, ch = "O1")
 @test e_tmp3.markers[1, :channel] == ["O1"]
 out = mktemp() do path, io
     redirect_stdout(io) do
-        return view_marker(e_tmp2)
+        return view_markers(e_tmp2)
     end
     flush(io)
     return read(path, String)
@@ -1205,7 +1205,7 @@ e_del = delete_channel(e_tmp3; ch = "F7")
 e_ren = rename_channel(e_tmp3; ch = "Fp1", name = "FP1")
 @test e_ren.markers[1, :channel] == ["FP1", "F7"]
 @test e_tmp3.markers[1, :channel] == ["Fp1", "F7"]
-e_ren = add_label(e_tmp3; clabels = uppercase.(labels(e_tmp3)))
+e_ren = add_labels(e_tmp3; clabels = uppercase.(labels(e_tmp3)))
 @test e_ren.markers[1, :channel] == ["FP1", "F7"]
 # referencing appends a suffix to the labels
 e_ref = reference_avg(e_tmp3)
@@ -1428,12 +1428,12 @@ e_x2 = NA.trim(e_x; seg = (15, 16))
 @test "trial_type" in names(rename_channel(e_x; ch = "Fp1", name = "FP1").markers)
 @test epoch(e_x; marker_value = "B", offset = 1, ep_len = 2).markers[1, :response_time] ==
       0.634
-e_j = join_epoch(e_x, eeg)
+e_j = join_epochs(e_x, eeg)
 @test "trial_type" in names(e_j.markers) && nrow(e_j.markers) == 4
 @test count(==("boundary"), e_j.markers[!, :type]) == 1
 out = mktemp() do path, io
     redirect_stdout(io) do
-        return view_marker(e_x)
+        return view_markers(e_x)
     end
     flush(io)
     return read(path, String)
@@ -1588,16 +1588,16 @@ NA.chop!(er2; n = 256)
 @test er2.data == e10.data
 @test_throws ArgumentError NA.chop(e10; n = 2000)
 
-@info "Test: join_epoch() values"
+@info "Test: join_epochs() values"
 e1 = keep_epoch(e10; ep = 1:2)
-j = join_epoch(e1, e1)
+j = join_epochs(e1, e1)
 @test j.data[:, 1:2560, 1] == e1.data[:, :, 1]
 @test j.data[:, 2561:5120, 1] == e1.data[:, :, 1]
 j2 = deepcopy(e1)
-join_epoch!(j2, e1)
+join_epochs!(j2, e1)
 @test j2.data == j.data
-@test_throws ArgumentError join_epoch(e1, keep_epoch(e10; ep = 1:3))
-@test_throws ArgumentError join_epoch(
+@test_throws ArgumentError join_epochs(e1, keep_epoch(e10; ep = 1:3))
+@test_throws ArgumentError join_epochs(
     e1,
     rename_channel(e1; ch = "Fp1", name = "X"),
 )
@@ -1605,13 +1605,13 @@ join_epoch!(j2, e1)
 b = j.markers[j.markers[!, :type] .== "boundary", :]
 @test nrow(b) == 2 && all(b[!, :value] .== "join")
 @test t2s.(b[!, :start], sr(j)) == [2561, 5120 + 2561]
-@test j.history[end] == "join_epoch(obj, <not stored: NEURO>)"
+@test j.history[end] == "join_epochs(obj, <not stored: NEURO>)"
 
 @info "Test: filtering between boundary markers"
 # two different continuous signals joined: the filter does not run across the joint
 c1 = crop(eeg; seg = (0, 20))
 c2 = crop(eeg; seg = (100, 120))
-cj = join_epoch(c1, c2)
+cj = join_epochs(c1, c2)
 fkw = (; ch = "Fp1", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4,
     report = false)
 f1 = NA.filter(c1; fkw...)
@@ -1624,7 +1624,7 @@ fj2 = NA.filter(cj; fkw..., boundaries = false)
 @test !(fj2.data[1, 1:n1, 1] ≈ f1.data[1, :, 1])
 @test occursin("boundaries=true", fj.history[end])
 # FIR: segments shorter than the filter are left unfiltered
-cs = join_epoch(c1, crop(eeg; seg = (100, 100.1)))
+cs = join_epochs(c1, crop(eeg; seg = (100, 100.1)))
 fs_ = NA.filter(cs; ch = "Fp1", fprototype = :fir, ftype = :hp, cutoff = 1,
     bw = 0.5, report = false)
 @test fs_.data[1, (n1 + 1):end, 1] == cs.data[1, (n1 + 1):end, 1]
@@ -1638,36 +1638,36 @@ fs_ = NA.filter(cs; ch = "Fp1", fprototype = :fir, ftype = :hp, cutoff = 1,
 ct = NA.trim(cj; seg = (5, 6))
 @test length(NA._boundary_segments(ct)[1]) == 3
 
-@info "Test: append_epoch()"
+@info "Test: append_epochs()"
 e1 = keep_epoch(e10; ep = 1:2)
 e2 = keep_epoch(e10; ep = 3:5)
-a = append_epoch(e1, e2)
+a = append_epochs(e1, e2)
 @test size(a.data) == (nchannels(e10), epoch_len(e10), 5)
 @test a.data == e10.data[:, :, 1:5]
 @test nrow(a.epochs) == 5
 @test a.epochs[!, :onset] == vcat(NA._epochs_table(e1)[!, :onset],
     NA._epochs_table(e2)[!, :onset])
 @test a.epoch_time == e10.epoch_time && length(a.time_pts) == 5 * epoch_len(e10)
-@test a.history[end] == "append_epoch(obj, <not stored: NEURO>)"
+@test a.history[end] == "append_epochs(obj, <not stored: NEURO>)"
 # several objects; markers shifted to their epochs
 e3 = add_marker(keep_epoch(e10; ep = 6); type = "stim", start = 1.0, value = "x")
-a = append_epoch(e1, e2, e3)
+a = append_epochs(e1, e2, e3)
 @test nepochs(a) == 6
 @test a.markers[a.markers[!, :value] .== "x", :start][1] ≈
       5 * epoch_len(e10) / sr(e10) + 1.0
 # continuous objects of the same length become epochs; source from the file name
-c3 = append_epoch(c1, crop(eeg; seg = (40, 60)))
+c3 = append_epochs(c1, crop(eeg; seg = (40, 60)))
 @test nepochs(c3) == 2 && all(!isempty, c3.epochs[!, :source])
 # bad channels of any object
 e2b = deepcopy(e2)
 e2b.header.recording[:bad_channel][3] = true
-@test append_epoch(e1, e2b).header.recording[:bad_channel][3]
+@test append_epochs(e1, e2b).header.recording[:bad_channel][3]
 e_ap = deepcopy(e1)
-append_epoch!(e_ap, e2)
+append_epochs!(e_ap, e2)
 @test nepochs(e_ap) == 5
-@test_throws ArgumentError append_epoch(e1)
-@test_throws ArgumentError append_epoch(e1, c1)
-@test_throws ArgumentError append_epoch(e1, rename_channel(e2; ch = "Fp1", name = "X"))
+@test_throws ArgumentError append_epochs(e1)
+@test_throws ArgumentError append_epochs(e1, c1)
+@test_throws ArgumentError append_epochs(e1, rename_channel(e2; ch = "Fp1", name = "X"))
 
 @info "Test: subepoch() / extract_epoch() / trim() / crop() in-place variants"
 e_tmp = deepcopy(e10)
@@ -1864,7 +1864,7 @@ let fs = 100, x = reshape(collect(1.0:4000.0), 2, 2000, 1)
     e2 = epoch(m; marker_value = ["a", "b"], marker_type = "epoch", ep_len = 1.5)
     @test e2.data == o.data && e2.epochs.condition == o.epochs.condition
     @test merge_epochs(
-        epoch(c; marker_value = r"^b", ep_len = 1) |> x -> append_epoch(x, x),
+        epoch(c; marker_value = r"^b", ep_len = 1) |> x -> append_epochs(x, x),
     ).epochs.condition == ["b"]
     # epochs without a condition
     m = merge_epochs(e; epoch_markers = true)

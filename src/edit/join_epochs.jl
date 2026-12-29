@@ -1,10 +1,10 @@
-export join_epoch
-export join_epoch!
-export append_epoch
-export append_epoch!
+export join_epochs
+export join_epochs!
+export append_epochs
+export append_epochs!
 
 """
-    join_epoch(obj1, obj2)
+    join_epochs(obj1, obj2)
 
 Join two NeuroAnalyzer objects in time: each `obj2` epoch is appended (along time) to the respective `obj1` epoch, e.g. two parts of a continuous recording. Both objects must have the same data type, channel labels, number of epochs and sampling rate, but may differ in epoch lengths.
 
@@ -23,28 +23,28 @@ The header is that of `obj1`; a channel marked as bad in either object is marked
 
 # See also
 
-`append_epoch()` to append the epochs of other objects as new epochs, `merge_epochs()` to merge the epochs of one object, `repair_boundaries()` to smooth the joints.
+`append_epochs()` to append the epochs of other objects as new epochs, `merge_epochs()` to merge the epochs of one object, `repair_boundaries()` to smooth the joints.
 
 # Examples
 
 ```julia
 part1 = crop(eeg; seg = (0, 60))
 part2 = crop(eeg; seg = (90, 120))
-part1 = join_epoch(part1, part2)
+part1 = join_epochs(part1, part2)
 ```
 """
-function join_epoch(
+function join_epochs(
     obj1::NA.NEURO,
     obj2::NA.NEURO,
 )::NA.NEURO
     obj_new = deepcopy(obj1)
-    join_epoch!(obj_new, obj2)
+    join_epochs!(obj_new, obj2)
 
     return obj_new
 end
 
 """
-    join_epoch!(obj1, obj2)
+    join_epochs!(obj1, obj2)
 
 Join two NeuroAnalyzer objects in time into the first object in-place: each `obj2` epoch is appended (along time) to the respective `obj1` epoch, e.g. two parts of a continuous recording. Both objects must have the same data type, channel labels, number of epochs and sampling rate, but may differ in epoch lengths.
 
@@ -63,17 +63,17 @@ The header is that of `obj1`; a channel marked as bad in either object is marked
 
 # See also
 
-`append_epoch()` to append the epochs of other objects as new epochs, `merge_epochs()` to merge the epochs of one object, `repair_boundaries()` to smooth the joints.
+`append_epochs()` to append the epochs of other objects as new epochs, `merge_epochs()` to merge the epochs of one object, `repair_boundaries()` to smooth the joints.
 
 # Examples
 
 ```julia
 part1 = crop(eeg; seg = (0, 60))
 part2 = crop(eeg; seg = (90, 120))
-join_epoch!(part1, part2)
+join_epochs!(part1, part2)
 ```
 """
-function join_epoch!(obj1::NA.NEURO, obj2::NA.NEURO)::Nothing
+function join_epochs!(obj1::NA.NEURO, obj2::NA.NEURO)::Nothing
     # validate
     _check_compatible(obj1, obj2)
     nepochs(obj1) == nepochs(obj2) ||
@@ -116,13 +116,13 @@ function join_epoch!(obj1::NA.NEURO, obj2::NA.NEURO)::Nothing
         )
     end
     sort!(obj1.markers, :start)
-    _history!(obj1, "join_epoch", NamedTuple(); args = (obj2,))
+    _history!(obj1, "join_epochs", NamedTuple(); args = (obj2,))
 
     return nothing
 end
 
 """
-    append_epoch(obj, objs...)
+    append_epochs(obj, objs...)
 
 Append the epochs of other objects as new epochs, e.g. epochs of several recordings or sessions of one subject. All objects must have the same data type, channel labels, sampling rate and epoch length (continuous objects of the same length become one epoch each).
 
@@ -143,28 +143,28 @@ The epochs are separate segments of the signal: filters do not run across epochs
 
 # See also
 
-`join_epoch()` to join objects in time, `merge_epochs()` to merge epochs into a continuous signal.
+`join_epochs()` to join objects in time, `merge_epochs()` to merge epochs into a continuous signal.
 
 # Examples
 
 ```julia
 e1 = epoch(crop(eeg; seg = (0, 60)); ep_len = 10)
 e2 = epoch(crop(eeg; seg = (90, 120)); ep_len = 10)
-e1 = append_epoch(e1, e2)
+e1 = append_epochs(e1, e2)
 ```
 """
-function append_epoch(
+function append_epochs(
     obj::NA.NEURO,
     objs::NA.NEURO...,
 )::NA.NEURO
     obj_new = deepcopy(obj)
-    append_epoch!(obj_new, objs...)
+    append_epochs!(obj_new, objs...)
 
     return obj_new
 end
 
 """
-    append_epoch!(obj, objs...)
+    append_epochs!(obj, objs...)
 
 Append the epochs of other objects as new epochs in-place, e.g. epochs of several recordings or sessions of one subject. All objects must have the same data type, channel labels, sampling rate and epoch length (continuous objects of the same length become one epoch each).
 
@@ -185,24 +185,24 @@ The epochs are separate segments of the signal: filters do not run across epochs
 
 # See also
 
-`join_epoch()` to join objects in time, `merge_epochs()` to merge epochs into a continuous signal.
+`join_epochs()` to join objects in time, `merge_epochs()` to merge epochs into a continuous signal.
 
 # Examples
 
 ```julia
 e1 = epoch(crop(eeg; seg = (0, 60)); ep_len = 10)
 e2 = epoch(crop(eeg; seg = (90, 120)); ep_len = 10)
-append_epoch!(e1, e2)
+append_epochs!(e1, e2)
 ```
 """
-function append_epoch!(obj::NA.NEURO, objs::NA.NEURO...)::Nothing
+function append_epochs!(obj::NA.NEURO, objs::NA.NEURO...)::Nothing
     # validate
     isempty(objs) && throw(ArgumentError("At least one object must be appended."))
     for o in objs
         _check_compatible(obj, o)
         epoch_len(o) == epoch_len(obj) || throw(
             ArgumentError(
-                "Epoch lengths differ ($(epoch_len(obj)) and $(epoch_len(o)) samples); use join_epoch() to join objects in time.",
+                "Epoch lengths differ ($(epoch_len(obj)) and $(epoch_len(o)) samples); use join_epochs() to join objects in time.",
             ),
         )
     end
@@ -236,7 +236,7 @@ function append_epoch!(obj::NA.NEURO, objs::NA.NEURO...)::Nothing
     obj.time_pts, _ = _get_t(obj)
     obj.epoch_time = et
 
-    _history!(obj, "append_epoch", NamedTuple(); args = objs)
+    _history!(obj, "append_epochs", NamedTuple(); args = objs)
 
     return nothing
 end

@@ -729,7 +729,7 @@ Apply a pre-designed filter to selected channels of a NEURO object.
 - `report::Bool=true`: print the filter properties and measured frequency response (see `filter_report`)
 - `ftype::Union{Nothing, Symbol}=nothing`, `cutoff::Union{Nothing, Real, Tuple{Real, Real}}=nothing`, `bw::Union{Nothing, Real}=nothing`: optional design parameters; if all three are given, pass-band deviation and stop-band attenuation are also reported
 - `fcheck::AbstractVector{<:Real}=Float64[]`: frequencies (Hz) at which to report the gain
-- `boundaries::Bool=true`: filter the segments between markers of type `"boundary"` (e.g. joints of `join_epoch()` or cuts of `trim()`) separately, so that the filter does not run across discontinuities of the signal; segments too short to be filtered are left unfiltered (with a warning)
+- `boundaries::Bool=true`: filter the segments between markers of type `"boundary"` (e.g. joints of `join_epochs()` or cuts of `trim()`) separately, so that the filter does not run across discontinuities of the signal; segments too short to be filtered are left unfiltered (with a warning)
 
 # Returns
 
@@ -838,7 +838,7 @@ Apply a pre-designed filter in-place to selected channels of a NEURO object.
 - `report::Bool=true`: print the filter properties and measured frequency response (see `filter_report`)
 - `ftype::Union{Nothing, Symbol}=nothing`, `cutoff::Union{Nothing, Real, Tuple{Real, Real}}=nothing`, `bw::Union{Nothing, Real}=nothing`: optional design parameters; if all three are given, pass-band deviation and stop-band attenuation are also reported
 - `fcheck::AbstractVector{<:Real}=Float64[]`: frequencies (Hz) at which to report the gain
-- `boundaries::Bool=true`: filter the segments between markers of type `"boundary"` (e.g. joints of `join_epoch()` or cuts of `trim()`) separately, so that the filter does not run across discontinuities of the signal; segments too short to be filtered are left unfiltered (with a warning)
+- `boundaries::Bool=true`: filter the segments between markers of type `"boundary"` (e.g. joints of `join_epochs()` or cuts of `trim()`) separately, so that the filter does not run across discontinuities of the signal; segments too short to be filtered are left unfiltered (with a warning)
 
 # Returns
 
@@ -996,7 +996,7 @@ Combines `filter_create`, `filter_report` and `filter_apply`. When `preview=true
 - `dir::Symbol=:twopass`: filtering direction (`:twopass`, `:onepass`, `:reverse`)
 - `report::Bool=true`: print the filter parameters and measured frequency response
 - `fcheck::AbstractVector{<:Real}=Float64[]`: frequencies (Hz) at which to report the gain
-- `boundaries::Bool=true`: filter the segments between markers of type `"boundary"` (e.g. joints of `join_epoch()` or cuts of `trim()`) separately, so that the filter does not run across discontinuities of the signal; segments too short to be filtered are left unfiltered (with a warning)
+- `boundaries::Bool=true`: filter the segments between markers of type `"boundary"` (e.g. joints of `join_epochs()` or cuts of `trim()`) separately, so that the filter does not run across discontinuities of the signal; segments too short to be filtered are left unfiltered (with a warning)
 - `preview::Bool=false`: if `true`, plot the filter frequency response and return the figure without filtering the signal
 
 # Returns
@@ -1106,7 +1106,7 @@ Combines `filter_create`, `filter_report` and `filter_apply`. When `preview=true
 - `dir::Symbol=:twopass`: filtering direction (`:twopass`, `:onepass`, `:reverse`)
 - `report::Bool=true`: print the filter parameters and measured frequency response
 - `fcheck::AbstractVector{<:Real}=Float64[]`: frequencies (Hz) at which to report the gain
-- `boundaries::Bool=true`: filter the segments between markers of type `"boundary"` (e.g. joints of `join_epoch()` or cuts of `trim()`) separately, so that the filter does not run across discontinuities of the signal; segments too short to be filtered are left unfiltered (with a warning)
+- `boundaries::Bool=true`: filter the segments between markers of type `"boundary"` (e.g. joints of `join_epochs()` or cuts of `trim()`) separately, so that the filter does not run across discontinuities of the signal; segments too short to be filtered are left unfiltered (with a warning)
 - `preview::Bool=false`: if `true`, plot the filter frequency response and return the figure without filtering the signal
 
 # Returns

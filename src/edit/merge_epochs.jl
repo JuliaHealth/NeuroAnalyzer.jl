@@ -28,7 +28,7 @@ Rejected epochs (`obj.epochs.reject`) are kept and marked as bad segments (marke
 
 # See also
 
-`epoch()`, `join_epoch()`, `append_epoch()`, `repair_boundaries()`
+`epoch()`, `join_epochs()`, `append_epochs()`, `repair_boundaries()`
 
 # Examples
 
@@ -77,7 +77,7 @@ Rejected epochs (`obj.epochs.reject`) are kept and marked as bad segments (marke
 
 # See also
 
-`epoch()`, `join_epoch()`, `append_epoch()`, `repair_boundaries()`
+`epoch()`, `join_epochs()`, `append_epochs()`, `repair_boundaries()`
 
 # Examples
 

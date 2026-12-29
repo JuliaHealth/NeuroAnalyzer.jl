@@ -48,7 +48,7 @@ Plot the markers (events) of an object over time: one row for each marker value 
 
 # See also
 
-`view_marker()`, `add_marker()`, `channel2marker()`
+`view_markers()`, `add_marker()`, `channel2marker()`
 
 # Examples
 
@@ -91,7 +91,7 @@ Plot a marker table (e.g. from `import_markers()`) over time: one row for each m
 
 # See also
 
-`view_marker()`, `add_marker()`, `channel2marker()`
+`view_markers()`, `add_marker()`, `channel2marker()`
 """
 function plot_markers(
     markers::DataFrame;

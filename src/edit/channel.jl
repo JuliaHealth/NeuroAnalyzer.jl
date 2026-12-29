@@ -7,8 +7,8 @@ export edit_channel
 export edit_channel!
 export replace_channel
 export replace_channel!
-export add_label
-export add_label!
+export add_labels
+export add_labels!
 export append_channel
 export append_channel!
 export insert_channel
@@ -167,7 +167,7 @@ Return a copy of `obj` with one channel renamed. Also updates the matching entri
 
 # See also
 
-`add_label()`, `edit_channel()`
+`add_labels()`, `edit_channel()`
 """
 function rename_channel(
     obj::NA.NEURO;
@@ -197,7 +197,7 @@ Rename one channel in-place. Also updates the matching entries in `obj.locs`.
 
 # See also
 
-`add_label()`, `edit_channel()`
+`add_labels()`, `edit_channel()`
 """
 function rename_channel!(
     obj::NA.NEURO;
@@ -396,7 +396,7 @@ function replace_channel!(
 end
 
 """
-    add_label(obj; <keyword arguments>)
+    add_labels(obj; <keyword arguments>)
 
 Return a copy of `obj` with channel labels replaced. Labels in `obj.locs` are renamed accordingly.
 
@@ -413,15 +413,15 @@ Return a copy of `obj` with channel labels replaced. Labels in `obj.locs` are re
 
 `rename_channel()`, `labels()`
 """
-function add_label(obj::NA.NEURO; clabels::Vector{String})::NA.NEURO
+function add_labels(obj::NA.NEURO; clabels::Vector{String})::NA.NEURO
     obj_new = deepcopy(obj)
-    add_label!(obj_new; clabels = clabels)
+    add_labels!(obj_new; clabels = clabels)
 
     return obj_new
 end
 
 """
-    add_label!(obj; <keyword arguments>)
+    add_labels!(obj; <keyword arguments>)
 
 Replace channel labels in-place. Labels in `obj.locs` are renamed accordingly.
 
@@ -438,7 +438,7 @@ Replace channel labels in-place. Labels in `obj.locs` are renamed accordingly.
 
 `rename_channel()`, `labels()`
 """
-function add_label!(obj::NA.NEURO; clabels::Vector{String})::Nothing
+function add_labels!(obj::NA.NEURO; clabels::Vector{String})::Nothing
     # validate
     length(clabels) == nchannels(obj) ||
         throw(ArgumentError("clabels length must be $(nchannels(obj))."))
@@ -456,7 +456,7 @@ function add_label!(obj::NA.NEURO; clabels::Vector{String})::Nothing
     # markers refer to channels by label (renamed in one pass, like the locations)
     _markers_relabel!(obj.markers, old, clabels)
 
-    _history!(obj, "add_label", (; clabels))
+    _history!(obj, "add_labels", (; clabels))
 
     return nothing
 end
