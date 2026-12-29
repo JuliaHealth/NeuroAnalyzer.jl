@@ -151,3 +151,90 @@ function _topo_polygon_out(
         return r > 0 ? (x + d * (x - c[1]) / r, y + d * (y - c[2]) / r) : (x, y)
     end
 end
+
+"""
+    _topo_grad_pairs(locs, v, grad; <keyword arguments>)
+
+Combine the planar gradiometers at the same position (the two orthogonal sensors of a pair, e.g. `MEG 0112` and `MEG 0113`) for a topographical map, which can show only one value at each position. If there are no such pairs (magnetometers, axial gradiometers, sensors of one orientation), nothing is changed; if there are, single gradiometers (the other sensor was not selected or was deleted) are processed in the same way as the pairs.
+
+# Arguments
+
+- `locs::DataFrame`: locations of the channels
+- `v::AbstractVecOrMat{<:Real}`: values, one row per row of `locs`
+- `grad::AbstractVector{Bool}`: which rows are gradiometers
+- `method::Symbol=:rms`: `:rms` (root mean square) or `:mean`
+
+# Returns
+
+Named tuple containing:
+
+- `locs::DataFrame`: locations, one row per position; the pairs are named after both sensors, e.g. `MEG 011x`
+- `values::VecOrMat{Float64}`: values, one row per position
+- `rows::Vector{Vector{Int64}}`: rows of the input `locs` at each position
+"""
+function _topo_grad_pairs(
+    locs::DataFrame,
+    v::AbstractVecOrMat{<:Real},
+    grad::AbstractVector{Bool};
+    method::Symbol = :rms,
+)::@NamedTuple{
+    locs::DataFrame,
+    values::VecOrMat{Float64},
+    rows::Vector{Vector{Int64}},
+}
+    _check_var(method, [:rms, :mean], "gmethod")
+    n = DataFrames.nrow(locs)
+    p = Matrix{Float64}(locs[!, [:loc_x, :loc_y, :loc_z]])
+    r = sqrt.(vec(sum(abs2, p; dims = 2)))
+    # the same position: within 0.5% of the size of the helmet (< 1 mm; neighbouring pairs are
+    # over 20 mm apart)
+    tol = 0.005 * maximum(r; init = 0.0)
+
+    rows = Vector{Int64}[]
+    used = falses(n)
+    for i = 1:n
+        used[i] && continue
+        g = [i]
+        # (all coordinates equal to 0: no position)
+        if grad[i] && r[i] > 0
+            append!(
+                g,
+                (
+                    j for j in (i + 1):n if grad[j] && !used[j] &&
+                    LinearAlgebra.norm(view(p, i, :) .- view(p, j, :)) <= tol
+                ),
+            )
+        end
+        used[g] .= true
+        push!(rows, g)
+    end
+    all(g -> length(g) == 1, rows) && return (locs = locs, values = Float64.(v), rows = rows)
+
+    out = zeros(length(rows), size(v, 2))
+    for (i, g) in enumerate(rows), j in axes(v, 2)
+        x = view(v, g, j)
+        out[i, j] = !grad[g[1]] || method === :mean ? mean(x) : sqrt(mean(abs2, x))
+    end
+    l = locs[first.(rows), :]
+    l[!, :label] = [_grad_pair_label(string.(locs[g, :label])) for g in rows]
+
+    return (locs = l, values = v isa AbstractVector ? out[:, 1] : out, rows = rows)
+end
+
+# name of the sensors of one position: "MEG 0112", "MEG 0113" → "MEG 011x"
+function _grad_pair_label(l::Vector{String})::String
+    length(l) == 1 && return l[1]
+    pre = chop.(l)
+    return allequal(pre) ? "$(pre[1])x" : join(l, "/")
+end
+
+# magnetometers and gradiometers cannot be shown in one map: different quantities and units,
+# in most helmets at the same positions
+function _check_topo_meg(types::AbstractVector{String})::Nothing
+    "mag" in types && "grad" in types && throw(
+        ArgumentError(
+            "Magnetometers and gradiometers cannot be shown in one map; select one type (ch = \"mag\" or ch = \"grad\").",
+        ),
+    )
+    return nothing
+end

@@ -577,6 +577,69 @@ r = NA._topo_extrapolate(collect(1.0:8), [xe; -0.0], [ye; 0.5], :local)
     nmethod = :zscore,
     title = "maps",
 ) isa GLMakie.Figure
+# time points in later epochs, common color range of the values
+@test plot_topo(e10; ch = "eeg", tpos = [1, 15], ps = :s, nmethod = :none) isa GLMakie.Figure
+# planar gradiometers: the sensors of each pair are combined
+m_g = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
+g_idx = findall(==("grad"), m_g.header.recording[:channel_type])
+g_lbl = labels(m_g)[g_idx]
+g_l = NA._locs_unit(m_g.locs)
+g_l = g_l[[findfirst(==(l), g_l.label) for l in g_lbl], :]
+g_v = m_g.data[g_idx, 1:2, 1]
+g_i, g_j = findfirst(==("MEG 0112"), g_lbl), findfirst(==("MEG 0113"), g_lbl)
+r = NA._topo_grad_pairs(g_l, g_v, trues(204))
+@test size(r.values) == (102, 2) && DataFrames.nrow(r.locs) == 102
+@test all(g -> length(g) == 2 && allequal(chop.(g_lbl[g])), r.rows)
+k = findfirst(==("MEG 011x"), r.locs.label)
+@test sort(r.rows[k]) == sort([g_i, g_j])
+@test r.values[k, 2] ≈ sqrt((g_v[g_i, 2]^2 + g_v[g_j, 2]^2) / 2)
+r = NA._topo_grad_pairs(g_l, g_v[:, 1], trues(204); method = :mean)
+@test r.values isa Vector{Float64} && r.values[k] ≈ (g_v[g_i, 1] + g_v[g_j, 1]) / 2
+# a single sensor is processed as the pairs; one orientation or no gradiometers: no change
+k1 = setdiff(1:204, g_j)
+r = NA._topo_grad_pairs(g_l[k1, :], g_v[k1, 1], trues(203))
+@test r.values[findfirst(==("MEG 0112"), r.locs.label)] == abs(g_v[g_i, 1])
+k1 = findall(endswith("2"), g_lbl)
+r = NA._topo_grad_pairs(g_l[k1, :], g_v[k1, 1], trues(102))
+@test r.values == g_v[k1, 1] && r.locs.label == g_lbl[k1]
+r = NA._topo_grad_pairs(g_l, g_v, falses(204))
+@test r.values == g_v && length(r.rows) == 204
+# markers of the sensors: size of each
+topo_m(p) = [
+    x.markersize[] for x in first(c for c in p.content if c isa GLMakie.Axis).scene.plots if
+    x isa GLMakie.Scatter
+]
+@test length(topo_m(plot_topo(m_g; ch = "grad", tpos = 1, slabels = false))) == 102
+@test length(topo_m(plot_topo(m_g; ch = r"^MEG.*2$", tpos = 1, slabels = false))) == 102
+@test plot_topo(m_g; ch = "grad", data = rand(204), gmethod = :mean) isa GLMakie.Figure
+@test plot_topo(m_g; ch = "grad", tpos = [1, 2], ps = :s, nmethod = :none, slabels = false) isa
+      GLMakie.Figure
+# a pair is bad or significant if any of its sensors is
+m_b = deepcopy(m_g)
+m_b.header.recording[:bad_channel][g_idx[g_i]] = true
+for e in (true, false)
+    f = plot_topo(m_b; ch = "grad", tpos = 1, sch = "MEG 0122", exclude_bad_channels = e)
+    # larger markers: the significant pair and the bad pair
+    n = topo_m(f)
+    @test length(n) == (e ? 101 : 102) + 1
+    @test count(==(maximum(n)), n) == 2
+end
+# significant channels are found by their rows, also if a bad channel before them is not used
+e_b = deepcopy(e10)
+e_b.header.recording[:bad_channel][1] = true
+p = plot_topo(e_b; ch = "eeg", tpos = 1, sch = "Cz", exclude_bad_channels = true)
+x = [c for c in first(c for c in p.content if c isa GLMakie.Axis).scene.plots if
+     c isa GLMakie.Scatter && c.strokewidth[] > 0 && c.color[] == GLMakie.to_color(:gray)]
+@test length(x) == 1 && all(abs.(x[1][1][][1]) .< 0.05)
+@test_throws ArgumentError plot_topo(m_g; ch = "meg", tpos = 1)
+@test_throws ArgumentError plot_topo(m_g; ch = "grad", tpos = 1, gmethod = :max)
+# ERF: maps above the plot; ICA maps
+m_e = average_epochs(epoch(m_g; ep_len = 1))
+@test plot_erp(m_e; ch = "MEG 0112", tm = [100, 300], tm_topo = true, gui = false) isa
+      GLMakie.Figure
+r = NA._ica_maps(m_g, g_idx, g_v, :tp)
+@test length(r.maps) == 2 && length(r.loc_x) == 204
+@test all(x -> 0 <= x <= 1.5 * maximum(abs, g_v[:, 1]) || isnan(x), abs.(r.maps[1]))
 @test p isa GLMakie.Figure
 
 @info "Test: plot_matrix()"

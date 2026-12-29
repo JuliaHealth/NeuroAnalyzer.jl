@@ -543,7 +543,7 @@ Plot Event-Related Potential/Field (ERP/ERF) from a NEURO object.
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the average, the 95% CI (`type = :normal`) and the GFP (`type = :gfp`); all selected channels are shown, bad channels are marked (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `tm::Union{Nothing, Int64, Vector{Int64}}=nothing`: time markers (in milliseconds) to plot as vertical lines
-- `tm_topo::Bool=false`: if `true`, draw small topographical maps at the time markers `tm` above the plot, with lines pointing to these time points (only for `type = :normal` and `type = :gfp`); the maps are evenly spaced, show all channels of the type of the plotted channels that have locations (bad channels are marked; with `exclude_bad_channels` they are not interpolated) and share one symmetric color range (colorbar on the right)
+- `tm_topo::Bool=false`: if `true`, draw small topographical maps at the time markers `tm` above the plot, with lines pointing to these time points (only for `type = :normal` and `type = :gfp`); the maps are evenly spaced, show all channels of the type of the plotted channels that have locations (pairs of planar gradiometers: their root mean square; bad channels are marked; with `exclude_bad_channels` they are not interpolated) and share one symmetric color range (colorbar on the right)
 - `xlabel::String="default"`: x-axis label
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
@@ -1016,6 +1016,14 @@ function _erp_topo_row!(
     # values at the time points (averaged epoch), one color range for all maps
     t_idx = [vsearch(m / 1000, t) for m in tm]
     v = obj.data[ch_idx, t_idx, 1]
+    # planar gradiometers: root mean square of each pair
+    if ch_type == "grad"
+        locs, v, rows = _topo_grad_pairs(locs, v, trues(length(ch_idx)))
+        bad_rows = findall(g -> any(in(bad_rows), g), rows)
+        ch_rows = exclude_bad_channels ? setdiff(axes(v, 1), bad_rows) : collect(axes(v, 1))
+        length(ch_rows) >= 3 ||
+            throw(ArgumentError("tm_topo requires ≥ 3 pairs of gradiometers that are not bad."))
+    end
     v_max = maximum(abs, v[ch_rows, :])
     v_max > 0 || (v_max = 1.0)
     crange = (-v_max, v_max)

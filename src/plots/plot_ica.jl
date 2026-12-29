@@ -33,11 +33,18 @@ function _ica_maps(
     # outside it
     rmask = min(lim, max(1.0, maximum(hypot.(loc_x, loc_y))))
 
+    # planar gradiometers: root mean square of the weights of each pair
+    types = obj.header.recording[:channel_type][chn]
+    _check_topo_meg(types)
+    pairs = _topo_grad_pairs(locs[rows, :], ic_mw, types .== "grad")
+    k = first.(pairs.rows)
+
     maps = Matrix{Float64}[]
     gx = Float64[]
     gy = Float64[]
     for idx in axes(ic_mw, 2)
-        m, gx, gy = _interpolate2d(ic_mw[:, idx], loc_x, loc_y, iter, imethod, :none)
+        m, gx, gy =
+            _interpolate2d(pairs.values[:, idx], loc_x[k], loc_y[k], iter, imethod, :none)
         m = Matrix(m'[:, end:-1:1])
         for i in eachindex(gx), j in eachindex(gy)
             hypot(gx[i], gy[j]) > rmask && (m[i, j] = NaN)
@@ -492,6 +499,8 @@ const _PLOT_ICA_RESULTS = @NamedTuple{
     plot_ica(obj; <keyword arguments>)
 
 Interactive browser of independent components (ICA). For every component its scalp map (the component weights at the channels), time course and power spectrum are shown, together with a channel signal before and after removing the components marked for removal.
+
+For planar gradiometers of MEG, the maps show the root mean square of the weights of the two sensors of each pair (always positive); decompositions of magnetometers and gradiometers together cannot be shown.
 
 Components are selected by clicking their maps (or with ↑ ↓) and marked for removal by right-clicking (or with the Mark button or the M key); ← → move through the signal. Apply closes the window and returns the marked components, which can then be removed with `ica_remove()`:
 

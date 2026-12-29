@@ -11,7 +11,7 @@ Plot a topographical map of signal values across channel locations.
 - `s::AbstractVector`: signal values to plot (one value per channel)
 - `locs::DataFrame`: channel location data
 - `ch::Union{Int64, AbstractVector{Int64}}=1:DataFrames.nrow(locs)`: channels to include; defaults to all rows in `locs`
-- `sch::Union{Nothing, Int64, Vector{Int64}}=nothing`: significant channels to highlight
+- `sch::Union{Nothing, Int64, Vector{Int64}}=nothing`: significant channels to highlight (rows of `locs`, must be in `ch`)
 - `bad::AbstractVector{<:Integer}=Int64[]`: rows of `locs` of bad channels, marked with a red × (also if they are not in `ch`, i.e. not interpolated)
 - `cb::Bool=true`: if `true`, show colorbar
 - `cb_title::String="[A.U.]"`: colorbar title
@@ -411,7 +411,7 @@ function plot_topo(
 
         elseif !isnothing(sch)
             for idx = 1:ch_n
-                if idx in sch
+                if ch[idx] in sch
                     GLMakie.scatter!(
                         ax, loc_x[idx], loc_y[idx];
                         markersize  = hl_size,
@@ -513,6 +513,8 @@ Plot a topographical map of signal values from a NEURO object with customizable 
 
 For NIRS objects, each channel (source-detector pair) is located at the midpoint between its source and detector; select channels of one type (e.g. `ch = get_channel(obj; type = "nirs_hbo")`) and give one value per channel in `data`.
 
+For planar gradiometers of MEG (`ch = "grad"`), the values of the two sensors of each pair (e.g. `MEG 0112` and `MEG 0113`), which are at the same position, are combined (`gmethod`) and the pair is shown as one sensor (`MEG 011x`); the map of the root mean square is always positive and largest above the active sources. To show one orientation with its sign, select its sensors, e.g. `ch = r"MEG.*2\$"`. Magnetometers and gradiometers cannot be shown in one map.
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
@@ -532,6 +534,9 @@ For NIRS objects, each channel (source-detector pair) is located at the midpoint
 - `amethod::Symbol=:mean`: averaging method for matrix data:
     - `:mean`: mean averaging
     - `:median`: median averaging
+- `gmethod::Symbol=:rms`: how the pairs of planar gradiometers are combined (the pair is bad or significant if any of its sensors is):
+    - `:rms`: root mean square, for signals
+    - `:mean`: mean, for values that are already positive, e.g. power
 - `imethod::Symbol=:tp`: interpolation method:
     - `:sh`: Shepard
     - `:mq`: Multiquadratic
@@ -593,6 +598,8 @@ plot_topo(eeg; ch = "eeg", tpos = 1.5)
 # external values
 bp = band_power(eeg; ch = "eeg", flim = (8, 13))
 plot_topo(eeg; ch = "eeg", data = bp[:, 1], cb_title = "Alpha power")
+# planar gradiometers: root mean square of each pair
+plot_topo(erf; ch = "grad", tpos = 0.1, nmethod = :none, cb_title = "[fT/cm]")
 ```
 """
 function plot_topo(
@@ -607,6 +614,7 @@ function plot_topo(
     cb::Bool = true,
     cb_title::String = "default",
     amethod::Symbol = :mean,
+    gmethod::Symbol = :rms,
     imethod::Symbol = :tp,
     nmethod::Symbol = :minmax,
     crange::Union{Nothing, Tuple{Real, Real}} = nothing,
@@ -655,7 +663,17 @@ function plot_topo(
         elseif isnothing(crange) && nmethod === :none
             chi = get_channel(obj; ch = ch)
             tp = datatype(obj) in ("erp", "erf") ? obj.epoch_time : obj.time_pts
-            v = [obj.data[c, vsearch(t, tp), 1] for c in chi for t in tpos]
+            # (ERP/ERF: the averaged waveform is epoch 1; otherwise the time runs over all epochs)
+            x = datatype(obj) in ("erp", "erf") ? obj.data[:, :, 1] :
+                reshape(obj.data, size(obj.data, 1), :)
+            v = [x[c, vsearch(t, tp)] for c in chi, t in tpos]
+            is_grad = obj.header.recording[:channel_type][chi] .== "grad"
+            if any(is_grad)
+                # range of the combined values of the gradiometer pairs
+                l = Base.filter(:label => in(Set(labels(obj)[chi])), _locs_unit(obj.locs))
+                r = [findfirst(==(n), labels(obj)[chi]) for n in l[!, :label]]
+                v = _topo_grad_pairs(l, v[r, :], is_grad[r]; method = gmethod).values
+            end
             crange = extrema(v)
             crange[1] < crange[2] || (crange = (crange[1] - 1, crange[2] + 1))
         end
@@ -665,6 +683,7 @@ function plot_topo(
                 ch = ch, sch = sch, tpos = t, title = "default", cmap = cmap,
                 mono = mono,
                 cb = cb && !shared, cb_title = cb_title, imethod = imethod,
+                gmethod = gmethod,
                 nmethod = nmethod,
                 crange = crange, mask = mask, extrapolate = extrapolate,
                 contours = contours,
@@ -698,6 +717,7 @@ function plot_topo(
     contours >= 0 || throw(ArgumentError("contours must be ≥ 0."))
     _check_var(imethod, _IMETHODS, "imethod")
     _check_var(amethod, [:mean, :median], "amethod")
+    _check_var(gmethod, [:rms, :mean], "gmethod")
     _check_var(
         nmethod,
         [
@@ -732,6 +752,7 @@ function plot_topo(
     _check_ch_locs(ch, labels(obj), obj.locs[!, :label])
     # MEG: sensors of the helmet around the head; extrapolation: local for MEG and NIRS
     types = obj.header.recording[:channel_type][ch]
+    _check_topo_meg(types)
     is_meg = any(in(("mag", "grad")), types)
     is_meg && (locs = _locs_helmet(locs; dev_head = _dev_head(obj)))
     _check_var(extrapolate, [:auto, _TOPO_EXTRAPOLATE...], "extrapolate")
@@ -783,15 +804,24 @@ function plot_topo(
     # interpolation
     bad_lbl = Set(labels(obj)[ch][obj.header.recording[:bad_channel][ch]])
     bad_rows = findall(in(bad_lbl), locs[!, :label])
+    # planar gradiometers: one value for each pair
+    if "grad" in types
+        grad_lbl = Set(labels(obj)[ch][types .== "grad"])
+        pairs = _topo_grad_pairs(
+            locs, data, in(grad_lbl).(locs[!, :label]); method = gmethod,
+        )
+        at(r) = findall(g -> any(in(r), g), pairs.rows)
+        bad_rows = at(bad_rows)
+        isnothing(sch) || (sch = at(sch))
+        locs, data = pairs.locs, pairs.values
+    end
     ch_rows =
         exclude_bad_channels ? setdiff(1:DataFrames.nrow(locs), bad_rows) :
         collect(1:DataFrames.nrow(locs))
     length(ch_rows) >= 2 ||
         throw(ArgumentError("plot_topo() requires ≥ 2 channels that are not bad."))
-    # highlighted channels: positions among the interpolated channels
-    if !isnothing(sch)
-        sch = Int64[findfirst(==(r), ch_rows) for r in sch if r in ch_rows]
-    end
+    # highlighted channels: only the interpolated ones
+    isnothing(sch) || (sch = Int64[r for r in sch if r in ch_rows])
 
     return plot_topo(
         data[ch_rows];
@@ -825,6 +855,8 @@ end
     plot_icatopo(obj; <keyword arguments>)
 
 Create a topographical plot of Independent Component Analysis (ICA) components from EEG/MEG data.
+
+For planar gradiometers of MEG, the maps show the root mean square of the two sensors of each pair (see `plot_topo()`).
 
 # Arguments
 
