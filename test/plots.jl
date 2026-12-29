@@ -288,6 +288,86 @@ p = NA.plot(e10; ch = "Fp1", gui = false)
 NA.plot_save(p; file_name = "test.png")
 @test isfile("test.png")
 isfile("test.png") && rm("test.png")
+# size of the page in points (in a compressed stream of objects); embedded raster images
+function pdf_page(f)
+    pdf = String(Char.(read(f))) # one character for each byte
+    for m in eachmatch(r"/Type /ObjStm.*?\nstream\n(.*?)\nendstream"s, pdf)
+        s = transcode(NA.CodecZlib.ZlibDecompressor, UInt8.(collect(m[1])))
+        b = match(r"/MediaBox \[ 0 0 ([\d.]+) ([\d.]+) \]", String(s))
+        isnothing(b) || return parse.(Float64, b.captures)
+    end
+    return nothing
+end
+pdf_image(f) = occursin("/Subtype /Image", read(f, String))
+svg_page(f) = parse.(
+    Float64,
+    match(r"<svg [^>]*?width=\"([\d.]+)\" height=\"([\d.]+)\"", read(f, String)).captures,
+)
+png_size(f) = reverse(size(NA.FileIO.load(f)))
+mktempdir() do d
+    p = plot_signal(collect(0:0.01:1), sin.(0:0.01:1))
+    w, h = size(p.scene)
+    pdf, svg, png = joinpath.(d, ("p.pdf", "p.svg", "p.png"))
+    # vector graphics, 1 pixel is 1 point
+    @test plot_save(p; file_name = pdf) === nothing
+    @test pdf_page(pdf) == [w, h]
+    @test !pdf_image(pdf)
+    @test GLMakie.Makie.current_backend() === GLMakie
+    # size in mm, the aspect ratio is kept; the figure is not changed
+    plot_save(p; file_name = pdf, width = 90, font_size = 8)
+    @test pdf_page(pdf) ≈ [90, 90 * h / w] .* 72 ./ 25.4 atol = 1
+    @test size(p.scene) == (w, h)
+    plot_save(p; file_name = pdf, height = 50)
+    @test pdf_page(pdf) ≈ [50 * w / h, 50] .* 72 ./ 25.4 atol = 1
+    plot_save(p; file_name = pdf, width = 90, height = 90)
+    @test pdf_page(pdf) ≈ [90, 90] .* 72 ./ 25.4 atol = 1
+    # SVG: CSS pixels, 96 per inch
+    plot_save(p; file_name = svg, width = 90)
+    @test svg_page(svg) ≈ [90, 90 * h / w] .* 96 ./ 25.4 atol = 1
+    @test !occursin("<image", read(svg, String))
+    # raster images
+    plot_save(p; file_name = pdf, width = 90, raster = true)
+    @test pdf_page(pdf) ≈ [90, 90 * h / w] .* 72 ./ 25.4 atol = 1
+    @test pdf_image(pdf)
+    plot_save(p; file_name = svg, width = 90, raster = true)
+    @test svg_page(svg) ≈ [90, 90 * h / w] .* 96 ./ 25.4 atol = 1
+    @test occursin("<image", read(svg, String))
+    # PNG: size of the figure or dots per inch
+    plot_save(p; file_name = png)
+    @test png_size(png) == (w, h)
+    plot_save(p; file_name = png, width = 90)
+    @test png_size(png)[1] ≈ 90 / 25.4 * 300 atol = 1
+    plot_save(p; file_name = png, width = 90, dpi = 600)
+    @test png_size(png)[1] ≈ 90 / 25.4 * 600 atol = 1
+    @test size(p.scene) == (w, h)
+    # 3D plots are always raster images
+    p3 = plot_psd(e10; ep = 1, ch = ["Fp1", "Fp2"], type = :w3d, gui = false)
+    plot_save(p3; file_name = pdf, width = 90)
+    @test pdf_image(pdf)
+    # too large text
+    out = joinpath(d, "out.txt")
+    open(out, "w") do io
+        redirect_stdout(io) do
+            plot_save(p; file_name = joinpath(d, "s.pdf"), width = 90, font_size = 8)
+            println("---")
+            plot_save(p; file_name = joinpath(d, "l.pdf"), width = 90, font_size = 40)
+        end
+    end
+    @test occursin.("does not fit", split(read(out, String), "---")) == [false, true]
+    @test size(p.scene) == (w, h)
+    @test_throws ArgumentError plot_save(p; file_name = joinpath(d, "p.jpg"))
+    @test_throws ArgumentError plot_save(p; file_name = pdf, width = 0)
+    @test_throws ArgumentError plot_save(p; file_name = pdf, height = -1)
+    @test_throws ArgumentError plot_save(p; file_name = pdf, font_size = 0)
+    @test_throws ArgumentError plot_save(p; file_name = pdf, dpi = 0)
+end
+# the text has the same number of units in the layout, whatever the size
+@test NA._figure_layout((900, 450), 14) == (size = (900, 450), pt = 1.0)
+@test NA._figure_layout((900, 450), 14; font_size = 7) == (size = (900, 450), pt = 0.5)
+l = NA._figure_layout((900, 450), 14; width = 90, font_size = 8)
+@test l.size == (446, 223)
+@test l.pt * 446 ≈ 90 / 25.4 * 72
+@test l.pt ≈ 8 / 14 rtol = 0.01
 
 @info "Test: plot_signal() / plot()"
 t = 0:0.1:1

@@ -3,14 +3,28 @@ export plot_save
 """
     plot_save(fig; <keyword arguments>)
 
-Saves plot as file (PNG/PDF).
+Saves plot as file (PNG/PDF/SVG).
+
+PDF and SVG files are vector graphics: lines and text stay sharp at any size and may be edited, e.g. in Inkscape. The following are saved as raster images (embedded in the PDF or SVG file):
+
+- 3D plots (e.g. `plot_topo3d()`, `plot_locs3d()`, `plot_volume()`): the whole figure
+- plots inserted in another figure with `plot_compose()`, `add_plot!()` or `add_inset()`: the inserted plots
+- any plot, if `raster = true`: the whole figure
+
+For figures of publications set `width` (e.g. 90 mm for one column) and `font_size`: the plot is laid out again for this size, so that the text is readable. If the texts overlap (e.g. names of many channels), increase `height` or decrease `font_size`. `fig` itself is not changed.
 
 # Arguments
 
 - `fig::GLMakie.Figure`: figure to save
 - `file_name::String`: output file path and name; file format is determined by the extension:
     - `.png`: Portable Network Graphics (lossless)
-    - `.pdf`: Portable Document Format (the figure is rendered to a raster image embedded in the PDF)
+    - `.pdf`: Portable Document Format
+    - `.svg`: Scalable Vector Graphics
+- `width::Union{Nothing, Real}=nothing`: figure width in mm; `nothing`: from `height` (aspect ratio is kept), or from the size of `fig` (1 pixel is 1 point, i.e. 0.35 mm)
+- `height::Union{Nothing, Real}=nothing`: figure height in mm; `nothing`: from `width` (aspect ratio is kept), or from the size of `fig`
+- `font_size::Union{Nothing, Real}=nothing`: size of the standard text in points; larger and smaller texts (e.g. titles, tick labels), lines and markers are scaled by the same factor; `nothing`: the text is scaled together with the figure
+- `dpi::Union{Nothing, Int64}=nothing`: resolution of PNG files and of raster images in PDF and SVG files, in dots per inch; `nothing`: 300, for PNG files without `width`, `height` and `font_size`: the size of `fig` in pixels
+- `raster::Bool=false`: save the figure as a raster image also in PDF and SVG files, e.g. for long signals, whose vector files are very large
 
 # Returns
 
@@ -25,26 +39,65 @@ Saves plot as file (PNG/PDF).
 ```julia
 fig = plot_psd(eeg; ch = "Fz", gui = false)
 plot_save(fig; file_name = "psd.png")
+# one column of a journal, vector graphics
+plot_save(fig; file_name = "psd.pdf", width = 90, font_size = 8)
+# the same size, 600 dpi image
+plot_save(fig; file_name = "psd.png", width = 90, font_size = 8, dpi = 600)
 ```
 """
-function plot_save(fig::GLMakie.Figure; file_name::String)::Nothing
+function plot_save(
+    fig::GLMakie.Figure;
+    file_name::String,
+    width::Union{Nothing, Real} = nothing,
+    height::Union{Nothing, Real} = nothing,
+    font_size::Union{Nothing, Real} = nothing,
+    dpi::Union{Nothing, Int64} = nothing,
+    raster::Bool = false,
+)::Nothing
     # validate
     ext = lowercase(splitext(file_name)[2])
-    ext in (".png", ".pdf") ||
-        throw(ArgumentError("Unsupported file format \"$ext\"; must be .png or .pdf."))
+    ext in (".png", ".pdf", ".svg") || throw(
+        ArgumentError("Unsupported file format \"$ext\"; must be .png, .pdf or .svg."),
+    )
+    for (name, v) in
+        (("width", width), ("height", height), ("font_size", font_size), ("dpi", dpi))
+        isnothing(v) || (isfinite(v) && v > 0) || throw(ArgumentError("$name must be > 0."))
+    end
     isfile(file_name) && _warn("File $file_name will be overwritten.")
 
-    if ext == ".png"
-        # explicit format: FileIO detects it from the (case-sensitive) extension
-        GLMakie.save(FileIO.File{FileIO.format"PNG"}(file_name), fig)
-    else
-        # GLMakie cannot write PDF: render to PNG and embed the image in a PDF page
-        img = plot2canvas(fig)
-        pdf = Cairo.CairoPDFSurface(file_name, img.width, img.height)
-        cr = Cairo.CairoContext(pdf)
-        Cairo.set_source_surface(cr, img, 0, 0)
-        Cairo.paint(cr)
-        Cairo.finish(pdf)
+    fig_size = size(fig.scene)
+    new_size, pt = _figure_layout(
+        fig_size,
+        GLMakie.Makie.to_value(fig.scene.theme.fontsize);
+        width = width,
+        height = height,
+        font_size = font_size,
+    )
+    # PNG file without any size: one pixel of the figure is one pixel of the file
+    as_is = all(isnothing, (width, height, font_size, dpi))
+    # pixels of a raster image per pixel of the figure
+    px = pt * something(dpi, 300) / 72
+
+    try
+        new_size == fig_size || GLMakie.resize!(fig, new_size...)
+        new_size == fig_size || _check_figure_layout(fig)
+        if ext == ".png"
+            _save_png(fig, file_name; px = as_is ? nothing : px)
+        elseif raster || _is_3d(fig)
+            # CairoMakie cannot draw 3D plots correctly (no depth buffer, no volumes)
+            _save_raster(fig, file_name; pt = pt, px = px)
+        else
+            GLMakie.save(
+                # explicit format: FileIO detects it from the (case-sensitive) extension
+                ext == ".pdf" ? FileIO.File{FileIO.format"PDF"}(file_name) :
+                FileIO.File{FileIO.format"SVG"}(file_name),
+                fig;
+                backend = CairoMakie,
+                pt_per_unit = pt,
+            )
+        end
+    finally
+        size(fig.scene) == fig_size || GLMakie.resize!(fig, fig_size...)
     end
 
     return nothing

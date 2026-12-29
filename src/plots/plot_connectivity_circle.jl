@@ -115,6 +115,7 @@ function plot_connectivity_circle(
         _AXIS_LOCK_KWARGS...,
     )
     hidedecorations!(ax)
+    hidespines!(ax)
     _style_axis!(ax)
 
     # set axis limits

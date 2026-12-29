@@ -126,6 +126,9 @@ using DelaunayTriangulation: DelaunayTriangulation
 using CodecZlib: CodecZlib
 # large sparse matrices of FIFF files (e.g. MRI interpolators of volume source spaces)
 using SparseArrays: SparseArrays
+# vector graphics (`plot_save()`), imported (not used): its exported names are those of GLMakie;
+# loading it changes the active backend of Makie, which is restored in __init__()
+using CairoMakie: CairoMakie
 # nearest neighbors (estimators of mutual information and transfer entropy), imported (not used):
 # its exported names (knn, inrange, ...) are generic
 # playback of sounds with a low latency (NeuroTester); the libraries without PortAudio.jl, which
@@ -720,6 +723,8 @@ function __init__()
     # oversubscription), and large single transforms gain nothing
     FFTW.set_num_threads(1)
     _info("  FFTW Threads: 1")
+    # Makie: CairoMakie, loaded for `plot_save()`, makes itself the active backend
+    GLMakie.activate!()
     # BLAS: at most 8 threads (see internal/blas.jl)
     _blas_init()
     _info("  BLAS Threads: $(BLAS.get_num_threads())")

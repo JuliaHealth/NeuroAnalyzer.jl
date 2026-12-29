@@ -1123,3 +1123,91 @@ function _marker_colors!(
     end
     return [d[v] for v in val]
 end
+
+# ------------------------------------------------------------------------------
+# saving figures: plot_save()
+# ------------------------------------------------------------------------------
+
+"""
+    _figure_layout(fig_size, base_size; <keyword arguments>)
+
+Calculate the layout size of a figure (in Makie units, i.e. pixels on the screen) and the size of one unit in the file (in points), so that the saved figure is `width` × `height` mm and its standard text (`base_size` units) has `font_size` points.
+
+# Returns
+
+Named tuple containing:
+
+- `size::Tuple{Int64, Int64}`: layout size
+- `pt::Float64`: points per unit
+"""
+function _figure_layout(
+    fig_size::Tuple{Int64, Int64},
+    base_size::Real;
+    width::Union{Nothing, Real} = nothing,
+    height::Union{Nothing, Real} = nothing,
+    font_size::Union{Nothing, Real} = nothing,
+)::@NamedTuple{size::Tuple{Int64, Int64}, pt::Float64}
+    w, h = fig_size
+    pt = isnothing(font_size) ? 1.0 : font_size / base_size
+    isnothing(width) && isnothing(height) && return (size = fig_size, pt = pt)
+
+    # size in the file, in points; the aspect ratio is kept if only one of them is given
+    mm = 72 / 25.4
+    w_pt = isnothing(width) ? height * mm * w / h : width * mm
+    h_pt = isnothing(height) ? width * mm * h / w : height * mm
+    isnothing(font_size) && (pt = min(w_pt / w, h_pt / h))
+    new_size = max.(1, round.(Int64, (w_pt, h_pt) ./ pt))
+
+    # exact width (or height) in spite of the rounding of the layout size
+    pt = isnothing(width) ? h_pt / new_size[2] : w_pt / new_size[1]
+
+    return (size = new_size, pt = pt)
+end
+
+# warn if the text, colorbars, etc. leave too little space for the plot itself
+function _check_figure_layout(fig::GLMakie.Figure)::Nothing
+    axes = filter(
+        c -> c isa Union{GLMakie.Axis, GLMakie.Axis3, GLMakie.PolarAxis},
+        fig.content,
+    )
+    any(ax -> minimum(GLMakie.widths(ax.scene.viewport[])) < 20, axes) &&
+        _warn("The plot does not fit in this size; increase width or height, or decrease font_size.")
+    return nothing
+end
+
+# figure with 3D axes or scenes
+_is_3d(fig::GLMakie.Figure)::Bool =
+    any(c -> c isa Union{GLMakie.Axis3, GLMakie.LScene}, fig.content)
+
+# px: pixels of the file per unit; nothing: default of the backend
+function _save_png(
+    fig::GLMakie.Figure,
+    file_name::String;
+    px::Union{Nothing, Real} = nothing,
+)::Nothing
+    # explicit format: FileIO detects it from the (case-sensitive) extension
+    f = FileIO.File{FileIO.format"PNG"}(file_name)
+    isnothing(px) ? GLMakie.save(f, fig) : GLMakie.save(f, fig; px_per_unit = px)
+    return nothing
+end
+
+# raster image embedded in a PDF or SVG file; pt: points per unit, px: pixels per unit
+function _save_raster(fig::GLMakie.Figure, file_name::String; pt::Real, px::Real)::Nothing
+    # Cairo writes sizes of PDF files in points, of SVG files in CSS pixels (1/96 inch)
+    svg = lowercase(splitext(file_name)[2]) == ".svg"
+    w, h = size(fig.scene) .* (svg ? pt * 96 / 72 : pt)
+    png = tempname() * ".png"
+    try
+        _save_png(fig, png; px = px)
+        img = Cairo.read_from_png(png)
+        s = svg ? Cairo.CairoSVGSurface(file_name, w, h) : Cairo.CairoPDFSurface(file_name, w, h)
+        cr = Cairo.CairoContext(s)
+        Cairo.scale(cr, w / img.width, h / img.height)
+        Cairo.set_source_surface(cr, img, 0, 0)
+        Cairo.paint(cr)
+        Cairo.finish(s)
+    finally
+        rm(png; force = true)
+    end
+    return nothing
+end
