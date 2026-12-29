@@ -208,6 +208,7 @@ function import_nwb(
         impedance = impedance,
         bad_channels = bad,
     )
+    data_type == "erp" && (rec[:nave] = size(data, 3) - 1)
     hdr = _create_header(;
         subject = sub,
         recording = rec,

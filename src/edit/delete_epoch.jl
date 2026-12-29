@@ -10,6 +10,8 @@ Return a copy of `obj` with the specified epoch(s) removed.
 
 Markers within deleted epochs are dropped; markers after deleted epochs are shifted to remain aligned with the new time axis.
 
+ERP and ERF objects: epoch 1 is the average; without it, the object is no longer an ERP/ERF and its data type becomes `"eeg"` or `"meg"`. Deleting single epochs does not change the average.
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
@@ -48,6 +50,8 @@ end
 Delete epoch(s) in-place.
 
 Markers within deleted epochs are dropped; markers after deleted epochs are shifted to remain aligned with the new time axis.
+
+ERP and ERF objects: epoch 1 is the average; without it, the object is no longer an ERP/ERF and its data type becomes `"eeg"` or `"meg"`. Deleting single epochs does not change the average.
 
 # Arguments
 
@@ -90,6 +94,7 @@ function delete_epoch!(
     ep_keep = setdiff(1:nepochs(obj), ep_sorted)
     obj.epochs = _epochs_table(obj)[ep_keep, :]
     obj.data = obj.data[:, :, ep_keep]
+    1 in ep_sorted && _remove_average!(obj)
 
     _delete_epoch_markers!(obj.markers, ep_sorted, epoch_duration(obj))
 
@@ -105,6 +110,8 @@ end
 Return a copy of `obj` retaining only the specified epoch(s).
 
 Implemented by computing the complement set and delegating to `delete_epoch`.
+
+ERP and ERF objects: epoch 1 is the average; if it is not kept, the object is no longer an ERP/ERF and its data type becomes `"eeg"` or `"meg"`.
 
 # Arguments
 
@@ -144,6 +151,8 @@ end
 Keep only the specified epoch(s) in-place.
 
 Implemented by computing the complement set and delegating to `delete_epoch`.
+
+ERP and ERF objects: epoch 1 is the average; if it is not kept, the object is no longer an ERP/ERF and its data type becomes `"eeg"` or `"meg"`.
 
 # Arguments
 

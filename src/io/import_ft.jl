@@ -479,6 +479,7 @@ function import_ft(
     )
     if averaged && data_type in ("eeg", "meg")
         r[:data_type] = data_type == "eeg" ? "erp" : "erf"
+        r[:nave] = max(0, nave)
     end
     hdr = _create_header(;
         subject = s,

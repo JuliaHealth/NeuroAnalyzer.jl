@@ -110,7 +110,7 @@ Create the NEURO object of a MEG recording.
 - `dev_head::Union{Nothing, Matrix{Float64}}=nothing`: device → head transform (m), `nothing`: not known
 - `coil_class::Vector{String}=String[]`: `"pgrad"`, `"agrad"` or `"mag"` for the coils without a FIFF type
 - `markers::DataFrame`: markers; `:start` and `:length` in seconds of the file (samples / `fs`)
-- `epochs::Union{Nothing, NamedTuple}=nothing`: `t0` (time of the first sample, s), `condition` (one per epoch), `extra` (pairs column => values), `averaged`
+- `epochs::Union{Nothing, NamedTuple}=nothing`: `t0` (time of the first sample, s), `condition` (one per epoch), `extra` (pairs column => values), `averaged`, `nave` (number of averaged epochs; optional)
 
 # Returns
 
@@ -219,6 +219,7 @@ function _meg_object(;
         coil_loc, coil_id,
         dev_head_t = isnothing(dev_head) ? zeros(0, 0) : dev_head,
     )
+    is_avg && (r[:nave] = Int64(get(epochs, :nave, 0)))
     # (not known: the Nyquist frequency of the file)
     r[:lowpass] =
         fill(min(lowpass > 0 ? Float64(lowpass) : nyquist, sampling_rate / 2), ch_n)

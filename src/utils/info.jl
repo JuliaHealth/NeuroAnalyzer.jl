@@ -421,6 +421,8 @@ end
 # both `header()` and `info()` display identical metadata; extracted here to avoid duplication
 function _print_header(obj::NA.NEURO)
     println("              Data type: $(uppercase(obj.header.recording[:data_type]))")
+    n = _nave(obj)
+    n > 1 && println("        Averaged epochs: $n")
     println("            File format: $(obj.header.recording[:file_type])")
     println("            Source file: $(obj.header.recording[:file_name])")
     println("       Memory size [MB]: $(round(Base.summarysize(obj) / 1024^2, digits = 2))")

@@ -86,6 +86,31 @@ function _fiff_write_float_matrix(io::IO, kind::Integer, m::AbstractMatrix{<:Rea
     return _fiff_write_tag(io, kind, _FIFFT_FLOAT | _FIFFT_MATRIX, payload)
 end
 
+# epochs `ep` of `data` (channels × samples × epochs), multiplied by `scale` (one factor for
+# each channel), as a dense float array: epochs × channels × samples in row-major (C) order,
+# then dims (reversed), then ndim; written epoch by epoch
+function _fiff_write_epochs(
+    io::IO,
+    kind::Integer,
+    data::AbstractArray{<:Real, 3},
+    ep::AbstractVector{<:Integer},
+    scale::AbstractVector{<:Real},
+)::Nothing
+    ch_n, l, _ = size(data)
+    write(
+        io,
+        hton(Int32(kind)),
+        hton(Int32(_FIFFT_FLOAT | _FIFFT_MATRIX)),
+        hton(Int32(4 * ch_n * l * length(ep) + 16)),
+        hton(Int32(0)),
+    )
+    for e in ep
+        write(io, _fiff_be_bytes(Float32.(vec(permutedims(view(data, :, :, e) .* scale)))))
+    end
+    write(io, _fiff_be_bytes(Int32[l, ch_n, length(ep), 3]))
+    return nothing
+end
+
 # ch_info_t (96 B): scan_no, log_no, kind, range, cal, coil_type, loc[12], unit, unit_mul, name[16]
 function _fiff_write_ch_info(
     io::IO;

@@ -490,6 +490,7 @@ s7.design.file[4] = "x.hdf"
 @info "Test: study_erp()"
 g = study_erp(st; condition = "a", group = "p")
 @test datatype(g) == "erp" && nepochs(g) == 3
+@test g.header.recording[:nave] == 2
 @test g.epochs.source == ["grand average", "01", "03"]
 @test g.data[:, :, 1] ≈ study_average(st, :erp; condition = "a").data[1, :, :]
 @test g.data[:, :, 2] ≈ s01

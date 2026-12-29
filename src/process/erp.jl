@@ -6,7 +6,7 @@ export sort_epochs!
 """
     average_epochs(obj; <keyword arguments>)
 
-Average EEG/MEG/NIRS epochs and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"erp"` (EEG) or `"erf"` (MEG); for NIRS it stays `"nirs"` (epoch 1 is the averaged hemodynamic response, the auxiliary channels are removed).
+Average EEG/MEG/NIRS epochs and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"erp"` (EEG) or `"erf"` (MEG); for NIRS it stays `"nirs"` (epoch 1 is the averaged hemodynamic response, the auxiliary channels are removed). The number of averaged epochs is stored in the header (`obj.header.recording[:nave]`).
 
 # Arguments
 
@@ -51,7 +51,7 @@ end
 """
     average_epochs!(obj; <keyword arguments>)
 
-Average EEG/MEG/NIRS epochs in-place and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"erp"` (EEG) or `"erf"` (MEG); for NIRS it stays `"nirs"` (epoch 1 is the averaged hemodynamic response, the auxiliary channels are removed).
+Average EEG/MEG/NIRS epochs in-place and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"erp"` (EEG) or `"erf"` (MEG); for NIRS it stays `"nirs"` (epoch 1 is the averaged hemodynamic response, the auxiliary channels are removed). The number of averaged epochs is stored in the header (`obj.header.recording[:nave]`).
 
 # Arguments
 
@@ -140,6 +140,7 @@ function average_epochs!(
 
     # prepend the trial average as epoch 1; original epochs follow
     # (a new array, `obj.data` is not modified: average_epochs() shares it with its input)
+    obj.header.recording[:nave] = nepochs(obj)
     data = Array{Float64, 3}(undef, nchannels(obj), epoch_len(obj), nepochs(obj) + 1)
     data[:, :, 1] = mean(obj.data; dims = 3)
     copyto!(data, length(@view(data[:, :, 1])) + 1, obj.data, 1, length(obj.data))

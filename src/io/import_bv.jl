@@ -446,6 +446,7 @@ function import_bv(
         impedance = impedance,
         bad_channels = zeros(Bool, ch_n),
     )
+    data_type == "erp" && (r[:nave] = max(0, averaged_segments))
     hdr = _create_header(;
         subject = s,
         recording = r,

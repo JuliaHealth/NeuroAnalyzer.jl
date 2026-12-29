@@ -188,6 +188,8 @@ function study_erp(
     )
     dt = m.data_type
     obj.header.recording[:data_type] = dt == "eeg" ? "erp" : dt == "meg" ? "erf" : dt
+    # (the average of the subjects)
+    obj.header.recording[:nave] = length(subj)
     obj.header.recording[:bad_channel] = falses(nchannels(obj))
     haskey(obj.header.recording, :impedance) &&
         (obj.header.recording[:impedance] = fill(NaN, nchannels(obj)))

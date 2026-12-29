@@ -828,6 +828,10 @@ stc = apply_inverse(iop, obj_inv)
 @test stc.data ≈ NA._apply_inverse(iop, d_inv, t_inv; nave = 10).data
 @test stc.time == obj_inv.epoch_time && stc.header[:nave] == 10 && length(stc.history) == 1
 @test apply_inverse(iop, obj_inv; ep = 2, method = :mne).data == zeros(36, 1, 5)
+# the average without its epochs: number of averaged epochs from the header
+obj_inv1 = keep_epoch(obj_inv; ep = 1)
+obj_inv1.header.recording[:nave] = 10
+@test apply_inverse(iop, obj_inv1).data ≈ stc.data
 # several epochs (one kernel), time windows
 stcs = apply_inverse(iop, obj_inv; ep = :all, λ = 1)
 @test stcs isa Vector{NA.SOURCEESTIMATE} && length(stcs) == 11

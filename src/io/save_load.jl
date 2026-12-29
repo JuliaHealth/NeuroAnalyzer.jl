@@ -114,7 +114,7 @@ Selected channels and/or epochs may be loaded: only these signals are read from 
 
 - `file_name::String`: name of the file to load
 - `ch::Union{Nothing, String, Vector{String}, Regex}=nothing`: channel name(s) to load (default: all); NIRS: selecting an intensity or OD channel also loads the channels of the same optode pair at the other wavelengths
-- `ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) to load; `:all` (or `nothing`): all epochs
+- `ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) to load; `:all` (or `nothing`): all epochs; ERP and ERF objects loaded without epoch 1 (the average) are EEG or MEG objects
 
 # Returns
 
@@ -278,6 +278,10 @@ function _load_neuro_hdf5(
         length(ch_idx) < ch_n && _select_channels!(obj, ch_idx)
     end
 
+    # number of averaged epochs: not stored in files of v0.28.0 and older
+    rec = obj.header.recording
+    haskey(rec, :nave) || (rec[:nave] = _nave(obj) > 1 ? _nave(obj) : 0)
+
     # epochs
     ep_idx = collect(1:ep_n)
     if !isnothing(ep)
@@ -286,6 +290,7 @@ function _load_neuro_hdf5(
         all(e -> 1 <= e <= ep_n, ep_idx) ||
             throw(ArgumentError("ep must be in [1, $ep_n]."))
         if length(ep_idx) < ep_n
+            1 in ep_idx || _remove_average!(obj)
             obj.epochs =
                 DataFrames.nrow(obj.epochs) == ep_n ? obj.epochs[ep_idx, :] :
                 DataFrame()

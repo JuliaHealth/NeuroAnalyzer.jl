@@ -102,6 +102,7 @@ function merge_epochs!(
     )
     ep_n = nepochs(obj)
     ep_n > 1 || throw(ArgumentError("OBJ contains only one epoch."))
+    haskey(obj.header.recording, :nave) && (obj.header.recording[:nave] = 0)
 
     fs = sr(obj)
     l = epoch_len(obj)

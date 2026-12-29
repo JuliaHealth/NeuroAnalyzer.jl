@@ -134,7 +134,35 @@ function _common_recording_fields(;
         :unit => units,
         :sampling_rate => sampling_rate,
         :bad_channel => bad_channels,
+        # number of averaged epochs of an average (epoch 1); 0: not averaged or not known
+        :nave => 0,
     )
+end
+
+# the average (epoch 1) of an ERP/ERF or averaged NIRS object was removed: only single epochs
+# are left, the object is EEG/MEG data again
+function _remove_average!(obj::NA.NEURO)::Nothing
+    rec = obj.header.recording
+    haskey(rec, :nave) && (rec[:nave] = 0)
+    dt = rec[:data_type]
+    dt in ("erp", "erf") || return nothing
+    rec[:data_type] = dt == "erp" ? "eeg" : "meg"
+    _info(
+        "The average (epoch 1) was removed: the data type is $(uppercase(rec[:data_type])), not $(uppercase(dt))",
+    )
+    return nothing
+end
+
+# number of averaged epochs of the average (epoch 1); 1 if the object is not an average or the
+# number is not known. Objects without the number in the header (`:nave`): the number of single
+# epochs of an ERP/ERF object, or the number in the header notes of an imported average
+function _nave(obj::NA.NEURO)::Int64
+    n = get(obj.header.recording, :nave, 0)
+    n > 0 && return n
+    get(obj.header.recording, :data_type, "") in ("erp", "erf") || return 1
+    nepochs(obj) > 1 && return nepochs(obj) - 1
+    m = match(r"^Averaged (?:epochs|segments|trials): (\d+)$"m, obj.header.notes)
+    return isnothing(m) ? 1 : max(1, parse(Int64, m[1]))
 end
 
 # ------------------------------------------------------------------------------

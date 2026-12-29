@@ -247,7 +247,7 @@ Apply an inverse operator (`inverse_operator()`, `import_inv()`) to EEG/MEG data
 
 `λ` is the regularization parameter, `1 / SNR²` for the expected signal-to-noise ratio (amplitude) of the data: 1/9 (SNR = 3) for averaged responses, 1 (SNR = 1) for single epochs and continuous data.
 
-The noise covariance of an average of `nave` epochs is the noise covariance of single epochs divided by `nave`: the dSPM and sLORETA values increase with the square root of `nave` (the MNE does not depend on it). For averaged data (`average_epochs()`: the average is epoch 1), `nave` is the number of averaged epochs.
+The noise covariance of an average of `nave` epochs is the noise covariance of single epochs divided by `nave`: the dSPM and sLORETA values increase with the square root of `nave` (the MNE does not depend on it). For averaged data (`average_epochs()` or an imported average: epoch 1), `nave` is the number of averaged epochs from the header (`obj.header.recording[:nave]`).
 
 Orientations of free and loose inverse operators (`pick_ori`):
 
@@ -264,7 +264,7 @@ Orientations of free and loose inverse operators (`pick_ori`):
 - `pick_ori::Union{Nothing, Symbol}=nothing`: `nothing`, `:normal` or `:vector`
 - `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=1`: epoch, several epochs (e.g. `2:nepochs(obj)`) or `:all`; continuous data: 1
 - `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time window (s, of the epoch time `obj.epoch_time`), e.g. a part of a continuous recording; `nothing`: whole epochs
-- `nave::Union{Nothing, Int64}=nothing`: number of averaged epochs (all epochs of `ep`); `nothing`: `nepochs(obj) - 1` for averaged data (`average_epochs()`, epoch 1), otherwise 1
+- `nave::Union{Nothing, Int64}=nothing`: number of averaged epochs (all epochs of `ep`); `nothing`: the number stored in the header of averaged data (`obj.header.recording[:nave]`, epoch 1), otherwise 1
 - `eloreta_iter::Int64=20`: maximum number of iterations of eLORETA
 - `eloreta_eps::Real=1e-6`: convergence of eLORETA (relative change of the weights)
 - `force_equal::Bool=false`: eLORETA: one weight for the three components of each source
@@ -329,10 +329,7 @@ function apply_inverse(
     isempty(tidx) &&
         throw(ArgumentError("No samples in seg $seg (epoch time $(t[1])-$(t[end]) s)."))
     !isnothing(nave) && nave < 1 && throw(ArgumentError("nave must be ≥ 1."))
-    dt = get(obj.header.recording, :data_type, "")
-    nave_ep(e) =
-        !isnothing(nave) ? nave :
-        (dt in ("erp", "erf") && e == 1 && nepochs(obj) > 1) ? nepochs(obj) - 1 : 1
+    nave_ep(e) = !isnothing(nave) ? nave : e == 1 ? _nave(obj) : 1
 
     # kernel: once for all epochs
     kern = _inverse_kernel(

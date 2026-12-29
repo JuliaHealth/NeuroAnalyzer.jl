@@ -197,7 +197,14 @@ function export_bids(
         )
         [data_file]
     elseif fmt === :fiff
-        Base.invokelatest(export_fiff, o; file_name = data_file, overwrite = true, kwargs...)
+        Base.invokelatest(
+            export_fiff,
+            o;
+            file_name = data_file,
+            type = :raw,
+            overwrite = true,
+            kwargs...,
+        )
     else
         Base.invokelatest(export_snirf, o; file_name = data_file, overwrite = true, kwargs...)
         [data_file]

@@ -1,7 +1,7 @@
-# Old names of functions renamed in 0.28: they show a warning and call the new function. Only
+# Old names of functions renamed in 0.29: they show a warning and call the new function. Only
 # functions whose arguments and results are compatible with the new ones.
 #
-# The file is not loaded from version 0.29 on (see NeuroAnalyzer.jl).
+# The file is not loaded from version 0.30 on (see NeuroAnalyzer.jl).
 
 export add_label
 export add_label!

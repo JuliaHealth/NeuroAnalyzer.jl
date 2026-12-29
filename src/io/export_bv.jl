@@ -72,8 +72,7 @@ function export_bv(
     # an average (ERP with one epoch), epochs
     averaged = datatype(obj) == "erp" && ep_n == 1
     segmented = averaged || ep_n > 1
-    m = match(r"Averaged[^:\n]*: (\d+)", string(obj.header.notes))
-    ave_n = isnothing(m) ? 1 : parse(Int64, m[1])
+    ave_n = _nave(obj)
 
     # ------------------------------------------------------------------ #
     # signal: channels × samples (all epochs), multiplexed float32       #

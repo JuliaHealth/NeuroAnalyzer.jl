@@ -169,6 +169,7 @@ function import_curry(
     # impedances of the electrodes (MEG: only if measured, for the EEG channels)
     imp = _curry_impedance(par, ch)
     (any(!isnan, imp) || !any(is_meg)) && (r[:impedance] = imp)
+    is_avg && (r[:nave] = round(Int64, info[sel[1], 1]))
     s = _create_subject(;
         id = "", first_name = "", middle_name = "", last_name = "",
         head_circumference = -1, nasion_inion = -1, tragus_tragus = -1,

@@ -8,8 +8,8 @@ end
 # the messages are shown also if they are turned off in the preferences
 NA.verbose = true
 
-# old names, until version 0.29 (this file is deleted with src/deprecated/until_0.29.jl)
-if NA._VER < v"0.29-"
+# old names, until version 0.30 (this file is deleted with src/deprecated/until_0.30.jl)
+if NA._VER < v"0.30-"
     eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
     e1 = crop(eeg; seg = (0, 10))
     e2 = crop(eeg; seg = (20, 30))

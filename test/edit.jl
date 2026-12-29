@@ -1787,6 +1787,21 @@ e_tmp = keep_channel(e10; ch = ["F3", "Fp1"])
 @test labels(e_tmp) == ["Fp1", "F3"]
 @test e_tmp.data == e10.data[[1, 3], :, :]
 
+@info "Test: delete_epoch(), keep_epoch(): average of ERP objects"
+let erp_d = average_epochs(e10), n = nepochs(e10)
+    # single epochs deleted: still an ERP, the same average
+    d = delete_epoch(erp_d; ep = 3)
+    @test datatype(d) == "erp" && d.header.recording[:nave] == n
+    @test d.data[:, :, 1] == erp_d.data[:, :, 1]
+    # without the average: EEG epochs, which can be averaged again
+    d = delete_epoch(erp_d; ep = 1)
+    @test datatype(d) == "eeg" && d.header.recording[:nave] == 0
+    @test datatype(erp_d) == "erp" && erp_d.header.recording[:nave] == n
+    @test average_epochs(d).data == erp_d.data
+    @test datatype(keep_epoch(erp_d; ep = 2:4)) == "eeg"
+    @test datatype(keep_epoch(erp_d; ep = 1:4)) == "erp"
+end
+
 @info "Test: delete_epoch() values"
 e_tmp = delete_epoch(e10; ep = [2, 5])
 @test e_tmp.data == e10.data[:, :, [1, 3, 4, 6, 7, 8, 9, 10]]

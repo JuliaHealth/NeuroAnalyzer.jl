@@ -1797,6 +1797,7 @@ write(bv_h2,
 bv_l = import_bv(bv_h2)
 @test size(bv_l.data) == (2, 10000, 1) && datatype(bv_l) == "erp"
 @test occursin("Averaged segments: 12", bv_l.header.notes)
+@test NA._nave(bv_l) == 12
 write(bv_h2, bv_seg("SegmentationType=FIXTIME\nSegmentDataPoints=999\n"))
 @test_throws ArgumentError import_bv(bv_h2)
 # V-Amp (.ahdr): an additional channel that is not listed in the header
@@ -2402,6 +2403,7 @@ k = findfirst(==("MLC11"), labels(o))
 f_ctf = joinpath(ctf_dir, "somMDYO-18av.ds")
 obj = import_ctf(f_ctf)
 @test NA.datatype(obj) == "erf" && size(obj.data) == (181, 313, 1)
+@test obj.header.recording[:nave] == 302
 @test labels(obj)[obj.header.recording[:bad_channel]] ==
       ["MRT11", "MRT12", "MRT21", "MRT22", "MRT23", "MRT31", "MRT32"]
 k = findfirst(==("MLC11"), labels(obj))
@@ -2639,6 +2641,7 @@ av_fif = import_fiff(joinpath(testfiles_path, "meg", "meg-test-average.fif"))
 @test datatype(av_fif) == "erf" && size(av_fif.data) == (94, 3001, 1) && sr(av_fif) == 6000
 @test av_fif.epoch_time[1] ≈ -0.1 && av_fif.epoch_time[end] ≈ 0.4
 @test av_fif.epochs.condition == ["3"] && occursin("198", av_fif.header.notes)
+@test av_fif.header.recording[:nave] == NA._nave(av_fif) == 198
 @test av_fif.data[1:2, 1:3, 1] ≈
       [               15.338127191869429 14.525825553180622 13.709545185229336;
     -30.654813877679636 -30.096822847823496 -29.542675125476414] rtol = 1e-6
@@ -2984,6 +2987,7 @@ obj = import_egi(egi_avg)
 @test findall(obj.header.recording[:bad_channel]) == [8, 11, 17, 28, 258]
 @test obj.epochs.condition == ["Category 1"] &&
       occursin("Averaged segments: 3", obj.header.notes)
+@test obj.header.recording[:nave] == 3
 @test obj.markers.value == ["cat1", "cat1"] && obj.markers.start ≈ [0.012, 0.012]
 o2 = import_egi(egi_avg; category = "Category 2")
 @test size(o2.data) == (259, 1, 1) &&
@@ -4134,6 +4138,7 @@ f = joinpath(tmp, "meg_raw.fif")
 @test_throws ArgumentError export_fiff(
     epoch(meg; ep_len = 2);
     file_name = f,
+    type = :raw,
     overwrite = true,
 )
 meg2 = import_fiff(f)
@@ -4388,14 +4393,155 @@ b = import_edf(f)
     import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"));
     file_name = joinpath(tmp, "n.bdf"))
 
+@info "Test: export_fiff(): averages and epochs"
+let f_av = joinpath(tmp, "t-ave.fif"), f_ep = joinpath(tmp, "t-epo.fif")
+    m = keep_channel(meg; ch = labels(meg)[[1:6; 307:310]])
+    e = epoch(m; marker_value = ["1", "2"], offset = 0.1, ep_len = 0.4)
+    n = nepochs(e)
+    e.epochs[!, :rt] = [k == 1 ? missing : 0.1 * k for k = 1:n]
+    add_marker!(e; type = "BAD", start = 0.5, len = 0.05, value = "x", ch = [labels(e)[1]])
+    e.epochs.reject[2] = true
+
+    # averages: conditions, number of averaged epochs, epoch time, standard error
+    erfs = [average_epochs(e; condition = c, bl = (-0.1, 0)) for c in ["1", "2"]]
+    naves = [o.header.recording[:nave] for o in erfs]
+    @test naves == [nepochs(o) - 1 for o in erfs] && sum(naves) == n - 1
+    @test export_fiff(erfs; file_name = f_av, se = true) == [f_av]
+    @test_throws ArgumentError export_fiff(erfs; file_name = f_av)
+    for (k, c) in enumerate(["1", "2"])
+        a = import_fiff(f_av; category = c)
+        @test datatype(a) == "erf" && a.header.recording[:nave] == naves[k]
+        @test labels(a) == labels(erfs[k]) && a.epochs.condition == [c]
+        @test isapprox(a.data[:, :, 1], erfs[k].data[:, :, 1]; rtol = 1e-6)
+        @test maximum(abs.(a.epoch_time .- erfs[k].epoch_time)) < 1 / sr(a)
+    end
+    ev = load_fiff(f_av)[1][:evoked]
+    @test [x[:kind] for x in ev] == ["average", "std_err", "average", "std_err"]
+    # (grad: T/m)
+    @test ev[2][:data][1, 5] ≈
+          NA.std(erfs[1].data[1, 5, 2:end]) / sqrt(naves[1]) * 1e-13 rtol = 1e-6
+    # one object: the average is the default; a channel bad in any object is bad
+    @test export_fiff(erfs[1]; file_name = f_av, overwrite = true) == [f_av]
+    @test size(import_fiff(f_av).data, 3) == 1
+    erfs[2].header.recording[:bad_channel][3] = true
+    export_fiff(erfs; file_name = f_av, overwrite = true)
+    @test findall(import_fiff(f_av).header.recording[:bad_channel]) == [3]
+    # a single average (without its epochs) keeps the number of averaged epochs
+    a = import_fiff(f_av; category = "2")
+    export_fiff(a; file_name = f_av, overwrite = true)
+    @test import_fiff(f_av).header.recording[:nave] == naves[2]
+
+    # epochs: rejected epochs are skipped; conditions, metadata, markers are restored
+    @test export_fiff(e; file_name = f_ep) == [f_ep]
+    k = keep_epoch(e; ep = setdiff(1:n, 2))
+    i = import_fiff(f_ep)
+    @test isapprox(i.data, k.data; rtol = 1e-6)
+    @test maximum(abs.(i.epoch_time .- k.epoch_time)) < 1 / sr(i)
+    @test names(i.epochs) == names(k.epochs)
+    for c in (:condition, :source, :reject, :rt)
+        @test isequal(i.epochs[!, c], k.epochs[!, c])
+    end
+    # (from the start of the acquisition)
+    @test i.epochs.onset ≈ k.epochs.onset .+ meg.header.recording[:first_time]
+    mk = sort(k.markers, :start)
+    @test i.markers.type == mk.type && i.markers.value == mk.value
+    @test i.markers.channel == mk.channel
+    @test isapprox(i.markers.start, mk.start; atol = 1e-4)
+    # events: samples of the trigger in the recording (MNE find_events(): 2177, …), codes
+    x = load_fiff(f_ep)[1][:epochs]
+    i1 = findfirst(in(("1", "2")), meg.markers.value)
+    first_samp = round(Int64, meg.header.recording[:first_time] * sr(meg))
+    @test x[:events][1, 1] == round(Int64, meg.markers.start[i1] * sr(meg)) + first_samp
+    @test x[:event_id] == Dict(1 => "1", 2 => "2")
+    @test string.(x[:events][:, 3]) == k.epochs.condition && x[:raw_sfreq] == sr(meg)
+    # split file, with the rejected epoch
+    fs = export_fiff(
+        e; file_name = f_ep, overwrite = true, rejected = true, split_size = 1e-4,
+    )
+    @test length(fs) > 1 && all(f -> filesize(f) <= 1e-4 * 1024^3, fs)
+    i = import_fiff(f_ep)
+    @test isapprox(i.data, e.data; rtol = 1e-6) && i.epochs.reject == e.epochs.reject
+    # single epochs of an ERF object: without the average
+    export_fiff(erfs[1]; file_name = f_ep, type = :epochs, overwrite = true)
+    i = import_fiff(f_ep)
+    @test isapprox(i.data, erfs[1].data[:, :, 2:end]; rtol = 1e-6)
+    @test datatype(i) == "meg" && all(==("1"), i.epochs.condition)
+    # epochs without conditions and markers; repeated onsets: consecutive epochs
+    e2 = append_epochs(epoch(m; ep_len = 2), epoch(m; ep_len = 2))
+    e2.markers = e2.markers[1:0, :]
+    export_fiff(e2; file_name = f_ep, overwrite = true)
+    i = import_fiff(f_ep)
+    @test all(isempty, i.epochs.condition) && nrow(i.markers) == 0
+    @test i.epochs.onset ≈ e2.epochs.onset .+ meg.header.recording[:first_time]
+    @test load_fiff(f_ep)[1][:epochs][:events][:, 1] ==
+          (0:(nepochs(e2) - 1)) .* epoch_len(e2)
+    # a marker longer than its epoch is not repeated in the next epochs
+    e2 = epoch(m; ep_len = 2)
+    e2.markers = e2.markers[1:0, :]
+    add_marker!(e2; type = "stim", start = 1.0, len = 5.0, value = "long")
+    export_fiff(e2; file_name = f_ep, overwrite = true)
+    i = import_fiff(f_ep)
+    @test nrow(i.markers) == 1 && i.markers.value == ["long"]
+    @test isapprox(i.markers.length[1], 5; atol = 1e-3)
+    # names of the events: unique IDs, no separators
+    ev = NA._fiff_epoch_events(
+        DataFrame(:condition => ["a;b", "", "7"], :source => "", :onset => [0.0, 1, 2]),
+        100, 50, -10, 5,
+    )
+    @test ev.event_id == ["a,b" => 1, "epoch" => 2, "7" => 3] && ev.sample == [15, 115, 215]
+
+    # errors
+    f = joinpath(tmp, "x.fif")
+    @test_throws ArgumentError export_fiff(e; file_name = f, type = :raw)
+    @test_throws ArgumentError export_fiff(erfs[1]; file_name = f, type = :raw)
+    @test_throws ArgumentError export_fiff(e; file_name = f, type = :average)
+    @test_throws ArgumentError export_fiff(e; file_name = f, type = :ave)
+    @test_throws ArgumentError export_fiff(e; file_name = f, se = true)
+    @test_throws ArgumentError export_fiff(a; file_name = f, type = :epochs)
+    @test_throws ArgumentError export_fiff(a; file_name = f, se = true)
+    @test_throws ArgumentError export_fiff([erfs[1], e]; file_name = f)
+    @test_throws ArgumentError export_fiff(NA.NEURO[]; file_name = f)
+    @test_throws ArgumentError export_fiff(
+        [erfs[1], keep_channel(erfs[2]; ch = labels(m)[1:2])]; file_name = f,
+    )
+    e.epochs.reject .= true
+    @test_throws ArgumentError export_fiff(e; file_name = f)
+    @test !isfile(f)
+
+    # number of averaged epochs: kept with the average, saved, restored for older files
+    o = erfs[1]
+    @test NA._nave(keep_epoch(o; ep = 1:2)) == naves[1]
+    # without the average: MEG data
+    o2 = keep_epoch(o; ep = 2:3)
+    @test datatype(o2) == "meg" && o2.header.recording[:nave] == 0
+    @test NA._nave(o2) == 1 && NA._nave(e) == 1
+    f = joinpath(tmp, "nave.hdf")
+    save_neuro(o; file_name = f)
+    @test load_neuro(f; ep = 1).header.recording[:nave] == naves[1]
+    o2 = load_neuro(f; ep = 2:3)
+    @test datatype(o2) == "meg" && o2.header.recording[:nave] == 0
+    delete!(o.header.recording, :nave)
+    save_neuro(o; file_name = f, overwrite = true)
+    @test load_neuro(f).header.recording[:nave] == naves[1]
+    delete!(a.header.recording, :nave)
+    @test NA._nave(a) == naves[2] # header notes
+end
+
 @info "Test: data types of the exporters"
 erp_o = average_epochs(epoch(e_p; ep_len = 2))
 @test datatype(erp_o) == "erp"
 @test length(export_bv(erp_o; file_name = joinpath(tmp, "erp.vhdr"))) == 3
-@test_throws ArgumentError export_fiff(erp_o; file_name = joinpath(tmp, "erp_raw.fif"))
+@test isfile(export_fiff(erp_o; file_name = joinpath(tmp, "erp-ave.fif"))[1])
 @test isfile(
-    export_fiff(keep_epoch(erp_o; ep = 1); file_name = joinpath(tmp, "erp_raw.fif"))[1],
+    export_fiff(
+        keep_epoch(erp_o; ep = 1);
+        file_name = joinpath(tmp, "erp_raw.fif"),
+        type = :raw,
+    )[1],
 )
+# the number of averaged epochs is written to the BrainVision header
+export_bv(keep_epoch(erp_o; ep = 1); file_name = joinpath(tmp, "erp1.vhdr"))
+@test import_bv(joinpath(tmp, "erp1.vhdr")).header.recording[:nave] == nepochs(erp_o) - 1
 mep_o = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.ascii"))
 export_edf(mep_o; file_name = joinpath(tmp, "mep.edf"))
 @test isfile(joinpath(tmp, "mep.edf"))

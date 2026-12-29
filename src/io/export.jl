@@ -60,7 +60,7 @@ This is a meta-function: the format is selected by the file name extension (or b
 
 |              Format              | Extension(s)    |   `format`  |   Function    |      Data types        |
 | -------------------------------- | --------------- | ----------- | ------------- | ---------------------- |
-| Neuromag FIFF                    | `.fif`, `.fiff` | `:fiff`     | `export_fiff` | EEG, ECoG, sEEG, iEEG, CSD, ERP (as EEG), MEG, ERF (as MEG) |
+| Neuromag FIFF                    | `.fif`, `.fiff` | `:fiff`     | `export_fiff` | EEG, ECoG, sEEG, iEEG, CSD, ERP, MEG, ERF |
 | BrainVision                      | `.vhdr`         | `:bv`       | `export_bv`   | EEG, ECoG, sEEG, iEEG, CSD, ERP |
 | EDF+                             | `.edf`          | `:edf`      | `export_edf`  | EEG, ECoG, sEEG, iEEG, CSD, ERP, sensors, EDA, MEP |
 | BDF+                             | `.bdf`          | `:bdf`      | `export_bdf`  | EEG, ECoG, sEEG, iEEG, CSD, ERP, sensors, EDA, MEP |
@@ -75,7 +75,7 @@ This is a meta-function: the format is selected by the file name extension (or b
 - `file_name::String`: name of the file to export to
 - `format::Union{Nothing, Symbol}=nothing`: force a specific format (see table) instead of detecting it from the extension; the extension must still be the one required by the exporter
 - `overwrite::Bool=false`: if `true`, overwrite existing files
-- `kwargs...`: other keyword arguments of the exporter (e.g. `split_size` for FIFF, `markers` for CSV)
+- `kwargs...`: other keyword arguments of the exporter (e.g. `type` and `split_size` for FIFF, `markers` for CSV)
 
 # Returns
 

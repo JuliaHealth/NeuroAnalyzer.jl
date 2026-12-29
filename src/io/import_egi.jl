@@ -236,6 +236,8 @@ function _import_mff(
     data_type = "eeg"
     t0 = 0.0
     ep = nothing
+    # number of averaged segments
+    nave = 0
 
     if isempty(segs)
         isnothing(category) || throw(
@@ -351,6 +353,7 @@ function _import_mff(
         if averaged && length(segs) == 1
             data_type = "erp"
             push!(notes, "Averaged segments" => segs[1].n_avg)
+            nave = something(tryparse(Int64, segs[1].n_avg), 0)
         end
         ep = (
             condition = [s.category for s in segs],
@@ -384,6 +387,7 @@ function _import_mff(
         notes = _header_notes(notes..., s_notes...),
         line_frequency = line_frequency,
     )
+    obj.header.recording[:nave] = nave
     if !isnothing(ep)
         obj.epochs[!, :condition] = ep.condition
         obj.epochs[!, :reject] = ep.reject

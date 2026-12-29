@@ -130,7 +130,7 @@ function import_ctf(
         isnothing(category) || (sel = _egi_category(file_name, cond[sel], cats, category))
         sel == axes(data, 3) || (data = data[:, :, sel])
         epochs = (
-            t0 = t0, condition = cond[sel], averaged = averaged,
+            t0 = t0, condition = cond[sel], averaged = averaged, nave = h.nave,
             extra = Pair{Symbol, Any}[:reject => bad[sel]],
         )
     end

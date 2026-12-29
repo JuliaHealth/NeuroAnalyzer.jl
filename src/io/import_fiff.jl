@@ -575,6 +575,9 @@ function _fiff_epochs(fo::Vector{Any}, nchan::Int64)::Union{Nothing, Dict{Symbol
         :events => events,
         :event_id => event_id,
         :first_samp => Int64(something(g("first_sample"), 0)),
+        :raw_sfreq => (
+            f = g("mne_epochs_raw_sfreq"); isnothing(f) ? nothing : Float64(only(f))
+        ),
         :baseline => any(isnothing, bl) ? nothing : Float64.(bl),
         :metadata => metadata,
         :data => permutedims(d isa Array{Float64} ? d : Float64.(d), (2, 3, 1)),
@@ -597,7 +600,7 @@ Gzip-compressed files (`.fif.gz`) are decompressed in memory.
 
 # Returns
 
-- `Dict{Symbol, Any}`: FIFF structure: `:meas_info`; `:raw_data` (`nothing` if the file contains no raw data); `:evoked`: averages, one `Dict` for each (`:comment`, `:kind`: e.g. `"average"` or `"std_err"`, `:nave`: number of averaged epochs, `:first_samp`: first sample relative to the trigger, `:baseline`, `:data`: channels × samples); `:epochs`: epochs of MNE-Python (`nothing` or a `Dict` with `:events`: sample, previous value, event ID; `:event_id`: names of the event IDs, `:first_samp`, `:baseline`, `:metadata`: a vector of `Dict`s or `nothing`, `:data`: channels × samples × epochs). The data are not calibrated
+- `Dict{Symbol, Any}`: FIFF structure: `:meas_info`; `:raw_data` (`nothing` if the file contains no raw data); `:evoked`: averages, one `Dict` for each (`:comment`, `:kind`: e.g. `"average"` or `"std_err"`, `:nave`: number of averaged epochs, `:first_samp`: first sample relative to the trigger, `:baseline`, `:data`: channels × samples); `:epochs`: epochs of MNE-Python (`nothing` or a `Dict` with `:events`: sample, previous value, event ID; `:event_id`: names of the event IDs, `:first_samp`, `:raw_sfreq`: sampling rate of the recording (of the samples of the events), `:baseline`, `:metadata`: a vector of `Dict`s or `nothing`, `:data`: channels × samples × epochs). The data are not calibrated
 - `Vector{Any}`: FIFF object (one `(index, tag, block, data, block_instance)` tuple per tag; data buffers are not decoded here)
 - `Matrix{Int64}`: FIFF blocks (tag position, kind, data type, size, block level, block type)
 
@@ -911,8 +914,8 @@ end
 Load an Elekta/MEGIN Neuromag FIFF file (MEG and/or EEG) and return a `NeuroAnalyzer.NEURO` object.
 
 - raw files: one continuous signal
-- averages (`*-ave.fif`): one condition is imported (`category`) as an object of data type `erf` (MEG) or `erp` (EEG) with the average as its only epoch; the number of averaged epochs and the baseline are stored in the header notes
-- epochs (`*-epo.fif`, MNE-Python): the names of the events are the conditions of the epochs, the metadata of the epochs are added to the epochs table (`obj.epochs`); the event of each epoch is a marker (type `stim`). The onsets of the epochs are times from the start of the acquisition
+- averages (`*-ave.fif`): one condition is imported (`category`) as an object of data type `erf` (MEG) or `erp` (EEG) with the average as its only epoch; the number of averaged epochs is stored in the header (`obj.header.recording[:nave]`), also with the baseline in the header notes
+- epochs (`*-epo.fif`, MNE-Python): the names of the events are the conditions of the epochs, the metadata of the epochs are added to the epochs table (`obj.epochs`); the event of each epoch is a marker (type `stim`); annotations within the epochs are markers. The onsets of the epochs are times from the start of the acquisition. The epochs table and the markers of epochs written by `export_fiff()` are restored
 
 The epoch time is relative to the event (trigger).
 
@@ -1139,7 +1142,7 @@ function import_fiff(
     ex_order = String[]
 
     # DACQ event table: (sample, before, after) triplets
-    # (the events and annotations of averages and epochs refer to the raw recording)
+    # (those of averages and epochs refer to the raw recording)
     for ev in mi[:events]
         (isnothing(ev[:list]) || isnothing(raw)) && continue
         lst = _fiff_vec(ev[:list])
@@ -1171,8 +1174,10 @@ function import_fiff(
     name2lbl = Dict(zip(mi[:ch_names], clabels))
     n_skip = 0
     for an in mi[:annotations]
-        isnothing(raw) && break
-        t0 = an[:has_orig_time] ? first_samp / sfreq : 0.0
+        # (the annotations of averages refer to the raw recording)
+        isnothing(raw) && ep.averaged && break
+        # (epochs: from the start of the acquisition, as their events)
+        t0 = isnothing(raw) || !an[:has_orig_time] ? 0.0 : first_samp / sfreq
         for k in eachindex(an[:onset])
             an_ch = String[]
             if !isnothing(an[:ch_names]) && !isempty(an[:ch_names][k])
@@ -1227,6 +1232,7 @@ function import_fiff(
         k in names(markers) && continue
         markers[!, k] = [isnothing(get(d, k, nothing)) ? missing : d[k] for d in m_extra]
     end
+    isnothing(ep) || (markers = _fiff_epoch_markers(markers, ep, size(data, 2), sfreq))
     # skips of the acquisition (filled with zeros): bad segments, with discontinuities at both
     # ends (unless the file has them as annotations)
     n_an = DataFrames.nrow(markers)
@@ -1256,13 +1262,6 @@ function import_fiff(
     isempty(skips) || _info(
         "$(length(skips)) skip(s) of the acquisition filled with zeros and marked as bad segments (BAD_ACQ_SKIP)",
     )
-    # epochs: the event of each epoch
-    if !isnothing(ep) && !ep.averaged && ep.first_samp <= 0 < ep.first_samp + size(data, 2)
-        for k in axes(data, 3)
-            s0 = (k - 1) * size(data, 2) - ep.first_samp
-            push!(markers, ("stim", s0 / sfreq, 0.0, ep.condition[k], String[]))
-        end
-    end
     sort!(markers, :start)
     # non-integer sampling rate (stored rounded): place the markers on the stored time axis, so that a
     # marker at sample s of the file stays at sample s of the data
@@ -1481,16 +1480,19 @@ function import_fiff(
         ),
     )
     # averages: ERF (MEG), ERP (EEG)
-    !isnothing(ep) && ep.averaged &&
-        (r[:data_type] = data_type == "meg" ? "erf" : "erp")
+    if !isnothing(ep) && ep.averaged
+        r[:data_type] = data_type == "meg" ? "erf" : "erp"
+        r[:nave] = ep.nave
+    end
 
     locs = _initialize_locs()
     obj = NA.NEURO(hdr, String[], markers, locs, time_pts, epoch_time, data)
     if !isnothing(ep)
         obj.epochs[!, :condition] = ep.condition
-        isempty(ep.onset) || (obj.epochs[!, :onset] = ep.onset ./ sfreq)
+        isempty(ep.t_event) ||
+            (obj.epochs[!, :onset] = ep.t_event .+ ep.first_samp / sfreq)
         for (k, v) in ep.metadata
-            k in names(obj.epochs) || (obj.epochs[!, k] = v)
+            (ep.native || !(k in names(obj.epochs))) && (obj.epochs[!, k] = v)
         end
         _info("Epoch conditions: $(join(unique(ep.condition), ", "))")
     end
@@ -1532,7 +1534,9 @@ Named tuple:
 - `first_samp::Int64`: first sample relative to the trigger
 - `averaged::Bool`: is it an average
 - `condition::Vector{String}`: condition of each epoch
-- `onset::Vector{Int64}`: first sample of each epoch in the acquisition (empty: unknown)
+- `t_event::Vector{Float64}`: time of the event of each epoch from the start of the acquisition (s; empty: unknown)
+- `nave::Int64`: number of averaged epochs (0: not averaged or not known)
+- `native::Bool`: are the metadata the epochs table of an object, written by `export_fiff()`
 - `metadata`: `name => values` of the metadata of the epochs
 - `notes`: header notes
 """
@@ -1574,7 +1578,9 @@ function _fiff_segments(
             first_samp = a[:first_samp],
             averaged = true,
             condition = [a[:comment]],
-            onset = Int64[],
+            t_event = Float64[],
+            nave = max(0, a[:nave]),
+            native = false,
             metadata = none,
             notes = [
                 "Averaged epochs" => a[:nave] > 0 ? string(a[:nave]) : "",
@@ -1612,7 +1618,9 @@ function _fiff_segments(
     has_events = size(events, 1) == n
     condition =
         has_events ? [get(event_id, id, string(id)) for id in events[:, 3]] : fill("", n)
-    onset = has_events ? events[:, 1] .+ ep[:first_samp] : Int64[]
+    # the samples of the events are those of the recording (its sampling rate may be higher)
+    raw_sfreq = something(ep[:raw_sfreq], fiff[:meas_info][:sfreq])
+    t_event = has_events ? events[:, 1] ./ raw_sfreq : Float64[]
     md =
         all(p -> !isnothing(p[:metadata]), parts) ?
         reduce(vcat, [p[:metadata] for p in parts]) : []
@@ -1629,15 +1637,86 @@ function _fiff_segments(
             push!(metadata, k => identity.(v))
         end
     end
+    # epochs table written by export_fiff()
+    cols = first.(metadata)
+    native = all(in(cols), ("condition", "source", "reject", "onset"))
+    if native
+        num(x) = x isa Real ? Float64(x) : NaN
+        v = Dict(metadata)
+        # (the conditions are those of the events, which may have been changed)
+        cond0 = v["condition"]
+        for (k, i) in enumerate(idx)
+            isequal(cond0[k], "") && condition[i] == "epoch" && (condition[i] = "")
+        end
+        metadata = Pair{String, Vector}[
+            k == "source" ? k => String[ismissing(y) ? "" : string(y) for y in x] :
+            k == "reject" ? k => Bool[isequal(y, true) for y in x] :
+            k == "onset" ? k => num.(x) : k => x for
+            (k, x) in metadata if k != "condition"
+        ]
+    end
     return (;
         data = length(idx) == n ? data : data[:, :, idx],
         first_samp = ep[:first_samp],
         averaged = false,
         condition = condition[idx],
-        onset = has_events ? onset[idx] : Int64[],
+        t_event = has_events ? t_event[idx] : Float64[],
+        nave = 0,
+        native,
         metadata,
         notes = [bl_note(ep[:baseline])],
     )
+end
+
+"""
+    _fiff_epoch_markers(mrk, ep, l, fs)
+
+Markers of epochs of a FIFF file.
+
+# Arguments
+
+- `mrk::DataFrame`: annotations, `:start` from the start of the acquisition (s)
+- `ep::NamedTuple`: see `_fiff_segments()`
+- `l::Int64`: epoch length in samples
+- `fs::Real`: sampling rate
+
+# Returns
+
+- `DataFrame`: the parts of the annotations within each epoch, and the event of each epoch (type `stim`, value: condition), unless there is such an annotation or the file was written by `export_fiff()` (all markers are annotations); `:start` from the start of the first epoch (s)
+"""
+function _fiff_epoch_markers(
+    mrk::DataFrame,
+    ep::NamedTuple,
+    l::Int64,
+    fs::Real,
+)::DataFrame
+    out = mrk[1:0, :]
+    ep.averaged && return out
+    # time of the first sample relative to the event, epoch duration, half a sample
+    t1, dur, h = ep.first_samp / fs, l / fs, 0.5 / fs
+    for k in axes(ep.condition, 1)
+        has_event = false
+        for i in (isempty(ep.t_event) ? (1:0) : axes(mrk, 1))
+            a = mrk[i, :start] - ep.t_event[k] - t1
+            b = a + mrk[i, :length]
+            # starts within the epoch, or continues from before it (not in files written by
+            # export_fiff(): each marker of the object belongs to the epoch where it starts)
+            (-h <= a < dur - h || (!ep.native && a < -h && b > h)) || continue
+            s = max(a, 0.0)
+            push!(out, mrk[i, :])
+            out[end, :start] = (k - 1) * dur + s
+            a < -h && (out[end, :length] = b - s)
+            has_event |= abs(a + t1) <= h && mrk[i, :value] == ep.condition[k]
+        end
+        (ep.native || has_event || !(0 <= -t1 < dur)) && continue
+        push!(
+            out,
+            (; type = "stim", start = (k - 1) * dur - t1, length = 0.0,
+                value = ep.condition[k], channel = String[]);
+            cols = :subset, promote = true,
+        )
+    end
+    return out
 end
 
 """
