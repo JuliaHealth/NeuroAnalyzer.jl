@@ -41,6 +41,19 @@ julia --project -e 'using Pkg; Pkg.instantiate()'
 - Functions that use random numbers take the generator as a keyword argument: `rng::AbstractRNG = Random.default_rng()`.
 - Formatting rules are in [`.JuliaFormatter.toml`](.JuliaFormatter.toml). The Julia extension for VS Code/VSCodium reads the same rules from [`JuliaFormat.toml`](JuliaFormat.toml); if you change a rule, change it in both files. Do not reformat code that your pull request does not otherwise change.
 
+### Names of functions: singular or plural
+
+In the name of a function that starts with a verb, the noun (channel, epoch, marker, etc.) is:
+
+- singular if the function works on the items selected with an argument (`ch`, `ep`, `n`, etc.), also when several can be selected: `keep_channel()`, `delete_epoch()`, `edit_marker()`,
+- plural if the function works on the whole set, without selecting items, or makes no sense for a single item: `reorder_channels()`, `merge_epochs()`, `sort_epochs()`, `plot_markers()`.
+
+If there is a function for one item and another one for many, both forms are used: `add_marker()`, `add_markers()`.
+
+Names that start with the noun have it in the singular: `channel_info()`, `epoch_stats()`, `epoch_reject()`. Functions that only return a list of values are named after the list: `labels()`, `optode_labels()`.
+
+A function and its in-place version have the same name: `keep_channel()`, `keep_channel!()`.
+
 ### Renamed and removed functions: `_deprecated()`
 
 Changes that break scripts or change results are made only in a new minor version (0.27 → 0.28), never in a patch version (0.27.0 → 0.27.1).
