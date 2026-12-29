@@ -149,6 +149,91 @@ n_r2 = reorder_channels(n_r; order = nl[[2, 1]])
       n_r.header.recording[:wavelength_index][[2, 1]]
 @test n_opt < length(nl)
 @test_throws ArgumentError reorder_channels(n_r; order = [nl[end]])
+# channels not in order deleted: the other wavelengths of the optode pairs are kept
+n_r2 = reorder_channels(n_r; order = [nl[2], nl[end]], keep_rest = false)
+@test labels(n_r2) == [nl[2], nl[4], nl[end]]
+@test n_r2.header.recording[:wavelength_index] == [1, 2]
+@test n_r2.data == n_r.data[[2, 4, length(nl)], :, :]
+n_r2 = deepcopy(n_r) # an error does not change the object
+@test_throws ArgumentError reorder_channels!(
+    n_r2; order = [nl[end], nl[1]], keep_rest = false)
+@test_throws ArgumentError reorder_channels!(n_r2; order = [nl[end]])
+@test labels(n_r2) == nl
+
+@info "Test: equalize_channels()"
+e1 = reorder_channels(e10; order = ["Fp1", "Fp2", "Cz", "O1", "O2"], keep_rest = false)
+e2 = reorder_channels(e10; order = ["O2", "Cz", "Pz", "Fp1"], keep_rest = false)
+rename_channel!(e2; ch = "Cz", name = "CZ")
+add_marker!(e2; type = "stim", start = 1.0, len = 0.0, value = "x", ch = "CZ")
+q1, q2 = equalize_channels(e1, e2)
+@test labels(q1) == labels(q2) == ["Fp1", "Cz", "O2"] # order and labels of the first object
+z10(l) = e10.data[findfirst(==(l), labels(e10)), :, :]
+@test all(q.data[i, :, :] == z10(l) for q in (q1, q2) for (i, l) in enumerate(labels(q)))
+@test sort(q1.locs.label) == sort(q2.locs.label) == sort(["Fp1", "Cz", "O2"])
+@test q2.markers.channel[findfirst(==("x"), q2.markers.value)] == ["Cz"]
+@test labels(e2) == ["O2", "CZ", "Pz", "Fp1"] && nchannels(e1) == 5 # inputs not modified
+@test nepochs(append_epochs(q1, q2)) == 20
+@test_throws ArgumentError append_epochs(e1, e2)
+@test join_epochs(q1, q2) isa NA.NEURO
+# the history can be repeated for one object
+@test startswith(q2.history[end - 1], "reorder_channels(obj; ")
+@test startswith(q2.history[end], "add_labels(obj; ")
+# several objects, in-place; objects that already have these channels are not changed
+o3 = [
+    deepcopy(e1),
+    deepcopy(e2),
+    reorder_channels(e1; order = ["Cz", "O2"], keep_rest = false),
+]
+n_h = length(o3[3].history)
+equalize_channels!(o3...)
+@test all(==(["Cz", "O2"]), labels.(o3)) && length(o3[3].history) == n_h
+q1, q2 = equalize_channels(e1, e1)
+@test q1.data == e1.data && q1.data !== e1.data && q1.data !== q2.data
+# bad channels stay marked in their object
+e3 = deepcopy(e1)
+e3.header.recording[:bad_channel][3] = true
+q1, q2 = equalize_channels(e3, e2)
+@test q1.header.recording[:bad_channel] == [false, true, false]
+@test !any(q2.header.recording[:bad_channel])
+# different units: warning; different types, no shared channels, ambiguous labels: error
+e3 = deepcopy(e1)
+e3.header.recording[:unit][3] = "mV"
+verb = NA.verbose
+NA.verbose = true
+msg_f = tempname()
+open(io -> redirect_stdout(() -> equalize_channels(e3, e2), io), msg_f, "w")
+NA.verbose = verb
+@test occursin(r"units of the channels differ.*Cz", read(msg_f, String))
+e3 = deepcopy(e1)
+e3.header.recording[:channel_type][3] = "eog"
+@test_throws ArgumentError equalize_channels!(e3, e2)
+@test nchannels(e3) == 5 && nchannels(e2) == 4
+@test_throws ArgumentError equalize_channels(e1, keep_channel(e10; ch = "Pz"))
+e3 = deepcopy(e2)
+e3.header.recording[:label][1:2] = ["CZ", "cz"]
+@test_throws ArgumentError equalize_channels(e1, e3)
+e3.header.recording[:label][1:2] = ["CZ", "CZ"]
+@test_throws ArgumentError equalize_channels(e1, e3)
+@test_throws MethodError equalize_channels(e1)
+# MEG: sensor lists follow the channels
+meg = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
+ml = labels(meg)
+q1, q2 = equalize_channels(
+    keep_channel(meg; ch = ml[2:9]),
+    reorder_channels(meg; order = reverse(ml[1:7]), keep_rest = false),
+)
+@test labels(q1) == labels(q2) == ml[2:7] && q1.data == q2.data
+for f in (:magnetometers, :gradiometers, :coil_loc)
+    @test q1.header.recording[f] == q2.header.recording[f]
+end
+# NIRS: an optode pair is kept only if all its wavelengths are shared
+n2 = deepcopy(n_r)
+rename_channel!(n2; ch = nl[1], name = "S1_D9 690")
+q1, q2 = equalize_channels(n_r, n2)
+@test labels(q1) == labels(q2) == setdiff(nl, nl[[1, 3]])
+@test q1.data == q2.data
+@test q1.header.recording[:optode_pairs] == q2.header.recording[:optode_pairs]
+@test length(q1.header.recording[:wavelength_index]) == 2
 
 @info "Test: create_data()"
 e = create_object(; data_type = "eda")

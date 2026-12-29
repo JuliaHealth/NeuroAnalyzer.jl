@@ -21,11 +21,11 @@ Return a copy of `obj` with the channels in a given order: the data and all per-
 
 # Notes
 
-Channel locations and markers refer to the channels by label and are not changed. For NIRS objects, the channels described by the optode pairs (intensity or OD) must stay the first channels.
+Channel locations and markers refer to the channels by label and are not changed. For NIRS objects, the channels described by the optode pairs (intensity or OD) must stay the first channels; with `keep_rest = false`, the channels of the same optode pairs at the other wavelengths are kept.
 
 # See also
 
-`channel_order()`, `keep_channel()`
+`channel_order()`, `keep_channel()`, `equalize_channels()`
 
 # Examples
 
@@ -65,11 +65,11 @@ Put the channels in a given order in-place: the data and all per-channel header 
 
 # Notes
 
-Channel locations and markers refer to the channels by label and are not changed. For NIRS objects, the channels described by the optode pairs (intensity or OD) must stay the first channels.
+Channel locations and markers refer to the channels by label and are not changed. For NIRS objects, the channels described by the optode pairs (intensity or OD) must stay the first channels; with `keep_rest = false`, the channels of the same optode pairs at the other wavelengths are kept.
 
 # See also
 
-`channel_order()`, `keep_channel()`
+`channel_order()`, `keep_channel()`, `equalize_channels()`
 
 # Examples
 
@@ -86,6 +86,16 @@ function reorder_channels!(
     idx = _reorder_idx(obj, order)
     isempty(idx) && throw(ArgumentError("None of the channels in order exists."))
     ch_n = nchannels(obj)
+    rec = obj.header.recording
+    if _nirs_n_opt(rec) > 0
+        # checked before the object is modified
+        opt = _nirs_check_first(rec, keep_rest ? vcat(idx, setdiff(1:ch_n, idx)) : idx)
+        # the other wavelengths of the optode pairs are kept, as by keep_channel()
+        if !keep_rest
+            add = _nirs_pair_wl(obj, opt; msg = "Also keeping")[(length(opt) + 1):end]
+            idx = vcat(opt, add, idx[(length(opt) + 1):end])
+        end
+    end
     rest = setdiff(1:ch_n, idx)
 
     n0 = length(obj.history)

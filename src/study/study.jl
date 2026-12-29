@@ -583,7 +583,7 @@ function _study_compat(ref, sig; time::Bool = true)::String
                 iss,
                 "channels differ" * (isempty(d1) ? "" : "; missing: $(join(d1, ", "))") *
                 (isempty(d2) ? "" : "; extra: $(join(d2, ", "))") *
-                " (see reorder_channels(), keep_channel())",
+                " (see equalize_channels(), reorder_channels(), keep_channel())",
             )
         end
     end

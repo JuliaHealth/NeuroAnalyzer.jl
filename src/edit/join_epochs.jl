@@ -23,7 +23,7 @@ The header is that of `obj1`; a channel marked as bad in either object is marked
 
 # See also
 
-`append_epochs()` to append the epochs of other objects as new epochs, `merge_epochs()` to merge the epochs of one object, `repair_boundaries()` to smooth the joints.
+`append_epochs()` to append the epochs of other objects as new epochs, `merge_epochs()` to merge the epochs of one object, `repair_boundaries()` to smooth the joints, `equalize_channels()` to keep only the channels shared by the objects.
 
 # Examples
 
@@ -63,7 +63,7 @@ The header is that of `obj1`; a channel marked as bad in either object is marked
 
 # See also
 
-`append_epochs()` to append the epochs of other objects as new epochs, `merge_epochs()` to merge the epochs of one object, `repair_boundaries()` to smooth the joints.
+`append_epochs()` to append the epochs of other objects as new epochs, `merge_epochs()` to merge the epochs of one object, `repair_boundaries()` to smooth the joints, `equalize_channels()` to keep only the channels shared by the objects.
 
 # Examples
 
@@ -143,7 +143,7 @@ The epochs are separate segments of the signal: filters do not run across epochs
 
 # See also
 
-`join_epochs()` to join objects in time, `merge_epochs()` to merge epochs into a continuous signal.
+`join_epochs()` to join objects in time, `merge_epochs()` to merge epochs into a continuous signal, `equalize_channels()` to keep only the channels shared by the objects.
 
 # Examples
 
@@ -185,7 +185,7 @@ The epochs are separate segments of the signal: filters do not run across epochs
 
 # See also
 
-`join_epochs()` to join objects in time, `merge_epochs()` to merge epochs into a continuous signal.
+`join_epochs()` to join objects in time, `merge_epochs()` to merge epochs into a continuous signal, `equalize_channels()` to keep only the channels shared by the objects.
 
 # Examples
 
@@ -301,10 +301,14 @@ function _check_compatible(obj1::NA.NEURO, obj2::NA.NEURO)::Nothing
     sr(obj1) == sr(obj2) ||
         throw(ArgumentError("OBJ1 and OBJ2 must have the same sampling rate."))
     nchannels(obj1) == nchannels(obj2) ||
-        throw(ArgumentError("OBJ1 and OBJ2 must have the same number of channels."))
+        throw(
+            ArgumentError(
+                "OBJ1 and OBJ2 must have the same number of channels (see equalize_channels()).",
+            ),
+        )
     labels(obj1) == labels(obj2) || throw(
         ArgumentError(
-            "OBJ1 and OBJ2 must have the same channel labels (in the same order).",
+            "OBJ1 and OBJ2 must have the same channel labels, in the same order (see equalize_channels()).",
         ),
     )
     obj1.header.recording[:channel_type] == obj2.header.recording[:channel_type] || throw(

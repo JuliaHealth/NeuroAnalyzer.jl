@@ -69,6 +69,19 @@ function _nirs_pair_wl(
     return vcat(ch_idx, add)
 end
 
+# NIRS: the channels described by the optode pairs must be the first ones of `idx`; returns
+# these channels
+function _nirs_check_first(rec::Dict, idx::Vector{Int64})::Vector{Int64}
+    n_opt = _nirs_n_opt(rec)
+    opt = Base.filter(<=(n_opt), idx)
+    idx[1:length(opt)] == opt || throw(
+        ArgumentError(
+            "The NIRS channels described by optode pairs (channels 1:$n_opt) must stay the first channels.",
+        ),
+    )
+    return opt
+end
+
 # index-based core of delete_channel(); used directly by keep_channel() so
 # that channels are never re-resolved by (possibly duplicated) labels
 function _delete_channel!(
@@ -166,14 +179,8 @@ function _select_channels!(obj::NA.NEURO, idx::Vector{Int64})::Nothing
 
     # NIRS: the first entries of wavelength_index / optode_pairs describe the first channels
     # (intensity or OD); they must stay the first channels
-    n_opt = _nirs_n_opt(rec)
-    if n_opt > 0
-        opt = Base.filter(<=(n_opt), idx)
-        idx[1:length(opt)] == opt || throw(
-            ArgumentError(
-                "The NIRS channels described by optode pairs (channels 1:$n_opt) must stay the first channels.",
-            ),
-        )
+    if _nirs_n_opt(rec) > 0
+        opt = _nirs_check_first(rec, idx)
         rec[:wavelength_index] = rec[:wavelength_index][opt]
         rec[:optode_pairs] = rec[:optode_pairs][opt, :]
     end
