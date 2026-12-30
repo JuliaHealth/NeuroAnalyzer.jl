@@ -20,6 +20,9 @@ pos(n) = [1, 2, 101, n ÷ 2 + 1, n]
 @test detect_format(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs")) === :nirs
 @test detect_format(joinpath(testfiles_path, "nirs", "nirx", "NIRS-2020-08-18_001.hdr")) ===
       :nirx
+@test detect_format(
+    joinpath(testfiles_path, "nirs", "artinis", "fnirs-test-artinis.oxy4"),
+) === :artinis
 @test detect_format(joinpath(testfiles_path, "eeg", "eeg-test_txch.csv.gz")) === :csv_gz
 @test detect_format(joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip.mat")) === :ft
 @test detect_format(joinpath(testfiles_path, "mep", "mep-duomag.ascii")) === :duomag
@@ -3573,6 +3576,18 @@ n = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"))
 @test n.data[1:2, 1:3, 1] == [4.81625 1.834 1.834; 4.81625 1.74825 1.74825]
 @test n.markers[1, :start] == 4.98
 @test n.markers[1, :value] == "test"
+# a single event written as a column
+f_col = joinpath(tmp, "stim_column.snirf")
+cp(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"), f_col)
+# (files of artifacts are read-only)
+chmod(f_col, 0o644)
+NA.HDF5.h5open(f_col, "r+") do f
+    x = read(f["nirs/stim1/data"])
+    NA.HDF5.delete_object(f, "nirs/stim1/data")
+    return f["nirs/stim1/data"] = reshape(x[1:3], 1, 3)
+end
+m = import_snirf(f_col).markers
+@test nrow(m) == 1 && m.start == [4.98] && m.value == ["test"]
 
 # Gowerlabs: source labels for each wavelength, time as [start, step] in ms
 n = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-gowerlabs.snirf"))
@@ -3686,6 +3701,128 @@ n = import_nirs(joinpath(testfiles_path, "nirs", "aurora", "2022-05-23_004.nirs"
 @test nchannels(n) == 40 + 12 &&
       labels(n)[41:45] == ["AUX1_1", "AUX2_1", "AUX3_1", "AUX4_1", "AUX1_2"]
 @test n.markers.value == ["1", "2", "3"]
+
+@info "Test: import_artinis()"
+# .oxy4: OctaMon, 8 source-detector pairs (github.com/DenisMot/xdf_to_snirf, MIT license); compared
+# with the SNIRF file of the same recording
+f_oxy4 = joinpath(testfiles_path, "nirs", "artinis", "fnirs-test-artinis.oxy4")
+n = import_artinis(f_oxy4)
+@test n.header.recording[:data_type] == "nirs"
+@test n.header.recording[:file_type] == "Artinis"
+@test (sr(n), nchannels(n), signal_len(n)) == (10, 17, 28802)
+@test labels(n)[[1, 8, 9, 16, 17]] ==
+      ["S1_D1 757", "S8_D2 757", "S1_D1 852", "S8_D2 852", "Battery_id_16101"]
+@test n.header.recording[:channel_type] == [fill("nirs_int", 16); "nirs_aux"]
+@test n.header.recording[:wavelengths] == [757.0, 852.0]
+@test n.header.recording[:wavelength_index] == repeat([1, 2]; inner = 8)
+@test n.header.recording[:optode_pairs] == repeat([1:8 [1, 1, 1, 1, 2, 2, 2, 2]], 2)
+@test n.header.recording[:recording_date] == "2021-08-02" &&
+      n.header.recording[:recording_time] == "14:37:21"
+# rows: channels 1, 8, 9 and 16 of the SNIRF file, aux1
+@test n.data[[1, 8, 9, 16, 17], pos(28802), 1] ≈ [
+    1.526686974e-5 0.194760105 0.1970153207 0.1907655724 0.2205464136
+    1.526686974e-5 0.9544430063 0.9544430063 0.384591782 0.3899419867
+    1.526686974e-5 0.1232395205 0.1263281104 0.1199499303 0.142724983
+    1.526686974e-5 0.9544430063 0.9544430063 0.207252606 0.2055890596
+    0.0 1.5085 1.494875 1.466 1.4645
+] rtol = 1.0e-7
+# events of the SNIRF file: names (stim1-stim4) and numbers of events, onsets of stim1 and stim4;
+# the .oxy4 file has 58 events, 3 of them are repeated
+@test nrow(n.markers) == 55 && all(==("stim"), n.markers.type)
+@test [count(==(v), n.markers.value) for v in ("LSL 1", "LSL 100", "LSL 111", "LSL 2")] ==
+      [2, 25, 27, 1]
+@test n.markers[n.markers.value .== "LSL 1", :start] == [491.6, 966.2]
+@test n.markers[n.markers.value .== "LSL 2", :start] == [1087.0]
+# the template of the optodes is not in the file: no positions
+@test all(iszero, n.locs.loc_x) && locs_coord(n).unit == ""
+# templates in a separate file (the positions are those of the SNIRF file, in cm: S1 -2.47, 2.47;
+# D1 0, 0)
+f_tpl = joinpath(tmp, "optodetemplates.xml")
+tpl_opt(t, id, x, y) =
+    "<$(t)XOptode ID=\"$id\"><$(t)X_ID>$id</$(t)X_ID><X>$x</X><Y>$y</Y></$(t)XOptode>"
+tpl_sub(g) =
+    "<SubTemplate ID=\"$g\" name=\"Group$g\"><DistanceScale>30</DistanceScale>" *
+    tpl_opt("R", g, 0, 0) *
+    join(
+        tpl_opt("T", 4 * (g - 1) + k, x, y) for (k, (x, y)) in enumerate((
+            (-0.7071, 0.7071), (-0.7071, -0.7071), (0.7071, 0.7071), (0.7071, -0.7071),
+        ))
+    ) * "</SubTemplate>"
+tpl_comb = join(
+    "<combination ID=\"$k\"><RXOptodeID>$(k < 5 ? 1 : 2)</RXOptodeID>" *
+    "<TXOptodeID>$k</TXOptodeID></combination>" for k = 1:8
+)
+write(
+    f_tpl,
+    "<OptodeTemplates xmlns=\"http://www.artinis.com/oxymon\">" *
+    "<OptodeTemplate ID=\"74\" name=\"OctaMon\">$(tpl_sub(1))$(tpl_sub(2))$tpl_comb" *
+    "</OptodeTemplate></OptodeTemplates>",
+)
+n2 = import_artinis(f_oxy4; template = f_tpl)
+@test n2.data == n.data && labels(n2) == labels(n)
+@test n2.header.recording[:optode_pairs] == n.header.recording[:optode_pairs]
+@test locs_coord(n2).unit == "mm"
+xy(l) = Vector(n2.locs[findfirst(==(l), n2.locs.label), [:loc_x, :loc_y]])
+@test xy("S1") .- xy("D1") ≈ [-24.7485, 24.7485]
+@test xy("S8") .- xy("D2") ≈ [24.7485, -24.7485]
+@test xy("D1") ≈ -xy("D2")
+# concentrations: the source-detector distance is 35 mm
+hb = od2conc(intensity2od(n2); ppf = [6, 6])
+@test length(get_channel(hb; type = "nirs_hbo")) == 8
+@test_throws ArgumentError od2conc(intensity2od(n); ppf = [6, 6])
+# a template that is not in the file
+write(f_tpl, "<OptodeTemplates><OptodeTemplate ID=\"1\"/></OptodeTemplates>")
+@test import_artinis(f_oxy4; template = f_tpl).data == n.data
+
+# .oxy5: two Brite devices, 32 long and 4 short channels, template in the file (Zenodo 21203242, CC BY
+# 4.0; the first 4500 samples in two blocks, the header is not changed: 52757 samples)
+f_oxy5 = joinpath(testfiles_path, "nirs", "artinis", "fnirs-test-artinis.oxy5")
+n = import_recording(f_oxy5)
+@test (sr(n), signal_len(n)) == (75, 4500)
+@test length(get_channel(n; type = "nirs_int")) == 72
+@test labels(n)[[1, 17, 18, 72]] == ["S1_D1 762", "S2_D1 762", "S7_D5 762", "S17_D13 843"]
+@test "25054_ACC DATA X" in labels(n)
+@test length(n.header.recording[:src_labels]) == 20 &&
+      length(n.header.recording[:det_labels]) == 16
+# the first optical densities of the file (Float32): lasers 1 and 2 of receiver 1
+@test -log10.(n.data[[1, 37], 1, 1]) ≈ reinterpret(Float32, [0x3fcd3f4a, 0x3fbfe0aa])
+# markers: number of the sample (3424, 75 Hz); the other events are outside the signal
+@test n.markers.value == ["B"] && n.markers.start ≈ [3424 / 75]
+# distances in the template: 30 mm, short channels 10 mm
+sd(l) = begin
+    p = split(split(l)[1], "_")
+    a, b = (n.locs[findfirst(==(x), n.locs.label), :] for x in p)
+    hypot(a.loc_x - b.loc_x, a.loc_y - b.loc_y)
+end
+d = sd.(labels(n)[1:36])
+@test count(≈(30; atol = 0.01), d) == 32 && count(≈(10; atol = 0.01), d) == 4
+@test n.markers.type == ["stim"]
+
+# incomplete file: the first block is imported
+b = read(f_oxy5)
+f_cut = joinpath(tmp, "cut.oxy5")
+write(f_cut, b[1:(end - 1000)])
+@test signal_len(import_artinis(f_cut)) == 2250
+# lost samples: numbers of the samples of an uncompressed copy are changed
+root, p0 = NA._artinis_header(b, f_oxy5)
+raw = NA._artinis_blocks(b, p0, f_oxy5)
+lay = NA._artinis_layout(root, raw, 5, f_oxy5)
+@test (lay.n, lay.width, lay.rx, length.(lay.sources)) == (4500, 1388, [8, 8], [10, 10])
+counter = NA._artinis_column(raw, lay, 0, Int32)
+@test counter == 0:4499
+m = NA._artinis_events(root, vcat(0:3000, 3011:4509), 75.0)
+@test m.start ≈ [3414 / 75] && m.value == ["B"]
+@test NA._artinis_sources([762.0, 842, 764, 844, 751, 841]) == [[1, 2], [3, 4], [5, 6]]
+@test NA._artinis_sources([857.0, 763, 905]) == [[1, 2, 3]]
+
+# errors
+write(f_cut, b[1:3000])
+@test_throws ArgumentError import_artinis(f_cut)
+write(f_cut, b[1:5000])
+@test_throws ArgumentError import_artinis(f_cut)
+@test_throws ArgumentError import_artinis(joinpath(tmp, "missing.oxy5"))
+@test_throws ArgumentError import_artinis(f_oxy4; template = joinpath(tmp, "missing.xml"))
+@test_throws ArgumentError import_artinis(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 
 @info "Test: import_nirx()"
 # MNE read_raw_nirx: the same samples (12.5 Hz, NeuroAnalyzer: exact ×2 upsampling to 25 Hz), channels

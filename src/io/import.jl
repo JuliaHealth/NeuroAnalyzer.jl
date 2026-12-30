@@ -9,7 +9,7 @@ export detect_format
 const _FORMATS = (
     :edf, :bdf, :gdf, :bv, :csv, :csv_gz, :set, :npy, :xdf, :nwb, :ncs,
     :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi, :curry, :cnt, :ant,
-    :nk, :openbci,
+    :nk, :openbci, :artinis,
     :ctf, :kit, :bti, :fil, :artemis123, :alice4,
 )
 
@@ -45,6 +45,9 @@ const _EXT_FORMAT = Dict{String, Symbol}(
     ".sqd"   => :kit,
     ".res4"  => :ctf,
     ".meg4"  => :ctf,
+    ".oxy3"  => :artinis,
+    ".oxy4"  => :artinis,
+    ".oxy5"  => :artinis,
 )
 
 # formats whose leading bytes identify them unambiguously: content wins over extension
@@ -67,6 +70,7 @@ const _UNIQUE_SIGNATURE = (
     :kit,
     :alice4,
     :openbci,
+    :artinis,
 )
 
 # generic containers → formats that may legitimately use them (extension disambiguates)
@@ -148,6 +152,8 @@ function _sniff_format(file_name::String)::Symbol
     _is_nk(buf) && return :nk
     # Alice 4: native recordings (EDF exports: :edf)
     _is_alice4(buf) && return :alice4
+    # Artinis OxySoft: "OXY3", "OXY4" or "OXY5"
+    _is_artinis(buf) && return :artinis
     # KIT/Yokogawa/Ricoh: directory of the sections of the file
     _is_kit(buf) && return :kit
 
@@ -258,7 +264,7 @@ end
 
 Determine file format using content signature first and extension second.
 
-- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF (also gzip-compressed), NIRx, DigiTrack `.eef`, BESA, EGI simple binary, Neuroscan, ANT Neuro, Nihon Kohden, KIT, Alice 4, OpenBCI): content wins; warns if extension disagrees
+- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF (also gzip-compressed), NIRx, DigiTrack `.eef`, BESA, EGI simple binary, Neuroscan, ANT Neuro, Nihon Kohden, KIT, Alice 4, OpenBCI, Artinis): content wins; warns if extension disagrees
 - a folder containing a DigiTrack `.eef` file: `:dtee`; an EGI MFF folder (`info.xml`, `signal1.bin`): `:egi`; a CTF folder (`.ds`): `:ctf`; a BTi/4D folder (signal file and `config`): `:bti`; a folder of a native Alice 4 recording: `:alice4`
 - a file of a Curry recording (`.cdt`, `.dat`, `.dap`, `.rs3`, `.cdt.dpa`, …) with its parameter file: `:curry`
 - a file of a CTF dataset (`.res4`, `.meg4`), a BTi/4D signal file with `config`, a FIL OPM-MEG file (`*_meg.bin` with `*_channels.tsv` and `*_meg.json`), an ARTEMIS123 file (`.bin` with its `.txt` header): `:ctf`, `:bti`, `:fil`, `:artemis123`
@@ -367,6 +373,7 @@ Supported formats:
 | SNIRF                          | `.snirf`          | `:snirf`    | yes                           |
 | NIRS                           | `.nirs`           | `:nirs`     | MAT-file only                 |
 | NIRx (NIRStar / Aurora)        | `.hdr`            | `:nirx`     | yes                           |
+| Artinis OxySoft (fNIRS)        | `.oxy3`, `.oxy4`, `.oxy5` | `:artinis` | yes                    |
 | DuoMAG TMS MEP                 | `.ascii`, `.m`    | `:duomag`   | no                            |
 | DigiTrack (Elmiko) exam        | `.eef`, folder    | `:dtee`     | yes                           |
 | BESA ASCII data                | `.avr`, `.mul`    | `:besa`     | yes                           |
@@ -414,7 +421,7 @@ Sampling rates are stored as integers. A non-integer rate is converted on import
 - `n::Int64=0`: subject index to extract from multi-subject SNIRF files
 - `format::Union{Nothing, Symbol}=nothing`: force a specific format (see table), skipping detection
 - `series::Union{Nothing, String}=nothing`: signal of NWB files with several series (path or name, see `nwb_series()`); `nothing`: the first `ElectricalSeries`
-- `line_frequency::Real=50`: power line frequency in Hz (50 or 60), saved in the header, for the formats that do not store it (all except FIFF, SNIRF, NIRS, NIRx, DuoMAG, BTi/4D, FIL OPM-MEG)
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60), saved in the header, for the formats that do not store it (all except FIFF, SNIRF, NIRS, NIRx, Artinis, DuoMAG, BTi/4D, FIL OPM-MEG)
  
 
 # Returns
@@ -558,6 +565,7 @@ function import_recording(
     fmt === :snirf && return Base.invokelatest(import_snirf, file_name; n)
     fmt === :nirs && return Base.invokelatest(import_nirs, file_name)
     fmt === :nirx && return Base.invokelatest(import_nirx, file_name)
+    fmt === :artinis && return Base.invokelatest(import_artinis, file_name)
     fmt === :duomag && return Base.invokelatest(import_duomag, file_name)
     fmt === :dtee &&
         return Base.invokelatest(import_dtee,

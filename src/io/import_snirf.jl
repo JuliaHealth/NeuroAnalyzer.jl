@@ -427,6 +427,9 @@ function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NA.NEU
         k in keys(nirs) || continue
         stim_data = nirs[k]
         stim_data isa AbstractVector && (stim_data = reshape(stim_data, :, 1))
+        # a single event written as a column (some programs based on MATLAB)
+        size(stim_data, 1) == 1 && size(stim_data, 2) >= 3 &&
+            (stim_data = permutedims(stim_data))
         # an empty stimulus group (no events)
         (isempty(stim_data) || size(stim_data, 1) < 2) && continue
         for e_idx in axes(stim_data, 2)
