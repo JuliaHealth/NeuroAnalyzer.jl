@@ -2390,20 +2390,34 @@ write(f_nk3, nk_b2)
 # incomplete signals
 write(f_nk3, nk_b[1:(end - 52 * 800)])
 @test import_nk(f_nk3).data == obj.data[:, 1:5000, :]
-# EEG-1200A: the channels (16-bit numbers) and the signals are in an extended block
-nk_b2 = copy(nk_b)
-nk_b2[1:9] = nk_b2[130:138] = codeunits("EEG-1200A")
-nk_n = length(nk_b)
-nk_b2[(0x3ee + 1):(0x3ee + 4)] = nk_u32(nk_n)
-nk_ext = zeros(UInt8, 80 + 72 + 25 * 10)
-nk_ext[19:22] = nk_u32(nk_n + 40)
-nk_ext[(40 + 21):(40 + 24)] = nk_u32(nk_n + 80)
-nk_ext[80 + 69] = 25
-for k = 1:25
-    nk_ext[80 + 73 + 10 * (k - 1)] = nk_b[6142 + 40 + 10 * (k - 1)]
-end
-write(f_nk3, [nk_b2; nk_ext; nk_b[(6142 + 39 + 250 + 1):end]])
+# EEG-1200A: the channels (16-bit numbers) and the signals are in extended blocks; a recording
+# with two pauses (MNE test data, CC0); reference values: MNE-Python 1.14 (development version)
+f_nk4 = joinpath(nk_dir, "eeg-test-nk-pause.EEG")
+@test detect_format(f_nk4) === :nk
+obj = import_nk(f_nk4)
+@test (sr(obj), nchannels(obj), signal_len(obj)) == (1000, 67, 17000)
+@test obj.header.recording[:recording_date] == "2026-09-18"
+@test obj.header.recording[:recording_time] == "06:12:01"
+@test obj.data[1, pos(17000), 1] ≈ [11.13264002, 4.78498412, 13.67170239, 28.61310784, 32.42170138] rtol = 1e-6
+@test obj.data[65, pos(17000), 1] ≈ [39.15998227, 54.58966894, 61.32794983, 10.93732753, 21.28888948] rtol = 1e-6
+# samples at the pauses
+@test obj.data[1, [10000, 10001, 14000, 14001], 1] ≈ [31.83576391, 26.65998294, 34.37482628, 24.90217053] rtol = 1e-6
+nk_m = obj.markers[obj.markers.type .== "boundary", :]
+@test nk_m.start == [10, 14] && nk_m.value == ["gap: 1 s", "gap: 1 s"]
+# events: time in the recording, without the pauses
+nk_m = obj.markers[startswith.(obj.markers.value, "REC START"), :]
+@test nk_m.start == [0, 10, 14]
+o = import_nk(f_nk4; block = 2)
+@test o.data == obj.data[:, 10001:14000, :]
+@test o.header.recording[:recording_time] == "06:12:12"
+# edited copy: the duration of the last part (data block at 1894867) was not saved
+nk_b2 = read(f_nk4)
+nk_b2[(1894867 + 45):(1894867 + 48)] .= 0x00
+write(f_nk3, nk_b2)
 @test import_nk(f_nk3).data == obj.data
+# inputs without a label
+@test NA._nk_channel_type(256, "Ch257", "", true) == "other"
+@test NA._nk_channel_type(256, "LA1", "", true) == "eeg"
 
 @info "Test: import_ctf()"
 # public CTF datasets (MNE test data); reference values: MNE-Python

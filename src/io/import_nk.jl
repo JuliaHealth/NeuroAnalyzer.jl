@@ -20,7 +20,7 @@ A recording is a set of files with the same name, in the same folder:
 | `.pnt` | patient                                  | no patient information   |
 
 - systems: EEG-1100, EEG-2100, QI-403A, DAE-2100D and EEG-1200A
-- channels: electrodes are of type `eeg` (or another type shown by their label, see `detect_type`); the ground electrode (`E`), auxiliary inputs with default names (`X1`, …), DC inputs and mark channels are `other`. The last channel (`Events`, type `mrk`) contains the event codes stored with the signal
+- channels: electrodes are of type `eeg` (or another type shown by their label, see `detect_type`); the ground electrode (`E`), auxiliary inputs with default names (`X1`, …) or without a name (`Ch257`, …), DC inputs and mark channels are `other`. The last channel (`Events`, type `mrk`) contains the event codes stored with the signal
 - units: μV; DC inputs and mark channels: mV
 - events: markers of type `annotation`, the value is the text of the event
 - pauses of the recording: the parts are joined and the joins are marked with markers of type `boundary` (value: duration of the pause, precise to 1 s)
@@ -220,7 +220,7 @@ const _NK_PART = @NamedTuple{
 
 Parts of a Nihon Kohden recording (`b`: contents of the `.eeg` file): position of the signals (from 0), indices of the channels (from 0), sampling rate, number of samples and start (`nothing`: unknown).
 
-The device block (position 0) has the number (0x91) and the positions (0x92, every 20 bytes) of the control blocks, which have the number (17) and the positions (18, every 20 bytes) of the data blocks. A data block has the start (20: 6 bytes, BCD), the sampling rate (26), the duration in 0.1 s (28), the number of channels (38), 10 bytes for each channel (39, the first one is its index) and the signals. Recordings of EEG-1200A may have extended blocks (position at 0x3EE) with 16-bit numbers of channels and without the duration.
+The device block (position 0) has the number (0x91) and the positions (0x92, every 20 bytes) of the control blocks, which have the number (17) and the positions (18, every 20 bytes) of the data blocks. A data block has the start (20: 6 bytes, BCD), the sampling rate (26), the duration in 0.1 s (28), the number of channels (38), 10 bytes for each channel (39, the first one is its index) and the signals. The signals of EEG-1200A recordings are in extended blocks, see `_nk_ext_blocks()`; these standard blocks contain only one channel.
 """
 function _nk_blocks(b::Vector{UInt8})::Vector{_NK_PART}
     parts = _NK_PART[]
@@ -244,20 +244,9 @@ function _nk_blocks(b::Vector{UInt8})::Vector{_NK_PART}
             )
         end
     end
-    ext = b[1:9] == b"EEG-1200A" ? _nk_u32(b, 0x3ee) : 0
-    if ext > 0 && !isempty(parts)
-        length(parts) == 1 || throw(
-            ArgumentError("EEG-1200A recordings with several parts are not supported."),
-        )
-        o = _nk_u32(b, _nk_u32(b, ext + 18) + 20)
-        ch_n = _nk_u16(b, o + 68)
-        address = o + 72 + 10 * ch_n
-        # the signals are at the end of the file
-        parts[1] = (;
-            parts[1]..., address = address,
-            index = Int64[_nk_u16(b, o + 72 + 10 * k) for k = 0:(ch_n - 1)],
-            n = (length(b) - address) ÷ (2 * (ch_n + 1)),
-        )
+    if b[1:9] == b"EEG-1200A"
+        ext = _nk_ext_blocks(b)
+        isempty(ext) || (parts = ext)
     end
     Base.filter!(p -> p.n > 0 && p.fs > 0 && !isempty(p.index), parts)
     # recordings that were not closed properly
@@ -268,6 +257,47 @@ function _nk_blocks(b::Vector{UInt8})::Vector{_NK_PART}
         parts[k] = (; p..., n = n)
     end
     return Base.filter(p -> p.n > 0, parts)
+end
+
+"""
+    _nk_ext_blocks(b)
+
+Parts of a Nihon Kohden recording stored in extended blocks (EEG-1200A), empty if there are none; see `_nk_blocks()`.
+
+The position of the extended device block is at 0x3EE (0: none). It has the number (17) and the positions (18, every 24 bytes: 64-bit position, 16 bytes of text) of the control blocks, which have the number (17) and the positions (20, every 24 bytes) of the data blocks. A data block has the start (20: `yyyymmddhhmmss`), the sampling rate (40), the duration in 0.1 s (44), the number of channels (68: 16 bits), 10 bytes for each channel (72, the first two are its index) and the signals.
+"""
+function _nk_ext_blocks(b::Vector{UInt8})::Vector{_NK_PART}
+    parts = _NK_PART[]
+    ext = _nk_u32(b, 0x3ee)
+    ext == 0 && return parts
+    ctls = [_ant_uint(b, ext + 18 + 24 * c, 8) for c = 0:(b[ext + 17 + 1] - 1)]
+    for ctl in ctls, d = 0:(b[ctl + 17 + 1] - 1)
+        o = _ant_uint(b, ctl + 20 + 24 * d, 8)
+        ch_n = _nk_u16(b, o + 68)
+        fs = _nk_u32(b, o + 40)
+        address = o + 72 + 10 * ch_n
+        push!(
+            parts,
+            (
+                address = address,
+                index = Int64[_nk_u16(b, o + 72 + 10 * k) for k = 0:(ch_n - 1)],
+                fs = fs,
+                n = _nk_u32(b, o + 44) * fs ÷ 10,
+                start = tryparse(
+                    DateTime,
+                    String(Char.(b[(o + 21):(o + 34)])),
+                    dateformat"yyyymmddHHMMSS",
+                ),
+            ),
+        )
+    end
+    # duration not saved: the signals are at the end of the file
+    if !isempty(parts) && parts[end].n == 0
+        p = parts[end]
+        n = (length(b) - p.address) ÷ (2 * (length(p.index) + 1))
+        parts[end] = (; p..., n = max(0, n))
+    end
+    return parts
 end
 
 # start of a data block: year, month, day, hour, minute, second (binary-coded decimals)
@@ -337,6 +367,8 @@ function _nk_channel_type(
     # ground electrode; auxiliary inputs that were not named; not used
     (i == 19 && label == "E") && return "other"
     (label == default && occursin(r"^(X\d|NA\d|Z$)", label)) && return "other"
+    # an input without a label and without a default one
+    (isempty(default) && label == "Ch$(i + 1)") && return "other"
     return detect_type ? _set_channel_types([label], "eeg")[1] : "eeg"
 end
 
