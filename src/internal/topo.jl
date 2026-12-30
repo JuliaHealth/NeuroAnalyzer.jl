@@ -272,26 +272,25 @@ function _topo_values(
 end
 
 """
-    _topo_crange(obj, ch, tpos; <keyword arguments>)
+    _topo_crange(obj, ch, v; <keyword arguments>)
 
-Common color range of the topographical maps of several time points: the range of the values of the channels.
+Common color range of several topographical maps: the range of the values of the channels.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Vector{Int64}`: channel numbers
-- `tpos::AbstractVector{<:Real}`: time points in seconds, see `_topo_values()`
+- `v::AbstractVecOrMat{<:Real}`: values, shape (channels, maps), or a vector of time points in seconds, see `_topo_values()`
 - `gmethod::Symbol=:rms`: how the pairs of planar gradiometers are combined, see `_topo_grad_pairs()`
 - `exclude_bad_channels::Bool=false`: if `true`, bad channels (and pairs with a bad gradiometer) are not used
 """
 function _topo_crange(
     obj::NA.NEURO,
     ch::Vector{Int64},
-    tpos::AbstractVector{<:Real};
+    v::AbstractMatrix{<:Real};
     gmethod::Symbol = :rms,
     exclude_bad_channels::Bool = false,
 )::Tuple{Float64, Float64}
-    v = _topo_values(obj, ch, tpos).values
     bad = Bool.(obj.header.recording[:bad_channel][ch])
     is_grad = obj.header.recording[:channel_type][ch] .== "grad"
     if any(is_grad)
@@ -306,6 +305,9 @@ function _topo_crange(
     lo, hi = extrema(v)
     return lo < hi ? (lo, hi) : (lo - 1, hi + 1)
 end
+
+_topo_crange(obj::NA.NEURO, ch::Vector{Int64}, tpos::AbstractVector{<:Real}; kwargs...) =
+    _topo_crange(obj, ch, _topo_values(obj, ch, tpos).values; kwargs...)
 
 # title of a frame of an animation: the time with a fixed number of digits (the text does not
 # move), after the title given by the user; no title: ""

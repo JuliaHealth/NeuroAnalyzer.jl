@@ -43,6 +43,7 @@ Plot a topographical map of signal values across channel locations.
     The spherical spline (`imethod = :sph`) extrapolates on the sphere and nearest neighbour interpolation (`:nn`) shows the values of the channels: only the clipping region of `extrapolate` is used.
 - `contours::Int64=0`: plot contours (if > 0) over topo plot, number specifies how many levels to plot
 - `smarkers::Bool=true`: if `true`, plot sensor markers over topography
+- `smarker_color::Symbol=:black`: color of the sensor markers (highlighted sensors are gray, bad channels red)
 - `slabels::Bool=true`: if `true`, plot sensor labels over topography
 - `ps::Symbol=:l`: plot size:
     - `:l`: large (800×800 px)
@@ -91,6 +92,7 @@ function plot_topo(
     extrapolate::Symbol = :head,
     contours::Int64 = 0,
     smarkers::Bool = true,
+    smarker_color::Symbol = :black,
     slabels::Bool = true,
     ps::Symbol = :l,
     head::Bool = true,
@@ -386,7 +388,7 @@ function plot_topo(
                 GLMakie.scatter!(
                     ax, loc_x[idx], loc_y[idx];
                     markersize = marker_size,
-                    color = :black,
+                    color = smarker_color,
                 )
             end
 
@@ -404,7 +406,7 @@ function plot_topo(
                     GLMakie.scatter!(
                         ax, loc_x[idx], loc_y[idx];
                         markersize = marker_size,
-                        color = :black,
+                        color = smarker_color,
                     )
                 end
             end
@@ -423,7 +425,7 @@ function plot_topo(
                     GLMakie.scatter!(
                         ax, loc_x[idx], loc_y[idx];
                         markersize = marker_size,
-                        color      = :black,
+                        color      = smarker_color,
                     )
                 end
             end
@@ -521,14 +523,14 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `data::Union{Nothing, AbstractArray}=nothing`: external data to plot:
-    - `Vector`: one value per channel
-    - `Matrix`: (channels × values), will be averaged by channels
+    - `Vector`: one value per channel, in the order of the channels in `obj`
+    - `Matrix`: (channels × values), averaged by channels, or one map per column (`amethod = :none`)
     - `nothing`: use data from NEURO object at specified time point(s) (default)
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the interpolation; bad channels are always marked with a red × (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `sch::Union{Nothing, String, Vector{String}, Regex}=nothing`: significant channels to highlight
 - `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds to plot (for ERP/ERF objects: time relative to the event in the averaged waveform), ignored if `data` is provided; several time points: one map per time point, arranged in `nr` rows and `nc` columns, with one shared colorbar (color range: `crange`, otherwise (−1, 1) for `nmethod = :minmax` or the range of the values at the time points for `nmethod = :none`; with other normalizations each map has its own colorbar)
-- `title::String="default"`: plot title
+- `title::Union{String, Vector{String}}="default"`: plot title; several maps: title above all maps, or a list with the title of each map
 - `cmap::Symbol=:bluesreds`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `cb::Bool=true`: if `true`, show colorbar
@@ -536,6 +538,7 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
 - `amethod::Symbol=:mean`: averaging method for matrix data:
     - `:mean`: mean averaging
     - `:median`: median averaging
+    - `:none`: no averaging: one map per column, arranged in `nr` rows and `nc` columns, with one shared colorbar (as for several time points, see `tpos`)
 - `gmethod::Symbol=:rms`: how the pairs of planar gradiometers are combined (the pair is bad or significant if any of its sensors is):
     - `:rms`: root mean square, for signals
     - `:mean`: mean, for values that are already positive, e.g. power
@@ -559,6 +562,7 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
 - `extrapolate::Symbol=:auto`: extrapolation of the map beyond the channels: `:local` (within the extended convex hull of the channels), `:head` (out to the head circle) or `:box` (to a large box beyond the head circle, shown within the head circle), see `plot_topo(s; locs)`; `:auto`: `:local` for MEG and NIRS channels, `:head` otherwise. MEG sensors are placed as in the helmet (polar radius: the angle from the vertex / 90°), so that the sensors below the equator of the head lie outside the head outline
 - `contours::Int64=0`: plot contours (if > 0) over topo plot, number specifies how many levels to plot
 - `smarkers::Bool=true`: if `true`, plot sensor markers over topography
+- `smarker_color::Symbol=:black`: color of the sensor markers (highlighted sensors are gray, bad channels red)
 - `slabels::Bool=true`: if `true`, plot sensor labels over topography
 - `ps::Symbol=:l`: plot size:
     - `:l`: large (800×800 px)
@@ -581,8 +585,8 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
 - `threshold_method::Symbol=:reg`: thresholding method:
     - `:reg`: threshold whole topomap region (default)
     - `:loc`: threshold only at channel locations
-- `nr::Int64=1`: number of rows of the maps of several time points (`tpos`)
-- `nc::Int64=0`: number of columns of the maps of several time points; `0`: as many as needed for `nr` rows
+- `nr::Int64=1`: number of rows of several maps (time points `tpos` or columns of `data`)
+- `nc::Int64=0`: number of columns of several maps; `0`: as many as needed for `nr` rows
 - `file_name::String=""`: save an animation of the time points `tpos` (one frame per time point) to this file (`.mp4`, `.mkv`, `.webm`, `.gif`); no window is shown
 - `fps::Int64=10`: frames (time points) per second of the animation
 
@@ -602,6 +606,10 @@ plot_topo(eeg; ch = "eeg", tpos = 1.5)
 # external values
 bp = band_power(eeg; ch = "eeg", flim = (8, 13))
 plot_topo(eeg; ch = "eeg", data = bp[:, 1], cb_title = "Alpha power")
+# one map per column of a matrix (e.g. weights of 3 components), the same colors in all maps
+w = randn(length(get_channel(eeg; ch = "eeg")), 3)
+plot_topo(eeg; ch = "eeg", data = w, amethod = :none, nmethod = :none, crange = (-3, 3),
+    title = ["C1", "C2", "C3"], slabels = false, ps = :m)
 # planar gradiometers: root mean square of each pair
 plot_topo(erf; ch = "grad", tpos = 0.1, nmethod = :none, cb_title = "[fT/cm]")
 # animation, 10 frames per second
@@ -614,7 +622,7 @@ function plot_topo(
     ch::Union{String, Vector{String}, Regex},
     sch::Union{Nothing, String, Vector{String}, Regex} = nothing,
     tpos::Union{Nothing, Real, AbstractVector} = nothing,
-    title::String = "default",
+    title::Union{String, Vector{String}} = "default",
     cmap::Symbol = :bluesreds,
     mono::Bool = false,
     cb::Bool = true,
@@ -628,6 +636,7 @@ function plot_topo(
     extrapolate::Symbol = :auto,
     contours::Int64 = 0,
     smarkers::Bool = true,
+    smarker_color::Symbol = :black,
     slabels::Bool = true,
     ps::Symbol = :l,
     head::Bool = true,
@@ -657,27 +666,49 @@ function plot_topo(
         )
     end
 
-    # several time points: the same settings of all maps
+    # several maps (time points or columns of the data): the same settings of all maps
+    _check_var(amethod, [:mean, :median, :none], "amethod")
     animation = !isempty(file_name)
     animation && _check_animation(file_name, fps)
-    several = isnothing(data) && tpos isa AbstractVector && length(tpos) > 1
-    animation && !several &&
+    by_col = data isa AbstractMatrix && amethod === :none
+    by_time = isnothing(data) && tpos isa AbstractVector && length(tpos) > 1
+    animation && !by_time &&
         throw(ArgumentError("An animation requires several time points (tpos)."))
+    n = by_col ? size(data, 2) : by_time ? length(tpos) : 1
+    several = by_col || by_time
+    if title isa Vector
+        animation && throw(ArgumentError("title of an animation must be a single text."))
+        length(title) == n || throw(
+            ArgumentError(
+                "Number of titles ($(length(title))) must equal the number of maps ($n).",
+            ),
+        )
+        several || (title = only(title))
+    end
     if several
         kw = (;
             ch, sch, cmap, mono, cb_title, imethod, gmethod, nmethod, mask, extrapolate,
-            contours, smarkers, slabels, ps, head, cart, threshold, threshold_type,
+            contours, smarkers, smarker_color, slabels, ps, head, cart, threshold, threshold_type,
             threshold_method, exclude_bad_channels,
         )
         chi = get_channel(obj; ch = ch)
         isempty(chi) && throw(ArgumentError("No channels selected."))
+        if by_col
+            isnothing(tpos) || _info("tpos is ignored when data is provided")
+            n > 0 || throw(ArgumentError("data has no columns."))
+            size(data, 1) == length(chi) || throw(
+                ArgumentError(
+                    "Number of rows of data ($(size(data, 1))) must equal the number of channels ($(length(chi))).",
+                ),
+            )
+        end
         # shared color range: given, the range of the normalized maps (minmax) or of the values
         shared = !isnothing(crange) || nmethod in (:minmax, :none)
         if isnothing(crange) && nmethod === :minmax
             crange = (-1.0, 1.0)
         elseif isnothing(crange) && nmethod === :none
             crange = _topo_crange(
-                obj, chi, tpos;
+                obj, chi, by_col ? data : tpos;
                 gmethod = gmethod, exclude_bad_channels = exclude_bad_channels,
             )
         end
@@ -702,17 +733,18 @@ function plot_topo(
         return nothing
     end
 
-    # one map per time point, arranged in nr × nc, with one shared colorbar
+    # one map per time point or column, arranged in nr × nc, with one shared colorbar
     if several
-        n = length(tpos)
         nr >= 1 || throw(ArgumentError("nr must be ≥ 1."))
         nc >= 0 || throw(ArgumentError("nc must be ≥ 0."))
         nc == 0 ? (nc = ceil(Int64, n / nr)) : (nr * nc >= n || (nr = ceil(Int64, n / nc)))
         figs = [
             plot_topo(
                 obj;
-                kw..., tpos = t, title = "default", cb = cb && !shared, crange = crange,
-            ) for t in tpos
+                kw..., data = by_col ? data[:, i] : nothing, tpos = by_col ? nothing : tpos[i],
+                title = title isa Vector ? title[i] : "default", cb = cb && !shared,
+                crange = crange,
+            ) for i = 1:n
         ]
         fig = plot_compose(figs; layout = (nr, nc))
         if cb && shared
@@ -727,7 +759,7 @@ function plot_topo(
                 width = ps === :l ? 20 : 10,
             )
         end
-        title in ("default", "") ||
+        title isa Vector || title in ("default", "") ||
             GLMakie.Label(fig[0, :], title; fontsize = 18, font = :bold, tellwidth = false)
         resize_to_layout!(fig)
         return fig
@@ -737,7 +769,6 @@ function plot_topo(
     # validate
     contours >= 0 || throw(ArgumentError("contours must be ≥ 0."))
     _check_var(imethod, _IMETHODS, "imethod")
-    _check_var(amethod, [:mean, :median], "amethod")
     _check_var(gmethod, [:rms, :mean], "gmethod")
     _check_var(
         nmethod,
@@ -862,6 +893,7 @@ function plot_topo(
         extrapolate      = extrapolate,
         contours         = contours,
         smarkers         = smarkers,
+        smarker_color    = smarker_color,
         slabels          = slabels,
         ps               = ps,
         head             = head,

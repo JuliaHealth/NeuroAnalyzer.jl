@@ -588,6 +588,61 @@ r = NA._topo_extrapolate(collect(1.0:8), [xe; -0.0], [ye; 0.5], :local)
 # time points in later epochs, common color range of the values
 @test plot_topo(e10; ch = "eeg", tpos = [1, 15], ps = :s, nmethod = :none) isa
       GLMakie.Figure
+# matrix of values: one map per column, shared colorbar (range of the values, without bad channels)
+let c = labels(e10)[get_channel(e10; ch = "eeg")], n = length(c), d = [1:n -(1:n) zeros(n)]
+    # limits of the shared colorbar (a colorbar with no map in its own axis)
+    lims(p) = [Tuple(x.limits[]) for x in p.content if x isa GLMakie.Colorbar]
+    kw = (; ch = "eeg", amethod = :none, ps = :m)
+    @test lims(plot_topo(e10; data = d, nmethod = :none, kw...)) == [(-n, n)]
+    @test lims(plot_topo(e10; data = d, kw...)) == [(-1, 1)]
+    @test lims(plot_topo(e10; data = d, crange = (-50, 50), nr = 3, kw...)) == [(-50, 50)]
+    @test isempty(lims(plot_topo(e10; data = d, cb = false, kw...)))
+    # as many maps as columns, in nr rows
+    sz(p) = size(p.scene)
+    p1 = plot_topo(e10; data = d[:, 1:1], cb = false, kw...)
+    p3 = plot_topo(e10; data = d, cb = false, kw...)
+    p2 = plot_topo(e10; data = d, cb = false, nr = 2, kw...)
+    @test sz(p3)[1] > 2.5 * sz(p1)[1]
+    @test sz(p3)[2] ≈ sz(p1)[2] atol = 2
+    @test sz(p2)[1] < sz(p3)[1] && sz(p2)[2] > 1.8 * sz(p3)[2]
+    # each map is that of its column, with its title: a change of the 2nd one changes the image
+    # only in the middle (copies: the buffer of the screen is used again)
+    img(p) = copy(GLMakie.colorbuffer(p))
+    changed(a, b) = findall(vec(any(a .!= b; dims = 1))) ./ size(a, 2)
+    kw3 = (; nmethod = :none, crange = (-n, n), kw...)
+    t = ["C1", "C2", "C3"]
+    p = img(plot_topo(e10; data = d, title = t, kw3...))
+    @test isempty(changed(p, img(plot_topo(e10; data = d, title = t, kw3...))))
+    for q in (
+        plot_topo(e10; data = [d[:, 1] d[:, 1] d[:, 3]], title = t, kw3...),
+        plot_topo(e10; data = d, title = ["C1", "X", "C3"], kw3...),
+    )
+        x = changed(p, img(q))
+        @test !isempty(x) && 0.25 < minimum(x) && maximum(x) < 0.7
+    end
+    # averaged by default
+    p = plot_topo(e10; ch = "eeg", data = d, ps = :m)
+    @test sz(p) == sz(plot_topo(e10; ch = "eeg", data = vec(sum(d; dims = 2)) .+ 0, ps = :m))
+    @test plot_topo(e10; ch = "eeg", tpos = [0, 0.5], title = ["a", "b"], ps = :m) isa
+          GLMakie.Figure
+    @test_throws ArgumentError plot_topo(e10; data = d, title = ["a", "b"], kw...)
+    @test_throws ArgumentError plot_topo(e10; data = d[1:(n - 1), :], kw...)
+    @test_throws ArgumentError plot_topo(e10; data = d, file_name = "x.gif", kw...)
+    @test_throws ArgumentError plot_topo(
+        e10; ch = "eeg", tpos = [0, 1], title = ["a", "b"], file_name = "x.gif",
+    )
+    # color of the sensor markers, not of the highlighted ones
+    cols(p) = [
+        GLMakie.to_color(x.color[]) for x in p.content[1].scene.plots if x isa GLMakie.Scatter
+    ]
+    m = GLMakie.to_color(:blue)
+    p = plot_topo(e10; ch = "eeg", tpos = 0, smarker_color = :blue, slabels = false)
+    @test cols(p) == fill(m, n)
+    p = plot_topo(e10; ch = "eeg", tpos = 0, smarker_color = :blue, sch = "Cz")
+    @test count(==(m), cols(p)) == n - 1
+    p = plot_topo(e10; ch = "eeg", tpos = 0)
+    @test cols(p) == fill(GLMakie.to_color(:black), n)
+end
 # animation: one frame per time point, common color range
 tmp_t = mktempdir()
 frames(f) = NA._test_movie_load(f).frames
