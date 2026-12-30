@@ -3711,7 +3711,7 @@ n = import_snirf(f_sn)
     ["", "HbO", "x", "", "", "x"],
     [-1, -1, 3, -1, -1, -1],
 ) ==
-      ["nirs_int", "nirs_hbo", "nirs_dskew", "nirs_bfi", "other", "other"]
+      ["nirs_int", "nirs_hbo", "nirs_dskew", "nirs_bfi", "nirs_ph", "other"]
 
 @info "Test: import_nirs()"
 n = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
@@ -4069,6 +4069,93 @@ write(f_e, replace(shi, "(2,1)(2,2)" => "(2,1)"))
 @test_throws ArgumentError import_shimadzu(
     joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"),
 )
+
+@info "Test: import_boxy()"
+# ISS Imagent, BOXY 0.84: 1 detector, 8 light sources (830 and 690 nm)
+f_box = joinpath(testfiles_path, "nirs", "boxy", "boxy_0_84_triggers_unparsed.txt")
+box = read(f_box, String)
+n = import_recording(f_box)
+r = n.header.recording
+@test r[:file_type] == "BOXY" && datatype(n) == "nirs"
+@test r[:channel_type] ==
+      [fill("nirs_int", 8); fill("nirs_ac", 8); fill("nirs_ph", 8); "nirs_aux"]
+@test labels(n)[[1, 2, 9, 24, 25]] ==
+      ["S1_D1 830", "S2_D1 690", "S1_D1 AC 830", "S8_D1 Ph 690", "aux-1"]
+@test r[:unit][[1, 9, 17]] == ["a.u.", "a.u.", "°"]
+@test r[:wavelengths] == [690, 830] && r[:wavelength_index][1:4] == [2, 1, 2, 1]
+@test nrow(n.locs) == 9
+# 79.4722 Hz → 79 Hz
+@test sr(n) == 79 && signal_len(n) == round(Int64, 552 * 79 / 79.4722)
+# DC, AC and phase of the light sources 1 and 8 (first sample)
+raw = NA._boxy_read(f_box)
+val(d, l, s) = raw.data[
+    findfirst(==((det = d, light = l, signal = s)), raw.columns), :,
+]
+@test val(1, 1, "DC")[1] == 62.7344 && val(1, 8, "AC")[1] == 0.908983
+@test val(1, 1, "PH")[1:2] == [74.157, 253.982]
+# phase: nearest sample, no interpolated values
+@test all(in(Set(val(1, 1, "PH"))), n.data[17, :, 1])
+# digital input: values 1-5, 0.5 s each
+@test n.markers.value == string.(1:5)
+@test n.markers.start ≈ [105, 185, 265, 344, 424] ./ 79.4722
+@test n.markers.length ≈ [40, 40, 39, 40, 40] ./ 79.4722
+@test occursin("Calibration: not applied", n.header.notes)
+@test occursin("Source-detector distance (cm): 3.0", n.header.notes)
+# the same recording, light sources in columns
+m = import_boxy(joinpath(testfiles_path, "nirs", "boxy", "boxy_0_84_triggers_parsed.txt"))
+@test m.data == n.data && labels(m) == labels(n) && m.markers == n.markers
+
+# light sources at the same place: pairs with two wavelengths
+m = import_boxy(f_box; sources = [1, 1, 2, 2, 3, 3, 4, 4])
+@test labels(m)[1:3] == ["S1_D1 830", "S1_D1 690", "S2_D1 830"]
+@test m.header.recording[:src_labels] == ["S1", "S2", "S3", "S4"]
+@test m.header.recording[:optode_pairs][[1, 2, 3], :] == [1 1; 1 1; 2 1]
+m_hb = od2conc(intensity2od(m))
+@test count(==("nirs_hbo"), m_hb.header.recording[:channel_type]) == 4
+@test_throws ArgumentError import_boxy(f_box; sources = [1, 1])
+@test_throws ArgumentError import_boxy(f_box; sources = [0, 1, 2, 3, 4, 5, 6, 7])
+@test_throws ArgumentError import_boxy(f_box; sources = fill(1, 8))
+# amplitude and phase in a SNIRF file
+f_e = joinpath(tmp, "boxy.snirf")
+export_snirf(m; file_name = f_e)
+m2 = import_snirf(f_e)
+@test m2.header.recording[:channel_type] == m.header.recording[:channel_type]
+@test labels(m2) == labels(m) && m2.data ≈ m.data
+@test m2.header.recording[:unit][1:24] == m.header.recording[:unit][1:24]
+
+# BOXY 0.40: 8 detectors, 10 light sources, no wavelengths, no digital input
+f_b40 = joinpath(testfiles_path, "nirs", "boxy", "boxy_0_40_notriggers_unparsed.txt")
+@test detect_format(f_b40) === :boxy
+n = import_boxy(f_b40)
+# 62.5 Hz → 125 Hz: the samples are kept
+@test sr(n) == 125 && size(n) == (240, 376, 1)
+@test labels(n)[[1, 80, 160, 240]] == ["S1_D1", "S10_D8", "S10_D8 AC", "S10_D8 Ph"]
+@test isempty(n.header.recording[:wavelengths]) && nrow(n.markers) == 0
+@test n.data[[1, 2, 11], 1, 1] ≈ [6.8906, -1.0156, 583.91]
+@test n.data[161, 1, 1] == 138.645
+m = import_boxy(f_b40; wavelengths = repeat([690, 830], 5))
+@test labels(m)[1:2] == ["S1_D1 690", "S2_D1 830"] && m.data == n.data
+@test_throws ArgumentError import_boxy(f_b40; wavelengths = [690, 830])
+
+# edited copies: marks, the last sample not complete
+f_e = joinpath(tmp, "boxy.txt")
+l = split(box, '\n')
+k = findlast(startswith("3\t1\t"), l)
+v = split(l[k], '\t')
+v[9] = "2"
+write(f_e, join([l[1:(k - 1)]; join(v, '\t'); l[(k + 1):(end - 3)]], '\n'))
+m = import_boxy(f_e)
+@test m.markers.value[1] == "mark 2" && m.markers.start[1] ≈ 2 / 79.4722
+@test epoch_len(m) == round(Int64, 551 * 79 / 79.4722)
+# a missing light source, a value that is not a number, no signals, another file
+write(f_e, join(deleteat!(copy(l), k + 1), '\n'))
+@test_throws ArgumentError import_boxy(f_e)
+write(f_e, replace(box, "0.878017" => "abc"))
+@test_throws ArgumentError import_boxy(f_e)
+write(f_e, first(split(box, "#DATA BEGINS")))
+@test_throws ArgumentError import_boxy(f_e)
+@test_throws ArgumentError import_boxy(joinpath(tmp, "missing.txt"))
+@test_throws ArgumentError import_boxy(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 
 @info "Test: import_nirx()"
 # MNE read_raw_nirx: the same samples (12.5 Hz, NeuroAnalyzer: exact ×2 upsampling to 25 Hz), channels

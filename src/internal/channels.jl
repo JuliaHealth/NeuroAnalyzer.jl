@@ -21,6 +21,8 @@ function _ch_rename(ch_type::String)::String
     ct == "grad" && return "MEG gradiometer"
     ct == "mag" && return "MEG magnetometer"
     ct == "nirs_int" && return "NIRS intensity"
+    ct == "nirs_ac" && return "NIRS AC amplitude"
+    ct == "nirs_ph" && return "NIRS phase"
     ct == "nirs_od" && return "NIRS optical density"
     ct == "nirs_hbo" && return "NIRS HbO concentration"
     ct == "nirs_hbr" && return "NIRS HbR concentration"
@@ -39,6 +41,8 @@ end
 function _def_ylabel(ch_type::String, u::String)::String
     ct = lowercase(ch_type)
     ct == "nirs_int" && return "Intensity [$u]"
+    ct == "nirs_ac" && return "AC amplitude [$u]"
+    ct == "nirs_ph" && return "Phase [$u]"
     ct == "nirs_od" && return "OD [$u]"
     ct == "nirs_hbo" && return "HbO concentration [$u]"
     ct == "nirs_hbr" && return "HbR concentration [$u]"
@@ -61,6 +65,8 @@ function _ch_units(ch_type::String)::String
     ct == "ref" && return "μV"
     ct == "ecg" && return "mV"
     ct == "nirs_int" && return "V"
+    ct == "nirs_ac" && return "V"
+    ct == "nirs_ph" && return "°"
     ct == "nirs_od" && return ""
     ct == "nirs_hbo" && return "μM/mm"
     ct == "nirs_hbr" && return "μM/mm"
@@ -92,7 +98,8 @@ const _MEG_LIKE_DATA = ("meg", "erf")
 # NIRS channel type list - defined once to avoid repetition
 # ------------------------------------------------------------------------------
 const _NIRS_TYPES = [
-    "nirs_od", "nirs_dmean", "nirs_dvar", "nirs_dskew", "nirs_mua", "nirs_musp",
+    "nirs_ac", "nirs_ph", "nirs_od", "nirs_dmean", "nirs_dvar", "nirs_dskew",
+    "nirs_mua", "nirs_musp",
     "nirs_hbo", "nirs_hbr", "nirs_hbt", "nirs_h2o", "nirs_lipid", "nirs_bfi",
     "nirs_hrf_dod", "nirs_hrf_dmean", "nirs_hrf_dvar", "nirs_hrf_dskew",
     "nirs_hrf_hbo", "nirs_hrf_hbr", "nirs_hrf_hbt", "nirs_hrf_bfi", "nirs_aux",
@@ -454,7 +461,8 @@ function _sort_channels(ch_t::Vector{String})::Vector{Int64}
         "other" => "8", "mrk" => "9", "stim" => "9",
         # NIRS: each data type forms its own block (the channels of the pairs are
         # interleaved by od2conc(): S1_D1 HbO, S1_D1 HbR, S1_D1 HbT, S1_D2 HbO, …)
-        "nirs_int" => "1", "nirs_od" => "2", "nirs_dmean" => "3",
+        "nirs_int" => "1", "nirs_ac" => "2", "nirs_ph" => "2", "nirs_od" => "2",
+        "nirs_dmean" => "3",
         "nirs_dvar" => "3", "nirs_dskew" => "3", "nirs_mua" => "3",
         "nirs_musp" => "3", "nirs_hbo" => "4", "nirs_hbr" => "5", "nirs_hbt" => "6",
         "nirs_h2o" => "7", "nirs_lipid" => "7", "nirs_bfi" => "7",

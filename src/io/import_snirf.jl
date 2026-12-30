@@ -5,7 +5,7 @@ export import_snirf
 
 Load Shared Near Infrared Spectroscopy Format (SNIRF) file and return `NeuroAnalyzer.NEURO` object.
 
-- channel types: from the data type (`dataType`) and, for processed data, its label (`dOD`, `HbO`, …). Raw amplitudes are `nirs_int`; time domain moments: order 0 is `nirs_int`, orders 1, 2 and 3 are `nirs_dmean` (mean time of flight), `nirs_dvar` (variance) and `nirs_dskew` (skewness); channels without an equivalent (e.g. phase) are `other`
+- channel types: from the data type (`dataType`) and, for processed data, its label (`dOD`, `HbO`, …). Raw amplitudes are `nirs_int`; time domain moments: order 0 is `nirs_int`, orders 1, 2 and 3 are `nirs_dmean` (mean time of flight), `nirs_dvar` (variance) and `nirs_dskew` (skewness); frequency domain: the phase is `nirs_ph`, the AC amplitude is `nirs_ac` if the file also contains the continuous wave amplitude; channels without an equivalent are `other`
 - repeated channel labels (e.g. the time bins of gated data) are numbered (`S1_D1 690 #2`)
 - averaged data (hemodynamic response functions, labels `HRF …`): the conditions (`dataTypeIndex`) are imported as epochs, the epoch time is the time of the data, the condition is the name of the stimulus; the stimuli are not imported
 - a label used by both a source and a detector is followed by `-S` (source) and `-D` (detector), e.g. `TP7-S_TP7-D 760`
@@ -330,13 +330,18 @@ function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NA.NEU
             has_dti ? get(orders, data_type_index[idx], -1) : -1,
         ) for idx = 1:ch_n
     ]
+    # frequency domain AC amplitude next to the continuous wave amplitude of the same pairs
+    has_dt && 1 in data_type && (data_type_label[data_type .== 101] .= "nirs_ac")
     unknown = count(==("other"), data_type_label)
     unknown > 0 &&
         _warn("$unknown channel(s) have no NIRS channel type: imported as other.")
 
     # missing units: intensity in V, other data unitless
     data_unit = [
-        u != "" ? u : (data_type_label[idx] == "nirs_int" ? "V" : "") for
+        u != "" ? u :
+        _ch_units(
+            data_type_label[idx] in ("nirs_int", "nirs_ph") ? data_type_label[idx] : "",
+        ) for
         (idx, u) in enumerate(data_unit)
     ]
 
@@ -515,7 +520,10 @@ function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NA.NEU
 
     data = reshape(data, size(data, 1), size(data, 2), :)
     # NeuroAnalyzer stores integer sampling rates (e.g. 12.5 Hz → upsampled to 25 Hz)
-    data, sampling_rate = _integer_rate(data, sampling_rate)
+    # (the phase may jump by 360°: no interpolation)
+    data, sampling_rate = _integer_rate(
+        data, sampling_rate; nearest = findall(==("nirs_ph"), data_type_label),
+    )
     time_pts = _time_axis(size(data, 2) * size(data, 3), sampling_rate)
     epoch_time = _time_axis(size(data, 2), sampling_rate; t0 = hrf ? t0 : 0.0)
 
@@ -688,6 +696,8 @@ function _snirf_type(dt::Integer, label::AbstractString, order::Integer)::String
             order + 1,
             "other",
         )
+    # frequency domain: phase
+    dt == 102 && return "nirs_ph"
     # diffuse correlation spectroscopy: blood flow index
     dt == 410 && return "nirs_bfi"
     # not given: raw intensity

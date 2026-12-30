@@ -1011,7 +1011,8 @@ const _PLOT_SCALE_EACH = ["nirs_aux"]
 
 # readable names of channel types (row labels of butterfly plots)
 const _CTYPE_LABELS = Dict(
-    "nirs_int" => "Intensity", "nirs_od" => "OD", "nirs_hbo" => "HbO",
+    "nirs_int" => "Intensity", "nirs_ac" => "AC", "nirs_ph" => "Phase",
+    "nirs_od" => "OD", "nirs_hbo" => "HbO",
     "nirs_hbr" => "HbR", "nirs_hbt" => "HbT", "nirs_h2o" => "H₂O",
     "nirs_lipid" => "Lipid", "nirs_bfi" => "BFi", "nirs_aux" => "AUX",
     "nirs_dmean" => "dMean", "nirs_dvar" => "dVar", "nirs_dskew" => "dSkew",

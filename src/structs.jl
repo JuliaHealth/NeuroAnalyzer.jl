@@ -31,6 +31,8 @@ const _CHANNEL_TYPES = [
     "mag",
     "nirs",
     "nirs_int",
+    "nirs_ac",
+    "nirs_ph",
     "nirs_od",
     "nirs_dmean",
     "nirs_dvar",

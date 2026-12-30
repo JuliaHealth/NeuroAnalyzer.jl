@@ -9,7 +9,7 @@ export detect_format
 const _FORMATS = (
     :edf, :bdf, :gdf, :bv, :csv, :csv_gz, :set, :npy, :xdf, :nwb, :ncs,
     :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi, :curry, :cnt, :ant,
-    :nk, :openbci, :artinis, :hitachi, :shimadzu,
+    :nk, :openbci, :artinis, :hitachi, :shimadzu, :boxy,
     :ctf, :kit, :bti, :fil, :artemis123, :alice4,
 )
 
@@ -73,6 +73,7 @@ const _UNIQUE_SIGNATURE = (
     :artinis,
     :hitachi,
     :shimadzu,
+    :boxy,
 )
 
 # generic containers → formats that may legitimately use them (extension disambiguates)
@@ -168,6 +169,8 @@ function _sniff_format(file_name::String)::Symbol
     _is_hitachi(buf) && return :hitachi
     # Shimadzu (LABNIRS): first line of the header
     _is_shimadzu(buf) && return :shimadzu
+    # ISS (BOXY): name of the program
+    _is_boxy(buf) && return :boxy
     # Neuroscan continuous data: "Version 3.0", 900-byte header
     length(buf) >= 900 && occursin(r"^Version \d\.\d\0", txt) && return :cnt
     # BESA averaged data (.avr): header line Npts= ... DI= ...
@@ -270,7 +273,7 @@ end
 
 Determine file format using content signature first and extension second.
 
-- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF (also gzip-compressed), NIRx, DigiTrack `.eef`, BESA, EGI simple binary, Neuroscan, ANT Neuro, Nihon Kohden, KIT, Alice 4, OpenBCI, Artinis, Hitachi, Shimadzu): content wins; warns if extension disagrees
+- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF (also gzip-compressed), NIRx, DigiTrack `.eef`, BESA, EGI simple binary, Neuroscan, ANT Neuro, Nihon Kohden, KIT, Alice 4, OpenBCI, Artinis, Hitachi, Shimadzu, BOXY): content wins; warns if extension disagrees
 - a folder containing a DigiTrack `.eef` file: `:dtee`; an EGI MFF folder (`info.xml`, `signal1.bin`): `:egi`; a CTF folder (`.ds`): `:ctf`; a BTi/4D folder (signal file and `config`): `:bti`; a folder of a native Alice 4 recording: `:alice4`
 - a file of a Curry recording (`.cdt`, `.dat`, `.dap`, `.rs3`, `.cdt.dpa`, …) with its parameter file: `:curry`
 - a file of a CTF dataset (`.res4`, `.meg4`), a BTi/4D signal file with `config`, a FIL OPM-MEG file (`*_meg.bin` with `*_channels.tsv` and `*_meg.json`), an ARTEMIS123 file (`.bin` with its `.txt` header): `:ctf`, `:bti`, `:fil`, `:artemis123`
@@ -382,6 +385,7 @@ Supported formats:
 | Artinis OxySoft (fNIRS)        | `.oxy3`, `.oxy4`, `.oxy5` | `:artinis` | yes                    |
 | Hitachi ETG (fNIRS)            | `.csv`            | `:hitachi`  | yes                           |
 | Shimadzu LABNIRS (fNIRS)       | `.txt`            | `:shimadzu` | yes                           |
+| ISS BOXY (fNIRS)               | `.txt`            | `:boxy`     | yes                           |
 | DuoMAG TMS MEP                 | `.ascii`, `.m`    | `:duomag`   | no                            |
 | DigiTrack (Elmiko) exam        | `.eef`, folder    | `:dtee`     | yes                           |
 | BESA ASCII data                | `.avr`, `.mul`    | `:besa`     | yes                           |
@@ -576,6 +580,7 @@ function import_recording(
     fmt === :artinis && return Base.invokelatest(import_artinis, file_name)
     fmt === :hitachi && return Base.invokelatest(import_hitachi, file_name)
     fmt === :shimadzu && return Base.invokelatest(import_shimadzu, file_name)
+    fmt === :boxy && return Base.invokelatest(import_boxy, file_name)
     fmt === :duomag && return Base.invokelatest(import_duomag, file_name)
     fmt === :dtee &&
         return Base.invokelatest(import_dtee,

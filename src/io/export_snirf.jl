@@ -2,6 +2,7 @@ export export_snirf
 
 # NeuroAnalyzer channel types → SNIRF data type labels (processed data, dataType 99999)
 const _SNIRF_LABELS = Dict(
+    "nirs_ac" => "AC", "nirs_ph" => "Ph",
     "nirs_od" => "dOD", "nirs_dmean" => "dMean", "nirs_dvar" => "dVar",
     "nirs_dskew" => "dSkew", "nirs_mua" => "mua", "nirs_musp" => "musp",
     "nirs_hbo" => "HbO", "nirs_hbr" => "HbR", "nirs_hbt" => "HbT",
@@ -11,6 +12,8 @@ const _SNIRF_LABELS = Dict(
     "nirs_hrf_hbo" => "HRF HbO", "nirs_hrf_hbr" => "HRF HbR",
     "nirs_hrf_hbt" => "HRF HbT", "nirs_hrf_bfi" => "HRF BFi",
 )
+# raw data: SNIRF data types (continuous wave amplitude, frequency domain AC amplitude and phase)
+const _SNIRF_RAW = Dict("nirs_int" => 1, "nirs_ac" => 101, "nirs_ph" => 102)
 # data types that do not depend on the wavelength (chromophore concentrations, flow)
 const _SNIRF_NO_WL = [
     "nirs_hbo", "nirs_hbr", "nirs_hbt", "nirs_h2o", "nirs_lipid", "nirs_bfi",
@@ -22,7 +25,7 @@ const _SNIRF_NO_WL = [
 
 Export a NIRS object to a SNIRF file (Shared Near Infrared Spectroscopy Format, HDF5).
 
-The optical channels (intensity: data type 1, continuous wave amplitude; OD and concentration channels: data type 99999, processed, with the SNIRF data type labels `dOD`, `HbO`, `HbR`, `HbT`, etc.) are written to `/nirs/data1`, the optode labels and 3-D positions (in the length unit of the recording, mm if unknown) to `/nirs/probe`, the markers to one stimulus group per marker value (`/nirs/stim1`, …: onset, duration, value 1) and the auxiliary channels to `/nirs/aux1`, …
+The optical channels (intensity: data type 1, continuous wave amplitude; frequency domain AC amplitude and phase: 101 and 102; OD and concentration channels: data type 99999, processed, with the SNIRF data type labels `dOD`, `HbO`, `HbR`, `HbT`, etc.) are written to `/nirs/data1`, the optode labels and 3-D positions (in the length unit of the recording, mm if unknown) to `/nirs/probe`, the markers to one stimulus group per marker value (`/nirs/stim1`, …: onset, duration, value 1) and the auxiliary channels to `/nirs/aux1`, …
 
 The object must be continuous (one epoch).
 
@@ -106,8 +109,8 @@ function export_snirf(
             f["$m/sourceIndex"] = chp[j, 1]
             f["$m/detectorIndex"] = chp[j, 2]
             f["$m/wavelengthIndex"] = rec[:wavelength_index][j]
-            if ct[j] == "nirs_int"
-                f["$m/dataType"] = 1
+            if haskey(_SNIRF_RAW, ct[j])
+                f["$m/dataType"] = _SNIRF_RAW[ct[j]]
             else
                 f["$m/dataType"] = 99999
                 _h5_vstr!(
