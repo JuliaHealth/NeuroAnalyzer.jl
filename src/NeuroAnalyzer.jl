@@ -176,6 +176,8 @@ using TOML: TOML
 # searches for sound devices whenever it is loaded and cannot be loaded without ALSA
 using alsa_plugins_jll: alsa_plugins_jll
 using libportaudio_jll: libportaudio
+# JPEG 2000 images of DICOM files
+using OpenJpeg_jll: libopenjp2
 
 # functions of Base and of dependencies that NeuroAnalyzer extends with methods
 # (for NEURO objects, etc.) instead of defining functions of the same name, so
@@ -284,6 +286,7 @@ include("internal/history.jl")
 include("internal/check.jl")
 include("internal/convolution.jl")
 include("internal/create_header.jl")
+include("internal/dicom_codecs.jl")
 include("internal/edf.jl")
 include("internal/epochs.jl")
 include("internal/fiff.jl")

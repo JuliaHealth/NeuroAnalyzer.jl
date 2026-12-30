@@ -1542,17 +1542,14 @@ mri = import_dicom(d_dcm; series = 2)
 @test_throws ArgumentError import_dicom(joinpath(d_dcm, "README.txt"))
 @test_throws ArgumentError import_dicom(joinpath(tmp, "no_such_dir"))
 @test_throws ArgumentError dicom_series(mktempdir())
-# transfer syntaxes: implicit VR, explicit VR big endian (same as series 1); RLE: not supported
+# transfer syntaxes: implicit VR, explicit VR big endian, RLE (same as series 1)
 d_dcm_ts = joinpath(testfiles_path, "mri", "mri-test-dicom-ts")
 mri = import_dicom(d_dcm; series = 1)
-@test import_dicom(d_dcm_ts; series = 11).data == mri.data
-@test import_dicom(d_dcm_ts; series = 12).data == mri.data
-@test import_dicom(d_dcm_ts; series = 12).affine ≈ mri.affine
-@test_throws ArgumentError import_dicom(d_dcm_ts; series = 13)
-# Siemens mosaic: not supported (dcm_qa_ts, BSD-2-Clause)
-@test_throws ArgumentError import_dicom(
-    joinpath(testfiles_path, "mri", "dcm_qa_ts", "1.dcm"),
-)
+for k = 11:13
+    @test import_dicom(d_dcm_ts; series = k).data == mri.data
+    @test import_dicom(d_dcm_ts; series = k).affine ≈ mri.affine
+end
+@test import_dicom(d_dcm_ts; series = 13).header[:data_type] == "Int16"
 # real data (dcm_qa, BSD-2-Clause) compared with the dcm2niix conversions: volume `va` of
 # `a` and volume `vb` of `b` must be on the same voxel grid (signed permutation of the axes
 # and integer shift, as dcm2niix flips the rows) with the same voxel values
@@ -1567,6 +1564,37 @@ function same_volume(a, va, b, vb)
         return a.data[I, va] == b.data[q..., vb]
     end
 end
+# Siemens mosaic, 35 slices (dcm_qa_ts): the same volume uncompressed (1.dcm) and compressed with
+# JPEG lossless (5), JPEG-LS (7) and JPEG 2000 (9)
+d_ts = joinpath(testfiles_path, "mri", "dcm_qa_ts")
+mri = import_dicom(d_ts)
+@test size(mri.data) == (64, 64, 35, 4) && mri.header[:file_type] == "DICOM (mosaic)"
+@test mri.header[:data_type] == "UInt16" && mri.header[:tr] ≈ 3
+ref = import_nifti(joinpath(d_ts, "1.nii"))
+@test all(v -> same_volume(mri, v, ref, 1), 1:4)
+# edited copies: truncated image data, unknown number of slices, not supported compression
+ts_b = read(joinpath(d_ts, "7.dcm"))
+ts_f = joinpath(mkpath(joinpath(tmp, "dcm_ts")), "7.dcm")
+ts_o = findfirst([0xff, 0xd8, 0xff, 0xf7], ts_b)[1]
+ts_b2 = copy(ts_b)
+ts_b2[(ts_o + 50000):(ts_o + 50001)] = [0xff, 0xd9]
+write(ts_f, ts_b2)
+@test_throws "cannot be read: image data are truncated" import_dicom(ts_f)
+ts_s = String(copy(ts_b))
+write(ts_f, replace(ts_s, "SIEMENS CSA HEADER" => "SIEMENS XXX HEADER", "SIEMENS MR HEADER " => "SIEMENS XX HEADER "))
+@test_throws "unknown number of slices" import_dicom(ts_f)
+write(ts_f, replace(ts_s, "1.2.840.10008.1.2.4.80" => "1.2.840.10008.1.2.4.99"))
+@test_throws "compression is not supported" import_dicom(ts_f)
+# lossy JPEG (sequential DCT): the decoder compared with the one of ImageIO
+jpg_x = [
+    clamp(0.5 + 0.4 * sin(c / 9) * cos(r / 13) + 0.05 * isodd(c ÷ 6 + r ÷ 5), 0, 1) for
+    r = 1:61, c = 1:83
+]
+jpg_f = joinpath(tmp, "gray.jpg")
+NA.FileIO.save(jpg_f, NA.GLMakie.Gray{NA.GLMakie.N0f8}.(jpg_x))
+jpg_y = [round(Int64, 255 * v.val) for v in NA.FileIO.load(jpg_f)]
+@test maximum(abs, permutedims(Int64.(NA._jpeg_decode(read(jpg_f), 83, 61))) - jpg_y) <= 1
+@test maximum(abs, jpg_y ./ 255 - jpg_x) < 0.1
 # classic: Siemens PD + T2 (2 echoes)
 d_pdt2 = joinpath(testfiles_path, "mri", "dcm_qa_pdt2")
 mri = import_dicom(joinpath(d_pdt2, "In"))

@@ -30,6 +30,9 @@ const _DCM_FRAMES = (0x0028, 0x0008)
 const _DCM_ROWS = (0x0028, 0x0010)
 const _DCM_COLUMNS = (0x0028, 0x0011)
 const _DCM_PIXEL_SPACING = (0x0028, 0x0030)
+const _DCM_BITS_ALLOCATED = (0x0028, 0x0100)
+const _DCM_BITS_STORED = (0x0028, 0x0101)
+const _DCM_PIXEL_REPRESENTATION = (0x0028, 0x0103)
 const _DCM_RESCALE_INTERCEPT = (0x0028, 0x1052)
 const _DCM_RESCALE_SLOPE = (0x0028, 0x1053)
 const _DCM_PIXEL_DATA = (0x7fe0, 0x0010)
@@ -48,6 +51,70 @@ const _DCM_FG_PIXEL_VALUE = (0x0028, 0x9145)
 # uncompressed transfer syntaxes (implicit/explicit VR little endian, explicit VR big endian)
 const _DCM_UNCOMPRESSED =
     ("1.2.840.10008.1.2", "1.2.840.10008.1.2.1", "1.2.840.10008.1.2.2")
+
+# value of a tag of the CSA header of Siemens (private element; format 2, "SV10", and format 1):
+# texts, empty if there is no such tag
+function _dcm_csa(b::Vector{UInt8}, tag::String)::Vector{String}
+    i32(o) = Int64(ltoh(reinterpret(Int32, b[(o + 1):(o + 4)])[1]))
+    # text up to the first zero byte
+    text(o, n) = String(strip(first(split(String(b[(o + 1):(o + n)]), '\0'))))
+    v2 = length(b) >= 4 && b[1:4] == b"SV10"
+    o = v2 ? 8 : 0
+    o + 8 <= length(b) || return String[]
+    n = i32(o)
+    o += 8
+    items_1 = 0
+    for k = 1:n
+        # name (64 bytes), multiplicity, type (4 bytes), code of the type, number of items, 77
+        o + 84 <= length(b) || return String[]
+        name = text(o, 64)
+        vm = i32(o + 64)
+        items = i32(o + 76)
+        k == 1 && (items_1 = items)
+        o += 84
+        v = String[]
+        for _ = 1:items
+            o + 16 <= length(b) || return String[]
+            # format 1: the length is stored with the number of the items of the first tag added
+            len = v2 ? i32(o + 4) : i32(o) - items_1
+            o += 16
+            0 <= len <= length(b) - o || break
+            len > 0 && push!(v, text(o, len))
+            o += 4 * cld(len, 4)
+        end
+        name == tag && return vm > 0 ? v[1:min(vm, length(v))] : v
+    end
+    return String[]
+end
+
+# Siemens mosaic: number of the images in the mosaic (0: unknown) and the direction of the slices
+# (`nothing`: unknown), from the private elements of the file
+function _dcm_mosaic(file_name::String)::Tuple{Int64, Union{Nothing, Vector{Float64}}}
+    d = try
+        DICOM.dcm_parse(file_name; max_group = 0x0029)
+    catch err
+        throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
+    end
+    # element of the block reserved by `creator`
+    function private(group, creator, element)
+        for k = 0x0010:0x00ff
+            _dcm_str(d, (group, k)) == creator || continue
+            v = get(d, (group, (k << 8) | element), nothing)
+            v isa Vector{UInt8} && return v
+        end
+        return UInt8[]
+    end
+    csa = private(0x0029, "SIEMENS CSA HEADER", 0x0010)
+    n = tryparse(Int64, join(first(_dcm_csa(csa, "NumberOfImagesInMosaic"), 1)))
+    if isnothing(n)
+        b = private(0x0019, "SIEMENS MR HEADER", 0x000a)
+        # 16-bit number < 256, any byte order
+        n = length(b) == 2 ? Int64(maximum(b)) : 0
+    end
+    normal = tryparse.(Float64, _dcm_csa(csa, "SliceNormalVector"))
+    ok = length(normal) == 3 && !any(isnothing, normal)
+    return n, ok ? Float64.(normal) : nothing
+end
 
 # DICOM Part 10 file: "DICM" after the 128-byte preamble
 function _is_dicom(file_name::AbstractString)::Bool
@@ -117,6 +184,65 @@ function _dicom_headers(files::Vector{String})::Tuple{Vector{String}, Vector{Any
     return fs, hs
 end
 
+# positions (LPS) of the slices of a Siemens mosaic: centers of their first voxels
+function _dcm_mosaic_positions(file_name::String, h)::Vector{Vector{Float64}}
+    n, normal = _dcm_mosaic(file_name)
+    n > 0 || throw(
+        ArgumentError(
+            "$file_name: unknown number of slices of the Siemens mosaic; convert the files " *
+            "with e.g. dcm2niix.",
+        ),
+    )
+    tiles = ceil(Int64, sqrt(n))
+    nr, nc = Int64(h[_DCM_ROWS]), Int64(h[_DCM_COLUMNS])
+    nr % tiles == 0 && nc % tiles == 0 || throw(
+        ArgumentError(
+            "$file_name: a mosaic of $nc × $nr pixels cannot be split into $n slices.",
+        ),
+    )
+    iop = Float64.(h[_DCM_IOP])
+    ps = Float64.(h[_DCM_PIXEL_SPACING])
+    rdir, cdir = iop[1:3], iop[4:6]
+    isnothing(normal) && (normal = LinearAlgebra.cross(rdir, cdir))
+    # the position in the file is the one of an image of the size of the whole mosaic with the same
+    # center as the first slice
+    p =
+        Float64.(h[_DCM_IPP]) .+ rdir .* (ps[2] * (nc - nc ÷ tiles) / 2) .+
+        cdir .* (ps[1] * (nr - nr ÷ tiles) / 2)
+    sp = _dcm_num(h, _DCM_SLICE_SPACING, _dcm_num(h, _DCM_SLICE_THICKNESS, 1.0))
+    return [p .+ normal .* (sp * k) for k = 0:(n - 1)]
+end
+
+# images of a file (all its elements: `d`): columns × rows × frames
+function _dcm_pixels(d, file_name::String)::Array{<:Real, 3}
+    nr, nc = Int64(d[_DCM_ROWS]), Int64(d[_DCM_COLUMNS])
+    px = get(d, _DCM_PIXEL_DATA, nothing)
+    codec = get(_DCM_COMPRESSED, String(_dcm_str(d, _DCM_TRANSFER_SYNTAX)), nothing)
+    if isnothing(codec)
+        px isa AbstractArray{<:Real} && size(px, 1) == nr && size(px, 2) == nc ||
+            throw(ArgumentError("$file_name: pixel data cannot be read."))
+        return permutedims(px[:, :, :], (2, 1, 3))
+    end
+    px isa AbstractVector && all(v -> v isa AbstractVector, px) ||
+        throw(ArgumentError("$file_name: pixel data cannot be read."))
+    allocated = Int64(_dcm_num(d, _DCM_BITS_ALLOCATED, 16))
+    return try
+        _dcm_decompress(
+            px,
+            codec,
+            nc,
+            nr,
+            Int64(_dcm_num(d, _DCM_FRAMES, 1));
+            allocated = allocated,
+            stored = Int64(_dcm_num(d, _DCM_BITS_STORED, allocated)),
+            signed = _dcm_num(d, _DCM_PIXEL_REPRESENTATION, 0) == 1,
+        )
+    catch err
+        err isa ArgumentError || rethrow()
+        throw(ArgumentError("$file_name: pixel data cannot be read: $(err.msg)."))
+    end
+end
+
 """
     dicom_series(path)
 
@@ -167,7 +293,9 @@ Load a DICOM image series (e.g. MRI) and return a `NeuroAnalyzer.MRI` object.
 
 Slices are ordered by their position along the slice normal (`ImagePositionPatient`, `ImageOrientationPatient`), not by the file names or instance numbers; several images at the same position (e.g. echoes, time points of fMRI) are volumes, ordered by `EchoNumbers`, `TemporalPositionIdentifier`, `AcquisitionNumber` and `InstanceNumber` (enhanced files: effective echo time, temporal position index and frame number). Pixel values are scaled with the slope and intercept of each image (`RescaleSlope`, `RescaleIntercept`). The DICOM patient coordinates (LPS) are converted to RAS: the affine maps 0-based voxel indices (column, row, slice) to scanner RAS coordinates in mm (frame `:ras`). Patient data (name, ID, birth date) are not copied to the header.
 
-Classic (one image per file, e.g. MR Image Storage) and enhanced (multi-frame: a whole series in one file, e.g. Enhanced MR Image Storage; position, orientation, pixel spacing and rescaling of each frame from the per-frame and shared functional groups) files are supported, uncompressed, with equally spaced slices. Compressed files (JPEG, JPEG-LS, JPEG 2000, RLE) and Siemens mosaics can be converted with e.g. `dcm2niix` and loaded with `import_nifti()`.
+Classic (one image per file, e.g. MR Image Storage) and enhanced (multi-frame: a whole series in one file, e.g. Enhanced MR Image Storage; position, orientation, pixel spacing and rescaling of each frame from the per-frame and shared functional groups) files are supported, with equally spaced slices. Siemens mosaics (all slices of a volume tiled in one image, e.g. fMRI and DWI) are split into slices; their number and direction are read from the private Siemens header.
+
+Images may be uncompressed or compressed with RLE, JPEG (baseline, extended, lossless), JPEG-LS or JPEG 2000. Color images and other compressed formats (e.g. High-Throughput JPEG 2000) are not supported; such files can be converted with e.g. `dcm2niix` and loaded with `import_nifti()`.
 
 # Arguments
 
@@ -238,49 +366,64 @@ function import_dicom(
     frames = NamedTuple[]
     fg = (tr = NaN, te = NaN, thickness = NaN)    # enhanced: from the functional groups
     enhanced = false
+    mosaic = 0                                   # mosaics: number of slices in an image
     for (f, h) in zip(fs, hs)
-        occursin("MOSAIC", uppercase(string(get(h, _DCM_IMAGE_TYPE, "")))) && throw(
-            ArgumentError(
-                "Siemens mosaic images are not supported ($f); convert them with e.g. dcm2niix.",
-            ),
-        )
         Int(_dcm_num(h, _DCM_SAMPLES_PER_PIXEL, 1)) == 1 ||
             throw(ArgumentError("Color DICOM images are not supported ($f)."))
-        String(_dcm_str(h, _DCM_TRANSFER_SYNTAX)) in _DCM_UNCOMPRESSED || throw(
-            ArgumentError(
-                "Compressed DICOM files are not supported ($f, transfer syntax " *
-                "$(_dcm_str(h, _DCM_TRANSFER_SYNTAX))); convert them with e.g. dcm2niix.",
-            ),
-        )
+        ts = String(_dcm_str(h, _DCM_TRANSFER_SYNTAX))
+        ts in _DCM_UNCOMPRESSED || haskey(_DCM_COMPRESSED, ts) ||
+            throw(
+                ArgumentError(
+                    "This type of compression is not supported ($f, transfer syntax $ts); " *
+                    "convert the files with e.g. dcm2niix.",
+                ),
+            )
         h[_DCM_ROWS] == h1[_DCM_ROWS] && h[_DCM_COLUMNS] == h1[_DCM_COLUMNS] ||
             throw(ArgumentError("Images of the series have different sizes."))
         nf = Int(_dcm_num(h, _DCM_FRAMES, 1))
+        is_mosaic = occursin("MOSAIC", uppercase(string(get(h, _DCM_IMAGE_TYPE, ""))))
         if nf == 1 && haskey(h, _DCM_IPP)
             # classic: one image per file
             haskey(h, _DCM_IOP) && haskey(h, _DCM_PIXEL_SPACING) || throw(
                 ArgumentError("$f has no image orientation or pixel spacing."),
             )
-            push!(
-                frames,
-                (
-                    file = f,
-                    frame = 1,
-                    ipp = Float64.(h[_DCM_IPP]),
-                    iop = Float64.(h[_DCM_IOP]),
-                    ps = Float64.(h[_DCM_PIXEL_SPACING]),
-                    slope = _dcm_num(h, _DCM_RESCALE_SLOPE, 1.0),
-                    inter = _dcm_num(h, _DCM_RESCALE_INTERCEPT, 0.0),
-                    key = (
-                        _dcm_num(h, _DCM_ECHO_NUMBER, 0.0),
-                        _dcm_num(h, _DCM_TEMPORAL_POSITION, 0.0),
-                        _dcm_num(h, _DCM_ACQUISITION_NUMBER, 0.0),
-                        _dcm_num(h, _DCM_INSTANCE_NUMBER, 0.0),
+            ipps = [Float64.(h[_DCM_IPP])]
+            is_mosaic && (ipps = _dcm_mosaic_positions(f, h))
+            isempty(frames) || mosaic == is_mosaic * length(ipps) ||
+                throw(
+                    ArgumentError(
+                        "Mosaics of the series have different numbers of slices.",
                     ),
-                ),
-            )
+                )
+            mosaic = is_mosaic * length(ipps)
+            for (k, p) in enumerate(ipps)
+                push!(
+                    frames,
+                    (
+                        file = f,
+                        frame = k,
+                        ipp = p,
+                        iop = Float64.(h[_DCM_IOP]),
+                        ps = Float64.(h[_DCM_PIXEL_SPACING]),
+                        slope = _dcm_num(h, _DCM_RESCALE_SLOPE, 1.0),
+                        inter = _dcm_num(h, _DCM_RESCALE_INTERCEPT, 0.0),
+                        key = (
+                            _dcm_num(h, _DCM_ECHO_NUMBER, 0.0),
+                            _dcm_num(h, _DCM_TEMPORAL_POSITION, 0.0),
+                            _dcm_num(h, _DCM_ACQUISITION_NUMBER, 0.0),
+                            _dcm_num(h, _DCM_INSTANCE_NUMBER, 0.0),
+                        ),
+                    ),
+                )
+            end
         else
             # enhanced: geometry of each frame in the functional groups (per-frame,
             # otherwise shared)
+            is_mosaic && throw(
+                ArgumentError(
+                    "Siemens mosaics in multi-frame files are not supported ($f).",
+                ),
+            )
             enhanced = true
             e = try
                 DICOM.dcm_parse(f; max_group = 0x5200)
@@ -428,8 +571,9 @@ function import_dicom(
     affine = LinearAlgebra.Diagonal([-1.0, -1.0, 1.0, 1.0]) * affine
 
     # voxels: columns × rows × slices × volumes; each file is read once
-    nr = Int(h1[_DCM_ROWS])
-    nc = Int(h1[_DCM_COLUMNS])
+    tiles = mosaic == 0 ? 1 : ceil(Int64, sqrt(mosaic))    # in a row of a mosaic
+    nr = Int(h1[_DCM_ROWS]) ÷ tiles
+    nc = Int(h1[_DCM_COLUMNS]) ÷ tiles
     data = Array{Float32, 4}(undef, nc, nr, nk, nv)
     dtype = nothing
     for f in unique(fr.file for fr in frames)
@@ -438,17 +582,21 @@ function import_dicom(
         catch err
             throw(ArgumentError("$f cannot be read: $(sprint(showerror, err))."))
         end
-        px = get(d, _DCM_PIXEL_DATA, nothing)
-        px isa AbstractArray{<:Real} && size(px, 1) == nr && size(px, 2) == nc ||
-            throw(ArgumentError("$f: pixel data cannot be read."))
+        px = _dcm_pixels(d, f)
         dtype = eltype(px)
         for i in findall(fr -> fr.file == f, frames)
             fr = frames[i]
-            fr.frame <= size(px, 3) ||
+            # columns, rows and frame of the slice in the images of the file
+            col, row =
+                mosaic == 0 ? (0, 0) : reverse(divrem(fr.frame - 1, tiles)) .* (nc, nr)
+            k = mosaic == 0 ? fr.frame : 1
+            k <= size(px, 3) ||
                 throw(ArgumentError("$f: pixel data of frame $(fr.frame) missing."))
             slope = fr.slope == 0 ? 1.0 : fr.slope
             @views data[:, :, slice_of[i], vol_of[i]] .=
-                Float32.(permutedims(px[:, :, fr.frame]) .* slope .+ fr.inter)
+                Float32.(
+                    px[(col + 1):(col + nc), (row + 1):(row + nr), k] .* slope .+ fr.inter,
+                )
         end
     end
 
@@ -458,12 +606,13 @@ function import_dicom(
         "Imported: series $(Int(_dcm_num(h1, _DCM_SERIES_NUMBER, 0))) " *
         "\"$(_dcm_str(h1, _DCM_SERIES_DESCRIPTION))\": $nc × $nr × $nk voxels, " *
         "$nv volume$(nv == 1 ? "" : "s") ($(length(fs)) file$(length(fs) == 1 ? "" : "s")" *
-        "$(enhanced ? ", enhanced, $n frames" : ""))",
+        "$(enhanced ? ", enhanced, $n frames" : mosaic > 0 ? ", mosaics" : ""))",
     )
 
     header = Dict{Symbol, Any}(
         :file_name => path,
-        :file_type => enhanced ? "DICOM (enhanced)" : "DICOM",
+        :file_type =>
+            enhanced ? "DICOM (enhanced)" : mosaic > 0 ? "DICOM (mosaic)" : "DICOM",
         :data_type => string(dtype),
         :files => length(fs),
         :frames => n,
