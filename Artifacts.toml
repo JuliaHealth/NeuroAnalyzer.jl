@@ -53,12 +53,12 @@ lazy = true
     url = "https://nx67084.your-storageshare.de/public.php/dav/files/iepFn4BT5js9BHY/neuroanalyzer-test-files-nwb-dev.tar.gz"
 
 [NeuroAnalyzer_test-files-other]
-git-tree-sha1 = "e0b0af645803bfb7715637c72b959b13dc62a5fe"
+git-tree-sha1 = "2dfe54472cc48dec5c341e9af5dc5784be078f0e"
 lazy = true
 
     [[NeuroAnalyzer_test-files-other.download]]
-    sha256 = "1351325cdb489007dd5fed403f8cd64fcd6a11aeda60b76398e7779818155fad"
+    sha256 = "4a70ea8de5e2eb62bb33bedf1cd1d2451c438b7056348ff33205d4eee64a8777"
     url = "https://neuroanalyzer.org/artifacts/neuroanalyzer-test-files-other-dev.tar.gz"
     [[NeuroAnalyzer_test-files-other.download]]
-    sha256 = "1351325cdb489007dd5fed403f8cd64fcd6a11aeda60b76398e7779818155fad"
+    sha256 = "4a70ea8de5e2eb62bb33bedf1cd1d2451c438b7056348ff33205d4eee64a8777"
     url = "https://nx67084.your-storageshare.de/public.php/dav/files/iepFn4BT5js9BHY/neuroanalyzer-test-files-other-dev.tar.gz"
