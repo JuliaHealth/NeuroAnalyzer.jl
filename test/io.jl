@@ -2523,7 +2523,18 @@ obj = import_kit(f_kit2; mrk = kit_mrk, elp = kit_elp)
 @test_throws ArgumentError import_kit(f_kit2; mrk = kit_mrk)
 @test_throws ArgumentError import_kit(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 @test_throws ArgumentError import_kit(joinpath(kit_dir, "no_such.con"))
-# edited copy: 4 epochs of 50 samples, 10 of them before the trigger; an averaged file
+# averaged file (a marker measurement; the average of 8 epochs, 100 samples before the trigger);
+# reference values: the stored numbers multiplied by the calibration read by MNE-Python
+@test detect_format(kit_mrk) === :kit
+obj = import_kit(kit_mrk)
+@test datatype(obj) == "erf" && obj.header.recording[:nave] == NA._nave(obj) == 8
+@test (sr(obj), nchannels(obj), epoch_len(obj), nepochs(obj)) == (1000, 192, 1700, 1)
+@test obj.epoch_time[[1, 101]] ≈ [-0.1, 0] atol = 1e-9
+@test obj.data[1, [1, 2, 101, 1700], 1] ≈
+      [-114.76108074, -109.42335606, -104.08563137, -50.70838451] rtol = 1e-6
+@test obj.data[101, [1, 2, 101, 1700], 1] ≈
+      [-230.61346531, 106.86965466, -129.36852932, -269.98649597] rtol = 1e-6
+# edited copies: 4 epochs of 50 samples, 10 of them before the trigger; an average without signal
 kit_b = read(f_kit)
 kit_o = Int64(reinterpret(UInt32, kit_b[129:132])[1])
 kit_b2 = copy(kit_b)
@@ -2536,7 +2547,7 @@ obj = import_kit(f_kit)
 @test reshape(o.data, 256, 200) == obj.data[:, :, 1]
 kit_b2[(kit_o + 1):(kit_o + 4)] = reinterpret(UInt8, Int32[2])
 write(joinpath(tmp, "epochs.con"), kit_b2)
-@test_throws "averaged" import_kit(joinpath(tmp, "epochs.con"))
+@test_throws "averaged signal" import_kit(joinpath(tmp, "epochs.con"))
 
 @info "Test: import_bti()"
 # public BTi/4D phantom recording (MNE test data); reference values: MNE-Python

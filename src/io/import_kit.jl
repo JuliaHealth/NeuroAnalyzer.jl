@@ -8,7 +8,8 @@ export import_kit
 
 Load a KIT / Yokogawa / Ricoh MEG recording (`.con`, `.sqd`) and return a `NeuroAnalyzer.NEURO` object.
 
-- continuous recordings and recordings with raw epochs; averaged files are not supported
+- continuous recordings and recordings with raw epochs
+- averaged files (also marker measurements, `.mrk`): an object of data type `erf` with the average as its only epoch; the number of averaged epochs is stored in the header (`obj.header.recording[:nave]`)
 - files older than version 2.003 are read only for the systems with a known scaling (NYU 2008–2010, UMD 2004), with a warning
 - channels: MEG sensors (axial gradiometers: type `grad`, fT), reference sensors (`meg_ref`, fT), EEG and ECG (μV), triggers (`mrk`, V: analog signals) and other channels (`other`, V)
 - events: pulses of the trigger channels (more than 1.25 V, with a range of the signal above 2.5 V; both polarities) are markers of type `stim`; the value is the label of the trigger channel and the length is the length of the pulse
@@ -125,13 +126,17 @@ function import_kit(
         markers = markers, clean_labels = clean_labels, line_frequency = line_frequency,
         lowpass = h.lowpass, highpass = h.highpass, notch = h.notch,
         recording_date = date, recording_time = time,
-        notes = ["System" => h.system, "Comment" => h.comment],
+        notes = [
+            "System" => h.system, "Comment" => h.comment,
+            "Averaged epochs" => h.nave > 0 ? h.nave : "",
+        ],
         epochs = h.epoched ?
                  (
             t0 = -h.pre / h.fs,
             condition = fill("", ep_n),
             extra = Pair{Symbol, Any}[],
-            averaged = false,
+            averaged = h.nave > 0,
+            nave = h.nave,
         ) : nothing,
     )
 end
@@ -210,6 +215,7 @@ function _kit_header(
     ep_n::Int64,
     pre::Int64,
     epoched::Bool,
+    nave::Int64,
     offset::Int64,
     bits::Int64,
     time::Int64,
@@ -320,25 +326,29 @@ function _kit_header(
         # acquisition: continuous (1), averaged (2), epochs (3)
         go(8)
         acq, fs = i32(), f64()
-        acq == 2 &&
-            throw(ArgumentError("$file_name: averaged KIT files are not supported."))
-        acq in (1, 3) ||
+        acq in (1, 2, 3) ||
             throw(ArgumentError("$file_name: unknown type of the acquisition ($acq)."))
         fs > 0 || throw(ArgumentError("$file_name: invalid sampling rate."))
-        n, pre, ep_n = if acq == 1
+        n, pre, ep_n, nave = if acq == 1
             skip(io, 4)
-            i32(), 0, 1
+            i32(), 0, 1, 0
         else
+            # samples of an epoch, samples before the trigger, planned and recorded epochs
             v = [i32() for _ = 1:4]
-            v[1], v[2], v[4]
+            acq == 2 ? (v[1], v[2], 1, max(1, v[4])) : (v[1], v[2], v[4], 0)
         end
+        # section of the signal: raw data (digital values) or the average (64-bit numbers, means
+        # of the digital values)
+        sec = d[acq == 2 ? 11 : 10]
+        acq == 2 && sec.size != 8 &&
+            throw(ArgumentError("$file_name: unknown format of the averaged signal."))
         (n > 0 && ep_n > 0) || throw(ArgumentError("$file_name has no signal."))
 
         dig, electrodes = _kit_file_dig(io, d)
         return (
             ch = ch, scale = scale, fs = fs, n = n, ep_n = ep_n, pre = pre,
-            epoched = acq == 3,
-            offset = d[10].offset, bits = bits, time = time, comment = comment,
+            epoched = acq != 1, nave = nave,
+            offset = sec.offset, bits = bits, time = time, comment = comment,
             system = Base.join(filter(!isempty, replace.(names, '\n' => '/')), ", ") *
                      " ($sys)",
             highpass = opt(_KIT_HP[row[1]], hp), lowpass = opt(_KIT_LP[row[2]], lp),
@@ -350,7 +360,7 @@ end
 # signal: channels × samples × epochs (T, V)
 function _kit_read(file_name::String, h::NamedTuple)::Array{Float64, 3}
     ch_n = length(h.ch)
-    T = h.bits == 16 ? Int16 : Int32
+    T = h.nave > 0 ? Float64 : h.bits == 16 ? Int16 : Int32
     n, ep_n = h.n, h.ep_n
     k = max(0, filesize(file_name) - h.offset) ÷ (sizeof(T) * ch_n)
     if k < n * ep_n
