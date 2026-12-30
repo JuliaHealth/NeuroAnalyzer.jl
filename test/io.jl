@@ -23,6 +23,9 @@ pos(n) = [1, 2, 101, n ÷ 2 + 1, n]
 @test detect_format(
     joinpath(testfiles_path, "nirs", "artinis", "fnirs-test-artinis.oxy4"),
 ) === :artinis
+@test detect_format(
+    joinpath(testfiles_path, "nirs", "hitachi", "fnirs-test-hitachi_Probe1_Oxy.csv"),
+) === :hitachi
 @test detect_format(joinpath(testfiles_path, "eeg", "eeg-test_txch.csv.gz")) === :csv_gz
 @test detect_format(joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip.mat")) === :ft
 @test detect_format(joinpath(testfiles_path, "mep", "mep-duomag.ascii")) === :duomag
@@ -3823,6 +3826,131 @@ write(f_cut, b[1:5000])
 @test_throws ArgumentError import_artinis(joinpath(tmp, "missing.oxy5"))
 @test_throws ArgumentError import_artinis(f_oxy4; template = joinpath(tmp, "missing.xml"))
 @test_throws ArgumentError import_artinis(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+
+@info "Test: import_hitachi()"
+# ETG-4000, 3x11 probe (52 channels), oxy- and deoxyhemoglobin, without the header (DANS
+# 10.17026/dans-zym-vewk, CC0; the first 600 samples)
+f_oxy = joinpath(testfiles_path, "nirs", "hitachi", "fnirs-test-hitachi_Probe1_Oxy.csv")
+n = import_hitachi(f_oxy)
+@test n.header.recording[:data_type] == "nirs" && n.header.recording[:file_type] == "Hitachi"
+@test (sr(n), nchannels(n), signal_len(n)) == (10, 104, 600)
+@test n.header.recording[:channel_type] == [fill("nirs_hbo", 52); fill("nirs_hbr", 52)]
+@test all(==("μM·mm"), n.header.recording[:unit])
+# mM·mm in the files
+v_oxy = [split(l, '\t') for l in readlines(f_oxy)]
+v_deoxy = [split(l, '\t') for l in readlines(replace(f_oxy, "Oxy" => "Deoxy"))]
+@test all(
+    k -> n.data[:, k, 1] ≈
+         1000 .* parse.(Float64, [v_oxy[k + 1][2:53]; v_deoxy[k + 1][2:53]]), 1:600,
+)
+@test n.data[[1, 52, 53, 104], 1, 1] ≈ [-56.8, -26.7, 8.6, 42.5]
+@test n.markers.type == ["stim"] && n.markers.start == [10.0] && n.markers.value == ["1"]
+# the same recording from the other file
+@test import_recording(replace(f_oxy, "Oxy" => "Deoxy")).data == n.data
+# probe: 17 sources, 16 detectors; pairs of neighboring optodes, 30 mm
+r = n.header.recording
+@test length(r[:src_labels]) == 17 && length(r[:det_labels]) == 16
+@test labels(n)[[1, 2, 10, 11, 12, 52, 53]] ==
+      ["S1_D1 HbO", "S2_D1 HbO", "S6_D5 HbO", "S1_D6 HbO", "S7_D1 HbO", "S17_D16 HbO", "S1_D1 HbR"]
+opt_xy = Matrix(n.locs[:, [:loc_x, :loc_y]])
+p_xy = [(opt_xy[a, :], opt_xy[17 + b, :]) for (a, b) in eachrow(r[:optode_pairs])]
+@test all(x -> hypot((x[1] .- x[2])...) ≈ 30, p_xy) && locs_coord(n).unit == "mm"
+@test allunique(eachrow(r[:optode_pairs][1:52, :]))
+# coordinates of the channels measured on the head (KoordsRecoded.txt of the dataset): distances
+# (mm) of channel 16 to channels 5, 6, 15, 17, 26, 27, 37 and to channels 1 and 52
+mid = [(x[1] .+ x[2]) ./ 2 for x in p_xy[1:52]]
+d16 = [hypot((mid[16] .- mid[k])...) for k in (5, 6, 15, 17, 26, 27, 37)]
+@test d16 ≈ [fill(sqrt(450), 2); 30; 30; fill(sqrt(450), 2); 30]
+
+# files with the header: copies of the files above, with invented contents of the header (as in version
+# 1.08 and 1.25), all columns of the ETG-4000, 24 channels, two probes
+function hitachi_copy(v, probe, type; ch = 24, mode = "3x3", eol = "\n", excl = 0)
+    hdr = [
+        "Header", "File Version,1.08", "Patient Information", "ID,P01", "Name,Test",
+        "Comment,a comment, with commas", "Age, 25y", "Sex,Male", "Analyze Information",
+        "AnalyzeMode,Continuous", "HPF[Hz],0.01", "LPF[Hz],No Filter",
+        "Measure Information", "Date,2009/08/19 15:27", "Mode,$mode", "Wave[nm],695,830",
+        "Sampling Period[s],0.1", "StimType,STIM",
+        "Exception Ch," * join([Int(k == excl) for k = 1:ch], ","), "", "", "Data",
+        "Probe$probe($type)," * join(["CH$k" for k = 1:ch], ",") *
+        ",Mark,Time,BodyMovement,RemovalMark,PreScan",
+    ]
+    rows = [
+        join(
+            [
+                x[1:(ch + 1)]; x[54]; "15:27:33.35"; k in 21:30 ? "1" : "0";
+                k == 50 ? "1" : "0"; "0"
+            ],
+            ",",
+        ) for (k, x) in enumerate(v[2:101])
+    ]
+    return join([hdr; rows], eol) * eol
+end
+d_hit = mkpath(joinpath(tmp, "hitachi"))
+hit(p, t) = joinpath(d_hit, "x_HBA_Probe$(p)_$t.csv")
+write(hit(1, "Oxy"), hitachi_copy(v_oxy, 1, "Oxy"; excl = 2))
+write(hit(1, "Deoxy"), hitachi_copy(v_deoxy, 1, "Deoxy"; eol = "\r\n"))
+write(hit(2, "Oxy"), hitachi_copy(v_oxy, 2, "Oxy"; ch = 22, mode = "3x5"))
+write(hit(2, "Total"), hitachi_copy(v_oxy, 2, "Total"; ch = 22, mode = "3x5"))
+@test detect_format(hit(1, "Oxy")) === :hitachi
+m = import_hitachi(hit(2, "Total"))
+r = m.header.recording
+@test size(m) == (92, 100, 1) && sr(m) == 10
+@test [count(==(t), r[:channel_type]) for t in ("nirs_hbo", "nirs_hbr", "nirs_hbt")] ==
+      [46, 24, 22]
+@test m.data[1:24, :, 1] ≈ n.data[1:24, 1:100, 1]
+@test m.data[25:46, :, 1] ≈ n.data[1:22, 1:100, 1]
+@test m.data[47:70, :, 1] ≈ n.data[53:76, 1:100, 1]
+# 3x3: two grids of 5 sources and 4 detectors; 3x5: 8 and 7
+@test length(r[:src_labels]) == 18 && length(r[:det_labels]) == 15
+@test labels(m)[[1, 12, 13, 25, 46]] ==
+      ["S1_D1 HbO", "S5_D4 HbO", "S6_D5 HbO", "S11_D9 HbO", "S18_D15 HbO"]
+@test r[:optode_pairs][71:92, :] == r[:optode_pairs][25:46, :]
+@test findall(r[:bad_channel]) == [2]
+@test r[:highpass][1] == 0.01 && r[:lowpass][1] == 5
+@test (r[:recording_date], r[:recording_time]) == ("2009-08-19", "15:27:33")
+@test m.header.subject[:id] == "P01" && m.header.subject[:last_name] == "Test"
+@test occursin("Comment: a comment, with commas", m.header.notes)
+@test m.markers.value == ["BAD_MOVEMENT", "BAD_REMOVED"]
+@test m.markers.start ≈ [2.0, 4.9] && m.markers.length ≈ [1.0, 0.1]
+# a file with other samples is not added
+write(hit(1, "Total"), join(readlines(hit(1, "Oxy"))[1:(end - 1)], "\n"))
+write(hit(1, "Total"), replace(read(hit(1, "Total"), String), "(Oxy)" => "(Total)"))
+@test !("nirs_hbt" in import_hitachi(hit(1, "Oxy")).header.recording[:channel_type][1:70])
+
+# SNIRF: the same data
+export_snirf(n; file_name = joinpath(tmp, "hitachi.snirf"))
+@test import_snirf(joinpath(tmp, "hitachi.snirf")).data ≈ n.data
+
+# grids: 3x5 (22 channels), 4x4 (24), 3x3 (12, 24); a number of channels that does not fit
+@test size.(getfield.(NA._hitachi_grid.(["3x5", "4x4", "3x3", "3x3"], [22, 24, 12, 24]), :pairs), 1) ==
+      [22, 24, 12, 24]
+@test isnothing(NA._hitachi_grid("3x5", 24)) && isnothing(NA._hitachi_grid("", 24))
+# dates; "3/4/20": the order of the day and month is not known
+@test NA._hitachi_datetime("18/11/2016 15:07", "07:25.8") == ("2016-11-18", "15:07:00")
+@test NA._hitachi_datetime("5/17/04 5:14", "") == ("2004-05-17", "05:14:00")
+@test NA._hitachi_datetime("3/4/20 10:20", "") == ("3/4/20", "10:20:00")
+# unknown probe: channels S1_D1, S2_D2, …, no positions; probe and sampling_rate arguments
+f_u = joinpath(tmp, "unknown_Total.csv")
+write(
+    f_u,
+    replace(
+        join([join(x[1:25], ',') for x in v_oxy[1:21]], "\n"), "Probe1(Oxy)" => "Probe1(Total)",
+    ),
+)
+u = import_hitachi(f_u; sampling_rate = 5)
+@test sr(u) == 5 && labels(u)[24] == "S24_D24 HbT" && all(iszero, u.locs.loc_x)
+@test labels(import_hitachi(f_u; probe = "4x4"))[24] == "S8_D8 HbT"
+
+# errors
+write(f_u, replace(hitachi_copy(v_oxy, 1, "Oxy"), "Probe1(Oxy)" => "Probe1"))
+@test_throws ArgumentError import_hitachi(f_u)
+write(f_u, replace(hitachi_copy(v_oxy, 1, "Oxy"), "\n5," => "\n5,x"))
+@test_throws ArgumentError import_hitachi(f_u)
+@test_throws ArgumentError import_hitachi(f_oxy; probe = "3")
+@test_throws ArgumentError import_hitachi(f_oxy; sampling_rate = 0)
+@test_throws ArgumentError import_hitachi(joinpath(tmp, "missing.csv"))
+@test_throws ArgumentError import_hitachi(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 
 @info "Test: import_nirx()"
 # MNE read_raw_nirx: the same samples (12.5 Hz, NeuroAnalyzer: exact ×2 upsampling to 25 Hz), channels

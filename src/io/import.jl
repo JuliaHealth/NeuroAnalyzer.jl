@@ -9,7 +9,7 @@ export detect_format
 const _FORMATS = (
     :edf, :bdf, :gdf, :bv, :csv, :csv_gz, :set, :npy, :xdf, :nwb, :ncs,
     :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi, :curry, :cnt, :ant,
-    :nk, :openbci, :artinis,
+    :nk, :openbci, :artinis, :hitachi,
     :ctf, :kit, :bti, :fil, :artemis123, :alice4,
 )
 
@@ -71,6 +71,7 @@ const _UNIQUE_SIGNATURE = (
     :alice4,
     :openbci,
     :artinis,
+    :hitachi,
 )
 
 # generic containers → formats that may legitimately use them (extension disambiguates)
@@ -162,6 +163,8 @@ function _sniff_format(file_name::String)::Symbol
     occursin(r"^Brain ?Vision (Data Exchange|V-Amp Data) Header File", txt) && return :bv
     startswith(txt, "########") && occursin("Neuralynx", txt) && return :ncs
     _is_openbci(buf) && return :openbci
+    # Hitachi ETG: header or names of the columns
+    _is_hitachi(buf) && return :hitachi
     # Neuroscan continuous data: "Version 3.0", 900-byte header
     length(buf) >= 900 && occursin(r"^Version \d\.\d\0", txt) && return :cnt
     # BESA averaged data (.avr): header line Npts= ... DI= ...
@@ -264,7 +267,7 @@ end
 
 Determine file format using content signature first and extension second.
 
-- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF (also gzip-compressed), NIRx, DigiTrack `.eef`, BESA, EGI simple binary, Neuroscan, ANT Neuro, Nihon Kohden, KIT, Alice 4, OpenBCI, Artinis): content wins; warns if extension disagrees
+- unique signature (EDF, BDF, GDF, BrainVision, NPY, XDF, NCS, FIFF (also gzip-compressed), NIRx, DigiTrack `.eef`, BESA, EGI simple binary, Neuroscan, ANT Neuro, Nihon Kohden, KIT, Alice 4, OpenBCI, Artinis, Hitachi): content wins; warns if extension disagrees
 - a folder containing a DigiTrack `.eef` file: `:dtee`; an EGI MFF folder (`info.xml`, `signal1.bin`): `:egi`; a CTF folder (`.ds`): `:ctf`; a BTi/4D folder (signal file and `config`): `:bti`; a folder of a native Alice 4 recording: `:alice4`
 - a file of a Curry recording (`.cdt`, `.dat`, `.dap`, `.rs3`, `.cdt.dpa`, …) with its parameter file: `:curry`
 - a file of a CTF dataset (`.res4`, `.meg4`), a BTi/4D signal file with `config`, a FIL OPM-MEG file (`*_meg.bin` with `*_channels.tsv` and `*_meg.json`), an ARTEMIS123 file (`.bin` with its `.txt` header): `:ctf`, `:bti`, `:fil`, `:artemis123`
@@ -307,9 +310,9 @@ function detect_format(file_name::String)::Symbol
     ext_fmt = _ext_format(file_name)
 
     if sig in _UNIQUE_SIGNATURE
-        # (.cnt: Neuroscan and ANT Neuro; .csv: also OpenBCI)
+        # (.cnt: Neuroscan and ANT Neuro; .csv: also OpenBCI and Hitachi)
         ext_fmt !== nothing && ext_fmt !== sig &&
-            !((ext_fmt, sig) in ((:cnt, :ant), (:csv, :openbci))) &&
+            !((ext_fmt, sig) in ((:cnt, :ant), (:csv, :openbci), (:csv, :hitachi))) &&
             @warn "$file_name has a :$ext_fmt extension, but its contents are :$sig. Importing as :$sig."
         return sig
     end
@@ -374,6 +377,7 @@ Supported formats:
 | NIRS                           | `.nirs`           | `:nirs`     | MAT-file only                 |
 | NIRx (NIRStar / Aurora)        | `.hdr`            | `:nirx`     | yes                           |
 | Artinis OxySoft (fNIRS)        | `.oxy3`, `.oxy4`, `.oxy5` | `:artinis` | yes                    |
+| Hitachi ETG (fNIRS)            | `.csv`            | `:hitachi`  | yes                           |
 | DuoMAG TMS MEP                 | `.ascii`, `.m`    | `:duomag`   | no                            |
 | DigiTrack (Elmiko) exam        | `.eef`, folder    | `:dtee`     | yes                           |
 | BESA ASCII data                | `.avr`, `.mul`    | `:besa`     | yes                           |
@@ -421,7 +425,7 @@ Sampling rates are stored as integers. A non-integer rate is converted on import
 - `n::Int64=0`: subject index to extract from multi-subject SNIRF files
 - `format::Union{Nothing, Symbol}=nothing`: force a specific format (see table), skipping detection
 - `series::Union{Nothing, String}=nothing`: signal of NWB files with several series (path or name, see `nwb_series()`); `nothing`: the first `ElectricalSeries`
-- `line_frequency::Real=50`: power line frequency in Hz (50 or 60), saved in the header, for the formats that do not store it (all except FIFF, SNIRF, NIRS, NIRx, Artinis, DuoMAG, BTi/4D, FIL OPM-MEG)
+- `line_frequency::Real=50`: power line frequency in Hz (50 or 60), saved in the header, for the formats that do not store it (all except FIFF, SNIRF, NIRS, NIRx, Artinis, Hitachi, DuoMAG, BTi/4D, FIL OPM-MEG)
  
 
 # Returns
@@ -566,6 +570,7 @@ function import_recording(
     fmt === :nirs && return Base.invokelatest(import_nirs, file_name)
     fmt === :nirx && return Base.invokelatest(import_nirx, file_name)
     fmt === :artinis && return Base.invokelatest(import_artinis, file_name)
+    fmt === :hitachi && return Base.invokelatest(import_hitachi, file_name)
     fmt === :duomag && return Base.invokelatest(import_duomag, file_name)
     fmt === :dtee &&
         return Base.invokelatest(import_dtee,
