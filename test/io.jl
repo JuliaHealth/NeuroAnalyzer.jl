@@ -3314,6 +3314,118 @@ write(cur_tmp, cur_b2)
 @test_throws ArgumentError import_hpi(curry7)
 @test import_dig(curry7).label == ["eeg_1", "eeg_2", "eeg_3"]
 
+@info "Test: import_openbci()"
+# first 10 s of the sample recording of the OpenBCI GUI (MIT license; Cyton, 8 channels) in the
+# format of versions 6, 5 and 1-4 of the GUI (the last two: 2 s)
+f_obci = joinpath(testfiles_path, "eeg", "eeg-test-openbci.txt")
+obj = import_openbci(f_obci)
+obci_l = readlines(f_obci)
+obci_v = [split(l, ',') for l in obci_l[6:end]]
+@test size(obj) == (11, 2500, 1) && sr(obj) == 250
+@test labels(obj)[[1, 8, 9, 11]] == ["EXG 1", "EXG 8", "Accel X", "Accel Z"]
+@test obj.header.recording[:channel_type] == [fill("eeg", 8); fill("accel", 3)]
+@test obj.header.recording[:unit] == [fill("μV", 8); fill("m/s²", 3)]
+@test all(k -> obj.data[1:8, k, 1] == parse.(Float64, obci_v[k][2:9]), 1:2500)
+@test obj.data[1:8, 1, 1] ==
+      [61379.36, 49492.89, -16597.06, -21309.75, 6703.91, -3284.86, 7223.1, 1740.11]
+@test obj.data[9:11, 1, 1] ≈ [0.04, 0.42, 0.238] .* 9.80665
+@test obj.header.recording[:recording_time] == "12:00:53"
+@test obj.header.recording[:recording_date] == "2019-05-15"
+@test DataFrames.nrow(obj.markers) == 0 && occursin("BoardCytonSerial", obj.header.notes)
+for v in ("v5", "v4")
+    local o = import_openbci(replace(f_obci, ".txt" => "-$v.txt"))
+    @test size(o) == (11, 500, 1) && o.data[1:8, :, 1] == obj.data[1:8, 1:500, 1]
+    # (version 4: accelerometer values only with some samples; one of them, at sample 389, is not in
+    # the files of the later versions)
+    @test o.data[9:11, 1:388, 1] == obj.data[9:11, 1:388, 1]
+    @test o.header.recording[:recording_date] == "2019-05-15"
+    @test o.header.recording[:recording_time] == "12:00:53"
+end
+@test detect_format(f_obci) === :openbci
+@test import_recording(f_obci; line_frequency = 60).header.recording[:line_frequency] == 60
+@test_throws ArgumentError import_openbci(f_obci; line_frequency = 0)
+@test_throws ArgumentError import_openbci(joinpath(testfiles_path, "eeg", "eeg-test-digitrack.txt"))
+@test_throws ArgumentError import_openbci(joinpath(tmp, "no_such.txt"))
+# edited copies: the lines `v` (columns) with the header of the file
+f_obci2 = joinpath(tmp, "openbci.csv")
+function obci_edited(v; hdr = obci_l[1:5], tail = "")
+    write(f_obci2, join([hdr; join.(v, ",")], "\r\n") * "\r\n" * tail)
+    return import_openbci(f_obci2)
+end
+# markers, lost samples 101-104, a pause of 2 s before sample 301 (Unix time in s, as in the files
+# written by the GUI), an incomplete last line, a damaged line
+v = deepcopy(obci_v[1:500])
+foreach(k -> v[k][23] = string(1557936053.329 + (k - 1) / 250 + 2 * (k > 300)), 1:500)
+v[50][24] = "2.0"
+v[401][24] = "17.5"
+v[1][25] = " 2019-05-16 23:59:59.999"
+o = obci_edited(v[[1:100; 105:500]]; tail = "1.0, 2.0")
+@test o.data[:, :, 1] == obj.data[:, [1:100; 105:500], 1]
+@test o.markers.type == ["stim", "boundary", "boundary", "stim"]
+@test o.markers.value == ["2", "gap: 0.016 s", "gap: 2.0 s", "17.5"]
+@test o.markers.start ≈ [49, 100, 296, 396] ./ 250
+@test o.header.recording[:recording_date] == "2019-05-16"
+@test @test_logs detect_format(f_obci2) === :openbci
+v[200] = ["x"; v[200][2:end]]
+@test size(obci_edited(v), 2) == 499
+# pins: digital and analog mode (end byte 0xC1); the accelerometer mode: columns ignored
+v = deepcopy(obci_v[1:20])
+foreach(x -> x[13:22] = ["192", "3", "200", "0", "0", "7", "1", "0", "0", "0"], v)
+@test nchannels(obci_edited(v)) == 11
+foreach(x -> x[13:22] = ["193", "1", "0", "0", "1", "0", "1", "256", "1", "1"], v)
+o = obci_edited(v)
+@test labels(o)[12:16] == ["D11", "D12", "D13", "D17", "D18"]
+@test o.data[12:16, 1, 1] == [1, 0, 0, 1, 1]
+foreach(x -> x[13:22] = ["193", "3", "200", "0", "0", "1", "7", "968", "0", "263"], v)
+o = obci_edited(v)
+@test labels(o)[12:14] == ["A5", "A6", "A7"] && o.data[12:14, 20, 1] == [968, 0, 263]
+# Cyton + Daisy: 16 channels, 125 Hz, even indices; the accelerometer is off
+h = replace.(
+    obci_l[1:5],
+    "= 8" => "= 16", "= 250" => "= 125", "CytonSerial" => "CytonSerialDaisy",
+    ", Accel Channel 0" =>
+        join(", EXG Channel $k" for k = 8:15) * ", Accel Channel 0",
+)
+v = [
+    [string(mod(2 * (k - 1), 256)); x[2:9]; x[9:-1:2]; "0"; "0"; "0"; x[13:25]] for
+    (k, x) in enumerate(obci_v[1:300])
+]
+o = obci_edited(v[[1:127; 130:300]]; hdr = h)
+@test size(o) == (16, 298, 1) && sr(o) == 125 && labels(o)[16] == "EXG 16"
+@test o.data[16:-1:9, :, 1] == o.data[1:8, :, 1] == obj.data[1:8, [1:127; 130:300], 1]
+@test o.markers.value == ["gap: 0.016 s"] && o.markers.start ≈ [127 / 125]
+# Ganglion: 4 channels, 200 Hz, two samples have the same index
+h = [obci_l[1], "%Number of channels = 4", "%Sample Rate = 200 Hz"]
+h = [h; "%Board = OpenBCI_GUI\$BoardGanglionNative"]
+h = [h; "Sample Index, EXG Channel 0, EXG Channel 1, EXG Channel 2, EXG Channel 3, Accel Channel 0, Accel Channel 1, Accel Channel 2, Other, Other, Other, Other, Other, Timestamp, Marker Channel, Timestamp (Formatted)"]
+v = [
+    [string(mod((k - 1) ÷ 2, 100)); x[2:5]; x[10:12]; fill("0", 5); x[23:25]] for
+    (k, x) in enumerate(obci_v[1:500])
+]
+v[7][15] = "3"
+o = obci_edited(v[[1:300; 303:500]]; hdr = h)
+@test size(o) == (7, 498, 1) && sr(o) == 200
+@test o.data[1:4, :, 1] == obj.data[1:4, [1:300; 303:500], 1]
+@test o.markers.value == ["3", "gap: 0.01 s"] && o.markers.start ≈ [6, 300] ./ 200
+# sample index of the Ganglion in the firmware 2 (0, 1, 1, …, 100, 100) and 3 and without the
+# accelerometer: no gaps
+i_2 = [0; repeat(1:100; inner = 2)]
+i_3 = repeat(0:99; inner = 2)
+for i in (i_2, i_3, [0; repeat(101:200; inner = 2)], i_3 .+ 100)
+    @test all(iszero, NA._openbci_gaps(Float64.([i; i]), Float64[], 200.0, 4))
+end
+# the end of the previous recording before the first index 0
+@test all(iszero, NA._openbci_gaps(Float64.([89; 89; i_2]), Float64[], 200.0, 4))
+# no columns with names (the oldest files), auxiliary data, no signals
+h = "%OpenBCI Raw EEG Data"
+o = obci_edited([x[1:9] for x in obci_v[1:20]]; hdr = [h, "%", "%Sample Rate = 250.0 Hz"])
+@test size(o) == (8, 20, 1) && o.data[:, :, 1] == obj.data[1:8, 1:20, 1]
+@test o.header.recording[:recording_time] == ""
+@test_throws "auxiliary" obci_edited(obci_v[1:20]; hdr = ["%OpenBCI Raw Aux Data"; obci_l[2:5]])
+@test_throws "sampling rate" obci_edited(obci_v[1:20]; hdr = [h])
+write(f_obci2, join(obci_l[1:5], "\n"))
+@test_throws "no signals" import_openbci(f_obci2)
+
 @info "Test: import_csv()"
 # both files: the EEGLAB recording, time in ms (256 Hz); Fp1 = 222.4075, 182.7696, …
 eeg = import_csv(joinpath(testfiles_path, "eeg", "eeg-test_txch.csv.gz"))
