@@ -6,6 +6,8 @@ Load a BrainVision BV/BVCDF recording and return a `NeuroAnalyzer.NEURO` object.
 
 At minimum two files are required: a `.vhdr` (or `.ahdr`) header file and the corresponding `.eeg` signal file. Event markers are loaded automatically from the `.vmrk` file when present, or from a BIDS-style `_events.tsv` sidecar.
 
+The signal may be stored as binary data or as text (`DataFormat=ASCII`, exported by BrainVision Analyzer; decimal point or comma, channels in columns or in rows).
+
 Segmented files (BrainVision Analyzer: `SegmentationType` and `SegmentDataPoints` of the header) are imported as epochs: the epoch time is relative to the `Time 0` markers of the segments, the condition of an epoch is the description of its `Time 0` marker or, if it is empty, of the stimulus or response marker at time 0. An averaged file (`Averaged=YES`) with one segment is an object of data type `erp`, its number of averaged segments is stored in the header notes; the averages of a file with several segments are imported as epochs. The `Time 0` markers and the `New Segment` markers at the start of the segments are not kept.
 
 The additional channel that BrainVision Recorder writes to the signal files of V-Amp recordings (`.ahdr`) is removed.
@@ -84,6 +86,12 @@ function import_bv(
     data_format = lowercase(something(vhdr_get("DataFormat"), ""))
     data_orientation = lowercase(something(vhdr_get("DataOrientation"), ""))
     binary_format = lowercase(something(vhdr_get("BinaryFormat"), ""))
+    data_domain = lowercase(something(vhdr_get("DataType"), "timedomain"))
+    data_domain == "timedomain" || throw(
+        ArgumentError(
+            "$file_name: data type \"$data_domain\" is not supported, only signals in the time domain.",
+        ),
+    )
     ch_n = parse(Int64, something(vhdr_get("NumberOfChannels"), "0"))
     sampling_interval = parse(Float64, something(vhdr_get("SamplingInterval"), "0"))
     averaged = lowercase(something(vhdr_get("Averaged"), "no")) == "yes"
@@ -345,6 +353,15 @@ function import_bv(
     isfile(eeg_file) ||
         throw(ArgumentError("Signal file $eeg_file cannot be loaded."))
 
+    data_orientation in ("multiplexed", "vectorized") || throw(
+        ArgumentError(
+            "Data orientation \"$data_orientation\" is not supported. " *
+            "Please send this file to adam.wysokinski@neuroanalyzer.org",
+        ),
+    )
+    # per-channel resolution (gain) and unit conversion
+    gain .*= u_scale
+
     if data_format == "binary"
         T = if binary_format == "int_16"
             Int16
@@ -358,12 +375,6 @@ function import_bv(
                 ),
             )
         end
-        data_orientation in ("multiplexed", "vectorized") || throw(
-            ArgumentError(
-                "Data orientation \"$data_orientation\" is not supported. " *
-                "Please send this file to adam.wysokinski@neuroanalyzer.org",
-            ),
-        )
 
         # V-Amp files (.ahdr): an additional channel, not listed in the header
         ch_all = lowercase(splitext(file_name)[2]) == ".ahdr" ? ch_n + 1 : ch_n
@@ -372,8 +383,6 @@ function import_bv(
         n_samples = n_val ÷ ch_all
         n_samples > 0 || throw(ArgumentError("Signal file $eeg_file is empty."))
 
-        # per-channel resolution (gain) and unit conversion
-        gain .*= u_scale
         data = zeros(ch_n, n_samples, 1)
         if data_orientation == "multiplexed"
             # samples of all channels for time point 1, then 2, …
@@ -386,10 +395,23 @@ function import_bv(
             read!(eeg_file, raw)
             _transpose_samples!(@view(data[:, :, 1]), raw, ltoh, gain)
         end
+    elseif data_format == "ascii"
+        int_key(k) = something(tryparse(Int64, something(vhdr_get(k), "0")), 0)
+        data = _bv_ascii(
+            eeg_file,
+            ch_n;
+            vectorized = data_orientation == "vectorized",
+            n = int_key("DataPoints"),
+            decimal = something(vhdr_get("DecimalSymbol"), "."),
+            skip_lines = int_key("SkipLines"),
+            skip_columns = int_key("SkipColumns"),
+        )
+        data .*= gain
+        n_samples = size(data, 2)
     else
         throw(
             ArgumentError(
-                "Data format \"$data_format\" (ASCII) is not supported. " *
+                "Data format \"$data_format\" is not supported. " *
                 "Please send this file to adam.wysokinski@neuroanalyzer.org",
             ),
         )
@@ -472,6 +494,85 @@ function import_bv(
     _imported(obj)
 
     return obj
+end
+
+"""
+    _bv_ascii(file_name, ch_n; <keyword arguments>)
+
+Signal of a BrainVision file stored as text (`DataFormat=ASCII`): numbers separated by spaces or tabs, one line per time point (multiplexed) or per channel (vectorized).
+
+# Arguments
+
+- `file_name::String`: signal file
+- `ch_n::Int64`: number of channels
+- `vectorized::Bool`: one line per channel
+- `n::Int64`: number of time points (`DataPoints` of the header, 0: unknown); used only for vectorized files, to find the names of the channels that are not counted in `skip_columns`
+- `decimal::AbstractString`: decimal symbol
+- `skip_lines::Int64`: number of lines before the signal (e.g. names of the channels)
+- `skip_columns::Int64`: number of columns before the signal
+
+# Returns
+
+- `Array{Float64, 3}`: channels × time points × 1
+"""
+function _bv_ascii(
+    file_name::String,
+    ch_n::Int64;
+    vectorized::Bool,
+    n::Int64,
+    decimal::AbstractString,
+    skip_lines::Int64,
+    skip_columns::Int64,
+)::Array{Float64, 3}
+    txt = read(file_name, String)
+    decimal in ("", ".") || (txt = replace(txt, decimal => "."))
+    # (numbers of the lines are kept for the error messages)
+    lines = [
+        (i, l) for
+        (i, l) in enumerate(eachsplit(txt, '\n')) if i > skip_lines && !all(isspace, l)
+    ]
+    isempty(lines) && throw(ArgumentError("Signal file $file_name is empty."))
+    vectorized && length(lines) != ch_n &&
+        throw(
+            ArgumentError(
+                "$file_name contains $(length(lines)) channels, the header lists $ch_n.",
+            ),
+        )
+
+    # numbers in a line
+    n_val = if !vectorized
+        ch_n
+    elseif n > 0
+        n
+    else
+        length(split(lines[1][2])) - skip_columns
+    end
+    n_val > 0 || throw(ArgumentError("Signal file $file_name is empty."))
+
+    x = Matrix{Float64}(undef, n_val, length(lines))
+    for (k, (i, l)) in enumerate(lines)
+        v = split(l)
+        # the numbers are at the end of the line; the name of the channel (one line per channel)
+        # may contain spaces or not be counted in SkipColumns
+        n_skip = length(v) - n_val
+        ok =
+            n_skip == skip_columns ||
+            (vectorized && n_skip > skip_columns && isnothing(tryparse(Float64, v[1])))
+        ok || throw(
+            ArgumentError(
+                "$file_name, line $i: $(length(v) - skip_columns) values found, $n_val expected.",
+            ),
+        )
+        for j = 1:n_val
+            y = tryparse(Float64, v[n_skip + j])
+            isnothing(y) && throw(
+                ArgumentError("$file_name, line $i: \"$(v[n_skip + j])\" is not a number."),
+            )
+            x[j, k] = y
+        end
+    end
+    vectorized && (x = permutedims(x))
+    return reshape(x, size(x, 1), size(x, 2), 1)
 end
 
 """

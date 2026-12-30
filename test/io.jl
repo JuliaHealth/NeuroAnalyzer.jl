@@ -1820,6 +1820,49 @@ write(joinpath(bv_dir, "vect.eeg"), permutedims(bv_v, (1, 3, 2)))
 write(bv_h2,
     replace(bv_hdr, r"DataFile=.*" => "DataFile=vect.eeg", "MULTIPLEXED" => "VECTORIZED"))
 @test import_bv(bv_h2).data == eeg.data
+# signal as text: the numbers of the binary file, names of the channels in the first line
+bv_t = Float64.(reshape(ltoh.(reinterpret(Float32, bv_x)), 2, :))
+bv_row(x) = join(x, ' ')
+bv_txt(k...) = replace(
+    bv_hdr,
+    r"DataFile=.*" => "DataFile=text.dat",
+    "DataFormat=BINARY" => "DataFormat=ASCII",
+    "[Binary Infos]" => "[ASCII Infos]\nSkipLines=1",
+    k...,
+)
+bv_dat = joinpath(bv_dir, "text.dat")
+write(bv_h2, bv_txt())
+write(bv_dat, "chan1 chan2\n" * join(bv_row.(eachcol(bv_t)), '\n') * "\n")
+bv_l = import_bv(bv_h2)
+@test bv_l.data == eeg.data && bv_l.markers == eeg.markers
+# decimal comma, Windows line ends, a column with the numbers of the samples
+write(
+    bv_h2,
+    bv_txt("[Channel Infos]" => "DecimalSymbol=,\nSkipColumns=1\n[Channel Infos]"),
+)
+bv_c = ["$i\t" * replace(bv_row(x), "." => ",") for (i, x) in enumerate(eachcol(bv_t))]
+write(bv_dat, "sample chan1 chan2\r\n" * join(bv_c, "\r\n"))
+@test import_bv(bv_h2).data == eeg.data
+# one line per channel, with the name of the channel (also with a space)
+bv_vec = (
+    "MULTIPLEXED" => "VECTORIZED",
+    "[Channel Infos]" => "SkipColumns=1\nDataPoints=10000\n[Channel Infos]",
+)
+write(bv_h2, bv_txt(bv_vec...))
+write(bv_dat, "\nchan1 $(bv_row(bv_t[1, :]))\nchan 2 $(bv_row(bv_t[2, :]))\n")
+@test import_bv(bv_h2).data == eeg.data
+# errors: missing channel, missing value, text instead of a number, frequency domain
+write(bv_dat, "\nchan1 $(bv_row(bv_t[1, :]))\n")
+@test_throws "contains 1 channels" import_bv(bv_h2)
+write(bv_h2, bv_txt(bv_vec[2]))
+@test_throws "2 expected" import_bv(bv_h2)
+write(bv_h2, bv_txt())
+write(bv_dat, "chan1 chan2\n1 2\n3\n")
+@test_throws "line 3" import_bv(bv_h2)
+write(bv_dat, "chan1 chan2\n1 2\n3 ?\n")
+@test_throws "not a number" import_bv(bv_h2)
+write(bv_h2, bv_txt("NumberOfChannels" => "DataType=FREQUENCYDOMAIN\nNumberOfChannels"))
+@test_throws "frequencydomain" import_bv(bv_h2)
 
 @info "Test: import_set()"
 eeg = import_set(joinpath(testfiles_path, "eeg", "eeg-test-eeglab.set"))
