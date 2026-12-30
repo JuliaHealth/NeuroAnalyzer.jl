@@ -3990,6 +3990,86 @@ write(f_u, replace(hitachi_copy(v_oxy, 1, "Oxy"), "\n5," => "\n5,x"))
 @test_throws ArgumentError import_hitachi(joinpath(tmp, "missing.csv"))
 @test_throws ArgumentError import_hitachi(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 
+@info "Test: import_shimadzu()"
+# LABNIRS, hemoglobin (excerpt of a recording, 190-225 s; figshare 31839673, CC BY 4.0)
+f_shi = joinpath(testfiles_path, "nirs", "shimadzu", "fnirs-test-shimadzu.txt")
+n = import_recording(f_shi)
+r = n.header.recording
+@test r[:file_type] == "Shimadzu" && datatype(n) == "nirs"
+@test r[:channel_type] == repeat(["nirs_hbo", "nirs_hbr", "nirs_hbt"]; inner = 35)
+@test labels(n)[[1, 2, 36, 105]] == ["S1_D1 HbO", "S2_D1 HbO", "S1_D1 HbR", "S12_D12 HbT"]
+@test (length(r[:src_labels]), length(r[:det_labels]), nrow(n.locs)) == (12, 12, 24)
+# 0.039 s → 26 Hz
+@test sr(n) == 26 && signal_len(n) == round(Int64, 898 * 0.039 * 26)
+@test unique(r[:unit]) == ["μM·mm"]
+@test maximum(abs, n.data[71:105, :, 1] .- n.data[1:35, :, 1] .- n.data[36:70, :, 1]) < 0.1
+@test (r[:recording_date], r[:recording_time]) == ("2024-07-22", "15:36:44")
+# tasks 11 and 12 (without marks) at 199.914 and 221.910 s, first sample: 190.008 s
+@test n.markers.value == ["11", "12"] && all(==("stim"), n.markers.type)
+@test n.markers.start ≈ [199.914, 221.910] .- 190.008 atol = 0.02
+@test all(iszero, n.markers.length)
+@test occursin("First sample (s): 190.008", n.header.notes)
+@test occursin("ch-3 S2_D2", n.header.notes)
+
+# absorbance and hemoglobin (labnirs2snirf, MIT; 8 samples)
+f_abs = joinpath(testfiles_path, "nirs", "shimadzu", "fnirs-test-shimadzu_abs.txt")
+@test detect_format(f_abs) === :shimadzu
+n = import_shimadzu(f_abs)
+r = n.header.recording
+@test labels(n) == [
+    "S2_D1 780", "S2_D2 780", "S2_D1 805", "S2_D2 805", "S2_D1 830", "S2_D2 830",
+    "S2_D1 HbO", "S2_D2 HbO", "S2_D1 HbR", "S2_D2 HbR", "S2_D1 HbT", "S2_D2 HbT",
+]
+@test r[:src_labels] == ["S2"] && r[:det_labels] == ["D1", "D2"]
+@test r[:optode_pairs][1:2, :] == [1 1; 1 2]
+@test r[:wavelengths] == [780, 805, 830]
+@test r[:wavelength_index] == [1, 1, 2, 2, 3, 3, 0, 0, 0, 0, 0, 0]
+@test n.data[[1, 6], 1, 1] ≈ exp10.(-[0.770362, 0.635424])
+@test n.markers.value == ["1", "2", "mark"]
+@test n.markers.start ≈ [2, 4, 6] .* 0.021
+# the concentrations of od2conc() agree with those of the system (other extinction coefficients)
+n_od = delete_channel(n; ch = get_channel(n; type = ["nirs_hbo", "nirs_hbr", "nirs_hbt"]))
+n_od = od2conc(intensity2od(n_od))
+for t in ("nirs_hbo", "nirs_hbr")
+    a, b = (
+        vec(o.data[get_channel(o; ch = get_channel(o; type = t)), :, 1]') for
+        o in (n_od, n)
+    )
+    a, b = (
+        reduce(
+            vcat,
+            [x[k] .- x[k[1]] for k in (1:(length(x) ÷ 2), (length(x) ÷ 2 + 1):length(x))],
+        ) for x in (a, b)
+    )
+    @test NA.Statistics.cor(a, b) > 0.99 && 0.8 < sum(a .* b) / sum(abs2, b) < 1.2
+end
+
+# edited copies
+shi = read(f_abs, String)
+f_e = joinpath(tmp, "shimadzu.txt")
+# a task with a duration, Windows line ends, no "Comment" line
+write(
+    f_e,
+    replace(
+        shi, "\t00\t    0\t    1\t" => "\t01\t    0\t    1\t", "Comment\tcomment1\n" => "",
+        "\n" => "\r\n",
+    ),
+)
+m = import_shimadzu(f_e)
+@test m.data == n.data
+@test m.markers.value == ["1", "2", "mark"] && m.markers.length ≈ [2 * 0.021, 0, 0]
+# time that starts again, a value that is not a number, a missing pair, another file
+write(f_e, replace(shi, "     0.105\t" => "     0.000\t"))
+@test_throws ArgumentError import_shimadzu(f_e)
+write(f_e, replace(shi, "0.781117" => "abc"))
+@test_throws ArgumentError import_shimadzu(f_e)
+write(f_e, replace(shi, "(2,1)(2,2)" => "(2,1)"))
+@test_throws ArgumentError import_shimadzu(f_e)
+@test_throws ArgumentError import_shimadzu(joinpath(tmp, "missing.txt"))
+@test_throws ArgumentError import_shimadzu(
+    joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"),
+)
+
 @info "Test: import_nirx()"
 # MNE read_raw_nirx: the same samples (12.5 Hz, NeuroAnalyzer: exact ×2 upsampling to 25 Hz), channels
 # grouped by wavelength (MNE: S1_D2 760, S1_D2 850, S1_D9 760, …)

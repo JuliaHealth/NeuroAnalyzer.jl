@@ -306,6 +306,11 @@ function od2conc!(
         hb_pairs[(3 * idx - 2):(3 * idx), :] .= chp[idx1, :]'
     end
 
+    # (e.g. files with both kinds of signals, or od2conc() used twice)
+    any(in(rec[:label]), hb_label) && _warn(
+        "OBJ already contains concentration channels of the selected optode pairs: channel labels will be repeated.",
+    )
+
     # insert the new channels after the optical channels (described by :wavelength_index
     # and :optode_pairs), before the remaining (e.g. auxiliary) channels
     n_opt = length(rec[:wavelength_index])
