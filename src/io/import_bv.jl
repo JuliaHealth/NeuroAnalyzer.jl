@@ -124,8 +124,8 @@ function import_bv(
     if soft_filt_idx != 0 && soft_filt_idx + 2 <= length(vhdr)
         if lowercase(vhdr[soft_filt_idx + 2]) != "disabled"
             _info(
-                "Embedded software filters are not implemented yet; " *
-                "if you have such a file, please send it to adam.wysokinski@neuroanalyzer.org",
+                "Embedded software filters are not supported; " *
+                "please send this file to adam.wysokinski@neuroanalyzer.org",
             )
         end
     end
@@ -355,8 +355,8 @@ function import_bv(
 
     data_orientation in ("multiplexed", "vectorized") || throw(
         ArgumentError(
-            "Data orientation \"$data_orientation\" is not supported. " *
-            "Please send this file to adam.wysokinski@neuroanalyzer.org",
+            "Data orientation \"$data_orientation\" is not supported; " *
+            "please send this file to adam.wysokinski@neuroanalyzer.org",
         ),
     )
     # per-channel resolution (gain) and unit conversion
@@ -370,8 +370,8 @@ function import_bv(
         else
             throw(
                 ArgumentError(
-                    "Binary format \"$binary_format\" is not supported. " *
-                    "Please send this file to adam.wysokinski@neuroanalyzer.org",
+                    "Binary format \"$binary_format\" is not supported; " *
+                    "please send this file to adam.wysokinski@neuroanalyzer.org",
                 ),
             )
         end
@@ -411,8 +411,8 @@ function import_bv(
     else
         throw(
             ArgumentError(
-                "Data format \"$data_format\" is not supported. " *
-                "Please send this file to adam.wysokinski@neuroanalyzer.org",
+                "Data format \"$data_format\" is not supported; " *
+                "please send this file to adam.wysokinski@neuroanalyzer.org",
             ),
         )
     end

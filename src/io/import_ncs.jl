@@ -126,7 +126,7 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NA.NEURO
 
     ch_n = length(unique(dwChannelNumber))
     ch_n > 1 && _warn(
-        "Multi-channel NCS files are not implemented yet; " *
+        "Multi-channel NCS files are not supported; " *
         "please send this file to adam.wysokinski@neuroanalyzer.org",
     )
 

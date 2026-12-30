@@ -640,7 +640,7 @@ function _fiff_decode(dtype::Integer, buf::AbstractVector{UInt8})
     v = _fiff_elements(t, buf)
     if isnothing(v)
         _warn(
-            "FIFF data type $(_find_fiff_dt(t)) ($t) is not implemented; please send this file to adam.wysokinski@neuroanalyzer.org",
+            "FIFF data type $(_find_fiff_dt(t)) ($t) is not supported; please send this file to adam.wysokinski@neuroanalyzer.org",
         )
         return nothing
     end
@@ -665,7 +665,7 @@ function _fiff_matrix(dtype::Integer, buf::AbstractVector{UInt8})
     T = _fiff_eltype(t)
     if isnothing(T) || !(t in (3, 4, 5, 20, 21))
         _warn(
-            "FIFF matrix of $(_find_fiff_dt(t)) is not implemented; please send this file to adam.wysokinski@neuroanalyzer.org",
+            "FIFF matrix of $(_find_fiff_dt(t)) is not supported; please send this file to adam.wysokinski@neuroanalyzer.org",
         )
         return nothing
     end

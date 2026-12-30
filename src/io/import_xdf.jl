@@ -87,7 +87,7 @@ function import_xdf(
     length(eeg_idx) > 0 || throw(ArgumentError("EEG streams not found in the $file_name."))
     length(eeg_idx) == 1 || throw(
         ArgumentError(
-            "Importing files with > 1 EEG streams is not implemented yet; if you have such a file, please send it to adam.wysokinski@neuroanalyzer.org",
+            "Files with more than one EEG stream are not supported; please send this file to adam.wysokinski@neuroanalyzer.org",
         ),
     )
 
