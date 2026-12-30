@@ -1007,6 +1007,23 @@ epoch_reject!(e_bm; ch = "eeg", method = :flat)
 e_bm.epochs.reject .= false
 epoch_reject!(e_bm; ch = "eeg", method = :flat, bad_markers = false)
 @test findall(e_bm.epochs.reject) == [2]
+# a segment longer than its epoch: the next epoch is rejected only if it is its continuation in
+# the recording
+e_long = deepcopy(eeg)
+e_long.markers = e_long.markers[1:0, :]
+for t in (20.0, 22.0, 100.0)
+    add_marker!(e_long; type = "stim", start = t, value = "A")
+end
+add_marker!(e_long; type = "BAD", start = 21.5, len = 1.0, value = "manual")
+add_marker!(e_long; type = "BAD", start = 23.5, len = 2.0, value = "manual")
+e_long2 = epoch(e_long; marker_value = "A", ep_len = 2, exclude_bad_segments = false)
+@test NA._bad_marker_epochs(e_long2, ["Fp1"]) == [1, 2]
+delete_epoch!(e_long2; ep = 2)
+epoch_reject!(e_long2; ch = "eeg", method = Symbol[])
+@test e_long2.epochs.onset == [20.0, 100.0] && e_long2.epochs.reject == [true, false]
+# fixed-length epochs: all epochs of the segment
+e_long3 = epoch(e_long; ep_len = 1, exclude_bad_segments = false)
+@test NA._bad_marker_epochs(e_long3, ["Fp1"]) == [22, 23, 24, 25, 26]
 @test_throws ArgumentError epoch_reject!(
     e_bm;
     ch = "eeg",
@@ -1975,6 +1992,42 @@ let fs = 100, x = reshape(collect(1.0:4000.0), 2, 2000, 1)
     @test first_smp(b, "boundary") == [201]
     m = merge_epochs(epoch(b; ep_len = 2))
     @test first_smp(m, "boundary") == 201:200:1601
+
+    # pauses of a known length (100.5 s after 3 s, 7 s after 6 s) are included in the onsets
+    p = trim(c; seg = (0, 9.99), keep = true)
+    add_marker!(p; type = "boundary", start = 3, value = "gap: 100.5 s")
+    add_marker!(p; type = "boundary", start = 6, value = "gap: 7.0 s")
+    add_marker!(p; type = "boundary", start = 8, value = "gap")
+    ep = epoch(p; ep_len = 2)
+    @test ep.epochs.onset ≈ [0, 2, 104.5, 113.5, 115.5]
+    @test epoch(p; marker_value = ["a", "b"], ep_len = 1).epochs.onset ≈ [1.5, 114.7]
+    # (the last sample before the pause, the first one after it)
+    @test epoch(p; ep_len = 2.99).epochs.onset ≈ [0, 2.99, 5.98 + 100.5]
+    @test epoch(p; ep_len = 3).epochs.onset ≈ [0, 103.5, 113.5]
+    @test subepoch(ep; ep_start = 0.5, ep_end = 1.5).epochs.onset ≈
+          [0.5, 2.5, 105, 114, 116]
+    @test subepoch(ep; ep_start = 1, ep_end = 1.5).epochs.onset ≈
+          [1, 103.5, 105.5, 114.5, 116.5]
+    # deleted beginning, kept segments
+    onset(o) = o.epochs.onset[1]
+    @test onset(trim(p; seg = (0, 2.98))) ≈ 2.99
+    @test onset(trim(p; seg = (0, 2.99))) ≈ 103.5
+    @test onset(trim(p; seg = (5, 7))) == 0
+    @test onset(trim(p; seg = (2.99, 5), keep = true)) ≈ 2.99
+    @test onset(crop(p; seg = (3, 5))) ≈ 103.5
+    @test epoch(trim(p; seg = (0, 2.99)); ep_len = 1).epochs.onset ≈
+          [103.5, 104.5, 105.5, 113.5, 114.5, 115.5, 116.5]
+    # epochs separated only by a pause are consecutive: the markers are not changed
+    @test NA._epochs_cont(ep) == [false, true, true, true, true]
+    @test isequal(merge_epochs(ep; boundaries = :gaps).markers, p.markers)
+    @test !NA._epochs_overlap(ep.epochs, 200, fs)
+    # bad segments longer than their epochs continue after a pause
+    add_marker!(p; type = "BAD", start = 5.5, len = 1, value = "y")
+    ep = epoch(p; ep_len = 2, exclude_bad_segments = false)
+    @test NA._bad_marker_epochs(ep, ["Fp1"]) == [2, 3, 4]
+    # the epoch before the joint was deleted: the time between the epochs is not only the pause
+    d = merge_epochs(delete_epoch(ep; ep = 3); boundaries = :gaps)
+    @test d.markers[d.markers.type .== "boundary", :value] == ["gap: 100.5 s", "epoch", "gap"]
 
     # overlapping epochs: the shared parts are repeated
     o = epoch(c; ep_len = 2, overlap = 1)

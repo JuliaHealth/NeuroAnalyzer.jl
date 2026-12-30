@@ -75,6 +75,8 @@ function import_ctf(
         end
     end
 
+    # time of the first sample of the recording
+    clk0 = isnothing(clk) ? 0.0 : data[clk, 1, 1]
     # trials: continuous signal or epochs
     ep_n = size(data, 3)
     averaged = h.nave > 0
@@ -133,6 +135,9 @@ function import_ctf(
             t0 = t0, condition = cond[sel], averaged = averaged, nave = h.nave,
             extra = Pair{Symbol, Any}[:reject => bad[sel]],
         )
+        # onsets of the trials (system clock), with the breaks between them
+        isnothing(clk) || averaged ||
+            push!(epochs.extra, :onset => data[clk, 1, :] .- clk0)
     end
 
     # types of the channels

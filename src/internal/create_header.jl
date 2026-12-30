@@ -298,8 +298,7 @@ function _create_recording_meg(;
     # hpi: :freqs (Hz), :dig (n_coils × 3, head frame, m), :coil_no
     # first_time: time (s) of the first sample from the start of the acquisition (FIFF
     # first_samp / sampling rate); MaxFilter / MNE-Python head positions are relative to it
-    # normalize time separator (MEG files sometimes use '.' instead of ':')
-    recording_time = replace(recording_time, '.' => ':')
+    recording_time = _time_separator(recording_time)
     d = _common_recording_fields(;
         data_type, file_name, file_type, recording,
         recording_date, recording_time,

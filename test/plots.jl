@@ -2187,6 +2187,48 @@ add_marker!(e_rj2; type = "BAD", start = 8.0, len = 15.0, value = "manual")
 @test shaded(axes_of(plot_ep(e_rj2; ch = "Fp1", gui = false))[1], NA._BAD_SEG_COLOR) ==
       [(8.0, 20.0)]
 
+# markers with a duration: shaded in the colors of their lines (also those of some channels),
+# not the instantaneous ones (0 or 1 sample) nor the bad segments (red)
+# (x-range, y-range) and colors of the rectangles with one color each
+function segments(ax)
+    ps = [p for p in ax.scene.plots if p isa GLMakie.Poly && p.color[] isa Vector]
+    isempty(ps) && return (rects = [], color = [])
+    rr = map(only(ps)[1][]) do r
+        (x, y), (w, h) = r.origin, r.widths
+        return round.((x, x + w, y, h); digits = 3)
+    end
+    return (rects = rr, color = only(ps).color[])
+end
+rgb(c) = (c.r, c.g, c.b)
+e_seg = deepcopy(eeg)
+e_seg.markers = e_seg.markers[1:0, :]
+add_marker!(e_seg; type = "stim", start = 1.0, len = 2.0, value = "A")
+add_marker!(e_seg; type = "stim", start = 4.0, len = 1.5, value = "B", ch = ["Fp2", "O1"])
+add_marker!(e_seg; type = "stim", start = 6.0, value = "A")
+add_marker!(e_seg; type = "stim", start = 7.0, len = 1 / sr(eeg), value = "A")
+add_marker!(e_seg; type = "BAD", start = 8.0, len = 1.0, value = "manual")
+p = plot_cont(e_seg; ch = ["Fp1", "Fp2"], gui = false)
+g = segments(axes_of(p)[1])
+@test g.rects == [(1.0, 3.0, 0.5, 2.0), (4.0, 5.5, 1.5, 1.0)]
+lin = only(p for p in axes_of(p)[1].scene.plots if p isa GLMakie.Makie.VLines).color[]
+@test rgb.(g.color) == rgb.(lin[1:2]) && all(c -> c.alpha ≈ NA._MARKER_SEG_ALPHA, g.color)
+@test shaded(axes_of(p)[1], NA._BAD_SEG_COLOR) == [(8.0, 9.0)]
+@test isempty(
+    segments(axes_of(plot_cont(e_seg; ch = "Fp1", markers = false, gui = false))[1]).rects,
+)
+# black segments are paler than the rejected epochs
+g = segments(axes_of(plot_cont(e_seg; ch = "Fp1", mono = true, gui = false))[1])
+@test only(g.color).alpha < NA._REJECTED_COLOR[2]
+# epochs: cut at the end of the epoch, unless the next one is its continuation
+add_marker!(e_seg; type = "stim", start = 18.0, len = 15.0, value = "C")
+e_seg2 = epoch(e_seg; ep_len = 10, exclude_bad_segments = false)
+keep_epoch!(e_seg2; ep = [1, 2, 5])
+g = segments(axes_of(plot_ep(e_seg2; ch = ["Fp1", "Fp2"], gui = false))[1])
+@test g.rects ==
+      [(1.0, 3.0, 0.5, 2.0), (4.0, 5.5, 1.5, 1.0), (18.0, 20.0, 0.5, 2.0)]
+add_marker!(e_rj; type = "stim", start = 5.0, len = 1.0, value = "A")
+add_marker!(e_rj; type = "stim", start = 52.0, len = 3.0, value = "B")
+
 # interactive: epochs are selected with a click, marked with b, unmarked with u, deleted with d
 wnd = @async plot_ep(e_rj; ch = ["Fp1", "Fp2"], n_epochs = 5)
 timedwait(60) do
@@ -2233,6 +2275,133 @@ press_key(GLMakie.Keyboard.d)
 @test shaded(axes_of(fig)[1], NA._REJECTED_COLOR) == [(10.0, 20.0)]
 @test shaded(axes_of(fig)[1], NA._BAD_SEG_COLOR) == [(22.0, 24.0), (31.0, 34.0)]
 @test shaded(ax_bar, NA._BAD_SEG_BAR_COLOR) == [(2.2, 2.4), (3.1, 3.4)]
+@test segments(axes_of(fig)[1]).rects == [(42.0, 45.0, 0.5, 2.0)]
+close(GLMakie.Makie.getscreen(fig.scene))
+@test isnothing(fetch(wnd))
+
+@info "Test: channel labels colored by channel type"
+# labels and their colors drawn on the axis of the signal
+function label_colors(p)
+    GLMakie.colorbuffer(p)
+    return [
+        l isa String ? l => nothing : only(l.children) => l.attributes[:color] for
+        l in axes_of(p)[1].yaxis.ticklabels[]
+    ]
+end
+let ch = ["Fp1", "EOG1", "Fp2", "ECG"]
+    e_cc = deepcopy(eeg)
+    e_cc.header.recording[:channel_type][NA._ch_idx(e_cc, "Fp2")] .= "mag"
+    e_cc.header.recording[:channel_type][NA._ch_idx(e_cc, ["EOG1", "ECG"])] = ["eog", "ecg"]
+    ep_cc = epoch(e_cc; ep_len = 10)
+    lbl, types = ["Fp2", "Fp1", "EOG1", "ECG"], ["mag", "eeg", "eog", "ecg"]
+    ref = lbl .=> NA._ctype_color.(types)
+    @test allunique(last.(ref))
+    for o in (e_cc, ep_cc)
+        @test label_colors(NA.plot(o; ch, gui = false)) == (lbl .=> nothing)
+        @test label_colors(NA.plot(o; ch, color_ch = true, gui = false)) == ref
+        @test label_colors(NA.plot(o, o; ch, gui = false)) == (lbl .=> nothing)
+        @test label_colors(NA.plot(o, o; ch, color_ch = true, gui = false)) == ref
+        @test label_colors(NA.plot(o; ch, color_ch = true, mono = true, gui = false)) ==
+              (lbl .=> nothing)
+        # butterfly: labels of the types
+        @test label_colors(
+            NA.plot(o; ch, type = :butterfly, color_ch = true, gui = false),
+        ) == (uppercase.(types) .=> last.(ref))
+    end
+    # the object order of the channels
+    @test Set(label_colors(NA.plot(e_cc; ch, group_ch = false, color_ch = true, gui = false))) ==
+          Set(ref)
+end
+@test NA._ctype_color("nirs_hrf_hbo") == NA._ctype_color("nirs_hbo") != GLMakie.RGBf(0, 0, 0)
+@test NA._ctype_color("ref") == NA._ctype_color("other") == GLMakie.RGBf(0, 0, 0)
+# readable on a white background: contrast of at least 4.5
+let l(x) = x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055)^2.4
+    @test all(values(NA._CTYPE_COLORS)) do c
+        return 1.05 / (0.2126 * l(c.r) + 0.7152 * l(c.g) + 0.0722 * l(c.b) + 0.05) >= 4.5
+    end
+end
+@test all(in(NA._CHANNEL_TYPES), keys(NA._CTYPE_COLORS))
+
+@info "Test: time axis of the signal plots"
+# labels drawn on the axis of the signal
+tick_labels(p) = (GLMakie.colorbuffer(p); axes_of(p)[1].xaxis.ticklabels[])
+e_ta = deepcopy(eeg)
+e_ta.markers = e_ta.markers[1:0, :]
+e_ta.header.recording[:recording_time] = "22:59:58"
+p = plot_cont(e_ta; ch = "Fp1", seg = (60, 70), time_axis = :hms, gui = false)
+@test tick_labels(p)[[1, end]] == ["00:01:00", "00:01:10"]
+@test axes_of(p)[1].xlabel[] == "Time [hh:mm:ss]"
+p = NA.plot(e_ta; ch = "Fp1", seg = (0, 10), time_axis = :clock, gui = false)
+@test tick_labels(p)[[1, end]] == ["22:59:58", "23:00:08"]
+p2 = NA.plot(e_ta, e_ta; ch = "Fp1", time_axis = :clock, gui = false)
+@test tick_labels(p2) == tick_labels(p)
+@test axes_of(NA.plot(e_ta; ch = "Fp1", gui = false))[1].xlabel[] == "Time [s]"
+# deleted beginning: the onset is used; a segment cut out: its length is not known
+start_ta = 22 * 3600 + 59 * 60 + 58
+@test NA._time_parts(trim(e_ta; seg = (0, 30)), :clock)[1][3] ≈ start_ta + 30 atol = 0.01
+msg_ta = tempname()
+open(msg_ta, "w") do io
+    return redirect_stdout(() -> NA._time_parts(trim(e_ta; seg = (30, 40)), :clock), io)
+end
+@test occursin("discontinuities of an unknown length", read(msg_ta, String))
+# a pause of a known length
+e_gap = deepcopy(e_ta)
+add_marker!(e_gap; type = "boundary", start = 20.0, value = "gap: 100.5 s")
+@test NA._time_parts(e_gap, :clock) ==
+      [(0.0, 20.0, start_ta), (20.0, e_ta.time_pts[end] + 1 / sr(e_ta), start_ta + 100.5)]
+# the same parts after epoching: the pause at the joint of epochs, inside an epoch
+for ep_len in (10, 8)
+    e_gap2 = epoch(e_gap; ep_len = ep_len)
+    x2 = nepochs(e_gap2) * ep_len
+    @test all(
+        all(a .≈ b) for (a, b) in zip(
+            NA._time_parts(e_gap2, :clock),
+            [(0.0, 20.0, start_ta), (20.0, x2, start_ta + 100.5)],
+        )
+    )
+    @test length(NA._time_parts(e_gap2, :clock)) == 2
+end
+# deleted beginning, with the pause
+@test NA._time_parts(trim(e_gap; seg = (0, 30)), :clock)[1][3] ≈ start_ta + 130.5 atol = 0.01
+# epochs: consecutive epochs are one part, others have their own times
+e_ta10 = epoch(e_ta; ep_len = 10)
+@test length(NA._time_parts(e_ta10, :clock)) == 1
+keep_epoch!(e_ta10; ep = [1, 2, 7])
+@test NA._time_parts(e_ta10, :clock) ==
+      [(0.0, 20.0, start_ta), (20.0, 30.0, start_ta + 40)]
+p = plot_ep(e_ta10; ch = "Fp1", n_epochs = 3, time_axis = :clock, gui = false)
+@test tick_labels(p) ==
+      ["23:00:00", "23:00:05", "23:00:10", "23:00:15", "23:01:00", "23:01:05"]
+@test plot_ep(e_ta10, e_ta10; ch = "Fp1", time_axis = :hms, gui = false) isa GLMakie.Figure
+# not known: start time, onsets, several recordings
+e_no = deepcopy(e_ta)
+e_no.header.recording[:recording_time] = ""
+@test_throws ArgumentError plot_cont(e_no; ch = "Fp1", time_axis = :clock, gui = false)
+@test plot_cont(e_no; ch = "Fp1", time_axis = :hms, gui = false) isa GLMakie.Figure
+e_ta10.epochs.source[3] = "other"
+@test_throws ArgumentError plot_ep(e_ta10; ch = "Fp1", time_axis = :clock, gui = false)
+@test_throws ArgumentError plot_cont(e_ta; ch = "Fp1", time_axis = :x, gui = false)
+# interactive: the times are updated after the beginning of the signal is deleted (two clicks, d)
+e_del = deepcopy(e_ta)
+wnd = @async plot_cont(e_del; ch = ["Fp1", "Fp2"], seg = (0, 10), time_axis = :clock)
+timedwait(60) do
+    scr = GLMakie.Makie.getscreen(GLMakie.current_figure().scene)
+    return istaskdone(wnd) || !isnothing(scr)
+end
+fig = GLMakie.current_figure()
+sleep(1)
+for x in (0.001, 0.5)
+    vp = axes_of(fig)[1].scene.viewport[]
+    GLMakie.events(fig).mouseposition[] =
+        (vp.origin[1] + x * vp.widths[1], vp.origin[2] + 0.5 * vp.widths[2])
+    GLMakie.events(fig).mousebutton[] =
+        GLMakie.Makie.MouseButtonEvent(GLMakie.Mouse.left, GLMakie.Mouse.press)
+end
+GLMakie.events(fig).keyboardbutton[] =
+    GLMakie.Makie.KeyEvent(GLMakie.Keyboard.d, GLMakie.Keyboard.press)
+@test signal_len(e_del) == signal_len(e_ta) - 5 * sr(e_ta) - 1
+@test NA._time_parts(e_del, :clock)[1][3] ≈ start_ta + 5 atol = 0.01
+@test tick_labels(fig)[[1, end]] == ["23:00:04", "23:00:13"]
 close(GLMakie.Makie.getscreen(fig.scene))
 @test isnothing(fetch(wnd))
 

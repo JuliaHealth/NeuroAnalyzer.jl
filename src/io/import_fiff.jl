@@ -1374,12 +1374,7 @@ function import_fiff(
     rec_d, rec_t = if isnothing(date)
         "", ""
     else
-        (
-            string(Dates.day(date)) * "-" * string(Dates.month(date)) * "-" *
-            string(Dates.year(date)),
-            string(Dates.hour(date)) * ":" * string(Dates.minute(date)) * ":" *
-            string(Dates.second(date)),
-        )
+        Dates.format(date, "yyyy-mm-dd"), Dates.format(date, "HH:MM:SS")
     end
 
     lp = isnothing(mi[:lowpass]) ? 0 : round(mi[:lowpass]; digits = 1)
@@ -1441,6 +1436,9 @@ function import_fiff(
             _info(
                 "SSP projectors (e.g. EEG average reference) are not stored for EEG-only data",
             )
+        # (EEG objects have no field for the time between the start of the acquisition and the first
+        # sample, `first_time` of MEG objects)
+        rec_d, rec_t = _shift_date_time(rec_d, rec_t, first_samp / sampling_rate)
         _create_recording_eeg(;
             data_type = data_type,
             file_name = file_name,

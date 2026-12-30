@@ -510,14 +510,178 @@ const _BAD_SEG_COLOR = (:red, 0.15)
 const _BAD_SEG_BAR_COLOR = (:red, 0.4)
 const _REJECTED_COLOR = (:black, 0.12)
 
-"""
-    _bad_segment_rects(obj, row, n)
+# ------------------------------------------------------------------------------
+# time axis of the signal plots (`time_axis`): seconds, hh:mm:ss or the time of day
+# ------------------------------------------------------------------------------
 
-Rectangles of the bad segments (markers of type `"BAD"`) in the signal plots, in seconds: over all `n` rows (marker of all channels) or over the rows of its channels. In epoched objects, a segment ends with its epoch, unless the next epoch is its continuation in the recording.
+# distances between the ticks (s)
+const _TIME_STEPS = [
+    0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300,
+    600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400,
+]
+
+_time_axis_label(time_axis::Symbol)::String =
+    time_axis === :s ? "Time [s]" :
+    time_axis === :hms ? "Time [hh:mm:ss]" : "Time of day [hh:mm:ss]"
+
+"""
+    _time_parts(obj, time_axis)
+
+Continuous parts of the signal: first and last time in the plot (s) and the number of seconds added to them in the labels of the time axis. The parts differ only for `:clock`: interruptions of the recording of a known length (`boundary` markers `"gap: … s"`) and epochs, each with its own onset.
+
+A warning is given if there are discontinuities of an unknown length, e.g. segments cut out by `trim()`: the times after them are too early.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: plotted object
+- `time_axis::Symbol`: `:s`, `:hms` or `:clock`
+
+# Returns
+
+- `Vector{NTuple{3, Float64}}`
+"""
+function _time_parts(obj::NA.NEURO, time_axis::Symbol)::Vector{NTuple{3, Float64}}
+    _check_var(time_axis, [:s, :hms, :clock], "time_axis")
+    time_axis === :clock || return [(-Inf, Inf, 0.0)]
+    t0 = _recording_start(obj)
+    isnothing(t0) && throw(
+        ArgumentError(
+            "The start time of the recording is not known (obj.header.recording[:recording_time]); use time_axis = :hms.",
+        ),
+    )
+    tbl = _epochs_table(obj)
+    allequal(tbl[!, :source]) || throw(
+        ArgumentError(
+            "The epochs are from several recordings, only the start time of one is known; use time_axis = :hms.",
+        ),
+    )
+    onset = tbl[!, :onset]
+    any(isfinite, onset) ||
+        throw(ArgumentError("The onset of the signal is not known; use time_axis = :hms."))
+    fs, ep_n = sr(obj), nepochs(obj)
+    l = epoch_len(obj)
+
+    # discontinuities inside the signal: position, length (NaN: unknown)
+    cuts = Base.filter!(c -> 1 < c[1] < l * ep_n, _boundary_gaps(obj.markers, fs))
+    # (the joints of epochs are not discontinuities: each epoch has its onset)
+    ep_n > 1 && Base.filter!(c -> (c[1] - 1) % l != 0, cuts)
+    any(isnan, values(cuts)) && _warn(
+        "The signal has discontinuities of an unknown length (boundary markers): the time of day after them is too early.",
+    )
+
+    parts = NTuple{3, Float64}[]
+    for ep = 1:ep_n
+        isfinite(onset[ep]) || continue
+        s1 = (ep - 1) * l + 1
+        off = t0 + onset[ep] - (s1 - 1) / fs
+        for s in sort!([s for s in keys(cuts) if s1 < s <= ep * l])
+            isnan(cuts[s]) && continue
+            push!(parts, ((s1 - 1) / fs, (s - 1) / fs, off))
+            s1 = s
+            off += cuts[s]
+        end
+        push!(parts, ((s1 - 1) / fs, ep * l / fs, off))
+    end
+    # parts that follow one another in the recording are joined
+    out = parts[1:1]
+    for p in parts[2:end]
+        q = out[end]
+        if abs(p[1] - q[2]) < 0.5 / fs && abs(p[3] - q[3]) < 0.5 / fs
+            out[end] = (q[1], p[2], q[3])
+        else
+            push!(out, p)
+        end
+    end
+    return out
+end
+
+# figure padding (left, right, bottom, top): space for the last label of the time axis (hh:mm:ss)
+_signal_padding(time_axis::Symbol)::NTuple{4, Int64} =
+    (10, time_axis === :s ? 20 : 45, 10, 10)
+
+# time `v` × 10^-d s as hh:mm:ss, with `d` decimals
+function _hms(v::Int64, d::Int64)::String
+    s, f = divrem(v, 10^d)
+    m, s = divrem(s, 60)
+    h, m = divrem(m, 60)
+    return join(lpad.((h, m, s), 2, '0'), ":") * (d == 0 ? "" : "." * lpad(f, d, '0'))
+end
+
+"""
+    _time_ticks(parts, x1, x2; <keyword arguments>)
+
+Ticks of a time axis from `x1` to `x2` (s), at round times (e.g. every 15 s).
+
+# Arguments
+
+- `parts::Vector{NTuple{3, Float64}}`: see `_time_parts()`
+- `x1::Real`, `x2::Real`: limits of the axis
+- `day::Bool`: time of day: begins again at 00:00:00 after 24 hours
+- `n::Int64=10`: approximate largest number of ticks
+
+# Returns
+
+- `Tuple{Vector{Float64}, Vector{String}}`: positions, labels
+"""
+function _time_ticks(
+    parts::Vector{NTuple{3, Float64}},
+    x1::Real,
+    x2::Real;
+    day::Bool,
+    n::Int64 = 10,
+)::Tuple{Vector{Float64}, Vector{String}}
+    k = findfirst(>=((x2 - x1) / n * (1 - 1e-9)), _TIME_STEPS)
+    step = isnothing(k) ? _TIME_STEPS[end] : _TIME_STEPS[k]
+    d = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3
+    # shorter distances (between the parts): the labels would overlap
+    d_min = 0.75 * (x2 - x1) / n
+    pos, lab = Float64[], String[]
+    for (a, b, off) in parts
+        a, b = max(a, x1), min(b, x2)
+        a <= b || continue
+        for i in ceil(Int64, (a + off) / step - 1e-6):floor(Int64, (b + off) / step + 1e-6)
+            x = clamp(i * step - off, x1, x2)
+            isempty(pos) || x - pos[end] >= d_min || continue
+            v = round(Int64, i * step * 10^d)
+            push!(pos, x)
+            push!(lab, _hms(day ? mod(v, 86400 * 10^d) : v, d))
+        end
+    end
+    return pos, lab
+end
+
+# properties of the time axis of the signal plots; `bar`: time bar below the signal
+function _time_axis_kwargs(
+    parts::Vector{NTuple{3, Float64}},
+    time_axis::Symbol;
+    bar::Bool = false,
+)::NamedTuple
+    if time_axis === :s
+        return bar ? (; xticks = LinearTicks(25)) : _TIME_AXIS_KWARGS
+    end
+    ticks(x1, x2) = _time_ticks(parts, x1, x2; day = time_axis === :clock)
+    bar && return (; xticks = ticks)
+    # (no minor ticks between parts with other times)
+    return (;
+        xticks = ticks,
+        xminorticksvisible = length(parts) == 1,
+        xminorticks = IntervalsBetween(5),
+    )
+end
+
+# opacity of the shading of the other markers with a duration (signal, time bar)
+const _MARKER_SEG_ALPHA = 0.15
+const _MARKER_SEG_BAR_ALPHA = 0.3
+
+"""
+    _segment_rects(obj, sel, row, n)
+
+Rectangles of the markers `sel` in the signal plots, from their start to their end, in seconds: over all `n` rows (marker of all channels) or over the rows of its channels. In epoched objects, a marker ends with its epoch, unless the next epoch is its continuation in the recording.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: plotted object
+- `sel::AbstractVector{Bool}`: selected rows of `obj.markers`
 - `row::Function`: row of the channel (number) in the plot; `nothing`: not plotted
 - `n::Int64`: number of rows
 
@@ -526,37 +690,58 @@ Rectangles of the bad segments (markers of type `"BAD"`) in the signal plots, in
 Named tuple:
 
 - `rects::Vector{GLMakie.Rect2f}`: over the signals
-- `spans::Vector{GLMakie.Rect2f}`: over the time bar (height: 0–1)
+- `idx::Vector{Int64}`: marker (row of `obj.markers`) of each of `rects`
+- `spans::Vector{GLMakie.Rect2f}`: over the time bar (height: 0–1), one for each selected marker
 """
-function _bad_segment_rects(
+function _segment_rects(
     obj::NA.NEURO,
+    sel::AbstractVector{Bool},
     row::Function,
     n::Int64,
-)::@NamedTuple{rects::Vector{GLMakie.Rect2f}, spans::Vector{GLMakie.Rect2f}}
+)::@NamedTuple{
+    rects::Vector{GLMakie.Rect2f}, idx::Vector{Int64}, spans::Vector{GLMakie.Rect2f},
+}
     fs = sr(obj)
-    m = obj.markers[obj.markers[!, :type] .== "BAD", :]
+    m = obj.markers[sel, :]
     if nepochs(obj) > 1
         l = epoch_len(obj)
-        m = _markers_cut(m, _epochs_cont(_epochs_table(obj), l, fs), l, fs)
+        m = _markers_cut(m, _epochs_cont(obj), l, fs)
     end
     lbl = labels(obj)
     rects = GLMakie.Rect2f[]
+    idx = Int64[]
     spans = GLMakie.Rect2f[]
-    for i in axes(m, 1)
+    for (i, k) in enumerate(findall(sel))
         x0 = Float32(m[i, :start])
         w = Float32(max(m[i, :length], 1 / fs))
         push!(spans, GLMakie.Rect2f(x0, 0, w, 1))
         if isempty(m[i, :channel])
             push!(rects, GLMakie.Rect2f(x0, 0.5, w, n))
+            push!(idx, k)
         else
             c = Base.filter(!isnothing, [findfirst(==(l), lbl) for l in m[i, :channel]])
             for r in unique(Base.filter(!isnothing, map(row, c)))
                 push!(rects, GLMakie.Rect2f(x0, r - 0.5, w, 1))
+                push!(idx, k)
             end
         end
     end
-    return (; rects, spans)
+    return (; rects, idx, spans)
 end
+
+# bad segments: markers of type "BAD"
+_bad_segment_rects(obj::NA.NEURO, row::Function, n::Int64)::NamedTuple =
+    _segment_rects(obj, obj.markers[!, :type] .== "BAD", row, n)
+
+# other markers with a duration (longer than one sample: instantaneous events)
+_marker_segments(obj::NA.NEURO)::BitVector =
+    (obj.markers[!, :type] .!= "BAD") .& (obj.markers[!, :length] .* sr(obj) .> 1.5)
+
+# shading of markers in the colors `col` of their lines; black is paler, so that it is not
+# mistaken for a rejected epoch
+_segment_colors(col::Vector{GLMakie.RGBAf}, alpha::Real)::Vector{GLMakie.RGBAf} = [
+    GLMakie.RGBAf(c.r, c.g, c.b, iszero(c.r + c.g + c.b) ? alpha / 3 : alpha) for c in col
+]
 
 # continuous color scale `name`, or the monochrome color scale
 _palette(name::Symbol; mono::Bool) = mono ? _MONO_CMAP : name
@@ -840,6 +1025,32 @@ function _ctype_label(t::AbstractString)::String
     end
     return uppercase(t)
 end
+
+# colors of the channel labels (`color_ch`), the same in every plot; darker than those of the
+# categorical palette, which are too light for text; other types are black
+const _CTYPE_COLORS = let
+    blue, green, red = (0.0, 0.45, 0.7), (0.0, 0.45, 0.33), (0.8, 0.0, 0.0)
+    violet, brown = (0.38, 0.27, 0.78), (0.5, 0.38, 0.0)
+    orange, purple = (0.75, 0.3, 0.0), (0.65, 0.2, 0.5)
+    Dict(
+        k => GLMakie.RGBf(c...) for (c, types) in (
+            blue => ("eeg", "seeg", "ecog", "ieeg", "csd", "nirs_int", "nirs_hbr", "accel"),
+            green => ("meg", "grad", "nirs_hbt", "magfld"),
+            violet => ("mag", "eda", "nirs_od", "nirs_hrf_dod"),
+            brown => ("eog", "orient"),
+            orange => ("ecg", "angvel"),
+            purple => ("emg", "mep"),
+            red => ("nirs_hbo",),
+        ) for k in types
+    )
+end
+_ctype_color(t::AbstractString)::GLMakie.RGBf =
+    get(_CTYPE_COLORS, replace(t, "nirs_hrf_hb" => "nirs_hb"), GLMakie.RGBf(0, 0, 0))
+
+# channel labels of the y-axis, in the colors of the channel types if `color` (an axis has one
+# color for all tick labels: each label is a rich text)
+_channel_labels(lbl::Vector{String}, types::Vector{String}; color::Bool)::Vector =
+    color ? [GLMakie.rich(l; color = _ctype_color(t)) for (l, t) in zip(lbl, types)] : lbl
 
 # scale and center the rows `g_idx` of `s` (channels of one type) in place, negating them for
 # the reversed y-axis; return the common scale (`NaN` for types scaled channel by channel);

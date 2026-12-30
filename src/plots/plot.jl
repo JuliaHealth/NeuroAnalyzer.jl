@@ -19,10 +19,12 @@ Bad segments (markers of type `"BAD"`) are shaded in red, epochs marked as rejec
 - `xlabel::String="default"`: x-axis label
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
-- `markers::Bool=true`: draw markers if available, with their labels above the plot
-- `marker_color::Symbol=:value`: colors of the marker lines: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
+- `markers::Bool=true`: draw markers if available, with their labels above the plot; markers with a duration are also shaded, over all channels or over the rows of their channels
+- `marker_color::Symbol=:value`: colors of the marker lines and segments: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
 - `scale::Bool=true`: draw scales
+- `time_axis::Symbol=:s`: labels of the time axis: `:s` (seconds from the start of the signal), `:hms` (the same as hh:mm:ss) or `:clock` (time of day, from the start time of the recording, `obj.header.recording[:recording_time]`, and the onsets of the signal and of its epochs, `obj.epochs.onset`; an error if the start time is not known) (continuous and epoched signals, not ERP, ERF and MEP)
 - `group_ch::Bool=true`: group channels by type
+- `color_ch::Bool=false`: if `true`, color the channel labels by channel type (EEG blue, MEG and gradiometers green, magnetometers violet, EOG brown, ECG orange, EMG purple; HbO red, HbR blue, HbT green; reference, trigger and other channels black); not used with `mono = true` (continuous and epoched signals, not ERP, ERF and MEP)
 - `type::Symbol=:normal`: plot type:
     - `:normal`: standard multi-channel plot
     - `:butterfly`: butterfly plot showing all channels overlaid
@@ -77,7 +79,9 @@ function plot(
     markers::Bool = true,
     marker_color::Symbol = :value,
     scale::Bool = true,
+    time_axis::Symbol = :s,
     group_ch::Bool = true,
+    color_ch::Bool = false,
     type::Symbol = :normal,
     avg::Bool = true,
     ci95::Bool = false,
@@ -166,7 +170,9 @@ function plot(
                 markers = markers,
                 marker_color = marker_color,
                 scale = scale,
+                time_axis = time_axis,
                 group_ch = group_ch,
+                color_ch = color_ch,
                 type = type,
                 avg = avg,
                 ci95 = ci95,
@@ -188,7 +194,9 @@ function plot(
                 markers = markers,
                 marker_color = marker_color,
                 scale = scale,
+                time_axis = time_axis,
                 group_ch = group_ch,
+                color_ch = color_ch,
                 type = type,
                 avg = avg,
                 ci95 = ci95,
@@ -222,7 +230,9 @@ Plot two signals from NEURO objects for comparison (e.g. before and after proces
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `scale::Bool=true`: draw scales
+- `time_axis::Symbol=:s`: labels of the time axis: `:s` (seconds from the start of the signal), `:hms` (the same as hh:mm:ss) or `:clock` (time of day, from the start time of the recording, `obj.header.recording[:recording_time]`, and the onsets of the signal and of its epochs, `obj.epochs.onset`; an error if the start time is not known); the times of `obj1` are used
 - `group_ch::Bool=true`: group channels by type
+- `color_ch::Bool=false`: if `true`, color the channel labels by channel type (EEG blue, MEG and gradiometers green, magnetometers violet, EOG brown, ECG orange, EMG purple; HbO red, HbR blue, HbT green; reference, trigger and other channels black)
 - `n_channels::Int64=20`: number of visible channels (at most the number of channels)
 - `n_epochs::Int64=5`: number of visible epochs (epoched objects)
 - `ep_labels::Bool=true`: if `true`, draw epoch numbers above the plot (epoched objects)
@@ -259,7 +269,9 @@ function plot(
     ylabel::String = "default",
     title::String = "default",
     scale::Bool = true,
+    time_axis::Symbol = :s,
     group_ch::Bool = true,
+    color_ch::Bool = false,
     n_channels::Int64 = 20,
     n_epochs::Int64 = 5,
     ep_labels::Bool = true,
@@ -278,7 +290,9 @@ function plot(
             ylabel = ylabel,
             title = title,
             scale = scale,
+            time_axis = time_axis,
             group_ch = group_ch,
+            color_ch = color_ch,
             n_channels = n_channels,
             res = res,
             gui = gui,
@@ -293,7 +307,9 @@ function plot(
             ylabel = ylabel,
             title = title,
             scale = scale,
+            time_axis = time_axis,
             group_ch = group_ch,
+            color_ch = color_ch,
             n_channels = n_channels,
             n_epochs = n_epochs,
             ep_labels = ep_labels,

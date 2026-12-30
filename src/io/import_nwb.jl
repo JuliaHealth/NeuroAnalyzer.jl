@@ -183,6 +183,8 @@ function import_nwb(
     impedance = isnothing(el) ? fill(NaN, ch_n) : el.impedance
 
     m = r.meta
+    # the first sample may be later than the start of the session
+    rec_date, rec_time = _shift_date_time(m.date, m.time, t0)
     sub = _create_subject(;
         id = m.subject_id, first_name = "", middle_name = "", last_name = "",
         handedness = "", head_circumference = -1, nasion_inion = -1, tragus_tragus = -1,
@@ -193,8 +195,8 @@ function import_nwb(
         file_name = file_name,
         file_type = "NWB",
         recording = m.device,
-        recording_date = m.date,
-        recording_time = m.time,
+        recording_date = rec_date,
+        recording_time = rec_time,
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
         reference = reference,

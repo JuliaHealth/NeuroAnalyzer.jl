@@ -432,7 +432,7 @@ function import_bv(
         file_type = file_type,
         recording = string(recording),
         recording_date = recording_date,
-        recording_time = replace(recording_time, '.' => ':'),
+        recording_time = _time_separator(recording_time),
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
         reference = ref,

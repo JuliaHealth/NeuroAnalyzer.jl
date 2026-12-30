@@ -16,10 +16,12 @@ Bad segments (markers of type `"BAD"`) are shaded: over all channels, or over th
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `markers::Bool=true`: if `true`, draw markers if available, with their labels above the plot (long labels are shortened)
-- `marker_color::Symbol=:value`: colors of the marker lines: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
+- `markers::Bool=true`: if `true`, draw markers if available, with their labels above the plot (long labels are shortened); markers with a duration are also shaded, over all channels or over the rows of their channels
+- `marker_color::Symbol=:value`: colors of the marker lines and segments: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
 - `scale::Bool=true`: if `true`, draw scale reference
+- `time_axis::Symbol=:s`: labels of the time axis: `:s` (seconds from the start of the signal), `:hms` (the same as hh:mm:ss) or `:clock` (time of day, from the start time of the recording, `obj.header.recording[:recording_time]`, and the onsets of the signal and of its epochs, `obj.epochs.onset`; an error if the start time is not known)
 - `group_ch::Bool=true`: if `true`, group channels by type (e.g. EEG, EOG, ECG)
+- `color_ch::Bool=false`: if `true`, color the channel labels by channel type (EEG blue, MEG and gradiometers green, magnetometers violet, EOG brown, ECG orange, EMG purple; HbO red, HbR blue, HbT green; reference, trigger and other channels black); not used with `mono = true`
 - `type::Symbol=:normal`: plot type:
     - `:normal`: standard multi-channel plot
     - `:butterfly`: butterfly plot showing all channels overlaid
@@ -50,7 +52,9 @@ function plot_cont(
     markers::Bool = true,
     marker_color::Symbol = :value,
     scale::Bool = true,
+    time_axis::Symbol = :s,
     group_ch::Bool = true,
+    color_ch::Bool = false,
     type::Symbol = :normal,
     avg::Bool = true,
     ci95::Bool = false,
@@ -105,7 +109,10 @@ function plot_cont(
     ctypes_uni_pos[ctypes_pos] .= 1
 
     # set defaults
-    xl, yl, tt = _set_defaults(xlabel, ylabel, title, "Time [s]", "", "")
+    # labels of the time axis
+    time_parts = _time_parts(obj, time_axis)
+    xl, yl, tt =
+        _set_defaults(xlabel, ylabel, title, _time_axis_label(time_axis), "", "")
 
     # list of bad channels
     bad_ch = Observable(obj.header.recording[:bad_channel])
@@ -170,13 +177,6 @@ function plot_cont(
     end
     _prepare_data!()
 
-    # y-axis labels colors
-    if type === :normal
-        ytc = [bad_ch[][c] ? _BAD_CH_COLOR : :black for c in ch_idx]
-    else
-        ytc = repeat([:black], ch_n)
-    end
-
     # prepare plot
     plot_size = if gui
         type === :normal ? (1250, 700) : (1200, 700)
@@ -184,7 +184,7 @@ function plot_cont(
         (1200, 650)
     end
     GLMakie.activate!(; title = "plot_cont()")
-    fig = GLMakie.Figure(; size = plot_size, figure_padding = (10, 20, 10, 10))
+    fig = GLMakie.Figure(; size = plot_size, figure_padding = _signal_padding(time_axis))
 
     # labels of the markers above the plot (markers may also be added in the GUI)
     top_labels = markers_init && (gui || markers)
@@ -197,8 +197,13 @@ function plot_cont(
         ylabel = yl,
         # with the labels of the markers the title is drawn above them (by the top axis)
         title = top_labels ? "" : tt,
-        _TIME_AXIS_KWARGS...,
-        yticks = (1:ch_n, clabels),
+        _time_axis_kwargs(time_parts, time_axis)...,
+        yticks = (
+            1:ch_n,
+            _channel_labels(
+                clabels, type === :normal ? ctypes : ctypes_uni; color = color_ch && !mono,
+            ),
+        ),
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
@@ -228,7 +233,7 @@ function plot_cont(
             xlabel = xl,
             ylabel = "",
             title = "",
-            xticks = LinearTicks(25),
+            _time_axis_kwargs(time_parts, time_axis; bar = true)...,
             yticksvisible = false,
             xautolimitmargin = (0, 0),
             yautolimitmargin = (0, 0),
@@ -317,9 +322,17 @@ function plot_cont(
         empty!(draw_listeners)
         # bad segments (markers of type "BAD"): shaded over all rows (marker of all channels)
         # or over the rows of their channels
-        bad_rects, bad_spans = _bad_segment_rects(obj, _row, ch_n)
+        bad_rects, _, bad_spans = _bad_segment_rects(obj, _row, ch_n)
         isempty(bad_rects) ||
             GLMakie.poly!(ax1, bad_rects; color = _BAD_SEG_COLOR, strokewidth = 0)
+        # other markers with a duration: shaded in the colors of their lines
+        mrk_sel = markers ? _marker_segments(obj) : falses(size(obj.markers, 1))
+        mrk_seg = _segment_rects(obj, mrk_sel, _row, ch_n)
+        isempty(mrk_seg.rects) || GLMakie.poly!(
+            ax1, mrk_seg.rects;
+            color = _segment_colors(markers_col[mrk_seg.idx], _MARKER_SEG_ALPHA),
+            strokewidth = 0,
+        )
         # draw channels
         if type === :normal
             for idx = 1:ch_n
@@ -438,6 +451,11 @@ function plot_cont(
             GLMakie.ylims!(ax2, 0, 1)
             isempty(bad_spans) ||
                 GLMakie.poly!(ax2, bad_spans; color = _BAD_SEG_BAR_COLOR, strokewidth = 0)
+            isempty(mrk_seg.spans) || GLMakie.poly!(
+                ax2, mrk_seg.spans;
+                color = _segment_colors(markers_col[mrk_sel], _MARKER_SEG_BAR_ALPHA),
+                strokewidth = 0,
+            )
             markers && GLMakie.vlines!(
                 ax2,
                 markers_pos;
@@ -477,6 +495,17 @@ function plot_cont(
         empty!(ax2)
         isnothing(scale_txt[]) || (delete!(fig.scene, scale_txt[]); scale_txt[] = nothing)
         _draw!()
+        return nothing
+    end
+
+    # the time of day changes if a part of the signal is deleted
+    function _update_time_axis!()
+        local parts = _time_parts(obj, time_axis)
+        for (ax, bar) in ((ax1, false), (ax2, true))
+            for (k, v) in pairs(_time_axis_kwargs(parts, time_axis; bar = bar))
+                setproperty!(ax, k, v)
+            end
+        end
         return nothing
     end
 
@@ -611,6 +640,7 @@ function plot_cont(
                         trim!(obj; seg = (marker_range[][1], marker_range[][2]))
                         # redraw modified signal in place
                         _redraw!()
+                        time_axis === :clock && _update_time_axis!()
                         seg_pos[] > t[end] - seg_len &&
                             (seg_pos[] = max(t[1], t[end] - seg_len))
                         update_ax2 = true

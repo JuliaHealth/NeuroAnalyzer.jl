@@ -127,7 +127,7 @@ function import_digitrack(
         file_type = "Digitrack",
         recording = "",
         recording_date = string(recording_date),
-        recording_time = replace(string(recording_time), '.' => ':'),
+        recording_time = _time_separator(recording_time),
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
         reference = _detect_montage(clabels, ch_type, "eeg"),

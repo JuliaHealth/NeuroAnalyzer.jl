@@ -161,13 +161,14 @@ function import_xdf(
         weight = -1,
         height = -1,
     )
+    rec_date, rec_time = _xdf_date_time(file_name)
     r = _create_recording_eeg(;
         data_type = data_type,
         file_name = file_name,
         file_type = file_type,
         recording = "",
-        recording_date = "",
-        recording_time = "",
+        recording_date = rec_date,
+        recording_time = rec_time,
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
         reference = ref,
@@ -214,6 +215,14 @@ const _XDF_UNIT = Dict(
     "millivolt" => "mV",
     "volts" => "V", "volt" => "V", "nanovolts" => "nV", "nanovolt" => "nV",
 )
+
+# date and time of an XDF file (local time of the recording computer), from the XML of its first
+# chunk (file header), e.g. <datetime>2022-01-19T15:29:16+0000</datetime>; "": not given
+function _xdf_date_time(file_name::String)::Tuple{String, String}
+    s = String(Char.(open(io -> read(io, 4096), file_name)))
+    m = match(r"<datetime>\s*(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)", s)
+    return isnothing(m) ? ("", "") : (String(m[1]), String(m[2]))
+end
 
 """
     _xdf_channels(header, name, ch_n)

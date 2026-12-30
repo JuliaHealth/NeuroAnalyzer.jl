@@ -758,6 +758,32 @@ function _unmark_bad!(obj::NA.NEURO, t1::Real, t2::Real)::Int64
 end
 
 """
+    _boundary_gaps(markers, fs)
+
+Discontinuities of the signal (markers of type `"boundary"`): their first samples and the lengths of the pauses in seconds (`"gap: … s"`), `NaN` if the length is not known.
+
+# Returns
+
+- `Dict{Int64, Float64}`
+"""
+function _boundary_gaps(markers::DataFrame, fs::Int64)::Dict{Int64, Float64}
+    gaps = Dict{Int64, Float64}()
+    for i in findall(==("boundary"), markers[!, :type])
+        s = t2s(markers[i, :start], fs)
+        g = match(r"^gap: (-?[\d.eE+-]+) s$", markers[i, :value])
+        g = isnothing(g) ? nothing : tryparse(Float64, g[1])
+        # (two markers of the same discontinuity: the known length)
+        (isnothing(g) && haskey(gaps, s)) || (gaps[s] = something(g, NaN))
+    end
+    return gaps
+end
+
+# total length (s) of the pauses of a known length after the sample `s1`, up to the beginning of the
+# sample `s2` (`gaps`: see `_boundary_gaps()`)
+_gap_time(gaps::Dict{Int64, Float64}, s1::Int64, s2::Int64)::Float64 =
+    sum((g for (s, g) in gaps if s1 < s <= s2 && !isnan(g)); init = 0.0)
+
+"""
     _markers_cut(markers, cont, l, fs)
 
 Copy of the markers of an epoched object (`l` samples per epoch), in which markers longer than their epoch are cut at its end, unless the next epoch is its continuation in the recording (`cont`, see `_epochs_cont()`).
@@ -791,7 +817,7 @@ end
 """
     _bad_marker_epochs(obj, ch)
 
-Epochs that contain a bad segment: a marker of type `"BAD"` of all channels, or of at least one of the channels `ch` (labels), overlapping the epoch (marker times are on the timeline of the concatenated epochs).
+Epochs that contain a bad segment: a marker of type `"BAD"` of all channels, or of at least one of the channels `ch` (labels), overlapping the epoch (marker times are on the timeline of the concatenated epochs). A segment longer than its epoch is continued only in the next epoch of the recording (see `_markers_cut()`).
 
 # Returns
 
@@ -802,7 +828,8 @@ function _bad_marker_epochs(obj::NA.NEURO, ch::Vector{String})::Vector{Int64}
     n = epoch_len(obj)
     ep_n = nepochs(obj)
     ep = Int64[]
-    for m in eachrow(obj.markers)
+    markers = _markers_cut(obj.markers, _epochs_cont(obj), n, fs)
+    for m in eachrow(markers)
         m[:type] == "BAD" || continue
         (isempty(m[:channel]) || any(in(ch), m[:channel])) || continue
         # first and last sample of the marker (1-based), its epochs

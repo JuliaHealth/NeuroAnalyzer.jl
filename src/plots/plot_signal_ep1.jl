@@ -16,10 +16,12 @@ Epochs marked as rejected (`obj.epochs.reject`, see `epoch_reject!()`) are shade
 - `ylabel::String="default"`: y-axis label, default is no label
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `markers::Bool=true`: draw markers if available, with their labels above the plot
-- `marker_color::Symbol=:value`: colors of the marker lines: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
+- `markers::Bool=true`: draw markers if available, with their labels above the plot; markers with a duration are also shaded, over all channels or over the rows of their channels
+- `marker_color::Symbol=:value`: colors of the marker lines and segments: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
 - `scale::Bool=true`: draw scale
+- `time_axis::Symbol=:s`: labels of the time axis: `:s` (seconds from the start of the signal), `:hms` (the same as hh:mm:ss) or `:clock` (time of day, from the start time of the recording, `obj.header.recording[:recording_time]`, and the onsets of the signal and of its epochs, `obj.epochs.onset`; an error if the start time is not known)
 - `group_ch::Bool=true`: group channels by type
+- `color_ch::Bool=false`: if `true`, color the channel labels by channel type (EEG blue, MEG and gradiometers green, magnetometers violet, EOG brown, ECG orange, EMG purple; HbO red, HbR blue, HbT green; reference, trigger and other channels black); not used with `mono = true`
 - `type::Symbol=:normal`: plot type:
     - `:normal`: standard multi-channel plot
     - `:butterfly`: butterfly plot showing all channels overlaid
@@ -51,7 +53,9 @@ function plot_ep(
     markers::Bool = true,
     marker_color::Symbol = :value,
     scale::Bool = true,
+    time_axis::Symbol = :s,
     group_ch::Bool = true,
+    color_ch::Bool = false,
     type::Symbol = :normal,
     avg::Bool = true,
     ci95::Bool = false,
@@ -120,7 +124,10 @@ function plot_ep(
     s = reshape(s, :, size(s, 2) * size(s, 3), 1)
     s = dropdims(s; dims = 3)
 
-    xl, yl, tt = _set_defaults(xlabel, ylabel, title, "Time [s]", "", "")
+    # labels of the time axis
+    time_parts = _time_parts(obj, time_axis)
+    xl, yl, tt =
+        _set_defaults(xlabel, ylabel, title, _time_axis_label(time_axis), "", "")
 
     # list of bad channels
     bad_ch = Observable(obj.header.recording[:bad_channel])
@@ -167,13 +174,6 @@ function plot_ep(
     # time points matching the (possibly shortened) signal
     _pts(v) = Point2.(view(t, 1:length(v)), v)
 
-    # y-axis labels colors
-    if type === :normal
-        ytc = [bad_ch[][c] ? _BAD_CH_COLOR : :black for c in ch_idx]
-    else
-        ytc = repeat([:black], ch_n)
-    end
-
     # prepare plot
     if gui
         if type === :normal
@@ -187,7 +187,7 @@ function plot_ep(
     GLMakie.activate!(; title = "plot_ep()")
     fig = GLMakie.Figure(;
         size = plot_size,
-        figure_padding = (10, 20, 10, 10), # L R B T
+        figure_padding = _signal_padding(time_axis), # L R B T
     )
 
     # create axis with customizable properties
@@ -197,8 +197,13 @@ function plot_ep(
         ylabel = yl,
         # with epoch numbers or labels of the markers the title is drawn above them (by the top axis)
         title = ep_labels || markers ? "" : tt,
-        _TIME_AXIS_KWARGS...,
-        yticks = (1:ch_n, clabels),
+        _time_axis_kwargs(time_parts, time_axis)...,
+        yticks = (
+            1:ch_n,
+            _channel_labels(
+                clabels, type === :normal ? ctypes : ctypes_uni; color = color_ch && !mono,
+            ),
+        ),
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
@@ -392,15 +397,28 @@ function plot_ep(
             for (k, v) in pairs(_marker_axis_kwargs(ticks, marker_space))
                 setproperty!(ax_m, k, v)
             end
-            isempty(x) && return nothing
-            return GLMakie.vlines!(
+            isempty(x) && return GLMakie.Makie.AbstractPlot[]
+            col = _marker_colors!(value_colors, m_type, m_value, marker_color; mono)
+            plots = GLMakie.Makie.AbstractPlot[GLMakie.vlines!(
                 ax1, x;
                 linestyle = :dash,
                 linewidth = _MARKER_LINEWIDTH,
-                color = _marker_colors!(value_colors, m_type, m_value, marker_color; mono),
-            )
+                color = col,
+            )]
+            # markers with a duration: shaded in the colors of their lines, behind the signals
+            mrk_seg = _segment_rects(obj, _marker_segments(obj), _row, ch_n)
+            if !isempty(mrk_seg.rects)
+                p = GLMakie.poly!(
+                    ax1, mrk_seg.rects;
+                    color = _segment_colors(col[mrk_seg.idx], _MARKER_SEG_ALPHA),
+                    strokewidth = 0,
+                )
+                GLMakie.translate!(p, 0, 0, -1)
+                push!(plots, p)
+            end
+            return plots
         end
-        markers_lines = draw_markers()
+        markers_plots = draw_markers()
     end
 
     if gui
@@ -620,11 +638,17 @@ function plot_ep(
                         ep_selected[] = zeros(Bool, length(ep_keep))
                         ep_rejected[] = obj.epochs[!, :reject]
                         bad_seg[] = _bad_segment_rects(obj, _row, ch_n)
+                        if time_axis === :clock
+                            parts = _time_parts(obj, time_axis)
+                            for (k, v) in pairs(_time_axis_kwargs(parts, time_axis))
+                                setproperty!(ax1, k, v)
+                            end
+                        end
                         ep_n[] = length(ep_keep)
                         s[] = s[][:, cols]
                         if markers
-                            isnothing(markers_lines) || delete!(ax1, markers_lines)
-                            markers_lines = draw_markers()
+                            foreach(p -> delete!(ax1, p), markers_plots)
+                            markers_plots = draw_markers()
                         end
                         GLMakie.xlims!(ax2, 0, ep_n[])
                         seg_pos[] = clamp(seg_pos[], 0.0, seg_pos_max())

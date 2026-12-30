@@ -1694,3 +1694,32 @@ let r = NA.Random.Xoshiro(1)
     t = NA._kd_build!(NA._kd_tree(p1), p2)
     @test NA._kd_knn!(zeros(300), t, 4) == NA._kd_knn!(zeros(300), NA._kd_tree(p2), 4)
 end
+
+@info "Test: time of day"
+@test NA._time_separator("12.30.05") == "12:30:05"
+@test NA._time_separator("12:30:05.15") == "12:30:05.15"
+@test NA._clock_seconds("01:02:03") == 3723 && NA._clock_seconds("1.2.3") == 3723
+@test NA._clock_seconds("01:02:03.25") == 3723.25 && NA._clock_seconds("01:02") == 3720
+@test NA._clock_seconds("10:00:05 PM") == 22 * 3600 + 5 && NA._clock_seconds("12:00 am") == 0
+@test NA._clock_seconds("10:00:05Z") == NA._clock_seconds("10:00:05+02:00") == 36005
+@test all(isnothing, NA._clock_seconds.(["", "a", "25:00:00", "10:60:00", "10", "13:00 pm"]))
+@test NA._shift_date_time("2020-12-31", "23:59:58", 3.5) == ("2021-01-01", "00:00:01.500")
+@test NA._shift_date_time("31.12.20", "10:00:00", 2) == ("2020-12-31", "10:00:02")
+@test NA._shift_date_time("", "10:00:00", 2) == ("", "10:00:00")
+# 00:00:00 of a date used for unknown dates is not a time
+@test NA._shift_date_time("2000-01-01", "00:00:00", 2) == ("2000-01-01", "00:00:00")
+@test NA._is_unknown_time("01.01.85", "00:00:00") && !NA._is_unknown_time("01.01.85", "10:00:00")
+@test !NA._is_unknown_time("2021-05-01", "00:00:00")
+# ticks at round times, time of day after midnight, parts with other times
+@test NA._time_ticks([(-Inf, Inf, 0.0)], 0, 1000; day = false) ==
+      ([0, 120, 240, 360, 480, 600, 720, 840, 960],
+    ["00:00:00", "00:02:00", "00:04:00", "00:06:00", "00:08:00", "00:10:00", "00:12:00",
+        "00:14:00", "00:16:00"])
+@test NA._time_ticks([(0.0, 20.0, 86390.5)], 0, 9; day = true)[2][[1, end]] ==
+      ["23:59:51", "23:59:59"]
+@test NA._time_ticks([(0.0, 20.0, 86390.0)], 10, 19; day = true)[2][[1, end]] ==
+      ["00:00:00", "00:00:09"]
+@test NA._time_ticks([(-Inf, Inf, 0.0)], 90000, 90009; day = false)[2][1] == "25:00:00"
+@test NA._time_ticks([(-Inf, Inf, 0.0)], 1, 1.5; day = false)[2][2] == "00:00:01.05"
+@test NA._time_ticks([(0.0, 5.0, 100.0), (5.0, 10.0, 295.0)], 0, 10; day = true)[2][[1, 5, 6, 7]] ==
+      ["00:01:40", "00:01:44", "00:01:45", "00:05:01"]

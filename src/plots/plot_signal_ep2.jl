@@ -15,7 +15,9 @@ Plot two epoched signals overlaid for comparison (any channel types). Both objec
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `scale::Bool=true`: if `true`, draw scale reference
+- `time_axis::Symbol=:s`: labels of the time axis: `:s` (seconds from the start of the signal), `:hms` (the same as hh:mm:ss) or `:clock` (time of day, from the start time of the recording, `obj.header.recording[:recording_time]`, and the onsets of the signal and of its epochs, `obj.epochs.onset`; an error if the start time is not known); the times of `obj1` are used
 - `group_ch::Bool=true`: if `true`, group channels by type (e.g. EEG, EOG, ECG)
+- `color_ch::Bool=false`: if `true`, color the channel labels by channel type (EEG blue, MEG and gradiometers green, magnetometers violet, EOG brown, ECG orange, EMG purple; HbO red, HbR blue, HbT green; reference, trigger and other channels black)
 - `n_channels::Int64=20`: maximum number of visible channels
 - `n_epochs::Int64=5`: maximum number of visible epochs
 - `ep_labels::Bool=true`: if `true`, draw epoch numbers above the plot
@@ -39,7 +41,9 @@ function plot_ep(
     ylabel::String = "default",
     title::String = "default",
     scale::Bool = true,
+    time_axis::Symbol = :s,
     group_ch::Bool = true,
+    color_ch::Bool = false,
     n_channels::Int64 = 20,
     n_epochs::Int64 = 5,
     ep_labels::Bool = true,
@@ -96,7 +100,10 @@ function plot_ep(
     s2 = reshape(obj2.data[ch[ch_order], 1:res:end, :], ch_n, :)
 
     # set defaults
-    xl, yl, tt = _set_defaults(xlabel, ylabel, title, "Time [s]", "", "")
+    # labels of the time axis
+    time_parts = _time_parts(obj1, time_axis)
+    xl, yl, tt =
+        _set_defaults(xlabel, ylabel, title, _time_axis_label(time_axis), "", "")
 
     nch      = Observable(n_channels)
     ch1      = Observable(1)
@@ -125,7 +132,7 @@ function plot_ep(
     # create axis with customizable properties
     fig = GLMakie.Figure(;
         size = plot_size,
-        figure_padding = (10, 20, 10, 10), # L R B T
+        figure_padding = _signal_padding(time_axis), # L R B T
     )
     ax1 = GLMakie.Axis(
         fig[1, 1];
@@ -133,8 +140,8 @@ function plot_ep(
         ylabel = yl,
         # with epoch numbers the title is drawn above them (by the top axis)
         title = ep_labels ? "" : tt,
-        _TIME_AXIS_KWARGS...,
-        yticks = (1:ch_n, clabels),
+        _time_axis_kwargs(time_parts, time_axis)...,
+        yticks = (1:ch_n, _channel_labels(clabels, ctypes; color = color_ch)),
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,

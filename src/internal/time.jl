@@ -145,3 +145,67 @@ function _epoch2s(obj::NA.NEURO, ep::Int64)::Tuple{Int64, Int64}
     t2 = ep * el        # last  sample of this epoch (1-based)
     return t1, t2
 end
+
+# separators of a time of day: "12.30.00" → "12:30:00" ("12:30:00.15": the fraction is kept)
+_time_separator(t::AbstractString)::String =
+    occursin(':', t) ? String(t) : replace(String(t), '.' => ':')
+
+"""
+    _clock_seconds(t)
+
+Time of day (e.g. `"22:31:05"`, `"22.31.05"`, `"22:31:05.25"`, `"22:31"`, `"10:31:05 PM"`) in seconds after midnight; `nothing`: not a time.
+"""
+function _clock_seconds(t::AbstractString)::Union{Nothing, Float64}
+    m = match(
+        r"^\s*T?(\d{1,2})[:.](\d{1,2})(?:[:.](\d{1,2})(?:[.,:](\d+))?)?\s*(?:([ap])\.?m\.?)?\s*(?:Z|[+-]\d.*)?$"i,
+        t,
+    )
+    isnothing(m) && return nothing
+    h, mi = parse(Int64, m[1]), parse(Int64, m[2])
+    s = isnothing(m[3]) ? 0 : parse(Int64, m[3])
+    if !isnothing(m[5])
+        1 <= h <= 12 || return nothing
+        h = h % 12 + (lowercase(m[5]) == "p" ? 12 : 0)
+    end
+    (h < 24 && mi < 60 && s < 60) || return nothing
+    return 3600.0 * h + 60 * mi + s + (isnothing(m[4]) ? 0.0 : parse(Float64, "0." * m[4]))
+end
+
+# dates that replace an unknown or removed date (EDF, Unix time 0, anonymized FIFF), with the time
+# 00:00:00
+const _UNKNOWN_DATES =
+    (Dates.Date(1985, 1, 1), Dates.Date(1970, 1, 1), Dates.Date(2000, 1, 1))
+
+function _is_unknown_time(date::AbstractString, time::AbstractString)::Bool
+    t = _clock_seconds(time)
+    isnothing(t) && return true
+    d = _fiff_meas_date(date, "")
+    return t == 0 && !isnothing(d) && Dates.Date(Dates.unix2datetime(d)) in _UNKNOWN_DATES
+end
+
+"""
+    _shift_date_time(date, time, t)
+
+Date and time of the header (`"yyyy-mm-dd"`, `"HH:MM:SS"`) `t` seconds later; not changed if they are not known.
+"""
+function _shift_date_time(date::String, time::String, t::Real)::Tuple{String, String}
+    s = _clock_seconds(time)
+    d = _fiff_meas_date(date, "")
+    (t == 0 || isnothing(d) || _is_unknown_time(date, time)) && return date, time
+    dt = Dates.unix2datetime(d) + Dates.Millisecond(round(Int64, 1000 * (s + t)))
+    f = Dates.millisecond(dt) == 0 ? "HH:MM:SS" : "HH:MM:SS.sss"
+    return Dates.format(dt, "yyyy-mm-dd"), Dates.format(dt, f)
+end
+
+"""
+    _recording_start(obj)
+
+Time of day of the first sample of the recording (seconds after midnight), from the header; `nothing`: not known (no time in the header, or 00:00:00 with a date used for unknown dates).
+"""
+function _recording_start(obj::NA.NEURO)::Union{Nothing, Float64}
+    rec = obj.header.recording
+    date, time = string.((get(rec, :recording_date, ""), get(rec, :recording_time, "")))
+    _is_unknown_time(date, time) && return nothing
+    # FIFF: the time of the header is the start of the acquisition
+    return _clock_seconds(time) + get(rec, :first_time, 0.0)
+end

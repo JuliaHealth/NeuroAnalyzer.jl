@@ -55,6 +55,8 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NA.NEURO
     ch_name = ""
     inverted = false
 
+    rec_date, rec_time = "", ""
+
     raw = open(file_name, "r") do fid
 
         # parse 16 KiB text header
@@ -62,6 +64,7 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NA.NEURO
             strip(replace(String(Char.(read(fid, HEADER_SIZE))), '\0' => "")),
             r"\r?\n",
         )
+        rec_date, rec_time = _ncs_date_time(join(header, '\n'))
         # "-Key Value": strip only the leading dash (values may be negative)
         header = [lstrip(strip(l), '-') for l in header]
         Base.filter!(l -> !isempty(l) && l[1] != '#', header)
@@ -178,8 +181,8 @@ function import_ncs(file_name::String; line_frequency::Real = 50)::NA.NEURO
         file_name = file_name,
         file_type = file_type,
         recording = "",
-        recording_date = "",
-        recording_time = "",
+        recording_date = rec_date,
+        recording_time = rec_time,
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
         reference = "",
@@ -224,6 +227,21 @@ function _ncs_samples(
         end
     end
     return data
+end
+
+# date and time when a Neuralynx file was opened, from its text header: "-TimeCreated 2023/11/02
+# 13:39:27", older files: "## Time Opened: (m/d/y): 11/2/2023  At Time: 13:39:27.150"; "": not given
+function _ncs_date_time(header::AbstractString)::Tuple{String, String}
+    m = match(r"-TimeCreated\s+(\d{4})/(\d{1,2})/(\d{1,2})\s+(\d{1,2}:\d\d:\d\d)", header)
+    isnothing(m) ||
+        return join((m[1], lpad(m[2], 2, '0'), lpad(m[3], 2, '0')), "-"),
+        lpad(m[4], 8, '0')
+    m = match(
+        r"Time Opened\D*(\d{1,2})/(\d{1,2})/(\d{4})\D*(\d{1,2}):(\d{1,2}):(\d{1,2})", header,
+    )
+    isnothing(m) && return "", ""
+    return join((m[3], lpad(m[1], 2, '0'), lpad(m[2], 2, '0')), "-"),
+    join(lpad.((m[4], m[5], m[6]), 2, '0'), ":")
 end
 
 # markers of the gaps between the blocks (`starts`: their times in s, `n_valid`: their numbers of

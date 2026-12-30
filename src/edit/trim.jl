@@ -180,11 +180,10 @@ function trim!(
     # onset of the continuous signal in the original recording: moves if its beginning is
     # removed (cuts inside the signal are marked with `boundary` markers)
     obj.epochs = copy(_epochs_table(obj))
-    if keep
-        obj.epochs[1, :onset] += (s1 - 1) / sr(obj)
-    elseif s1 == 1
-        obj.epochs[1, :onset] += (s2 - s1 + 1) / sr(obj)
-    end
+    # (new first sample; the pauses of the recording before it are included)
+    s_first = keep ? s1 : s1 == 1 ? s2 + 1 : 1
+    obj.epochs[1, :onset] +=
+        (s_first - 1) / sr(obj) + _gap_time(_boundary_gaps(obj.markers, sr(obj)), 1, s_first)
     n = signal_len(obj)
     obj.data = _trim(obj.data; seg = (s1, s2), keep = keep)
     obj.time_pts, obj.epoch_time = _get_t(obj)

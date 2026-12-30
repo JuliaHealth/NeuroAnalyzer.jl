@@ -15,7 +15,9 @@ Plot two continuous signals overlaid for comparison (any channel types). Both ob
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `scale::Bool=true`: if `true`, draw scale reference
+- `time_axis::Symbol=:s`: labels of the time axis: `:s` (seconds from the start of the signal), `:hms` (the same as hh:mm:ss) or `:clock` (time of day, from the start time of the recording, `obj.header.recording[:recording_time]`, and the onsets of the signal and of its epochs, `obj.epochs.onset`; an error if the start time is not known); the times of `obj1` are used
 - `group_ch::Bool=true`: if `true`, group channels by type (e.g. EEG, EOG, ECG)
+- `color_ch::Bool=false`: if `true`, color the channel labels by channel type (EEG blue, MEG and gradiometers green, magnetometers violet, EOG brown, ECG orange, EMG purple; HbO red, HbR blue, HbT green; reference, trigger and other channels black)
 - `n_channels::Int64=20`: maximum number of visible channels
 - `res::Int64=1`: resampling factor (draw every `res`-nth sample)
 - `gui::Bool=true`: if `true`, keep window open and interactive
@@ -37,7 +39,9 @@ function plot_cont(
     ylabel::String = "default",
     title::String = "default",
     scale::Bool = true,
+    time_axis::Symbol = :s,
     group_ch::Bool = true,
+    color_ch::Bool = false,
     n_channels::Int64 = 20,
     res::Int64 = 1,
     gui::Bool = true,
@@ -88,7 +92,10 @@ function plot_cont(
     s2 = obj2.data[ch, :, 1][ch_order, 1:res:end]
 
     # set defaults
-    xl, yl, tt = _set_defaults(xlabel, ylabel, title, "Time [s]", "", "")
+    # labels of the time axis
+    time_parts = _time_parts(obj1, time_axis)
+    xl, yl, tt =
+        _set_defaults(xlabel, ylabel, title, _time_axis_label(time_axis), "", "")
 
     # displayed segment
     seg_pos = Observable(Float64(seg[1]))
@@ -123,7 +130,7 @@ function plot_cont(
     # create axis with customizable properties
     fig = GLMakie.Figure(;
         size = plot_size,
-        figure_padding = (10, 20, 10, 10), # L R B T
+        figure_padding = _signal_padding(time_axis), # L R B T
     )
     ax1 = GLMakie.Axis(
         fig[1, 1];
@@ -131,8 +138,8 @@ function plot_cont(
         xlabel = gui ? "" : xl,
         ylabel = yl,
         title = tt,
-        _TIME_AXIS_KWARGS...,
-        yticks = (1:ch_n, clabels),
+        _time_axis_kwargs(time_parts, time_axis)...,
+        yticks = (1:ch_n, _channel_labels(clabels, ctypes; color = color_ch)),
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
@@ -209,7 +216,7 @@ function plot_cont(
             xlabel = xl,
             ylabel = "",
             title = "",
-            xticks = LinearTicks(25),
+            _time_axis_kwargs(time_parts, time_axis; bar = true)...,
             yticksvisible = false,
             xautolimitmargin = (0, 0),
             yautolimitmargin = (0, 0),

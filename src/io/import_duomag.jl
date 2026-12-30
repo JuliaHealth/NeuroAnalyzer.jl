@@ -262,7 +262,7 @@ function import_duomag(file_name::String)::NA.NEURO
         file_type = "DuoMAG",
         recording = "",
         recording_date = string(split(record_created, ' ')[1]),
-        recording_time = replace(string(split(record_created, ' ')[2]), '.' => ':'),
+        recording_time = _time_separator(split(record_created, ' ')[2]),
         channel_type = repeat(["mep"], ch_n),
         channel_order = _sort_channels(repeat(["mep"], ch_n)),
         clabels = clabels,

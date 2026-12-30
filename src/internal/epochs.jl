@@ -79,15 +79,19 @@ function _reject_epochs!(obj::NA.NEURO, ep::Vector{Int64}, state::Bool)::Nothing
     return nothing
 end
 
-# does each epoch (`l` samples) continue the previous one in the recording? (epoch metadata `tbl`;
-# unknown onsets, NaN: no)
-function _epochs_cont(tbl::DataFrame, l::Int64, fs::Int64)::BitVector
+# does each epoch continue the previous one in the recording, also after a pause of a known length?
+# (unknown onsets, NaN: no)
+function _epochs_cont(obj::NA.NEURO)::BitVector
+    tbl = _epochs_table(obj)
+    l, fs = epoch_len(obj), sr(obj)
+    gaps = _boundary_gaps(obj.markers, fs)
     source, onset = tbl[!, :source], tbl[!, :onset]
     cont = falses(DataFrames.nrow(tbl))
     for ep = 2:length(cont)
+        # (pauses in the previous epoch and at the joint)
+        t = l / fs + _gap_time(gaps, (ep - 2) * l + 1, (ep - 1) * l + 1)
         cont[ep] =
-            source[ep] == source[ep - 1] &&
-            abs(onset[ep] - onset[ep - 1] - l / fs) < 0.5 / fs
+            source[ep] == source[ep - 1] && abs(onset[ep] - onset[ep - 1] - t) < 0.5 / fs
     end
     return cont
 end

@@ -10,7 +10,7 @@ export subepoch!
 
 Return a copy of `obj` split into epochs.
 
-Epochs are created either by splitting at marker positions (when `marker_value` is specified) or by dividing the signal into fixed-length windows (`ep_len`). Marker-based epochs get a condition label (epoch metadata, `obj.epochs.condition`; see `get_epochs()`, `epoch_conditions()`).
+Epochs are created either by splitting at marker positions (when `marker_value` is specified) or by dividing the signal into fixed-length windows (`ep_len`). Marker-based epochs get a condition label (epoch metadata, `obj.epochs.condition`; see `get_epochs()`, `epoch_conditions()`). The onsets of the epochs in the recording (`obj.epochs.onset`) include the pauses of the recording if their length is known (`boundary` markers `"gap: … s"`).
 
 # Arguments
 
@@ -88,7 +88,7 @@ end
 
 Split `obj` into epochs in-place.
 
-Epochs are created either by splitting at marker positions (when `marker_value` is specified) or by dividing the signal into fixed-length windows (`ep_len`). Marker-based epochs get a condition label (epoch metadata, `obj.epochs.condition`; see `get_epochs()`, `epoch_conditions()`).
+Epochs are created either by splitting at marker positions (when `marker_value` is specified) or by dividing the signal into fixed-length windows (`ep_len`). Marker-based epochs get a condition label (epoch metadata, `obj.epochs.condition`; see `get_epochs()`, `epoch_conditions()`). The onsets of the epochs in the recording (`obj.epochs.onset`) include the pauses of the recording if their length is known (`boundary` markers `"gap: … s"`).
 
 # Arguments
 
@@ -172,6 +172,7 @@ function epoch!(
     ep_tbl = _epochs_table(obj)
     # markers of the continuous signal (bad segments are checked against them)
     mrk0   = copy(obj.markers)
+    gaps   = _boundary_gaps(mrk0, sr(obj))
     onset0 = ep_tbl[1, :onset]
     source = ep_tbl[1, :source]
     fs     = sr(obj)
@@ -297,7 +298,8 @@ function epoch!(
         :condition => ep_cond,
         :source    => fill(source, length(ep_starts)),
         :reject    => falses(length(ep_starts)),
-        :onset     => onset0 .+ (ep_starts .- 1) ./ fs,
+        # (with the pauses of the recording before each epoch)
+        :onset     => [onset0 + (s - 1) / fs + _gap_time(gaps, 1, s) for s in ep_starts],
     )
     obj.time_pts, obj.epoch_time = _get_t(obj)
     obj.epoch_time .-= offset
@@ -519,9 +521,14 @@ function subepoch!(
 
     obj.data = obj.data[:, ep_start_idx:ep_end_idx, :]
     obj.epoch_time = ep_time[ep_start_idx:ep_end_idx]
-    # epoch onsets: first retained sample of each epoch
+    # epoch onsets: first retained sample of each epoch (with the pauses before it)
     obj.epochs = copy(_epochs_table(obj))
-    obj.epochs[!, :onset] .+= (ep_start_idx - 1) / sr(obj)
+    gaps = _boundary_gaps(obj.markers, sr(obj))
+    for ep in axes(obj.epochs, 1)
+        s1 = (ep - 1) * l_old + 1
+        obj.epochs[ep, :onset] +=
+            (ep_start_idx - 1) / sr(obj) + _gap_time(gaps, s1, s1 + ep_start_idx - 1)
+    end
     obj.time_pts, _ = _get_t(obj)
 
     # markers: keep those within the retained window of their epoch and move

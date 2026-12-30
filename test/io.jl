@@ -2390,6 +2390,7 @@ k = findfirst(==("MLC11"), labels(obj))
 f_ctf = joinpath(ctf_dir, "testdata_ctf_short_discontinuous.ds")
 obj = import_ctf(f_ctf)
 @test (nchannels(obj), epoch_len(obj), nepochs(obj)) == (356, 1201, 2)
+@test obj.epochs.onset ≈ [0, 100] atol = 0.002
 o = import_ctf(f_ctf; continuous = true)
 @test (signal_len(o), nepochs(o)) == (2402, 1)
 @test o.data[:, 1202:2402, 1] == obj.data[:, :, 2]
@@ -2592,6 +2593,10 @@ meg_raw =
 )
 @test meg_raw.data == meg.data
 meg = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fiff"))
+# start of the acquisition (the first sample is `first_time` later)
+@test meg.header.recording[:recording_date] == "2016-09-26" &&
+      meg.header.recording[:recording_time] == "15:25:51"
+@test NA._recording_start(meg) == 15 * 3600 + 25 * 60 + 51 + 9.0
 @test nchannels(meg) == 327
 # non-integer sampling rate (600.615 Hz): stored as 601 Hz without resampling (MEG data must not be
 # resampled before Maxwell filtering); the markers stay at their samples
@@ -3232,6 +3237,8 @@ n = import_npy(npy_file("(2, 3, 50)", 1:300); sampling_rate = 100)
 eeg = import_xdf(joinpath(testfiles_path, "eeg", "eeg-test-xdf.xdf"))
 @test eeg.header.recording[:data_type] == "eeg"
 @test eeg.header.recording[:file_type] == "XDF"
+@test eeg.header.recording[:recording_date] == "2022-01-19" &&
+      eeg.header.recording[:recording_time] == "15:29:16"
 @test sr(eeg) > 0 && size(eeg.data, 2) == length(eeg.time_pts)
 @test all(m -> 0 <= m <= eeg.time_pts[end], eeg.markers[!, :start])
 
@@ -3266,6 +3273,13 @@ eeg = import_ncs(joinpath(testfiles_path, "eeg", "eeg-test-ncs.ncs"))
 @test length(eeg.time_pts) == signal_len(eeg)
 # name of the channel (older header), input not inverted
 @test labels(eeg) == ["CSC4"] && eeg.data[1, 1, 1] ≈ -188.0802
+# date and time: older header ("Time Opened"), newer header ("TimeCreated"), none
+@test eeg.header.recording[:recording_date] == "2003-02-26" &&
+      eeg.header.recording[:recording_time] == "13:09:58"
+@test NA._ncs_date_time("-TimeCreated 2023/11/02 13:39:27") == ("2023-11-02", "13:39:27")
+@test NA._ncs_date_time("## Time Opened (m/d/y): 1/2/2005  (h:m:s.ms) 9:5:3.1") ==
+      ("2005-01-02", "09:05:03")
+@test NA._ncs_date_time("-CheetahRev 3.0.6") == ("", "")
 
 # gaps between blocks (neo: 3 gaps), events of Events.nev in the same folder
 eeg = import_ncs(joinpath(testfiles_path, "eeg", "neuralynx", "eeg-test-gaps.ncs"))

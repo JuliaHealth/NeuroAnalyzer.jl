@@ -23,6 +23,7 @@ Rejected epochs (`obj.epochs.reject`) are kept and marked as bad segments (marke
 # Notes
 
 - The time axis of the merged signal begins at 0, its condition and source are those of the epochs if they are the same in all of them, its onset is that of the first epoch.
+- Epochs separated only by a pause of the recording of a known length (`boundary` marker `"gap: … s"`) are consecutive; the marker of the pause is kept.
 - Merging does not restore the original recording: the parts between the epochs are missing, and the parts shared by overlapping epochs are repeated (there is a warning).
 - By default `filter()` filters each part between boundaries separately, so merging does not make filtering of short epochs possible. To remove the steps of the signal at the joints, use `repair_boundaries()`.
 
@@ -72,6 +73,7 @@ Rejected epochs (`obj.epochs.reject`) are kept and marked as bad segments (marke
 # Notes
 
 - The time axis of the merged signal begins at 0, its condition and source are those of the epochs if they are the same in all of them, its onset is that of the first epoch.
+- Epochs separated only by a pause of the recording of a known length (`boundary` marker `"gap: … s"`) are consecutive; the marker of the pause is kept.
 - Merging does not restore the original recording: the parts between the epochs are missing, and the parts shared by overlapping epochs are repeated (there is a warning).
 - By default `filter()` filters each part between boundaries separately, so merging does not make filtering of short epochs possible. To remove the steps of the signal at the joints, use `repair_boundaries()`.
 
@@ -110,7 +112,7 @@ function merge_epochs!(
     source, onset = ep_tbl[!, :source], ep_tbl[!, :onset]
 
     # does epoch `ep` continue the previous one?
-    cont = _epochs_cont(ep_tbl, l, fs)
+    cont = _epochs_cont(obj)
     _epochs_overlap(ep_tbl, l, fs) &&
         _warn("Epochs overlap; the shared parts of the signal are repeated.")
 
@@ -119,7 +121,14 @@ function merge_epochs!(
 
     # new markers: (type, first sample, length, value)
     # (a joint may already have a boundary marker, e.g. of the continuous recording)
-    cuts = Set(t2s(t, fs) for t in m[m[!, :type] .== "boundary", :start])
+    is_cut = m[!, :type] .== "boundary"
+    cuts = Set(t2s(t, fs) for t in m[is_cut, :start])
+    # (not the whole time between the epochs, e.g. after an epoch was deleted: length unknown)
+    for i in findall(is_cut)
+        ep, s = fldmod1(t2s(m[i, :start], fs), l)
+        s == 1 && 1 < ep <= ep_n && !cont[ep] && startswith(m[i, :value], "gap: ") &&
+            (m[i, :value] = "epoch")
+    end
     joints = [
         ep for ep = 2:ep_n if
         (boundaries === :all || !cont[ep]) && !((ep - 1) * l + 1 in cuts)
