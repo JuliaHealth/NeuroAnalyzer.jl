@@ -44,61 +44,86 @@ plugins_path = ""
 # load dependencies; info() lists all packages of [deps] of Project.toml
 
 # packages whose exported names are used directly
+
+# resources of NeuroAnalyzer (pictures, sounds, electrode positions, ...)
 using Artifacts
+# combining and resizing of figures (`plot2canvas()`), raster pictures in PDF and SVG files
 using Cairo
+# permutation entropy
 using ComplexityMeasures
+# continuous wavelet transform
 using ContinuousWavelets
-using CSV
+# tables: markers, channel locations, epochs, results
 using DataFrames
+# dates and times of recordings
 using Dates
-using DICOM
+# cubic splines: envelopes, empirical mode decomposition
 using Dierckx
+# Euclidean distances
 using Distances
+# probability distributions: p-values, critical values, confidence intervals
 using Distributions
+# filters, windows, resampling, power spectra, Hilbert transform
 using DSP
+# fast Fourier transform
 using FFTW
-using FileIO
+# detection of peaks
 using FindPeaks1D
+# Higuchi fractal dimension
 using FractalDimensions
+# points, rectangles and meshes (plots, STL files)
 using GeometryBasics
+# installation and update of plugins
 using Git
+# linear regression
 using GLM
+# plots, interactive windows, presentation of stimuli (NeuroTester)
 using GLMakie
+# Hurst exponents
 using Hurst
+# statistical tests: correlation, equality of variances, stationarity
 using HypothesisTests
+# smoothing of maps and volumes
 using ImageFiltering
-using ImageIO
+# linear and cubic interpolation, gradients
 using Interpolations
-using JSON
+# kernel density estimation (differential entropy)
 using KernelDensity
+# serial ports (NeuroRecorder, NeuroTester)
 using LibSerialPort
+# matrix operations and decompositions
 using LinearAlgebra
-using Loess
-using Logging
+# MATLAB files
 using MAT
-using MeshIO
+# principal and independent component analysis
 using MultivariateStats
-using NaturalNeighbours
+# NumPy files
 using NPZ
-using Optim
-using Pkg
-using Polynomials
+# preferences saved between sessions
 using Preferences
+# printing of tables
 using PrettyTables
+# progress bars
 using ProgressMeter
+# random numbers
 using Random
+# Savitzky-Golay filter
 using SavitzkyGolay
+# interpolation of topographical maps: radial basis functions, nearest neighbor, Shepard
 using ScatteredInterpolation
+# mean, median, variance, correlation, quantiles
 using Statistics
+# z-scores, ranks, skewness, kurtosis, auto- and cross-correlation, histograms, sampling
 using StatsBase
-using StatsModels
-using TOML
+# sound files
 using WAV
+# discrete wavelet transform, denoising
 using Wavelets
+# XDF files (Lab Streaming Layer)
 using XDF
 
-# packages used only by their names (e.g. `HDF5.h5open()`): their exported names are generic or
-# clash with NeuroAnalyzer or with other dependencies
+# packages used only by their names (e.g. `HDF5.h5open()`)
+# their exported names are generic or clash with NeuroAnalyzer or with other dependencies
 
 # task-local preferences (see setup/prefs.jl)
 using Base: ScopedValues
@@ -107,20 +132,46 @@ using Base: ScopedValues
 using CairoMakie: CairoMakie
 # gzip-compressed files (FreeSurfer .mgz, FIFF .fif.gz)
 using CodecZlib: CodecZlib
+# CSV and TSV files
+using CSV: CSV
 # extrapolation of topographical maps
 using DelaunayTriangulation: DelaunayTriangulation
+# DICOM files (MRI)
+using DICOM: DICOM
 # XML files
 using EzXML: EzXML
+# reading and writing of pictures, reading of STL meshes
+using FileIO: FileIO
 # HDF5 files (NeuroAnalyzer files, SNIRF, NWB)
 using HDF5: HDF5
+# formats of pictures, e.g. PNG (used by FileIO)
+using ImageIO: ImageIO
+# JSON files (BIDS, studies, experiments)
+using JSON: JSON
+# local regression (`filter_poly()`)
+using Loess: Loess
+# turning log messages of other packages off and on
+using Logging: Logging
 # marching cubes (MRI surfaces)
 using MarchingCubes: MarchingCubes
+# format of STL meshes (used by FileIO)
+using MeshIO: MeshIO
+# interpolation of topographical maps: natural neighbors
+using NaturalNeighbours: NaturalNeighbours
 # NIfTI files
 using NIfTI: NIfTI
+# minimization: dipole fitting, gamma of the monitor
+using Optim: Optim
+# polynomial detrending
+using Polynomials: Polynomials
 # large sparse matrices of FIFF files (e.g. MRI interpolators of volume source spaces)
 using SparseArrays: SparseArrays
+# formulas of regression models
+using StatsModels: StatsModels
 # texts in legacy encodings (Nihon Kohden recordings)
 using StringEncodings: StringEncodings
+# TOML files (experiments, logs), headers of recordings
+using TOML: TOML
 # playback of sounds with a low latency (NeuroTester); the libraries without PortAudio.jl, which
 # searches for sound devices whenever it is loaded and cannot be loaded without ALSA
 using alsa_plugins_jll: alsa_plugins_jll

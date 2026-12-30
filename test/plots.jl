@@ -2396,7 +2396,12 @@ start_ta = 22 * 3600 + 59 * 60 + 58
 @test NA._time_parts(trim(e_ta; seg = (0, 30)), :clock)[1][3] ≈ start_ta + 30 atol = 0.01
 msg_ta = tempname()
 open(msg_ta, "w") do io
-    return redirect_stdout(() -> NA._time_parts(trim(e_ta; seg = (30, 40)), :clock), io)
+    # (the warning is shown whatever the preferences of the user)
+    return redirect_stdout(io) do
+        return with_prefs(; verbose = true) do
+            return NA._time_parts(trim(e_ta; seg = (30, 40)), :clock)
+        end
+    end
 end
 @test occursin("discontinuities of an unknown length", read(msg_ta, String))
 # a pause of a known length
