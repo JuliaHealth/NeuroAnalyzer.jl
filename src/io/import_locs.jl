@@ -40,7 +40,6 @@ function import_locs(file_name::String)::DataFrame
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
 
-    _info("Send standard locations for your channels to adam.wysokinski@neuroanalyzer.org")
     _info("Nose direction is set at '+Y'")
 
     # extract extension once; used for dispatch and error message

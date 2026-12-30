@@ -118,9 +118,6 @@ function load_locs!(obj::NA.NEURO; file_name::String)::Nothing
     length(obj.header.recording[:label]) > 0 ||
         throw(ArgumentError("OBJ does not contain labels, use add_labels() first."))
 
-    _info(
-        "Send standard locations for your channels to adam.wysokinski@neuroanalyzer.org",
-    )
     _info("Nose direction is set at '+Y'")
 
     importers = Dict(
