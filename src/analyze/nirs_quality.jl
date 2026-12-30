@@ -118,7 +118,7 @@ The SCI is the correlation between the signals of the two wavelengths of a pair,
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `flim::Tuple{Real, Real}=(0.5, 2.5)`: frequency range of the cardiac pulsation in Hz
+- `flim::Tuple{Real, Real}=(0.5, 2.5)`: frequency range of the cardiac pulsation in Hz; at low sampling rates it ends at half of the sampling rate
 
 # Returns
 
@@ -145,12 +145,15 @@ function nirs_sci(
     # validate
     _check_chtype(obj, "nirs")
     fs = sr(obj)
-    _check_tuple(flim, (0, fs / 2), "flim")
+    0 < flim[1] < min(flim[2], fs / 2) ||
+        throw(ArgumentError("flim must be in ascending order, between 0 and $(fs / 2) Hz."))
     type = !isempty(get_channel(obj; type = "nirs_int")) ? "nirs_int" : "nirs_od"
     isempty(get_channel(obj; type = type)) &&
         throw(ArgumentError("OBJ does not contain NIRS intensity or OD channels."))
 
-    flt = digitalfilter(Bandpass(flim[1], flim[2]), Butterworth(4); fs = fs)
+    # (low sampling rates: the range ends at half of the sampling rate)
+    band = flim[2] < fs / 2 ? Bandpass(flim[1], flim[2]) : Highpass(flim[1])
+    flt = digitalfilter(band, Butterworth(4); fs = fs)
     pairs = [p for p in _nirs_pairs(obj) if length(_nirs_pair_ch(obj, p, type)) >= 2]
     isempty(pairs) && throw(ArgumentError("No source-detector pairs with two wavelengths."))
     ep_n = nepochs(obj)
@@ -224,7 +227,7 @@ Bad pairs can be removed using `delete_pair()`.
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `sci_t::Real=0.75`: SCI threshold
 - `cv_t::Real=15`: CV threshold in % (ignored if there are no intensity channels)
-- `flim::Tuple{Real, Real}=(0.5, 2.5)`: frequency range of the cardiac pulsation in Hz (for the SCI)
+- `flim::Tuple{Real, Real}=(0.5, 2.5)`: frequency range of the cardiac pulsation in Hz (for the SCI); at low sampling rates it ends at half of the sampling rate
 
 # Returns
 

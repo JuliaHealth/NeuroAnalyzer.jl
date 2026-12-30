@@ -8,7 +8,9 @@ Load Shared Near Infrared Spectroscopy Format (SNIRF) file and return `NeuroAnal
 - channel types: from the data type (`dataType`) and, for processed data, its label (`dOD`, `HbO`, …). Raw amplitudes are `nirs_int`; time domain moments: order 0 is `nirs_int`, orders 1, 2 and 3 are `nirs_dmean` (mean time of flight), `nirs_dvar` (variance) and `nirs_dskew` (skewness); channels without an equivalent (e.g. phase) are `other`
 - repeated channel labels (e.g. the time bins of gated data) are numbered (`S1_D1 690 #2`)
 - averaged data (hemodynamic response functions, labels `HRF …`): the conditions (`dataTypeIndex`) are imported as epochs, the epoch time is the time of the data, the condition is the name of the stimulus; the stimuli are not imported
+- a label used by both a source and a detector is followed by `-S` (source) and `-D` (detector), e.g. `TP7-S_TP7-D 760`
 - stimuli: markers of type `stim`, times relative to the first sample
+- Cortivision (CortiView): samples lost during the transmission are interpolated by the recording program; their number is saved in the header notes
 - locations: 3-D positions of the optodes, otherwise 2-D; coordinate system: `coordinateSystem`
 
 # Arguments
@@ -75,6 +77,20 @@ function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NA.NEU
     subject_id = tag("SubjectID")
     recording_date = known(tag("MeasurementDate"))
     recording_time = known(tag("MeasurementTime"))
+    # without the fraction of a second and the time zone, e.g. "14:19:51.25+01"
+    m = match(r"^\s*(\d{1,2}:\d{2}:\d{2})", recording_time)
+    isnothing(m) || (recording_time = lpad(m[1], 8, '0'))
+    # Cortivision (CortiView): samples lost during the transmission, filled with linear interpolation
+    # by the recording program (1: filled)
+    k = "$n_id/metaDataTags/missing_sample"
+    n_lost =
+        haskey(nirs, k) && nirs[k] isa AbstractArray{<:Real} ? count(!iszero, nirs[k]) : 0
+    lost = if n_lost > 0
+        "$n_lost of $(length(nirs[k])) ($(round(100 * n_lost / length(nirs[k]); digits = 1))%)"
+    else
+        ""
+    end
+    n_lost > 0 && _info("Lost samples interpolated by the recording program: $lost")
     length_unit = tag("LengthUnit")
     time_unit = tag("TimeUnit", "s")
 
@@ -154,6 +170,13 @@ function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NA.NEU
     # String arrays specifying detector names
     k = "$n_id/probe/detectorLabels"
     k in keys(nirs) && (det_labels = _snirf_labels(nirs[k], wavelengths))
+
+    # optodes are found by their labels: labels used by a source and by a detector must differ
+    if !isnothing(src_labels) && !isnothing(det_labels)
+        both = intersect(src_labels, det_labels)
+        src_labels = [l in both ? "$l-S" : l for l in src_labels]
+        det_labels = [l in both ? "$l-D" : l for l in det_labels]
+    end
 
     # Anatomical landmark 2-D positions
     k = "$n_id/probe/landmarkPos2D"
@@ -592,6 +615,7 @@ function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NA.NEU
             "Device" => strip(tag("ManufacturerName") * " " * tag("Model")),
             "Coordinate system" =>
                 isnothing(coord_system_desc) ? "" : coord_system_desc,
+            "Interpolated samples" => lost,
             "Data" => hrf ? "averaged (hemodynamic response functions)" : "",
         ),
     )

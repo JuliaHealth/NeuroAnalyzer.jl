@@ -3592,6 +3592,44 @@ end
 m = import_snirf(f_col).markers
 @test nrow(m) == 1 && m.start == [4.98] && m.value == ["test"]
 
+# Cortivision Photon Cap (CortiView; OpenNeuro ds008192, CC0; the first 3000 samples, one stimulus)
+f_cor = joinpath(testfiles_path, "nirs", "fnirs-test-cortivision.snirf")
+n = import_recording(f_cor)
+r = n.header.recording
+# 0.201 s → 5 Hz, the same duration
+@test sr(n) == 5 && signal_len(n) == round(Int64, 3000 * 0.201 * 5)
+@test r[:channel_type] == [fill("nirs_int", 52); fill("nirs_aux", 6)]
+@test labels(n)[[1, 2, 27, 52, 53, 58]] ==
+      [
+    "F7_FFT7h-D 760",
+    "F5_AFF5h 760",
+    "F7_FFT7h-D 850",
+    "TP8-S_TP8-D 850",
+    "acc-x",
+    "gyro-z",
+]
+# 4 names are used by a source and by a detector (short channels)
+@test allunique(n.locs.label) && nrow(n.locs) == 26
+@test nirs_distance(n).d[[1, 2, 23, 26]] ≈ [20.2, 21.9, 10, 10] atol = 0.06
+@test count(
+    ==("nirs_hbo"),
+    od2conc(intensity2od(n); age = 30).header.recording[:channel_type],
+) == 26
+@test n.data[[1, 2, 52], 1, 1] ≈
+      NA.HDF5.h5read(f_cor, "nirs/data1/dataTimeSeries")[[1, 2, 52], 1] rtol =
+    0.05
+# "14:19:51+01" in the file
+@test (r[:recording_date], r[:recording_time]) == ("2023-11-22", "14:19:51")
+@test locs_coord(n).unit == "mm"
+@test Vector(n.locs[n.locs.label .== "F5", [:loc_x, :loc_y, :loc_z]][1, :]) ≈
+      [-64.47, 48.04, 16.92]
+@test n.markers.value == ["1.0"] && n.markers.start ≈ [598.746]
+@test occursin("Device: Cortivision Photon Cap", n.header.notes)
+n_lost = Int(sum(NA.HDF5.h5read(f_cor, "nirs/metaDataTags/missing_sample")))
+@test n_lost == 17 && occursin("Interpolated samples: $n_lost of 3000", n.header.notes)
+# the range of the cardiac pulsation (to 2.5 Hz) ends at half of the sampling rate
+@test nrow(nirs_quality(n)) == 26
+
 # Gowerlabs: source labels for each wavelength, time as [start, step] in ms
 n = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-gowerlabs.snirf"))
 @test sr(n) == 10 && signal_len(n) == 274

@@ -1227,6 +1227,12 @@ n_q.data[3, :, 1] .=
     NA.Statistics.mean(n_q.data[3, :, 1]) .+
     randn(NA.Random.MersenneTwister(1), size(n_q.data, 2))
 @test nirs_sci(n_q).sci[1] < 0.3
+# low sampling rate: the range of the cardiac pulsation ends at half of the sampling rate
+n_low = resample(nirs; new_sr = 5)
+@test sr(n_low) == 5 && all(0.8 .< nirs_sci(n_low).sci .<= 1)
+@test nirs_sci(n_low; flim = (0.5, 2.5)).sci == nirs_sci(n_low; flim = (0.5, 4)).sci
+@test_throws ArgumentError nirs_sci(n_low; flim = (3, 4))
+@test_throws ArgumentError nirs_sci(n_low; flim = (2, 1))
 
 @info "Test: tddr()"
 n_m = deepcopy(n_tmp)
