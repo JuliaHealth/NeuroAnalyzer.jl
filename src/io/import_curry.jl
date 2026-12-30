@@ -15,7 +15,7 @@ A recording is a set of files with the same name:
 | Curry 7   | `.dat` | `.dap`                   | `.rs3`                   | `.cef`, `.ceo`           | `.hpi`                        |
 | Curry 8/9 | `.cdt` | `.cdt.dpa` or `.cdt.dpo` | `.cdt.dpa` or `.cdt.dpo` | `.cdt.cef`, `.cdt.ceo`   | `.cdt.hpi`                    |
 
-- signals: 32-bit floating point or text (ASCII); the compressed format of Curry is not supported (convert the file in Curry to the *Raw Float* format)
+- signals: 32-bit floating point, text (ASCII) or the compressed format of Curry
 - channels: EEG (EEG groups), MEG (magnetometers: type `mag`; axial gradiometers: type `grad`, in fT as in the file; planar gradiometers: type `grad`) and other channels; channels listed in the file, but not stored in the signal (e.g. the reference), are skipped
 - sensor positions: mm; x towards the right ear, y towards the nose, z up (Curry uses the opposite x and y directions). EEG electrodes are in the coordinates of the head; MEG sensors are moved from the coordinates of the MEG device to the coordinates of the head if the position of the head is known (see below), otherwise they stay in the coordinates of the device
 - MEG geometry (as in `import_fiff()`, used by `export_fiff()`): positions and orientations of the sensors in the coordinates of the device (`obj.header.recording[:coil_loc]`, in m; the coil normals of the file), FIFF coil types (`:coil_id`: point magnetometer or Compumedics gradiometer with the baseline of 50 mm) and the device → head transform (`:dev_head_t`); not stored for planar gradiometers
@@ -210,8 +210,9 @@ end
 # units of the MEG channels converted to fT
 const _CURRY_MEG_UNITS = Dict("T" => 1.0e15, "nT" => 1.0e6, "pT" => 1.0e3, "fT" => 1.0)
 
-# identifier of the compressed signal format
+# compressed signal format: its identifier in the parameter file and the one of the blocks
 const _CURRY_COMPRESSED = "{2912E8D8-F5C8-4E25-A8E7-A1385967DA09}"
+const _CURRY_BLOCK = 0x4e27be
 
 # ------------------------------------------------------------------------------
 # files of a recording
@@ -341,6 +342,7 @@ function _curry_parameters(
     ep_n::Int64,
     fs::Float64,
     t0::Float64,
+    compressed::Bool,
     ascii::Bool,
     by_channel::Bool,
     big_endian::Bool,
@@ -358,11 +360,7 @@ function _curry_parameters(
     num(k) = something(tryparse(Float64, txt(k)), 0.0)
     int(k) = round(Int64, num(k))
 
-    uppercase(txt("dataguid")) == _CURRY_COMPRESSED && throw(
-        ArgumentError(
-            "$file_name: the compressed Curry format is not supported; convert the file in Curry to the Raw Float format.",
-        ),
-    )
+    compressed = uppercase(txt("dataguid")) == _CURRY_COMPRESSED
     ch_n = int("numchannels")
     ch_n > 0 || throw(ArgumentError("$file_name: invalid number of channels."))
     int("frequencydomain") == 0 ||
@@ -392,8 +390,10 @@ function _curry_parameters(
     return (
         ch_n = ch_n, n = int("numsamples"), ep_n = max(1, int("numtrials")), fs = fs,
         t0 = num("triggeroffsetusec") / 1.0e6,
+        compressed = compressed,
         ascii = uppercase(txt("dataformat")) in ("ASCII", "1"),
-        by_channel = uppercase(txt("datasamporder")) in ("CHAN", "1"),
+        # (compressed signals are returned by samples)
+        by_channel = !compressed && uppercase(txt("datasamporder")) in ("CHAN", "1"),
         big_endian = uppercase(txt("databyteorder")) == "MOTOROLA",
         skip_lines = int("numlinesskip"), skip_cols = int("numcolumnsskip"),
         date = date, time = time, amplifier = txt("amplifierinfo"),
@@ -786,10 +786,60 @@ end
 # signal and events
 # ------------------------------------------------------------------------------
 
+"""
+    _curry_decompress(file_name, ch_n)
+
+Signal of a compressed Curry file: values of all `ch_n` channels for the first sample, then for the second, etc.
+
+The file has a header (24 bytes: identifier 0x4E27BE, number of channels, sampling rate as a 64-bit number, 8 bytes not used), blocks of the signal and an index of the blocks (not needed). A block has a header (28 bytes: identifier, type 2, first sample, number of samples, size of the compressed data, -1 as a 32-bit floating point number, 0) and the data compressed with zlib: for each channel the first value and the differences between the consecutive values (32-bit floating point).
+
+A block that is not complete and the blocks after it are skipped.
+"""
+function _curry_decompress(file_name::String, ch_n::Int64)::Vector{Float32}
+    b = read(file_name)
+    i32(o) = Int64(ltoh(reinterpret(Int32, b[(o + 1):(o + 4)])[1]))
+    (length(b) >= 24 && i32(0) == _CURRY_BLOCK) ||
+        throw(ArgumentError("$file_name is not a compressed Curry file."))
+    i32(4) == ch_n || throw(
+        ArgumentError(
+            "$file_name contains $(i32(4)) channels, the parameter file lists $ch_n.",
+        ),
+    )
+    v = Float32[]
+    o = 24
+    while o + 28 <= length(b) && i32(o) == _CURRY_BLOCK
+        type, first_s, n, sz = i32(o + 4), i32(o + 8), i32(o + 12), i32(o + 16)
+        # index of the blocks: their headers again
+        first_s == length(v) ÷ ch_n || break
+        (type == 2 && reinterpret(Float32, Int32(i32(o + 20))) == -1 && i32(o + 24) == 0) ||
+            throw(
+                ArgumentError(
+                    "$file_name: unknown variant of the compressed Curry format; convert the file in Curry to the Raw Float format.",
+                ),
+            )
+        o += 28
+        (n > 0 && 0 < sz <= length(b) - o) || break
+        x = try
+            transcode(CodecZlib.ZlibDecompressor, b[(o + 1):(o + sz)])
+        catch
+            throw(ArgumentError("$file_name is damaged (block at sample $(first_s + 1))."))
+        end
+        length(x) == 4 * n * ch_n || throw(
+            ArgumentError("$file_name is damaged (block at sample $(first_s + 1))."),
+        )
+        d = reshape(ltoh.(reinterpret(Float32, x)), n, ch_n)
+        append!(v, vec(permutedims(cumsum(d; dims = 1))))
+        o += sz
+    end
+    return v
+end
+
 # signal: channels × samples × epochs; a truncated signal is read up to the last complete
 # sample (epoched: epoch)
 function _curry_read(file_name::String, p::NamedTuple)::Array{Float64, 3}
-    v = if p.ascii
+    v = if p.compressed
+        _curry_decompress(file_name, p.ch_n)
+    elseif p.ascii
         x = Float64[]
         for (i, l) in enumerate(eachline(file_name))
             i <= p.skip_lines && continue

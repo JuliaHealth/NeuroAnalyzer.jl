@@ -3252,9 +3252,35 @@ write(
         "{0B86B22B-1A49-411A-9657-4A4BDA3D3ED8}" => "{2912E8D8-F5C8-4E25-A8E7-A1385967DA09}",
     ),
 )
-@test_throws "compressed" import_curry(cur_tmp)
+@test_throws "not a compressed Curry file" import_curry(cur_tmp)
 rm(joinpath(tmp, "cur.dap"))
 @test_throws ArgumentError import_curry(cur_tmp)
+
+# compressed signal (Compumedics Neuroscan, curry-python-reader, BSD-3-Clause; Curry 9, 32 EEG
+# channels, 250 Hz); reference values: the same recording saved uncompressed (Float.cdt)
+cur_c = joinpath(testfiles_path, "eeg", "eeg-test-curry-compressed.cdt")
+obj = import_curry(cur_c)
+@test size(obj) == (32, 3750, 1) && sr(obj) == 250
+@test obj.data[1, [1, 2, 2500, 2501, 3750], 1] ==
+      [2.1820068359375, 3.10516357421875, -8.81195068359375, -7.46917724609375, 3.5247802734375]
+@test obj.data[32, [1, 2, 2500, 2501, 3750], 1] ==
+      [11.5814208984375, 14.6026611328125, -7.30133056640625, -11.2457275390625, -2.685546875]
+@test sum(abs, obj.data) ≈ 668706.54296875
+# edited copies: the second block (from sample 2501) is truncated or damaged, unknown block type
+cur_b = read(cur_c)
+cur_o = 24 + 28 + reinterpret(Int32, cur_b[41:44])[1]
+write(joinpath(tmp, "cur_c.cdt.dpa"), read(cur_c * ".dpa"))
+cur_tmp = joinpath(tmp, "cur_c.cdt")
+write(cur_tmp, cur_b[1:(cur_o + 1000)])
+@test import_curry(cur_tmp).data == obj.data[:, 1:2500, :]
+cur_b2 = copy(cur_b)
+cur_b2[(cur_o + 1000):(cur_o + 1100)] .= 0xff
+write(cur_tmp, cur_b2)
+@test_throws "damaged" import_curry(cur_tmp)
+cur_b2 = copy(cur_b)
+cur_b2[29] = 0x03
+write(cur_tmp, cur_b2)
+@test_throws "unknown variant" import_curry(cur_tmp)
 # recordings without landmarks or MEG
 @test_throws ArgumentError import_landmarks(curry7)
 @test_throws ArgumentError import_hpi(curry7)
