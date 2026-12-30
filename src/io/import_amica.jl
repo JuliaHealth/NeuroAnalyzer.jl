@@ -46,7 +46,7 @@ function import_amica(
     ch::Union{String, Vector{String}, Regex},
     path::String,
     model::Int64 = 1,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},

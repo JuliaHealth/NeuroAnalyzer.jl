@@ -203,8 +203,8 @@ function sef(
     w::Bool = true,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     demean::Bool = true,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::Matrix{Float64}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

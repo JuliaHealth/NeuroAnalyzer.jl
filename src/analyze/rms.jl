@@ -79,8 +79,8 @@ function rms(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::Matrix{Float64}
     ep = _ep(obj, ep)
     # resolve channel names to integer indices, optionally skipping bad channels
@@ -181,8 +181,8 @@ function rmse(
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::Matrix{Float64}
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)

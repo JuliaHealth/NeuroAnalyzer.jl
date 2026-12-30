@@ -85,7 +85,7 @@ A smooth, slowly-varying signal has low Dirichlet energy; a noisy or rapidly osc
 function dirinrg(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Matrix{Float64}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

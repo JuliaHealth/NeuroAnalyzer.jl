@@ -46,7 +46,7 @@ function plot_acf(
     title::String = "Auto-correlation function",
     mono::Bool = false,
     leg::Bool = true,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::GLMakie.Figure
     ep = _ep(obj, ep)
     # validate

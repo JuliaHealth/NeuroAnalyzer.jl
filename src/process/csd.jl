@@ -220,10 +220,8 @@ function gh(
 
     # --- Legendre polynomials for each order up to n ---
     legpoly = zeros(n, ch_n, ch_n)
-    Threads.@threads for idx1 = 1:n
-        @inbounds for idx2 = 1:ch_n
-            legpoly[idx1, idx2, :] = legendre.(cosdist[idx2, :], idx1)
-        end
+    Threads.@threads for idx = 1:ch_n
+        legpoly[:, idx, :] = @view(_legendre_all(@view(cosdist[idx, :]), n)[2:end, :])
     end
 
     # --- G and H matrices from the spline formula (Perrin et al. 1989, eq. 3–4) ---

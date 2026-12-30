@@ -47,7 +47,7 @@ function import_thymatron(
             throw(ArgumentError("File $(file_name[file_idx]) cannot be loaded."))
 
         # load data
-        img = Gray.(FileIO.load(file_name[file_idx]))
+        img = GLMakie.Gray.(FileIO.load(file_name[file_idx]))
 
         size(img, 1) > size(img, 2) && (img = rotl90(img))
 
@@ -70,14 +70,10 @@ function import_thymatron(
 
         # edge detection: Sobel gradient magnitude (as Images.imedge(img, KernelFactors.sobel)[3])
         grad_y, grad_x = imgradients(img, KernelFactors.sobel)
-        img = hypot.(grad_y, grad_x)
+        img = Float64.(hypot.(grad_y, grad_x))
 
         # binarize
-        img_bin = binarize(img, Otsu())
-        # img_bin = binarize(img, MinimumError())
-        img_bin = dilate(img_bin)
-        # img_bin = Bool.(img_bin)
-        img_bin = Int.(img_bin)
+        img_bin = Int64.(_dilate(img .> _otsu_threshold(img)))
         # fill in discontinuities (empty columns take the trace of the previous column)
         for idx = 2:dimy
             c = img_bin[:, idx]

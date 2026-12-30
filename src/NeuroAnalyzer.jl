@@ -29,112 +29,102 @@ const _PATH = normpath(joinpath(@__DIR__, ".."))
 
 # preferences, resources and plugins are set in __init__() (at load time, not at precompilation)
 
-progress_bar = true
-verbose = true
-exclude_bad_channels = false
-exclude_bad_segments = false
-colors = true
+# preferences: values of the session; the code reads them with `_verbose()` etc., which also use
+# the task-local values of with_prefs() (see setup/prefs.jl)
+progress_bar::Bool = true
+verbose::Bool = true
+exclude_bad_channels::Bool = false
+exclude_bad_segments::Bool = false
+colors::Bool = true
 res_path = ""
 plugins_path = ""
 
 # ------------------------------------------------------------------------------
 
-# load dependencies
+# load dependencies; info() lists all packages of [deps] of Project.toml
 
-const _NA_REQUIRED_PACKAGES = [
-    "Artifacts",
-    "Cairo",
-    "ColorSchemes",
-    "ComplexityMeasures",
-    "ContinuousWavelets",
-    "Crayons",
-    "Dates",
-    "Deconvolution",
-    "DICOM",
-    "Dierckx",
-    "DSP",
-    "Einsum",
-    "FFTW",
-    "FileIO",
-    "FilePaths",
-    "FindPeaks1D",
-    "FourierTools",
-    "FractalDimensions",
-    "GeometryBasics",
-    "Git",
-    "GLMakie",
-    "Hurst",
-    "ImageBinarization",
-    "ImageCore",
-    "ImageFiltering",
-    "ImageIO",
-    "ImageMorphology",
-    "InformationMeasures",
-    "Interpolations",
-    "Jacobi",
-    "JSON",
-    "KernelDensity",
-    "LibSerialPort",
-    "LinearAlgebra",
-    "LinRegOutliers",
-    "Logging",
-    "MAT",
-    "MeshIO",
-    "NaturalNeighbours",
-    "NPZ",
-    "Optim",
-    "Pkg",
-    "Polynomials",
-    "Preferences",
-    "PrettyTables",
-    "ProgressMeter",
-    "Random",
-    "SavitzkyGolay",
-    "ScatteredInterpolation",
-    "StatsFuns",
-    "StatsKit",
-    "StatsModels",
-    "TimeZones",
-    "TOML",
-    "Trapz",
-    "WAV",
-    "Wavelets",
-    "XDF",
-]
-for pkg in _NA_REQUIRED_PACKAGES
-    @eval using $(Symbol(pkg))
-end
-# HDF5 files (NeuroAnalyzer files, SNIRF, NWB) are read and written with HDF5.jl, imported
-# (not used) so that its exported names (e.g. attributes) do not clash with NeuroAnalyzer
-# and other dependencies
-using HDF5: HDF5
-# NIfTI files are read with NIfTI.jl, imported (not used): it exports voxel_size, which is
-# also a NeuroAnalyzer function (for MRI objects)
-using NIfTI: NIfTI
-# XML files are read with EzXML.jl, imported (not used): its exported names (root, elements,
-# nodes, ...) are generic
-using EzXML: EzXML
-# texts in legacy encodings (Nihon Kohden recordings), imported (not used): its exported names
-# (encode, decode, ...) are generic
-using StringEncodings: StringEncodings
-# marching cubes (MRI surfaces), imported (not used): its exported names (MC, march) are generic
-using MarchingCubes: MarchingCubes
-# Delaunay triangulation (extrapolation of topographical maps), imported (not used): its exported
-# names (triangulate, get_neighbours, ...) are generic
-using DelaunayTriangulation: DelaunayTriangulation
+# packages whose exported names are used directly
+using Artifacts
+using Cairo
+using ComplexityMeasures
+using ContinuousWavelets
+using CSV
+using DataFrames
+using Dates
+using DICOM
+using Dierckx
+using Distances
+using Distributions
+using DSP
+using FFTW
+using FileIO
+using FindPeaks1D
+using FractalDimensions
+using GeometryBasics
+using Git
+using GLM
+using GLMakie
+using Hurst
+using HypothesisTests
+using ImageFiltering
+using ImageIO
+using Interpolations
+using JSON
+using KernelDensity
+using LibSerialPort
+using LinearAlgebra
+using Loess
+using Logging
+using MAT
+using MeshIO
+using MultivariateStats
+using NaturalNeighbours
+using NPZ
+using Optim
+using Pkg
+using Polynomials
+using Preferences
+using PrettyTables
+using ProgressMeter
+using Random
+using SavitzkyGolay
+using ScatteredInterpolation
+using Statistics
+using StatsBase
+using StatsModels
+using TOML
+using WAV
+using Wavelets
+using XDF
+
+# packages used only by their names (e.g. `HDF5.h5open()`): their exported names are generic or
+# clash with NeuroAnalyzer or with other dependencies
+
+# task-local preferences (see setup/prefs.jl)
+using Base: ScopedValues
+# vector graphics (`plot_save()`); loading it changes the active backend of Makie, which is
+# restored in __init__()
+using CairoMakie: CairoMakie
 # gzip-compressed files (FreeSurfer .mgz, FIFF .fif.gz)
 using CodecZlib: CodecZlib
+# extrapolation of topographical maps
+using DelaunayTriangulation: DelaunayTriangulation
+# XML files
+using EzXML: EzXML
+# HDF5 files (NeuroAnalyzer files, SNIRF, NWB)
+using HDF5: HDF5
+# marching cubes (MRI surfaces)
+using MarchingCubes: MarchingCubes
+# NIfTI files
+using NIfTI: NIfTI
 # large sparse matrices of FIFF files (e.g. MRI interpolators of volume source spaces)
 using SparseArrays: SparseArrays
-# vector graphics (`plot_save()`), imported (not used): its exported names are those of GLMakie;
-# loading it changes the active backend of Makie, which is restored in __init__()
-using CairoMakie: CairoMakie
-# nearest neighbors (estimators of mutual information and transfer entropy), imported (not used):
-# its exported names (knn, inrange, ...) are generic
+# texts in legacy encodings (Nihon Kohden recordings)
+using StringEncodings: StringEncodings
 # playback of sounds with a low latency (NeuroTester); the libraries without PortAudio.jl, which
 # searches for sound devices whenever it is loaded and cannot be loaded without ALSA
-using libportaudio_jll: libportaudio
 using alsa_plugins_jll: alsa_plugins_jll
+using libportaudio_jll: libportaudio
 
 # functions of Base and of dependencies that NeuroAnalyzer extends with methods
 # (for NEURO objects, etc.) instead of defining functions of the same name, so
@@ -147,7 +137,7 @@ import DSP: coherence, resample, rms, spectrogram
 import GLMakie: plot
 import ImageFiltering: reflect
 import LinearAlgebra: normalize, reflect!
-import StatsKit.StatsBase: entropy, sem, standardize, trim, trim!, zscore
+import StatsBase: entropy, sem, standardize, trim, trim!, zscore
 import Wavelets: downsample, upsample
 
 # ------------------------------------------------------------------------------
@@ -223,6 +213,7 @@ include("structs.jl")
 
 # load NA functions
 
+include("setup/prefs.jl")
 include("setup/internal.jl")
 include("setup/setup.jl")
 include("setup/plugins.jl")
@@ -252,6 +243,7 @@ include("internal/gradient.jl")
 include("internal/gui.jl")
 include("internal/hdf5.jl")
 include("internal/nwb.jl")
+include("internal/image.jl")
 include("internal/interpolate.jl")
 include("internal/topo.jl")
 include("internal/kdtree.jl")

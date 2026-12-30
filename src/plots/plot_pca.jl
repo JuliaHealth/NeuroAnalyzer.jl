@@ -224,7 +224,7 @@ function plot_pca(
     seg::Tuple{Real, Real} = (0, 10),
     ep::Int64 = 0,
     title::String = "default",
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::GLMakie.Figure
     isnothing(n) || n >= 2 || throw(ArgumentError("n must be ≥ 2."))
     p = _plot_obj_pca(obj, ch, n, exclude_bad_channels)
@@ -274,7 +274,7 @@ function plot_scree(
     ch::Union{String, Vector{String}, Regex},
     n::Union{Nothing, Int64} = nothing,
     title::String = "Scree plot",
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::GLMakie.Figure
     p = _plot_obj_pca(obj, ch, n, exclude_bad_channels)
     return _plot_scree(p.pcv, p.eig; title = title)

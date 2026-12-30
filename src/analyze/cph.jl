@@ -103,8 +103,9 @@ function _cph(
     x = zeros(ComplexF64, length(f), size(cfg.tapers, 2), ch_n)
 
     # initialize progress bar
-    progbar =
-        Progress(ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(
+        ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
 
     @inbounds for ep_idx = 1:ep_n
         Threads.@threads for ch_idx = 1:ch_n
@@ -119,10 +120,10 @@ function _cph(
                 end
                 @views ph[ch_idx1, ch_idx2, :, ep_idx] .= DSP.angle.(pxy)
             end
-            progress_bar && next!(progbar)
+            _progress_bar() && next!(progbar)
         end
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     # mirror the lower triangle to the upper triangle: the phase of the cross-spectrum is
     # antisymmetric (S[j, i] = conj(S[i, j]))
@@ -222,7 +223,7 @@ Named tuple:
 function cph(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     ph::Array{Float64, 4},
     f::Vector{Float64},
@@ -267,7 +268,7 @@ function cph(
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{ph::Array{Float64, 3}, f::Vector{Float64}}
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)

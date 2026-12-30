@@ -285,7 +285,7 @@ function plot_coherence(
     ci95::Bool = false,
     leg::Bool = true,
     mono::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
 )::GLMakie.Figure
     _check_var(type, [:msc, :coh, :imcoh], "type")

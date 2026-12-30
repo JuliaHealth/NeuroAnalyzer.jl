@@ -646,7 +646,7 @@ function plot_topo(
     threshold_method::Symbol = :reg,
     nr::Int64 = 1,
     nc::Int64 = 0,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     file_name::String = "",
     fps::Int64 = 10,
 )::Union{Nothing, GLMakie.Figure}

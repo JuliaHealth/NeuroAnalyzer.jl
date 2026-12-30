@@ -133,8 +133,8 @@ function ghexp(
     ch::Union{String, Vector{String}, Regex},
     tau_range::UnitRange{Int64},
     q_range::_QRange = nothing,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::Array{Float64, 4}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

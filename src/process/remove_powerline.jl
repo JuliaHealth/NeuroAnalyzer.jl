@@ -70,16 +70,14 @@ function _iir!(
 
     _info("Removing power line noise at $fline Hz and its harmonics")
 
-    # messages of the internal filtering are not shown; verbose is restored even if an error occurs
-    verbose_tmp = NA.verbose
-    NA.verbose = false
-    try
+    # messages of the internal filtering are not shown
+    _silent() do
         progbar = Progress(
             length(ch);
             dt = 1,
             barlen = 20,
             color = :white,
-            enabled = progress_bar,
+            enabled = _progress_bar(),
         )
 
         for ch_idx in ch
@@ -111,11 +109,9 @@ function _iir!(
             end
             obj.data[ch_idx, :, 1] = x
 
-            progress_bar && next!(progbar)
+            _progress_bar() && next!(progbar)
         end
-        progress_bar && finish!(progbar)
-    finally
-        NA.verbose = verbose_tmp
+        _progress_bar() && finish!(progbar)
     end
 
     isempty(no_peak) || _warn(
@@ -491,8 +487,9 @@ function detect_powerline(obj::NA.NEURO; pr::Real = 3)::Float64
     noise_frq = zeros(ch_n, ep_n)
 
     # initialize progress bar
-    progbar =
-        Progress(ch_n * ep_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(
+        ch_n * ep_n; dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
 
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
@@ -501,9 +498,9 @@ function detect_powerline(obj::NA.NEURO; pr::Real = 3)::Float64
             _detect_powerline(@view(obj.data[ch_idx, :, ep_idx]); fs = sr(obj), pr = pr)
 
         # update progress bar
-        progress_bar && next!(progbar)
+        _progress_bar() && next!(progbar)
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     # the frequency detected most often
     n = [count(==(f0), noise_frq) for f0 in _LINE_FREQUENCIES]

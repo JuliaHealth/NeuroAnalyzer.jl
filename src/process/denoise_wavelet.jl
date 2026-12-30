@@ -101,8 +101,9 @@ function _denoise_cwd(
     _info("Noise width: $(f[f_idx1]) to $(f[f_idx2]) Hz")
 
     # initialize progress bar
-    progbar =
-        Progress(ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(
+        ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
 
     # ContinuousWavelets.jl logs warnings for every slice; logging is restored on errors
     _log_off()
@@ -115,9 +116,9 @@ function _denoise_cwd(
                 type = type,
             )
             # update progress bar
-            progress_bar && next!(progbar)
+            _progress_bar() && next!(progbar)
         end
-        progress_bar && finish!(progbar)
+        _progress_bar() && finish!(progbar)
     finally
         _log_on()
     end

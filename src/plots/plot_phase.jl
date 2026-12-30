@@ -672,7 +672,7 @@ function plot_itpc(
     cart::Bool = false,
     head::Bool = true,
     gui::Bool = true,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Union{Nothing, GLMakie.Figure}
     # validate
     _check_var(type, [:polar, :spec, :frq, :topo], "type")
@@ -825,7 +825,7 @@ function plot_ispc(
     ch1::String,
     ch2::String,
     ep::Int64 = 1,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::GLMakie.Figure
     d = _plot_obj_coupling(obj, ch1, ch2, ep, exclude_bad_channels, ispc)
     r = d.r
@@ -873,7 +873,7 @@ function plot_pli(
     ch1::String,
     ch2::String,
     ep::Int64 = 1,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::GLMakie.Figure
     d = _plot_obj_coupling(obj, ch1, ch2, ep, exclude_bad_channels, pli)
     r = d.r

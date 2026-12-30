@@ -153,7 +153,7 @@ function _ica_amica(
         ok = success(
             pipeline(
                 cmd;
-                stdout = NA.verbose ? stdout : log_file,
+                stdout = _verbose() ? stdout : log_file,
                 stderr = log_file,
             ),
         )

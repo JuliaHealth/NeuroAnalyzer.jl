@@ -131,7 +131,7 @@ function itpc(
     ch::Union{String, Vector{String}, Regex},
     t::Real,
     w::Union{Vector{<:Real}, Nothing} = nothing,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     itpcv::Vector{Float64},
     itpcz::Vector{Float64},
@@ -403,7 +403,7 @@ function itpc_spec(
     frq::Symbol = :lin,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = (3, 10),
     w::Union{Vector{<:Real}, Nothing} = nothing,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     itpcs::Matrix{Float64},
     itpczs::Matrix{Float64},
@@ -442,16 +442,16 @@ function itpc_spec(
     itpczs = zeros(nfrq, ep_len)
 
     # initialize progress bar
-    progbar = Progress(nfrq; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(nfrq; dt = 1, barlen = 20, color = :white, enabled = _progress_bar())
     @inbounds Threads.@threads for frq_idx = 1:nfrq
         itpc_data = _itpc_frq(obj, ch[1], f[frq_idx]; w = w,
             ncyc = _itpc_ncyc(f[frq_idx], ncyc; flim = (f[1], f[end]), frq = frq))
         itpcs[frq_idx, :] = itpc_data.itpcv
         itpczs[frq_idx, :] = itpc_data.itpcz
 
-        progress_bar && next!(progbar)
+        _progress_bar() && next!(progbar)
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     return (; itpcs, itpczs, f)
 end

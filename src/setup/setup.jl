@@ -17,11 +17,11 @@ function _print_settings()::Nothing
     println("               GPU: $(_sys_gpu())")
     println("      Plugins path: $plugins_path")
     println("    Resources path: $res_path")
-    println(" Show progress bar: $progress_bar")
-    println("           Verbose: $(NA.verbose)")
-    println("Exclude bad channels: $(NA.exclude_bad_channels)")
-    println("Exclude bad segments: $(NA.exclude_bad_segments)")
-    println("            Colors: $(NA.colors)")
+    println(" Show progress bar: $(_progress_bar())")
+    println("           Verbose: $(_verbose())")
+    println("Exclude bad channels: $(_exclude_bad_channels())")
+    println("Exclude bad segments: $(_exclude_bad_segments())")
+    println("            Colors: $(_colors())")
     println(
         "           Threads: $(Threads.nthreads()) [set using `JULIA_NUM_THREADS` " *
         "environment variable or Julia --threads command-line option]",
@@ -50,13 +50,15 @@ end
 
 """Helper: print package versions"""
 function _print_package_versions()::Nothing
-    # versions of the packages actually loaded (read from their own Project.toml),
-    # independent of the environment NeuroAnalyzer was installed in
+    # dependencies of NeuroAnalyzer and the versions actually loaded (read from their own
+    # Project.toml), independent of the environment NeuroAnalyzer was installed in
     println("Imported packages:")
-    for pkg in _NA_REQUIRED_PACKAGES
-        m = getfield(NA, Symbol(pkg))
-        ver = something(pkgversion(m), "stdlib")
-        println("$(lpad(pkg, 25)) $ver")
+    deps = TOML.parsefile(joinpath(_PATH, "Project.toml"))["deps"]
+    for pkg in sort(collect(keys(deps)); by = lowercase)
+        m = get(Base.loaded_modules, Base.PkgId(Base.UUID(deps[pkg]), pkg), nothing)
+        # not loaded by NeuroAnalyzer, e.g. packages used only by its tests
+        isnothing(m) && continue
+        println("$(lpad(pkg, 25)) $(something(pkgversion(m), "stdlib"))")
     end
     return nothing
 end
@@ -101,7 +103,7 @@ Change `progress_bar` preference.
 
 # See also
 
-`set_colors()`, `set_verbose()`, `set_prefs()`
+`set_colors()`, `set_verbose()`, `set_prefs()`, `with_prefs()`
 """
 function set_progress_bar(value::Bool)::Nothing
     NA.progress_bar = value
@@ -125,7 +127,7 @@ Change `verbose` preference.
 
 # See also
 
-`set_colors()`, `set_progress_bar()`, `set_prefs()`
+`set_colors()`, `set_progress_bar()`, `set_prefs()`, `with_prefs()`
 """
 function set_verbose(value::Bool)::Nothing
     NA.verbose = value
@@ -149,7 +151,7 @@ Change `colors` preference.
 
 # See also
 
-`set_verbose()`, `set_progress_bar()`, `set_prefs()`
+`set_verbose()`, `set_progress_bar()`, `set_prefs()`, `with_prefs()`
 """
 function set_colors(value::Bool)::Nothing
     NA.colors = value
@@ -161,7 +163,7 @@ end
 """
     set_prefs(; <keyword arguments>)
 
-Set and save NeuroAnalyzer preferences.
+Set and save NeuroAnalyzer preferences. To change them only for some calls, use `with_prefs()`.
 
 # Arguments
 
@@ -177,7 +179,7 @@ Set and save NeuroAnalyzer preferences.
 
 # See also
 
-`set_colors()`, `set_verbose()`, `set_progress_bar()`, `set_exclude_bad_channels()`, `set_exclude_bad_segments()`
+`with_prefs()`, `set_colors()`, `set_verbose()`, `set_progress_bar()`, `set_exclude_bad_channels()`, `set_exclude_bad_segments()`
 
 # Examples
 
@@ -245,7 +247,7 @@ Change the `exclude_bad_channels` preference: the default of the `exclude_bad_ch
 
 # See also
 
-`set_exclude_bad_segments()`, `set_prefs()`
+`set_exclude_bad_segments()`, `set_prefs()`, `with_prefs()`
 """
 function set_exclude_bad_channels(value::Bool)::Nothing
     NA.exclude_bad_channels = value
@@ -269,7 +271,7 @@ Change the `exclude_bad_segments` preference: the default of the `exclude_bad_se
 
 # See also
 
-`set_exclude_bad_channels()`, `set_prefs()`
+`set_exclude_bad_channels()`, `set_prefs()`, `with_prefs()`
 """
 function set_exclude_bad_segments(value::Bool)::Nothing
     NA.exclude_bad_segments = value

@@ -283,7 +283,7 @@ function coherence(
     wlen::Int64 = sr(obj1),
     wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
     w::Bool = true,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     coh::Array{ComplexF64, 2},
     imcoh::Array{Float64, 2},

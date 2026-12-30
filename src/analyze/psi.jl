@@ -125,7 +125,7 @@ function psi(
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     flim::Tuple{Real, Real} = (1, sr(obj1) / 2 - 1),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Matrix{Tuple{Float64, Float64}}
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
@@ -192,7 +192,7 @@ function psi(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     flim::Tuple{Real, Real} = (1, sr(obj) / 2 - 1),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Array{Tuple{Float64, Float64}, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

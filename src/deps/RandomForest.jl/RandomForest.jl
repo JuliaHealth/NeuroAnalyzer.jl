@@ -1,7 +1,7 @@
 module RandomForest
 
 using Random: AbstractRNG, Random
-using StatsKit: mean, quantile
+using Statistics: mean, quantile
 
 export rf_fit
 export rf_predict

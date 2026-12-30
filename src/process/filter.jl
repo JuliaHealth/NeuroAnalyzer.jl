@@ -916,8 +916,9 @@ function filter_apply!(
     end
 
     # initialize progress bar
-    progbar =
-        Progress(ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(
+        ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
 
     # segments between boundary markers are filtered separately
     segs = _boundary_segments(obj)
@@ -950,9 +951,9 @@ function filter_apply!(
             end
         end
         # update progress bar
-        progress_bar && next!(progbar)
+        _progress_bar() && next!(progbar)
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
     n_short[] > 0 && _warn(
         "$(n_short[] ÷ ch_n) segment(s) between boundary markers too short for the filter were left unfiltered.",
     )

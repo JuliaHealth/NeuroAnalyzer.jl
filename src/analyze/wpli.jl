@@ -165,7 +165,7 @@ function wpli(
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     debiased::Bool = false,
     across_epochs::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     pv::Matrix{Float64},
     sd::Array{Float64, 3},
@@ -263,7 +263,7 @@ function wpli(
     ch::Union{String, Vector{String}, Regex},
     debiased::Bool = false,
     across_epochs::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

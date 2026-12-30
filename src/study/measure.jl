@@ -209,7 +209,9 @@ function study_measure!(
     res = Vector{Dict{String, Tuple{Array{Float64}, Int64}}}(undef, length(rows))
     conds = String[]
 
-    p = Progress(length(rows); dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    p = Progress(
+        length(rows); dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
     for (k, path) in enumerate(paths)
         obj = _silent(() -> load_neuro(path))
         chi = _get_ch(obj, ch, false)

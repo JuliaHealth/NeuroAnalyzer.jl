@@ -282,8 +282,8 @@ function pacor(
     l::Real = 1,
     demean::Bool = true,
     method::Symbol = :yw,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     pac::Array{Float64, 3},
     lags::Vector{Float64},

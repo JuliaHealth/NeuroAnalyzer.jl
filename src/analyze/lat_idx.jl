@@ -61,7 +61,7 @@ function lat_idx(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     gw::Real = 5,
     demean::Bool = true,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::Float64
     # validate
     # hemispheres are detected from 10-20 style EEG labels

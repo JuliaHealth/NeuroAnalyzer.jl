@@ -100,7 +100,7 @@ function pca_decompose(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     n::Int64,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     pc::Array{Float64, 3},
     pcv::Matrix{Float64},
@@ -184,7 +184,7 @@ function pca_reconstruct(
     ch::Union{String, Vector{String}, Regex},
     pc::Array{Float64, 3},
     pc_model::MultivariateStats.PCA{Float64},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::NA.NEURO
     obj_new = deepcopy(obj)
     pca_reconstruct!(
@@ -231,7 +231,7 @@ function pca_reconstruct!(
     ch::Union{String, Vector{String}, Regex},
     pc::Array{Float64, 3},
     pc_model::MultivariateStats.PCA{Float64},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Nothing
     # resolve channel names to integer indices
     ch = _get_ch(obj, ch, exclude_bad_channels)

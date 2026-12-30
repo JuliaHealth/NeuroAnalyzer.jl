@@ -598,24 +598,3 @@ function _study_compat(ref, sig; time::Bool = true)::String
     end
     return join(iss, "; ")
 end
-
-# run f() without the NeuroAnalyzer info messages and warnings (e.g. of load_neuro());
-# reference-counted, so that calls from several threads restore `verbose` only at the end
-const _SILENT_LOCK = ReentrantLock()
-const _SILENT_N = Ref(0)
-const _SILENT_V = Ref(true)
-function _silent(f::Function)
-    lock(_SILENT_LOCK) do
-        _SILENT_N[] == 0 && (_SILENT_V[] = NA.verbose)
-        _SILENT_N[] += 1
-        return NA.verbose = false
-    end
-    try
-        return f()
-    finally
-        lock(_SILENT_LOCK) do
-            _SILENT_N[] -= 1
-            return _SILENT_N[] == 0 && (NA.verbose = _SILENT_V[])
-        end
-    end
-end

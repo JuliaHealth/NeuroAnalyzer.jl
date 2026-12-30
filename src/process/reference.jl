@@ -320,7 +320,7 @@ function reference_avg(
     average::Bool = true,
     med::Bool = false,
     weighted::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::NA.NEURO
     obj_new = deepcopy(obj)
     reference_avg!(
@@ -378,7 +378,7 @@ function reference_avg!(
     average::Bool = true,
     med::Bool = false,
     weighted::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Nothing
     # validate
     _check_chtype(obj, "eeg")

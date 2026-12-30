@@ -102,7 +102,7 @@ i = ispc(e; ch = "eeg")
 function ispc(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     ispcv::Array{Float64, 3},
     ispca::Array{Float64, 3},
@@ -182,7 +182,7 @@ function ispc(
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     ispcv::Matrix{Float64},
     ispca::Matrix{Float64},

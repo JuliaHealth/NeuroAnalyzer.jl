@@ -246,7 +246,7 @@ function erp_auc(
     ch::Union{String, Vector{String}, Regex},
     seg::Tuple{Real, Real} = (obj.epoch_time[1], obj.epoch_time[end]),
     type::Symbol = :all,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Vector{Float64}
     # validate
     _check_averaged(obj)

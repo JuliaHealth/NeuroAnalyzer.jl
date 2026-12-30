@@ -131,7 +131,7 @@ function plot_pac(
     order::Int64 = 4,
     title::String = "default",
     mono::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::GLMakie.Figure
     _, l1 = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels, name = "ch")
     _, l2 =

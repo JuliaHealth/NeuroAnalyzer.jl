@@ -112,7 +112,7 @@ function tkeo(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     method::Symbol = :pow,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

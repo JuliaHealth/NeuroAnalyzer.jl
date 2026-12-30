@@ -115,7 +115,7 @@ function sumsim(
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     theta::Real,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Matrix{Float64}
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)

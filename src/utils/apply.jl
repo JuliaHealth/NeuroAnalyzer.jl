@@ -34,7 +34,7 @@ function apply(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     f::String,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Array{Float64, 3}
     # resolve channel names to integer indices
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -73,7 +73,7 @@ function apply(
 
     # initialize progress bar
     progbar = Progress(
-        ch_n * ep_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar,
+        ch_n * ep_n; dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
     )
     # compute over channels and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
@@ -85,9 +85,9 @@ function apply(
             throw(ArgumentError("Formula failed. Check expression `f`. Error: $err"))
         end
         # update progress bar
-        progress_bar && next!(progbar)
+        _progress_bar() && next!(progbar)
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     return result
 end

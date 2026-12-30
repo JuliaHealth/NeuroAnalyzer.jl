@@ -409,7 +409,7 @@ function plot_connectivity_circle(
     mono::Bool = false,
     threshold::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     threshold_type::Symbol = :neq,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::GLMakie.Figure
     _check_var(measure, [:pli, :ispc], "measure")
     ch = _plot_obj_ch(obj, ch; exclude_bad_channels = exclude_bad_channels, min_n = 2)

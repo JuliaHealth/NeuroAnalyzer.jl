@@ -321,7 +321,7 @@ function plot_xac(
     xlabel::String = "Lag [s]",
     ylabel::String = "default",
     title::String = "default",
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
 )::GLMakie.Figure
     _check_var(type, [:cor, :cov], "type")

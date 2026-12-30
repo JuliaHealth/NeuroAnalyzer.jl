@@ -426,7 +426,7 @@ function wcoherence(
     smooth::Bool = true,
     ts::Real = 1,
     ss::Real = 0.6,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     coh::Array{ComplexF64, 3},
     imcoh::Array{Float64, 3},

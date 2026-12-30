@@ -62,7 +62,7 @@ function plot_cont(
     res::Int64 = 1,
     snap::Bool = true,
     gui::Bool = true,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Union{Nothing, GLMakie.Figure}
     # validate
     res >= 1 || throw(ArgumentError("res must be ≥ 1."))

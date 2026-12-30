@@ -499,9 +499,15 @@ tw = test_window(; visible = false) do w
             GLMakie.events(w.scene).keyboardbutton[] =
                 GLMakie.Makie.KeyEvent(k, GLMakie.Keyboard.press)
         )
+    # (a dropped frame is skipped: `i` may not take every value)
+    a_pressed = Ref(false)
     t0 = test_show!(w; duration = 60, label = "keys", end_keys = ["1", "left"]) do i
-        i == 3 && press(GLMakie.Keyboard.a)
-        i >= 6 && press(GLMakie.Keyboard._1)
+        if i >= 3 && !a_pressed[]
+            press(GLMakie.Keyboard.a)
+            a_pressed[] = true
+        elseif i >= 6
+            press(GLMakie.Keyboard._1)
+        end
         return nothing
     end
     @test length(w.flips) - n0 < 60
@@ -513,7 +519,7 @@ tw = test_window(; visible = false) do w
     @test isnothing(test_response(w; from = t0, to = t0))
     # no limit of time
     test_show!(w; duration = Inf, end_keys = ["any"]) do i
-        return i == 2 && press(GLMakie.Keyboard.space)
+        return i >= 2 && press(GLMakie.Keyboard.space)
     end
     @test w.events.frames == [3600, 0]
     @test_throws ArgumentError test_show!(w; duration = Inf)

@@ -30,7 +30,7 @@ v = topo_var(erp; ch = "eeg")
 function topo_var(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Vector{Float64}
     # validate
     datatype(obj) in ["erp", "erf"] ||
@@ -143,7 +143,7 @@ function diss(
     obj2::NA.NEURO;
     ch1::Union{String, Vector{String}, Regex},
     ch2::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     gd::Vector{Float64},
     sc::Vector{Float64},

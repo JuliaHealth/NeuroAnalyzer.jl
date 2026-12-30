@@ -795,12 +795,12 @@ function _ch_locs_inset!(
 end
 
 # figure `pl` rendered to an image, with the white background made transparent
-function _figure_image(pl::GLMakie.Figure)::Matrix{RGBA{Float64}}
+function _figure_image(pl::GLMakie.Figure)::Matrix{GLMakie.RGBA{Float64}}
     img = GLMakie.colorbuffer(pl)
     # (colorbuffer gives 8-bit N0f8 colors, whose sums wrap around: convert to Float64 first)
     return map(img) do c
-        r, g, b = Float64(red(c)), Float64(green(c)), Float64(blue(c))
-        return RGBA(r, g, b, r + g + b > 2.97 ? 0.0 : 1.0)
+        r, g, b = Float64(GLMakie.red(c)), Float64(GLMakie.green(c)), Float64(GLMakie.blue(c))
+        return GLMakie.RGBA(r, g, b, r + g + b > 2.97 ? 0.0 : 1.0)
     end
 end
 
@@ -1501,7 +1501,7 @@ Save an animation of `n` figures of the same size: each figure is rendered to an
 """
 function _record_frames(frame::Function, n::Int64, file_name::String, fps::Real)::Nothing
     _check_animation(file_name, fps)
-    progbar = Progress(n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(n; dt = 1, barlen = 20, color = :white, enabled = _progress_bar())
     # Makie renders the frames and the recorded figure in the same (hidden) window, so all frames
     # are rendered first, to temporary files
     mktempdir() do d
@@ -1509,7 +1509,7 @@ function _record_frames(frame::Function, n::Int64, file_name::String, fps::Real)
         render(i) = FileIO.save(file(i), GLMakie.colorbuffer(frame(i); px_per_unit = 1))
         for i = 1:n
             i == 1 ? render(i) : _silent(() -> render(i))
-            progress_bar && next!(progbar)
+            _progress_bar() && next!(progbar)
         end
         # videos have an even width and height: the last column or row is repeated if necessary
         even(k) = [1:k; fill(k, k % 2)]

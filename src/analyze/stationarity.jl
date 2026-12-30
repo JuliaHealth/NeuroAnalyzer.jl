@@ -130,7 +130,7 @@ function stationarity(
     ch::Union{String, Vector{String}, Regex},
     window::Int64 = 10,
     method::Symbol = :hilbert,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Union{Matrix{Float64}, Array{Float64, 3}}
     # validate
     _check_var(method, [:mean, :var, :cov, :hilbert, :adf], "method")
@@ -219,7 +219,7 @@ function stationarity(
             dt = 1,
             barlen = 20,
             color = :white,
-            enabled = progress_bar,
+            enabled = _progress_bar(),
         )
 
         # perform Augmented Dickey–Fuller test
@@ -236,10 +236,10 @@ function stationarity(
                 s[ch_idx, :, ep_idx] = [a, p]
 
                 # update progress bar
-                progress_bar && next!(progbar)
+                _progress_bar() && next!(progbar)
             end
         end
-        progress_bar && finish!(progbar)
+        _progress_bar() && finish!(progbar)
 
         return s
     end

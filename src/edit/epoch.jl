@@ -60,7 +60,7 @@ function epoch(
     overlap::Real = 0,
     split::Bool = false,
     condition::Union{String, AbstractDict} = "value",
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
     reject::Union{Nothing, Real, AbstractDict} = nothing,
     flat::Union{Nothing, Real, AbstractDict} = nothing,
 )::NA.NEURO
@@ -138,7 +138,7 @@ function epoch!(
     overlap::Real = 0,
     split::Bool = false,
     condition::Union{String, AbstractDict} = "value",
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
     reject::Union{Nothing, Real, AbstractDict} = nothing,
     flat::Union{Nothing, Real, AbstractDict} = nothing,
 )::Nothing

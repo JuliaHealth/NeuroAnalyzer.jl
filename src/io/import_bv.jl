@@ -266,7 +266,7 @@ function import_bv(
     # ------------------------------------------------------------------ #
     if marker_file != ""
         # Resolve relative marker path against the header file's directory.
-        FilePaths.isabsolute(p"$marker_file") || (marker_file = joinpath(dir, marker_file))
+        isabspath(marker_file) || (marker_file = joinpath(dir, marker_file))
         isfile(marker_file) ||
             throw(ArgumentError("Marker file $marker_file cannot be loaded."))
 
@@ -341,7 +341,7 @@ function import_bv(
     # ------------------------------------------------------------------ #
     # signal data                                                         #
     # ------------------------------------------------------------------ #
-    FilePaths.isabsolute(p"$eeg_file") || (eeg_file = joinpath(dir, eeg_file))
+    isabspath(eeg_file) || (eeg_file = joinpath(dir, eeg_file))
     isfile(eeg_file) ||
         throw(ArgumentError("Signal file $eeg_file cannot be loaded."))
 

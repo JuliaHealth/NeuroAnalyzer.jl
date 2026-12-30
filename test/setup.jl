@@ -23,7 +23,7 @@ NA.colors = false
 @test capture_out(() -> NA._deprecated("f", "g")) ==
       "[ Warning: Function f() is deprecated, please use g() instead.\n"
 @test occursin("Work In Progress", capture_out(() -> NA._wip()))
-@test capture_out(() -> NA._msg("X", NA.Crayons.Box.RED_FG, "y")) ==
+@test capture_out(() -> NA._msg("X", :red, "y")) ==
       "[ X: y\n"
 NA.colors = true
 @test occursin("abc", capture_out(() -> NA._info("abc")))
@@ -88,7 +88,10 @@ pci_names(ids) = NA._pci_names(IOBuffer(pci_ids), ids)
 @test isempty(NA._sys_gpus_windows(""))
 @test occursin("Threads:", capture_out(NA._print_settings))
 @test capture_out(NA._print_thread_warnings) isa String
-@test occursin("FFTW", capture_out(NA._print_package_versions))
+# all dependencies are listed, also those whose names are not imported
+let s = capture_out(NA._print_package_versions)
+    @test all(occursin(Regex(" $p \\d+\\.\\d+"), s) for p in ("CSV", "FFTW", "HDF5", "libportaudio_jll"))
+end
 
 @info "Test: set_*()"
 # settings are stored as preferences: set and restore
@@ -114,6 +117,79 @@ set_prefs(; progress_bar = pb0, verbose = vb0, exclude_bad_channels = eb0, color
     NA.colors,
 ) == (pb0, vb0, eb0, cl0)
 @test load_preference(NA, "verbose") == vb0
+
+@info "Test: with_prefs()"
+let prefs() = (
+        NA._progress_bar(), NA._verbose(), NA._exclude_bad_channels(),
+        NA._exclude_bad_segments(), NA._colors(),
+    ), session() = (
+        NA.progress_bar, NA.verbose, NA.exclude_bad_channels, NA.exclude_bad_segments,
+        NA.colors,
+    ), p0 = session()
+    @test prefs() == p0
+    # each preference, only in the function; the session is not changed
+    names = (:progress_bar, :verbose, :exclude_bad_channels, :exclude_bad_segments, :colors)
+    for (i, n) in enumerate(names)
+        p = with_prefs(() -> (prefs(), session()); (n => !p0[i],)...)
+        @test p == (Tuple(j == i ? !p0[j] : p0[j] for j = 1:5), p0)
+    end
+    @test prefs() == session() == p0
+    # returned value, no arguments, nested calls, errors
+    @test with_prefs(() -> 5) == 5 && with_prefs(prefs) == p0
+    r = with_prefs(; verbose = false, colors = false) do
+        a = with_prefs(() -> (NA._verbose(), NA._colors()); verbose = true)
+        return a, NA._verbose()
+    end
+    @test r == ((true, false), false)
+    @test_throws ErrorException with_prefs(() -> error("x"); verbose = !p0[2])
+    @test prefs() == p0
+    # priority over the value of the session, which can be changed meanwhile
+    v = NA.verbose
+    r = with_prefs(; verbose = false) do
+        NA.verbose = true
+        return NA._verbose()
+    end
+    @test r == false && NA._verbose() == true
+    NA.verbose = v
+    # used in the threads and tasks started by the function
+    r = with_prefs(; progress_bar = !p0[1]) do
+        x = zeros(Bool, 100)
+        Threads.@threads for i = 1:100
+            x[i] = NA._progress_bar()
+        end
+        return x, fetch(Threads.@spawn NA._progress_bar())
+    end
+    @test all(==(!p0[1]), r[1]) && r[2] == !p0[1]
+    # tasks running at the same time do not affect each other (each waits until all have started)
+    n = 8
+    started = Threads.Atomic{Int64}(0)
+    tasks = map(1:n) do i
+        Threads.@spawn with_prefs(; verbose = isodd(i)) do
+            Threads.atomic_add!(started, 1)
+            timedwait(() -> started[] == n, 60; pollint = 0.001)
+            return NA._verbose()
+        end
+    end
+    @test fetch.(tasks) == isodd.(1:n)
+    @test prefs() == p0
+    # messages and the defaults of the functions
+    msg(f) = capture_out(() -> f(() -> NA._info("abc")))
+    @test msg(f -> with_prefs(f; verbose = false)) == msg(NA._silent) == ""
+    @test msg(f -> with_prefs(f; verbose = true, colors = false)) == "[ Info: abc\n"
+    r = with_prefs(() -> capture_out(NA._print_settings); exclude_bad_channels = true)
+    @test occursin("Exclude bad channels: true", r)
+    o = create_object(; data_type = "eeg")
+    create_data!(o; data = randn(3, 1000, 1), fs = 100, type = "eeg")
+    o.header.recording[:bad_channel][2] = true
+    f() = size(band_power(o; ch = "eeg", flim = (8, 13)), 1)
+    @test with_prefs(f; exclude_bad_channels = true) == 2
+    @test with_prefs(f; exclude_bad_channels = false) == 3
+    # types: the preferences are read in many functions
+    @test all(g -> (@inferred(g()); true), (
+        NA._progress_bar, NA._verbose, NA._exclude_bad_channels, NA._exclude_bad_segments,
+        NA._colors,
+    ))
+end
 
 @info "Test: plugins"
 # git messages and the "method overwritten" warnings of repeated plugin reloads are expected: silenced

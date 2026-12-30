@@ -177,7 +177,7 @@ function aac(
     fhi::Tuple{Real, Real},
     method::Symbol = :pearson,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Array{Float64, 3}
     _check_aac_method(method)
     _cfc_check_bands(flo, fhi, sr(obj))
@@ -249,7 +249,7 @@ function aac(
     fhi::Tuple{Real, Real},
     method::Symbol = :pearson,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Matrix{Float64}
     _check_aac_method(method)
     ch1, ch2, ep1, ep2 = _cfc_pairs(obj1, obj2, ch1, ch2, ep1, ep2, exclude_bad_channels)
@@ -328,7 +328,7 @@ function ppc(
     across_epochs::Bool = false,
     debiased::Bool = false,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     ppcv::Array{Float64, 3},
     ppca::Array{Float64, 3},
@@ -418,7 +418,7 @@ function ppc(
     across_epochs::Bool = false,
     debiased::Bool = false,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     ppcv::Matrix{Float64},
     ppca::Matrix{Float64},
@@ -585,7 +585,7 @@ function pac(
     method::Symbol = :mi,
     nbins::Int64 = 18,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     pacv::Array{Float64, 3},
     paca::Array{Float64, 3},
@@ -676,7 +676,7 @@ function pac(
     method::Symbol = :mi,
     nbins::Int64 = 18,
     order::Int64 = 4,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     pacv::Matrix{Float64},
     paca::Matrix{Float64},

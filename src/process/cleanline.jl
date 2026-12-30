@@ -53,14 +53,14 @@ function _cleanline!(
 
     res = Vector{Tuple{Vector{Float64}, Vector{Float64}}}(undef, length(ch))
     progbar =
-        Progress(length(ch); dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+        Progress(length(ch); dt = 1, barlen = 20, color = :white, enabled = _progress_bar())
     Threads.@threads for i in eachindex(ch)
         res[i] = _cleanline_channel(
             obj.data[ch[i], :, 1], fs, frqs, p, n_win, n_step, nw, k, maxiter,
         )
-        progress_bar && next!(progbar)
+        _progress_bar() && next!(progbar)
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     for (i, ch_idx) in enumerate(ch)
         x0 = obj.data[ch_idx, :, 1]

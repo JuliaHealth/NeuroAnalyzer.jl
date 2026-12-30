@@ -149,7 +149,7 @@ Named tuple:
 function phs(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     ph::Array{Float64, 3},
     f::Vector{Float64},

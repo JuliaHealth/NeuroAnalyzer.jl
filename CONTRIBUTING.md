@@ -108,6 +108,14 @@ Remove `_wip()` when everything from this line is done, there are tests that che
 
 A function with `_wip()` may be changed or removed in any version, without a deprecated name. All of them are reviewed before each minor release (`scripts/create_release.sh` lists them): finish the function, keep `_wip()` if there is still a plan to finish it, or remove the function.
 
+### Preferences
+
+The preferences (`verbose`, `progress_bar`, `exclude_bad_channels`, `exclude_bad_segments`, `colors`) can have other values in some tasks (`with_prefs()`). In the code:
+
+- read them with `_verbose()`, `_progress_bar()`, `_exclude_bad_channels()`, `_exclude_bad_segments()` and `_colors()`, not from the globals of the module (`NA.verbose`);
+- never change the globals: use `_silent(f)` to call a function without messages, or `with_prefs(f; …)`;
+- functions called by a window (mouse, keyboard, sliders) may run in another task, outside the scope of `with_prefs()`: read the preference before, or use `_silent()` in the called function.
+
 ### BLAS threads
 
 OpenBLAS has its own threads, separate from the threads of Julia. Rules:

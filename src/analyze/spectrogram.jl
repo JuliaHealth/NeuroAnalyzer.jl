@@ -550,7 +550,7 @@ function spectrogram(
     wlen::Int64 = sr(obj),
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     p::Array{Float64, 4},
     f::Vector{Float64},
@@ -617,8 +617,9 @@ function spectrogram(
     p = zeros(length(f), length(t), ch_n, ep_n)
 
     # initialize progress bar
-    progbar =
-        Progress(ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(
+        ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
 
     # calculate over channels and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
@@ -673,9 +674,9 @@ function spectrogram(
                 ).p
         end
 
-        progress_bar && next!(progbar)
+        _progress_bar() && next!(progbar)
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     # exact axes (values are rounded only for presentation)
     t = t .+ obj.epoch_time[1]

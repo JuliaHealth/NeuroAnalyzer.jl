@@ -325,10 +325,7 @@ function plot_filter(;
     # validate the initial design with the full filter_create checks (warnings shown)
     flt0 = design(cutoff, order, bw, rp, rs)
 
-    v = NA.verbose
-    NA.verbose = false
-
-    try
+    return _silent() do
         # reactive parameters
         cutoff_obs = Observable{Any}(cutoff isa Tuple ? Float64.(cutoff) : Float64(cutoff))
         order0 = flt0 isa Vector{Float64} ? length(flt0) : order
@@ -344,7 +341,8 @@ function plot_filter(;
         # redesign on any change; invalid combinations keep the last valid filter
         onany(cutoff_obs, order_obs, bw_obs, rp_obs, rs_obs) do c, o, b, p, s
             try
-                flt[] = design(c, o, b, p, s)
+                # (called by the sliders: not in the scope of _silent() below)
+                flt[] = _silent(() -> design(c, o, b, p, s))
                 status[] = ""
             catch e
                 status[] = e isa ArgumentError ? e.msg : sprint(showerror, e)
@@ -463,8 +461,6 @@ function plot_filter(;
         else
             return fig
         end
-    finally
-        NA.verbose = v
     end
 end
 

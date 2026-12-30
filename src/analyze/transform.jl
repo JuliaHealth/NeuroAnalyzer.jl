@@ -425,7 +425,7 @@ function transform(
     h::Bool = false,
     db::Bool = false,
     nf::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     c::Array{ComplexF64, 3},
     a::Array{Float64, 3},
@@ -522,7 +522,7 @@ Calculate complex analytic signal (`s + i·H(s)`) using Hilbert transformation f
 function hanalytic(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Array{ComplexF64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

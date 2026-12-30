@@ -106,8 +106,9 @@ function _fconv(
     cfg = _fconv_config(kernel, size(s, 2); norm = norm)
 
     # initialize progress bar
-    progbar =
-        Progress(ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(
+        ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
 
     # calculate over channel and epochs
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
@@ -116,9 +117,9 @@ function _fconv(
             _fconv(@view(s[ch_idx, :, ep_idx]), cfg)
 
         # update progress bar
-        progress_bar && next!(progbar)
+        _progress_bar() && next!(progbar)
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     return s_new
 end

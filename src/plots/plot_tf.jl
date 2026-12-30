@@ -697,7 +697,7 @@ function plot_eros(
     mono::Bool = false,
     smooth::Bool = false,
     ks::Int64 = 3,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
@@ -762,7 +762,7 @@ function plot_erop(
     ylabel::String = "default",
     title::String = "default",
     mono::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
@@ -813,7 +813,7 @@ function plot_imf(
     ch::String,
     ep::Int64 = 1,
     n::Union{Nothing, Int64} = nothing,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
@@ -850,7 +850,7 @@ function plot_fi(
     xlabel::String = "default",
     ylabel::String = "default",
     title::String = "default",
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
     ep = _plot_obj_ep(obj, ep)
@@ -899,7 +899,7 @@ function plot_dwc(
     ep::Int64 = 1,
     type::Symbol = :sdwt,
     n::Union{Nothing, Int64} = nothing,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
@@ -953,7 +953,7 @@ function plot_env(
     xlabel::String = "default",
     ylabel::String = "default",
     title::String = "default",
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
 )::GLMakie.Figure
     _check_var(type, [:amp, :pow, :spec, :hilbert], "type")

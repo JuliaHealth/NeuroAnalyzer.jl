@@ -247,7 +247,7 @@ function nirs_glm(
     duration::Union{Nothing, Real} = nothing,
     drift::Real = 0.01,
     ar::Int64 = 2 * sr(obj),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::DataFrame
     # validate
     _check_chtype(obj, "nirs")

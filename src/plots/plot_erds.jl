@@ -359,7 +359,7 @@ function plot_erds(
     title::String = "default",
     cmap::Symbol = :bluesreds,
     mono::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
 )::GLMakie.Figure
     # validate

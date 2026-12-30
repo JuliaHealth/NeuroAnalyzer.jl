@@ -131,7 +131,9 @@ function _study_apply!(
         end
         return nothing
     end
-    p = Progress(length(rows); dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    p = Progress(
+        length(rows); dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
     if ntasks == 1
         # one recording at a time: the processing functions are multi-threaded and the memory
         # use does not grow with the number of recordings
@@ -140,24 +142,17 @@ function _study_apply!(
             next!(p)
         end
     else
-        # messages and progress bars of several recordings would be mixed up; the settings are
-        # changed here once, not by the tasks
-        pb = NA.progress_bar
+        # messages and progress bars of several recordings would be mixed up
         sem = Base.Semaphore(ntasks)
-        try
-            NA.progress_bar = false
-            _silent() do
-                _blas_serial() do
-                    @sync for k in eachindex(rows)
-                        Threads.@spawn Base.acquire(sem) do
-                            _one(k)
-                            next!(p)
-                        end
+        with_prefs(; verbose = false, progress_bar = false) do
+            _blas_serial() do
+                @sync for k in eachindex(rows)
+                    Threads.@spawn Base.acquire(sem) do
+                        _one(k)
+                        next!(p)
                     end
                 end
             end
-        finally
-            NA.progress_bar = pb
         end
     end
     finish!(p)

@@ -214,7 +214,7 @@ function mdiff(
     n::Int64 = 3,
     method::Symbol = :absdiff,
     rng::AbstractRNG = Random.default_rng(),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     st::Matrix{Float64},
     sts::Vector{Float64},

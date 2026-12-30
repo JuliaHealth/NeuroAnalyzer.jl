@@ -1,7 +1,6 @@
 module PhaseSlopeIndex
 
-using Einsum
-using StatsKit
+using Statistics
 using FFTW
 
 export data2psi
@@ -268,13 +267,22 @@ function cs2ps(cs::AbstractArray)
     # we don't use df but we slice the fband
 
     # complex coherency
-    @einsum coh[f, i, j] := cs[f, i, j] / sqrt(cs[f, i, i] * cs[f, j, j])
+    coh = [
+        cs[f, i, j] / sqrt(cs[f, i, i] * cs[f, j, j]) for
+        f in axes(cs, 1), i in axes(cs, 2), j in axes(cs, 3)
+    ]
 
     # phase slope (Eq. 3)
     return @views dropdims(
         imag.(sum(conj.(coh[1:(end - 1), :, :]) .* coh[2:end, :, :]; dims = 1));
         dims = 1,
     )
+end
+
+# products of all pairs of channels (last dimension): p[…, i, j] = x[…, i] * conj(x[…, j])
+function pair_products(x::AbstractArray)
+    s = size(x)
+    return x .* conj.(reshape(x, s[1:(end - 1)]..., 1, s[end]))
 end
 
 """
@@ -298,7 +306,7 @@ function data2cs(data::AbstractArray)
     # cs: cross-spectral matrix
 
     # Eq. 2 size(csepseg) = (maxfreq, nep, nseg, nchan, nchan)
-    return @einsum cs[f, e, s, i, j] := data[f, e, s, i] * conj(data[f, e, s, j])
+    return pair_products(data)
 end
 
 """
@@ -358,13 +366,7 @@ function cs2cs_(
     # no squeezing: singleton dimensions (e.g. a single epoch) must be preserved
     subave || return cs_
 
-    if method == "bootstrap" || method == "psi"
-        @einsum av_ij[f, i, j] := av_[f, i] * conj(av_[f, j])
-    else
-        @einsum av_ij[f, e, i, j] := av_[f, e, i] * conj(av_[f, e, j])
-    end
-
-    return cs_ - av_ij
+    return cs_ - pair_products(av_)
 end
 
 """

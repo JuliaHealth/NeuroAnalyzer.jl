@@ -334,7 +334,7 @@ function msci95(
     n::Int64 = 3,
     method::Symbol = :normal,
     rng::AbstractRNG = Random.default_rng(),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     sm::Matrix{Float64},
     se::Matrix{Float64},
@@ -389,8 +389,8 @@ function msci95(
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     sm::Matrix{Float64},
     se::Matrix{Float64},

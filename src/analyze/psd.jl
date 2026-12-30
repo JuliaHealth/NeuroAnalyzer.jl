@@ -755,8 +755,8 @@ function psd(
     gw::Real = 5,
     flim::Tuple{Real, Real} = (0, sr(obj) / 2),
     demean::Bool = true,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     p::Array{Float64, 3},
     f::Vector{Float64},

@@ -1,5 +1,5 @@
 using DataFrames
-using StatsKit # re-exports Statistics (not a dependency of NeuroAnalyzer)
+using Statistics
 using GLMakie
 using Random
 
@@ -138,6 +138,14 @@ r3 = study_apply!(par_3, par_f; out_dir = "par3", ntasks = 3)
     (a, b) in zip(study_files(par_1), study_files(par_3))
 )
 @test par_set == (NA.verbose, NA.progress_bar)
+# the function is called without messages and progress bars, or with the preferences of the user
+par_p = Channel{NTuple{3, Bool}}(100)
+par_g(obj) = (put!(par_p, (NA._verbose(), NA._progress_bar(), NA._exclude_bad_channels())); obj)
+r = with_prefs(; exclude_bad_channels = true) do
+    study_apply!(deepcopy(st), par_g; out_dir = "par_p", ntasks = 3)
+end
+@test all(r.ok) && Base.n_avail(par_p) == length(files)
+@test all(==((false, false, true)), [take!(par_p) for _ in files])
 # at most ntasks recordings at the same time; an error in one recording
 par_n, par_max = Threads.Atomic{Int64}(0), Threads.Atomic{Int64}(0)
 r3 = study_apply!(deepcopy(st),

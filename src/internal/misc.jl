@@ -459,3 +459,23 @@ function _parse_numbers!(
     end
     return true
 end
+
+# Legendre polynomials P₀(x) … Pₙ(x) (row k + 1: degree k)
+function _legendre_all(x::AbstractVector{<:Real}, n::Int64)::Matrix{Float64}
+    P = ones(n + 1, length(x))
+    n >= 1 && (P[2, :] .= x)
+    for k = 1:(n - 1)
+        @. P[k + 2, :] = ((2k + 1) * x * P[k + 1, :] - k * P[k, :]) / (k + 1)
+    end
+    return P
+end
+
+# integral of y(x) by the trapezoidal rule
+function _trapz(x::AbstractVector{<:Real}, y::AbstractVector{<:Real})::Float64
+    length(x) == length(y) || throw(ArgumentError("x and y must have the same length."))
+    s = 0.0
+    for idx = 1:(length(x) - 1)
+        s += (x[idx + 1] - x[idx]) * (y[idx] + y[idx + 1]) / 2
+    end
+    return s
+end

@@ -61,14 +61,14 @@ function _histogram_entropy(s::AbstractVector)::Float64
 
     # Freedman-Diaconis rule: optimal bin width = 2·IQR·N^(−1/3).
     maxmin_range = maximum(s) - minimum(s)
-    q = StatsKit.iqr(s)
+    q = StatsBase.iqr(s)
     # IQR = 0 (e.g. flat or heavily quantized signal): fall back to √n bins
     fd_bins =
         q > 0 ? max(1, ceil(Int64, maxmin_range / (2.0 * q * n^(-1 / 3)))) :
         max(1, ceil(Int64, sqrt(n)))
 
     # fit histogram and convert bin counts to probabilities
-    h = StatsKit.fit(Histogram, s; nbins = fd_bins)
+    h = StatsBase.fit(Histogram, s; nbins = fd_bins)
     p = h.weights ./ sum(h.weights)
 
     # eps() guards against log(0)
@@ -83,7 +83,7 @@ function _differential_entropy(s::AbstractVector)::Float64
     # truncating to the data range makes the estimate depend on the signal scale
     points = collect(kde_model.x)
     pdf_values = max.(kde_model.density, 0)
-    return -trapz(points, pdf_values .* log2.(pdf_values .+ eps()))
+    return -_trapz(points, pdf_values .* log2.(pdf_values .+ eps()))
 end
 
 # sequences of `k` samples starting at the first `n` samples of the signal (sequences × samples),
@@ -281,8 +281,8 @@ Other estimators: `permutation_entropy()`, `approximate_entropy()`, `multiscale_
 function entropy(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     ent::Matrix{Float64},
     shent::Matrix{Float64},
@@ -387,7 +387,7 @@ function _negentropy(
         dt = 1,
         barlen = 20,
         color = :white,
-        enabled = progress_bar,
+        enabled = _progress_bar(),
     )
 
     # calculate over channel and epochs
@@ -400,9 +400,9 @@ function _negentropy(
             type = type,
         )
         # update progress bar
-        progress_bar && next!(progbar)
+        _progress_bar() && next!(progbar)
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     return ne
 end
@@ -438,8 +438,8 @@ function negentropy(
     demean::Bool = true,
     norm::Bool = true,
     type::Symbol = :diff,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::Matrix{Float64}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

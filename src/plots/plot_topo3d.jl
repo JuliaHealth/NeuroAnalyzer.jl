@@ -314,7 +314,7 @@ function plot_topo3d(
     tpos::Union{Nothing, Real, AbstractVector} = nothing,
     seg::Union{Nothing, Tuple{Real, Real}} = nothing,
     amethod::Symbol = :mean,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     mesh::Union{Nothing, NA.SURFACE} = nothing,
     landmarks::Union{Nothing, DataFrame} = nothing,
     frame::Symbol = :sphere,

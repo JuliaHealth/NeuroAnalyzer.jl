@@ -228,7 +228,7 @@ function erds(
     alpha::Real = 0.05,
     correction::Symbol = :fdr,
     rng::AbstractRNG = Random.default_rng(),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     erds::Matrix{Float64},
     p::Matrix{Float64},
@@ -400,7 +400,7 @@ function erds_tf(
     alpha::Real = 0.05,
     correction::Symbol = :fdr,
     rng::AbstractRNG = Random.default_rng(),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
 )::@NamedTuple{
     erds::Array{Float64, 3},

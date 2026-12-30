@@ -61,7 +61,7 @@ function _ica_decompose(
         dt = 1,
         barlen = 20,
         color = :white,
-        enabled = progress_bar,
+        enabled = _progress_bar(),
     )
 
     # centered and whitened signal: the same for all tolerances
@@ -77,7 +77,7 @@ function _ica_decompose(
         w = _fastica!(randn(rng, eltype(s), n, n), z, functor, iter, tol)
         if isnothing(w)
             # not converged
-            progress_bar && next!(progbar)
+            _progress_bar() && next!(progbar)
         else
             model = w0 * w
             final_tol = tol
@@ -85,7 +85,7 @@ function _ica_decompose(
         end
     end
     # the loop stops at the first tolerance that converges
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     model === nothing &&
         throw(ErrorException("ICA failed to converge even at highest tolerance."))
@@ -212,7 +212,7 @@ function ica_decompose(
     amica_models::Int64 = 1,
     amica_threads::Int64 = Sys.CPU_THREADS,
     amica_outdir::Union{Nothing, String} = nothing,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     ic::Union{Matrix{Float64}, Array{Float64, 3}},
     ic_mw::Matrix{Float64},
@@ -467,7 +467,7 @@ function ica_remove(
     ic_mw::Matrix{Float64},
     ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
     keep::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::NA.NEURO
     obj_new = deepcopy(obj)
     ica_remove!(
@@ -521,7 +521,7 @@ function ica_remove!(
     ic_mw::Matrix{Float64},
     ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
     keep::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Nothing
     # resolve channel names to integer indices
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -614,7 +614,7 @@ function ica_find_artifacts(
     r::Union{Nothing, Real} = nothing,
     eog_flim::Tuple{Real, Real} = (1, 10),
     ecg_flim::Tuple{Real, Real} = (8, 16),
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     ic_idx::Vector{Int64},
     eog::Vector{Int64},

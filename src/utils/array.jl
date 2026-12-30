@@ -107,7 +107,7 @@ function perm_cmp(
     spec_diff = dropdims(mean(a2; dims = 3) .- mean(a1; dims = 3); dims = 3)
 
     # z-value threshold corresponding to the two-tailed p-value
-    zval = norminvcdf(1 - p / 2)
+    zval = quantile(Distributions.Normal(), 1 - p / 2)
 
     # pool all epochs from both conditions
     spec_all = cat(a1, a2; dims = 3)

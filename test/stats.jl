@@ -1,6 +1,9 @@
 using DataFrames
+using GLM
 using GLMakie
-using StatsKit
+using HypothesisTests
+using Statistics
+using StatsBase
 
 v = [1, 2, 3, 4, 5]
 v1 = [1, 2, 3, 4, 5]

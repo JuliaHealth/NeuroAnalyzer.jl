@@ -459,7 +459,9 @@ function study_ica!(
     ok = falses(length(rows))
     err = fill("", length(rows))
     aerr = fill("", length(rows))
-    p = Progress(length(rows); dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    p = Progress(
+        length(rows); dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
     for (k, row) in enumerate(rows)
         try
             obj = _silent(() -> load_neuro(src[k]))
@@ -613,7 +615,9 @@ function study_import_ica!(
     ok = falses(length(rows))
     err = fill("", length(rows))
     set = fill("", length(rows))
-    p = Progress(length(rows); dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    p = Progress(
+        length(rows); dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
     for (k, row) in enumerate(rows)
         try
             obj = _silent(() -> load_neuro(src[k]))

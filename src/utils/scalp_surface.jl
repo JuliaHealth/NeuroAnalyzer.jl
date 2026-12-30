@@ -53,7 +53,7 @@ function scalp_surface(
     # head mask: largest connected region above the threshold
     m = v .> threshold
     any(m) || throw(ArgumentError("No voxels above the threshold ($threshold)."))
-    lab = ImageMorphology.label_components(m)
+    lab = _label_components(m)
     n = zeros(Int64, maximum(lab))
     for l in lab
         l > 0 && (n[l] += 1)
@@ -62,7 +62,7 @@ function scalp_surface(
     # (air not connected to the outside) are filled
     head = falses(size(m) .+ 2)
     head[2:(end - 1), 2:(end - 1), 2:(end - 1)] .= lab .== argmax(n)
-    air = ImageMorphology.label_components(.!head)
+    air = _label_components(.!head)
     f = Float32.(air .!= air[1, 1, 1])
     smooth > 0 && (
         f = ImageFiltering.imfilter(

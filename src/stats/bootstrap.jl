@@ -160,15 +160,15 @@ function bootstrap_stat(
     result = Vector{typeof(s_boot_tmp)}(undef, n1)
 
     # initialize progress bar
-    progbar = Progress(n1; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(n1; dt = 1, barlen = 20, color = :white, enabled = _progress_bar())
 
     # evaluate the statistic on the means of n2 epochs drawn with replacement
     s_boot = permutedims(_bootstrap_means(s, n1, n2; rng = rng))
     for idx1 = 1:n1
         result[idx1] = apply_f(s_boot[:, idx1])
-        progress_bar && next!(progbar)
+        _progress_bar() && next!(progbar)
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     return result
 end

@@ -492,7 +492,7 @@ function _ch_pairs(
     ch1::Union{String, Vector{String}, Regex},
     obj2::NA.NEURO,
     ch2::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Tuple{Vector{Int64}, Vector{Int64}}
     # resolve each token separately: keeps the order of the tokens and repeated channels;
     # a token expanding to several channels (keyword, regex) is in the object order

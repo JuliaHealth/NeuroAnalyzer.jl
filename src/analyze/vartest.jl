@@ -25,7 +25,7 @@ Named tuple:
 function vartest(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     f::Array{Float64, 3},
     p::Array{Float64, 3},
@@ -96,7 +96,7 @@ function vartest(
     ch2::Union{String, Vector{String}, Regex},
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{f::Array{Float64, 3}, p::Array{Float64, 3}}
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)

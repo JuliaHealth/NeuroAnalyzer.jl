@@ -135,8 +135,8 @@ function multiscale_entropy(
     m::Int64 = 2,
     r::Real = 0.2,
     scales::AbstractVector{Int64} = 1:20,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     mse::Array{Float64, 3},
     scales::Vector{Int64},

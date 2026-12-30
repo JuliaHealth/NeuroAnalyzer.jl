@@ -725,8 +725,8 @@ function fooof(
     min_peak_height::Real = 0.0,
     peak_threshold::Real = 2.0,
     aperiodic_mode::Symbol = :fixed,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     ap::Array{Float64, 3},
     pe::Matrix{Matrix{Float64}},

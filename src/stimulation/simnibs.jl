@@ -88,7 +88,7 @@ function run_simnibs(
     )
 
     _info("Running SimNIBS ($exe) in $out_dir")
-    out = NA.verbose ? stdout : devnull
+    out = _verbose() ? stdout : devnull
     try
         run(
             pipeline(

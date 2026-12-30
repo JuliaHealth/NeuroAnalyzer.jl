@@ -1723,3 +1723,54 @@ end
 @test NA._time_ticks([(-Inf, Inf, 0.0)], 1, 1.5; day = false)[2][2] == "00:00:01.05"
 @test NA._time_ticks([(0.0, 5.0, 100.0), (5.0, 10.0, 295.0)], 0, 10; day = true)[2][[1, 5, 6, 7]] ==
       ["00:01:40", "00:01:44", "00:01:45", "00:05:01"]
+
+@info "Test: _otsu_threshold(), _dilate(), _label_components()"
+# two classes of pixels: the threshold is between them
+let x = [fill(0.1, 50); fill(0.2, 50); fill(0.8, 20); fill(0.9, 20)]
+    t = NA._otsu_threshold(x)
+    @test 0.19 < t < 0.8
+    @test count(>(t), x) == 40
+end
+@test NA._otsu_threshold(ones(3, 3)) == 1
+let m = falses(5, 6), e = falses(5, 6)
+    m[1, 1] = m[4, 4] = true
+    e[1:2, 1:2] .= true
+    e[3:5, 3:5] .= true
+    @test NA._dilate(m) == e
+    @test NA._dilate(trues(1, 1)) == trues(1, 1)
+end
+# regions touching only at the corners are separate
+@test NA._label_components(Bool[1 0 1; 1 0 0; 0 1 1]) == [1 0 3; 1 0 0; 0 2 2]
+let m = falses(3, 3, 3)
+    m[1, 1, :] .= true
+    m[3, 3, 2:3] .= true
+    l = NA._label_components(m)
+    @test l[1, 1, :] == [1, 1, 1] && l[3, 3, :] == [0, 2, 2]
+    @test count(>(0), l) == 5
+end
+@test all(iszero, NA._label_components(falses(2, 2)))
+
+@info "Test: _trapz(), _legendre_all()"
+@test NA._trapz([0, 1, 3], [0, 2, 4]) == 7
+@test NA._trapz([1.0], [2.0]) == 0
+@test_throws ArgumentError NA._trapz([1, 2], [1, 2, 3])
+let x = -1:0.25:1, P = NA._legendre_all(x, 3)
+    @test P[3, :] ≈ (3 .* x .^ 2 .- 1) ./ 2
+    @test P[4, :] ≈ (5 .* x .^ 3 .- 3 .* x) ./ 2
+end
+
+@info "Test: _mi_bins()"
+# edges: 0, 8/3, 16/3, 8
+@test NA._mi_bins(collect(0.0:8.0)) == ([1, 1, 1, 2, 2, 2, 3, 3, 3], 3)
+@test NA._mi_bins(fill(2.0, 9)) == (ones(Int64, 9), 1)
+# -0.0 is in the same bin as 0.0
+@test NA._mi_bins([-1.0, -0.0, 0.0, 1.0]) == ([1, 2, 2, 2], 2)
+@test_throws ArgumentError NA._mi_bins([1.0, NaN, 2.0, 3.0])
+
+@info "Test: products of all pairs of channels (phase slope index)"
+let x = ComplexF64[1 2im; 3 1+1im]
+    p = NA.PhaseSlopeIndex.pair_products(x)
+    @test size(p) == (2, 2, 2)
+    @test p[1, :, :] == x[1, :] * x[1, :]'
+    @test p[2, :, :] == x[2, :] * x[2, :]'
+end

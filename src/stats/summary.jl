@@ -14,7 +14,7 @@ function _summary_stats(x_clean::Vector{Float64}, n_total::Int64)
     q1 = quantile(x_clean, 0.25)
     me = median(x_clean)
     q3 = quantile(x_clean, 0.75)
-    mo = Float64(StatsKit.mode(x_clean))
+    mo = Float64(StatsBase.mode(x_clean))
     return (; ms, m, v, s, mn, q1, me, q3, mx, mo)
 end
 

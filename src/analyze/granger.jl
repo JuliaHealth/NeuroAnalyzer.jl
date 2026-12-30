@@ -867,7 +867,7 @@ function granger(
     rng::AbstractRNG = Random.MersenneTwister(42),
     maxiter::Int = 500,
     tol::Real = 1e-10,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -944,7 +944,7 @@ function granger_spectral(
     rng::AbstractRNG = Random.MersenneTwister(42),
     maxiter::Int = 500,
     tol::Real = 1e-10,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)

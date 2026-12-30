@@ -157,7 +157,7 @@ function snr(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     type::Symbol = :rms,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     sn::Matrix{Float64},
     f::Vector{Float64},

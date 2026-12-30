@@ -106,7 +106,7 @@ function erp_gfp(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     norm::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Union{Vector{Float64}, Matrix{Float64}}
     # validate
     _check_datatype(obj, ["erp", "erf"])

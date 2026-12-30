@@ -108,7 +108,7 @@ function _ica_infomax(
     converged = false
     step = 0
 
-    progbar = Progress(iter; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(iter; dt = 1, barlen = 20, color = :white, enabled = _progress_bar())
     while true
         # (re)start
         w = Matrix{Float64}(LinearAlgebra.I, n, n)
@@ -216,7 +216,7 @@ function _ica_infomax(
                 olddelta .= delta
                 oldchange = change
             end
-            progress_bar && next!(progbar)
+            _progress_bar() && next!(progbar)
 
             if step > 2 && change < nochange
                 converged = true
@@ -238,7 +238,7 @@ function _ica_infomax(
             "Weights blow up: restarting with learning rate = $(round(lrate; sigdigits = 3))",
         )
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     converged ? _info("Converged after $step steps") :
     _warn("Infomax ICA did not converge after $iter steps; consider a larger iter.")

@@ -10,7 +10,7 @@ Calculate mutual information (in bits) between two 1-D signal vectors.
 - `s1::AbstractVector`: signal vector
 - `s2::AbstractVector`: signal vector
 - `method::Symbol=:ml`: estimator:
-    - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
+    - `:ml`: maximum likelihood estimator from the histograms of the signals
     - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
 - `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
 - `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the very small noise that separates equal values (`:ksg`); by default the result is always the same
@@ -39,14 +39,14 @@ end
 
 # bins of the samples of a signal and their number: √n bins of equal width
 function _mi_bins(s::AbstractVector)::Tuple{Vector{Int64}, Int64}
-    id = zeros(Int64, length(s))
-    nb = InformationMeasures.get_bin_ids!(
-        s,
-        "uniform_width",
-        round(Int64, sqrt(length(s))),
-        id,
-    )
-    return id, nb
+    lo, hi = extrema(s)
+    # flat signal: a single bin
+    lo == hi && return ones(Int64, length(s)), 1
+    hi > lo || throw(ArgumentError("The signal must not contain NaN."))
+    n = round(Int64, sqrt(length(s)))
+    edges = collect(range(lo, hi; length = n + 1))
+    # lt = <: -0.0 and 0.0 are equal
+    return [clamp(searchsortedlast(edges, x; lt = <), 1, n) for x in s], n
 end
 
 # maximum likelihood estimate of mutual information in bits: `id1`, `id2`: bins of the samples of
@@ -89,7 +89,7 @@ Calculate mutual information (in bits) between matched channel pairs of two 3-D 
 - `s1::AbstractArray`: signal array, shape (channels, samples, epochs)
 - `s2::AbstractArray`: signal array, shape (channels, samples, epochs)
 - `method::Symbol=:ml`: estimator:
-    - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
+    - `:ml`: maximum likelihood estimator from the histograms of the signals
     - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
 - `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
 - `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the very small noise that separates equal values (`:ksg`); by default the result is always the same
@@ -148,7 +148,7 @@ Calculate mutual information (in bits) between all channel pairs of a 3-D signal
 
 - `s::AbstractArray`: signal array, shape (channels, samples, epochs)
 - `method::Symbol=:ml`: estimator:
-    - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
+    - `:ml`: maximum likelihood estimator from the histograms of the signals
     - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
 - `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
 - `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the very small noise that separates equal values (`:ksg`); by default the result is always the same
@@ -173,8 +173,9 @@ function _mutual_information(
     ep_n = size(s, 3)
 
     # initialize progress bar
-    progbar =
-        Progress(ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = progress_bar)
+    progbar = Progress(
+        ep_n * ch_n; dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
 
     mi = zeros(ch_n, ch_n, ep_n)
     # samples of each channel are binned once
@@ -205,9 +206,9 @@ function _mutual_information(
                 rng = rng_ch,
             )
         end
-        progress_bar && next!(progbar)
+        _progress_bar() && next!(progbar)
     end
-    progress_bar && finish!(progbar)
+    _progress_bar() && finish!(progbar)
 
     # mirror the lower triangle to the upper triangle to produce the full symmetric matrix
     return _copy_lt2ut(mi)
@@ -225,7 +226,7 @@ Calculate mutual information (in bits) between all channel pairs of a NEURO obje
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: their samples are removed and the remaining parts are joined (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 - `method::Symbol=:ml`: estimator:
-    - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
+    - `:ml`: maximum likelihood estimator from the histograms of the signals
     - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
 - `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
 - `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the very small noise that separates equal values (`:ksg`); by default the result is always the same
@@ -260,8 +261,8 @@ function mutual_information(
     method::Symbol = :ml,
     k::Int64 = 4,
     rng::AbstractRNG = Random.MersenneTwister(42),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::Array{Float64, 3}
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -291,7 +292,7 @@ Calculate mutual information (in bits) between matched channel pairs of two NEUR
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true` and both objects are continuous, the samples in bad segments of either object (markers of type `"BAD"` of all channels or of the selected channels) are removed from both signals, so that the samples stay paired (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
 - `method::Symbol=:ml`: estimator:
-    - `:ml`: maximum likelihood estimator from the histograms of the signals (`InformationMeasures.get_mutual_information()`)
+    - `:ml`: maximum likelihood estimator from the histograms of the signals
     - `:ksg`: Kraskov-Stögbauer-Grassberger estimator (algorithm 1), based on the distances to the nearest neighbors, without histograms; see Notes of `mutual_information()`
 - `k::Int64=4`: number of nearest neighbors (`:ksg`); larger values: smaller variance, larger bias
 - `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the very small noise that separates equal values (`:ksg`); by default the result is always the same
@@ -324,8 +325,8 @@ function mutual_information(
     method::Symbol = :ml,
     k::Int64 = 4,
     rng::AbstractRNG = Random.MersenneTwister(42),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::Matrix{Float64}
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)

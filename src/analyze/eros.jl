@@ -66,7 +66,7 @@ function eros(
     gw::Real = 5,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     wt::T = wavelet(Morlet(2π); β = 2),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::@NamedTuple{
     s::Array{Float64, 3},
     f::Vector{Float64},

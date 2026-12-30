@@ -66,7 +66,7 @@ function _te_pairs(
     end
     progbar = Progress(
         length(jobs);
-        dt = 1, barlen = 20, color = :white, enabled = progress_bar && set_n > 1,
+        dt = 1, barlen = 20, color = :white, enabled = _progress_bar() && set_n > 1,
     )
     # each task has its own work space
     next = Threads.Atomic{Int64}(1)
@@ -272,8 +272,8 @@ function transfer_entropy(
     k::Int64 = 4,
     nperm::Int64 = 0,
     rng::AbstractRNG = Random.MersenneTwister(42),
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     te::Matrix{Float64},
     te_eff::Matrix{Float64},

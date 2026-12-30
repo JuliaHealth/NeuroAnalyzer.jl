@@ -300,7 +300,7 @@ function plot_granger(
     cb_title::String = "GC",
     cmap::Symbol = :viridis,
     mono::Bool = false,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
 )::GLMakie.Figure
     ch = _plot_obj_ch(obj, ch; exclude_bad_channels = exclude_bad_channels, min_n = 2)

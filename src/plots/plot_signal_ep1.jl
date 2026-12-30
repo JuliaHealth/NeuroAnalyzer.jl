@@ -64,7 +64,7 @@ function plot_ep(
     ep_labels::Bool = true,
     res::Int64 = 1,
     gui::Bool = true,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Union{Nothing, GLMakie.Figure}
     # validate
     res >= 1 || throw(ArgumentError("res must be ≥ 1."))

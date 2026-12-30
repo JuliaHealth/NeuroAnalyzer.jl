@@ -179,8 +179,8 @@ function acov(
     demean::Bool = true,
     biased::Bool = true,
     method::Symbol = :sum,
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     autocov::Array{Float64, 3},
     lags::Vector{Float64},

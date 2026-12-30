@@ -271,9 +271,7 @@ function _zl_adaptive_chunks(
     n, c = size(X)
     n < 2 * n_min && return [1:n]
     # messages of the internal filtering are not shown
-    verbose_tmp = NA.verbose
-    NA.verbose = false
-    Xf = try
+    Xf = _silent() do
         flt = filter_create(;
             fprototype = :butterworth,
             ftype = :bp,
@@ -282,8 +280,6 @@ function _zl_adaptive_chunks(
             order = 4,
         )
         reduce(hcat, [_filter_apply(@view(X[:, j]); flt = flt) for j = 1:c])
-    finally
-        NA.verbose = verbose_tmp
     end
     seg = fs
     nseg = n ÷ seg

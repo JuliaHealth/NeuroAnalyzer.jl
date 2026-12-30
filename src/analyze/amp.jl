@@ -130,8 +130,8 @@ Named tuple:
 """
 function amp(
     obj::NA.NEURO; ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NA.exclude_bad_channels,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     peak_amp::Matrix{Float64},
     rms_amp::Matrix{Float64},

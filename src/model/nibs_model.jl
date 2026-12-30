@@ -13,16 +13,6 @@ const _NIBS_MODEL_CAP = [
     "P5", "P1", "P2", "P6", "PO7", "PO3", "POz", "PO4", "PO8",
 ]
 
-# Legendre polynomials P₀(x) … Pₙ(x) (row k + 1: degree k)
-function _legendre_all(x::AbstractVector{<:Real}, n::Int64)::Matrix{Float64}
-    P = ones(n + 1, length(x))
-    n >= 1 && (P[2, :] .= x)
-    for k = 1:(n - 1)
-        @. P[k + 2, :] = ((2k + 1) * x * P[k + 1, :] - k * P[k, :]) / (k + 1)
-    end
-    return P
-end
-
 """
     _sphere_coefs(radii, σ, nmax)
 

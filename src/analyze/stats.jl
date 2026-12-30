@@ -40,7 +40,7 @@ s.e_var
 """
 function epoch_stats(
     obj::NA.NEURO;
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     e_mean::Vector{Float64},
     e_median::Vector{Float64},
@@ -136,7 +136,7 @@ s.c_var   # channels × epochs
 """
 function channel_stats(
     obj::NA.NEURO;
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
+    exclude_bad_segments::Bool = _exclude_bad_segments(),
 )::@NamedTuple{
     c_mean::Matrix{Float64},
     c_median::Matrix{Float64},
