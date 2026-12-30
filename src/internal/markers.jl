@@ -758,6 +758,37 @@ function _unmark_bad!(obj::NA.NEURO, t1::Real, t2::Real)::Int64
 end
 
 """
+    _markers_cut(markers, cont, l, fs)
+
+Copy of the markers of an epoched object (`l` samples per epoch), in which markers longer than their epoch are cut at its end, unless the next epoch is its continuation in the recording (`cont`, see `_epochs_cont()`).
+
+# Returns
+
+- `DataFrame`
+"""
+function _markers_cut(
+    markers::DataFrame,
+    cont::BitVector,
+    l::Int64,
+    fs::Int64,
+)::DataFrame
+    ep_n = length(cont)
+    m = copy(markers)
+    m[!, :length] = Float64.(m[!, :length])
+    # last epoch of the continuous part of each epoch
+    last_ep = collect(1:ep_n)
+    for ep = (ep_n - 1):-1:1
+        cont[ep + 1] && (last_ep[ep] = last_ep[ep + 1])
+    end
+    for i in axes(m, 1)
+        s1 = t2s(m[i, :start], fs)
+        n_left = last_ep[clamp(cld(s1, l), 1, ep_n)] * l - s1 + 1
+        round(Int64, m[i, :length] * fs) > n_left && (m[i, :length] = n_left / fs)
+    end
+    return m
+end
+
+"""
     _bad_marker_epochs(obj, ch)
 
 Epochs that contain a bad segment: a marker of type `"BAD"` of all channels, or of at least one of the channels `ch` (labels), overlapping the epoch (marker times are on the timeline of the concatenated epochs).

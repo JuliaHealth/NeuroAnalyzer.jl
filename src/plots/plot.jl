@@ -6,6 +6,8 @@ export plot_signal
 
 Plot signal from a NEURO object.
 
+Bad segments (markers of type `"BAD"`) are shaded in red, epochs marked as rejected in gray; both can be marked and unmarked in the interactive mode (keys `b` and `u`), see `plot_cont()` and `plot_ep()`.
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object

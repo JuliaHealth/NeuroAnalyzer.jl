@@ -109,29 +109,13 @@ function merge_epochs!(
     ep_tbl = _epochs_table(obj)
     source, onset = ep_tbl[!, :source], ep_tbl[!, :onset]
 
-    # does epoch `ep` continue the previous one? (unknown onsets, NaN: no)
-    cont = falses(ep_n)
-    for ep = 2:ep_n
-        cont[ep] =
-            source[ep] == source[ep - 1] &&
-            abs(onset[ep] - onset[ep - 1] - l / fs) < 0.5 / fs
-    end
+    # does epoch `ep` continue the previous one?
+    cont = _epochs_cont(ep_tbl, l, fs)
     _epochs_overlap(ep_tbl, l, fs) &&
         _warn("Epochs overlap; the shared parts of the signal are repeated.")
 
     # markers must not run into the next epoch, unless it continues the previous one
-    m = copy(obj.markers)
-    m[!, :length] = Float64.(m[!, :length])
-    # last epoch of the continuous part of each epoch
-    last_ep = collect(1:ep_n)
-    for ep = (ep_n - 1):-1:1
-        cont[ep + 1] && (last_ep[ep] = last_ep[ep + 1])
-    end
-    for i in axes(m, 1)
-        s1 = t2s(m[i, :start], fs)
-        n_left = last_ep[clamp(cld(s1, l), 1, ep_n)] * l - s1 + 1
-        round(Int64, m[i, :length] * fs) > n_left && (m[i, :length] = n_left / fs)
-    end
+    m = _markers_cut(obj.markers, cont, l, fs)
 
     # new markers: (type, first sample, length, value)
     # (a joint may already have a boundary marker, e.g. of the continuous recording)

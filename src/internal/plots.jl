@@ -505,6 +505,58 @@ const _SIGNAL_LINEWIDTH = 0.75
 const _MARKER_LINEWIDTH = 2
 # color of the bad channels in the signal plots (a lighter gray is too pale for thin lines)
 const _BAD_CH_COLOR = :gray70
+# shading of the bad segments (signal, time bar) and of the rejected epochs
+const _BAD_SEG_COLOR = (:red, 0.15)
+const _BAD_SEG_BAR_COLOR = (:red, 0.4)
+const _REJECTED_COLOR = (:black, 0.12)
+
+"""
+    _bad_segment_rects(obj, row, n)
+
+Rectangles of the bad segments (markers of type `"BAD"`) in the signal plots, in seconds: over all `n` rows (marker of all channels) or over the rows of its channels. In epoched objects, a segment ends with its epoch, unless the next epoch is its continuation in the recording.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: plotted object
+- `row::Function`: row of the channel (number) in the plot; `nothing`: not plotted
+- `n::Int64`: number of rows
+
+# Returns
+
+Named tuple:
+
+- `rects::Vector{GLMakie.Rect2f}`: over the signals
+- `spans::Vector{GLMakie.Rect2f}`: over the time bar (height: 0–1)
+"""
+function _bad_segment_rects(
+    obj::NA.NEURO,
+    row::Function,
+    n::Int64,
+)::@NamedTuple{rects::Vector{GLMakie.Rect2f}, spans::Vector{GLMakie.Rect2f}}
+    fs = sr(obj)
+    m = obj.markers[obj.markers[!, :type] .== "BAD", :]
+    if nepochs(obj) > 1
+        l = epoch_len(obj)
+        m = _markers_cut(m, _epochs_cont(_epochs_table(obj), l, fs), l, fs)
+    end
+    lbl = labels(obj)
+    rects = GLMakie.Rect2f[]
+    spans = GLMakie.Rect2f[]
+    for i in axes(m, 1)
+        x0 = Float32(m[i, :start])
+        w = Float32(max(m[i, :length], 1 / fs))
+        push!(spans, GLMakie.Rect2f(x0, 0, w, 1))
+        if isempty(m[i, :channel])
+            push!(rects, GLMakie.Rect2f(x0, 0.5, w, n))
+        else
+            c = Base.filter(!isnothing, [findfirst(==(l), lbl) for l in m[i, :channel]])
+            for r in unique(Base.filter(!isnothing, map(row, c)))
+                push!(rects, GLMakie.Rect2f(x0, r - 0.5, w, 1))
+            end
+        end
+    end
+    return (; rects, spans)
+end
 
 # continuous color scale `name`, or the monochrome color scale
 _palette(name::Symbol; mono::Bool) = mono ? _MONO_CMAP : name

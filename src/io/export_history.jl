@@ -85,6 +85,9 @@ function _hist_script(h::AbstractString)::Tuple{String, Bool}
     catch
         nothing
     end
+    # epochs marked in the interactive signal plot (_reject_epochs!())
+    occursin(r"^obj\.epochs\[\[[\d, ]+\], :reject\] \.= (true|false)$", h) &&
+        return (h, true)
     name = _hist_call(ex)
     isnothing(name) &&
         return ("# (not repeatable: not a NeuroAnalyzer call of obj) " * h, false)

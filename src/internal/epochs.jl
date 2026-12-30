@@ -62,6 +62,36 @@ function _epochs_table(obj::NA.NEURO)::DataFrame
     )
 end
 
+"""
+    _reject_epochs!(obj, ep, state)
+
+Mark (`state = true`) or unmark the epochs `ep` as rejected in the epoch metadata (`obj.epochs.reject`). Used by the interactive signal plot (`b`, `u`).
+"""
+function _reject_epochs!(obj::NA.NEURO, ep::Vector{Int64}, state::Bool)::Nothing
+    _check_epochs(obj, ep)
+    obj.epochs = copy(_epochs_table(obj))
+    obj.epochs[ep, :reject] .= state
+    _info(
+        "$(length(ep)) epoch(s) $(state ? "marked" : "unmarked") as rejected ($(count(obj.epochs.reject)) in total)",
+    )
+    # (repeated by export_history(), see _hist_script())
+    push!(obj.history, "obj.epochs[$ep, :reject] .= $state")
+    return nothing
+end
+
+# does each epoch (`l` samples) continue the previous one in the recording? (epoch metadata `tbl`;
+# unknown onsets, NaN: no)
+function _epochs_cont(tbl::DataFrame, l::Int64, fs::Int64)::BitVector
+    source, onset = tbl[!, :source], tbl[!, :onset]
+    cont = falses(DataFrames.nrow(tbl))
+    for ep = 2:length(cont)
+        cont[ep] =
+            source[ep] == source[ep - 1] &&
+            abs(onset[ep] - onset[ep - 1] - l / fs) < 0.5 / fs
+    end
+    return cont
+end
+
 # do any epochs (`l` samples) of the same source recording share samples? (epoch metadata `tbl`)
 function _epochs_overlap(tbl::DataFrame, l::Int64, fs::Int64)::Bool
     source, onset = tbl[!, :source], tbl[!, :onset]

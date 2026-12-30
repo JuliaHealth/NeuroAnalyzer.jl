@@ -543,24 +543,23 @@ function header(obj::NA.NEURO)::Nothing
 end
 
 """
-    info(obj; <keyword arguments>)
+    info(obj)
 
-Print object metadata and channel table. Optionally return data as a DataFrame.
+Print object metadata and channel table.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `df::Bool=false`: if `true`, return the signal data as a `DataFrame` (see [`to_df`](@ref)) with columns `:time` and one column per channel label
 
 # Returns
 
-- `Nothing` if `df=false`, or a `DataFrame` if `df=true`.
+- `Nothing`
 
 # See also
 
-`version()`
+`header()`, `channel_info()`, `to_df()`
 """
-function info(obj::NA.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
+function info(obj::NA.NEURO)::Nothing
     _print_header(obj)
     println()
     println("Channels:")
@@ -596,7 +595,7 @@ function info(obj::NA.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
         )
     end
 
-    return df ? to_df(obj) : nothing
+    return nothing
 end
 
 """

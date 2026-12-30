@@ -306,41 +306,20 @@ function plot_cont(
         return rows
     end
 
+    # row of the channel `c` (or of its type)
+    _row(c) =
+        type === :normal ? findfirst(==(c), ch_idx) :
+        findfirst(==(obj.header.recording[:channel_type][c]), ctypes_uni)
+
     # draw signal-dependent elements; called again after the signal is modified
     function _draw!()
         foreach(off, draw_listeners)
         empty!(draw_listeners)
         # bad segments (markers of type "BAD"): shaded over all rows (marker of all channels)
         # or over the rows of their channels
-        bad_rects = GLMakie.Rect2f[]
-        bad_spans = GLMakie.Rect2f[]
-        clbl_all = labels(obj)
-        for m in eachrow(obj.markers)
-            m[:type] == "BAD" || continue
-            x0 = Float32(m[:start])
-            w = Float32(max(m[:length], 1 / sr(obj)))
-            push!(bad_spans, GLMakie.Rect2f(x0, 0, w, 1))
-            if isempty(m[:channel])
-                push!(bad_rects, GLMakie.Rect2f(x0, 0.5, w, ch_n))
-            else
-                rows = Int64[]
-                for l in m[:channel]
-                    c = findfirst(==(l), clbl_all)
-                    isnothing(c) && continue
-                    row = if type === :normal
-                        findfirst(==(c), ch_idx)
-                    else
-                        findfirst(==(obj.header.recording[:channel_type][c]), ctypes_uni)
-                    end
-                    isnothing(row) || push!(rows, row)
-                end
-                for row in unique(rows)
-                    push!(bad_rects, GLMakie.Rect2f(x0, row - 0.5, w, 1))
-                end
-            end
-        end
+        bad_rects, bad_spans = _bad_segment_rects(obj, _row, ch_n)
         isempty(bad_rects) ||
-            GLMakie.poly!(ax1, bad_rects; color = (:red, 0.15), strokewidth = 0)
+            GLMakie.poly!(ax1, bad_rects; color = _BAD_SEG_COLOR, strokewidth = 0)
         # draw channels
         if type === :normal
             for idx = 1:ch_n
@@ -458,7 +437,7 @@ function plot_cont(
             GLMakie.xlims!(ax2, t[1], t[end])
             GLMakie.ylims!(ax2, 0, 1)
             isempty(bad_spans) ||
-                GLMakie.poly!(ax2, bad_spans; color = (:red, 0.4), strokewidth = 0)
+                GLMakie.poly!(ax2, bad_spans; color = _BAD_SEG_BAR_COLOR, strokewidth = 0)
             markers && GLMakie.vlines!(
                 ax2,
                 markers_pos;

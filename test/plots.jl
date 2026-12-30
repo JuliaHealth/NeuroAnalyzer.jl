@@ -2142,6 +2142,100 @@ ax_ep = axes_of(p)[2]
 p = plot_ep(e10; ch = ["Fp1", "Fp2"], ep_labels = false, gui = false)
 @test length(axes_of(p)) == 1
 
+@info "Test: plot_ep(): rejected epochs and bad segments"
+# x-ranges of the rectangles drawn in the color `col`
+function shaded(ax, col)
+    ps = [p for p in ax.scene.plots if p isa GLMakie.Poly && p.color[] == col]
+    return [
+        round.((r.origin[1], r.origin[1] + r.widths[1]); digits = 3) for
+        p in ps for r in p[1][]
+    ]
+end
+e_rj = keep_epoch(e10; ep = 1:6)
+e_rj.markers = e_rj.markers[1:0, :]
+p = plot_ep(e_rj; ch = "eeg", gui = false)
+@test isempty(shaded(axes_of(p)[1], NA._REJECTED_COLOR))
+NA._reject_epochs!(e_rj, [2, 4], true)
+@test findall(e_rj.epochs.reject) == [2, 4]
+NA._reject_epochs!(e_rj, [4], false)
+@test findall(e_rj.epochs.reject) == [2]
+@test_throws ArgumentError NA._reject_epochs!(e_rj, [7], true)
+# the marks are repeated by the exported script
+@test e_rj.history[end] == "obj.epochs[[4], :reject] .= false"
+@test NA._hist_script(e_rj.history[end]) == (e_rj.history[end], true)
+@test !NA._hist_script("obj.epochs[[4], :reject] .= f()")[2]
+add_marker!(e_rj; type = "BAD", start = 32.0, len = 2.0, value = "manual")
+add_marker!(
+    e_rj;
+    type = "BAD", start = 41.0, len = 3.0, value = "manual", ch = ["Fp2", "O1"],
+)
+p = plot_ep(e_rj; ch = ["Fp1", "Fp2"], gui = false)
+@test shaded(axes_of(p)[1], NA._REJECTED_COLOR) == [(10.0, 20.0)]
+@test shaded(axes_of(p)[1], NA._BAD_SEG_COLOR) == [(32.0, 34.0), (41.0, 44.0)]
+@test GLMakie.colorbuffer(p) isa AbstractMatrix
+# rows: all, or those of the channels of the marker (O1 is not plotted)
+ch_rj = get_channel(e_rj; ch = ["Fp1", "Fp2"])
+r = NA._bad_segment_rects(e_rj, c -> findfirst(==(c), ch_rj), 2)
+@test [(x.origin[2], x.widths[2]) for x in r.rects] == [(0.5, 2.0), (1.5, 1.0)]
+@test length(r.spans) == 2
+p = plot_ep(e_rj; ch = "eeg", type = :butterfly, mono = true, gui = false)
+@test p isa GLMakie.Figure
+# a segment longer than its epoch: continued only in the next epoch of the recording
+e_rj2 = keep_epoch(e10; ep = [1, 2, 5])
+e_rj2.markers = e_rj2.markers[1:0, :]
+add_marker!(e_rj2; type = "BAD", start = 8.0, len = 15.0, value = "manual")
+@test shaded(axes_of(plot_ep(e_rj2; ch = "Fp1", gui = false))[1], NA._BAD_SEG_COLOR) ==
+      [(8.0, 20.0)]
+
+# interactive: epochs are selected with a click, marked with b, unmarked with u, deleted with d
+wnd = @async plot_ep(e_rj; ch = ["Fp1", "Fp2"], n_epochs = 5)
+timedwait(60) do
+    scr = GLMakie.Makie.getscreen(GLMakie.current_figure().scene)
+    return istaskdone(wnd) || !isnothing(scr)
+end
+fig = GLMakie.current_figure()
+sleep(1)
+function click_epoch(n)
+    vp = axes_of(fig)[1].scene.viewport[]
+    x = vp.origin[1] + (n - 0.5) / 5 * vp.widths[1]
+    y = vp.origin[2] + vp.widths[2] / 2
+    GLMakie.events(fig).mouseposition[] = (x, y)
+    for a in (GLMakie.Mouse.press, GLMakie.Mouse.release)
+        GLMakie.events(fig).mousebutton[] =
+            GLMakie.Makie.MouseButtonEvent(GLMakie.Mouse.left, a)
+    end
+end
+function press_key(k)
+    for a in (GLMakie.Keyboard.press, GLMakie.Keyboard.release)
+        GLMakie.events(fig).keyboardbutton[] = GLMakie.Makie.KeyEvent(k, a)
+    end
+end
+# epoch bar: the axis below the signals
+ax_bar = only(a for a in axes_of(fig) if a.xlabel[] == "Epochs")
+@test shaded(ax_bar, NA._REJECTED_COLOR) == [(1.0, 2.0)]
+@test shaded(ax_bar, NA._BAD_SEG_BAR_COLOR) == [(3.2, 3.4), (4.1, 4.4)]
+# nothing selected: no change
+press_key(GLMakie.Keyboard.b)
+@test findall(e_rj.epochs.reject) == [2]
+click_epoch(1)
+click_epoch(3)
+press_key(GLMakie.Keyboard.b)
+@test findall(e_rj.epochs.reject) == [1, 2, 3]
+@test shaded(axes_of(fig)[1], NA._REJECTED_COLOR) ==
+      [(0.0, 10.0), (10.0, 20.0), (20.0, 30.0)]
+# the selection was cleared: only epoch 2 is unmarked
+click_epoch(2)
+press_key(GLMakie.Keyboard.u)
+@test findall(e_rj.epochs.reject) == [1, 3]
+click_epoch(1)
+press_key(GLMakie.Keyboard.d)
+@test nepochs(e_rj) == 5 && findall(e_rj.epochs.reject) == [2]
+@test shaded(axes_of(fig)[1], NA._REJECTED_COLOR) == [(10.0, 20.0)]
+@test shaded(axes_of(fig)[1], NA._BAD_SEG_COLOR) == [(22.0, 24.0), (31.0, 34.0)]
+@test shaded(ax_bar, NA._BAD_SEG_BAR_COLOR) == [(2.2, 2.4), (3.1, 3.4)]
+close(GLMakie.Makie.getscreen(fig.scene))
+@test isnothing(fetch(wnd))
+
 @info "Test: plot_gfp() / plot_erp_stack() / plot_erp_topo()"
 tg = collect(0.0:0.01:1.0)
 g = sin.(2π .* tg) .^ 2

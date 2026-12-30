@@ -5,6 +5,8 @@ export plot_ep
 
 Plot epoched signal with interactive editing.
 
+Epochs marked as rejected (`obj.epochs.reject`, see `epoch_reject!()`) are shaded in gray, bad segments (markers of type `"BAD"`) in red: over all channels, or over the rows of their channels. In the interactive mode, the epochs selected with a left click are marked as rejected with `b`, unmarked with `u` and deleted with `d`.
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
@@ -36,7 +38,7 @@ Plot epoched signal with interactive editing.
 
 # See also
 
-`plot_cont()`, `plot()`
+`plot_cont()`, `plot()`, `epoch_reject!()`, `delete_epoch!()`
 """
 function plot_ep(
     obj::NA.NEURO;
@@ -233,12 +235,27 @@ function plot_ep(
         ax_m = _top_axis!(ax1, fig[1, 1]; xlim = seg, title = tt)
     end
 
-    # highlight selected epochs (drawn first so that signal stays on top)
-    ep_sel_color = mono ? (:black, 0.15) : (:orange, 0.25)
-    ep_sel_rect1 = lift(ep_selected) do v
-        return Rect2d[Rect2d((idx - 1) * ep_len, 0, ep_len, ch_n + 1) for idx in findall(v)]
-    end
-    GLMakie.poly!(ax1, ep_sel_rect1; color = ep_sel_color)
+    # shaded epochs `v`, each `l` wide and `h` high
+    _ep_rects(v, l, h) = Rect2d[Rect2d((idx - 1) * l, 0, l, h) for idx in findall(v)]
+
+    # rejected epochs and bad segments, updated after they are marked or deleted; the shading is
+    # drawn first so that signal stays on top
+    ep_rejected = Observable(Vector{Bool}(_epochs_table(obj)[!, :reject]))
+    GLMakie.poly!(
+        ax1, @lift(_ep_rects($ep_rejected, ep_len, ch_n + 1)); color = _REJECTED_COLOR,
+    )
+    # row of the channel `c` (or of its type)
+    _row(c) =
+        type === :normal ? findfirst(==(c), ch_idx) :
+        findfirst(==(obj.header.recording[:channel_type][c]), ctypes_uni)
+    bad_seg = Observable(_bad_segment_rects(obj, _row, ch_n))
+    GLMakie.poly!(ax1, @lift($bad_seg.rects); color = _BAD_SEG_COLOR)
+
+    # highlight selected epochs (mono: darker than the rejected epochs)
+    ep_sel_color = mono ? (:black, 0.3) : (:orange, 0.25)
+    GLMakie.poly!(
+        ax1, @lift(_ep_rects($ep_selected, ep_len, ch_n + 1)); color = ep_sel_color,
+    )
 
     # draw channels
     if type === :normal
@@ -408,11 +425,15 @@ function plot_ep(
         hidexdecorations!(ax2; label = false, ticks = false, ticklabels = false)
         ax2.xticklabelsize = 12
 
-        # selected epochs
-        ep_sel_rect2 = lift(ep_selected) do v
-            return Rect2d[Rect2d(idx - 1, 0, 1, 1) for idx in findall(v)]
+        # rejected epochs, bad segments (in epochs) and selected epochs
+        GLMakie.poly!(ax2, @lift(_ep_rects($ep_rejected, 1, 1)); color = _REJECTED_COLOR)
+        bad_spans = lift(bad_seg) do b
+            return Rect2d[
+                Rect2d(x.origin[1] / ep_len, 0, x.widths[1] / ep_len, 1) for x in b.spans
+            ]
         end
-        GLMakie.poly!(ax2, ep_sel_rect2; color = ep_sel_color)
+        GLMakie.poly!(ax2, bad_spans; color = _BAD_SEG_BAR_COLOR)
+        GLMakie.poly!(ax2, @lift(_ep_rects($ep_selected, 1, 1)); color = ep_sel_color)
 
         # epoch markers
         GLMakie.vlines!(
@@ -576,7 +597,14 @@ function plot_ep(
                         end
                     end
                 end
-                # delete selected epochs
+                # b / u: mark / unmark the selected epochs as rejected
+                if event.key in (Keyboard.b, Keyboard.u) &&
+                   event.action == Keyboard.press && any(ep_selected[])
+                    _reject_epochs!(obj, findall(ep_selected[]), event.key == Keyboard.b)
+                    ep_rejected[] = obj.epochs[!, :reject]
+                    ep_selected[] = zeros(Bool, ep_n[])
+                end
+                # d: delete selected epochs
                 if event.key == Keyboard.d && event.action == Keyboard.press &&
                    any(ep_selected[])
                     ep_del = findall(ep_selected[])
@@ -590,6 +618,8 @@ function plot_ep(
                             [((e - 1) * ep_cols + 1):(e * ep_cols) for e in ep_keep],
                         )
                         ep_selected[] = zeros(Bool, length(ep_keep))
+                        ep_rejected[] = obj.epochs[!, :reject]
+                        bad_seg[] = _bad_segment_rects(obj, _row, ch_n)
                         ep_n[] = length(ep_keep)
                         s[] = s[][:, cols]
                         if markers

@@ -399,9 +399,6 @@ f = linspace(0, 10, 100)
 x2, f2 = areduce(x, f)
 @test size(x2, 2) == length(f2) == 21
 
-@info "Test: info()"
-@test isa(info(e10, df = true), DataFrame)
-
 @info "Test: show(NEURO)"
 @test repr(eeg) == "NEURO(EEG, 24 ch, 256 Hz, 1205.0 s)"
 @test repr(e10) == "NEURO(EEG, 24 ch, 256 Hz, 10 epochs × 10.0 s)"
@@ -759,9 +756,8 @@ out = capture(() -> NA._print_header(e10))
 @test occursin("Number of epochs: 10", out)
 out = capture(() -> NA.header(e10))
 @test occursin("Data type: EEG", out)
-out = capture(() -> info(e10))
+out = capture(() -> @test isnothing(info(e10)))
 @test occursin("Fp1", out)
-@test names(info(e10; df = true))[1:2] == ["time", "Fp1"]
 @test channel_info(e10; ch = "Fp1", pr = false) ==
       " ch: 1    label: Fp1      type: EEG      unit: μV       bad: false"
 out = capture(() -> channel_info(e10; ch = "Fp1"))
