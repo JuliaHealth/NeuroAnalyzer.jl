@@ -3092,7 +3092,7 @@ f_gz = gz_copy(f_fif)
 @test detect_format(f_gz) === :fiff
 meg, meg_gz = import_fiff(f_fif), import_recording(f_gz)
 @test meg_gz.data == meg.data && meg_gz.locs == meg.locs && meg_gz.markers == meg.markers
-@test import_locs_fiff(f_gz) == import_locs_fiff(f_fif)
+@test import_locs(f_gz) == import_locs(f_fif)
 # recognized by its content without the extension
 @test load_fiff(gz_copy(f_fif, "noext"); read_data = false)[1][:meas_info][:nchan] == 376
 @test detect_format(joinpath(gz_dir, "noext")) === :fiff
@@ -3178,7 +3178,7 @@ R_t, t_t = NA._fiff_dev_head_t(mi)
     NA._fiff_next_file(fobj, joinpath(testfiles_path, "meg", "test_raw.fif")),
 )
 @test NA._fiff_locs(mi, NA._fiff_labels(mi)) ==
-      import_locs_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
+      import_locs(joinpath(testfiles_path, "meg", "test_raw.fif"))
 # raw data: uncalibrated buffers = the data read by load_fiff()
 buf, fb2, insts =
     open(NA._create_fiff_block, joinpath(testfiles_path, "meg", "test_raw.fif"))
@@ -3191,13 +3191,23 @@ hpi = NA._fiff_hpi(fiff_m[:meas_info])
 @test hpi[:freqs] == [83.0, 143.0, 203.0, 263.0, 323.0]
 @test size(hpi[:dig]) == (5, 3)
 
-@info "Test: import_locs_fiff()"
-l = import_locs_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
+@info "Test: import_locs() (FIFF)"
+l = import_locs(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
 @test l isa DataFrame
 @test all(
     in(labels(import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif")))),
     l[!, :label],
 )
+# original labels
+l2 = import_locs(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"); clean_labels = false)
+@test l2[!, Not(:label)] == l[!, Not(:label)] && nrow(l2) == nrow(l)
+# locations of a FIFF file added to a recording
+let m = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
+    m2 = load_locs(
+        deepcopy(m); file_name = joinpath(testfiles_path, "meg", "meg-test-fiff.fif"),
+    )
+    @test issubset(m2.locs.label, labels(m)) && nrow(m2.locs) >= nrow(m.locs)
+end
 # centered, kept in meters: sensors lie roughly 5-20 cm from the head center
 @test 0.05 < maximum(sqrt.(l.loc_x .^ 2 .+ l.loc_y .^ 2 .+ l.loc_z .^ 2)) < 0.2
 
@@ -4991,13 +5001,13 @@ eeg = @test_logs (:warn, r"contents are :edf") match_mode = :any import_recordin
 @info "Test: import_locs()"
 # EEGLAB polar convention (0° = nose, positive to the right) → NeuroAnalyzer (0° = right, 90° = nose):
 # θ = 90° - θ_EEGLAB; x+ right, y+ nose, z+ up
-l = import_locs_ced(joinpath(testfiles_path, "locs", "locs.ced"))
+l = import_locs(joinpath(testfiles_path, "locs", "locs.ced"))
 @test nrow(l) == 19
 # Fp1: theta -18, X 0.95 (nose), Y 0.309 (left), Z -0.0349
 @test l[1, :label] == "Fp1"
 @test l[1, :loc_theta] == 108.0
 @test [l[1, :loc_x], l[1, :loc_y], l[1, :loc_z]] ≈ [-0.309, 0.95, -0.0349] rtol = 1e-2
-locs2 = import_locs_locs(joinpath(testfiles_path, "locs", "locs.locs"))
+locs2 = import_locs(joinpath(testfiles_path, "locs", "locs.locs"))
 @test nrow(locs2) == 81
 @test locs2[1, :label] == "Fp1" && locs2[1, :loc_theta] == 108.0
 # spherical coordinates from the polar ones (radius 0.511 → elevation -2°): the same position as in .ced
@@ -5005,28 +5015,32 @@ locs2 = import_locs_locs(joinpath(testfiles_path, "locs", "locs.locs"))
 @test locs2[1, :loc_phi_sph] ≈ 90 - 180 * 0.51111
 @test [locs2[1, :loc_x], locs2[1, :loc_y], locs2[1, :loc_z]] ≈
       [l[1, :loc_x], l[1, :loc_y], l[1, :loc_z]] rtol = 1e-2
-l = import_locs_tsv(joinpath(testfiles_path, "locs", "locs.tsv"))
+l = import_locs(joinpath(testfiles_path, "locs", "locs.tsv"))
 # C3: x -0.5878, y 0, z 0.8090 (left)
 @test l[1, :label] == "C3"
 @test [l[1, :loc_x], l[1, :loc_y], l[1, :loc_z]] ≈ [-0.5878, 0.0, 0.809] rtol = 1e-3 atol =
     1e-6
 @test l[1, :loc_theta] == 180.0
-l = import_locs_csd(joinpath(testfiles_path, "locs", "locs.csd"))
+l = import_locs(joinpath(testfiles_path, "locs", "locs.csd"))
 # Nose: theta 90 (front), phi -33.75, radius 1; Cartesian 0, 0.8315, -0.5556
 @test nrow(l) == 465
 @test l[1, :label] == "Nose"
 @test (l[1, :loc_theta_sph], l[1, :loc_phi_sph], l[1, :loc_radius_sph]) ==
       (90.0, -33.75, 1.0)
 @test [l[1, :loc_x], l[1, :loc_y], l[1, :loc_z]] ≈ [0.0, 0.8315, -0.5556] atol = 1e-3
-l = import_locs_txt(joinpath(testfiles_path, "locs", "locs.txt"))
+l = import_locs(joinpath(testfiles_path, "locs", "locs.txt"))
 @test nrow(l) == 67
 @test l[1, :label] == "Fp1" && round(l[1, :loc_theta]) == 108.0
-for (f, fn, nr) in (("locs.elc", import_locs_elc, 68), ("locs.sfp", import_locs_sfp, 36),
-    ("locs.geo", import_locs_geo, 80),
-    ("locs.mat", import_locs_mat, 63), ("locs.dat", import_locs_dat, 120),
-    ("locs.asc", import_locs_asc, 128))
+for (f, nr) in (
+    ("locs.elc", 68),
+    ("locs.sfp", 36),
+    ("locs.geo", 80),
+    ("locs.mat", 63),
+    ("locs.dat", 120),
+    ("locs.asc", 128),
+)
     local lf
-    lf = fn(joinpath(testfiles_path, "locs", f))
+    lf = import_locs(joinpath(testfiles_path, "locs", f))
     @test lf isa DataFrame
     @test nrow(lf) == nr
     @test names(lf) == [
@@ -5045,7 +5059,7 @@ for (f, fn, nr) in (("locs.elc", import_locs_elc, 68), ("locs.sfp", import_locs_
           lf.loc_x .* lf.loc_radius ./ max.(hypot.(lf.loc_x, lf.loc_y), eps()) atol = 1e-3
 end
 # the left frontal electrodes lie in the left frontal quadrant
-l = import_locs_geo(joinpath(testfiles_path, "locs", "locs.geo"))
+l = import_locs(joinpath(testfiles_path, "locs", "locs.geo"))
 @test l[1, :label] == "Fp1" && l[1, :loc_x] < 0 && l[1, :loc_y] > 0
 # a line that is not a position: clear error
 mktempdir() do dir
@@ -5053,9 +5067,9 @@ mktempdir() do dir
     f = joinpath(dir, "locs.geo")
     txt = read(joinpath(testfiles_path, "locs", "locs.geo"), String)
     write(f, replace(txt, r"\{\"Fp1\"\}" => ""; count = 1))
-    @test_throws ArgumentError import_locs_geo(f)
+    @test_throws ArgumentError import_locs(f)
 end
-l = import_locs_sfp(joinpath(testfiles_path, "locs", "locs.sfp"))
+l = import_locs(joinpath(testfiles_path, "locs", "locs.sfp"))
 @test l[1, :label] == "FidNz"
 # coordinates as in the file
 @test Vector(l[1, [:loc_x, :loc_y, :loc_z]]) == [0, 9.071585155, -2.359754454]
@@ -5066,21 +5080,20 @@ l = import_locs(joinpath(testfiles_path, "locs", "locs.elp"))
 @test [l[2, :loc_x], l[2, :loc_y], l[2, :loc_z]] ≈
       [sind(92) * cosd(72), sind(92) * sind(72), cosd(92)]
 write(joinpath(tmp, "std.elp"), "EEG T7 -90 0\nEEG Cz 0 0\nOz 90 -90\n")
-l = import_locs_elp(joinpath(tmp, "std.elp"))
+l = import_locs(joinpath(tmp, "std.elp"))
 @test l.label == ["T7", "Cz", "Oz"] && [l.loc_x[1], l.loc_z[2], l.loc_y[3]] ≈ [-1, 1, -1]
 write(joinpath(tmp, "kit.elp"), "%N\tName\n3\t2\n")
-@test_throws ArgumentError import_locs_elp(joinpath(tmp, "kit.elp"))
+@test_throws ArgumentError import_locs(joinpath(tmp, "kit.elp"))
 # EGI coordinates.xml (HydroCel GSN 256): 256 electrodes and the vertex reference (cm), the
 # fiducials are not channels
 f_exml = joinpath(testfiles_path, "locs", "locs.xml")
 l = import_locs(f_exml)
-@test l == import_locs_egi(f_exml)
 @test l.label == [["E$i" for i = 1:256]; "VREF"]
 @test collect(l[1, [:loc_x, :loc_y, :loc_z]]) == [6.962, 5.382, -2.191]
 @test collect(l[257, [:loc_x, :loc_y, :loc_z]]) == [0.0, 0.0, 9.683]
 @test l.loc_radius_sph[1] ≈ hypot(6.962, 5.382, 2.191) atol = 1e-3
 # the same labels and positions as those imported with the recording
-@test import_locs_egi(
+@test import_locs(
     joinpath(testfiles_path, "eeg", "eeg-test-egi.mff", "coordinates.xml"),
 ) ==
       import_egi(joinpath(testfiles_path, "eeg", "eeg-test-egi.mff")).locs
@@ -5094,7 +5107,7 @@ write(
         count = 1,
     ),
 )
-l1 = import_locs_egi(joinpath(tmp, "c1.xml"))
+l1 = import_locs(joinpath(tmp, "c1.xml"))
 @test l1.label == ["Fz"; l.label[3:end]] && l1.loc_x == l.loc_x[[1; 3:257]]
 # invalid files: another root element, no electrodes, repeated labels, truncated
 write(
@@ -5112,15 +5125,17 @@ write(
 write(joinpath(tmp, "c4.xml"), replace(x_exml, "<name></name>" => "<name>A</name>"))
 write(joinpath(tmp, "c5.xml"), first(x_exml, 500))
 for i = 2:5
-    @test_throws ArgumentError import_locs_egi(joinpath(tmp, "c$i.xml"))
+    @test_throws ArgumentError import_locs(joinpath(tmp, "c$i.xml"))
 end
-@test_throws ArgumentError import_locs_egi(joinpath(tmp, "no_such_file.xml"))
-@test_throws ArgumentError import_locs_egi(joinpath(testfiles_path, "locs", "locs.ced"))
+@test_throws ArgumentError import_locs(joinpath(tmp, "no_such_file.xml"))
+@test_throws ArgumentError NA._import_locs_egi(
+    joinpath(testfiles_path, "locs", "locs.ced"),
+)
 # generic importer: by extension
-@test import_locs(joinpath(testfiles_path, "locs", "locs.ced")) ==
-      import_locs_ced(joinpath(testfiles_path, "locs", "locs.ced"))
 @test_throws ArgumentError import_locs(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
-@test_throws ArgumentError import_locs_ced(joinpath(testfiles_path, "locs", "locs.locs"))
+@test_throws ArgumentError NA._import_locs_ced(
+    joinpath(testfiles_path, "locs", "locs.locs"),
+)
 
 @info "Test: load_locs()"
 eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
@@ -5165,21 +5180,21 @@ for ext in ("ced", "locs", "tsv", "csv")
     export_locs(eeg; file_name = f, overwrite = true)
 end
 # round trips: the coordinates are kept
-l = import_locs_ced(joinpath(tmp, "locs_out.ced"))
+l = import_locs(joinpath(tmp, "locs_out.ced"))
 @test l[!, :label] == eeg.locs[!, :label]
 # the same directions (the importer normalizes the radius)
 unitrows(m) = m ./ sqrt.(sum(abs2, m; dims = 2))
 @test unitrows(Matrix(l[!, [:loc_x, :loc_y, :loc_z]])) ≈
       unitrows(Matrix(eeg.locs[!, [:loc_x, :loc_y, :loc_z]])) atol = 1e-2
 @test mod.(l[!, :loc_theta], 360) ≈ mod.(eeg.locs[!, :loc_theta], 360) atol = 1e-2
-l = import_locs_locs(joinpath(tmp, "locs_out.locs"))
+l = import_locs(joinpath(tmp, "locs_out.locs"))
 @test mod.(l[!, :loc_theta], 360) ≈ mod.(eeg.locs[!, :loc_theta], 360) atol = 1e-2
-l = import_locs_tsv(joinpath(tmp, "locs_out.tsv"))
+l = import_locs(joinpath(tmp, "locs_out.tsv"))
 @test unitrows(Matrix(l[!, [:loc_x, :loc_y, :loc_z]])) ≈
       unitrows(Matrix(eeg.locs[!, [:loc_x, :loc_y, :loc_z]])) atol = 1e-2
-l = import_locs_csv(joinpath(tmp, "locs_out.csv"))
+l = import_locs(joinpath(tmp, "locs_out.csv"))
 @test l == eeg.locs
-@test_throws ArgumentError import_locs_csv(joinpath(tmp, "no_such_file.csv"))
+@test_throws ArgumentError import_locs(joinpath(tmp, "no_such_file.csv"))
 
 @info "Test: save_neuro() / load_neuro()"
 f = joinpath(tmp, "test.hdf")

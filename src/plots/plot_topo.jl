@@ -217,7 +217,7 @@ function plot_topo(
         outside && (s_interpolated[i, j] = NaN)
     end
     ok = .!isnan.(s_interpolated)
-    any(ok) && (s_interpolated[ok] = _normalize(s_interpolated[ok]; method = nmethod))
+    any(ok) && (s_interpolated[ok] = normalize(s_interpolated[ok], nmethod))
     # show the map only near the channels (no extrapolation over areas without channels)
     if mask && length(loc_x) > 1
         nn = [
@@ -244,11 +244,11 @@ function plot_topo(
             else
                 length(threshold) == 2 ||
                     throw(ArgumentError("threshold must contain two values."))
-                s_norm = _normalize(s; method = nmethod)
+                s_norm = normalize(s, nmethod)
                 _check_tuple(threshold, extrema(s_norm), "threshold")
             end
 
-            s_norm = _normalize(s; method = nmethod)
+            s_norm = normalize(s, nmethod)
 
             if threshold_type === :eq
                 threshold_idx = findall(x -> x == threshold, s_norm)

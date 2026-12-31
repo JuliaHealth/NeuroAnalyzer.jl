@@ -119,14 +119,14 @@ function locs_normalize(
 
     if polar
         r1 = locs_new[!, :loc_radius]
-        r2 = normalize_minmax(locs_new[!, :loc_radius])
+        r2 = _normalize_minmax(locs_new[!, :loc_radius])
         r = maximum(r2) / maximum(r1)
         locs_new[!, :loc_radius] .*= r
     end
 
     if spherical
         r1 = locs_new[!, :loc_radius_sph]
-        r2 = normalize_minmax(r1)
+        r2 = _normalize_minmax(r1)
         r = maximum(r2) / maximum(r1)
         locs_new[!, :loc_radius_sph] .*= r
     end
@@ -135,7 +135,7 @@ function locs_normalize(
         locs_tmp = deepcopy(locs)
         locs_cart2sph!(locs_tmp)
         r1 = locs_tmp[!, :loc_radius_sph]
-        r2 = normalize_minmax(r1)
+        r2 = _normalize_minmax(r1)
         r = maximum(r2) / maximum(r1)
         locs_tmp[!, :loc_radius_sph] .*= r
         locs_sph2cart!(locs_tmp)

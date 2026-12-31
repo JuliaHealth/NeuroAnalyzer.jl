@@ -1,6 +1,5 @@
 export load_fiff
 export import_fiff
-export import_locs_fiff
 
 # ------------------------------------------------------------------------------
 # internal helpers
@@ -937,7 +936,7 @@ When accepted with `allow_maxshield = true`, the recording header contains `:max
 - `allow_maxshield::Bool=false`: import IAS (MaxShield) raw data instead of throwing an error
 - `clean_labels::Bool=true`: normalize channel labels (see `import_recording()`)
 - `channel_locs::Symbol=:fiff`: source of channel locations in `OBJ.locs`:
-    - `:fiff`: sensor/electrode positions stored in the file (see `import_locs_fiff()`); falls back to the bundled 306-channel layout if the file has no positions; the positions are centered on the head sphere, `locs_head_frame()` moves them back to the head frame of the digitized landmarks
+    - `:fiff`: sensor/electrode positions stored in the file (see `_import_locs_fiff()`); falls back to the bundled 306-channel layout if the file has no positions; the positions are centered on the head sphere, `locs_head_frame()` moves them back to the head frame of the digitized landmarks
     - `:layout`: bundled flattened 306-channel Vectorview/TRIUX layout (`meg_306flattened.csv`)
     - `:none`: no locations
 
@@ -947,7 +946,7 @@ When accepted with `allow_maxshield = true`, the recording header contains `:max
 
 # See also
 
-`load_fiff()`, `import_locs_fiff()`, `import_hpi()`, `maxwell_filter()`, `export_fiff()`, `import_recording()`
+`load_fiff()`, `_import_locs_fiff()`, `import_hpi()`, `maxwell_filter()`, `export_fiff()`, `import_recording()`
 """
 function import_fiff(
     file_name::String;
@@ -1509,7 +1508,7 @@ function import_fiff(
         # the bundled layout describes the 306-channel Vectorview/TRIUX helmet only
         channel_locs === :fiff &&
             _info("Using the bundled 306-channel Vectorview/TRIUX layout")
-        lay = import_locs_csv(joinpath(NA.res_path, "meg_306flattened.csv"))
+        lay = _import_locs_csv(joinpath(NA.res_path, "meg_306flattened.csv"))
         lay[!, :label] = _match_labels(lay[!, :label], clabels)
         add_locs!(obj; locs = lay)
     elseif channel_locs !== :none
@@ -1719,7 +1718,7 @@ function _fiff_epoch_markers(
 end
 
 """
-    import_locs_fiff(file_name; <keyword arguments>)
+    _import_locs_fiff(file_name; <keyword arguments>)
 
 Load channel locations from a FIFF file (raw, evoked or any file with measurement info).
 
@@ -1742,7 +1741,7 @@ Sensor orientations (coil normals) are not stored.
 
 `import_locs()`, `import_dig()`
 """
-function import_locs_fiff(file_name::String; clean_labels::Bool = true)::DataFrame
+function _import_locs_fiff(file_name::String; clean_labels::Bool = true)::DataFrame
     detect_format(file_name) === :fiff ||
         throw(ArgumentError("$file_name is not FIFF file."))
     fiff, _, _ = load_fiff(file_name; read_data = false)

@@ -2778,6 +2778,13 @@ for m in (:welch, :fft, :mt)
     @test p.f[argmax(p.p)] == 10.0
     @test NA._total_power(s2; fs = fs, method = m) ≈ 2.0 rtol = rt
 end
+# signals and arrays
+@test psd(s2; fs = fs, method = :mt) == NA._psd(s2; fs = fs, method = :mt)
+let a = psd(reshape([s2; 2 .* s2], 1, :, 2); fs = fs, wlen = 128, db = true)
+    @test size(a.p) == (1, length(a.f), 2)
+    @test a.p[1, :, 1] == psd(s2; fs = fs, wlen = 128, db = true).p
+end
+@test_throws ArgumentError psd(s2; fs = fs, method = :xyz)
 p_eq = NA._psd(s2; fs = fs, method = :mt, adaptive = false)
 @test sum(p_eq.p) * (p_eq.f[2] - p_eq.f[1]) ≈ 2.0 rtol = 1e-3
 @test NA._total_power(xa; fs = fs) ≈
@@ -2786,13 +2793,13 @@ p_eq = NA._psd(s2; fs = fs, method = :mt, adaptive = false)
 mw = mwspectrogram(s2; fs = fs, db = false)
 @test mw.f[argmax(vec(sum(mw.p; dims = 2)))] == 10.0
 @test mw.p[findfirst(==(10.0), mw.f), 512] ≈ 1.0 rtol = 1e-2
-r = mwpsd(s2; fs = fs)
+r = psd(s2; fs = fs, method = :mw)
 @test r.f[argmax(r.p)] == 10.0
 @test r.f[1] == 1.0
 # Gaussian filter + Hilbert: envelope² of A sin = A²
 g = ghtspectrogram(s2; fs = fs, db = false)
 @test g.p[findfirst(==(10.0), g.f), 512] ≈ 4.0 rtol = 1e-6
-r = ghpsd(s2; fs = fs)
+r = psd(s2; fs = fs, method = :gh)
 @test r.f[argmax(r.p)] == 10.0
 cw = cwtspectrogram(s2; fs = fs)
 @test abs(cw.f[argmax(vec(sum(cw.m; dims = 2)))] - 10) < 1
@@ -2897,13 +2904,15 @@ h = NA._ghexp(bm_; tau_range = 1:20)
 
 @info "Test: stationarity_*() values"
 s = vcat(fill(1.0, 10), fill(3.0, 10), [5.0])
-@test stationarity_mean(s; window = 2) == [1.0, 3.0]
-@test stationarity_var(vcat(collect(1.0:4), collect(1.0:4) .* 2); window = 2) ≈
+@test stationarity(s; method = :mean, window = 2) == [1.0, 3.0]
+@test stationarity(vcat(collect(1.0:4), collect(1.0:4) .* 2); method = :var, window = 2) ≈
       [NA.Statistics.var(1:4), NA.Statistics.var(2:2:8)]
-@test_throws ArgumentError stationarity_mean(s; window = 0)
-@test_throws ArgumentError stationarity_var(s; window = 100)
+@test_throws ArgumentError stationarity(s; method = :mean, window = 0)
+@test_throws ArgumentError stationarity(s; method = :var, window = 100)
 # a sine: constant phase increments of 2πf / fs
-@test all(stationarity_hilbert(s2)[100:900] .≈ 2π * 10 / fs)
+@test_throws ArgumentError stationarity(s; method = :cov)
+@test_throws ArgumentError stationarity(s; method = :xyz)
+@test all(stationarity(s2; method = :hilbert)[100:900] .≈ 2π * 10 / fs)
 
 @info "Test: hrv_detect() / hrv_analyze() values"
 e_ecg = deepcopy(keep_epoch(e10; ep = 1))
@@ -3474,7 +3483,7 @@ let N = NA, fs = 100
             DSP.power(DSP.periodogram(x; wh..., nfft = DSP.nextfastfft(n))),
         )
         # PSD from the filtered spectrum: the mean power of the filtered signal
-        r = ghpsd(x; fs = fs, w = false, demean = false)
+        r = psd(x; fs = fs, method = :gh, w = false, demean = false)
         @test r.p ≈ [mean(abs2, N._filter_g(x; fs = fs, f = f, gw = 5)) for f in r.f]
 
         # spectrograms: the same as in DSP
@@ -3530,7 +3539,7 @@ let N = NA, fs = 100
         )
     end
     @test_throws ArgumentError N._psd(s; fs = fs, wlen = 2000)
-    @test_throws ArgumentError ghpsd(s[1, :, 1]; fs = fs, gw = 0)
+    @test_throws ArgumentError psd(s[1, :, 1]; fs = fs, method = :gh, gw = 0)
     @test_throws ArgumentError spectrogram(e10; ch = "eeg", wlen = 10^6)
     @test_throws ArgumentError spectrogram(e10; ch = "eeg", method = :gh, gw = 0)
 end

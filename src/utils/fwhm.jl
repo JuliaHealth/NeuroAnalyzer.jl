@@ -25,7 +25,7 @@ function fwhm(s::AbstractVector)::Tuple{Int64, Int64, Int64}
     length(s) >= 2 || throw(ArgumentError("s must contain at least 2 elements."))
 
     # normalize to [0, 1] so the half-maximum level is always 0.5
-    s = normalize_n(s)
+    s = _normalize_n(s)
 
     # index of the global peak
     signal_peak_idx = vsearch(maximum(s), s)

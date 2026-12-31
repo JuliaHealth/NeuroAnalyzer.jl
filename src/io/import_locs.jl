@@ -1,31 +1,54 @@
 export import_locs
-export import_locs_ced
-export import_locs_locs
-export import_locs_csd
-export import_locs_elc
-export import_locs_tsv
-export import_locs_sfp
-export import_locs_elp
-export import_locs_geo
-export import_locs_mat
-export import_locs_txt
-export import_locs_dat
-export import_locs_asc
-export import_locs_csv
-export import_locs_egi
+
+# importers of locations files by extension
+const _LOCS_FORMATS = Dict{String, Symbol}(
+    ".ced" => :_import_locs_ced,
+    ".elc" => :_import_locs_elc,
+    ".locs" => :_import_locs_locs,
+    ".tsv" => :_import_locs_tsv,
+    ".sfp" => :_import_locs_sfp,
+    ".elp" => :_import_locs_elp,
+    ".csd" => :_import_locs_csd,
+    ".geo" => :_import_locs_geo,
+    ".mat" => :_import_locs_mat,
+    ".txt" => :_import_locs_txt,
+    ".dat" => :_import_locs_dat,
+    ".asc" => :_import_locs_asc,
+    ".csv" => :_import_locs_csv,
+    ".xml" => :_import_locs_egi,
+    ".fif" => :_import_locs_fiff,
+    ".fiff" => :_import_locs_fiff,
+    ".fif.gz" => :_import_locs_fiff,
+    ".fiff.gz" => :_import_locs_fiff,
+)
 
 """
-    import_locs(file_name)
+    import_locs(file_name; <keyword arguments>)
 
 Load channel locations from a file. The format is detected from the extension.
 
-Supported formats: CED, ELC, LOCS, TSV, SFP, CSD, GEO, MAT, TXT, DAT, ASC, CSV, ELP (BESA), XML (EGI `coordinates.xml`).
+Supported formats:
+
+- `.ced`, `.locs`: EEGLAB
+- `.elc`: ASA / ANT Neuro, EETrak
+- `.tsv`: BIDS `electrodes.tsv`
+- `.sfp`: BESA / EGI
+- `.elp`: BESA
+- `.csd`: CSD toolbox
+- `.geo`: EGI GeoScan
+- `.mat`: MATLAB 2-D layout (`Cpos`, `Cnames`)
+- `.txt`: spherical theta/phi list (e.g. BioSemi)
+- `.dat`, `.asc`: Neuroscan
+- `.csv`: NeuroAnalyzer
+- `.xml`: EGI `coordinates.xml` (MFF recordings)
+- `.fif`, `.fiff` (also gzip-compressed: `.fif.gz`, `.fiff.gz`): FIFF file (raw, evoked or any file with measurement info); MEG sensor positions are transformed to the head frame, reference MEG sensors and channels without positions are omitted
 
 Coordinates are kept in the units of the file (e.g. mm, cm or m); they are only converted to the NeuroAnalyzer head frame (axis orientation). Functions that need coordinates on the unit sphere (plots, topographic interpolation, spherical splines) scale them internally. Use `locs_normalize()` to scale the locations explicitly.
 
 # Arguments
 
 - `file_name::String`: path to the locations file
+- `clean_labels::Bool=true`: normalize channel labels (`.mat` and FIFF files; see `import_recording()`)
 
 # Returns
 
@@ -33,63 +56,40 @@ Coordinates are kept in the units of the file (e.g. mm, cm or m); they are only 
 
 # See also
 
-`load_locs()`, `export_locs()`, `locs_details()`, `plot_locs()`
+`load_locs()`, `export_locs()`, `info()`, `plot_locs()`
+
+# Examples
+
+```julia
+locs = import_locs("standard-10-20.ced")
+```
 """
-function import_locs(file_name::String)::DataFrame
+function import_locs(file_name::String; clean_labels::Bool = true)::DataFrame
     # validate
     isfile(file_name) ||
         throw(ArgumentError("File $file_name cannot be loaded."))
 
+    # extension; of the compressed file: .fif.gz
+    base, ext = splitext(lowercase(basename(file_name)))
+    ext == ".gz" && (ext = splitext(base)[2] * ext)
+    haskey(_LOCS_FORMATS, ext) || throw(
+        ArgumentError(
+            "Unknown locations file format \"$ext\"; must be one of: " *
+            "$(Base.join(sort(collect(keys(_LOCS_FORMATS))), ", ")).",
+        ),
+    )
+
     _info("Nose direction is set at '+Y'")
 
-    # extract extension once; used for dispatch and error message
-    ext = lowercase(splitext(file_name)[2])
-
-    # dispatch table - each sub-function handles its own validation.
+    # each importer handles its own validation
     # invokelatest(): only the importer of this format is compiled, not all of them
-    locs = if ext == ".ced"
-        Base.invokelatest(import_locs_ced, file_name)
-    elseif ext == ".elc"
-        Base.invokelatest(import_locs_elc, file_name)
-    elseif ext == ".locs"
-        Base.invokelatest(import_locs_locs, file_name)
-    elseif ext == ".tsv"
-        Base.invokelatest(import_locs_tsv, file_name)
-    elseif ext == ".sfp"
-        Base.invokelatest(import_locs_sfp, file_name)
-    elseif ext == ".elp"
-        Base.invokelatest(import_locs_elp, file_name)
-    elseif ext == ".csd"
-        Base.invokelatest(import_locs_csd, file_name)
-    elseif ext == ".geo"
-        Base.invokelatest(import_locs_geo, file_name)
-    elseif ext == ".mat"
-        Base.invokelatest(import_locs_mat, file_name)
-    elseif ext == ".txt"
-        Base.invokelatest(import_locs_txt, file_name)
-    elseif ext == ".dat"
-        Base.invokelatest(import_locs_dat, file_name)
-    elseif ext == ".asc"
-        Base.invokelatest(import_locs_asc, file_name)
-    elseif ext == ".csv"
-        Base.invokelatest(import_locs_csv, file_name)
-    elseif ext == ".xml"
-        Base.invokelatest(import_locs_egi, file_name)
-    else
-        throw(
-            ArgumentError(
-                "Unknown locations file format \"$ext\". " *
-                "Supported: .ced, .elc, .locs, .tsv, .sfp, .elp, .csd, .geo, " *
-                ".mat, .txt, .dat, .asc, .csv, .xml",
-            ),
-        )
-    end
-
-    return locs
+    importer = getfield(NA, _LOCS_FORMATS[ext])
+    kw = importer in (_import_locs_mat, _import_locs_fiff) ? (; clean_labels) : (;)
+    return Base.invokelatest(importer, file_name; kw...)
 end
 
 """
-    import_locs_ced(file_name)
+    _import_locs_ced(file_name)
 
 Load channel locations from a CED (EEGLAB) file.
 
@@ -105,7 +105,7 @@ Load channel locations from a CED (EEGLAB) file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_ced(file_name::String)::DataFrame
+function _import_locs_ced(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".ced" ||
@@ -163,7 +163,7 @@ function import_locs_ced(file_name::String)::DataFrame
 end
 
 """
-    import_locs_locs(file_name)
+    _import_locs_locs(file_name)
 
 Load channel locations from an EEGLAB LOCS file.
 
@@ -179,7 +179,7 @@ Load channel locations from an EEGLAB LOCS file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_locs(file_name::String)::DataFrame
+function _import_locs_locs(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".locs" ||
@@ -224,7 +224,7 @@ function import_locs_locs(file_name::String)::DataFrame
 end
 
 """
-    import_locs_elc(file_name)
+    _import_locs_elc(file_name)
 
 Load channel locations from an ELC file.
 
@@ -240,7 +240,7 @@ Load channel locations from an ELC file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_elc(file_name::String)::DataFrame
+function _import_locs_elc(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".elc" ||
@@ -290,7 +290,7 @@ function import_locs_elc(file_name::String)::DataFrame
 end
 
 """
-    import_locs_tsv(file_name)
+    _import_locs_tsv(file_name)
 
 Load channel locations from a TSV (BIDS-style) file.
 
@@ -306,7 +306,7 @@ Load channel locations from a TSV (BIDS-style) file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_tsv(file_name::String)::DataFrame
+function _import_locs_tsv(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".tsv" ||
@@ -374,7 +374,7 @@ function import_locs_tsv(file_name::String)::DataFrame
 end
 
 """
-    import_locs_sfp(file_name)
+    _import_locs_sfp(file_name)
 
 Load channel locations from an SFP file.
 
@@ -390,7 +390,7 @@ Load channel locations from an SFP file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_sfp(file_name::String)::DataFrame
+function _import_locs_sfp(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".sfp" ||
@@ -454,7 +454,7 @@ function import_locs_sfp(file_name::String)::DataFrame
 end
 
 """
-    import_locs_csd(file_name)
+    _import_locs_csd(file_name)
 
 Load channel locations from a CSD file.
 
@@ -470,7 +470,7 @@ Load channel locations from a CSD file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_csd(file_name::String)::DataFrame
+function _import_locs_csd(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".csd" ||
@@ -521,7 +521,7 @@ function import_locs_csd(file_name::String)::DataFrame
 end
 
 """
-    import_locs_geo(file_name)
+    _import_locs_geo(file_name)
 
 Load channel locations from a GEO file.
 
@@ -537,7 +537,7 @@ Load channel locations from a GEO file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_geo(file_name::String)::DataFrame
+function _import_locs_geo(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".geo" ||
@@ -589,7 +589,7 @@ function import_locs_geo(file_name::String)::DataFrame
 end
 
 """
-    import_locs_mat(file_name; <keyword arguments>)
+    _import_locs_mat(file_name; <keyword arguments>)
 
 Load channel locations from a MATLAB MAT file.
 
@@ -606,7 +606,7 @@ Load channel locations from a MATLAB MAT file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_mat(file_name::String; clean_labels::Bool = true)::DataFrame
+function _import_locs_mat(file_name::String; clean_labels::Bool = true)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".mat" ||
@@ -639,7 +639,7 @@ function import_locs_mat(file_name::String; clean_labels::Bool = true)::DataFram
 end
 
 """
-    import_locs_txt(file_name)
+    _import_locs_txt(file_name)
 
 Load channel locations from a TXT file (spherical theta/phi format).
 
@@ -655,7 +655,7 @@ Load channel locations from a TXT file (spherical theta/phi format).
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_txt(file_name::String)::DataFrame
+function _import_locs_txt(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".txt" ||
@@ -710,7 +710,7 @@ function import_locs_txt(file_name::String)::DataFrame
 end
 
 """
-    import_locs_dat(file_name)
+    _import_locs_dat(file_name)
 
 Load channel locations from a DAT file.
 
@@ -726,7 +726,7 @@ Load channel locations from a DAT file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_dat(file_name::String)::DataFrame
+function _import_locs_dat(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".dat" ||
@@ -790,7 +790,7 @@ function import_locs_dat(file_name::String)::DataFrame
 end
 
 """
-    import_locs_asc(file_name)
+    _import_locs_asc(file_name)
 
 Load channel locations from an ASC file.
 
@@ -806,7 +806,7 @@ Load channel locations from an ASC file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_asc(file_name::String)::DataFrame
+function _import_locs_asc(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".asc" ||
@@ -853,7 +853,7 @@ function import_locs_asc(file_name::String)::DataFrame
 end
 
 """
-    import_locs_csv(file_name)
+    _import_locs_csv(file_name)
 
 Load channel locations from a NeuroAnalyzer standard CSV file.
 
@@ -869,7 +869,7 @@ Load channel locations from a NeuroAnalyzer standard CSV file.
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_csv(file_name::String)::DataFrame
+function _import_locs_csv(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".csv" ||
@@ -902,7 +902,7 @@ function import_locs_csv(file_name::String)::DataFrame
 end
 
 """
-    import_locs_elp(file_name)
+    _import_locs_elp(file_name)
 
 Load channel locations from a BESA spherical electrode file (`.elp`).
 
@@ -920,7 +920,7 @@ Each line contains an optional channel type (`EEG`, `MEG`, `POL`, …), the labe
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_elp(file_name::String)::DataFrame
+function _import_locs_elp(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".elp" ||
@@ -971,7 +971,7 @@ function import_locs_elp(file_name::String)::DataFrame
 end
 
 """
-    import_locs_egi(file_name)
+    _import_locs_egi(file_name)
 
 Load channel locations from an EGI sensor coordinates file (`coordinates.xml`, a part of the MFF recordings of Net Station; digitized or average positions of the sensor net).
 
@@ -989,7 +989,7 @@ The positions are in cm, x towards the right ear, y towards the nose, z up. The 
 
 `import_locs()`, `load_locs()`
 """
-function import_locs_egi(file_name::String)::DataFrame
+function _import_locs_egi(file_name::String)::DataFrame
     # validate
     isfile(file_name) || throw(ArgumentError("$file_name not found."))
     lowercase(splitext(file_name)[2]) == ".xml" ||

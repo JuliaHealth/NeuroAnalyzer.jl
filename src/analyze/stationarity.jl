@@ -1,10 +1,7 @@
 export stationarity
-export stationarity_hilbert
-export stationarity_mean
-export stationarity_var
 
 """
-    stationarity_hilbert(s)
+    _stationarity_hilbert(s)
 
 Calculate phase stationarity using Hilbert transformation for a 1-D signal vector.
 
@@ -18,16 +15,16 @@ Calculate phase stationarity using Hilbert transformation for a 1-D signal vecto
 
 # See also
 
-`stationarity()`, `stationarity_mean()`, `stationarity_var()`
+`stationarity()`, `_stationarity_mean()`, `_stationarity_var()`
 """
-function stationarity_hilbert(s::AbstractVector)::Vector{Float64}
+function _stationarity_hilbert(s::AbstractVector)::Vector{Float64}
     stph = diff(DSP.unwrap(DSP.angle.(hilbert(s))))
 
     return stph
 end
 
 """
-    stationarity_mean(s; <keyword arguments>)
+    _stationarity_mean(s; <keyword arguments>)
 
 Calculate mean stationarity for a 1-D signal vector.
 
@@ -44,9 +41,9 @@ The signal is split into `window` consecutive, equal segments (trailing samples 
 
 # See also
 
-`stationarity()`, `stationarity_hilbert()`, `stationarity_var()`
+`stationarity()`, `_stationarity_hilbert()`, `_stationarity_var()`
 """
-function stationarity_mean(s::AbstractVector; window::Int64)::Vector{Float64}
+function _stationarity_mean(s::AbstractVector; window::Int64)::Vector{Float64}
     # validate
     window >= 1 || throw(ArgumentError("window must be ≥ 1."))
     window <= length(s) || throw(ArgumentError("window must be ≤ $(length(s))."))
@@ -60,7 +57,7 @@ function stationarity_mean(s::AbstractVector; window::Int64)::Vector{Float64}
 end
 
 """
-    stationarity_var(s; <keyword arguments>)
+    _stationarity_var(s; <keyword arguments>)
 
 Calculate variance stationarity for a 1-D signal vector.
 
@@ -77,9 +74,9 @@ The signal is split into `window` consecutive, equal segments (trailing samples 
 
 # See also
 
-`stationarity()`, `stationarity_hilbert()`, `stationarity_mean()`
+`stationarity()`, `_stationarity_hilbert()`, `_stationarity_mean()`
 """
-function stationarity_var(s::AbstractVector; window::Int64)::Vector{Float64}
+function _stationarity_var(s::AbstractVector; window::Int64)::Vector{Float64}
     # validate
     window >= 1 || throw(ArgumentError("window must be ≥ 1."))
     window <= length(s) || throw(ArgumentError("window must be ≤ $(length(s))."))
@@ -90,6 +87,52 @@ function stationarity_var(s::AbstractVector; window::Int64)::Vector{Float64}
     stv = var(s; dims = 1)[:]
 
     return stv
+end
+
+# Augmented Dickey–Fuller test: test value and p-value
+function _stationarity_adf(s::AbstractVector)::Vector{Float64}
+    adf = HypothesisTests.ADFTest(s, :none, 1)
+    p = pvalue(adf)
+    p < eps() && (p = 0.0001)
+    return [adf.stat, p]
+end
+
+"""
+    stationarity(s; <keyword arguments>)
+
+Calculate stationarity for a 1-D signal vector.
+
+# Arguments
+
+- `s::AbstractVector`: signal vector
+- `window::Int64=10`: for `:mean` and `:var`: number of segments
+- `method::Symbol=:hilbert`: stationarity method:
+    - `:mean`: mean of each of `window` consecutive, equal segments (trailing samples that do not fill a segment are dropped)
+    - `:var`: variance of each of `window` segments
+    - `:hilbert`: phase stationarity using Hilbert transformation
+    - `:adf`: Augmented Dickey–Fuller test; returns ADF-test value and p-value (H0: signal is non-stationary; p-value < alpha means that signal is stationary)
+
+# Returns
+
+- `Vector{Float64}`
+
+# Examples
+
+```julia
+stationarity(randn(1000); method = :var, window = 10)
+```
+"""
+function stationarity(
+    s::AbstractVector;
+    window::Int64 = 10,
+    method::Symbol = :hilbert,
+)::Vector{Float64}
+    _check_var(method, [:mean, :var, :hilbert, :adf], "method")
+
+    method === :mean && return _stationarity_mean(s; window)
+    method === :var && return _stationarity_var(s; window)
+    method === :hilbert && return _stationarity_hilbert(s)
+    return _stationarity_adf(s)
 end
 
 """
@@ -113,10 +156,6 @@ Calculate stationarity for a NEURO object.
 # Returns
 
 - `Union{Matrix{Float64}, Array{Float64, 3}}`
-
-# See also
-
-`stationarity_hilbert()`, `stationarity_mean()`, `stationarity_var()`
 
 # Examples
 
@@ -151,7 +190,7 @@ function stationarity(
         @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = idx[1], idx[2]
             s[ch_idx, :, ep_idx] =
-                stationarity_mean(@view(obj.data[ch[ch_idx], :, ep_idx]), window = window)
+                _stationarity_mean(@view(obj.data[ch[ch_idx], :, ep_idx]), window = window)
         end
 
         return s
@@ -162,7 +201,7 @@ function stationarity(
         @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = idx[1], idx[2]
             s[ch_idx, :, ep_idx] =
-                stationarity_var(@view(obj.data[ch[ch_idx], :, ep_idx]), window = window)
+                _stationarity_var(@view(obj.data[ch[ch_idx], :, ep_idx]), window = window)
         end
 
         return s
@@ -173,7 +212,7 @@ function stationarity(
         @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
             ch_idx, ep_idx = idx[1], idx[2]
             s[ch_idx, :, ep_idx] =
-                stationarity_hilbert(@view(obj.data[ch[ch_idx], :, ep_idx]))
+                _stationarity_hilbert(@view(obj.data[ch[ch_idx], :, ep_idx]))
         end
 
         return s
@@ -225,15 +264,8 @@ function stationarity(
         # perform Augmented Dickey–Fuller test
         @inbounds for ep_idx = 1:ep_n
             Threads.@threads :dynamic for ch_idx = 1:ch_n
-                adf = HypothesisTests.ADFTest(
-                    @view(obj.data[ch[ch_idx], :, ep_idx]),
-                    :none,
-                    1,
-                )
-                a = adf.stat
-                p = pvalue(adf)
-                p < eps() && (p = 0.0001)
-                s[ch_idx, :, ep_idx] = [a, p]
+                s[ch_idx, :, ep_idx] =
+                    _stationarity_adf(@view(obj.data[ch[ch_idx], :, ep_idx]))
 
                 # update progress bar
                 _progress_bar() && next!(progbar)

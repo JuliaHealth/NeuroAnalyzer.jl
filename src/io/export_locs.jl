@@ -106,7 +106,7 @@ function export_locs(
     theta_sph = locs[!, :loc_theta_sph]
     phi_sph = locs[!, :loc_phi_sph]
 
-    # EEGLAB conventions (the inverse of import_locs_ced() / import_locs_locs()): X towards the nose,
+    # EEGLAB conventions (the inverse of _import_locs_ced() / _import_locs_locs()): X towards the nose,
     # Y towards the left ear; polar angle 0° = nose, positive to the right; spherical azimuth from X
     # towards Y; polar radius = (90° - elevation) / 180° (0.5 on the equator)
     theta_eeglab = @. mod(90 - theta + 180, 360) - 180

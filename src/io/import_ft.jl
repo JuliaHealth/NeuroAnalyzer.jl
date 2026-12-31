@@ -340,7 +340,7 @@ function import_ft(
             push!(coords, _ft_coord(sens["grad"]))
         else
             # bundled layout of the Vectorview / TRIUX sensors
-            locs = import_locs_csv(joinpath(NA.res_path, "meg_306flattened.csv"))
+            locs = _import_locs_csv(joinpath(NA.res_path, "meg_306flattened.csv"))
             locs[!, :label] = _match_labels(locs[!, :label], clabels)
             locs = locs[in(clabels).(locs.label), :]
         end

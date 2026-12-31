@@ -22,6 +22,7 @@ Accepted formats:
   - CSV
   - ELP (BESA)
   - XML (EGI `coordinates.xml`; in recordings without sensor names, such as EGI `.raw`, the vertex reference is the channel after the last electrode, e.g. `E257`)
+  - FIF, FIFF (also compressed: `.fif.gz`, `.fiff.gz`)
 
 Channel locations:
 
@@ -81,6 +82,7 @@ Accepted formats:
   - CSV
   - ELP (BESA)
   - XML (EGI `coordinates.xml`; in recordings without sensor names, such as EGI `.raw`, the vertex reference is the channel after the last electrode, e.g. `E257`)
+  - FIF, FIFF (also compressed: `.fif.gz`, `.fiff.gz`)
 
 Channel locations:
 
@@ -122,24 +124,8 @@ function load_locs!(obj::NA.NEURO; file_name::String)::Nothing
             ),
         )
 
-    _info("Nose direction is set at '+Y'")
-
-    importers = Dict(
-        ".ced" => import_locs_ced, ".elc" => import_locs_elc,
-        ".locs" => import_locs_locs,
-        ".tsv" => import_locs_tsv, ".sfp" => import_locs_sfp, ".elp" => import_locs_elp,
-        ".csd" => import_locs_csd,
-        ".geo" => import_locs_geo, ".mat" => import_locs_mat, ".txt" => import_locs_txt,
-        ".dat" => import_locs_dat, ".asc" => import_locs_asc, ".csv" => import_locs_csv,
-        ".xml" => import_locs_egi,
-    )
     ext = lowercase(splitext(file_name)[2])
-    haskey(importers, ext) || throw(
-        ArgumentError(
-            "Unknown locations file format \"$ext\"; must be one of: $(Base.join(sort(collect(keys(importers))), ", ")).",
-        ),
-    )
-    locs = importers[ext](file_name)
+    locs = import_locs(file_name)
 
     # EGI: recordings without sensor names (.raw) have the vertex reference as the channel
     # after the last electrode (e.g. E257)

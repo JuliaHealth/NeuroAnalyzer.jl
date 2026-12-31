@@ -1,6 +1,4 @@
 export psd
-export mwpsd
-export ghpsd
 
 # FFT plan for real signals of `nfft` samples; may be used by many threads at the same time
 _rfft_plan(nfft::Int64) =
@@ -356,11 +354,11 @@ function _psd(
         _seg_power!(p, s, cfg; hop = hop, dc = demean ? mean(s) : 0)
 
     elseif method === :mw
-        r = mwpsd(s; db = false, fs = fs, ncyc = ncyc, w = w, demean = demean)
+        r = _mwpsd(s; db = false, fs = fs, ncyc = ncyc, w = w, demean = demean)
         p, f = r.p, r.f
 
     elseif method === :gh
-        r = ghpsd(s; fs = fs, db = false, gw = gw, w = w, demean = demean)
+        r = _ghpsd(s; fs = fs, db = false, gw = gw, w = w, demean = demean)
         p, f = r.p, r.f
     end
 
@@ -686,6 +684,73 @@ function _psd(
 end
 
 """
+    psd(s; <keyword arguments>)
+
+Calculate Power Spectral Density for a signal vector or array.
+
+# Arguments
+
+- `s::AbstractArray`: signal vector or array, shape (channels, samples, epochs)
+- `fs::Int64`: sampling rate in Hz
+- `db::Bool=false`: normalize powers to dB
+- `method::Symbol=:welch`: PSD estimation method:
+    - `:welch`: Welch's periodogram (default)
+    - `:fft`: plain FFT periodogram
+    - `:mt`: multi-tapered periodogram
+    - `:stft`: short-time Fourier transform averaged over segments
+    - `:mw`: Morlet wavelet convolution
+    - `:gh`: Gaussian filter + Hilbert transform
+- `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
+- `adaptive::Bool=true`: if `true`, combine Slepian eigenspectra using Thomson's adaptive weights, otherwise use equal weights (used by `:mt`)
+- `wlen::Int64=fs`: window length in samples (default = 1 second); used by `:welch` and `:stft`
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
+- `w::Bool=true`: if `true`, apply Hanning window
+- `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple, cycles vary per frequency: `ncyc = linspace(ncyc[1], ncyc[2], nfrq)`
+- `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
+- `demean::Bool=true`: subtract DC component before estimating PSD
+
+# Returns
+
+Named tuple:
+
+- `p::Union{Vector{Float64}, Array{Float64, 3}}`: powers; for an array: shape (channels, frequencies, epochs)
+- `f::Vector{Float64}`: frequencies
+
+# Notes
+
+- Setting `demean=true` reduces (but doesn't fully eliminate) DC contamination; the 0 Hz bin is still present in the output.
+- `:welch`, `:fft`, `:mt` and `:stft` return a one-sided PSD (units²/Hz). `:mw` and `:gh` return band power (units²) at each frequency and are not directly comparable with the other methods.
+
+# See also
+
+`plot_psd()`, `spectrogram()`
+
+# Examples
+
+```julia
+p = psd(randn(2560); fs = 256)
+p = psd(randn(2560); fs = 256, method = :mw, ncyc = (4, 32))
+plot_psd(p.f, p.p)
+```
+"""
+function psd(
+    s::AbstractArray;
+    fs::Int64,
+    db::Bool = false,
+    method::Symbol = :welch,
+    nt::Int64 = 7,
+    adaptive::Bool = true,
+    wlen::Int64 = fs,
+    woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
+    w::Bool = true,
+    ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
+    gw::Real = 5,
+    demean::Bool = true,
+)
+    return _psd(s; fs, db, method, nt, adaptive, wlen, woverlap, w, ncyc, gw, demean)
+end
+
+"""
     psd(obj; <keyword arguments>)
 
 Calculate Power Spectral Density for a NEURO object.
@@ -793,7 +858,7 @@ function psd(
 end
 
 """
-    mwpsd(s; <keyword arguments>)
+    _mwpsd(s; <keyword arguments>)
 
 Calculate power spectrum using Morlet wavelet convolution for a 1-D signal vector.
 
@@ -822,9 +887,9 @@ Named tuple:
 
 # See also
 
-`ghpsd()`, `psd()`
+`_ghpsd()`, `psd()`
 """
-function mwpsd(
+function _mwpsd(
     s::AbstractVector;
     pad::Int64 = 0,
     db::Bool = false,
@@ -877,7 +942,7 @@ function mwpsd(
 end
 
 """
-    ghpsd(s; <keyword arguments>)
+    _ghpsd(s; <keyword arguments>)
 
 Calculate power spectrum using Gaussian filter and Hilbert transform for a 1-D signal vector.
 
@@ -904,9 +969,9 @@ Named tuple:
 
 # See also
 
-`mwpsd()`, `psd()`
+`_mwpsd()`, `psd()`
 """
-function ghpsd(
+function _ghpsd(
     s::AbstractVector;
     fs::Int64,
     db::Bool = false,

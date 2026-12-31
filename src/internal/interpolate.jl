@@ -264,7 +264,7 @@ function _interpolate2d(
     s_interpolated = rotl90(s_interpolated)
 
     # normalize the interpolated data
-    normalized_signal = NA._normalize(s_interpolated; method = nmethod)
+    normalized_signal = normalize(s_interpolated, nmethod)
 
     return normalized_signal, interpolated_x, interpolated_y
 end

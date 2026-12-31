@@ -684,158 +684,166 @@ e10_bad.header.recording[:bad_channel][2] = true
 ]
 
 @info "Test: normalize()"
-@test NA._normalize(v1, method = :none) == v1
-@test NA._normalize(m1, method = :none) == m1
-@test NA._normalize(a1, method = :none) == a1
-@test normalize_zscore(v1) == [
+@test normalize(v1, :none) == v1
+# without the method: the function of LinearAlgebra (unit length)
+@test normalize([3.0, 4.0]) ≈ [0.6, 0.8]
+@test_throws ArgumentError normalize(v1, :xyz)
+@test_throws ArgumentError normalize(ones(2, 2, 2, 2), :zscore)
+# scaling
+@test normalize(v1, :minmax; n = 5) == [-5.0, -2.5, 0.0, 2.5, 5.0]
+@test normalize(v1, :n; n = 10) == [0.0, 2.5, 5.0, 7.5, 10.0]
+@test normalize(m1, :n; n = 10, bych = true) == [0.0 5.0 10.0; 0.0 5.0 10.0]
+@test normalize(m1, :none) == m1
+@test normalize(a1, :none) == a1
+@test normalize(v1, :zscore) == [
     -1.2649110640673518,
     -0.6324555320336759,
     0.0,
     0.6324555320336759,
     1.2649110640673518,
 ]
-@test normalize_zscore(m1; bych = true) == [-1 0 1; -1 0 1]
-@test normalize_zscore(m1; bych = false) == [
+@test normalize(m1, :zscore; bych = true) == [-1 0 1; -1 0 1]
+@test normalize(m1, :zscore; bych = false) == [
     -1.3363062095621219 -0.8017837257372732 -0.2672612419124244;
     0.2672612419124244 0.8017837257372732 1.3363062095621219
 ]
-@test normalize_minmax(v1) == [-1.0, -0.5, 0.0, 0.5, 1.0]
-@test normalize_minmax(m1; bych = true) == [-1 0 1; -1 0 1]
-@test normalize_minmax(m1; bych = false) ==
+@test normalize(v1, :minmax) == [-1.0, -0.5, 0.0, 0.5, 1.0]
+@test normalize(m1, :minmax; bych = true) == [-1 0 1; -1 0 1]
+@test normalize(m1, :minmax; bych = false) ==
       [                                                    -1.0 -0.6 -0.19999999999999996;
     0.19999999999999996 0.6000000000000001 1.0]
-@test normalize_n(v1) == [0.0, 0.25, 0.5, 0.75, 1.0]
-@test normalize_n(m1; bych = true) == [0.0 0.5 1.0; 0.0 0.5 1.0]
-@test normalize_n(m1; bych = false) == [0.0 0.2 0.4; 0.6 0.8 1.0]
-@test normalize_log(v1) == [
+@test normalize(v1, :n) == [0.0, 0.25, 0.5, 0.75, 1.0]
+@test normalize(m1, :n; bych = true) == [0.0 0.5 1.0; 0.0 0.5 1.0]
+@test normalize(m1, :n; bych = false) == [0.0 0.2 0.4; 0.6 0.8 1.0]
+@test normalize(v1, :log) == [
     1.0986122886681098,
     1.3862943611198906,
     1.6094379124341003,
     1.791759469228055,
     1.9459101490553132,
 ]
-@test normalize_log(m1; bych = true) == [
+@test normalize(m1, :log; bych = true) == [
     1.0986122886681098 1.3862943611198906 1.6094379124341003;
     2.1972245773362196 2.302585092994046 2.3978952727983707
 ]
-@test normalize_log(m1; bych = false) == [
+@test normalize(m1, :log; bych = false) == [
     1.0986122886681098 1.3862943611198906 1.6094379124341003;
     1.791759469228055 1.9459101490553132 2.0794415416798357
 ]
 # rank-based inverse normal transform: Φ⁻¹(rank / (n + 1))
-@test normalize_gauss(v1) ≈ norminv.((1:5) ./ 6)
-@test normalize_gauss(v1)[1] ≈ -0.9674215661017014
-@test normalize_gauss(m1; bych = true) ≈ [
+@test normalize(v1, :gauss) ≈ norminv.((1:5) ./ 6)
+@test normalize(v1, :gauss)[1] ≈ -0.9674215661017014
+@test normalize(m1, :gauss; bych = true) ≈ [
     -0.6744897501960818 0.0 0.6744897501960818;
     -0.6744897501960818 0.0 0.6744897501960818
 ]
-@test normalize_gauss(m1; bych = false) ≈ norminv.(m1 ./ 7)
-@test normalize_log10(v1) == [
+@test normalize(m1, :gauss; bych = false) ≈ norminv.(m1 ./ 7)
+@test normalize(v1, :log10) == [
     0.47712125471966244,
     0.6020599913279624,
     0.6989700043360189,
     0.7781512503836436,
     0.8450980400142568,
 ]
-@test normalize_log10(m1; bych = true) == [
+@test normalize(m1, :log10; bych = true) == [
     0.47712125471966244 0.6020599913279624 0.6989700043360189;
     0.9542425094393249 1.0 1.0413926851582251
 ]
-@test normalize_log10(m1; bych = false) == [
+@test normalize(m1, :log10; bych = false) == [
     0.47712125471966244 0.6020599913279624 0.6989700043360189;
     0.7781512503836436 0.8450980400142568 0.9030899869919435
 ]
-@test normalize_neglog(v1) == [
+@test normalize(v1, :neglog) == [
     -0.0,
     -0.6931471805599453,
     -1.0986122886681098,
     -1.3862943611198906,
     -1.6094379124341003,
 ]
-@test normalize_neglog(m1; bych = true) == [
+@test normalize(m1, :neglog; bych = true) == [
     -0.0 -0.6931471805599453 -1.0986122886681098;
     -1.3862943611198906 -1.6094379124341003 -1.791759469228055
 ]
-@test normalize_neglog(m1; bych = false) == [
+@test normalize(m1, :neglog; bych = false) == [
     -0.0 -0.6931471805599453 -1.0986122886681098;
     -1.3862943611198906 -1.6094379124341003 -1.791759469228055
 ]
-@test normalize_neglog10(v1) == [
+@test normalize(v1, :neglog10) == [
     -0.0,
     -0.3010299956639812,
     -0.47712125471966244,
     -0.6020599913279624,
     -0.6989700043360189,
 ]
-@test normalize_neglog10(m1; bych = true) == [
+@test normalize(m1, :neglog10; bych = true) == [
     -0.0 -0.3010299956639812 -0.47712125471966244;
     -0.6020599913279624 -0.6989700043360189 -0.7781512503836436
 ]
-@test normalize_neglog10(m1; bych = false) == [
+@test normalize(m1, :neglog10; bych = false) == [
     -0.0 -0.3010299956639812 -0.47712125471966244;
     -0.6020599913279624 -0.6989700043360189 -0.7781512503836436
 ]
-@test normalize_neg(v1) == [-4, -3, -2, -1, 0]
-@test normalize_neg(m1; bych = true) == [-2.0 -1.0 0.0; -2.0 -1.0 0.0]
-@test normalize_neg(m1; bych = false) == [-5 -4 -3; -2 -1 0]
-@test normalize_pos(v1) == [2, 3, 4, 5, 6]
-@test normalize_pos(m1; bych = true) == [2.0 3.0 4.0; 8.0 9.0 10.0]
-@test normalize_pos(m1; bych = false) == [2 3 4; 5 6 7]
-@test normalize_perc(v1) == [0.0, 0.25, 0.5, 0.75, 1.0]
-@test normalize_perc(m1; bych = true) == [0.0 0.5 1.0; 0.0 0.5 1.0]
-@test normalize_perc(m1; bych = false) == [0.0 0.2 0.4; 0.6 0.8 1.0]
-@test normalize_invroot(v1) ==
+@test normalize(v1, :neg) == [-4, -3, -2, -1, 0]
+@test normalize(m1, :neg; bych = true) == [-2.0 -1.0 0.0; -2.0 -1.0 0.0]
+@test normalize(m1, :neg; bych = false) == [-5 -4 -3; -2 -1 0]
+@test normalize(v1, :pos) == [2, 3, 4, 5, 6]
+@test normalize(m1, :pos; bych = true) == [2.0 3.0 4.0; 8.0 9.0 10.0]
+@test normalize(m1, :pos; bych = false) == [2 3 4; 5 6 7]
+@test normalize(v1, :perc) == [0.0, 0.25, 0.5, 0.75, 1.0]
+@test normalize(m1, :perc; bych = true) == [0.0 0.5 1.0; 0.0 0.5 1.0]
+@test normalize(m1, :perc; bych = false) == [0.0 0.2 0.4; 0.6 0.8 1.0]
+@test normalize(v1, :invroot) ==
       [1.0, 0.7071067811865475, 0.5773502691896258, 0.5, 0.4472135954999579]
-@test normalize_invroot(m1; bych = true) ==
+@test normalize(m1, :invroot; bych = true) ==
       [                                                    1.0 0.7071067811865475 0.5773502691896258;
     0.5 0.4472135954999579 0.4082482904638631]
-@test normalize_invroot(m1; bych = false) ==
+@test normalize(m1, :invroot; bych = false) ==
       [                                                    1.0 0.7071067811865475 0.5773502691896258;
     0.5 0.4472135954999579 0.4082482904638631]
-@test normalize_softmax(v1) ≈ [
+@test normalize(v1, :softmax) ≈ [
     0.011656230956039607,
     0.03168492079612427,
     0.0861285444362687,
     0.23412165725273662,
     0.6364086465588308,
 ]
-@test normalize_softmax(m1; bych = true) ≈ [
+@test normalize(m1, :softmax; bych = true) ≈ [
     0.0042697785452821095 0.011606461431184656 0.03154963320110001;
     0.08576079462509834 0.23312200962361299 0.6336913225737218
 ]
-@test normalize_softmax(m1; bych = false) ≈ [
+@test normalize(m1, :softmax; bych = false) ≈ [
     0.0042697785452821095 0.011606461431184656 0.03154963320110001;
     0.08576079462509834 0.23312200962361299 0.6336913225737218
 ]
-@test normalize_sigmoid(v1) == [
+@test normalize(v1, :sigmoid) == [
     0.7310585786300049,
     0.8807970779778823,
     0.9525741268224334,
     0.9820137900379085,
     0.9933071490757153,
 ]
-@test normalize_sigmoid(m1; bych = true) == [
+@test normalize(m1, :sigmoid; bych = true) == [
     0.7310585786300049 0.8807970779778823 0.9525741268224334;
     0.9820137900379085 0.9933071490757153 0.9975273768433653
 ]
-@test normalize_sigmoid(m1; bych = false) == [
+@test normalize(m1, :sigmoid; bych = false) == [
     0.7310585786300049 0.8807970779778823 0.9525741268224334;
     0.9820137900379085 0.9933071490757153 0.9975273768433653
 ]
 # (x − median) / (1.4826 × MAD): v1 median 3, MAD 1; rows of m1 median 2/5, MAD 1; m1 median 3.5, MAD 1.5
-@test normalize_mad(v1) ≈ (v1 .- 3) ./ 1.4826
-@test normalize_mad(m1; bych = true) ≈ [-1 0 1; -1 0 1] ./ 1.4826
-@test normalize_mad(m1; bych = false) ≈ (m1 .- 3.5) ./ (1.4826 * 1.5)
-@test normalize_rank(v1) == 1.0:5.0
-@test normalize_rank(m1; bych = true) == [1.0 2.0 3.0; 1.0 2.0 3.0]
-@test normalize_rank(m1; bych = false) == [1.0 2.0 3.0; 4.0 5.0 6.0]
-@test normalize_fisher(v1) ==
+@test normalize(v1, :mad) ≈ (v1 .- 3) ./ 1.4826
+@test normalize(m1, :mad; bych = true) ≈ [-1 0 1; -1 0 1] ./ 1.4826
+@test normalize(m1, :mad; bych = false) ≈ (m1 .- 3.5) ./ (1.4826 * 1.5)
+@test normalize(v1, :rank) == 1.0:5.0
+@test normalize(m1, :rank; bych = true) == [1.0 2.0 3.0; 1.0 2.0 3.0]
+@test normalize(m1, :rank; bych = false) == [1.0 2.0 3.0; 4.0 5.0 6.0]
+@test normalize(v1, :fisher) ==
       [-18.36840028483855, -0.5493061443340549, 0.0, 0.5493061443340549, 18.36840028483855]
-@test normalize_fisher(m1; bych = true) == [
+@test normalize(m1, :fisher; bych = true) == [
     -18.36840028483855 -0.6931471805599453 -0.20273255405408216;
     0.20273255405408216 0.6931471805599454 18.36840028483855
 ]
-@test normalize_fisher(m1; bych = false) == [
+@test normalize(m1, :fisher; bych = false) == [
     -18.36840028483855 -0.6931471805599453 -0.20273255405408216;
     0.20273255405408216 0.6931471805599454 18.36840028483855
 ]
@@ -1814,11 +1822,11 @@ e_tmp = deepcopy(e10)
 @test tconv!(deepcopy(e10); ch = "Fp1", kernel = ComplexF64[0.2 + 0.1im, 0.5, 0.2]) isa
       Array{ComplexF64, 3}
 # normalize: :fisher available; rank keeps shape; softmax does not overflow
-@test size(NA._normalize(rand(3, 4); method = :fisher)) == (3, 4)
-@test normalize_rank(ones(2, 3)) == fill(3.5, 2, 3)
-@test normalize_rank(ones(2, 3); bych = true) == fill(2.0, 2, 3)
-@test normalize_rank(ones(2, 3, 2); bych = true) == fill(2.0, 2, 3, 2)
-@test sum(normalize_softmax([1000.0, 1001.0])) ≈ 1
+@test size(normalize(rand(3, 4), :fisher)) == (3, 4)
+@test normalize(ones(2, 3), :rank) == fill(3.5, 2, 3)
+@test normalize(ones(2, 3), :rank; bych = true) == fill(2.0, 2, 3)
+@test normalize(ones(2, 3, 2), :rank; bych = true) == fill(2.0, 2, 3, 2)
+@test sum(normalize([1000.0, 1001.0], :softmax)) ≈ 1
 # weighted median with equal weights is the median
 X = rand(6, 50)
 @test NA._wmedian_cols(X, ones(6)) ≈

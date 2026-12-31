@@ -394,7 +394,7 @@ function plot_locs(
             _check_tuple(threshold, extrema(connections), "threshold")
         end
 
-        m_tmp = normalize_n(abs.(connections))
+        m_tmp = _normalize_n(abs.(connections))
         use_weights = weights === true
 
         for idx1 in axes(connections, 1)

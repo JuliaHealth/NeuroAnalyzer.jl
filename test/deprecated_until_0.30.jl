@@ -1,3 +1,5 @@
+using Random
+
 # value of f() and the messages it shows
 function shown(f::Function)
     file = tempname()
@@ -30,6 +32,41 @@ if NA._VER < v"0.30-"
         r, msg = shown(() -> f_old!(e_old, args...; kwargs...))
         @test isnothing(r) && e_old.data == e_new.data && labels(e_old) == labels(e_new)
         @test occursin("$f_old!() is deprecated, please use $f_new!()", msg)
+    end
+
+    @info "Test: functions replaced by a method argument"
+    let
+        x, m = [1.0, 2.0, 4.0, 9.0], [1.0 2.0 4.0; 3.0 5.0 9.0]
+        for f in NA._NORMALIZE_METHODS
+            f === :none && continue
+            f_old = getfield(NA, Symbol(:normalize_, f))
+            y, msg = shown(() -> f_old(x))
+            @test y == normalize(x, f)
+            @test occursin("normalize_$f() is deprecated", msg)
+            @test occursin("please use normalize(s, :$f)", msg)
+            @test shown(() -> f_old(m; bych = true))[1] == normalize(m, f; bych = true)
+        end
+        @test shown(() -> normalize_minmax(x, 5))[1] == normalize(x, :minmax; n = 5)
+        x = randn(Random.Xoshiro(1), 1024)
+        for (f, kwargs) in
+            ((:mean, (; window = 4)), (:var, (; window = 4)), (:hilbert, (;)))
+            f_old = getfield(NA, Symbol(:stationarity_, f))
+            y, msg = shown(() -> f_old(x; kwargs...))
+            @test y == stationarity(x; method = f, kwargs...)
+            @test occursin("please use stationarity(s; method = :$f)", msg)
+        end
+        for (f_old, f) in ((mwpsd, :mw), (ghpsd, :gh))
+            y, msg = shown(() -> f_old(x; fs = 256))
+            @test y.p == psd(x; fs = 256, method = f).p
+            @test occursin("please use psd(s; fs = fs, method = :$f)", msg)
+        end
+        for f in
+            ("ced", "locs", "csd", "elc", "tsv", "sfp", "geo", "mat", "txt", "dat", "asc")
+            file = joinpath(testfiles_path, "locs", "locs.$f")
+            y, msg = shown(() -> getfield(NA, Symbol(:import_locs_, f))(file))
+            @test y == import_locs(file)
+            @test occursin("import_locs_$f() is deprecated, please use import_locs()", msg)
+        end
     end
 
     @info "Test: functions replaced by edit()"

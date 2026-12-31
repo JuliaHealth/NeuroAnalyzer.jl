@@ -831,3 +831,72 @@ function replace_channel!(obj::NA.NEURO; ch::String, s::AbstractArray)::Nothing
     _deprecated("replace_channel!", "edit!(obj, :channels; ch = ch, data = s)")
     return edit!(obj, :channels; ch = labels(obj)[_single_channel(obj, ch)], data = s)
 end
+
+# importers of locations: import_locs() (the format by the extension)
+for f in (
+    :asc, :csd, :csv, :ced, :dat, :egi, :elc, :elp, :fiff, :geo, :locs, :mat, :sfp, :tsv,
+    :txt,
+)
+    name = Symbol(:import_locs_, f)
+    @eval begin
+        export $name
+        @doc """
+            $($(string(name)))(file_name)
+
+        Deprecated, use `import_locs()`.
+        """ function $name(file_name::String; kwargs...)::DataFrame
+            _deprecated($(string(name)), "import_locs")
+            return $(Symbol(:_, name))(file_name; kwargs...)
+        end
+    end
+end
+
+# normalization methods: normalize(s, method)
+for f in (
+    :fisher, :gauss, :invroot, :log, :log10, :mad, :minmax, :n, :neg, :neglog, :neglog10,
+    :perc, :pos, :rank, :sigmoid, :softmax, :zscore,
+)
+    name = Symbol(:normalize_, f)
+    @eval begin
+        export $name
+        @doc """
+            $($(string(name)))(s)
+
+        Deprecated, use `normalize(s, :$($(string(f))))`.
+        """ function $name(s::AbstractArray, args...; kwargs...)::AbstractArray
+            _deprecated($(string(name)), $("normalize(s, :$f)"))
+            return $(Symbol(:_, name))(s, args...; kwargs...)
+        end
+    end
+end
+
+# stationarity(s; method)
+for f in (:hilbert, :mean, :var)
+    name = Symbol(:stationarity_, f)
+    @eval begin
+        export $name
+        @doc """
+            $($(string(name)))(s)
+
+        Deprecated, use `stationarity(s; method = :$($(string(f))))`.
+        """ function $name(s::AbstractVector; kwargs...)::Vector{Float64}
+            _deprecated($(string(name)), $("stationarity(s; method = :$f)"))
+            return $(Symbol(:_, name))(s; kwargs...)
+        end
+    end
+end
+
+# psd(s; method)
+for (name, f) in ((:ghpsd, :gh), (:mwpsd, :mw))
+    @eval begin
+        export $name
+        @doc """
+            $($(string(name)))(s; <keyword arguments>)
+
+        Deprecated, use `psd(s; fs = fs, method = :$($(string(f))))`.
+        """ function $name(s::AbstractVector; kwargs...)::NamedTuple
+            _deprecated($(string(name)), $("psd(s; fs = fs, method = :$f)"))
+            return $(Symbol(:_, name))(s; kwargs...)
+        end
+    end
+end

@@ -407,7 +407,7 @@ function generate_noise(
         s = irfft(spec, n)
     end
 
-    return normalize_minmax(s) .* a
+    return _normalize_minmax(s) .* a
 end
 
 """
@@ -442,7 +442,7 @@ function generate_signal(
 
     s = cumsum(randn(rng, n))
 
-    return normalize_minmax(s) .* a
+    return _normalize_minmax(s) .* a
 end
 
 """
