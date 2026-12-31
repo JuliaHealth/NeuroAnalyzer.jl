@@ -219,12 +219,12 @@ function _edit_build(obj::NA.NEURO)
 
     g = hgrid()
     conversions = [
-        "Cartesian → polar" => locs_cart2pol!,
-        "Cartesian → spherical" => locs_cart2sph!,
-        "spherical → Cartesian" => locs_sph2cart!,
-        "spherical → polar" => locs_sph2pol!,
-        "polar → Cartesian" => locs_pol2cart!,
-        "polar → spherical" => locs_pol2sph!,
+        "Cartesian → polar" => (:cart, :pol),
+        "Cartesian → spherical" => (:cart, :sph),
+        "spherical → Cartesian" => (:sph, :cart),
+        "spherical → polar" => (:sph, :pol),
+        "polar → Cartesian" => (:pol, :cart),
+        "polar → spherical" => (:pol, :sph),
     ]
     bt_conv = GLMakie.Button(g[1, 1]; label = "Convert", width = 90)
     menu_conv = GLMakie.Menu(g[1, 2]; options = first.(conversions), width = 190)
@@ -440,16 +440,22 @@ function _edit_build(obj::NA.NEURO)
     end
 
     on(bt_flip.clicks) do _
-        f! = (locs_flipx!, locs_flipy!, locs_flipz!)[menu_flip.i_selected[]]
-        return apply_op!(l -> f!(l; flags()...), "Flip $(menu_flip.selection[])")
+        axis = (:x, :y, :z)[menu_flip.i_selected[]]
+        return apply_op!(
+            l -> locs_flip!(l; axis, flags()...),
+            "Flip $(menu_flip.selection[])",
+        )
     end
     on(_ -> apply_op!(l -> locs_swapxy!(l; flags()...), "Swap X/Y"), bt_swap.clicks)
     on(_ -> apply_op!(l -> locs_center!(l; flags()...), "Center"), bt_center.clicks)
     on(bt_rot.clicks) do _
         a = num(tb_rot)
         isnothing(a) && return msg!("Rotation angle must be a number.")
-        f! = (locs_rotx!, locs_roty!, locs_rotz!)[menu_rot.i_selected[]]
-        return apply_op!(l -> f!(l; a = a, flags()...), "Rotation by $a degrees")
+        axis = (:x, :y, :z)[menu_rot.i_selected[]]
+        return apply_op!(
+            l -> locs_rotate!(l; axis, a, flags()...),
+            "Rotation by $a degrees",
+        )
     end
     on(bt_scale.clicks) do _
         s = num(tb_scale)
@@ -464,8 +470,12 @@ function _edit_build(obj::NA.NEURO)
         return apply_op!(l -> locs_origin!(l; NamedTuple{(ax,)}((v,))...), "Origin shift")
     end
     on(bt_conv.clicks) do _
-        name, f! = conversions[menu_conv.i_selected[]]
-        return apply_op!(f!, name; rows = collect(1:DataFrames.nrow(w.locs)))
+        name, (from, to) = conversions[menu_conv.i_selected[]]
+        return apply_op!(
+            l -> locs_convert!(l; from, to),
+            name;
+            rows = collect(1:DataFrames.nrow(w.locs)),
+        )
     end
     on(bt_gen.clicks) do _
         return apply_op!(

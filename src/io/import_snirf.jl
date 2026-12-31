@@ -579,8 +579,7 @@ function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NA.NEU
         :loc_theta_sph => theta_sph,
         :loc_phi_sph => phi_sph,
     )
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     s = _create_subject(;
         id = subject_id,

@@ -563,7 +563,7 @@ end
 # with type = :topo): azimuthal equidistant projection of the helmet: the polar radius is the angle
 # from the vertex divided by 90° (sensors at the equator on the head outline, the lower rows over
 # the temporal and occipital areas outside it); the horizontal distance (loc_radius of
-# locs_cart2pol()) would put them inside the head. The positions are rotated back to the
+# locs_convert()) would put them inside the head. The positions are rotated back to the
 # orientation of the helmet (device frame, inverse rotation of `dev_head`, the device → head
 # transform), so that a tilted or rotated head does not distort the layout of the sensors.
 # locs: on the unit sphere (_locs_unit()), centered on the head
@@ -642,8 +642,7 @@ function _xyz_locs(clabels::Vector{String}, xyz::AbstractMatrix{<:Real})::DataFr
         :loc_phi_sph    => zeros(n),
     )
     if n > 0
-        locs_cart2sph!(locs)
-        locs_cart2pol!(locs)
+        locs_convert!(locs; from = :cart, to = [:sph, :pol])
     end
     return locs
 end

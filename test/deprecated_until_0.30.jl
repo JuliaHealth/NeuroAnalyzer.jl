@@ -178,6 +178,33 @@ if NA._VER < v"0.30-"
         end
     end
 
+    @info "Test: locs_*2*(), locs_flip*(), locs_rot*()"
+    let l = import_locs(joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
+        l.loc_x[1] = 0.5
+        for (f_old, f, args, kw) in (
+            [
+                (Symbol("locs_$(a)2$b"), :locs_convert, (; from = a, to = b), (;)) for
+                a in (:cart, :sph, :pol) for b in (:cart, :sph, :pol) if a !== b
+            ]...,
+            [
+                (Symbol(:locs_flip, axis), :locs_flip, (; axis), (; polar = false)) for
+                axis in (:x, :y, :z)
+            ]...,
+            [
+                (Symbol(:locs_rot, axis), :locs_rotate, (; axis), (; a = 20)) for
+                axis in (:x, :y, :z)
+            ]...,
+        )
+            y_new = getfield(NA, f)(l; args..., kw...)
+            y, msg = shown(() -> getfield(NA, f_old)(l; kw...))
+            @test isequal(y, y_new)
+            @test occursin("$f_old() is deprecated, please use $f(locs; ", msg)
+            y = deepcopy(l)
+            @test isnothing(shown(() -> getfield(NA, Symbol(f_old, "!"))(y; kw...))[1])
+            @test isequal(y, y_new)
+        end
+    end
+
     @info "Test: functions replaced by edit()"
     e_l = load_locs(
         e1;

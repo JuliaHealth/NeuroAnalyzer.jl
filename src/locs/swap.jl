@@ -19,7 +19,7 @@ Swap channel locations x and y axes: `(x, y) → (−y, x)`, i.e. a 90° rotatio
 
 # See also
 
-`locs_flipx()`, `locs_flipy()`, `locs_rotz()`
+`locs_flip()`, `locs_rotate()`
 """
 function locs_swapxy(
     locs::DataFrame;
@@ -28,7 +28,6 @@ function locs_swapxy(
     spherical::Bool = true,
 )::DataFrame
     locs_new = deepcopy(locs)
-    # locs_new = locs_rotz(locs, a=90)
 
     if cart
         locs_new[!, :loc_x], locs_new[!, :loc_y] = locs[!, :loc_y], locs[!, :loc_x]
@@ -40,7 +39,14 @@ function locs_swapxy(
         locs_new[!, :loc_theta_sph] = _wrap180(locs[!, :loc_theta_sph] .+ 90)
     end
 
-    polar && locs_rotz!(locs_new; a = 90, polar = true, cart = false, spherical = false)
+    polar && locs_rotate!(
+        locs_new;
+        axis = :z,
+        a = 90,
+        polar = true,
+        cart = false,
+        spherical = false,
+    )
 
     _locs_remove_nans!(locs_new)
 
@@ -65,7 +71,7 @@ Swap channel locations x and y axes in-place: `(x, y) → (−y, x)`, i.e. a 90�
 
 # See also
 
-`locs_flipx()`, `locs_flipy()`, `locs_rotz()`
+`locs_flip()`, `locs_rotate()`
 """
 function locs_swapxy!(
     locs::DataFrame;

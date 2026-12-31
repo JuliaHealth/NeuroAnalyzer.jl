@@ -76,7 +76,7 @@ Channel locations (`:locs`):
 - `unit::String`: unit of all locations: `"m"`, `"cm"`, `"mm"` or `""` (unknown); the coordinates are not converted
 - `gui::Bool=false`: if `true`, open the interactive editor
 
-Only the given coordinates are changed: the other coordinates of the channel can be updated with e.g. `locs_cart2sph!()`. The coordinate system and the unit apply to the current locations: when most of the locations are changed afterwards, they are no longer used.
+Only the given coordinates are changed: the other coordinates of the channel can be updated with e.g. `locs_convert!()`. The coordinate system and the unit apply to the current locations: when most of the locations are changed afterwards, they are no longer used.
 
 Markers (`:markers`); without `n`, `value` and `type` all markers are edited:
 
@@ -200,7 +200,7 @@ Channel locations (`:locs`):
 - `unit::String`: unit of all locations: `"m"`, `"cm"`, `"mm"` or `""` (unknown); the coordinates are not converted
 - `gui::Bool=false`: if `true`, open the interactive editor
 
-Only the given coordinates are changed: the other coordinates of the channel can be updated with e.g. `locs_cart2sph!()`. The coordinate system and the unit apply to the current locations: when most of the locations are changed afterwards, they are no longer used.
+Only the given coordinates are changed: the other coordinates of the channel can be updated with e.g. `locs_convert!()`. The coordinate system and the unit apply to the current locations: when most of the locations are changed afterwards, they are no longer used.
 
 Markers (`:markers`); without `n`, `value` and `type` all markers are edited:
 

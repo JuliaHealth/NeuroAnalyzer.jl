@@ -157,7 +157,7 @@ function _import_locs_ced(file_name::String)::DataFrame
     )
 
     locs_swapxy!(locs; polar = true, cart = true, spherical = true)
-    locs_flipx!(locs; polar = true, cart = false, spherical = false)
+    locs_flip!(locs; axis = :x, polar = true, cart = false, spherical = false)
 
     return locs
 end
@@ -212,13 +212,13 @@ function _import_locs_locs(file_name::String)::DataFrame
     )
 
     locs_swapxy!(locs; polar = true, cart = false, spherical = false)
-    locs_flipx!(locs; polar = true, cart = false, spherical = false)
+    locs_flip!(locs; axis = :x, polar = true, cart = false, spherical = false)
     # spherical coordinates on the unit sphere: azimuth = polar angle; EEGLAB polar radius 0.5 lies
     # on the equator, i.e. elevation = 90° - 180° × radius
     locs[!, :loc_radius_sph] .= 1.0
     locs[!, :loc_theta_sph] = copy(locs[!, :loc_theta])
     locs[!, :loc_phi_sph] = 90 .- 180 .* radius
-    locs_sph2cart!(locs)
+    locs_convert!(locs; from = :sph, to = :cart)
 
     return locs
 end
@@ -283,8 +283,7 @@ function _import_locs_elc(file_name::String)::DataFrame
         :loc_phi_sph => zeros(n),
     )
 
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -367,8 +366,7 @@ function _import_locs_tsv(file_name::String)::DataFrame
         :loc_phi_sph => phi_sph,
     )
 
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -447,8 +445,7 @@ function _import_locs_sfp(file_name::String)::DataFrame
         :loc_phi_sph => zeros(n),
     )
 
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -582,8 +579,7 @@ function _import_locs_geo(file_name::String)::DataFrame
         :loc_phi_sph => zeros(n),
     )
 
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -632,8 +628,7 @@ function _import_locs_mat(file_name::String; clean_labels::Bool = true)::DataFra
         :loc_phi_sph => zeros(n),
     )
 
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -687,9 +682,9 @@ function _import_locs_txt(file_name::String)::DataFrame
         :loc_phi_sph => phi_sph,
     )
 
-    locs_sph2cart!(locs)
+    locs_convert!(locs; from = :sph, to = :cart)
     locs_swapxy!(locs; polar = false, cart = true, spherical = false)
-    locs_rotx!(locs; a = 90, polar = false, cart = true, spherical = false)
+    locs_rotate!(locs; axis = :x, a = 90, polar = false, cart = true, spherical = false)
 
     q1 = locs[!, :loc_x] .>= 0 .&& locs[!, :loc_y] .>= 0
     q2 = locs[!, :loc_x] .< 0 .&& locs[!, :loc_y] .>= 0
@@ -703,8 +698,8 @@ function _import_locs_txt(file_name::String)::DataFrame
     locs[q3, :loc_y] .= -locs[q3, :loc_y]
     locs[q4, :loc_x] .= -locs[q4, :loc_x]
 
-    locs_cart2sph!(locs)
-    locs_sph2pol!(locs)
+    locs_convert!(locs; from = :cart, to = :sph)
+    locs_convert!(locs; from = :sph, to = :pol)
 
     return locs
 end
@@ -783,8 +778,7 @@ function _import_locs_dat(file_name::String)::DataFrame
     )
 
     locs_center!(locs; polar = false, spherical = false)
-    locs_cart2pol!(locs)
-    locs_cart2sph!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -845,9 +839,8 @@ function _import_locs_asc(file_name::String)::DataFrame
     )
 
     locs_center!(locs; polar = false, spherical = false)
-    locs_flipy!(locs)
-    locs_cart2pol!(locs)
-    locs_cart2sph!(locs)
+    locs_flip!(locs; axis = :y)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -964,8 +957,7 @@ function _import_locs_elp(file_name::String)::DataFrame
         :loc_theta_sph => zeros(n),
         :loc_phi_sph => zeros(n),
     )
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end

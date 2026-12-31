@@ -11,7 +11,7 @@ Coordinate system and unit of the channel locations (`obj.locs`).
 They are stored in the header (`:coord_system`, `:length_unit`) when they are known, e.g. by `import_bids()` (`coordsystem.json`), the FIFF, FieldTrip, EEGLAB, BrainVision and NIRS importers, `load_locs!()` (ELC files) or `edit!()`, together with the locations they describe. When the locations are changed afterwards, the stored values may no longer apply:
 
 - the unit, when the scale of the locations changes (the median distance of the channels from the origin changes more than 2×, e.g. `locs_scale!()`, `locs_normalize!()`, or locations of another unit loaded by `load_locs!()`)
-- the coordinate system, when most channels (more than half) have moved (e.g. `locs_rotz!()`, `locs_center!()`, `load_locs!()`)
+- the coordinate system, when most channels (more than half) have moved (e.g. `locs_rotate!()`, `locs_center!()`, `load_locs!()`)
 
 Editing the positions of a few channels, deleting, adding or renaming channels keeps the stored values. A coordinate system that no longer applies is unknown (`""`); a unit that is not stored, unknown or no longer applies is guessed from the size of the head (median distance of the channels from the origin, assuming a head radius of about 8–10 cm):
 

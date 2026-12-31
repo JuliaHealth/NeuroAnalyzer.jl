@@ -185,8 +185,7 @@ function import_nirs(file_name::String)::NA.NEURO
         :loc_theta_sph => zeros(n_opt),
         :loc_phi_sph => zeros(n_opt),
     )
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     # ------------------------------------------------------------------ #
     # assemble NEURO object                                               #

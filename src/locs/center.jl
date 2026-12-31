@@ -68,7 +68,7 @@ function locs_center(
         locs_tmp = deepcopy(locs)
         locs_tmp[!, :loc_x] .-= x_offset
         locs_tmp[!, :loc_y] .-= y_offset
-        locs_cart2pol!(locs_tmp)
+        locs_convert!(locs_tmp; from = :cart, to = :pol)
         locs_new[!, :loc_radius] = locs_tmp[!, :loc_radius]
         locs_new[!, :loc_theta] = locs_tmp[!, :loc_theta]
     end

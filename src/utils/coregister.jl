@@ -397,8 +397,7 @@ function locs_project(
     locs_new[!, :loc_x] = xyz[:, 1]
     locs_new[!, :loc_y] = xyz[:, 2]
     locs_new[!, :loc_z] = xyz[:, 3]
-    locs_cart2sph!(locs_new)
-    locs_cart2pol!(locs_new)
+    locs_convert!(locs_new; from = :cart, to = [:sph, :pol])
     _locs_remove_nans!(locs_new)
     return locs_new
 end

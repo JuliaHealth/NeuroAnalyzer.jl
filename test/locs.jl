@@ -55,59 +55,59 @@ end
 # below the equator: outside the head outline (radius > 1)
 @test sph2pol(1.0, 0.0, -22.5)[1] ≈ 1.25
 
-@info "Test: locs_sph2cart()"
+@info "Test: locs_convert(; from = :sph, to = :cart)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_theta_sph] = 0
-locs_tmp = locs_sph2cart(locs_tmp)
+locs_tmp = locs_convert(locs_tmp; from = :sph, to = :cart)
 @test locs_tmp[1, :loc_x]≈₂1.0
 
-@info "Test: locs_sph2cart!()"
+@info "Test: locs_convert!(; from = :sph, to = :cart)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_theta_sph] = 0
-locs_sph2cart!(locs_tmp)
+locs_convert!(locs_tmp; from = :sph, to = :cart)
 @test locs_tmp[1, :loc_x]≈₂1.0
 
-@info "Test: locs_cart2sph()"
+@info "Test: locs_convert(; from = :cart, to = :sph)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_x] = 1
 locs_tmp[1, :loc_y] = 0
-locs_tmp = locs_cart2sph(locs_tmp)
+locs_tmp = locs_convert(locs_tmp; from = :cart, to = :sph)
 @test locs_tmp[1, :loc_theta_sph] == 0.0
 
-@info "Test: locs_cart2sph!()"
+@info "Test: locs_convert!(; from = :cart, to = :sph)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_x] = 1
 locs_tmp[1, :loc_y] = 0
-locs_cart2sph!(locs_tmp)
+locs_convert!(locs_tmp; from = :cart, to = :sph)
 @test locs_tmp[1, :loc_theta_sph] == 0.0
 
-@info "Test: locs_cart2pol()"
+@info "Test: locs_convert(; from = :cart, to = :pol)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_x] = 1
 locs_tmp[1, :loc_y] = 0
-locs_tmp = locs_cart2pol(locs_tmp)
+locs_tmp = locs_convert(locs_tmp; from = :cart, to = :pol)
 @test locs_tmp[1, :loc_theta] == 0.0
 
-@info "Test: locs_cart2pol!()"
+@info "Test: locs_convert!(; from = :cart, to = :pol)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_x] = 1
 locs_tmp[1, :loc_y] = 0
-locs_cart2pol!(locs_tmp)
+locs_convert!(locs_tmp; from = :cart, to = :pol)
 @test locs_tmp[1, :loc_theta] == 0.0
 
-@info "Test: locs_sph2pol()"
+@info "Test: locs_convert(; from = :sph, to = :pol)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_theta_sph] = 0
 locs_tmp[1, :loc_phi_sph] = 0
-locs_tmp = locs_sph2pol(locs_tmp)
+locs_tmp = locs_convert(locs_tmp; from = :sph, to = :pol)
 @test locs_tmp[1, :loc_radius] == 1.0
 @test locs_tmp[1, :loc_theta] == 0.0
 
-@info "Test: locs_sph2pol!()"
+@info "Test: locs_convert!(; from = :sph, to = :pol)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_theta_sph] = 0
 locs_tmp[1, :loc_phi_sph] = 0
-locs_sph2pol!(locs_tmp)
+locs_convert!(locs_tmp; from = :sph, to = :pol)
 @test locs_tmp[1, :loc_radius] == 1.0
 @test locs_tmp[1, :loc_theta] == 0.0
 
@@ -149,19 +149,19 @@ edit!(eeg_tmp, :locs; ch = "Fp1", x = 0.5)
     loc_phi_sph = -2.0,
 )
 
-@info "Test: locs_flipx()"
+@info "Test: locs_flip(; axis = :x)"
 @test locs[1, :loc_x]≈₂-0.31
-locs2 = locs_flipx(locs)
+locs2 = locs_flip(locs; axis = :x)
 @test locs2[1, :loc_x]≈₂0.31
 
-@info "Test: locs_flipy()"
+@info "Test: locs_flip(; axis = :y)"
 @test locs[1, :loc_y]≈₂0.95
-locs2 = locs_flipy(locs)
+locs2 = locs_flip(locs; axis = :y)
 @test locs2[1, :loc_y]≈₂-0.95
 
-@info "Test: locs_flipz()"
+@info "Test: locs_flip(; axis = :z)"
 @test locs[1, :loc_z]≈₂-0.03
-locs2 = locs_flipz(locs)
+locs2 = locs_flip(locs; axis = :z)
 @test locs2[1, :loc_z]≈₂0.03
 
 @info "Test: locs_scale()"
@@ -185,34 +185,34 @@ locs2 = locs_swapxy(locs)
 @test locs2[1, :loc_theta] == 198.0
 @test locs2[1, :loc_theta_sph] == -162.0
 
-@info "Test: locs_rotx()"
+@info "Test: locs_rotate(; axis = :x)"
 @test locs[1, :loc_radius] == 0.511
 @test locs[1, :loc_theta] == 108.0
 @test locs[1, :loc_theta_sph] == 108.0
 @test locs[1, :loc_phi_sph] == -2.0
-locs2 = locs_rotx(locs; a = 20)
+locs2 = locs_rotate(locs; axis = :x, a = 20)
 @test locs2[1, :loc_radius] == 0.511
 @test locs2[1, :loc_theta] == 108.0
 @test locs2[1, :loc_theta_sph]≈₂108.84
 @test locs2[1, :loc_phi_sph]≈₂16.99
 
-@info "Test: locs_roty()"
+@info "Test: locs_rotate(; axis = :y)"
 @test locs[1, :loc_radius] == 0.511
 @test locs[1, :loc_theta] == 108.0
 @test locs[1, :loc_theta_sph] == 108.0
 @test locs[1, :loc_phi_sph] == -2.0
-locs2 = locs_roty(locs; a = 20)
+locs2 = locs_rotate(locs; axis = :y, a = 20)
 @test locs2[1, :loc_radius] == 0.511
 @test locs2[1, :loc_theta] == 108.0
 @test locs2[1, :loc_theta_sph]≈₂107.63
 @test locs2[1, :loc_phi_sph]≈₂4.18
 
-@info "Test: locs_rotz()"
+@info "Test: locs_rotate(; axis = :z)"
 @test locs[1, :loc_radius] == 0.511
 @test locs[1, :loc_theta] == 108.0
 @test locs[1, :loc_theta_sph] == 108.0
 @test locs[1, :loc_phi_sph] == -2.0
-locs2 = locs_rotz(locs; a = 20)
+locs2 = locs_rotate(locs; axis = :z, a = 20)
 @test locs2[1, :loc_radius] == 0.511
 @test locs2[1, :loc_theta] == 128.0
 @test locs2[1, :loc_theta_sph] == 128.0
@@ -252,36 +252,54 @@ r_tmp, t_tmp, p_tmp = cart2sph(0.0, 0.0, 2.0)
 # pol2sph: the polar layout on the equator
 @test pol2sph(0.8, 45.0) == (0.8, 45.0, 0.0)
 
-@info "Test: locs_pol2cart() / locs_pol2sph()"
+@info "Test: locs_convert(; from = :pol)"
 lp = DataFrame(:label => ["a", "b", "c"], :loc_radius => [1.0, 1.0, 0.5],
     :loc_theta => [0.0, 90.0, 180.0],
     :loc_x => zeros(3), :loc_y => zeros(3), :loc_z => zeros(3),
     :loc_radius_sph => zeros(3),
     :loc_theta_sph => zeros(3), :loc_phi_sph => zeros(3))
-l2 = locs_pol2cart(lp)
+l2 = locs_convert(lp; from = :pol, to = :cart)
 @test l2[!, :loc_x] ≈ [1.0, 0.0, -0.5] atol = 1e-12
 @test l2[!, :loc_y] ≈ [0.0, 1.0, 0.0] atol = 1e-12
 @test lp[!, :loc_x] == zeros(3)
 l3 = deepcopy(lp)
-locs_pol2cart!(l3)
+locs_convert!(l3; from = :pol, to = :cart)
 @test l3 == l2
-l2 = locs_pol2sph(lp)
+l2 = locs_convert(lp; from = :pol, to = :sph)
 @test l2[!, :loc_radius_sph] == [1.0, 1.0, 0.5]
 @test l2[!, :loc_theta_sph] == [0.0, 90.0, 180.0]
 @test l2[!, :loc_phi_sph] == zeros(3)
 l3 = deepcopy(lp)
-locs_pol2sph!(l3)
+locs_convert!(l3; from = :pol, to = :sph)
 @test l3 == l2
 
+@info "Test: locs_convert(), locs_flip(), locs_rotate(): arguments"
+let l = locs_flip(locs; axis = :x, polar = false, spherical = false)
+    r = locs_convert(l; from = :cart, to = [:pol, :sph])
+    @test r ==
+          locs_convert(locs_convert(l; from = :cart, to = :sph); from = :cart, to = :pol)
+    @test r == locs_convert(l; from = :cart, to = [:sph, :pol])
+    @test r[1, :loc_theta] ≈ 72 atol = 0.5
+    # the input is not changed
+    @test l[!, :loc_theta] == locs[!, :loc_theta]
+end
+@test_throws ArgumentError locs_convert(locs; from = :xyz, to = :sph)
+@test_throws ArgumentError locs_convert(locs; from = :cart, to = :xyz)
+@test_throws ArgumentError locs_convert(locs; from = :cart, to = [:sph, :cart])
+@test_throws ArgumentError locs_convert(locs; from = :cart, to = Symbol[])
+@test_throws ArgumentError locs_flip(locs; axis = :a)
+@test_throws ArgumentError locs_rotate(locs; axis = :a, a = 10)
+
 @info "Test: in-place variants = non-mutating variants"
-for (f, f!, kw) in ((locs_flipx, locs_flipx!, ()), (locs_flipy, locs_flipy!, ()),
-    (locs_flipz, locs_flipz!, ()),
-    (locs_rotx, locs_rotx!, (a = 30,)), (locs_roty, locs_roty!, (a = 30,)),
-    (locs_rotz, locs_rotz!, (a = 30,)), (locs_scale, locs_scale!, (r = 2,)),
+for (f, f!, kw) in (
+    ((locs_flip, locs_flip!, (; axis)) for axis in (:x, :y, :z))...,
+    ((locs_rotate, locs_rotate!, (; axis, a = 30)) for axis in (:x, :y, :z))...,
+    (locs_scale, locs_scale!, (r = 2,)),
     (locs_normalize, locs_normalize!, ()), (locs_swapxy, locs_swapxy!, ()),
     (locs_center, locs_center!, ()), (locs_origin, locs_origin!, (x = 0.1, z = -0.2)),
-    (locs_cart2sph, locs_cart2sph!, ()), (locs_cart2pol, locs_cart2pol!, ()),
-    (locs_sph2cart, locs_sph2cart!, ()), (locs_sph2pol, locs_sph2pol!, ()),
+    (locs_convert, locs_convert!, (from = :cart, to = :sph)),
+    (locs_convert, locs_convert!, (from = :cart, to = [:sph, :pol])),
+    (locs_convert, locs_convert!, (from = :sph, to = :cart)),
     (locs_generate, locs_generate!, ()))
     local l1 = f(locs; kw...)
     local l2 = deepcopy(locs)
@@ -289,35 +307,35 @@ for (f, f!, kw) in ((locs_flipx, locs_flipx!, ()), (locs_flipy, locs_flipy!, ())
     @test Matrix(l2[!, 2:end]) ≈ Matrix(l1[!, 2:end])
 end
 
-@info "Test: locs_flip*() values"
-l2 = locs_flipx(locs)
+@info "Test: locs_flip() values"
+l2 = locs_flip(locs; axis = :x)
 @test l2[!, :loc_x] ≈ -locs[!, :loc_x]
 @test l2[!, :loc_y] == locs[!, :loc_y]
 # flipping twice restores the locations
-@test coords(locs_flipy(locs_flipy(locs))) ≈ coords(locs)
-@test mod.(locs_flipx(locs_flipx(locs))[!, :loc_theta], 360) ≈
+@test coords(locs_flip(locs_flip(locs; axis = :y); axis = :y)) ≈ coords(locs)
+@test mod.(locs_flip(locs_flip(locs; axis = :x); axis = :x)[!, :loc_theta], 360) ≈
       mod.(locs[!, :loc_theta], 360)
-@test locs_flipz(locs)[!, :loc_phi_sph] ≈ -locs[!, :loc_phi_sph]
+@test locs_flip(locs; axis = :z)[!, :loc_phi_sph] ≈ -locs[!, :loc_phi_sph]
 # Fp1 (left, θ = 108°) → right (θ = 72°)
-@test locs_flipx(locs)[1, :loc_theta] ≈ 72.0
+@test locs_flip(locs; axis = :x)[1, :loc_theta] ≈ 72.0
 
-@info "Test: locs_rot*() values"
+@info "Test: locs_rotate() values"
 # rotations keep distances from the origin; 360° restores the locations
-for f in (locs_rotx, locs_roty, locs_rotz)
-    local l2 = f(locs; a = 37)
+for axis in (:x, :y, :z)
+    local l2 = locs_rotate(locs; axis, a = 37)
     @test sqrt.(sum(abs2, coords(l2); dims = 2)) ≈ sqrt.(sum(abs2, coords(locs); dims = 2))
-    @test coords(f(locs; a = 360)) ≈ coords(locs) atol = 1e-10
+    @test coords(locs_rotate(locs; axis, a = 360)) ≈ coords(locs) atol = 1e-10
 end
 # 90° about z: (x, y) → (-y, x)
-l2 = locs_rotz(locs; a = 90)
+l2 = locs_rotate(locs; axis = :z, a = 90)
 @test l2[!, :loc_x] ≈ -locs[!, :loc_y] atol = 1e-10
 @test l2[!, :loc_y] ≈ locs[!, :loc_x] atol = 1e-10
 # 90° about x: (y, z) → (-z, y)
-l2 = locs_rotx(locs; a = 90)
+l2 = locs_rotate(locs; axis = :x, a = 90)
 @test l2[!, :loc_y] ≈ -locs[!, :loc_z] atol = 1e-10
 @test l2[!, :loc_z] ≈ locs[!, :loc_y] atol = 1e-10
 # 90° about y: (z, x) → (-x, z)
-l2 = locs_roty(locs; a = 90)
+l2 = locs_rotate(locs; axis = :y, a = 90)
 @test l2[!, :loc_z] ≈ -locs[!, :loc_x] atol = 1e-10
 @test l2[!, :loc_x] ≈ locs[!, :loc_z] atol = 1e-10
 
@@ -332,15 +350,15 @@ l2 = locs_normalize(locs_scale(locs; r = 3))
 @test maximum(l2[!, :loc_radius_sph]) ≈ 1.0
 
 @info "Test: locs_swapxy() values"
-# (x, y) → (-y, x): a 90° rotation about z, the same as locs_rotz(a = 90)
+# (x, y) → (-y, x): a 90° rotation about z, the same as locs_rotate(; axis = :z, a = 90)
 l2 = locs_swapxy(locs)
 @test l2[!, :loc_x] ≈ -locs[!, :loc_y]
 @test l2[!, :loc_y] ≈ locs[!, :loc_x]
-@test coords(l2) ≈ coords(locs_rotz(locs; a = 90)) atol = 1e-10
+@test coords(l2) ≈ coords(locs_rotate(locs; axis = :z, a = 90)) atol = 1e-10
 @test mod.(l2[!, :loc_theta], 360) ≈ mod.(locs[!, :loc_theta] .+ 90, 360)
 @test coords(locs_swapxy(locs_swapxy(locs_swapxy(locs_swapxy(locs))))) ≈ coords(locs)
 # swap + flip x = an exact exchange of the axes
-l2 = locs_flipx(locs_swapxy(locs))
+l2 = locs_flip(locs_swapxy(locs); axis = :x)
 @test l2[!, :loc_x] ≈ locs[!, :loc_y] && l2[!, :loc_y] ≈ locs[!, :loc_x]
 
 @info "Test: locs_center() values"
@@ -565,7 +583,7 @@ locs_scale!(e2.locs; r = 10.0)
 @test locs_coord(e2).guessed && locs_coord(e2).system == ""
 # rotated: the system no longer applies, the unit does
 e7 = edit(eeg, :locs; system = "CapTrak", unit = "mm")
-locs_rotz!(e7.locs; a = 30)
+locs_rotate!(e7.locs; axis = :z, a = 30)
 @test locs_coord(e7) == (system = "", unit = "mm", guessed = false)
 # unknown stored unit: guessed, system kept
 e3 = deepcopy(eeg)

@@ -309,8 +309,7 @@ function _nirs_chlocs(obj::NA.NEURO)::DataFrame
         :loc_theta_sph => zeros(n),
         :loc_phi_sph => zeros(n),
     )
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end

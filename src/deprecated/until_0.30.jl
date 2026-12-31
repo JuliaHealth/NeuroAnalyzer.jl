@@ -1051,3 +1051,29 @@ for (name, type) in (tenv = :amp, penv = :pow, senv = :spec, henv = :hilbert) |>
         end
     end
 end
+
+# locs_convert(locs; from, to), locs_flip(locs; axis) and locs_rotate(locs; axis, a)
+for (f_old, f, args) in (
+        [
+            (Symbol("locs_$(from)2$to"), "locs_convert", (; from, to)) for
+            from in (:cart, :sph, :pol) for to in (:cart, :sph, :pol) if from !== to
+        ]...,
+        [(Symbol(:locs_flip, axis), "locs_flip", (; axis)) for axis in (:x, :y, :z)]...,
+        [(Symbol(:locs_rot, axis), "locs_rotate", (; axis)) for axis in (:x, :y, :z)]...,
+    ),
+    b in ("", "!")
+
+    f_old, f_new = Symbol(f_old, b), Symbol(f, b)
+    s = "$f_new(locs; " * join(["$k = :$v" for (k, v) in pairs(args)], ", ") * ")"
+    @eval begin
+        export $f_old
+        @doc """
+            $($(string(f_old)))(locs; <keyword arguments>)
+
+        Deprecated, use `$($s)`.
+        """ function $f_old(locs::DataFrame; kwargs...)
+            _deprecated($(string(f_old)), $s)
+            return $f_new(locs; $args..., kwargs...)
+        end
+    end
+end

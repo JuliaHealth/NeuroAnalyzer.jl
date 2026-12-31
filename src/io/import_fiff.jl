@@ -267,8 +267,7 @@ function _fiff_locs_origin(
     for (j, i) in enumerate(idx)
         push!(l, (labels[i], 0.0, 0.0, p[j, 1], p[j, 2], p[j, 3], 0.0, 0.0, 0.0))
     end
-    locs_cart2sph!(l)
-    locs_cart2pol!(l)
+    locs_convert!(l; from = :cart, to = [:sph, :pol])
 
     return l, (has_meg && isnothing(t)) ? Float64[] : Vector{Float64}(c)
 end

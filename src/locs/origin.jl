@@ -26,8 +26,7 @@ function locs_origin(locs::DataFrame; x::Real = 0, y::Real = 0, z::Real = 0)::Da
     locs_new.loc_x .+= x
     locs_new.loc_y .+= y
     locs_new.loc_z .+= z
-    locs_cart2sph!(locs_new)
-    locs_cart2pol!(locs_new)
+    locs_convert!(locs_new; from = :cart, to = [:sph, :pol])
 
     return locs_new
 end

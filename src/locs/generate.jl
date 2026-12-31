@@ -209,8 +209,8 @@ function locs_generate(locs::DataFrame)::DataFrame
     locs_new[:, :loc_z] = z
 
     # derive spherical and polar coordinates from the updated Cartesian values
-    locs_cart2sph!(locs_new)
-    locs_sph2pol!(locs_new)
+    locs_convert!(locs_new; from = :cart, to = :sph)
+    locs_convert!(locs_new; from = :sph, to = :pol)
 
     # warn about any labels that had no match in the electrode lookup table
     no_match = setdiff(lab, e_labels)

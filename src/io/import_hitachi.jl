@@ -174,8 +174,7 @@ function import_hitachi(
         :loc_radius_sph => zero_col(), :loc_theta_sph => zero_col(),
         :loc_phi_sph => zero_col(),
     )
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     s = _create_subject(;
         id = field("id"), first_name = "", middle_name = "", last_name = field("name"),

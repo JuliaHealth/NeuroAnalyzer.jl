@@ -39,9 +39,9 @@ function locs_scale(
 
     if cart
         locs_tmp = deepcopy(locs)
-        locs_cart2sph!(locs_tmp)
+        locs_convert!(locs_tmp; from = :cart, to = :sph)
         locs_tmp[!, :loc_radius_sph] .*= r
-        locs_sph2cart!(locs_tmp)
+        locs_convert!(locs_tmp; from = :sph, to = :cart)
         locs_new[!, :loc_x], locs_new[!, :loc_y], locs_new[!, :loc_z] =
             locs_tmp[!, :loc_x],
             locs_tmp[!, :loc_y],
@@ -133,12 +133,12 @@ function locs_normalize(
 
     if cart
         locs_tmp = deepcopy(locs)
-        locs_cart2sph!(locs_tmp)
+        locs_convert!(locs_tmp; from = :cart, to = :sph)
         r1 = locs_tmp[!, :loc_radius_sph]
         r2 = _normalize_minmax(r1)
         r = maximum(r2) / maximum(r1)
         locs_tmp[!, :loc_radius_sph] .*= r
-        locs_sph2cart!(locs_tmp)
+        locs_convert!(locs_tmp; from = :sph, to = :cart)
         locs_new[!, :loc_x], locs_new[!, :loc_y], locs_new[!, :loc_z] =
             locs_tmp[!, :loc_x],
             locs_tmp[!, :loc_y],

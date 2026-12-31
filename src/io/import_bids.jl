@@ -394,8 +394,7 @@ function _bids_optodes!(obj::NA.NEURO, ot::DataFrame, cs::Dict)::Nothing
     # optodes in the order of the header
     o = [something(findfirst(==(l), ol), length(ol) + 1) for l in locs.label]
     locs = locs[sortperm(o), :]
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
     obj.locs = locs
     sys, u = _bids_coord(cs, ("NIRS",))
     lu = string(get(rec, :length_unit, ""))
@@ -514,8 +513,7 @@ function _bids_locs(
     isempty(locs) && return _initialize_locs()
     locs.label = clabels[Int64.(idx[keep])]
     locs = locs[sortperm(Int64.(idx[keep])), :]
-    locs_cart2sph!(locs)
-    locs_cart2pol!(locs)
+    locs_convert!(locs; from = :cart, to = [:sph, :pol])
     return locs
 end
 

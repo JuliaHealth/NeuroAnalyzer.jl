@@ -1421,7 +1421,8 @@ locs_h = locs_transform(locs, T)
 @test locs_h[locs_h.label .== "LPA", :loc_x][1] < 0 <
       locs_h[locs_h.label .== "RPA", :loc_x][1]
 # spherical and polar coordinates follow the Cartesian ones
-@test Matrix(locs_h[:, 2:end]) ≈ Matrix(locs_cart2pol(locs_cart2sph(locs_h))[:, 2:end])
+@test Matrix(locs_h[:, 2:end]) ≈
+      Matrix(locs_convert(locs_h; from = :cart, to = [:sph, :pol])[:, 2:end])
 sk = surface_transform(
     import_ft_surf(joinpath(testfiles_path, "mesh", "standard_bem.mat"); frame = :mni)[1],
     T,
@@ -1472,7 +1473,7 @@ has_p = [!all(iszero, r) for r in eachrow(xyz_f)]
     1e-9
 @test all(iszero, Matrix(meg_fh.locs[.!has_p, [:loc_x, :loc_y, :loc_z]]))
 @test Matrix(meg_fh.locs[:, 2:end]) ≈
-      Matrix(locs_cart2pol(locs_cart2sph(meg_fh.locs))[:, 2:end])
+      Matrix(locs_convert(meg_fh.locs; from = :cart, to = [:sph, :pol])[:, 2:end])
 # EEG electrodes: positions of the file (head frame, m)
 fif_f, _, _ = NA.load_fiff(f_fif; read_data = false)
 mi_f = fif_f[:meas_info]
