@@ -1445,6 +1445,128 @@ be = epoch_reject(e_tmp; ch = ["Fp1", "Fp2"], method = :amp, amp_t = 1e6)
 e_tmp.data[1, 10, 4] = 2e6
 @test epoch_reject(e_tmp; ch = ["Fp1", "Fp2"], method = :amp, amp_t = 1e6) == [4]
 
+@info "Test: epoch_reject(): single artifacts, artifact_table()"
+let e = import_set(joinpath(testfiles_path, "eeg", "eeg-test-erplab.set")), ch = labels(e)
+    # the same epochs and channels as pop_artmwppth(), pop_artstep() and pop_artdiff() of ERPLAB
+    # (windows of 200 ms, steps of 50 ms)
+    e.epochs.reject .= false
+    kw = (; ch = ch, mw = 0.2, mw_step = 0.05, bad_markers = false)
+    function flags(; k...)
+        o = deepcopy(e)
+        epoch_reject!(o; kw..., k...)
+        t = artifact_table(o; by = :channel)
+        n(c) = sum(t.rejected[t.channel .== c]; init = 0)
+        return findall(o.epochs.reject), n.(["PO7", "Oz", "PO8"])
+    end
+    ep, n = flags(; method = :mwp2p, p2p_t = 100)
+    @test n == [35, 7, 55] && length(ep) == 62 &&
+          ep[[1:3; 60:62]] == [60, 74, 76, 209, 235, 237]
+    ep, n = flags(; method = :mwp2p, p2p_t = 100, tlim = (0, 0.4))
+    @test n == [17, 2, 30] && length(ep) == 34 && ep[[1, 34]] == [76, 202]
+    ep, n = flags(; method = :step, step_t = 30)
+    @test n == [2, 10, 2] && ep == [60, 76, 80, 136, 138, 149, 168, 208, 209, 210, 225]
+    ep, n = flags(; method = :diff, diff_t = 50)
+    @test n == [74, 9, 78] && ep[1:4] == [47, 48, 59, 62] && last(ep) == 237
+    # artifact flags of ERPLAB
+    e = import_set(joinpath(testfiles_path, "eeg", "eeg-test-erplab.set"))
+    @test artifact_table(e).rejected == zeros(5)
+    e.epochs.reject[(e.epochs.flag .& 0xff) .> 0] .= true
+    t = artifact_table(e)
+    @test t.condition[end] == "(all)" && t.epochs[end] == 240
+    @test Vector(t[end, 3:end]) == [49, 20.4, 49, 5, 47, 2]
+    @test names(t)[5:end] == ["flag 1", "flag 2", "flag 3", "flag 4"]
+    @test sum(t.rejected[1:(end - 1)]) == t.rejected[end]
+end
+let e = deepcopy(e_rej), fs = sr(e), t = e.epoch_time, n = epoch_len(e)
+    e.epochs = e.epochs[!, ["condition", "source", "reject", "onset"]]
+    e.epochs.reject .= false
+    c(l) = findfirst(==(l), labels(e))
+    # noise of 5 μV without the common signal
+    e.data .= 5 .* randn(NA.Random.MersenneTwister(3), size(e.data))
+    blink(t0) = exp.(-((t .- t0) ./ 0.06) .^ 2 ./ 2)
+    fp1, f7 = c("Fp1"), c("F7")
+    e.data[fp1, :, 2] .+= 150 .* blink(1)
+    e.data[fp1, :, 4] .-= 150 .* blink(0.5)          # downward
+    e.data[fp1, :, 6] .+= 150 .* blink(t[end])       # cut by the end of the epoch
+    e.data[fp1, :, 8] .+= 30 .* blink(1)             # small
+    e.data[fp1, t .> 1, 10] .+= 100                  # step
+    e.data[fp1, :, 12] .+= 200 .* t ./ t[end]        # drift
+    e.data[fp1, n ÷ 2, 14] += 120                    # spike
+    e.data[f7, :, 2] .+= 40 .* (t .> 0.6)            # step
+    rj(m; k...) = epoch_reject(e; ch = "eeg", method = m, k...)
+    @test rj(:blink) == [2, 4, 6]
+    @test 8 in rj(:blink; blink_t = 20)
+    @test rj(:blink; blink_t = 200) == Int64[]
+    # peak of the blink in the time window (also a window shorter than a blink)
+    @test rj(:blink; tlim = (0.8, 1.2)) == [2] && rj(:blink; tlim = (0.45, 0.55)) == [4]
+    @test isempty(rj(:blink; tlim = (1.3, 1.6)))
+    @test rj(:step) == [2, 4, 6, 10]
+    @test rj(:step; step_t = 90) ⊇ [10] && !(12 in rj(:step; step_t = 25))
+    @test rj(:mwp2p) == [2, 4, 6, 10, 14]
+    @test rj(:mwp2p; mw = 2, tlim = (0, t[end])) == [2, 4, 6, 10, 12, 14]
+    @test rj(:diff) == [10, 14]
+    @test rj(:mwp2p; nbad = 2) == Int64[]
+    # constant signals
+    x = deepcopy(e)
+    x.data .= 1.0
+    @test isempty(
+        epoch_reject(x; ch = "eeg", method = [:mwp2p, :step, :diff, :blink], blink_t = 0),
+    )
+
+    # artifacts of the rejected epochs; several calls add up
+    o = deepcopy(e)
+    o.epochs.condition = repeat(["a", "b"], nepochs(o) ÷ 2)
+    epoch_reject!(o; ch = "Fp1", method = :blink)
+    epoch_reject!(o; ch = ["Fp1", "F7"], method = [:step, :diff])
+    @test o.epochs.artifacts[1] == ""
+    @test o.epochs.artifacts[2] ==
+          "blink:$(labels(e)[fp1]);step:$(labels(e)[fp1]);step:$(labels(e)[f7])"
+    @test o.epochs.artifacts[14] == "diff:Fp1"
+    o.epochs.reject[20] = true
+    tab = artifact_table(o)
+    @test names(tab) ==
+          ["condition", "epochs", "rejected", "percent", "step", "diff", "blink", "other"]
+    @test tab.condition == ["a", "b", "(all)"] && tab.rejected == [0, 6, 6]
+    @test Vector(tab[3, 5:8]) == [4, 2, 3, 1]
+    @test tab.percent == [0.0, 40.0, 20.0]
+    tab = artifact_table(o; by = :channel)
+    @test tab.channel == ["Fp1", "F7"] && tab.rejected == [5, 1] && tab.only == [4, 0]
+    @test tab.blink == [3, 0] && tab.step == [4, 1] && tab.diff == [2, 0]
+    # epochs that were unmarked: the old artifacts are not used
+    o.epochs.reject .= false
+    @test artifact_table(o).rejected == [0, 0, 0] &&
+          nrow(artifact_table(o; by = :channel)) == 0
+    epoch_reject!(o; ch = "Fp1", method = :diff)
+    @test o.epochs.artifacts[[2, 10]] == ["", "diff:Fp1"]
+    # bad segments: another reason for the rejection
+    add_marker!(o; type = "BAD", start = 9 * 2 + 0.5, len = 0.1, value = "x")
+    epoch_reject!(o; ch = "Fp1", method = Symbol[])
+    @test o.epochs.artifacts[10] == "diff:Fp1;BAD"
+    @test only(artifact_table(o; by = :channel).only) == 1
+    @test artifact_table(o)[3, "BAD"] == 1
+    # the column is kept
+    @test delete_epoch(o; ep = 1).epochs.artifacts[9] == "diff:Fp1;BAD"
+    a = average_epochs(o; condition = "b")
+    @test artifact_table(a).rejected == [0]
+
+    # segments of a continuous signal
+    s = deepcopy(e)
+    merge_epochs!(s)
+    df = segment_reject(s; ch = "Fp1", method = :blink, seg_len = 2)
+    @test df.start == [2.0, 6.0, 10.0]
+    segment_reject!(s; ch = "Fp1", method = :diff, seg_len = 2)
+    @test filter(m -> m.value == "auto", s.markers).start == [18.0, 26.0]
+
+    @test_throws ArgumentError channel_reject(e; ch = "eeg", method = :blink)
+    @test_throws ArgumentError rj(:step; mw = 3)
+    @test_throws ArgumentError rj(:step; mw_step = 0)
+    @test_throws ArgumentError rj(:step; step_t = 0)
+    @test_throws ArgumentError rj(:blink; blink_w = 3)
+    @test_throws ArgumentError rj(:blink; blink_r = 1.1)
+    @test_throws ArgumentError rj(:diff; tlim = (5, 6))
+    @test_throws ArgumentError artifact_table(e; by = :x)
+end
+
 @info "Test: vch()"
 v = vch(e10; f = "Fp1 - Fp2")
 @test size(v) == (1, 2560, 10)

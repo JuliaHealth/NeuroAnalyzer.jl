@@ -5,8 +5,13 @@ export epoch_reject!
 export segment_reject
 export segment_reject!
 
-const _REJECT_METHODS =
-    [:flat, :rmse, :rmsd, :euclid, :var, :p2p, :tkeo, :kurt, :z, :ransac, :amp, :imp]
+const _REJECT_METHODS = [
+    :flat, :rmse, :rmsd, :euclid, :var, :p2p, :tkeo, :kurt, :z, :ransac, :amp, :imp,
+    :mwp2p, :step, :diff, :blink,
+]
+
+# methods finding a single event in the epoch, with absolute thresholds: only for epochs and segments
+const _REJECT_EVENTS = (:mwp2p, :step, :diff, :blink)
 
 # methods comparing a per-channel statistic between channels (channel_reject) or epochs
 # (epoch_reject) with robust z-scores; :var is two-sided (high and low variance)
@@ -118,6 +123,106 @@ function _reject_absolute(
     return throw(ArgumentError("Unknown method :$method."))
 end
 
+# settings of the methods `_REJECT_EVENTS`: windows in samples (rounded down: never longer than
+# given), thresholds; `n`: number of samples of an epoch, `t_idx`: its tested samples
+function _reject_events_check(
+    method::Vector{Symbol}, n::Int64, t_idx::AbstractVector{Int64}, fs::Int64;
+    mw::Real, mw_step::Real, p2p_t::Real, step_t::Real, diff_t::Real,
+    blink_w::Real, blink_r::Real, blink_t::Real,
+)::NamedTuple
+    for (x, nm) in ((p2p_t, "p2p_t"), (step_t, "step_t"), (diff_t, "diff_t"))
+        x > 0 || throw(ArgumentError("$nm must be > 0."))
+    end
+    blink_t >= 0 || throw(ArgumentError("blink_t must be ≥ 0."))
+    mw_step > 0 || throw(ArgumentError("mw_step must be > 0."))
+    _in(blink_r, (0, 1), "blink_r")
+    smp(t) = floor(Int64, t * fs + 1e-6)
+    w, bw = smp(mw), smp(blink_w)
+    if :mwp2p in method || :step in method
+        2 <= w <= length(t_idx) || throw(
+            ArgumentError(
+                "mw must be in [$(2 / fs), $(length(t_idx) / fs)] s (2 samples to the length of the tested signal).",
+            ),
+        )
+    end
+    if :blink in method
+        4 <= bw <= n || throw(
+            ArgumentError(
+                "blink_w must be in [$(4 / fs), $(n / fs)] s (4 samples to the length of the signal).",
+            ),
+        )
+    end
+    return (;
+        w, dw = max(1, smp(mw_step)), p2p_t, step_t, diff_t, bw, blink_r, blink_t, t_idx,
+    )
+end
+
+# is there an event in the signal `x`? `ev`: settings, see `_reject_events_check()`
+function _reject_event(x::AbstractVector{<:Real}, method::Symbol, ev::NamedTuple)::Bool
+    n = length(x)
+    method === :diff && return any(i -> abs(x[i + 1] - x[i]) > ev.diff_t, 1:(n - 1))
+    method === :blink && return _has_blink(x, ev.bw, ev.blink_r, ev.blink_t, ev.t_idx)
+    win = 1:(ev.dw):(n - ev.w + 1)
+    if method === :mwp2p
+        return any(win) do i
+            lo, hi = extrema(@view(x[i:(i + ev.w - 1)]))
+            return hi - lo > ev.p2p_t
+        end
+    end
+    # :step: means of the two halves of the window
+    h = cld(ev.w, 2)
+    return any(win) do i
+        m1 = mean(@view(x[i:(i + h - 1)]))
+        m2 = mean(@view(x[(i + h):(i + ev.w - 1)]))
+        return abs(m2 - m1) > ev.step_t
+    end
+end
+
+"""
+    _has_blink(x, w, r, a, peak)
+
+Does the signal contain a deflection with the shape of a blink? A template (Gaussian curve, about as wide as a blink of `w` samples) is centered at each of the samples `peak` and compared with the signal within ± `w` samples; at the edges only with the part inside the signal, so that blinks cut by the edges are also found.
+
+# Arguments
+
+- `x::AbstractVector{<:Real}`
+- `w::Int64`: duration of a blink (samples)
+- `r::Real`: minimum correlation with the template (absolute value: upward and downward deflections)
+- `a::Real`: minimum amplitude of the fitted template (absolute value)
+- `peak::AbstractVector{Int64}`: samples where the peak of the blink may be
+
+# Returns
+
+- `Bool`
+"""
+function _has_blink(
+    x::AbstractVector{<:Real}, w::Int64, r::Real, a::Real, peak::AbstractVector{Int64},
+)::Bool
+    n = length(x)
+    # (SD of the Gaussian curve closest to a Chebyshev window of this length, 100 dB)
+    t = Float64[exp(-(k / (0.1475 * w))^2 / 2) for k = (-w):w]
+    for c in peak
+        i1, i2 = max(1, c - w), min(n, c + w)
+        l = i2 - i1 + 1
+        l >= w || continue
+        # sums for the regression of the signal on the template
+        st, sx, stt, sxx, stx = 0.0, 0.0, 0.0, 0.0, 0.0
+        @inbounds for i = i1:i2
+            tt, xx = t[i - c + w + 1], Float64(x[i])
+            st += tt
+            sx += xx
+            stt += tt * tt
+            sxx += xx * xx
+            stx += tt * xx
+        end
+        ct, cx, ctx = stt - st^2 / l, sxx - sx^2 / l, stx - st * sx / l
+        # (constant signal: no blink)
+        ct > 0 && cx > 1e-12 * sxx || continue
+        abs(ctx) / sqrt(ct * cx) > r && abs(ctx) / ct > a && return true
+    end
+    return false
+end
+
 """
     _reject_neighbors(s, xyz; <keyword arguments>)
 
@@ -169,6 +274,7 @@ function _reject_flags(
     ransac_tr::Real,
     amp_t::Real,
     data::Union{Nothing, AbstractArray{<:Real, 3}} = nothing,
+    ev::NamedTuple = (;),
 )::Matrix{Bool}
     ch_n = length(ch)
     # signal of the selected channels (channels × samples × epochs); `data` replaces it,
@@ -183,7 +289,14 @@ function _reject_flags(
     # within each epoch
     inner = ep_n < Threads.nthreads()
 
-    if method === :z && across === :epochs
+    if method in _REJECT_EVENTS
+        Threads.@threads for ep_idx = 1:ep_n
+            for ch_idx = 1:ch_n
+                flags[ch_idx, ep_idx] =
+                    _reject_event(@view(x[ch_idx, :, ep_idx]), method, ev)
+            end
+        end
+    elseif method === :z && across === :epochs
         # fraction of samples of each epoch outlying from the whole channel (robust z-score
         # computed from all epochs of the channel) > z; the epoch is flagged if the fraction
         # exceeds 1 - p
@@ -393,6 +506,11 @@ function channel_reject(
     ch, method = _reject_check(obj, ch, method, p, tc, z, ransac_r, ransac_tr, w, imp_t)
     ch_n = length(ch)
     for m in method
+        m in _REJECT_EVENTS && throw(
+            ArgumentError(
+                ":$m finds single artifacts, not bad channels; use epoch_reject() or segment_reject().",
+            ),
+        )
         m in (_REJECT_ROBUST..., :ransac) && ch_n < 3 &&
             throw(ArgumentError(":$m requires ≥ 3 channels."))
     end
@@ -551,12 +669,31 @@ Each method flags channels in each epoch; an epoch is marked bad if at least `nb
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `method`, `w`, `flat_tol`, `flat_fr`, `p`, `tc`, `tkeo_method`, `z`, `ransac_r`, `ransac_tr`, `ransac_t`, `amp_t`, `imp_t`: as in `channel_reject()`; `tc` is not used
+- `method`: as in `channel_reject()`, also `:mwp2p`, `:step`, `:diff` and `:blink`
+- `w`, `flat_tol`, `flat_fr`, `p`, `tc`, `tkeo_method`, `z`, `ransac_r`, `ransac_tr`, `ransac_t`, `amp_t`, `imp_t`: as in `channel_reject()`; `tc` is not used
+- `mw::Real=0.2`: length of the moving window in seconds of `:mwp2p` and `:step`
+- `mw_step::Real=0.01`: step of the moving window in seconds (both are rounded down to samples)
+- `p2p_t::Real=100.0`: `:mwp2p`: peak-to-peak amplitude threshold (signal units)
+- `step_t::Real=30.0`: `:step`: threshold of the change of the mean (signal units)
+- `diff_t::Real=50.0`: `:diff`: threshold of the difference of consecutive samples (signal units)
+- `blink_w::Real=0.4`: `:blink`: duration of a blink in seconds
+- `blink_r::Real=0.6`: `:blink`: minimum correlation with the shape of a blink
+- `blink_t::Real=50.0`: `:blink`: minimum amplitude of a blink (signal units); 0: any
 - `nbad::Int64=1`: minimum number of flagged channels to mark an epoch as bad; must be in `[1, number of selected channels]` (without the channels left out by `:imp`)
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: tested part of the epochs in seconds (epoch time), e.g. `(-0.2, 0.2)` to find the blinks during the stimulus (`:blink`: the peak of the blink is in this part); `nothing`: whole epochs
 
 # Detection methods
 
 As in `channel_reject()`; the statistical methods need at least 3 epochs. `:z` flags epochs in which more than `1 - p` of the samples of a channel are outlying (robust z-score > `z`, computed from all epochs of the channel).
+
+Methods finding single artifacts, for epochs and segments only (not in `channel_reject()`), with absolute thresholds:
+
+- `:mwp2p`: peak-to-peak amplitude in a window of `mw` seconds, moved by `mw_step`, > `p2p_t`: blinks and other large deflections. Slow drifts are ignored, unlike in the peak-to-peak amplitude of the whole epoch
+- `:step`: difference of the mean amplitudes of the two halves of a window of `mw` seconds, moved by `mw_step`, > `step_t`: saccades in the horizontal EOG (about 16 μV for each degree in the bipolar HEOG), electrode jumps
+- `:diff`: difference of two consecutive samples > `diff_t`: spikes, pops; the difference depends on the sampling rate
+- `:blink`: a deflection with the shape of a blink (`blink_w`, `blink_r`), upward or downward, with an amplitude > `blink_t`, for the vertical EOG (or a frontal channel); also blinks cut by the edges of the epoch (a step or a steep drift at the edge cannot be distinguished from them). High-frequency noise lowers the correlation: filter the signal (e.g. low-pass, 30 Hz) before
+
+Use them for the channels where the artifact is expected, in separate calls of `epoch_reject!()`, e.g. `:blink` for the VEOG and `:step` for the HEOG.
 
 `:imp` is different: the impedance is one value per channel, so it cannot distinguish the epochs. Channels with impedance > `imp_t` are left out of the detection by the other methods, so that one bad electrode does not reject all epochs; `:imp` must be combined with at least one other method, e.g. `method = [:flat, :amp, :p2p, :imp]`.
 
@@ -568,7 +705,7 @@ With many channels and `nbad = 1`, the statistical methods are sensitive: the ro
 
 # See also
 
-`channel_reject()`, `segment_reject()`, `delete_epoch()`
+`channel_reject()`, `segment_reject()`, `artifact_table()`, `delete_epoch()`
 
 # Examples
 
@@ -594,8 +731,31 @@ function epoch_reject(
     ransac_t::Float64 = 100.0,
     amp_t::Real = 400.0,
     imp_t::Real = 50.0,
+    mw::Real = 0.2,
+    mw_step::Real = 0.01,
+    p2p_t::Real = 100.0,
+    step_t::Real = 30.0,
+    diff_t::Real = 50.0,
+    blink_w::Real = 0.4,
+    blink_r::Real = 0.6,
+    blink_t::Real = 50.0,
     nbad::Int64 = 1,
+    tlim::Union{Nothing, Tuple{Real, Real}} = nothing,
 )::Vector{Int64}
+    return _epoch_reject(
+        obj;
+        ch, method, w, flat_tol, flat_fr, p, tc, tkeo_method, z, ransac_r, ransac_tr, amp_t,
+        imp_t, mw, mw_step, p2p_t, step_t, diff_t, blink_w, blink_r, blink_t, nbad, tlim,
+    ).ep
+end
+
+# epoch_reject(): numbers of the bad epochs and their artifacts ("method:channel", see
+# `_artifacts()`), only of the methods that marked the epoch as bad
+function _epoch_reject(
+    obj::NA.NEURO;
+    ch, method, w, flat_tol, flat_fr, p, tc, tkeo_method, z, ransac_r, ransac_tr, amp_t,
+    imp_t, mw, mw_step, p2p_t, step_t, diff_t, blink_w, blink_r, blink_t, nbad, tlim,
+)::@NamedTuple{ep::Vector{Int64}, artifacts::Vector{Vector{String}}}
     ch, method = _reject_check(obj, ch, method, p, tc, z, ransac_r, ransac_tr, w, imp_t)
     ch, method = _reject_drop_impedance(obj, ch, method, imp_t)
     ch_n = length(ch)
@@ -608,7 +768,20 @@ function epoch_reject(
             throw(ArgumentError(":$m requires ≥ 3 channels."))
     end
 
+    # tested part of the epochs
+    t_idx =
+        isnothing(tlim) ? (1:epoch_len(obj)) :
+        findall(t -> tlim[1] <= t <= tlim[2], obj.epoch_time)
+    length(t_idx) >= 2 ||
+        throw(ArgumentError("tlim must contain ≥ 2 samples of the epochs."))
+    ev = _reject_events_check(
+        method, epoch_len(obj), t_idx, sr(obj);
+        mw, mw_step, p2p_t, step_t, diff_t, blink_w, blink_r, blink_t,
+    )
+
+    clabels = labels(obj)[ch]
     be = falses(nepochs(obj))
+    art = [String[] for _ in be]
     for m in method
         _info("Using :$m method")
         flags = _reject_flags(
@@ -616,18 +789,27 @@ function epoch_reject(
             across = :epochs, w = w, flat_tol = flat_tol, flat_fr = flat_fr, p = p,
             tkeo_method = tkeo_method, z = z, ransac_r = ransac_r,
             ransac_tr = ransac_tr,
-            amp_t = amp_t,
+            amp_t = amp_t, ev = ev,
+            # (:blink: the peak is in `tlim`, the shape is compared in the whole epoch)
+            data = isnothing(tlim) || m === :blink ? nothing :
+                   @view(obj.data[ch, t_idx, :]),
         )
-        be .|= vec(sum(flags; dims = 1)) .>= nbad
+        for ep_idx in findall(vec(sum(flags; dims = 1)) .>= nbad)
+            be[ep_idx] = true
+            append!(art[ep_idx], "$m:" .* clabels[@view(flags[:, ep_idx])])
+        end
     end
 
-    return findall(be)
+    ep = findall(be)
+    return (; ep, artifacts = art[ep])
 end
 
 """
     epoch_reject!(obj; <keyword arguments>)
 
 Detect bad epochs using one or more artifact-detection methods and mark them in the `reject` column of the epoch metadata (`obj.epochs`) in-place. Epochs marked before stay marked (e.g. by a previous run with other channels or methods); to clear the marks use `obj.epochs.reject .= false`.
+
+The column `artifacts` of the epoch metadata lists why each epoch was rejected: the methods and channels, e.g. `"blink:VEOG;step:HEOG"` (`"BAD"`: a bad segment), see `artifact_table()`.
 
 Each method flags channels in each epoch; an epoch is marked bad if at least `nbad` channels are flagged in it by any of the selected methods. The statistical methods compare each epoch with the other epochs of the same channel (robust z-score across epochs), so that channels with naturally larger or smaller signals are not penalized.
 
@@ -637,14 +819,32 @@ Epochs that contain a bad segment (a marker of type `"BAD"`, e.g. marked in the 
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `method`: `Symbol[]`: no detection, only the bad segments are used; otherwise as in `channel_reject()`
+- `method`: `Symbol[]`: no detection, only the bad segments are used; otherwise as in `epoch_reject()`
 - `w`, `flat_tol`, `flat_fr`, `p`, `tc`, `tkeo_method`, `z`, `ransac_r`, `ransac_tr`, `ransac_t`, `amp_t`, `imp_t`: as in `channel_reject()`; `tc` is not used
+- `mw::Real=0.2`: length of the moving window in seconds of `:mwp2p` and `:step`
+- `mw_step::Real=0.01`: step of the moving window in seconds (both are rounded down to samples)
+- `p2p_t::Real=100.0`: `:mwp2p`: peak-to-peak amplitude threshold (signal units)
+- `step_t::Real=30.0`: `:step`: threshold of the change of the mean (signal units)
+- `diff_t::Real=50.0`: `:diff`: threshold of the difference of consecutive samples (signal units)
+- `blink_w::Real=0.4`: `:blink`: duration of a blink in seconds
+- `blink_r::Real=0.6`: `:blink`: minimum correlation with the shape of a blink
+- `blink_t::Real=50.0`: `:blink`: minimum amplitude of a blink (signal units); 0: any
 - `nbad::Int64=1`: minimum number of flagged channels to mark an epoch as bad; must be in `[1, number of selected channels]` (without the channels left out by `:imp`)
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: tested part of the epochs in seconds (epoch time), e.g. `(-0.2, 0.2)` to find the blinks during the stimulus (`:blink`: the peak of the blink is in this part); `nothing`: whole epochs
 - `bad_markers::Bool=true`: if `true`, mark the epochs that contain a bad segment
 
 # Detection methods
 
 As in `channel_reject()`; the statistical methods need at least 3 epochs. `:z` flags epochs in which more than `1 - p` of the samples of a channel are outlying (robust z-score > `z`, computed from all epochs of the channel).
+
+Methods finding single artifacts, for epochs and segments only (not in `channel_reject()`), with absolute thresholds:
+
+- `:mwp2p`: peak-to-peak amplitude in a window of `mw` seconds, moved by `mw_step`, > `p2p_t`: blinks and other large deflections. Slow drifts are ignored, unlike in the peak-to-peak amplitude of the whole epoch
+- `:step`: difference of the mean amplitudes of the two halves of a window of `mw` seconds, moved by `mw_step`, > `step_t`: saccades in the horizontal EOG (about 16 μV for each degree in the bipolar HEOG), electrode jumps
+- `:diff`: difference of two consecutive samples > `diff_t`: spikes, pops; the difference depends on the sampling rate
+- `:blink`: a deflection with the shape of a blink (`blink_w`, `blink_r`), upward or downward, with an amplitude > `blink_t`, for the vertical EOG (or a frontal channel); also blinks cut by the edges of the epoch (a step or a steep drift at the edge cannot be distinguished from them). High-frequency noise lowers the correlation: filter the signal (e.g. low-pass, 30 Hz) before
+
+Use them for the channels where the artifact is expected, in separate calls of `epoch_reject!()`, e.g. `:blink` for the VEOG and `:step` for the HEOG.
 
 `:imp` is different: the impedance is one value per channel, so it cannot distinguish the epochs. Channels with impedance > `imp_t` are left out of the detection by the other methods, so that one bad electrode does not reject all epochs; `:imp` must be combined with at least one other method, e.g. `method = [:flat, :amp, :p2p, :imp]`.
 
@@ -656,13 +856,17 @@ With many channels and `nbad = 1`, the statistical methods are sensitive: the ro
 
 # See also
 
-`channel_reject()`, `segment_reject()`, `delete_epoch()`
+`channel_reject()`, `segment_reject()`, `artifact_table()`, `delete_epoch()`
 
 # Examples
 
 ```julia
 e = epoch(eeg; ep_len = 10)
 epoch_reject!(e; ch = "eeg", method = [:flat, :amp], amp_t = 150)
+# blinks and saccades
+epoch_reject!(e; ch = "VEOG", method = :blink)
+epoch_reject!(e; ch = "HEOG", method = :step, step_t = 32)
+artifact_table(e)
 # only the epochs that contain bad segments
 epoch_reject!(e; ch = "eeg", method = Symbol[])
 # delete the marked epochs
@@ -685,40 +889,43 @@ function epoch_reject!(
     ransac_t::Float64 = 100.0,
     amp_t::Real = 400.0,
     imp_t::Real = 50.0,
+    mw::Real = 0.2,
+    mw_step::Real = 0.01,
+    p2p_t::Real = 100.0,
+    step_t::Real = 30.0,
+    diff_t::Real = 50.0,
+    blink_w::Real = 0.4,
+    blink_r::Real = 0.6,
+    blink_t::Real = 50.0,
     nbad::Int64 = 1,
+    tlim::Union{Nothing, Tuple{Real, Real}} = nothing,
     bad_markers::Bool = true,
 )::Nothing
     # no detection method: only the bad segments are used
     no_det = method isa AbstractVector && isempty(method)
     no_det && !bad_markers &&
         throw(ArgumentError("method must not be empty if bad_markers is false."))
-    be =
-        no_det ? Int64[] :
-        epoch_reject(
+    det =
+        no_det ? (; ep = Int64[], artifacts = Vector{String}[]) :
+        _epoch_reject(
             obj;
-            ch = ch,
-            method = method,
-            w = w,
-            flat_tol = flat_tol,
-            flat_fr = flat_fr,
-            p = p,
-            tc = tc,
-            tkeo_method = tkeo_method,
-            z = z,
-            ransac_r = ransac_r,
-            ransac_tr = ransac_tr,
-            ransac_t = ransac_t,
-            amp_t = amp_t,
-            imp_t = imp_t,
-            nbad = nbad,
+            ch, method, w, flat_tol, flat_fr, p, tc, tkeo_method, z, ransac_r, ransac_tr,
+            amp_t, imp_t, mw, mw_step, p2p_t, step_t, diff_t, blink_w, blink_r, blink_t,
+            nbad, tlim,
         )
     # epochs with a bad segment of all channels or of the selected channels
     bm =
         bad_markers ? _bad_marker_epochs(obj, labels(obj)[get_channel(obj; ch = ch)]) :
         Int64[]
     !isempty(bm) && _info("$(length(bm)) epoch(s) contain bad segments (BAD markers)")
-    be = sort(unique(vcat(be, bm)))
+    be = sort(unique(vcat(det.ep, bm)))
     obj.epochs = copy(_epochs_table(obj))
+    # artifacts, added to those found before (epochs unmarked in the meantime: replaced)
+    art = _artifacts(obj.epochs)
+    foreach(empty!, @view(art[.!obj.epochs.reject]))
+    foreach((ep, x) -> append!(art[ep], x), det.ep, det.artifacts)
+    foreach(ep -> push!(art[ep], "BAD"), bm)
+    obj.epochs[!, :artifacts] = join.(unique.(art), ";")
     obj.epochs[be, :reject] .= true
     _info(
         "$(length(be)) epoch(s) marked as rejected ($(count(obj.epochs.reject)) in total)",
@@ -743,6 +950,15 @@ function epoch_reject!(
             ransac_t,
             amp_t,
             imp_t,
+            mw,
+            mw_step,
+            p2p_t,
+            step_t,
+            diff_t,
+            blink_w,
+            blink_r,
+            blink_t,
+            tlim,
         ),
     )
 
@@ -761,14 +977,22 @@ The recording is divided into consecutive segments of `seg_len` seconds (the las
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous, 1 epoch)
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `seg_len::Real=1.0`: segment length in seconds
-- `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods, as in `channel_reject()`
+- `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods, as in `epoch_reject()`
 - `w::Int64=sr(obj)`: window length in samples (default = 1 s), used by `:flat`, `:p2p` and `:ransac`; a window longer than `seg_len` is the whole segment
 - `flat_tol`, `flat_fr`, `p`, `tkeo_method`, `z`, `ransac_r`, `amp_t`, `imp_t`: as in `channel_reject()`; `flat_fr` is the fraction of flat windows within a segment
+- `mw::Real=0.2`: length of the moving window in seconds of `:mwp2p` and `:step`
+- `mw_step::Real=0.01`: step of the moving window in seconds (both are rounded down to samples)
+- `p2p_t::Real=100.0`: `:mwp2p`: peak-to-peak amplitude threshold (signal units)
+- `step_t::Real=30.0`: `:step`: threshold of the change of the mean (signal units)
+- `diff_t::Real=50.0`: `:diff`: threshold of the difference of consecutive samples (signal units)
+- `blink_w::Real=0.4`: `:blink`: duration of a blink in seconds
+- `blink_r::Real=0.6`: `:blink`: minimum correlation with the shape of a blink
+- `blink_t::Real=50.0`: `:blink`: minimum amplitude of a blink (signal units); 0: any
 - `nbad::Int64=1`: minimum number of flagged channels to mark a segment as bad; must be in `[1, number of selected channels]` (without the channels left out by `:imp`)
 
 # Detection methods
 
-As in `epoch_reject()` (`:imp` leaves the channels with high impedance out); the statistical methods need at least 3 segments. Each channel of each segment is tested, so with long recordings and many channels the statistical methods also flag some artifact-free segments (`:p2p` a few, `:kurt`, `:tkeo` and `:var` many more); increase `z` or `nbad` to make the detection stricter. `:amp` (absolute threshold) needs a signal without DC offsets (e.g. high-pass filtered).
+As in `epoch_reject()` (`:imp` leaves the channels with high impedance out); the statistical methods need at least 3 segments. Each channel of each segment is tested, so with long recordings and many channels the statistical methods also flag some artifact-free segments (`:p2p` a few, `:kurt`, `:tkeo` and `:var` many more); increase `z` or `nbad` to make the detection stricter. `:amp` (absolute threshold) needs a signal without DC offsets (e.g. high-pass filtered). `:mwp2p`, `:step`, `:diff` and `:blink` find single artifacts, see `epoch_reject()`; an artifact at the border of two segments may be missed.
 
 # Returns
 
@@ -798,6 +1022,14 @@ function segment_reject(
     ransac_r::Float64 = 0.6,
     amp_t::Real = 400.0,
     imp_t::Real = 50.0,
+    mw::Real = 0.2,
+    mw_step::Real = 0.01,
+    p2p_t::Real = 100.0,
+    step_t::Real = 30.0,
+    diff_t::Real = 50.0,
+    blink_w::Real = 0.4,
+    blink_r::Real = 0.6,
+    blink_t::Real = 50.0,
     nbad::Int64 = 1,
 )::DataFrame
     # validate
@@ -822,6 +1054,10 @@ function segment_reject(
     seg = [i:(i + l - 1) for i = 1:l:(n - l + 1)]
     last(seg[end]) < n && push!(seg, (n - l + 1):n)
     seg_n = length(seg)
+    ev = _reject_events_check(
+        method, l, 1:l, fs;
+        mw, mw_step, p2p_t, step_t, diff_t, blink_w, blink_r, blink_t,
+    )
     for m in method
         m in _REJECT_ROBUST && seg_n < 3 &&
             throw(ArgumentError(":$m requires ≥ 3 segments."))
@@ -841,7 +1077,7 @@ function segment_reject(
             obj, ch, m;
             across = :epochs, w = w, flat_tol = flat_tol, flat_fr = flat_fr, p = p,
             tkeo_method = tkeo_method, z = z, ransac_r = ransac_r, ransac_tr = 0.5,
-            amp_t = amp_t, data = x,
+            amp_t = amp_t, data = x, ev = ev,
         )
         bs .|= flags
     end
@@ -889,15 +1125,23 @@ The bad segments are used like those marked manually: with `exclude_bad_segments
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object (continuous, 1 epoch); modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `seg_len::Real=1.0`: segment length in seconds
-- `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods, as in `channel_reject()`
+- `method::Union{Symbol, Vector{Symbol}}=[:flat, :amp, :p2p]`: one or more detection methods, as in `epoch_reject()`
 - `w::Int64=sr(obj)`: window length in samples (default = 1 s), used by `:flat`, `:p2p` and `:ransac`; a window longer than `seg_len` is the whole segment
 - `flat_tol`, `flat_fr`, `p`, `tkeo_method`, `z`, `ransac_r`, `amp_t`, `imp_t`: as in `channel_reject()`; `flat_fr` is the fraction of flat windows within a segment
+- `mw::Real=0.2`: length of the moving window in seconds of `:mwp2p` and `:step`
+- `mw_step::Real=0.01`: step of the moving window in seconds (both are rounded down to samples)
+- `p2p_t::Real=100.0`: `:mwp2p`: peak-to-peak amplitude threshold (signal units)
+- `step_t::Real=30.0`: `:step`: threshold of the change of the mean (signal units)
+- `diff_t::Real=50.0`: `:diff`: threshold of the difference of consecutive samples (signal units)
+- `blink_w::Real=0.4`: `:blink`: duration of a blink in seconds
+- `blink_r::Real=0.6`: `:blink`: minimum correlation with the shape of a blink
+- `blink_t::Real=50.0`: `:blink`: minimum amplitude of a blink (signal units); 0: any
 - `nbad::Int64=1`: minimum number of flagged channels to mark a segment as bad; must be in `[1, number of selected channels]` (without the channels left out by `:imp`)
 - `ch_markers::Bool=false`: if `true`, each marker applies to the channels flagged in the segment; if `false`, to all channels
 
 # Detection methods
 
-As in `epoch_reject()` (`:imp` leaves the channels with high impedance out); the statistical methods need at least 3 segments. Each channel of each segment is tested, so with long recordings and many channels the statistical methods also flag some artifact-free segments (`:p2p` a few, `:kurt`, `:tkeo` and `:var` many more); increase `z` or `nbad` to make the detection stricter. `:amp` (absolute threshold) needs a signal without DC offsets (e.g. high-pass filtered).
+As in `epoch_reject()` (`:imp` leaves the channels with high impedance out); the statistical methods need at least 3 segments. Each channel of each segment is tested, so with long recordings and many channels the statistical methods also flag some artifact-free segments (`:p2p` a few, `:kurt`, `:tkeo` and `:var` many more); increase `z` or `nbad` to make the detection stricter. `:amp` (absolute threshold) needs a signal without DC offsets (e.g. high-pass filtered). `:mwp2p`, `:step`, `:diff` and `:blink` find single artifacts, see `epoch_reject()`; an artifact at the border of two segments may be missed.
 
 # Returns
 
@@ -929,6 +1173,14 @@ function segment_reject!(
     ransac_r::Float64 = 0.6,
     amp_t::Real = 400.0,
     imp_t::Real = 50.0,
+    mw::Real = 0.2,
+    mw_step::Real = 0.01,
+    p2p_t::Real = 100.0,
+    step_t::Real = 30.0,
+    diff_t::Real = 50.0,
+    blink_w::Real = 0.4,
+    blink_r::Real = 0.6,
+    blink_t::Real = 50.0,
     nbad::Int64 = 1,
     ch_markers::Bool = false,
 )::Nothing
@@ -946,6 +1198,7 @@ function segment_reject!(
         ransac_r = ransac_r,
         amp_t = amp_t,
         imp_t = imp_t,
+        mw, mw_step, p2p_t, step_t, diff_t, blink_w, blink_r, blink_t,
         nbad = nbad,
     )
     m = obj.markers
@@ -989,6 +1242,14 @@ function segment_reject!(
             ransac_r,
             amp_t,
             imp_t,
+            mw,
+            mw_step,
+            p2p_t,
+            step_t,
+            diff_t,
+            blink_w,
+            blink_r,
+            blink_t,
             nbad,
             ch_markers,
         ),

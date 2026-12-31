@@ -478,10 +478,11 @@ Named tuple:
 - `conditions::Vector{String}`: conditions of all recordings (`""`: epochs without a condition)
 - `bad::BitMatrix`: bad channels, shape (recording, channel)
 - `labels::Vector{String}`: channel labels of `bad` (of all recordings, in order of appearance)
+- `artifacts::DataFrame`: why the epochs were rejected (see `epoch_reject!()`, `artifact_table()`): one row per recording, condition and artifact: `subject`, `session`, `group`, `include`, `condition`, `artifact` (method, `BAD`, ERPLAB flag or `other`), `n_epochs` (number of rejected epochs with this artifact; an epoch may have several); no rows if no epochs are rejected
 
 # See also
 
-`study_create()`, `study_bids()`, `study_check()`, `study_files()`, `study_measure!()`, `plot_study_overview()`
+`study_create()`, `study_bids()`, `study_check()`, `study_files()`, `study_measure!()`, `plot_study_overview()`, `artifact_table()`
 """
 function study_overview(
     study::NA.STUDY;
@@ -492,6 +493,7 @@ function study_overview(
     conditions::Vector{String},
     bad::BitMatrix,
     labels::Vector{String},
+    artifacts::DataFrame,
 }
     rows = all ? collect(1:DataFrames.nrow(study.design)) : findall(study.design.include)
     isempty(rows) && throw(ArgumentError("No recordings included."))
@@ -543,6 +545,22 @@ function study_overview(
         :n_epochs   => [count(_in_condition(ep[k], c) .& .!ep[k].reject) for k = 1:nr for c in conds],
         :n_rejected => [count(_in_condition(ep[k], c) .& ep[k].reject) for k = 1:nr for c in conds],
     )
+    kinds = _artifact_kinds.(ep)
+    arts = _artifact_names(reduce(vcat, kinds))
+    # (one row for each recording, condition and artifact)
+    inner = length(conds) * length(arts)
+    artifacts = DataFrame(
+        :subject   => repeat(d.subject; inner = inner),
+        :session   => repeat(d.session; inner = inner),
+        :group     => repeat(d.group; inner = inner),
+        :include   => repeat(d.include; inner = inner),
+        :condition => repeat(conds; inner = length(arts), outer = nr),
+        :artifact  => repeat(arts, nr * length(conds)),
+        :n_epochs  => Int64[
+        count(_in_condition(ep[k], c) .& in.(a, kinds[k])) for k = 1:nr for
+        c in conds for a in arts
+    ],
+    )
     B = falses(nr, length(labels_all))
     for k = 1:nr, b in bad[k]
         B[k, findfirst(==(b), labels_all)] = true
@@ -554,6 +572,7 @@ function study_overview(
         conditions = conds,
         bad = B,
         labels = labels_all,
+        artifacts = artifacts,
     )
 end
 

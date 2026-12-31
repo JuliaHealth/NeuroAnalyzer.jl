@@ -1114,6 +1114,11 @@ ov = study_overview(st)
 @test ov.bad == ((1:5) .== 4) .& ([1 2 3 4] .== 2)
 @test nrow(ov.epochs) == 10 && ov.epochs.condition[1:2] == ["a", "b"]
 @test ov.epochs.n_epochs[5:6] == [9, 10] && ov.epochs.n_rejected[5:6] == [1, 0]
+# artifacts of the rejected epochs (here not known)
+@test nrow(ov.artifacts) == 10 && all(==("other"), ov.artifacts.artifact)
+@test ov.artifacts.n_epochs == [0, 0, 0, 0, 1, 0, 0, 0, 0, 0]
+@test ov.artifacts.subject == ov.epochs.subject &&
+      ov.artifacts.condition == ov.epochs.condition
 s10 = deepcopy(st)
 s10.design.include[2] = false
 @test nrow(study_overview(s10; all = false).recordings) == 4
