@@ -1,18 +1,24 @@
 # Old names of functions renamed in 0.29: they show a warning and call the new function. Only
-# functions whose arguments and results are compatible with the new ones.
+# functions whose arguments and results are compatible with the new ones; functions replaced by
+# avg_measures() (amp_at(), avgamp_at(), maxamp_at(), minamp_at(), erp_auc()) return the same
+# values as before.
 #
 # The file is not loaded from version 0.30 on (see NeuroAnalyzer.jl).
 
 export add_label
 export add_label!
+export amp_at
 export append_epoch
 export append_epoch!
+export avgamp_at
 export erp_auc
 export erp_gfp
 export erp_gfp_norm
 export erp_peaks
 export join_epoch
 export join_epoch!
+export maxamp_at
+export minamp_at
 export plot_erp
 export plot_erp_stack
 export plot_erp_topo
@@ -104,11 +110,97 @@ end
 """
     erp_auc(obj; <keyword arguments>)
 
-Deprecated, use `avg_auc()` (the same arguments).
+Deprecated, use `avg_measures()` (columns `auc`, `auc_pos` and `auc_neg`; the argument `seg` is `t`).
 """
-function erp_auc(obj::NA.NEURO; kwargs...)::Vector{Float64}
-    _deprecated("erp_auc", "avg_auc")
-    return avg_auc(obj; kwargs...)
+function erp_auc(
+    obj::NA.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    seg::Tuple{Real, Real} = (obj.epoch_time[1], obj.epoch_time[end]),
+    type::Symbol = :all,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+)::Vector{Float64}
+    _deprecated("erp_auc", "avg_measures")
+    # validate
+    _check_averaged(obj)
+    _check_var(type, [:all, :pos, :neg], "type")
+    _check_tuple(seg, (obj.epoch_time[1], obj.epoch_time[end]), "seg")
+
+    t_idx = vsearch(seg[1], obj.epoch_time):vsearch(seg[2], obj.epoch_time)
+    length(t_idx) > 1 || throw(ArgumentError("seg must span at least 2 samples."))
+    ch = _get_ch(obj, ch, exclude_bad_channels)
+    isempty(ch) && throw(ArgumentError("No channels selected."))
+
+    f = type === :all ? identity : type === :pos ? x -> max(x, 0) : x -> min(x, 0)
+    return [_auc(f.(obj.data[c, t_idx, 1]), obj.epoch_time[t_idx]) for c in ch]
+end
+
+# `f` (e.g. mean) of the samples of each channel and epoch in the time segment `t` (epoch
+# time, for continuous objects the time of the recording), shape (channels, epochs)
+function _amp_seg(f::Function, obj::NA.NEURO, t::Tuple{Real, Real})::Matrix{Float64}
+    # validate
+    _check_tuple(t, (obj.epoch_time[1], obj.epoch_time[end]), "t")
+
+    # time point indices
+    t_idx = vsearch(t[1], obj.epoch_time):vsearch(t[2], obj.epoch_time)
+
+    # number of channels
+    ch_n = size(obj, 1)
+    # number of epochs
+    ep_n = size(obj, 3)
+
+    # pre-allocate output
+    p = zeros(ch_n, ep_n)
+
+    @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
+        ch_idx, ep_idx = idx[1], idx[2]
+        p[ch_idx, ep_idx] = f(@view(obj.data[ch_idx, t_idx, ep_idx]))
+    end
+
+    return p
+end
+
+"""
+    amp_at(obj; t)
+
+Deprecated, use `avg_measures()` (column `mean`, `t`: the time point).
+"""
+function amp_at(obj::NA.NEURO; t::Real)::Matrix{Float64}
+    _deprecated("amp_at", "avg_measures")
+    # validate
+    t >= obj.epoch_time[1] || throw(ArgumentError("t must be ≥ $(obj.epoch_time[1])."))
+    t <= obj.epoch_time[end] || throw(ArgumentError("t must be ≤ $(obj.epoch_time[end])."))
+
+    return obj.data[:, vsearch(t, obj.epoch_time), :]
+end
+
+"""
+    avgamp_at(obj; t)
+
+Deprecated, use `avg_measures()` (column `mean`).
+"""
+function avgamp_at(obj::NA.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
+    _deprecated("avgamp_at", "avg_measures")
+    return _amp_seg(mean, obj, t)
+end
+
+"""
+    maxamp_at(obj; t)
+
+Deprecated, use `avg_measures()` (column `max`).
+"""
+function maxamp_at(obj::NA.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
+    _deprecated("maxamp_at", "avg_measures")
+    return _amp_seg(maximum, obj, t)
+end
+
+"""
+    minamp_at(obj; t)
+
+Deprecated, use `avg_measures()` (column `min`).
+"""
+function minamp_at(obj::NA.NEURO; t::Tuple{Real, Real})::Matrix{Float64}
+    _deprecated("minamp_at", "avg_measures")
+    return _amp_seg(minimum, obj, t)
 end
 
 """

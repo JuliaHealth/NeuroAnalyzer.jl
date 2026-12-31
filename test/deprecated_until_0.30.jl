@@ -41,11 +41,10 @@ if NA._VER < v"0.30-"
     @test isnothing(r) && endswith(msg, msg_new) && !isempty(msg_new)
     @test occursin("please use view_markers()", msg)
 
-    @info "Test: erp_peaks(), erp_auc(), erp_gfp(), erp_gfp_norm()"
+    @info "Test: erp_peaks(), erp_gfp(), erp_gfp_norm()"
     a = average_epochs(epoch(e1; ep_len = 2))
     for (f_old, f_new, x, kwargs) in (
         (erp_peaks, avg_peaks, a, (;)),
-        (erp_auc, avg_auc, a, (; ch = "eeg", seg = (0, 1))),
         (erp_gfp, avg_gfp, a, (; ch = "eeg")),
         (erp_gfp_norm, avg_gfp_norm, a.data[:, :, 1], (;)),
     )
@@ -53,6 +52,29 @@ if NA._VER < v"0.30-"
         @test r == f_new(x; kwargs...)
         @test occursin("$f_old() is deprecated, please use $f_new()", msg)
     end
+
+    @info "Test: amp_at(), avgamp_at(), maxamp_at(), minamp_at(), erp_auc()"
+    for (f_old, col, t) in (
+        (amp_at, :mean, 0.5), (avgamp_at, :mean, (0.2, 1)), (maxamp_at, :max, (0.2, 1)),
+        (minamp_at, :min, (0.2, 1)),
+    )
+        for obj in (a, e1)
+            r, msg = shown(() -> f_old(obj; t))
+            m = avg_measures(obj; ep = :all, t, exclude_bad_channels = false)
+            @test r ≈ reshape(m[!, col], nchannels(obj), nepochs(obj))
+            @test occursin("$f_old() is deprecated, please use avg_measures()", msg)
+        end
+    end
+    m = avg_measures(a; ch = "eeg", t = (0, 1))
+    for (type, col) in ((:all, :auc), (:pos, :auc_pos), (:neg, :auc_neg))
+        r, msg = shown(() -> erp_auc(a; ch = "eeg", seg = (0, 1), type))
+        @test r ≈ m[!, col]
+        @test occursin("erp_auc() is deprecated, please use avg_measures()", msg)
+    end
+    @test_throws ArgumentError amp_at(a; t = 9)
+    @test_throws ArgumentError avgamp_at(a; t = (0, 9))
+    @test_throws "at least 2 samples" erp_auc(a; ch = "eeg", seg = (0, 0.0001))
+    @test_throws ArgumentError erp_auc(epoch(e1; ep_len = 2); ch = "eeg")
 
     @info "Test: plot_erp(), plot_erp_stack(), plot_erp_topo()"
     fig, msg = shown(() -> plot_erp(a; ch = "Fp1", gui = false))

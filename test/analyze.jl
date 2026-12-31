@@ -424,10 +424,6 @@ e = average_epochs(e10)
 p = avg_peaks(e)
 @test size(p) == (19, 2)
 
-@info "Test: avg_auc()"
-auc_data = avg_auc(e; ch = "all")
-@test length(auc_data) == 19
-
 @info "Test: coherence()"
 coh_data = NA._coherence(rand(100), rand(100); fs = 10, wstep = 5, method = :mt)
 @test length(coh_data.coh) == 51
@@ -1542,36 +1538,6 @@ xc, l = xcor(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 2, method = :sta
 @test size(xc) == (1, 513, 1)
 @test length(l) == 513
 
-@info "Test: amp_at()"
-e = average_epochs(e10)
-@test size(amp_at(e, t = 2)) == (19, 11)
-
-@info "Test: avgamp_at()"
-@test size(avgamp_at(e, t = (2, 2.5))) == (19, 11)
-
-@info "Test: maxamp_at()"
-@test size(maxamp_at(e, t = (2, 2.5))) == (19, 11)
-
-@info "Test: minamp_at()"
-@test size(minamp_at(e, t = (2, 2.5))) == (19, 11)
-
-@info "Test: amp_at() / avgamp_at() / maxamp_at() / minamp_at(): epoch time"
-# epoched objects: all epochs, time relative to the stimulus (epoch starts at -2 s)
-e_amp = deepcopy(e10)
-e_amp.epoch_time = e_amp.epoch_time .- 2
-i_amp = vsearch(0, e_amp.epoch_time):vsearch(5, e_amp.epoch_time)
-@test e_amp.epoch_time[i_amp[1]] == 0
-@test amp_at(e_amp; t = 0) == e_amp.data[:, i_amp[1], :]
-@test avgamp_at(e_amp; t = (0, 5)) ≈ mean(e_amp.data[:, i_amp, :]; dims = 2)[:, 1, :]
-@test maxamp_at(e_amp; t = (0, 5)) == maximum(e_amp.data[:, i_amp, :]; dims = 2)[:, 1, :]
-@test minamp_at(e_amp; t = (0, 5)) == minimum(e_amp.data[:, i_amp, :]; dims = 2)[:, 1, :]
-@test size(avgamp_at(e_amp; t = (-2, 0))) == (size(e_amp, 1), nepochs(e_amp))
-@test_throws ArgumentError amp_at(e_amp; t = 9)
-@test_throws ArgumentError avgamp_at(e_amp; t = (0, 9))
-# continuous objects: time of the recording
-@test amp_at(eeg; t = 20) == eeg.data[:, vsearch(20, eeg.time_pts), :]
-@test size(maxamp_at(eeg; t = (20, 30))) == (size(eeg, 1), 1)
-
 @info "Test: response measures of averaged NIRS objects"
 nirs_amp = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
 nirs_ep = epoch(od2conc(intensity2od(nirs_amp)); ep_len = 10)
@@ -1587,18 +1553,17 @@ nirs_avg.data[1, :, 1] .= 0
 nirs_avg.data[1, i_pos, 1] = 100
 nirs_avg.data[1, i_neg, 1] = -50
 @test avg_peaks(nirs_avg)[1, :] == [i_pos, i_neg]
-@test amp_at(nirs_avg; t = 3)[1, 1] == 100
-@test maxamp_at(nirs_avg; t = (0, 5))[1, 1] == 100
-@test maxamp_at(nirs_avg; t = (3.5, 7))[1, 1] == 0
-@test minamp_at(nirs_avg; t = (0, 5))[1, 1] == 0
-@test minamp_at(nirs_avg; t = (-2, 0))[1, 1] == -50
-nirs_avg.data[1, :, 1] .= 2
 ch_amp = labels(nirs_avg)[1]
-@test avg_auc(nirs_avg; ch = ch_amp, seg = (0, 5)) ≈ [10]
-@test avg_auc(nirs_avg; ch = ch_amp, seg = (0, 5), type = :neg) ≈ [0]
+@test avg_measures(nirs_avg; ch = ch_amp, t = 3).mean == [100]
+nm = avg_measures(nirs_avg; ch = ch_amp, t = (0, 5))
+@test (nm.min, nm.max) == ([0], [100])
+@test avg_measures(nirs_avg; ch = ch_amp, t = (3.5, 7)).max == [0]
+@test avg_measures(nirs_avg; ch = ch_amp, t = (-2, 0)).min == [-50]
+nirs_avg.data[1, :, 1] .= 2
+nm = avg_measures(nirs_avg; ch = ch_amp, t = (0, 5))
+@test nm.auc ≈ [10] && nm.auc_pos ≈ [10] && nm.auc_neg == [0]
 # not averaged: epoch 1 is not a response
 @test_throws "averaged" avg_peaks(nirs_ep)
-@test_throws "averaged" avg_auc(nirs_ep; ch = ch_amp)
 @test_throws "averaged" avg_peaks(nirs_amp)
 @test_throws ArgumentError avg_peaks(e10)
 
@@ -1626,8 +1591,11 @@ em_m = avg_measures(em; ch = em_ch, t = (0, 3))
 @test em_m.t_peak ≈ [1, 2]
 @test em_m.edge == [false, false]
 @test em_m.auc ≈ [10, -4] rtol = 0.01
-@test em_m.mean ≈ avgamp_at(em; t = (0, 3))[1:2, 1]
-@test em_m.auc ≈ avg_auc(em; ch = em_ch, seg = (0, 3))
+@test em_m.min ≈ [0, -4] atol = 1e-9
+@test em_m.max ≈ [10, 0] atol = 1e-9
+@test em_m.auc_pos ≈ [em_m.auc[1], 0] atol = 1e-9
+@test em_m.auc_neg ≈ [0, em_m.auc[2]] atol = 1e-9
+@test em_m.epoch == [1, 1]
 # the peak outside the window; polarity
 em_m = avg_measures(em; ch = em_ch, t = (0, 0.5), peak = :pos)
 @test em_m.edge == [true, true]
@@ -1662,7 +1630,65 @@ em_m = avg_measures(nirs_avg; t = (0, 5), bl = (-2, 0))
 @test_throws ArgumentError avg_measures(em; t = (0, 9))
 @test_throws ArgumentError avg_measures(em; t = (0, 0.0001))
 @test_throws ArgumentError avg_measures(em; t = (0, 3), peak = :max)
-@test_throws "averaged" avg_measures(nirs_ep; t = (0, 5))
+@test_throws ArgumentError avg_measures(em; t = 9)
+@test_throws ArgumentError avg_measures(em; t = (0, 3), ep = 6)
+@test_throws ArgumentError avg_measures(em; t = (0, 3), ep = Int64[])
+# a signal with positive and negative values: the sum of the areas is the total area
+em_m = avg_measures(em; t = (-1, 4))
+@test em_m.auc ≈ em_m.auc_pos .+ em_m.auc_neg
+@test all(em_m.auc_pos .>= 0) && all(em_m.auc_neg .<= 0)
+# default window: the whole epoch
+@test isequal(
+    avg_measures(em), avg_measures(em; t = (em.epoch_time[1], em.epoch_time[end])),
+)
+
+@info "Test: avg_measures(): single epochs, time point, other objects"
+# single epochs of an average: known scale of the response in each epoch
+em_m = avg_measures(em; ch = em_ch, ep = 2:5, t = (0, 3))
+@test em_m.epoch == repeat(2:5; inner = 2)
+@test em_m.channel == repeat(em_ch, 4)
+@test em_m.max[1:2:end] ≈ 10 .* em_g
+@test em_m.min[2:2:end] ≈ -4 .* em_g
+@test em_m.n == ones(8) && all(isnan, em_m.se)
+em_a = avg_measures(em; ch = em_ch, t = (0, 3))
+@test em_a.mean ≈ vec(mean(reshape(em_m.mean, 2, :); dims = 2))
+@test em_a.se ≈ vec(std(reshape(em_m.mean, 2, :); dims = 2)) ./ 2
+# the average and all epochs
+em_m = avg_measures(em; ch = em_ch, ep = :all, t = (0, 3))
+@test em_m.n == [4; 4; ones(8)]
+@test isequal(em_m[1:2, :], em_a)
+# time point
+em_m = avg_measures(em; ch = em_ch, t = 1)
+@test em_m.mean ≈ [10, 0] atol = 1e-9
+@test em_m.min == em_m.max == em_m.peak == em_m.mean
+@test em_m.se[1] ≈ 10 * std(em_g) / 2
+@test em_m.t_peak ≈ [1, 1] && all(isnan, em_m.auc)
+# epochs that are not averaged: one row per epoch, without the rejected ones
+em_i = vsearch(0, em_t):vsearch(3, em_t)
+em_m = avg_measures(em_ep; t = (0, 3))
+@test em_m.mean ≈ vec(mean(em_ep.data[:, em_i, :]; dims = 2))
+@test em_m.max == vec(maximum(em_ep.data[:, em_i, :]; dims = 2))
+@test em_m.min == vec(minimum(em_ep.data[:, em_i, :]; dims = 2))
+em_ep.epochs.reject[3] = true
+em_ep.epochs.condition .= ["a", "b", "a", "b"]
+em_m = avg_measures(em_ep; ch = em_ch[1], t = (0, 3))
+@test em_m.epoch == [1, 2, 4] && em_m.condition == ["a", "b", "b"]
+@test avg_measures(em_ep; ch = em_ch[1], ep = 3, t = (0, 3)).epoch == [3]
+em_ep.epochs.reject .= true
+@test_throws "rejected" avg_measures(em_ep; t = (0, 3))
+# baseline of single epochs
+@test avg_measures(em_ep; ch = em_ch[1], ep = 1, t = (0, 3), bl = (-1, 0)).max ≈ [5]
+@test size(avg_measures(nirs_ep; t = (0, 5)), 1) == nchannels(nirs_ep) * nepochs(nirs_ep)
+# continuous objects: time of the recording
+em_m = avg_measures(eeg; t = 20)
+@test em_m.mean == eeg.data[:, vsearch(20, eeg.time_pts), 1]
+@test size(avg_measures(eeg; t = (20, 30)), 1) == nchannels(eeg)
+# MEP
+mep = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.ascii"))
+em_i = vsearch(0.015, mep.epoch_time):vsearch(0.05, mep.epoch_time)
+em_m = avg_measures(mep; t = (0.015, 0.05))
+@test em_m.max == vec(maximum(mep.data[:, em_i, 1]; dims = 2))
+@test em_m.min == vec(minimum(mep.data[:, em_i, 1]; dims = 2))
 # avg_peaks() in a time window
 @test em.epoch_time[avg_peaks(em; t = (0, 3))[1, 1]] ≈ 1
 @test em.epoch_time[avg_peaks(em; t = (1.5, 3))[1, 1]] ≈ 1.5 atol = 1 / sr(em)
@@ -2408,12 +2434,11 @@ r_tmp = NA._psd_slope(x; fs = 256, wlen = 512)
 # cph(): antisymmetric cross-phase matrix
 c_tmp = cph(e10; ch = ["Fp1", "Fp2"])
 @test c_tmp.ph[1, 2, :, 1] ≈ -c_tmp.ph[2, 1, :, 1]
-# avg_auc(): selected channels (not the first ones); positive + negative = total
+# avg_measures(): selected channels (not the first ones); positive + negative area = total
 e_erp = average_epochs(e10)
-a_all = avg_auc(e_erp; ch = "Fp2")
-@test a_all ≈
-      avg_auc(e_erp; ch = "Fp2", type = :pos) .+ avg_auc(e_erp; ch = "Fp2", type = :neg)
-@test a_all != avg_auc(e_erp; ch = "Fp1")
+a_all = avg_measures(e_erp; ch = "Fp2")
+@test a_all.auc ≈ a_all.auc_pos .+ a_all.auc_neg
+@test a_all.auc != avg_measures(e_erp; ch = "Fp1").auc
 # negentropy of a Gaussian signal ≈ 0 (bits vs bits); the object is not modified
 x = randn(NA.Random.MersenneTwister(3), 20000)
 @test abs(NA._negentropy(x; norm = false)) < 0.05
@@ -3191,7 +3216,7 @@ for thr_fn in (
     @test all(isequal(thr_ref), thr_res)
 end
 
-@info "Test: ispc() angle sign, eros() and avg_auc() validation, ampdiff() and phdiff() of 1 channel"
+@info "Test: ispc() angle sign, eros() and avg_measures() validation, ampdiff() and phdiff() of 1 channel"
 let
     # ispc(): angles are antisymmetric, the same sign as for a pair of channels
     ia_all = ispc(e10; ch = ["Fp1", "Fp2"]).ispca
@@ -3203,7 +3228,7 @@ let
     # ERP without single trials
     erp_1ep = keep_epoch(average_epochs(e10); ep = 1)
     @test_throws "single trials" eros(erp_1ep; ch = "Fp1")
-    @test_throws "at least 2 samples" avg_auc(erp_1ep; ch = "Fp1", seg = (0.0, 0.0001))
+    @test_throws "at least 2 samples" avg_measures(erp_1ep; ch = "Fp1", t = (0.0, 0.0001))
 
     # no reference channels
     @test_throws "At least 2 channels" ampdiff(e10; ch = "Fp1")
