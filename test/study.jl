@@ -987,6 +987,21 @@ rcn = study_stats(st, :avg; factor = :condition, correction = :none)
 @test_throws ArgumentError cluster_summary((a = 1,))
 @test_throws ArgumentError plot_study_clusters(rc; n = 0)
 
+@info "Test: study_stats(; correction = :max)"
+rm = study_stats(st, :avg; factor = :condition, correction = :max, nperm = 100,
+    rng = Random.Xoshiro(1))
+rn = study_stats(st, :avg; factor = :condition, correction = :none)
+@test rm.correction === :max && isequal(rm.stat, rn.stat) && isequal(rm.p, rn.p)
+@test isequal(rm.mask, .!isnan.(rm.p_adj) .& (rm.p_adj .< 0.05)) && length(rm.null) == 100
+@test rm.mask == (abs.(rm.stat) .> rm.threshold)
+@test DataFrames.nrow(rm.clusters) == 0 && rm.sphericity === :none
+@test plot_study_stats(rm; value = :p_adj) isa GLMakie.Figure
+@test_throws ArgumentError cluster_summary(rm)
+# between subjects, functional connectivity is tested in the same way
+rm = study_stats(st, :avg; condition = "a", levels = ["p", "c"], correction = :max,
+    tail = :right, nperm = 50, rng = Random.Xoshiro(1))
+@test rm.test === :ttest && size(rm.p_adj) == size(rm.stat)
+
 @info "Test: plot_study_stats()"
 lbl = ["O1", "Fp1-avg", "Cz", "T3", "Fz", "F4", "F7", "P3", "EOG", "Pz", "F3"]
 @test lbl[NA._region_order(lbl)] ==

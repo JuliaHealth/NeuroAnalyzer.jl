@@ -25,15 +25,15 @@ Follow-up comparisons of a mixed design use the single factors: `factor = :sessi
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
 - `group::Union{Nothing, String}=nothing`: subjects of one group (within-subject factors, not mixed designs); `nothing`: all subjects
 - `session::Union{Nothing, String}=nothing`: recordings of one session (e.g. a study visit; not with the factor `:session`); `nothing`: all sessions (the recordings of a subject are averaged)
-- `correction::Symbol=:cluster`: correction for multiple comparisons: `:cluster` (cluster-based permutation test, see `cluster_perm()`), `:fdr`, `:by`, `:holm`, `:bonferroni` (see `p_adjust()`) or `:none`
+- `correction::Symbol=:cluster`: correction for multiple comparisons: `:cluster` (cluster-based permutation test), `:max` (max-statistic permutation test: tmax, Fmax; for both see `mass_perm()`), `:fdr`, `:by`, `:holm`, `:bonferroni` (see `p_adjust()`) or `:none`
 - `alpha::Real=0.05`: significance level
 - `db::Bool=true`: for `:psd` and `:tf`, test the power of each subject in dB
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (first level > second level; interaction of a mixed design: the difference first − second level of the within-subject factor is larger in the first group), `:left`
-- `sphericity::Symbol=:gg`: correction of the degrees of freedom of the F-tests of within-subject factors with more than 2 levels (repeated-measures ANOVA, within-subject effects of a mixed design) for violations of sphericity: `:gg` (Greenhouse-Geisser), `:hf` (Huynh-Feldt) or `:none` (see `mass_anova_rm()`); not used by `:cluster` (the permutation test does not assume sphericity)
-- `nperm::Int64=1000`: number of permutations (`:cluster`)
+- `sphericity::Symbol=:gg`: correction of the degrees of freedom of the F-tests of within-subject factors with more than 2 levels (repeated-measures ANOVA, within-subject effects of a mixed design) for violations of sphericity: `:gg` (Greenhouse-Geisser), `:hf` (Huynh-Feldt) or `:none` (see `mass_anova_rm()`); not used by `:cluster` and `:max` (the permutation tests do not assume sphericity)
+- `nperm::Int64=1000`: number of permutations (`:cluster`, `:max`)
 - `cluster_alpha::Real=0.05`: cluster-forming threshold (`:cluster`)
 - `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, see `channel_adjacency()`); `nothing`: channels are not adjacent; for `:fc` and `:cor`: adjacency of the channel pairs (of the channels for `:acor`, `:acov`), `nothing`: pairs sharing a channel are adjacent (`pair_adjacency()`; a cluster is a connected set of connections: network-based statistic, Zalesky et al. 2010)
-- `rng::AbstractRNG=Random.default_rng()`: random number generator (`:cluster`)
+- `rng::AbstractRNG=Random.default_rng()`: random number generator (`:cluster`, `:max`)
 
 # Returns
 
@@ -48,18 +48,18 @@ Named tuple:
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
 - `p_adj::Array{Float64}`: corrected p-values: adjusted p-values, or for `:cluster` the p-value of the cluster of the point (`NaN` outside clusters)
 - `mask::BitArray`: significant points (`p_adj < alpha`)
-- `clusters::DataFrame`: clusters (`:cluster`; see `cluster_perm()`), otherwise empty
+- `clusters::DataFrame`: clusters (`:cluster`; see `mass_perm()`), otherwise empty
 - `cluster_id::Array{Int64}`: cluster of every point (`:cluster`; 0: none)
-- `null::Vector{Float64}`: null distribution of the maximal cluster mass (`:cluster`, see `cluster_perm()`), otherwise empty
-- `threshold::Float64`: cluster-forming threshold of the statistic (`:cluster`), otherwise `NaN`
+- `null::Vector{Float64}`: null distribution of the largest cluster mass (`:cluster`) or the largest statistic (`:max`; see `mass_perm()`), otherwise empty
+- `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (`:max`) of the statistic, see `mass_perm()`; otherwise `NaN`
 - `labels::Vector{String}`, `t::Vector{Float64}`, `f::Vector{Float64}`: channels, time points, frequencies
 - `correction::Symbol`, `db::Bool`
-- `sphericity::Symbol`: the used sphericity correction (`:none` for `:cluster`), `eps::Array{Float64}`: its ε at every point (1: no correction)
+- `sphericity::Symbol`: the used sphericity correction (`:none` for `:cluster` and `:max`), `eps::Array{Float64}`: its ε at every point (1: no correction)
 - for `:fc` and `:cor`: `fun::Symbol`, `channels::Vector{String}`, `pairs::Matrix{Int64}`, `layout::Symbol` (see `study_measure!()`); `labels` are the labels of the pairs, `stat` etc. have the shape (pair, 1), (pair, frequency) or (pair, frequency, time point); see `fc_matrix()`
 
 # See also
 
-`study_averages()`, `study_avg()`, `study_values()`, `study_measure!()`, `cluster_summary()`, `cluster_perm()`
+`study_averages()`, `study_avg()`, `study_values()`, `study_measure!()`, `cluster_summary()`, `mass_perm()`
 
 # Examples
 
@@ -70,6 +70,9 @@ st = study_stats(study, :avg; factor = :group, condition = "target")
 st = study_stats(study, :avg; factor = :condition, levels = ["target", "standard"])
 cluster_summary(st)
 plot_study_stats(st)
+# significant points and the critical t value
+st = study_stats(study, :avg; factor = :condition, correction = :max)
+st.threshold
 ```
 
 # References
@@ -96,7 +99,11 @@ function study_stats(
     rng::AbstractRNG = Random.default_rng(),
 )::NamedTuple
     # validate
-    _check_var(correction, [:cluster, :fdr, :by, :holm, :bonferroni, :none], "correction")
+    _check_var(
+        correction,
+        [:cluster, :max, :fdr, :by, :holm, :bonferroni, :none],
+        "correction",
+    )
     _check_var(tail, [:both, :right, :left], "tail")
     _check_var(sphericity, [:gg, :hf, :none], "sphericity")
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
@@ -345,30 +352,25 @@ function study_stats(
     test in (:anova, :anova_rm, :anova_mixed) && tail !== :both &&
         throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
 
-    if correction === :cluster
+    if correction in (:cluster, :max)
+        kw = (;
+            method = correction, nperm, cluster_alpha, alpha, rng,
+            ch_adj = correction === :cluster ? ch_adj : nothing,
+        )
         r = if test === :ttest
-            cluster_perm(G[1], G[2]; tail = tail, nperm = nperm,
-                cluster_alpha = cluster_alpha,
-                alpha = alpha, ch_adj = ch_adj, rng = rng)
+            mass_perm(G[1], G[2]; tail, kw...)
         elseif test === :ttest_paired
-            cluster_perm(selectdim(Y, 2, 1), selectdim(Y, 2, 2); paired = true,
-                tail = tail,
-                nperm = nperm, cluster_alpha = cluster_alpha, alpha = alpha,
-                ch_adj = ch_adj, rng = rng)
+            mass_perm(
+                selectdim(Y, 2, 1), selectdim(Y, 2, 2); paired = true, tail, kw...,
+            )
         elseif test === :anova
-            cluster_perm(G...; test = :anova, nperm = nperm,
-                cluster_alpha = cluster_alpha,
-                alpha = alpha, ch_adj = ch_adj, rng = rng)
+            mass_perm(G...; test = :anova, kw...)
         elseif mixed
-            cluster_perm(G...; test = :anova_mixed, effect = meff, tail = tail,
-                nperm = nperm, cluster_alpha = cluster_alpha,
-                alpha = alpha, ch_adj = ch_adj, rng = rng)
+            mass_perm(G...; test = :anova_mixed, effect = meff, tail, kw...)
         else
-            cluster_perm(Y; test = :anova_rm, nperm = nperm,
-                cluster_alpha = cluster_alpha,
-                alpha = alpha, ch_adj = ch_adj, rng = rng)
+            mass_perm(Y; test = :anova_rm, kw...)
         end
-        stat, p, p_adj, mask = r.stat, r.p, r.p_cluster, r.mask
+        stat, p, p_adj, mask = r.stat, r.p, r.p_adj, r.mask
         clusters, cluster_id = r.clusters, r.cluster_id
         null, threshold = r.null, r.threshold
         ep = ones(size(stat))
@@ -425,7 +427,7 @@ function study_stats(
         t = m.t,
         f = m.f,
         correction = correction,
-        sphericity = correction === :cluster ? :none : sphericity,
+        sphericity = correction in (:cluster, :max) ? :none : sphericity,
         eps = ep,
         db = db,
     )

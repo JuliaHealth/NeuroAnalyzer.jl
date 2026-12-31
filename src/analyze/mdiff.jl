@@ -195,7 +195,7 @@ Named tuple:
 
 # See also
 
-`vartest()`, `cluster_perm()`
+`vartest()`, `mass_perm()`
 
 # Examples
 

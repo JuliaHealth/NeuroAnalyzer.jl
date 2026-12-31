@@ -1,26 +1,30 @@
-export cluster_perm
+export mass_perm
 export channel_adjacency
 
 """
-    cluster_perm(xs...; <keyword arguments>)
+    mass_perm(xs...; <keyword arguments>)
 
-Cluster-based permutation test (Maris & Oostenveld 2007) of data with observations (subjects, epochs) along the first dimension, e.g. subjects × channels × time points. It controls the family-wise error rate over all points without assuming independent tests:
+Permutation test of data with observations (subjects, epochs) along the first dimension, e.g. subjects × channels × time points, corrected for multiple comparisons. It controls the family-wise error rate over all points without assuming independent tests or a normal distribution:
 
 1. A test statistic (t or F, see `mass_ttest()`, `mass_anova()`, `mass_anova_rm()`) is calculated at every point.
-2. Points whose statistic exceeds the cluster-forming threshold (the critical value at `cluster_alpha`) are grouped into clusters of adjacent points (separately for positive and negative t values); the cluster mass is the sum of the statistic over its points.
-3. The data are permuted `nperm` times (sign flips for one-sample and paired tests, shuffled group labels for independent samples, shuffled conditions within subjects for repeated measures; mixed designs: see below), and the largest cluster mass of each permutation forms the null distribution.
-4. The p-value of a cluster is the proportion of permutations with a larger maximal cluster mass.
+2. The data are permuted `nperm` times (sign flips for one-sample and paired tests, shuffled group labels for independent samples, shuffled conditions within subjects for repeated measures; mixed designs: see below). The largest value over all points of each permutation forms the null distribution.
+3. The corrected p-value is the proportion of permutations with a value at least as large as the observed one (the observed data are counted as one of the permutations).
+
+Methods:
+
+- `:cluster`: cluster-based test (Maris & Oostenveld 2007): points whose statistic exceeds the cluster-forming threshold (the critical value at `cluster_alpha`) are grouped into clusters of adjacent points (separately for positive and negative t values); the clusters are tested: the largest cluster mass (sum of the statistic over the points of the cluster) of each permutation. The most powerful method for effects extended over many points
+- `:max`: max-statistic test (tmax, Fmax; Blair & Karniski 1993, Groppe et al. 2011): the points are tested: the largest statistic of each permutation. Each significant point is a result by itself (strong control of the family-wise error rate), so the test shows where and when the effect occurs; more powerful for strong effects at few points, less for weak extended effects
 
 The permutation test does not assume sphericity: the F statistics, the cluster-forming threshold and the point-wise p-values (`p`) of the repeated-measures and mixed ANOVAs are not corrected for it (see `mass_anova_rm()`, `mass_anova_mixed()`).
 
-Adjacency: if the points have one dimension (e.g. time points), neighbouring points are adjacent. If they have more dimensions, the first one is channels: channels are adjacent as given by `ch_adj` (see `channel_adjacency()`; default: none, each channel forms its own clusters); in the other dimensions (time points, frequencies) neighbouring points are adjacent.
+Adjacency (`:cluster`): if the points have one dimension (e.g. time points), neighbouring points are adjacent. If they have more dimensions, the first one is channels: channels are adjacent as given by `ch_adj` (see `channel_adjacency()`; default: none, each channel forms its own clusters); in the other dimensions (time points, frequencies) neighbouring points are adjacent.
 
 Tests:
 
 - `:ttest` with one array: one-sample t-test (`mean = mu`)
 - `:ttest` with two arrays: independent t-test, or paired t-test (`paired = true`)
 - `:anova` with two or more arrays: one-way ANOVA between groups
-- `:anova_rm` with one array subjects × conditions × points: one-way repeated-measures ANOVA
+- `:anova_rm` with one array subjects × conditions × points: repeated-measures ANOVA
 - `:anova_mixed` with two or more arrays (groups) subjects × levels × points: mixed ANOVA (between-subject groups × within-subject levels, e.g. visits; see `mass_anova_mixed()`), one `effect`:
     - `:between`: subjects are shuffled between the groups
     - `:within`: levels are shuffled within each subject
@@ -30,15 +34,16 @@ Tests:
 # Arguments
 
 - `xs::AbstractArray{<:Real}...`: data: observations × points
+- `method::Symbol=:cluster`: method: `:cluster` or `:max` (see above)
 - `test::Symbol=:auto`: test (see above); `:auto`: `:ttest` for one or two arrays, `:anova` for more
 - `effect::Symbol=:interaction`: effect of `:anova_mixed`: `:between`, `:within` or `:interaction`
 - `paired::Bool=false`: paired t-test (`:ttest` with two arrays)
 - `mu::Real=0`: mean under the null hypothesis (one-sample t-test)
-- `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (positive clusters), `:left` (negative clusters); F-tests are right-tailed
-- `nperm::Int64=1000`: number of permutations
-- `cluster_alpha::Real=0.05`: cluster-forming threshold (point-wise p-value; two-tailed t-tests: `cluster_alpha / 2` in each tail)
-- `alpha::Real=0.05`: significance level of the clusters
-- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (channels × channels) of the first dimension of the points
+- `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (positive t values), `:left` (negative t values); F-tests are right-tailed
+- `nperm::Int64=1000`: number of permutations; the smallest possible p-value is `1 / (nperm + 1)`
+- `cluster_alpha::Real=0.05`: cluster-forming threshold (`:cluster`; point-wise p-value; two-tailed t-tests: `cluster_alpha / 2` in each tail)
+- `alpha::Real=0.05`: significance level of the clusters or points
+- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`; channels × channels) of the first dimension of the points
 - `rng::AbstractRNG=Random.default_rng()`: random number generator (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
@@ -47,20 +52,24 @@ Named tuple:
 
 - `stat::Array{Float64}`: t or F statistic at every point
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
-- `threshold::Float64`: cluster-forming threshold of the statistic
-- `clusters::DataFrame`: one row per cluster (sorted by p-value): `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p`
+- `p_adj::Array{Float64}`: corrected p-values: of every point (`:max`) or of the cluster of the point (`:cluster`; `NaN` outside clusters)
+- `mask::BitArray`: significant points (`p_adj < alpha`)
+- `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (`:max`: the points with a larger statistic are significant; `Inf`: `nperm` is too small for `alpha`) of the statistic; t-tests: of its magnitude, in the direction of `tail`
+- `null::Vector{Float64}`: null distribution of the largest cluster mass (`:cluster`) or of the largest statistic (`:max`; t-tests: of the largest magnitude, `tail = :left`: of the largest `-t`)
+- `clusters::DataFrame`: one row per cluster (sorted by p-value): `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p`; empty for `:max`
 - `cluster_id::Array{Int64}`: cluster of every point (0: none)
-- `p_cluster::Array{Float64}`: p-value of the cluster of every point (`NaN` outside clusters)
-- `mask::BitArray`: points of the significant clusters (`p < alpha`)
-- `null::Vector{Float64}`: null distribution of the maximal cluster mass
 
 # Notes
 
 A significant cluster indicates that the conditions or groups differ; its extent in channels and time is a description, not a test of where or when the effect starts (Sassenhagen & Draschkow 2019).
 
+The more points are tested, the higher is the critical value of `:max`: limit the data to the channels and the time window of interest, chosen before the analysis.
+
+The number of different permutations is limited by the number of observations, e.g. `2^n` sign flips for `n` pairs: with few subjects no result can be significant.
+
 # See also
 
-`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `channel_adjacency()`, `pair_adjacency()`
+`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `study_stats()`, `channel_adjacency()`, `pair_adjacency()`
 
 # Examples
 
@@ -68,17 +77,23 @@ A significant cluster indicates that the conditions or groups differ; its extent
 # observations × channels × time points
 x = randn(12, 19, 50)
 y = randn(12, 19, 50)
-c = cluster_perm(x, y; paired = true, nperm = 500,
+c = mass_perm(x, y; paired = true, nperm = 500,
     ch_adj = channel_adjacency(eeg; ch = get_channel(eeg; type = "eeg")[1:19]))
+# every point
+m = mass_perm(x, y; method = :max, paired = true)
+m.threshold
 ```
 
 # References
 
+- Blair RC, Karniski W. An alternative method for significance testing of waveform difference potentials. Psychophysiology. 1993;30(5):518-524.
+- Groppe DM, Urbach TP, Kutas M. Mass univariate analysis of event-related brain potentials/fields I: a critical tutorial review. Psychophysiology. 2011;48(12):1711-1725.
 - Maris E, Oostenveld R. Nonparametric statistical testing of EEG- and MEG-data. J Neurosci Methods. 2007;164(1):177-190.
 - Sassenhagen J, Draschkow D. Cluster-based permutation tests of MEG/EEG data do not establish significance of effect latency or location. Psychophysiology. 2019;56(6):e13335.
 """
-function cluster_perm(
+function mass_perm(
     xs::AbstractArray{<:Real}...;
+    method::Symbol = :cluster,
     test::Symbol = :auto,
     effect::Symbol = :interaction,
     paired::Bool = false,
@@ -92,6 +107,9 @@ function cluster_perm(
 )::NamedTuple
     # validate
     isempty(xs) && throw(ArgumentError("No data."))
+    _check_var(method, [:cluster, :max], "method")
+    method === :cluster || isnothing(ch_adj) ||
+        throw(ArgumentError("ch_adj is used only with method = :cluster."))
     _check_var(test, [:auto, :ttest, :anova, :anova_rm, :anova_mixed], "test")
     _check_var(effect, [:between, :within, :interaction], "effect")
     _check_var(tail, [:both, :right, :left], "tail")
@@ -258,13 +276,12 @@ function cluster_perm(
         p = _mt_tp(st, df, tail)
     end
 
-    # observed clusters (neighbors of each channel, without the channel itself)
+    # neighbors of each channel, without the channel itself
     nbr =
         isnothing(ch_adj) ? nothing :
         [Base.filter(!=(c), findall(@view ch_adj[c, :])) for c in axes(ch_adj, 1)]
-    obs = _cp_clusters(st, sz, thr, ftest, tail, nbr)
 
-    # null distribution of the maximal cluster mass (permutations drawn in advance, so
+    # null distribution of the largest cluster mass or statistic (permutations drawn in advance, so
     # that the result does not depend on the number of threads)
     perms = [permf() for _ = 1:nperm]
     null = zeros(nperm)
@@ -297,37 +314,86 @@ function cluster_perm(
         local stack = Int64[]
         for i in r
             isnothing(fast!) ? (s = statf(perms[i])[1]) : fast!(s, perms[i])
-            local c = _cp_clusters(s, sz, thr, ftest, tail, nbr; id = id, stack = stack)
-            null[i] = isempty(c.mass) ? 0.0 : maximum(abs, c.mass)
+            if method === :max
+                null[i] = _mp_max(s, tail)
+            else
+                local c = _cp_clusters(s, sz, thr, ftest, tail, nbr; id = id, stack = stack)
+                null[i] = isempty(c.mass) ? 0.0 : maximum(abs, c.mass)
+            end
         end
     end
 
-    # cluster p-values
-    nc = length(obs.mass)
-    cp = [(1 + count(>=(abs(m) - 1e-10), null)) / (nperm + 1) for m in obs.mass]
-    p_cluster = fill(NaN, length(st))
-    for i in eachindex(st)
-        obs.id[i] > 0 && (p_cluster[i] = cp[obs.id[i]])
+    if method === :max
+        # p-value of every point
+        v = ftest || tail === :right ? st : tail === :left ? -st : abs.(st)
+        p_adj = _mp_p(v, null)
+        thr = _mp_crit(null, alpha)
+        isfinite(thr) || _warn(
+            "nperm = $nperm is too small for alpha = $alpha: no point can be significant.",
+        )
+        id = zeros(Int64, length(st))
+        clusters = DataFrame(
+            :id => Int64[], :sign => Int64[], :mass => Float64[], :size => Int64[],
+            :p => Float64[],
+        )
+    else
+        # p-values of the clusters
+        obs = _cp_clusters(st, sz, thr, ftest, tail, nbr)
+        id = obs.id
+        nc = length(obs.mass)
+        cp = _mp_p(abs.(obs.mass), null)
+        p_adj = [k > 0 ? cp[k] : NaN for k in id]
+        clusters = DataFrame(
+            :id   => collect(1:nc),
+            :sign => obs.sign,
+            :mass => obs.mass,
+            :size => _cp_sizes(id, nc),
+            :p    => cp,
+        )
+        sort!(clusters, [:p, DataFrames.order(:mass; by = abs, rev = true)])
     end
-    clusters = DataFrame(
-        :id   => collect(1:nc),
-        :sign => obs.sign,
-        :mass => obs.mass,
-        :size => _cp_sizes(obs.id, nc),
-        :p    => cp,
-    )
-    sort!(clusters, [:p, DataFrames.order(:mass; by = abs, rev = true)])
 
     return (
         stat = reshape(st, sz),
         p = reshape(p, sz),
+        p_adj = reshape(p_adj, sz),
+        mask = BitArray(reshape(.!isnan.(p_adj) .& (p_adj .< alpha), sz)),
         threshold = thr,
-        clusters = clusters,
-        cluster_id = reshape(obs.id, sz),
-        p_cluster = reshape(p_cluster, sz),
-        mask = reshape(.!isnan.(p_cluster) .& (p_cluster .< alpha), sz),
         null = null,
+        clusters = clusters,
+        cluster_id = reshape(id, sz),
     )
+end
+
+# largest statistic of the points in the direction of `tail` (`:both`: largest magnitude; F: not
+# negative); points without a statistic (NaN) are left out, 0 if there are no other points
+function _mp_max(s::Vector{Float64}, tail::Symbol)::Float64
+    m = -Inf
+    @inbounds for x in s
+        v = tail === :both ? abs(x) : tail === :right ? x : -x
+        v > m && (m = v)
+    end
+    return isfinite(m) ? m : 0.0
+end
+
+# p-values of the observed values `v`: proportion of the permutations with a value at least as large
+# (up to rounding errors), the observed data are one of the permutations
+function _mp_p(v::Vector{Float64}, null::Vector{Float64})::Vector{Float64}
+    d = sort(null)
+    n = length(d)
+    return map(v) do x
+        isnan(x) && return NaN
+        return (1 + n - searchsortedfirst(d, x - 1e-10) + 1) / (n + 1)
+    end
+end
+
+# critical value: larger values have p-values (see _mp_p()) below `alpha`; Inf: not possible
+function _mp_crit(null::Vector{Float64}, alpha::Real)::Float64
+    n = length(null)
+    # largest number of permutations with values at least as large
+    k = findlast(i -> (1 + i) / (n + 1) < alpha, 0:n)
+    isnothing(k) && return Inf
+    return partialsort(null, k; rev = true)
 end
 
 # number of points of the clusters 1:n
@@ -533,7 +599,7 @@ end
 """
     channel_adjacency(obj; <keyword arguments>)
 
-Channel adjacency for `cluster_perm()`: channels are adjacent if the distance of their locations (on the unit sphere) is at most `dist`.
+Channel adjacency for `mass_perm()` (`method = :cluster`): channels are adjacent if the distance of their locations (on the unit sphere) is at most `dist`.
 
 # Arguments
 
@@ -547,7 +613,7 @@ Channel adjacency for `cluster_perm()`: channels are adjacent if the distance of
 
 # See also
 
-`cluster_perm()`
+`mass_perm()`
 
 # Examples
 

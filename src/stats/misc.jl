@@ -138,7 +138,7 @@ Each permutation randomly selects a split point and rotates the vector (moves th
 
 # See also
 
-`perm_cmp()`, `cluster_perm()`
+`perm_cmp()`, `mass_perm()`
 
 # Examples
 
@@ -186,7 +186,7 @@ Each permutation randomly selects a split point along the second axis and rotate
 
 # See also
 
-`perm_cmp()`, `cluster_perm()`
+`perm_cmp()`, `mass_perm()`
 """
 function permute(
     s::AbstractArray,

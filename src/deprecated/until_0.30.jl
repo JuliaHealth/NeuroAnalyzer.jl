@@ -1111,3 +1111,16 @@ function vch(obj::NA.NEURO; f::String)::Array{Float64, 3}
     )
     return s
 end
+
+export cluster_perm
+
+"""
+    cluster_perm(xs...; <keyword arguments>)
+
+Deprecated, use `mass_perm(xs...; method = :cluster)`. The p-values of the clusters of the points are in `p_adj` (previously `p_cluster`).
+"""
+function cluster_perm(xs::AbstractArray{<:Real}...; kwargs...)::NamedTuple
+    _deprecated("cluster_perm", "mass_perm(xs...; method = :cluster)")
+    r = mass_perm(xs...; method = :cluster, kwargs...)
+    return merge(r, (; p_cluster = r.p_adj))
+end

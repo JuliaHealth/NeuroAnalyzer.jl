@@ -122,7 +122,7 @@ _fc_pair_labels(
 """
     pair_adjacency(pairs)
 
-Adjacency of channel pairs (connections): two pairs are adjacent if they share a channel. Used as `ch_adj` of the cluster-based permutation test of functional connectivity (`study_stats()` of an `:fc` or `:cor` measure, `cluster_perm()`): a cluster is then a connected set of connections (network-based statistic, Zalesky et al. 2010).
+Adjacency of channel pairs (connections): two pairs are adjacent if they share a channel. Used as `ch_adj` of the cluster-based permutation test of functional connectivity (`study_stats()` of an `:fc` or `:cor` measure, `mass_perm()`): a cluster is then a connected set of connections (network-based statistic, Zalesky et al. 2010).
 
 # Arguments
 
@@ -134,7 +134,7 @@ Adjacency of channel pairs (connections): two pairs are adjacent if they share a
 
 # See also
 
-`fc_matrix()`, `channel_adjacency()`, `cluster_perm()`
+`fc_matrix()`, `channel_adjacency()`, `mass_perm()`
 
 # References
 

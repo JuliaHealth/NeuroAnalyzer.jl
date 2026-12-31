@@ -395,6 +395,13 @@ if NA._VER < v"0.30-"
     @test v == extract_channel(add_channel(e_v, "X" => "Fp1 - Fp2"); ch = "X")
     @test occursin("vch() is deprecated, please use add_channel(obj, \"label\" => f)", msg)
     @test_throws ArgumentError vch(e_v; f = "Fp1 - Xyz")
+
+    @info "Test: cluster_perm()"
+    x = randn(Xoshiro(1), 10, 2, 30)
+    r = mass_perm(x; nperm = 50, rng = Xoshiro(2))
+    c, msg = shown(() -> cluster_perm(x; nperm = 50, rng = Xoshiro(2)))
+    @test c.null == r.null && c.clusters == r.clusters && isequal(c.p_cluster, r.p_adj)
+    @test occursin("cluster_perm() is deprecated, please use mass_perm(", msg)
 else
     @test !isdefined(NA, :join_epoch)
 end

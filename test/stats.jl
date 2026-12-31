@@ -458,7 +458,7 @@ end
 @test p2z(z2p(1.3)) ≈ 1.3 || p2z(z2p(1.3); twotailed = false) ≈ 1.3
 @test distance((1, 2, 3), (1, 2, 3)) == 0.0
 
-@info "Test: p_adjust() / mass_ttest() / mass_anova() / mass_anova_rm() / cluster_perm()"
+@info "Test: p_adjust() / mass_ttest() / mass_anova() / mass_anova_rm() / mass_perm()"
 using HypothesisTests
 using Random
 rng = Xoshiro(1)
@@ -492,32 +492,32 @@ p = [0.01, 0.02, 0.03, 0.04, 0.05]
 @test p_adjust(p; method = :bonferroni) ≈ [0.05, 0.1, 0.15, 0.2, 0.25]
 @test p_adjust(p; method = :by) ≈ fill(0.05 * sum(1 ./ (1:5)), 5)
 @test isnan(p_adjust([0.1, NaN])[2])
-# cluster_perm: effect in channel 2, time 20:30
+# mass_perm: effect in channel 2, time 20:30
 n, nch, nt = 15, 4, 50
 d = randn(rng, n, nch, nt);
 d[:, 2, 20:30] .+= 1.2
-c = cluster_perm(d; nperm = 500, rng = Xoshiro(2))
+c = mass_perm(d; nperm = 500, rng = Xoshiro(2))
 @test c.clusters.p[1] < 0.01 && c.clusters.sign[1] == 1
 @test all(c.mask[2, 22:28]) && !any(c.mask[[1, 3, 4], :])
 # channel adjacency joins channels
 d[:, 3, 20:30] .+= 1.2
 adj = falses(4, 4);
 adj[2, 3] = adj[3, 2] = true
-c1 = cluster_perm(d; nperm = 200, rng = Xoshiro(2))
-c2 = cluster_perm(d; nperm = 200, rng = Xoshiro(2), ch_adj = adj)
+c1 = mass_perm(d; nperm = 200, rng = Xoshiro(2))
+c2 = mass_perm(d; nperm = 200, rng = Xoshiro(2), ch_adj = adj)
 @test c2.clusters.size[1] > c1.clusters.size[1]
 # reproducible, independent of threads
-@test cluster_perm(d; nperm = 50, rng = Xoshiro(3)).null ==
-      cluster_perm(d; nperm = 50, rng = Xoshiro(3)).null
+@test mass_perm(d; nperm = 50, rng = Xoshiro(3)).null ==
+      mass_perm(d; nperm = 50, rng = Xoshiro(3)).null
 # two-sample, anova, anova_rm
 e = randn(rng, 12, nch, nt);
 e[:, 1, 10:20] .-= 1.5
 f = randn(rng, 12, nch, nt)
-c = cluster_perm(e, f; nperm = 300, rng = Xoshiro(4))
+c = mass_perm(e, f; nperm = 300, rng = Xoshiro(4))
 @test c.clusters.sign[1] == -1 && c.clusters.p[1] < 0.05
-c = cluster_perm(e, f; paired = true, nperm = 300, rng = Xoshiro(4));
+c = mass_perm(e, f; paired = true, nperm = 300, rng = Xoshiro(4));
 @test c.clusters.p[1] < 0.05
-c = cluster_perm(e, f, randn(rng, 12, nch, nt); nperm = 300, rng = Xoshiro(4));
+c = mass_perm(e, f, randn(rng, 12, nch, nt); nperm = 300, rng = Xoshiro(4));
 @test c.clusters.p[1] < 0.05
 R = cat(
     reshape(e, 12, 1, nch, nt),
@@ -525,26 +525,26 @@ R = cat(
     reshape(randn(rng, 12, nch, nt), 12, 1, nch, nt);
     dims = 2,
 )
-c = cluster_perm(R; test = :anova_rm, nperm = 300, rng = Xoshiro(4));
+c = mass_perm(R; test = :anova_rm, nperm = 300, rng = Xoshiro(4));
 @test c.clusters.p[1] < 0.05
 # 1-D points (time only)
-c = cluster_perm(d[:, 2, :]; nperm = 200, rng = Xoshiro(5));
+c = mass_perm(d[:, 2, :]; nperm = 200, rng = Xoshiro(5));
 @test c.clusters.p[1] < 0.05
 # family-wise error rate under the null hypothesis (nominal 0.05)
 fp = 0
 for s = 1:100
     dn = randn(Xoshiro(100 + s), 12, 3, 40)
-    global fp += any(cluster_perm(dn; nperm = 100, rng = Xoshiro(s)).mask)
+    global fp += any(mass_perm(dn; nperm = 100, rng = Xoshiro(s)).mask)
 end
 @test fp / 100 <= 0.1
-@test_throws ArgumentError cluster_perm(d; test = :anova)
-@test_throws ArgumentError cluster_perm(d, d; tail = :right, test = :anova)
-@test_throws ArgumentError cluster_perm(d; ch_adj = falses(3, 3))
+@test_throws ArgumentError mass_perm(d; test = :anova)
+@test_throws ArgumentError mass_perm(d, d; tail = :right, test = :anova)
+@test_throws ArgumentError mass_perm(d; ch_adj = falses(3, 3))
 @test_throws ArgumentError mass_ttest(x, y; paired = true)
 @test_throws ArgumentError p_adjust([0.5, 2.0])
 @test_throws ArgumentError p_adjust(p; method = :xyz)
 
-@info "Test: mass_anova_mixed(), cluster_perm(; test = :anova_mixed)"
+@info "Test: mass_anova_mixed(), mass_perm(; test = :anova_mixed)"
 # 3 groups (5, 7, 6 subjects) × 3 visits; reference: R afex::aov_ez(type = 3),
 # correction = "none" and "GG"
 mx_g1 = [0.36 -0.16 2.77; 0.31 2.12 2.87; 1.07 3.39 2.77; -2.04 1.8 1.13; 1.73 2.11 2.38]
@@ -627,11 +627,11 @@ mx_r = mass_anova_mixed(mx_x, mx_y)
 @test mx_r.interaction.df2[2, 4] == 8 && mx_r.interaction.df2[1, 1] == 9
 @test_throws ArgumentError mass_anova_mixed(mx_g1, mx_g2[:, 1:2])
 @test_throws ArgumentError mass_anova_mixed(mx_g1[:, 1:1], mx_g2[:, 1:1])
-# cluster_perm: interaction in channel 2, time points 10:20 (group 1 changes, group 2 not)
+# mass_perm: interaction in channel 2, time points 10:20 (group 1 changes, group 2 not)
 mx_x = randn(Xoshiro(13), 10, 2, 3, 30)
 mx_y = randn(Xoshiro(14), 9, 2, 3, 30)
 mx_x[:, 2, 2, 10:20] .+= 2
-mx_c = cluster_perm(mx_x, mx_y; test = :anova_mixed, nperm = 300, rng = Xoshiro(1))
+mx_c = mass_perm(mx_x, mx_y; test = :anova_mixed, nperm = 300, rng = Xoshiro(1))
 # 1 degree of freedom: signed t; level 1 − level 2 smaller in group 1 → negative
 @test mx_c.clusters.sign[1] == -1 && mx_c.clusters.p[1] < 0.05
 @test all(mx_c.mask[2, 12:18]) && !any(mx_c.mask[[1, 3], :])
@@ -639,30 +639,30 @@ mx_c = cluster_perm(mx_x, mx_y; test = :anova_mixed, nperm = 300, rng = Xoshiro(
 @test mx_c.stat ≈ mass_ttest(mx_x[:, 1, :, :] .- mx_x[:, 2, :, :],
     mx_y[:, 1, :, :] .- mx_y[:, 2, :, :]).t
 @test mx_c.p ≈ mass_anova_mixed(mx_x, mx_y).interaction.p
-@test cluster_perm(mx_x, mx_y; test = :anova_mixed, tail = :left, nperm = 100,
+@test mass_perm(mx_x, mx_y; test = :anova_mixed, tail = :left, nperm = 100,
     rng = Xoshiro(1)).clusters.sign[1] == -1
 # main effects: the within effect is found, the between effect is weaker
-mx_w = cluster_perm(mx_x, mx_y; test = :anova_mixed, effect = :within, nperm = 300,
+mx_w = mass_perm(mx_x, mx_y; test = :anova_mixed, effect = :within, nperm = 300,
     rng = Xoshiro(1))
 @test mx_w.clusters.p[1] < 0.05 && mx_w.stat .^ 2 ≈ mass_anova_mixed(mx_x, mx_y).within.f
-mx_b = cluster_perm(mx_x, mx_y; test = :anova_mixed, effect = :between, nperm = 300,
+mx_b = mass_perm(mx_x, mx_y; test = :anova_mixed, effect = :between, nperm = 300,
     rng = Xoshiro(1))
 @test mx_b.stat .^ 2 ≈ mass_anova_mixed(mx_x, mx_y).between.f
 # 3 groups: F (right-tailed)
 mx_z = randn(Xoshiro(15), 8, 2, 3, 30)
-mx_c = cluster_perm(mx_x, mx_y, mx_z; test = :anova_mixed, nperm = 300, rng = Xoshiro(1))
+mx_c = mass_perm(mx_x, mx_y, mx_z; test = :anova_mixed, nperm = 300, rng = Xoshiro(1))
 @test mx_c.stat ≈ mass_anova_mixed(mx_x, mx_y, mx_z).interaction.f
 @test mx_c.clusters.p[1] < 0.05 && all(mx_c.mask[2, 12:18])
-@test_throws ArgumentError cluster_perm(
+@test_throws ArgumentError mass_perm(
     mx_x,
     mx_y,
     mx_z;
     test = :anova_mixed,
     tail = :right,
 )
-@test_throws ArgumentError cluster_perm(mx_x, mx_y; test = :anova_mixed, effect = :xyz)
-@test_throws ArgumentError cluster_perm(mx_x; test = :anova_mixed)
-@test_throws ArgumentError cluster_perm(mx_x, mx_y[:, 1:1, :, :]; test = :anova_mixed)
+@test_throws ArgumentError mass_perm(mx_x, mx_y; test = :anova_mixed, effect = :xyz)
+@test_throws ArgumentError mass_perm(mx_x; test = :anova_mixed)
+@test_throws ArgumentError mass_perm(mx_x, mx_y[:, 1:1, :, :]; test = :anova_mixed)
 # family-wise error rate under the null hypothesis of no interaction (with a main effect
 # of the visits)
 mx_fp = 0
@@ -672,11 +672,80 @@ for s = 1:60
     mx_n1[:, 2, :, :] .+= 1
     mx_n2[:, 2, :, :] .+= 1
     global mx_fp += any(
-        cluster_perm(mx_n1, mx_n2; test = :anova_mixed, nperm = 100,
+        mass_perm(mx_n1, mx_n2; test = :anova_mixed, nperm = 100,
             rng = Xoshiro(s)).mask,
     )
 end
 @test mx_fp / 60 <= 0.12
+
+@info "Test: mass_perm(; method = :max)"
+mp_x = randn(Xoshiro(21), 8, 2, 25)
+mp_x[:, 1, 5:9] .+= 1.5
+# all 2^8 sign flips
+mp_t(d) = vec(mean(d; dims = 1)) ./ (vec(std(d; dims = 1)) ./ sqrt(size(d, 1)))
+mp_z = reshape(mp_x, 8, :)
+mp_f = [[(k >> i) & 1 == 1 ? -1.0 : 1.0 for i = 0:7] for k = 0:255]
+for (tail, f) in ((:both, x -> abs.(x)), (:right, identity), (:left, x -> -x))
+    local null = [maximum(f(mp_t(mp_z .* g))) for g in mp_f]
+    local p = [mean(null .>= t - 1e-10) for t in f(mp_t(mp_z))]
+    local r = mass_perm(mp_x; method = :max, tail, nperm = 20000, rng = Xoshiro(1))
+    @test r.stat ≈ mass_ttest(mp_x).t && r.p ≈ mass_ttest(mp_x; tail).p
+    @test maximum(abs, vec(r.p_adj) .- p) < 0.02
+    # critical value
+    @test r.mask == (r.p_adj .< 0.05) == (reshape(f(vec(r.stat)), 2, 25) .> r.threshold)
+    @test length(r.null) == 20000 && r.threshold in r.null
+    @test DataFrames.nrow(r.clusters) == 0 && all(iszero, r.cluster_id)
+    @test all(r.p_adj .>= r.p .- 0.02)
+end
+# Fmax: all 6^4 permutations of 3 conditions in 4 subjects
+mp_q = randn(Xoshiro(22), 4, 3, 12)
+mp_q[:, 1, 3:4] .+= 2
+mp_p = [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]
+mp_F(x) = mass_anova_rm(x; sphericity = :none).f
+mp_n = map(Iterators.product(mp_p, mp_p, mp_p, mp_p)) do ps
+    return maximum(mp_F(cat([mp_q[s:s, ps[s], :] for s = 1:4]...; dims = 1)))
+end
+r = mass_perm(mp_q; method = :max, test = :anova_rm, nperm = 20000, rng = Xoshiro(1))
+@test r.p_adj ≈ [mean(mp_n .>= f - 1e-10) for f in mp_F(mp_q)] atol = 0.02
+# the other tests: an effect in channel 2, time points 10:15
+mp_g(s, n, d...) = randn(Xoshiro(s), n, d..., 3, 30)
+mp_a, mp_b, mp_c = mp_g(23, 14), mp_g(24, 12), mp_g(25, 13)
+mp_a[:, 2, 10:15] .+= 3
+for (args, kw) in (
+    ((mp_a, mp_b), (;)), ((mp_a[1:12, :, :], mp_b), (; paired = true)),
+    ((mp_a, mp_b, mp_c), (;)),
+    ((mp_a, mp_b), (; tail = :right)),
+)
+    local r = mass_perm(args...; method = :max, rng = Xoshiro(1), kw...)
+    @test all(r.mask[2, 10:15]) && count(r.mask) <= 7
+end
+mp_m = mp_g(26, 12, 2)
+mp_m[:, 1, 2, 10:15] .+= 4
+r = mass_perm(mp_m, mp_g(27, 12, 2); method = :max, test = :anova_mixed, rng = Xoshiro(1))
+@test all(r.mask[2, 10:15]) && all(>(0), r.stat[r.mask]) && count(r.mask) <= 7
+# the opposite tail, reproducible results
+@test !any(mass_perm(mp_a, mp_b; method = :max, tail = :left, rng = Xoshiro(1)).mask)
+@test mass_perm(mp_a, mp_b; method = :max, nperm = 50, rng = Xoshiro(1)).null ==
+      mass_perm(mp_a, mp_b; method = :max, nperm = 50, rng = Xoshiro(1)).null
+# missing values: a channel without data, a point without one observation
+mp_d = copy(mp_a)
+mp_d[:, 3, :] .= NaN
+mp_d[1, 1, 1] = NaN
+r = mass_perm(mp_d, mp_b; method = :max, nperm = 200, rng = Xoshiro(1))
+@test all(isnan, r.p_adj[3, :]) && !any(r.mask[3, :]) && !isnan(r.p_adj[1, 1])
+@test all(r.mask[2, 10:15]) && all(isfinite, r.null)
+# too few permutations for alpha
+r = mass_perm(mp_a, mp_b; method = :max, nperm = 10, rng = Xoshiro(1))
+@test r.threshold == Inf && !any(r.mask)
+# family-wise error rate under the null hypothesis (nominal 0.05)
+fp = count(1:200) do s
+    d = randn(Xoshiro(300 + s), 12, 3, 40)
+    return any(mass_perm(d; method = :max, nperm = 200, rng = Xoshiro(s)).mask)
+end
+@test 0.01 <= fp / 200 <= 0.1
+@test_throws ArgumentError mass_perm(mp_a; method = :xyz)
+@test_throws ArgumentError mass_perm(mp_a; method = :max, ch_adj = trues(3, 3))
+@test_throws ArgumentError mass_perm(mp_a, mp_b, mp_c; method = :max, tail = :left)
 
 @info "Test: channel_adjacency()"
 eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
@@ -732,8 +801,8 @@ let rng = Xoshiro(3), x = randn(rng, 8, 1, 30), y = randn(rng, 9, 1, 30),
         cat(q, w; dims = 2)
     )
     for g in ((x,), (x, y), (x, y, z))
-        c1 = cluster_perm(g...; nperm = 100, rng = Xoshiro(5))
-        c2 = cluster_perm(nan_ch.(g)...; nperm = 100, rng = Xoshiro(5))
+        c1 = mass_perm(g...; nperm = 100, rng = Xoshiro(5))
+        c2 = mass_perm(nan_ch.(g)...; nperm = 100, rng = Xoshiro(5))
         @test vec(c1.mask) == vec(c2.mask[1, :])
     end
 end

@@ -24,7 +24,7 @@ Adjust p-values for multiple comparisons. `NaN` values are ignored (and kept).
 
 # See also
 
-`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `cluster_perm()`
+`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `mass_perm()`
 
 # Examples
 
@@ -76,7 +76,7 @@ Mass-univariate t-test: a t-test at every point (e.g. channel × time point) of 
 - `mass_ttest(x, y)`: independent two-sample t-test (Student, `equal_var = true`, or Welch)
 - `mass_ttest(x, y; paired = true)`: paired t-test (one-sample test of `x - y`)
 
-The p-values are not corrected for multiple comparisons: see `p_adjust()` and `cluster_perm()`.
+The p-values are not corrected for multiple comparisons: see `p_adjust()` and `mass_perm()`.
 
 # Arguments
 
@@ -97,7 +97,7 @@ Named tuple:
 
 # See also
 
-`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `p_adjust()`, `cluster_perm()`
+`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `p_adjust()`, `mass_perm()`
 
 # Examples
 
@@ -163,7 +163,7 @@ Named tuple:
 
 # See also
 
-`mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `cluster_perm()`
+`mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `mass_perm()`
 
 # Examples
 
@@ -195,7 +195,7 @@ end
 
 Mass-univariate one-way repeated-measures ANOVA (within subjects): an F-test of the conditions at every point (e.g. channel × time point) of the data. Subjects with `NaN` in any condition are left out of the test of that point.
 
-The F-test assumes sphericity (equal variances of the differences of all pairs of conditions). With more than 2 conditions the degrees of freedom are corrected by default (Greenhouse-Geisser, `sphericity = :gg`): multiplied by ε (1: sphericity, 1 / (k − 1): the largest violation), estimated at every point. `cluster_perm(x; test = :anova_rm)` does not assume sphericity.
+The F-test assumes sphericity (equal variances of the differences of all pairs of conditions). With more than 2 conditions the degrees of freedom are corrected by default (Greenhouse-Geisser, `sphericity = :gg`): multiplied by ε (1: sphericity, 1 / (k − 1): the largest violation), estimated at every point. `mass_perm(x; test = :anova_rm)` does not assume sphericity.
 
 # Arguments
 
@@ -213,7 +213,7 @@ Named tuple:
 
 # See also
 
-`mass_anova()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `cluster_perm()`
+`mass_anova()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `mass_perm()`
 
 # Examples
 
@@ -279,7 +279,7 @@ Named tuple, for each effect (`between`, `within`, `interaction`) a named tuple:
 
 # See also
 
-`mass_anova()`, `mass_anova_rm()`, `mass_ttest()`, `p_adjust()`, `cluster_perm()`
+`mass_anova()`, `mass_anova_rm()`, `mass_ttest()`, `p_adjust()`, `mass_perm()`
 
 # Examples
 
