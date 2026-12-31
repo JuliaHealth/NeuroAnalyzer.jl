@@ -388,6 +388,13 @@ if NA._VER < v"0.30-"
     @test_throws ArgumentError mep_peaks(a)
     fig, msg = shown(() -> plot_mep(mep; ch = "MEP"))
     @test !isnothing(fig) && occursin("please use plot_avg()", msg)
+
+    @info "Test: vch()"
+    e_v = epoch(e1; ep_len = 2)
+    v, msg = shown(() -> vch(e_v; f = "Fp1 - Fp2"))
+    @test v == extract_channel(add_channel(e_v, "X" => "Fp1 - Fp2"); ch = "X")
+    @test occursin("vch() is deprecated, please use add_channel(obj, \"label\" => f)", msg)
+    @test_throws ArgumentError vch(e_v; f = "Fp1 - Xyz")
 else
     @test !isdefined(NA, :join_epoch)
 end

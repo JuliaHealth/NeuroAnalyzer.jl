@@ -121,7 +121,7 @@ If `obj.data` is empty the object is initialized with the provided data (time ax
 
 All per-channel header fields are extended with defaults: no filter for the low-pass, high-pass and notch frequencies (Nyquist frequency, 0 Hz, none), `""` for transducers and coil type, `1.0` for gain, a zero row for MEG sensor geometry (`:coil_loc`) and `0` for its coil code (`:coil_id`), `false` for SSP channel mask, `0` for MEP stimulation intensity. New MEG channels of type `"mag"`/`"grad"` are added to the magnetometer/gradiometer lists. NIRS channels cannot be added (they are described by optode pairs); other channels (e.g. EEG, auxiliary) can be added to NIRS objects.
 
-Channels of another object are added with `add_channel(obj1, obj2)`.
+Channels of another object are added with `add_channel(obj1, obj2)`, channels calculated from the channels of the object (e.g. bipolar EOG) with `add_channel(obj, equations)`.
 
 # Arguments
 
@@ -171,7 +171,7 @@ If `obj.data` is empty the object is initialized with the provided data (time ax
 
 All per-channel header fields are extended with defaults: no filter for the low-pass, high-pass and notch frequencies (Nyquist frequency, 0 Hz, none), `""` for transducers and coil type, `1.0` for gain, a zero row for MEG sensor geometry (`:coil_loc`) and `0` for its coil code (`:coil_id`), `false` for SSP channel mask, `0` for MEP stimulation intensity. New MEG channels of type `"mag"`/`"grad"` are added to the magnetometer/gradiometer lists. NIRS channels cannot be added (they are described by optode pairs); other channels (e.g. EEG, auxiliary) can be added to NIRS objects.
 
-Channels of another object are added with `add_channel(obj1, obj2)`.
+Channels of another object are added with `add_channel(obj1, obj2)`, channels calculated from the channels of the object (e.g. bipolar EOG) with `add_channel(obj, equations)`.
 
 # Arguments
 
@@ -210,13 +210,7 @@ function add_channel!(
     isnothing(pos) || _in(pos, (1, ch_n + 1), "pos")
 
     _add_channel!(obj; data = data, label = label, type = type, unit = unit)
-    # added after the last channel, then moved to pos (all per-channel fields follow the
-    # channels)
-    if !isnothing(pos) && pos <= ch_n
-        _select_channels!(
-            obj, vcat(1:(pos - 1), (ch_n + 1):nchannels(obj), pos:ch_n),
-        )
-    end
+    _move_new_channels!(obj, ch_n, pos)
 
     h = (; label = label isa String ? [label] : label,
         type = lowercase.(type isa String ? [type] : type),
@@ -224,6 +218,297 @@ function add_channel!(
     isnothing(pos) || (h = (; h..., pos))
     _history!(obj, "add_channel", (; h..., data))
 
+    return nothing
+end
+
+"""
+    add_channel(obj, equations; <keyword arguments>)
+
+Return a copy of `obj` with channels calculated from its channels added, e.g. bipolar EOG, average of a region or linked-ears reference of single channels.
+
+Each equation is a pair: label of the new channel => formula, e.g. `"HEOG" => "EOG1 - EOG2"`. All standard Julia operators and mathematical functions are available; the channel labels are written as in the object (case-sensitive). The equations are calculated in the given order: a formula can also use the new channels of the previous equations. The equations are recorded in the history of the object.
+
+The formulas are evaluated sample by sample: each channel label stands for the value of that channel at a given sample. Functions of the whole signal (e.g. `mean`, `std`) therefore act on single samples, not on channels or time; e.g. the average of four channels must be written as `(C3 + C4 + Fz + Pz) / 4`, not `mean(C3 + C4 + Fz + Pz)` (which equals the sum).
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `equations::Union{Pair{String, String}, Vector{Pair{String, String}}}`: equation(s): label of the new channel => formula
+- `type::Union{Nothing, String, Vector{String}}=nothing`: type of the new channels, one for all or one per equation; `nothing`: type of the channels used in the formula (not counting reference channels, `"ref"`), which must be the same
+- `unit::Union{Nothing, String, Vector{String}}=nothing`: unit of the new channels, one for all or one per equation; `nothing`: unit of the channels used in the formula, which must be the same, or `""` (none) if the result is in another unit (e.g. power, ratio); must be given if the formula converts the unit (e.g. `"Cz / 1000"`)
+- `pos::Union{Nothing, Int64}=nothing`: position of the first new channel, `1`: before the first channel; `nothing`: after the last channel
+
+# Returns
+
+- `NeuroAnalyzer.NEURO`: output NEURO object
+
+# Notes
+
+A new channel is marked as bad if any of the channels used in its formula is bad. Its filter frequencies are the lower low-pass and the higher high-pass frequency and all notch frequencies of these channels. New channels have no locations.
+
+New channels of the type `"eeg"` are selected by `ch = "eeg"`, together with the recorded channels, e.g. by the average reference or ICA; use another type (e.g. `type = "other"`) to prevent it.
+
+To keep only the new channels, use `keep_channel()`; to get the signals as an array, use `extract_channel()`.
+
+# See also
+
+`reference()` (bipolar montages), `apply()`, `edit()`, `keep_channel()`, `delete_channel()`
+
+# Examples
+
+```julia
+eeg = add_channel(eeg, "HEOG" => "EOG1 - EOG2")
+eeg = add_channel(
+    eeg,
+    ["HEOG" => "EOG1 - EOG2", "VEOG" => "Fp1 - EOG1"];
+    type = "eog",
+)
+# the second formula uses the channel of the first one
+eeg = add_channel(eeg, ["LE" => "(A1 + A2) / 2", "Cz-LE" => "Cz - LE"]; type = ["ref", "eeg"])
+```
+"""
+function add_channel(
+    obj::NA.NEURO,
+    equations::Union{Pair{String, String}, Vector{Pair{String, String}}};
+    type::Union{Nothing, String, Vector{String}} = nothing,
+    unit::Union{Nothing, String, Vector{String}} = nothing,
+    pos::Union{Nothing, Int64} = nothing,
+)::NA.NEURO
+    obj_new = deepcopy(obj)
+    add_channel!(obj_new, equations; type, unit, pos)
+
+    return obj_new
+end
+
+"""
+    add_channel!(obj, equations; <keyword arguments>)
+
+Add channels calculated from the channels of the object in-place, e.g. bipolar EOG, average of a region or linked-ears reference of single channels.
+
+Each equation is a pair: label of the new channel => formula, e.g. `"HEOG" => "EOG1 - EOG2"`. All standard Julia operators and mathematical functions are available; the channel labels are written as in the object (case-sensitive). The equations are calculated in the given order: a formula can also use the new channels of the previous equations. The equations are recorded in the history of the object.
+
+The formulas are evaluated sample by sample: each channel label stands for the value of that channel at a given sample. Functions of the whole signal (e.g. `mean`, `std`) therefore act on single samples, not on channels or time; e.g. the average of four channels must be written as `(C3 + C4 + Fz + Pz) / 4`, not `mean(C3 + C4 + Fz + Pz)` (which equals the sum).
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
+- `equations::Union{Pair{String, String}, Vector{Pair{String, String}}}`: equation(s): label of the new channel => formula
+- `type::Union{Nothing, String, Vector{String}}=nothing`: type of the new channels, one for all or one per equation; `nothing`: type of the channels used in the formula (not counting reference channels, `"ref"`), which must be the same
+- `unit::Union{Nothing, String, Vector{String}}=nothing`: unit of the new channels, one for all or one per equation; `nothing`: unit of the channels used in the formula, which must be the same, or `""` (none) if the result is in another unit (e.g. power, ratio); must be given if the formula converts the unit (e.g. `"Cz / 1000"`)
+- `pos::Union{Nothing, Int64}=nothing`: position of the first new channel, `1`: before the first channel; `nothing`: after the last channel
+
+# Returns
+
+- `Nothing`
+
+# Notes
+
+A new channel is marked as bad if any of the channels used in its formula is bad. Its filter frequencies are the lower low-pass and the higher high-pass frequency and all notch frequencies of these channels. New channels have no locations.
+
+New channels of the type `"eeg"` are selected by `ch = "eeg"`, together with the recorded channels, e.g. by the average reference or ICA; use another type (e.g. `type = "other"`) to prevent it.
+
+To keep only the new channels, use `keep_channel()`; to get the signals as an array, use `extract_channel()`.
+
+# See also
+
+`reference()` (bipolar montages), `apply()`, `edit()`, `keep_channel()`, `delete_channel()`
+
+# Examples
+
+```julia
+add_channel!(eeg, "HEOG" => "EOG1 - EOG2")
+add_channel!(
+    eeg,
+    ["HEOG" => "EOG1 - EOG2", "VEOG" => "Fp1 - EOG1"];
+    type = "eog",
+)
+# the second formula uses the channel of the first one
+add_channel!(eeg, ["LE" => "(A1 + A2) / 2", "Cz-LE" => "Cz - LE"]; type = ["ref", "eeg"])
+```
+"""
+function add_channel!(
+    obj::NA.NEURO,
+    equations::Union{Pair{String, String}, Vector{Pair{String, String}}};
+    type::Union{Nothing, String, Vector{String}} = nothing,
+    unit::Union{Nothing, String, Vector{String}} = nothing,
+    pos::Union{Nothing, Int64} = nothing,
+)::Nothing
+    eqs = equations isa Pair ? [equations] : equations
+    n = length(eqs)
+    ch_n = nchannels(obj)
+
+    # validate before anything is calculated
+    n > 0 || throw(ArgumentError("At least one equation must be given."))
+    isnothing(pos) || _in(pos, (1, ch_n + 1), "pos")
+    for (name, v) in (("type", type), ("unit", unit))
+        v isa Vector && length(v) != n &&
+            throw(ArgumentError("Length of $name must be $n (number of equations)."))
+    end
+    lbl = first.(eqs)
+    any(isempty, lbl) && throw(ArgumentError("Labels cannot be empty."))
+    allunique(lbl) || throw(ArgumentError("New labels must be unique."))
+    dup = intersect(lbl, labels(obj))
+    isempty(dup) || throw(ArgumentError("Channel(s) $dup already exist."))
+
+    rec = obj.header.recording
+    _rec_filters!(rec)
+    # labels and header fields of the channels of the object and of the new channels
+    clabels = copy(labels(obj))
+    types = copy(rec[:channel_type])
+    units = copy(rec[:unit])
+    bad = Vector{Bool}(rec[:bad_channel])
+    lp = copy(rec[:lowpass])
+    hp = copy(rec[:highpass])
+    notch = copy(rec[:notch])
+
+    s = zeros(n, epoch_len(obj), nepochs(obj))
+    for (k, (l, f)) in enumerate(eqs)
+        f_func, idx = _formula_parse(clabels, f)
+        isempty(idx) &&
+            throw(ArgumentError("No channels in the formula of \"$l\": \"$f\"."))
+
+        t = type isa Vector ? type[k] : type
+        isnothing(t) || (t = lowercase(t))
+        if isnothing(t)
+            ts = unique(types[idx])
+            length(ts) > 1 && (ts = Base.filter(!=("ref"), ts))
+            length(ts) == 1 || throw(
+                ArgumentError(
+                    "Channels of the formula of \"$l\" are of different types ($(join(ts, ", "))): type must be given.",
+                ),
+            )
+            t = ts[1]
+        end
+        u = unit isa Vector ? unit[k] : unit
+        if isnothing(u)
+            us = unique(units[idx])
+            length(us) == 1 || throw(
+                ArgumentError(
+                    "Channels of the formula of \"$l\" have different units ($(join(repr.(us), ", "))): unit must be given.",
+                ),
+            )
+            u = _formula_keeps_unit(f_func, length(idx)) ? us[1] : ""
+        end
+
+        _formula_eval!(
+            @view(s[k, :, :]),
+            f_func,
+            (i, ep) ->
+                idx[i] <= ch_n ? @view(obj.data[idx[i], :, ep]) :
+                @view(s[idx[i] - ch_n, :, ep]),
+            length(idx),
+        )
+
+        push!(clabels, l)
+        push!(types, t)
+        push!(units, u)
+        push!(bad, any(bad[idx]))
+        push!(lp, minimum(lp[idx]))
+        push!(hp, maximum(hp[idx]))
+        push!(notch, sort(unique(reduce(vcat, notch[idx]))))
+    end
+
+    new = (ch_n + 1):(ch_n + n)
+    _add_channel!(obj; data = s, label = lbl, type = types[new], unit = units[new])
+    rec[:bad_channel][new] = bad[new]
+    rec[:lowpass][new] = lp[new]
+    rec[:highpass][new] = hp[new]
+    rec[:notch][new] = notch[new]
+    _move_new_channels!(obj, ch_n, pos)
+
+    kw = (; (k => v for (k, v) in pairs((; type, unit, pos)) if !isnothing(v))...)
+    return _history!(obj, "add_channel", kw; args = (eqs,))
+end
+
+# compile the formula `f` into a function of the channels it uses; returns the function and the
+# numbers of these channels (in the order of the arguments)
+function _formula_parse(clabels::Vector{String}, f::String)::Tuple{Function, Vector{Int64}}
+    # a label matches only as a whole token, not inside another label or a function name
+    # (e.g. "Fp1" does not match in "Fp10", a channel "E" does not match in "mean")
+    token(l) = Regex("(?<![A-Za-z0-9_])\\Q" * l * "\\E(?![A-Za-z0-9_])")
+
+    # replace channel labels with numbered variable names, e.g. "Fp1 + Fp2" → "_x1 + _x2";
+    # longer labels first, so that a shorter label can never match part of a longer one
+    idx = Int64[]
+    f_var = f
+    for i in sort(eachindex(clabels); by = i -> length(clabels[i]), rev = true)
+        occursin(token(clabels[i]), f_var) || continue
+        push!(idx, i)
+        f_var = replace(f_var, token(clabels[i]) => "_x$(length(idx))")
+    end
+
+    # parse and compile the formula once (a local function: no global state shared between
+    # concurrent calls)
+    arg_list = Base.join(["_x$k" for k in eachindex(idx)], ", ")
+    f_func = try
+        eval(Meta.parse("($arg_list) -> @. $f_var"))
+    catch
+        nothing
+    end
+    f_func isa Function || throw(
+        ArgumentError("Formula is incorrect, check channel labels and operators: \"$f\"."),
+    )
+
+    return f_func, idx
+end
+
+# evaluate the compiled formula of `n` channels for every epoch; `sig(k, ep)`: signal of its k-th
+# channel, `out`: samples × epochs
+function _formula_eval!(
+    out::AbstractMatrix,
+    f_func::Function,
+    sig::Function,
+    n::Int64,
+)::Nothing
+    # first epoch: formula errors (e.g. unknown channel labels, which are parsed as undefined
+    # variables) are reported as an ArgumentError
+    args = ntuple(k -> sig(k, 1), n)
+    try
+        out[:, 1] .= Base.invokelatest(f_func, args...)
+    catch err
+        throw(
+            ArgumentError(
+                "Formula cannot be evaluated, check channel labels and operators: " *
+                sprint(showerror, err),
+            ),
+        )
+    end
+
+    # @view avoids copying channel slices; ntuple builds the argument list
+    Threads.@threads for ep_idx = 2:size(out, 2)
+        local args = ntuple(k -> sig(k, ep_idx), n)
+        out[:, ep_idx] .= Base.invokelatest(f_func, args...)
+    end
+
+    return nothing
+end
+
+# true if the result of the compiled formula of `n` channels is in the unit of the channels: twice
+# as large signals give a result twice as large (e.g. differences, averages, rectified signal, but
+# not power or ratios)
+function _formula_keeps_unit(f_func::Function, n::Int64)::Bool
+    n == 0 && return false
+    x = [[1.3 + k, 0.7 / k, 0.4 * k - 2.1] for k = 1:n]
+    return try
+        y1 = Base.invokelatest(f_func, x...)
+        y2 = Base.invokelatest(f_func, [2 .* v for v in x]...)
+        isapprox(y2, 2 .* y1)
+    catch
+        false
+    end
+end
+
+# move the channels added after the channel number `ch_n` to the position `pos` (all per-channel
+# fields follow the channels)
+function _move_new_channels!(
+    obj::NA.NEURO,
+    ch_n::Int64,
+    pos::Union{Nothing, Int64},
+)::Nothing
+    !isnothing(pos) && pos <= ch_n &&
+        _select_channels!(
+            obj, vcat(1:(pos - 1), (ch_n + 1):nchannels(obj), pos:ch_n),
+        )
     return nothing
 end
 

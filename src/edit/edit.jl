@@ -3,7 +3,7 @@ export edit!
 
 # keyword arguments of the elements that can be edited
 const _EDIT_ARGS = (
-    channels = (:ch, :name, :type, :unit, :data, :clabels, :gui),
+    channels = (:ch, :name, :type, :unit, :bad, :data, :clabels, :gui),
     locs = (
         :ch, :x, :y, :z, :theta, :radius, :theta_sph, :radius_sph, :phi_sph, :system,
         :unit, :gui,
@@ -62,6 +62,7 @@ Channels (`:channels`):
 - `name::String`: new label (one channel only); the channel locations and the markers of the channel are renamed, too
 - `type::String`: new type, e.g. `"eog"`; for MEG data the lists of magnetometers and gradiometers are updated
 - `unit::String`: new unit, e.g. `"mV"` (`""`: none); the signal is not rescaled
+- `bad::Bool`: if `true`, mark the channel(s) as bad, if `false`, unmark them (`ch = "bad"`: all channels marked as bad); the signal is not changed
 - `data::AbstractArray`: new signal, shape (channels, epoch length, epochs); channels in the order of the object
 - `clabels::Vector{String}`: new labels of all channels (unique, not empty); used without the other arguments
 - `gui::Bool=false`: if `true`, open the interactive editor
@@ -109,6 +110,7 @@ Header (`:header`):
 # channels
 eeg = edit(eeg, :channels; ch = "T3", name = "T7")
 eeg = edit(eeg, :channels; ch = ["A1", "A2"], type = "ref")
+eeg = edit(eeg, :channels; ch = ["T3", "O2"], bad = true)
 eeg = edit(eeg, :channels; ch = "Cz", data = extract_channel(eeg; ch = "Cz") .* 2)
 eeg = edit(eeg, :channels; clabels = uppercase.(labels(eeg)))
 # channel locations
@@ -186,6 +188,7 @@ Channels (`:channels`):
 - `name::String`: new label (one channel only); the channel locations and the markers of the channel are renamed, too
 - `type::String`: new type, e.g. `"eog"`; for MEG data the lists of magnetometers and gradiometers are updated
 - `unit::String`: new unit, e.g. `"mV"` (`""`: none); the signal is not rescaled
+- `bad::Bool`: if `true`, mark the channel(s) as bad, if `false`, unmark them (`ch = "bad"`: all channels marked as bad); the signal is not changed
 - `data::AbstractArray`: new signal, shape (channels, epoch length, epochs); channels in the order of the object
 - `clabels::Vector{String}`: new labels of all channels (unique, not empty); used without the other arguments
 - `gui::Bool=false`: if `true`, open the interactive editor
@@ -233,6 +236,7 @@ Header (`:header`):
 # channels
 edit!(eeg, :channels; ch = "T3", name = "T7")
 edit!(eeg, :channels; ch = ["A1", "A2"], type = "ref")
+edit!(eeg, :channels; ch = ["T3", "O2"], bad = true)
 edit!(eeg, :channels; ch = "Cz", data = extract_channel(eeg; ch = "Cz") .* 2)
 edit!(eeg, :channels; clabels = uppercase.(labels(eeg)))
 # channel locations
@@ -296,29 +300,32 @@ end
 
 # The functions below return the number of edited items.
 
-# edit channels: label, type, unit, signal; labels of all channels
+# edit channels: label, type, unit, bad channel mark, signal; labels of all channels
 function _edit_channels!(
     obj::NA.NEURO;
     ch::Union{Nothing, String, Vector{String}, Regex} = nothing,
     name::Union{Nothing, String} = nothing,
     type::Union{Nothing, String} = nothing,
     unit::Union{Nothing, String} = nothing,
+    bad::Union{Nothing, Bool} = nothing,
     data::Union{Nothing, AbstractArray} = nothing,
     clabels::Union{Nothing, Vector{String}} = nothing,
 )::Int64
     if !isnothing(clabels)
-        all(isnothing, (ch, name, type, unit, data)) ||
+        all(isnothing, (ch, name, type, unit, bad, data)) ||
             throw(ArgumentError("clabels cannot be used together with other arguments."))
         _set_labels!(obj, clabels)
         return length(clabels)
     end
 
     # validate before anything is changed
-    all(isnothing, (name, type, unit, data)) && throw(
-        ArgumentError("At least one of name, type, unit, data, clabels must be given."),
+    all(isnothing, (name, type, unit, bad, data)) && throw(
+        ArgumentError(
+            "At least one of name, type, unit, bad, data, clabels must be given.",
+        ),
     )
     isnothing(ch) &&
-        throw(ArgumentError("ch must be given to edit name, type, unit or data."))
+        throw(ArgumentError("ch must be given to edit name, type, unit, bad or data."))
     idx = get_channel(obj; ch = ch)
     if !isnothing(name)
         length(idx) == 1 ||
@@ -348,6 +355,7 @@ function _edit_channels!(
     for i in idx
         isnothing(type) || _set_channel_type!(obj, i, type)
         isnothing(unit) || (obj.header.recording[:unit][i] = unit)
+        isnothing(bad) || (obj.header.recording[:bad_channel][i] = bad)
         isnothing(name) || _rename_channel!(obj, i, name)
     end
     return length(idx)

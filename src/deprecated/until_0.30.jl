@@ -1094,3 +1094,20 @@ for k in keys(_SCOPED_PREFS)
         end
     end
 end
+
+export vch
+
+"""
+    vch(obj; f)
+
+Deprecated, use `add_channel(obj, "label" => f)`.
+"""
+function vch(obj::NA.NEURO; f::String)::Array{Float64, 3}
+    _deprecated("vch", "add_channel(obj, \"label\" => f)")
+    s = zeros(1, epoch_len(obj), nepochs(obj))
+    f_func, idx = _formula_parse(labels(obj), f)
+    _formula_eval!(
+        @view(s[1, :, :]), f_func, (k, ep) -> @view(obj.data[idx[k], :, ep]), length(idx),
+    )
+    return s
+end

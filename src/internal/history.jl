@@ -19,6 +19,7 @@ _hist_ok(v)::Bool =
         NA.BIN,
     } ||
     (v isa Tuple && all(_hist_ok, v)) ||
+    (v isa Pair && _hist_ok(v.first) && _hist_ok(v.second)) ||
     (v isa NamedTuple && all(_hist_ok, values(v))) ||
     (v isa AbstractArray && ndims(v) <= 2 && length(v) <= 256 && all(_hist_ok, v)) ||
     # labels (e.g. the channel order of a MEG recording)

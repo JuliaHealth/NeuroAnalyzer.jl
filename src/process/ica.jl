@@ -563,7 +563,7 @@ To avoid edge effects of the filter, which are common to all channels and would 
 
 Epoched objects: each epoch is filtered separately and the correlations are calculated over all epochs. The epochs should not be shorter than one period of the lowest frequency of the band (1 s for the default `eog_flim`; otherwise a warning is given), and short epochs (< 5 s) should be cut from a filtered signal (high-pass filter, line noise removed).
 
-Any channel can be used as a reference, e.g. a frontal EEG channel (`"Fp1"`) when there is no EOG channel, or a bipolar EOG channel created with `vch()`.
+Any channel can be used as a reference, e.g. a frontal EEG channel (`"Fp1"`) when there is no EOG channel, or a bipolar EOG channel created with `add_channel()`, e.g. `add_channel(eeg, "HEOG" => "EOG1 - EOG2")`.
 
 # Arguments
 

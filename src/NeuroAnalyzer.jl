@@ -510,7 +510,6 @@ include("edit/repair_boundaries.jl")
 include("edit/responses.jl")
 include("edit/sphinterpolate.jl")
 include("edit/trim.jl")
-include("edit/vch.jl")
 
 # process
 include("process/add_signal.jl")

@@ -61,6 +61,30 @@ end
 # the function of Julia that opens source files is extended, not replaced
 @test nameof(parentmodule(NA.edit)) === :InteractiveUtils
 
+@info "Test: edit(obj, :channels): bad"
+bad_ = o -> labels(o)[o.header.recording[:bad_channel]]
+@test isempty(bad_(e10))
+e10_tmp = edit(e10, :channels; ch = ["F3", "O2"], bad = true)
+@test bad_(e10_tmp) == ["F3", "O2"]
+@test isempty(bad_(e10))
+@test e10_tmp.data == e10.data
+@test e10_tmp.history[end] == "edit(obj, :channels; ch=[\"F3\", \"O2\"], bad=true)"
+# the other marks are kept; also with bad channels excluded by the preference
+edit!(e10_tmp, :channels; ch = "Fp1", bad = true, unit = "mV")
+@test bad_(e10_tmp) == ["Fp1", "F3", "O2"]
+@test e10_tmp.header.recording[:unit][1] == "mV"
+with_prefs(; exclude_bad_channels = true) do
+    return edit!(e10_tmp, :channels; ch = "F3", bad = false)
+end
+@test bad_(e10_tmp) == ["Fp1", "O2"]
+# all marks; the labels are stored in the history
+edit!(e10_tmp, :channels; ch = "bad", bad = false)
+@test isempty(bad_(e10_tmp))
+@test occursin("ch=[\"Fp1\", \"O2\"], bad=false", e10_tmp.history[end])
+@test_throws ArgumentError edit(e10, :channels; bad = true)
+@test_throws ArgumentError edit(e10, :channels; clabels = labels(e10), bad = true)
+@test_throws ArgumentError edit(e10, :channels; ch = "XX", bad = true)
+
 @info "Test: edit(obj, :channels): data"
 e10_tmp = edit(e10, :channels; ch = "F3", data = ones(1, epoch_len(e10), nepochs(e10)));
 @test e10_tmp.data[3, :, :] == ones(epoch_len(e10), nepochs(e10))
@@ -1605,26 +1629,93 @@ let e = deepcopy(e_rej), fs = sr(e), t = e.epoch_time, n = epoch_len(e)
     @test_throws ArgumentError artifact_table(e; by = :x)
 end
 
-@info "Test: vch()"
-v = vch(e10; f = "Fp1 - Fp2")
+@info "Test: add_channel(obj, equations)"
+# signal of a formula
+eq_ = (o, f) -> extract_channel(add_channel(o, "NEW" => f; unit = ""); ch = "NEW")
+v = eq_(e10, "Fp1 - Fp2")
 @test size(v) == (1, 2560, 10)
 @test v[1, :, :] == e10.data[1, :, :] .- e10.data[2, :, :]
 # the formula is element-wise: mean() of a single sample is the sample itself
-v = vch(e10; f = "mean(Fp1) + 0 * Cz")
+v = eq_(e10, "mean(Fp1) + 0 * Cz")
 @test v[1, :, :] ≈ e10.data[1, :, :]
-v = vch(e10; f = "2 * F3")
+v = eq_(e10, "2 * F3")
 @test v[1, :, :] == 2 .* e10.data[3, :, :]
-v = vch(e10; f = "Cz - (C3 + C4 + Fz + Pz) / 4")
+v = eq_(e10, "Cz - (C3 + C4 + Fz + Pz) / 4")
 @test v[1, :, 3] ≈
       e10.data[get_channel(e10; ch = "Cz")[1], :, 3] .-
       sum(e10.data[get_channel(e10; ch = ["C3", "C4", "Fz", "Pz"]), :, 3]; dims = 1)[:] ./ 4
-@test_throws ArgumentError vch(e10; f = "Fp1 +* Fp2")
 # many short epochs in parallel: every epoch is calculated from its own samples
-vch_e = epoch(eeg; ep_len = 0.5)
-vch_ref = vch_e.data[1, :, :] .- vch_e.data[2, :, :]
-@test all(_ -> vch(vch_e; f = "Fp1 - Fp2")[1, :, :] == vch_ref, 1:20)
-# unknown channel label
-@test_throws ArgumentError vch(e10; f = "Fp1 - Xyz")
+eq_e = keep_channel(epoch(eeg; ep_len = 0.5); ch = ["Fp1", "Fp2"])
+eq_ref = eq_e.data[1, :, :] .- eq_e.data[2, :, :]
+@test all(_ -> eq_(eq_e, "Fp1 - Fp2")[1, :, :] == eq_ref, 1:20)
+# the longest label is used
+e_l = edit(e10, :channels; ch = "Cz", name = "Fp1-Fp2")
+@test eq_(e_l, "Fp1-Fp2")[1, :, :] == extract_channel(e_l; ch = "Fp1-Fp2")[1, :, :]
+@test eq_(e_l, "Fp1 - Fp2") == eq_(e10, "Fp1 - Fp2")
+# channels of the header
+rec_ = (o, ch, k) -> o.header.recording[k][get_channel(o; ch = ch)[1]]
+e_q = deepcopy(e10)
+i_q = get_channel(e_q; ch = ["Fp1", "Fp2"])
+e_q.header.recording[:lowpass][i_q] = [40.0, 30.0]
+e_q.header.recording[:highpass][i_q] = [0.1, 0.5]
+e_q.header.recording[:notch][i_q[1]] = [50.0]
+edit!(e_q, :channels; ch = "Fp2", bad = true)
+# several equations; the second one uses the channel of the first one
+e_v = add_channel(e_q, ["D1" => "Fp1 - Fp2", "D2" => "D1 * 2 + F3", "D3" => "abs(F3)"])
+@test labels(e_v) == vcat(labels(e_q), ["D1", "D2", "D3"])
+@test e_v.data[1:nchannels(e_q), :, :] == e_q.data
+d_v = extract_channel(e_v; ch = "D1")
+@test d_v == eq_(e_q, "Fp1 - Fp2")
+@test extract_channel(e_v; ch = "D2") ≈ 2 .* d_v .+ extract_channel(e_q; ch = "F3")
+# header of the new channels: from the channels of the formula
+@test channel_type(e_v; ch = "D1") == "eeg" && rec_(e_v, "D1", :unit) == "μV"
+@test rec_(e_v, "D1", :lowpass) == 30.0 && rec_(e_v, "D1", :highpass) == 0.5
+@test rec_(e_v, "D1", :notch) == [50.0]
+@test [rec_(e_v, c, :bad_channel) for c in ["D1", "D2", "D3"]] == [true, true, false]
+@test length(e_v.history) == length(e_q.history) + 1
+@test e_v.history[end] ==
+      "add_channel(obj, [\"D1\" => \"Fp1 - Fp2\", \"D2\" => \"D1 * 2 + F3\", " *
+      "\"D3\" => \"abs(F3)\"])"
+# the call stored in the history gives the same channels
+e_h = Core.eval(@__MODULE__, :(obj -> $(Meta.parse(e_v.history[end]))))
+@test Base.invokelatest(e_h, e_q).data == e_v.data
+# one equation, type, unit and position
+add_channel!(e_q, "X" => "Fp1 - Fp2"; type = "EOG", unit = "mV", pos = 2)
+@test labels(e_q)[1:3] == ["Fp1", "X", "Fp2"]
+@test channel_type(e_q; ch = "X") == "eog" && rec_(e_q, "X", :unit) == "mV"
+@test rec_(e_q, "X", :bad_channel) && rec_(e_q, "X", :lowpass) == 30.0
+@test rec_(e_q, "Fp2", :lowpass) == 30.0 && rec_(e_q, "Fp1", :lowpass) == 40.0
+@test e_q.history[end] ==
+      "add_channel(obj, [\"X\" => \"Fp1 - Fp2\"]; type=\"EOG\", unit=\"mV\", pos=2)"
+# one type and unit per equation; the unit is not that of the channels
+e_v = add_channel(
+    e10, ["P" => "Fp1^2", "R" => "Fp1 / Fp2", "S" => "sqrt(Fp1^2 + Fp2^2)"];
+    type = ["other", "eeg", "eog"],
+)
+@test [rec_(e_v, c, :unit) for c in ["P", "R", "S"]] == ["", "", "μV"]
+@test [channel_type(e_v; ch = c) for c in ["P", "R", "S"]] == ["other", "eeg", "eog"]
+# channels of different types and units: must be given; reference channels are not counted
+e_t = edit(e10, :channels; ch = "F3", type = "eog")
+edit!(e_t, :channels; ch = "F4", type = "ref")
+edit!(e_t, :channels; ch = "C3", unit = "mV")
+@test_throws "of different types (eeg, eog)" add_channel(e_t, "A" => "Fp1 - F3")
+@test channel_type(add_channel(e_t, "A" => "Fp1 - F3"; type = "eog"); ch = "A") == "eog"
+@test channel_type(add_channel(e_t, "A" => "Fp1 - F4"); ch = "A") == "eeg"
+@test channel_type(add_channel(e_t, "A" => "2 * F4"); ch = "A") == "ref"
+@test_throws "different units" add_channel(e_t, "A" => "Fp1 - C3")
+@test rec_(add_channel(e_t, "A" => "Fp1 - 1000 * C3"; unit = "μV"), "A", :unit) == "μV"
+# the object is not changed if one of the equations is not valid
+e_t = deepcopy(e10)
+for (eq, kw) in (
+    (["A" => "Fp1", "Fp2" => "F3"], (;)), (["A" => "Fp1", "A" => "F3"], (;)),
+    ("" => "Fp1", (;)), (Pair{String, String}[], (;)), ("A" => "1 + 1", (;)),
+    (["A" => "Fp1", "B" => "Fp1 - Xyz"], (;)), (["A" => "B", "B" => "Fp1"], (;)),
+    ("A" => "Fp1 +* Fp2", (;)), ("A" => "Fp1", (; type = "none")),
+    ("A" => "Fp1", (; type = ["eeg", "eeg"])), ("A" => "Fp1", (; pos = 100)),
+)
+    @test_throws ArgumentError add_channel!(e_t, eq; kw...)
+end
+@test e_t.data == e10.data && labels(e_t) == labels(e10) && e_t.history == e10.history
 
 @info "Test: markers"
 mrk = DataFrame(

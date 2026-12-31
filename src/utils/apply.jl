@@ -22,7 +22,7 @@ The result may be a vector (e.g. `"cumsum(obj)"`, `"obj .^ 2"`) or a single numb
 
 # See also
 
-`vch()`
+`add_channel(obj, equations)` (formulas combining channels)
 
 # Examples
 
