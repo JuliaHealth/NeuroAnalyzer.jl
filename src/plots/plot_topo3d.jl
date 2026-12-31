@@ -425,7 +425,7 @@ function plot_topo3d(
         unit = locs_coord(obj).unit
         isempty(unit) && throw(
             ArgumentError(
-                "The unit of the channel locations is unknown; set it with set_locs_coord!().",
+                "The unit of the channel locations is unknown; set it with edit!(obj, :locs; unit = unit).",
             ),
         )
         # positions imported by import_fiff() (centered on the head sphere): back to the head

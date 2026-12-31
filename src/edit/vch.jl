@@ -18,7 +18,7 @@ The formula is evaluated element-wise, sample by sample (it is broadcast with `@
 
 # See also
 
-`apply()`, `append_channel()`
+`apply()`, `add_channel()`
 
 # Examples
 

@@ -1,5 +1,5 @@
 # Interactive channel / location editor (GLMakie)
-# opened by edit_locs(obj) and edit_locs!(obj)
+# opened by edit(obj) and edit!(obj)
 
 # characters accepted by the numeric text boxes
 _el_numchar(c::Char)::Bool = isdigit(c) || c in ('.', '-', '+', 'e', 'E')
@@ -25,7 +25,7 @@ function _el_top(locs::DataFrame, cart::Bool)
 end
 
 """
-    _edit_locs_build(obj)
+    _edit_build(obj)
 
 Build the interactive location editor for `obj` without displaying it. All edits are made
 on a copy of `obj`.
@@ -40,7 +40,7 @@ Named tuple:
 - `ctl::Dict{Symbol, Any}`: widgets (used by the tests)
 - `cur::Observable{Int64}`: current channel number
 """
-function _edit_locs_build(obj::NA.NEURO)
+function _edit_build(obj::NA.NEURO)
     _check_chtype(obj, ["eeg", "meg"])
     nchannels(obj) > 0 || throw(ArgumentError("OBJ must contain ≥ 1 channel."))
 
@@ -393,7 +393,7 @@ function _edit_locs_build(obj::NA.NEURO)
         if isempty(strip(s)) || s in labels(w)
             msg!("Label \"$s\" is empty or already used.")
         else
-            rename_channel!(w; ch = old, name = s)
+            edit!(w, :channels; ch = old, name = String(s))
             msg!("Channel $old renamed to $s.")
         end
         return redraw!()
@@ -402,16 +402,19 @@ function _edit_locs_build(obj::NA.NEURO)
     on(menu_type.selection) do t
         (syncing[] || isnothing(t)) && return nothing
         t == w.header.recording[:channel_type][cur[]] && return nothing
-        set_channel_type!(w; ch = labels(w)[cur[]], type = t)
+        ch = labels(w)[cur[]]
         u = _ch_units(t)
-        u in _CHANNEL_UNITS && (w.header.recording[:unit][cur[]] = u)
+        u in _CHANNEL_UNITS ? edit!(w, :channels; ch, type = t, unit = u) :
+        edit!(w, :channels; ch, type = t)
         msg!("Channel type set to $t.")
         return redraw!()
     end
 
     on(menu_unit.selection) do u
         (syncing[] || isnothing(u)) && return nothing
-        w.header.recording[:unit][cur[]] = u == "none" ? "" : u
+        unit = u == "none" ? "" : u
+        unit == w.header.recording[:unit][cur[]] ||
+            edit!(w, :channels; ch = labels(w)[cur[]], unit)
         return nothing
     end
 
@@ -566,7 +569,7 @@ function _edit_locs_build(obj::NA.NEURO)
 end
 
 """
-    _edit_locs_gui(obj)
+    _edit_gui(obj)
 
 Open the interactive location editor and wait until its window is closed.
 
@@ -575,16 +578,16 @@ Open the interactive location editor and wait until its window is closed.
 - `Union{Nothing, NeuroAnalyzer.NEURO}`: edited copy of `obj` if the changes were applied,
   `nothing` if cancelled
 """
-function _edit_locs_gui(obj::NA.NEURO)::Union{Nothing, NA.NEURO}
-    ed = _edit_locs_build(obj)
-    screen = GLMakie.Screen(; title = "NeuroAnalyzer: edit_locs()")
+function _edit_gui(obj::NA.NEURO)::Union{Nothing, NA.NEURO}
+    ed = _edit_build(obj)
+    screen = GLMakie.Screen(; title = "NeuroAnalyzer: edit()")
     on(_ -> close(screen), ed.ctl[:apply].clicks)
     on(_ -> close(screen), ed.ctl[:cancel].clicks)
     _show_maximized(ed.fig; screen = screen)
     ed.applied[] || return nothing
     _history!(
         ed.obj,
-        "edit_locs",
+        "edit",
         NamedTuple();
         note = "<not stored: interactive edits of the locations>",
     )

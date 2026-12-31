@@ -2,8 +2,6 @@ export delete_marker
 export delete_marker!
 export add_marker
 export add_marker!
-export edit_marker
-export edit_marker!
 export channel2marker
 export channel2marker!
 export add_markers
@@ -90,7 +88,7 @@ Delete markers: by number (`n`) or by value and/or type.
 
 # See also
 
-`add_marker()`, `edit_marker()`, `info()`
+`add_marker()`, `edit()`, `info()`
 
 # Examples
 
@@ -134,7 +132,7 @@ Delete markers in-place: by number (`n`) or by value and/or type.
 
 # See also
 
-`add_marker()`, `edit_marker()`, `info()`
+`add_marker()`, `edit()`, `info()`
 
 # Examples
 
@@ -185,7 +183,7 @@ Append a new marker.
 
 # See also
 
-`add_markers()`, `edit_marker()`, `delete_marker()`, `channel2marker()`
+`add_markers()`, `edit()`, `delete_marker()`, `channel2marker()`
 
 # Examples
 
@@ -229,7 +227,7 @@ Add a marker in-place.
 
 # See also
 
-`add_markers()`, `edit_marker()`, `delete_marker()`, `channel2marker()`
+`add_markers()`, `edit()`, `delete_marker()`, `channel2marker()`
 
 # Examples
 
@@ -275,53 +273,8 @@ function add_marker!(
     return nothing
 end
 
-"""
-    edit_marker(obj; <keyword arguments>)
-
-Edit markers: change the value, type, start time, duration or channels of one or more markers, rename and merge values, or shift markers by a fixed delay.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-
-Markers to edit (without `n`, `value` and `type`: all markers):
-
-- `n::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}}=nothing`: marker number(s)
-- `value::Union{Nothing, String, Vector{String}, Regex}=nothing`: marker value(s) or regex
-- `type::Union{Nothing, String, Vector{String}, Regex}=nothing`: marker type(s) or regex
-
-Changes (at least one must be given):
-
-- `new_value::Union{Nothing, String, AbstractDict}=nothing`: new value; several values merged into one (e.g. the codes of all target stimuli into `"target"`), or a dictionary of old => new values (values not in the dictionary are not changed)
-- `new_type::Union{Nothing, String}=nothing`: new type: `"stim"`, `"response"`, `"annotation"`, `"BAD"` (bad segment), `"boundary"` (discontinuity), `"epoch"` or `"other"`
-- `start::Union{Nothing, Real}=nothing`: new start time in seconds (one marker only)
-- `len::Union{Nothing, Real}=nothing`: new duration in seconds
-- `ch::Union{Nothing, String, Vector{String}}=nothing`: new channel label(s); `""` (or `String[]`) means all channels
-- `shift::Union{Nothing, Real, AbstractDict}=nothing`: delay in seconds added to the start times (positive: markers are moved later), e.g. to correct the trigger-to-stimulus lag of the monitor or audio measured with a photodiode or microphone; one delay for all edited markers, or a dictionary of marker value => delay (e.g. different delays of visual and auditory stimuli; values are looked up before `new_value` is applied, markers with values not in the dictionary are not shifted); markers moved outside the signal are deleted (with a warning), markers ending after the signal end are shortened
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: output NEURO object
-
-# See also
-
-`add_marker()`, `delete_marker()`, `info()`
-
-# Examples
-
-```julia
-# one marker
-eeg = edit_marker(eeg; n = 2, start = 45, len = 0.5)
-# merge values
-eeg = edit_marker(eeg; value = ["s70", "s71"], new_value = "target")
-# rename values
-eeg = edit_marker(eeg; new_value = Dict("start" => "on", "stop" => "off"))
-# latency correction, also for each value
-eeg = edit_marker(eeg; type = "stim", shift = 0.023)
-eeg = edit_marker(eeg; shift = Dict("on" => 0.023, "off" => 0.008))
-```
-"""
-function edit_marker(
+# edit markers, see edit(obj, :markers); returns the number of the edited markers
+function _edit_markers!(
     obj::NA.NEURO;
     n::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}} = nothing,
     value::Union{Nothing, String, Vector{String}, Regex} = nothing,
@@ -332,82 +285,7 @@ function edit_marker(
     len::Union{Nothing, Real} = nothing,
     ch::Union{Nothing, String, Vector{String}} = nothing,
     shift::Union{Nothing, Real, AbstractDict} = nothing,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    edit_marker!(
-        obj_new;
-        n = n,
-        value = value,
-        type = type,
-        new_value = new_value,
-        new_type = new_type,
-        start = start,
-        len = len,
-        ch = ch,
-        shift = shift,
-    )
-
-    return obj_new
-end
-
-"""
-    edit_marker!(obj; <keyword arguments>)
-
-Edit markers in-place: change the value, type, start time, duration or channels of one or more markers, rename and merge values, or shift markers by a fixed delay.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-
-Markers to edit (without `n`, `value` and `type`: all markers):
-
-- `n::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}}=nothing`: marker number(s)
-- `value::Union{Nothing, String, Vector{String}, Regex}=nothing`: marker value(s) or regex
-- `type::Union{Nothing, String, Vector{String}, Regex}=nothing`: marker type(s) or regex
-
-Changes (at least one must be given):
-
-- `new_value::Union{Nothing, String, AbstractDict}=nothing`: new value; several values merged into one (e.g. the codes of all target stimuli into `"target"`), or a dictionary of old => new values (values not in the dictionary are not changed)
-- `new_type::Union{Nothing, String}=nothing`: new type: `"stim"`, `"response"`, `"annotation"`, `"BAD"` (bad segment), `"boundary"` (discontinuity), `"epoch"` or `"other"`
-- `start::Union{Nothing, Real}=nothing`: new start time in seconds (one marker only)
-- `len::Union{Nothing, Real}=nothing`: new duration in seconds
-- `ch::Union{Nothing, String, Vector{String}}=nothing`: new channel label(s); `""` (or `String[]`) means all channels
-- `shift::Union{Nothing, Real, AbstractDict}=nothing`: delay in seconds added to the start times (positive: markers are moved later), e.g. to correct the trigger-to-stimulus lag of the monitor or audio measured with a photodiode or microphone; one delay for all edited markers, or a dictionary of marker value => delay (e.g. different delays of visual and auditory stimuli; values are looked up before `new_value` is applied, markers with values not in the dictionary are not shifted); markers moved outside the signal are deleted (with a warning), markers ending after the signal end are shortened
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`add_marker()`, `delete_marker()`, `info()`
-
-# Examples
-
-```julia
-# one marker
-edit_marker!(eeg; n = 2, start = 45, len = 0.5)
-# merge values
-edit_marker!(eeg; value = ["s70", "s71"], new_value = "target")
-# rename values
-edit_marker!(eeg; new_value = Dict("start" => "on", "stop" => "off"))
-# latency correction, also for each value
-edit_marker!(eeg; type = "stim", shift = 0.023)
-edit_marker!(eeg; shift = Dict("on" => 0.023, "off" => 0.008))
-```
-"""
-function edit_marker!(
-    obj::NA.NEURO;
-    n::Union{Nothing, Int64, Vector{Int64}, AbstractUnitRange{Int64}} = nothing,
-    value::Union{Nothing, String, Vector{String}, Regex} = nothing,
-    type::Union{Nothing, String, Vector{String}, Regex} = nothing,
-    new_value::Union{Nothing, String, AbstractDict} = nothing,
-    new_type::Union{Nothing, String} = nothing,
-    start::Union{Nothing, Real} = nothing,
-    len::Union{Nothing, Real} = nothing,
-    ch::Union{Nothing, String, Vector{String}} = nothing,
-    shift::Union{Nothing, Real, AbstractDict} = nothing,
-)::Nothing
+)::Int64
     # validate
     _has_markers(obj) || throw(ArgumentError("OBJ has no markers."))
     all(isnothing, (new_value, new_type, start, len, ch, shift)) && throw(
@@ -448,7 +326,7 @@ function edit_marker!(
     end
     if isempty(idx)
         _warn("No markers match; nothing changed.")
-        return nothing
+        return 0
     end
 
     # delays: one for all markers or per value (looked up before the values are changed)
@@ -497,13 +375,7 @@ function edit_marker!(
     sort!(m, :start)
     length(idx) > 1 && _info("$(length(idx)) markers edited")
 
-    _history!(
-        obj,
-        "edit_marker",
-        (; n, value, type, new_value, new_type, start, len, ch, shift),
-    )
-
-    return nothing
+    return length(idx)
 end
 
 """
@@ -533,7 +405,7 @@ With `thr`, events are detected in an analog channel (e.g. photodiode, microphon
 
 # See also
 
-`add_marker()`, `edit_marker()`, `delete_marker()`, `plot_markers()`
+`add_marker()`, `edit()`, `delete_marker()`, `plot_markers()`
 
 # Examples
 
@@ -592,7 +464,7 @@ With `thr`, events are detected in an analog channel (e.g. photodiode, microphon
 
 # See also
 
-`add_marker()`, `edit_marker()`, `delete_marker()`, `plot_markers()`
+`add_marker()`, `edit()`, `delete_marker()`, `plot_markers()`
 
 # Examples
 
@@ -673,7 +545,7 @@ The provided DataFrame must start with the columns `type`, `start`, `length`, `v
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `markers::DataFrame`: marker table; the times are relative to the start of the recording (use `edit_marker()` to correct a fixed delay)
+- `markers::DataFrame`: marker table; the times are relative to the start of the recording (use `edit()` to correct a fixed delay)
 - `merge::Bool=false`: if `true`, add `markers` to the markers of `obj` and sort all of them by time; otherwise replace the markers of `obj`
 - `dedup::Bool=merge`: if `true`, remove duplicates from the resulting table: markers of the same type, value and channels, with the same start and length (within `tol`). The first one is kept (when merging: the marker of `obj`), its missing extra columns are filled with the values of the duplicate
 - `tol::Real=0.5 / sr(obj)`: largest difference of the start and of the length of duplicates (s); default: half a sample
@@ -684,7 +556,7 @@ The provided DataFrame must start with the columns `type`, `start`, `length`, `v
 
 # See also
 
-`import_markers()`, `add_marker()`, `edit_marker()`, `delete_marker()`
+`import_markers()`, `add_marker()`, `edit()`, `delete_marker()`
 
 # Examples
 
@@ -717,7 +589,7 @@ The provided DataFrame must start with the columns `type`, `start`, `length`, `v
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `markers::DataFrame`: marker table; the times are relative to the start of the recording (use `edit_marker()` to correct a fixed delay)
+- `markers::DataFrame`: marker table; the times are relative to the start of the recording (use `edit()` to correct a fixed delay)
 - `merge::Bool=false`: if `true`, add `markers` to the markers of `obj` and sort all of them by time; otherwise replace the markers of `obj`
 - `dedup::Bool=merge`: if `true`, remove duplicates from the resulting table: markers of the same type, value and channels, with the same start and length (within `tol`). The first one is kept (when merging: the marker of `obj`), its missing extra columns are filled with the values of the duplicate
 - `tol::Real=0.5 / sr(obj)`: largest difference of the start and of the length of duplicates (s); default: half a sample
@@ -728,7 +600,7 @@ The provided DataFrame must start with the columns `type`, `start`, `length`, `v
 
 # See also
 
-`import_markers()`, `add_marker()`, `edit_marker()`, `delete_marker()`
+`import_markers()`, `add_marker()`, `edit()`, `delete_marker()`
 
 # Examples
 

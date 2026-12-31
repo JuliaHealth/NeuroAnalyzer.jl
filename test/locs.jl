@@ -102,7 +102,7 @@ locs_sph2pol!(locs_tmp)
 @test locs_tmp[1, :loc_radius] == 1.0
 @test locs_tmp[1, :loc_theta] == 0.0
 
-@info "Test: edit_locs()"
+@info "Test: edit(obj, :locs)"
 eeg_tmp = deepcopy(eeg)
 @test locs_details(eeg_tmp, ch = "Fp1", out = false)≈₂(
     label = "Fp1",
@@ -115,7 +115,7 @@ eeg_tmp = deepcopy(eeg)
     radius_sph = 1.0,
     phi_sph = -2.0,
 )
-eeg_tmp = edit_locs(eeg_tmp; ch = "Fp1", x = 0.5)
+eeg_tmp = edit(eeg_tmp, :locs; ch = "Fp1", x = 0.5)
 @test locs_details(eeg_tmp, ch = "Fp1", out = false)≈₂(
     label = "Fp1",
     theta_pl = 108.0,
@@ -127,7 +127,7 @@ eeg_tmp = edit_locs(eeg_tmp; ch = "Fp1", x = 0.5)
     radius_sph = 1.0,
     phi_sph = -2.0,
 )
-edit_locs!(eeg_tmp; ch = "Fp1", x = 0.5)
+edit!(eeg_tmp, :locs; ch = "Fp1", x = 0.5)
 @test locs_details(eeg_tmp, ch = "Fp1", out = false)≈₂(
     label = "Fp1",
     theta_pl = 108.0,
@@ -421,19 +421,22 @@ eeg_tmp = add_locs(eeg; locs = locs)
 fp1 = findfirst(==("Fp1"), eeg_tmp.locs[!, :label])
 @test xyz(eeg_tmp.locs, fp1) == xyz(locs, findfirst(==("Fp1"), locs[!, :label]))
 
-@info "Test: edit_locs() values"
-eeg_tmp = edit_locs(eeg; ch = "Fp1", theta = 100.0, name = "Fp1x", type = "eog")
-@test labels(eeg_tmp)[1] == "Fp1x"
-@test eeg_tmp.header.recording[:channel_type][1] == "eog"
-@test labels(eeg)[1] == "Fp1"
-@test_throws ArgumentError edit_locs(eeg; ch = "no_such_channel", x = 1.0)
-# coordinates, name or type without ch: error (no editor window is opened)
-@test_throws ArgumentError edit_locs(eeg; x = 1.0)
-@test_throws ArgumentError edit_locs!(eeg; name = "x")
+@info "Test: edit(obj, :locs) values"
+eeg_tmp = edit(eeg, :locs; ch = "Fp1", theta = 100.0, system = "Other", unit = "mm")
+@test eeg_tmp.locs[findfirst(==("Fp1"), eeg_tmp.locs.label), :loc_theta] == 100
+@test locs_coord(eeg_tmp) == (system = "Other", unit = "mm", guessed = false)
+@test eeg_tmp.history[end] ==
+      "edit(obj, :locs; ch=\"Fp1\", theta=100.0, system=\"Other\", unit=\"mm\")"
+@test_throws ArgumentError edit(eeg, :locs; ch = "no_such_channel", x = 1.0)
+# coordinates without ch, ch without coordinates: error (no editor window is opened)
+@test_throws ArgumentError edit(eeg, :locs; x = 1.0)
+@test_throws ArgumentError edit(eeg, :locs; ch = "Fp1")
+@test_throws ArgumentError edit(eeg, :locs; ch = "Fp1", x = 1.0, gui = true)
+@test_throws ArgumentError edit!(eeg, :locs; name = "x")
 
-@info "Test: edit_locs() interactive editor"
+@info "Test: edit() interactive editor"
 # the editor is built without displaying it; widgets are driven programmatically
-ed = NA._edit_locs_build(eeg)
+ed = NA._edit_build(eeg)
 c = ed.ctl
 @test ed.cur[] == 1
 c[:next].clicks[] += 1
@@ -477,6 +480,13 @@ c[:norm].clicks[] += 1
 NA.GLMakie.Makie.set!(c[:label], "Fp1x")
 @test labels(ed.obj)[1] == "Fp1x"
 @test "Fp1x" in ed.obj.locs[!, :label]
+# changes of the channels are recorded in the history
+@test ed.obj.history[end] == "edit(obj, :channels; ch=\"Fp1\", name=\"Fp1x\")"
+c[:type].i_selected[] = findfirst(==("eog"), c[:type].options[])
+@test channel_type(ed.obj; ch = "Fp1x") == "eog"
+@test startswith(ed.obj.history[end], "edit(obj, :channels; ch=\"Fp1x\", type=\"eog\"")
+c[:unit].i_selected[] = findfirst(==("mV"), c[:unit].options[])
+@test ed.obj.history[end] == "edit(obj, :channels; ch=\"Fp1x\", unit=\"mV\")"
 # deleting needs a confirming second click
 c[:delete].clicks[] += 1
 @test nchannels(ed.obj) == nchannels(eeg)
@@ -505,7 +515,7 @@ out = mktemp() do path, io
 end
 @test occursin("Fp1", out)
 
-@info "Test: locs_coord(), set_locs_coord!()"
+@info "Test: locs_coord(), edit!(obj, :locs): system, unit"
 # unit guessed from the head size (median distance from the origin)
 l1 = DataFrame(:label => ["a", "b", "c"], :loc_x => [0.08, 0.0, -0.08],
     :loc_y => [0.0, 0.09, 0.0], :loc_z => [0.0, 0.0, 0.085])
@@ -528,13 +538,13 @@ l1.loc_z ./= 85
 e2 = deepcopy(eeg)
 c = locs_coord(e2)
 @test c.system == "" && c.unit == "" && c.guessed
-set_locs_coord!(e2; system = "Other", unit = "mm")
+edit!(e2, :locs; system = "Other", unit = "mm")
 @test locs_coord(e2) == (system = "Other", unit = "mm", guessed = false)
 # copy
-e4 = set_locs_coord(eeg; system = "CapTrak", unit = "cm")
+e4 = edit(eeg, :locs; system = "CapTrak", unit = "cm")
 @test locs_coord(e4) == (system = "CapTrak", unit = "cm", guessed = false)
 @test locs_coord(eeg).guessed
-@test occursin("set_locs_coord!", e2.history[end])
+@test occursin("edit(obj, :locs; system=", e2.history[end])
 # deleting channels keeps the stored values
 delete_channel!(e2; ch = "Fp1")
 @test locs_coord(e2).unit == "mm" && !locs_coord(e2).guessed
@@ -545,17 +555,17 @@ e2.locs[1, :loc_x] += 0.1
 locs_scale!(e2.locs; r = 10.0)
 @test locs_coord(e2).guessed && locs_coord(e2).system == ""
 # rotated: the system no longer applies, the unit does
-e7 = set_locs_coord(eeg; system = "CapTrak", unit = "mm")
+e7 = edit(eeg, :locs; system = "CapTrak", unit = "mm")
 locs_rotz!(e7.locs; a = 30)
 @test locs_coord(e7) == (system = "", unit = "mm", guessed = false)
 # unknown stored unit: guessed, system kept
 e3 = deepcopy(eeg)
-set_locs_coord!(e3; system = "CapTrak", unit = "")
+edit!(e3, :locs; system = "CapTrak", unit = "")
 @test locs_coord(e3).system == "CapTrak" && locs_coord(e3).guessed
-@test_throws ArgumentError set_locs_coord!(e3; unit = "inch")
+@test_throws ArgumentError edit!(e3, :locs; unit = "inch")
 e5 = deepcopy(eeg)
 e5.locs = NA._initialize_locs()
-@test_throws ArgumentError set_locs_coord!(e5)
+@test_throws ArgumentError edit!(e5, :locs; unit = "mm")
 # ELC files: UnitPosition
 e6 = deepcopy(eeg)
 load_locs!(e6; file_name = joinpath(testfiles_path, "locs", "locs.elc"))

@@ -439,7 +439,7 @@ function locs_project!(
     isempty(c.unit) &&
         throw(
             ArgumentError(
-                "The unit of the channel locations is unknown; set it with set_locs_coord!().",
+                "The unit of the channel locations is unknown; set it with edit!(obj, :locs; unit = unit).",
             ),
         )
     eeg = get_channel(obj; type = "eeg")

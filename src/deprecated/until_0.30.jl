@@ -7,19 +7,33 @@
 
 export add_label
 export add_label!
+export add_note
+export add_note!
 export amp_at
+export append_channel
+export append_channel!
 export append_epoch
 export append_epoch!
 export avgamp_at
 export channel_info
 export channel_stats
+export delete_note
+export delete_note!
 export describe
+export edit_channel
+export edit_channel!
+export edit_locs
+export edit_locs!
+export edit_marker
+export edit_marker!
 export epoch_stats
 export erp_auc
 export erp_gfp
 export erp_gfp_norm
 export erp_peaks
 export header
+export insert_channel
+export insert_channel!
 export join_epoch
 export join_epoch!
 export maxamp_at
@@ -31,6 +45,14 @@ export plot_erp_topo
 export plot_mep
 export plot_mep_stack
 export plot_study_erp
+export rename_channel
+export rename_channel!
+export replace_channel
+export replace_channel!
+export set_channel_type
+export set_channel_type!
+export set_locs_coord
+export set_locs_coord!
 export study_average
 export study_erp
 export to_df
@@ -40,21 +62,21 @@ export view_marker
 """
     add_label(obj; <keyword arguments>)
 
-Deprecated, use `add_labels()` (the same arguments).
+Deprecated, use `edit(obj, :channels; clabels = clabels)`.
 """
-function add_label(obj::NA.NEURO; kwargs...)::NA.NEURO
-    _deprecated("add_label", "add_labels")
-    return add_labels(obj; kwargs...)
+function add_label(obj::NA.NEURO; clabels::Vector{String})::NA.NEURO
+    _deprecated("add_label", "edit(obj, :channels; clabels = clabels)")
+    return edit(obj, :channels; clabels)
 end
 
 """
     add_label!(obj; <keyword arguments>)
 
-Deprecated, use `add_labels!()` (the same arguments).
+Deprecated, use `edit!(obj, :channels; clabels = clabels)`.
 """
-function add_label!(obj::NA.NEURO; kwargs...)::Nothing
-    _deprecated("add_label!", "add_labels!")
-    return add_labels!(obj; kwargs...)
+function add_label!(obj::NA.NEURO; clabels::Vector{String})::Nothing
+    _deprecated("add_label!", "edit!(obj, :channels; clabels = clabels)")
+    return edit!(obj, :channels; clabels)
 end
 
 """
@@ -529,4 +551,283 @@ Deprecated, use `summary_stats()` (the same arguments).
 function Base.summary(x1::AbstractArray, x2::AbstractArray, xs::AbstractArray...; kwargs...)
     _deprecated("summary", "summary_stats")
     return summary_stats(x1, x2, xs...; kwargs...)
+end
+
+"""
+    add_note(obj; <keyword arguments>)
+
+Deprecated, use `edit(obj, :header; note = note)`.
+"""
+function add_note(obj::NA.NEURO; note::String)::NA.NEURO
+    _deprecated("add_note", "edit(obj, :header; note = note)")
+    return edit(obj, :header; note)
+end
+
+"""
+    add_note!(obj; <keyword arguments>)
+
+Deprecated, use `edit!(obj, :header; note = note)`.
+"""
+function add_note!(obj::NA.NEURO; note::String)::Nothing
+    _deprecated("add_note!", "edit!(obj, :header; note = note)")
+    return edit!(obj, :header; note)
+end
+
+"""
+    delete_note(obj)
+
+Deprecated, use `edit(obj, :header; note = "")`.
+"""
+function delete_note(obj::NA.NEURO)::NA.NEURO
+    _deprecated("delete_note", "edit(obj, :header; note = \"\")")
+    return edit(obj, :header; note = "")
+end
+
+"""
+    delete_note!(obj)
+
+Deprecated, use `edit!(obj, :header; note = "")`.
+"""
+function delete_note!(obj::NA.NEURO)::Nothing
+    _deprecated("delete_note!", "edit!(obj, :header; note = \"\")")
+    return edit!(obj, :header; note = "")
+end
+
+"""
+    edit_channel(obj; <keyword arguments>)
+
+Deprecated, use `edit(obj, :channels; ch = ch, name = name, type = type)`.
+"""
+function edit_channel(obj::NA.NEURO; ch::String, field::Symbol, value::String)::NA.NEURO
+    k = field === :label ? "name" : "type"
+    _deprecated("edit_channel", "edit(obj, :channels; ch = ch, $k = value)")
+    isempty(value) && throw(ArgumentError("value cannot be empty."))
+    _check_var(field, [:channel_type, :label], "field")
+    ch = labels(obj)[_single_channel(obj, ch)]
+    field === :label && return edit(obj, :channels; ch, name = value)
+    return edit(obj, :channels; ch, type = value)
+end
+
+"""
+    edit_channel!(obj; <keyword arguments>)
+
+Deprecated, use `edit!(obj, :channels; ch = ch, name = name, type = type)`.
+"""
+function edit_channel!(obj::NA.NEURO; ch::String, field::Symbol, value::String)::Nothing
+    k = field === :label ? "name" : "type"
+    _deprecated("edit_channel!", "edit!(obj, :channels; ch = ch, $k = value)")
+    isempty(value) && throw(ArgumentError("value cannot be empty."))
+    _check_var(field, [:channel_type, :label], "field")
+    ch = labels(obj)[_single_channel(obj, ch)]
+    field === :label && return edit!(obj, :channels; ch, name = value)
+    return edit!(obj, :channels; ch, type = value)
+end
+
+"""
+    rename_channel(obj; <keyword arguments>)
+
+Deprecated, use `edit(obj, :channels; ch = ch, name = name)`.
+"""
+function rename_channel(obj::NA.NEURO; ch::String, name::String)::NA.NEURO
+    _deprecated("rename_channel", "edit(obj, :channels; ch = ch, name = name)")
+    return edit(obj, :channels; ch, name)
+end
+
+"""
+    rename_channel!(obj; <keyword arguments>)
+
+Deprecated, use `edit!(obj, :channels; ch = ch, name = name)`.
+"""
+function rename_channel!(obj::NA.NEURO; ch::String, name::String)::Nothing
+    _deprecated("rename_channel!", "edit!(obj, :channels; ch = ch, name = name)")
+    return edit!(obj, :channels; ch, name)
+end
+
+"""
+    set_channel_type(obj; <keyword arguments>)
+
+Deprecated, use `edit(obj, :channels; ch = ch, type = type)`.
+"""
+function set_channel_type(obj::NA.NEURO; ch::String, type::String)::NA.NEURO
+    _deprecated("set_channel_type", "edit(obj, :channels; ch = ch, type = type)")
+    ch = labels(obj)[_single_channel(obj, ch)]
+    return edit(obj, :channels; ch, type)
+end
+
+"""
+    set_channel_type!(obj; <keyword arguments>)
+
+Deprecated, use `edit!(obj, :channels; ch = ch, type = type)`.
+"""
+function set_channel_type!(obj::NA.NEURO; ch::String, type::String)::Nothing
+    _deprecated("set_channel_type!", "edit!(obj, :channels; ch = ch, type = type)")
+    ch = labels(obj)[_single_channel(obj, ch)]
+    return edit!(obj, :channels; ch, type)
+end
+
+"""
+    edit_marker(obj; <keyword arguments>)
+
+Deprecated, use `edit(obj, :markers; <keyword arguments>)`.
+"""
+function edit_marker(obj::NA.NEURO; kwargs...)::NA.NEURO
+    _deprecated("edit_marker", "edit(obj, :markers; ...)")
+    return edit(obj, :markers; kwargs...)
+end
+
+"""
+    edit_marker!(obj; <keyword arguments>)
+
+Deprecated, use `edit!(obj, :markers; <keyword arguments>)`.
+"""
+function edit_marker!(obj::NA.NEURO; kwargs...)::Nothing
+    _deprecated("edit_marker!", "edit!(obj, :markers; ...)")
+    return edit!(obj, :markers; kwargs...)
+end
+
+"""
+    set_locs_coord(obj; <keyword arguments>)
+
+Deprecated, use `edit(obj, :locs; system = system, unit = unit)`.
+"""
+function set_locs_coord(
+    obj::NA.NEURO;
+    system::Union{Nothing, String} = nothing,
+    unit::Union{Nothing, String} = nothing,
+)::NA.NEURO
+    _deprecated("set_locs_coord", "edit(obj, :locs; system = system, unit = unit)")
+    c = locs_coord(obj)
+    return edit(
+        obj, :locs; system = something(system, c.system), unit = something(unit, c.unit),
+    )
+end
+
+"""
+    set_locs_coord!(obj; <keyword arguments>)
+
+Deprecated, use `edit!(obj, :locs; system = system, unit = unit)`.
+"""
+function set_locs_coord!(
+    obj::NA.NEURO;
+    system::Union{Nothing, String} = nothing,
+    unit::Union{Nothing, String} = nothing,
+)::Nothing
+    _deprecated("set_locs_coord!", "edit!(obj, :locs; system = system, unit = unit)")
+    c = locs_coord(obj)
+    return edit!(
+        obj, :locs; system = something(system, c.system), unit = something(unit, c.unit),
+    )
+end
+
+# coordinates are edited with edit!(obj, :locs), the label and type with edit!(obj, :channels)
+function _edit_locs_old!(obj::NA.NEURO; ch, name::String, type::String, kwargs...)::Nothing
+    kw = (; (k => v for (k, v) in pairs(kwargs) if !isnothing(v))...)
+    isnothing(ch) && throw(
+        ArgumentError(
+            "ch must be specified to edit coordinates, name or type of a channel.",
+        ),
+    )
+    ch = labels(obj)[_single_channel(obj, ch)]
+    isempty(kw) || edit!(obj, :locs; ch, kw...)
+    type == "" || edit!(obj, :channels; ch, type)
+    name == "" || edit!(obj, :channels; ch, name)
+    return nothing
+end
+
+"""
+    edit_locs(obj; <keyword arguments>)
+
+Deprecated, use `edit(obj)` (interactive editor), `edit(obj, :locs; ...)` (coordinates) or `edit(obj, :channels; ...)` (name and type).
+"""
+function edit_locs(
+    obj::NA.NEURO;
+    ch::Union{String, Nothing} = nothing,
+    name::String = "",
+    type::String = "",
+    kwargs...,
+)::NA.NEURO
+    gui = isnothing(ch) && isempty(kwargs) && name == "" && type == ""
+    _deprecated("edit_locs", gui ? "edit(obj)" : "edit(obj, :locs; ...)")
+    gui && return edit(obj)
+    obj_new = deepcopy(obj)
+    _edit_locs_old!(obj_new; ch, name, type, kwargs...)
+    return obj_new
+end
+
+"""
+    edit_locs!(obj; <keyword arguments>)
+
+Deprecated, use `edit!(obj)` (interactive editor), `edit!(obj, :locs; ...)` (coordinates) or `edit!(obj, :channels; ...)` (name and type).
+"""
+function edit_locs!(
+    obj::NA.NEURO;
+    ch::Union{String, Nothing} = nothing,
+    name::String = "",
+    type::String = "",
+    kwargs...,
+)::Nothing
+    gui = isnothing(ch) && isempty(kwargs) && name == "" && type == ""
+    _deprecated("edit_locs!", gui ? "edit!(obj)" : "edit!(obj, :locs; ...)")
+    gui && return edit!(obj)
+    return _edit_locs_old!(obj; ch, name, type, kwargs...)
+end
+
+"""
+    append_channel(args...; <keyword arguments>)
+
+Deprecated, use `add_channel()` (the same arguments).
+"""
+function append_channel(args...; kwargs...)::NA.NEURO
+    _deprecated("append_channel", "add_channel")
+    return add_channel(args...; kwargs...)
+end
+
+"""
+    insert_channel(obj; <keyword arguments>)
+
+Deprecated, use `add_channel()` (the same arguments).
+"""
+function insert_channel(obj::NA.NEURO; pos::Int64, kwargs...)::NA.NEURO
+    _deprecated("insert_channel", "add_channel")
+    return add_channel(obj; pos, kwargs...)
+end
+
+"""
+    replace_channel(obj; <keyword arguments>)
+
+Deprecated, use `edit(obj, :channels; ch = ch, data = s)`.
+"""
+function replace_channel(obj::NA.NEURO; ch::String, s::AbstractArray)::NA.NEURO
+    _deprecated("replace_channel", "edit(obj, :channels; ch = ch, data = s)")
+    return edit(obj, :channels; ch = labels(obj)[_single_channel(obj, ch)], data = s)
+end
+
+"""
+    append_channel!(args...; <keyword arguments>)
+
+Deprecated, use `add_channel!()` (the same arguments).
+"""
+function append_channel!(args...; kwargs...)::Nothing
+    _deprecated("append_channel!", "add_channel!")
+    return add_channel!(args...; kwargs...)
+end
+
+"""
+    insert_channel!(obj; <keyword arguments>)
+
+Deprecated, use `add_channel!()` (the same arguments).
+"""
+function insert_channel!(obj::NA.NEURO; pos::Int64, kwargs...)::Nothing
+    _deprecated("insert_channel!", "add_channel!")
+    return add_channel!(obj; pos, kwargs...)
+end
+
+"""
+    replace_channel!(obj; <keyword arguments>)
+
+Deprecated, use `edit!(obj, :channels; ch = ch, data = s)`.
+"""
+function replace_channel!(obj::NA.NEURO; ch::String, s::AbstractArray)::Nothing
+    _deprecated("replace_channel!", "edit!(obj, :channels; ch = ch, data = s)")
+    return edit!(obj, :channels; ch = labels(obj)[_single_channel(obj, ch)], data = s)
 end

@@ -184,11 +184,13 @@ using OpenJpeg_jll: libopenjp2
 # that they do not clash when used together; the non-Base ones are re-exported
 # (names exported by two packages extend one of them: transform → DataFrames, not
 # MultivariateStats; trim! → StatsBase, not GridLayoutBase)
-import Base: chop, cis, filter, filter!, summary
+import Base: chop, cis, filter, filter!
 import DataFrames: transform
 import DSP: coherence, resample, rms, spectrogram
 import GLMakie: plot
 import ImageFiltering: reflect
+# (in the REPL, edit() also opens source files)
+import InteractiveUtils: edit
 import LinearAlgebra: normalize, reflect!
 import StatsBase: entropy, sem, standardize, trim, trim!, zscore
 import Wavelets: downsample, upsample
@@ -474,7 +476,6 @@ include("locs/center.jl")
 include("locs/convert.jl")
 include("locs/coord.jl")
 include("locs/details.jl")
-include("locs/edit.jl")
 include("locs/edit_gui.jl")
 include("locs/flip.jl")
 include("locs/generate.jl")
@@ -487,6 +488,7 @@ include("locs/swap.jl")
 include("edit/channel.jl")
 include("edit/bins.jl")
 include("edit/create.jl")
+include("edit/edit.jl")
 include("edit/delete_channel.jl")
 include("edit/reorder_channels.jl")
 include("edit/equalize_channels.jl")

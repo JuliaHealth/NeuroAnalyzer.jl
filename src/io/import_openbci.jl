@@ -14,7 +14,7 @@ export import_openbci
 Load a recording of the OpenBCI GUI (text file, `OpenBCI-RAW-*.txt`; also saved as `.csv`) and return a `NeuroAnalyzer.NEURO` object.
 
 - boards: Cyton (8 channels), Cyton + Daisy (16 channels) and Ganglion (4 channels); files of all versions of the GUI
-- electrodes: channels `EXG 1`, `EXG 2`, … (column `EXG Channel 0`, `EXG Channel 1`, …; their positions are not stored in the file) of type `eeg`, in μV; other signals (EMG, ECG, EOG) have to be marked with `set_channel_type!()`
+- electrodes: channels `EXG 1`, `EXG 2`, … (column `EXG Channel 0`, `EXG Channel 1`, …; their positions are not stored in the file) of type `eeg`, in μV; other signals (EMG, ECG, EOG) have to be marked with `edit!()`
 - accelerometer: channels `Accel X`, `Accel Y` and `Accel Z` of type `accel`, in m/s²; not imported if it was off (only zeros)
 - pins of the Cyton board: `D11`, `D12`, `D13`, `D17`, `D18` (digital) or `A5`, `A6`, `A7` (analog) of type `other`, only if the board was in the digital or analog mode
 - markers sent to the GUI: markers of type `stim`, the value is the number of the marker

@@ -27,7 +27,7 @@ Named tuple:
 
 # See also
 
-`load_locs()`, `edit_locs()`, `plot_locs()`
+`load_locs()`, `edit()`, `plot_locs()`
 """
 function locs_details(
     obj::NA.NEURO;

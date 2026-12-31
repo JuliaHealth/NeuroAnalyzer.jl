@@ -25,7 +25,7 @@ Use it before `append_epochs()` or `join_epochs()`, or for the recordings of a s
 - The objects may differ in data type, sampling rate and length. The signals are not converted: a warning is shown if the units of a channel differ.
 - Channels marked as bad are treated as the other channels and stay marked in their object.
 - For NIRS objects, the intensity and OD channels of an optode pair are kept only if all their wavelengths are shared.
-- In the history, the changes are recorded as `reorder_channels()` and `add_labels()`.
+- In the history, the changes are recorded as `reorder_channels()` and `edit()`.
 
 # See also
 
@@ -74,7 +74,7 @@ Use it before `append_epochs()` or `join_epochs()`, or for the recordings of a s
 - The objects may differ in data type, sampling rate and length. The signals are not converted: a warning is shown if the units of a channel differ.
 - Channels marked as bad are treated as the other channels and stay marked in their object.
 - For NIRS objects, the intensity and OD channels of an optode pair are kept only if all their wavelengths are shared.
-- In the history, the changes are recorded as `reorder_channels()` and `add_labels()`.
+- In the history, the changes are recorded as `reorder_channels()` and `edit()`.
 
 # See also
 
@@ -104,7 +104,7 @@ function equalize_channels!(
         n_del > 0 && _info("Object $k: $n_del of $(length(l)) channels deleted")
         order = l[idx[k]]
         l == order || reorder_channels!(o; order = order, keep_rest = false)
-        order == lbl || add_labels!(o; clabels = lbl)
+        order == lbl || edit!(o, :channels; clabels = lbl)
     end
 
     return nothing
@@ -170,7 +170,7 @@ function _shared_channels(objs::Vector{NA.NEURO})::Vector{Vector{Int64}}
         _warn("The $what of the channels differ between the objects: $differ.") :
         throw(
             ArgumentError(
-                "The $what of the channels differ between the objects: $differ; use set_channel_type() or delete_channel().",
+                "The $what of the channels differ between the objects: $differ; use edit() or delete_channel().",
             ),
         )
     end

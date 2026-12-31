@@ -31,7 +31,7 @@ Locations are stored as given, in their original units.
 
 # See also
 
-`load_locs()`, `import_locs()`, `edit_locs()`, `set_locs_coord()`
+`load_locs()`, `import_locs()`, `edit()`
 """
 function add_locs(obj::NA.NEURO; locs::DataFrame)::NA.NEURO
     obj_new = deepcopy(obj)
@@ -70,7 +70,7 @@ Locations are stored as given, in their original units.
 
 # See also
 
-`load_locs()`, `import_locs()`, `edit_locs()`, `set_locs_coord()`
+`load_locs()`, `import_locs()`, `edit()`
 """
 function add_locs!(obj::NA.NEURO; locs::DataFrame)::Nothing
     no_match = setdiff(labels(obj), locs[!, :label])

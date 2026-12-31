@@ -62,7 +62,7 @@ If your pull request adds a package, explain in its description why it is needed
 
 In the name of a function that starts with a verb, the noun (channel, epoch, marker, etc.) is:
 
-- singular if the function works on the items selected with an argument (`ch`, `ep`, `n`, etc.), also when several can be selected: `keep_channel()`, `delete_epoch()`, `edit_marker()`,
+- singular if the function works on the items selected with an argument (`ch`, `ep`, `n`, etc.), also when several can be selected: `keep_channel()`, `delete_epoch()`, `delete_marker()`,
 - plural if the function works on the whole set, without selecting items, or makes no sense for a single item: `reorder_channels()`, `merge_epochs()`, `sort_epochs()`, `plot_markers()`.
 
 If there is a function for one item and another one for many, both forms are used: `add_marker()`, `add_markers()`.

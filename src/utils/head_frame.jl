@@ -344,7 +344,7 @@ function locs_transform!(
     isempty(c.unit) &&
         throw(
             ArgumentError(
-                "The unit of the channel locations is unknown; set it with set_locs_coord!().",
+                "The unit of the channel locations is unknown; set it with edit!(obj, :locs; unit = unit).",
             ),
         )
     locs_transform!(obj.locs, T; unit = c.unit)
@@ -366,7 +366,7 @@ function _locs_head_frame_t(obj::NA.NEURO)::Union{Matrix{Float64}, String}
     (sys_ok && isempty(string(get(rec, :coord_system, "")))) ||
         return "The channel locations have changed since import_fiff() (coordinate system: \"$(locs_coord(obj).system)\")."
     isempty(locs_coord(obj).unit) &&
-        return "The unit of the channel locations is unknown; set it with set_locs_coord!()."
+        return "The unit of the channel locations is unknown; set it with edit!(obj, :locs; unit = unit)."
     o = 1000 .* o
     return [1.0 0 0 o[1]; 0 1 0 o[2]; 0 0 1 o[3]; 0 0 0 1]
 end

@@ -30,7 +30,7 @@ Stimuli without a response have `missing` in the columns `response` and `respons
 
 # See also
 
-`epoch()`, `add_markers()`, `edit_marker()`
+`epoch()`, `add_markers()`, `edit()`
 
 # Examples
 
@@ -86,7 +86,7 @@ Stimuli without a response have `missing` in the columns `response` and `respons
 
 # See also
 
-`epoch()`, `add_markers()`, `edit_marker()`
+`epoch()`, `add_markers()`, `edit()`
 
 # Examples
 

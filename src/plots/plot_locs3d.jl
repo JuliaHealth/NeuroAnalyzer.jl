@@ -442,7 +442,7 @@ function plot_locs3d(
     frame === :head && isempty(unit) &&
         throw(
             ArgumentError(
-                "The unit of the channel locations is unknown; set it with set_locs_coord!().",
+                "The unit of the channel locations is unknown; set it with edit!(obj, :locs; unit = unit).",
             ),
         )
     l_obj = obj.locs

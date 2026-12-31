@@ -40,7 +40,7 @@ The same signal `s` is added to every selected channel in every epoch. `s` must 
 
 # See also
 
-`replace_channel()`, `append_channel()`
+`edit()`, `add_channel()`
 """
 function add_signal(
     obj::NA.NEURO;
@@ -72,7 +72,7 @@ The same signal `s` is added to every selected channel in every epoch. `s` must 
 
 # See also
 
-`replace_channel()`, `append_channel()`
+`edit()`, `add_channel()`
 """
 function add_signal!(
     obj::NA.NEURO;

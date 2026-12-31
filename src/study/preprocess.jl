@@ -149,7 +149,7 @@ function _study_add_missing!(obj::NA.NEURO, ref::DataFrame)::Vector{String}
 
     u = obj.header.recording[:unit][eeg[1]]
     n = length(miss)
-    append_channel!(
+    add_channel!(
         obj;
         data = zeros(n, epoch_len(obj), nepochs(obj)),
         label = miss,

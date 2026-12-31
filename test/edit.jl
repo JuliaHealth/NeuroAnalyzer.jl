@@ -15,12 +15,20 @@ m2 = [7 6 5; 4 3 2]
 a1 = ones(2, 3, 2)
 a0 = zeros(2, 3, 2)
 
-@info "Test: channel_type() / set_channel_type()"
+@info "Test: channel_type(), edit(obj, :channels): type, unit"
 @test channel_type(e10, ch = "F3") == "eeg"
-e10_tmp = set_channel_type(e10; ch = "F3", type = "mrk")
+e10_tmp = edit(e10, :channels; ch = "F3", type = "mrk")
 @test channel_type(e10_tmp, ch = "F3") == "mrk"
-set_channel_type!(e10_tmp; ch = "F3", type = "eeg")
+edit!(e10_tmp, :channels; ch = "F3", type = "eeg")
 @test channel_type(e10_tmp, ch = "F3") == "eeg"
+# several channels and changes
+e10_tmp = edit(e10, :channels; ch = ["F3", "F4"], type = "EOG", unit = "mV")
+i_f = get_channel(e10; ch = ["F3", "F4"])
+@test all(==("eog"), e10_tmp.header.recording[:channel_type][i_f])
+@test findall(==("mV"), e10_tmp.header.recording[:unit]) == i_f
+@test e10_tmp.data == e10.data
+@test e10_tmp.history[end] ==
+      "edit(obj, :channels; ch=[\"F3\", \"F4\"], type=\"EOG\", unit=\"mV\")"
 
 @info "Test: get_channel()"
 # labels of the selected type, in the order of the channels in the object
@@ -29,23 +37,46 @@ set_channel_type!(e10_tmp; ch = "F3", type = "eeg")
 @test get_channel(e10, type = ["ecg", "eeg"]) ==
       labels(e10)[in.(e10.header.recording[:channel_type], Ref(["ecg", "eeg"]))]
 
-@info "Test: rename_channel()"
-e10_tmp = rename_channel(e10; ch = "Fp1", name = "FP1")
+@info "Test: edit(obj, :channels): name"
+e10_tmp = edit(e10, :channels; ch = "Fp1", name = "FP1")
 @test labels(e10_tmp)[1] == "FP1"
-rename_channel!(e10_tmp; ch = "FP1", name = "Fp1")
+edit!(e10_tmp, :channels; ch = "FP1", name = "Fp1")
 @test labels(e10_tmp)[1] == "Fp1"
+# the object is not changed if one of the arguments is not valid
+e10_tmp = deepcopy(e10)
+for kw in (
+    (; ch = "Fp1", name = "Fp2"), (; ch = "Fp1", name = ""),
+    (; ch = ["Fp1", "Fp2"], name = "a"), (; ch = "Fp1", name = "a", type = "none"),
+    (; ch = "Fp1", type = "eog", unit = "inch"), (; name = "a"), (; ch = "Fp1"), (;),
+    (; ch = "Fp1", new_value = "a"), (; ch = "Fp1", clabels = labels(e10)),
+    (; clabels = ["a"]), (; clabels = fill("a", 24)), (; ch = "Fp1", gui = true),
+)
+    @test_throws ArgumentError edit!(e10_tmp, :channels; kw...)
+end
+# (NaN: e.g. unknown impedances)
+@test isequal(e10_tmp.header.recording, e10.header.recording)
+@test e10_tmp.history == e10.history
+@test_throws ArgumentError edit(e10, :data)
+@test_throws "available: ch, name" edit(e10, :channels; x = 1)
+# the function of Julia that opens source files is extended, not replaced
+@test nameof(parentmodule(NA.edit)) === :InteractiveUtils
 
-@info "Test: replace_channel()"
-e10_tmp = replace_channel(e10; ch = "F3", s = ones(1, epoch_len(e10), nepochs(e10)));
+@info "Test: edit(obj, :channels): data"
+e10_tmp = edit(e10, :channels; ch = "F3", data = ones(1, epoch_len(e10), nepochs(e10)));
 @test e10_tmp.data[3, :, :] == ones(epoch_len(e10), nepochs(e10))
-replace_channel!(e10_tmp; ch = "F3", s = zeros(1, epoch_len(e10), nepochs(e10)));
+edit!(e10_tmp, :channels; ch = "F3", data = zeros(1, epoch_len(e10), nepochs(e10)));
 @test e10_tmp.data[3, :, :] == zeros(epoch_len(e10), nepochs(e10))
+# several channels: in the order of the object
+e10_tmp = edit(e10, :channels; ch = ["Fp2", "Fp1"], data = 2 .* e10.data[1:2, :, :])
+@test e10_tmp.data == vcat(2 .* e10.data[1:2, :, :], e10.data[3:end, :, :])
+@test_throws "must be 1 ×" edit(e10, :channels; ch = "F3", data = e10.data[1:2, :, :])
+@test_throws ArgumentError edit(e10, :channels; data = e10.data)
 
-@info "Test: add_labels()"
+@info "Test: edit(obj, :channels): clabels"
 l = string.(1:24)
-e10_tmp = add_labels(e10; clabels = l)
+e10_tmp = edit(e10, :channels; clabels = l)
 @test labels(e10_tmp) == l
-add_labels!(e10_tmp; clabels = l)
+edit!(e10_tmp, :channels; clabels = l)
 @test labels(e10_tmp) == l
 
 @info "Test: delete_channel()"
@@ -163,7 +194,7 @@ n_r2 = deepcopy(n_r) # an error does not change the object
 @info "Test: equalize_channels()"
 e1 = reorder_channels(e10; order = ["Fp1", "Fp2", "Cz", "O1", "O2"], keep_rest = false)
 e2 = reorder_channels(e10; order = ["O2", "Cz", "Pz", "Fp1"], keep_rest = false)
-rename_channel!(e2; ch = "Cz", name = "CZ")
+edit!(e2, :channels; ch = "Cz", name = "CZ")
 add_marker!(e2; type = "stim", start = 1.0, len = 0.0, value = "x", ch = "CZ")
 q1, q2 = equalize_channels(e1, e2)
 @test labels(q1) == labels(q2) == ["Fp1", "Cz", "O2"] # order and labels of the first object
@@ -177,7 +208,7 @@ z10(l) = e10.data[findfirst(==(l), labels(e10)), :, :]
 @test join_epochs(q1, q2) isa NA.NEURO
 # the history can be repeated for one object
 @test startswith(q2.history[end - 1], "reorder_channels(obj; ")
-@test startswith(q2.history[end], "add_labels(obj; ")
+@test startswith(q2.history[end], "edit(obj, :channels; clabels=")
 # several objects, in-place; objects that already have these channels are not changed
 o3 = [
     deepcopy(e1),
@@ -228,7 +259,7 @@ for f in (:magnetometers, :gradiometers, :coil_loc)
 end
 # NIRS: an optode pair is kept only if all its wavelengths are shared
 n2 = deepcopy(n_r)
-rename_channel!(n2; ch = nl[1], name = "S1_D9 690")
+edit!(n2, :channels; ch = nl[1], name = "S1_D9 690")
 q1, q2 = equalize_channels(n_r, n2)
 @test labels(q1) == labels(q2) == setdiff(nl, nl[[1, 3]])
 @test q1.data == q2.data
@@ -584,9 +615,9 @@ delete_marker!(eeg_mrk; n = 40)
 add_marker!(eeg_mrk; type = "test", start = 1988, len = 1, value = "test")
 @test nrow(eeg_mrk.markers) == 45
 
-@info "Test: edit_marker()"
+@info "Test: edit(obj, :markers)"
 @test eeg_mrk.markers[45, :type] == "test"
-edit_marker!(eeg_mrk; n = 45, new_type = "TEST", start = 1989, len = 1)
+edit!(eeg_mrk, :markers; n = 45, new_type = "TEST", start = 1989, len = 1)
 @test eeg_mrk.markers[45, :type] == "TEST"
 
 @info "Test: match_responses(), match_responses!()"
@@ -917,10 +948,10 @@ e10_tmp = join_epochs(e10, e10)
 @test create_object(data_type = "sensors") isa NA.NEURO
 @test create_object(data_type = "eda") isa NA.NEURO
 
-@info "Test: append_channel()"
+@info "Test: add_channel()"
 e = create_object(; data_type = "ecog")
 e.header.recording[:sampling_rate] = 10
-append_channel!(
+add_channel!(
     e;
     data = rand(2, 10, 1),
     label = ["ecog1", "ecog2"],
@@ -934,7 +965,7 @@ append_channel!(
 @test e.header.recording[:notch] == [Float64[], Float64[]]
 @test e.header.recording[:notch][1] !== e.header.recording[:notch][2]
 
-@info "Test: append_channel(obj1, obj2)"
+@info "Test: add_channel(obj1, obj2)"
 # EEG with channels of another object (e.g. separately recorded EOG/ECG)
 e_ab = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 e_ab = keep_epoch(epoch(e_ab; ep_len = 10); ep = 1:10)
@@ -943,7 +974,7 @@ e_b = keep_channel(e_ab; ch = ["O1", "O2", "ECG"])
 e_b.header.recording[:bad_channel][2] = true
 e_b.header.recording[:lowpass][1] = 40.0
 e_b.header.recording[:notch][1] = [50.0]
-e_m = append_channel(e_a, e_b)
+e_m = add_channel(e_a, e_b)
 @test labels(e_m) == ["Fp1", "Fp2", "Cz", "O1", "O2", "ECG"]
 @test e_m.data[4:6, :, :] == e_b.data
 r = e_m.header.recording
@@ -957,25 +988,25 @@ r = e_m.header.recording
       sort(e_ab.locs[in(labels(e_m)).(e_ab.locs[!, :label]), :label])
 @test length(e_m.history) == length(e_a.history) + 1
 @test e_m.history[end] ==
-      "append_channel(obj, <not stored: NEURO>; ch=[\"O1\", \"O2\", \"ECG\"])"
-e_m = append_channel(e_a, e_b; ch = r"^O")
+      "add_channel(obj, <not stored: NEURO>; ch=[\"O1\", \"O2\", \"ECG\"])"
+e_m = add_channel(e_a, e_b; ch = r"^O")
 @test labels(e_m)[4:end] == ["O1", "O2"]
 e_m = deepcopy(e_a)
-append_channel!(e_m, e_b; ch = "ECG")
+add_channel!(e_m, e_b; ch = "ECG")
 @test labels(e_m)[end] == "ECG"
-@test_throws ArgumentError append_channel(e_a, e_a)
-@test_throws ArgumentError append_channel(e_a, keep_epoch(e_b; ep = 1:5))
-@test_throws ArgumentError append_channel(e_a, resample(e_b; new_sr = 128))
+@test_throws ArgumentError add_channel(e_a, e_a)
+@test_throws ArgumentError add_channel(e_a, keep_epoch(e_b; ep = 1:5))
+@test_throws ArgumentError add_channel(e_a, resample(e_b; new_sr = 128))
 # EEG recorded simultaneously with NIRS: EEG channels appended to the NIRS object
 n_m = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
 e_n = create_object(; data_type = "eeg")
 e_n.header.recording[:sampling_rate] = sr(n_m)
-append_channel!(e_n; data = rand(2, epoch_len(n_m), 1), label = ["Fp1", "Cz"],
+add_channel!(e_n; data = rand(2, epoch_len(n_m), 1), label = ["Fp1", "Cz"],
     type = ["eeg", "eeg"], unit = ["μV", "μV"])
-n_m2 = append_channel(n_m, e_n)
+n_m2 = add_channel(n_m, e_n)
 @test labels(n_m2)[(end - 1):end] == ["Fp1", "Cz"] && datatype(n_m2) == "nirs"
 @test n_m2.header.recording[:optode_pairs] == n_m.header.recording[:optode_pairs]
-@test_throws ArgumentError append_channel(n_m, n_m)
+@test_throws ArgumentError add_channel(n_m, n_m)
 # objects with channels of several types: header fields of all types are kept consistent
 r = n_m2.header.recording
 @test length(r[:gain]) == nchannels(n_m2) && length(r[:transducers]) == nchannels(n_m2)
@@ -991,7 +1022,7 @@ n_m3 = delete_channel(n_m2; ch = "Cz")
 @test_throws ArgumentError reference_avg(n_m)
 @test_throws ArgumentError NA._ptp_thresholds(n_m2, 100, "reject")
 # NIRS channels appended to an EEG object: optical channels first, optode description
-e_n3 = append_channel(e_n, n_m)
+e_n3 = add_channel(e_n, n_m)
 r = e_n3.header.recording
 n_opt = length(n_m.header.recording[:wavelength_index])
 @test datatype(e_n3) == "eeg"
@@ -1007,7 +1038,7 @@ n_opt = length(n_m.header.recording[:wavelength_index])
 c = od2conc(intensity2od(e_n3))
 @test count(==("nirs_hbo"), c.header.recording[:channel_type]) == n_opt ÷ 2
 @test get_channel(c; type = "eeg") == ["Fp1", "Cz"]
-@test_throws ArgumentError append_channel(n_m, e_n3)
+@test_throws ArgumentError add_channel(n_m, e_n3)
 # join_epochs(), append_epochs(): bad channels of both objects, missing header fields
 e_j1 = keep_epoch(e_a; ep = 1:2)
 e_j2 = keep_epoch(e_a; ep = 3:4)
@@ -1017,13 +1048,13 @@ e_j = join_epochs(e_j1, e_j2)
 e_j = append_epochs(e_j1, e_j2)
 @test e_j.header.recording[:bad_channel] == [false, false, true]
 e_j3 = deepcopy(e_j2)
-set_channel_type!(e_j3; ch = "Cz", type = "eog")
+edit!(e_j3, :channels; ch = "Cz", type = "eog")
 @test_throws ArgumentError join_epochs(e_j1, e_j3)
 
-@info "Test: insert_channel()"
+@info "Test: add_channel(): pos"
 lbl = labels(e10)
 d = rand(2, epoch_len(e10), nepochs(e10))
-e_i = insert_channel(e10; data = d, label = ["X1", "X2"], type = ["eeg", "eeg"],
+e_i = add_channel(e10; data = d, label = ["X1", "X2"], type = ["eeg", "eeg"],
     unit = ["μV", "μV"], pos = 3)
 @test labels(e_i) == vcat(lbl[1:2], ["X1", "X2"], lbl[3:end])
 @test e_i.data[3:4, :, :] == d
@@ -1036,9 +1067,9 @@ r = e_i.header.recording
     e10.header.recording[:bad_channel][3:end])
 @test channel_order(e_i) == NA._sort_channels(r[:channel_type])
 @test length(e_i.history) == length(e10.history) + 1
-@test startswith(e_i.history[end], "insert_channel(obj; label=[\"X1\", \"X2\"]")
+@test startswith(e_i.history[end], "add_channel(obj; label=[\"X1\", \"X2\"]")
 # first and last position
-e_i = insert_channel(
+e_i = add_channel(
     e10;
     data = d[1:1, :, :],
     label = "X",
@@ -1047,24 +1078,24 @@ e_i = insert_channel(
     pos = 1,
 )
 @test labels(e_i)[1] == "X" && labels(e_i)[2:end] == lbl
-e_i = insert_channel(e10; data = d[1:1, :, :], label = "X", type = "eeg", unit = "μV",
+e_i = add_channel(e10; data = d[1:1, :, :], label = "X", type = "eeg", unit = "μV",
     pos = length(lbl) + 1)
 @test labels(e_i) == vcat(lbl, "X")
 e_i = deepcopy(e10)
-insert_channel!(e_i; data = d[1:1, :, :], label = "X", type = "eeg", unit = "μV", pos = 2)
+add_channel!(e_i; data = d[1:1, :, :], label = "X", type = "eeg", unit = "μV", pos = 2)
 @test labels(e_i)[2] == "X"
-@test_throws ArgumentError insert_channel(e10; data = d[1:1, :, :], label = "X",
+@test_throws ArgumentError add_channel(e10; data = d[1:1, :, :], label = "X",
     type = "eeg",
     unit = "μV", pos = 0)
-@test_throws ArgumentError insert_channel(e10; data = d[1:1, :, :], label = "X",
+@test_throws ArgumentError add_channel(e10; data = d[1:1, :, :], label = "X",
     type = "eeg",
     unit = "μV", pos = length(lbl) + 2)
-@test_throws ArgumentError insert_channel(e10; data = d[1:1, :, :], label = "Fp1",
+@test_throws ArgumentError add_channel(e10; data = d[1:1, :, :], label = "Fp1",
     type = "eeg",
     unit = "μV", pos = 2)
 # MEG: magnetometer list renumbered
 meg = import_fiff(joinpath(testfiles_path, "meg", "meg-test-fiff.fif"))
-m_i = insert_channel(meg; data = zeros(1, epoch_len(meg), nepochs(meg)), label = "MAGX",
+m_i = add_channel(meg; data = zeros(1, epoch_len(meg), nepochs(meg)), label = "MAGX",
     type = "mag", unit = "fT", pos = 1)
 @test labels(m_i)[m_i.header.recording[:magnetometers]] ==
       vcat("MAGX", labels(meg)[meg.header.recording[:magnetometers]])
@@ -1073,7 +1104,7 @@ m_i = insert_channel(meg; data = zeros(1, epoch_len(meg), nepochs(meg)), label =
 @info "Test: create_time()"
 e = create_object(; data_type = "ecog")
 e.header.recording[:sampling_rate] = 10
-append_channel!(
+add_channel!(
     e;
     data = rand(2, 10, 1),
     label = ["ecog1", "ecog2"],
@@ -1110,16 +1141,16 @@ follows(o) = length(imp_h(o)) == nchannels(o) && all(l -> z_of(o, l) == z0[l], l
 @test follows(keep_channel(e_z; ch = ["Cz", "O2", "ECG"]))
 o_z = reorder_channels(e_z; order = reverse(labels(e_z)))
 @test labels(o_z) == reverse(labels(e_z)) && follows(o_z)
-@test z_of(rename_channel(e_z; ch = "Cz", name = "Q1"), "Q1") == z0["Cz"]
+@test z_of(edit(e_z, :channels; ch = "Cz", name = "Q1"), "Q1") == z0["Cz"]
 # added channel: unknown
-a_z = append_channel(
+a_z = add_channel(
     e_z; data = zeros(1, epoch_len(e_z), nepochs(e_z)), label = "new", type = "eeg",
     unit = "μV")
 @test isnan(z_of(a_z, "new")) && z_of(a_z, "ECG") == z0["ECG"]
 @test length(imp_h(a_z)) == nchannels(a_z)
 # channels of another object
 @test follows(
-    append_channel(
+    add_channel(
         keep_channel(e_z; ch = ["Cz", "Fp1"]),
         keep_channel(e_z; ch = ["O2", "O1"]),
     ),
@@ -1127,7 +1158,7 @@ a_z = append_channel(
 # an object without this field (saved by an older version)
 old_z = keep_channel(e_z; ch = ["O2", "O1"])
 delete!(old_z.header.recording, :impedance)
-o_z = append_channel(keep_channel(e_z; ch = ["Cz", "Fp1"]), old_z)
+o_z = add_channel(keep_channel(e_z; ch = ["Cz", "Fp1"]), old_z)
 @test isequal(imp_h(o_z)[3:4], [NaN, NaN]) && z_of(o_z, "Cz") == z0["Cz"]
 @test !haskey(delete_channel(old_z; ch = "O1").header.recording, :impedance)
 @test_throws ArgumentError channel_reject(old_z; ch = "all", method = :imp)
@@ -1158,7 +1189,7 @@ e_z.header.recording[:impedance][findfirst(==("F3"), labels(e_z))] = NaN
 @test isnan(z_of(reference_custom(e_z; ref_list = ["Fp1-F3"], ref_name = "test"), "Fp1-F3"))
 # EEG channels of a NIRS object: OD and concentration channels are inserted before them
 n_eeg_z = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
-_add_z!(o) = append_channel!(
+_add_z!(o) = add_channel!(
     o; data = zeros(1, epoch_len(o), nepochs(o)), label = "Cz", type = "eeg",
     unit = "μV")
 _add_z!(n_eeg_z)
@@ -1623,53 +1654,51 @@ e_tmp = add_marker(e_tmp; type = "c", start = 5.0, value = "z")
 e_tmp2 = delete_marker(e_tmp; n = 2)
 @test e_tmp2.markers[!, :value] == ["x", "y"]
 @test_throws ArgumentError delete_marker(e_tmp; n = 9)
-e_tmp2 = edit_marker(e_tmp; n = 1, start = 20.0, new_value = "x2")
+e_tmp2 = edit(e_tmp, :markers; n = 1, start = 20.0, new_value = "x2")
 @test e_tmp2.markers[!, :value] == ["z", "y", "x2"]
 # bulk editing: e_tmp markers x (a, 1.0 s), z (c, 5.0 s), y (b, 12.5 s)
 # merging values, renaming by dictionary, by type or regex
-@test edit_marker(e_tmp; value = ["x", "y"], new_value = "t").markers[!, :value] ==
+@test edit(e_tmp, :markers; value = ["x", "y"], new_value = "t").markers[!, :value] ==
       ["t", "z", "t"]
-@test edit_marker(e_tmp; new_value = Dict("x" => "1", "z" => "2")).markers[!, :value] ==
+@test edit(e_tmp, :markers; new_value = Dict("x" => "1", "z" => "2")).markers[!, :value] ==
       ["1", "2", "y"]
-@test edit_marker(e_tmp; type = "c", new_value = "c1").markers[!, :value] ==
+@test edit(e_tmp, :markers; type = "c", new_value = "c1").markers[!, :value] ==
       ["x", "c1", "y"]
-@test edit_marker(e_tmp; value = r"^[xy]$", new_type = "stim").markers[!, :type] ==
+@test edit(e_tmp, :markers; value = r"^[xy]$", new_type = "stim").markers[!, :type] ==
       ["stim", "c", "stim"]
-e_tmp2 = edit_marker(e_tmp; type = ["a", "b"], len = 0.25, ch = "Fp1")
+e_tmp2 = edit(e_tmp, :markers; type = ["a", "b"], len = 0.25, ch = "Fp1")
 @test e_tmp2.markers[!, :length] == [0.25, 0.0, 0.25]
 @test e_tmp2.markers[!, :channel] == [["Fp1"], String[], ["Fp1"]]
 # shifting all markers or selected ones; markers leaving the signal are deleted
-@test edit_marker(e_tmp; shift = 0.5).markers[!, :start] == [1.5, 5.5, 13.0]
-@test edit_marker(e_tmp; value = "z", shift = 10).markers[!, :value] == ["x", "y", "z"]
-@test edit_marker(e_tmp; shift = -2).markers[!, :value] == ["z", "y"]
-e_tmp2 = edit_marker(e_tmp; n = 3, shift = e_tmp.time_pts[end] - 12.6)
+@test edit(e_tmp, :markers; shift = 0.5).markers[!, :start] == [1.5, 5.5, 13.0]
+@test edit(e_tmp, :markers; value = "z", shift = 10).markers[!, :value] == ["x", "y", "z"]
+@test edit(e_tmp, :markers; shift = -2).markers[!, :value] == ["z", "y"]
+e_tmp2 = edit(e_tmp, :markers; n = 3, shift = e_tmp.time_pts[end] - 12.6)
 @test e_tmp2.markers[3, :length] ≈ 0.1
 @test e_tmp2.history[end] ==
-      "edit_marker(obj; n=3, value=nothing, type=nothing, " *
-      "new_value=nothing, new_type=nothing, start=nothing, len=nothing, ch=nothing, " *
-      "shift=$(e_tmp.time_pts[end] - 12.6))"
+      "edit(obj, :markers; n=3, shift=$(e_tmp.time_pts[end] - 12.6))"
 # per-value delays: values not in the dictionary are not shifted; looked up before renaming
-@test edit_marker(e_tmp; shift = Dict("x" => 0.5, "y" => -0.5)).markers[!, :start] ==
+@test edit(e_tmp, :markers; shift = Dict("x" => 0.5, "y" => -0.5)).markers[!, :start] ==
       [1.5, 5.0, 12.0]
-e_tmp2 = edit_marker(e_tmp; new_value = Dict("x" => "t"), shift = Dict("x" => 4.5))
+e_tmp2 = edit(e_tmp, :markers; new_value = Dict("x" => "t"), shift = Dict("x" => 4.5))
 @test e_tmp2.markers[!, :value] == ["z", "t", "y"]
 @test e_tmp2.markers[!, :start] == [5.0, 5.5, 12.5]
-@test edit_marker(e_tmp; type = "a", shift = Dict("x" => 1, "z" => 1)).markers[!, :start] ==
-      [2.0, 5.0, 12.5]
-@test edit_marker(e_tmp; shift = Dict("x" => -2)).markers[!, :value] == ["z", "y"]
-@test edit_marker(e_tmp; shift = Dict("q" => 1)).markers == e_tmp.markers
-@test_throws ArgumentError edit_marker(e_tmp; shift = Dict{String, Float64}())
-@test_throws ArgumentError edit_marker(e_tmp; shift = Dict("x" => Inf))
-@test_throws ArgumentError edit_marker(e_tmp; shift = Dict("x" => "a"))
+e_tmp2 = edit(e_tmp, :markers; type = "a", shift = Dict("x" => 1, "z" => 1))
+@test e_tmp2.markers[!, :start] == [2.0, 5.0, 12.5]
+@test edit(e_tmp, :markers; shift = Dict("x" => -2)).markers[!, :value] == ["z", "y"]
+@test edit(e_tmp, :markers; shift = Dict("q" => 1)).markers == e_tmp.markers
+@test_throws ArgumentError edit(e_tmp, :markers; shift = Dict{String, Float64}())
+@test_throws ArgumentError edit(e_tmp, :markers; shift = Dict("x" => Inf))
+@test_throws ArgumentError edit(e_tmp, :markers; shift = Dict("x" => "a"))
 # no match: unchanged
-@test edit_marker(e_tmp; value = "q", new_value = "w").markers == e_tmp.markers
-@test_throws ArgumentError edit_marker(e_tmp; n = 1)
-@test_throws ArgumentError edit_marker(e_tmp; type = "a", start = 1, shift = 1)
-@test_throws ArgumentError edit_marker(e_tmp; start = 2.0)
-@test_throws ArgumentError edit_marker(e_tmp; n = 1, value = "x", new_value = "q")
-@test_throws ArgumentError edit_marker(e_tmp; n = 9, new_value = "q")
-@test_throws ArgumentError edit_marker(e_tmp; n = 1, len = 1e6)
-@test_throws ArgumentError edit_marker(e_tmp; n = 1, ch = "XX")
+@test edit(e_tmp, :markers; value = "q", new_value = "w").markers == e_tmp.markers
+@test_throws ArgumentError edit(e_tmp, :markers; n = 1)
+@test_throws ArgumentError edit(e_tmp, :markers; type = "a", start = 1, shift = 1)
+@test_throws ArgumentError edit(e_tmp, :markers; start = 2.0)
+@test_throws ArgumentError edit(e_tmp, :markers; n = 1, value = "x", new_value = "q")
+@test_throws ArgumentError edit(e_tmp, :markers; n = 9, new_value = "q")
+@test_throws ArgumentError edit(e_tmp, :markers; n = 1, len = 1e6)
+@test_throws ArgumentError edit(e_tmp, :markers; n = 1, ch = "XX")
 # deleting by numbers, value, type or regex
 @test delete_marker(e_tmp; n = [1, 3]).markers[!, :value] == ["z"]
 @test delete_marker(e_tmp; n = 1:2).markers[!, :value] == ["y"]
@@ -1695,7 +1724,7 @@ e_tmp2 =
     value = "z",
     ch = "XX",
 )
-e_tmp3 = edit_marker(e_tmp2; n = 1, ch = "O1")
+e_tmp3 = edit(e_tmp2, :markers; n = 1, ch = "O1")
 @test e_tmp3.markers[1, :channel] == ["O1"]
 out = mktemp() do path, io
     redirect_stdout(io) do
@@ -1712,10 +1741,10 @@ e_del = delete_channel(e_tmp3; ch = "F7")
 @test e_del.markers[1, :channel] == ["Fp1"]
 @test count(isempty, e_del.markers[!, :channel]) == 3
 # markers follow renamed channels; rows do not share their vectors
-e_ren = rename_channel(e_tmp3; ch = "Fp1", name = "FP1")
+e_ren = edit(e_tmp3, :channels; ch = "Fp1", name = "FP1")
 @test e_ren.markers[1, :channel] == ["FP1", "F7"]
 @test e_tmp3.markers[1, :channel] == ["Fp1", "F7"]
-e_ren = add_labels(e_tmp3; clabels = uppercase.(labels(e_tmp3)))
+e_ren = edit(e_tmp3, :channels; clabels = uppercase.(labels(e_tmp3)))
 @test e_ren.markers[1, :channel] == ["FP1", "F7"]
 # referencing does not change the labels
 e_ref = reference_avg(e_tmp3)
@@ -1928,14 +1957,14 @@ e_x = add_markers(eeg; markers = mrk_x)
 add_marker!(e_x; type = "BAD", start = 20.0, len = 1.0, value = "", ch = "Fp1")
 @test nrow(e_x.markers) == 3 && ismissing(e_x.markers[2, :trial_type])
 @test e_x.markers[[1, 3], :response_time] == [0.512, 0.634]
-e_x2 = edit_marker(e_x; n = 1, start = 11.0, new_value = "A2")
+e_x2 = edit(e_x, :markers; n = 1, start = 11.0, new_value = "A2")
 @test e_x2.markers[1, :trial_type] == "face"
 @test delete_marker(e_x; n = 2).markers[!, :trial_type] == ["face", "house"]
 e_x2 = NA.trim(e_x; seg = (15, 16))
 @test "boundary" in e_x2.markers[!, :type] && "response_time" in names(e_x2.markers)
 @test count(ismissing, e_x2.markers[!, :trial_type]) == 2
 @test nrow(delete_channel(e_x; ch = "Fp1").markers) == 2
-@test "trial_type" in names(rename_channel(e_x; ch = "Fp1", name = "FP1").markers)
+@test "trial_type" in names(edit(e_x, :channels; ch = "Fp1", name = "FP1").markers)
 @test epoch(e_x; marker_value = "B", offset = 1, ep_len = 2).markers[1, :response_time] ==
       0.634
 e_j = join_epochs(e_x, eeg)
@@ -2109,7 +2138,7 @@ join_epochs!(j2, e1)
 @test_throws ArgumentError join_epochs(e1, keep_epoch(e10; ep = 1:3))
 @test_throws ArgumentError join_epochs(
     e1,
-    rename_channel(e1; ch = "Fp1", name = "X"),
+    edit(e1, :channels; ch = "Fp1", name = "X"),
 )
 # boundary markers at the joints (first sample of the second object in each epoch)
 b = j.markers[j.markers[!, :type] .== "boundary", :]
@@ -2177,7 +2206,7 @@ append_epochs!(e_ap, e2)
 @test nepochs(e_ap) == 5
 @test_throws ArgumentError append_epochs(e1)
 @test_throws ArgumentError append_epochs(e1, c1)
-@test_throws ArgumentError append_epochs(e1, rename_channel(e2; ch = "Fp1", name = "X"))
+@test_throws ArgumentError append_epochs(e1, edit(e2, :channels; ch = "Fp1", name = "X"))
 
 @info "Test: subepoch() / extract_epoch() / trim() / crop() in-place variants"
 e_tmp = deepcopy(e10)
@@ -2599,7 +2628,7 @@ x_b[2:end] .+= 300 .* exp.(-(0:(n_p - 2)) ./ 40)
 # NEURO object: channel 1 with the pops, channel 2 clean
 o_p = create_object(; data_type = "eeg")
 o_p.header.recording[:sampling_rate] = fs_p
-append_channel!(
+add_channel!(
     o_p;
     data = reshape(vcat(x', clean_p'), 2, n_p, 1),
     label = ["P1", "P2"],

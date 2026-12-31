@@ -18,7 +18,7 @@ Labels are matched case-insensitively. Bipolar labels (e.g. `Fp1-Fz`) are stripp
 
 # See also
 
-`load_locs()`, `edit_locs()`
+`load_locs()`, `edit()`
 """
 function locs_generate(locs::DataFrame)::DataFrame
     # create new dataset
@@ -240,7 +240,7 @@ Labels are matched case-insensitively. Bipolar labels (e.g. `Fp1-Fz`) are stripp
 
 # See also
 
-`load_locs()`, `edit_locs()`
+`load_locs()`, `edit()`
 """
 function locs_generate!(locs::DataFrame)::Nothing
     locs_tmp = locs_generate(locs)
@@ -272,7 +272,7 @@ Generate spherical coordinates according to the 10/10 system for all channels in
 
 # See also
 
-`load_locs()`, `edit_locs()`
+`load_locs()`, `edit()`
 """
 function locs_generate(obj::NA.NEURO)::NA.NEURO
     obj_new = deepcopy(obj)
@@ -296,7 +296,7 @@ Generate spherical coordinates according to the 10/10 system for all channels in
 
 # See also
 
-`load_locs()`, `edit_locs()`
+`load_locs()`, `edit()`
 """
 function locs_generate!(obj::NA.NEURO)::Nothing
     obj.locs = locs_generate(obj.locs)

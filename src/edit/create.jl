@@ -21,7 +21,7 @@ All data, time, and header fields are initialized to empty/zero values. Use `cre
 
 # See also
 
-`create_data()`, `create_time()`, `append_channel()`
+`create_data()`, `create_time()`, `add_channel()`
 
 # Examples
 
@@ -142,7 +142,7 @@ Return a copy of `obj` with time vectors built from a specified sampling rate.
 
 # See also
 
-`create_object()`, `create_data()`, `append_channel()`
+`create_object()`, `create_data()`, `add_channel()`
 """
 function create_time(obj::NA.NEURO; fs::Int64)::NA.NEURO
     obj_new = deepcopy(obj)
@@ -169,7 +169,7 @@ Build time vectors from a specified sampling rate in-place.
 
 # See also
 
-`create_object()`, `create_data()`, `append_channel()`
+`create_object()`, `create_data()`, `add_channel()`
 """
 function create_time!(obj::NA.NEURO; fs::Int64)::Nothing
     # validate
@@ -205,7 +205,7 @@ Auto-generates channel labels of the form `"ch-1"`, `"ch-2"`, … and sets chann
 
 # See also
 
-`create_object()`, `create_time()`, `append_channel()`
+`create_object()`, `create_time()`, `add_channel()`
 
 # Examples
 
@@ -249,7 +249,7 @@ Auto-generates channel labels of the form `"ch-1"`, `"ch-2"`, … and sets chann
 
 # See also
 
-`create_object()`, `create_time()`, `append_channel()`
+`create_object()`, `create_time()`, `add_channel()`
 
 # Examples
 

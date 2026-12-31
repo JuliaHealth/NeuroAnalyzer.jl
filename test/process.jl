@@ -971,8 +971,8 @@ e10_tmp = reference_a(e10; type = :i)
 @test labels(e10_tmp) == labels(e10)
 
 @info "Test: reference_m()"
-edit_channel!(e10; ch = "A1", field = :label, value = "M1")
-edit_channel!(e10; ch = "A2", field = :label, value = "M2")
+edit!(e10, :channels; ch = "A1", name = "M1")
+edit!(e10, :channels; ch = "A2", name = "M2")
 e10_tmp = reference_m(e10)
 @test size(e10_tmp) == size(e10)
 e10_tmp = reference_m(e10; med = true)
@@ -1554,7 +1554,7 @@ else
     e_am = create_object(; data_type = "eeg")
     e_am.header.recording[:sampling_rate] = 500
     for c = 1:6
-        append_channel!(
+        add_channel!(
             e_am;
             data = reshape(x_ica[c, :], 1, n_ica, 1),
             label = "E$c",
@@ -2960,7 +2960,8 @@ for (f!, f, kw) in (
     (resample!, resample, (; new_sr = 128)),
     (plinterpolate_channel!, plinterpolate_channel, (; ch = "Fp1", ep = 1)),
     (sphinterpolate_channel!, sphinterpolate_channel, (; ch = "Fp1", ep = 1)),
-    (edit_channel!, edit_channel, (; ch = "Fp1", field = :label, value = "FP1")),
+    ((o; kw...) -> edit!(o, :channels; kw...), (o; kw...) -> edit(o, :channels; kw...),
+        (; ch = "Fp1", name = "FP1")),
 )
     e_in = deepcopy(e_io)
     local d0

@@ -14,10 +14,8 @@ if NA._VER < v"0.30-"
     e1 = crop(eeg; seg = (0, 10))
     e2 = crop(eeg; seg = (20, 30))
 
-    @info "Test: add_label(), append_epoch(), join_epoch()"
-    clabels = "x" .* labels(e1)
+    @info "Test: append_epoch(), join_epoch()"
     for (f_old, f_new, args, kwargs) in (
-        (add_label, add_labels, (), (; clabels)),
         (append_epoch, append_epochs, (e2, e2), (;)),
         (join_epoch, join_epochs, (e2,), (;)),
     )
@@ -32,6 +30,72 @@ if NA._VER < v"0.30-"
         r, msg = shown(() -> f_old!(e_old, args...; kwargs...))
         @test isnothing(r) && e_old.data == e_new.data && labels(e_old) == labels(e_new)
         @test occursin("$f_old!() is deprecated, please use $f_new!()", msg)
+    end
+
+    @info "Test: functions replaced by edit()"
+    e_l = load_locs(
+        e1;
+        file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
+    )
+    add_marker!(e_l; start = 1, value = "a")
+    for (f_old, element, args_old, args_new) in (
+        (:add_label, :channels, (; clabels = "x" .* labels(e1)), nothing),
+        (:rename_channel, :channels, (; ch = "Fp1", name = "a"), nothing),
+        (:set_channel_type, :channels, (; ch = "Fp1", type = "eog"), nothing),
+        (:edit_channel, :channels, (; ch = "Fp1", field = :label, value = "a"),
+            (; ch = "Fp1", name = "a")),
+        (:edit_channel, :channels, (; ch = "Fp1", field = :channel_type, value = "eog"),
+            (; ch = "Fp1", type = "eog")),
+        (:edit_marker, :markers, (; n = 1, new_value = "b"), nothing),
+        (:edit_locs, :locs, (; ch = "Fp1", x = 0.5), nothing),
+        (:edit_locs, :channels, (; ch = "Fp1", type = "eog"), nothing),
+        (:set_locs_coord, :locs, (; system = "Other", unit = "mm"), nothing),
+        (:add_note, :header, (; note = "a"), nothing),
+        (:delete_note, :header, (;), (; note = "")),
+    )
+        e_new = edit(e_l, element; something(args_new, args_old)...)
+        for b in ("", "!")
+            f = getfield(NA, Symbol(f_old, b))
+            e_old = deepcopy(e_l)
+            r, msg = shown(() -> f(e_old; args_old...))
+            b == "" && (e_old = r)
+            @test occursin("$f_old$b() is deprecated, please use edit$b(obj, :", msg)
+            @test e_old.history == e_new.history && e_old.markers == e_new.markers
+            @test e_old.locs == e_new.locs && e_old.header.notes == e_new.header.notes
+            @test isequal(e_old.header.recording, e_new.header.recording)
+        end
+    end
+    d = rand(1, epoch_len(e1), 1)
+    kw = (; data = d, label = "X", type = "eeg", unit = "μV")
+    e_x = add_channel(e1; kw...)
+    for (f_old, new, args, kw_old, f_new) in (
+        (:append_channel, "add_channel", (), kw, o -> add_channel(o; kw...)),
+        (:append_channel, "add_channel", (e_x,), (; ch = "X"),
+            o -> add_channel(o, e_x; ch = "X")),
+        (:insert_channel, "add_channel", (), (; kw..., pos = 2),
+            o -> add_channel(o; kw..., pos = 2)),
+        (:replace_channel, "edit", (), (; ch = "Fp1", s = d),
+            o -> edit(o, :channels; ch = "Fp1", data = d)),
+    )
+        e_new = f_new(e1)
+        for b in ("", "!")
+            f = getfield(NA, Symbol(f_old, b))
+            e_old = deepcopy(e1)
+            r, msg = shown(() -> f(e_old, args...; kw_old...))
+            b == "" && (e_old = r)
+            @test occursin("$f_old$b() is deprecated, please use $new$b(", msg)
+            @test e_old.data == e_new.data && e_old.history == e_new.history
+        end
+    end
+    # position, name and type in one call
+    e_old, _ = shown(() -> edit_locs(e_l; ch = "Fp1", x = 0.5, name = "a", type = "eog"))
+    @test labels(e_old)[1] == "a" && channel_type(e_old; ch = "a") == "eog"
+    @test e_old.locs[findfirst(==("a"), e_old.locs.label), :loc_x] == 0.5
+    # no editor window is opened
+    shown() do
+        @test_throws ArgumentError edit_locs(e_l; x = 1.0)
+        @test_throws ArgumentError edit_locs!(e_l; name = "x")
+        @test_throws ArgumentError edit_channel(e_l; ch = "Fp1", field = :unit, value = "V")
     end
 
     @info "Test: view_marker(), header(), view_header(), channel_info(), describe()"

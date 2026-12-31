@@ -474,9 +474,9 @@ function _rec_object(
     fs = Int64(h["sampling_rate"])
     obj = create_object(; data_type = h["data_type"])
     rec = obj.header.recording
-    # append_channel!() needs the sampling rate of the (empty) object
+    # add_channel!() needs the sampling rate of the (empty) object
     rec[:sampling_rate] = fs
-    _append_channel!(
+    _add_channel!(
         obj;
         data = x[2:end, :, :],
         label = String.(h["label"]),

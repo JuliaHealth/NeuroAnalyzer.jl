@@ -285,12 +285,11 @@ m = [(1.0, 2.0) (3.0, 4.0); (5.0, 6.0) (7.0, 8.0)]
 @info "Test: view_note()"
 @test view_note(e10) == ""
 
-@info "Test: add_note()"
-add_note!(e10; note = "test")
+@info "Test: edit(obj, :header)"
+edit!(e10, :header; note = "test")
 @test view_note(e10) == "test"
 
-@info "Test: delete_note()"
-delete_note!(e10)
+edit!(e10, :header; note = "")
 @test view_note(e10) == ""
 
 @info "Test: pad0()"
@@ -960,11 +959,15 @@ e_tmp = anonymize(eeg_tmp)
 @test e_tmp.header.subject[:last_name] == ""
 @test eeg_tmp.header.subject[:last_name] == "B"
 
-@info "Test: add_note() / delete_note()"
-e_tmp = add_note(e10; note = "x")
+@info "Test: edit(obj, :header): copy"
+e_tmp = edit(e10, :header; note = "x")
 @test view_note(e_tmp) == "x"
 @test view_note(e10) == ""
-@test view_note(delete_note(e_tmp)) == ""
+@test view_note(edit(e_tmp, :header; note = "")) == ""
+e_60 = edit(e10, :header; line_frequency = 60)
+@test e_60.header.recording[:line_frequency] == 60 && view_note(e_60) == ""
+@test_throws ArgumentError edit(e10, :header; line_frequency = 0)
+@test_throws ArgumentError edit(e10, :header)
 @test view_note(e_tmp) == "x"
 
 @info "Test: time conversion values"

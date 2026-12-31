@@ -214,7 +214,7 @@ Preview channel locations with customizable visualization and connection mapping
 
 # See also
 
-`plot_locs3d()`, `plot_locs_nirs()`, `plot_gridlocs()`, `load_locs()`, `edit_locs()`
+`plot_locs3d()`, `plot_locs_nirs()`, `plot_gridlocs()`, `load_locs()`, `edit()`
 """
 function plot_locs(
     locs::DataFrame;
@@ -657,7 +657,7 @@ For NIRS objects, the optodes (sources in red, detectors in green) and the sourc
 
 # See also
 
-`plot_locs3d()`, `plot_locs_nirs()`, `plot_gridlocs()`, `load_locs()`, `edit_locs()`
+`plot_locs3d()`, `plot_locs_nirs()`, `plot_gridlocs()`, `load_locs()`, `edit()`
 
 # Examples
 

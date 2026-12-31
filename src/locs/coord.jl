@@ -1,6 +1,4 @@
 export locs_coord
-export set_locs_coord
-export set_locs_coord!
 
 # units of channel locations (BIDS: m, cm, mm; "": unknown, or normalized, e.g. unit sphere)
 const _LOCS_UNITS = ("m", "cm", "mm", "")
@@ -10,7 +8,7 @@ const _LOCS_UNITS = ("m", "cm", "mm", "")
 
 Coordinate system and unit of the channel locations (`obj.locs`).
 
-They are stored in the header (`:coord_system`, `:length_unit`) when they are known, e.g. by `import_bids()` (`coordsystem.json`), the FIFF, FieldTrip, EEGLAB, BrainVision and NIRS importers, `load_locs!()` (ELC files) or `set_locs_coord!()`, together with the locations they describe. When the locations are changed afterwards, the stored values may no longer apply:
+They are stored in the header (`:coord_system`, `:length_unit`) when they are known, e.g. by `import_bids()` (`coordsystem.json`), the FIFF, FieldTrip, EEGLAB, BrainVision and NIRS importers, `load_locs!()` (ELC files) or `edit!()`, together with the locations they describe. When the locations are changed afterwards, the stored values may no longer apply:
 
 - the unit, when the scale of the locations changes (the median distance of the channels from the origin changes more than 2×, e.g. `locs_scale!()`, `locs_normalize!()`, or locations of another unit loaded by `load_locs!()`)
 - the coordinate system, when most channels (more than half) have moved (e.g. `locs_rotz!()`, `locs_center!()`, `load_locs!()`)
@@ -40,7 +38,7 @@ Named tuple:
 
 # See also
 
-`set_locs_coord()`, `load_locs()`
+`edit()`, `load_locs()`
 """
 function locs_coord(obj::NA.NEURO)::@NamedTuple{system::String, unit::String, guessed::Bool}
     rec = obj.header.recording
@@ -50,82 +48,6 @@ function locs_coord(obj::NA.NEURO)::@NamedTuple{system::String, unit::String, gu
     # unit not stored, unknown or no longer valid: guessed
     isempty(u) && return (system = sys, unit = _locs_guess_unit(obj.locs), guessed = true)
     return (system = sys, unit = u, guessed = false)
-end
-
-"""
-    set_locs_coord(obj; <keyword arguments>)
-
-Return a copy of `obj` with the coordinate system and unit of the channel locations set, see `locs_coord()`. The values apply to the current locations: when the locations are changed afterwards, they are no longer used.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`
-- `system::Union{Nothing, String}=nothing`: coordinate system, e.g. `"CapTrak"`, `"EEGLAB"`, `"MNI305"`, `"Other"` (BIDS names); `nothing`: unchanged (`""` if not set)
-- `unit::Union{Nothing, String}=nothing`: `"m"`, `"cm"`, `"mm"` or `""` (unknown); `nothing`: unchanged, or guessed if not set (see `locs_coord()`)
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`
-
-# See also
-
-`locs_coord()`, `locs_transform()`
-
-# Examples
-
-```julia
-eeg = set_locs_coord(eeg; unit = "mm")
-```
-"""
-function set_locs_coord(
-    obj::NA.NEURO;
-    system::Union{Nothing, String} = nothing,
-    unit::Union{Nothing, String} = nothing,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    set_locs_coord!(obj_new; system = system, unit = unit)
-
-    return obj_new
-end
-
-"""
-    set_locs_coord!(obj; <keyword arguments>)
-
-Set the coordinate system and unit of the channel locations (`obj.locs`) in the header in-place, see `locs_coord()`. The values apply to the current locations: when the locations are changed afterwards, they are no longer used.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: modified in-place
-- `system::Union{Nothing, String}=nothing`: coordinate system, e.g. `"CapTrak"`, `"EEGLAB"`, `"MNI305"`, `"Other"` (BIDS names); `nothing`: unchanged (`""` if not set)
-- `unit::Union{Nothing, String}=nothing`: `"m"`, `"cm"`, `"mm"` or `""` (unknown); `nothing`: unchanged, or guessed if not set (see `locs_coord()`)
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`locs_coord()`, `locs_transform()`
-
-# Examples
-
-```julia
-set_locs_coord!(eeg; unit = "mm")
-```
-"""
-function set_locs_coord!(
-    obj::NA.NEURO;
-    system::Union{Nothing, String} = nothing,
-    unit::Union{Nothing, String} = nothing,
-)::Nothing
-    DataFrames.nrow(obj.locs) > 0 || throw(ArgumentError("OBJ has no channel locations."))
-    isnothing(unit) || _check_var(unit, collect(_LOCS_UNITS), "unit")
-    c = locs_coord(obj)
-    sys = isnothing(system) ? c.system : system
-    u = isnothing(unit) ? c.unit : unit
-    _set_locs_coord!(obj, sys, u)
-    _history!(obj, "set_locs_coord!", (; system = sys, unit = u))
-    return nothing
 end
 
 # store the coordinate system and unit of the current locations (with the locations they

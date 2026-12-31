@@ -5287,16 +5287,16 @@ e = import_edf(src)
 filter!(e; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4,
     report = false)
 reference_avg!(e)
-edit_channel!(e; ch = "Fp1", field = :label, value = "FP1")
+edit!(e, :channels; ch = "Fp1", name = "FP1")
 keep_channel!(e; ch = r"^(FP1|F|C)")
-add_note!(e; note = "test")
+edit!(e, :header; note = "test")
 epoch!(e; ep_len = 2, reject = 1e6)
 average_epochs!(e)
 # one entry per call, nested calls are not recorded
 @test length(e.history) == 7
 @test startswith(e.history[1], "filter(obj; ch=\"eeg\", fprototype=:butterworth")
 @test occursin(" # ", e.history[1])
-@test e.history[3] == "edit_channel(obj; ch=\"Fp1\", field=:label, value=\"FP1\")"
+@test e.history[3] == "edit(obj, :channels; ch=\"Fp1\", name=\"FP1\")"
 @test startswith(e.history[4], "keep_channel(obj; ch=[\"FP1\", \"Fp2\"")
 f = joinpath(tmp, "history.jl")
 @test isnothing(export_history(e; file_name = f, source = src))
@@ -5459,7 +5459,7 @@ add_marker!(
     ch = labels(e_bv)[3],
 )
 add_marker!(e_bv; type = "BAD", start = 2.0, len = 1.0, value = "noise")
-rename_channel!(e_bv; ch = labels(e_bv)[2], name = "x,y")
+edit!(e_bv, :channels; ch = labels(e_bv)[2], name = "x,y")
 e_bv.header.recording[:notch][1] = [50.0, 60.0]
 f = joinpath(tmp, "bv_test.vhdr")
 fs_bv = export_bv(e_bv; file_name = f)
