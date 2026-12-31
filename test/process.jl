@@ -2973,6 +2973,104 @@ for thr_fn in (
     @test all(isequal(thr_ref), thr_res)
 end
 
+@info "Test: avg_combine(), avg_diff(), avg_lateral()"
+let e = keep_epoch(e10; ep = 1:9), rng = NA.Random.Xoshiro(2)
+    e.data = randn(rng, size(e.data))
+    e.epochs.condition = [fill("a", 2); fill("b", 6); "c"]
+    a, b, c = [average_epochs(e; condition = x) for x in ("a", "b", "c")]
+    # (only the EEG channels are averaged)
+    eeg_ch = Int64.(indexin(labels(a), labels(e)))
+    m(ep) = dropdims(NA.mean(e.data[eeg_ch, :, ep]; dims = 3); dims = 3)
+    # difference
+    d = avg_diff(a, b)
+    @test datatype(d) == "avg" && nepochs(d) == 1 && isempty(d.markers)
+    @test d.data[:, :, 1] ≈ m(1:2) .- m(3:8)
+    @test d.epochs.condition == ["a - b"]
+    # 1 / (1 / 2 + 1 / 6)
+    @test d.header.recording[:nave] == 2
+    @test d.epoch_time == a.epoch_time && d.locs == a.locs && labels(d) == labels(a)
+    @test avg_diff(a, b; condition = "x").epochs.condition == ["x"]
+    @test startswith(d.history[end], "avg_diff(obj, ") &&
+          a.history == d.history[1:(end - 1)]
+    @test a.data[:, :, 2:end] == e.data[eeg_ch, :, 1:2]
+    @test avg_measures(d; t = (1, 2)).mean ≈
+          avg_measures(a; t = (1, 2)).mean .- avg_measures(b; t = (1, 2)).mean
+    # combined conditions
+    x = avg_combine(a, b, c)
+    @test x.data[:, :, 1] ≈ (m(1:2) .+ m(3:8) .+ m(9:9)) ./ 3
+    @test x.epochs.condition == ["mean(a, b, c)"]
+    # weighted: the average of all epochs
+    x = avg_combine(a, b, c; weighted = true)
+    @test x.data[:, :, 1] ≈ average_epochs(e).data[:, :, 1]
+    @test x.header.recording[:nave] == 9
+    x = avg_combine(a, b, c; w = [0.5, 0.5, -1])
+    @test x.data[:, :, 1] ≈ (m(1:2) .+ m(3:8)) ./ 2 .- m(9:9)
+    @test x.epochs.condition == ["0.5*a + 0.5*b - c"]
+    # number of epochs that is not known
+    u = keep_epoch(a; ep = 1)
+    delete!(u.header.recording, :nave)
+    @test !haskey(avg_diff(u, b).header.recording, :nave)
+    @test_throws ArgumentError avg_combine(u, b; weighted = true)
+    # bad channels of any object
+    u = deepcopy(b)
+    u.header.recording[:bad_channel][3] = true
+    @test findall(avg_diff(a, u).header.recording[:bad_channel]) == [3]
+    @test !any(a.header.recording[:bad_channel])
+    @test_throws ArgumentError avg_combine(a)
+    @test_throws ArgumentError avg_combine(a, b; w = [1])
+    @test_throws ArgumentError avg_combine(a, b; w = [1, 0])
+    @test_throws ArgumentError avg_combine(a, b; w = [1, 1], weighted = true)
+    @test_throws ArgumentError avg_diff(a, e)
+    @test_throws ArgumentError avg_diff(a, keep_channel(b; ch = ["Fp1", "Fp2"]))
+    @test_throws ArgumentError avg_diff(
+        a, average_epochs(epoch(eeg; ep_len = 5)),
+    )
+    # contralateral and ipsilateral
+    k = Dict(l => i for (i, l) in enumerate(labels(a)))
+    al, ar = a.data[k["C3"], :, 1], a.data[k["C4"], :, 1]
+    bl, br = b.data[k["C3"], :, 1], b.data[k["C4"], :, 1]
+    n = avg_lateral(a, b; pairs = [("O1", "O2"), ("C3", "C4")])
+    @test labels(n) == ["O1/O2", "C3/C4"] && size(n.data) == (2, epoch_len(a), 1)
+    @test n.data[2, :, 1] ≈ (ar .+ bl) ./ 2 .- (al .+ br) ./ 2
+    @test n.epochs.condition == ["contra - ipsi"] && NA.DataFrames.nrow(n.locs) == 0
+    # 1 / (0.25 / 2 + 0.25 / 6)
+    @test n.header.recording[:nave] == 6
+    n1 = avg_lateral(a, b; pairs = [("C3", "C4")], type = :contra)
+    n2 = avg_lateral(a, b; pairs = [("C3", "C4")], type = :ipsi)
+    @test n1.data[1, :, 1] ≈ (ar .+ bl) ./ 2 && n2.data[1, :, 1] ≈ (al .+ br) ./ 2
+    @test avg_diff(n1, n2).data[1, :, 1] ≈ n.data[2, :, 1]
+    @test plot_avg(n; ch = "C3/C4", gui = false) isa NA.GLMakie.Figure
+    # a response of 2 μV contralateral to the event, and a hemisphere difference that cancels out
+    u, v = deepcopy(a), deepcopy(b)
+    u.data .= 0
+    v.data .= 0
+    u.data[k["O2"], :, 1] .= 2 + 5
+    v.data[k["O2"], :, 1] .= 5
+    v.data[k["O1"], :, 1] .= 2
+    @test all(avg_lateral(u, v; pairs = [("O1", "O2")]).data .≈ 2)
+    # pairs found by names; a channel bad in one object
+    u.header.recording[:bad_channel][k["O2"]] = true
+    n = avg_lateral(u, v)
+    @test nchannels(n) == 8 && "Fp1/Fp2" in labels(n) && !any(contains("z"), labels(n))
+    @test labels(n)[n.header.recording[:bad_channel]] == ["O1/O2"]
+    # also with the reference in the labels
+    for (l, r) in
+        (("C3-avg", "C4-avg"), ("C3-A2", "C4-A1"), ("C3-A1", "C4-A1"), ("F3-C3", "F4-C4"),
+        ("TTP7h", "TTP8h"))
+        o = keep_channel(a; ch = ["Cz", "C4", "C3"])
+        o.header.recording[:label] = ["Cz-avg", r, l]
+        @test NA._lateral_pairs(o) == [(l, r)]
+    end
+    o = keep_channel(a; ch = ["C3", "C4"])
+    o.header.recording[:label] = ["E1", "E2"]
+    @test_throws ArgumentError avg_lateral(o, o)
+    @test_throws ArgumentError avg_lateral(a, b; pairs = [("C3", "X")])
+    @test_throws ArgumentError avg_lateral(a, b; pairs = [("C3", "C4"), ("O1", "C4")])
+    @test_throws ArgumentError avg_lateral(a, b; type = :x)
+    mg = average_epochs(meg)
+    @test_throws ArgumentError avg_lateral(mg, mg; pairs = [Tuple(labels(mg)[[1, 4]])])
+end
+
 @info "Test: _wmedian!(), _filter_poly(), _fastica!(), bpsplit() of short epochs"
 let rng = NA.Random.Xoshiro(1)
     # weighted median: short vectors (insertion sort) and long ones

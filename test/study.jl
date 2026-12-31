@@ -508,6 +508,17 @@ g = study_avg(st; condition = "a", group = "p")
 @test !any(g.header.recording[:bad_channel]) && isempty(g.markers)
 @test plot_avg(g; ch = "Fp1", gui = false) isa GLMakie.Figure
 @test nepochs(study_avg(st; condition = "b")) == 5
+# difference of two conditions: also of each subject
+g1, g2 = study_avg(st; condition = "a"), study_avg(st; condition = "b")
+g = avg_diff(g1, g2)
+@test nepochs(g) == 5 && g.epochs.source == ["grand average", "01", "02", "03", "04"]
+@test g.data ≈ g1.data .- g2.data
+@test g.header.recording[:nave] == 4
+@test all(g.epochs.condition .== "a - b")
+# different subjects: only the grand averages
+g = avg_diff(study_avg(st; condition = "a", group = "p"),
+    study_avg(st; condition = "a", group = "c"))
+@test nepochs(g) == 1 && g.header.recording[:nave] == 1
 @test_throws ArgumentError study_avg(st)
 @test_throws ArgumentError study_avg(st; condition = "a", group = "x")
 

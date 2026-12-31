@@ -188,6 +188,88 @@ chmod(joinpath(tmp, "amicaout"), 0o755; recursive = true)
 write(joinpath(tmp, "amicaout", "S"), read(joinpath(d_am, "S"))[1:12])
 @test_throws ArgumentError import_amica(e_am; ch = "all", path = joinpath(tmp, "amicaout"))
 
+@info "Test: import_bins()"
+let f = joinpath(testfiles_path, "events", "bins-test-erplab.txt"), tmp = tempname()
+    b = import_bins(f)
+    @test length(b) == 6
+    @test [x.name for x in b[1:3]] ==
+          [
+        "Left Target, All Target Colors",
+        "Right Target, All Target Colors",
+        "Left Target, Blue",
+    ]
+    # {111;112}{t<200-1000>201}
+    n = DataFrame(
+        :type => "stim", :start => [1.0, 1.5, 3.0, 4.5, 6.0, 6.1, 6.5], :length => 0.0,
+        :value => ["S111", "S201", "S121", "S201", "S212", "S  1", "S201"],
+        :channel => [String[] for _ = 1:7],
+    )
+    o = create_object(; data_type = "eeg")
+    create_data!(o; data = zeros(1, 1000, 1), fs = 100, type = "eeg")
+    add_markers!(o; markers = n)
+    # the second response is too late
+    @test bin_table(assign_bins(o, b)).events == [2, 1, 1]
+    @test assign_bins(o, b).markers.bins[[1, 3]] ==
+          ["Left Target, All Target Colors;Left Target, Blue", ""]
+    @test b[3].event isa Regex && only(b[3].next)[2] == (0.2, 1.0)
+    # prefix of the marker values
+    p = import_bins(f; prefix = "S")[3].event
+    @test all(occursin.(p, ["S111", "S 112", "S0111"]))
+    @test !any(occursin.(p, ["R111", "111", "S1111", "S113", "xS111"]))
+    @test all(occursin.(b[3].event, ["111", "S 112", "R111"])) &&
+          !occursin(b[3].event, "S211")
+    @test occursin(import_bins(f; prefix = "a.b")[3].event, "a.b111")
+    @test !occursin(import_bins(f; prefix = "a.b")[3].event, "axb111")
+
+    # other rules: the rule of bin 3 is replaced
+    r3 = ".{111;112}{t<200-1000>201}"
+    txt = read(f, String)
+    @test count(r3, txt) == 1
+    function rule(r)
+        write(tmp, replace(txt, r3 => r))
+        return import_bins(tmp; prefix = "s")[3]
+    end
+    re(x) = Regex("^s[ 0]*(?:$x)\$")
+    @test repr(rule("{1}{2}.{3-5}{6}")) ==
+          "bin(\"Left Target, Blue\", $(repr(re("3|4|5"))); prev = ($(repr(re(1))), $(repr(re(2)))), next = $(repr(re(6))))"
+    x = rule("{~1;~2}.{3}{t<200-800>~4;~5}")
+    @test isempty(x.prev) && only(x.not_prev) == (re("1|2"), nothing)
+    @test isempty(x.next) && only(x.not_next) == (re("4|5"), (0.2, 0.8))
+    x = rule(".{3}{~4}{t<200-800>5}")
+    @test only(x.not_next) == (re(4), nothing) && only(x.next) == (re(5), (0.2, 0.8))
+    # negated event in a sequence: any other event
+    x = rule(".{3}{~4}{5}")
+    @test isempty(x.not_next) && x.next[2] == (re(5), nothing)
+    @test occursin(x.next[1][1], "s5") && !occursin(x.next[1][1], "s4")
+    @test only(rule("{*}.{3}").prev)[1] == r""
+    # ignored: artifact flags, reaction times
+    x = rule(".{111;112:f<0>}{t<200-1000>201:rt<\"a b\">}")
+    @test repr(x) == repr(bin(x.name, re("111|112"); next = re(201) => (0.2, 1)))
+    for r in (
+        ".{1:f<1>}", ".{1}{2:wa<3>}", ".{1}{2;~3}", ".{1}{t<200-500>~2}{t<200-900>~3}",
+        ".{5-1}",
+        "{1}.{~*}", ".{t<1-2>1}", ".{1}{2;t<200-500>3}", ".{}", ".{a}", "{1}.{2}.{3}",
+        "{1}{2}",
+    )
+        @test_throws ArgumentError rule(r)
+    end
+    # names: missing or repeated description
+    write(
+        tmp,
+        replace(
+            txt,
+            "Left Target, Blue\n" => "",
+            "Right Target, Blue" => "Left Target, Pink",
+        ),
+    )
+    @test [y.name for y in import_bins(tmp)][3:5] ==
+          ["bin 3", "Left Target, Pink", "Left Target, Pink (bin 5)"]
+    @test_throws ArgumentError import_bins("x.txt")
+    @test_throws ArgumentError import_bins(
+        joinpath(testfiles_path, "events", "eeg-test-besa.evt"),
+    )
+end
+
 @info "Test: import_stl()"
 # binary STL written from the ICBM152 scalp (cm): each triangle with its own vertices and
 # its facet normal, every other triangle with the winding opposite to its normal; identical
