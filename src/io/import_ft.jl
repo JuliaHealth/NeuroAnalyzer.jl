@@ -366,16 +366,39 @@ function import_ft(
         ssp_data = Matrix{Float64}(undef, 0, 0)
         if "projs" in keys(hdr_orig)
             projs = hdr_orig["projs"]
+            # one projector: a structure, not a structure array
+            projs isa AbstractDict && (projs = Dict(k => Any[v] for (k, v) in projs))
             if !isempty(get(projs, "desc", ""))
-                ssp_labels = string.(projs["desc"][:])
-                ssp_ch_names = string.(projs["data"][1]["col_names"][:])
-                clean_labels && (ssp_ch_names = _clean_labels(ssp_ch_names))
-                ssp_sort_idx = [findfirst(isequal(l), clabels) for l in ssp_ch_names]
-                ssp_channels[Base.filter(!isnothing, ssp_sort_idx)] .= true
-                ssp_data = zeros(length(ssp_labels), projs["data"][1]["ncol"])
-                for idx in axes(ssp_data, 1)
-                    ssp_data[idx, :] = projs["data"][idx]["data"][:]
+                # full-length (ch_n) vectors
+                ssp_rows = Vector{Float64}[]
+                for (desc, p) in zip(projs["desc"], projs["data"])
+                    # vectors × channels, matched to the recording by the channel names
+                    vecs = p["data"]
+                    ssp_ch_names = string.(p["col_names"][:])
+                    clean_labels && (ssp_ch_names = _clean_labels(ssp_ch_names))
+                    if size(vecs, 2) != length(ssp_ch_names)
+                        _warn(
+                            "SSP projector $desc: $(size(vecs, 2)) vector elements but $(length(ssp_ch_names)) channel names; ignored.",
+                        )
+                        continue
+                    end
+                    ssp_idx = [findfirst(isequal(l), clabels) for l in ssp_ch_names]
+                    found = findall(!isnothing, ssp_idx)
+                    length(found) < length(ssp_idx) && _warn(
+                        "SSP projector $desc: $(length(ssp_idx) - length(found)) channel(s) not found in the recording; their weights are dropped.",
+                    )
+                    ssp_idx = Int64.(ssp_idx[found])
+                    ssp_channels[ssp_idx] .= true
+                    for row in axes(vecs, 1)
+                        full = zeros(ch_n)
+                        full[ssp_idx] = vecs[row, found]
+                        push!(ssp_rows, full)
+                        push!(ssp_labels, size(vecs, 1) > 1 ? "$desc-$row" : string(desc))
+                    end
                 end
+                # columns = SSP channels in recording order
+                isempty(ssp_rows) ||
+                    (ssp_data = permutedims(reduce(hcat, ssp_rows))[:, ssp_channels])
             end
         end
 

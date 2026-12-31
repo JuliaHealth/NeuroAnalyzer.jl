@@ -4310,6 +4310,64 @@ ftu = import_ft(f_ftu; type = :eeg)
 @test nepochs(ftu) == 1 && signal_len(ftu) == 8 + 5 + 8
 @test ftu.markers.start[ftu.markers.type .== "boundary"] ≈ [8, 13] ./ 400
 @test ftu.data[:, 14:21, 1] == ftep.data[:, :, 3]
+# SSP projectors (edited copies)
+ft_mat = NA.matread(joinpath(testfiles_path, "meg", "meg-test-fieldtrip.mat"))
+ft_d = ft_mat["data"]
+ft_d["trial"][1] = ft_d["trial"][1][:, 1:2000]
+ft_d["time"][1] = ft_d["time"][1][:, 1:2000]
+# (one channel type: SSP vectors are in SI units, the scale of "mag" and "grad" is different)
+ft_ch = findall(any(!=(0), ft_d["trial"][1]; dims = 2)[:])
+ft_ch = ft_ch[meg.header.recording[:channel_type][ft_ch] .== "grad"][1:10]
+ft_l = labels(meg)[ft_ch]
+ft_v = [Float64.(1:10)'; Float64.(10:-1:1)']
+# projector: description, vectors × channels, channel names, type of the numbers
+ft_proj(desc, v, l, T = Int32) = Dict{String, Any}(
+    "kind" => T(1), "active" => T(0), "desc" => desc,
+    "data" => Dict{String, Any}(
+        "nrow" => T(size(v, 1)), "ncol" => T(size(v, 2)), "row_names" => "",
+        "col_names" => Any[l...], "data" => v,
+    ),
+)
+function ft_ssp(p)
+    ft_d["hdr"]["orig"]["projs"] = p
+    f_ssp = joinpath(mktempdir(), "ssp.mat")
+    NA.MAT.matwrite(f_ssp, ft_mat)
+    return import_ft(f_ssp; type = :meg)
+end
+ft_p1, ft_p2 = ft_proj("P1", ft_v[1:1, :], ft_l), ft_proj("P2", ft_v[2:2, :], ft_l)
+for (p, l, v) in (
+    # one: a structure; several: a structure array
+    (ft_p1, ["P1"], ft_v[1:1, :]),
+    (NA.MAT.MatlabStructArray([ft_p1, ft_p2]), ["P1", "P2"], ft_v),
+    # numbers stored as double
+    (
+        NA.MAT.MatlabStructArray([ft_proj("P$i", ft_v[i:i, :], ft_l, Float64) for i = 1:2]),
+        ["P1", "P2"], ft_v,
+    ),
+    # channels in a different order than in the recording
+    (ft_proj("P1", ft_v[1:1, 10:-1:1], reverse(ft_l)), ["P1"], ft_v[1:1, :]),
+    # a channel that is not in the recording
+    (ft_proj("P1", [99.0 ft_v[1:1, :]], ["MEG 9999"; ft_l]), ["P1"], ft_v[1:1, :]),
+    # different channels of the projectors
+    (
+        NA.MAT.MatlabStructArray([
+            ft_proj("P1", ft_v[1:1, 1:6], ft_l[1:6]), ft_proj("P2", ft_v[2:2, 7:10], ft_l[7:10]),
+        ]),
+        ["P1", "P2"], [ft_v[1:1, 1:6] zeros(1, 4); zeros(1, 6) ft_v[2:2, 7:10]],
+    ),
+    # several vectors in one projector
+    (ft_proj("P", ft_v, ft_l), ["P-1", "P-2"], ft_v),
+)
+    m_ssp = ft_ssp(p)
+    r_ssp = m_ssp.header.recording
+    @test r_ssp[:ssp_labels] == l
+    @test findall(r_ssp[:ssp_channels]) == ft_ch
+    @test r_ssp[:ssp_data] == v
+    # the projected components are removed
+    x_ssp = v * m_ssp.data[ft_ch, :, 1]
+    y_ssp = v * apply_ssp_projectors(m_ssp).data[ft_ch, :, 1]
+    @test maximum(abs, x_ssp) > 0 && maximum(abs, y_ssp) < 1e-9 * maximum(abs, x_ssp)
+end
 
 @info "Test: import_duomag()"
 mep = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.m"))
