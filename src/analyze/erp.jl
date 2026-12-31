@@ -4,6 +4,7 @@ export avgamp_at
 export maxamp_at
 export minamp_at
 export erp_auc
+export erp_measures
 
 # error if epoch 1 of `obj` is not an average: ERP, ERF and MEP objects, NIRS objects
 # averaged by average_epochs() or imported as averages (onset of the epoch: NaN)
@@ -43,21 +44,22 @@ function _amp_seg(f::Function, obj::NA.NEURO, t::Tuple{Real, Real})::Matrix{Floa
 end
 
 """
-    erp_peaks(obj)
+    erp_peaks(obj; <keyword arguments>)
 
-Detect the positive and negative peak of each channel's ERP/ERF/MEP or averaged NIRS response (epoch 1).
+Detect the positive and negative peak of each channel's ERP/ERF/MEP or averaged NIRS response (epoch 1), in the whole epoch or in a time window.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object: ERP, ERF, MEP or NIRS averaged with `average_epochs()`
+- `t::Tuple{Real, Real}=(obj.epoch_time[1], obj.epoch_time[end])`: time window in seconds (epoch time)
 
 # Returns
 
-- `Matrix{Int64}`: shape `(channels, 2)` - column 1 is the positive peak sample index, column 2 is the negative peak sample index
+- `Matrix{Int64}`: shape `(channels, 2)` - column 1 is the positive peak sample index, column 2 is the negative peak sample index (samples of the epoch, also for a time window)
 
 # See also
 
-`amp_at()`, `avgamp_at()`, `maxamp_at()`, `minamp_at()`, `plot_erp()`, `erp_auc()`, `average_epochs()`
+`erp_measures()`, `amp_at()`, `avgamp_at()`, `maxamp_at()`, `minamp_at()`, `plot_erp()`, `erp_auc()`, `average_epochs()`
 
 # Examples
 
@@ -66,11 +68,20 @@ erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
 p = erp_peaks(erp)
 # latencies of the positive peaks (s)
 erp.epoch_time[p[:, 1]]
+# peaks between 80 and 150 ms
+p = erp_peaks(erp; t = (0.08, 0.15))
 ```
 """
-function erp_peaks(obj::NA.NEURO)::Matrix{Int64}
+function erp_peaks(
+    obj::NA.NEURO;
+    t::Tuple{Real, Real} = (obj.epoch_time[1], obj.epoch_time[end]),
+)::Matrix{Int64}
     # validate
     _check_averaged(obj)
+    _check_tuple(t, (obj.epoch_time[1], obj.epoch_time[end]), "t")
+
+    # time point indices
+    t_idx = vsearch(t[1], obj.epoch_time):vsearch(t[2], obj.epoch_time)
 
     # number of channels
     ch_n = size(obj, 1)
@@ -79,11 +90,11 @@ function erp_peaks(obj::NA.NEURO)::Matrix{Int64}
     p = zeros(ch_n, 2)
 
     @inbounds Threads.@threads for ch_idx = 1:ch_n
-        s = @view obj.data[ch_idx, :, 1]
+        s = @view obj.data[ch_idx, t_idx, 1]
         # positive peak: sample index of maximum
-        p[ch_idx, 1] = argmax(s)
+        p[ch_idx, 1] = t_idx[argmax(s)]
         # negative peak: sample index of minimum
-        p[ch_idx, 2] = argmin(s)
+        p[ch_idx, 2] = t_idx[argmin(s)]
     end
 
     return p
@@ -232,7 +243,7 @@ Compute area under curve of an ERP/ERF/MEP or an averaged NIRS response (epoch 1
 
 # See also
 
-`erp_peaks()`, `avgamp_at()`
+`erp_measures()`, `erp_peaks()`, `avgamp_at()`
 
 # Examples
 
@@ -285,4 +296,128 @@ function erp_auc(
     end
 
     return auc
+end
+
+"""
+    erp_measures(obj; <keyword arguments>)
+
+Table of the response measures of an ERP/ERF/MEP or an averaged NIRS response in a time window: mean amplitude and its standard error across epochs, peak amplitude, time to peak (peak latency) and area under the curve of each channel.
+
+The measures are those of the average (epoch 1). The standard error is calculated from the averaged single epochs (epochs 2:end): the standard deviation of their mean amplitudes in the window divided by the square root of their number. For a grand average of `study_erp()` it is the standard error across subjects (too small for channels that are bad in some subjects, as they are replaced by the grand average).
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object: ERP, ERF, MEP or NIRS averaged with `average_epochs()`
+- `ch::Union{String, Vector{String}, Regex}="all"`: channel name(s)
+- `t::Tuple{Real, Real}`: time window in seconds (epoch time)
+- `peak::Symbol=:abs`: which peak to measure:
+    - `:abs` - the largest deviation from 0, positive or negative
+    - `:pos` - the largest value (e.g. P300, HbO)
+    - `:neg` - the smallest value (e.g. N100, HbR)
+- `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds; when not `(0, 0)` the mean of this window is subtracted from the average and from each single epoch before measuring. Give the window used in `average_epochs()` with `blfirst = false`: there the baseline is subtracted from the average only
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+
+# Returns
+
+- `DataFrame`: one row per channel:
+    - `channel`, `type`, `unit`: name, type and unit of the channel
+    - `n`: number of averaged epochs (1 if not known)
+    - `mean`: mean amplitude in the window
+    - `se`: standard error of `mean` across epochs; `NaN` if there are fewer than 2 single epochs (e.g. imported averages) or if the average is not the mean of the single epochs (see `bl`)
+    - `peak`: amplitude of the peak
+    - `t_peak`: time of the peak in seconds (epoch time)
+    - `edge`: `true` if the peak is the first or the last sample of the window: the signal may be larger outside the window, so `t_peak` may not be the time of a peak
+    - `auc`: area under the curve in the window (channel unit × s; negative values are subtracted)
+
+# See also
+
+`average_epochs()`, `erp_peaks()`, `avgamp_at()`, `erp_auc()`, `study_values()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1); bl = (-0.2, 0), blfirst = true)
+# P300
+erp_measures(erp; ch = "eeg", t = (0.25, 0.5), peak = :pos)
+```
+"""
+function erp_measures(
+    obj::NA.NEURO;
+    ch::Union{String, Vector{String}, Regex} = "all",
+    t::Tuple{Real, Real},
+    peak::Symbol = :abs,
+    bl::Tuple{Real, Real} = (0, 0),
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+)::DataFrame
+    # validate
+    _check_averaged(obj)
+    _check_var(peak, [:abs, :pos, :neg], "peak")
+    _check_tuple(t, (obj.epoch_time[1], obj.epoch_time[end]), "t")
+    bl != (0, 0) && _check_tuple(bl, (obj.epoch_time[1], obj.epoch_time[end]), "bl")
+
+    # time point indices
+    t_idx = vsearch(t[1], obj.epoch_time):vsearch(t[2], obj.epoch_time)
+    length(t_idx) > 1 || throw(ArgumentError("t must span at least 2 samples."))
+    bl_idx = vsearch(bl[1], obj.epoch_time):vsearch(bl[2], obj.epoch_time)
+
+    # resolve channel names to integer indices, optionally skipping bad channels
+    ch = _get_ch(obj, ch, exclude_bad_channels)
+    isempty(ch) && throw(ArgumentError("No channels selected."))
+
+    ch_n = length(ch)
+    # number of single epochs
+    ep_n = nepochs(obj) - 1
+
+    # pre-allocate output
+    m = zeros(ch_n)
+    se = fill(NaN, ch_n)
+    pk = zeros(ch_n)
+    t_pk = zeros(ch_n)
+    edge = falses(ch_n)
+    auc = zeros(ch_n)
+    # channels whose average is not the mean of the single epochs
+    differs = 0
+
+    tw = obj.epoch_time[t_idx]
+    f = peak === :abs ? abs : peak === :pos ? identity : -
+
+    @inbounds for (idx, c) in enumerate(ch)
+        # the average
+        s = obj.data[c, t_idx, 1]
+        bl == (0, 0) || (s .-= mean(@view(obj.data[c, bl_idx, 1])))
+        m[idx] = mean(s)
+        p = argmax(f.(s))
+        pk[idx] = s[p]
+        t_pk[idx] = tw[p]
+        edge[idx] = p in (1, length(s))
+        auc[idx] = Simpson.simpson(s, tw; dx = tw[2] - tw[1])
+
+        # mean amplitudes of the single epochs
+        ep_n > 1 || continue
+        a = vec(mean(@view(obj.data[c, t_idx, 2:end]); dims = 1))
+        bl == (0, 0) || (a .-= vec(mean(@view(obj.data[c, bl_idx, 2:end]); dims = 1)))
+        sd = std(a)
+        if isapprox(mean(a), m[idx]; atol = 1e-3 * sd, rtol = 1e-6)
+            se[idx] = sd / sqrt(ep_n)
+        else
+            differs += 1
+        end
+    end
+
+    differs > 0 && _warn(
+        "The average is not the mean of the single epochs ($differs channel(s)), SE is not calculated; if the baseline was subtracted from the average only, give its window (bl).",
+    )
+
+    return DataFrame(
+        :channel => labels(obj)[ch],
+        :type    => String.(obj.header.recording[:channel_type][ch]),
+        :unit    => String.(obj.header.recording[:unit][ch]),
+        :n       => fill(ep_n > 0 ? ep_n : _nave(obj), ch_n),
+        :mean    => m,
+        :se      => se,
+        :peak    => pk,
+        :t_peak  => t_pk,
+        :edge    => Vector{Bool}(edge),
+        :auc     => auc,
+    )
 end

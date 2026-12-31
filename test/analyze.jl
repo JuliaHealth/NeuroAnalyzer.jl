@@ -1600,6 +1600,70 @@ ch_amp = labels(nirs_avg)[1]
 @test_throws "averaged" erp_peaks(nirs_amp)
 @test_throws ArgumentError erp_peaks(e10)
 
+@info "Test: erp_measures()"
+# known responses: triangle with a peak of 10 at 1 s (0 at 0 s and 2 s), of -4 at 2 s (0 at
+# 1 s and 3 s), scaled and shifted in each epoch
+em_ep = keep_epoch(e10; ep = 1:4)
+em_ep.epoch_time = em_ep.epoch_time .- 2
+em_t = em_ep.epoch_time
+em_g = [0.5, 1.5, 0.8, 1.2]
+em_dc = [100, -50, 20, 7]
+for ep = 1:4
+    em_ep.data[1, :, ep] = 10 .* max.(0, 1 .- abs.(em_t .- 1)) .* em_g[ep] .+ em_dc[ep]
+    em_ep.data[2, :, ep] = -4 .* max.(0, 1 .- abs.(em_t .- 2)) .* em_g[ep] .+ em_dc[ep]
+end
+em_ch = labels(em_ep)[1:2]
+em = average_epochs(em_ep; bl = (-1, 0), blfirst = true)
+em_m = erp_measures(em; ch = em_ch, t = (0, 3))
+@test em_m.channel == em_ch
+@test em_m.type == ["eeg", "eeg"]
+@test em_m.n == [4, 4]
+@test em_m.mean ≈ [10 / 3, -4 / 3] rtol = 0.01
+@test em_m.se ≈ abs.(em_m.mean) .* std(em_g) ./ 2
+@test em_m.peak ≈ [10, -4]
+@test em_m.t_peak ≈ [1, 2]
+@test em_m.edge == [false, false]
+@test em_m.auc ≈ [10, -4] rtol = 0.01
+@test em_m.mean ≈ avgamp_at(em; t = (0, 3))[1:2, 1]
+@test em_m.auc ≈ erp_auc(em; ch = em_ch, seg = (0, 3))
+# the peak outside the window; polarity
+em_m = erp_measures(em; ch = em_ch, t = (0, 0.5), peak = :pos)
+@test em_m.edge == [true, true]
+@test em_m.t_peak[1] ≈ 0.5 atol = 1 / sr(em)
+@test erp_measures(em; ch = em_ch[1], t = (0.5, 3), peak = :neg).peak ≈ [0] atol = 1e-9
+# baseline subtracted from the average only: SE requires bl
+em2 = average_epochs(em_ep; bl = (-1, 0))
+em_m = erp_measures(em2; ch = em_ch, t = (0, 3))
+@test all(isnan, em_m.se)
+@test em_m.peak ≈ [10, -4]
+em_m2 = erp_measures(em2; ch = em_ch, t = (0, 3), bl = (-1, 0))
+@test em_m2.se ≈ abs.(em_m2.mean) .* std(em_g) ./ 2
+@test em_m2.mean ≈ em_m.mean
+# no baseline
+@test erp_measures(average_epochs(em_ep); ch = em_ch, t = (0, 3)).se[1] ≈
+      std([mean(em_ep.data[1, vsearch(0, em_t):vsearch(3, em_t), ep]) for ep = 1:4]) / 2
+# an average without single epochs
+em_m = erp_measures(keep_epoch(em; ep = 1); t = (0, 3))
+@test size(em_m, 1) == nchannels(em)
+@test all(isnan, em_m.se)
+@test em_m.peak[1] ≈ 10
+# bad channels
+em.header.recording[:bad_channel][1] = true
+@test erp_measures(em; t = (0, 3), exclude_bad_channels = true).channel == labels(em)[2:end]
+# averaged NIRS response
+em_m = erp_measures(nirs_avg; t = (0, 5), bl = (-2, 0))
+@test em_m.type == nirs_avg.header.recording[:channel_type]
+@test all(isfinite, em_m.se[2:end])
+@test_throws ArgumentError erp_measures(em; t = (0, 9))
+@test_throws ArgumentError erp_measures(em; t = (0, 0.0001))
+@test_throws ArgumentError erp_measures(em; t = (0, 3), peak = :max)
+@test_throws "averaged" erp_measures(nirs_ep; t = (0, 5))
+# erp_peaks() in a time window
+@test em.epoch_time[erp_peaks(em; t = (0, 3))[1, 1]] ≈ 1
+@test em.epoch_time[erp_peaks(em; t = (1.5, 3))[1, 1]] ≈ 1.5 atol = 1 / sr(em)
+@test erp_peaks(em; t = (em.epoch_time[1], em.epoch_time[end])) == erp_peaks(em)
+@test_throws ArgumentError erp_peaks(em; t = (0, 9))
+
 @info "Test: env_up()"
 x = rand(-10:0.1:10, 1000)
 t = linspace(0, 10, 1000)
