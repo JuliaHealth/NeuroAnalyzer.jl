@@ -3,7 +3,7 @@ export import_markers
 """
     import_markers(file_name; <keyword arguments>)
 
-Import markers from a CSV or TSV file or an event list of ERPLAB and return a markers `DataFrame`, which can be added to an object with `add_markers()`.
+Import markers from a CSV or TSV file or an event list of ERPLAB and return a markers `DataFrame`, which can be added to an object with `add_marker()`.
 
 Four layouts are recognized (the delimiter, comma, tab or semicolon, is detected from the file; `n/a` and empty cells are missing values):
 
@@ -25,17 +25,17 @@ Four layouts are recognized (the delimiter, comma, tab or semicolon, is detected
 
 - The columns `type`, `value`, `channel` and `trial_type` are read as text (e.g. the code `001` keeps its zeros); other columns are parsed (numbers, text).
 - Event lists of ERPLAB with artifact flags: `epoch()` copies the flags to the epoch metadata, the epochs with artifacts are marked as rejected with `e.epochs.reject[e.epochs.flag .& 0xff .> 0] .= true`.
-- The marker channels are checked against the channels of the object by `add_markers()`; channel numbers (`0`: all channels) of old files are also converted by `add_markers()`.
+- The marker channels are checked against the channels of the object by `add_marker()`, which also converts the channel numbers (`0`: all channels) of old files.
 
 # See also
 
-`export_markers()`, `add_markers()`, `import_bins()`, `import_set()`
+`export_markers()`, `add_marker()`, `import_bins()`, `import_set()`
 
 # Examples
 
 ```julia
 m = import_markers("events.tsv")
-eeg = add_markers(eeg; markers = m)
+eeg = add_marker(eeg, m)
 ```
 """
 function import_markers(
@@ -105,7 +105,7 @@ function import_markers(
     df[!, :start] = Float64.(df[!, :start])
     df[!, :length] = Float64[ismissing(l) ? 0.0 : l for l in df[!, :length]]
     # channel labels separated by ";"; files of NeuroAnalyzer before v0.26.12 store channel
-    # numbers (0: all channels), converted to labels by add_markers()
+    # numbers (0: all channels), converted to labels by add_marker()
     if old_id
         df[!, :channel] = Int64[ismissing(c) ? 0 : parse(Int64, c) for c in df[!, :channel]]
     else

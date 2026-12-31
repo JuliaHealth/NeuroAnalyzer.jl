@@ -1,7 +1,5 @@
 export delete_optode
 export delete_optode!
-export delete_pair
-export delete_pair!
 
 """
     delete_optode(obj; <keyword arguments>)
@@ -21,7 +19,7 @@ Source or detector labels, optode-pair mappings, and channel location entries ar
 
 # See also
 
-`delete_pair()`
+`delete_channel()`
 
 # Examples
 
@@ -57,7 +55,7 @@ Source or detector labels, optode-pair mappings, and channel location entries ar
 
 # See also
 
-`delete_pair()`
+`delete_channel()`
 
 # Examples
 
@@ -130,100 +128,6 @@ function delete_optode!(
         _delete_channel!(obj, chs_to_delete)
         obj.history = h
     end
-
-    return nothing
-end
-
-"""
-    delete_pair(obj; <keyword arguments>)
-
-Return a copy of `obj` with all channels of the specified NIRS source-detector pair(s) removed: intensity, OD and concentration channels at all wavelengths. The optodes (labels and locations) are kept, as they may be used by other pairs; use `delete_optode()` to remove optodes.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `pair::Union{String, Vector{String}}`: pair(s) given as `"source_detector"` labels, e.g. `"S1_D2"`
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: output NEURO object
-
-# See also
-
-`delete_optode()`, `delete_channel()`
-
-# Examples
-
-```julia
-nirs = delete_pair(nirs; pair = "S1_D1")
-```
-"""
-function delete_pair(
-    obj::NA.NEURO;
-    pair::Union{String, Vector{String}},
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    delete_pair!(obj_new; pair = pair)
-
-    return obj_new
-end
-
-"""
-    delete_pair!(obj; <keyword arguments>)
-
-Delete all channels of the specified NIRS source-detector pair(s) in-place: intensity, OD and concentration channels at all wavelengths. The optodes (labels and locations) are kept, as they may be used by other pairs; use `delete_optode()` to remove optodes.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `pair::Union{String, Vector{String}}`: pair(s) given as `"source_detector"` labels, e.g. `"S1_D2"`
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`delete_optode()`, `delete_channel()`
-
-# Examples
-
-```julia
-delete_pair!(nirs; pair = "S1_D1")
-```
-"""
-function delete_pair!(
-    obj::NA.NEURO;
-    pair::Union{String, Vector{String}},
-)::Nothing
-    # validate
-    _check_chtype(obj, "nirs")
-    pairs = pair isa String ? [pair] : pair
-    isempty(pairs) && throw(ArgumentError("No pairs selected."))
-
-    # channels described by :optode_pairs (source index, detector index) come first
-    rec = obj.header.recording
-    n_opt = size(rec[:optode_pairs], 1)
-    ch_idx = Int64[]
-    for p in pairs
-        sd = split(p, "_")
-        length(sd) == 2 || throw(
-            ArgumentError(
-                "Pair must be given as \"source_detector\", e.g. \"S1_D1\" (got \"$p\").",
-            ),
-        )
-        s = findfirst(==(sd[1]), rec[:src_labels])
-        d = findfirst(==(sd[2]), rec[:det_labels])
-        isnothing(s) && throw(ArgumentError("Source $(sd[1]) not found."))
-        isnothing(d) && throw(ArgumentError("Detector $(sd[2]) not found."))
-        idx = [j for j = 1:n_opt if rec[:optode_pairs][j, :] == [s, d]]
-        isempty(idx) && throw(ArgumentError("No channels of pair $p found."))
-        append!(ch_idx, idx)
-    end
-
-    n0 = length(obj.history)
-    _delete_channel!(obj, ch_idx)
-    _history!(obj, "delete_pair", (; pair); from = n0)
 
     return nothing
 end

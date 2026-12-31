@@ -104,8 +104,7 @@ Trim signal by removing parts of the signal. Markers that begin in the removed p
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `seg::Tuple{Real, Real}`: segment to be removed (from, to) in seconds
-- `keep::Bool=false`: if `true`, keep the segment
+- `seg::Tuple{Real, Real}`: segment to be removed (from, to) in seconds; to keep the segment, use `crop()`
 
 # Returns
 
@@ -142,8 +141,7 @@ Trim signal by removing parts of the signal in-place. Markers that begin in the 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `seg::Tuple{Real, Real}`: segment to be removed (from, to) in seconds
-- `keep::Bool=false`: if `true`, keep the segment
+- `seg::Tuple{Real, Real}`: segment to be removed (from, to) in seconds; to keep the segment, use `crop()`
 
 # Returns
 
@@ -165,9 +163,25 @@ function trim!(
     seg::Tuple{Real, Real},
     keep::Bool = false,
 )::Nothing
-    # validate
+    # old argument (until version 0.30)
+    if keep
+        _warn(
+            "The argument keep of trim() is deprecated, please use crop(obj; seg = seg) instead.",
+        )
+        return crop!(obj; seg)
+    end
     nepochs(obj) == 1 ||
         throw(ArgumentError("trim() must be applied to continuous object."))
+
+    _cut!(obj, seg; keep = false)
+    _history!(obj, "trim", (; seg))
+
+    return nothing
+end
+
+# remove the segment `seg` (s) of a continuous signal (trim()) or everything outside it
+# (`keep = true`, crop())
+function _cut!(obj::NA.NEURO, seg::Tuple{Real, Real}; keep::Bool)::Nothing
     NA._check_segment(obj, seg)
 
     # first and last sample of the segment
@@ -206,8 +220,6 @@ function trim!(
         )
         obj.markers = sort(unique(obj.markers), :start)
     end
-
-    _history!(obj, "trim", (; seg, keep))
 
     return nothing
 end
@@ -266,14 +278,14 @@ function crop(
     by_marker || marker_end === :length ||
         throw(ArgumentError("marker_end requires marker_value or marker_type."))
 
-    by_marker || return trim(obj; seg = seg, keep = true)
+    by_marker || return _crop(obj, seg)
 
     _has_markers(obj) || throw(ArgumentError("OBJ does not contain markers."))
     idx, segs = _marker_blocks(
         obj.markers, marker_value, marker_type, marker_end, signal_len(obj), sr(obj),
     )
     blocks = map(idx, segs) do i, (s1, s2)
-        b = trim(obj; seg = (obj.time_pts[s1], obj.time_pts[s2]), keep = true)
+        b = _crop(obj, (obj.time_pts[s1], obj.time_pts[s2]))
         b.epochs[1, :condition] = string(obj.markers[i, :value])
         return b
     end
@@ -310,14 +322,17 @@ function crop!(obj::NA.NEURO; seg::Tuple{Real, Real})::Nothing
     nepochs(obj) == 1 ||
         throw(ArgumentError("crop!() must be applied to continuous object."))
 
-    obj_tmp = trim(obj; seg = seg, keep = true)
-    obj.data = obj_tmp.data
-    obj.history = obj_tmp.history
-    obj.time_pts = obj_tmp.time_pts
-    obj.epoch_time = obj_tmp.epoch_time
-    obj.markers = obj_tmp.markers
-    obj.epochs = obj_tmp.epochs
-    obj_tmp = nothing
+    _cut!(obj, seg; keep = true)
+    _history!(obj, "crop", (; seg))
 
     return nothing
+end
+
+# copy of the segment `seg` (s)
+function _crop(obj::NA.NEURO, seg::Tuple{Real, Real})::NA.NEURO
+    # the data are replaced, not modified: they do not have to be copied
+    obj_new = _copy_shared(obj)
+    crop!(obj_new; seg)
+
+    return _own_data!(obj_new, obj)
 end

@@ -19,7 +19,7 @@ If the markers table is empty, a warning is issued and no file is written.
 
 # See also
 
-`import_markers()`, `add_markers()`
+`import_markers()`, `add_marker()`
 """
 function export_markers(
     obj::NA.NEURO;
@@ -38,7 +38,7 @@ function export_markers(
         return nothing
     end
 
-    # channel: labels separated by ";" (empty: all channels), read back by add_markers()
+    # channel: labels separated by ";" (empty: all channels), read back by add_marker()
     m = copy(obj.markers)
     m[!, :channel] = _mrk_ch_str.(m[!, :channel])
     CSV.write(file_name, m)

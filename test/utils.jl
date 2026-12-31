@@ -282,15 +282,12 @@ m = coi_mask(t, [0.0, 0.25, 2.0])
 m = [(1.0, 2.0) (3.0, 4.0); (5.0, 6.0) (7.0, 8.0)]
 @test f_nearest(m, (3.2, 3.9)) == (1, 2)
 
-@info "Test: view_note()"
-@test view_note(e10) == ""
-
 @info "Test: edit(obj, :header)"
 edit!(e10, :header; note = "test")
-@test view_note(e10) == "test"
+@test e10.header.notes == "test"
 
 edit!(e10, :header; note = "")
-@test view_note(e10) == ""
+@test e10.header.notes == ""
 
 @info "Test: pad0()"
 @test pad0(v1, 5) == [1, 2, 3, 4, 5, 0, 0, 0, 0, 0]
@@ -961,14 +958,14 @@ e_tmp = anonymize(eeg_tmp)
 
 @info "Test: edit(obj, :header): copy"
 e_tmp = edit(e10, :header; note = "x")
-@test view_note(e_tmp) == "x"
-@test view_note(e10) == ""
-@test view_note(edit(e_tmp, :header; note = "")) == ""
+@test e_tmp.header.notes == "x"
+@test e10.header.notes == ""
+@test edit(e_tmp, :header; note = "").header.notes == ""
 e_60 = edit(e10, :header; line_frequency = 60)
-@test e_60.header.recording[:line_frequency] == 60 && view_note(e_60) == ""
+@test e_60.header.recording[:line_frequency] == 60 && e_60.header.notes == ""
 @test_throws ArgumentError edit(e10, :header; line_frequency = 0)
 @test_throws ArgumentError edit(e10, :header)
-@test view_note(e_tmp) == "x"
+@test e_tmp.header.notes == "x"
 
 @info "Test: time conversion values"
 @test e2t(e10; ep = 2:3) == (10.0, 30 - 1 / 256)

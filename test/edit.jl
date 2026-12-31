@@ -399,23 +399,22 @@ a = rand(10, 100, 10)
 @test size(NA._trim(a, seg = (1, 10))) == (10, 90, 10)
 e_tmp = NA.trim(eeg; seg = (0, 11))
 @test size(e_tmp) == (24, 305663, 1)
-e_tmp = NA.trim(eeg; seg = (0, 21), keep = true)
+e_tmp = crop(eeg; seg = (0, 21))
 @test size(e_tmp) == (24, 5377, 1)
 
 @info "Test: crop()"
+@test NA.crop(eeg; seg = (0, 21)).history[end] == "crop(obj; seg=(0, 21))"
 e_tmp = NA.crop(eeg; seg = (0, 21))
 @test size(e_tmp) == (24, 5377, 1)
 # blocks by markers (256 Hz)
-e_blk = add_markers(
-    eeg;
-    markers = DataFrame(
+e_blk = add_marker(eeg,
+    DataFrame(
         :type => ["annotation", "stim", "annotation", "stim", "stim", "stim"],
         :start => [10.0, 12.0, 20.0, 40.0, 50.0, 60.0],
         :length => [5.0, 0.0, 8.0, 0.0, 0.0, 0.0],
         :value => ["eyes open", "s1", "eyes closed", "stop", "s1", "s1"],
         :channel => [String[] for _ = 1:6],
-    ),
-)
+    ); replace = true)
 # duration of the marker
 b = crop(e_blk; marker_value = r"^eyes")
 @test b isa Vector{NA.NEURO} && signal_len.(b) == [5, 8] .* 256
@@ -625,13 +624,12 @@ edit!(eeg_mrk, :markers; n = 45, new_type = "TEST", start = 1989, len = 1)
 rs_obj(m) = begin
     o = create_object(; data_type = "eeg")
     create_data!(o; data = zeros(1, 2000, 1), fs = 100, type = "eeg")
-    add_markers(o;
-        markers = DataFrame(
+    add_marker(o,
+        DataFrame(
             :type => first.(m), :start => getindex.(m, 2),
             :length => fill(0.0, length(m)),
             :value => last.(m), :channel => [String[] for _ in m],
-        ),
-    )
+        ); replace = true)
 end
 rs = rs_obj([
     ("stim", 1.0, "s1"), ("resp", 1.5, "r1"),                       # correct
@@ -860,7 +858,7 @@ bn_n = append_epochs(bn_e, epoch(rs; marker_value = "s1", offset = 0.2, ep_len =
 mktempdir() do dir
     f = joinpath(dir, "m.csv")
     export_markers(bn_o; file_name = f)
-    bn_i = add_markers(rs; markers = import_markers(f))
+    bn_i = add_marker(rs, import_markers(f); replace = true)
     @test NA._bins(bn_i.markers) == NA._bins(bn_o.markers)
     f = joinpath(dir, "e.hdf")
     save_neuro(bn_e; file_name = f)
@@ -1201,7 +1199,7 @@ od2conc!(n_eeg_z)
 @test n_eeg_z.header.recording[:gain][findfirst(==("Cz"), labels(n_eeg_z))] == 2
 @test count(!isnan, imp_h(n_eeg_z)) == 1
 
-@info "Test: delete_channel() / keep_channel() / delete_pair() (NIRS)"
+@info "Test: delete_channel() / keep_channel() (NIRS)"
 n2 = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
 intensity2od!(n2)
 od2conc!(n2)
@@ -1221,16 +1219,20 @@ hb = keep_channel(n2; ch = get_channel(n2; type = ["nirs_hbo", "nirs_hbr"]))
 @test labels(hb) == ["S1_D1 HbO", "S1_D1 HbR", "S1_D2 HbO", "S1_D2 HbR"]
 @test nlab(hb) == 4 && all(iszero, hb.header.recording[:wavelength_index])
 # all channels of a source-detector pair; optodes are kept
-dp = delete_pair(n2; pair = "S1_D2")
+dp = delete_channel(n2; pair = "S1_D2")
 @test !any(startswith("S1_D2"), labels(dp))
 @test nchannels(dp) == nchannels(n2) - 7
 @test dp.header.recording[:optode_labels] == n2.header.recording[:optode_labels]
 @test nrow(dp.locs) == nrow(n2.locs)
-@test_throws ArgumentError delete_pair(n2; pair = "S1-D2")
-@test_throws ArgumentError delete_pair(n2; pair = "S9_D1")
+@test_throws ArgumentError delete_channel(n2; pair = "S1-D2")
+@test_throws ArgumentError delete_channel(n2; pair = "S9_D1")
 dp2 = deepcopy(n2)
-delete_pair!(dp2; pair = ["S1_D2"])
+delete_channel!(dp2; pair = ["S1_D2"])
 @test labels(dp2) == labels(dp)
+@test dp.history[end] == "delete_channel(obj; pair=\"S1_D2\")"
+@test_throws ArgumentError delete_channel(n2)
+@test_throws ArgumentError delete_channel(n2; ch = "S1_D2 690", pair = "S1_D2")
+@test_throws ArgumentError delete_channel(eeg; pair = "S1_D2")
 # deleting an optode removes its concentration channels too
 d_opt = delete_optode(n2; opt = findfirst(==("D2"), n2.header.recording[:optode_labels]))
 @test !any(startswith("S1_D2"), labels(d_opt))
@@ -1627,17 +1629,17 @@ mrk = DataFrame(
     :value => ["x", "y"],
     :channel => [0, 0],
 )
-e_tmp = add_markers(eeg; markers = mrk)
+e_tmp = add_marker(eeg, mrk; replace = true)
 # channel numbers are converted to labels (0: all channels = empty vector)
 @test e_tmp.markers[!, 1:4] == mrk[!, 1:4]
 @test e_tmp.markers[!, :channel] == [String[], String[]]
 @test isempty(eeg.markers)
-add_markers!(e_tmp; markers = mrk[1:1, :])
+add_marker!(e_tmp, mrk[1:1, :]; replace = true)
 @test nrow(e_tmp.markers) == 1
-@test_throws ArgumentError add_markers(eeg; markers = DataFrame(:a => [1]))
+@test_throws ArgumentError add_marker(eeg, DataFrame(:a => [1]); replace = true)
 @test NA._check_marker_cols(mrk) === nothing
 @test_throws ArgumentError NA._check_marker_cols(mrk[!, 1:3])
-e_tmp = add_markers(eeg; markers = mrk)
+e_tmp = add_marker(eeg, mrk; replace = true)
 out = mktemp() do path, io
     redirect_stdout(io) do
         return info(e_tmp, :markers; full = true)
@@ -1759,13 +1761,13 @@ e_mon = reference_custom(e_tmp3; ref_list = ["O1-O2"], ref_name = "bip")
 # add_markers(): labels separated by ";" (as written by export_markers()) and channel numbers
 mrk2 = DataFrame(:type => ["a", "b", "c"], :start => [1.0, 2.0, 3.0], :length => zeros(3),
     :value => ["x", "y", "z"], :channel => ["", "Fp1;F7", "O1"])
-@test add_markers(eeg; markers = mrk2).markers[!, :channel] ==
+@test add_marker(eeg, mrk2; replace = true).markers[!, :channel] ==
       [String[], ["Fp1", "F7"], ["O1"]]
 mrk2[!, :channel] = [0, 1, 2]
-@test add_markers(eeg; markers = mrk2).markers[!, :channel] ==
+@test add_marker(eeg, mrk2; replace = true).markers[!, :channel] ==
       [String[], [labels(eeg)[1]], [labels(eeg)[2]]]
 mrk2[!, :channel] = [0, 1, 999]
-@test_throws ArgumentError add_markers(eeg; markers = mrk2)
+@test_throws ArgumentError add_marker(eeg, mrk2; replace = true)
 # merging: markers added to the existing ones, sorted by time, without duplicates
 mrg_a = DataFrame(:type => ["stim", "stim", "BAD"], :start => [1.0, 5.0, 8.0],
     :length => [0.0, 0.0, 1.0], :value => ["x", "y", "auto"],
@@ -1779,8 +1781,8 @@ mrg_b = DataFrame(
     :channel => ["", "F7;Fp1", "", "", "", "", ""],
     :rt => [0.3, missing, 0.4, missing, missing, missing, missing],
 )
-mrg_e = add_markers(eeg; markers = mrg_a)
-mrg_m = add_markers(mrg_e; markers = mrg_b, merge = true).markers
+mrg_e = add_marker(eeg, mrg_a; replace = true)
+mrg_m = add_marker(mrg_e, mrg_b).markers
 @test nrow(mrg_m) == 8
 @test issorted(mrg_m.start)
 @test mrg_m.start ≈ [0.5, 1.0, 1.0, 1.0, 1.0 + 1 / 256, 5.0, 8.0, 8.0]
@@ -1789,31 +1791,31 @@ mrg_m = add_markers(mrg_e; markers = mrg_b, merge = true).markers
 mrg_i = (mrg_m.start .== 1.0) .& (mrg_m.value .== "x") .& (mrg_m.type .== "stim")
 @test only(mrg_m[mrg_i, :rt]) == 0.3
 @test only(mrg_m[mrg_m.value .== "y", :channel]) == mrg_e.markers[2, :channel]
-@test nrow(add_markers(mrg_e; markers = mrg_b, merge = true, dedup = false).markers) == 10
-@test nrow(add_markers(mrg_e; markers = mrg_b, merge = true, tol = 0).markers) == 9
-@test nrow(add_markers(mrg_e; markers = mrg_b, merge = true, tol = 1 / 256).markers) == 7
+@test nrow(add_marker(mrg_e, mrg_b; dedup = false).markers) == 10
+@test nrow(add_marker(mrg_e, mrg_b; tol = 0).markers) == 9
+@test nrow(add_marker(mrg_e, mrg_b; tol = 1 / 256).markers) == 7
 # merging the same table again changes nothing; the input object is not changed
-mrg_2 = add_markers(mrg_e; markers = mrg_b, merge = true)
-@test isequal(add_markers(mrg_2; markers = mrg_b, merge = true).markers, mrg_2.markers)
+mrg_2 = add_marker(mrg_e, mrg_b)
+@test isequal(add_marker(mrg_2, mrg_b).markers, mrg_2.markers)
 @test nrow(mrg_e.markers) == 3 && names(mrg_e.markers) == NA._MARKER_FIXED
-@test nrow(add_markers(eeg; markers = mrg_b, merge = true).markers) == 7
-@test nrow(add_markers(mrg_e; markers = mrg_b[1:0, :], merge = true).markers) == 3
+@test nrow(add_marker(eeg, mrg_b).markers) == 7
+@test nrow(add_marker(mrg_e, mrg_b[1:0, :]).markers) == 3
 # default: the table is replaced, without other changes; duplicates removed on request
-@test nrow(add_markers(mrg_e; markers = mrg_b).markers) == 7
+@test nrow(add_marker(mrg_e, mrg_b; replace = true).markers) == 7
 mrg_c = vcat(mrg_a, mrg_a)
-@test nrow(add_markers(eeg; markers = mrg_c).markers) == 6
-@test add_markers(eeg; markers = mrg_c, dedup = true).markers == mrg_e.markers
-add_markers!(mrg_e; markers = mrg_b, merge = true)
+@test nrow(add_marker(eeg, mrg_c; replace = true).markers) == 6
+@test add_marker(eeg, mrg_c; replace = true, dedup = true).markers == mrg_e.markers
+add_marker!(mrg_e, mrg_b)
 @test isequal(mrg_e.markers, mrg_2.markers)
-@test occursin("merge=true", mrg_e.history[end])
-@test_throws ArgumentError add_markers(eeg; markers = mrg_b, merge = true, tol = -1)
+@test occursin("replace=false", mrg_e.history[end])
+@test_throws ArgumentError add_marker(eeg, mrg_b; tol = -1)
 # object without a sampling rate: the table can be replaced
 mrg_0 = deepcopy(eeg)
 mrg_0.header.recording[:sampling_rate] = 0
-@test nrow(add_markers(mrg_0; markers = mrg_a).markers) == 3
+@test nrow(add_marker(mrg_0, mrg_a; replace = true).markers) == 3
 # an error does not change the object
 mrg_b[!, :channel] = fill("no such channel", 7)
-@test_throws ArgumentError add_markers!(mrg_e; markers = mrg_b, merge = true)
+@test_throws ArgumentError add_marker!(mrg_e, mrg_b)
 @test isequal(mrg_e.markers, mrg_2.markers)
 # export_markers() → CSV → add_markers() round trip
 f_tmp = tempname() * ".csv"
@@ -1823,14 +1825,15 @@ m_csv = NA.CSV.read(
     DataFrame;
     types = Dict(:type => String, :value => String, :channel => String),
 )
-@test add_markers(eeg; markers = m_csv).markers[!, :channel] == e_tmp3.markers[!, :channel]
+@test add_marker(eeg, m_csv; replace = true).markers[!, :channel] ==
+      e_tmp3.markers[!, :channel]
 # import_markers(): exact round trip (also extra columns)
 e_rt = deepcopy(e_tmp3)
 e_rt.markers[!, :rt] = [missing, 0.5, missing, 0.25, missing]
 export_markers(e_rt; file_name = f_tmp, overwrite = true)
 m_imp = import_markers(f_tmp)
 @test isequal(m_imp, e_rt.markers)
-@test isequal(add_markers(eeg; markers = m_imp).markers, e_rt.markers)
+@test isequal(add_marker(eeg, m_imp; replace = true).markers, e_rt.markers)
 rm(f_tmp)
 # BIDS events.tsv: onset/duration in seconds, the other columns are kept
 f_tsv = tempname() * "_events.tsv"
@@ -1845,7 +1848,7 @@ m_bids = import_markers(f_tsv)
 @test m_bids[!, :value] == ["1", "face"]
 @test m_bids[!, :bids_value] == ["1", "71"] &&
       isequal(m_bids[!, :response_time], [missing, 0.512])
-@test nrow(add_markers(eeg; markers = m_bids).markers) == 2
+@test nrow(add_marker(eeg, m_bids; replace = true).markers) == 2
 # events with sample numbers only (0-based) need the sampling rate
 # codes keep their leading zeros
 write(f_tsv, "onset\tvalue\n1.0\t001\n")
@@ -1859,7 +1862,8 @@ f_old = tempname() * ".csv"
 write(f_old, "id,start,length,value,channel\nmrk,1.0,0.0,s1,0\nNA,2.0,0.0,DELETED,2\n")
 m_old = import_markers(f_old)
 @test m_old[!, :type] == ["stim", "boundary"]
-@test add_markers(eeg; markers = m_old).markers[!, :channel] == [String[], [labels(eeg)[2]]]
+@test add_marker(eeg, m_old; replace = true).markers[!, :channel] ==
+      [String[], [labels(eeg)[2]]]
 write(f_old, "a,b\n1,2\n")
 @test_throws ArgumentError import_markers(f_old)
 rm(f_old)
@@ -1894,7 +1898,7 @@ NA._markers_upgrade!(e_old)
 @test e_old.markers[!, :type] == ["boundary", "stim", "stim"]
 mrk_old = DataFrame(:id => ["Stimulus", "x"], :start => [1.0, 2.0], :length => zeros(2),
     :value => ["S  1", "y"], :channel => [0, 0])
-@test add_markers(eeg; markers = mrk_old).markers[!, :type] == ["stim", "other"]
+@test add_marker(eeg, mrk_old; replace = true).markers[!, :type] == ["stim", "other"]
 # trim(): the cut is marked by a boundary marker
 @test NA.trim(e_tmp; seg = (4, 6)).markers[!, :type] == ["a", "boundary", "b"]
 # epoch(): markers can be selected by type
@@ -1952,7 +1956,7 @@ md = mdiff(ep_mc, ep_mc; ch1 = "Fp1", ch2 = "Fp1",
 mrk_x = DataFrame(:type => ["stim", "stim"], :start => [10.0, 30.0], :length => zeros(2),
     :value => ["A", "B"], :channel => [String[], String[]],
     :trial_type => ["face", "house"], :response_time => [0.512, 0.634])
-e_x = add_markers(eeg; markers = mrk_x)
+e_x = add_marker(eeg, mrk_x; replace = true)
 @test names(e_x.markers)[6:7] == ["trial_type", "response_time"]
 add_marker!(e_x; type = "BAD", start = 20.0, len = 1.0, value = "", ch = "Fp1")
 @test nrow(e_x.markers) == 3 && ismissing(e_x.markers[2, :trial_type])
@@ -1978,9 +1982,10 @@ out = mktemp() do path, io
     return read(path, String)
 end
 @test occursin("trial_type", out) && occursin("face", out) && occursin("0.634", out)
-@test_throws ArgumentError add_markers(
-    eeg;
-    markers = mrk_x[!, [:start, :type, :length, :value, :channel]],
+@test_throws ArgumentError add_marker(
+    eeg,
+    mrk_x[!, [:start, :type, :length, :value, :channel]];
+    replace = true,
 )
 # channel → markers: rising and falling edges of a pulse channel
 e_tmp = deepcopy(eeg)
@@ -2100,16 +2105,14 @@ end
 @test isempty(e_tmp.markers)
 
 @info "Test: reflect() / chop()"
-e_tmp = add_markers(
-    e10;
-    markers = DataFrame(
+e_tmp = add_marker(e10,
+    DataFrame(
         :type => ["a"],
         :start => [12.0],
         :length => [0.0],
         :value => ["x"],
         :channel => [0],
-    ),
-)
+    ); replace = true)
 er = NA.reflect(e_tmp; n = 256)
 @test epoch_len(er) == 2560 + 2 * 256
 # reflected edges: mirrored first / last n samples
@@ -2284,16 +2287,14 @@ add_marker!(e_bad; type = "stim", start = 14, len = 6, value = "block")
 b = only(crop(e_bad; marker_value = "block"))
 @test bads(b)["a"] == (0, 1) && bads(b)["c"] == (4, 2)
 # trim removes the markers in the segment and shifts the later ones
-e_tmp = add_markers(
-    eeg;
-    markers = DataFrame(
+e_tmp = add_marker(eeg,
+    DataFrame(
         :type => ["a", "b"],
         :start => [5.0, 20.0],
         :length => [0.0, 0.0],
         :value => ["x", "y"],
         :channel => [0, 0],
-    ),
-)
+    ); replace = true)
 e_tmp = NA.trim(e_tmp; seg = (4, 6))
 # a "DELETED" boundary marker is placed at the cut; [4 s, 6 s] = 513 samples are removed
 @test e_tmp.markers[!, :value] == ["DELETED", "y"]
@@ -2312,11 +2313,11 @@ NA._update_meg_sensor_lists!(rec, 4, "grad")
 @test rec[:magnetometers] == [1] && rec[:gradiometers] == [2, 3, 4]
 NA._update_meg_sensor_lists!(rec, 2, "eeg")
 @test rec[:gradiometers] == [3, 4]
-e_tmp = NA._delete_channel(e10, [2, 3])
+e_tmp = delete_channel(e10; ch = labels(e10)[2:3])
 @test labels(e_tmp) == labels(e10)[[1; 4:24]]
 @test e_tmp.data == e10.data[[1; 4:24], :, :]
-@test_throws ArgumentError NA._delete_channel(e10, collect(1:24))
-@test_throws ArgumentError NA._delete_channel(e10, [30])
+@test_throws ArgumentError NA._delete_channel!(deepcopy(e10), collect(1:24))
+@test_throws ArgumentError NA._delete_channel!(deepcopy(e10), [30])
 
 @info "Test: delete/keep channel values"
 e_tmp = delete_channel(e10; ch = ["F3", "Fp1"])
@@ -2454,7 +2455,7 @@ let fs = 100, x = reshape(collect(1.0:4000.0), 2, 2000, 1)
     @test first_smp(m, "boundary") == 201:200:1601
 
     # pauses of a known length (100.5 s after 3 s, 7 s after 6 s) are included in the onsets
-    p = trim(c; seg = (0, 9.99), keep = true)
+    p = crop(c; seg = (0, 9.99))
     add_marker!(p; type = "boundary", start = 3, value = "gap: 100.5 s")
     add_marker!(p; type = "boundary", start = 6, value = "gap: 7.0 s")
     add_marker!(p; type = "boundary", start = 8, value = "gap")
@@ -2473,7 +2474,7 @@ let fs = 100, x = reshape(collect(1.0:4000.0), 2, 2000, 1)
     @test onset(trim(p; seg = (0, 2.98))) ≈ 2.99
     @test onset(trim(p; seg = (0, 2.99))) ≈ 103.5
     @test onset(trim(p; seg = (5, 7))) == 0
-    @test onset(trim(p; seg = (2.99, 5), keep = true)) ≈ 2.99
+    @test onset(crop(p; seg = (2.99, 5))) ≈ 2.99
     @test onset(crop(p; seg = (3, 5))) ≈ 103.5
     @test epoch(trim(p; seg = (0, 2.99)); ep_len = 1).epochs.onset ≈
           [103.5, 104.5, 105.5, 113.5, 114.5, 115.5, 116.5]
@@ -2487,7 +2488,8 @@ let fs = 100, x = reshape(collect(1.0:4000.0), 2, 2000, 1)
     @test NA._bad_marker_epochs(ep, ["Fp1"]) == [2, 3, 4]
     # the epoch before the joint was deleted: the time between the epochs is not only the pause
     d = merge_epochs(delete_epoch(ep; ep = 3); boundaries = :gaps)
-    @test d.markers[d.markers.type .== "boundary", :value] == ["gap: 100.5 s", "epoch", "gap"]
+    @test d.markers[d.markers.type .== "boundary", :value] ==
+          ["gap: 100.5 s", "epoch", "gap"]
 
     # overlapping epochs: the shared parts are repeated
     o = epoch(c; ep_len = 2, overlap = 1)
@@ -2662,7 +2664,7 @@ load_locs!(
     e10_c;
     file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
 )
-trim!(e10_c; seg = (0, 20), keep = true)
+crop!(e10_c; seg = (0, 20))
 let ec = epoch(e10_c; ep_len = 2)
     for (o, f) in (
         e10_c => o -> epoch(o; ep_len = 2),

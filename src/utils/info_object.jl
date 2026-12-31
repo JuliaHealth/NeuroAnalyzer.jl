@@ -384,6 +384,15 @@ function _info_markers(obj::NA.NEURO, full::Bool)::Nothing
     return nothing
 end
 
+# locations of the channels `ch`
+function _locs_df(obj::NA.NEURO, ch::Union{String, Vector{String}, Regex})::DataFrame
+    ch == "all" && return copy(obj.locs)
+    l = lowercase.(labels(obj)[get_channel(obj; ch = ch)])
+    d = obj.locs[in(l).(lowercase.(obj.locs[!, :label])), :]
+    DataFrames.nrow(d) > 0 || throw(ArgumentError("The channels have no locations."))
+    return d
+end
+
 function _info_locs(obj::NA.NEURO, full::Bool)::Nothing
     _info_line("Channel locations", _info_locs_coord(obj))
     _locs_known(obj) || return nothing
@@ -835,7 +844,7 @@ Print the summary or the full list of an element of a NEURO object, or the param
     - `:channels`: number of channels of each type, bad channels, list of the channels; `full`: also their filters, transducers, gain and coils, and whether they have a location
     - `:epochs`: number and length of the epochs, conditions or bins, rejected epochs and their artifacts; `full`: also the metadata of each epoch
     - `:markers`: number, first and last time and length of the markers of each type and value; `full`: also the list of all markers
-    - `:locs`: coordinate system and unit, channels without a location, extent; `full`: also the location of each channel
+    - `:locs`: coordinate system and unit, channels without a location, extent; `full`: also the location of each channel; `ch`: only the locations of these channels
     - `:data`: size of the signals, NaN values, flat channels, lowest and highest value of each channel type; `df`: the signals, one row per sample (epochs are concatenated), columns `time` (from the start of the recording) and the channels
     - `:stats`: statistics of the samples (see below) of each channel, each epoch or each channel in each epoch (`by`)
     - `:history`: processing steps
@@ -847,7 +856,7 @@ Print the summary or the full list of an element of a NEURO object, or the param
     - `:avg`: averaged signal, number of averaged epochs, single epochs and their conditions, epoch time
     - `:mep`: pulses, stimulation intensities, coil, time from the pulse, peaks in the markers, filters
     - `:eda`, `:tpt`, `:sensors`: channels and units of each type of sensor, level of the electrodermal activity, filters
-- `ch::Union{String, Vector{String}, Regex}="all"`: channels (`:channels`, `:data` and `:stats`)
+- `ch::Union{String, Vector{String}, Regex}="all"`: channels (`:channels`, `:locs`, `:data` and `:stats`)
 - `by::Symbol=:channel`: rows of `:stats`:
     - `:channel`: each channel, over all epochs
     - `:epoch`: each epoch, over all channels `ch` (they should have the same unit)
@@ -882,6 +891,7 @@ The standard error and the confidence interval of the mean are not calculated: c
 info(eeg, :markers)                 # summary
 info(eeg, :markers; full = true)    # all markers
 info(eeg, :channels; ch = "Fp1", full = true)
+info(eeg, :locs; ch = "Fp1")        # location of a channel
 s = info(eeg, :stats; df = true)    # statistics of each channel
 s = info(eeg, :stats; ch = "eeg", by = :epoch, df = true) # of each epoch
 x = info(eeg, :data; ch = ["Fp1", "Fp2"], df = true) # signals
@@ -898,8 +908,8 @@ function info(
 )::Union{Nothing, DataFrame}
     _check_var(element, [_INFO_ELEMENTS; Symbol.(_DATA_TYPES)], "element")
     sel = element in (:channels, :data, :stats)
-    ch == "all" || sel ||
-        throw(ArgumentError("ch is used only for :channels, :data and :stats."))
+    ch == "all" || sel || element === :locs ||
+        throw(ArgumentError("ch is used only for :channels, :locs, :data and :stats."))
     _check_var(by, [:channel, :epoch, :both], "by")
     by === :channel || element === :stats ||
         throw(ArgumentError("by is used only for :stats."))
@@ -921,7 +931,7 @@ function info(
     if df
         element === :epochs && return _epochs_df(obj)
         element === :markers && return _markers_df(obj)
-        element === :locs && return copy(obj.locs)
+        element === :locs && return _locs_df(obj, ch)
         throw(
             ArgumentError(
                 "df may be true for :channels, :epochs, :markers, :locs, :data and :stats only.",
@@ -931,7 +941,8 @@ function info(
     element === :header && return _info_header(obj.header)
     element === :epochs && return _info_epochs(obj, full)
     element === :markers && return _info_markers(obj, full)
-    element === :locs && return _info_locs(obj, full)
+    element === :locs &&
+        return ch == "all" ? _info_locs(obj, full) : _info_table(_locs_df(obj, ch))
     element === :history && return _info_history(obj.history)
     return _info_type(obj, string(element))
 end

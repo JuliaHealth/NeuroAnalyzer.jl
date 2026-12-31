@@ -1852,7 +1852,7 @@ function _mf_snr(out, ref_file)
 end
 raw = import_fiff(joinpath(sss_path, "test_move_anon_raw.fif"); allow_maxshield = true)
 # the references are 1 s long
-raw = NA.trim(raw; seg = (0, 1), keep = true)
+raw = crop(raw; seg = (0, 1))
 erm = import_fiff(joinpath(sss_path, "test_move_anon_erm_raw.fif"); allow_maxshield = true)
 o = [0.0, 0.0, 0.04]
 e_o = (; coord_frame = :meg, origin = [0.0, 0.013, -0.006])
@@ -1920,7 +1920,7 @@ R = NA._vec_rotation([1.0, 0.0, 0.0], [0.0, 0.0, -1.0])
 
 @info "Test: chpi_head_positions()"
 c = import_fiff(joinpath(sss_path, "chpi5_raw.fif"))
-c = NA.trim(c; seg = (0, 3), keep = true)
+c = crop(c; seg = (0, 3))
 hp = chpi_head_positions(c)
 @test size(hp, 2) == 10 && all(hp[:, 8] .> 0.98)
 ref = [
@@ -3138,7 +3138,7 @@ let rng = NA.Random.Xoshiro(1)
         rand(rng, 5200)' .- 0.5
     ]
     o = keep_channel(
-        NA.trim(eeg; seg = (0, 5000 / sr(eeg)), keep = true);
+        crop(eeg; seg = (0, 5000 / sr(eeg)));
         ch = ["Fp1", "Fp2", "F3"],
     )
     s = s[:, 1:signal_len(o)]

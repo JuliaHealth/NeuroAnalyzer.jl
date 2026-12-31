@@ -65,7 +65,7 @@ In the name of a function that starts with a verb, the noun (channel, epoch, mar
 - singular if the function works on the items selected with an argument (`ch`, `ep`, `n`, etc.), also when several can be selected: `keep_channel()`, `delete_epoch()`, `delete_marker()`,
 - plural if the function works on the whole set, without selecting items, or makes no sense for a single item: `reorder_channels()`, `merge_epochs()`, `sort_epochs()`, `plot_markers()`.
 
-If there is a function for one item and another one for many, both forms are used: `add_marker()`, `add_markers()`.
+A function that adds one item or many has one name, in the singular: `add_marker()`, `add_channel()`.
 
 Names that start with the noun have it in the singular: `channel_type()`, `epoch_len()`, `epoch_reject()`. Functions that only return a list of values are named after the list: `labels()`, `optode_labels()`.
 

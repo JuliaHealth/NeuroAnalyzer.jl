@@ -17,7 +17,7 @@ This function is intended for EDF+ files whose `data_records_duration` header fi
 
 # See also
 
-`import_edf()`, `add_markers()`
+`import_edf()`, `add_marker()`
 """
 function import_edf_annotations(file_name::String)::DataFrame
     # validate

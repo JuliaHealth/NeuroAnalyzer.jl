@@ -228,7 +228,7 @@ let f = joinpath(testfiles_path, "events", "bins-test-erplab.txt"), tmp = tempna
     )
     o = create_object(; data_type = "eeg")
     create_data!(o; data = zeros(1, 1000, 1), fs = 100, type = "eeg")
-    add_markers!(o; markers = n)
+    add_marker!(o, n; replace = true)
     # the second response is too late
     @test bin_table(assign_bins(o, b)).events == [2, 1, 1]
     @test assign_bins(o, b).markers.bins[[1, 3]] ==
@@ -5585,7 +5585,7 @@ for (ext, exp_f, imp_f, steps) in ((".edf", export_edf, import_edf, 65535),
     @test mb.type[mb.value .== "BAD_noise"] == ["BAD"]
 end
 # plain EDF: no annotations; the last record is padded
-e_p = trim(e_ed; seg = (0, 10.003), keep = true)
+e_p = crop(e_ed; seg = (0, 10.003))
 f = joinpath(tmp, "edf_plain.edf")
 export_edf(e_p; file_name = f, plus = false)
 b = import_edf(f)
@@ -5799,7 +5799,7 @@ let e_nan = keep_channel(
         ch = ["Fp1", "Fp2"],
     ), f_nan = tempname() * ".edf"
 
-    e_nan = NA.trim(e_nan; seg = (0, 10.5), keep = true)
+    e_nan = crop(e_nan; seg = (0, 10.5))
     n = signal_len(e_nan)
     e_nan.data[1, 5:7, 1] .= NaN
     export_edf(e_nan; file_name = f_nan)

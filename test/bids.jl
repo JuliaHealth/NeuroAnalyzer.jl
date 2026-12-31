@@ -286,7 +286,7 @@ ev = CSV.read(
 @test count(==("epoch"), ev.trial_type) == nepochs(e_ep)
 # iEEG as NWB, with a session; participants: row added
 o = import_bids(joinpath(d2, bf2.file[1]))
-o = trim(o; seg = (0, 20), keep = true)
+o = crop(o; seg = (0, 20))
 fi = export_bids(o; root = br, subject = "jh101", session = "pre", task = "ictal",
     format = :nwb,
     sex = "U", age = "P30Y")

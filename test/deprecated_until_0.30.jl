@@ -1,3 +1,4 @@
+using DataFrames
 using Random
 
 # value of f() and the messages it shows
@@ -67,6 +68,44 @@ if NA._VER < v"0.30-"
             @test y == import_locs(file)
             @test occursin("import_locs_$f() is deprecated, please use import_locs()", msg)
         end
+    end
+
+    @info "Test: add_markers(), delete_pair(), trim(; keep), locs_details(), view_note()"
+    let
+        mrk = DataFrame(
+            :type => "stim", :start => [1.0, 2.0], :length => 0.0, :value => ["a", "b"],
+            :channel => [String[], String[]],
+        )
+        e_m = add_marker(e1, mrk[2:2, :])
+        for (merge, new) in ((false, "; replace = true"), (true, ""))
+            y, msg = shown(() -> add_markers(e_m; markers = mrk, merge))
+            @test y.markers == add_marker(e_m, mrk; replace = !merge).markers
+            @test occursin("please use add_marker(obj, markers$new) instead", msg)
+            y = deepcopy(e_m)
+            @test isnothing(shown(() -> add_markers!(y; markers = mrk, merge))[1])
+            @test y.markers == add_marker(e_m, mrk; replace = !merge).markers
+        end
+        n = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
+        n_new = delete_channel(n; pair = "S1_D2")
+        y, msg = shown(() -> delete_pair(n; pair = "S1_D2"))
+        @test labels(y) == labels(n_new) && y.history == n_new.history
+        @test occursin("please use delete_channel(obj; pair = pair) instead", msg)
+        @test isnothing(shown(() -> delete_pair!(n; pair = "S1_D2"))[1])
+        @test labels(n) == labels(n_new)
+        y, msg = shown(() -> trim(e1; seg = (1, 2), keep = true))
+        @test y.data == crop(e1; seg = (1, 2)).data && occursin("please use crop(", msg)
+        e_l = load_locs(
+            e1;
+            file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
+        )
+        y, msg = shown(() -> locs_details(e_l; ch = "Fp1", out = false))
+        l = info(e_l, :locs; ch = "Fp1", df = true)
+        @test y.label == "Fp1" &&
+              (y.x, y.theta_pl, y.phi_sph) ==
+              (l.loc_x[1], l.loc_theta[1], l.loc_phi_sph[1])
+        @test occursin("please use info(obj, :locs; ch = ch) instead", msg)
+        y, msg = shown(() -> view_note(edit(e1, :header; note = "a")))
+        @test y == "a" && occursin("please use obj.header.notes instead", msg)
     end
 
     @info "Test: functions replaced by edit()"

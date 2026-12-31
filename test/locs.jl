@@ -15,17 +15,26 @@ eeg_tmp = add_locs(eeg; locs = locs)
 add_locs!(eeg; locs = locs)
 @test nrow(eeg.locs) == 23
 
-@info "Test: locs_details()"
-@test locs_details(eeg, ch = "Fp1", out = false)≈₂(
+@info "Test: info(obj, :locs; ch)"
+# location of a channel (rounded)
+function loc1(obj, ch)
+    l = info(obj, :locs; ch, df = true)
+    @test nrow(l) == 1
+    return (; label = l.label[1],
+        (c => round(l[1, c]; digits = 2) for c in propertynames(l) if c !== :label)...)
+end
+@test nrow(info(eeg, :locs; ch = ["Fp1", "Fp2"], df = true)) == 2
+@test_throws ArgumentError info(eeg, :locs; ch = "xyz")
+@test loc1(eeg, "Fp1") == (
     label = "Fp1",
-    theta_pl = 108.0,
-    radius_pl = 0.51,
-    x = -0.31,
-    y = 0.95,
-    z = -0.03,
-    theta_sph = 108.0,
-    radius_sph = 1.0,
-    phi_sph = -2.0,
+    loc_radius = 0.51,
+    loc_theta = 108.0,
+    loc_x = -0.31,
+    loc_y = 0.95,
+    loc_z = -0.03,
+    loc_radius_sph = 1.0,
+    loc_theta_sph = 108.0,
+    loc_phi_sph = -2.0,
 )
 
 @info "Test: cart2pol()"
@@ -104,40 +113,40 @@ locs_sph2pol!(locs_tmp)
 
 @info "Test: edit(obj, :locs)"
 eeg_tmp = deepcopy(eeg)
-@test locs_details(eeg_tmp, ch = "Fp1", out = false)≈₂(
+@test loc1(eeg_tmp, "Fp1") == (
     label = "Fp1",
-    theta_pl = 108.0,
-    radius_pl = 0.51,
-    x = -0.31,
-    y = 0.95,
-    z = -0.03,
-    theta_sph = 108.0,
-    radius_sph = 1.0,
-    phi_sph = -2.0,
+    loc_radius = 0.51,
+    loc_theta = 108.0,
+    loc_x = -0.31,
+    loc_y = 0.95,
+    loc_z = -0.03,
+    loc_radius_sph = 1.0,
+    loc_theta_sph = 108.0,
+    loc_phi_sph = -2.0,
 )
 eeg_tmp = edit(eeg_tmp, :locs; ch = "Fp1", x = 0.5)
-@test locs_details(eeg_tmp, ch = "Fp1", out = false)≈₂(
+@test loc1(eeg_tmp, "Fp1") == (
     label = "Fp1",
-    theta_pl = 108.0,
-    radius_pl = 0.51,
-    x = 0.5,
-    y = 0.95,
-    z = -0.03,
-    theta_sph = 108.0,
-    radius_sph = 1.0,
-    phi_sph = -2.0,
+    loc_radius = 0.51,
+    loc_theta = 108.0,
+    loc_x = 0.5,
+    loc_y = 0.95,
+    loc_z = -0.03,
+    loc_radius_sph = 1.0,
+    loc_theta_sph = 108.0,
+    loc_phi_sph = -2.0,
 )
 edit!(eeg_tmp, :locs; ch = "Fp1", x = 0.5)
-@test locs_details(eeg_tmp, ch = "Fp1", out = false)≈₂(
+@test loc1(eeg_tmp, "Fp1") == (
     label = "Fp1",
-    theta_pl = 108.0,
-    radius_pl = 0.51,
-    x = 0.5,
-    y = 0.95,
-    z = -0.03,
-    theta_sph = 108.0,
-    radius_sph = 1.0,
-    phi_sph = -2.0,
+    loc_radius = 0.51,
+    loc_theta = 108.0,
+    loc_x = 0.5,
+    loc_y = 0.95,
+    loc_z = -0.03,
+    loc_radius_sph = 1.0,
+    loc_theta_sph = 108.0,
+    loc_phi_sph = -2.0,
 )
 
 @info "Test: locs_flipx()"
@@ -505,15 +514,15 @@ c[:apply].clicks[] += 1
 @test labels(eeg)[1] == "Fp1"
 @test nchannels(eeg) == nchannels(ed.obj) + 1
 
-@info "Test: locs_details() print"
+@info "Test: info(obj, :locs; ch) print"
 out = mktemp() do path, io
     redirect_stdout(io) do
-        return locs_details(eeg; ch = "Fp1")
+        return info(eeg, :locs; ch = "Fp1")
     end
     flush(io)
     return read(path, String)
 end
-@test occursin("Fp1", out)
+@test occursin("Fp1", out) && !occursin("Fp2", out)
 
 @info "Test: locs_coord(), edit!(obj, :locs): system, unit"
 # unit guessed from the head size (median distance from the origin)

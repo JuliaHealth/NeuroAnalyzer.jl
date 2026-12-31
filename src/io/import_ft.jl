@@ -5,7 +5,7 @@ export import_ft
 
 Load a FieldTrip MATLAB (`.mat`) file and return a `NeuroAnalyzer.NEURO` object or a markers `DataFrame`.
 
-FieldTrip stores EEG, MEG, fNIRS data and event tables in separate `.mat` files. The `type` argument selects which data type to import. Markers are always stored separately in FieldTrip and must be imported with `type = :events`, then added with `add_markers()`.
+FieldTrip stores EEG, MEG, fNIRS data and event tables in separate `.mat` files. The `type` argument selects which data type to import. Markers are always stored separately in FieldTrip and must be imported with `type = :events`, then added with `add_marker()`.
 
 - continuous data (`ft_preprocessing()`; one trial): one continuous signal
 - trials of the same length (also `ft_timelockanalysis()` with `cfg.keeptrials = 'yes'`): epochs; the epoch time is the time of the trials (relative to the trigger). The first column of `trialinfo` is the condition of the epochs, its other columns are added to the epochs table (`trialinfo_2`, …); `sampleinfo` gives the onsets of the epochs in the original recording
@@ -209,7 +209,7 @@ function import_ft(
 
     _info(
         "FieldTrip markers are stored separately; import with " *
-        "`import_ft(file_name, type=:events)` and add with `add_markers()`.",
+        "`import_ft(file_name, type=:events)` and add with `add_marker()`.",
     )
     markers = DataFrame(
         :type => String[], :start => Float64[],

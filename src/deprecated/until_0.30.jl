@@ -8,6 +8,8 @@
 export add_label
 export add_label!
 export add_note
+export add_markers
+export add_markers!
 export add_note!
 export amp_at
 export append_channel
@@ -19,6 +21,8 @@ export channel_info
 export channel_stats
 export delete_note
 export delete_note!
+export delete_pair
+export delete_pair!
 export describe
 export edit_channel
 export edit_channel!
@@ -36,6 +40,7 @@ export insert_channel
 export insert_channel!
 export join_epoch
 export join_epoch!
+export locs_details
 export maxamp_at
 export mep_peaks
 export minamp_at
@@ -58,6 +63,7 @@ export study_erp
 export to_df
 export view_header
 export view_marker
+export view_note
 
 """
     add_label(obj; <keyword arguments>)
@@ -830,6 +836,98 @@ Deprecated, use `edit!(obj, :channels; ch = ch, data = s)`.
 function replace_channel!(obj::NA.NEURO; ch::String, s::AbstractArray)::Nothing
     _deprecated("replace_channel!", "edit!(obj, :channels; ch = ch, data = s)")
     return edit!(obj, :channels; ch = labels(obj)[_single_channel(obj, ch)], data = s)
+end
+
+"""
+    add_markers(obj; <keyword arguments>)
+
+Deprecated, use `add_marker(obj, markers; replace = true)` or, instead of `merge = true`, `add_marker(obj, markers)`.
+"""
+function add_markers(
+    obj::NA.NEURO;
+    markers::DataFrame,
+    merge::Bool = false,
+    dedup::Bool = merge,
+    tol::Real = 0.5 / sr(obj),
+)::NA.NEURO
+    _deprecated(
+        "add_markers",
+        "add_marker(obj, markers" * (merge ? ")" : "; replace = true)"),
+    )
+    return add_marker(obj, markers; replace = !merge, dedup, tol)
+end
+
+"""
+    delete_pair(obj; <keyword arguments>)
+
+Deprecated, use `delete_channel(obj; pair = pair)`.
+"""
+function delete_pair(obj::NA.NEURO; pair::Union{String, Vector{String}})::NA.NEURO
+    _deprecated("delete_pair", "delete_channel(obj; pair = pair)")
+    return delete_channel(obj; pair)
+end
+
+"""
+    add_markers!(obj; <keyword arguments>)
+
+Deprecated, use `add_marker!(obj, markers; replace = true)` or, instead of `merge = true`, `add_marker!(obj, markers)`.
+"""
+function add_markers!(
+    obj::NA.NEURO;
+    markers::DataFrame,
+    merge::Bool = false,
+    dedup::Bool = merge,
+    tol::Real = 0.5 / sr(obj),
+)::Nothing
+    _deprecated(
+        "add_markers!",
+        "add_marker!(obj, markers" * (merge ? ")" : "; replace = true)"),
+    )
+    return add_marker!(obj, markers; replace = !merge, dedup, tol)
+end
+
+"""
+    delete_pair!(obj; <keyword arguments>)
+
+Deprecated, use `delete_channel!(obj; pair = pair)`.
+"""
+function delete_pair!(obj::NA.NEURO; pair::Union{String, Vector{String}})::Nothing
+    _deprecated("delete_pair!", "delete_channel!(obj; pair = pair)")
+    return delete_channel!(obj; pair)
+end
+
+"""
+    view_note(obj)
+
+Deprecated, use `obj.header.notes` or `info(obj, :header)`.
+"""
+function view_note(obj::NA.NEURO)::String
+    _warn("Function view_note() is deprecated, please use obj.header.notes instead.")
+    return obj.header.notes
+end
+
+"""
+    locs_details(obj; <keyword arguments>)
+
+Deprecated, use `info(obj, :locs; ch = ch)`; to get the values: `info(obj, :locs; ch = ch, df = true)`.
+"""
+function locs_details(obj::NA.NEURO; ch::String, out::Bool = true)::NamedTuple
+    _deprecated("locs_details", "info(obj, :locs; ch = ch)")
+    length(get_channel(obj; ch = ch)) == 1 ||
+        throw(ArgumentError("ch must resolve to exactly one channel."))
+    out && info(obj, :locs; ch)
+    l = info(obj, :locs; ch, df = true)[1, :]
+    return (
+        label = l.label,
+        theta_pl = l.loc_theta,
+        radius_pl = l.loc_radius,
+        x = l.loc_x,
+        y = l.loc_y,
+        z = l.loc_z,
+        theta_sph = l.loc_theta_sph,
+        radius_sph = l.loc_radius_sph,
+        phi_sph = l.loc_phi_sph,
+    )
 end
 
 # importers of locations: import_locs() (the format by the extension)

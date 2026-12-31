@@ -239,7 +239,7 @@ Return a copy of a markers DataFrame with `:start` and `:length` columns convert
 
 # See also
 
-`s2t()`, `add_markers()`
+`s2t()`, `add_marker()`
 """
 function markers_s2t(m::DataFrame; fs::Int64)::DataFrame
     # validate
@@ -268,7 +268,7 @@ Convert `:start` and `:length` columns of a markers DataFrame from sample number
 
 # See also
 
-`s2t()`, `add_markers()`
+`s2t()`, `add_marker()`
 """
 function markers_s2t!(m::DataFrame; fs::Int64)::Nothing
     # validate
@@ -296,7 +296,7 @@ Return a copy of the object's markers DataFrame with `:start` and `:length` conv
 
 # See also
 
-`s2t()`, `add_markers()`
+`s2t()`, `add_marker()`
 """
 function markers_s2t(obj::NA.NEURO)::DataFrame
     return markers_s2t(obj.markers; fs = sr(obj))
@@ -317,7 +317,7 @@ Convert `:start` and `:length` columns of the object's markers DataFrame from sa
 
 # See also
 
-`s2t()`, `add_markers()`
+`s2t()`, `add_marker()`
 """
 function markers_s2t!(obj::NA.NEURO)::Nothing
     markers_s2t!(obj.markers; fs = sr(obj))

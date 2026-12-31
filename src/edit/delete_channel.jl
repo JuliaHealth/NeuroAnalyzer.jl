@@ -10,12 +10,13 @@ Return a copy of `obj` with the specified channel(s) removed.
 
 All per-channel header fields are updated, including MEG sensor index lists (`:magnetometers`, `:gradiometers`), SSP channel mask and projection vectors, sensor geometry (`:coil_loc`), and MEP stimulation intensities and coil types.
 
-For NIRS objects, a deleted intensity or OD channel is deleted together with the channels of the same type and optode pair at the other wavelengths (the conversion to concentration requires all wavelengths of a pair); use `delete_pair()` to remove all channels of a source-detector pair. The optode labels and locations are kept (use `delete_optode()` to remove optodes).
+For NIRS objects, a deleted intensity or OD channel is deleted together with the channels of the same type and optode pair at the other wavelengths (the conversion to concentration requires all wavelengths of a pair); with `pair`, all channels of a source-detector pair are deleted: intensity, OD and concentration channels at all wavelengths. The optode labels and locations are kept, as they may be used by other pairs (use `delete_optode()` to remove optodes).
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s) to remove
+- `ch::Union{Nothing, String, Vector{String}, Regex}=nothing`: channel name(s) to remove
+- `pair::Union{Nothing, String, Vector{String}}=nothing`: NIRS source-detector pair(s) given as `"source_detector"` labels, e.g. `"S1_D2"`; either `ch` or `pair` must be given
 
 # Returns
 
@@ -23,25 +24,25 @@ For NIRS objects, a deleted intensity or OD channel is deleted together with the
 
 # See also
 
-`keep_channel()`, `delete_pair()`, `delete_optode()`
+`keep_channel()`, `delete_optode()`, `nirs_quality()`
 
 # Examples
 
 ```julia
 eeg = delete_channel(eeg; ch = ["A1", "A2"])
 eeg = delete_channel(eeg; ch = r"^EOG")
+nirs = delete_channel(nirs; pair = "S1_D1")
 ```
 """
 function delete_channel(
     obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
+    ch::Union{Nothing, String, Vector{String}, Regex} = nothing,
+    pair::Union{Nothing, String, Vector{String}} = nothing,
 )::NA.NEURO
-    # resolve channel names to integer indices
-    ch_idx = get_channel(obj; ch = ch)
-    ch_idx = ch_idx isa Integer ? [Int64(ch_idx)] : Vector{Int64}(ch_idx)
-    isempty(ch_idx) && throw(ArgumentError("No channels selected."))
+    obj_new = _copy_shared(obj)
+    delete_channel!(obj_new; ch, pair)
 
-    return _delete_channel(obj, ch_idx)
+    return _own_data!(obj_new, obj)
 end
 
 # NIRS: add to `ch_idx` the intensity / OD channels of the same type and optode pair at the
@@ -191,17 +192,6 @@ function _select_channels!(obj::NA.NEURO, idx::Vector{Int64})::Nothing
     return nothing
 end
 
-# out-of-place version of _delete_channel!()
-function _delete_channel(
-    obj::NA.NEURO,
-    ch_idx::Vector{Int64},
-)::NA.NEURO
-    obj_new = _copy_shared(obj)
-    _delete_channel!(obj_new, ch_idx)
-
-    return _own_data!(obj_new, obj)
-end
-
 """
     delete_channel!(obj; <keyword arguments>)
 
@@ -209,12 +199,13 @@ Delete channel(s) in-place.
 
 All per-channel header fields are updated, including MEG sensor index lists (`:magnetometers`, `:gradiometers`), SSP channel mask and projection vectors, sensor geometry (`:coil_loc`), and MEP stimulation intensities and coil types.
 
-For NIRS objects, a deleted intensity or OD channel is deleted together with the channels of the same type and optode pair at the other wavelengths (the conversion to concentration requires all wavelengths of a pair); use `delete_pair()` to remove all channels of a source-detector pair. The optode labels and locations are kept (use `delete_optode()` to remove optodes).
+For NIRS objects, a deleted intensity or OD channel is deleted together with the channels of the same type and optode pair at the other wavelengths (the conversion to concentration requires all wavelengths of a pair); with `pair`, all channels of a source-detector pair are deleted: intensity, OD and concentration channels at all wavelengths. The optode labels and locations are kept, as they may be used by other pairs (use `delete_optode()` to remove optodes).
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s) to remove
+- `ch::Union{Nothing, String, Vector{String}, Regex}=nothing`: channel name(s) to remove
+- `pair::Union{Nothing, String, Vector{String}}=nothing`: NIRS source-detector pair(s) given as `"source_detector"` labels, e.g. `"S1_D2"`; either `ch` or `pair` must be given
 
 # Returns
 
@@ -222,19 +213,30 @@ For NIRS objects, a deleted intensity or OD channel is deleted together with the
 
 # See also
 
-`keep_channel()`, `delete_pair()`, `delete_optode()`
+`keep_channel()`, `delete_optode()`, `nirs_quality()`
 
 # Examples
 
 ```julia
 delete_channel!(eeg; ch = ["A1", "A2"])
 delete_channel!(eeg; ch = r"^EOG")
+delete_channel!(nirs; pair = "S1_D1")
 ```
 """
 function delete_channel!(
     obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
+    ch::Union{Nothing, String, Vector{String}, Regex} = nothing,
+    pair::Union{Nothing, String, Vector{String}} = nothing,
 )::Nothing
+    isnothing(ch) == isnothing(pair) &&
+        throw(ArgumentError("Either ch or pair must be given."))
+    if !isnothing(pair)
+        n0 = length(obj.history)
+        _delete_channel!(obj, _nirs_pair_ch(obj, pair isa String ? [pair] : pair))
+        _history!(obj, "delete_channel", (; pair); from = n0)
+        return nothing
+    end
+
     # resolve channel names to integer indices
     ch_idx = get_channel(obj; ch = ch)
     ch_idx = ch_idx isa Integer ? [Int64(ch_idx)] : Vector{Int64}(ch_idx)
@@ -242,6 +244,35 @@ function delete_channel!(
     _delete_channel!(obj, ch_idx)
 
     return nothing
+end
+
+# indices of all channels of the NIRS source-detector pairs ("S1_D1")
+function _nirs_pair_ch(obj::NA.NEURO, pairs::Vector{String})::Vector{Int64}
+    # validate
+    _check_chtype(obj, "nirs")
+    isempty(pairs) && throw(ArgumentError("No pairs selected."))
+
+    # channels described by :optode_pairs (source index, detector index) come first
+    rec = obj.header.recording
+    n_opt = size(rec[:optode_pairs], 1)
+    ch_idx = Int64[]
+    for p in pairs
+        sd = split(p, "_")
+        length(sd) == 2 || throw(
+            ArgumentError(
+                "Pair must be given as \"source_detector\", e.g. \"S1_D1\" (got \"$p\").",
+            ),
+        )
+        s = findfirst(==(sd[1]), rec[:src_labels])
+        d = findfirst(==(sd[2]), rec[:det_labels])
+        isnothing(s) && throw(ArgumentError("Source $(sd[1]) not found."))
+        isnothing(d) && throw(ArgumentError("Detector $(sd[2]) not found."))
+        idx = [j for j = 1:n_opt if rec[:optode_pairs][j, :] == [s, d]]
+        isempty(idx) && throw(ArgumentError("No channels of pair $p found."))
+        append!(ch_idx, idx)
+    end
+
+    return ch_idx
 end
 
 """

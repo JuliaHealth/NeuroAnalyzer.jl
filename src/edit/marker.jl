@@ -4,8 +4,6 @@ export add_marker
 export add_marker!
 export channel2marker
 export channel2marker!
-export add_markers
-export add_markers!
 
 """
     _check_marker_cols(markers)
@@ -183,7 +181,7 @@ Append a new marker.
 
 # See also
 
-`add_markers()`, `edit()`, `delete_marker()`, `channel2marker()`
+`edit()`, `delete_marker()`, `channel2marker()`, `import_markers()`
 
 # Examples
 
@@ -227,7 +225,7 @@ Add a marker in-place.
 
 # See also
 
-`add_markers()`, `edit()`, `delete_marker()`, `channel2marker()`
+`edit()`, `delete_marker()`, `channel2marker()`, `import_markers()`
 
 # Examples
 
@@ -269,6 +267,114 @@ function add_marker!(
     sort!(obj.markers, :start)
 
     _history!(obj, "add_marker", (; type, start, len, value, ch))
+
+    return nothing
+end
+
+"""
+    add_marker(obj, markers; <keyword arguments>)
+
+Add a table of markers (or replace all markers with it).
+
+The table must start with the columns `type`, `start`, `length`, `value`, `channel` (a table with an `id` column instead of `type`, as used by NeuroAnalyzer before v0.26.12, is converted); extra columns (e.g. `trial_type`, `response_time`) may follow and are kept by all marker functions. The `channel` column holds vectors of channel labels (`String[]`: all channels); strings with labels separated by `;` (`""`: all channels, as written by `export_markers()`) and channel numbers (`0`: all channels) are converted.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `markers::DataFrame`: marker table (e.g. from `import_markers()`); the times are relative to the start of the recording (use `edit()` to correct a fixed delay)
+- `replace::Bool=false`: if `true`, the existing markers are deleted; otherwise `markers` are added to them and all are sorted by time
+- `dedup::Bool=!replace`: if `true`, remove duplicates from the resulting table: markers of the same type, value and channels, with the same start and length (within `tol`). The first one is kept (when adding: the marker of `obj`), its missing extra columns are filled with the values of the duplicate
+- `tol::Real=0.5 / sr(obj)`: largest difference of the start and of the length of duplicates (s); default: half a sample
+
+# Returns
+
+- `NeuroAnalyzer.NEURO`: output NEURO object
+
+# See also
+
+`import_markers()`, `edit()`, `delete_marker()`
+
+# Examples
+
+```julia
+m = import_markers("events.tsv")
+eeg = add_marker(eeg, m)
+# replace the existing markers
+eeg = add_marker(eeg, m; replace = true)
+```
+"""
+function add_marker(
+    obj::NA.NEURO,
+    markers::DataFrame;
+    replace::Bool = false,
+    dedup::Bool = !replace,
+    tol::Real = 0.5 / sr(obj),
+)::NA.NEURO
+    obj_new = deepcopy(obj)
+    add_marker!(obj_new, markers; replace, dedup, tol)
+
+    return obj_new
+end
+
+"""
+    add_marker!(obj, markers; <keyword arguments>)
+
+Add a table of markers in-place (or replace all markers with it).
+
+The table must start with the columns `type`, `start`, `length`, `value`, `channel` (a table with an `id` column instead of `type`, as used by NeuroAnalyzer before v0.26.12, is converted); extra columns (e.g. `trial_type`, `response_time`) may follow and are kept by all marker functions. The `channel` column holds vectors of channel labels (`String[]`: all channels); strings with labels separated by `;` (`""`: all channels, as written by `export_markers()`) and channel numbers (`0`: all channels) are converted.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
+- `markers::DataFrame`: marker table (e.g. from `import_markers()`); the times are relative to the start of the recording (use `edit()` to correct a fixed delay)
+- `replace::Bool=false`: if `true`, the existing markers are deleted; otherwise `markers` are added to them and all are sorted by time
+- `dedup::Bool=!replace`: if `true`, remove duplicates from the resulting table: markers of the same type, value and channels, with the same start and length (within `tol`). The first one is kept (when adding: the marker of `obj`), its missing extra columns are filled with the values of the duplicate
+- `tol::Real=0.5 / sr(obj)`: largest difference of the start and of the length of duplicates (s); default: half a sample
+
+# Returns
+
+- `Nothing`
+
+# See also
+
+`import_markers()`, `edit()`, `delete_marker()`
+
+# Examples
+
+```julia
+m = import_markers("events.tsv")
+add_marker!(eeg, m)
+# replace the existing markers
+add_marker!(eeg, m; replace = true)
+```
+"""
+function add_marker!(
+    obj::NA.NEURO,
+    markers::DataFrame;
+    replace::Bool = false,
+    dedup::Bool = !replace,
+    tol::Real = 0.5 / sr(obj),
+)::Nothing
+    _check_marker_cols(markers)
+    dedup &&
+        !(isfinite(tol) && tol >= 0) &&
+        throw(ArgumentError("tol must be a number ≥ 0."))
+
+    m = _marker_channels(markers, labels(obj))
+    if !replace
+        new = m
+        m = copy(obj.markers)
+        _markers_append!(m, new)
+    end
+    if dedup
+        n = DataFrames.nrow(m)
+        m = _markers_dedup(m, tol)
+        _info("Duplicate markers removed: $(n - DataFrames.nrow(m))")
+    end
+    replace || sort!(m, :start)
+    obj.markers = m
+
+    _history!(obj, "add_marker", (; replace, dedup, tol); args = (markers,))
 
     return nothing
 end
@@ -531,112 +637,6 @@ function channel2marker!(
             ch = ch_label, v, rest, mask, thr, polarity, min_int, min_len, type, value,
         ),
     )
-
-    return nothing
-end
-
-"""
-    add_markers(obj; <keyword arguments>)
-
-Return a copy of `obj` with its marker table replaced by `markers` or, with `merge = true`, with `markers` added to it.
-
-The provided DataFrame must start with the columns `type`, `start`, `length`, `value`, `channel` (a table with an `id` column instead of `type`, as used by NeuroAnalyzer before v0.26.12, is converted); extra columns (e.g. `trial_type`, `response_time`) may follow and are kept by all marker functions. The `channel` column holds vectors of channel labels (`String[]`: all channels); strings with labels separated by `;` (`""`: all channels, as written by `export_markers()`) and channel numbers (`0`: all channels) are converted.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `markers::DataFrame`: marker table; the times are relative to the start of the recording (use `edit()` to correct a fixed delay)
-- `merge::Bool=false`: if `true`, add `markers` to the markers of `obj` and sort all of them by time; otherwise replace the markers of `obj`
-- `dedup::Bool=merge`: if `true`, remove duplicates from the resulting table: markers of the same type, value and channels, with the same start and length (within `tol`). The first one is kept (when merging: the marker of `obj`), its missing extra columns are filled with the values of the duplicate
-- `tol::Real=0.5 / sr(obj)`: largest difference of the start and of the length of duplicates (s); default: half a sample
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: output NEURO object
-
-# See also
-
-`import_markers()`, `add_marker()`, `edit()`, `delete_marker()`
-
-# Examples
-
-```julia
-m = import_markers("events.tsv")
-# keep the existing markers
-eeg = add_markers(eeg; markers = m, merge = true)
-```
-"""
-function add_markers(
-    obj::NA.NEURO;
-    markers::DataFrame,
-    merge::Bool = false,
-    dedup::Bool = merge,
-    tol::Real = 0.5 / sr(obj),
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    add_markers!(obj_new; markers, merge, dedup, tol)
-
-    return obj_new
-end
-
-"""
-    add_markers!(obj; <keyword arguments>)
-
-Replace `obj`'s marker table in-place or, with `merge = true`, add `markers` to it.
-
-The provided DataFrame must start with the columns `type`, `start`, `length`, `value`, `channel` (a table with an `id` column instead of `type`, as used by NeuroAnalyzer before v0.26.12, is converted); extra columns (e.g. `trial_type`, `response_time`) may follow and are kept by all marker functions. The `channel` column holds vectors of channel labels (`String[]`: all channels); strings with labels separated by `;` (`""`: all channels, as written by `export_markers()`) and channel numbers (`0`: all channels) are converted.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `markers::DataFrame`: marker table; the times are relative to the start of the recording (use `edit()` to correct a fixed delay)
-- `merge::Bool=false`: if `true`, add `markers` to the markers of `obj` and sort all of them by time; otherwise replace the markers of `obj`
-- `dedup::Bool=merge`: if `true`, remove duplicates from the resulting table: markers of the same type, value and channels, with the same start and length (within `tol`). The first one is kept (when merging: the marker of `obj`), its missing extra columns are filled with the values of the duplicate
-- `tol::Real=0.5 / sr(obj)`: largest difference of the start and of the length of duplicates (s); default: half a sample
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`import_markers()`, `add_marker()`, `edit()`, `delete_marker()`
-
-# Examples
-
-```julia
-m = import_markers("events.tsv")
-# keep the existing markers
-add_markers!(eeg; markers = m, merge = true)
-```
-"""
-function add_markers!(
-    obj::NA.NEURO;
-    markers::DataFrame,
-    merge::Bool = false,
-    dedup::Bool = merge,
-    tol::Real = 0.5 / sr(obj),
-)::Nothing
-    _check_marker_cols(markers)
-    dedup &&
-        !(isfinite(tol) && tol >= 0) &&
-        throw(ArgumentError("tol must be a number ≥ 0."))
-
-    m = _marker_channels(markers, labels(obj))
-    if merge
-        new = m
-        m = copy(obj.markers)
-        _markers_append!(m, new)
-    end
-    if dedup
-        n = DataFrames.nrow(m)
-        m = _markers_dedup(m, tol)
-        _info("Duplicate markers removed: $(n - DataFrames.nrow(m))")
-    end
-    merge && sort!(m, :start)
-    obj.markers = m
-
-    _history!(obj, "add_markers", (; markers, merge, dedup, tol))
 
     return nothing
 end

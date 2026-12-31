@@ -224,7 +224,7 @@ end
 
 Assess the signal quality of each NIRS source-detector pair: scalp coupling index (SCI, see `nirs_sci()`), coefficient of variation of the intensity channels (CV, see `nirs_cv()`; the largest CV of the pair's wavelengths) and the source-detector distance (see `nirs_distance()`). A pair is marked as bad if its SCI is below `sci_t` or its CV is above `cv_t`. For epoched objects, the SCI and CV are averaged over epochs.
 
-Bad pairs can be removed using `delete_pair()`.
+Bad pairs can be removed using `delete_channel()` (`pair`).
 
 # Arguments
 

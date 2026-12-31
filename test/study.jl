@@ -86,9 +86,9 @@ c = study_check(s3)
 # continuous recordings of different lengths are compatible, epochs of different
 # lengths are not
 c1 = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
-save_neuro(trim(c1; seg = (0, 100), keep = true);
+save_neuro(crop(c1; seg = (0, 100));
     file_name = joinpath(root, "c1.hdf"))
-save_neuro(trim(c1; seg = (0, 200), keep = true);
+save_neuro(crop(c1; seg = (0, 200));
     file_name = joinpath(root, "c2.hdf"))
 save_neuro(epoch(c1; ep_len = 2); file_name = joinpath(root, "c3.hdf"))
 save_neuro(epoch(c1; ep_len = 3); file_name = joinpath(root, "c4.hdf"))
