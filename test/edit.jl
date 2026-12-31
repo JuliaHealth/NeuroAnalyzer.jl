@@ -1890,18 +1890,41 @@ e_tmp = keep_channel(e10; ch = ["F3", "Fp1"])
 @test e_tmp.data == e10.data[[1, 3], :, :]
 
 @info "Test: delete_epoch(), keep_epoch(): average of ERP objects"
+# averages of other signals: the data type of the epochs is restored
+for (t, ct) in (("nirs", "nirs_hbo"), ("ecog", "ecog"), ("seeg", "seeg"), ("csd", "csd"))
+    let x = create_object(; data_type = t)
+        create_data!(x; data = rand(Xoshiro(1), 4, 100, 5), fs = 100, type = ct)
+        a = average_epochs(x)
+        @test datatype(a) == "avg" && nepochs(a) == 6
+        @test a.data[:, :, 1] ≈ sum(x.data; dims = 3)[:, :, 1] ./ 5
+        @test datatype(delete_epoch(a; ep = 1)) == t
+        @test datatype(delete_epoch(a; ep = 2)) == "avg"
+        # an averaged object: the average of its single epochs
+        a2 = average_epochs(a)
+        @test a2.data ≈ a.data && a2.header.recording[:nave] == 5
+        @test_throws ArgumentError average_epochs(keep_epoch(a; ep = 1))
+    end
+end
+for t in ("eeg", "mag", "nirs_hbo")
+    let x = create_object(; data_type = "avg")
+        create_data!(x; data = rand(Xoshiro(1), 4, 100, 1), fs = 100, type = t)
+        @test datatype(x) == "avg"
+        @test NA._modality(x) == (t == "eeg" ? "eeg" : t == "mag" ? "meg" : "nirs")
+    end
+end
+@test_throws ArgumentError create_object(; data_type = "erp")
 let erp_d = average_epochs(e10), n = nepochs(e10)
     # single epochs deleted: still an ERP, the same average
     d = delete_epoch(erp_d; ep = 3)
-    @test datatype(d) == "erp" && d.header.recording[:nave] == n
+    @test datatype(d) == "avg" && d.header.recording[:nave] == n
     @test d.data[:, :, 1] == erp_d.data[:, :, 1]
     # without the average: EEG epochs, which can be averaged again
     d = delete_epoch(erp_d; ep = 1)
     @test datatype(d) == "eeg" && d.header.recording[:nave] == 0
-    @test datatype(erp_d) == "erp" && erp_d.header.recording[:nave] == n
+    @test datatype(erp_d) == "avg" && erp_d.header.recording[:nave] == n
     @test average_epochs(d).data == erp_d.data
     @test datatype(keep_epoch(erp_d; ep = 2:4)) == "eeg"
-    @test datatype(keep_epoch(erp_d; ep = 1:4)) == "erp"
+    @test datatype(keep_epoch(erp_d; ep = 1:4)) == "avg"
 end
 
 @info "Test: delete_epoch() values"

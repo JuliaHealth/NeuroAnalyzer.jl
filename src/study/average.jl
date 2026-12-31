@@ -1,16 +1,16 @@
-export study_average
-export study_erp
+export study_averages
+export study_avg
 export study_values
 
 """
-    study_average(study, kind; <keyword arguments>)
+    study_averages(study, kind; <keyword arguments>)
 
 Grand average of a study measure (see `study_measure!()`) over subjects, for each level of the design factor(s) `by` (e.g. group) and each condition. The recordings of one subject (e.g. sessions, if `:session` is not in `by`) are averaged first, so each subject counts once. Bad channels (`NaN`) are left out, so the number of subjects may differ between channels.
 
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure)
+- `kind::Symbol`: measure (`:avg`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure)
 - `by::Union{Symbol, Vector{Symbol}}=:group`: design column(s) defining the levels, e.g. `:group`, `[:group, :session]`; `Symbol[]`: all subjects together
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: condition(s); `nothing`: all conditions of the measure
 - `db::Bool=true`: for `:psd` and `:tf`, convert the power of each subject to dB before averaging
@@ -26,34 +26,34 @@ Named tuple:
 - `n::Matrix{Int64}`: number of subjects, shape (level, channel)
 - `labels::Vector{String}`: channel labels
 - `unit::Vector{String}`: channel units
-- `t::Vector{Float64}`: time points in seconds (`:erp`, `:tf`, `:itpc`, `:erds`)
+- `t::Vector{Float64}`: time points in seconds (`:avg`, `:tf`, `:itpc`, `:erds`)
 - `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`, `:itpc`, `:erds`)
 - `db::Bool`: powers in dB
 - for `:fc` and `:cor`: `fun`, `channels`, `pairs`, `layout` (see `study_measure!()`); `labels` are the labels of the channel pairs; see `fc_matrix()`
 
 # Notes
 
-The averages can be plotted with the plots of arrays, e.g. `plot_psd(f, data[1, :, :]; clabels = labels)`; for ERPs `study_erp()` returns a NEURO object for `plot_erp()` and `plot_topo()`.
+The averages can be plotted with the plots of arrays, e.g. `plot_psd(f, data[1, :, :]; clabels = labels)`; for ERPs `study_avg()` returns a NEURO object for `plot_avg()` and `plot_topo()`.
 
 # See also
 
-`study_erp()`, `study_values()`, `study_stats()`
+`study_avg()`, `study_values()`, `study_stats()`
 
 # Examples
 
 ```julia
-study_measure!(study, :erp; ch = "eeg", bl = (-0.2, 0))
-a = study_average(study, :erp; by = :group)
+study_measure!(study, :avg; ch = "eeg", bl = (-0.2, 0))
+a = study_averages(study, :avg; by = :group)
 ```
 """
-function study_average(
+function study_averages(
     study::NA.STUDY,
     kind::Symbol;
     by::Union{Symbol, Vector{Symbol}} = :group,
     condition::Union{Nothing, String, Vector{String}} = nothing,
     db::Bool = true,
 )::NamedTuple
-    measure = kind
+    measure = _study_kind(kind)
     m = _study_measure(study, measure)
     kind = m.kind
     by = by isa Symbol ? [by] : by
@@ -119,9 +119,9 @@ function study_average(
 end
 
 """
-    study_erp(study; <keyword arguments>)
+    study_avg(study; <keyword arguments>)
 
-Grand average ERP (ERF for MEG) of a study as a NEURO object, e.g. for `plot_erp()` and `plot_topo()`: epoch 1 is the grand average over subjects, the following epochs are the averages of the subjects (as `average_epochs()`). Requires the `:erp` measure (see `study_measure!()`).
+Grand average ERP (ERF for MEG) of a study as a NEURO object, e.g. for `plot_avg()` and `plot_topo()`: epoch 1 is the grand average over subjects, the following epochs are the averages of the subjects (as `average_epochs()`). `study_averages()` returns the averages of any measure as arrays. Requires the `:avg` measure (see `study_measure!()`).
 
 The header and channel locations are those of the first recording. Channels marked as bad in a subject are left out of the grand average; in the epoch of that subject they are replaced by the grand average.
 
@@ -137,14 +137,14 @@ The header and channel locations are those of the first recording. Channels mark
 
 # See also
 
-`study_average()`, `study_values()`, `study_stats()`, `plot_study_erp()`
+`study_averages()`, `study_values()`, `study_stats()`, `plot_study_avg()`
 """
-function study_erp(
+function study_avg(
     study::NA.STUDY;
     condition::Union{Nothing, String} = nothing,
     group::Union{Nothing, String} = nothing,
 )::NA.NEURO
-    m = _study_measure(study, :erp)
+    m = _study_measure(study, :avg)
     if isnothing(condition)
         length(m.conditions) == 1 || throw(
             ArgumentError(
@@ -186,8 +186,7 @@ function study_erp(
         :reject    => falses(size(obj.data, 3)),
         :onset     => fill(NaN, size(obj.data, 3)),
     )
-    dt = m.data_type
-    obj.header.recording[:data_type] = dt == "eeg" ? "erp" : dt == "meg" ? "erf" : dt
+    obj.header.recording[:data_type] = "avg"
     # (the average of the subjects)
     obj.header.recording[:nave] = length(subj)
     obj.header.recording[:bad_channel] = falses(nchannels(obj))
@@ -195,7 +194,7 @@ function study_erp(
         (obj.header.recording[:impedance] = fill(NaN, nchannels(obj)))
     obj.header.recording[:file_name] = ""
     obj.history = [
-        "study_erp(study; condition = $(repr(condition)), group = $(repr(group))) # $(length(subj)) subjects" *
+        "study_avg(study; condition = $(repr(condition)), group = $(repr(group))) # $(length(subj)) subjects" *
         (isempty(study.name) ? "" : ", study $(study.name)"),
     ]
 
@@ -207,14 +206,14 @@ end
 
 Subject-level values of a study measure: the mean of the measure over a region of channels × time points and/or frequencies (a time window, a frequency band, or the points of a cluster of `study_stats()`), one value per subject and condition. For plots (`plot_study_values()`, `plot_study_covariate()`) and for statistics in other software (e.g. mixed models with covariates).
 
-The recordings of one subject are averaged first (unless `sessions = true`), as in `study_average()` and `study_stats()`; bad channels (`NaN`) are left out of the mean.
+The recordings of one subject are averaged first (unless `sessions = true`), as in `study_averages()` and `study_stats()`; bad channels (`NaN`) are left out of the mean.
 
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure)
+- `kind::Symbol`: measure (`:avg`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure)
 - `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s), for `:fc` and `:cor` channel pair(s) (e.g. `"Fp1 – Fp2"`, see `labels` of the measure); `nothing`: all channels (pairs)
-- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:avg`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`, `:erds`, `:fc` with frequencies); `nothing`: all frequencies
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points (`mask`, other corrections), instead of `ch`, `tlim` and `flim`
 - `cluster::Union{Nothing, Int64}=nothing`: cluster ID (see `cluster_summary()`); `nothing`: the cluster with the smallest p-value
@@ -232,13 +231,13 @@ The recordings of one subject are averaged first (unless `sessions = true`), as 
 
 # See also
 
-`study_average()`, `study_erp()`, `study_stats()`, `plot_study_values()`
+`study_averages()`, `study_avg()`, `study_stats()`, `plot_study_values()`
 
 # Examples
 
 ```julia
 # mean amplitude of each subject at Pz, 300-500 ms
-v = study_values(study, :erp; ch = "Pz", tlim = (0.3, 0.5))
+v = study_values(study, :avg; ch = "Pz", tlim = (0.3, 0.5))
 ```
 """
 function study_values(
@@ -281,7 +280,7 @@ function _study_values(
     db::Bool,
     sessions::Bool,
 )
-    measure = kind
+    measure = _study_kind(kind)
     m = _study_measure(study, measure)
     kind = m.kind
     d, idx = _study_measure_rows(study, m)
@@ -376,7 +375,7 @@ function _study_value_mask(
     end
     isnothing(cluster) || throw(ArgumentError("cluster requires stats."))
     kind === :psd && !isnothing(tlim) && throw(ArgumentError("tlim is not used with :psd."))
-    kind === :erp && !isnothing(flim) && throw(ArgumentError("flim is not used with :erp."))
+    kind === :avg && !isnothing(flim) && throw(ArgumentError("flim is not used with :avg."))
     kind in _STUDY_PAIR_KINDS && isempty(m.f) && !isnothing(flim) &&
         throw(ArgumentError("flim is not used: :$measure has no frequencies."))
     kind in _STUDY_PAIR_KINDS && isempty(m.t) && !isnothing(tlim) &&
@@ -413,7 +412,7 @@ function _study_value_mask(
         else
             reshape(chm, :, 1)
         end
-    elseif kind === :erp
+    elseif kind === :avg
         M = chm .& reshape(_sel(m.t, tlim, "tlim"), 1, :)
     elseif kind === :psd
         M = chm .& reshape(_sel(m.f, flim, "flim"), 1, :)

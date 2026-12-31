@@ -33,7 +33,7 @@ Export a recording to the BrainVision Core Data Format (BrainVision Recorder/Ana
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: EEG, ECoG, sEEG, iEEG, CSD or ERP object
+- `obj::NeuroAnalyzer.NEURO`: EEG, ECoG, sEEG, iEEG, CSD object or their average
 - `file_name::String`: header file name (`.vhdr`); the signal and marker files get the same name with the extensions `.eeg` and `.vmrk`
 - `overwrite::Bool=false`: if `true`, overwrite existing files
 
@@ -70,7 +70,7 @@ function export_bv(
     units = string.(rec[:unit])
     nyq = fs / 2
     # an average (ERP with one epoch), epochs
-    averaged = datatype(obj) == "erp" && ep_n == 1
+    averaged = _is_avg(obj) && ep_n == 1
     segmented = averaged || ep_n > 1
     ave_n = _nave(obj)
 

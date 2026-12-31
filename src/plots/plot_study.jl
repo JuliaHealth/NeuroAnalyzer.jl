@@ -1,4 +1,4 @@
-export plot_study_erp
+export plot_study_avg
 export plot_study_psd
 export plot_study_stats
 export plot_study_topo
@@ -11,9 +11,9 @@ export plot_study_covariate
 export plot_study_overview
 
 """
-    plot_study_erp(study; <keyword arguments>)
+    plot_study_avg(study; <keyword arguments>)
 
-Plot group ERPs (ERFs for MEG) of a study: the grand average of each level of a factor (e.g. each group or condition) with its standard error or 95% confidence interval across subjects. Optionally the ERPs of the subjects are drawn behind the grand averages (butterfly), the difference wave of two levels is added and significant time ranges (from `study_stats()`) are drawn as bars below the waveforms. Requires the `:erp` measure (see `study_measure!()`).
+Plot group ERPs (ERFs for MEG) of a study: the grand average of each level of a factor (e.g. each group or condition) with its standard error or 95% confidence interval across subjects. Optionally the ERPs of the subjects are drawn behind the grand averages (butterfly), the difference wave of two levels is added and significant time ranges (from `study_stats()`) are drawn as bars below the waveforms. Requires the `:avg` measure (see `study_measure!()`).
 
 The recordings of one subject are averaged first (unless `factor = :session`), so each subject counts once. With several channels, the ERP of each subject is the mean of the channels (region of interest); bad channels of a subject (`NaN`) are left out of its mean.
 
@@ -28,7 +28,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `band::Symbol=:ci95`: band around the grand averages: `:ci95` (95% confidence interval across subjects, t distribution), `:se` (± standard error), `:sd` (± standard deviation, the spread of the subjects) or `:none`
 - `subjects::Bool=false`: if `true`, draw the ERPs of the subjects behind the grand averages (thin lines in the colors of their levels)
 - `diff::Bool=false`: if `true`, add the difference wave of the two plotted levels (first − second, dashed black line, with its band): for within-subject factors the mean of the differences of the subjects with data of both levels, for between-subject factors the difference of the grand averages (band: Welch standard error; no band for `band = :sd`)
-- `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the `:erp` measure; its significant time points (`mask`) at the plotted channel(s) (with several channels: at any of them) are drawn as bars below the waveforms
+- `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the `:avg` measure; its significant time points (`mask`) at the plotted channel(s) (with several channels: at any of them) are drawn as bars below the waveforms
 - `xlabel::String="default"`: x-axis label
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
@@ -43,16 +43,16 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 
 # See also
 
-`study_measure!()`, `study_stats()`, `study_erp()`, `plot_study_topo()`
+`study_measure!()`, `study_stats()`, `study_avg()`, `plot_study_topo()`
 
 # Examples
 
 ```julia
-st = study_stats(study, :erp; factor = :condition)
-plot_study_erp(study; ch = "Pz", factor = :condition, diff = true, stats = st)
+st = study_stats(study, :avg; factor = :condition)
+plot_study_avg(study; ch = "Pz", factor = :condition, diff = true, stats = st)
 ```
 """
-function plot_study_erp(
+function plot_study_avg(
     study::NA.STUDY;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
@@ -73,14 +73,14 @@ function plot_study_erp(
 )::GLMakie.Figure
     # validate
     _check_var(band, [:ci95, :se, :sd, :none], "band")
-    m = _study_measure(study, :erp)
+    m = _study_measure(study, :avg)
     d, idx = _study_measure_rows(study, m)
     chs = ch isa String ? [ch] : ch
     isempty(chs) && throw(ArgumentError("No channels selected."))
     chi = indexin(chs, m.labels)
     any(isnothing, chi) && throw(
         ArgumentError(
-            "Channels not in measure :erp: $(join(chs[isnothing.(chi)], ", ")).",
+            "Channels not in measure :avg: $(join(chs[isnothing.(chi)], ", ")).",
         ),
     )
     chi = Int64.(chi)
@@ -88,7 +88,7 @@ function plot_study_erp(
         throw(ArgumentError("All channels must have the same unit."))
 
     # levels of the factor: subject ERPs (subject × time) and subject IDs of each level
-    lv, S, subj = _study_level_erps(m, d, idx, chi; factor, levels, condition, group)
+    lv, S, subj = _study_level_avgs(m, d, idx, chi; factor, levels, condition, group)
     length(lv) >= 1 || throw(ArgumentError("No levels to plot."))
     diff && length(lv) != 2 &&
         throw(ArgumentError("diff requires 2 levels (levels: $(join(lv, ", ")))."))
@@ -115,10 +115,10 @@ function plot_study_erp(
     # significant time points at the plotted channel(s)
     sig = nothing
     if !isnothing(stats)
-        (haskey(stats, :kind) && stats.kind === :erp && haskey(stats, :mask)) ||
-            throw(ArgumentError("stats must be a result of study_stats() for :erp."))
+        (haskey(stats, :kind) && stats.kind === :avg && haskey(stats, :mask)) ||
+            throw(ArgumentError("stats must be a result of study_stats() for :avg."))
         length(stats.t) == length(t) ||
-            throw(ArgumentError("stats and the :erp measure have different time points."))
+            throw(ArgumentError("stats and the :avg measure have different time points."))
         si = indexin(chs, stats.labels)
         any(isnothing, si) && throw(
             ArgumentError("Channels not in stats: $(join(chs[isnothing.(si)], ", "))."),
@@ -127,7 +127,7 @@ function plot_study_erp(
     end
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_study_erp()")
+    GLMakie.activate!(; title = "plot_study_avg()")
     fig = GLMakie.Figure(; size = (900, 450))
     fl = factor === :condition ? "condition" : string(factor)
     ch_str = length(chs) == 1 ? chs[1] : "mean of $(length(chs)) channels"
@@ -275,7 +275,7 @@ function plot_study_psd(
     f = f[fi]
 
     # levels of the factor: subject spectra (subject × frequency)
-    lv, S, subj = _study_level_erps(m, d, idx, chi; factor, levels, condition, group, db)
+    lv, S, subj = _study_level_avgs(m, d, idx, chi; factor, levels, condition, group, db)
     S = [s[:, fi] for s in S]
     diff && length(lv) != 2 &&
         throw(ArgumentError("diff requires 2 levels (levels: $(join(lv, ", ")))."))
@@ -360,7 +360,7 @@ end
 
 # subject ERPs of the levels of `factor`: level names, (subject × time) matrices (mean of the
 # channels `chi`, bad channels left out) and the subject IDs of their rows
-function _study_level_erps(
+function _study_level_avgs(
     m, d::DataFrame, idx::Vector{Int64}, chi::Vector{Int64};
     factor::Symbol,
     levels::Union{Nothing, Vector{String}},
@@ -514,7 +514,7 @@ end
 """
     plot_study_stats(st; <keyword arguments>)
 
-Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-values at every channel × time point (`:erp`) or channel × frequency (`:psd`), or for `:tf`, `:itpc` and `:erds` at every frequency × time point of one channel. Significant points (`mask`) are outlined and/or the non-significant points are dimmed; channels can be ordered by region.
+Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-values at every channel × time point (`:avg`) or channel × frequency (`:psd`), or for `:tf`, `:itpc` and `:erds` at every frequency × time point of one channel. Significant points (`mask`) are outlined and/or the non-significant points are dimmed; channels can be ordered by region.
 
 # Arguments
 
@@ -584,7 +584,7 @@ function plot_study_stats(
     else
         isnothing(ch) ||
             throw(ArgumentError("ch is used only for a :tf, :itpc or :erds result."))
-        x = st.kind === :erp ? st.t : st.f
+        x = st.kind === :avg ? st.t : st.f
         # channel order (bottom to top: the first channel at the top)
         ord = order === :region ? _region_order(st.labels) : collect(eachindex(st.labels))
         ord = reverse(ord)
@@ -721,21 +721,21 @@ end
 """
     plot_study_topo(study, kind; <keyword arguments>)
 
-Plot a topographic series of a study: topographical maps in consecutive time windows (`:erp`) or frequency bands (`:psd`), one row of maps for the grand average of each level of a factor (e.g. each group or condition), optionally a row for the difference of two levels and a row for the statistic of `study_stats()`. Channels significant at any point of a window (`mask` of `study_stats()`, e.g. the channels of the significant clusters) are marked in all maps of the window (as FieldTrip `ft_clusterplot`). Requires the measure (see `study_measure!()`) and channel locations.
+Plot a topographic series of a study: topographical maps in consecutive time windows (`:avg`) or frequency bands (`:psd`), one row of maps for the grand average of each level of a factor (e.g. each group or condition), optionally a row for the difference of two levels and a row for the statistic of `study_stats()`. Channels significant at any point of a window (`mask` of `study_stats()`, e.g. the channels of the significant clusters) are marked in all maps of the window (as FieldTrip `ft_clusterplot`). Requires the measure (see `study_measure!()`) and channel locations.
 
 The value of a channel in a window is the mean over the points of the window; the recordings of one subject are averaged first (unless `factor = :session`), so each subject counts once. Bad channels (`NaN`) are left out of the averages; channels without data or locations are not drawn.
 
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol=:erp`: measure: `:erp` (time windows) or `:psd` (frequency bands)
+- `kind::Symbol=:avg`: measure: `:avg` (time windows) or `:psd` (frequency bands)
 - `factor::Symbol=:condition`: factor whose levels are plotted: `:condition` or `:session` (within subjects), or a design column, e.g. `:group` (between subjects)
 - `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
 - `group::Union{Nothing, String}=nothing`: subjects of one group (within-subject factors); `nothing`: all subjects
-- `windows::Union{Nothing, Vector{<:Tuple{Real, Real}}}=nothing`: time windows in seconds (`:erp`) or frequency bands in Hz (`:psd`); `nothing`: consecutive windows of `width` in `lim`
+- `windows::Union{Nothing, Vector{<:Tuple{Real, Real}}}=nothing`: time windows in seconds (`:avg`) or frequency bands in Hz (`:psd`); `nothing`: consecutive windows of `width` in `lim`
 - `width::Union{Nothing, Real}=nothing`: width of the consecutive windows; `nothing`: 1/6 of `lim`
-- `lim::Union{Nothing, Tuple{Real, Real}}=nothing`: range of the consecutive windows; `nothing`: from 0 s to the end of the epoch (`:erp`) or all frequencies (`:psd`)
+- `lim::Union{Nothing, Tuple{Real, Real}}=nothing`: range of the consecutive windows; `nothing`: from 0 s to the end of the epoch (`:avg`) or all frequencies (`:psd`)
 - `diff::Bool=false`: if `true`, add a row for the difference of the two plotted levels (first − second): for within-subject factors the mean of the differences of the subjects, for between-subject factors the difference of the grand averages
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: adds a row for its statistic (t or F, mean over the window) and marks the significant channels
 - `db::Bool=true`: for `:psd`, average the power of each subject in dB
@@ -750,17 +750,17 @@ The value of a channel in a window is the mean over the points of the window; th
 
 # See also
 
-`study_measure!()`, `study_stats()`, `plot_study_erp()`, `plot_study_psd()`
+`study_measure!()`, `study_stats()`, `plot_study_avg()`, `plot_study_psd()`
 
 # Examples
 
 ```julia
-plot_study_topo(study, :erp; width = 0.05, lim = (0, 0.5))
+plot_study_topo(study, :avg; width = 0.05, lim = (0, 0.5))
 ```
 """
 function plot_study_topo(
     study::NA.STUDY,
-    kind::Symbol = :erp;
+    kind::Symbol = :avg;
     factor::Symbol = :condition,
     levels::Union{Nothing, Vector{String}} = nothing,
     condition::Union{Nothing, String} = nothing,
@@ -777,11 +777,12 @@ function plot_study_topo(
     mono::Bool = false,
 )::GLMakie.Figure
     # validate
-    _check_var(kind, [:erp, :psd], "kind")
+    kind = _study_kind(kind)
+    _check_var(kind, [:avg, :psd], "kind")
     m = _study_measure(study, kind)
     d, idx = _study_measure_rows(study, m)
     db = db && kind === :psd
-    x = kind === :erp ? m.t : m.f
+    x = kind === :avg ? m.t : m.f
     if !isnothing(stats)
         (haskey(stats, :kind) && haskey(stats, :mask) && haskey(stats, :stat)) ||
             throw(ArgumentError("stats must be a result of study_stats()."))
@@ -789,7 +790,7 @@ function plot_study_topo(
             throw(ArgumentError("stats must be a result of study_stats() for :$kind."))
         (
             stats.labels == m.labels &&
-            length(kind === :erp ? stats.t : stats.f) == length(x)
+            length(kind === :avg ? stats.t : stats.f) == length(x)
         ) ||
             throw(
                 ArgumentError(
@@ -804,7 +805,7 @@ function plot_study_topo(
         windows = windows,
         width = width,
         lim = lim,
-        dlim = kind === :erp ? (max(0.0, x[1]), x[end]) : (x[1], x[end]),
+        dlim = kind === :avg ? (max(0.0, x[1]), x[end]) : (x[1], x[end]),
     )
     nw = length(windows)
 
@@ -846,7 +847,7 @@ function plot_study_topo(
     W = [_win_means(a) for a in A]
 
     # maps: (name, values (channel, window), color range)
-    unit = kind === :erp ? "[$(m.unit[chi[1]])]" : db ? "[dB]" : "[$(m.unit[chi[1]])²/Hz]"
+    unit = kind === :avg ? "[$(m.unit[chi[1]])]" : db ? "[dB]" : "[$(m.unit[chi[1]])²/Hz]"
     sym(v) = (
         vm = maximum(abs, Base.filter(isfinite, v); init = 0.0);
         vm > 0 ? (-vm, vm) : (-1.0, 1.0)
@@ -858,7 +859,7 @@ function plot_study_topo(
     )
     ga = [_nanstats(w)[1] for w in W]
     # one color range for the levels
-    cr = kind === :erp ? sym(reduce(vcat, vec.(ga))) : rng(reduce(vcat, vec.(ga)))
+    cr = kind === :avg ? sym(reduce(vcat, vec.(ga))) : rng(reduce(vcat, vec.(ga)))
     rows = [("$(lv[l])\n(n = $(length(subj[l])))", ga[l], cr, unit) for l in eachindex(lv)]
     if diff
         if factor in (:condition, :session)
@@ -893,17 +894,17 @@ function plot_study_topo(
 
     # window labels
     function _wlabel(a, b)
-        kind === :erp && ((a, b) = (1000a, 1000b))
+        kind === :avg && ((a, b) = (1000a, 1000b))
         fmt(v) =
             isinteger(round(v; digits = 1)) ? string(round(Int64, v)) :
             string(round(v; digits = 1))
-        return "$(fmt(a))–$(fmt(b)) $(kind === :erp ? "ms" : "Hz")"
+        return "$(fmt(a))–$(fmt(b)) $(kind === :avg ? "ms" : "Hz")"
     end
 
     fl = factor === :condition ? "condition" : string(factor)
     tt =
         title == "default" ?
-        (kind === :erp ? "Grand average ERP" : "Grand average PSD") * " by $fl" *
+        (kind === :avg ? "Grand average ERP" : "Grand average PSD") * " by $fl" *
         (
             isnothing(stats) ? "" :
             ", significant channels marked ($(stats.test), correction: $(stats.correction))"
@@ -1100,6 +1101,7 @@ function _plot_study_tf(
     mono::Bool = false,
 )::GLMakie.Figure
     # validate
+    kind = _study_kind(kind)
     m = _study_measure(study, kind)
     d, idx = _study_measure_rows(study, m)
     chs = ch isa String ? [ch] : ch
@@ -1280,7 +1282,7 @@ end
 
 Plot the clusters of a cluster-based permutation test of a study measure (`study_stats()` with `correction = :cluster`, see `cluster_summary()`):
 
-- left: extent of the clusters in time (`:erp`), frequency (`:psd`) or both (`:tf`, `:itpc`, `:erds`: bounding boxes), labelled with their number of channels and p-value; positive clusters red, negative blue (F-tests: red); non-significant clusters light
+- left: extent of the clusters in time (`:avg`), frequency (`:psd`) or both (`:tf`, `:itpc`, `:erds`: bounding boxes), labelled with their number of channels and p-value; positive clusters red, negative blue (F-tests: red); non-significant clusters light
 - right: the permutation null distribution of the maximal cluster mass (histogram), the observed cluster masses (absolute values; vertical lines labelled with the cluster number) and the 95th percentile of the null distribution (dashed)
 
 # Arguments
@@ -1420,7 +1422,7 @@ end
 # shared arguments of plot_study_values() and plot_study_covariate()
 const _STUDY_VALUES_DOC = """
 - `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s) averaged, for `:fc` and `:cor` channel pair(s) (e.g. `"Fp1 – Fp2"`); `nothing`: all channels (pairs)
-- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:erp`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:avg`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`, `:erds`, `:fc` with frequencies); `nothing`: all frequencies
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points, instead of `ch`, `tlim` and `flim`
 - `cluster::Union{Nothing, Int64}=nothing`: cluster ID (see `cluster_summary()`); `nothing`: the cluster with the smallest p-value
@@ -1428,7 +1430,7 @@ const _STUDY_VALUES_DOC = """
 
 # y-axis label of subject-level values (`m`: the measure)
 function _study_values_label(kind::Symbol, unit::String, db::Bool, m)::String
-    kind === :erp && return "Mean amplitude [$unit]"
+    kind === :avg && return "Mean amplitude [$unit]"
     kind === :itpc && return "Mean ITPC"
     kind === :erds && return "Mean ERD/ERS [%]"
     kind in _STUDY_PAIR_KINDS && return "Mean $(_study_kind_name(kind, m))"
@@ -1437,7 +1439,7 @@ end
 
 # name of the measure in plot titles
 _study_kind_name(kind::Symbol, m) =
-    kind === :erp ? "ERP" :
+    kind === :avg ? "ERP" :
     kind === :psd ? "PSD" :
     kind === :itpc ? "ITPC" :
     kind === :erds ? "ERD/ERS" :
@@ -1465,7 +1467,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure)
+- `kind::Symbol`: measure (`:avg`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure)
 $(_STUDY_VALUES_DOC)
 - `factor::Symbol=:condition`: factor: `:condition` or `:session` (within subjects), or a column of the design table, e.g. `:group` or a categorical covariate (between subjects)
 - `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels
@@ -1489,7 +1491,7 @@ $(_STUDY_VALUES_DOC)
 # Examples
 
 ```julia
-plot_study_values(study, :erp; ch = "Pz", tlim = (0.3, 0.5), type = :violin)
+plot_study_values(study, :avg; ch = "Pz", tlim = (0.3, 0.5), type = :violin)
 ```
 """
 function plot_study_values(
@@ -1514,6 +1516,7 @@ function plot_study_values(
 )::GLMakie.Figure
     # validate
     _check_var(type, [:strip, :box, :violin], "type")
+    kind = _study_kind(kind)
     m = _study_measure(study, kind)
     within = factor in (:condition, :session)
     factor === :subject && throw(ArgumentError("factor must not be :subject."))
@@ -1602,7 +1605,7 @@ function plot_study_values(
         _AXIS_LOCK_KWARGS...,
     )
     _style_axis!(ax)
-    kind === :erp && GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
+    kind === :avg && GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
     colors =
         mono ? _trace_colors(length(lv); mono = true) :
         GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
@@ -1670,7 +1673,7 @@ The recordings of one subject are averaged first; a covariate that differs betwe
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure)
+- `kind::Symbol`: measure (`:avg`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure)
 - `covariate::Symbol`: numeric column of the design table
 $(_STUDY_VALUES_DOC)
 - `condition::Union{Nothing, String}=nothing`: condition; may be omitted if the measure has one condition
@@ -1694,7 +1697,7 @@ $(_STUDY_VALUES_DOC)
 # Examples
 
 ```julia
-plot_study_covariate(study, :erp; covariate = :age, ch = "Pz", tlim = (0.3, 0.5),
+plot_study_covariate(study, :avg; covariate = :age, ch = "Pz", tlim = (0.3, 0.5),
     condition = "target")
 ```
 """
@@ -1719,6 +1722,7 @@ function plot_study_covariate(
     mono::Bool = false,
 )::GLMakie.Figure
     # validate
+    kind = _study_kind(kind)
     m = _study_measure(study, kind)
     if isnothing(condition)
         length(m.conditions) == 1 || throw(

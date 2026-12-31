@@ -559,7 +559,7 @@ function _sph_transform(locs::DataFrame, f::Function)
     return _cart2sph_raw(f(x, y, z)...)
 end
 
-# MEG sensors in topographical plots (plot_topo(), and plot_psd(), plot_erp(), plot_spectrogram()
+# MEG sensors in topographical plots (plot_topo(), and plot_psd(), plot_avg(), plot_spectrogram()
 # with type = :topo): azimuthal equidistant projection of the helmet: the polar radius is the angle
 # from the vertex divided by 90° (sensors at the equator on the head outline, the lower rows over
 # the temporal and occipital areas outside it); the horizontal distance (loc_radius of

@@ -7,9 +7,9 @@ Calculate ERO (Event-Related Oscillations) power spectrum.
 
 Wraps psd() to compute an ERO power summary for a single channel:
 
-ERP/ERF objects (two-column output):
+Averaged objects (two-column output):
 
-- column 1 – power spectrum of the trial-averaged ERP/ERF (epoch 1)
+- column 1 – power spectrum of the trial average, e.g. ERP/ERF (epoch 1)
 - column 2 – mean power spectrum of the single trials (epochs 2:end)
 
 All other objects (one-column output):
@@ -93,9 +93,9 @@ function erop(
     p = psd_data.p[1, :, :]
     f = psd_data.f
 
-    if datatype(obj) in ["erp", "erf"]
+    if _is_avg(obj)
         nepochs(obj) > 1 ||
-            throw(ArgumentError("ERP/ERF OBJ must contain single trials (epochs 2:end)."))
+            throw(ArgumentError("Averaged OBJ must contain single trials (epochs 2:end)."))
         p = cat(p[:, 1], mean(p[:, 2:end]; dims = 2); dims = 2)
     else
         p = mean(p; dims = 2)

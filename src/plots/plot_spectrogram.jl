@@ -445,7 +445,7 @@ function plot_spectrogram(
     obj::NA.NEURO;
     seg::Tuple{Real, Real} = (0, 10),
     ep::Int64 = 0,
-    ch::Union{String, Vector{String}, Regex} = datatype(obj),
+    ch::Union{String, Vector{String}, Regex} = _modality(obj),
     db::Bool = true,
     method::Symbol = :stft,
     nt::Int64 = 7,

@@ -10,7 +10,7 @@ FieldTrip stores EEG, MEG, fNIRS data and event tables in separate `.mat` files.
 - continuous data (`ft_preprocessing()`; one trial): one continuous signal
 - trials of the same length (also `ft_timelockanalysis()` with `cfg.keeptrials = 'yes'`): epochs; the epoch time is the time of the trials (relative to the trigger). The first column of `trialinfo` is the condition of the epochs, its other columns are added to the epochs table (`trialinfo_2`, …); `sampleinfo` gives the onsets of the epochs in the original recording
 - trials of different lengths: joined into one continuous signal; the start of each trial is marked with a `boundary` marker (unless it directly follows the previous trial in the recording) and its time 0 with a `stim` marker (value: the first column of `trialinfo`)
-- averages (`ft_timelockanalysis()`, `ft_timelockgrandaverage()`): an object of data type `erp` (EEG) or `erf` (MEG) with the average as its only epoch; the number of averaged trials is stored in the header notes
+- averages (`ft_timelockanalysis()`, `ft_timelockgrandaverage()`): an object of data type `avg` with the average as its only epoch; the number of averaged trials is stored in the header notes
 
 Channel types and units are taken from the file header (`hdr`). Files without it: types from the sensor structures (`elec`, `grad`) and the channel labels; the EEG signal is assumed to be in V if its amplitude is that of a signal in V, otherwise in μV; planar gradiometers in T/m, other MEG sensors in T. Sensor positions are matched by channel label.
 
@@ -477,8 +477,8 @@ function import_ft(
         weight = -1,
         height = -1,
     )
-    if averaged && data_type in ("eeg", "meg")
-        r[:data_type] = data_type == "eeg" ? "erp" : "erf"
+    if averaged
+        r[:data_type] = "avg"
         r[:nave] = max(0, nave)
     end
     hdr = _create_header(;

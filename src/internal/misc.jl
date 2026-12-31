@@ -383,7 +383,7 @@ Print the summary of an imported recording: data type, channels × samples × ep
 function _imported(obj::NA.NEURO; source::String = "")::Nothing
     _info(
         "Imported: " *
-        uppercase(obj.header.recording[:data_type]) *
+        _datatype_label(obj) *
         " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj)); $(round(obj.time_pts[end], digits = 2)) s)" *
         (isempty(source) ? "" : " from $source"),
     )

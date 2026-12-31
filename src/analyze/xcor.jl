@@ -222,7 +222,7 @@ end
 
 Calculate cross-correlation between selected channels of two NEURO objects.
 
-For ERP/ERF objects the trial-averaged cross-correlation is prepended as epoch 1.
+For averaged objects the trial-averaged cross-correlation is prepended as epoch 1.
 
 # Arguments
 
@@ -296,7 +296,7 @@ function xcor(
 
     l_samples = round(Int64, l * sr(obj1))
 
-    if datatype(obj1) in ("erp", "erf") && datatype(obj2) in ("erp", "erf")
+    if _is_avg(obj1) && _is_avg(obj2)
         xc = @views _xcor(
             reshape(obj1.data[ch1, :, 2:end], length(ch1), :, (nepochs(obj1) - 1)),
             reshape(obj2.data[ch2, :, 2:end], length(ch2), :, (nepochs(obj2) - 1)),

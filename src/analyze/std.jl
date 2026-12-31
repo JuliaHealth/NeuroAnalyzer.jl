@@ -3,7 +3,7 @@ export std
 """
     std(obj)
 
-Calculate standard deviation of a NEURO object (along epochs; for ERP/ERF objects the averaged first epoch is excluded).
+Calculate standard deviation of a NEURO object (along epochs; for averaged objects the first epoch, the average, is excluded).
 
 # Arguments
 
@@ -15,11 +15,11 @@ Calculate standard deviation of a NEURO object (along epochs; for ERP/ERF object
 """
 function Statistics.std(obj::NA.NEURO)::Matrix{Float64}
     nepochs(obj) > 1 || throw(ArgumentError("OBJ must have > 1 epoch."))
-    # ERP/ERF: the first epoch is the average
-    datatype(obj) in ("erp", "erf") && nepochs(obj) < 3 &&
-        throw(ArgumentError("ERP/ERF OBJ must have ≥ 2 epochs besides the average."))
+    # averages: the first epoch is the average
+    _is_avg(obj) && nepochs(obj) < 3 &&
+        throw(ArgumentError("Averaged OBJ must have ≥ 2 epochs besides the average."))
 
-    if datatype(obj) in ("erp", "erf")
+    if _is_avg(obj)
         s = std(@view(obj.data[:, :, 2:end]); dims = 3)
     else
         s = std(@view(obj.data[:, :, :]); dims = 3)

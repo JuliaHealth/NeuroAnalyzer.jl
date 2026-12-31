@@ -74,9 +74,9 @@ function plot_acf(
     lags_ms = lags .* 1000
     r = ac.autocor[:, (l_smp + 1):end, :]
 
-    # epochs to average: for ERP the averaged epoch (epoch 1 of the acor() output)
+    # epochs to average: for averages the averaged epoch (epoch 1 of the acor() output)
     ep_idx = if isnothing(ep)
-        datatype(obj) in ("erp", "erf") ? [1] : collect(1:size(r, 3))
+        _is_avg(obj) ? [1] : collect(1:size(r, 3))
     else
         collect(ep)
     end

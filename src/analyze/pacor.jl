@@ -245,7 +245,7 @@ Calculate partial auto-correlation function (PACF) for a NEURO object over lags 
 - `:yw` (Yule-Walker) - fast, no matrix inversion, may need larger l
 - `:reg` (regression) - via successive OLS models, more robust for small l
 
-For ERP/ERF objects, the PACF is calculated for the single trials (epochs 2:end) and their average is prepended as epoch 1.
+For averaged objects, the PACF is calculated for the single trials (epochs 2:end) and their average is prepended as epoch 1.
 
 # Arguments
 
@@ -302,7 +302,7 @@ function pacor(
     l_samp < size(obj, 2) ||
         throw(ArgumentError("l must be < $(size(obj, 2) / sr(obj)) s."))
     l_samp >= 1 || throw(ArgumentError("l must be ≥ $(1 / sr(obj)) s (1 sample)."))
-    if datatype(obj) in ("erp", "erf")
+    if _is_avg(obj)
         pac = _pacor(
             @view(obj.data[ch, :, 2:end]);
             l = l_samp,

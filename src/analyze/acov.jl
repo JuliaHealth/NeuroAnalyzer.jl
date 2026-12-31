@@ -193,7 +193,7 @@ function acov(
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    if datatype(obj) in ("erp", "erf")
+    if _is_avg(obj)
 
         # epoch 1 is the pre-computed average; epochs 2:end are individual trials
         # compute per-trial auto-correlations first, then prepend the mean across

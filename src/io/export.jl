@@ -4,21 +4,21 @@ export export_recording
 const _EXPORT_FORMATS = (:fiff, :bv, :edf, :bdf, :nwb, :snirf, :csv, :neuro)
 
 # data types that can be exported to each signal format (CSV and HDF: all data types)
-# - ERP and ERF objects are exported as EEG and MEG signals
+# - averages are exported as the signals they were calculated from (EEG, MEG, NIRS)
 # - EDF/BDF: also other physiological signals (sensors, EDA, MEP/EMG); MEG: FIFF only
 # - TPT (tapping test): CSV and HDF only
 const _EXPORT_DATATYPES = Dict{Symbol, Vector{String}}(
-    :fiff  => ["eeg", "ecog", "seeg", "ieeg", "csd", "erp", "meg", "erf"],
-    :bv    => ["eeg", "ecog", "seeg", "ieeg", "csd", "erp"],
-    :edf   => ["eeg", "ecog", "seeg", "ieeg", "csd", "erp", "sensors", "eda", "mep"],
-    :bdf   => ["eeg", "ecog", "seeg", "ieeg", "csd", "erp", "sensors", "eda", "mep"],
-    :nwb   => ["eeg", "ecog", "seeg", "ieeg", "csd", "erp"],
+    :fiff  => ["eeg", "ecog", "seeg", "ieeg", "csd", "meg"],
+    :bv    => ["eeg", "ecog", "seeg", "ieeg", "csd"],
+    :edf   => ["eeg", "ecog", "seeg", "ieeg", "csd", "sensors", "eda", "mep"],
+    :bdf   => ["eeg", "ecog", "seeg", "ieeg", "csd", "sensors", "eda", "mep"],
+    :nwb   => ["eeg", "ecog", "seeg", "ieeg", "csd"],
     :snirf => ["nirs"],
 )
 
 # check the data type of OBJ for an export format
 function _check_export_datatype(obj::NA.NEURO, fmt::Symbol)::Nothing
-    dt = datatype(obj)
+    dt = _modality(obj)
     dt in _EXPORT_DATATYPES[fmt] || throw(
         ArgumentError(
             "$(uppercase(dt)) objects cannot be exported to $(uppercase(string(fmt))) " *

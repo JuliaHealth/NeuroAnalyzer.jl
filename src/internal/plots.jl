@@ -477,7 +477,7 @@ end
 """
     _trace_colors(n; <keyword arguments>)
 
-Colors of the traces of a multi-channel line plot (`plot_psd()`, `plot_phs()`, `plot_erp()`).
+Colors of the traces of a multi-channel line plot (`plot_psd()`, `plot_phs()`, `plot_avg()`).
 
 # Arguments
 

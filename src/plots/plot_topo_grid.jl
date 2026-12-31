@@ -2,7 +2,7 @@ export plot_topo_grid
 
 # ------------------------------------------------------------------------------
 # grid of small plots at the channel locations: the layout shared by `plot_topo_grid()` and the
-# topographical plots of specific measures (`plot_erp_topo()`, `plot_psd_topo()`,
+# topographical plots of specific measures (`plot_avg_topo()`, `plot_psd_topo()`,
 # `plot_phs_topo()`, `plot_spectrogram_topo()`, `plot_itpc_topo()`)
 
 # sizes of the figure and of the small plots (pixels), by the number of channels
@@ -241,7 +241,7 @@ With `gui = true`, left-clicking a channel opens its full plot in a new window.
 
 # See also
 
-`plot_topo()`, `plot_erp_topo()`, `plot_psd_topo()`
+`plot_topo()`, `plot_avg_topo()`, `plot_psd_topo()`
 
 # Examples
 
@@ -340,7 +340,7 @@ With `gui = true`, left-clicking a channel opens its full map in a new window.
 
 # See also
 
-`plot_topo()`, `plot_erp_topo()`, `plot_psd_topo()`
+`plot_topo()`, `plot_avg_topo()`, `plot_psd_topo()`
 """
 function plot_topo_grid(
     locs::DataFrame,

@@ -5,13 +5,13 @@ export study_measure!
 
 Compute a measure for every included recording and condition and cache it in the study (`study.measures[kind]`, or `study.measures[name]` for `:fc` and `:cor`; saved with the study by `save_study()`). A cached measure is recomputed only when its parameters, the included recordings or their files (e.g. after `study_apply!()`) change.
 
-The recordings must be compatible: the same data type, sampling rate and channel labels (in the same order) and, for `:erp`, `:tf`, `:itpc` and `:erds`, the same epoch time axis (see `study_check()`). Channels marked as bad in a recording are `NaN` in its measure, so that they are left out of the grand averages. Rejected epochs (see `epoch_reject!()`) are not used.
+The recordings must be compatible: the same data type, sampling rate and channel labels (in the same order) and, for `:avg`, `:tf`, `:itpc` and `:erds`, the same epoch time axis (see `study_check()`). Channels marked as bad in a recording are `NaN` in its measure, so that they are left out of the grand averages. Rejected epochs (see `epoch_reject!()`) are not used.
 
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`: modified in-place
 - `kind::Symbol`: measure:
-    - `:erp`: average of the epochs (ERP/ERF), shape (recording, condition, channel, time)
+    - `:avg`: average of the epochs (ERP/ERF), shape (recording, condition, channel, time)
     - `:psd`: power spectral density (`psd()`) averaged over epochs, shape (recording, condition, channel, frequency)
     - `:tf`: time-frequency power (`spectrogram()`) averaged over epochs, shape (recording, condition, channel, frequency, time)
     - `:itpc`: inter-trial phase clustering over epochs (`itpc_spec()`), shape (recording, condition, channel, frequency, time)
@@ -20,7 +20,7 @@ The recordings must be compatible: the same data type, sampling rate and channel
     - `:cor`: correlation or covariance (`fun`) averaged over epochs, shape (recording, condition, pair, 1); (recording, condition, pair, lag) for cross-correlation and (recording, condition, channel, lag) for autocorrelation; the lags (in seconds) are stored as the time points (`t`, selected by `tlim`)
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: epoch condition(s) (epoch metadata, see `get_epochs()`); `nothing`: the conditions of all recordings (all epochs as condition `""` for recordings without conditions)
-- `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds: `:erp`: its mean is subtracted from the average; `:erds`: the reference interval of the ERD/ERS (required)
+- `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds: `:avg`: its mean is subtracted from the average; `:erds`: the reference interval of the ERD/ERS (required)
 - `force::Bool=false`: if `true`, recompute a cached measure
 - `fun::Union{Nothing, Symbol}=nothing`: the name of the function of an `:fc` or `:cor` measure:
     - `:fc`:
@@ -32,8 +32,8 @@ The recordings must be compatible: the same data type, sampling rate and channel
         - pairs i < j: `:corr` (correlation coefficient, `corr()`), `:corm` (correlation coefficient, `corm()`), `:covm` (covariance, `covm()`)
         - over lags (the value of j – i at lag τ is the value of i – j at lag −τ, so the pairs i < j with all lags are stored): `:xcor` (cross-correlation), `:xcov` (cross-covariance)
         - single channels (one value per channel and lag ≥ 0, the values are symmetric in the lag): `:acor` (autocorrelation), `:acov` (autocovariance)
-- `name::Union{Nothing, Symbol}=nothing`: name of an `:fc` or `:cor` measure in the study (used by `study_stats()`, `study_average()`, `study_values()`), e.g. to keep measures of several bands; `nothing`: `fun`
-- `kwargs...`: arguments of `psd()` (`:psd`), `spectrogram()` (`:tf`) or of the function `fun` (`:fc`, `:cor`, e.g. `debiased = true` of `wpli()`, `flo` and `fhi` of `ppc()`), e.g. `method`, `flim`, `wlen`; powers are always computed in linear units (dB: see `study_average()`); for `:itpc`: `flim`, `nfrq`, `frq` and `ncyc` of `itpc_spec()` and `z::Bool=false`: if `true`, store Rayleigh's ITPC z (`N·ITPC²`) instead of ITPC; for `:erds`: arguments of `erds_tf()` (e.g. `method`, `ncyc`, `flim`, `tlim`, `itv`, other arguments of `spectrogram()`; not the bootstrap test: the subjects are tested by `study_stats()`)
+- `name::Union{Nothing, Symbol}=nothing`: name of an `:fc` or `:cor` measure in the study (used by `study_stats()`, `study_averages()`, `study_values()`), e.g. to keep measures of several bands; `nothing`: `fun`
+- `kwargs...`: arguments of `psd()` (`:psd`), `spectrogram()` (`:tf`) or of the function `fun` (`:fc`, `:cor`, e.g. `debiased = true` of `wpli()`, `flo` and `fhi` of `ppc()`), e.g. `method`, `flim`, `wlen`; powers are always computed in linear units (dB: see `study_averages()`); for `:itpc`: `flim`, `nfrq`, `frq` and `ncyc` of `itpc_spec()` and `z::Bool=false`: if `true`, store Rayleigh's ITPC z (`N·ITPC²`) instead of ITPC; for `:erds`: arguments of `erds_tf()` (e.g. `method`, `ncyc`, `flim`, `tlim`, `itv`, other arguments of `spectrogram()`; not the bootstrap test: the subjects are tested by `study_stats()`)
 
 # Returns
 
@@ -52,7 +52,7 @@ The measure is a named tuple with the fields:
 - `n_epochs::Matrix{Int64}`: number of epochs, shape (recording, condition)
 - `files::Vector{String}`: files of the recordings (as in `study.design.file`)
 - `mtime::Vector{Float64}`: modification times of the files
-- `t::Vector{Float64}`: time points in seconds (`:erp`, `:tf`, `:itpc`, `:erds`)
+- `t::Vector{Float64}`: time points in seconds (`:avg`, `:tf`, `:itpc`, `:erds`)
 - `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`, `:itpc`, `:erds`)
 - `params::NamedTuple`: parameters
 
@@ -62,12 +62,12 @@ ITPC is biased by the number of epochs: for random phases its expected value is 
 
 # See also
 
-`study_create()`, `study_bids()`, `study_check()`, `study_files()`, `study_overview()`, `study_average()`, `study_values()`, `study_stats()`
+`study_create()`, `study_bids()`, `study_check()`, `study_files()`, `study_overview()`, `study_averages()`, `study_values()`, `study_stats()`
 
 # Examples
 
 ```julia
-study_measure!(study, :erp; ch = "eeg", bl = (-0.2, 0))
+study_measure!(study, :avg; ch = "eeg", bl = (-0.2, 0))
 study_measure!(study, :psd; ch = "eeg")
 ```
 """
@@ -83,7 +83,8 @@ function study_measure!(
     kwargs...,
 )::Nothing
     # validate
-    _check_var(kind, [:erp, :psd, :tf, :itpc, :erds, :fc, :cor], "kind")
+    kind = _study_kind(kind)
+    _check_var(kind, [:avg, :psd, :tf, :itpc, :erds, :fc, :cor], "kind")
     if kind in _STUDY_PAIR_KINDS
         isnothing(fun) && throw(ArgumentError("fun must be given for :$kind."))
         if !haskey(_STUDY_FC, fun) || _STUDY_FC[fun].kind !== kind
@@ -98,8 +99,8 @@ function study_measure!(
             )
         end
         key = isnothing(name) ? fun : name
-        key in (:erp, :psd, :tf, :itpc, :erds, :fc, :cor) && throw(
-            ArgumentError("name must not be :erp, :psd, :tf, :itpc, :erds, :fc or :cor."),
+        key in (:avg, :psd, :tf, :itpc, :erds, :fc, :cor) && throw(
+            ArgumentError("name must not be :avg, :psd, :tf, :itpc, :erds, :fc or :cor."),
         )
         haskey(kwargs, :exclude_bad_channels) && throw(
             ArgumentError("exclude_bad_channels is not used: bad channels are NaN."),
@@ -135,17 +136,17 @@ function study_measure!(
     end
     haskey(kwargs, :db) && throw(
         ArgumentError(
-            "Powers are computed in linear units; dB conversion: study_average(; db = true).",
+            "Powers are computed in linear units; dB conversion: study_averages(; db = true).",
         ),
     )
-    kind === :erp && !isempty(kwargs) &&
+    kind === :avg && !isempty(kwargs) &&
         throw(
             ArgumentError(
-                "Unknown arguments for :erp: $(join(string.(keys(kwargs)), ", ")).",
+                "Unknown arguments for :avg: $(join(string.(keys(kwargs)), ", ")).",
             ),
         )
-    bl != (0, 0) && kind ∉ (:erp, :erds) &&
-        throw(ArgumentError("bl is used only by :erp and :erds."))
+    bl != (0, 0) && kind ∉ (:avg, :erds) &&
+        throw(ArgumentError("bl is used only by :avg and :erds."))
     if kind === :erds
         bl == (0, 0) && throw(ArgumentError("bl (baseline) must be given for :erds."))
         for k in (:nboot, :alpha, :correction, :rng, :exclude_bad_channels)
@@ -180,7 +181,7 @@ function study_measure!(
         throw(ArgumentError("Files not found: $(join(missing_files, ", "))."))
     mt = mtime.(paths)
     params =
-        kind === :erp ? (; ch, condition, bl) :
+        kind === :avg ? (; ch, condition, bl) :
         kind === :erds ? (; ch, condition, bl, kwargs...) :
         kind in _STUDY_PAIR_KINDS ? (; ch, condition, fun, kwargs...) :
         (; ch, condition, kwargs...)
@@ -222,7 +223,7 @@ function study_measure!(
             ref_file = files[k]
             lbl = sig.labels
             unit = obj.header.recording[:unit][chi]
-            kind in (:erp, :itpc) && (t = copy(obj.epoch_time))
+            kind in (:avg, :itpc) && (t = copy(obj.epoch_time))
             if kind in _STUDY_PAIR_KINDS
                 pairs = _fc_pairs(length(chi), fc_layout)
                 isempty(pairs) && throw(ArgumentError("At least 2 channels are needed."))
@@ -254,7 +255,7 @@ function study_measure!(
             ep = get_epochs(obj; condition = isempty(c) ? nothing : c)
             isempty(ep) && continue
             o = length(ep) == nepochs(obj) ? obj : keep_epoch(obj; ep = ep)
-            x = if kind === :erp
+            x = if kind === :avg
                 x = dropdims(mean(@view(obj.data[chi, :, ep]); dims = 3); dims = 3)
                 if bl != (0, 0)
                     _check_tuple(bl, (obj.epoch_time[1], obj.epoch_time[end]), "bl")
@@ -414,6 +415,20 @@ function study_measure!(
     kind in _STUDY_PAIR_KINDS && !isnothing(name) && (kw *= ", name = $(repr(name))")
     push!(study.history, "study_measure!(study, :$kind; $kw)")
 
+    return nothing
+end
+
+# old name of the measure :avg (until version 0.30)
+function _study_kind(kind::Symbol)::Symbol
+    (kind === :erp && _VER < v"0.30-") || return kind
+    _warn("The study measure :erp is deprecated, please use :avg.")
+    return :avg
+end
+
+# measure :avg was :erp in studies saved before v0.29.0
+function _migrate_measures!(measures::Dict{Symbol, Any})::Nothing
+    haskey(measures, :erp) &&
+        (measures[:avg] = merge(pop!(measures, :erp), (kind = :avg,)))
     return nothing
 end
 

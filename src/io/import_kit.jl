@@ -9,7 +9,7 @@ export import_kit
 Load a KIT / Yokogawa / Ricoh MEG recording (`.con`, `.sqd`) and return a `NeuroAnalyzer.NEURO` object.
 
 - continuous recordings and recordings with raw epochs
-- averaged files (also marker measurements, `.mrk`): an object of data type `erf` with the average as its only epoch; the number of averaged epochs is stored in the header (`obj.header.recording[:nave]`)
+- averaged files (also marker measurements, `.mrk`): an object of data type `avg` with the average as its only epoch; the number of averaged epochs is stored in the header (`obj.header.recording[:nave]`)
 - files older than version 2.003 are read only for the systems with a known scaling (NYU 2008–2010, UMD 2004), with a warning
 - channels: MEG sensors (axial gradiometers: type `grad`, fT), reference sensors (`meg_ref`, fT), EEG and ECG (μV), triggers (`mrk`, V: analog signals) and other channels (`other`, V)
 - events: pulses of the trigger channels (more than 1.25 V, with a range of the signal above 2.5 V; both polarities) are markers of type `stim`; the value is the label of the trigger channel and the length is the length of the pulse

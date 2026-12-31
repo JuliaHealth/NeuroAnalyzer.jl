@@ -4,11 +4,11 @@ export diss
 """
     topo_var(obj; <keyword arguments>)
 
-Calculate the variance across channels at each time point of an ERP/ERF object (epoch 1 = the trial-averaged waveform), returning a time series of spatial variability.
+Calculate the variance across channels at each time point of an averaged object (epoch 1 = the trial-averaged waveform), returning a time series of spatial variability.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object: must be an ERP or ERF object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object: must be averaged (`average_epochs()`)
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
@@ -18,7 +18,7 @@ Calculate the variance across channels at each time point of an ERP/ERF object (
 
 # See also
 
-`diss()`, `erp_gfp()`
+`diss()`, `avg_gfp()`
 
 # Examples
 
@@ -33,8 +33,7 @@ function topo_var(
     exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Vector{Float64}
     # validate
-    datatype(obj) in ["erp", "erf"] ||
-        throw(ArgumentError("topo_var() should be applied for ERP or ERF object only."))
+    _check_datatype(obj, "avg")
 
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -81,8 +80,8 @@ function _diss(
     ch_n = size(s1, 1)
 
     # average reference, then GFP normalization (unit population SD across channels)
-    g1 = erp_gfp_norm(s1 .- mean(s1; dims = 1))
-    g2 = erp_gfp_norm(s2 .- mean(s2; dims = 1))
+    g1 = avg_gfp_norm(s1 .- mean(s1; dims = 1))
+    g2 = avg_gfp_norm(s2 .- mean(s2; dims = 1))
 
     # pre-allocate outputs
     gd = zeros(size(s1, 2))
@@ -107,12 +106,12 @@ end
 
 Calculate DISS (global dissimilarity) and spatial correlation for two NEURO objects.
 
-Operates on ERP/ERF objects only and uses epoch 1 (the trial-averaged waveform).
+Operates on averaged objects only and uses epoch 1 (the trial-averaged waveform).
 
 # Arguments
 
-- `obj1::NeuroAnalyzer.NEURO`: input NEURO object: must be an ERP or ERF object
-- `obj2::NeuroAnalyzer.NEURO`: input NEURO object: must be an ERP or ERF object
+- `obj1::NeuroAnalyzer.NEURO`: input NEURO object: must be averaged (`average_epochs()`)
+- `obj2::NeuroAnalyzer.NEURO`: input NEURO object: must be averaged (`average_epochs()`)
 - `ch1::Union{String, Vector{String}, Regex}`: channel name(s) in `obj1`
 - `ch2::Union{String, Vector{String}, Regex}`: channel name(s) in `obj2`
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
@@ -126,7 +125,7 @@ Named tuple:
 
 # See also
 
-`topo_var()`, `erp_gfp()`
+`topo_var()`, `avg_gfp()`
 
 # Examples
 
@@ -149,11 +148,9 @@ function diss(
     sc::Vector{Float64},
 }
     # validate
-    datatype(obj1) in ["erp", "erf"] ||
-        throw(ArgumentError("diss() must be applied to ERP or ERF object only."))
-    datatype(obj2) in ["erp", "erf"] ||
-        throw(ArgumentError("diss() must be applied to ERP or ERF object only."))
-    datatype(obj1) == datatype(obj2) ||
+    _check_datatype(obj1, "avg")
+    _check_datatype(obj2, "avg")
+    _modality(obj1) == _modality(obj2) ||
         throw(ArgumentError("OBJ1 and OBJ2 must have the same data type."))
     sr(obj1) == sr(obj2) ||
         throw(ArgumentError("OBJ1 and OBJ2 must have the same sampling rate."))

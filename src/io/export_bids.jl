@@ -5,9 +5,9 @@ const _BIDS_VERSION = "1.10.0"
 
 # BIDS modality of the data types
 const _BIDS_MODALITY = Dict(
-    "eeg" => "eeg", "erp" => "eeg", "csd" => "eeg",
+    "eeg" => "eeg", "csd" => "eeg",
     "ecog" => "ieeg", "seeg" => "ieeg", "ieeg" => "ieeg",
-    "meg" => "meg", "erf" => "meg",
+    "meg" => "meg",
     "nirs" => "nirs",
 )
 
@@ -135,7 +135,7 @@ function export_bids(
     overwrite::Bool = false,
     kwargs...,
 )::Vector{String}
-    dt = datatype(obj)
+    dt = _modality(obj)
     haskey(_BIDS_MODALITY, dt) ||
         throw(ArgumentError("$(uppercase(dt)) objects cannot be exported to BIDS."))
     mod = _BIDS_MODALITY[dt]

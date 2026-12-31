@@ -14,8 +14,8 @@ Bad segments (markers of type `"BAD"`) are shaded in red, epochs marked as rejec
 - `ch::Union{String, Vector{String}, Regex}="all"`: channel name or list of channel names
 - `ep::Int64=1`: first epoch to display
 - `seg::Tuple{Real, Real}=(0, 10)`: segment (from, to) in seconds to display, default is 10 seconds or less if single epoch is shorter
-- `tm::Union{Nothing, Int64, Vector{Int64}}=nothing`: time markers (in milliseconds) for vertical lines, useful for adding topoplots at these time points (for ERP/ERF)
-- `rt::Union{Nothing, Real, AbstractVector}=nothing`: response time (in milliseconds; for ERP/ERF, see `plot_erp()`): a single value is drawn as a vertical line, a vector (one value per epoch) over the stacked epochs (`:stack`); values outside the epoch time range are not plotted
+- `tm::Union{Nothing, Int64, Vector{Int64}}=nothing`: time markers (in milliseconds) for vertical lines, useful for adding topoplots at these time points (for averaged objects)
+- `rt::Union{Nothing, Real, AbstractVector}=nothing`: response time (in milliseconds; for averaged objects, see `plot_avg()`): a single value is drawn as a vertical line, a vector (one value per epoch) over the stacked epochs (`:stack`); values outside the epoch time range are not plotted
 - `xlabel::String="default"`: x-axis label
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
@@ -28,25 +28,25 @@ Bad segments (markers of type `"BAD"`) are shaded in red, epochs marked as rejec
 - `type::Symbol=:normal`: plot type:
     - `:normal`: standard multi-channel plot
     - `:butterfly`: butterfly plot showing all channels overlaid
-    - `:stack`: for ERP/ERF/MEP
-    - `:topo`: for ERP/ERF
+    - `:stack`: for averaged objects and MEP
+    - `:topo`: for averaged objects
 - `avg::Bool=true`: plot averaged channel in butterfly plot
 - `ci95::Bool=false`: plot averaged channels and 95% CI in butterfly plot
 - `n_channels::Int64=20`: number of visible channels
 - `n_epochs::Int64=5`: number of visible epochs
 - `ep_labels::Bool=true`: if `true`, draw epoch numbers above the plot (epoched data)
-- `cb::Bool=true`: if `true`, show color bar (for ERP/ERF/MEP)
-- `cb_title::String="default"`: color bar title (for ERP/ERF/MEP)
-- `peaks::Bool=true`: if `true`, draw peak markers (for ERP/ERF/MEP)
-- `leg::Bool=true`: if `true`, draw a legend with channel labels (outside the plot, on the right; not drawn if it does not fit: too many channels) (for ERP/ERF/MEP)
-- `yrev::Bool=false`: if `true`, reverse the y-axis (for ERP/ERF/MEP)
-- `smooth::Bool=false`: if `true`, smooth the image using Gaussian blur (for ERP/ERF/MEP)
-- `ks::Int64=3`: kernel size of the Gaussian blur (larger kernel means more smoothing) (for ERP/ERF/MEP)
-- `zl::Bool=true`: if `true`, draw a dashed line at t = 0 (for ERP/ERF/MEP)
+- `cb::Bool=true`: if `true`, show color bar (for averaged objects and MEP)
+- `cb_title::String="default"`: color bar title (for averaged objects and MEP)
+- `peaks::Bool=true`: if `true`, draw peak markers (for averaged objects and MEP)
+- `leg::Bool=true`: if `true`, draw a legend with channel labels (outside the plot, on the right; not drawn if it does not fit: too many channels) (for averaged objects and MEP)
+- `yrev::Bool=false`: if `true`, reverse the y-axis (for averaged objects and MEP)
+- `smooth::Bool=false`: if `true`, smooth the image using Gaussian blur (for averaged objects and MEP)
+- `ks::Int64=3`: kernel size of the Gaussian blur (larger kernel means more smoothing) (for averaged objects and MEP)
+- `zl::Bool=true`: if `true`, draw a dashed line at t = 0 (for averaged objects and MEP)
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `res::Int64=1`: resampling factor (draw every `res`-nth sample)
 - `snap::Bool=true`: snap to grid when placing markers
-- `ch_locs::Bool=false`: if `true`, draw a head outline with the locations of the plotted channels in the colors of their traces next to the plot (for ERP/ERF, `type = :normal`)
+- `ch_locs::Bool=false`: if `true`, draw a head outline with the locations of the plotted channels in the colors of their traces next to the plot (for averaged objects, `type = :normal`)
 - `ch_locs_pos::Symbol=:outside`: position of the inset: `:outside` (to the right of the plot) or `:rt`, `:lt`, `:rb`, `:lb` (inside the plot, in that corner)
 - `gui::Bool=true`: if `true`, keep window open and interactive
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the averages and 95% CIs of butterfly plots; all selected channels are shown (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
@@ -108,12 +108,14 @@ function plot(
     n_channels > nchannels(obj) && (n_channels = nchannels(obj))
     n_epochs > nepochs(obj) && (n_epochs = nepochs(obj))
 
-    # ERP/ERF/MEP: the :normal multi-channel plot is the butterfly plot
+    # averages and MEP: the :normal multi-channel plot is the butterfly plot
     type_em = type === :butterfly ? :normal : type
 
     # dispatch to specialized plot functions based on datatype
-    if datatype(obj) in ["erp", "erf"]
-        fig = plot_erp(
+    # (averages with channels of several types: all epochs, as other signals)
+    ch_types = obj.header.recording[:channel_type][get_channel(obj; ch = ch)]
+    if _is_avg(obj) && length(unique(ch_types)) == 1
+        fig = plot_avg(
             obj;
             ch = ch,
             tm = tm,
@@ -217,7 +219,7 @@ end
 """
     plot(obj1, obj2; <keyword arguments>)
 
-Plot two signals from NEURO objects for comparison (e.g. before and after processing), continuous or epoched, with any channel types. Both objects must have the same channels, units, sampling rate, number of epochs and epoch time; both signals of a channel are drawn with the same amplitude scale, computed from the first signal. Averaged objects (ERP, ERF, MEP) are drawn as other signals: channels in rows, all epochs one after another.
+Plot two signals from NEURO objects for comparison (e.g. before and after processing), continuous or epoched, with any channel types. Both objects must have the same channels, units, sampling rate, number of epochs and epoch time; both signals of a channel are drawn with the same amplitude scale, computed from the first signal. Averaged objects and MEP are drawn as other signals: channels in rows, all epochs one after another.
 
 # Arguments
 

@@ -1,10 +1,10 @@
-export plot_erp
-export plot_erp_topo
-export plot_erp_stack
+export plot_avg
+export plot_avg_topo
+export plot_avg_stack
 export plot_gfp
 
 """
-    plot_erp(t, s; <keyword arguments>)
+    plot_avg(t, s; <keyword arguments>)
 
 Plot Event-Related Potential/Field (single channel).
 
@@ -26,9 +26,9 @@ Plot Event-Related Potential/Field (single channel).
 
 # See also
 
-`plot_erp_stack()`, `plot_erp_topo()`, `plot_gfp()`, `average_epochs()`, `erp_peaks()`
+`plot_avg_stack()`, `plot_avg_topo()`, `plot_gfp()`, `average_epochs()`, `avg_peaks()`
 """
-function plot_erp(
+function plot_avg(
     t::Union{AbstractVector, AbstractRange},
     s::AbstractVector;
     rt::Union{Nothing, Real} = nothing,
@@ -51,7 +51,7 @@ function plot_erp(
     tms = t .* 1000
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_erp()")
+    GLMakie.activate!(; title = "plot_avg()")
     plot_size = (900, 450)
     fig = GLMakie.Figure(; size = plot_size)
 
@@ -93,7 +93,7 @@ function plot_erp(
 end
 
 """
-    plot_erp(t, s; <keyword arguments>)
+    plot_avg(t, s; <keyword arguments>)
 
 Plot multi-channel Event-Related Potential/Field with optional averaging and confidence intervals.
 
@@ -121,9 +121,9 @@ Plot multi-channel Event-Related Potential/Field with optional averaging and con
 
 # See also
 
-`plot_erp_stack()`, `plot_erp_topo()`, `plot_gfp()`, `average_epochs()`, `erp_peaks()`
+`plot_avg_stack()`, `plot_avg_topo()`, `plot_gfp()`, `average_epochs()`, `avg_peaks()`
 """
-function plot_erp(
+function plot_avg(
     t::Union{AbstractVector, AbstractRange},
     s::AbstractMatrix;
     rt::Union{Nothing, Real} = nothing,
@@ -163,7 +163,7 @@ function plot_erp(
     ch_n = size(s, 1)
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_erp()")
+    GLMakie.activate!(; title = "plot_avg()")
     plot_size = (900, 450)
     fig = GLMakie.Figure(; size = plot_size)
 
@@ -237,7 +237,7 @@ function plot_erp(
 end
 
 """
-    plot_erp_topo(locs, t, s; <keyword arguments>)
+    plot_avg_topo(locs, t, s; <keyword arguments>)
 
 Plot topographical maps of Event-Related Potentials/Fields.
 
@@ -265,9 +265,9 @@ Plot topographical maps of Event-Related Potentials/Fields.
 
 # See also
 
-`plot_erp()`, `plot_erp_stack()`, `plot_gfp()`
+`plot_avg()`, `plot_avg_stack()`, `plot_gfp()`
 """
-function plot_erp_topo(
+function plot_avg_topo(
     locs::DataFrame,
     t::Vector{Float64},
     s::Matrix{Float64};
@@ -310,7 +310,7 @@ function plot_erp_topo(
     return _topo_grid(
         locs,
         draw!;
-        full = idx -> plot_erp(
+        full = idx -> plot_avg(
             t, s[idx, :];
             xlabel = xlabel,
             ylabel = ylabel,
@@ -326,12 +326,12 @@ function plot_erp_topo(
         cart = cart,
         head = head,
         gui = gui,
-        wtitle = "plot_erp_topo()",
+        wtitle = "plot_avg_topo()",
     )
 end
 
 """
-    plot_erp_stack(t, s; <keyword arguments>)
+    plot_avg_stack(t, s; <keyword arguments>)
 
 Plot stacked Event-Related Potentials/Fields.
 
@@ -358,9 +358,9 @@ Plot stacked Event-Related Potentials/Fields.
 
 # See also
 
-`plot_erp()`, `plot_erp_topo()`, `plot_gfp()`
+`plot_avg()`, `plot_avg_topo()`, `plot_gfp()`
 """
-function plot_erp_stack(
+function plot_avg_stack(
     t::AbstractVector,
     s::AbstractMatrix;
     rt::Union{Nothing, AbstractVector} = nothing,
@@ -401,7 +401,7 @@ function plot_erp_stack(
     end
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_erp()")
+    GLMakie.activate!(; title = "plot_avg()")
     plot_size = size(s, 1) <= 64 ? (900, 600) : (900, 900)
     fig = GLMakie.Figure(; size = plot_size)
 
@@ -473,7 +473,7 @@ Plot Global Field Power (GFP).
 
 # See also
 
-`plot_erp()`, `plot_erp_stack()`, `plot_erp_topo()`, `erp_gfp()`
+`plot_avg()`, `plot_avg_stack()`, `plot_avg_topo()`, `avg_gfp()`
 """
 function plot_gfp(
     t::Union{AbstractVector, AbstractRange},
@@ -533,13 +533,13 @@ function plot_gfp(
 end
 
 """
-    plot_erp(obj; <keyword arguments>)
+    plot_avg(obj; <keyword arguments>)
 
-Plot Event-Related Potential/Field (ERP/ERF) from a NEURO object.
+Plot the average of an averaged NEURO object: Event-Related Potential/Field (ERP/ERF) or averaged NIRS response.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object containing ERP/ERF data
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object: averaged epochs, see `average_epochs()`
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the average, the 95% CI (`type = :normal`) and the GFP (`type = :gfp`); all selected channels are shown, bad channels are marked (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `tm::Union{Nothing, Int64, Vector{Int64}}=nothing`: time markers (in milliseconds) to plot as vertical lines
@@ -561,7 +561,7 @@ Plot Event-Related Potential/Field (ERP/ERF) from a NEURO object.
 - `ci95::Bool=false`: if `true`, plot the mean and its 95% CI (over channels or epochs, see `ci_over`)
 - `ci_over::Symbol=:channels`: with several channels, the 95% CI is calculated over:
     - `:channels`: the channels of the ERP (epoch 1)
-    - `:epochs`: the epochs following the ERP (the single trials of `average_epochs()` or the subjects of `study_erp()`), each the mean of the channels (with `exclude_bad_channels` without the bad channels)
+    - `:epochs`: the epochs following the ERP (the single trials of `average_epochs()` or the subjects of `study_avg()`), each the mean of the channels (with `exclude_bad_channels` without the bad channels)
 
   with one channel, the CI is always calculated over the epochs
 - `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
@@ -583,18 +583,18 @@ Plot Event-Related Potential/Field (ERP/ERF) from a NEURO object.
 
 # See also
 
-`plot_erp_stack()`, `plot_erp_topo()`, `plot_gfp()`, `average_epochs()`, `erp_peaks()`
+`plot_avg_stack()`, `plot_avg_topo()`, `plot_gfp()`, `average_epochs()`, `avg_peaks()`
 
 # Examples
 
 ```julia
 erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
-plot_erp(erp; ch = "Cz", gui = false)
+plot_avg(erp; ch = "Cz", gui = false)
 # all channels, with the maps at the given times (ms)
-plot_erp(erp; ch = "eeg", tm = [100, 200], tm_topo = true, gui = false)
+plot_avg(erp; ch = "eeg", tm = [100, 200], tm_topo = true, gui = false)
 ```
 """
-function plot_erp(
+function plot_avg(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     tm::Union{Nothing, Int64, Vector{Int64}} = nothing,
@@ -626,7 +626,7 @@ function plot_erp(
     _check_var(ch_locs_pos, [:outside, :rt, :lt, :rb, :lb], "ch_locs_pos")
 
     # validate
-    _check_datatype(obj, ["erp", "erf"])
+    _check_datatype(obj, "avg")
     _check_var(type, [:normal, :topo, :stack, :gfp], "type")
     _check_var(ci_over, [:channels, :epochs], "ci_over")
     if tm_topo
@@ -693,7 +693,7 @@ function plot_erp(
                 s = s[rt_idx, :]
             end
 
-            fig = plot_erp_stack(
+            fig = plot_avg_stack(
                 t,
                 s;
                 rt = rt,
@@ -722,7 +722,7 @@ function plot_erp(
             )
             fig = if ci95
                 # mean and 95% CI over the epochs following the ERP
-                plot_erp(
+                plot_avg(
                     t,
                     Matrix(obj.data[ch[1], :, 2:end]');
                     xlabel = xl,
@@ -738,7 +738,7 @@ function plot_erp(
                     mono = mono,
                 )
             else
-                plot_erp(
+                plot_avg(
                     t,
                     s;
                     xlabel = xl,
@@ -770,7 +770,7 @@ function plot_erp(
             # each epoch following the ERP: the mean of the (good) channels
             ch_m = exclude_bad_channels && !all(bad) ? ch[.!bad] : ch
             S = dropdims(mean(obj.data[ch_m, :, 2:end]; dims = 1); dims = 1)
-            plot_erp(
+            plot_avg(
                 t,
                 Matrix(S');
                 xlabel = xl,
@@ -786,7 +786,7 @@ function plot_erp(
                 mono = mono,
             )
         else
-            plot_erp(
+            plot_avg(
                 t,
                 s;
                 xlabel = xl,
@@ -819,7 +819,7 @@ function plot_erp(
             "",
             "ERP amplitude, $(length(ch)) channels, avgₑ: $ep_n",
         )
-        fig = plot_erp_stack(
+        fig = plot_avg_stack(
             t,
             s;
             rt = rt,
@@ -837,7 +837,7 @@ function plot_erp(
         )
 
     elseif type === :gfp
-        g = erp_gfp(obj; ch = clabels, exclude_bad_channels = exclude_bad_channels)
+        g = avg_gfp(obj; ch = clabels, exclude_bad_channels = exclude_bad_channels)
         xl, yl, tt = _set_defaults(
             xlabel,
             ylabel,
@@ -868,7 +868,7 @@ function plot_erp(
         )
         # locations in the order of the channels (rows of the data)
         locs = _plot_obj_locs(obj, ch)
-        fig = plot_erp_topo(
+        fig = plot_avg_topo(
             locs,
             t,
             s;
@@ -903,7 +903,7 @@ function plot_erp(
     # add peak markers if requested
     if peaks
         if length(ch) == 1 && type === :normal
-            pp = erp_peaks(obj)
+            pp = avg_peaks(obj)
             pos_time = t[pp[ch[1], 1]][1] * 1000
             pos_amp = obj.data[ch[1], pp[ch[1], 1], 1][1]
             neg_time = t[pp[ch[1], 2]][1] * 1000
@@ -939,7 +939,7 @@ function plot_erp(
             mep_tmp = mean(obj.data[ch, :, 1]; dims = 1)[:, :, :]
             obj_tmp = keep_channel(obj; ch = clabels[1])
             obj_tmp.data = mep_tmp
-            pp = erp_peaks(obj_tmp)
+            pp = avg_peaks(obj_tmp)
 
             pos_time = t[pp[1, 1]] * 1000
             pos_amp = mep_tmp[pp[1, 1]]
@@ -974,7 +974,7 @@ function plot_erp(
 
     # topographical maps at the time markers, above the plot (drawn last: the plot moves
     # to the second layout row)
-    tm_topo && _erp_topo_row!(
+    tm_topo && _avg_topo_row!(
         fig, obj, ch, t, tm isa Int64 ? [tm] : tm;
         units = units, cmap = something(cmap, :bluesreds), mono = mono,
         exclude_bad_channels = exclude_bad_channels,
@@ -986,7 +986,7 @@ end
 # small topographical maps at the time points `tm` (in milliseconds) in a row above the
 # plot of `fig`, connected by lines with the time points on the time axis of the plot;
 # channels: all channels of the type of the plotted channels `ch` that have locations
-function _erp_topo_row!(
+function _avg_topo_row!(
     fig::GLMakie.Figure,
     obj::NA.NEURO,
     ch::AbstractVector{<:Integer},

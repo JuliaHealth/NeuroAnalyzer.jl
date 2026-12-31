@@ -91,8 +91,9 @@ _ch_units(obj::NA.NEURO, ch::String)::String =
 # data types sharing the EEG-like / MEG-like recording header schema
 # (per-channel :transducers, :gain / :coil_type, …; :lowpass, :highpass for all data types)
 # ------------------------------------------------------------------------------
-const _EEG_LIKE_DATA = ("eeg", "seeg", "ecog", "ieeg", "csd", "erp")
-const _MEG_LIKE_DATA = ("meg", "erf")
+# (averages, "avg", may have channels of any type: their per-channel fields depend on it)
+const _EEG_LIKE_DATA = ("eeg", "seeg", "ecog", "ieeg", "csd")
+const _MEG_LIKE_DATA = ("meg",)
 
 # ------------------------------------------------------------------------------
 # NIRS channel type list - defined once to avoid repetition
@@ -117,8 +118,8 @@ const _CH_TYPE_GROUPS = Dict(
 #
 # An object may contain channels of several modalities (e.g. EEG recorded with NIRS):
 # functions for a modality check that the object contains channels of its type(s), not the
-# data type of the object (`datatype()` describes the recording; "erp", "erf", "mep", ...
-# also describe its state)
+# data type of the object (`datatype()` describes the recording; "avg", "mep", ... also
+# describe its state)
 # ------------------------------------------------------------------------------
 
 # EEG-like channel types (per-channel :gain, :transducers; :reference)
@@ -139,6 +140,30 @@ _ch_types_expand(type::Union{String, AbstractVector{String}})::Vector{String} =
 # true if the object contains channels of the type(s)
 _has_chtype(obj::NA.NEURO, type::Union{String, AbstractVector{String}})::Bool =
     any(in(_ch_types_expand(type)), obj.header.recording[:channel_type])
+
+# true if epoch 1 of the object is the average (`average_epochs()`, imported averages) and the
+# next ones, if any, are the averaged epochs
+_is_avg(obj::NA.NEURO)::Bool = datatype(obj) == "avg"
+
+# data type of the recording; of an average: the data type of the averaged epochs, from the
+# types of the channels
+function _modality(obj::NA.NEURO)::String
+    _is_avg(obj) || return datatype(obj)
+    ct = obj.header.recording[:channel_type]
+    any(in(("mag", "grad", "meg")), ct) && return "meg"
+    n_nirs = count(t -> startswith(t, "nirs"), ct)
+    ne, ns, ni, nc = (count(==(t), ct) for t in ("ecog", "seeg", "ieeg", "csd"))
+    n_eeg = count(==("eeg"), ct) + ne + ns + ni + nc
+    n_nirs > n_eeg && return "nirs"
+    any(==("eeg"), ct) && return "eeg"
+    nc > 0 && return "csd"
+    ne + ns + ni == 0 && return "eeg"
+    return ns + ni == 0 ? "ecog" : ne + ni == 0 ? "seeg" : "ieeg"
+end
+
+# data type for messages, e.g. "EEG", "AVG (MEG)"
+_datatype_label(obj::NA.NEURO)::String =
+    _is_avg(obj) ? "AVG ($(uppercase(_modality(obj))))" : uppercase(datatype(obj))
 
 # error unless the object contains channels of the type(s)
 function _check_chtype(

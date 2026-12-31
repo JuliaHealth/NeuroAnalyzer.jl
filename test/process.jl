@@ -1332,7 +1332,7 @@ nirs_ssr!(n_s2)
 @info "Test: average_epochs() (NIRS)"
 e_n = epoch(n_s; marker_value = "task", offset = 5, ep_len = 30)
 a_n = average_epochs(e_n; bl = (-5, 0))
-@test datatype(a_n) == "nirs"
+@test datatype(a_n) == "avg"
 @test nepochs(a_n) == nepochs(e_n) + 1
 @test !("nirs_aux" in a_n.header.recording[:channel_type])
 ho = get_channel(a_n; ch = "S1_D1 HbO")[1]

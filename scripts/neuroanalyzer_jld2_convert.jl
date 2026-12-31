@@ -103,6 +103,9 @@ function load_neuro_jld2(file_name::String)::NeuroAnalyzer.NEURO
     NeuroAnalyzer._markers_upgrade!(obj)
     # :epoch_id → epoch conditions
     NeuroAnalyzer._epochs_upgrade!(obj)
+    # averages (ERP, ERF, averaged NIRS epochs): data type "avg" (NeuroAnalyzer v0.29.0 and
+    # later; earlier versions use "erp", "erf" and "nirs")
+    isdefined(NeuroAnalyzer, :_migrate_average!) && NeuroAnalyzer._migrate_average!(obj)
     # recording notes (header.recording[:recording_notes]) → header notes
     rn = strip(string(pop!(obj.header.recording, :recording_notes, "")))
     isempty(rn) ||
@@ -138,13 +141,17 @@ function load_study_jld2(file_name::String)::NeuroAnalyzer.STUDY
     haskey(d, "neuroanalyzer_study") || throw(
         ArgumentError("$file_name does not contain a NeuroAnalyzer study."),
     )
+    measures = Dict{Symbol, Any}(Symbol(k) => v for (k, v) in d["measures"])
+    # measure :avg (NeuroAnalyzer v0.29.0 and later; earlier versions: :erp)
+    isdefined(NeuroAnalyzer, :_migrate_measures!) &&
+        NeuroAnalyzer._migrate_measures!(measures)
     return NeuroAnalyzer.STUDY(
         d["name"],
         # (studies saved before v0.26.12 have no notes)
         get(d, "notes", ""),
         d["root"],
         d["design"],
-        Dict{Symbol, Any}(Symbol(k) => v for (k, v) in d["measures"]),
+        measures,
         d["history"],
     )
 end

@@ -420,7 +420,7 @@ end
 # internal helper: print the common header/info block
 # both `header()` and `info()` display identical metadata; extracted here to avoid duplication
 function _print_header(obj::NA.NEURO)
-    println("              Data type: $(uppercase(obj.header.recording[:data_type]))")
+    println("              Data type: $(_datatype_label(obj))")
     n = _nave(obj)
     n > 1 && println("        Averaged epochs: $n")
     println("            File format: $(obj.header.recording[:file_type])")
@@ -1004,7 +1004,7 @@ function describe(obj::NA.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
 
     else
         println(
-            "< $(uppercase(obj.header.recording[:data_type])), " *
+            "< $(_datatype_label(obj)), " *
             "$(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj)) " *
             "($(signal_len(obj) / sr(obj)) s) >",
         )
@@ -1078,7 +1078,7 @@ Return the data type string of the object.
 
 # Returns
 
-- `String`: data type (e.g. `"eeg"`, `"meg"`, `"nirs"`).
+- `String`: data type (e.g. `"eeg"`, `"meg"`, `"nirs"`); `"avg"`: averaged epochs (ERP, ERF, averaged NIRS response; the signals are described by the channel types, see `channeltypes()`)
 """
 function datatype(obj::NA.NEURO)::String
     return obj.header.recording[:data_type]

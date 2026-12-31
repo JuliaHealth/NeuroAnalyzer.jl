@@ -202,9 +202,9 @@ Channel × channel matrix of a result for a functional connectivity (`:fc`) or c
 
 # Arguments
 
-- `r::NamedTuple`: result of `study_stats()` or `study_average()` for an `:fc` or `:cor` measure
-- `value::Symbol=:stat`: values: `:stat`, `:p`, `:p_adj`, `:mask` (`study_stats()`) or `:data`, `:sd` (`study_average()`)
-- `level::Int64=1`: level (row of `r.levels`, `study_average()`)
+- `r::NamedTuple`: result of `study_stats()` or `study_averages()` for an `:fc` or `:cor` measure
+- `value::Symbol=:stat`: values: `:stat`, `:p`, `:p_adj`, `:mask` (`study_stats()`) or `:data`, `:sd` (`study_averages()`)
+- `level::Int64=1`: level (row of `r.levels`, `study_averages()`)
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz; `nothing`: all frequencies
 - `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds; `nothing`: all time points
 
@@ -225,7 +225,7 @@ function fc_matrix(
 )::Matrix{Float64}
     (haskey(r, :kind) && r.kind in _STUDY_PAIR_KINDS && haskey(r, :pairs)) || throw(
         ArgumentError(
-            "r must be a result of study_stats() or study_average() for an :fc or :cor measure.",
+            "r must be a result of study_stats() or study_averages() for an :fc or :cor measure.",
         ),
     )
     haskey(r, value) || throw(ArgumentError("r has no field $value."))

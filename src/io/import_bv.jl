@@ -8,7 +8,7 @@ At minimum two files are required: a `.vhdr` (or `.ahdr`) header file and the co
 
 The signal may be stored as binary data or as text (`DataFormat=ASCII`, exported by BrainVision Analyzer; decimal point or comma, channels in columns or in rows).
 
-Segmented files (BrainVision Analyzer: `SegmentationType` and `SegmentDataPoints` of the header) are imported as epochs: the epoch time is relative to the `Time 0` markers of the segments, the condition of an epoch is the description of its `Time 0` marker or, if it is empty, of the stimulus or response marker at time 0. An averaged file (`Averaged=YES`) with one segment is an object of data type `erp`, its number of averaged segments is stored in the header notes; the averages of a file with several segments are imported as epochs. The `Time 0` markers and the `New Segment` markers at the start of the segments are not kept.
+Segmented files (BrainVision Analyzer: `SegmentationType` and `SegmentDataPoints` of the header) are imported as epochs: the epoch time is relative to the `Time 0` markers of the segments, the condition of an epoch is the description of its `Time 0` marker or, if it is empty, of the stimulus or response marker at time 0. An averaged file (`Averaged=YES`) with one segment is an object of data type `avg`, its number of averaged segments is stored in the header notes; the averages of a file with several segments are imported as epochs. The `Time 0` markers and the `New Segment` markers at the start of the segments are not kept.
 
 The additional channel that BrainVision Recorder writes to the signal files of V-Amp recordings (`.ahdr`) is removed.
 
@@ -435,7 +435,7 @@ function import_bv(
             _bv_segments(mrk_type, mrk_pos, markers, segment_points, ep_n, sampling_rate)
         markers = markers[keep, :]
     end
-    data_type = averaged && size(data, 3) == 1 ? "erp" : "eeg"
+    data_type = averaged && size(data, 3) == 1 ? "avg" : "eeg"
     time_pts = _time_axis(n_samples, sampling_rate)
     epoch_time = _time_axis(size(data, 2), sampling_rate; t0 = ep_t0)
 
@@ -468,7 +468,7 @@ function import_bv(
         impedance = impedance,
         bad_channels = zeros(Bool, ch_n),
     )
-    data_type == "erp" && (r[:nave] = max(0, averaged_segments))
+    data_type == "avg" && (r[:nave] = max(0, averaged_segments))
     hdr = _create_header(;
         subject = s,
         recording = r,

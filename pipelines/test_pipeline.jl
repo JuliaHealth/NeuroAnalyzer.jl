@@ -13,8 +13,8 @@
 #   r = spectral_pipeline(eeg)
 #
 #   # task: ERP time-locked to marker "S  1" (200 ms before to 800 ms after the stimulus)
-#   r = erp_pipeline(eeg; marker_value = "S  1", offset = 0.2, ep_len = 1.0)
-#   plot_erp(r.erp; ch = "Cz")
+#   r = avg_pipeline(eeg; marker_value = "S  1", offset = 0.2, ep_len = 1.0)
+#   plot_avg(r.erp; ch = "Cz")
 
 using DataFrames
 
@@ -221,7 +221,7 @@ function spectral_pipeline(
 end
 
 """
-    erp_pipeline(eeg; <keyword arguments>)
+    avg_pipeline(eeg; <keyword arguments>)
 
 Event-related potential (ERP) analysis of a (preprocessed) continuous EEG recording: epochs time-locked to a marker, artifact rejection, baseline correction and averaging, and the latencies and amplitudes of the largest positive and negative deflections.
 
@@ -242,7 +242,7 @@ Named tuple:
 - `rejected::Vector{Int64}`: rejected epochs
 - `peaks::DataFrame`: one row per channel: latency (s) and amplitude of the positive and the negative peak within `twin`
 """
-function erp_pipeline(
+function avg_pipeline(
     eeg::NeuroAnalyzer.NEURO;
     marker_value::String,
     offset::Real = 0.2,
@@ -261,10 +261,7 @@ function erp_pipeline(
     erp = average_epochs(obj; bl = (-offset, 0))
 
     # peaks of the average within the time window
-    ch = get_channel(
-        erp;
-        ch = get_channel(erp; type = datatype(erp) == "erp" ? "eeg" : datatype(erp)),
-    )
+    ch = get_channel(erp; ch = labels(erp))
     t = erp.epoch_time
     w = findall(x -> twin[1] <= x <= twin[2], t)
     peaks = DataFrame(:channel => labels(erp)[ch])

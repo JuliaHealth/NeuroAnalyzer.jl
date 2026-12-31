@@ -97,9 +97,9 @@ function lat_idx(
     _log_off()
 
     # compute PSDs for left and right hemispheres
-    # for ERP/ERF use epoch 1 (the trial-averaged waveform); keep it 3-D with
+    # for averages use epoch 1 (the trial-averaged waveform); keep it 3-D with
     # a singleton epoch dimension so _chk3d() inside psd() does not fail
-    if datatype(obj) in ["erp", "erf"]
+    if _is_avg(obj)
         psd_l = _psd(@view(obj.data[ch_l, :, 1:1]); psd_kwargs...)
         psd_r = _psd(@view(obj.data[ch_r, :, 1:1]); psd_kwargs...)
     else
@@ -113,7 +113,7 @@ function lat_idx(
     p_left = psd_l.p  # (ch_l, freq, ep_n)
     p_right = psd_r.p # (ch_r, freq, ep_n)
 
-    # average across epochs (no-op for ERP/ERF which already has ep_n=1),
+    # average across epochs (no-op for averages, which already has ep_n=1),
     # then average across channels to get a single (freq,) power vector
     if size(p_left, 3) > 1
         p_left = dropdims(mean(p_left; dims = 3); dims = 3)

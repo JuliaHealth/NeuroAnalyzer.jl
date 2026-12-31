@@ -74,7 +74,8 @@ function create_object(; data_type::String)::NA.NEURO
         bad_channels = Bool[],
     )
 
-    if data_type in _EEG_LIKE_DATA
+    # (averages: fields of channels of other types are added with the channels)
+    if data_type in _EEG_LIKE_DATA || data_type == "avg"
         r = _create_recording_eeg_like(;
             data_type = data_type,
             _common...,
@@ -302,7 +303,16 @@ function create_data!(
     # per-channel fields specific to the data type
     rec = obj.header.recording
     dt = rec[:data_type]
-    if dt in _EEG_LIKE_DATA
+    if dt == "avg"
+        for (k, v) in _rec_scalar_defaults(type)
+            haskey(rec, k) || (rec[k] = deepcopy(v))
+        end
+        for f in _rec_fields_for_type(type)
+            _rec_ensure_ch_field!(rec, f, ch_n)
+        end
+        type == "mag" && (rec[:magnetometers] = collect(1:ch_n))
+        type == "grad" && (rec[:gradiometers] = collect(1:ch_n))
+    elseif dt in _EEG_LIKE_DATA
         rec[:transducers] = fill("", ch_n)
         rec[:gain] = ones(ch_n)
         rec[:impedance] = fill(NaN, ch_n)

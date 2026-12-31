@@ -7,7 +7,7 @@ Load Shared Near Infrared Spectroscopy Format (SNIRF) file and return `NeuroAnal
 
 - channel types: from the data type (`dataType`) and, for processed data, its label (`dOD`, `HbO`, …). Raw amplitudes are `nirs_int`; time domain moments: order 0 is `nirs_int`, orders 1, 2 and 3 are `nirs_dmean` (mean time of flight), `nirs_dvar` (variance) and `nirs_dskew` (skewness); frequency domain: the phase is `nirs_ph`, the AC amplitude is `nirs_ac` if the file also contains the continuous wave amplitude; channels without an equivalent are `other`
 - repeated channel labels (e.g. the time bins of gated data) are numbered (`S1_D1 690 #2`)
-- averaged data (hemodynamic response functions, labels `HRF …`): the conditions (`dataTypeIndex`) are imported as epochs, the epoch time is the time of the data, the condition is the name of the stimulus; the stimuli are not imported
+- averaged data (hemodynamic response functions, labels `HRF …`): the conditions (`dataTypeIndex`) are imported as epochs, the epoch time is the time of the data, the condition is the name of the stimulus; the stimuli are not imported; data of one condition are an average (data type `avg`)
 - a label used by both a source and a detector is followed by `-S` (source) and `-D` (detector), e.g. `TP7-S_TP7-D 760`
 - stimuli: markers of type `stim`, times relative to the first sample
 - Cortivision (CortiView): samples lost during the transmission are interpolated by the recording program; their number is saved in the header notes
@@ -635,6 +635,8 @@ function import_snirf(file_name::String; n::Int64 = 0, block::Int64 = 1)::NA.NEU
         obj.epochs[!, :condition] =
             [txt("$n_id/stim$c/name", string(c)) for c in hrf_cond]
         obj.epochs[!, :onset] .= NaN
+        # one condition: an average; several: epochs, each of them is an average
+        length(hrf_cond) == 1 && (obj.header.recording[:data_type] = "avg")
     end
     # coordinate system and unit of the optode positions
     DataFrames.nrow(obj.locs) > 0 && _set_locs_coord!(

@@ -269,8 +269,8 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s) (EEG channels with locations)
 - `data::Union{Nothing, AbstractVector, AbstractMatrix}=nothing`: external values: one value per channel, or a matrix (channels × values) averaged by `amethod`
-- `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds (for ERP objects: time relative to the event in the averaged waveform); several time points: only for an animation (`file_name`)
-- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment in seconds, its values are averaged by `amethod` (for ERP objects: time relative to the event)
+- `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds (for averaged objects: time relative to the event in the averaged waveform); several time points: only for an animation (`file_name`)
+- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment in seconds, its values are averaged by `amethod` (for averaged objects: time relative to the event)
 - `amethod::Symbol=:mean`: averaging method of `seg` and of matrix `data`: `:mean` or `:median`
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the interpolation; bad channels are always marked with a red × (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `mesh::Union{Nothing, NeuroAnalyzer.SURFACE}=nothing`: scalp surface of the subject; `nothing`: the ICBM152 template scalp
@@ -388,12 +388,12 @@ function plot_topo3d(
         )
         title == "default" && (title = "")
     else
-        # ERP/ERF: time relative to the event in the averaged waveform (epoch 1); otherwise
+        # averages: time relative to the event in the averaged waveform (epoch 1); otherwise
         # the time from the start of the recording
-        erp_type = datatype(obj) in ("erp", "erf")
-        tp = erp_type ? obj.epoch_time : obj.time_pts
+        is_avg = _is_avg(obj)
+        tp = is_avg ? obj.epoch_time : obj.time_pts
         X =
-            nepochs(obj) == 1 || erp_type ? obj.data[:, :, 1] :
+            nepochs(obj) == 1 || is_avg ? obj.data[:, :, 1] :
             reshape(obj.data, size(obj.data, 1), size(obj.data, 2) * size(obj.data, 3))
         _r(x) = round(x; digits = 3)
         if !isnothing(tpos)

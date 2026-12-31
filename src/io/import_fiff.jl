@@ -914,7 +914,7 @@ end
 Load an Elekta/MEGIN Neuromag FIFF file (MEG and/or EEG) and return a `NeuroAnalyzer.NEURO` object.
 
 - raw files: one continuous signal
-- averages (`*-ave.fif`): one condition is imported (`category`) as an object of data type `erf` (MEG) or `erp` (EEG) with the average as its only epoch; the number of averaged epochs is stored in the header (`obj.header.recording[:nave]`), also with the baseline in the header notes
+- averages (`*-ave.fif`): one condition is imported (`category`) as an object of data type `avg` with the average as its only epoch; the number of averaged epochs is stored in the header (`obj.header.recording[:nave]`), also with the baseline in the header notes
 - epochs (`*-epo.fif`, MNE-Python): the names of the events are the conditions of the epochs, the metadata of the epochs are added to the epochs table (`obj.epochs`); the event of each epoch is a marker (type `stim`); annotations within the epochs are markers. The onsets of the epochs are times from the start of the acquisition. The epochs table and the markers of epochs written by `export_fiff()` are restored
 
 The epoch time is relative to the event (trigger).
@@ -1477,9 +1477,8 @@ function import_fiff(
             (isnothing(ep) ? Pair{String, String}[] : ep.notes)...,
         ),
     )
-    # averages: ERF (MEG), ERP (EEG)
     if !isnothing(ep) && ep.averaged
-        r[:data_type] = data_type == "meg" ? "erf" : "erp"
+        r[:data_type] = "avg"
         r[:nave] = ep.nave
     end
 

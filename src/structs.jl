@@ -15,8 +15,7 @@ const _DATA_TYPES = [
     "sensors",
     "eda",
     "mep",
-    "erp",
-    "erf",
+    "avg",
     "tpt",
 ]
 const _CHANNEL_TYPES = [
@@ -116,7 +115,7 @@ mutable struct STUDY
     notes::String                   # free-text notes
     root::String                    # base folder; relative file names are relative to it
     design::DataFrame               # one row per recording: subject, session, group, file, include, ...
-    measures::Dict{Symbol, Any}     # cached measures (:erp, :psd, :tf, :itpc, :erds; :fc and :cor by name), see study_measure!()
+    measures::Dict{Symbol, Any}     # cached measures (:avg, :psd, :tf, :itpc, :erds; :fc and :cor by name), see study_measure!()
     history::Vector{String}
 end
 

@@ -114,7 +114,7 @@ Selected channels and/or epochs may be loaded: only these signals are read from 
 
 - `file_name::String`: name of the file to load
 - `ch::Union{Nothing, String, Vector{String}, Regex}=nothing`: channel name(s) to load (default: all); NIRS: selecting an intensity or OD channel also loads the channels of the same optode pair at the other wavelengths
-- `ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) to load; `:all` (or `nothing`): all epochs; ERP and ERF objects loaded without epoch 1 (the average) are EEG or MEG objects
+- `ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) to load; `:all` (or `nothing`): all epochs; averaged objects loaded without epoch 1 (the average) are EEG or MEG objects
 
 # Returns
 
@@ -156,7 +156,7 @@ function load_neuro(
 
     _info(
         "Loaded: " *
-        uppercase(obj.header.recording[:data_type]) *
+        _datatype_label(obj) *
         " ($(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj)); $(round(obj.time_pts[end], digits = 2)) s)",
     )
 
@@ -231,6 +231,25 @@ function _neuro_migrate(::HDF5.File, ::Int64)::Nothing
     return nothing
 end
 
+# averages had the data types "erp" (EEG), "erf" (MEG) and "nirs" before v0.29.0; averaged NIRS
+# epochs are recognized by the unknown onset (NaN) of epoch 1 (imported averages of several
+# conditions, one in each epoch, stay "nirs")
+function _migrate_average!(obj::NA.NEURO)::Nothing
+    rec = obj.header.recording
+    dt = rec[:data_type]
+    if dt == "nirs"
+        ep = _epochs_table(obj)
+        isnan(ep.onset[1]) || return nothing
+        n = DataFrames.nrow(ep)
+        n == 1 || get(rec, :nave, 0) > 0 || !all(isnan, ep.onset) ||
+            ep.source[1] == "grand average" || return nothing
+    elseif !(dt in ("erp", "erf"))
+        return nothing
+    end
+    rec[:data_type] = "avg"
+    return nothing
+end
+
 # read the HDF5 layout (see save_neuro())
 function _load_neuro_hdf5(
     f, fmt::Int64;
@@ -265,6 +284,9 @@ function _load_neuro_hdf5(
         _h5_read(f["locs"]), Vector{Float64}(read(f["time_pts"])),
         Vector{Float64}(read(f["epoch_time"])), zeros(Float64, ch_n, 0, ep_n),
     )
+
+    # averages: data types "erp", "erf" and "nirs" in files of v0.28.0 and older
+    _migrate_average!(obj)
 
     # channels
     ch_idx = collect(1:ch_n)

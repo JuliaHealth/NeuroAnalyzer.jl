@@ -8,7 +8,7 @@ Calculate non-phase-locked signal.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be ERP/ERF object
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be averaged (`average_epochs()`)
 
 # Returns
 
@@ -32,7 +32,7 @@ Replace the epochs with the non-phase-locked signal in-place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be ERP/ERF object; modified in-place
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be averaged (`average_epochs()`); modified in-place
 
 # Returns
 
@@ -44,7 +44,7 @@ Replace the epochs with the non-phase-locked signal in-place.
 """
 function npl!(obj::NA.NEURO)::Nothing
     # validate
-    datatype(obj) in ["erp", "erf"] || throw(ArgumentError("OBJ must be ERP/ERF."))
+    _check_datatype(obj, "avg")
 
     for ep_idx = 2:nepochs(obj)
         obj.data[:, :, ep_idx] =

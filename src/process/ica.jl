@@ -315,8 +315,8 @@ end
 # epochs of an object to decompose
 function _ica_check_epochs(obj::NA.NEURO)::Nothing
     nepochs(obj) == 1 && return nothing
-    datatype(obj) in ("erp", "erf") && throw(
-        ArgumentError("ICA cannot be calculated from averaged epochs (ERP/ERF object)."),
+    _is_avg(obj) && throw(
+        ArgumentError("ICA cannot be calculated from averaged epochs."),
     )
     _ica_overlap(obj) && _warn(
         "Epochs overlap: their common samples are used several times. Calculate ICA before epoching.",

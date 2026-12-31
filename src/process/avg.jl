@@ -6,7 +6,7 @@ export sort_epochs!
 """
     average_epochs(obj; <keyword arguments>)
 
-Average EEG/MEG/NIRS epochs and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"erp"` (EEG) or `"erf"` (MEG); for NIRS it stays `"nirs"` (epoch 1 is the averaged hemodynamic response, the auxiliary channels are removed). The number of averaged epochs is stored in the header (`obj.header.recording[:nave]`).
+Average EEG, iEEG, MEG or NIRS epochs and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"avg"`. The average of an averaged object is calculated from its single epochs. Imported averages of several conditions, one in each epoch (HRF, see `import_snirf()`): `condition` selects the average of one condition; if the objects of several subjects are joined with `append_epochs()`, it is the average over the subjects. The number of averaged epochs is stored in the header (`obj.header.recording[:nave]`).
 
 # Arguments
 
@@ -51,7 +51,7 @@ end
 """
     average_epochs!(obj; <keyword arguments>)
 
-Average EEG/MEG/NIRS epochs in-place and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"erp"` (EEG) or `"erf"` (MEG); for NIRS it stays `"nirs"` (epoch 1 is the averaged hemodynamic response, the auxiliary channels are removed). The number of averaged epochs is stored in the header (`obj.header.recording[:nave]`).
+Average EEG, iEEG, MEG or NIRS epochs in-place and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"avg"`. The average of an averaged object is calculated from its single epochs. Imported averages of several conditions, one in each epoch (HRF, see `import_snirf()`): `condition` selects the average of one condition; if the objects of several subjects are joined with `append_epochs()`, it is the average over the subjects. The number of averaged epochs is stored in the header (`obj.header.recording[:nave]`).
 
 # Arguments
 
@@ -85,10 +85,16 @@ function average_epochs!(
     rejected::Bool = false,
 )::Nothing
     # validate
-    _check_chtype(obj, ["eeg", "meg", "nirs"])
+    _check_chtype(obj, _SIGNAL_CH_TYPES)
 
     # epochs to average: condition(s), without the rejected ones (the others are removed)
     ep_sel = get_epochs(obj; condition = condition, rejected = rejected)
+    # (the average of an averaged object is not an epoch to average)
+    if _is_avg(obj)
+        nepochs(obj) > 1 ||
+            throw(ArgumentError("OBJ contains only the average, no single epochs."))
+        ep_sel = setdiff(ep_sel, 1)
+    end
     n0 = length(obj.history)
     isempty(ep_sel) && throw(
         ArgumentError(
@@ -105,8 +111,6 @@ function average_epochs!(
     sig_ch = labels(obj)[in(_SIGNAL_CH_TYPES).(obj.header.recording[:channel_type])]
     isempty(sig_ch) && throw(ArgumentError("OBJ does not contain signal channels."))
     nchannels(obj) > length(sig_ch) && _warn("Non-signal channels will be removed.")
-    # data type before it is changed (EEG → ERP, MEG → ERF)
-    dt = datatype(obj)
     # non-signal channels are removed
     nchannels(obj) > length(sig_ch) && keep_channel!(obj; ch = sig_ch)
 
@@ -116,6 +120,16 @@ function average_epochs!(
         (vsearch(bl[1], obj.epoch_time), vsearch(bl[2], obj.epoch_time))
     else
         nothing
+    end
+
+    # one epoch that already is an average (hemodynamic response function of one condition, see
+    # import_snirf()): there are no single epochs
+    if nepochs(obj) == 1 &&
+       all(startswith("nirs_hrf_"), obj.header.recording[:channel_type])
+        isnothing(bl_samples) || (obj.data = _remove_dc(obj.data, bl_samples))
+        obj.header.recording[:data_type] = "avg"
+        _history!(obj, "average_epochs", (; bl, blfirst, condition, rejected); from = n0)
+        return nothing
     end
 
     # subtract baseline from each epoch before averaging (pre-average correction)
@@ -146,9 +160,7 @@ function average_epochs!(
     copyto!(data, length(@view(data[:, :, 1])) + 1, obj.data, 1, length(obj.data))
     obj.data = data
 
-    # EEG → ERP, MEG → ERF; NIRS stays NIRS (epoch 1 is the averaged hemodynamic response)
-    dt == "eeg" && (obj.header.recording[:data_type] = "erp")
-    dt == "meg" && (obj.header.recording[:data_type] = "erf")
+    obj.header.recording[:data_type] = "avg"
     obj.time_pts, obj.epoch_time = _get_t(obj)
 
     # subtract baseline from the averaged epoch only (post-average correction)
@@ -167,11 +179,11 @@ end
 """
     sort_epochs(obj; <keyword arguments>)
 
-Sort epochs 2:end of an ERP/ERF object according to a permutation vector. Epoch 1 (the average) is always kept in place.
+Sort epochs 2:end of an averaged object according to a permutation vector. Epoch 1 (the average) is always kept in place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object (must be ERP or ERF)
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (must be averaged, see `average_epochs()`)
 - `s::Vector{Int64}`: permutation vector of length `nepochs(obj) - 1`; values must be in `2:nepochs(obj)` to avoid overwriting the average epoch
 
 # Returns
@@ -192,11 +204,11 @@ end
 """
     sort_epochs!(obj; <keyword arguments>)
 
-Sort epochs 2:end of an ERP/ERF object in-place according to a permutation vector. Epoch 1 (the average) is always kept in place.
+Sort epochs 2:end of an averaged object in-place according to a permutation vector. Epoch 1 (the average) is always kept in place.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object (must be ERP or ERF); modified in-place
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object (must be averaged, see `average_epochs()`); modified in-place
 - `s::Vector{Int64}`: permutation vector of length `nepochs(obj) - 1`; values must be in `2:nepochs(obj)` to avoid overwriting the average epoch
 
 # Returns
@@ -209,7 +221,7 @@ Sort epochs 2:end of an ERP/ERF object in-place according to a permutation vecto
 """
 function sort_epochs!(obj::NA.NEURO; s::Vector{Int64})::Nothing
     # validate
-    _check_datatype(obj, ["erp", "erf"])
+    _check_datatype(obj, "avg")
     length(s) == nepochs(obj) - 1 ||
         throw(
             ArgumentError(

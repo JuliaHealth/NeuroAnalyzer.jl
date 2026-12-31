@@ -248,7 +248,7 @@ Values of the channels at several time points of a topographical map.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Vector{Int64}`: channel numbers
-- `tpos::AbstractVector{<:Real}`: time points in seconds; ERP/ERF objects: relative to the event in the averaged waveform (epoch 1), otherwise from the start of the recording (over all epochs)
+- `tpos::AbstractVector{<:Real}`: time points in seconds; averaged objects: relative to the event in the averaged waveform (epoch 1), otherwise from the start of the recording (over all epochs)
 
 # Returns
 
@@ -262,11 +262,11 @@ function _topo_values(
     ch::Vector{Int64},
     tpos::AbstractVector{<:Real},
 )::@NamedTuple{values::Matrix{Float64}, t::Vector{Float64}}
-    erp_type = datatype(obj) in ("erp", "erf")
-    tp = erp_type ? obj.epoch_time : obj.time_pts
+    is_avg = _is_avg(obj)
+    tp = is_avg ? obj.epoch_time : obj.time_pts
     all(t -> tp[1] <= t <= tp[end], tpos) ||
         throw(ArgumentError("tpos must be in [$(tp[1]), $(tp[end])]."))
-    x = erp_type ? obj.data[:, :, 1] : reshape(obj.data, size(obj.data, 1), :)
+    x = is_avg ? obj.data[:, :, 1] : reshape(obj.data, size(obj.data, 1), :)
     idx = [vsearch(t, tp) for t in tpos]
     return (values = x[ch, idx], t = tp[idx])
 end

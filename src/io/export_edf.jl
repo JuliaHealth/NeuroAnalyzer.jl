@@ -16,7 +16,7 @@ Export a recording to EDF+ (European Data Format, 16-bit integers; one of the fo
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: EEG, ECoG, sEEG, iEEG, CSD, ERP, sensors, EDA or MEP object (MEG: `export_fiff()`, NIRS: `export_snirf()`)
+- `obj::NeuroAnalyzer.NEURO`: EEG, ECoG, sEEG, iEEG, CSD, sensors, EDA or MEP object, or an average of epochs (MEG: `export_fiff()`, NIRS: `export_snirf()`)
 - `file_name::String`: file name (`.edf`)
 - `plus::Bool=true`: write EDF+ (with annotations); `false`: plain EDF (no markers)
 - `record_duration::Real=1`: duration of a data record in seconds (`sampling rate × record_duration` must be an integer)
@@ -48,7 +48,7 @@ Export a recording to BDF+ (BioSemi Data Format, 24-bit integers; one of the for
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: EEG, ECoG, sEEG, iEEG, CSD, ERP, sensors, EDA or MEP object (MEG: `export_fiff()`, NIRS: `export_snirf()`)
+- `obj::NeuroAnalyzer.NEURO`: EEG, ECoG, sEEG, iEEG, CSD, sensors, EDA or MEP object, or an average of epochs (MEG: `export_fiff()`, NIRS: `export_snirf()`)
 - `file_name::String`: file name (`.bdf`)
 - `plus::Bool=true`: write BDF+ (with annotations); `false`: plain BDF (no markers)
 - `record_duration::Real=1`: duration of a data record in seconds (`sampling rate × record_duration` must be an integer)

@@ -202,7 +202,7 @@ function _meg_object(;
     lowpass > 0 && push!(flt, "LP: $(round(lowpass; digits = 2)) Hz")
     highpass > 0 && push!(flt, "HP: $(round(highpass; digits = 3)) Hz")
     r = _create_recording_meg(;
-        data_type = is_avg ? "erf" : "meg",
+        data_type = is_avg ? "avg" : "meg",
         file_name, file_type, recording, recording_date, recording_time,
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),

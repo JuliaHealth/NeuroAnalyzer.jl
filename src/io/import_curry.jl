@@ -23,7 +23,7 @@ A recording is a set of files with the same name:
 - impedances of the electrodes (kΩ): the most recent known measurement of each electrode, in `obj.header.recording[:impedance]`
 - events: markers of type `stim`, the event code is the value of the marker; the length of the marker is the time from the event to its end, the comments of the events (if any) are in the extra column `label`
 - epoched files: each trial is an epoch, its label is the condition of the epoch and the epoch time is relative to the trigger; the trial information (`accept`, `correct`, `response`, `response_time`) is added to the epochs table, if it is not empty (epochs are not rejected). Event times refer to the stored (concatenated) epochs
-- averaged files: one category is imported (`category`) as an object of data type `erp` (EEG) or `erf` (MEG), with the average as its only epoch; the number of averaged epochs is stored in the header notes
+- averaged files: one category is imported (`category`) as an object of data type `avg`, with the average as its only epoch; the number of averaged epochs is stored in the header notes
 
 Sampling rates that are not integers are converted (see `import_recording()`).
 
@@ -107,7 +107,7 @@ function import_curry(
         sel == axes(data, 3) || (data = data[:, :, sel])
     end
     is_avg = averaged && length(sel) == 1
-    is_avg && (data_type = data_type == "meg" ? "erf" : "erp")
+    is_avg && (data_type = "avg")
 
     # events, in the time of the stored signal (samples counted from 0)
     markers, ev_out = _curry_events(f.ev, p.fs, n, ep_n, sel)

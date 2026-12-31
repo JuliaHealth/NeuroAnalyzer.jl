@@ -4,7 +4,7 @@ export import_bsa
 """
     import_besa(file_name; <keyword arguments>)
 
-Load ASCII data exported by BESA and return a `NeuroAnalyzer.NEURO` object of data type `erp`, with the data as its only epoch (epoch 1, as the average of `average_epochs()`):
+Load ASCII data exported by BESA and return a `NeuroAnalyzer.NEURO` object of data type `avg`, with the data as its only epoch (epoch 1, as the average of `average_epochs()`):
 
 - `.avr` (averaged data, vectorized: one line per channel): a header line (`Npts=`: number of time points, `TSB=`: time of the first point in ms, `DI=`: sampling interval in ms, `SB=`, `SC=`: baseline and scaling of the display, optionally `Nchan=` and `SegmentName=`), optionally a line with the channel labels, and the data of each channel
 - `.mul` (multiplexed: one line per time point, the values of all channels): a header line (`TimePoints=`, `Channels=`, `BeginSweep[ms]=`: time of the first point, `SamplingInterval[ms]=`, `Bins/uV=`, optionally `Time=`: time of day of the first sample of a segment of continuous data, and `SegmentName=`), a line with the channel labels (channels of the recording or of a BESA montage, e.g. source montages: `TAr-L`), and the data of each time point
@@ -75,7 +75,7 @@ function import_besa(
         weight = -1, height = -1,
     )
     r = _create_recording_eeg(;
-        data_type = "erp",
+        data_type = "avg",
         file_name = file_name,
         file_type = "BESA",
         recording = get(hdr, "SegmentName", ""),

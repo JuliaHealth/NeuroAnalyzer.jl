@@ -7,9 +7,9 @@ Calculate ERO (Event-Related Oscillations) spectrogram.
 
 Wraps NeuroAnalyzer.spectrogram() to compute an ERO time-frequency summary for a single channel:
 
-ERP/ERF objects (two-slice output, along dim 3):
+Averaged objects (two-slice output, along dim 3):
 
-- s[:, :, 1] – spectrogram of the trial-averaged ERP/ERF (epoch 1)
+- s[:, :, 1] – spectrogram of the trial average, e.g. ERP/ERF (epoch 1)
 - s[:, :, 2] – mean spectrogram of the single trials (epochs 2:end)
 
 All other objects (one-slice output):
@@ -77,9 +77,9 @@ function eros(
     isempty(ch) && throw(ArgumentError("No channels selected."))
     # exactly one channel, not a bad channel if excluded
     _get_single_ch(obj, ch, exclude_bad_channels)
-    datatype(obj) in ["erp", "erf"] &&
+    _is_avg(obj) &&
         nepochs(obj) < 2 &&
-        throw(ArgumentError("ERP/ERF OBJ must contain single trials (epochs 2:end)."))
+        throw(ArgumentError("Averaged OBJ must contain single trials (epochs 2:end)."))
 
     # compute per-epoch power spectra for the selected channel
     spec_data = NA.spectrogram(
@@ -102,7 +102,7 @@ function eros(
     # (frequencies, time, channel, epochs)
     s = spec_data.p
 
-    if datatype(obj) in ["erp", "erf"]
+    if _is_avg(obj)
         s = cat(s[:, :, :, 1], mean(s[:, :, 1, 2:end]; dims = 3); dims = 3)
     else
         s = dropdims(mean(s; dims = 4); dims = 4)

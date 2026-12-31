@@ -432,7 +432,7 @@ t, et = NA._get_t(e10)
 @test_throws ArgumentError NA._bin(1, (1, 10), "x")
 @test_throws ArgumentError NA._bin(10, (1, 10), "x")
 @test NA._check_datatype(e10, "eeg") === nothing
-@test NA._check_datatype(e10, ["eeg", "erp"]) === nothing
+@test NA._check_datatype(e10, ["eeg", "avg"]) === nothing
 @test_throws ArgumentError NA._check_datatype(e10, "meg")
 @test_throws ArgumentError NA._check_datatype(e10, ["meg", "nirs"])
 @test NA._check_channels(e10, "Fp1", "eeg") === nothing

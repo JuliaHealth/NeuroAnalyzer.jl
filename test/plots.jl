@@ -94,9 +94,9 @@ lp = NA._connection_label_pos(
 )
 @test all(isnan, lp[1])
 
-@info "Test: plot_erp()"
+@info "Test: plot_avg()"
 e10_erp = average_epochs(e10)
-p = plot_erp(e10_erp; ch = "Fp1", gui = false)
+p = plot_avg(e10_erp; ch = "Fp1", gui = false)
 @test p isa GLMakie.Figure
 # the time axis is in milliseconds
 @test NA._main_axis(p).xlabel[] == "Time [ms]"
@@ -104,50 +104,50 @@ p = plot_erp(e10_erp; ch = "Fp1", gui = false)
     first.(only(filter(x -> x isa Lines, NA._main_axis(p).scene.plots))[1][]),
 ) ≈
       1000 * e10_erp.epoch_time[end]
-p = plot_erp(e10_erp; ch = "Fp1", tm = 200, peaks = false, gui = false)
+p = plot_avg(e10_erp; ch = "Fp1", tm = 200, peaks = false, gui = false)
 @test only(
     only(
         filter(x -> x isa VLines && x.linewidth[] == 0.5,
             NA._main_axis(p).scene.plots),
     )[1][],
 ) ≈ 200 atol = 1000 / sr(e10_erp)
-p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], avg = true, gui = false)
+p = plot_avg(e10_erp; ch = ["Fp1", "Fp2"], avg = true, gui = false)
 @test p isa GLMakie.Figure
-p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], avg = false, gui = false)
+p = plot_avg(e10_erp; ch = ["Fp1", "Fp2"], avg = false, gui = false)
 @test p isa GLMakie.Figure
-p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], ci95 = true, gui = false)
+p = plot_avg(e10_erp; ch = ["Fp1", "Fp2"], ci95 = true, gui = false)
 @test p isa GLMakie.Figure
-p = plot_erp(e10_erp; ch = "Fp1", ci95 = true, gui = false)
+p = plot_avg(e10_erp; ch = "Fp1", ci95 = true, gui = false)
 @test p isa GLMakie.Figure
-p = plot_erp(e10_erp; ch = r"^Fp[12]$", ci95 = true, gui = false)
+p = plot_avg(e10_erp; ch = r"^Fp[12]$", ci95 = true, gui = false)
 @test p isa GLMakie.Figure
-@test_throws ArgumentError plot_erp(
+@test_throws ArgumentError plot_avg(
     keep_epoch(e10_erp; ep = 1:2);
     ch = "Fp1",
     ci95 = true,
     gui = false,
 )
-p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], ci95 = true, ci_over = :epochs, gui = false)
+p = plot_avg(e10_erp; ch = ["Fp1", "Fp2"], ci95 = true, ci_over = :epochs, gui = false)
 @test p isa GLMakie.Figure
-@test_throws ArgumentError plot_erp(e10_erp; ch = "Fp1", ci_over = :x, gui = false)
-@test_throws ArgumentError plot_erp(extract_epoch(e10_erp; ep = 1); ch = "Fp1", ci95 = true,
+@test_throws ArgumentError plot_avg(e10_erp; ch = "Fp1", ci_over = :x, gui = false)
+@test_throws ArgumentError plot_avg(extract_epoch(e10_erp; ep = 1); ch = "Fp1", ci95 = true,
     gui = false)
-p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], type = :stack, gui = false)
+p = plot_avg(e10_erp; ch = ["Fp1", "Fp2"], type = :stack, gui = false)
 @test p isa GLMakie.Figure
-p = plot_erp(e10_erp; ch = "Fp1", type = :stack, gui = false)
+p = plot_avg(e10_erp; ch = "Fp1", type = :stack, gui = false)
 @test p isa GLMakie.Figure
-p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], type = :topo, gui = false)
+p = plot_avg(e10_erp; ch = ["Fp1", "Fp2"], type = :topo, gui = false)
 @test p isa GLMakie.Figure
-p = plot_erp(e10_erp; ch = ["Fp1", "Fp2"], type = :gfp, gui = false)
+p = plot_avg(e10_erp; ch = ["Fp1", "Fp2"], type = :gfp, gui = false)
 @test p isa GLMakie.Figure
-p = plot_erp(e10_erp; ch = "eeg", tm = [100, 250, 400], tm_topo = true, gui = false)
+p = plot_avg(e10_erp; ch = "eeg", tm = [100, 250, 400], tm_topo = true, gui = false)
 @test p isa GLMakie.Figure
-p = plot_erp(e10_erp; ch = "Fp1", tm = 200, tm_topo = true, gui = false)
+p = plot_avg(e10_erp; ch = "Fp1", tm = 200, tm_topo = true, gui = false)
 @test p isa GLMakie.Figure
-p = plot_erp(e10_erp; ch = "eeg", tm = [100, 300], tm_topo = true, type = :gfp, gui = false)
+p = plot_avg(e10_erp; ch = "eeg", tm = [100, 300], tm_topo = true, type = :gfp, gui = false)
 @test p isa GLMakie.Figure
-@test_throws ArgumentError plot_erp(e10_erp; ch = "eeg", tm_topo = true, gui = false)
-@test_throws ArgumentError plot_erp(
+@test_throws ArgumentError plot_avg(e10_erp; ch = "eeg", tm_topo = true, gui = false)
+@test_throws ArgumentError plot_avg(
     e10_erp; ch = "eeg", tm = 100, tm_topo = true, type = :stack, gui = false,
 )
 
@@ -783,7 +783,7 @@ x = [c for c in first(c for c in p.content if c isa GLMakie.Axis).scene.plots if
 @test_throws ArgumentError plot_topo(m_g; ch = "grad", tpos = 1, gmethod = :max)
 # ERF: maps above the plot; ICA maps
 m_e = average_epochs(epoch(m_g; ep_len = 1))
-@test plot_erp(m_e; ch = "MEG 0112", tm = [100, 300], tm_topo = true, gui = false) isa
+@test plot_avg(m_e; ch = "MEG 0112", tm = [100, 300], tm_topo = true, gui = false) isa
       GLMakie.Figure
 r = NA._ica_maps(m_g, g_idx, g_v, :tp)
 @test length(r.maps) == 2 && length(r.loc_x) == 204
@@ -1246,6 +1246,15 @@ mep_cmp = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.m"))
     signal_len(mep_cmp),
 )
 erp_cmp = average_epochs(e10)
+# averaged NIRS response; channels of several types: as other signals
+nirs_cmp_avg = average_epochs(epoch(od2conc(intensity2od(nirs_cmp)); ep_len = 10))
+@test plot(nirs_cmp_avg; ch = "nirs_hbo", gui = false) isa GLMakie.Figure
+@test plot(nirs_cmp_avg; ch = "all", gui = false) isa GLMakie.Figure
+@test plot_avg(nirs_cmp_avg; ch = "nirs_hbo", type = :gfp, gui = false) isa GLMakie.Figure
+# (source-detector pairs have no locations)
+@test_throws "does not have a location" plot_avg(
+    nirs_cmp_avg; ch = "nirs_hbo", type = :topo, gui = false,
+)
 @test NA.plot(erp_cmp, cmp_half(erp_cmp); gui = false) isa GLMakie.Figure
 # objects that cannot be compared
 @test_throws ArgumentError NA.plot(eeg, e10; gui = false)
@@ -2024,9 +2033,9 @@ end
 @test plot_psd(e10; ep = 1, ch = "T3", ch_locs = true, gui = false) isa GLMakie.Figure
 @test plot_phs(e10; ep = 1, ch = ["Fp1", "Cz"], ch_locs = true, gui = false) isa
       GLMakie.Figure
-@test plot_erp(e10_erp; ch = ["F3", "F4", "P3"], ch_locs = true, gui = false) isa
+@test plot_avg(e10_erp; ch = ["F3", "F4", "P3"], ch_locs = true, gui = false) isa
       GLMakie.Figure
-@test plot_erp(e10_erp; ch = "Cz", ch_locs = true, gui = false) isa GLMakie.Figure
+@test plot_avg(e10_erp; ch = "Cz", ch_locs = true, gui = false) isa GLMakie.Figure
 @test NA.plot(
     e10_erp;
     ch = ["F3", "F4"],
@@ -2052,7 +2061,7 @@ for pos in (:rt, :lt, :rb, :lb)
     @test count(c -> c isa GLMakie.Axis, p.content) == 2
     @test count(c -> c isa GLMakie.Legend, p.content) == 1
 end
-@test plot_erp(
+@test plot_avg(
     e10_erp;
     ch = ["F3", "F4"],
     ch_locs = true,
@@ -2084,7 +2093,7 @@ p = plot_psd(f, rand(25, length(f)))
 @test nleg(p) == 1 && only(c for c in p.content if c isa GLMakie.Legend).nbanks[] == 2
 @test nleg(plot_phs(f, rand(3, length(f)))) == 1
 @test nleg(plot_coherence(rand(3, length(f)), f)) == 1
-@test nleg(plot_erp(e10_erp; ch = ["F3", "F4"], gui = false)) == 1
+@test nleg(plot_avg(e10_erp; ch = ["F3", "F4"], gui = false)) == 1
 @test nleg(plot_mep(mep.epoch_time, mep.data[:, :, 1])) == 1
 # legend below an outside head inset
 p = plot_psd(e10; ep = 1, ch = ["Fp1", "Cz", "O2"], ch_locs = true, gui = false)
@@ -2465,7 +2474,7 @@ GLMakie.events(fig).keyboardbutton[] =
 close(GLMakie.Makie.getscreen(fig.scene))
 @test isnothing(fetch(wnd))
 
-@info "Test: plot_gfp() / plot_erp_stack() / plot_erp_topo()"
+@info "Test: plot_gfp() / plot_avg_stack() / plot_avg_topo()"
 tg = collect(0.0:0.01:1.0)
 g = sin.(2π .* tg) .^ 2
 p = plot_gfp(tg, g; title = "GFP test", xlabel = "Time [ms]", ylabel = "GFP")
@@ -2474,27 +2483,27 @@ ax = axes_of(p)[1]
 @test any(d -> [q[2] for q in d] ≈ g, line_data(ax))
 # time in seconds is displayed in milliseconds
 @test any(d -> [q[1] for q in d] ≈ tg .* 1000, line_data(ax))
-@test any(d -> [q[1] for q in d] ≈ tg .* 1000, line_data(axes_of(plot_erp(tg, g))[1]))
+@test any(d -> [q[1] for q in d] ≈ tg .* 1000, line_data(axes_of(plot_avg(tg, g))[1]))
 # response time (in milliseconds) between two samples is drawn at its time; outside the epoch it is not
 rt_vl(p) = [
     only(v[1][]) for v in axes_of(p)[1].scene.plots if v isa VLines && v.linewidth[] == 1.5
 ]
-@test rt_vl(plot_erp(tg, g; rt = 333)) == [333]
+@test rt_vl(plot_avg(tg, g; rt = 333)) == [333]
 @test rt_vl(plot_gfp(tg, g; rt = 333)) == [333]
-@test isempty(rt_vl(plot_erp(tg, g; rt = 2000)))
-p = plot_erp_stack(tg, repeat(g', 3); rt = [333, 505, 2000])
+@test isempty(rt_vl(plot_avg(tg, g; rt = 2000)))
+p = plot_avg_stack(tg, repeat(g', 3); rt = [333, 505, 2000])
 @test sort([first(l[1][])[1] for l in axes_of(p)[1].scene.plots if l isa Lines]) ==
       [333, 505]
 # row i of the matrix must be drawn at y = i (the row labelled clabels[i])
 s_st = repeat([1.0, 2.0, 3.0], 1, length(tg))
-p = plot_erp_stack(tg, s_st; clabels = ["a", "b", "c"])
+p = plot_avg_stack(tg, s_st; clabels = ["a", "b", "c"])
 @test p isa GLMakie.Figure
 hm_st = only(filter(x -> x isa Heatmap, axes_of(p)[1].scene.plots))
 @test hm_st[3][][1, :] == [1.0, 2.0, 3.0]
 e_erp = average_epochs(e10)
 ch_eeg = get_channel(e_erp; ch = get_channel(e_erp; type = "eeg"))
 locs_e = e_erp.locs[NA._find_bylabel(e_erp.locs, labels(e_erp)[ch_eeg]), :]
-p = plot_erp_topo(
+p = plot_avg_topo(
     locs_e,
     e_erp.epoch_time,
     e_erp.data[ch_eeg, :, 1];
@@ -2973,16 +2982,16 @@ n_badlbl(f) = count(
 )
 erp_bc = average_epochs(e_bc)
 @test n_badlbl(
-    plot_erp(erp_bc; ch = "eeg", avg = true, exclude_bad_channels = true, gui = false),
+    plot_avg(erp_bc; ch = "eeg", avg = true, exclude_bad_channels = true, gui = false),
 ) == 2
-@test plot_erp(
+@test plot_avg(
     erp_bc;
     ch = "eeg",
     type = :gfp,
     exclude_bad_channels = true,
     gui = false,
 ) isa GLMakie.Figure
-@test plot_erp(erp_bc; ch = "eeg", type = :topo, gui = false) isa GLMakie.Figure
+@test plot_avg(erp_bc; ch = "eeg", type = :topo, gui = false) isa GLMakie.Figure
 @test n_badlbl(
     plot_psd(
         e_bc;
@@ -3044,9 +3053,9 @@ c_cm = corm(e10; ch = "eeg")[:, :, 1, 1]
     cmap = cm,
     gui = false,
 ) isa GLMakie.Figure
-@test plot_erp(e10_erp; ch = ["Fp1", "Fp2"], type = :stack, cmap = cm, gui = false) isa
+@test plot_avg(e10_erp; ch = ["Fp1", "Fp2"], type = :stack, cmap = cm, gui = false) isa
       GLMakie.Figure
-@test plot_erp(
+@test plot_avg(
     e10_erp;
     ch = "eeg",
     tm = [100, 250],

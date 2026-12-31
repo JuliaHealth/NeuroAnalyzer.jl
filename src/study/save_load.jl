@@ -100,6 +100,7 @@ function load_study(
         )
         dirname(abspath(file_name))
     end
+    _migrate_measures!(d["measures"])
     study = NA.STUDY(
         d["name"],
         d["notes"],

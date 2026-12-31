@@ -78,15 +78,15 @@ end
     export_fiff(obj; <keyword arguments>)
     export_fiff(objs; <keyword arguments>)
 
-Export an EEG, ECoG, sEEG, iEEG, CSD, MEG, ERP (as EEG) or ERF (as MEG) object to a FIFF file (Elekta/MEGIN Neuromag Functional Image File Format), readable by MNE-Python, Brainstorm, FieldTrip and `import_fiff()`. The type of the file depends on the object:
+Export an EEG, ECoG, sEEG, iEEG, CSD or MEG object, or their average (ERP, ERF) to a FIFF file (Elekta/MEGIN Neuromag Functional Image File Format), readable by MNE-Python, Brainstorm, FieldTrip and `import_fiff()`. The type of the file depends on the object:
 
 | Object                              | `type`     | File name        | MNE-Python               |
 | ----------------------------------- | ---------- | ---------------- | ------------------------ |
 | continuous (one epoch)              | `:raw`     | `*_raw.fif`      | `mne.io.read_raw_fif()`  |
-| ERP, ERF: the average (epoch 1)     | `:average` | `*-ave.fif`      | `mne.read_evokeds()`     |
-| epoched; ERP, ERF: single epochs    | `:epochs`  | `*-epo.fif`      | `mne.read_epochs()`      |
+| averaged: the average (epoch 1)     | `:average` | `*-ave.fif`      | `mne.read_evokeds()`     |
+| epoched; averaged: single epochs    | `:epochs`  | `*-epo.fif`      | `mne.read_epochs()`      |
 
-Several ERP/ERF objects (`objs`, e.g. one for each condition) are exported to one file of averages.
+Several averaged objects (`objs`, e.g. one for each condition) are exported to one file of averages.
 
 All files:
 
@@ -109,7 +109,7 @@ Averages:
 
 Epochs:
 
-- the epochs (of ERP and ERF objects: without the average), except for the rejected ones (`rejected`; they are listed in the `drop_log` of MNE-Python), and the epoch time
+- the epochs (of averaged objects: without the average), except for the rejected ones (`rejected`; they are listed in the `drop_log` of MNE-Python), and the epoch time
 - one event for each epoch: its sample is that of the time 0 of the epoch in the recording (from the onsets of the epochs; if they are not known, not unique or of several recordings: the position in the exported object), its name (`event_id` in MNE-Python) is the condition of the epoch
 - the epochs table (`obj.epochs`) as the metadata of the epochs
 - markers within the epochs, as MNE annotations (see above)
@@ -119,9 +119,9 @@ Recordings and epochs larger than `split_size` are split into `name_raw.fif`, `n
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `objs::Vector{NeuroAnalyzer.NEURO}`: ERP or ERF objects with the same channels and sampling rate; the channel information is that of the first object, a channel marked as bad in any object is marked as bad
+- `objs::Vector{NeuroAnalyzer.NEURO}`: averaged objects with the same channels and sampling rate; the channel information is that of the first object, a channel marked as bad in any object is marked as bad
 - `file_name::String`: file name (`.fif` or `.fiff`; MNE-Python expects raw files to end with `raw.fif`, `_meg.fif` or `_eeg.fif`, averages with `-ave.fif` and epochs with `-epo.fif`)
-- `type::Symbol=:auto`: what to export: `:raw`, `:average` or `:epochs` (see the table); `:auto`: ERP and ERF objects: `:average`, other objects: `:raw` (one epoch) or `:epochs`
+- `type::Symbol=:auto`: what to export: `:raw`, `:average` or `:epochs` (see the table); `:auto`: averaged objects: `:average`, other objects: `:raw` (one epoch) or `:epochs`
 - `se::Bool=false`: averages: if `true`, also write the standard error of the average (SD / √n of the single epochs of the object; the SD with n - 1, MNE-Python calculates it with n)
 - `rejected::Bool=false`: epochs: if `true`, also write the epochs marked as rejected (`obj.epochs.reject`)
 - `locs_unit::Symbol=:auto`: unit of `OBJ.locs` coordinates, used when no FIFF geometry is stored:
@@ -169,7 +169,7 @@ function export_fiff(
     _check_var(type, [:auto, :raw, :average, :epochs], "type")
     _fiff_check_file(file_name, locs_unit)
     0 < split_size <= 2.0 || throw(ArgumentError("split_size must be in (0, 2] GB."))
-    averaged = datatype(obj) in ("erp", "erf")
+    averaged = _is_avg(obj)
     if type === :auto
         type = averaged ? :average : nepochs(obj) == 1 ? :raw : :epochs
         type === :average && nepochs(obj) > 1 &&
@@ -178,7 +178,7 @@ function export_fiff(
             )
     end
     se && type !== :average &&
-        throw(ArgumentError("se = true requires an ERP or ERF object and type = :average."))
+        throw(ArgumentError("se = true requires an averaged object and type = :average."))
 
     type === :average &&
         return _fiff_export_averages([obj]; file_name, se, locs_unit, overwrite)
@@ -739,7 +739,7 @@ function _fiff_export_raw(
     return part_names
 end
 
-# file with the averages of ERP/ERF objects, see export_fiff()
+# file with the averages of averaged objects, see export_fiff()
 function _fiff_export_averages(
     objs::Vector{NA.NEURO};
     file_name::String,
@@ -748,9 +748,9 @@ function _fiff_export_averages(
     overwrite::Bool,
 )::Vector{String}
     for o in objs
-        datatype(o) in ("erp", "erf") || throw(
+        _is_avg(o) || throw(
             ArgumentError(
-                "Averages are exported from ERP and ERF objects (see average_epochs()), not $(uppercase(datatype(o))).",
+                "Averages are exported from averaged objects (see average_epochs()), not $(uppercase(datatype(o))).",
             ),
         )
         se && nepochs(o) < 3 &&
@@ -877,8 +877,8 @@ function _fiff_export_epochs(
     split_size::Real,
     overwrite::Bool,
 )::Vector{String}
-    # epochs without the average (epoch 1 of ERP/ERF)
-    single = (datatype(obj) in ("erp", "erf") ? 2 : 1):nepochs(obj)
+    # epochs without the average (epoch 1 of averaged objects)
+    single = (_is_avg(obj) ? 2 : 1):nepochs(obj)
     isempty(single) && throw(
         ArgumentError("OBJ contains only the average, no single epochs."),
     )

@@ -1,8 +1,8 @@
-export erp_gfp
-export erp_gfp_norm
+export avg_gfp
+export avg_gfp_norm
 
 """
-    _erp_gfp(s)
+    _avg_gfp(s)
 
 Calculate GFP (Global Field Power).
 
@@ -24,7 +24,7 @@ GFP(t) = std_channels( s[:, t] )
 
 This is used internally by diss() to make amplitudes comparable.
 """
-function _erp_gfp(s::AbstractMatrix)::Vector{Float64}
+function _avg_gfp(s::AbstractMatrix)::Vector{Float64}
     # GFP = population std across channels at each time point
     # dropdims removes the trailing singleton dimension left by std(..., dims=1) without allocating a copy
     g = dropdims(std(s; dims = 1, corrected = false); dims = 1)
@@ -33,7 +33,7 @@ function _erp_gfp(s::AbstractMatrix)::Vector{Float64}
 end
 
 """
-    erp_gfp_norm(s)
+    avg_gfp_norm(s)
 
 Normalize a signal matrix by its GFP (Global Field Power).
 
@@ -49,10 +49,10 @@ Each column (time point) is divided by the GFP value at that time, so that the r
 
 # See also
 
-`erp_gfp()`
+`avg_gfp()`
 """
-function erp_gfp_norm(s::AbstractMatrix)::Matrix{Float64}
-    g = _erp_gfp(s)
+function avg_gfp_norm(s::AbstractMatrix)::Matrix{Float64}
+    g = _avg_gfp(s)
 
     # pre-allocate output
     gn = similar(s, Float64)
@@ -65,7 +65,7 @@ function erp_gfp_norm(s::AbstractMatrix)::Matrix{Float64}
 end
 
 """
-    erp_gfp(obj; <keyword arguments>)
+    avg_gfp(obj; <keyword arguments>)
 
 Calculate GFP (Global Field Power).
 
@@ -92,24 +92,24 @@ GFP(t) = std_channels( s[:, t] )
 
 # See also
 
-`diss()`, `topo_var()`, `erp_gfp_norm()`, `plot_gfp()`
+`diss()`, `topo_var()`, `avg_gfp_norm()`, `plot_gfp()`
 
 # Examples
 
 ```julia
 erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
-g = erp_gfp(erp; ch = "eeg")
+g = avg_gfp(erp; ch = "eeg")
 plot_gfp(erp.epoch_time, g)
 ```
 """
-function erp_gfp(
+function avg_gfp(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     norm::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::Union{Vector{Float64}, Matrix{Float64}}
     # validate
-    _check_datatype(obj, ["erp", "erf"])
+    _check_datatype(obj, "avg")
 
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -118,5 +118,5 @@ function erp_gfp(
 
     s = @view obj.data[ch, :, 1]
 
-    return norm ? erp_gfp_norm(s) : _erp_gfp(s)
+    return norm ? avg_gfp_norm(s) : _avg_gfp(s)
 end

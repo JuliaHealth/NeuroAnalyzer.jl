@@ -823,7 +823,7 @@ create_data!(
 )
 obj_inv.header.recording[:label] = ch_inv[[41:60; 1:40]]
 obj_inv.data = obj_inv.data[[41:60; 1:40], :, :]
-obj_inv.header.recording[:data_type] = "erf"
+obj_inv.header.recording[:data_type] = "avg"
 stc = apply_inverse(iop, obj_inv)
 @test stc.data ≈ NA._apply_inverse(iop, d_inv, t_inv; nave = 10).data
 @test stc.time == obj_inv.epoch_time && stc.header[:nave] == 10 && length(stc.history) == 1

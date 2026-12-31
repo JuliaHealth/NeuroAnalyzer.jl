@@ -10,7 +10,7 @@ Rejected epochs (`obj.epochs.reject`) are kept and marked as bad segments (marke
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be epoched (≥ 2 epochs), not ERP/ERF
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be epoched (≥ 2 epochs), not averaged
 - `boundaries::Symbol=:all`: joints to be marked:
     - `:all`: all joints
     - `:gaps`: not those between epochs that are consecutive in the recording (same source, the next epoch begins where the previous one ends; `obj.epochs.source`, `obj.epochs.onset`), e.g. fixed-length epochs of which some were deleted; do not use it if the epochs were modified separately (e.g. baseline correction, detrending) or if their onsets are not known (epochs imported without onsets have the onsets of consecutive epochs)
@@ -60,7 +60,7 @@ Rejected epochs (`obj.epochs.reject`) are kept and marked as bad segments (marke
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be epoched (≥ 2 epochs), not ERP/ERF; modified in-place
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be epoched (≥ 2 epochs), not averaged; modified in-place
 - `boundaries::Symbol=:all`: joints to be marked:
     - `:all`: all joints
     - `:gaps`: not those between epochs that are consecutive in the recording (same source, the next epoch begins where the previous one ends; `obj.epochs.source`, `obj.epochs.onset`), e.g. fixed-length epochs of which some were deleted; do not use it if the epochs were modified separately (e.g. baseline correction, detrending) or if their onsets are not known (epochs imported without onsets have the onsets of consecutive epochs)
@@ -97,9 +97,9 @@ function merge_epochs!(
 )::Nothing
     # validate
     _check_var(boundaries, [:all, :gaps], "boundaries")
-    datatype(obj) in ("erp", "erf") && throw(
+    _is_avg(obj) && throw(
         ArgumentError(
-            "merge_epochs() requires epoched data, not $(datatype(obj)) (epoch 1 is the average).",
+            "merge_epochs() requires single epochs, not an averaged object (epoch 1 is the average).",
         ),
     )
     ep_n = nepochs(obj)

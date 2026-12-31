@@ -381,7 +381,7 @@ e_erp = average_epochs(e_ep)
 keep_epoch!(e_erp; ep = 1)
 export_nwb(e_erp; file_name = fe, overwrite = true)
 n_ep = import_nwb(fe)
-@test datatype(n_ep) == "erp" && nepochs(n_ep) == 1 && isnan(n_ep.epochs.onset[1])
+@test datatype(n_ep) == "avg" && nepochs(n_ep) == 1 && isnan(n_ep.epochs.onset[1])
 @test n_ep.epoch_time ≈ e_erp.epoch_time
 # trials of other files do not cover the signal: markers
 @test nepochs(import_nwb(f_576)) == 1

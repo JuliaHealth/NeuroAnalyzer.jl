@@ -82,7 +82,7 @@ c = study_check(s3)
 @test c.ok == [true, false, false]
 @test occursin("reorder_channels()", c.issue[2])
 @test occursin("resample()", c.issue[3])
-@test_throws ArgumentError study_measure!(s3, :erp; ch = "all")
+@test_throws ArgumentError study_measure!(s3, :avg; ch = "all")
 # continuous recordings of different lengths are compatible, epochs of different
 # lengths are not
 c1 = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
@@ -359,8 +359,8 @@ r = study_import_ica!(s_sb)
 @test all(study_ica_remove!(s_sb; out_dir = "clean").ok)
 
 @info "Test: study_measure!()"
-study_measure!(st, :erp; ch = "all")
-m = st.measures[:erp]
+study_measure!(st, :avg; ch = "all")
+m = st.measures[:avg]
 @test size(m.data) == (5, 2, 4, epoch_len(e))
 @test m.conditions == ["a", "b"] && m.labels == labels(e) && m.n_epochs == fill(10, 5, 2)
 @test m.t == e.epoch_time && m.data_type == "eeg" && m.files == files
@@ -373,33 +373,33 @@ eb = dropdims(mean(e.data[:, :, 2:2:20]; dims = 3); dims = 3)
 @test all(isnan, m.data[4, :, 2, :]) && !any(isnan, m.data[4, :, [1, 3, 4], :])
 # cached: not recomputed
 nh = length(st.history)
-study_measure!(st, :erp; ch = "all")
+study_measure!(st, :avg; ch = "all")
 @test length(st.history) == nh
-study_measure!(st, :erp; ch = "all", force = true)
+study_measure!(st, :avg; ch = "all", force = true)
 @test length(st.history) == nh + 1
 # changed file: recomputed
 touch(joinpath(root, files[5]))
-study_measure!(st, :erp; ch = "all")
+study_measure!(st, :avg; ch = "all")
 @test length(st.history) == nh + 2
 # rejected epochs are not used
 o = load_neuro(joinpath(root, files[3]))
 o.epochs.reject[1] = true
 save_neuro(o; file_name = joinpath(root, files[3]), overwrite = true)
-study_measure!(st, :erp; ch = "all")
-@test st.measures[:erp].n_epochs[3, :] == [9, 10]
-@test st.measures[:erp].data[3, 1, :, :] ≈
+study_measure!(st, :avg; ch = "all")
+@test st.measures[:avg].n_epochs[3, :] == [9, 10]
+@test st.measures[:avg].data[3, 1, :, :] ≈
       2 .* dropdims(mean(e.data[:, :, 3:2:20]; dims = 3); dims = 3)
 # baseline, condition, channels
 s6 = deepcopy(st)
-study_measure!(s6, :erp; ch = ["Cz", "Fp1"], condition = "b", bl = (0, 0.5))
-m = s6.measures[:erp]
+study_measure!(s6, :avg; ch = ["Cz", "Fp1"], condition = "b", bl = (0, 0.5))
+m = s6.measures[:avg]
 @test m.conditions == ["b"] && m.labels == ["Fp1", "Cz"]
 b2 = vsearch(0.5, e.epoch_time)
 @test all(abs.(mean(m.data[1, 1, :, 1:b2]; dims = 2)) .< 1e-10)
-@test_throws ArgumentError study_measure!(s6, :erp; ch = "all", condition = "x")
+@test_throws ArgumentError study_measure!(s6, :avg; ch = "all", condition = "x")
 @test_throws ArgumentError study_measure!(s6, :psd; ch = "all", db = true)
 @test_throws ArgumentError study_measure!(s6, :psd; ch = "all", bl = (0, 0.5))
-@test_throws ArgumentError study_measure!(s6, :erp; ch = "all", method = :mt)
+@test_throws ArgumentError study_measure!(s6, :avg; ch = "all", method = :mt)
 @test_throws ArgumentError study_measure!(s6, :xyz; ch = "all")
 # spectra and time-frequency power (linear units)
 study_measure!(st, :psd; ch = "all", flim = (0, 40))
@@ -447,9 +447,9 @@ ee = erds_tf(keep_epoch(e; ep = collect(1:2:20)); ch = ["Fp1", "Cz"], bl = (0, 0
 @test_throws ArgumentError study_measure!(st, :erds; ch = "Cz", bl = (0, 0.5), db = true)
 @test_throws ArgumentError study_measure!(st, :tf; ch = "Cz", bl = (0, 0.5))
 
-@info "Test: study_average()"
-a = study_average(st, :erp)
-x = st.measures[:erp].data
+@info "Test: study_averages()"
+a = study_averages(st, :avg)
+x = st.measures[:avg].data
 @test a.levels.group == ["p", "p", "c", "c"] && a.levels.condition == ["a", "b", "a", "b"]
 @test a.levels.n == [2, 2, 2, 2]
 # group p: subject 01 (sessions 1 and 2 averaged first) and subject 03
@@ -462,60 +462,60 @@ s01 = (x[1, 1, :, :] .+ x[2, 1, :, :]) ./ 2
 @test isnan(a.sd[1, 2, 1])
 @test a.levels.n[1] == 2
 # all subjects, one condition
-a = study_average(st, :erp; by = Symbol[], condition = "a")
+a = study_averages(st, :avg; by = Symbol[], condition = "a")
 @test DataFrames.nrow(a.levels) == 1 && a.levels.n == [4]
 @test a.data[1, 1, :] ≈ (s01[1, :] .+ x[3, 1, 1, :] .+ x[4, 1, 1, :] .+ x[5, 1, 1, :]) ./ 4
 # sessions as levels: recordings not averaged over sessions
-a = study_average(st, :erp; by = [:group, :session], condition = "a")
+a = study_averages(st, :avg; by = [:group, :session], condition = "a")
 @test a.levels.session == ["1", "2", "1"] && a.levels.n == [2, 1, 2]
 @test a.data[2, :, :] ≈ x[2, 1, :, :]
 # power in dB: each subject converted before averaging
-a = study_average(st, :psd; by = :group, condition = "b")
+a = study_averages(st, :psd; by = :group, condition = "b")
 xp = st.measures[:psd].data
 @test a.db
 @test a.data[2, 1, 2:end] ≈
       (10 .* log10.(xp[3, 2, 1, 2:end]) .+ 10 .* log10.(xp[5, 2, 1, 2:end])) ./ 2
-a = study_average(st, :psd; db = false, condition = "b")
+a = study_averages(st, :psd; db = false, condition = "b")
 @test !a.db && a.data[2, 1, :] ≈ (xp[3, 2, 1, :] .+ xp[5, 2, 1, :]) ./ 2
-a = study_average(st, :itpc)
+a = study_averages(st, :itpc)
 @test size(a.data) == (4, 2, size(st.measures[:itpc].data)[4:5]...) && !a.db
 @test a.data[1, 1, :, :] ≈ st.measures[:itpc].data[1, 1, 1, :, :]
-a = study_average(st, :tf)
+a = study_averages(st, :tf)
 @test size(a.data) == (4, 2, size(st.measures[:tf].data)[4:5]...)
 # excluded recordings are left out
 s7 = deepcopy(st)
 s7.design.include[4] = false
-a = study_average(s7, :erp; condition = "a")
+a = study_averages(s7, :avg; condition = "a")
 @test a.levels.n == [1, 2] && a.data[1, :, :] ≈ s01
-@test_throws ArgumentError study_average(st, :erp; by = :xyz)
-@test_throws ArgumentError study_average(st, :erp; condition = "x")
-@test_throws ArgumentError study_average(study_create(files; root = root), :erp)
+@test_throws ArgumentError study_averages(st, :avg; by = :xyz)
+@test_throws ArgumentError study_averages(st, :avg; condition = "x")
+@test_throws ArgumentError study_averages(study_create(files; root = root), :avg)
 # included recordings without the measure
 s7.design.include[4] = true
 s7.design.file[4] = "x.hdf"
-@test_throws ArgumentError study_average(s7, :erp)
+@test_throws ArgumentError study_averages(s7, :avg)
 
-@info "Test: study_erp()"
-g = study_erp(st; condition = "a", group = "p")
-@test datatype(g) == "erp" && nepochs(g) == 3
+@info "Test: study_avg()"
+g = study_avg(st; condition = "a", group = "p")
+@test datatype(g) == "avg" && nepochs(g) == 3
 @test g.header.recording[:nave] == 2
 @test g.epochs.source == ["grand average", "01", "03"]
-@test g.data[:, :, 1] ≈ study_average(st, :erp; condition = "a").data[1, :, :]
+@test g.data[:, :, 1] ≈ study_averages(st, :avg; condition = "a").data[1, :, :]
 @test g.data[:, :, 2] ≈ s01
 # bad channel of subject 03: the grand average
 @test g.data[2, :, 3] ≈ g.data[2, :, 1]
 @test g.epoch_time == e.epoch_time && labels(g) == labels(e)
 @test !any(g.header.recording[:bad_channel]) && isempty(g.markers)
-@test plot_erp(g; ch = "Fp1", gui = false) isa GLMakie.Figure
-@test nepochs(study_erp(st; condition = "b")) == 5
-@test_throws ArgumentError study_erp(st)
-@test_throws ArgumentError study_erp(st; condition = "a", group = "x")
+@test plot_avg(g; ch = "Fp1", gui = false) isa GLMakie.Figure
+@test nepochs(study_avg(st; condition = "b")) == 5
+@test_throws ArgumentError study_avg(st)
+@test_throws ArgumentError study_avg(st; condition = "a", group = "x")
 
 @info "Test: study_stats()"
-x = st.measures[:erp].data
+x = st.measures[:avg].data
 s01a, s01b = (x[1, 1, :, :] .+ x[2, 1, :, :]) ./ 2, (x[1, 2, :, :] .+ x[2, 2, :, :]) ./ 2
 # between groups (p: 01, 03; c: 02, 04), one condition, no correction
-r = study_stats(st, :erp; condition = "a", correction = :none)
+r = study_stats(st, :avg; condition = "a", correction = :none)
 gp = permutedims(cat(s01a, x[4, 1, :, :]; dims = 3), (3, 1, 2))
 gc = permutedims(cat(x[3, 1, :, :], x[5, 1, :, :]; dims = 3), (3, 1, 2))
 mt = mass_ttest(gp, gc)
@@ -524,12 +524,12 @@ mt = mass_ttest(gp, gc)
 @test size(r.stat) == (4, epoch_len(e)) && isempty(r.clusters)
 # bad channel Fp2 of subject 03: one subject in group p, no test
 @test all(isnan, r.stat[2, :])
-r = study_stats(st, :erp; condition = "a", correction = :fdr)
+r = study_stats(st, :avg; condition = "a", correction = :fdr)
 @test isequal(r.p_adj, p_adjust(mt.p)) && r.mask == (.!isnan.(r.p_adj) .& (r.p_adj .< 0.05))
-r = study_stats(st, :erp; condition = "a", levels = ["c", "p"], correction = :none)
+r = study_stats(st, :avg; condition = "a", levels = ["c", "p"], correction = :none)
 @test isequal(r.stat, -mt.t)
 # within subjects: conditions (paired)
-r = study_stats(st, :erp; factor = :condition, correction = :none)
+r = study_stats(st, :avg; factor = :condition, correction = :none)
 ya =
     permutedims(cat(s01a, x[3, 1, :, :], x[4, 1, :, :], x[5, 1, :, :]; dims = 3), (3, 1, 2))
 yb =
@@ -537,10 +537,10 @@ yb =
 mt = mass_ttest(ya, yb; paired = true)
 @test r.test === :ttest_paired && r.levels == ["a", "b"] && r.n == [4]
 @test isequal(r.stat, mt.t)
-r = study_stats(st, :erp; factor = :condition, group = "c", correction = :none)
+r = study_stats(st, :avg; factor = :condition, group = "c", correction = :none)
 @test r.n == [2]
 # cluster-based permutation test
-r = study_stats(st, :erp; factor = :condition, nperm = 100, rng = Random.Xoshiro(1),
+r = study_stats(st, :avg; factor = :condition, nperm = 100, rng = Random.Xoshiro(1),
     ch_adj = trues(4, 4))
 @test r.correction === :cluster && isequal(r.stat, mt.t)
 @test DataFrames.nrow(r.clusters) == maximum(r.cluster_id)
@@ -559,13 +559,13 @@ v = study_values(st, :itpc; ch = "Cz", flim = (4, 8), tlim = (0.5, 1.5))
 r = study_stats(st, :tf; condition = "a", correction = :holm)
 @test size(r.stat) == size(st.measures[:tf].data)[3:end]
 # sessions: only subject 01 has two sessions
-@test_throws ArgumentError study_stats(st, :erp; factor = :session, condition = "a")
-@test_throws ArgumentError study_stats(st, :erp)
-@test_throws ArgumentError study_stats(st, :erp; condition = "a", factor = :xyz)
-@test_throws ArgumentError study_stats(st, :erp; condition = "a", levels = ["p"])
-@test_throws ArgumentError study_stats(st, :erp; factor = :condition, condition = "a")
-@test_throws ArgumentError study_stats(st, :erp; condition = "a", group = "p")
-@test_throws ArgumentError study_stats(st, :erp; factor = :subject, condition = "a")
+@test_throws ArgumentError study_stats(st, :avg; factor = :session, condition = "a")
+@test_throws ArgumentError study_stats(st, :avg)
+@test_throws ArgumentError study_stats(st, :avg; condition = "a", factor = :xyz)
+@test_throws ArgumentError study_stats(st, :avg; condition = "a", levels = ["p"])
+@test_throws ArgumentError study_stats(st, :avg; factor = :condition, condition = "a")
+@test_throws ArgumentError study_stats(st, :avg; condition = "a", group = "p")
+@test_throws ArgumentError study_stats(st, :avg; factor = :subject, condition = "a")
 
 @info "Test: study_stats() mixed design (groups × visits)"
 # 8 subjects (group p: m1–m4, group c: m5–m8) × visits 1–3 (m8 without visit 3);
@@ -593,8 +593,8 @@ for s = 1:8, v = 1:3
 end
 mxs = study_create(mxs_files; subject = mxs_subj, session = mxs_ses, group = mxs_grp,
     root = mxs_root)
-study_measure!(mxs, :erp; ch = "all")
-mxs_m = mxs.measures[:erp]
+study_measure!(mxs, :avg; ch = "all")
+mxs_m = mxs.measures[:avg]
 mxs_ca = findfirst(==("a"), mxs_m.conditions)
 # subjects × visits × channels × time points of condition c
 function mxs_G(ss, vs, c)
@@ -606,7 +606,7 @@ function mxs_G(ss, vs, c)
     return A
 end
 # 2 groups × 3 visits: F; m8 (no visit 3) left out
-mxs_r = study_stats(mxs, :erp; factor = [:group, :session], condition = "a",
+mxs_r = study_stats(mxs, :avg; factor = [:group, :session], condition = "a",
     correction = :none)
 mxs_ref = mass_anova_mixed(mxs_G(1:4, 1:3, mxs_ca), mxs_G(5:7, 1:3, mxs_ca))
 @test mxs_r.test === :anova_mixed && mxs_r.effect === :interaction
@@ -615,33 +615,33 @@ mxs_ref = mass_anova_mixed(mxs_G(1:4, 1:3, mxs_ca), mxs_G(5:7, 1:3, mxs_ca))
 @test mxs_r.stat ≈ mxs_ref.interaction.f && mxs_r.p ≈ mxs_ref.interaction.p
 # sphericity correction (default: Greenhouse-Geisser) of the F-tests of 3 visits
 @test mxs_r.sphericity === :gg && mxs_r.eps ≈ mxs_ref.interaction.eps
-@test study_stats(mxs, :erp; factor = [:group, :session], condition = "a",
+@test study_stats(mxs, :avg; factor = [:group, :session], condition = "a",
     correction = :none, sphericity = :none).p ≈ mass_anova_mixed(mxs_G(1:4, 1:3, mxs_ca),
     mxs_G(5:7, 1:3, mxs_ca); sphericity = :none).interaction.p
 # repeated-measures ANOVA of the visits of group p
-mxs_rm = study_stats(mxs, :erp; factor = :session, group = "p", condition = "a",
+mxs_rm = study_stats(mxs, :avg; factor = :session, group = "p", condition = "a",
     correction = :none, sphericity = :hf)
 mxs_rmr = mass_anova_rm(mxs_G(1:4, 1:3, mxs_ca); sphericity = :hf)
 @test mxs_rm.test === :anova_rm && mxs_rm.p ≈ mxs_rmr.p && mxs_rm.eps ≈ mxs_rmr.eps
-@test_throws ArgumentError study_stats(mxs, :erp; factor = :session, condition = "a",
+@test_throws ArgumentError study_stats(mxs, :avg; factor = :session, condition = "a",
     sphericity = :xyz)
 # 2 groups: the group effect has 1 degree of freedom (signed t, t² = F)
-@test study_stats(mxs, :erp; factor = [:group, :session], effect = :group,
+@test study_stats(mxs, :avg; factor = [:group, :session], effect = :group,
     condition = "a", correction = :none).stat .^ 2 ≈ mxs_ref.between.f
-@test study_stats(mxs, :erp; factor = [:group, :session], effect = :session,
+@test study_stats(mxs, :avg; factor = [:group, :session], effect = :session,
     condition = "a", correction = :none).stat ≈ mxs_ref.within.f
-mxs_rr = study_stats(mxs, :erp; factor = [:session, :group], condition = "a",
+mxs_rr = study_stats(mxs, :avg; factor = [:session, :group], condition = "a",
     correction = :none)
 @test mxs_rr.levels == [["1", "2", "3"], ["p", "c"]] && mxs_rr.stat ≈ mxs_r.stat
 # 2 groups × 2 visits: signed t of the differences (visit 1 − visit 2), m8 included
 mxs_d(ss) = mxs_G(ss, 1:1, mxs_ca)[:, 1, :, :] .- mxs_G(ss, 2:2, mxs_ca)[:, 1, :, :]
-mxs_t = study_stats(mxs, :erp; factor = [:group, :session],
+mxs_t = study_stats(mxs, :avg; factor = [:group, :session],
     levels = [String[], ["1", "2"]], condition = "a", correction = :none, tail = :left)
 @test mxs_t.test === :ttest_mixed && mxs_t.n == [4, 4]
 @test mxs_t.stat ≈ mass_ttest(mxs_d(1:4), mxs_d(5:8)).t
 @test mxs_t.p ≈ mass_ttest(mxs_d(1:4), mxs_d(5:8); tail = :left).p
 # cluster-based permutation test: the interaction at Cz
-mxs_c = study_stats(mxs, :erp; factor = [:group, :session],
+mxs_c = study_stats(mxs, :avg; factor = [:group, :session],
     levels = [String[], ["1", "2"]], condition = "a", nperm = 200, rng = Xoshiro(1))
 @test mxs_c.clusters.p[1] < 0.05 && mxs_c.clusters.sign[1] == -1
 @test mxs_m.labels[mxs_cz] == "Cz" && any(mxs_c.mask[mxs_cz, :])
@@ -650,48 +650,48 @@ mxs_c = study_stats(mxs, :erp; factor = [:group, :session],
 @test mxs_c.sphericity === :none && all(mxs_c.eps .== 1)
 @test NA._study_stats_label(mxs_r) == "group × session"
 @test NA._study_stats_label(
-    study_stats(mxs, :erp; factor = [:group, :session],
+    study_stats(mxs, :avg; factor = [:group, :session],
         effect = :session, condition = "a", correction = :none),
 ) == "session: 1, 2, 3"
 @test NA._study_stats_t(mxs_c) && !NA._study_stats_t(mxs_r)
 @test plot_study_stats(mxs_c) isa GLMakie.Figure
 @test plot_study_stats(mxs_r) isa GLMakie.Figure
 @test plot_study_clusters(mxs_c) isa GLMakie.Figure
-@test plot_study_erp(mxs; ch = "Cz", factor = :session, group = "p", condition = "a",
+@test plot_study_avg(mxs; ch = "Cz", factor = :session, group = "p", condition = "a",
     stats = mxs_c) isa GLMakie.Figure
 # groups × conditions at one visit
-mxs_gc = study_stats(mxs, :erp; factor = [:group, :condition], session = "1",
+mxs_gc = study_stats(mxs, :avg; factor = [:group, :condition], session = "1",
     correction = :none)
 mxs_dc(ss) = mxs_G(ss, 1:1, 1)[:, 1, :, :] .- mxs_G(ss, 1:1, 2)[:, 1, :, :]
 @test mxs_gc.levels == [["p", "c"], mxs_m.conditions] && mxs_gc.test === :ttest_mixed
 @test mxs_gc.stat ≈ mass_ttest(mxs_dc(1:4), mxs_dc(5:8)).t
 # follow-up: the groups at visit 2
-mxs_fu = study_stats(mxs, :erp; condition = "a", session = "2", correction = :none)
+mxs_fu = study_stats(mxs, :avg; condition = "a", session = "2", correction = :none)
 @test mxs_fu.n == [4, 4] && mxs_fu.effect === :group
 @test mxs_fu.stat ≈ mass_ttest(mxs_G(1:4, 2:2, mxs_ca)[:, 1, :, :],
     mxs_G(5:8, 2:2, mxs_ca)[:, 1, :, :]).t
-@test_throws ArgumentError study_stats(mxs, :erp; factor = [:session, :condition],
+@test_throws ArgumentError study_stats(mxs, :avg; factor = [:session, :condition],
     condition = "a")
-@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :subject])
-@test_throws ArgumentError study_stats(mxs, :erp; factor = [:subject, :session],
+@test_throws ArgumentError study_stats(mxs, :avg; factor = [:group, :subject])
+@test_throws ArgumentError study_stats(mxs, :avg; factor = [:subject, :session],
     condition = "a")
-@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :session],
+@test_throws ArgumentError study_stats(mxs, :avg; factor = [:group, :session],
     condition = "a", effect = :xyz)
-@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :session],
+@test_throws ArgumentError study_stats(mxs, :avg; factor = [:group, :session],
     condition = "a", levels = ["1", "2"])
-@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :session],
+@test_throws ArgumentError study_stats(mxs, :avg; factor = [:group, :session],
     condition = "a", group = "p")
-@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :session],
+@test_throws ArgumentError study_stats(mxs, :avg; factor = [:group, :session],
     condition = "a", tail = :right)
-@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :session],
+@test_throws ArgumentError study_stats(mxs, :avg; factor = [:group, :session],
     condition = "a", levels = [["p"], String[]])
-@test_throws ArgumentError study_stats(mxs, :erp; factor = [:group, :condition],
+@test_throws ArgumentError study_stats(mxs, :avg; factor = [:group, :condition],
     condition = "a")
-@test_throws ArgumentError study_stats(mxs, :erp; factor = :session, condition = "a",
+@test_throws ArgumentError study_stats(mxs, :avg; factor = :session, condition = "a",
     session = "1")
-@test_throws ArgumentError study_stats(mxs, :erp; condition = "a", session = "9")
-@test_throws ArgumentError study_stats(mxs, :erp; condition = "a", effect = :interaction)
-@test_throws ArgumentError study_stats(mxs, :erp; condition = "a",
+@test_throws ArgumentError study_stats(mxs, :avg; condition = "a", session = "9")
+@test_throws ArgumentError study_stats(mxs, :avg; condition = "a", effect = :interaction)
+@test_throws ArgumentError study_stats(mxs, :avg; condition = "a",
     levels = [["p"], ["c"]])
 
 @info "Test: save_study() / load_study()"
@@ -702,11 +702,22 @@ save_study(st; file_name = sf)
 s8 = load_study(sf)
 @test s8.name == "test" && s8.notes == "n" && s8.root == st.root && s8.design == st.design
 @test s8.history == st.history
-@test sort(collect(keys(s8.measures))) == [:erds, :erp, :itpc, :psd, :tf]
-@test isequal(s8.measures[:erp].data, st.measures[:erp].data)
+@test sort(collect(keys(s8.measures))) == [:avg, :erds, :itpc, :psd, :tf]
+@test isequal(s8.measures[:avg].data, st.measures[:avg].data)
 @test s8.measures[:psd].params == st.measures[:psd].params
 # HDF5 encoding: measures and design restored with their types
 @test isequal(s8.measures, st.measures)
+# the measure :avg was :erp in studies of v0.28.0 and older
+let so = deepcopy(st), f = joinpath(root, "study_old.hdf")
+    so.measures[:erp] = merge(pop!(so.measures, :avg), (kind = :erp,))
+    save_study(so; file_name = f)
+    @test isequal(load_study(f).measures, st.measures)
+end
+# the old name of the measure, until version 0.30
+if NA._VER < v"0.30-"
+    @test isequal(study_averages(st, :erp).data, study_averages(st, :avg).data)
+    @test study_values(st, :erp; ch = "Cz") == study_values(st, :avg; ch = "Cz")
+end
 @test typeof(s8.measures[:tf]) == typeof(st.measures[:tf])
 @test eltype.(eachcol(s8.design)) == eltype.(eachcol(st.design))
 # root layout of files saved with JLD2 by NeuroAnalyzer before v0.26.12 → clear error
@@ -726,12 +737,12 @@ s9 = load_study(sf; root = root)
 @test_throws ArgumentError load_study(joinpath(root, files[1]))
 @test_throws ArgumentError load_neuro(sf)
 
-@info "Test: plot_study_erp()"
-x = st.measures[:erp].data
-m_erp = st.measures[:erp]
+@info "Test: plot_study_avg()"
+x = st.measures[:avg].data
+m_erp = st.measures[:avg]
 d_erp, i_erp = NA._study_measure_rows(st, m_erp)
 # conditions (within subjects): subject 01 = mean of its 2 sessions
-lv, S, subj = NA._study_level_erps(
+lv, S, subj = NA._study_level_avgs(
     m_erp, d_erp, i_erp, [1]; factor = :condition, levels = nothing,
     condition = nothing,
     group = nothing,
@@ -740,7 +751,7 @@ lv, S, subj = NA._study_level_erps(
 @test S[1][1, :] ≈ (x[1, 1, 1, :] .+ x[2, 1, 1, :]) ./ 2
 @test S[2][3, :] ≈ x[4, 2, 1, :]
 # groups (between subjects), region of interest: mean of Fp1 and Fp2; Fp2 is bad in 03
-lv, S, subj = NA._study_level_erps(
+lv, S, subj = NA._study_level_avgs(
     m_erp, d_erp, i_erp, [1, 2]; factor = :group, levels = ["c", "p"], condition = "a",
     group = nothing,
 )
@@ -757,27 +768,27 @@ g = NA._ga_band(S[1], :sd)
 @test g.ul .- g.m ≈ vec(std(S[1]; dims = 1))
 @test NA._true_runs([false, true, true, false, true]) == [(2, 3), (5, 5)]
 # plots
-@test plot_study_erp(st; ch = "Fp1") isa GLMakie.Figure
-@test plot_study_erp(st; ch = ["Fp1", "Fp2"], factor = :group, condition = "a",
+@test plot_study_avg(st; ch = "Fp1") isa GLMakie.Figure
+@test plot_study_avg(st; ch = ["Fp1", "Fp2"], factor = :group, condition = "a",
     subjects = true, diff = true, band = :se) isa GLMakie.Figure
-r = study_stats(st, :erp; factor = :condition, correction = :none)
-@test plot_study_erp(st; ch = "Cz", diff = true, stats = r, yrev = true, mono = true) isa
+r = study_stats(st, :avg; factor = :condition, correction = :none)
+@test plot_study_avg(st; ch = "Cz", diff = true, stats = r, yrev = true, mono = true) isa
       GLMakie.Figure
-@test plot_study_erp(st; ch = "Cz", factor = :session, condition = "a") isa GLMakie.Figure
-@test plot_study_erp(st; ch = "Cz", factor = :group, condition = "a", band = :sd,
+@test plot_study_avg(st; ch = "Cz", factor = :session, condition = "a") isa GLMakie.Figure
+@test plot_study_avg(st; ch = "Cz", factor = :group, condition = "a", band = :sd,
     diff = true) isa GLMakie.Figure
 @test plot_study_psd(st; ch = "Cz", band = :sd, diff = true) isa GLMakie.Figure
-@test_throws ArgumentError plot_study_erp(st; ch = "X")
-@test_throws ArgumentError plot_study_erp(st; ch = "Cz", factor = :group)
-@test_throws ArgumentError plot_study_erp(st; ch = "Cz", levels = ["a", "z"])
-@test_throws ArgumentError plot_study_erp(st; ch = "Cz", factor = :group, condition = "a",
+@test_throws ArgumentError plot_study_avg(st; ch = "X")
+@test_throws ArgumentError plot_study_avg(st; ch = "Cz", factor = :group)
+@test_throws ArgumentError plot_study_avg(st; ch = "Cz", levels = ["a", "z"])
+@test_throws ArgumentError plot_study_avg(st; ch = "Cz", factor = :group, condition = "a",
     levels = ["p"], diff = true)
-@test_throws ArgumentError plot_study_erp(st; ch = "Cz", stats = (kind = :psd,))
+@test_throws ArgumentError plot_study_avg(st; ch = "Cz", stats = (kind = :psd,))
 
 @info "Test: plot_study_psd()"
 m_psd = st.measures[:psd]
 d_psd, i_psd = NA._study_measure_rows(st, m_psd)
-lv, S, subj = NA._study_level_erps(
+lv, S, subj = NA._study_level_avgs(
     m_psd, d_psd, i_psd, [3]; factor = :condition, levels = ["b"], condition = nothing,
     group = nothing, db = true,
 )
@@ -831,13 +842,13 @@ re = study_stats(st, :erds; factor = :condition, correction = :none)
       GLMakie.Figure
 v = study_values(st, :erds; ch = "Cz", flim = (8, 12), tlim = (0.5, 1.5))
 @test all(isfinite, v.value)
-a = study_average(st, :erds)
+a = study_averages(st, :erds)
 @test size(a.data) == (4, 2, size(st.measures[:erds].data)[4:5]...) && !a.db
 @test_throws ArgumentError plot_study_erds(st; ch = "O1")
 @test_throws ArgumentError plot_study_erds(st; ch = "Cz", stats = rt)
 
 @info "Test: cluster_summary(), plot_study_clusters()"
-rc = study_stats(st, :erp; factor = :condition, nperm = 100, rng = Random.Xoshiro(1),
+rc = study_stats(st, :avg; factor = :condition, nperm = 100, rng = Random.Xoshiro(1),
     ch_adj = trues(4, 4))
 @test length(rc.null) == 100 && isfinite(rc.threshold)
 cs = cluster_summary(rc)
@@ -857,7 +868,7 @@ rct = study_stats(st, :tf; factor = :condition, nperm = 50, rng = Random.Xoshiro
 cst = cluster_summary(rct)
 @test :f_start in propertynames(cst) && :t_start in propertynames(cst)
 @test plot_study_clusters(rct) isa GLMakie.Figure
-rcn = study_stats(st, :erp; factor = :condition, correction = :none)
+rcn = study_stats(st, :avg; factor = :condition, correction = :none)
 @test isempty(rcn.null) && isnan(rcn.threshold)
 @test_throws ArgumentError cluster_summary(rcn)
 @test_throws ArgumentError plot_study_clusters(rcn)
@@ -870,11 +881,11 @@ lbl = ["O1", "Fp1-avg", "Cz", "T3", "Fz", "F4", "F7", "P3", "EOG", "Pz", "F3"]
       ["Fp1-avg", "F7", "F3", "Fz", "F4", "Cz", "T3", "P3", "Pz", "O1", "EOG"]
 @test NA._channel_region("C4")[1] == "central"
 @test NA._channel_region("ECG")[1] == "other"
-r = study_stats(st, :erp; factor = :condition, correction = :none)
+r = study_stats(st, :avg; factor = :condition, correction = :none)
 @test plot_study_stats(r) isa GLMakie.Figure
 @test plot_study_stats(r; value = :p, sig = :both, order = :none, mono = true) isa
       GLMakie.Figure
-r3 = study_stats(st, :erp; condition = "a", levels = ["p", "c"], correction = :fdr)
+r3 = study_stats(st, :avg; condition = "a", levels = ["p", "c"], correction = :fdr)
 @test plot_study_stats(r3; value = :p_adj, sig = :dim) isa GLMakie.Figure
 @test_throws ArgumentError plot_study_stats((a = 1,))
 @test_throws ArgumentError plot_study_stats(r; value = :x)
@@ -890,7 +901,7 @@ lv, A, subj = NA._study_level_data(
 @test size(A[1]) == (2, 4, length(m_erp.t))
 @test A[2][1, :, :] ≈ (x[1, 1, :, :] .+ x[2, 1, :, :]) ./ 2
 @test all(isnan, A[2][2, 2, :])
-r = study_stats(st, :erp; factor = :condition, correction = :none)
+r = study_stats(st, :avg; factor = :condition, correction = :none)
 # (the locations of the test recording have no coordinates)
 @test_throws ArgumentError plot_study_topo(st)
 l1020 = import_locs(joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
@@ -920,7 +931,7 @@ rp = study_stats(st, :psd; factor = :condition, correction = :none)
 @info "Test: study_values()"
 tw = (0.2, 0.4)
 ti = (m_erp.t .>= 0.2) .& (m_erp.t .<= 0.4)
-v = study_values(st, :erp; ch = ["Fp1", "Fp2"], tlim = tw)
+v = study_values(st, :avg; ch = ["Fp1", "Fp2"], tlim = tw)
 @test propertynames(v) == [:subject, :group, :condition, :value, :n_points, :age]
 @test nrow(v) == 8 && v.condition == repeat(["a", "b"]; inner = 4)
 @test v.subject == repeat(["01", "02", "03", "04"], 2) &&
@@ -929,7 +940,7 @@ v = study_values(st, :erp; ch = ["Fp1", "Fp2"], tlim = tw)
 @test v.value[1] ≈ mean((x[1, 1, 1:2, ti] .+ x[2, 1, 1:2, ti]) ./ 2)
 @test v.n_points[1] == 2 * count(ti)
 @test v.value[3] ≈ mean(x[4, 1, 1, ti]) && v.n_points[3] == count(ti)
-vs = study_values(st, :erp; ch = "Cz", condition = "b", sessions = true)
+vs = study_values(st, :avg; ch = "Cz", condition = "b", sessions = true)
 @test nrow(vs) == 5 && vs.session == st.design.session
 @test vs.value[2] ≈ mean(x[2, 2, findfirst(==("Cz"), m_erp.labels), :])
 fi = (m_psd.f .>= 8) .& (m_psd.f .<= 13)
@@ -942,52 +953,52 @@ vt = study_values(st, :tf; ch = "Cz", flim = (5, 20), tlim = (0.5, 1.5))
 @test nrow(vt) == 8 && all(isfinite, vt.value)
 # points of a cluster (default: the smallest p-value)
 id = rc.clusters.id[argmin(rc.clusters.p)]
-vc = study_values(st, :erp; stats = rc)
+vc = study_values(st, :avg; stats = rc)
 @test vc.value[4] ≈ mean(x[5, 1, :, :][rc.cluster_id .== id])
-@test study_values(st, :erp; stats = rc, cluster = rc.clusters.id[end]).value[4] ≈
+@test study_values(st, :avg; stats = rc, cluster = rc.clusters.id[end]).value[4] ≈
       mean(x[5, 1, :, :][rc.cluster_id .== rc.clusters.id[end]])
-@test_throws ArgumentError study_values(st, :erp; stats = rc, cluster = 999)
-@test_throws ArgumentError study_values(st, :erp; stats = rc, ch = "Cz")
+@test_throws ArgumentError study_values(st, :avg; stats = rc, cluster = 999)
+@test_throws ArgumentError study_values(st, :avg; stats = rc, ch = "Cz")
 @test_throws ArgumentError study_values(st, :psd; stats = rc)
-@test_throws ArgumentError study_values(st, :erp; cluster = 1)
-@test_throws ArgumentError study_values(st, :erp; stats = rcn, cluster = 1)
+@test_throws ArgumentError study_values(st, :avg; cluster = 1)
+@test_throws ArgumentError study_values(st, :avg; stats = rcn, cluster = 1)
 @test_throws ArgumentError study_values(st, :psd; tlim = (0, 1))
-@test_throws ArgumentError study_values(st, :erp; flim = (1, 2))
-@test_throws ArgumentError study_values(st, :erp; tlim = (5, 6))
-@test_throws ArgumentError study_values(st, :erp; tlim = (0.4, 0.2))
-@test_throws ArgumentError study_values(st, :erp; ch = "X")
-@test_throws ArgumentError study_values(st, :erp; condition = "z")
+@test_throws ArgumentError study_values(st, :avg; flim = (1, 2))
+@test_throws ArgumentError study_values(st, :avg; tlim = (5, 6))
+@test_throws ArgumentError study_values(st, :avg; tlim = (0.4, 0.2))
+@test_throws ArgumentError study_values(st, :avg; ch = "X")
+@test_throws ArgumentError study_values(st, :avg; condition = "z")
 
 @info "Test: plot_study_values(), plot_study_covariate()"
-@test plot_study_values(st, :erp; ch = "Cz", tlim = tw) isa GLMakie.Figure
-@test plot_study_values(st, :erp; stats = rc, factor = :group, condition = "a",
+@test plot_study_values(st, :avg; ch = "Cz", tlim = tw) isa GLMakie.Figure
+@test plot_study_values(st, :avg; stats = rc, factor = :group, condition = "a",
     type = :violin, mono = true) isa GLMakie.Figure
 @test plot_study_values(st, :psd; ch = "Cz", flim = (8, 13), factor = :session,
     condition = "a", type = :strip) isa GLMakie.Figure
 @test plot_study_values(st, :tf; ch = "Cz", group = "p", lines = false,
     levels = ["b", "a"]) isa GLMakie.Figure
-@test_throws ArgumentError plot_study_values(st, :erp; type = :x)
-@test_throws ArgumentError plot_study_values(st, :erp; factor = :group)
-@test_throws ArgumentError plot_study_values(st, :erp; factor = :group, condition = "a",
+@test_throws ArgumentError plot_study_values(st, :avg; type = :x)
+@test_throws ArgumentError plot_study_values(st, :avg; factor = :group)
+@test_throws ArgumentError plot_study_values(st, :avg; factor = :group, condition = "a",
     group = "p")
-@test_throws ArgumentError plot_study_values(st, :erp; condition = "a")
-@test_throws ArgumentError plot_study_values(st, :erp; levels = ["z"])
-@test_throws ArgumentError plot_study_values(st, :erp; factor = :x, condition = "a")
-@test plot_study_covariate(st, :erp; covariate = :age, ch = "Cz", condition = "a") isa
+@test_throws ArgumentError plot_study_values(st, :avg; condition = "a")
+@test_throws ArgumentError plot_study_values(st, :avg; levels = ["z"])
+@test_throws ArgumentError plot_study_values(st, :avg; factor = :x, condition = "a")
+@test plot_study_covariate(st, :avg; covariate = :age, ch = "Cz", condition = "a") isa
       GLMakie.Figure
 @test plot_study_covariate(st, :psd; covariate = :age, flim = (8, 13), condition = "b",
     by = nothing, mono = true) isa GLMakie.Figure
-@test plot_study_covariate(st, :erp; covariate = :age, stats = rc, condition = "a",
+@test plot_study_covariate(st, :avg; covariate = :age, stats = rc, condition = "a",
     group = "p") isa GLMakie.Figure
-@test_throws ArgumentError plot_study_covariate(st, :erp; covariate = :age)
+@test_throws ArgumentError plot_study_covariate(st, :avg; covariate = :age)
 @test_throws ArgumentError plot_study_covariate(
     st,
-    :erp;
+    :avg;
     covariate = :group,
     condition = "a",
 )
-@test_throws ArgumentError plot_study_covariate(st, :erp; covariate = :x, condition = "a")
-@test_throws ArgumentError plot_study_covariate(st, :erp; covariate = :age, condition = "a",
+@test_throws ArgumentError plot_study_covariate(st, :avg; covariate = :x, condition = "a")
+@test_throws ArgumentError plot_study_covariate(st, :avg; covariate = :age, condition = "a",
     by = :x)
 
 @info "Test: study_overview(), plot_study_overview()"
@@ -1046,7 +1057,7 @@ study_measure!(sfc, :fc; ch = ["Fp1", "Cz"], fun = :ppc, flo = (4, 8), fhi = (16
 @test_throws ArgumentError study_measure!(sfc, :fc; ch = "all", fun = :plv,
     exclude_bad_channels = true)
 @test_throws ArgumentError study_measure!(sfc, :fc; ch = "Cz", fun = :plv)
-@test_throws ArgumentError study_measure!(sfc, :erp; ch = "all", fun = :plv)
+@test_throws ArgumentError study_measure!(sfc, :avg; ch = "all", fun = :plv)
 @test_throws ArgumentError study_stats(sfc, :wpli)
 # statistics: one test per pair; cluster test with pair adjacency (network-based statistic)
 rfc = study_stats(sfc, :plv; factor = :condition, correction = :fdr)
@@ -1065,9 +1076,9 @@ fm = fc_matrix(rfc)
 @test isequal(fc_matrix([1.0, 2.0], [1 2; 2 1], 2; symmetric = false), [NaN 1.0; 2.0 NaN])
 @test_throws ArgumentError fc_matrix([1.0], [1 2; 2 1], 2)
 @test_throws ArgumentError fc_matrix(
-    study_stats(st, :erp; condition = "a", correction = :none),
+    study_stats(st, :avg; condition = "a", correction = :none),
 )
-afc = study_average(sfc, :wpli_d)
+afc = study_averages(sfc, :wpli_d)
 @test afc.kind === :fc && afc.measure === :wpli_d && size(afc.data) == (4, 6, 1)
 @test fc_matrix(afc; value = :data, level = 2)[1, 3] == afc.data[2, 2, 1]
 # subject-level values of pairs
@@ -1105,7 +1116,7 @@ study_measure!(sfc, :fc; ch = "all", fun = :imcoh, flim = (1, 30))
 study_measure!(sfc, :fc; ch = "all", fun = :psi, flim = (4, 30))
 mpsi = sfc.measures[:psi]
 @test mpsi.layout === :anti && size(mpsi.data) == (5, 2, 6, 1)
-apsi = fc_matrix(study_average(sfc, :psi); value = :data)
+apsi = fc_matrix(study_averages(sfc, :psi); value = :data)
 @test isequal(apsi, -permutedims(apsi))
 # directed measures fitted to all epochs (Granger causality); nperm is not used
 study_measure!(sfc, :fc; ch = "all", fun = :granger, order = 3)

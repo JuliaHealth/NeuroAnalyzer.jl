@@ -48,7 +48,7 @@ Export a recording to a Neurodata Without Borders (NWB 2.x) file (read by pynwb,
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: EEG, ECoG, sEEG, iEEG, CSD or ERP object
+- `obj::NeuroAnalyzer.NEURO`: EEG, ECoG, sEEG, iEEG, CSD object or their average
 - `file_name::String`: file name (`.nwb`)
 - `session_description::String=""`: description of the session; `""`: the first line of the header notes, or the name of the source file
 - `subject_id::String=""`: subject ID; `""`: the subject ID of the header (not written if empty)
@@ -297,7 +297,7 @@ function export_nwb(
         end
 
         # epochs: trials (also one epoch with a time axis not starting at 0, e.g. ERP)
-        if nepochs(obj) > 1 || datatype(obj) == "erp" || abs(obj.epoch_time[1]) > 0.5 / fs
+        if nepochs(obj) > 1 || _is_avg(obj) || abs(obj.epoch_time[1]) > 0.5 / fs
             ep =
                 DataFrames.nrow(obj.epochs) == nepochs(obj) ? obj.epochs :
                 _epochs_table(obj)

@@ -170,9 +170,12 @@ function import_nwb(
         repeat(["eeg"], ch_n)
     end
     data_type = _nwb_datatype(ch_type)
-    # ERP written by export_nwb()
+    # average written by export_nwb() (ERP: versions before 0.29)
     isnothing(ep) ||
-        s.description != "signal exported by NeuroAnalyzer (ERP)" || (data_type = "erp")
+        !(
+            s.description in
+            "signal exported by NeuroAnalyzer " .* ("(AVG)", "(ERP)")
+        ) || (data_type = "avg")
     units = [_ch_units(t) for t in ch_type]
     bad = isnothing(el) ? zeros(Bool, ch_n) : el.bad
     prefiltering = _nwb_filtering.(
@@ -210,7 +213,7 @@ function import_nwb(
         impedance = impedance,
         bad_channels = bad,
     )
-    data_type == "erp" && (rec[:nave] = size(data, 3) - 1)
+    data_type == "avg" && (rec[:nave] = size(data, 3) - 1)
     hdr = _create_header(;
         subject = sub,
         recording = rec,

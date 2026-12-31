@@ -15,7 +15,7 @@ Load an EGI (Magstim EGI, Net Station) recording and return a `NeuroAnalyzer.NEU
 - events (all `Events_*.xml` tracks): markers of type `stim`, the event code is the value of the marker; labels, descriptions and keys of the events (e.g. of E-Prime: `cel#`, `obs#`) are extra marker columns (columns without values are skipped, labels equal to the codes as well)
 - pauses: the signal is not stored during pauses of the recording. The parts are concatenated and the joins are marked with `boundary` markers (value `PAUSE`); event times are shifted by the preceding pauses, events during a pause are placed at the join. The pauses are listed in the header notes
 - segmented files (`categories.xml`): each segment is an epoch, its category is the condition of the epoch and the epoch time is relative to the event of the segment. Segments marked as bad are rejected epochs (`obj.epochs.reject`); channels bad in all segments are bad channels, channels bad in some segments are added as markers of type `BAD` spanning these epochs
-- averaged files: one category is imported (`category`) as an object of data type `erp`, with the average as its only epoch (epoch 1, as the average of `average_epochs()`); the number of averaged segments is stored in the header notes
+- averaged files: one category is imported (`category`) as an object of data type `avg`, with the average as its only epoch (epoch 1, as the average of `average_epochs()`); the number of averaged segments is stored in the header notes
 
 **Simple binary** (`.raw`, versions 2–7: 16-bit integer, single and double precision; continuous and segmented):
 
@@ -351,7 +351,7 @@ function _import_mff(
         end
 
         if averaged && length(segs) == 1
-            data_type = "erp"
+            data_type = "avg"
             push!(notes, "Averaged segments" => segs[1].n_avg)
             nave = something(tryparse(Int64, segs[1].n_avg), 0)
         end

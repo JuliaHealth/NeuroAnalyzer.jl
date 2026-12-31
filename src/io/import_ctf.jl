@@ -12,7 +12,7 @@ Load a CTF MEG dataset (`.ds` folder) and return a `NeuroAnalyzer.NEURO` object.
 - channels: MEG sensors (axial gradiometers: type `grad`, fT), reference sensors (`meg_ref`, fT), EEG (μV), triggers (`mrk`) and other channels (type from the label or `other`)
 - gradient compensation: the signals are imported as stored; the order of the software gradiometer (0–3) is in the header notes and in the upper 16 bits of the coil types (as in FIFF files)
 - trials: consecutive trials without a break (system clock channel; without it: trials with no pre-trigger time) are joined into a continuous recording, otherwise each trial is an epoch, with the epoch time relative to the trigger (`continuous`). The classes of the trials (`ClassFile.cls`) are the conditions of the epochs; trials of the class `BAD` are marked as rejected
-- averaged datasets: one class is imported (`category`, e.g. `Average`, `PlusMinus`) as an object of data type `erf`; the number of averaged trials is in the header notes
+- averaged datasets: one class is imported (`category`, e.g. `Average`, `PlusMinus`) as an object of data type `avg`; the number of averaged trials is in the header notes
 - unfinished recordings: the empty end of the signal (system clock of 0) is skipped
 - events: markers of `MarkerFile.mrk` (type `stim`, the value is the name of the marker); without markers: changes of the trigger channels to a value other than 0 (the value is the code)
 - bad channels (`BadChannels`) and bad segments (`bad.segments`: markers of type `BAD`)

@@ -1829,7 +1829,7 @@ write(bv_h2,
         "Averaged=YES\nAveragedSegments=12\nSegmentationType=MARKERBASED\nSegmentDataPoints=10000\n",
     ))
 bv_l = import_bv(bv_h2)
-@test size(bv_l.data) == (2, 10000, 1) && datatype(bv_l) == "erp"
+@test size(bv_l.data) == (2, 10000, 1) && datatype(bv_l) == "avg"
 @test occursin("Averaged segments: 12", bv_l.header.notes)
 @test NA._nave(bv_l) == 12
 write(bv_h2, bv_seg("SegmentationType=FIXTIME\nSegmentDataPoints=999\n"))
@@ -2494,7 +2494,7 @@ k = findfirst(==("MLC11"), labels(o))
 # averaged dataset (ERF); bad channels (the names of the subject and operator were removed)
 f_ctf = joinpath(ctf_dir, "somMDYO-18av.ds")
 obj = import_ctf(f_ctf)
-@test NA.datatype(obj) == "erf" && size(obj.data) == (181, 313, 1)
+@test NA.datatype(obj) == "avg" && size(obj.data) == (181, 313, 1)
 @test obj.header.recording[:nave] == 302
 @test labels(obj)[obj.header.recording[:bad_channel]] ==
       ["MRT11", "MRT12", "MRT21", "MRT22", "MRT23", "MRT31", "MRT32"]
@@ -2561,7 +2561,7 @@ obj = import_kit(f_kit2; mrk = kit_mrk, elp = kit_elp)
 # reference values: the stored numbers multiplied by the calibration read by MNE-Python
 @test detect_format(kit_mrk) === :kit
 obj = import_kit(kit_mrk)
-@test datatype(obj) == "erf" && obj.header.recording[:nave] == NA._nave(obj) == 8
+@test datatype(obj) == "avg" && obj.header.recording[:nave] == NA._nave(obj) == 8
 @test (sr(obj), nchannels(obj), epoch_len(obj), nepochs(obj)) == (1000, 192, 1700, 1)
 @test obj.epoch_time[[1, 101]] ≈ [-0.1, 0] atol = 1e-9
 @test obj.data[1, [1, 2, 101, 1700], 1] ≈
@@ -2745,7 +2745,7 @@ ep_fif = import_fiff(f_ep)
 @test_throws ArgumentError import_fiff(f_ep; category = "x")
 # average (MNE: condition "3", 198 epochs, 94 channels)
 av_fif = import_fiff(joinpath(testfiles_path, "meg", "meg-test-average.fif"))
-@test datatype(av_fif) == "erf" && size(av_fif.data) == (94, 3001, 1) && sr(av_fif) == 6000
+@test datatype(av_fif) == "avg" && size(av_fif.data) == (94, 3001, 1) && sr(av_fif) == 6000
 @test av_fif.epoch_time[1] ≈ -0.1 && av_fif.epoch_time[end] ≈ 0.4
 @test av_fif.epochs.condition == ["3"] && occursin("198", av_fif.header.notes)
 @test av_fif.header.recording[:nave] == NA._nave(av_fif) == 198
@@ -2975,7 +2975,7 @@ end
 @info "Test: import_besa(), import_bsa()"
 # BESA averaged data (EEG.jl test files): 64 channels × 20 points, TSB = DI = 0.12207 ms
 obj = import_besa(joinpath(testfiles_path, "eeg", "eeg-test-besa.avr"))
-@test datatype(obj) == "erp" && size(obj.data) == (64, 20, 1) && sr(obj) == 8192
+@test datatype(obj) == "avg" && size(obj.data) == (64, 20, 1) && sr(obj) == 8192
 @test labels(obj)[[1, 2, 64]] == ["Fp1", "AF7", "O2"] &&
       all(==("eeg"), obj.header.recording[:channel_type])
 @test isapprox(obj.epoch_time[1], 0.12207e-3; atol = 1e-9) &&
@@ -3007,7 +3007,7 @@ om = import_besa(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul"))
       sr(om) == 8192
 @test om.header.recording[:recording_time] == "12:00:00" &&
       om.header.recording[:recording] == "Synthetic"
-@test om.header.recording[:besa]["Bins/uV"] == "1.000" && datatype(om) == "erp"
+@test om.header.recording[:besa]["Bins/uV"] == "1.000" && datatype(om) == "avg"
 @test import_recording(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul")).data ==
       obj.data
 lm = readlines(joinpath(testfiles_path, "eeg", "eeg-test-besa.mul"))
@@ -3080,7 +3080,7 @@ obj = import_egi(egi_mff)
 # values: text export of the file
 egi_avg = joinpath(testfiles_path, "eeg", "eeg-test-egi-evoked.mff")
 obj = import_egi(egi_avg)
-@test datatype(obj) == "erp" && size(obj.data) == (259, 5, 1) && sr(obj) == 250
+@test datatype(obj) == "avg" && size(obj.data) == (259, 5, 1) && sr(obj) == 250
 @test isapprox(obj.data[1:2, 1, 1], [-1842.684082, -1389.279663]; atol = 1e-6)
 @test isapprox(
     obj.data[256:259, 5, 1],
@@ -3705,6 +3705,18 @@ n = import_snirf(f_sn)
 @test all(==("nirs_hrf_hbo"), n.header.recording[:channel_type])
 @test n.epochs.condition == ["test", "2"] && nrow(n.markers) == 0
 @test n.data[:, :, 2] == n_raw.data[5:8, :, 1]
+# averages of several conditions are not an averaged object; the average of one condition is
+@test datatype(n) == "nirs"
+a_hrf = average_epochs(n; condition = "test")
+@test datatype(a_hrf) == "avg" && nepochs(a_hrf) == 1 && a_hrf.data == n.data[:, :, 1:1]
+@test all(isnan, avg_measures(a_hrf; t = (0, 5)).se)
+# two subjects: average over the subjects
+n_s2 = deepcopy(n)
+n_s2.data .*= 3
+a_hrf = average_epochs(append_epochs(n, n_s2); condition = "2")
+@test datatype(a_hrf) == "avg" && nepochs(a_hrf) == 3
+@test a_hrf.data[:, :, 1] ≈ 2 .* n.data[:, :, 2]
+@test all(isfinite, avg_measures(a_hrf; t = (0, 5)).se)
 # channel types from the SNIRF data types
 @test NA._snirf_type.(
     [1, 99999, 301, 410, 102, 99999],
@@ -4276,13 +4288,13 @@ fta = import_ft(
     joinpath(testfiles_path, "eeg", "eeg-test-fieldtrip-average.mat");
     type = :eeg,
 )
-@test datatype(fta) == "erp" && size(fta.data) == (125, 8, 1) && fta.epoch_time[1] ≈ -0.01
+@test datatype(fta) == "avg" && size(fta.data) == (125, 8, 1) && fta.epoch_time[1] ≈ -0.01
 @test fta.data[1, 1, 1] ≈ 25.6805419921875
 fta = import_ft(
     joinpath(testfiles_path, "meg", "meg-test-fieldtrip-average.mat");
     type = :meg,
 )
-@test datatype(fta) == "erf" && nepochs(fta) == 1
+@test datatype(fta) == "avg" && nepochs(fta) == 1
 # trials of different lengths (edited copy): joined, with markers
 ft_mat = NA.matread(f_ftep)
 ft_d = ft_mat["data"]
@@ -5011,7 +5023,7 @@ b2 = import_bv(f2)
 # an average
 export_bv(keep_epoch(average_epochs(e_ep); ep = 1); file_name = f2, overwrite = true)
 b2 = import_bv(f2)
-@test datatype(b2) == "erp" && nepochs(b2) == 1
+@test datatype(b2) == "avg" && nepochs(b2) == 1
 @test b2.epoch_time ≈ e_ep.epoch_time
 @test b2.epochs.condition == ["c, 1;c, 2"]
 @test occursin("SegmentDataPoints=$(epoch_len(e_ep))", read(f2, String))
@@ -5128,7 +5140,7 @@ let f_av = joinpath(tmp, "t-ave.fif"), f_ep = joinpath(tmp, "t-epo.fif")
     @test_throws ArgumentError export_fiff(erfs; file_name = f_av)
     for (k, c) in enumerate(["1", "2"])
         a = import_fiff(f_av; category = c)
-        @test datatype(a) == "erf" && a.header.recording[:nave] == naves[k]
+        @test datatype(a) == "avg" && a.header.recording[:nave] == naves[k]
         @test labels(a) == labels(erfs[k]) && a.epochs.condition == [c]
         @test isapprox(a.data[:, :, 1], erfs[k].data[:, :, 1]; rtol = 1e-6)
         @test maximum(abs.(a.epoch_time .- erfs[k].epoch_time)) < 1 / sr(a)
@@ -5247,7 +5259,26 @@ end
 
 @info "Test: data types of the exporters"
 erp_o = average_epochs(epoch(e_p; ep_len = 2))
-@test datatype(erp_o) == "erp"
+@test datatype(erp_o) == "avg"
+# data types of averages in files of v0.28.0 and older
+let f = joinpath(tmp, "old_average.hdf"), x = deepcopy(erp_o)
+    for t in ("erp", "erf", "nirs")
+        x.header.recording[:data_type] = t
+        delete!(x.header.recording, :nave)
+        save_neuro(x; file_name = f, overwrite = true)
+        y = load_neuro(f)
+        @test datatype(y) == "avg" && y.data == x.data
+        @test datatype(load_neuro(f; ep = 2:3)) == "eeg"
+    end
+    # not averages: epochs, averages of several conditions
+    x.header.recording[:data_type] = "nirs"
+    x.epochs[!, :onset] .= NaN
+    save_neuro(x; file_name = f, overwrite = true)
+    @test datatype(load_neuro(f)) == "nirs"
+    x.epochs[!, :onset] .= 1.0
+    save_neuro(x; file_name = f, overwrite = true)
+    @test datatype(load_neuro(f)) == "nirs"
+end
 @test length(export_bv(erp_o; file_name = joinpath(tmp, "erp.vhdr"))) == 3
 @test isfile(export_fiff(erp_o; file_name = joinpath(tmp, "erp-ave.fif"))[1])
 @test isfile(

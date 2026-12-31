@@ -4,7 +4,7 @@ export cluster_summary
 """
     study_stats(study, kind; <keyword arguments>)
 
-Group statistics of a study measure (see `study_measure!()`): a test at every point (channel × time point, channel × frequency, channel × frequency × time point or, for functional connectivity, channel pair), corrected for multiple comparisons. The recordings of one subject are averaged first (see `study_average()`), so each subject is one observation; bad channels (`NaN`) are left out of the test of their points.
+Group statistics of a study measure (see `study_measure!()`): a test at every point (channel × time point, channel × frequency, channel × frequency × time point or, for functional connectivity, channel pair), corrected for multiple comparisons. The recordings of one subject are averaged first (see `study_averages()`), so each subject is one observation; bad channels (`NaN`) are left out of the test of their points.
 
 Factors:
 
@@ -18,7 +18,7 @@ Follow-up comparisons of a mixed design use the single factors: `factor = :sessi
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `kind::Symbol`: measure (`:erp`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure, e.g. `:wpli`)
+- `kind::Symbol`: measure (`:avg`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure, e.g. `:wpli`)
 - `factor::Union{Symbol, Vector{Symbol}}=:group`: factor, or the two factors of a mixed design (see above)
 - `effect::Union{Nothing, Symbol}=nothing`: effect of a mixed design: one of its factors (main effect) or `:interaction` (default)
 - `levels::Union{Nothing, Vector{String}, Vector{Vector{String}}}=nothing`: levels to compare (e.g. two of three groups, conditions or sessions), in this order; `nothing`: all levels; mixed design: two vectors, the levels of each factor (in the order of `factor`; an empty vector: all levels)
@@ -59,15 +59,15 @@ Named tuple:
 
 # See also
 
-`study_average()`, `study_erp()`, `study_values()`, `study_measure!()`, `cluster_summary()`, `cluster_perm()`
+`study_averages()`, `study_avg()`, `study_values()`, `study_measure!()`, `cluster_summary()`, `cluster_perm()`
 
 # Examples
 
 ```julia
 # groups
-st = study_stats(study, :erp; factor = :group, condition = "target")
+st = study_stats(study, :avg; factor = :group, condition = "target")
 # conditions (within subjects)
-st = study_stats(study, :erp; factor = :condition, levels = ["target", "standard"])
+st = study_stats(study, :avg; factor = :condition, levels = ["target", "standard"])
 cluster_summary(st)
 plot_study_stats(st)
 ```
@@ -100,7 +100,7 @@ function study_stats(
     _check_var(tail, [:both, :right, :left], "tail")
     _check_var(sphericity, [:gg, :hf, :none], "sphericity")
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
-    measure = kind
+    measure = _study_kind(kind)
     m = _study_measure(study, measure)
     kind = m.kind
     # FC: connections sharing a channel are adjacent (network-based statistic)
@@ -452,7 +452,7 @@ Table of the clusters of a cluster-based permutation test of a study measure (`s
 - `DataFrame`: one row per cluster (in the order of `st.clusters`, sorted by p-value):
     - `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p`: as in `st.clusters`
     - `significant`: the cluster is significant (its points are in `st.mask`)
-    - `t_start`, `t_end`: extent in seconds (`:erp`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points)
+    - `t_start`, `t_end`: extent in seconds (`:avg`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points)
     - `f_start`, `f_end`: extent in Hz (`:psd`, `:tf`, `:itpc`, `:erds`, `:fc` with frequencies)
     - `n_channels`, `channels`: channels of the cluster (labels joined by ", "); for `:fc` and `:cor`: the channel pairs (connections)
     - `peak`: statistic of largest magnitude in the cluster, `peak_channel` (for `:fc` and `:cor`: the pair) and `peak_t` (with time points) and/or `peak_f` (with frequencies): its point
@@ -474,7 +474,7 @@ function cluster_summary(st::NamedTuple)::DataFrame
             ),
         )
     has_t =
-        st.kind in (:erp, :tf, :itpc, :erds) ||
+        st.kind in (:avg, :tf, :itpc, :erds) ||
         (st.kind in _STUDY_PAIR_KINDS && !isempty(st.t))
     has_f =
         st.kind in (:psd, :tf, :itpc, :erds) ||

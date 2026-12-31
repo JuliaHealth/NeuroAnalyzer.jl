@@ -83,9 +83,9 @@ function equalize_epochs!(
 )::Nothing
     # validate
     _check_var(method, [:random, :mintime], "method")
-    datatype(obj) in ("erp", "erf") && throw(
+    _is_avg(obj) && throw(
         ArgumentError(
-            "equalize_epochs() requires epoched data, not $(datatype(obj)) (epoch 1 is the average).",
+            "equalize_epochs() requires single epochs, not an averaged object (epoch 1 is the average).",
         ),
     )
     cond = isnothing(condition) ? epoch_conditions(obj) : unique(condition)

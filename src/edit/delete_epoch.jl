@@ -10,7 +10,7 @@ Return a copy of `obj` with the specified epoch(s) removed.
 
 Markers within deleted epochs are dropped; markers after deleted epochs are shifted to remain aligned with the new time axis.
 
-ERP and ERF objects: epoch 1 is the average; without it, the object is no longer an ERP/ERF and its data type becomes `"eeg"` or `"meg"`. Deleting single epochs does not change the average.
+Averaged objects (data type `"avg"`): epoch 1 is the average; without it, the data type becomes that of the averaged epochs, e.g. `"eeg"` or `"meg"`. Deleting single epochs does not change the average.
 
 # Arguments
 
@@ -51,7 +51,7 @@ Delete epoch(s) in-place.
 
 Markers within deleted epochs are dropped; markers after deleted epochs are shifted to remain aligned with the new time axis.
 
-ERP and ERF objects: epoch 1 is the average; without it, the object is no longer an ERP/ERF and its data type becomes `"eeg"` or `"meg"`. Deleting single epochs does not change the average.
+Averaged objects (data type `"avg"`): epoch 1 is the average; without it, the data type becomes that of the averaged epochs, e.g. `"eeg"` or `"meg"`. Deleting single epochs does not change the average.
 
 # Arguments
 
@@ -111,7 +111,7 @@ Return a copy of `obj` retaining only the specified epoch(s).
 
 Implemented by computing the complement set and delegating to `delete_epoch`.
 
-ERP and ERF objects: epoch 1 is the average; if it is not kept, the object is no longer an ERP/ERF and its data type becomes `"eeg"` or `"meg"`.
+Averaged objects (data type `"avg"`): epoch 1 is the average; if it is not kept, the data type becomes that of the averaged epochs, e.g. `"eeg"` or `"meg"`.
 
 # Arguments
 
@@ -152,7 +152,7 @@ Keep only the specified epoch(s) in-place.
 
 Implemented by computing the complement set and delegating to `delete_epoch`.
 
-ERP and ERF objects: epoch 1 is the average; if it is not kept, the object is no longer an ERP/ERF and its data type becomes `"eeg"` or `"meg"`.
+Averaged objects (data type `"avg"`): epoch 1 is the average; if it is not kept, the data type becomes that of the averaged epochs, e.g. `"eeg"` or `"meg"`.
 
 # Arguments
 

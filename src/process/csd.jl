@@ -145,7 +145,8 @@ function csd!(
         obj.data[ch, :, ep_idx] = (C * H')'
     end
 
-    obj.header.recording[:data_type] = "csd"
+    # (an average stays an average)
+    _is_avg(obj) || (obj.header.recording[:data_type] = "csd")
     obj.header.recording[:channel_type][ch] .= "csd"
     obj.header.recording[:unit][ch] .= "μV/m²"
 

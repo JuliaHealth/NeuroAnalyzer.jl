@@ -7,9 +7,9 @@ export erds_tf
 # a time point, R: mean power of the baseline; negative values: ERD (power decrease),
 # positive values: ERS (power increase)
 
-# epochs of the trials: of ERP/ERF objects the epochs after the average (epoch 1)
+# epochs of the trials: of averaged objects the epochs after the average (epoch 1)
 function _erds_epochs(obj::NA.NEURO)::Vector{Int64}
-    ep = datatype(obj) in ("erp", "erf") ? collect(2:nepochs(obj)) : collect(1:nepochs(obj))
+    ep = _is_avg(obj) ? collect(2:nepochs(obj)) : collect(1:nepochs(obj))
     length(ep) >= 2 || throw(ArgumentError("ERD/ERS requires ≥ 2 epochs (trials)."))
     return ep
 end
@@ -159,7 +159,7 @@ Calculate event-related desynchronization/synchronization (ERD/ERS) time courses
 
 Optionally the significance of the ERD/ERS at every time point is tested with a bootstrap of the trials (`nboot`; resamples of the trials with replacement, as Graimann et al. 2002): the p-value is two-sided, the proportion of resamples in which the ERD/ERS does not differ from 0 in the observed direction (on the same resample of trials as its baseline).
 
-For ERP/ERF objects, epoch 1 (the average) is not used.
+For averaged objects, epoch 1 (the average) is not used.
 
 # Arguments
 
@@ -337,7 +337,7 @@ With `itv = true` (inter-trial variance method), the mean of the trials (the evo
 
 Optionally the significance of the ERD/ERS at every time-frequency point is tested with a bootstrap of the trials (`nboot`; Graimann et al. 2002), see `erds()`.
 
-For ERP/ERF objects, epoch 1 (the average) is not used.
+For averaged objects, epoch 1 (the average) is not used.
 
 # Arguments
 

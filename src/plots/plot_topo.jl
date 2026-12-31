@@ -529,7 +529,7 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the interpolation; bad channels are always marked with a red × (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 - `sch::Union{Nothing, String, Vector{String}, Regex}=nothing`: significant channels to highlight
-- `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds to plot (for ERP/ERF objects: time relative to the event in the averaged waveform), ignored if `data` is provided; several time points: one map per time point, arranged in `nr` rows and `nc` columns, with one shared colorbar (color range: `crange`, otherwise (−1, 1) for `nmethod = :minmax` or the range of the values at the time points for `nmethod = :none`; with other normalizations each map has its own colorbar)
+- `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds to plot (for averaged objects: time relative to the event in the averaged waveform), ignored if `data` is provided; several time points: one map per time point, arranged in `nr` rows and `nc` columns, with one shared colorbar (color range: `crange`, otherwise (−1, 1) for `nmethod = :minmax` or the range of the values at the time points for `nmethod = :none`; with other normalizations each map has its own colorbar)
 - `title::Union{String, Vector{String}}="default"`: plot title; several maps: title above all maps, or a list with the title of each map
 - `cmap::Symbol=:bluesreds`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
@@ -815,17 +815,17 @@ function plot_topo(
     # prepare data or time position
     if isnothing(data)
         isnothing(tpos) && throw(ArgumentError("Either tpos or data must be provided."))
-        # ERP/ERF: tpos is the time relative to the event (epoch time) in the
+        # averages: tpos is the time relative to the event (epoch time) in the
         # averaged waveform (epoch 1); otherwise the time from the start of the recording
-        erp_type = datatype(obj) in ("erp", "erf")
-        tp = erp_type ? obj.epoch_time : obj.time_pts
+        is_avg = _is_avg(obj)
+        tp = is_avg ? obj.epoch_time : obj.time_pts
         tpos >= tp[1] || throw(ArgumentError("tpos must be ≥ $(tp[1])"))
         tpos <= tp[end] || throw(ArgumentError("tpos must be ≤ $(tp[end])"))
 
         tpos_idx = vsearch(tpos, tp)
         title == "default" && (title = "$(round(tp[tpos_idx]; digits = 3)) s")
 
-        data = if nepochs(obj) == 1 || erp_type
+        data = if nepochs(obj) == 1 || is_avg
             obj.data[ch, tpos_idx, 1]
         else
             reshape(obj.data, size(obj.data, 1), size(obj.data, 2) * size(obj.data, 3))[

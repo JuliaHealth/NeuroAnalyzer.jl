@@ -40,6 +40,35 @@ if NA._VER < v"0.30-"
     r, msg = shown(() -> view_marker(e1))
     @test isnothing(r) && endswith(msg, msg_new) && !isempty(msg_new)
     @test occursin("please use view_markers()", msg)
+
+    @info "Test: erp_peaks(), erp_auc(), erp_gfp(), erp_gfp_norm()"
+    a = average_epochs(epoch(e1; ep_len = 2))
+    for (f_old, f_new, x, kwargs) in (
+        (erp_peaks, avg_peaks, a, (;)),
+        (erp_auc, avg_auc, a, (; ch = "eeg", seg = (0, 1))),
+        (erp_gfp, avg_gfp, a, (; ch = "eeg")),
+        (erp_gfp_norm, avg_gfp_norm, a.data[:, :, 1], (;)),
+    )
+        r, msg = shown(() -> f_old(x; kwargs...))
+        @test r == f_new(x; kwargs...)
+        @test occursin("$f_old() is deprecated, please use $f_new()", msg)
+    end
+
+    @info "Test: plot_erp(), plot_erp_stack(), plot_erp_topo()"
+    fig, msg = shown(() -> plot_erp(a; ch = "Fp1", gui = false))
+    @test !isnothing(fig) && occursin("please use plot_avg()", msg)
+    for (f_old, f_new) in (
+        (plot_erp_stack, plot_avg_stack), (plot_erp_topo, plot_avg_topo),
+        (plot_study_erp, plot_study_avg), (study_erp, study_avg),
+        (study_average, study_averages),
+    )
+        _, msg = shown(() -> try
+            f_old()
+        catch e
+            e isa MethodError && e.f === f_new
+        end)
+        @test occursin("$f_old() is deprecated, please use $f_new()", msg)
+    end
 else
     @test !isdefined(NA, :join_epoch)
 end
