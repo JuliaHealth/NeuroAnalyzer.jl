@@ -67,6 +67,8 @@ function rt_run(
     using NeuroAnalyzer, Test
     const NA = NeuroAnalyzer
     NeuroAnalyzer.LinearAlgebra.BLAS.set_num_threads($threads)
+    # windows of the interactive plots are not shown
+    NeuroAnalyzer.GLMakie.activate!(; visible = false)
     global testfiles_path = $(repr(testfiles_path))
     @testset $(repr(file * ".jl")) failfast=true begin
         include($(repr(joinpath(@__DIR__, file * ".jl"))))

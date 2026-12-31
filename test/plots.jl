@@ -150,6 +150,74 @@ p = plot_avg(e10_erp; ch = "eeg", tm = [100, 300], tm_topo = true, type = :gfp, 
 @test_throws ArgumentError plot_avg(
     e10_erp; ch = "eeg", tm = 100, tm_topo = true, type = :stack, gui = false,
 )
+# name, time and amplitude under the mouse cursor
+@test NA._hover_line([0.0, 10.0, 20.0], [1.0 2.0 3.0; 5.0 6.0 7.0], 11, 5) == (2, 2)
+@test NA._hover_line([0.0, 10.0, 20.0], [1.0 2.0 3.0; NaN 6.0 7.0], -5, 5) == (1, 1)
+@test isnothing(NA._hover_line([0.0, 10.0], [NaN 2.0], 0, 0))
+@test NA._hover_text("Cz", 100.04, -1.23456, "μV") == "Cz\n100.0 ms\n-1.235 μV"
+hover_label(fig) = filter(x -> x isa GLMakie.TextLabel, NA._main_axis(fig).scene.plots)
+# text of the readout with the cursor at (x, y) of the axis, `nothing` if it is hidden
+function hover_at(fig, x, y)
+    GLMakie.Makie.update_state_before_display!(fig)
+    ax = NA._main_axis(fig)
+    lim = ax.finallimits[]
+    pos = ((x, y) .- lim.origin) ./ lim.widths
+    ax.yreversed[] && (pos = (pos[1], 1 - pos[2]))
+    vp = ax.scene.viewport[]
+    GLMakie.events(fig).window_area[] = GLMakie.Rect2i(0, 0, size(fig.scene)...)
+    GLMakie.events(fig).mouseposition[] = Tuple(Float64.(vp.origin .+ pos .* vp.widths))
+    tl = only(hover_label(fig))
+    return tl.visible[] ? tl.text[] : nothing
+end
+e10_h = keep_epoch(e10_erp; ep = 1:4)
+e10_h.data[:, :, 1] = NA.Statistics.mean(e10_h.data[:, :, 2:4]; dims = 3)
+k_h = 300
+t_h = 1000 * e10_h.epoch_time[k_h]
+hover_text(n, v) = NA._hover_text(n, t_h, v, "μV")
+@test isempty(hover_label(plot_avg(e10_h; ch = "Fp1", gui = false)))
+for yrev in (false, true)
+    p = plot_avg(e10_h; ch = "Fp1", yrev = yrev)
+    @test p isa GLMakie.Figure
+    v_h = e10_h.data[1, k_h, 1]
+    # the readout does not change the limits of the axis
+    p0 = plot_avg(e10_h; ch = "Fp1", yrev = yrev, gui = false)
+    GLMakie.Makie.update_state_before_display!(p0)
+    lim_h = NA._main_axis(p0).finallimits[]
+    @test hover_at(p, t_h, v_h) == hover_text("Fp1", v_h)
+    @test NA._main_axis(p).finallimits[] == lim_h
+    # outside of the axis
+    @test isnothing(hover_at(p, t_h, lim_h.origin[2] + 1.1 * lim_h.widths[2]))
+end
+p = plot_avg(e10_h; ch = "Fp1", epochs = true)
+for i = 1:3
+    @test hover_at(p, t_h, e10_h.data[1, k_h, i + 1]) ==
+          hover_text("epoch $i", e10_h.data[1, k_h, i + 1])
+end
+@test hover_at(p, t_h, e10_h.data[1, k_h, 1]) ==
+      hover_text("average", e10_h.data[1, k_h, 1])
+p = plot_avg(e10_h; ch = "Fp1", ci95 = true)
+@test hover_at(p, t_h, 0) == hover_text("mean", e10_h.data[1, k_h, 1])
+p = plot_avg(e10_h; ch = ["Fp1", "Fp2"], avg = true)
+for i = 1:2
+    @test hover_at(p, t_h, e10_h.data[i, k_h, 1]) ==
+          hover_text(["Fp1", "Fp2"][i], e10_h.data[i, k_h, 1])
+end
+@test startswith(hover_at(p, t_h, sum(e10_h.data[1:2, k_h, 1]) / 2), "average")
+# stacked channels and epochs (sorted by the response time)
+p = plot_avg(e10_h; ch = ["Fp1", "Fp2"], type = :stack)
+for i = 1:2
+    @test hover_at(p, t_h, i) ==
+          hover_text(["Fp1", "Fp2"][i], e10_h.data[i, k_h, 1])
+end
+p = plot_avg(e10_h; ch = "Fp1", type = :stack, rt = [300, 100, 200], sort_epochs = true)
+for (i, ep) in enumerate([2, 3, 1])
+    @test hover_at(p, t_h, i) == hover_text("epoch $ep", e10_h.data[1, k_h, ep + 1])
+end
+p = plot_avg(e10_h; ch = "eeg", tm = [100, 300], tm_topo = true, type = :gfp)
+@test hover_at(p, t_h, 0) ==
+      hover_text("GFP", avg_gfp(e10_h; ch = "eeg")[k_h])
+# the text is on the side of the marked point (not of the cursor) with more space
+@test only(hover_label(p)).text_align[] == (:left, :top)
 
 @info "Test: plot_filter()"
 p = plot_filter(;

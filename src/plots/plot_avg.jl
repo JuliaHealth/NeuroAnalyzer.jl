@@ -310,14 +310,22 @@ function plot_avg_topo(
     return _topo_grid(
         locs,
         draw!;
-        full = idx -> plot_avg(
-            t, s[idx, :];
-            xlabel = xlabel,
-            ylabel = ylabel,
-            title = _topo_grid_title(clabels[idx], title),
-            rt = rt,
-            yrev = yrev,
-        ),
+        full = idx -> begin
+            fig = plot_avg(
+                t, s[idx, :];
+                xlabel = xlabel,
+                ylabel = ylabel,
+                title = _topo_grid_title(clabels[idx], title),
+                rt = rt,
+                yrev = yrev,
+            )
+            # (units: from the label of the axis, e.g. "Amplitude [μV]")
+            u = match(r"\[(.+)\]", ylabel)
+            _hover_readout!(
+                fig, t .* 1000, [clabels[idx]], isnothing(u) ? "" : String(u[1]),
+            )
+            return fig
+        end,
         labels = [
             bad[idx] ? clabels[idx] * " (bad)" : clabels[idx] for idx in eachindex(clabels)
         ],
@@ -537,6 +545,8 @@ end
 
 Plot the average of an averaged NEURO object: Event-Related Potential/Field (ERP/ERF), Motor Evoked Potential (MEP) or averaged NIRS response.
 
+In the window of the plot (`gui = true`), the name, time and amplitude of the signal under the mouse cursor are shown: of the nearest line, or of the epoch or channel of a stacked plot. With `type = :topo`, a left click on a small plot opens it enlarged.
+
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object: averaged epochs, see `average_epochs()`
@@ -572,7 +582,7 @@ Plot the average of an averaged NEURO object: Event-Related Potential/Field (ERP
 - `zl::Bool=true`: if `true`, draw vertical line at t = 0
 - `cmap::Union{Nothing, Symbol}=nothing`: color map of the ERP image (`type = :stack`) and of the topographical maps (`tm_topo = true`); `nothing`: `:darktest` and `:bluesreds`
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `gui::Bool=true`: if `true`, keep window open and interactive
+- `gui::Bool=true`: if `true`, the plot is interactive: time and amplitude under the mouse cursor; the figure is returned, except for `type = :topo` (the window is kept open)
 - `ch_locs::Bool=false`: if `true`, draw a head outline with the locations of the plotted channels in the colors of their traces (black for a single channel) next to the plot (only for `type = :normal`)
 - `ch_locs_pos::Symbol=:outside`: position of the channel locations inset:
     - `:outside`: to the right of the plot
@@ -580,7 +590,7 @@ Plot the average of an averaged NEURO object: Event-Related Potential/Field (ERP
 
 # Returns
 
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` for `type = :topo` with `gui = true` (the figure is shown in the interactive window)
 
 # See also
 
@@ -672,6 +682,11 @@ function plot_avg(
     units = _ch_units(obj, labels(obj)[ch[1]])
     clabels = labels(obj)[ch]
 
+    # labels of the channels in the plots
+    ch_lbl = [b ? l * " (bad)" : l for (l, b) in zip(clabels, bad)]
+    # names of the plotted lines or rows, shown under the mouse cursor
+    hover = String[]
+
     # name of the response in the titles
     resp = get(
         Dict("meg" => "ERF", "mep" => "MEP", "nirs" => "Response"), _modality(obj),
@@ -705,8 +720,10 @@ function plot_avg(
             cb_title = cb_title == "default" ? "Amplitude [$units]" : cb_title
 
             # handle sorting by response time if requested
+            hover = ["epoch $i" for i = 1:ep_n]
             if sort_epochs && !isnothing(rt)
                 rt_idx = sortperm(rt)
+                hover = hover[rt_idx]
                 rt = rt[rt_idx]
                 s = s[rt_idx, :]
             end
@@ -787,6 +804,13 @@ function plot_avg(
                     mono = mono,
                 )
             end
+            hover = if ci95
+                ["mean"]
+            elseif epochs
+                [["epoch $i" for i = 1:ep_n]; "average"]
+            else
+                clabels
+            end
             ch_locs && _ch_locs_inset!(fig, obj, ch, [:black]; pos = ch_locs_pos)
         end
 
@@ -841,6 +865,7 @@ function plot_avg(
                 exclude_bad = exclude_bad_channels,
             )
         end
+        hover = ci95 ? ["mean"] : avg ? [ch_lbl; "average"] : ch_lbl
         ch_locs && _ch_locs_inset!(
             fig, obj, ch, _trace_colors(length(ch); mono = mono, black = ci95);
             pos = ch_locs_pos,
@@ -863,7 +888,7 @@ function plot_avg(
             xlabel = xl,
             ylabel = yl,
             title = tt,
-            clabels = [b ? l * " (bad)" : l for (l, b) in zip(clabels, bad)],
+            clabels = ch_lbl,
             cb = cb,
             cb_title = cb_title,
             smooth = smooth,
@@ -872,6 +897,7 @@ function plot_avg(
             cmap = something(cmap, :darktest),
             mono = mono,
         )
+        hover = ch_lbl
 
     elseif type === :gfp
         g = avg_gfp(obj; ch = clabels, exclude_bad_channels = exclude_bad_channels)
@@ -893,6 +919,7 @@ function plot_avg(
             zl = zl,
             mono = mono,
         )
+        hover = ["GFP"]
 
     elseif type === :topo
         xl, yl, tt = _set_defaults(
@@ -1016,6 +1043,9 @@ function plot_avg(
         units = units, cmap = something(cmap, :bluesreds), mono = mono,
         exclude_bad_channels = exclude_bad_channels,
     )
+
+    # time and amplitude under the mouse cursor
+    gui && type !== :topo && _hover_readout!(fig, t .* 1000, hover, units)
 
     return fig
 end
