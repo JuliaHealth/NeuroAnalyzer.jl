@@ -67,7 +67,7 @@ In the name of a function that starts with a verb, the noun (channel, epoch, mar
 
 If there is a function for one item and another one for many, both forms are used: `add_marker()`, `add_markers()`.
 
-Names that start with the noun have it in the singular: `channel_info()`, `epoch_stats()`, `epoch_reject()`. Functions that only return a list of values are named after the list: `labels()`, `optode_labels()`.
+Names that start with the noun have it in the singular: `channel_type()`, `epoch_len()`, `epoch_reject()`. Functions that only return a list of values are named after the list: `labels()`, `optode_labels()`.
 
 A function and its in-place version have the same name: `keep_channel()`, `keep_channel!()`.
 

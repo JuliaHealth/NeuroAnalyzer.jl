@@ -69,7 +69,7 @@ Return the type string of a single channel.
 
 # See also
 
-`channel_info()`, `labels()`, `set_channel_type()`, `chtypes()`
+`info()`, `labels()`, `set_channel_type()`, `chtypes()`
 """
 function channel_type(obj::NA.NEURO; ch::String)::String
     return obj.header.recording[:channel_type][_single_channel(obj, ch)]

@@ -121,6 +121,17 @@ p = nibs_protocol(;
     sessions = 10,
 )
 @test p isa NA.NIBSPROTOCOL && p.duration == 1200 && p.sessions == 10 && isempty(p.waveform)
+# printed text of info(x)
+function info_text(x; kwargs...)
+    file = tempname()
+    open(io -> redirect_stdout(() -> info(x; kwargs...), io), file, "w")
+    return read(file, String)
+end
+out = info_text(m)
+@test occursin("injected current: 2 mA", out) && occursin("sum of the currents: 0 mA", out)
+out = info_text(p)
+@test occursin("sessions: 10", out) && occursin("injected current: 2 mA", out)
+@test occursin("NIBSCOIL", info_text(nibs_coil()))
 p_acs = nibs_protocol(; type = :tACS, montage = m, duration = 1200, frequency = 10)
 @test p_acs.waveform == Dict{Symbol, Any}(:frequency => 10.0, :phase => 0.0, :offset => 0.0)
 @test nibs_protocol(; type = :tRNS, montage = m, duration = 600).waveform[:band] ==

@@ -43,6 +43,26 @@ function _nirs_pair_ch(
     return ch[sortperm(rec[:wavelength_index][ch])]
 end
 
+# source-detector distance of each NIRS optical channel in mm (NaN: not known) and whether the unit
+# of the optode positions is known (if not: in the unit of the positions)
+function _nirs_distance(obj::NA.NEURO)::Tuple{Vector{Float64}, Bool}
+    rec = obj.header.recording
+    chp = rec[:optode_pairs]
+    lc = locs_coord(obj)
+    # (a guessed unit is not used for distances)
+    scale = lc.guessed ? nothing : _length_to_mm(lc.unit)
+    pos = Dict(r.label => (r.loc_x, r.loc_y, r.loc_z) for r in eachrow(obj.locs))
+    d = fill(NaN, size(chp, 1))
+    for j in eachindex(d)
+        (chp[j, 1] == 0 || chp[j, 2] == 0) && continue
+        s = get(pos, rec[:src_labels][chp[j, 1]], nothing)
+        t = get(pos, rec[:det_labels][chp[j, 2]], nothing)
+        (isnothing(s) || isnothing(t)) && continue
+        d[j] = something(scale, 1.0) * sqrt(sum(abs2, s .- t))
+    end
+    return d, !isnothing(scale)
+end
+
 """
     nirs_distance(obj)
 
@@ -78,32 +98,16 @@ function nirs_distance(
     n_opt = size(chp, 1)
     n_opt > 0 || throw(ArgumentError("OBJ does not contain NIRS optical channels."))
 
-    lc = locs_coord(obj)
-    # (a guessed unit is not used for distances)
-    scale = lc.guessed ? nothing : _length_to_mm(lc.unit)
-    if isnothing(scale)
-        _warn(
-            "Length unit of the optode positions is unknown; positions are assumed to be in mm.",
-        )
-        scale = 1.0
+    d, known = _nirs_distance(obj)
+    # (NaN: also channels without a source or a detector)
+    j = findfirst(j -> isnan(d[j]) && all(>(0), chp[j, :]), 1:n_opt)
+    if !isnothing(j)
+        sl, dl = rec[:src_labels][chp[j, 1]], rec[:det_labels][chp[j, 2]]
+        throw(ArgumentError("Optode locations of $sl / $dl not found in OBJ locs."))
     end
-
-    d = zeros(n_opt)
-    for j = 1:n_opt
-        (chp[j, 1] == 0 || chp[j, 2] == 0) && (d[j] = NaN; continue)
-        sl = rec[:src_labels][chp[j, 1]]
-        dl = rec[:det_labels][chp[j, 2]]
-        si = findfirst(==(sl), obj.locs[!, :label])
-        di = findfirst(==(dl), obj.locs[!, :label])
-        (isnothing(si) || isnothing(di)) &&
-            throw(ArgumentError("Optode locations of $sl / $dl not found in OBJ locs."))
-        d[j] =
-            scale * sqrt(
-                (obj.locs[si, :loc_x] - obj.locs[di, :loc_x])^2 +
-                (obj.locs[si, :loc_y] - obj.locs[di, :loc_y])^2 +
-                (obj.locs[si, :loc_z] - obj.locs[di, :loc_z])^2,
-            )
-    end
+    known || _warn(
+        "Length unit of the optode positions is unknown; positions are assumed to be in mm.",
+    )
 
     return (; ch = rec[:label][1:n_opt], d)
 end

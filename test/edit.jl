@@ -1148,8 +1148,8 @@ save_neuro(e_z; file_name = f_z)
 @test imp_h(load_neuro(f_z)) == imp_h(e_z)
 @test follows(load_neuro(f_z; ch = ["O2", "Cz"]))
 # printed
-@test occursin("impedance: 1.0 kΩ", channel_info(e_z; ch = labels(e_z)[1], pr = false))
-@test !occursin("impedance", channel_info(a_z; ch = "new", pr = false))
+@test occursin("impedance: 1.0 kΩ", NA._channel_info(e_z, 1))
+@test !occursin("impedance", NA._channel_info(a_z, NA._single_channel(a_z, "new")))
 # montage: the higher impedance of the pair; other channels are kept
 m_z = reference_custom(e_z; ref_list = ["Fp1-F3", "Cz"], ref_name = "test")
 @test z_of(m_z, "Fp1-F3") == max(z0["Fp1"], z0["F3"]) && z_of(m_z, "Cz") == z0["Cz"]
@@ -1609,13 +1609,12 @@ add_markers!(e_tmp; markers = mrk[1:1, :])
 e_tmp = add_markers(eeg; markers = mrk)
 out = mktemp() do path, io
     redirect_stdout(io) do
-        return view_markers(e_tmp)
+        return info(e_tmp, :markers; full = true)
     end
     flush(io)
     return read(path, String)
 end
-@test occursin("'x'", out) && occursin("12.5", out)
-@test_throws ArgumentError view_markers(eeg)
+@test occursin(" x ", out) && occursin("12.5", out)
 e_tmp = add_marker(e_tmp; type = "c", start = 5.0, value = "z")
 # markers are kept sorted by start
 @test e_tmp.markers[!, :value] == ["x", "z", "y"]
@@ -1700,7 +1699,7 @@ e_tmp3 = edit_marker(e_tmp2; n = 1, ch = "O1")
 @test e_tmp3.markers[1, :channel] == ["O1"]
 out = mktemp() do path, io
     redirect_stdout(io) do
-        return view_markers(e_tmp2)
+        return info(e_tmp2, :markers; full = true)
     end
     flush(io)
     return read(path, String)
@@ -1944,12 +1943,12 @@ e_j = join_epochs(e_x, eeg)
 @test count(==("boundary"), e_j.markers[!, :type]) == 1
 out = mktemp() do path, io
     redirect_stdout(io) do
-        return view_markers(e_x)
+        return info(e_x, :markers; full = true)
     end
     flush(io)
     return read(path, String)
 end
-@test occursin("trial_type=face", out) && occursin("response_time=0.634", out)
+@test occursin("trial_type", out) && occursin("face", out) && occursin("0.634", out)
 @test_throws ArgumentError add_markers(
     eeg;
     markers = mrk_x[!, [:start, :type, :length, :value, :channel]],

@@ -1,4 +1,3 @@
-export view_markers
 export delete_marker
 export delete_marker!
 export add_marker
@@ -70,53 +69,6 @@ function _marker_channels(markers::DataFrame, clabels::Vector{String})::DataFram
 end
 
 """
-    view_markers(obj)
-
-Print a formatted table of all markers (extra columns as `name=value`).
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`add_marker()`, `edit_marker()`, `delete_marker()`, `plot_markers()`
-"""
-function view_markers(obj::NA.NEURO)::Nothing
-    _has_markers(obj) || throw(ArgumentError("OBJ has no markers."))
-
-    println(
-        rpad("n", 5) *
-        rpad("type", 14) *
-        rpad("start [s]", 12) *
-        rpad("length [s]", 12) *
-        rpad("value", 24) *
-        rpad("channel", 1),
-    )
-    ex = _marker_extra_cols(obj.markers)
-    for i = 1:DataFrames.nrow(obj.markers)
-        println(
-            rpad(string(i), 5) *
-            rpad(obj.markers[i, :type], 14) *
-            rpad(string(round(obj.markers[i, :start]; digits = 3)), 12) *
-            rpad(string(round(obj.markers[i, :length]; digits = 3)), 12) *
-            rpad("'" * obj.markers[i, :value] * "'", 24) *
-            (
-                isempty(obj.markers[i, :channel]) ? "all" :
-                _mrk_ch_str(obj.markers[i, :channel])
-            ) *
-            # extra columns: name=value
-            join(["  $c=$(obj.markers[i, c])" for c in ex if !ismissing(obj.markers[i, c])]),
-        )
-    end
-    return nothing
-end
-
-"""
     delete_marker(obj; <keyword arguments>)
 
 Delete markers: by number (`n`) or by value and/or type.
@@ -138,7 +90,7 @@ Delete markers: by number (`n`) or by value and/or type.
 
 # See also
 
-`add_marker()`, `edit_marker()`, `view_markers()`
+`add_marker()`, `edit_marker()`, `info()`
 
 # Examples
 
@@ -182,7 +134,7 @@ Delete markers in-place: by number (`n`) or by value and/or type.
 
 # See also
 
-`add_marker()`, `edit_marker()`, `view_markers()`
+`add_marker()`, `edit_marker()`, `info()`
 
 # Examples
 
@@ -353,7 +305,7 @@ Changes (at least one must be given):
 
 # See also
 
-`add_marker()`, `delete_marker()`, `view_markers()`
+`add_marker()`, `delete_marker()`, `info()`
 
 # Examples
 
@@ -428,7 +380,7 @@ Changes (at least one must be given):
 
 # See also
 
-`add_marker()`, `delete_marker()`, `view_markers()`
+`add_marker()`, `delete_marker()`, `info()`
 
 # Examples
 

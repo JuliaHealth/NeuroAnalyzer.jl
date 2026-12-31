@@ -719,7 +719,7 @@ function plot_locs(
 
     ch_info = String[]
     for idx in eachindex(ch)
-        push!(ch_info, channel_info(obj; ch = labels(obj)[ch[idx]], pr = false))
+        push!(ch_info, _channel_info(obj, ch[idx]))
     end
 
     chs  = intersect(obj.locs[!, :label], labels(obj)[ch])

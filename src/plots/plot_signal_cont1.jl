@@ -568,7 +568,12 @@ function plot_cont(
                     elseif type === :normal
                         # get channel info
                         ax1_x < ax1.limits[][1][1] &&
-                            channel_info(obj; ch = clabels[round(Int64, ax1_y)])
+                            println(
+                                _channel_info(
+                                    obj,
+                                    _single_channel(obj, clabels[round(Int64, ax1_y)]),
+                                ),
+                            )
 
                         # place marker
                         if ax1_x >= ax1.limits[][1][1] &&

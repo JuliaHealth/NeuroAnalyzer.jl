@@ -13,13 +13,9 @@ export optode_labels
 export source_labels
 export detector_labels
 export chtypes
-export header
-export info
-export channel_info
 export channel_pick
 export channel_cluster
 export band_frq
-export describe
 export size
 export datatype
 export channel_order
@@ -299,7 +295,7 @@ Return channel labels.
 
 # See also
 
-`nchannels()`, `chtypes()`, `channel_info()`, `channel_type()`
+`nchannels()`, `chtypes()`, `info()`, `channel_type()`
 """
 function labels(obj::NA.NEURO)::Vector{String}
     # validate
@@ -409,241 +405,6 @@ function chtypes(obj::NA.NEURO)::Vector{String}
         throw(ArgumentError("OBJ has no channel types."))
 
     return obj.header.recording[:channel_type]
-end
-
-# internal helper: print the common header/info block
-# both `header()` and `info()` display identical metadata; extracted here to avoid duplication
-function _print_header(obj::NA.NEURO)
-    println("              Data type: $(_datatype_label(obj))")
-    n = _nave(obj)
-    n > 1 && println("        Averaged epochs: $n")
-    println("            File format: $(obj.header.recording[:file_type])")
-    println("            Source file: $(obj.header.recording[:file_name])")
-    println("       Memory size [MB]: $(round(Base.summarysize(obj) / 1024^2, digits = 2))")
-
-    subj = obj.header.subject
-    subj_name = strip("$(subj[:first_name]) $(subj[:last_name])")
-    subj_str = if length(subj[:id]) > 0
-        isempty(subj_name) ? "$(subj[:id])" : "$(subj[:id]): $subj_name"
-    else
-        subj_name
-    end
-    println("                Subject: $subj_str")
-    g = string(get(subj, :group, ""))
-    isempty(g) || println("                  Group: $g")
-    for (k, l) in ((:session, "                Session"), (:run, "                    Run"))
-        v = string(get(obj.header.recording, k, ""))
-        isempty(v) || println("$l: $v")
-    end
-
-    rec = obj.header.recording
-    println("              Recording: $(rec[:recording])")
-    println("         Recording date: $(rec[:recording_date])")
-    println("         Recording time: $(rec[:recording_time])")
-    isempty(obj.header.notes) ||
-        println(
-            "                  Notes: $(replace(obj.header.notes, "\n" => "\n" * " "^25))",
-        )
-    println("     Sampling rate (Hz): $(sr(obj))")
-    println("Signal length [samples]: $(signal_len(obj))")
-    println("Signal length [seconds]: $(round(signal_len(obj) / sr(obj), digits = 4))")
-    println("     Number of channels: $(nchannels(obj))")
-
-    if !(datatype(obj) in ["sensors", "eda"])
-        ep_cond = epoch_conditions(obj)
-        println(
-            "       Epoch conditions: $(isempty(ep_cond) ? "none" : join(ep_cond, ", "))",
-        )
-        println("       Number of epochs: $(nepochs(obj))")
-        println(" Epoch length [samples]: $(epoch_len(obj))")
-        println(" Epoch length [seconds]: $(round(epoch_len(obj) / sr(obj), digits = 4))")
-    end
-
-    # fields of the channel types present (objects may contain several, e.g. EEG and NIRS)
-    ct = rec[:channel_type]
-    if _has_chtype(obj, _EEG_LIKE_TYPES) && haskey(rec, :reference)
-        ref = rec[:reference] == "" ? "unknown" : rec[:reference]
-        println("         Reference type: $ref")
-    end
-
-    if _has_chtype(obj, "meg") && haskey(rec, :ssp_labels)
-        ssp_labels = rec[:ssp_labels]
-        if length(ssp_labels) == 1
-            println("       SSP projection: $(ssp_labels[1])")
-        elseif length(ssp_labels) > 1
-            println("        SSP projections: $(join(ssp_labels, ", "))")
-        end
-    end
-
-    if _has_chtype(obj, [_EEG_LIKE_TYPES; "meg"]) && haskey(rec, :line_frequency)
-        println("         Line frequency: $(rec[:line_frequency]) Hz")
-    end
-    if _has_chtype(obj, "nirs") && haskey(rec, :wavelengths)
-        println("        Wavelength [nm]: $(rec[:wavelengths])")
-    end
-
-    if !(datatype(obj) in ["sensors", "eda"])
-        println("                Markers: $(_has_markers(obj) ? "yes" : "no")")
-        if DataFrames.nrow(obj.locs) > 0
-            lc = locs_coord(obj)
-            c = join(
-                Base.filter(
-                    !isempty,
-                    [
-                        lc.system,
-                        isempty(lc.unit) ? "unit unknown" :
-                        lc.guessed ? "$(lc.unit) (guessed)" : lc.unit,
-                    ],
-                ), ", ")
-            println("      Channel locations: yes ($c)")
-        else
-            println("      Channel locations: no")
-        end
-    end
-
-    # channel-type counts, grouped by modality (all modalities present)
-    n_eeg = count(in(_EEG_LIKE_TYPES), ct)
-    n_eeg > 0 && println(" Number of EEG channels: $n_eeg")
-    n_mag = count(==("mag"), ct)
-    n_mag > 0 && println(" Number of MAG channels: $n_mag")
-    n_grad = count(==("grad"), ct)
-    n_grad > 0 && println("Number of GRAD channels: $n_grad")
-    n_nirs = count(t -> startswith(t, "nirs"), ct)
-    n_nirs > 0 && println("Number of NIRS channels: $n_nirs")
-    return nothing
-end
-
-"""
-    header(obj)
-
-Print object header metadata to stdout.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`view_header()`
-"""
-function header(obj::NA.NEURO)::Nothing
-    _print_header(obj)
-
-    return nothing
-end
-
-"""
-    info(obj)
-
-Print object metadata and channel table.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`header()`, `channel_info()`, `to_df()`
-"""
-function info(obj::NA.NEURO)::Nothing
-    _print_header(obj)
-    println()
-    println("Channels:")
-
-    rec = obj.header.recording
-    # NIRS optical channels (the first channels, described by optode pairs): wavelength column
-    n_opt = _nirs_n_opt(rec)
-    # impedance column: if any impedance is known
-    imp = _ch_impedance(obj)
-    has_imp = any(!isnan, imp)
-    println(
-        rpad(" ch", 8) * rpad("label", 16) * rpad("type", 12) *
-        rpad("unit", 8) * rpad("bad", 8) * (n_opt > 0 ? rpad("wavelength", 12) : "") *
-        (has_imp ? "impedance [kΩ]" : ""),
-    )
-    println(
-        " " * repeat("-", 6) * " " * repeat("-", 15) * " " *
-        repeat("-", 11) * " " * repeat("-", 7) * " " * repeat("-", 7) *
-        (n_opt > 0 ? " " * repeat("-", 11) : "") * (has_imp ? " " * repeat("-", 14) : ""),
-    )
-    for idx in eachindex(rec[:label])
-        wl =
-            idx <= n_opt && rec[:wavelength_index][idx] > 0 ?
-            string(rec[:wavelengths][rec[:wavelength_index][idx]]) : ""
-        println(
-            rpad(" $idx", 8) *
-            rpad(rec[:label][idx], 16) *
-            rpad(uppercase(rec[:channel_type][idx]), 12) *
-            rpad(rec[:unit][idx], 8) *
-            rpad(string(rec[:bad_channel][idx]), 8) *
-            (n_opt > 0 && has_imp ? rpad(wl, 12) : wl) *
-            (isnan(imp[idx]) ? "" : string(round(imp[idx]; digits = 1))),
-        )
-    end
-
-    return nothing
-end
-
-"""
-    channel_info(obj; <keyword arguments>)
-
-Return or print information for a single channel.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::String`: channel name; must resolve to exactly one channel
-- `pr::Bool=true`: if `true`, print to stdout and return `nothing`; if `false`, return the info string
-
-# Returns
-
-- `Nothing` when `pr=true`, or `String` when `pr=false`.
-
-# See also
-
-`labels()`, `channel_type()`
-"""
-function channel_info(
-    obj::NA.NEURO;
-    ch::String,
-    pr::Bool = true,
-)::Union{Nothing, String}
-    # resolve channel names to integer indices
-    ch = get_channel(obj; ch = ch)
-    isempty(ch) && throw(ArgumentError("No channels selected."))
-    length(ch) == 1 || throw(ArgumentError("ch must resolve to exactly one channel."))
-    ch = ch[1]
-
-    rec = obj.header.recording
-    local chi::String
-
-    chi =
-        " ch: $(rpad(string(ch), 4))" *
-        " label: $(rpad(rec[:label][ch], 8))" *
-        " type: $(rpad(uppercase(rec[:channel_type][ch]), 8))" *
-        " unit: $(rpad(rec[:unit][ch], 8))" *
-        " bad: $(rec[:bad_channel][ch])"
-    # NIRS optical channels: wavelength (wavelength_index points into the wavelengths vector)
-    ch <= _nirs_n_opt(rec) && rec[:wavelength_index][ch] > 0 &&
-        (chi *= " wavelength: $(rec[:wavelengths][rec[:wavelength_index][ch]]) nm")
-    # impedance of the electrode, if known
-    imp = _ch_impedance(obj)[ch]
-    isnan(imp) || (chi *= " impedance: $(round(imp; digits = 1)) kΩ")
-
-    if pr
-        println(chi)
-        return nothing
-    else
-        return chi
-    end
 end
 
 """
@@ -948,81 +709,6 @@ function band_frq(fs::Int64; band::Symbol)::Tuple{Float64, Float64}
 end
 
 """
-    describe(obj; <keyword arguments>)
-
-Print or return descriptive statistics for each channel.
-
-Statistics reported: range, mean, SD, minimum, Q1 (25th percentile), median, Q3 (75th percentile), maximum. Each channel's statistics are computed over all of its samples in all epochs.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `df::Bool=false`: if `true`, return statistics as a `DataFrame`; otherwise print a formatted table and return `nothing`
-
-# Returns
-
-- `Nothing` when `df=false`, or a `DataFrame` when `df=true`
-
-# See also
-
-`channel_stats()`, `epoch_stats()`, `summary_stats()`
-"""
-function describe(obj::NA.NEURO; df::Bool = false)::Union{Nothing, DataFrame}
-    d = zeros(8, nchannels(obj))
-    @inbounds Threads.@threads for idx = 1:nchannels(obj)
-        # all samples of the channel across epochs
-        x = vec(obj.data[idx, :, :])
-        q1, q2, q3 = quantile(x, (0.25, 0.50, 0.75))
-        d[:, idx] = round.(
-            [rng(x), mean(x), std(x), minimum(x), q1, q2, q3, maximum(x)]; digits = 2,
-        )
-    end
-
-    if df
-        df = DataFrame(
-            :ch => collect(1:nchannels(obj)),
-            :label => labels(obj),
-            :type => uppercase.(obj.header.recording[:channel_type]),
-            :unit => obj.header.recording[:unit],
-            :range => d[1, :],
-            :mean => d[2, :],
-            :sd => d[3, :],
-            :min => d[4, :],
-            :Q1 => d[5, :],
-            :median => d[6, :],
-            :Q3 => d[7, :],
-            :max => d[8, :],
-        )
-
-        return df
-
-    else
-        println(
-            "< $(_datatype_label(obj)), " *
-            "$(nchannels(obj)) × $(epoch_len(obj)) × $(nepochs(obj)) " *
-            "($(signal_len(obj) / sr(obj)) s) >",
-        )
-        hdr =
-            rpad("ch", 4) * rpad("label", 16) * rpad("type", 12) * rpad("unit", 8) *
-            rpad("range", 10) * rpad("mean", 10) * rpad("sd", 10) *
-            rpad("min", 10) * rpad("Q1", 10) * rpad("median", 10) *
-            rpad("Q3", 10) * rpad("max", 10)
-        println(hdr)
-        for idx = 1:nchannels(obj)
-            println(
-                rpad(string(idx), 4) *
-                rpad(labels(obj)[idx], 16) *
-                rpad(uppercase(obj.header.recording[:channel_type][idx]), 12) *
-                rpad(obj.header.recording[:unit][idx], 8) *
-                Base.join(rpad.(string.(d[:, idx]), 10)),
-            )
-        end
-
-        return nothing
-    end
-end
-
-"""
     size(obj)
 
 Return the size of the object data array.
@@ -1174,7 +860,7 @@ function Base.show(io::IO, ::MIME"text/plain", obj::NA.NEURO)
     println(io, "  markers: $(DataFrames.nrow(obj.markers))")
     println(
         io,
-        "  locations: $(DataFrames.nrow(obj.locs) == 0 ? "none" : "$(DataFrames.nrow(obj.locs)) channels")",
+        "  locations: $(!_locs_known(obj) ? "none" : "$(DataFrames.nrow(obj.locs)) channels")",
     )
     print(
         io,

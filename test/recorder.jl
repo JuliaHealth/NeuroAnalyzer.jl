@@ -48,6 +48,11 @@ recorder_marker!(r; value = "now")
 t2 = time()
 @test r isa NA.RECORDER && isfile(raw)
 @test occursin("3 channel(s), 200 Hz", string(r))
+out = tempname()
+open(io -> redirect_stdout(() -> info(r), io), out, "w")
+out = read(out, String)
+@test occursin("length: 1.5 s", out) && occursin("markers: 1", out)
+@test occursin(r"\n b +ACCEL", out)
 sleep(1)
 # the samples are in the file already during the recording
 @test size(NA._rec_read(raw)[2], 2) >= 80

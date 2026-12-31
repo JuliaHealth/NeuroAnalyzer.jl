@@ -27,9 +27,11 @@ _error(s::String)::Nothing = _msg("Error", :red, s)
 """Display deprecated function message."""
 _deprecated(s::String)::Nothing = _warn("Function $s() is deprecated.")
 
-"""Display deprecated function message. Provide the name of an alternative function."""
+"""Display deprecated function message. Provide the name of an alternative function or its call, e.g. `"info(obj, :header)"`."""
 _deprecated(s1::String, s2::String)::Nothing =
-    _warn("Function $s1() is deprecated, please use $s2() instead.")
+    _warn(
+        "Function $s1() is deprecated, please use $(endswith(s2, ")") ? s2 : s2 * "()") instead.",
+    )
 
 """Display WIP (Work In Progress) message."""
 _wip()::Nothing =

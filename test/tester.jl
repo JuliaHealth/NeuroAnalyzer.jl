@@ -3,6 +3,13 @@ using DataFrames
 using FileIO
 using GLMakie
 
+# printed text of info(x)
+function info_text(x; kwargs...)
+    file = tempname()
+    open(io -> redirect_stdout(() -> info(x; kwargs...), io), file, "w")
+    return read(file, String)
+end
+
 @info "Test: TPT"
 smp = NA._parse_tpt_sample("tpt: 1 -2 3 0.5 -1.25 9.81")
 @test (smp.x, smp.y, smp.z, smp.accx, smp.accy, smp.accz) ==
@@ -385,6 +392,8 @@ tl_w = test_window(; visible = false, file_name = tl_file, overwrite = true) do 
     @test !isfile(joinpath(tl_dir, "log_trials.csv"))
     @test tl_info()["interrupted"] && !haskey(tl_info(), "n_flips")
     s = test_sound!(w; frequency = 440, duration = 0.05)
+    @test occursin("frequency: 440", info_text(s)) && occursin("0.05 s", string(s))
+    @test occursin("TESTWINDOW (open)", info_text(w))
     test_prepare!(w -> test_show!(w; frames = 2, label = "rehearsal"), w)
     for i = 1:3
         w.block, w.trial = "a, \"b\"", i
@@ -533,6 +542,14 @@ end
 te_dir = joinpath(mktempdir(), "tester")
 cp(joinpath(testfiles_path, "tester"), te_dir; follow_symlinks = true)
 te_file = joinpath(te_dir, "tester-test-gonogo.toml")
+te_x = test_load(te_file)
+out = info_text(te_x)
+@test startswith(out, "NeuroAnalyzer EXPERIMENT: $(te_x.name)\n") &&
+      occursin("\nBlocks:\n", out)
+@test all(
+    occursin(x, out) for x in [collect(keys(te_x.stimuli)); collect(keys(te_x.conditions))]
+)
+@test length(info_text(te_x; full = true)) > length(out)
 te_toml = read(te_file, String)
 te = test_load(te_file)
 @test te isa NA.EXPERIMENT
@@ -2383,6 +2400,8 @@ test_window(;
         test_scale!(v -> push!(log, v), w; label = "vas", range = (-1, 1), size = (400, 20),
             position = (0, 50), labels = ["a", "b", "c"], value = 0.12345678)
     @test vas.value == 0.1235 && length(vas.plots) == 5
+    @test occursin("scale: -1 – 1\n  value: 0.1235", info_text(vas))
+    @test string(vas) == "TESTCONTROL(scale, \"vas\")"
     @test NA._test_scale_value(test_scale!(w; range = (0, 1), step = 0.1), 0.32) == 0.3
     a = test_input!(t -> push!(log, t), w; label = "a", max_length = 3, position = (0, -50))
     b = test_input!(w; label = "b", text = "x", position = (0, -150), characters = "ąż")

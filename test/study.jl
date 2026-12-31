@@ -361,6 +361,16 @@ r = study_import_ica!(s_sb)
 @info "Test: study_measure!()"
 study_measure!(st, :avg; ch = "all")
 m = st.measures[:avg]
+# printed text of info(x)
+function info_text(x; kwargs...)
+    file = tempname()
+    open(io -> redirect_stdout(() -> info(x; kwargs...), io), file, "w")
+    return read(file, String)
+end
+out = info_text(st)
+@test occursin("avg: EEG, 4 channels, 5 recordings, conditions: a, b", out)
+@test occursin(r"\n p +1 +2 +2 +2 *\n", out) && occursin("study_measure!(study, :avg", out)
+@test !occursin(files[1], out) && occursin(files[1], info_text(st; full = true))
 @test size(m.data) == (5, 2, 4, epoch_len(e))
 @test m.conditions == ["a", "b"] && m.labels == labels(e) && m.n_epochs == fill(10, 5, 2)
 @test m.t == e.epoch_time && m.data_type == "eeg" && m.files == files

@@ -34,12 +34,50 @@ if NA._VER < v"0.30-"
         @test occursin("$f_old!() is deprecated, please use $f_new!()", msg)
     end
 
-    @info "Test: view_marker()"
+    @info "Test: view_marker(), header(), view_header(), channel_info(), describe()"
     add_marker!(e1; start = 1, value = "a")
-    _, msg_new = shown(() -> view_markers(e1))
-    r, msg = shown(() -> view_marker(e1))
-    @test isnothing(r) && endswith(msg, msg_new) && !isempty(msg_new)
-    @test occursin("please use view_markers()", msg)
+    for (f_old, new, args) in (
+        (view_marker, "info(obj, :markers; full = true)", (:markers, true)),
+        (NA.header, "info(obj, :header)", (:header, false)),
+        (view_header, "info(obj, :header)", (:header, false)),
+        (NA.describe, "info(obj, :stats)", (:stats, false)),
+    )
+        _, msg_new = shown(() -> info(e1, args[1]; full = args[2]))
+        r, msg = shown(() -> f_old(e1))
+        @test isnothing(r) && endswith(msg, msg_new) && !isempty(msg_new)
+        @test occursin("$(nameof(f_old))() is deprecated, please use $new", msg)
+    end
+    r, msg = shown(() -> channel_info(e1; ch = "Fp1", pr = false))
+    @test r == " ch: 1    label: Fp1      type: EEG      unit: μV       bad: false"
+    @test occursin("please use info(obj, :channels; ch = ch)", msg)
+    @test occursin("label: Fp1", shown(() -> channel_info(e1; ch = "Fp1"))[2])
+    r, msg = shown(() -> to_df(e1))
+    @test r == info(e1, :data; df = true) && occursin("info(obj, :data; df = true)", msg)
+    r, _ = shown(() -> NA.describe(e1; df = true))
+    @test r.mean == round.(info(e1, :stats; df = true).mean; digits = 2)
+    @test names(r) == ["ch", "label", "type", "unit", "range", "mean", "sd", "min", "Q1",
+        "median", "Q3", "max"]
+
+    @info "Test: channel_stats(), epoch_stats(), summary()"
+    e = epoch(e1; ep_len = 2)
+    for (f_old, by, c) in ((channel_stats, :both, "c_"), (epoch_stats, :epoch, "e_"))
+        r, msg = shown(() -> f_old(e))
+        @test occursin("please use info(obj, :stats; by = :$by, df = true)", msg)
+        s = info(e, :stats; by, df = true)
+        @test string.(collect(keys(r))) ==
+              c .* ["mean", "median", "std", "var", "kurt", "skew", "mean_diff",
+            "median_diff", "max_dif", "dev_mean"]
+        for (k, new) in (
+            "mean" => s.mean, "median" => s.median, "std" => s.sd, "var" => s.sd .^ 2,
+            "kurt" => s.kurtosis, "skew" => s.skewness, "max_dif" => s.range,
+        )
+            @test isapprox(vec(r[Symbol(c * k)]), new; nans = true)
+        end
+    end
+    r, msg = shown(() -> summary([1, 2, 3], [2, 3]; g = ["a", "b"]))
+    @test r.n == [3, 2] && occursin("please use summary_stats()", msg)
+    # Base.summary(x) and summary(io, x) are unchanged
+    @test summary([1, 2]) == sprint(summary, [1, 2]) == "2-element Vector{Int64}"
 
     @info "Test: erp_peaks(), erp_gfp(), erp_gfp_norm()"
     a = average_epochs(epoch(e1; ep_len = 2))

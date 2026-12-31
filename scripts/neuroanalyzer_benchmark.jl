@@ -224,7 +224,7 @@ const BENCHMARKS = [
     "bootstrap_ci" => :(bootstrap_ci(ep.data[5, :, :]; n1 = 1000, n2 = 100)),
     # utils
     "perm_cmp" => :(perm_cmp(m1, m2; perm_n = 500, rng = rng(1))),
-    "describe" => :(NA.describe(ep; df = true)),
+    "info_stats" => :(NA.info(ep, :stats; df = true)),
     "source_space_volume" => :(source_space_volume(
         NA.SURFACE(
             sph_v,

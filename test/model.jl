@@ -827,6 +827,29 @@ obj_inv.header.recording[:data_type] = "avg"
 stc = apply_inverse(iop, obj_inv)
 @test stc.data ≈ NA._apply_inverse(iop, d_inv, t_inv; nave = 10).data
 @test stc.time == obj_inv.epoch_time && stc.header[:nave] == 10 && length(stc.history) == 1
+# printed text of info(x)
+function info_text(x; kwargs...)
+    file = tempname()
+    open(io -> redirect_stdout(() -> info(x; kwargs...), io), file, "w")
+    return read(file, String)
+end
+v, k = findmax(abs, stc.data[:, 1, :])
+@test occursin("at $(NA._info_r(stc.time[k[2]])) s, source $(k[1]) ", info_text(stc))
+@test occursin("nave: 10", info_text(stc))
+@test occursin("singular values: ", info_text(iop))
+@test occursin("noise SD (eeg): median", info_text(nc_inv))
+@test occursin("channels: 366", info_text(fwd_inv)) &&
+      occursin("lh (surface)", info_text(src36))
+@test occursin("extent of layer 3 [mm]", info_text(bem3))
+@test occursin("extent [mm]: x ", info_text(bem3.surfaces[1]))
+@test occursin("moment: [1.0, 2.0, 2.0]", info_text(NA.DIPOLE((0, 0, 0), (1, 2, 2))))
+mri_i = NA.MRI(
+    reshape(collect(1.0:24), 2, 3, 4);
+    affine = [-2 0 0 5; 0 0 3 5; 0 2 0 5; 0 0 0 1], frame = :ras,
+)
+out = info_text(mri_i)
+@test occursin("orientation: LSA", out) && occursin("field of view: 4 × 6 × 12 mm", out)
+@test occursin("values: 1 – 24", out)
 @test apply_inverse(iop, obj_inv; ep = 2, method = :mne).data == zeros(36, 1, 5)
 # the average without its epochs: number of averaged epochs from the header
 obj_inv1 = keep_epoch(obj_inv; ep = 1)

@@ -1,4 +1,5 @@
 using DataFrames
+using NeuroAnalyzer.Statistics
 
 @info "Initializing"
 eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
@@ -411,9 +412,6 @@ s = repr(MIME("text/plain"), e10)
 @test repr([eeg, e10]) ==
       "NeuroAnalyzer.NEURO[NEURO(EEG, 24 ch, 256 Hz, 1205.0 s), NEURO(EEG, 24 ch, 256 Hz, 10 epochs × 10.0 s)]"
 
-@info "Test: describe()"
-@test isa(NA.describe(e10; df = true), DataFrame)
-
 @info "Test: ntapers()"
 @test ntapers(e10, df = 1) == 9
 
@@ -741,7 +739,7 @@ p = phases(cos.(2π * 8 .* t))
 @test NA._clamp_band((8.0, 130.0), 128.0, :alpha, "") == (8.0, 127.9)
 @test NA._clamp_band((130.0, 150.0), 128.0, :alpha, "") == (127.8, 127.9)
 
-@info "Test: printing (info, header, channel_info, view_header, _band_list)"
+@info "Test: info(obj)"
 function capture(f)
     mktemp() do path, io
         redirect_stdout(io) do
@@ -751,35 +749,205 @@ function capture(f)
         return read(path, String)
     end
 end
-out = capture(() -> NA._print_header(e10))
+out = capture(() -> @test isnothing(info(e10)))
+@test occursin("Data type: EEG", out)
 @test occursin("Sampling rate (Hz): 256", out)
 @test occursin("Number of epochs: 10", out)
-out = capture(() -> NA.header(e10))
-@test occursin("Data type: EEG", out)
-out = capture(() -> @test isnothing(info(e10)))
-@test occursin("Fp1", out)
-@test channel_info(e10; ch = "Fp1", pr = false) ==
-      " ch: 1    label: Fp1      type: EEG      unit: μV       bad: false"
-out = capture(() -> channel_info(e10; ch = "Fp1"))
-@test occursin("label: Fp1", out)
-@test_throws ArgumentError channel_info(e10; ch = r"Fp" |> string)
-nn = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"))
-@test occursin("wavelength", channel_info(nn; ch = labels(nn)[1], pr = false)) ||
-      occursin("type:", channel_info(nn; ch = labels(nn)[1], pr = false))
-out = capture(() -> view_header(e10))
-@test occursin("Header fields: subject, recording, notes", out)
-@test occursin("header.recording[:sampling_rate]: 256", out)
+@test occursin("Channel types: EEG: 19, REF: 2, EOG: 2, ECG: 1", out)
+@test occursin("\nEEG:\n               Channels: 19\n", out)
+@test occursin("Reference type: physical", out) && occursin("Line frequency: 50 Hz", out)
+@test occursin("high-pass 0.18 Hz, low-pass 104 Hz", out)
+@test occursin(r"\n +24  ECG +ECG +μV +false", out)
+@test !occursin("Statistics:", out)
+out = capture(() -> info(e10; full = true))
+@test all(
+    occursin("\n$x:\n", out) for
+    x in ("Epochs", "Markers", "Channel locations", "Data", "Statistics", "History")
+)
 out = capture(() -> NA._band_list([:list, :a, :b]))
 @test out == "Available band names: :a, :b\n"
-d = NA.describe(e10; df = true)
-@test d[1, 1] == "Fp1" || d[1, :label] == "Fp1"
 
-@info "Test: to_df()"
-df = to_df(e10)
+@info "Test: info(obj, element)"
+@test_throws ArgumentError info(e10, :x)
+@test_throws ArgumentError info(e10, :nirs)
+@test_throws ArgumentError info(e10, :epochs; ch = "Fp1")
+@test_throws ArgumentError info(e10, :history; df = true)
+@test_throws ArgumentError info(e10, :channels; ch = "XX")
+e_i = deepcopy(e10)
+e_i.header.subject[:id] = "S1"
+e_i.header.subject[:head_circumference] = 57
+e_i.header.notes = "note"
+e_i.header.recording[:bad_channel][2] = true
+e_i.data[3, :, :] .= 1
+e_i.data[4, 1:5, 2] .= NaN
+add_marker!(e_i; start = 1, value = "a")
+add_marker!(e_i; start = 3, len = 2, value = "b", ch = "Fp1")
+add_marker!(e_i; start = 5, value = "a")
+# header
+out = capture(() -> info(e_i, :header))
+@test out == capture(() -> info(e_i.header))
+@test occursin("ID: S1", out) && occursin("Head circumference: 57 cm", out)
+@test occursin("sampling_rate: 256", out) && occursin("label: 24 values", out)
+@test !occursin("Weight", out) && endswith(out, "Notes:\nnote\n")
+# (no names in the short summary)
+e_i.header.subject[:last_name] = "Smith"
+out = repr(MIME("text/plain"), e_i.header)
+@test occursin("subject: S1", out) && !occursin("Smith", out)
+@test string(e_i.header) == "HEADER(EEG, 24 ch)"
+# channels
+out = capture(() -> info(e_i, :channels))
+@test occursin("Bad channels: Fp2", out) && !occursin("low-pass", out)
+out = capture(() -> info(e_i, :channels; ch = "Fp2", full = true))
+@test occursin("Number of channels: 1\n", out) && occursin("low-pass [Hz]", out)
+@test !occursin("Fp1", out)
+df = info(e_i, :channels; ch = ["Fp1", "Fp2"], df = true)
+@test df.label == ["Fp1", "Fp2"] && df.bad == [false, true] && df[1, "low-pass [Hz]"] == 104
+# epochs: conditions, artifacts
+e_r = deepcopy(e_i)
+e_r.epochs[!, :condition] = [i < 5 ? "x" : "y" for i = 1:10]
+e_r.epochs[!, :reject] = [i == 1 || i == 9 for i = 1:10]
+e_r.epochs[!, :artifacts] = [i == 1 ? "blink:Fp1" : i == 9 ? "step:Fp2" : "" for i = 1:10]
+out = capture(() -> info(e_r, :epochs))
+@test occursin("Rejected epochs: 2", out) && occursin("Other columns: artifacts", out)
+@test occursin(r"\n x +4 +1 +25.0 +0 +1", out)
+@test occursin(r"\n y +6 +1 +16.7 +1 +0", out)
+@test occursin("step:Fp2", capture(() -> info(e_r, :epochs; full = true)))
+df = info(e_r, :epochs; df = true)
+@test df.epoch == 1:10 && df[!, Not(:epoch)] == e_r.epochs
+df.reject[2] = true
+@test !e_r.epochs.reject[2]
+# markers
+out = capture(() -> info(e_i, :markers))
+@test occursin("Number of markers: 3", out)
+@test occursin(r"\n stim +a +2 +1.0 +5.0 +0 *\n", out)
+@test occursin(r"\n stim +b +1 +3.0 +3.0 +2 *\n", out)
+out = capture(() -> info(e_i, :markers; full = true))
+@test occursin(r"\n 1 +stim +1.0 +0.0 +a +all *\n", out)
+@test occursin(r"\n 2 +stim +3.0 +2.0 +b +Fp1 *\n", out)
+@test info(e_i, :markers; df = true)[!, Not(:n)] == e_i.markers
+@test capture(() -> info(e10, :markers)) == "      Number of markers: 0\n"
+# more kinds of markers than rows of the summary
+e_m = deepcopy(e10)
+for k = 1:(NA._INFO_ROWS + 3)
+    add_marker!(e_m; start = k, value = "v$k")
+end
+@test occursin("… and 3 more", capture(() -> info(e_m, :markers)))
+# locations: not known (rows of zeros), known
+@test occursin("Channel locations: no", capture(() -> info(e10, :locs)))
+@test occursin("locations: none", repr(MIME("text/plain"), e10))
+e_l = load_locs(
+    e10;
+    file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
+)
+delete_row = findfirst(==("Cz"), e_l.locs.label)
+deleteat!(e_l.locs, delete_row)
+out = capture(() -> info(e_l, :locs))
+@test occursin("Signal channels: 18 of 19", out) && occursin("Without a location: Cz", out)
+@test info(e_l, :locs; df = true) == e_l.locs
+df = info(e_l, :channels; df = true)
+@test df.location[df.label .== "Cz"] == [false] && df.location[df.label .== "Fp1"] == [true]
+# data, statistics
+out = capture(() -> info(e_i, :data))
+@test occursin("Size: 24 × 2560 × 10", out)
+@test occursin("NaN or Inf values: 5 (channels: F4)", out)
+@test occursin("Flat channels: F3", out)
+s_i = info(e_i, :stats; df = true)
+@test nrow(s_i) == 24 && s_i.nan == [i == 4 ? 5 : 0 for i = 1:24]
+x = vec(e_i.data[1, :, :])
+@test s_i.mean[1] ≈ mean(x) && s_i.sd[1] ≈ std(x) && s_i.median[1] ≈ median(x)
+@test (s_i.min[1], s_i.max[1]) == extrema(x) && s_i.range[1] ≈ maximum(x) - minimum(x)
+@test [s_i.Q1[1], s_i.Q3[1]] ≈ quantile(x, [0.25, 0.75])
+@test s_i.mean[4] ≈ mean(filter(!isnan, e_i.data[4, :, :]))
+@test nrow(info(e_i, :stats; ch = "eeg", df = true)) == 19
+out = capture(() -> info(e_i, :stats))
+@test occursin("Fp1", out) && occursin("rms", out) && !occursin("max_diff", out)
+@test occursin("max_diff", capture(() -> info(e_i, :stats; full = true)))
+# statistics of each channel in each epoch
+s_b = info(e10, :stats; by = :both, df = true)
+@test nrow(s_b) == 240 && s_b.epoch == repeat(1:10; inner = 24)
+@test s_b.label == repeat(labels(e10), 10)
+x = e10.data[3, :, 4]
+r = s_b[(s_b.epoch .== 4) .& (s_b.ch .== 3), :][1, :]
+@test r.mean ≈ mean(x) && r.sd ≈ std(x) && r.rms ≈ sqrt(mean(abs2, x))
+@test [r.Q1, r.median, r.Q3] ≈ quantile(x, [0.25, 0.5, 0.75])
+@test (r.min, r.max) == extrema(x) && r.range == maximum(x) - minimum(x)
+@test r.skewness ≈ mean((x .- mean(x)) .^ 3) / mean((x .- mean(x)) .^ 2)^1.5
+@test r.kurtosis ≈ mean((x .- mean(x)) .^ 4) / mean((x .- mean(x)) .^ 2)^2 - 3
+@test r.mean_diff ≈ mean(abs.(diff(x))) && r.max_diff ≈ maximum(abs.(diff(x)))
+i_eeg = findall(==("eeg"), e10.header.recording[:channel_type])
+@test r.dev_mean ≈ mean(x) - mean(e10.data[i_eeg, :, 4])
+@test reshape(s_b.sd, :, nepochs(e10)) ≈ dropdims(std(e10.data; dims = 2); dims = 2)
+# of each epoch
+s_e = info(e10, :stats; ch = "eeg", by = :epoch, df = true)
+x = e10.data[i_eeg, :, :]
+@test nrow(s_e) == 10 && names(s_e)[1:2] == ["epoch", "mean"]
+@test s_e.mean[4] ≈ mean(x[:, :, 4]) && s_e.sd[4] ≈ std(x[:, :, 4])
+@test s_e.max_diff[4] ≈ maximum(abs.(diff(x[:, :, 4]; dims = 2)))
+@test s_e.dev_mean[4] ≈ mean(x[:, :, 4]) - mean(x)
+# NaN: the other samples are used; differences are not calculated over the gaps
+s_e = info(e_i, :stats; ch = "F4", by = :epoch, df = true)
+x = e_i.data[4, :, findfirst(>(0), s_e.nan)]
+@test sum(s_e.nan) == 5 && s_e.mean[findfirst(>(0), s_e.nan)] ≈ mean(filter(!isnan, x))
+@test s_e.mean_diff[findfirst(>(0), s_e.nan)] ≈ mean(filter(!isnan, abs.(diff(x))))
+@test_throws ArgumentError info(e10, :stats; by = :type)
+@test_throws "only for :stats" info(e10, :data; by = :epoch)
+df = info(e10, :data; df = true)
 @test size(df) == (25600, 25)
 @test names(df)[1:2] == ["time", "Fp1"]
 @test df[!, :time] == e10.time_pts
 @test df[2561, :Fp1] == e10.data[1, 1, 2]
+@test info(e10, :data; ch = ["Fp1", "O2"], df = true) == df[!, ["time", "Fp1", "O2"]]
+# history
+out = capture(() -> info(e_i, :history))
+@test occursin(". add_marker(obj;", out)
+
+@info "Test: info(obj, data type)"
+# averages
+e_a = average_epochs(e_r)
+out = capture(() -> info(e_a))
+@test occursin("Data type: AVG (EEG)", out)
+@test findfirst("\nAVG:\n", out)[1] < findfirst("\nEEG:\n", out)[1]
+# (without the rejected epochs)
+@test occursin("Conditions (epochs): x (3), y (5)", out)
+# NIRS
+nn = import_snirf(joinpath(testfiles_path, "nirs", "fnirs-test-snirf.snirf"))
+out = capture(() -> info(nn, :nirs))
+@test occursin("Signals: optical density: 72", out)
+@test occursin("Wavelengths [nm]: 760, 850", out)
+@test occursin("Sources: 24", out) && occursin("Detectors: 12", out)
+@test occursin("Source-detector pairs: 36", out)
+d_n = nirs_distance(nn).d[1:36]
+@test occursin("Short pairs (< 15 mm): $(count(<(15), d_n))", out)
+@test all(info(nn, :channels; df = true).location)
+@test unique(info(nn, :channels; df = true)[!, "wavelength [nm]"]) == [760, 850]
+nn.locs = nn.locs[1:0, :]
+@test occursin("Distance: unknown", capture(() -> info(nn, :nirs)))
+# MEG and EEG channels
+n_m = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
+out = capture(() -> info(n_m, :meg))
+@test occursin("Magnetometers: 102", out) && occursin("Gradiometers: 204, planar", out)
+@test occursin("Head position: known", out)
+@test occursin("SSP projections: PCA-v1, PCA-v2, PCA-v3", out)
+@test occursin("Maxwell filtering: no", out)
+@test occursin("Channels: 60", capture(() -> info(n_m, :eeg)))
+# MEP
+n_p = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.m"))
+out = capture(() -> info(n_p, :mep))
+@test occursin("Pulses: 19", out) && occursin("Intensity (pulses): 65% (19)", out)
+@test occursin("Peaks in the markers: negative: 12, positive: 12", out)
+# sensors, EDA, contacts of intracranial electrodes
+for (d, t, s) in (
+    ("sensors", "accel", "Accelerometer: ch-1, ch-2, ch-3 [m/s²]"),
+    ("tpt", "accel", "Accelerometer: ch-1, ch-2, ch-3 [m/s²]"),
+    ("eda", "eda", "Level: median 2, range 1 – 3"),
+    ("seeg", "seeg", "Electrodes (contacts): LA: 2"),
+)
+    local o = create_object(; data_type = d)
+    create_data!(o; data = repeat([1.0, 2, 3], 1, 100, 1), fs = 10, type = t)
+    d == "seeg" && (o.header.recording[:label] = ["LA1", "LA2", "X"])
+    @test occursin(s, capture(() -> info(o, Symbol(d))))
+    @test capture(() -> @test isnothing(info(o))) != ""
+end
 
 @info "Test: anonymize!()"
 eeg_tmp = deepcopy(eeg)

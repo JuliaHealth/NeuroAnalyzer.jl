@@ -1,7 +1,7 @@
 using Wavelets
 using ContinuousWavelets
 using DSP
-using NeuroAnalyzer.Statistics: mean, median, cor, std
+using NeuroAnalyzer.Statistics: mean, median, cor, std, quantile
 using NeuroAnalyzer.LinearAlgebra: dot, norm
 using NeuroAnalyzer.Random: Xoshiro
 
@@ -1456,18 +1456,6 @@ s = NA.stationarity(e10; ch = "all", method = :mean)
 @test size(s) == (24, 10, 10)
 s = NA.stationarity(e10; ch = "all", method = :var)
 @test size(s) == (24, 10, 10)
-
-@info "Test: channel_stats()"
-c = channel_stats(e10)
-for idx in eachindex(c)
-    @test size(c[idx]) == (24, 10)
-end
-
-@info "Test: epoch_stats()"
-e = epoch_stats(e10)
-for idx in eachindex(e)
-    @test length(e[idx]) == 10
-end
 
 @info "Test: cpsd()"
 pxy, f = cpsd(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1, method = :mt)
@@ -3228,12 +3216,12 @@ kw2 = (; ch1 = "all", ch2 = "all", exclude_bad_segments = true)
 @test sym_idx(e_bs1; ch = "all", kw...)[1] ≈ count(>=(0), x[1, :]) / count(<(0), x[1, :])
 # differences are not computed across the joints of the good parts
 keep = g1[1:(end - 1)] .& g1[2:end]
-c_st = channel_stats(e_bs1; kw...)
-@test c_st.c_mean[1] ≈ mean(x[1, :])
-@test c_st.c_mean_diff[1] ≈ mean(diff(e_bs1.data[1, :, 1])[keep])
-e_st = epoch_stats(e_bs1; kw...)
-@test e_st.e_std[1] ≈ NA.Statistics.std(x)
-@test e_st.e_median_diff[1] ≈ median(diff(e_bs1.data[:, :, 1]; dims = 2)[:, keep])
+c_st = info(e_bs1, :stats; df = true, kw...)
+@test c_st.mean[1] ≈ mean(x[1, :])
+@test c_st.mean_diff[1] ≈ mean(abs.(diff(e_bs1.data[1, :, 1])[keep]))
+e_st = info(e_bs1, :stats; by = :epoch, df = true, kw...)
+@test e_st.sd[1] ≈ NA.Statistics.std(x)
+@test e_st.mean_diff[1] ≈ mean(abs.(diff(e_bs1.data[:, :, 1]; dims = 2)[:, keep]))
 # epoched objects are not changed
 e_bs3 = epoch(e_bs1; ep_len = 5)
 @test rms(e_bs3; ch = "all", kw...) ≈ rms(e_bs3; ch = "all", exclude_bad_segments = false)

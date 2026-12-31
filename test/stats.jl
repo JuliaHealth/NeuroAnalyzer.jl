@@ -68,17 +68,24 @@ _, _, c, _, _, _, _ = NA.linreg(ones(100), zeros(100))
 @info "Test: norminv()"
 @test norminv(0.5) == 0.0
 
-@info "Test: summary_stats() / summary()"
+@info "Test: summary_stats()"
 st = summary_stats([1, 2.5, 3, NaN, 4, missing, 5.1])
-@test (st.n, st.ms) == (7, 2)
-@test st.m ≈ 3.12 && st.v ≈ 2.397 && st.s ≈ sqrt(2.397)
-@test (st.mn, st.q1, st.me, st.q3, st.mx, st.mo) == (1.0, 2.5, 3.0, 4.0, 5.1, 1.0)
-@test summary_stats(rand(10, 3), g = ["g1", "g2", "g3"], d = 2) isa DataFrame
-@test summary(rand(10), rand(11), rand(12), g = ["g1", "g2", "g3"], d = 2) isa DataFrame
-# Base.summary(x) and summary(io, x) (used by show()) are unchanged
-@test sprint(summary, [1, 2]) == "2-element Vector{Int64}"
-@test summary([1, 2]) == "2-element Vector{Int64}"
-@test summary(zeros(2, 3)) == "2×3 Matrix{Float64}"
+@test (st.n, st.missing) == (5, 2)
+@test st.mean ≈ 3.12 && st.sd ≈ sqrt(2.397) && st.se ≈ sqrt(2.397 / 5)
+# t quantile (df = 4, 0.975): 2.776445
+@test [st.ci_l, st.ci_u] ≈ 3.12 .+ [-1, 1] .* 2.776445 .* sqrt(2.397 / 5) rtol = 1e-6
+@test (st.min, st.Q1, st.median, st.Q3, st.max) == (1.0, 2.5, 3.0, 4.0, 5.1)
+x = [1, 2.5, 3, 4, 5.1]
+z = (x .- sum(x) / 5) ./ sqrt(2.397 * 4 / 5)
+@test st.skewness ≈ sum(z .^ 3) / 5 && st.kurtosis ≈ sum(z .^ 4) / 5 - 3
+df = summary_stats([x reverse(x)]; g = ["g1", "g2"], d = 2)
+@test names(df) == ["group"; string.(collect(keys(st)))]
+@test df.sd ≈ [st.sd, st.sd] && df.Q1 == [2.5, 2.5]
+@test x == [1, 2.5, 3, 4, 5.1]
+# groups of different sizes
+df = summary_stats(x, [x; NaN; 7], rand(12); g = ["g1", "g2", "g3"], d = 2)
+@test df.n == [5, 6, 12] && df.missing == [0, 1, 0] && df.sd[1] ≈ st.sd
+@test_throws ArgumentError summary_stats(x, x; g = ["g1"])
 
 @info "Test: cimd()"
 @test cimd(collect(1:100)) == (40.0, 61.0)
@@ -405,8 +412,12 @@ x = collect(1.0:100.0)
 
 @info "Test: summary_stats() helpers"
 st = NA._summary_stats([1.0, 2.0, 3.0], 4)
-@test st.ms == 1 && st.m == 2.0 && st.v == 1.0 && st.me == 2.0
-@test isnan(NA._summary_stats([5.0], 1).v)
+@test st.n == 3 && st.missing == 1 && st.mean == 2.0 && st.sd == 1.0 && st.median == 2.0
+st = NA._summary_stats([5.0], 1)
+@test st.mean == st.Q1 == st.max == 5 && all(isnan, (st.sd, st.se, st.ci_l, st.skewness))
+# a constant has no shape of the distribution; NaN: no statistics
+@test NA._descriptives!(ones(3)).sd == 0 && isnan(NA._descriptives!(ones(3)).kurtosis)
+@test all(isnan, NA._descriptives!([1.0, NaN])) && all(isnan, NA._descriptives!(Float64[]))
 gd = [[1.0, 2.0, 3.0], [4.0, 6.0]]
 df = NA._build_summary_df(idx -> (gd[idx], length(gd[idx])), ["a", "b"])
 @test df[!, :group] == ["a", "b"]
@@ -420,7 +431,7 @@ out = mktemp() do path, io
     flush(io)
     return read(path, String)
 end
-@test occursin("median", out) && occursin("5.00", out)
+@test occursin("median", out) && occursin("5.00", out) && occursin("95% CI: lower", out)
 
 @info "Test: make_table()"
 out = mktemp() do path, io
@@ -727,6 +738,6 @@ let rng = Xoshiro(3), x = randn(rng, 8, 1, 30), y = randn(rng, 9, 1, 30),
     end
 end
 
-@test nrow(summary(m1, m2; g = ["a", "b"])) == 2
+@test nrow(summary_stats(m1, m2; g = ["a", "b"])) == 2
 
 true

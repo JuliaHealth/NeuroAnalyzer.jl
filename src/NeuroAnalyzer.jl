@@ -185,7 +185,7 @@ using OpenJpeg_jll: libopenjp2
 # (names exported by two packages extend one of them: transform → DataFrames, not
 # MultivariateStats; trim! → StatsBase, not GridLayoutBase)
 import Base: chop, cis, filter, filter!, summary
-import DataFrames: describe, transform
+import DataFrames: transform
 import DSP: coherence, resample, rms, spectrogram
 import GLMakie: plot
 import ImageFiltering: reflect
@@ -357,6 +357,7 @@ include("utils/frequency.jl")
 include("utils/generate.jl")
 include("utils/gradient.jl")
 include("utils/info.jl")
+include("utils/info_object.jl")
 include("utils/labels.jl")
 include("utils/matrix.jl")
 include("utils/misc.jl")
@@ -364,9 +365,7 @@ include("utils/note.jl")
 include("utils/pad.jl")
 include("utils/phase.jl")
 include("utils/time.jl")
-include("utils/to_df.jl")
 include("utils/vector.jl")
-include("utils/view_header.jl")
 include("utils/wavelets.jl")
 include("utils/wavelet_packets.jl")
 include("utils/fwhm.jl")
@@ -655,7 +654,6 @@ include("analyze/snr.jl")
 include("analyze/specseg.jl")
 include("analyze/spectrogram.jl")
 include("analyze/stationarity.jl")
-include("analyze/stats.jl")
 include("analyze/std.jl")
 include("analyze/sumsim.jl")
 include("analyze/sym_idx.jl")
