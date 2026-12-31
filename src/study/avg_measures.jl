@@ -34,7 +34,7 @@ Latencies, particularly onsets, are difficult to measure in noisy averages of si
 
 # See also
 
-`study_avg_stats()`, `study_measure!()`, `study_values()`, `avg_measures()`
+`study_avg_stats()`, `plot_study_avg_measures()`, `study_measure!()`, `study_values()`, `avg_measures()`
 
 # Examples
 
@@ -94,10 +94,8 @@ function study_avg_measures(
     units = roi ? m.unit[chi[1:1]] : m.unit[chi]
     df = DataFrame()
     for c in ci
-        X = selectdim(selectdim(m.data, 1, idx), 2, c)
         # subject × channel × time
-        Y = _study_subject_avg(X, d, trues(DataFrames.nrow(d)), sessions)[:, chi, :]
-        roi && (Y = _roi_mean(Y))
+        Y = _study_avg_waves(m, d, idx, c, chi; roi, sessions)
         r = Matrix{Union{Nothing, NamedTuple}}(nothing, length(rows), size(Y, 2))
         for k in axes(Y, 2), g in unique(grp)
             # (bad channels, conditions without epochs)
@@ -180,7 +178,7 @@ For other designs use the table of `study_avg_measures(; jackknife = true)` in o
 
 # See also
 
-`study_avg_measures()`, `study_stats()`, `study_measure!()`, `plot_study_avg()`
+`study_avg_measures()`, `plot_study_avg_measures()`, `study_stats()`, `study_measure!()`, `plot_study_avg()`
 
 # Examples
 
@@ -342,6 +340,16 @@ function _study_avg_ch(
     roi && length(unique(m.unit[Int64.(chi)])) > 1 &&
         throw(ArgumentError("All channels must have the same unit."))
     return chs, Int64.(chi)
+end
+
+# averages of the subjects (or recordings) in the condition `c`, shape (subject, channel, time)
+function _study_avg_waves(
+    m, d::DataFrame, idx::Vector{Int64}, c::Int64, chi::Vector{Int64};
+    roi::Bool, sessions::Bool,
+)::Array{Float64, 3}
+    X = selectdim(selectdim(m.data, 1, idx), 2, c)
+    Y = _study_subject_avg(X, d, trues(DataFrames.nrow(d)), sessions)[:, chi, :]
+    return roi ? _roi_mean(Y) : Y
 end
 
 # mean of the channels (dimension 2) without the bad ones (NaN)

@@ -84,13 +84,13 @@ function plot_hb(
     for (idx, p) in enumerate(sel)
         ax = GLMakie.Axis(
             fig[idx, 1];
-            title              = p.label,
-            xlabel             = idx == p_n ? "Time [s]" : "",
-            ylabel             = "Δ [" * rec[:unit][first(_nirs_pair_ch(obj, p, "nirs_hbo"))] * "]",
-            xminorticksvisible = true,
-            xminorticks        = IntervalsBetween(10),
-            xautolimitmargin   = (0, 0),
-            yautolimitmargin   = (0.1, 0.1),
+            title  = p.label,
+            xlabel = idx == p_n ? "Time [s]" : "",
+            ylabel = "Δ [" * rec[:unit][first(_nirs_pair_ch(obj, p, "nirs_hbo"))] * "]",
+            _TIME_AXIS_KWARGS...,
+            _VALUE_AXIS_LOW_KWARGS...,
+            xautolimitmargin = (0, 0),
+            yautolimitmargin = (0.1, 0.1),
             _AXIS_LOCK_KWARGS...,
         )
         _style_axis!(ax)

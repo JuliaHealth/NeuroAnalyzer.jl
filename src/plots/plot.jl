@@ -347,6 +347,7 @@ function plot_signal(
         ylabel = ylabel,
         title = title,
         _TIME_AXIS_KWARGS...,
+        _VALUE_AXIS_KWARGS...,
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,

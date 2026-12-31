@@ -79,6 +79,17 @@ function _epochs_default_sel(obj::NA.NEURO)::Vector{Int64}
     return ep
 end
 
+# numbers of the measured epochs, `nothing`: the default ones
+function _measured_epochs(
+    obj::NA.NEURO, ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol},
+)::Vector{Int64}
+    isnothing(ep) && return _epochs_default_sel(obj)
+    _check_epochs(obj, ep)
+    ep = vcat(_ep(obj, ep))
+    isempty(ep) && throw(ArgumentError("No epochs selected."))
+    return ep
+end
+
 # area under the curve `s` sampled at the times `t`; NaN for one sample
 _auc(s::AbstractVector, t::AbstractVector)::Float64 =
     length(s) > 1 ? Simpson.simpson(s, t; dx = t[2] - t[1]) : NaN
@@ -251,11 +262,11 @@ The standard error is calculated for the average from the averaged single epochs
 
 `peak`, `t_peak`, `t_onset` and `t_offset` are `NaN` if there is no local peak in the window (`neighbors` > 0); `min`, `max`, `ptp` and their times are always the extreme values of the window.
 
-`t_onset`, `t_offset` and `t_area` are interpolated between the samples. The amplitudes are relative to 0, so the baseline must be subtracted. The window has to contain the whole component: `t_area` depends on the window, and noise or other components in it change it; low-pass filtering makes `t_onset` and `t_offset` more reliable.
+`t_onset`, `t_offset` and `t_area` are interpolated between the samples. The amplitudes are relative to 0, so the baseline must be subtracted. The window has to contain the whole component: `t_area` depends on the window, and noise or other components in it change it; low-pass filtering makes `t_onset` and `t_offset` more reliable. `plot_avg_measures()` shows the window and the measured points on the waveforms.
 
 # See also
 
-`average_epochs()`, `avg_peaks()`, `study_avg_measures()`
+`average_epochs()`, `avg_peaks()`, `plot_avg_measures()`, `study_avg_measures()`
 
 # Examples
 
@@ -298,13 +309,7 @@ function avg_measures(
 
     # epochs
     ep_tbl = _epochs_table(obj)
-    if isnothing(ep)
-        ep = _epochs_default_sel(obj)
-    else
-        _check_epochs(obj, ep)
-        ep = vcat(_ep(obj, ep))
-        isempty(ep) && throw(ArgumentError("No epochs selected."))
-    end
+    ep = _measured_epochs(obj, ep)
     # number of single epochs (epochs of other objects are not those of an average)
     ep_n = _is_avg(obj) ? nepochs(obj) - 1 : 0
 

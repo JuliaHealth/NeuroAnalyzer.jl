@@ -89,7 +89,7 @@ function plot_histogram(
         ylabel             = ylabel,
         title              = title,
         xminorticksvisible = true,
-        xminorticks        = IntervalsBetween(10),
+        xminorticks        = IntervalsBetween(5),
         xautolimitmargin   = (0.1, 0.1),
         yautolimitmargin   = (0.0, 0.1),
         _AXIS_LOCK_KWARGS...,
@@ -726,13 +726,11 @@ function plot_ci(
     # create axis with customizable properties
     ax = GLMakie.Axis(
         fig[1, 1];
-        xlabel             = xlabel,
-        ylabel             = ylabel,
-        title              = title,
-        xticks             = LinearTicks(10),
-        yticks             = yticks,
-        xminorticksvisible = true,
-        xminorticks        = IntervalsBetween(10),
+        xlabel = xlabel,
+        ylabel = ylabel,
+        title  = title,
+        _TIME_AXIS_KWARGS...,
+        yticks = yticks,
         _AXIS_LOCK_KWARGS...,
     )
     GLMakie.ylims!(ax, yl)

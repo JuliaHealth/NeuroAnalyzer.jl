@@ -16,6 +16,8 @@
 # - `_topo_grid()` (plot_topo_grid.jl): small plots at the channel locations
 # - `_mask_segments!()`: marked (e.g. significant) segments of lines, into an axis
 # - `_plot_events()`: events over x (e.g. time) in rows, with their durations
+# - `_plot_wave_measures()`: waveforms in small plots with their measurement window and measured
+#   points
 # - `_topo_windows()`, `_plot_topo_series()`: rows of small topographical maps (e.g. time windows or frequency
 #   bands), with significant channels marked
 
@@ -59,6 +61,7 @@ function _lines_axis(
         ylabel = ylabel,
         title = title,
         _x_axis_kwargs(xaxis, xscale)...,
+        _VALUE_AXIS_KWARGS...,
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0.1, 0.1),
         _AXIS_LOCK_KWARGS...,
@@ -1026,6 +1029,7 @@ function _plot_events(
         xlabel, ylabel, title, xaxis,
         xscale = :lin,
         yticks = (1:n_r, ["$(short(r)) (n = $(n[r]))" for r in rlabels]),
+        yminorticksvisible = false,
         yreversed = true,
         ygridvisible = false,
     )
@@ -1056,4 +1060,252 @@ function _plot_events(
     leg && length(unique(groups)) > 1 && _side_legend!(fig, ax)
 
     return fig
+end
+
+# shapes of the measured points: marker and name in the legend
+const _MEASURE_MARKERS = (
+    min = (:dtriangle, "minimum"),
+    max = (:utriangle, "maximum"),
+    peak = (:circle, "peak"),
+    t_onset = (:rtriangle, "onset"),
+    t_offset = (:ltriangle, "offset"),
+    t_area = (:diamond, "area latency"),
+)
+
+# drawn items of the measures of avg_measures(), e.g. `:t_peak` -> `:peak`
+function _measure_items(measures::Vector{Symbol})::Vector{Symbol}
+    isempty(measures) && throw(ArgumentError("No measures selected."))
+    items = Dict(
+        :t_min => [:min], :t_max => [:max], :ptp => [:min, :max], :t_peak => [:peak],
+    )
+    valid = collect(setdiff(_AVG_MEASURES, (:edge,)))
+    for k in measures
+        _check_var(k, valid, "measures")
+    end
+    return unique(reduce(vcat, [get(items, k, [k]) for k in measures]))
+end
+
+"""
+    _plot_wave_measures(t, X, w; <keyword arguments>)
+
+Waveforms in small plots (one or more waveforms in each) with their measurement window and the measured points: the values of `_wave_measures()`, so the plot shows what is measured.
+
+# Arguments
+
+- `t::AbstractVector`: time points in seconds
+- `X::Vector{<:AbstractMatrix}`: waveforms of each plot, shape (waveform, time); waveforms with missing values (`NaN`) are not drawn
+- `w::NamedTuple`: window and arguments of the measures (`_avg_window()`)
+- `titles::Vector{String}`: titles of the plots
+- `labels::Vector{String}`: names of the waveforms, the same in all plots
+- `measures::Vector{Symbol}`: drawn measures, see `plot_avg_measures()`
+- `units::String`: units of the waveforms
+- `ms::Bool=false`: if `true`, the time axis is in milliseconds
+- `xlabel::String=""`, `ylabel::String=""`, `title::String=""`: labels of the axes and title of the figure
+- `ylink::Bool=true`: if `true`, all plots have the same y-axis
+- `yrev::Bool=false`: if `true`, reverse the y-axis
+- `leg::Bool=true`: if `true`, draw the legend below the plots
+- `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, show the values of the measured point under the mouse cursor
+
+# Returns
+
+- `GLMakie.Figure`
+"""
+function _plot_wave_measures(
+    t::AbstractVector,
+    X::Vector{<:AbstractMatrix},
+    w::NamedTuple;
+    titles::Vector{String},
+    labels::Vector{String},
+    measures::Vector{Symbol},
+    units::String,
+    ms::Bool = false,
+    xlabel::String = "",
+    ylabel::String = "",
+    title::String = "",
+    ylink::Bool = true,
+    yrev::Bool = false,
+    leg::Bool = true,
+    mono::Bool = false,
+    gui::Bool = true,
+)::GLMakie.Figure
+    length(X) == length(titles) ||
+        throw(ArgumentError("X and titles must have the same length."))
+    n = length(X)
+    n > 100 && throw(
+        ArgumentError("At most 100 plots can be drawn ($n selected), select fewer."),
+    )
+    items = _measure_items(measures)
+    # time point: its amplitude only
+    point = length(w.idx) == 1
+    point && (items = [:peak])
+    name_of(m) = point ? "amplitude" : _MEASURE_MARKERS[m][2]
+    f = ms ? 1000 : 1
+    tu = ms ? "ms" : "s"
+    x = t .* f
+    xw = w.t .* f
+    n_w = length(labels)
+    colors = n_w == 1 ? [GLMakie.RGBf(0, 0, 0)] : _group_colors(n_w; mono = mono)
+
+    nc = ceil(Int64, sqrt(n))
+    nr = cld(n, nc)
+    small = n > 1
+    fig = GLMakie.Figure(;
+        size = small ? (clamp(300 * nc, 900, 1800), clamp(200 * nr + 120, 450, 1200)) :
+               (900, 500),
+    )
+    grid = fig[1, 1] = GLMakie.GridLayout()
+
+    # y-axis limits: symmetric around 0, as in plot_avg()
+    lims(v) = begin
+        y = 1.08 * maximum(abs, Base.filter(isfinite, v); init = 0.0)
+        y == 0 && (y = 1.0)
+        yrev ? (y, -y) : (-y, y)
+    end
+    y_all = lims(reduce(vcat, vec.(X)))
+
+    for i = 1:n
+        r, c = fldmod1(i, nc)
+        ax = GLMakie.Axis(
+            grid[r, c];
+            _TIME_AXIS_KWARGS...,
+            _VALUE_AXIS_KWARGS...,
+            _AXIS_LOCK_KWARGS...,
+        )
+        _style_axis!(ax)
+        # small plots: fewer minor ticks; many plots: also fewer ticks (their labels would overlap)
+        small && (ax.xminorticks = ax.yminorticks = IntervalsBetween(2))
+        nc > 6 && (ax.xticks = LinearTicks(5))
+        nr > 6 && (ax.yticks = LinearTicks(5))
+        ax.subtitlesize = small ? 10 : 12
+        small && (ax.titlesize = 13; ax.xticklabelsize = 9; ax.yticklabelsize = 10)
+        GLMakie.xlims!(ax, x[1], x[end])
+        GLMakie.ylims!(ax, (ylink ? y_all : lims(vec(X[i])))...)
+        # (the same axes: tick labels of the outer plots only)
+        ylink && c > 1 && (ax.yticklabelsvisible = false)
+        i + nc <= n && (ax.xticklabelsvisible = false)
+
+        # window, zero lines
+        if point
+            GLMakie.vlines!(ax, xw[1]; color = :gray)
+        else
+            GLMakie.vspan!(ax, xw[1], xw[end]; color = (:gray, 0.15))
+        end
+        GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
+        x[1] < 0 < x[end] &&
+            GLMakie.vlines!(ax, 0; color = :gray, linestyle = :dash, linewidth = 1)
+
+        # measured points: position, name and note
+        px, py, txt, notes = Float64[], Float64[], String[], String[]
+        for k in axes(X[i], 1)
+            s = X[i][k, :]
+            any(isnan, s) && continue
+            note = String[]
+            v = _wave_measures(s, w)
+            name = n_w == 1 ? "" : labels[k] * ", "
+            sw = s[w.idx]
+            # areas between the waveform and 0
+            for (a, g) in (
+                (:auc_pos, y -> max(y, 0)), (:auc_neg, y -> min(y, 0)),
+            )
+                (a in items || :auc in items || :auc_abs in items) &&
+                    GLMakie.band!(
+                        ax, xw, zeros(length(xw)), g.(sw); color = (colors[k], 0.25),
+                    )
+            end
+            GLMakie.lines!(ax, x, s; color = colors[k], linewidth = small ? 1 : 1.5)
+            if :mean in items
+                GLMakie.lines!(
+                    ax, [xw[1], xw[end]], [v.mean, v.mean];
+                    color = colors[k], linewidth = 2, linestyle = :dot,
+                )
+                push!(px, (xw[1] + xw[end]) / 2)
+                push!(py, v.mean)
+                push!(txt, name * "mean\n" * _hover_value(v.mean, units))
+            end
+            for (m, (marker, _)) in Base.pairs(_MEASURE_MARKERS)
+                m in items || continue
+                tp, y = _measured_point(m, v, sw, w)
+                if isnan(tp)
+                    push!(note, "no " * name_of(m))
+                    continue
+                end
+                # (a peak at the edge of the window: may not be a peak)
+                edge = m === :peak && v.edge && !point
+                edge && push!(note, "peak at the edge")
+                GLMakie.scatter!(
+                    ax, tp * f, y;
+                    marker = marker, markersize = small ? 10 : 14,
+                    color = edge ? :white : colors[k],
+                    strokecolor = colors[k], strokewidth = 1.5,
+                )
+                push!(px, tp * f)
+                push!(py, y)
+                push!(txt, _hover_text(name * name_of(m), tp * f, y, units; xunits = tu))
+            end
+            isempty(note) ||
+                push!(notes, (n_w == 1 ? "" : labels[k] * ": ") * join(note, ", "))
+        end
+        ax.title = titles[i]
+        isempty(notes) || (ax.subtitle = join(notes, "; "))
+        gui && _hover_points!(ax, px, py, txt)
+    end
+
+    GLMakie.Label(
+        grid[nr + 1, 1:nc], xlabel; fontsize = 18, tellwidth = false,
+    )
+    GLMakie.Label(
+        grid[1:nr, 0], ylabel; fontsize = 18, rotation = pi / 2, tellheight = false,
+    )
+    title == "" || GLMakie.Label(
+        fig[0, 1], title; fontsize = 18, font = :bold, tellwidth = false,
+    )
+    small && (GLMakie.rowgap!(grid, 8); GLMakie.colgap!(grid, 10))
+
+    if leg
+        el, nm = Any[], String[]
+        if n_w > 1
+            append!(el, [GLMakie.LineElement(; color = c, linewidth = 2) for c in colors])
+            append!(nm, labels)
+        end
+        if !point
+            push!(el, GLMakie.PolyElement(; color = (:gray, 0.3)))
+            push!(nm, "window")
+        end
+        if :mean in items
+            push!(
+                el,
+                GLMakie.LineElement(; color = :black, linestyle = :dot, linewidth = 2),
+            )
+            push!(nm, "mean")
+        end
+        for (m, (marker, _)) in Base.pairs(_MEASURE_MARKERS)
+            m in items || continue
+            push!(el, GLMakie.MarkerElement(; marker, color = :black, markersize = 10))
+            push!(nm, name_of(m))
+        end
+        GLMakie.Legend(
+            fig[2, 1], el, nm;
+            orientation = :horizontal, framevisible = false, labelsize = 12,
+            tellwidth = false, tellheight = true, nbanks = cld(length(el), 10),
+        )
+    end
+
+    return fig
+end
+
+# time (s) and amplitude of the measured point `m` of a waveform: its measures `v`, its values `sw`
+# in the window `w`; NaN if it was not found
+function _measured_point(
+    m::Symbol, v::NamedTuple, sw::AbstractVector, w::NamedTuple,
+)::Tuple{Float64, Float64}
+    m === :min && return v.t_min, v.min
+    m === :max && return v.t_max, v.max
+    m === :peak && return v.t_peak, v.peak
+    tp = v[m]
+    isnan(tp) && return NaN, NaN
+    m in (:t_onset, :t_offset) && return tp, w.frac_peak * v.peak
+    # on the waveform, between the samples
+    k = clamp(searchsortedlast(w.t, tp), 1, length(sw) - 1)
+    return tp, sw[k] + (sw[k + 1] - sw[k]) * (tp - w.t[k]) / (w.t[k + 1] - w.t[k])
 end

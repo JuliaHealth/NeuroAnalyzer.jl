@@ -2,6 +2,7 @@ export plot_avg
 export plot_avg_topo
 export plot_avg_stack
 export plot_gfp
+export plot_avg_measures
 
 """
     plot_avg(t, s; <keyword arguments>)
@@ -62,9 +63,7 @@ function plot_avg(
         ylabel = ylabel,
         title = title,
         _TIME_AXIS_KWARGS...,
-        yticks = LinearTicks(10),
-        yminorticksvisible = true,
-        yminorticks = IntervalsBetween(10),
+        _VALUE_AXIS_KWARGS...,
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         yreversed = yrev,
@@ -174,9 +173,7 @@ function plot_avg(
         ylabel = ylabel,
         title = title,
         _TIME_AXIS_KWARGS...,
-        yticks = LinearTicks(10),
-        yminorticksvisible = true,
-        yminorticks = IntervalsBetween(10),
+        _VALUE_AXIS_KWARGS...,
         yreversed = yrev,
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
@@ -510,9 +507,7 @@ function plot_gfp(
         ylabel = ylabel,
         title = title,
         _TIME_AXIS_KWARGS...,
-        yticks = LinearTicks(10),
-        yminorticksvisible = true,
-        yminorticks = IntervalsBetween(2),
+        _VALUE_AXIS_KWARGS...,
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
@@ -1174,4 +1169,121 @@ function _avg_topo_row!(
     end
 
     return nothing
+end
+
+"""
+    plot_avg_measures(obj; <keyword arguments>)
+
+Plot the measurement window and the measured points on the waveforms, to check the measures of `avg_measures()` before they are used: one small plot for each channel and epoch. The arguments of the measures (`t`, `peak`, `neighbors`, `frac_peak`, `frac_area`, `bl`) are those of `avg_measures()`.
+
+A peak at the first or the last sample of the window (it may not be a peak: `edge` of `avg_measures()`) is drawn as an open circle and noted above the plot, as are the measures that were not found.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object
+- `ch::Union{String, Vector{String}, Regex}`: channel name(s), all of the same type
+- `ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol}=nothing`: epoch number(s); `:all`: all epochs; `nothing`: the average for averaged objects, for other objects all epochs without those marked as rejected
+- `t::Union{Real, Tuple{Real, Real}}=(obj.epoch_time[1], obj.epoch_time[end])`: time window or time point (the nearest sample) in seconds
+- `peak::Symbol=:abs`: which peak to measure: `:abs`, `:pos` or `:neg`
+- `neighbors::Int64=0`: if > 0, measure a local peak
+- `frac_peak::Real=0.5`: fraction of the peak amplitude that defines the onset and offset
+- `frac_area::Real=0.5`: fraction of the area that defines the fractional area latency
+- `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds; when not `(0, 0)` its mean is subtracted
+- `measures::Union{Symbol, Vector{Symbol}}=[:peak, :t_onset, :t_offset, :t_area]`: drawn measures, names of the columns of `avg_measures()`:
+    - `:peak` or `:t_peak`, `:min` or `:t_min`, `:max` or `:t_max`, `:ptp` (minimum and maximum), `:t_onset`, `:t_offset`, `:t_area`: points
+    - `:mean`: dotted line
+    - `:auc`, `:auc_pos`, `:auc_neg`, `:auc_abs`: the area is filled
+- `xlabel::String="default"`: x-axis label; `"default"` uses "Time [ms]"
+- `ylabel::String="default"`: y-axis label; `"default"` uses "Amplitude [units]"
+- `title::String="default"`: plot title
+- `ylink::Bool=true`: if `true`, all plots have the same y-axis
+- `yrev::Bool=false`: if `true`, reverse the y-axis
+- `leg::Bool=true`: if `true`, draw the legend
+- `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: time and amplitude of the measured point under the mouse cursor
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+
+# Notes
+
+At most 100 plots are drawn: select channels and epochs.
+
+# See also
+
+`avg_measures()`, `plot_study_avg_measures()`, `plot_avg()`
+
+# Examples
+
+```julia
+erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1); bl = (-0.2, 0))
+# window and arguments of the measures of P300
+w = (t = (0.25, 0.6), peak = :pos, neighbors = 5)
+plot_avg_measures(erp; ch = ["Cz", "Pz"], w...)
+avg_measures(erp; ch = ["Cz", "Pz"], w...)
+# mean amplitude and area
+plot_avg_measures(erp; ch = "Pz", w..., measures = [:mean, :auc])
+```
+"""
+function plot_avg_measures(
+    obj::NA.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol} = nothing,
+    t::Union{Real, Tuple{Real, Real}} = (obj.epoch_time[1], obj.epoch_time[end]),
+    peak::Symbol = :abs,
+    neighbors::Int64 = 0,
+    frac_peak::Real = 0.5,
+    frac_area::Real = 0.5,
+    bl::Tuple{Real, Real} = (0, 0),
+    measures::Union{Symbol, Vector{Symbol}} = [:peak, :t_onset, :t_offset, :t_area],
+    xlabel::String = "default",
+    ylabel::String = "default",
+    title::String = "default",
+    ylink::Bool = true,
+    yrev::Bool = false,
+    leg::Bool = true,
+    mono::Bool = false,
+    gui::Bool = true,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+)::GLMakie.Figure
+    # validate
+    w = _avg_window(obj.epoch_time, t; peak, neighbors, frac_peak, frac_area)
+    bl != (0, 0) && _check_tuple(bl, (obj.epoch_time[1], obj.epoch_time[end]), "bl")
+    bl_idx = vsearch(bl[1], obj.epoch_time):vsearch(bl[2], obj.epoch_time)
+    ch = _get_ch(obj, ch, exclude_bad_channels)
+    isempty(ch) && throw(ArgumentError("No channels selected."))
+    length(unique(obj.header.recording[:channel_type][ch])) == 1 ||
+        throw(ArgumentError("All channels must be of the same type."))
+    ep = _measured_epochs(obj, ep)
+
+    # one plot per channel and epoch
+    cond = _epochs_table(obj).condition
+    bad = obj.header.recording[:bad_channel]
+    X = Matrix{Float64}[]
+    titles = String[]
+    for e in ep, c in ch
+        s = Float64.(obj.data[c, :, e])
+        bl == (0, 0) || (s .-= mean(@view(s[bl_idx])))
+        push!(X, permutedims(s))
+        ep_str = _is_avg(obj) && e == 1 ? "" : ", epoch $e"
+        push!(
+            titles,
+            labels(obj)[c] * (bad[c] ? " (bad)" : "") *
+            (length(ep) > 1 || e > 1 ? ep_str : "") *
+            (length(ep) > 1 && !isempty(cond[e]) ? ", $(cond[e])" : ""),
+        )
+    end
+
+    units = _ch_units(obj, labels(obj)[ch[1]])
+    xl, yl, tt = _set_defaults(
+        xlabel, ylabel, title, "Time [ms]", "Amplitude [$units]", "",
+    )
+    GLMakie.activate!(; title = "plot_avg_measures()")
+    return _plot_wave_measures(
+        obj.epoch_time, X, w;
+        titles, labels = ["signal"], measures = vcat(measures), units, ms = true,
+        xlabel = xl, ylabel = yl, title = tt, ylink, yrev, leg, mono, gui,
+    )
 end

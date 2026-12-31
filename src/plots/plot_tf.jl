@@ -293,6 +293,7 @@ function plot_erop(
             ylabel = yl,
             title  = tt,
             _frq_axis_kwargs(frq)...,
+            _VALUE_AXIS_KWARGS...,
             _AXIS_LOCK_KWARGS...,
         )
         GLMakie.xlims!(ax, flim)

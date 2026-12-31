@@ -95,11 +95,11 @@ function plot_acf(
     fig = GLMakie.Figure(; size = (800, 400))
     ax = GLMakie.Axis(
         fig[1, 1];
-        xlabel             = "Lag [ms]",
-        ylabel             = "Auto-correlation",
-        title              = title,
-        xminorticksvisible = true,
-        xminorticks        = IntervalsBetween(10),
+        xlabel = "Lag [ms]",
+        ylabel = "Auto-correlation",
+        title  = title,
+        _TIME_AXIS_KWARGS...,
+        _VALUE_AXIS_KWARGS...,
         _AXIS_LOCK_KWARGS...,
     )
     _style_axis!(ax)

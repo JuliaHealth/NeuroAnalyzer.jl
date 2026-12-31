@@ -1462,4 +1462,43 @@ err_am(; measure = :mean, factor = :arm, condition = "a", tail = :left)
 err_am(; measure = :t_peak, t = (0.3, 0.32), peak = :pos, neighbors = 30, jackknife = true)
 err_am(; measure = :t_peak, t = (0.3, 0.32), peak = :pos, neighbors = 30)
 
+# viewer of the measured points
+@info "Test: plot_study_avg_measures()"
+# readout at a point of an axis; the points of the subject in the table
+p = plot_study_avg_measures(sam; ch = "Cz", kw_am...)
+@test p isa GLMakie.Figure && length(NA._axes(p)) == 8
+@test [ax.title[] for ax in NA._axes(p)] == sam.design.subject
+for (i, c) in ((1, "a"), (4, "b"))
+    local x, ax, ok
+    ok = dam.subject .== sam.design.subject[i] .&& dam.condition .== c
+    x = only(eachrow(dam[ok .&& dam.channel .== "Cz", :]))
+    ax = NA._axes(p)[i]
+    for (n, tp, y) in (("peak", x.t_peak, x.peak), ("onset", x.t_onset, x.peak / 2),
+        ("offset", x.t_offset, x.peak / 2))
+        @test hover_at(p, tp, y; ax) ==
+              NA._hover_text("$c, $n", tp, y, x.unit; xunits = "s")
+    end
+    @test isnothing(hover_at(p, 0.1, x.peak; ax))
+end
+# leave-one-out averages of the group
+p = plot_study_avg_measures(sam; ch = "Cz", group = "p", condition = "a", measures = :t_onset,
+    jackknife = true, kw_am...)
+@test [ax.title[] for ax in NA._axes(p)] == "without " .* sam.design.subject[1:2:7]
+x = vec(mean(Xam[1][[3, 5, 7], :]; dims = 1))
+tp = onset_am(x)
+y = maximum(x[findall(t -> 0.3 <= t <= 1.6, mam.t)]) / 2
+@test hover_at(p, tp, y; ax = NA._axes(p)[1]) ==
+      NA._hover_text("onset", tp, y, mam.unit[3]; xunits = "s")
+# bad channel of subject 3, region of interest, sessions, plot options
+@test length(NA._axes(plot_study_avg_measures(sam; ch = "Fp2", kw_am...))) == 7
+@test length(NA._axes(plot_study_avg_measures(sam; ch = ["Fp2", "Cz"], kw_am...))) == 8
+p = plot_study_avg_measures(sam2; ch = "Cz", sessions = true, t = 0.8, mono = true,
+    yrev = true, ylink = false, leg = false, gui = false)
+@test NA._axes(p)[2].title[] == "1, session 2" && no_hover(p)
+@test_throws ArgumentError plot_study_avg_measures(sam; ch = "Pz")
+@test_throws ArgumentError plot_study_avg_measures(sam; ch = "Cz", group = "x")
+@test_throws ArgumentError plot_study_avg_measures(sam; ch = "Cz", measures = :edge)
+@test_throws ArgumentError plot_study_avg_measures(sam2; ch = "Cz", sessions = true,
+    jackknife = true)
+
 true

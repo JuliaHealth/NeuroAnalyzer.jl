@@ -225,6 +225,72 @@ p = plot_avg(e10_h; ch = "eeg", tm = [100, 300], tm_topo = true, type = :gfp)
 # the text is on the side of the marked point (not of the cursor) with more space
 @test only(hover_label(p)).text_align[] == (:left, :top)
 
+@info "Test: plot_avg_measures()"
+# the points under the mouse cursor are the values of avg_measures()
+w_m = (t = (0.2, 0.8), peak = :pos)
+p = plot_avg_measures(e10_h; ch = ["Fp1", "Fp2"], w_m...)
+r_m = avg_measures(e10_h; ch = ["Fp1", "Fp2"], w_m...)
+@test [ax.title[] for ax in NA._axes(p)] == ["Fp1", "Fp2"]
+for i = 1:2
+    ax = NA._axes(p)[i]
+    @test hover_at(p, 1000 * r_m.t_peak[i], r_m.peak[i]; ax = ax) ==
+          NA._hover_text("peak", 1000 * r_m.t_peak[i], r_m.peak[i], "μV")
+    @test occursin("no onset", ax.subtitle[]) == isnan(r_m.t_onset[i])
+    @test occursin("peak at the edge", ax.subtitle[]) == r_m.edge[i]
+end
+# y-axis: symmetric around 0, the same in all plots
+lim_m = [ax.finallimits[] for ax in NA._axes(p)]
+@test lim_m[1] == lim_m[2] && lim_m[1].origin[2] ≈ -lim_m[1].widths[2] / 2
+# other measures, baseline
+bl_m = (0, 0.1)
+p = plot_avg_measures(e10_h; ch = "Fp1", w_m..., bl = bl_m, measures = [:ptp, :auc, :mean])
+r_m = avg_measures(e10_h; ch = "Fp1", w_m..., bl = bl_m)
+@test hover_at(p, 1000 * r_m.t_min[1], r_m.min[1]) ==
+      NA._hover_text("minimum", 1000 * r_m.t_min[1], r_m.min[1], "μV")
+@test hover_at(p, 500, r_m.mean[1]) == "mean\n" * NA._hover_value(r_m.mean[1], "μV")
+@test count(x -> x isa GLMakie.Band, NA._main_axis(p).scene.plots) == 2
+# time point
+p = plot_avg_measures(e10_h; ch = "Fp1", t = t_h / 1000)
+@test hover_at(p, t_h, e10_h.data[1, k_h, 1]) ==
+      hover_text("amplitude", e10_h.data[1, k_h, 1])
+# single epochs, plot options
+p = plot_avg_measures(e10_h; ch = "Fp1", ep = 2:4, w_m..., measures = :t_area, gui = false,
+    yrev = true, ylink = false, leg = false, mono = true, title = "x")
+@test [split(ax.title[], ", ")[2] for ax in NA._axes(p)] ==
+      ["epoch 2", "epoch 3", "epoch 4"]
+@test all(ax -> isempty(hover_label(ax)), NA._axes(p))
+# no local peak
+p = plot_avg_measures(e10_h; ch = "Fp1", t = (0.2, 0.22), neighbors = 1000)
+@test startswith(NA._main_axis(p).subtitle[], "no peak") ||
+      isfinite(avg_measures(e10_h; ch = "Fp1", t = (0.2, 0.22), neighbors = 1000).peak[1])
+@test_throws ArgumentError plot_avg_measures(e10_h; ch = "Fp1", measures = Symbol[])
+@test_throws ArgumentError plot_avg_measures(e10_h; ch = "Fp1", measures = :x)
+@test_throws ArgumentError plot_avg_measures(e10_h; ch = "Fp1", ep = 9)
+@test_throws ArgumentError plot_avg_measures(e10_h; ch = "Fp1", t = (0, 1000))
+
+@info "Test: plots: the same ticks in all plots of one type"
+f_tk = collect(0:0.5:50)
+for p in (
+    plot_psd(f_tk, sin.(f_tk)), plot_psd(f_tk, rand(3, 101)),
+    plot_coherence(rand(101), f_tk), plot_coherence(rand(3, 101), f_tk),
+)
+    ax = NA._main_axis(p)
+    @test ax.xticks[] == NA._frq_axis_kwargs(:lin).xticks
+    @test ax.xminorticksvisible[] && ax.yminorticksvisible[]
+    @test ax.xminorticks[] == ax.yminorticks[] == NA.IntervalsBetween(5)
+end
+for p in (
+    plot_avg(e10_h; ch = "Fp1", gui = false),
+    plot_avg(e10_h; ch = ["Fp1", "Fp2"], gui = false),
+    plot_avg(e10_h; ch = ["Fp1", "Fp2"], type = :gfp, gui = false),
+    plot_avg_measures(e10_h; ch = "Fp1", gui = false),
+)
+    ax = NA._main_axis(p)
+    for (k, v) in pairs(merge(NA._TIME_AXIS_KWARGS, NA._VALUE_AXIS_KWARGS))
+        @test getproperty(ax, k)[] == v
+    end
+end
+
 @info "Test: plot_filter()"
 p = plot_filter(;
     fs = 256,

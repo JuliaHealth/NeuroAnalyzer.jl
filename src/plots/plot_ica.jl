@@ -195,7 +195,8 @@ function _plot_ica_build(
     GLMakie.rowgap!(maps_grid, 4)
     GLMakie.colgap!(maps_grid, 4)
 
-    ax_ic = GLMakie.Axis(right[1, 1]; xlabel = "Time [s]", ylabel = "Amplitude [A.U.]")
+    ax_ic = GLMakie.Axis(right[1, 1]; xlabel = "Time [s]", ylabel = "Amplitude [A.U.]",
+        _TIME_AXIS_KWARGS..., _VALUE_AXIS_LOW_KWARGS...)
     ax_map = GLMakie.Axis(
         right[1:2, 2];
         aspect = 1,
@@ -207,9 +208,11 @@ function _plot_ica_build(
     )
     GLMakie.hidedecorations!(ax_map)
     GLMakie.hidespines!(ax_map)
-    ax_psd = GLMakie.Axis(right[2, 1]; xlabel = "Frequency [Hz]", ylabel = "Power [dB]")
+    ax_psd = GLMakie.Axis(right[2, 1]; xlabel = "Frequency [Hz]", ylabel = "Power [dB]",
+        _frq_axis_kwargs(:lin)..., _VALUE_AXIS_LOW_KWARGS...)
     ch_grid = right[3, 1:2] = GLMakie.GridLayout()
-    ax_ch = GLMakie.Axis(ch_grid[2, 1]; xlabel = "Time [s]")
+    ax_ch = GLMakie.Axis(ch_grid[2, 1]; xlabel = "Time [s]",
+        _TIME_AXIS_KWARGS..., _VALUE_AXIS_LOW_KWARGS...)
 
     # plots updated through observables
     ic_pts = Observable(GLMakie.Point2f[])

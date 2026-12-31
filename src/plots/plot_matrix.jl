@@ -143,13 +143,13 @@ function plot_xac(
     # create axis with customizable properties
     ax = GLMakie.Axis(
         fig[1, 1];
-        xlabel             = xlabel,
-        ylabel             = ylabel,
-        title              = title,
-        xminorticksvisible = true,
-        xminorticks        = IntervalsBetween(10),
-        xautolimitmargin   = (0, 0),
-        yautolimitmargin   = (0, 0),
+        xlabel = xlabel,
+        ylabel = ylabel,
+        title  = title,
+        _TIME_AXIS_KWARGS...,
+        _VALUE_AXIS_LOW_KWARGS...,
+        xautolimitmargin = (0, 0),
+        yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
     )
     _style_axis!(ax)

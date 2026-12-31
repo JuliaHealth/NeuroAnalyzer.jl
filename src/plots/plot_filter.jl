@@ -145,6 +145,7 @@ function _filter_axis(fig, pos, title, ylabel, flim)
         ylabel = ylabel,
         title = title,
         _frq_axis_kwargs(:lin)...,
+        _VALUE_AXIS_LOW_KWARGS...,
         _AXIS_LOCK_KWARGS...,
     )
     GLMakie.xlims!(ax, flim)

@@ -217,11 +217,28 @@ const _AXIS_LOCK_KWARGS = (
     yrectzoom = false,
 )
 
+# ticks are the same in all plots of one type: set them only with the constants and the function
+# below (time, frequency and value axes)
+
 """Keyword arguments applied to every time x-axis."""
 const _TIME_AXIS_KWARGS = (
     xticks             = LinearTicks(10),
     xminorticksvisible = true,
-    xminorticks        = IntervalsBetween(10),
+    xminorticks        = IntervalsBetween(5),
+)
+
+"""Keyword arguments applied to the y-axis of every line plot (e.g. amplitude or power)."""
+const _VALUE_AXIS_KWARGS = (
+    yticks             = LinearTicks(10),
+    yminorticksvisible = true,
+    yminorticks        = IntervalsBetween(5),
+)
+
+"""As `_VALUE_AXIS_KWARGS`, for low plots (e.g. several plots in rows)."""
+const _VALUE_AXIS_LOW_KWARGS = (
+    yticks             = LinearTicks(5),
+    yminorticksvisible = true,
+    yminorticks        = IntervalsBetween(2),
 )
 
 # logarithmic frequency axis: major ticks at 1-2-5 steps, minor ticks at 1-9 × 10^k
@@ -232,7 +249,7 @@ const _LOG_FRQ_MINORTICKS = [m * 10.0^k for k = -2:3 for m = 1:9]
 function _frq_axis_kwargs(frq::Symbol; axis::Symbol = :x)::NamedTuple
     if frq === :lin
         ticks = LinearTicks(15)
-        minorticks = IntervalsBetween(10)
+        minorticks = IntervalsBetween(5)
         scale = identity
     else
         ticks = (

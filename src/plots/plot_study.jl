@@ -9,6 +9,7 @@ export plot_study_clusters
 export plot_study_values
 export plot_study_covariate
 export plot_study_overview
+export plot_study_avg_measures
 
 """
     plot_study_avg(study; <keyword arguments>)
@@ -149,9 +150,6 @@ function plot_study_avg(
         title = tt,
         xaxis = :time,
         xscale = :lin,
-        yticks = LinearTicks(10),
-        yminorticksvisible = true,
-        yminorticks = IntervalsBetween(10),
         yreversed = yrev,
     )
     zl && GLMakie.vlines!(ax, 0; color = :gray, linestyle = :dash, linewidth = 2)
@@ -2056,4 +2054,138 @@ function _study_stats_label(st::NamedTuple)::String
     st.effect === :interaction && return "$(st.factor[1]) × $(st.factor[2])"
     i = findfirst(==(st.effect), st.factor)
     return "$(st.effect): $(lvs(st.levels[i]))"
+end
+
+"""
+    plot_study_avg_measures(study; <keyword arguments>)
+
+Plot the measurement window and the measured points on the averaged responses (ERP, ERF) of the subjects of a study, to check the measures of `study_avg_measures()` and `study_avg_stats()` before they are used: one small plot for each subject, with the waveforms of the conditions. The arguments of the measures (`t`, `peak`, `neighbors`, `frac_peak`, `frac_area`) are those of `avg_measures()`. Requires the `:avg` measure (see `study_measure!()`).
+
+A peak at the first or the last sample of the window is drawn as an open circle and noted above the plot, as are the measures that were not found.
+
+# Arguments
+
+- `study::NeuroAnalyzer.STUDY`
+- `ch::Union{String, Vector{String}}`: channel, or channels averaged as a region of interest
+- `t::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: time window or time point (the nearest sample) in seconds; `nothing`: the whole epoch
+- `peak::Symbol=:abs`, `neighbors::Int64=0`, `frac_peak::Real=0.5`, `frac_area::Real=0.5`: peak, local peak and fractional latencies, see `avg_measures()`
+- `measures::Union{Symbol, Vector{Symbol}}=[:peak, :t_onset, :t_offset, :t_area]`: drawn measures, see `plot_avg_measures()`
+- `condition::Union{Nothing, String, Vector{String}}=nothing`: condition(s); `nothing`: all conditions of the measure
+- `group::Union{Nothing, String}=nothing`: subjects of one group; `nothing`: all subjects
+- `sessions::Bool=false`: if `true`, one plot per recording (session) instead of per subject
+- `jackknife::Bool=false`: if `true`, the leave-one-out grand averages (of the subjects of the same group, without the subject in the title) that are measured with `jackknife = true` in `study_avg_measures()`; the points are the measures of these averages, not the values of the subjects calculated from them
+- `xlabel::String="default"`: x-axis label; `"default"` uses "Time [s]"
+- `ylabel::String="default"`: y-axis label; `"default"` uses "Amplitude [units]"
+- `title::String="default"`: plot title
+- `ylink::Bool=true`: if `true`, all plots have the same y-axis
+- `yrev::Bool=false`: if `true`, reverse the y-axis
+- `leg::Bool=true`: if `true`, draw the legend
+- `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: condition, time and amplitude of the measured point under the mouse cursor
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+
+# Notes
+
+Subjects without data of the channel (bad channel) are left out. At most 100 plots are drawn: select a group.
+
+# See also
+
+`study_avg_measures()`, `study_avg_stats()`, `plot_avg_measures()`, `plot_study_avg()`
+
+# Examples
+
+```julia
+study_measure!(study, :avg; ch = "eeg", bl = (-0.2, 0))
+w = (t = (0.25, 0.6), peak = :pos)
+plot_study_avg_measures(study; ch = "Pz", w...)
+m = study_avg_measures(study; ch = "Pz", w...)
+```
+"""
+function plot_study_avg_measures(
+    study::NA.STUDY;
+    ch::Union{String, Vector{String}},
+    t::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
+    peak::Symbol = :abs,
+    neighbors::Int64 = 0,
+    frac_peak::Real = 0.5,
+    frac_area::Real = 0.5,
+    measures::Union{Symbol, Vector{Symbol}} = [:peak, :t_onset, :t_offset, :t_area],
+    condition::Union{Nothing, String, Vector{String}} = nothing,
+    group::Union{Nothing, String} = nothing,
+    sessions::Bool = false,
+    jackknife::Bool = false,
+    xlabel::String = "default",
+    ylabel::String = "default",
+    title::String = "default",
+    ylink::Bool = true,
+    yrev::Bool = false,
+    leg::Bool = true,
+    mono::Bool = false,
+    gui::Bool = true,
+)::GLMakie.Figure
+    # validate
+    m = _study_measure(study, :avg)
+    d, idx = _study_measure_rows(study, m)
+    chs, chi = _study_avg_ch(m, ch, true)
+    ci = _study_conditions(m, condition)
+    w = _avg_window(
+        m.t, something(t, (m.t[1], m.t[end])); peak, neighbors, frac_peak, frac_area,
+    )
+    sessions && jackknife &&
+        throw(ArgumentError("jackknife is not used with sessions."))
+    isnothing(group) || group in d.group ||
+        throw(ArgumentError("Group $(repr(group)) is not in the study."))
+
+    # name and group of each subject (or recording)
+    first_row =
+        sessions ? collect(1:DataFrames.nrow(d)) :
+        unique(i -> d.subject[i], eachindex(d.subject))
+    names_s =
+        sessions ? d.subject .* ", session " .* d.session : d.subject[first_row]
+    grp = [
+        _study_subject_value(d.group[sessions ? [r] : d.subject .== d.subject[r]]) for
+        r in first_row
+    ]
+
+    # subject × condition × time
+    Y = cat(
+        [_study_avg_waves(m, d, idx, c, chi; roi = true, sessions) for c in ci]...;
+        dims = 2,
+    )
+    if jackknife
+        J = fill(NaN, size(Y))
+        for c in axes(Y, 2), g in unique(grp)
+            s = [
+                i for i in axes(Y, 1) if
+                isequal(grp[i], g) && !any(isnan, @view(Y[i, c, :]))
+            ]
+            length(s) >= 2 || continue
+            for i in s
+                J[i, c, :] = mean(Y[setdiff(s, i), c, :]; dims = 1)
+            end
+        end
+        Y = J
+    end
+    sel = [
+        i for i in axes(Y, 1) if (isnothing(group) || isequal(grp[i], group)) &&
+            any(c -> !any(isnan, @view(Y[i, c, :])), axes(Y, 2))
+    ]
+    isempty(sel) && throw(ArgumentError("No data of the selected channels."))
+
+    units = m.unit[chi[1]]
+    ch_str = length(chs) == 1 ? chs[1] : "mean of $(length(chs)) channels"
+    xl, yl, tt = _set_defaults(
+        xlabel, ylabel, title, "Time [s]", "Amplitude [$units]",
+        (jackknife ? "Leave-one-out averages, " : "Averages of the subjects, ") * ch_str,
+    )
+    GLMakie.activate!(; title = "plot_study_avg_measures()")
+    return _plot_wave_measures(
+        m.t, [Y[i, :, :] for i in sel], w;
+        titles = (jackknife ? "without " : "") .* names_s[sel], labels = m.conditions[ci],
+        measures = vcat(measures), units, xlabel = xl, ylabel = yl, title = tt,
+        ylink, yrev, leg, mono, gui,
+    )
 end
