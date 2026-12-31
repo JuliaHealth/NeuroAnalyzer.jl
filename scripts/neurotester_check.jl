@@ -71,6 +71,7 @@ using p7zip_jll: p7zip
 
 const CHILD = !isempty(ARGS) && ARGS[1] == "--child"
 CHILD && @eval using NeuroAnalyzer
+CHILD && @eval const NA = NeuroAnalyzer
 
 # version of the format of report.toml
 const FORMAT = 1
@@ -105,7 +106,7 @@ function present(
     dir::String,
     trace::Bool,
 )
-    GLM = NeuroAnalyzer.GLMakie
+    GLM = NA.GLMakie
     G = GLM.GLFW
     # before the tests: it reads all files of the package
     versions = revisions()
@@ -196,7 +197,7 @@ function present(
         )
         if Sys.islinux()
             # Inf: never or not known, NaN: the default time of the desktop
-            t = NeuroAnalyzer._test_idle()
+            t = NA._test_idle()
             d["monitor_off_after"] =
                 isnan(t) ? "default time of the desktop" :
                 isinf(t) ? "never or not known" : "$(round(Int, t)) s"
@@ -306,7 +307,7 @@ end
 # revision of the tested NeuroAnalyzer, and of this script if it is from another copy (the results may
 # be wrong if their versions differ)
 function revisions()::Dict{String, Any}
-    root = pkgdir(NeuroAnalyzer)
+    root = pkgdir(NA)
     d = Dict{String, Any}("neuroanalyzer" => revision(root))
     copy = dirname(@__DIR__)
     if realpath(copy) != realpath(root)

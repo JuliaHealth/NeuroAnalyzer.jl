@@ -75,17 +75,17 @@ const SETUP = quote
     x1 = eeg.data[5, :, 1]
     # random data: groups of subjects (subjects × channels × time points), repeated measures
     # (subjects × conditions × time points), maps (frequencies × time points × epochs)
-    rng(n) = NeuroAnalyzer.Random.Xoshiro(n)
+    rng(n) = NA.Random.Xoshiro(n)
     g1, g2, g3 = (randn(rng(n), 20, 19, 250) for n = 1:3)
     g_rm = randn(rng(4), 20, 3, 4750)
     m1, m2 = randn(rng(5), 60, 250, 40), randn(rng(6), 60, 250, 40)
     # 300 points on a sphere of 90 mm and the potential of a dipole
     u = randn(rng(7), 300, 3)
     u ./= sqrt.(sum(abs2, u; dims = 2))
-    dip_locs = NeuroAnalyzer.DataFrames.DataFrame(
+    dip_locs = NA.DataFrames.DataFrame(
         :loc_x => 90 .* u[:, 1], :loc_y => 90 .* u[:, 2], :loc_z => 90 .* u[:, 3])
     dip_s =
-        NeuroAnalyzer._leadfield([0.02, -0.01, 0.03], u, 0.09, 0.33) * randn(rng(8), 3, 500)
+        NA._leadfield([0.02, -0.01, 0.03], u, 0.09, 0.33) * randn(rng(8), 3, 500)
     dip_s, dip_locs = dip_s[1:60, :], dip_locs[1:60, :]
     # triangulated sphere: 20 rings of 40 vertices and 2 poles
     sph_v = reduce(
@@ -135,9 +135,9 @@ const BENCHMARKS = [
     "reorder_channels" => :(reorder_channels(eeg; order = reverse(labels(eeg)))),
     "lrinterpolate_channel" => :(lrinterpolate_channel(ep20; ch = "Cz", ep = 1)),
     # process
-    "filter FIR lp" => :(NeuroAnalyzer.filter(
+    "filter FIR lp" => :(NA.filter(
         eeg; ch = "eeg", fprototype = :fir, ftype = :lp, cutoff = 40, bw = 5)),
-    "filter Butterworth hp" => :(NeuroAnalyzer.filter(
+    "filter Butterworth hp" => :(NA.filter(
         eeg; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 0.5,
         order = 4)),
     "reference_avg" => :(reference_avg(eeg)),
@@ -160,8 +160,8 @@ const BENCHMARKS = [
     "cwd" => :(cwd(
         ep20;
         ch = ch5,
-        wt = NeuroAnalyzer.ContinuousWavelets.wavelet(
-            NeuroAnalyzer.ContinuousWavelets.Morlet(2π);
+        wt = NA.ContinuousWavelets.wavelet(
+            NA.ContinuousWavelets.Morlet(2π);
             β = 2,
         ),
     )),
@@ -224,9 +224,9 @@ const BENCHMARKS = [
     "bootstrap_ci" => :(bootstrap_ci(ep.data[5, :, :]; n1 = 1000, n2 = 100)),
     # utils
     "perm_cmp" => :(perm_cmp(m1, m2; perm_n = 500, rng = rng(1))),
-    "describe" => :(NeuroAnalyzer.describe(ep; df = true)),
+    "describe" => :(NA.describe(ep; df = true)),
     "source_space_volume" => :(source_space_volume(
-        NeuroAnalyzer.SURFACE(
+        NA.SURFACE(
             sph_v,
             sph_f,
             Dict{Symbol, Matrix{Float64}}(),
@@ -241,9 +241,9 @@ const BENCHMARKS = [
         points = 70 .* u,
     )),
     # plots (figures are not rendered, except for the small plots of the topographical ones)
-    "plot signal" => :(NeuroAnalyzer.plot(eeg1; ch = "eeg", gui = false)),
+    "plot signal" => :(NA.plot(eeg1; ch = "eeg", gui = false)),
     "plot butterfly" =>
-        :(NeuroAnalyzer.plot(eeg1; ch = "eeg", type = :butterfly, gui = false)),
+        :(NA.plot(eeg1; ch = "eeg", type = :butterfly, gui = false)),
     "plot_psd" => :(plot_psd(ep20; ep = 1, ch = "eeg", gui = false)),
     "plot_psd topo" => :(plot_psd(ep20; ep = 1, ch = ch5, type = :topo, gui = false)),
     "plot_topo" => :(plot_topo(ep20; ch = "eeg", tpos = 1)),
@@ -255,30 +255,30 @@ const BENCHMARKS = [
     ),
     "_hilbert" => :(
         for i = 1:5
-            ;NeuroAnalyzer._hilbert(x1);
+            ;NA._hilbert(x1);
         end
     ),
-    "_psd" => :(NeuroAnalyzer._psd(x1; fs = 256)),
-    "_spectrogram" => :(NeuroAnalyzer._spectrogram(x1; fs = 256)),
-    "_normalize" => :(NeuroAnalyzer._normalize(ep.data; method = :zscore)),
-    "_fconv" => :(NeuroAnalyzer._fconv(ep20.data; kernel = ones(64))),
+    "_psd" => :(NA._psd(x1; fs = 256)),
+    "_spectrogram" => :(NA._spectrogram(x1; fs = 256)),
+    "_normalize" => :(NA._normalize(ep.data; method = :zscore)),
+    "_fconv" => :(NA._fconv(ep20.data; kernel = ones(64))),
     "_dot" => :(
         for _ = 1:200
-            ;NeuroAnalyzer._dot(x1, x1);
+            ;NA._dot(x1, x1);
         end
     ),
-    "_plot_stats" => :(NeuroAnalyzer._plot_stats(x1)),
-    "_sample_entropy" => :(NeuroAnalyzer._sample_entropy(x1[1:100_000], 2, 2.0)),
+    "_plot_stats" => :(NA._plot_stats(x1)),
+    "_sample_entropy" => :(NA._sample_entropy(x1[1:100_000], 2, 2.0)),
     "_sph_g" => :(
         for _ = 1:10
-            ;NeuroAnalyzer._sph_g(u, u; m = 4, n = 50);
+            ;NA._sph_g(u, u; m = 4, n = 50);
         end
     ),
     "_interpolate2d" =>
-        :(NeuroAnalyzer._interpolate2d(u[:, 3], u[:, 1], u[:, 2], 200, :tp)),
+        :(NA._interpolate2d(u[:, 3], u[:, 1], u[:, 2], 200, :tp)),
     "_leadfield" => :(
         for _ = 1:50
-            ;NeuroAnalyzer._leadfield([0.02, -0.01, 0.06], u, 0.09, 0.33);
+            ;NA._leadfield([0.02, -0.01, 0.06], u, 0.09, 0.33);
         end
     ),
     "vsearch" => :(
@@ -294,13 +294,16 @@ const BENCHMARKS = [
 
 const MARK = "@@"
 
-code(ex)::String = string(Base.remove_linenums!(deepcopy(ex)))
+# with the full name of the module, as in the results saved before the alias NA was used
+code(ex)::String =
+    replace(string(Base.remove_linenums!(deepcopy(ex))), r"\bNA\." => "NeuroAnalyzer.")
 
 answer(x::Dict) =
     (println(MARK, replace(sprint(TOML.print, x), '\n' => '\t')); flush(stdout))
 
 function worker(edf::String, locs::String)
     t_load = @elapsed @eval(Main, using NeuroAnalyzer)
+    @eval(Main, const NA = NeuroAnalyzer)
     na = Base.invokelatest(getglobal, Main, :NeuroAnalyzer)
     Core.eval(na, :(verbose = false; progress_bar = false))
     mktempdir() do tmp

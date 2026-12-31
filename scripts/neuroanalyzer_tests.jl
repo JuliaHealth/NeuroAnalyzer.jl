@@ -297,7 +297,7 @@ function child(args)::Nothing
     Core.eval(Main, :(global testfiles_path = $testfiles))
     # as many BLAS threads as Julia threads: several processes run at the same time
     n = parse(Int, threads)
-    Core.eval(Main, :(NeuroAnalyzer.LinearAlgebra.BLAS.set_num_threads($n)))
+    Core.eval(Main, :(NA.LinearAlgebra.BLAS.set_num_threads($n)))
     k = parse.(Int, split(skipped, ','; keepempty = false))
     @testset Recorder "tests" begin
         run_statements(file, progress, problems, parse(Int, from), k)

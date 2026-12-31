@@ -7,7 +7,9 @@
 # Update the licence files of nwb_schema/ from pynwb (nwb-schema/license.txt) and hdmf
 # (common/hdmf-common-schema/license.txt) if they changed.
 using NeuroAnalyzer
-H = NeuroAnalyzer.HDF5
+
+const NA = NeuroAnalyzer
+H = NA.HDF5
 out = joinpath(pwd(), "nwb_schema")
 H.h5open(ARGS[1], "r") do f
     sp = f["specifications"]

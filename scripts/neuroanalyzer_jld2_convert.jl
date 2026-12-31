@@ -27,32 +27,34 @@ using NeuroAnalyzer
 using JLD2
 using DataFrames
 
+const NA = NeuroAnalyzer
+
 # ------------------------------------------------------------------------------
 # JLD2 upgrade paths of the NeuroAnalyzer types
 # ------------------------------------------------------------------------------
 
 # a NEURO object read from a file as a NamedTuple of its fields; objects saved before
 # v0.26.12 have no `epochs` field (the default epoch table is created)
-function JLD2.rconvert(::Type{NeuroAnalyzer.NEURO}, nt::NamedTuple)::NeuroAnalyzer.NEURO
-    haskey(nt, :epochs) && return NeuroAnalyzer.NEURO(
+function JLD2.rconvert(::Type{NA.NEURO}, nt::NamedTuple)::NA.NEURO
+    haskey(nt, :epochs) && return NA.NEURO(
         nt.header, nt.history, nt.markers, nt.epochs, nt.locs, nt.time_pts,
         nt.epoch_time, nt.data,
     )
-    return NeuroAnalyzer.NEURO(
+    return NA.NEURO(
         nt.header, nt.history, nt.markers, nt.locs, nt.time_pts, nt.epoch_time, nt.data,
     )
 end
 
 # a header read from a file as a NamedTuple of its fields; headers saved before v0.26.12
 # have an `experiment` dictionary (name, notes, design) instead of `notes`
-function JLD2.rconvert(::Type{NeuroAnalyzer.HEADER}, nt::NamedTuple)::NeuroAnalyzer.HEADER
-    haskey(nt, :notes) && return NeuroAnalyzer.HEADER(nt.subject, nt.recording, nt.notes)
+function JLD2.rconvert(::Type{NA.HEADER}, nt::NamedTuple)::NA.HEADER
+    haskey(nt, :notes) && return NA.HEADER(nt.subject, nt.recording, nt.notes)
     e = haskey(nt, :experiment) ? nt.experiment : Dict()
-    notes = NeuroAnalyzer._header_notes(
+    notes = NA._header_notes(
         "Experiment" => get(e, :name, ""), "" => get(e, :notes, ""),
         "Design" => get(e, :design, ""),
     )
-    return NeuroAnalyzer.HEADER(nt.subject, nt.recording, notes)
+    return NA.HEADER(nt.subject, nt.recording, notes)
 end
 
 # ------------------------------------------------------------------------------
@@ -64,15 +66,15 @@ end
 
 Load a NEURO object saved with JLD2 by NeuroAnalyzer before v0.26.12.
 """
-function load_neuro_jld2(file_name::String)::NeuroAnalyzer.NEURO
+function load_neuro_jld2(file_name::String)::NA.NEURO
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
 
     obj = try
         JLD2.jldopen(
             file_name, "r";
             typemap = Dict(
-                "NeuroAnalyzer.NEURO" => JLD2.Upgrade(NeuroAnalyzer.NEURO),
-                "NeuroAnalyzer.HEADER" => JLD2.Upgrade(NeuroAnalyzer.HEADER),
+                "NeuroAnalyzer.NEURO" => JLD2.Upgrade(NA.NEURO),
+                "NeuroAnalyzer.HEADER" => JLD2.Upgrade(NA.HEADER),
             ),
         ) do f
             k = keys(f)
@@ -93,27 +95,27 @@ function load_neuro_jld2(file_name::String)::NeuroAnalyzer.NEURO
     end
     # files saved by old versions of NeuroAnalyzer (e.g. EEG objects) are reconstructed by
     # JLD2 as anonymous types without the NEURO fields
-    obj isa NeuroAnalyzer.NEURO || throw(
+    obj isa NA.NEURO || throw(
         ArgumentError(
             "$file_name does not contain a NEURO object (found: $(typeof(obj).name.name)); it may have been saved by an incompatible version of NeuroAnalyzer.",
         ),
     )
 
     # marker channels saved as numbers → channel labels; marker `id` → `type`
-    NeuroAnalyzer._markers_upgrade!(obj)
+    NA._markers_upgrade!(obj)
     # :epoch_id → epoch conditions
-    NeuroAnalyzer._epochs_upgrade!(obj)
+    NA._epochs_upgrade!(obj)
     # averages (ERP, ERF, averaged NIRS epochs): data type "avg" (NeuroAnalyzer v0.29.0 and
     # later; earlier versions use "erp", "erf" and "nirs")
-    isdefined(NeuroAnalyzer, :_migrate_average!) && NeuroAnalyzer._migrate_average!(obj)
+    isdefined(NA, :_migrate_average!) && NA._migrate_average!(obj)
     # MEP: one epoch per pulse (NeuroAnalyzer v0.29.0 and later; earlier versions: one channel)
-    isdefined(NeuroAnalyzer, :_migrate_mep!) && NeuroAnalyzer._migrate_mep!(obj)
+    isdefined(NA, :_migrate_mep!) && NA._migrate_mep!(obj)
     # recording notes (header.recording[:recording_notes]) → header notes
     rn = strip(string(pop!(obj.header.recording, :recording_notes, "")))
     isempty(rn) ||
         (obj.header.notes = isempty(obj.header.notes) ? rn : obj.header.notes * "\n" * rn)
     # :prefiltering descriptions → per-channel low-pass and high-pass frequencies
-    NeuroAnalyzer._rec_filters!(obj.header.recording)
+    NA._rec_filters!(obj.header.recording)
     # head measurements of the subject: -1 (unknown) if not saved
     for k in (:head_circumference, :nasion_inion, :tragus_tragus)
         haskey(obj.header.subject, k) || (obj.header.subject[k] = -1)
@@ -129,7 +131,7 @@ end
 
 Load a study saved with JLD2 by NeuroAnalyzer before v0.26.12 (`root` as saved).
 """
-function load_study_jld2(file_name::String)::NeuroAnalyzer.STUDY
+function load_study_jld2(file_name::String)::NA.STUDY
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     d = try
         JLD2.load(file_name)
@@ -145,9 +147,9 @@ function load_study_jld2(file_name::String)::NeuroAnalyzer.STUDY
     )
     measures = Dict{Symbol, Any}(Symbol(k) => v for (k, v) in d["measures"])
     # measure :avg (NeuroAnalyzer v0.29.0 and later; earlier versions: :erp)
-    isdefined(NeuroAnalyzer, :_migrate_measures!) &&
-        NeuroAnalyzer._migrate_measures!(measures)
-    return NeuroAnalyzer.STUDY(
+    isdefined(NA, :_migrate_measures!) &&
+        NA._migrate_measures!(measures)
+    return NA.STUDY(
         d["name"],
         # (studies saved before v0.26.12 have no notes)
         get(d, "notes", ""),
@@ -164,9 +166,9 @@ end
 
 # :neuro, :study (JLD2 files), :new (already in the HDF5 format of v0.26.12), :other
 function jld2_kind(file_name::String)::Symbol
-    NeuroAnalyzer.HDF5.ishdf5(file_name) || return :other
-    fmt = NeuroAnalyzer.HDF5.h5open(file_name, "r") do f
-        a = NeuroAnalyzer.HDF5.attributes(f)
+    NA.HDF5.ishdf5(file_name) || return :other
+    fmt = NA.HDF5.h5open(file_name, "r") do f
+        a = NA.HDF5.attributes(f)
         return haskey(a, "format") ? string(read(a["format"])) : ""
     end
     startswith(fmt, "NeuroAnalyzer") && return :new

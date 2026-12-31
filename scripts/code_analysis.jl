@@ -31,6 +31,8 @@ using CoverageTools
 using JET
 using NeuroAnalyzer
 
+const NA = NeuroAnalyzer
+
 @info "Running NeuroAnalyzer Aqua code analysis.."
 
 # methods that deliberately extend functions of Base / StatsBase for Base types:
@@ -38,18 +40,18 @@ using NeuroAnalyzer
 # - `summary(x1, x2, xs...)` (multi-group summary)
 # - `zscore(x::Real, m, sd)` (z-score of a single value)
 Aqua.test_all(
-    NeuroAnalyzer;
+    NA;
     piracies = (treat_as_own = [Base.cis,
         Base.summary,
-        NeuroAnalyzer.zscore],),
+        NA.zscore],),
 )
 
 @info "Running NeuroAnalyzer JET code analysis.."
 
 # the report of a whole package is long: it is saved to a file (ignored by git) for review
 jet_report = JET.report_package(
-    NeuroAnalyzer;
-    target_modules = (NeuroAnalyzer,),
+    NA;
+    target_modules = (NA,),
     toplevel_logger = nothing,
 )
 jet_file = joinpath(dirname(@__DIR__), "jet_report.txt")

@@ -486,7 +486,7 @@ head = import_simnibs_head(d_head; surfaces = [:white], segmentation = false, fr
 @test _closed_outward(head.surfaces[:white])
 # segmentation only: the mesh is not read
 head = import_simnibs_head(d_head; surfaces = Symbol[])
-@test isempty(head.surfaces) && head.segmentation isa NeuroAnalyzer.MRI
+@test isempty(head.surfaces) && head.segmentation isa NA.MRI
 # mesh file without a segmentation and label file
 f_msh = joinpath(tmp, "test.msh")
 cp(joinpath(d_head, "ernie.msh"), f_msh; force = true)

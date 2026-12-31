@@ -77,9 +77,9 @@ Zero-crossing rate (an example plugin function). For a sine of frequency `f` the
 - `Matrix{Float64}`: number of zero crossings per second, shape (channels, epochs)
 """
 function test_plugin_zcr(
-    obj::NeuroAnalyzer.NEURO;
+    obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
-    exclude_bad_channels::Bool = NeuroAnalyzer.exclude_bad_channels,
+    exclude_bad_channels::Bool = NA.exclude_bad_channels,
 )::Matrix{Float64}
     ch = get_channel(obj; ch = ch, exclude = exclude_bad_channels ? "bad" : "")
     isempty(ch) && throw(ArgumentError("No channels selected."))
