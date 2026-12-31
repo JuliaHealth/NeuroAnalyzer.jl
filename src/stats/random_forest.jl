@@ -1,11 +1,3 @@
-module RandomForest
-
-using Random: AbstractRNG, Random
-using Statistics: mean, quantile
-
-export rf_fit
-export rf_predict
-
 # ------------------------------------------------------------------------------
 # random forest regression (Breiman 2001): bagged regression trees, each split chosen among
 # a random subset of the features; the features are binned (at most 256 bins with equal
@@ -14,7 +6,7 @@ export rf_predict
 
 # regression tree: node k is a leaf (feature[k] == 0) or sends the samples with
 # x[feature[k]] <= threshold[k] to node left[k], the others to node right[k]
-struct RFTree
+struct _RFTree
     feature::Vector{Int32}
     threshold::Vector{Float64}
     left::Vector{Int32}
@@ -22,10 +14,10 @@ struct RFTree
     value::Vector{Float64}
 end
 
-RFTree() = RFTree(Int32[], Float64[], Int32[], Int32[], Float64[])
+_RFTree() = _RFTree(Int32[], Float64[], Int32[], Int32[], Float64[])
 
 # add a leaf, return its number
-function rf_leaf!(t::RFTree, value::Float64)::Int32
+function _rf_leaf!(t::_RFTree, value::Float64)::Int32
     push!(t.feature, 0)
     push!(t.threshold, 0.0)
     push!(t.left, 0)
@@ -35,7 +27,7 @@ function rf_leaf!(t::RFTree, value::Float64)::Int32
 end
 
 """
-    rf_tree(bins, edges, y, idx, mtry, min_leaf, rng)
+    _rf_tree(bins, edges, y, idx, mtry, min_leaf, rng)
 
 Grow a regression tree on the samples `idx` (reordered in-place).
 
@@ -51,9 +43,9 @@ Grow a regression tree on the samples `idx` (reordered in-place).
 
 # Returns
 
-- `RFTree`
+- `_RFTree`
 """
-function rf_tree(
+function _rf_tree(
     bins::Matrix{UInt8},
     edges::Vector{Vector{Float64}},
     y::AbstractVector{Float64},
@@ -61,14 +53,14 @@ function rf_tree(
     mtry::Int64,
     min_leaf::Int64,
     rng::AbstractRNG,
-)::RFTree
-    t = RFTree()
+)::_RFTree
+    t = _RFTree()
     features = collect(axes(bins, 2))
     n_bin = zeros(Int64, 256)   # number of samples in each bin
     s_bin = zeros(256)          # sum of the response in each bin
 
     # nodes to split: node number and the range of its samples in idx
-    nodes = [(rf_leaf!(t, mean(@view y[idx])), 1, length(idx))]
+    nodes = [(_rf_leaf!(t, mean(@view y[idx])), 1, length(idx))]
     while !isempty(nodes)
         node, first_idx, last_idx = pop!(nodes)
         n = last_idx - first_idx + 1
@@ -141,8 +133,8 @@ function rf_tree(
         end
         t.feature[node] = best_feature
         t.threshold[node] = edges[best_feature][best_bin]
-        left = rf_leaf!(t, mean(l -> y[l], @view idx[first_idx:k]))
-        right = rf_leaf!(t, mean(l -> y[l], @view idx[(k + 1):last_idx]))
+        left = _rf_leaf!(t, mean(l -> y[l], @view idx[first_idx:k]))
+        right = _rf_leaf!(t, mean(l -> y[l], @view idx[(k + 1):last_idx]))
         t.left[node] = left
         t.right[node] = right
         push!(nodes, (left, first_idx, k), (right, k + 1, last_idx))
@@ -152,7 +144,7 @@ function rf_tree(
 end
 
 """
-    rf_fit(x, y; <keyword arguments>)
+    _rf_fit(x, y; <keyword arguments>)
 
 Fit a random forest regression.
 
@@ -167,16 +159,16 @@ Fit a random forest regression.
 
 # Returns
 
-- `Vector{RFTree}`
+- `Vector{_RFTree}`
 """
-function rf_fit(
+function _rf_fit(
     x::AbstractMatrix{Float64},
     y::AbstractVector{Float64};
     ntrees::Int64 = 100,
     mtry::Int64 = max(1, size(x, 2) ÷ 3),
     min_leaf::Int64 = 5,
     rng::AbstractRNG = Random.default_rng(),
-)::Vector{RFTree}
+)::Vector{_RFTree}
     n, p = size(x)
     n == length(y) || throw(ArgumentError("x and y must have the same number of samples."))
     (n > 0 && p > 0) || throw(ArgumentError("x must not be empty."))
@@ -197,32 +189,32 @@ function rf_fit(
 
     # one seed per tree
     seeds = rand(rng, UInt64, ntrees)
-    trees = Vector{RFTree}(undef, ntrees)
+    trees = Vector{_RFTree}(undef, ntrees)
     Threads.@threads for k = 1:ntrees
         rng_tree = Random.Xoshiro(seeds[k])
         # bootstrap sample
         idx = rand(rng_tree, 1:n, n)
-        trees[k] = rf_tree(bins, edges, y, idx, mtry, min_leaf, rng_tree)
+        trees[k] = _rf_tree(bins, edges, y, idx, mtry, min_leaf, rng_tree)
     end
 
     return trees
 end
 
 """
-    rf_predict(trees, x)
+    _rf_predict(trees, x)
 
 Predict the response with a random forest: mean of the predictions of the trees.
 
 # Arguments
 
-- `trees::Vector{RFTree}`: random forest, see `rf_fit()`
+- `trees::Vector{_RFTree}`: random forest, see `_rf_fit()`
 - `x::AbstractMatrix{Float64}`: features (samples × features)
 
 # Returns
 
 - `Vector{Float64}`
 """
-function rf_predict(trees::Vector{RFTree}, x::AbstractMatrix{Float64})::Vector{Float64}
+function _rf_predict(trees::Vector{_RFTree}, x::AbstractMatrix{Float64})::Vector{Float64}
     y = zeros(size(x, 1))
     Threads.@threads for i in eachindex(y)
         s = 0.0
@@ -237,6 +229,4 @@ function rf_predict(trees::Vector{RFTree}, x::AbstractMatrix{Float64})::Vector{F
     end
 
     return y
-end
-
 end

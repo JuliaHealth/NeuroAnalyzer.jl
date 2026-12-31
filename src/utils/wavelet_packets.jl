@@ -1,10 +1,3 @@
-module WaveletPackets
-
-using Wavelets: WT
-
-export wpd
-export iwpd
-
 # ------------------------------------------------------------------------------
 # undecimated wavelet packet decomposition of a signal (periodic boundaries): the children of
 # node k are the nodes 2k (low-pass) and 2k + 1 (high-pass), node 1 is the signal; at depth d
@@ -12,7 +5,7 @@ export iwpd
 # ------------------------------------------------------------------------------
 
 # circular filtering: y[i] = Σⱼ f[j] * x[i + offset + (j - 1) * step]; `add`: added to y
-function circ_filter!(
+function _circ_filter!(
     y::AbstractVector{Float64},
     x::AbstractVector{Float64},
     f::Vector{Float64},
@@ -36,7 +29,7 @@ function circ_filter!(
 end
 
 """
-    wpd_filters(wt, type)
+    _wpd_filters(wt, type)
 
 Low-pass and high-pass filters of the undecimated wavelet packet decomposition.
 
@@ -56,7 +49,7 @@ Named tuple:
 - `lo_first::Int64`: position of the first tap of the low-pass filter relative to the output sample (in taps)
 - `hi_first::Int64`: position of the first tap of the high-pass filter
 """
-function wpd_filters(
+function _wpd_filters(
     wt::WT.OrthoFilter,
     type::Symbol,
 )::@NamedTuple{
@@ -89,7 +82,7 @@ function wpd_filters(
 end
 
 """
-    wpd(s, wt, l; type)
+    _wpd(s, wt, l; type)
 
 Undecimated wavelet packet decomposition.
 
@@ -104,24 +97,29 @@ Undecimated wavelet packet decomposition.
 
 - `Matrix{Float64}`: coefficients (samples × `2^(l + 1) - 1` nodes)
 """
-function wpd(s::AbstractVector, wt::WT.OrthoFilter, l::Int64; type::Symbol)::Matrix{Float64}
-    f = wpd_filters(wt, type)
+function _wpd(
+    s::AbstractVector,
+    wt::WT.OrthoFilter,
+    l::Int64;
+    type::Symbol,
+)::Matrix{Float64}
+    f = _wpd_filters(wt, type)
     dc = zeros(length(s), 2^(l + 1) - 1)
     dc[:, 1] = s
     for k = 1:(2 ^ l - 1)
         # 2^depth of the node
         st = prevpow(2, k)
         v = @view dc[:, k]
-        circ_filter!(@view(dc[:, 2k]), v, f.lo, f.lo_first * st, st)
-        circ_filter!(@view(dc[:, 2k + 1]), v, f.hi, f.hi_first * st, st)
+        _circ_filter!(@view(dc[:, 2k]), v, f.lo, f.lo_first * st, st)
+        _circ_filter!(@view(dc[:, 2k + 1]), v, f.hi, f.hi_first * st, st)
     end
     return dc
 end
 
 """
-    iwpd(dc, wt, l; type)
+    _iwpd(dc, wt, l; type)
 
-Inverse of `wpd()`: reconstruct the signal from the nodes of the last level.
+Inverse of `_wpd()`: reconstruct the signal from the nodes of the last level.
 
 # Arguments
 
@@ -134,7 +132,7 @@ Inverse of `wpd()`: reconstruct the signal from the nodes of the last level.
 
 - `Vector{Float64}`
 """
-function iwpd(
+function _iwpd(
     dc::Matrix{Float64},
     wt::WT.OrthoFilter,
     l::Int64;
@@ -145,15 +143,15 @@ function iwpd(
         # the inverse is half of the adjoint transform, i.e. filtering with the time-reversed
         # filters (the mean of the inverses of the two decimated transforms: even and odd
         # samples)
-        f = wpd_filters(wt, type)
+        f = _wpd_filters(wt, type)
         lo, hi = reverse(f.lo) ./ 2, reverse(f.hi) ./ 2
         lo_first = 1 - length(lo) - f.lo_first
         hi_first = 1 - length(hi) - f.hi_first
         for k = (2 ^ l - 1):-1:1
             st = prevpow(2, k)
             v = @view dc[:, k]
-            circ_filter!(v, @view(dc[:, 2k]), lo, lo_first * st, st)
-            circ_filter!(v, @view(dc[:, 2k + 1]), hi, hi_first * st, st; add = true)
+            _circ_filter!(v, @view(dc[:, 2k]), lo, lo_first * st, st)
+            _circ_filter!(v, @view(dc[:, 2k + 1]), hi, hi_first * st, st; add = true)
         end
     else
         # the autocorrelation filters add up to a unit impulse × √2
@@ -162,6 +160,4 @@ function iwpd(
         end
     end
     return dc[:, 1]
-end
-
 end
