@@ -34,7 +34,7 @@ Latencies, particularly onsets, are difficult to measure in noisy averages of si
 
 # See also
 
-`study_avg_stats()`, `plot_study_avg_measures()`, `study_measure!()`, `study_values()`, `avg_measures()`
+`study_avg_stats()`, `study_avg_quality()`, `study_avg_reliability()`, `plot_study_avg_measures()`, `study_measure!()`, `study_values()`, `avg_measures()`
 
 # Examples
 

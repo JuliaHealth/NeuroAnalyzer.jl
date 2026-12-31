@@ -1489,6 +1489,96 @@ err_am(; measure = :mean, factor = :arm, condition = "a", tail = :left)
 err_am(; measure = :t_peak, t = (0.3, 0.32), peak = :pos, neighbors = 30, jackknife = true)
 err_am(; measure = :t_peak, t = (0.3, 0.32), peak = :pos, neighbors = 30)
 
+@info "Test: study_avg_quality(), study_avg_reliability()"
+let kw = (t = (0.3, 1.6), peak = :pos), ms = [:mean, :peak, :t_peak]
+    q = study_avg_quality(sam; ch = "all", measures = ms, rng = Random.Xoshiro(1), kw...)
+    # the same rows and values as in study_avg_measures()
+    @test nrow(q) == 3 * nrow(dam) &&
+          propertynames(q)[1:4] == [:subject, :group, :condition, :n_epochs]
+    for k in ms
+        x = q[q.measure .== k, :]
+        @test x[:, [:subject, :condition, :channel, :n_epochs, :age]] ==
+              dam[:, [:subject, :condition, :channel, :n_epochs, :age]]
+        @test x.value ≈ dam[!, k]
+    end
+    # one recording: as avg_quality()
+    o = load_neuro(joinpath(root_am, files_am[1]))
+    x = avg_quality(o; ch = "Cz", condition = "b", kw...)
+    y = q[q.subject .== q.subject[1] .&& q.condition .== "b" .&& q.channel .== "Cz", :]
+    @test y.sme[1] ≈ x.sme[1] && all(isnan, q.noise)
+    # region of interest without the bad channel, noise in the baseline
+    x = study_avg_quality(sam; ch = ["Fp1", "Fp2", "Cz"], roi = true, condition = "a",
+        bl = (0, 0.2), kw...)
+    @test nrow(x) == 8 && all(==("Fp1, Fp2, Cz"), x.channel) && all(>(0), x.noise)
+    o = load_neuro(joinpath(root_am, files_am[3]))
+    w = vsearch(0.3, o.epoch_time):vsearch(1.6, o.epoch_time)
+    b = vsearch(0, o.epoch_time):vsearch(0.2, o.epoch_time)
+    z = [mean(o.data[[1, 3], w, i]) - mean(o.data[[1, 3], b, i]) for i = 1:2]
+    @test x.value[3] ≈ mean(z)
+    @test x.sme[3] ≈ std(z) / sqrt(2)
+    # two recordings of a subject: errors of independent averages
+    x = study_avg_quality(sam2; ch = "Cz", sessions = true, condition = "a", kw...)
+    y = study_avg_quality(sam2; ch = "Cz", condition = "a", kw...)
+    @test nrow(x) == 8 && propertynames(x)[2] === :session && nrow(y) == 4
+    @test y.sme[1] ≈ sqrt(x.sme[1]^2 + x.sme[2]^2) / 2 && all(==(4), y.n_epochs)
+    @test y.value[1] ≈ mean(x.value[1:2])
+    y = study_avg_quality(sam2; ch = "Cz", condition = "a", measures = [:mean, :max],
+        t = 0.8, nboot = 5000, rng = Random.Xoshiro(1))
+    @test y.sme[2:2:end] ≈ y.sme[1:2:end] .* sqrt(1 / 2) rtol = 0.05
+    @test_throws ArgumentError study_avg_quality(sam; ch = "all", condition = "x")
+    @test_throws ArgumentError study_avg_quality(sam; ch = "all", measures = :edge)
+    @test_throws ArgumentError study_avg_quality(sam; ch = "all", bl = (-1, 0))
+
+    # reliability: 2 epochs, the halves are the epochs
+    r = study_avg_reliability(sam; ch = ["Fp2", "Cz"], split = :odd_even, kw...)
+    @test nrow(r) == 4 && r.channel == ["Fp2", "Cz", "Fp2", "Cz"] && r.n == [7, 8, 7, 8]
+    X = [
+        avg_measures(
+            load_neuro(joinpath(root_am, f)); ch = "Cz", ep = 1:2, kw...,
+        ).mean for f in files_am
+    ]
+    z = cor(first.(X), last.(X))
+    @test r.r[2] ≈ z && r.reliability[2] ≈ 2z / (1 + z)
+    @test r.mean[2] ≈ mean(mean.(X)) && r.sd[2] ≈ std(mean.(X))
+    @test r.sme[2] ≈ sqrt(mean(var.(X) ./ 2))
+    @test r.reliability_sme[2] ≈ 1 - mean(var.(X) ./ 2) / var(mean.(X))
+    r = study_avg_reliability(sam; ch = "Cz", group = "p", nsplit = 10, kw...)
+    @test all(==(4), r.n)
+    @test_throws ArgumentError study_avg_reliability(sam; ch = "Cz", group = "x")
+    @test_throws ArgumentError study_avg_reliability(sam; ch = "Cz", split = :half)
+    @test_throws ArgumentError study_avg_reliability(sam3; ch = "Cz")
+
+    # known reliability: variance of the subjects 1, of the errors 1 / 4 (16 epochs): 0.8
+    # (the signal of an epoch is constant)
+    o = keep_epoch(load_neuro(joinpath(root_am, files_am[1])); ep = [1])
+    o = keep_channel(o; ch = "Cz")
+    rng = Random.Xoshiro(5)
+    files = String[]
+    tmp = mktempdir()
+    x = deepcopy(o)
+    x.data = zeros(1, size(o.data, 2), 16)
+    x.epochs = repeat(o.epochs, 16)
+    x.epochs.onset = 2.0 .* (0:15)
+    x.time_pts, x.epoch_time = NA._get_t(x)
+    a = randn(rng, 40)
+    a = (a .- mean(a)) ./ std(a)
+    for s = 1:40
+        x.data .= a[s] .+ 2 .* randn(rng, 1, 1, 16)
+        push!(files, "s$s.hdf")
+        save_neuro(x; file_name = joinpath(tmp, files[s]))
+    end
+    st = study_create(files; root = tmp)
+    r = study_avg_reliability(st; ch = "Cz", measures = [:mean, :max],
+        nsplit = 200, rng = rng)
+    @test r.reliability ≈ [0.8, 0.8] atol = 0.1
+    @test r.reliability_sme ≈ [0.8, 0.8] atol = 0.1
+    @test r.reliability[1] ≈ r.reliability[2]
+    # the same seed: the same results
+    f() = study_avg_reliability(st; ch = "Cz", measures = :max, nsplit = 5, nboot = 10,
+        rng = Random.Xoshiro(1))
+    @test f() == f()
+end
+
 # viewer of the measured points
 @info "Test: plot_study_avg_measures()"
 # readout at a point of an axis; the points of the subject in the table

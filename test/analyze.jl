@@ -1791,6 +1791,100 @@ em_m = avg_measures(em; ch = em_ch, t = 1)
 @test_throws ArgumentError avg_measures(em; t = (0, 3), frac_peak = 1)
 @test_throws ArgumentError avg_measures(em; t = (0, 3), frac_area = 0)
 
+@info "Test: avg_quality()"
+let e = import_set(joinpath(testfiles_path, "eeg", "eeg-test-erplab.set")),
+    erp = NA._matread(joinpath(testfiles_path, "eeg", "avg-test-erplab.erp"))["ERP"]
+
+    # the values calculated by ERPLAB (epochs without artifacts)
+    e.epochs.reject[e.epochs.flag .& 0xff .> 0] .= true
+    dq = erp["dataquality"]
+    v(k) = dq["data"][findfirst(==(k), vec(dq["type"]))]
+    ch_i = Int64.(indexin(labels(e), String.(vec(erp["chanlocs"]["labels"]))))
+    bins = strip.(String.(vec(erp["bindescr"])))
+    for c in epoch_conditions(e)
+        b = findfirst(==(c), bins)
+        q = avg_quality(e; condition = c, t = (0.1, 0.2))
+        @test q.channel == labels(e) && all(==(c), q.condition)
+        # (windows of 100 ms from -100 ms)
+        @test q.sme ≈ v("aSME")[ch_i, 3, b]
+        @test q.noise ≈ v("Baseline Measure - SD")[ch_i, 1, b]
+        @test q.n[1] == count(NA._in_condition(e.epochs, c) .& .!e.epochs.reject)
+    end
+
+    # averaged object: the same values as in avg_measures()
+    kw = (t = (0.1, 0.25), peak = :neg)
+    c = "Faces, Correct"
+    a = average_epochs(e; condition = c)
+    m = avg_measures(a; kw...)
+    ms = [:mean, :auc, :peak, :t_peak]
+    q = avg_quality(a; measures = ms, rng = Xoshiro(1), kw...)
+    @test size(q, 1) == 12 && q.measure[1:4] == ms &&
+          q.unit[1:4] == ["μV", "μV·s", "μV", "s"]
+    @test all(==(c), q.condition) && all(==(52), q.n)
+    @test q.sme[q.measure .== :mean] ≈ m.se
+    for k in ms
+        @test q.value[q.measure .== k] ≈ m[!, k]
+    end
+    @test q == avg_quality(e; condition = c, measures = ms, rng = Xoshiro(1), kw...)
+    # baseline: subtracted from each epoch, the noise is measured in the same window
+    a = average_epochs(e; condition = c, bl = (-0.1, 0))
+    q = avg_quality(a; ch = "PO8", bl = (-0.1, 0), t = (0.1, 0.25))
+    m = avg_measures(a; ch = "PO8", bl = (-0.1, 0), t = (0.1, 0.25))
+    @test q.value ≈ m.mean && q.sme ≈ m.se
+    w = vsearch(-0.1, a.epoch_time):vsearch(0, a.epoch_time)
+    @test q.noise[1] ≈ std(a.data[get_channel(a; ch = "PO8")[1], w, 1])
+    # bootstrap of a measure that is the mean amplitude (one sample: its maximum)
+    q = avg_quality(e; condition = c, t = 0.15, measures = [:mean, :max], nboot = 5000,
+        rng = Xoshiro(1))
+    @test q.sme[2:2:end] ≈ q.sme[1:2:end] .* sqrt(51 / 52) rtol = 0.05
+    # measure not found in some of the averages
+    q = avg_quality(e; condition = c, ch = "Oz", t = (0.1, 0.25), measures = :t_onset,
+        peak = :neg)
+    @test 0 < q.found[1] < 1 && q.sme[1] > 0
+    # one epoch: no error; no baseline: no noise
+    x = keep_epoch(e; ep = [1, 2, 5])
+    x.epochs.bins .= ""
+    x.epochs.condition = ["a", "b", "b"]
+    q = avg_quality(x; ch = "Oz", measures = [:mean, :peak])
+    @test q.condition == ["a", "a", "b", "b"] && isnan.(q.sme) == [true, true, false, false]
+    x.epoch_time .+= 1
+    @test all(isnan, avg_quality(x; ch = "Oz").noise)
+
+    @test_throws ArgumentError avg_quality(e; measures = :edge)
+    @test_throws ArgumentError avg_quality(e; measures = Symbol[])
+    @test_throws ArgumentError avg_quality(e; condition = "x")
+    @test_throws ArgumentError avg_quality(e; bl = (-1, 0))
+    @test_throws ArgumentError avg_quality(e; nboot = 1)
+    @test_throws "At least 2 epochs" avg_quality(keep_epoch(e; ep = 1))
+    @test_throws "no single epochs" avg_quality(keep_epoch(a; ep = 1))
+end
+
+# standard error of the measures known from simulated averages: a component in smooth noise
+let o = keep_channel(epoch(eeg; ep_len = 2); ch = ["Fp1", "Fp2"]), rng = Xoshiro(3), n = 40
+    keep_epoch!(o; ep = 1:n)
+    t = o.epoch_time
+    ker = exp.(-(-30:30) .^ 2 ./ 200)
+    trial() =
+        10 .* exp.(-(t .- 1) .^ 2 ./ 0.02) .+
+        2 .* DSP.conv(randn(rng, length(t) + 60), ker)[61:(end - 60)]
+    ms = [:peak, :t_peak, :t_area]
+    kw = (t = (0.5, 1.5), peak = :pos)
+    sim, est = [], []
+    for i = 1:100
+        for ep = 1:n, c = 1:2
+            o.data[c, :, ep] = trial()
+        end
+        a = average_epochs(o)
+        push!(sim, avg_measures(a; kw...))
+        i <= 10 && push!(est, avg_quality(a; measures = ms, nboot = 500, rng = rng, kw...))
+    end
+    for k in ms
+        x = reduce(vcat, [d[!, k] for d in sim])
+        y = reduce(vcat, [d.sme[d.measure .== k] for d in est])
+        @test mean(y) ≈ std(x) rtol = 0.25
+    end
+end
+
 @info "Test: env_up()"
 x = rand(-10:0.1:10, 1000)
 t = linspace(0, 10, 1000)

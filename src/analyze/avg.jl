@@ -265,7 +265,7 @@ The standard error is calculated for the average from the averaged single epochs
 
 # See also
 
-`average_epochs()`, `avg_peaks()`, `plot_avg_measures()`, `study_avg_measures()`
+`average_epochs()`, `avg_peaks()`, `avg_quality()`, `plot_avg_measures()`, `study_avg_measures()`
 
 # Examples
 
