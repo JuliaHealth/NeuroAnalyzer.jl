@@ -124,9 +124,15 @@ const _CH_TYPE_GROUPS = Dict(
 
 # EEG-like channel types (per-channel :gain, :transducers; :reference)
 const _EEG_LIKE_TYPES = ["eeg", "ecog", "seeg", "ieeg", "csd"]
-# channel types of brain signals (not auxiliary channels)
-const _SIGNAL_CH_TYPES =
-    [_EEG_LIKE_TYPES; "mag"; "grad"; "nirs_int"; Base.filter(!=("nirs_aux"), _NIRS_TYPES)]
+# channel types of brain signals and evoked responses (not auxiliary channels)
+const _SIGNAL_CH_TYPES = [
+    _EEG_LIKE_TYPES
+    "mag"
+    "grad"
+    "nirs_int"
+    Base.filter(!=("nirs_aux"), _NIRS_TYPES)
+    "mep"
+]
 
 # channel types and type groups ("meg", "nirs", "sensors") expanded to channel types
 _ch_types_expand(type::Union{String, AbstractVector{String}})::Vector{String} =
@@ -156,6 +162,7 @@ function _modality(obj::NA.NEURO)::String
     n_eeg = count(==("eeg"), ct) + ne + ns + ni + nc
     n_nirs > n_eeg && return "nirs"
     any(==("eeg"), ct) && return "eeg"
+    n_eeg == 0 && any(==("mep"), ct) && return "mep"
     nc > 0 && return "csd"
     ne + ns + ni == 0 && return "eeg"
     return ns + ni == 0 ? "ecog" : ne + ni == 0 ? "seeg" : "ieeg"
@@ -194,17 +201,15 @@ const _REC_CH_FIELDS = Dict{Symbol, Any}(
     :transducers => "",             # EEG-like
     :gain => 1.0,                   # EEG-like
     :impedance => NaN,              # EEG-like: electrode impedance (kΩ); NaN: unknown
-    :coil_type => "",               # MEG (sensor coil), MEP (stimulation coil)
+    :coil_type => "",               # MEG (sensor coil)
     :ssp_channels => false,         # MEG: channels of the SSP projectors
     :coil_id => 0,                  # MEG: FIFF coil type code
-    :stimulation_intensity => 0,    # MEP
 )
 
 # per-channel fields needed by channels of the type
 function _rec_fields_for_type(t::String)::Vector{Symbol}
     t in _EEG_LIKE_TYPES && return [:transducers, :gain, :impedance]
     t in ("mag", "grad") && return [:coil_type, :ssp_channels]
-    t == "mep" && return [:stimulation_intensity, :coil_type]
     return Symbol[]
 end
 

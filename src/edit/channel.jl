@@ -652,7 +652,6 @@ function _append_channel!(
     if !has_data
         dt in _EEG_LIKE_DATA && append!(need, [:transducers, :gain, :impedance])
         dt in _MEG_LIKE_DATA && append!(need, [:coil_type, :ssp_channels])
-        dt == "mep" && append!(need, [:stimulation_intensity, :coil_type])
     end
     for f in unique(need)
         _rec_ensure_ch_field!(r, f, n_old + ch_n)

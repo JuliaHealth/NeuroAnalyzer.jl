@@ -1226,10 +1226,8 @@ r_tmp = NA._create_recording_nirs(; common..., wavelengths = [760.0, 850.0],
     optode_pairs = [1 1], src_labels = ["S1"], det_labels = ["D1"],
     opt_labels = ["S1", "D1"])
 @test r_tmp[:wavelengths] == [760.0, 850.0] && r_tmp[:optode_labels] == ["S1", "D1"]
-r_tmp = NA._create_recording_mep(; common..., stimulation_intensity = [50],
-    coil_type = ["c"],
-    stimulation_sample = [10], markers_pos = [1], markers_neg = [2])
-@test r_tmp[:stimulation_intensity] == [50]
+r_tmp = NA._create_recording_mep(; common..., prefiltering = String[])
+@test r_tmp[:label] == common.clabels
 # MEG: time separator normalized, geometry validated
 r_tmp =
     NA._create_recording_meg(; common..., reference = "", prefiltering = [""],

@@ -106,6 +106,8 @@ function load_neuro_jld2(file_name::String)::NeuroAnalyzer.NEURO
     # averages (ERP, ERF, averaged NIRS epochs): data type "avg" (NeuroAnalyzer v0.29.0 and
     # later; earlier versions use "erp", "erf" and "nirs")
     isdefined(NeuroAnalyzer, :_migrate_average!) && NeuroAnalyzer._migrate_average!(obj)
+    # MEP: one epoch per pulse (NeuroAnalyzer v0.29.0 and later; earlier versions: one channel)
+    isdefined(NeuroAnalyzer, :_migrate_mep!) && NeuroAnalyzer._migrate_mep!(obj)
     # recording notes (header.recording[:recording_notes]) → header notes
     rn = strip(string(pop!(obj.header.recording, :recording_notes, "")))
     isempty(rn) ||

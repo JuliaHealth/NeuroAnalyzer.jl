@@ -1440,24 +1440,30 @@ c = plot2canvas(p)
 c = plot2canvas(p)
 @test add_to_canvas(c, c, x = 0, y = 0) isa Cairo.CairoSurfaceBase{UInt32}
 
-@info "Test: plot_mep()"
+@info "Test: plot_avg(): MEP, single epochs"
 mep = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.m"))
-p = plot_mep(mep; ch = "MEP1")
-# the time axis is in milliseconds
-@test NA._main_axis(p).xlabel[] == "Time [ms]"
-@test maximum(
-    first.(only(filter(x -> x isa Lines, NA._main_axis(p).scene.plots))[1][]),
-) ≈
-      1000 * mep.epoch_time[end]
-@test p isa GLMakie.Figure
-p = plot_mep(mep; ch = ["MEP1", "MEP2"], avg = true)
-@test p isa GLMakie.Figure
-p = plot_mep(mep; ch = ["MEP1", "MEP2"], avg = false)
-@test p isa GLMakie.Figure
-p = plot_mep(mep; ch = ["MEP1", "MEP2"], avg = false, ci95 = true)
-@test p isa GLMakie.Figure
-p = plot_mep(mep; ch = "all", type = :stack)
-@test p isa GLMakie.Figure
+mep_avg = average_epochs(mep)
+p = plot_avg(mep_avg; ch = "MEP", gui = false)
+@test startswith(NA._main_axis(p).title[], "MEP amplitude")
+# the pulses and their average
+lines_of(p) = filter(x -> x isa Lines, NA._main_axis(p).scene.plots)
+p = plot_avg(mep_avg; ch = "MEP", epochs = true, gui = false)
+@test length(lines_of(p)) == 20
+@test last.(lines_of(p)[1][1][]) ≈ mep.data[1, :, 1]
+@test last.(lines_of(p)[end][1][]) ≈ mep_avg.data[1, :, 1]
+# baseline subtracted from the average only: the average is epoch 1
+erp_bl = average_epochs(e10; bl = (0, 1))
+p = plot_avg(erp_bl; ch = "Fp1", epochs = true, gui = false)
+@test last.(lines_of(p)[end][1][]) ≈ erp_bl.data[1, :, 1]
+@test startswith(NA._main_axis(p).title[], "ERP amplitude")
+@test plot_avg(mep_avg; ch = "MEP", ci95 = true, gui = false) isa GLMakie.Figure
+@test plot_avg(mep_avg; ch = "MEP", type = :stack, gui = false) isa GLMakie.Figure
+@test_throws ArgumentError plot_avg(erp_bl; ch = ["Fp1", "Fp2"], epochs = true)
+@test_throws ArgumentError plot_avg(erp_bl; ch = "Fp1", epochs = true, ci95 = true)
+@test_throws ArgumentError plot_avg(keep_epoch(erp_bl; ep = 1); ch = "Fp1", epochs = true)
+# single pulses, not averaged
+@test NA.plot(mep; ep = 2, n_epochs = 1, gui = false) isa GLMakie.Figure
+@test_throws ArgumentError plot_avg(mep; ch = "MEP", gui = false)
 
 @info "Test: plot_markers()"
 mrk = DataFrame(
@@ -1974,7 +1980,6 @@ p = plot_dwc(dc; t = t, n = 4)
       GLMakie.Figure
 @test NA.plot(e10_erp; ch = ["Fp1", "Fp2"], type = :butterfly, gui = false) isa
       GLMakie.Figure
-@test plot_mep(mep; ch = labels(mep)[1], type = :stack) isa GLMakie.Figure
 @test plot_topo(e10; ch = "eeg", tpos = 1, sch = r"^Fp") isa GLMakie.Figure
 # ERP: tpos is the epoch time of the averaged waveform (epoch 1); with nearest-neighbour
 # interpolation every map value is one of the channel values at that time point
@@ -2094,7 +2099,7 @@ p = plot_psd(f, rand(25, length(f)))
 @test nleg(plot_phs(f, rand(3, length(f)))) == 1
 @test nleg(plot_coherence(rand(3, length(f)), f)) == 1
 @test nleg(plot_avg(e10_erp; ch = ["F3", "F4"], gui = false)) == 1
-@test nleg(plot_mep(mep.epoch_time, mep.data[:, :, 1])) == 1
+@test nleg(plot_avg(mep_avg; ch = "MEP", epochs = true, gui = false)) == 1
 # legend below an outside head inset
 p = plot_psd(e10; ep = 1, ch = ["Fp1", "Cz", "O2"], ch_locs = true, gui = false)
 @test nleg(p) == 1 && count(c -> c isa GLMakie.Axis, p.content) == 2
@@ -2512,13 +2517,6 @@ p = plot_avg_topo(
 )
 # one trace per channel, placed at the channel locations
 @test p isa GLMakie.Figure
-
-@info "Test: plot_mep_stack()"
-mep = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.ascii"))
-p = plot_mep_stack(mep.epoch_time, mep.data[:, :, 1])
-@test p isa GLMakie.Figure
-hm_st = only(filter(x -> x isa Heatmap, axes_of(p)[1].scene.plots))
-@test hm_st[3][][:, 1] ≈ mep.data[1, :, 1]
 
 @info "Test: plot_psd_3d() / plot_psd_topo() / plot_phs_3d() / plot_phs_topo() / plot_spectrogram_topo()"
 pw, fw = NA._psd(e10.data[ch_eeg, :, 1]; fs = sr(e10))
@@ -3074,7 +3072,8 @@ c_cm = corm(e10; ch = "eeg")[:, :, 1, 1]
       GLMakie.Figure
 er_cm = eros(e10_erp; ch = "Fp1")
 @test plot_eros(er_cm.s, er_cm.f, er_cm.t; cmap = cm) isa GLMakie.Figure
-@test plot_mep(mep; ch = "all", type = :stack, cmap = cm) isa GLMakie.Figure
+@test plot_avg(mep_avg; ch = "MEP", type = :stack, cmap = cm, gui = false) isa
+      GLMakie.Figure
 @test heatmap_cmap(plot_granger(g_tmp; cmap = cm)) == [cm]
 @test plot_efield2d([1, -1], [-2.0, 2.0], [0.0, 0.0]; cmap = cm) isa GLMakie.Figure
 

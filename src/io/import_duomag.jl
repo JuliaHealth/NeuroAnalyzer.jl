@@ -5,7 +5,11 @@ export import_duomag
 
 Load a DuoMAG TMS MEP recording file (`.ascii` or `.m`) and return a `NeuroAnalyzer.NEURO` object.
 
-Both file formats carry metadata (subject, recording info, stimulation parameters), per-channel MEP signals, and positive/negative peak markers. Signal data are baseline-corrected, stimulation artifacts suppressed, and amplitudes scaled to μV on import.
+Each pulse is one epoch (time 0: the pulse), each recorded muscle one channel (`"MEP"`, or `"MEP1"`, `"MEP2"`, … for several channels). The signals are baseline-corrected, the stimulation artifacts are suppressed, and the amplitudes are scaled to μV on import.
+
+The stimulation parameters are stored in the epoch metadata (`obj.epochs`): `stimulation_intensity` (% of the maximum stimulator output) and `coil_type`; the condition of the epoch is the intensity, e.g. `"65%"`, so that `average_epochs(obj; condition = "65%")` averages the pulses of one intensity. The time of the pulses in the recording is not stored in the file (`onset`: `NaN`).
+
+The pulses are markers of the type `"stim"` (value `"TMS"`), the peaks detected by the stimulator markers of the type `"peak"` (values `"positive"` and `"negative"`).
 
 # Arguments
 
@@ -17,7 +21,18 @@ Both file formats carry metadata (subject, recording info, stimulation parameter
 
 # See also
 
-`mep_peaks()`, `plot_mep()`
+`average_epochs()`, `avg_measures()`, `plot_avg()`
+
+# Examples
+
+```julia
+mep = import_duomag("mep.ascii")
+# peak-to-peak amplitude of each pulse
+avg_measures(mep; t = (0.015, 0.05)).ptp
+# average of all pulses
+avg = average_epochs(mep)
+plot_avg(avg; ch = "MEP", epochs = true)
+```
 """
 function import_duomag(file_name::String)::NA.NEURO
     # validate
@@ -39,6 +54,7 @@ function import_duomag(file_name::String)::NA.NEURO
         sampling_interval, sampling_interval_unit,
         sensitivity, sensitivity_unit,
         signal_count, samples_count,
+        stim_id, ch_id,
         stim_sample, stim_intens, coil_type,
         markers_pos, markers_neg,
         mep_signal = open(file_name, "r") do f
@@ -62,18 +78,20 @@ function import_duomag(file_name::String)::NA.NEURO
             )
             sensitivity_unit = replace(split(strip(readline(f)), '=')[2], "\xb5" => "μ")
             signal_count = parse(Int, split(strip(readline(f)), '=')[2])
-            readline(f) # reserved field
-            readline(f) # reserved field
+            # number of the stimulation and of the channel of each signal
+            stim_id = parse.(Int, split(strip(readline(f)), ' ')[2:end])
+            ch_id = parse.(Int, split(strip(readline(f)), ' ')[2:end])
             samples_count = parse.(Int, split(strip(readline(f)), ' ')[2:end])
             stim_sample = parse.(Int, split(strip(readline(f)), ' ')[2:end])
             stim_intens = parse.(Int, split(strip(readline(f)), ' ')[2:end])
             coil_type = split(strip(readline(f)), ' ')[2:end]
             readline(f) # [MarkerData]
 
-            # positive and negative peak marker positions (ms, may be "N/A")
+            # times of the peaks after the pulse (ms, NaN: "N/A"): the negative peaks (A-),
+            # then the positive ones (A+); the polarity is inverted below
             parse_marker_line(l) = begin
                 raw = replace.(split(strip(l), ' ')[2:end], ',' => '.')
-                parse.(Float64, replace.(raw, "N/A" => "0"))
+                parse.(Float64, replace.(raw, "N/A" => "NaN")) ./ 1000
             end
             markers_pos = parse_marker_line(readline(f))
             markers_neg = parse_marker_line(readline(f))
@@ -92,6 +110,7 @@ function import_duomag(file_name::String)::NA.NEURO
             sampling_interval, sampling_interval_unit,
             sensitivity, sensitivity_unit,
             signal_count, samples_count,
+            stim_id, ch_id,
             stim_sample, stim_intens, coil_type,
             markers_pos, markers_neg, mep_signal
         end
@@ -102,6 +121,7 @@ function import_duomag(file_name::String)::NA.NEURO
         sampling_interval, sampling_interval_unit,
         sensitivity, sensitivity_unit,
         signal_count, samples_count,
+        stim_id, ch_id,
         stim_sample, stim_intens, coil_type,
         markers_pos, markers_neg,
         mep_signal = open(file_name, "r") do f
@@ -138,6 +158,11 @@ function import_duomag(file_name::String)::NA.NEURO
             sampling_interval = parse(Int64, ri[20])
             sampling_interval_unit = ri[22]
 
+            # number of the stimulation and of the channel of each signal ("St1Ch1")
+            id = collect(eachmatch(r"'St(\d+)Ch(\d+)'", signals_info))
+            stim_id = [parse(Int64, x[1]) for x in id]
+            ch_id = [parse(Int64, x[2]) for x in id]
+
             si = parse_struct(signals_info, "SignalsInfo = struct(")
             popfirst!(si)
             popfirst!(si)
@@ -166,22 +191,29 @@ function import_duomag(file_name::String)::NA.NEURO
             popfirst!(mk)
 
             stim_sample = zeros(Int64, signal_count)
-            markers_neg = zeros(Int64, signal_count) # negative (A-) peak
-            markers_pos = zeros(Int64, signal_count) # positive (A+) peak
+            # samples of the peaks (NaN: no peak): positive and negative after the inversion
+            # of the polarity below
+            markers_pos = fill(NaN, signal_count) # A-
+            markers_neg = fill(NaN, signal_count) # A+
 
             for idx = 2:2:length(mk)
                 tmp = split(mk[idx], ' ')
                 length(tmp) < 3 && continue
                 stim_number = parse(Int64, tmp[3])
                 tmp[1] == "Stim" && (stim_sample[stim_number] = parse(Int64, tmp[2]))
-                tmp[1] == "A+" && (markers_pos[stim_number] = parse(Int64, tmp[2]))
-                tmp[1] == "A-" && (markers_neg[stim_number] = parse(Int64, tmp[2]))
+                tmp[1] == "A-" && (markers_pos[stim_number] = parse(Int64, tmp[2]))
+                tmp[1] == "A+" && (markers_neg[stim_number] = parse(Int64, tmp[2]))
             end
+            # samples → times after the pulse (s)
+            dt = sampling_interval * (sampling_interval_unit == "ms" ? 1.0e-3 : 1.0e-6)
+            markers_pos = (markers_pos .- stim_sample) .* dt
+            markers_neg = (markers_neg .- stim_sample) .* dt
 
             return sw_version, subject, subject_id, record_id, record_created,
             sampling_interval, sampling_interval_unit,
             sensitivity, sensitivity_unit,
             signal_count, samples_count,
+            stim_id, ch_id,
             stim_sample, stim_intens, coil_type,
             markers_pos, markers_neg, mep_signal
         end
@@ -217,29 +249,47 @@ function import_duomag(file_name::String)::NA.NEURO
     sampling_rate = round(Int64, 1 / sampling_interval)
 
     # ------------------------------------------------------------------ #
-    # channel labels                                                      #
+    # signals → channels × epochs (pulses)                               #
     # ------------------------------------------------------------------ #
-    ch_n = signal_count
-    clabels = ["MEP$idx" for idx = 1:ch_n]
+    chs, stims = sort(unique(ch_id)), sort(unique(stim_id))
+    ch_n, ep_n = length(chs), length(stims)
+    # signal of each channel and pulse
+    sig = [findall((ch_id .== c) .& (stim_id .== st)) for c in chs, st in stims]
+    (length(stim_id) == length(ch_id) == signal_count && all(x -> length(x) == 1, sig)) ||
+        throw(
+            ArgumentError(
+                "DuoMAG files with a different number of signals per pulse are not supported; please send this file to adam.wysokinski@neuroanalyzer.org",
+            ),
+        )
+    sig = only.(sig)
 
-    # ------------------------------------------------------------------ #
-    # time axis - zero-aligned to the stimulation sample                  #
-    # ------------------------------------------------------------------ #
-    n_samples = size(data, 2) * size(data, 3)
-    time_pts = _time_axis(n_samples, sampling_rate; t0 = -stim_sample[1] / sampling_rate)
-    epoch_time = time_pts
-
-    # convert .ascii marker positions (ms) to sample indices
-    if ext == ".ascii"
-        for idx in eachindex(markers_pos)
-            markers_pos[idx] = vsearch(markers_pos[idx] / 1000, time_pts)
-            markers_pos[idx] == stim_sample[1] && (markers_pos[idx] = 0)
-            markers_neg[idx] = vsearch(markers_neg[idx] / 1000, time_pts)
-            markers_neg[idx] == stim_sample[1] && (markers_neg[idx] = 0)
-        end
-        markers_pos = Int64.(markers_pos)
-        markers_neg = Int64.(markers_neg)
+    # the pulse is at the same sample of all epochs: signals are cut to the common range
+    n_pre = minimum(stim_sample)
+    n_post = minimum(size(data, 2) .- stim_sample)
+    signals = data
+    data = zeros(ch_n, n_pre + n_post, ep_n)
+    for ep_idx = 1:ep_n, ch_idx = 1:ch_n
+        k = sig[ch_idx, ep_idx]
+        data[ch_idx, :, ep_idx] =
+            @view signals[k, (stim_sample[k] - n_pre + 1):(stim_sample[k] + n_post), 1]
     end
+
+    clabels = ch_n == 1 ? ["MEP"] : ["MEP$c" for c in chs]
+
+    # time axis: the pulse is at 0 s
+    time_pts = _time_axis(size(data, 2) * ep_n, sampling_rate)
+    epoch_time = _time_axis(size(data, 2), sampling_rate; t0 = -n_pre / sampling_rate)
+
+    epochs = _mep_epochs(
+        stim_intens[sig[1, :]],
+        # (no coil: "----")
+        [all(==('-'), c) ? "" : string(c) for c in coil_type[sig[1, :]]],
+        basename(file_name),
+    )
+    markers = _mep_markers(
+        markers_pos[sig], markers_neg[sig], clabels;
+        t0 = n_pre / sampling_rate, ep_dur = size(data, 2) / sampling_rate,
+    )
 
     # ------------------------------------------------------------------ #
     # assemble NEURO object                                               #
@@ -267,26 +317,14 @@ function import_duomag(file_name::String)::NA.NEURO
         channel_order = _sort_channels(repeat(["mep"], ch_n)),
         clabels = clabels,
         units = repeat(["μV"], ch_n),
+        prefiltering = String[],
         sampling_rate = sampling_rate,
-        stimulation_intensity = stim_intens,
-        coil_type = string.(coil_type),
-        stimulation_sample = stim_sample,
-        markers_pos = markers_pos,
-        markers_neg = markers_neg,
         bad_channels = zeros(Bool, ch_n),
     )
     hdr = _create_header(; subject = s, recording = r)
 
-    markers_df = DataFrame(
-        :type => String[],
-        :start => Float64[],
-        :length => Float64[],
-        :value => String[],
-        :channel => Vector{String}[],
-    )
-
     locs = _initialize_locs()
-    obj = NA.NEURO(hdr, String[], markers_df, locs, time_pts, epoch_time, data)
+    obj = NA.NEURO(hdr, String[], markers, epochs, locs, time_pts, epoch_time, data)
 
     _imported(obj)
 

@@ -4313,14 +4313,147 @@ ftu = import_ft(f_ftu; type = :eeg)
 
 @info "Test: import_duomag()"
 mep = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.m"))
-@test mep.header.recording[:data_type] == "mep"
+@test datatype(mep) == "mep"
 @test mep.header.recording[:file_type] == "DuoMAG"
+# one channel, one epoch per pulse, the pulse at 0 s
+@test size(mep) == (1, 8129, 19) && labels(mep) == ["MEP"]
+@test mep.epoch_time[1755] == 0
+@test names(mep.epochs) ==
+      ["condition", "source", "reject", "onset", "stimulation_intensity", "coil_type"]
+@test all(==("65%"), mep.epochs.condition) && all(==(65), mep.epochs.stimulation_intensity)
+@test all(isempty, mep.epochs.coil_type) && all(isnan, mep.epochs.onset)
 mep2 = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.ascii"))
-@test mep2.header.recording[:data_type] == "mep"
+@test datatype(mep2) == "mep"
 # the same recording in both formats
 @test size(mep2.data) == size(mep.data)
 @test sr(mep2) == sr(mep)
 @test mep2.data ≈ mep.data rtol = 1e-3
+@test mep2.epochs.condition == mep.epochs.condition && mep2.epoch_time == mep.epoch_time
+# pulses and peaks detected by the stimulator (13 pulses with peaks)
+for o in (mep, mep2)
+    m = o.markers
+    @test m.start[m.type .== "stim"] ≈ (0:18) .* 8129 ./ sr(o) .+ 1754 / sr(o)
+    @test count(m.value .== "positive") == count(m.value .== "negative") == 12
+    @test all(==(["MEP"]), m.channel[m.type .== "peak"])
+    # the first pulse: the peaks are the extrema of the signal around them
+    for (v, f) in (("positive", argmax), ("negative", argmin))
+        k = round(Int64, m.start[findfirst(==(v), m.value)] * sr(o)) + 1
+        @test f(o.data[1, (k - 5):(k + 5), 1]) == 6
+    end
+end
+@test mep.markers.start ≈ mep2.markers.start && mep.markers.value == mep2.markers.value
+# edited copies: several channels; the pulse at different samples
+f_mep = readlines(joinpath(testfiles_path, "mep", "mep-duomag.ascii"))
+mep_copy(ed...) = begin
+    l = copy(f_mep)
+    for (k, v) in ed
+        l[findfirst(startswith(k), l)] = v
+    end
+    f = joinpath(mktempdir(), "mep.ascii")
+    write(f, join(l, "\r\n"))
+    return import_duomag(f)
+end
+mep3 = mep_copy(
+    "stimulation " => "stimulation" * " 1"^19,
+    "channel " => "channel " * join(1:19, " "),
+)
+@test size(mep3) == (19, 8129, 1) && labels(mep3)[[1, 19]] == ["MEP1", "MEP19"]
+@test mep3.data[:, :, 1] == permutedims(mep2.data[1, :, :])
+@test mep3.markers.channel[mep3.markers.type .== "peak"] ⊆ [["MEP$i"] for i = 1:19]
+@test_throws "different number of signals" mep_copy("channel " => "channel 2" * " 1"^18)
+mep3 = mep_copy("stim_sample" => "stim_sample 1700" * " 1754"^18)
+@test size(mep3) == (1, 1700 + 8129 - 1754, 19) && mep3.epoch_time[1701] == 0
+@test mep3.data[1, :, 2] == mep2.data[1, 55:end, 2]
+mep3 = mep_copy(
+    "stim_intens" => "stim_intens" * " 50"^9 * " 65"^10,
+    "coil_type" => "coil_type" * " D70"^19,
+)
+@test mep3.epochs.condition == [fill("50%", 9); fill("65%", 10)]
+@test all(==("D70"), mep3.epochs.coil_type)
+# averages of one intensity; common values of the epoch metadata
+mep_avg = average_epochs(mep3; condition = "50%")
+@test datatype(mep_avg) == "avg" && NA._modality(mep_avg) == "mep" && nepochs(mep_avg) == 10
+@test mep_avg.epochs.stimulation_intensity[1] == 50 && mep_avg.epochs.coil_type[1] == "D70"
+@test ismissing(average_epochs(mep3).epochs.stimulation_intensity[1])
+@test mep_avg.data[1, :, 1] ≈ vec(NA.Statistics.mean(mep3.data[1, :, 1:9]; dims = 2))
+@test datatype(delete_epoch(mep_avg; ep = 1)) == "mep"
+# saved and loaded
+f = joinpath(mktempdir(), "mep.hdf")
+for o in (mep2, average_epochs(mep3))
+    save_neuro(o; file_name = f, overwrite = true)
+    o2 = load_neuro(f)
+    @test o2.data == o.data && isequal(o2.epochs, o.epochs) && o2.markers == o.markers
+end
+
+@info "Test: MEP saved before v0.29.0 (one channel per pulse)"
+let
+    # object in the old layout
+    old_mep(file_name) = begin
+        o = deepcopy(mep2)
+        n = nepochs(o)
+        o.data = permutedims(o.data, (3, 2, 1))
+        o.time_pts = copy(o.epoch_time)
+        r = o.header.recording
+        r[:label] = ["MEP$i" for i = 1:n]
+        for (k, v) in (
+            :channel_type => "mep", :unit => "μV", :bad_channel => false,
+            :lowpass => sr(o) / 2, :highpass => 0.0, :notch => Float64[],
+        )
+            r[k] = fill(v, n)
+        end
+        r[:bad_channel][4] = true
+        r[:channel_order] = collect(1:n)
+        r[:file_name] = file_name
+        r[:stimulation_intensity] = fill(65, n)
+        r[:coil_type] = fill("----", n)
+        r[:stimulation_sample] = fill(1754, n)
+        # samples of the peaks; none: the sample after the pulse (.ascii), 0 (.m)
+        s = Dict(v => fill(1755, n) for v in ("positive", "negative"))
+        for m in eachrow(mep2.markers[mep2.markers.type .== "peak", :])
+            e, k = fldmod1(round(Int64, m.start * sr(o)) + 1, 8129)
+            s[m.value][e] = k
+        end
+        r[:markers_pos], r[:markers_neg] = s["positive"], s["negative"]
+        if endswith(file_name, ".m")
+            # 0-based samples, positive and negative interchanged
+            r[:markers_pos], r[:markers_neg] =
+                (replace(s[v] .- 1, 1754 => 0) for v in ("negative", "positive"))
+        end
+        o.markers = o.markers[1:0, :]
+        o.epochs = NA._epochs_default(1, epoch_duration(o); source = file_name)
+        return o
+    end
+    for file_name in ("x.ascii", "x.m")
+        o = old_mep(file_name)
+        save_neuro(o; file_name = f, overwrite = true)
+        o2 = load_neuro(f)
+        @test o2.data == mep2.data && labels(o2) == ["MEP"]
+        @test o2.epoch_time == mep2.epoch_time && length(o2.time_pts) == 19 * 8129
+        @test o2.markers.value == mep2.markers.value
+        @test o2.markers.start ≈ mep2.markers.start
+        @test o2.epochs.condition == mep2.epochs.condition
+        @test all(==(file_name), o2.epochs.source)
+        @test findall(o2.epochs.reject) == [4] && all(isempty, o2.epochs.coil_type)
+        @test !any(
+            haskey.(
+                Ref(o2.header.recording),
+                [:stimulation_sample, :markers_pos, :stimulation_intensity, :coil_type],
+            ),
+        )
+        # some epochs
+        @test load_neuro(f; ch = "MEP", ep = 2:3).data == mep2.data[:, :, 2:3]
+    end
+    # channels deleted in the old version: the peaks are those of the remaining pulses
+    o = old_mep("x.ascii")
+    NA._select_channels!(o, [2, 5])
+    NA._migrate_mep!(o)
+    @test o.data == mep2.data[:, :, [2, 5]]
+    @test o.markers.start ≈ keep_epoch(mep2; ep = [2, 5]).markers.start
+    # new objects are not changed
+    o = deepcopy(mep2)
+    NA._migrate_mep!(o)
+    @test o.data == mep2.data && o.markers == mep2.markers
+end
 
 @info "Test: import_thymatron()"
 eeg = import_thymatron(joinpath(testfiles_path, "thymatron/1.png"))

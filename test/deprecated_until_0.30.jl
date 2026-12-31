@@ -82,7 +82,7 @@ if NA._VER < v"0.30-"
     for (f_old, f_new) in (
         (plot_erp_stack, plot_avg_stack), (plot_erp_topo, plot_avg_topo),
         (plot_study_erp, plot_study_avg), (study_erp, study_avg),
-        (study_average, study_averages),
+        (study_average, study_averages), (plot_mep_stack, plot_avg_stack),
     )
         _, msg = shown(() -> try
             f_old()
@@ -91,6 +91,16 @@ if NA._VER < v"0.30-"
         end)
         @test occursin("$f_old() is deprecated, please use $f_new()", msg)
     end
+
+    @info "Test: mep_peaks(), plot_mep()"
+    mep = average_epochs(import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.m")))
+    r, msg = shown(() -> mep_peaks(mep))
+    m = avg_measures(mep; t = (mep.epoch_time[1775], mep.epoch_time[end]))
+    @test mep.epoch_time[r] == [m.t_max m.t_min]
+    @test occursin("mep_peaks() is deprecated, please use avg_measures()", msg)
+    @test_throws ArgumentError mep_peaks(a)
+    fig, msg = shown(() -> plot_mep(mep; ch = "MEP"))
+    @test !isnothing(fig) && occursin("please use plot_avg()", msg)
 else
     @test !isdefined(NA, :join_epoch)
 end

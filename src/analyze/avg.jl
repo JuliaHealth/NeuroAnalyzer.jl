@@ -1,10 +1,10 @@
 export avg_peaks
 export avg_measures
 
-# error if epoch 1 of `obj` is not an average (or a MEP); NIRS objects with averages of several
+# error if epoch 1 of `obj` is not an average; NIRS objects with averages of several
 # conditions, one in each epoch (`import_snirf()`; onset of the epoch: NaN), are accepted
 function _check_averaged(obj::NA.NEURO)::Nothing
-    _check_datatype(obj, ["avg", "mep", "nirs"])
+    _check_datatype(obj, ["avg", "nirs"])
     datatype(obj) == "nirs" &&
         !isnan(_epochs_table(obj).onset[1]) &&
         throw(
@@ -16,11 +16,11 @@ end
 """
     avg_peaks(obj; <keyword arguments>)
 
-Detect the positive and negative peak of each channel's ERP/ERF/MEP or averaged NIRS response (epoch 1), in the whole epoch or in a time window.
+Detect the positive and negative peak of each channel's averaged response (epoch 1: ERP, ERF, MEP, averaged NIRS), in the whole epoch or in a time window.
 
 # Arguments
 
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object: averaged epochs (`average_epochs()`) or MEP
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object: averaged epochs (`average_epochs()`)
 - `t::Tuple{Real, Real}=(obj.epoch_time[1], obj.epoch_time[end])`: time window in seconds (epoch time)
 
 # Returns
@@ -70,6 +70,15 @@ function avg_peaks(
     return p
 end
 
+# epochs measured by default: the average of an averaged object, otherwise all
+# epochs that are not marked as rejected
+function _epochs_default_sel(obj::NA.NEURO)::Vector{Int64}
+    _is_avg(obj) && return [1]
+    ep = findall(.!_epochs_table(obj).reject)
+    isempty(ep) && throw(ArgumentError("All epochs are marked as rejected."))
+    return ep
+end
+
 # area under the curve `s` sampled at the times `t`; NaN for one sample
 _auc(s::AbstractVector, t::AbstractVector)::Float64 =
     length(s) > 1 ? Simpson.simpson(s, t; dx = t[2] - t[1]) : NaN
@@ -77,9 +86,9 @@ _auc(s::AbstractVector, t::AbstractVector)::Float64 =
 """
     avg_measures(obj; <keyword arguments>)
 
-Table of the amplitude measures of the channels in a time window or at a time point: mean amplitude and its standard error across epochs, minimum, maximum, peak, time to peak (peak latency) and area under the curve.
+Table of the amplitude measures of the channels in a time window or at a time point: mean amplitude and its standard error across epochs, minimum, maximum and their times, peak-to-peak amplitude, peak, time to peak (peak latency) and area under the curve.
 
-For averaged objects (ERP, ERF, averaged NIRS epochs) the measures are those of the average (epoch 1); the single epochs are measured if their numbers are given (`ep = 2:nepochs(obj)`), e.g. for single-trial statistics. For other objects (epoched or continuous signals, MEP) each epoch is measured.
+For averaged objects (ERP, ERF, averaged MEP or NIRS epochs) the measures are those of the average (epoch 1); the single epochs are measured if their numbers are given (`ep = 2:nepochs(obj)`), e.g. for single-trial statistics. For other objects (epoched or continuous signals) each epoch is measured.
 
 The standard error is calculated for the average from the averaged single epochs (epochs 2:end): the standard deviation of their mean amplitudes in the window divided by the square root of their number. For a grand average of `study_avg()` it is the standard error across subjects (too small for channels that are bad in some subjects, as they are replaced by the grand average).
 
@@ -104,7 +113,9 @@ The standard error is calculated for the average from the averaged single epochs
     - `n`: number of averaged epochs (`obj.header.recording[:nave]`; 1 for single epochs or if not known)
     - `mean`: mean amplitude in the window (for a time point: the amplitude)
     - `se`: standard error of `mean` across epochs; `NaN` for single epochs, if there are fewer than 2 single epochs (e.g. imported averages) or if the average is not the mean of the single epochs (see `bl`)
-    - `min`, `max`: the smallest and the largest amplitude
+    - `min`, `max`: the smallest and the largest amplitude (negative and positive peak)
+    - `t_min`, `t_max`: their times in seconds
+    - `ptp`: peak-to-peak amplitude, `max - min` (e.g. the amplitude of a MEP)
     - `peak`: amplitude of the peak
     - `t_peak`: time of the peak in seconds
     - `edge`: `true` if the peak is the first or the last sample of the window: the signal may be larger outside the window, so `t_peak` may not be the time of a peak
@@ -126,6 +137,9 @@ avg_measures(erp; ch = "eeg", t = (0.25, 0.5), peak = :pos)
 avg_measures(erp; ch = "eeg", t = 0.1).mean
 # single trials
 avg_measures(erp; ch = "Pz", ep = 2:nepochs(erp), t = (0.25, 0.5))
+# motor evoked potentials: amplitude (peak-to-peak) and latencies of each pulse
+mep = import_duomag("mep.ascii")
+avg_measures(mep; t = (0.015, 0.05))[:, [:epoch, :ptp, :t_min, :t_max]]
 ```
 """
 function avg_measures(
@@ -162,8 +176,7 @@ function avg_measures(
     # epochs
     ep_tbl = _epochs_table(obj)
     if isnothing(ep)
-        ep = _is_avg(obj) ? [1] : findall(.!ep_tbl.reject)
-        isempty(ep) && throw(ArgumentError("All epochs are marked as rejected."))
+        ep = _epochs_default_sel(obj)
     else
         _check_epochs(obj, ep)
         ep = vcat(_ep(obj, ep))
@@ -174,8 +187,8 @@ function avg_measures(
 
     # pre-allocate output, shape (channels, epochs)
     ch_n = length(ch)
-    m, s_min, s_max, pk, t_pk, auc, auc_pos, auc_neg =
-        (zeros(ch_n, length(ep)) for _ = 1:8)
+    m, s_min, s_max, t_min, t_max, pk, t_pk, auc, auc_pos, auc_neg =
+        (zeros(ch_n, length(ep)) for _ = 1:10)
     se = fill(NaN, ch_n, length(ep))
     edge = fill(false, ch_n, length(ep))
     # channels whose average is not the mean of the single epochs
@@ -188,7 +201,10 @@ function avg_measures(
         s = obj.data[c, t_idx, e]
         bl == (0, 0) || (s .-= mean(@view(obj.data[c, bl_idx, e])))
         m[c_idx, e_idx] = mean(s)
-        s_min[c_idx, e_idx], s_max[c_idx, e_idx] = extrema(s)
+        s_min[c_idx, e_idx], p = findmin(s)
+        t_min[c_idx, e_idx] = tw[p]
+        s_max[c_idx, e_idx], p = findmax(s)
+        t_max[c_idx, e_idx] = tw[p]
         p = argmax(f.(s))
         pk[c_idx, e_idx] = s[p]
         t_pk[c_idx, e_idx] = tw[p]
@@ -228,6 +244,9 @@ function avg_measures(
         :se        => vec(se),
         :min       => vec(s_min),
         :max       => vec(s_max),
+        :t_min     => vec(t_min),
+        :t_max     => vec(t_max),
+        :ptp       => vec(s_max .- s_min),
         :peak      => vec(pk),
         :t_peak    => vec(t_pk),
         :edge      => vec(edge),

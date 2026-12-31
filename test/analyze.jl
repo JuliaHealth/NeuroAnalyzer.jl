@@ -1589,6 +1589,8 @@ em_m = avg_measures(em; ch = em_ch, t = (0, 3))
 @test em_m.se ≈ abs.(em_m.mean) .* std(em_g) ./ 2
 @test em_m.peak ≈ [10, -4]
 @test em_m.t_peak ≈ [1, 2]
+@test em_m.t_max[1] ≈ 1 && em_m.t_min[2] ≈ 2
+@test em_m.ptp ≈ [10, 4]
 @test em_m.edge == [false, false]
 @test em_m.auc ≈ [10, -4] rtol = 0.01
 @test em_m.min ≈ [0, -4] atol = 1e-9
@@ -1683,12 +1685,24 @@ em_ep.epochs.reject .= true
 em_m = avg_measures(eeg; t = 20)
 @test em_m.mean == eeg.data[:, vsearch(20, eeg.time_pts), 1]
 @test size(avg_measures(eeg; t = (20, 30)), 1) == nchannels(eeg)
-# MEP
+# MEP: peak-to-peak amplitude and latencies of each pulse
 mep = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.ascii"))
 em_i = vsearch(0.015, mep.epoch_time):vsearch(0.05, mep.epoch_time)
 em_m = avg_measures(mep; t = (0.015, 0.05))
-@test em_m.max == vec(maximum(mep.data[:, em_i, 1]; dims = 2))
-@test em_m.min == vec(minimum(mep.data[:, em_i, 1]; dims = 2))
+@test em_m.epoch == 1:19 && all(==("65%"), em_m.condition)
+@test em_m.max == vec(maximum(mep.data[1, em_i, :]; dims = 1))
+@test em_m.min == vec(minimum(mep.data[1, em_i, :]; dims = 1))
+@test em_m.ptp == em_m.max .- em_m.min
+em_k = [vsearch.(em_m.t_max, Ref(mep.epoch_time)) vsearch.(em_m.t_min, Ref(mep.epoch_time))]
+@test [mep.data[1, em_k[e, 1], e] for e = 1:19] == em_m.max
+@test [mep.data[1, em_k[e, 2], e] for e = 1:19] == em_m.min
+# their average
+mep_avg = average_epochs(mep)
+em_m = avg_measures(mep_avg; t = (0.015, 0.05))
+@test em_m.n == [19] && isfinite(em_m.se[1])
+@test em_m.ptp[1] ≈ -(-(extrema(mean(mep.data[1, em_i, :]; dims = 2))...))
+@test size(avg_peaks(mep_avg)) == (1, 2)
+@test_throws ArgumentError avg_peaks(mep)
 # avg_peaks() in a time window
 @test em.epoch_time[avg_peaks(em; t = (0, 3))[1, 1]] ≈ 1
 @test em.epoch_time[avg_peaks(em; t = (1.5, 3))[1, 1]] ≈ 1.5 atol = 1 / sr(em)
@@ -2776,17 +2790,6 @@ ta = tpt_analyze(tp)
 tp.data[4:6, :, 1] = 0.1 .* randn(rng_tp, 3, length(t_tp))
 @test length(tpt_detect(tp)) <= 2
 @test_throws ArgumentError tpt_detect(e10)
-
-@info "Test: mep_peaks() values"
-mep = import_duomag(joinpath(testfiles_path, "mep", "mep-duomag.ascii"))
-pk = mep_peaks(mep)
-ss = mep.header.recording[:stimulation_sample] .+ 20
-for ch = 1:nchannels(mep)
-    @test mep.data[ch, pk[ch, 1], 1] == maximum(mep.data[ch, ss[ch]:end, 1])
-    @test mep.data[ch, pk[ch, 2], 1] == minimum(mep.data[ch, ss[ch]:end, 1])
-    @test all(pk[ch, :] .>= ss[ch])
-end
-@test_throws ArgumentError mep_peaks(e10)
 
 @info "Test: envelope CI helper"
 a3 = reshape(collect(1.0:24), 2, 3, 4)

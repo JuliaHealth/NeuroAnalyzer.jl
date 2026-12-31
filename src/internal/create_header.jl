@@ -387,7 +387,7 @@ _locs_coord_fields(; length_unit::String = "")::Dict{Symbol, Any} = Dict{Symbol,
 )
 
 # ------------------------------------------------------------------------------
-# sensors / EDA / TPT  (identical schema; data_type distinguishes them)
+# sensors / EDA / TPT / MEP  (identical schema; data_type distinguishes them)
 # ------------------------------------------------------------------------------
 
 function _create_recording_prefiltered(;
@@ -417,47 +417,7 @@ end
 _create_recording_sensors(; kwargs...) = _create_recording_prefiltered(; kwargs...)
 _create_recording_eda(; kwargs...) = _create_recording_prefiltered(; kwargs...)
 _create_recording_tpt(; kwargs...) = _create_recording_prefiltered(; kwargs...)
-
-# ------------------------------------------------------------------------------
-# MEP
-# ------------------------------------------------------------------------------
-
-function _create_recording_mep(;
-    data_type::String,
-    file_name::String,
-    file_type::String,
-    recording::String,
-    recording_date::String,
-    recording_time::String,
-    channel_type::Vector{String},
-    channel_order::Vector{Int64},
-    clabels::Vector{String},
-    units::Vector{String},
-    sampling_rate::Int64,
-    stimulation_intensity::Vector{Int64},
-    coil_type::Vector{String},
-    stimulation_sample::Vector{Int64},
-    markers_pos::Vector{Int64},
-    markers_neg::Vector{Int64},
-    bad_channels::Vector{Bool},
-)::Dict
-    d = _common_recording_fields(;
-        data_type, file_name, file_type, recording,
-        recording_date, recording_time,
-        channel_type, channel_order, clabels, units, sampling_rate, bad_channels,
-    )
-    merge!(
-        d,
-        Dict(
-            :stimulation_intensity => stimulation_intensity,
-            :coil_type => coil_type,
-            :stimulation_sample => stimulation_sample,
-            :markers_pos => markers_pos,
-            :markers_neg => markers_neg,
-        ),
-    )
-    return d
-end
+_create_recording_mep(; kwargs...) = _create_recording_prefiltered(; kwargs...)
 
 # ------------------------------------------------------------------------------
 # header

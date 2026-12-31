@@ -535,7 +535,7 @@ end
 """
     plot_avg(obj; <keyword arguments>)
 
-Plot the average of an averaged NEURO object: Event-Related Potential/Field (ERP/ERF) or averaged NIRS response.
+Plot the average of an averaged NEURO object: Event-Related Potential/Field (ERP/ERF), Motor Evoked Potential (MEP) or averaged NIRS response.
 
 # Arguments
 
@@ -558,6 +558,7 @@ Plot the average of an averaged NEURO object: Event-Related Potential/Field (ERP
     - `:topo`: topographical plot
 - `yrev::Bool=false`: if `true`, reverse the y-axis
 - `avg::Bool=true`: if `true`, plot averaged ERP
+- `epochs::Bool=false`: if `true`, draw also the single epochs following the average, in the colors of the legend (one channel, `type = :normal`)
 - `ci95::Bool=false`: if `true`, plot the mean and its 95% CI (over channels or epochs, see `ci_over`)
 - `ci_over::Symbol=:channels`: with several channels, the 95% CI is calculated over:
     - `:channels`: the channels of the ERP (epoch 1)
@@ -592,6 +593,9 @@ erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
 plot_avg(erp; ch = "Cz", gui = false)
 # all channels, with the maps at the given times (ms)
 plot_avg(erp; ch = "eeg", tm = [100, 200], tm_topo = true, gui = false)
+# motor evoked potentials: all pulses and their average
+mep = average_epochs(import_duomag("mep.ascii"))
+plot_avg(mep; ch = "MEP", epochs = true)
 ```
 """
 function plot_avg(
@@ -609,6 +613,7 @@ function plot_avg(
     type::Symbol = :normal,
     yrev::Bool = false,
     avg::Bool = true,
+    epochs::Bool = false,
     ci95::Bool = false,
     ci_over::Symbol = :channels,
     smooth::Bool = false,
@@ -645,6 +650,13 @@ function plot_avg(
         throw(
             ArgumentError("ci95 over epochs requires ≥ 2 epochs after the ERP (epoch 1)."),
         )
+    if epochs
+        length(ch) == 1 && type === :normal ||
+            throw(ArgumentError("epochs requires one channel and type = :normal."))
+        ci95 && throw(ArgumentError("epochs and ci95 cannot both be true."))
+        nepochs(obj) > 1 ||
+            throw(ArgumentError("OBJ contains only the average, no single epochs."))
+    end
     bad = obj.header.recording[:bad_channel][ch]
     if length(ch) > 1
         length(unique(obj.header.recording[:channel_type][ch])) == 1 ||
@@ -659,6 +671,12 @@ function plot_avg(
     # get channel labels and units
     units = _ch_units(obj, labels(obj)[ch[1]])
     clabels = labels(obj)[ch]
+
+    # name of the response in the titles
+    resp = get(
+        Dict("meg" => "ERF", "mep" => "MEP", "nirs" => "Response"), _modality(obj),
+        "ERP",
+    )
 
     # extract data based on number of channels
     ep_n = nepochs(obj) - 1
@@ -682,7 +700,7 @@ function plot_avg(
             xl, yl, tt = _set_defaults(
                 xlabel, ylabel, title,
                 "Time [ms]", "Amplitude [$units]",
-                "ERP amplitude, $(length(clabels)) channels, avgₑ: $ep_n",
+                "$resp amplitude, $(clabels[1])$(bad[1] ? " (bad)" : ""), avgₑ: $ep_n",
             )
             cb_title = cb_title == "default" ? "Amplitude [$units]" : cb_title
 
@@ -717,7 +735,7 @@ function plot_avg(
                 title,
                 "Time [ms]",
                 "Amplitude [$units]",
-                "ERP amplitude, $(clabels[1])$(bad[1] ? " (bad)" : ""), avgₑ: $ep_n" *
+                "$resp amplitude, $(clabels[1])$(bad[1] ? " (bad)" : ""), avgₑ: $ep_n" *
                 (ci95 ? ", 95% CI over epochs" : ""),
             )
             fig = if ci95
@@ -734,6 +752,25 @@ function plot_avg(
                     avg = false,
                     ci95 = true,
                     leg = false,
+                    zl = zl,
+                    mono = mono,
+                )
+            elseif epochs
+                # (epochs shifted if the baseline was subtracted from the average only: the
+                # line of the average is epoch 1)
+                s_ep = Matrix(obj.data[ch[1], :, 2:end]')
+                s_ep .+= s' .- mean(s_ep; dims = 1)
+                plot_avg(
+                    t,
+                    s_ep;
+                    xlabel = xl,
+                    ylabel = yl,
+                    title = tt,
+                    clabels = string.(1:ep_n),
+                    rt = rt,
+                    yrev = yrev,
+                    avg = true,
+                    leg = leg,
                     zl = zl,
                     mono = mono,
                 )
@@ -763,7 +800,7 @@ function plot_avg(
             title,
             "Time [ms]",
             "Amplitude [$units]",
-            "ERP amplitude, $(length(ch)) channels, avgₑ: $ep_n" *
+            "$resp amplitude, $(length(ch)) channels, avgₑ: $ep_n" *
             (ci95 ? ", 95% CI over $(ci_over)" : ""),
         )
         fig = if ci95 && ci_over === :epochs
@@ -817,7 +854,7 @@ function plot_avg(
             title,
             "Time [ms]",
             "",
-            "ERP amplitude, $(length(ch)) channels, avgₑ: $ep_n",
+            "$resp amplitude, $(length(ch)) channels, avgₑ: $ep_n",
         )
         fig = plot_avg_stack(
             t,
@@ -864,7 +901,7 @@ function plot_avg(
             title,
             "Time [ms]",
             "Amplitude [$units]",
-            "ERP amplitude, avgₑ: $ep_n",
+            "$resp amplitude, avgₑ: $ep_n",
         )
         # locations in the order of the channels (rows of the data)
         locs = _plot_obj_locs(obj, ch)

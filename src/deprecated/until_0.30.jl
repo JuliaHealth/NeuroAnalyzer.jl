@@ -18,10 +18,13 @@ export erp_peaks
 export join_epoch
 export join_epoch!
 export maxamp_at
+export mep_peaks
 export minamp_at
 export plot_erp
 export plot_erp_stack
 export plot_erp_topo
+export plot_mep
+export plot_mep_stack
 export plot_study_erp
 export study_average
 export study_erp
@@ -251,6 +254,39 @@ Deprecated, use `plot_avg_topo()` (the same arguments).
 function plot_erp_topo(args...; kwargs...)
     _deprecated("plot_erp_topo", "plot_avg_topo")
     return plot_avg_topo(args...; kwargs...)
+end
+
+"""
+    plot_mep(args...; <keyword arguments>)
+
+Deprecated, use `plot_avg()`: MEP pulses are epochs, which are averaged first (`average_epochs()`).
+"""
+function plot_mep(args...; kwargs...)
+    _deprecated("plot_mep", "plot_avg")
+    return plot_avg(args...; kwargs...)
+end
+
+"""
+    plot_mep_stack(t, s; <keyword arguments>)
+
+Deprecated, use `plot_avg_stack()` (the same arguments).
+"""
+function plot_mep_stack(args...; kwargs...)
+    _deprecated("plot_mep_stack", "plot_avg_stack")
+    return plot_avg_stack(args...; kwargs...)
+end
+
+"""
+    mep_peaks(obj)
+
+Deprecated, use `avg_measures()` (columns `max`, `t_max`, `min`, `t_min` and `ptp`): MEP pulses are epochs, this function returns the peaks of their average (`average_epochs()`).
+"""
+function mep_peaks(obj::NA.NEURO)::Matrix{Int64}
+    _deprecated("mep_peaks", "avg_measures")
+    _check_chtype(obj, "mep")
+    # from 20 samples after the pulse
+    t1 = obj.epoch_time[min(vsearch(0, obj.epoch_time) + 20, epoch_len(obj) - 1)]
+    return avg_peaks(obj; t = (t1, obj.epoch_time[end]))
 end
 
 """

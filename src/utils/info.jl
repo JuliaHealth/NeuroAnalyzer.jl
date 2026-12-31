@@ -455,7 +455,7 @@ function _print_header(obj::NA.NEURO)
     println("Signal length [seconds]: $(round(signal_len(obj) / sr(obj), digits = 4))")
     println("     Number of channels: $(nchannels(obj))")
 
-    if !(datatype(obj) in ["mep", "sensors", "eda"])
+    if !(datatype(obj) in ["sensors", "eda"])
         ep_cond = filter(!isempty, unique(_epochs_table(obj).condition))
         println(
             "       Epoch conditions: $(isempty(ep_cond) ? "none" : join(ep_cond, ", "))",
@@ -488,7 +488,7 @@ function _print_header(obj::NA.NEURO)
         println("        Wavelength [nm]: $(rec[:wavelengths])")
     end
 
-    if !(datatype(obj) in ["mep", "sensors", "eda"])
+    if !(datatype(obj) in ["sensors", "eda"])
         println("                Markers: $(_has_markers(obj) ? "yes" : "no")")
         if DataFrames.nrow(obj.locs) > 0
             lc = locs_coord(obj)

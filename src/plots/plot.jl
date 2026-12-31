@@ -28,21 +28,21 @@ Bad segments (markers of type `"BAD"`) are shaded in red, epochs marked as rejec
 - `type::Symbol=:normal`: plot type:
     - `:normal`: standard multi-channel plot
     - `:butterfly`: butterfly plot showing all channels overlaid
-    - `:stack`: for averaged objects and MEP
+    - `:stack`: for averaged objects
     - `:topo`: for averaged objects
 - `avg::Bool=true`: plot averaged channel in butterfly plot
 - `ci95::Bool=false`: plot averaged channels and 95% CI in butterfly plot
 - `n_channels::Int64=20`: number of visible channels
 - `n_epochs::Int64=5`: number of visible epochs
 - `ep_labels::Bool=true`: if `true`, draw epoch numbers above the plot (epoched data)
-- `cb::Bool=true`: if `true`, show color bar (for averaged objects and MEP)
-- `cb_title::String="default"`: color bar title (for averaged objects and MEP)
-- `peaks::Bool=true`: if `true`, draw peak markers (for averaged objects and MEP)
-- `leg::Bool=true`: if `true`, draw a legend with channel labels (outside the plot, on the right; not drawn if it does not fit: too many channels) (for averaged objects and MEP)
-- `yrev::Bool=false`: if `true`, reverse the y-axis (for averaged objects and MEP)
-- `smooth::Bool=false`: if `true`, smooth the image using Gaussian blur (for averaged objects and MEP)
-- `ks::Int64=3`: kernel size of the Gaussian blur (larger kernel means more smoothing) (for averaged objects and MEP)
-- `zl::Bool=true`: if `true`, draw a dashed line at t = 0 (for averaged objects and MEP)
+- `cb::Bool=true`: if `true`, show color bar (for averaged objects)
+- `cb_title::String="default"`: color bar title (for averaged objects)
+- `peaks::Bool=true`: if `true`, draw peak markers (for averaged objects)
+- `leg::Bool=true`: if `true`, draw a legend with channel labels (outside the plot, on the right; not drawn if it does not fit: too many channels) (for averaged objects)
+- `yrev::Bool=false`: if `true`, reverse the y-axis (for averaged objects)
+- `smooth::Bool=false`: if `true`, smooth the image using Gaussian blur (for averaged objects)
+- `ks::Int64=3`: kernel size of the Gaussian blur (larger kernel means more smoothing) (for averaged objects)
+- `zl::Bool=true`: if `true`, draw a dashed line at t = 0 (for averaged objects)
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `res::Int64=1`: resampling factor (draw every `res`-nth sample)
 - `snap::Bool=true`: snap to grid when placing markers
@@ -108,7 +108,7 @@ function plot(
     n_channels > nchannels(obj) && (n_channels = nchannels(obj))
     n_epochs > nepochs(obj) && (n_epochs = nepochs(obj))
 
-    # averages and MEP: the :normal multi-channel plot is the butterfly plot
+    # averages: the :normal multi-channel plot is the butterfly plot
     type_em = type === :butterfly ? :normal : type
 
     # dispatch to specialized plot functions based on datatype
@@ -137,27 +137,6 @@ function plot(
             mono = mono,
             ch_locs = ch_locs,
             ch_locs_pos = ch_locs_pos,
-            gui = gui,
-        )
-    elseif datatype(obj) == "mep"
-        fig = plot_mep(
-            obj;
-            ch = ch,
-            xlabel = xlabel,
-            ylabel = ylabel,
-            title = title,
-            type = type_em,
-            avg = avg,
-            ci95 = ci95,
-            cb = cb,
-            cb_title = cb_title,
-            peaks = :embed,
-            leg = leg,
-            yrev = yrev,
-            smooth = smooth,
-            ks = ks,
-            zl = zl,
-            mono = mono,
             gui = gui,
         )
     else

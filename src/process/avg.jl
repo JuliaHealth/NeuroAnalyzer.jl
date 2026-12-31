@@ -6,7 +6,7 @@ export sort_epochs!
 """
     average_epochs(obj; <keyword arguments>)
 
-Average EEG, iEEG, MEG or NIRS epochs and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"avg"`. The average of an averaged object is calculated from its single epochs. Imported averages of several conditions, one in each epoch (HRF, see `import_snirf()`): `condition` selects the average of one condition; if the objects of several subjects are joined with `append_epochs()`, it is the average over the subjects. The number of averaged epochs is stored in the header (`obj.header.recording[:nave]`).
+Average EEG, iEEG, MEG, NIRS or MEP epochs and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"avg"`. The average of an averaged object is calculated from its single epochs. Imported averages of several conditions, one in each epoch (HRF, see `import_snirf()`): `condition` selects the average of one condition; if the objects of several subjects are joined with `append_epochs()`, it is the average over the subjects. The number of averaged epochs is stored in the header (`obj.header.recording[:nave]`).
 
 # Arguments
 
@@ -51,7 +51,7 @@ end
 """
     average_epochs!(obj; <keyword arguments>)
 
-Average EEG, iEEG, MEG or NIRS epochs in-place and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"avg"`. The average of an averaged object is calculated from its single epochs. Imported averages of several conditions, one in each epoch (HRF, see `import_snirf()`): `condition` selects the average of one condition; if the objects of several subjects are joined with `append_epochs()`, it is the average over the subjects. The number of averaged epochs is stored in the header (`obj.header.recording[:nave]`).
+Average EEG, iEEG, MEG, NIRS or MEP epochs in-place and prepend the average as epoch 1. Non-signal channels are removed. `obj.header.recording[:data_type]` is updated to `"avg"`. The average of an averaged object is calculated from its single epochs. Imported averages of several conditions, one in each epoch (HRF, see `import_snirf()`): `condition` selects the average of one condition; if the objects of several subjects are joined with `append_epochs()`, it is the average over the subjects. The number of averaged epochs is stored in the header (`obj.header.recording[:nave]`).
 
 # Arguments
 
@@ -151,6 +151,13 @@ function average_epochs!(
         ep_tbl;
         cols = :union,
     )
+
+    # (other columns, e.g. the stimulation intensity: the value if it is the same in all epochs)
+    for k in setdiff(names(ep_tbl), ["condition", "source", "reject", "onset"])
+        allequal(ep_tbl[!, k]) || continue
+        obj.epochs[1, k] = ep_tbl[1, k]
+        any(ismissing, obj.epochs[!, k]) || DataFrames.disallowmissing!(obj.epochs, k)
+    end
 
     # prepend the trial average as epoch 1; original epochs follow
     # (a new array, `obj.data` is not modified: average_epochs() shares it with its input)

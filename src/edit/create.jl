@@ -110,21 +110,11 @@ function create_object(; data_type::String)::NA.NEURO
             det_labels = String[],
             opt_labels = String[],
         )
-    elseif data_type in ("sensors", "eda", "tpt")
+    elseif data_type in ("sensors", "eda", "tpt", "mep")
         r = _create_recording_prefiltered(;
             data_type = data_type,
             _common...,
             prefiltering = String[],
-        )
-    elseif data_type == "mep"
-        r = _create_recording_mep(;
-            data_type = "mep",
-            _common...,
-            stimulation_intensity = Int64[],
-            coil_type = String[],
-            stimulation_sample = Int64[],
-            markers_pos = Int64[],
-            markers_neg = Int64[],
         )
     end
 
@@ -321,9 +311,6 @@ function create_data!(
         rec[:ssp_channels] = zeros(Bool, ch_n)
         type == "mag" && (rec[:magnetometers] = collect(1:ch_n))
         type == "grad" && (rec[:gradiometers] = collect(1:ch_n))
-    elseif dt == "mep"
-        rec[:stimulation_intensity] = zeros(Int64, ch_n)
-        rec[:coil_type] = fill("", ch_n)
     end
 
     obj.time_pts, obj.epoch_time = _get_t(obj)

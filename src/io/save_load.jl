@@ -285,6 +285,16 @@ function _load_neuro_hdf5(
         Vector{Float64}(read(f["epoch_time"])), zeros(Float64, ch_n, 0, ep_n),
     )
 
+    # MEP of v0.28.0 and older (one channel per pulse): converted with all channels
+    if _is_old_mep(recording) && !(isnothing(ch) && isnothing(ep))
+        obj = _load_neuro_hdf5(f, fmt)
+        n_h = length(obj.history)
+        isnothing(ch) || keep_channel!(obj; ch = ch)
+        isnothing(ep) || keep_epoch!(obj; ep = sort(unique(_n2v(ep))))
+        resize!(obj.history, n_h)
+        return obj
+    end
+
     # averages: data types "erp", "erf" and "nirs" in files of v0.28.0 and older
     _migrate_average!(obj)
 
@@ -346,6 +356,7 @@ function _load_neuro_hdf5(
         length(ep_idx) < ep_n && ((obj.time_pts, obj.epoch_time) = _get_t(obj))
     end
     obj.epochs = _epochs_table(obj)
+    _migrate_mep!(obj)
 
     return obj
 end
