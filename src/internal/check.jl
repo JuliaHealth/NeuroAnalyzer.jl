@@ -338,13 +338,19 @@ function _check_sint(s::String)::Bool
 end
 
 # check the arguments of a function with several methods, e.g. reference(): `args` are the
-# arguments of each method
-function _check_method_args(f::String, args::NamedTuple, method::Symbol, kwargs)::Nothing
-    _check_var(method, collect(keys(args)), "method")
+# arguments of each method, `name` is the name of the argument that sets the method
+function _check_method_args(
+    f::String,
+    args::NamedTuple,
+    method::Symbol,
+    kwargs;
+    name::String = "method",
+)::Nothing
+    _check_var(method, collect(keys(args)), name)
     for k in keys(kwargs)
         k in args[method] || throw(
             ArgumentError(
-                "$k is not an argument of $f(obj; method = :$method); available: $(join(args[method], ", ")).",
+                "$k is not an argument of $f(obj; $name = :$method); available: $(join(args[method], ", ")).",
             ),
         )
     end

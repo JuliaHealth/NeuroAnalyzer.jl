@@ -3054,13 +3054,13 @@ NA._draw_connection_label!((0.5, 0.5), 0.5, 8, false)
 @test length(ax.scene.plots) > n0
 
 @info "Test: plot_env()"
-r = tenv(e10; ch = "Fp1")
+r = envelope(e10; ch = "Fp1")
 p = plot_env(r.t, r.e[1, :, 1]; title = "env")
 @test p isa GLMakie.Figure
 ax = axes_of(p)[1]
 @test ax.title[] == "env" && ax.xlabel[] == "Time [s]"
 @test any(d -> [q[2] for q in d] ≈ r.e[1, :, 1], line_data(ax))
-r = tenv_mean(e10; ch = "Fp1", dims = 3)
+r = envelope(e10; ch = "Fp1", average = :mean, dims = 3)
 p = plot_env(r.t, r.em[:, 1]; el = r.el[:, 1], eu = r.eu[:, 1])
 # the mean and its 95% CI band
 @test count(x -> x isa GLMakie.Band, axes_of(p)[1].scene.plots) == 1
@@ -3244,7 +3244,7 @@ for tp in (:amp, :pow, :spec, :hilbert)
 end
 p = plot_env(e10; ch = "Fp1", ep = 3)
 @test any(
-    d -> [q[2] for q in d] ≈ tenv(e10; ch = "Fp1").e[1, :, 3],
+    d -> [q[2] for q in d] ≈ envelope(e10; ch = "Fp1").e[1, :, 3],
     line_data(axes_of(p)[1]),
 )
 @test occursin("[epoch: 3]", axes_of(p)[1].title[])
@@ -3340,11 +3340,11 @@ v_h = frqinst(e10; ch = "Fp1")[1, k_h, 2]
       NA._hover_text("Fp1", t_txt, v_h, "Hz")
 @test no_hover(plot_fi(e10; ch = "Fp1", ep = 2, gui = false))
 p = plot_env(e10; ch = "Fp1", ep = 3)
-v_h = tenv(e10; ch = "Fp1").e[1, k_h, 3]
+v_h = envelope(e10; ch = "Fp1").e[1, k_h, 3]
 @test hover_at(p, t_h, v_h) == NA._hover_text("Fp1", t_txt, v_h, "μV")
 # (the power envelope is linear, not in dB)
 p = plot_env(e10; ch = "Fp1", ep = 3, type = :pow)
-r = penv(e10; ch = "Fp1")
+r = envelope(e10; ch = "Fp1", type = :pow)
 @test hover_at(p, r.f[11], r.e[1, 11, 3]) ==
       NA._hover_text("Fp1", r.f[11], r.e[1, 11, 3], "μV^2/Hz"; xunits = "Hz")
 p = plot_xac(e10; ch1 = "Fp1", ep = 2)

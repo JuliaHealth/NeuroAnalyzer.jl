@@ -1,19 +1,8 @@
+export envelope
 export env_up
 export env_lo
 export henv_up
 export henv_lo
-export tenv
-export tenv_mean
-export tenv_median
-export penv
-export penv_mean
-export penv_median
-export senv
-export senv_mean
-export senv_median
-export henv
-export henv_mean
-export henv_median
 export env_cor
 
 # mean (`med = false`) or median (`med = true`) and 95% CI of a (channels, points, epochs)
@@ -48,8 +37,6 @@ function _env_ci(a::AbstractArray{<:Real, 3}, dims::Int64, med::Bool)
     end
     return em, el, eu
 end
-_env_mean_ci(a::AbstractArray{<:Real, 3}, dims::Int64) = _env_ci(a, dims, false)
-_env_median_ci(a::AbstractArray{<:Real, 3}, dims::Int64) = _env_ci(a, dims, true)
 
 """
     env_up(s, x; <keyword arguments>)
@@ -171,7 +158,7 @@ The Hilbert transform works best for narrowband signals (energy concentrated aro
 
 # See also
 
-`henv_lo()`, `henv()`
+`henv_lo()`, `envelope()`
 """
 function henv_up(s::AbstractVector)::Vector{Float64}
     return abs.(_hilbert(s))
@@ -196,36 +183,145 @@ The Hilbert transform works best for narrowband signals (energy concentrated aro
 
 # See also
 
-`henv_up()`, `henv()`
+`henv_up()`, `envelope()`
 """
 function henv_lo(s::AbstractVector)::Vector{Float64}
     return abs.(_hilbert(-s))
 end
 
-"""
-    tenv(obj; <keyword arguments>)
+# types of envelope() and their arguments
+const _ENVELOPE_ARGS = (
+    amp = (:d,),
+    pow = (:d, :method, :nt, :wlen, :woverlap, :w, :ncyc, :gw, :demean),
+    spec = (
+        :d, :threshold, :method, :pad, :db, :nt, :fsmo, :gw, :ncyc, :wt, :wlen,
+        :woverlap,
+        :w,
+    ),
+    hilbert = (:d,),
+)
 
-Calculate temporal envelope for a NEURO object.
+"""
+    envelope(obj; <keyword arguments>)
+
+Calculate the envelope of selected channels of a NEURO object: of each channel and epoch, or its mean or median (with 95% CI) over channels and/or epochs.
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
+- `type::Symbol=:amp`: envelope:
+    - `:amp`: temporal envelope: a cubic spline through the local maxima of the signal
+    - `:pow`: envelope of the power spectrum (linear power), over frequency
+    - `:spec`: spectral envelope: the dominant frequency over time
+    - `:hilbert`: envelope of the amplitude calculated using the Hilbert transform
+- `average::Union{Nothing, Symbol}=nothing`: `:mean` or `:median` over `dims`, with its 95% CI; `nothing`: envelopes of all channels and epochs
+- `dims::Union{Nothing, Int64}=nothing`: average over channels (`dims=1`), epochs (`dims=2`), or both (`dims=3`); required with `average`
+- `d::Int64`: minimum distance between peaks in samples; smaller values give a tighter fit; default: 32 for `:amp` and `:hilbert`, 8 for `:pow` and 2 for `:spec`
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `d::Int64=32`: minimum distance between peaks in samples; smaller values give a tighter fit
+
+Arguments of `:pow`:
+
+- `method::Symbol=:welch`: PSD estimation method:
+    - `:welch`: Welch's periodogram
+    - `:fft`: fast Fourier transform
+    - `:mt`: multi-tapered periodogram
+    - `:stft`: short-time Fourier transform
+    - `:mw`: Morlet wavelet convolution
+    - `:gh`: Gaussian filter + Hilbert transform
+- `demean::Bool=true`: subtract DC component before estimating PSD
+
+Arguments of `:spec`:
+
+- `method::Symbol=:stft`: spectrogram method:
+    - `:stft`: short-time Fourier transform
+    - `:mt`: multi-tapered periodogram
+    - `:mw`: Morlet wavelet convolution
+    - `:gh`: Gaussian and Hilbert transform
+    - `:cwt`: continuous wavelet transformation
+- `threshold::Union{Real, Nothing}=nothing`: spectrogram threshold; powers above `threshold` are not used to find the dominant frequency
+- `pad::Int64=0`: number of zeros to append
+- `db::Bool=true`: normalize powers to dB
+- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`
+- `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet (used by `:cwt`), see ContinuousWavelets.jl documentation for the list of available wavelets
+
+Arguments of `:pow` and `:spec`:
+
+- `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
+- `wlen::Int64=sr(obj)`: window length in samples (default = 1 second)
+- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window overlap in samples
+- `w::Bool=true`: if `true`, apply Hanning window
+- `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles (used by `:mw`); for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
+- `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
 
 # Returns
 
 Named tuple:
 
-- `e::Array{Float64, 3}`: temporal envelope, shape (channels, samples, epochs)
-- `t::Vector{Float64}`: time points
+- `e::Array{Float64, 3}`: envelope, shape (channels, samples or frequencies, epochs)
+- `t::Vector{Float64}`: time points; for `:pow`, `f::Vector{Float64}`: frequencies
+
+With `average`:
+
+- `em::Matrix{Float64}`: mean (or median) envelope, shape (samples or frequencies, epochs) when `dims=1`, (samples or frequencies, channels) when `dims=2` or (samples or frequencies, 1) when `dims=3`
+- `el::Matrix{Float64}`: 95% CI lower bound
+- `eu::Matrix{Float64}`: 95% CI upper bound
+- `t` or `f`: as above
+
+# Notes
+
+- `:hilbert`: the signal should be narrowband for best results.
+- Averaging requires at least 2 channels (`dims=1`) or 2 epochs (`dims=2` and `dims=3`).
 
 # See also
 
-`tenv_mean()`, `tenv_median()`, `plot_env()`
+`plot_env()`, `env_up()`, `env_lo()`, `henv_up()`, `henv_lo()`, `env_cor()`
+
+# Examples
+
+```julia
+e = epoch(eeg; ep_len = 10)
+r = envelope(e; ch = "eeg")
+# power spectrum
+r = envelope(e; ch = "eeg", type = :pow, method = :mt)
+# mean over the epochs
+r = envelope(e; ch = "eeg", type = :hilbert, average = :mean, dims = 2)
+```
 """
-function tenv(
+function envelope(
+    obj::NA.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    type::Symbol = :amp,
+    average::Union{Nothing, Symbol} = nothing,
+    dims::Union{Nothing, Int64} = nothing,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    kwargs...,
+)::NamedTuple
+    # validate
+    _check_method_args("envelope", _ENVELOPE_ARGS, type, kwargs; name = "type")
+    if isnothing(average)
+        isnothing(dims) ||
+            throw(ArgumentError("dims requires average = :mean or average = :median."))
+    else
+        _check_var(average, [:mean, :median], "average")
+        isnothing(dims) && throw(ArgumentError("average requires dims (1, 2 or 3)."))
+        dims in (1, 2, 3) || throw(ArgumentError("dims must be 1, 2 or 3."))
+        dims == 1 && length(_get_ch(obj, ch, exclude_bad_channels)) < 2 &&
+            throw(ArgumentError("Number of channels must be ≥ 2."))
+        dims in (2, 3) && nepochs(obj) < 2 &&
+            throw(ArgumentError("Number of epochs must be ≥ 2."))
+    end
+
+    fun = (; amp = _tenv, pow = _penv, spec = _senv, hilbert = _henv)[type]
+    r = fun(obj; ch, exclude_bad_channels, kwargs...)
+    isnothing(average) && return r
+
+    em, el, eu = _env_ci(r.e, dims, average === :median)
+    return merge((; em, el, eu), r[Base.tail(keys(r))])
+end
+
+# temporal envelope, see envelope()
+function _tenv(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     d::Int64 = 32,
@@ -257,173 +353,8 @@ function tenv(
     return (; e, t)
 end
 
-"""
-    tenv_mean(obj; <keyword arguments>)
-
-Calculate temporal envelope (mean and 95% CI) for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `dims::Int64`: mean over channels (`dims=1`), epochs (`dims=2`), or both (`dims=3`)
-- `d::Int64=32`: minimum distance between peaks in samples; smaller values give a tighter fit
-
-# Returns
-
-Named tuple:
-
-- `em::Matrix{Float64}`: mean temporal envelope, shape (samples, epochs) when `dims=1`, (samples, channels) when `dims=2` or (samples, 1) when `dims=3`
-- `el::Matrix{Float64}`: 95% CI lower bound
-- `eu::Matrix{Float64}`: 95% CI upper bound
-- `t::Vector{Float64}`: time points
-
-# See also
-
-`tenv()`, `tenv_median()`
-"""
-function tenv_mean(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    dims::Int64,
-    d::Int64 = 32,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    em::Matrix{Float64},
-    el::Matrix{Float64},
-    eu::Matrix{Float64},
-    t::Vector{Float64},
-}
-    # validate
-    if dims == 1
-        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 ||
-            throw(ArgumentError("Number of channels must be ≥ 2."))
-    elseif dims == 2
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    elseif dims == 3
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    end
-
-    tenv_data = tenv(obj; ch = ch, exclude_bad_channels = exclude_bad_channels, d = d)
-    a = tenv_data.e
-    t = tenv_data.t
-
-    ch_n = size(a, 1)
-    ep_n = size(a, 3)
-
-    # mean and 95% CI over channels (dims = 1), epochs (dims = 2) or both (dims = 3)
-    em, el, eu = _env_mean_ci(a, dims)
-
-    return (; em, el, eu, t)
-end
-
-"""
-    tenv_median(obj; <keyword arguments>)
-
-Calculate temporal envelope (median and 95% CI) for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `dims::Int64`: median over channels (`dims=1`), epochs (`dims=2`), or both (`dims=3`)
-- `d::Int64=32`: minimum distance between peaks in samples; smaller values give a tighter fit
-
-# Returns
-
-Named tuple:
-
-- `em::Matrix{Float64}`: median temporal envelope, shape (samples, epochs) when `dims=1`, (samples, channels) when `dims=2` or (samples, 1) when `dims=3`
-- `el::Matrix{Float64}`: 95% CI lower bound
-- `eu::Matrix{Float64}`: 95% CI upper bound
-- `t::Vector{Float64}`: time points
-
-# See also
-
-`tenv()`, `tenv_mean()`
-"""
-function tenv_median(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    dims::Int64,
-    d::Int64 = 32,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    em::Matrix{Float64},
-    el::Matrix{Float64},
-    eu::Matrix{Float64},
-    t::Vector{Float64},
-}
-    # validate
-    if dims == 1
-        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 ||
-            throw(ArgumentError("Number of channels must be ≥ 2."))
-    elseif dims == 2
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    elseif dims == 3
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    end
-
-    tenv_data = tenv(obj; ch = ch, exclude_bad_channels = exclude_bad_channels, d = d)
-    a = tenv_data.e
-    t = tenv_data.t
-
-    ch_n = size(a, 1)
-    ep_n = size(a, 3)
-
-    # median and 95% CI over channels (dims = 1), epochs (dims = 2) or both (dims = 3)
-    em, el, eu = _env_median_ci(a, dims)
-
-    return (; em, el, eu, t)
-end
-
-"""
-    penv(obj; <keyword arguments>)
-
-Calculate power spectrum envelope (linear power) for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `d::Int64=8`: minimum distance between peaks in samples; smaller values give a tighter fit
-- `method::Symbol=:welch`: PSD estimation method:
-    - `:welch`: Welch's periodogram
-    - `:fft`: fast Fourier transform
-    - `:mt`: multi-tapered periodogram
-    - `:stft`: short-time Fourier transform
-    - `:mw`: Morlet wavelet convolution
-    - `:gh`: Gaussian filter + Hilbert transform
-- `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
-- `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
-- `w::Bool=true`: if `true`, apply Hanning window
-- `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
-- `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
-- `demean::Bool=true`: subtract DC component before estimating PSD
-
-# Returns
-
-Named tuple:
-
-- `e::Array{Float64, 3}`: power spectrum envelope, shape (channels, frequencies, epochs)
-- `f::Vector{Float64}`: frequencies
-
-# See also
-
-`penv_mean()`, `penv_median()`, `plot_env()`, `psd()`
-
-# Examples
-
-```julia
-e = epoch(eeg; ep_len = 10)
-p = penv(e; ch = "eeg")
-```
-"""
-function penv(
+# envelope of the power spectrum, see envelope()
+function _penv(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     d::Int64 = 8,
@@ -482,241 +413,8 @@ function penv(
     return (e = e, f = f)
 end
 
-"""
-    penv_mean(obj; <keyword arguments>)
-
-Calculate power spectrum envelope (linear power) (mean and 95% CI) for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `dims::Int64`: mean over channels (`dims=1`), epochs (`dims=2`), or both (`dims=3`)
-- `d::Int64=8`: minimum distance between peaks in samples; smaller values give a tighter fit
-- `method::Symbol=:welch`: PSD estimation method:
-    - `:welch`: Welch's periodogram
-    - `:fft`: fast Fourier transform
-    - `:mt`: multi-tapered periodogram
-    - `:stft`: short-time Fourier transform
-    - `:mw`: Morlet wavelet convolution
-    - `:gh`: Gaussian filter + Hilbert transform
-- `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
-- `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
-- `w::Bool=true`: if `true`, apply Hanning window
-- `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
-- `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
-- `demean::Bool=true`: subtract DC component before estimating PSD
-
-# Returns
-
-Named tuple:
-
-- `em::Matrix{Float64}`: mean power envelope, shape (samples, epochs) when `dims=1`, (samples, channels) when `dims=2` or (samples, 1) when `dims=3`
-- `el::Matrix{Float64}`: 95% CI lower bound
-- `eu::Matrix{Float64}`: 95% CI upper bound
-- `f::Vector{Float64}`: frequencies
-
-# See also
-
-`penv()`, `penv_median()`
-"""
-function penv_mean(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    dims::Int64,
-    d::Int64 = 8,
-    method::Symbol = :welch,
-    nt::Int64 = 7,
-    wlen::Int64 = sr(obj),
-    woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
-    w::Bool = true,
-    ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
-    gw::Real = 5,
-    demean::Bool = true,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    em::Matrix{Float64},
-    el::Matrix{Float64},
-    eu::Matrix{Float64},
-    f::Vector{Float64},
-}
-    # validate
-    if dims == 1
-        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 ||
-            throw(ArgumentError("Number of channels must be ≥ 2."))
-    elseif dims == 2
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    elseif dims == 3
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    end
-
-    penv_data = penv(
-        obj;
-        ch = ch, exclude_bad_channels = exclude_bad_channels,
-        d = d,
-        method = method,
-        nt = nt,
-        wlen = wlen,
-        woverlap = woverlap,
-        w = w,
-        ncyc = ncyc,
-        gw = gw,
-        demean = demean,
-    )
-    pw = penv_data.e
-    f = penv_data.f
-
-    # number of channels
-    ch_n = size(pw, 1)
-    # number of epochs
-    ep_n = size(pw, 3)
-
-    # mean and 95% CI over channels (dims = 1), epochs (dims = 2) or both (dims = 3)
-    em, el, eu = _env_mean_ci(pw, dims)
-
-    return (; em, el, eu, f)
-end
-
-"""
-    penv_median(obj; <keyword arguments>)
-
-Calculate power spectrum envelope (linear power) (median and 95% CI) for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `dims::Int64`: median over channels (dims = 1) or epochs (dims = 2)
-- `d::Int64=8`: minimum distance between peaks in samples; smaller values give a tighter fit
-- `method::Symbol=:welch`: PSD estimation method:
-    - `:welch`: Welch's periodogram
-    - `:fft`: fast Fourier transform
-    - `:mt`: multi-tapered periodogram
-    - `:stft`: short-time Fourier transform
-    - `:mw`: Morlet wavelet convolution
-    - `:gh`: Gaussian filter + Hilbert transform
-- `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
-- `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
-- `w::Bool=true`: if `true`, apply Hanning window
-- `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
-- `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
-- `demean::Bool=true`: subtract DC component before estimating PSD
-
-# Returns
-
-Named tuple:
-
-- `em::Matrix{Float64}`: median power envelope, shape (samples, epochs) when `dims=1`, (samples, channels) when `dims=2` or (samples, 1) when `dims=3`
-- `el::Matrix{Float64}`: 95% CI lower bound
-- `eu::Matrix{Float64}`: 95% CI upper bound
-- `f::Vector{Float64}`: frequencies
-
-# See also
-
-`penv()`, `penv_mean()`
-"""
-function penv_median(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    dims::Int64,
-    d::Int64 = 8,
-    method::Symbol = :welch,
-    nt::Int64 = 7,
-    wlen::Int64 = sr(obj),
-    woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
-    w::Bool = true,
-    ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
-    gw::Real = 5,
-    demean::Bool = true,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    em::Matrix{Float64},
-    el::Matrix{Float64},
-    eu::Matrix{Float64},
-    f::Vector{Float64},
-}
-    # validate
-    if dims == 1
-        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 ||
-            throw(ArgumentError("Number of channels must be ≥ 2."))
-    elseif dims == 2
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    elseif dims == 3
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    end
-
-    penv_data = penv(
-        obj;
-        ch = ch, exclude_bad_channels = exclude_bad_channels,
-        d = d,
-        method = method,
-        nt = nt,
-        wlen = wlen,
-        woverlap = woverlap,
-        w = w,
-        ncyc = ncyc,
-        gw = gw,
-        demean = demean,
-    )
-    pw = penv_data.e
-    f = penv_data.f
-
-    # number of channels
-    ch_n = size(pw, 1)
-    # number of epochs
-    ep_n = size(pw, 3)
-
-    # median and 95% CI over channels (dims = 1), epochs (dims = 2) or both (dims = 3)
-    em, el, eu = _env_median_ci(pw, dims)
-
-    return (; em, el, eu, f)
-end
-
-"""
-    senv(obj; <keyword arguments>)
-
-Calculate spectral envelope (dominant frequency over time) for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `d::Int64=2`: minimum distance between peaks in samples; smaller values give a tighter fit
-- `threshold::Union{Real, Nothing}=nothing`: spectrogram threshold; powers above `threshold` are zeroed before finding the dominant frequency
-- `method::Symbol=:stft` spectrogram method:
-    - `:stft`: short-time Fourier transform
-    - `:mt`: multi-tapered periodogram
-    - `:mw`: Morlet wavelet convolution
-    - `:gh`: Gaussian and Hilbert transform
-    - `:cwt`: continuous wavelet transformation
-- `pad::Int64=0`: number of zeros to append
-- `db::Bool=true`: normalize powers to dB
-- `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
-- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`
-- `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
-- `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
-- `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
-- `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
-- `w::Bool=true`: if `true`, apply Hanning window
-
-# Returns
-
-Named tuple:
-
-- `e::Array{Float64, 3}`: spectral envelope, shape (channels, samples, epochs)
-- `t::Vector{Float64}`: spectrogram time
-
-# See also
-
-`senv_mean()`, `senv_median()`, `plot_env()`
-"""
-function senv(
+# spectral envelope (dominant frequency over time), see envelope()
+function _senv(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     d::Int64 = 2,
@@ -821,246 +519,8 @@ function senv(
     return (; e, t)
 end
 
-"""
-    senv_mean(obj; <keyword arguments>)
-
-Calculate spectral envelope (mean and 95% CI) for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `dims::Int64`: mean over channels (`dims=1`), epochs (`dims=2`), or both (`dims=3`)
-- `d::Int64=2`: minimum distance between peaks in samples; smaller values give a tighter fit
-- `threshold::Union{Real, Nothing}=nothing`: spectrogram threshold; powers above `threshold` are zeroed before finding the dominant frequency
-- `method::Symbol=:stft` spectrogram method:
-    - `:stft`: short-time Fourier transform
-    - `:mt`: multi-tapered periodogram
-    - `:mw`: Morlet wavelet convolution
-    - `:gh`: Gaussian and Hilbert transform
-    - `:cwt`: continuous wavelet transformation
-- `pad::Int64=0`: number of zeros to append
-- `db::Bool=true`: normalize powers to dB
-- `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
-- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`
-- `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
-- `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
-- `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
-- `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
-- `w::Bool=true`: if `true`, apply Hanning window
-
-# Returns
-
-Named tuple:
-
-- `em::Matrix{Float64}`: mean spectral envelope, shape (samples, epochs) when `dims=1`, (samples, channels) when `dims=2` or (samples, 1) when `dims=3`
-- `eu::Matrix{Float64}`: 95% CI upper bound
-- `el::Matrix{Float64}`: 95% CI lower bound
-- `t::Vector{Float64}`: time points
-
-# See also
-
-`senv()`, `senv_median()`
-"""
-function senv_mean(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    dims::Int64,
-    d::Int64 = 2,
-    threshold::Union{Real, Nothing} = nothing,
-    method::Symbol = :stft,
-    pad::Int64 = 0,
-    db::Bool = true,
-    nt::Int64 = 7,
-    fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
-    gw::Real = 5,
-    ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
-    wt::T = wavelet(Morlet(2π); β = 2),
-    wlen::Int64 = sr(obj),
-    woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
-    w::Bool = true,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    em::Matrix{Float64},
-    el::Matrix{Float64},
-    eu::Matrix{Float64},
-    t::Vector{Float64},
-} where {T <: CWT}
-    # validate
-    if dims == 1
-        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 ||
-            throw(ArgumentError("Number of channels must be ≥ 2."))
-    elseif dims == 2
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    elseif dims == 3
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    end
-
-    env_data = senv(
-        obj;
-        ch = ch, exclude_bad_channels = exclude_bad_channels,
-        d = d,
-        threshold = threshold,
-        pad = pad,
-        method = method,
-        db = db,
-        nt = nt,
-        fsmo = fsmo,
-        gw = gw,
-        ncyc = ncyc,
-        wt = wt,
-        wlen = wlen,
-        woverlap = woverlap,
-        w = w,
-    )
-    sp = env_data.e
-    t = env_data.t
-
-    # number of channels
-    ch_n = size(sp, 1)
-    # number of epochs
-    ep_n = size(sp, 3)
-
-    # mean and 95% CI over channels (dims = 1), epochs (dims = 2) or both (dims = 3)
-    em, el, eu = _env_mean_ci(sp, dims)
-
-    return (; em, el, eu, t)
-end
-
-"""
-    senv_median(obj; <keyword arguments>)
-
-Calculate spectral envelope (median and 95% CI) for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `dims::Int64`: median over channels (`dims=1`), epochs (`dims=2`), or both (`dims=3`)
-- `d::Int64=2`: minimum distance between peaks in samples; smaller values give a tighter fit
-- `threshold::Union{Real, Nothing}=nothing`: spectrogram threshold; powers above `threshold` are zeroed before finding the dominant frequency
-- `method::Symbol=:stft` spectrogram method:
-    - `:stft`: short-time Fourier transform
-    - `:mt`: multi-tapered periodogram
-    - `:mw`: Morlet wavelet convolution
-    - `:gh`: Gaussian and Hilbert transform
-    - `:cwt`: continuous wavelet transformation
-- `pad::Int64=0`: number of zeros to append
-- `db::Bool=true`: normalize powers to dB
-- `nt::Int64=7`: number of Slepian tapers (used by `:mt`)
-- `fsmo::Union{Nothing, Real, Tuple{Real, Real}}=nothing`: frequency-dependent spectral smoothing (used by `:mt`): taper half-bandwidth W in Hz, a value for all frequencies or a tuple linearly spaced from `fsmo[1]` at 0 Hz to `fsmo[2]` at the Nyquist frequency (e.g. `(0, 0.4 * sr(obj) / 2)` for W = 0.4 × f); each frequency uses `K = 2 × W × wlen / sr(obj) - 1` tapers (at least 1); if `nothing`, `nt` tapers are used for all frequencies, see `spectrogram()`
-- `gw::Real=5`: Gaussian width in Hz (used by `:gh`)
-- `ncyc::Union{Int64, Tuple{Int64, Int64}}=32`: number of Morlet wavelet cycles; for a tuple the number of cycles is logarithmically (geometrically) spaced from `ncyc[1]` to `ncyc[2]` across frequencies
-- `wt<:CWT=wavelet(Morlet(2π), β=2)`: continuous wavelet, see ContinuousWavelets.jl documentation for the list of available wavelets
-- `wlen::Int64=sr(obj)`: window length in samples (default = 1 second); used by `:welch` and `:stft`
-- `woverlap::Int64=min(round(Int64, wlen * 0.9), wlen - 1)`: window length in samples
-- `w::Bool=true`: if `true`, apply Hanning window
-
-# Returns
-
-Named tuple:
-
-- `em::Matrix{Float64}`: median spectral envelope, shape (samples, epochs) when `dims=1`, (samples, channels) when `dims=2` or (samples, 1) when `dims=3`
-- `el::Matrix{Float64}`: 95% CI lower bound
-- `eu::Matrix{Float64}`: 95% CI upper bound
-- `t::Vector{Float64}`: time points
-
-# See also
-
-`senv()`, `senv_mean()`
-"""
-function senv_median(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    dims::Int64,
-    d::Int64 = 2,
-    threshold::Union{Real, Nothing} = nothing,
-    method::Symbol = :stft,
-    pad::Int64 = 0,
-    db::Bool = true,
-    nt::Int64 = 7,
-    fsmo::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
-    gw::Real = 5,
-    ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
-    wt::T = wavelet(Morlet(2π); β = 2),
-    wlen::Int64 = sr(obj),
-    woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
-    w::Bool = true,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    em::Matrix{Float64},
-    el::Matrix{Float64},
-    eu::Matrix{Float64},
-    t::Vector{Float64},
-} where {T <: CWT}
-    # validate
-    if dims == 1
-        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 ||
-            throw(ArgumentError("Number of channels must be ≥ 2."))
-    elseif dims == 2
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    elseif dims == 3
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    end
-
-    senv_data = senv(
-        obj;
-        ch = ch, exclude_bad_channels = exclude_bad_channels,
-        d = d,
-        threshold = threshold,
-        pad = pad,
-        method = method,
-        db = db,
-        nt = nt,
-        fsmo = fsmo,
-        gw = gw,
-        ncyc = ncyc,
-        wt = wt,
-        wlen = wlen,
-        woverlap = woverlap,
-        w = w,
-    )
-    sp = senv_data.e
-    t = senv_data.t
-
-    # number of channels
-    ch_n = size(sp, 1)
-    # number of epochs
-    ep_n = size(sp, 3)
-
-    # median and 95% CI over channels (dims = 1), epochs (dims = 2) or both (dims = 3)
-    em, el, eu = _env_median_ci(sp, dims)
-
-    return (; em, el, eu, t)
-end
-
-"""
-    henv(obj; <keyword arguments>)
-
-Calculate Hilbert spectrum amplitude envelope for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `d::Int64=32`: minimum distance between peaks in samples; smaller values give a tighter fit
-
-# Returns
-
-Named tuple:
-
-- `e::Array{Float64, 3}`: Hilbert spectrum amplitude envelope, shape (channels, samples, epochs)
-- `t::Vector{Float64}`: time points
-
-# See also
-
-`henv_up()`, `henv_lo()`, `henv_mean()`, `henv_median()`, `plot_env()`
-"""
-function henv(
+# envelope of the amplitude of the Hilbert transform, see envelope()
+function _henv(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     d::Int64 = 32,
@@ -1070,7 +530,7 @@ function henv(
     t::Vector{Float64},
 }
     _warn(
-        "henv() uses Hilbert transform, the signal should be narrowband for best results.",
+        "Hilbert transform is used, the signal should be narrowband for best results.",
     )
 
     # resolve channel names to integer indices, optionally skipping bad channels
@@ -1100,139 +560,6 @@ function henv(
 end
 
 """
-    henv_mean(obj; <keyword arguments>)
-
-Calculate Hilbert spectrum amplitude envelope (mean and 95% CI) for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `dims::Int64`: mean over channels (`dims=1`), epochs (`dims=2`), or both (`dims=3`)
-- `d::Int64=32`: minimum distance between peaks in samples; smaller values give a tighter fit
-
-# Returns
-
-Named tuple:
-
-- `em::Matrix{Float64}`: mean Hilbert spectrum amplitude envelope, shape (samples, epochs) when `dims=1`, (samples, channels) when `dims=2` or (samples, 1) when `dims=3`
-- `el::Matrix{Float64}`: 95% CI lower bound
-- `eu::Matrix{Float64}`: 95% CI upper bound
-- `t::Vector{Float64}`: time points
-
-# See also
-
-`henv()`, `henv_median()`
-
-# Examples
-
-```julia
-e = epoch(eeg; ep_len = 10)
-# mean over the epochs
-h = henv_mean(e; ch = "eeg", dims = 2)
-```
-"""
-function henv_mean(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    dims::Int64, d::Int64 = 32,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    em::Matrix{Float64},
-    el::Matrix{Float64},
-    eu::Matrix{Float64},
-    t::Vector{Float64},
-}
-    # validate
-    if dims == 1
-        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 ||
-            throw(ArgumentError("Number of channels must be ≥ 2."))
-    elseif dims == 2
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    elseif dims == 3
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    end
-
-    henv_data = henv(obj; ch = ch, exclude_bad_channels = exclude_bad_channels, d = d)
-    a = henv_data.e
-    t = henv_data.t
-
-    # number of channels
-    ch_n = size(a, 1)
-    # number of epochs
-    ep_n = size(a, 3)
-
-    # mean and 95% CI over channels (dims = 1), epochs (dims = 2) or both (dims = 3)
-    em, el, eu = _env_mean_ci(a, dims)
-
-    return (; em, el, eu, t)
-end
-
-"""
-    henv_median(obj; <keyword arguments>)
-
-Calculate Hilbert spectrum amplitude envelope (median and 95% CI) for a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `dims::Int64`: median over channels (`dims=1`), epochs (`dims=2`), or both (`dims=3`)
-- `d::Int64=32`: minimum distance between peaks in samples; smaller values give a tighter fit
-
-# Returns
-
-Named tuple:
-
-- `em::Matrix{Float64}`: median Hilbert spectrum amplitude envelope, shape (samples, epochs) when `dims=1`, (samples, channels) when `dims=2` or (samples, 1) when `dims=3`
-- `el::Matrix{Float64}`: 95% CI lower bound
-- `eu::Matrix{Float64}`: 95% CI upper bound
-- `t::Vector{Float64}`: time points
-
-# See also
-
-`henv()`, `henv_mean()`
-"""
-function henv_median(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    dims::Int64,
-    d::Int64 = 32,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    em::Matrix{Float64},
-    el::Matrix{Float64},
-    eu::Matrix{Float64},
-    t::Vector{Float64},
-}
-    # validate
-    if dims == 1
-        length(_get_ch(obj, ch, exclude_bad_channels)) >= 2 ||
-            throw(ArgumentError("Number of channels must be ≥ 2."))
-    elseif dims == 2
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    elseif dims == 3
-        nepochs(obj) >= 2 || throw(ArgumentError("Number of epochs must be ≥ 2."))
-    end
-
-    henv_data = henv(obj; ch = ch, exclude_bad_channels = exclude_bad_channels, d = d)
-    a = henv_data.e
-    t = henv_data.t
-
-    # number of channels
-    ch_n = size(a, 1)
-    # number of epochs
-    ep_n = size(a, 3)
-
-    # median and 95% CI over channels (dims = 1), epochs (dims = 2) or both (dims = 3)
-    em, el, eu = _env_median_ci(a, dims)
-
-    return (; em, el, eu, t)
-end
-
-"""
     env_cor(env1, env2)
 
 Calculate envelope correlation.
@@ -1251,7 +578,7 @@ Named tuple:
 
 # See also
 
-`aecor()`, `henv()`, `tenv()`
+`aecor()`, `envelope()`, `envelope()`
 """
 function env_cor(
     env1::Array{Float64, 3},

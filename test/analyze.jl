@@ -271,165 +271,165 @@ n = NA._negentropy(rand(10000))
 n = NA.negentropy(eeg; ch = "all")
 @test size(n) == (24, 1)
 
-@info "Test: tenv()"
-e, t = tenv(e10; ch = "all")
+@info "Test: envelope(; type = :amp)"
+e, t = envelope(e10; ch = "all")
 @test size(e) == (24, 2560, 10)
 @test length(t) == 2560
-em, eu, el, t = tenv_mean(e10; ch = "all", dims = 1)
+em, eu, el, t = envelope(e10; ch = "all", average = :mean, dims = 1)
 @test size(em) == (2560, 10)
 @test size(eu) == (2560, 10)
 @test size(el) == (2560, 10)
 @test length(t) == 2560
-em, eu, el, t = tenv_mean(e10; ch = "all", dims = 2)
+em, eu, el, t = envelope(e10; ch = "all", average = :mean, dims = 2)
 @test size(em) == (2560, 24)
 @test size(eu) == (2560, 24)
 @test size(el) == (2560, 24)
 @test length(t) == 2560
-em, eu, el, t = tenv_mean(e10; ch = "all", dims = 3)
+em, eu, el, t = envelope(e10; ch = "all", average = :mean, dims = 3)
 @test size(em) == (2560, 1)
 @test size(eu) == (2560, 1)
 @test size(el) == (2560, 1)
 @test length(t) == 2560
-em, eu, el, t = tenv_median(e10; ch = "all", dims = 1)
+em, eu, el, t = envelope(e10; ch = "all", average = :median, dims = 1)
 @test size(em) == (2560, 10)
 @test size(eu) == (2560, 10)
 @test size(el) == (2560, 10)
 @test length(t) == 2560
-em, eu, el, t = tenv_median(e10; ch = "all", dims = 2)
+em, eu, el, t = envelope(e10; ch = "all", average = :median, dims = 2)
 @test size(em) == (2560, 24)
 @test size(eu) == (2560, 24)
 @test size(el) == (2560, 24)
 @test length(t) == 2560
-em, eu, el, t = tenv_median(e10; ch = "all", dims = 3)
+em, eu, el, t = envelope(e10; ch = "all", average = :median, dims = 3)
 @test size(em) == (2560, 1)
 @test size(eu) == (2560, 1)
 @test size(el) == (2560, 1)
 @test length(t) == 2560
 
-@info "Test: senv()"
-e, t = senv(e10; ch = "Fp1")
+@info "Test: envelope(; type = :spec)"
+e, t = envelope(e10; ch = "Fp1", type = :spec)
 @test size(e) == (1, 89, 10)
 @test length(t) == 89
-e, t = senv(e10; ch = "Fp1", method = :mt)
+e, t = envelope(e10; ch = "Fp1", type = :spec, method = :mt)
 @test size(e) == (1, 89, 10)
 @test length(t) == 89
-e, t = senv(e10; ch = "Fp1", method = :mw)
+e, t = envelope(e10; ch = "Fp1", type = :spec, method = :mw)
 @test size(e) == (1, 2560, 10)
 @test length(t) == 2560
-e, t = senv(e10; ch = "Fp1", method = :gh)
+e, t = envelope(e10; ch = "Fp1", type = :spec, method = :gh)
 @test size(e) == (1, 2560, 10)
 @test length(t) == 2560
-em, eu, el, t = senv_mean(e10; ch = "all", dims = 1)
+em, eu, el, t = envelope(e10; ch = "all", type = :spec, average = :mean, dims = 1)
 @test size(em) == (89, 10)
 @test size(eu) == (89, 10)
 @test size(el) == (89, 10)
 @test length(t) == 89
-em, eu, el, t = senv_mean(e10; ch = "all", dims = 2)
+em, eu, el, t = envelope(e10; ch = "all", type = :spec, average = :mean, dims = 2)
 @test size(em) == (89, 24)
 @test size(eu) == (89, 24)
 @test size(el) == (89, 24)
 @test length(t) == 89
-em, eu, el, t = senv_mean(e10; ch = "all", dims = 3)
+em, eu, el, t = envelope(e10; ch = "all", type = :spec, average = :mean, dims = 3)
 @test size(em) == (89, 1)
 @test size(eu) == (89, 1)
 @test size(el) == (89, 1)
 @test length(t) == 89
-em, eu, el, t = senv_median(e10; ch = "all", dims = 1)
+em, eu, el, t = envelope(e10; ch = "all", type = :spec, average = :median, dims = 1)
 @test size(em) == (89, 10)
 @test size(eu) == (89, 10)
 @test size(el) == (89, 10)
 @test length(t) == 89
-em, eu, el, t = senv_median(e10; ch = "all", dims = 2)
+em, eu, el, t = envelope(e10; ch = "all", type = :spec, average = :median, dims = 2)
 @test size(em) == (89, 24)
 @test size(eu) == (89, 24)
 @test size(el) == (89, 24)
 @test length(t) == 89
-em, eu, el, t = senv_median(e10; ch = "all", dims = 3)
+em, eu, el, t = envelope(e10; ch = "all", type = :spec, average = :median, dims = 3)
 @test size(em) == (89, 1)
 @test size(eu) == (89, 1)
 @test size(el) == (89, 1)
 @test length(t) == 89
 
-@info "Test: penv()"
-e, t = penv(e10; ch = "Fp1", method = :welch)
+@info "Test: envelope(; type = :pow)"
+e, t = envelope(e10; ch = "Fp1", type = :pow, method = :welch)
 @test size(e) == (1, 129, 10)
 @test length(t) == 129
-e, t = penv(e10; ch = "Fp1", method = :fft)
+e, t = envelope(e10; ch = "Fp1", type = :pow, method = :fft)
 @test size(e) == (1, 1281, 10)
 @test length(t) == 1281
-e, t = penv(e10; ch = "Fp1", method = :stft)
+e, t = envelope(e10; ch = "Fp1", type = :pow, method = :stft)
 @test size(e) == (1, 129, 10)
 @test length(t) == 129
-e, t = penv(e10; ch = "Fp1", method = :mt)
+e, t = envelope(e10; ch = "Fp1", type = :pow, method = :mt)
 @test size(e) == (1, 1281, 10)
 @test length(t) == 1281
-e, t = penv(e10; ch = "Fp1", method = :mw)
+e, t = envelope(e10; ch = "Fp1", type = :pow, method = :mw)
 @test size(e) == (1, 128, 10)
 @test length(t) == 128
-e, t = penv(e10; ch = "Fp1", method = :gh)
+e, t = envelope(e10; ch = "Fp1", type = :pow, method = :gh)
 @test size(e) == (1, 129, 10)
 @test length(t) == 129
-em, eu, el, t = penv_mean(e10; ch = "all", dims = 1)
+em, eu, el, t = envelope(e10; ch = "all", type = :pow, average = :mean, dims = 1)
 @test size(em) == (129, 10)
 @test size(eu) == (129, 10)
 @test size(el) == (129, 10)
 @test length(t) == 129
-em, eu, el, t = penv_mean(e10; ch = "all", dims = 2)
+em, eu, el, t = envelope(e10; ch = "all", type = :pow, average = :mean, dims = 2)
 @test size(em) == (129, 24)
 @test size(eu) == (129, 24)
 @test size(el) == (129, 24)
 @test length(t) == 129
-em, eu, el, t = penv_mean(e10; ch = "all", dims = 3)
+em, eu, el, t = envelope(e10; ch = "all", type = :pow, average = :mean, dims = 3)
 @test size(em) == (129, 1)
 @test size(eu) == (129, 1)
 @test size(el) == (129, 1)
 @test length(t) == 129
-em, eu, el, t = penv_median(e10; ch = "all", dims = 1)
+em, eu, el, t = envelope(e10; ch = "all", type = :pow, average = :median, dims = 1)
 @test size(em) == (129, 10)
 @test size(eu) == (129, 10)
 @test size(el) == (129, 10)
 @test length(t) == 129
-em, eu, el, t = penv_median(e10; ch = "all", dims = 2)
+em, eu, el, t = envelope(e10; ch = "all", type = :pow, average = :median, dims = 2)
 @test size(em) == (129, 24)
 @test size(eu) == (129, 24)
 @test size(el) == (129, 24)
 @test length(t) == 129
-em, eu, el, t = penv_median(e10; ch = "all", dims = 3)
+em, eu, el, t = envelope(e10; ch = "all", type = :pow, average = :median, dims = 3)
 @test size(em) == (129, 1)
 @test size(eu) == (129, 1)
 @test size(el) == (129, 1)
 @test length(t) == 129
 
-@info "Test: henv()"
-e, t = henv(e10; ch = "all")
+@info "Test: envelope(; type = :hilbert)"
+e, t = envelope(e10; ch = "all", type = :hilbert)
 @test size(e) == (24, 2560, 10)
 @test length(t) == 2560
-em, eu, el, t = henv_mean(e10; ch = "all", dims = 1)
+em, eu, el, t = envelope(e10; ch = "all", type = :hilbert, average = :mean, dims = 1)
 @test size(em) == (2560, 10)
 @test size(eu) == (2560, 10)
 @test size(el) == (2560, 10)
 @test length(t) == 2560
-em, eu, el, t = henv_mean(e10; ch = "all", dims = 2)
+em, eu, el, t = envelope(e10; ch = "all", type = :hilbert, average = :mean, dims = 2)
 @test size(em) == (2560, 24)
 @test size(eu) == (2560, 24)
 @test size(el) == (2560, 24)
 @test length(t) == 2560
-em, eu, el, t = henv_mean(e10; ch = "all", dims = 3)
+em, eu, el, t = envelope(e10; ch = "all", type = :hilbert, average = :mean, dims = 3)
 @test size(em) == (2560, 1)
 @test size(eu) == (2560, 1)
 @test size(el) == (2560, 1)
 @test length(t) == 2560
-em, eu, el, t = henv_median(e10; ch = "all", dims = 1)
+em, eu, el, t = envelope(e10; ch = "all", type = :hilbert, average = :median, dims = 1)
 @test size(em) == (2560, 10)
 @test size(eu) == (2560, 10)
 @test size(el) == (2560, 10)
 @test length(t) == 2560
-em, eu, el, t = henv_median(e10; ch = "all", dims = 2)
+em, eu, el, t = envelope(e10; ch = "all", type = :hilbert, average = :median, dims = 2)
 @test size(em) == (2560, 24)
 @test size(eu) == (2560, 24)
 @test size(el) == (2560, 24)
 @test length(t) == 2560
-em, eu, el, t = henv_median(e10; ch = "all", dims = 3)
+em, eu, el, t = envelope(e10; ch = "all", type = :hilbert, average = :median, dims = 3)
 @test size(em) == (2560, 1)
 @test size(eu) == (2560, 1)
 @test size(el) == (2560, 1)
@@ -1193,8 +1193,8 @@ p, f = NA.psd(e10; ch = "Fp1", method = :gh)
 @test round.(f, digits = 3) == 0.0:1.0:128.0
 
 @info "Test: env_cor()"
-e1, t = tenv(e10; ch = "all")
-e2, t = tenv(e10; ch = "all")
+e1, t = envelope(e10; ch = "all")
+e2, t = envelope(e10; ch = "all")
 ec, p = env_cor(e1, e2)
 @test ec[1] <= 1.0
 @test p[1] <= 1.0
@@ -1413,7 +1413,8 @@ b = NA._spectrogram(x; fs = 256, method = :mt, fsmo = (0, 0.4 * 128), db = false
 @test_throws ArgumentError NA._mt_kernels(; fs = 256, wlen = 256, fsmo = 128)
 @test_throws ArgumentError NA._mt_kernels(; fs = 256, wlen = 256, fsmo = -1)
 @test size(eros(e10; ch = "Fp1", method = :mt, fsmo = (1, 20)).s, 1) == 129
-@test size(senv(e10; ch = "Fp1", method = :mt, fsmo = (1, 20)).e) == (1, 89, 10)
+@test size(envelope(e10; ch = "Fp1", type = :spec, method = :mt, fsmo = (1, 20)).e) ==
+      (1, 89, 10)
 sp, sf, st = NA.spectrogram(e10; ch = "Fp1", method = :mw)
 @test size(sp) == (129, 2560, 1, 10)
 @test length(sf) == 129
@@ -2663,10 +2664,10 @@ h_tmp = hhtspectrogram(reshape(x, 1, :), collect(0:1023) ./ 128; fs = 128, db = 
 @test argmax(vec(sum(h_tmp.p; dims = 2))) == argmin(abs.(h_tmp.f .- 10))
 # envelope CI: 95% CI of the mean across channels at each point; median CI: lower ≤ upper
 a_tmp = randn(NA.Random.MersenneTwister(5), 40, 3, 2)
-em, el, eu = NA._env_mean_ci(a_tmp, 1)
+em, el, eu = NA._env_ci(a_tmp, 1, false)
 @test em[2, 1] ≈ NA.Statistics.mean(a_tmp[:, 2, 1])
 @test eu[2, 1] - em[2, 1] ≈ 1.96 * NA.Statistics.std(a_tmp[:, 2, 1]) / sqrt(40)
-em, el, eu = NA._env_median_ci(a_tmp, 3)
+em, el, eu = NA._env_ci(a_tmp, 3, true)
 @test size(em) == (3, 1) && all(el .<= em .<= eu)
 # lat_idx() / channel_pick() for an ERP object
 @test lat_idx(average_epochs(e10); frq = (8, 12)) isa Float64
@@ -3355,8 +3356,14 @@ end
     exclude_bad_channels = true)
 @test asy_idx(e_bc; ch1 = "O1", ch2 = "O2", flim = (8, 12)).asi isa Float64
 # wrappers pass the argument on
-tm_all = tenv_mean(e_bc; ch = ["O1", "O2"], dims = 3)
-tm_ex = tenv_mean(e_bc; ch = ["O1", "O2"], dims = 3, exclude_bad_channels = true)
+tm_all = envelope(e_bc; ch = ["O1", "O2"], average = :mean, dims = 3)
+tm_ex = envelope(
+    e_bc;
+    ch = ["O1", "O2"],
+    average = :mean,
+    dims = 3,
+    exclude_bad_channels = true,
+)
 @test tm_ex.em != tm_all.em
 # ICA: bad channels are not used for fitting; removal uses the same channels
 e_ica = keep_channel(eeg; ch = "eeg")
@@ -3374,11 +3381,23 @@ thr_obj = keep_epoch(e10; ep = 1:4)
 thr_lab = labels(thr_obj)[1:8]
 for thr_m in (:welch, :fft)
     local thr_ref
-    thr_ref = reduce(vcat, [penv(thr_obj; ch = l, method = thr_m).e for l in thr_lab])
-    @test all(_ -> penv(thr_obj; ch = thr_lab, method = thr_m).e == thr_ref, 1:5)
+    thr_ref = reduce(
+        vcat,
+        [envelope(thr_obj; ch = l, type = :pow, method = thr_m).e for l in thr_lab],
+    )
+    @test all(
+        _ -> envelope(thr_obj; ch = thr_lab, type = :pow, method = thr_m).e == thr_ref,
+        1:5,
+    )
 end
-thr_ref = reduce(vcat, [senv(thr_obj; ch = l, method = :stft).e for l in thr_lab])
-@test all(_ -> senv(thr_obj; ch = thr_lab, method = :stft).e == thr_ref, 1:5)
+thr_ref = reduce(
+    vcat,
+    [envelope(thr_obj; ch = l, type = :spec, method = :stft).e for l in thr_lab],
+)
+@test all(
+    _ -> envelope(thr_obj; ch = thr_lab, type = :spec, method = :stft).e == thr_ref,
+    1:5,
+)
 thr_s = thr_obj.data[1:8, 1:512, 1]
 for thr_fn in (mwspectrogram, ghtspectrogram)
     local thr_ref
@@ -3389,8 +3408,8 @@ end
 for thr_fn in (
     o -> psd(o; ch = "eeg").p,
     o -> spectrogram(o; ch = thr_lab, method = :stft).p,
-    o -> penv(o; ch = thr_lab).e,
-    o -> senv(o; ch = thr_lab, method = :stft).e,
+    o -> envelope(o; ch = thr_lab, type = :pow).e,
+    o -> envelope(o; ch = thr_lab, type = :spec, method = :stft).e,
     o -> band_power(o; ch = "eeg", flim = (4, 8)),
     o -> corm(o; ch = "eeg"),
     o -> aecor(o; ch = thr_lab),
@@ -3664,21 +3683,25 @@ let A = randn(Xoshiro(1), ComplexF64, 5, 5), B = zeros(ComplexF64, 5, 5)
 end
 
 @info "Test: single-channel envelope mean/median validation and _xcov() default lag"
-for fn in (
-    tenv_mean,
-    tenv_median,
-    penv_mean,
-    penv_median,
-    senv_mean,
-    senv_median,
-    henv_mean,
-    henv_median,
-)
-    @test_throws ArgumentError fn(e10; ch = "Fp1", dims = 1)
+for type in (:amp, :pow, :spec, :hilbert), average in (:mean, :median)
+    fn(dims) = envelope(e10; ch = "Fp1", type, average, dims)
+    @test_throws ArgumentError fn(1)
     # 1 channel: the same as over the epochs
-    r2, r3 = fn(e10; ch = "Fp1", dims = 2), fn(e10; ch = "Fp1", dims = 3)
+    r2, r3 = fn(2), fn(3)
     @test r3.em ≈ r2.em && r3.el ≈ r2.el && r3.eu ≈ r2.eu
+    # mean and median of the envelopes of the epochs
+    r = envelope(e10; ch = "Fp1", type)
+    @test r2.em[:, 1] ≈ vec(getfield(NA, average)(r.e[1, :, :]; dims = 2))
+    @test keys(r) == (:e, type === :pow ? :f : :t)
+    @test keys(r2) == (:em, :el, :eu, type === :pow ? :f : :t) && r2[4] == r[2]
 end
+# types and their arguments
+@test_throws ArgumentError envelope(e10; ch = "Fp1", type = :xyz)
+@test_throws ArgumentError envelope(e10; ch = "Fp1", average = :mean)
+@test_throws ArgumentError envelope(e10; ch = "Fp1", average = :max, dims = 2)
+@test_throws ArgumentError envelope(e10; ch = "Fp1", average = :mean, dims = 4)
+@test_throws ArgumentError envelope(e10; ch = "Fp1", dims = 2)
+@test_throws "type = :amp); available: d" envelope(e10; ch = "Fp1", method = :mt)
 @test size(NA._xcov(rand(5, 20), rand(5, 20))) == (1, 9, 20)
 
 true

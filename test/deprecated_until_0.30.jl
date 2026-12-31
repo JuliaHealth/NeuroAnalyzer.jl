@@ -159,6 +159,25 @@ if NA._VER < v"0.30-"
               reference(e; method = :a).data
     end
 
+    @info "Test: *env(), *env_mean(), *env_median()"
+    let e = epoch(e1; ep_len = 2)
+        for (f, type) in ((:tenv, :amp), (:penv, :pow), (:senv, :spec), (:henv, :hilbert))
+            y, msg = shown(() -> getfield(NA, f)(e; ch = "Cz", d = 16))
+            @test y == envelope(e; ch = "Cz", type, d = 16)
+            @test occursin(
+                "$f() is deprecated, please use envelope(obj; type = :$type)",
+                msg,
+            )
+            for average in (:mean, :median)
+                y, msg = shown(
+                    () -> getfield(NA, Symbol(f, :_, average))(e; ch = "Cz", dims = 2),
+                )
+                @test y == envelope(e; ch = "Cz", type, average, dims = 2)
+                @test occursin("envelope(obj; type = :$type, average = :$average)", msg)
+            end
+        end
+    end
+
     @info "Test: functions replaced by edit()"
     e_l = load_locs(
         e1;

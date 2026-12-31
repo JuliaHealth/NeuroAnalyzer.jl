@@ -1028,3 +1028,26 @@ for (f, names) in (
         end
     end
 end
+
+# envelope(obj; type, average)
+for (name, type) in (tenv = :amp, penv = :pow, senv = :spec, henv = :hilbert) |> pairs,
+    average in (nothing, :mean, :median)
+
+    f_old = isnothing(average) ? name : Symbol(name, :_, average)
+    f_new =
+        "envelope(obj; type = :$type" *
+        (isnothing(average) ? ")" : ", average = :$average)")
+    @eval begin
+        export $f_old
+        @doc """
+            $($(string(f_old)))(obj; <keyword arguments>)
+
+        Deprecated, use `$($f_new)`.
+        """ function $f_old(obj::NA.NEURO; kwargs...)
+            _deprecated($(string(f_old)), $f_new)
+            return envelope(
+                obj; type = $(QuoteNode(type)), average = $(QuoteNode(average)), kwargs...,
+            )
+        end
+    end
+end

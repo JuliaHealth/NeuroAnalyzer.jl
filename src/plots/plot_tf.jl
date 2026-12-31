@@ -585,7 +585,7 @@ end
 """
     plot_env(x, e; <keyword arguments>)
 
-Plot an envelope (e.g. returned by `tenv()`, `henv()`, `penv()`, `senv()` or their `_mean` / `_median` variants), optionally with its 95% confidence interval.
+Plot an envelope (returned by `envelope()`), optionally with its 95% confidence interval.
 
 # Arguments
 
@@ -603,7 +603,7 @@ Plot an envelope (e.g. returned by `tenv()`, `henv()`, `penv()`, `senv()` or the
 
 # See also
 
-`henv()`, `tenv()`, `penv()`, `senv()`
+`envelope()`
 """
 function plot_env(
     x::AbstractVector,
@@ -974,15 +974,15 @@ Calculate and plot an envelope of a channel of a NEURO object: of one epoch, or 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::String`: channel name
 - `type::Symbol=:amp`: envelope:
-    - `:amp`: temporal (amplitude) envelope (`tenv()`)
-    - `:pow`: power (spectrum) envelope (`penv()`), over frequency
-    - `:spec`: spectral envelope (`senv()`)
-    - `:hilbert`: Hilbert-transform amplitude envelope (`henv()`)
-- `ep::Union{Nothing, Int64}=nothing`: epoch number; `nothing`: the mean over the epochs and its 95% CI (`tenv_mean()`, etc.; continuous object: its single epoch)
+    - `:amp`: temporal (amplitude) envelope
+    - `:pow`: power (spectrum) envelope, over frequency
+    - `:spec`: spectral envelope (dominant frequency)
+    - `:hilbert`: Hilbert-transform amplitude envelope
+- `ep::Union{Nothing, Int64}=nothing`: epoch number; `nothing`: the mean over the epochs and its 95% CI (continuous object: its single epoch)
 - `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
 - `gui::Bool=true`: if `true`, the plot is interactive: time (or frequency) and value under the mouse cursor
-- other keyword arguments (e.g. `d`, `method`) are passed to the envelope function
+- other keyword arguments (e.g. `d`, `method`) are passed to `envelope()`
 
 # Returns
 
@@ -990,7 +990,7 @@ Calculate and plot an envelope of a channel of a NEURO object: of one epoch, or 
 
 # See also
 
-`henv()`, `tenv()`, `penv()`, `senv()`
+`envelope()`
 
 # Examples
 
@@ -1015,11 +1015,11 @@ function plot_env(
     nepochs(obj) == 1 && isnothing(ep) && (ep = 1)
     isnothing(ep) || (ep = _plot_obj_ep(obj, ep))
 
-    fun, fun_mean, name = Dict(
-        :amp => (tenv, tenv_mean, "Temporal envelope"),
-        :pow => (penv, penv_mean, "Power envelope"),
-        :spec => (senv, senv_mean, "Spectral envelope"),
-        :hilbert => (henv, henv_mean, "Hilbert envelope"),
+    name = Dict(
+        :amp => "Temporal envelope",
+        :pow => "Power envelope",
+        :spec => "Spectral envelope",
+        :hilbert => "Hilbert envelope",
     )[type]
     units = _ch_units(obj, clabel)
     xl = _plot_obj_dflt(xlabel, type === :pow ? "Frequency [Hz]" : "Time [s]")
@@ -1030,7 +1030,15 @@ function plot_env(
     )
 
     if isnothing(ep)
-        r = fun_mean(obj; ch = clabel, dims = 2, exclude_bad_channels = false, kwargs...)
+        r = envelope(
+            obj;
+            ch = clabel,
+            type,
+            average = :mean,
+            dims = 2,
+            exclude_bad_channels = false,
+            kwargs...,
+        )
         x = type === :pow ? r.f : r.t
         fig = plot_env(
             x, r.em[:, 1];
@@ -1046,7 +1054,7 @@ function plot_env(
         gui && _hover_readout!(fig, [clabel])
         return fig
     end
-    r = fun(obj; ch = clabel, exclude_bad_channels = false, kwargs...)
+    r = envelope(obj; ch = clabel, type, exclude_bad_channels = false, kwargs...)
     x = type === :pow ? r.f : r.t
     fig = plot_env(
         x, r.e[1, :, ep];
