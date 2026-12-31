@@ -1752,6 +1752,12 @@ end
 @test NA._trapz([0, 1, 3], [0, 2, 4]) == 7
 @test NA._trapz([1.0], [2.0]) == 0
 @test_throws ArgumentError NA._trapz([1, 2], [1, 2, 3])
+# limits: y = 2x
+@test NA._trapz([0, 1, 3], [0, 2, 6], (0, 3)) == 9
+@test NA._trapz([0, 1, 3], [0, 2, 6], (0.5, 2)) ≈ 3.75
+@test NA._trapz([0, 1, 3], [0, 2, 6], (1.5, 2)) ≈ 1.75
+@test NA._trapz([0, 1, 3], [0, 2, 6], (-1, 9)) == 9
+@test_throws ArgumentError NA._trapz([1, 2], [1, 2, 3], (1, 2))
 let x = -1:0.25:1, P = NA._legendre_all(x, 3)
     @test P[3, :] ≈ (3 .* x .^ 2 .- 1) ./ 2
     @test P[4, :] ≈ (5 .* x .^ 3 .- 3 .* x) ./ 2
@@ -1764,11 +1770,3 @@ end
 # -0.0 is in the same bin as 0.0
 @test NA._mi_bins([-1.0, -0.0, 0.0, 1.0]) == ([1, 2, 2, 2], 2)
 @test_throws ArgumentError NA._mi_bins([1.0, NaN, 2.0, 3.0])
-
-@info "Test: products of all pairs of channels (phase slope index)"
-let x = ComplexF64[1 2im; 3 1+1im]
-    p = NA.PhaseSlopeIndex.pair_products(x)
-    @test size(p) == (2, 2, 2)
-    @test p[1, :, :] == x[1, :] * x[1, :]'
-    @test p[2, :, :] == x[2, :] * x[2, :]'
-end

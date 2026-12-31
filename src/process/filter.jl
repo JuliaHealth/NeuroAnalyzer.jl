@@ -387,14 +387,7 @@ function filter_create(;
                 "Creating HP FIRLS filter ($order taps, bw=$bw Hz, stop=$f_stop, pass=$f_pass)",
             )
         end
-        return FIRLSFilterDesign.firls_design(
-            order - 1,
-            flt_frq,
-            flt_shape,
-            w,
-            false;
-            fs = fs,
-        )
+        return _firls(order, flt_frq, flt_shape, w; fs = fs)
     end
 
     if fprototype === :remez

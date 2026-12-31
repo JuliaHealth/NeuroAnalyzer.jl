@@ -72,7 +72,7 @@ end
 
 Calculate charge, current density, and charge density for tACS stimulation.
 
-The effective current is the mean absolute current over one cycle of the waveform `(current / 2) × sin(2πft + φ) + offset`, integrated with Simpson's rule (1000 points per cycle). The charge is the effective current × `duration`.
+The effective current is the mean absolute current over one cycle of the waveform `(current / 2) × sin(2πft + φ) + offset`, integrated with the trapezoidal rule (1000 points per cycle). The charge is the effective current × `duration`.
 
 # Arguments
 
@@ -125,7 +125,7 @@ function tacs_dose(;
     period = 1 / frequency
     t = collect(range(0, period; length = 1001))
     i_cycle = abs.(generate_sine(frequency, t, current / 2, phase) .+ offset / 1_000)
-    eff_current = Simpson.simpson(i_cycle, t) / period
+    eff_current = _trapz(t, i_cycle) / period
 
     cycles = frequency * duration
     _info("Number of cycles: $cycles")

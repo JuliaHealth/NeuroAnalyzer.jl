@@ -479,3 +479,19 @@ function _trapz(x::AbstractVector{<:Real}, y::AbstractVector{<:Real})::Float64
     end
     return s
 end
+# integral of y(x) between the limits `lim`, which may lie between the points of `x` (increasing):
+# y is linear between the points; limits outside of `x` are moved to its first or last point
+function _trapz(
+    x::AbstractVector{<:Real}, y::AbstractVector{<:Real}, lim::Tuple{Real, Real},
+)::Float64
+    length(x) == length(y) || throw(ArgumentError("x and y must have the same length."))
+    s = 0.0
+    for idx = 1:(length(x) - 1)
+        x1, x2 = x[idx], x[idx + 1]
+        a, b = max(x1, lim[1]), min(x2, lim[2])
+        a < b || continue
+        d = (y[idx + 1] - y[idx]) / (x2 - x1)
+        s += (b - a) * (y[idx] + d * ((a + b) / 2 - x1))
+    end
+    return s
+end

@@ -65,10 +65,26 @@ ad = ampdiff(e10; ch = "all")
 @test size(band_power(e10, ch = "Fp1", flim = (10, 20), method = :mt)) == (1, 10)
 @test size(band_power(e10, ch = "Fp1", flim = (10, 20), method = :mw)) == (1, 10)
 @test size(band_power(e10, ch = "Fp1", flim = (10, 20), method = :gh)) == (1, 10)
-# band power of a sine of amplitude 10 = its variance (50), as in MNE-Python (sum of PSD bins × bin width)
+# band power of a sine of amplitude 10 = its variance (50)
 x_bp = 10 .* sin.(2π * 10 .* (0:255) ./ 128 .+ 0.3)
 @test NA._band_power(x_bp; fs = 128, flim = (8, 12), wlen = 128, woverlap = 64) ≈
       50 rtol = 1e-3
+
+# white noise: power proportional to the bandwidth (one-sided PSD: 2 / fs), also for limits between
+# the frequency bins and bands narrower than one bin
+x_bp = randn(NA.Random.Xoshiro(1), 128 * 2000)
+bp_bp(a, b) = NA._band_power(x_bp; fs = 128, flim = (a, b), wlen = 128, woverlap = 64)
+for (a, b) in ((4, 8), (8, 13), (13, 30), (8.3, 12.6), (10.2, 10.6))
+    @test bp_bp(a, b) ≈ 2 / 128 * (b - a) rtol = 0.05
+end
+# adjacent bands add up
+@test bp_bp(4, 8) + bp_bp(8, 12.6) + bp_bp(12.6, 30) ≈ bp_bp(4, 30)
+# definition: half of the weight for the bins at the limits
+r_bp = NA._psd(x_bp; fs = 128, wlen = 128, woverlap = 64)
+k_bp = findall(f -> 8 <= f <= 12, r_bp.f)
+@test bp_bp(8, 12) ≈
+      (sum(r_bp.p[k_bp]) - (r_bp.p[k_bp[1]] + r_bp.p[k_bp[end]]) / 2) *
+      (r_bp.f[2] - r_bp.f[1])
 
 @info "Test: band_mpower()"
 mbp, maxf, maxbp, maxba = band_mpower(e10; ch = "Fp1", flim = (10, 20))
@@ -715,7 +731,8 @@ st, sts, p = NA._mdiff(a1, a2; method = :absdiff)
 @test p == [0.0, 0.0]
 st, sts, p = NA._mdiff(m1, m2; method = :diff2int)
 @test length(st) == 6
-@test sts ≈ 4.6666666666
+# squared differences of the means: 9, 1, 1
+@test sts ≈ 6
 @test p >= 0.0 && p <= 1.0
 st, sts, p = NA._mdiff(a1, a2; method = :diff2int)
 @test size(st) == (2, 6)
@@ -2580,20 +2597,32 @@ p = NA._psi(x, y; fs = 256, flim = (1, 40))
 @test p[1] > 0 && p[2] ≈ -p[1]
 @test NA._psi(x[1:200], y[1:200]; fs = 256, flim = (2, 40))[1] > 0
 @test_throws ArgumentError NA._psi(x[1:8], y[1:8]; fs = 256, flim = (1, 2))
-# vendored Simpson / FIRLS: values from SciPy 1.17 (scipy.integrate.simpson, scipy.signal.firls)
-@test NA.Simpson.simpson(collect(0:0.1:2) .^ 3; dx = 0.1) ≈ 4.0
-h = NA.FIRLSFilterDesign.firls_design(
-    100,
-    [0, 9, 11, 128.0],
-    [1, 1, 0, 0.0],
-    ones(4),
-    false;
-    fs = 256,
-)
+# least-squares FIR filters: values from SciPy 1.17 (scipy.signal.firls)
+h = NA._firls(101, [0, 9, 11, 128.0], [1, 1, 0, 0.0], ones(4); fs = 256)
 @test length(h) == 101 && h ≈ reverse(h)
 @test sum(h) ≈ 0.9627675365974948
 @test h[51] ≈ 0.078125
 @test h[1] ≈ -0.0014178653128872954
+# weights changing within the bands, odd and even number of taps: the same as weighted
+# least squares on a dense grid of frequencies
+let f = [0, 20, 30, 128.0], d = [1, 1, 0, 0], w = [1, 2, 3, 5], N = 20_000
+    x = ((1:N) .- 0.5) ./ N
+    k = [clamp(searchsortedlast(f, 128 * v), 1, 3) for v in x]
+    r = (128 .* x .- f[k]) ./ (f[k .+ 1] .- f[k])
+    dx = d[k] .+ r .* (d[k .+ 1] .- d[k])
+    wx = sqrt.(w[k] .+ r .* (w[k .+ 1] .- w[k]))
+    for taps in (20, 21)
+        # amplitude response of a symmetric filter
+        c = [cospi((i - (taps + 1) / 2) * v) for v in x, i = 1:cld(taps, 2)]
+        c[:, 1:(taps ÷ 2)] .*= 2
+        h = NA._firls(taps, f, d, w; fs = 256)
+        @test length(h) == taps && h == reverse(h)
+        @test h[1:cld(taps, 2)] ≈ (wx .* c) \ (wx .* dx) rtol = 1e-5
+    end
+end
+@test_throws ArgumentError NA._firls(0, [0, 9, 11, 128], [1, 1, 0, 0], ones(4); fs = 256)
+@test_throws ArgumentError NA._firls(21, [0, 9, 11, 100], [1, 1, 0, 0], ones(4); fs = 256)
+@test_throws ArgumentError NA._firls(21, [0, 9, 11, 128], [1, 1, 0], ones(4); fs = 256)
 
 ##
 ## values: SciPy 1.17 references, closed-form results on synthetic signals

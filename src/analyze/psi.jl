@@ -64,7 +64,8 @@ function _psi_channels(
     n, ch_n = size(x)
     shift = max(1, seglen ÷ 2)
     seg_n = (n - seglen) ÷ shift + 1
-    w = PhaseSlopeIndex.hanning_fun(seglen)
+    # Hanning window without the zeros at its ends
+    w = [0.5 * (1 - cospi(2 * i / (seglen + 1))) for i = 1:seglen]
     s = zeros(seglen, seg_n, ch_n)
     @inbounds for c = 1:ch_n, k = 1:seg_n
         v = @view(x[((k - 1) * shift + 1):((k - 1) * shift + seglen), c])

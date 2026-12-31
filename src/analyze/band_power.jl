@@ -6,8 +6,9 @@ export band_power
 Calculate the absolute power in a frequency band by:
 
 1. Estimating the PSD with the chosen method (Welch, FFT, MT, STFT, MW, GH)
-2. Locating the bin indices that bracket the requested band
-3. Integrating the PSD over that band: sum of the PSD bins × bin width (for a sine of amplitude A, the band power equals its variance, A² / 2)
+2. Integrating the PSD between the limits of the band with the trapezoidal rule (for a sine of amplitude A within the band, the band power equals its variance, A² / 2)
+
+The PSD is interpolated at limits that lie between its frequency bins, so the powers of adjacent bands (e.g. 4–8 and 8–13 Hz) add up to the power of the whole band.
 
 # Arguments
 
@@ -67,21 +68,11 @@ function _band_power(
         demean = demean,
         spans = spans,
     )
-    pow = psd_data.p
-    frq = psd_data.f
 
-    # locate the PSD bin indices that bracket the requested frequency band
-    f1_idx = vsearch(flim[1], frq)
-    f2_idx = vsearch(flim[2], frq)
-
-    # frequency resolution: uniform bin spacing from the PSD
-    dx = frq[2] - frq[1]
-
-    # integrate: sum of the PSD bins × bin width (rectangle rule, as total_power(); Simpson's rule
-    # weights alternate bins by 4/3 and 2/3, which biases spectra with narrow peaks)
-    bp = sum(@view(pow[f1_idx:f2_idx])) * dx
-
-    return bp
+    # trapezoidal rule: the sum of the bins × bin width (as in total_power()) would include one bin
+    # too many (both limits); Simpson's rule weights alternate bins by 4/3 and 2/3, which biases
+    # spectra with narrow peaks
+    return _trapz(psd_data.f, psd_data.p, flim)
 end
 
 """
@@ -191,6 +182,10 @@ Calculate absolute band power between two frequencies for a NEURO object.
 # Returns
 
 - `Matrix{Float64}`: band power, shape (channels, epochs)
+
+# Notes
+
+The PSD is integrated between the limits of the band with the trapezoidal rule; at limits that lie between its frequency bins it is interpolated. The powers of adjacent bands (e.g. 4–8 and 8–13 Hz) add up to the power of the whole band. For the power of the whole spectrum use `total_power()`.
 
 # See also
 

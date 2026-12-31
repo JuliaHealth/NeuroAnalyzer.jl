@@ -2359,38 +2359,38 @@ e_rf = mlinterpolate_channel(
     eb; ch = "Cz", ep = 1, model = (x, y, x_new) -> [0.0],
 )
 
-@info "Test: RandomForest"
+@info "Test: _rf_fit(), _rf_predict()"
 rf_rng = NA.Random.Xoshiro(1)
 rf_x = randn(rf_rng, 3000, 5)
 # step function of one feature: found by a tree that tries all features
 rf_y = ifelse.(rf_x[:, 2] .> 0, 1.0, -1.0)
-rf_t = NA.RandomForest.rf_fit(rf_x, rf_y; ntrees = 10, mtry = 5, rng = rf_rng)
+rf_t = NA._rf_fit(rf_x, rf_y; ntrees = 10, mtry = 5, rng = rf_rng)
 @test all(t.feature[1] == 2 for t in rf_t)
 @test all(abs(t.threshold[1]) < 0.05 for t in rf_t)
-@test NA.RandomForest.rf_predict(rf_t, [0.0 2.0 0.0 0.0 0.0; 0.0 -2.0 0.0 0.0 0.0]) ≈
+@test NA._rf_predict(rf_t, [0.0 2.0 0.0 0.0 0.0; 0.0 -2.0 0.0 0.0 0.0]) ≈
       [1, -1]
 # non-linear function with an interaction: new samples; a large offset has no effect
 rf_f(x) = @. sin(2 * x[:, 1]) + x[:, 2] * x[:, 3]
 rf_xn = randn(rf_rng, 1000, 5)
-rf_t = NA.RandomForest.rf_fit(
+rf_t = NA._rf_fit(
     rf_x, rf_f(rf_x); mtry = 3, rng = NA.Random.Xoshiro(2),
 )
-rf_p = NA.RandomForest.rf_predict(rf_t, rf_xn)
+rf_p = NA._rf_predict(rf_t, rf_xn)
 @test sum(abs2, rf_p .- rf_f(rf_xn)) < 0.3 * sum(abs2, rf_f(rf_xn))
-rf_t = NA.RandomForest.rf_fit(
+rf_t = NA._rf_fit(
     rf_x, rf_f(rf_x) .+ 1e6; mtry = 3, rng = NA.Random.Xoshiro(2),
 )
-@test NA.RandomForest.rf_predict(rf_t, rf_xn) .- 1e6 ≈ rf_p atol = 1e-3
+@test NA._rf_predict(rf_t, rf_xn) .- 1e6 ≈ rf_p atol = 1e-3
 # constant response, constant feature: no split
-rf_t = NA.RandomForest.rf_fit(rf_x, fill(0.1, 3000); ntrees = 2, rng = rf_rng)
+rf_t = NA._rf_fit(rf_x, fill(0.1, 3000); ntrees = 2, rng = rf_rng)
 @test all(length(t.feature) == 1 for t in rf_t)
-rf_t = NA.RandomForest.rf_fit(ones(100, 1), randn(rf_rng, 100); ntrees = 2, rng = rf_rng)
+rf_t = NA._rf_fit(ones(100, 1), randn(rf_rng, 100); ntrees = 2, rng = rf_rng)
 @test all(length(t.feature) == 1 for t in rf_t)
-@test_throws ArgumentError NA.RandomForest.rf_fit(rf_x, rf_y[1:10])
-@test_throws ArgumentError NA.RandomForest.rf_fit(rf_x, rf_y; ntrees = 0)
-@test_throws ArgumentError NA.RandomForest.rf_fit(rf_x, rf_y; mtry = 6)
-@test_throws ArgumentError NA.RandomForest.rf_fit(rf_x, rf_y; min_leaf = 0)
-@test_throws ArgumentError NA.RandomForest.rf_fit(fill(NaN, 10, 2), ones(10))
+@test_throws ArgumentError NA._rf_fit(rf_x, rf_y[1:10])
+@test_throws ArgumentError NA._rf_fit(rf_x, rf_y; ntrees = 0)
+@test_throws ArgumentError NA._rf_fit(rf_x, rf_y; mtry = 6)
+@test_throws ArgumentError NA._rf_fit(rf_x, rf_y; min_leaf = 0)
+@test_throws ArgumentError NA._rf_fit(fill(NaN, 10, 2), ones(10))
 
 @info "Test: plinterpolate()"
 ploc = eb.locs[NA._find_bylabel(eb.locs, labels(eb)[ch_eeg]), :]

@@ -53,7 +53,7 @@ function _mdiff(
         sts = maximum(abs, s1_mean .- s2_mean)
     else
         # statistic: integrated area of the squared difference
-        sts = Simpson.simpson((s1_mean .- s2_mean) .^ 2)
+        sts = _trapz(eachindex(s1_mean), (s1_mean .- s2_mean) .^ 2)
     end
 
     # pooled sample for bootstrapping
@@ -85,7 +85,8 @@ function _mdiff(
 
             # statistic: maximum absolute difference between mean waveforms or integrated area of
             # the squared difference
-            st[idx] = method === :absdiff ? maximum(abs, d) : Simpson.simpson(d .^ 2)
+            st[idx] =
+                method === :absdiff ? maximum(abs, d) : _trapz(eachindex(d), d .^ 2)
         end
     end
 

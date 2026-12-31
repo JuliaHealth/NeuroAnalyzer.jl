@@ -168,9 +168,7 @@ function mlinterpolate_channel!(
     # ------------------------------------------------------------------ #
     x_all = vcat(x, x_new)
     y_all = if model === :rf
-        RandomForest.rf_predict(
-            RandomForest.rf_fit(x, y; ntrees = ntrees, rng = rng), x_all,
-        )
+        _rf_predict(_rf_fit(x, y; ntrees = ntrees, rng = rng), x_all)
     else
         model(x, y, x_all)
     end

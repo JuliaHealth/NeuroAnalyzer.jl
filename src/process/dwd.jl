@@ -33,7 +33,7 @@ function _dwd(
     1 <= l <= maxtransformlevels(s) ||
         throw(ArgumentError("l must be in [1, $(maxtransformlevels(s))]."))
 
-    return permutedims(WaveletPackets.wpd(s, wt, l; type = type))
+    return permutedims(_wpd(s, wt, l; type = type))
 end
 
 """
@@ -206,5 +206,5 @@ function idwd(
     xw = zeros(size(dc, 2), n)
     xw[:, c_vec] = permutedims(dc[c_vec, :])
 
-    return WaveletPackets.iwpd(xw, wt, l; type = type)
+    return _iwpd(xw, wt, l; type = type)
 end

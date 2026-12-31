@@ -90,9 +90,8 @@ function _measured_epochs(
     return ep
 end
 
-# area under the curve `s` sampled at the times `t`; NaN for one sample
-_auc(s::AbstractVector, t::AbstractVector)::Float64 =
-    length(s) > 1 ? Simpson.simpson(s, t; dx = t[2] - t[1]) : NaN
+# area under the curve `s` sampled at the times `t` (trapezoidal rule); NaN for one sample
+_auc(s::AbstractVector, t::AbstractVector)::Float64 = length(s) > 1 ? _trapz(t, s) : NaN
 
 # local peak of `s` within the samples `r`: the largest value that is not smaller than both adjacent
 # samples and is larger than the mean of the `n` samples before it and of the `n` samples after it
@@ -253,7 +252,7 @@ The standard error is calculated for the average from the averaged single epochs
     - `t_peak`: time of the peak in seconds
     - `edge`: `true` if the peak is the first or the last sample of the window: the signal may be larger outside the window, so `t_peak` may not be the time of a peak (always `false` for local peaks)
     - `t_onset`, `t_offset`: fractional peak latencies in seconds: the last time before the peak and the first time after it at which the amplitude is `frac_peak` of the peak; `NaN` if it is not reached in the window
-    - `auc`: area under the curve in the window (channel unit × s): the sum of `auc_pos` and `auc_neg`; `NaN` for a time point
+    - `auc`: area under the curve in the window (channel unit × s, trapezoidal rule): the sum of `auc_pos` and `auc_neg`; `NaN` for a time point
     - `auc_pos`, `auc_neg`: area of the positive and of the negative (≤ 0) part of the signal
     - `auc_abs`: rectified area (≥ 0), `auc_pos - auc_neg`
     - `t_area`: fractional area latency in seconds: the time at which the area from the beginning of the window reaches `frac_area` of the whole area: of the positive (`peak = :pos`), negative (`:neg`) or rectified (`:abs`) area; `NaN` if there is no such area
