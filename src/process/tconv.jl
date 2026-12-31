@@ -89,7 +89,7 @@ Perform convolution in the time domain.
 
 # See also
 
-`generate_window()`, `filter_mavg()`
+`generate_window()`, `smooth()`
 
 # Examples
 
@@ -131,7 +131,7 @@ Perform convolution in the time domain in-place.
 
 # See also
 
-`generate_window()`, `filter_mavg()`
+`generate_window()`, `smooth()`
 
 # Examples
 

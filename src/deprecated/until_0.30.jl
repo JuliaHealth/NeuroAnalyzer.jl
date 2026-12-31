@@ -999,13 +999,16 @@ for (name, f) in ((:ghpsd, :gh), (:mwpsd, :mw))
     end
 end
 
-# reference(obj; method) and interpolate_channel(obj; method)
+# reference(obj; method), interpolate_channel(obj; method), denoise(obj; method) and
+# smooth(obj; method)
 for (f, names) in (
     ("reference", [Symbol(:reference_, m) => m for m in keys(_REFERENCE_ARGS)]),
     (
         "interpolate_channel",
         [Symbol(m, :interpolate_channel) => m for m in keys(_INTERPOLATE_ARGS)],
     ),
+    ("denoise", [Symbol(:denoise_, m) => m for m in keys(_DENOISE_ARGS)]),
+    ("smooth", [Symbol(:filter_, m) => m for m in keys(_SMOOTH_ARGS)]),
 )
     for (name, m) in names, b in ("", "!")
         f_old, f_new = Symbol(name, b), Symbol(f, b)

@@ -1,6 +1,3 @@
-export filter_mmed
-export filter_mmed!
-
 """
     _filter_mmed(s; <keyword arguments>)
 
@@ -110,62 +107,8 @@ function _filter_mmed(
     return s_filtered
 end
 
-"""
-    filter_mmed(obj; <keyword arguments>)
-
-Apply a weighted moving median filter to selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `k::Int64=8`: half-window length; full window is `N = 2k + 1` samples; for a desired normalized cutoff `F = f/fs` of the (unweighted) moving average, `N ≈ sqrt(0.196202 + F^2) / F`, i.e. `k = round(Int, (N - 1) / 2)`; must satisfy `1 ≤ k < length(s)`
-- `t::Real=0`: threshold multiplier (≥ 0). `t = 0` filters all samples
-- `ww::AbstractVector=ones(2k+1)`: weighting window of length `2k + 1`; weights must be ≥ 0 (weighted median)
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with filtered channels
-
-# See also
-
-`filter_mavg()`, `filter_sg()`, `filter_poly()`
-"""
-function filter_mmed(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    k::Int64 = 8,
-    t::Real = 0,
-    ww::AbstractVector = ones(2 * k + 1),
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    filter_mmed!(obj_new; ch = ch, k = k, t = t, ww = ww)
-
-    return obj_new
-end
-
-"""
-    filter_mmed!(obj; <keyword arguments>)
-
-Apply a weighted moving median filter in-place to selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `k::Int64=8`: half-window length; full window is `N = 2k + 1` samples; for a desired normalized cutoff `F = f/fs` of the (unweighted) moving average, `N ≈ sqrt(0.196202 + F^2) / F`, i.e. `k = round(Int, (N - 1) / 2)`; must satisfy `1 ≤ k < length(s)`
-- `t::Real=0`: threshold multiplier (≥ 0). `t = 0` filters all samples
-- `ww::AbstractVector=ones(2k+1)`: weighting window of length `2k + 1`; weights must be ≥ 0 (weighted median)
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`filter_mavg()`, `filter_sg()`, `filter_poly()`
-"""
-function filter_mmed!(
+# smooth(obj; method = :mmed)
+function _filter_mmed!(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     k::Int64 = 8,
@@ -183,7 +126,7 @@ function filter_mmed!(
     obj.data[ch, :, :] = _filter_mmed(
         @view(obj.data[ch, :, :]); k = k, t = t, ww = ww,
     )
-    _history!(obj, "filter_mmed", (; ch, k, t, ww))
+    _history!(obj, "smooth", (; ch, method = :mmed, k, t, ww))
 
     return nothing
 end

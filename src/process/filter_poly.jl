@@ -1,6 +1,3 @@
-export filter_poly
-export filter_poly!
-
 """
     _filter_poly(s; <keyword arguments>)
 
@@ -167,59 +164,8 @@ function _filter_poly(
     return s_filtered
 end
 
-"""
-    filter_poly(obj; <keyword arguments>)
-
-Apply a piecewise polynomial filter to selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `order::Int64=8`: polynomial degree; must be ≥ 2 and < `window`
-- `window::Int64=10`: window length in samples; must satisfy `1 ≤ window ≤ epoch_len(obj)`
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with filtered channels
-
-# See also
-
-`filter_sg()`, `filter_mavg()`, `filter_mmed()`
-"""
-function filter_poly(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    order::Int64 = 8,
-    window::Int64 = 10,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    filter_poly!(obj_new; ch = ch, order = order, window = window)
-
-    return obj_new
-end
-
-"""
-    filter_poly!(obj; <keyword arguments>)
-
-Apply a piecewise polynomial filter in-place to selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `order::Int64=8`: polynomial degree; must be ≥ 2 and < `window`
-- `window::Int64=10`: window length in samples; must satisfy `1 ≤ window ≤ epoch_len(obj)`
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`filter_sg()`, `filter_mavg()`, `filter_mmed()`
-"""
-function filter_poly!(
+# smooth(obj; method = :poly)
+function _filter_poly!(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     order::Int64 = 8,
@@ -234,7 +180,7 @@ function filter_poly!(
         order = order,
         window = window,
     )
-    _history!(obj, "filter_poly", (; ch, order, window))
+    _history!(obj, "smooth", (; ch, method = :poly, order, window))
 
     return nothing
 end

@@ -1,8 +1,3 @@
-export denoise_cwd
-export denoise_cwd!
-export denoise_dwd
-export denoise_dwd!
-
 """
     _denoise_cwd(s; <keyword arguments>)
 
@@ -126,85 +121,8 @@ function _denoise_cwd(
     return s_new
 end
 
-"""
-    denoise_cwd(obj; <keyword arguments>)
-
-Perform denoising by zeroing a frequency band in the continuous wavelet domain on selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `wt::T where {T <: CWT}=wavelet(Morlet(2π), β=1)`: wavelet (β = 1: more scales per octave than the `cwd()` default, for a more accurate reconstruction); see ContinuousWavelets.jl documentation for the list of available wavelets
-- `nf::Real`: noise frequency to suppress in Hz; must be in `[1, fs/2]`
-- `w::Int64=5`: half-width of the suppression band in Hz; the zeroed region is `[nf − w, nf + w]`
-- `type::Symbol=:pd`: reconstruction method:
-    - `:pd`: PenroseDelta (default; most accurate)
-    - `:nd`: NaiveDelta
-    - `:df`: DualFrames
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with denoised channels
-
-# See also
-
-`denoise_dwd()`, `denoise_fft()`, `denoise_wien()`, `remove_powerline()`
-
-# Examples
-
-```julia
-# 45-55 Hz
-eeg = denoise_cwd(eeg; ch = "eeg", nf = 50, w = 5)
-```
-"""
-function denoise_cwd(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    wt::T = wavelet(Morlet(2π); β = 1),
-    nf::Real,
-    w::Int64 = 5,
-    type::Symbol = :pd,
-)::NA.NEURO where {T <: CWT}
-    obj_new = deepcopy(obj)
-    denoise_cwd!(obj_new; ch = ch, wt = wt, nf = nf, w = w, type = type)
-
-    return obj_new
-end
-
-"""
-    denoise_cwd!(obj; <keyword arguments>)
-
-Perform denoising by zeroing a frequency band in the continuous wavelet domain in-place on selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `wt::T where {T <: CWT}=wavelet(Morlet(2π), β=1)`: wavelet (β = 1: more scales per octave than the `cwd()` default, for a more accurate reconstruction); see ContinuousWavelets.jl documentation for the list of available wavelets
-- `nf::Real`: noise frequency to suppress in Hz; must be in `[1, fs/2]`
-- `w::Int64=5`: half-width of the suppression band in Hz; the zeroed region is `[nf − w, nf + w]`
-- `type::Symbol=:pd`: reconstruction method:
-    - `:pd`: PenroseDelta (default; most accurate)
-    - `:nd`: NaiveDelta
-    - `:df`: DualFrames
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`denoise_dwd()`, `denoise_fft()`, `denoise_wien()`, `remove_powerline()`
-
-# Examples
-
-```julia
-# 45-55 Hz
-denoise_cwd!(eeg; ch = "eeg", nf = 50, w = 5)
-```
-"""
-function denoise_cwd!(
+# denoise(obj; method = :cwd)
+function _denoise_cwd!(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     wt::T = wavelet(Morlet(2π); β = 1),
@@ -224,7 +142,7 @@ function denoise_cwd!(
         w = w,
         type = type,
     )
-    _history!(obj, "denoise_cwd", (; ch, wt, nf, w, type))
+    _history!(obj, "denoise", (; ch, method = :cwd, wt, nf, w, type))
 
     return nothing
 end
@@ -327,87 +245,8 @@ function _denoise_dwd(
     return s_new
 end
 
-"""
-    denoise_dwd(obj; <keyword arguments>)
-
-Perform denoising using discrete wavelet decomposition (DWD) on selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `wt<:DiscreteWavelet`: discrete wavelet, e.g. `wt = wavelet(WT.haar)`; see Wavelets.jl documentation for the list of available wavelets
-- `l::Int64=0`: decomposition level; `0` uses the maximum available level (`maxtransformlevels(s)`); must be ≤ `maxtransformlevels(s)`
-- `dnt<:DNFT=VisuShrink(SoftTH(), 1.0)`: threshold type and threshold in units of the noise level (estimated from the finest detail coefficients), see Wavelets.jl documentation for the list of available threshold types; default: soft threshold of 1 × the noise level (the universal threshold of a signal of `n` samples is `VisuShrink(n)`)
-- `smooth::Symbol=:regular`: smoothing method:
-    - `:regular`: threshold all coefficients
-    - `:undersmooth`: do not threshold the lowest-frequency subspace
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with denoised channels
-
-# See also
-
-`denoise_cwd()`, `denoise_fft()`, `denoise_wien()`
-
-# Examples
-
-```julia
-using Wavelets
-# the number of samples must be divisible by a power of 2, e.g. 8 s at 256 Hz: 2048 samples
-e = epoch(eeg; ep_len = 8)
-e = denoise_dwd(e; ch = "eeg", wt = wavelet(WT.db4))
-```
-"""
-function denoise_dwd(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    wt::T1 = wavelet(WT.haar),
-    l::Int64 = 0,
-    dnt::T2 = VisuShrink(SoftTH(), 1.0),
-    smooth::Symbol = :regular,
-)::NA.NEURO where {T1 <: DiscreteWavelet, T2 <: DNFT}
-    obj_new = deepcopy(obj)
-    denoise_dwd!(obj_new; ch = ch, wt = wt, l = l, dnt = dnt, smooth = smooth)
-
-    return obj_new
-end
-
-"""
-    denoise_dwd!(obj; <keyword arguments>)
-
-Perform denoising using discrete wavelet decomposition (DWD) in-place on selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `wt<:DiscreteWavelet`: discrete wavelet, e.g. `wt = wavelet(WT.haar)`; see Wavelets.jl documentation for the list of available wavelets
-- `l::Int64=0`: decomposition level; `0` uses the maximum available level (`maxtransformlevels(s)`); must be ≤ `maxtransformlevels(s)`
-- `dnt<:DNFT=VisuShrink(SoftTH(), 1.0)`: threshold type and threshold in units of the noise level (estimated from the finest detail coefficients), see Wavelets.jl documentation for the list of available threshold types; default: soft threshold of 1 × the noise level (the universal threshold of a signal of `n` samples is `VisuShrink(n)`)
-- `smooth::Symbol=:regular`: smoothing method:
-    - `:regular`: threshold all coefficients
-    - `:undersmooth`: do not threshold the lowest-frequency subspace
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`denoise_cwd()`, `denoise_fft()`, `denoise_wien()`
-
-# Examples
-
-```julia
-using Wavelets
-# the number of samples must be divisible by a power of 2, e.g. 8 s at 256 Hz: 2048 samples
-e = epoch(eeg; ep_len = 8)
-denoise_dwd!(e; ch = "eeg", wt = wavelet(WT.db4))
-```
-"""
-function denoise_dwd!(
+# denoise(obj; method = :dwd)
+function _denoise_dwd!(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     wt::T1 = wavelet(WT.haar),
@@ -426,7 +265,7 @@ function denoise_dwd!(
 
     obj.data[ch, :, :] =
         @views _denoise_dwd(obj.data[ch, :, :], wt = wt, l = l, dnt = dnt, smooth = smooth)
-    _history!(obj, "denoise_dwd", (; ch, wt, l, dnt, smooth))
+    _history!(obj, "denoise", (; ch, method = :dwd, wt, l, dnt, smooth))
 
     return nothing
 end

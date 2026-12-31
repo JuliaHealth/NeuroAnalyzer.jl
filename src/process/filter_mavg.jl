@@ -1,6 +1,3 @@
-export filter_mavg
-export filter_mavg!
-
 """
     _filter_mavg(s; <keyword arguments>)
 
@@ -105,74 +102,8 @@ function _filter_mavg(
     return s_filtered
 end
 
-"""
-    filter_mavg(obj; <keyword arguments>)
-
-Apply a weighted moving average filter to selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `k::Int64=8`: half-window length; full window is `N = 2k + 1` samples; for a desired normalized cutoff `F = f/fs` of the (unweighted) moving average, `N ≈ sqrt(0.196202 + F^2) / F`, i.e. `k = round(Int, (N - 1) / 2)`; must satisfy `1 ≤ k < length(s)`
-- `t::Real=0`: threshold multiplier (≥ 0). `t = 0` filters all samples
-- `ww::AbstractVector=ones(2k+1)`: weighting window of length `2k + 1`; the weighted mean is `sum(w .* s) / sum(w)`
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with filtered channels
-
-# See also
-
-`filter_mmed()`, `filter_sg()`, `filter_poly()`
-
-# Examples
-
-```julia
-eeg = filter_mavg(eeg; ch = "eeg", k = 4)
-```
-"""
-function filter_mavg(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    k::Int64 = 8,
-    t::Real = 0,
-    ww::AbstractVector = ones(2 * k + 1),
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    filter_mavg!(obj_new; ch = ch, k = k, t = t, ww = ww)
-
-    return obj_new
-end
-
-"""
-    filter_mavg!(obj; <keyword arguments>)
-
-Apply a weighted moving average filter in-place to selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `k::Int64=8`: half-window length; full window is `N = 2k + 1` samples; for a desired normalized cutoff `F = f/fs` of the (unweighted) moving average, `N ≈ sqrt(0.196202 + F^2) / F`, i.e. `k = round(Int, (N - 1) / 2)`; must satisfy `1 ≤ k < length(s)`
-- `t::Real=0`: threshold multiplier (≥ 0). `t = 0` filters all samples
-- `ww::AbstractVector=ones(2k+1)`: weighting window of length `2k + 1`; the weighted mean is `sum(w .* s) / sum(w)`
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`filter_mmed()`, `filter_sg()`, `filter_poly()`
-
-# Examples
-
-```julia
-filter_mavg!(eeg; ch = "eeg", k = 4)
-```
-"""
-function filter_mavg!(
+# smooth(obj; method = :mavg)
+function _filter_mavg!(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     k::Int64 = 8,
@@ -197,7 +128,7 @@ function filter_mavg!(
     obj.data[ch, :, :] = _filter_mavg(
         @view(obj.data[ch, :, :]); k = k, t = t, ww = ww,
     )
-    _history!(obj, "filter_mavg", (; ch, k, t, ww))
+    _history!(obj, "smooth", (; ch, method = :mavg, k, t, ww))
 
     return nothing
 end

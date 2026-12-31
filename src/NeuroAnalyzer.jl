@@ -148,7 +148,7 @@ using HDF5: HDF5
 using ImageIO: ImageIO
 # JSON files (BIDS, studies, experiments)
 using JSON: JSON
-# local regression (`filter_poly()`)
+# local regression (`smooth()`)
 using Loess: Loess
 # turning log messages of other packages off and on
 using Logging: Logging
@@ -193,7 +193,7 @@ import ImageFiltering: reflect
 import InteractiveUtils: edit
 import LinearAlgebra: normalize, reflect!
 import StatsBase: entropy, sem, standardize, trim, trim!, zscore
-import Wavelets: downsample, upsample
+import Wavelets: denoise, downsample, upsample
 
 # ------------------------------------------------------------------------------
 # internal helpers
@@ -520,6 +520,7 @@ include("process/cbp.jl")
 include("process/chpi.jl")
 include("process/csd.jl")
 include("process/cwd.jl")
+include("process/denoise.jl")
 include("process/denoise_fft.jl")
 include("process/denoise_wavelet.jl")
 include("process/denoise_wien.jl")
@@ -556,6 +557,7 @@ include("process/remove_powerline.jl")
 include("process/zapline.jl")
 include("process/cleanline.jl")
 include("process/resample.jl")
+include("process/smooth.jl")
 include("process/ssp.jl")
 include("process/standardize.jl")
 include("process/taper.jl")

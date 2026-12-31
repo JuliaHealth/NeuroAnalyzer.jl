@@ -1,6 +1,3 @@
-export denoise_fft
-export denoise_fft!
-
 """
     _denoise_fft(s; <keyword arguments>)
 
@@ -89,59 +86,8 @@ function _denoise_fft(
     return s_new
 end
 
-"""
-    denoise_fft(obj; <keyword arguments>)
-
-Perform FFT-based denoising on selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `pad::Int64=0`: number of zeros to append before FFT; must be ≥ 0
-- `t::Real=0`: power spectral density threshold; components with power > `t` are zeroed; if `t = 0`, the mean power across all frequency bins is used
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with denoised channels
-
-# See also
-
-`denoise_cwd()`, `denoise_dwd()`, `denoise_wien()`
-"""
-function denoise_fft(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    pad::Int64 = 0,
-    t::Real = 0,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    denoise_fft!(obj_new; ch = ch, pad = pad, t = t)
-
-    return obj_new
-end
-
-"""
-    denoise_fft!(obj; <keyword arguments>)
-
-Perform FFT-based denoising in-place on selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `pad::Int64=0`: number of zeros to append before FFT; must be ≥ 0
-- `t::Real=0`: power spectral density threshold; components with power > `t` are zeroed; if `t = 0`, the mean power across all frequency bins is used
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`denoise_cwd()`, `denoise_dwd()`, `denoise_wien()`
-"""
-function denoise_fft!(
+# denoise(obj; method = :fft)
+function _denoise_fft!(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     pad::Int64 = 0,
@@ -152,7 +98,7 @@ function denoise_fft!(
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
     obj.data[ch, :, :] = _denoise_fft(@view(obj.data[ch, :, :]); pad = pad, t = t)
-    _history!(obj, "denoise_fft", (; ch, pad, t))
+    _history!(obj, "denoise", (; ch, method = :fft, pad, t))
 
     return nothing
 end

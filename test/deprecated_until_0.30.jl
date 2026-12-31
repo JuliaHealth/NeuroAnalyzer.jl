@@ -108,7 +108,7 @@ if NA._VER < v"0.30-"
         @test y == "a" && occursin("please use obj.header.notes instead", msg)
     end
 
-    @info "Test: reference_*(), *interpolate_channel()"
+    @info "Test: reference_*(), *interpolate_channel(), denoise_*(), filter_*()"
     let
         e = epoch(
             load_locs(
@@ -134,6 +134,14 @@ if NA._VER < v"0.30-"
                 :interpolate_channel, :mlinterpolate_channel, :ml,
                 (; ch = "Cz", ep = 1, model = (x, y, x_new) -> x_new[:, 1]),
             ),
+            (:denoise, :denoise_fft, :fft, (; ch = "Cz")),
+            (:denoise, :denoise_cwd, :cwd, (; ch = "Cz", nf = 50)),
+            (:denoise, :denoise_dwd, :dwd, (; ch = "Cz")),
+            (:denoise, :denoise_wien, :wien, (; ch = "eeg")),
+            (:smooth, :filter_mavg, :mavg, (; ch = "Cz", k = 2)),
+            (:smooth, :filter_mmed, :mmed, (; ch = "Cz", k = 2)),
+            (:smooth, :filter_sg, :sg, (; ch = "Cz")),
+            (:smooth, :filter_poly, :poly, (; ch = "Cz")),
         )
             e_new = getfield(NA, f)(e; method, kw...)
             e_old, msg = shown(() -> getfield(NA, f_old)(e; kw...))

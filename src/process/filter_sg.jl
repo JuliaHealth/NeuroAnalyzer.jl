@@ -1,6 +1,3 @@
-export filter_sg
-export filter_sg!
-
 """
     _filter_sg(s; <keyword arguments>)
 
@@ -74,71 +71,8 @@ function _filter_sg(
     return s_filtered
 end
 
-"""
-    filter_sg(obj; <keyword arguments>)
-
-Apply a Savitzky-Golay filter to selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `order::Int64=6`: polynomial degree; must satisfy `2 ≤ order < window`
-- `window::Int64=11`: filter window length (number of coefficients); must be odd and satisfy `1 ≤ window ≤ epoch_len(obj)`
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with filtered channels
-
-# See also
-
-`filter_poly()`, `filter_mavg()`, `filter_mmed()`
-
-# Examples
-
-```julia
-eeg = filter_sg(eeg; ch = "eeg", order = 4, window = 15)
-```
-"""
-function filter_sg(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    order::Int64 = 6,
-    window::Int64 = 11,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    filter_sg!(obj_new; ch = ch, order = order, window = window)
-
-    return obj_new
-end
-
-"""
-    filter_sg!(obj; <keyword arguments>)
-
-Apply a Savitzky-Golay filter in-place to selected channels of a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `order::Int64=6`: polynomial degree; must satisfy `2 ≤ order < window`
-- `window::Int64=11`: filter window length (number of coefficients); must be odd and satisfy `1 ≤ window ≤ epoch_len(obj)`
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`filter_poly()`, `filter_mavg()`, `filter_mmed()`
-
-# Examples
-
-```julia
-filter_sg!(eeg; ch = "eeg", order = 4, window = 15)
-```
-"""
-function filter_sg!(
+# smooth(obj; method = :sg)
+function _filter_sg!(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     order::Int64 = 6,
@@ -149,7 +83,7 @@ function filter_sg!(
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
     obj.data[ch, :, :] = _filter_sg(obj.data[ch, :, :]; order = order, window = window)
-    _history!(obj, "filter_sg", (; ch, order, window))
+    _history!(obj, "smooth", (; ch, method = :sg, order, window))
 
     return nothing
 end

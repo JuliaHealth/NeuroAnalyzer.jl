@@ -79,7 +79,7 @@ s_new = icwd(ct; wt = wavelet(Morlet(π); β = 32, Q = 128), type = :df)
 @test length(s_new) == 100
 NA._log_on()
 
-@info "Test: denoise_fft()"
+@info "Test: denoise(; method = :fft)"
 s = rand(100)
 s2, f = NA._denoise_fft(s)
 @test length(s2) == 100
@@ -87,10 +87,10 @@ s2, f = NA._denoise_fft(s)
 # the sign of the signal is kept (no bin exceeds the threshold → the signal is unchanged)
 x = sin.(2π .* (1:100) ./ 10)
 @test NA._denoise_fft(x; t = 1e10).s ≈ x
-e10_tmp = denoise_fft(e10; ch = "all")
+e10_tmp = denoise(e10; ch = "all", method = :fft)
 @test size(e10_tmp) == size(e10)
 
-@info "Test: denoise_dwd()"
+@info "Test: denoise(; method = :dwd)"
 s = NA._denoise_dwd(rand(100); wt = wavelet(WT.haar))
 # :undersmooth keeps the lowest-frequency subspace (Haar: the means of 2^l samples)
 dn_x = randn(NA.Random.Xoshiro(1), 64) .+ 5
@@ -101,10 +101,10 @@ dn_r = NA._denoise_dwd(dn_x; l = 3)
 @test !(dn_m(dn_r) ≈ dn_m(dn_x))
 @test sum(abs2, dn_u .- 5) < sum(abs2, dn_x .- 5)
 @test length(s) == 100
-e10_tmp = denoise_dwd(e10; ch = "all", wt = wavelet(WT.haar))
+e10_tmp = denoise(e10; ch = "all", method = :dwd, wt = wavelet(WT.haar))
 @test size(e10_tmp) == size(e10)
 
-@info "Test: denoise_wien()"
+@info "Test: denoise(; method = :wien)"
 s = NA._denoise_wien(a1; fs = 10)
 @test size(s) == (2, 3, 2)
 xw = randn(NA.Random.MersenneTwister(1), 3, 256, 2)
@@ -137,9 +137,9 @@ ye = NA._denoise_wien(xe; fs = 256, ref = :epochs)
 @test_throws ArgumentError NA._denoise_wien(xw; fs = 256, ref = :epochs)
 @test_throws ArgumentError NA._denoise_wien(xw; fs = 256, ref = :x)
 @test_throws ArgumentError NA._denoise_wien(xw; fs = 256, fsmooth = -1)
-e10_tmp = denoise_wien(e10; ch = "all")
+e10_tmp = denoise(e10; ch = "all", method = :wien)
 @test size(e10_tmp) == size(e10)
-@test size(denoise_wien(e10; ch = "all", ref = :epochs)) == size(e10)
+@test size(denoise(e10; ch = "all", method = :wien, ref = :epochs)) == size(e10)
 
 @info "Test: derivative()"
 @test NA._derivative(v1) == [0.5, 1.0, 1.0, 1.0, 0.5]
@@ -307,36 +307,68 @@ end
 s_conv = fconv(e10; ch = "all", kernel = [0.0, 0.5, 1.0, 0.5, 0.0])
 @test size(s_conv) == size(e10)
 
-@info "Test: filter_mavg()"
+@info "Test: smooth(; method = :mavg)"
 # centered windows, truncated at the edges
 @test NA._filter_mavg(vcat(v1, v1), k = 2) ==
       [2.0, 2.5, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.5, 4.0]
 # weighted mean: a constant signal is unchanged
 @test NA._filter_mavg(fill(2.0, 20), k = 3, ww = NA.DSP.hanning(7)) ≈
       fill(2.0, 20)
-e10_tmp = filter_mavg(e10; ch = "all", k = 2)
+e10_tmp = smooth(e10; ch = "all", method = :mavg, k = 2)
 @test size(e10_tmp) == size(e10)
 
-@info "Test: filter_mmed()"
+@info "Test: smooth(; method = :mmed)"
 @test NA._filter_mmed(vcat(v1, v1), k = 2) ==
       [2.0, 2.5, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.5, 4.0]
 # weighted median: values are not rescaled by the weights
 @test NA._filter_mmed(fill(2.0, 20), k = 3, ww = NA.DSP.hanning(7)) ≈
       fill(2.0, 20)
-e10_tmp = filter_mmed(e10; ch = "all", k = 2)
+e10_tmp = smooth(e10; ch = "all", method = :mmed, k = 2)
 @test size(e10_tmp) == size(e10)
 
-@info "Test: filter_poly()"
+@info "Test: smooth(; method = :poly)"
 s = NA._filter_poly(rand(20))
 @test length(s) == 20
-e10_tmp = filter_poly(e10; ch = "all")
+e10_tmp = smooth(e10; ch = "all", method = :poly)
 @test size(e10_tmp) == size(e10)
 
-@info "Test: filter_sg()"
+@info "Test: smooth(; method = :sg)"
 s = NA._filter_sg(rand(20))
 @test length(s) == 20
-e10_tmp = filter_poly(e10; ch = "all")
+e10_tmp = smooth(e10; ch = "all", method = :sg)
 @test size(e10_tmp) == size(e10)
+
+@info "Test: denoise(), smooth(): methods and their arguments"
+let o = keep_epoch(e10; ep = 1:2), x = o.data[1, :, 1], N = NA
+    @test_throws UndefKeywordError denoise(o; ch = "eeg")
+    @test_throws UndefKeywordError smooth(o; ch = "eeg")
+    @test_throws ArgumentError denoise(o; ch = "eeg", method = :mavg)
+    @test_throws ArgumentError smooth(o; ch = "eeg", method = :xyz)
+    @test_throws "available: pad, t" denoise(o; ch = "eeg", method = :fft, nf = 50)
+    @test_throws "available: k, t, ww" smooth(o; ch = "eeg", method = :mavg, order = 3)
+    ch = labels(o)[1]
+    for (method, y, kw) in (
+        (:fft, N._denoise_fft(x; t = 5).s, (; t = 5)),
+        (:cwd, N._denoise_cwd(x; fs = sr(o), nf = 50, w = 10), (; nf = 50, w = 10)),
+        (:dwd, N._denoise_dwd(x; l = 3), (; l = 3)),
+    )
+        r = denoise(o; ch, method, kw...)
+        @test r.data[1, :, 1] ≈ y && r.data[2:end, :, :] == o.data[2:end, :, :]
+        @test startswith(r.history[end], "denoise(obj; ch=[\"$ch\"], method=:$method, ")
+    end
+    for (method, y, kw) in (
+        (:mavg, N._filter_mavg(x; k = 3), (; k = 3)),
+        (:mmed, N._filter_mmed(x; k = 3, t = 1), (; k = 3, t = 1)),
+        (:sg, N._filter_sg(x; order = 3, window = 9), (; order = 3, window = 9)),
+        (:poly, N._filter_poly(x; order = 3, window = 9), (; order = 3, window = 9)),
+    )
+        r = smooth(o; ch, method, kw...)
+        @test r.data[1, :, 1] ≈ y && r.data[2:end, :, :] == o.data[2:end, :, :]
+        @test startswith(r.history[end], "smooth(obj; ch=[\"$ch\"], method=:$method, ")
+    end
+    # the same function as in Wavelets.jl: no conflict of the names after `using Wavelets`
+    @test NA.denoise === NA.Wavelets.denoise
+end
 
 @info "Test: filter()"
 # low-pass and high-pass frequencies of the channels follow the filters (EDF: HP 0.18 Hz, LP 104 Hz)
@@ -1827,10 +1859,10 @@ e10_erp = average_epochs(e10)
 e = sort_epochs(e10_erp; s = collect((nepochs(e10_erp)):-1:2))
 @test size(e.data) == (19, 2560, 11)
 
-@info "Test: denoise_cwd()"
+@info "Test: denoise(; method = :cwd)"
 s = NA._denoise_cwd(rand(100); fs = 10, nf = 2)
 @test length(s) == 100
-e10_tmp = denoise_cwd(e10; ch = "all", nf = 50)
+e10_tmp = denoise(e10; ch = "all", method = :cwd, nf = 50)
 @test size(e10_tmp) == size(e10)
 
 @info "Test: artrem_cwd())"
@@ -2777,16 +2809,16 @@ for (f, f!, o, kw) in (
     (add_signal, add_signal!, eb, (ch = "Fp1", s = collect(1.0:2560))),
     (cbp, cbp!, eb, (ch = "Fp1", frq = 4)),
     (csd, csd!, eb, ()),
-    (denoise_fft, denoise_fft!, eb, (ch = "Fp1",)),
-    (denoise_wien, denoise_wien!, eb, (ch = ["Fp1", "Fp2", "F3"],)),
-    (denoise_dwd, denoise_dwd!, eb, (ch = "Fp1", wt = wavelet(WT.haar))),
+    (denoise, denoise!, eb, (ch = "Fp1", method = :fft)),
+    (denoise, denoise!, eb, (ch = ["Fp1", "Fp2", "F3"], method = :wien)),
+    (denoise, denoise!, eb, (ch = "Fp1", method = :dwd, wt = wavelet(WT.haar))),
     (NA.derivative, derivative!, eb, (ch = "Fp1",)),
     (detrend, detrend!, eb, (ch = "Fp1", type = :linear)),
     (filter_g, filter_g!, eb, (ch = "Fp1", f = 20)),
-    (filter_mavg, filter_mavg!, eb, (ch = "Fp1", k = 2)),
-    (filter_mmed, filter_mmed!, eb, (ch = "Fp1", k = 2)),
-    (filter_poly, filter_poly!, eb, (ch = "Fp1",)),
-    (filter_sg, filter_sg!, eb, (ch = "Fp1",)),
+    (smooth, smooth!, eb, (ch = "Fp1", method = :mavg, k = 2)),
+    (smooth, smooth!, eb, (ch = "Fp1", method = :mmed, k = 2)),
+    (smooth, smooth!, eb, (ch = "Fp1", method = :poly)),
+    (smooth, smooth!, eb, (ch = "Fp1", method = :sg)),
     (NA.normalize, NA.normalize!, eb, (ch = "Fp1", method = :zscore)),
     (normpower, normpower!, eb, (ch = "Fp1",)),
     (remove_dc, remove_dc!, eb, (ch = "Fp1",)),
@@ -2810,7 +2842,7 @@ for (f, f!, o, kw) in (
         eb,
         (ch = "Fp1", ep = 1, tseg = (0.2, 0.4), fseg = (10, 12.5)),
     ),
-    (denoise_cwd, denoise_cwd!, eb, (ch = "Fp1", nf = 50)),
+    (denoise, denoise!, eb, (ch = "Fp1", method = :cwd, nf = 50)),
     (sort_epochs, sort_epochs!, erp, (s = collect(nepochs(erp):-1:2),)),
     (intensity2od, intensity2od!, nirs, ()),
 )
@@ -3126,7 +3158,7 @@ for thr_fn in (
     o -> reference(o; method = :avg),
     o -> remove_dc(o; ch = "eeg"),
     o -> resample(o; new_sr = 128),
-    o -> denoise_dwd(o; ch = "eeg", wt = wavelet(WT.haar)),
+    o -> denoise(o; ch = "eeg", method = :dwd, wt = wavelet(WT.haar)),
 )
     local thr_ref, thr_res
     thr_ref = thr_fn(thr_obj).data

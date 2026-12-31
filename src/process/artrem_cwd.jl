@@ -85,7 +85,7 @@ Remove an artifact from one channel and one epoch of a NEURO object using contin
 
 # See also
 
-`denoise_cwd()`, `ica_remove()`, `interpolate_channel()`
+`denoise()`, `ica_remove()`, `interpolate_channel()`
 
 # Examples
 
@@ -134,7 +134,7 @@ Remove an artifact from one channel and one epoch of a NEURO object in-place usi
 
 # See also
 
-`denoise_cwd()`, `ica_remove()`, `interpolate_channel()`
+`denoise()`, `ica_remove()`, `interpolate_channel()`
 
 # Examples
 
