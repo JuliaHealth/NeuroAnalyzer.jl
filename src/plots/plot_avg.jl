@@ -556,7 +556,7 @@ In the window of the plot (`gui = true`), the name, time and amplitude of the si
     - `:normal`: standard ERP plot
     - `:gfp`: plot Global Field Power
     - `:stack`: stacked epochs/channels
-    - `:topo`: topographical plot
+    - `:topo`: topographical plot; with SE or 95% CI: `plot_avg([obj]; type = :topo)`
 - `yrev::Bool=false`: if `true`, reverse the y-axis
 - `avg::Bool=true`: if `true`, plot averaged ERP
 - `epochs::Bool=false`: if `true`, draw also the single epochs following the average, in the colors of the legend (one channel, `type = :normal`)
@@ -1042,6 +1042,269 @@ function plot_avg(
     gui && type !== :topo && _hover_readout!(fig, hover, units; xunits = "ms")
 
     return fig
+end
+
+"""
+    plot_avg(objs; <keyword arguments>)
+
+Plot several averages over each other, e.g. the bins or conditions of a recording, the ERPs of an ERPset (`import_erpset()`) or grand averages (`study_avg()`), with their standard errors or 95% confidence intervals: one channel, the mean of several channels, or all channels at their locations (`type = :topo`).
+
+In the window of the plot (`gui = true`), the name, time and amplitude of the line under the mouse cursor are shown. With `type = :topo`, a left click on a small plot opens it enlarged.
+
+# Arguments
+
+- `objs::Vector{NeuroAnalyzer.NEURO}`: averaged objects (`average_epochs()`) with the same sampling rate and epoch time; the channels are matched by their labels
+- `ch::Union{String, Vector{String}, Regex}`: channel name(s): with `type = :normal`, several channels are averaged (region of interest)
+- `type::Symbol=:normal`: plot type:
+    - `:normal`: one plot
+    - `:topo`: small plots of the channels at their locations (of the first object)
+- `names::Vector{String}`: names of the averages in the legend; by default their conditions or bins
+- `band::Symbol=:se`: band around the averages: `:se` (± standard error), `:ci95` (95% confidence interval, t distribution), `:sd` (± standard deviation) or `:none`; calculated over the single epochs (epochs 2 and later: the trials, or the subjects of a grand average), objects without them have no band
+- `se::Union{Nothing, Vector{NeuroAnalyzer.NEURO}}=nothing`: standard errors of the averages, one object for each of `objs`, e.g. from `import_erpset(file; sem = true)`; for one channel or `type = :topo`
+- `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds; when not `(0, 0)` the mean of this window is subtracted from the averages and from each single epoch. Give the window used in `average_epochs()` with `blfirst = false`: there the baseline is subtracted from the average only, and the band would be too wide
+- `ylim::Union{Symbol, Tuple{Real, Real}}=:common`: y-axis of the small plots (`type = :topo`): `:common` (the same for all channels), `:channel` (each channel scaled separately) or the given limits
+- `xlabel::String="default"`: x-axis label
+- `ylabel::String="default"`: y-axis label
+- `title::String="default"`: plot title
+- `yrev::Bool=false`: if `true`, reverse the y-axis (negative up)
+- `zl::Bool=true`: if `true`, draw a vertical line at t = 0
+- `leg::Bool=true`: if `true`, draw a legend: names of the averages and the numbers of averaged epochs
+- `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive; the figure is returned, except for `type = :topo` (the window is kept open)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, the bad channels of an object are not used for the mean of several channels (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`); with `type = :topo` they are always drawn, in light gray
+
+# Returns
+
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` for `type = :topo` with `gui = true` (the figure is shown in the interactive window)
+
+# Notes
+
+The bands show how precisely each average was measured. The bands of two conditions of the same subjects say nothing about the significance of their difference, see `study_stats()`.
+
+# See also
+
+`average_epochs()`, `avg_diff()`, `import_erpset()`, `plot_study_avg()`, `avg_quality()`
+
+# Examples
+
+```julia
+e = epoch(eeg; marker_value = ["s70", "s71"], offset = 0.2, ep_len = 1)
+a = [average_epochs(e; condition = c, bl = (-0.2, 0)) for c in ["s70", "s71"]]
+plot_avg(a; ch = "Pz", bl = (-0.2, 0))
+# all channels
+plot_avg(a; ch = "eeg", type = :topo, bl = (-0.2, 0), gui = false)
+# bins of an ERPset with the standard errors calculated by ERPLAB
+plot_avg(import_erpset("s1.erp"); se = import_erpset("s1.erp"; sem = true), ch = "Pz")
+```
+"""
+function plot_avg(
+    objs::Vector{NA.NEURO};
+    ch::Union{String, Vector{String}, Regex},
+    type::Symbol = :normal,
+    names::Vector{String} = _avg_names(objs),
+    band::Symbol = :se,
+    se::Union{Nothing, Vector{NA.NEURO}} = nothing,
+    bl::Tuple{Real, Real} = (0, 0),
+    ylim::Union{Symbol, Tuple{Real, Real}} = :common,
+    xlabel::String = "default",
+    ylabel::String = "default",
+    title::String = "default",
+    yrev::Bool = false,
+    zl::Bool = true,
+    leg::Bool = true,
+    mono::Bool = false,
+    gui::Bool = true,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+)::Union{Nothing, GLMakie.Figure}
+    # validate
+    _check_var(type, [:normal, :topo], "type")
+    _check_var(band, [:se, :ci95, :sd, :none], "band")
+    isempty(objs) && throw(ArgumentError("No averages to plot."))
+    length(names) == length(objs) || throw(
+        ArgumentError(
+            "Number of names ($(length(names))) and of averages ($(length(objs))) must be equal.",
+        ),
+    )
+    t = objs[1].epoch_time
+    if !isnothing(se)
+        length(se) == length(objs) || throw(
+            ArgumentError(
+                "Number of objects of se ($(length(se))) and of averages ($(length(objs))) must be equal.",
+            ),
+        )
+        band === :sd && throw(ArgumentError("band = :sd is not used with se."))
+    end
+    all_objs = isnothing(se) ? objs : vcat(objs, se)
+    for (k, o) in enumerate(all_objs)
+        _check_datatype(o, "avg")
+        length(o.epoch_time) == length(t) &&
+        isapprox(o.epoch_time, t; atol = 0.5 / sr(objs[1])) ||
+            throw(
+                ArgumentError("The time axis of object $k differs from that of object 1."),
+            )
+    end
+    bl != (0, 0) && _check_tuple(bl, (t[1], t[end]), "bl")
+
+    # channels of the first object, and the same channels of the other ones
+    chi = get_channel(objs[1]; ch = ch)
+    isempty(chi) && throw(ArgumentError("No channels selected."))
+    clabels = labels(objs[1])[chi]
+    ix = map(all_objs) do o
+        r = indexin(clabels, labels(o))
+        any(isnothing, r) && throw(
+            ArgumentError(
+                "Channels not in all objects: $(join(clabels[isnothing.(r)], ", ")).",
+            ),
+        )
+        return Int64.(r)
+    end
+    for k in (:channel_type, :unit)
+        length(
+            unique(
+                reduce(vcat, [o.header.recording[k][i] for (o, i) in zip(all_objs, ix)]),
+            ),
+        ) ==
+        1 || throw(ArgumentError("All channels must be of the same type and unit."))
+    end
+    !isnothing(se) && type === :normal && length(chi) > 1 &&
+        throw(
+            ArgumentError(
+                "The standard error of the mean of several channels cannot be calculated from se: select one channel.",
+            ),
+        )
+    bad = reduce(hcat, [o.header.recording[:bad_channel][i] for (o, i) in zip(objs, ix)])
+    unit = _ch_units(objs[1], clabels[1])
+
+    # averages of a channel (or of the mean of channels) with their bands
+    differs = 0
+    function wave(k, sel)
+        o = objs[k]
+        g = _avg_band(o, ix[k][sel], bl, band)
+        differs += g.differs
+        isnothing(se) && return g
+        band === :none && return (; g..., ll = g.m, ul = g.m)
+        h = se[k].data[ix[length(objs) + k][only(sel)], :, 1]
+        band === :ci95 &&
+            (h = h .* (g.n > 1 ? quantile(TDist(g.n - 1), 0.975) : NaN))
+        return (; g..., ll = g.m .- h, ul = g.m .+ h)
+    end
+    band_str =
+        band === :none ? "" :
+        band === :ci95 ? " (95% CI)" : band === :sd ? " (± SD)" : " (± SE)"
+    resp = get(
+        Dict("meg" => "ERF", "mep" => "MEP", "nirs" => "Response"), _modality(objs[1]),
+        "ERP",
+    )
+    # (as in the other plots of averages)
+    ms = t .* 1000
+    warn() =
+        differs > 0 && _warn(
+            "The average is not the mean of the single epochs; if the baseline was subtracted from the average only, give its window (bl).",
+        )
+
+    if type === :topo
+        xl, yl, tt = _set_defaults(
+            xlabel, ylabel, title, "Time [ms]", "Amplitude [$unit]",
+            "$resp amplitude" * band_str,
+        )
+        G = [[wave(k, [i]) for k in eachindex(objs)] for i in eachindex(chi)]
+        warn()
+        return _plot_group_topo(
+            _plot_obj_locs(objs[1], chi),
+            ms,
+            G;
+            labels = names,
+            band = band !== :none,
+            bad = bad,
+            full = i -> plot_avg(
+                objs;
+                ch = clabels[i], names, band, se, bl, xlabel, ylabel, yrev, zl, leg,
+                mono,
+            ),
+            ylim = ylim,
+            xlabel = xl,
+            ylabel = yl,
+            title = tt,
+            yrev = yrev,
+            zl = zl,
+            leg = leg,
+            mono = mono,
+            gui = gui,
+            wtitle = "plot_avg()",
+        )
+    end
+
+    # channels of each object used for the mean
+    sel = [
+        exclude_bad_channels && length(chi) > 1 ? findall(.!@view(bad[:, k])) :
+        collect(eachindex(chi)) for k in eachindex(objs)
+    ]
+    any(isempty, sel) && throw(ArgumentError("All channels are bad."))
+    ga = [wave(k, sel[k]) for k in eachindex(objs)]
+    warn()
+    ch_str =
+        length(chi) > 1 ? "mean of $(length(chi)) channels" :
+        clabels[1] * (any(bad) ? " (bad)" : "")
+    xl, yl, tt = _set_defaults(
+        xlabel, ylabel, title, "Time [ms]", "Amplitude [$unit]",
+        "$resp amplitude, $ch_str" * band_str,
+    )
+    GLMakie.activate!(; title = "plot_avg()")
+    fig = GLMakie.Figure(; size = (900, 450))
+    ax = _lines_axis(
+        fig;
+        xlabel = xl, ylabel = yl, title = tt, xaxis = :time, xscale = :lin,
+        yreversed = yrev,
+    )
+    zl && GLMakie.vlines!(ax, 0; color = :gray, linestyle = :dash, linewidth = 2)
+    GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
+    ys = _group_lines!(
+        ax, ms, ga;
+        labels = names,
+        colors = _group_colors(length(objs); mono = mono),
+        band = band !== :none,
+    )
+    # symmetric around 0, as in the plots of one average
+    y = 1.08 * maximum(abs, ys; init = 0.0)
+    y == 0 && (y = 1.0)
+    GLMakie.xlims!(ax, ms[1], ms[end])
+    GLMakie.ylims!(ax, (yrev ? (y, -y) : (-y, y))...)
+
+    leg && _side_legend!(fig, ax)
+    gui && _hover_readout!(ax; xunits = "ms")
+
+    return fig
+end
+
+# default names of the averages in a legend: their conditions, if they are different
+function _avg_names(objs::Vector{NA.NEURO})::Vector{String}
+    c = [String(_epochs_table(o).condition[1]) for o in objs]
+    return any(isempty, c) || !allunique(c) ? ["average $k" for k in eachindex(objs)] : c
+end
+
+# average (epoch 1) of the channels `ch` (their mean) without the baseline `bl`, its band over the
+# single epochs (no single epochs: missing values), the number of averaged epochs `n` (0: not
+# known) and `differs`: the average is not the mean of the single epochs
+function _avg_band(
+    obj::NA.NEURO, ch::Vector{Int64}, bl::Tuple{Real, Real}, band::Symbol,
+)::NamedTuple
+    # (epochs × samples)
+    x = permutedims(dropdims(mean(@view(obj.data[ch, :, :]); dims = 1); dims = 1))
+    if bl != (0, 0)
+        idx = vsearch(bl[1], obj.epoch_time):vsearch(bl[2], obj.epoch_time)
+        x = x .- mean(@view(x[:, idx]); dims = 2)
+    end
+    m = x[1, :]
+    n = _known_nave(obj)
+    ep_n = size(x, 1) - 1
+    h = fill(NaN, length(m))
+    differs = false
+    if ep_n > 1 && band !== :none
+        g = _ga_band(@view(x[2:end, :]), band)
+        h = g.ul .- g.m
+        differs = !isapprox(g.m, m; rtol = 1e-3)
+    end
+    return (; m, ll = m .- h, ul = m .+ h, n = ep_n > 0 ? ep_n : n, differs)
 end
 
 # small topographical maps at the time points `tm` (in milliseconds) in a row above the

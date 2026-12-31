@@ -1422,6 +1422,13 @@ s, x, y = NA._interpolate2d(rand(10), rand(10), rand(10), 500, :sib)
 @test_throws ArgumentError NA._log_flim([-1.0, 0.0], (0, 2), :log)
 @test NA._trace_colors(3; mono = false, black = true) == fill(:black, 3)
 @test length(NA._trace_colors(4; mono = true, black = false)) == 4
+# colors of groups: the palette of Wong first, 14 different colors, then repeated
+@test NA._group_colors(7) == NA.GLMakie.Makie.wong_colors()
+@test allunique(NA._group_colors(14)) && NA._group_colors(15)[15] == NA._group_colors(1)[1]
+@test NA._group_colors(3; mono = true) == NA._trace_colors(3; mono = true)
+let c = NA._group_colors(14), d = NA.GLMakie.Makie.Colors.colordiff
+    @test minimum(d(c[i], c[j]) for i = 2:14 for j = 1:(i - 1)) > 20
+end
 @test NA._bernstein(1, 2; steps = 3) ≈ [0.0, 0.5, 0.0]
 # quadratic Bézier: the curve passes through the end points, midpoint = (P0 + 2 P1 + P2) / 4
 bx, by = NA._bernstein_poly([0, 1, 2], [0, 2, 0]; steps = 3)

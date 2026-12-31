@@ -7,6 +7,7 @@
 # - `_plot_3d()`: values over x of several channels as a 3D waterfall or surface
 # - `_plot_tfmap()`: map of values over x and y (e.g. time-frequency), with a color bar
 # - `_group_lines!()`: grand averages of groups over x (mean and band), into an axis
+# - `_sig_bars!()`: bars over significant points, into an axis
 # - `_tfmap_axis()`, `_tfmap!()`, `_mask_contour!()`: a map and its significant regions, into
 #   an axis (several maps in one figure)
 # - `_coi_shade!()`: cone of influence of a wavelet map (regions affected by edge effects)
@@ -14,6 +15,7 @@
 # - `_polar_profile!()`: closed profile of values over phases (e.g. amplitude over phase bins)
 # - `_phase_axis()`, `_phase_bars!()`: values over phase bins as bars (phase in degrees)
 # - `_topo_grid()` (plot_topo_grid.jl): small plots at the channel locations
+# - `_plot_group_topo()` (plot_topo_grid.jl): grand averages of groups at the channel locations
 # - `_mask_segments!()`: marked (e.g. significant) segments of lines, into an axis
 # - `_plot_events()`: events over x (e.g. time) in rows, with their durations
 # - `_plot_wave_measures()`: waveforms in small plots with their measurement window and measured
@@ -581,9 +583,20 @@ function _cell_lims(x::AbstractVector)::Tuple{Float64, Float64}
     return (x[1] - d, x[end] + d)
 end
 
-# colors of groups: the categorical palette (Wong), or gray levels (`mono`)
+# categorical palette: the 7 colors of Wong (2011) and 7 more, as different from them and from each
+# other (also in color blindness) as these 7; not similar to black (difference of groups), light
+# gray (bad channels) and red (significant points)
+const _GROUP_PALETTE = [
+    GLMakie.Makie.wong_colors()
+    GLMakie.to_color.([
+        "#770022", "#224433", "#332288", "#665566", "#8844FF", "#778822", "#AACC99",
+    ])
+]
+
+# colors of groups: the categorical palette (repeated for > 14 groups), or gray levels (`mono`)
 _group_colors(n::Int64; mono::Bool = false)::Vector =
-    mono ? _trace_colors(n; mono = true) : GLMakie.Makie.wong_colors()[mod1.(1:n, 7)]
+    mono ? _trace_colors(n; mono = true) :
+    _GROUP_PALETTE[mod1.(1:n, length(_GROUP_PALETTE))]
 
 """
     _group_lines!(ax, x, ga; <keyword arguments>)
@@ -594,13 +607,14 @@ Grand averages of several groups over `x` in the axis `ax`: the means with their
 
 - `ax::GLMakie.Axis`
 - `x::AbstractVector`: x-axis values
-- `ga::AbstractVector`: grand average of each group: named tuple with the fields `m` (mean), `ll`, `ul` (band limits) and `n` (number of subjects)
-- `labels::Vector{String}`: group names (legend: name and `n`)
+- `ga::AbstractVector`: grand average of each group: named tuple with the fields `m` (mean), `ll`, `ul` (band limits) and `n` (number of subjects or epochs; 0: not known)
+- `labels::Vector{String}`: group names (legend: name and `n`, if known)
 - `colors::AbstractVector=_group_colors(length(ga))`: group colors
 - `band::Bool=true`: if `true`, draw the bands
 - `subjects::Union{Nothing, AbstractVector}=nothing`: values of the subjects of each group, shape (subject, length of `x`), drawn thin and light
 - `gd::Union{Nothing, NamedTuple}=nothing`: difference of two groups (`m`, `ll`, `ul`)
 - `gd_label::String=""`: legend label of the difference
+- `lw::Real=2`: line width of the means
 
 # Returns
 
@@ -616,6 +630,7 @@ function _group_lines!(
     subjects::Union{Nothing, AbstractVector} = nothing,
     gd::Union{Nothing, NamedTuple} = nothing,
     gd_label::String = "",
+    lw::Real = 2,
 )::Vector{Float64}
     length(labels) == length(ga) == length(colors) ||
         throw(ArgumentError("labels, colors and ga must have the same length."))
@@ -640,16 +655,41 @@ function _group_lines!(
         end
     end
     for (l, g) in enumerate(ga)
-        GLMakie.lines!(ax, x, g.m; color = colors[l], linewidth = 2,
-            label = "$(labels[l]) (n = $(g.n))")
+        GLMakie.lines!(ax, x, g.m; color = colors[l], linewidth = lw,
+            label = _group_label(labels[l], g.n))
         append!(ys, g.m)
     end
     if !isnothing(gd)
-        GLMakie.lines!(ax, x, gd.m; color = :black, linewidth = 2, linestyle = :dash,
+        GLMakie.lines!(ax, x, gd.m; color = :black, linewidth = lw, linestyle = :dash,
             label = gd_label)
         append!(ys, gd.m)
     end
     return Base.filter(isfinite, ys)
+end
+
+# legend label of a group: its name and the number of subjects or epochs (0: not known)
+_group_label(label::String, n::Int64)::String = n > 0 ? "$label (n = $n)" : label
+
+# bars at the height `y` over the significant points (`true` in `sig`) of the axis `x`; returns the
+# number of the bars
+function _sig_bars!(
+    ax::GLMakie.Axis,
+    x::AbstractVector,
+    sig::AbstractVector{Bool},
+    y::Real;
+    mono::Bool = false,
+    lw::Real = 6,
+)::Int64
+    dx = length(x) > 1 ? (x[2] - x[1]) / 2 : 0.0
+    runs = _true_runs(sig)
+    for (r, (a, b)) in enumerate(runs)
+        GLMakie.lines!(
+            ax, [x[a] - dx, x[b] + dx], [y, y];
+            color = mono ? :black : :red, linewidth = lw, linecap = :butt,
+            label = r == 1 ? "significant" : nothing,
+        )
+    end
+    return length(runs)
 end
 
 # polar axis for phases (no radial ticks; zoom locked)

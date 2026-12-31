@@ -18,10 +18,15 @@ Plot group ERPs (ERFs for MEG) of a study: the grand average of each level of a 
 
 The recordings of one subject are averaged first (unless `factor = :session`), so each subject counts once. With several channels, the ERP of each subject is the mean of the channels (region of interest); bad channels of a subject (`NaN`) are left out of its mean.
 
+With `type = :topo` the same plot is drawn for each channel at its location on the head; in the interactive window a left click on a small plot opens it enlarged.
+
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `ch::Union{String, Vector{String}}`: channel, or channels averaged as a region of interest
+- `ch::Union{String, Vector{String}}`: channel, or channels averaged as a region of interest; `type = :topo`: the plotted channels; `"all"`: all channels of the measure
+- `type::Symbol=:normal`: plot type:
+    - `:normal`: one plot of the channel or of the region of interest
+    - `:topo`: small plots of all selected channels at their locations
 - `factor::Symbol=:condition`: factor whose levels are plotted: `:condition` or `:session` (within subjects), or a design column, e.g. `:group` (between subjects)
 - `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
@@ -30,18 +35,20 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `subjects::Bool=false`: if `true`, draw the ERPs of the subjects behind the grand averages (thin lines in the colors of their levels)
 - `diff::Bool=false`: if `true`, add the difference wave of the two plotted levels (first − second, dashed black line, with its band): for within-subject factors the mean of the differences of the subjects with data of both levels, for between-subject factors the difference of the grand averages (band: Welch standard error; no band for `band = :sd`)
 - `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the `:avg` measure; its significant time points (`mask`) at the plotted channel(s) (with several channels: at any of them) are drawn as bars below the waveforms
+- `ylim::Union{Symbol, Tuple{Real, Real}}=:common`: y-axis of the small plots (`type = :topo`): `:common` (the same for all channels), `:channel` (each channel scaled separately) or the given limits
+- `locs::Union{Nothing, DataFrame}=nothing`: channel locations (`type = :topo`); `nothing`: the locations of the first recording
 - `xlabel::String="default"`: x-axis label
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `yrev::Bool=false`: if `true`, reverse the y-axis (negative up)
 - `zl::Bool=true`: if `true`, draw a vertical line at t = 0
-- `leg::Bool=true`: if `true`, draw a legend (outside the plot, on the right)
+- `leg::Bool=true`: if `true`, draw a legend (outside the plot, on the right; `type = :topo`: in the upper right corner)
 - `mono::Bool=false`: if `true`, use a monochrome palette
-- `gui::Bool=true`: if `true`, the plot is interactive: level, time and amplitude under the mouse cursor
+- `gui::Bool=true`: if `true`, the plot is interactive: level, time and amplitude under the mouse cursor; the figure is returned, except for `type = :topo` (the window is kept open)
 
 # Returns
 
-- `GLMakie.Figure`: the plotted figure
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` for `type = :topo` with `gui = true` (the figure is shown in the interactive window)
 
 # See also
 
@@ -52,11 +59,14 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 ```julia
 st = study_stats(study, :avg; factor = :condition)
 plot_study_avg(study; ch = "Pz", factor = :condition, diff = true, stats = st)
+# all channels at their locations
+plot_study_avg(study; ch = "all", type = :topo, stats = st, gui = false)
 ```
 """
 function plot_study_avg(
     study::NA.STUDY;
     ch::Union{String, Vector{String}},
+    type::Symbol = :normal,
     factor::Symbol = :condition,
     levels::Union{Nothing, Vector{String}} = nothing,
     condition::Union{Nothing, String} = nothing,
@@ -65,6 +75,8 @@ function plot_study_avg(
     subjects::Bool = false,
     diff::Bool = false,
     stats::Union{Nothing, NamedTuple} = nothing,
+    ylim::Union{Symbol, Tuple{Real, Real}} = :common,
+    locs::Union{Nothing, DataFrame} = nothing,
     xlabel::String = "default",
     ylabel::String = "default",
     title::String = "default",
@@ -73,12 +85,13 @@ function plot_study_avg(
     leg::Bool = true,
     mono::Bool = false,
     gui::Bool = true,
-)::GLMakie.Figure
+)::Union{Nothing, GLMakie.Figure}
     # validate
+    _check_var(type, [:normal, :topo], "type")
     _check_var(band, [:ci95, :se, :sd, :none], "band")
     m = _study_measure(study, :avg)
     d, idx = _study_measure_rows(study, m)
-    chs = ch isa String ? [ch] : ch
+    chs = ch == "all" && !("all" in m.labels) ? copy(m.labels) : vcat(ch)
     isempty(chs) && throw(ArgumentError("No channels selected."))
     chi = indexin(chs, m.labels)
     any(isnothing, chi) && throw(
@@ -90,8 +103,8 @@ function plot_study_avg(
     length(unique(m.unit[chi])) == 1 ||
         throw(ArgumentError("All channels must have the same unit."))
 
-    # levels of the factor: subject ERPs (subject × time) and subject IDs of each level
-    lv, S, subj = _study_level_avgs(m, d, idx, chi; factor, levels, condition, group)
+    # levels of the factor: subject ERPs (subject × channel × time) and subject IDs
+    lv, A, ids = _study_level_data(m, d, idx; factor, levels, condition, group)
     length(lv) >= 1 || throw(ArgumentError("No levels to plot."))
     diff && length(lv) != 2 &&
         throw(ArgumentError("diff requires 2 levels (levels: $(join(lv, ", ")))."))
@@ -100,22 +113,7 @@ function plot_study_avg(
     unit = m.unit[chi[1]]
     within = factor in (:condition, :session)
 
-    # grand averages and their bands
-    ga = [_ga_band(s, band) for s in S]
-    if diff
-        if within
-            # subjects with data of both levels: the mean of their differences
-            common = intersect(subj[1], subj[2])
-            length(common) >= 2 ||
-                throw(ArgumentError("diff requires ≥ 2 subjects with data of both levels."))
-            D = S[1][indexin(common, subj[1]), :] .- S[2][indexin(common, subj[2]), :]
-            gd = _ga_band(D, band)
-        else
-            gd = _ga_band_welch(S[1], S[2], band)
-        end
-    end
-
-    # significant time points at the plotted channel(s)
+    # significant time points of the plotted channels
     sig = nothing
     if !isnothing(stats)
         (haskey(stats, :kind) && stats.kind === :avg && haskey(stats, :mask)) ||
@@ -126,22 +124,67 @@ function plot_study_avg(
         any(isnothing, si) && throw(
             ArgumentError("Channels not in stats: $(join(chs[isnothing.(si)], ", "))."),
         )
-        sig = vec(any(stats.mask[Int64.(si), :]; dims = 1))
+        sig = stats.mask[Int64.(si), :]
+        any(sig) || _info("No significant time points at the plotted channel(s).")
     end
+
+    fl = factor === :condition ? "condition" : string(factor)
+    band_str =
+        band === :none ? "" :
+        band === :ci95 ? " (95% CI)" : band === :sd ? " (± SD)" : " (± SE)"
+    gd_label = diff ? "$(lv[1]) − $(lv[2])" : ""
+
+    # small plots at the channel locations
+    if type === :topo
+        xl, yl, tt = _set_defaults(
+            xlabel, ylabel, title,
+            "Time [s]", "Amplitude [$unit]", "Grand average ERP by $fl" * band_str,
+        )
+        D = [_level_avgs(A, ids, [c]) for c in chi]
+        return _plot_group_topo(
+            _study_grid_locs(study, d, chs, locs),
+            t,
+            [[_ga_band(s, band) for s in S] for (S, _) in D];
+            labels = string.(lv),
+            band = band !== :none,
+            subjects = subjects ? first.(D) : nothing,
+            gd = diff ?
+                 [_level_diff(S, subj, within, band; strict = false) for (S, subj) in D] :
+                 nothing,
+            gd_label = gd_label,
+            sig = sig,
+            full = i -> plot_study_avg(
+                study;
+                ch = chs[i], factor, levels, condition, group, band, subjects, diff,
+                stats,
+                xlabel, ylabel, yrev, zl, leg, mono,
+            ),
+            ylim = ylim,
+            xlabel = xl,
+            ylabel = yl,
+            title = tt,
+            yrev = yrev,
+            zl = zl,
+            leg = leg,
+            mono = mono,
+            gui = gui,
+            wtitle = "plot_study_avg()",
+        )
+    end
+
+    # mean of the channels: grand averages and their bands
+    S, subj = _level_avgs(A, ids, chi)
+    ga = [_ga_band(s, band) for s in S]
+    gd = diff ? _level_diff(S, subj, within, band) : nothing
 
     # prepare plot
     GLMakie.activate!(; title = "plot_study_avg()")
     fig = GLMakie.Figure(; size = (900, 450))
-    fl = factor === :condition ? "condition" : string(factor)
     ch_str = length(chs) == 1 ? chs[1] : "mean of $(length(chs)) channels"
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,
         "Time [s]", "Amplitude [$unit]",
-        "Grand average ERP, $ch_str, by $fl" *
-        (
-            band === :none ? "" :
-            band === :ci95 ? " (95% CI)" : band === :sd ? " (± SD)" : " (± SE)"
-        ),
+        "Grand average ERP, $ch_str, by $fl" * band_str,
     )
     ax = _lines_axis(
         fig;
@@ -163,8 +206,8 @@ function plot_study_avg(
         colors = _group_colors(length(lv); mono = mono),
         band = band !== :none,
         subjects = subjects ? S : nothing,
-        gd = diff ? gd : nothing,
-        gd_label = diff ? "$(lv[1]) − $(lv[2])" : "",
+        gd = gd,
+        gd_label = gd_label,
     )
     y1, y2 = isempty(ys) ? (-1.0, 1.0) : extrema(ys)
     y1 == y2 && (y1 -= 1; y2 += 1)
@@ -173,18 +216,10 @@ function plot_study_avg(
     if !isnothing(sig)
         # bars at the bottom of the plot (the top if the y-axis is reversed: below the
         # waveforms on the screen)
-        y_bar = y1 - 0.08 * (y2 - y1)
         y_lo = y1 - 0.13 * (y2 - y1)
-        dt = length(t) > 1 ? (t[2] - t[1]) / 2 : 0.0
-        runs = _true_runs(sig)
-        for (r, (a, b)) in enumerate(runs)
-            GLMakie.lines!(
-                ax, [t[a] - dt, t[b] + dt], [y_bar, y_bar];
-                color = mono ? :black : :red, linewidth = 6, linecap = :butt,
-                label = r == 1 ? "significant" : nothing,
-            )
-        end
-        isempty(runs) && _info("No significant time points at the plotted channel(s).")
+        _sig_bars!(
+            ax, t, vec(any(sig; dims = 1)), y1 - 0.08 * (y2 - y1); mono = mono,
+        )
     end
     GLMakie.ylims!(ax, yrev ? (y2 + pad, y_lo) : (y_lo, y2 + pad))
 
@@ -285,17 +320,7 @@ function plot_study_psd(
         throw(ArgumentError("diff requires 2 levels (levels: $(join(lv, ", ")))."))
     within = factor in (:condition, :session)
     ga = [_ga_band(s, band) for s in S]
-    if diff
-        if within
-            common = intersect(subj[1], subj[2])
-            length(common) >= 2 ||
-                throw(ArgumentError("diff requires ≥ 2 subjects with data of both levels."))
-            D = S[1][indexin(common, subj[1]), :] .- S[2][indexin(common, subj[2]), :]
-            gd = _ga_band(D, band)
-        else
-            gd = _ga_band_welch(S[1], S[2], band)
-        end
-    end
+    diff && (gd = _level_diff(S, subj, within, band))
 
     # significant frequencies at the plotted channel(s)
     sig = nothing
@@ -375,9 +400,17 @@ function _study_level_avgs(
     db::Bool = false,
 )
     lv, A, ids = _study_level_data(m, d, idx; factor, levels, condition, group, db)
+    return (lv, _level_avgs(A, ids, chi)...)
+end
+
+# mean of the channels `chi` in the levels `A` (subject × channel × time; IDs of the subjects:
+# `ids`): (subject × time) matrices without the subjects without data, and the IDs of their rows
+function _level_avgs(
+    A::Vector{Array{Float64}}, ids::Vector{Vector{String}}, chi::Vector{Int64},
+)::Tuple{Vector{Matrix{Float64}}, Vector{Vector{String}}}
     S = Matrix{Float64}[]
     subj = Vector{String}[]
-    for l in eachindex(lv)
+    for l in eachindex(A)
         # mean of the channels (bad channels: NaN, left out)
         R = fill(NaN, size(A[l], 1), size(A[l], 3))
         for k in axes(A[l], 1), j in axes(A[l], 3)
@@ -389,7 +422,42 @@ function _study_level_avgs(
         push!(S, R[has, :])
         push!(subj, ids[l][has])
     end
-    return lv, S, subj
+    return S, subj
+end
+
+# difference of two levels (first − second) with its band: `within` subjects: the mean of the
+# differences of the subjects with data of both levels, otherwise the difference of the grand
+# averages; fewer than 2 subjects: an error or (`strict = false`) missing values
+function _level_diff(
+    S::Vector{Matrix{Float64}}, subj::Vector{Vector{String}}, within::Bool, band::Symbol;
+    strict::Bool = true,
+)::NamedTuple
+    common = within ? intersect(subj[1], subj[2]) : String[]
+    if !strict && (within ? length(common) : minimum(length, subj)) < 2
+        x = fill(NaN, size(S[1], 2))
+        return (m = x, ll = x, ul = x, n = 0)
+    end
+    within || return _ga_band_welch(S[1], S[2], band)
+    length(common) >= 2 ||
+        throw(ArgumentError("diff requires ≥ 2 subjects with data of both levels."))
+    return _ga_band(
+        S[1][indexin(common, subj[1]), :] .- S[2][indexin(common, subj[2]), :], band,
+    )
+end
+
+# locations of the channels `chs` in a plane, in this order: from `locs` or of the first recording
+function _study_grid_locs(
+    study::NA.STUDY, d::DataFrame, chs::Vector{String}, locs::Union{Nothing, DataFrame},
+)::DataFrame
+    if isnothing(locs)
+        obj = _silent(() -> load_neuro(_study_path(study, d.file[1])))
+        return _plot_obj_locs(obj, Int64.(indexin(chs, labels(obj))))
+    end
+    r = indexin(chs, locs[!, :label])
+    any(isnothing, r) && throw(
+        ArgumentError("Channels not in locs: $(join(chs[isnothing.(r)], ", "))."),
+    )
+    return _locs_unit(locs)[Int64.(r), :]
 end
 
 # subject averages of the levels of `factor`: level names, (subject × channel × points...)
@@ -1632,9 +1700,7 @@ function plot_study_values(
     )
     _style_axis!(ax)
     kind === :avg && GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
-    colors =
-        mono ? _trace_colors(length(lv); mono = true) :
-        GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
+    colors = _group_colors(length(lv); mono = mono)
 
     # distributions
     for (l, y) in enumerate(vals)
@@ -1805,9 +1871,8 @@ function plot_study_covariate(
     ax = GLMakie.Axis(fig[1, 1]; xlabel = xl, ylabel = yl, title = tt, _AXIS_LOCK_KWARGS...)
     _style_axis!(ax)
     colors =
-        isnothing(by) ? [mono ? :black : GLMakie.Makie.wong_colors()[1]] :
-        mono ? _trace_colors(length(lv); mono = true) :
-        GLMakie.Makie.wong_colors()[mod1.(1:length(lv), 7)]
+        isnothing(by) ? [mono ? :black : _group_colors(1)[1]] :
+        _group_colors(length(lv); mono = mono)
 
     # regression line and its 95% confidence band
     n = length(x)

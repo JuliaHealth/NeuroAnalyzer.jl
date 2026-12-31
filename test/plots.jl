@@ -233,6 +233,127 @@ p = plot_avg(e10_h; ch = "eeg", tm = [100, 300], tm_topo = true, type = :gfp)
 # the text is on the side of the marked point (not of the cursor) with more space
 @test only(hover_label(p)).text_align[] == (:left, :top)
 
+@info "Test: plot_avg(): several averages"
+let e = keep_epoch(e10; ep = 1:10), kw = (; gui = false)
+    e.epochs.condition = repeat(["a", "b"]; inner = 5)
+    a = [average_epochs(e; condition = c) for c in ("a", "b")]
+    axs(fig) = NA._axes(fig)
+    lns(ax) = filter(p -> p isa GLMakie.Lines, ax.scene.plots)
+    leg_txt(fig) = [
+        x.label[] for l in fig.content if l isa GLMakie.Legend for
+        x in l.entrygroups[][1][2]
+    ]
+    p = plot_avg(a; ch = "Fp1", kw...)
+    x = lns(axs(p)[1])
+    c = get_channel(a[1]; ch = "Fp1")[1]
+    for k = 1:2
+        @test last.(x[k][1][]) ≈ a[k].data[c, :, 1]
+        @test first.(x[k][1][]) ≈ a[k].epoch_time .* 1000
+    end
+    @test leg_txt(p) == ["a (n = 5)", "b (n = 5)"]
+    @test axs(p)[1].title[] == "ERP amplitude, Fp1 (± SE)"
+    # symmetric y-axis; reversed
+    lim(ax) = extrema(ax.finallimits[])
+    @test lim(axs(p)[1])[1][2] ≈ -lim(axs(p)[1])[2][2]
+    @test axs(plot_avg(a; ch = "Fp1", yrev = true, mono = true, leg = false, kw...))[1].yreversed[]
+    # name and amplitude under the mouse cursor
+    p = plot_avg(a; ch = "Fp1", names = ["x", "y"])
+    v = a[2].data[c, 100, 1]
+    @test startswith(hover_at(p, a[2].epoch_time[100] * 1000, v), "y (n = 5)\n")
+
+    # bands: of the trials, without the baseline of each trial
+    z = a[1].data[c, :, 2:end]
+    s = NA.Statistics.std(z; dims = 2)[:] ./ sqrt(5)
+    g = NA._avg_band(a[1], [c], (0, 0), :se)
+    @test g.ul .- g.m ≈ s && g.m .- g.ll ≈ s && g.n == 5 && !g.differs
+    g = NA._avg_band(a[1], [c], (0, 0), :ci95)
+    @test g.ul .- g.m ≈ s .* 2.7764451 rtol = 1e-6
+    z = z .- NA.Statistics.mean(z[1:257, :]; dims = 1)
+    b = average_epochs(e; condition = "a", bl = (0, 1))
+    @test sr(b) == 256
+    g = NA._avg_band(b, [c], (0, 1), :sd)
+    @test g.ul .- g.m ≈ NA.Statistics.std(z; dims = 2)[:] && !g.differs
+    @test NA._avg_band(b, [c], (0, 0), :se).differs
+    # mean of the channels
+    p = plot_avg(a; ch = ["Fp1", "Fp2"], band = :none, kw...)
+    i = get_channel(a[1]; ch = ["Fp1", "Fp2"])
+    @test last.(lns(axs(p)[1])[1][1][]) ≈
+          NA.Statistics.mean(a[1].data[i, :, 1]; dims = 1)[:]
+    b = deepcopy(a)
+    b[1].header.recording[:bad_channel][i[1]] = true
+    p = plot_avg(b; ch = ["Fp1", "Fp2"], exclude_bad_channels = true, kw...)
+    @test last.(lns(axs(p)[1])[1][1][]) ≈ a[1].data[i[2], :, 1]
+
+    # small plots: the same scale, symmetric around 0
+    p = plot_avg(a; ch = "eeg", type = :topo, band = :none, kw...)
+    y = maximum(o -> maximum(abs, o.data[get_channel(o; ch = "eeg"), :, 1]), a)
+    @test lim(axs(p)[2])[2][2] ≈ 1.05 * y rtol = 1e-5
+    @test lim(axs(p)[2])[1][2] ≈ -1.05 * y rtol = 1e-5
+    @test leg_txt(p) == ["a (n = 5)", "b (n = 5)"]
+    n = count(q -> q isa GLMakie.Scatter, axs(p)[1].scene.plots)
+    @test n == length(get_channel(a[1]; ch = "eeg"))
+    # scale in the upper left, legend in the upper right corner; the figure is higher if the
+    # legend is long: small plots and the head outline are never covered
+    long = ["a long name of a condition, number $k" for k = 1:12]
+    q = plot_avg(repeat(a, 6); ch = "eeg", type = :topo, band = :none, names = long, kw...)
+    @test size(p.scene) == (1000, 1000)
+    @test size(q.scene)[1] == 1000 && 1000 < size(q.scene)[2] < 1150
+    # columns of the legend: as few as possible, read from top to bottom
+    @test NA._column_order(4, 1) == 1:4 && NA._column_order(5, 2) == [1, 4, 2, 5, 3]
+    @test NA._column_order(4, 3) == [1, 3, 4, 2]
+    @test all(sort(NA._column_order(n, k)) == 1:n for k = 1:3 for n = k:13)
+    nbanks(f) = only(x for x in f.content if x isa GLMakie.Legend).nbanks[]
+    @test nbanks(p) == 1 && nbanks(q) == 2
+    @test leg_txt(q) == [long[k] * " (n = 5)" for k in NA._column_order(12, 2)]
+    for f in (p, q)
+        ax, sc = axs(f)
+        l = only(x for x in f.content if x isa GLMakie.Legend)
+        bs = (sc.layoutobservables.computedbbox[], l.layoutobservables.computedbbox[])
+        @test maximum(bs[1])[1] < minimum(bs[2])[1]
+        vp, fl = ax.scene.viewport[], ax.finallimits[]
+        u = GLMakie.widths(vp) ./ GLMakie.widths(fl)
+        @test u[1] ≈ u[2] rtol = 0.01
+        px(pt) = (pt .- minimum(fl)) .* u .+ minimum(vp)
+        for m in filter(x -> x isa GLMakie.Scatter, ax.scene.plots)
+            c, w = px(only(m[1][])), m.markersize[] .* u ./ 2
+            @test !any(b -> all(minimum(b) .< c .+ w) && all(maximum(b) .> c .- w), bs)
+        end
+        @test !any(b -> any(t -> px((cosd(t), sind(t))) in b, 0:180), bs)
+        @test !any(b -> px((0, 1.1)) in b, bs)
+    end
+    @test plot_avg(b; ch = ["Fp1", "Cz"], type = :topo, ylim = :channel, yrev = true,
+        leg = false, kw...) isa GLMakie.Figure
+    p = plot_avg(a[1:1]; ch = ["Fp1", "Cz"], type = :topo, ylim = (-10, 20), band = :ci95,
+        kw...)
+    @test lim(axs(p)[2])[1][2] ≈ -10 && lim(axs(p)[2])[2][2] ≈ 20
+
+    # averages without single epochs; standard errors of ERPLAB
+    f = joinpath(testfiles_path, "eeg", "avg-test-erplab.erp")
+    b, se = import_erpset(f)[1:4], import_erpset(f; sem = true)
+    p = plot_avg(b; se = se, ch = "PO8", kw...)
+    @test leg_txt(p)[1] == "Faces, Correct (n = 52)"
+    bnd = filter(q -> q isa GLMakie.Band, axs(p)[1].scene.plots)
+    c = get_channel(b[1]; ch = "PO8")[1]
+    @test length(bnd) == 4
+    @test last.(bnd[1][2][]) ≈ b[1].data[c, :, 1] .+ se[1].data[c, :, 1] rtol = 1e-5
+    @test plot_avg(b; ch = ["PO7", "PO8"], type = :topo, se = se, band = :ci95, kw...) isa
+          GLMakie.Figure
+
+    @test_throws ArgumentError plot_avg(NA.NEURO[]; ch = "Fp1", kw...)
+    @test_throws ArgumentError plot_avg(a; ch = "Fp1", names = ["a"], kw...)
+    @test_throws ArgumentError plot_avg(a; ch = "Fp1", type = :stack, kw...)
+    @test_throws ArgumentError plot_avg(a; ch = "Fp1", band = :x, kw...)
+    @test_throws ArgumentError plot_avg(a; ch = "eeg", type = :topo, ylim = :x, kw...)
+    @test_throws ArgumentError plot_avg(a; ch = "eeg", type = :topo, ylim = (1, 0), kw...)
+    @test_throws ArgumentError plot_avg(b; ch = "PO8", se = se[1:2], kw...)
+    @test_throws ArgumentError plot_avg(b; ch = "PO8", se = se, band = :sd, kw...)
+    @test_throws ArgumentError plot_avg(b; ch = ["PO7", "PO8"], se = se, kw...)
+    @test_throws "time axis" plot_avg([a[1], b[1]]; ch = "Fp1", kw...)
+    @test_throws "Channels not in all" plot_avg(
+        [a[1], keep_channel(a[2]; ch = "Cz")]; ch = "Fp1", kw...,
+    )
+end
+
 @info "Test: plot_avg_measures()"
 # the points under the mouse cursor are the values of avg_measures()
 w_m = (t = (0.2, 0.8), peak = :pos)

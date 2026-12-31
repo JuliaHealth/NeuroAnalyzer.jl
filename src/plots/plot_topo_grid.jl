@@ -41,6 +41,7 @@ Plot a small plot for every channel at its location (a row of `locs`), on a head
 - `head::Bool=true`: if `true`, draw head outline
 - `gui::Bool=true`: if `true`, keep window open and interactive
 - `wtitle::String="plot_topo_grid()"`: window title
+- `corners!::Union{Nothing, Function}=nothing`: `corners!(pos)` draws legends into the upper corners of the plot (the grid position `pos`) and returns their layouts (`Vector{GLMakie.GridLayout}`); the small plots and the figure are larger then, the figure is higher if the legends would cover small plots or the head outline
 
 # Returns
 
@@ -57,6 +58,7 @@ function _topo_grid(
     head::Bool = true,
     gui::Bool = true,
     wtitle::String = "plot_topo_grid()",
+    corners!::Union{Nothing, Function} = nothing,
 )::Union{Nothing, GLMakie.Figure}
     ch_n = DataFrames.nrow(locs)
     ch_n >= 1 || throw(ArgumentError("locs must contain ≥ 1 channel."))
@@ -65,7 +67,7 @@ function _topo_grid(
             "Length of labels ($(length(labels))) and number of locs ($ch_n) must be equal.",
         ),
     )
-    plot_size, marker_size = _topo_grid_sizes(ch_n, gui)
+    plot_size, marker_size = _topo_grid_sizes(ch_n, gui || !isnothing(corners!))
     loc_x, loc_y = _topo_grid_xy(locs, cart)
 
     # small plots, rendered as images
@@ -100,7 +102,7 @@ function _topo_grid(
     ax = GLMakie.Axis(
         fig[1, 1];
         title = title,
-        titlesize = gui ? 18 : 12,
+        titlesize = gui || !isnothing(corners!) ? 18 : 12,
         aspect = 1,
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
@@ -125,6 +127,29 @@ function _topo_grid(
         )
     end
 
+    if !isnothing(corners!)
+        # (the legends stay next to the head outline in a wide window)
+        GLMakie.colsize!(fig.layout, 1, GLMakie.Aspect(1, 1.0))
+        gls = corners!(fig[1, 1])
+        # room above the plot, if the legends cover small plots or the head outline
+        tops =
+            [(x - box_w / 2, x + box_w / 2, y + box_h / 2) for (x, y) in zip(loc_x, loc_y)]
+        if head
+            append!(tops, ((cosd(a), cosd(a), sind(a)) for a = 0:180))
+            # (nose, see `_draw_head_outline!()`)
+            append!(tops, ((x, x, 1.12 - 0.6 * abs(x)) for x = -0.2:0.02:0.2))
+        end
+        room = _corner_columns!(ax.scene.viewport[], lim, gls, tops)
+        if room > 0
+            r = 2 * lim / (2 * lim + room)
+            GLMakie.ylims!(ax, (-lim, lim + room))
+            ax.aspect = r
+            GLMakie.colsize!(fig.layout, 1, GLMakie.Aspect(1, r))
+            px = GLMakie.widths(ax.scene.viewport[])[2] * (1 / r - 1)
+            GLMakie.resize!(fig, plot_size[1], plot_size[2] + round(Int64, px))
+        end
+    end
+
     if gui
         # left click on a small plot: full plot of the channel in a new window
         if !isnothing(full)
@@ -145,6 +170,61 @@ function _topo_grid(
     end
 
     return gui ? nothing : fig
+end
+
+# additional height of the plot (data units) needed by the legends `gls` in its upper corners;
+# `vp`: area of the axis (pixels; limits: -`lim` to `lim`), `tops`: left and right side and the
+# top of everything that must not be covered (data units)
+function _corner_room(
+    vp::GLMakie.Rect2,
+    lim::Real,
+    gls::Vector{GLMakie.GridLayout},
+    tops::Vector{<:NTuple{3, Real}},
+)::Float64
+    u = 2 * lim / GLMakie.widths(vp)[1]
+    room = 0.0
+    for gl in gls
+        bb = gl.layoutobservables.computedbbox[]
+        x1, y1 = (GLMakie.minimum(bb) .- GLMakie.minimum(vp)) .* u .- lim
+        x2 = x1 + GLMakie.widths(bb)[1] * u
+        for (l, r, t) in tops
+            l < x2 && r > x1 && (room = max(room, t - y1))
+        end
+    end
+    return room
+end
+
+# number of columns (1 to 3) of the legend in the corners `gls`: the lowest one of those needing
+# the least additional height, without covering the other corner; returns this height, see
+# `_corner_room()`; the names are ordered down the columns
+function _corner_columns!(
+    vp::GLMakie.Rect2,
+    lim::Real,
+    gls::Vector{GLMakie.GridLayout},
+    tops::Vector{<:NTuple{3, Real}},
+)::Float64
+    legs = [c for gl in gls for c in GLMakie.contents(gl) if c isa GLMakie.Legend]
+    isempty(legs) && return _corner_room(vp, lim, gls, tops)
+    leg = only(legs)
+    ttl, entries = only(leg.entrygroups[])
+    rooms = map(1:min(3, length(entries))) do k
+        leg.entrygroups = [(ttl, entries[_column_order(length(entries), k)])]
+        leg.nbanks = k
+        bbs = [gl.layoutobservables.computedbbox[] for gl in gls]
+        k > 1 && GLMakie.maximum(bbs[1])[1] > GLMakie.minimum(bbs[end])[1] && return Inf
+        return _corner_room(vp, lim, gls, tops)
+    end
+    k = findfirst(<=(minimum(rooms) + 0.01), rooms)
+    leg.entrygroups = [(ttl, entries[_column_order(length(entries), k)])]
+    leg.nbanks = k
+    return rooms[k]
+end
+
+# order of `n` entries of a legend filled row by row, for `k` columns read from top to bottom
+function _column_order(n::Int64, k::Int64)::Vector{Int64}
+    # first entry of each column: the first columns are longer, if the last row is not full
+    first_of = cumsum([1; [div(n - c, k) + 1 for c = 1:(k - 1)]])
+    return [first_of[mod1(i, k)] + div(i - 1, k) for i = 1:n]
 end
 
 # common or per-channel range of the values: `:common` (the range of all channels), `:channel`
@@ -418,4 +498,185 @@ function _topo_grid_locs(locs::DataFrame, ch_n::Int64)::DataFrame
     )
     # locations are stored in their original units: scale the montage to the unit sphere
     return _locs_unit(locs)
+end
+
+"""
+    _plot_group_topo(locs, x, G; <keyword arguments>)
+
+Grand averages of several groups over `x` (means with their bands, see `_group_lines!()`) as small plots at the channel locations, with the axes of the small plots in the upper left corner and a legend in the upper right corner.
+
+# Arguments
+
+- `locs::DataFrame`: channel locations, one row per channel
+- `x::AbstractVector`: x-axis values
+- `G::Vector{<:AbstractVector}`: for each channel, the grand averages of the groups (`ga` of `_group_lines!()`)
+- `labels::Vector{String}`: names of the groups
+- `n::Vector{Int64}=[maximum(g[l].n for g in G) for l in eachindex(labels)]`: numbers of subjects or epochs of the groups in the legend (0: not known)
+- `band::Bool=true`: if `true`, draw the bands
+- `subjects::Union{Nothing, Vector{<:AbstractVector}}=nothing`: for each channel, the values of the subjects of each group
+- `gd::Union{Nothing, Vector{<:NamedTuple}}=nothing`: for each channel, the difference of two groups
+- `gd_label::String=""`: name of the difference
+- `sig::Union{Nothing, AbstractMatrix{Bool}}=nothing`: significant points, shape (channel, length of `x`), drawn as bars below the lines
+- `bad::AbstractMatrix{Bool}=falses(length(G), length(labels))`: bad channels, shape (channel, group): drawn in light gray, the small plot is labeled "(bad)"
+- `full::Union{Nothing, Function}=nothing`: `full(idx)` returns the enlarged plot of the channel `idx`
+- `ylim::Union{Symbol, Tuple{Real, Real}}=:common`: range of the y-axis: `:common` (the same for all channels, symmetric around 0), `:channel` (each channel scaled separately) or the given limits
+- `xlabel::String=""`, `ylabel::String=""`, `title::String=""`: labels of the axes and title of the plot
+- `yrev::Bool=false`: if `true`, reverse the y-axis
+- `zl::Bool=true`: if `true`, draw a vertical line at `x` = 0
+- `leg::Bool=true`: if `true`, draw the legend
+- `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, keep window open and interactive
+- `wtitle::String="plot()"`: window title
+
+# Returns
+
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true`
+"""
+function _plot_group_topo(
+    locs::DataFrame,
+    x::AbstractVector,
+    G::Vector{<:AbstractVector};
+    labels::Vector{String},
+    n::Vector{Int64} = [maximum(g[l].n for g in G) for l in eachindex(labels)],
+    band::Bool = true,
+    subjects::Union{Nothing, Vector{<:AbstractVector}} = nothing,
+    gd::Union{Nothing, Vector{<:NamedTuple}} = nothing,
+    gd_label::String = "",
+    sig::Union{Nothing, AbstractMatrix{Bool}} = nothing,
+    bad::AbstractMatrix{Bool} = falses(length(G), length(labels)),
+    full::Union{Nothing, Function} = nothing,
+    ylim::Union{Symbol, Tuple{Real, Real}} = :common,
+    xlabel::String = "",
+    ylabel::String = "",
+    title::String = "",
+    yrev::Bool = false,
+    zl::Bool = true,
+    leg::Bool = true,
+    mono::Bool = false,
+    gui::Bool = true,
+    wtitle::String = "plot()",
+)::Union{Nothing, GLMakie.Figure}
+    ylim isa Symbol && _check_var(ylim, [:common, :channel], "ylim")
+    ylim isa Tuple &&
+        (ylim[1] < ylim[2] || throw(ArgumentError("ylim[1] must be < ylim[2].")))
+    colors = _group_colors(length(labels); mono = mono)
+
+    # range of everything drawn in a small plot, symmetric around 0, with room for the bars
+    function range_of(idx)
+        v = Float64[]
+        for g in G[idx]
+            append!(v, g.m)
+            band && append!(v, g.ll, g.ul)
+        end
+        isnothing(subjects) || append!(v, (vec(q) for q in subjects[idx])...)
+        if !isnothing(gd)
+            append!(v, gd[idx].m)
+            band && append!(v, gd[idx].ll, gd[idx].ul)
+        end
+        y = maximum(abs, Base.filter(isfinite, v); init = 0.0)
+        return y * (isnothing(sig) ? 1.05 : 1.2)
+    end
+    limits(y) = y == 0 ? (-1.0, 1.0) : (-y, y)
+    ys = [range_of(idx) for idx in eachindex(G)]
+    lims =
+        ylim isa Tuple ? fill(Float64.(ylim), length(G)) :
+        ylim === :common ? fill(limits(maximum(ys)), length(G)) : limits.(ys)
+
+    # axes and lines at 0 of the small plots and of the scale
+    function zero_lines!(ax, yl)
+        GLMakie.hlines!(ax, 0; color = :gray, linewidth = 0.5)
+        zl && x[1] < 0 < x[end] &&
+            GLMakie.vlines!(ax, 0; color = :gray, linestyle = :dash, linewidth = 1)
+        GLMakie.xlims!(ax, x[1], x[end])
+        GLMakie.ylims!(ax, (yrev ? reverse(yl) : yl)...)
+        return nothing
+    end
+    function draw!(ax, idx)
+        _group_lines!(
+            ax, x, G[idx];
+            labels = labels,
+            colors = [
+                b ? GLMakie.to_color(:lightgray) : GLMakie.to_color(c) for
+                (b, c) in zip(@view(bad[idx, :]), colors)
+            ],
+            band = band,
+            subjects = isnothing(subjects) ? nothing : subjects[idx],
+            gd = isnothing(gd) ? nothing : gd[idx],
+            gd_label = gd_label,
+            lw = 1,
+        )
+        yl = lims[idx]
+        isnothing(sig) || _sig_bars!(
+            ax, x, @view(sig[idx, :]), yl[1] + 0.05 * (yl[2] - yl[1]); mono = mono,
+            lw = 3,
+        )
+        return zero_lines!(ax, yl)
+    end
+
+    # upper left corner: axes of the small plots, upper right corner: names of the groups
+    function corners!(pos)
+        corner(halign) =
+            pos[1, 1] = GLMakie.GridLayout(;
+                halign = halign, valign = :top, tellwidth = false, tellheight = false,
+                alignmode = GLMakie.Outside(10, 10, 5, 5),
+            )
+        gls = [corner(:left)]
+        if leg
+            el = Any[GLMakie.LineElement(; color = c, linewidth = 2) for c in colors]
+            tx = [_group_label(l, k) for (l, k) in zip(labels, n)]
+            if !isnothing(gd)
+                push!(
+                    el,
+                    GLMakie.LineElement(; color = :black, linewidth = 2, linestyle = :dash),
+                )
+                push!(tx, gd_label)
+            end
+            if !isnothing(sig) && any(sig)
+                push!(
+                    el,
+                    GLMakie.LineElement(; color = mono ? :black : :red, linewidth = 6),
+                )
+                push!(tx, "significant")
+            end
+            push!(gls, corner(:right))
+            GLMakie.Legend(gls[2][1, 1], el, tx; labelsize = 12, rowgap = 0,
+                tellheight = true)
+        end
+        ax = GLMakie.Axis(
+            gls[1][1, 1];
+            height = 85,
+            width = 170,
+            title = ylim === :channel ? "channels scaled separately" : "scale",
+            titlesize = 12,
+            xlabel = xlabel,
+            ylabel = ylabel,
+            xlabelsize = 12,
+            ylabelsize = 12,
+            xticks = LinearTicks(4),
+            yticks = LinearTicks(3),
+            xticklabelsize = 10,
+            yticklabelsize = 10,
+            xgridvisible = false,
+            ygridvisible = false,
+            _AXIS_LOCK_KWARGS...,
+        )
+        zero_lines!(ax, lims[1])
+        ylim === :channel && (ax.yticklabelsvisible = ax.yticksvisible = false)
+        return gls
+    end
+
+    clabels = Vector{String}(locs.label)
+    return _topo_grid(
+        locs,
+        draw!;
+        full = full,
+        labels = [
+            any(@view(bad[idx, :])) ? clabels[idx] * " (bad)" : clabels[idx] for
+            idx in eachindex(clabels)
+        ],
+        title = title,
+        gui = gui,
+        wtitle = wtitle,
+        corners! = corners!,
+    )
 end

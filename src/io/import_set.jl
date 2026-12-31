@@ -424,7 +424,8 @@ function _set_locs(chanlocs, clabels::Vector{String})::DataFrame
         any(isnothing, p) && continue
         has_loc[idx] = true
         x[idx], y[idx], z[idx] = p
-        theta[idx], radius[idx] = something(t, 0.0), something(r, 0.0)
+        # (EEGLAB: degrees clockwise from the x axis)
+        theta[idx], radius[idx] = mod(-something(t, 0.0), 360), something(r, 0.0)
         phi_sph[idx] = something(val("sph_phi", idx), 0.0)
         radius_sph[idx] = something(val("sph_radius", idx), 0.0)
         theta_sph[idx] = something(val("sph_theta", idx), 0.0)

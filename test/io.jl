@@ -395,6 +395,15 @@ let f_txt = joinpath(testfiles_path, "events", "events-test-erplab.txt"),
         @test s ./ sqrt(nepochs(m) - 1) ≈ se[k].data[i, :, :]
     end
     @test avg_diff(a[1], a[2]).data ≈ a[5].data
+    # polar coordinates of the electrodes: on the same side of the head as the Cartesian ones
+    for o in (a[1], e), (c, x) in ((:loc_x, cosd), (:loc_y, sind))
+        l = o.locs
+        @test nrow(l) >= 3
+        @test sign.(round.(l.loc_radius .* x.(l.loc_theta); digits = 6)) ==
+              sign.(round.(l[!, c]; digits = 6))
+    end
+    i_po = findfirst(==("PO7"), e.locs.label)
+    @test e.locs.loc_theta[i_po] ≈ 234.108 && e.locs.loc_theta_sph[i_po] ≈ -125.892
     # selected bins
     @test import_erpset(f_erp; bin = 5)[1].data == a[5].data
     x = import_erpset(f_erp; bin = ["Faces minus Cars", "Faces, Correct"])

@@ -860,6 +860,33 @@ r = study_stats(st, :avg; factor = :condition, correction = :none)
     levels = ["p"], diff = true)
 @test_throws ArgumentError plot_study_avg(st; ch = "Cz", stats = (kind = :psd,))
 
+# small plots at the channel locations
+l_tp = import_locs(joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
+p = plot_study_avg(st; ch = "all", type = :topo, locs = l_tp, diff = true, stats = r,
+    band = :none, gui = false)
+A_tp = [
+    NA._study_level_avgs(
+        m_erp, d_erp, i_erp, [c]; factor = :condition, levels = nothing,
+        condition = nothing, group = nothing,
+    ) for c in eachindex(m_erp.labels)
+]
+ga_tp = [vec(mean(s; dims = 1)) for (_, S, _) in A_tp for s in S]
+gd_tp = [vec(mean(S[1] .- S[2]; dims = 1)) for (_, S, _) in A_tp]
+y_tp = extrema(NA._axes(p)[2].finallimits[])[2][2]
+@test y_tp ≈ 1.2 * maximum(x -> maximum(abs, x), vcat(ga_tp, gd_tp)) rtol = 1e-5
+@test plot_study_avg(st; ch = ["Fp1", "Cz"], type = :topo, locs = l_tp, factor = :group,
+    condition = "a", subjects = true, diff = true, ylim = :channel, yrev = true,
+    mono = true, gui = false) isa GLMakie.Figure
+# the channel is bad in one of the two subjects of a group: no difference
+g = NA._level_diff([S[1], S[1][1:1, :]], [["1", "2"], ["1"]], false, :se; strict = false)
+@test all(isnan, g.m)
+g = NA._level_diff([S[1], 2 .* S[1]], [["1", "2"], ["2", "1"]], true, :none)
+@test g.m ≈ vec(S[1][1, :] .- 2 .* S[1][2, :] .+ S[1][2, :] .- 2 .* S[1][1, :]) ./ 2
+@test_throws ArgumentError plot_study_avg(st; ch = "Fp1", type = :x)
+@test_throws ArgumentError plot_study_avg(
+    st; ch = "Fp1", type = :topo, locs = l_tp[l_tp.label .== "Cz", :], gui = false,
+)
+
 @info "Test: plot_study_psd()"
 m_psd = st.measures[:psd]
 d_psd, i_psd = NA._study_measure_rows(st, m_psd)
