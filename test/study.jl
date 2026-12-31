@@ -1322,4 +1322,144 @@ save_study(sfc; file_name = sfcf)
 sfc2 = load_study(sfcf)
 @test isequal(sfc2.measures, sfc.measures)
 
+# table of the measures of the averages and their tests: a component at 0.8 s (+ 0.1 s in
+# condition b, + 0.2 s in group p), different latency of each subject
+@info "Test: study_avg_measures(), study_avg_stats()"
+eam = epoch(import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf")); ep_len = 2)
+keep_epoch!(eam; ep = 1:4)
+keep_channel!(eam; ch = ["Fp1", "Fp2", "Cz"])
+eam.epochs.condition = ["a", "a", "b", "b"]
+rng_am = Random.Xoshiro(1)
+root_am = mktempdir()
+tam = eam.epoch_time
+lat_am = 0.03 .* randn(rng_am, 8)
+files_am = String[]
+for s = 1:8
+    o = deepcopy(eam)
+    for ep = 1:4, c = 1:3
+        mu = 0.8 + lat_am[s] + (ep > 2) * 0.1 + isodd(s) * 0.2
+        o.data[c, :, ep] =
+            5c .* exp.(-(tam .- mu) .^ 2 ./ 0.02) .+
+            0.3 .* sin.(2π * 3 .* tam .+ 2π * rand(rng_am))
+    end
+    s == 3 && (o.header.recording[:bad_channel][2] = true)
+    push!(files_am, "am$s.hdf")
+    save_neuro(o; file_name = joinpath(root_am, files_am[s]))
+end
+sam = study_create(files_am; root = root_am, group = repeat(["p", "c"], 4),
+    covariates = (; age = 21:28))
+@test_throws ArgumentError study_avg_measures(sam)
+study_measure!(sam, :avg; ch = "all")
+mam = sam.measures[:avg]
+kw_am = (t = (0.3, 1.6), peak = :pos)
+dam = study_avg_measures(sam; kw_am...)
+# 8 subjects × 2 conditions × 3 channels without the bad channel
+@test nrow(dam) == 46
+@test !any(dam.channel .== "Fp2" .&& dam.subject .== sam.design.subject[3])
+@test propertynames(dam)[1:6] == [:subject, :group, :condition, :n_epochs, :channel, :unit]
+@test dam.age[1] == 21 && all(dam.n_epochs .== 2)
+# the same values as of the averaged recording
+o1am = average_epochs(keep_epoch(load_neuro(joinpath(root_am, files_am[1])); ep = 3:4))
+a1am = avg_measures(o1am; ch = "Cz", ep = 1, kw_am...)
+ok_am = dam.subject .== sam.design.subject[1] .&& dam.condition .== "b"
+r1am = only(eachrow(dam[ok_am .&& dam.channel .== "Cz", :]))
+for k in (:mean, :min, :max, :ptp, :peak, :t_peak, :t_onset, :t_offset, :auc, :t_area)
+    @test r1am[k] ≈ a1am[1, k]
+end
+# selected channels and condition, region of interest without the bad channel of subject 3
+@test nrow(study_avg_measures(sam; ch = "Cz", condition = "a", kw_am...)) == 8
+ram = study_avg_measures(sam; ch = ["Fp1", "Fp2", "Cz"], roi = true, kw_am...)
+@test nrow(ram) == 16 && all(ram.channel .== "Fp1, Fp2, Cz")
+ok_am = dam.subject .== sam.design.subject[1] .&& dam.condition .== "a"
+@test ram.mean[1] ≈ mean(dam.mean[ok_am])
+ok_am = dam.subject .== sam.design.subject[3] .&& dam.condition .== "a"
+@test only(ram.mean[ram.subject .== sam.design.subject[3] .&& ram.condition .== "a"]) ≈
+      mean(dam.mean[ok_am])
+# jackknife: the values of linear measures are the values of the subjects
+jam = study_avg_measures(sam; jackknife = true, kw_am...)
+@test jam.mean ≈ dam.mean && jam.auc ≈ dam.auc && !(jam.t_onset ≈ dam.t_onset)
+# sessions
+sam2 = study_create(files_am; root = root_am, subject = repeat(string.(1:4); inner = 2),
+    session = repeat(["1", "2"], 4), covariates = (; age = 21:28))
+study_measure!(sam2, :avg; ch = "Cz")
+d2am = study_avg_measures(sam2; sessions = true, kw_am...)
+@test nrow(d2am) == 16 && propertynames(d2am)[2] === :session && d2am.age[1:2] == [21, 22]
+d3am = study_avg_measures(sam2; kw_am...)
+@test nrow(d3am) == 8 && all(d3am.n_epochs .== 4) && d3am.age[1] == 21.5
+@test d3am.mean[1] ≈ mean(d2am.mean[d2am.subject .== "1" .&& d2am.condition .== "a"])
+@test_throws ArgumentError study_avg_measures(sam2; sessions = true, jackknife = true)
+@test_throws ArgumentError study_avg_measures(sam; ch = "Pz")
+@test_throws ArgumentError study_avg_measures(sam; condition = "c")
+@test_throws ArgumentError study_avg_measures(sam; peak = :none)
+
+# paired test of the onset latency, calculated also from the formula of Miller et al. (1998)
+Xam = [permutedims(mam.data[:, c, 3, :], (1, 2)) for c = 1:2]
+function onset_am(x)
+    # time at which the component reaches 50% of its peak
+    w = findall(t -> 0.3 <= t <= 1.6, mam.t)
+    k = w[argmax(x[w])]
+    h = x[k] / 2
+    j = findlast(i -> x[i] <= h, 1:k)
+    return mam.t[j] + (h - x[j]) / (x[j + 1] - x[j]) * (mam.t[j + 1] - mam.t[j])
+end
+# leave-one-out averages
+loo_am = [
+    [onset_am(vec(mean(X[setdiff(1:8, i), :]; dims = 1))) for i = 1:8] for X in Xam
+]
+Dam = loo_am[1] .- loo_am[2]
+se_am = sqrt(7 / 8 * sum(abs2, Dam .- mean(Dam)))
+sj = study_avg_stats(sam; measure = :t_onset, ch = "Cz", jackknife = true, kw_am...)
+@test sj.test === :ttest_paired && sj.levels == ["a", "b"] && sj.df == [7] && sj.jackknife
+@test sj.diff ≈ mean(Dam) && sj.diff_se ≈ se_am && sj.stat ≈ mean(Dam) / se_am
+@test sj.estimates.value ≈ [onset_am(vec(mean(X; dims = 1))) for X in Xam]
+@test sj.diff ≈ -0.1 atol = 0.02
+@test sj.p < 0.001 && sj.diff_ci[1] < sj.diff < sj.diff_ci[2] < 0
+@test nrow(sj.values) == 16
+# measures of the subjects (default)
+ss = study_avg_stats(sam; measure = :t_onset, ch = "Cz", kw_am...)
+@test !ss.jackknife && ss.values.value ≈ [onset_am(X[i, :]) for X in Xam for i = 1:8]
+@test ss.diff ≈ -0.1 atol = 0.02
+# the mean amplitude: the same results
+for f in (:condition, :group)
+    kw = (measure = :mean, ch = "Cz", factor = f, t = (0.6, 0.8),
+        condition = f === :group ? "a" : nothing)
+    a = study_avg_stats(sam; jackknife = true, kw...)
+    b = study_avg_stats(sam; kw...)
+    @test a.stat ≈ b.stat && a.p ≈ b.p && a.diff ≈ b.diff && a.diff_se ≈ b.diff_se
+end
+# order of the levels, one-tailed tests
+sr = study_avg_stats(sam; measure = :t_onset, ch = "Cz", levels = ["b", "a"], tail = :right,
+    jackknife = true, kw_am...)
+@test sr.diff ≈ -sj.diff && sr.stat ≈ -sj.stat && sr.p ≈ sj.p / 2
+# groups, region of interest
+sg = study_avg_stats(sam; measure = :t_peak, ch = ["Fp1", "Cz"], factor = :group,
+    condition = "a", levels = ["p", "c"], jackknife = true, kw_am...)
+@test sg.test === :ttest && sg.df == [6] && sg.estimates.n == [4, 4]
+@test sg.diff ≈ 0.2 atol = 0.05
+@test study_avg_stats(sam; measure = :mean, ch = "Cz", group = "p").estimates.n == [4, 4]
+# more than 2 levels: F / (n - 1)² of the leave-one-out averages (Ulrich & Miller 2001)
+sam.design.arm = ["x", "y", "z", "x", "y", "z", "x", "y"]
+sf = study_avg_stats(sam; measure = :mean, ch = "Cz", factor = :arm, condition = "a",
+    jackknife = true, t = (0.6, 0.8))
+@test sf.test === :anova && sf.df == [2, 5] && isnan(sf.diff) && nrow(sf.estimates) == 3
+@test sf.stat ≈ study_avg_stats(sam; measure = :mean, ch = "Cz", factor = :arm,
+    condition = "a", t = (0.6, 0.8)).stat
+sam3 = study_create(files_am[1:6]; root = root_am, subject = repeat(["1", "2"]; inner = 3),
+    session = repeat(["1", "2", "3"], 2))
+study_measure!(sam3, :avg; ch = "Cz")
+sw = study_avg_stats(sam3; measure = :t_area, ch = "Cz", factor = :session, condition = "a",
+    kw_am...)
+@test sw.test === :anova_rm && sw.levels == ["1", "2", "3"] && 0 <= sw.p <= 1
+# errors
+err_am(; kw...) = @test_throws ArgumentError study_avg_stats(sam; ch = "Cz", kw...)
+err_am(; measure = :edge)
+err_am(; measure = :mean, levels = ["a"])
+err_am(; measure = :mean, levels = ["a", "a"])
+err_am(; measure = :mean, tail = :up)
+err_am(; measure = :mean, factor = :group)
+err_am(; measure = :mean, factor = :arm, condition = "a", tail = :left)
+# (no local peak in the window)
+err_am(; measure = :t_peak, t = (0.3, 0.32), peak = :pos, neighbors = 30, jackknife = true)
+err_am(; measure = :t_peak, t = (0.3, 0.32), peak = :pos, neighbors = 30)
+
 true

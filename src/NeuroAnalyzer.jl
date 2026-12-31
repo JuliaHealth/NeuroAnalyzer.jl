@@ -733,6 +733,7 @@ include("study/fc.jl")
 include("study/measure.jl")
 include("study/average.jl")
 include("study/stats.jl")
+include("study/avg_measures.jl")
 
 # old names of renamed functions: kept for one minor release, not loaded from the version in the name
 # of the file on ("-": including its -dev version); create_release.sh of that version deletes

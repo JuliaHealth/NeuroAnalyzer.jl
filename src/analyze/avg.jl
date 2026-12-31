@@ -136,6 +136,72 @@ function _frac_area_time(s::AbstractVector, t::AbstractVector, frac::Real)::Floa
     return Float64(t[end])
 end
 
+# measures of a waveform (see avg_measures()), in the order of the table
+const _AVG_MEASURES = (
+    :mean, :min, :max, :t_min, :t_max, :ptp, :peak, :t_peak, :edge, :t_onset, :t_offset,
+    :auc,
+    :auc_pos, :auc_neg, :auc_abs, :t_area,
+)
+
+# validated arguments of the measures and the measured samples of an epoch with the time points
+# `et`: `idx`: the window or time point `t`, `n_idx`: with the neighbors of its samples
+function _avg_window(
+    et::AbstractVector, t::Union{Real, Tuple{Real, Real}};
+    peak::Symbol, neighbors::Int64, frac_peak::Real, frac_area::Real,
+)::NamedTuple
+    _check_var(peak, [:abs, :pos, :neg], "peak")
+    neighbors >= 0 || throw(ArgumentError("neighbors must be ≥ 0."))
+    neighbors > 0 && !(t isa Tuple) &&
+        throw(ArgumentError("neighbors requires a time window, not a time point."))
+    0 < frac_peak < 1 || throw(ArgumentError("frac_peak must be in (0, 1)."))
+    0 < frac_area < 1 || throw(ArgumentError("frac_area must be in (0, 1)."))
+    if t isa Tuple
+        _check_tuple(t, (et[1], et[end]), "t")
+    else
+        et[1] <= t <= et[end] ||
+            throw(ArgumentError("t must be in [$(et[1]), $(et[end])]."))
+    end
+    idx = vsearch(first(t), et):vsearch(last(t), et)
+    t isa Tuple && length(idx) < 2 &&
+        throw(ArgumentError("t must span at least 2 samples."))
+    n_idx = max(1, first(idx) - neighbors):min(length(et), last(idx) + neighbors)
+    return (; idx, n_idx, t = et[idx], peak, neighbors, frac_peak, frac_area)
+end
+
+# measures of the waveform `x` (a whole epoch, baseline subtracted) in the window `w`
+# (_avg_window())
+function _wave_measures(x::AbstractVector, w::NamedTuple)::NamedTuple{_AVG_MEASURES}
+    s = x[w.idx]
+    tw = w.t
+    f = w.peak === :abs ? abs : w.peak === :pos ? identity : -
+    s_min, p_min = findmin(s)
+    s_max, p_max = findmax(s)
+    # peak (`nothing`: no local peak), onset and offset
+    p = if w.neighbors == 0
+        argmax(f.(s))
+    else
+        d = first(w.idx) - first(w.n_idx)
+        q = _local_peak(f.(@view(x[w.n_idx])), (1:length(s)) .+ d, w.neighbors)
+        isnothing(q) ? nothing : q - d
+    end
+    pk, t_pk, t_on, t_off = NaN, NaN, NaN, NaN
+    if !isnothing(p)
+        pk, t_pk = s[p], tw[p]
+        # (the signal with a positive peak)
+        sp = w.peak === :neg || (w.peak === :abs && s[p] < 0) ? -s : s
+        t_on = _frac_peak_time(sp, tw, p, w.frac_peak, -1)
+        t_off = _frac_peak_time(sp, tw, p, w.frac_peak, 1)
+    end
+    # (the signal clipped at 0: no gaps between the positive stretches are integrated over)
+    auc_pos = _auc(max.(s, 0), tw)
+    auc_neg = _auc(min.(s, 0), tw)
+    return NamedTuple{_AVG_MEASURES}((
+        mean(s), s_min, s_max, tw[p_min], tw[p_max], s_max - s_min, pk, t_pk,
+        w.neighbors == 0 && p in (1, length(s)), t_on, t_off, _auc(s, tw), auc_pos, auc_neg,
+        auc_pos - auc_neg, _frac_area_time(max.(f.(s), 0), tw, w.frac_area),
+    ))
+end
+
 """
     avg_measures(obj; <keyword arguments>)
 
@@ -189,7 +255,7 @@ The standard error is calculated for the average from the averaged single epochs
 
 # See also
 
-`average_epochs()`, `avg_peaks()`, `study_values()`
+`average_epochs()`, `avg_peaks()`, `study_avg_measures()`
 
 # Examples
 
@@ -222,26 +288,8 @@ function avg_measures(
     exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::DataFrame
     # validate
-    _check_var(peak, [:abs, :pos, :neg], "peak")
-    neighbors >= 0 || throw(ArgumentError("neighbors must be ≥ 0."))
-    neighbors > 0 && !(t isa Tuple) &&
-        throw(ArgumentError("neighbors requires a time window, not a time point."))
-    0 < frac_peak < 1 || throw(ArgumentError("frac_peak must be in (0, 1)."))
-    0 < frac_area < 1 || throw(ArgumentError("frac_area must be in (0, 1)."))
-    t_lim = (obj.epoch_time[1], obj.epoch_time[end])
-    if t isa Tuple
-        _check_tuple(t, t_lim, "t")
-    else
-        t_lim[1] <= t <= t_lim[2] ||
-            throw(ArgumentError("t must be in [$(t_lim[1]), $(t_lim[2])]."))
-    end
-    bl != (0, 0) && _check_tuple(bl, t_lim, "bl")
-
-    # time point indices
-    t_idx = vsearch(first(t), obj.epoch_time):vsearch(last(t), obj.epoch_time)
-    t isa Tuple &&
-        length(t_idx) < 2 &&
-        throw(ArgumentError("t must span at least 2 samples."))
+    w = _avg_window(obj.epoch_time, t; peak, neighbors, frac_peak, frac_area)
+    bl != (0, 0) && _check_tuple(bl, (obj.epoch_time[1], obj.epoch_time[end]), "bl")
     bl_idx = vsearch(bl[1], obj.epoch_time):vsearch(bl[2], obj.epoch_time)
 
     # resolve channel names to integer indices, optionally skipping bad channels
@@ -260,61 +308,24 @@ function avg_measures(
     # number of single epochs (epochs of other objects are not those of an average)
     ep_n = _is_avg(obj) ? nepochs(obj) - 1 : 0
 
-    # pre-allocate output, shape (channels, epochs)
+    # measures and standard errors, shape (channels, epochs)
     ch_n = length(ch)
-    m, s_min, s_max, t_min, t_max, auc, auc_pos, auc_neg =
-        (zeros(ch_n, length(ep)) for _ = 1:8)
-    se, pk, t_pk, t_on, t_off, t_area = (fill(NaN, ch_n, length(ep)) for _ = 1:6)
-    edge = fill(false, ch_n, length(ep))
+    r = Matrix{NamedTuple}(undef, ch_n, length(ep))
+    se = fill(NaN, ch_n, length(ep))
     # channels whose average is not the mean of the single epochs
     differs = 0
 
-    tw = obj.epoch_time[t_idx]
-    f = peak === :abs ? abs : peak === :pos ? identity : -
-    # the window with the neighbors of its samples
-    n_idx = max(1, first(t_idx) - neighbors):min(epoch_len(obj), last(t_idx) + neighbors)
-
     @inbounds for (e_idx, e) in enumerate(ep), (c_idx, c) in enumerate(ch)
-        s = obj.data[c, t_idx, e]
-        s_bl = bl == (0, 0) ? 0.0 : mean(@view(obj.data[c, bl_idx, e]))
-        s .-= s_bl
-        m[c_idx, e_idx] = mean(s)
-        s_min[c_idx, e_idx], p = findmin(s)
-        t_min[c_idx, e_idx] = tw[p]
-        s_max[c_idx, e_idx], p = findmax(s)
-        t_max[c_idx, e_idx] = tw[p]
-        # peak (`nothing`: no local peak), onset and offset
-        p = if neighbors == 0
-            argmax(f.(s))
-        else
-            d = first(t_idx) - first(n_idx)
-            q = _local_peak(
-                f.(@view(obj.data[c, n_idx, e]) .- s_bl), (1:length(s)) .+ d,
-                neighbors,
-            )
-            isnothing(q) ? nothing : q - d
-        end
-        if !isnothing(p)
-            pk[c_idx, e_idx] = s[p]
-            t_pk[c_idx, e_idx] = tw[p]
-            edge[c_idx, e_idx] = neighbors == 0 && p in (1, length(s))
-            # (the signal with a positive peak)
-            sp = peak === :neg || (peak === :abs && s[p] < 0) ? -s : s
-            t_on[c_idx, e_idx] = _frac_peak_time(sp, tw, p, frac_peak, -1)
-            t_off[c_idx, e_idx] = _frac_peak_time(sp, tw, p, frac_peak, 1)
-        end
-        t_area[c_idx, e_idx] = _frac_area_time(max.(f.(s), 0), tw, frac_area)
-        auc[c_idx, e_idx] = _auc(s, tw)
-        # (the signal clipped at 0: no gaps between the positive stretches are integrated over)
-        auc_pos[c_idx, e_idx] = _auc(max.(s, 0), tw)
-        auc_neg[c_idx, e_idx] = _auc(min.(s, 0), tw)
+        s = obj.data[c, :, e]
+        bl == (0, 0) || (s .-= mean(@view(obj.data[c, bl_idx, e])))
+        r[c_idx, e_idx] = _wave_measures(s, w)
 
         # the average: mean amplitudes of the single epochs
         (e == 1 && ep_n > 1) || continue
-        a = vec(mean(@view(obj.data[c, t_idx, 2:end]); dims = 1))
+        a = vec(mean(@view(obj.data[c, w.idx, 2:end]); dims = 1))
         bl == (0, 0) || (a .-= vec(mean(@view(obj.data[c, bl_idx, 2:end]); dims = 1)))
         sd = std(a)
-        if isapprox(mean(a), m[c_idx, e_idx]; atol = 1e-3 * sd, rtol = 1e-6)
+        if isapprox(mean(a), r[c_idx, e_idx].mean; atol = 1e-3 * sd, rtol = 1e-6)
             se[c_idx, e_idx] = sd / sqrt(ep_n)
         else
             differs += 1
@@ -328,29 +339,17 @@ function avg_measures(
     # epochs 2:end of an averaged object are single epochs
     n = [_is_avg(obj) && e > 1 ? 1 : _nave(obj) for e in ep]
 
-    return DataFrame(
+    df = DataFrame(
         :channel   => repeat(labels(obj)[ch], length(ep)),
         :type      => repeat(String.(obj.header.recording[:channel_type][ch]), length(ep)),
         :unit      => repeat(String.(obj.header.recording[:unit][ch]), length(ep)),
         :epoch     => repeat(ep; inner = ch_n),
         :condition => repeat(String.(ep_tbl.condition[ep]); inner = ch_n),
         :n         => repeat(n; inner = ch_n),
-        :mean      => vec(m),
-        :se        => vec(se),
-        :min       => vec(s_min),
-        :max       => vec(s_max),
-        :t_min     => vec(t_min),
-        :t_max     => vec(t_max),
-        :ptp       => vec(s_max .- s_min),
-        :peak      => vec(pk),
-        :t_peak    => vec(t_pk),
-        :edge      => vec(edge),
-        :t_onset   => vec(t_on),
-        :t_offset  => vec(t_off),
-        :auc       => vec(auc),
-        :auc_pos   => vec(auc_pos),
-        :auc_neg   => vec(auc_neg),
-        :auc_abs   => vec(auc_pos .- auc_neg),
-        :t_area    => vec(t_area),
     )
+    for k in _AVG_MEASURES
+        df[!, k] = [x[k] for x in vec(r)]
+        k === :mean && (df[!, :se] = vec(se))
+    end
+    return df
 end

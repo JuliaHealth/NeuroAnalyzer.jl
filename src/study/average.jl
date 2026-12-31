@@ -260,7 +260,7 @@ The recordings of one subject are averaged first (unless `sessions = true`), as 
 
 # See also
 
-`study_averages()`, `study_avg()`, `study_stats()`, `plot_study_values()`
+`study_averages()`, `study_avg()`, `study_avg_measures()`, `study_stats()`, `plot_study_values()`
 
 # Examples
 
@@ -326,14 +326,6 @@ function _study_values(
         [findall(==(s), d.subject) for s in subj]
     cov = setdiff(propertynames(d), [:subject, :session, :group, :file, :include])
     cols = sessions ? [:subject, :session, :group] : [:subject, :group]
-    # a value of the subject: the value if it is the same in all its recordings, the mean of
-    # numeric values, otherwise missing
-    function _subject_value(v)
-        u = unique(v)
-        length(u) == 1 && return u[1]
-        all(x -> x isa Real, v) && return mean(v)
-        return missing
-    end
     df = DataFrame()
     for c in ci
         S = _study_subject_avg(selectdim(X, 2, c), d, trues(DataFrames.nrow(d)), sessions)
@@ -341,7 +333,7 @@ function _study_values(
             v = Base.filter(!isnan, selectdim(S, 1, k)[M])
             isempty(v) && continue
             r = Dict{Symbol, Any}(
-                col => _subject_value(d[rr, col]) for col in vcat(cols, cov)
+                col => _study_subject_value(d[rr, col]) for col in vcat(cols, cov)
             )
             r[:condition] = m.conditions[c]
             r[:value] = mean(v)
@@ -354,6 +346,15 @@ function _study_values(
     unit = join(unique(m.unit[vec(any(M; dims = 2:ndims(M)))]), ", ")
 
     return (df = df, unit = unit, desc = desc, db = db, kind = kind, m = m)
+end
+
+# a value of the subject in the design table: the value if it is the same in all recordings of the
+# subject, the mean of numeric values, otherwise missing
+function _study_subject_value(v::AbstractVector)
+    u = unique(v)
+    length(u) == 1 && return u[1]
+    all(x -> x isa Real, v) && return mean(v)
+    return missing
 end
 
 # points of the measure (channel × points) averaged by study_values() and their description
