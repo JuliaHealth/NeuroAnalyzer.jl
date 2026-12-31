@@ -221,8 +221,8 @@ It is estimated with the k-nearest neighbor estimator of the conditional mutual 
 - `k::Int64=4`: number of nearest neighbors; larger values: smaller variance, larger bias
 - `nperm::Int64=0`: number of time-shift permutations; 0: no permutation test
 - `rng::AbstractRNG=Random.MersenneTwister(42)`: random number generator of the permutation test and of the very small noise that separates equal values; by default the result is always the same
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: the good spans (between bad segments and discontinuities, markers of type `"boundary"`) are pooled as the epochs (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, bad segments (markers of type `"BAD"` of all channels or of the selected channels) of a continuous signal are not used: the good spans (between bad segments and discontinuities, markers of type `"boundary"`) are pooled as the epochs (default: the `exclude_bad_segments` preference, see `set_prefs()`)
 
 # Returns
 

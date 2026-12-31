@@ -110,7 +110,7 @@ The signal is decomposed into Intrinsic Mode Functions (IMFs), from the fastest 
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::String`: channel name; must resolve to exactly one channel
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `ep::Int64`: epoch index
 - `epsilon::Real=0.3`: sifting of each IMF stops when the relative change (SD criterion) drops below `epsilon`; smaller values give narrower-band IMFs
 - `max_imf::Int64=20`: maximum number of IMFs

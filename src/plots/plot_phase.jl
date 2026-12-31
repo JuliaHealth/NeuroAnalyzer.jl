@@ -646,7 +646,7 @@ Calculate and plot ITPC (Inter-Trial-Phase Clustering) of an epoched NEURO objec
 - `cart::Bool=false`: if `true`, use Cartesian coordinates of the channel locations (`type = :topo`)
 - `head::Bool=true`: if `true`, draw head outline (`type = :topo`)
 - `gui::Bool=true`: if `true`, the plot is interactive: frequency, time and ITPC under the mouse cursor (`type = :spec` and `:frq`); the figure is returned, except for `type = :topo` (the window is kept open)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 

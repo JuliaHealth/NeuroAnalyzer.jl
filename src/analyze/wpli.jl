@@ -129,7 +129,7 @@ Calculate weighted PLI (Phase Lag Index) for two NEURO objects.
 - `ep2::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) in `obj2`; `:all`: all epochs
 - `debiased::Bool=false`: if `true`, calculate debiased wPLI
 - `across_epochs::Bool=false`: if `true`, calculate wPLI across the selected epochs (the standard definition, Vinck et al. 2011; `pv` has one column); otherwise for each epoch separately (across its time points)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 
@@ -235,7 +235,7 @@ Calculate weighted PLI (Phase Lag Index) for a NEURO object.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `debiased::Bool=false`: if `true`, calculate debiased wPLI
 - `across_epochs::Bool=false`: if `true`, calculate wPLI across the epochs (the standard definition, Vinck et al. 2011); otherwise for each epoch separately (across its time points)
 

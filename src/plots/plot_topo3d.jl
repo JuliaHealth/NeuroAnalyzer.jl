@@ -272,7 +272,7 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
 - `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds (for averaged objects: time relative to the event in the averaged waveform); several time points: only for an animation (`file_name`)
 - `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment in seconds, its values are averaged by `amethod` (for averaged objects: time relative to the event)
 - `amethod::Symbol=:mean`: averaging method of `seg` and of matrix `data`: `:mean` or `:median`
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the interpolation; bad channels are always marked with a red × (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the interpolation; bad channels are always marked with a red × (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `mesh::Union{Nothing, NeuroAnalyzer.SURFACE}=nothing`: scalp surface of the subject; `nothing`: the ICBM152 template scalp
 - `landmarks::Union{Nothing, DataFrame}=nothing`: anatomical landmarks of `mesh`
 - `frame::Symbol=:sphere`: coordinates of the locations: `:sphere` (spherical head model) or `:head` (head frame of the anatomical landmarks, in the unit of `locs_coord()`), see `plot_topo3d(s; locs)`; locations imported by `import_fiff()` are moved back to the head frame of the digitized landmarks automatically (see `locs_head_frame()`)

@@ -32,7 +32,7 @@ Epochs marked as rejected (`obj.epochs.reject`, see `epoch_reject!()`) are shade
 - `ep_labels::Bool=true`: if `true`, draw epoch numbers above the plot
 - `res::Int64=1`: resampling factor (draw every `res`-nth sample)
 - `gui::Bool=true`: if `true`, keep window open and interactive
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the averages and 95% CIs of butterfly plots; all selected channels are shown (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the averages and 95% CIs of butterfly plots; all selected channels are shown (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 

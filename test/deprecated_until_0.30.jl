@@ -205,6 +205,18 @@ if NA._VER < v"0.30-"
         end
     end
 
+    @info "Test: set_verbose(), etc."
+    for k in (
+        :progress_bar, :verbose, :colors, :exclude_bad_channels, :exclude_bad_segments,
+    )
+        v0 = getfield(NA, k)
+        _, msg = shown(() -> getfield(NA, Symbol(:set_, k))(!v0))
+        @test getfield(NA, k) == !v0
+        @test occursin("set_$k() is deprecated, please use set_prefs(; $k = value)", msg)
+        set_prefs(; k => v0)
+        @test getfield(NA, k) == v0
+    end
+
     @info "Test: functions replaced by edit()"
     e_l = load_locs(
         e1;

@@ -93,20 +93,20 @@ let s = capture_out(NA._print_package_versions)
     @test all(occursin(Regex(" $p \\d+\\.\\d+"), s) for p in ("CSV", "FFTW", "HDF5", "libportaudio_jll"))
 end
 
-@info "Test: set_*()"
+@info "Test: set_prefs()"
 # settings are stored as preferences: set and restore
 pb0, vb0, eb0, cl0 = NA.progress_bar,
 NA.verbose,
 NA.exclude_bad_channels,
 NA.colors
-set_progress_bar(!pb0)
+set_prefs(; progress_bar = !pb0)
 @test NA.progress_bar == !pb0
 @test load_preference(NA, "progress_bar") == !pb0
-set_verbose(!vb0)
+set_prefs(; verbose = !vb0)
 @test NA.verbose == !vb0
-set_exclude_bad_channels(!eb0)
+set_prefs(; exclude_bad_channels = !eb0)
 @test NA.exclude_bad_channels == !eb0
-set_colors(!cl0)
+set_prefs(; colors = !cl0)
 @test NA.colors == !cl0
 @test load_preference(NA, "colors") == !cl0
 set_prefs(; progress_bar = pb0, verbose = vb0, exclude_bad_channels = eb0, colors = cl0)
@@ -117,6 +117,16 @@ set_prefs(; progress_bar = pb0, verbose = vb0, exclude_bad_channels = eb0, color
     NA.colors,
 ) == (pb0, vb0, eb0, cl0)
 @test load_preference(NA, "verbose") == vb0
+# the other preferences are not changed
+let es0 = NA.exclude_bad_segments
+    set_prefs(; exclude_bad_segments = !es0)
+    @test NA.exclude_bad_segments == load_preference(NA, "exclude_bad_segments") == !es0
+    @test (NA.progress_bar, NA.verbose, NA.exclude_bad_channels, NA.colors) ==
+          (pb0, vb0, eb0, cl0)
+    set_prefs(; exclude_bad_segments = es0)
+    set_prefs()
+    @test NA.exclude_bad_segments == es0
+end
 
 @info "Test: with_prefs()"
 let prefs() = (

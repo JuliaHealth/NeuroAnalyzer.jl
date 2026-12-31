@@ -218,7 +218,7 @@ Calculate the envelope of selected channels of a NEURO object: of each channel a
 - `average::Union{Nothing, Symbol}=nothing`: `:mean` or `:median` over `dims`, with its 95% CI; `nothing`: envelopes of all channels and epochs
 - `dims::Union{Nothing, Int64}=nothing`: average over channels (`dims=1`), epochs (`dims=2`), or both (`dims=3`); required with `average`
 - `d::Int64`: minimum distance between peaks in samples; smaller values give a tighter fit; default: 32 for `:amp` and `:hilbert`, 8 for `:pow` and 2 for `:spec`
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 Arguments of `:pow`:
 

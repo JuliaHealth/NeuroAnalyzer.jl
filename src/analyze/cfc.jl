@@ -145,7 +145,7 @@ Calculate amplitude-amplitude coupling (AAC): the correlation of the amplitude e
 - `fhi::Tuple{Real, Real}`: high-frequency band in Hz (above `flo`, not overlapping)
 - `method::Symbol=:pearson`: correlation coefficient: `:pearson` or `:spearman`
 - `order::Int64=4`: order of the Butterworth filters
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 
@@ -287,7 +287,7 @@ With `across_epochs = true`, the consistency of the n:m phase differences across
 - `across_epochs::Bool=false`: if `true`, calculate PPC across the epochs (requires ≥ 2 epochs); otherwise for each epoch separately (across its time points)
 - `debiased::Bool=false`: if `true`, calculate the pairwise phase consistency (Vinck et al. 2010), the debiased PPC across the epochs (requires `across_epochs = true`)
 - `order::Int64=4`: order of the Butterworth filters
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 
@@ -545,7 +545,7 @@ Calculate phase-amplitude coupling (PAC): the modulation of the amplitude envelo
     - `:mvl`: mean vector length (Canolty et al. 2006) normalized by the mean amplitude: `|Σ a·exp(iφ)| / Σ a`; 0: no coupling, 1: the amplitude is present at one phase only
 - `nbins::Int64=18`: number of phase bins (amplitude distribution, `:mi`)
 - `order::Int64=4`: order of the Butterworth filters
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 

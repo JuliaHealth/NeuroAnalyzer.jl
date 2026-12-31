@@ -527,7 +527,7 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
     - `Matrix`: (channels × values), averaged by channels, or one map per column (`amethod = :none`)
     - `nothing`: use data from NEURO object at specified time point(s) (default)
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the interpolation; bad channels are always marked with a red × (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the interpolation; bad channels are always marked with a red × (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `sch::Union{Nothing, String, Vector{String}, Regex}=nothing`: significant channels to highlight
 - `tpos::Union{Nothing, Real, AbstractVector}=nothing`: time point in seconds to plot (for averaged objects: time relative to the event in the averaged waveform), ignored if `data` is provided; several time points: one map per time point, arranged in `nr` rows and `nc` columns, with one shared colorbar (color range: `crange`, otherwise (−1, 1) for `nmethod = :minmax` or the range of the values at the time points for `nmethod = :none`; with other normalizations each map has its own colorbar)
 - `title::Union{String, Vector{String}}="default"`: plot title; several maps: title above all maps, or a list with the title of each map

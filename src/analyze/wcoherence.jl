@@ -389,7 +389,7 @@ Values near the edges of each epoch, within the cone of influence (`coi`: the e-
 - `smooth::Bool=true`: if `true`, smooth the spectra in time and scale before averaging over epochs
 - `ts::Real=1`: time smoothing: standard deviation of the Gaussian kernel in cycles of each frequency (`ts / f` seconds)
 - `ss::Real=0.6`: scale smoothing: width of the boxcar over frequencies in octaves (0.6: decorrelation length of the Morlet wavelet)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 

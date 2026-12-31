@@ -144,7 +144,7 @@ Calculate stationarity for a NEURO object.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `window::Int64=10`: for `:mean` and `:var`: number of segments; for `:cov`: segment length in samples
 - `method::Symbol=:hilbert`: stationarity method:
     - `:mean`: mean of each of `window` segments, shape (channels, window, epochs)

@@ -151,7 +151,7 @@ Methods:
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `n::Union{Nothing, Int64}=nothing`: number of independent components to extract; default: the number of selected channels
 - `method::Symbol=:fastica`: ICA algorithm: `:fastica`, `:infomax` or `:amica`
 - `iter::Union{Nothing, Int64}=nothing`: `:fastica`: maximum number of iterations per tolerance level (default: 100); `:infomax`: maximum number of training steps (passes through the data; default: 512); `:amica`: maximum number of iterations (default: 2000)
@@ -438,7 +438,7 @@ Remove independent component(s) from selected channels of a NEURO object: the ba
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `ic::Union{Matrix{Float64}, Array{Float64, 3}}`: independent components, shape (n, samples); epoched objects: (n, samples, epochs)
 - `ic_mw::Matrix{Float64}`: mixing matrix (component weights at the channels), shape (channels, n)
 - `ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: indices of components to remove
@@ -492,7 +492,7 @@ Remove independent component(s) from selected channels of a NEURO object in-plac
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `ic::Union{Matrix{Float64}, Array{Float64, 3}}`: independent components, shape (n, samples); epoched objects: (n, samples, epochs)
 - `ic_mw::Matrix{Float64}`: mixing matrix (component weights at the channels), shape (channels, n)
 - `ic_idx::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: indices of components to remove
@@ -575,7 +575,7 @@ Any channel can be used as a reference, e.g. a frontal EEG channel (`"Fp1"`) whe
 - `r::Union{Nothing, Real}=nothing`: absolute correlation threshold (components with |r| ≥ `r` are flagged, e.g. 0.5); `nothing`: not used
 - `eog_flim::Tuple{Real, Real}=(1, 10)`: EOG frequency band in Hz
 - `ecg_flim::Tuple{Real, Real}=(8, 16)`: ECG frequency band in Hz (the QRS complex)
-- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, samples in bad segments (markers of type `"BAD"` of all channels or of the reference channels) and epochs marked as rejected (`obj.epochs.reject`) are not used for the correlations (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, samples in bad segments (markers of type `"BAD"` of all channels or of the reference channels) and epochs marked as rejected (`obj.epochs.reject`) are not used for the correlations (default: the `exclude_bad_segments` preference, see `set_prefs()`)
 
 # Returns
 

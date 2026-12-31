@@ -547,7 +547,7 @@ function start(
     skipped::Vector{Int},
     threads::Int,
 )
-    # own project of the process: settings changed by the tests (`set_verbose()` etc.) are saved
+    # own project of the process: settings changed by the tests (`set_prefs()`) are saved
     # there; [extras], not [deps]: NeuroAnalyzer itself is loaded from the environment
     project = mkpath(joinpath(dir, "project_$attempt"))
     uuid = TOML.parsefile(joinpath(ROOT, "Project.toml"))["uuid"]

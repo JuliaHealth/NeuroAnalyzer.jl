@@ -1077,3 +1077,20 @@ for (f_old, f, args) in (
         end
     end
 end
+
+# set_prefs(; verbose = true), etc.
+for k in keys(_SCOPED_PREFS)
+    f_old = Symbol(:set_, k)
+    s = "set_prefs(; $k = value)"
+    @eval begin
+        export $f_old
+        @doc """
+            $($(string(f_old)))(value)
+
+        Deprecated, use `$($s)`.
+        """ function $f_old(value::Bool)::Nothing
+            _deprecated($(string(f_old)), $s)
+            return set_prefs(; $k = value)
+        end
+    end
+end

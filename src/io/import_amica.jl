@@ -15,7 +15,7 @@ The signal (selected channels, in the same order) must be the signal AMICA was r
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s), as in the AMICA decomposition
 - `path::String`: AMICA output folder
 - `model::Int64=1`: model of a multi-model decomposition
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 

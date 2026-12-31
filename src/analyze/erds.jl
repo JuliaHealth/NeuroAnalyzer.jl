@@ -178,7 +178,7 @@ For averaged objects, epoch 1 (the average) is not used.
 - `alpha::Real=0.05`: significance level (`mask`)
 - `correction::Symbol=:fdr`: correction of the p-values of each channel for multiple comparisons (over its time points): `:none`, `:bonferroni`, `:holm`, `:fdr` (Benjamini-Hochberg), `:by` (Benjamini-Yekutieli)
 - `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 
@@ -353,7 +353,7 @@ For averaged objects, epoch 1 (the average) is not used.
 - `alpha::Real=0.05`: significance level (`mask`)
 - `correction::Symbol=:fdr`: correction of the p-values of each channel for multiple comparisons (over its time-frequency points): `:none`, `:bonferroni`, `:holm`, `:fdr` (Benjamini-Hochberg), `:by` (Benjamini-Yekutieli)
 - `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `kwargs...`: other arguments of `spectrogram()`, e.g. `wlen`, `woverlap` (`:stft`, `:mt`), `gw` (`:gh`), `wt` (`:cwt`)
 
 # Returns

@@ -235,7 +235,7 @@ The standard error is calculated for the average from the averaged single epochs
 - `frac_peak::Real=0.5`: fraction of the peak amplitude (0–1) that defines the onset and offset (e.g. 0.5: 50% peak latency)
 - `frac_area::Real=0.5`: fraction of the area (0–1) that defines the fractional area latency (0.5: the latency that divides the area into two equal parts)
 - `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds; when not `(0, 0)` the mean of this window is subtracted from the average and from each single epoch before measuring. Give the window used in `average_epochs()` with `blfirst = false`: there the baseline is subtracted from the average only
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 

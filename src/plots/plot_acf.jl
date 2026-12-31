@@ -11,7 +11,7 @@ ACW markers are the ACW values averaged across epochs (not the ACW of the averag
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol}=nothing`: epoch(s) to average (for ERP: the averaged epoch); `:all`: all epochs
 - `l::Real=1.0`: maximum lag in seconds (limited to the epoch length)
 - `xlim::Union{Nothing, Real}=nothing`: upper limit of the lag axis in seconds; default: `l`

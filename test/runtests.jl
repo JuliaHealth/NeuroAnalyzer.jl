@@ -53,7 +53,7 @@ function rt_run(
     processes::Dict{String, Base.Process},
 )
     # own project of the process, before the project of the tests: settings changed by the tests
-    # (`set_verbose()` etc.) are saved there, not in the preferences read by the other processes;
+    # (`set_prefs()`) are saved there, not in the preferences read by the other processes;
     # [extras], not [deps]: NeuroAnalyzer itself is loaded from the project of the tests
     project = mkpath(joinpath(dir, file, "project"))
     write(

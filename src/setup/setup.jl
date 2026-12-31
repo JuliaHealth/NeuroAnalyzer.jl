@@ -1,10 +1,5 @@
 export info
-export set_progress_bar
 export set_prefs
-export set_verbose
-export set_colors
-export set_exclude_bad_channels
-export set_exclude_bad_segments
 export version
 
 """Helper: print NA settings"""
@@ -89,89 +84,17 @@ function info()::Nothing
 end
 
 """
-    set_progress_bar(value)
-
-Change `progress_bar` preference.
-
-# Arguments
-
-- `value::Bool`: value
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`set_colors()`, `set_verbose()`, `set_prefs()`, `with_prefs()`
-"""
-function set_progress_bar(value::Bool)::Nothing
-    NA.progress_bar = value
-    @set_preferences!("progress_bar" => value)
-
-    return nothing
-end
-
-"""
-    set_verbose(value)
-
-Change `verbose` preference.
-
-# Arguments
-
-- `value::Bool`: value
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`set_colors()`, `set_progress_bar()`, `set_prefs()`, `with_prefs()`
-"""
-function set_verbose(value::Bool)::Nothing
-    NA.verbose = value
-    @set_preferences!("verbose" => value)
-
-    return nothing
-end
-
-"""
-    set_colors(value)
-
-Change `colors` preference.
-
-# Arguments
-
-- `value::Bool`: value
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`set_verbose()`, `set_progress_bar()`, `set_prefs()`, `with_prefs()`
-"""
-function set_colors(value::Bool)::Nothing
-    NA.colors = value
-    @set_preferences!("colors" => value)
-
-    return nothing
-end
-
-"""
     set_prefs(; <keyword arguments>)
 
-Set and save NeuroAnalyzer preferences. To change them only for some calls, use `with_prefs()`.
+Set and save NeuroAnalyzer preferences. Only the given preferences are changed. To change them only for some calls, use `with_prefs()`.
 
 # Arguments
 
-- `progress_bar::Bool`
-- `verbose::Bool`
-- `exclude_bad_channels::Bool`
-- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`
-- `colors::Bool`
+- `progress_bar::Union{Nothing, Bool}=nothing`: show progress bars; `nothing` (here and below): not changed
+- `verbose::Union{Nothing, Bool}=nothing`: show messages
+- `exclude_bad_channels::Union{Nothing, Bool}=nothing`: default of the `exclude_bad_channels` argument of the functions that select channels; if `true`, channels marked as bad are not used
+- `exclude_bad_segments::Union{Nothing, Bool}=nothing`: default of the `exclude_bad_segments` argument of `epoch()` and of the analyses of continuous signals; if `true`, segments marked as bad (markers of type `"BAD"`) are not used
+- `colors::Union{Nothing, Bool}=nothing`: show messages in color
 
 # Returns
 
@@ -179,27 +102,28 @@ Set and save NeuroAnalyzer preferences. To change them only for some calls, use 
 
 # See also
 
-`with_prefs()`, `set_colors()`, `set_verbose()`, `set_progress_bar()`, `set_exclude_bad_channels()`, `set_exclude_bad_segments()`
+`with_prefs()`, `info()`
 
 # Examples
 
 ```julia
-set_prefs(; verbose = false, progress_bar = true, exclude_bad_channels = true,
-    colors = true)
+set_prefs(; verbose = false)
+set_prefs(; progress_bar = true, exclude_bad_channels = true)
 ```
 """
 function set_prefs(;
-    progress_bar::Bool,
-    verbose::Bool,
-    exclude_bad_channels::Bool,
-    exclude_bad_segments::Bool = NA.exclude_bad_segments,
-    colors::Bool,
+    progress_bar::Union{Nothing, Bool} = nothing,
+    verbose::Union{Nothing, Bool} = nothing,
+    exclude_bad_channels::Union{Nothing, Bool} = nothing,
+    exclude_bad_segments::Union{Nothing, Bool} = nothing,
+    colors::Union{Nothing, Bool} = nothing,
 )::Nothing
-    set_progress_bar(progress_bar)
-    set_verbose(verbose)
-    set_exclude_bad_channels(exclude_bad_channels)
-    set_exclude_bad_segments(exclude_bad_segments)
-    set_colors(colors)
+    prefs = (; progress_bar, verbose, exclude_bad_channels, exclude_bad_segments, colors)
+    for (k, v) in pairs(prefs)
+        isnothing(v) && continue
+        setglobal!(NA, k, v)
+        @set_preferences!(string(k) => v)
+    end
 
     return nothing
 end
@@ -230,52 +154,4 @@ function version()::String
         string(Int(NA._VER.patch))
 
     return VER
-end
-
-"""
-    set_exclude_bad_channels(value)
-
-Change the `exclude_bad_channels` preference: the default of the `exclude_bad_channels` argument of the functions that select channels (if `true`, channels marked as bad are not used).
-
-# Arguments
-
-- `value::Bool`: value
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`set_exclude_bad_segments()`, `set_prefs()`, `with_prefs()`
-"""
-function set_exclude_bad_channels(value::Bool)::Nothing
-    NA.exclude_bad_channels = value
-    @set_preferences!("exclude_bad_channels" => value)
-
-    return nothing
-end
-
-"""
-    set_exclude_bad_segments(value)
-
-Change the `exclude_bad_segments` preference: the default of the `exclude_bad_segments` argument of `epoch()` and of the analyses of continuous signals (if `true`, segments marked as bad, i.e. markers of type `"BAD"`, are not used).
-
-# Arguments
-
-- `value::Bool`: value
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`set_exclude_bad_channels()`, `set_prefs()`, `with_prefs()`
-"""
-function set_exclude_bad_segments(value::Bool)::Nothing
-    NA.exclude_bad_segments = value
-    @set_preferences!("exclude_bad_segments" => value)
-
-    return nothing
 end

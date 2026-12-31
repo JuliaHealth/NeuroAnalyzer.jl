@@ -207,7 +207,7 @@ The object must be continuous (one epoch) and contain markers.
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::Union{String, Vector{String}, Regex}=get_channel(obj; type = ["nirs_hbo", "nirs_hbr"])`: channel name(s), default is all HbO and HbR channels
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `cond::Union{Nothing, String, Vector{String}}=nothing`: conditions (condition labels, by default marker values); `nothing`: all conditions
 - `marker_type::String=""`: if not empty, only markers of this type are used (e.g. `"stim"`)
 - `condition::Union{String, AbstractDict}="value"`: condition label of each marker: the name of a marker column (`"value"`, `"type"` or an extra column, e.g. `"trial_type"` of BIDS events) or a dictionary of marker values and condition labels (e.g. `Dict("1" => "task", "2" => "task")`: one regressor for both markers; values not in the dictionary are their own labels)

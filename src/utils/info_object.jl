@@ -861,7 +861,7 @@ Print the summary or the full list of an element of a NEURO object, or the param
     - `:channel`: each channel, over all epochs
     - `:epoch`: each epoch, over all channels `ch` (they should have the same unit)
     - `:both`: each channel in each epoch (all channels of the first epoch, then of the second one, etc.: `reshape(s.sd, :, nepochs(obj))` is a matrix of channels × epochs)
-- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: used for `:stats`; if `true`, bad segments (markers of type `"BAD"`) of a continuous signal are not used: their samples are removed, the differences between consecutive samples are computed within the good parts only (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
+- `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: used for `:stats`; if `true`, bad segments (markers of type `"BAD"`) of a continuous signal are not used: their samples are removed, the differences between consecutive samples are computed within the good parts only (default: the `exclude_bad_segments` preference, see `set_prefs()`)
 - `full::Bool=false`: if `true`, print also the full list (`:channels`, `:epochs`, `:markers` and `:locs`) or all statistics (`:stats`: also `mean_diff`, `max_diff` and `dev_mean`)
 - `df::Bool=false`: if `true`, print nothing and return a data frame: the full list (`:channels`, `:epochs`, `:markers`, `:locs`), the signals (`:data`) or the statistics (`:stats`)
 

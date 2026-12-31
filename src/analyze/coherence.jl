@@ -242,7 +242,7 @@ For two signals `s1`, `s2` and their cross-power spectra:
 - `wlen::Int64=sr(obj1)`: window length in samples (default = 1 second); used by `:stft`
 - `wstep::Int64=max(1, wlen - round(Int64, wlen * 0.9))`: step between window starts in samples, from 1 to `wlen` (used by `:stft`); default: the windows overlap by 90%
 - `w::Bool=true`: if `true`, apply Hanning window
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 

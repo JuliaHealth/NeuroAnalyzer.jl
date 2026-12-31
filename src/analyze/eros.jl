@@ -22,7 +22,7 @@ The two-slice layout mirrors erop() and allows comparison between phase-locked (
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `ch::String`: channel name; must resolve to exactly one channel
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `method::Symbol=:stft`: spectrogram estimation method:
     - `:stft`: short-time Fourier transform
     - `:mt`: multi-tapered periodogram

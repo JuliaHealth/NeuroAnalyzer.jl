@@ -1,7 +1,7 @@
 export with_prefs
 
 # preferences: the values of the session are globals of the module (`NeuroAnalyzer.verbose` etc.,
-# set by `set_verbose()` etc.); `with_prefs()` replaces them only in its function and in the tasks
+# set by `set_prefs()`); `with_prefs()` replaces them only in its function and in the tasks
 # started by it (`nothing`: not replaced), so that calls in parallel tasks do not affect each other
 const _SCOPED_PREFS = (
     progress_bar         = ScopedValues.ScopedValue{Union{Nothing, Bool}}(nothing),
@@ -25,15 +25,15 @@ _colors()::Bool = something(_SCOPED_PREFS.colors[], colors)
 
 Call the function `f` (without arguments) with other values of the preferences. They are used only in `f` and in the tasks and threads started by it: the preferences of the session and of other tasks running at the same time are not changed, and nothing is saved.
 
-Within `f`, these values have priority over those set with `set_verbose()` etc. Calls may be nested: the inner values are used.
+Within `f`, these values have priority over those set with `set_prefs()`. Calls may be nested: the inner values are used.
 
 # Arguments
 
 - `f::Function`: function to call, usually a `do` block
 - `progress_bar::Union{Nothing, Bool}=nothing`: show progress bars; `nothing` (here and below): not changed
 - `verbose::Union{Nothing, Bool}=nothing`: show messages
-- `exclude_bad_channels::Union{Nothing, Bool}=nothing`: default of the `exclude_bad_channels` argument of the functions that select channels, see `set_exclude_bad_channels()`
-- `exclude_bad_segments::Union{Nothing, Bool}=nothing`: default of the `exclude_bad_segments` argument, see `set_exclude_bad_segments()`
+- `exclude_bad_channels::Union{Nothing, Bool}=nothing`: default of the `exclude_bad_channels` argument of the functions that select channels, see `set_prefs()`
+- `exclude_bad_segments::Union{Nothing, Bool}=nothing`: default of the `exclude_bad_segments` argument, see `set_prefs()`
 - `colors::Union{Nothing, Bool}=nothing`: show messages in color
 
 # Returns
@@ -42,7 +42,7 @@ Within `f`, these values have priority over those set with `set_verbose()` etc. 
 
 # See also
 
-`set_prefs()`, `set_verbose()`, `set_progress_bar()`
+`set_prefs()`
 
 # Examples
 

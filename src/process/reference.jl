@@ -45,7 +45,7 @@ Arguments of `:avg`:
 - `average::Bool=true`: subtract the mean (or median) reference; if `false`, subtract the sum
 - `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`); ignored when `average=false`
 - `weighted::Bool=false`: weight reference channels by inverse planar distance in the 2-D topographic (polar) projection of electrode positions (requires polar channel locations)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used for the CAR calculation, but they are re-referenced as well (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used for the CAR calculation, but they are re-referenced as well (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 Arguments of `:a` and `:m`:
 
@@ -182,7 +182,7 @@ Arguments of `:avg`:
 - `average::Bool=true`: subtract the mean (or median) reference; if `false`, subtract the sum
 - `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`); ignored when `average=false`
 - `weighted::Bool=false`: weight reference channels by inverse planar distance in the 2-D topographic (polar) projection of electrode positions (requires polar channel locations)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used for the CAR calculation, but they are re-referenced as well (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used for the CAR calculation, but they are re-referenced as well (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 Arguments of `:a` and `:m`:
 

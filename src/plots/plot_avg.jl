@@ -542,7 +542,7 @@ In the window of the plot (`gui = true`), the name, time and amplitude of the si
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object: averaged epochs, see `average_epochs()`
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the average, the 95% CI (`type = :normal`) and the GFP (`type = :gfp`); all selected channels are shown, bad channels are marked (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the average, the 95% CI (`type = :normal`) and the GFP (`type = :gfp`); all selected channels are shown, bad channels are marked (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `tm::Union{Nothing, Int64, Vector{Int64}}=nothing`: time markers (in milliseconds) to plot as vertical lines
 - `tm_topo::Bool=false`: if `true`, draw small topographical maps at the time markers `tm` above the plot, with lines pointing to these time points (only for `type = :normal` and `type = :gfp`); the maps are evenly spaced, show all channels of the type of the plotted channels that have locations (pairs of planar gradiometers: their root mean square; bad channels are marked; with `exclude_bad_channels` they are not interpolated) and share one symmetric color range (colorbar on the right)
 - `xlabel::String="default"`: x-axis label
@@ -1071,7 +1071,7 @@ In the window of the plot (`gui = true`), the name, time and amplitude of the li
 - `leg::Bool=true`: if `true`, draw a legend: names of the averages and the numbers of averaged epochs
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `gui::Bool=true`: if `true`, the plot is interactive; the figure is returned, except for `type = :topo` (the window is kept open)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, the bad channels of an object are not used for the mean of several channels (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`); with `type = :topo` they are always drawn, in light gray
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, the bad channels of an object are not used for the mean of several channels (default: the `exclude_bad_channels` preference, see `set_prefs()`); with `type = :topo` they are always drawn, in light gray
 
 # Returns
 
@@ -1467,7 +1467,7 @@ A peak at the first or the last sample of the window (it may not be a peak: `edg
 - `leg::Bool=true`: if `true`, draw the legend
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `gui::Bool=true`: if `true`, the plot is interactive: time and amplitude of the measured point under the mouse cursor
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
 # Returns
 
