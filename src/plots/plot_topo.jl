@@ -589,6 +589,7 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
 - `nc::Int64=0`: number of columns of several maps; `0`: as many as needed for `nr` rows
 - `file_name::String=""`: save an animation of the time points `tpos` (one frame per time point) to this file (`.mp4`, `.mkv`, `.webm`, `.gif`); no window is shown
 - `fps::Int64=10`: frames (time points) per second of the animation
+- `gui::Bool=true`: if `true`, the plot is interactive: channel and its value (before the normalization) at the nearest electrode, only for a single map under the mouse cursor
 
 # Returns
 
@@ -649,6 +650,7 @@ function plot_topo(
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     file_name::String = "",
     fps::Int64 = 10,
+    gui::Bool = true,
 )::Union{Nothing, GLMakie.Figure}
     # NIRS optical channels: the values belong to channels (source-detector pairs), located
     # at the midpoints of their optodes; other channels (e.g. EEG recorded with NIRS) keep
@@ -689,7 +691,7 @@ function plot_topo(
         kw = (;
             ch, sch, cmap, mono, cb_title, imethod, gmethod, nmethod, mask, extrapolate,
             contours, smarkers, smarker_color, slabels, ps, head, cart, threshold, threshold_type,
-            threshold_method, exclude_bad_channels,
+            threshold_method, exclude_bad_channels, gui = false,
         )
         chi = get_channel(obj; ch = ch)
         isempty(chi) && throw(ArgumentError("No channels selected."))
@@ -813,6 +815,13 @@ function plot_topo(
     !isnothing(sch_labels) && (sch = _find_bylabel(locs, sch_labels))
 
     # prepare data or time position
+    # units of the values: from the colorbar title if it describes them, otherwise of the
+    # channels (not known for the given data)
+    units = if cb_title != "default" && nmethod === :none
+        _label_units(cb_title)
+    else
+        isnothing(data) ? _ch_units(obj, labels(obj)[ch[1]]) : ""
+    end
     if isnothing(data)
         isnothing(tpos) && throw(ArgumentError("Either tpos or data must be provided."))
         # averages: tpos is the time relative to the event (epoch time) in the
@@ -875,7 +884,7 @@ function plot_topo(
     # highlighted channels: only the interpolated ones
     isnothing(sch) || (sch = Int64[r for r in sch if r in ch_rows])
 
-    return plot_topo(
+    fig = plot_topo(
         data[ch_rows];
         locs             = locs,
         ch               = ch_rows,
@@ -902,6 +911,17 @@ function plot_topo(
         threshold_type   = threshold_type,
         threshold_method = threshold_method,
     )
+
+    # channel and its value under the mouse cursor
+    if gui
+        x, y = _topo_grid_xy(_locs_unit(locs), cart)
+        _hover_points!(
+            _main_axis(fig), x[ch_rows], y[ch_rows],
+            locs[ch_rows, :label] .* "\n" .* _hover_value.(data[ch_rows], units),
+        )
+    end
+
+    return fig
 end
 
 """
@@ -1000,6 +1020,7 @@ function plot_icatopo(
             smarkers = smarkers,
             ps       = ps,
             cb       = true,
+            gui      = false,
         )
         push!(fig_topo, fig_tmp)
     end

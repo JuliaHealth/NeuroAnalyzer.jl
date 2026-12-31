@@ -688,6 +688,7 @@ Plot a signal with its confidence interval (shaded region) over time.
 - `ylabel::String=""`: y-axis label
 - `title::String=""`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: position and mean value under the mouse cursor
 
 # Returns
 
@@ -706,6 +707,7 @@ function plot_ci(
     ylabel::String = "",
     title::String = "",
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     # validate
     length(s) == length(s_l) == length(s_u) || throw(
@@ -738,6 +740,8 @@ function plot_ci(
 
     GLMakie.band!(t, s_u, s_l; alpha = 0.25, color = :grey, strokewidth = 0.5)
     GLMakie.lines!(t, s; color = :black, linewidth = 2)
+
+    gui && _hover_readout!(ax, ["mean"])
 
     return fig
 end

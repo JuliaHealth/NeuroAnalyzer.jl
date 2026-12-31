@@ -36,6 +36,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `zl::Bool=true`: if `true`, draw a vertical line at t = 0
 - `leg::Bool=true`: if `true`, draw a legend (outside the plot, on the right)
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: level, time and amplitude under the mouse cursor
 
 # Returns
 
@@ -70,6 +71,7 @@ function plot_study_avg(
     zl::Bool = true,
     leg::Bool = true,
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     # validate
     _check_var(band, [:ci95, :se, :sd, :none], "band")
@@ -190,6 +192,8 @@ function plot_study_avg(
 
     leg && _side_legend!(fig, ax)
 
+    gui && _hover_readout!(ax; xunits = "s")
+
     return fig
 end
 
@@ -220,6 +224,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `title::String="default"`: plot title
 - `leg::Bool=true`: if `true`, draw a legend (outside the plot, on the right)
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: level, frequency and power under the mouse cursor
 
 # Returns
 
@@ -248,6 +253,7 @@ function plot_study_psd(
     title::String = "default",
     leg::Bool = true,
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     # validate
     _check_var(band, [:ci95, :se, :sd, :none], "band")
@@ -354,6 +360,8 @@ function plot_study_psd(
     GLMakie.xlims!(ax, f[1], f[end])
 
     leg && _side_legend!(fig, ax)
+
+    gui && _hover_readout!(ax; xunits = "Hz")
 
     return fig
 end
@@ -532,6 +540,7 @@ Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-
 - `cb_title::String="default"`: color bar title
 - `cmap::Union{Nothing, Symbol}=nothing`: color map; `nothing`: `:bluesreds` for t statistics, otherwise `:viridis`
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: channel or frequency, time or frequency, and value under the mouse cursor
 
 # Returns
 
@@ -553,6 +562,7 @@ function plot_study_stats(
     cb_title::String = "default",
     cmap::Union{Nothing, Symbol} = nothing,
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     # validate
     all(k -> haskey(st, k), (:kind, :test, :stat, :p, :p_adj, :mask, :labels, :levels)) ||
@@ -684,6 +694,11 @@ function plot_study_stats(
     GLMakie.limits!(ax, _cell_lims(x)..., _cell_lims(y)...)
 
     _colorbar!(fig[1, 2], hm; ax = ax, label = cb_title)
+
+    gui && _hover_readout!(
+        ax, tf ? nothing : ylab;
+        xunits = st.kind === :psd ? "Hz" : "s", yunits = "Hz",
+    )
 
     return fig
 end
@@ -948,6 +963,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `title::String="default"`: plot title
 - `cmap::Union{Nothing, Symbol}=nothing`: color map of the levels; `nothing`: `:viridis`, or `:bluesreds` with a baseline (the difference map: always `:bluesreds`)
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: frequency, time and value under the mouse cursor
 
 # Returns
 
@@ -973,9 +989,10 @@ function plot_study_tf(
     title::String = "default",
     cmap::Union{Nothing, Symbol} = nothing,
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     return _plot_study_tf(study, :tf; ch, factor, levels, condition, group, db, bl,
-        diff, stats, flim, tlim, title, cmap, mono)
+        diff, stats, flim, tlim, title, cmap, mono, gui)
 end
 
 """
@@ -1001,6 +1018,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `title::String="default"`: plot title
 - `cmap::Union{Nothing, Symbol}=nothing`: color map of the levels; `nothing`: `:viridis`, or `:bluesreds` with a baseline (the difference map: always `:bluesreds`)
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: frequency, time and value under the mouse cursor
 
 # Returns
 
@@ -1025,9 +1043,10 @@ function plot_study_itpc(
     title::String = "default",
     cmap::Union{Nothing, Symbol} = nothing,
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     return _plot_study_tf(study, :itpc; ch, factor, levels, condition, group,
-        db = false, bl, diff, stats, flim, tlim, title, cmap, mono)
+        db = false, bl, diff, stats, flim, tlim, title, cmap, mono, gui)
 end
 
 """
@@ -1052,6 +1071,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `title::String="default"`: plot title
 - `cmap::Union{Nothing, Symbol}=nothing`: color map of the levels; `nothing`: `:bluesreds` (the difference map: always `:bluesreds`)
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: frequency, time and value under the mouse cursor
 
 # Returns
 
@@ -1075,9 +1095,10 @@ function plot_study_erds(
     title::String = "default",
     cmap::Union{Nothing, Symbol} = nothing,
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     return _plot_study_tf(study, :erds; ch, factor, levels, condition, group,
-        db = false, bl = nothing, diff, stats, flim, tlim, title, cmap, mono)
+        db = false, bl = nothing, diff, stats, flim, tlim, title, cmap, mono, gui)
 end
 
 # frequency × time maps of the levels of a factor (plot_study_tf(), plot_study_itpc(),
@@ -1099,6 +1120,7 @@ function _plot_study_tf(
     title::String = "default",
     cmap::Union{Nothing, Symbol} = nothing,
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     # validate
     kind = _study_kind(kind)
@@ -1243,7 +1265,7 @@ function _plot_study_tf(
         title
     t = m.t[ti]
     f = m.f[fi]
-    function _panel!(pos, M, name, crange, pcmap, first)
+    function _panel!(pos, M, name, crange, pcmap, first, units)
         ax = _tfmap_axis(
             pos;
             xlabel = "Time [s]",
@@ -1257,17 +1279,21 @@ function _plot_study_tf(
         t[1] < 0 < t[end] &&
             GLMakie.vlines!(ax, 0; color = :black, linestyle = :dash, linewidth = 1)
         GLMakie.limits!(ax, _cell_lims(t)..., _cell_lims(f)...)
+        gui && _hover_readout!(ax, nothing, units; xunits = "s", yunits = "Hz")
         return hm, ax
     end
     hm = nothing
     ax = nothing
     for (l, M) in enumerate(maps)
-        hm, ax = _panel!(fig[1, l], M, "$(lv[l]) (n = $(length(subj[l])))", cr, cm, l == 1)
+        hm, ax = _panel!(
+            fig[1, l], M, "$(lv[l]) (n = $(length(subj[l])))", cr, cm, l == 1,
+            _label_units(cb_lbl),
+        )
     end
     _colorbar!(fig[1, length(maps) + 1], hm; ax = ax, label = cb_lbl)
     if diff
         hd, ax_d = _panel!(fig[1, length(maps) + 2], dm, "$(lv[1]) − $(lv[2])", sym(dm),
-            :bluesreds, false)
+            :bluesreds, false, _label_units(d_lbl))
         _colorbar!(fig[1, length(maps) + 3], hd; ax = ax_d, label = d_lbl)
     end
     # (after the panels: spans all columns)
@@ -1479,6 +1505,7 @@ $(_STUDY_VALUES_DOC)
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: subject and value under the mouse cursor
 
 # Returns
 
@@ -1513,6 +1540,7 @@ function plot_study_values(
     ylabel::String = "default",
     title::String = "default",
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     # validate
     _check_var(type, [:strip, :box, :violin], "type")
@@ -1660,6 +1688,17 @@ function plot_study_values(
     end
     GLMakie.xlims!(ax, 0.4, length(lv) + 0.6)
 
+    # subject and value under the mouse cursor
+    if gui
+        k = [(l, i) for l in eachindex(lv) for i in eachindex(ids[l])]
+        _hover_points!(
+            ax,
+            [l + off[ids[l][i]] for (l, i) in k],
+            [vals[l][i] for (l, i) in k],
+            ["$(ids[l][i])\n$(_hover_value(vals[l][i], _label_units(yl)))" for (l, i) in k],
+        )
+    end
+
     return fig
 end
 
@@ -1685,6 +1724,7 @@ $(_STUDY_VALUES_DOC)
 - `title::String="default"`: plot title
 - `leg::Bool=true`: if `true`, draw a legend (outside the plot, on the right)
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: subject, its covariate and value under the mouse cursor
 
 # Returns
 
@@ -1720,6 +1760,7 @@ function plot_study_covariate(
     title::String = "default",
     leg::Bool = true,
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     # validate
     kind = _study_kind(kind)
@@ -1811,6 +1852,15 @@ function plot_study_covariate(
 
     leg && labelled && _side_legend!(fig, ax)
 
+    # subject, covariate and value under the mouse cursor
+    gui && _hover_points!(
+        ax, x, y,
+        [
+            "$(df.subject[i])\n$covariate: $(_hover_value(x[i], ""))\n" *
+            _hover_value(y[i], _label_units(yl)) for i in eachindex(x)
+        ],
+    )
+
     return fig
 end
 
@@ -1831,6 +1881,7 @@ Plot an overview of the study recordings (see `study_overview()`):
 - `all_channels::Bool=false`: if `true`, plot all channels in the bad channels panel
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: subject, condition and number of epochs under the mouse cursor
 
 # Returns
 
@@ -1846,12 +1897,15 @@ function plot_study_overview(
     all_channels::Bool = false,
     title::String = "default",
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     tt =
         title == "default" ?
         (isempty(study.name) ? "Study overview" : "Study $(study.name)") :
         title
-    return plot_study_overview(study_overview(study; all); all_channels, title = tt, mono)
+    return plot_study_overview(
+        study_overview(study; all); all_channels, title = tt, mono, gui,
+    )
 end
 
 function plot_study_overview(
@@ -1859,6 +1913,7 @@ function plot_study_overview(
     all_channels::Bool = false,
     title::String = "default",
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     Base.all(k -> haskey(ov, k), (:recordings, :epochs, :conditions, :bad, :labels)) ||
         throw(ArgumentError("ov must be a result of study_overview()."))
@@ -1983,6 +2038,10 @@ function plot_study_overview(
     GLMakie.colsize!(fig.layout, 3, GLMakie.Auto(max(length(bi), 8) / 3))
 
     GLMakie.Label(fig[0, :], tt; fontsize = 16, font = :bold, tellwidth = false)
+
+    gui && _hover_readout!(
+        ax1, string.(subj), "epochs"; xlabels = replace.(col_lbl, "\n" => ", "),
+    )
 
     return fig
 end

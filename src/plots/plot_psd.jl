@@ -201,7 +201,7 @@ end
 
 Plot a topographical map of Power Spectral Density (PSD) across channel locations.
 
-On GLMakie, left-clicking a PSD opens a full plot of that channel in a new window.
+On GLMakie, left-clicking a PSD opens a full plot of that channel in a new window, with the frequency and power under the mouse cursor shown.
 
 # Arguments
 
@@ -254,14 +254,18 @@ function plot_psd_topo(
     return _topo_grid(
         locs,
         (ax, idx) -> _topo_grid_lines!(ax, f[f1:f2], p[idx, f1:f2]);
-        full = idx -> plot_psd(
-            f[f1:f2], p[idx, f1:f2];
-            xlabel = xlabel,
-            ylabel = ylabel,
-            title = _topo_grid_title(locs[idx, :label], title),
-            flim = flim,
-            frq = frq,
-        ),
+        full = idx -> begin
+            fig = plot_psd(
+                f[f1:f2], p[idx, f1:f2];
+                xlabel = xlabel,
+                ylabel = ylabel,
+                title = _topo_grid_title(locs[idx, :label], title),
+                flim = flim,
+                frq = frq,
+            )
+            _hover_readout!(fig, [locs[idx, :label]]; xunits = "Hz")
+            return fig
+        end,
         axis_kwargs = (;
             xscale = frq === :lin ? identity : log10,
             yautolimitmargin = (0.1, 0.1),
@@ -278,6 +282,8 @@ end
     plot_psd(obj; <keyword arguments>)
 
 Plot Power Spectral Density (PSD) using various estimation methods with customizable visualization.
+
+In the window of the plot (`gui = true`, `type = :normal`), the channel, frequency and power of the line nearest to the mouse cursor are shown. With `type = :topo`, a left click on a small plot opens it enlarged.
 
 # Arguments
 
@@ -332,7 +338,7 @@ Plot Power Spectral Density (PSD) using various estimation methods with customiz
 - `avg::Bool=false`: if `true`, plot averaged PSD across channels
 - `ci95::Bool=false`: if `true`, plot mean and ±95% confidence interval of averaged PSDs
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the average and the 95% CI; all selected channels are shown, bad channels are marked (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-- `gui::Bool=true`: if `true`, keep window open and interactive
+- `gui::Bool=true`: if `true`, the plot is interactive: frequency and power under the mouse cursor (not for the 3D plots); the figure is returned, except for `type = :topo` (the window is kept open)
 - `ch_locs::Bool=false`: if `true`, draw a head outline with the locations of the plotted channels in the colors of their traces (black for a single channel) next to the plot (only for `type = :normal`)
 - `ch_locs_pos::Symbol=:outside`: position of the channel locations inset:
     - `:outside`: to the right of the plot
@@ -340,7 +346,7 @@ Plot Power Spectral Density (PSD) using various estimation methods with customiz
 
 # Returns
 
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` for `type = :topo` with `gui = true` (the figure is shown in the interactive window)
 
 # See also
 
@@ -516,6 +522,21 @@ function plot_psd(
             _trace_colors(length(ch); mono = mono, black = length(ch) == 1 || ci95);
             pos = ch_locs_pos,
         )
+
+        # frequency and power under the mouse cursor
+        if gui
+            hover = if length(ch) == 1
+                [clabels]
+            else
+                bad = obj.header.recording[:bad_channel][ch]
+                _hover_names(
+                    [b ? l * " (bad)" : l for (l, b) in zip(clabels, bad)];
+                    avg = avg, ci95 = ci95,
+                )
+            end
+            punits = ref !== :abs ? "" : db ? "dB $units^2/Hz" : "$units^2/Hz"
+            _hover_readout!(fig, hover, punits; xunits = "Hz")
+        end
 
     elseif type in [:w3d, :s3d]
         xlabel == "default" && (xlabel = "Frequency [Hz]")

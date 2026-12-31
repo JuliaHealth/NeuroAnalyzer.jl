@@ -85,6 +85,25 @@ function plot_pac(
     return fig
 end
 
+# phase bin and its amplitude under the mouse cursor in the bars of `plot_pac()`
+function _hover_pac!(
+    fig::GLMakie.Figure,
+    bins::AbstractVector,
+    pacd::AbstractVector,
+    label::String,
+)::Nothing
+    ax = _main_axis(fig)
+    x = rad2deg.(bins)
+    show! = _hover_marker!(ax, (x[1], pacd[1]); line = false)
+    _on_hover(ax) do cx, _
+        isnothing(cx) && return show!(nothing)
+        i = argmin(abs.(x .- cx))
+        pos = "$(round(x[i]; digits = 1))°"
+        return show!((x[i], pacd[i]), _hover_text(label, pos, pacd[i], ""))
+    end
+    return nothing
+end
+
 """
     plot_pac(obj; <keyword arguments>)
 
@@ -104,6 +123,7 @@ Calculate and plot phase-amplitude coupling (PAC, see `pac()`) of a channel (or 
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: phase bin and its normalized amplitude under the mouse cursor (bars)
 
 # Returns
 
@@ -132,6 +152,7 @@ function plot_pac(
     title::String = "default",
     mono::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
 )::GLMakie.Figure
     _, l1 = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels, name = "ch")
     _, l2 =
@@ -149,9 +170,10 @@ function plot_pac(
     chs = l1 == l2 ? "channel $l1" : "phase: $l1, amplitude: $l2"
     ep_n = size(r.pacv, 2)
 
-    return plot_pac(
+    pacd = vec(mean(r.pacd[1, :, :]; dims = 2))
+    fig = plot_pac(
         r.bins,
-        vec(mean(r.pacd[1, :, :]; dims = 2));
+        pacd;
         pacv = mean(r.pacv),
         paca = DSP.angle(mean(cis.(r.paca))),
         label = lbl,
@@ -162,4 +184,8 @@ function plot_pac(
         ),
         mono = mono,
     )
+
+    gui && _hover_pac!(fig, r.bins, pacd, l1 == l2 ? l1 : "$(l1)–$(l2)")
+
+    return fig
 end

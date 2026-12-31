@@ -195,7 +195,7 @@ function plot_spectrogram(
     # channel labels
     ch = collect(eachindex(clabels)) .- 0.5
     ch_n = length(ch)
-    reverse!(sp; dims = 1)
+    sp = reverse(sp; dims = 1)
 
     # prepare plot
     GLMakie.activate!(; title = "plot_spectrogram()")
@@ -252,6 +252,8 @@ end
     plot_spectrogram_topo(locs, st, sf, sp; <keyword arguments>)
 
 Plot a topographical map of spectrogram data across channel locations with customizable visualization.
+
+With `gui = true`, left-clicking a spectrogram opens a full plot of that channel in a new window, with the frequency, time and power under the mouse cursor shown.
 
 # Arguments
 
@@ -343,20 +345,26 @@ function plot_spectrogram_topo(
             crange = cr,
             colormap = pal,
         );
-        full = idx -> plot_spectrogram(
-            st, sf, sp[:, :, idx];
-            db = db,
-            frq = frq,
-            flim = flim,
-            xlabel = xlabel,
-            ylabel = ylabel,
-            title = _topo_grid_title(locs[idx, :label], title),
-            cmap = cmap,
-            mono = mono,
-            units = units,
-            cb = cb,
-            cb_title = cb_title,
-        ),
+        full = idx -> begin
+            fig = plot_spectrogram(
+                st, sf, sp[:, :, idx];
+                db = db,
+                frq = frq,
+                flim = flim,
+                xlabel = xlabel,
+                ylabel = ylabel,
+                title = _topo_grid_title(locs[idx, :label], title),
+                cmap = cmap,
+                mono = mono,
+                units = units,
+                cb = cb,
+                cb_title = cb_title,
+            )
+            _hover_readout!(
+                fig, nothing, _label_units(cb_title); xunits = "s", yunits = "Hz",
+            )
+            return fig
+        end,
         axis_kwargs = (;
             yscale = frq === :log ? log10 : identity,
             yautolimitmargin = (0, 0),
@@ -373,6 +381,8 @@ end
     plot_spectrogram(obj; <keyword arguments>)
 
 Plot a spectrogram or scalogram using various time-frequency analysis methods.
+
+In the window of the plot (`gui = true`), the frequency, time and power (several channels: channel, frequency and power) under the mouse cursor are shown. With `type = :topo`, a left click on a small plot opens it enlarged.
 
 # Arguments
 
@@ -425,11 +435,11 @@ Plot a spectrogram or scalogram using various time-frequency analysis methods.
     - `:topo`: topographical map of spectrograms
 - `cart::Bool=false`: if `true`, use Cartesian coordinates, otherwise use polar coordinates
 - `head::Bool=true`: if `true`, draw head outline, used by `:topo`
-- `gui::Bool=true`: if `true`, keep window open and interactive
+- `gui::Bool=true`: if `true`, the plot is interactive: frequency, time and power under the mouse cursor; the figure is returned, except for `type = :topo` (the window is kept open)
 
 # Returns
 
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` for `type = :topo` with `gui = true` (the figure is shown in the interactive window)
 
 # See also
 
@@ -735,6 +745,17 @@ function plot_spectrogram(
                 fontsize = 8,
                 text_rotation = pi / 2,
             )
+        end
+    end
+
+    # frequency, time and power under the mouse cursor
+    if gui && type === :normal
+        punits = _label_units(cb_title)
+        if ch_n == 1
+            _hover_readout!(fig, nothing, punits; xunits = "s", yunits = "Hz")
+        else
+            # (rows of the map: from the last channel)
+            _hover_readout!(fig, reverse(clabels), punits; xunits = "Hz")
         end
     end
 

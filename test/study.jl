@@ -1069,6 +1069,79 @@ s10.design.include[2] = false
 @test plot_study_overview(study_overview(s10; all = false); title = "x") isa GLMakie.Figure
 @test_throws ArgumentError plot_study_overview((a = 1,))
 
+@info "Test: study plots: values under the mouse cursor"
+hover_label(ax) = filter(x -> x isa GLMakie.TextLabel, ax.scene.plots)
+# text of the readout with the cursor at (x, y) of an axis, `nothing` if it is hidden
+function hover_at(fig, x, y; ax = NA._axes(fig)[1])
+    GLMakie.Makie.update_state_before_display!(fig)
+    lim = ax.finallimits[]
+    sc = (ax.xscale[], ax.yscale[])
+    lo, hi = [map((f, v) -> f(v), sc, Tuple(q)) for q in extrema(lim)]
+    pos = (map((f, v) -> f(v), sc, (x, y)) .- lo) ./ (hi .- lo)
+    ax.yreversed[] && (pos = (pos[1], 1 - pos[2]))
+    vp = ax.scene.viewport[]
+    GLMakie.events(fig).window_area[] = GLMakie.Rect2i(0, 0, size(fig.scene)...)
+    GLMakie.events(fig).mouseposition[] = Tuple(Float64.(vp.origin .+ pos .* vp.widths))
+    tl = only(hover_label(ax))
+    return tl.visible[] ? tl.text[] : nothing
+end
+no_hover(p) = all(ax -> isempty(hover_label(ax)), NA._axes(p))
+cz = findfirst(==("Cz"), m_erp.labels)
+_, S_h, _ = NA._study_level_avgs(
+    m_erp, d_erp, i_erp, [cz]; factor = :condition, levels = nothing,
+    condition = nothing, group = nothing,
+)
+k = 100
+for yrev in (false, true)
+    local p
+    p = plot_study_avg(st; ch = "Cz", yrev = yrev, subjects = true, diff = true)
+    for (i, l) in enumerate(["a", "b"])
+        v_h = mean(S_h[i][:, k])
+        q = hover_at(p, m_erp.t[k], v_h)
+        @test startswith(q, l) && occursin("\n$(NA._hover_pos(m_erp.t[k], "s"))\n", q) &&
+              occursin("\n$(NA._hover_value(v_h, "μV"))", q)
+    end
+end
+@test no_hover(plot_study_avg(st; ch = "Cz", gui = false))
+p = plot_study_psd(st; ch = "Cz", frq = :log, flim = (1, 30))
+@test occursin(r"^[ab].*\n10\.0 Hz\n.+ dB", hover_at(p, 10, 0))
+@test no_hover(plot_study_psd(st; ch = "Cz", gui = false))
+# one readout per map: levels and the difference
+for f in (plot_study_tf, plot_study_itpc, plot_study_erds)
+    local p, axs
+    p = f(st; ch = "Cz", diff = true)
+    axs = NA._axes(p)
+    @test length(axs) == 3
+    @test all(ax -> occursin(r"^.+ Hz\n.+ s\n", hover_at(p, 1, 10; ax = ax)), axs)
+    @test no_hover(f(st; ch = "Cz", gui = false))
+end
+p = plot_study_stats(r)
+@test occursin(r"^(Fp1|Fp2|O1|Cz)\n.+ s\n", hover_at(p, 0.5, 2))
+@test occursin(r"^10\.0 Hz\n.+ s\n", hover_at(plot_study_stats(rt; ch = "Cz"), 1, 10))
+@test no_hover(plot_study_stats(r; gui = false))
+# points of the subjects
+df_h = study_values(st, :avg; ch = "Cz", tlim = tw, condition = "a")
+p = plot_study_covariate(st, :avg; covariate = :age, ch = "Cz", tlim = tw, condition = "a")
+for i = 1:nrow(df_h)
+    @test startswith(
+        hover_at(p, df_h.age[i], df_h.value[i]),
+        "$(df_h.subject[i])\nage: $(df_h.age[i])\n" *
+        NA._hover_value(df_h.value[i], ""),
+    )
+end
+p = plot_study_values(st, :avg; ch = "Cz", tlim = tw)
+sc_h = [q[1][] for q in NA._axes(p)[1].scene.plots if q isa GLMakie.Scatter][1:2]
+for pts in sc_h, q in pts
+    @test occursin(r"^0[1-4]\n", hover_at(p, q...))
+end
+@test no_hover(plot_study_values(st, :avg; ch = "Cz", gui = false))
+# number of epochs: subject 02 has 9 epochs of condition "a"
+p = plot_study_overview(st)
+q = [hover_at(p, x, y) for x = 1:3, y = 1:4]
+@test "02" in first.(split.(filter(!isnothing, q), "\n"))
+@test count(v -> !isnothing(v) && startswith(v, "02\n") && endswith(v, "\n9 epochs"), q) == 1
+@test no_hover(plot_study_overview(st; gui = false))
+
 @info "Test: functional connectivity and correlation of studies (:fc, :cor)"
 sfc = deepcopy(st)
 study_measure!(sfc, :fc; ch = "all", fun = :plv)

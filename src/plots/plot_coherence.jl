@@ -254,6 +254,7 @@ Calculate (`coherence()`) and plot the coherence spectra of pairs of channels of
 - `xlabel::String="Frequency [Hz]"`, `ylabel::String="default"`, `title::String="default"`: labels and title
 - `avg::Bool=false`, `ci95::Bool=false`, `leg::Bool=true`, `mono::Bool=false`: see `plot_coherence(coh, f)` (several pairs)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: pair of channels, frequency and coherence under the mouse cursor
 - other keyword arguments (e.g. `method`, `nt`, `wlen`) are passed to `coherence()`
 
 # Returns
@@ -286,6 +287,7 @@ function plot_coherence(
     leg::Bool = true,
     mono::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
     kwargs...,
 )::GLMakie.Figure
     _check_var(type, [:msc, :coh, :imcoh], "type")
@@ -303,17 +305,22 @@ function plot_coherence(
         :imcoh => "Imaginary coherence")[type]
     yl = _plot_obj_dflt(ylabel, name)
     tt = _plot_obj_dflt(title, name)
-    length(l1) == 1 && return plot_coherence(
-        c[1, :], r.f;
-        frq = frq,
-        xlabel = xlabel,
-        ylabel = yl,
-        title = _plot_obj_dflt(title, "$name, $(l1[1])–$(l2[1])"),
-        mono = mono,
-    )
-    return plot_coherence(
+    pairs = l1 .* "–" .* l2
+    if length(pairs) == 1
+        fig = plot_coherence(
+            c[1, :], r.f;
+            frq = frq,
+            xlabel = xlabel,
+            ylabel = yl,
+            title = _plot_obj_dflt(title, "$name, $(pairs[1])"),
+            mono = mono,
+        )
+        gui && _hover_readout!(fig, pairs; xunits = "Hz")
+        return fig
+    end
+    fig = plot_coherence(
         c, r.f;
-        clabels = l1 .* "–" .* l2,
+        clabels = pairs,
         frq = frq,
         xlabel = xlabel,
         ylabel = yl,
@@ -323,4 +330,8 @@ function plot_coherence(
         leg = leg,
         mono = mono,
     )
+
+    gui && _hover_readout!(fig, _hover_names(pairs; avg = avg, ci95 = ci95); xunits = "Hz")
+
+    return fig
 end

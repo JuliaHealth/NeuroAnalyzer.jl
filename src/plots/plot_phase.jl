@@ -489,12 +489,16 @@ function plot_itpc_topo(
     return _topo_grid(
         locs,
         (ax, idx) -> _topo_grid_lines!(ax, t, s[idx, :]; ylim = yl);
-        full = idx -> plot_itpc_frq(
-            t, s[idx, :];
-            xlabel = xlabel,
-            ylabel = ylabel,
-            title = _topo_grid_title(locs[idx, :label], title),
-        ),
+        full = idx -> begin
+            fig = plot_itpc_frq(
+                t, s[idx, :];
+                xlabel = xlabel,
+                ylabel = ylabel,
+                title = _topo_grid_title(locs[idx, :label], title),
+            )
+            _hover_readout!(fig, [locs[idx, :label]]; xunits = "s")
+            return fig
+        end,
         title = title,
         cart = cart,
         head = head,
@@ -585,16 +589,20 @@ function plot_itpc_topo(
             crange = cr,
             colormap = pal,
         );
-        full = idx -> plot_itpc_spec(
-            t, f, s[:, :, idx];
-            flim = flim,
-            frq = frq,
-            xlabel = xlabel,
-            ylabel = ylabel,
-            title = _topo_grid_title(locs[idx, :label], title),
-            cb_title = cb_title,
-            mono = mono,
-        ),
+        full = idx -> begin
+            fig = plot_itpc_spec(
+                t, f, s[:, :, idx];
+                flim = flim,
+                frq = frq,
+                xlabel = xlabel,
+                ylabel = ylabel,
+                title = _topo_grid_title(locs[idx, :label], title),
+                cb_title = cb_title,
+                mono = mono,
+            )
+            _hover_readout!(fig; xunits = "s", yunits = "Hz")
+            return fig
+        end,
         axis_kwargs = (;
             yscale = frq === :log ? log10 : identity,
             yautolimitmargin = (0, 0),
@@ -635,7 +643,7 @@ Calculate and plot ITPC (Inter-Trial-Phase Clustering) of an epoched NEURO objec
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `cart::Bool=false`: if `true`, use Cartesian coordinates of the channel locations (`type = :topo`)
 - `head::Bool=true`: if `true`, draw head outline (`type = :topo`)
-- `gui::Bool=true`: if `true`, keep window open and interactive (`type = :topo`)
+- `gui::Bool=true`: if `true`, the plot is interactive: frequency, time and ITPC under the mouse cursor (`type = :spec` and `:frq`); the figure is returned, except for `type = :topo` (the window is kept open)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
 # Returns
@@ -710,7 +718,7 @@ function plot_itpc(
             ch = clabels[1], flim = flim, nfrq = nfrq, frq = frq, ncyc = ncyc, w = w,
             exclude_bad_channels = false,
         )
-        return plot_itpc_spec(
+        fig = plot_itpc_spec(
             obj.epoch_time, r.f, z ? r.itpczs : r.itpcs;
             frq = frq,
             xlabel = xl,
@@ -719,14 +727,18 @@ function plot_itpc(
             cb_title = lbl,
             mono = mono,
         )
+        gui && _hover_readout!(fig; xunits = "s", yunits = "Hz")
+        return fig
     elseif type === :frq
         r = _itpc_frq(obj, ch[1], f; w = w, ncyc = nc_f)
-        return plot_itpc_frq(
+        fig = plot_itpc_frq(
             obj.epoch_time, z ? r.itpcz : r.itpcv;
             xlabel = xl,
             ylabel = dflt(ylabel, lbl),
             title = dflt(title, "$lbl at $f Hz, channel $(clabels[1])"),
         )
+        gui && _hover_readout!(fig, [clabels[1]]; xunits = "s")
+        return fig
     end
 
     # type = :topo
@@ -770,6 +782,14 @@ function plot_itpc(
     )
 end
 
+# values under the mouse cursor in the axes of `_plot_phase_coupling()` (not in the polar ones)
+function _hover_coupling!(fig::GLMakie.Figure, ch1::String, ch2::String)::Nothing
+    for (ax, names) in zip(_axes(fig), repeat([[ch1, ch2], ["difference"]], 2))
+        _hover_readout!(ax, names)
+    end
+    return nothing
+end
+
 # signals of two channels of one epoch and their phase synchronization (`ispc()` or `pli()`)
 function _plot_obj_coupling(
     obj::NA.NEURO,
@@ -805,6 +825,7 @@ Calculate (`ispc()`) and plot ISPC (Inter-Subject-Phase Clustering) of two chann
 - `ch2::String`: second channel name
 - `ep::Int64=1`: epoch number
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: time, amplitude and phase under the mouse cursor
 
 # Returns
 
@@ -826,10 +847,11 @@ function plot_ispc(
     ch2::String,
     ep::Int64 = 1,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
 )::GLMakie.Figure
     d = _plot_obj_coupling(obj, ch1, ch2, ep, exclude_bad_channels, ispc)
     r = d.r
-    return plot_ispc(
+    fig = plot_ispc(
         obj.epoch_time, d.s1, d.s2;
         ispcv = r.ispcv[1],
         ispca = r.ispca[1],
@@ -839,6 +861,10 @@ function plot_ispc(
         s2ph = r.s2ph[1, :, 1],
         unit = d.unit,
     )
+
+    gui && _hover_coupling!(fig, ch1, ch2)
+
+    return fig
 end
 
 """
@@ -853,6 +879,7 @@ Calculate (`pli()`) and plot PLI (Phase Lag Index) of two channels of a NEURO ob
 - `ch2::String`: second channel name
 - `ep::Int64=1`: epoch number
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: time, amplitude and phase under the mouse cursor
 
 # Returns
 
@@ -874,10 +901,11 @@ function plot_pli(
     ch2::String,
     ep::Int64 = 1,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
 )::GLMakie.Figure
     d = _plot_obj_coupling(obj, ch1, ch2, ep, exclude_bad_channels, pli)
     r = d.r
-    return plot_pli(
+    fig = plot_pli(
         obj.epoch_time, d.s1, d.s2;
         pv = r.pv[1],
         sd = r.sd[1, :, 1],
@@ -886,4 +914,8 @@ function plot_pli(
         s2ph = r.s2ph[1, :, 1],
         unit = d.unit,
     )
+
+    gui && _hover_coupling!(fig, ch1, ch2)
+
+    return fig
 end

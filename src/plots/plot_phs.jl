@@ -246,14 +246,18 @@ function plot_phs_topo(
     return _topo_grid(
         locs,
         (ax, idx) -> _topo_grid_lines!(ax, f[f1:f2], ph[idx, f1:f2]);
-        full = idx -> plot_phs(
-            f[f1:f2], ph[idx, f1:f2];
-            xlabel = xlabel,
-            ylabel = ylabel,
-            title = _topo_grid_title(locs[idx, :label], title),
-            flim = flim,
-            frq = frq,
-        ),
+        full = idx -> begin
+            fig = plot_phs(
+                f[f1:f2], ph[idx, f1:f2];
+                xlabel = xlabel,
+                ylabel = ylabel,
+                title = _topo_grid_title(locs[idx, :label], title),
+                flim = flim,
+                frq = frq,
+            )
+            _hover_readout!(fig, [locs[idx, :label]]; xunits = "Hz")
+            return fig
+        end,
         axis_kwargs = (;
             xscale = frq === :lin ? identity : log10,
             yautolimitmargin = (0.1, 0.1),
@@ -295,7 +299,7 @@ Plot phase spectrum using various estimation methods with customizable visualiza
 - `leg::Bool=true`: if `true`, draw a legend with channel labels (outside the plot, on the right; not drawn if it does not fit: too many channels)
 - `avg::Bool=false`: if `true`, plot averaged PSD
 - `ci95::Bool=false`: if `true`, plot mean and ±95% CI of averaged PSDs
-- `gui::Bool=true`: if `true`, keep window open and interactive
+- `gui::Bool=true`: if `true`, the plot is interactive: frequency and phase under the mouse cursor (not for the 3D plots); the figure is returned, except for `type = :topo` (the window is kept open)
 - `ch_locs::Bool=false`: if `true`, draw a head outline with the locations of the plotted channels in the colors of their traces (black for a single channel) next to the plot (only for `type = :normal`)
 - `ch_locs_pos::Symbol=:outside`: position of the channel locations inset:
     - `:outside`: to the right of the plot
@@ -303,7 +307,7 @@ Plot phase spectrum using various estimation methods with customizable visualiza
 
 # Returns
 
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` for `type = :topo` with `gui = true` (the figure is shown in the interactive window)
 
 # See also
 
@@ -394,6 +398,13 @@ function plot_phs(
             fig, obj, ch,
             _trace_colors(length(ch); mono = mono, black = length(ch) == 1 || ci95);
             pos = ch_locs_pos,
+        )
+
+        # frequency and phase under the mouse cursor
+        gui && _hover_readout!(
+            fig,
+            length(ch) == 1 ? [clabels] : _hover_names(clabels; avg = avg, ci95 = ci95),
+            "rad"; xunits = "Hz",
         )
 
     elseif type in [:w3d, :s3d]

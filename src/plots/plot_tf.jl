@@ -83,6 +83,7 @@ function plot_eros(
 
     # apply Gaussian filter if requested
     if smooth
+        sp = copy(sp)
         for idx in axes(sp, 3)
             sp[:, :, idx] = imfilter(@view(sp[:, :, idx]), Kernel.gaussian(ks))
         end
@@ -665,6 +666,7 @@ Calculate (`eros()`) and plot Event-Related Oscillations (ERO) spectrograms of a
 - `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
 - `cb::Bool=true`, `cmap::Symbol=:darktest`, `mono::Bool=false`, `smooth::Bool=false`, `ks::Int64=3`: see `plot_eros(sp, sf, st)`
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: frequency, time and power under the mouse cursor
 - other keyword arguments (e.g. `method`, `wlen`, `ncyc`) are passed to `eros()`
 
 # Returns
@@ -698,11 +700,13 @@ function plot_eros(
     smooth::Bool = false,
     ks::Int64 = 3,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
     r = eros(obj; ch = clabel, db = db, exclude_bad_channels = false, kwargs...)
-    return plot_eros(
+    units = _ch_units(obj, clabel)
+    fig = plot_eros(
         r.s, r.f, r.t;
         db = db,
         frq = frq,
@@ -714,10 +718,21 @@ function plot_eros(
         cb = cb,
         cmap = cmap,
         mono = mono,
-        units = _ch_units(obj, clabel),
+        units = units,
         smooth = smooth,
         ks = ks,
     )
+
+    if gui
+        for ax in _axes(fig)
+            _hover_readout!(
+                ax, nothing, db ? "dB $units^2/Hz" : "$units^2/Hz";
+                xunits = "ms", yunits = "Hz",
+            )
+        end
+    end
+
+    return fig
 end
 
 """
@@ -735,6 +750,7 @@ Calculate (`erop()`) and plot the Event-Related Oscillations (ERO) power spectru
 - `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: frequency and power under the mouse cursor
 - other keyword arguments (e.g. `method`, `wlen`, `nt`) are passed to `erop()`
 
 # Returns
@@ -763,11 +779,12 @@ function plot_erop(
     title::String = "default",
     mono::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
     r = erop(obj; ch = clabel, db = db, exclude_bad_channels = false, kwargs...)
-    return plot_erop(
+    fig = plot_erop(
         r.p, r.f;
         db = db,
         xlabel = xlabel,
@@ -778,6 +795,14 @@ function plot_erop(
         units = _ch_units(obj, clabel),
         mono = mono,
     )
+
+    if gui
+        for ax in _axes(fig)
+            _hover_readout!(ax, [clabel]; xunits = "Hz")
+        end
+    end
+
+    return fig
 end
 
 """
@@ -792,6 +817,7 @@ Calculate (`emd()`) and plot the intrinsic mode functions (IMF) of a channel of 
 - `ep::Int64=1`: epoch number
 - `n::Union{Nothing, Int64}=nothing`: number of IMFs to plot (default: all)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: time and amplitude under the mouse cursor
 - other keyword arguments (`epsilon`, `max_imf`) are passed to `emd()`
 
 # Returns
@@ -814,12 +840,21 @@ function plot_imf(
     ep::Int64 = 1,
     n::Union{Nothing, Int64} = nothing,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
     ep = _plot_obj_ep(obj, ep)
     imf = emd(obj; ch = clabel, ep = ep, exclude_bad_channels = false, kwargs...)
-    return plot_imf(imf; n = isnothing(n) ? size(imf, 1) - 1 : n, t = obj.epoch_time)
+    fig = plot_imf(imf; n = isnothing(n) ? size(imf, 1) - 1 : n, t = obj.epoch_time)
+
+    if gui
+        for ax in _axes(fig)
+            _hover_readout!(ax, [clabel], _ch_units(obj, clabel))
+        end
+    end
+
+    return fig
 end
 
 """
@@ -834,6 +869,7 @@ Calculate (`frqinst()`) and plot the instantaneous frequency of a channel of a N
 - `ep::Int64=1`: epoch number
 - `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: time and frequency under the mouse cursor
 
 # Returns
 
@@ -851,17 +887,22 @@ function plot_fi(
     ylabel::String = "default",
     title::String = "default",
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
     ep = _plot_obj_ep(obj, ep)
     fi = frqinst(obj; ch = clabel, exclude_bad_channels = false)
-    return plot_fi(
+    fig = plot_fi(
         fi[1, :, ep],
         obj.epoch_time;
         xlabel = xlabel,
         ylabel = ylabel,
         title = title,
     )
+
+    gui && _hover_readout!(fig, [clabel], "Hz"; xunits = "s")
+
+    return fig
 end
 
 """
@@ -877,6 +918,7 @@ Calculate (`dwd()`) and plot the discrete wavelet decomposition coefficients of 
 - `type::Symbol=:sdwt`: transformation type (`:sdwt` or `:acdwt`, see `dwd()`)
 - `n::Union{Nothing, Int64}=nothing`: number of decomposition levels to plot (default: all)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: time and amplitude under the mouse cursor
 - other keyword arguments (`wt`, `l`) are passed to `dwd()`
 
 # Returns
@@ -900,16 +942,25 @@ function plot_dwc(
     type::Symbol = :sdwt,
     n::Union{Nothing, Int64} = nothing,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
     kwargs...,
 )::GLMakie.Figure
     _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
     ep = _plot_obj_ep(obj, ep)
     dc = dwd(obj; ch = clabel, type = type, kwargs...)
-    return plot_dwc(
+    fig = plot_dwc(
         dc[1, :, :, ep];
         n = isnothing(n) ? size(dc, 2) - 1 : n,
         t = obj.epoch_time,
     )
+
+    if gui
+        for ax in _axes(fig)
+            _hover_readout!(ax, [clabel], _ch_units(obj, clabel))
+        end
+    end
+
+    return fig
 end
 
 """
@@ -929,6 +980,7 @@ Calculate and plot an envelope of a channel of a NEURO object: of one epoch, or 
 - `ep::Union{Nothing, Int64}=nothing`: epoch number; `nothing`: the mean over the epochs and its 95% CI (`tenv_mean()`, etc.; continuous object: its single epoch)
 - `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: time (or frequency) and value under the mouse cursor
 - other keyword arguments (e.g. `d`, `method`) are passed to the envelope function
 
 # Returns
@@ -954,6 +1006,7 @@ function plot_env(
     ylabel::String = "default",
     title::String = "default",
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
     kwargs...,
 )::GLMakie.Figure
     _check_var(type, [:amp, :pow, :spec, :hilbert], "type")
@@ -971,14 +1024,14 @@ function plot_env(
     xl = _plot_obj_dflt(xlabel, type === :pow ? "Frequency [Hz]" : "Time [s]")
     yl = _plot_obj_dflt(
         ylabel,
-        type === :pow ? "Power [dB]" :
+        type === :pow ? "Power [$units^2/Hz]" :
         type === :spec ? "Frequency [Hz]" : "Amplitude [$units]",
     )
 
     if isnothing(ep)
         r = fun_mean(obj; ch = clabel, dims = 2, exclude_bad_channels = false, kwargs...)
         x = type === :pow ? r.f : r.t
-        return plot_env(
+        fig = plot_env(
             x, r.em[:, 1];
             el = r.el[:, 1],
             eu = r.eu[:, 1],
@@ -989,13 +1042,19 @@ function plot_env(
                 "$name, channel $clabel\n[mean ± 95% CI of $(nepochs(obj)) epochs]",
             ),
         )
+        gui && _hover_readout!(fig, [clabel])
+        return fig
     end
     r = fun(obj; ch = clabel, exclude_bad_channels = false, kwargs...)
     x = type === :pow ? r.f : r.t
-    return plot_env(
+    fig = plot_env(
         x, r.e[1, :, ep];
         xlabel = xl,
         ylabel = yl,
         title = _plot_obj_dflt(title, "$name, channel $clabel\n[epoch: $ep]"),
     )
+
+    gui && _hover_readout!(fig, [clabel])
+
+    return fig
 end

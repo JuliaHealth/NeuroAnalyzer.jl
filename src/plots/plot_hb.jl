@@ -13,6 +13,7 @@ Plot the oxygenated (HbO, red) and deoxygenated (HbR, blue) hemoglobin concentra
 - `ep::Int64=1`: epoch number (epoched objects)
 - `hbt::Bool=false`: if `true`, also plot HbT
 - `title::String=""`: plot title
+- `gui::Bool=true`: if `true`, the plot is interactive: time and concentration under the mouse cursor
 
 # Returns
 
@@ -36,6 +37,7 @@ function plot_hb(
     ep::Int64 = 1,
     hbt::Bool = false,
     title::String = "",
+    gui::Bool = true,
 )::GLMakie.Figure
     # validate
     _check_chtype(obj, "nirs")
@@ -115,6 +117,7 @@ function plot_hb(
             GLMakie.lines!(ax, t, obj.data[c[1], i1:i2, ep]; color = col, linewidth = 1.5,
                 label = lbl)
         end
+        gui && _hover_readout!(ax; xunits = "s")
         idx == 1 && GLMakie.Legend(fig[1, 2], ax; framevisible = false)
     end
     p_n > 1 && GLMakie.linkxaxes!(axs...)

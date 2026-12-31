@@ -22,6 +22,7 @@ Plot matrix.
 - `xrot::Int64=90`: x-axis label rotation in degrees
 - `cmap::Symbol=:bluesreds`: color map
 - `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: names of the row and the column, and value under the mouse cursor
 
 # Returns
 
@@ -43,6 +44,7 @@ function plot_matrix(
     xrot::Int64 = 90,
     cmap::Symbol = :bluesreds,
     mono::Bool = false,
+    gui::Bool = true,
 )::GLMakie.Figure
     # validate
     size(m, 1) == size(m, 2) || throw(ArgumentError("Matrix must be square."))
@@ -88,7 +90,7 @@ function plot_matrix(
     )
     _style_axis!(ax)
 
-    hm = GLMakie.heatmap!(m'; colormap = pal)
+    hm = GLMakie.heatmap!(ax, 1:n, 1:n, m'; colormap = pal)
     cb && _colorbar!(
         fig[1, 2],
         hm;
@@ -96,6 +98,8 @@ function plot_matrix(
         label = cb_title,
         labelsize = 16,
     )
+
+    gui && _hover_readout!(ax, ylabels, _label_units(cb_title); xlabels = xlabels)
 
     return fig
 end
@@ -185,6 +189,7 @@ Plot a heatmap with customizable labels, styling, and optional threshold highlig
     - `:leq`: draw region where values are ≤ threshold
     - `:g`: draw region where values are > threshold
     - `:l`: draw region where values are < threshold
+- `gui::Bool=true`: if `true`, the plot is interactive: position and value under the mouse cursor
 
 # Returns
 
@@ -217,6 +222,7 @@ function plot_heatmap(
     cb_title::String = "",
     threshold::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
     threshold_type::Symbol = :neq,
+    gui::Bool = true,
 )::GLMakie.Figure
     # validate
     _check_var(aspect, [:auto, :equal], "aspect")
@@ -279,6 +285,8 @@ function plot_heatmap(
         GLMakie.resize_to_layout!(fig)
     end
 
+    gui && _hover_readout!(ax, nothing, _label_units(cb_title))
+
     return fig
 end
 
@@ -296,6 +304,7 @@ Calculate and plot the auto-correlation or auto-covariance of a channel (`acor()
 - `ep::Int64=1`: epoch number
 - `xlabel::String="Lag [s]"`, `ylabel::String="default"`, `title::String="default"`: labels and title
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: lag and value under the mouse cursor
 - other keyword arguments (e.g. `l`, `demean`, `biased`) are passed to the calculating function
 
 # Returns
@@ -322,6 +331,7 @@ function plot_xac(
     ylabel::String = "default",
     title::String = "default",
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
     kwargs...,
 )::GLMakie.Figure
     _check_var(type, [:cor, :cov], "type")
@@ -339,6 +349,7 @@ function plot_xac(
             kwargs...,
         )
         m = type === :cor ? r.autocor : r.autocov
+        chs = l1
         tt = "Auto-$name, channel $l1"
     else
         _, l2 = _plot_obj_ch1(
@@ -355,12 +366,17 @@ function plot_xac(
         )
         m = r.xc
         ep_r = 1
-        tt = "Cross-$name, $(l1)–$(l2)"
+        chs = "$(l1)–$(l2)"
+        tt = "Cross-$name, $chs"
     end
-    return plot_xac(
+    fig = plot_xac(
         m[1, :, ep_r], r.lags;
         xlabel = xlabel,
         ylabel = _plot_obj_dflt(ylabel, type === :cor ? "Correlation" : "Covariance"),
         title = _plot_obj_dflt(title, tt * "\n[epoch: $ep]"),
     )
+
+    gui && _hover_readout!(fig, [chs]; xunits = "s")
+
+    return fig
 end

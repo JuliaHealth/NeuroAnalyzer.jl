@@ -155,18 +155,24 @@ p = plot_avg(e10_erp; ch = "eeg", tm = [100, 300], tm_topo = true, type = :gfp, 
 @test NA._hover_line([0.0, 10.0, 20.0], [1.0 2.0 3.0; NaN 6.0 7.0], -5, 5) == (1, 1)
 @test isnothing(NA._hover_line([0.0, 10.0], [NaN 2.0], 0, 0))
 @test NA._hover_text("Cz", 100.04, -1.23456, "μV") == "Cz\n100.0 ms\n-1.235 μV"
-hover_label(fig) = filter(x -> x isa GLMakie.TextLabel, NA._main_axis(fig).scene.plots)
+@test NA._hover_text("Cz", 10.256, 0.5, ""; xunits = "Hz") == "Cz\n10.26 Hz\n0.5"
+@test NA._label_units("Power [dB μV^2/Hz]") == "dB μV^2/Hz"
+@test NA._label_units("Magnitude") == ""
+hover_label(ax::GLMakie.Axis) = filter(x -> x isa GLMakie.TextLabel, ax.scene.plots)
+hover_label(fig) = hover_label(NA._main_axis(fig))
 # text of the readout with the cursor at (x, y) of the axis, `nothing` if it is hidden
-function hover_at(fig, x, y)
+function hover_at(fig, x, y; ax = NA._main_axis(fig))
     GLMakie.Makie.update_state_before_display!(fig)
-    ax = NA._main_axis(fig)
     lim = ax.finallimits[]
-    pos = ((x, y) .- lim.origin) ./ lim.widths
+    # (the axes may be logarithmic)
+    sc = (ax.xscale[], ax.yscale[])
+    lo, hi = [map((f, v) -> f(v), sc, Tuple(q)) for q in extrema(lim)]
+    pos = (map((f, v) -> f(v), sc, (x, y)) .- lo) ./ (hi .- lo)
     ax.yreversed[] && (pos = (pos[1], 1 - pos[2]))
     vp = ax.scene.viewport[]
     GLMakie.events(fig).window_area[] = GLMakie.Rect2i(0, 0, size(fig.scene)...)
     GLMakie.events(fig).mouseposition[] = Tuple(Float64.(vp.origin .+ pos .* vp.widths))
-    tl = only(hover_label(fig))
+    tl = only(hover_label(ax))
     return tl.visible[] ? tl.text[] : nothing
 end
 e10_h = keep_epoch(e10_erp; ep = 1:4)
@@ -704,11 +710,13 @@ let c = labels(e10)[get_channel(e10; ch = "eeg")], n = length(c), d = [1:n -(1:n
         GLMakie.to_color(x.color[]) for x in p.content[1].scene.plots if x isa GLMakie.Scatter
     ]
     m = GLMakie.to_color(:blue)
-    p = plot_topo(e10; ch = "eeg", tpos = 0, smarker_color = :blue, slabels = false)
+    # (without the marker of the point under the mouse cursor)
+    kw_c = (; ch = "eeg", tpos = 0, gui = false)
+    p = plot_topo(e10; smarker_color = :blue, slabels = false, kw_c...)
     @test cols(p) == fill(m, n)
-    p = plot_topo(e10; ch = "eeg", tpos = 0, smarker_color = :blue, sch = "Cz")
+    p = plot_topo(e10; smarker_color = :blue, sch = "Cz", kw_c...)
     @test count(==(m), cols(p)) == n - 1
-    p = plot_topo(e10; ch = "eeg", tpos = 0)
+    p = plot_topo(e10; kw_c...)
     @test cols(p) == fill(GLMakie.to_color(:black), n)
 end
 # animation: one frame per time point, common color range
@@ -818,8 +826,9 @@ topo_m(p) = [
     x.markersize[] for x in first(c for c in p.content if c isa GLMakie.Axis).scene.plots if
     x isa GLMakie.Scatter
 ]
-@test length(topo_m(plot_topo(m_g; ch = "grad", tpos = 1, slabels = false))) == 102
-@test length(topo_m(plot_topo(m_g; ch = r"^MEG.*2$", tpos = 1, slabels = false))) == 102
+kw_g = (; tpos = 1, slabels = false, gui = false)
+@test length(topo_m(plot_topo(m_g; ch = "grad", kw_g...))) == 102
+@test length(topo_m(plot_topo(m_g; ch = r"^MEG.*2$", kw_g...))) == 102
 @test plot_topo(m_g; ch = "grad", data = rand(204), gmethod = :mean) isa GLMakie.Figure
 @test plot_topo(m_g; ch = "grad", tpos = [1, 2], ps = :s, nmethod = :none, slabels = false) isa
       GLMakie.Figure
@@ -834,7 +843,9 @@ plot_topo(
 m_b = deepcopy(m_g)
 m_b.header.recording[:bad_channel][g_idx[g_i]] = true
 for e in (true, false)
-    f = plot_topo(m_b; ch = "grad", tpos = 1, sch = "MEG 0122", exclude_bad_channels = e)
+    f = plot_topo(
+        m_b; ch = "grad", tpos = 1, sch = "MEG 0122", exclude_bad_channels = e, gui = false,
+    )
     # larger markers: the significant pair and the bad pair
     n = topo_m(f)
     @test length(n) == (e ? 101 : 102) + 1
@@ -2586,6 +2597,77 @@ p = plot_avg_topo(
 # one trace per channel, placed at the channel locations
 @test p isa GLMakie.Figure
 
+@info "Test: plot_psd() / plot_spectrogram(): values under the mouse cursor"
+ch_h = ["Fp1", "Fp2"]
+db_h = "dB μV^2/Hz"
+hover_psd(n, f, v, u = db_h) = NA._hover_text(n, f, v, u; xunits = "Hz")
+p_h, f_h = NA._psd(e10.data[1:2, :, 1]; fs = sr(e10), db = true)
+@test isempty(hover_label(plot_psd(e10; ep = 1, ch = "Fp1", gui = false)))
+for frq in (:lin, :log)
+    local kw = (; ep = 1, flim = (1, 40), frq = frq)
+    local p = plot_psd(e10; ch = "Fp1", kw...)
+    for k in findall(in((1.0, 3.0, 10.0, 39.0)), f_h)
+        @test hover_at(p, f_h[k], p_h[1, k]) == hover_psd("Fp1", f_h[k], p_h[1, k])
+        # the marked point
+        @test only(hover_label(p))[1][] ≈ [GLMakie.Point2f(f_h[k], p_h[1, k])]
+    end
+    # the text is on the side with more space, also on the log axis
+    hover_at(p, 2, 0)
+    @test only(hover_label(p)).text_align[][1] === :left
+    hover_at(p, 30, 0)
+    @test only(hover_label(p)).text_align[][1] === :right
+    # the readout does not change the limits of the axis
+    local p0 = plot_psd(e10; ch = "Fp1", kw..., gui = false)
+    GLMakie.Makie.update_state_before_display!(p0)
+    @test NA._main_axis(p).finallimits[] == NA._main_axis(p0).finallimits[]
+    local k = findfirst(==(10.0), f_h)
+    p = plot_psd(e10; ch = ch_h, avg = true, kw...)
+    for i = 1:2
+        @test hover_at(p, 10, p_h[i, k]) == hover_psd(ch_h[i], 10.0, p_h[i, k])
+    end
+    m = sum(p_h[:, k]) / 2
+    @test hover_at(p, 10, m) == hover_psd("average", 10.0, m)
+    p = plot_psd(e10; ch = ch_h, ci95 = true, kw...)
+    @test hover_at(p, 10, m) == hover_psd("mean", 10.0, m)
+    # map of several channels: the first channel is at the top
+    p = plot_spectrogram(e10; ch = ch_h, method = :mt, kw...)
+    ps, fs_h = NA._psd(
+        e10.data[1:2, :, 1];
+        fs = sr(e10), db = true, method = :mt, wlen = sr(e10),
+        woverlap = round(Int64, 0.9 * sr(e10)),
+    )
+    k = findfirst(==(10.0), fs_h)
+    for i = 1:2
+        @test hover_at(p, 10, 2.5 - i) == hover_psd(ch_h[i], 10.0, ps[i, k])
+    end
+end
+# relative power: no units
+p = plot_psd(e10; ep = 1, ch = "Fp1", ref = :total)
+@test endswith(hover_at(p, 10, 0), r"10\.0 Hz\n[-0-9.e]+")
+# spectrogram: frequency, time and power, linear and log frequency axis
+sp_h = NA._spectrogram(e10.data[1, :, 1]; fs = sr(e10), db = false, method = :stft)
+i_h, j_h = findfirst(==(10.0), sp_h.f), 20
+hover_spec(v, u = db_h) = NA._hover_text("10.0 Hz", sp_h.t[j_h], v, u; xunits = "s")
+for frq in (:lin, :log), db in (true, false)
+    local p = plot_spectrogram(e10; ep = 1, ch = "Fp1", flim = (1, 40), frq = frq, db = db)
+    local v = db ? NA.pow2db(sp_h.p[i_h, j_h]) : sp_h.p[i_h, j_h]
+    @test hover_at(p, sp_h.t[j_h], 10) == hover_spec(v, db ? db_h : "μV^2/Hz")
+end
+# the value drawn: smoothed; nothing where the values are not drawn (threshold)
+p = plot_spectrogram(e10; ep = 1, ch = "Fp1", smooth = true)
+v_h = NA.imfilter(NA.pow2db.(sp_h.p), NA.Kernel.gaussian(3))[i_h, j_h]
+@test hover_at(p, sp_h.t[j_h], 10) == hover_spec(v_h)
+v_h = NA.pow2db(sp_h.p[i_h, j_h])
+for (thr, shown) in ((v_h - 1, true), (v_h + 1, false))
+    local p =
+        plot_spectrogram(e10; ep = 1, ch = "Fp1", threshold = thr, threshold_type = :geq)
+    @test !isnothing(hover_at(p, sp_h.t[j_h], 10)) == shown
+end
+# scaleogram: irregular frequencies, no units
+p = plot_spectrogram(e10; ep = 1, ch = "Fp1", method = :cwt, flim = (1, 40))
+@test occursin(r"^[0-9.]+ Hz\n5\.0 s\n[0-9.e-]+$", hover_at(p, 5, 10))
+@test isempty(hover_label(plot_spectrogram(e10; ep = 1, ch = "Fp1", gui = false)))
+
 @info "Test: plot_psd_3d() / plot_psd_topo() / plot_phs_3d() / plot_phs_topo() / plot_spectrogram_topo()"
 pw, fw = NA._psd(e10.data[ch_eeg, :, 1]; fs = sr(e10))
 ph_3d, fp_3d = NA._phs(e10.data[ch_eeg, :, 1]; fs = sr(e10))
@@ -3027,6 +3109,154 @@ p = plot_connectivity_circle(e10; ch = "eeg", groups = :region, cmap = :viridis)
 @test_throws ArgumentError plot_connectivity_circle(e10; ch = "Fp1")
 @test_throws ArgumentError plot_connectivity_circle(e10; ch = "eeg", measure = :x)
 
+@info "Test: values under the mouse cursor (other plots)"
+# without `gui` there is no readout
+no_hover(p) = all(ax -> isempty(hover_label(ax)), NA._axes(p))
+@test NA._hover_names(["a", "b"]) == ["a", "b"]
+@test NA._hover_names(["a", "b"]; avg = true) == ["a", "b", "average"]
+@test NA._hover_names(["a", "b"]; ci95 = true) == ["mean"]
+k_h = 300
+t_h = e10.epoch_time[k_h]
+t_txt = NA._hover_pos(t_h, "s")
+# matrices: rows and columns are not swapped
+m_h = [1.0 2.0 3.0; 4.0 5.0 6.0; 7.0 8.0 9.0]
+kw_h = (; xlabels = ["x1", "x2", "x3"], ylabels = ["y1", "y2", "y3"], cb_title = "r [a.u.]")
+p = plot_matrix(m_h; kw_h...)
+@test all(hover_at(p, j, i) == "y$i\nx$j\n$(Int(m_h[i, j])) a.u." for i = 1:3, j = 1:3)
+@test no_hover(plot_matrix(m_h; kw_h..., gui = false))
+p = plot_heatmap([1.0 2.0; 3.0 4.0; 5.0 NaN]; x = [10, 20], y = [1, 2, 3])
+@test hover_at(p, 20, 2) == "2.0\n20.0\n4"
+@test isnothing(hover_at(p, 20, 3))
+p = plot_granger(e10; ch = ["Fp1", "Fp2", "C3"], order = 2)
+g_h = granger(e10; ch = ["Fp1", "Fp2", "C3"], order = 2)
+gc_h = ndims(g_h.gc) == 3 ? NA.Statistics.mean(g_h.gc; dims = 3)[:, :, 1] : g_h.gc
+@test hover_at(p, 3, 1) == "from Fp1\nto C3\n$(round(gc_h[1, 3]; sigdigits = 4))"
+@test hover_at(p, 1, 3) == "from C3\nto Fp1\n$(round(gc_h[3, 1]; sigdigits = 4))"
+p = plot_granger(e10; ch = ["Fp1", "Fp2"], spectral = true, order = 2, nfrq = 32)
+@test startswith(hover_at(p, 40, 0; ax = NA._axes(p)[2]), "Fp1 → Fp2\n")
+@test startswith(hover_at(p, 40, 0; ax = NA._axes(p)[3]), "Fp2 → Fp1\n")
+# lines
+t_ci = collect(0:0.1:1)
+p = plot_ci(t_ci, t_ci .- 1, t_ci .+ 1, t_ci)
+@test hover_at(p, 0.5, 0.9) == "mean\n0.5\n0.5"
+p = plot_fi(e10; ch = "Fp1", ep = 2)
+v_h = frqinst(e10; ch = "Fp1")[1, k_h, 2]
+@test hover_at(p, t_h, NA.Statistics.mean(NA._axes(p)[1].yaxis.tickvalues[])) ==
+      NA._hover_text("Fp1", t_txt, v_h, "Hz")
+@test no_hover(plot_fi(e10; ch = "Fp1", ep = 2, gui = false))
+p = plot_env(e10; ch = "Fp1", ep = 3)
+v_h = tenv(e10; ch = "Fp1").e[1, k_h, 3]
+@test hover_at(p, t_h, v_h) == NA._hover_text("Fp1", t_txt, v_h, "μV")
+# (the power envelope is linear, not in dB)
+p = plot_env(e10; ch = "Fp1", ep = 3, type = :pow)
+r = penv(e10; ch = "Fp1")
+@test hover_at(p, r.f[11], r.e[1, 11, 3]) ==
+      NA._hover_text("Fp1", r.f[11], r.e[1, 11, 3], "μV^2/Hz"; xunits = "Hz")
+p = plot_xac(e10; ch1 = "Fp1", ep = 2)
+r = acor(e10; ch = "Fp1")
+v_h = r.autocor[1, end ÷ 2 + 5, 2]
+@test hover_at(p, r.lags[end ÷ 2 + 5], v_h) ==
+      NA._hover_text("Fp1", NA._hover_pos(r.lags[end ÷ 2 + 5], "s"), v_h, "")
+@test startswith(hover_at(plot_xac(e10; ch1 = "Fp1", ch2 = "Fp2"), 0, 0), "Fp1–Fp2\n0.0 s")
+p = plot_acf(e10; ch = ["Fz", "O2"], xlim = 0.2)
+@test occursin(r"^(Fz|O2)\n0\.0 ms\n1$", hover_at(p, 0, 1))
+@test no_hover(plot_acf(e10; ch = "Fz", gui = false))
+p = plot_coherence(e10; ch1 = "Fp1", ch2 = "Fp2", flim = (1, 40), frq = :log)
+@test occursin(r"^Fp1–Fp2\n10\.0 Hz\n0\.\d+$", hover_at(p, 10, 0.5))
+p = plot_coherence(e10; ch1 = ["Fp1", "F3"], ch2 = ["Fp2", "F4"], flim = (0, 40), avg = true)
+@test hover_at(p, 10, 0) != hover_at(p, 10, 1)
+@test all(startswith(r"Fp1–Fp2|F3–F4|average"), (hover_at(p, 10, 0), hover_at(p, 10, 1)))
+p = plot_phs(e10; ep = 1, ch = "Fp1")
+@test occursin(r"^Fp1\n10\.0 Hz\n.+ rad$", hover_at(p, 10, 0))
+p = plot_phs(e10; ep = 1, ch = ["Fp1", "Fp2"], ci95 = true)
+@test startswith(hover_at(p, 10, 0), "mean\n10.0 Hz\n")
+p = plot_itpc(e10; ch = "Fp1", type = :frq, f = it_r.f[3], flim = (2, 20))
+@test hover_at(p, t_h, it_r.itpcs[3, k_h]) ==
+      NA._hover_text("Fp1", t_txt, it_r.itpcs[3, k_h], "")
+# several axes: signals and phases with their differences, components
+for p in (plot_ispc(e10; ch1 = "Fp1", ch2 = "Fp2"), plot_pli(e10; ch1 = "Fp1", ch2 = "Fp2"))
+    ax = NA._axes(p)
+    v1, v2 = e10.data[1:2, k_h, 1]
+    @test length(ax) == 4
+    @test hover_at(p, t_h, v1; ax = ax[1]) == NA._hover_text("Fp1", t_txt, v1, "μV")
+    @test hover_at(p, t_h, v2; ax = ax[1]) == NA._hover_text("Fp2", t_txt, v2, "μV")
+    d12 = parse(Float64, split(hover_at(p, t_h, 0; ax = ax[2]))[4])
+    @test abs(d12) ≈ abs(v1 - v2) rtol = 1e-3
+    @test startswith(hover_at(p, t_h, 0; ax = ax[4]), "difference\n$t_txt\n")
+end
+p = plot_imf(e10; ch = "Fp1", ep = 2, max_imf = 3)
+@test all(ax -> length(hover_label(ax)) == 1, NA._axes(p))
+@test no_hover(plot_imf(e10; ch = "Fp1", ep = 2, max_imf = 3, gui = false))
+p = plot_dwc(e10; ch = "Fp1", l = 2)
+@test all(ax -> length(hover_label(ax)) == 1, NA._axes(p))
+v_h = e10.data[1, k_h, 1]
+@test hover_at(p, t_h, v_h; ax = NA._axes(p)[end]) == NA._hover_text("Fp1", t_txt, v_h, "μV")
+# frequencies × time
+p = plot_itpc(e10; ch = "Fp1", type = :spec, flim = (2, 20), nfrq = 5)
+@test hover_at(p, t_h, it_r.f[3]) ==
+      NA._hover_text(NA._hover_pos(it_r.f[3], "Hz"), t_txt, it_r.itpcs[3, k_h], "")
+for frq in (:lin, :log)
+    local p
+    p = plot_eros(e10; ch = "Fp1", tm = 1000, flim = (1, 40), frq = frq)
+    @test occursin(r"^10\.0 Hz\n.+ ms\n.+ dB μV\^2/Hz$", hover_at(p, 5000, 10))
+    p = plot_erop(e10; ch = "Fp1", flim = (1, 40), frq = frq)
+    @test occursin(r"^Fp1\n10\.0 Hz\n.+ dB μV\^2/Hz$", hover_at(p, 10, 0))
+end
+@test no_hover(plot_eros(e10; ch = "Fp1", gui = false))
+@test no_hover(plot_erop(e10; ch = "Fp1", gui = false))
+p = plot_erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1))
+@test occursin(r"^Fp1\n1000\.0 ms\n-.+ %$", hover_at(p, 1000, -50))
+p = plot_erds(ed; ch = "Fp1", type = :tf, bl = (-4, -1), flim = (2, 30), frq = :log)
+@test occursin(r"^10\.0 Hz\n1000\.0 ms\n-.+ %$", hover_at(p, 1000, 10))
+# electrodes: the nearest one, at most 20 pixels from the cursor
+d_h = collect(1.0:length(ch_eeg))
+l_h = labels(e10)[get_channel(e10; ch = "eeg")]
+p = plot_topo(e10; ch = "eeg", data = d_h, nmethod = :none, cb_title = "E [V/m]")
+xy_h = NA._topo_grid_xy(NA._locs_unit(e10.locs), false)
+for i in (1, 10, 19)
+    j = findfirst(==(l_h[i]), e10.locs.label)
+    @test hover_at(p, xy_h[1][j], xy_h[2][j]) == "$(l_h[i])\n$(Int(d_h[i])) V/m"
+    @test isnothing(hover_at(p, xy_h[1][j] + 0.09, xy_h[2][j]))
+end
+@test no_hover(plot_topo(e10; ch = "eeg", tpos = 0, gui = false))
+# (pairs of gradiometers: name and amplitude of the pair)
+p = plot_topo(m_g; ch = "grad", data = g_v[:, 1], slabels = false)
+r = NA._topo_grad_pairs(g_l, g_v[:, 1], trues(204))
+# (the last marker is that of the readout)
+xy_h = [q[1][][1] for q in NA._main_axis(p).scene.plots if q isa GLMakie.Scatter][1:102]
+@test sort([hover_at(p, q...) for q in xy_h]) ==
+      sort(r.locs.label .* "\n" .* NA._hover_value.(r.values, ""))
+@test no_hover(plot_topo(e10; ch = "eeg", tpos = [0, 1], ps = :s))
+# phase bins
+kw_h = (; ch = "Fp1", flo = (4, 8), fhi = (20, 40))
+p = plot_pac(e10; kw_h..., ep = 1)
+r = pac(e10, e10; ch1 = "Fp1", ch2 = "Fp1", ep1 = 1, ep2 = 1, flo = (4, 8), fhi = (20, 40))
+for i in (1, 5, 18)
+    b = rad2deg(r.bins[i])
+    @test hover_at(p, b, 0) ==
+          NA._hover_text("Fp1", "$(round(b; digits = 1))°", r.pacd[1, i, 1], "")
+end
+@test startswith(hover_at(plot_pac(e10; kw_h..., ch2 = "O1", ep = 1), 0, 0), "Fp1–O1\n")
+@test no_hover(plot_pac(e10; kw_h..., ep = 1, gui = false))
+# electric field: 1/3² + 1/1² between the charges +1 (x = -2) and -1 (x = 2), at x = 1
+p = plot_efield2d([1, -1], [-2.0, 2.0], [0.0, 0.0])
+@test hover_at(p, 1, 0) == "field strength\nx: 1.0, y: 0.0\n1.111"
+@test hover_at(p, -2, 0) == "charge\n+1"
+@test hover_at(p, 2.05, 0) == "charge\n-1"
+@test isnothing(hover_at(p, 6, 0))
+@test no_hover(plot_efield2d([1, -1], [-2.0, 2.0], [0.0, 0.0]; gui = false))
+p = plot_hb(n_hb; hbt = true)
+@test occursin(r"^Hb[OR]\n10\.0 s\n", hover_at(p, 10, 0; ax = NA._axes(p)[1]))
+# the data of the caller are not changed
+s_h = rand(NA.Random.Xoshiro(1), 30, 21)
+s_h0 = copy(s_h)
+f_h, t_h = collect(1.0:30), collect(0:0.1:2)
+plot_spectrogram(t_h, f_h, s_h)
+@test s_h == s_h0
+s_h = reshape(s_h, 30, 21, 1)
+plot_eros(s_h, f_h, t_h; smooth = true)
+@test vec(s_h) == vec(s_h0)
+
 @info "Test: bad channels in plots (marked; excluded from averages, maps and GFP)"
 e_bc = deepcopy(e10)
 for c in ("Fp1", "O1")
@@ -3039,8 +3269,9 @@ n_scatter(f) = count(x -> x isa GLMakie.Makie.Scatter, plots_of(f))
       n_scatter(plot_locs(e10; ch = "eeg", gui = false)) + 2
 # topographic map: bad channels marked; with exclude_bad_channels they are not interpolated
 # (19 channels: 17 electrodes + 2 bad marks, or 19 electrodes + 2 bad marks)
-@test n_scatter(plot_topo(e_bc; ch = "eeg", tpos = 1, exclude_bad_channels = true)) == 19
-@test n_scatter(plot_topo(e_bc; ch = "eeg", tpos = 1, exclude_bad_channels = false)) == 21
+kw_bc = (; ch = "eeg", tpos = 1, gui = false)
+@test n_scatter(plot_topo(e_bc; exclude_bad_channels = true, kw_bc...)) == 19
+@test n_scatter(plot_topo(e_bc; exclude_bad_channels = false, kw_bc...)) == 21
 # ERP and PSD: bad traces labeled, the average without them
 n_badlbl(f) = count(
     x -> x isa GLMakie.Makie.Lines && x.color[] == GLMakie.Makie.to_color(:lightgray),

@@ -324,6 +324,7 @@ The significance is tested if `nboot > 0` (bootstrap of the trials, see `erds()`
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
 - `kwargs...`: other arguments of `erds()` (`:normal`, `:topo`; e.g. `method`, `itv`, `smooth`, `nboot`, `alpha`, `correction`, `rng`) or of `erds_tf()` (`:tf`; e.g. `method`, `ncyc`, `itv`, `nboot`)
+- `gui::Bool=true`: if `true`, the plot is interactive: channel (or frequency), time and ERD/ERS under the mouse cursor (not for `type = :topo`)
 
 # Returns
 
@@ -360,6 +361,7 @@ function plot_erds(
     cmap::Symbol = :bluesreds,
     mono::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
     kwargs...,
 )::GLMakie.Figure
     # validate
@@ -376,7 +378,7 @@ function plot_erds(
             "ERD/ERS, $clabel" *
             (isnothing(r.mask) ? "" : ", significant regions outlined"),
         )
-        return plot_erds(
+        fig = plot_erds(
             r.f, r.t, r.erds[:, :, 1];
             mask = isnothing(r.mask) ? nothing : r.mask[:, :, 1],
             bl = bl,
@@ -388,6 +390,8 @@ function plot_erds(
             cmap = cmap,
             mono = mono,
         )
+        gui && _hover_readout!(fig, nothing, "%"; xunits = "ms", yunits = "Hz")
+        return fig
     end
 
     chi = _plot_obj_ch(obj, ch; exclude_bad_channels = exclude_bad_channels,
@@ -404,17 +408,21 @@ function plot_erds(
             (isnothing(r.mask) ? "" : ", significant points thick"),
         )
         if length(chi) == 1
-            return plot_erds(
+            fig = plot_erds(
                 r.t, r.erds[1, :];
                 mask = isnothing(r.mask) ? nothing : r.mask[1, :],
                 bl = bl, xlabel = xlabel, ylabel = ylabel, title = tt, mono = mono,
             )
+            gui && _hover_readout!(fig, clabels, "%"; xunits = "ms")
+            return fig
         end
-        return plot_erds(
+        fig = plot_erds(
             r.t, r.erds;
             mask = r.mask, bl = bl, clabels = clabels, avg = avg, leg = leg,
             xlabel = xlabel, ylabel = ylabel, title = tt, mono = mono,
         )
+        gui && _hover_readout!(fig, _hover_names(clabels; avg = avg), "%"; xunits = "ms")
+        return fig
     end
 
     # :topo

@@ -259,6 +259,25 @@ function _plot_granger_spectral(
     return fig
 end
 
+# values under the mouse cursor in the matrix or in the panels of the spectra
+function _hover_granger!(
+    fig::GLMakie.Figure,
+    labels::Vector{String},
+    spectral::Bool,
+)::Nothing
+    if !spectral
+        _hover_readout!(fig, "from " .* labels; xlabels = "to " .* labels)
+        return nothing
+    end
+    n = length(labels)
+    # panels in the order of rows (from) and columns (to); the diagonal has only the labels
+    for (k, ax) in enumerate(_axes(fig))
+        i, j = fldmod1(k, n)
+        i == j || _hover_readout!(ax, ["$(labels[i]) → $(labels[j])"]; xunits = "Hz")
+    end
+    return nothing
+end
+
 """
     plot_granger(obj; <keyword arguments>)
 
@@ -271,6 +290,7 @@ Calculate (`granger()` or `granger_spectral()`) and plot Granger causality betwe
 - `spectral::Bool=false`: if `true`, spectral Granger causality (`granger_spectral()`), otherwise time-domain (`granger()`)
 - `alpha::Float64=0.05`, `sig::Bool=true`, `values::Bool=true`, `flim::Union{Nothing, Tuple{Real, Real}}=nothing`, `title::String="Granger causality"`, `cb_title::String="GC"`, `cmap::Symbol=:viridis`, `mono::Bool=false`: see `plot_granger(g)`
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
+- `gui::Bool=true`: if `true`, the plot is interactive: channels (from → to), frequency and value under the mouse cursor
 - other keyword arguments (e.g. `order`, `nperm`, `conditional`) are passed to `granger()` or `granger_spectral()`
 
 # Returns
@@ -301,6 +321,7 @@ function plot_granger(
     cmap::Symbol = :viridis,
     mono::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
     kwargs...,
 )::GLMakie.Figure
     ch = _plot_obj_ch(obj, ch; exclude_bad_channels = exclude_bad_channels, min_n = 2)
@@ -310,7 +331,7 @@ function plot_granger(
         exclude_bad_channels = false,
         kwargs...,
     )
-    return plot_granger(
+    fig = plot_granger(
         g;
         alpha = alpha,
         sig = sig,
@@ -321,4 +342,8 @@ function plot_granger(
         cmap = cmap,
         mono = mono,
     )
+
+    gui && _hover_granger!(fig, labels(obj)[ch], spectral)
+
+    return fig
 end

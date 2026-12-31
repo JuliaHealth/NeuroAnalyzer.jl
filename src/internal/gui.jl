@@ -109,6 +109,10 @@ function _show_maximized(
     return nothing
 end
 
+# ------------------------------------------------------------------------------
+# values under the mouse cursor in the plots with gui = true
+# ------------------------------------------------------------------------------
+
 # point of the lines `s` (lines × samples, at the times `t`) nearest to the cursor at (x, y):
 # the sample nearest in time and, at that sample, the line nearest in amplitude;
 # (line, sample) or `nothing` if there is no value
@@ -124,81 +128,212 @@ function _hover_line(
     return isfinite(d[i]) ? (i, k) : nothing
 end
 
-# text of the readout: name of the line or row, time and amplitude
-_hover_text(label::String, t::Real, v::Real, units::String)::String =
-    label * "\n$(round(t; digits = 1)) ms\n$(round(v; sigdigits = 4)) $units"
+# value and its units; whole numbers (e.g. of epochs) without decimals
+function _hover_value(v::Real, units::String)::String
+    r = round(v; sigdigits = 4)
+    return rstrip("$(isinteger(r) && abs(r) < 1e6 ? Int64(r) : r) $units")
+end
 
-"""
-    _hover_readout!(fig, t, labels, units)
+# position on an axis (time or frequency)
+_hover_pos(x::Real, units::String)::String =
+    rstrip("$(round(x; digits = get(Dict("ms" => 1, "Hz" => 2), units, 3))) $units")
 
-Show the name, time (ms) and amplitude of the signal under the mouse cursor in the main axis of a plot of averaged signals: of the nearest line (the lines drawn in the order of `labels`, at the times `t` in ms) or of the row of a heatmap (stacked epochs or channels). The function does not wait: the readout works in the window in which the figure is displayed.
-"""
-function _hover_readout!(
-    fig::GLMakie.Figure,
-    t::AbstractVector,
-    labels::Vector{String},
-    units::String,
-)::Nothing
-    ax = _main_axis(fig)
-    plots = ax.scene.plots
-    hm = findfirst(p -> p isa GLMakie.Heatmap, plots)
-    if isnothing(hm)
-        # (vertical lines, bands and peaks are other types of plots)
-        xy = [p[1][] for p in plots if p isa GLMakie.Lines][1:length(labels)]
-        s = permutedims(reduce(hcat, [last.(q) for q in xy]))
-    else
-        # shown values (e.g. smoothed), rows × samples
-        s = permutedims(plots[hm][3][])
-    end
+# text of the readout: name of the line or row, position on the x-axis and value
+_hover_text(label::String, pos::String, v::Real, units::String)::String =
+    label * "\n" * pos * "\n" * _hover_value(v, units)
+_hover_text(
+    label::String,
+    x::Real,
+    v::Real,
+    units::String;
+    xunits::String = "ms",
+)::String = _hover_text(label, _hover_pos(x, xunits), v, units)
 
-    pt = GLMakie.Observable(GLMakie.Point2f(t[1], 0))
+# names of the lines of a plot of several channels, in the order in which they are drawn
+_hover_names(
+    labels::Vector{String};
+    avg::Bool = false,
+    ci95::Bool = false,
+)::Vector{String} = ci95 ? ["mean"] : avg ? [labels; "average"] : labels
+
+# units in the label of an axis or a color bar, e.g. "μV" of "Amplitude [μV]"
+function _label_units(label)::String
+    u = match(r"\[(.+)\]", string(label))
+    return isnothing(u) ? "" : String(u[1])
+end
+
+# axes of a figure in the order in which they were created (without polar and 3D axes)
+_axes(fig::GLMakie.Figure)::Vector{GLMakie.Axis} =
+    [c for c in fig.content if c isa GLMakie.Axis]
+
+# marker of a point and its text in the axis `ax`, hidden at the beginning; returns the function
+# that moves them, `show!(point, text)`, or hides them, `show!(nothing)`; `p0`: any point of the
+# data; `line`: draw also a vertical line
+function _hover_marker!(ax::GLMakie.Axis, p0::Tuple{Real, Real}; line::Bool = true)::Function
+    pt = GLMakie.Observable(GLMakie.Point2f(p0))
     txt = GLMakie.Observable(" ")
     vis = GLMakie.Observable(false)
     # the text is on the side of the point with more space
     align = GLMakie.Observable((:left, :bottom))
     offset = GLMakie.Observable(GLMakie.Vec2f(0, 0))
     lim = (; xautolimits = false, yautolimits = false)
-    GLMakie.vlines!(
-        ax, GLMakie.lift(first, pt);
-        color = (:black, 0.5), linewidth = 1, visible = vis, lim...,
+    plots = GLMakie.Makie.AbstractPlot[]
+    line && push!(
+        plots,
+        GLMakie.vlines!(
+            ax, GLMakie.lift(first, pt);
+            color = (:black, 0.5), linewidth = 1, visible = vis, lim...,
+        ),
     )
-    GLMakie.scatter!(
-        ax, pt;
-        color = :white, strokecolor = :black, strokewidth = 2, markersize = 10,
-        visible = vis, lim...,
+    push!(
+        plots,
+        GLMakie.scatter!(
+            ax, pt;
+            color = :white, strokecolor = :black, strokewidth = 2, markersize = 10,
+            visible = vis, lim...,
+        ),
+        GLMakie.textlabel!(
+            ax, pt;
+            text = txt, text_align = align, offset = offset, fontsize = 14,
+            background_color = (:white, 0.9), cornerradius = 4, padding = 5, visible = vis,
+            lim...,
+        ),
     )
-    GLMakie.textlabel!(
-        ax, pt;
-        text = txt, text_align = align, offset = offset, fontsize = 14,
-        background_color = (:white, 0.9), cornerradius = 4, padding = 5, visible = vis,
-        lim...,
-    )
+    # above the other plots of the axis
+    for (i, p) in enumerate(plots)
+        GLMakie.translate!(p, 0, 0, 100 + i)
+    end
 
-    GLMakie.on(GLMakie.events(fig).mouseposition) do _
-        r = nothing
-        if GLMakie.is_mouseinside(ax.scene)
-            x, y = GLMakie.mouseposition(ax.scene)
-            if isnothing(hm)
-                r = _hover_line(t, s, x, y)
-            else
-                i = round(Int64, y)
-                r = 1 <= i <= size(s, 1) ? (i, argmin(abs.(t .- x))) : nothing
-            end
-        end
-        if isnothing(r)
+    function show!(p::Union{Nothing, Tuple{Real, Real}}, text::String = "")::Nothing
+        if isnothing(p)
             vis[] && (vis[] = false)
+            return nothing
+        end
+        pt[] = GLMakie.Point2f(p)
+        txt[] = text
+        # position of the point in the axis (0-1); the projection is in the coordinates of
+        # the scaled axes (e.g. log10)
+        q = GLMakie.Point2f(map((f, v) -> f(v), (ax.xscale[], ax.yscale[]), p))
+        q = GLMakie.Makie.project(ax.scene, q) ./ ax.scene.viewport[].widths
+        align[] = (q[1] < 0.5 ? :left : :right, q[2] < 0.5 ? :bottom : :top)
+        offset[] = GLMakie.Vec2f(q[1] < 0.5 ? 14 : -14, q[2] < 0.5 ? 14 : -14)
+        vis[] || (vis[] = true)
+        return nothing
+    end
+    return show!
+end
+
+# call `f(x, y)` (data coordinates, also of logarithmic axes) when the cursor moves in the axis
+# `ax` and `f(nothing, nothing)` when it is outside of the axis
+function _on_hover(f::Function, ax::GLMakie.Axis)::Nothing
+    inv_scales = GLMakie.Makie.inverse_transform.((ax.xscale[], ax.yscale[]))
+    GLMakie.on(GLMakie.events(ax.scene).mouseposition) do _
+        if GLMakie.is_mouseinside(ax.scene)
+            f(map((g, v) -> g(v), inv_scales, Tuple(GLMakie.mouseposition(ax.scene)))...)
         else
-            i, k = r
-            pt[] = GLMakie.Point2f(t[k], isnothing(hm) ? s[i, k] : i)
-            txt[] = _hover_text(labels[i], t[k], s[i, k], units)
-            # position of the point in the axis (0-1)
-            p = GLMakie.Makie.project(ax.scene, pt[]) ./ ax.scene.viewport[].widths
-            align[] = (p[1] < 0.5 ? :left : :right, p[2] < 0.5 ? :bottom : :top)
-            offset[] = GLMakie.Vec2f(p[1] < 0.5 ? 14 : -14, p[2] < 0.5 ? 14 : -14)
-            vis[] || (vis[] = true)
+            f(nothing, nothing)
         end
         return GLMakie.Consume(false)
     end
+    return nothing
+end
 
+"""
+    _hover_readout!(ax, labels, units; <keyword arguments>)
+    _hover_readout!(fig, labels, units; <keyword arguments>)
+
+Show the name, position on the x-axis and value of the data under the mouse cursor in the axis of a plot: of the nearest line or of the cell of a heatmap (the first one drawn). The axes may be logarithmic. The function does not wait: the readout works in the window in which the figure is displayed. For points see `_hover_points!()`.
+
+# Arguments
+
+- `ax::GLMakie.Axis` or `fig::GLMakie.Figure` (its main axis); the lines must have the same x values
+- `labels::Union{Nothing, Vector{String}}=nothing`: names of the lines (in the order in which they were drawn, further lines are not used) or of the rows of the heatmap (e.g. channels); `nothing`: the lines with a legend label, the rows are named by their y values (e.g. frequencies)
+- `units::Union{Nothing, String}=nothing`: units of the values; `nothing`: from the y-axis label (lines), no units (heatmap)
+- `xunits::Union{Nothing, String}=nothing`: units of the x-axis; `nothing`: from its label
+- `yunits::Union{Nothing, String}=nothing`: units of the y-axis of a heatmap; `nothing`: from its label
+- `xlabels::Union{Nothing, Vector{String}}=nothing`: names of the columns of the heatmap, instead of their x values
+
+# Returns
+
+- `Nothing`
+"""
+function _hover_readout!(
+    ax::GLMakie.Axis,
+    labels::Union{Nothing, Vector{String}} = nothing,
+    units::Union{Nothing, String} = nothing;
+    xunits::Union{Nothing, String} = nothing,
+    yunits::Union{Nothing, String} = nothing,
+    xlabels::Union{Nothing, Vector{String}} = nothing,
+)::Nothing
+    xu = something(xunits, _label_units(ax.xlabel[]))
+    plots = ax.scene.plots
+    hm = findfirst(p -> p isa GLMakie.Heatmap, plots)
+    if isnothing(hm)
+        # (vertical lines, bands and peaks are other types of plots)
+        lns = [p for p in plots if p isa GLMakie.Lines]
+        if isnothing(labels)
+            # (shorter lines, e.g. of significant segments, are not data)
+            lns = [p for p in lns if haskey(p.attributes, :label) && !isnothing(p.label[])]
+            n = maximum(p -> length(p[1][]), lns)
+            lns = [p for p in lns if length(p[1][]) == n]
+            labels = [string(p.label[]) for p in lns]
+        end
+        xy = [p[1][] for p in lns[1:length(labels)]]
+        t = first.(xy[1])
+        s = permutedims(reduce(hcat, [last.(q) for q in xy]))
+        vu = something(units, _label_units(ax.ylabel[]))
+        y0 = something(findfirst(isfinite, s), 1)
+        show! = _hover_marker!(ax, (t[1], s[y0]))
+    else
+        # centers of the cells and the shown values (e.g. smoothed), rows × samples
+        t, rows = plots[hm].arg1[], plots[hm].arg2[]
+        s = permutedims(plots[hm].arg3[])
+        vu = something(units, "")
+        yu = something(yunits, _label_units(ax.ylabel[]))
+        isnothing(labels) && (labels = [_hover_pos(r, yu) for r in rows])
+        show! = _hover_marker!(ax, (t[1], rows[1]); line = isnothing(xlabels))
+    end
+
+    _on_hover(ax) do x, y
+        isnothing(x) && return show!(nothing)
+        if isnothing(hm)
+            r = _hover_line(t, s, x, y)
+        else
+            # (values that are not drawn, e.g. below a threshold: NaN)
+            r = (argmin(abs.(rows .- y)), argmin(abs.(t .- x)))
+            isfinite(s[r...]) || (r = nothing)
+        end
+        isnothing(r) && return show!(nothing)
+        i, k = r
+        pos = isnothing(xlabels) ? _hover_pos(t[k], xu) : xlabels[k]
+        return show!(
+            (t[k], isnothing(hm) ? s[i, k] : rows[i]),
+            _hover_text(labels[i], pos, s[i, k], vu),
+        )
+    end
+
+    return nothing
+end
+_hover_readout!(fig::GLMakie.Figure, args...; kwargs...)::Nothing =
+    _hover_readout!(_main_axis(fig), args...; kwargs...)
+
+# show the text (`txt`) of the point (`x`, `y`) nearest to the mouse cursor (at most `r` pixels from
+# it) in the linear axis `ax`, e.g. of an electrode or a subject
+function _hover_points!(
+    ax::GLMakie.Axis,
+    x::AbstractVector,
+    y::AbstractVector,
+    txt::Vector{String};
+    r::Real = 20,
+)::Nothing
+    isempty(x) && return nothing
+    show! = _hover_marker!(ax, (x[1], y[1]); line = false)
+    _on_hover(ax) do cx, cy
+        isnothing(cx) && return show!(nothing)
+        # pixels per unit of the axes
+        px = ax.scene.viewport[].widths ./ ax.finallimits[].widths
+        d, i = findmin(hypot.((x .- cx) .* px[1], (y .- cy) .* px[2]))
+        return d <= r ? show!((x[i], y[i]), txt[i]) : show!(nothing)
+    end
     return nothing
 end

@@ -319,11 +319,7 @@ function plot_avg_topo(
                 rt = rt,
                 yrev = yrev,
             )
-            # (units: from the label of the axis, e.g. "Amplitude [μV]")
-            u = match(r"\[(.+)\]", ylabel)
-            _hover_readout!(
-                fig, t .* 1000, [clabels[idx]], isnothing(u) ? "" : String(u[1]),
-            )
+            _hover_readout!(fig, [clabels[idx]]; xunits = "ms")
             return fig
         end,
         labels = [
@@ -1045,7 +1041,7 @@ function plot_avg(
     )
 
     # time and amplitude under the mouse cursor
-    gui && type !== :topo && _hover_readout!(fig, t .* 1000, hover, units)
+    gui && type !== :topo && _hover_readout!(fig, hover, units; xunits = "ms")
 
     return fig
 end

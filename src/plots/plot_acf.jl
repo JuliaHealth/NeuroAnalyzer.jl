@@ -20,6 +20,7 @@ ACW markers are the ACW values averaged across epochs (not the ACW of the averag
 - `title::String="Auto-correlation function"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `leg::Bool=true`: if `true`, show the channel legend
+- `gui::Bool=true`: if `true`, the plot is interactive: channel, lag and auto-correlation under the mouse cursor
 
 # Returns
 
@@ -47,6 +48,7 @@ function plot_acf(
     mono::Bool = false,
     leg::Bool = true,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
+    gui::Bool = true,
 )::GLMakie.Figure
     ep = _ep(obj, ep)
     # validate
@@ -137,6 +139,8 @@ function plot_acf(
 
     # legend outside the plot (not drawn if it does not fit)
     leg && _side_legend!(fig, ax)
+
+    gui && _hover_readout!(ax, clabels)
 
     return fig
 end

@@ -290,14 +290,18 @@ function plot_topo_grid(
             ylim = yl,
             color = bad[idx] ? :lightgray : :black,
         );
-        full = idx -> _plot_lines(
-            x, s[idx, :];
-            xscale = xscale,
-            xlabel = xlabel,
-            ylabel = ylabel,
-            title = _topo_grid_title(clabels[idx], title),
-            wtitle = "plot_topo_grid()",
-        ),
+        full = idx -> begin
+            fig = _plot_lines(
+                x, s[idx, :];
+                xscale = xscale,
+                xlabel = xlabel,
+                ylabel = ylabel,
+                title = _topo_grid_title(clabels[idx], title),
+                wtitle = "plot_topo_grid()",
+            )
+            _hover_readout!(fig, [clabels[idx]])
+            return fig
+        end,
         labels = [
             bad[idx] ? clabels[idx] * " (bad)" : clabels[idx] for idx in eachindex(clabels)
         ],
@@ -381,18 +385,22 @@ function plot_topo_grid(
     return _topo_grid(
         locs,
         (ax, idx) -> _topo_grid_map!(ax, x, y, s[:, :, idx]; crange = cr, colormap = pal);
-        full = idx -> _plot_tfmap(
-            x, y, s[:, :, idx];
-            yscale = yscale,
-            xlabel = xlabel,
-            ylabel = ylabel,
-            title = _topo_grid_title(clabels[idx], title),
-            cb_title = cb_title,
-            crange = cr,
-            cmap = cmap,
-            mono = mono,
-            wtitle = "plot_topo_grid()",
-        ),
+        full = idx -> begin
+            fig = _plot_tfmap(
+                x, y, s[:, :, idx];
+                yscale = yscale,
+                xlabel = xlabel,
+                ylabel = ylabel,
+                title = _topo_grid_title(clabels[idx], title),
+                cb_title = cb_title,
+                crange = cr,
+                cmap = cmap,
+                mono = mono,
+                wtitle = "plot_topo_grid()",
+            )
+            _hover_readout!(fig, nothing, _label_units(cb_title))
+            return fig
+        end,
         axis_kwargs = (; yscale = ys, yautolimitmargin = (0, 0)),
         title = title,
         cart = cart,

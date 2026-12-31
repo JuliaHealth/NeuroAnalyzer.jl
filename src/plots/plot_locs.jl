@@ -591,6 +591,14 @@ function plot_locs(
                 end
             end
         end
+        # channel (and its weight) under the mouse cursor
+        txt = Vector{String}(locs[ch, :label])
+        if weights isa Vector
+            for i in eachindex(weights)
+                txt[i] *= "\n" * _hover_value(weights[i], "")
+            end
+        end
+        _hover_points!(ax, loc_x, loc_y, txt)
         _show_maximized(fig)
     end
 
