@@ -5301,7 +5301,7 @@ src = joinpath(testfiles_path, "eeg", "eeg-test-edf.edf")
 e = import_edf(src)
 filter!(e; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4,
     report = false)
-reference_avg!(e)
+reference!(e; method = :avg)
 edit!(e, :channels; ch = "Fp1", name = "FP1")
 keep_channel!(e; ch = r"^(FP1|F|C)")
 edit!(e, :header; note = "test")
@@ -5447,7 +5447,7 @@ i_eeg = findall(ch -> ch.kind == 2 && !all(iszero, ch.loc[1:3]), mi2[:ch_info])
 
 # reference of the EEG channels: re-referenced signals
 let f = joinpath(tmp, "ref_raw.fif"), o = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
-    export_fiff(reference_avg(o); file_name = f)
+    export_fiff(reference(o; method = :avg); file_name = f)
     @test import_fiff(f).header.recording[:reference] == "custom"
     p = Dict{Symbol, Any}(:kind => Int32[10], :active => Int32[1])
     @test NA._fiff_reference([p], nothing) == "average"

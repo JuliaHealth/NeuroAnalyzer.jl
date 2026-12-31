@@ -5,7 +5,7 @@ export study_apply!
 
 Process the study recordings: each file is loaded, processed by `f` and saved to `out_dir`; the design table then points to the new files. By default the recordings are processed one at a time (the processing functions use all threads), so memory use does not grow with the number of recordings; `ntasks` recordings may be processed in parallel. The processing is recorded in the history of each object (see `export_history()`) and of the study.
 
-`f` takes a NEURO object and either modifies it in-place or returns a new NEURO object, e.g. `obj -> (filter!(obj; ...); reference_avg!(obj))` or `obj -> epoch(obj; marker_value = "stim", ep_offset = 0.2, ep_len = 1.0)`.
+`f` takes a NEURO object and either modifies it in-place or returns a new NEURO object, e.g. `obj -> (filter!(obj; ...); reference!(obj; method = :avg))` or `obj -> epoch(obj; marker_value = "stim", ep_offset = 0.2, ep_len = 1.0)`.
 
 An error in one recording does not stop the others: its file is not changed and the error is reported in the returned table.
 

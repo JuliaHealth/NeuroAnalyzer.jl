@@ -27,7 +27,7 @@ The algorithm (Perrin et al. 1989):
 
 # See also
 
-`reference_slap()`, `reference_plap()`
+`reference()`
 
 # Examples
 
@@ -77,7 +77,7 @@ The algorithm (Perrin et al. 1989):
 
 # See also
 
-`reference_slap()`, `reference_plap()`
+`reference()`
 
 # Examples
 

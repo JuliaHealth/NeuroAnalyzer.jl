@@ -75,7 +75,7 @@ function _interpolator(
     _check_var(imethod, _IMETHODS, "imethod")
 
     if imethod === :sph
-        # spherical spline with a constant term (as in sphinterpolate_channel(), but with
+        # spherical spline with a constant term (as in interpolate_channel(), but with
         # weaker regularization):
         # [G + λI 1; 1ᵀ 0] [c; c0] = [s; 0]
         if isnothing(loc_xyz)

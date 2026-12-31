@@ -108,6 +108,49 @@ if NA._VER < v"0.30-"
         @test y == "a" && occursin("please use obj.header.notes instead", msg)
     end
 
+    @info "Test: reference_*(), *interpolate_channel()"
+    let
+        e = epoch(
+            load_locs(
+                e1;
+                file_name = joinpath(
+                    testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced",
+                ),
+            );
+            ep_len = 2,
+        )
+        for (f, f_old, method, kw) in (
+            (:reference, :reference_avg, :avg, (;)),
+            (:reference, :reference_ce, :ce, (; ch = "Cz")),
+            (:reference, :reference_a, :a, (; type = :i)),
+            (:reference, :reference_plap, :plap, (; nn = 3)),
+            (:reference, :reference_slap, :slap, (;)),
+            (:reference, :reference_rest, :rest, (; ndip = 100)),
+            (:reference, :reference_custom, :custom, (; ref_list = ["Fp1-F3"])),
+            (:interpolate_channel, :sphinterpolate_channel, :sph, (; ch = "Cz")),
+            (:interpolate_channel, :plinterpolate_channel, :pl, (; ch = "Cz")),
+            (:interpolate_channel, :lrinterpolate_channel, :lr, (; ch = "Cz", ep = 1)),
+            (
+                :interpolate_channel, :mlinterpolate_channel, :ml,
+                (; ch = "Cz", ep = 1, model = (x, y, x_new) -> x_new[:, 1]),
+            ),
+        )
+            e_new = getfield(NA, f)(e; method, kw...)
+            e_old, msg = shown(() -> getfield(NA, f_old)(e; kw...))
+            @test e_old.data == e_new.data && e_old.history == e_new.history
+            @test occursin(
+                "$f_old() is deprecated, please use $f(obj; method = :$method)",
+                msg,
+            )
+            e_old = deepcopy(e)
+            @test isnothing(shown(() -> getfield(NA, Symbol(f_old, "!"))(e_old; kw...))[1])
+            @test e_old.data == e_new.data
+        end
+        # argument without any effect
+        @test shown(() -> reference_a(e; med = true))[1].data ==
+              reference(e; method = :a).data
+    end
+
     @info "Test: functions replaced by edit()"
     e_l = load_locs(
         e1;

@@ -1,5 +1,3 @@
-export plinterpolate_channel
-export plinterpolate_channel!
 export plinterpolate
 
 # sample range (within an epoch) of the time segment seg, in seconds of the epoch time
@@ -11,119 +9,8 @@ function _epoch_seg(obj::NA.NEURO, seg::Tuple{Real, Real})::UnitRange{Int64}
     return vsearch(seg[1], et):vsearch(seg[2], et)
 end
 
-"""
-    plinterpolate_channel(obj; <keyword arguments>)
-
-Interpolate channel using planar interpolation.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::String`: channel to interpolate
-- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) within to interpolate; `:all`: all epochs
-- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate, e.g. a short artifact in a continuous recording; default: the whole epoch(s)
-- `imethod::Symbol=:tp`: interpolation method:
-    - `:sh`: Shepard
-    - `:mq`: Multiquadratic
-    - `:imq`: Inverse Multiquadratic
-    - `:tp`: ThinPlate
-    - `:nn`: Nearest Neighbour
-    - `:ga`: Gaussian
-    - `:sib`: Sibson (natural neighbour)
-    - `:sib1`: Sibson-1 (smooth natural neighbour)
-    - `:lap`: Laplace (non-Sibsonian natural neighbour)
-    - `:far`: Farin (C1 natural neighbour)
-    - `:hiy`: Hiyoshi (C2 natural neighbour)
-    - `:tri`: piecewise linear on Delaunay triangles
-    - `:sph`: spherical spline (Perrin et al. 1989); delegates to `sphinterpolate_channel()` with its default parameters (EEG only, Cartesian locations required)
-
-The channel is interpolated from the other good signal channels (bad channels are not used), whose locations must be available; the interpolated value is computed exactly at the location of `ch`.
-- `reset_bads::Bool=false`: if `true`, unmark the interpolated channel(s) as bad (`obj.header.recording[:bad_channel]`)
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: output NEURO object
-
-# See also
-
-`sphinterpolate_channel()`, `lrinterpolate_channel()`, `mlinterpolate_channel()`
-
-# Examples
-
-```julia
-eeg = plinterpolate_channel(eeg; ch = "Cz")
-# from 20 to 22 s
-eeg = plinterpolate_channel(eeg; ch = "Cz", seg = (20, 22))
-```
-"""
-function plinterpolate_channel(
-    obj::NA.NEURO;
-    ch::String,
-    ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
-    seg::Union{Nothing, Tuple{Real, Real}} = nothing,
-    imethod::Symbol = :tp,
-    reset_bads::Bool = false,
-)::NA.NEURO
-    ep = _ep(obj, ep)
-    obj_new = deepcopy(obj)
-    plinterpolate_channel!(
-        obj_new;
-        ch = ch,
-        ep = ep,
-        seg = seg,
-        imethod = imethod,
-        reset_bads = reset_bads,
-    )
-
-    return obj_new
-end
-
-"""
-    plinterpolate_channel!(obj; <keyword arguments>)
-
-Interpolate channel using planar interpolation in-place.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::String`: channel to interpolate
-- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}=:all`: epoch number(s) within to interpolate; `:all`: all epochs
-- `seg::Union{Nothing, Tuple{Real, Real}}=nothing`: time segment (from, to) in seconds of the epoch time to interpolate, e.g. a short artifact in a continuous recording; default: the whole epoch(s)
-- `imethod::Symbol=:tp`: interpolation method:
-    - `:sh`: Shepard
-    - `:mq`: Multiquadratic
-    - `:imq`: Inverse Multiquadratic
-    - `:tp`: ThinPlate
-    - `:nn`: Nearest Neighbour
-    - `:ga`: Gaussian
-    - `:sib`: Sibson (natural neighbour)
-    - `:sib1`: Sibson-1 (smooth natural neighbour)
-    - `:lap`: Laplace (non-Sibsonian natural neighbour)
-    - `:far`: Farin (C1 natural neighbour)
-    - `:hiy`: Hiyoshi (C2 natural neighbour)
-    - `:tri`: piecewise linear on Delaunay triangles
-    - `:sph`: spherical spline (Perrin et al. 1989); delegates to `sphinterpolate_channel()` with its default parameters (EEG only, Cartesian locations required)
-
-The channel is interpolated from the other good signal channels (bad channels are not used), whose locations must be available; the interpolated value is computed exactly at the location of `ch`.
-- `reset_bads::Bool=false`: if `true`, unmark the interpolated channel(s) as bad (`obj.header.recording[:bad_channel]`)
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`sphinterpolate_channel()`, `lrinterpolate_channel()`, `mlinterpolate_channel()`
-
-# Examples
-
-```julia
-plinterpolate_channel!(eeg; ch = "Cz")
-# from 20 to 22 s
-plinterpolate_channel!(eeg; ch = "Cz", seg = (20, 22))
-```
-"""
-function plinterpolate_channel!(
+# interpolate channel(s) using planar interpolation, see interpolate_channel()
+function _plinterpolate_channel!(
     obj::NA.NEURO;
     ch::String,
     ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
@@ -137,7 +24,7 @@ function plinterpolate_channel!(
 
     # spherical spline: one fixed weight matrix for all samples instead of a fit per sample
     imethod === :sph &&
-        return sphinterpolate_channel!(
+        return _sphinterpolate_channel!(
             obj;
             ch = ch,
             ep = ep,
@@ -201,7 +88,11 @@ function plinterpolate_channel!(
 
     reset_bads && (obj.header.recording[:bad_channel][ch_idx] = false)
 
-    _history!(obj, "plinterpolate_channel", (; ch, ep, seg, imethod, reset_bads))
+    _history!(
+        obj,
+        "interpolate_channel",
+        (; ch, method = :pl, ep, seg, imethod, reset_bads),
+    )
 
     return nothing
 end
@@ -244,7 +135,7 @@ Named tuple:
 
 # See also
 
-`plinterpolate_channel()`, `plot_topo()`
+`interpolate_channel()`, `plot_topo()`
 """
 function plinterpolate(
     s::AbstractVector;

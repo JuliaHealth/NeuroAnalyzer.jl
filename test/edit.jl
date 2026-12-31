@@ -1012,12 +1012,12 @@ r = n_m2.header.recording
 # functions for a channel type use the channels of that type (EEG referencing of a NIRS
 # object with EEG channels)
 d0 = copy(n_m2.data)
-reference_avg!(n_m2)
+reference!(n_m2; method = :avg)
 @test n_m2.data[1:(end - 2), :, :] == d0[1:(end - 2), :, :]
 @test n_m2.data[(end - 1):end, :, :] != d0[(end - 1):end, :, :]
 n_m3 = delete_channel(n_m2; ch = "Cz")
 @test length(n_m3.header.recording[:gain]) == nchannels(n_m3)
-@test_throws ArgumentError reference_avg(n_m)
+@test_throws ArgumentError reference(n_m; method = :avg)
 @test_throws ArgumentError NA._ptp_thresholds(n_m2, 100, "reject")
 # NIRS channels appended to an EEG object: optical channels first, optode description
 e_n3 = add_channel(e_n, n_m)
@@ -1180,11 +1180,16 @@ save_neuro(e_z; file_name = f_z)
 @test occursin("impedance: 1.0 kΩ", NA._channel_info(e_z, 1))
 @test !occursin("impedance", NA._channel_info(a_z, NA._single_channel(a_z, "new")))
 # montage: the higher impedance of the pair; other channels are kept
-m_z = reference_custom(e_z; ref_list = ["Fp1-F3", "Cz"], ref_name = "test")
+m_z = reference(e_z; method = :custom, ref_list = ["Fp1-F3", "Cz"], ref_name = "test")
 @test z_of(m_z, "Fp1-F3") == max(z0["Fp1"], z0["F3"]) && z_of(m_z, "Cz") == z0["Cz"]
 @test z_of(m_z, "ECG") == z0["ECG"] && length(imp_h(m_z)) == nchannels(m_z)
 e_z.header.recording[:impedance][findfirst(==("F3"), labels(e_z))] = NaN
-@test isnan(z_of(reference_custom(e_z; ref_list = ["Fp1-F3"], ref_name = "test"), "Fp1-F3"))
+@test isnan(
+    z_of(
+        reference(e_z; method = :custom, ref_list = ["Fp1-F3"], ref_name = "test"),
+        "Fp1-F3",
+    ),
+)
 # EEG channels of a NIRS object: OD and concentration channels are inserted before them
 n_eeg_z = import_nirs(joinpath(testfiles_path, "nirs", "fnirs-test-nirs.nirs"))
 _add_z!(o) = add_channel!(
@@ -1749,16 +1754,21 @@ e_ren = edit(e_tmp3, :channels; ch = "Fp1", name = "FP1")
 e_ren = edit(e_tmp3, :channels; clabels = uppercase.(labels(e_tmp3)))
 @test e_ren.markers[1, :channel] == ["FP1", "F7"]
 # referencing does not change the labels
-e_ref = reference_avg(e_tmp3)
+e_ref = reference(e_tmp3; method = :avg)
 @test e_ref.markers[1, :channel] == ["Fp1", "F7"]
 # montage: markers move to the montage channels using the channel
-e_mon = reference_custom(e_tmp3; ref_list = ["Fp1-F7", "F7-T3", "O1-O2"], ref_name = "bip")
+e_mon = reference(
+    e_tmp3;
+    method = :custom,
+    ref_list = ["Fp1-F7", "F7-T3", "O1-O2"],
+    ref_name = "bip",
+)
 @test e_mon.markers[1, :channel] == ["Fp1-F7", "F7-T3"]
 @test e_mon.markers[3, :channel] == ["Fp1-F7", "F7-T3"]
 @test count(isempty, e_mon.markers[!, :channel]) == 3
-e_mon = reference_custom(e_tmp3; ref_list = ["O1-O2"], ref_name = "bip")
+e_mon = reference(e_tmp3; method = :custom, ref_list = ["O1-O2"], ref_name = "bip")
 @test nrow(e_mon.markers) == 3
-# add_markers(): labels separated by ";" (as written by export_markers()) and channel numbers
+# add_marker(): labels separated by ";" (as written by export_markers()) and channel numbers
 mrk2 = DataFrame(:type => ["a", "b", "c"], :start => [1.0, 2.0, 3.0], :length => zeros(3),
     :value => ["x", "y", "z"], :channel => ["", "Fp1;F7", "O1"])
 @test add_marker(eeg, mrk2; replace = true).markers[!, :channel] ==
@@ -2686,7 +2696,7 @@ let ec = epoch(e10_c; ep_len = 2)
     end
 end
 
-@info "Test: plinterpolate_channel(): weights of the channels"
+@info "Test: interpolate_channel(; method = :pl): weights of the channels"
 let o = keep_epoch(epoch(e10_c; ep_len = 1); ep = 1:2), N = NA
     ref = setdiff(get_channel(o; ch = "eeg"), get_channel(o; ch = "Cz"))
     l = lowercase.(labels(o))
@@ -2696,7 +2706,7 @@ let o = keep_epoch(epoch(e10_c; ep_len = 1); ep = 1:2), N = NA
     c = get_channel(o; ch = "Cz")[1]
     tx, ty = [Float64(locs[pos(c), :loc_x])], [Float64(locs[pos(c), :loc_y])]
     for m in (:sh, :mq, :imq, :tp, :nn, :ga, :sib, :sib1, :lap, :far, :hiy, :tri)
-        r = plinterpolate_channel(o; ch = "Cz", imethod = m)
+        r = interpolate_channel(o; method = :pl, ch = "Cz", imethod = m)
         @test r.data[c, 100, 2] ≈ N._interpolator(m, x, y, o.data[ref, 100, 2])(tx, ty)[1]
         @test r.data[ref, :, :] == o.data[ref, :, :]
     end

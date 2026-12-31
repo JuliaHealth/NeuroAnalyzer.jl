@@ -43,7 +43,7 @@ function test_pipeline(
     obj = deepcopy(eeg)
     remove_powerline!(obj; ch = "eeg", pl_frq = pl_frq)
     _bandpass!(obj; hp = hp, lp = lp)
-    reference_avg!(obj)
+    reference!(obj; method = :avg)
     return obj
 end
 
@@ -136,14 +136,14 @@ function preprocess_pipeline(
         if !isempty(bad) && has_locs
             for ch in bad
                 # spherical-spline-like interpolation from the neighboring channels
-                plinterpolate_channel!(obj; ch = ch, ep = 1)
+                interpolate_channel!(obj; method = :pl, ch = ch, ep = 1)
             end
             obj.header.recording[:bad_channel] .= false
         end
     end
 
     # 5. common average reference (bad channels are excluded from the average if not interpolated)
-    reference_avg!(obj; exclude_bad_channels = true)
+    reference!(obj; method = :avg, exclude_bad_channels = true)
 
     # 6. ICA
     if !isnothing(ica_n)

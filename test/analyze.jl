@@ -3451,7 +3451,7 @@ let
     @test abs(sum(w_ref)) < 1.0e-6 * norm(w_ref)
 
     # target and reference are the same signal, average reference
-    e_ref = reference_avg(e10)
+    e_ref = reference(e10; method = :avg)
     g = ged(e_ref, e_ref; ch1 = "eeg", ch2 = "eeg")
     @test all(isfinite, g.sged)
     @test all(isfinite, g.ress)

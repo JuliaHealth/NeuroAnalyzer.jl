@@ -336,3 +336,17 @@ end
 function _check_sint(s::String)::Bool
     return !isempty(s) && all(c -> c in '0':'9', s)
 end
+
+# check the arguments of a function with several methods, e.g. reference(): `args` are the
+# arguments of each method
+function _check_method_args(f::String, args::NamedTuple, method::Symbol, kwargs)::Nothing
+    _check_var(method, collect(keys(args)), "method")
+    for k in keys(kwargs)
+        k in args[method] || throw(
+            ArgumentError(
+                "$k is not an argument of $f(obj; method = :$method); available: $(join(args[method], ", ")).",
+            ),
+        )
+    end
+    return nothing
+end

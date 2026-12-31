@@ -998,3 +998,30 @@ for (name, f) in ((:ghpsd, :gh), (:mwpsd, :mw))
         end
     end
 end
+
+# reference(obj; method) and interpolate_channel(obj; method)
+for (f, names) in (
+    ("reference", [Symbol(:reference_, m) => m for m in keys(_REFERENCE_ARGS)]),
+    (
+        "interpolate_channel",
+        [Symbol(m, :interpolate_channel) => m for m in keys(_INTERPOLATE_ARGS)],
+    ),
+)
+    for (name, m) in names, b in ("", "!")
+        f_old, f_new = Symbol(name, b), Symbol(f, b)
+        @eval begin
+            export $f_old
+            @doc """
+                $($(string(f_old)))(obj; <keyword arguments>)
+
+            Deprecated, use `$($(string(f_new)))(obj; method = :$($(string(m))))`.
+            """ function $f_old(obj::NA.NEURO; kwargs...)
+                _deprecated($(string(f_old)), $("$f_new(obj; method = :$m)"))
+                # argument without any effect
+                $(m in (:a, :m)) &&
+                    (kwargs = (; (k => v for (k, v) in kwargs if k !== :med)...))
+                return $f_new(obj; method = $(QuoteNode(m)), kwargs...)
+            end
+        end
+    end
+end

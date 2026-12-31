@@ -650,34 +650,59 @@ s = NA._filter_g(rand(10); fs = 10, f = 4)
 e10_tmp = filter_g(e10; ch = "all", f = 20)
 @test size(e10_tmp) == size(e10)
 
-@info "Test: lrinterpolate_channel()"
+@info "Test: interpolate_channel(; method = :lr)"
 e10_tmp = deepcopy(e10)
 e10_tmp.data[1, :, 1] = zeros(epoch_len(e10))
-e10_int = lrinterpolate_channel(e10_tmp; ch = "Fp1", ep = 1)
+e10_int = interpolate_channel(e10_tmp; method = :lr, ch = "Fp1", ep = 1)
 @test e10_int.data[1, :, 1] != e10_tmp.data[1, :, 1]
 # segment of epoch 1 only, trained on the rest of the epoch; the samples outside the
 # segment are not changed
 e10_seg = deepcopy(e10)
 r_seg = NA._epoch_seg(e10_seg, (2, 4))
 e10_seg.data[1, r_seg, 1] .= 0
-e10_int = lrinterpolate_channel(e10_seg; ch = "Fp1", ep = 1, ep_ref = Int64[], seg = (2, 4))
+e10_int = interpolate_channel(
+    e10_seg;
+    method = :lr,
+    ch = "Fp1",
+    ep = 1,
+    ep_ref = Int64[],
+    seg = (2, 4),
+)
 @test all(!iszero, e10_int.data[1, r_seg, 1])
 @test e10_int.data[1, setdiff(1:epoch_len(e10), r_seg), 1] ==
       e10.data[1, setdiff(1:epoch_len(e10), r_seg), 1]
-@test_throws ArgumentError lrinterpolate_channel(
+@test_throws ArgumentError interpolate_channel(
     e10_tmp;
+    method = :lr,
     ch = "Fp1",
     ep = 1,
     ep_ref = Int64[],
 )
-@test_throws ArgumentError lrinterpolate_channel(e10_tmp; ch = "Fp1", ep = 1, seg = (4, 2))
-@test_throws ArgumentError lrinterpolate_channel(e10_tmp; ch = "Fp1", ep = 1, ep_ref = 1)
+@test_throws ArgumentError interpolate_channel(
+    e10_tmp;
+    method = :lr,
+    ch = "Fp1",
+    ep = 1,
+    seg = (4, 2),
+)
+@test_throws ArgumentError interpolate_channel(
+    e10_tmp;
+    method = :lr,
+    ch = "Fp1",
+    ep = 1,
+    ep_ref = 1,
+)
 # bad channels are not used as predictors
 e10_bad = deepcopy(e10_tmp)
 e10_bad.data[2, :, :] .= 1e6 .* randn(size(e10_bad.data, 2), size(e10_bad.data, 3))
 e10_bad.header.recording[:bad_channel][2] = true
-@test lrinterpolate_channel(e10_bad; ch = "Fp1", ep = 1).data[1, :, 1] ≈
-      lrinterpolate_channel(delete_channel(e10_tmp; ch = "Fp2"); ch = "Fp1", ep = 1).data[
+@test interpolate_channel(e10_bad; method = :lr, ch = "Fp1", ep = 1).data[1, :, 1] ≈
+      interpolate_channel(
+    delete_channel(e10_tmp; ch = "Fp2");
+    method = :lr,
+    ch = "Fp1",
+    ep = 1,
+).data[
     1,
     :,
     1,
@@ -850,23 +875,36 @@ e10_bad.header.recording[:bad_channel][2] = true
 e10_tmp = NA.normalize(e10; ch = "all", method = :zscore)
 @test size(e10_tmp) == size(e10)
 
-@info "Test: plinterpolate_channel()"
+@info "Test: interpolate_channel(; method = :pl)"
 e10_tmp = deepcopy(e10)
 e10_tmp.data[1, :, 1] = zeros(epoch_len(e10))
-e10_int = plinterpolate_channel(e10_tmp; ch = "Fp1", ep = 1)
+e10_int = interpolate_channel(e10_tmp; method = :pl, ch = "Fp1", ep = 1)
 @test e10_int.data[1, :, 1] != e10_tmp.data[1, :, 1]
 # all epochs by default; segment only
-@test plinterpolate_channel(e10_tmp; ch = "Fp1").data[1, :, :] != e10_tmp.data[1, :, :]
-e10_int = plinterpolate_channel(e10_tmp; ch = "Fp1", ep = 1, seg = (2, 4))
+@test interpolate_channel(e10_tmp; method = :pl, ch = "Fp1").data[1, :, :] !=
+      e10_tmp.data[1, :, :]
+e10_int = interpolate_channel(e10_tmp; method = :pl, ch = "Fp1", ep = 1, seg = (2, 4))
 r_seg = NA._epoch_seg(e10_tmp, (2, 4))
 @test all(!iszero, e10_int.data[1, r_seg, 1])
 @test all(iszero, e10_int.data[1, setdiff(1:epoch_len(e10), r_seg), 1])
-@test_throws ArgumentError plinterpolate_channel(e10_tmp; ch = "Fp1", seg = (0, 100))
-# :sph delegates to sphinterpolate_channel()
-@test plinterpolate_channel(e10_tmp; ch = "Fp1", ep = 1, seg = (2, 4), imethod = :sph).data ==
-      sphinterpolate_channel(e10_tmp; ch = "Fp1", ep = 1, seg = (2, 4)).data
+@test_throws ArgumentError interpolate_channel(
+    e10_tmp;
+    method = :pl,
+    ch = "Fp1",
+    seg = (0, 100),
+)
+# imethod = :sph is the same as method = :sph
+@test interpolate_channel(
+    e10_tmp;
+    method = :pl,
+    ch = "Fp1",
+    ep = 1,
+    seg = (2, 4),
+    imethod = :sph,
+).data ==
+      interpolate_channel(e10_tmp; method = :sph, ch = "Fp1", ep = 1, seg = (2, 4)).data
 
-@info "Test: sphinterpolate_channel()"
+@info "Test: interpolate_channel(; method = :sph)"
 # G matrix: the same as in gh() (CSD) for the same parameters
 ch_eeg_sph = get_channel(e10; ch = "eeg")
 locs_sph = e10.locs[[findfirst(==(l), e10.locs.label) for l in labels(e10)[ch_eeg_sph]], :]
@@ -876,19 +914,23 @@ p_sph ./= sqrt.(sum(abs2, p_sph; dims = 2))
 # a constant field is reproduced exactly (the spline has a constant term)
 e10_c = deepcopy(e10)
 e10_c.data[ch_eeg_sph, :, :] .= 7.0
-@test sphinterpolate_channel(e10_c; ch = "C3").data[get_channel(e10; ch = "C3")[1], :, :] ≈
+@test interpolate_channel(e10_c; method = :sph, ch = "C3").data[
+    get_channel(e10; ch = "C3")[1],
+    :,
+    :,
+] ≈
       fill(7.0, epoch_len(e10), nepochs(e10)) atol = 1e-6
 # only the interpolated channels (and epochs) change; several channels at once
 e10_tmp = deepcopy(e10)
 c34 = get_channel(e10; ch = ["C3", "C4"])
 e10_tmp.data[c34, :, :] .= 0
-e10_int = sphinterpolate_channel(e10_tmp; ch = ["C3", "C4"], ep = 1:2)
+e10_int = interpolate_channel(e10_tmp; method = :sph, ch = ["C3", "C4"], ep = 1:2)
 @test all(!iszero, e10_int.data[c34, :, 1:2])
 @test all(iszero, e10_int.data[c34, :, 3:end])
 @test e10_int.data[setdiff(1:nchannels(e10), c34), :, :] ==
       e10_tmp.data[setdiff(1:nchannels(e10), c34), :, :]
 # segment only
-e10_int = sphinterpolate_channel(e10_tmp; ch = "C3", ep = 1, seg = (2, 4))
+e10_int = interpolate_channel(e10_tmp; method = :sph, ch = "C3", ep = 1, seg = (2, 4))
 r_seg = NA._epoch_seg(e10_tmp, (2, 4))
 @test all(!iszero, e10_int.data[c34[1], r_seg, 1])
 @test all(iszero, e10_int.data[c34[1], setdiff(1:epoch_len(e10), r_seg), 1])
@@ -897,37 +939,44 @@ e10_bad = deepcopy(e10)
 fp2 = get_channel(e10; ch = "Fp2")[1]
 e10_bad.data[fp2, :, :] .= 1e6
 e10_bad.header.recording[:bad_channel][fp2] = true
-@test sphinterpolate_channel(e10_bad; ch = "C3").data[c34[1], :, :] ≈
-      sphinterpolate_channel(delete_channel(e10; ch = "Fp2"); ch = "C3").data[
+@test interpolate_channel(e10_bad; method = :sph, ch = "C3").data[c34[1], :, :] ≈
+      interpolate_channel(delete_channel(e10; ch = "Fp2"); method = :sph, ch = "C3").data[
     get_channel(delete_channel(e10; ch = "Fp2"); ch = "C3")[1],
     :,
     :,
 ]
 # in-place
 e10_tmp2 = deepcopy(e10_tmp)
-sphinterpolate_channel!(e10_tmp2; ch = "C3")
-@test e10_tmp2.data == sphinterpolate_channel(e10_tmp; ch = "C3").data
-@test_throws ArgumentError sphinterpolate_channel(e10; ch = "ECG")
-@test_throws ArgumentError sphinterpolate_channel(e10; ch = "C3", m = 1)
-@test_throws ArgumentError sphinterpolate_channel(e10; ch = "C3", seg = (0, 100))
+interpolate_channel!(e10_tmp2; method = :sph, ch = "C3")
+@test e10_tmp2.data == interpolate_channel(e10_tmp; method = :sph, ch = "C3").data
+@test_throws ArgumentError interpolate_channel(e10; method = :sph, ch = "ECG")
+@test_throws ArgumentError interpolate_channel(e10; method = :sph, ch = "C3", m = 1)
+@test_throws ArgumentError interpolate_channel(
+    e10;
+    method = :sph,
+    ch = "C3",
+    seg = (0, 100),
+)
 
 @info "Test: interpolation, reset_bads"
 e10_rb = deepcopy(e10)
 c3 = get_channel(e10_rb; ch = "C3")[1]
 e10_rb.header.recording[:bad_channel][c3] = true
-for f in (sphinterpolate_channel, plinterpolate_channel)
-    @test f(e10_rb; ch = "C3", ep = 1).header.recording[:bad_channel][c3]
-    @test !f(e10_rb; ch = "C3", ep = 1, reset_bads = true).header.recording[:bad_channel][c3]
+for method in (:sph, :pl)
+    local r = interpolate_channel(e10_rb; ch = "C3", method, ep = 1)
+    @test r.header.recording[:bad_channel][c3]
+    r = interpolate_channel(e10_rb; ch = "C3", method, ep = 1, reset_bads = true)
+    @test !r.header.recording[:bad_channel][c3]
 end
-@test lrinterpolate_channel(e10_rb; ch = "C3", ep = 1).header.recording[:bad_channel][c3]
-@test !lrinterpolate_channel(e10_rb; ch = "C3", ep = 1, reset_bads = true).header.recording[:bad_channel][c3]
-for f! in (sphinterpolate_channel!, plinterpolate_channel!)
+@test interpolate_channel(e10_rb; method = :lr, ch = "C3", ep = 1).header.recording[:bad_channel][c3]
+@test !interpolate_channel(e10_rb; method = :lr, ch = "C3", ep = 1, reset_bads = true).header.recording[:bad_channel][c3]
+for method in (:sph, :pl)
     e_rb = deepcopy(e10_rb)
-    f!(e_rb; ch = "C3", ep = 1, reset_bads = true)
+    interpolate_channel!(e_rb; ch = "C3", method, ep = 1, reset_bads = true)
     @test !e_rb.header.recording[:bad_channel][c3]
 end
 e_tmp = deepcopy(e10_rb)
-lrinterpolate_channel!(e_tmp; ch = "C3", ep = 1, reset_bads = true)
+interpolate_channel!(e_tmp; method = :lr, ch = "C3", ep = 1, reset_bads = true)
 @test !e_tmp.header.recording[:bad_channel][c3]
 
 @info "Test: remove_dc()"
@@ -936,88 +985,89 @@ e10_tmp = remove_dc(e10; ch = "all")
 @test size(e10_tmp) == size(e10)
 
 @info "Test: reference()"
-e10_tmp = reference_ce(e10; ch = "Fp1")
+e10_tmp = reference(e10; method = :ce, ch = "Fp1")
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_ce(e10; ch = labels(e10)[1:5])
+e10_tmp = reference(e10; method = :ce, ch = labels(e10)[1:5])
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_ce(e10; ch = "Fp1", med = true)
+e10_tmp = reference(e10; method = :ce, ch = "Fp1", med = true)
 @test size(e10_tmp) == size(e10)
 ch_eeg = get_channel(e10; ch = get_channel(e10; type = "eeg"))
 fp1 = get_channel(e10; ch = "Fp1")[1]
-e10_tmp = reference_ce(e10; ch = "Fp1")
+e10_tmp = reference(e10; method = :ce, ch = "Fp1")
 @test e10_tmp.data[ch_eeg, :, :] ≈ e10.data[ch_eeg, :, :] .- e10.data[fp1:fp1, :, :]
 @test all(iszero, e10_tmp.data[fp1, :, :])
 # the labels are not changed
 @test labels(e10_tmp) == labels(e10) && e10_tmp.locs == e10.locs
 @test e10_tmp.header.recording[:reference] == "common (Fp1)"
 r5 = get_channel(e10; ch = labels(e10)[1:5])
-e10_tmp = reference_ce(e10; ch = labels(e10)[1:5])
+e10_tmp = reference(e10; method = :ce, ch = labels(e10)[1:5])
 @test e10_tmp.data[ch_eeg, :, :] ≈
       e10.data[ch_eeg, :, :] .- NA.mean(e10.data[r5, :, :]; dims = 1)
-e10_tmp = reference_ce(e10; ch = labels(e10)[1:5], med = true)
+e10_tmp = reference(e10; method = :ce, ch = labels(e10)[1:5], med = true)
 @test e10_tmp.data[ch_eeg, :, :] ≈
       e10.data[ch_eeg, :, :] .- NA.median(e10.data[r5, :, :]; dims = 1)
 # regex selects all matching labels (Fp1, Fp2)
 fp = get_channel(e10; ch = r"^Fp")
 @test length(fp) == 2
-@test reference_ce(e10; ch = r"^Fp").data ≈ reference_ce(e10; ch = labels(e10)[fp]).data
+@test reference(e10; method = :ce, ch = r"^Fp").data ≈
+      reference(e10; method = :ce, ch = labels(e10)[fp]).data
 
-@info "Test: reference_a()"
-e10_tmp = reference_a(e10)
+@info "Test: reference(; method = :a)"
+e10_tmp = reference(e10; method = :a)
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_a(e10; med = true)
+e10_tmp = reference(e10; method = :a, type = :c)
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_a(e10; type = :c)
-@test size(e10_tmp) == size(e10)
-e10_tmp = reference_a(e10; type = :i)
+e10_tmp = reference(e10; method = :a, type = :i)
 @test size(e10_tmp) == size(e10)
 # header: also the midline channels, which have the linked reference
-@test reference_a(e10).header.recording[:reference] == "auricular (linked)"
+@test reference(e10; method = :a).header.recording[:reference] == "auricular (linked)"
 @test e10_tmp.header.recording[:reference] == "auricular (ipsilateral; linked: Fz, Cz, Pz)"
-@test reference_a(e10; type = :c).header.recording[:reference] ==
+@test reference(e10; method = :a, type = :c).header.recording[:reference] ==
       "auricular (contralateral; linked: Fz, Cz, Pz)"
 @test labels(e10_tmp) == labels(e10)
 
-@info "Test: reference_m()"
+@info "Test: reference(; method = :m)"
 edit!(e10, :channels; ch = "A1", name = "M1")
 edit!(e10, :channels; ch = "A2", name = "M2")
-e10_tmp = reference_m(e10)
+e10_tmp = reference(e10; method = :m)
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_m(e10; med = true)
+e10_tmp = reference(e10; method = :m, type = :c)
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_m(e10; type = :c)
-@test size(e10_tmp) == size(e10)
-e10_tmp = reference_m(e10; type = :i)
+e10_tmp = reference(e10; method = :m, type = :i)
 @test size(e10_tmp) == size(e10)
 
-@info "Test: reference_avg()"
-e10_tmp = reference_avg(e10)
+@info "Test: reference(; method = :avg)"
+e10_tmp = reference(e10; method = :avg)
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_avg(e10; exclude_fpo = true)
+e10_tmp = reference(e10; method = :avg, exclude_fpo = true)
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_avg(e10; exclude_current = true)
+e10_tmp = reference(e10; method = :avg, exclude_current = true)
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_avg(e10; average = false)
+e10_tmp = reference(e10; method = :avg, average = false)
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_avg(e10; weighted = true)
+e10_tmp = reference(e10; method = :avg, weighted = true)
 @test size(e10_tmp) == size(e10)
 # weighted CAR: locs row order does not matter; constant signal → 0
 e10_shuf = deepcopy(e10)
 e10_shuf.locs = e10_shuf.locs[reverse(1:size(e10_shuf.locs, 1)), :]
 for md in (false, true)
-    @test reference_avg(e10_shuf; weighted = true, med = md).data ≈
-          reference_avg(e10; weighted = true, med = md).data
+    @test reference(e10_shuf; method = :avg, weighted = true, med = md).data ≈
+          reference(e10; method = :avg, weighted = true, med = md).data
 end
 ch_eeg = get_channel(e10; ch = get_channel(e10; type = "eeg"))
 e10_sim = deepcopy(e10)
 e10_sim.data[ch_eeg, :, :] .= 5.0
 @test all(
-    isapprox.(reference_avg(e10_sim; weighted = true).data[ch_eeg, :, :], 0; atol = 1e-10),
+    isapprox.(
+        reference(e10_sim; method = :avg, weighted = true).data[ch_eeg, :, :],
+        0;
+        atol = 1e-10,
+    ),
 )
 # weights follow the polar (topographic) layout: out_i = x_i - Σ_j w_ij x_j / Σ_j w_ij, w_ij = 1/d_ij
 e10_sim.data[ch_eeg, :, :] .= 0.0
 e10_sim.data[ch_eeg[1], :, :] .= 1.0
-out = reference_avg(e10_sim; weighted = true).data[ch_eeg, 1, 1]
+out = reference(e10_sim; method = :avg, weighted = true).data[ch_eeg, 1, 1]
 locs = e10.locs[NA._find_bylabel(e10.locs, labels(e10)[ch_eeg]), :]
 px = locs[!, :loc_radius] .* cosd.(locs[!, :loc_theta])
 py = locs[!, :loc_radius] .* sind.(locs[!, :loc_theta])
@@ -1028,7 +1078,7 @@ expected = [(i == 1 ? 1.0 : 0.0) - w[i, 1] / sum(w[i, :]) for i = 1:n]
 @test out ≈ expected
 e10_nopol = deepcopy(e10)
 e10_nopol.locs[!, :loc_radius] .= 0.0
-@test_throws ArgumentError reference_avg(e10_nopol; weighted = true)
+@test_throws ArgumentError reference(e10_nopol; method = :avg, weighted = true)
 # bad channels: not used for the reference, but re-referenced
 e10_bad = deepcopy(e10)
 e10_bad.header.recording[:bad_channel][ch_eeg] .= false
@@ -1036,57 +1086,66 @@ e10_bad.header.recording[:bad_channel][ch_eeg[3]] = true
 e10_bad.data[ch_eeg[3], :, :] .+= 1000.0
 ch_good = setdiff(ch_eeg, ch_eeg[3])
 car_good = sum(e10_bad.data[ch_good, :, :]; dims = 1) ./ length(ch_good)
-e10_tmp = reference_avg(e10_bad; exclude_bad_channels = true)
+e10_tmp = reference(e10_bad; method = :avg, exclude_bad_channels = true)
 @test e10_tmp.data[ch_eeg, :, :] ≈ e10_bad.data[ch_eeg, :, :] .- car_good
 @test e10_tmp.header.recording[:bad_channel] == e10_bad.header.recording[:bad_channel]
 @test occursin("exclude_bad_channels", e10_tmp.history[end])
 car_all = sum(e10_bad.data[ch_eeg, :, :]; dims = 1) ./ length(ch_eeg)
-@test reference_avg(e10_bad; exclude_bad_channels = false).data[ch_eeg, :, :] ≈
+@test reference(e10_bad; method = :avg, exclude_bad_channels = false).data[ch_eeg, :, :] ≈
       e10_bad.data[ch_eeg, :, :] .- car_all
 # the value of the bad channel does not change the other channels, with any type of the reference
 e10_bad2 = deepcopy(e10_bad)
 e10_bad2.data[ch_eeg[3], :, :] .*= -3
 for kw in
     ((; med = true), (; weighted = true), (; exclude_current = true), (; average = false))
-    @test reference_avg(e10_bad; exclude_bad_channels = true, kw...).data[ch_good, :, :] ≈
-          reference_avg(e10_bad2; exclude_bad_channels = true, kw...).data[ch_good, :, :]
+    @test reference(e10_bad; method = :avg, exclude_bad_channels = true, kw...).data[
+        ch_good,
+        :,
+        :,
+    ] ≈
+          reference(e10_bad2; method = :avg, exclude_bad_channels = true, kw...).data[
+        ch_good,
+        :,
+        :,
+    ]
 end
 e10_bad.header.recording[:bad_channel][ch_eeg] .= true
-@test_throws ArgumentError reference_avg(e10_bad; exclude_bad_channels = true)
+@test_throws ArgumentError reference(e10_bad; method = :avg, exclude_bad_channels = true)
 
-@info "Test: reference_plap()"
-e10_tmp = reference_plap(e10)
+@info "Test: reference(; method = :plap), reference(; method = :slap)"
+r_plap(o; kw...) = reference(o; method = :plap, kw...)
+r_slap(o; kw...) = reference(o; method = :slap, kw...)
+e10_tmp = reference(e10; method = :plap)
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_plap(e10; weighted = true)
+e10_tmp = reference(e10; method = :plap, weighted = true)
 @test size(e10_tmp) == size(e10)
 
-@info "Test: reference_slap()"
-e10_tmp = reference_slap(e10)
+e10_tmp = reference(e10; method = :slap)
 @test size(e10_tmp) == size(e10)
-e10_tmp = reference_slap(e10; weighted = true)
+e10_tmp = reference(e10; method = :slap, weighted = true)
 @test size(e10_tmp) == size(e10)
 # Laplacian: result does not depend on the order of rows in locs
 e10_shuf = deepcopy(e10)
 e10_shuf.locs = e10_shuf.locs[reverse(1:size(e10_shuf.locs, 1)), :]
-for f in (reference_plap, reference_slap), wt in (false, true), md in (false, true)
+for f in (r_plap, r_slap), wt in (false, true), md in (false, true)
     @test f(e10_shuf; weighted = wt, med = md).data ≈ f(e10; weighted = wt, med = md).data
 end
 # constant signal → 0; impulse at one channel → 1 there, 0 or -1/nn elsewhere
 ch_eeg = get_channel(e10; ch = get_channel(e10; type = "eeg"))
 e10_sim = deepcopy(e10)
 e10_sim.data[ch_eeg, :, :] .= 5.0
-for f in (reference_plap, reference_slap)
+for f in (r_plap, r_slap)
     @test all(isapprox.(f(e10_sim; nn = 3).data[ch_eeg, :, :], 0; atol = 1e-10))
 end
 e10_sim.data[ch_eeg, :, :] .= 0.0
 e10_sim.data[ch_eeg[1], :, :] .= 1.0
-for f in (reference_plap, reference_slap)
+for f in (r_plap, r_slap)
     local out = f(e10_sim; nn = 3).data[ch_eeg, 1, 1]
     @test out[1] ≈ 1.0
     @test all(v -> isapprox(v, 0; atol = 1e-12) || isapprox(v, -1 / 3), out[2:end])
     @test any(v -> isapprox(v, -1 / 3), out[2:end])
 end
-@test_throws ArgumentError reference_slap(e10; nn = length(ch_eeg))
+@test_throws ArgumentError reference(e10; method = :slap, nn = length(ch_eeg))
 # large Laplacian: next-nearest electrodes in the directions of the nearest ones
 locs81 = import_locs(joinpath(NA._PATH, "locs", "standard-10-20-cap81.locs"))
 lbl81 = String.(locs81.label)
@@ -1108,7 +1167,7 @@ for sph in (false, true)
         eachindex(nb),
     )
 end
-for f in (reference_plap, reference_slap)
+for f in (r_plap, r_slap)
     local e10_l = f(e10; large = true)
     @test size(e10_l) == size(e10)
     @test occursin("large", e10_l.header.recording[:reference])
@@ -1119,27 +1178,35 @@ for f in (reference_plap, reference_slap)
     @test f(e10; large = true).data != f(e10).data
 end
 
-@info "Test: reference_rest()"
+@info "Test: reference(; method = :rest)"
 # shell factors: equal conductivities → homogeneous sphere
 @test NA._shell_factors([0.87, 0.92, 1.0], [0.33, 0.33, 0.33], 50) ≈ ones(50)
 @test NA._shell_factors([1.0], [0.33], 10) ≈ ones(10)
-e10_tmp = reference_rest(e10; ndip = 500)
+e10_tmp = reference(e10; method = :rest, ndip = 500)
 @test size(e10_tmp) == size(e10)
 @test all(isfinite, e10_tmp.data)
 @test startswith(e10_tmp.header.recording[:reference], "REST")
 # REST does not depend on the original common reference
-@test reference_rest(reference_ce(e10; ch = "Cz"); ndip = 500).data[ch_eeg, :, :] ≈
+@test reference(reference(e10; method = :ce, ch = "Cz"); method = :rest, ndip = 500).data[
+    ch_eeg,
+    :,
+    :,
+] ≈
       e10_tmp.data[ch_eeg, :, :]
-@test reference_rest(reference_avg(e10); ndip = 500).data[ch_eeg, :, :] ≈
+@test reference(reference(e10; method = :avg); method = :rest, ndip = 500).data[
+    ch_eeg,
+    :,
+    :,
+] ≈
       e10_tmp.data[ch_eeg, :, :]
 # non-EEG channels are not modified
 ch_other = setdiff(1:nchannels(e10), ch_eeg)
 @test e10_tmp.data[ch_other, :, :] == e10.data[ch_other, :, :]
-e10_tmp = reference_rest(e10; ndip = 500, model = :sphere, rdip = 0.9)
+e10_tmp = reference(e10; method = :rest, ndip = 500, model = :sphere, rdip = 0.9)
 @test all(isfinite, e10_tmp.data)
-@test_throws ArgumentError reference_rest(e10; rdip = 0.9)
-@test_throws ArgumentError reference_rest(e10; model = :foo)
-@test_throws ArgumentError reference_rest(e10; ndip = 0)
+@test_throws ArgumentError reference(e10; method = :rest, rdip = 0.9)
+@test_throws ArgumentError reference(e10; method = :rest, model = :foo)
+@test_throws ArgumentError reference(e10; method = :rest, ndip = 0)
 
 @info "Test: csd()"
 g, h = gh(e10.locs)
@@ -1744,8 +1811,8 @@ x = rand(4, 50, 3)
 pc, _, _, pc_model = NA._pca_decompose(x; n = 4)
 @test NA._pca_reconstruct(x; pc = pc, pc_model = pc_model) ≈ x
 
-@info "Test: reference_custom()"
-e10_tmp = reference_custom(e10)
+@info "Test: reference(; method = :custom)"
+e10_tmp = reference(e10; method = :custom)
 @test size(e10_tmp) == (23, 2560, 10)
 @test length(e10_tmp.header.recording[:lowpass]) ==
       length(e10_tmp.header.recording[:highpass]) == 23
@@ -1808,14 +1875,14 @@ average_epochs!(e_tmp)
 @test e_tmp.locs == e_avg.locs
 # sort_epochs: s must be a permutation
 @test_throws ArgumentError sort_epochs(e_avg; s = fill(2, nepochs(e_avg) - 1))
-# plinterpolate_channel: any channel, all channels kept
-e_pl = plinterpolate_channel(e10; ch = "Cz", ep = 1)
+# planar interpolation: any channel, all channels kept
+e_pl = interpolate_channel(e10; method = :pl, ch = "Cz", ep = 1)
 @test labels(e_pl) == labels(e10)
 cz = findfirst(==("Cz"), labels(e10))
 @test e_pl.data[cz, :, 1] != e10.data[cz, :, 1] && e_pl.data[cz, :, 2] == e10.data[cz, :, 2]
-# lrinterpolate_channel: deterministic
-@test lrinterpolate_channel(e10; ch = "Cz", ep = 1).data ==
-      lrinterpolate_channel(e10; ch = "Cz", ep = 1).data
+# linear regression: deterministic
+@test interpolate_channel(e10; method = :lr, ch = "Cz", ep = 1).data ==
+      interpolate_channel(e10; method = :lr, ch = "Cz", ep = 1).data
 # standardize!, tconv! with a complex kernel
 e_tmp = deepcopy(e10)
 @test standardize!(e_tmp; ch = "Fp1") isa Vector
@@ -2209,7 +2276,7 @@ G, H = gh(e2.locs)
 
 @info "Test: reference values"
 ch_eeg = get_channel(eb; ch = get_channel(eb; type = "eeg"))
-e_r = reference_avg(eb)
+e_r = reference(eb; method = :avg)
 @test e_r.data[ch_eeg, :, :] ≈
       eb.data[ch_eeg, :, :] .- sum(eb.data[ch_eeg, :, :]; dims = 1) ./ length(ch_eeg)
 # MNE set_eeg_reference("average"): Fp1, sample 101 of the first 2 s
@@ -2217,13 +2284,13 @@ e_r = reference_avg(eb)
 @test e_r.header.recording[:reference] == "average"
 a1 = get_channel(eb; ch = "A1")[1]
 a2 = get_channel(eb; ch = "A2")[1]
-e_r = reference_a(eb)
+e_r = reference(eb; method = :a)
 @test e_r.data[1, :, :] ≈ eb.data[1, :, :] .- (eb.data[a1, :, :] .+ eb.data[a2, :, :]) ./ 2
-e_r = reference_custom(eb; ref_list = ["Fp1-F3", "Cz"], ref_name = "test")
+e_r = reference(eb; method = :custom, ref_list = ["Fp1-F3", "Cz"], ref_name = "test")
 @test e_r.data[1, :, :] ≈ eb.data[1, :, :] .- eb.data[3, :, :]
 @test labels(e_r)[1] == "Fp1-F3"
 @test e_r.header.recording[:reference] == "test"
-e_r = reference_custom(e10; ref_list = ["Fp1-F3", "Cz"])
+e_r = reference(e10; method = :custom, ref_list = ["Fp1-F3", "Cz"])
 lfp1 = e10.locs[NA._find_bylabel(e10.locs, "Fp1"), :]
 lf3 = e10.locs[NA._find_bylabel(e10.locs, "F3"), :]
 lm = e_r.locs[NA._find_bylabel(e_r.locs, "Fp1-F3"), :]
@@ -2236,10 +2303,10 @@ p2 = [lf3.loc_x, lf3.loc_y, lf3.loc_z]
 @test e_r.locs[NA._find_bylabel(e_r.locs, "Cz"), :loc_x] ==
       e10.locs[NA._find_bylabel(e10.locs, "Cz"), :loc_x]
 @test isempty(NA._find_bylabel(e_r.locs, "Fp1"))
-e_r = reference_custom(e10; ref_list = ["Fp1-F3", "Cz"], loc = :first)
+e_r = reference(e10; method = :custom, ref_list = ["Fp1-F3", "Cz"], loc = :first)
 lm = e_r.locs[NA._find_bylabel(e_r.locs, "Fp1-F3"), :]
 @test lm.loc_x == lfp1.loc_x && lm.loc_theta == lfp1.loc_theta
-@test_throws ArgumentError reference_custom(e10; loc = :last)
+@test_throws ArgumentError reference(e10; method = :custom, loc = :last)
 @test NA._parse_montage_entry("Fp1-F3", ["Fp1", "F3"]) == ("Fp1", "F3")
 @test NA._parse_montage_entry("Fp1", ["Fp1", "F3"]) == ("Fp1", nothing)
 @test NA._parse_montage_entry("A-B-C", ["A-B", "C"]) == ("A-B", "C")
@@ -2273,22 +2340,44 @@ ch_l, s_l = NA._laplacian_reference(
     spherical = true,
 )
 @test ch_l == ch_eeg && size(s_l) == (length(ch_eeg), 2560, 10)
-e_p = NA._reference_paired(eb, "A1", "A2", :l, "test")
-@test e_p isa NA.NEURO
+# methods and their arguments
+@test_throws UndefKeywordError reference(eb)
+@test_throws ArgumentError reference(eb; method = :xyz)
+@test_throws "available: type" reference(eb; method = :a, med = true)
+@test_throws ArgumentError interpolate_channel(eb; ch = "Cz", method = :xyz)
+@test_throws "available: ep, seg" interpolate_channel(
+    eb;
+    ch = "Cz",
+    method = :sph,
+    ep_ref = 2,
+)
+@test_throws "one channel" interpolate_channel(eb; ch = ["Cz", "Pz"], method = :pl)
+# default method: spherical splines
+let r = interpolate_channel(eb; ch = "Cz")
+    @test r.data == interpolate_channel(eb; ch = "Cz", method = :sph).data
+    @test startswith(r.history[end], "interpolate_channel(obj; ch=\"Cz\", method=:sph, ep=")
+end
+@test reference(eb; method = :a).history[end] == "reference(obj; method=:a, type=:l)"
 # the labels and locations are kept, the reference is in the header
 for (f, r) in (
-    (reference_avg, "average"),
-    (o -> reference_avg(o; med = true), "median"),
-    (o -> reference_avg(o; average = false), "sum"),
-    (o -> reference_avg(o; exclude_fpo = true), "average (without Fp1, Fp2, O1, O2)"),
+    (o -> reference(o; method = :avg), "average"),
+    (o -> reference(o; method = :avg, med = true), "median"),
+    (o -> reference(o; method = :avg, average = false), "sum"),
     (
-        o -> reference_avg(o; weighted = true, exclude_current = true),
+        o -> reference(o; method = :avg, exclude_fpo = true),
+        "average (without Fp1, Fp2, O1, O2)",
+    ),
+    (
+        o -> reference(o; method = :avg, weighted = true, exclude_current = true),
         "average (weighted; without the current channel)",
     ),
-    (o -> reference_ce(o; ch = ["A1", "A2"]), "common (A1, A2 averaged)"),
-    (reference_plap, "planar Laplacian (4)"),
-    (o -> reference_slap(o; nn = 3, weighted = true), "weighted spherical Laplacian (3)"),
-    (o -> reference_rest(o; ndip = 500), "REST (3-shell sphere, 500 dipoles)"),
+    (o -> reference(o; method = :ce, ch = ["A1", "A2"]), "common (A1, A2 averaged)"),
+    (r_plap, "planar Laplacian (4)"),
+    (
+        o -> reference(o; method = :slap, nn = 3, weighted = true),
+        "weighted spherical Laplacian (3)",
+    ),
+    (o -> reference(o; method = :rest, ndip = 500), "REST (3-shell sphere, 500 dipoles)"),
     (csd, "none (CSD)"),
 )
     local o
@@ -2298,15 +2387,17 @@ for (f, r) in (
     @test o.data != eb.data
 end
 # twice: no change
-@test reference_avg(reference_avg(eb)).data ≈ reference_avg(eb).data
+@test reference(reference(eb; method = :avg); method = :avg).data ≈
+      reference(eb; method = :avg).data
 # montages: names of the channels are the pairs of electrodes
-@test reference_custom(eb).header.recording[:reference] == "longitudinal-BIP"
-@test reference_custom(eb; ref_list = ["Fp1-F3"]).header.recording[:reference] == "bipolar"
-@test reference_custom(eb; ref_list = ["Fp1-F3", "Cz"]).header.recording[:reference] ==
+@test reference(eb; method = :custom).header.recording[:reference] == "longitudinal-BIP"
+@test reference(eb; method = :custom, ref_list = ["Fp1-F3"]).header.recording[:reference] ==
+      "bipolar"
+@test reference(eb; method = :custom, ref_list = ["Fp1-F3", "Cz"]).header.recording[:reference] ==
       "custom"
 e_tmp = deepcopy(eb)
-NA._copy_into!(e_tmp, reference_avg(eb))
-@test e_tmp.data == reference_avg(eb).data
+NA._copy_into!(e_tmp, reference(eb; method = :avg))
+@test e_tmp.data == reference(eb; method = :avg).data
 
 @info "Test: resample() values"
 # 10 Hz sine: down- and upsampling keep the waveform (away from the edges)
@@ -2351,36 +2442,45 @@ x_pl =
 e_tmp.data[1, :, 1] = x_pl
 @test detect_powerline(keep_channel(e_tmp; ch = "Fp1")) == 0.0
 
-@info "Test: mlinterpolate_channel()"
+@info "Test: interpolate_channel(; method = :ml)"
 # constant model: the interpolated epoch = the mean of the channel in the reference epochs
 cr = (x, y, x_new) -> fill(sum(y) / length(y), size(x_new, 1))
-e_ml = mlinterpolate_channel(eb; ch = "Cz", ep = 1, ep_ref = 2:4, model = cr)
+e_ml = interpolate_channel(eb; method = :ml, ch = "Cz", ep = 1, ep_ref = 2:4, model = cr)
 cz = get_channel(eb; ch = "Cz")[1]
 @test all(e_ml.data[cz, :, 1] .≈ sum(eb.data[cz, :, 2:4]) / (3 * 2560))
 @test e_ml.data[cz, :, 2] == eb.data[cz, :, 2]
 e_tmp = deepcopy(eb)
-mlinterpolate_channel!(e_tmp; ch = "Cz", ep = 1, ep_ref = 2:4, model = cr)
+interpolate_channel!(e_tmp; method = :ml, ch = "Cz", ep = 1, ep_ref = 2:4, model = cr)
 @test e_tmp.data == e_ml.data
-@test_throws ArgumentError mlinterpolate_channel(
+@test_throws ArgumentError interpolate_channel(
     eb;
+    method = :ml,
     ch = "Cz",
     ep = 1,
     ep_ref = 1:3,
     model = cr,
 )
-@test_throws ArgumentError mlinterpolate_channel(eb; ch = "ECG", ep = 1, model = cr)
+@test_throws ArgumentError interpolate_channel(
+    eb;
+    method = :ml,
+    ch = "ECG",
+    ep = 1,
+    model = cr,
+)
 e_tmp = deepcopy(eb)
 e_tmp.header.recording[:bad_channel][get_channel(eb; ch = "Cz")[1]] = true
-@test !mlinterpolate_channel(
+@test !interpolate_channel(
     e_tmp;
+    method = :ml,
     ch = "Cz",
     ep = 1,
     ep_ref = 2:4,
     model = cr,
     reset_bads = true,
 ).header.recording[:bad_channel][get_channel(eb; ch = "Cz")[1]]
-mlinterpolate_channel!(
+interpolate_channel!(
     e_tmp;
+    method = :ml,
     ch = "Cz",
     ep = 1,
     ep_ref = 2:4,
@@ -2389,20 +2489,37 @@ mlinterpolate_channel!(
 )
 @test !e_tmp.header.recording[:bad_channel][get_channel(eb; ch = "Cz")[1]]
 # random forest: reproducible with the same rng, better than the mean of the channel
-e_rf = mlinterpolate_channel(
-    eb; ch = "Cz", ep = 1, ntrees = 20, rng = NA.Random.Xoshiro(1),
+e_rf = interpolate_channel(
+    eb; method = :ml, ch = "Cz", ep = 1, ntrees = 20, rng = NA.Random.Xoshiro(1),
 )
 @test e_rf.data ==
-      mlinterpolate_channel(
-    eb; ch = "Cz", ep = 1, ntrees = 20, rng = NA.Random.Xoshiro(1),
+      interpolate_channel(
+    eb; method = :ml, ch = "Cz", ep = 1, ntrees = 20, rng = NA.Random.Xoshiro(1),
 ).data
 @test sum(abs2, e_rf.data[cz, :, 1] .- eb.data[cz, :, 1]) <
       0.5 * sum(abs2, eb.data[cz, :, 1] .- sum(eb.data[cz, :, 1]) / 2560)
-@test_throws ArgumentError mlinterpolate_channel(eb; ch = "Cz", ep = 1, model = :x)
-@test_throws ArgumentError mlinterpolate_channel(eb; ch = "Cz", ep = 1, ntrees = 0)
-@test_throws ArgumentError mlinterpolate_channel(eb; ch = "Cz", ep = nepochs(eb) + 1)
-@test_throws ArgumentError mlinterpolate_channel(
-    eb; ch = "Cz", ep = 1, model = (x, y, x_new) -> [0.0],
+@test_throws ArgumentError interpolate_channel(
+    eb;
+    method = :ml,
+    ch = "Cz",
+    ep = 1,
+    model = :x,
+)
+@test_throws ArgumentError interpolate_channel(
+    eb;
+    method = :ml,
+    ch = "Cz",
+    ep = 1,
+    ntrees = 0,
+)
+@test_throws ArgumentError interpolate_channel(
+    eb;
+    method = :ml,
+    ch = "Cz",
+    ep = nepochs(eb) + 1,
+)
+@test_throws ArgumentError interpolate_channel(
+    eb; method = :ml, ch = "Cz", ep = 1, model = (x, y, x_new) -> [0.0],
 )
 
 @info "Test: _rf_fit(), _rf_predict()"
@@ -2675,18 +2792,18 @@ for (f, f!, o, kw) in (
     (remove_dc, remove_dc!, eb, (ch = "Fp1",)),
     (taper, taper!, eb, (ch = "Fp1", t = NA.DSP.hanning(2560))),
     (wbp, wbp!, eb, (ch = "Fp1", frq = 4)),
-    (reference_avg, reference_avg!, eb, ()),
-    (reference_a, reference_a!, eb, ()),
-    (reference_ce, reference_ce!, eb, (ch = "Fp1",)),
-    (reference_plap, reference_plap!, eb, ()),
-    (reference_slap, reference_slap!, eb, ()),
-    (reference_rest, reference_rest!, eb, (ndip = 500,)),
-    (reference_custom, reference_custom!, eb, ()),
+    (reference, reference!, eb, (method = :avg,)),
+    (reference, reference!, eb, (method = :a,)),
+    (reference, reference!, eb, (method = :ce, ch = "Fp1")),
+    (reference, reference!, eb, (method = :plap,)),
+    (reference, reference!, eb, (method = :slap,)),
+    (reference, reference!, eb, (method = :rest, ndip = 500)),
+    (reference, reference!, eb, (method = :custom,)),
     (resample, resample!, eb, (new_sr = 128,)),
     (downsample, downsample!, eb, (new_sr = 128,)),
     (upsample, upsample!, eb, (new_sr = 512,)),
-    (lrinterpolate_channel, lrinterpolate_channel!, eb, (ch = "Cz", ep = 1)),
-    (plinterpolate_channel, plinterpolate_channel!, eb, (ch = "Cz", ep = 1)),
+    (interpolate_channel, interpolate_channel!, eb, (method = :lr, ch = "Cz", ep = 1)),
+    (interpolate_channel, interpolate_channel!, eb, (method = :pl, ch = "Cz", ep = 1)),
     (
         artrem_cwd,
         artrem_cwd!,
@@ -2953,10 +3070,10 @@ load_locs!(
 # the in-place version modifies the object, the out-of-place version returns the same result
 # and does not modify its input
 for (f!, f, kw) in (
-    (reference_avg!, reference_avg, (;)),
-    (reference_ce!, reference_ce, (; ch = "Cz")),
-    (reference_a!, reference_a, (; type = :i)),
-    (reference_plap!, reference_plap, (;)),
+    (reference!, reference, (; method = :avg)),
+    (reference!, reference, (; method = :ce, ch = "Cz")),
+    (reference!, reference, (; method = :a, type = :i)),
+    (reference!, reference, (; method = :plap)),
     (remove_dc!, remove_dc, (; ch = "eeg")),
     (
         NA.filter!,
@@ -2966,8 +3083,8 @@ for (f!, f, kw) in (
     (keep_channel!, keep_channel, (; ch = ["Fp1", "Cz"])),
     (delete_epoch!, delete_epoch, (; ep = 2)),
     (resample!, resample, (; new_sr = 128)),
-    (plinterpolate_channel!, plinterpolate_channel, (; ch = "Fp1", ep = 1)),
-    (sphinterpolate_channel!, sphinterpolate_channel, (; ch = "Fp1", ep = 1)),
+    (interpolate_channel!, interpolate_channel, (; method = :pl, ch = "Fp1", ep = 1)),
+    (interpolate_channel!, interpolate_channel, (; method = :sph, ch = "Fp1", ep = 1)),
     ((o; kw...) -> edit!(o, :channels; kw...), (o; kw...) -> edit(o, :channels; kw...),
         (; ch = "Fp1", name = "FP1")),
 )
@@ -2982,8 +3099,8 @@ for (f!, f, kw) in (
     @test e_in.history == e_oop.history
     @test e_in.markers == e_oop.markers
 end
-# reference_ce!: a reference channel that is also re-referenced (copied before subtraction)
-e_ce = reference_ce(e_io; ch = "Cz")
+# common reference: a reference channel that is also re-referenced (copied before subtraction)
+e_ce = reference(e_io; method = :ce, ch = "Cz")
 @test all(iszero, e_ce.data[get_channel(e_ce; ch = "Cz"), :, :])
 @test e_ce.header.recording[:reference] == "common (Cz)"
 
@@ -3006,7 +3123,7 @@ for thr_fn in (
         cutoff = 1,
         order = 4,
     ),
-    o -> reference_avg(o),
+    o -> reference(o; method = :avg),
     o -> remove_dc(o; ch = "eeg"),
     o -> resample(o; new_sr = 128),
     o -> denoise_dwd(o; ch = "eeg", wt = wavelet(WT.haar)),

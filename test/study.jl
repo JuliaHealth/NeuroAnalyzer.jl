@@ -460,7 +460,7 @@ ee = erds_tf(keep_epoch(e; ep = collect(1:2:20)); ch = ["Fp1", "Cz"], bl = (0, 0
 # different references: a warning
 let d = mktempdir()
     save_neuro(e; file_name = joinpath(d, "r1.hdf"))
-    save_neuro(reference_avg(e); file_name = joinpath(d, "r2.hdf"))
+    save_neuro(reference(e; method = :avg); file_name = joinpath(d, "r2.hdf"))
     s_r = study_create(["r1.hdf", "r2.hdf"]; root = d)
     f_r = joinpath(d, "msg.txt")
     msg(s) = begin

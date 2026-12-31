@@ -55,6 +55,8 @@ const LOAD_MAX = 0.1
 #
 # Saved results are compared only if the code of the benchmark and SETUP are the same in both files,
 # so they may be freely changed. One call should take about 5-300 ms. Use functions that do not modify their arguments (not `epoch!()`).
+# The functions must exist in both versions: the old names of the functions replaced in 0.29 (e.g.
+# `reference_avg()`) are used until src/deprecated/until_0.30.jl is removed.
 
 const SETUP = quote
     # 24 channels (19 EEG), 256 Hz, 20 min

@@ -1,105 +1,5 @@
-export mlinterpolate_channel
-export mlinterpolate_channel!
-
-"""
-    mlinterpolate_channel(obj; <keyword arguments>)
-
-Interpolate a single channel in a specified epoch using a machine-learning regression model trained on the remaining epochs.
-
-The model is trained with all other signal channels as features and the target channel as the response. After training, the fitted model predicts the target channel's values for the epoch to interpolate.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::String`: name of the channel to interpolate
-- `ep::Int64`: index of the epoch to interpolate
-- `ep_ref::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=setdiff(_c(nepochs(obj)), ep)`: reference epochs used for training; default is all epochs except `ep`
-- `model::Union{Symbol, Function}=:rf`: regression model:
-    - `:rf`: random forest (Breiman 2001; one third of the channels tried at each split, at least 5 samples in a leaf)
-    - a function `(x, y, x_new) -> y_new`: fits any other model to the features `x` (samples × channels) and the response `y`, and returns its predictions (a vector) for the rows of `x_new`
-- `ntrees::Int64=100`: number of trees of the random forest
-- `rng::AbstractRNG=Random.default_rng()`: random number generator of the random forest (e.g. `Random.Xoshiro(1)` for reproducible results)
-- `reset_bads::Bool=false`: if `true`, unmark the interpolated channel(s) as bad (`obj.header.recording[:bad_channel]`)
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: output NEURO object with the specified channel/epoch replaced by the model's prediction
-
-# See also
-
-`lrinterpolate_channel()`, `plinterpolate_channel()`, `sphinterpolate_channel()`
-
-# Examples
-
-```julia
-e = epoch(eeg; ep_len = 10)
-e = mlinterpolate_channel(e; ch = "Cz", ep = 1, ep_ref = 2:4)
-```
-"""
-function mlinterpolate_channel(
-    obj::NA.NEURO;
-    ch::String,
-    ep::Int64,
-    ep_ref::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}} = setdiff(
-        _c(nepochs(obj)),
-        ep,
-    ),
-    model::Union{Symbol, Function} = :rf,
-    ntrees::Int64 = 100,
-    rng::AbstractRNG = Random.default_rng(),
-    reset_bads::Bool = false,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    mlinterpolate_channel!(
-        obj_new;
-        ch = ch,
-        ep = ep,
-        ep_ref = ep_ref,
-        model = model,
-        ntrees = ntrees,
-        rng = rng,
-        reset_bads = reset_bads,
-    )
-
-    return obj_new
-end
-
-"""
-    mlinterpolate_channel!(obj; <keyword arguments>)
-
-Interpolate a single channel in a specified epoch in-place using a machine-learning regression model trained on the remaining epochs.
-
-The model is trained with all other signal channels as features and the target channel as the response. After training, the fitted model predicts the target channel's values for the epoch to interpolate.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ch::String`: name of the channel to interpolate
-- `ep::Int64`: index of the epoch to interpolate
-- `ep_ref::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}=setdiff(_c(nepochs(obj)), ep)`: reference epochs used for training; default is all epochs except `ep`
-- `model::Union{Symbol, Function}=:rf`: regression model:
-    - `:rf`: random forest (Breiman 2001; one third of the channels tried at each split, at least 5 samples in a leaf)
-    - a function `(x, y, x_new) -> y_new`: fits any other model to the features `x` (samples × channels) and the response `y`, and returns its predictions (a vector) for the rows of `x_new`
-- `ntrees::Int64=100`: number of trees of the random forest
-- `rng::AbstractRNG=Random.default_rng()`: random number generator of the random forest (e.g. `Random.Xoshiro(1)` for reproducible results)
-- `reset_bads::Bool=false`: if `true`, unmark the interpolated channel(s) as bad (`obj.header.recording[:bad_channel]`)
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`lrinterpolate_channel()`, `plinterpolate_channel()`, `sphinterpolate_channel()`
-
-# Examples
-
-```julia
-e = epoch(eeg; ep_len = 10)
-mlinterpolate_channel!(e; ch = "Cz", ep = 1, ep_ref = 2:4)
-```
-"""
-function mlinterpolate_channel!(
+# interpolate channel(s) using machine-learning regression, see interpolate_channel()
+function _mlinterpolate_channel!(
     obj::NA.NEURO;
     ch::String,
     ep::Int64,
@@ -186,7 +86,11 @@ function mlinterpolate_channel!(
 
     reset_bads && (obj.header.recording[:bad_channel][ch_idx] = false)
 
-    _history!(obj, "mlinterpolate_channel", (; ch, ep, ep_ref, model, ntrees, reset_bads))
+    _history!(
+        obj,
+        "interpolate_channel",
+        (; ch, method = :ml, ep, ep_ref, model, ntrees, reset_bads),
+    )
 
     return nothing
 end

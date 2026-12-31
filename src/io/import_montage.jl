@@ -29,7 +29,7 @@ Named tuple:
 
 # See also
 
-`edit_montage()`, `reference_custom()`
+`edit_montage()`, `reference()`
 
 # Examples
 

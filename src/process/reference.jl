@@ -1,19 +1,298 @@
-export reference_ce
-export reference_ce!
-export reference_avg
-export reference_avg!
-export reference_a
-export reference_a!
-export reference_m
-export reference_m!
-export reference_plap
-export reference_plap!
-export reference_slap
-export reference_slap!
-export reference_custom
-export reference_custom!
-export reference_rest
-export reference_rest!
+export reference
+export reference!
+
+# methods of reference() and their arguments
+const _REFERENCE_ARGS = (
+    ce = (:ch, :med),
+    avg = (
+        :exclude_fpo, :exclude_current, :average, :med, :weighted, :exclude_bad_channels,
+    ),
+    a = (:type,),
+    m = (:type,),
+    plap = (:nn, :large, :weighted, :med),
+    slap = (:nn, :large, :weighted, :med),
+    rest = (:ndip, :rdip, :model),
+    custom = (:ref_list, :ref_name, :loc),
+)
+
+"""
+    reference(obj; <keyword arguments>)
+
+Re-reference EEG channels. Only EEG-type channels are modified.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`
+- `method::Symbol`: reference:
+    - `:ce`: common electrode or the mean of several electrodes (`ch`)
+    - `:avg`: common average reference (CAR)
+    - `:a`: auricular electrodes (channels A1 and A2)
+    - `:m`: mastoid electrodes (channels M1 and M2)
+    - `:plap`: planar Laplacian: the mean of the nearest electrodes; distances in the 2-D topographic (polar) projection of the electrode positions, as used for plotting
+    - `:slap`: spherical Laplacian: the mean of the nearest electrodes; great-circle distances between the electrode positions projected onto the unit sphere
+    - `:rest`: reference electrode standardization technique (REST): potentials referenced to a point at infinity
+    - `:custom`: bipolar or any other montage (`ref_list`)
+
+Arguments of `:ce`:
+
+- `ch::Union{String, Vector{String}, Regex}`: reference channel name(s); if multiple channels are given their mean (or median) is used as the reference
+- `med::Bool=false`: if `true`, use median instead of mean for multi-channel reference
+
+Arguments of `:avg`:
+
+- `exclude_fpo::Bool=false`: exclude Fp1, Fp2 (due to eye blinks), O1, O2 (due to head movements) from the CAR calculation
+- `exclude_current::Bool=false`: exclude the current channel from its own CAR calculation
+- `average::Bool=true`: subtract the mean (or median) reference; if `false`, subtract the sum
+- `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`); ignored when `average=false`
+- `weighted::Bool=false`: weight reference channels by inverse planar distance in the 2-D topographic (polar) projection of electrode positions (requires polar channel locations)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used for the CAR calculation, but they are re-referenced as well (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+
+Arguments of `:a` and `:m`:
+
+- `type::Symbol=:l`: reference type:
+    - `:l`: linked - average of A1 and A2 (M1 and M2)
+    - `:i`: ipsilateral - A1 (M1) for left channels, A2 (M2) for right channels
+    - `:c`: contralateral - A2 (M2) for left channels, A1 (M1) for right channels
+
+Arguments of `:plap` and `:slap`:
+
+- `nn::Int64=4`: number of nearest-neighbour electrodes; must satisfy `1 ≤ nn ≤ nch-1`
+- `large::Bool=false`: if `true`, use the large Laplacian: the next-nearest electrodes, about twice as far in the directions of the `nn` nearest neighbours (e.g. F3, Cz, T7 and P3 for C3 in a 10-10 montage); edge electrodes may have fewer than `nn` of them
+- `weighted::Bool=false`: weight neighbours by inverse distance (`Σ wᵢxᵢ / Σ wᵢ`, `wᵢ = 1/dᵢ`)
+- `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`)
+
+Arguments of `:rest`:
+
+- `ndip::Int64=3000`: number of dipoles of the equivalent source layer
+- `rdip::Real=0.85`: radius of the equivalent source layer (fraction of the head radius); must be in `(0, 0.87)` (inside the brain) for `model = :shell3` and in `(0, 1)` for `model = :sphere`
+- `model::Symbol=:shell3`: head model:
+    - `:shell3`: three concentric spheres (brain, skull, scalp; radii 0.87, 0.92, 1.0; conductivity ratio 1:1/80:1)
+    - `:sphere`: homogeneous sphere
+
+Arguments of `:custom`:
+
+- `ref_list::Vector{String}=["Fz-Cz", "Cz-Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2"]`: montage definition: each entry is either a single channel name (copied as-is) or a `"Ch1-Ch2"` pair (output = Ch1 − Ch2); default is a standard longitudinal bipolar montage
+- `ref_name::String=""`: montage name stored in the header; if empty: `"longitudinal-BIP"` for the default montage, otherwise `"bipolar"` or, if the montage also contains single channels, `"custom"`
+- `loc::Symbol=:mid`: location of bipolar montage channels:
+    - `:mid`: midpoint between the two electrodes
+    - `:first`: location of the first electrode of the pair
+
+# Returns
+
+- `NeuroAnalyzer.NEURO`: new object with re-referenced EEG channels
+
+# Notes
+
+The labels of the channels are not changed (except for `:custom`); the reference is stored in the header (`obj.header.recording[:reference]`), e.g. `"common (Cz)"`.
+
+`:ce`:
+
+- Reference channels that are EEG channels are re-referenced too; with a single reference electrode that channel becomes flat (zero).
+
+`:avg`:
+
+- Weighted reference: `Σ wᵢxᵢ / Σ wᵢ` with `wᵢ = 1/dᵢ`; with `average=false` this is multiplied by the number of reference channels (weighted analogue of the sum).
+- With `weighted=true` the current channel (distance 0) and co-located channels always get weight 0.
+- A bad channel affects the reference of all channels: interpolate the bad channels before, or use `exclude_bad_channels = true`.
+
+`:a`, `:m`:
+
+- For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
+
+`:plap`, `:slap`:
+
+- Channel locations are required (`:plap`: polar, `:slap`: Cartesian coordinates).
+
+`:rest`:
+
+- The recorded potentials are explained by an equivalent layer of dipoles inside the head, whose potentials are then calculated without a reference. Channel locations (Cartesian coordinates) of all EEG channels are required.
+- The recording reference must be common to all EEG channels (e.g. a physical, common electrode, linked ears/mastoids or average reference); REST is not valid for bipolar or Laplacian montages.
+- Electrode positions are projected onto the unit sphere centered at the origin of the channel locations coordinate system; their units do not matter.
+- Like the average reference, REST uses all EEG channels: remove or interpolate bad channels first.
+- With good electrode coverage of the head the result is close to the average reference; the difference is larger for sparse (e.g. 10-20) montages.
+
+`:custom`:
+
+- All EEG channels are replaced by the new montage channels; non-EEG channels are preserved.
+- A montage channel is marked bad if any of its source channels was marked bad.
+- Single-channel entries keep the location of their channel; for `"Ch1-Ch2"` entries the location is set according to `loc`. Locations of the replaced EEG channels are removed.
+- With `loc=:mid` the Cartesian midpoint is projected back onto the head surface and the spherical coordinates are recalculated from it; the polar midpoint is taken between the 2-D topographic positions.
+- A montage channel whose source channel(s) have no location gets no location.
+- Markers of a replaced EEG channel are moved to the montage channels that use it; markers of EEG channels not used by the montage are removed.
+
+Examples of montages:
+
+- bipolar transverse: ["Fp2-Fp1", "F8-Fp2", "F8-F4", "F4-Fz", "Fz-F3", "F3-F7", "Fp1-F7", "T4-C4", "C4-Cz", "Cz-C3", "C3-T3", "T6-P4", "P4-Pz", "Pz-P3", "P3-T5", "O2-O1"], "transverse-BIP"
+- bipolar longitudinal: ["Fz-Cz", "Cz-Pz", "Pz-Oz", "Fp1-F7", "Fp1-F3", "F7-T7", "F7-T3", "T7-P7", "T7-T5", "T3-P7", "T3-T5", "P7-O1", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "F8-T8", "F8-T4", "T8-P8", "T8-T6", "T4-P8", "T4-T6", "T6-O2", "P8-O2", "Fp2-F4", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
+- bipolar longitudinal: ["Fz", "Cz", "Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
+- bipolar longitudinal: ["FPz-Fz", "Fz-Cz", "Cz-Pz", "Pz-Oz", "Fp1-F7", "Fp1-F3", "F7-T7", "F7-T3", "T7-P7", "T7-T5", "T3-P7", "T3-T5", "P7-O1", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "F8-T8", "F8-T4", "T8-P8", "T8-T6", "T4-P8", "T4-T6", "T6-O2", "P8-O2", "Fp2-F4", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
+
+# See also
+
+`csd()`, `import_montage()`, `interpolate_channel()`
+
+# Examples
+
+```julia
+eeg = reference(eeg; method = :ce, ch = "Cz")
+eeg = reference(eeg; method = :avg, exclude_bad_channels = true)
+eeg = reference(eeg; method = :a, type = :i)
+eeg = reference(eeg; method = :custom, ref_list = ["Fz-Cz", "Cz-Pz"], ref_name = "midline")
+```
+
+# References
+
+1. Yao D. A method to standardize a reference of scalp EEG recordings to a point at infinity. Physiological Measurement. 2001;22(4):693–711.
+2. Yao D, Qin Y, Hu S, Dong L, Bringas Vega ML, Valdés Sosa PA. Which reference should we use for EEG and ERP practice? Brain Topography. 2019;32(4):530–549.
+"""
+function reference(obj::NA.NEURO; method::Symbol, kwargs...)::NA.NEURO
+    obj_new = deepcopy(obj)
+    reference!(obj_new; method, kwargs...)
+
+    return obj_new
+end
+
+"""
+    reference!(obj; <keyword arguments>)
+
+Re-reference EEG channels in-place. Only EEG-type channels are modified.
+
+# Arguments
+
+- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`; modified in-place
+- `method::Symbol`: reference:
+    - `:ce`: common electrode or the mean of several electrodes (`ch`)
+    - `:avg`: common average reference (CAR)
+    - `:a`: auricular electrodes (channels A1 and A2)
+    - `:m`: mastoid electrodes (channels M1 and M2)
+    - `:plap`: planar Laplacian: the mean of the nearest electrodes; distances in the 2-D topographic (polar) projection of the electrode positions, as used for plotting
+    - `:slap`: spherical Laplacian: the mean of the nearest electrodes; great-circle distances between the electrode positions projected onto the unit sphere
+    - `:rest`: reference electrode standardization technique (REST): potentials referenced to a point at infinity
+    - `:custom`: bipolar or any other montage (`ref_list`)
+
+Arguments of `:ce`:
+
+- `ch::Union{String, Vector{String}, Regex}`: reference channel name(s); if multiple channels are given their mean (or median) is used as the reference
+- `med::Bool=false`: if `true`, use median instead of mean for multi-channel reference
+
+Arguments of `:avg`:
+
+- `exclude_fpo::Bool=false`: exclude Fp1, Fp2 (due to eye blinks), O1, O2 (due to head movements) from the CAR calculation
+- `exclude_current::Bool=false`: exclude the current channel from its own CAR calculation
+- `average::Bool=true`: subtract the mean (or median) reference; if `false`, subtract the sum
+- `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`); ignored when `average=false`
+- `weighted::Bool=false`: weight reference channels by inverse planar distance in the 2-D topographic (polar) projection of electrode positions (requires polar channel locations)
+- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used for the CAR calculation, but they are re-referenced as well (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
+
+Arguments of `:a` and `:m`:
+
+- `type::Symbol=:l`: reference type:
+    - `:l`: linked - average of A1 and A2 (M1 and M2)
+    - `:i`: ipsilateral - A1 (M1) for left channels, A2 (M2) for right channels
+    - `:c`: contralateral - A2 (M2) for left channels, A1 (M1) for right channels
+
+Arguments of `:plap` and `:slap`:
+
+- `nn::Int64=4`: number of nearest-neighbour electrodes; must satisfy `1 ≤ nn ≤ nch-1`
+- `large::Bool=false`: if `true`, use the large Laplacian: the next-nearest electrodes, about twice as far in the directions of the `nn` nearest neighbours (e.g. F3, Cz, T7 and P3 for C3 in a 10-10 montage); edge electrodes may have fewer than `nn` of them
+- `weighted::Bool=false`: weight neighbours by inverse distance (`Σ wᵢxᵢ / Σ wᵢ`, `wᵢ = 1/dᵢ`)
+- `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`)
+
+Arguments of `:rest`:
+
+- `ndip::Int64=3000`: number of dipoles of the equivalent source layer
+- `rdip::Real=0.85`: radius of the equivalent source layer (fraction of the head radius); must be in `(0, 0.87)` (inside the brain) for `model = :shell3` and in `(0, 1)` for `model = :sphere`
+- `model::Symbol=:shell3`: head model:
+    - `:shell3`: three concentric spheres (brain, skull, scalp; radii 0.87, 0.92, 1.0; conductivity ratio 1:1/80:1)
+    - `:sphere`: homogeneous sphere
+
+Arguments of `:custom`:
+
+- `ref_list::Vector{String}=["Fz-Cz", "Cz-Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2"]`: montage definition: each entry is either a single channel name (copied as-is) or a `"Ch1-Ch2"` pair (output = Ch1 − Ch2); default is a standard longitudinal bipolar montage
+- `ref_name::String=""`: montage name stored in the header; if empty: `"longitudinal-BIP"` for the default montage, otherwise `"bipolar"` or, if the montage also contains single channels, `"custom"`
+- `loc::Symbol=:mid`: location of bipolar montage channels:
+    - `:mid`: midpoint between the two electrodes
+    - `:first`: location of the first electrode of the pair
+
+# Returns
+
+- `Nothing`
+
+# Notes
+
+The labels of the channels are not changed (except for `:custom`); the reference is stored in the header (`obj.header.recording[:reference]`), e.g. `"common (Cz)"`.
+
+`:ce`:
+
+- Reference channels that are EEG channels are re-referenced too; with a single reference electrode that channel becomes flat (zero).
+
+`:avg`:
+
+- Weighted reference: `Σ wᵢxᵢ / Σ wᵢ` with `wᵢ = 1/dᵢ`; with `average=false` this is multiplied by the number of reference channels (weighted analogue of the sum).
+- With `weighted=true` the current channel (distance 0) and co-located channels always get weight 0.
+- A bad channel affects the reference of all channels: interpolate the bad channels before, or use `exclude_bad_channels = true`.
+
+`:a`, `:m`:
+
+- For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
+
+`:plap`, `:slap`:
+
+- Channel locations are required (`:plap`: polar, `:slap`: Cartesian coordinates).
+
+`:rest`:
+
+- The recorded potentials are explained by an equivalent layer of dipoles inside the head, whose potentials are then calculated without a reference. Channel locations (Cartesian coordinates) of all EEG channels are required.
+- The recording reference must be common to all EEG channels (e.g. a physical, common electrode, linked ears/mastoids or average reference); REST is not valid for bipolar or Laplacian montages.
+- Electrode positions are projected onto the unit sphere centered at the origin of the channel locations coordinate system; their units do not matter.
+- Like the average reference, REST uses all EEG channels: remove or interpolate bad channels first.
+- With good electrode coverage of the head the result is close to the average reference; the difference is larger for sparse (e.g. 10-20) montages.
+
+`:custom`:
+
+- All EEG channels are replaced by the new montage channels; non-EEG channels are preserved.
+- A montage channel is marked bad if any of its source channels was marked bad.
+- Single-channel entries keep the location of their channel; for `"Ch1-Ch2"` entries the location is set according to `loc`. Locations of the replaced EEG channels are removed.
+- With `loc=:mid` the Cartesian midpoint is projected back onto the head surface and the spherical coordinates are recalculated from it; the polar midpoint is taken between the 2-D topographic positions.
+- A montage channel whose source channel(s) have no location gets no location.
+- Markers of a replaced EEG channel are moved to the montage channels that use it; markers of EEG channels not used by the montage are removed.
+
+Examples of montages:
+
+- bipolar transverse: ["Fp2-Fp1", "F8-Fp2", "F8-F4", "F4-Fz", "Fz-F3", "F3-F7", "Fp1-F7", "T4-C4", "C4-Cz", "Cz-C3", "C3-T3", "T6-P4", "P4-Pz", "Pz-P3", "P3-T5", "O2-O1"], "transverse-BIP"
+- bipolar longitudinal: ["Fz-Cz", "Cz-Pz", "Pz-Oz", "Fp1-F7", "Fp1-F3", "F7-T7", "F7-T3", "T7-P7", "T7-T5", "T3-P7", "T3-T5", "P7-O1", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "F8-T8", "F8-T4", "T8-P8", "T8-T6", "T4-P8", "T4-T6", "T6-O2", "P8-O2", "Fp2-F4", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
+- bipolar longitudinal: ["Fz", "Cz", "Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
+- bipolar longitudinal: ["FPz-Fz", "Fz-Cz", "Cz-Pz", "Pz-Oz", "Fp1-F7", "Fp1-F3", "F7-T7", "F7-T3", "T7-P7", "T7-T5", "T3-P7", "T3-T5", "P7-O1", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "F8-T8", "F8-T4", "T8-P8", "T8-T6", "T4-P8", "T4-T6", "T6-O2", "P8-O2", "Fp2-F4", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
+
+# See also
+
+`csd()`, `import_montage()`, `interpolate_channel()`
+
+# Examples
+
+```julia
+reference!(eeg; method = :ce, ch = "Cz")
+reference!(eeg; method = :avg, exclude_bad_channels = true)
+reference!(eeg; method = :a, type = :i)
+reference!(eeg; method = :custom, ref_list = ["Fz-Cz", "Cz-Pz"], ref_name = "midline")
+```
+
+# References
+
+1. Yao D. A method to standardize a reference of scalp EEG recordings to a point at infinity. Physiological Measurement. 2001;22(4):693–711.
+2. Yao D, Qin Y, Hu S, Dong L, Bringas Vega ML, Valdés Sosa PA. Which reference should we use for EEG and ERP practice? Brain Topography. 2019;32(4):530–549.
+"""
+function reference!(obj::NA.NEURO; method::Symbol, kwargs...)::Nothing
+    _check_method_args("reference", _REFERENCE_ARGS, method, kwargs)
+    method === :ce && return _reference_ce!(obj; kwargs...)
+    method === :avg && return _reference_avg!(obj; kwargs...)
+    method === :a && return _reference_a!(obj; kwargs...)
+    method === :m && return _reference_m!(obj; kwargs...)
+    method === :plap && return _reference_plap!(obj; kwargs...)
+    method === :slap && return _reference_slap!(obj; kwargs...)
+    method === :rest && return _reference_rest!(obj; kwargs...)
+    return _reference_custom!(obj; kwargs...)
+end
 
 # ------------------------------------------------------------------------------
 # internal helpers
@@ -135,80 +414,8 @@ function _copy_into!(obj::NA.NEURO, obj_tmp::NA.NEURO)::Nothing
     return nothing
 end
 
-"""
-    reference_ce(obj; <keyword arguments>)
-
-Re-reference EEG channels to a common electrode or the average of multiple electrodes. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`
-- `ch::Union{String, Vector{String}, Regex}`: reference channel name(s); if multiple channels are given their mean (or median) is used as the reference
-- `med::Bool=false`: if `true`, use median instead of mean for multi-channel reference
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with re-referenced EEG channels
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`), e.g. `"common (Cz)"`.
-- Reference channels that are EEG channels are re-referenced too; with a single reference electrode that channel becomes flat (zero).
-
-# See also
-
-`reference_a()`, `reference_m()`, `reference_avg()`, `reference_rest()`
-
-# Examples
-
-```julia
-eeg = reference_ce(eeg; ch = "Cz")
-eeg = reference_ce(eeg; ch = ["A1", "A2"])
-```
-"""
-function reference_ce(
-    obj::NA.NEURO;
-    ch::Union{String, Vector{String}, Regex},
-    med::Bool = false,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    reference_ce!(obj_new; ch = ch, med = med)
-
-    return obj_new
-end
-
-"""
-    reference_ce!(obj; <keyword arguments>)
-
-Re-reference EEG channels to a common electrode or the average of multiple electrodes in-place. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`; modified in-place
-- `ch::Union{String, Vector{String}, Regex}`: reference channel name(s); if multiple channels are given their mean (or median) is used as the reference
-- `med::Bool=false`: if `true`, use median instead of mean for multi-channel reference
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`), e.g. `"common (Cz)"`.
-- Reference channels that are EEG channels are re-referenced too; with a single reference electrode that channel becomes flat (zero).
-
-# See also
-
-`reference_a()`, `reference_m()`, `reference_avg()`, `reference_rest()`
-
-# Examples
-
-```julia
-reference_ce!(eeg; ch = "Cz")
-reference_ce!(eeg; ch = ["A1", "A2"])
-```
-"""
-function reference_ce!(
+# reference to one or several electrodes, see reference()
+function _reference_ce!(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     med::Bool = false,
@@ -250,107 +457,13 @@ function reference_ce!(
     else
         "common ($(Base.join(ref_lbl, ", ")) $(med ? "median" : "averaged"))"
     end
-    _history!(obj, "reference_ce", (; ch, med))
+    _history!(obj, "reference", (; method = :ce, ch, med))
 
     return nothing
 end
 
-"""
-    reference_avg(obj; <keyword arguments>)
-
-Re-reference EEG channels to the common average reference (CAR). Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`
-- `exclude_fpo::Bool=false`: exclude Fp1, Fp2 (due to eye blinks), O1, O2 (due to head movements) from the CAR calculation
-- `exclude_current::Bool=false`: exclude the current channel from its own CAR calculation
-- `average::Bool=true`: subtract the mean (or median) reference; if `false`, subtract the sum
-- `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`); ignored when `average=false`
-- `weighted::Bool=false`: weight reference channels by inverse planar distance in the 2-D topographic (polar) projection of electrode positions (requires polar channel locations)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used for the CAR calculation, but they are re-referenced as well (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with re-referenced EEG channels
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-- Weighted reference: `Σ wᵢxᵢ / Σ wᵢ` with `wᵢ = 1/dᵢ`; with `average=false` this is multiplied by the number of reference channels (weighted analogue of the sum).
-- With `weighted=true` the current channel (distance 0) and co-located channels always get weight 0.
-- A bad channel affects the reference of all channels: interpolate the bad channels before, or use `exclude_bad_channels = true`.
-
-# See also
-
-`reference_ce()`, `reference_rest()`, `reference_custom()`, `sphinterpolate_channel()`
-
-# Examples
-
-```julia
-eeg = reference_avg(eeg; exclude_bad_channels = true)
-```
-"""
-function reference_avg(
-    obj::NA.NEURO;
-    exclude_fpo::Bool = false,
-    exclude_current::Bool = false,
-    average::Bool = true,
-    med::Bool = false,
-    weighted::Bool = false,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    reference_avg!(
-        obj_new;
-        exclude_fpo = exclude_fpo,
-        exclude_current = exclude_current,
-        average = average,
-        med = med,
-        weighted = weighted,
-        exclude_bad_channels = exclude_bad_channels,
-    )
-
-    return obj_new
-end
-
-"""
-    reference_avg!(obj; <keyword arguments>)
-
-Re-reference EEG channels to the common average reference (CAR) in-place. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`; modified in-place
-- `exclude_fpo::Bool=false`: exclude Fp1, Fp2 (due to eye blinks), O1, O2 (due to head movements) from the CAR calculation
-- `exclude_current::Bool=false`: exclude the current channel from its own CAR calculation
-- `average::Bool=true`: subtract the mean (or median) reference; if `false`, subtract the sum
-- `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`); ignored when `average=false`
-- `weighted::Bool=false`: weight reference channels by inverse planar distance in the 2-D topographic (polar) projection of electrode positions (requires polar channel locations)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used for the CAR calculation, but they are re-referenced as well (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-- Weighted reference: `Σ wᵢxᵢ / Σ wᵢ` with `wᵢ = 1/dᵢ`; with `average=false` this is multiplied by the number of reference channels (weighted analogue of the sum).
-- With `weighted=true` the current channel (distance 0) and co-located channels always get weight 0.
-- A bad channel affects the reference of all channels: interpolate the bad channels before, or use `exclude_bad_channels = true`.
-
-# See also
-
-`reference_ce()`, `reference_rest()`, `reference_custom()`, `sphinterpolate_channel()`
-
-# Examples
-
-```julia
-reference_avg!(eeg; exclude_bad_channels = true)
-```
-"""
-function reference_avg!(
+# common average reference, see reference()
+function _reference_avg!(
     obj::NA.NEURO;
     exclude_fpo::Bool = false,
     exclude_current::Bool = false,
@@ -445,15 +558,23 @@ function reference_avg!(
         (isempty(opt) ? "" : " ($(join(opt, "; ")))")
     _history!(
         obj,
-        "reference_avg",
-        (; exclude_fpo, exclude_current, average, med, weighted, exclude_bad_channels),
+        "reference",
+        (;
+            method = :avg,
+            exclude_fpo,
+            exclude_current,
+            average,
+            med,
+            weighted,
+            exclude_bad_channels,
+        ),
     )
 
     return nothing
 end
 
 # ------------------------------------------------------------------------------
-# internal helper: auricular/mastoid reference, shared by reference_a and reference_m
+# internal helper: auricular/mastoid reference, shared by the methods :a and :m
 # ------------------------------------------------------------------------------
 function _reference_paired!(
     obj::NA.NEURO,
@@ -518,180 +639,18 @@ function _reference_paired!(
     return nothing
 end
 
-# out-of-place version of _reference_paired!()
-function _reference_paired(
-    obj::NA.NEURO,
-    r1::String,
-    r2::String,
-    type::Symbol,
-    name::String,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    _reference_paired!(obj_new, r1, r2, type, name)
-
-    return obj_new
-end
-
-"""
-    reference_a(obj; <keyword arguments>)
-
-Re-reference EEG channels to auricular electrodes (A1, A2). Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must contain A1 and A2 channels; must be of type `"eeg"`
-- `type::Symbol=:l`: reference type:
-    - `:l`: linked - average of A1 and A2
-    - `:i`: ipsilateral - A1 for left channels, A2 for right channels
-    - `:c`: contralateral - A2 for left channels, A1 for right channels
-- `med::Bool=false`: kept for API compatibility; has no effect (the median of two electrodes equals their mean)
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new re-referenced object
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-- For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
-
-# See also
-
-`reference_m()`, `reference_ce()`, `reference_avg()`, `reference_rest()`
-
-# Examples
-
-```julia
-eeg = reference_a(eeg; type = :i)
-```
-"""
-function reference_a(
-    obj::NA.NEURO;
-    type::Symbol = :l,
-    med::Bool = false,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    reference_a!(obj_new; type = type, med = med)
-
-    return obj_new
-end
-
-"""
-    reference_a!(obj; <keyword arguments>)
-
-Re-reference EEG channels to auricular electrodes (A1, A2) in-place. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must contain A1 and A2 channels; must be of type `"eeg"`; modified in-place
-- `type::Symbol=:l`: reference type:
-    - `:l`: linked - average of A1 and A2
-    - `:i`: ipsilateral - A1 for left channels, A2 for right channels
-    - `:c`: contralateral - A2 for left channels, A1 for right channels
-- `med::Bool=false`: kept for API compatibility; has no effect (the median of two electrodes equals their mean)
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-- For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
-
-# See also
-
-`reference_m()`, `reference_ce()`, `reference_avg()`, `reference_rest()`
-
-# Examples
-
-```julia
-reference_a!(eeg; type = :i)
-```
-"""
-function reference_a!(
-    obj::NA.NEURO;
-    type::Symbol = :l,
-    med::Bool = false,
-)::Nothing
+# auricular electrodes (A1, A2), see reference()
+function _reference_a!(obj::NA.NEURO; type::Symbol = :l)::Nothing
     _reference_paired!(obj, "A1", "A2", type, "auricular")
-    _history!(obj, "reference_a", (; type, med))
+    _history!(obj, "reference", (; method = :a, type))
 
     return nothing
 end
 
-"""
-    reference_m(obj; <keyword arguments>)
-
-Re-reference EEG channels to mastoid electrodes (M1, M2). Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must contain M1 and M2 channels; must be of type `"eeg"`
-- `type::Symbol=:l`: reference type:
-    - `:l`: linked - average of M1 and M2
-    - `:i`: ipsilateral - M1 for left channels, M2 for right channels
-    - `:c`: contralateral - M2 for left channels, M1 for right channels
-- `med::Bool=false`: kept for API compatibility; has no effect (the median of two electrodes equals their mean)
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new re-referenced object
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-- For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
-
-# See also
-
-`reference_a()`, `reference_ce()`, `reference_avg()`, `reference_rest()`
-"""
-function reference_m(
-    obj::NA.NEURO;
-    type::Symbol = :l,
-    med::Bool = false,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    reference_m!(obj_new; type = type, med = med)
-
-    return obj_new
-end
-
-"""
-    reference_m!(obj; <keyword arguments>)
-
-Re-reference EEG channels to mastoid electrodes (M1, M2) in-place. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must contain M1 and M2 channels; must be of type `"eeg"`; modified in-place
-- `type::Symbol=:l`: reference type:
-    - `:l`: linked - average of M1 and M2
-    - `:i`: ipsilateral - M1 for left channels, M2 for right channels
-    - `:c`: contralateral - M2 for left channels, M1 for right channels
-- `med::Bool=false`: kept for API compatibility; has no effect (the median of two electrodes equals their mean)
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-- For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
-
-# See also
-
-`reference_a()`, `reference_ce()`, `reference_avg()`, `reference_rest()`
-"""
-function reference_m!(
-    obj::NA.NEURO;
-    type::Symbol = :l,
-    med::Bool = false,
-)::Nothing
+# mastoid electrodes (M1, M2), see reference()
+function _reference_m!(obj::NA.NEURO; type::Symbol = :l)::Nothing
     _reference_paired!(obj, "M1", "M2", type, "mastoid")
-    _history!(obj, "reference_m", (; type, med))
+    _history!(obj, "reference", (; method = :m, type))
 
     return nothing
 end
@@ -777,7 +736,7 @@ end
 
 # ------------------------------------------------------------------------------
 # internal helper: shared Laplacian core
-# used by both reference_plap and reference_slap
+# used by the methods :plap and :slap
 # ------------------------------------------------------------------------------
 function _laplacian_reference(
     obj::NA.NEURO;
@@ -835,70 +794,8 @@ _lap_name(kind::String, nn::Int64, weighted::Bool, med::Bool, large::Bool = fals
     (med ? "median, " : "") *
     "$nn)"
 
-"""
-    reference_plap(obj; <keyword arguments>)
-
-Re-reference EEG channels using the planar Laplacian. Neighbours and distances are calculated in the 2-D topographic (polar) projection of electrode positions, as used for plotting. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must have channel locations (polar coordinates); must be of type `"eeg"`
-- `nn::Int64=4`: number of nearest-neighbour electrodes; must satisfy `1 ≤ nn ≤ nch-1`
-- `large::Bool=false`: if `true`, use the large Laplacian: the next-nearest electrodes, about twice as far in the directions of the `nn` nearest neighbours (e.g. F3, Cz, T7 and P3 for C3 in a 10-10 montage); edge electrodes may have fewer than `nn` of them
-- `weighted::Bool=false`: weight neighbours by inverse distance (`Σ wᵢxᵢ / Σ wᵢ`, `wᵢ = 1/dᵢ`)
-- `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`)
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new re-referenced object
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-
-# See also
-
-`reference_slap()`, `csd()`
-"""
-function reference_plap(
-    obj::NA.NEURO;
-    nn::Int64 = 4,
-    large::Bool = false,
-    weighted::Bool = false,
-    med::Bool = false,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    reference_plap!(obj_new; nn = nn, large = large, weighted = weighted, med = med)
-
-    return obj_new
-end
-
-"""
-    reference_plap!(obj; <keyword arguments>)
-
-Re-reference EEG channels using the planar Laplacian in-place. Neighbours and distances are calculated in the 2-D topographic (polar) projection of electrode positions, as used for plotting. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must have channel locations (polar coordinates); must be of type `"eeg"`; modified in-place
-- `nn::Int64=4`: number of nearest-neighbour electrodes; must satisfy `1 ≤ nn ≤ nch-1`
-- `large::Bool=false`: if `true`, use the large Laplacian: the next-nearest electrodes, about twice as far in the directions of the `nn` nearest neighbours (e.g. F3, Cz, T7 and P3 for C3 in a 10-10 montage); edge electrodes may have fewer than `nn` of them
-- `weighted::Bool=false`: weight neighbours by inverse distance (`Σ wᵢxᵢ / Σ wᵢ`, `wᵢ = 1/dᵢ`)
-- `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`)
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-
-# See also
-
-`reference_slap()`, `csd()`
-"""
-function reference_plap!(
+# planar Laplacian, see reference()
+function _reference_plap!(
     obj::NA.NEURO;
     nn::Int64 = 4,
     large::Bool = false,
@@ -917,75 +814,13 @@ function reference_plap!(
 
     obj.data[ch, :, :] = s_ref
     obj.header.recording[:reference] = _lap_name("planar", nn, weighted, med, large)
-    _history!(obj, "reference_plap", (; nn, large, weighted, med))
+    _history!(obj, "reference", (; method = :plap, nn, large, weighted, med))
 
     return nothing
 end
 
-"""
-    reference_slap(obj; <keyword arguments>)
-
-Re-reference EEG channels using the spherical Laplacian. Neighbours and distances are calculated as great-circle distances between electrode positions projected onto the unit sphere. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must have channel locations (Cartesian coordinates); must be of type `"eeg"`
-- `nn::Int64=4`: number of nearest-neighbour electrodes; must satisfy `1 ≤ nn ≤ nch-1`
-- `large::Bool=false`: if `true`, use the large Laplacian: the next-nearest electrodes, about twice as far in the directions of the `nn` nearest neighbours (e.g. F3, Cz, T7 and P3 for C3 in a 10-10 montage); edge electrodes may have fewer than `nn` of them
-- `weighted::Bool=false`: weight neighbours by inverse distance (`Σ wᵢxᵢ / Σ wᵢ`, `wᵢ = 1/dᵢ`)
-- `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`)
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new re-referenced object
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-
-# See also
-
-`reference_plap()`, `csd()`
-"""
-function reference_slap(
-    obj::NA.NEURO;
-    nn::Int64 = 4,
-    large::Bool = false,
-    weighted::Bool = false,
-    med::Bool = false,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    reference_slap!(obj_new; nn = nn, large = large, weighted = weighted, med = med)
-
-    return obj_new
-end
-
-"""
-    reference_slap!(obj; <keyword arguments>)
-
-Re-reference EEG channels using the spherical Laplacian in-place. Neighbours and distances are calculated as great-circle distances between electrode positions projected onto the unit sphere. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must have channel locations (Cartesian coordinates); must be of type `"eeg"`; modified in-place
-- `nn::Int64=4`: number of nearest-neighbour electrodes; must satisfy `1 ≤ nn ≤ nch-1`
-- `large::Bool=false`: if `true`, use the large Laplacian: the next-nearest electrodes, about twice as far in the directions of the `nn` nearest neighbours (e.g. F3, Cz, T7 and P3 for C3 in a 10-10 montage); edge electrodes may have fewer than `nn` of them
-- `weighted::Bool=false`: weight neighbours by inverse distance (`Σ wᵢxᵢ / Σ wᵢ`, `wᵢ = 1/dᵢ`)
-- `med::Bool=false`: use median instead of mean (weighted median when `weighted=true`)
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-
-# See also
-
-`reference_plap()`, `csd()`
-"""
-function reference_slap!(
+# spherical Laplacian, see reference()
+function _reference_slap!(
     obj::NA.NEURO;
     nn::Int64 = 4,
     large::Bool = false,
@@ -1004,7 +839,7 @@ function reference_slap!(
 
     obj.data[ch, :, :] = s_ref
     obj.header.recording[:reference] = _lap_name("spherical", nn, weighted, med, large)
-    _history!(obj, "reference_slap", (; nn, large, weighted, med))
+    _history!(obj, "reference", (; method = :slap, nn, large, weighted, med))
 
     return nothing
 end
@@ -1050,89 +885,8 @@ function _rest_matrix(
     return G * pinv(H * G; rtol = 1e-6) * H
 end
 
-"""
-    reference_rest(obj; <keyword arguments>)
-
-Re-reference EEG channels using the reference electrode standardization technique (REST). REST estimates the potentials referenced to a point at infinity (zero potential): the recorded potentials are explained by an equivalent layer of dipoles inside the head, whose potentials are then calculated without a reference. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must have channel locations (Cartesian coordinates) for all EEG channels; must be of type `"eeg"`
-- `ndip::Int64=3000`: number of dipoles of the equivalent source layer
-- `rdip::Real=0.85`: radius of the equivalent source layer (fraction of the head radius); must be in `(0, 0.87)` (inside the brain) for `model = :shell3` and in `(0, 1)` for `model = :sphere`
-- `model::Symbol=:shell3`: head model:
-    - `:shell3`: three concentric spheres (brain, skull, scalp; radii 0.87, 0.92, 1.0; conductivity ratio 1:1/80:1)
-    - `:sphere`: homogeneous sphere
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with re-referenced EEG channels
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-- The recording reference must be common to all EEG channels (e.g. a physical, common electrode, linked ears/mastoids or average reference); REST is not valid for bipolar or Laplacian montages.
-- Electrode positions are projected onto the unit sphere centered at the origin of the channel locations coordinate system; their units do not matter.
-- Like the average reference, REST uses all EEG channels: remove or interpolate bad channels first.
-- With good electrode coverage of the head the result is close to the average reference; the difference is larger for sparse (e.g. 10-20) montages.
-
-# See also
-
-`reference_avg()`, `reference_ce()`
-
-# References
-
-1. Yao D. A method to standardize a reference of scalp EEG recordings to a point at infinity. Physiological Measurement. 2001;22(4):693–711.
-2. Yao D, Qin Y, Hu S, Dong L, Bringas Vega ML, Valdés Sosa PA. Which reference should we use for EEG and ERP practice? Brain Topography. 2019;32(4):530–549.
-"""
-function reference_rest(
-    obj::NA.NEURO;
-    ndip::Int64 = 3000,
-    rdip::Real = 0.85,
-    model::Symbol = :shell3,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    reference_rest!(obj_new; ndip = ndip, rdip = rdip, model = model)
-
-    return obj_new
-end
-
-"""
-    reference_rest!(obj; <keyword arguments>)
-
-Re-reference EEG channels using the reference electrode standardization technique (REST) in-place. REST estimates the potentials referenced to a point at infinity (zero potential): the recorded potentials are explained by an equivalent layer of dipoles inside the head, whose potentials are then calculated without a reference. Only EEG-type channels are modified.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must have channel locations (Cartesian coordinates) for all EEG channels; must be of type `"eeg"`; modified in-place
-- `ndip::Int64=3000`: number of dipoles of the equivalent source layer
-- `rdip::Real=0.85`: radius of the equivalent source layer (fraction of the head radius); must be in `(0, 0.87)` (inside the brain) for `model = :shell3` and in `(0, 1)` for `model = :sphere`
-- `model::Symbol=:shell3`: head model:
-    - `:shell3`: three concentric spheres (brain, skull, scalp; radii 0.87, 0.92, 1.0; conductivity ratio 1:1/80:1)
-    - `:sphere`: homogeneous sphere
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
-- The recording reference must be common to all EEG channels (e.g. a physical, common electrode, linked ears/mastoids or average reference); REST is not valid for bipolar or Laplacian montages.
-- Electrode positions are projected onto the unit sphere centered at the origin of the channel locations coordinate system; their units do not matter.
-- Like the average reference, REST uses all EEG channels: remove or interpolate bad channels first.
-- With good electrode coverage of the head the result is close to the average reference; the difference is larger for sparse (e.g. 10-20) montages.
-
-# See also
-
-`reference_avg()`, `reference_ce()`
-
-# References
-
-1. Yao D. A method to standardize a reference of scalp EEG recordings to a point at infinity. Physiological Measurement. 2001;22(4):693–711.
-2. Yao D, Qin Y, Hu S, Dong L, Bringas Vega ML, Valdés Sosa PA. Which reference should we use for EEG and ERP practice? Brain Topography. 2019;32(4):530–549.
-"""
-function reference_rest!(
+# reference electrode standardization technique, see reference()
+function _reference_rest!(
     obj::NA.NEURO;
     ndip::Int64 = 3000,
     rdip::Real = 0.85,
@@ -1171,7 +925,7 @@ function reference_rest!(
     end
 
     obj.header.recording[:reference] = "REST ($(model === :shell3 ? "3-shell" : "homogeneous") sphere, $ndip dipoles)"
-    _history!(obj, "reference_rest", (; ndip, rdip, model))
+    _history!(obj, "reference", (; method = :rest, ndip, rdip, model))
 
     return nothing
 end
@@ -1240,111 +994,8 @@ function _montage_loc(
     return row
 end
 
-"""
-    reference_custom(obj; <keyword arguments>)
-
-Re-reference EEG channels using a custom bipolar or referential montage.
-
-Each entry in `ref_list` is either a single channel name (copied as-is) or a `"Ch1-Ch2"` pair (output = Ch1 − Ch2). All EEG channels are replaced by the new montage channels; non-EEG channels are preserved.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`
-- `ref_list::Vector{String}=["Fz-Cz", "Cz-Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2"]`: montage definition; default is a standard longitudinal bipolar montage
-- `ref_name::String=""`: montage name stored in the header; if empty: `"longitudinal-BIP"` for the default montage, otherwise `"bipolar"` or, if the montage also contains single channels, `"custom"`
-- `loc::Symbol=:mid`: location of bipolar montage channels:
-    - `:mid`: midpoint between the two electrodes
-    - `:first`: location of the first electrode of the pair
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: new object with montage-referenced channels
-
-# Notes
-
-- `"Ch1-Ch2"` → output = amplitude(Ch1) − amplitude(Ch2).
-- A montage channel is marked bad if any of its source channels was marked bad.
-- Single-channel entries keep the location of their channel; for `"Ch1-Ch2"` entries the location is set according to `loc`. Locations of the replaced EEG channels are removed.
-- With `loc=:mid` the Cartesian midpoint is projected back onto the head surface and the spherical coordinates are recalculated from it; the polar midpoint is taken between the 2-D topographic positions.
-- A montage channel whose source channel(s) have no location gets no location.
-- Markers of a replaced EEG channel are moved to the montage channels that use it; markers of EEG channels not used by the montage are removed.
-
-Examples of montages:
-
-- bipolar transverse: ["Fp2-Fp1", "F8-Fp2", "F8-F4", "F4-Fz", "Fz-F3", "F3-F7", "Fp1-F7", "T4-C4", "C4-Cz", "Cz-C3", "C3-T3", "T6-P4", "P4-Pz", "Pz-P3", "P3-T5", "O2-O1"], "transverse-BIP"
-- bipolar longitudinal: ["Fz-Cz", "Cz-Pz", "Pz-Oz", "Fp1-F7", "Fp1-F3", "F7-T7", "F7-T3", "T7-P7", "T7-T5", "T3-P7", "T3-T5", "P7-O1", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "F8-T8", "F8-T4", "T8-P8", "T8-T6", "T4-P8", "T4-T6", "T6-O2", "P8-O2", "Fp2-F4", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
-- bipolar longitudinal: ["Fz", "Cz", "Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
-- bipolar longitudinal: ["FPz-Fz", "Fz-Cz", "Cz-Pz", "Pz-Oz", "Fp1-F7", "Fp1-F3", "F7-T7", "F7-T3", "T7-P7", "T7-T5", "T3-P7", "T3-T5", "P7-O1", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "F8-T8", "F8-T4", "T8-P8", "T8-T6", "T4-P8", "T4-T6", "T6-O2", "P8-O2", "Fp2-F4", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
-
-# See also
-
-`reference_ce()`, `reference_avg()`
-
-# Examples
-
-```julia
-eeg = reference_custom(eeg; ref_list = ["Fz-Cz", "Cz-Pz"], ref_name = "midline")
-```
-"""
-function reference_custom(
-    obj::NA.NEURO;
-    ref_list::Vector{String} = _BIP_LONGITUDINAL,
-    ref_name::String = "",
-    loc::Symbol = :mid,
-)::NA.NEURO
-    obj_new = deepcopy(obj)
-    reference_custom!(obj_new; ref_list = ref_list, ref_name = ref_name, loc = loc)
-
-    return obj_new
-end
-
-"""
-    reference_custom!(obj; <keyword arguments>)
-
-Re-reference EEG channels using a custom bipolar or referential montage in-place.
-
-Each entry in `ref_list` is either a single channel name (copied as-is) or a `"Ch1-Ch2"` pair (output = Ch1 − Ch2). All EEG channels are replaced by the new montage channels; non-EEG channels are preserved.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`; modified in-place
-- `ref_list::Vector{String}=["Fz-Cz", "Cz-Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2"]`: montage definition; default is a standard longitudinal bipolar montage
-- `ref_name::String=""`: montage name stored in the header; if empty: `"longitudinal-BIP"` for the default montage, otherwise `"bipolar"` or, if the montage also contains single channels, `"custom"`
-- `loc::Symbol=:mid`: location of bipolar montage channels:
-    - `:mid`: midpoint between the two electrodes
-    - `:first`: location of the first electrode of the pair
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-- `"Ch1-Ch2"` → output = amplitude(Ch1) − amplitude(Ch2).
-- A montage channel is marked bad if any of its source channels was marked bad.
-- Single-channel entries keep the location of their channel; for `"Ch1-Ch2"` entries the location is set according to `loc`. Locations of the replaced EEG channels are removed.
-- With `loc=:mid` the Cartesian midpoint is projected back onto the head surface and the spherical coordinates are recalculated from it; the polar midpoint is taken between the 2-D topographic positions.
-- A montage channel whose source channel(s) have no location gets no location.
-- Markers of a replaced EEG channel are moved to the montage channels that use it; markers of EEG channels not used by the montage are removed.
-
-Examples of montages:
-
-- bipolar transverse: ["Fp2-Fp1", "F8-Fp2", "F8-F4", "F4-Fz", "Fz-F3", "F3-F7", "Fp1-F7", "T4-C4", "C4-Cz", "Cz-C3", "C3-T3", "T6-P4", "P4-Pz", "Pz-P3", "P3-T5", "O2-O1"], "transverse-BIP"
-- bipolar longitudinal: ["Fz-Cz", "Cz-Pz", "Pz-Oz", "Fp1-F7", "Fp1-F3", "F7-T7", "F7-T3", "T7-P7", "T7-T5", "T3-P7", "T3-T5", "P7-O1", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "F8-T8", "F8-T4", "T8-P8", "T8-T6", "T4-P8", "T4-T6", "T6-O2", "P8-O2", "Fp2-F4", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
-- bipolar longitudinal: ["Fz", "Cz", "Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
-- bipolar longitudinal: ["FPz-Fz", "Fz-Cz", "Cz-Pz", "Pz-Oz", "Fp1-F7", "Fp1-F3", "F7-T7", "F7-T3", "T7-P7", "T7-T5", "T3-P7", "T3-T5", "P7-O1", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "F8-T8", "F8-T4", "T8-P8", "T8-T6", "T4-P8", "T4-T6", "T6-O2", "P8-O2", "Fp2-F4", "F4-C4", "C4-P4", "P4-O2"], "longitudinal-BIP"
-
-# See also
-
-`reference_ce()`, `reference_avg()`
-
-# Examples
-
-```julia
-reference_custom!(eeg; ref_list = ["Fz-Cz", "Cz-Pz"], ref_name = "midline")
-```
-"""
-function reference_custom!(
+# bipolar or custom montage, see reference()
+function _reference_custom!(
     obj::NA.NEURO;
     ref_list::Vector{String} = _BIP_LONGITUDINAL,
     ref_name::String = "",
@@ -1445,7 +1096,7 @@ function reference_custom!(
         cols = :setequal,
     )
 
-    _history!(obj, "reference_custom", (; ref_list, ref_name, loc))
+    _history!(obj, "reference", (; method = :custom, ref_list, ref_name, loc))
 
     return nothing
 end

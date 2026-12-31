@@ -475,7 +475,7 @@ The other methods use absolute criteria:
 
 # See also
 
-`epoch_reject()`, `segment_reject()`, `sphinterpolate_channel()`, `delete_channel()`
+`epoch_reject()`, `segment_reject()`, `interpolate_channel()`, `delete_channel()`
 
 # Examples
 
@@ -588,7 +588,7 @@ The other methods use absolute criteria:
 
 # See also
 
-`epoch_reject()`, `segment_reject()`, `sphinterpolate_channel()`, `delete_channel()`
+`epoch_reject()`, `segment_reject()`, `interpolate_channel()`, `delete_channel()`
 
 # Examples
 

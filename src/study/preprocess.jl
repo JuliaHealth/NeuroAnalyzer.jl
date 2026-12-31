@@ -176,7 +176,7 @@ end
 """
     study_interpolate!(study; <keyword arguments>)
 
-Interpolate bad (and missing) EEG channels of the study recordings (spherical splines, see `sphinterpolate_channel()`); each file is loaded, processed and saved to `out_dir`, and the design table then points to the new files (as `study_apply!()`).
+Interpolate bad (and missing) EEG channels of the study recordings (spherical splines, see `interpolate_channel()`); each file is loaded, processed and saved to `out_dir`, and the design table then points to the new files (as `study_apply!()`).
 
 The channels to interpolate in each recording are:
 
@@ -197,7 +197,7 @@ The interpolated channels are unmarked as bad.
 - `detect::Union{Nothing, Symbol, Vector{Symbol}}=nothing`: methods of `channel_reject()` to detect bad channels; `nothing`: no detection
 - `add_missing::Bool=false`: add and interpolate the missing EEG channels
 - `locs::Union{Nothing, DataFrame}=nothing`: reference channels and their positions (e.g. from `import_locs()`) for `add_missing`; `nothing`: all EEG channels of the recordings
-- `m::Int64=4`, `n::Int64=50`, `lambda::Real=1e-5`: parameters of the spherical splines (see `sphinterpolate_channel()`)
+- `m::Int64=4`, `n::Int64=50`, `lambda::Real=1e-5`: parameters of the spherical splines (see `interpolate_channel()`)
 - `overwrite::Bool=false`: if `true`, overwrite existing output files
 - `all::Bool=false`: if `true`, process also the recordings excluded from the analyses
 - `kwargs`: keyword arguments of `channel_reject()` (`detect`)
@@ -208,7 +208,7 @@ The interpolated channels are unmarked as bad.
 
 # See also
 
-`study_apply!()`, `sphinterpolate_channel()`
+`study_apply!()`, `interpolate_channel()`
 
 # Examples
 
@@ -262,8 +262,8 @@ function study_interpolate!(
         if !isempty(ch_int)
             # the channels to interpolate are not used for the spline
             obj.header.recording[:bad_channel][get_channel(obj; ch = ch_int)] .= true
-            sphinterpolate_channel!(
-                obj; ch = ch_int, m = m, n = n, lambda = lambda, reset_bads = true,
+            interpolate_channel!(
+                obj; ch = ch_int, method = :sph, m, n, lambda, reset_bads = true,
             )
         end
         add_missing && reorder_channels!(obj; order = String.(ref.label))
