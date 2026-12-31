@@ -76,27 +76,6 @@ function _inv_dist_weights(d::AbstractMatrix{Float64})::Matrix{Float64}
     return [(isfinite(x) && x > 0) ? 1 / x : 0.0 for x in d]
 end
 
-# append suffix (one String for all, or one per channel) to labels in header and locs
-function _append_label_suffix!(
-    obj_tmp::NA.NEURO,
-    obj::NA.NEURO,
-    ch::Vector{Int64},
-    suffix::Union{String, Vector{String}},
-)::Nothing
-    lbl = labels(obj)[ch]
-    sfx = suffix isa String ? fill(suffix, length(ch)) : suffix
-    length(sfx) == length(ch) || throw(ArgumentError("Suffix length mismatch."))
-    obj_tmp.header.recording[:label][ch] .*= sfx
-    # markers refer to channels by label
-    _markers_relabel!(obj_tmp.markers, lbl, lbl .* sfx)
-    for (i, l) in enumerate(lbl)
-        r = _find_bylabel(obj_tmp.locs, l)
-        r isa Int64 || continue  # channel has no location
-        obj_tmp.locs[r, :label] = obj_tmp.locs[r, :label] * sfx[i]
-    end
-    return nothing
-end
-
 # column-wise weighted median of X (rows = channels, columns = samples), weights w > 0;
 # when the cumulative weight hits exactly half, the two middle values are averaged
 # (so equal weights reproduce the ordinary median)
@@ -173,6 +152,7 @@ Re-reference EEG channels to a common electrode or the average of multiple elect
 
 # Notes
 
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`), e.g. `"common (Cz)"`.
 - Reference channels that are EEG channels are re-referenced too; with a single reference electrode that channel becomes flat (zero).
 
 # See also
@@ -214,6 +194,7 @@ Re-reference EEG channels to a common electrode or the average of multiple elect
 
 # Notes
 
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`), e.g. `"common (Cz)"`.
 - Reference channels that are EEG channels are re-referenced too; with a single reference electrode that channel becomes flat (zero).
 
 # See also
@@ -263,11 +244,7 @@ function reference_ce!(
         end
     end
 
-    # reference labels, before the suffix is appended to the labels
     ref_lbl = labels(obj)[ref_ch_idx]
-    suffix = single ? "-$(ref_lbl[1])" : (med ? "-cmed" : "-cavg")
-    _append_label_suffix!(obj, obj, sig_ch_idx, suffix)
-
     obj.header.recording[:reference] = if single
         "common ($(ref_lbl[1]))"
     else
@@ -299,6 +276,7 @@ Re-reference EEG channels to the common average reference (CAR). Only EEG-type c
 
 # Notes
 
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
 - Weighted reference: `Σ wᵢxᵢ / Σ wᵢ` with `wᵢ = 1/dᵢ`; with `average=false` this is multiplied by the number of reference channels (weighted analogue of the sum).
 - With `weighted=true` the current channel (distance 0) and co-located channels always get weight 0.
 - A bad channel affects the reference of all channels: interpolate the bad channels before, or use `exclude_bad_channels = true`.
@@ -357,6 +335,7 @@ Re-reference EEG channels to the common average reference (CAR) in-place. Only E
 
 # Notes
 
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
 - Weighted reference: `Σ wᵢxᵢ / Σ wᵢ` with `wᵢ = 1/dᵢ`; with `average=false` this is multiplied by the number of reference channels (weighted analogue of the sum).
 - With `weighted=true` the current channel (distance 0) and co-located channels always get weight 0.
 - A bad channel affects the reference of all channels: interpolate the bad channels before, or use `exclude_bad_channels = true`.
@@ -455,15 +434,15 @@ function reference_avg!(
         end
     end
 
-    # med is ignored when average=false, so it only affects the averaged suffixes
-    suffix = (weighted ? "-w" : "-") * (average ? (med ? "med" : "avg") : "sum")
-    _append_label_suffix!(obj, obj, sig_ch_idx, suffix)
-
-    obj.header.recording[:reference] = if average
-        string(med ? "median" : "average", weighted ? " (weighted)" : "")
-    else
-        weighted ? "sum (weighted)" : "sum"
-    end
+    # med is ignored when average=false; the options are given in parentheses, e.g.
+    # "average (weighted; without Fp1, Fp2)"
+    opt = String[]
+    weighted && push!(opt, "weighted")
+    exclude_current && push!(opt, "without the current channel")
+    isempty(ex_rows) || push!(opt, "without $(join(sig_lbl[sort(unique(ex_rows))], ", "))")
+    obj.header.recording[:reference] =
+        (average ? (med ? "median" : "average") : "sum") *
+        (isempty(opt) ? "" : " ($(join(opt, "; ")))")
     _history!(
         obj,
         "reference_avg",
@@ -529,13 +508,12 @@ function _reference_paired!(
     end
 
     obj.data[ch, :, :] = s_ref
-    sfx = ["-$r1$r2", "-$r1", "-$r2"]
-    _append_label_suffix!(obj, obj, ch, [sfx[k + 1] for k in assign])
-    obj.header.recording[:reference] = Dict(
-        :l => "$name (linked)",
-        :i => "$name (ipsilateral)",
-        :c => "$name (contralateral)",
-    )[type]
+    # with the channels that have the linked reference, e.g. "auricular (ipsilateral; linked: Fz, Cz)"
+    linked_lbl = type === :l ? String[] : lbl[assign .== 0]
+    obj.header.recording[:reference] =
+        "$name (" *
+        Dict(:l => "linked", :i => "ipsilateral", :c => "contralateral")[type] *
+        (isempty(linked_lbl) ? "" : "; linked: $(join(linked_lbl, ", "))") * ")"
 
     return nothing
 end
@@ -574,6 +552,7 @@ Re-reference EEG channels to auricular electrodes (A1, A2). Only EEG-type channe
 
 # Notes
 
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
 - For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
 
 # See also
@@ -617,6 +596,7 @@ Re-reference EEG channels to auricular electrodes (A1, A2) in-place. Only EEG-ty
 
 # Notes
 
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
 - For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
 
 # See also
@@ -660,6 +640,7 @@ Re-reference EEG channels to mastoid electrodes (M1, M2). Only EEG-type channels
 
 # Notes
 
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
 - For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
 
 # See also
@@ -697,6 +678,7 @@ Re-reference EEG channels to mastoid electrodes (M1, M2) in-place. Only EEG-type
 
 # Notes
 
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
 - For `:i`/`:c`, midline channels and channels not classified as left/right use the linked reference (a warning lists the unclassified ones).
 
 # See also
@@ -844,10 +826,8 @@ function _laplacian_reference(
     return ch, s_ref
 end
 
-# label suffix / header name for Laplacian references, e.g. "-wplapmed",
-# "weighted planar Laplacian (median, 4)", "-lslap", "large spherical Laplacian (4)"
-_lap_suffix(kind::String, weighted::Bool, med::Bool, large::Bool = false)::String =
-    "-" * (weighted ? "w" : "") * (large ? "l" : "") * kind * (med ? "med" : "")
+# header name for Laplacian references, e.g. "weighted planar Laplacian (median, 4)",
+# "large spherical Laplacian (4)"
 _lap_name(kind::String, nn::Int64, weighted::Bool, med::Bool, large::Bool = false)::String =
     (weighted ? "weighted " : "") *
     (large ? "large " : "") *
@@ -871,6 +851,10 @@ Re-reference EEG channels using the planar Laplacian. Neighbours and distances a
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new re-referenced object
+
+# Notes
+
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
 
 # See also
 
@@ -906,6 +890,10 @@ Re-reference EEG channels using the planar Laplacian in-place. Neighbours and di
 
 - `Nothing`
 
+# Notes
+
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
+
 # See also
 
 `reference_slap()`, `csd()`
@@ -928,7 +916,6 @@ function reference_plap!(
         )
 
     obj.data[ch, :, :] = s_ref
-    _append_label_suffix!(obj, obj, ch, _lap_suffix("plap", weighted, med, large))
     obj.header.recording[:reference] = _lap_name("planar", nn, weighted, med, large)
     _history!(obj, "reference_plap", (; nn, large, weighted, med))
 
@@ -951,6 +938,10 @@ Re-reference EEG channels using the spherical Laplacian. Neighbours and distance
 # Returns
 
 - `NeuroAnalyzer.NEURO`: new re-referenced object
+
+# Notes
+
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
 
 # See also
 
@@ -986,6 +977,10 @@ Re-reference EEG channels using the spherical Laplacian in-place. Neighbours and
 
 - `Nothing`
 
+# Notes
+
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
+
 # See also
 
 `reference_plap()`, `csd()`
@@ -1008,7 +1003,6 @@ function reference_slap!(
         )
 
     obj.data[ch, :, :] = s_ref
-    _append_label_suffix!(obj, obj, ch, _lap_suffix("slap", weighted, med, large))
     obj.header.recording[:reference] = _lap_name("spherical", nn, weighted, med, large)
     _history!(obj, "reference_slap", (; nn, large, weighted, med))
 
@@ -1076,6 +1070,7 @@ Re-reference EEG channels using the reference electrode standardization techniqu
 
 # Notes
 
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
 - The recording reference must be common to all EEG channels (e.g. a physical, common electrode, linked ears/mastoids or average reference); REST is not valid for bipolar or Laplacian montages.
 - Electrode positions are projected onto the unit sphere centered at the origin of the channel locations coordinate system; their units do not matter.
 - Like the average reference, REST uses all EEG channels: remove or interpolate bad channels first.
@@ -1122,6 +1117,7 @@ Re-reference EEG channels using the reference electrode standardization techniqu
 
 # Notes
 
+- The labels of the channels are not changed; the reference is stored in the header (`obj.header.recording[:reference]`).
 - The recording reference must be common to all EEG channels (e.g. a physical, common electrode, linked ears/mastoids or average reference); REST is not valid for bipolar or Laplacian montages.
 - Electrode positions are projected onto the unit sphere centered at the origin of the channel locations coordinate system; their units do not matter.
 - Like the average reference, REST uses all EEG channels: remove or interpolate bad channels first.
@@ -1174,7 +1170,6 @@ function reference_rest!(
         obj.data[ch, :, ep_idx] = T * @view(obj.data[ch, :, ep_idx])
     end
 
-    _append_label_suffix!(obj, obj, ch, "-rest")
     obj.header.recording[:reference] = "REST ($(model === :shell3 ? "3-shell" : "homogeneous") sphere, $ndip dipoles)"
     _history!(obj, "reference_rest", (; ndip, rdip, model))
 
@@ -1256,7 +1251,7 @@ Each entry in `ref_list` is either a single channel name (copied as-is) or a `"C
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`
 - `ref_list::Vector{String}=["Fz-Cz", "Cz-Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2"]`: montage definition; default is a standard longitudinal bipolar montage
-- `ref_name::String="longitudinal-BIP"`: montage name stored in the header
+- `ref_name::String=""`: montage name stored in the header; if empty: `"longitudinal-BIP"` for the default montage, otherwise `"bipolar"` or, if the montage also contains single channels, `"custom"`
 - `loc::Symbol=:mid`: location of bipolar montage channels:
     - `:mid`: midpoint between the two electrodes
     - `:first`: location of the first electrode of the pair
@@ -1294,7 +1289,7 @@ eeg = reference_custom(eeg; ref_list = ["Fz-Cz", "Cz-Pz"], ref_name = "midline")
 function reference_custom(
     obj::NA.NEURO;
     ref_list::Vector{String} = _BIP_LONGITUDINAL,
-    ref_name::String = "longitudinal-BIP",
+    ref_name::String = "",
     loc::Symbol = :mid,
 )::NA.NEURO
     obj_new = deepcopy(obj)
@@ -1314,7 +1309,7 @@ Each entry in `ref_list` is either a single channel name (copied as-is) or a `"C
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be of type `"eeg"`; modified in-place
 - `ref_list::Vector{String}=["Fz-Cz", "Cz-Pz", "Fp1-F7", "Fp1-F3", "F7-T3", "T3-T5", "T5-O1", "F3-C3", "C3-P3", "P3-O1", "Fp2-F8", "Fp2-F4", "F8-T4", "T4-T6", "T6-O2", "F4-C4", "C4-P4", "P4-O2"]`: montage definition; default is a standard longitudinal bipolar montage
-- `ref_name::String="longitudinal-BIP"`: montage name stored in the header
+- `ref_name::String=""`: montage name stored in the header; if empty: `"longitudinal-BIP"` for the default montage, otherwise `"bipolar"` or, if the montage also contains single channels, `"custom"`
 - `loc::Symbol=:mid`: location of bipolar montage channels:
     - `:mid`: midpoint between the two electrodes
     - `:first`: location of the first electrode of the pair
@@ -1352,7 +1347,7 @@ reference_custom!(eeg; ref_list = ["Fz-Cz", "Cz-Pz"], ref_name = "midline")
 function reference_custom!(
     obj::NA.NEURO;
     ref_list::Vector{String} = _BIP_LONGITUDINAL,
-    ref_name::String = "longitudinal-BIP",
+    ref_name::String = "",
     loc::Symbol = :mid,
 )::Nothing
     _check_chtype(obj, "eeg")
@@ -1430,7 +1425,10 @@ function reference_custom!(
     rec[:notch] = vcat(notch_new, rec0[:notch][keep])
     rec[:bad_channel] = vcat(bad_new, collect(Bool, rec0[:bad_channel][keep]))
     rec[:channel_order] = _sort_channels(rec[:channel_type])
-    rec[:reference] = ref_name
+    rec[:reference] =
+        !isempty(ref_name) ? ref_name :
+        ref_list == _BIP_LONGITUDINAL ? "longitudinal-BIP" :
+        any(e -> isnothing(e[2]), entries) ? "custom" : "bipolar"
 
     # montage channel locations replace the EEG channel locations
     eeg_loc_rows = _find_bylabel(obj.locs, ch_lbls)

@@ -939,7 +939,8 @@ fp1 = get_channel(e10; ch = "Fp1")[1]
 e10_tmp = reference_ce(e10; ch = "Fp1")
 @test e10_tmp.data[ch_eeg, :, :] ≈ e10.data[ch_eeg, :, :] .- e10.data[fp1:fp1, :, :]
 @test all(iszero, e10_tmp.data[fp1, :, :])
-@test labels(e10_tmp)[ch_eeg[1]] == labels(e10)[ch_eeg[1]] * "-Fp1"
+# the labels are not changed
+@test labels(e10_tmp) == labels(e10) && e10_tmp.locs == e10.locs
 @test e10_tmp.header.recording[:reference] == "common (Fp1)"
 r5 = get_channel(e10; ch = labels(e10)[1:5])
 e10_tmp = reference_ce(e10; ch = labels(e10)[1:5])
@@ -962,6 +963,12 @@ e10_tmp = reference_a(e10; type = :c)
 @test size(e10_tmp) == size(e10)
 e10_tmp = reference_a(e10; type = :i)
 @test size(e10_tmp) == size(e10)
+# header: also the midline channels, which have the linked reference
+@test reference_a(e10).header.recording[:reference] == "auricular (linked)"
+@test e10_tmp.header.recording[:reference] == "auricular (ipsilateral; linked: Fz, Cz, Pz)"
+@test reference_a(e10; type = :c).header.recording[:reference] ==
+      "auricular (contralateral; linked: Fz, Cz, Pz)"
+@test labels(e10_tmp) == labels(e10)
 
 @info "Test: reference_m()"
 edit_channel!(e10; ch = "A1", field = :label, value = "M1")
@@ -1097,8 +1104,7 @@ for f in (reference_plap, reference_slap)
     local e10_l = f(e10; large = true)
     @test size(e10_l) == size(e10)
     @test occursin("large", e10_l.header.recording[:reference])
-    @test endswith(labels(e10_l)[ch_eeg[1]], "lplap") ||
-          endswith(labels(e10_l)[ch_eeg[1]], "lslap")
+    @test labels(e10_l) == labels(e10)
     # constant signal → 0
     e10_sim.data[ch_eeg, :, :] .= 5.0
     @test all(isapprox.(f(e10_sim; large = true).data[ch_eeg, :, :], 0; atol = 1e-10))
@@ -1922,6 +1928,14 @@ for r in eachrow(ref)
 end
 
 @info "Test: apply_ssp_projectors()"
+# average reference of the EEG channels stored as a projector: the reference in the header
+let o = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
+    @test apply_ssp_projectors(o).header.recording[:reference] == ""
+    o.header.recording[:ssp_labels][3] = "Average EEG reference"
+    @test apply_ssp_projectors(o).header.recording[:reference] == "average"
+    @test apply_ssp_projectors(o; pidx = 3).header.recording[:reference] == "average"
+    @test apply_ssp_projectors(o; pidx = [1, 2]).header.recording[:reference] == ""
+end
 m_ssp = import_fiff(joinpath(testfiles_path, "meg", "test_raw.fif"))
 p_ssp = generate_ssp_projectors(m_ssp)
 @test size(p_ssp.U, 2) == 3 &&
@@ -2224,7 +2238,6 @@ lm = e_r.locs[NA._find_bylabel(e_r.locs, "Fp1-F3"), :]
 @test_throws ArgumentError NA._parse_montage_entry("X-Y", ["Fp1"])
 @test NA._eeg_ch_idx(eb) == ch_eeg
 @test NA._inv_dist_weights([0.0 2.0; Inf 0.5]) == [0.0 0.5; 0.0 2.0]
-@test NA._lap_suffix("plap", true, true) == "-wplapmed"
 @test NA._lap_name("planar", 4, true, true) ==
       "weighted planar Laplacian (median, 4)"
 lo = NA._locs_ch_order(eb, [3, 1])
@@ -2254,10 +2267,35 @@ ch_l, s_l = NA._laplacian_reference(
 @test ch_l == ch_eeg && size(s_l) == (length(ch_eeg), 2560, 10)
 e_p = NA._reference_paired(eb, "A1", "A2", :l, "test")
 @test e_p isa NA.NEURO
-e_tmp = deepcopy(eb)
-NA._append_label_suffix!(e_tmp, eb, [1, 2], "-x")
-@test labels(e_tmp)[1:2] == ["Fp1-x", "Fp2-x"]
-@test "Fp1-x" in e_tmp.locs[!, :label]
+# the labels and locations are kept, the reference is in the header
+for (f, r) in (
+    (reference_avg, "average"),
+    (o -> reference_avg(o; med = true), "median"),
+    (o -> reference_avg(o; average = false), "sum"),
+    (o -> reference_avg(o; exclude_fpo = true), "average (without Fp1, Fp2, O1, O2)"),
+    (
+        o -> reference_avg(o; weighted = true, exclude_current = true),
+        "average (weighted; without the current channel)",
+    ),
+    (o -> reference_ce(o; ch = ["A1", "A2"]), "common (A1, A2 averaged)"),
+    (reference_plap, "planar Laplacian (4)"),
+    (o -> reference_slap(o; nn = 3, weighted = true), "weighted spherical Laplacian (3)"),
+    (o -> reference_rest(o; ndip = 500), "REST (3-shell sphere, 500 dipoles)"),
+    (csd, "none (CSD)"),
+)
+    local o
+    o = f(eb)
+    @test labels(o) == labels(eb) && o.locs == eb.locs
+    @test o.header.recording[:reference] == r
+    @test o.data != eb.data
+end
+# twice: no change
+@test reference_avg(reference_avg(eb)).data ≈ reference_avg(eb).data
+# montages: names of the channels are the pairs of electrodes
+@test reference_custom(eb).header.recording[:reference] == "longitudinal-BIP"
+@test reference_custom(eb; ref_list = ["Fp1-F3"]).header.recording[:reference] == "bipolar"
+@test reference_custom(eb; ref_list = ["Fp1-F3", "Cz"]).header.recording[:reference] ==
+      "custom"
 e_tmp = deepcopy(eb)
 NA._copy_into!(e_tmp, reference_avg(eb))
 @test e_tmp.data == reference_avg(eb).data
@@ -2937,7 +2975,7 @@ for (f!, f, kw) in (
 end
 # reference_ce!: a reference channel that is also re-referenced (copied before subtraction)
 e_ce = reference_ce(e_io; ch = "Cz")
-@test all(iszero, e_ce.data[get_channel(e_ce; ch = "Cz-Cz"), :, :])
+@test all(iszero, e_ce.data[get_channel(e_ce; ch = "Cz"), :, :])
 @test e_ce.header.recording[:reference] == "common (Cz)"
 
 @info "Test: threaded loops"

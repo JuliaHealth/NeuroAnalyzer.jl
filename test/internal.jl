@@ -614,16 +614,25 @@ end
 # 3-D method: every slice is symmetrized in place
 m3 = cat([1.0 0; 2 3], [4.0 0; 5 6]; dims = 3)
 @test NA._copy_lt2ut(m3) == cat([1.0 2; 2 3], [4.0 5; 5 6]; dims = 3)
-@test NA._common_ref_name("A1") == "common (A)"
+@test NA._common_ref_name("A1") == "common (A1)"
 @test NA._common_ref_name("m") == "common (M)"
-@test NA._common_ref_name("avg") == "common"
-@test NA._detect_montage(["Fp1-A1", "Fp2-A1"], ["eeg", "eeg"], "eeg") ==
-      "common (A)"
-@test NA._detect_montage(["Fp1-F3", "Fp2-F4"], ["eeg", "eeg"], "eeg") ==
-      "bipolar"
-@test NA._detect_montage(["Fp1M1", "Fp2M1"], ["eeg", "eeg"], "eeg") ==
-      "common (M)"
-@test NA._detect_montage(["Fp1", "Fp2"], ["eeg", "eeg"], "eeg") == "physical"
+@test NA._common_ref_name("avg") == "average"
+for (l, r) in (
+    (["Fp1-A1", "Fp2-A1"], "common (A1)"),
+    (["EEG Fp1-REF", "EEG Fp2-REF"], "common"),
+    (["FP1-LE", "FP2-LE"], "auricular (linked)"),
+    (["Fp1-avg", "Fp2-avg"], "average"),
+    (["EEG Fp1-Cz", "EEG Fp2-Cz"], "common (Cz)"),
+    (["Fp1-A2", "Fp2-A1"], "auricular (A1, A2)"),
+    (["Fp1-M1", "Fp2-M2", "Cz-M1M2"], "mastoid (M1, M2)"),
+    (["Fp1-F3", "Fp2-F4"], "bipolar"),
+    (["Fp1M1", "Fp2M1"], "common (M1)"),
+    (["Fp1", "Fp2"], "physical"),
+    (["EEG-Fp1", "EEG-Fp2"], "physical"),
+    (["Fp1-A1", "Fp2"], "physical"),
+)
+    @test NA._detect_montage(l, fill("eeg", length(l)), "eeg") == r
+end
 @test NA._detect_montage(["Fp1", "Fp2"], ["eeg", "eeg"], "meg") == "physical"
 
 # _fread(): little-endian binary fields

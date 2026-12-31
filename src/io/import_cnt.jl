@@ -446,6 +446,8 @@ function import_cnt(
     # ------------------------------------------------------------------ #
     # channel types and units                                            #
     # ------------------------------------------------------------------ #
+    # (the reference may be a part of the labels, which is removed from the clean labels)
+    raw_labels = clabels
     clean_labels && (clabels = _clean_labels(clabels))
     ch_type = detect_type ? _set_channel_types(clabels, "eeg") : repeat(["eeg"], ch_n)
     # samples are scaled to μV above: e.g. an ECG channel stays in μV (its default unit would be mV)
@@ -505,7 +507,7 @@ function import_cnt(
         recording_time = _time_separator(recording_time),
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
-        reference = _detect_montage(clabels, ch_type, "eeg"),
+        reference = _detect_montage(raw_labels, ch_type, "eeg"),
         clabels = clabels,
         transducers = repeat([""], ch_n),
         units = units,

@@ -327,6 +327,8 @@ function import_gdf(
     # ------------------------------------------------------------------ #
     # channel types and units                                            #
     # ------------------------------------------------------------------ #
+    # (the reference may be a part of the labels, which is removed from the clean labels)
+    raw_labels = clabels
     clabels = clean_labels ? _clean_labels(clabels) : String.(strip.(clabels))
     ch_type = detect_type ? _set_channel_types(clabels, "eeg") : repeat(["eeg"], ch_n)
     units, u_scale = _resolve_units(units, ch_type)
@@ -515,7 +517,7 @@ function import_gdf(
         recording_time = _time_separator(recording_time),
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
-        reference = _detect_montage(clabels, ch_type, data_type),
+        reference = _detect_montage(raw_labels, ch_type, data_type),
         clabels = clabels,
         transducers = transducers,
         units = units,

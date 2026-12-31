@@ -195,6 +195,12 @@ function apply_ssp_projectors!(
     x = reshape(obj.data[ssp_idx, :, :], length(ssp_idx), n_s * n_e)
     obj.data[ssp_idx, :, :] = reshape(ssp_projectors * x, length(ssp_idx), n_s, n_e)
 
+    # (the average reference of the EEG channels can be stored as a projector)
+    any(
+            occursin(r"average.*reference|eeg.*average"i, l) for
+            l in obj.header.recording[:ssp_labels][pidx == 0 ? (1:end) : vcat(pidx)]
+        ) && _has_chtype(obj, "eeg") && (obj.header.recording[:reference] = "average")
+
     _history!(obj, "apply_ssp_projectors", (; pidx))
 
     return nothing

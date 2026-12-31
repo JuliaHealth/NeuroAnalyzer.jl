@@ -688,6 +688,7 @@ function load_fiff(
         :ch_info => ch_info,
         :ch_names => ch_names,
         :bad_chs => _fiff_get(fiff_object, "bad_chs"; block = "meas_info"),
+        :custom_ref => _fiff_get(fiff_object, "mne_custom_ref"),
     )
     isnothing(meas_info[:sfreq]) &&
         throw(ArgumentError("$file_name: sampling frequency not found."))
@@ -1399,6 +1400,7 @@ function import_fiff(
 
     recording = isnothing(mi[:description]) ? "" : string(mi[:description])
     prefiltering = repeat(["LP: $lp Hz; HP: $hp Hz"], ch_n)
+    reference = "eeg" in ch_type ? _fiff_reference(mi[:ssp], mi[:custom_ref]) : ""
 
     r = if data_type == "meg"
         _create_recording_meg(;
@@ -1410,7 +1412,7 @@ function import_fiff(
             recording_time = rec_t,
             channel_type = ch_type,
             channel_order = _sort_channels(ch_type),
-            reference = "",
+            reference = reference,
             clabels = clabels,
             units = units,
             prefiltering = prefiltering,
@@ -1448,7 +1450,7 @@ function import_fiff(
             recording_time = rec_t,
             channel_type = ch_type,
             channel_order = _sort_channels(ch_type),
-            reference = "",
+            reference = reference,
             clabels = clabels,
             transducers = repeat([""], ch_n),
             units = units,
@@ -1746,4 +1748,13 @@ function import_locs_fiff(file_name::String; clean_labels::Bool = true)::DataFra
     fiff, _, _ = load_fiff(file_name; read_data = false)
     mi = fiff[:meas_info]
     return _fiff_locs(mi, _fiff_labels(mi; clean = clean_labels))
+end
+
+# EEG reference: "average" if the projector of the average reference (kind 10) has been applied to
+# the signals, "custom" if the signals were re-referenced (the reference is not stored), "": unknown
+function _fiff_reference(ssp::Vector{Dict{Symbol, Any}}, custom_ref)::String
+    on(x) = !isnothing(x) && any(!iszero, x)
+    any(p -> !isnothing(p[:kind]) && 10 in p[:kind] && on(p[:active]), ssp) &&
+        return "average"
+    return on(custom_ref) ? "custom" : ""
 end

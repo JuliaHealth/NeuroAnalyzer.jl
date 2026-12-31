@@ -83,7 +83,7 @@ function import_besa(
         recording_time = get(hdr, "Time", ""),
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
-        reference = _detect_montage(clabels, ch_type, "eeg"),
+        reference = _detect_montage(clabels_tmp, ch_type, "eeg"),
         clabels = clabels,
         transducers = repeat([""], ch_n),
         units = units,

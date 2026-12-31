@@ -256,6 +256,8 @@ function _import_alice4_native(
 
     # labels, types and units
     clabels = [c.label for c in chs]
+    # (the reference may be a part of the labels, which is removed from the clean labels)
+    raw_labels = clabels
     clean_labels && (clabels = _clean_labels(clabels))
     clabels = _nk_unique(clabels)
     ch_type =
@@ -319,7 +321,7 @@ function _import_alice4_native(
         recording_time = Dates.format(start, "HH:MM:SS"),
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
-        reference = _detect_montage(clabels, ch_type, "eeg"),
+        reference = _detect_montage(raw_labels, ch_type, "eeg"),
         clabels = clabels,
         transducers = repeat([""], ch_n),
         units = units,

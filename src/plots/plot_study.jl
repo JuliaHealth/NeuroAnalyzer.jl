@@ -701,7 +701,7 @@ function plot_study_stats(
     return fig
 end
 
-# region of a channel label (standard 10-20/10-10 names, a suffix such as "-avg" is
+# region of a channel label (standard 10-20/10-10 names, a reference such as "-A1" is
 # ignored): (region name, rank of the region, rank of the label prefix, left-right position);
 # other labels: ("other", 6, 0, 0)
 function _channel_region(label::AbstractString)::Tuple{String, Int64, Int64, Int64}

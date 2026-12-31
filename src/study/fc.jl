@@ -109,7 +109,7 @@ function _fc_pairs(n::Int64, layout::Symbol)::Matrix{Int64}
     return isempty(p) ? zeros(Int64, 0, 2) : [first.(p) last.(p)]
 end
 
-# labels of the channel pairs ("Fp1 – Fp2"; channel labels may contain "-", e.g. "Fp1-avg")
+# labels of the channel pairs ("Fp1 – Fp2"; channel labels may contain "-", e.g. "Fp1-F3")
 # (measures of single channels: the channel labels)
 _fc_pair_labels(
     lbl::AbstractVector{<:AbstractString},

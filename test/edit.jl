@@ -986,7 +986,7 @@ d0 = copy(n_m2.data)
 reference_avg!(n_m2)
 @test n_m2.data[1:(end - 2), :, :] == d0[1:(end - 2), :, :]
 @test n_m2.data[(end - 1):end, :, :] != d0[(end - 1):end, :, :]
-n_m3 = delete_channel(n_m2; ch = "Cz-avg")
+n_m3 = delete_channel(n_m2; ch = "Cz")
 @test length(n_m3.header.recording[:gain]) == nchannels(n_m3)
 @test_throws ArgumentError reference_avg(n_m)
 @test_throws ArgumentError NA._ptp_thresholds(n_m2, 100, "reject")
@@ -1596,9 +1596,9 @@ e_ren = rename_channel(e_tmp3; ch = "Fp1", name = "FP1")
 @test e_tmp3.markers[1, :channel] == ["Fp1", "F7"]
 e_ren = add_labels(e_tmp3; clabels = uppercase.(labels(e_tmp3)))
 @test e_ren.markers[1, :channel] == ["FP1", "F7"]
-# referencing appends a suffix to the labels
+# referencing does not change the labels
 e_ref = reference_avg(e_tmp3)
-@test e_ref.markers[1, :channel] == ["Fp1-avg", "F7-avg"]
+@test e_ref.markers[1, :channel] == ["Fp1", "F7"]
 # montage: markers move to the montage channels using the channel
 e_mon = reference_custom(e_tmp3; ref_list = ["Fp1-F7", "F7-T3", "O1-O2"], ref_name = "bip")
 @test e_mon.markers[1, :channel] == ["Fp1-F7", "F7-T3"]

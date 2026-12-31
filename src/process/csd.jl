@@ -149,6 +149,8 @@ function csd!(
     _is_avg(obj) || (obj.header.recording[:data_type] = "csd")
     obj.header.recording[:channel_type][ch] .= "csd"
     obj.header.recording[:unit][ch] .= "μV/m²"
+    # (CSD does not depend on the reference)
+    obj.header.recording[:reference] = "none (CSD)"
 
     _history!(obj, "csd", (; m, n, lambda))
 

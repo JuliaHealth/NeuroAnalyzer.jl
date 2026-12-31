@@ -447,6 +447,22 @@ ee = erds_tf(keep_epoch(e; ep = collect(1:2:20)); ch = ["Fp1", "Cz"], bl = (0, 0
 @test_throws ArgumentError study_measure!(st, :erds; ch = "Cz", bl = (0, 0.5), db = true)
 @test_throws ArgumentError study_measure!(st, :tf; ch = "Cz", bl = (0, 0.5))
 
+# different references: a warning
+let d = mktempdir()
+    save_neuro(e; file_name = joinpath(d, "r1.hdf"))
+    save_neuro(reference_avg(e); file_name = joinpath(d, "r2.hdf"))
+    s_r = study_create(["r1.hdf", "r2.hdf"]; root = d)
+    f_r = joinpath(d, "msg.txt")
+    msg(s) = begin
+        with_prefs(; verbose = true) do
+            open(io -> redirect_stdout(() -> study_measure!(s, :avg; ch = "Cz"), io), f_r, "w")
+        end
+        read(f_r, String)
+    end
+    @test occursin(r"different EEG references: .*\"average\"", msg(s_r))
+    @test !occursin("references", msg(study_create(["r1.hdf"]; root = d)))
+end
+
 @info "Test: study_averages()"
 a = study_averages(st, :avg)
 x = st.measures[:avg].data

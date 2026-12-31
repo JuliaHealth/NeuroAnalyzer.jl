@@ -209,6 +209,8 @@ function study_measure!(
     # per recording: condition => values (channel × axis...) and number of epochs
     res = Vector{Dict{String, Tuple{Array{Float64}, Int64}}}(undef, length(rows))
     conds = String[]
+    # EEG reference of the recordings
+    eeg_ref = String[]
 
     p = Progress(
         length(rows); dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
@@ -218,6 +220,8 @@ function study_measure!(
         chi = _get_ch(obj, ch, false)
         isempty(chi) && throw(ArgumentError("No channels selected in $(files[k])."))
         sig = _study_sig(obj, chi)
+        any(in(_EEG_LIKE_TYPES), obj.header.recording[:channel_type][chi]) &&
+            push!(eeg_ref, string(get(obj.header.recording, :reference, "")))
         if isnothing(ref)
             ref = sig
             ref_file = files[k]
@@ -373,6 +377,9 @@ function study_measure!(
         next!(p)
     end
     finish!(p)
+    allequal(eeg_ref) || _warn(
+        "The recordings have different EEG references: $(join(repr.(unique(eeg_ref)), ", ")).",
+    )
 
     # conditions: as requested, otherwise in the order of their first appearance
     isnothing(condition) ||

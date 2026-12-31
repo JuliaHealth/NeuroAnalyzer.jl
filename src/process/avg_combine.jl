@@ -163,7 +163,7 @@ Differences between the hemispheres and between the sides that are not related t
 
 - `obj_left::NeuroAnalyzer.NEURO`: average of the events on the left side
 - `obj_right::NeuroAnalyzer.NEURO`: average of the events on the right side; the same channels, sampling rate and epoch times
-- `pairs::Vector{Tuple{String, String}}=Tuple{String, String}[]`: pairs of channels: `(left, right)`, e.g. `[("PO7", "PO8")]`; empty: all pairs of the EEG channels found by their names in the 10-20, 10-10 or 10-5 system (odd number: left, the next even number: right), also with a reference, e.g. `"C3-avg"` and `"C4-avg"`
+- `pairs::Vector{Tuple{String, String}}=Tuple{String, String}[]`: pairs of channels: `(left, right)`, e.g. `[("PO7", "PO8")]`; empty: all pairs of the EEG channels found by their names in the 10-20, 10-10 or 10-5 system (odd number: left, the next even number: right), also with a reference in the label, e.g. `"C3-A2"` and `"C4-A1"`
 - `type::Symbol=:diff`: which waves:
     - `:diff`: contralateral − ipsilateral
     - `:contra`: contralateral

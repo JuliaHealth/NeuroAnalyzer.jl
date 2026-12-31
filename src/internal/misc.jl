@@ -170,59 +170,56 @@ function _s2ti(s::String)::Tuple{Int64, Int64}
     return (parse(Int64, parts[1]), parse(Int64, parts[2]))
 end
 
-# name of a common reference: "common (A)" for ear (A, A1, A2), "common (M)" for mastoid (M, M1, M2),
-# "common" otherwise (e.g. AVG or CAR, which merely contain the letters a/m)
+# name of the reference that is the same in the labels of all channels, e.g. "ref" ("Fp1-REF")
 function _common_ref_name(ref::AbstractString)::String
     r = lowercase(ref)
-    occursin(r"^a[12]?$", r) && return "common (A)"
-    occursin(r"^m[12]?$", r) && return "common (M)"
+    r in ("avg", "av", "ave", "ar", "car", "average") && return "average"
+    r in ("le", "a1a2", "a1+a2") && return "auricular (linked)"
+    r in ("lm", "m1m2", "m1+m2") && return "mastoid (linked)"
+    r == "a" && return "common (A)"
+    r == "m" && return "common (M)"
+    # an electrode
+    occursin(r"^[a-z]{1,3}(\d{1,2}|z)$", r) && return "common ($ref)"
     return "common"
 end
 
 """
     _detect_montage(clabels, ch_type, data_type)
 
-Infer the EEG montage type from channel labels.
+Infer the reference of the recording from the channel labels, e.g. `"Fp1-A1"`, `"EEG Fp1-REF"`.
 
 # Arguments
 
-- `clabels::Vector{String}`: all channel labels
+- `clabels::AbstractVector{<:AbstractString}`: all channel labels, as in the file: `_clean_labels()` removes the reference
 - `ch_type::Vector{String}`: corresponding channel type strings
 - `data_type::String`: the data type to inspect (e.g. `"eeg"`)
 
 # Returns
 
-- `String`: one of `"common (A)"`, `"common (M)"`, `"common"`, `"bipolar"`, or `"physical"`
+- `String`: `"common (A1)"` (the reference electrode), `"common"` (unknown electrode), `"average"`, `"auricular (linked)"`, `"mastoid (linked)"`, `"auricular (A1, A2)"` or `"mastoid (M1, M2)"` (each channel has one of them), `"bipolar"`, or `"physical"` (no reference in the labels)
 """
 function _detect_montage(
-    clabels::Vector{String},
+    clabels::AbstractVector{<:AbstractString},
     ch_type::Vector{String},
     data_type::String,
 )::String
-    target = clabels[ch_type .== data_type]
+    target = [
+        replace(strip(l), r"^(EEG|EDF|BDF)[\s_-]+"i => "", r"\.+$" => "") for
+        l in clabels[ch_type .== data_type]
+    ]
     # no channels of this type: nothing to infer
     isempty(target) && return "physical"
 
-    # check for bipolar / common reference pattern: "label-ref"
-    m = match.(r"(.+)\-(.+)", lowercase.(target))
-    if length(findall(!isnothing, m)) == length(target)
-        refs = [m[idx].captures[2] for idx in eachindex(m)]
-        if length(unique(refs)) == 1
-            return _common_ref_name(refs[1])
-        else
-            return "bipolar"
-        end
-    end
-
-    # check for paired label pattern: "label1num1label2num2"
-    m = match.(r"([a-z]+)([0-9]+[0-9]?)([a-z]+)([0-9]+)", lowercase.(target))
-    if length(findall(!isnothing, m)) == length(target)
-        refs = [m[idx].captures[3] for idx in eachindex(m)]
-        if length(unique(refs)) == 1
-            return _common_ref_name(refs[1])
-        else
-            return "bipolar"
-        end
+    # "label-ref" or paired labels "label1num1label2num2"
+    for p in (r"^(.+)-(.+)$", r"^([a-z]+\d{1,2})([a-z]+\d+)$"i)
+        m = match.(p, target)
+        any(isnothing, m) && continue
+        refs = [String(strip(x[2])) for x in m]
+        r = unique(lowercase.(refs))
+        length(r) == 1 && return _common_ref_name(refs[1])
+        issubset(r, ("a1", "a2", "a1a2")) && return "auricular (A1, A2)"
+        issubset(r, ("m1", "m2", "m1m2")) && return "mastoid (M1, M2)"
+        return "bipolar"
     end
 
     return "physical"

@@ -112,7 +112,9 @@ function import_bdf(
         # ------------------------------------------------------------ #
         # channel types, annotation channels, Status channel           #
         # ------------------------------------------------------------ #
-        clabels = clean_labels ? _clean_labels(clabels) : String.(strip.(clabels))
+        # (the reference may be a part of the labels, which is removed from the clean labels)
+        raw_labels = String.(strip.(clabels))
+        clabels = clean_labels ? _clean_labels(clabels) : raw_labels
         ch_type = if detect_type
             _set_channel_types(clabels, "eeg")
         else
@@ -180,7 +182,7 @@ function import_bdf(
             patient, recording, recording_date, recording_time, file_type, ch_n,
             clabels, transducers, units, prefiltering, ch_type, annotation_channels,
             sampling_rate, gain, annotations, data, n_rec, interrupted,
-            data_records_duration,
+            data_records_duration, raw_labels,
         )
     end
     # file closed here in all cases, including exceptions
@@ -189,7 +191,7 @@ function import_bdf(
     (;
         patient, recording, recording_date, recording_time, file_type, ch_n, clabels,
         transducers, units, prefiltering, ch_type, annotation_channels, sampling_rate,
-        gain, annotations, data, n_rec, interrupted, data_records_duration,
+        gain, annotations, data, n_rec, interrupted, data_records_duration, raw_labels,
     ) = imported_object
 
     # ------------------------------------------------------------------ #
@@ -210,6 +212,7 @@ function import_bdf(
         units = units[keep]
         prefiltering = prefiltering[keep]
         clabels = clabels[keep]
+        raw_labels = raw_labels[keep]
         gain = gain[keep]
         ch_n = length(keep)
         m
@@ -241,7 +244,7 @@ function import_bdf(
         recording_time = _time_separator(recording_time),
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
-        reference = _detect_montage(clabels, ch_type, "eeg"),
+        reference = _detect_montage(raw_labels, ch_type, "eeg"),
         clabels = clabels,
         transducers = string.(transducers),
         units = units,

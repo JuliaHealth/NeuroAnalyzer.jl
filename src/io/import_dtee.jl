@@ -195,6 +195,8 @@ function import_dtee(
     # (the marker channel is not scaled)
     _scale_samples!(data, raw, ltoh, [gain; 1.0]; offset = [fill(32768.0, ch_n); 0.0])
 
+    # (the reference may be a part of the labels, which is removed from the clean labels)
+    raw_labels = [clabels; "Marker"]
     clabels = clean_labels ? _clean_labels(clabels) : clabels
     if detect_type && any(==("other"), ch_type)
         guess = _set_channel_types(clabels, "other")
@@ -317,7 +319,7 @@ function import_dtee(
                          lpad(Dates.millisecond(start) ÷ 10, 2, '0'),
         channel_type = ch_type,
         channel_order = _sort_channels(ch_type),
-        reference = _detect_montage(clabels, ch_type, "eeg"),
+        reference = _detect_montage(raw_labels, ch_type, "eeg"),
         clabels = clabels,
         transducers = repeat([""], ch_n),
         units = units,

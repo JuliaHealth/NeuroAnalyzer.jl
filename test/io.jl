@@ -101,6 +101,28 @@ eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 @test_throws ArgumentError import_edf(joinpath(testfiles_path, "no_such_file.edf"))
 @test_throws ArgumentError import_edf(joinpath(testfiles_path, "eeg", "eeg-test-bdf.bdf"))
 
+# the reference in the labels is stored in the header, not in the clean labels
+for (sfx, r) in (
+    ("REF", "common"),
+    ("LE", "auricular (linked)"),
+    ("AVG", "average"),
+    ("A1", "common (A1)"),
+)
+    local x, f, n, o
+    x = read(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+    n = parse(Int, String(x[253:256]))
+    for i = 1:n
+        idx = (257 + (i - 1) * 16):(256 + i * 16)
+        l = strip(String(x[idx]))
+        x[idx] = codeunits(rpad(l == "" ? "" : "$l-$sfx", 16))
+    end
+    f = joinpath(tmp, "ref-$sfx.edf")
+    write(f, x)
+    o = import_edf(f)
+    @test o.header.recording[:reference] == r
+    @test labels(o)[1] == (sfx == "A1" ? "Fp1-A1" : "Fp1")
+end
+
 @info "Test: import_edf() - EDF+"
 eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edfplus.edf"))
 @test eeg.header.recording[:file_type] == "EDF+"
@@ -5090,7 +5112,7 @@ e = import_edf(src)
 filter!(e; ch = "eeg", fprototype = :butterworth, ftype = :hp, cutoff = 1, order = 4,
     report = false)
 reference_avg!(e)
-edit_channel!(e; ch = "Fp1-avg", field = :label, value = "FP1")
+edit_channel!(e; ch = "Fp1", field = :label, value = "FP1")
 keep_channel!(e; ch = r"^(FP1|F|C)")
 add_note!(e; note = "test")
 epoch!(e; ep_len = 2, reject = 1e6)
@@ -5099,8 +5121,8 @@ average_epochs!(e)
 @test length(e.history) == 7
 @test startswith(e.history[1], "filter(obj; ch=\"eeg\", fprototype=:butterworth")
 @test occursin(" # ", e.history[1])
-@test e.history[3] == "edit_channel(obj; ch=\"Fp1-avg\", field=:label, value=\"FP1\")"
-@test startswith(e.history[4], "keep_channel(obj; ch=[\"FP1\", \"Fp2-avg\"")
+@test e.history[3] == "edit_channel(obj; ch=\"Fp1\", field=:label, value=\"FP1\")"
+@test startswith(e.history[4], "keep_channel(obj; ch=[\"FP1\", \"Fp2\"")
 f = joinpath(tmp, "history.jl")
 @test isnothing(export_history(e; file_name = f, source = src))
 @test_throws ArgumentError export_history(e; file_name = f, source = src)
@@ -5232,6 +5254,16 @@ i_eeg = findall(ch -> ch.kind == 2 && !all(iszero, ch.loc[1:3]), mi2[:ch_info])
     NA.datetime2unix(NA.DateTime(2002, 12, 3, 19, 1, 10)),
 )
 @test isnothing(NA._fiff_meas_date("", ""))
+
+# reference of the EEG channels: re-referenced signals
+let f = joinpath(tmp, "ref_raw.fif"), o = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
+    export_fiff(reference_avg(o); file_name = f)
+    @test import_fiff(f).header.recording[:reference] == "custom"
+    p = Dict{Symbol, Any}(:kind => Int32[10], :active => Int32[1])
+    @test NA._fiff_reference([p], nothing) == "average"
+    p[:active] = Int32[0]
+    @test NA._fiff_reference([p], nothing) == ""
+end
 
 @info "Test: export_bv()"
 e_bv = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edfplus.edf"))
