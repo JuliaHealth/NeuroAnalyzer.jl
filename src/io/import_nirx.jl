@@ -85,7 +85,7 @@ function import_nirx(file_name::String)::NA.NEURO
     # probe: montage and optodes
     probe_file = base * "_probeInfo.mat"
     isfile(probe_file) || throw(ArgumentError("File $probe_file cannot be loaded."))
-    probe_info = matread(probe_file)["probeInfo"]
+    probe_info = _matread(probe_file)["probeInfo"]
     probes = probe_info["probes"]
 
     # source-detector pair of each column of the .wl files

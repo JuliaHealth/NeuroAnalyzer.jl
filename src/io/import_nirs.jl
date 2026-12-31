@@ -31,7 +31,7 @@ function import_nirs(file_name::String)::NA.NEURO
         throw(ArgumentError("$file_name is not an NIRS file."))
 
     nirs = try
-        matread(file_name)
+        _matread(file_name)
     catch e
         throw(ArgumentError("File $file_name cannot be loaded: $e"))
     end

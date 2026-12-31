@@ -7,7 +7,9 @@ Load SET file (exported from EEGLAB) and return `NeuroAnalyzer.NEURO` object.
 
 Events (`EEG.event`) are imported as markers: the type is the value of the marker (`"boundary"` events: markers of type `boundary`, other events: `stim`), the latency its start and the duration its length; the channel numbers of the events (`EEG.event.channel`; 0 or empty: all channels) are converted to channel labels, and the other fields of the events (e.g. `code`, `position`, `bvmknum`; `value` as `event_value`) are kept as extra marker columns (numbers or strings; fields empty in all events are skipped).
 
-For epoched datasets the epoch metadata (`EEG.epoch`) are imported into `obj.epochs`: the condition of each epoch is the type of its time-locking event (the event at latency 0; types of several events at latency 0 are joined with `/`; empty if there is no such event), and its onset is the latency of this event in the original continuous recording (`EEG.urevent`) plus `EEG.xmin` (consecutive epochs if not available). Epoch descriptions (`EEG.epochdescription`) are added to the header notes.
+For epoched datasets the epoch metadata (`EEG.epoch`) are imported into `obj.epochs`: the condition of each epoch is the type of its time-locking event (the event at latency 0; types of several events at latency 0 are joined with `/`; empty if there is no such event), and its onset is the latency of this event in the original continuous recording (`EEG.urevent`) plus `EEG.xmin` (if not available: its time in the event list of ERPLAB; otherwise consecutive epochs). Epoch descriptions (`EEG.epochdescription`) are added to the header notes.
+
+Event lists of ERPLAB (`EEG.EVENTLIST`): the bins of the events are stored in the marker column `bins` (names of the bins: their descriptions, see `assign_bins()`), their flags in the column `flag` (16 bits: `flag & 0xff`: artifact flags, `flag >> 8`: user flags), and the marker value is the event code (`79`, not `B2(79)`). In epoched datasets the bins and flags of the time-locking events are also in the epoch metadata (`obj.epochs.bins`, `obj.epochs.flag`), so `condition` selects the epochs of a bin; epochs with artifacts are marked as rejected (from `EEG.reject`, see below). Event lists saved as text files are imported with `import_markers()`.
 
 The reference (`EEG.ref`; if it is `"common"` or empty, the reference of the channels, `EEG.chanlocs.ref`) is stored as `obj.header.recording[:reference]` (`"average"` for the average reference, e.g. `"common (A1, A2)"` for reference electrodes). The condition of the dataset (`EEG.condition`, used by EEGLAB studies) is stored as `obj.header.recording[:condition]` and becomes the condition of the epochs without a condition (all epochs of a continuous dataset). The descriptions of the event fields (`EEG.eventdescription`), the channel locations file (`EEG.chaninfo.filename`), the removed channels (`EEG.chaninfo.removedchans`) and the channels without data (`EEG.chaninfo.nodatchans`, e.g. reference electrodes and fiducials) are added to the header notes; the fiducials are loaded with `import_landmarks()`.
 
@@ -32,7 +34,7 @@ Subject information of the dataset (used by EEGLAB studies) is stored in the hea
 
 # See also
 
-`import_set_ica()`, `load_locs()`, `import_recording()`
+`import_set_ica()`, `import_erpset()`, `import_markers()`, `load_locs()`, `import_recording()`
 
 # References
 
@@ -131,49 +133,7 @@ function import_set(
 
     # channel locations
     if "chanlocs" in keys(dataset) && length(dataset["chanlocs"]) > 0
-        chanlocs = dataset["chanlocs"]
-        x = zeros(ch_n)
-        y = zeros(ch_n)
-        z = zeros(ch_n)
-        theta = zeros(ch_n)
-        radius = zeros(ch_n)
-        phi_sph = zeros(ch_n)
-        radius_sph = zeros(ch_n)
-        theta_sph = zeros(ch_n)
-        val(k, idx) =
-            haskey(chanlocs, k) && chanlocs[k][idx] isa Real ?
-            Float64(chanlocs[k][idx]) : nothing
-        has_loc = falses(ch_n)
-        for idx = 1:ch_n
-            p = (val("X", idx), val("Y", idx), val("Z", idx))
-            t, r = val("theta", idx), val("radius", idx)
-            if any(isnothing, p) && !isnothing(t) && !isnothing(r)
-                # polar coordinates only (theta: degrees clockwise from the nose, radius: 0.5
-                # at the equator) → position on the unit sphere, EEGLAB axes
-                ph = (0.5 - r) * 180
-                p = (cosd(ph) * cosd(-t), cosd(ph) * sind(-t), sind(ph))
-            end
-            any(isnothing, p) && continue
-            has_loc[idx] = true
-            x[idx], y[idx], z[idx] = p
-            theta[idx], radius[idx] = something(t, 0.0), something(r, 0.0)
-            phi_sph[idx] = something(val("sph_phi", idx), 0.0)
-            radius_sph[idx] = something(val("sph_radius", idx), 0.0)
-            theta_sph[idx] = something(val("sph_theta", idx), 0.0)
-        end
-        radius_sph == zeros(ch_n) && (radius_sph = radius)
-        locs = DataFrame(
-            :label => clabels,
-            :loc_theta => theta,
-            :loc_radius => radius,
-            :loc_x => x,
-            :loc_y => y,
-            :loc_z => z,
-            :loc_radius_sph => radius_sph,
-            :loc_theta_sph => theta_sph,
-            :loc_phi_sph => phi_sph,
-        )
-        locs = locs[has_loc, :]
+        locs = _set_locs(dataset["chanlocs"], clabels)
         DataFrames.nrow(locs) > 0 && _info(
             "Locs for $(DataFrames.nrow(locs)) channel$(_pl(DataFrames.nrow(locs))) found",
         )
@@ -197,6 +157,8 @@ function import_set(
         :channel => Vector{String}[],
     )
 
+    # event list of ERPLAB: names of the bins, bins of the events
+    elist = _set_elist(dataset, sampling_rate)
     if "event" in keys(dataset)
         events = dataset["event"]
         if length(keys(events)) > 0
@@ -213,6 +175,10 @@ function import_set(
             end
             # event types may be strings or numbers
             desc = [_set_id(t) for t in vec(events["type"])]
+            isnothing(elist) || (desc = _elist_codes.(desc))
+            # ERPLAB: numeric code of the "boundary" events
+            isempty(_ft_items(get(dataset, "EVENTLIST", nothing))) ||
+                replace!(desc, "-99" => "boundary")
             # EEGLAB "boundary" events mark discontinuities (e.g. removed segments)
             id = [d == "boundary" ? "boundary" : "stim" for d in desc]
             # event channels: channel numbers (0 or empty: all channels) → labels
@@ -233,10 +199,17 @@ function import_set(
             for k in sort(collect(keys(events)))
                 k in ("type", "latency", "duration", "channel", "urevent", "epoch") &&
                     continue
+                # (columns `bins` and `flag`)
+                isnothing(elist) || !(k in ("bini", "binlabel", "flag")) || continue
                 col = _set_event_column(vec(events[k]))
                 isnothing(col) && continue
                 nm = k in ("value", "start", "length") ? "event_$k" : k
                 markers[!, nm] = col
+            end
+            if !isnothing(elist)
+                names_b = _elist_names(elist.descr, elist.bini, desc)
+                markers[!, "bins"] = [join(names_b[b], ";") for b in elist.bini]
+                markers[!, "flag"] = elist.flag
             end
         end
     end
@@ -336,8 +309,14 @@ function import_set(
 
     obj = NA.NEURO(hdr, history, markers, locs, time_pts, epoch_time, data)
     if ep_n > 1
-        obj.epochs[!, :condition] = ep_cond
+        obj.epochs[!, :condition] = isnothing(elist) ? ep_cond : _elist_codes.(ep_cond)
         isnothing(ep_onset) || (obj.epochs[!, :onset] = ep_onset)
+        # bins and flags of the time-locking events
+        if !isnothing(elist)
+            b, f, o = _elist_epochs(elist, markers, ep_n, size(data, 2), sampling_rate, t0)
+            obj.epochs[!, :bins], obj.epochs[!, :flag] = b, f
+            isnothing(ep_onset) && all(isfinite, o) && (obj.epochs[!, :onset] = o)
+        end
     end
     # rejection marks: rejected epochs and channels in epochs (BAD markers)
     if ep_n > 1
@@ -366,6 +345,13 @@ function import_set(
             end
             sort!(obj.markers, :start)
         end
+        # artifact flags of ERPLAB: usually the same epochs as the rejection marks
+        if !isnothing(elist)
+            n = count(((obj.epochs.flag .& 0xff) .!= 0) .& .!obj.epochs.reject)
+            n > 0 && _warn(
+                "$n epoch$(_pl(n)) with artifact flags of ERPLAB (obj.epochs.flag) not marked as rejected in the dataset",
+            )
+        end
     end
 
     # condition of the dataset: epochs without a condition
@@ -376,6 +362,8 @@ function import_set(
         )
     ep_c = epoch_conditions(obj)
     isempty(ep_c) || _info("Epoch conditions: $(Base.join(ep_c, ", "))")
+    ep_n == 1 && "bins" in names(obj.markers) &&
+        _info("Bins: $(Base.join(_bin_names(obj.markers), "; "))")
     # chanlocs in the EEGLAB coordinate system (x towards the nose, rotated on import); the
     # unit is not stored in the file (guessed by locs_coord())
     DataFrames.nrow(obj.locs) > 0 && _set_locs_coord!(obj, eeglab_axes ? "EEGLAB" : "", "")
@@ -391,17 +379,69 @@ function _set_read(file_name::String)::AbstractDict
     isfile(file_name) || throw(ArgumentError("File $file_name cannot be loaded."))
     detect_format(file_name) === :set ||
         throw(ArgumentError("$file_name is not SET file."))
-    dataset = matread(file_name)
+    dataset = _matread(file_name)
     "EEG" in keys(dataset) && length(keys(dataset)) == 1 && (dataset = dataset["EEG"])
     # structures with one element (one channel, event or epoch) are read as dictionaries of
     # scalars → vectors with one element, as structures with several elements
     for k in ("chanlocs", "event", "urevent", "epoch")
-        d = get(dataset, k, nothing)
-        d isa AbstractDict{String} && !isempty(d) || continue
-        any(v -> v isa AbstractVector{Any}, values(d)) && continue
-        dataset[k] = Dict{String, Any}(f => Any[v] for (f, v) in d)
+        haskey(dataset, k) && (dataset[k] = _set_struct(dataset[k]))
     end
     return dataset
+end
+
+# structure with one element (a dictionary of scalars) → vectors with one element
+function _set_struct(d)
+    d isa AbstractDict{String} && !isempty(d) || return d
+    any(v -> v isa AbstractVector{Any}, values(d)) && return d
+    return Dict{String, Any}(f => Any[v] for (f, v) in d)
+end
+
+# positions of the channels of an EEGLAB dataset (EEG.chanlocs), axes as in the file; channels
+# without a position are skipped
+function _set_locs(chanlocs, clabels::Vector{String})::DataFrame
+    ch_n = length(clabels)
+    x = zeros(ch_n)
+    y = zeros(ch_n)
+    z = zeros(ch_n)
+    theta = zeros(ch_n)
+    radius = zeros(ch_n)
+    phi_sph = zeros(ch_n)
+    radius_sph = zeros(ch_n)
+    theta_sph = zeros(ch_n)
+    val(k, idx) =
+        haskey(chanlocs, k) && chanlocs[k][idx] isa Real ?
+        Float64(chanlocs[k][idx]) : nothing
+    has_loc = falses(ch_n)
+    for idx = 1:ch_n
+        p = (val("X", idx), val("Y", idx), val("Z", idx))
+        t, r = val("theta", idx), val("radius", idx)
+        if any(isnothing, p) && !isnothing(t) && !isnothing(r)
+            # polar coordinates only (theta: degrees clockwise from the nose, radius: 0.5
+            # at the equator) → position on the unit sphere, EEGLAB axes
+            ph = (0.5 - r) * 180
+            p = (cosd(ph) * cosd(-t), cosd(ph) * sind(-t), sind(ph))
+        end
+        any(isnothing, p) && continue
+        has_loc[idx] = true
+        x[idx], y[idx], z[idx] = p
+        theta[idx], radius[idx] = something(t, 0.0), something(r, 0.0)
+        phi_sph[idx] = something(val("sph_phi", idx), 0.0)
+        radius_sph[idx] = something(val("sph_radius", idx), 0.0)
+        theta_sph[idx] = something(val("sph_theta", idx), 0.0)
+    end
+    radius_sph == zeros(ch_n) && (radius_sph = radius)
+    locs = DataFrame(
+        :label => clabels,
+        :loc_theta => theta,
+        :loc_radius => radius,
+        :loc_x => x,
+        :loc_y => y,
+        :loc_z => z,
+        :loc_radius_sph => radius_sph,
+        :loc_theta_sph => theta_sph,
+        :loc_phi_sph => phi_sph,
+    )
+    return locs[has_loc, :]
 end
 
 # channel labels of an EEGLAB dataset as stored in the file; ch_1, ch_2, … if not available
@@ -588,8 +628,10 @@ end
 # values of an EEGLAB event field as a marker column: numbers (`missing` for empty values;
 # integers as Int64) or strings (`""` for empty values); `nothing` if all values are empty
 function _set_event_column(v::AbstractVector)
+    # (`""`, two quotation marks: empty text of ERPLAB)
     isempt(x) =
-        x isa AbstractArray && isempty(x) || x isa AbstractString && isempty(strip(x))
+        x isa AbstractArray && isempty(x) ||
+        x isa AbstractString && (isempty(strip(x)) || x == "\"\"")
     vals = [x isa AbstractArray && length(x) == 1 ? only(x) : x for x in v]
     all(isempt, vals) && return nothing
     if all(x -> isempt(x) || x isa Real, vals)
@@ -672,4 +714,113 @@ function _set_reject(
         rej_ch .|= BitMatrix(flag.(v))
     end
     return rej_ep, rej_ch, rej_n
+end
+
+"""
+    _set_elist(dataset, fs)
+
+Event list of ERPLAB (`EEG.EVENTLIST`) of an EEGLAB dataset: bins and flags of the events of the dataset (`EEG.event`). The bins are copied to the events by ERPLAB; if not (they were assigned only in the event list), those of the event list are used.
+
+# Returns
+
+- `Nothing`: no event list or no bins
+- `NamedTuple`: `descr::Vector{String}`: descriptions of the bins, `bini::Vector{Vector{Int64}}`: numbers of the bins of each event, `flag::Vector{Int64}`: flags of each event, `time::Vector{Float64}`: time of each event in the original recording in seconds (`NaN`: not known)
+"""
+function _set_elist(dataset::AbstractDict, fs::Int64)::Union{Nothing, NamedTuple}
+    el = _ft_items(get(dataset, "EVENTLIST", nothing))
+    ev = get(dataset, "event", nothing)
+    (isempty(el) || isnothing(ev) || isempty(keys(ev))) && return nothing
+    info = _set_struct(get(el[1], "eventinfo", nothing))
+    (isnothing(info) || isempty(keys(info))) && (info = Dict{String, Any}())
+    n = length(ev["latency"])
+    idx = _elist_index(info, ev, fs)
+    for (src, k) in ((ev, 1:n), (info, idx))
+        (isempty(k) || !haskey(src, "bini")) && continue
+        bini = [
+            sort!(unique(Int64[x for x in _set_vec(b) if x isa Real && x > 0])) for
+            b in vec(src["bini"])[k]
+        ]
+        all(isempty, bini) && continue
+        # flags: set by the artifact detection in the event list, not in the events
+        num(f) = f isa Real && isfinite(f) ? Int64(f) : 0
+        flag = haskey(ev, "flag") ? num.(vec(ev["flag"])) : zeros(Int64, n)
+        !isempty(idx) && haskey(info, "flag") && (flag .|= num.(vec(info["flag"])[idx]))
+        bdf = _ft_items(get(el[1], "bdf", nothing))
+        time = isempty(idx) ? fill(NaN, n) : Float64.(vec(info["time"])[idx])
+        return (;
+            descr = [_set_id(get(b, "description", "")) for b in bdf],
+            bini,
+            flag,
+            time,
+        )
+    end
+    return nothing
+end
+
+# numbers of the events of the dataset (`ev`) in the event list (`info`): their field `item`, or the
+# same number if both contain the same events; empty: not known
+function _elist_index(info, ev, fs::Int64)::Vector{Int64}
+    n = length(ev["latency"])
+    (haskey(info, "code") && haskey(info, "time")) || return Int64[]
+    codes, m = _set_id.(vec(info["code"])), length(info["code"])
+    types = _elist_codes.(_set_id.(vec(ev["type"])))
+    # (text labels of the events have other codes in the event list)
+    ok(k) = all(
+        isnothing(tryparse(Int64, t)) || isnothing(tryparse(Int64, c)) || t == c for
+        (t, c) in zip(types, codes[k])
+    )
+    if haskey(ev, "item")
+        k = [x isa Real && x in 1:m ? Int64(x) : 0 for x in vec(ev["item"])]
+        !any(iszero, k) && ok(k) && return k
+    end
+    m == n || return Int64[]
+    lat = Float64.(vec(ev["latency"]))
+    t = Float64.(vec(info["time"]))
+    return all(abs.(t .* fs .+ 1 .- lat) .< 1) && ok(1:n) ? collect(1:n) : Int64[]
+end
+
+# event codes instead of the labels that ERPLAB gives to the events in bins ("B2(79)", "B1,3(79)")
+_elist_codes(x::String)::String = replace(x, r"\bB\d+(?:,\d+)*\(([^()]*)\)" => s"\1")
+
+# names of the bins 1, 2, … from their descriptions, as in import_bins(); `codes`: marker values
+# (a bin cannot have the name of an event code: `condition` would select both)
+function _elist_names(
+    descr::Vector{String},
+    bini::Vector{Vector{Int64}},
+    codes::Vector{String} = String[],
+)::Vector{String}
+    nm = String[]
+    for k = 1:max(length(descr), maximum(b -> maximum(b; init = 0), bini; init = 0))
+        d = k <= length(descr) ? _elist_text(descr[k]) : ""
+        isempty(d) && (d = "bin $k")
+        (d in nm || d in codes) && (d = "$d (bin $k)")
+        push!(nm, d)
+    end
+    return nm
+end
+
+# text of ERPLAB: `""` (two quotation marks) is an empty text, ";" separates the names of bins
+function _elist_text(x::AbstractString)::String
+    t = String(strip(replace(x, ";" => ",", r"\s+" => " ")))
+    return t == "\"\"" ? "" : t
+end
+
+# bins and flags of the time-locking events (at time 0) of the epochs of `n` samples starting at
+# `t0`, onsets of the epochs in the original recording (`NaN`: not known)
+function _elist_epochs(
+    elist::NamedTuple, markers::DataFrame, ep_n::Int64, n::Int64, fs::Int64, t0::Float64,
+)::Tuple{Vector{String}, Vector{Int64}, Vector{Float64}}
+    bins = [String[] for _ = 1:ep_n]
+    flag = zeros(Int64, ep_n)
+    onset = fill(NaN, ep_n)
+    for (t, b, f, o) in zip(markers.start, _bins(markers), markers.flag, elist.time)
+        s = t * fs
+        # (the event may be the first sample of the epoch: rounding errors)
+        ep = clamp(floor(Int64, (s + 1e-6) / n) + 1, 1, ep_n)
+        abs(s - (ep - 1) * n + t0 * fs) <= 0.5 || continue
+        union!(bins[ep], b)
+        flag[ep] |= f
+        onset[ep] = o + t0
+    end
+    return join.(bins, ";"), flag, onset
 end

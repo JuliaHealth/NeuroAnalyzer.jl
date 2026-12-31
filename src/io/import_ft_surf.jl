@@ -82,7 +82,7 @@ function import_ft_surf(
     isnothing(frame) || frame in _MRI_FRAMES ||
         throw(ArgumentError("frame must be one of $(_MRI_FRAMES)."))
     d = try
-        MAT.matread(file_name)
+        _matread(file_name)
     catch err
         throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
     end

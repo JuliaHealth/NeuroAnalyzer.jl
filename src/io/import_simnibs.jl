@@ -162,7 +162,7 @@ function _simnibs_session(file_name::String, list::Union{Nothing, Int64})::NA.NI
     lowercase(splitext(file_name)[2]) == ".mat" ||
         throw(ArgumentError("$file_name is not a SimNIBS session file (.mat)."))
     mat = try
-        MAT.matread(file_name)
+        _matread(file_name)
     catch err
         throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
     end
@@ -327,7 +327,7 @@ function import_simnibs(
         _info("No simnibs_simulation_*.mat file in $path: the montage is not imported")
     else
         mat = try
-            MAT.matread(mats[end])
+            _matread(mats[end])
         catch err
             throw(ArgumentError("$(mats[end]) cannot be read: $(sprint(showerror, err))."))
         end

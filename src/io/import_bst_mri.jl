@@ -25,7 +25,7 @@ function import_bst_mri(file_name::String)::NA.MRI
     lowercase(splitext(file_name)[2]) == ".mat" ||
         throw(ArgumentError("$file_name is not a MAT file."))
     d = try
-        MAT.matread(file_name)
+        _matread(file_name)
     catch err
         throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
     end

@@ -104,6 +104,14 @@ p = plot_avg(e10_erp; ch = "Fp1", gui = false)
     first.(only(filter(x -> x isa Lines, NA._main_axis(p).scene.plots))[1][]),
 ) ≈
       1000 * e10_erp.epoch_time[end]
+# number of averaged epochs in the title: also without single epochs (from the header)
+@test endswith(NA._main_axis(p).title[], ", avgₑ: $(nepochs(e10))")
+let x = delete_epoch(e10_erp; ep = 2:nepochs(e10_erp))
+    ttl() = NA._main_axis(plot_avg(x; ch = "Fp1", gui = false)).title[]
+    @test endswith(ttl(), ", avgₑ: $(nepochs(e10))")
+    x.header.recording[:nave] = 0
+    @test endswith(ttl(), "Fp1")
+end
 p = plot_avg(e10_erp; ch = "Fp1", tm = 200, peaks = false, gui = false)
 @test only(
     only(

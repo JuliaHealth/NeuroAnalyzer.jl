@@ -292,6 +292,172 @@ let f = joinpath(testfiles_path, "events", "bins-test-erplab.txt"), tmp = tempna
     )
 end
 
+@info "Test: import of ERPLAB event lists and ERPsets"
+let f_txt = joinpath(testfiles_path, "events", "events-test-erplab.txt"),
+    f_set = joinpath(testfiles_path, "eeg", "eeg-test-erplab.set"),
+    f_el = joinpath(testfiles_path, "eeg", "eeg-test-erplab-elist.set"),
+    f_erp = joinpath(testfiles_path, "eeg", "avg-test-erplab.erp"), tmp = tempname()
+
+    # text file: 640 events in 16 bins (each in one before and one after artifact rejection)
+    t = import_markers(f_txt)
+    @test DataFrames.nrow(t) == 640
+    @test names(t)[6:end] == ["bins", "flag", "enable", "bepoch"]
+    @test t.start[1:3] == [1.6416, 10.7695, 15.0752] && all(iszero, t.length)
+    @test t.value[1:4] == ["202", "202", "79", "201"] && all(==("stim"), t.type)
+    @test t.bins[1:3] == ["", "", "Cars, Correct after AR;Cars, Correct before AR"]
+    # tabs in the descriptions; numbers of events as in the header of the file
+    b = NA._bins(t)
+    @test [count(x -> n in x, b) for n in NA._bin_names(t)[1:4]] == [38, 53, 49, 65]
+    @test count(x -> "Scrambled Cars, Correct before AR" in x, b) == 61
+    # flags: 101, 111 and 1001 (binary)
+    @test [count(==(x), t.flag) for x in (0, 5, 7, 9)] == [591, 42, 5, 2]
+    # edited copy: pause, label, duration, user flag, no bins
+    l = readlines(f_txt)
+    k = findfirst(startswith("1  "), l)
+    l[k] = "1\t0\t-99\tboundary\t1.6416\t0.00\t0.0\t00000000 00000000\t1\t[ ]"
+    l[k + 1] = "2\t0\t12\tgo left\t10.7695\t0.00\t250.0\t00000010 00000001\t0\t[ ]"
+    write(tmp, join(l[[1:20; findfirst(startswith("# item"), l):(k + 1)]], "\n"))
+    x = import_markers(tmp)
+    @test names(x)[6:end] == ["flag", "enable", "codelabel"]
+    @test x.type == ["boundary", "stim"] && x.value == ["boundary", "12"]
+    @test x.length == [0, 0.25] && x.flag == [0, 0x0201] && x.enable == [1, 0]
+    @test x.codelabel == ["boundary", "go left"]
+    write(tmp, join([l[1:(k - 1)]; "1\t0\tx"], "\n"))
+    @test_throws ArgumentError import_markers(tmp)
+    write(tmp, join(l[1:(k - 1)], "\n"))
+    @test_throws ArgumentError import_markers(tmp)
+
+    # epoched dataset: bins, flags and onsets of the time-locking events
+    e = import_set(f_set)
+    @test nepochs(e) == 240 && e.epochs.condition[1:4] == ["79", "73", "75", "112"]
+    @test e.epochs.bins[[1, 4]] == ["Cars, Correct", "Scrambled Faces, Correct"]
+    @test epoch_conditions(e) ==
+          [
+        "Cars, Correct",
+        "Scrambled Faces, Correct",
+        "Faces, Correct",
+        "Scrambled Cars, Correct",
+    ]
+    @test length.([get_epochs(e; condition = c) for c in epoch_conditions(e)]) ==
+          [53, 65, 61, 61]
+    @test e.markers.value[1:2] == ["79", "201"] && e.markers.bins[2] == ""
+    @test !any(in(names(e.markers)), ("bini", "binlabel", "codelabel"))
+    in_b = findall(!isempty, NA._bins(t))
+    first_b = [k for k in in_b if any(endswith("Correct before AR"), b[k])]
+    # (4 decimal places in the text file)
+    @test maximum(abs, e.epochs.onset .- t.start[first_b] .- e.epoch_time[1]) < 1e-4
+    @test e.epochs.flag == t.flag[first_b] && count(>(0), e.epochs.flag) == 49
+    # flagged epochs are not marked as rejected in this dataset (EEG.reject is empty)
+    @test !any(e.epochs.reject)
+    write(tmp, "")
+    open(tmp, "w") do io
+        redirect_stdout(io) do
+            return with_prefs(() -> import_set(f_set); verbose = true)
+        end
+    end
+    @test occursin("49 epochs with artifact flags of ERPLAB", read(tmp, String))
+
+    # continuous dataset: the bins are only in the event list (EEG.EVENTLIST)
+    c = import_set(f_el)
+    @test c.markers.bins[1:3] == ["", "", "Cars, Correct"]
+    @test sort(bin_table(c).events) == [5, 8, 9, 11]
+    @test c.markers.type[end] == "boundary" && c.markers.value[end] == "boundary"
+    @test names(c.markers) == names(import_set(f_el).markers)
+    # epochs of the bins are those of ERPLAB
+    ec = epoch(c; bins = :all, offset = 0.2, ep_len = 1)
+    n = nepochs(ec)
+    @test ec.epochs.bins == e.epochs.bins[1:n]
+
+    # ERPset: 4 bins and 5 difference waves
+    a = import_erpset(f_erp)
+    @test length(a) == 9 && all(x -> size(x.data) == (35, 256, 1), a)
+    @test [x.epochs.condition[1] for x in a[[1, 2, 5]]] ==
+          ["Faces, Correct", "Cars, Correct", "Faces minus Cars"]
+    @test [x.header.recording[:nave] for x in a] == [52, 38, 49, 52, 90, 101, 90, 101, 191]
+    @test all(x -> x.header.recording[:data_type] == "avg", a)
+    @test occursin("Rejected epochs: 9", a[1].header.notes)
+    @test a[1].epoch_time ≈ e.epoch_time && isnan(a[1].epochs.onset[1])
+    @test a[1].header.recording[:reference] == "common"
+    @test !isempty(a[1].history) && a[1].history !== a[2].history
+    i = [findfirst(==(l), a[1].locs.label) for l in labels(e)]
+    @test Matrix(a[1].locs[i, [:loc_x, :loc_y, :loc_z]]) ≈
+          Matrix(e.locs[:, [:loc_x, :loc_y, :loc_z]])
+    # the averages and standard errors are those of the epochs without artifacts
+    e.epochs.reject[(e.epochs.flag .& 0xff) .> 0] .= true
+    se = import_erpset(f_erp; sem = true)
+    @test length(se) == 4 && occursin("standard error", se[1].header.notes)
+    i = [findfirst(==(l), labels(a[1])) for l in labels(e)]
+    for k = 1:4
+        m = average_epochs(e; condition = a[k].epochs.condition[1])
+        @test m.header.recording[:nave] == a[k].header.recording[:nave]
+        @test m.data[:, :, 1] ≈ a[k].data[i, :, 1]
+        s = NA.Statistics.std(m.data[:, :, 2:end]; dims = 3)
+        @test s ./ sqrt(nepochs(m) - 1) ≈ se[k].data[i, :, :]
+    end
+    @test avg_diff(a[1], a[2]).data ≈ a[5].data
+    # selected bins
+    @test import_erpset(f_erp; bin = 5)[1].data == a[5].data
+    x = import_erpset(f_erp; bin = ["Faces minus Cars", "Faces, Correct"])
+    @test [y.data for y in x] == [a[5].data, a[1].data]
+    @test_throws ArgumentError import_erpset(f_erp; bin = 10)
+    @test_throws ArgumentError import_erpset(f_erp; bin = "Faces")
+    @test_throws ArgumentError import_erpset(f_erp; bin = 5, sem = true)
+    @test_throws ArgumentError import_erpset(f_set)
+    @test_throws ArgumentError import_erpset("no_such_file.erp")
+    @test detect_format(f_erp) === :erplab
+    @test import_recording(f_erp).data == a[1].data
+
+    # edited copies: one bin without a name, current source density, spectra, not an ERPset
+    d = NA._matread(f_erp)["ERP"]
+    d = Dict{String, Any}(
+        k => d[k] for k in ("srate", "xmin", "bindata", "nchan", "ntrials")
+    )
+    d["bindata"] = d["bindata"][:, :, 1]
+    f_tmp = tmp * ".erp"
+    save_erp(kv...) =
+        NA.MAT.matwrite(f_tmp, Dict("ERP" => merge(d, Dict{String, Any}(kv...))))
+    save_erp()
+    x = only(import_erpset(f_tmp))
+    @test x.epochs.condition == ["bin 1"] && labels(x)[[1, 35]] == ["ch_1", "ch_35"]
+    @test x.data == a[1].data && x.header.recording[:nave] == 52
+    @test_throws ArgumentError import_erpset(f_tmp; sem = true)
+    save_erp("datatype" => "CSD")
+    x = only(import_erpset(f_tmp))
+    @test unique(x.header.recording[:channel_type]) == ["csd"]
+    @test unique(x.header.recording[:unit]) == ["μV/m²"]
+    save_erp("datatype" => "TFFT")
+    @test_throws ArgumentError import_erpset(f_tmp)
+    NA.MAT.matwrite(f_tmp, Dict("x" => 1.0))
+    @test_throws ArgumentError import_erpset(f_tmp)
+
+    # epochs beginning at their events (rounding errors of the times)
+    m_e = DataFrame(:start => (0:299) .* 0.7, :bins => "a", :flag => 1:300)
+    b_e, fl_e, o_e = NA._elist_epochs((; time = 1.0:300), m_e, 300, 70, 100, 0.0)
+    @test all(==("a"), b_e) && fl_e == 1:300 && o_e == 1:300
+
+    # names of the bins
+    @test NA._elist_names(
+        ["a;b", " a\tb ", "", "\"\"", "a b", "79"],
+        [[7], Int64[]],
+        ["79"],
+    ) ==
+          ["a,b", "a b", "bin 3", "bin 4", "a b (bin 5)", "79 (bin 6)", "bin 7"]
+    @test NA._elist_codes.(["B2(79)", "B1,12(5)", "79", "B1(5)/B2(6)", "a(1)"]) ==
+          ["79", "5", "79", "5/6", "a(1)"]
+end
+
+@info "Test: _matread()"
+# written by SciPy: texts in UTF-8, their size is the number of characters
+f_sci = joinpath(testfiles_path, "eeg", "mat-test-scipy.mat")
+@test_throws DimensionMismatch NA.MAT.matread(f_sci)
+m_sci = NA._matread(f_sci)["EEG"]
+@test m_sci["setname"] == "zażółć" && m_sci["comments"] == "汉字 ASCII"
+@test m_sci["ascii"] == "plain" && vec(m_sci["cells"]) == ["é", "b", 3.0]
+@test m_sci["data"] == [0 1 2; 3 4 5]
+@test isnothing(
+    NA._mat5_utf8(read(joinpath(testfiles_path, "eeg", "eeg-test-1channel.set"))),
+)
+
 @info "Test: import_stl()"
 # binary STL written from the ICBM152 scalp (cm): each triangle with its own vertices and
 # its facet normal, every other triangle with the winding opposite to its normal; identical

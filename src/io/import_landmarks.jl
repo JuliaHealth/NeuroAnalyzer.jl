@@ -129,7 +129,7 @@ end
 # Brainstorm MRI: fiducials in MRI coordinates (mm) → SCS (R * p + T, mm) → RAS orientation
 function _landmarks_bst(file_name::String)
     d = try
-        MAT.matread(file_name)
+        _matread(file_name)
     catch err
         throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
     end
@@ -253,7 +253,7 @@ const _SET_LANDMARKS = Dict(
 # orientation, unit guessed → mm)
 function _landmarks_set(file_name::String)
     d = try
-        MAT.matread(file_name)
+        _matread(file_name)
     catch err
         throw(ArgumentError("$file_name cannot be read: $(sprint(showerror, err))."))
     end

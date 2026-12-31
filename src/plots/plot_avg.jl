@@ -686,6 +686,9 @@ function plot_avg(
 
     # extract data based on number of channels
     ep_n = nepochs(obj) - 1
+    # number of averaged epochs in the titles (from the header if there are no single epochs)
+    n_avg = ep_n > 0 ? ep_n : _known_nave(obj)
+    n_avg = n_avg > 0 ? ", avgₑ: $n_avg" : ""
     if length(ch) == 1
         if type === :stack
             s = obj.data[ch[1], :, 2:end]' # transpose for stacked plot
@@ -706,7 +709,7 @@ function plot_avg(
             xl, yl, tt = _set_defaults(
                 xlabel, ylabel, title,
                 "Time [ms]", "Amplitude [$units]",
-                "$resp amplitude, $(clabels[1])$(bad[1] ? " (bad)" : ""), avgₑ: $ep_n",
+                "$resp amplitude, $(clabels[1])$(bad[1] ? " (bad)" : "")$n_avg",
             )
             cb_title = cb_title == "default" ? "Amplitude [$units]" : cb_title
 
@@ -743,7 +746,7 @@ function plot_avg(
                 title,
                 "Time [ms]",
                 "Amplitude [$units]",
-                "$resp amplitude, $(clabels[1])$(bad[1] ? " (bad)" : ""), avgₑ: $ep_n" *
+                "$resp amplitude, $(clabels[1])$(bad[1] ? " (bad)" : "")$n_avg" *
                 (ci95 ? ", 95% CI over epochs" : ""),
             )
             fig = if ci95
@@ -815,7 +818,7 @@ function plot_avg(
             title,
             "Time [ms]",
             "Amplitude [$units]",
-            "$resp amplitude, $(length(ch)) channels, avgₑ: $ep_n" *
+            "$resp amplitude, $(length(ch)) channels$n_avg" *
             (ci95 ? ", 95% CI over $(ci_over)" : ""),
         )
         fig = if ci95 && ci_over === :epochs
@@ -870,7 +873,7 @@ function plot_avg(
             title,
             "Time [ms]",
             "",
-            "$resp amplitude, $(length(ch)) channels, avgₑ: $ep_n",
+            "$resp amplitude, $(length(ch)) channels$n_avg",
         )
         fig = plot_avg_stack(
             t,
@@ -898,7 +901,7 @@ function plot_avg(
             title,
             "Time [ms]",
             "GFP [$units]",
-            "Global Field Power, $(length(ch)) channels, avgₑ: $ep_n",
+            "Global Field Power, $(length(ch)) channels$n_avg",
         )
         fig = plot_gfp(
             t,
@@ -919,7 +922,7 @@ function plot_avg(
             title,
             "Time [ms]",
             "Amplitude [$units]",
-            "$resp amplitude, avgₑ: $ep_n",
+            "$resp amplitude$n_avg",
         )
         # locations in the order of the channels (rows of the data)
         locs = _plot_obj_locs(obj, ch)

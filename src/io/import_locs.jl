@@ -612,7 +612,7 @@ function import_locs_mat(file_name::String; clean_labels::Bool = true)::DataFram
     lowercase(splitext(file_name)[2]) == ".mat" ||
         throw(ArgumentError("$file_name is not a MAT file."))
 
-    dataset = matread(file_name)
+    dataset = _matread(file_name)
     x = dataset["Cpos"][1, :]
     y = dataset["Cpos"][2, :]
     clabels = string.(vec(dataset["Cnames"]))

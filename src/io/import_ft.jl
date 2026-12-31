@@ -60,7 +60,7 @@ function import_ft(
     file_type = "FT"
     data_type = String(type)
 
-    dataset = _ft_dataset(matread(file_name), file_name, type, variable, item)
+    dataset = _ft_dataset(_matread(file_name), file_name, type, variable, item)
 
     # ------------------------------------------------------------------ #
     # events branch                                                       #

@@ -10,7 +10,7 @@ const _FORMATS = (
     :edf, :bdf, :gdf, :bv, :csv, :csv_gz, :set, :npy, :xdf, :nwb, :ncs,
     :fiff, :ft, :snirf, :nirs, :nirx, :duomag, :dtee, :besa, :egi, :curry, :cnt, :ant,
     :nk, :openbci, :artinis, :hitachi, :shimadzu, :boxy,
-    :ctf, :kit, :bti, :fil, :artemis123, :alice4,
+    :ctf, :kit, :bti, :fil, :artemis123, :alice4, :erplab,
 )
 
 # extension → format
@@ -48,6 +48,7 @@ const _EXT_FORMAT = Dict{String, Symbol}(
     ".oxy3"  => :artinis,
     ".oxy4"  => :artinis,
     ".oxy5"  => :artinis,
+    ".erp"   => :erplab,
 )
 
 # formats whose leading bytes identify them unambiguously: content wins over extension
@@ -78,8 +79,8 @@ const _UNIQUE_SIGNATURE = (
 
 # generic containers → formats that may legitimately use them (extension disambiguates)
 const _CONTAINER_FORMATS = Dict{Symbol, Tuple{Vararg{Symbol}}}(
-    :mat5  => (:ft, :set, :nirs),
-    :mat73 => (:ft, :set, :nirs),
+    :mat5  => (:ft, :set, :nirs, :erplab),
+    :mat73 => (:ft, :set, :nirs, :erplab),
     :hdf5  => (:nwb, :snirf),
     :gzip  => (:csv_gz,),
     :text  => (:csv, :duomag),
@@ -372,6 +373,7 @@ Supported formats:
 | CSV                            | `.csv`            | `:csv`      | text only                     |
 | CSV (gzip-compressed)          | `.csv.gz`         | `:csv_gz`   | gzip only                     |
 | EEGLAB dataset                 | `.set`            | `:set`      | MAT-file only                 |
+| ERPLAB ERPset (averages)       | `.erp`            | `:erplab`   | MAT-file only                 |
 | MNE NumPy array                | `.npy`            | `:npy`      | yes                           |
 | Extensible Data Format         | `.xdf`            | `:xdf`      | yes                           |
 | Neurodata Without Borders      | `.nwb`            | `:nwb`      | yes                           |
@@ -403,6 +405,8 @@ Supported formats:
 | BTi / 4D MEG                   | folder            | `:bti`      | header and `config`           |
 | FIL OPM-MEG                    | `_meg.bin`        | `:fil`      | BIDS sidecars                 |
 | ARTEMIS123 MEG                 | `.bin`            | `:artemis123` | header (`.txt`)             |
+
+ERPsets of ERPLAB contain the averages of several bins: the first one is imported; `import_erpset()` imports all of them.
 
 A DigiTrack exam may be given as its `.eef` header file or as the folder containing it (e.g. an exported `.dtEE` folder).
 
@@ -530,6 +534,19 @@ function import_recording(
             clean_labels = clean_labels,
             line_frequency = line_frequency,
         )
+    if fmt === :erplab
+        a = Base.invokelatest(
+            import_erpset,
+            file_name;
+            detect_type = detect_type,
+            clean_labels = clean_labels,
+            line_frequency = line_frequency,
+        )
+        length(a) > 1 && _info(
+            "$file_name contains $(length(a)) bins; returned: $(repr(a[1].epochs.condition[1])) (all bins: import_erpset())",
+        )
+        return a[1]
+    end
     # .npy stores raw signal data only - sampling rate must be supplied
     if fmt === :npy
         isnothing(sampling_rate) &&
