@@ -1709,6 +1709,71 @@ em_m = avg_measures(mep_avg; t = (0.015, 0.05))
 @test avg_peaks(em; t = (em.epoch_time[1], em.epoch_time[end])) == avg_peaks(em)
 @test_throws ArgumentError avg_peaks(em; t = (0, 9))
 
+@info "Test: avg_measures(): local peaks, fractional latencies"
+@test NA._local_peak([0, 1, 3, 1, 0, 2, 0, 0], 1:8, 1) == 3
+@test NA._local_peak([0, 1, 3, 1, 0, 2, 0, 0], 4:8, 1) == 6
+# larger than the adjacent samples, not than the mean of 3 samples before it
+@test isnothing(NA._local_peak([0, 1, 3, 1, 0, 1.2, 0, 0], 4:8, 3))
+# two equal samples at the top; a slope, a flat signal
+@test NA._local_peak([0, 1, 2, 2, 1, 0], 1:6, 2) == 3
+@test isnothing(NA._local_peak(1:8, 1:8, 1)) && isnothing(NA._local_peak(ones(8), 1:8, 1))
+@test NA._frac_peak_time([0, 2, 4, 1], 0:3, 3, 0.25, -1) == 0.5
+@test NA._frac_peak_time([0, 2, 4, 1], 0:3, 3, 0.5, 1) ≈ 2 + 2 / 3
+@test isnan(NA._frac_peak_time([3, 2, 4, 1], 0:3, 3, 0.4, -1))
+@test isnan(NA._frac_peak_time([-3, -1, -2], 0:2, 2, 0.5, -1))
+@test NA._frac_area_time([1, 1, 1], 0:2, 0.25) == 0.5
+@test NA._frac_area_time([0, 1], 0:1, 0.25) == 0.5
+@test NA._frac_area_time([1, 0], 0:1, 0.75) == 0.5
+@test isnan(NA._frac_area_time([0, 0], 0:1, 0.5))
+em.header.recording[:bad_channel][1] = false
+em_dt = 1 / sr(em)
+# triangles: peaks at 1 s and 2 s, 0 at ±1 s
+em_m = avg_measures(em; ch = em_ch, t = (0, 3))
+@test em_m.t_onset ≈ [0.5, 1.5] && em_m.t_offset ≈ [1.5, 2.5]
+@test em_m.t_area ≈ [1, 2]
+@test em_m.auc_abs ≈ [em_m.auc[1], -em_m.auc[2]]
+em_m = avg_measures(em; ch = em_ch, t = (0, 3), frac_peak = 0.2, frac_area = 0.125)
+@test em_m.t_onset ≈ [0.2, 1.2] && em_m.t_offset ≈ [1.8, 2.8]
+@test em_m.t_area ≈ [0.5, 1.5] atol = 1e-4
+# polarity: no peak and no area of the other sign
+em_m = avg_measures(em; ch = em_ch, t = (0, 3), peak = :pos)
+@test em_m.t_onset[1] ≈ 0.5 && isnan(em_m.t_onset[2]) && isnan(em_m.t_offset[2])
+@test em_m.t_area[1] ≈ 1 && isequal(em_m.t_area[2], NaN)
+em_m = avg_measures(em; ch = em_ch, t = (0, 3), peak = :neg)
+@test em_m.t_onset[2] ≈ 1.5 && em_m.t_area[2] ≈ 2
+# onset before the window
+em_m = avg_measures(em; ch = em_ch[1], t = (0.8, 3))
+@test isnan(em_m.t_onset[1]) && em_m.t_offset[1] ≈ 1.5
+# local peak: the edge of a larger deflection is not a peak
+em3 = deepcopy(em)
+em3.data[1, :, 1] .+= 3 .* max.(0, 1 .- abs.(em_t .- 2.5) ./ 0.2)
+em_m = avg_measures(em3; ch = em_ch[1], t = (1.2, 3))
+@test em_m.t_peak[1] ≈ 1.2 atol = em_dt
+@test em_m.edge[1]
+em_m = avg_measures(em3; ch = em_ch[1], t = (1.2, 3), neighbors = 5)
+@test em_m.t_peak[1] ≈ 2.5 && em_m.peak[1] ≈ 3 && !em_m.edge[1]
+@test em_m.t_onset[1] ≈ 2.4 && em_m.t_offset[1] ≈ 2.6
+@test em_m.max[1] > 7
+# a local peak at the first sample of the window
+em_m = avg_measures(em3; ch = em_ch[1], t = (1, 3), neighbors = 5)
+@test em_m.t_peak[1] ≈ 1 && !em_m.edge[1] && isnan(em_m.t_onset[1])
+# no local peak; negative peak, single epochs
+em_m = avg_measures(em; ch = em_ch, t = (1.2, 1.8), neighbors = 5)
+@test all(isnan, em_m.peak) && all(isnan, em_m.t_peak) && all(isnan, em_m.t_onset)
+@test !any(em_m.edge) && all(isfinite, em_m.max)
+em_m = avg_measures(em; ch = em_ch[2], ep = 2:5, t = (0, 3), peak = :neg, neighbors = 5)
+@test em_m.peak ≈ -4 .* em_g && em_m.t_onset ≈ fill(1.5, 4)
+# baseline
+em_m = avg_measures(em_ep; ch = em_ch[1], ep = 1, t = (0, 3), bl = (-1, 0), neighbors = 3)
+@test em_m.peak ≈ [5] && em_m.t_onset ≈ [0.5]
+# time point
+em_m = avg_measures(em; ch = em_ch, t = 1)
+@test all(isnan, em_m.t_onset) && all(isnan, em_m.t_area) && all(isnan, em_m.auc_abs)
+@test_throws ArgumentError avg_measures(em; t = 1, neighbors = 3)
+@test_throws ArgumentError avg_measures(em; t = (0, 3), neighbors = -1)
+@test_throws ArgumentError avg_measures(em; t = (0, 3), frac_peak = 1)
+@test_throws ArgumentError avg_measures(em; t = (0, 3), frac_area = 0)
+
 @info "Test: env_up()"
 x = rand(-10:0.1:10, 1000)
 t = linspace(0, 10, 1000)

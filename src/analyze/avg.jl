@@ -83,10 +83,63 @@ end
 _auc(s::AbstractVector, t::AbstractVector)::Float64 =
     length(s) > 1 ? Simpson.simpson(s, t; dx = t[2] - t[1]) : NaN
 
+# local peak of `s` within the samples `r`: the largest value that is not smaller than both adjacent
+# samples and is larger than the mean of the `n` samples before it and of the `n` samples after it
+# (fewer at the ends of `s`); `nothing` if there is none
+function _local_peak(
+    s::AbstractVector, r::AbstractUnitRange, n::Int64,
+)::Union{Nothing, Int64}
+    p = nothing
+    for i = max(first(r), 2):min(last(r), length(s) - 1)
+        s[i] >= s[i - 1] && s[i] >= s[i + 1] || continue
+        s[i] > mean(@view(s[max(1, i - n):(i - 1)])) || continue
+        s[i] > mean(@view(s[(i + 1):min(end, i + n)])) || continue
+        (isnothing(p) || s[i] > s[p]) && (p = i)
+    end
+    return p
+end
+
+# time at which `s`, followed from its positive peak at the sample `p` backwards (`step = -1`) or
+# forwards (`step = 1`), falls to the fraction `frac` of the peak (interpolated between the
+# samples); NaN if it does not, or if the peak is not positive
+function _frac_peak_time(
+    s::AbstractVector, t::AbstractVector, p::Int64, frac::Real, step::Int64,
+)::Float64
+    s[p] > 0 || return NaN
+    y = frac * s[p]
+    k = p + step
+    while k in eachindex(s)
+        if s[k] <= y
+            j = k - step
+            return t[k] + (t[j] - t[k]) * (y - s[k]) / (s[j] - s[k])
+        end
+        k += step
+    end
+    return NaN
+end
+
+# time at which the area under `s` (≥ 0, linear between the samples) from the first sample reaches
+# the fraction `frac` of the whole area; NaN if there is no area
+function _frac_area_time(s::AbstractVector, t::AbstractVector, frac::Real)::Float64
+    seg = [(s[k] + s[k + 1]) / 2 * (t[k + 1] - t[k]) for k = 1:(length(s) - 1)]
+    total = sum(seg; init = 0.0)
+    total > 0 || return NaN
+    a = frac * total
+    for k in eachindex(seg)
+        if a <= seg[k]
+            dt = t[k + 1] - t[k]
+            q = s[k]^2 + 2 * a * (s[k + 1] - s[k]) / dt
+            return t[k] + 2 * a / (s[k] + sqrt(max(q, 0)))
+        end
+        a -= seg[k]
+    end
+    return Float64(t[end])
+end
+
 """
     avg_measures(obj; <keyword arguments>)
 
-Table of the amplitude measures of the channels in a time window or at a time point: mean amplitude and its standard error across epochs, minimum, maximum and their times, peak-to-peak amplitude, peak, time to peak (peak latency) and area under the curve.
+Table of the amplitude measures of the channels in a time window or at a time point: mean amplitude and its standard error across epochs, minimum, maximum and their times, peak-to-peak amplitude, peak, time to peak (peak latency), onset and offset (fractional peak latency), area under the curve and fractional area latency.
 
 For averaged objects (ERP, ERF, averaged MEP or NIRS epochs) the measures are those of the average (epoch 1); the single epochs are measured if their numbers are given (`ep = 2:nepochs(obj)`), e.g. for single-trial statistics. For other objects (epoched or continuous signals) each epoch is measured.
 
@@ -99,9 +152,12 @@ The standard error is calculated for the average from the averaged single epochs
 - `ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol}=nothing`: epoch number(s); `:all`: all epochs (for averaged objects also the average); `nothing`: the average for averaged objects, for other objects all epochs without those marked as rejected (`obj.epochs.reject`, see `epoch_reject!()`)
 - `t::Union{Real, Tuple{Real, Real}}=(obj.epoch_time[1], obj.epoch_time[end])`: time window or time point (the nearest sample) in seconds: epoch time (e.g. relative to the stimulus), for continuous objects time of the recording
 - `peak::Symbol=:abs`: which peak to measure:
-    - `:abs` - the largest deviation from 0, positive or negative
+    - `:abs` - the largest deviation from 0, positive or negative (component of any polarity)
     - `:pos` - the largest value (e.g. P300, HbO)
     - `:neg` - the smallest value (e.g. N100, HbR)
+- `neighbors::Int64=0`: if > 0, `peak` is a local peak: the largest value in the window that exceeds the mean of this number of samples before it and the mean of this number of samples after it (also outside the window) and is not smaller than the adjacent samples; the edge of a larger deflection that is mostly outside the window is not a peak then. `0`: the largest value in the window
+- `frac_peak::Real=0.5`: fraction of the peak amplitude (0–1) that defines the onset and offset (e.g. 0.5: 50% peak latency)
+- `frac_area::Real=0.5`: fraction of the area (0–1) that defines the fractional area latency (0.5: the latency that divides the area into two equal parts)
 - `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds; when not `(0, 0)` the mean of this window is subtracted from the average and from each single epoch before measuring. Give the window used in `average_epochs()` with `blfirst = false`: there the baseline is subtracted from the average only
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_exclude_bad_channels()`)
 
@@ -118,9 +174,18 @@ The standard error is calculated for the average from the averaged single epochs
     - `ptp`: peak-to-peak amplitude, `max - min` (e.g. the amplitude of a MEP)
     - `peak`: amplitude of the peak
     - `t_peak`: time of the peak in seconds
-    - `edge`: `true` if the peak is the first or the last sample of the window: the signal may be larger outside the window, so `t_peak` may not be the time of a peak
+    - `edge`: `true` if the peak is the first or the last sample of the window: the signal may be larger outside the window, so `t_peak` may not be the time of a peak (always `false` for local peaks)
+    - `t_onset`, `t_offset`: fractional peak latencies in seconds: the last time before the peak and the first time after it at which the amplitude is `frac_peak` of the peak; `NaN` if it is not reached in the window
     - `auc`: area under the curve in the window (channel unit × s): the sum of `auc_pos` and `auc_neg`; `NaN` for a time point
     - `auc_pos`, `auc_neg`: area of the positive and of the negative (≤ 0) part of the signal
+    - `auc_abs`: rectified area (≥ 0), `auc_pos - auc_neg`
+    - `t_area`: fractional area latency in seconds: the time at which the area from the beginning of the window reaches `frac_area` of the whole area: of the positive (`peak = :pos`), negative (`:neg`) or rectified (`:abs`) area; `NaN` if there is no such area
+
+# Notes
+
+`peak`, `t_peak`, `t_onset` and `t_offset` are `NaN` if there is no local peak in the window (`neighbors` > 0); `min`, `max`, `ptp` and their times are always the extreme values of the window.
+
+`t_onset`, `t_offset` and `t_area` are interpolated between the samples. The amplitudes are relative to 0, so the baseline must be subtracted. The window has to contain the whole component: `t_area` depends on the window, and noise or other components in it change it; low-pass filtering makes `t_onset` and `t_offset` more reliable.
 
 # See also
 
@@ -133,6 +198,8 @@ e = epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1)
 erp = average_epochs(e; bl = (-0.2, 0), blfirst = true)
 # P300
 avg_measures(erp; ch = "eeg", t = (0.25, 0.5), peak = :pos)
+# onset of P300: 50% of a local peak larger than 5 samples on each side
+avg_measures(erp; ch = "Pz", t = (0.2, 0.6), peak = :pos, neighbors = 5).t_onset
 # amplitude at 100 ms
 avg_measures(erp; ch = "eeg", t = 0.1).mean
 # single trials
@@ -148,11 +215,19 @@ function avg_measures(
     ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol} = nothing,
     t::Union{Real, Tuple{Real, Real}} = (obj.epoch_time[1], obj.epoch_time[end]),
     peak::Symbol = :abs,
+    neighbors::Int64 = 0,
+    frac_peak::Real = 0.5,
+    frac_area::Real = 0.5,
     bl::Tuple{Real, Real} = (0, 0),
     exclude_bad_channels::Bool = _exclude_bad_channels(),
 )::DataFrame
     # validate
     _check_var(peak, [:abs, :pos, :neg], "peak")
+    neighbors >= 0 || throw(ArgumentError("neighbors must be ≥ 0."))
+    neighbors > 0 && !(t isa Tuple) &&
+        throw(ArgumentError("neighbors requires a time window, not a time point."))
+    0 < frac_peak < 1 || throw(ArgumentError("frac_peak must be in (0, 1)."))
+    0 < frac_area < 1 || throw(ArgumentError("frac_area must be in (0, 1)."))
     t_lim = (obj.epoch_time[1], obj.epoch_time[end])
     if t isa Tuple
         _check_tuple(t, t_lim, "t")
@@ -187,28 +262,48 @@ function avg_measures(
 
     # pre-allocate output, shape (channels, epochs)
     ch_n = length(ch)
-    m, s_min, s_max, t_min, t_max, pk, t_pk, auc, auc_pos, auc_neg =
-        (zeros(ch_n, length(ep)) for _ = 1:10)
-    se = fill(NaN, ch_n, length(ep))
+    m, s_min, s_max, t_min, t_max, auc, auc_pos, auc_neg =
+        (zeros(ch_n, length(ep)) for _ = 1:8)
+    se, pk, t_pk, t_on, t_off, t_area = (fill(NaN, ch_n, length(ep)) for _ = 1:6)
     edge = fill(false, ch_n, length(ep))
     # channels whose average is not the mean of the single epochs
     differs = 0
 
     tw = obj.epoch_time[t_idx]
     f = peak === :abs ? abs : peak === :pos ? identity : -
+    # the window with the neighbors of its samples
+    n_idx = max(1, first(t_idx) - neighbors):min(epoch_len(obj), last(t_idx) + neighbors)
 
     @inbounds for (e_idx, e) in enumerate(ep), (c_idx, c) in enumerate(ch)
         s = obj.data[c, t_idx, e]
-        bl == (0, 0) || (s .-= mean(@view(obj.data[c, bl_idx, e])))
+        s_bl = bl == (0, 0) ? 0.0 : mean(@view(obj.data[c, bl_idx, e]))
+        s .-= s_bl
         m[c_idx, e_idx] = mean(s)
         s_min[c_idx, e_idx], p = findmin(s)
         t_min[c_idx, e_idx] = tw[p]
         s_max[c_idx, e_idx], p = findmax(s)
         t_max[c_idx, e_idx] = tw[p]
-        p = argmax(f.(s))
-        pk[c_idx, e_idx] = s[p]
-        t_pk[c_idx, e_idx] = tw[p]
-        edge[c_idx, e_idx] = p in (1, length(s))
+        # peak (`nothing`: no local peak), onset and offset
+        p = if neighbors == 0
+            argmax(f.(s))
+        else
+            d = first(t_idx) - first(n_idx)
+            q = _local_peak(
+                f.(@view(obj.data[c, n_idx, e]) .- s_bl), (1:length(s)) .+ d,
+                neighbors,
+            )
+            isnothing(q) ? nothing : q - d
+        end
+        if !isnothing(p)
+            pk[c_idx, e_idx] = s[p]
+            t_pk[c_idx, e_idx] = tw[p]
+            edge[c_idx, e_idx] = neighbors == 0 && p in (1, length(s))
+            # (the signal with a positive peak)
+            sp = peak === :neg || (peak === :abs && s[p] < 0) ? -s : s
+            t_on[c_idx, e_idx] = _frac_peak_time(sp, tw, p, frac_peak, -1)
+            t_off[c_idx, e_idx] = _frac_peak_time(sp, tw, p, frac_peak, 1)
+        end
+        t_area[c_idx, e_idx] = _frac_area_time(max.(f.(s), 0), tw, frac_area)
         auc[c_idx, e_idx] = _auc(s, tw)
         # (the signal clipped at 0: no gaps between the positive stretches are integrated over)
         auc_pos[c_idx, e_idx] = _auc(max.(s, 0), tw)
@@ -250,8 +345,12 @@ function avg_measures(
         :peak      => vec(pk),
         :t_peak    => vec(t_pk),
         :edge      => vec(edge),
+        :t_onset   => vec(t_on),
+        :t_offset  => vec(t_off),
         :auc       => vec(auc),
         :auc_pos   => vec(auc_pos),
         :auc_neg   => vec(auc_neg),
+        :auc_abs   => vec(auc_pos .- auc_neg),
+        :t_area    => vec(t_area),
     )
 end
