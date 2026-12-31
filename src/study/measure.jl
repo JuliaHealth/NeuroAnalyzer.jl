@@ -49,7 +49,7 @@ The measure is a named tuple with the fields:
 - `unit::Vector{String}`: channel units
 - `data_type::String`: data type of the recordings
 - `conditions::Vector{String}`: conditions
-- `n_epochs::Matrix{Int64}`: number of epochs, shape (recording, condition)
+- `n_epochs::Matrix{Int64}`: number of epochs (of averaged recordings: the number of averaged epochs, `obj.header.recording[:nave]`), shape (recording, condition)
 - `files::Vector{String}`: files of the recordings (as in `study.design.file`)
 - `mtime::Vector{Float64}`: modification times of the files
 - `t::Vector{Float64}`: time points in seconds (`:avg`, `:tf`, `:itpc`, `:erds`)
@@ -365,7 +365,9 @@ function study_measure!(
             else
                 selectdim(x, 1, bad) .= NaN
             end
-            res[k][c] = (x, length(ep))
+            # number of epochs; an average: the number of averaged epochs, if it is known
+            nave = _is_avg(obj) && 1 in ep ? get(obj.header.recording, :nave, 0) : 0
+            res[k][c] = (x, nave > 0 ? nave : length(ep))
             c in conds || push!(conds, c)
         end
         next!(p)

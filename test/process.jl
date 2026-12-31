@@ -233,6 +233,37 @@ e_erp = average_epochs(e10)
 @test size(e_erp.data) == (19, 2560, 11)
 m_erf = average_epochs(meg)
 @test size(m_erf.data) == (306, 2000, 11)
+# plus-minus average: the response cancels out, the noise is as large as in the average
+e_pm = keep_epoch(e10; ep = 1:9)
+pm_noise = randn(NA.Random.Xoshiro(1), size(e_pm.data))
+pm_resp = 50 .* sin.(2π .* e_pm.epoch_time)'
+for cond in (fill("a", 8), fill("", 9), ["a", "b", "a", "b", "a", "b", "b", "b"])
+    local n, e, a
+    n = length(cond)
+    e = keep_epoch(e_pm; ep = 1:n)
+    e.epochs.condition = cond
+    # (the response of condition b is different)
+    pm_gain = reshape([x == "b" ? -2 : 1 for x in cond], 1, 1, :)
+    e.data = pm_noise[:, :, 1:n] .+ pm_resp .* pm_gain
+    a = average_epochs(e; plus_minus = true)
+    @test nepochs(a) == n + 1 && datatype(a) == "avg"
+    @test a.header.recording[:nave] == n
+    @test a.data[:, :, 2:end] == e.data[indexin(labels(a), labels(e)), :, :]
+    # the noise that is left in the average
+    @test NA.std(a.data[:, :, 1]) ≈ 1 / sqrt(n) rtol = 0.05
+    e.data .-= pm_noise[:, :, 1:n]
+    @test maximum(abs, average_epochs(e; plus_minus = true).data[:, :, 1]) < 1e-10
+end
+@test NA._pm_weights(fill("", 4)) == [1, -1, 1, -1] ./ 4
+@test NA._pm_weights(fill("", 3)) == [1, -2, 1] ./ 4
+@test NA._pm_weights(["a", "b", "a", "b"]) == [1, 1, -1, -1] ./ 4
+@test_throws ArgumentError NA._pm_weights(["a", "b", "a"])
+@test_throws ArgumentError average_epochs(keep_epoch(e10; ep = 1); plus_minus = true)
+# from the single epochs of an averaged object, with the baseline
+a_pm = average_epochs(e10; plus_minus = true, bl = (0, 1))
+@test average_epochs(average_epochs(e10); plus_minus = true, bl = (0, 1)).data == a_pm.data
+@test maximum(abs, NA.mean(a_pm.data[:, 1:257, 1]; dims = 2)) < 1e-6
+@test occursin("plus_minus=true", a_pm.history[end])
 
 @info "Test: bpsplit()"
 s, bn, bf = bpsplit(e10; ch = "all")

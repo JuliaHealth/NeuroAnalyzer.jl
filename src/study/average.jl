@@ -14,24 +14,28 @@ Grand average of a study measure (see `study_measure!()`) over subjects, for eac
 - `by::Union{Symbol, Vector{Symbol}}=:group`: design column(s) defining the levels, e.g. `:group`, `[:group, :session]`; `Symbol[]`: all subjects together
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: condition(s); `nothing`: all conditions of the measure
 - `db::Bool=true`: for `:psd` and `:tf`, convert the power of each subject to dB before averaging
+- `weighted::Bool=false`: if `true`, weight the subjects by the number of their epochs, see Notes
 
 # Returns
 
 Named tuple:
 
 - `kind::Symbol`, `measure::Symbol`: the measure (`kind`, or the name of an `:fc` or `:cor` measure)
-- `levels::DataFrame`: one row per level: the `by` columns, `condition` and `n` (number of subjects)
+- `levels::DataFrame`: one row per level: the `by` columns, `condition`, `n` (number of subjects) and `n_epochs` (number of their epochs)
 - `data::Array{Float64}`: mean over subjects, shape (level, channel, time or frequency) or (level, channel, frequency, time) for `:tf`, `:itpc` and `:erds`
-- `sd::Array{Float64}`: standard deviation over subjects (same shape)
+- `sd::Array{Float64}`: standard deviation over subjects (same shape; with `weighted = true`, weighted)
 - `n::Matrix{Int64}`: number of subjects, shape (level, channel)
 - `labels::Vector{String}`: channel labels
 - `unit::Vector{String}`: channel units
 - `t::Vector{Float64}`: time points in seconds (`:avg`, `:tf`, `:itpc`, `:erds`)
 - `f::Vector{Float64}`: frequencies in Hz (`:psd`, `:tf`, `:itpc`, `:erds`)
 - `db::Bool`: powers in dB
+- `weighted::Bool`: subjects weighted by the number of their epochs
 - for `:fc` and `:cor`: `fun`, `channels`, `pairs`, `layout` (see `study_measure!()`); `labels` are the labels of the channel pairs; see `fc_matrix()`
 
 # Notes
+
+By default each subject has the same weight. With `weighted = true` the weight is the number of epochs (`n_epochs` of the measure; of averaged recordings: the number of averaged epochs), also of the recordings of one subject: the grand average of `:avg` is the average of the epochs of all subjects taken together. Subjects with few epochs, whose averages are noisier, contribute less, but the result represents the epochs rather than the subjects, e.g. it is dominated by subjects with many epochs. The statistics (`study_stats()`) and the plots of the groups (e.g. `plot_study_avg()`) are not weighted.
 
 The averages can be plotted with the plots of arrays, e.g. `plot_psd(f, data[1, :, :]; clabels = labels)`; for ERPs `study_avg()` returns a NEURO object for `plot_avg()` and `plot_topo()`.
 
@@ -44,6 +48,8 @@ The averages can be plotted with the plots of arrays, e.g. `plot_psd(f, data[1, 
 ```julia
 study_measure!(study, :avg; ch = "eeg", bl = (-0.2, 0))
 a = study_averages(study, :avg; by = :group)
+# weighted by the number of epochs
+a = study_averages(study, :avg; by = :group, weighted = true)
 ```
 """
 function study_averages(
@@ -52,6 +58,7 @@ function study_averages(
     by::Union{Symbol, Vector{Symbol}} = :group,
     condition::Union{Nothing, String, Vector{String}} = nothing,
     db::Bool = true,
+    weighted::Bool = false,
 )::NamedTuple
     measure = _study_kind(kind)
     m = _study_measure(study, measure)
@@ -69,6 +76,8 @@ function study_averages(
         X = map(x -> x > 0 ? 10 * log10(x) : NaN, X)
     end
 
+    weighted && _study_check_weights(m)
+
     # levels: combinations of the `by` columns (in order of appearance) and conditions
     lv = isempty(by) ? DataFrame() : unique(d[!, by])
     nlv = max(1, DataFrames.nrow(lv))
@@ -84,14 +93,21 @@ function study_averages(
             [all(d[r, b] == lv[l, b] for b in by) for r = 1:DataFrames.nrow(d)]
         for c in ci
             row += 1
-            S = _study_subject_avg(selectdim(X, 2, c), d, sel, :session in by)
-            mu, s, nn = _nanstats(S)
+            ne = m.n_epochs[idx, c]
+            mu, s, nn = if weighted
+                _nanstats(
+                    _study_subject_wavg(selectdim(X, 2, c), d, sel, :session in by, ne)...,
+                )
+            else
+                _nanstats(_study_subject_avg(selectdim(X, 2, c), d, sel, :session in by))
+            end
             selectdim(data, 1, row) .= mu
             selectdim(sd, 1, row) .= s
             n[row, :] = nn[:, ntuple(_ -> 1, ndims(nn) - 1)...]
             r = isempty(by) ? DataFrame() : DataFrame(lv[l:l, :])
             r[!, :condition] = [m.conditions[c]]
             r[!, :n] = [maximum(n[row, :])]
+            r[!, :n_epochs] = [sum(ne[sel])]
             levels = vcat(levels, r)
         end
     end
@@ -108,6 +124,7 @@ function study_averages(
         t = m.t,
         f = m.f,
         db = db,
+        weighted = weighted,
     )
     kind in _STUDY_PAIR_KINDS && (
         r = merge(
@@ -130,10 +147,15 @@ The header and channel locations are those of the first recording. Channels mark
 - `study::NeuroAnalyzer.STUDY`
 - `condition::Union{Nothing, String}=nothing`: condition; may be omitted if the measure has one condition
 - `group::Union{Nothing, String}=nothing`: group of subjects; `nothing`: all subjects
+- `weighted::Bool=false`: if `true`, weight the subjects by the number of their epochs, see Notes
 
 # Returns
 
 - `NeuroAnalyzer.NEURO`
+
+# Notes
+
+By default each subject has the same weight. With `weighted = true` the grand average is weighted by the number of epochs of the subjects (see `study_averages()`). Only epoch 1 is weighted: what is calculated from the averages of the subjects (epochs 2:end), e.g. the standard error of `avg_measures()` and the mean with its 95% CI of `plot_avg()`, is not.
 
 # See also
 
@@ -143,6 +165,7 @@ function study_avg(
     study::NA.STUDY;
     condition::Union{Nothing, String} = nothing,
     group::Union{Nothing, String} = nothing,
+    weighted::Bool = false,
 )::NA.NEURO
     m = _study_measure(study, :avg)
     if isnothing(condition)
@@ -157,14 +180,20 @@ function study_avg(
     d, idx = _study_measure_rows(study, m)
     sel = isnothing(group) ? trues(DataFrames.nrow(d)) : d.group .== group
     any(sel) || throw(ArgumentError("No recordings of group $(repr(group))."))
-    S = _study_subject_avg(selectdim(selectdim(m.data, 1, idx), 2, c), d, sel, false)
+    X = selectdim(selectdim(m.data, 1, idx), 2, c)
+    if weighted
+        _study_check_weights(m)
+        S, W = _study_subject_wavg(X, d, sel, false, m.n_epochs[idx, c])
+    else
+        S = _study_subject_avg(X, d, sel, false)
+    end
     subj = unique(d.subject[sel])
     # subjects without epochs of the condition
     has = [!all(isnan, selectdim(S, 1, k)) for k in axes(S, 1)]
     any(has) || throw(ArgumentError("No epochs of condition $(repr(condition))."))
     S = S[has, :, :]
     subj = subj[has]
-    ga, _, _ = _nanstats(S)
+    ga, _, _ = weighted ? _nanstats(S, W[has, :, :]) : _nanstats(S)
     any(isnan, ga) && _warn("Channels bad in all subjects are NaN.")
     # bad channels of a subject: the grand average
     for k in axes(S, 1)
@@ -194,7 +223,7 @@ function study_avg(
         (obj.header.recording[:impedance] = fill(NaN, nchannels(obj)))
     obj.header.recording[:file_name] = ""
     obj.history = [
-        "study_avg(study; condition = $(repr(condition)), group = $(repr(group))) # $(length(subj)) subjects" *
+        "study_avg(study; condition = $(repr(condition)), group = $(repr(group)), weighted = $weighted) # $(length(subj)) subjects" *
         (isempty(study.name) ? "" : ", study $(study.name)"),
     ]
 
@@ -473,6 +502,55 @@ function _study_subject_avg(
         selectdim(S, 1, k) .= mu
     end
     return S
+end
+
+# as _study_subject_avg(), the recordings of one subject weighted by their numbers of epochs `n`
+# (one per row of `d`); the averages and their weights (numbers of epochs without the
+# recordings in which the channel is bad), both of shape (subject, values...)
+function _study_subject_wavg(
+    X::AbstractArray, d::DataFrame, sel::AbstractVector{Bool}, sessions::Bool,
+    n::AbstractVector{<:Integer},
+)::Tuple{Array{Float64}, Array{Float64}}
+    rows = findall(sel)
+    keys_ =
+        sessions ? collect(eachindex(rows)) :
+        indexin(d.subject[rows], unique(d.subject[rows]))
+    S = fill(NaN, maximum(keys_), size(X)[2:end]...)
+    W = zeros(size(S))
+    for k in axes(S, 1)
+        rr = rows[keys_ .== k]
+        x = collect(Float64, selectdim(X, 1, rr))
+        w = n[rr] .* .!isnan.(x)
+        sw = sum(w; dims = 1)
+        mu = sum(w .* ifelse.(isnan.(x), 0.0, x); dims = 1) ./ sw
+        selectdim(S, 1, k) .= dropdims(mu; dims = 1)
+        selectdim(W, 1, k) .= dropdims(sw; dims = 1)
+    end
+    return S, W
+end
+
+# the numbers of epochs can be the weights: they are known for all recordings
+function _study_check_weights(m)::Nothing
+    m.data_type == "avg" && any(==(1), m.n_epochs) &&
+        _warn(
+            "Averages with an unknown number of averaged epochs have the weight of 1 epoch.",
+        )
+    return nothing
+end
+
+# weighted mean and standard deviation (unbiased for equal variances) and number of non-NaN
+# values along dimension 1; weights `W`: the same shape as `X`
+function _nanstats(X::AbstractArray, W::AbstractArray)
+    ok = .!isnan.(X)
+    x = ifelse.(ok, X, 0.0)
+    w = ok .* W
+    v1 = sum(w; dims = 1)
+    mu = sum(w .* x; dims = 1) ./ v1
+    v2 = sum(abs2, w; dims = 1)
+    n = sum(ok; dims = 1)
+    ss = sum(w .* abs2.(x .- mu); dims = 1)
+    sd = ifelse.(n .> 1, sqrt.(ss ./ (v1 .- v2 ./ v1)), NaN)
+    return dropdims(mu; dims = 1), dropdims(sd; dims = 1), dropdims(n; dims = 1)
 end
 
 # mean, standard deviation and number of non-NaN values along dimension 1

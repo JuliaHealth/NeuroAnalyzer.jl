@@ -511,6 +511,54 @@ g = study_avg(st; condition = "a", group = "p")
 @test_throws ArgumentError study_avg(st)
 @test_throws ArgumentError study_avg(st; condition = "a", group = "x")
 
+@info "Test: study_averages(), study_avg(): weighted by the number of epochs"
+# equal numbers of epochs: the same as not weighted
+a = study_averages(st, :avg; by = [:group, :session], condition = "b")
+w = study_averages(st, :avg; by = [:group, :session], condition = "b", weighted = true)
+@test a.levels.n_epochs == [20, 10, 20]
+@test w.weighted && !a.weighted && w.n == a.n && w.levels == a.levels
+@test isapprox(w.data, a.data; nans = true) && isapprox(w.sd, a.sd; nans = true)
+# subjects with 4, 6 (sessions: 2 and 4) and 10 epochs; O1 is bad in session 2
+wr = mktempdir()
+wf = ["sub-01_ses-1.hdf", "sub-02_ses-1.hdf", "sub-02_ses-2.hdf", "sub-03_ses-1.hdf"]
+wo = [keep_epoch(e; ep = x) for x in (1:4, 5:6, 7:10, 11:20)]
+for (k, o) in enumerate(wo)
+    o.data .+= 100k
+    o.epochs.condition .= "a"
+    k == 3 && (o.header.recording[:bad_channel][4] = true)
+    save_neuro(o; file_name = joinpath(wr, wf[k]))
+end
+sw = study_create(wf; root = wr)
+study_measure!(sw, :avg; ch = "all")
+a = study_averages(sw, :avg)
+w = study_averages(sw, :avg; weighted = true)
+@test a.levels.n == w.levels.n == [3] && a.levels.n_epochs == w.levels.n_epochs == [20]
+# the average of all epochs (without those of the bad channel)
+pool(x) = dropdims(mean(cat((o.data for o in x)...; dims = 3); dims = 3); dims = 3)
+@test w.data[1, 1:3, :] ≈ pool(wo)[1:3, :]
+@test w.data[1, 4, :] ≈ pool(wo[[1, 2, 4]])[4, :]
+@test !(a.data[1, 1, :] ≈ w.data[1, 1, :])
+# weighted standard deviation over the subjects
+sx = [pool(wo[1:1])[1, 1], pool(wo[2:3])[1, 1], pool(wo[4:4])[1, 1]]
+sm = sum([4, 6, 10] .* sx) / 20
+@test w.sd[1, 1, 1] ≈ sqrt(sum([4, 6, 10] .* (sx .- sm) .^ 2) / (20 - 152 / 20))
+g = study_avg(sw; weighted = true)
+@test g.data[:, :, 1] ≈ w.data[1, :, :] && g.header.recording[:nave] == 3
+@test g.data[1:3, :, 3] ≈ pool(wo[2:3])[1:3, :]
+@test study_avg(sw).data[:, :, 1] ≈ a.data[1, :, :]
+@test occursin("weighted = true", g.history[1])
+# averaged recordings: the numbers of averaged epochs, with and without the single epochs
+for (k, o) in enumerate(wo)
+    o = average_epochs(o)
+    k > 2 && keep_epoch!(o; ep = 1)
+    save_neuro(o; file_name = joinpath(wr, "avg-" * wf[k]))
+end
+sa = study_create("avg-" .* wf; root = wr, subject = ["01", "02", "02", "03"],
+    session = ["1", "1", "2", "1"])
+study_measure!(sa, :avg; ch = "all")
+@test vec(sa.measures[:avg].n_epochs) == [4, 2, 4, 10]
+@test study_averages(sa, :avg; weighted = true).data ≈ w.data
+
 @info "Test: study_stats()"
 x = st.measures[:avg].data
 s01a, s01b = (x[1, 1, :, :] .+ x[2, 1, :, :]) ./ 2, (x[1, 2, :, :] .+ x[2, 2, :, :]) ./ 2
