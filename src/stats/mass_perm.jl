@@ -14,10 +14,11 @@ Methods:
 
 - `:cluster`: cluster-based test (Maris & Oostenveld 2007): points whose statistic exceeds the cluster-forming threshold (the critical value at `cluster_alpha`) are grouped into clusters of adjacent points (separately for positive and negative t values); the clusters are tested: the largest cluster mass (sum of the statistic over the points of the cluster) of each permutation. The most powerful method for effects extended over many points
 - `:max`: max-statistic test (tmax, Fmax; Blair & Karniski 1993, Groppe et al. 2011): the points are tested: the largest statistic of each permutation. Each significant point is a result by itself (strong control of the family-wise error rate), so the test shows where and when the effect occurs; more powerful for strong effects at few points, less for weak extended effects
+- `:tfce`: threshold-free cluster enhancement (Smith & Nichols 2009): the statistic of every point is replaced by its TFCE score, which is large for points that are strong or belong to an extended effect: `∫ e(h)^E · h^H dh` over all thresholds `h` from 0 to the statistic of the point (`e(h)`: number of points of the cluster of the point at the threshold `h`), and the points are tested as with `:max`. No cluster-forming threshold has to be chosen, and the test is powerful for both kinds of effects. The integral is calculated exactly (not in steps of `h`); F statistics are replaced by their square roots (the scale of t)
 
 The permutation test does not assume sphericity: the F statistics, the cluster-forming threshold and the point-wise p-values (`p`) of the repeated-measures and mixed ANOVAs are not corrected for it (see `mass_anova_rm()`, `mass_anova_mixed()`).
 
-Adjacency (`:cluster`): if the points have one dimension (e.g. time points), neighbouring points are adjacent. If they have more dimensions, the first one is channels: channels are adjacent as given by `ch_adj` (see `channel_adjacency()`; default: none, each channel forms its own clusters); in the other dimensions (time points, frequencies) neighbouring points are adjacent.
+Adjacency (`:cluster`, `:tfce`): if the points have one dimension (e.g. time points), neighbouring points are adjacent. If they have more dimensions, the first one is channels: channels are adjacent as given by `ch_adj` (see `channel_adjacency()`; default: none, each channel forms its own clusters); in the other dimensions (time points, frequencies) neighbouring points are adjacent.
 
 Tests:
 
@@ -34,7 +35,7 @@ Tests:
 # Arguments
 
 - `xs::AbstractArray{<:Real}...`: data: observations × points
-- `method::Symbol=:cluster`: method: `:cluster` or `:max` (see above)
+- `method::Symbol=:cluster`: method: `:cluster`, `:max` or `:tfce` (see above)
 - `test::Symbol=:auto`: test (see above); `:auto`: `:ttest` for one or two arrays, `:anova` for more
 - `effect::Symbol=:interaction`: effect of `:anova_mixed`: `:between`, `:within` or `:interaction`
 - `paired::Bool=false`: paired t-test (`:ttest` with two arrays)
@@ -43,7 +44,8 @@ Tests:
 - `nperm::Int64=1000`: number of permutations; the smallest possible p-value is `1 / (nperm + 1)`
 - `cluster_alpha::Real=0.05`: cluster-forming threshold (`:cluster`; point-wise p-value; two-tailed t-tests: `cluster_alpha / 2` in each tail)
 - `alpha::Real=0.05`: significance level of the clusters or points
-- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`; channels × channels) of the first dimension of the points
+- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, `:tfce`; channels × channels) of the first dimension of the points
+- `tfce_e::Real=0.5`, `tfce_h::Real=2`: exponents of the extent (E) and of the height (H) of `:tfce`; the default values are those of Smith & Nichols (2009)
 - `rng::AbstractRNG=Random.default_rng()`: random number generator (e.g. `Random.Xoshiro(1)` for reproducible results)
 
 # Returns
@@ -52,16 +54,17 @@ Named tuple:
 
 - `stat::Array{Float64}`: t or F statistic at every point
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
-- `p_adj::Array{Float64}`: corrected p-values: of every point (`:max`) or of the cluster of the point (`:cluster`; `NaN` outside clusters)
+- `p_adj::Array{Float64}`: corrected p-values: of every point (`:max`, `:tfce`) or of the cluster of the point (`:cluster`; `NaN` outside clusters)
 - `mask::BitArray`: significant points (`p_adj < alpha`)
-- `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (`:max`: the points with a larger statistic are significant; `Inf`: `nperm` is too small for `alpha`) of the statistic; t-tests: of its magnitude, in the direction of `tail`
-- `null::Vector{Float64}`: null distribution of the largest cluster mass (`:cluster`) or of the largest statistic (`:max`; t-tests: of the largest magnitude, `tail = :left`: of the largest `-t`)
-- `clusters::DataFrame`: one row per cluster (sorted by p-value): `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p`; empty for `:max`
-- `cluster_id::Array{Int64}`: cluster of every point (0: none)
+- `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (the points with a larger value are significant; `Inf`: `nperm` is too small for `alpha`) of the statistic (`:max`) or of the TFCE score (`:tfce`); t-tests: of its magnitude, in the direction of `tail`
+- `null::Vector{Float64}`: null distribution of the largest cluster mass (`:cluster`) of the largest statistic (`:max`; t-tests: of the largest magnitude, `tail = :left`: of the largest `-t`) or of the largest magnitude of the TFCE score (`:tfce`)
+- `clusters::DataFrame`: one row per cluster (sorted by p-value): `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p` (`:cluster`), otherwise empty
+- `cluster_id::Array{Int64}`: cluster of every point (`:cluster`; 0: none)
+- `tfce::Array{Float64}`: TFCE score of every point (`:tfce`; negative for negative t values, 0 for t values in the direction opposite to `tail`), otherwise empty
 
 # Notes
 
-A significant cluster indicates that the conditions or groups differ; its extent in channels and time is a description, not a test of where or when the effect starts (Sassenhagen & Draschkow 2019).
+A significant cluster indicates that the conditions or groups differ; its extent in channels and time is a description, not a test of where or when the effect starts (Sassenhagen & Draschkow 2019). The scores of `:tfce` also use the neighbouring points: the borders of the significant regions are less exact than those of `:max`.
 
 The more points are tested, the higher is the critical value of `:max`: limit the data to the channels and the time window of interest, chosen before the analysis.
 
@@ -82,14 +85,17 @@ c = mass_perm(x, y; paired = true, nperm = 500,
 # every point
 m = mass_perm(x, y; method = :max, paired = true)
 m.threshold
+t = mass_perm(x, y; method = :tfce, paired = true)
 ```
 
 # References
 
 - Blair RC, Karniski W. An alternative method for significance testing of waveform difference potentials. Psychophysiology. 1993;30(5):518-524.
+- Chen X, Weeda WD, Nichols TE, Goeman JJ. eTFCE: exact threshold-free cluster enhancement via fast cluster retrieval. arXiv:2603.03004. 2026.
 - Groppe DM, Urbach TP, Kutas M. Mass univariate analysis of event-related brain potentials/fields I: a critical tutorial review. Psychophysiology. 2011;48(12):1711-1725.
 - Maris E, Oostenveld R. Nonparametric statistical testing of EEG- and MEG-data. J Neurosci Methods. 2007;164(1):177-190.
 - Sassenhagen J, Draschkow D. Cluster-based permutation tests of MEG/EEG data do not establish significance of effect latency or location. Psychophysiology. 2019;56(6):e13335.
+- Smith SM, Nichols TE. Threshold-free cluster enhancement: addressing problems of smoothing, threshold dependence and localisation in cluster inference. NeuroImage. 2009;44(1):83-98.
 """
 function mass_perm(
     xs::AbstractArray{<:Real}...;
@@ -102,14 +108,18 @@ function mass_perm(
     nperm::Int64 = 1000,
     cluster_alpha::Real = 0.05,
     alpha::Real = 0.05,
+    tfce_e::Real = 0.5,
+    tfce_h::Real = 2,
     ch_adj::Union{Nothing, AbstractMatrix{Bool}} = nothing,
     rng::AbstractRNG = Random.default_rng(),
 )::NamedTuple
     # validate
     isempty(xs) && throw(ArgumentError("No data."))
-    _check_var(method, [:cluster, :max], "method")
-    method === :cluster || isnothing(ch_adj) ||
-        throw(ArgumentError("ch_adj is used only with method = :cluster."))
+    _check_var(method, [:cluster, :max, :tfce], "method")
+    method !== :max || isnothing(ch_adj) ||
+        throw(ArgumentError("ch_adj is not used with method = :max."))
+    tfce_e > 0 || throw(ArgumentError("tfce_e must be > 0."))
+    tfce_h > 0 || throw(ArgumentError("tfce_h must be > 0."))
     _check_var(test, [:auto, :ttest, :anova, :anova_rm, :anova_mixed], "test")
     _check_var(effect, [:between, :within, :interaction], "effect")
     _check_var(tail, [:both, :right, :left], "tail")
@@ -281,8 +291,8 @@ function mass_perm(
         isnothing(ch_adj) ? nothing :
         [Base.filter(!=(c), findall(@view ch_adj[c, :])) for c in axes(ch_adj, 1)]
 
-    # null distribution of the largest cluster mass or statistic (permutations drawn in advance, so
-    # that the result does not depend on the number of threads)
+    # null distribution of the largest cluster mass, statistic or TFCE score (permutations drawn in
+    # advance, so that the result does not depend on the number of threads)
     perms = [permf() for _ = 1:nperm]
     null = zeros(nperm)
     # statistics from the sums of the permuted data; with missing values: from the permuted data
@@ -312,10 +322,15 @@ function mass_perm(
         local s = similar(st)
         local id = zeros(Int64, length(st))
         local stack = Int64[]
+        local e = method === :tfce ? similar(st) : Float64[]
+        local buf = method === :tfce ? _tfce_buffers(length(st)) : nothing
         for i in r
             isnothing(fast!) ? (s = statf(perms[i])[1]) : fast!(s, perms[i])
             if method === :max
                 null[i] = _mp_max(s, tail)
+            elseif method === :tfce
+                _tfce!(e, s, sz, ftest, tail, nbr, tfce_e, tfce_h, buf)
+                null[i] = _mp_max(e, :both)
             else
                 local c = _cp_clusters(s, sz, thr, ftest, tail, nbr; id = id, stack = stack)
                 null[i] = isempty(c.mass) ? 0.0 : maximum(abs, c.mass)
@@ -323,9 +338,19 @@ function mass_perm(
         end
     end
 
-    if method === :max
+    score = zeros(ntuple(_ -> 0, length(sz)))
+    if method in (:max, :tfce)
         # p-value of every point
-        v = ftest || tail === :right ? st : tail === :left ? -st : abs.(st)
+        if method === :tfce
+            score = zeros(sz)
+            _tfce!(
+                vec(score), st, sz, ftest, tail, nbr, tfce_e, tfce_h,
+                _tfce_buffers(length(st)),
+            )
+        end
+        v =
+            method === :tfce ? vec(abs.(score)) :
+            ftest || tail === :right ? st : tail === :left ? -st : abs.(st)
         p_adj = _mp_p(v, null)
         thr = _mp_crit(null, alpha)
         isfinite(thr) || _warn(
@@ -362,6 +387,7 @@ function mass_perm(
         null = null,
         clusters = clusters,
         cluster_id = reshape(id, sz),
+        tfce = score,
     )
 end
 
@@ -383,7 +409,7 @@ function _mp_p(v::Vector{Float64}, null::Vector{Float64})::Vector{Float64}
     n = length(d)
     return map(v) do x
         isnan(x) && return NaN
-        return (1 + n - searchsortedfirst(d, x - 1e-10) + 1) / (n + 1)
+        return (1 + n - searchsortedfirst(d, x - 1e-10 * max(1, abs(x))) + 1) / (n + 1)
     end
 end
 
@@ -559,8 +585,7 @@ function _cp_label!(
     n0::Int64,
 )::Int64
     n = n0
-    nd = length(dims)
-    d0 = nd >= 2 ? 2 : 1
+    nb = Int64[]
     @inbounds for i in eachindex(st)
         (id[i] == 0 && s * st[i] > thr) || continue
         n += 1
@@ -568,27 +593,11 @@ function _cp_label!(
         push!(stack, i)
         while !isempty(stack)
             j = pop!(stack)
-            # neighbors along the grid
-            step = d0 == 2 ? dims[1] : 1
-            for d = d0:nd
-                c = (j - 1) ÷ step % dims[d] + 1
-                for k in (c > 1 ? j - step : 0, c < dims[d] ? j + step : 0)
-                    if k > 0 && id[k] == 0 && s * st[k] > thr
-                        id[k] = n
-                        push!(stack, k)
-                    end
-                end
-                step *= dims[d]
-            end
-            # neighboring channels
-            if !isnothing(nbr)
-                c = (j - 1) % dims[1] + 1
-                for ch in nbr[c]
-                    k = j + ch - c
-                    if id[k] == 0 && s * st[k] > thr
-                        id[k] = n
-                        push!(stack, k)
-                    end
+            _cp_neighbors!(nb, j, dims, nbr)
+            for k in nb
+                if id[k] == 0 && s * st[k] > thr
+                    id[k] = n
+                    push!(stack, k)
                 end
             end
         end
@@ -596,10 +605,109 @@ function _cp_label!(
     return n - n0
 end
 
+# numbers of the points adjacent to the point `j` (written to `nb`): neighbors along the grid (not
+# along the channels) and the same point of the neighboring channels
+function _cp_neighbors!(
+    nb::Vector{Int64},
+    j::Int64,
+    dims::Vector{Int64},
+    nbr::Union{Nothing, Vector{Vector{Int64}}},
+)::Nothing
+    empty!(nb)
+    nd = length(dims)
+    d0 = nd >= 2 ? 2 : 1
+    step = d0 == 2 ? dims[1] : 1
+    @inbounds for d = d0:nd
+        c = (j - 1) ÷ step % dims[d] + 1
+        c > 1 && push!(nb, j - step)
+        c < dims[d] && push!(nb, j + step)
+        step *= dims[d]
+    end
+    if !isnothing(nbr)
+        c = (j - 1) % dims[1] + 1
+        @inbounds for ch in nbr[c]
+            push!(nb, j + ch - c)
+        end
+    end
+    return nothing
+end
+
+# buffers of _tfce!() for `n` points: order of the points, root (disjoint sets), size and lowest
+# point of the clusters, next lower point at which the cluster changes, extent
+_tfce_buffers(n::Int64) = (;
+    ord = Int64[], root = zeros(Int64, n), size = zeros(Int64, n),
+    low = zeros(Int64, n),
+    next = zeros(Int64, n), ext = zeros(Int64, n), nb = Int64[],
+)
+
+# TFCE scores `out` of the statistic `st` (arguments as in _cp_clusters()): integral of
+# e(h)^E * h^H over the thresholds h from 0 to the statistic of the point, F: to its square root.
+# The points are added to the clusters from the highest to the lowest one. The extent of a cluster
+# changes only when a point is added to it, so the integral is the sum of the integrals between
+# these heights, calculated from the lowest to the highest point
+function _tfce!(
+    out::AbstractVector{Float64},
+    st::AbstractVector{Float64},
+    sz::Tuple,
+    ftest::Bool,
+    tail::Symbol,
+    nbr::Union{Nothing, Vector{Vector{Int64}}},
+    E::Real,
+    H::Real,
+    b::NamedTuple,
+)::Nothing
+    dims = collect(Int64, sz)
+    map!(x -> isnan(x) ? NaN : 0.0, out, st)
+    signs = ftest || tail === :right ? (1,) : tail === :left ? (-1,) : (1, -1)
+    h1 = Float64(H + 1)
+    height(i, s) = ftest ? sqrt(st[i]) : s * st[i]
+    function find(i)
+        @inbounds while b.root[i] != i
+            b.root[i] = b.root[b.root[i]]
+            i = b.root[i]
+        end
+        return i
+    end
+    @inbounds for s in signs
+        empty!(b.ord)
+        for i in eachindex(st)
+            s * st[i] > 0 && push!(b.ord, i)
+        end
+        sort!(b.ord; by = i -> s * st[i], rev = true)
+        fill!(b.root, 0)
+        for i in b.ord
+            b.root[i] = i
+            b.size[i] = 1
+            b.low[i] = i
+            b.next[i] = 0
+            r = i
+            _cp_neighbors!(b.nb, i, dims, nbr)
+            for k in b.nb
+                b.root[k] == 0 && continue
+                q = find(k)
+                q == r && continue
+                # the cluster of the neighbor ends here
+                b.next[b.low[q]] = i
+                b.size[q] > b.size[r] && ((q, r) = (r, q))
+                b.root[q] = r
+                b.size[r] += b.size[q]
+                b.low[r] = i
+            end
+            b.ext[i] = b.size[r]
+        end
+        for i in Iterators.reverse(b.ord)
+            j = b.next[i]
+            lo, below = j == 0 ? (0.0, 0.0) : (height(j, s)^h1, abs(out[j]))
+            out[i] = s * (below + b.ext[i]^Float64(E) * (height(i, s)^h1 - lo) / h1)
+        end
+    end
+    return nothing
+end
+
 """
     channel_adjacency(obj; <keyword arguments>)
 
-Channel adjacency for `mass_perm()` (`method = :cluster`): channels are adjacent if the distance of their locations (on the unit sphere) is at most `dist`.
+Channel adjacency for `mass_perm()` (`method = :cluster` and `:tfce`): channels are adjacent if the distance of their locations (on the unit sphere) is at most `dist`.
 
 # Arguments
 

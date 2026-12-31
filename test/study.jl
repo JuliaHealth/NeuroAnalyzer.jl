@@ -1002,6 +1002,16 @@ rm = study_stats(st, :avg; condition = "a", levels = ["p", "c"], correction = :m
     tail = :right, nperm = 50, rng = Random.Xoshiro(1))
 @test rm.test === :ttest && size(rm.p_adj) == size(rm.stat)
 
+@info "Test: study_stats(; correction = :tfce)"
+rt_ = study_stats(st, :avg; factor = :condition, correction = :tfce, nperm = 100,
+    rng = Random.Xoshiro(1))
+@test rt_.correction === :tfce && isequal(rt_.stat, rn.stat) && rt_.sphericity === :none
+@test size(rt_.tfce) == size(rt_.stat) && rt_.mask == (abs.(rt_.tfce) .> rt_.threshold)
+@test isempty(rn.tfce) && isempty(rm.tfce)
+@test plot_study_stats(rt_; value = :tfce) isa GLMakie.Figure
+@test_throws ArgumentError plot_study_stats(rn; value = :tfce)
+@test_throws ArgumentError cluster_summary(rt_)
+
 @info "Test: plot_study_stats()"
 lbl = ["O1", "Fp1-avg", "Cz", "T3", "Fz", "F4", "F7", "P3", "EOG", "Pz", "F3"]
 @test lbl[NA._region_order(lbl)] ==
@@ -1264,6 +1274,10 @@ study_measure!(sfc, :fc; ch = ["Fp1", "Cz"], fun = :ppc, flo = (4, 8), fhi = (16
 @test_throws ArgumentError study_measure!(sfc, :fc; ch = "Cz", fun = :plv)
 @test_throws ArgumentError study_measure!(sfc, :avg; ch = "all", fun = :plv)
 @test_throws ArgumentError study_stats(sfc, :wpli)
+# TFCE with pair adjacency
+rfc = study_stats(sfc, :plv; factor = :condition, correction = :tfce, nperm = 20,
+    rng = Random.Xoshiro(1))
+@test size(rfc.tfce) == size(rfc.stat) == (6, 1)
 # statistics: one test per pair; cluster test with pair adjacency (network-based statistic)
 rfc = study_stats(sfc, :plv; factor = :condition, correction = :fdr)
 @test rfc.kind === :fc && rfc.measure === :plv && size(rfc.stat) == (6, 1)

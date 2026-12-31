@@ -597,6 +597,7 @@ Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-
     - `:stat`: t (diverging color scale, symmetric around 0) or F statistic
     - `:p`: point-wise p-values, as -log₁₀(p)
     - `:p_adj`: corrected p-values, as -log₁₀(p) (for `correction = :cluster` the p-values of the clusters; points outside clusters are empty)
+    - `:tfce`: TFCE scores (`correction = :tfce`; color scale as for `:stat`)
 - `sig::Symbol=:outline`: significant points: `:outline` (outline of the significant regions), `:dim` (non-significant points dimmed), `:both` or `:none`
 - `order::Symbol=:region`: order of the channels: `:region` (standard 10-20/10-10 labels grouped into frontal, central, temporal, parietal and occipital regions, from left to right within a region; other channels follow in their order) or `:none` (the order of `st.labels`)
 - `ch::Union{Nothing, String}=nothing`: channel of a `:tf`, `:itpc` or `:erds` result (frequency × time image)
@@ -604,7 +605,7 @@ Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-
 - `ylabel::String="default"`: y-axis label
 - `title::String="default"`: plot title
 - `cb_title::String="default"`: color bar title
-- `cmap::Union{Nothing, Symbol}=nothing`: color map; `nothing`: `:bluesreds` for t statistics, otherwise `:viridis`
+- `cmap::Union{Nothing, Symbol}=nothing`: color map; `nothing`: `:bluesreds` for t statistics and their TFCE scores, otherwise `:viridis`
 - `mono::Bool=false`: if `true`, use a monochrome palette
 - `gui::Bool=true`: if `true`, the plot is interactive: channel or frequency, time or frequency, and value under the mouse cursor
 
@@ -633,7 +634,11 @@ function plot_study_stats(
     # validate
     all(k -> haskey(st, k), (:kind, :test, :stat, :p, :p_adj, :mask, :labels, :levels)) ||
         throw(ArgumentError("st must be a result of study_stats()."))
-    _check_var(value, [:stat, :p, :p_adj], "value")
+    _check_var(value, [:stat, :p, :p_adj, :tfce], "value")
+    value !== :tfce || st.correction === :tfce ||
+        throw(
+            ArgumentError("value = :tfce requires a result with correction = :tfce."),
+        )
     _check_var(sig, [:outline, :dim, :both, :none], "sig")
     _check_var(order, [:region, :none], "order")
     st.kind in _STUDY_PAIR_KINDS && throw(
@@ -643,7 +648,9 @@ function plot_study_stats(
     )
     tf = st.kind in (:tf, :itpc, :erds)
 
-    V = value === :stat ? st.stat : value === :p ? st.p : st.p_adj
+    V =
+        value === :stat ? st.stat :
+        value === :tfce ? st.tfce : value === :p ? st.p : st.p_adj
     M = st.mask
     if tf
         isnothing(ch) &&
@@ -669,14 +676,14 @@ function plot_study_stats(
         msk = permutedims(M[ord, :])
         ylab = st.labels[ord]
     end
-    value === :stat || (img = map(p -> isnan(p) ? NaN : -log10(max(p, eps())), img))
+    value in (:stat, :tfce) || (img = map(p -> isnan(p) ? NaN : -log10(max(p, eps())), img))
 
     # color scale
     is_t = _study_stats_t(st)
     fin = Base.filter(isfinite, img)
     vmax = isempty(fin) ? 1.0 : maximum(abs, fin)
     vmax > 0 || (vmax = 1.0)
-    if value === :stat && is_t
+    if value in (:stat, :tfce) && is_t
         crange = (-vmax, vmax)
         cm = something(cmap, :bluesreds)
     else
@@ -685,7 +692,9 @@ function plot_study_stats(
     end
 
     stat_name = is_t ? "t" : "F"
-    vname = value === :stat ? stat_name : value === :p ? "-log₁₀(p)" : "-log₁₀(p adj.)"
+    vname =
+        value === :stat ? stat_name :
+        value === :tfce ? "TFCE" : value === :p ? "-log₁₀(p)" : "-log₁₀(p adj.)"
     lv = _study_stats_label(st)
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,

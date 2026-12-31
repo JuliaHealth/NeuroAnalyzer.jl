@@ -747,6 +747,80 @@ end
 @test_throws ArgumentError mass_perm(mp_a; method = :max, ch_adj = trues(3, 3))
 @test_throws ArgumentError mass_perm(mp_a, mp_b, mp_c; method = :max, tail = :left)
 
+@info "Test: mass_perm(; method = :tfce)"
+# scores of small examples: integral of √(extent) · h² between the heights of the points
+function tf_s(st, sz; nbr = nothing, ftest = false, tail = :both, E = 0.5, H = 2)
+    e = zeros(length(st))
+    NA._tfce!(e, st, sz, ftest, tail, nbr, E, H, NA._tfce_buffers(length(st)))
+    return e
+end
+tf_i(a, b, n) = sqrt(n) * (b^3 - a^3) / 3
+@test tf_s([1.0, 2, 1], (3,)) ≈
+      [tf_i(0, 1, 3), tf_i(0, 1, 3) + tf_i(1, 2, 1), tf_i(0, 1, 3)]
+# two peaks joined below 1, positive and negative values, missing value
+tf_x = [3.0, 1, 2, 0, -1, -2, NaN, -1]
+tf_y = [
+    tf_i(0, 1, 3) + tf_i(1, 3, 1), tf_i(0, 1, 3), tf_i(0, 1, 3) + tf_i(1, 2, 1), 0,
+    -tf_i(0, 1, 2), -tf_i(0, 1, 2) - tf_i(1, 2, 1), NaN, -tf_i(0, 1, 1),
+]
+@test isapprox(tf_s(tf_x, (8,)), tf_y; nans = true)
+@test isapprox(tf_s(-tf_x, (8,)), -tf_y; nans = true)
+@test isapprox(tf_s(tf_x, (8,); tail = :right), max.(tf_y, 0); nans = true)
+@test isapprox(tf_s(tf_x, (8,); tail = :left), min.(tf_y, 0); nans = true)
+# exponents; F: square root
+@test tf_s([1.0, 2], (2,); E = 1, H = 1) ≈ [2 * 1 / 2, 2 * 1 / 2 + (4 - 1) / 2]
+@test tf_s([1.0, 4, 1], (3,); ftest = true) ≈ tf_s([1.0, 2, 1], (3,))
+# channels × time points: connected only by the channel adjacency
+tf_z = [1.0 0 0; 2 0 1]
+@test tf_s(vec(tf_z), (2, 3)) ≈ [tf_i(0, 1, 1), tf_i(0, 2, 1), 0, 0, 0, tf_i(0, 1, 1)]
+@test tf_s(vec(tf_z), (2, 3); nbr = [[2], [1]]) ≈
+      [tf_i(0, 1, 2), tf_i(0, 1, 2) + tf_i(1, 2, 1), 0, 0, 0, tf_i(0, 1, 1)]
+# random data (3 dimensions) and the sum over many thresholds
+tf_r = randn(Xoshiro(1), 4 * 6 * 7)
+tf_n = [[2], [1, 3], [2], Int64[]]
+tf_b = zeros(length(tf_r))
+for h = 0.0025:0.005:maximum(abs, tf_r)
+    local c = NA._cp_clusters(tf_r, (4, 6, 7), h, false, :both, tf_n)
+    local n = NA._cp_sizes(c.id, length(c.sign))
+    for i in eachindex(tf_r)
+        c.id[i] > 0 && (tf_b[i] += c.sign[c.id[i]] * sqrt(n[c.id[i]]) * h^2 * 0.005)
+    end
+end
+@test tf_s(tf_r, (4, 6, 7); nbr = tf_n) ≈ tf_b rtol = 0.01
+# permutation test
+tf_c = randn(Xoshiro(32), 12, 4, 40)
+tf_a = randn(Xoshiro(31), 14, 4, 40)
+tf_a[:, 2:3, 15:25] .+= 1.2
+tf_adj = [abs(i - j) == 1 for i = 1:4, j = 1:4]
+r = mass_perm(tf_a; method = :tfce, ch_adj = tf_adj, rng = Xoshiro(1))
+@test r.tfce ≈ reshape(
+    tf_s(vec(r.stat), (4, 40); nbr = [[2], [1, 3], [2, 4], [3]]), 4, 40)
+@test r.p_adj ≈ [(1 + count(>=(abs(e) - 1e-9), r.null)) / 1001 for e in r.tfce]
+@test r.mask == (r.p_adj .< 0.05) == (abs.(r.tfce) .> r.threshold)
+@test count(r.mask[2:3, 15:25]) >= 18 && count(r.mask) <= 28
+@test DataFrames.nrow(r.clusters) == 0 && all(iszero, r.cluster_id)
+@test size(mass_perm(tf_a; nperm = 5).tfce) == (0, 0)
+@test mass_perm(tf_a; method = :tfce, nperm = 50, rng = Xoshiro(3)).null ==
+      mass_perm(tf_a; method = :tfce, nperm = 50, rng = Xoshiro(3)).null
+@test !any(mass_perm(tf_a; method = :tfce, tail = :left, rng = Xoshiro(1)).mask[2:3, 15:25])
+# F: scores of the square roots, not negative
+r = mass_perm(tf_a, tf_c, 2 .* tf_c; method = :tfce, nperm = 20)
+@test r.tfce ≈ reshape(tf_s(sqrt.(vec(r.stat)), (4, 40)), 4, 40)
+# missing channel
+tf_d = copy(tf_a)
+tf_d[:, 1, :] .= NaN
+r = mass_perm(tf_d; method = :tfce, ch_adj = tf_adj, nperm = 100, rng = Xoshiro(1))
+@test all(isnan, r.p_adj[1, :]) && all(isfinite, r.null) && any(r.mask[2, :])
+# family-wise error rate under the null hypothesis (nominal 0.05)
+fp = count(1:200) do s
+    d = randn(Xoshiro(500 + s), 12, 3, 40)
+    return any(mass_perm(d; method = :tfce, nperm = 200, rng = Xoshiro(s)).mask)
+end
+@test 0.01 <= fp / 200 <= 0.1
+@test_throws ArgumentError mass_perm(tf_a; method = :tfce, tfce_e = 0)
+@test_throws ArgumentError mass_perm(tf_a; method = :tfce, tfce_h = -1)
+@test_throws ArgumentError mass_perm(tf_a; method = :tfce, ch_adj = trues(3, 3))
+
 @info "Test: channel_adjacency()"
 eeg = import_edf(joinpath(testfiles_path, "eeg", "eeg-test-edf.edf"))
 load_locs!(eeg;
