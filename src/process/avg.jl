@@ -13,7 +13,7 @@ Average EEG, iEEG, MEG, NIRS or MEP epochs and prepend the average as epoch 1. N
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
 - `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds; when not `(0, 0)` the mean of this window is subtracted from the signal
 - `blfirst::Bool=false`: when `true`, subtract the baseline from each epoch before averaging; when `false`, subtract the baseline from the averaged epoch only
-- `condition::Union{Nothing, String, Vector{String}, Regex}=nothing`: average only the epochs of these condition(s) (epoch metadata, see `get_epochs()`); `nothing`: all epochs
+- `condition::Union{Nothing, String, Vector{String}, Regex}=nothing`: average only the epochs of these condition(s) or bin(s) (epoch metadata, see `get_epochs()`, `assign_bins()`); `nothing`: all epochs
 - `rejected::Bool=false`: if `true`, include the epochs marked as rejected (`obj.epochs.reject`, see `epoch_reject!()`); by default they are removed
 - `plus_minus::Bool=false`: if `true`, calculate the plus-minus average (noise estimate) instead of the average, see Notes
 
@@ -67,7 +67,7 @@ Average EEG, iEEG, MEG, NIRS or MEP epochs in-place and prepend the average as e
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
 - `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds; when not `(0, 0)` the mean of this window is subtracted from the signal
 - `blfirst::Bool=false`: when `true`, subtract the baseline from each epoch before averaging; when `false`, subtract the baseline from the averaged epoch only
-- `condition::Union{Nothing, String, Vector{String}, Regex}=nothing`: average only the epochs of these condition(s) (epoch metadata, see `get_epochs()`); `nothing`: all epochs
+- `condition::Union{Nothing, String, Vector{String}, Regex}=nothing`: average only the epochs of these condition(s) or bin(s) (epoch metadata, see `get_epochs()`, `assign_bins()`); `nothing`: all epochs
 - `rejected::Bool=false`: if `true`, include the epochs marked as rejected (`obj.epochs.reject`, see `epoch_reject!()`); by default they are removed
 - `plus_minus::Bool=false`: if `true`, calculate the plus-minus average (noise estimate) instead of the average, see Notes
 
@@ -177,6 +177,15 @@ function average_epochs!(
         allequal(ep_tbl[!, k]) || continue
         obj.epochs[1, k] = ep_tbl[1, k]
         any(ismissing, obj.epochs[!, k]) || DataFrames.disallowmissing!(obj.epochs, k)
+    end
+
+    # (average of selected bins: named after them)
+    if !isnothing(condition)
+        b = Base.filter(x -> _bin_match(x, condition), _bin_names(ep_tbl))
+        if !isempty(b)
+            obj.epochs[1, :condition] = obj.epochs[1, :bins] = join(b, ";")
+            DataFrames.disallowmissing!(obj.epochs, :bins; error = false)
+        end
     end
 
     # prepend the trial average as epoch 1; original epochs follow

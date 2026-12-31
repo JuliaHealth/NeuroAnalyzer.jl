@@ -520,7 +520,7 @@ function study_overview(
         end
     end
     any(ok) || throw(ArgumentError("No recording could be loaded."))
-    conds = unique(reduce(vcat, [string.(e.condition) for e in ep]))
+    conds = unique(reduce(vcat, _conditions.(ep)))
 
     recs = DataFrame(
         :subject      => d.subject,
@@ -540,8 +540,8 @@ function study_overview(
         :group      => repeat(d.group; inner = length(conds)),
         :include    => repeat(d.include; inner = length(conds)),
         :condition  => repeat(conds, nr),
-        :n_epochs   => [count((ep[k].condition .== c) .& .!ep[k].reject) for k = 1:nr for c in conds],
-        :n_rejected => [count((ep[k].condition .== c) .& ep[k].reject) for k = 1:nr for c in conds],
+        :n_epochs   => [count(_in_condition(ep[k], c) .& .!ep[k].reject) for k = 1:nr for c in conds],
+        :n_rejected => [count(_in_condition(ep[k], c) .& ep[k].reject) for k = 1:nr for c in conds],
     )
     B = falses(nr, length(labels_all))
     for k = 1:nr, b in bad[k]

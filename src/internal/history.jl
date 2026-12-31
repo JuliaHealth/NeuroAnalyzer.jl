@@ -7,7 +7,17 @@
 # values that are stored in the history (as Julia code, `repr`)
 _hist_ok(v)::Bool =
     v isa
-    Union{Nothing, Missing, Bool, Number, AbstractString, Symbol, Regex, AbstractRange} ||
+    Union{
+        Nothing,
+        Missing,
+        Bool,
+        Number,
+        AbstractString,
+        Symbol,
+        Regex,
+        AbstractRange,
+        NA.BIN,
+    } ||
     (v isa Tuple && all(_hist_ok, v)) ||
     (v isa NamedTuple && all(_hist_ok, values(v))) ||
     (v isa AbstractArray && ndims(v) <= 2 && length(v) <= 256 && all(_hist_ok, v)) ||

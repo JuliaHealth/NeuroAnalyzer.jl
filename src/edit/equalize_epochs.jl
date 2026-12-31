@@ -92,11 +92,17 @@ function equalize_epochs!(
     length(cond) >= 2 ||
         throw(ArgumentError("At least 2 conditions are required (found: $(length(cond)))."))
     for c in cond
-        c in epoch_conditions(obj) || throw(ArgumentError("Condition $c not found."))
+        isempty(get_epochs(obj; condition = c, rejected = true)) &&
+            throw(ArgumentError("Condition $c not found."))
     end
 
     # epochs of each condition (not rejected)
     ep_c = [get_epochs(obj; condition = c) for c in cond]
+    allunique(reduce(vcat, ep_c)) || throw(
+        ArgumentError(
+            "Some epochs are in several of the conditions $(join(cond, ", ")) (bins); select conditions without common epochs.",
+        ),
+    )
     n = minimum(length, ep_c)
     n > 0 || throw(
         ArgumentError(

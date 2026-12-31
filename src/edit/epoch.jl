@@ -10,13 +10,14 @@ export subepoch!
 
 Return a copy of `obj` split into epochs.
 
-Epochs are created either by splitting at marker positions (when `marker_value` is specified) or by dividing the signal into fixed-length windows (`ep_len`). Marker-based epochs get a condition label (epoch metadata, `obj.epochs.condition`; see `get_epochs()`, `epoch_conditions()`). The onsets of the epochs in the recording (`obj.epochs.onset`) include the pauses of the recording if their length is known (`boundary` markers `"gap: … s"`).
+Epochs are created either by splitting at marker positions (when `marker_value` or `bins` is specified) or by dividing the signal into fixed-length windows (`ep_len`). Marker-based epochs get a condition label (epoch metadata, `obj.epochs.condition`; see `get_epochs()`, `epoch_conditions()`). The extra columns of their markers (e.g. `trial_type` of BIDS events, `response_time` and `correct`, see `match_responses()`) are copied to the epoch metadata. The onsets of the epochs in the recording (`obj.epochs.onset`) include the pauses of the recording if their length is known (`boundary` markers `"gap: … s"`).
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be continuous (1 epoch)
 - `marker_value::Union{String, Vector{String}, Regex}=""`: value(s) of the markers to split at: one value, a list of values or a regular expression (e.g. `r"^s7"`); if empty, split by `ep_len`
 - `marker_type::String=""`: if not empty, only markers of this type are used (e.g. `"stim"`, so that an annotation with the same value is not used)
+- `bins::Union{Nothing, Symbol, String, Vector{String}}=nothing`: instead of `marker_value`: split at the events (markers) of these bins (see `assign_bins()`): `:all` or name(s) of the bins; an event in several bins gives one epoch, its bins are stored in the epoch metadata (`obj.epochs.bins`)
 - `offset::Real=0`: time offset in seconds for marker-based epoching (each epoch begins at `marker_time - offset`)
 - `ep_len::Union{Real, Nothing}=nothing`: epoch length in seconds
 - `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, epochs that overlap a bad segment (marker of type `"BAD"`, also one that begins before the epoch) of all channels are skipped, epochs that overlap a bad segment of some channels are marked as rejected (`obj.epochs.reject`) (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
@@ -32,7 +33,7 @@ Epochs are created either by splitting at marker positions (when `marker_value` 
 
 # See also
 
-`merge_epochs()`, `subepoch()`, `epoch_ts()`, `get_epochs()`, `epoch_reject()`, `average_epochs()`
+`merge_epochs()`, `subepoch()`, `epoch_ts()`, `get_epochs()`, `epoch_reject()`, `average_epochs()`, `match_responses()`, `assign_bins()`
 
 # Examples
 
@@ -47,6 +48,12 @@ e = epoch(eeg; marker_value = ["s70", "s71"], offset = 0.2, ep_len = 1)
 ```
 
 ```julia
+# epochs of the events in bins
+eeg = assign_bins(eeg, bin("target after standard", "s71"; prev = "s70"))
+e = epoch(eeg; bins = :all, offset = 0.2, ep_len = 1)
+```
+
+```julia
 # epochs of 2 s within long markers
 e = epoch(eeg; marker_value = "eyes closed", ep_len = 2, split = true)
 ```
@@ -55,6 +62,7 @@ function epoch(
     obj::NA.NEURO;
     marker_value::Union{String, Vector{String}, Regex} = "",
     marker_type::String = "",
+    bins::Union{Nothing, Symbol, String, Vector{String}} = nothing,
     offset::Real = 0,
     ep_len::Union{Real, Nothing} = nothing,
     overlap::Real = 0,
@@ -70,6 +78,7 @@ function epoch(
         obj_new;
         marker_value = marker_value,
         marker_type = marker_type,
+        bins = bins,
         offset = offset,
         ep_len = ep_len,
         overlap = overlap,
@@ -88,13 +97,14 @@ end
 
 Split `obj` into epochs in-place.
 
-Epochs are created either by splitting at marker positions (when `marker_value` is specified) or by dividing the signal into fixed-length windows (`ep_len`). Marker-based epochs get a condition label (epoch metadata, `obj.epochs.condition`; see `get_epochs()`, `epoch_conditions()`). The onsets of the epochs in the recording (`obj.epochs.onset`) include the pauses of the recording if their length is known (`boundary` markers `"gap: … s"`).
+Epochs are created either by splitting at marker positions (when `marker_value` or `bins` is specified) or by dividing the signal into fixed-length windows (`ep_len`). Marker-based epochs get a condition label (epoch metadata, `obj.epochs.condition`; see `get_epochs()`, `epoch_conditions()`). The extra columns of their markers (e.g. `trial_type` of BIDS events, `response_time` and `correct`, see `match_responses()`) are copied to the epoch metadata. The onsets of the epochs in the recording (`obj.epochs.onset`) include the pauses of the recording if their length is known (`boundary` markers `"gap: … s"`).
 
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; must be continuous (1 epoch); modified in-place
 - `marker_value::Union{String, Vector{String}, Regex}=""`: value(s) of the markers to split at: one value, a list of values or a regular expression (e.g. `r"^s7"`); if empty, split by `ep_len`
 - `marker_type::String=""`: if not empty, only markers of this type are used (e.g. `"stim"`, so that an annotation with the same value is not used)
+- `bins::Union{Nothing, Symbol, String, Vector{String}}=nothing`: instead of `marker_value`: split at the events (markers) of these bins (see `assign_bins()`): `:all` or name(s) of the bins; an event in several bins gives one epoch, its bins are stored in the epoch metadata (`obj.epochs.bins`)
 - `offset::Real=0`: time offset in seconds for marker-based epoching (each epoch begins at `marker_time - offset`)
 - `ep_len::Union{Real, Nothing}=nothing`: epoch length in seconds
 - `exclude_bad_segments::Bool=NeuroAnalyzer.exclude_bad_segments`: if `true`, epochs that overlap a bad segment (marker of type `"BAD"`, also one that begins before the epoch) of all channels are skipped, epochs that overlap a bad segment of some channels are marked as rejected (`obj.epochs.reject`) (default: the `exclude_bad_segments` preference, see `set_exclude_bad_segments()`)
@@ -110,7 +120,7 @@ Epochs are created either by splitting at marker positions (when `marker_value` 
 
 # See also
 
-`merge_epochs()`, `subepoch()`, `epoch_ts()`, `get_epochs()`, `epoch_reject()`, `average_epochs()`
+`merge_epochs()`, `subepoch()`, `epoch_ts()`, `get_epochs()`, `epoch_reject()`, `average_epochs()`, `match_responses()`, `assign_bins()`
 
 # Examples
 
@@ -125,6 +135,12 @@ epoch!(eeg; marker_value = ["s70", "s71"], offset = 0.2, ep_len = 1)
 ```
 
 ```julia
+# epochs of the events in bins
+assign_bins!(eeg, bin("target after standard", "s71"; prev = "s70"))
+epoch!(eeg; bins = :all, offset = 0.2, ep_len = 1)
+```
+
+```julia
 # epochs of 2 s within long markers
 epoch!(eeg; marker_value = "eyes closed", ep_len = 2, split = true)
 ```
@@ -133,6 +149,7 @@ function epoch!(
     obj::NA.NEURO;
     marker_value::Union{String, Vector{String}, Regex} = "",
     marker_type::String = "",
+    bins::Union{Nothing, Symbol, String, Vector{String}} = nothing,
     offset::Real = 0,
     ep_len::Union{Real, Nothing} = nothing,
     overlap::Real = 0,
@@ -148,10 +165,16 @@ function epoch!(
     overlap >= 0 || throw(ArgumentError("overlap must be ≥ 0."))
     # marker-based epoching
     by_marker = !(marker_value isa String && marker_value == "")
+    if !isnothing(bins)
+        by_marker &&
+            throw(ArgumentError("bins and marker_value cannot be used together."))
+        bins isa Symbol && _check_var(bins, [:all], "bins")
+        by_marker = true
+    end
     marker_value isa Vector && isempty(marker_value) &&
         throw(ArgumentError("marker_value must not be an empty list."))
     !split || by_marker ||
-        throw(ArgumentError("split requires marker_value."))
+        throw(ArgumentError("split requires marker_value or bins."))
     !split || offset == 0 ||
         throw(ArgumentError("offset must be 0 with split = true."))
     overlap == 0 || ((!by_marker || split) && !isnothing(ep_len)) ||
@@ -184,12 +207,34 @@ function epoch!(
             throw(ArgumentError("ep_len must be specified for marker-based epoching."))
 
         mrk_sel = _marker_select(obj.markers, marker_value, marker_type)
-        any(mrk_sel) || throw(
-            ArgumentError(
-                "Marker $(repr(marker_value))" *
-                (marker_type == "" ? "" : " of type '$marker_type'") * " not found.",
-            ),
-        )
+        if isnothing(bins)
+            any(mrk_sel) || throw(
+                ArgumentError(
+                    "Marker $(repr(marker_value))" *
+                    (marker_type == "" ? "" : " of type '$marker_type'") *
+                    " not found.",
+                ),
+            )
+        else
+            # events of the bins
+            mrk_bins = _bins(obj.markers)
+            bin_all = _bin_names(obj.markers)
+            isempty(bin_all) &&
+                throw(ArgumentError("OBJ has no events in bins, see assign_bins()."))
+            bin_sel = bins isa Symbol ? bin_all : bins isa String ? [bins] : bins
+            for b in bin_sel
+                b in bin_all || throw(
+                    ArgumentError(
+                        "Bin $(repr(b)) not found or without events; bins: $(join(bin_all, ", ")).",
+                    ),
+                )
+            end
+            mrk_sel .&= [any(in(bin_sel), b) for b in mrk_bins]
+            any(mrk_sel) ||
+                throw(ArgumentError("No events of type '$marker_type' in the bins."))
+            # (only the selected bins are kept)
+            mrk0[!, :bins] = [join(filter(in(bin_sel), b), ";") for b in mrk_bins]
+        end
         # condition label of each selected marker
         mrk_cond = _marker_conditions(obj.markers, condition)
         mrk_idx  = findall(mrk_sel)
@@ -244,6 +289,7 @@ function epoch!(
             (ep_starts .>= 1) .& (ep_starts .+ t2n(ep_len, fs) .- 1 .<= signal_len(obj))
         ep_starts = ep_starts[ep_keep]
         ep_cond = mrk_cond[mrk_idx][ep_keep]
+        ep_mrk = mrk_idx[ep_keep]
 
     else
         # fixed-length epoching
@@ -289,6 +335,7 @@ function epoch!(
         end
         # (condition of the signal, e.g. of a block cropped by markers)
         ep_cond = fill(ep_tbl[1, :condition], length(ep_starts))
+        ep_mrk = Int64[]
     end
 
     size(epochs, 3) == length(ep_starts) ||
@@ -301,6 +348,15 @@ function epoch!(
         # (with the pauses of the recording before each epoch)
         :onset     => [onset0 + (s - 1) / fs + _gap_time(gaps, 1, s) for s in ep_starts],
     )
+    # extra columns of the markers (e.g. response_time), without the empty ones
+    for c in _marker_extra_cols(mrk0)
+        (isempty(ep_mrk) || c in names(obj.epochs)) && continue
+        x = mrk0[ep_mrk, c]
+        c == "bins" && (x = coalesce.(x, ""))
+        all(y -> ismissing(y) || (c == "bins" && isempty(y)), x) && continue
+        obj.epochs[!, c] = any(ismissing, x) ? x : DataFrames.disallowmissing(x)
+    end
+    _check_bin_names(ep_cond, _bins(obj.epochs))
     obj.time_pts, obj.epoch_time = _get_t(obj)
     obj.epoch_time .-= offset
 
@@ -310,6 +366,7 @@ function epoch!(
         (;
             marker_value,
             marker_type,
+            bins,
             offset,
             ep_len,
             overlap,

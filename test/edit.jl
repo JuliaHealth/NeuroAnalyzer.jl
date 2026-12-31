@@ -589,6 +589,293 @@ add_marker!(eeg_mrk; type = "test", start = 1988, len = 1, value = "test")
 edit_marker!(eeg_mrk; n = 45, new_type = "TEST", start = 1989, len = 1)
 @test eeg_mrk.markers[45, :type] == "TEST"
 
+@info "Test: match_responses(), match_responses!()"
+# 20 s, 100 Hz; times of the responses are known
+rs_obj(m) = begin
+    o = create_object(; data_type = "eeg")
+    create_data!(o; data = zeros(1, 2000, 1), fs = 100, type = "eeg")
+    add_markers(o;
+        markers = DataFrame(
+            :type => first.(m), :start => getindex.(m, 2),
+            :length => fill(0.0, length(m)),
+            :value => last.(m), :channel => [String[] for _ in m],
+        ),
+    )
+end
+rs = rs_obj([
+    ("stim", 1.0, "s1"), ("resp", 1.5, "r1"),                       # correct
+    ("stim", 3.0, "s1"), ("resp", 3.4, "r2"), ("resp", 3.6, "r1"),  # first response is wrong
+    ("stim", 5.0, "s2"), ("resp", 5.1, "r2"), ("resp", 6.0, "r2"),  # too early, upper limit
+    ("stim", 8.0, "s1"),                                            # no response
+    ("stim", 10.0, "n"),                                            # no-go: correct
+    ("stim", 12.0, "n"), ("resp", 12.3, "r1"),                      # no-go: incorrect
+    ("stim", 14.0, "s1"), ("boundary", 14.2, "gap: 5 s"), ("resp", 14.5, "r1"), # after a pause
+    ("stim", 16.0, "s1"), ("stim", 16.5, "s2"), ("resp", 16.9, "r2"), # two windows
+])
+rs_c = Dict("s1" => "r1", "s2" => ["r2"], "n" => String[])
+rs2 = match_responses(
+    rs;
+    stim = ["s1", "s2", "n"],
+    resp = r"^r",
+    t = (0.2, 1),
+    correct = rs_c,
+)
+@test !("response" in names(rs.markers))
+rs_s = rs2.markers[in(["s1", "s2", "n"]).(rs2.markers.value), :]
+@test isequal(
+    rs_s.response_time, [0.5, 0.4, 1.0, missing, missing, 0.3, missing, missing, 0.4],
+)
+@test isequal(
+    rs_s.response, ["r1", "r2", "r2", missing, missing, "r1", missing, missing, "r2"],
+)
+@test rs_s.correct == [true, false, true, false, true, false, false, false, true]
+# the other markers have no values
+@test all(ismissing, rs2.markers.correct[startswith.(rs2.markers.value, "r")])
+@test startswith(rs2.history[end], "match_responses(obj; stim=")
+# several calls: only the rows of the selected stimuli are changed; rows in any order
+rs3 = deepcopy(rs)
+rs3.markers = rs3.markers[end:-1:1, :]
+match_responses!(rs3; stim = "s1", resp = r"^r", t = (0.2, 1), correct = rs_c)
+match_responses!(
+    rs3; stim = ["s2", "n"], resp = r"^r", t = (0.2, 1), correct = rs_c, stim_type = "stim",
+)
+rs_m = sort(rs3.markers, :start)
+# (here the response in two windows is given to both stimuli, in separate calls)
+@test isequal(rs_m.response_time[1:15], rs2.markers.response_time[1:15])
+@test rs_m.response_time[16:17] == [0.9, 0.4]
+# stimuli without a given correct response
+rs4 = match_responses(
+    rs;
+    stim = r"^s",
+    resp = r"^r",
+    t = (0.2, 1),
+    correct = Dict("s1" => "r1"),
+)
+@test count(ismissing, rs4.markers.correct[startswith.(rs4.markers.value, "s")]) == 2
+# an existing column of another type
+rs5 = deepcopy(rs)
+rs5.markers[!, :response_time] = fill("n/a", nrow(rs5.markers))
+match_responses!(rs5; stim = "s1", resp = r"^r", t = (0.2, 1))
+@test rs5.markers.response_time[1:2] == [0.5, "n/a"]
+@test !("correct" in names(rs5.markers))
+# epoch metadata: the values of the marker of each epoch
+rs_e = epoch(rs2; marker_value = ["s1", "s2"], offset = 0.2, ep_len = 1)
+@test isequal(
+    rs_e.epochs.response_time, [0.5, 0.4, 1.0, missing, missing, missing, 0.4],
+)
+@test rs_e.epochs.correct == [true, false, true, false, false, false, true]
+@test eltype(rs_e.epochs.correct) == Bool
+@test rs_e.epochs.condition == ["s1", "s1", "s2", "s1", "s1", "s1", "s2"]
+# (an epoch that does not fit in the signal is left out with its values)
+rs_e = epoch(rs2; marker_value = ["s1", "s2"], offset = 2, ep_len = 3)
+@test rs_e.epochs.correct == [false, true, false, false, false, true]
+# markers with missing values only: no column
+@test !("response" in names(epoch(rs2; marker_value = "n", ep_len = 0.1).epochs)) ||
+      any(!ismissing, epoch(rs2; marker_value = "n", ep_len = 0.1).epochs.response)
+@test !("response" in names(epoch(rs2; marker_value = r"^r", ep_len = 0.1).epochs))
+@test names(epoch(rs2; ep_len = 1).epochs) == ["condition", "source", "reject", "onset"]
+@test_throws ArgumentError match_responses(rs_e; stim = "s1", resp = "r1", t = (0, 1))
+@test_throws ArgumentError match_responses(rs; stim = "x", resp = "r1", t = (0, 1))
+@test_throws ArgumentError match_responses(rs; stim = "", resp = "r1", t = (0, 1))
+@test_throws ArgumentError match_responses(rs; stim = "s1", resp = "r1", t = (1, 1))
+@test_throws ArgumentError match_responses(rs; stim = "s1", resp = "r1", t = (-1, 1))
+@test_throws ArgumentError match_responses(rs; stim = r"s|r", resp = "r1", t = (0, 1))
+
+@info "Test: bin(), assign_bins(), assign_bins!(), bin_table()"
+# rules as Julia code (used in the history)
+bn = bin(
+    "a, b", ["s1", "s2"]; prev = ("s1", r"^s" => (0, 2)), next = "r1" => (0.2, 1),
+    not_next = "r2", cols = (; correct = true, response_time = (0.2, 0.8)),
+)
+@test repr(bn) ==
+      "bin(\"a, b\", [\"s1\", \"s2\"]; prev = (\"s1\", r\"^s\" => (0.0, 2.0)), next = \"r1\" => (0.2, 1.0), not_next = \"r2\", cols = (correct = true, response_time = (0.2, 0.8)))"
+@test repr(eval(Meta.parse(repr(bn)))) == repr(bn)
+@test_throws ArgumentError bin("", "s1")
+@test_throws ArgumentError bin("a;b", "s1")
+@test_throws ArgumentError bin("a", "")
+@test_throws ArgumentError bin("a", String[])
+@test_throws ArgumentError bin("a", "s1"; next = 1)
+@test_throws ArgumentError bin("a", "s1"; next = "r1" => (1, 0.2))
+@test_throws ArgumentError bin("a", "s1"; next = "r1" => 1)
+@test_throws ArgumentError bin("a", "s1"; cols = (; response_time = (1, 0)))
+# times of the events in each bin (rs: see match_responses())
+bn_t(b; o = rs2, kw...) = begin
+    x = assign_bins(o, b; kw...)
+    b isa Vector ? x : x.markers.start[x.markers.bins .== b.name]
+end
+bn_t(name::String, ev; kw...) = bn_t(bin(name, ev; kw...))
+# neighbouring events
+@test bn_t("b", "s1"; prev = "r1") == [3.0, 14.0, 16.0]
+@test bn_t("b", "s1"; next = "r1") == [1.0]
+@test bn_t("b", "s1"; not_prev = "r1") == [1.0, 8.0]
+@test bn_t("b", r"^s"; next = ["r2", "n"]) == [3.0, 5.0, 8.0, 16.5]
+@test bn_t("b", r"^s"; not_next = r"^r") == [8.0, 14.0, 16.0]
+# sequences, in the order of time
+@test bn_t("b", "s1"; prev = ("r2", "r1")) == Float64[]
+@test bn_t("b", "s2"; prev = ("r2", "r1")) == [5.0]
+@test bn_t("b", "s2"; prev = ("r1", "r2")) == Float64[]
+@test bn_t("b", "s1"; next = ("r2", "r1")) == [3.0]
+@test bn_t("b", "s1"; not_next = ("r2", "r1")) == [1.0, 8.0, 14.0, 16.0]
+@test bn_t("b", "s1"; prev = "r1", next = "r2") == [3.0]
+# time windows, both limits included, also after other events
+@test bn_t("b", "s1"; next = "r1" => (0.2, 0.5)) == [1.0]
+@test bn_t("b", "s1"; next = "r1" => (0.2, 0.6)) == [1.0, 3.0]
+@test bn_t("b", "s2"; next = "r2" => (0.2, 0.9)) == [16.5]
+@test bn_t("b", "s2"; next = "r2" => (0.2, 1)) == [5.0, 16.5]
+@test bn_t("b", "s1"; next = "r2" => (0, 1)) == [3.0, 16.0]
+@test bn_t("b", "s1"; not_next = r"^r" => (0, 1)) == [8.0, 14.0]
+@test bn_t("b", "s2"; prev = "s1" => (0, 2)) == [5.0, 16.5]
+@test bn_t("b", "s2"; prev = "s1" => (0, 1)) == [16.5]
+@test bn_t("b", "s1"; next = ("r2" => (0, 1), "r1")) == [3.0]
+@test bn_t("b", "s1"; next = ("r2" => (0, 1), "r1" => (0.5, 0.55))) == Float64[]
+# all possible sequences are tried: only the second r2 is followed by s1
+@test bn_t("b", "s2"; next = ("r2" => (0, 2), "s1")) == [5.0]
+# a pause separates the events
+@test bn_t("b", "s1"; next = "r1" => (0, 1)) == [1.0, 3.0]
+@test bn_t("b", "r1"; prev = r"^s" => (0, 1)) == [1.5, 3.6]
+# columns of the markers
+@test bn_t("b", r"^s"; cols = (; correct = true)) == [1.0, 5.0, 16.5]
+@test bn_t("b", r"^s"; cols = (; correct = true, response_time = (0.4, 0.5))) == [1.0, 16.5]
+@test bn_t("b", r"^s"; cols = (; response = missing)) == [8.0, 14.0, 16.0]
+@test bn_t("b", r"^s"; cols = (; response = ["r1", missing])) == [1.0, 8.0, 14.0, 16.0]
+@test bn_t("b", r"."; cols = (; response = r"1$")) == [1.0, 12.0]
+@test_throws ArgumentError assign_bins(rs, bin("b", "s1"; cols = (; correct = true)))
+# marker types: other markers are not neighbours
+@test bn_t(bin("b", "s2"; prev = "s1"); marker_type = "stim") == [5.0, 16.5]
+@test bn_t(bin("b", "s2"; prev = "s1")) == [16.5]
+bn_b = add_marker(rs2; type = "BAD", start = 1.2, len = 0.1, value = "x")
+@test bn_t(bin("b", "s1"; next = "r1"); o = bn_b) == [1.0]
+# markers in any order
+bn_r = deepcopy(rs2)
+bn_r.markers = bn_r.markers[end:-1:1, :]
+@test sort(bn_t(bin("b", "s2"; prev = ("r2", "r1")); o = bn_r)) == [5.0]
+# several bins
+bn_v = [
+    bin("s1 all", "s1"),
+    bin("correct", ["s1", "s2"]; cols = (; correct = true)),
+    bin("s1 after r1", "s1"; prev = "r1"),
+    bin("none", "s9"),
+]
+bn_o = assign_bins(rs2, bn_v)
+@test !("bins" in names(rs2.markers))
+@test bn_o.markers.bins[[1, 2, 3, 6]] ==
+      ["s1 all;correct", "", "s1 all;s1 after r1", "correct"]
+@test bin_table(bn_o).bin == ["s1 all", "correct", "s1 after r1"]
+@test bin_table(bn_o).events == [5, 3, 3]
+@test bin_table(bn_o).response_time ≈ [0.45, 0.5, 0.4]
+@test eval(Meta.parse(replace(bn_o.history[end], "(obj" => "(rs2"))).markers.bins ==
+      bn_o.markers.bins
+@test_throws ArgumentError bin_table(rs2)
+@test_throws ArgumentError assign_bins(rs2, [bn_v[1], bn_v[1]])
+# the name of a marker value: only for the same events
+@test bn_t("s1", "s1") == [1.0, 3.0, 8.0, 14.0, 16.0]
+@test_throws ArgumentError bn_t("s2", "s1")
+@test_throws ArgumentError bn_t("s1", "s1"; next = "r1")
+
+@info "Test: epoch(), get_epochs(), average_epochs() with bins"
+bn_d = deepcopy(bn_o)
+bn_d.data = randn(NA.Random.Xoshiro(1), 1, 2000, 1)
+bn_e = epoch(bn_d; bins = :all, offset = 0.2, ep_len = 1)
+# one epoch per event, also if it is in several bins
+# (the onsets include the pause of 5 s)
+@test bn_e.epochs.onset ≈ [1.0, 3.0, 5.0, 8.0, 14.0, 21.0, 21.5] .- 0.2
+@test bn_e.epochs.condition == ["s1", "s1", "s2", "s1", "s1", "s1", "s2"]
+@test epoch_conditions(bn_e) == ["s1 all", "correct", "s1 after r1"]
+@test get_epochs(bn_e; condition = "s1 all") == [1, 2, 4, 5, 6]
+@test get_epochs(bn_e; condition = "correct") == [1, 3, 7]
+@test get_epochs(bn_e; condition = "s2") == [3, 7]
+@test get_epochs(bn_e; condition = ["correct", "s1 after r1"]) == [1, 2, 3, 5, 6, 7]
+@test get_epochs(bn_e; condition = r"^corr") == [1, 3, 7]
+# selected bins only
+bn_c = epoch(bn_d; bins = "correct", offset = 0.2, ep_len = 1)
+@test bn_c.epochs.bins == fill("correct", 3)
+@test bn_c.data == bn_e.data[:, :, [1, 3, 7]]
+@test epoch(bn_d; bins = ["correct", "s1 after r1"], ep_len = 0.5).epochs.bins ==
+      ["correct", "s1 after r1", "correct", "s1 after r1", "s1 after r1", "correct"]
+# epochs of marker values keep the bins; without events in bins there is no column
+@test epoch(bn_d; marker_value = "s2", ep_len = 0.5).epochs.bins == ["correct", "correct"]
+@test !("bins" in names(epoch(bn_d; marker_value = "n", ep_len = 0.5).epochs))
+@test_throws ArgumentError epoch(bn_d; bins = "none", ep_len = 1)
+@test_throws ArgumentError epoch(bn_d; bins = :some, ep_len = 1)
+@test_throws ArgumentError epoch(bn_d; bins = :all, marker_value = "s1", ep_len = 1)
+@test_throws ArgumentError epoch(rs2; bins = :all, ep_len = 1)
+# condition labels with the name of a bin with other epochs
+@test_throws ArgumentError epoch(
+    bn_d; bins = :all, ep_len = 1, condition = Dict("s2" => "correct"),
+)
+# numbers of epochs, also of the rejected ones
+bn_j = deepcopy(bn_e)
+bn_j.epochs[3, :reject] = true
+@test bin_table(bn_j).epochs == [5, 2, 3]
+@test bin_table(bn_j).rejected == [0, 1, 0]
+# average of a bin
+bn_a = average_epochs(bn_e; condition = "correct")
+@test bn_a.data[1, :, 1] ≈ vec(NA.mean(bn_e.data[1, :, [1, 3, 7]]; dims = 2))
+@test bn_a.epochs.condition[1] == "correct" && bn_a.epochs.bins[1] == "correct"
+@test eltype(bn_a.epochs.bins) == String
+@test bin_table(bn_a).epochs[bin_table(bn_a).bin .== "correct"] == [3]
+@test average_epochs(bn_e; condition = "s2").epochs.condition[1] == "s2"
+# conditions with common epochs cannot be equalized
+@test_throws ArgumentError equalize_epochs(bn_e)
+bn_j.epochs[7, :reject] = true
+bn_q = equalize_epochs(bn_j; condition = ["correct", "s1 after r1"], method = :mintime)
+@test length(get_epochs(bn_q; condition = "s1 after r1")) == 1
+@test length(get_epochs(bn_q; condition = "correct")) == 1
+@test_throws ArgumentError equalize_epochs(bn_e; condition = ["correct", "x"])
+# joined with an object without bins
+bn_n = append_epochs(bn_e, epoch(rs; marker_value = "s1", offset = 0.2, ep_len = 1))
+@test get_epochs(bn_n; condition = "correct") == [1, 3, 7]
+# files: markers (CSV), object (JLD2)
+mktempdir() do dir
+    f = joinpath(dir, "m.csv")
+    export_markers(bn_o; file_name = f)
+    bn_i = add_markers(rs; markers = import_markers(f))
+    @test NA._bins(bn_i.markers) == NA._bins(bn_o.markers)
+    f = joinpath(dir, "e.hdf")
+    save_neuro(bn_e; file_name = f)
+    @test load_neuro(f).epochs.bins == bn_e.epochs.bins
+end
+# files of other programs: bins, responses
+mktempdir() do dir
+    f = joinpath(dir, "e.nwb")
+    export_nwb(bn_e; file_name = f)
+    x = import_nwb(f)
+    @test get_epochs(x; condition = "correct") == [1, 3, 7]
+    @test x.epochs.response_time[1] ≈ 0.5
+    f = joinpath(dir, "e-epo.fif")
+    export_fiff(bn_e; file_name = f)
+    x = import_fiff(f)
+    @test get_epochs(x; condition = "correct") == [1, 3, 7]
+    @test x.epochs.correct == bn_e.epochs.correct
+    export_bids(bn_o; root = joinpath(dir, "bids"), subject = "01", task = "t")
+    x = import_markers(
+        joinpath(dir, "bids", "sub-01", "eeg", "sub-01_task-t_events.tsv"),
+    )
+    @test NA._bins(x) == NA._bins(bn_o.markers)
+end
+# study: the bins are the conditions
+mktempdir() do dir
+    for k = 1:2
+        x = deepcopy(bn_e)
+        x.data .+= k
+        k == 2 && (x.epochs[1, :reject] = true)
+        save_neuro(x; file_name = joinpath(dir, "s$k.hdf"))
+    end
+    st_b = study_create(["s1.hdf", "s2.hdf"]; root = dir)
+    x = study_overview(st_b)
+    @test x.conditions == ["s1 all", "correct", "s1 after r1"]
+    @test x.epochs.n_epochs == [5, 3, 3, 4, 2, 3]
+    @test x.epochs.n_rejected == [0, 0, 0, 1, 1, 0]
+    study_measure!(st_b, :avg; ch = "eeg")
+    @test Set(st_b.measures[:avg].conditions) == Set(x.conditions)
+    m = study_avg_measures(st_b; t = (0, 0.5), condition = "correct")
+    @test m.n_epochs == [3, 2]
+    e = findall(0 .<= round.(bn_e.epoch_time; digits = 6) .<= 0.5)
+    @test m.mean[1] ≈ NA.mean(bn_e.data[1, e, [1, 3, 7]]) + 1
+    study_measure!(st_b, :avg; ch = "eeg", condition = ["s2", "correct"], force = true)
+    @test Set(st_b.measures[:avg].conditions) == Set(["s2", "correct"])
+end
+
 @info "Test: channel2marker()"
 @test nrow(eeg_mrk.markers) == 45
 unique(eeg_mrk.data[28, :, :])

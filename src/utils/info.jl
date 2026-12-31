@@ -212,7 +212,7 @@ Return the numbers of the epochs of the given condition(s) (epoch metadata, `obj
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `condition::Union{Nothing, String, Vector{String}, Regex}=nothing`: condition label(s): one label, a list of labels or a regular expression; `nothing`: all conditions
+- `condition::Union{Nothing, String, Vector{String}, Regex}=nothing`: condition label(s) or bin(s) (see `assign_bins()`): one, a list or a regular expression; `nothing`: all conditions
 - `rejected::Bool=false`: if `true`, include the epochs marked as rejected (`obj.epochs.reject`, see `epoch_reject!()`)
 
 # Returns
@@ -235,15 +235,9 @@ function get_epochs(
     rejected::Bool = false,
 )::Vector{Int64}
     ep_tbl = _epochs_table(obj)
-    sel = if isnothing(condition)
-        trues(DataFrames.nrow(ep_tbl))
-    elseif condition isa Regex
-        occursin.(condition, ep_tbl.condition)
-    elseif condition isa Vector
-        in(Set(condition)).(ep_tbl.condition)
-    else
-        ep_tbl.condition .== condition
-    end
+    sel =
+        isnothing(condition) ? trues(DataFrames.nrow(ep_tbl)) :
+        _in_condition(ep_tbl, condition)
     rejected || (sel .&= .!ep_tbl.reject)
     return findall(sel)
 end
@@ -251,7 +245,7 @@ end
 """
     epoch_conditions(obj)
 
-Return the condition labels of the epochs (epoch metadata, `obj.epochs`), in the order of their first epochs.
+Return the conditions of the epochs (epoch metadata, `obj.epochs`), in the order of their first epochs: the bins (see `assign_bins()`; an epoch can be in several bins) or, if the epochs have no bins, their condition labels.
 
 # Arguments
 
@@ -259,14 +253,14 @@ Return the condition labels of the epochs (epoch metadata, `obj.epochs`), in the
 
 # Returns
 
-- `Vector{String}`: unique condition labels (without the empty label of epochs without a condition)
+- `Vector{String}`: unique names of the bins or condition labels (without the empty label of epochs without a condition)
 
 # See also
 
 `get_epochs()`, `equalize_epochs()`
 """
 function epoch_conditions(obj::NA.NEURO)::Vector{String}
-    return Base.filter(!isempty, unique(_epochs_table(obj).condition))
+    return Base.filter(!isempty, _conditions(_epochs_table(obj)))
 end
 
 """
@@ -456,7 +450,7 @@ function _print_header(obj::NA.NEURO)
     println("     Number of channels: $(nchannels(obj))")
 
     if !(datatype(obj) in ["sensors", "eda"])
-        ep_cond = filter(!isempty, unique(_epochs_table(obj).condition))
+        ep_cond = epoch_conditions(obj)
         println(
             "       Epoch conditions: $(isempty(ep_cond) ? "none" : join(ep_cond, ", "))",
         )
@@ -1174,7 +1168,7 @@ function Base.show(io::IO, ::MIME"text/plain", obj::NA.NEURO)
     println(io, "  sampling rate: $(sr(obj)) Hz")
     println(io, "  ", nepochs(obj) == 1 ? "length" : "epochs", ": ", _show_len(obj))
     if nepochs(obj) > 1
-        cond = filter(!isempty, unique(_epochs_table(obj).condition))
+        cond = epoch_conditions(obj)
         isempty(cond) || println(io, "  conditions: $(join(cond, ", "))")
     end
     println(io, "  markers: $(DataFrames.nrow(obj.markers))")

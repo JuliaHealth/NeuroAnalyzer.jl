@@ -989,3 +989,22 @@ mutable struct EXPERIMENT
     blocks::Vector{Dict{String, Any}}                   # blocks in the order of presentation
     conditions::Dict{String, DataFrame}                 # tables of conditions by file name
 end
+
+# event of a rule: marker value, list of values or regular expression
+const _BIN_EVENT = Union{String, Vector{String}, Regex}
+# events of a rule in the order of time, each with its time window in seconds (`nothing`: the
+# neighbouring event)
+const _BIN_SEQ = Vector{Tuple{_BIN_EVENT, Union{Nothing, Tuple{Float64, Float64}}}}
+
+"""
+Rule that assigns events to a bin, created by `bin()` and used by `assign_bins!()`.
+"""
+struct BIN
+    name::String            # name of the bin
+    event::_BIN_EVENT       # event at time 0
+    prev::_BIN_SEQ          # events before it
+    next::_BIN_SEQ          # events after it
+    not_prev::_BIN_SEQ      # events that must not be before it
+    not_next::_BIN_SEQ      # events that must not be after it
+    cols::NamedTuple        # values of the marker columns of the event
+end
