@@ -40,6 +40,7 @@ The first sound opens the sound output, which takes about 1 s: create all sounds
 - Delay of the output: record the light (photodiode) and the sound (microphone) of stimuli with `delay = 0`, and give the mean difference (sound - light) as `sound_output_delay` of `test_window()` or `output_delay` in `settings.toml`. The sounds are then requested earlier by this time, and the onsets in `w.sounds` include it.
 - Calibration: play a tone, e.g. 1000 Hz with `level = -20`, measure it with a sound level meter (headphones: with an ear simulator or a coupler) and give both values as `sound_calibration` of `test_window()` or `calibration` in `settings.toml`. It is valid for this volume of the system and these headphones; the level at other frequencies depends on the headphones.
 - The onsets in `w.sounds` are calculated from the times reported by the sound system. The number of samples between sounds is exact, but the reported times may be wrong by a few ms, and without `sound_output_delay` they do not include the delay of the converter, of wireless headphones (often more than 100 ms) and of the way from a loudspeaker (3 ms per m).
+- Linux: the default output is that of the sound server (PulseAudio or PipeWire). If it is not available, a sound card is used directly, with a warning.
 - `level` is relative: the sound pressure level (dB SPL) depends on the volume of the system and on the headphones. `Warning:` start with a low volume; loud sounds damage the hearing.
 
 # See also

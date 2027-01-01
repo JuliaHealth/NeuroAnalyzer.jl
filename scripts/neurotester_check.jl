@@ -721,6 +721,14 @@ function sound_results(dir::String, name::String, info::Dict{String, Any})
     r["latency_ms"] = rounded(1000 * info["sound_latency"])
     r["rate"] = Float64(info["sound_rate"])
     r["gaps"] = get(info, "sound_gaps", -1)
+    # other names are not saved: they may include the name of the user
+    device = get(info, "sound_device", "")
+    card = match(r"\((hw:\d+,\d+)\)$", device)
+    if device in ("default", "pulse", "pipewire")
+        r["device"] = device
+    elseif !isnothing(card)
+        r["device"] = "sound card $(card[1])"
+    end
     ev = read_csv(joinpath(dir, name * ".csv"))
     s = read_csv(joinpath(dir, name * "_sounds.csv"))
     (haskey(ev, "block") && haskey(s, "onset")) || return r
@@ -764,6 +772,19 @@ function trace_delay(file::String)::Float64
     return rounded(median(delays[max(1, end - 105):(end - 5)]))
 end
 
+# sizes of the picture offered by the connected monitors (Linux); empty: not known
+function monitor_modes()::Vector{Vector{Int}}
+    modes = Vector{Int}[]
+    drm = "/sys/class/drm"
+    for c in (isdir(drm) ? readdir(drm; join = true) : String[])
+        contents(joinpath(c, "status")) == "connected" || continue
+        for m in eachmatch(r"^(\d+)x(\d+)"m, contents(joinpath(c, "modes")))
+            push!(modes, parse.(Int, [m[1], m[2]]))
+        end
+    end
+    return unique(modes)
+end
+
 # results of a display mode; `status`: ok, aborted, not responding or failed
 function results(r, dir::String, status::String)::Dict{String, Any}
     d = Dict{String, Any}("mode" => r.mode, "fullscreen" => r.full, "status" => status)
@@ -787,6 +808,12 @@ function results(r, dir::String, status::String)::Dict{String, Any}
         "flip_intervals_ms", "monitor", "monitor_size_px", "monitor_size_mm", "size_px",
         "power_saving_blocked")
         haskey(info, k) && (d[k] = info[k])
+    end
+    # with XWayland and a scaled desktop the size differs from that of the monitor (or a rotated one)
+    modes = monitor_modes()
+    if haskey(d, "monitor_size_px") && !isempty(modes)
+        s = d["monitor_size_px"]
+        d["resized"] = !(s in modes || reverse(s) in modes)
     end
     haskey(info, "refresh_rate") || return d
     d["refresh_rate"] = rounded(info["refresh_rate"])
@@ -841,6 +868,10 @@ function problems(d::Dict{String, Any})::Vector{String}
         )
         d["focused"] || push!(p, "the window did not have the keyboard focus")
     end
+    get(d, "resized", false) && push!(
+        p,
+        "the picture ($(join(d["monitor_size_px"], " × ")) px) is resized by the desktop, its pixels are not those of the monitor: set the scale of the desktop to 100%",
+    )
     # never report a test without results as a good one
     if d["status"] == "ok"
         for b in (
@@ -883,6 +914,10 @@ function problems(d::Dict{String, Any})::Vector{String}
     if haskey(d, "sound")
         s = d["sound"]
         haskey(s, "error") && push!(p, "sound: $(s["error"])")
+        startswith(get(s, "device", ""), "sound card") && push!(
+            p,
+            "sound: the sound server is not used ($(s["device"])), the sounds may be played by another output than the one set in the system",
+        )
         get(s, "gaps", 0) > 0 && push!(p, "sound: interrupted $(s["gaps"]) time(s)")
     end
     return p
@@ -1018,6 +1053,7 @@ function compare(io::IO, reports::Vector{Dict{String, Any}})::Nothing
         "Gamma: dropped frames" => ("gamma", "dropped"),
         "Gamma: SD of the interval (ms)" => ("gamma", "interval_sd"),
         "Picture shown after the logged flip (ms)" => ("shown_after",),
+        "Sound: output" => ("sound", "device"),
         "Sound: latency (ms)" => ("sound", "latency_ms"),
         "Sound: SD of the delay (ms)" => ("sound", "delay_sd"),
         "Sound: interruptions" => ("sound", "gaps"),

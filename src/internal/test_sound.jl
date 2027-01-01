@@ -493,12 +493,35 @@ function _test_audio_callback(
     return (@atomic a.quit) ? Cint(1) : Cint(0) # paComplete, paContinue
 end
 
+# is it a sound card used directly, without the sound server? (names given by ALSA)
+_test_audio_card(name::String)::Bool = occursin(r"\(hw:\d+,\d+\)$", name)
+
+# position of the default output in `names`; `i`: the one chosen by PortAudio. If ALSA cannot open its
+# "default" device (Linux with pipewire-alsa: its plugin is not in alsa_plugins_jll), it is the first
+# sound card, often HDMI: the sound server is used instead
+function _test_audio_default(names::Vector{String}, i::Int64)::Int64
+    _test_audio_card(names[i]) || return i
+    k = findfirst(in(("default", "pulse", "pipewire")), names)
+    return isnothing(k) ? i : k
+end
+
 # number of the output device; name: "": the default one
 function _test_audio_device(name::String)::Cint
     if name == ""
         i = @ccall libportaudio.Pa_GetDefaultOutputDevice()::Cint
         i >= 0 || throw(ArgumentError("No sound output is available."))
-        return i
+        Sys.islinux() || return i
+        n = @ccall libportaudio.Pa_GetDeviceCount()::Cint
+        # inputs cannot be used
+        all_names = map(0:(n - 1)) do j
+            d = _test_pa_device(j)
+            return d.max_output_channels >= 2 ? unsafe_string(d.name) : ""
+        end
+        k = _test_audio_default(all_names, Int64(i) + 1)
+        _test_audio_card(all_names[k]) && _warn(
+            "The sound server is not available, the sound card \"$(all_names[k])\" is used directly: it may be another output than the one set in the system.",
+        )
+        return Cint(k - 1)
     end
     names = String[]
     for i = 0:((@ccall libportaudio.Pa_GetDeviceCount()::Cint) - 1)

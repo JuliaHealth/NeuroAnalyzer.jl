@@ -1760,6 +1760,14 @@ tn_x = tn_data("file")
       1e-3
 @test maximum(abs, tn_data("file", "level" => -20)) ≈ 0.05 atol = 3e-3
 
+# default output: the sound server, also if PortAudio chooses a sound card
+tn_hdmi, tn_usb = "HD-Audio Generic: HDMI 0 (hw:0,3)", "USB Audio (hw:1,0)"
+@test NA._test_audio_default([tn_hdmi, tn_usb, "pulse"], 1) == 3
+@test NA._test_audio_default([tn_hdmi, "pulse", "default"], 3) == 3
+@test NA._test_audio_default([tn_hdmi, "", tn_usb], 3) == 3
+@test NA._test_audio_default(["Speakers (Realtek)", "pulse"], 1) == 1
+@test NA._test_audio_card(tn_hdmi) && !NA._test_audio_card("pulse")
+
 # mixing: exact position of the onset, sum of the sounds, volume, limits
 tn_play(x, t, l = 1, r = 1) = NA._TestPlay(
     Float32.(x), l, r, t, 1, 0, 0, NaN, NA._PLAY_WAITING, false,
