@@ -583,17 +583,27 @@ function _cell_lims(x::AbstractVector)::Tuple{Float64, Float64}
     return (x[1] - d, x[end] + d)
 end
 
-# categorical palette: the 7 colors of Wong (2011) and 7 more, as different from them and from each
+# categorical palette: the 7 colors of Wong (2011) and 5 more, as different from them and from each
 # other (also in color blindness) as these 7; not similar to black (difference of groups), light
 # gray (bad channels) and red (significant points)
 const _GROUP_PALETTE = [
     GLMakie.Makie.wong_colors()
     GLMakie.to_color.([
-        "#770022", "#224433", "#332288", "#665566", "#8844FF", "#778822", "#AACC99",
+        "#224433", "#332288", "#665566", "#8844FF", "#778822",
     ])
 ]
 
-# colors of groups: the categorical palette (repeated for > 14 groups), or gray levels (`mono`)
+# the most groups drawn over each other: each one has its own color
+const _MAX_GROUPS = length(_GROUP_PALETTE)
+
+function _check_groups(n::Int64, name::String)::Nothing
+    n <= _MAX_GROUPS || throw(
+        ArgumentError("At most $_MAX_GROUPS $name can be plotted ($n selected), select fewer."),
+    )
+    return nothing
+end
+
+# colors of groups: the categorical palette (repeated for > 12 groups), or gray levels (`mono`)
 _group_colors(n::Int64; mono::Bool = false)::Vector =
     mono ? _trace_colors(n; mono = true) :
     _GROUP_PALETTE[mod1.(1:n, length(_GROUP_PALETTE))]

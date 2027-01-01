@@ -294,18 +294,27 @@ let e = keep_epoch(e10; ep = 1:10), kw = (; gui = false)
     @test n == length(get_channel(a[1]; ch = "eeg"))
     # scale in the upper left, legend in the upper right corner; the figure is higher if the
     # legend is long: small plots and the head outline are never covered
-    long = ["a long name of a condition, number $k" for k = 1:12]
-    q = plot_avg(repeat(a, 6); ch = "eeg", type = :topo, band = :none, names = long, kw...)
+    topo(n, name) = plot_avg(
+        repeat(a, 6)[1:n]; ch = "eeg", type = :topo, band = :none,
+        names = ["$name $k" for k = 1:n], kw...,
+    )
+    long = "a long name of a condition, number"
+    q, q5, q12 = topo(12, long), topo(5, long), topo(12, "name")
     @test size(p.scene) == (1000, 1000)
-    @test size(q.scene)[1] == 1000 && 1000 < size(q.scene)[2] < 1150
-    # columns of the legend: as few as possible, read from top to bottom
+    @test all(f -> size(f.scene)[1] == 1000 && size(f.scene)[2] < 1150, (q, q5, q12))
+    # legend: at most 4 rows and 3 columns, as few columns as possible, read from top to bottom
     @test NA._column_order(4, 1) == 1:4 && NA._column_order(5, 2) == [1, 4, 2, 5, 3]
     @test NA._column_order(4, 3) == [1, 3, 4, 2]
     @test all(sort(NA._column_order(n, k)) == 1:n for k = 1:3 for n = k:13)
     nbanks(f) = only(x for x in f.content if x isa GLMakie.Legend).nbanks[]
-    @test nbanks(p) == 1 && nbanks(q) == 2
-    @test leg_txt(q) == [long[k] * " (n = 5)" for k in NA._column_order(12, 2)]
-    for f in (p, q)
+    @test nbanks(p) == 1 && nbanks(topo(4, long)) == 1
+    @test nbanks(q5) == 2 && nbanks(q12) == 3 && nbanks(q) == 3
+    @test leg_txt(q5) == ["$long $k (n = 5)" for k in NA._column_order(5, 2)]
+    @test leg_txt(q12) == ["name $k (n = 5)" for k in NA._column_order(12, 3)]
+    # names too long for the legend
+    @test leg_txt(q) == ["cond. $k (n = 5)" for k in NA._column_order(12, 3)]
+    @test leg_txt(topo(2, long^6)) == ["cond. 1 (n = 5)", "cond. 2 (n = 5)"]
+    for f in (p, q, q5, q12)
         ax, sc = axs(f)
         l = only(x for x in f.content if x isa GLMakie.Legend)
         bs = (sc.layoutobservables.computedbbox[], l.layoutobservables.computedbbox[])
@@ -340,6 +349,8 @@ let e = keep_epoch(e10; ep = 1:10), kw = (; gui = false)
           GLMakie.Figure
 
     @test_throws ArgumentError plot_avg(NA.NEURO[]; ch = "Fp1", kw...)
+    @test plot_avg(repeat(a, 6); ch = "Fp1", kw...) isa GLMakie.Figure
+    @test_throws ArgumentError plot_avg(repeat(a, 7); ch = "Fp1", kw...)
     @test_throws ArgumentError plot_avg(a; ch = "Fp1", names = ["a"], kw...)
     @test_throws ArgumentError plot_avg(a; ch = "Fp1", type = :stack, kw...)
     @test_throws ArgumentError plot_avg(a; ch = "Fp1", band = :x, kw...)

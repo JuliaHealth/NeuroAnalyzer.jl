@@ -887,6 +887,26 @@ y_tp = extrema(NA._axes(p)[2].finallimits[])[2][2]
 @test plot_study_avg(st; ch = ["Fp1", "Cz"], type = :topo, locs = l_tp, factor = :group,
     condition = "a", subjects = true, diff = true, ylim = :channel, yrev = true,
     mono = true, gui = false) isa GLMakie.Figure
+# legend: names too long for it; significant points below the scale if it is full
+for (n, name, gd) in ((2, "long name "^20, true), (12, "a", false))
+    g_tp = [(m = [1.0, 2.0], ll = [0.5, 1.0], ul = [1.5, 3.0], n = 3) for _ = 1:n]
+    f = NA._plot_group_topo(
+        NA._locs_unit(l_tp[1:2, :]), [0.0, 1.0], [g_tp, g_tp];
+        labels = ["$name$k" for k = 1:n], short = "group",
+        gd = gd ? [g_tp[1], g_tp[1]] : nothing, gd_label = "$name − $name",
+        sig = trues(2, 2), gui = false,
+    )
+    txt = [
+        [e.label[] for e in l.entrygroups[][1][2]] for
+        l in f.content if l isa NA.GLMakie.Legend
+    ]
+    if gd
+        @test txt ==
+              [["group 1 (n = 3)", "group 2 (n = 3)", "group 1 − group 2", "significant"]]
+    else
+        @test length(txt) == 2 && ["significant"] in txt && maximum(length, txt) == 12
+    end
+end
 # the channel is bad in one of the two subjects of a group: no difference
 g = NA._level_diff([S[1], S[1][1:1, :]], [["1", "2"], ["1"]], false, :se; strict = false)
 @test all(isnan, g.m)

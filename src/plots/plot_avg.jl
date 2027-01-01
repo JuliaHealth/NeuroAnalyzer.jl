@@ -1053,12 +1053,12 @@ In the window of the plot (`gui = true`), the name, time and amplitude of the li
 
 # Arguments
 
-- `objs::Vector{NeuroAnalyzer.NEURO}`: averaged objects (`average_epochs()`) with the same sampling rate and epoch time; the channels are matched by their labels
+- `objs::Vector{NeuroAnalyzer.NEURO}`: averaged objects (`average_epochs()`), at most 12, with the same sampling rate and epoch time; the channels are matched by their labels
 - `ch::Union{String, Vector{String}, Regex}`: channel name(s): with `type = :normal`, several channels are averaged (region of interest)
 - `type::Symbol=:normal`: plot type:
     - `:normal`: one plot
     - `:topo`: small plots of the channels at their locations (of the first object)
-- `names::Vector{String}`: names of the averages in the legend; by default their conditions or bins
+- `names::Vector{String}`: names of the averages in the legend; by default their conditions or bins. With `type = :topo` the legend has at most 4 rows and 3 columns; names too long for it are replaced by `cond. 1`, `cond. 2`, etc. (in the order of `objs`) and listed in a message
 - `band::Symbol=:se`: band around the averages: `:se` (± standard error), `:ci95` (95% confidence interval, t distribution), `:sd` (± standard deviation) or `:none`; calculated over the single epochs (epochs 2 and later: the trials, or the subjects of a grand average), objects without them have no band
 - `se::Union{Nothing, Vector{NeuroAnalyzer.NEURO}}=nothing`: standard errors of the averages, one object for each of `objs`, e.g. from `import_erpset(file; sem = true)`; for one channel or `type = :topo`
 - `bl::Tuple{Real, Real}=(0, 0)`: baseline window in seconds; when not `(0, 0)` the mean of this window is subtracted from the averages and from each single epoch. Give the window used in `average_epochs()` with `blfirst = false`: there the baseline is subtracted from the average only, and the band would be too wide
@@ -1120,6 +1120,7 @@ function plot_avg(
     _check_var(type, [:normal, :topo], "type")
     _check_var(band, [:se, :ci95, :sd, :none], "band")
     isempty(objs) && throw(ArgumentError("No averages to plot."))
+    _check_groups(length(objs), "averages")
     length(names) == length(objs) || throw(
         ArgumentError(
             "Number of names ($(length(names))) and of averages ($(length(objs))) must be equal.",

@@ -28,7 +28,7 @@ With `type = :topo` the same plot is drawn for each channel at its location on t
     - `:normal`: one plot of the channel or of the region of interest
     - `:topo`: small plots of all selected channels at their locations
 - `factor::Symbol=:condition`: factor whose levels are plotted: `:condition` or `:session` (within subjects), or a design column, e.g. `:group` (between subjects)
-- `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels
+- `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels; at most 12. With `type = :topo` the legend has at most 4 rows and 3 columns; names too long for it are replaced by `cond. 1`, `cond. 2`, etc. and listed in a message
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
 - `group::Union{Nothing, String}=nothing`: subjects of one group (within-subject factors); `nothing`: all subjects
 - `band::Symbol=:ci95`: band around the grand averages: `:ci95` (95% confidence interval across subjects, t distribution), `:se` (± standard error), `:sd` (± standard deviation, the spread of the subjects) or `:none`
@@ -106,6 +106,7 @@ function plot_study_avg(
     # levels of the factor: subject ERPs (subject × channel × time) and subject IDs
     lv, A, ids = _study_level_data(m, d, idx; factor, levels, condition, group)
     length(lv) >= 1 || throw(ArgumentError("No levels to plot."))
+    _check_groups(length(lv), "levels")
     diff && length(lv) != 2 &&
         throw(ArgumentError("diff requires 2 levels (levels: $(join(lv, ", ")))."))
 
@@ -146,6 +147,8 @@ function plot_study_avg(
             t,
             [[_ga_band(s, band) for s in S] for (S, _) in D];
             labels = string.(lv),
+            short = factor === :condition ? "cond." :
+                    factor in (:group, :session) ? string(factor) : "level",
             band = band !== :none,
             subjects = subjects ? first.(D) : nothing,
             gd = diff ?
@@ -242,7 +245,7 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 - `study::NeuroAnalyzer.STUDY`
 - `ch::Union{String, Vector{String}}`: channel, or channels averaged as a region of interest
 - `factor::Symbol=:condition`: factor whose levels are plotted: `:condition` or `:session` (within subjects), or a design column, e.g. `:group` (between subjects)
-- `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels
+- `levels::Union{Nothing, Vector{String}}=nothing`: levels to plot, in this order; `nothing`: all levels; at most 12
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
 - `group::Union{Nothing, String}=nothing`: subjects of one group (within-subject factors); `nothing`: all subjects
 - `db::Bool=true`: average the power of the subjects in dB
@@ -315,6 +318,7 @@ function plot_study_psd(
 
     # levels of the factor: subject spectra (subject × frequency)
     lv, S, subj = _study_level_avgs(m, d, idx, chi; factor, levels, condition, group, db)
+    _check_groups(length(lv), "levels")
     S = [s[:, fi] for s in S]
     diff && length(lv) != 2 &&
         throw(ArgumentError("diff requires 2 levels (levels: $(join(lv, ", ")))."))

@@ -41,7 +41,7 @@ Plot a small plot for every channel at its location (a row of `locs`), on a head
 - `head::Bool=true`: if `true`, draw head outline
 - `gui::Bool=true`: if `true`, keep window open and interactive
 - `wtitle::String="plot_topo_grid()"`: window title
-- `corners!::Union{Nothing, Function}=nothing`: `corners!(pos)` draws legends into the upper corners of the plot (the grid position `pos`) and returns their layouts (`Vector{GLMakie.GridLayout}`); the small plots and the figure are larger then, the figure is higher if the legends would cover small plots or the head outline
+- `corners!::Union{Nothing, Function}=nothing`: `corners!(pos)` draws legends into the upper corners of the plot (the grid position `pos`) and returns their layouts (`gls::Vector{GLMakie.GridLayout}`), the legend of the names (`leg::Union{Nothing, GLMakie.Legend}`) and short names used if the names do not fit (`short::Vector{String}`) as a `NamedTuple`; the small plots and the figure are larger then, the figure is higher if the legends would cover small plots or the head outline
 
 # Returns
 
@@ -130,7 +130,7 @@ function _topo_grid(
     if !isnothing(corners!)
         # (the legends stay next to the head outline in a wide window)
         GLMakie.colsize!(fig.layout, 1, GLMakie.Aspect(1, 1.0))
-        gls = corners!(fig[1, 1])
+        cr = corners!(fig[1, 1])
         # room above the plot, if the legends cover small plots or the head outline
         tops =
             [(x - box_w / 2, x + box_w / 2, y + box_h / 2) for (x, y) in zip(loc_x, loc_y)]
@@ -139,7 +139,7 @@ function _topo_grid(
             # (nose, see `_draw_head_outline!()`)
             append!(tops, ((x, x, 1.12 - 0.6 * abs(x)) for x = -0.2:0.02:0.2))
         end
-        room = _corner_columns!(ax.scene.viewport[], lim, gls, tops)
+        room = _corner_columns!(ax.scene.viewport[], lim, cr.gls, tops, cr.leg, cr.short)
         if room > 0
             r = 2 * lim / (2 * lim + room)
             GLMakie.ylims!(ax, (-lim, lim + room))
@@ -194,30 +194,55 @@ function _corner_room(
     return room
 end
 
-# number of columns (1 to 3) of the legend in the corners `gls`: the lowest one of those needing
-# the least additional height, without covering the other corner; returns this height, see
-# `_corner_room()`; the names are ordered down the columns
+# the most rows and columns of the legend of a scalp layout
+const _CORNER_ROWS = 4
+const _CORNER_COLS = 3
+
+# number of columns of the legend `leg` in the corners `gls` (at most 4 rows and 3 columns): the
+# lowest one of those needing the least additional height, without covering the other corner;
+# returns this height, see `_corner_room()`; the names are ordered down the columns. If the legend
+# would cover the other corner with any number of columns, its names are replaced by `short`
 function _corner_columns!(
     vp::GLMakie.Rect2,
     lim::Real,
     gls::Vector{GLMakie.GridLayout},
     tops::Vector{<:NTuple{3, Real}},
+    leg::Union{Nothing, GLMakie.Legend},
+    short::Vector{String},
 )::Float64
-    legs = [c for gl in gls for c in GLMakie.contents(gl) if c isa GLMakie.Legend]
-    isempty(legs) && return _corner_room(vp, lim, gls, tops)
-    leg = only(legs)
+    isnothing(leg) && return _corner_room(vp, lim, gls, tops)
     ttl, entries = only(leg.entrygroups[])
-    rooms = map(1:min(3, length(entries))) do k
-        leg.entrygroups = [(ttl, entries[_column_order(length(entries), k)])]
+    n = length(entries)
+    function columns!(k)
+        leg.entrygroups = [(ttl, entries[_column_order(n, k)])]
         leg.nbanks = k
+        return nothing
+    end
+    ks = cld(n, _CORNER_ROWS):min(_CORNER_COLS, n)
+    room_of(k) = begin
+        columns!(k)
         bbs = [gl.layoutobservables.computedbbox[] for gl in gls]
-        k > 1 && GLMakie.maximum(bbs[1])[1] > GLMakie.minimum(bbs[end])[1] && return Inf
+        GLMakie.maximum(bbs[1])[1] > GLMakie.minimum(bbs[end])[1] && return Inf
         return _corner_room(vp, lim, gls, tops)
     end
-    k = findfirst(<=(minimum(rooms) + 0.01), rooms)
-    leg.entrygroups = [(ttl, entries[_column_order(length(entries), k)])]
-    leg.nbanks = k
-    return rooms[k]
+    rooms = room_of.(ks)
+    if all(isinf, rooms)
+        # (without the numbers of subjects or epochs)
+        name(l) = replace(l, r" \(n = \d+\)$" => "")
+        long = [e.label[] for e in entries]
+        _info(
+            "Names too long for the legend: " * join(
+                ("$(name(s)) = $(name(l))" for (s, l) in zip(short, long) if s != l), "; ",
+            ),
+        )
+        for (e, s) in zip(entries, short)
+            e.label[] = s
+        end
+        rooms = room_of.(ks)
+    end
+    i = findfirst(<=(minimum(rooms) + 0.01), rooms)
+    columns!(ks[i])
+    return isinf(rooms[i]) ? _corner_room(vp, lim, gls, tops) : rooms[i]
 end
 
 # order of `n` entries of a legend filled row by row, for `k` columns read from top to bottom
@@ -510,7 +535,8 @@ Grand averages of several groups over `x` (means with their bands, see `_group_l
 - `locs::DataFrame`: channel locations, one row per channel
 - `x::AbstractVector`: x-axis values
 - `G::Vector{<:AbstractVector}`: for each channel, the grand averages of the groups (`ga` of `_group_lines!()`)
-- `labels::Vector{String}`: names of the groups
+- `labels::Vector{String}`: names of the groups (at most 12)
+- `short::String="cond."`: names of the groups that are too long for the legend are replaced by `short` and a number
 - `n::Vector{Int64}=[maximum(g[l].n for g in G) for l in eachindex(labels)]`: numbers of subjects or epochs of the groups in the legend (0: not known)
 - `band::Bool=true`: if `true`, draw the bands
 - `subjects::Union{Nothing, Vector{<:AbstractVector}}=nothing`: for each channel, the values of the subjects of each group
@@ -537,6 +563,7 @@ function _plot_group_topo(
     x::AbstractVector,
     G::Vector{<:AbstractVector};
     labels::Vector{String},
+    short::String = "cond.",
     n::Vector{Int64} = [maximum(g[l].n for g in G) for l in eachindex(labels)],
     band::Bool = true,
     subjects::Union{Nothing, Vector{<:AbstractVector}} = nothing,
@@ -621,26 +648,33 @@ function _plot_group_topo(
                 alignmode = GLMakie.Outside(10, 10, 5, 5),
             )
         gls = [corner(:left)]
+        lg, sh = nothing, String[]
         if leg
             el = Any[GLMakie.LineElement(; color = c, linewidth = 2) for c in colors]
             tx = [_group_label(l, k) for (l, k) in zip(labels, n)]
+            sh = [_group_label("$short $i", k) for (i, k) in enumerate(n)]
             if !isnothing(gd)
                 push!(
                     el,
                     GLMakie.LineElement(; color = :black, linewidth = 2, linestyle = :dash),
                 )
                 push!(tx, gd_label)
-            end
-            if !isnothing(sig) && any(sig)
-                push!(
-                    el,
-                    GLMakie.LineElement(; color = mono ? :black : :red, linewidth = 6),
-                )
-                push!(tx, "significant")
+                push!(sh, "$short 1 − $short 2")
             end
             push!(gls, corner(:right))
-            GLMakie.Legend(gls[2][1, 1], el, tx; labelsize = 12, rowgap = 0,
-                tellheight = true)
+            kw = (; labelsize = 12, rowgap = 0, tellheight = true)
+            if !isnothing(sig) && any(sig)
+                e = GLMakie.LineElement(; color = mono ? :black : :red, linewidth = 6)
+                if length(el) < _CORNER_ROWS * _CORNER_COLS
+                    push!(el, e)
+                    push!(tx, "significant")
+                    push!(sh, "significant")
+                else
+                    # the legend is full: below the scale
+                    GLMakie.Legend(gls[1][2, 1], [e], ["significant"]; kw...)
+                end
+            end
+            lg = GLMakie.Legend(gls[2][1, 1], el, tx; kw...)
         end
         ax = GLMakie.Axis(
             gls[1][1, 1];
@@ -662,7 +696,7 @@ function _plot_group_topo(
         )
         zero_lines!(ax, lims[1])
         ylim === :channel && (ax.yticklabelsvisible = ax.yticksvisible = false)
-        return gls
+        return (gls = gls, leg = lg, short = sh)
     end
 
     clabels = Vector{String}(locs.label)
