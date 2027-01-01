@@ -1,40 +1,5 @@
-export locs_flip
-export locs_flip!
-
-"""
-    locs_flip(locs; <keyword arguments>)
-
-Flip channel locations along an axis.
-
-# Arguments
-
-- `locs::DataFrame`: channel location data
-- `axis::Symbol`: axis: `:x`, `:y` or `:z`; e.g. `:x` changes the sign of x (left ↔ right)
-- `polar::Bool=true`: modify polar coordinates
-- `cart::Bool=true`: modify Cartesian coordinates
-- `spherical::Bool=true`: modify spherical coordinates
-
-# Returns
-
-- `DataFrame`: modified channel location data
-
-# Notes
-
-Polar coordinates are not changed by flipping along the z axis.
-
-# See also
-
-`locs_rotate()`, `locs_swapxy()`
-
-# Examples
-
-```julia
-locs = locs_flip(locs; axis = :x)
-# keep the polar coordinates
-locs = locs_flip(locs; axis = :y, polar = false)
-```
-"""
-function locs_flip(
+# flip the locations along an axis, see edit(locs, :flip)
+function _locs_flip(
     locs::DataFrame;
     axis::Symbol,
     polar::Bool = true,
@@ -46,52 +11,7 @@ function locs_flip(
     return f(locs; polar, cart, spherical)
 end
 
-"""
-    locs_flip!(locs; <keyword arguments>)
-
-Flip channel locations along an axis in-place.
-
-# Arguments
-
-- `locs::DataFrame`: channel location data; modified in-place
-- `axis::Symbol`: axis: `:x`, `:y` or `:z`; e.g. `:x` changes the sign of x (left ↔ right)
-- `polar::Bool=true`: modify polar coordinates
-- `cart::Bool=true`: modify Cartesian coordinates
-- `spherical::Bool=true`: modify spherical coordinates
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-Polar coordinates are not changed by flipping along the z axis.
-
-# See also
-
-`locs_rotate()`, `locs_swapxy()`
-
-# Examples
-
-```julia
-locs_flip!(locs; axis = :x)
-# keep the polar coordinates
-locs_flip!(locs; axis = :y, polar = false)
-```
-"""
-function locs_flip!(
-    locs::DataFrame;
-    axis::Symbol,
-    polar::Bool = true,
-    cart::Bool = true,
-    spherical::Bool = true,
-)::Nothing
-    locs[!, :] = locs_flip(locs; axis, polar, cart, spherical)[!, :]
-
-    return nothing
-end
-
-# see locs_flip()
+# see _locs_flip()
 function _locs_flipx(
     locs::DataFrame;
     polar::Bool = true,
@@ -117,7 +37,7 @@ function _locs_flipx(
     return locs_new
 end
 
-# see locs_flip()
+# see _locs_flip()
 function _locs_flipy(
     locs::DataFrame;
     polar::Bool = true,
@@ -145,7 +65,7 @@ function _locs_flipy(
     return locs_new
 end
 
-# see locs_flip()
+# see _locs_flip()
 function _locs_flipz(
     locs::DataFrame;
     polar::Bool = true,

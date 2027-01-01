@@ -105,7 +105,7 @@ function _sphinterpolate_channel!(
         r = sqrt.(sum(abs2, p; dims = 2))
         any(iszero, r) && throw(
             ArgumentError(
-                "Some channels have no Cartesian coordinates, use locs_convert!(obj.locs; from = :sph, to = :cart) first.",
+                "Some channels have no Cartesian coordinates, use edit!(obj, :locs, :convert; from = :sph, to = :cart) first.",
             ),
         )
         return p ./ r

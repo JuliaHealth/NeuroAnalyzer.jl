@@ -1,40 +1,5 @@
-export locs_rotate
-export locs_rotate!
-
-"""
-    locs_rotate(locs; <keyword arguments>)
-
-Rotate channel locations around an axis.
-
-# Arguments
-
-- `locs::DataFrame`: channel location data
-- `axis::Symbol`: axis: `:x` (rotation in the YZ-plane), `:y` (XZ-plane) or `:z` (XY-plane)
-- `a::Real`: angle of rotation (in degrees); positive angle rotates anti-clockwise around the X and Z axes and clockwise around the Y axis
-- `polar::Bool=true`: modify polar coordinates
-- `cart::Bool=true`: modify Cartesian coordinates
-- `spherical::Bool=true`: modify spherical coordinates
-
-# Returns
-
-- `DataFrame`: modified channel location data
-
-# Notes
-
-Polar coordinates are changed only by the rotation around the Z axis.
-
-# See also
-
-`locs_flip()`, `locs_swapxy()`, `locs_transform()`
-
-# Examples
-
-```julia
-# 90° in the xy plane
-locs = locs_rotate(locs; axis = :z, a = 90)
-```
-"""
-function locs_rotate(
+# rotate the locations around an axis, see edit(locs, :rotate)
+function _locs_rotate(
     locs::DataFrame;
     axis::Symbol,
     a::Real,
@@ -47,53 +12,7 @@ function locs_rotate(
     return f(locs; a, polar, cart, spherical)
 end
 
-"""
-    locs_rotate!(locs; <keyword arguments>)
-
-Rotate channel locations around an axis in-place.
-
-# Arguments
-
-- `locs::DataFrame`: channel location data; modified in-place
-- `axis::Symbol`: axis: `:x` (rotation in the YZ-plane), `:y` (XZ-plane) or `:z` (XY-plane)
-- `a::Real`: angle of rotation (in degrees); positive angle rotates anti-clockwise around the X and Z axes and clockwise around the Y axis
-- `polar::Bool=true`: modify polar coordinates
-- `cart::Bool=true`: modify Cartesian coordinates
-- `spherical::Bool=true`: modify spherical coordinates
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-Polar coordinates are changed only by the rotation around the Z axis.
-
-# See also
-
-`locs_flip()`, `locs_swapxy()`, `locs_transform()`
-
-# Examples
-
-```julia
-# 90° in the xy plane
-locs_rotate!(locs; axis = :z, a = 90)
-```
-"""
-function locs_rotate!(
-    locs::DataFrame;
-    axis::Symbol,
-    a::Real,
-    polar::Bool = true,
-    cart::Bool = true,
-    spherical::Bool = true,
-)::Nothing
-    locs[!, :] = locs_rotate(locs; axis, a, polar, cart, spherical)[!, :]
-
-    return nothing
-end
-
-# see locs_rotate()
+# see _locs_rotate()
 function _locs_rotx(
     locs::DataFrame;
     a::Real,
@@ -131,7 +50,7 @@ function _locs_rotx(
     return locs_new
 end
 
-# see locs_rotate()
+# see _locs_rotate()
 function _locs_roty(
     locs::DataFrame;
     a::Real,
@@ -169,7 +88,7 @@ function _locs_roty(
     return locs_new
 end
 
-# see locs_rotate()
+# see _locs_rotate()
 function _locs_rotz(
     locs::DataFrame;
     a::Real,

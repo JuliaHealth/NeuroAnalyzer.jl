@@ -1,26 +1,5 @@
-export locs_generate
-export locs_generate!
-
-"""
-    locs_generate(locs)
-
-Generate Cartesian and spherical electrode coordinates according to the 10/10 international system.
-
-Labels are matched case-insensitively. Bipolar labels (e.g. `Fp1-Fz`) are stripped to their first component before matching. Unrecognized labels are reported in a warning but left with their original (zero) coordinates.
-
-# Arguments
-
-- `locs::DataFrame`: channel location data
-
-# Returns
-
-- `DataFrame`: modified channel location data
-
-# See also
-
-`load_locs()`, `edit()`
-"""
-function locs_generate(locs::DataFrame)::DataFrame
+# positions of the 10-10 system for the labels of the channels, see edit(locs, :generate)
+function _locs_generate(locs::DataFrame)::DataFrame
     # create new dataset
     locs_new = deepcopy(locs)
 
@@ -209,8 +188,8 @@ function locs_generate(locs::DataFrame)::DataFrame
     locs_new[:, :loc_z] = z
 
     # derive spherical and polar coordinates from the updated Cartesian values
-    locs_convert!(locs_new; from = :cart, to = :sph)
-    locs_convert!(locs_new; from = :sph, to = :pol)
+    _locs_convert!(locs_new; from = :cart, to = :sph)
+    _locs_convert!(locs_new; from = :sph, to = :pol)
 
     # warn about any labels that had no match in the electrode lookup table
     no_match = setdiff(lab, e_labels)
@@ -221,86 +200,4 @@ function locs_generate(locs::DataFrame)::DataFrame
     end
 
     return locs_new
-end
-
-"""
-    locs_generate!(locs)
-
-Generate Cartesian and spherical electrode coordinates according to the 10/10 international system in-place.
-
-Labels are matched case-insensitively. Bipolar labels (e.g. `Fp1-Fz`) are stripped to their first component before matching. Unrecognized labels are reported in a warning but left with their original (zero) coordinates.
-
-# Arguments
-
-- `locs::DataFrame`: channel location data; modified in-place
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`load_locs()`, `edit()`
-"""
-function locs_generate!(locs::DataFrame)::Nothing
-    locs_tmp = locs_generate(locs)
-
-    # copy all location columns back into the original DataFrame.
-    for col in (
-        :loc_radius, :loc_theta, :loc_x, :loc_y, :loc_z,
-        :loc_radius_sph, :loc_theta_sph, :loc_phi_sph,
-    )
-        locs[:, col] = locs_tmp[:, col]
-    end
-    locs_tmp = nothing
-
-    return nothing
-end
-
-"""
-    locs_generate(obj)
-
-Generate spherical coordinates according to the 10/10 system for all channels in a NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-
-# Returns
-
-- `NeuroAnalyzer.NEURO`: output NEURO object
-
-# See also
-
-`load_locs()`, `edit()`
-"""
-function locs_generate(obj::NA.NEURO)::NA.NEURO
-    obj_new = deepcopy(obj)
-    locs_generate!(obj_new)
-
-    return obj_new
-end
-
-"""
-    locs_generate!(obj)
-
-Generate spherical coordinates according to the 10/10 system for all channels in a NEURO object in-place.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`load_locs()`, `edit()`
-"""
-function locs_generate!(obj::NA.NEURO)::Nothing
-    obj.locs = locs_generate(obj.locs)
-    _history!(obj, "locs_generate", NamedTuple())
-
-    return nothing
 end

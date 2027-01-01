@@ -77,7 +77,7 @@ Channel locations (`:locs`):
 - `unit::String`: unit of all locations: `"m"`, `"cm"`, `"mm"` or `""` (unknown); the coordinates are not converted
 - `gui::Bool=false`: if `true`, open the interactive editor
 
-Only the given coordinates are changed: the other coordinates of the channel can be updated with e.g. `locs_convert!()`. The coordinate system and the unit apply to the current locations: when most of the locations are changed afterwards, they are no longer used.
+Only the given coordinates are changed: the other coordinates of the channel can be updated with `edit(obj, :locs, :convert; from, to)`. To flip, rotate, scale, etc. all locations: `edit(obj, :locs, method)`. The coordinate system and the unit apply to the current locations: when most of the locations are changed afterwards, they are no longer used.
 
 Markers (`:markers`); without `n`, `value` and `type` all markers are edited:
 
@@ -102,7 +102,7 @@ Header (`:header`):
 
 # See also
 
-`info()`, `add_marker()`, `delete_marker()`, `locs_coord()`, `load_locs()`, `add_locs()`, `add_channel()`
+`edit(obj, :locs, method)`, `info()`, `add_marker()`, `delete_marker()`, `locs_coord()`, `load_locs()`, `add_locs()`, `add_channel()`
 
 # Examples
 
@@ -116,6 +116,7 @@ eeg = edit(eeg, :channels; clabels = uppercase.(labels(eeg)))
 # channel locations
 eeg = edit(eeg, :locs; ch = "Cz", x = 0, y = 0, z = 1)
 eeg = edit(eeg, :locs; system = "CapTrak", unit = "mm")
+eeg = edit(eeg, :locs, :flip; axis = :x)
 # markers: one marker, merging and renaming of values, latency correction
 eeg = edit(eeg, :markers; n = 2, start = 45, len = 0.5)
 eeg = edit(eeg, :markers; value = ["s70", "s71"], new_value = "target")
@@ -203,7 +204,7 @@ Channel locations (`:locs`):
 - `unit::String`: unit of all locations: `"m"`, `"cm"`, `"mm"` or `""` (unknown); the coordinates are not converted
 - `gui::Bool=false`: if `true`, open the interactive editor
 
-Only the given coordinates are changed: the other coordinates of the channel can be updated with e.g. `locs_convert!()`. The coordinate system and the unit apply to the current locations: when most of the locations are changed afterwards, they are no longer used.
+Only the given coordinates are changed: the other coordinates of the channel can be updated with `edit!(obj, :locs, :convert; from, to)`. To flip, rotate, scale, etc. all locations: `edit!(obj, :locs, method)`. The coordinate system and the unit apply to the current locations: when most of the locations are changed afterwards, they are no longer used.
 
 Markers (`:markers`); without `n`, `value` and `type` all markers are edited:
 
@@ -228,7 +229,7 @@ Header (`:header`):
 
 # See also
 
-`info()`, `add_marker()`, `delete_marker()`, `locs_coord()`, `load_locs()`, `add_locs()`, `add_channel()`
+`edit(obj, :locs, method)`, `info()`, `add_marker()`, `delete_marker()`, `locs_coord()`, `load_locs()`, `add_locs()`, `add_channel()`
 
 # Examples
 
@@ -242,6 +243,7 @@ edit!(eeg, :channels; clabels = uppercase.(labels(eeg)))
 # channel locations
 edit!(eeg, :locs; ch = "Cz", x = 0, y = 0, z = 1)
 edit!(eeg, :locs; system = "CapTrak", unit = "mm")
+edit!(eeg, :locs, :flip; axis = :x)
 # markers: one marker, merging and renaming of values, latency correction
 edit!(eeg, :markers; n = 2, start = 45, len = 0.5)
 edit!(eeg, :markers; value = ["s70", "s71"], new_value = "target")

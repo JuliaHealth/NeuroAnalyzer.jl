@@ -178,31 +178,59 @@ if NA._VER < v"0.30-"
         end
     end
 
-    @info "Test: locs_*2*(), locs_flip*(), locs_rot*()"
+    @info "Test: locs_*() replaced by edit(locs, method)"
     let l = import_locs(joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
         l.loc_x[1] = 0.5
-        for (f_old, f, args, kw) in (
+        # old name, method, its arguments set by the old name, other arguments
+        for (f_old, method, args, kw) in (
             [
-                (Symbol("locs_$(a)2$b"), :locs_convert, (; from = a, to = b), (;)) for
+                (Symbol("locs_$(a)2$b"), :convert, (; from = a, to = b), (;)) for
                 a in (:cart, :sph, :pol) for b in (:cart, :sph, :pol) if a !== b
             ]...,
             [
-                (Symbol(:locs_flip, axis), :locs_flip, (; axis), (; polar = false)) for
+                (Symbol(:locs_flip, axis), :flip, (; axis), (; polar = false)) for
                 axis in (:x, :y, :z)
             ]...,
             [
-                (Symbol(:locs_rot, axis), :locs_rotate, (; axis), (; a = 20)) for
+                (Symbol(:locs_rot, axis), :rotate, (; axis), (; a = 20)) for
                 axis in (:x, :y, :z)
             ]...,
+            (:locs_convert, :convert, (;), (; from = :cart, to = [:sph, :pol])),
+            (:locs_flip, :flip, (;), (; axis = :x)),
+            (:locs_rotate, :rotate, (;), (; axis = :z, a = 20)),
+            (:locs_swapxy, :swapxy, (;), (; polar = false)),
+            (:locs_scale, :scale, (;), (; r = 2)),
+            (:locs_normalize, :normalize, (;), (;)),
+            (:locs_center, :center, (;), (;)),
+            (:locs_generate, :generate, (;), (;)),
+            (:locs_origin, :shift, (;), (; x = 0.1, z = 0.2)),
         )
-            y_new = getfield(NA, f)(l; args..., kw...)
+            y_new = edit(l, method; args..., kw...)
             y, msg = shown(() -> getfield(NA, f_old)(l; kw...))
             @test isequal(y, y_new)
-            @test occursin("$f_old() is deprecated, please use $f(locs; ", msg)
+            @test occursin("$f_old() is deprecated, please use edit(locs, :$method", msg)
             y = deepcopy(l)
-            @test isnothing(shown(() -> getfield(NA, Symbol(f_old, "!"))(y; kw...))[1])
+            r, msg = shown(() -> getfield(NA, Symbol(f_old, "!"))(y; kw...))
+            @test isnothing(r)
             @test isequal(y, y_new)
+            @test occursin(
+                "$(f_old)!() is deprecated, please use edit!(locs, :$method",
+                msg,
+            )
         end
+
+        e = deepcopy(e1)
+        e.locs = l
+        y, msg = shown(() -> locs_generate(e))
+        @test isequal(y.locs, edit(l, :generate))
+        @test occursin("please use edit(obj, :locs, :generate)", msg)
+        y = deepcopy(e)
+        @test isnothing(shown(() -> locs_generate!(y))[1])
+        @test isequal(y.locs, edit(l, :generate))
+        y = deepcopy(e)
+        @test isnothing(shown(() -> locs_origin!(y; z = 1))[1])
+        @test isequal(y.locs, edit(l, :shift; z = 1))
+        @test y.history[end] == "edit(obj, :locs, :shift; z=1)"
     end
 
     @info "Test: set_verbose(), etc."

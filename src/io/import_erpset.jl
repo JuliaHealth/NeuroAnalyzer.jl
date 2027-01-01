@@ -111,7 +111,7 @@ function import_erpset(
     units[ch_type .== "csd"] .= "μV/m²"
     locs = has_ch ? _set_locs(chanlocs, clabels) : _initialize_locs()
     # (EEGLAB axes: x towards the nose)
-    DataFrames.nrow(locs) > 0 && locs_swapxy!(locs)
+    DataFrames.nrow(locs) > 0 && _locs_swapxy!(locs)
 
     trials = get(erp, "ntrials", nothing)
     count_ep(field, k) = begin

@@ -280,7 +280,7 @@ function import_nirx(file_name::String)::NA.NEURO
         :loc_theta_sph => theta_sph,
         :loc_phi_sph => phi_sph,
     )
-    locs_convert!(locs; from = :cart, to = [:sph, :pol])
+    _locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     s = _create_subject(;
         id = string(subject_id),

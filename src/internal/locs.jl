@@ -391,13 +391,13 @@ end
 """
     _locs_unit(locs)
 
-Return `locs` scaled to the unit sphere (the largest polar, spherical and Cartesian radius equal to 1, see `locs_normalize()`), for functions that require normalized coordinates: plots, topographic interpolation. Channel locations are stored in their original units and are never modified.
+Return `locs` scaled to the unit sphere (the largest polar, spherical and Cartesian radius equal to 1, see `edit(locs, :normalize)`), for functions that require normalized coordinates: plots, topographic interpolation. Channel locations are stored in their original units and are never modified.
 
 The returned copy is marked with `:note`-style metadata (kept by `filter()` and row indexing), so a subset of an already scaled montage is not re-scaled by a downstream call: wrappers scale the whole montage first, then select channels.
 """
 function _locs_unit(locs::DataFrame)::DataFrame
     DataFrames.metadata(locs, "unit_sphere", false) === true && return locs
-    locs_new = DataFrames.nrow(locs) == 0 ? copy(locs) : locs_normalize(locs)
+    locs_new = DataFrames.nrow(locs) == 0 ? copy(locs) : _locs_normalize(locs)
     DataFrames.metadata!(locs_new, "unit_sphere", true; style = :note)
     return locs_new
 end
@@ -563,7 +563,7 @@ end
 # with type = :topo): azimuthal equidistant projection of the helmet: the polar radius is the angle
 # from the vertex divided by 90° (sensors at the equator on the head outline, the lower rows over
 # the temporal and occipital areas outside it); the horizontal distance (loc_radius of
-# locs_convert()) would put them inside the head. The positions are rotated back to the
+# _locs_convert()) would put them inside the head. The positions are rotated back to the
 # orientation of the helmet (device frame, inverse rotation of `dev_head`, the device → head
 # transform), so that a tilted or rotated head does not distort the layout of the sensors.
 # locs: on the unit sphere (_locs_unit()), centered on the head
@@ -642,7 +642,7 @@ function _xyz_locs(clabels::Vector{String}, xyz::AbstractMatrix{<:Real})::DataFr
         :loc_phi_sph    => zeros(n),
     )
     if n > 0
-        locs_convert!(locs; from = :cart, to = [:sph, :pol])
+        _locs_convert!(locs; from = :cart, to = [:sph, :pol])
     end
     return locs
 end

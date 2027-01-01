@@ -629,7 +629,7 @@ function _mff_locs_table(
         all(isfinite, p) && push!(locs, (l, 0.0, 0.0, p..., 0.0, 0.0, 0.0))
     end
     if DataFrames.nrow(locs) > 0
-        locs_convert!(locs; from = :cart, to = [:sph, :pol])
+        _locs_convert!(locs; from = :cart, to = [:sph, :pol])
     end
     return locs
 end

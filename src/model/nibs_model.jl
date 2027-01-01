@@ -303,7 +303,7 @@ end
 
 Model the electric potential and the electric field of a TES montage, or the electric field induced by a TMS coil.
 
-The potential is computed at the standard 61 positions of the 10-10 system (and at the electrodes of the montage outside them, e.g. TP9), generated on a unit sphere (`locs_generate()`); the electrodes of the montage are placed by their labels (10-10 positions), several anodes or cathodes (high-definition montages) are supported.
+The potential is computed at the standard 61 positions of the 10-10 system (and at the electrodes of the montage outside them, e.g. TP9), generated on a unit sphere (`edit(locs, :generate)`); the electrodes of the montage are placed by their labels (10-10 positions), several anodes or cathodes (high-definition montages) are supported.
 
 TMS (`m.type === :tms`, one coil position, `model = :sphere`): the coil (`coil`, `nibs_coil()`; magnetic dipoles) is centered over the position of the montage (label), its windings `distance` above the scalp, the handle (y axis of the coil) towards the position `ydir` (default: backwards); the field is induced by the change of the coil current (`didt` of the montage, A/µs; if NaN: `intensity` (% MSO) × `didt_max` of the coil); in a spherically symmetric head the induced field has a closed form (reciprocity with the magnetic field of a current dipole, Sarvas 1987): it is tangential (no radial component), 0 at the center and independent of the conductivities and radii of the shells (Heller & van Hulsteyn 1992); there is no potential (`potential = nothing`); field in V/m. The coil file of the montage (`coil` column, e.g. SimNIBS `.ccd`) is not read.
 
@@ -434,7 +434,7 @@ function nibs_model(
     el = m.elements
 
     # cap: the standard 61 positions of the 10-10 system and the electrodes of the montage,
-    # generated on the unit sphere (locs_generate(), no messages)
+    # generated on the unit sphere (_locs_generate(), no messages)
     clabels = copy(_NIBS_MODEL_CAP)
     # positions of the montage: electrodes or the coil position (and the handle direction)
     pos_lab = tms ? filter(!isempty, [el.label[1], el.ydir[1]]) : el.label
@@ -447,7 +447,7 @@ function nibs_model(
     for l in clabels
         push!(locs, (l, zeros(8)...))
     end
-    locs = _silent(() -> locs_generate(locs))
+    locs = _silent(() -> _locs_generate(locs))
     # labels without a 10-10 position: coordinates not generated (0, 0, 0)
     for (l, r) in zip(locs.label, eachrow(locs))
         r.loc_x == 0 && r.loc_y == 0 && r.loc_z == 0 &&
@@ -576,7 +576,7 @@ function nibs_model(
             )
         end
     else
-        # positions in the plane of the map (azimuthal equidistant projection of locs_generate():
+        # positions in the plane of the map (azimuthal equidistant projection of _locs_generate():
         # head circle, radius 1: Fpz, T7, Oz; electrodes below it, e.g. TP10, outside it)
         xy = [pol2cart(r.loc_radius, r.loc_theta) for r in eachrow(locs)]
         loc_x = first.(xy)

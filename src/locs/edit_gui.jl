@@ -442,44 +442,44 @@ function _edit_build(obj::NA.NEURO)
     on(bt_flip.clicks) do _
         axis = (:x, :y, :z)[menu_flip.i_selected[]]
         return apply_op!(
-            l -> locs_flip!(l; axis, flags()...),
+            l -> _locs_flip!(l; axis, flags()...),
             "Flip $(menu_flip.selection[])",
         )
     end
-    on(_ -> apply_op!(l -> locs_swapxy!(l; flags()...), "Swap X/Y"), bt_swap.clicks)
-    on(_ -> apply_op!(l -> locs_center!(l; flags()...), "Center"), bt_center.clicks)
+    on(_ -> apply_op!(l -> _locs_swapxy!(l; flags()...), "Swap X/Y"), bt_swap.clicks)
+    on(_ -> apply_op!(l -> _locs_center!(l; flags()...), "Center"), bt_center.clicks)
     on(bt_rot.clicks) do _
         a = num(tb_rot)
         isnothing(a) && return msg!("Rotation angle must be a number.")
         axis = (:x, :y, :z)[menu_rot.i_selected[]]
         return apply_op!(
-            l -> locs_rotate!(l; axis, a, flags()...),
+            l -> _locs_rotate!(l; axis, a, flags()...),
             "Rotation by $a degrees",
         )
     end
     on(bt_scale.clicks) do _
         s = num(tb_scale)
         (isnothing(s) || s <= 0) && return msg!("Scaling factor must be > 0.")
-        return apply_op!(l -> locs_scale!(l; r = s, flags()...), "Scaling by $s")
+        return apply_op!(l -> _locs_scale!(l; r = s, flags()...), "Scaling by $s")
     end
-    on(_ -> apply_op!(l -> locs_normalize!(l; flags()...), "Normalization"), bt_norm.clicks)
+    on(_ -> apply_op!(l -> _locs_normalize!(l; flags()...), "Normalization"), bt_norm.clicks)
     on(bt_origin.clicks) do _
         v = num(tb_origin)
         isnothing(v) && return msg!("Origin shift must be a number.")
         ax = (:x, :y, :z)[menu_origin.i_selected[]]
-        return apply_op!(l -> locs_origin!(l; NamedTuple{(ax,)}((v,))...), "Origin shift")
+        return apply_op!(l -> _locs_shift!(l; NamedTuple{(ax,)}((v,))...), "Origin shift")
     end
     on(bt_conv.clicks) do _
         name, (from, to) = conversions[menu_conv.i_selected[]]
         return apply_op!(
-            l -> locs_convert!(l; from, to),
+            l -> _locs_convert!(l; from, to),
             name;
             rows = collect(1:DataFrames.nrow(w.locs)),
         )
     end
     on(bt_gen.clicks) do _
         return apply_op!(
-            locs_generate!,
+            _locs_generate!,
             "10-10 positions";
             rows = collect(1:DataFrames.nrow(w.locs)),
         )

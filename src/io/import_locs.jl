@@ -43,7 +43,7 @@ Supported formats:
 - `.xml`: EGI `coordinates.xml` (MFF recordings)
 - `.fif`, `.fiff` (also gzip-compressed: `.fif.gz`, `.fiff.gz`): FIFF file (raw, evoked or any file with measurement info); MEG sensor positions are transformed to the head frame, reference MEG sensors and channels without positions are omitted
 
-Coordinates are kept in the units of the file (e.g. mm, cm or m); they are only converted to the NeuroAnalyzer head frame (axis orientation). Functions that need coordinates on the unit sphere (plots, topographic interpolation, spherical splines) scale them internally. Use `locs_normalize()` to scale the locations explicitly.
+Coordinates are kept in the units of the file (e.g. mm, cm or m); they are only converted to the NeuroAnalyzer head frame (axis orientation). Functions that need coordinates on the unit sphere (plots, topographic interpolation, spherical splines) scale them internally. Use `edit(locs, :normalize)` to scale the locations explicitly.
 
 # Arguments
 
@@ -156,8 +156,8 @@ function _import_locs_ced(file_name::String)::DataFrame
         :loc_phi_sph => phi_sph,
     )
 
-    locs_swapxy!(locs; polar = true, cart = true, spherical = true)
-    locs_flip!(locs; axis = :x, polar = true, cart = false, spherical = false)
+    _locs_swapxy!(locs; polar = true, cart = true, spherical = true)
+    _locs_flip!(locs; axis = :x, polar = true, cart = false, spherical = false)
 
     return locs
 end
@@ -211,14 +211,14 @@ function _import_locs_locs(file_name::String)::DataFrame
         :loc_phi_sph => zeros(n),
     )
 
-    locs_swapxy!(locs; polar = true, cart = false, spherical = false)
-    locs_flip!(locs; axis = :x, polar = true, cart = false, spherical = false)
+    _locs_swapxy!(locs; polar = true, cart = false, spherical = false)
+    _locs_flip!(locs; axis = :x, polar = true, cart = false, spherical = false)
     # spherical coordinates on the unit sphere: azimuth = polar angle; EEGLAB polar radius 0.5 lies
     # on the equator, i.e. elevation = 90° - 180° × radius
     locs[!, :loc_radius_sph] .= 1.0
     locs[!, :loc_theta_sph] = copy(locs[!, :loc_theta])
     locs[!, :loc_phi_sph] = 90 .- 180 .* radius
-    locs_convert!(locs; from = :sph, to = :cart)
+    _locs_convert!(locs; from = :sph, to = :cart)
 
     return locs
 end
@@ -283,7 +283,7 @@ function _import_locs_elc(file_name::String)::DataFrame
         :loc_phi_sph => zeros(n),
     )
 
-    locs_convert!(locs; from = :cart, to = [:sph, :pol])
+    _locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -366,7 +366,7 @@ function _import_locs_tsv(file_name::String)::DataFrame
         :loc_phi_sph => phi_sph,
     )
 
-    locs_convert!(locs; from = :cart, to = [:sph, :pol])
+    _locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -445,7 +445,7 @@ function _import_locs_sfp(file_name::String)::DataFrame
         :loc_phi_sph => zeros(n),
     )
 
-    locs_convert!(locs; from = :cart, to = [:sph, :pol])
+    _locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -579,7 +579,7 @@ function _import_locs_geo(file_name::String)::DataFrame
         :loc_phi_sph => zeros(n),
     )
 
-    locs_convert!(locs; from = :cart, to = [:sph, :pol])
+    _locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -628,7 +628,7 @@ function _import_locs_mat(file_name::String; clean_labels::Bool = true)::DataFra
         :loc_phi_sph => zeros(n),
     )
 
-    locs_convert!(locs; from = :cart, to = [:sph, :pol])
+    _locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -682,9 +682,9 @@ function _import_locs_txt(file_name::String)::DataFrame
         :loc_phi_sph => phi_sph,
     )
 
-    locs_convert!(locs; from = :sph, to = :cart)
-    locs_swapxy!(locs; polar = false, cart = true, spherical = false)
-    locs_rotate!(locs; axis = :x, a = 90, polar = false, cart = true, spherical = false)
+    _locs_convert!(locs; from = :sph, to = :cart)
+    _locs_swapxy!(locs; polar = false, cart = true, spherical = false)
+    _locs_rotate!(locs; axis = :x, a = 90, polar = false, cart = true, spherical = false)
 
     q1 = locs[!, :loc_x] .>= 0 .&& locs[!, :loc_y] .>= 0
     q2 = locs[!, :loc_x] .< 0 .&& locs[!, :loc_y] .>= 0
@@ -698,8 +698,8 @@ function _import_locs_txt(file_name::String)::DataFrame
     locs[q3, :loc_y] .= -locs[q3, :loc_y]
     locs[q4, :loc_x] .= -locs[q4, :loc_x]
 
-    locs_convert!(locs; from = :cart, to = :sph)
-    locs_convert!(locs; from = :sph, to = :pol)
+    _locs_convert!(locs; from = :cart, to = :sph)
+    _locs_convert!(locs; from = :sph, to = :pol)
 
     return locs
 end
@@ -777,8 +777,8 @@ function _import_locs_dat(file_name::String)::DataFrame
         :loc_phi_sph => phi_sph,
     )
 
-    locs_center!(locs; polar = false, spherical = false)
-    locs_convert!(locs; from = :cart, to = [:sph, :pol])
+    _locs_center!(locs; polar = false, spherical = false)
+    _locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -838,9 +838,9 @@ function _import_locs_asc(file_name::String)::DataFrame
         :loc_phi_sph => zeros(n),
     )
 
-    locs_center!(locs; polar = false, spherical = false)
-    locs_flip!(locs; axis = :y)
-    locs_convert!(locs; from = :cart, to = [:sph, :pol])
+    _locs_center!(locs; polar = false, spherical = false)
+    _locs_flip!(locs; axis = :y)
+    _locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end
@@ -957,7 +957,7 @@ function _import_locs_elp(file_name::String)::DataFrame
         :loc_theta_sph => zeros(n),
         :loc_phi_sph => zeros(n),
     )
-    locs_convert!(locs; from = :cart, to = [:sph, :pol])
+    _locs_convert!(locs; from = :cart, to = [:sph, :pol])
 
     return locs
 end

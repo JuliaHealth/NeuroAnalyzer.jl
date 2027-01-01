@@ -55,59 +55,59 @@ end
 # below the equator: outside the head outline (radius > 1)
 @test sph2pol(1.0, 0.0, -22.5)[1] ≈ 1.25
 
-@info "Test: locs_convert(; from = :sph, to = :cart)"
+@info "Test: edit(locs, :convert; from = :sph, to = :cart)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_theta_sph] = 0
-locs_tmp = locs_convert(locs_tmp; from = :sph, to = :cart)
+locs_tmp = edit(locs_tmp, :convert; from = :sph, to = :cart)
 @test locs_tmp[1, :loc_x]≈₂1.0
 
-@info "Test: locs_convert!(; from = :sph, to = :cart)"
+@info "Test: edit!(locs, :convert; from = :sph, to = :cart)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_theta_sph] = 0
-locs_convert!(locs_tmp; from = :sph, to = :cart)
+edit!(locs_tmp, :convert; from = :sph, to = :cart)
 @test locs_tmp[1, :loc_x]≈₂1.0
 
-@info "Test: locs_convert(; from = :cart, to = :sph)"
+@info "Test: edit(locs, :convert; from = :cart, to = :sph)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_x] = 1
 locs_tmp[1, :loc_y] = 0
-locs_tmp = locs_convert(locs_tmp; from = :cart, to = :sph)
+locs_tmp = edit(locs_tmp, :convert; from = :cart, to = :sph)
 @test locs_tmp[1, :loc_theta_sph] == 0.0
 
-@info "Test: locs_convert!(; from = :cart, to = :sph)"
+@info "Test: edit!(locs, :convert; from = :cart, to = :sph)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_x] = 1
 locs_tmp[1, :loc_y] = 0
-locs_convert!(locs_tmp; from = :cart, to = :sph)
+edit!(locs_tmp, :convert; from = :cart, to = :sph)
 @test locs_tmp[1, :loc_theta_sph] == 0.0
 
-@info "Test: locs_convert(; from = :cart, to = :pol)"
+@info "Test: edit(locs, :convert; from = :cart, to = :pol)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_x] = 1
 locs_tmp[1, :loc_y] = 0
-locs_tmp = locs_convert(locs_tmp; from = :cart, to = :pol)
+locs_tmp = edit(locs_tmp, :convert; from = :cart, to = :pol)
 @test locs_tmp[1, :loc_theta] == 0.0
 
-@info "Test: locs_convert!(; from = :cart, to = :pol)"
+@info "Test: edit!(locs, :convert; from = :cart, to = :pol)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_x] = 1
 locs_tmp[1, :loc_y] = 0
-locs_convert!(locs_tmp; from = :cart, to = :pol)
+edit!(locs_tmp, :convert; from = :cart, to = :pol)
 @test locs_tmp[1, :loc_theta] == 0.0
 
-@info "Test: locs_convert(; from = :sph, to = :pol)"
+@info "Test: edit(locs, :convert; from = :sph, to = :pol)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_theta_sph] = 0
 locs_tmp[1, :loc_phi_sph] = 0
-locs_tmp = locs_convert(locs_tmp; from = :sph, to = :pol)
+locs_tmp = edit(locs_tmp, :convert; from = :sph, to = :pol)
 @test locs_tmp[1, :loc_radius] == 1.0
 @test locs_tmp[1, :loc_theta] == 0.0
 
-@info "Test: locs_convert!(; from = :sph, to = :pol)"
+@info "Test: edit!(locs, :convert; from = :sph, to = :pol)"
 locs_tmp = deepcopy(locs)
 locs_tmp[1, :loc_theta_sph] = 0
 locs_tmp[1, :loc_phi_sph] = 0
-locs_convert!(locs_tmp; from = :sph, to = :pol)
+edit!(locs_tmp, :convert; from = :sph, to = :pol)
 @test locs_tmp[1, :loc_radius] == 1.0
 @test locs_tmp[1, :loc_theta] == 0.0
 
@@ -149,83 +149,83 @@ edit!(eeg_tmp, :locs; ch = "Fp1", x = 0.5)
     loc_phi_sph = -2.0,
 )
 
-@info "Test: locs_flip(; axis = :x)"
+@info "Test: edit(locs, :flip; axis = :x)"
 @test locs[1, :loc_x]≈₂-0.31
-locs2 = locs_flip(locs; axis = :x)
+locs2 = edit(locs, :flip; axis = :x)
 @test locs2[1, :loc_x]≈₂0.31
 
-@info "Test: locs_flip(; axis = :y)"
+@info "Test: edit(locs, :flip; axis = :y)"
 @test locs[1, :loc_y]≈₂0.95
-locs2 = locs_flip(locs; axis = :y)
+locs2 = edit(locs, :flip; axis = :y)
 @test locs2[1, :loc_y]≈₂-0.95
 
-@info "Test: locs_flip(; axis = :z)"
+@info "Test: edit(locs, :flip; axis = :z)"
 @test locs[1, :loc_z]≈₂-0.03
-locs2 = locs_flip(locs; axis = :z)
+locs2 = edit(locs, :flip; axis = :z)
 @test locs2[1, :loc_z]≈₂0.03
 
-@info "Test: locs_scale()"
+@info "Test: edit(locs, :scale)"
 @test locs[1, :loc_radius] == 0.511
 @test locs[1, :loc_radius_sph] == 1.0
-locs2 = locs_scale(locs; r = 1.2)
+locs2 = edit(locs, :scale; r = 1.2)
 @test locs2[1, :loc_radius] ≈ 0.511 * 1.2
 @test locs2[1, :loc_radius_sph] == 1.2
 
-@info "Test: locs_normalize()"
+@info "Test: edit(locs, :normalize)"
 @test locs[1, :loc_radius] == 0.511
 @test locs[1, :loc_radius_sph] == 1.0
-locs2 = locs_normalize(locs)
+locs2 = edit(locs, :normalize)
 @test locs2[1, :loc_radius] == 1.0
 @test locs2[1, :loc_radius_sph] == 1.0
 
-@info "Test: locs_swapxy()"
+@info "Test: edit(locs, :swapxy)"
 @test locs[1, :loc_theta] == 108.0
 @test locs2[1, :loc_theta_sph] == 108.0
-locs2 = locs_swapxy(locs)
+locs2 = edit(locs, :swapxy)
 @test locs2[1, :loc_theta] == 198.0
 @test locs2[1, :loc_theta_sph] == -162.0
 
-@info "Test: locs_rotate(; axis = :x)"
+@info "Test: edit(locs, :rotate; axis = :x)"
 @test locs[1, :loc_radius] == 0.511
 @test locs[1, :loc_theta] == 108.0
 @test locs[1, :loc_theta_sph] == 108.0
 @test locs[1, :loc_phi_sph] == -2.0
-locs2 = locs_rotate(locs; axis = :x, a = 20)
+locs2 = edit(locs, :rotate; axis = :x, a = 20)
 @test locs2[1, :loc_radius] == 0.511
 @test locs2[1, :loc_theta] == 108.0
 @test locs2[1, :loc_theta_sph]≈₂108.84
 @test locs2[1, :loc_phi_sph]≈₂16.99
 
-@info "Test: locs_rotate(; axis = :y)"
+@info "Test: edit(locs, :rotate; axis = :y)"
 @test locs[1, :loc_radius] == 0.511
 @test locs[1, :loc_theta] == 108.0
 @test locs[1, :loc_theta_sph] == 108.0
 @test locs[1, :loc_phi_sph] == -2.0
-locs2 = locs_rotate(locs; axis = :y, a = 20)
+locs2 = edit(locs, :rotate; axis = :y, a = 20)
 @test locs2[1, :loc_radius] == 0.511
 @test locs2[1, :loc_theta] == 108.0
 @test locs2[1, :loc_theta_sph]≈₂107.63
 @test locs2[1, :loc_phi_sph]≈₂4.18
 
-@info "Test: locs_rotate(; axis = :z)"
+@info "Test: edit(locs, :rotate; axis = :z)"
 @test locs[1, :loc_radius] == 0.511
 @test locs[1, :loc_theta] == 108.0
 @test locs[1, :loc_theta_sph] == 108.0
 @test locs[1, :loc_phi_sph] == -2.0
-locs2 = locs_rotate(locs; axis = :z, a = 20)
+locs2 = edit(locs, :rotate; axis = :z, a = 20)
 @test locs2[1, :loc_radius] == 0.511
 @test locs2[1, :loc_theta] == 128.0
 @test locs2[1, :loc_theta_sph] == 128.0
 @test locs2[1, :loc_phi_sph] == -2.0
 
-@info "Test: locs_generate()"
-locs_tmp = locs_generate(locs_tmp)
-eeg_tmp = locs_generate(eeg_tmp)
+@info "Test: edit(locs, :generate)"
+locs_tmp = edit(locs_tmp, :generate)
+eeg_tmp = edit(eeg_tmp, :locs, :generate)
 @test locs_tmp isa DataFrame
 @test eeg_tmp isa NA.NEURO
 
-@info "Test: locs_origin()"
-@test locs_origin(locs, y = 0.2) isa DataFrame
+@info "Test: edit(locs, :shift)"
+@test edit(locs, :shift; y = 0.2) isa DataFrame
 
 ##
 ## values (geometry) and in-place variants
@@ -252,137 +252,177 @@ r_tmp, t_tmp, p_tmp = cart2sph(0.0, 0.0, 2.0)
 # pol2sph: the polar layout on the equator
 @test pol2sph(0.8, 45.0) == (0.8, 45.0, 0.0)
 
-@info "Test: locs_convert(; from = :pol)"
+@info "Test: edit(locs, :convert; from = :pol)"
 lp = DataFrame(:label => ["a", "b", "c"], :loc_radius => [1.0, 1.0, 0.5],
     :loc_theta => [0.0, 90.0, 180.0],
     :loc_x => zeros(3), :loc_y => zeros(3), :loc_z => zeros(3),
     :loc_radius_sph => zeros(3),
     :loc_theta_sph => zeros(3), :loc_phi_sph => zeros(3))
-l2 = locs_convert(lp; from = :pol, to = :cart)
+l2 = edit(lp, :convert; from = :pol, to = :cart)
 @test l2[!, :loc_x] ≈ [1.0, 0.0, -0.5] atol = 1e-12
 @test l2[!, :loc_y] ≈ [0.0, 1.0, 0.0] atol = 1e-12
 @test lp[!, :loc_x] == zeros(3)
 l3 = deepcopy(lp)
-locs_convert!(l3; from = :pol, to = :cart)
+edit!(l3, :convert; from = :pol, to = :cart)
 @test l3 == l2
-l2 = locs_convert(lp; from = :pol, to = :sph)
+l2 = edit(lp, :convert; from = :pol, to = :sph)
 @test l2[!, :loc_radius_sph] == [1.0, 1.0, 0.5]
 @test l2[!, :loc_theta_sph] == [0.0, 90.0, 180.0]
 @test l2[!, :loc_phi_sph] == zeros(3)
 l3 = deepcopy(lp)
-locs_convert!(l3; from = :pol, to = :sph)
+edit!(l3, :convert; from = :pol, to = :sph)
 @test l3 == l2
 
-@info "Test: locs_convert(), locs_flip(), locs_rotate(): arguments"
-let l = locs_flip(locs; axis = :x, polar = false, spherical = false)
-    r = locs_convert(l; from = :cart, to = [:pol, :sph])
+@info "Test: edit(locs, :convert), edit(locs, :flip), edit(locs, :rotate): arguments"
+let l = edit(locs, :flip; axis = :x, polar = false, spherical = false)
+    r = edit(l, :convert; from = :cart, to = [:pol, :sph])
     @test r ==
-          locs_convert(locs_convert(l; from = :cart, to = :sph); from = :cart, to = :pol)
-    @test r == locs_convert(l; from = :cart, to = [:sph, :pol])
+          edit(
+        edit(l, :convert; from = :cart, to = :sph), :convert; from = :cart, to = :pol,
+    )
+    @test r == edit(l, :convert; from = :cart, to = [:sph, :pol])
     @test r[1, :loc_theta] ≈ 72 atol = 0.5
     # the input is not changed
     @test l[!, :loc_theta] == locs[!, :loc_theta]
 end
-@test_throws ArgumentError locs_convert(locs; from = :xyz, to = :sph)
-@test_throws ArgumentError locs_convert(locs; from = :cart, to = :xyz)
-@test_throws ArgumentError locs_convert(locs; from = :cart, to = [:sph, :cart])
-@test_throws ArgumentError locs_convert(locs; from = :cart, to = Symbol[])
-@test_throws ArgumentError locs_flip(locs; axis = :a)
-@test_throws ArgumentError locs_rotate(locs; axis = :a, a = 10)
+@test_throws ArgumentError edit(locs, :convert; from = :xyz, to = :sph)
+@test_throws ArgumentError edit(locs, :convert; from = :cart, to = :xyz)
+@test_throws ArgumentError edit(locs, :convert; from = :cart, to = [:sph, :cart])
+@test_throws ArgumentError edit(locs, :convert; from = :cart, to = Symbol[])
+@test_throws ArgumentError edit(locs, :flip; axis = :a)
+@test_throws ArgumentError edit(locs, :rotate; axis = :a, a = 10)
 
-@info "Test: in-place variants = non-mutating variants"
-for (f, f!, kw) in (
-    ((locs_flip, locs_flip!, (; axis)) for axis in (:x, :y, :z))...,
-    ((locs_rotate, locs_rotate!, (; axis, a = 30)) for axis in (:x, :y, :z))...,
-    (locs_scale, locs_scale!, (r = 2,)),
-    (locs_normalize, locs_normalize!, ()), (locs_swapxy, locs_swapxy!, ()),
-    (locs_center, locs_center!, ()), (locs_origin, locs_origin!, (x = 0.1, z = -0.2)),
-    (locs_convert, locs_convert!, (from = :cart, to = :sph)),
-    (locs_convert, locs_convert!, (from = :cart, to = [:sph, :pol])),
-    (locs_convert, locs_convert!, (from = :sph, to = :cart)),
-    (locs_generate, locs_generate!, ()))
-    local l1 = f(locs; kw...)
-    local l2 = deepcopy(locs)
-    f!(l2; kw...)
-    @test Matrix(l2[!, 2:end]) ≈ Matrix(l1[!, 2:end])
+@info "Test: edit!(locs, method), edit(obj, :locs, method), edit!(obj, :locs, method)"
+let eeg = load_locs(
+        eeg;
+        file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
+    )
+    for (method, kw) in (
+        ((:flip, (; axis)) for axis in (:x, :y, :z))...,
+        (:flip, (; axis = :y, polar = false)),
+        ((:rotate, (; axis, a = 30)) for axis in (:x, :y, :z))...,
+        (:scale, (; r = 2)), (:normalize, (;)), (:swapxy, (;)), (:center, (;)),
+        (:shift, (; x = 0.1, z = -0.2)),
+        (:convert, (; from = :cart, to = :sph)),
+        (:convert, (; from = :cart, to = [:sph, :pol])),
+        (:convert, (; from = :sph, to = :cart)),
+        (:generate, (;)),
+    )
+        l0 = deepcopy(eeg.locs)
+        l1 = edit(eeg.locs, method; kw...)
+        # the input is not changed
+        @test isequal(eeg.locs, l0)
+        l2 = deepcopy(l0)
+        @test isnothing(edit!(l2, method; kw...))
+        @test isequal(l2, l1)
+        l2 = deepcopy(l0)
+        @test isnothing(getfield(NA, Symbol(:_locs_, method, :!))(l2; kw...))
+        @test isequal(l2, l1)
+
+        e1 = edit(eeg, :locs, method; kw...)
+        @test isequal(eeg.locs, l0)
+        @test isequal(e1.locs, l1)
+        @test length(e1.history) == length(eeg.history) + 1
+        e2 = deepcopy(eeg)
+        @test isnothing(edit!(e2, :locs, method; kw...))
+        @test isequal(e2.locs, l1)
+        @test e2.history == e1.history
+        # the call in the history gives the same locations
+        @test startswith(e1.history[end], "edit(obj, :locs, :$method")
+        ex = Meta.parse(e1.history[end])
+        @test isequal(@eval(let obj = $eeg; $ex; end).locs, l1)
+    end
+    @test edit(eeg, :locs, :flip; axis = :x).history[end] ==
+          "edit(obj, :locs, :flip; axis=:x)"
+
+    @test_throws ArgumentError edit(eeg.locs, :mirror)
+    @test_throws ArgumentError edit(eeg.locs, :flip; axis = :x, a = 10)
+    @test_throws ArgumentError edit(eeg.locs, :generate; r = 1)
+    @test_throws UndefKeywordError edit(eeg.locs, :flip)
+    @test_throws ArgumentError edit(eeg, :channels, :flip; axis = :x)
+    e1 = deepcopy(eeg)
+    @test_throws ArgumentError edit!(e1, :locs, :rotate; axis = :a, a = 10)
+    @test isequal(e1.locs, eeg.locs) && e1.history == eeg.history
+    e1.locs = e1.locs[1:0, :]
+    @test_throws ArgumentError edit!(e1, :locs, :flip; axis = :x)
 end
 
-@info "Test: locs_flip() values"
-l2 = locs_flip(locs; axis = :x)
+@info "Test: edit(locs, :flip) values"
+l2 = edit(locs, :flip; axis = :x)
 @test l2[!, :loc_x] ≈ -locs[!, :loc_x]
 @test l2[!, :loc_y] == locs[!, :loc_y]
 # flipping twice restores the locations
-@test coords(locs_flip(locs_flip(locs; axis = :y); axis = :y)) ≈ coords(locs)
-@test mod.(locs_flip(locs_flip(locs; axis = :x); axis = :x)[!, :loc_theta], 360) ≈
+@test coords(edit(edit(locs, :flip; axis = :y), :flip; axis = :y)) ≈ coords(locs)
+@test mod.(edit(edit(locs, :flip; axis = :x), :flip; axis = :x)[!, :loc_theta], 360) ≈
       mod.(locs[!, :loc_theta], 360)
-@test locs_flip(locs; axis = :z)[!, :loc_phi_sph] ≈ -locs[!, :loc_phi_sph]
+@test edit(locs, :flip; axis = :z)[!, :loc_phi_sph] ≈ -locs[!, :loc_phi_sph]
 # Fp1 (left, θ = 108°) → right (θ = 72°)
-@test locs_flip(locs; axis = :x)[1, :loc_theta] ≈ 72.0
+@test edit(locs, :flip; axis = :x)[1, :loc_theta] ≈ 72.0
 
-@info "Test: locs_rotate() values"
+@info "Test: edit(locs, :rotate) values"
 # rotations keep distances from the origin; 360° restores the locations
 for axis in (:x, :y, :z)
-    local l2 = locs_rotate(locs; axis, a = 37)
+    local l2 = edit(locs, :rotate; axis, a = 37)
     @test sqrt.(sum(abs2, coords(l2); dims = 2)) ≈ sqrt.(sum(abs2, coords(locs); dims = 2))
-    @test coords(locs_rotate(locs; axis, a = 360)) ≈ coords(locs) atol = 1e-10
+    @test coords(edit(locs, :rotate; axis, a = 360)) ≈ coords(locs) atol = 1e-10
 end
 # 90° about z: (x, y) → (-y, x)
-l2 = locs_rotate(locs; axis = :z, a = 90)
+l2 = edit(locs, :rotate; axis = :z, a = 90)
 @test l2[!, :loc_x] ≈ -locs[!, :loc_y] atol = 1e-10
 @test l2[!, :loc_y] ≈ locs[!, :loc_x] atol = 1e-10
 # 90° about x: (y, z) → (-z, y)
-l2 = locs_rotate(locs; axis = :x, a = 90)
+l2 = edit(locs, :rotate; axis = :x, a = 90)
 @test l2[!, :loc_y] ≈ -locs[!, :loc_z] atol = 1e-10
 @test l2[!, :loc_z] ≈ locs[!, :loc_y] atol = 1e-10
 # 90° about y: (z, x) → (-x, z)
-l2 = locs_rotate(locs; axis = :y, a = 90)
+l2 = edit(locs, :rotate; axis = :y, a = 90)
 @test l2[!, :loc_z] ≈ -locs[!, :loc_x] atol = 1e-10
 @test l2[!, :loc_x] ≈ locs[!, :loc_z] atol = 1e-10
 
-@info "Test: locs_scale() / locs_normalize() values"
-l2 = locs_scale(locs; r = 2)
+@info "Test: edit(locs, :scale) / edit(locs, :normalize) values"
+l2 = edit(locs, :scale; r = 2)
 @test coords(l2) ≈ 2 .* coords(locs)
 @test l2[!, :loc_radius] ≈ 2 .* locs[!, :loc_radius]
-l2 = locs_scale(locs; r = 2, cart = false, spherical = false)
+l2 = edit(locs, :scale; r = 2, cart = false, spherical = false)
 @test coords(l2) == coords(locs)
-l2 = locs_normalize(locs_scale(locs; r = 3))
+l2 = edit(edit(locs, :scale; r = 3), :normalize)
 @test maximum(l2[!, :loc_radius]) ≈ 1.0
 @test maximum(l2[!, :loc_radius_sph]) ≈ 1.0
 
-@info "Test: locs_swapxy() values"
-# (x, y) → (-y, x): a 90° rotation about z, the same as locs_rotate(; axis = :z, a = 90)
-l2 = locs_swapxy(locs)
+@info "Test: edit(locs, :swapxy) values"
+# (x, y) → (-y, x): a 90° rotation about z, as edit(locs, :rotate; axis = :z, a = 90)
+l2 = edit(locs, :swapxy)
 @test l2[!, :loc_x] ≈ -locs[!, :loc_y]
 @test l2[!, :loc_y] ≈ locs[!, :loc_x]
-@test coords(l2) ≈ coords(locs_rotate(locs; axis = :z, a = 90)) atol = 1e-10
+@test coords(l2) ≈ coords(edit(locs, :rotate; axis = :z, a = 90)) atol = 1e-10
 @test mod.(l2[!, :loc_theta], 360) ≈ mod.(locs[!, :loc_theta] .+ 90, 360)
-@test coords(locs_swapxy(locs_swapxy(locs_swapxy(locs_swapxy(locs))))) ≈ coords(locs)
+@test coords(foldl((l, _) -> edit(l, :swapxy), 1:4; init = locs)) ≈ coords(locs)
 # swap + flip x = an exact exchange of the axes
-l2 = locs_flip(locs_swapxy(locs); axis = :x)
+l2 = edit(edit(locs, :swapxy), :flip; axis = :x)
 @test l2[!, :loc_x] ≈ locs[!, :loc_y] && l2[!, :loc_y] ≈ locs[!, :loc_x]
 
-@info "Test: locs_center() values"
-l2 = locs_center(locs_origin(locs; x = 0.3, y = -0.2))
+@info "Test: edit(locs, :center) values"
+l2 = edit(edit(locs, :shift; x = 0.3, y = -0.2), :center)
 cz = findfirst(==("Cz"), l2[!, :label])
 @test l2[cz, :loc_x] ≈ 0.0 atol = 1e-12
 @test l2[cz, :loc_y] ≈ 0.0 atol = 1e-12
-@test_throws ArgumentError locs_center(locs[[1, 2], :])
+@test_throws ArgumentError edit(locs[[1, 2], :], :center)
 
-@info "Test: locs_origin() values"
-l2 = locs_origin(locs; x = 0.1, y = 0.2, z = -0.3)
+@info "Test: edit(locs, :shift) values"
+l2 = edit(locs, :shift; x = 0.1, y = 0.2, z = -0.3)
 @test coords(l2) ≈ coords(locs) .+ [0.1 0.2 -0.3]
 # spherical / polar coordinates are recomputed from the moved Cartesian ones
 @test l2[!, :loc_radius_sph] ≈ sqrt.(sum(abs2, coords(l2); dims = 2))[:]
 eeg_tmp = deepcopy(eeg)
-locs_origin!(eeg_tmp; z = 1)
+edit!(eeg_tmp, :locs, :shift; z = 1)
 @test eeg_tmp.locs[!, :loc_z] ≈ eeg.locs[!, :loc_z] .+ 1
 
-@info "Test: locs_generate() values"
+@info "Test: edit(locs, :generate) values"
 lg = DataFrame(:label => ["Cz", "Fpz", "Oz", "T7", "T8", "Fp1-F3", "xyz"],
     :loc_radius => zeros(7),
     :loc_theta => zeros(7), :loc_x => zeros(7), :loc_y => zeros(7), :loc_z => zeros(7),
     :loc_radius_sph => zeros(7), :loc_theta_sph => zeros(7), :loc_phi_sph => zeros(7))
-lg = locs_generate(lg)
+lg = edit(lg, :generate)
 # 10/10 positions on the unit sphere: Cz on top, Fpz in front, Oz at the back, T7 left, T8 right
 @test xyz(lg, 1) ≈ [0.0, 0.0, 1.0] atol = 1e-3
 @test lg[2, :loc_y] > 0.9 && abs(lg[2, :loc_x]) < 1e-3
@@ -432,16 +472,16 @@ lg = DataFrame(
         )
     ]...,
 )
-lg = locs_generate(lg)
+lg = edit(lg, :generate)
 p = [xyz(lg, i) for i = 1:DataFrames.nrow(lg)]
 @test all(i -> acosd(clamp(sum(p[i] .* p[i + 1]), -1, 1)) ≈ 18, 1:(length(eq) - 1))
 @test all(abs(sum(abs2, q) - 1) < 1e-9 for q in p)
 @test all(sum(abs2, p[i] .- p[j]) > 1e-6 for i in eachindex(p) for j = 1:(i - 1))
 @test all(p[findfirst(==(l), c1010)][3] < 0 for l in ("F9", "T9", "TP9", "P9"))
-eeg_tmp = locs_generate(eeg)
+eeg_tmp = edit(eeg, :locs, :generate)
 @test eeg_tmp.locs[1, :label] == "Fp1"
-locs_generate!(eeg_tmp)
-@test eeg_tmp.locs == locs_generate(eeg).locs
+edit!(eeg_tmp, :locs, :generate)
+@test eeg_tmp.locs == edit(eeg, :locs, :generate).locs
 
 @info "Test: add_locs() values"
 eeg_tmp = add_locs(eeg; locs = locs)
@@ -579,11 +619,11 @@ delete_channel!(e2; ch = "Fp1")
 e2.locs[1, :loc_x] += 0.1
 @test locs_coord(e2) == (system = "Other", unit = "mm", guessed = false)
 # rescaled: the unit and the system no longer apply
-locs_scale!(e2.locs; r = 10.0)
+edit!(e2.locs, :scale; r = 10.0)
 @test locs_coord(e2).guessed && locs_coord(e2).system == ""
 # rotated: the system no longer applies, the unit does
 e7 = edit(eeg, :locs; system = "CapTrak", unit = "mm")
-locs_rotate!(e7.locs; axis = :z, a = 30)
+edit!(e7.locs, :rotate; axis = :z, a = 30)
 @test locs_coord(e7) == (system = "", unit = "mm", guessed = false)
 # unknown stored unit: guessed, system kept
 e3 = deepcopy(eeg)

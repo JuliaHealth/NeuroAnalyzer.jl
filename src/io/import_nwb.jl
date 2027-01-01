@@ -480,7 +480,7 @@ function _nwb_electrodes(
                 :loc_radius_sph => zeros(k), :loc_theta_sph => zeros(k),
                 :loc_phi_sph => zeros(k),
             )
-            locs_convert!(locs; from = :cart, to = [:sph, :pol])
+            _locs_convert!(locs; from = :cart, to = [:sph, :pol])
         end
     end
     return (labels = labels, types = types, bad = bad, filtering = filtering,

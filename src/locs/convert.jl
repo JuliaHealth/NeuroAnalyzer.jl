@@ -4,8 +4,6 @@ export pol2cart
 export pol2sph
 export sph2cart
 export sph2pol
-export locs_convert
-export locs_convert!
 
 """
     cart2pol(x, y)
@@ -173,7 +171,7 @@ function sph2pol(radius::Real, theta::Real, phi::Real)::Tuple{Float64, Float64}
     return radius, Float64(theta)
 end
 
-# conversions of locs_convert(); each one returns a new DataFrame
+# conversions of _locs_convert(); each one returns a new DataFrame
 _locs_conversion(from::Symbol, to::Symbol)::Function = Dict(
     (:pol, :cart) => _locs_pol2cart,
     (:pol, :sph) => _locs_pol2sph,
@@ -183,41 +181,8 @@ _locs_conversion(from::Symbol, to::Symbol)::Function = Dict(
     (:cart, :pol) => _locs_cart2pol,
 )[(from, to)]
 
-"""
-    locs_convert(locs; <keyword arguments>)
-
-Convert the coordinates of the channels: calculate one set of coordinates (or two sets) from another set.
-
-# Arguments
-
-- `locs::DataFrame`: channel location data
-- `from::Symbol`: coordinates to convert:
-    - `:cart`: Cartesian (`loc_x`, `loc_y`, `loc_z`)
-    - `:sph`: spherical (`loc_radius_sph`, `loc_theta_sph`, `loc_phi_sph`)
-    - `:pol`: polar (`loc_radius`, `loc_theta`), the 2D layout of the electrodes
-- `to::Union{Symbol, Vector{Symbol}}`: coordinates to calculate, e.g. `:sph` or `[:sph, :pol]`
-
-# Returns
-
-- `DataFrame`: modified channel location data
-
-# Notes
-
-- Polar coordinates are the azimuthal equidistant projection of the positions (see `sph2pol()`); positions in the xy plane (z = 0) keep their distance from the origin.
-- Polar coordinates do not contain the height of the electrodes: `:pol` → `:cart` does not change `loc_z`, `:pol` → `:sph` puts the electrodes in the xy plane.
-
-# See also
-
-`cart2sph()`, `cart2pol()`, `sph2cart()`, `sph2pol()`, `pol2cart()`, `pol2sph()`
-
-# Examples
-
-```julia
-locs = locs_convert(locs; from = :cart, to = [:sph, :pol])
-locs = locs_convert(locs; from = :sph, to = :cart)
-```
-"""
-function locs_convert(
+# calculate coordinates from another set of coordinates, see edit(locs, :convert)
+function _locs_convert(
     locs::DataFrame;
     from::Symbol,
     to::Union{Symbol, Vector{Symbol}},
@@ -240,51 +205,7 @@ function locs_convert(
     return locs_new
 end
 
-"""
-    locs_convert!(locs; <keyword arguments>)
-
-Convert the coordinates of the channels in-place: calculate one set of coordinates (or two sets) from another set.
-
-# Arguments
-
-- `locs::DataFrame`: channel location data; modified in-place
-- `from::Symbol`: coordinates to convert:
-    - `:cart`: Cartesian (`loc_x`, `loc_y`, `loc_z`)
-    - `:sph`: spherical (`loc_radius_sph`, `loc_theta_sph`, `loc_phi_sph`)
-    - `:pol`: polar (`loc_radius`, `loc_theta`), the 2D layout of the electrodes
-- `to::Union{Symbol, Vector{Symbol}}`: coordinates to calculate, e.g. `:sph` or `[:sph, :pol]`
-
-# Returns
-
-- `Nothing`
-
-# Notes
-
-- Polar coordinates are the azimuthal equidistant projection of the positions (see `sph2pol()`); positions in the xy plane (z = 0) keep their distance from the origin.
-- Polar coordinates do not contain the height of the electrodes: `:pol` → `:cart` does not change `loc_z`, `:pol` → `:sph` puts the electrodes in the xy plane.
-
-# See also
-
-`cart2sph()`, `cart2pol()`, `sph2cart()`, `sph2pol()`, `pol2cart()`, `pol2sph()`
-
-# Examples
-
-```julia
-locs_convert!(locs; from = :cart, to = [:sph, :pol])
-locs_convert!(locs; from = :sph, to = :cart)
-```
-"""
-function locs_convert!(
-    locs::DataFrame;
-    from::Symbol,
-    to::Union{Symbol, Vector{Symbol}},
-)::Nothing
-    locs[!, :] = locs_convert(locs; from, to)[!, :]
-
-    return nothing
-end
-
-# polar → Cartesian coordinates, see locs_convert()
+# polar → Cartesian coordinates, see _locs_convert()
 function _locs_pol2cart(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
 
@@ -301,7 +222,7 @@ function _locs_pol2cart(locs::DataFrame)::DataFrame
     return locs_new
 end
 
-# polar → spherical coordinates, see locs_convert()
+# polar → spherical coordinates, see _locs_convert()
 function _locs_pol2sph(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
 
@@ -319,7 +240,7 @@ function _locs_pol2sph(locs::DataFrame)::DataFrame
     return locs_new
 end
 
-# spherical → Cartesian coordinates, see locs_convert()
+# spherical → Cartesian coordinates, see _locs_convert()
 function _locs_sph2cart(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
 
@@ -339,7 +260,7 @@ function _locs_sph2cart(locs::DataFrame)::DataFrame
     return locs_new
 end
 
-# spherical → polar coordinates, see locs_convert()
+# spherical → polar coordinates, see _locs_convert()
 function _locs_sph2pol(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
 
@@ -357,7 +278,7 @@ function _locs_sph2pol(locs::DataFrame)::DataFrame
     return locs_new
 end
 
-# Cartesian → spherical coordinates, see locs_convert()
+# Cartesian → spherical coordinates, see _locs_convert()
 function _locs_cart2sph(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
 
@@ -376,7 +297,7 @@ function _locs_cart2sph(locs::DataFrame)::DataFrame
     return locs_new
 end
 
-# Cartesian → polar coordinates, see locs_convert()
+# Cartesian → polar coordinates, see _locs_convert()
 function _locs_cart2pol(locs::DataFrame)::DataFrame
     locs_new = deepcopy(locs)
 

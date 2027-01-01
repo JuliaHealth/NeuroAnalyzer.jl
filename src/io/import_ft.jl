@@ -575,11 +575,11 @@ function _ft_sens_locs(
         :loc_theta_sph => zeros(n),
         :loc_phi_sph => zeros(n),
     )
-    locs_convert!(locs; from = :cart, to = :sph)
+    _locs_convert!(locs; from = :cart, to = :sph)
     # (polar coordinates of MEG and EEG sensors from the spherical ones, of NIRS optodes
     # from the Cartesian ones)
-    sph2pol ? locs_convert!(locs; from = :sph, to = :pol) :
-    locs_convert!(locs; from = :cart, to = :pol)
+    sph2pol ? _locs_convert!(locs; from = :sph, to = :pol) :
+    _locs_convert!(locs; from = :cart, to = :pol)
     return locs
 end
 

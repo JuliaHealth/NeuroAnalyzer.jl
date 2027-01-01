@@ -1,27 +1,5 @@
-export locs_center
-export locs_center!
-
-"""
-    locs_center(locs; <keyword arguments>)
-
-Center channel locations at `(0, 0)`.
-
-# Arguments
-
-- `locs::DataFrame`: channel location data
-- `polar::Bool=true`: modify polar coordinates
-- `cart::Bool=true`: modify Cartesian coordinates
-- `spherical::Bool=true`: modify spherical coordinates
-
-# Returns
-
-- `DataFrame`: modified channel location data
-
-# See also
-
-`locs_origin()`, `locs_normalize()`
-"""
-function locs_center(
+# center the locations at (0, 0), see edit(locs, :center)
+function _locs_center(
     locs::DataFrame;
     polar::Bool = true,
     cart::Bool = true,
@@ -68,7 +46,7 @@ function locs_center(
         locs_tmp = deepcopy(locs)
         locs_tmp[!, :loc_x] .-= x_offset
         locs_tmp[!, :loc_y] .-= y_offset
-        locs_convert!(locs_tmp; from = :cart, to = :pol)
+        _locs_convert!(locs_tmp; from = :cart, to = :pol)
         locs_new[!, :loc_radius] = locs_tmp[!, :loc_radius]
         locs_new[!, :loc_theta] = locs_tmp[!, :loc_theta]
     end
@@ -76,40 +54,4 @@ function locs_center(
     _locs_remove_nans!(locs_new)
 
     return locs_new
-end
-
-"""
-    locs_center!(locs; <keyword arguments>)
-
-Center channel locations at `(0, 0)` in-place.
-
-# Arguments
-
-- `locs::DataFrame`: channel location data; modified in-place
-- `polar::Bool=true`: modify polar coordinates
-- `cart::Bool=true`: modify Cartesian coordinates
-- `spherical::Bool=true`: modify spherical coordinates
-
-# Returns
-
-- `Nothing`
-
-# See also
-
-`locs_origin()`, `locs_normalize()`
-"""
-function locs_center!(
-    locs::DataFrame;
-    polar::Bool = true,
-    cart::Bool = true,
-    spherical::Bool = true,
-)::Nothing
-    locs[!, :] = locs_center(
-        locs;
-        polar = polar,
-        cart = cart,
-        spherical = spherical,
-    )[!, :]
-
-    return nothing
 end

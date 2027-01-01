@@ -322,7 +322,7 @@ function _locs_polar_xy(locs::DataFrame)::Tuple{Vector{Float64}, Vector{Float64}
     all(iszero, r) &&
         throw(
             ArgumentError(
-                "Polar coordinates are not available, use locs_convert!(obj.locs; from = :cart, to = :pol) first.",
+                "Polar coordinates are not available, use edit!(obj, :locs, :convert; from = :cart, to = :pol) first.",
             ),
         )
     return r .* cosd.(θ), r .* sind.(θ)
@@ -338,7 +338,7 @@ function _locs_gc_dist(locs::DataFrame)::Matrix{Float64}
     r = sqrt.(sum(abs2, xyz; dims = 2))
     any(iszero, r) && throw(
         ArgumentError(
-            "Some channels have no Cartesian coordinates, use locs_convert!(obj.locs; from = :sph, to = :cart) first.",
+            "Some channels have no Cartesian coordinates, use edit!(obj, :locs, :convert; from = :sph, to = :cart) first.",
         ),
     )
     xyz ./= r
@@ -913,7 +913,7 @@ function _reference_rest!(
     r = sqrt.(sum(abs2, U; dims = 2))
     any(iszero, r) && throw(
         ArgumentError(
-            "Some channels have no Cartesian coordinates, use locs_convert!(obj.locs; from = :sph, to = :cart) first.",
+            "Some channels have no Cartesian coordinates, use edit!(obj, :locs, :convert; from = :sph, to = :cart) first.",
         ),
     )
     U ./= r

@@ -140,7 +140,7 @@ function import_set(
         if DataFrames.nrow(locs) > 0
             if haskey(dataset, "chaninfo") && dataset["chaninfo"] isa AbstractDict &&
                get(dataset["chaninfo"], "nosedir", "") == "+X"
-                locs_swapxy!(locs)
+                _locs_swapxy!(locs)
                 eeglab_axes = true
             end
         end

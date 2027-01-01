@@ -1052,19 +1052,25 @@ for (name, type) in (tenv = :amp, penv = :pow, senv = :spec, henv = :hilbert) |>
     end
 end
 
-# locs_convert(locs; from, to), locs_flip(locs; axis) and locs_rotate(locs; axis, a)
-for (f_old, f, args) in (
+# edit(locs, method)
+for (f_old, method, args) in (
         [
-            (Symbol("locs_$(from)2$to"), "locs_convert", (; from, to)) for
+            (Symbol("locs_$(from)2$to"), :convert, (; from, to)) for
             from in (:cart, :sph, :pol) for to in (:cart, :sph, :pol) if from !== to
         ]...,
-        [(Symbol(:locs_flip, axis), "locs_flip", (; axis)) for axis in (:x, :y, :z)]...,
-        [(Symbol(:locs_rot, axis), "locs_rotate", (; axis)) for axis in (:x, :y, :z)]...,
+        [(Symbol(:locs_flip, axis), :flip, (; axis)) for axis in (:x, :y, :z)]...,
+        [(Symbol(:locs_rot, axis), :rotate, (; axis)) for axis in (:x, :y, :z)]...,
+        [
+            (Symbol(:locs_, method), method, (;)) for method in
+            (:flip, :rotate, :swapxy, :scale, :normalize, :center, :convert, :generate)
+        ]...,
+        (:locs_origin, :shift, (;)),
     ),
     b in ("", "!")
 
-    f_old, f_new = Symbol(f_old, b), Symbol(f, b)
-    s = "$f_new(locs; " * join(["$k = :$v" for (k, v) in pairs(args)], ", ") * ")"
+    f_old, f_new = Symbol(f_old, b), Symbol(:edit, b)
+    s = "$f_new(locs, :$method" * (isempty(args) ? "" : "; ") *
+        join(["$k = :$v" for (k, v) in pairs(args)], ", ") * ")"
     @eval begin
         export $f_old
         @doc """
@@ -1073,8 +1079,20 @@ for (f_old, f, args) in (
         Deprecated, use `$($s)`.
         """ function $f_old(locs::DataFrame; kwargs...)
             _deprecated($(string(f_old)), $s)
-            return $f_new(locs; $args..., kwargs...)
+            return $f_new(locs, $(QuoteNode(method)); $args..., kwargs...)
         end
+    end
+end
+
+# edit(obj, :locs, method)
+for (f_old, f_new, method) in (
+    (:locs_generate, :edit, :generate),
+    (:locs_generate!, :edit!, :generate),
+    (:locs_origin!, :edit!, :shift),
+)
+    @eval function $f_old(obj::NA.NEURO; kwargs...)
+        _deprecated($(string(f_old)), $("$f_new(obj, :locs, :$method)"))
+        return $f_new(obj, :locs, $(QuoteNode(method)); kwargs...)
     end
 end
 
