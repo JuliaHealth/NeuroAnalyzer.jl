@@ -262,7 +262,7 @@ Plot topographical maps of Event-Related Potentials/Fields.
 
 # See also
 
-`plot_avg()`, `plot_avg_stack()`, `plot_gfp()`
+`plot()`, `plot_avg_stack()`, `plot_gfp()`
 """
 function plot_avg_topo(
     locs::DataFrame,
@@ -359,7 +359,7 @@ Plot stacked Event-Related Potentials/Fields.
 
 # See also
 
-`plot_avg()`, `plot_avg_topo()`, `plot_gfp()`
+`plot()`, `plot_avg_topo()`, `plot_gfp()`
 """
 function plot_avg_stack(
     t::AbstractVector,
@@ -474,7 +474,7 @@ Plot Global Field Power (GFP).
 
 # See also
 
-`plot_avg()`, `plot_avg_stack()`, `plot_avg_topo()`, `avg_gfp()`
+`plot()`, `plot_avg_stack()`, `plot_avg_topo()`, `avg_gfp()`
 """
 function plot_gfp(
     t::Union{AbstractVector, AbstractRange},
@@ -531,75 +531,8 @@ function plot_gfp(
     return fig
 end
 
-"""
-    plot_avg(obj; <keyword arguments>)
-
-Plot the average of an averaged NEURO object: Event-Related Potential/Field (ERP/ERF), Motor Evoked Potential (MEP) or averaged NIRS response.
-
-In the window of the plot (`gui = true`), the name, time and amplitude of the signal under the mouse cursor are shown: of the nearest line, or of the epoch or channel of a stacked plot. With `type = :topo`, a left click on a small plot opens it enlarged.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object: averaged epochs, see `average_epochs()`
-- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the average, the 95% CI (`type = :normal`) and the GFP (`type = :gfp`); all selected channels are shown, bad channels are marked (default: the `exclude_bad_channels` preference, see `set_prefs()`)
-- `tm::Union{Nothing, Int64, Vector{Int64}}=nothing`: time markers (in milliseconds) to plot as vertical lines
-- `tm_topo::Bool=false`: if `true`, draw small topographical maps at the time markers `tm` above the plot, with lines pointing to these time points (only for `type = :normal` and `type = :gfp`); the maps are evenly spaced, show all channels of the type of the plotted channels that have locations (pairs of planar gradiometers: their root mean square; bad channels are marked; with `exclude_bad_channels` they are not interpolated) and share one symmetric color range (colorbar on the right)
-- `xlabel::String="default"`: x-axis label
-- `ylabel::String="default"`: y-axis label
-- `title::String="default"`: plot title
-- `cb::Bool=true`: if `true`, show color bar
-- `cb_title::String="default"`: color bar title
-- `peaks::Bool=true`: if `true`, draw peak markers
-- `leg::Bool=true`: if `true`, draw a legend with channel labels (outside the plot, on the right; not drawn if it does not fit: too many channels)
-- `type::Symbol=:normal`: plot type:
-    - `:normal`: standard ERP plot
-    - `:gfp`: plot Global Field Power
-    - `:stack`: stacked epochs/channels
-    - `:topo`: topographical plot; with SE or 95% CI: `plot_avg([obj]; type = :topo)`
-- `yrev::Bool=false`: if `true`, reverse the y-axis
-- `avg::Bool=true`: if `true`, plot averaged ERP
-- `epochs::Bool=false`: if `true`, draw also the single epochs following the average, in the colors of the legend (one channel, `type = :normal`)
-- `ci95::Bool=false`: if `true`, plot the mean and its 95% CI (over channels or epochs, see `ci_over`)
-- `ci_over::Symbol=:channels`: with several channels, the 95% CI is calculated over:
-    - `:channels`: the channels of the ERP (epoch 1)
-    - `:epochs`: the epochs following the ERP (the single trials of `average_epochs()` or the subjects of `study_avg()`), each the mean of the channels (with `exclude_bad_channels` without the bad channels)
-
-  with one channel, the CI is always calculated over the epochs
-- `smooth::Bool=false`: if `true`, apply Gaussian blur smoothing
-- `ks::Int64=3`: smoothing kernel size; larger kernel means more smoothing
-- `rt::Union{Nothing, Real, AbstractVector}=nothing`: response time (in milliseconds): a single value is drawn as a vertical line (`:normal`, `:gfp`, `:topo`), a vector (one value per epoch) over the stacked epochs (`:stack`); values outside the epoch time range are not plotted
-- `sort_epochs::Bool=false`:: sort epochs by rt vector
-- `zl::Bool=true`: if `true`, draw vertical line at t = 0
-- `cmap::Union{Nothing, Symbol}=nothing`: color map of the ERP image (`type = :stack`) and of the topographical maps (`tm_topo = true`); `nothing`: `:darktest` and `:bluesreds`
-- `mono::Bool=false`: if `true`, use a monochrome palette
-- `gui::Bool=true`: if `true`, the plot is interactive: time and amplitude under the mouse cursor; the figure is returned, except for `type = :topo` (the window is kept open)
-- `ch_locs::Bool=false`: if `true`, draw a head outline with the locations of the plotted channels in the colors of their traces (black for a single channel) next to the plot (only for `type = :normal`)
-- `ch_locs_pos::Symbol=:outside`: position of the channel locations inset:
-    - `:outside`: to the right of the plot
-    - `:rt`, `:lt`, `:rb`, `:lb`: inside the plot, in the right-top, left-top, right-bottom or left-bottom corner
-
-# Returns
-
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` for `type = :topo` with `gui = true` (the figure is shown in the interactive window)
-
-# See also
-
-`plot_avg_stack()`, `plot_avg_topo()`, `plot_gfp()`, `average_epochs()`, `avg_peaks()`
-
-# Examples
-
-```julia
-erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
-plot_avg(erp; ch = "Cz", gui = false)
-# all channels, with the maps at the given times (ms)
-plot_avg(erp; ch = "eeg", tm = [100, 200], tm_topo = true, gui = false)
-# motor evoked potentials: all pulses and their average
-mep = average_epochs(import_duomag("mep.ascii"))
-plot_avg(mep; ch = "MEP", epochs = true)
-```
-"""
-function plot_avg(
+# average of an averaged object, see plot(obj)
+function _plot_avg(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     tm::Union{Nothing, Int64, Vector{Int64}} = nothing,
@@ -609,7 +542,7 @@ function plot_avg(
     title::String = "default",
     cb::Bool = true,
     cb_title::String = "default",
-    peaks::Bool = true,
+    peaks::Union{Nothing, Bool} = nothing,
     leg::Bool = true,
     type::Symbol = :normal,
     yrev::Bool = false,
@@ -635,6 +568,8 @@ function plot_avg(
     _check_datatype(obj, "avg")
     _check_var(type, [:normal, :topo, :stack, :gfp], "type")
     _check_var(ci_over, [:channels, :epochs], "ci_over")
+    # the extreme values of the epoch are the response only in MEP
+    isnothing(peaks) && (peaks = _modality(obj) == "mep")
     if tm_topo
         isnothing(tm) && throw(ArgumentError("tm must be specified for tm_topo."))
         type in (:normal, :gfp) ||
@@ -708,7 +643,7 @@ function plot_avg(
             # prepare default labels/titles
             xl, yl, tt = _set_defaults(
                 xlabel, ylabel, title,
-                "Time [ms]", "Amplitude [$units]",
+                "Time [ms]", "Epoch",
                 "$resp amplitude, $(clabels[1])$(bad[1] ? " (bad)" : "")$n_avg",
             )
             cb_title = cb_title == "default" ? "Amplitude [$units]" : cb_title
@@ -1045,7 +980,7 @@ function plot_avg(
 end
 
 """
-    plot_avg(objs; <keyword arguments>)
+    plot(objs; <keyword arguments>)
 
 Plot several averages over each other, e.g. the bins or conditions of a recording, the ERPs of an ERPset (`import_erpset()`) or grand averages (`study_avg()`), with their standard errors or 95% confidence intervals: one channel, the mean of several channels, or all channels at their locations (`type = :topo`).
 
@@ -1083,21 +1018,25 @@ The bands show how precisely each average was measured. The bands of two conditi
 
 # See also
 
-`average_epochs()`, `avg_diff()`, `import_erpset()`, `plot_study_avg()`, `avg_quality()`
+`average_epochs()`, `avg_diff()`, `import_erpset()`, `plot(study, :avg)`, `avg_quality()`
 
 # Examples
 
 ```julia
 e = epoch(eeg; marker_value = ["s70", "s71"], offset = 0.2, ep_len = 1)
 a = [average_epochs(e; condition = c, bl = (-0.2, 0)) for c in ["s70", "s71"]]
-plot_avg(a; ch = "Pz", bl = (-0.2, 0))
+plot(a; ch = "Pz", bl = (-0.2, 0))
 # all channels
-plot_avg(a; ch = "eeg", type = :topo, bl = (-0.2, 0), gui = false)
+plot(a; ch = "eeg", type = :topo, bl = (-0.2, 0), gui = false)
 # bins of an ERPset with the standard errors calculated by ERPLAB
-plot_avg(import_erpset("s1.erp"); se = import_erpset("s1.erp"; sem = true), ch = "Pz")
+plot(import_erpset("s1.erp"); se = import_erpset("s1.erp"; sem = true), ch = "Pz")
 ```
 """
-function plot_avg(
+function plot(objs::Vector{NA.NEURO}; kwargs...)::Union{Nothing, GLMakie.Figure}
+    return _plot_avg(objs; kwargs...)
+end
+
+function _plot_avg(
     objs::Vector{NA.NEURO};
     ch::Union{String, Vector{String}, Regex},
     type::Symbol = :normal,
@@ -1217,7 +1156,7 @@ function plot_avg(
             labels = names,
             band = band !== :none,
             bad = bad,
-            full = i -> plot_avg(
+            full = i -> _plot_avg(
                 objs;
                 ch = clabels[i], names, band, se, bl, xlabel, ylabel, yrev, zl, leg,
                 mono,
@@ -1231,7 +1170,7 @@ function plot_avg(
             leg = leg,
             mono = mono,
             gui = gui,
-            wtitle = "plot_avg()",
+            wtitle = "plot()",
         )
     end
 
@@ -1250,7 +1189,7 @@ function plot_avg(
         xlabel, ylabel, title, "Time [ms]", "Amplitude [$unit]",
         "$resp amplitude, $ch_str" * band_str,
     )
-    GLMakie.activate!(; title = "plot_avg()")
+    GLMakie.activate!(; title = "plot()")
     fig = GLMakie.Figure(; size = (900, 450))
     ax = _lines_axis(
         fig;
@@ -1480,7 +1419,7 @@ At most 100 plots are drawn: select channels and epochs.
 
 # See also
 
-`avg_measures()`, `plot_study_avg_measures()`, `plot_avg()`
+`avg_measures()`, `plot(study, :avg_measures)`, `plot()`
 
 # Examples
 

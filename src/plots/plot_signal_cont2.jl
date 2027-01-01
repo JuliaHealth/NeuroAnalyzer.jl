@@ -1,36 +1,5 @@
-export plot_cont
-
-"""
-    plot_cont(obj1, obj2; <keyword arguments>)
-
-Plot two continuous signals overlaid for comparison (any channel types). Both objects must have the same channels, units, sampling rate and length; both signals of a channel are drawn with the same amplitude scale, computed from the first signal.
-
-# Arguments
-
-- `obj1::NeuroAnalyzer.NEURO`: input NEURO object, will be drawn in blue
-- `obj2::NeuroAnalyzer.NEURO`: input NEURO object, will be drawn in black
-- `ch::Union{String, Vector{String}, Regex}="all"`: channel name(s)
-- `seg::Tuple{Real, Real}=(0, 10)`: time segment to display in seconds (from, to), default is 10 seconds or less if single epoch is shorter
-- `xlabel::String="default"`: x-axis label
-- `ylabel::String="default"`: y-axis label
-- `title::String="default"`: plot title
-- `scale::Bool=true`: if `true`, draw scale reference
-- `time_axis::Symbol=:s`: labels of the time axis: `:s` (seconds from the start of the signal), `:hms` (the same as hh:mm:ss) or `:clock` (time of day, from the start time of the recording, `obj.header.recording[:recording_time]`, and the onsets of the signal and of its epochs, `obj.epochs.onset`; an error if the start time is not known); the times of `obj1` are used
-- `group_ch::Bool=true`: if `true`, group channels by type (e.g. EEG, EOG, ECG)
-- `color_ch::Bool=false`: if `true`, color the channel labels by channel type (EEG blue, MEG and gradiometers green, magnetometers violet, EOG brown, ECG orange, EMG purple; HbO red, HbR blue, HbT green; reference, trigger and other channels black)
-- `n_channels::Int64=20`: maximum number of visible channels
-- `res::Int64=1`: resampling factor (draw every `res`-nth sample)
-- `gui::Bool=true`: if `true`, keep window open and interactive
-
-# Returns
-
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
-
-# See also
-
-`plot_ep()`, `plot()`
-"""
-function plot_cont(
+# continuous signals of two objects, see plot(obj1, obj2)
+function _plot_cont(
     obj1::NA.NEURO,
     obj2::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
@@ -53,7 +22,7 @@ function plot_cont(
     # at most all channels are shown at once
     n_channels = min(n_channels, nchannels(obj1))
     _check_plot_pair(obj1, obj2)
-    nepochs(obj1) == 1 || throw(ArgumentError("Use plot_ep() for epoched objects."))
+    nepochs(obj1) == 1 || throw(ArgumentError("Objects must be continuous."))
 
     # set maximum length to display
     if signal_len(obj1) <= seg[2] * sr(obj1)

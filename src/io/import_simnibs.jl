@@ -249,7 +249,7 @@ Session file: `NeuroAnalyzer.NIBSMONTAGE`. Output folder: named tuple:
 
 # See also
 
-`run_simnibs()`, `export_simnibs()`, `import_simnibs_head()`, `plot_slices()`
+`run_simnibs()`, `export_simnibs()`, `import_simnibs_head()`, `plot(mri)`
 """
 function import_simnibs(
     path::String;

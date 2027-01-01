@@ -42,7 +42,7 @@ The two-slice layout mirrors erop() and allows comparison between phase-locked (
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.SPECTROGRAM`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `s::Array{Float64, 3}`: spectrogram(s)
 - `f::Vector{Float64}`: frequencies
@@ -50,7 +50,7 @@ Named tuple:
 
 # See also
 
-`erop()`, `plot_eros()`, `spectrogram()`
+`plot(spectrogram)`, `erop()`, `plot_eros()`, `spectrogram()`
 """
 function eros(
     obj::NA.NEURO;
@@ -67,11 +67,7 @@ function eros(
     ncyc::Union{Int64, Tuple{Int64, Int64}} = 32,
     wt::T = wavelet(Morlet(2π); β = 2),
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    s::Array{Float64, 3},
-    f::Vector{Float64},
-    t::Vector{Float64},
-} where {T <: CWT}
+)::NA.SPECTROGRAM where {T <: CWT}
 
     # validate
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -108,5 +104,6 @@ function eros(
         s = dropdims(mean(s; dims = 4); dims = 4)
     end
 
-    return (; s, f, t)
+    chi = _get_ch(obj, ch, exclude_bad_channels)
+    return _result(NA.SPECTROGRAM, :eros, obj, chi, (; s, f, t); method, db)
 end

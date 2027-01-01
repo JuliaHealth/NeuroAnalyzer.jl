@@ -509,7 +509,7 @@ function plot_topo(
 end
 
 """
-    plot_topo(obj; <keyword arguments>)
+    plot(obj, :topo; <keyword arguments>)
 
 Plot a topographical map of signal values from a NEURO object with customizable visualization options.
 
@@ -597,27 +597,31 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
 
 # See also
 
-`plot_topo3d()`, `plot_topo_grid()`, `plot_locs()`
+`plot_topo()`, `plot(obj, :topo3d)`, `plot_topo_grid()`, `plot(obj, :locs)`
 
 # Examples
 
 ```julia
 # the mean of the first 2 s
-plot_topo(eeg; ch = "eeg", tpos = 1.5)
+plot(eeg, :topo; ch = "eeg", tpos = 1.5)
 # external values
 bp = band_power(eeg; ch = "eeg", flim = (8, 13))
-plot_topo(eeg; ch = "eeg", data = bp[:, 1], cb_title = "Alpha power")
+plot(eeg, :topo; ch = "eeg", data = bp[:, 1], cb_title = "Alpha power")
 # one map per column of a matrix (e.g. weights of 3 components), the same colors in all maps
 w = randn(length(get_channel(eeg; ch = "eeg")), 3)
-plot_topo(eeg; ch = "eeg", data = w, amethod = :none, nmethod = :none, crange = (-3, 3),
+plot(eeg, :topo; ch = "eeg", data = w, amethod = :none, nmethod = :none, crange = (-3, 3),
     title = ["C1", "C2", "C3"], slabels = false, ps = :m)
 # planar gradiometers: root mean square of each pair
-plot_topo(erf; ch = "grad", tpos = 0.1, nmethod = :none, cb_title = "[fT/cm]")
+plot(erf, :topo; ch = "grad", tpos = 0.1, nmethod = :none, cb_title = "[fT/cm]")
 # animation, 10 frames per second
-plot_topo(eeg; ch = "eeg", tpos = 1:0.02:3, nmethod = :none, file_name = "topo.mp4")
+plot(eeg, :topo; ch = "eeg", tpos = 1:0.02:3, nmethod = :none, file_name = "topo.mp4")
 ```
 """
-function plot_topo(
+function plot(obj::NA.NEURO, ::Val{:topo}; kwargs...)::Union{Nothing, GLMakie.Figure}
+    return _plot_element_topo(obj; kwargs...)
+end
+
+function _plot_element_topo(
     obj::NA.NEURO;
     data::Union{Nothing, AbstractArray} = nothing,
     ch::Union{String, Vector{String}, Regex},
@@ -726,7 +730,7 @@ function plot_topo(
         )
         ts = _topo_values(obj, chi, tpos).t
         _record_frames(length(ts), file_name, fps) do i
-            return plot_topo(
+            return _plot_element_topo(
                 obj;
                 kw..., tpos = ts[i], title = _topo_frame_title(title, ts[i]), cb = cb,
                 crange = crange,
@@ -741,7 +745,7 @@ function plot_topo(
         nc >= 0 || throw(ArgumentError("nc must be ≥ 0."))
         nc == 0 ? (nc = ceil(Int64, n / nr)) : (nr * nc >= n || (nr = ceil(Int64, n / nc)))
         figs = [
-            plot_topo(
+            _plot_element_topo(
                 obj;
                 kw..., data = by_col ? data[:, i] : nothing, tpos = by_col ? nothing : tpos[i],
                 title = title isa Vector ? title[i] : "default", cb = cb && !shared,
@@ -797,7 +801,7 @@ function plot_topo(
         sch_labels = labels(obj)[sch_idx]
     end
 
-    length(ch) >= 2 || throw(ArgumentError("plot_topo() requires ≥ 2 channels."))
+    length(ch) >= 2 || throw(ArgumentError("plot(obj, :topo) requires ≥ 2 channels."))
     isnothing(mask) &&
         (mask = all(t -> startswith(t, "nirs"), obj.header.recording[:channel_type][ch]))
 
@@ -880,7 +884,7 @@ function plot_topo(
         exclude_bad_channels ? setdiff(1:DataFrames.nrow(locs), bad_rows) :
         collect(1:DataFrames.nrow(locs))
     length(ch_rows) >= 2 ||
-        throw(ArgumentError("plot_topo() requires ≥ 2 channels that are not bad."))
+        throw(ArgumentError("plot(obj, :topo) requires ≥ 2 channels that are not bad."))
     # highlighted channels: only the interpolated ones
     isnothing(sch) || (sch = Int64[r for r in sch if r in ch_rows])
 

@@ -1,47 +1,5 @@
-export plot_cont
-
-"""
-    plot_cont(obj; <keyword arguments>)
-
-Plot continuous signal with interactive editing.
-
-Bad segments (markers of type `"BAD"`) are shaded: over all channels, or over the rows of their channels. In the interactive mode (`type = :normal`), a segment selected with two left clicks is marked as bad with `b` (for the channels selected with Ctrl + left click, or for all channels), bad segments overlapping it are unmarked with `u`, and it is deleted with `d`.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}="all"`: channel name(s)
-- `seg::Tuple{Real, Real}=(0, 10)`: time segment to display in seconds (from, to), default is 10 seconds or less if single epoch is shorter
-- `xlabel::String="default"`: x-axis label
-- `ylabel::String="default"`: y-axis label
-- `title::String="default"`: plot title
-- `mono::Bool=false`: if `true`, use a monochrome palette
-- `markers::Bool=true`: if `true`, draw markers if available, with their labels above the plot (long labels are shortened); markers with a duration are also shaded, over all channels or over the rows of their channels
-- `marker_color::Symbol=:value`: colors of the marker lines and segments: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
-- `scale::Bool=true`: if `true`, draw scale reference
-- `time_axis::Symbol=:s`: labels of the time axis: `:s` (seconds from the start of the signal), `:hms` (the same as hh:mm:ss) or `:clock` (time of day, from the start time of the recording, `obj.header.recording[:recording_time]`, and the onsets of the signal and of its epochs, `obj.epochs.onset`; an error if the start time is not known)
-- `group_ch::Bool=true`: if `true`, group channels by type (e.g. EEG, EOG, ECG)
-- `color_ch::Bool=false`: if `true`, color the channel labels by channel type (EEG blue, MEG and gradiometers green, magnetometers violet, EOG brown, ECG orange, EMG purple; HbO red, HbR blue, HbT green; reference, trigger and other channels black); not used with `mono = true`
-- `type::Symbol=:normal`: plot type:
-    - `:normal`: standard multi-channel plot
-    - `:butterfly`: butterfly plot showing all channels overlaid
-- `avg::Bool=true`: if `true`, plot averaged channel in butterfly plot
-- `ci95::Bool=false`: if `true`, plot mean and ±95% confidence interval of averaged channels in butterfly plot
-- `n_channels::Int64=20`: maximum number of visible channels
-- `res::Int64=1`: resampling factor (draw every `res`-nth sample)
-- `snap::Bool=true`: if `true`, snap to grid when placing markers
-- `gui::Bool=true`: if `true`, keep window open and interactive
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the averages and 95% CIs of butterfly plots; all selected channels are shown (default: the `exclude_bad_channels` preference, see `set_prefs()`)
-
-# Returns
-
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
-
-# See also
-
-`plot_ep()`, `plot()`
-"""
-function plot_cont(
+# continuous signal, see plot(obj)
+function _plot_cont(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
     seg::Tuple{Real, Real} = (0, 10),
@@ -183,7 +141,7 @@ function plot_cont(
     else
         (1200, 650)
     end
-    GLMakie.activate!(; title = "plot_cont()")
+    GLMakie.activate!(; title = "plot()")
     fig = GLMakie.Figure(; size = plot_size, figure_padding = _signal_padding(time_axis))
 
     # labels of the markers above the plot (markers may also be added in the GUI)
@@ -733,7 +691,7 @@ function plot_cont(
 end
 
 """
-    plot_cont(r; <keyword arguments>)
+    plot(r; <keyword arguments>)
 
 Plot a signal in real time, during its recording.
 
@@ -764,9 +722,13 @@ Closing the window does not stop the recording. The window is not updated during
 
 # See also
 
-`plot_ep()`, `plot()`
+`plot()`
 """
-function plot_cont(
+function plot(r::NA.RECORDER; kwargs...)::Union{Nothing, GLMakie.Figure}
+    return _plot_cont(r; kwargs...)
+end
+
+function _plot_cont(
     r::NA.RECORDER;
     ch::Union{String, Vector{String}, Regex} = "all",
     l::Real = 10,
@@ -785,7 +747,7 @@ function plot_cont(
         ch, l, xlabel, ylabel, title, markers, marker_color, scale, group_ch, n_channels,
     )
     gui || return w.fig
-    _rec_show(r, w, "NeuroRecorder: plot_cont()")
+    _rec_show(r, w, "NeuroRecorder: plot()")
     return nothing
 end
 

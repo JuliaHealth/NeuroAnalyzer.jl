@@ -302,14 +302,14 @@ Default method is Welch's periodogram.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.SPECTRUM`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `p::Array{Float64, 3}`: relative powers, shape (channels, frequency_bins, epochs)
 - `f::Vector{Float64}`: corresponding frequencies in Hz
 
 # See also
 
-`band_power()`, `band_mpower()`, `total_power()`, `psd()`, `plot_psd()`
+`plot(spectrum)`, `band_power()`, `band_mpower()`, `total_power()`, `psd()`, `plot_psd()`
 
 # Examples
 
@@ -335,15 +335,12 @@ function psd_rel(
     demean::Bool = true,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::@NamedTuple{
-    p::Array{Float64, 3},
-    f::Vector{Float64},
-}
+)::NA.SPECTRUM
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return _psd_rel(
+    r = _psd_rel(
         @view(obj.data[ch, :, :]);
         fs = sr(obj),
         flim = flim,
@@ -358,4 +355,6 @@ function psd_rel(
         demean = demean,
         spans = _good_spans(obj, ch, exclude_bad_segments),
     )
+
+    return _result(NA.SPECTRUM, :psd_rel, obj, ch, r; method, db, flim)
 end

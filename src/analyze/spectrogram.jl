@@ -243,6 +243,7 @@ Calculate multitaper spectrogram with frequency-dependent spectral smoothing (ke
 - `km::Vector{Matrix{Float64}}`: modulated tapers of each frequency from `_mt_modulate()`
 - `fs::Int64`: sampling frequency
 - `hop::Int64`: distance between the segments in samples
+- `dc::Real=0`: value subtracted from the signal
 """
 function _mt_spectrogram!(
     p::AbstractMatrix{Float64},
@@ -250,6 +251,7 @@ function _mt_spectrogram!(
     km::Vector{Matrix{Float64}};
     fs::Int64,
     hop::Int64,
+    dc::Real = 0,
 )::Nothing
     wlen = size(km[1], 1)
     seg_n = size(p, 2)
@@ -265,7 +267,7 @@ function _mt_spectrogram!(
         n = min(bl, seg_n - seg_1 + 1)
         for idx = 1:n
             s_idx = (seg_1 + idx - 2) * hop
-            @views x[:, idx] .= s[(s_idx + 1):(s_idx + wlen)]
+            @views x[:, idx] .= s[(s_idx + 1):(s_idx + wlen)] .- dc
         end
         for f_idx = 1:nf
             # DFT bin of the tapered segments (real and imaginary parts)
@@ -296,6 +298,7 @@ Named tuple:
 - `hop::Int64`: distance between the segments in samples
 - `seg::Union{Nothing, NamedTuple}`: see `_seg_config()`
 - `km::Union{Nothing, Vector{Matrix{Float64}}}`: see `_mt_modulate()` (multitaper with `fsmo`)
+- `demean::Bool`: if `true`, the mean of the signal is subtracted (multitaper)
 """
 function _spec_config(
     n::Int64;
@@ -341,7 +344,7 @@ function _spec_config(
     hop = wlen - woverlap
     t = collect(range(wlen / 2; step = hop, length = div(n - wlen, hop) + 1)) ./ fs
 
-    return (; f, t, hop, seg, km)
+    return (; f, t, hop, seg, km, demean = method === :mt)
 end
 
 # spectrogram of a signal: `cfg` from `_spec_config()`, `p`: output (frequencies, time points)
@@ -352,10 +355,12 @@ function _spec_power!(
     fs::Int64,
     db::Bool,
 )::Nothing
+    # (an offset of the signal would leak into the wide main lobe of the Slepian tapers)
+    dc = cfg.demean ? mean(s) : 0.0
     if isnothing(cfg.km)
-        _seg_power!(p, s, cfg.seg; hop = cfg.hop)
+        _seg_power!(p, s, cfg.seg; hop = cfg.hop, dc = dc)
     else
-        _mt_spectrogram!(p, s, cfg.km; fs = fs, hop = cfg.hop)
+        _mt_spectrogram!(p, s, cfg.km; fs = fs, hop = cfg.hop, dc = dc)
     end
     db && _pow2db_finite!(p)
     return nothing
@@ -513,19 +518,21 @@ Calculate spectrogram for a NEURO object.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.SPECTROGRAM`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
-- `p::Array{Float64, 4}`: powers (magnitudes for `:cwt`), shape `(freq, time, channels, epochs)`
+- `p::Array{Float64, 4}`: powers (`:cwt`: squared magnitudes, not a density), shape `(freq, time, channels, epochs)`
 - `f::Vector{Float64}`: frequencies
 - `t::Vector{Float64}`: time points
 
 # Notes
 
+For `:mt`, the mean of each epoch is subtracted (as in `psd()`), otherwise the offset of the signal would leak into other frequencies.
+
 With `fsmo`, the multitaper spectrogram smooths each frequency over ±W(f) Hz (as `tapsmofrq` of FieldTrip `mtmconvol`, with one window length `wlen` for all frequencies): broader smoothing at high frequencies lowers the variance of broadband (e.g. gamma) power; the time resolution is `wlen` at all frequencies. A narrow-band peak is spread over ±W, and with W increasing with frequency the spread is asymmetric (the power density is higher on the low-frequency side), so the peak frequency is biased downwards: use a constant `fsmo` (or `nt`) to locate peaks. The number of tapers grows with `W × wlen`; for broad smoothing use shorter windows.
 
 # See also
 
-`cwtspectrogram()`, `ghtspectrogram()`, `hhtspectrogram()`, `mwspectrogram()`, `plot_spectrogram()`, `plot_spectrogram_topo()`, `itpc_spec()`, `erds_tf()`, `psd()`
+`plot(spectrogram)`, `cwtspectrogram()`, `ghtspectrogram()`, `hhtspectrogram()`, `mwspectrogram()`, `plot_spectrogram()`, `plot_spectrogram_topo()`, `itpc_spec()`, `erds_tf()`, `psd()`
 
 # Examples
 
@@ -533,7 +540,7 @@ With `fsmo`, the multitaper spectrogram smooths each frequency over ±W(f) Hz (a
 e = epoch(eeg; ep_len = 10)
 s = spectrogram(e; ch = "Fz", method = :mw, ncyc = (3, 10))
 # channel 1, epoch 1
-plot_spectrogram(s.t, s.f, s.p[:, :, 1, 1]; flim = (1, 40))
+plot(s; ep = 1, flim = (1, 40))
 ```
 """
 function spectrogram(
@@ -551,11 +558,7 @@ function spectrogram(
     woverlap::Int64 = min(round(Int64, wlen * 0.90), wlen - 1),
     w::Bool = true,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    p::Array{Float64, 4},
-    f::Vector{Float64},
-    t::Vector{Float64},
-} where {T <: CWT}
+)::NA.SPECTROGRAM where {T <: CWT}
     # validate
     _check_var(method, [:stft, :mt, :mw, :gh, :cwt, :hht], "method")
 
@@ -681,7 +684,12 @@ function spectrogram(
     # exact axes (values are rounded only for presentation)
     t = t .+ obj.epoch_time[1]
 
-    return (; p, f, t)
+    return _result(
+        NA.SPECTROGRAM, :spectrogram, obj, ch, (; p, f, t);
+        method, db, sr = fs,
+        markers = _markers_table(obj),
+        coi = isnothing(bank) ? nothing : bank.coi,
+    )
 end
 
 """

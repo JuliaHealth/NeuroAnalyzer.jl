@@ -578,7 +578,7 @@ Named tuple:
 
 # See also
 
-`aecor()`, `envelope()`, `envelope()`
+`aecor()`, `envelope()`
 """
 function env_cor(
     env1::Array{Float64, 3},

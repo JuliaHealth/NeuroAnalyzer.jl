@@ -129,17 +129,21 @@ Calculate covariance matrix between all channel pairs within a NEURO object.
 
 # Returns
 
-- `Array{Float64, 3}`: covariance matrix, shape `(channels, channels, epochs)`
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `cov::Array{Float64, 3}`: covariance matrix, shape `(channels, channels, epochs)`
 
 # See also
 
-`corm()`, `corr()`, `cosim()`, `noise_cov()`
+`plot(connectivity)`, `corm()`, `corr()`, `cosim()`, `noise_cov()`
 
 # Examples
 
 ```julia
 e = epoch(eeg; ep_len = 10)
 m = covm(e; ch = "eeg")
+# epoch 1
+plot(m; ep = 1)
 ```
 """
 function covm(
@@ -148,10 +152,11 @@ function covm(
     norm::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return _covm(_seg_data(obj, ch, exclude_bad_segments); norm = norm)
+    cov = _covm(_seg_data(obj, ch, exclude_bad_segments); norm = norm)
+    return _result(NA.CONNECTIVITY, :covm, obj, ch, (; cov); norm)
 end

@@ -372,7 +372,7 @@ function plot_locs3d(
 end
 
 """
-    plot_locs3d(obj; <keyword arguments>)
+    plot(obj, :locs3d; <keyword arguments>)
 
 3D interactive preview of channel locations from a NEURO object.
 
@@ -404,15 +404,19 @@ Keyboard shortcuts: `HOME` (initial view), `r` (right), `l` (left), `f` (front),
 
 # See also
 
-`plot_locs()`, `plot_locs_nirs()`, `plot_gridlocs()`
+`plot_locs3d()`, `plot(obj, :locs)`, `plot_locs_nirs()`, `plot_gridlocs()`
 
 # Examples
 
 ```julia
-plot_locs3d(eeg; ch = "eeg", mesh_type = :head, gui = false)
+plot(eeg, :locs3d; ch = "eeg", mesh_type = :head, gui = false)
 ```
 """
-function plot_locs3d(
+function plot(obj::NA.NEURO, ::Val{:locs3d}; kwargs...)::Union{Nothing, GLMakie.Figure}
+    return _plot_element_locs3d(obj; kwargs...)
+end
+
+function _plot_element_locs3d(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     sch::Union{String, Vector{String}, Regex} = "",

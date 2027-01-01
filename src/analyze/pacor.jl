@@ -261,14 +261,14 @@ For averaged objects, the PACF is calculated for the single trials (epochs 2:end
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CORRELATION`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `pac::Array{Float64, 3}`: partial auto-correlations
 - `lags::Vector{Float64}`: lag values in seconds
 
 # See also
 
-`acor()`, `acov()`, `acw()`, `xcor()`, `xcov()`, `axc2frq()`
+`plot(correlation)`, `acor()`, `acov()`, `acw()`, `xcor()`, `xcov()`, `axc2frq()`
 
 # Examples
 
@@ -284,10 +284,7 @@ function pacor(
     method::Symbol = :yw,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::@NamedTuple{
-    pac::Array{Float64, 3},
-    lags::Vector{Float64},
-}
+)::NA.CORRELATION
     # validate
     _check_var(method, [:reg, :yw], "method")
 
@@ -324,5 +321,5 @@ function pacor(
     # build the symmetric lag vector in seconds
     lags = collect((-l_samp):l_samp) ./ sr(obj)
 
-    return (; pac, lags)
+    return _result(NA.CORRELATION, :pacor, obj, ch, (; pac, lags))
 end

@@ -107,7 +107,7 @@ The weighted variant (wITPC) allows per-epoch importance weights.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.PHASES`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `itpcv::Vector{Float64}`: ITPC or wITPC value per channel
 - `itpcz::Vector{Float64}`: Rayleigh's ITPC z statistic per channel
@@ -116,7 +116,7 @@ Named tuple:
 
 # See also
 
-`itpc_spec()`, `plot_itpc()`
+`plot(phases)`, `itpc_spec()`, `plot_itpc()`
 
 # Examples
 
@@ -132,12 +132,7 @@ function itpc(
     t::Real,
     w::Union{Vector{<:Real}, Nothing} = nothing,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    itpcv::Vector{Float64},
-    itpcz::Vector{Float64},
-    itpca::Vector{Float64},
-    itpcph::Matrix{Float64},
-}
+)::NA.PHASES
     # number of epochs
     ep_n = nepochs(obj)
     ep_n >= 2 || throw(ArgumentError("OBJ must contain ≥ 2 epochs."))
@@ -175,7 +170,9 @@ function itpc(
         end
     end
 
-    return (; itpcv, itpcz, itpca, itpcph)
+    return _result(
+        NA.PHASES, :itpc, obj, ch, (; itpcv, itpcz, itpca, itpcph); t,
+    )
 end
 
 """
@@ -367,7 +364,7 @@ The weighted variant (wITPC) allows per-epoch importance weights.
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::String`: channel to analyze
+- `ch::Union{String, Vector{String}, Regex}`: channel name(s)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `flim::Tuple{Real, Real}=(0, sr(obj) / 2)`: frequency bounds for the spectrogram
 - `nfrq::Int64=_tlength(flim)`: number of frequencies
@@ -377,38 +374,37 @@ The weighted variant (wITPC) allows per-epoch importance weights.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.SPECTROGRAM`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
-- `itpcs::Matrix{Float64}`: ITPC spectrogram, shape `(frequencies, samples)`
-- `itpczs::Matrix{Float64}`: ITPCZ spectrogram, shape `(frequencies, samples)`
-- `f::Vector{Float64}`: frequency vector
+- `itpcs::Array{Float64}`: ITPC spectrogram, shape `(frequencies, samples)`; several channels: `(frequencies, samples, channels)`
+- `itpczs::Array{Float64}`: ITPCZ spectrogram, the same shape
+- `f::Vector{Float64}`: frequencies
+- `t::Vector{Float64}`: time points in seconds
 
 # See also
 
-`itpc()`, `plot_itpc()`
+`plot(spectrogram)`, `itpc()`, `plot_itpc()`
 
 # Examples
 
 ```julia
 e = epoch(eeg; marker_value = "s70", offset = 0.5, ep_len = 1.5)
 i = itpc_spec(e; ch = "Cz", flim = (2, 40))
-plot_itpc_spec(e.epoch_time, i.f, i.itpcs)
+plot(i)
+# time course at 10 Hz
+plot(i; f = 10)
 ```
 """
 function itpc_spec(
     obj::NA.NEURO;
-    ch::String,
+    ch::Union{String, Vector{String}, Regex},
     flim::Tuple{Real, Real} = (0, sr(obj) / 2),
     nfrq::Int64 = _tlength(flim),
     frq::Symbol = :lin,
     ncyc::Union{Int64, Tuple{Int64, Int64}} = (3, 10),
     w::Union{Vector{<:Real}, Nothing} = nothing,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    itpcs::Matrix{Float64},
-    itpczs::Matrix{Float64},
-    f::Vector{Float64},
-}
+)::NA.SPECTROGRAM
     # validate
     _check_var(frq, [:log, :lin], "frq")
     _check_tuple(flim, (0, sr(obj) / 2), "flim")
@@ -427,7 +423,6 @@ function itpc_spec(
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
-    length(ch) == 1 || throw(ArgumentError("ch must resolve to exactly one channel."))
 
     # number of channels
     ch_n = length(ch)
@@ -438,20 +433,32 @@ function itpc_spec(
     ep_n >= 2 || throw(ArgumentError("OBJ must contain ≥ 2 epochs."))
 
     # pre-allocate outputs
-    itpcs = zeros(nfrq, ep_len)
-    itpczs = zeros(nfrq, ep_len)
+    itpcs = zeros(nfrq, ep_len, ch_n)
+    itpczs = zeros(nfrq, ep_len, ch_n)
 
     # initialize progress bar
-    progbar = Progress(nfrq; dt = 1, barlen = 20, color = :white, enabled = _progress_bar())
-    @inbounds Threads.@threads for frq_idx = 1:nfrq
-        itpc_data = _itpc_frq(obj, ch[1], f[frq_idx]; w = w,
+    progbar = Progress(
+        nfrq * ch_n; dt = 1, barlen = 20, color = :white, enabled = _progress_bar(),
+    )
+    @inbounds Threads.@threads for idx in CartesianIndices((nfrq, ch_n))
+        frq_idx, ch_idx = idx[1], idx[2]
+        itpc_data = _itpc_frq(obj, ch[ch_idx], f[frq_idx]; w = w,
             ncyc = _itpc_ncyc(f[frq_idx], ncyc; flim = (f[1], f[end]), frq = frq))
-        itpcs[frq_idx, :] = itpc_data.itpcv
-        itpczs[frq_idx, :] = itpc_data.itpcz
+        itpcs[frq_idx, :, ch_idx] = itpc_data.itpcv
+        itpczs[frq_idx, :, ch_idx] = itpc_data.itpcz
 
         _progress_bar() && next!(progbar)
     end
     _progress_bar() && finish!(progbar)
 
-    return (; itpcs, itpczs, f)
+    # one channel: matrices
+    if ch_n == 1
+        itpcs, itpczs = itpcs[:, :, 1], itpczs[:, :, 1]
+    end
+
+    return _result(
+        NA.SPECTROGRAM, :itpc_spec, obj, ch,
+        (; itpcs, itpczs, f, t = Vector{Float64}(obj.epoch_time));
+        frq,
+    )
 end

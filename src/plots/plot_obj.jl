@@ -76,14 +76,29 @@ function _plot_obj_locs(
 )::DataFrame
     _has_locs(obj)
     _check_ch_locs(ch, labels(obj), obj.locs[!, :label])
-    types = obj.header.recording[:channel_type][ch]
+    ch = [ch;]
+    return _plot_ch_locs(
+        obj.locs, labels(obj)[ch], obj.header.recording[:channel_type][ch];
+        dev_head = _dev_head(obj),
+    )
+end
+
+# the same for the channel labels and types (`locs`: channel locations of the object)
+function _plot_ch_locs(
+    locs::DataFrame,
+    clabels::Vector{String},
+    types::AbstractVector{String};
+    dev_head::Union{Nothing, Matrix{Float64}} = nothing,
+)::DataFrame
+    DataFrames.nrow(locs) > 0 || throw(ArgumentError("Channel locations not available."))
+    _check_ch_locs(collect(eachindex(clabels)), clabels, locs[!, :label])
     length(unique(types)) == 1 || throw(
         ArgumentError("For multi-channel topo plot all channels must be of the same type."),
     )
-    locs = _locs_unit(obj.locs)[_find_bylabel(obj.locs, [labels(obj)[ch];]), :]
+    locs = _locs_unit(locs)[_find_bylabel(locs, clabels), :]
     # MEG: sensors of the helmet around the head (azimuthal projection)
-    any(in(("mag", "grad")), [types;]) &&
-        (locs = _locs_helmet(locs; dev_head = _dev_head(obj)))
+    any(in(("mag", "grad")), types) &&
+        (locs = _locs_helmet(locs; dev_head = dev_head))
     return locs
 end
 

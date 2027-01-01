@@ -1,6 +1,4 @@
-export plot_dipole
-
-# ICBM152 template of plot_dipole() in the head frame of its landmarks (mm): MRI volume,
+# ICBM152 template of plot(dipole) in the head frame of its landmarks (mm): MRI volume,
 # cortex and scalp; loaded once
 const _DIPOLE_TEMPLATE = Ref{Any}(nothing)
 const _DIPOLE_LOCK = ReentrantLock()
@@ -125,11 +123,11 @@ function _dipole_colors(n::Int64, gof::Vector{Float64})
 end
 
 """
-    plot_dipole(d; <keyword arguments>)
+    plot(d; <keyword arguments>)
 
 Plot a dipole (position: dot, moment: arrow) in the ICBM152 template head (Brainstorm), in the head frame of its anatomical landmarks (`head_frame()`).
 
-- dipoles fitted with a BEM model (`dipole_fit()` with a head model, `frame = :head`) are drawn at their positions in the head frame of the recording: the template approximates the anatomy of the subject (use `plot_slices(mri; dipole = d)` and `plot_surface(srf; dipole = d)` for the MRI and the surfaces of the subject)
+- dipoles fitted with a BEM model (`dipole_fit()` with a head model, `frame = :head`) are drawn at their positions in the head frame of the recording: the template approximates the anatomy of the subject (use `plot(mri; dipole = d)` and `plot(srf; dipole = d)` for the MRI and the surfaces of the subject)
 - dipoles of the spherical head model (`dipole_fit()` with channel locations, `DIPOLE(pos, q)`: positions in the sphere of the fit, `sphere_center`, `sphere_radius`) are mapped from the sphere to the template head as the channel locations of `plot_locs3d()` (the sphere through the electrodes)
 
 # Arguments
@@ -148,9 +146,13 @@ Plot a dipole (position: dot, moment: arrow) in the ICBM152 template head (Brain
 
 # See also
 
-`dipole_fit()`, `plot_slices()`, `plot_surface()`
+`dipole_fit()`, `plot(mri)`, `plot(srf)`
 """
-function plot_dipole(
+function plot(d::NA.DIPOLE; kwargs...)::Union{Nothing, GLMakie.Figure}
+    return _plot_dipole(d; kwargs...)
+end
+
+function _plot_dipole(
     d::NA.DIPOLE;
     t::Int64 = 1,
     type::Symbol = :surface,
@@ -164,7 +166,7 @@ function plot_dipole(
     _in(alpha, (0.0, 1.0), "alpha")
     d.frame in (:head, :unknown) || throw(
         ArgumentError(
-            "The dipole is in the :$(d.frame) frame: use plot_slices(mri; dipole = d) or plot_surface(srf; dipole = d) with the MRI or surfaces in that frame.",
+            "The dipole is in the :$(d.frame) frame: use plot(mri; dipole = d) or plot(srf; dipole = d) with the MRI or surfaces in that frame.",
         ),
     )
     # positions in the head frame of the template
@@ -172,10 +174,10 @@ function plot_dipole(
     tpl = _dipole_template()
 
     if type === :slices
-        return plot_slices(tpl.mri; dipole = dh, t = t, title = title)
+        return _plot_slices(tpl.mri; dipole = dh, t = t, title = title, gui = gui)
     end
 
-    fig = plot_surface(
+    fig = _plot_surface(
         tpl.brain;
         dipole = dh,
         t = t,

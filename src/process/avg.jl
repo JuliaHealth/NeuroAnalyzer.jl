@@ -23,7 +23,7 @@ Average EEG, iEEG, MEG, NIRS or MEP epochs and prepend the average as epoch 1. N
 
 # Notes
 
-Plus-minus average (Schimmel 1967): the epochs are averaged with alternating signs, so that the response, which is the same in all epochs, cancels out, and the noise is reduced as much as in the average: it shows the noise that remains in the average. The signs alternate within each condition (at least 2 epochs of each condition are required), and the positive and negative epochs have the same total weight, also if their number is odd. Only epoch 1 is the plus-minus average: the single epochs are not changed, so what is calculated from them (e.g. the 95% CI of `plot_avg()`) still contains the response.
+Plus-minus average (Schimmel 1967): the epochs are averaged with alternating signs, so that the response, which is the same in all epochs, cancels out, and the noise is reduced as much as in the average: it shows the noise that remains in the average. The signs alternate within each condition (at least 2 epochs of each condition are required), and the positive and negative epochs have the same total weight, also if their number is odd. Only epoch 1 is the plus-minus average: the single epochs are not changed, so what is calculated from them (e.g. the 95% CI of `plot()`) still contains the response.
 
 # See also
 
@@ -77,7 +77,7 @@ Average EEG, iEEG, MEG, NIRS or MEP epochs in-place and prepend the average as e
 
 # Notes
 
-Plus-minus average (Schimmel 1967): the epochs are averaged with alternating signs, so that the response, which is the same in all epochs, cancels out, and the noise is reduced as much as in the average: it shows the noise that remains in the average. The signs alternate within each condition (at least 2 epochs of each condition are required), and the positive and negative epochs have the same total weight, also if their number is odd. Only epoch 1 is the plus-minus average: the single epochs are not changed, so what is calculated from them (e.g. the 95% CI of `plot_avg()`) still contains the response.
+Plus-minus average (Schimmel 1967): the epochs are averaged with alternating signs, so that the response, which is the same in all epochs, cancels out, and the noise is reduced as much as in the average: it shows the noise that remains in the average. The signs alternate within each condition (at least 2 epochs of each condition are required), and the positive and negative epochs have the same total weight, also if their number is odd. Only epoch 1 is the plus-minus average: the single epochs are not changed, so what is calculated from them (e.g. the 95% CI of `plot()`) still contains the response.
 
 # See also
 

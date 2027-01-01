@@ -106,11 +106,13 @@ Calculate Phase Slope Index (PSI) for two NEURO objects.
 
 # Returns
 
-- `Matrix{Tuple{Float64, Float64}}`: PSI values (ch1 → ch2, ch2 → ch1), shape (channels, epochs)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `psi::Matrix{Float64}`: PSI value ch1 → ch2, shape `(pairs, epochs)`; positive: ch1 leads, negative: ch2 leads
 
 # See also
 
-`dpli()`, `granger()`
+`plot(connectivity)`, `dpli()`, `granger()`
 
 # Examples
 
@@ -127,7 +129,7 @@ function psi(
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     flim::Tuple{Real, Real} = (1, sr(obj1) / 2 - 1),
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Matrix{Tuple{Float64, Float64}}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -148,7 +150,7 @@ function psi(
     ep_n = length(ep1)
 
     # pre-allocate output
-    pv = Matrix{Tuple{Float64, Float64}}(undef, ch_n, ep_n)
+    pv = zeros(ch_n, ep_n)
 
     @inbounds Threads.@threads for idx in CartesianIndices((ch_n, ep_n))
         ch_idx, ep_idx = idx[1], idx[2]
@@ -157,10 +159,12 @@ function psi(
             @view(obj2.data[ch2[ch_idx], :, ep2[ep_idx]]),
             fs = sr(obj1),
             flim = flim,
-        )
+        )[1]
     end
 
-    return pv
+    return _result(
+        NA.CONNECTIVITY, :psi, obj1, ch1, obj2, ch2, (; psi = pv); ep = ep1, flim,
+    )
 end
 
 """
@@ -177,16 +181,19 @@ Calculate Phase Slope Index (PSI) for a NEURO object.
 
 # Returns
 
-- `Array{Tuple{Float64, Float64}, 3}`: PSI values, shape (channels, channels, epochs); `[i, j]` = (i → j, j → i)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `psi::Array{Float64, 3}`: PSI value, shape `(channels, channels, epochs)`; `[i, j]`: i → j, positive: channel i leads; `[j, i] = -[i, j]`
 
 # See also
 
-`dpli()`, `granger()`
+`plot(connectivity)`, `dpli()`, `granger()`
 
 # Examples
 
 ```julia
 p = psi(eeg; ch = "eeg", flim = (8, 13))
+plot(p)
 ```
 """
 function psi(
@@ -194,7 +201,7 @@ function psi(
     ch::Union{String, Vector{String}, Regex},
     flim::Tuple{Real, Real} = (1, sr(obj) / 2 - 1),
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Array{Tuple{Float64, Float64}, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -205,16 +212,15 @@ function psi(
     ep_n = nepochs(obj)
 
     # pre-allocate output
-    pv = Array{Tuple{Float64, Float64}}(undef, ch_n, ch_n, ep_n)
+    pv = zeros(ch_n, ch_n, ep_n)
 
     @inbounds Threads.@threads for ep_idx = 1:ep_n
-        v = _psi_channels(
+        # [i, j]: i → j
+        pv[:, :, ep_idx] = _psi_channels(
             permutedims(@view(obj.data[ch, :, ep_idx]));
             fs = sr(obj),
             flim = flim,
         )
-        # [i, j]: (i → j, j → i)
-        pv[:, :, ep_idx] = tuple.(v, transpose(v))
     end
-    return pv
+    return _result(NA.CONNECTIVITY, :psi, obj, ch, (; psi = pv); flim)
 end

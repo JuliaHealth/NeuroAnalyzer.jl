@@ -76,7 +76,7 @@ function plot_eros(
     pal = _palette(cmap; mono = mono)
 
     # colorbar title
-    cb_title = db ? "[dB $units^2/Hz]" : "[$units^2/Hz]"
+    cb_title = db ? "[dB $(units)²/Hz]" : "[$(units)²/Hz]"
 
     # set frequency limits
     flim = _log_flim(sf, flim, frq)
@@ -284,7 +284,7 @@ function plot_erop(
     end
 
     # set y-axis label
-    power_ylabel = db ? "Power [dB $units^2/Hz]" : "Power [$units^2/Hz]"
+    power_ylabel = db ? "Power [dB $(units)²/Hz]" : "Power [$(units)²/Hz]"
 
     function _make_power_axis(fig, pos, xl, yl, tt)
         ax = GLMakie.Axis(
@@ -446,7 +446,7 @@ Plot instantaneous frequency over time from time-frequency analysis (e.g., Hilbe
 - `fi::Vector{Float64}`: vector of instantaneous frequency values in Hz
 - `st::Vector{Float64}`: vector of time points in seconds corresponding to frequency values
 - `xlabel::String="default"`: x-axis label, default is Time [s]
-- `ylabel::String="default"`: y-axis label, default is Power [μV^2/Hz]
+- `ylabel::String="default"`: y-axis label, default is Power [μV²/Hz]
 - `title::String="default"`: plot title
 
 # Returns
@@ -647,161 +647,6 @@ function plot_env(
     !isnothing(el) &&
         GLMakie.band!(ax, x, el, eu; alpha = 0.25, color = :grey, strokewidth = 0.5)
     GLMakie.lines!(ax, x, e; linewidth = 2, color = :black)
-
-    return fig
-end
-
-"""
-    plot_eros(obj; <keyword arguments>)
-
-Calculate (`eros()`) and plot Event-Related Oscillations (ERO) spectrograms of a channel of an epoched NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::String`: channel name
-- `db::Bool=true`: if `true`, powers in dB
-- `frq::Symbol=:lin`: frequency scaling (`:lin` or `:log`)
-- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency limits of the plot (default: all frequencies)
-- `tm::Union{Nothing, Int64, Vector{Int64}}=nothing`: time markers (in milliseconds)
-- `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
-- `cb::Bool=true`, `cmap::Symbol=:darktest`, `mono::Bool=false`, `smooth::Bool=false`, `ks::Int64=3`: see `plot_eros(sp, sf, st)`
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
-- `gui::Bool=true`: if `true`, the plot is interactive: frequency, time and power under the mouse cursor
-- other keyword arguments (e.g. `method`, `wlen`, `ncyc`) are passed to `eros()`
-
-# Returns
-
-- `GLMakie.Figure`: the plotted figure
-
-# See also
-
-`eros()`, `plot_erop()`, `plot_spectrogram()`
-
-# Examples
-
-```julia
-erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
-plot_eros(erp; ch = "Cz")
-```
-"""
-function plot_eros(
-    obj::NA.NEURO;
-    ch::String,
-    db::Bool = true,
-    frq::Symbol = :lin,
-    flim::Union{Nothing, Tuple{Real, Real}} = nothing,
-    tm::Union{Nothing, Int64, Vector{Int64}} = nothing,
-    xlabel::String = "default",
-    ylabel::String = "default",
-    title::String = "default",
-    cb::Bool = true,
-    cmap::Symbol = :darktest,
-    mono::Bool = false,
-    smooth::Bool = false,
-    ks::Int64 = 3,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-    gui::Bool = true,
-    kwargs...,
-)::GLMakie.Figure
-    _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
-    r = eros(obj; ch = clabel, db = db, exclude_bad_channels = false, kwargs...)
-    units = _ch_units(obj, clabel)
-    fig = plot_eros(
-        r.s, r.f, r.t;
-        db = db,
-        frq = frq,
-        flim = isnothing(flim) ? (r.f[1], r.f[end]) : flim,
-        tm = tm,
-        xlabel = xlabel,
-        ylabel = ylabel,
-        title = title,
-        cb = cb,
-        cmap = cmap,
-        mono = mono,
-        units = units,
-        smooth = smooth,
-        ks = ks,
-    )
-
-    if gui
-        for ax in _axes(fig)
-            _hover_readout!(
-                ax, nothing, db ? "dB $units^2/Hz" : "$units^2/Hz";
-                xunits = "ms", yunits = "Hz",
-            )
-        end
-    end
-
-    return fig
-end
-
-"""
-    plot_erop(obj; <keyword arguments>)
-
-Calculate (`erop()`) and plot the Event-Related Oscillations (ERO) power spectrum of a channel of an epoched NEURO object.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::String`: channel name
-- `db::Bool=true`: if `true`, powers in dB
-- `frq::Symbol=:lin`: frequency scaling (`:lin` or `:log`)
-- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency limits of the plot (default: all frequencies)
-- `xlabel::String="default"`, `ylabel::String="default"`, `title::String="default"`: labels and title
-- `mono::Bool=false`: if `true`, use a monochrome palette
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
-- `gui::Bool=true`: if `true`, the plot is interactive: frequency and power under the mouse cursor
-- other keyword arguments (e.g. `method`, `wlen`, `nt`) are passed to `erop()`
-
-# Returns
-
-- `GLMakie.Figure`: the plotted figure
-
-# See also
-
-`erop()`, `plot_eros()`
-
-# Examples
-
-```julia
-erp = average_epochs(epoch(eeg; marker_value = "s70", offset = 0.2, ep_len = 1))
-plot_erop(erp; ch = "Cz")
-```
-"""
-function plot_erop(
-    obj::NA.NEURO;
-    ch::String,
-    db::Bool = true,
-    frq::Symbol = :lin,
-    flim::Union{Nothing, Tuple{Real, Real}} = nothing,
-    xlabel::String = "default",
-    ylabel::String = "default",
-    title::String = "default",
-    mono::Bool = false,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-    gui::Bool = true,
-    kwargs...,
-)::GLMakie.Figure
-    _, clabel = _plot_obj_ch1(obj, ch; exclude_bad_channels = exclude_bad_channels)
-    r = erop(obj; ch = clabel, db = db, exclude_bad_channels = false, kwargs...)
-    fig = plot_erop(
-        r.p, r.f;
-        db = db,
-        xlabel = xlabel,
-        ylabel = ylabel,
-        title = title,
-        flim = isnothing(flim) ? (r.f[1], r.f[end]) : flim,
-        frq = frq,
-        units = _ch_units(obj, clabel),
-        mono = mono,
-    )
-
-    if gui
-        for ax in _axes(fig)
-            _hover_readout!(ax, [clabel]; xunits = "Hz")
-        end
-    end
 
     return fig
 end
@@ -1025,7 +870,7 @@ function plot_env(
     xl = _plot_obj_dflt(xlabel, type === :pow ? "Frequency [Hz]" : "Time [s]")
     yl = _plot_obj_dflt(
         ylabel,
-        type === :pow ? "Power [$units^2/Hz]" :
+        type === :pow ? "Power [$(units)²/Hz]" :
         type === :spec ? "Frequency [Hz]" : "Amplitude [$units]",
     )
 

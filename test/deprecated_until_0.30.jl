@@ -393,10 +393,10 @@ if NA._VER < v"0.30-"
 
     @info "Test: plot_erp(), plot_erp_stack(), plot_erp_topo()"
     fig, msg = shown(() -> plot_erp(a; ch = "Fp1", gui = false))
-    @test !isnothing(fig) && occursin("please use plot_avg()", msg)
+    @test !isnothing(fig) && occursin("please use plot(obj)", msg)
     for (f_old, f_new) in (
         (plot_erp_stack, plot_avg_stack), (plot_erp_topo, plot_avg_topo),
-        (plot_study_erp, plot_study_avg), (study_erp, study_avg),
+        (study_erp, study_avg),
         (study_average, study_averages), (plot_mep_stack, plot_avg_stack),
     )
         _, msg = shown(() -> try
@@ -415,7 +415,103 @@ if NA._VER < v"0.30-"
     @test occursin("mep_peaks() is deprecated, please use avg_measures()", msg)
     @test_throws ArgumentError mep_peaks(a)
     fig, msg = shown(() -> plot_mep(mep; ch = "MEP"))
-    @test !isnothing(fig) && occursin("please use plot_avg()", msg)
+    @test !isnothing(fig) && occursin("please use plot(obj)", msg)
+
+    @info "Test: plots of the structures, replaced by plot()"
+    # the old names pass all arguments to the functions called by plot()
+    for (f_old, s) in (
+        (plot_cont, "plot(obj)"), (plot_ep, "plot(obj)"), (plot_slices, "plot(mri)"),
+        (plot_volume, "plot(mri; type = :volume)"), (plot_surface, "plot(srf)"),
+        (plot_dipole, "plot(dipole)"), (plot_stc, "plot(stc, srf)"),
+        (plot_study_erp, "plot(study, :avg)"),
+        [
+            (getfield(NA, Symbol(:plot_study_, k)), "plot(study, :$k") for k in
+            (:avg, :psd, :topo, :tf, :itpc, :erds, :values, :covariate, :avg_measures)
+        ]...,
+    )
+        r, msg = shown(() -> try
+            f_old(; x = 1)
+        catch e
+            e isa MethodError && any(x -> occursin("_plot_", string(x)), (e.f, e.args...))
+        end)
+        @test r && occursin("$f_old() is deprecated, please use $s", msg)
+    end
+    for (f, obj, s) in (
+        (plot_cont, e1, "plot(obj)"), (plot_ep, epoch(e1; ep_len = 2), "plot(obj)"),
+        (plot_avg, a, "plot(obj)"), (plot_avg, [a, a], "plot(obj)"),
+    )
+        fig, msg = shown(() -> f(obj; ch = "Fp1", gui = false))
+        @test fig isa NA.GLMakie.Figure && occursin("please use $s", msg)
+    end
+    mri = NA.MRI(rand(8, 8, 8))
+    @test shown(() -> plot_slices(mri; gui = false))[1] isa NA.GLMakie.Figure
+    root = mktempdir()
+    save_neuro(e1; file_name = joinpath(root, "e1.hdf"))
+    st_o = study_create(["e1.hdf"]; root = root)
+    fig, msg = shown(() -> plot_study_overview(st_o; gui = false))
+    @test fig isa NA.GLMakie.Figure && occursin("please use plot(study, :overview)", msg)
+
+    @info "Test: plots of the measures and of the elements of an object, replaced by plot()"
+    e_o = epoch(e1; ep_len = 2)
+    load_locs!(
+        e_o;
+        file_name = joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"),
+    )
+    add_marker!(e_o; type = "stim", start = 1, len = 0, value = "x")
+    a_o = average_epochs(e_o)
+    k1, k2 = (; ch = "Cz"), (; ch1 = "Fz", ch2 = "Cz")
+    for (f, obj, kw, s) in (
+        (plot_psd, e1, k1, "plot(psd(obj; ch))"),
+        (
+            plot_psd, e_o, (; k1..., ep = 2, ref = :alpha, method = :mt),
+            "plot(psd_rel(obj; ch))",
+        ),
+        (plot_phs, e_o, (; k1..., ep = 1), "plot(phs(obj; ch))"),
+        (plot_spectrogram, e1, (; k1..., seg = (1, 4)), "plot(spectrogram(obj; ch))"),
+        (plot_coherence, e_o, (; k2..., type = :imcoh), "plot(coherence(obj, obj; ch1, ch2))"),
+        (plot_granger, e_o, (; ch = ["Fz", "Cz"], order = 2), "plot(granger(obj; ch))"),
+        (plot_acf, e_o, k1, "plot(acor(obj; ch); markers = [:acw50, :acw0])"),
+        (plot_xac, e_o, (; ch1 = "Cz", type = :cov), "plot(acov(obj; ch))"),
+        (plot_xac, e_o, (; k2..., ep = 2), "plot(xcor(obj, obj; ch1, ch2))"),
+        (
+            plot_erds, e_o, (; k1..., bl = (0, 0.5), flim = (8, 13)),
+            "plot(erds(obj; ch, bl, flim))",
+        ),
+        (
+            plot_erds, e_o, (; k1..., bl = (0, 0.5), flim = (4, 30), type = :tf),
+            "plot(erds_tf(obj; ch, bl, flim))",
+        ),
+        (plot_itpc, e_o, (; k1..., t = 1), "plot(itpc(obj; ch, t))"),
+        (
+            plot_itpc, e_o, (; k1..., type = :frq, f = 10, flim = (5, 20), z = true),
+            "plot(itpc_spec(obj; ch))",
+        ),
+        (plot_eros, a_o, k1, "plot(eros(obj; ch))"),
+        (
+            plot_pac, e_o, (; k1..., flo = (4, 8), fhi = (20, 40), ep = 1, title = "x"),
+            "plot(pac(obj; ch, flo, fhi))",
+        ),
+        (plot_erop, a_o, k1, "plot(erop(obj; ch))"),
+        (plot_locs, e_o, (; ch = "eeg"), "plot(obj, :locs)"),
+        (plot_locs3d, e_o, (; ch = "eeg"), "plot(obj, :locs3d)"),
+        (plot_topo, e_o, (; ch = "eeg", tpos = 1), "plot(obj, :topo)"),
+        (plot_topo3d, e_o, (; ch = "eeg", tpos = 1), "plot(obj, :topo3d)"),
+    )
+        fig, msg = shown(() -> f(obj; kw..., gui = false))
+        @test fig isa NA.GLMakie.Figure
+        @test occursin("Function $f(obj) is deprecated, please use $s instead", msg)
+    end
+    fig, msg = shown(() -> plot_markers(e_o))
+    @test fig isa NA.GLMakie.Figure && occursin("please use plot(obj, :markers)", msg)
+    # errors of the old arguments
+    for (f, kw) in (
+        (plot_erds, (; k1..., bl = (0, 1))), (plot_erds, (; k1..., bl = (0, 1), type = :x)),
+        (plot_itpc, k1), (plot_itpc, (; k1..., type = :frq)),
+        (plot_itpc, (; k1..., type = :line)), (plot_xac, (; ch1 = "Cz", type = :x)),
+        (plot_acf, (; k1..., l = 0)), (plot_psd, k1),
+    )
+        @test_throws ArgumentError shown(() -> f(e_o; kw...))
+    end
 
     @info "Test: vch()"
     e_v = epoch(e1; ep_len = 2)

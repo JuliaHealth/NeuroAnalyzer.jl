@@ -21,7 +21,7 @@ The pulses are markers of the type `"stim"` (value `"TMS"`), the peaks detected 
 
 # See also
 
-`average_epochs()`, `avg_measures()`, `plot_avg()`
+`average_epochs()`, `avg_measures()`, `plot()`
 
 # Examples
 
@@ -31,7 +31,7 @@ mep = import_duomag("mep.ascii")
 avg_measures(mep; t = (0.015, 0.05)).ptp
 # average of all pulses
 avg = average_epochs(mep)
-plot_avg(avg; ch = "MEP", epochs = true)
+plot(avg; ch = "MEP", epochs = true)
 ```
 """
 function import_duomag(file_name::String)::NA.NEURO

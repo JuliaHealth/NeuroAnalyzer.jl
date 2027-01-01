@@ -824,7 +824,7 @@ A vector autoregressive (VAR) model is fitted to every channel pair (`conditiona
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `gc::Matrix{Float64}`: channels × channels, `gc[i, j]` = ln(Σ_reduced / Σ_full) of the innovation variance of j, i → j
 - `f::Matrix{Float64}`, `p::Matrix{Float64}`, `p_adj::Matrix{Float64}`: F statistic, p-value, Benjamini-Hochberg FDR-adjusted p-value (same layout)
@@ -842,14 +842,14 @@ Named tuple:
 
 # See also
 
-`granger_spectral()`, `transfer_entropy()`, `plot_granger()`, `psi()`
+`plot(connectivity)`, `granger_spectral()`, `transfer_entropy()`, `plot_granger()`, `psi()`
 
 # Examples
 
 ```julia
 e = epoch(eeg; ep_len = 10)
 g = granger(e; ch = ["Fz", "Cz", "Pz"], order = 5)
-plot_granger(g; labels = ["Fz", "Cz", "Pz"])
+plot(g)
 ```
 
 # References
@@ -868,7 +868,7 @@ function granger(
     maxiter::Int = 500,
     tol::Real = 1e-10,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     length(ch) >= 2 || throw(ArgumentError("At least 2 channels must be selected."))
@@ -884,7 +884,9 @@ function granger(
         maxiter = maxiter,
         tol = tol,
     )
-    return merge(r, (labels = labels(obj)[ch],))
+    return _result(
+        NA.CONNECTIVITY, :granger, obj, ch, merge(r, (labels = labels(obj)[ch],)),
+    )
 end
 
 """
@@ -907,7 +909,7 @@ Spectral Granger causality (Geweke 1982, 1984; formulation of Ding, Chen & Bress
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `gc::Array{Float64, 3}`: channels × channels × nfrq, `gc[i, j, k]` = i → j at `frq[k]`
 - `frq::Vector{Float64}`: frequencies in Hz
@@ -924,7 +926,7 @@ Named tuple:
 
 # See also
 
-`granger()`, `transfer_entropy()`, `plot_granger()`
+`plot(connectivity)`, `granger()`, `transfer_entropy()`, `plot_granger()`
 
 # Examples
 
@@ -945,7 +947,7 @@ function granger_spectral(
     maxiter::Int = 500,
     tol::Real = 1e-10,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     length(ch) >= 2 || throw(ArgumentError("At least 2 channels must be selected."))
@@ -962,5 +964,7 @@ function granger_spectral(
         maxiter = maxiter,
         tol = tol,
     )
-    return merge(r, (labels = labels(obj)[ch],))
+    return _result(
+        NA.CONNECTIVITY, :granger_spectral, obj, ch, merge(r, (labels = labels(obj)[ch],)),
+    )
 end

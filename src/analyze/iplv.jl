@@ -81,7 +81,7 @@ Unlike the standard PLV, the imaginary component is insensitive to spurious zero
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `ipl::Matrix{Float64}`: IPLV value, shape (channels, epochs)
 - `sd::Array{Float64, 3}`: signal difference (s1 - s2), shape (channels, samples, epochs)
@@ -91,7 +91,7 @@ Named tuple:
 
 # See also
 
-`plv()`, `wpli()`, `ispc()`
+`plot(connectivity)`, `plv()`, `wpli()`, `ispc()`
 
 # References
 
@@ -105,13 +105,7 @@ function iplv(
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    ipl::Matrix{Float64},
-    sd::Array{Float64, 3},
-    phd::Array{Float64, 3},
-    s1ph::Array{Float64, 3},
-    s2ph::Array{Float64, 3},
-}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -156,7 +150,10 @@ function iplv(
         s2ph[ch_idx, :, ep_idx] = iplv_data.s2ph
     end
 
-    return (; ipl, sd, phd, s1ph, s2ph)
+    return _result(
+        NA.CONNECTIVITY, :iplv, obj1, ch1, obj2, ch2, (; ipl, sd, phd, s1ph, s2ph);
+        ep = ep1,
+    )
 end
 
 """
@@ -178,11 +175,13 @@ Unlike the standard PLV, the imaginary component is insensitive to spurious zero
 
 # Returns
 
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
 - `ipl::Array{Float64, 3}`: IPLV matrix, shape `(channels, channels, epochs)`; symmetric with zeros on the diagonal
 
 # See also
 
-`plv()`, `wpli()`, `ispc()`
+`plot(connectivity)`, `plv()`, `wpli()`, `ispc()`
 
 # References
 
@@ -192,7 +191,7 @@ function iplv(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -222,5 +221,5 @@ function iplv(
     end
 
     # mirror the lower triangle to the upper triangle to produce the full symmetric matrix
-    return _copy_lt2ut(ipl)
+    return _result(NA.CONNECTIVITY, :iplv, obj, ch, (; ipl = _copy_lt2ut(ipl)))
 end

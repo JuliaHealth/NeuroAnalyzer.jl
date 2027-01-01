@@ -19,7 +19,7 @@ STL files store each triangle with its own three vertices: vertices shared by se
 
 # See also
 
-`import_surf()`, `plot_surface()`
+`import_surf()`, `plot(srf)`
 """
 function import_stl(
     file_name::String;

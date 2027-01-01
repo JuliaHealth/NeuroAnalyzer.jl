@@ -1,7 +1,5 @@
-export plot_surface
-
 """
-    plot_surface(srf; <keyword arguments>)
+    plot(srf; <keyword arguments>)
 
 Plot a triangulated surface (e.g. scalp, skull, brain), optionally colored by per-vertex values.
 
@@ -35,16 +33,20 @@ With `gui = true` the plot is shown in an interactive window: rotate (left mouse
 
 # See also
 
-`plot_slices()`, `plot_volume()`, `import_surf()`, `surface_annot!()`, `stc_surface()`
+`plot(mri)`, `plot(mri; type = :volume)`, `import_surf()`, `surface_annot!()`, `stc_surface()`
 
 # Examples
 
 ```julia
 srf = import_surf("lh.pial")
-plot_surface(srf; color = :lightgray, gui = false)
+plot(srf; color = :lightgray, gui = false)
 ```
 """
-function plot_surface(
+function plot(srf::NA.SURFACE; kwargs...)::Union{Nothing, GLMakie.Figure}
+    return _plot_surface(srf; kwargs...)
+end
+
+function _plot_surface(
     srf::NA.SURFACE;
     values::Union{Nothing, Symbol} = nothing,
     component::Int64 = 0,
@@ -107,22 +109,7 @@ function plot_surface(
     end
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_surface()")
-    fig = GLMakie.Figure(; size = (850, 850))
-    ax = GLMakie.Axis3(
-        fig[1, 1];
-        viewmode = :free,
-        clip = false,
-        xlabel = "x [mm]",
-        ylabel = "y [mm]",
-        zlabel = "z [mm]",
-        title = title,
-        aspect = :data,
-        elevation = deg2rad(cam[1]),
-        azimuth = deg2rad(cam[2]),
-    )
-    axes || GLMakie.hidedecorations!(ax)
-    axes || GLMakie.hidespines!(ax)
+    fig, ax = _surface_axis("plot(): surface"; title, axes, cam)
 
     # atlas labels (surface_annot!()): regions in their colors, vertices without a region gray
     regions =
@@ -215,6 +202,32 @@ function plot_surface(
     gui && _show_maximized(fig)
 
     return gui ? nothing : fig
+end
+
+# figure and 3D axis (mm) of the plots of surfaces; `wtitle`: title of the window
+function _surface_axis(
+    wtitle::String;
+    title::String,
+    axes::Bool,
+    cam::Tuple{Real, Real},
+)::Tuple{GLMakie.Figure, GLMakie.Axis3}
+    GLMakie.activate!(; title = wtitle)
+    fig = GLMakie.Figure(; size = (850, 850))
+    ax = GLMakie.Axis3(
+        fig[1, 1];
+        viewmode = :free,
+        clip = false,
+        xlabel = "x [mm]",
+        ylabel = "y [mm]",
+        zlabel = "z [mm]",
+        title = title,
+        aspect = :data,
+        elevation = deg2rad(cam[1]),
+        azimuth = deg2rad(cam[2]),
+    )
+    axes || GLMakie.hidedecorations!(ax)
+    axes || GLMakie.hidespines!(ax)
+    return fig, ax
 end
 
 # keyboard shortcuts of the 3D plots: views (RAS-oriented coordinates) and saving;

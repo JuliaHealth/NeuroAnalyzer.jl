@@ -43,11 +43,13 @@ Calculate Phase Synchronization Analysis for two NEURO objects.
 
 # Returns
 
-- `Matrix{Float64}`: PSA value
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `ps::Matrix{Float64}`: PSA value, shape `(pairs, epochs)`
 
 # See also
 
-`plv()`
+`plot(connectivity)`, `plv()`
 """
 function psa(
     obj1::NA.NEURO,
@@ -57,7 +59,7 @@ function psa(
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Matrix{Float64}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -92,7 +94,7 @@ function psa(
         )
     end
 
-    return ps
+    return _result(NA.CONNECTIVITY, :psa, obj1, ch1, obj2, ch2, (; ps); ep = ep1)
 end
 
 """
@@ -108,17 +110,19 @@ Calculate Phase Synchronization Analysis for a NEURO object.
 
 # Returns
 
-- `Array{Float64, 3}`: PSA value
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `ps::Array{Float64, 3}`: PSA value, shape `(channels, channels, epochs)`
 
 # See also
 
-`plv()`
+`plot(connectivity)`, `plv()`
 """
 function psa(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -149,5 +153,5 @@ function psa(
     end
 
     # mirror the lower triangle to the upper triangle to produce the full symmetric matrix
-    return _copy_lt2ut(ps)
+    return _result(NA.CONNECTIVITY, :psa, obj, ch, (; ps = _copy_lt2ut(ps)))
 end

@@ -85,7 +85,7 @@ Calculate Phase Lag Index (PLI) for two NEURO objects.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `pv::Matrix{Float64}`: PLI value
 - `sd::Array{Float64, 3}`: signal difference (s1 - s2)
@@ -95,7 +95,7 @@ Named tuple:
 
 # See also
 
-`wpli()`, `dpli()`, `iplv()`, `plot_pli()`
+`plot(connectivity)`, `wpli()`, `dpli()`, `iplv()`, `plot_pli()`
 
 # Examples
 
@@ -112,13 +112,7 @@ function pli(
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    pv::Matrix{Float64},
-    sd::Array{Float64, 3},
-    phd::Array{Float64, 3},
-    s1ph::Array{Float64, 3},
-    s2ph::Array{Float64, 3},
-}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -162,7 +156,10 @@ function pli(
         s2ph[ch_idx, :, ep_idx] = pli_data.s2ph
     end
 
-    return (; pv, sd, phd, s1ph, s2ph)
+    return _result(
+        NA.CONNECTIVITY, :pli, obj1, ch1, obj2, ch2, (; pv, sd, phd, s1ph, s2ph);
+        ep = ep1,
+    )
 end
 
 """
@@ -178,11 +175,13 @@ Calculate Phase Lag Index (PLI) for a NEURO object.
 
 # Returns
 
-- `Array{Float64, 3}`: PLI value
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `pv::Array{Float64, 3}`: PLI value, shape `(channels, channels, epochs)`; symmetric with zeros on the diagonal
 
 # See also
 
-`wpli()`, `dpli()`, `iplv()`, `plot_pli()`
+`plot(connectivity)`, `wpli()`, `dpli()`, `iplv()`, `plot_pli()`
 
 # Examples
 
@@ -190,14 +189,15 @@ Calculate Phase Lag Index (PLI) for a NEURO object.
 e = epoch(eeg; ep_len = 10)
 p = pli(e; ch = "eeg")
 # epoch 1
-plot_connectivity_circle(p[:, :, 1]; clabels = get_channel(e; type = "eeg"))
+plot(p; ep = 1)
+plot_connectivity_circle(p.pv[:, :, 1]; clabels = get_channel(e; type = "eeg"))
 ```
 """
 function pli(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -221,5 +221,5 @@ function pli(
     end
 
     # mirror the lower triangle to the upper triangle to produce the full symmetric matrix
-    return _copy_lt2ut(pv)
+    return _result(NA.CONNECTIVITY, :pli, obj, ch, (; pv = _copy_lt2ut(pv)))
 end

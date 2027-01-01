@@ -233,7 +233,9 @@ Calculate mutual information (in bits) between all channel pairs of a NEURO obje
 
 # Returns
 
-- `Array{Float64, 3}`: symmetric mutual information matrix, shape `(channels, channels, epochs)`
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `mi::Array{Float64, 3}`: symmetric mutual information matrix, shape `(channels, channels, epochs)`
 
 # Notes
 
@@ -243,12 +245,13 @@ Both estimators treat the samples as independent: neighboring samples of a signa
 
 # See also
 
-`transfer_entropy()`, `entropy()`
+`plot(connectivity)`, `transfer_entropy()`, `entropy()`
 
 # Examples
 
 ```julia
 m = mutual_information(eeg; ch = ["Fz", "Cz", "Pz"])
+plot(m)
 ```
 
 # References
@@ -263,17 +266,18 @@ function mutual_information(
     rng::AbstractRNG = Random.MersenneTwister(42),
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return _mutual_information(
+    mi = _mutual_information(
         _seg_data(obj, ch, exclude_bad_segments);
         method = method,
         k = k,
         rng = rng,
     )
+    return _result(NA.CONNECTIVITY, :mutual_information, obj, ch, (; mi); method)
 end
 
 """
@@ -299,7 +303,9 @@ Calculate mutual information (in bits) between matched channel pairs of two NEUR
 
 # Returns
 
-- `Matrix{Float64}`: mutual information matrix, shape (channels, epochs)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `mi::Matrix{Float64}`: mutual information, shape `(pairs, epochs)`
 
 # Notes
 
@@ -309,7 +315,7 @@ Both estimators treat the samples as independent: neighboring samples of a signa
 
 # See also
 
-`transfer_entropy()`, `entropy()`
+`plot(connectivity)`, `transfer_entropy()`, `entropy()`
 
 # References
 
@@ -327,7 +333,7 @@ function mutual_information(
     rng::AbstractRNG = Random.MersenneTwister(42),
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::Matrix{Float64}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -347,5 +353,9 @@ function mutual_information(
         throw(ArgumentError("OBJ1 and OBJ2 must have the same epoch lengths."))
 
     s1, s2 = _seg_data(obj1, ch1, ep1, obj2, ch2, ep2, exclude_bad_segments)
-    return _mutual_information(s1, s2; method = method, k = k, rng = rng)
+    mi = _mutual_information(s1, s2; method = method, k = k, rng = rng)
+    return _result(
+        NA.CONNECTIVITY, :mutual_information, obj1, ch1, obj2, ch2, (; mi);
+        ep = ep1, method,
+    )
 end

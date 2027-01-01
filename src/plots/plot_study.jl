@@ -1,18 +1,70 @@
-export plot_study_avg
-export plot_study_psd
 export plot_study_stats
-export plot_study_topo
-export plot_study_tf
-export plot_study_itpc
-export plot_study_erds
 export plot_study_clusters
-export plot_study_values
-export plot_study_covariate
 export plot_study_overview
-export plot_study_avg_measures
+
+# plots of a STUDY: one documented method of plot() for each kind of plot
+const _STUDY_PLOTS = [
+    :overview, :avg, :psd, :topo, :tf, :itpc, :erds, :values, :covariate, :avg_measures,
+]
 
 """
-    plot_study_avg(study; <keyword arguments>)
+    plot(study, type; <keyword arguments>)
+    plot(study, type, kind; <keyword arguments>)
+
+Plot the recordings or the measures of a study (`study_measure!()`).
+
+# Arguments
+
+- `study::NeuroAnalyzer.STUDY`
+- `type::Symbol=:overview`: plot; its keyword arguments are described in its own docstring:
+    - `:overview`: recordings, numbers of epochs and bad channels
+    - `:avg`: grand averages (ERP, ERF)
+    - `:psd`: power spectra
+    - `:topo`: topographical maps in time windows (`kind = :avg`, default) or frequency bands (`kind = :psd`)
+    - `:tf`: time-frequency power
+    - `:itpc`: inter-trial phase clustering
+    - `:erds`: event-related desynchronization and synchronization
+    - `:values`: values of the subjects, by the levels of a factor
+    - `:covariate`: values of the subjects against a covariate
+    - `:avg_measures`: measurement window and measured points on the averages of the subjects
+- `kind::Symbol`: measure; for `:topo`, `:values` and `:covariate` only
+
+# Returns
+
+- `Union{Nothing, GLMakie.Figure}`: the plotted figure
+
+# See also
+
+`plot_study_stats()`, `plot_study_clusters()`, `study_measure!()`
+
+# Examples
+
+```julia
+plot(study)
+plot(study, :avg; ch = "Pz")
+plot(study, :topo, :psd)
+plot(study, :values, :avg; ch = "Pz", tlim = (0.3, 0.5))
+```
+"""
+function plot(
+    study::NA.STUDY,
+    type::Symbol = :overview,
+    kind::Union{Nothing, Symbol} = nothing;
+    kwargs...,
+)::Union{Nothing, GLMakie.Figure}
+    _check_var(type, _STUDY_PLOTS, "type")
+    if isnothing(kind)
+        type in (:values, :covariate) &&
+            throw(ArgumentError("A measure must be given, e.g. plot(study, :$type, :avg)."))
+        return plot(study, Val(type); kwargs...)
+    end
+    type in (:topo, :values, :covariate) ||
+        throw(ArgumentError("plot(study, :$type) has no argument kind (:$kind)."))
+    return plot(study, Val(type), kind; kwargs...)
+end
+
+"""
+    plot(study, :avg; <keyword arguments>)
 
 Plot group ERPs (ERFs for MEG) of a study: the grand average of each level of a factor (e.g. each group or condition) with its standard error or 95% confidence interval across subjects. Optionally the ERPs of the subjects are drawn behind the grand averages (butterfly), the difference wave of two levels is added and significant time ranges (from `study_stats()`) are drawn as bars below the waveforms. Requires the `:avg` measure (see `study_measure!()`).
 
@@ -52,18 +104,22 @@ With `type = :topo` the same plot is drawn for each channel at its location on t
 
 # See also
 
-`study_measure!()`, `study_stats()`, `study_avg()`, `plot_study_topo()`
+`study_measure!()`, `study_stats()`, `study_avg()`, `plot(study, :topo)`
 
 # Examples
 
 ```julia
 st = study_stats(study, :avg; factor = :condition)
-plot_study_avg(study; ch = "Pz", factor = :condition, diff = true, stats = st)
+plot(study, :avg; ch = "Pz", factor = :condition, diff = true, stats = st)
 # all channels at their locations
-plot_study_avg(study; ch = "all", type = :topo, stats = st, gui = false)
+plot(study, :avg; ch = "all", type = :topo, stats = st, gui = false)
 ```
 """
-function plot_study_avg(
+function plot(study::NA.STUDY, ::Val{:avg}; kwargs...)::Union{Nothing, GLMakie.Figure}
+    return _plot_study_avg(study; kwargs...)
+end
+
+function _plot_study_avg(
     study::NA.STUDY;
     ch::Union{String, Vector{String}},
     type::Symbol = :normal,
@@ -156,7 +212,7 @@ function plot_study_avg(
                  nothing,
             gd_label = gd_label,
             sig = sig,
-            full = i -> plot_study_avg(
+            full = i -> _plot_study_avg(
                 study;
                 ch = chs[i], factor, levels, condition, group, band, subjects, diff,
                 stats,
@@ -171,7 +227,7 @@ function plot_study_avg(
             leg = leg,
             mono = mono,
             gui = gui,
-            wtitle = "plot_study_avg()",
+            wtitle = "plot(): study, avg",
         )
     end
 
@@ -181,7 +237,7 @@ function plot_study_avg(
     gd = diff ? _level_diff(S, subj, within, band) : nothing
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_study_avg()")
+    GLMakie.activate!(; title = "plot(): study, avg")
     fig = GLMakie.Figure(; size = (900, 450))
     ch_str = length(chs) == 1 ? chs[1] : "mean of $(length(chs)) channels"
     xl, yl, tt = _set_defaults(
@@ -234,9 +290,9 @@ function plot_study_avg(
 end
 
 """
-    plot_study_psd(study; <keyword arguments>)
+    plot(study, :psd; <keyword arguments>)
 
-Plot group power spectra of a study: the mean spectrum of each level of a factor (e.g. each group or condition) with its standard error or 95% confidence interval across subjects. Optionally the spectra of the subjects are drawn behind the means, the difference of two levels is added and significant frequencies (from `study_stats()`) are shaded. Requires the `:psd` measure (see `study_measure!()`); band-power topographical maps: `plot_study_topo(study, :psd)`.
+Plot group power spectra of a study: the mean spectrum of each level of a factor (e.g. each group or condition) with its standard error or 95% confidence interval across subjects. Optionally the spectra of the subjects are drawn behind the means, the difference of two levels is added and significant frequencies (from `study_stats()`) are shaded. Requires the `:psd` measure (see `study_measure!()`); band-power topographical maps: `plot(study, :topo, :psd)`.
 
 The recordings of one subject are averaged first (unless `factor = :session`), so each subject counts once. The power of each subject is converted to dB before averaging (`db = true`). With several channels, the spectrum of each subject is the mean of the channels (region of interest); bad channels of a subject (`NaN`) are left out of its mean.
 
@@ -268,9 +324,13 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 
 # See also
 
-`study_measure!()`, `study_stats()`, `plot_study_topo()`
+`study_measure!()`, `study_stats()`, `plot(study, :topo)`
 """
-function plot_study_psd(
+function plot(study::NA.STUDY, ::Val{:psd}; kwargs...)::GLMakie.Figure
+    return _plot_study_psd(study; kwargs...)
+end
+
+function _plot_study_psd(
     study::NA.STUDY;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
@@ -341,14 +401,14 @@ function plot_study_psd(
     end
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_study_psd()")
+    GLMakie.activate!(; title = "plot(): study, psd")
     fig = GLMakie.Figure(; size = (900, 450))
     unit = m.unit[chi[1]]
     fl = factor === :condition ? "condition" : string(factor)
     ch_str = length(chs) == 1 ? chs[1] : "mean of $(length(chs)) channels"
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,
-        "Frequency [Hz]", db ? "Power [dB $unit^2/Hz]" : "Power [$unit^2/Hz]",
+        "Frequency [Hz]", db ? "Power [dB $(unit)²/Hz]" : "Power [$(unit)²/Hz]",
         "Group PSD, $ch_str, by $fl" *
         (
             band === :none ? "" :
@@ -813,7 +873,7 @@ function _region_order(labels::AbstractVector{<:AbstractString})::Vector{Int64}
 end
 
 """
-    plot_study_topo(study, kind; <keyword arguments>)
+    plot(study, :topo, kind; <keyword arguments>)
 
 Plot a topographic series of a study: topographical maps in consecutive time windows (`:avg`) or frequency bands (`:psd`), one row of maps for the grand average of each level of a factor (e.g. each group or condition), optionally a row for the difference of two levels and a row for the statistic of `study_stats()`. Channels significant at any point of a window (`mask` of `study_stats()`, e.g. the channels of the significant clusters) are marked in all maps of the window (as FieldTrip `ft_clusterplot`). Requires the measure (see `study_measure!()`) and channel locations.
 
@@ -844,15 +904,21 @@ The value of a channel in a window is the mean over the points of the window; th
 
 # See also
 
-`study_measure!()`, `study_stats()`, `plot_study_avg()`, `plot_study_psd()`
+`study_measure!()`, `study_stats()`, `plot(study, :avg)`, `plot(study, :psd)`
 
 # Examples
 
 ```julia
-plot_study_topo(study, :avg; width = 0.05, lim = (0, 0.5))
+plot(study, :topo, :avg; width = 0.05, lim = (0, 0.5))
 ```
 """
-function plot_study_topo(
+function plot(
+    study::NA.STUDY, ::Val{:topo}, kind::Symbol = :avg; kwargs...,
+)::GLMakie.Figure
+    return _plot_study_topo(study, kind; kwargs...)
+end
+
+function _plot_study_topo(
     study::NA.STUDY,
     kind::Symbol = :avg;
     factor::Symbol = :condition,
@@ -1012,14 +1078,14 @@ function plot_study_topo(
         title = tt,
         cmap = cmap,
         mono = mono,
-        wtitle = "plot_study_topo()",
+        wtitle = "plot(): study, topo",
     )
 
     return fig
 end
 
 """
-    plot_study_tf(study; <keyword arguments>)
+    plot(study, :tf; <keyword arguments>)
 
 Plot group time-frequency maps of a study: the mean time-frequency power (dB) of each level of a factor (e.g. each group or condition) and optionally the difference of two levels, for one channel or averaged over channels (e.g. a channel cluster). The significant points of `study_stats()` are outlined (cluster contours). Requires the `:tf` measure (see `study_measure!()`).
 
@@ -1050,9 +1116,13 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 
 # See also
 
-`study_measure!()`, `study_stats()`, `plot_study_erds()`
+`study_measure!()`, `study_stats()`, `plot(study, :erds)`
 """
-function plot_study_tf(
+function plot(study::NA.STUDY, ::Val{:tf}; kwargs...)::GLMakie.Figure
+    return _plot_study_tf(study; kwargs...)
+end
+
+function _plot_study_tf(
     study::NA.STUDY;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
@@ -1070,12 +1140,12 @@ function plot_study_tf(
     mono::Bool = false,
     gui::Bool = true,
 )::GLMakie.Figure
-    return _plot_study_tf(study, :tf; ch, factor, levels, condition, group, db, bl,
+    return _plot_study_maps(study, :tf; ch, factor, levels, condition, group, db, bl,
         diff, stats, flim, tlim, title, cmap, mono, gui)
 end
 
 """
-    plot_study_itpc(study; <keyword arguments>)
+    plot(study, :itpc; <keyword arguments>)
 
 Plot group ITPC (inter-trial phase clustering) maps of a study: the mean ITPC (or ITPC z) at every frequency × time point of each level of a factor (e.g. each group or condition) and optionally the difference of two levels, for one channel or averaged over channels. The significant points of `study_stats()` are outlined (cluster contours). Requires the `:itpc` measure (see `study_measure!()`).
 
@@ -1105,9 +1175,13 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 
 # See also
 
-`study_measure!()`, `study_stats()`, `plot_study_tf()`
+`study_measure!()`, `study_stats()`, `plot(study, :tf)`
 """
-function plot_study_itpc(
+function plot(study::NA.STUDY, ::Val{:itpc}; kwargs...)::GLMakie.Figure
+    return _plot_study_itpc(study; kwargs...)
+end
+
+function _plot_study_itpc(
     study::NA.STUDY;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
@@ -1124,12 +1198,12 @@ function plot_study_itpc(
     mono::Bool = false,
     gui::Bool = true,
 )::GLMakie.Figure
-    return _plot_study_tf(study, :itpc; ch, factor, levels, condition, group,
+    return _plot_study_maps(study, :itpc; ch, factor, levels, condition, group,
         db = false, bl, diff, stats, flim, tlim, title, cmap, mono, gui)
 end
 
 """
-    plot_study_erds(study; <keyword arguments>)
+    plot(study, :erds; <keyword arguments>)
 
 Plot group ERD/ERS (event-related desynchronization/synchronization, see `erds_tf()`) maps of a study: the mean ERD/ERS (% change from the baseline of the measure) at every frequency × time point of each level of a factor (e.g. each group or condition) and optionally the difference of two levels, for one channel or averaged over channels. The significant points of `study_stats()` are outlined (cluster contours). Requires the `:erds` measure (see `study_measure!()`).
 
@@ -1158,9 +1232,13 @@ The recordings of one subject are averaged first (unless `factor = :session`), s
 
 # See also
 
-`study_measure!()`, `study_stats()`, `plot_study_tf()`
+`study_measure!()`, `study_stats()`, `plot(study, :tf)`
 """
-function plot_study_erds(
+function plot(study::NA.STUDY, ::Val{:erds}; kwargs...)::GLMakie.Figure
+    return _plot_study_erds(study; kwargs...)
+end
+
+function _plot_study_erds(
     study::NA.STUDY;
     ch::Union{String, Vector{String}},
     factor::Symbol = :condition,
@@ -1176,13 +1254,13 @@ function plot_study_erds(
     mono::Bool = false,
     gui::Bool = true,
 )::GLMakie.Figure
-    return _plot_study_tf(study, :erds; ch, factor, levels, condition, group,
+    return _plot_study_maps(study, :erds; ch, factor, levels, condition, group,
         db = false, bl = nothing, diff, stats, flim, tlim, title, cmap, mono, gui)
 end
 
-# frequency × time maps of the levels of a factor (plot_study_tf(), plot_study_itpc(),
-# plot_study_erds())
-function _plot_study_tf(
+# frequency × time maps of the levels of a factor (plot(study, :tf), plot(study, :itpc),
+# plot(study, :erds))
+function _plot_study_maps(
     study::NA.STUDY,
     kind::Symbol;
     ch::Union{String, Vector{String}},
@@ -1316,15 +1394,15 @@ function _plot_study_tf(
         d_lbl = "Difference [$iv]"
     else
         cb_lbl =
-            db ? (isnothing(bl) ? "Power [dB $unit^2/Hz]" : "Power change [dB]") :
-            (isnothing(bl) ? "Power [$unit^2/Hz]" : "Power change [$unit^2/Hz]")
-        d_lbl = db ? "Difference [dB]" : "Difference [$unit^2/Hz]"
+            db ? (isnothing(bl) ? "Power [dB $(unit)²/Hz]" : "Power change [dB]") :
+            (isnothing(bl) ? "Power [$(unit)²/Hz]" : "Power change [$(unit)²/Hz]")
+        d_lbl = db ? "Difference [dB]" : "Difference [$(unit)²/Hz]"
     end
 
     # prepare plot
     GLMakie.activate!(;
-        title = kind === :itpc ? "plot_study_itpc()" :
-                kind === :erds ? "plot_study_erds()" : "plot_study_tf()",
+        title = kind === :itpc ? "plot(): study, itpc" :
+                kind === :erds ? "plot(): study, erds" : "plot(): study, tf",
     )
     np = length(maps) + diff
     fig = GLMakie.Figure(; size = (80 + np * 300 + (diff ? 160 : 80), 420))
@@ -1403,7 +1481,7 @@ Plot the clusters of a cluster-based permutation test of a study measure (`study
 
 # See also
 
-`study_stats()`, `cluster_summary()`, `plot_study_stats()`, `plot_study_values()`
+`study_stats()`, `cluster_summary()`, `plot_study_stats()`, `plot(study, :values)`
 """
 function plot_study_clusters(
     st::NamedTuple;
@@ -1524,7 +1602,7 @@ function plot_study_clusters(
     return fig
 end
 
-# shared arguments of plot_study_values() and plot_study_covariate()
+# shared arguments of plot(study, :values) and plot(study, :covariate)
 const _STUDY_VALUES_DOC = """
 - `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s) averaged, for `:fc` and `:cor` channel pair(s) (e.g. `"Fp1 – Fp2"`); `nothing`: all channels (pairs)
 - `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:avg`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
@@ -1539,7 +1617,7 @@ function _study_values_label(kind::Symbol, unit::String, db::Bool, m)::String
     kind === :itpc && return "Mean ITPC"
     kind === :erds && return "Mean ERD/ERS [%]"
     kind in _STUDY_PAIR_KINDS && return "Mean $(_study_kind_name(kind, m))"
-    return db ? "Mean power [dB $unit^2/Hz]" : "Mean power [$unit^2/Hz]"
+    return db ? "Mean power [dB $(unit)²/Hz]" : "Mean power [$(unit)²/Hz]"
 end
 
 # name of the measure in plot titles
@@ -1563,7 +1641,7 @@ const _FC_NAMES = Dict(
 )
 
 """
-    plot_study_values(study, kind; <keyword arguments>)
+    plot(study, :values, kind; <keyword arguments>)
 
 Plot subject-level values of a study measure (see `study_values()`): the mean of the measure over channels and a time window or frequency band, or over the points of a cluster of `study_stats()` (e.g. the mean amplitude of a cluster), one point per subject, by the levels of a factor (e.g. groups or conditions) as strip, box or violin plots. For within-subject factors the points of one subject are connected by lines.
 
@@ -1592,15 +1670,21 @@ $(_STUDY_VALUES_DOC)
 
 # See also
 
-`study_values()`, `study_stats()`, `plot_study_covariate()`
+`study_values()`, `study_stats()`, `plot(study, :covariate)`
 
 # Examples
 
 ```julia
-plot_study_values(study, :avg; ch = "Pz", tlim = (0.3, 0.5), type = :violin)
+plot(study, :values, :avg; ch = "Pz", tlim = (0.3, 0.5), type = :violin)
 ```
 """
-function plot_study_values(
+function plot(
+    study::NA.STUDY, ::Val{:values}, kind::Symbol; kwargs...,
+)::GLMakie.Figure
+    return _plot_study_values(study, kind; kwargs...)
+end
+
+function _plot_study_values(
     study::NA.STUDY,
     kind::Symbol;
     ch::Union{Nothing, String, Vector{String}} = nothing,
@@ -1690,7 +1774,7 @@ function plot_study_values(
     ids = [df.subject[col .== l] for l in lv]
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_study_values()")
+    GLMakie.activate!(; title = "plot(): study, values")
     fig = GLMakie.Figure(; size = (max(700, 300 + 120 * length(lv)), 500))
     fl = factor === :condition ? "condition" : string(factor)
     kn = _study_kind_name(v.kind, v.m)
@@ -1780,7 +1864,7 @@ function plot_study_values(
 end
 
 """
-    plot_study_covariate(study, kind; <keyword arguments>)
+    plot(study, :covariate, kind; <keyword arguments>)
 
 Plot subject-level values of a study measure (see `study_values()`) against a numeric covariate of the design table (e.g. age): one point per subject, colored by the levels of a design column (e.g. group), with the least-squares regression line of all plotted subjects and its Pearson correlation.
 
@@ -1809,16 +1893,22 @@ $(_STUDY_VALUES_DOC)
 
 # See also
 
-`study_values()`, `plot_study_values()`, `study_stats()`
+`study_values()`, `plot(study, :values)`, `study_stats()`
 
 # Examples
 
 ```julia
-plot_study_covariate(study, :avg; covariate = :age, ch = "Pz", tlim = (0.3, 0.5),
+plot(study, :covariate, :avg; covariate = :age, ch = "Pz", tlim = (0.3, 0.5),
     condition = "target")
 ```
 """
-function plot_study_covariate(
+function plot(
+    study::NA.STUDY, ::Val{:covariate}, kind::Symbol; kwargs...,
+)::GLMakie.Figure
+    return _plot_study_covariate(study, kind; kwargs...)
+end
+
+function _plot_study_covariate(
     study::NA.STUDY,
     kind::Symbol;
     covariate::Symbol,
@@ -1873,7 +1963,7 @@ function plot_study_covariate(
     col = isnothing(by) ? fill("all", length(y)) : string.(df[!, by])
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_study_covariate()")
+    GLMakie.activate!(; title = "plot(): study, covariate")
     fig = GLMakie.Figure(; size = (800, 500))
     kn = _study_kind_name(v.kind, v.m)
     xl, yl, tt = _set_defaults(
@@ -1941,8 +2031,7 @@ function plot_study_covariate(
 end
 
 """
-    plot_study_overview(study; <keyword arguments>)
-    plot_study_overview(ov; <keyword arguments>)
+    plot(study, :overview; <keyword arguments>)
 
 Plot an overview of the study recordings (see `study_overview()`):
 
@@ -1952,8 +2041,7 @@ Plot an overview of the study recordings (see `study_overview()`):
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
-- `ov::NamedTuple`: result of `study_overview()`
-- `all::Bool=true`: if `true`, include the recordings excluded from the analyses (`study` only)
+- `all::Bool=true`: if `true`, include the recordings excluded from the analyses
 - `all_channels::Bool=false`: if `true`, plot all channels in the bad channels panel
 - `title::String="default"`: plot title
 - `mono::Bool=false`: if `true`, use a monochrome palette
@@ -1967,7 +2055,11 @@ Plot an overview of the study recordings (see `study_overview()`):
 
 `study_overview()`, `study_check()`
 """
-function plot_study_overview(
+function plot(study::NA.STUDY, ::Val{:overview}; kwargs...)::GLMakie.Figure
+    return _plot_study_overview(study; kwargs...)
+end
+
+function _plot_study_overview(
     study::NA.STUDY;
     all::Bool = true,
     all_channels::Bool = false,
@@ -1984,6 +2076,27 @@ function plot_study_overview(
     )
 end
 
+"""
+    plot_study_overview(ov; <keyword arguments>)
+
+Plot a result of `study_overview()`, as `plot(study, :overview)`.
+
+# Arguments
+
+- `ov::NamedTuple`: result of `study_overview()`
+- `all_channels::Bool=false`: if `true`, plot all channels in the bad channels panel
+- `title::String="default"`: plot title
+- `mono::Bool=false`: if `true`, use a monochrome palette
+- `gui::Bool=true`: if `true`, the plot is interactive: subject, condition and number of epochs under the mouse cursor
+
+# Returns
+
+- `GLMakie.Figure`: the plotted figure
+
+# See also
+
+`study_overview()`, `plot(study, :overview)`
+"""
 function plot_study_overview(
     ov::NamedTuple;
     all_channels::Bool = false,
@@ -2029,7 +2142,7 @@ function plot_study_overview(
     bi = all_channels ? collect(eachindex(ov.labels)) : findall(vec(any(ov.bad; dims = 1)))
     B = Float64.(ov.bad[:, bi])
 
-    GLMakie.activate!(; title = "plot_study_overview()")
+    GLMakie.activate!(; title = "plot(): study, overview")
     nr = max(length(subj), length(rec_lbl))
     w = clamp(450 + 70 * length(cols) + 22 * max(length(bi), 8), 900, 1800)
     h = clamp(170 + 22 * nr, 400, 1400)
@@ -2135,7 +2248,7 @@ function _study_stats_label(st::NamedTuple)::String
 end
 
 """
-    plot_study_avg_measures(study; <keyword arguments>)
+    plot(study, :avg_measures; <keyword arguments>)
 
 Plot the measurement window and the measured points on the averaged responses (ERP, ERF) of the subjects of a study, to check the measures of `study_avg_measures()` and `study_avg_stats()` before they are used: one small plot for each subject, with the waveforms of the conditions. The arguments of the measures (`t`, `peak`, `neighbors`, `frac_peak`, `frac_area`) are those of `avg_measures()`. Requires the `:avg` measure (see `study_measure!()`).
 
@@ -2171,18 +2284,22 @@ Subjects without data of the channel (bad channel) are left out. At most 100 plo
 
 # See also
 
-`study_avg_measures()`, `study_avg_stats()`, `plot_avg_measures()`, `plot_study_avg()`
+`study_avg_measures()`, `study_avg_stats()`, `plot_avg_measures()`, `plot(study, :avg)`
 
 # Examples
 
 ```julia
 study_measure!(study, :avg; ch = "eeg", bl = (-0.2, 0))
 w = (t = (0.25, 0.6), peak = :pos)
-plot_study_avg_measures(study; ch = "Pz", w...)
+plot(study, :avg_measures; ch = "Pz", w...)
 m = study_avg_measures(study; ch = "Pz", w...)
 ```
 """
-function plot_study_avg_measures(
+function plot(study::NA.STUDY, ::Val{:avg_measures}; kwargs...)::GLMakie.Figure
+    return _plot_study_avg_measures(study; kwargs...)
+end
+
+function _plot_study_avg_measures(
     study::NA.STUDY;
     ch::Union{String, Vector{String}},
     t::Union{Nothing, Real, Tuple{Real, Real}} = nothing,
@@ -2259,7 +2376,7 @@ function plot_study_avg_measures(
         xlabel, ylabel, title, "Time [s]", "Amplitude [$units]",
         (jackknife ? "Leave-one-out averages, " : "Averages of the subjects, ") * ch_str,
     )
-    GLMakie.activate!(; title = "plot_study_avg_measures()")
+    GLMakie.activate!(; title = "plot(): study, avg_measures")
     return _plot_wave_measures(
         m.t, [Y[i, :, :] for i in sel], w;
         titles = (jackknife ? "without " : "") .* names_s[sel], labels = m.conditions[ci],

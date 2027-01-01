@@ -13,7 +13,7 @@ Record a signal in real time, with a defined sampling rate and number of channel
 
 **Work in progress**: tested only with simulated devices; to be checked with a real one connected to a serial port.
 
-The recording runs in the background and the function returns when it has started. In the meantime, `plot_cont(r)` shows the signal, and tests can be presented: `test_run()`, `test_window()`, `ftt()` and `avh()` add markers to all recordings that are running. `recorder_stop!()` ends the recording and returns it as a NEURO object.
+The recording runs in the background and the function returns when it has started. In the meantime, `plot(r)` shows the signal, and tests can be presented: `test_run()`, `test_window()`, `ftt()` and `avh()` add markers to all recordings that are running. `recorder_stop!()` ends the recording and returns it as a NEURO object.
 
 With the first argument `g` (`do` block), the recording is stopped at the end of the block and the NEURO object is returned. After an error in the block, the samples recorded so far stay in the file (see `recover_recording()`).
 
@@ -62,7 +62,7 @@ function read_eda(line)
     return isnothing(m) ? nothing : parse(Float64, m[1])
 end
 r = recorder("/dev/ttyUSB0", read_eda; fs = 100, nch = 1, label = ["eda1"], type = "eda", data_type = "eda")
-plot_cont(r)            # check the signal and close the window
+plot(r)            # check the signal and close the window
 test_run("stroop.toml") # stimuli and responses are added as markers
 e = recorder_stop!(r)
 ```

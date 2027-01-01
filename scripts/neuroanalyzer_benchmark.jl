@@ -246,9 +246,11 @@ const BENCHMARKS = [
     "plot signal" => :(NA.plot(eeg1; ch = "eeg", gui = false)),
     "plot butterfly" =>
         :(NA.plot(eeg1; ch = "eeg", type = :butterfly, gui = false)),
-    "plot_psd" => :(plot_psd(ep20; ep = 1, ch = "eeg", gui = false)),
-    "plot_psd topo" => :(plot_psd(ep20; ep = 1, ch = ch5, type = :topo, gui = false)),
-    "plot_topo" => :(plot_topo(ep20; ch = "eeg", tpos = 1)),
+    "plot_psd" => :(plot(psd(ep20; ch = "eeg"); ep = 1, gui = false)),
+    "plot_psd topo" => :(
+        plot(psd(ep20; ch = ch5); ep = 1, type = :topo, gui = false)
+    ),
+    "plot_topo" => :(plot(ep20, :topo; ch = "eeg", tpos = 1)),
     # low-level functions called by many others; repeated, if one call is too short to be measured
     "get_channel" => :(
         for _ = 1:1000

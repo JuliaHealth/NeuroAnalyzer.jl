@@ -3,7 +3,7 @@ export import_erpset
 """
     import_erpset(file_name; <keyword arguments>)
 
-Import an ERPset of ERPLAB (`.erp`): the averages of its bins, each as an averaged object (data type `"avg"`, the average is its only epoch), e.g. for `plot_avg()`, `avg_measures()` or `avg_diff()`.
+Import an ERPset of ERPLAB (`.erp`): the averages of its bins, each as an averaged object (data type `"avg"`, the average is its only epoch), e.g. for `plot()`, `avg_measures()` or `avg_diff()`.
 
 The name of the bin (its description) is the condition of the average (`obj.epochs.condition`); the number of accepted epochs is stored in the header (`obj.header.recording[:nave]`), also the numbers of rejected and invalid epochs (in the notes). The channel locations, the reference, the subject and the history of the ERPset are imported as from EEGLAB datasets (`import_set()`).
 
@@ -29,7 +29,7 @@ The name of the bin (its description) is the condition of the average (`obj.epoc
 
 # See also
 
-`import_set()`, `import_bins()`, `import_markers()`, `avg_diff()`, `avg_combine()`, `plot_avg()`
+`import_set()`, `import_bins()`, `import_markers()`, `avg_diff()`, `avg_combine()`, `plot()`
 
 # References
 

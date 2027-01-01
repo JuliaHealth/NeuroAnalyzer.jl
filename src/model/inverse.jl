@@ -279,14 +279,14 @@ The inverse kernel is computed once and applied to all epochs. Single epochs and
 
 # See also
 
-`inverse_operator()`, `import_inv()`, `plot_stc()`, `stc_surface()`
+`inverse_operator()`, `import_inv()`, `plot(stc, srf)`, `stc_surface()`
 
 # Examples
 
 ```julia
 inv = import_inv("inv.fif")
 stc = apply_inverse(inv, erf; method = :dspm, seg = (0, 0.3))
-plot_stc(stc, import_surf("lh.inflated"); gui = false)
+plot(stc, import_surf("lh.inflated"); gui = false)
 ```
 """
 function apply_inverse(

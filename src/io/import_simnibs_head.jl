@@ -258,9 +258,9 @@ Named tuple:
 
 ```julia
 head = import_simnibs_head("m2m_ernie")
-plot_surface(head.surfaces[:scalp])
+plot(head.surfaces[:scalp])
 lut = Dict(head.tissues.tag .=> head.tissues.color)
-plot_volume(head.segmentation; labels = true, lut = lut)
+plot(head.segmentation; type = :volume, labels = true, lut = lut)
 ```
 """
 function import_simnibs_head(

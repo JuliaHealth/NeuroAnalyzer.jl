@@ -229,7 +229,7 @@ obj, msg = shown(() -> NA._rec_object(h, [t'; k'], m))
 _, msg = shown(() -> NA._rec_object(h, [((0:2999) ./ 95)'; (0:2999)'], empty(m)))
 @test occursin("measured sampling rate is 95.0 Hz", msg)
 
-@info "Test: plot_cont() of a recording"
+@info "Test: plot() of a recording"
 r = NA._recorder(() -> nothing; fs = 1000, nch = 4, type = ["eeg", "eeg", "emg", "eda"])
 w = NA._rec_window(r; l = 5, record = true)
 @test isempty(w.points[]) && occursin("READY", w.lb_status.text[])
@@ -258,12 +258,12 @@ pts = filter(p -> !isnan(p[1]), w.points[])
 @test minimum(p -> p[2], pts) < 0
 # noise of a flat signal is not magnified
 @test count(p -> abs(p[2] - 4) < 0.02, pts) == 2 * cld(2000, 3) # the last row
-fig = plot_cont(r; ch = "eeg", l = 2, gui = false)
+fig = plot(r; ch = "eeg", l = 2, gui = false)
 @test fig isa GLMakie.Figure
 @test NA._live_channels(r, ["ch3", "ch1"]) == [3, 1] &&
       NA._live_channels(r, r"ch[12]") == [1, 2]
-@test_throws ArgumentError plot_cont(r; ch = "ch9", gui = false)
-@test_throws ArgumentError plot_cont(r; l = 100, gui = false)
+@test_throws ArgumentError plot(r; ch = "ch9", gui = false)
+@test_throws ArgumentError plot(r; l = 100, gui = false)
 
 @info "Test: eda()"
 @test NA._parse_eda_sample("gsr:1.25") == 1.25

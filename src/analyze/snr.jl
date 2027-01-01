@@ -144,27 +144,25 @@ Calculate SNR for a NEURO object.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.SPECTRUM`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `sn::Matrix{Float64}`: SNR for each channel over frequencies 1:Nyquist
 - `f::Vector{Float64}`: frequencies
 
 # See also
 
-`snr2()`
+`plot(spectrum)`, `snr2()`
 """
 function snr(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     type::Symbol = :rms,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    sn::Matrix{Float64},
-    f::Vector{Float64},
-}
+)::NA.SPECTRUM
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return _snr(@view(obj.data[ch, :, :]); t = obj.epoch_time, type = type)
+    r = _snr(@view(obj.data[ch, :, :]); t = obj.epoch_time, type = type)
+    return _result(NA.SPECTRUM, :snr, obj, ch, r; type)
 end

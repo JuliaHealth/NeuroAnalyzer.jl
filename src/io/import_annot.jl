@@ -21,7 +21,7 @@ Named tuple:
 
 # See also
 
-`import_curv()`, `import_inflated()`, `import_surf()`, `surface_annot!()`, `plot_surface()`
+`import_curv()`, `import_inflated()`, `import_surf()`, `surface_annot!()`, `plot(srf)`
 """
 function import_annot(
     file_name::String,
@@ -100,7 +100,7 @@ end
 """
     surface_annot!(srf, file_name; <keyword arguments>)
 
-Add a FreeSurfer annotation (atlas labels, `import_annot()`) to a cortical surface of the same subject and hemisphere: the region of each vertex is stored in `srf.values[name]` (0: no region) and the regions (names, colors) in `srf.header[:regions][name]`. `plot_surface(srf; values = name)` shows the regions in their colors.
+Add a FreeSurfer annotation (atlas labels, `import_annot()`) to a cortical surface of the same subject and hemisphere: the region of each vertex is stored in `srf.values[name]` (0: no region) and the regions (names, colors) in `srf.header[:regions][name]`. `plot(srf; values = name)` shows the regions in their colors.
 
 # Arguments
 
@@ -114,14 +114,14 @@ Add a FreeSurfer annotation (atlas labels, `import_annot()`) to a cortical surfa
 
 # See also
 
-`import_annot()`, `plot_surface()`, `stc_surface()`
+`import_annot()`, `plot(srf)`, `stc_surface()`
 
 # Examples
 
 ```julia
 srf = import_surf("lh.pial")
 surface_annot!(srf, "lh.aparc.annot")
-plot_surface(srf; values = :aparc, gui = false)
+plot(srf; values = :aparc, gui = false)
 ```
 """
 function surface_annot!(srf::NA.SURFACE, file_name::String; name::Symbol = :aparc)::Nothing

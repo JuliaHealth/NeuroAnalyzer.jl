@@ -326,11 +326,11 @@ end
 """
     plot_erp(args...; <keyword arguments>)
 
-Deprecated, use `plot_avg()` (the same arguments).
+Deprecated, use `plot(obj)` or `plot_avg(t, s)` (the same arguments).
 """
 function plot_erp(args...; kwargs...)
-    _deprecated("plot_erp", "plot_avg")
-    return plot_avg(args...; kwargs...)
+    _deprecated("plot_erp", length(args) > 1 ? "plot_avg(t, s)" : "plot(obj)")
+    return length(args) > 1 ? plot_avg(args...; kwargs...) : _plot_avg(args...; kwargs...)
 end
 
 """
@@ -356,11 +356,11 @@ end
 """
     plot_mep(args...; <keyword arguments>)
 
-Deprecated, use `plot_avg()`: MEP pulses are epochs, which are averaged first (`average_epochs()`).
+Deprecated, use `plot(obj)` or `plot_avg(t, s)`: MEP pulses are epochs, which are averaged first (`average_epochs()`).
 """
 function plot_mep(args...; kwargs...)
-    _deprecated("plot_mep", "plot_avg")
-    return plot_avg(args...; kwargs...)
+    _deprecated("plot_mep", length(args) > 1 ? "plot_avg(t, s)" : "plot(obj)")
+    return length(args) > 1 ? plot_avg(args...; kwargs...) : _plot_avg(args...; kwargs...)
 end
 
 """
@@ -389,11 +389,11 @@ end
 """
     plot_study_erp(args...; <keyword arguments>)
 
-Deprecated, use `plot_study_avg()` (the same arguments).
+Deprecated, use `plot(study, :avg)` (the same arguments).
 """
 function plot_study_erp(args...; kwargs...)
-    _deprecated("plot_study_erp", "plot_study_avg")
-    return plot_study_avg(args...; kwargs...)
+    _deprecated("plot_study_erp", "plot(study, :avg)")
+    return _plot_study_avg(args...; kwargs...)
 end
 
 """
@@ -1069,7 +1069,8 @@ for (f_old, method, args) in (
     b in ("", "!")
 
     f_old, f_new = Symbol(f_old, b), Symbol(:edit, b)
-    s = "$f_new(locs, :$method" * (isempty(args) ? "" : "; ") *
+    s =
+        "$f_new(locs, :$method" * (isempty(args) ? "" : "; ") *
         join(["$k = :$v" for (k, v) in pairs(args)], ", ") * ")"
     @eval begin
         export $f_old
@@ -1093,6 +1094,56 @@ for (f_old, f_new, method) in (
     @eval function $f_old(obj::NA.NEURO; kwargs...)
         _deprecated($(string(f_old)), $("$f_new(obj, :locs, :$method)"))
         return $f_new(obj, :locs, $(QuoteNode(method)); kwargs...)
+    end
+end
+
+# plot(obj), plot(mri), plot(study, :psd), etc.
+for (f_old, s) in (
+    (:plot_cont, "plot(obj)"),
+    (:plot_ep, "plot(obj)"),
+    (:plot_slices, "plot(mri)"),
+    (:plot_volume, "plot(mri; type = :volume)"),
+    (:plot_surface, "plot(srf)"),
+    (:plot_dipole, "plot(dipole)"),
+    (:plot_stc, "plot(stc, srf)"),
+    [
+        (Symbol(:plot_study_, k), "plot(study, :$k)") for
+        k in (:avg, :psd, :tf, :itpc, :erds, :avg_measures)
+    ]...,
+    [
+        (Symbol(:plot_study_, k), "plot(study, :$k, kind)") for
+        k in (:topo, :values, :covariate)
+    ]...,
+)
+    @eval begin
+        export $f_old
+        @doc """
+            $($(string(f_old)))(args...; <keyword arguments>)
+
+        Deprecated, use `$($s)` (the same arguments).
+        """ function $f_old(args...; kwargs...)
+            _deprecated($(string(f_old)), $s)
+            return $(Symbol(:_, f_old))(args...; kwargs...)
+        end
+    end
+end
+
+# plot_avg(t, s) and plot_study_overview(ov) plot values and are not deprecated
+function plot_avg(obj::Union{NA.NEURO, Vector{NA.NEURO}}; kwargs...)
+    _deprecated("plot_avg(obj)", "plot(obj)")
+    return _plot_avg(obj; kwargs...)
+end
+function plot_study_overview(study::NA.STUDY; kwargs...)
+    _deprecated("plot_study_overview(study)", "plot(study, :overview)")
+    return _plot_study_overview(study; kwargs...)
+end
+
+# plot(obj, :locs), etc.; plot_locs(locs), plot_topo(s), etc. plot values and are not deprecated
+for k in _OBJ_PLOTS
+    f_old = Symbol(:plot_, k)
+    @eval function $f_old(obj::NA.NEURO; kwargs...)
+        _deprecated($("$f_old(obj)"), $("plot(obj, :$k)"))
+        return $(Symbol(:_plot_element_, k))(obj; kwargs...)
     end
 end
 
@@ -1141,4 +1192,288 @@ function cluster_perm(xs::AbstractArray{<:Real}...; kwargs...)::NamedTuple
     _deprecated("cluster_perm", "mass_perm(xs...; method = :cluster)")
     r = mass_perm(xs...; method = :cluster, kwargs...)
     return merge(r, (; p_cluster = r.p_adj))
+end
+
+# ------------------------------------------------------------------------------
+# plots of the measures of an object: the result of the analysis function is plotted by plot()
+
+# signal of the old arguments `seg` (continuous objects) and `ep` (epoched objects)
+function _old_plot_signal(obj::NA.NEURO; seg::Tuple{Real, Real}, ep::Int64)::NA.NEURO
+    if nepochs(obj) == 1
+        ep == 0 || throw(ArgumentError("For continuous object, ep must not be specified."))
+        seg == (0, 10) && obj.time_pts[end] < 10 && return obj
+        _check_segment(obj, seg)
+        return _silent(() -> crop(obj; seg = seg))
+    end
+    ep != 0 || throw(ArgumentError("For epoched object, ep must be specified."))
+    _check_epochs(obj, ep)
+    return _silent(() -> keep_epoch(obj; ep = ep))
+end
+
+export plot_acf
+
+# keyword arguments of the plot and of the analysis function
+_split_kwargs(k::Tuple, kwargs) =
+    (
+        (; (p for p in kwargs if first(p) in k)...),
+        (; (p for p in kwargs if !(first(p) in k))...),
+    )
+
+"""
+    plot_psd(obj; <keyword arguments>)
+
+Deprecated, use `plot(psd(obj; ch); <keyword arguments>)`.
+"""
+function plot_psd(
+    obj::NA.NEURO;
+    seg::Tuple{Real, Real} = (0, 10),
+    ep::Int64 = 0,
+    ch::Union{String, Vector{String}, Regex} = _modality(obj),
+    db::Bool = true,
+    ref::Symbol = :abs,
+    kwargs...,
+)
+    f = ref === :abs ? psd : psd_rel
+    _deprecated("plot_psd(obj)", "plot($f(obj; ch))")
+    o = _old_plot_signal(obj; seg = seg, ep = ep)
+    k = (:method, :nt, :wlen, :woverlap, :w, :ncyc, :gw, :demean)
+    k1, k2 = _split_kwargs(k, kwargs)
+    r = if ref === :abs
+        psd(o; ch, exclude_bad_channels = false, k1...)
+    else
+        flim = ref === :total ? nothing : band_frq(obj; band = ref)
+        psd_rel(o; ch, flim, db, exclude_bad_channels = false, k1...)
+    end
+    return plot(r; db, k2...)
+end
+
+"""
+    plot_phs(obj; <keyword arguments>)
+
+Deprecated, use `plot(phs(obj; ch); <keyword arguments>)`.
+"""
+function plot_phs(
+    obj::NA.NEURO;
+    seg::Tuple{Real, Real} = (0, 10),
+    ep::Int64 = 0,
+    ch::Union{String, Vector{String}, Regex} = "all",
+    kwargs...,
+)
+    _deprecated("plot_phs(obj)", "plot(phs(obj; ch))")
+    o = _old_plot_signal(obj; seg = seg, ep = ep)
+    return plot(phs(o; ch, exclude_bad_channels = false); kwargs...)
+end
+
+"""
+    plot_spectrogram(obj; <keyword arguments>)
+
+Deprecated, use `plot(spectrogram(obj; ch); <keyword arguments>)`.
+"""
+function plot_spectrogram(
+    obj::NA.NEURO;
+    seg::Tuple{Real, Real} = (0, 10),
+    ep::Int64 = 0,
+    ch::Union{String, Vector{String}, Regex} = _modality(obj),
+    kwargs...,
+)
+    _deprecated("plot_spectrogram(obj)", "plot(spectrogram(obj; ch))")
+    o = _old_plot_signal(obj; seg = seg, ep = ep)
+    k = (:method, :nt, :fsmo, :wlen, :woverlap, :w, :gw, :wt, :ncyc)
+    k1, k2 = _split_kwargs(k, kwargs)
+    return plot(spectrogram(o; ch, db = false, exclude_bad_channels = false, k1...); k2...)
+end
+
+"""
+    plot_coherence(obj; <keyword arguments>)
+
+Deprecated, use `plot(coherence(obj, obj; ch1, ch2); <keyword arguments>)` (`value` instead of `type`).
+"""
+function plot_coherence(
+    obj::NA.NEURO;
+    ch1::Union{String, Vector{String}, Regex},
+    ch2::Union{String, Vector{String}, Regex},
+    type::Symbol = :msc,
+    kwargs...,
+)
+    _deprecated("plot_coherence(obj)", "plot(coherence(obj, obj; ch1, ch2))")
+    k = (:frq, :xlabel, :ylabel, :title, :avg, :ci95, :leg, :mono, :gui)
+    k1, k2 = _split_kwargs(k, kwargs)
+    return plot(coherence(obj, obj; ch1, ch2, k2...); value = type, k1...)
+end
+
+"""
+    plot_granger(obj; <keyword arguments>)
+
+Deprecated, use `plot(granger(obj; ch); <keyword arguments>)` or `plot(granger_spectral(obj; ch); <keyword arguments>)`.
+"""
+function plot_granger(
+    obj::NA.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    spectral::Bool = false,
+    kwargs...,
+)
+    f = spectral ? granger_spectral : granger
+    _deprecated("plot_granger(obj)", "plot($f(obj; ch))")
+    k = (:alpha, :sig, :values, :flim, :title, :cb_title, :cmap, :mono, :gui)
+    k1, k2 = _split_kwargs(k, kwargs)
+    return plot(f(obj; ch, k2...); k1...)
+end
+
+"""
+    plot_acf(obj; <keyword arguments>)
+
+Deprecated, use `plot(acor(obj; ch); markers = [:acw50, :acw0], <keyword arguments>)`.
+"""
+function plot_acf(
+    obj::NA.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    ep::Union{Nothing, Int64, AbstractVector{<:Integer}, Symbol} = nothing,
+    l::Real = 1.0,
+    markers::Vector{Symbol} = [:acw50, :acw0],
+    method::Symbol = :sum,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    kwargs...,
+)
+    _deprecated("plot_acf(obj)", "plot(acor(obj; ch); markers = [:acw50, :acw0])")
+    l > 0 || throw(ArgumentError("l must be > 0."))
+    n = min(round(Int64, l * sr(obj)), epoch_len(obj) - 1)
+    r = acor(obj; ch, l = n, method, exclude_bad_channels)
+    return plot(r; ep = _ep(obj, ep), markers, kwargs...)
+end
+
+"""
+    plot_xac(obj; <keyword arguments>)
+
+Deprecated, use `plot(acor(obj; ch))`, `plot(acov(obj; ch))`, `plot(xcor(obj, obj; ch1, ch2))` or `plot(xcov(obj, obj; ch1, ch2))`.
+"""
+function plot_xac(
+    obj::NA.NEURO;
+    ch1::String,
+    ch2::Union{Nothing, String} = nothing,
+    type::Symbol = :cor,
+    ep::Int64 = 1,
+    kwargs...,
+)
+    _check_var(type, [:cor, :cov], "type")
+    k1, k2 = _split_kwargs((:xlabel, :ylabel, :title, :gui), kwargs)
+    if isnothing(ch2)
+        f = type === :cor ? acor : acov
+        _deprecated("plot_xac(obj)", "plot($f(obj; ch))")
+        return plot(f(obj; ch = ch1, k2...); ep, negative = true, k1...)
+    end
+    f = type === :cor ? xcor : xcov
+    _deprecated("plot_xac(obj)", "plot($f(obj, obj; ch1, ch2))")
+    return plot(f(obj, obj; ch1, ch2, ep1 = ep, ep2 = ep, k2...); k1...)
+end
+
+"""
+    plot_erds(obj; <keyword arguments>)
+
+Deprecated, use `plot(erds(obj; ch, bl, flim); <keyword arguments>)` or, instead of `type = :tf`, `plot(erds_tf(obj; ch, bl, flim); <keyword arguments>)`.
+"""
+function plot_erds(
+    obj::NA.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    bl::Tuple{Real, Real},
+    flim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    type::Symbol = :normal,
+    kwargs...,
+)
+    _check_var(type, [:normal, :tf, :topo], "type")
+    f = type === :tf ? erds_tf : erds
+    _deprecated("plot_erds(obj)", "plot($f(obj; ch, bl, flim))")
+    type !== :tf && isnothing(flim) &&
+        throw(ArgumentError("flim (frequency band) must be specified for type = :$type."))
+    k = (
+        :frq, :avg, :leg, :windows, :width, :lim, :crange, :xlabel, :ylabel, :title,
+        :cmap,
+        :mono, :gui,
+    )
+    k1, k2 = _split_kwargs(k, kwargs)
+    r = f(obj; ch, bl, flim, k2...)
+    return type === :tf ? plot(r; k1...) : plot(r; type, k1...)
+end
+
+"""
+    plot_itpc(obj; <keyword arguments>)
+
+Deprecated, use `plot(itpc(obj; ch, t))` or `plot(itpc_spec(obj; ch))`, with `f` (time course at a frequency) or `type = :topo` (channels at their locations).
+"""
+function plot_itpc(
+    obj::NA.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    type::Symbol = :polar,
+    t::Union{Nothing, Real} = nothing,
+    f::Union{Nothing, Real} = nothing,
+    flim::Tuple{Real, Real} = (0, sr(obj) / 2),
+    nfrq::Int64 = _tlength(flim),
+    frq::Symbol = :lin,
+    ncyc::Union{Int64, Tuple{Int64, Int64}} = (3, 10),
+    w::Union{Vector{<:Real}, Nothing} = nothing,
+    z::Bool = false,
+    exclude_bad_channels::Bool = _exclude_bad_channels(),
+    kwargs...,
+)
+    _check_var(type, [:polar, :spec, :frq, :topo], "type")
+    value = z ? :itpcz : :itpc
+    if type === :polar
+        _deprecated("plot_itpc(obj)", "plot(itpc(obj; ch, t))")
+        isnothing(t) && throw(ArgumentError("For type = :polar t must be specified."))
+        return plot(
+            itpc(obj; ch, t, w, exclude_bad_channels);
+            value, (k => v for (k, v) in kwargs if k in (:title, :gui))...,
+        )
+    end
+    _deprecated("plot_itpc(obj)", "plot(itpc_spec(obj; ch))")
+    type === :frq && isnothing(f) &&
+        throw(ArgumentError("For type = :frq f must be specified."))
+    tp = type === :topo ? :topo : :normal
+    if isnothing(f) || type === :spec
+        r = itpc_spec(obj; ch, flim, nfrq, frq, ncyc, w, exclude_bad_channels)
+        return plot(r; type = tp, value, kwargs...)
+    end
+    0 < f < sr(obj) / 2 || throw(ArgumentError("f must be in (0, $(sr(obj) / 2)) Hz."))
+    # only the frequency f, with its number of cycles in the map
+    nc = _itpc_ncyc(f, ncyc; flim = flim, frq = frq)
+    r = itpc_spec(
+        obj;
+        ch, flim = (f, (f + sr(obj) / 2) / 2), nfrq = 2, ncyc = nc, w,
+        exclude_bad_channels,
+    )
+    return plot(r; type = tp, value, f, kwargs...)
+end
+
+for (f_old, f_new) in ((:plot_eros, :eros), (:plot_erop, :erop))
+    k = (
+        :flim, :frq, :tm, :xlabel, :ylabel, :title, :cb, :cmap, :mono, :smooth, :ks, :gui,
+    )
+    @eval begin
+        @doc """
+            $($(string(f_old)))(obj; <keyword arguments>)
+
+        Deprecated, use `plot($($(string(f_new)))(obj; ch); <keyword arguments>)`.
+        """ function $f_old(obj::NA.NEURO; ch::String, db::Bool = true, kwargs...)
+            _deprecated($("$f_old(obj)"), $("plot($f_new(obj; ch))"))
+            k1, k2 = _split_kwargs($k, kwargs)
+            return plot($f_new(obj; ch, db, k2...); db, k1...)
+        end
+    end
+end
+
+"""
+    plot_pac(obj; <keyword arguments>)
+
+Deprecated, use `plot(pac(obj; ch, flo, fhi))` or, for the phase of `ch` and the amplitude of `ch2`, `plot(pac(obj, obj; ch1 = ch, ch2, flo, fhi))`.
+"""
+function plot_pac(
+    obj::NA.NEURO;
+    ch::Union{String, Vector{String}, Regex},
+    ch2::Union{Nothing, String, Vector{String}, Regex} = nothing,
+    ep::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
+    kwargs...,
+)
+    _deprecated("plot_pac(obj)", "plot(pac(obj; ch, flo, fhi))")
+    k1, k2 = _split_kwargs((:title, :mono, :gui), kwargs)
+    r = pac(obj, obj; ch1 = ch, ch2 = something(ch2, ch), ep1 = ep, ep2 = ep, k2...)
+    return plot(r; type = :phase, k1...)
 end

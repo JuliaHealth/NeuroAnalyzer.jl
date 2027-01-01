@@ -31,7 +31,7 @@ Files without volume geometry are kept in surface RAS (`frame = :tkr`). Files sa
 
 # See also
 
-`import_curv()`, `import_inflated()`, `import_annot()`, `export_surf()`, `plot_surface()`
+`import_curv()`, `import_inflated()`, `import_annot()`, `export_surf()`, `plot(srf)`
 """
 function import_surf(file_name::String; tkr::Bool = false)::NA.SURFACE
     # validate

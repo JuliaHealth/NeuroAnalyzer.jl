@@ -109,7 +109,7 @@ where phd = s1_phase − s2_phase ∈ (−π, π].
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `pv::Matrix{Float64}`: dPLI values, shape (channels, epochs)
 - `sd::Array{Float64, 3}`: signal difference, shape (channels, samples, epochs)
@@ -119,7 +119,7 @@ Named tuple:
 
 # See also
 
-`pli()`, `wpli()`, `psi()`
+`plot(connectivity)`, `pli()`, `wpli()`, `psi()`
 
 # References
 
@@ -133,13 +133,7 @@ function dpli(
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    pv::Matrix{Float64},
-    sd::Array{Float64, 3},
-    phd::Array{Float64, 3},
-    s1ph::Array{Float64, 3},
-    s2ph::Array{Float64, 3},
-}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -186,7 +180,10 @@ function dpli(
         s2ph[ch_idx, :, ep_idx] = dpli_data.s2ph
     end
 
-    return (; pv, sd, phd, s1ph, s2ph)
+    return _result(
+        NA.CONNECTIVITY, :dpli, obj1, ch1, obj2, ch2, (; pv, sd, phd, s1ph, s2ph);
+        ep = ep1,
+    )
 end
 
 """
@@ -210,11 +207,13 @@ where phd = s1_phase − s2_phase ∈ (−π, π].
 
 # Returns
 
-- `Array{Float64, 3}`: dPLI values, shape (channels, channels, epochs); `[i, j]` is the dPLI of channel i relative to channel j (`[j, i] = 1 - [i, j]`, diagonal 0.5)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `pv::Array{Float64, 3}`: dPLI values, shape (channels, channels, epochs); `[i, j]` is the dPLI of channel i relative to channel j (`[j, i] = 1 - [i, j]`, diagonal 0.5)
 
 # See also
 
-`pli()`, `wpli()`, `psi()`
+`plot(connectivity)`, `pli()`, `wpli()`, `psi()`
 
 # References
 
@@ -224,7 +223,7 @@ function dpli(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -250,5 +249,5 @@ function dpli(
         # a channel with itself: no phase difference
         pv[ch_idx1, ch_idx1, ep_idx] = 0.5
     end
-    return pv
+    return _result(NA.CONNECTIVITY, :dpli, obj, ch, (; pv))
 end

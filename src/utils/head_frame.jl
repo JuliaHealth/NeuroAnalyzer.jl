@@ -375,7 +375,7 @@ end
 
 Return a copy of `obj` with the channel locations moved back to the head frame of the digitized anatomical landmarks (Neuromag/MNE-Python head coordinates, BIDS `CapTrak`, see `head_frame()`).
 
-`import_fiff()` stores the positions of MEG sensors and EEG electrodes in the head frame, centered on the sphere fitted to the digitized head shape (as needed by topographic maps, interpolation, CSD, etc.); the center is stored in the header. `locs_head_frame()` adds it back, so the positions match the landmarks of the recording (`import_landmarks()`) and the surfaces in the same head frame (`surface_transform()`), e.g. for `plot_locs3d(obj; frame = :head)` or BIDS (`CapTrak`). The unit is kept and the coordinate system is set to `"CapTrak"`.
+`import_fiff()` stores the positions of MEG sensors and EEG electrodes in the head frame, centered on the sphere fitted to the digitized head shape (as needed by topographic maps, interpolation, CSD, etc.); the center is stored in the header. `locs_head_frame()` adds it back, so the positions match the landmarks of the recording (`import_landmarks()`) and the surfaces in the same head frame (`surface_transform()`), e.g. for `plot(obj, :locs3d; frame = :head)` or BIDS (`CapTrak`). The unit is kept and the coordinate system is set to `"CapTrak"`.
 
 It applies to the locations as imported by `import_fiff()`: an error is thrown if the center is not stored (other formats, MEG sensors in the device frame, e.g. empty-room recordings) or if most locations have been changed or transformed since the import (see `locs_coord()`).
 
@@ -402,7 +402,7 @@ end
 
 Move the channel locations of `obj` back to the head frame of the digitized anatomical landmarks (Neuromag/MNE-Python head coordinates, BIDS `CapTrak`, see `head_frame()`) in-place.
 
-`import_fiff()` stores the positions of MEG sensors and EEG electrodes in the head frame, centered on the sphere fitted to the digitized head shape (as needed by topographic maps, interpolation, CSD, etc.); the center is stored in the header. `locs_head_frame()` adds it back, so the positions match the landmarks of the recording (`import_landmarks()`) and the surfaces in the same head frame (`surface_transform()`), e.g. for `plot_locs3d(obj; frame = :head)` or BIDS (`CapTrak`). The unit is kept and the coordinate system is set to `"CapTrak"`.
+`import_fiff()` stores the positions of MEG sensors and EEG electrodes in the head frame, centered on the sphere fitted to the digitized head shape (as needed by topographic maps, interpolation, CSD, etc.); the center is stored in the header. `locs_head_frame()` adds it back, so the positions match the landmarks of the recording (`import_landmarks()`) and the surfaces in the same head frame (`surface_transform()`), e.g. for `plot(obj, :locs3d; frame = :head)` or BIDS (`CapTrak`). The unit is kept and the coordinate system is set to `"CapTrak"`.
 
 It applies to the locations as imported by `import_fiff()`: an error is thrown if the center is not stored (other formats, MEG sensors in the device frame, e.g. empty-room recordings) or if most locations have been changed or transformed since the import (see `locs_coord()`).
 

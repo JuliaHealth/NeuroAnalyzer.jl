@@ -67,7 +67,7 @@ Coordinates are converted to mm (field `unit`). The coordinate system (field `co
 
 # See also
 
-`import_ft()`, `import_bst_surf()`, `plot_surface()`
+`import_ft()`, `import_bst_surf()`, `plot(srf)`
 """
 function import_ft_surf(
     file_name::String;

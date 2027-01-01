@@ -26,8 +26,8 @@ The grid is filled row by row; if there are fewer plots than cells, the remainin
 # Examples
 
 ```julia
-p1 = plot_psd(eeg; ch = "Fz", gui = false)
-p2 = plot_psd(eeg; ch = "Pz", gui = false)
+p1 = plot(psd(eeg; ch = "Fz"); gui = false)
+p2 = plot(psd(eeg; ch = "Pz"); gui = false)
 fig = plot_compose([p1, p2]; layout = (1, 2))
 ```
 """
@@ -91,7 +91,7 @@ end
 """
     add_inset(fig, pl; <keyword arguments>)
 
-Add plot `pl` (typically a locations plot, e.g. `plot_locs(obj; ps = :s)`) as an inset of `fig`. `pl` is rendered to an image whose white background is made transparent, so only its content (head outline, electrodes) is drawn.
+Add plot `pl` (typically a locations plot, e.g. `plot(obj, :locs; ps = :s)`) as an inset of `fig`. `pl` is rendered to an image whose white background is made transparent, so only its content (head outline, electrodes) is drawn.
 
 # Arguments
 
@@ -113,8 +113,8 @@ Add plot `pl` (typically a locations plot, e.g. `plot_locs(obj; ps = :s)`) as an
 # Examples
 
 ```julia
-fig = plot_psd(eeg; ch = "Fz", gui = false)
-locs = plot_locs(eeg; ch = "eeg", sch = "Fz", ps = :s, gui = false)
+fig = plot(psd(eeg; ch = "Fz"); gui = false)
+locs = plot(eeg, :locs; ch = "eeg", sch = "Fz", ps = :s, gui = false)
 fig = add_inset(fig, locs; pos = :rt)
 ```
 """

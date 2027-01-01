@@ -98,7 +98,7 @@ end
 """
     avg_diff(obj1, obj2; <keyword arguments>)
 
-Difference wave: the average `obj1` minus the average `obj2`, e.g. of two conditions or bins, as a new averaged object. It can be used as any other average, e.g. by `plot_avg()`, `plot_topo()`, `avg_measures()`, or saved and added to a study.
+Difference wave: the average `obj1` minus the average `obj2`, e.g. of two conditions or bins, as a new averaged object. It can be used as any other average, e.g. by `plot()`, `plot_topo()`, `avg_measures()`, or saved and added to a study.
 
 # Arguments
 

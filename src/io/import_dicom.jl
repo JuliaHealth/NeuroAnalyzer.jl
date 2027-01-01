@@ -308,7 +308,7 @@ Images may be uncompressed or compressed with RLE, JPEG (baseline, extended, los
 
 # See also
 
-`dicom_series()`, `import_nifti()`, `plot_slices()`
+`dicom_series()`, `import_nifti()`, `plot(mri)`
 
 # Examples
 

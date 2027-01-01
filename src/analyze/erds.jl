@@ -182,7 +182,7 @@ For averaged objects, epoch 1 (the average) is not used.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.TIMECOURSE`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `erds::Matrix{Float64}`: ERD/ERS in %, shape (channels, time points)
 - `p::Matrix{Float64}`: band power averaged over the trials (smoothed), shape (channels, time points)
@@ -197,14 +197,14 @@ The band-pass filter is applied to each epoch, mirrored at both ends (the filter
 
 # See also
 
-`erds_tf()`, `plot_erds()`, `plot_erds_topo()`
+`plot(timecourse)`, `erds_tf()`, `plot_erds()`, `plot_erds_topo()`
 
 # Examples
 
 ```julia
 e = epoch(eeg; marker_value = "s70", offset = 1, ep_len = 3)
 r = erds(e; ch = "C3", flim = (8, 13), bl = (-1, 0))
-plot_erds(r.t, r.erds; clabels = ["C3"], bl = (-1, 0))
+plot(r)
 ```
 
 # References
@@ -229,14 +229,7 @@ function erds(
     correction::Symbol = :fdr,
     rng::AbstractRNG = Random.default_rng(),
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    erds::Matrix{Float64},
-    p::Matrix{Float64},
-    r::Vector{Float64},
-    t::Vector{Float64},
-    pv::Union{Nothing, Matrix{Float64}},
-    mask::Union{Nothing, BitMatrix},
-}
+)::NA.TIMECOURSE
     # validate
     _check_var(method, [:filter, :hilbert], "method")
     nepochs(obj) > 1 || throw(ArgumentError("ERD/ERS requires an epoched object."))
@@ -325,7 +318,11 @@ function erds(
 
     mask = isnothing(pv) ? nothing : pv .< alpha
 
-    return (; erds = e[:, ti], p = p[:, ti], r, t = t[ti], pv, mask)
+    return _result(
+        NA.TIMECOURSE, :erds, obj, ch,
+        (; erds = e[:, ti], p = p[:, ti], r, t = t[ti], pv, mask);
+        bl, flim,
+    )
 end
 
 """
@@ -358,7 +355,7 @@ For averaged objects, epoch 1 (the average) is not used.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.SPECTROGRAM`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `erds::Array{Float64, 3}`: ERD/ERS in %, shape (frequencies, time points, channels)
 - `f::Vector{Float64}`: frequencies in Hz
@@ -372,14 +369,14 @@ The time resolution of the map depends on the method: the wavelets of low freque
 
 # See also
 
-`erds()`, `plot_erds()`, `plot_erds_topo()`
+`plot(spectrogram)`, `erds()`, `plot_erds()`, `plot_erds_topo()`
 
 # Examples
 
 ```julia
 e = epoch(eeg; marker_value = "s70", offset = 1, ep_len = 3)
 r = erds_tf(e; ch = "C3", bl = (-1, 0), flim = (4, 40))
-plot_erds(r.f, r.t, r.erds[:, :, 1])
+plot(r)
 ```
 
 # References
@@ -402,13 +399,7 @@ function erds_tf(
     rng::AbstractRNG = Random.default_rng(),
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     kwargs...,
-)::@NamedTuple{
-    erds::Array{Float64, 3},
-    f::Vector{Float64},
-    t::Vector{Float64},
-    pv::Union{Nothing, Array{Float64, 3}},
-    mask::Union{Nothing, BitArray{3}},
-}
+)::NA.SPECTROGRAM
     # validate
     _check_var(method, [:stft, :mt, :mw, :gh, :cwt], "method")
     nepochs(obj) > 1 || throw(ArgumentError("ERD/ERS requires an epoched object."))
@@ -470,5 +461,8 @@ function erds_tf(
 
     mask = isnothing(pv) ? nothing : pv .< alpha
 
-    return (; erds = e, f, t = t[ti], pv, mask)
+    return _result(
+        NA.SPECTROGRAM, :erds_tf, obj, ch, (; erds = e, f, t = t[ti], pv, mask);
+        method, bl,
+    )
 end

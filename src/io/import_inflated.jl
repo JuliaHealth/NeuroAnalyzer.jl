@@ -21,7 +21,7 @@ Both the new format (32-bit floats) and the old format (16-bit integers / 100) a
 
 # See also
 
-`import_inflated()`, `import_annot()`, `import_surf()`, `plot_surface()`
+`import_inflated()`, `import_annot()`, `import_surf()`, `plot(srf)`
 """
 function import_curv(file_name::String)::Vector{Float64}
     # validate
@@ -93,7 +93,7 @@ Inflated surfaces show the whole cortex, the sulci included, as a smooth surface
 
 # See also
 
-`import_curv()`, `import_annot()`, `import_surf()`, `stc_surface()`, `plot_stc()`
+`import_curv()`, `import_annot()`, `import_surf()`, `stc_surface()`, `plot(stc, srf)`
 """
 function import_inflated(
     file_name::String;

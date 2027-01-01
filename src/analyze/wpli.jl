@@ -133,7 +133,7 @@ Calculate weighted PLI (Phase Lag Index) for two NEURO objects.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `pv::Matrix{Float64}`: wPLI values, shape (channels, epochs) or (channels, 1) if `across_epochs = true`
 - `sd::Array{Float64, 3}`: signal difference (s1 - s2)
@@ -147,7 +147,7 @@ wPLI calculated within single epochs is biased upwards for short epochs of narro
 
 # See also
 
-`pli()`, `dpli()`, `iplv()`
+`plot(connectivity)`, `pli()`, `dpli()`, `iplv()`
 
 # Examples
 
@@ -166,13 +166,7 @@ function wpli(
     debiased::Bool = false,
     across_epochs::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    pv::Matrix{Float64},
-    sd::Array{Float64, 3},
-    phd::Array{Float64, 3},
-    s1ph::Array{Float64, 3},
-    s2ph::Array{Float64, 3},
-}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -223,7 +217,10 @@ function wpli(
         end
     end
 
-    return (; pv, sd, phd, s1ph, s2ph)
+    return _result(
+        NA.CONNECTIVITY, :wpli, obj1, ch1, obj2, ch2, (; pv, sd, phd, s1ph, s2ph);
+        ep = ep1,
+    )
 end
 
 """
@@ -241,7 +238,9 @@ Calculate weighted PLI (Phase Lag Index) for a NEURO object.
 
 # Returns
 
-- `Array{Float64, 3}`: wPLI value, shape `(channels, channels, epochs)` or `(channels, channels, 1)` if `across_epochs = true`
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `pv::Array{Float64, 3}`: wPLI value, shape `(channels, channels, epochs)` or `(channels, channels, 1)` if `across_epochs = true`
 
 # Notes
 
@@ -249,7 +248,7 @@ wPLI calculated within single epochs is biased upwards for short epochs of narro
 
 # See also
 
-`pli()`, `dpli()`, `iplv()`
+`plot(connectivity)`, `pli()`, `dpli()`, `iplv()`
 
 # Examples
 
@@ -264,7 +263,7 @@ function wpli(
     debiased::Bool = false,
     across_epochs::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -287,7 +286,10 @@ function wpli(
                 )
             end
         end
-        return _copy_lt2ut(pv)
+        return _result(
+            NA.CONNECTIVITY, :wpli, obj, ch, (; pv = _copy_lt2ut(pv));
+            debiased, across_epochs,
+        )
     end
 
     # pre-allocate output
@@ -308,5 +310,8 @@ function wpli(
     end
 
     # mirror the lower triangle to the upper triangle to produce the full symmetric matrix
-    return _copy_lt2ut(pv)
+    return _result(
+        NA.CONNECTIVITY, :wpli, obj, ch, (; pv = _copy_lt2ut(pv));
+        debiased, across_epochs,
+    )
 end

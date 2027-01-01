@@ -1008,3 +1008,28 @@ struct BIN
     not_next::_BIN_SEQ      # events that must not be after it
     cols::NamedTuple        # values of the marker columns of the event
 end
+
+# results of the analysis functions of NEURO objects, e.g. psd(obj): the values (named tuple, as
+# returned by the function) with everything that is needed to plot them: plot(result). They can
+# be used as the named tuple of the values: r.p, r[:p], `p, f = r`
+abstract type RESULT end
+
+for T in (
+    :SPECTRUM,      # channels (or pairs) × frequencies, e.g. psd()
+    :SPECTROGRAM,   # frequencies × time, e.g. spectrogram()
+    :TIMECOURSE,    # channels × time, e.g. erds()
+    :CORRELATION,   # channels (or pairs) × lags, e.g. acor()
+    :CONNECTIVITY,  # pairs of channels, e.g. granger()
+    :PHASES,        # channels × epochs: phases at a time point, itpc()
+)
+    @eval struct $T{V <: NamedTuple} <: NA.RESULT
+        measure::Symbol                 # function that calculated the values, e.g. :psd
+        data::V                         # values, e.g. (p, f): powers and frequencies
+        labels::Vector{String}          # channels, or pairs of channels ("F3–F4")
+        channel_type::Vector{String}    # types of the channels
+        bad::Vector{Bool}               # bad channels
+        units::Vector{String}           # units of the signals of the channels
+        locs::DataFrame                 # channel locations of the object
+        header::Dict{Symbol, Any}       # settings (e.g. method, db), epochs, time of the signal
+    end
+end

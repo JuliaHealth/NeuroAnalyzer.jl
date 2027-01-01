@@ -1206,7 +1206,7 @@ function _plot_wave_measures(
     )
     grid = fig[1, 1] = GLMakie.GridLayout()
 
-    # y-axis limits: symmetric around 0, as in plot_avg()
+    # y-axis limits: symmetric around 0, as in plot()
     lims(v) = begin
         y = 1.08 * maximum(abs, Base.filter(isfinite, v); init = 0.0)
         y == 0 && (y = 1.0)

@@ -36,14 +36,14 @@ Map a source estimate onto several surfaces, `srfs[i]` being the surface of the 
 
 # See also
 
-`apply_inverse()`, `plot_surface()`, `plot_stc()`
+`apply_inverse()`, `plot(srf)`, `plot(stc, srf)`
 
 # Examples
 
 ```julia
 srf = import_surf("lh.inflated")
 srf = stc_surface(stc, srf; t = 10)
-plot_surface(srf; values = :stc, gui = false)
+plot(srf; values = :stc, gui = false)
 ```
 """
 function stc_surface(

@@ -7,7 +7,7 @@ Saves plot as file (PNG/PDF/SVG).
 
 PDF and SVG files are vector graphics: lines and text stay sharp at any size and may be edited, e.g. in Inkscape. The following are saved as raster images (embedded in the PDF or SVG file):
 
-- 3D plots (e.g. `plot_topo3d()`, `plot_locs3d()`, `plot_volume()`): the whole figure
+- 3D plots (e.g. `plot_topo3d()`, `plot_locs3d()`, `plot(mri; type = :volume)`): the whole figure
 - plots inserted in another figure with `plot_compose()`, `add_plot!()` or `add_inset()`: the inserted plots
 - any plot, if `raster = true`: the whole figure
 
@@ -37,7 +37,7 @@ For figures of publications set `width` (e.g. 90 mm for one column) and `font_si
 # Examples
 
 ```julia
-fig = plot_psd(eeg; ch = "Fz", gui = false)
+fig = plot(psd(eeg; ch = "Fz"); gui = false)
 plot_save(fig; file_name = "psd.png")
 # one column of a journal, vector graphics
 plot_save(fig; file_name = "psd.pdf", width = 90, font_size = 8)

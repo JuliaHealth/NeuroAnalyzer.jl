@@ -244,14 +244,14 @@ For averaged objects the trial-averaged cross-covariance is prepended as epoch 1
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CORRELATION`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `xc::Array{Float64, 3}`: cross-covariance
 - `lags::Vector{Float64}`: lag values in seconds
 
 # See also
 
-`acor()`, `acov()`, `acw()`, `pacor()`, `xcor()`, `axc2frq()`, `plot_xac()`
+`plot(correlation)`, `acor()`, `acov()`, `acw()`, `pacor()`, `xcor()`, `axc2frq()`, `plot_xac()`
 """
 function xcov(
     obj1::NA.NEURO,
@@ -266,10 +266,7 @@ function xcov(
     method::Symbol = :sum,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::@NamedTuple{
-    xc::Array{Float64, 3},
-    lags::Vector{Float64},
-}
+)::NA.CORRELATION
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # validate
@@ -321,5 +318,8 @@ function xcov(
     # convert lag indices back to seconds for the returned lag axis
     lags = collect((-l_samples):l_samples) ./ sr(obj1)
 
-    return (; xc, lags)
+    return _result(
+        NA.CORRELATION, :xcov, obj1, ch1, obj2, ch2, (; xc, lags);
+        ep = size(xc, 3) == length(ep1) ? ep1 : collect(axes(xc, 3)),
+    )
 end

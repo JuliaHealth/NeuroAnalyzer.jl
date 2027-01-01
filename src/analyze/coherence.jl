@@ -246,7 +246,7 @@ For two signals `s1`, `s2` and their cross-power spectra:
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `coh::Array{ComplexF64, 2}`: coherence, shape `(channels, frequencies)`
 - `imcoh::Array{Float64, 2}`: imaginary part of coherence, shape `(channels, frequencies)`
@@ -259,14 +259,14 @@ The cross-power spectrum is `S1 · conj(S2)`: the imaginary part of coherence is
 
 # See also
 
-`plot_coherence()`, `cpsd()`, `wcoherence()`, `pli()`
+`plot(connectivity)`, `plot_coherence()`, `cpsd()`, `wcoherence()`, `pli()`
 
 # Examples
 
 ```julia
 e = epoch(eeg; ep_len = 10)
 c = coherence(e, e; ch1 = ["F3", "C3"], ch2 = ["F4", "C4"], flim = (1, 40))
-plot_coherence(c.msc, c.f; clabels = ["F3-F4", "C3-C4"])
+plot(c)
 ```
 """
 function coherence(
@@ -284,12 +284,7 @@ function coherence(
     wstep::Int64 = max(1, wlen - round(Int64, wlen * 0.9)),
     w::Bool = true,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    coh::Array{ComplexF64, 2},
-    imcoh::Array{Float64, 2},
-    msc::Array{Float64, 2},
-    f::Vector{Float64},
-}
+)::NA.CONNECTIVITY
     ep1 = vcat(_ep(obj1, ep1))
     ep2 = vcat(_ep(obj2, ep2))
     # validate
@@ -315,7 +310,7 @@ function coherence(
     epoch_len(obj1) == epoch_len(obj2) ||
         throw(ArgumentError("OBJ1 and OBJ2 must have the same epoch lengths."))
 
-    return _coherence(
+    r = _coherence(
         @view(obj1.data[ch1, :, ep1]),
         @view(obj2.data[ch2, :, ep2]);
         method = method,
@@ -327,4 +322,6 @@ function coherence(
         wstep = wstep,
         w = w,
     )
+
+    return _result(NA.CONNECTIVITY, :coherence, obj1, ch1, obj2, ch2, r; method)
 end

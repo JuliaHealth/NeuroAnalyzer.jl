@@ -86,7 +86,7 @@ Named tuple (all values in seconds, shape (channels, epochs)):
 
 # See also
 
-`acor()`, `acov()`, `pacor()`, `xcor()`, `xcov()`, `axc2frq()`, `plot_acf()`
+`acor()`, `acov()`, `pacor()`, `xcor()`, `xcov()`, `axc2frq()`, `plot(correlation)`
 
 # Examples
 

@@ -158,14 +158,14 @@ For ERP return trial-averaged auto-correlation.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CORRELATION`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `autocor::Array{Float64, 3}`: auto-correlations, shape (channels, 2l+1, epochs)
 - `lags::Vector{Float64}`: lags in seconds
 
 # See also
 
-`acov()`, `acw()`, `pacor()`, `xcor()`, `xcov()`, `axc2frq()`, `plot_acf()`
+`plot(correlation)`, `acov()`, `acw()`, `pacor()`, `xcor()`, `xcov()`, `axc2frq()`, `plot_xac()`
 
 # Examples
 
@@ -183,10 +183,7 @@ function acor(
     method::Symbol = :sum,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::@NamedTuple{
-    autocor::Array{Float64, 3},
-    lags::Vector{Float64},
-}
+)::NA.CORRELATION
     # validate lag bounds: must be non-negative and within the signal length
     l < size(obj, 2) || throw(ArgumentError("l must be < $(size(obj, 2))."))
     l >= 0 || throw(ArgumentError("l must be ≥ 0."))
@@ -224,5 +221,5 @@ function acor(
     # the object's sampling rate
     lags = collect((-l):l) .* 1 / sr(obj)
 
-    return (; autocor, lags)
+    return _result(NA.CORRELATION, :acor, obj, ch, (; autocor, lags))
 end

@@ -45,7 +45,7 @@ Repair a boundary element model with crossing or too close surfaces, e.g. the sk
 
 The innermost surface (inner skull) is not changed. The vertices of the next surface that are inside it or closer than `mindist` are moved outwards, away from the center of the inner skull, until they are `mindist` from it; then the scalp is compared in the same way with the repaired outer skull. The other vertices and the triangles are not changed. The number of the moved vertices and the largest shift are reported.
 
-`Warning:` the repair makes the model valid, not anatomically correct: where the surfaces were moved, the thickness of the skull or scalp is `mindist`, not the real one. Check the repaired surfaces on the MRI (e.g. with `plot_slices()`), particularly if many vertices were moved.
+`Warning:` the repair makes the model valid, not anatomically correct: where the surfaces were moved, the thickness of the skull or scalp is `mindist`, not the real one. Check the repaired surfaces on the MRI (e.g. with `plot(mri)`), particularly if many vertices were moved.
 
 # Arguments
 

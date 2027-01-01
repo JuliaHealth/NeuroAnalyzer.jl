@@ -15,14 +15,14 @@ The Hilbert marginal spectrum is computed from the Hilbert-Huang Transform (HHT)
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.SPECTRUM`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `p::Matrix{Float64}`: Hilbert marginal spectra, shape (frequency, epochs)
 - `f::Vector{Float64}`: frequencies
 
 # See also
 
-`emd()`, `hhtspectrogram()`, `frqinst()`
+`plot(spectrum)`, `emd()`, `hhtspectrogram()`, `frqinst()`
 
 # References
 
@@ -32,10 +32,7 @@ function hmspectrum(
     obj::NA.NEURO;
     ch::String,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    p::Matrix{Float64},
-    f::Vector{Float64},
-}
+)::NA.SPECTRUM
     # validate
     isempty(ch) && throw(ArgumentError("No channels selected."))
     # exactly one channel, not a bad channel if excluded
@@ -54,5 +51,6 @@ function hmspectrum(
     p = dropdims(sum(p; dims = 2); dims = 2)
     f = spec.f
 
-    return (; p, f)
+    chi = _get_ch(obj, ch, exclude_bad_channels)
+    return _result(NA.SPECTRUM, :hmspectrum, obj, chi, (; p, f); db = false)
 end

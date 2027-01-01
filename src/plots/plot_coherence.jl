@@ -1,5 +1,11 @@
 export plot_coherence
 
+# lower limit of the axis: lower for the negative values of the imaginary coherence
+function _coherence_ymin(c::AbstractArray)::Float64
+    m = minimum(Base.filter(isfinite, c); init = 0.0)
+    return m < -0.05 ? floor(m; digits = 1) - 0.05 : -0.1
+end
+
 """
     plot_coherence(coh, f; <keyword arguments>)
 
@@ -63,15 +69,16 @@ function plot_coherence(
         title = title,
         _frq_axis_kwargs(frq)...,
         _VALUE_AXIS_KWARGS...,
-        yticks = 0:0.1:1,
+        yticks = -1:0.1:1,
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
     )
 
     # set axis limits
+    f1, f2 = vsearch(flim[1], f), vsearch(flim[2], f)
     GLMakie.xlims!(ax, flim)
-    GLMakie.ylims!(ax, -0.1, 1.1)
+    GLMakie.ylims!(ax, _coherence_ymin(coh[f1:f2]), 1.1)
     _style_axis!(ax)
 
     # plot coherence
@@ -172,15 +179,16 @@ function plot_coherence(
         title = title,
         _frq_axis_kwargs(frq)...,
         _VALUE_AXIS_KWARGS...,
-        yticks = 0:0.1:1,
+        yticks = -1:0.1:1,
         xautolimitmargin = (0, 0),
         yautolimitmargin = (0, 0),
         _AXIS_LOCK_KWARGS...,
     )
 
     # set axis limits
+    f1, f2 = vsearch(flim[1], f), vsearch(flim[2], f)
     GLMakie.xlims!(ax, flim)
-    GLMakie.ylims!(ax, -0.1, 1.1)
+    GLMakie.ylims!(ax, _coherence_ymin(coh[:, f1:f2]), 1.1)
     _style_axis!(ax)
 
     if ci95
@@ -237,104 +245,6 @@ function plot_coherence(
         # add legend if requested (outside the plot; not drawn if it does not fit)
         leg && _side_legend!(fig, ax)
     end
-
-    return fig
-end
-
-"""
-    plot_coherence(obj; <keyword arguments>)
-
-Calculate (`coherence()`) and plot the coherence spectra of pairs of channels of a NEURO object (`ch1[i]` with `ch2[i]`), over the epochs.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object (≥ 2 epochs)
-- `ch1::Union{String, Vector{String}, Regex}`: channel name(s), first channel of each pair
-- `ch2::Union{String, Vector{String}, Regex}`: channel name(s), second channel of each pair
-- `type::Symbol=:msc`: `:msc` (magnitude-squared coherence), `:coh` (magnitude of the coherence) or `:imcoh` (imaginary part of the coherence)
-- `flim::Tuple{Real, Real}=(0, sr(obj) / 2)`: frequency limits
-- `frq::Symbol=:lin`: frequency scaling (`:lin` or `:log`)
-- `xlabel::String="Frequency [Hz]"`, `ylabel::String="default"`, `title::String="default"`: labels and title
-- `avg::Bool=false`, `ci95::Bool=false`, `leg::Bool=true`, `mono::Bool=false`: see `plot_coherence(coh, f)` (several pairs)
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used
-- `gui::Bool=true`: if `true`, the plot is interactive: pair of channels, frequency and coherence under the mouse cursor
-- other keyword arguments (e.g. `method`, `nt`, `wlen`) are passed to `coherence()`
-
-# Returns
-
-- `GLMakie.Figure`: the plotted figure
-
-# See also
-
-`coherence()`
-
-# Examples
-
-```julia
-e = epoch(eeg; ep_len = 10)
-plot_coherence(e; ch1 = ["F3", "C3"], ch2 = ["F4", "C4"], flim = (1, 40))
-```
-"""
-function plot_coherence(
-    obj::NA.NEURO;
-    ch1::Union{String, Vector{String}, Regex},
-    ch2::Union{String, Vector{String}, Regex},
-    type::Symbol = :msc,
-    flim::Tuple{Real, Real} = (0, sr(obj) / 2),
-    frq::Symbol = :lin,
-    xlabel::String = "Frequency [Hz]",
-    ylabel::String = "default",
-    title::String = "default",
-    avg::Bool = false,
-    ci95::Bool = false,
-    leg::Bool = true,
-    mono::Bool = false,
-    exclude_bad_channels::Bool = _exclude_bad_channels(),
-    gui::Bool = true,
-    kwargs...,
-)::GLMakie.Figure
-    _check_var(type, [:msc, :coh, :imcoh], "type")
-    c1, c2 = _ch_pairs(obj, ch1, obj, ch2, exclude_bad_channels)
-    isempty(c1) && throw(ArgumentError("No channels selected."))
-    l1, l2 = labels(obj)[c1], labels(obj)[c2]
-    r = coherence(
-        obj, obj;
-        ch1 = l1, ch2 = l2, flim = flim,
-        exclude_bad_channels = false,
-        kwargs...,
-    )
-    c = type === :msc ? r.msc : type === :coh ? abs.(r.coh) : r.imcoh
-    name = Dict(:msc => "Magnitude-squared coherence", :coh => "Coherence",
-        :imcoh => "Imaginary coherence")[type]
-    yl = _plot_obj_dflt(ylabel, name)
-    tt = _plot_obj_dflt(title, name)
-    pairs = l1 .* "–" .* l2
-    if length(pairs) == 1
-        fig = plot_coherence(
-            c[1, :], r.f;
-            frq = frq,
-            xlabel = xlabel,
-            ylabel = yl,
-            title = _plot_obj_dflt(title, "$name, $(pairs[1])"),
-            mono = mono,
-        )
-        gui && _hover_readout!(fig, pairs; xunits = "Hz")
-        return fig
-    end
-    fig = plot_coherence(
-        c, r.f;
-        clabels = pairs,
-        frq = frq,
-        xlabel = xlabel,
-        ylabel = yl,
-        title = tt,
-        avg = avg,
-        ci95 = ci95,
-        leg = leg,
-        mono = mono,
-    )
-
-    gui && _hover_readout!(fig, _hover_names(pairs; avg = avg, ci95 = ci95); xunits = "Hz")
 
     return fig
 end

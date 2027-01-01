@@ -21,13 +21,13 @@ The head is separated from the air by an intensity threshold (no tissue segmenta
 
 # See also
 
-`import_nifti()`, `coregister()`, `plot_surface()`
+`import_nifti()`, `coregister()`, `plot(srf)`
 
 # Examples
 
 ```julia
 scalp = scalp_surface(import_mgh("T1.mgz"))
-plot_surface(scalp; gui = false)
+plot(scalp; gui = false)
 ```
 """
 function scalp_surface(

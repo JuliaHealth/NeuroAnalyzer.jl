@@ -11,7 +11,7 @@ const _STUDY_PAIR_KINDS = (:fc, :cor)
 #      returning (channels, channels[, epochs][, frequencies]) or, with `two = true`, the
 #      two-object method f(obj, obj; ch1, ch2, exclude_bad_channels, kwargs...) returning
 #      (channel pairs, frequencies[, time points]) for the pairs ch1[k] - ch2[k]
-#   field: field of a named tuple result (`nothing`: the result itself)
+#   field: field of the result with the values
 #   layout: the channel pairs stored:
 #     :sym: symmetric measures, pairs i < j
 #     :anti: antisymmetric measures (value of j - i = -value of i - j), pairs i < j
@@ -25,43 +25,40 @@ const _STUDY_PAIR_KINDS = (:fc, :cor)
 #   freq, time: fields of the frequencies and time points (`nothing`: none)
 #   lag: the time points are lags (seconds), the recordings may have different epoch
 #        times
-#   elem: element of tuple values (`nothing`: not tuples)
 const _FC_ENTRY = @NamedTuple{
     kind::Symbol,
     f::Function,
-    field::Union{Nothing, Symbol},
+    field::Symbol,
     layout::Symbol,
     two::Bool,
     epochs::Bool,
     freq::Union{Nothing, Symbol},
     time::Union{Nothing, Symbol},
     lag::Bool,
-    elem::Union{Nothing, Int64},
 }
 _fc_entry(
     f::Function,
-    field::Union{Nothing, Symbol},
+    field::Symbol,
     layout::Symbol;
     two::Bool = false,
     epochs::Bool = true,
     freq::Union{Nothing, Symbol} = nothing,
     time::Union{Nothing, Symbol} = nothing,
     lag::Bool = false,
-    elem::Union{Nothing, Int64} = nothing,
     kind::Symbol = :fc,
-)::_FC_ENTRY = (; kind, f, field, layout, two, epochs, freq, time, lag, elem)
+)::_FC_ENTRY = (; kind, f, field, layout, two, epochs, freq, time, lag)
 
 const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
-    :plv => _fc_entry(plv, nothing, :sym),
-    :pli => _fc_entry(pli, nothing, :sym),
-    :wpli => _fc_entry(wpli, nothing, :sym),
-    :iplv => _fc_entry(iplv, nothing, :sym),
+    :plv => _fc_entry(plv, :pv, :sym),
+    :pli => _fc_entry(pli, :pv, :sym),
+    :wpli => _fc_entry(wpli, :pv, :sym),
+    :iplv => _fc_entry(iplv, :ipl, :sym),
     :ispc => _fc_entry(ispc, :ispcv, :sym),
-    :psa => _fc_entry(psa, nothing, :sym),
-    :aecor => _fc_entry(aecor, nothing, :sym),
-    :corm => _fc_entry(corm, nothing, :sym; kind = :cor),
-    :cosim => _fc_entry(cosim, nothing, :sym),
-    :mutual_information => _fc_entry(mutual_information, nothing, :sym),
+    :psa => _fc_entry(psa, :ps, :sym),
+    :aecor => _fc_entry(aecor, :aec, :sym),
+    :corm => _fc_entry(corm, :cor, :sym; kind = :cor),
+    :cosim => _fc_entry(cosim, :cs, :sym),
+    :mutual_information => _fc_entry(mutual_information, :mi, :sym),
     :coherence =>
         _fc_entry(coherence, :msc, :sym; two = true, epochs = false, freq = :f),
     :imcoh =>
@@ -75,22 +72,22 @@ const _STUDY_FC = Dict{Symbol, _FC_ENTRY}(
         freq = :f,
         time = :t,
     ),
-    :psi => _fc_entry(psi, nothing, :anti; elem = 1),
-    :dpli => _fc_entry(dpli, nothing, :dir),
-    :escor => _fc_entry(escor, nothing, :dir),
+    :psi => _fc_entry(psi, :psi, :anti),
+    :dpli => _fc_entry(dpli, :pv, :dir),
+    :escor => _fc_entry(escor, :esc, :dir),
     :granger => _fc_entry(granger, :gc, :dir; epochs = false),
     :granger_spectral =>
         _fc_entry(granger_spectral, :gc, :dir; epochs = false, freq = :frq),
     :transfer_entropy => _fc_entry(transfer_entropy, :te, :dir; epochs = false),
-    :corr => _fc_entry(corr, nothing, :sym; kind = :cor),
-    :covm => _fc_entry(covm, nothing, :sym; kind = :cor),
+    :corr => _fc_entry(corr, :cor, :sym; kind = :cor),
+    :covm => _fc_entry(covm, :cov, :sym; kind = :cor),
     :xcor =>
         _fc_entry(xcor, :xc, :lag; two = true, time = :lags, lag = true, kind = :cor),
     :xcov =>
         _fc_entry(xcov, :xc, :lag; two = true, time = :lags, lag = true, kind = :cor),
     :acor => _fc_entry(acor, :autocor, :chan; time = :lags, lag = true, kind = :cor),
     :acov => _fc_entry(acov, :autocov, :chan; time = :lags, lag = true, kind = :cor),
-    :aac => _fc_entry(aac, nothing, :cfc),
+    :aac => _fc_entry(aac, :aacv, :cfc),
     :ppc => _fc_entry(ppc, :ppcv, :cfc),
     :pac => _fc_entry(pac, :pacv, :cfc),
 )
@@ -231,7 +228,7 @@ function fc_matrix(
     haskey(r, value) || throw(ArgumentError("r has no field $value."))
     r.layout === :chan &&
         throw(ArgumentError("fc_matrix() is not used for measures of single channels."))
-    x = getfield(r, value)
+    x = getproperty(r, value)
     if haskey(r, :levels) && value in (:data, :sd)
         1 <= level <= size(x, 1) ||
             throw(ArgumentError("level must be in 1:$(size(x, 1))."))
@@ -312,7 +309,7 @@ function _study_fc(
     if e.two
         r = e.f(obj, obj; ch1 = lbl[pairs[:, 1]], ch2 = lbl[pairs[:, 2]],
             exclude_bad_channels = false, kwargs...)
-        A = isnothing(e.field) ? r : getfield(r, e.field)
+        A = getproperty(r, e.field)
         size(A, 1) == np || throw(
             ArgumentError("$fun() returned $(size(A, 1)) values for $np channel pairs."),
         )
@@ -320,7 +317,7 @@ function _study_fc(
         x = collect(Float64, A)
     elseif e.layout === :chan
         r = e.f(obj; ch = lbl, exclude_bad_channels = false, kwargs...)
-        A = isnothing(e.field) ? r : getfield(r, e.field)
+        A = getproperty(r, e.field)
         size(A, 1) == length(chi) || throw(
             ArgumentError(
                 "$fun() returned $(size(A, 1)) values for $(length(chi)) channels.",
@@ -330,8 +327,7 @@ function _study_fc(
         x = collect(Float64, A)
     else
         r = e.f(obj; ch = lbl, exclude_bad_channels = false, kwargs...)
-        A = isnothing(e.field) ? r : getfield(r, e.field)
-        isnothing(e.elem) || (A = getindex.(A, e.elem))
+        A = getproperty(r, e.field)
         size(A, 1) == size(A, 2) == length(chi) || throw(
             ArgumentError(
                 "$fun() returned $(size(A, 1)) × $(size(A, 2)) values for $(length(chi)) channels.",
@@ -346,8 +342,8 @@ function _study_fc(
         end
     end
     ndims(x) == 1 && (x = reshape(x, :, 1))
-    f = isnothing(e.freq) ? Float64[] : collect(Float64, getfield(r, e.freq))
-    t = isnothing(e.time) ? Float64[] : collect(Float64, getfield(r, e.time))
+    f = isnothing(e.freq) ? Float64[] : collect(Float64, getproperty(r, e.freq))
+    t = isnothing(e.time) ? Float64[] : collect(Float64, getproperty(r, e.time))
     # autocorrelation is symmetric in the lag: lags ≥ 0
     if e.layout === :chan && !isempty(t)
         keep = t .>= -sqrt(eps())

@@ -35,9 +35,9 @@ Named tuple:
 
 # Notes
 
-By default each subject has the same weight. With `weighted = true` the weight is the number of epochs (`n_epochs` of the measure; of averaged recordings: the number of averaged epochs), also of the recordings of one subject: the grand average of `:avg` is the average of the epochs of all subjects taken together. Subjects with few epochs, whose averages are noisier, contribute less, but the result represents the epochs rather than the subjects, e.g. it is dominated by subjects with many epochs. The statistics (`study_stats()`) and the plots of the groups (e.g. `plot_study_avg()`) are not weighted.
+By default each subject has the same weight. With `weighted = true` the weight is the number of epochs (`n_epochs` of the measure; of averaged recordings: the number of averaged epochs), also of the recordings of one subject: the grand average of `:avg` is the average of the epochs of all subjects taken together. Subjects with few epochs, whose averages are noisier, contribute less, but the result represents the epochs rather than the subjects, e.g. it is dominated by subjects with many epochs. The statistics (`study_stats()`) and the plots of the groups (e.g. `plot(study, :avg)`) are not weighted.
 
-The averages can be plotted with the plots of arrays, e.g. `plot_psd(f, data[1, :, :]; clabels = labels)`; for ERPs `study_avg()` returns a NEURO object for `plot_avg()` and `plot_topo()`.
+The averages can be plotted with the plots of arrays, e.g. `plot_psd(f, data[1, :, :]; clabels = labels)`; for ERPs `study_avg()` returns a NEURO object for `plot()` and `plot_topo()`.
 
 # See also
 
@@ -138,7 +138,7 @@ end
 """
     study_avg(study; <keyword arguments>)
 
-Grand average ERP (ERF for MEG) of a study as a NEURO object, e.g. for `plot_avg()` and `plot_topo()`: epoch 1 is the grand average over subjects, the following epochs are the averages of the subjects (as `average_epochs()`). `study_averages()` returns the averages of any measure as arrays. Requires the `:avg` measure (see `study_measure!()`).
+Grand average ERP (ERF for MEG) of a study as a NEURO object, e.g. for `plot()` and `plot_topo()`: epoch 1 is the grand average over subjects, the following epochs are the averages of the subjects (as `average_epochs()`). `study_averages()` returns the averages of any measure as arrays. Requires the `:avg` measure (see `study_measure!()`).
 
 The header and channel locations are those of the first recording. Channels marked as bad in a subject are left out of the grand average; in the epoch of that subject they are replaced by the grand average.
 
@@ -155,11 +155,11 @@ The header and channel locations are those of the first recording. Channels mark
 
 # Notes
 
-By default each subject has the same weight. With `weighted = true` the grand average is weighted by the number of epochs of the subjects (see `study_averages()`). Only epoch 1 is weighted: what is calculated from the averages of the subjects (epochs 2:end), e.g. the standard error of `avg_measures()` and the mean with its 95% CI of `plot_avg()`, is not.
+By default each subject has the same weight. With `weighted = true` the grand average is weighted by the number of epochs of the subjects (see `study_averages()`). Only epoch 1 is weighted: what is calculated from the averages of the subjects (epochs 2:end), e.g. the standard error of `avg_measures()` and the mean with its 95% CI of `plot()`, is not.
 
 # See also
 
-`study_averages()`, `study_values()`, `study_stats()`, `plot_study_avg()`
+`study_averages()`, `study_values()`, `study_stats()`, `plot(study, :avg)`
 """
 function study_avg(
     study::NA.STUDY;
@@ -233,7 +233,7 @@ end
 """
     study_values(study, kind; <keyword arguments>)
 
-Subject-level values of a study measure: the mean of the measure over a region of channels × time points and/or frequencies (a time window, a frequency band, or the points of a cluster of `study_stats()`), one value per subject and condition. For plots (`plot_study_values()`, `plot_study_covariate()`) and for statistics in other software (e.g. mixed models with covariates).
+Subject-level values of a study measure: the mean of the measure over a region of channels × time points and/or frequencies (a time window, a frequency band, or the points of a cluster of `study_stats()`), one value per subject and condition. For plots (`plot(study, :values)`, `plot(study, :covariate)`) and for statistics in other software (e.g. mixed models with covariates).
 
 The recordings of one subject are averaged first (unless `sessions = true`), as in `study_averages()` and `study_stats()`; bad channels (`NaN`) are left out of the mean.
 
@@ -260,7 +260,7 @@ The recordings of one subject are averaged first (unless `sessions = true`), as 
 
 # See also
 
-`study_averages()`, `study_avg()`, `study_avg_measures()`, `study_stats()`, `plot_study_values()`
+`study_averages()`, `study_avg()`, `study_avg_measures()`, `study_stats()`, `plot(study, :values)`
 
 # Examples
 

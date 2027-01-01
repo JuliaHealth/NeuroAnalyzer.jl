@@ -120,12 +120,12 @@ mbp, maxf, maxbp, maxba = band_mpower(e10; ch = "Fp1", flim = (10, 20), method =
 
 @info "Test: corm()"
 @test size(NA._corm(a1)) == (2, 2, 2)
-@test size(corm(e10, ch = "all")) == (24, 24, 10)
+@test size(corm(e10, ch = "all").cor) == (24, 24, 10)
 
 @info "Test: covm()"
 @test NA._covm(v) == [2.5;;]
 @test size(NA._covm(a1)) == (2, 2, 2)
-@test size(covm(e10, ch = "all")) == (24, 24, 10)
+@test size(covm(e10, ch = "all").cov) == (24, 24, 10)
 
 @info "Test: cph()"
 ph, f = NA._cph(rand(10), rand(10); fs = 1)
@@ -762,9 +762,9 @@ end
 @test NA._mutual_information(v1, v2) ≈ 0.41997309402
 @test NA._mutual_information(a1) == [0.0 0.0; 0.0 0.0;;; 0.0 0.0; 0.0 0.0]
 @test NA._mutual_information(a1, a2) == [0.0 0.0; 0.0 0.0]
-m = NA.mutual_information(e10; ch = "all")
+m = NA.mutual_information(e10; ch = "all").mi
 @test size(m) == (24, 24, 10)
-m = NA.mutual_information(e10, e10; ch1 = "Fp1", ch2 = "Fp2")
+m = NA.mutual_information(e10, e10; ch1 = "Fp1", ch2 = "Fp2").mi
 @test size(m) == (1, 10)
 # KSG estimator: bits; Gaussian signals: -log2(1 - r²) / 2
 rng_mi = NA.Random.MersenneTwister(11)
@@ -800,11 +800,11 @@ let n = 200, k = 4
     end
     @test mi_ksg(a, b) ≈ (dg(k) + dg(n) - acc / n) / log(2) atol = 1e-6
 end
-m_mi = NA.mutual_information(e10; ch = ["Fp1", "Fp2", "Cz"], method = :ksg)
+m_mi = NA.mutual_information(e10; ch = ["Fp1", "Fp2", "Cz"], method = :ksg).mi
 @test size(m_mi) == (3, 3, 10)
 @test m_mi ≈ permutedims(m_mi, (2, 1, 3))
 m_mi2 = NA.mutual_information(
-    e10, e10; ch1 = "Fp1", ch2 = "Fp2", method = :ksg)
+    e10, e10; ch1 = "Fp1", ch2 = "Fp2", method = :ksg).mi
 # (the noise added against ties differs)
 @test vec(m_mi2) ≈ m_mi[1, 2, :] atol = 1e-3
 @test_throws ArgumentError mutual_information(e10; ch = "all", method = :xyz)
@@ -1114,7 +1114,7 @@ m0b = 0.8 .* m0a .+ 0.3 .* randn(rng_w, 512, 30)
 @test_throws ArgumentError NA._wpli(reshape(x1, :, 1), reshape(x2, :, 1))
 # debiased wPLI of a constant lag ≈ 1
 @test NA._wpli(x1, x2; debiased = true).pv ≈ 1 atol = 0.05
-pv = pli(e10; ch = "all");
+pv = pli(e10; ch = "all").pv;
 @test size(pv) == (24, 24, 10)
 pv, sd, phd, s1p, s2p = pli(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
 @test pv ≈ [0.29453125;;]
@@ -1129,7 +1129,7 @@ pv, phd, s1ph, s2ph = NA._plv(v1, v2)
 @test phd == [-5.0, -3.0, -1.0, 1.0, 3.0]
 @test length(s1ph) == 5
 @test length(s2ph) == 5
-pv = plv(e10; ch = "all");
+pv = plv(e10; ch = "all").pv;
 @test size(pv) == (24, 24, 10)
 pv, sd, phd, s1p, s2p = plv(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
 @test pv ≈ [0.19964881;;]
@@ -1140,8 +1140,9 @@ pv, sd, phd, s1p, s2p = plv(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1
 
 @info "Test: channel pairs of two-object functions"
 # rows follow the pairs in the order given (ch1[i] with ch2[i]), not the object order
-for (f, get) in ((plv, x -> x.pv), (pli, x -> x.pv), (corr, identity), (cosim, identity),
-    (aecor, identity), (NA.coherence, x -> x.msc))
+for (f, get) in
+    ((plv, x -> x.pv), (pli, x -> x.pv), (corr, x -> x.cor), (cosim, x -> x.cs),
+    (aecor, x -> x.aec), (NA.coherence, x -> x.msc))
     local rp, rp1, rp2
     rp = get(f(e10, e10; ch1 = ["O1", "F3"], ch2 = ["O2", "F4"], ep1 = 1:2, ep2 = 1:2))
     rp1 = get(f(e10, e10; ch1 = "O1", ch2 = "O2", ep1 = 1:2, ep2 = 1:2))
@@ -1407,6 +1408,11 @@ b = NA._spectrogram(x; fs = 256, method = :mt, fsmo = (0, 0.4 * 128), db = false
 @test std(b.p[100, :]) / mean(b.p[100, :]) < std(a.p[100, :]) / mean(a.p[100, :])
 # total power is preserved (unit-energy tapers)
 @test isapprox(mean(b.p), mean(a.p); rtol = 0.05)
+# the offset of the signal does not leak into the spectrogram
+@test NA._spectrogram(x .+ 1000; fs = 256, method = :mt, nt = 3, db = false).p ≈ a.p
+@test NA._spectrogram(
+    x .+ 1000; fs = 256, method = :mt, fsmo = (0, 0.4 * 128), db = false,
+).p ≈ b.p
 @test size(
     NA._spectrogram(randn(2, 2560); fs = 256, method = :mt, fsmo = (1, 20)).p,
 ) == (129, 89, 2)
@@ -2128,7 +2134,7 @@ pv, sd, phd, s1p, s2p = wpli(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 
 pv2 = wpli(e10, e10; ch1 = ["Fp1", "F3"], ch2 = ["Fp2", "F4"], across_epochs = true).pv
 @test size(pv2) == (2, 1) && all(0 .<= pv2 .<= 1)
 # single object across epochs: the same values as for the pairs of two objects
-pw = wpli(e10; ch = ["Fp1", "Fp2", "F3", "F4"], across_epochs = true, debiased = true)
+pw = wpli(e10; ch = ["Fp1", "Fp2", "F3", "F4"], across_epochs = true, debiased = true).pv
 @test size(pw) == (4, 4, 1) && pw ≈ permutedims(pw, (2, 1, 3))
 @test pw[1, 2, 1] ≈ wpli(e10, e10; ch1 = "Fp1", ch2 = "Fp2", across_epochs = true,
     debiased = true).pv[
@@ -2171,11 +2177,11 @@ pv, sd, phd, s1p, s2p = iplv(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 
 @test size(s2p) == (1, 2560, 1)
 
 @info "Test: aecor()"
-aec = aecor(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
+aec = aecor(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1).aec
 @test size(aec) == (1, 1)
 
 @info "Test: escor()"
-esc = escor(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
+esc = escor(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1).esc
 @test size(esc) == (1, 1)
 
 @info "Test: aac(), ppc()"
@@ -2291,12 +2297,12 @@ pb = ppc(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (20, 28), across_epochs = true)
 @test size(pb.ppcv) == (4, 4, 1)
 @test pb.ppcv[1, 2, 1] ≈ abs(mean(cis.(th_cfc)))
 @test pb.ppca ≈ pp.ppca
-a = aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (25, 35))
+a = aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (25, 35)).aacv
 @test size(a) == (4, 4, 10)
 @test all(a[3, 3, :] .> 0.95)
 @test all(a[4, 4, :] .< 0.9)
 @test all(-1 .<= a .<= 1)
-a2 = aac(o_cfc, o_cfc; ch1 = ch_cfc[3], ch2 = ch_cfc[3], flo = (4, 8), fhi = (25, 35))
+a2 = aac(o_cfc, o_cfc; ch1 = ch_cfc[3], ch2 = ch_cfc[3], flo = (4, 8), fhi = (25, 35)).aacv
 @test size(a2) == (1, 10)
 @test a2[1, :] ≈ a[3, 3, :]
 @test all(
@@ -2308,7 +2314,7 @@ a2 = aac(o_cfc, o_cfc; ch1 = ch_cfc[3], ch2 = ch_cfc[3], flo = (4, 8), fhi = (25
         flo = (4, 8),
         fhi = (25, 35),
         method = :spearman,
-    ) .> 0.95,
+    ).aacv .> 0.95,
 )
 @test_throws ArgumentError aac(o_cfc; ch = ch_cfc, flo = (4, 8), fhi = (6, 35))
 @test_throws ArgumentError aac(o_cfc; ch = ch_cfc, flo = (8, 4), fhi = (25, 35))
@@ -2395,25 +2401,26 @@ a_1 = [0 <= x < π / 9 ? 1.0 : 0.0 for x in ph_u]
 @test NA._pac(ph_u, a_1; method = :mvl)[1] > 0.99
 
 @info "Test: cosim()"
-cs = cosim(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
+cs = cosim(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1).cs
 @test size(cs) == (1, 1)
 
 @info "Test: psa()"
-ps = psa(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
+ps = psa(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1).ps
 @test size(ps) == (1, 1)
 
 @info "Test: corr()"
-cr = corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
+cr = corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1).cor
 @test size(cr) == (1, 1)
 # ep: :all, ranges and vectors
 @test corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = :all, ep2 = :all) ==
       corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1:10, ep2 = collect(1:10))
-@test size(corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1:2:10, ep2 = 1:2:10)) == (1, 5)
+@test size(corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1:2:10, ep2 = 1:2:10).cor) ==
+      (1, 5)
 @test_throws ArgumentError corr(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = :first)
 
 @info "Test: psi()"
-pv = psi(e10, e10; ch1 = "Fp1", ch2 = "Fp2", ep1 = 1, ep2 = 1)
-@test pv[1][1] == -pv[1][2]
+pv = psi(e10, e10; ch1 = ["Fp1", "Fp2"], ch2 = ["Fp2", "Fp1"], ep1 = 1, ep2 = 1).psi
+@test size(pv) == (2, 1) && pv[1] != 0 && pv[1] ≈ -pv[2]
 
 @info "Test: fooof()"
 # reference values from fooof 1.1.0 (Python) on the same noise-free spectra:
@@ -2477,9 +2484,9 @@ t_tmp =
 r_tmp = ftt_analyze(t_tmp)
 @test r_tmp.t_mean == 150.0 && r_tmp.t_rmssd == 100.0 && isnan(r_tmp.t_sdsd)
 # cosim within one object (used an undefined variable)
-@test size(cosim(e10; ch = ["Fp1", "Fp2"])) == (2, 2, 10)
+@test size(cosim(e10; ch = ["Fp1", "Fp2"]).cs) == (2, 2, 10)
 # dPLI within one object: directed matrix
-d_tmp = dpli(e10; ch = ["Fp1", "Fp2", "F3"])
+d_tmp = dpli(e10; ch = ["Fp1", "Fp2", "F3"]).pv
 @test d_tmp[1, 2, 1] ≈ 1 - d_tmp[2, 1, 1] && d_tmp[1, 1, 1] == 0.5
 # dPLI: s1 leads s2 by a quarter cycle
 x1 = sin.(2π * 8 .* (0:511) ./ 256)
@@ -2510,15 +2517,15 @@ x = rand(200)
 @test NA._xcor(x, x; l = 5)[1, 6, 1] ≈ 1
 @test NA._xcor(x, x; l = 5, method = :cov)[1, 6, 1] ≈ 1
 # aecor()/escor() within one object (used an undefined variable); ESC is not symmetric
-@test size(aecor(e10; ch = ["Fp1", "Fp2"])) == (2, 2, 10)
-aec_o = aecor(e10; ch = ["Fp1", "Fp2", "F3"], orthogonalize = true)
+@test size(aecor(e10; ch = ["Fp1", "Fp2"]).aec) == (2, 2, 10)
+aec_o = aecor(e10; ch = ["Fp1", "Fp2", "F3"], orthogonalize = true).aec
 @test size(aec_o) == (3, 3, 10)
 @test all(aec_o[i, i, ep] == 0 for i = 1:3, ep = 1:10)
 @test aec_o ≈ permutedims(aec_o, (2, 1, 3))
-@test aecor(e10, e10; ch1 = ["Fp1", "Fp2"], ch2 = ["Fp2", "F3"], orthogonalize = true) ≈
+@test aecor(e10, e10; ch1 = ["Fp1", "Fp2"], ch2 = ["Fp2", "F3"], orthogonalize = true).aec ≈
       [aec_o[1, 2, :]'; aec_o[2, 3, :]']
 @test all(-1 .<= aec_o .<= 1)
-@test size(escor(e10; ch = ["Fp1", "Fp2"])) == (2, 2, 10)
+@test size(escor(e10; ch = ["Fp1", "Fp2"]).esc) == (2, 2, 10)
 # Granger causality: x drives y (lag 1)
 rng_tmp = NA.Random.MersenneTwister(1)
 x_gc = zeros(2, 2000, 1)
@@ -3215,13 +3222,13 @@ kw2 = (; ch1 = "all", ch2 = "all", exclude_bad_segments = true)
 @test rms(e_bs1; ch = "all", exclude_bad_segments = false) ≈
       NA._rms(e_bs1.data)
 @test vec(rmse(e_bs1, e_bs2; kw2...)) ≈ [sqrt(mean(abs2, x2[i, :] .- x1[i, :])) for i = 1:3]
-@test corr(e_bs1; ch = "all", kw...)[1, 2, 1] ≈ cor(x[1, :], x[2, :])
-@test corr(e_bs1, e_bs2; kw2...)[3, 1] ≈ cor(x1[3, :], x2[3, :])
-@test cosim(e_bs1; ch = "all", kw...)[1, 3, 1] ≈
+@test corr(e_bs1; ch = "all", kw...).cor[1, 2, 1] ≈ cor(x[1, :], x[2, :])
+@test corr(e_bs1, e_bs2; kw2...).cor[3, 1] ≈ cor(x1[3, :], x2[3, :])
+@test cosim(e_bs1; ch = "all", kw...).cs[1, 3, 1] ≈
       dot(x[1, :], x[3, :]) / (norm(x[1, :]) * norm(x[3, :]))
-@test cosim(e_bs1, e_bs2; kw2...)[2, 1] ≈
+@test cosim(e_bs1, e_bs2; kw2...).cs[2, 1] ≈
       dot(x1[2, :], x2[2, :]) / (norm(x1[2, :]) * norm(x2[2, :]))
-@test size(mutual_information(e_bs1; ch = "all", kw...)) == (3, 3, 1)
+@test size(mutual_information(e_bs1; ch = "all", kw...).mi) == (3, 3, 1)
 @test msci95(e_bs1, e_bs2; kw2...).sm[1] ≈ mean(x1[1, :]) - mean(x2[1, :])
 @test sym_idx(e_bs1; ch = "all", kw...)[1] ≈ count(>=(0), x[1, :]) / count(<(0), x[1, :])
 # differences are not computed across the joints of the good parts
@@ -3510,6 +3517,7 @@ let N = NA, fs = 100
         d = DSP.spectrogram(x, 101, 50; wh...)
         @test near(r.p, DSP.power(d)) && r.t ≈ collect(DSP.time(d)) &&
               r.f ≈ collect(DSP.freq(d))
+        # (:mt: the mean of the signal is subtracted)
         r = N._spectrogram(
             x;
             fs = fs,
@@ -3519,7 +3527,7 @@ let N = NA, fs = 100
             woverlap = 50,
             db = false,
         )
-        d = DSP.mt_spectrogram(x, 101, 50; fs = fs, nw = 2, ntapers = 3)
+        d = DSP.mt_spectrogram(x .- mean(x), 101, 50; fs = fs, nw = 2, ntapers = 3)
         @test near(r.p, DSP.power(d)) && r.t ≈ collect(DSP.time(d)) &&
               r.f ≈ collect(DSP.freq(d))
         # the same smoothing at all frequencies: W = 2 Hz, NW = 2.02, 3 tapers
@@ -3532,7 +3540,7 @@ let N = NA, fs = 100
             woverlap = 50,
             db = false,
         )
-        d = DSP.mt_spectrogram(x, 101, 50; fs = fs, nw = 2.02, ntapers = 3)
+        d = DSP.mt_spectrogram(x .- mean(x), 101, 50; fs = fs, nw = 2.02, ntapers = 3)
         @test near(r.p, DSP.power(d))
         r = N.ghtspectrogram(x; fs = fs, db = false)
         z = N._filter_g_analytic(x; fs = fs, f = r.f[11], gw = 10)
@@ -3580,16 +3588,16 @@ let N = NA, o = e10_2, ch = ["Fp1", "Cz", "O2"], i = get_channel(e10_2; ch = ch)
               r.t ≈ q.t .+ (kw.method === :hht ? 0 : o.epoch_time[1])
     end
     # connectivity: channel pairs of one object vs pairs of signals
-    @test wpli(o; ch = ch)[3, 1, 2] ≈ N._wpli(x(3, 2), x(1, 2)).pv
-    @test wpli(o; ch = ch, debiased = true)[2, 1, 1] ≈
+    @test wpli(o; ch = ch).pv[3, 1, 2] ≈ N._wpli(x(3, 2), x(1, 2)).pv
+    @test wpli(o; ch = ch, debiased = true).pv[2, 1, 1] ≈
           N._wpli(x(2, 1), x(1, 1); debiased = true).pv
     @test ispc(o; ch = ch).ispcv[3, 1, 2] ≈ N._ispc(x(3, 2), x(1, 2)).ispcv
     @test ispc(o; ch = ch).ispca[3, 1, 2] ≈ N._ispc(x(3, 2), x(1, 2)).ispca
     for orth in (false, true)
-        @test aecor(o; ch = ch, orthogonalize = orth)[3, 1, 2] ≈
+        @test aecor(o; ch = ch, orthogonalize = orth).aec[3, 1, 2] ≈
               N._aecor(x(3, 2), x(1, 2); orthogonalize = orth)
     end
-    @test escor(o; ch = ch)[3, 1, 2] ≈ N._escor(x(3, 2), x(1, 2))
+    @test escor(o; ch = ch).esc[3, 1, 2] ≈ N._escor(x(3, 2), x(1, 2))
 end
 
 @info "Test: all pairs of channels vs two signals"
@@ -3610,19 +3618,19 @@ let ch3 = ["Fp1", "F3", "C4"], ep = 1:2
     r_plv = [abs(mean(cis.(dph(i, j, k)))) for i = 1:3, j = 1:3, k in ep]
     r_iplv = [abs(imag(mean(cis.(dph(i, j, k))))) for i = 1:3, j = 1:3, k in ep]
     r_pli = [abs(mean(sign.(sin.(dph(i, j, k))))) for i = 1:3, j = 1:3, k in ep]
-    @test eq(plv(ob; ch = "all"), r_plv)
-    @test eq(iplv(ob; ch = "all"), r_iplv)
-    @test eq(pli(ob; ch = "all"), r_pli)
+    @test eq(plv(ob; ch = "all").pv, r_plv)
+    @test eq(iplv(ob; ch = "all").ipl, r_iplv)
+    @test eq(pli(ob; ch = "all").pv, r_pli)
     @test eq(ispc(ob; ch = "all").ispcv, r_plv)
     @test eq(
-        dpli(ob; ch = "all"),
+        dpli(ob; ch = "all").pv,
         [
             dpli(ob, ob; ch1 = ch3[i], ch2 = ch3[j], ep1 = k, ep2 = k).pv[1] for
             i = 1:3, j = 1:3, k in ep
         ],
     )
-    @test eq(first.(psi(ob; ch = "all")), first.(ref((x, y) -> NA._psi(x, y; fs = fs))))
-    @test eq(psa(ob; ch = "all"), ref((x, y) -> NA._psa(x, y)))
+    @test eq(psi(ob; ch = "all").psi, first.(ref((x, y) -> NA._psi(x, y; fs = fs))))
+    @test eq(psa(ob; ch = "all").ps, ref((x, y) -> NA._psa(x, y)))
     c = cph(ob; ch = "all")
     @test c.ph[1, 2, :, 2] ≈ NA._cph(d[1, :, 2], d[2, :, 2]; fs = fs).ph
     # correlation and covariance at lags

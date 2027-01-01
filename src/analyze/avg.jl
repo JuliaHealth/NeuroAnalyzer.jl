@@ -29,7 +29,7 @@ Detect the positive and negative peak of each channel's averaged response (epoch
 
 # See also
 
-`avg_measures()`, `plot_avg()`, `average_epochs()`
+`avg_measures()`, `plot()`, `average_epochs()`
 
 # Examples
 

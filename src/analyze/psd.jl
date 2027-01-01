@@ -783,7 +783,7 @@ Default method is Welch's periodogram.
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.SPECTRUM`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `p::Array{Float64, 3}`: powers, shape (channels, frequencies, epochs)
 - `f::Vector{Float64}`: frequencies (trimmed to `flim`)
@@ -795,7 +795,7 @@ Named tuple:
 
 # See also
 
-`band_power()`, `band_mpower()`, `total_power()`, `psd_rel()`, `plot_psd()`, `plot_psd_3d()`, `plot_psd_topo()`, `spectrogram()`
+`plot(spectrum)`, `band_power()`, `band_mpower()`, `total_power()`, `psd_rel()`, `plot_psd()`, `plot_psd_3d()`, `plot_psd_topo()`, `spectrogram()`
 
 # Examples
 
@@ -803,7 +803,7 @@ Named tuple:
 p = psd(eeg; ch = "eeg")
 # multi-taper, dB
 p = psd(eeg; ch = "eeg", method = :mt, nt = 7, db = true)
-plot_psd(p.f, p.p[:, :, 1])
+plot(p; flim = (1, 40))
 ```
 """
 function psd(
@@ -822,10 +822,7 @@ function psd(
     demean::Bool = true,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::@NamedTuple{
-    p::Array{Float64, 3},
-    f::Vector{Float64},
-}
+)::NA.SPECTRUM
 
     # validate
     _check_tuple(flim, (0, sr(obj) / 2), "flim")
@@ -854,7 +851,11 @@ function psd(
     f1 = vsearch(flim[1], psd_data.f)
     f2 = vsearch(flim[2], psd_data.f)
 
-    return (p = psd_data.p[:, f1:f2, :], f = psd_data.f[f1:f2])
+    return _result(
+        NA.SPECTRUM, :psd, obj, ch,
+        (p = psd_data.p[:, f1:f2, :], f = psd_data.f[f1:f2]);
+        method, db,
+    )
 end
 
 """

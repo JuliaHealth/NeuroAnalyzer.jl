@@ -1,48 +1,5 @@
-export plot_ep
-
-"""
-    plot_ep(obj; <keyword arguments>)
-
-Plot epoched signal with interactive editing.
-
-Epochs marked as rejected (`obj.epochs.reject`, see `epoch_reject!()`) are shaded in gray, bad segments (markers of type `"BAD"`) in red: over all channels, or over the rows of their channels. In the interactive mode, the epochs selected with a left click are marked as rejected with `b`, unmarked with `u` and deleted with `d`.
-
-# Arguments
-
-- `obj::NeuroAnalyzer.NEURO`: input NEURO object
-- `ch::Union{String, Vector{String}, Regex}="all"`: channel name or list of channel names
-- `ep::Int64=1`: first epoch to plot
-- `xlabel::String="default"`: x-axis label, default is Time [s] (the epoch bar below the plot in the GUI is labeled Epochs)
-- `ylabel::String="default"`: y-axis label, default is no label
-- `title::String="default"`: plot title
-- `mono::Bool=false`: if `true`, use a monochrome palette
-- `markers::Bool=true`: draw markers if available, with their labels above the plot; markers with a duration are also shaded, over all channels or over the rows of their channels
-- `marker_color::Symbol=:value`: colors of the marker lines and segments: `:value` (a color for each marker value; if there are more than 6 values, the less frequent ones are black), `:type` (for each marker type) or `:none` (black)
-- `scale::Bool=true`: draw scale
-- `time_axis::Symbol=:s`: labels of the time axis: `:s` (seconds from the start of the signal), `:hms` (the same as hh:mm:ss) or `:clock` (time of day, from the start time of the recording, `obj.header.recording[:recording_time]`, and the onsets of the signal and of its epochs, `obj.epochs.onset`; an error if the start time is not known)
-- `group_ch::Bool=true`: group channels by type
-- `color_ch::Bool=false`: if `true`, color the channel labels by channel type (EEG blue, MEG and gradiometers green, magnetometers violet, EOG brown, ECG orange, EMG purple; HbO red, HbR blue, HbT green; reference, trigger and other channels black); not used with `mono = true`
-- `type::Symbol=:normal`: plot type:
-    - `:normal`: standard multi-channel plot
-    - `:butterfly`: butterfly plot showing all channels overlaid
-- `avg::Bool=true`: plot averaged channel in butterfly plot
-- `ci95::Bool=false`: plot averaged channels and 95% CI in butterfly plot
-- `n_channels::Int64=20`: number of visible channels
-- `n_epochs::Int64=5`: number of visible epochs
-- `ep_labels::Bool=true`: if `true`, draw epoch numbers above the plot
-- `res::Int64=1`: resampling factor (draw every `res`-nth sample)
-- `gui::Bool=true`: if `true`, keep window open and interactive
-- `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, bad channels are not used for the averages and 95% CIs of butterfly plots; all selected channels are shown (default: the `exclude_bad_channels` preference, see `set_prefs()`)
-
-# Returns
-
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
-
-# See also
-
-`plot_cont()`, `plot()`, `epoch_reject!()`, `delete_epoch!()`
-"""
-function plot_ep(
+# epoched signal, see plot(obj)
+function _plot_ep(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
     ep::Int64 = 1,
@@ -82,7 +39,7 @@ function plot_ep(
     _check_epochs(obj, ep)
     ep_len = epoch_duration(obj)
     ep_n = Observable(nepochs(obj))
-    ep_n[] > 1 || throw(ArgumentError("Use plot_cont() for continuous object."))
+    ep_n[] > 1 || throw(ArgumentError("OBJ must be epoched."))
     # displayed segment starts at epoch `ep`; the last valid position (in epochs) leaves
     # no empty space after the last epoch
     seg_pos_max() = Float64(max(ep_n[] - n_epochs, 0))
@@ -184,7 +141,7 @@ function plot_ep(
     else
         plot_size = (1200, 650)
     end
-    GLMakie.activate!(; title = "plot_ep()")
+    GLMakie.activate!(; title = "plot()")
     fig = GLMakie.Figure(;
         size = plot_size,
         figure_padding = _signal_padding(time_axis), # L R B T

@@ -532,7 +532,7 @@ g = study_avg(st; condition = "a", group = "p")
 @test g.data[2, :, 3] ≈ g.data[2, :, 1]
 @test g.epoch_time == e.epoch_time && labels(g) == labels(e)
 @test !any(g.header.recording[:bad_channel]) && isempty(g.markers)
-@test plot_avg(g; ch = "Fp1", gui = false) isa GLMakie.Figure
+@test plot(g; ch = "Fp1", gui = false) isa GLMakie.Figure
 @test nepochs(study_avg(st; condition = "b")) == 5
 # difference of two conditions: also of each subject
 g1, g2 = study_avg(st; condition = "a"), study_avg(st; condition = "b")
@@ -742,7 +742,7 @@ mxs_c = study_stats(mxs, :avg; factor = [:group, :session],
 @test plot_study_stats(mxs_c) isa GLMakie.Figure
 @test plot_study_stats(mxs_r) isa GLMakie.Figure
 @test plot_study_clusters(mxs_c) isa GLMakie.Figure
-@test plot_study_avg(mxs; ch = "Cz", factor = :session, group = "p", condition = "a",
+@test plot(mxs, :avg; ch = "Cz", factor = :session, group = "p", condition = "a",
     stats = mxs_c) isa GLMakie.Figure
 # groups × conditions at one visit
 mxs_gc = study_stats(mxs, :avg; factor = [:group, :condition], session = "1",
@@ -822,7 +822,7 @@ s9 = load_study(sf; root = root)
 @test_throws ArgumentError load_study(joinpath(root, files[1]))
 @test_throws ArgumentError load_neuro(sf)
 
-@info "Test: plot_study_avg()"
+@info "Test: plot(study, :avg)"
 x = st.measures[:avg].data
 m_erp = st.measures[:avg]
 d_erp, i_erp = NA._study_measure_rows(st, m_erp)
@@ -853,26 +853,26 @@ g = NA._ga_band(S[1], :sd)
 @test g.ul .- g.m ≈ vec(std(S[1]; dims = 1))
 @test NA._true_runs([false, true, true, false, true]) == [(2, 3), (5, 5)]
 # plots
-@test plot_study_avg(st; ch = "Fp1") isa GLMakie.Figure
-@test plot_study_avg(st; ch = ["Fp1", "Fp2"], factor = :group, condition = "a",
+@test plot(st, :avg; ch = "Fp1") isa GLMakie.Figure
+@test plot(st, :avg; ch = ["Fp1", "Fp2"], factor = :group, condition = "a",
     subjects = true, diff = true, band = :se) isa GLMakie.Figure
 r = study_stats(st, :avg; factor = :condition, correction = :none)
-@test plot_study_avg(st; ch = "Cz", diff = true, stats = r, yrev = true, mono = true) isa
+@test plot(st, :avg; ch = "Cz", diff = true, stats = r, yrev = true, mono = true) isa
       GLMakie.Figure
-@test plot_study_avg(st; ch = "Cz", factor = :session, condition = "a") isa GLMakie.Figure
-@test plot_study_avg(st; ch = "Cz", factor = :group, condition = "a", band = :sd,
+@test plot(st, :avg; ch = "Cz", factor = :session, condition = "a") isa GLMakie.Figure
+@test plot(st, :avg; ch = "Cz", factor = :group, condition = "a", band = :sd,
     diff = true) isa GLMakie.Figure
-@test plot_study_psd(st; ch = "Cz", band = :sd, diff = true) isa GLMakie.Figure
-@test_throws ArgumentError plot_study_avg(st; ch = "X")
-@test_throws ArgumentError plot_study_avg(st; ch = "Cz", factor = :group)
-@test_throws ArgumentError plot_study_avg(st; ch = "Cz", levels = ["a", "z"])
-@test_throws ArgumentError plot_study_avg(st; ch = "Cz", factor = :group, condition = "a",
+@test plot(st, :psd; ch = "Cz", band = :sd, diff = true) isa GLMakie.Figure
+@test_throws ArgumentError plot(st, :avg; ch = "X")
+@test_throws ArgumentError plot(st, :avg; ch = "Cz", factor = :group)
+@test_throws ArgumentError plot(st, :avg; ch = "Cz", levels = ["a", "z"])
+@test_throws ArgumentError plot(st, :avg; ch = "Cz", factor = :group, condition = "a",
     levels = ["p"], diff = true)
-@test_throws ArgumentError plot_study_avg(st; ch = "Cz", stats = (kind = :psd,))
+@test_throws ArgumentError plot(st, :avg; ch = "Cz", stats = (kind = :psd,))
 
 # small plots at the channel locations
 l_tp = import_locs(joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
-p = plot_study_avg(st; ch = "all", type = :topo, locs = l_tp, diff = true, stats = r,
+p = plot(st, :avg; ch = "all", type = :topo, locs = l_tp, diff = true, stats = r,
     band = :none, gui = false)
 A_tp = [
     NA._study_level_avgs(
@@ -884,7 +884,7 @@ ga_tp = [vec(mean(s; dims = 1)) for (_, S, _) in A_tp for s in S]
 gd_tp = [vec(mean(S[1] .- S[2]; dims = 1)) for (_, S, _) in A_tp]
 y_tp = extrema(NA._axes(p)[2].finallimits[])[2][2]
 @test y_tp ≈ 1.2 * maximum(x -> maximum(abs, x), vcat(ga_tp, gd_tp)) rtol = 1e-5
-@test plot_study_avg(st; ch = ["Fp1", "Cz"], type = :topo, locs = l_tp, factor = :group,
+@test plot(st, :avg; ch = ["Fp1", "Cz"], type = :topo, locs = l_tp, factor = :group,
     condition = "a", subjects = true, diff = true, ylim = :channel, yrev = true,
     mono = true, gui = false) isa GLMakie.Figure
 # legend: names too long for it; significant points below the scale if it is full
@@ -912,12 +912,12 @@ g = NA._level_diff([S[1], S[1][1:1, :]], [["1", "2"], ["1"]], false, :se; strict
 @test all(isnan, g.m)
 g = NA._level_diff([S[1], 2 .* S[1]], [["1", "2"], ["2", "1"]], true, :none)
 @test g.m ≈ vec(S[1][1, :] .- 2 .* S[1][2, :] .+ S[1][2, :] .- 2 .* S[1][1, :]) ./ 2
-@test_throws ArgumentError plot_study_avg(st; ch = "Fp1", type = :x)
-@test_throws ArgumentError plot_study_avg(
-    st; ch = "Fp1", type = :topo, locs = l_tp[l_tp.label .== "Cz", :], gui = false,
+@test_throws ArgumentError plot(st, :avg; ch = "Fp1", type = :x)
+@test_throws ArgumentError plot(
+    st, :avg; ch = "Fp1", type = :topo, locs = l_tp[l_tp.label .== "Cz", :], gui = false,
 )
 
-@info "Test: plot_study_psd()"
+@info "Test: plot(study, :psd)"
 m_psd = st.measures[:psd]
 d_psd, i_psd = NA._study_measure_rows(st, m_psd)
 lv, S, subj = NA._study_level_avgs(
@@ -925,59 +925,59 @@ lv, S, subj = NA._study_level_avgs(
     group = nothing, db = true,
 )
 @test S[1][3, :] ≈ 10 .* log10.(m_psd.data[4, 2, 3, :])
-@test plot_study_psd(st; ch = "Cz") isa GLMakie.Figure
+@test plot(st, :psd; ch = "Cz") isa GLMakie.Figure
 rp = study_stats(st, :psd; factor = :condition, correction = :none)
-@test plot_study_psd(st; ch = ["Fp1", "Cz"], diff = true, stats = rp, band = :ci95,
+@test plot(st, :psd; ch = ["Fp1", "Cz"], diff = true, stats = rp, band = :ci95,
     subjects = true, flim = (1, 30), frq = :log, mono = true) isa
       GLMakie.Figure
-@test plot_study_psd(st; ch = "Cz", factor = :group, condition = "a", diff = true,
+@test plot(st, :psd; ch = "Cz", factor = :group, condition = "a", diff = true,
     db = false) isa GLMakie.Figure
-@test_throws ArgumentError plot_study_psd(st; ch = "X")
-@test_throws ArgumentError plot_study_psd(st; ch = "Cz", frq = :x)
-@test_throws ArgumentError plot_study_psd(st; ch = "Cz", flim = (30, 1))
-@test_throws ArgumentError plot_study_psd(st; ch = "Cz", stats = r)
-@test_throws ArgumentError plot_study_psd(st; ch = "Cz", diff = true, levels = ["a"])
+@test_throws ArgumentError plot(st, :psd; ch = "X")
+@test_throws ArgumentError plot(st, :psd; ch = "Cz", frq = :x)
+@test_throws ArgumentError plot(st, :psd; ch = "Cz", flim = (30, 1))
+@test_throws ArgumentError plot(st, :psd; ch = "Cz", stats = r)
+@test_throws ArgumentError plot(st, :psd; ch = "Cz", diff = true, levels = ["a"])
 
-@info "Test: plot_study_tf()"
-@test plot_study_tf(st; ch = "Cz") isa GLMakie.Figure
+@info "Test: plot(study, :tf)"
+@test plot(st, :tf; ch = "Cz") isa GLMakie.Figure
 rt = study_stats(st, :tf; factor = :condition, correction = :none)
-@test plot_study_tf(st; ch = ["Fp1", "Cz"], diff = true, stats = rt, bl = (0, 0.5),
+@test plot(st, :tf; ch = ["Fp1", "Cz"], diff = true, stats = rt, bl = (0, 0.5),
     flim = (2, 30), tlim = (0.25, 1.75), mono = true) isa GLMakie.Figure
-@test plot_study_tf(st; ch = "Cz", factor = :group, condition = "a", diff = true,
+@test plot(st, :tf; ch = "Cz", factor = :group, condition = "a", diff = true,
     db = false) isa GLMakie.Figure
-@test_throws ArgumentError plot_study_tf(st; ch = "O1")
-@test_throws ArgumentError plot_study_tf(st; ch = "Cz", flim = (30, 2))
-@test_throws ArgumentError plot_study_tf(st; ch = "Cz", bl = (5, 6))
-@test_throws ArgumentError plot_study_tf(st; ch = "Cz", stats = rp)
-@test_throws ArgumentError plot_study_tf(st; ch = "Cz", diff = true, levels = ["a"])
+@test_throws ArgumentError plot(st, :tf; ch = "O1")
+@test_throws ArgumentError plot(st, :tf; ch = "Cz", flim = (30, 2))
+@test_throws ArgumentError plot(st, :tf; ch = "Cz", bl = (5, 6))
+@test_throws ArgumentError plot(st, :tf; ch = "Cz", stats = rp)
+@test_throws ArgumentError plot(st, :tf; ch = "Cz", diff = true, levels = ["a"])
 
-@info "Test: plot_study_itpc()"
-@test plot_study_itpc(st; ch = "Cz") isa GLMakie.Figure
+@info "Test: plot(study, :itpc)"
+@test plot(st, :itpc; ch = "Cz") isa GLMakie.Figure
 ri = study_stats(st, :itpc; factor = :condition, correction = :none)
-@test plot_study_itpc(st; ch = ["Fp1", "Cz"], diff = true, stats = ri, bl = (0, 0.5),
+@test plot(st, :itpc; ch = ["Fp1", "Cz"], diff = true, stats = ri, bl = (0, 0.5),
     flim = (4, 16), tlim = (0.2, 1.8)) isa GLMakie.Figure
-@test plot_study_itpc(st; ch = "Cz", factor = :group, condition = "a") isa GLMakie.Figure
+@test plot(st, :itpc; ch = "Cz", factor = :group, condition = "a") isa GLMakie.Figure
 @test plot_study_stats(ri; ch = "Cz") isa GLMakie.Figure
-@test plot_study_values(st, :itpc; ch = "Cz", flim = (4, 8)) isa GLMakie.Figure
-@test_throws ArgumentError plot_study_itpc(st; ch = "O1")
-@test_throws ArgumentError plot_study_itpc(st; ch = "Cz", stats = rt)
+@test plot(st, :values, :itpc; ch = "Cz", flim = (4, 8)) isa GLMakie.Figure
+@test_throws ArgumentError plot(st, :itpc; ch = "O1")
+@test_throws ArgumentError plot(st, :itpc; ch = "Cz", stats = rt)
 
-@info "Test: plot_study_erds()"
-@test plot_study_erds(st; ch = "Cz") isa GLMakie.Figure
+@info "Test: plot(study, :erds)"
+@test plot(st, :erds; ch = "Cz") isa GLMakie.Figure
 re = study_stats(st, :erds; factor = :condition, correction = :none)
 @test size(re.stat) == size(st.measures[:erds].data)[3:end] && !re.db
-@test plot_study_erds(st; ch = ["Fp1", "Cz"], diff = true, stats = re, flim = (4, 16),
+@test plot(st, :erds; ch = ["Fp1", "Cz"], diff = true, stats = re, flim = (4, 16),
     tlim = (0.2, 1.8)) isa GLMakie.Figure
-@test plot_study_erds(st; ch = "Cz", factor = :group, condition = "a") isa GLMakie.Figure
+@test plot(st, :erds; ch = "Cz", factor = :group, condition = "a") isa GLMakie.Figure
 @test plot_study_stats(re; ch = "Cz") isa GLMakie.Figure
-@test plot_study_values(st, :erds; ch = "Cz", flim = (8, 12), tlim = (0.5, 1.5)) isa
+@test plot(st, :values, :erds; ch = "Cz", flim = (8, 12), tlim = (0.5, 1.5)) isa
       GLMakie.Figure
 v = study_values(st, :erds; ch = "Cz", flim = (8, 12), tlim = (0.5, 1.5))
 @test all(isfinite, v.value)
 a = study_averages(st, :erds)
 @test size(a.data) == (4, 2, size(st.measures[:erds].data)[4:5]...) && !a.db
-@test_throws ArgumentError plot_study_erds(st; ch = "O1")
-@test_throws ArgumentError plot_study_erds(st; ch = "Cz", stats = rt)
+@test_throws ArgumentError plot(st, :erds; ch = "O1")
+@test_throws ArgumentError plot(st, :erds; ch = "Cz", stats = rt)
 
 @info "Test: cluster_summary(), plot_study_clusters()"
 rc = study_stats(st, :avg; factor = :condition, nperm = 100, rng = Random.Xoshiro(1),
@@ -1048,7 +1048,7 @@ r3 = study_stats(st, :avg; condition = "a", levels = ["p", "c"], correction = :f
 @test_throws ArgumentError plot_study_stats(r; value = :x)
 @test_throws ArgumentError plot_study_stats(r; ch = "Cz")
 
-@info "Test: plot_study_topo()"
+@info "Test: plot(study, :topo)"
 # subject averages of the levels (all channels)
 lv, A, subj = NA._study_level_data(
     m_erp, d_erp, i_erp; factor = :group, levels = ["c", "p"], condition = "a",
@@ -1060,11 +1060,11 @@ lv, A, subj = NA._study_level_data(
 @test all(isnan, A[2][2, 2, :])
 r = study_stats(st, :avg; factor = :condition, correction = :none)
 # (the locations of the test recording have no coordinates)
-@test_throws ArgumentError plot_study_topo(st)
+@test_throws ArgumentError plot(st, :topo)
 l1020 = import_locs(joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmiko.ced"))
-@test plot_study_topo(st; locs = l1020) isa GLMakie.Figure
-@test plot_study_topo(
-    st;
+@test plot(st, :topo; locs = l1020) isa GLMakie.Figure
+@test plot(
+    st, :topo;
     diff = true,
     stats = r,
     width = 0.5,
@@ -1072,18 +1072,18 @@ l1020 = import_locs(joinpath(testfiles_path, "locs", "standard-10-20-cap19-elmik
     locs = l1020,
 ) isa
       GLMakie.Figure
-@test plot_study_topo(st; factor = :group, condition = "a", windows = [(0, 0.2), (0.5, 1)],
+@test plot(st, :topo; factor = :group, condition = "a", windows = [(0, 0.2), (0.5, 1)],
     diff = true, mono = true, locs = l1020) isa GLMakie.Figure
 rp = study_stats(st, :psd; factor = :condition, correction = :none)
-@test plot_study_topo(st, :psd; windows = [(4, 8), (8, 13)], stats = rp, locs = l1020) isa
+@test plot(st, :topo, :psd; windows = [(4, 8), (8, 13)], stats = rp, locs = l1020) isa
       GLMakie.Figure
-@test_throws ArgumentError plot_study_topo(st, :tf)
-@test_throws ArgumentError plot_study_topo(st; stats = rp)
-@test_throws ArgumentError plot_study_topo(st; diff = true, levels = ["a"])
-@test_throws ArgumentError plot_study_topo(st; windows = [(0.5, 0.2)])
-@test_throws ArgumentError plot_study_topo(st; windows = [(5, 6)])
-@test_throws ArgumentError plot_study_topo(st; windows = [(0, 0.2)], width = 0.1)
-@test_throws ArgumentError plot_study_topo(st; condition = "a")
+@test_throws ArgumentError plot(st, :topo, :tf)
+@test_throws ArgumentError plot(st, :topo; stats = rp)
+@test_throws ArgumentError plot(st, :topo; diff = true, levels = ["a"])
+@test_throws ArgumentError plot(st, :topo; windows = [(0.5, 0.2)])
+@test_throws ArgumentError plot(st, :topo; windows = [(5, 6)])
+@test_throws ArgumentError plot(st, :topo; windows = [(0, 0.2)], width = 0.1)
+@test_throws ArgumentError plot(st, :topo; condition = "a")
 
 @info "Test: study_values()"
 tw = (0.2, 0.4)
@@ -1126,39 +1126,39 @@ vc = study_values(st, :avg; stats = rc)
 @test_throws ArgumentError study_values(st, :avg; ch = "X")
 @test_throws ArgumentError study_values(st, :avg; condition = "z")
 
-@info "Test: plot_study_values(), plot_study_covariate()"
-@test plot_study_values(st, :avg; ch = "Cz", tlim = tw) isa GLMakie.Figure
-@test plot_study_values(st, :avg; stats = rc, factor = :group, condition = "a",
+@info "Test: plot(study, :values), plot(study, :covariate)"
+@test plot(st, :values, :avg; ch = "Cz", tlim = tw) isa GLMakie.Figure
+@test plot(st, :values, :avg; stats = rc, factor = :group, condition = "a",
     type = :violin, mono = true) isa GLMakie.Figure
-@test plot_study_values(st, :psd; ch = "Cz", flim = (8, 13), factor = :session,
+@test plot(st, :values, :psd; ch = "Cz", flim = (8, 13), factor = :session,
     condition = "a", type = :strip) isa GLMakie.Figure
-@test plot_study_values(st, :tf; ch = "Cz", group = "p", lines = false,
+@test plot(st, :values, :tf; ch = "Cz", group = "p", lines = false,
     levels = ["b", "a"]) isa GLMakie.Figure
-@test_throws ArgumentError plot_study_values(st, :avg; type = :x)
-@test_throws ArgumentError plot_study_values(st, :avg; factor = :group)
-@test_throws ArgumentError plot_study_values(st, :avg; factor = :group, condition = "a",
+@test_throws ArgumentError plot(st, :values, :avg; type = :x)
+@test_throws ArgumentError plot(st, :values, :avg; factor = :group)
+@test_throws ArgumentError plot(st, :values, :avg; factor = :group, condition = "a",
     group = "p")
-@test_throws ArgumentError plot_study_values(st, :avg; condition = "a")
-@test_throws ArgumentError plot_study_values(st, :avg; levels = ["z"])
-@test_throws ArgumentError plot_study_values(st, :avg; factor = :x, condition = "a")
-@test plot_study_covariate(st, :avg; covariate = :age, ch = "Cz", condition = "a") isa
+@test_throws ArgumentError plot(st, :values, :avg; condition = "a")
+@test_throws ArgumentError plot(st, :values, :avg; levels = ["z"])
+@test_throws ArgumentError plot(st, :values, :avg; factor = :x, condition = "a")
+@test plot(st, :covariate, :avg; covariate = :age, ch = "Cz", condition = "a") isa
       GLMakie.Figure
-@test plot_study_covariate(st, :psd; covariate = :age, flim = (8, 13), condition = "b",
+@test plot(st, :covariate, :psd; covariate = :age, flim = (8, 13), condition = "b",
     by = nothing, mono = true) isa GLMakie.Figure
-@test plot_study_covariate(st, :avg; covariate = :age, stats = rc, condition = "a",
+@test plot(st, :covariate, :avg; covariate = :age, stats = rc, condition = "a",
     group = "p") isa GLMakie.Figure
-@test_throws ArgumentError plot_study_covariate(st, :avg; covariate = :age)
-@test_throws ArgumentError plot_study_covariate(
-    st,
+@test_throws ArgumentError plot(st, :covariate, :avg; covariate = :age)
+@test_throws ArgumentError plot(
+    st, :covariate,
     :avg;
     covariate = :group,
     condition = "a",
 )
-@test_throws ArgumentError plot_study_covariate(st, :avg; covariate = :x, condition = "a")
-@test_throws ArgumentError plot_study_covariate(st, :avg; covariate = :age, condition = "a",
+@test_throws ArgumentError plot(st, :covariate, :avg; covariate = :x, condition = "a")
+@test_throws ArgumentError plot(st, :covariate, :avg; covariate = :age, condition = "a",
     by = :x)
 
-@info "Test: study_overview(), plot_study_overview()"
+@info "Test: study_overview(), plot(study, :overview)"
 ov = study_overview(st)
 @test ov.conditions == ["a", "b"] && ov.labels == ["Fp1", "Fp2", "O1", "Cz"]
 # subject 02: 1 rejected epoch of condition "a"; subject 03: Fp2 bad
@@ -1178,10 +1178,16 @@ s10 = deepcopy(st)
 s10.design.include[2] = false
 @test nrow(study_overview(s10; all = false).recordings) == 4
 @test study_overview(s10).recordings.include == [true, false, true, true, true]
-@test plot_study_overview(st) isa GLMakie.Figure
-@test plot_study_overview(s10; all_channels = true, mono = true) isa GLMakie.Figure
+@test plot(st, :overview) isa GLMakie.Figure
+@test plot(s10, :overview; all_channels = true, mono = true) isa GLMakie.Figure
 @test plot_study_overview(study_overview(s10; all = false); title = "x") isa GLMakie.Figure
 @test_throws ArgumentError plot_study_overview((a = 1,))
+# default: overview; unknown plots, missing and unexpected measures
+@test plot(s10; gui = false) isa GLMakie.Figure
+@test_throws ArgumentError plot(st, :x)
+@test_throws "A measure must be given" plot(st, :values)
+@test_throws "A measure must be given" plot(st, :covariate)
+@test_throws "has no argument kind" plot(st, :psd, :avg; ch = "Cz")
 
 @info "Test: study plots: values under the mouse cursor"
 hover_label(ax) = filter(x -> x isa GLMakie.TextLabel, ax.scene.plots)
@@ -1208,7 +1214,7 @@ _, S_h, _ = NA._study_level_avgs(
 k = 100
 for yrev in (false, true)
     local p
-    p = plot_study_avg(st; ch = "Cz", yrev = yrev, subjects = true, diff = true)
+    p = plot(st, :avg; ch = "Cz", yrev = yrev, subjects = true, diff = true)
     for (i, l) in enumerate(["a", "b"])
         v_h = mean(S_h[i][:, k])
         q = hover_at(p, m_erp.t[k], v_h)
@@ -1216,18 +1222,18 @@ for yrev in (false, true)
               occursin("\n$(NA._hover_value(v_h, "μV"))", q)
     end
 end
-@test no_hover(plot_study_avg(st; ch = "Cz", gui = false))
-p = plot_study_psd(st; ch = "Cz", frq = :log, flim = (1, 30))
+@test no_hover(plot(st, :avg; ch = "Cz", gui = false))
+p = plot(st, :psd; ch = "Cz", frq = :log, flim = (1, 30))
 @test occursin(r"^[ab].*\n10\.0 Hz\n.+ dB", hover_at(p, 10, 0))
-@test no_hover(plot_study_psd(st; ch = "Cz", gui = false))
+@test no_hover(plot(st, :psd; ch = "Cz", gui = false))
 # one readout per map: levels and the difference
-for f in (plot_study_tf, plot_study_itpc, plot_study_erds)
+for k in (:tf, :itpc, :erds)
     local p, axs
-    p = f(st; ch = "Cz", diff = true)
+    p = plot(st, k; ch = "Cz", diff = true)
     axs = NA._axes(p)
     @test length(axs) == 3
     @test all(ax -> occursin(r"^.+ Hz\n.+ s\n", hover_at(p, 1, 10; ax = ax)), axs)
-    @test no_hover(f(st; ch = "Cz", gui = false))
+    @test no_hover(plot(st, k; ch = "Cz", gui = false))
 end
 p = plot_study_stats(r)
 @test occursin(r"^(Fp1|Fp2|O1|Cz)\n.+ s\n", hover_at(p, 0.5, 2))
@@ -1235,7 +1241,7 @@ p = plot_study_stats(r)
 @test no_hover(plot_study_stats(r; gui = false))
 # points of the subjects
 df_h = study_values(st, :avg; ch = "Cz", tlim = tw, condition = "a")
-p = plot_study_covariate(st, :avg; covariate = :age, ch = "Cz", tlim = tw, condition = "a")
+p = plot(st, :covariate, :avg; covariate = :age, ch = "Cz", tlim = tw, condition = "a")
 for i = 1:nrow(df_h)
     @test startswith(
         hover_at(p, df_h.age[i], df_h.value[i]),
@@ -1243,18 +1249,18 @@ for i = 1:nrow(df_h)
         NA._hover_value(df_h.value[i], ""),
     )
 end
-p = plot_study_values(st, :avg; ch = "Cz", tlim = tw)
+p = plot(st, :values, :avg; ch = "Cz", tlim = tw)
 sc_h = [q[1][] for q in NA._axes(p)[1].scene.plots if q isa GLMakie.Scatter][1:2]
 for pts in sc_h, q in pts
     @test occursin(r"^0[1-4]\n", hover_at(p, q...))
 end
-@test no_hover(plot_study_values(st, :avg; ch = "Cz", gui = false))
+@test no_hover(plot(st, :values, :avg; ch = "Cz", gui = false))
 # number of epochs: subject 02 has 9 epochs of condition "a"
-p = plot_study_overview(st)
+p = plot(st, :overview)
 q = [hover_at(p, x, y) for x = 1:3, y = 1:4]
 @test "02" in first.(split.(filter(!isnothing, q), "\n"))
 @test count(v -> !isnothing(v) && startswith(v, "02\n") && endswith(v, "\n9 epochs"), q) == 1
-@test no_hover(plot_study_overview(st; gui = false))
+@test no_hover(plot(st, :overview; gui = false))
 
 @info "Test: functional connectivity and correlation of studies (:fc, :cor)"
 sfc = deepcopy(st)
@@ -1268,7 +1274,7 @@ mfc = sfc.measures[:plv]
 # the mean of plv() over the epochs of the condition
 o1 = load_neuro(study_files(sfc)[1])
 pv1 = dropdims(
-    mean(plv(keep_epoch(o1; ep = get_epochs(o1; condition = "a")); ch = "all");
+    mean(plv(keep_epoch(o1; ep = get_epochs(o1; condition = "a")); ch = "all").pv;
         dims = 3); dims = 3)
 @test mfc.data[1, 1, :, 1] ≈ [pv1[mfc.pairs[k, 1], mfc.pairs[k, 2]] for k = 1:6]
 # subject 03: Fp2 bad → pairs with Fp2 are NaN
@@ -1326,8 +1332,8 @@ vfc = study_values(sfc, :plv; ch = ["Fp1 – O1", "Fp1 – Cz"])
 @test vfc.value[1] ≈ mean(mfc.data[1:2, 1, 2:3, 1])
 @test_throws ArgumentError study_values(sfc, :plv; ch = "Fp1")
 @test_throws ArgumentError study_values(sfc, :plv; tlim = (0, 1))
-@test plot_study_values(sfc, :plv; ch = "Fp1 – Cz") isa GLMakie.Figure
-@test plot_study_covariate(sfc, :plv; covariate = :age, condition = "a") isa GLMakie.Figure
+@test plot(sfc, :values, :plv; ch = "Fp1 – Cz") isa GLMakie.Figure
+@test plot(sfc, :covariate, :plv; covariate = :age, condition = "a") isa GLMakie.Figure
 @test_throws ArgumentError plot_study_stats(rfc)
 @test_throws ArgumentError plot_study_clusters(rfc)
 # measures over frequencies (coherence: two-object function, all epochs at once)
@@ -1348,7 +1354,7 @@ csco = cluster_summary(rco)
 vco = study_values(sfc, :coherence; ch = "Fp1 – Cz", flim = (8, 12))
 @test all(==(count(f -> 8 <= f <= 12, mco.f)), vco.n_points)
 @test_throws ArgumentError study_values(sfc, :plv; flim = (8, 12))
-@test plot_study_values(sfc, :coherence; flim = (8, 12)) isa GLMakie.Figure
+@test plot(sfc, :values, :coherence; flim = (8, 12)) isa GLMakie.Figure
 # antisymmetric measures: pairs i < j, mirrored with the opposite sign
 study_measure!(sfc, :fc; ch = "all", fun = :imcoh, flim = (1, 30))
 @test sfc.measures[:imcoh].layout === :anti && size(sfc.measures[:imcoh].pairs, 1) == 6
@@ -1671,9 +1677,9 @@ let kw = (t = (0.3, 1.6), peak = :pos), ms = [:mean, :peak, :t_peak]
 end
 
 # viewer of the measured points
-@info "Test: plot_study_avg_measures()"
+@info "Test: plot(study, :avg_measures)"
 # readout at a point of an axis; the points of the subject in the table
-p = plot_study_avg_measures(sam; ch = "Cz", kw_am...)
+p = plot(sam, :avg_measures; ch = "Cz", kw_am...)
 @test p isa GLMakie.Figure && length(NA._axes(p)) == 8
 @test [ax.title[] for ax in NA._axes(p)] == sam.design.subject
 for (i, c) in ((1, "a"), (4, "b"))
@@ -1689,7 +1695,7 @@ for (i, c) in ((1, "a"), (4, "b"))
     @test isnothing(hover_at(p, 0.1, x.peak; ax))
 end
 # leave-one-out averages of the group
-p = plot_study_avg_measures(sam; ch = "Cz", group = "p", condition = "a", measures = :t_onset,
+p = plot(sam, :avg_measures; ch = "Cz", group = "p", condition = "a", measures = :t_onset,
     jackknife = true, kw_am...)
 @test [ax.title[] for ax in NA._axes(p)] == "without " .* sam.design.subject[1:2:7]
 x = vec(mean(Xam[1][[3, 5, 7], :]; dims = 1))
@@ -1698,15 +1704,15 @@ y = maximum(x[findall(t -> 0.3 <= t <= 1.6, mam.t)]) / 2
 @test hover_at(p, tp, y; ax = NA._axes(p)[1]) ==
       NA._hover_text("onset", tp, y, mam.unit[3]; xunits = "s")
 # bad channel of subject 3, region of interest, sessions, plot options
-@test length(NA._axes(plot_study_avg_measures(sam; ch = "Fp2", kw_am...))) == 7
-@test length(NA._axes(plot_study_avg_measures(sam; ch = ["Fp2", "Cz"], kw_am...))) == 8
-p = plot_study_avg_measures(sam2; ch = "Cz", sessions = true, t = 0.8, mono = true,
+@test length(NA._axes(plot(sam, :avg_measures; ch = "Fp2", kw_am...))) == 7
+@test length(NA._axes(plot(sam, :avg_measures; ch = ["Fp2", "Cz"], kw_am...))) == 8
+p = plot(sam2, :avg_measures; ch = "Cz", sessions = true, t = 0.8, mono = true,
     yrev = true, ylink = false, leg = false, gui = false)
 @test NA._axes(p)[2].title[] == "1, session 2" && no_hover(p)
-@test_throws ArgumentError plot_study_avg_measures(sam; ch = "Pz")
-@test_throws ArgumentError plot_study_avg_measures(sam; ch = "Cz", group = "x")
-@test_throws ArgumentError plot_study_avg_measures(sam; ch = "Cz", measures = :edge)
-@test_throws ArgumentError plot_study_avg_measures(sam2; ch = "Cz", sessions = true,
+@test_throws ArgumentError plot(sam, :avg_measures; ch = "Pz")
+@test_throws ArgumentError plot(sam, :avg_measures; ch = "Cz", group = "x")
+@test_throws ArgumentError plot(sam, :avg_measures; ch = "Cz", measures = :edge)
+@test_throws ArgumentError plot(sam2, :avg_measures; ch = "Cz", sessions = true,
     jackknife = true)
 
 true

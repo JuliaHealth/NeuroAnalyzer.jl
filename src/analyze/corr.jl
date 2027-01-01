@@ -18,16 +18,19 @@ Compute the Pearson correlation between paired channels across two NEURO objects
 
 # Returns
 
-- `Matrix{Float64}`: correlation coefficients, shape (channels, epochs)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `cor::Matrix{Float64}`: correlation coefficients, shape `(pairs, epochs)`
 
 # See also
 
-`corm()`, `covm()`, `cosim()`, `cor_test()`
+`plot(connectivity)`, `corm()`, `covm()`, `cosim()`, `cor_test()`
 
 # Examples
 
 ```julia
 r = corr(eeg, eeg; ch1 = ["F3", "C3"], ch2 = ["F4", "C4"])
+plot(r)
 ```
 """
 function corr(
@@ -39,7 +42,7 @@ function corr(
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::Matrix{Float64}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -77,7 +80,7 @@ function corr(
         )
     end
 
-    return cr
+    return _result(NA.CONNECTIVITY, :corr, obj1, ch1, obj2, ch2, (; cor = cr); ep = ep1)
 end
 
 """
@@ -94,18 +97,20 @@ Compute the Pearson correlation between all channel pairs within a NEURO object.
 
 # Returns
 
-- `Array{Float64, 3}`: correlation coefficient, shape `(channels, channels, epochs)`
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `cor::Array{Float64, 3}`: correlation coefficient, shape `(channels, channels, epochs)`
 
 # See also
 
-`corm()`, `covm()`, `cosim()`, `cor_test()`
+`plot(connectivity)`, `corm()`, `covm()`, `cosim()`, `cor_test()`
 """
 function corr(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -136,5 +141,5 @@ function corr(
     end
 
     # mirror the lower triangle to the upper triangle to produce the full symmetric matrix
-    return _copy_lt2ut(cr)
+    return _result(NA.CONNECTIVITY, :corr, obj, ch, (; cor = _copy_lt2ut(cr)))
 end

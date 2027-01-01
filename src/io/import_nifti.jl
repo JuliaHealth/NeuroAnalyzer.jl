@@ -18,7 +18,7 @@ Voxel data are kept in the orientation of the file (not resampled) and scaled wi
 
 # See also
 
-`export_nifti()`, `import_mgh()`, `import_dicom()`, `plot_slices()`
+`export_nifti()`, `import_mgh()`, `import_dicom()`, `plot(mri)`
 """
 function import_nifti(
     file_name::String;

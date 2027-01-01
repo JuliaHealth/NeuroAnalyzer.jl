@@ -17,7 +17,7 @@ Brainstorm stores the voxels (`Cube`) with their size (`Voxsize`, mm) and the tr
 
 # See also
 
-`import_bst_surf()`, `import_nifti()`, `import_landmarks()`, `plot_slices()`
+`import_bst_surf()`, `import_nifti()`, `import_landmarks()`, `plot(mri)`
 """
 function import_bst_mri(file_name::String)::NA.MRI
     # validate

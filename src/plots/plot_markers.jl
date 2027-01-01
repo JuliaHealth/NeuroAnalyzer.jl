@@ -25,7 +25,7 @@ function _marker_row_key(s::String)::Tuple{Int64, Float64, String}
 end
 
 """
-    plot_markers(obj; <keyword arguments>)
+    plot(obj, :markers; <keyword arguments>)
 
 Plot the markers (events) of an object over time: one row for each marker value with the number of its markers. The start of each marker is drawn as a vertical line, its duration as a bar; the colors show the marker types.
 
@@ -48,16 +48,20 @@ Plot the markers (events) of an object over time: one row for each marker value 
 
 # See also
 
-`info()`, `add_marker()`, `channel2marker()`
+`plot_markers()`, `info()`, `add_marker()`, `channel2marker()`
 
 # Examples
 
 ```julia
-plot_markers(eeg)
-plot_markers(eeg; by = "type", tlim = (0, 60))
+plot(eeg, :markers)
+plot(eeg, :markers; by = "type", tlim = (0, 60))
 ```
 """
-function plot_markers(
+function plot(obj::NA.NEURO, ::Val{:markers}; kwargs...)::GLMakie.Figure
+    return _plot_element_markers(obj; kwargs...)
+end
+
+function _plot_element_markers(
     obj::NA.NEURO;
     tlim::Tuple{Real, Real} = (obj.time_pts[1], obj.time_pts[end]),
     kwargs...,

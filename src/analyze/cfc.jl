@@ -149,7 +149,9 @@ Calculate amplitude-amplitude coupling (AAC): the correlation of the amplitude e
 
 # Returns
 
-- `Array{Float64, 3}`: AAC, shape `(channels, channels, epochs)`; `[i, j]`: envelope of `flo` of channel i vs envelope of `fhi` of channel j (not symmetric); the diagonal is the within-channel AAC
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `aacv::Array{Float64, 3}`: AAC, shape `(channels, channels, epochs)`; `[i, j]`: envelope of `flo` of channel i vs envelope of `fhi` of channel j (not symmetric); the diagonal is the within-channel AAC
 
 # Notes
 
@@ -157,12 +159,13 @@ The bands are filtered within each epoch: the filter edge transients affect the 
 
 # See also
 
-`pac()`, `ppc()`, `aecor()`
+`plot(connectivity)`, `pac()`, `ppc()`, `aecor()`
 
 # Examples
 
 ```julia
 r = aac(eeg; ch = "eeg", flo = (4, 8), fhi = (30, 45))
+plot(r)
 ```
 
 # References
@@ -178,7 +181,7 @@ function aac(
     method::Symbol = :pearson,
     order::Int64 = 4,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     _check_aac_method(method)
     _cfc_check_bands(flo, fhi, sr(obj))
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -202,7 +205,7 @@ function aac(
         end
     end
 
-    return r
+    return _result(NA.CONNECTIVITY, :aac, obj, ch, (; aacv = r); flo, fhi, method)
 end
 
 """
@@ -226,11 +229,13 @@ Calculate amplitude-amplitude coupling (AAC) between the low-frequency band of c
 
 # Returns
 
-- `Matrix{Float64}`: AAC, shape `(channel pairs, epochs)`
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `aacv::Matrix{Float64}`: AAC, shape `(pairs, epochs)`
 
 # See also
 
-`pac()`, `ppc()`, `aecor()`
+`plot(connectivity)`, `pac()`, `ppc()`, `aecor()`
 
 # Examples
 
@@ -250,7 +255,7 @@ function aac(
     method::Symbol = :pearson,
     order::Int64 = 4,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Matrix{Float64}
+)::NA.CONNECTIVITY
     _check_aac_method(method)
     ch1, ch2, ep1, ep2 = _cfc_pairs(obj1, obj2, ch1, ch2, ep1, ep2, exclude_bad_channels)
     _cfc_check_bands(flo, fhi, sr(obj1))
@@ -267,7 +272,10 @@ function aac(
         )
     end
 
-    return r
+    return _result(
+        NA.CONNECTIVITY, :aac, obj1, ch1, obj2, ch2, (; aacv = r);
+        ep = ep1, flo, fhi, method,
+    )
 end
 
 """
@@ -291,7 +299,7 @@ With `across_epochs = true`, the consistency of the n:m phase differences across
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `ppcv::Array{Float64, 3}`: PPC value (0: no coupling, 1: perfect coupling), shape `(channels, channels, epochs)` or `(channels, channels, 1)` if `across_epochs = true` (with `debiased = true`: from `-1 / (N - 1)` to 1); `[i, j]`: phase of `flo` of channel i vs phase of `fhi` of channel j (not symmetric); the diagonal is the within-channel PPC
 - `ppca::Array{Float64, 3}`: angle of the mean vector (n:m phase difference) in radians
@@ -303,13 +311,14 @@ Non-sinusoidal oscillations (e.g. sharp waves, sawtooth-like rhythms) have harmo
 
 # See also
 
-`aac()`, `pac()`, `plv()`
+`plot(connectivity)`, `aac()`, `pac()`, `plv()`
 
 # Examples
 
 ```julia
 # 1:2 phase synchronization of theta and alpha
 r = ppc(eeg; ch = "eeg", flo = (4, 6), fhi = (8, 12), nm = (1, 2))
+plot(r)
 ```
 
 # References
@@ -329,11 +338,7 @@ function ppc(
     debiased::Bool = false,
     order::Int64 = 4,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    ppcv::Array{Float64, 3},
-    ppca::Array{Float64, 3},
-    nm::Tuple{Int64, Int64},
-}
+)::NA.CONNECTIVITY
     _cfc_check_bands(flo, fhi, sr(obj))
     _ppc_check_epochs(across_epochs, debiased)
     nm = _ppc_nm(nm, flo, fhi)
@@ -363,7 +368,10 @@ function ppc(
     across_epochs &&
         ((ppcv, ppca) = _ppc_epochs(ppca; dims = 3, debiased = debiased))
 
-    return (; ppcv, ppca, nm)
+    return _result(
+        NA.CONNECTIVITY, :ppc, obj, ch, (; ppcv, ppca, nm);
+        flo, fhi, across_epochs, debiased,
+    )
 end
 
 """
@@ -389,15 +397,15 @@ Calculate n:m phase-phase coupling (PPC) between the low-frequency band of chann
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
-- `ppcv::Matrix{Float64}`: PPC value, shape `(channel pairs, epochs)` or `(channel pairs, 1)` if `across_epochs = true`
+- `ppcv::Matrix{Float64}`: PPC value, shape `(pairs, epochs)` or `(pairs, 1)` if `across_epochs = true`
 - `ppca::Matrix{Float64}`: angle of the mean vector in radians
 - `nm::Tuple{Int64, Int64}`: the ratio `n:m` used
 
 # See also
 
-`aac()`, `pac()`, `plv()`
+`plot(connectivity)`, `aac()`, `pac()`, `plv()`
 
 # Examples
 
@@ -419,11 +427,7 @@ function ppc(
     debiased::Bool = false,
     order::Int64 = 4,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    ppcv::Matrix{Float64},
-    ppca::Matrix{Float64},
-    nm::Tuple{Int64, Int64},
-}
+)::NA.CONNECTIVITY
     ch1, ch2, ep1, ep2 = _cfc_pairs(obj1, obj2, ch1, ch2, ep1, ep2, exclude_bad_channels)
     _cfc_check_bands(flo, fhi, sr(obj1))
     _ppc_check_epochs(across_epochs, debiased)
@@ -446,7 +450,10 @@ function ppc(
     across_epochs &&
         ((ppcv, ppca) = _ppc_epochs(ppca; dims = 2, debiased = debiased))
 
-    return (; ppcv, ppca, nm)
+    return _result(
+        NA.CONNECTIVITY, :ppc, obj1, ch1, obj2, ch2, (; ppcv, ppca, nm);
+        ep = ep1, flo, fhi, across_epochs, debiased,
+    )
 end
 
 # channel pairs and epochs of two objects (as aecor())
@@ -549,7 +556,7 @@ Calculate phase-amplitude coupling (PAC): the modulation of the amplitude envelo
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `pacv::Array{Float64, 3}`: PAC value, shape `(channels, channels, epochs)`; `[i, j]`: phase of `flo` of channel i vs amplitude of `fhi` of channel j (not symmetric); the diagonal is the within-channel PAC
 - `paca::Array{Float64, 3}`: preferred phase (the phase of `flo` at which the amplitude of `fhi` is largest: the angle of the mean vector) in radians
@@ -562,13 +569,16 @@ PAC is biased upwards for short signals and depends on the amplitude distributio
 
 # See also
 
-`aac()`, `ppc()`, `plot_pac()`
+`plot(connectivity)`, `aac()`, `ppc()`, `plot_pac()`
 
 # Examples
 
 ```julia
 r = pac(eeg; ch = "eeg", flo = (4, 8), fhi = (30, 45))
 r.pacv   # modulation index: phase channel × amplitude channel × epoch
+plot(r)
+# amplitude over the phase bins, within the channel Fz
+plot(r; ch = "Fz")
 ```
 
 # References
@@ -586,12 +596,7 @@ function pac(
     nbins::Int64 = 18,
     order::Int64 = 4,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    pacv::Array{Float64, 3},
-    paca::Array{Float64, 3},
-    pacd::Array{Float64, 4},
-    bins::Vector{Float64},
-}
+)::NA.CONNECTIVITY
     _cfc_check_bands(flo, fhi, sr(obj))
     _pac_check(method, nbins, flo, fhi)
     ch = _get_ch(obj, ch, exclude_bad_channels)
@@ -621,7 +626,11 @@ function pac(
         end
     end
 
-    return (; pacv, paca, pacd, bins = _pac_bins(nbins))
+    return _result(
+        NA.CONNECTIVITY, :pac, obj, ch,
+        (; pacv, paca, pacd, bins = _pac_bins(nbins));
+        flo, fhi, method,
+    )
 end
 
 """
@@ -646,16 +655,16 @@ Calculate phase-amplitude coupling (PAC) between the phase of the low-frequency 
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
-- `pacv::Matrix{Float64}`: PAC value, shape `(channel pairs, epochs)`
+- `pacv::Matrix{Float64}`: PAC value, shape `(pairs, epochs)`
 - `paca::Matrix{Float64}`: preferred phase in radians
-- `pacd::Array{Float64, 3}`: mean amplitude in each phase bin, normalized to sum 1, shape `(channel pairs, bins, epochs)`
+- `pacd::Array{Float64, 3}`: mean amplitude in each phase bin, normalized to sum 1, shape `(pairs, bins, epochs)`
 - `bins::Vector{Float64}`: centers of the phase bins in radians
 
 # See also
 
-`aac()`, `ppc()`, `plot_pac()`
+`plot(connectivity)`, `aac()`, `ppc()`, `plot_pac()`
 
 # Examples
 
@@ -677,12 +686,7 @@ function pac(
     nbins::Int64 = 18,
     order::Int64 = 4,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    pacv::Matrix{Float64},
-    paca::Matrix{Float64},
-    pacd::Array{Float64, 3},
-    bins::Vector{Float64},
-}
+)::NA.CONNECTIVITY
     ch1, ch2, ep1, ep2 = _cfc_pairs(obj1, obj2, ch1, ch2, ep1, ep2, exclude_bad_channels)
     _cfc_check_bands(flo, fhi, sr(obj1))
     _pac_check(method, nbins, flo, fhi)
@@ -702,7 +706,11 @@ function pac(
         )
     end
 
-    return (; pacv, paca, pacd, bins = _pac_bins(nbins))
+    return _result(
+        NA.CONNECTIVITY, :pac, obj1, ch1, obj2, ch2,
+        (; pacv, paca, pacd, bins = _pac_bins(nbins));
+        ep = ep1, flo, fhi, method,
+    )
 end
 
 # centers of nbins phase bins over [-π, π)

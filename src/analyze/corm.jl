@@ -103,17 +103,21 @@ Calculate correlation matrix for a NEURO object.
 
 # Returns
 
-- `Array{Float64, 3}`: correlation matrix for each epoch, shape (channels, channels, epochs)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `cor::Array{Float64, 3}`: correlation matrix for each epoch, shape (channels, channels, epochs)
 
 # See also
 
-`covm()`, `corr()`, `cosim()`, `plot_matrix()`
+`plot(connectivity)`, `covm()`, `corr()`, `cosim()`, `plot_matrix()`
 
 # Examples
 
 ```julia
 e = epoch(eeg; ep_len = 10)
 m = corm(e; ch = "eeg")
+# epoch 1
+plot(m; ep = 1)
 ```
 """
 function corm(
@@ -122,10 +126,11 @@ function corm(
     norm::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
 
-    return _corm(_seg_data(obj, ch, exclude_bad_segments); norm = norm)
+    cor = _corm(_seg_data(obj, ch, exclude_bad_segments); norm = norm)
+    return _result(NA.CONNECTIVITY, :corm, obj, ch, (; cor); norm)
 end

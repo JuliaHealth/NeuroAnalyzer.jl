@@ -606,7 +606,7 @@ function plot_locs(
 end
 
 """
-    plot_locs(obj; <keyword arguments>)
+    plot(obj, :locs; <keyword arguments>)
 
 Preview channel locations from a NEURO object with customizable 2D/3D visualization and optional connection mapping.
 
@@ -657,15 +657,19 @@ For NIRS objects, the optodes (sources in red, detectors in green) and the sourc
 
 # See also
 
-`plot_locs3d()`, `plot_locs_nirs()`, `plot_gridlocs()`, `load_locs()`, `edit()`
+`plot_locs()`, `plot(obj, :locs3d)`, `plot_locs_nirs()`, `plot_gridlocs()`, `load_locs()`, `edit()`
 
 # Examples
 
 ```julia
-plot_locs(eeg; ch = "eeg", sch = ["F3", "F4"], gui = false)
+plot(eeg, :locs; ch = "eeg", sch = ["F3", "F4"], gui = false)
 ```
 """
-function plot_locs(
+function plot(obj::NA.NEURO, ::Val{:locs}; kwargs...)::Union{Nothing, GLMakie.Figure}
+    return _plot_element_locs(obj; kwargs...)
+end
+
+function _plot_element_locs(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     sch::Union{String, Vector{String}, Regex} = "",

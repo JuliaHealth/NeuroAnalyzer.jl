@@ -25,7 +25,7 @@ The source estimate contains the sources of `src` with values in the files, in t
 
 # See also
 
-`export_stc()`, `import_src()`, `plot_stc()`, `apply_inverse()`
+`export_stc()`, `import_src()`, `plot(stc, srf)`, `apply_inverse()`
 """
 function import_stc(
     file_name::String,

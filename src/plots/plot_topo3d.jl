@@ -186,7 +186,7 @@ function plot_topo3d(
     end
 
     srf = NA.SURFACE(V, F; values = Dict(:topo => reshape(vals, :, 1)))
-    fig = plot_surface(
+    fig = _plot_surface(
         srf;
         values = :topo,
         cmap = _palette(cmap; mono = mono),
@@ -258,7 +258,7 @@ function plot_topo3d(
 end
 
 """
-    plot_topo3d(obj; <keyword arguments>)
+    plot(obj, :topo3d; <keyword arguments>)
 
 Plot a topographical map of EEG channel values on a 3D head (see `plot_topo3d(s; locs)`): the values at a time point (`tpos`), averaged over a time segment (`seg`), or external values (`data`).
 
@@ -297,17 +297,21 @@ With `file_name`, the maps of several time points (`tpos`, e.g. `0:0.01:0.5`) ar
 
 # See also
 
-`plot_topo()`, `plot_topo_grid()`
+`plot_topo3d()`, `plot(obj, :topo)`, `plot_topo_grid()`
 
 # Examples
 
 ```julia
-plot_topo3d(eeg; ch = "eeg", tpos = 1.5, gui = false)
+plot(eeg, :topo3d; ch = "eeg", tpos = 1.5, gui = false)
 # animation, 10 frames per second
-plot_topo3d(eeg; ch = "eeg", tpos = 1:0.02:3, file_name = "topo3d.mp4")
+plot(eeg, :topo3d; ch = "eeg", tpos = 1:0.02:3, file_name = "topo3d.mp4")
 ```
 """
-function plot_topo3d(
+function plot(obj::NA.NEURO, ::Val{:topo3d}; kwargs...)::Union{Nothing, GLMakie.Figure}
+    return _plot_element_topo3d(obj; kwargs...)
+end
+
+function _plot_element_topo3d(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     data::Union{Nothing, AbstractVector, AbstractMatrix} = nothing,
@@ -355,7 +359,7 @@ function plot_topo3d(
             crange[1] < 0 < crange[2] && (crange = _tuple_max(crange))
         end
         _record_frames(length(ts), file_name, fps) do i
-            return plot_topo3d(
+            return _plot_element_topo3d(
                 obj;
                 ch, exclude_bad_channels, mesh, landmarks, frame, coverage, cmap, mono,
                 crange, cb, cb_title, smarkers, slabels, head_labels, cam,
@@ -374,7 +378,7 @@ function plot_topo3d(
     ch = ch isa Integer ? [ch] : ch
     isempty(ch) && throw(ArgumentError("No channels selected."))
     all(==("eeg"), obj.header.recording[:channel_type][ch]) ||
-        throw(ArgumentError("plot_topo3d() requires EEG channels."))
+        throw(ArgumentError("plot(obj, :topo3d) requires EEG channels."))
     _check_ch_locs(ch, labels(obj), obj.locs[!, :label])
     avg(x) = amethod === :mean ? vec(mean(x; dims = 2)) : vec(median(x; dims = 2))
 
@@ -448,7 +452,7 @@ function plot_topo3d(
         exclude_bad_channels ? setdiff(1:DataFrames.nrow(locs), bad_rows) :
         collect(1:DataFrames.nrow(locs))
     length(ch_rows) >= 3 ||
-        throw(ArgumentError("plot_topo3d() requires ≥ 3 channels that are not bad."))
+        throw(ArgumentError("plot(obj, :topo3d) requires ≥ 3 channels that are not bad."))
 
     return plot_topo3d(
         v[ch_rows];

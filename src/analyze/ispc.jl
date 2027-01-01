@@ -83,14 +83,14 @@ ISPC angle = angle( mean( exp(i·Δφ) ) ) (preferred phase difference)
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `ispcv::Array{Float64, 3}`: ISPC value matrices, shape `(channels, channels, epochs)`
 - `ispca::Array{Float64, 3}`: ISPC angle matrices, shape `(channels, channels, epochs)`; `ispca[i, j, :]` is the preferred phase difference channel `i` - channel `j` (`ispca[j, i, :] == -ispca[i, j, :]`)
 
 # See also
 
-`plot_ispc()`, `plv()`, `pli()`, `itpc()`
+`plot(connectivity)`, `plot_ispc()`, `plv()`, `pli()`, `itpc()`
 
 # Examples
 
@@ -103,10 +103,7 @@ function ispc(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    ispcv::Array{Float64, 3},
-    ispca::Array{Float64, 3},
-}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -142,7 +139,7 @@ function ispc(
     ispcv = _copy_lt2ut(ispcv)
     ispca = ispca .- permutedims(ispca, (2, 1, 3))
 
-    return (; ispcv, ispca)
+    return _result(NA.CONNECTIVITY, :ispc, obj, ch, (; ispcv, ispca))
 end
 
 """
@@ -162,7 +159,7 @@ Calculate ISPC (Inter-Site Phase Clustering) between channel-matched pairs of tw
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `ispcv::Matrix{Float64}`: ISPC value, shape (channels, epochs)
 - `ispca::Matrix{Float64}`: ISPC angle, shape (channels, epochs)
@@ -173,7 +170,7 @@ Named tuple:
 
 # See also
 
-`plot_ispc()`, `plv()`, `pli()`, `itpc()`
+`plot(connectivity)`, `plot_ispc()`, `plv()`, `pli()`, `itpc()`
 """
 function ispc(
     obj1::NA.NEURO,
@@ -183,14 +180,7 @@ function ispc(
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    ispcv::Matrix{Float64},
-    ispca::Matrix{Float64},
-    sd::Array{Float64, 3},
-    phd::Array{Float64, 3},
-    s1ph::Array{Float64, 3},
-    s2ph::Array{Float64, 3},
-}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -236,5 +226,8 @@ function ispc(
         s2ph[ch_idx, :, ep_idx] = ispc_data.s2ph
     end
 
-    return (; ispcv, ispca, sd, phd, s1ph, s2ph)
+    return _result(
+        NA.CONNECTIVITY, :ispc, obj1, ch1, obj2, ch2, (; ispcv, ispca, sd, phd, s1ph, s2ph);
+        ep = ep1,
+    )
 end

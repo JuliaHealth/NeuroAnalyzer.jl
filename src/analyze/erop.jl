@@ -42,14 +42,14 @@ The two-column layout allows direct comparison between the "evoked" power (colum
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.SPECTRUM`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `p::Matrix{Float64}`: powers, shape `(frequencies, 1)` or `(frequencies, 2)`
 - `f::Vector{Float64}`: frequencies
 
 # See also
 
-`eros()`, `plot_erop()`, `psd()`
+`plot(spectrum)`, `eros()`, `plot_erop()`, `psd()`
 """
 function erop(
     obj::NA.NEURO;
@@ -65,10 +65,7 @@ function erop(
     demean::Bool = true,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::@NamedTuple{
-    p::Matrix{Float64},
-    f::Vector{Float64},
-}
+)::NA.SPECTRUM
     # validate
     isempty(ch) && throw(ArgumentError("No channels selected."))
     # exactly one channel, not a bad channel if excluded
@@ -101,5 +98,6 @@ function erop(
         p = mean(p; dims = 2)
     end
 
-    return (; p, f)
+    chi = _get_ch(obj, ch, exclude_bad_channels)
+    return _result(NA.SPECTRUM, :erop, obj, chi, (; p, f); method, db)
 end

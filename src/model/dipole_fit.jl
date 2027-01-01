@@ -261,7 +261,7 @@ The shape of the head is not taken into account; for localization in the brain u
 
 # See also
 
-`plot_dipole()`, `export_dip()`, `forward()`, `apply_inverse()`
+`plot(dipole)`, `export_dip()`, `forward()`, `apply_inverse()`
 
 # Examples
 
@@ -395,7 +395,7 @@ Fit a single equivalent current dipole to MEG and/or EEG data with a boundary el
 
 # See also
 
-`plot_dipole()`, `export_dip()`, `forward()`, `apply_inverse()`
+`plot(dipole)`, `export_dip()`, `forward()`, `apply_inverse()`
 """
 function dipole_fit(
     s::AbstractMatrix{<:Real},
@@ -455,7 +455,7 @@ Fit a single equivalent current dipole to EEG data with a 3-layer boundary eleme
 
 # See also
 
-`plot_dipole()`, `export_dip()`, `forward()`, `apply_inverse()`
+`plot(dipole)`, `export_dip()`, `forward()`, `apply_inverse()`
 """
 function dipole_fit(
     s::AbstractMatrix{<:Real},

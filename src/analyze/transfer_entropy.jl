@@ -226,7 +226,7 @@ It is estimated with the k-nearest neighbor estimator of the conditional mutual 
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `te::Matrix{Float64}`: transfer entropy (bits), shape (channels, channels); `te[i, j]`: i → j
 - `te_eff::Matrix{Float64}`: effective transfer entropy: `te` minus the mean of the permutations, which removes the bias of the estimator (`NaN` if `nperm = 0`)
@@ -246,7 +246,7 @@ Named tuple:
 
 # See also
 
-`granger()`, `granger_spectral()`, `plot_granger()`
+`plot(connectivity)`, `granger()`, `granger_spectral()`, `plot_granger()`
 
 # Examples
 
@@ -274,13 +274,7 @@ function transfer_entropy(
     rng::AbstractRNG = Random.MersenneTwister(42),
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::@NamedTuple{
-    te::Matrix{Float64},
-    te_eff::Matrix{Float64},
-    p_perm::Matrix{Float64},
-    p_perm_adj::Matrix{Float64},
-    labels::Vector{String},
-}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     length(ch) >= 2 || throw(ArgumentError("At least 2 channels must be selected."))
@@ -290,5 +284,7 @@ function transfer_entropy(
         lag, dsrc, dtrg, tau, k, nperm, rng,
         spans = _good_spans(obj, ch, exclude_bad_segments),
     )
-    return (; r..., labels = labels(obj)[ch])
+    return _result(
+        NA.CONNECTIVITY, :transfer_entropy, obj, ch, (; r..., labels = labels(obj)[ch]),
+    )
 end

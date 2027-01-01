@@ -393,7 +393,7 @@ Values near the edges of each epoch, within the cone of influence (`coi`: the e-
 
 # Returns
 
-Named tuple:
+`NeuroAnalyzer.SPECTROGRAM`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
 
 - `coh::Array{ComplexF64, 3}`: wavelet coherence, shape (channels, frequencies, time points)
 - `imcoh::Array{Float64, 3}`: imaginary part of wavelet coherence
@@ -404,14 +404,14 @@ Named tuple:
 
 # See also
 
-`coherence()`, `plot_heatmap()`, `coi_mask()`
+`plot(spectrogram)`, `coherence()`, `plot_heatmap()`, `coi_mask()`
 
 # Examples
 
 ```julia
 e = epoch(eeg; ep_len = 10)
 w = wcoherence(e, e; ch1 = "F3", ch2 = "F4", ep1 = 1, ep2 = 1, flim = (1, 40))
-plot_heatmap(w.msc[1, :, :]; x = w.t, y = w.f, title = "F3-F4")
+plot(w)
 ```
 """
 function wcoherence(
@@ -427,14 +427,7 @@ function wcoherence(
     ts::Real = 1,
     ss::Real = 0.6,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::@NamedTuple{
-    coh::Array{ComplexF64, 3},
-    imcoh::Array{Float64, 3},
-    msc::Array{Float64, 3},
-    f::Vector{Float64},
-    t::Vector{Float64},
-    coi::Vector{Float64},
-} where {T <: CWT}
+)::NA.SPECTROGRAM where {T <: CWT}
     ep1 = vcat(_ep(obj1, ep1))
     ep2 = vcat(_ep(obj2, ep2))
     # validate
@@ -453,7 +446,7 @@ function wcoherence(
     epoch_len(obj1) == epoch_len(obj2) ||
         throw(ArgumentError("OBJ1 and OBJ2 must have the same epoch lengths."))
 
-    return _wcoherence(
+    r = _wcoherence(
         @view(obj1.data[ch1, :, ep1]),
         @view(obj2.data[ch2, :, ep2]);
         fs = sr(obj1),
@@ -463,4 +456,6 @@ function wcoherence(
         ts = ts,
         ss = ss,
     )
+
+    return _result(NA.SPECTROGRAM, :wcoherence, obj1, ch1, obj2, ch2, r)
 end

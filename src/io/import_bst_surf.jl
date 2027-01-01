@@ -17,7 +17,7 @@ Brainstorm stores surfaces in meters, in its subject coordinate system (SCS, the
 
 # See also
 
-`import_bst_mri()`, `import_ft_surf()`, `plot_surface()`
+`import_bst_mri()`, `import_ft_surf()`, `plot(srf)`
 """
 function import_bst_surf(file_name::String)::NA.SURFACE
     # validate

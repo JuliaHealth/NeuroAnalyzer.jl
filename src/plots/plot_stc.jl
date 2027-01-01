@@ -1,11 +1,9 @@
-export plot_stc
-
 """
-    plot_stc(stc, srf; <keyword arguments>)
+    plot(stc, srf; <keyword arguments>)
 
 Plot a source estimate of a cortical source space on the full surfaces of the subject (e.g. `?h.white`, `?h.pial` or `?h.inflated`, `import_surf()`, `import_inflated()`), over time: the values are spread from the sources to the vertices of the surface by `stc_surface()` (smoothing over the surface, or the nearest source; computed once for all time points).
 
-- `gui = true`: interactive window with a time slider, a play/pause button and the time course of the peak source (the source with the largest value over all time points; the vertical line marks the time shown); keys of `plot_surface()` (views, `s`: save as PNG), `←`/`→`: previous/next time point, `space`: play/pause
+- `gui = true`: interactive window with a time slider, a play/pause button and the time course of the peak source (the source with the largest value over all time points; the vertical line marks the time shown); keys of `plot(srf)` (views, `s`: save as PNG), `←`/`→`: previous/next time point, `space`: play/pause
 - `gui = false`: the figure at the time point `t` (first of `t`)
 - `file_name`: animation over the time points `t` (all time points if `t` is one time point) saved as a video (`.mp4`, `.mkv`, `.webm`) or `.gif` file
 
@@ -33,16 +31,24 @@ Plot a source estimate of a cortical source space on the full surfaces of the su
 
 # See also
 
-`apply_inverse()`, `import_stc()`, `stc_surface()`, `plot_surface()`
+`apply_inverse()`, `import_stc()`, `stc_surface()`, `plot(srf)`
 
 # Examples
 
 ```julia
 stc = import_stc("audvis-lh.stc", import_src("oct-6-src.fif"); units = "dSPM")
-plot_stc(stc, import_surf("lh.inflated"); smooth = 10, gui = false)
+plot(stc, import_surf("lh.inflated"); smooth = 10, gui = false)
 ```
 """
-function plot_stc(
+function plot(
+    stc::NA.SOURCEESTIMATE,
+    srf::Union{NA.SURFACE, AbstractVector{NA.SURFACE}};
+    kwargs...,
+)::Union{Nothing, GLMakie.Figure}
+    return _plot_stc(stc, srf; kwargs...)
+end
+
+function _plot_stc(
     stc::NA.SOURCEESTIMATE,
     srf::Union{NA.SURFACE, AbstractVector{NA.SURFACE}};
     t::Union{Int64, AbstractVector{<:Integer}} = 1,
@@ -126,7 +132,7 @@ function plot_stc(
     ti = Observable(t0)
     col = lift(vals_at, ti)
     ttl = lift(i -> isempty(title) ? "$label at $(ms(i)) ms" : title, ti)
-    GLMakie.activate!(; title = "plot_stc()")
+    GLMakie.activate!(; title = "plot(): source estimate")
     fig = GLMakie.Figure(; size = (850, 850))
     ax = GLMakie.Axis3(
         fig[1, 1];

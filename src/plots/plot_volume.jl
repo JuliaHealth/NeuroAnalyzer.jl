@@ -1,50 +1,5 @@
-export plot_volume
-
-"""
-    plot_volume(mri; <keyword arguments>)
-
-Plot an MRI volume in 3D: three orthogonal slices, maximum intensity projection or volume rendering, optionally restricted to a mask (e.g. the brain) or showing a segmentation (label volume, e.g. FreeSurfer `aseg.mgz`).
-
-The volume is shown in the closest RAS orientation (voxel axes permuted and flipped, no resampling; coordinates in mm are approximate for oblique volumes). With `gui = true` the plot is shown in an interactive window: rotate (left mouse button), zoom (mouse wheel), pan (right mouse button), sliders to move the slices in the 3D and 2D views and a click in a 2D view (or a drag with the left button held) to move the crosshair to the mouse position (`mode = :slices`) and keyboard shortcuts: `HOME` (initial view), `r` (right), `l` (left), `f` (front), `b` (back), `t` (top), `s` (save as PNG).
-
-# Arguments
-
-- `mri::NeuroAnalyzer.MRI`: MRI volume(s)
-- `mode::Symbol=:slices`: plot type:
-    - `:slices`: sagittal, coronal and axial slices through `pos`, in 3D and in three 2D views (lateral, front, top)
-    - `:mip`: maximum intensity projection (brightest voxel along each line of sight)
-    - `:volume`: volume rendering (semi-transparent; low intensities and voxels outside `mask` are transparent)
-- `volume::Int64=1`: volume to plot
-- `pos::AbstractVector{<:Real}=[0, 0, 0]`: point (x, y, z in mm, in the frame of the volume) the slices pass through (`mode = :slices`); if it is outside the volume, the centre of the volume is used
-- `mask::Union{Nothing, NeuroAnalyzer.MRI, AbstractArray{Bool, 3}}=nothing`: show only the voxels inside the mask: an `MRI` on the same voxel grid (voxels > 0, e.g. `brainmask.mgz` or a binary NIfTI mask) or a Boolean array of the size of the volume
-- `labels::Bool=false`: the volume is a segmentation: voxel values are integer labels (0: background), each label is shown in its own color (`mode = :slices` or `:volume`)
-- `lut::Union{Nothing, AbstractDict}=nothing`: colors of the labels (label => color, e.g. `17 => :gold`); labels not in `lut` get colors of a categorical color map
-- `select::Union{Nothing, AbstractVector{<:Integer}}=nothing`: labels to show; `nothing`: all labels except 0
-- `cmap::Symbol=:grays`: color map (intensities)
-- `clim::Union{Nothing, Tuple{Real, Real}}=nothing`: intensity limits; `nothing`: minimum and maximum of the (masked) volume
-- `alpha::Float64=1.0`: opacity (0.0-1.0) of the slices; density of the volume rendering
-- `cb::Bool=false`: show colorbar (intensities)
-- `axes::Bool=true`: show axes (coordinates in mm)
-- `cam::Tuple{Real, Real}=(20, 45)`: camera position as (elevation, azimuth) in degrees
-- `title::String=""`: plot title
-- `gui::Bool=true`: if `true`, keep window open and interactive
-
-# Returns
-
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
-
-# See also
-
-`plot_slices()`, `plot_surface()`, `import_nifti()`
-
-# Examples
-
-```julia
-mri = import_mgh("T1.mgz")
-plot_volume(mri; mode = :slices, gui = false)
-```
-"""
-function plot_volume(
+# volume in 3D, see plot(mri)
+function _plot_volume(
     mri::NA.MRI;
     mode::Symbol = :slices,
     volume::Int64 = 1,
@@ -145,7 +100,7 @@ function plot_volume(
     edg = [(ctr[d][1] - a[d, d] / 2, ctr[d][end] + a[d, d] / 2) for d = 1:3]
 
     # prepare plot
-    GLMakie.activate!(; title = "plot_volume()")
+    GLMakie.activate!(; title = "plot(): MRI volume")
     dark = mode !== :slices
     fig = GLMakie.Figure(;
         size = mode === :slices ? (1200, 1100) : (900, 900),

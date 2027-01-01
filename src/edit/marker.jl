@@ -511,7 +511,7 @@ With `thr`, events are detected in an analog channel (e.g. photodiode, microphon
 
 # See also
 
-`add_marker()`, `edit()`, `delete_marker()`, `plot_markers()`
+`add_marker()`, `edit()`, `delete_marker()`, `plot(obj, :markers)`
 
 # Examples
 
@@ -570,7 +570,7 @@ With `thr`, events are detected in an analog channel (e.g. photodiode, microphon
 
 # See also
 
-`add_marker()`, `edit()`, `delete_marker()`, `plot_markers()`
+`add_marker()`, `edit()`, `delete_marker()`, `plot(obj, :markers)`
 
 # Examples
 

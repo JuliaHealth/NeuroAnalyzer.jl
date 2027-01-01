@@ -53,11 +53,13 @@ CS = (s1 · s2) / (‖s1‖ · ‖s2‖) ∈ [-1, 1]
 
 # Returns
 
-- `Matrix{Float64}`: cosine similarity values, shape (channels, epochs)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `cs::Matrix{Float64}`: cosine similarity values, shape `(pairs, epochs)`
 
 # See also
 
-`corm()`, `covm()`, `corr()`
+`plot(connectivity)`, `corm()`, `covm()`, `corr()`
 """
 function cosim(
     obj1::NA.NEURO,
@@ -68,7 +70,7 @@ function cosim(
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::Matrix{Float64}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -106,7 +108,7 @@ function cosim(
         )
     end
 
-    return cs
+    return _result(NA.CONNECTIVITY, :cosim, obj1, ch1, obj2, ch2, (; cs); ep = ep1)
 end
 
 """
@@ -129,18 +131,20 @@ CS = (s1 · s2) / (‖s1‖ · ‖s2‖) ∈ [-1, 1]
 
 # Returns
 
-- `Array{Float64, 3}`: cosine similarity values, shape (channels, channels, epochs)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `cs::Array{Float64, 3}`: cosine similarity values, shape `(channels, channels, epochs)`
 
 # See also
 
-`corm()`, `covm()`, `corr()`
+`plot(connectivity)`, `corm()`, `covm()`, `corr()`
 """
 function cosim(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     exclude_bad_channels::Bool = _exclude_bad_channels(),
     exclude_bad_segments::Bool = _exclude_bad_segments(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -167,5 +171,5 @@ function cosim(
     end
 
     # mirror the lower triangle to the upper triangle to produce the full symmetric matrix
-    return _copy_lt2ut(cs)
+    return _result(NA.CONNECTIVITY, :cosim, obj, ch, (; cs = _copy_lt2ut(cs)))
 end

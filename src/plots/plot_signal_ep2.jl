@@ -1,38 +1,5 @@
-export plot_ep
-
-"""
-    plot_ep(obj1, obj2; <keyword arguments>)
-
-Plot two epoched signals overlaid for comparison (any channel types). Both objects must have the same channels, units, sampling rate, number of epochs and epoch time; both signals of a channel are drawn with the same amplitude scale, computed from the first signal.
-
-# Arguments
-
-- `obj1::NeuroAnalyzer.NEURO`: input NEURO object, will be drawn in blue
-- `obj2::NeuroAnalyzer.NEURO`: input NEURO object, will be drawn in black
-- `ch::Union{String, Vector{String}, Regex}="all"`: channel name(s)
-- `ep::Int64=1`: first epoch to display
-- `xlabel::String="default"`: x-axis label
-- `ylabel::String="default"`: y-axis label
-- `title::String="default"`: plot title
-- `scale::Bool=true`: if `true`, draw scale reference
-- `time_axis::Symbol=:s`: labels of the time axis: `:s` (seconds from the start of the signal), `:hms` (the same as hh:mm:ss) or `:clock` (time of day, from the start time of the recording, `obj.header.recording[:recording_time]`, and the onsets of the signal and of its epochs, `obj.epochs.onset`; an error if the start time is not known); the times of `obj1` are used
-- `group_ch::Bool=true`: if `true`, group channels by type (e.g. EEG, EOG, ECG)
-- `color_ch::Bool=false`: if `true`, color the channel labels by channel type (EEG blue, MEG and gradiometers green, magnetometers violet, EOG brown, ECG orange, EMG purple; HbO red, HbR blue, HbT green; reference, trigger and other channels black)
-- `n_channels::Int64=20`: maximum number of visible channels
-- `n_epochs::Int64=5`: maximum number of visible epochs
-- `ep_labels::Bool=true`: if `true`, draw epoch numbers above the plot
-- `res::Int64=1`: resampling factor (draw every `res`-nth sample)
-- `gui::Bool=true`: if `true`, keep window open and interactive
-
-# Returns
-
-- `Union{Nothing, GLMakie.Figure}`: the plotted figure; `nothing` with `gui = true` (the figure is shown in the interactive window)
-
-# See also
-
-`plot_cont()`, `plot()`
-"""
-function plot_ep(
+# epoched signals of two objects, see plot(obj1, obj2)
+function _plot_ep(
     obj1::NA.NEURO,
     obj2::NA.NEURO;
     ch::Union{String, Vector{String}, Regex} = "all",
@@ -58,7 +25,7 @@ function plot_ep(
     n_channels = min(n_channels, nchannels(obj1))
     _check_plot_pair(obj1, obj2)
     ep_n = nepochs(obj1)
-    ep_n > 1 || throw(ArgumentError("Use plot_cont() for continuous objects."))
+    ep_n > 1 || throw(ArgumentError("Objects must be epoched."))
     _check_epochs(obj1, ep)
     n_epochs >= 1 || throw(ArgumentError("n_epochs must be ≥ 1."))
     n_epochs = min(n_epochs, ep_n)

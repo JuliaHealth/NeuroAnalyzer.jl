@@ -3235,7 +3235,7 @@ let e = keep_epoch(e10; ep = 1:9), rng = NA.Random.Xoshiro(2)
     n2 = avg_lateral(a, b; pairs = [("C3", "C4")], type = :ipsi)
     @test n1.data[1, :, 1] ≈ (ar .+ bl) ./ 2 && n2.data[1, :, 1] ≈ (al .+ br) ./ 2
     @test avg_diff(n1, n2).data[1, :, 1] ≈ n.data[2, :, 1]
-    @test plot_avg(n; ch = "C3/C4", gui = false) isa NA.GLMakie.Figure
+    @test plot(n; ch = "C3/C4", gui = false) isa NA.GLMakie.Figure
     # a response of 2 μV contralateral to the event, and a hemisphere difference that cancels out
     u, v = deepcopy(a), deepcopy(b)
     u.data .= 0

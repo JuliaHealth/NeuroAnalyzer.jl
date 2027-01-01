@@ -34,7 +34,7 @@ Latencies, particularly onsets, are difficult to measure in noisy averages of si
 
 # See also
 
-`study_avg_stats()`, `study_avg_quality()`, `study_avg_reliability()`, `plot_study_avg_measures()`, `study_measure!()`, `study_values()`, `avg_measures()`
+`study_avg_stats()`, `study_avg_quality()`, `study_avg_reliability()`, `plot(study, :avg_measures)`, `study_measure!()`, `study_values()`, `avg_measures()`
 
 # Examples
 
@@ -178,7 +178,7 @@ For other designs use the table of `study_avg_measures(; jackknife = true)` in o
 
 # See also
 
-`study_avg_measures()`, `plot_study_avg_measures()`, `study_stats()`, `study_measure!()`, `plot_study_avg()`
+`study_avg_measures()`, `plot(study, :avg_measures)`, `study_stats()`, `study_measure!()`, `plot(study, :avg)`
 
 # Examples
 

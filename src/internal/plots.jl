@@ -477,7 +477,7 @@ end
 """
     _trace_colors(n; <keyword arguments>)
 
-Colors of the traces of a multi-channel line plot (`plot_psd()`, `plot_phs()`, `plot_avg()`).
+Colors of the traces of a multi-channel line plot (`plot_psd()`, `plot_phs()`, `plot()`).
 
 # Arguments
 
@@ -748,6 +748,7 @@ _palette(name::Symbol; mono::Bool) = mono ? _MONO_CMAP : name
 
 """
     _ch_locs_inset!(fig, obj, ch, colors; <keyword arguments>)
+    _ch_locs_inset!(fig, locs, clabels, colors; <keyword arguments>)
 
 Add a head outline with the locations of the plotted channels (`plot_locs(; ps = :s)`), drawn in the colors of their traces, next to or inside the axis of `fig`. Nothing is drawn (with a warning) if locations of the channels are not available.
 
@@ -756,6 +757,7 @@ Add a head outline with the locations of the plotted channels (`plot_locs(; ps =
 - `fig::GLMakie.Figure`: plot (axis at `fig[1, 1]`)
 - `obj::NeuroAnalyzer.NEURO`: plotted object
 - `ch::Union{Integer, AbstractVector{<:Integer}}`: plotted channel(s) (in the order of the traces)
+- `locs::DataFrame`, `clabels::Vector{String}`: channel locations and labels of the plotted channels, instead of `obj` and `ch`
 - `colors::AbstractVector`: trace colors
 - `pos::Symbol=:outside`: inset position:
     - `:outside`: to the right of the axis (top-aligned)
@@ -768,10 +770,19 @@ function _ch_locs_inset!(
     colors::AbstractVector;
     pos::Symbol = :outside,
 )::Nothing
+    return _ch_locs_inset!(fig, obj.locs, labels(obj)[[ch;]], colors; pos = pos)
+end
+
+function _ch_locs_inset!(
+    fig::GLMakie.Figure,
+    locs::DataFrame,
+    clabels::Vector{String},
+    colors::AbstractVector;
+    pos::Symbol = :outside,
+)::Nothing
     _check_var(pos, [:outside, :rt, :lt, :rb, :lb], "pos")
-    ch = ch isa Integer ? [ch] : ch
-    loc_labels = lowercase.(String.(obj.locs[!, :label]))
-    loc_idx = [findfirst(==(lowercase(l)), loc_labels) for l in labels(obj)[ch]]
+    loc_labels = lowercase.(String.(locs[!, :label]))
+    loc_idx = [findfirst(==(lowercase(l)), loc_labels) for l in clabels]
     if isempty(loc_labels) || any(isnothing, loc_idx)
         _warn(
             "Locations of the plotted channels are not available: head inset is not drawn.",
@@ -780,7 +791,7 @@ function _ch_locs_inset!(
     end
 
     pl = plot_locs(
-        obj.locs;
+        locs;
         ch = Vector{Int64}(loc_idx),
         ch_colors = colors,
         ps = :s,

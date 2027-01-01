@@ -83,7 +83,9 @@ Calculate Amplitude Envelope Correlation (AEC) for two NEURO objects.
 
 # Returns
 
-- `Matrix{Float64}`: AEC value, shape (channels, epochs)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `aec::Matrix{Float64}`: AEC value, shape `(pairs, epochs)`
 
 # Notes
 
@@ -93,7 +95,7 @@ With `orthogonalize = true`, the analytic signal of one channel `Y` is orthogona
 
 # See also
 
-`escor()`, `env_cor()`, `pli()`, `plv()`
+`plot(connectivity)`, `escor()`, `env_cor()`, `pli()`, `plv()`
 
 # Examples
 
@@ -117,7 +119,7 @@ function aecor(
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     orthogonalize::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Matrix{Float64}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -154,7 +156,9 @@ function aecor(
         )
     end
 
-    return aec
+    return _result(
+        NA.CONNECTIVITY, :aecor, obj1, ch1, obj2, ch2, (; aec); ep = ep1, orthogonalize,
+    )
 end
 
 """
@@ -171,7 +175,9 @@ Calculate Amplitude Envelope Correlation (AEC) for a NEURO object.
 
 # Returns
 
-- `Array{Float64, 3}`: AEC value, shape `(channels, channels, epochs)`; with `orthogonalize = true` the diagonal is 0 (a channel orthogonalized to itself is 0)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `aec::Array{Float64, 3}`: AEC value, shape `(channels, channels, epochs)`; with `orthogonalize = true` the diagonal is 0 (a channel orthogonalized to itself is 0)
 
 # Notes
 
@@ -179,7 +185,7 @@ See `aecor(obj1, obj2)`.
 
 # See also
 
-`escor()`, `env_cor()`, `pli()`, `plv()`
+`plot(connectivity)`, `escor()`, `env_cor()`, `pli()`, `plv()`
 
 # Examples
 
@@ -187,6 +193,7 @@ See `aecor(obj1, obj2)`.
 alpha = NeuroAnalyzer.filter(eeg; ch = "eeg", fprototype = :fir, ftype = :bp,
     cutoff = (8, 13), bw = 2)
 r = aecor(alpha; ch = "eeg")
+plot(r)
 ```
 """
 function aecor(
@@ -194,7 +201,7 @@ function aecor(
     ch::Union{String, Vector{String}, Regex},
     orthogonalize::Bool = false,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -225,7 +232,9 @@ function aecor(
     end
 
     # mirror the lower triangle to the upper triangle to produce the full symmetric matrix
-    return _copy_lt2ut(aec)
+    return _result(
+        NA.CONNECTIVITY, :aecor, obj, ch, (; aec = _copy_lt2ut(aec)); orthogonalize,
+    )
 end
 
 """
@@ -276,11 +285,13 @@ Calculate Envelope-to-Signal Correlation (ESC) for two NEURO objects.
 
 # Returns
 
-- `Matrix{Float64}`: ESC value, shape (channels, epochs)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `esc::Matrix{Float64}`: ESC value, shape `(pairs, epochs)`
 
 # See also
 
-`aecor()`, `env_cor()`
+`plot(connectivity)`, `aecor()`, `env_cor()`
 """
 function escor(
     obj1::NA.NEURO,
@@ -290,7 +301,7 @@ function escor(
     ep1::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     ep2::Union{Int64, AbstractVector{<:Integer}, Symbol} = :all,
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Matrix{Float64}
+)::NA.CONNECTIVITY
     ep1 = _ep(obj1, ep1)
     ep2 = _ep(obj2, ep2)
     # resolve the channel pairs (user order kept, bad pairs removed)
@@ -326,7 +337,7 @@ function escor(
         )
     end
 
-    return esc
+    return _result(NA.CONNECTIVITY, :escor, obj1, ch1, obj2, ch2, (; esc); ep = ep1)
 end
 
 """
@@ -342,17 +353,19 @@ Calculate Envelope-to-Signal Correlation (ESC) for a NEURO object.
 
 # Returns
 
-- `Array{Float64, 3}`: ESC value, shape `(channels, channels, epochs)`; `[i, j]`: signal of channel i vs envelope of channel j (not symmetric)
+`NeuroAnalyzer.CONNECTIVITY`: the values (used as a named tuple) with the channels, their locations and units, plotted with `plot()`:
+
+- `esc::Array{Float64, 3}`: ESC value, shape `(channels, channels, epochs)`; `[i, j]`: signal of channel i vs envelope of channel j (not symmetric)
 
 # See also
 
-`aecor()`, `env_cor()`
+`plot(connectivity)`, `aecor()`, `env_cor()`
 """
 function escor(
     obj::NA.NEURO;
     ch::Union{String, Vector{String}, Regex},
     exclude_bad_channels::Bool = _exclude_bad_channels(),
-)::Array{Float64, 3}
+)::NA.CONNECTIVITY
     # resolve channel names to integer indices, optionally skipping bad channels
     ch = _get_ch(obj, ch, exclude_bad_channels)
     isempty(ch) && throw(ArgumentError("No channels selected."))
@@ -374,5 +387,5 @@ function escor(
                 cor(@view(obj.data[ch[ch_idx1], :, ep_idx]), @view(e[:, ch_idx2, ep_idx]))
         end
     end
-    return esc
+    return _result(NA.CONNECTIVITY, :escor, obj, ch, (; esc))
 end

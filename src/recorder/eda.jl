@@ -24,7 +24,7 @@ Record electrodermal activity (EDA).
 
 **Work in progress**: tested only with a simulated device; to be checked with the Arduino and the GSR sensor.
 
-EDA (also known as Galvanic Skin Response / skin conductance) is recorded using a Grove GSR sensor via an Arduino connected over a virtual serial port. The signal is plotted during the recording, see `plot_cont()`.
+EDA (also known as Galvanic Skin Response / skin conductance) is recorded using a Grove GSR sensor via an Arduino connected over a virtual serial port. The signal is plotted during the recording, see `plot()`.
 
 The recording is started with the button RECORD. The window closes at the end of the recording; if it is closed earlier, the samples recorded so far are returned. For a recording during a test, see `recorder()`.
 

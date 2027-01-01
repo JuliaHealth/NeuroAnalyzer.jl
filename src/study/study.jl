@@ -462,7 +462,7 @@ end
 """
     study_overview(study; <keyword arguments>)
 
-Overview of the study recordings: which subjects have data of which sessions and conditions, the number of epochs of each recording and condition, and the bad channels of each recording. Each recording is loaded (as in `study_check()`), so the overview does not require measures; plot: `plot_study_overview()`.
+Overview of the study recordings: which subjects have data of which sessions and conditions, the number of epochs of each recording and condition, and the bad channels of each recording. Each recording is loaded (as in `study_check()`), so the overview does not require measures; plot: `plot(study, :overview)`.
 
 # Arguments
 
@@ -482,7 +482,7 @@ Named tuple:
 
 # See also
 
-`study_create()`, `study_bids()`, `study_check()`, `study_files()`, `study_measure!()`, `plot_study_overview()`, `artifact_table()`
+`study_create()`, `study_bids()`, `study_check()`, `study_files()`, `study_measure!()`, `plot(study, :overview)`, `artifact_table()`
 """
 function study_overview(
     study::NA.STUDY;

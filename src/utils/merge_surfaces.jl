@@ -8,7 +8,7 @@ Merge surfaces into one `NeuroAnalyzer.SURFACE` object, e.g. the left and right 
 
 - vertices: the vertices of the surfaces, one after the other; triangles: renumbered accordingly
 - values: the per-vertex values present in all surfaces with the same number of components (e.g. `:sulc` and `:curv` of both hemispheres); other values are not kept
-- atlas labels (`surface_annot!()`): the regions of the surfaces are joined in one table (`header[:regions]`; regions with the same name and color, e.g. of both hemispheres, are one region) and the labels refer to this table, so `plot_surface()` shows the regions of all surfaces in their colors
+- atlas labels (`surface_annot!()`): the regions of the surfaces are joined in one table (`header[:regions]`; regions with the same name and color, e.g. of both hemispheres, are one region) and the labels refer to this table, so `plot(srf)` shows the regions of all surfaces in their colors
 - header: `:surfaces` (the headers of the merged surfaces) and `:vertices` (for each surface, the range of its vertices in the merged surface, e.g. to assign or extract per-vertex values of one hemisphere)
 
 All surfaces must be in the same coordinate frame (see `surface_transform()`).
@@ -23,7 +23,7 @@ All surfaces must be in the same coordinate frame (see `surface_transform()`).
 
 # See also
 
-`import_surf()`, `plot_surface()`
+`import_surf()`, `plot(srf)`
 """
 function merge_surfaces(srfs::AbstractVector{NA.SURFACE})::NA.SURFACE
     # validate

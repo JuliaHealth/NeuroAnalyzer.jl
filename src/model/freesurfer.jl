@@ -101,7 +101,7 @@ Steps whose files are already in the folder of the subject are not repeated, so 
 
 Files saved in the folder of the subject, besides those of `recon-all`: `bem/watershed/` (surfaces of `mri_watershed`), `bem/inner_skull.surf`, `bem/outer_skull.surf`, `bem/outer_skin.surf` (after the repair; if they exist, they are used instead, so they can be corrected by hand) and `bem/<subject>-na-bem-sol.fif` (model with the solution, `import_bem()`). The output of FreeSurfer is in `scripts/run_freesurfer.log`.
 
-`Warning:` check the surfaces on the MRI before using them (`plot_slices()`). The skull is hardly visible in T1-weighted images, so its surfaces are approximate, and wrong where a part of the head is outside the image. The landmarks are estimated from the average head and may be wrong by several mm: replace them with landmarks marked on the MRI if possible.
+`Warning:` check the surfaces on the MRI before using them (`plot(mri)`). The skull is hardly visible in T1-weighted images, so its surfaces are approximate, and wrong where a part of the head is outside the image. The landmarks are estimated from the average head and may be wrong by several mm: replace them with landmarks marked on the MRI if possible.
 
 # Arguments
 
