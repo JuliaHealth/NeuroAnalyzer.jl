@@ -74,7 +74,7 @@ function _ica_decompose(
 
     for tol in tols
         # attempt fit with current tolerance
-        w = _fastica!(randn(rng, eltype(s), n, n), z, functor, iter, tol)
+        w = _fastica!(randn(rng, Float64, n, n), z, functor, iter, tol)
         if isnothing(w)
             # not converged
             _progress_bar() && next!(progbar)

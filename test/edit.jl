@@ -2803,4 +2803,11 @@ let o = keep_epoch(epoch(e10_c; ep_len = 1); ep = 1:2), N = NA
     end
 end
 
+@info "Test: keep_epoch!() with :all and StepRange"
+e_ke = deepcopy(e10)
+keep_epoch!(e_ke; ep = :all)
+@test nepochs(e_ke) == nepochs(e10)
+keep_epoch!(e_ke; ep = 1:2:5)
+@test nepochs(e_ke) == 3
+
 true
