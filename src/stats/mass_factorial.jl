@@ -26,6 +26,7 @@ Covariates:
 - `between::NamedTuple=(;)`: between-subject factors: the level of each subject, e.g. `(group = ["p", "p", "c", "c"], sex = ["f", "m", "f", "m"])`; there must be subjects in all combinations of the levels
 - `within::NamedTuple=(;)`: within-subject factors: their numbers of levels, in the order of the dimensions of `x`, e.g. `(stimulus = 2, attention = 3)`
 - `covariates::NamedTuple=(;)`: covariates: the value of each subject, e.g. `(age = [23, 41, 35, 28],)`
+- `weights::NamedTuple=(;)`: contrasts of factors: a weight of each level (in the order of the data, for within-subject factors of the dimension; their sum must be 0), e.g. `(visit = [-1, 0, 1],)` (linear trend over 3 visits) or `(group = [1, -0.5, -0.5],)` (the first group against the mean of the other ones): all effects with this factor are those of the contrast, with 1 degree of freedom for this factor. The weights are scaled, so that the sum of the positive ones is 1: the estimated effect is the difference between two weighted means of the levels
 - `sphericity::Symbol=:gg`: correction of the degrees of freedom of the within-subject effects: `:gg` (Greenhouse-Geisser), `:hf` (Huynh-Feldt, Lecoutre 1991, as R car and afex) or `:none`
 
 # Returns
@@ -63,6 +64,11 @@ a.age.r, a.age.p
 a = mass_anova(randn(12, 50);
     between = (group = repeat(["p", "c"]; inner = 6),), covariates = (age = age,))
 a.group.p, a.group_x_age.p
+# linear trend over 3 visits, its difference between the groups
+a = mass_anova(randn(12, 3, 50);
+    between = (group = repeat(["p", "c"]; inner = 6),), within = (visit = 3,),
+    weights = (visit = [-1, 0, 1],))
+a.visit.p, a.group_x_visit.p
 ```
 
 # References
@@ -74,10 +80,11 @@ function mass_anova(
     between::NamedTuple = (;),
     within::NamedTuple = (;),
     covariates::NamedTuple = (;),
+    weights::NamedTuple = (;),
     sphericity::Symbol = :gg,
 )::NamedTuple
     _check_var(sphericity, [:gg, :hf, :none], "sphericity")
-    des = _mf_design(x, between, within, covariates)
+    des = _mf_design(x, between, within, covariates; weights)
     sz = size(x)[(2 + length(within)):end]
     fs = [des.bn; des.wn]
     effs = [
@@ -107,10 +114,13 @@ end
 # within-subject factors (`wn`, `wk`), group (cell of the between-subject factors, the first
 # factor changes fastest) of each subject (`g`), number of groups (`ng`), names of the covariates
 # (`cn`), their standardized values (`C`: subjects × covariates) and standard deviations (`cs`);
+# contrasts of the levels of each factor in the effects that include it (`bL`, `wL`: orthonormal, of
+# the hypothesis; `bl`, `wl`: of the estimate; see _mf_contrasts());
 # `unit`: rows of the data ("observations": linear mixed model, also without factors)
 function _mf_design(
     x::AbstractArray, between::NamedTuple, within::NamedTuple,
     covariates::NamedTuple = (;);
+    weights::NamedTuple = (;),
     unit::String = "subjects",
 )::NamedTuple
     bn, wn = collect(Symbol, keys(between)), collect(Symbol, keys(within))
@@ -173,7 +183,42 @@ function _mf_design(
                 ),
             )
     end
-    return (; bn, bk, wn, wk, g, ng, cn, C, cs)
+    issubset(keys(weights), [bn; wn]) || throw(
+        ArgumentError(
+            "weights must be given for factors ($(join(repr.([bn; wn]), ", "))).",
+        ),
+    )
+    bc = [_mf_contrasts(k, get(weights, f, nothing), f) for (f, k) in zip(bn, bk)]
+    wc = [_mf_contrasts(k, get(weights, f, nothing), f) for (f, k) in zip(wn, wk)]
+    return (;
+        bn, bk, wn, wk, g, ng, cn, C, cs,
+        bL = Matrix{Float64}[c[1] for c in bc], bl = Matrix{Float64}[c[2] for c in bc],
+        wL = Matrix{Float64}[c[1] for c in wc], wl = Matrix{Float64}[c[2] for c in wc],
+    )
+end
+
+# contrasts of the `k` levels of the factor `f`: orthonormal contrasts of all levels and the contrast
+# of the estimate (the first level − the second level), or, with weights, their contrast
+function _mf_contrasts(k::Int64, w, f::Symbol)::Tuple{Matrix{Float64}, Matrix{Float64}}
+    isnothing(w) && return _mt_contrasts(k), _mf_first2(k)
+    v = reshape(_mf_weights(w, k, f), :, 1)
+    return v ./ norm(v), v
+end
+
+# valid weights of the `k` levels of the factor `f`, the sum of the positive ones: 1
+function _mf_weights(w, k::Int64, f::Symbol)::Vector{Float64}
+    w isa AbstractVector{<:Real} && length(w) == k && all(isfinite, w) || throw(
+        ArgumentError(
+            "The weights of $f must be a vector with a number for each of $k levels.",
+        ),
+    )
+    s = sum(x -> max(x, 0.0), w; init = 0.0)
+    s > 0 && abs(sum(w)) <= 1e-8 * s || throw(
+        ArgumentError("The weights of $f must have the sum 0 and must not be all 0."),
+    )
+    # (without rounding errors of the sum, e.g. of 1/3)
+    v = w ./ s
+    return v .- (v .!= 0) .* (sum(v) / count(!=(0), v))
 end
 
 # factors and covariate of the effect (`:interaction`: of all factors; without factors: the
@@ -210,7 +255,8 @@ _mf_kron(M::Vector{Matrix{Float64}})::Matrix{Float64} =
 # - `pid`: design of each point (number in `D`), see `_mf_basis()`
 # - `db`, `dw`: degrees of freedom of the between- and within-subject part, `df`: residual degrees of
 #   freedom of the complete data (between subjects; 0: no test)
-# - `c`: contrast of the cells (1 degree of freedom: the first level − the second level)
+# - `c`: contrast of the cells (1 degree of freedom: the first level − the second level, or that of
+#   the weights)
 # - `rows`: permutations of subjects (effects with between-subject factors or covariates) or sign flips
 function _mf_model(x::AbstractArray{<:Real}, des::NamedTuple, e::Vector{Symbol})::NamedTuple
     n = size(x, 1)
@@ -219,14 +265,13 @@ function _mf_model(x::AbstractArray{<:Real}, des::NamedTuple, e::Vector{Symbol})
     inw = in.(des.wn, Ref(e))
     # within-subject part
     Q = _mf_kron([
-        i ? _mt_contrasts(k) * _mt_contrasts(k)' : fill(1 / k, k, 1)
-        for (i, k) in zip(inw, des.wk)
+        i ? L * L' : fill(1 / size(L, 1), size(L, 1), 1)
+        for (i, L) in zip(inw, des.wL)
     ])
     Y = reshape(permutedims(X, (1, 3, 2)), n * np, :) * Q
     Z = permutedims(reshape(Y, n, np, :), (1, 3, 2))
     # between-subject part
     L, l, cv, sep = _mf_hypothesis(des, e)
-    wk = des.wk[inw]
     basis = ok -> _mf_basis(des, ok, L, l, cv, sep)
     full = basis(trues(n))
     D = [full]
@@ -242,8 +287,9 @@ function _mf_model(x::AbstractArray{<:Real}, des::NamedTuple, e::Vector{Symbol})
         all(ok) || (Z[.!ok, :, j] .= 0)
     end
     return (;
-        Z, pid, D, df = full.df, db = size(L, 2), dw = prod(wk .- 1; init = 1),
-        c = vec(_mf_kron([_mf_first2(k) for k in wk])), rows = sep || !isnothing(cv),
+        Z, pid, D, df = full.df, db = size(L, 2),
+        dw = prod(size.(des.wL[inw], 2); init = 1),
+        c = vec(_mf_kron(des.wl[inw])), rows = sep || !isnothing(cv),
     )
 end
 
@@ -252,8 +298,8 @@ end
 # factors), number of the covariate (`cv`), `sep`: the effect has between-subject factors
 function _mf_hypothesis(des::NamedTuple, e::Vector{Symbol})
     inb = in.(des.bn, Ref(e))
-    L = _mf_kron([i ? _mt_contrasts(k) : ones(k, 1) for (i, k) in zip(inb, des.bk)])
-    l = _mf_kron([i ? _mf_first2(k) : fill(1 / k, k, 1) for (i, k) in zip(inb, des.bk)])
+    L = _mf_kron([i ? M : ones(k, 1) for (i, M, k) in zip(inb, des.bL, des.bk)])
+    l = _mf_kron([i ? M : fill(1 / k, k, 1) for (i, M, k) in zip(inb, des.bl, des.bk)])
     return L, vec(l), findfirst(in(e), des.cn), any(inb)
 end
 

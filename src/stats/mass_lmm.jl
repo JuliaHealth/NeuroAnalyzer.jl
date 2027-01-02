@@ -21,6 +21,7 @@ The variances are estimated by restricted maximum likelihood (REML), the effects
 - `subject::AbstractVector`: subject of each observation
 - `factors::NamedTuple=(;)`: factors: the level of each observation, e.g. `(group = ["p", "p", "c", "c"], visit = [1, 2, 1, 2])`; there must be observations in all combinations of the levels
 - `covariates::NamedTuple=(;)`: covariates: the value of each observation, e.g. `(severity = [23, 12, 35, 28],)`
+- `weights::NamedTuple=(;)`: contrasts of factors: a weight of each level (in the order of the data; their sum must be 0), e.g. `(visit = [-1, 0, 1],)` (linear trend over 3 visits) or `(group = [1, -0.5, -0.5],)` (the first group against the mean of the other ones): all effects with this factor are those of the contrast, with 1 degree of freedom for this factor. The weights are scaled, so that the sum of the positive ones is 1: the estimated effect is the difference between two weighted means of the levels
 
 # Returns
 
@@ -30,7 +31,7 @@ Named tuple, for each effect a named tuple (names of the effects as in `mass_ano
 - `df1::Array{Float64}`, `df2::Array{Float64}`: degrees of freedom
 - `p::Array{Float64}`: p-values (uncorrected for multiple comparisons)
 - `icc::Array{Float64}`: intraclass correlation: the proportion of the variance between the subjects, of the variance not explained by the factors and covariates
-- effects with 1 degree of freedom also `est::Array{Float64}`, `se::Array{Float64}`: estimate and its standard error: difference of the means (the first level − the second level, in the order of the data; interactions: difference of the differences), slope of the covariate or mean
+- effects with 1 degree of freedom also `est::Array{Float64}`, `se::Array{Float64}`: estimate and its standard error: difference of the means (the first level − the second level, in the order of the data; interactions: difference of the differences; with `weights`: the contrast), slope of the covariate or mean
 
 # Notes
 
@@ -57,6 +58,9 @@ m.group_x_visit.p
 # symptom severity at each visit
 m = mass_lmm(x; subject = subject, covariates = (severity = rand(10:30, 16),))
 m.severity.est, m.severity.p
+# linear trend over the visits
+m = mass_lmm(x; subject = subject, factors = (visit = visit,), weights = (visit = [-1, 0, 1],))
+m.visit.p
 ```
 
 # References
@@ -69,8 +73,9 @@ function mass_lmm(
     subject::AbstractVector,
     factors::NamedTuple = (;),
     covariates::NamedTuple = (;),
+    weights::NamedTuple = (;),
 )::NamedTuple
-    des, sub = _ml_design(x, subject, factors, covariates)
+    des, sub = _ml_design(x, subject, factors, covariates; weights)
     sz = size(x)[2:end]
     fs = des.bn
     effs = [
@@ -91,7 +96,8 @@ end
 
 # design (see _mf_design()) and the number of the subject of each observation
 function _ml_design(
-    x::AbstractArray, subject::AbstractVector, factors::NamedTuple, covariates::NamedTuple,
+    x::AbstractArray, subject::AbstractVector, factors::NamedTuple, covariates::NamedTuple;
+    weights::NamedTuple = (;),
 )
     length(subject) == size(x, 1) || throw(
         ArgumentError(
@@ -105,7 +111,7 @@ function _ml_design(
     )
     :intercept in (keys(factors)..., keys(covariates)...) &&
         throw(ArgumentError("intercept is not a name of a factor or covariate."))
-    des = _mf_design(x, factors, (;), covariates; unit = "observations")
+    des = _mf_design(x, factors, (;), covariates; weights, unit = "observations")
     return des, Int64.(indexin(subject, unique(subject)))
 end
 

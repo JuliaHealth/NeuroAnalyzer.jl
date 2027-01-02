@@ -1114,6 +1114,78 @@ for kw in (
 end
 @test_throws ArgumentError mass_perm(lm_b, lm_b; subject = lm_cs)
 
+@info "Test: contrasts of the levels (weights)"
+# within subjects: one-sample t-test of the weighted sum of the levels
+cw_x = randn(Xoshiro(1), 12, 2, 3, 20)
+cw_w = [1, -0.5, -0.5]
+cw_g = repeat(["a", "b", "c"]; outer = 4)
+cw_d = dropdims(
+    sum(reshape(cw_w, 1, 1, 3) .* mean(cw_x; dims = 2); dims = (2, 3));
+    dims = (2, 3),
+)
+cw_k = (; within = (s = 2, v = 3), weights = (v = cw_w,))
+r = mass_anova(cw_x; cw_k...)
+@test r.v.f ≈ mass_ttest(cw_d).t .^ 2 && r.v.p ≈ mass_ttest(cw_d).p
+@test all(==(1), r.v.df1) && all(==(11), r.v.df2) && all(==(1), r.v.eps)
+@test r.s.f ≈ mass_anova(cw_x; within = (s = 2, v = 3)).s.f
+# its interaction with the other factor
+cw_i = dropdims(
+    sum(reshape(cw_w, 1, 1, 3) .* (cw_x[:, 1:1, :, :] .- cw_x[:, 2:2, :, :]);
+        dims = (2, 3)); dims = (2, 3))
+@test r.s_x_v.f ≈ mass_ttest(cw_i).t .^ 2
+# signed t, exact permutation test, tail; the scale of the weights does not change the test
+r = mass_perm(cw_x[1:9, :, :, :]; method = :max, effect = :v, cw_k...)
+@test r.stat ≈ mass_ttest(cw_d[1:9, :]).t && r.exact && length(r.null) == 255
+@test r.p_adj ≈ mass_perm(cw_d[1:9, :]; method = :max).p_adj
+@test mass_perm(cw_x[1:9, :, :, :]; method = :max, effect = :v, within = (s = 2, v = 3),
+    weights = (v = -4 .* cw_w,)).stat ≈ -r.stat
+@test mass_perm(cw_x; method = :max, effect = :v, tail = :right, nperm = 100,
+    cw_k...).p ≈ mass_ttest(cw_d; tail = :right).p
+# between subjects: t-test of the weighted means with the variance of all groups
+cw_y = cw_x[:, 1, 1, :]
+cw_m = [mean(cw_y[cw_g .== g, :]; dims = 1) for g in ["a", "b", "c"]]
+cw_v =
+    sum(
+        sum((cw_y[cw_g .== g, :] .- m) .^ 2; dims = 1) for
+        (g, m) in zip(["a", "b", "c"], cw_m)
+    ) ./ 9
+cw_t = vec(sum(cw_w .* cw_m) ./ sqrt.(cw_v .* sum(abs2, cw_w) / 4))
+cw_b = (; between = (g = cw_g,), weights = (g = cw_w,))
+r = mass_perm(cw_y; method = :max, nperm = 50, effect = :g, cw_b...)
+@test r.stat ≈ cw_t && mass_anova(cw_y; cw_b...).g.f ≈ cw_t .^ 2
+# two levels and levels with the weight 0
+@test mass_anova(cw_x; within = (s = 2, v = 3), weights = (s = [3, -3],)).s_x_v.f ≈
+      mass_anova(cw_x; within = (s = 2, v = 3)).s_x_v.f
+@test mass_anova(cw_x[:, 1, :, :]; within = (v = 3,), weights = (v = [-1, 0, 1],)).v.f ≈
+      mass_ttest(cw_x[:, 1, 1, :], cw_x[:, 1, 3, :]; paired = true).t .^ 2
+# with a covariate: the difference of the slopes
+cw_c = randn(Xoshiro(2), 12)
+r = mass_anova(cw_d; covariates = (c = cw_c,)).c
+@test mass_anova(cw_x; covariates = (c = cw_c,), cw_k...).v_x_c.slope ≈ r.slope
+# linear mixed model: reference values of R lmerTest
+r = mass_lmm(
+    reshape(lm_y, :, 1);
+    subject = lm_s,
+    factors = lm_f,
+    weights = (visit = [-1, 0, 1],),
+)
+@test [r.visit.f[1], r.visit.df2[1], r.visit.p[1]] ≈
+      [25.26703367, 9.088875804, 0.0006916171185] rtol = 1e-6
+@test [r.visit.est[1], r.visit.se[1]] ≈ [1.392716915, 0.2770675859] rtol = 1e-6
+@test [r.group_x_visit.f[1], r.group_x_visit.df2[1], abs(r.group_x_visit.est[1])] ≈
+      [12.96120041, 9.088875804, 1.994979004] rtol = 1e-6
+r = mass_perm(lm_z; method = :max, subject = lm_s, factors = lm_f, effect = :visit,
+    weights = (visit = [-1, 0, 1],), tail = :left)
+@test r.exact && length(r.null) == 255 && size(r.stat) == (3,)
+# errors
+for w in
+    ((v = [1, 1, 1],), (v = [1, -1],), (v = [0, 0, 0],), (x = cw_w,), (v = [1, NaN, -1],),
+    (v = "a",))
+    @test_throws ArgumentError mass_anova(cw_x; within = (s = 2, v = 3), weights = w)
+end
+@test_throws ArgumentError mass_perm(cw_y; weights = (v = cw_w,))
+@test_throws ArgumentError mass_perm(cw_y; covariates = (c = cw_c,), weights = (c = cw_w,))
+
 @info "Test: mass_perm(; method = :tfce)"
 # scores of small examples: integral of √(extent) · h² between the heights of the points
 function tf_s(st, sz; nbr = nothing, ftest = false, tail = :both, E = 0.5, H = 2)

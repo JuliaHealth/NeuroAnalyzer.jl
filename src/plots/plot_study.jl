@@ -2260,12 +2260,19 @@ end
 _study_stats_t(st::NamedTuple)::Bool =
     st.test in (
         :ttest, :ttest_welch, :ttest_paired, :ttest_mixed, :ttest_factorial, :ttest_ancova,
+        :ttest_contrast,
         :ttest_lmm, :regression,
     )
 
 # compared levels or tested effect of a result of study_stats()
 function _study_stats_label(st::NamedTuple)::String
-    lvs(l) = length(l) == 2 ? "$(l[1]) vs $(l[2])" : join(l, ", ")
+    ws = get(st, :weights, (;))
+    # (contrast of the levels: with their weights)
+    lvs(l, f) =
+        haskey(ws, f) ?
+        "contrast " *
+        join(["$(v) ($(round(w; digits = 2)))" for (v, w) in zip(l, ws[f])], ", ") :
+        length(l) == 2 ? "$(l[1]) vs $(l[2])" : join(l, ", ")
     # levels of the other factors
     at = get(st, :at, (;))
     sf = isempty(at) ? "" : " (" * join(["$f: $v" for (f, v) in pairs(at)], ", ") * ")"
@@ -2274,12 +2281,14 @@ function _study_stats_label(st::NamedTuple)::String
     eff = st.effect isa Vector{Symbol} ? st.effect : [st.effect]
     adj = Base.filter(!in(eff), covs)
     isempty(adj) || (sf = " (adjusted for $(join(adj, ", ")))" * sf)
+    # name of the contrast of study_contrasts()
+    haskey(st, :contrast) && !any(in(covs), eff) && return st.contrast * sf
     any(in(covs), eff) && return join(eff, " × ") * sf
-    st.factor isa Symbol && return lvs(st.levels) * sf
+    st.factor isa Symbol && return lvs(st.levels, st.factor) * sf
     st.effect === :interaction && return join(st.factor, " × ") * sf
     st.effect isa Vector{Symbol} && return join(st.effect, " × ") * sf
     i = findfirst(==(st.effect), st.factor)
-    return "$(st.effect): $(lvs(st.levels[i]))" * sf
+    return "$(st.effect): $(lvs(st.levels[i], st.effect))" * sf
 end
 
 """

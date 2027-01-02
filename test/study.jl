@@ -1256,6 +1256,91 @@ for kw in (
 end
 @test_throws ArgumentError study_stats(lm_fd, :avg; model = :xyz, condition = "fa")
 
+@info "Test: study_stats(; weights), study_contrasts(; contrasts)"
+ct_kw = (; correction = :none)
+ct_y(c) = cv_Y[:, c == "fa" || c == "ha" ? 1 : 2, c[1] == 'f' ? 1 : 2, :, :]
+# one condition against the mean of two others
+r = study_stats(fd, :avg; factor = :condition, levels = ["fa", "fu", "ha"],
+    weights = (condition = [2, -1, -1],), ct_kw...)
+ct_t = mass_ttest(ct_y("fa") .- (ct_y("fu") .+ ct_y("ha")) ./ 2)
+@test r.test === :ttest_contrast && r.stat ≈ ct_t.t && r.p ≈ ct_t.p && r.n == [8]
+@test r.weights.condition ≈ [1, -0.5, -0.5] && r.effect === :condition
+@test NA._study_stats_t(r) &&
+      NA._study_stats_label(r) == "contrast fa (1.0), fu (-0.5), ha (-0.5)"
+@test effect_size(r).type === :g
+# the contrast differs between the groups
+r = study_stats(fd, :avg; factor = [:group, :condition],
+    levels = [String[], ["fa", "fu", "ha"]], weights = (condition = [2, -1, -1],),
+    ct_kw...)
+ct_d = ct_y("fa") .- (ct_y("fu") .+ ct_y("ha")) ./ 2
+@test r.stat ≈ mass_ttest(ct_d[1:4, :, :], ct_d[5:8, :, :]).t && r.effect === :interaction
+@test r.test === :ttest_contrast && r.n == [4, 4]
+# an effect without weights
+@test study_stats(fd, :avg; factor = [:group, :condition], effect = :group,
+    weights = (condition = [1, 1, -1, -1],), ct_kw...).test === :ttest_factorial
+# linear mixed model: the difference of the conditions of each recording
+r = study_stats(lm_fd, :avg; factor = :condition, levels = ["fa", "fu", "ha"],
+    weights = (condition = [2, -1, -1],), model = :lmm, ct_kw...)
+lm_q = lm_ref(lm_X[:, 1, :, :] .- (lm_X[:, 2, :, :] .+ lm_X[:, 3, :, :]) ./ 2).intercept
+@test r.est ≈ lm_q.est && r.p ≈ lm_q.p && r.test === :ttest_lmm
+# contrasts: each level against the others, trend, given weights
+r = study_contrasts(fd, :avg; factor = :condition, contrasts = :others, by = :group,
+    correction = :holm)
+@test nrow(r.contrasts) == 8 &&
+      r.contrasts.contrast[1:2] == ["fa vs others", "fu vs others"]
+@test r.contrasts.n == fill(4, 8) && all(==(:ttest_contrast), r.contrasts.test)
+ct_d = ct_y("fa") .- (ct_y("fu") .+ ct_y("ha") .+ ct_y("hu")) ./ 3
+@test r.stats[1].stat ≈ mass_ttest(ct_d[1:4, :, :]).t
+@test stack([s.p_adj for s in r.stats]) ≈
+      p_adjust(stack([s.p for s in r.stats]); method = :holm)
+@test NA._study_stats_label(r.stats[1]) == "fa vs others (group: p)"
+r = study_contrasts(fd, :avg; factor = :condition, levels = ["ha", "fu", "fa"],
+    contrasts = ["a" => [-3, 1, 2], "pair" => [-1, 0, 1]], ct_kw...)
+@test r.contrasts.contrast == ["a", "pair"] &&
+      r.contrasts.test == [:ttest_contrast, :ttest_paired]
+@test r.stats[2].stat ≈ mass_ttest(ct_y("fa"), ct_y("ha"); paired = true).t
+@test r.stats[1].stat ≈ mass_ttest((ct_y("fu") .+ 2 .* ct_y("fa")) ./ 3 .- ct_y("ha")).t
+@test study_contrasts(fd, :avg; factor = :condition, levels = ["ha", "fu", "fa"],
+    contrasts = :trend, ct_kw...).stats[1].stat ≈ r.stats[2].stat
+# between subjects
+ct_fd = deepcopy(fd)
+ct_fd.design.site = [["x", "y", "z", "x", "y", "z", "x", "y"][s] for s = 1:8 for v = 1:2]
+r = study_contrasts(
+    ct_fd,
+    :avg;
+    factor = :site,
+    condition = "fa",
+    contrasts = :others,
+    ct_kw...,
+)
+ct_m = mass_anova(ct_y("fa"); between = (g = ["x", "y", "z", "x", "y", "z", "x", "y"],),
+    weights = (g = [1, -0.5, -0.5],))
+@test r.stats[1].stat .^ 2 ≈ ct_m.g.f && r.contrasts.n == [8, 8, 8]
+# permutation tests, plots
+r = study_contrasts(fd, :avg; factor = :condition, contrasts = :others, nperm = 200,
+    rng = Xoshiro(1))
+@test r.contrasts.p[1] < 0.05 && r.contrasts.peak_channel[1] == "Cz" &&
+      r.contrasts.peak[1] > 0
+@test plot_study_stats(r.stats[1]; gui = false) isa GLMakie.Figure
+# errors
+for c in (:xyz, ["a" => [1, 1, -1, 0]], ["a" => [1, -1]],
+    ["a" => [1, 0, 0, -1], "a" => [0, 1, 0, -1]],
+    Pair{String, Vector{Int64}}[])
+    @test_throws ArgumentError study_contrasts(
+        fd,
+        :avg;
+        factor = :condition,
+        contrasts = c,
+        ct_kw...,
+    )
+end
+@test_throws ArgumentError study_contrasts(fd, :avg; factor = :condition,
+    weights = (condition = [1, 0, 0, -1],), ct_kw...)
+@test_throws ArgumentError study_stats(fd, :avg; factor = :condition,
+    weights = (group = [1, -1],), ct_kw...)
+@test_throws ArgumentError study_stats(fd, :avg; factor = :condition, equal_var = false,
+    weights = (condition = [1, 0, 0, -1],), ct_kw...)
+
 @info "Test: effect_size() of study_stats() and study_avg_stats()"
 # d of every test: as from the data
 es_kw = (; correction = :none)

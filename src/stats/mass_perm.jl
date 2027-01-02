@@ -51,6 +51,7 @@ Tests:
 - `covariates::NamedTuple=(;)`: covariates of `:anova_factorial`: the value of each subject, e.g. `(age = [23, 41, 35, 28],)`; of `:lmm`: the value of each observation; the effects of the factors are adjusted for them
 - `subject::Union{Nothing, AbstractVector}=nothing`: subject of each observation (`:lmm`)
 - `factors::NamedTuple=(;)`: factors of `:lmm`: the level of each observation, e.g. `(group = ["p", "p", "c", "c"], visit = [1, 2, 1, 2])`
+- `weights::NamedTuple=(;)`: contrasts of factors of `:anova_factorial` and `:lmm`: a weight of each level, e.g. `(visit = [-1, 0, 1],)`, see `mass_anova()`; the effects of a factor with weights are tested with the signed t statistic (if the other factors of the effect have 2 levels or weights; positive: larger values of the levels with positive weights)
 - `paired::Bool=false`: paired t-test (`:ttest` with two arrays)
 - `equal_var::Bool=true`: if `false`, Welch's t-test (`:ttest` with two independent arrays)
 - `mu::Real=0`: mean under the null hypothesis (one-sample t-test)
@@ -117,6 +118,9 @@ age = [21, 34, 28, 45, 52, 39, 24, 61, 33, 47, 29, 55]
 r = mass_perm(x; method = :max, covariates = (age = age,))
 a = mass_perm(x; method = :max, between = (group = repeat(["p", "c"]; inner = 6),),
     covariates = (age = age,), effect = :group)
+# linear trend over 3 levels of attention
+l = mass_perm(z; method = :max, within = (stimulus = 2, attention = 3),
+    weights = (attention = [-1, 0, 1],), effect = :attention)
 # linear mixed model: recordings of 6 subjects at 1-3 visits
 subject = [1, 1, 1, 2, 2, 3, 3, 3, 4, 5, 5, 6, 6, 6]
 visit = [1, 2, 3, 1, 3, 1, 2, 3, 2, 1, 2, 1, 2, 3]
@@ -144,6 +148,7 @@ function mass_perm(
     covariates::NamedTuple = (;),
     subject::Union{Nothing, AbstractVector} = nothing,
     factors::NamedTuple = (;),
+    weights::NamedTuple = (;),
     paired::Bool = false,
     equal_var::Bool = true,
     mu::Real = 0,
@@ -174,6 +179,9 @@ function mass_perm(
                 "subject and factors are used together, with test = :lmm (factorial ANOVA: between, within).",
             ),
         )
+    isempty(weights) || test in (:lmm, :anova_factorial) ||
+        test === :auto && !(isempty(between) && isempty(within)) ||
+        throw(ArgumentError("weights are used with test = :anova_factorial or :lmm."))
     designed = !(isempty(between) && isempty(within) && isempty(covariates))
     test === :auto && designed && (test = :anova_factorial)
     if test === :lmm
@@ -253,7 +261,7 @@ function mass_perm(
         )
         mix_d2 > 0 || throw(ArgumentError("Not enough observations."))
     elseif test === :anova_factorial
-        des = _mf_design(xs[1], between, within, covariates)
+        des = _mf_design(xs[1], between, within, covariates; weights)
         fm = _mf_model(xs[1], des, _mf_effect(des, effect))
         mix_d1, mix_d2 = fm.db * fm.dw, fm.dw * fm.df
         mix_d2 > 0 || throw(
@@ -262,7 +270,7 @@ function mass_perm(
             ),
         )
     elseif test === :lmm
-        des, sub = _ml_design(xs[1], subject, factors, covariates)
+        des, sub = _ml_design(xs[1], subject, factors, covariates; weights)
         lm = _ml_model(xs[1], des, sub, _ml_effect(des, effect))
         mix_d1, mix_d2 = lm.h, lm.dc
         mix_d2 > 0 || throw(ArgumentError("Not enough observations or subjects."))

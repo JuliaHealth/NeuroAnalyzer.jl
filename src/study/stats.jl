@@ -15,6 +15,8 @@ Factors:
 - a between-subject and a within-subject factor, e.g. `[:group, :session]` (groups × study visits) or `[:group, :condition]`: mixed ANOVA (see `mass_anova_mixed()`), one `effect`: the main effect of either factor or their interaction (e.g. the change over the visits differs between the groups); effects with 1 degree of freedom (2 groups, 2 levels, or the interaction of 2 groups × 2 levels) are tested with the signed t statistic (`t² = F`), so `tail` can be used. Only subjects with data of all levels of the within-subject factor are used.
 - several between- and/or within-subject factors, e.g. `[:stimulus, :attention]`, `[:group, :sex]` or `[:group, :session, :condition]`: factorial ANOVA (see `mass_anova(x; between, within)`), one `effect`: a main effect or the interaction of any of the factors; effects with 1 degree of freedom (only factors with 2 levels) are tested with the signed t statistic. Only subjects with data of all combinations of the levels of the within-subject factors are used.
 
+Contrasts of the levels (`weights`): a question about more than 2 levels, tested with 1 degree of freedom, e.g. a linear trend over 3 visits: `factor = :session, weights = (session = [-1, 0, 1],)`, or one condition against the mean of two others: `weights = (condition = [1, -0.5, -0.5],)`. A planned contrast is more powerful than the F-test of all differences and has a direction (signed t statistic). In a design with several factors the effects of this factor are those of its contrast, e.g. with `factor = [:group, :session]` the interaction: the trend differs between the groups. Choose the weights before the analysis. Several contrasts in one call: `study_contrasts()`.
+
 The conditions may be combinations of several factors, e.g. `"face_att"`, `"face_unatt"`, `"house_att"`, `"house_unatt"`: `cond_design` is the table of their levels; its columns are used as within-subject factors. Conditions with the same levels of the tested factors are averaged.
 
 The more points are tested, the lower is the power of the corrected tests. Limit the tests to the channels, times and frequencies of interest (`ch`, `tlim`, `flim`), or test mean values in windows (`windows`, `bands`), e.g. channels × 3 time windows instead of channels × 500 time points, or data downsampled to consecutive windows of 20 ms (`windows = 0.02`). Choose them before the analysis, not after looking at the differences.
@@ -34,7 +36,7 @@ Linear mixed model (`model = :lmm`, see `mass_lmm()`): for studies with several 
 - subjects with missing visits are used (the tests above use only subjects with data of all levels)
 - covariates have one value for each recording, e.g. the symptom severity at each visit: `covariates = :severity`; only recordings without a value are left out
 - design columns may change between the recordings of a subject, e.g. the treatment of a crossover study
-- the factors and effects are given as above, e.g. `factor = [:group, :session]`, `effect = :interaction`. The conditions of one recording are averaged, or, if the tested effect includes a factor of the conditions, their difference is tested: this factor must have 2 levels (see `levels`)
+- the factors and effects are given as above, e.g. `factor = [:group, :session]`, `effect = :interaction`. The conditions of one recording are averaged, or, if the tested effect includes a factor of the conditions, their difference is tested: this factor must have 2 levels (see `levels`) or `weights`
 - at least some subjects must have 2 recordings
 
 # Arguments
@@ -46,6 +48,7 @@ Linear mixed model (`model = :lmm`, see `mass_lmm()`): for studies with several 
 - `model::Symbol=:anova`: `:anova` (t-tests, ANOVA, ANCOVA, regression: one observation per subject and level) or `:lmm` (linear mixed model: one observation per recording, see above)
 - `effect::Union{Nothing, Symbol, Vector{Symbol}}=nothing`: effect of a mixed or factorial design: one of its factors (main effect), a vector of factors (their interaction) or `:interaction` (of all factors, default); also a covariate or its interaction with factors (see above)
 - `levels::Union{Nothing, Vector{String}, Vector{Vector{String}}}=nothing`: levels to compare (e.g. two of three groups, conditions or sessions), in this order; `nothing`: all levels; mixed or factorial design: a vector for each factor, its levels (in the order of `factor`; an empty vector: all levels)
+- `weights::NamedTuple=(;)`: contrasts of factors: a weight of each level (in the order of `levels`, give them both; their sum must be 0), see above; scaled, so that the sum of the positive weights is 1
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
 - `cond_design::Union{Nothing, DataFrame}=nothing`: factors of the conditions: the column `condition` (names of the conditions; the other conditions are not used) and one column for each factor, e.g. `DataFrame(condition = ["fa", "fu", "ha", "hu"], stimulus = ["face", "face", "house", "house"], attention = ["att", "unatt", "att", "unatt"])`; not used with `condition`. If none of its factors is tested, the conditions are averaged
 - `at::NamedTuple=(;)`: one level of each of the factors that are not tested, e.g. `(group = "p", attention = "att")`: design columns, `session`, `condition` or columns of `cond_design`
@@ -75,10 +78,11 @@ Named tuple:
 - `kind::Symbol`, `factor::Union{Symbol, Vector{Symbol}}`, `levels::Union{Vector{String}, Vector{Vector{String}}}`: compared levels (mixed and factorial designs: the levels of each factor)
 - `effect::Union{Symbol, Vector{Symbol}}`: the tested effect (one factor: the factor; factorial design: interactions of some of the factors as a vector)
 - `at::NamedTuple`: levels of the other factors (see above)
+- `weights::NamedTuple`: the (scaled) weights of the contrasts
 - `covariates::Vector{Symbol}`
 - `r::Array{Float64}`, `slope::Array{Float64}`: effects of covariates with 1 degree of freedom: partial correlation coefficient (one covariate without factors: Pearson correlation) and regression slope (units of the data per unit of the covariate; interactions: difference of the slopes) at every point, otherwise empty
 - `measure::Symbol`: the measure (`kind`, or the name of an `:fc` or `:cor` measure)
-- `test::Symbol`: `:ttest`, `:ttest_welch`, `:ttest_paired`, `:anova`, `:anova_rm`, `:anova_mixed` or `:ttest_mixed` (an effect of a mixed design with 1 degree of freedom), `:anova_factorial` or `:ttest_factorial`; with covariates: `:regression` (no factors; t statistic), `:ttest_ancova` or `:anova_ancova`; `model = :lmm`: `:ttest_lmm` or `:anova_lmm`
+- `test::Symbol`: `:ttest`, `:ttest_welch`, `:ttest_paired`, `:anova`, `:anova_rm`, `:anova_mixed` or `:ttest_mixed` (an effect of a mixed design with 1 degree of freedom), `:anova_factorial` or `:ttest_factorial`; with covariates: `:regression` (no factors; t statistic), `:ttest_ancova` or `:anova_ancova`; `:ttest_contrast`: an effect with `weights`; `model = :lmm`: `:ttest_lmm` or `:anova_lmm`
 - `n::Vector{Int64}`: number of subjects of each level (between-subject factors; mixed design: of each group; factorial design: of each combination of the levels of the between-subject factors, the first factor changes fastest) or of subjects with data of all levels (within-subject factors; the others are left out); `model = :lmm`: number of recordings in each combination of the levels of the factors, except those of the conditions
 - `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time) for `:tf`, `:itpc` and `:erds`
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
@@ -143,6 +147,11 @@ plot_study_stats(st; value = :r)
 st = study_stats(study, :avg; factor = :group, covariates = :age, condition = "target")
 st = study_stats(study, :avg; factor = :group, covariates = :age, condition = "target",
     effect = [:group, :age])
+# linear trend over 3 visits, its difference between the groups
+st = study_stats(study, :avg; factor = :session, condition = "target",
+    levels = ["1", "2", "3"], weights = (session = [-1, 0, 1],))
+st = study_stats(study, :avg; factor = [:group, :session], condition = "target",
+    levels = [String[], ["1", "2", "3"]], weights = (session = [-1, 0, 1],))
 # linear mixed model: groups × visits, also subjects with missing visits
 st = study_stats(study, :avg; factor = [:group, :session], condition = "target",
     model = :lmm)
@@ -162,6 +171,7 @@ function study_stats(
     model::Symbol = :anova,
     effect::Union{Nothing, Symbol, Vector{Symbol}} = nothing,
     levels::Union{Nothing, Vector{String}, Vector{Vector{String}}} = nothing,
+    weights::NamedTuple = (;),
     condition::Union{Nothing, String} = nothing,
     cond_design::Union{Nothing, DataFrame} = nothing,
     at::NamedTuple = (;),
@@ -250,19 +260,20 @@ function study_stats(
         factor isa Symbol && levels isa Vector{String} && (levels = [levels])
         return _study_stats_lmm(
             m, X, d, fs, cf, cond_design;
-            covs, measure, lims, effect, levels, condition, group, correction, alpha, db,
-            tail, at,
+            covs, measure, lims, effect, levels, weights, condition, group, correction,
+            alpha, db, tail, at,
             perm = (; nperm, cluster_alpha, tfce_e, tfce_h, ch_adj, rng),
         )
     end
-    if !isempty(covs) || (factor isa Vector{Symbol} && !(length(fs) == 2 && nw == 1))
+    if !isempty(covs) || !isempty(weights) ||
+       (factor isa Vector{Symbol} && !(length(fs) == 2 && nw == 1))
         equal_var || throw(welch_err)
         # one factor: a vector of its levels
         factor isa Symbol && levels isa Vector{String} && (levels = [levels])
         return _study_stats_factorial(
             m, X, d, fs, cf, cond_design;
-            covs, measure, lims, effect, levels, condition, group, correction, alpha, db,
-            tail,
+            covs, measure, lims, effect, levels, weights, condition, group, correction,
+            alpha, db, tail,
             sphericity, at,
             perm = (; nperm, cluster_alpha, tfce_e, tfce_h, ch_adj, rng),
         )
@@ -599,6 +610,7 @@ function study_stats(
         effect = !mixed ? tested :
                  eff === :interaction ? eff : tested[findfirst(==(eff), factor)],
         at = at,
+        weights = (;),
         covariates = covs,
         r = zeros(ntuple(_ -> 0, ndims(stat))),
         slope = zeros(ntuple(_ -> 0, ndims(stat))),
@@ -838,7 +850,8 @@ end
 function _study_stats_factorial(
     m, X::AbstractArray, d::DataFrame, fs::Vector{Symbol}, cf::Vector{Symbol},
     cond_design::Union{Nothing, DataFrame};
-    covs::Vector{Symbol}, measure::Symbol, lims::NamedTuple, effect, levels, condition,
+    covs::Vector{Symbol}, measure::Symbol, lims::NamedTuple, effect, levels,
+    weights::NamedTuple, condition,
     group,
     correction::Symbol,
     alpha::Real,
@@ -849,7 +862,7 @@ function _study_stats_factorial(
     rest = size(X)[3:end]
     isnothing(group) || throw(
         ArgumentError(
-            "group is not used with a factorial design or covariates (see levels and at).",
+            "group is not used with a factorial design, covariates or weights (see levels and at).",
         ),
     )
     lv = _study_levels(levels, fs)
@@ -955,9 +968,10 @@ function _study_stats_factorial(
     between = NamedTuple{Tuple(bf)}(Tuple(B[:, i] for i in eachindex(bf)))
     within = NamedTuple{Tuple(wf)}(Tuple(length(lvf(f)) for f in wf))
     covariates = NamedTuple{Tuple(covs)}(Tuple(C[:, i] for i in eachindex(covs)))
-    des = _mf_design(Y, between, within, covariates)
+    weights = _study_weights(weights, fs, lv)
+    des = _mf_design(Y, between, within, covariates; weights)
     eff = _mf_effect(des, something(effect, :interaction))
-    t1 = all(f -> f in covs || length(lvf(f)) == 2, eff)
+    t1 = all(f -> f in covs || haskey(weights, f) || length(lvf(f)) == 2, eff)
     !t1 && tail !== :both &&
         throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
     permuted = correction in (:cluster, :max, :tfce)
@@ -970,7 +984,9 @@ function _study_stats_factorial(
     df1, df2 = _mf_df(fm)
     r = if permuted
         mass_perm(
-            Y; test = :anova_factorial, between, within, covariates, effect = eff, tail,
+            Y; test = :anova_factorial, between, within, covariates, weights,
+            effect = eff,
+            tail,
             method = correction, alpha, perm...,
             ch_adj = correction === :max ? nothing : perm.ch_adj,
         )
@@ -1004,11 +1020,14 @@ function _study_stats_factorial(
         length(eff) == length(fs) && !any(in(covs), eff) ? :interaction :
         Base.filter(in(eff), [fs; covs])
     slv = [string.(l) for l in lv]
+    con = any(in(keys(weights)), eff isa Symbol ? (eff === :interaction ? fs : [eff]) : eff)
     res = (
         kind = kind, measure = measure, factor = length(fs) == 1 ? fs[1] : fs,
-        effect = eff, at = at, covariates = covs, r = pr, slope = slope,
+        effect = eff, at = at, weights = weights, covariates = covs, r = pr,
+        slope = slope,
         levels = length(fs) == 1 ? slv[1] : slv,
-        test = isempty(covs) ? (t1 ? :ttest_factorial : :anova_factorial) :
+        test = isempty(covs) ?
+               (t1 ? (con ? :ttest_contrast : :ttest_factorial) : :anova_factorial) :
                isempty(fs) ? :regression : t1 ? :ttest_ancova : :anova_ancova,
         n = n, stat = r.stat, p = r.p, df1 = reshape(df1, rest),
         df2 = reshape(df2, rest),
@@ -1039,6 +1058,18 @@ function _study_levels(levels, fs::Vector{Symbol})::Vector{Vector{String}}
             ),
         )
     return copy(levels)
+end
+
+# valid (scaled) weights of the levels `lv` of the factors `fs`
+function _study_weights(
+    weights::NamedTuple, fs::Vector{Symbol}, lv::Vector{Vector{String}},
+)::NamedTuple
+    issubset(keys(weights), fs) ||
+        throw(ArgumentError("weights must be given for the factors ($(join(fs, ", ")))."))
+    return NamedTuple(
+        f => _mf_weights(w, length(lv[findfirst(==(f), fs)]), f) for
+        (f, w) in pairs(weights)
+    )
 end
 
 function _study_check_levels(fs::Vector{Symbol}, lv::Vector{Vector{String}})::Nothing
@@ -1096,7 +1127,8 @@ end
 function _study_stats_lmm(
     m, X::AbstractArray, d::DataFrame, fs::Vector{Symbol}, cf::Vector{Symbol},
     cond_design::Union{Nothing, DataFrame};
-    covs::Vector{Symbol}, measure::Symbol, lims::NamedTuple, effect, levels, condition,
+    covs::Vector{Symbol}, measure::Symbol, lims::NamedTuple, effect, levels,
+    weights::NamedTuple, condition,
     group,
     correction::Symbol,
     alpha::Real,
@@ -1132,19 +1164,26 @@ function _study_stats_lmm(
     _study_check_levels(fs, lv)
     ec = Base.filter(in(cw), eff)
     nl = f -> length(lv[findfirst(==(f), fs)])
+    weights = _study_weights(weights, fs, lv)
     for f in ec
-        nl(f) == 2 || throw(
-            ArgumentError(
-                "model = :lmm: the tested factor of the conditions ($f) must have 2 levels (see levels).",
-            ),
-        )
+        nl(f) == 2 || haskey(weights, f) ||
+            throw(
+                ArgumentError(
+                    "model = :lmm: the tested factor of the conditions ($f) must have 2 levels (see levels) or weights.",
+                ),
+            )
     end
-    t1 = all(f -> f in covs || nl(f) == 2, eff)
+    t1 = all(f -> f in covs || haskey(weights, f) || nl(f) == 2, eff)
     !t1 && tail !== :both &&
         throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
 
     # mean or difference of the conditions of every recording
-    w = vec(_mf_kron([f in ec ? _mf_first2(2) : fill(1 / nl(f), nl(f), 1) for f in cw]))
+    w = vec(
+        _mf_kron([
+            f in ec ? _mf_contrasts(nl(f), get(weights, f, nothing), f)[2] :
+            fill(1 / nl(f), nl(f), 1) for f in cw
+        ]),
+    )
     Y = reshape(
         sum(reshape(w, 1, :) .* reshape(X, size(X, 1), length(w), :); dims = 2),
         size(X, 1), :,
@@ -1187,7 +1226,8 @@ function _study_stats_lmm(
     factors = NamedTuple{Tuple(rf)}(Tuple(B[:, i] for i in eachindex(rf)))
     covariates = NamedTuple{Tuple(covs)}(Tuple(C[:, i] for i in eachindex(covs)))
     er = Base.filter(!in(ec), eff)
-    des, sub = _ml_design(Y, subject, factors, covariates)
+    rw = NamedTuple(f => v for (f, v) in pairs(weights) if f in rf)
+    des, sub = _ml_design(Y, subject, factors, covariates; weights = rw)
     lm = _ml_model(Y, des, sub, er)
     lm.dc > 0 || throw(
         ArgumentError(
@@ -1197,7 +1237,7 @@ function _study_stats_lmm(
     lt = _ml_test(lm)
     r = if correction in (:cluster, :max, :tfce)
         mass_perm(
-            Y; test = :lmm, subject, factors, covariates,
+            Y; test = :lmm, subject, factors, covariates, weights = rw,
             effect = isempty(er) ? :intercept : er, tail, method = correction, alpha,
             perm..., ch_adj = correction === :max ? nothing : perm.ch_adj,
         )
@@ -1222,7 +1262,8 @@ function _study_stats_lmm(
         kind = kind, measure = measure, factor = length(fs) == 1 ? fs[1] : fs,
         effect = length(eff) == 1 ? eff[1] :
                  length(eff) == length(fs) && !cov ? :interaction : eff,
-        at = at, covariates = covs, r = none, slope = cov ? est : none,
+        at = at, weights = weights, covariates = covs, r = none,
+        slope = cov ? est : none,
         levels = length(fs) == 1 ? slv[1] : slv, test = t1 ? :ttest_lmm : :anova_lmm,
         n = n, stat = r.stat, p = r.p, df1 = reshape(lt.df1, rest),
         df2 = reshape(lt.df2, rest), d_scale = none,
@@ -1290,9 +1331,9 @@ end
 """
     study_contrasts(study, kind; <keyword arguments>)
 
-Follow-up contrasts of a mixed or factorial design (see `study_stats()`) in one call: t-tests of all pairs of levels of one factor, separately at each combination of the levels of other factors (simple effects), e.g. the visits within each group, or the groups at each visit; corrected for the number of contrasts.
+Follow-up contrasts of a mixed or factorial design (see `study_stats()`) in one call: t-tests of all pairs of levels of one factor, or of other contrasts of its levels (e.g. a linear trend over the visits), separately at each combination of the levels of other factors (simple effects), e.g. the visits within each group, or the groups at each visit; corrected for the number of contrasts.
 
-The contrasts use only the data of the two compared levels (paired or independent t-tests), so they do not assume equal variances of the differences of the other levels. Groups with unequal variances: `equal_var = false` (Welch's t-tests).
+The contrasts use only the data of the compared levels (paired or independent t-tests; levels with the weight 0 are not used), so they do not assume equal variances of the differences of the other levels. Groups with unequal variances: `equal_var = false` (Welch's t-tests).
 
 # Arguments
 
@@ -1301,6 +1342,11 @@ The contrasts use only the data of the two compared levels (paired or independen
 - `factor::Symbol`: factor whose levels are compared: a design column, `:session`, `:condition` or a column of `cond_design`
 - `by::Union{Nothing, Symbol, Vector{Symbol}}=nothing`: factor(s): the levels are compared at each combination of their levels
 - `levels::Union{Nothing, Vector{String}}=nothing`: compared levels of `factor`; `nothing`: all levels
+- `contrasts::Union{Symbol, Vector{<:Pair{String, <:AbstractVector{<:Real}}}}=:pairs`: tested contrasts:
+    - `:pairs`: all pairs of levels
+    - `:others`: each level against the mean of the other ones
+    - `:trend`: linear trend over the levels (in the order of `levels`, equally spaced; positive: the values increase)
+    - names and weights of the levels (in the order of `levels`; the sum of the weights must be 0), e.g. `["trend" => [-1, 0, 1], "1 vs later" => [1, -0.5, -0.5]]`; unequally spaced levels (e.g. visits after 0, 1 and 6 months): `["trend" => [0, 1, 6] .- 7 / 3]`
 - `adjust::Bool=true`: if `true`, correct also for the number of contrasts: the p-values of all contrasts are corrected together (`:fdr`, `:by`, `:bky`, `:holm`, `:bonferroni`) or the corrected p-values of each contrast are multiplied by their number (Bonferroni; `:cluster`, `:max`, `:tfce`); if `false`, each contrast is corrected only for its points
 - `correction::Symbol=:cluster`: correction for multiple comparisons, as in `study_stats()`; the permutation tests of many contrasts need more permutations (`nperm`): the smallest p-value is the number of contrasts divided by `nperm + 1`
 - `alpha::Real=0.05`: significance level
@@ -1312,7 +1358,7 @@ The contrasts use only the data of the two compared levels (paired or independen
 
 Named tuple:
 
-- `contrasts::DataFrame`: one row per contrast: `id`, one column for each factor of `by` (its level), `level1`, `level2`, `test`, `n1`, `n2` (numbers of subjects; `model = :lmm`: of recordings), `p` (the smallest corrected p-value), `n_points` (number of significant points), `peak` (statistic of the largest magnitude; positive: `level1` > `level2`), `peak_channel` (for `:fc` and `:cor`: the pair)
+- `contrasts::DataFrame`: one row per contrast: `id`, one column for each factor of `by` (its level), `level1`, `level2`, `test`, `n1`, `n2` (numbers of subjects; `model = :lmm`: of recordings; contrasts other than `:pairs`: `contrast` (its name) instead of `level1` and `level2`, `n` instead of `n1` and `n2`), `p` (the smallest corrected p-value), `n_points` (number of significant points), `peak` (statistic of the largest magnitude; positive: `level1` > `level2`, or larger values of the levels with positive weights), `peak_channel` (for `:fc` and `:cor`: the pair)
 - `stats::Vector{NamedTuple}`: results of `study_stats()` for each contrast, e.g. for `plot_study_stats()` and `cluster_summary()`; `p_adj`, `mask`, the p-values of the clusters and (`:max`, `:tfce`) `threshold` are corrected for the number of contrasts
 
 # See also
@@ -1329,6 +1375,12 @@ plot_study_stats(c.stats[1])
 # the groups at each visit
 c = study_contrasts(study, :avg; factor = :group, by = :session, condition = "target",
     correction = :fdr)
+# linear trend over the visits within each group
+c = study_contrasts(study, :avg; factor = :session, by = :group, condition = "target",
+    levels = ["1", "2", "3"], contrasts = :trend)
+# planned contrasts
+c = study_contrasts(study, :avg; factor = :condition, levels = ["target", "novel", "standard"],
+    contrasts = ["target vs others" => [1, -0.5, -0.5], "novel vs standard" => [0, 1, -1]])
 ```
 """
 function study_contrasts(
@@ -1337,6 +1389,7 @@ function study_contrasts(
     factor::Symbol,
     by::Union{Nothing, Symbol, Vector{Symbol}} = nothing,
     levels::Union{Nothing, Vector{String}} = nothing,
+    contrasts::Union{Symbol, Vector{<:Pair{String, <:AbstractVector{<:Real}}}} = :pairs,
     adjust::Bool = true,
     correction::Symbol = :cluster,
     alpha::Real = 0.05,
@@ -1345,9 +1398,13 @@ function study_contrasts(
     kwargs...,
 )::@NamedTuple{contrasts::DataFrame, stats::Vector{NamedTuple}}
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
-    for k in (:effect, :group)
+    for k in (:effect, :group, :weights)
         haskey(kwargs, k) &&
-            throw(ArgumentError("$k is not used by study_contrasts() (see by and at)."))
+            throw(
+                ArgumentError(
+                    "$k is not used by study_contrasts() (see by, at and contrasts).",
+                ),
+            )
     end
     by = isnothing(by) ? Symbol[] : by isa Symbol ? [by] : by
     allunique([factor; by]) || throw(ArgumentError("factor and by must be different."))
@@ -1365,22 +1422,25 @@ function study_contrasts(
     lv = something(levels, lvf(factor))
     length(lv) >= 2 && allunique(lv) ||
         throw(ArgumentError("At least 2 different levels of $factor are needed."))
-    pairs_ = [(lv[i], lv[j]) for i in eachindex(lv) for j = (i + 1):length(lv)]
+    cons = _study_contrast_weights(contrasts, factor, lv)
     cells = vec(collect(Iterators.product(lvf.(by)...)))
-    nc = length(pairs_) * length(cells)
+    nc = length(cons) * length(cells)
     permuted = correction in (:cluster, :max, :tfce)
     k = adjust && permuted ? nc : 1
 
     st = NamedTuple[]
-    for c in cells, (a, b) in pairs_
-        push!(
-            st,
-            study_stats(
-                study, kind; factor, levels = [a, b], correction, alpha = alpha / k,
-                cond_design,
-                at = merge(at, NamedTuple{Tuple(by)}(c)), kwargs...,
-            ),
+    for c in cells, (name, w) in cons
+        # only the levels with weights; two levels: a t-test of their difference
+        i = findall(!=(0), w)
+        two = length(i) == 2
+        two && sort!(i; by = j -> -w[j])
+        s = study_stats(
+            study, kind; factor, levels = lv[i],
+            weights = two ? (;) : NamedTuple{(factor,)}((w[i],)), correction,
+            alpha = alpha / k, cond_design,
+            at = merge(at, NamedTuple{Tuple(by)}(c)), kwargs...,
         )
+        push!(st, contrasts === :pairs ? s : merge(s, (contrast = name,)))
     end
     if k > 1
         st = map(st) do s
@@ -1407,19 +1467,50 @@ function study_contrasts(
 
     df = DataFrame(:id => collect(1:nc))
     for (i, f) in enumerate(by)
-        df[!, f] = [c[i] for c in cells for _ in pairs_]
+        df[!, f] = [c[i] for c in cells for _ in cons]
     end
-    df.level1 = [p[1] for _ in cells for p in pairs_]
-    df.level2 = [p[2] for _ in cells for p in pairs_]
-    df.test = [s.test for s in st]
-    df.n1 = [s.n[1] for s in st]
-    df.n2 = [s.n[end] for s in st]
+    if contrasts === :pairs
+        df.level1 = [s.levels[1] for s in st]
+        df.level2 = [s.levels[2] for s in st]
+        df.test = [s.test for s in st]
+        df.n1 = [s.n[1] for s in st]
+        df.n2 = [s.n[end] for s in st]
+    else
+        df.contrast = [s.contrast for s in st]
+        df.test = [s.test for s in st]
+        df.n = [sum(s.n) for s in st]
+    end
     df.p = [minimum(Base.filter(!isnan, vec(s.p_adj)); init = 1.0) for s in st]
     df.n_points = [count(s.mask) for s in st]
     pk = [argmax(map(x -> isnan(x) ? -1.0 : abs(x), s.stat)) for s in st]
     df.peak = [s.stat[i] for (s, i) in zip(st, pk)]
     df.peak_channel = [s.labels[i[1]] for (s, i) in zip(st, pk)]
     return (contrasts = df, stats = Vector{NamedTuple}(st))
+end
+
+# names and (scaled) weights of the contrasts of the levels `lv` of the factor `f`
+function _study_contrast_weights(
+    contrasts::Union{Symbol, Vector{<:Pair}}, f::Symbol, lv::Vector{String},
+)::Vector{Pair{String, Vector{Float64}}}
+    k = length(lv)
+    if contrasts isa Symbol
+        _check_var(contrasts, [:pairs, :others, :trend], "contrasts")
+        contrasts =
+            contrasts === :pairs ?
+            [
+                "$(lv[i]) vs $(lv[j])" => Float64.((1:k) .== i) .- ((1:k) .== j)
+                for i = 1:k for j = (i + 1):k
+            ] :
+            contrasts === :others ?
+            [
+                "$(lv[i]) vs others" => [j == i ? 1.0 : -1 / (k - 1) for j = 1:k] for
+                i = 1:k
+            ] :
+            ["trend: $(join(lv, ", "))" => (1:k) .- (k + 1) / 2]
+    end
+    !isempty(contrasts) && allunique(first.(contrasts)) ||
+        throw(ArgumentError("The contrasts must have different names."))
+    return [String(n) => _mf_weights(w, k, f) for (n, w) in contrasts]
 end
 
 """
