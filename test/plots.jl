@@ -1932,9 +1932,10 @@ p = plot_markers(mrk_o)
 @test plot_markers(mrk_o; value = r"^1", tlim = (0, 4)) isa GLMakie.Figure
 
 @info "Test: plot_ci()"
-s = eeg.data[1, 1:100, :]
-t = eeg.epoch_time[1:100]
-s_avg, s_l, s_u = NA.bootstrap_ci(s; cl = 0.95)
+# over the epochs
+s = e10.data[1, 1:100, :]
+t = e10.epoch_time[1:100]
+s_avg, _, s_l, s_u = NA._msci95(permutedims(s))
 p = plot_ci(s_avg, s_l, s_u, t)
 @test p isa GLMakie.Figure
 

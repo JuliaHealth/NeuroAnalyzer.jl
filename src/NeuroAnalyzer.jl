@@ -568,9 +568,7 @@ include("process/tconv.jl")
 include("process/wbp.jl")
 
 # stats
-include("stats/bootstrap.jl")
 include("stats/ci.jl")
-include("stats/descriptive.jl")
 include("stats/effect_size.jl")
 include("stats/linreg.jl")
 include("stats/make_table.jl")

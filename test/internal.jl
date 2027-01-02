@@ -582,7 +582,6 @@ sel = [3, 1]
 @test NA._pl([1]) == ""
 @test NA._pl(2) == "s"
 @test NA._pl(1) == ""
-@test NA._get_range([1.2, 5.6]) == 4.0
 @test NA._c(3) == [1, 2, 3]
 @test NA._n2v(3) == [3]
 @test NA._n2v([3, 4]) == [3, 4]

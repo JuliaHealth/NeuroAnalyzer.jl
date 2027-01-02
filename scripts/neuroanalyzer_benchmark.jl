@@ -223,7 +223,6 @@ const BENCHMARKS = [
     "cluster_perm ANOVA" => :(cluster_perm(g1, g2, g3; nperm = 200, rng = rng(1))),
     "cluster_perm rmANOVA" =>
         :(cluster_perm(g_rm; test = :anova_rm, nperm = 200, rng = rng(1))),
-    "bootstrap_ci" => :(bootstrap_ci(ep.data[5, :, :]; n1 = 1000, n2 = 100)),
     # utils
     "perm_cmp" => :(perm_cmp(m1, m2; perm_n = 500, rng = rng(1))),
     "info_stats" => :(NA.info(ep, :stats; df = true)),

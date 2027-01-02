@@ -326,7 +326,7 @@ Named tuple:
 
 # See also
 
-`bootstrap_ci()`, `plot_ci()`
+`plot_ci()`
 """
 function msci95(
     obj::NA.NEURO;
@@ -380,7 +380,7 @@ Named tuple:
 
 # See also
 
-`bootstrap_ci()`, `plot_ci()`
+`plot_ci()`
 """
 function msci95(
     obj1::NA.NEURO,

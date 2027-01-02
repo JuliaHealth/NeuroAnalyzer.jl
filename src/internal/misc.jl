@@ -17,13 +17,6 @@ Accepts a scalar Real (plural when > 1).
 _pl(x::Real)::String = x > 1 ? "s" : ""
 
 """
-    _get_range(s)
-
-Return the peak-to-peak range of `s` (i.e. `rng(s)`), rounded to 0 decimal places.
-"""
-_get_range(s::Union{AbstractVector, AbstractArray})::Float64 = round(rng(s); digits = 0)
-
-"""
     _c(n)
 
 Return `collect(1:n)` as a `Vector{Int64}`.

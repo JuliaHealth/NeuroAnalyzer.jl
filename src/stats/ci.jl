@@ -57,7 +57,7 @@ Uses the order-statistic (binomial, normal approximation) method: the bounds are
 
 # See also
 
-`bootstrap_ci()`, `cl2z()`
+`msci95()`, `cl2z()`
 """
 function cimd(x::AbstractVector; cl::Float64 = 0.95)::Tuple{Float64, Float64}
     # validate
@@ -85,7 +85,7 @@ Medians are taken along the first dimension; the order-statistic CI method (see 
 
 # See also
 
-`bootstrap_ci()`, `cl2z()`
+`msci95()`, `cl2z()`
 """
 function cimd(x::AbstractArray; cl::Float64 = 0.95)::Tuple{Float64, Float64}
     # validate

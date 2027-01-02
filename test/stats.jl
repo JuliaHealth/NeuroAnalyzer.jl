@@ -25,9 +25,6 @@ R2, R2adj, aic, bic = infcrit(m)
 @test aic == GLM.aicc(m) == -644.2952199530463
 @test bic == GLM.bic(m) == -647.3874646740642
 
-@info "Test: rng()"
-@test rng(1:5) == 4
-
 @info "Test: linreg()"
 _, _, c, _, _, _, _ = NA.linreg(ones(100), zeros(100))
 @test c[1] == 0.0
@@ -58,20 +55,6 @@ df = summary_stats(x, [x; NaN; 7], rand(12); g = ["g1", "g2", "g3"], d = 2)
 @info "Test: distance()"
 @test NA.distance((0, 0), (1, 1)) == 1.4142135623730951
 @test NA.distance((0, 0, 0), (1, 2, 2)) == 3.0
-
-@info "Test: bootstrap_ci()"
-x = rand(10, 100)
-s1, s2, s3 = bootstrap_ci(x)
-@test length(s1) == 10
-@test length(s2) == 10
-@test length(s3) == 10
-
-@info "Test: bootstrap_stat()"
-x = rand(10, 100)
-s = bootstrap_stat(x; f = "abs(maximum(obj))")
-@test length(s) == 3000
-s = bootstrap_stat(x; n1 = 100, f = v -> abs(maximum(v)))
-@test length(s) == 100 && all(s .> 0)
 
 @info "Test: cl2z()"
 @test cl2z(0.95) == 1.9599639845400576
@@ -161,37 +144,6 @@ NA._zstd_columns!(mz)
 @test mz[:, 1] == [0.0, 0.0]
 @test NA._fit_pca(m, 2, false) isa NA.MultivariateStats.PCA
 
-@info "Test: bootstrap_ci() / bootstrap_stat() values"
-# the bootstrap CI of the mean of a constant signal is the constant; noise: the CI contains the mean
-s = repeat([1.0, 2.0, 3.0], 1, 50)
-gm, ll, ul = bootstrap_ci(s; n1 = 100, n2 = 20)
-@test gm ≈ [1.0, 2.0, 3.0] && ll ≈ gm && ul ≈ gm
-s = randn(NA.Random.MersenneTwister(1), 5, 200) .+ 3
-gm, ll, ul = bootstrap_ci(s; n1 = 500, n2 = 200)
-@test all(ll .< gm .< ul)
-@test all(abs.(gm .- 3) .< 0.3)
-# width ≈ 2 × 1.96 × SD / √n2
-@test all(abs.((ul .- ll) .- 2 * 1.96 / sqrt(200)) .< 0.1)
-# default n2 = number of epochs (here 200): the same CI width
-gm, ll, ul = bootstrap_ci(s; n1 = 500)
-@test all(abs.((ul .- ll) .- 2 * 1.96 / sqrt(200)) .< 0.1)
-s_rng = randn(NA.Random.Xoshiro(5), 4, 20)
-@test bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1)) ==
-      bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1))
-@test bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(1)) !=
-      bootstrap_ci(s_rng; n1 = 50, rng = NA.Random.Xoshiro(2))
-@test bootstrap_stat(s_rng; n1 = 50, f = maximum, rng = NA.Random.Xoshiro(1)) ==
-      bootstrap_stat(s_rng; n1 = 50, f = maximum, rng = NA.Random.Xoshiro(1))
-@test_throws ArgumentError bootstrap_ci(s; cl = 1.5)
-@test_throws ArgumentError bootstrap_ci(s; n1 = 0)
-@test all(
-    bootstrap_stat(repeat([1.0, -4.0], 1, 10); n1 = 20, n2 = 5, f = v -> maximum(abs, v)) .==
-    4.0,
-)
-@test_throws ArgumentError bootstrap_stat(s; f = "undefined_fn(obj)")
-bm = NA._bootstrap_means(repeat([1.0, 2.0], 1, 4), 5, 3)
-@test bm ≈ repeat([1.0 2.0], 5)
-
 @info "Test: cimd() values"
 # order statistics: ranks n/2 ∓ 1.96 √n / 2 (n = 100 → 40, 61)
 x = collect(1.0:100.0)
@@ -235,7 +187,6 @@ end
 @test_throws ArgumentError make_table(header = ["A" "B"], data = Any[1 2 3])
 
 @info "Test: misc values"
-@test rng([3.0, -1.0, 7.0]) == 8.0
 @test distance((1, 2, 3), (1, 2, 3)) == 0.0
 
 @info "Test: p_adjust() / mass_ttest() / mass_anova() / mass_anova_rm() / mass_perm()"

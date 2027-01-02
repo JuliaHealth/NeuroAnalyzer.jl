@@ -696,7 +696,7 @@ Plot a signal with its confidence interval (shaded region) over time.
 
 # See also
 
-`plot_bar()`, `plot_box()`, `plot_dots()`, `plot_line()`, `plot_paired()`, `plot_violin()`, `plot_histogram()`, `msci95()`, `bootstrap_ci()`
+`plot_bar()`, `plot_box()`, `plot_dots()`, `plot_line()`, `plot_paired()`, `plot_violin()`, `plot_histogram()`, `msci95()`
 """
 function plot_ci(
     s::AbstractVector,
