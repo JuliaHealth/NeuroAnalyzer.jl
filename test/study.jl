@@ -944,6 +944,133 @@ end
 @test_throws ArgumentError study_contrasts(fd, :avg; factor = :session, condition = "fa",
     group = "p")
 
+@info "Test: study_stats() in time windows, frequency bands and selected channels"
+# subjects × conditions × channels × time points (the visits are averaged)
+wn_Y = permutedims(reshape(fd_M(fd_Y, 2), 8, 4, size(fd_Y)[5:end]...), (1, 2, 3, 4))
+wn_t = fd_m.t
+wn_kw = (; factor = :condition, levels = ["fa", "ha"], correction = :none)
+wn_d(p) =
+    mean(wn_Y[:, 1, :, p]; dims = 3)[:, :, 1] .- mean(wn_Y[:, 3, :, p]; dims = 3)[:, :, 1]
+# windows: start ≤ t < end
+wn_w = [(0.2, 0.5), (0.5, 0.9), (1.2, 1.5)]
+wn_p = [findall(t -> a <= t < b, wn_t) for (a, b) in wn_w]
+wn_r = study_stats(fd, :avg; windows = wn_w, wn_kw...)
+@test size(wn_r.stat) == (4, 3) && wn_r.windows == wn_w && isempty(wn_r.bands)
+@test wn_r.t ≈ [mean(wn_t[p]) for p in wn_p]
+@test wn_r.stat ≈ reduce(hcat, [mass_ttest(wn_d(p)).t for p in wn_p])
+@test wn_r.p ≈ reduce(hcat, [mass_ttest(wn_d(p)).p for p in wn_p])
+# the same values as study_values()
+wn_v = study_values(fd, :avg; ch = "Cz", tlim = (wn_t[wn_p[1][1]], wn_t[wn_p[1][end]]),
+    condition = ["fa", "ha"])
+@test wn_r.stat[mxs_cz, 1] ≈ mass_ttest(wn_v.value[wn_v.condition .== "fa"],
+    wn_v.value[wn_v.condition .== "ha"]; paired = true).t[]
+# time range, channels in the given order
+wn_r = study_stats(fd, :avg; tlim = (0.2, 0.6), ch = ["Cz", "Fp1"], wn_kw...)
+wn_s = findall(t -> 0.2 <= t <= 0.6, wn_t)
+@test wn_r.labels == ["Cz", "Fp1"] && wn_r.t == wn_t[wn_s] && isempty(wn_r.windows)
+@test wn_r.stat ≈ mass_ttest(wn_Y[:, 1, :, :] .- wn_Y[:, 3, :, :]).t[[mxs_cz, 1], wn_s]
+# the correction uses only the tested points
+wn_f = study_stats(fd, :avg; tlim = (0.2, 0.6), ch = ["Cz", "Fp1"], wn_kw...,
+    correction = :bonferroni)
+@test wn_f.p_adj ≈ min.(1, wn_r.p .* length(wn_r.p))
+# downsampled: consecutive windows of 50 ms in the time range
+wn_r = study_stats(fd, :avg; tlim = (0.2, 0.9), windows = 0.05, wn_kw...)
+@test length(wn_r.t) == 14 && wn_r.windows[1][1] == 0.2 && wn_r.windows[end][2] ≈ 0.9
+@test issorted(wn_r.t) && size(wn_r.stat) == (4, 14)
+# permutation tests: channel adjacency of all or of the tested channels
+wn_a = trues(4, 4)
+wn_kc = (; factor = :condition, levels = ["fa", "ha"], nperm = 255, windows = 0.05)
+wn_c = study_stats(fd, :avg; ch = ["Cz", "O1"], ch_adj = wn_a, rng = Xoshiro(1), wn_kc...)
+@test wn_c.stat ≈ study_stats(fd, :avg; ch = ["Cz", "O1"], ch_adj = trues(2, 2),
+    rng = Xoshiro(1), wn_kc...).stat
+@test wn_c.clusters.p[1] < 0.05 && any(wn_c.mask[1, :])
+# limits of the clusters: of their windows
+wn_cs = cluster_summary(wn_c)
+wn_i = findall(>(0), vec(any(wn_c.cluster_id .== wn_cs.id[1]; dims = 1)))
+@test wn_cs.t_start[1] == wn_c.windows[wn_i[1]][1]
+@test wn_cs.t_end[1] == wn_c.windows[wn_i[end]][2]
+# result at the points of the measure
+wn_g = NA._study_stats_grid(wn_c, fd_m)
+@test size(wn_g.mask) == (4, length(wn_t)) && wn_g.labels == fd_m.labels
+@test !any(wn_g.mask[1, :]) && all(isnan, wn_g.stat[1, :])
+@test all(wn_g.mask[mxs_cz, findall(t -> wn_cs.t_start[1] <= t < wn_cs.t_end[1], wn_t)])
+@test NA._study_stats_grid(fd_r, fd_m).stat == fd_r.stat
+wn_v = study_values(fd, :avg; stats = wn_c, condition = "fa")
+@test wn_v.n_points[1] == count(wn_g.cluster_id .== wn_cs.id[1])
+# factorial and mixed designs, contrasts
+wn_r = study_stats(fd, :avg; factor = [:stimulus, :attention], windows = wn_w, fd_kw...)
+@test size(wn_r.stat) == (4, 3) && wn_r.windows == wn_w
+@test study_stats(fd, :avg; factor = [:group, :session], condition = "fa", windows = wn_w,
+    correction = :holm).windows == wn_w
+wn_k = study_contrasts(fd, :avg; factor = :stimulus, by = :attention, cond_design = fd_cd,
+    windows = wn_w, correction = :holm)
+@test size(wn_k.stats[1].p_adj) == (4, 3) && wn_k.contrasts.p[1] < 0.05
+# spectra: bands, power averaged in dB
+study_measure!(fd, :psd; ch = "all")
+wn_m = fd.measures[:psd]
+wn_b = [(4, 8), (8, 13)]
+wn_r = study_stats(fd, :psd; bands = wn_b, wn_kw...)
+wn_v = study_values(fd, :psd; ch = "Cz",
+    flim = extrema(Base.filter(f -> 4 <= f < 8, wn_m.f)), condition = ["fa", "ha"])
+@test size(wn_r.stat) == (4, 2) && wn_r.bands == wn_b
+@test wn_r.stat[mxs_cz, 1] ≈ mass_ttest(wn_v.value[wn_v.condition .== "fa"],
+    wn_v.value[wn_v.condition .== "ha"]; paired = true).t[]
+@test extrema(study_stats(fd, :psd; flim = (10, 20), wn_kw...).f) == (10, 20)
+# time-frequency maps: bands × windows
+study_measure!(fd, :tf; ch = ["Cz", "O1"], method = :mw)
+wn_r = study_stats(fd, :tf; bands = wn_b, windows = wn_w, ch = "Cz", wn_kw...)
+@test size(wn_r.stat) == (1, 2, 3) && wn_r.labels == ["Cz"]
+@test wn_r.windows == wn_w && wn_r.bands == wn_b
+wn_q = fd.measures[:tf]
+wn_v = study_values(fd, :tf; ch = "Cz", condition = ["fa", "ha"],
+    flim = extrema(Base.filter(f -> 8 <= f < 13, wn_q.f)),
+    tlim = extrema(Base.filter(t -> 0.5 <= t < 0.9, wn_q.t)))
+@test wn_r.stat[1, 2, 2] ≈ mass_ttest(wn_v.value[wn_v.condition .== "fa"],
+    wn_v.value[wn_v.condition .== "ha"]; paired = true).t[]
+@test size(study_stats(fd, :tf; tlim = (0.2, 0.9), flim = (8, 13), wn_kw...).stat, 1) == 2
+# connectivity: selected pairs
+study_measure!(fd, :fc; fun = :plv, ch = "all")
+wn_l = fd.measures[:plv].labels[[2, 4]]
+wn_r = study_stats(fd, :plv; ch = wn_l, wn_kw...)
+@test wn_r.labels == wn_l && wn_r.pairs == fd.measures[:plv].pairs[[2, 4], :]
+@test count(!isnan, fc_matrix(wn_r)) == 4
+@test study_stats(fd, :plv; ch = wn_l, factor = :condition, levels = ["fa", "ha"],
+    nperm = 50).correction === :cluster
+# plots
+wn_st = [
+    study_stats(fd, :avg; windows = w, nperm = 255, rng = Xoshiro(1),
+        factor = :condition,
+        levels = ["fa", "ha"]) for w in (wn_w, 0.05)
+]
+for st in wn_st
+    @test plot_study_stats(st) isa GLMakie.Figure
+    @test plot_study_clusters(st) isa GLMakie.Figure
+    @test plot(fd, :avg; ch = "Cz", factor = :condition, levels = ["fa", "ha"],
+        stats = st) isa GLMakie.Figure
+end
+@test plot_study_stats(study_stats(fd, :psd; bands = wn_b, wn_kw...)) isa GLMakie.Figure
+@test plot(fd, :psd; ch = "Cz", factor = :condition, levels = ["fa", "ha"],
+    stats = study_stats(fd, :psd; bands = wn_b, wn_kw...)) isa GLMakie.Figure
+@test plot_study_stats(study_stats(fd, :tf; bands = wn_b, windows = wn_w, wn_kw...);
+    ch = "Cz") isa GLMakie.Figure
+@test plot(fd, :tf; ch = "Cz", factor = :condition, levels = ["fa", "ha"],
+    stats = study_stats(fd, :tf; bands = wn_b, windows = wn_w, wn_kw...)) isa GLMakie.Figure
+@test NA._stats_points([1.0, 2.0], [(0.5, 1.5), (1.5, 2.5)]) ==
+      (1:2, ["0.5–1.5", "1.5–2.5"])
+@test NA._stats_points([1.0, 2.0], []) == ([1.0, 2.0], String[])
+# errors
+for kw in (
+    (; flim = (1, 2)), (; bands = [(4, 8)]), (; windows = [(0.5, 0.2)]),
+    (; windows = [(50, 60)]), (; windows = -1), (; windows = wn_w, tlim = (0, 1)),
+    (; tlim = (1, 0)), (; tlim = (50, 60)), (; ch = "xyz"), (; ch = ["Cz", "Cz"]),
+    (; ch = String[]),
+)
+    @test_throws ArgumentError study_stats(fd, :avg; wn_kw..., kw...)
+end
+@test_throws ArgumentError study_stats(fd, :psd; windows = wn_w, wn_kw...)
+@test_throws ArgumentError study_stats(fd, :plv; tlim = (0, 1), wn_kw...)
+@test_throws ArgumentError study_values(fd, :psd; stats = wn_c)
+
 @info "Test: save_study() / load_study()"
 sf = joinpath(root, "study.hdf")
 save_study(st; file_name = sf)

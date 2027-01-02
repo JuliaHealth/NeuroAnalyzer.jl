@@ -1572,7 +1572,7 @@ ax_ed = only(c for c in p.content if c isa GLMakie.Axis)
 hm = only(filter(x -> x isa Heatmap, ax_ed.scene.plots))
 # symmetric color range: 0 % in the middle
 @test hm.colorrange[][1] ≈ -hm.colorrange[][2]
-@test any(x -> x isa Contour, ax_ed.scene.plots)
+@test any(x -> x isa LineSegments, ax_ed.scene.plots)
 @test plot_erds(tf.f, tf.t, tf.erds[:, :, 1]; crange = (-50, 50), frq = :log,
     flim = (4, 30)) isa GLMakie.Figure
 @test_throws ArgumentError plot_erds(tf.f, tf.t, tf.erds[1:3, :, 1])
@@ -3143,7 +3143,7 @@ p = NA._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1]; threshold = sort(vec(sp.p[:, :, 1]
 # time-frequency map: outlined points
 p = NA._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1];
     mask = sp.p[:, :, 1] .> sort(vec(sp.p[:, :, 1]))[end ÷ 2], yscale = :log)
-@test any(x -> x isa Contour, axes_of(p)[1].scene.plots)
+@test any(x -> x isa LineSegments, axes_of(p)[1].scene.plots)
 @test_throws ArgumentError NA._plot_tfmap(sp.t, sp.f, sp.p[:, :, 1];
     mask = trues(2, 2))
 # windows of a topographic series
@@ -3803,3 +3803,18 @@ let x = [0.0, 0.5, -0.4, 0.1, -0.6], y = [0.7, -0.2, 0.1, -0.5, -0.6],
         @test itp(gx, gy)[1:7:end] == itp(gx[1:7:end], gy[1:7:end])
     end
 end
+
+@info "Test: outline of the significant regions of a map"
+mc_seg(M; x = 1:size(M, 1), y = 1:size(M, 2)) = NA._mask_edges(x, y, M)
+@test isempty(mc_seg(falses(3, 3)))
+mc_m = falses(3, 3);
+mc_m[2, 2] = true
+mc_p = mc_seg(mc_m)
+@test length(mc_p) == 8 &&
+      Set(Tuple.(mc_p)) ==
+      Set([(1.5f0, 1.5f0), (1.5f0, 2.5f0), (2.5f0, 1.5f0), (2.5f0, 2.5f0)])
+# all cells: the border of the map, 4 segments
+@test length(mc_seg(trues(4, 2))) == 8
+@test extrema(first, mc_seg(trues(4, 2); x = [0, 1, 2, 3])) == (-0.5f0, 3.5f0)
+# two cells that touch at a corner
+@test length(mc_seg(Bool[1 0; 0 1])) == 2 * 6

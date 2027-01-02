@@ -17,6 +17,8 @@ Factors:
 
 The conditions may be combinations of several factors, e.g. `"face_att"`, `"face_unatt"`, `"house_att"`, `"house_unatt"`: `cond_design` is the table of their levels; its columns are used as within-subject factors. Conditions with the same levels of the tested factors are averaged.
 
+The more points are tested, the lower is the power of the corrected tests. Limit the tests to the channels, times and frequencies of interest (`ch`, `tlim`, `flim`), or test mean values in windows (`windows`, `bands`), e.g. channels × 3 time windows instead of channels × 500 time points, or data downsampled to consecutive windows of 20 ms (`windows = 0.02`). Choose them before the analysis, not after looking at the differences.
+
 Follow-up comparisons: `at` tests an effect at one level of other factors (simple effects), e.g. `factor = :session, at = (group = "p",)` (the visits within one group); all pairwise comparisons in one call: `study_contrasts()`.
 
 # Arguments
@@ -31,7 +33,12 @@ Follow-up comparisons: `at` tests an effect at one level of other factors (simpl
 - `at::NamedTuple=(;)`: one level of each of the factors that are not tested, e.g. `(group = "p", attention = "att")`: design columns, `session`, `condition` or columns of `cond_design`
 - `group::Union{Nothing, String}=nothing`: subjects of one group (one within-subject factor; otherwise see `at`); `nothing`: all subjects
 - `session::Union{Nothing, String}=nothing`: recordings of one session (e.g. a study visit; not with the factor `:session`); `nothing`: all sessions (the recordings of a subject are averaged)
-- `correction::Symbol=:cluster`: correction for multiple comparisons: `:cluster` (cluster-based permutation test), `:max` (max-statistic permutation test: tmax, Fmax), `:tfce` (threshold-free cluster enhancement, permutation test; for these three see `mass_perm()`), `:fdr`, `:by`, `:bky`, `:holm`, `:bonferroni` (see `p_adjust()`) or `:none`
+- `ch::Union{Nothing, String, Vector{String}}=nothing`: tested channel(s), for `:fc` and `:cor` channel pair(s) (labels of the measure); `nothing`: all
+- `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: tested time range in seconds (for `:xcor`, `:xcov`, `:acor`, `:acov`: lags); `nothing`: all time points
+- `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: tested frequency range in Hz; `nothing`: all frequencies
+- `windows::Union{Nothing, Real, Vector{<:Tuple{Real, Real}}}=nothing`: test the means in time windows instead of time points: vector of windows in seconds (start ≤ t < end), e.g. `[(0.1, 0.2), (0.3, 0.5)]`, or the width of consecutive windows in `tlim` (the last one may be shorter)
+- `bands::Union{Nothing, Real, Vector{<:Tuple{Real, Real}}}=nothing`: test the means in frequency bands in Hz instead of frequencies, as `windows` (a width: consecutive bands in `flim`); the power is averaged in dB (`db = true`)
+- `correction::Symbol=:cluster`: correction for multiple comparisons: `:cluster` (cluster-based permutation test; consecutive windows or bands are adjacent), `:max` (max-statistic permutation test: tmax, Fmax), `:tfce` (threshold-free cluster enhancement, permutation test; for these three see `mass_perm()`), `:fdr`, `:by`, `:bky`, `:holm`, `:bonferroni` (see `p_adjust()`) or `:none`
 - `alpha::Real=0.05`: significance level
 - `db::Bool=true`: for `:psd` and `:tf`, test the power of each subject in dB
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (first level > second level; interaction of a mixed design: the difference first − second level of the within-subject factor is larger in the first group), `:left`
@@ -39,7 +46,7 @@ Follow-up comparisons: `at` tests an effect at one level of other factors (simpl
 - `nperm::Int64=1000`: number of permutations (`:cluster`, `:max`, `:tfce`)
 - `cluster_alpha::Real=0.05`: cluster-forming threshold (`:cluster`)
 - `tfce_e::Real=0.5`, `tfce_h::Real=2`: exponents of the extent and of the height (`:tfce`)
-- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, `:tfce`; see `channel_adjacency()`); `nothing`: channels are not adjacent; for `:fc` and `:cor`: adjacency of the channel pairs (of the channels for `:acor`, `:acov`), `nothing`: pairs sharing a channel are adjacent (`pair_adjacency()`; a cluster is a connected set of connections: network-based statistic, Zalesky et al. 2010)
+- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, `:tfce`; see `channel_adjacency()`) of the tested channels or of all channels of the measure; `nothing`: channels are not adjacent; for `:fc` and `:cor`: adjacency of the channel pairs (of the channels for `:acor`, `:acov`), `nothing`: pairs sharing a channel are adjacent (`pair_adjacency()`; a cluster is a connected set of connections: network-based statistic, Zalesky et al. 2010)
 - `rng::AbstractRNG=Random.default_rng()`: random number generator (`:cluster`, `:max`, `:tfce`)
 
 # Returns
@@ -61,7 +68,8 @@ Named tuple:
 - `null::Vector{Float64}`: null distribution of the largest cluster mass (`:cluster`), the largest statistic (`:max`) or the largest TFCE score (`:tfce`; see `mass_perm()`), otherwise empty
 - `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (`:max`) of the statistic or critical value of the TFCE score (`:tfce`), see `mass_perm()`; otherwise `NaN`
 - `tfce::Array{Float64}`: TFCE score of every point (`:tfce`), otherwise empty
-- `labels::Vector{String}`, `t::Vector{Float64}`, `f::Vector{Float64}`: channels, time points, frequencies
+- `labels::Vector{String}`, `t::Vector{Float64}`, `f::Vector{Float64}`: tested channels, time points, frequencies (with `windows` or `bands`: means of their points)
+- `windows::Vector{Tuple{Float64, Float64}}`, `bands::Vector{Tuple{Float64, Float64}}`: limits of the time windows and frequency bands; empty: not used
 - `correction::Symbol`, `db::Bool`
 - `sphericity::Symbol`: the used sphericity correction (`:none` for `:cluster`, `:max` and `:tfce`), `eps::Array{Float64}`: its ε at every point (1: no correction)
 - for `:fc` and `:cor`: `fun::Symbol`, `channels::Vector{String}`, `pairs::Matrix{Int64}`, `layout::Symbol` (see `study_measure!()`); `labels` are the labels of the pairs, `stat` etc. have the shape (pair, 1), (pair, frequency) or (pair, frequency, time point); see `fc_matrix()`
@@ -82,6 +90,12 @@ plot_study_stats(st)
 # significant points and the critical t value
 st = study_stats(study, :avg; factor = :condition, correction = :max)
 st.threshold
+# mean amplitudes in two time windows
+st = study_stats(study, :avg; factor = :condition, windows = [(0.1, 0.2), (0.3, 0.5)],
+    correction = :max)
+# 0-600 ms, downsampled to 20 ms, three channels
+st = study_stats(study, :avg; factor = :condition, ch = ["Fz", "Cz", "Pz"],
+    tlim = (0, 0.6), windows = 0.02)
 # 2 stimuli × 2 levels of attention (4 conditions)
 cd = DataFrame(condition = ["fa", "fu", "ha", "hu"],
     stimulus = ["face", "face", "house", "house"],
@@ -112,6 +126,11 @@ function study_stats(
     at::NamedTuple = (;),
     group::Union{Nothing, String} = nothing,
     session::Union{Nothing, String} = nothing,
+    ch::Union{Nothing, String, Vector{String}} = nothing,
+    tlim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    flim::Union{Nothing, Tuple{Real, Real}} = nothing,
+    windows::Union{Nothing, Real, Vector{<:Tuple{Real, Real}}} = nothing,
+    bands::Union{Nothing, Real, Vector{<:Tuple{Real, Real}}} = nothing,
     correction::Symbol = :cluster,
     alpha::Real = 0.05,
     db::Bool = true,
@@ -136,11 +155,6 @@ function study_stats(
     measure = _study_kind(kind)
     m = _study_measure(study, measure)
     kind = m.kind
-    # FC: connections sharing a channel are adjacent (network-based statistic)
-    # (measures of single channels: channel adjacency as for the other measures)
-    kind in _STUDY_PAIR_KINDS && m.layout !== :chan && correction in (:cluster, :tfce) &&
-        isnothing(ch_adj) &&
-        (ch_adj = pair_adjacency(m.pairs))
     d, idx = _study_measure_rows(study, m)
     if !isnothing(session)
         :session in (factor isa Symbol ? [factor] : factor) &&
@@ -158,6 +172,19 @@ function study_stats(
     X = collect(selectdim(m.data, 1, idx))
     db = db && kind in (:psd, :tf)
     db && (X = map(x -> x > 0 ? 10 * log10(x) : NaN, X))
+    # tested channels, time points and frequencies
+    nch = length(m.labels)
+    m, X, chi, lims = _study_select(m, X; ch, tlim, flim, windows, bands)
+    if correction === :max
+        ch_adj = nothing
+    elseif !isnothing(ch_adj) && size(ch_adj) == (nch, nch)
+        ch_adj = ch_adj[chi, chi]
+    elseif isnothing(ch_adj) && kind in _STUDY_PAIR_KINDS && m.layout !== :chan &&
+           correction in (:cluster, :tfce)
+        # FC: connections sharing a channel are adjacent (network-based statistic)
+        # (measures of single channels: channel adjacency as for the other measures)
+        ch_adj = pair_adjacency(m.pairs)
+    end
     # factors of the conditions that are tested
     cf =
         isnothing(cond_design) ? Symbol[] :
@@ -170,7 +197,7 @@ function study_stats(
         )
         return _study_stats_factorial(
             m, X, d, fs, cf, cond_design;
-            measure, effect, levels, condition, group, correction, alpha, db, tail,
+            measure, lims, effect, levels, condition, group, correction, alpha, db, tail,
             sphericity, at,
             perm = (; nperm, cluster_alpha, tfce_e, tfce_h, ch_adj, rng),
         )
@@ -504,6 +531,7 @@ function study_stats(
         sphericity = correction in (:cluster, :max, :tfce) ? :none : sphericity,
         eps = ep,
         db = db,
+        lims...,
     )
     kind in _STUDY_PAIR_KINDS && (
         r = merge(
@@ -512,6 +540,120 @@ function study_stats(
         )
     )
     return r
+end
+
+# the measure has time points, frequencies (the last dimension: time points)
+_study_has_t(m)::Bool =
+    m.kind in (:avg, :tf, :itpc, :erds) || (m.kind in _STUDY_PAIR_KINDS && !isempty(m.t))
+_study_has_f(m)::Bool =
+    m.kind in (:psd, :tf, :itpc, :erds) || (m.kind in _STUDY_PAIR_KINDS && !isempty(m.f))
+
+# tested points of the measure `m` and its values `X` (recordings × conditions × channels × points):
+# selected channels (`chi`), time points and frequencies, or means (without NaN) in time windows
+# and frequency bands (their limits: `lims`)
+function _study_select(
+    m, X::AbstractArray;
+    ch::Union{Nothing, String, Vector{String}},
+    tlim::Union{Nothing, Tuple{Real, Real}},
+    flim::Union{Nothing, Tuple{Real, Real}},
+    windows::Union{Nothing, Real, Vector{<:Tuple{Real, Real}}},
+    bands::Union{Nothing, Real, Vector{<:Tuple{Real, Real}}},
+)
+    hast, hasf = _study_has_t(m), _study_has_f(m)
+    hast || isnothing(tlim) && isnothing(windows) ||
+        throw(
+            ArgumentError("tlim and windows are not used: the measure has no time points."),
+        )
+    hasf || isnothing(flim) && isnothing(bands) ||
+        throw(
+            ArgumentError("flim and bands are not used: the measure has no frequencies."),
+        )
+    # channels
+    chi = collect(eachindex(m.labels))
+    if !isnothing(ch)
+        chs = ch isa String ? [ch] : ch
+        !isempty(chs) && allunique(chs) ||
+            throw(ArgumentError("ch must be one or more different channels."))
+        i = indexin(chs, m.labels)
+        any(isnothing, i) && throw(
+            ArgumentError("Not in the measure: $(join(chs[isnothing.(i)], ", "))."),
+        )
+        chi = Int64.(i)
+        X = collect(selectdim(X, 3, chi))
+        m = merge(m, (labels = m.labels[chi], unit = m.unit[chi]))
+        haskey(m, :pairs) && (m = merge(m, (pairs = m.pairs[chi, :],)))
+    end
+    # points along the dimension `dm` (local names differ from those of the enclosing function: a
+    # closure shares its variables)
+    function points(X, dm, x, lim, win, nl, nw)
+        none = Tuple{Float64, Float64}[]
+        if isnothing(win)
+            isnothing(lim) && return X, x, none
+            lim[1] <= lim[2] || throw(ArgumentError("$nl[1] must be ≤ $nl[2]."))
+            p = findall(v -> lim[1] <= v <= lim[2], x)
+            isempty(p) && throw(ArgumentError("$nl contains no points of the measure."))
+            return collect(selectdim(X, dm, p)), x[p], none
+        end
+        win isa Vector && !isnothing(lim) &&
+            throw(ArgumentError("$nl is not used with a vector of $nw."))
+        lm, pts =
+            win isa Vector ? _topo_windows(x; windows = win) :
+            _topo_windows(x; width = win, lim)
+        Y = map(pts) do p
+            V = selectdim(X, dm, p)
+            ok = .!isnan.(V)
+            return sum(ifelse.(ok, V, 0.0); dims = dm) ./ sum(ok; dims = dm)
+        end
+        return cat(Y...; dims = dm), [mean(x[p]) for p in pts], lm
+    end
+    w = b = Tuple{Float64, Float64}[]
+    if hast
+        X, t, w = points(X, ndims(X), m.t, tlim, windows, "tlim", "windows")
+        m = merge(m, (t = t,))
+    end
+    if hasf
+        X, f, b = points(X, 4, m.f, flim, bands, "flim", "bands")
+        m = merge(m, (f = f,))
+    end
+    return m, X, chi, (windows = w, bands = b)
+end
+
+# result of study_stats() at all channels and points of the measure `m`, for plots and
+# study_values(): `stat`, `mask`, `cluster_id`; points that were not tested: NaN, `false` and 0
+function _study_stats_grid(st::NamedTuple, m)::NamedTuple
+    err = ArgumentError("stats and the measure have different channels or points.")
+    # for each point of the measure, its number in the result (0: not tested)
+    function index(x, y, w)
+        w = something(w, Tuple{Float64, Float64}[])
+        if isempty(w)
+            allunique(y) && issubset(y, x) || throw(err)
+            return something.(indexin(x, y), 0)
+        end
+        # (local names differ from those of the enclosing function: a closure shares its variables)
+        num = zeros(Int64, length(x))
+        for (k, p) in enumerate(_topo_windows(x; windows = w)[2])
+            num[p] .= k
+        end
+        return num
+    end
+    ix = [index(m.labels, st.labels, nothing)]
+    _study_has_f(m) && push!(ix, index(m.f, st.f, get(st, :bands, nothing)))
+    _study_has_t(m) && push!(ix, index(m.t, st.t, get(st, :windows, nothing)))
+    length(ix) == 1 && push!(ix, [1])
+    length(ix) == ndims(st.mask) &&
+    size(st.mask) == (
+        length(st.labels), (_study_has_f(m) ? (length(st.f),) : ())...,
+        (_study_has_t(m) ? (length(st.t),) : ())...,
+        (_study_has_f(m) || _study_has_t(m) ? () : (1,))...,
+    ) || throw(err)
+    grid(V, none) = [all(>(0), i) ? V[i...] : none for i in Iterators.product(ix...)]
+    return merge(
+        st,
+        (
+            stat = grid(st.stat, NaN), mask = BitArray(grid(st.mask, false)),
+            cluster_id = grid(st.cluster_id, 0), labels = m.labels, t = m.t, f = m.f,
+        ),
+    )
 end
 
 # validated table of the factors of the conditions (levels as strings)
@@ -598,7 +740,8 @@ end
 function _study_stats_factorial(
     m, X::AbstractArray, d::DataFrame, fs::Vector{Symbol}, cf::Vector{Symbol},
     cond_design::Union{Nothing, DataFrame};
-    measure::Symbol, effect, levels, condition, group, correction::Symbol, alpha::Real,
+    measure::Symbol, lims::NamedTuple, effect, levels, condition, group, correction::Symbol,
+    alpha::Real,
     db::Bool, tail::Symbol,
     sphericity::Symbol, at::NamedTuple, perm::NamedTuple,
 )::NamedTuple
@@ -786,7 +929,7 @@ function _study_stats_factorial(
         clusters = r.clusters, cluster_id = r.cluster_id, null = r.null,
         threshold = r.threshold, tfce = r.tfce, labels = m.labels, t = m.t, f = m.f,
         correction = correction, sphericity = permuted ? :none : sphericity,
-        eps = permuted ? ones(rest) : r.eps, db = db,
+        eps = permuted ? ones(rest) : r.eps, db = db, lims...,
     )
     kind in _STUDY_PAIR_KINDS && (
         res = merge(
@@ -816,7 +959,7 @@ The contrasts use only the data of the two compared levels (paired or independen
 - `alpha::Real=0.05`: significance level
 - `cond_design::Union{Nothing, DataFrame}=nothing`: factors of the conditions, as in `study_stats()`
 - `at::NamedTuple=(;)`: one level of each of the other factors, as in `study_stats()`
-- `kwargs...`: other arguments of `study_stats()`, e.g. `condition`, `session`, `tail`, `nperm`, `ch_adj`, `rng`
+- `kwargs...`: other arguments of `study_stats()`, e.g. `condition`, `session`, `ch`, `tlim`, `windows`, `tail`, `nperm`, `ch_adj`, `rng`
 
 # Returns
 
@@ -941,8 +1084,8 @@ Table of the clusters of a cluster-based permutation test of a study measure (`s
 - `DataFrame`: one row per cluster (in the order of `st.clusters`, sorted by p-value):
     - `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p`: as in `st.clusters`
     - `significant`: the cluster is significant (its points are in `st.mask`)
-    - `t_start`, `t_end`: extent in seconds (`:avg`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points)
-    - `f_start`, `f_end`: extent in Hz (`:psd`, `:tf`, `:itpc`, `:erds`, `:fc` with frequencies)
+    - `t_start`, `t_end`: extent in seconds (`:avg`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points; time windows: their limits)
+    - `f_start`, `f_end`: extent in Hz (`:psd`, `:tf`, `:itpc`, `:erds`, `:fc` with frequencies; frequency bands: their limits)
     - `n_channels`, `channels`: channels of the cluster (labels joined by ", "); for `:fc` and `:cor`: the channel pairs (connections)
     - `peak`: statistic of largest magnitude in the cluster, `peak_channel` (for `:fc` and `:cor`: the pair) and `peak_t` (with time points) and/or `peak_f` (with frequencies): its point
 
@@ -962,12 +1105,10 @@ function cluster_summary(st::NamedTuple)::DataFrame
                 "st must be a result of study_stats() with correction = :cluster.",
             ),
         )
-    has_t =
-        st.kind in (:avg, :tf, :itpc, :erds) ||
-        (st.kind in _STUDY_PAIR_KINDS && !isempty(st.t))
-    has_f =
-        st.kind in (:psd, :tf, :itpc, :erds) ||
-        (st.kind in _STUDY_PAIR_KINDS && !isempty(st.f))
+    has_t, has_f = _study_has_t(st), _study_has_f(st)
+    # limits of the time windows and frequency bands
+    tw = isempty(get(st, :windows, [])) ? [(x, x) for x in st.t] : st.windows
+    fw = isempty(get(st, :bands, [])) ? [(x, x) for x in st.f] : st.bands
     df = DataFrame(
         :id => Int64[], :sign => Int64[], :mass => Float64[], :size => Int64[],
         :p => Float64[], :significant => Bool[],
@@ -994,12 +1135,12 @@ function cluster_summary(st::NamedTuple)::DataFrame
         # time: last dimension; frequency: second dimension
         if has_t
             ti = [p[ndims(st.stat)] for p in pts]
-            r[:t_start], r[:t_end] = st.t[minimum(ti)], st.t[maximum(ti)]
+            r[:t_start], r[:t_end] = extrema(Iterators.flatten(tw[ti]))
             r[:peak_t] = st.t[pk[ndims(st.stat)]]
         end
         if has_f
             fi = [p[2] for p in pts]
-            r[:f_start], r[:f_end] = st.f[minimum(fi)], st.f[maximum(fi)]
+            r[:f_start], r[:f_end] = extrema(Iterators.flatten(fw[fi]))
             r[:peak_f] = st.f[pk[2]]
         end
         push!(df, r)

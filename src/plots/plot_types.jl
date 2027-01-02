@@ -554,7 +554,7 @@ function _tfmap!(
 end
 
 # outline of the regions of the map in the axis `ax` where the mask `M` (length of `x` ×
-# length of `y`) is `true`
+# length of `y`) is `true`: along the edges of the cells of the heatmap
 function _mask_contour!(
     ax::GLMakie.Axis,
     x::AbstractVector,
@@ -564,17 +564,48 @@ function _mask_contour!(
     linewidth::Real = 1.5,
 )
     any(M) || return nothing
-    return GLMakie.contour!(ax, _mask_padded(x, y, M)...; levels = [0.5], color = color,
-        linewidth = linewidth)
+    return GLMakie.linesegments!(ax, _mask_edges(x, y, M); color = color,
+        linewidth = linewidth, linecap = :square)
 end
 
-# mask `M` (x × y) padded with `false` outside its points, so that the contours of regions
-# at the edges are closed (between the edge point and the padding, at the cell edge)
-function _mask_padded(x::AbstractVector, y::AbstractVector, M::AbstractMatrix{Bool})
-    pad(v) = (d = length(v) > 1 ? v[2] - v[1] : 1.0; [v[1] - d; collect(v); v[end] + d])
-    P = falses(size(M) .+ 2)
-    P[2:(end - 1), 2:(end - 1)] .= M
-    return pad(x), pad(y), Float64.(P)
+# edges between the cells of the mask `M` (x × y) that are `true` and `false` (or outside the
+# map): pairs of points; the cells end halfway between the points, as those of a heatmap
+function _mask_edges(
+    x::AbstractVector, y::AbstractVector, M::AbstractMatrix{Bool},
+)::Vector{GLMakie.Point2f}
+    function edges(v)
+        length(v) > 1 || return [v[1] - 0.5, v[1] + 0.5]
+        mid = (v[1:(end - 1)] .+ v[2:end]) ./ 2
+        return [2 * v[1] - mid[1]; mid; 2 * v[end] - mid[end]]
+    end
+    ex, ey = edges(x), edges(y)
+    nx, ny = size(M)
+    on(i, j) = 1 <= i <= nx && 1 <= j <= ny && M[i, j]
+    pts = GLMakie.Point2f[]
+    # vertical edges, then horizontal ones: each straight run is one segment
+    for i = 1:(nx + 1)
+        j = 1
+        while j <= ny
+            k = j
+            while k <= ny && on(i - 1, k) != on(i, k)
+                k += 1
+            end
+            k > j && push!(pts, (ex[i], ey[j]), (ex[i], ey[k]))
+            j = k + (k == j)
+        end
+    end
+    for j = 1:(ny + 1)
+        i = 1
+        while i <= nx
+            k = i
+            while k <= nx && on(k, j - 1) != on(k, j)
+                k += 1
+            end
+            k > i && push!(pts, (ex[i], ey[j]), (ex[k], ey[j]))
+            i = k + (k == i)
+        end
+    end
+    return pts
 end
 
 # edges of the cells of the points `x` (half a step around the first and last point)
@@ -582,6 +613,14 @@ function _cell_lims(x::AbstractVector)::Tuple{Float64, Float64}
     d = length(x) > 1 ? (x[2] - x[1]) / 2 : 0.5
     return (x[1] - d, x[end] + d)
 end
+
+# as above, points that are windows with the limits `w` (empty: points)
+_cell_lims(x::AbstractVector, w::AbstractVector)::Tuple{Float64, Float64} =
+    isempty(w) ? _cell_lims(x) : (minimum(first, w), maximum(last, w))
+
+# half of the distance of the points `x` (windows `w`: 0, their limits are known)
+_cell_half(x::AbstractVector, w::AbstractVector)::Float64 =
+    !isempty(w) ? 0.0 : length(x) > 1 ? (x[2] - x[1]) / 2 : 0.5
 
 # categorical palette: the 7 colors of Wong (2011) and 5 more, as different from them and from each
 # other (also in color blindness) as these 7; not similar to black (difference of groups), light
@@ -598,7 +637,9 @@ const _MAX_GROUPS = length(_GROUP_PALETTE)
 
 function _check_groups(n::Int64, name::String)::Nothing
     n <= _MAX_GROUPS || throw(
-        ArgumentError("At most $_MAX_GROUPS $name can be plotted ($n selected), select fewer."),
+        ArgumentError(
+            "At most $_MAX_GROUPS $name can be plotted ($n selected), select fewer.",
+        ),
     )
     return nothing
 end

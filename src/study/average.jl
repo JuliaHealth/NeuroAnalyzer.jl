@@ -244,7 +244,7 @@ The recordings of one subject are averaged first (unless `sessions = true`), as 
 - `ch::Union{Nothing, String, Vector{String}}=nothing`: channel(s), for `:fc` and `:cor` channel pair(s) (e.g. `"Fp1 – Fp2"`, see `labels` of the measure); `nothing`: all channels (pairs)
 - `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time window in seconds (`:avg`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points; lags for `:xcor`, `:xcov`, `:acor`, `:acov`); `nothing`: the whole epoch (all lags)
 - `flim::Union{Nothing, Tuple{Real, Real}}=nothing`: frequency band in Hz (`:psd`, `:tf`, `:itpc`, `:erds`, `:fc` with frequencies); `nothing`: all frequencies
-- `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points (`mask`, other corrections), instead of `ch`, `tlim` and `flim`
+- `stats::Union{Nothing, NamedTuple}=nothing`: result of `study_stats()` for the same measure: the mean over the points of a cluster (`correction = :cluster`, see `cluster`) or over the significant points (`mask`, other corrections), instead of `ch`, `tlim` and `flim`; of a time window or frequency band of `study_stats()`: all its points
 - `cluster::Union{Nothing, Int64}=nothing`: cluster ID (see `cluster_summary()`); `nothing`: the cluster with the smallest p-value
 - `condition::Union{Nothing, String, Vector{String}}=nothing`: condition(s); `nothing`: all conditions of the measure
 - `db::Bool=true`: for `:psd` and `:tf`, convert the power of each subject to dB before averaging
@@ -377,11 +377,7 @@ function _study_value_mask(
             haskey(stats, :mask)
         ) ||
             throw(ArgumentError("stats must be a result of study_stats() for :$measure."))
-        (size(stats.mask) == sz && stats.labels == m.labels) || throw(
-            ArgumentError(
-                "stats and the :$measure measure have different channels or points.",
-            ),
-        )
+        stats = _study_stats_grid(stats, m)
         if stats.correction === :cluster
             ids = stats.clusters.id
             isempty(ids) && throw(ArgumentError("stats has no clusters."))

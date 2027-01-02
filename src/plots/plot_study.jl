@@ -175,8 +175,7 @@ function _plot_study_avg(
     if !isnothing(stats)
         (haskey(stats, :kind) && stats.kind === :avg && haskey(stats, :mask)) ||
             throw(ArgumentError("stats must be a result of study_stats() for :avg."))
-        length(stats.t) == length(t) ||
-            throw(ArgumentError("stats and the :avg measure have different time points."))
+        stats = _study_stats_grid(stats, m)
         si = indexin(chs, stats.labels)
         any(isnothing, si) && throw(
             ArgumentError("Channels not in stats: $(join(chs[isnothing.(si)], ", "))."),
@@ -391,8 +390,7 @@ function _plot_study_psd(
     if !isnothing(stats)
         (haskey(stats, :kind) && stats.kind === :psd && haskey(stats, :mask)) ||
             throw(ArgumentError("stats must be a result of study_stats() for :psd."))
-        length(stats.f) == length(m.f) ||
-            throw(ArgumentError("stats and the :psd measure have different frequencies."))
+        stats = _study_stats_grid(stats, m)
         si = indexin(chs, stats.labels)
         any(isnothing, si) && throw(
             ArgumentError("Channels not in stats: $(join(chs[isnothing.(si)], ", "))."),
@@ -652,7 +650,7 @@ end
 """
     plot_study_stats(st; <keyword arguments>)
 
-Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-values at every channel × time point (`:avg`) or channel × frequency (`:psd`), or for `:tf`, `:itpc` and `:erds` at every frequency × time point of one channel. Significant points (`mask`) are outlined and/or the non-significant points are dimmed; channels can be ordered by region.
+Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-values at every channel × time point (`:avg`) or channel × frequency (`:psd`), or for `:tf`, `:itpc` and `:erds` at every frequency × time point of one channel. Significant points (`mask`) are outlined and/or the non-significant points are dimmed; channels can be ordered by region. Time windows and frequency bands (`windows`, `bands` of `study_stats()`) are labelled with their limits if there are at most 20 of them.
 
 # Arguments
 
@@ -724,14 +722,18 @@ function plot_study_stats(
         # (frequency, time) → x: time, y: frequency
         V = V[ci, :, :]
         M = M[ci, :, :]
-        x, y = st.t, st.f
+        x, xt = _stats_points(st.t, get(st, :windows, []))
+        y, yt = _stats_points(st.f, get(st, :bands, []))
         img = permutedims(V)
         msk = permutedims(M)
         ylab = String[]
     else
         isnothing(ch) ||
             throw(ArgumentError("ch is used only for a :tf, :itpc or :erds result."))
-        x = st.kind === :avg ? st.t : st.f
+        x, xt =
+            st.kind === :avg ? _stats_points(st.t, get(st, :windows, [])) :
+            _stats_points(st.f, get(st, :bands, []))
+        yt = String[]
         # channel order (bottom to top: the first channel at the top)
         ord = order === :region ? _region_order(st.labels) : collect(eachindex(st.labels))
         ord = reverse(ord)
@@ -790,6 +792,10 @@ function plot_study_stats(
         )
     end
     tf || _style_axis!(ax)
+    # time windows, frequency bands
+    isempty(xt) || (ax.xticks = (collect(x), xt); ax.xminorticksvisible = false)
+    isempty(yt) || (ax.yticks = (collect(y), yt); ax.yminorticksvisible = false)
+    length(xt) > 8 && (ax.xticklabelrotation = π / 4)
     hm = _tfmap!(ax, x, y, img; cmap = cm, mono = mono, crange = crange,
         nan_color = :lightgray)
 
@@ -835,11 +841,20 @@ function plot_study_stats(
     _colorbar!(fig[1, 2], hm; ax = ax, label = cb_title)
 
     gui && _hover_readout!(
-        ax, tf ? nothing : ylab;
+        ax, tf ? (isempty(yt) ? nothing : yt) : ylab;
         xunits = st.kind === :psd ? "Hz" : "s", yunits = "Hz",
+        xlabels = isempty(xt) ? nothing : xt,
     )
 
     return fig
+end
+
+# positions of the points `x` of a result of study_stats() on an axis and their labels: windows or
+# bands `w` (at most 20) have the same width and are labelled with their limits; no labels: `x`
+function _stats_points(x::AbstractVector, w::AbstractVector)
+    (isempty(w) || length(w) > 20) && return x, String[]
+    r(v) = (z = round(v; digits = 3); isinteger(z) ? string(Int64(z)) : string(z))
+    return 1:length(w), ["$(r(a))–$(r(b))" for (a, b) in w]
 end
 
 # region of a channel label (standard 10-20/10-10 names, a reference such as "-A1" is
@@ -948,15 +963,7 @@ function _plot_study_topo(
             throw(ArgumentError("stats must be a result of study_stats()."))
         stats.kind === kind ||
             throw(ArgumentError("stats must be a result of study_stats() for :$kind."))
-        (
-            stats.labels == m.labels &&
-            length(kind === :avg ? stats.t : stats.f) == length(x)
-        ) ||
-            throw(
-                ArgumentError(
-                    "stats and the :$kind measure have different channels or points.",
-                ),
-            )
+        stats = _study_stats_grid(stats, m)
     end
 
     # windows and their points
@@ -1354,12 +1361,7 @@ function _plot_study_maps(
     if !isnothing(stats)
         (haskey(stats, :kind) && stats.kind === kind && haskey(stats, :mask)) ||
             throw(ArgumentError("stats must be a result of study_stats() for :$kind."))
-        size(stats.mask)[2:3] == size(m.data)[4:5] ||
-            throw(
-                ArgumentError(
-                    "stats and the :$kind measure have different frequencies or time points.",
-                ),
-            )
+        stats = _study_stats_grid(stats, m)
         si = indexin(chs, stats.labels)
         any(isnothing, si) && throw(
             ArgumentError("Channels not in stats: $(join(chs[isnothing.(si)], ", "))."),
@@ -1527,8 +1529,8 @@ function plot_study_clusters(
     _style_axis!(ax1)
     if st.kind in (:tf, :itpc, :erds)
         for r in eachrow(cs)
-            dt = length(st.t) > 1 ? (st.t[2] - st.t[1]) / 2 : 0.5
-            df = length(st.f) > 1 ? (st.f[2] - st.f[1]) / 2 : 0.5
+            dt = _cell_half(st.t, get(st, :windows, []))
+            df = _cell_half(st.f, get(st, :bands, []))
             rect = GLMakie.Rect2f(r.t_start - dt, r.f_start - df,
                 r.t_end - r.t_start + 2dt, r.f_end - r.f_start + 2df)
             GLMakie.poly!(ax1, rect; color = col(r), strokecolor = :black, strokewidth = 1)
@@ -1536,24 +1538,27 @@ function plot_study_clusters(
                 text = "$(r.id): $(r.n_channels) ch, $(pstr(r.p))",
                 align = (:left, :bottom), fontsize = 10)
         end
-        GLMakie.limits!(ax1, _cell_lims(st.t)..., _cell_lims(st.f)...)
+        GLMakie.limits!(ax1, _cell_lims(st.t, get(st, :windows, []))...,
+            _cell_lims(st.f, get(st, :bands, []))...)
     else
         x = st.kind === :psd ? st.f : st.t
         a, b = st.kind === :psd ? (:f_start, :f_end) : (:t_start, :t_end)
-        dx = length(x) > 1 ? (x[2] - x[1]) / 2 : 0.5
+        xw = st.kind === :psd ? get(st, :bands, []) : get(st, :windows, [])
+        dx = _cell_half(x, xw)
+        xl = _cell_lims(x, xw)
         for (i, r) in enumerate(eachrow(cs))
             y = nc - i + 1
             GLMakie.lines!(ax1, [r[a] - dx, r[b] + dx], [y, y];
                 color = col(r), linewidth = 14, linecap = :butt)
             # (left of the bar if it ends in the right third of the axis)
-            right = r[b] > x[1] + 2 * (x[end] - x[1]) / 3
+            right = r[b] > xl[1] + 2 * (xl[2] - xl[1]) / 3
             GLMakie.text!(ax1, right ? r[a] - dx : r[b] + dx, y;
                 text = right ? "$(r.n_channels) ch, $(pstr(r.p))  " :
                        "  $(r.n_channels) ch, $(pstr(r.p))",
                 align = (right ? :right : :left, :center), fontsize = 10)
         end
         ax1.yticks = (collect(nc:-1:1), string.(cs.id))
-        GLMakie.limits!(ax1, _cell_lims(x)..., 0.4, max(nc, 1) + 0.6)
+        GLMakie.limits!(ax1, xl..., 0.4, max(nc, 1) + 0.6)
     end
     nc == 0 && GLMakie.text!(ax1, 0.5, 0.5; text = "no clusters", space = :relative,
         align = (:center, :center))

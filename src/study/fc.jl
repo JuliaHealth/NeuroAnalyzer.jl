@@ -281,6 +281,11 @@ function fc_matrix(
     end
     vals = _reduce(_mask(tlim))
     if r.layout === :lag
+        r.t ≈ -reverse(r.t) || throw(
+            ArgumentError(
+                "fc_matrix() of lagged measures needs negative and positive lags (study_stats() without tlim and windows, or symmetric around 0).",
+            ),
+        )
         # [j, i]: the value of i - j at the lags -tlim
         vals_m = _reduce(_mask(isnothing(tlim) ? nothing : (-tlim[2], -tlim[1])))
         out = fc_matrix(vals, r.pairs, length(r.channels); symmetric = false)
