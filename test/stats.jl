@@ -584,10 +584,10 @@ end
 mx_g1 = [0.36 -0.16 2.77; 0.31 2.12 2.87; 1.07 3.39 2.77; -2.04 1.8 1.13; 1.73 2.11 2.38]
 mx_g2 =
     [3.2 3.39 2.23; 2.06 2.86 2.45; 1.44 3.28 2.72; 1.83 1.41 3.27; 1.05 3.11 3.67;
-            1.08 2.93 3.69; 0.1 2.08 3.38]
+        1.08 2.93 3.69; 0.1 2.08 3.38]
 mx_g3 =
     [2.17 2.19 1.68; 0.61 3.67 4.72; -0.01 2.1 1.9; 3.76 4.99 4.83; 0.85 -0.65 3.12;
-            3.73 2.53 1.84]
+        3.73 2.53 1.84]
 mx_r = mass_anova_mixed(mx_g1, mx_g2, mx_g3; sphericity = :none)
 @test all(mx_r.within.eps .== 1)
 @test mx_r.between.f[] ≈ 2.04631614 && mx_r.between.p[] ≈ 0.16375361
@@ -606,13 +606,13 @@ mx_r = mass_anova_mixed(mx_g1, mx_g2, mx_g3)
 # sphericity violated (variance increasing over 4 visits); reference: afex
 # summary()$pval.adjustments (GG eps, Pr(>F[GG]), HF eps, Pr(>F[HF]))
 mx_h1 =
-    [                    1.59 1.32 1.64 -3.18; 0.3 -0.28 1.35 18.87; 3.57 7.81 3.54 17.83;
+    [1.59 1.32 1.64 -3.18; 0.3 -0.28 1.35 18.87; 3.57 7.81 3.54 17.83;
         0.07 0.6 1.94 10.67]
 mx_h2 =
-    [                    2.05 5.53 -4.87 13.62; 1.44 2.86 -3.42 0.58; 0.35 0.44 0.22 -1.63;
+    [2.05 5.53 -4.87 13.62; 1.44 2.86 -3.42 0.58; 0.35 0.44 0.22 -1.63;
         0.94 -2.69 0.2 4.56; 1.02 1.41 -4.1 0.69]
 mx_h3 =
-    [                    1.45 2.27 1.62 9.95; 0.23 1.78 10.11 8.43; -0.59 2.38 2.84 -3.82;
+    [1.45 2.27 1.62 9.95; 0.23 1.78 10.11 8.43; -0.59 2.38 2.84 -3.82;
         0.74 2.61 5.24 5.53]
 mx_r = mass_anova_mixed(mx_h1, mx_h2, mx_h3)
 @test mx_r.within.eps[] ≈ 0.4982294133 && mx_r.within.p[] ≈ 0.02887398555
@@ -711,6 +711,144 @@ for s = 1:60
     )
 end
 @test mx_fp / 60 <= 0.12
+
+@info "Test: mass_anova() factorial, mass_perm(; test = :anova_factorial)"
+# 2 groups × 2 sexes (4, 3, 5, 4 subjects) × a (2 levels) × b (3 levels); columns: a1b1, a2b1,
+# a1b2, ...; reference: R afex::aov_ez(type = 3), correction = "none", "GG" and "HF"
+mf_x = [
+    -1.21 0.87 -0.87 2.79 5.54 -0.65;
+    -0.24 1.54 -1.09 0.15 -0.05 3.03;
+    2.18 1.01 2.71 0.82 3.62 4.75;
+    -0.25 0.65 -1.77 2.16 3.82 -0.08;
+    -0.08 1.8 1.33 -1.78 3.48 2.95;
+    -0.61 0.37 -2.84 1 0.91 -0.29;
+    0.18 -0.59 -2.14 0.62 1.64 4.14;
+    0.15 3.01 1.21 3.45 -0.24 4.62;
+    -1 0.67 -2.29 2.23 1.4 3.53;
+    1.23 2.06 4.99 3.2 -0.09 4.79;
+    1.12 2.05 2.09 1.12 -2.01 1.58;
+    0.58 -0.83 -1.7 1.76 -2.8 -5.12;
+    -0.49 -0.07 1.03 2.32 -1.77 -1.86;
+    -0.58 -1.71 2.69 1.62 4.31 2.6;
+    1.35 0.29 1.26 -1.22 -0.12 -0.34;
+    0.84 1.12 1 -0.02 0.38 -0.25
+]
+mf_x = reshape(mf_x, 16, 2, 3)
+mf_g = [fill(1, 4); fill(2, 3); fill(3, 5); fill(4, 4)]
+mf_b = (group = ["p", "c", "p", "c"][mf_g], sex = ["f", "f", "m", "m"][mf_g])
+mf_w = (a = 2, b = 3)
+mf_r = mass_anova(mf_x; between = mf_b, within = mf_w, sphericity = :none)
+@test collect(keys(mf_r)) == [:group, :sex, :a, :b, :group_x_sex, :group_x_a, :group_x_b,
+    :sex_x_a, :sex_x_b, :a_x_b, :group_x_sex_x_a, :group_x_sex_x_b, :group_x_a_x_b,
+    :sex_x_a_x_b, :group_x_sex_x_a_x_b]
+for (e, d1, d2, f, p) in (
+    (:group, 1, 12, 1.1034456303024, 0.314206230274),
+    (:sex, 1, 12, 0.0482087341683, 0.829900553887),
+    (:group_x_sex, 1, 12, 0.0194922801781, 0.891280264458),
+    (:a, 1, 12, 3.3745215650465, 0.091091022718),
+    (:group_x_a, 1, 12, 2.8545573407270, 0.116905310395),
+    (:sex_x_a, 1, 12, 0.0001156280702, 0.991597176948),
+    (:group_x_sex_x_a, 1, 12, 4.9604020111423, 0.045841436859),
+    (:b, 2, 24, 2.4352619410965, 0.108912800435),
+    (:group_x_b, 2, 24, 0.2247336423205, 0.800390801565),
+    (:sex_x_b, 2, 24, 6.3987523836883, 0.005925356129),
+    (:group_x_sex_x_b, 2, 24, 0.2007624155046, 0.819466699413),
+    (:a_x_b, 2, 24, 0.2855292974577, 0.754133944627),
+    (:group_x_a_x_b, 2, 24, 0.0844101473079, 0.919325845520),
+    (:sex_x_a_x_b, 2, 24, 1.1532462512165, 0.332490730003),
+    (:group_x_sex_x_a_x_b, 2, 24, 0.6245048398017, 0.544004778622),
+)
+    @test mf_r[e].f[] ≈ f rtol = 1e-8
+    @test mf_r[e].p[] ≈ p rtol = 1e-8
+    @test (mf_r[e].df1[], mf_r[e].df2[], mf_r[e].eps[]) == (d1, d2, 1)
+end
+for (sp, e, d1, p) in (
+    (:gg, :sex_x_b, 1.503620890, 0.01239091092),
+    (:hf, :sex_x_b, 1.671726163, 0.00964093463),
+    (:gg, :a_x_b, 1.362977002, 0.67110562936), (:hf, :a_x_b, 1.477734985, 0.68885799006),
+)
+    local r = mass_anova(mf_x; between = mf_b, within = mf_w, sphericity = sp)[e]
+    @test r.df1[] ≈ d1 rtol = 1e-8
+    @test r.p[] ≈ p rtol = 1e-8
+end
+# within-subject factors only
+mf_r = mass_anova(mf_x; within = mf_w)
+@test mf_r.a_x_b.f[] ≈ 0.2132871679 && mf_r.a_x_b.p[] ≈ 0.72408259060
+@test mf_r.b.f[] ≈ 1.3509357225 && mf_r.b.p[] ≈ 0.27242808963
+# one factor or one factor of each type: as the other functions, also with missing values
+mf_u, mf_v = randn(Xoshiro(1), 9, 3, 4, 10), randn(Xoshiro(2), 7, 3, 4, 10)
+mf_u[2, 1, 3, 7] = NaN
+mf_v[1, :, 2, :] .= NaN
+mf_uv = cat(mf_u, mf_v; dims = 1)
+mf_gr = (g = [fill("x", 9); fill("y", 7)],)
+for sp in (:gg, :hf, :none), q in (:f, :df1, :df2, :p, :eps)
+    local r = mass_anova(mf_uv; between = mf_gr, within = (v = 3,), sphericity = sp)
+    local s = mass_anova_mixed(mf_u, mf_v; sphericity = sp)
+    @test r.g[q] ≈ s.between[q] && r.v[q] ≈ s.within[q] && r.g_x_v[q] ≈ s.interaction[q]
+    @test mass_anova(mf_u; within = (v = 3,), sphericity = sp).v[q] ≈
+          mass_anova_rm(mf_u; sphericity = sp)[q]
+end
+@test mass_anova(mf_uv[:, 1, :, :]; between = mf_gr).g.p ≈
+      mass_anova(mf_u[:, 1, :, :], mf_v[:, 1, :, :]).p
+@test_throws ArgumentError mass_anova(mf_x)
+@test_throws ArgumentError mass_anova(mf_x; within = (a = 3, b = 2))
+@test_throws ArgumentError mass_anova(mf_x; within = (a = 1, b = 3))
+@test_throws ArgumentError mass_anova(mf_x; between = (g = [1, 2],), within = mf_w)
+@test_throws ArgumentError mass_anova(mf_x; between = (a = mf_g,), within = mf_w)
+@test_throws ArgumentError mass_anova(mf_x; between = (g = mf_g, h = mf_g), within = mf_w)
+# permutation tests: the statistic of all effects, signed t with 1 degree of freedom
+mf_x = randn(Xoshiro(3), 16, 2, 3, 3, 20)
+mf_x[1, 1, 2, 3, 5] = NaN
+mf_r = mass_anova(mf_x; between = mf_b, within = mf_w)
+for e in
+    ([:group], [:a], [:b], [:group, :sex], [:a, :b], [:group, :a], [:group, :sex, :a, :b])
+    local r = mass_perm(mf_x; between = mf_b, within = mf_w, effect = e, nperm = 10)
+    local f = mf_r[Symbol(join(e, "_x_"))].f
+    @test (:b in e ? r.stat : r.stat .^ 2) ≈ f
+end
+# the same permutations as the paired t-test and the mixed ANOVA
+mf_kw = (; method = :max, nperm = 100)
+mf_p = mass_perm(mf_u[:, 1:2, :, :]; within = (v = 2,), rng = Xoshiro(1), mf_kw...)
+mf_q =
+    mass_perm(mf_u[:, 1, :, :], mf_u[:, 2, :, :]; paired = true, rng = Xoshiro(1), mf_kw...)
+@test mf_p.stat ≈ mf_q.stat && mf_p.null ≈ mf_q.null && mf_p.p ≈ mf_q.p
+mf_p = mass_perm(mf_uv[:, :, 1, :]; between = mf_gr, within = (v = 3,), rng = Xoshiro(1),
+    mf_kw...)
+mf_q = mass_perm(mf_u[:, :, 1, :], mf_v[:, :, 1, :]; test = :anova_mixed, rng = Xoshiro(1),
+    mf_kw...)
+@test mf_p.stat ≈ mf_q.stat && mf_p.null ≈ mf_q.null
+# a × b interaction in channel 2, time points 5:12; not the main effect of the group
+mf_x = randn(Xoshiro(4), 16, 2, 3, 3, 20)
+mf_x[:, 1, 1, 2, 5:12] .+= 4
+for me in (:cluster, :max, :tfce)
+    local r =
+        mass_perm(mf_x; method = me, between = mf_b, within = mf_w, effect = [:a, :b],
+            nperm = 200, rng = Xoshiro(1))
+    @test all(r.mask[2, 6:11]) && !any(r.mask[[1, 3], :])
+    @test !any(
+        mass_perm(mf_x; method = me, between = mf_b, within = mf_w, effect = :group,
+            nperm = 200, rng = Xoshiro(1)).mask,
+    )
+end
+# family-wise error rate: 3 levels with unequal variances (no sphericity), large other effects
+mf_fp = zeros(2)
+for s = 1:100
+    local x = randn(Xoshiro(400 + s), 16, 2, 3, 5) .* reshape([1, 1, 4], 1, 1, 3, 1)
+    x[:, 1, :, :] .+= 2
+    x[mf_b.group .== "p", :, :, :] .+= 2
+    for (i, e) in enumerate((:b, :sex))
+        mf_fp[i] += any(
+            mass_perm(x; method = :max, between = mf_b, within = mf_w, effect = e,
+                nperm = 99, rng = Xoshiro(s)).mask,
+        )
+    end
+end
+@test all(mf_fp ./ 100 .<= 0.12)
+@test_throws ArgumentError mass_perm(mf_x; within = mf_w, effect = :xyz)
+@test_throws ArgumentError mass_perm(mf_x; within = mf_w, tail = :right)
+@test_throws ArgumentError mass_perm(mf_x; within = mf_w, test = :anova_rm)
+@test_throws ArgumentError mass_perm(mf_x; within = mf_w, paired = true)
+@test_throws ArgumentError mass_perm(mf_x, mf_x; within = mf_w)
 
 @info "Test: mass_perm(; method = :max)"
 mp_x = randn(Xoshiro(21), 8, 2, 25)

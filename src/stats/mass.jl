@@ -176,7 +176,7 @@ end
 """
     mass_anova(x1, x2, xs...)
 
-Mass-univariate one-way ANOVA (between groups): an F-test at every point (e.g. channel × time point) of the data. Observations (subjects) are along the first dimension; the other dimensions are tested point by point. `NaN` values are left out of the test of their point.
+Mass-univariate one-way ANOVA (between groups): an F-test at every point (e.g. channel × time point) of the data. Several factors: see `mass_anova(x; between, within)`. Observations (subjects) are along the first dimension; the other dimensions are tested point by point. `NaN` values are left out of the test of their point.
 
 # Arguments
 
@@ -224,7 +224,7 @@ end
 
 Mass-univariate one-way repeated-measures ANOVA (within subjects): an F-test of the conditions at every point (e.g. channel × time point) of the data. Subjects with `NaN` in any condition are left out of the test of that point.
 
-The F-test assumes sphericity (equal variances of the differences of all pairs of conditions). With more than 2 conditions the degrees of freedom are corrected by default (Greenhouse-Geisser, `sphericity = :gg`): multiplied by ε (1: sphericity, 1 / (k − 1): the largest violation), estimated at every point. `mass_perm(x; test = :anova_rm)` does not assume sphericity.
+The F-test assumes sphericity (equal variances of the differences of all pairs of conditions). With more than 2 conditions the degrees of freedom are corrected by default (Greenhouse-Geisser, `sphericity = :gg`): multiplied by ε (1: sphericity, 1 / (k − 1): the largest violation), estimated at every point. Permutation test that does not assume sphericity: `mass_perm(x; within = (condition = k,))`.
 
 # Arguments
 

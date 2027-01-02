@@ -140,9 +140,10 @@ r3 = study_apply!(par_3, par_f; out_dir = "par3", ntasks = 3)
 @test par_set == (NA.verbose, NA.progress_bar)
 # the function is called without messages and progress bars, or with the preferences of the user
 par_p = Channel{NTuple{3, Bool}}(100)
-par_g(obj) = (put!(par_p, (NA._verbose(), NA._progress_bar(), NA._exclude_bad_channels())); obj)
+par_g(obj) =
+    (put!(par_p, (NA._verbose(), NA._progress_bar(), NA._exclude_bad_channels())); obj)
 r = with_prefs(; exclude_bad_channels = true) do
-    study_apply!(deepcopy(st), par_g; out_dir = "par_p", ntasks = 3)
+    return study_apply!(deepcopy(st), par_g; out_dir = "par_p", ntasks = 3)
 end
 @test all(r.ok) && Base.n_avail(par_p) == length(files)
 @test all(==((false, false, true)), [take!(par_p) for _ in files])
@@ -465,7 +466,11 @@ let d = mktempdir()
     f_r = joinpath(d, "msg.txt")
     msg(s) = begin
         with_prefs(; verbose = true) do
-            open(io -> redirect_stdout(() -> study_measure!(s, :avg; ch = "Cz"), io), f_r, "w")
+            return open(
+                io -> redirect_stdout(() -> study_measure!(s, :avg; ch = "Cz"), io),
+                f_r,
+                "w",
+            )
         end
         read(f_r, String)
     end
@@ -780,6 +785,164 @@ mxs_fu = study_stats(mxs, :avg; condition = "a", session = "2", correction = :no
 @test_throws ArgumentError study_stats(mxs, :avg; condition = "a", effect = :interaction)
 @test_throws ArgumentError study_stats(mxs, :avg; condition = "a",
     levels = [["p"], ["c"]])
+
+@info "Test: study_stats() factorial designs, study_contrasts()"
+# 8 subjects (2 groups × 2 sexes) × 2 visits × 4 conditions: stimulus (face, house) × attention
+# (att, un); the ERP at Cz is larger for faces with attention
+fd_root = mktempdir()
+fd_cond = ["fa", "fu", "ha", "hu"]
+fd_e = deepcopy(mxs_e)
+fd_e.epochs.condition = [fd_cond[mod1(i, 4)] for i = 1:nepochs(fd_e)]
+fd_rng = Xoshiro(31)
+fd_files = String[]
+fd_subj = ["m$s" for s = 1:8 for v = 1:2]
+fd_grp = [s <= 4 ? "p" : "c" for s = 1:8 for v = 1:2]
+for s = 1:8, v = 1:2
+    local o, f
+    o = deepcopy(fd_e)
+    o.data .= randn(fd_rng, size(o.data)) .+ s / 4
+    o.data[mxs_cz, 100:200, fd_e.epochs.condition .== "fa"] .+= 3
+    f = "fd-$(s)_ses-$(v)_eeg.hdf"
+    save_neuro(o; file_name = joinpath(fd_root, f))
+    push!(fd_files, f)
+end
+fd = study_create(fd_files; subject = fd_subj, session = ["$v" for s = 1:8 for v = 1:2],
+    group = fd_grp, root = fd_root)
+fd.design.sex = [isodd(s) ? "f" : "m" for s = 1:8 for v = 1:2]
+study_measure!(fd, :avg; ch = "all")
+fd_m = fd.measures[:avg]
+fd_cd = DataFrame(; condition = fd_cond, stimulus = ["face", "face", "house", "house"],
+    attention = ["att", "un", "att", "un"])
+# subjects × visits × attention × stimulus × channels × time points
+fd_Y = zeros(8, 2, 2, 2, size(fd_m.data)[3:end]...)
+for s = 1:8, v = 1:2, a = 1:2, b = 1:2
+    c = findfirst(==(fd_cond[a + 2 * (b - 1)]), fd_m.conditions)
+    fd_Y[s, v, a, b, :, :] = fd_m.data[2 * (s - 1) + v, c, :, :]
+end
+fd_M(x, d...) = dropdims(mean(x; dims = d); dims = d)
+fd_kw = (; cond_design = fd_cd, correction = :none)
+# within subjects: stimulus × attention (the visits are averaged)
+fd_r = study_stats(fd, :avg; factor = [:stimulus, :attention], fd_kw...)
+fd_d = fd_M(fd_Y, 2)
+fd_t = mass_ttest(fd_d[:, 1, 1, :, :] .- fd_d[:, 2, 1, :, :],
+    fd_d[:, 1, 2, :, :] .- fd_d[:, 2, 2, :, :]; paired = true)
+@test fd_r.test === :ttest_factorial && fd_r.effect === :interaction && fd_r.n == [8]
+@test fd_r.levels == [["face", "house"], ["att", "un"]]
+@test fd_r.stat ≈ fd_t.t && fd_r.p ≈ fd_t.p
+@test NA._study_stats_label(fd_r) == "stimulus × attention" && NA._study_stats_t(fd_r)
+# main effect; levels in the given order
+fd_r = study_stats(fd, :avg; factor = [:stimulus, :attention], effect = :attention,
+    levels = [String[], ["un", "att"]], tail = :right, fd_kw...)
+fd_t =
+    mass_ttest(fd_M(fd_Y, 2, 4)[:, 2, :, :], fd_M(fd_Y, 2, 4)[:, 1, :, :]; paired = true,
+        tail = :right)
+@test fd_r.stat ≈ fd_t.t && fd_r.p ≈ fd_t.p && fd_r.effect === :attention
+@test NA._study_stats_label(fd_r) == "attention: un vs att"
+# one factor of the conditions, simple effect
+fd_r = study_stats(fd, :avg; factor = :attention, fd_kw...)
+@test fd_r.factor === :attention && fd_r.test === :ttest_paired
+@test fd_r.stat ≈ mass_ttest(fd_M(fd_Y, 2, 4)[:, 1, :, :], fd_M(fd_Y, 2, 4)[:, 2, :, :];
+    paired = true).t
+fd_r = study_stats(fd, :avg; factor = :attention, at = (stimulus = "house", session = "2"),
+    fd_kw...)
+@test fd_r.stat ≈
+      mass_ttest(fd_Y[:, 2, 1, 2, :, :], fd_Y[:, 2, 2, 2, :, :]; paired = true).t
+@test NA._study_stats_label(fd_r) == "att vs un (stimulus: house, session: 2)"
+# all factors: group × sex × visit × attention × stimulus
+fd_b = (group = fd_grp[1:2:end], sex = fd.design.sex[1:2:end])
+fd_a = mass_anova(fd_Y; between = fd_b, within = (session = 2, attention = 2, stimulus = 2))
+fd_fs = [:group, :sex, :session, :attention, :stimulus]
+for e in ([:group], [:sex, :attention], [:group, :session, :stimulus], fd_fs)
+    local r = study_stats(fd, :avg; factor = fd_fs, effect = e, fd_kw...)
+    @test r.stat .^ 2 ≈ fd_a[Symbol(join(e, "_x_"))].f
+    @test r.p ≈ fd_a[Symbol(join(e, "_x_"))].p
+    @test r.n == [2, 2, 2, 2] && r.levels[1:2] == [["p", "c"], ["f", "m"]]
+end
+# between-subject factors only (the conditions are averaged); order of the levels: sign
+fd_r = study_stats(fd, :avg; factor = [:group, :sex], effect = :group, fd_kw...)
+fd_q = study_stats(fd, :avg; factor = [:group, :sex], effect = :group,
+    levels = [["c", "p"], String[]], fd_kw...)
+@test fd_r.stat ≈ -fd_q.stat && fd_q.levels == [["c", "p"], ["f", "m"]]
+@test fd_r.stat .^ 2 ≈ mass_anova(fd_M(fd_Y, 2, 3, 4); between = fd_b).group.f
+# :condition as one factor of 4 levels: F, sphericity correction
+fd_r = study_stats(fd, :avg; factor = [:session, :condition], effect = :condition,
+    levels = [String[], fd_cond], correction = :fdr)
+fd_w = mass_anova(reshape(fd_Y, 8, 2, 4, size(fd_Y)[5:end]...);
+    within = (session = 2, condition = 4)).condition
+@test fd_r.test === :anova_factorial && fd_r.stat ≈ fd_w.f && fd_r.p ≈ fd_w.p
+@test fd_r.eps ≈ fd_w.eps && fd_r.p_adj ≈ p_adjust(fd_w.p)
+# mixed design with a factor of the conditions
+fd_r = study_stats(fd, :avg; factor = [:group, :attention], effect = :attention, fd_kw...)
+@test fd_r.factor == [:group, :attention] && fd_r.effect === :attention
+@test fd_r.stat .^ 2 ≈ mass_anova_mixed(fd_M(fd_Y, 2, 4)[1:4, :, :, :],
+    fd_M(fd_Y, 2, 4)[5:8, :, :, :]).within.f
+# permutation tests: the interaction at Cz
+fd_r = study_stats(fd, :avg; factor = [:group, :stimulus, :attention],
+    effect = [:stimulus, :attention], cond_design = fd_cd, nperm = 200, rng = Xoshiro(1))
+@test any(fd_r.mask[mxs_cz, :]) && !any(fd_r.mask[setdiff(1:4, mxs_cz), :])
+@test fd_r.effect == [:stimulus, :attention] && fd_r.clusters.sign[1] == 1
+@test cluster_summary(fd_r).channels[1] == "Cz"
+@test plot_study_stats(fd_r) isa GLMakie.Figure
+@test any(
+    study_stats(fd, :avg; factor = [:stimulus, :attention], cond_design = fd_cd,
+        correction = :max, nperm = 255, rng = Xoshiro(1)).mask[
+        mxs_cz,
+        :,
+    ],
+)
+# contrasts: the stimuli at each level of attention
+fd_c = study_contrasts(fd, :avg; factor = :stimulus, by = :attention, cond_design = fd_cd,
+    nperm = 200, rng = Xoshiro(1))
+@test fd_c.contrasts.attention == ["att", "un"] && fd_c.contrasts.level1 == ["face", "face"]
+@test fd_c.contrasts.p[1] < 0.05 && fd_c.contrasts.n_points[1] > 0
+@test fd_c.contrasts.peak_channel[1] == "Cz" && fd_c.contrasts.peak[1] > 0
+@test fd_c.contrasts.n1 == [8, 8]
+fd_s = study_stats(fd, :avg; factor = :stimulus, at = (attention = "att",),
+    cond_design = fd_cd, nperm = 200, rng = Xoshiro(1))
+@test fd_c.stats[1].stat ≈ fd_s.stat
+@test fd_c.stats[1].clusters.p ≈ min.(1, 2 .* fd_s.clusters.p)
+@test all(s -> s.mask == (.!isnan.(s.p_adj) .& (s.p_adj .< 0.05)), fd_c.stats)
+# pooled correction of 6 pairs of conditions × 2 groups
+fd_c = study_contrasts(fd, :avg; factor = :condition, by = :group, correction = :holm)
+@test nrow(fd_c.contrasts) == 12 && fd_c.contrasts.n1 == fill(4, 12)
+@test stack([s.p_adj for s in fd_c.stats]) ≈
+      p_adjust(stack([s.p for s in fd_c.stats]); method = :holm)
+fd_c = study_contrasts(fd, :avg; factor = :group, by = [:sex, :session], condition = "fa",
+    correction = :fdr, adjust = false)
+@test nrow(fd_c.contrasts) == 4 && fd_c.contrasts.sex == ["f", "m", "f", "m"]
+@test fd_c.stats[1].p_adj ≈ p_adjust(fd_c.stats[1].p)
+# errors
+fd_err = (
+    (; factor = [:stimulus, :attention]),
+    (; factor = [:stimulus, :condition], cond_design = fd_cd),
+    (; factor = [:group, :sex]),
+    (; factor = [:group, :group], condition = "fa"),
+    (; factor = [:stimulus], cond_design = fd_cd),
+    (; factor = :attention, cond_design = fd_cd, condition = "fa"),
+    (; factor = :attention, cond_design = fd_cd, at = (attention = "att",)),
+    (; factor = :attention, cond_design = fd_cd, at = (stimulus = "xyz",)),
+    (; factor = :attention, cond_design = fd_cd, at = (xyz = "1",)),
+    (; factor = :attention, cond_design = fd_cd[1:0, :]),
+    (; factor = :attention, cond_design = fd_cd[[1, 1, 2], :]),
+    (; factor = [:stimulus, :attention], cond_design = fd_cd[1:3, :]),
+    (; factor = [:stimulus, :attention], cond_design = fd_cd, effect = :group),
+    (;
+        factor = [:stimulus, :attention],
+        cond_design = fd_cd,
+        levels = [["face"], String[]],
+    ),
+    (; factor = [:stimulus, :attention], cond_design = fd_cd, levels = ["face", "house"]),
+    (; factor = [:stimulus, :attention], cond_design = fd_cd, group = "p"),
+    (; factor = [:session, :condition], effect = :condition, tail = :right),
+)
+for kw in fd_err
+    @test_throws ArgumentError study_stats(fd, :avg; correction = :none, kw...)
+end
+@test_throws ArgumentError study_contrasts(fd, :avg; factor = :group, by = :group,
+    condition = "fa")
+@test_throws ArgumentError study_contrasts(fd, :avg; factor = :xyz, condition = "fa")
+@test_throws ArgumentError study_contrasts(fd, :avg; factor = :session, condition = "fa",
+    group = "p")
 
 @info "Test: save_study() / load_study()"
 sf = joinpath(root, "study.hdf")
@@ -1261,7 +1424,8 @@ end
 p = plot(st, :overview)
 q = [hover_at(p, x, y) for x = 1:3, y = 1:4]
 @test "02" in first.(split.(filter(!isnothing, q), "\n"))
-@test count(v -> !isnothing(v) && startswith(v, "02\n") && endswith(v, "\n9 epochs"), q) == 1
+@test count(v -> !isnothing(v) && startswith(v, "02\n") && endswith(v, "\n9 epochs"), q) ==
+      1
 @test no_hover(plot(st, :overview; gui = false))
 
 @info "Test: functional connectivity and correlation of studies (:fc, :cor)"
@@ -1554,8 +1718,9 @@ for f in (:condition, :group)
     @test a.stat ≈ b.stat && a.p ≈ b.p && a.diff ≈ b.diff && a.diff_se ≈ b.diff_se
 end
 # order of the levels, one-tailed tests
-sr = study_avg_stats(sam; measure = :t_onset, ch = "Cz", levels = ["b", "a"], tail = :right,
-    jackknife = true, kw_am...)
+sr =
+    study_avg_stats(sam; measure = :t_onset, ch = "Cz", levels = ["b", "a"], tail = :right,
+        jackknife = true, kw_am...)
 @test sr.diff ≈ -sj.diff && sr.stat ≈ -sj.stat && sr.p ≈ sj.p / 2
 # groups, region of interest
 sg = study_avg_stats(sam; measure = :t_peak, ch = ["Fp1", "Cz"], factor = :group,
@@ -1573,8 +1738,9 @@ sf = study_avg_stats(sam; measure = :mean, ch = "Cz", factor = :arm, condition =
 sam3 = study_create(files_am[1:6]; root = root_am, subject = repeat(["1", "2"]; inner = 3),
     session = repeat(["1", "2", "3"], 2))
 study_measure!(sam3, :avg; ch = "Cz")
-sw = study_avg_stats(sam3; measure = :t_area, ch = "Cz", factor = :session, condition = "a",
-    kw_am...)
+sw =
+    study_avg_stats(sam3; measure = :t_area, ch = "Cz", factor = :session, condition = "a",
+        kw_am...)
 @test sw.test === :anova_rm && sw.levels == ["1", "2", "3"] && 0 <= sw.p <= 1
 # errors
 err_am(; kw...) = @test_throws ArgumentError study_avg_stats(sam; ch = "Cz", kw...)

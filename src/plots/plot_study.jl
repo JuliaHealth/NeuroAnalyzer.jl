@@ -2236,15 +2236,20 @@ function plot_study_overview(
 end
 
 # the statistic of a result of study_stats() is t (otherwise F)
-_study_stats_t(st::NamedTuple)::Bool = st.test in (:ttest, :ttest_paired, :ttest_mixed)
+_study_stats_t(st::NamedTuple)::Bool =
+    st.test in (:ttest, :ttest_paired, :ttest_mixed, :ttest_factorial)
 
 # compared levels or tested effect of a result of study_stats()
 function _study_stats_label(st::NamedTuple)::String
     lvs(l) = length(l) == 2 ? "$(l[1]) vs $(l[2])" : join(l, ", ")
-    st.factor isa Symbol && return lvs(st.levels)
-    st.effect === :interaction && return "$(st.factor[1]) × $(st.factor[2])"
+    # levels of the other factors
+    at = get(st, :at, (;))
+    sf = isempty(at) ? "" : " (" * join(["$f: $v" for (f, v) in pairs(at)], ", ") * ")"
+    st.factor isa Symbol && return lvs(st.levels) * sf
+    st.effect === :interaction && return join(st.factor, " × ") * sf
+    st.effect isa Vector{Symbol} && return join(st.effect, " × ") * sf
     i = findfirst(==(st.effect), st.factor)
-    return "$(st.effect): $(lvs(st.levels[i]))"
+    return "$(st.effect): $(lvs(st.levels[i]))" * sf
 end
 
 """

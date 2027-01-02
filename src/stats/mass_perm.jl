@@ -16,7 +16,7 @@ Methods:
 - `:max`: max-statistic test (tmax, Fmax; Blair & Karniski 1993, Groppe et al. 2011): the points are tested: the largest statistic of each permutation. Each significant point is a result by itself (strong control of the family-wise error rate), so the test shows where and when the effect occurs; more powerful for strong effects at few points, less for weak extended effects
 - `:tfce`: threshold-free cluster enhancement (Smith & Nichols 2009): the statistic of every point is replaced by its TFCE score, which is large for points that are strong or belong to an extended effect: `∫ e(h)^E · h^H dh` over all thresholds `h` from 0 to the statistic of the point (`e(h)`: number of points of the cluster of the point at the threshold `h`), and the points are tested as with `:max`. No cluster-forming threshold has to be chosen, and the test is powerful for both kinds of effects. The integral is calculated exactly (not in steps of `h`); F statistics are replaced by their square roots (the scale of t)
 
-The permutation test does not assume sphericity: the F statistics, the cluster-forming threshold and the point-wise p-values (`p`) of the repeated-measures and mixed ANOVAs are not corrected for it (see `mass_anova_rm()`, `mass_anova_mixed()`).
+The F statistics, the cluster-forming threshold and the point-wise p-values (`p`) of within-subject effects are not corrected for violations of sphericity (see `mass_anova_rm()`); the corrected p-values (`p_adj`) do not need it if the permutations do not assume sphericity: `:anova_factorial`, effects with 2 levels and effects with between-subject factors. Shuffling more than 2 levels within subjects (`:anova_rm`, `effect = :within` of `:anova_mixed`) assumes that the levels are exchangeable, which includes sphericity: otherwise the test is too liberal; use `:anova_factorial` with one factor, e.g. `within = (visit = 3,)`.
 
 Adjacency (`:cluster`, `:tfce`): if the points have one dimension (e.g. time points), neighbouring points are adjacent. If they have more dimensions, the first one is channels: channels are adjacent as given by `ch_adj` (see `channel_adjacency()`; default: none, each channel forms its own clusters); in the other dimensions (time points, frequencies) neighbouring points are adjacent.
 
@@ -31,13 +31,18 @@ Tests:
     - `:within`: levels are shuffled within each subject
     - `:interaction`: subjects (with all their levels) are shuffled between the groups; under the null hypothesis (the differences between the levels are the same in all groups) the subjects are exchangeable between the groups
   Effects with 1 degree of freedom (2 groups, 2 levels, or the interaction of 2 groups × 2 levels) are tested with the signed t statistic (`t² = F`; positive: the first group > the second, the first level > the second, or the difference first − second level is larger in the first group), so that `tail` and clusters of both signs can be used. The main effects are tested in the presence of the other effects: with a significant interaction, interpret them with care.
+- `:anova_factorial` with one array subjects × levels of each within-subject factor × points and the factors `between` and/or `within`: factorial ANOVA (see `mass_anova(x; between, within)`), one `effect`: a main effect or an interaction:
+    - effects with between-subject factors: subjects (with all their levels of the within-subject factors) are shuffled; with several between-subject factors, the residuals of the model without the tested effect (Freedman & Lane 1983), so that the other effects do not change the test
+    - effects of within-subject factors only: the differences between the levels of each subject (averaged over the other within-subject factors; for interactions, without the effects of lower order) are multiplied by a random sign, the same for all levels; this does not assume sphericity
+  Effects with 1 degree of freedom (only factors with 2 levels) are tested with the signed t statistic, as for `:anova_mixed` (main effect: the first level > the second; levels of the between-subject factors in the order of their first subject).
 
 # Arguments
 
 - `xs::AbstractArray{<:Real}...`: data: observations × points
 - `method::Symbol=:cluster`: method: `:cluster`, `:max` or `:tfce` (see above)
-- `test::Symbol=:auto`: test (see above); `:auto`: `:ttest` for one or two arrays, `:anova` for more
-- `effect::Symbol=:interaction`: effect of `:anova_mixed`: `:between`, `:within` or `:interaction`
+- `test::Symbol=:auto`: test (see above); `:auto`: `:ttest` for one or two arrays, `:anova` for more, `:anova_factorial` with `between` or `within`
+- `effect::Union{Symbol, Vector{Symbol}}=:interaction`: effect of `:anova_mixed`: `:between`, `:within` or `:interaction`; of `:anova_factorial`: a factor (main effect), a vector of factors (their interaction, e.g. `[:group, :stimulus]`) or `:interaction` (of all factors)
+- `between::NamedTuple=(;)`, `within::NamedTuple=(;)`: factors of `:anova_factorial`: the level of each subject and the numbers of levels, e.g. `between = (group = ["p", "p", "c", "c"],)`, `within = (stimulus = 2, attention = 3)`; see `mass_anova()`
 - `paired::Bool=false`: paired t-test (`:ttest` with two arrays)
 - `mu::Real=0`: mean under the null hypothesis (one-sample t-test)
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (positive t values), `:left` (negative t values); F-tests are right-tailed
@@ -86,12 +91,17 @@ c = mass_perm(x, y; paired = true, nperm = 500,
 m = mass_perm(x, y; method = :max, paired = true)
 m.threshold
 t = mass_perm(x, y; method = :tfce, paired = true)
+# stimulus × attention interaction: subjects × stimuli × attention × channels × time points
+z = randn(12, 2, 3, 19, 50)
+f = mass_perm(z; method = :max, within = (stimulus = 2, attention = 3),
+    effect = [:stimulus, :attention])
 ```
 
 # References
 
 - Blair RC, Karniski W. An alternative method for significance testing of waveform difference potentials. Psychophysiology. 1993;30(5):518-524.
 - Chen X, Weeda WD, Nichols TE, Goeman JJ. eTFCE: exact threshold-free cluster enhancement via fast cluster retrieval. arXiv:2603.03004. 2026.
+- Freedman D, Lane D. A nonstochastic interpretation of reported significance levels. J Bus Econ Stat. 1983;1(4):292-298.
 - Groppe DM, Urbach TP, Kutas M. Mass univariate analysis of event-related brain potentials/fields I: a critical tutorial review. Psychophysiology. 2011;48(12):1711-1725.
 - Maris E, Oostenveld R. Nonparametric statistical testing of EEG- and MEG-data. J Neurosci Methods. 2007;164(1):177-190.
 - Sassenhagen J, Draschkow D. Cluster-based permutation tests of MEG/EEG data do not establish significance of effect latency or location. Psychophysiology. 2019;56(6):e13335.
@@ -101,7 +111,9 @@ function mass_perm(
     xs::AbstractArray{<:Real}...;
     method::Symbol = :cluster,
     test::Symbol = :auto,
-    effect::Symbol = :interaction,
+    effect::Union{Symbol, Vector{Symbol}} = :interaction,
+    between::NamedTuple = (;),
+    within::NamedTuple = (;),
     paired::Bool = false,
     mu::Real = 0,
     tail::Symbol = :both,
@@ -120,8 +132,25 @@ function mass_perm(
         throw(ArgumentError("ch_adj is not used with method = :max."))
     tfce_e > 0 || throw(ArgumentError("tfce_e must be > 0."))
     tfce_h > 0 || throw(ArgumentError("tfce_h must be > 0."))
-    _check_var(test, [:auto, :ttest, :anova, :anova_rm, :anova_mixed], "test")
-    _check_var(effect, [:between, :within, :interaction], "effect")
+    _check_var(
+        test, [:auto, :ttest, :anova, :anova_rm, :anova_mixed, :anova_factorial], "test",
+    )
+    test === :auto && !(isempty(between) && isempty(within)) && (test = :anova_factorial)
+    if test === :anova_factorial
+        length(xs) == 1 || throw(
+            ArgumentError(
+                "Factorial ANOVA requires one array (subjects × levels of each within-subject factor × points).",
+            ),
+        )
+        paired && throw(ArgumentError("paired is not used with a factorial ANOVA."))
+    else
+        isempty(between) && isempty(within) || throw(
+            ArgumentError("between and within are used with test = :anova_factorial."),
+        )
+        effect isa Symbol ||
+            throw(ArgumentError("effect must be :between, :within or :interaction."))
+        _check_var(effect, [:between, :within, :interaction], "effect")
+    end
     _check_var(tail, [:both, :right, :left], "tail")
     nperm >= 1 || throw(ArgumentError("nperm must be ≥ 1."))
     0 < cluster_alpha < 1 || throw(ArgumentError("cluster_alpha must be in (0, 1)."))
@@ -142,7 +171,7 @@ function mass_perm(
             )
         all(x -> size(x, 2) == size(xs[1], 2), xs) ||
             throw(ArgumentError("Groups must have the same number of levels."))
-    else
+    elseif test === :anova_rm
         length(xs) == 1 ||
             throw(
                 ArgumentError(
@@ -152,19 +181,28 @@ function mass_perm(
         ndims(xs[1]) >= 2 && size(xs[1], 2) >= 2 ||
             throw(ArgumentError("Repeated-measures ANOVA requires at least 2 conditions."))
     end
-    # mixed design: degrees of freedom of the effect; 1 degree of freedom: signed t
+    # mixed and factorial designs: degrees of freedom of the effect; 1 degree of freedom: signed t
     if test === :anova_mixed
         mix_d1, mix_d2 = _mt_mix_df(
             effect, length(xs), size(xs[1], 2), sum(size(x, 1) for x in xs),
         )
         mix_d2 > 0 || throw(ArgumentError("Not enough observations."))
+    elseif test === :anova_factorial
+        des = _mf_design(xs[1], between, within)
+        fm = _mf_model(xs[1], des, _mf_effect(des, effect))
+        mix_d1, mix_d2 = fm.db * fm.dw, fm.dw * (size(xs[1], 1) - des.ng)
+        mix_d2 > 0 || throw(ArgumentError("Not enough observations."))
     end
-    ftest = test !== :ttest && !(test === :anova_mixed && mix_d1 == 1)
+    factorial = test in (:anova_mixed, :anova_factorial)
+    ftest = test !== :ttest && !(factorial && mix_d1 == 1)
     ftest && tail !== :both &&
         throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
     rmx = test in (:anova_rm, :anova_mixed)
-    sz = rmx ? size(xs[1])[3:end] : size(xs[1])[2:end]
+    sz =
+        test === :anova_factorial ? size(xs[1])[(2 + length(within)):end] :
+        rmx ? size(xs[1])[3:end] : size(xs[1])[2:end]
     for x in xs
+        test === :anova_factorial && break
         (rmx ? size(x)[3:end] : size(x)[2:end]) == sz ||
             throw(
                 ArgumentError("Data must have the same dimensions (except observations)."),
@@ -237,6 +275,8 @@ function mass_perm(
         permf =
             effect === :within ? () -> [randperm(rng, nk) for _ in axes(GG, 1)] :
             () -> randperm(rng, size(GG, 1))
+    elseif test === :anova_factorial
+        permf = () -> _mf_randperm(rng, fm)
     else
         X = reshape(collect(Float64, xs[1]), size(xs[1], 1), size(xs[1], 2), :)
         n, k = size(X, 1), size(X, 2)
@@ -253,8 +293,14 @@ function mass_perm(
 
     # observed statistic and cluster-forming threshold (degrees of freedom of the
     # complete data)
-    if test === :anova_mixed
-        st, df1, df2 = _mt_fmix(G, effect, !ftest)
+    if factorial
+        if test === :anova_mixed
+            st, df1, df2 = _mt_fmix(G, effect, !ftest)
+        else
+            st = zeros(length(fm.pid))
+            _mf_stat(fm, !ftest; res = false)(st, nothing)
+            df1, df2 = _mf_df(fm)
+        end
         thr =
             ftest ? quantile(Distributions.FDist(mix_d1, mix_d2), 1 - cluster_alpha) :
             quantile(
@@ -315,6 +361,9 @@ function mass_perm(
             d1 = mix_d1,
             d2 = mix_d2,
         )
+    elseif test === :anova_factorial
+        # also with missing values
+        _mf_stat(fm, !ftest; res = true)
     else
         any(isnan, X) ? nothing : _cp_perm_within(X, [n], false)
     end
