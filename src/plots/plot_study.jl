@@ -2259,7 +2259,8 @@ end
 # the statistic of a result of study_stats() is t (otherwise F)
 _study_stats_t(st::NamedTuple)::Bool =
     st.test in (
-        :ttest, :ttest_paired, :ttest_mixed, :ttest_factorial, :ttest_ancova, :regression,
+        :ttest, :ttest_welch, :ttest_paired, :ttest_mixed, :ttest_factorial, :ttest_ancova,
+        :regression,
     )
 
 # compared levels or tested effect of a result of study_stats()

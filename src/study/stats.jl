@@ -9,7 +9,7 @@ Group statistics of a study measure (see `study_measure!()`): a test at every po
 
 Factors:
 
-- a design column, e.g. `:group` (between subjects): independent t-test (2 levels) or one-way ANOVA (more levels), for one condition
+- a design column, e.g. `:group` (between subjects): independent t-test (2 levels; `equal_var = false`: Welch's t-test for groups with unequal variances) or one-way ANOVA (more levels), for one condition
 - `:condition` (within subjects): paired t-test (2 conditions) or repeated-measures ANOVA (more conditions)
 - `:session` (within subjects): paired t-test (2 sessions) or repeated-measures ANOVA (more sessions), for one condition; recordings are not averaged over sessions
 - a between-subject and a within-subject factor, e.g. `[:group, :session]` (groups × study visits) or `[:group, :condition]`: mixed ANOVA (see `mass_anova_mixed()`), one `effect`: the main effect of either factor or their interaction (e.g. the change over the visits differs between the groups); effects with 1 degree of freedom (2 groups, 2 levels, or the interaction of 2 groups × 2 levels) are tested with the signed t statistic (`t² = F`), so `tail` can be used. Only subjects with data of all levels of the within-subject factor are used.
@@ -51,6 +51,7 @@ Each subject has one value: a covariate that differs between the recordings of a
 - `alpha::Real=0.05`: significance level
 - `db::Bool=true`: for `:psd` and `:tf`, test the power of each subject in dB
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (first level > second level; interaction of a mixed design: the difference first − second level of the within-subject factor is larger in the first group), `:left`
+- `equal_var::Bool=true`: if `false`, Welch's t-test: two groups (one between-subject factor with 2 levels, without covariates) with unequal variances, with all corrections (permutation tests: see the notes of `mass_perm()`); recommended for groups of different sizes
 - `sphericity::Symbol=:gg`: correction of the degrees of freedom of the F-tests of within-subject factors with more than 2 levels (repeated-measures ANOVA, within-subject effects of a mixed design) for violations of sphericity: `:gg` (Greenhouse-Geisser), `:hf` (Huynh-Feldt) or `:none` (see `mass_anova_rm()`); not used by `:cluster`, `:max` and `:tfce` (permutation tests: factorial designs, effects with 2 levels and effects with between-subject factors do not assume sphericity; the other ones do, see the notes of `mass_perm()`)
 - `nperm::Int64=1000`: number of permutations (`:cluster`, `:max`, `:tfce`)
 - `cluster_alpha::Real=0.05`: cluster-forming threshold (`:cluster`)
@@ -68,7 +69,7 @@ Named tuple:
 - `covariates::Vector{Symbol}`
 - `r::Array{Float64}`, `slope::Array{Float64}`: effects of covariates with 1 degree of freedom: partial correlation coefficient (one covariate without factors: Pearson correlation) and regression slope (units of the data per unit of the covariate; interactions: difference of the slopes) at every point, otherwise empty
 - `measure::Symbol`: the measure (`kind`, or the name of an `:fc` or `:cor` measure)
-- `test::Symbol`: `:ttest`, `:ttest_paired`, `:anova`, `:anova_rm`, `:anova_mixed` or `:ttest_mixed` (an effect of a mixed design with 1 degree of freedom), `:anova_factorial` or `:ttest_factorial`; with covariates: `:regression` (no factors; t statistic), `:ttest_ancova` or `:anova_ancova`
+- `test::Symbol`: `:ttest`, `:ttest_welch`, `:ttest_paired`, `:anova`, `:anova_rm`, `:anova_mixed` or `:ttest_mixed` (an effect of a mixed design with 1 degree of freedom), `:anova_factorial` or `:ttest_factorial`; with covariates: `:regression` (no factors; t statistic), `:ttest_ancova` or `:anova_ancova`
 - `n::Vector{Int64}`: number of subjects of each level (between-subject factors; mixed design: of each group; factorial design: of each combination of the levels of the between-subject factors, the first factor changes fastest) or of subjects with data of all levels (within-subject factors; the others are left out)
 - `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time) for `:tf`, `:itpc` and `:erds`
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
@@ -79,7 +80,7 @@ Named tuple:
 - `clusters::DataFrame`: clusters (`:cluster`; see `mass_perm()`), otherwise empty
 - `cluster_id::Array{Int64}`: cluster of every point (`:cluster`; 0: none)
 - `null::Vector{Float64}`: null distribution of the largest cluster mass (`:cluster`), the largest statistic (`:max`) or the largest TFCE score (`:tfce`; see `mass_perm()`), otherwise empty
-- `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (`:max`) of the statistic or critical value of the TFCE score (`:tfce`), see `mass_perm()`; otherwise `NaN`
+- `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (`:max`) of the statistic or critical value of the TFCE score (`:tfce`), see `mass_perm()` (Welch's t-test: of z values instead of t values); otherwise `NaN`
 - `tfce::Array{Float64}`: TFCE score of every point (`:tfce`), otherwise empty
 - `labels::Vector{String}`, `t::Vector{Float64}`, `f::Vector{Float64}`: tested channels, time points, frequencies (with `windows` or `bands`: means of their points)
 - `windows::Vector{Tuple{Float64, Float64}}`, `bands::Vector{Tuple{Float64, Float64}}`: limits of the time windows and frequency bands; empty: not used
@@ -96,6 +97,8 @@ Named tuple:
 ```julia
 # groups
 st = study_stats(study, :avg; factor = :group, condition = "target")
+# groups with unequal variances
+st = study_stats(study, :avg; factor = :group, condition = "target", equal_var = false)
 # conditions (within subjects)
 st = study_stats(study, :avg; factor = :condition, levels = ["target", "standard"])
 cluster_summary(st)
@@ -156,6 +159,7 @@ function study_stats(
     alpha::Real = 0.05,
     db::Bool = true,
     tail::Symbol = :both,
+    equal_var::Bool = true,
     sphericity::Symbol = :gg,
     nperm::Int64 = 1000,
     cluster_alpha::Real = 0.05,
@@ -173,6 +177,9 @@ function study_stats(
     _check_var(tail, [:both, :right, :left], "tail")
     _check_var(sphericity, [:gg, :hf, :none], "sphericity")
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
+    welch_err = ArgumentError(
+        "equal_var = false (Welch's t-test) requires one between-subject factor with 2 levels, without covariates; more groups: study_contrasts().",
+    )
     covs =
         isnothing(covariates) ? Symbol[] : covariates isa Symbol ? [covariates] : covariates
     factor = something(factor, isempty(covs) ? :group : Symbol[])
@@ -221,6 +228,7 @@ function study_stats(
             ArgumentError("One factor must be a symbol, e.g. factor = $(repr(fs[1]))."),
         )
     if !isempty(covs) || (factor isa Vector{Symbol} && !(length(fs) == 2 && nw == 1))
+        equal_var || throw(welch_err)
         # one factor: a vector of its levels
         factor isa Symbol && levels isa Vector{String} && (levels = [levels])
         return _study_stats_factorial(
@@ -473,8 +481,15 @@ function study_stats(
         :anova_mixed
     else
         within ? (length(lv) == 2 ? :ttest_paired : :anova_rm) :
-        (length(lv) == 2 ? :ttest : :anova)
+        (length(lv) == 2 ? (equal_var ? :ttest : :ttest_welch) : :anova)
     end
+    equal_var || test === :ttest_welch || throw(welch_err)
+    test === :ttest_welch && minimum(n) < 2 &&
+        throw(
+            ArgumentError(
+                "Welch's t-test requires at least 2 subjects of each level (subjects per level: $(join(n, ", "))).",
+            ),
+        )
     test in (:anova, :anova_rm, :anova_mixed) && tail !== :both &&
         throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
 
@@ -483,8 +498,8 @@ function study_stats(
             method = correction, nperm, cluster_alpha, alpha, tfce_e, tfce_h, rng,
             ch_adj = correction === :max ? nothing : ch_adj,
         )
-        r = if test === :ttest
-            mass_perm(G[1], G[2]; tail, kw...)
+        r = if test in (:ttest, :ttest_welch)
+            mass_perm(G[1], G[2]; equal_var, tail, kw...)
         elseif test === :ttest_paired
             mass_perm(
                 selectdim(Y, 2, 1), selectdim(Y, 2, 2); paired = true, tail, kw...,
@@ -509,8 +524,8 @@ function study_stats(
             pm = isnothing(rmx) ? reshape(_mt_tp(sm, d2, tail), rest) : rmx.p
             (t = reshape(sm, rest), f = reshape(sm, rest), p = pm,
                 eps = isnothing(rmx) ? ones(rest) : rmx.eps)
-        elseif test === :ttest
-            mass_ttest(G[1], G[2]; tail = tail)
+        elseif test in (:ttest, :ttest_welch)
+            mass_ttest(G[1], G[2]; equal_var, tail)
         elseif test === :ttest_paired
             mass_ttest(selectdim(Y, 2, 1), selectdim(Y, 2, 2); paired = true, tail = tail)
         elseif test === :anova
@@ -518,7 +533,7 @@ function study_stats(
         else
             mass_anova_rm(Y; sphericity = sphericity)
         end
-        stat = test in (:ttest, :ttest_paired) ? r.t : r.f
+        stat = test in (:ttest, :ttest_welch, :ttest_paired) ? r.t : r.f
         p = r.p
         ep = haskey(r, :eps) ? r.eps : ones(size(stat))
         p_adj = correction === :none ? copy(p) : p_adjust(p; method = correction)
@@ -537,6 +552,10 @@ function study_stats(
             (w = length(lv),),
             meff === :between ? [:g] : meff === :within ? [:w] : [:g, :w],
         )
+    elseif test === :ttest_welch
+        A, B = _mt_mat(G[1]), _mt_mat(G[2])
+        ones(rest), reshape(_mt_t2(A, B; equal_var)[2], rest),
+        reshape(_mt_welch_scale(A, B), rest)
     elseif within
         _study_dof(Y, (;), (w = length(lv),), [:w])
     else
@@ -1057,7 +1076,7 @@ end
 
 Follow-up contrasts of a mixed or factorial design (see `study_stats()`) in one call: t-tests of all pairs of levels of one factor, separately at each combination of the levels of other factors (simple effects), e.g. the visits within each group, or the groups at each visit; corrected for the number of contrasts.
 
-The contrasts use only the data of the two compared levels (paired or independent t-tests), so they do not assume equal variances of the differences of the other levels.
+The contrasts use only the data of the two compared levels (paired or independent t-tests), so they do not assume equal variances of the differences of the other levels. Groups with unequal variances: `equal_var = false` (Welch's t-tests).
 
 # Arguments
 
@@ -1071,7 +1090,7 @@ The contrasts use only the data of the two compared levels (paired or independen
 - `alpha::Real=0.05`: significance level
 - `cond_design::Union{Nothing, DataFrame}=nothing`: factors of the conditions, as in `study_stats()`
 - `at::NamedTuple=(;)`: one level of each of the other factors, as in `study_stats()`
-- `kwargs...`: other arguments of `study_stats()`, e.g. `condition`, `session`, `covariates` (the contrasts are adjusted for them), `ch`, `tlim`, `windows`, `tail`, `nperm`, `ch_adj`, `rng`
+- `kwargs...`: other arguments of `study_stats()`, e.g. `condition`, `session`, `covariates` (the contrasts are adjusted for them), `equal_var` (Welch's t-tests of groups), `ch`, `tlim`, `windows`, `tail`, `nperm`, `ch_adj`, `rng`
 
 # Returns
 

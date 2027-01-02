@@ -821,6 +821,80 @@ end
 @test_throws ArgumentError mass_perm(mp_a; method = :max, ch_adj = trues(3, 3))
 @test_throws ArgumentError mass_perm(mp_a, mp_b, mp_c; method = :max, tail = :left)
 
+@info "Test: Welch's t-test: mass_perm(), effect_size()"
+# R: t.test(x, y), effectsize::cohens_d(), hedges_g() (pooled_sd = FALSE)
+we_x = [3.1, -2.4, 7.9, 11.2, 0.3, 5.5][:, :]
+we_y = [1.2, 0.8, 1.9, 0.1, 1.4, 0.7, 2.2, 1.1, 0.9, 1.6, 0.4][:, :]
+we = mass_ttest(we_x, we_y; equal_var = false)
+@test we.t[] ≈ 1.5398650164 && we.df[] ≈ 5.08740907784 && we.p[] ≈ 0.183226711981
+we_d = effect_size(we_x, we_y; type = :d, equal_var = false)
+@test we_d.es[] ≈ 0.885855619725
+@test isapprox([we_d.lo[], we_d.hi[]], [-0.393934214968, 2.09750235329]; atol = 1e-6)
+we_d = effect_size(we_x, we_y; equal_var = false)
+@test we_d.es[] ≈ 0.747350520221
+@test isapprox([we_d.lo[], we_d.hi[]], [-0.332341900794, 1.769554135]; atol = 1e-6)
+@test_throws ArgumentError effect_size(we_x; equal_var = false)
+@test_throws ArgumentError effect_size(we_x, we_x; paired = true, equal_var = false)
+# z with the same p-value as t
+for d in (3.0, 7.5, 40.0), t in (-4.0, -1.0, 0.0, 2.5)
+    z = quantile(NA.Distributions.Normal(), NA.Distributions.cdf(NA.Distributions.TDist(d), t))
+    @test isapprox(NA._mt_tz(t, d), z; atol = 0.05)
+end
+# permutation statistic: the same as the t-test of the permuted data, also with missing values
+we_rng = Xoshiro(3)
+we_a = randn(we_rng, 20, 12)
+we_a[:, 5] .= 1
+we_b = copy(we_a)
+we_b[randperm(we_rng, length(we_b))[1:25]] .= NaN
+for M in (we_a, we_b)
+    f! = NA._cp_perm_welch(M, 7)
+    s = zeros(12)
+    for _ = 1:20
+        pm = randperm(we_rng, 20)
+        f!(s, pm)
+        t, df = NA._mt_t2(M[pm[1:7], :], M[pm[8:end], :]; equal_var = false)
+        @test isapprox(s, NA._mt_tz.(t, df); nans = true, atol = 1e-10)
+    end
+end
+we_x = 3 .* randn(we_rng, 8, 4, 10)
+we_y = randn(we_rng, 20, 4, 10)
+we_x[:, 2, 3:6] .+= 9
+we = mass_ttest(we_x, we_y; equal_var = false)
+for m in (:cluster, :max, :tfce)
+    w = mass_perm(we_x, we_y; method = m, equal_var = false, nperm = 200,
+        rng = Xoshiro(1))
+    @test w.stat ≈ we.t && w.p ≈ we.p && all(w.mask[2, 3:6])
+    # the other direction
+    v = mass_perm(we_y, we_x; method = m, equal_var = false, nperm = 200, tail = :left,
+        rng = Xoshiro(1))
+    @test v.stat ≈ -we.t && all(v.mask[2, 3:6])
+    @test !any(
+        mass_perm(we_y, we_x; method = m, equal_var = false, nperm = 50,
+            tail = :right, rng = Xoshiro(1)).mask[
+            2,
+            3:6,
+        ],
+    )
+end
+we_c = mass_perm(we_x, we_y; equal_var = false, nperm = 50, rng = Xoshiro(1))
+@test we_c.threshold ≈ quantile(NA.Distributions.Normal(), 0.975)
+@test (we_c.cluster_id .> 0) == (abs.(NA._mt_tz.(we.t, we.df)) .> we_c.threshold)
+# groups with unequal variances: false positives (Student's t-test: about 0.6)
+we_fp =
+    ev -> mean(1:200) do i
+        r = Xoshiro(i)
+        return any(
+            mass_perm(3 .* randn(r, 15, 20), randn(r, 45, 20); method = :max,
+                equal_var = ev,
+                nperm = 99, rng = r).mask,
+        )
+    end
+@test we_fp(false) < 0.12 && we_fp(true) > 0.3
+@test_throws ArgumentError mass_perm(we_x; equal_var = false)
+@test_throws ArgumentError mass_perm(we_x, we_x; paired = true, equal_var = false)
+@test_throws ArgumentError mass_perm(we_x[1:1, :, :], we_y; equal_var = false)
+@test_throws ArgumentError mass_perm(we_x, we_y, we_y; equal_var = false)
+
 @info "Test: mass_perm(; method = :tfce)"
 # scores of small examples: integral of √(extent) · h² between the heights of the points
 function tf_s(st, sz; nbr = nothing, ftest = false, tail = :both, E = 0.5, H = 2)

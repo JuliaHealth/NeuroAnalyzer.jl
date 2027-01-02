@@ -1463,6 +1463,33 @@ rm = study_stats(st, :avg; condition = "a", levels = ["p", "c"], correction = :m
     tail = :right, nperm = 50, rng = Random.Xoshiro(1))
 @test rm.test === :ttest && size(rm.p_adj) == size(rm.stat)
 
+@info "Test: study_stats(; equal_var = false)"
+# (one subject of the group p without data of the channel Fp2)
+we_m = mass_ttest(gp, gc; equal_var = false)
+r = study_stats(st, :avg; condition = "a", levels = ["p", "c"], correction = :none,
+    equal_var = false)
+@test r.test === :ttest_welch && isequal(r.stat, we_m.t) && isequal(r.p, we_m.p)
+@test isequal(r.df2, we_m.df)
+we_g = effect_size(gp, gc; equal_var = false)
+@test isequal(effect_size(r).es, we_g.es) && isequal(effect_size(r).lo, we_g.lo)
+@test_throws ArgumentError effect_size(r; type = :eta2)
+for c in (:cluster, :max, :tfce, :fdr)
+    rw = study_stats(st, :avg; condition = "a", levels = ["p", "c"], correction = c,
+        equal_var = false, nperm = 20, rng = Random.Xoshiro(1))
+    @test rw.test === :ttest_welch && isequal(rw.stat, we_m.t) && isequal(rw.p, we_m.p)
+    @test cluster_summary(rw) isa DataFrame
+end
+@test plot_study_stats(r) isa GLMakie.Figure
+@test plot_study_stats(r; value = :g) isa GLMakie.Figure
+r = study_contrasts(st, :avg; factor = :group, condition = "a", correction = :none,
+    equal_var = false)
+@test r.contrasts.test == [:ttest_welch]
+# only two groups
+@test_throws ArgumentError study_stats(st, :avg; factor = :condition, equal_var = false)
+@test_throws ArgumentError study_stats(
+    st, :avg; factor = [:group, :condition], equal_var = false,
+)
+
 @info "Test: study_stats(; correction = :tfce)"
 rt_ = study_stats(st, :avg; factor = :condition, correction = :tfce, nperm = 100,
     rng = Random.Xoshiro(1))

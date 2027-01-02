@@ -6,7 +6,7 @@ export effect_size
 Standardized mean difference (Cohen's d or Hedges' g) at every point (e.g. channel × time point) of the data, with its confidence interval. Observations (subjects, epochs) are along the first dimension; `NaN` values are left out of their point (paired data: the pair).
 
 - `effect_size(x)`: one sample: (mean − `mu`) / SD
-- `effect_size(x, y)`: independent samples: difference of the means / pooled SD
+- `effect_size(x, y)`: independent samples: difference of the means / pooled SD; unequal variances (`equal_var = false`): / square root of the mean of the two variances
 - `effect_size(x, y; paired = true)`: paired samples: mean / SD of the differences (d of the differences, d_z)
 
 # Arguments
@@ -15,6 +15,7 @@ Standardized mean difference (Cohen's d or Hedges' g) at every point (e.g. chann
 - `y::Union{Nothing, AbstractArray{<:Real}}=nothing`: second sample
 - `type::Symbol=:g`: effect size: `:d` (Cohen's d) or `:g` (Hedges' g: d corrected for its bias in small samples)
 - `paired::Bool=false`: if `true`, paired samples
+- `equal_var::Bool=true`: if `false`, independent samples with unequal variances (see `mass_ttest()`)
 - `mu::Real=0`: reference mean (one sample and paired samples)
 - `cl::Float64=0.95`: confidence level; must be in `(0, 1)`
 
@@ -28,7 +29,7 @@ Named tuple:
 
 # Notes
 
-The confidence intervals are exact for normally distributed data: they are calculated from the noncentral t distribution. They are intervals of single points, not corrected for the number of points (for simultaneous intervals use e.g. `cl = 1 - 0.05 / number of points`).
+The confidence intervals are exact for normally distributed data: they are calculated from the noncentral t distribution (unequal variances: approximate, with the degrees of freedom of Welch's t-test). They are intervals of single points, not corrected for the number of points (for simultaneous intervals use e.g. `cl = 1 - 0.05 / number of points`).
 
 d_z of paired data depends on the correlation of the two conditions: it must not be compared with d of independent groups (Lakens 2013).
 
@@ -56,6 +57,7 @@ function effect_size(
     y::Union{Nothing, AbstractArray{<:Real}} = nothing;
     type::Symbol = :g,
     paired::Bool = false,
+    equal_var::Bool = true,
     mu::Real = 0,
     cl::Float64 = 0.95,
 )::NamedTuple
@@ -65,6 +67,8 @@ function effect_size(
     isnothing(y) || size(y)[2:end] == sz ||
         throw(ArgumentError("x and y must have the same dimensions (except observations)."))
     paired && isnothing(y) && throw(ArgumentError("paired requires two samples."))
+    equal_var || !isnothing(y) && !paired ||
+        throw(ArgumentError("equal_var is used with independent samples."))
     if isnothing(y) || paired
         D = _mt_mat(x)
         if paired
@@ -78,9 +82,10 @@ function effect_size(
     else
         mu == 0 || throw(ArgumentError("mu is not used with independent samples."))
         A, B = _mt_mat(x), _mt_mat(y)
-        t, df = _mt_t2(A, B)
+        t, df = _mt_t2(A, B; equal_var)
         ns = M -> vec(count(!isnan, M; dims = 1))
-        scale = sqrt.(1 ./ ns(A) .+ 1 ./ ns(B))
+        scale =
+            equal_var ? sqrt.(1 ./ ns(A) .+ 1 ./ ns(B)) : _mt_welch_scale(A, B)
     end
     return _es_result(type, cl, sz, _es_d(t, df, scale, type, cl)...)
 end
@@ -95,8 +100,8 @@ Effect sizes with confidence intervals of the result of a test, at every point (
 - `r::NamedTuple`: result of `study_stats()` (also one of `study_contrasts().stats`) or `study_avg_stats()`, of `mass_anova_rm()`, or one effect of `mass_anova(x; between, within, covariates)` or `mass_anova_mixed()`, e.g. `a.group_x_stimulus`
 - `type::Symbol=:auto`: effect size:
     - `:g`: Hedges' g: d corrected for its bias in small samples (default of effects tested with the t statistic)
-    - `:d`: Cohen's d: difference of the means divided by the standard deviation: between subjects: the (pooled) SD within the groups; within subjects: the SD of the differences (d_z); interactions: the difference of the differences, also divided by their SD; with covariates: adjusted means and the residual SD. Positive: the first level > the second (as the t statistic)
-    - `:eta2`: partial η²: the proportion of the variance explained by the effect, of the variance not explained by the other effects (default of effects tested with the F statistic)
+    - `:d`: Cohen's d: difference of the means divided by the standard deviation: between subjects: the (pooled) SD within the groups, for Welch's t-test the square root of the mean of the two variances; within subjects: the SD of the differences (d_z); interactions: the difference of the differences, also divided by their SD; with covariates: adjusted means and the residual SD. Positive: the first level > the second (as the t statistic)
+    - `:eta2`: partial η²: the proportion of the variance explained by the effect, of the variance not explained by the other effects (default of effects tested with the F statistic; not for Welch's t-test)
     - `:r`: (partial) correlation coefficient (default of effects of covariates with 1 degree of freedom)
 - `cl::Float64=0.95`: confidence level; must be in `(0, 1)`
 
@@ -173,7 +178,8 @@ function _es_stat(r::NamedTuple)::NamedTuple
         s = vec(r.stat)
         t = _study_stats_t(r)
         return (; sz = size(r.stat), f = t ? s .^ 2 : s, t = t ? s : none,
-            df1 = vec(r.df1), df2 = vec(r.df2), scale = vec(r.d_scale), r = vec(r.r))
+            df1 = vec(r.df1), df2 = vec(r.df2), scale = vec(r.d_scale), r = vec(r.r),
+            welch = r.test === :ttest_welch)
     elseif haskey(r, :estimates) && haskey(r, :stat)
         # study_avg_stats()
         n, k = r.estimates.n, length(r.levels)
@@ -198,7 +204,8 @@ end
 
 # type of the effect size (`:auto`: the default), available for the statistics `q`
 function _es_type(q::NamedTuple, type::Symbol)::Symbol
-    av = [:eta2]
+    # unequal variances: no common variance that the effect explains
+    av = get(q, :welch, false) ? Symbol[] : [:eta2]
     isempty(q.r) || pushfirst!(av, :r)
     isempty(q.scale) || prepend!(av, [:g, :d])
     type === :auto && return av[1]

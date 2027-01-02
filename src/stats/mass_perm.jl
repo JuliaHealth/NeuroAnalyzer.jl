@@ -18,12 +18,14 @@ Methods:
 
 The F statistics, the cluster-forming threshold and the point-wise p-values (`p`) of within-subject effects are not corrected for violations of sphericity (see `mass_anova_rm()`); the corrected p-values (`p_adj`) do not need it if the permutations do not assume sphericity: `:anova_factorial`, effects with 2 levels and effects with between-subject factors. Shuffling more than 2 levels within subjects (`:anova_rm`, `effect = :within` of `:anova_mixed`) assumes that the levels are exchangeable, which includes sphericity: otherwise the test is too liberal; use `:anova_factorial` with one factor, e.g. `within = (visit = 3,)`.
 
+Shuffling the group labels assumes that the groups have the same distribution under the null hypothesis, also the same variance. If the variances differ, Student's t-test is too liberal if the smaller group has the larger variance, and too conservative if it has the smaller one. `equal_var = false` uses Welch's t statistic, which is divided by the standard error of groups with different variances: the permutation test is then approximately correct, and exact for groups with the same distribution (Chung & Romano 2013). The degrees of freedom of Welch's t differ between the points and the permutations, so the values compared by the test (the largest statistic, the cluster mass, the TFCE score) are calculated from the t values converted to z values with the same p-value. With equal variances the power is the same for groups of equal size and lower for small groups of different sizes.
+
 Adjacency (`:cluster`, `:tfce`): if the points have one dimension (e.g. time points), neighbouring points are adjacent. If they have more dimensions, the first one is channels: channels are adjacent as given by `ch_adj` (see `channel_adjacency()`; default: none, each channel forms its own clusters); in the other dimensions (time points, frequencies) neighbouring points are adjacent.
 
 Tests:
 
 - `:ttest` with one array: one-sample t-test (`mean = mu`)
-- `:ttest` with two arrays: independent t-test, or paired t-test (`paired = true`)
+- `:ttest` with two arrays: independent t-test (Student, or Welch: `equal_var = false`), or paired t-test (`paired = true`)
 - `:anova` with two or more arrays: one-way ANOVA between groups
 - `:anova_rm` with one array subjects × conditions × points: repeated-measures ANOVA
 - `:anova_mixed` with two or more arrays (groups) subjects × levels × points: mixed ANOVA (between-subject groups × within-subject levels, e.g. visits; see `mass_anova_mixed()`), one `effect`:
@@ -45,6 +47,7 @@ Tests:
 - `between::NamedTuple=(;)`, `within::NamedTuple=(;)`: factors of `:anova_factorial`: the level of each subject and the numbers of levels, e.g. `between = (group = ["p", "p", "c", "c"],)`, `within = (stimulus = 2, attention = 3)`; see `mass_anova()`
 - `covariates::NamedTuple=(;)`: covariates of `:anova_factorial`: the value of each subject, e.g. `(age = [23, 41, 35, 28],)`; the effects of the factors are adjusted for them
 - `paired::Bool=false`: paired t-test (`:ttest` with two arrays)
+- `equal_var::Bool=true`: if `false`, Welch's t-test (`:ttest` with two independent arrays)
 - `mu::Real=0`: mean under the null hypothesis (one-sample t-test)
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (positive t values), `:left` (negative t values); F-tests are right-tailed
 - `nperm::Int64=1000`: number of permutations; the smallest possible p-value is `1 / (nperm + 1)`
@@ -62,9 +65,9 @@ Named tuple:
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
 - `p_adj::Array{Float64}`: corrected p-values: of every point (`:max`, `:tfce`) or of the cluster of the point (`:cluster`; `NaN` outside clusters)
 - `mask::BitArray`: significant points (`p_adj < alpha`)
-- `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (the points with a larger value are significant; `Inf`: `nperm` is too small for `alpha`) of the statistic (`:max`) or of the TFCE score (`:tfce`); t-tests: of its magnitude, in the direction of `tail`
+- `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (the points with a larger value are significant; `Inf`: `nperm` is too small for `alpha`) of the statistic (`:max`) or of the TFCE score (`:tfce`); t-tests: of its magnitude, in the direction of `tail`; Welch's t-test: of the z value with the same p-value as the t value
 - `null::Vector{Float64}`: null distribution of the largest cluster mass (`:cluster`) of the largest statistic (`:max`; t-tests: of the largest magnitude, `tail = :left`: of the largest `-t`) or of the largest magnitude of the TFCE score (`:tfce`)
-- `clusters::DataFrame`: one row per cluster (sorted by p-value): `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p` (`:cluster`), otherwise empty
+- `clusters::DataFrame`: one row per cluster (sorted by p-value): `id`, `sign` (+1, -1), `mass` (sum of the statistic, Welch's t-test: of the z values), `size` (number of points), `p` (`:cluster`), otherwise empty
 - `cluster_id::Array{Int64}`: cluster of every point (`:cluster`; 0: none)
 - `tfce::Array{Float64}`: TFCE score of every point (`:tfce`; negative for negative t values, 0 for t values in the direction opposite to `tail`), otherwise empty
 
@@ -91,6 +94,8 @@ c = mass_perm(x, y; paired = true, nperm = 500,
 # every point
 m = mass_perm(x, y; method = :max, paired = true)
 m.threshold
+# independent groups with different sizes and variances
+w = mass_perm(x, 2 .* randn(20, 19, 50); method = :max, equal_var = false)
 t = mass_perm(x, y; method = :tfce, paired = true)
 # stimulus × attention interaction: subjects × stimuli × attention × channels × time points
 z = randn(12, 2, 3, 19, 50)
@@ -107,6 +112,7 @@ a = mass_perm(x; method = :max, between = (group = repeat(["p", "c"]; inner = 6)
 
 - Blair RC, Karniski W. An alternative method for significance testing of waveform difference potentials. Psychophysiology. 1993;30(5):518-524.
 - Chen X, Weeda WD, Nichols TE, Goeman JJ. eTFCE: exact threshold-free cluster enhancement via fast cluster retrieval. arXiv:2603.03004. 2026.
+- Chung E, Romano JP. Exact and asymptotically robust permutation tests. Ann Stat. 2013;41(2):484-507.
 - Freedman D, Lane D. A nonstochastic interpretation of reported significance levels. J Bus Econ Stat. 1983;1(4):292-298.
 - Groppe DM, Urbach TP, Kutas M. Mass univariate analysis of event-related brain potentials/fields I: a critical tutorial review. Psychophysiology. 2011;48(12):1711-1725.
 - Maris E, Oostenveld R. Nonparametric statistical testing of EEG- and MEG-data. J Neurosci Methods. 2007;164(1):177-190.
@@ -122,6 +128,7 @@ function mass_perm(
     within::NamedTuple = (;),
     covariates::NamedTuple = (;),
     paired::Bool = false,
+    equal_var::Bool = true,
     mu::Real = 0,
     tail::Symbol = :both,
     nperm::Int64 = 1000,
@@ -168,6 +175,12 @@ function mass_perm(
     test === :auto && (test = length(xs) <= 2 ? :ttest : :anova)
     if test === :ttest
         length(xs) <= 2 || throw(ArgumentError("t-test requires one or two arrays."))
+        equal_var || length(xs) == 2 && !paired && minimum(size.(xs, 1)) >= 2 ||
+            throw(
+                ArgumentError(
+                    "equal_var = false (Welch's t-test) requires two independent samples with at least 2 observations.",
+                ),
+            )
     elseif test === :anova
         length(xs) >= 2 || throw(ArgumentError("ANOVA requires at least two arrays."))
     elseif test === :anova_mixed
@@ -191,6 +204,12 @@ function mass_perm(
         ndims(xs[1]) >= 2 && size(xs[1], 2) >= 2 ||
             throw(ArgumentError("Repeated-measures ANOVA requires at least 2 conditions."))
     end
+    equal_var || test === :ttest ||
+        throw(
+            ArgumentError(
+                "equal_var = false (Welch's t-test) is used with test = :ttest, not with $(repr(test)).",
+            ),
+        )
     # mixed and factorial designs: degrees of freedom of the effect; 1 degree of freedom: signed t
     if test === :anova_mixed
         mix_d1, mix_d2 = _mt_mix_df(
@@ -252,7 +271,7 @@ function mass_perm(
         AB = vcat(A, B)
         statf =
             perm ->
-                isnothing(perm) ? _mt_t2(A, B) :
+                isnothing(perm) ? _mt_t2(A, B; equal_var) :
                 _mt_t2(AB[perm[1:n1], :], AB[perm[(n1 + 1):end], :])
         permf = () -> randperm(rng, size(AB, 1))
     elseif test === :anova
@@ -346,6 +365,13 @@ function mass_perm(
         p = _mt_tp(st, df, tail)
     end
 
+    # values compared with the permutations: the statistic, Welch's t-test: as z
+    sc = equal_var ? st : _mt_tz.(st, df)
+    if !equal_var
+        ca = tail === :both ? cluster_alpha / 2 : cluster_alpha
+        thr = quantile(Distributions.Normal(), 1 - ca)
+    end
+
     # neighbors of each channel, without the channel itself
     nbr =
         isnothing(ch_adj) ? nothing :
@@ -358,6 +384,9 @@ function mass_perm(
     # statistics from the sums of the permuted data; with missing values: from the permuted data
     fast! = if test === :ttest && (length(xs) == 1 || paired)
         any(isnan, D) ? nothing : _cp_perm_sign(D)
+    elseif test === :ttest && !equal_var
+        # also with missing values
+        _cp_perm_welch(AB, n1)
     elseif test === :ttest
         any(isnan, AB) ? nothing :
         _cp_perm_groups(reshape(AB, size(AB, 1), 1, :), [n1, size(B, 1)], true)
@@ -407,13 +436,13 @@ function mass_perm(
         if method === :tfce
             score = zeros(sz)
             _tfce!(
-                vec(score), st, sz, ftest, tail, nbr, tfce_e, tfce_h,
+                vec(score), sc, sz, ftest, tail, nbr, tfce_e, tfce_h,
                 _tfce_buffers(length(st)),
             )
         end
         v =
             method === :tfce ? vec(abs.(score)) :
-            ftest || tail === :right ? st : tail === :left ? -st : abs.(st)
+            ftest || tail === :right ? sc : tail === :left ? -sc : abs.(sc)
         p_adj = _mp_p(v, null)
         thr = _mp_crit(null, alpha)
         isfinite(thr) || _warn(
@@ -426,7 +455,7 @@ function mass_perm(
         )
     else
         # p-values of the clusters
-        obs = _cp_clusters(st, sz, thr, ftest, tail, nbr)
+        obs = _cp_clusters(sc, sz, thr, ftest, tail, nbr)
         id = obs.id
         nc = length(obs.mass)
         cp = _mp_p(abs.(obs.mass), null)
@@ -555,6 +584,52 @@ function _cp_perm_groups(
             else
                 s[j] = NaN
             end
+        end
+        return nothing
+    end
+end
+
+# Welch's t-test of two groups of permuted observations `X` (observations × points, `n1`
+# observations of the first group), the t values as z; missing values (NaN) are left out of their point
+function _cp_perm_welch(X::Matrix{Float64}, n1::Int64)
+    N, np = size(X)
+    ok = .!isnan.(X)
+    nj = vec(sum(ok; dims = 1))
+    # without the mean of the point, missing values: 0
+    Z = ifelse.(ok, X, 0.0)
+    Z .= ifelse.(ok, Z .- sum(Z; dims = 1) ./ reshape(nj, 1, :), 0.0)
+    ss = vec(sum(abs2, Z; dims = 1))
+    full = all(ok)
+    K = full ? zeros(0, 0) : Float64.(ok)
+    return (s::Vector{Float64}, perm::Vector{Int64}) -> begin
+        # 1: observations of the first group
+        w = zeros(N)
+        w[@view perm[1:n1]] .= 1
+        @inbounds for j = 1:np
+            a = q = 0.0
+            @simd for i = 1:N
+                z = w[i] * Z[i, j]
+                a += z
+                q += z * Z[i, j]
+            end
+            k1 = Float64(n1)
+            if !full
+                k1 = 0.0
+                @simd for i = 1:N
+                    k1 += w[i] * K[i, j]
+                end
+            end
+            k2 = nj[j] - k1
+            s[j] = NaN
+            (k1 >= 2 && k2 >= 2) || continue
+            # the sum of all observations is 0; sums of squares within the groups
+            e1 = max(0.0, q - a^2 / k1)
+            e2 = max(0.0, ss[j] - q - a^2 / k2)
+            e1 + e2 > 1e-14 * ss[j] || continue
+            # squared standard errors of the means, degrees of freedom (Welch–Satterthwaite)
+            u1, u2 = e1 / (k1 - 1) / k1, e2 / (k2 - 1) / k2
+            df = (u1 + u2)^2 / (u1^2 / (k1 - 1) + u2^2 / (k2 - 1))
+            s[j] = _mt_tz(a * (1 / k1 + 1 / k2) / sqrt(u1 + u2), df)
         end
         return nothing
     end

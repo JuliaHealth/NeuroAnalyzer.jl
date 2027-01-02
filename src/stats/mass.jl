@@ -593,6 +593,23 @@ function _mt_t2(
     return t, df
 end
 
+# z value with the same p-value as the t value with `df` degrees of freedom (approximation of
+# Wallace 1959, error < 0.06 for |t| < 5; increases with t)
+_mt_tz(t::Float64, df::Float64)::Float64 =
+    copysign((8 * df + 1) / (8 * df + 3) * sqrt(df * log1p(t^2 / df)), t)
+
+# unequal variances: factor of Welch's t statistic of every column that gives Cohen's d, the
+# difference of the means / square root of the mean of the two variances
+function _mt_welch_scale(A::AbstractMatrix{Float64}, B::AbstractMatrix{Float64})
+    return map(axes(A, 2)) do j
+        a, b = Base.filter(!isnan, @view A[:, j]), Base.filter(!isnan, @view B[:, j])
+        (length(a) < 2 || length(b) < 2) && return NaN
+        v1, v2 = var(a), var(b)
+        return v1 + v2 > 0 ?
+               sqrt((v1 / length(a) + v2 / length(b)) / ((v1 + v2) / 2)) : NaN
+    end
+end
+
 # one-way ANOVA F statistic and degrees of freedom of every column
 function _mt_f1(G::Vector{Matrix{Float64}})
     np = size(G[1], 2)
