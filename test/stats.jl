@@ -762,12 +762,12 @@ mp_f = [[(k >> i) & 1 == 1 ? -1.0 : 1.0 for i = 0:7] for k = 0:255]
 for (tail, f) in ((:both, x -> abs.(x)), (:right, identity), (:left, x -> -x))
     local null = [maximum(f(mp_t(mp_z .* g))) for g in mp_f]
     local p = [mean(null .>= t - 1e-10) for t in f(mp_t(mp_z))]
-    local r = mass_perm(mp_x; method = :max, tail, nperm = 20000, rng = Xoshiro(1))
+    local r = mass_perm(mp_x; method = :max, tail)
     @test r.stat ≈ mass_ttest(mp_x).t && r.p ≈ mass_ttest(mp_x; tail).p
-    @test maximum(abs, vec(r.p_adj) .- p) < 0.02
+    @test r.exact && vec(r.p_adj) ≈ p
     # critical value
     @test r.mask == (r.p_adj .< 0.05) == (reshape(f(vec(r.stat)), 2, 25) .> r.threshold)
-    @test length(r.null) == 20000 && r.threshold in r.null
+    @test length(r.null) == (tail === :both ? 127 : 255) && r.threshold in r.null
     @test DataFrames.nrow(r.clusters) == 0 && all(iszero, r.cluster_id)
     @test all(r.p_adj .>= r.p .- 0.02)
 end
@@ -779,8 +779,8 @@ mp_F(x) = mass_anova_rm(x; sphericity = :none).f
 mp_n = map(Iterators.product(mp_p, mp_p, mp_p, mp_p)) do ps
     return maximum(mp_F(cat([mp_q[s:s, ps[s], :] for s = 1:4]...; dims = 1)))
 end
-r = mass_perm(mp_q; method = :max, test = :anova_rm, nperm = 20000, rng = Xoshiro(1))
-@test r.p_adj ≈ [mean(mp_n .>= f - 1e-10) for f in mp_F(mp_q)] atol = 0.02
+r = mass_perm(mp_q; method = :max, test = :anova_rm)
+@test r.exact && r.p_adj ≈ [mean(mp_n .>= f - 1e-10) for f in mp_F(mp_q)]
 # the other tests: an effect in channel 2, time points 10:15
 mp_g(s, n, d...) = randn(Xoshiro(s), n, d..., 3, 30)
 mp_a, mp_b, mp_c = mp_g(23, 14), mp_g(24, 12), mp_g(25, 13)
@@ -894,6 +894,75 @@ we_fp =
 @test_throws ArgumentError mass_perm(we_x, we_x; paired = true, equal_var = false)
 @test_throws ArgumentError mass_perm(we_x[1:1, :, :], we_y; equal_var = false)
 @test_throws ArgumentError mass_perm(we_x, we_y, we_y; equal_var = false)
+
+@info "Test: mass_perm(): exact tests"
+# different orders, signs and orders within the subjects
+@test length(NA._mp_all_orders([1, 1, 2, 2, 2], 9)) == 9
+@test isnothing(NA._mp_all_orders([1, 1, 2, 2, 2], 8))
+ex_p = NA._mp_all_orders([2, 1, 1, 2], 100)
+@test length(ex_p) == 5 && all(p -> sort(p) == 1:4, ex_p)
+@test allunique([sort(p[[1, 4]]) for p in ex_p]) &&
+      !([1, 4] in [sort(p[[1, 4]]) for p in ex_p])
+@test length(NA._mp_all_signs(5, true, 100)) == 15 &&
+      length(NA._mp_all_signs(5, false, 100)) == 31
+@test all(s -> s[5] == 1, NA._mp_all_signs(5, true, 100))
+@test isnothing(NA._mp_all_signs(200, true, 1000))
+@test length(NA._mp_all_within(3, 3, true, 100)) == 35
+@test allunique(NA._mp_all_within(3, 3, true, 100))
+# the same p-values as with all permutations calculated one by one
+ex_all(n) = n == 1 ? [[1]] : [insert!(copy(p), i, n) for p in ex_all(n - 1) for i = 1:n]
+ex_pv(o, null) = [count(>=(v - 1e-9), null) / length(null) for v in o]
+ex_rng = Xoshiro(1)
+ex_x = randn(ex_rng, 6, 3) .+ 0.7
+ex_s = [[isodd(b >> i) ? -1.0 : 1.0 for i = 0:5] for b = 0:63]
+r = mass_perm(ex_x; method = :max)
+@test r.exact && length(r.null) == 31
+@test r.p_adj ≈ ex_pv(abs.(r.stat), [maximum(abs, mass_ttest(ex_x .* s).t) for s in ex_s])
+r = mass_perm(ex_x; method = :max, tail = :right)
+@test r.exact && length(r.null) == 63
+@test r.p_adj ≈ ex_pv(r.stat, [maximum(mass_ttest(ex_x .* s).t) for s in ex_s])
+ex_t(p) = maximum(abs, mass_ttest(ex_x[p[1:4], :], ex_x[p[5:6], :]).t)
+r = mass_perm(ex_x[1:4, :], ex_x[5:6, :]; method = :max)
+@test r.exact && length(r.null) == 14
+@test r.p_adj ≈ ex_pv(abs.(r.stat), ex_t.(ex_all(6)))
+# the same test as a factorial design
+@test mass_perm(ex_x; method = :max, between = (g = [1, 1, 1, 1, 2, 2],)).p_adj ≈ r.p_adj
+ex_f(p) =
+    maximum(mass_anova(ex_x[p[1:3], :], ex_x[p[4:5], :], ex_x[p[6:6], :]).f)
+r = mass_perm(ex_x[1:3, :], ex_x[4:5, :], ex_x[6:6, :]; method = :max)
+@test r.exact && length(r.null) == 59 && r.p_adj ≈ ex_pv(r.stat, ex_f.(ex_all(6)))
+# regression: all orders of the subjects (the same values of the covariate: once)
+ex_c = [3.0, 5.0, 1.0, 9.0, 4.0, 2.0]
+ex_r(p) = maximum(abs, mass_anova(ex_x[p, :]; covariates = (c = ex_c,)).c.f)
+r = mass_perm(ex_x; method = :max, covariates = (c = ex_c,))
+@test r.exact && length(r.null) == 719
+@test r.p_adj ≈ ex_pv(r.stat .^ 2, ex_r.(ex_all(6)))
+@test length(mass_perm(ex_x; covariates = (c = [3, 3, 3, 1, 1, 2],)).null) == 59
+# missing values: all orders
+ex_n = copy(ex_x)
+ex_n[2, 3] = NaN
+@test length(mass_perm(ex_n; between = (g = [1, 1, 1, 1, 2, 2],)).null) == 719
+# repeated measures, mixed design
+ex_y = randn(ex_rng, 3, 3, 4)
+ex_w(c) = maximum(
+    mass_anova_rm(cat([ex_y[i:i, c[i], :] for i = 1:3]...; dims = 1); sphericity = :none).f,
+)
+r = mass_perm(ex_y; method = :max, test = :anova_rm)
+@test r.exact && length(r.null) == 35
+@test r.p_adj ≈
+      ex_pv(r.stat, vec(ex_w.(Iterators.product(ex_all(3), ex_all(3), ex_all(3)))))
+ex_z = randn(ex_rng, 4, 2, 4)
+for (e, n) in ((:between, 34), (:interaction, 34), (:within, 63))
+    @test length(
+        mass_perm(ex_y[:, 1:2, :], ex_z; test = :anova_mixed, effect = e).null,
+    ) == n
+end
+# more permutations than nperm: random ones
+@test !mass_perm(ex_x; nperm = 30).exact && length(mass_perm(ex_x; nperm = 30).null) == 30
+@test mass_perm(ex_x; method = :tfce, rng = Xoshiro(1)).p_adj ==
+      mass_perm(ex_x; method = :tfce, rng = Xoshiro(2)).p_adj
+# too few observations: no significant result
+@test !any(mass_perm(ex_x[1:4, :] .+ 100; method = :max).mask)
 
 @info "Test: mass_perm(; method = :tfce)"
 # scores of small examples: integral of √(extent) · h² between the heights of the points

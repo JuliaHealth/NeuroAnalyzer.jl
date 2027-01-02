@@ -422,6 +422,16 @@ function (q::_MFStat)(
     return nothing
 end
 
+# subjects with the same number have the same levels of the between-subject factors and the same
+# values of the covariates: interchanging them does not change the statistic. With missing values all
+# numbers are different, as the subjects are then assigned to the rows of the basis by their order
+function _mf_rows(des::NamedTuple, m::NamedTuple)::Vector{Int64}
+    n = size(m.Z, 1)
+    all(d -> all(d.ok), m.D) || return collect(1:n)
+    r = [(des.g[i], des.C[i, :]) for i = 1:n]
+    return Int64.(indexin(r, unique(r)))
+end
+
 # random permutation for the effect: order of the subjects or, for the effects of within-subject
 # factors only, sign flips of the differences of the levels of each subject (all levels together:
 # unlike shuffling the levels, this does not assume sphericity)

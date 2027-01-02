@@ -1424,7 +1424,8 @@ a = study_averages(st, :erds)
 @info "Test: cluster_summary(), plot_study_clusters()"
 rc = study_stats(st, :avg; factor = :condition, nperm = 100, rng = Random.Xoshiro(1),
     ch_adj = trues(4, 4))
-@test length(rc.null) == 100 && isfinite(rc.threshold)
+# 4 subjects: 8 different permutations (exact test)
+@test length(rc.null) == 7 && rc.exact && isfinite(rc.threshold)
 cs = cluster_summary(rc)
 @test cs.id == rc.clusters.id && cs.mass ≈ rc.clusters.mass
 for c in eachrow(cs)
@@ -1454,7 +1455,8 @@ rm = study_stats(st, :avg; factor = :condition, correction = :max, nperm = 100,
     rng = Random.Xoshiro(1))
 rn = study_stats(st, :avg; factor = :condition, correction = :none)
 @test rm.correction === :max && isequal(rm.stat, rn.stat) && isequal(rm.p, rn.p)
-@test isequal(rm.mask, .!isnan.(rm.p_adj) .& (rm.p_adj .< 0.05)) && length(rm.null) == 100
+@test isequal(rm.mask, .!isnan.(rm.p_adj) .& (rm.p_adj .< 0.05)) && length(rm.null) == 7
+@test rm.exact && !rn.exact && isempty(rn.null)
 @test rm.mask == (abs.(rm.stat) .> rm.threshold)
 @test DataFrames.nrow(rm.clusters) == 0 && rm.sphericity === :none
 @test plot_study_stats(rm; value = :p_adj) isa GLMakie.Figure

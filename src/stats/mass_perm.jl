@@ -10,6 +10,8 @@ Permutation test of data with observations (subjects, epochs) along the first di
 2. The data are permuted `nperm` times (sign flips for one-sample and paired tests, shuffled group labels for independent samples, shuffled conditions within subjects for repeated measures; mixed designs: see below). The largest value over all points of each permutation forms the null distribution.
 3. The corrected p-value is the proportion of permutations with a value at least as large as the observed one (the observed data are counted as one of the permutations).
 
+If the data have at most `nperm + 1` different permutations (small studies), all of them are used instead of random ones (exact test): the p-values do not depend on the random number generator.
+
 Methods:
 
 - `:cluster`: cluster-based test (Maris & Oostenveld 2007): points whose statistic exceeds the cluster-forming threshold (the critical value at `cluster_alpha`) are grouped into clusters of adjacent points (separately for positive and negative t values); the clusters are tested: the largest cluster mass (sum of the statistic over the points of the cluster) of each permutation. The most powerful method for effects extended over many points
@@ -50,12 +52,12 @@ Tests:
 - `equal_var::Bool=true`: if `false`, Welch's t-test (`:ttest` with two independent arrays)
 - `mu::Real=0`: mean under the null hypothesis (one-sample t-test)
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (positive t values), `:left` (negative t values); F-tests are right-tailed
-- `nperm::Int64=1000`: number of permutations; the smallest possible p-value is `1 / (nperm + 1)`
+- `nperm::Int64=1000`: number of random permutations; the smallest possible p-value is `1 / (nperm + 1)`. Fewer are used if all different permutations can be used (see above)
 - `cluster_alpha::Real=0.05`: cluster-forming threshold (`:cluster`; point-wise p-value; two-tailed t-tests: `cluster_alpha / 2` in each tail)
 - `alpha::Real=0.05`: significance level of the clusters or points
 - `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, `:tfce`; channels × channels) of the first dimension of the points
 - `tfce_e::Real=0.5`, `tfce_h::Real=2`: exponents of the extent (E) and of the height (H) of `:tfce`; the default values are those of Smith & Nichols (2009)
-- `rng::AbstractRNG=Random.default_rng()`: random number generator (e.g. `Random.Xoshiro(1)` for reproducible results)
+- `rng::AbstractRNG=Random.default_rng()`: random number generator (e.g. `Random.Xoshiro(1)` for reproducible results); not used by exact tests
 
 # Returns
 
@@ -65,8 +67,9 @@ Named tuple:
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
 - `p_adj::Array{Float64}`: corrected p-values: of every point (`:max`, `:tfce`) or of the cluster of the point (`:cluster`; `NaN` outside clusters)
 - `mask::BitArray`: significant points (`p_adj < alpha`)
-- `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (the points with a larger value are significant; `Inf`: `nperm` is too small for `alpha`) of the statistic (`:max`) or of the TFCE score (`:tfce`); t-tests: of its magnitude, in the direction of `tail`; Welch's t-test: of the z value with the same p-value as the t value
-- `null::Vector{Float64}`: null distribution of the largest cluster mass (`:cluster`) of the largest statistic (`:max`; t-tests: of the largest magnitude, `tail = :left`: of the largest `-t`) or of the largest magnitude of the TFCE score (`:tfce`)
+- `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (the points with a larger value are significant; `Inf`: too few permutations for `alpha`) of the statistic (`:max`) or of the TFCE score (`:tfce`); t-tests: of its magnitude, in the direction of `tail`; Welch's t-test: of the z value with the same p-value as the t value
+- `null::Vector{Float64}`: null distribution of the largest cluster mass (`:cluster`) of the largest statistic (`:max`; t-tests: of the largest magnitude, `tail = :left`: of the largest `-t`) or of the largest magnitude of the TFCE score (`:tfce`); one value for each permutation, without the observed data
+- `exact::Bool`: `true`: all permutations were used
 - `clusters::DataFrame`: one row per cluster (sorted by p-value): `id`, `sign` (+1, -1), `mass` (sum of the statistic, Welch's t-test: of the z values), `size` (number of points), `p` (`:cluster`), otherwise empty
 - `cluster_id::Array{Int64}`: cluster of every point (`:cluster`; 0: none)
 - `tfce::Array{Float64}`: TFCE score of every point (`:tfce`; negative for negative t values, 0 for t values in the direction opposite to `tail`), otherwise empty
@@ -77,7 +80,13 @@ A significant cluster indicates that the conditions or groups differ; its extent
 
 The more points are tested, the higher is the critical value of `:max`: limit the data to the channels and the time window of interest, chosen before the analysis.
 
-The number of different permutations is limited by the number of observations, e.g. `2^n` sign flips for `n` pairs: with few subjects no result can be significant.
+The number of different permutations `M` is limited by the number of observations; the smallest possible p-value is `1 / M`, so with few subjects no result can be significant. `M` is:
+
+- sign flips of `n` subjects (one-sample and paired tests, within-subject effects of `:anova_factorial`): `2^(n - 1)`, e.g. 128 for 8 pairs (flipping all signs gives the same two-tailed or F-test); with `tail = :right` or `:left`: `2^n`
+- shuffled groups: the number of different assignments of the subjects to the groups, e.g. 70 for 4 and 4, 924 for 6 and 6 subjects; `:anova_factorial`: to the combinations of the levels of the between-subject factors and of the values of the covariates (`n!` if they are all different, or with missing values)
+- shuffled levels (`:anova_rm`, `effect = :within` of `:anova_mixed`), `k` levels: `(k!)^(n - 1)`
+
+With groups of equal size, interchanging the groups gives the same two-tailed result: its smallest p-value is `2 / M`.
 
 # See also
 
@@ -255,7 +264,10 @@ function mass_perm(
             )
     end
 
-    # data and statistic of a permutation
+    # data and statistic of a permutation; `permf`: random permutation, `allf`: all different
+    # permutations except the observed data (nothing: more than `nperm`). The same change of all
+    # subjects (`same`: does not change the result) is used once
+    same = ftest || tail === :both
     if test === :ttest && (length(xs) == 1 || paired)
         D = length(xs) == 1 ? _mt_mat(xs[1]) .- mu : _mt_mat(xs[1]) .- _mt_mat(xs[2])
         paired && size(xs[1], 1) != size(xs[2], 1) &&
@@ -265,6 +277,7 @@ function mass_perm(
         n = size(D, 1)
         statf = perm -> _mt_t1(isnothing(perm) ? D : D .* perm, 0)
         permf = () -> rand(rng, (-1.0, 1.0), n)
+        allf = () -> _mp_all_signs(n, same, nperm)
     elseif test === :ttest
         A, B = _mt_mat(xs[1]), _mt_mat(xs[2])
         n1 = size(A, 1)
@@ -274,6 +287,7 @@ function mass_perm(
                 isnothing(perm) ? _mt_t2(A, B; equal_var) :
                 _mt_t2(AB[perm[1:n1], :], AB[perm[(n1 + 1):end], :])
         permf = () -> randperm(rng, size(AB, 1))
+        allf = () -> _mp_all_orders([fill(1, n1); fill(2, size(B, 1))], nperm)
     elseif test === :anova
         G = [_mt_mat(x) for x in xs]
         ns = cumsum([0; [size(M, 1) for M in G]])
@@ -283,6 +297,7 @@ function mass_perm(
                 isnothing(perm) ? _mt_f1(G)[1:2] :
                 _mt_f1([GG[perm[(ns[i] + 1):ns[i + 1]], :] for i in eachindex(G)])[1:2]
         permf = () -> randperm(rng, size(GG, 1))
+        allf = () -> _mp_all_orders(_mp_labels(ns), nperm)
     elseif test === :anova_mixed
         G = _mt_mix_groups(xs)
         ns = cumsum([0; [size(Y, 1) for Y in G]])
@@ -308,8 +323,14 @@ function mass_perm(
         permf =
             effect === :within ? () -> [randperm(rng, nk) for _ in axes(GG, 1)] :
             () -> randperm(rng, size(GG, 1))
+        allf =
+            effect === :within ? () -> _mp_all_within(size(GG, 1), nk, same, nperm) :
+            () -> _mp_all_orders(_mp_labels(ns), nperm)
     elseif test === :anova_factorial
         permf = () -> _mf_randperm(rng, fm)
+        allf =
+            fm.rows ? () -> _mp_all_orders(_mf_rows(des, fm), nperm) :
+            () -> _mp_all_signs(size(fm.Z, 1), same, nperm)
     else
         X = reshape(collect(Float64, xs[1]), size(xs[1], 1), size(xs[1], 2), :)
         n, k = size(X, 1), size(X, 2)
@@ -322,6 +343,7 @@ function mass_perm(
             _mt_frm(Y)[1:2]
         end
         permf = () -> [randperm(rng, k) for _ = 1:n]
+        allf = () -> _mp_all_within(n, k, true, nperm)
     end
 
     # observed statistic and cluster-forming threshold (degrees of freedom of the
@@ -377,10 +399,18 @@ function mass_perm(
         isnothing(ch_adj) ? nothing :
         [Base.filter(!=(c), findall(@view ch_adj[c, :])) for c in axes(ch_adj, 1)]
 
-    # null distribution of the largest cluster mass, statistic or TFCE score (permutations drawn in
-    # advance, so that the result does not depend on the number of threads)
-    perms = [permf() for _ = 1:nperm]
-    null = zeros(nperm)
+    # null distribution of the largest cluster mass, statistic or TFCE score: all permutations or
+    # random ones (drawn in advance, so that the result does not depend on the number of threads)
+    perms = allf()
+    exact = !isnothing(perms)
+    exact || (perms = [permf() for _ = 1:nperm])
+    np = length(perms)
+    1 / (np + 1) < alpha || _warn(
+        exact ?
+        "The data have only $(np + 1) different permutations (too few observations): no result can be significant at alpha = $alpha." :
+        "nperm = $nperm is too small for alpha = $alpha: no result can be significant.",
+    )
+    null = zeros(np)
     # statistics from the sums of the permuted data; with missing values: from the permuted data
     fast! = if test === :ttest && (length(xs) == 1 || paired)
         any(isnan, D) ? nothing : _cp_perm_sign(D)
@@ -410,7 +440,7 @@ function mass_perm(
     else
         any(isnan, X) ? nothing : _cp_perm_within(X, [n], false)
     end
-    Threads.@threads for r in _sample_blocks(nperm, 1; min_len = 1)
+    Threads.@threads for r in _sample_blocks(np, 1; min_len = 1)
         local s = similar(st)
         local id = zeros(Int64, length(st))
         local stack = Int64[]
@@ -445,9 +475,6 @@ function mass_perm(
             ftest || tail === :right ? sc : tail === :left ? -sc : abs.(sc)
         p_adj = _mp_p(v, null)
         thr = _mp_crit(null, alpha)
-        isfinite(thr) || _warn(
-            "nperm = $nperm is too small for alpha = $alpha: no point can be significant.",
-        )
         id = zeros(Int64, length(st))
         clusters = DataFrame(
             :id => Int64[], :sign => Int64[], :mass => Float64[], :size => Int64[],
@@ -480,6 +507,7 @@ function mass_perm(
         clusters = clusters,
         cluster_id = reshape(id, sz),
         tfce = score,
+        exact = exact,
     )
 end
 
@@ -513,6 +541,66 @@ function _mp_crit(null::Vector{Float64}, alpha::Real)::Float64
     isnothing(k) && return Inf
     return partialsort(null, k; rev = true)
 end
+
+# All different permutations, except that of the observed data, or `nothing` if there are more than
+# `nmax`
+
+# signs of `n` observations; `same`: the sign of the last one is not changed, as changing all signs
+# gives the same result
+function _mp_all_signs(n::Int64, same::Bool, nmax::Int64)
+    m = n - same
+    big(2)^m - 1 <= nmax || return nothing
+    return [[isodd(b >> (i - 1)) ? -1.0 : 1.0 for i = 1:n] for b = 1:(2 ^ m - 1)]
+end
+
+# orders of the observations with different assignments to the groups `g` (group of each
+# observation): the observation `perm[i]` takes the place of the observation `i`
+function _mp_all_orders(g::Vector{Int64}, nmax::Int64)
+    nk = [count(==(k), g) for k in unique(g)]
+    factorial(big(length(g))) ÷ prod(factorial.(big.(nk))) - 1 <= nmax || return nothing
+    place = [findall(==(k), g) for k = 1:maximum(g)]
+    out = Vector{Int64}[]
+    v = sort(g)
+    while true
+        if v != g
+            perm = zeros(Int64, length(g))
+            for (k, p) in enumerate(place)
+                perm[p] = findall(==(k), v)
+            end
+            push!(out, perm)
+        end
+        _mp_next!(v) || return out
+    end
+end
+
+# orders of `k` levels within each of `n` subjects; `same`: the order of the last subject is not
+# changed, as the same order in all subjects gives the same result
+function _mp_all_within(n::Int64, k::Int64, same::Bool, nmax::Int64)
+    m = n - same
+    factorial(big(k))^m - 1 <= nmax || return nothing
+    P = [collect(1:k)]
+    v = collect(1:k)
+    while _mp_next!(v)
+        push!(P, copy(v))
+    end
+    f = length(P)
+    return [[P[i + 1] for i in digits(b; base = f, pad = n)] for b = 1:(f ^ m - 1)]
+end
+
+# the next order of the values of `v` (lexicographic, equal values are not interchanged); `false`:
+# `v` was the last one
+function _mp_next!(v::Vector{Int64})::Bool
+    i = findlast(j -> v[j] < v[j + 1], 1:(length(v) - 1))
+    isnothing(i) && return false
+    j = findlast(>(v[i]), v)
+    v[i], v[j] = v[j], v[i]
+    reverse!(v, i + 1)
+    return true
+end
+
+# group of each observation; `ns`: number of the last observation of each group (the first value: 0)
+_mp_labels(ns::Vector{Int64})::Vector{Int64} =
+    reduce(vcat, [fill(i, n) for (i, n) in enumerate(diff(ns))])
 
 # number of points of the clusters 1:n
 function _cp_sizes(id::Vector{Int64}, n::Int64)::Vector{Int64}

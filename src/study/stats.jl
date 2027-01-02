@@ -53,7 +53,7 @@ Each subject has one value: a covariate that differs between the recordings of a
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (first level > second level; interaction of a mixed design: the difference first − second level of the within-subject factor is larger in the first group), `:left`
 - `equal_var::Bool=true`: if `false`, Welch's t-test: two groups (one between-subject factor with 2 levels, without covariates) with unequal variances, with all corrections (permutation tests: see the notes of `mass_perm()`); recommended for groups of different sizes
 - `sphericity::Symbol=:gg`: correction of the degrees of freedom of the F-tests of within-subject factors with more than 2 levels (repeated-measures ANOVA, within-subject effects of a mixed design) for violations of sphericity: `:gg` (Greenhouse-Geisser), `:hf` (Huynh-Feldt) or `:none` (see `mass_anova_rm()`); not used by `:cluster`, `:max` and `:tfce` (permutation tests: factorial designs, effects with 2 levels and effects with between-subject factors do not assume sphericity; the other ones do, see the notes of `mass_perm()`)
-- `nperm::Int64=1000`: number of permutations (`:cluster`, `:max`, `:tfce`)
+- `nperm::Int64=1000`: number of random permutations (`:cluster`, `:max`, `:tfce`); if the data have at most `nperm + 1` different permutations (few subjects), all of them are used (exact test, see `mass_perm()`)
 - `cluster_alpha::Real=0.05`: cluster-forming threshold (`:cluster`)
 - `tfce_e::Real=0.5`, `tfce_h::Real=2`: exponents of the extent and of the height (`:tfce`)
 - `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: channel adjacency (`:cluster`, `:tfce`; see `channel_adjacency()`) of the tested channels or of all channels of the measure; `nothing`: channels are not adjacent; for `:fc` and `:cor`: adjacency of the channel pairs (of the channels for `:acor`, `:acov`), `nothing`: pairs sharing a channel are adjacent (`pair_adjacency()`; a cluster is a connected set of connections: network-based statistic, Zalesky et al. 2010)
@@ -82,6 +82,7 @@ Named tuple:
 - `null::Vector{Float64}`: null distribution of the largest cluster mass (`:cluster`), the largest statistic (`:max`) or the largest TFCE score (`:tfce`; see `mass_perm()`), otherwise empty
 - `threshold::Float64`: cluster-forming threshold (`:cluster`) or critical value (`:max`) of the statistic or critical value of the TFCE score (`:tfce`), see `mass_perm()` (Welch's t-test: of z values instead of t values); otherwise `NaN`
 - `tfce::Array{Float64}`: TFCE score of every point (`:tfce`), otherwise empty
+- `exact::Bool`: all permutations were used (`:cluster`, `:max`, `:tfce`)
 - `labels::Vector{String}`, `t::Vector{Float64}`, `f::Vector{Float64}`: tested channels, time points, frequencies (with `windows` or `bands`: means of their points)
 - `windows::Vector{Tuple{Float64, Float64}}`, `bands::Vector{Tuple{Float64, Float64}}`: limits of the time windows and frequency bands; empty: not used
 - `correction::Symbol`, `db::Bool`
@@ -513,7 +514,7 @@ function study_stats(
         end
         stat, p, p_adj, mask = r.stat, r.p, r.p_adj, r.mask
         clusters, cluster_id = r.clusters, r.cluster_id
-        null, threshold, tfce = r.null, r.threshold, r.tfce
+        null, threshold, tfce, exact = r.null, r.threshold, r.tfce, r.exact
         ep = ones(size(stat))
     else
         r = if mixed
@@ -541,7 +542,7 @@ function study_stats(
         clusters = DataFrame(:id => Int64[], :sign => Int64[], :mass => Float64[],
             :size => Int64[], :p => Float64[])
         cluster_id = zeros(Int64, size(stat))
-        null, threshold = Float64[], NaN
+        null, threshold, exact = Float64[], NaN, false
         tfce = zeros(ntuple(_ -> 0, ndims(stat)))
     end
 
@@ -593,6 +594,7 @@ function study_stats(
         null = null,
         threshold = threshold,
         tfce = tfce,
+        exact = exact,
         labels = m.labels,
         t = m.t,
         f = m.f,
@@ -1000,7 +1002,8 @@ function _study_stats_factorial(
             clusters = DataFrame(:id => Int64[], :sign => Int64[], :mass => Float64[],
                 :size => Int64[], :p => Float64[]),
             cluster_id = zeros(Int64, rest), null = Float64[], threshold = NaN,
-            tfce = zeros(ntuple(_ -> 0, length(rest))), eps = reshape(ep, rest),
+            tfce = zeros(ntuple(_ -> 0, length(rest))), exact = false,
+            eps = reshape(ep, rest),
         )
     end
 
@@ -1028,7 +1031,8 @@ function _study_stats_factorial(
         d_scale = d_scale,
         p_adj = r.p_adj, mask = r.mask,
         clusters = r.clusters, cluster_id = r.cluster_id, null = r.null,
-        threshold = r.threshold, tfce = r.tfce, labels = m.labels, t = m.t, f = m.f,
+        threshold = r.threshold, tfce = r.tfce, exact = r.exact, labels = m.labels,
+        t = m.t, f = m.f,
         correction = correction, sphericity = permuted ? :none : sphericity,
         eps = permuted ? ones(rest) : r.eps, db = db, lims...,
     )
@@ -1174,7 +1178,12 @@ function study_contrasts(
         end
         np = length(st[1].null) + 1
         k / np < alpha || _warn(
-            "nperm = $(np - 1) is too small for $nc contrasts and alpha = $alpha: no contrast can be significant.",
+            (
+                st[1].exact ?
+                "The data have only $np different permutations (too few subjects)" :
+                "nperm = $(np - 1) is too small"
+            ) *
+            " for $nc contrasts and alpha = $alpha: no contrast can be significant.",
         )
     elseif adjust && correction !== :none
         q = p_adjust(stack([s.p for s in st]); method = correction)
