@@ -72,6 +72,8 @@ Named tuple:
 - `n::Vector{Int64}`: number of subjects of each level (between-subject factors; mixed design: of each group; factorial design: of each combination of the levels of the between-subject factors, the first factor changes fastest) or of subjects with data of all levels (within-subject factors; the others are left out)
 - `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time) for `:tf`, `:itpc` and `:erds`
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
+- `df1::Array{Float64}`, `df2::Array{Float64}`: degrees of freedom at every point (without the sphericity correction)
+- `d_scale::Array{Float64}`: Cohen's d at every point is `stat .* d_scale` (t statistics except covariates, otherwise empty); see `effect_size()`
 - `p_adj::Array{Float64}`: corrected p-values: adjusted p-values, or for `:cluster` the p-value of the cluster of the point (`NaN` outside clusters)
 - `mask::BitArray`: significant points (`p_adj < alpha`)
 - `clusters::DataFrame`: clusters (`:cluster`; see `mass_perm()`), otherwise empty
@@ -87,7 +89,7 @@ Named tuple:
 
 # See also
 
-`study_contrasts()`, `study_averages()`, `study_avg()`, `study_values()`, `study_measure!()`, `cluster_summary()`, `mass_perm()`
+`study_contrasts()`, `effect_size()`, `study_averages()`, `study_avg()`, `study_values()`, `study_measure!()`, `cluster_summary()`, `mass_perm()`
 
 # Examples
 
@@ -528,6 +530,21 @@ function study_stats(
         tfce = zeros(ntuple(_ -> 0, ndims(stat)))
     end
 
+    # degrees of freedom, Cohen's d
+    df1, df2, d_scale = if mixed
+        _study_dof(
+            cat(G...; dims = 1), (g = reduce(vcat, fill.(eachindex(n), n)),),
+            (w = length(lv),),
+            meff === :between ? [:g] : meff === :within ? [:w] : [:g, :w],
+        )
+    elseif within
+        _study_dof(Y, (;), (w = length(lv),), [:w])
+    else
+        _study_dof(
+            cat(G...; dims = 1), (g = reduce(vcat, fill.(eachindex(n), n)),), (;), [:g],
+        )
+    end
+
     r = (
         kind = kind,
         measure = measure,
@@ -547,6 +564,9 @@ function study_stats(
         n = n,
         stat = stat,
         p = p,
+        df1 = df1,
+        df2 = df2,
+        d_scale = d_scale,
         p_adj = p_adj,
         mask = mask,
         clusters = clusters,
@@ -942,6 +962,7 @@ function _study_stats_factorial(
             "Not enough subjects ($(length(sel)))$(isempty(covs) ? "" : " for the covariates, or a covariate is constant in a group").",
         ),
     )
+    df1, df2 = _mf_df(fm)
     r = if permuted
         mass_perm(
             Y; test = :anova_factorial, between, within, covariates, effect = eff, tail,
@@ -951,7 +972,6 @@ function _study_stats_factorial(
     else
         s = zeros(length(fm.pid))
         _mf_stat(fm, t1; res = false)(s, nothing)
-        df1, df2 = _mf_df(fm)
         ep = _mf_eps(fm, sphericity)
         p = t1 ? _mt_tp(s, df2, tail) : _mt_fp(s, df1 .* ep, df2 .* ep)
         p_adj = correction === :none ? copy(p) : p_adjust(p; method = correction)
@@ -965,7 +985,10 @@ function _study_stats_factorial(
         )
     end
 
-    # slope and correlation of the covariate
+    # Cohen's d; slope and correlation of the covariate
+    d_scale =
+        t1 && !any(in(covs), eff) ? reshape(_mf_scale(fm), rest) :
+        zeros(ntuple(_ -> 0, length(rest)))
     slope, pr =
         t1 && any(in(covs), eff) ? reshape.(_mf_slope(fm), Ref(rest)) :
         (zeros(ntuple(_ -> 0, length(rest))), zeros(ntuple(_ -> 0, length(rest))))
@@ -981,7 +1004,10 @@ function _study_stats_factorial(
         levels = length(fs) == 1 ? slv[1] : slv,
         test = isempty(covs) ? (t1 ? :ttest_factorial : :anova_factorial) :
                isempty(fs) ? :regression : t1 ? :ttest_ancova : :anova_ancova,
-        n = n, stat = r.stat, p = r.p, p_adj = r.p_adj, mask = r.mask,
+        n = n, stat = r.stat, p = r.p, df1 = reshape(df1, rest),
+        df2 = reshape(df2, rest),
+        d_scale = d_scale,
+        p_adj = r.p_adj, mask = r.mask,
         clusters = r.clusters, cluster_id = r.cluster_id, null = r.null,
         threshold = r.threshold, tfce = r.tfce, labels = m.labels, t = m.t, f = m.f,
         correction = correction, sphericity = permuted ? :none : sphericity,
@@ -994,6 +1020,18 @@ function _study_stats_factorial(
         )
     )
     return res
+end
+
+# degrees of freedom at every point of the effect `e` of a design (see mass_anova()) and the factor
+# of its t statistic that gives Cohen's d (more than 1 degree of freedom: empty)
+function _study_dof(
+    x::AbstractArray, between::NamedTuple, within::NamedTuple, e::Vector{Symbol},
+)
+    m = _mf_model(x, _mf_design(x, between, within), e)
+    sz = size(x)[(2 + length(within)):end]
+    df1, df2 = _mf_df(m)
+    return reshape(df1, sz), reshape(df2, sz),
+    m.db * m.dw == 1 ? reshape(_mf_scale(m), sz) : zeros(ntuple(_ -> 0, length(sz)))
 end
 
 # values of the covariates of the subjects `subj`: subjects × covariates; the mean of the recordings

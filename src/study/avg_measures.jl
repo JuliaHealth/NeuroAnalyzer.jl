@@ -178,7 +178,7 @@ For other designs use the table of `study_avg_measures(; jackknife = true)` in o
 
 # See also
 
-`study_avg_measures()`, `plot(study, :avg_measures)`, `study_stats()`, `study_measure!()`, `plot(study, :avg)`
+`study_avg_measures()`, `effect_size()`, `plot(study, :avg_measures)`, `study_stats()`, `study_measure!()`, `plot(study, :avg)`
 
 # Examples
 

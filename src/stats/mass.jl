@@ -126,7 +126,7 @@ Named tuple:
 
 # See also
 
-`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `p_adjust()`, `mass_perm()`
+`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `p_adjust()`, `effect_size()`, `mass_perm()`
 
 # Examples
 
@@ -192,7 +192,7 @@ Named tuple:
 
 # See also
 
-`mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `mass_perm()`
+`mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `effect_size()`, `mass_perm()`
 
 # Examples
 
@@ -242,7 +242,7 @@ Named tuple:
 
 # See also
 
-`mass_anova()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `mass_perm()`
+`mass_anova()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `effect_size()`, `mass_perm()`
 
 # Examples
 
@@ -308,7 +308,7 @@ Named tuple, for each effect (`between`, `within`, `interaction`) a named tuple:
 
 # See also
 
-`mass_anova()`, `mass_anova_rm()`, `mass_ttest()`, `p_adjust()`, `mass_perm()`
+`mass_anova()`, `mass_anova_rm()`, `mass_ttest()`, `p_adjust()`, `effect_size()`, `mass_perm()`
 
 # Examples
 

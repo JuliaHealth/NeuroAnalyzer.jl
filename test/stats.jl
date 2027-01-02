@@ -948,6 +948,78 @@ end
 @test_throws ArgumentError mass_perm(mc_x[1:3, :, :]; effect = :age,
     covariates = (age = mc_age[1:3], iq = mc_iq[1:3]))
 
+@info "Test: effect_size()"
+# reference: R effectsize::cohens_d(), hedges_g(), t_to_d(); partial η²: limits of the
+# noncentrality parameter of R pf(), converted as in Steiger (2004)
+es_x, es_y = mf_x0[:, 1, 1], mf_x0[:, 2, 1]
+for (kw, es, lo, hi) in (
+    ((; type = :d), -0.523373962494, -1.224565602284, 0.186209194261),
+    ((; type = :g), -0.510161061384, -1.193650682237, 0.181508227370),
+    ((; type = :d, paired = true), -0.4242117566351, -0.9303810627253, 0.0947776399932),
+    ((; type = :g, paired = true), -0.402580175602, -0.882938687460, 0.089944699445),
+)
+    local e = effect_size(es_x, es_y; kw...)
+    @test e.es[] ≈ es rtol = 1e-8
+    @test e.lo[] ≈ lo rtol = 1e-6
+    @test e.hi[] ≈ hi rtol = 1e-6
+    @test e.type === kw.type && e.cl == 0.95
+end
+es_r = effect_size(es_x; mu = 0.5, type = :d)
+@test es_r.es[] ≈ -0.319983938839
+@test es_r.lo[] ≈ -0.817932461972 rtol = 1e-6
+for (f, a, b, es, lo, hi) in (
+    (4.2, 2, 30, 0.21875, 0.00026032411556, 0.415087062556),
+    (0.3, 2, 30, 0.0196078431373, 0, 0.14135255236),
+    (25, 1, 14, 0.641025641026, 0.243377186863, 0.784711523608),
+    (300, 3, 60, 0.9375, 0.90176891589, 0.952066297225),
+)
+    local e = effect_size((f = fill(f), df1 = fill(a), df2 = fill(b)))
+    @test e.type === :eta2 && e.es[] ≈ es
+    @test isapprox(e.lo[], lo; rtol = 1e-6) && isapprox(e.hi[], hi; rtol = 1e-6)
+end
+# arrays, missing values; the interval contains 0 if the test is not significant
+es_a, es_b = randn(Xoshiro(1), 12, 3, 40) .+ 0.5, randn(Xoshiro(2), 12, 3, 40)
+es_a[2, 1, 4] = NaN
+for p in (true, false)
+    local e = effect_size(es_a, es_b; paired = p)
+    local t = mass_ttest(es_a, es_b; paired = p)
+    @test size(e.es) == (3, 40) && all(e.lo .< e.es .< e.hi)
+    @test (t.p .< 0.05) == ((e.lo .> 0) .| (e.hi .< 0))
+    local ok = p ? [1; 3:12] : 1:12
+    @test e.es[1, 4] ≈ effect_size(es_a[[1; 3:12], 1, 4], es_b[ok, 1, 4]; paired = p).es[]
+end
+# results of the tests: effects of a factorial design, sphericity correction, covariates
+es_r = mass_anova(mf_x0; between = mf_b, within = mf_w, covariates = mc_c)
+@test effect_size(es_r.sex_x_b).es[] ≈ 5.668147358784107 * 2 / (5.668147358784107 * 2 + 20)
+@test effect_size(es_r.sex_x_b) == effect_size(
+    mass_anova(mf_x0; between = mf_b, within = mf_w, covariates = mc_c,
+        sphericity = :none).sex_x_b,
+)
+es_e = effect_size(mass_anova(mc_y; covariates = (age = mc_age,)).age)
+@test es_e.type === :r && es_e.es[] ≈ cor(mc_age, mc_y)
+@test (es_e.lo[], es_e.hi[]) == cir(mc_age, mc_y) ||
+      collect((es_e.lo[], es_e.hi[])) ≈ collect(cir(mc_age, mc_y))
+@test effect_size(es_r.age; type = :eta2).es[] ≈ es_r.age.r[]^2
+# coverage of the 95% confidence intervals: d = 0.8 (12 + 10 observations), η² = 0.2 (3 groups)
+es_a, es_b = randn(Xoshiro(3), 12, 4000) .+ 0.8, randn(Xoshiro(4), 10, 4000)
+es_e = effect_size(es_a, es_b; type = :d)
+@test 0.94 < mean(es_e.lo .<= 0.8 .<= es_e.hi) < 0.96
+@test abs(mean(effect_size(es_a, es_b; type = :g).es) - 0.8) < 0.03 <
+      mean(es_e.es) - 0.8 + 0.01
+es_m = [1, 0, -1] .* sqrt(0.25 * 3 / 2)
+es_e = effect_size(mass_anova((randn(Xoshiro(4 + i), 10, 4000) .+ es_m[i] for i = 1:3)...))
+@test 0.94 < mean(es_e.lo .<= 0.2 .<= es_e.hi) < 0.96
+# extreme values and points without a statistic
+es_e = effect_size([1.0 2; 1 2.0001; 1 2]; type = :d)
+@test isnan(es_e.es[1]) && isnan(es_e.lo[1]) && es_e.lo[2] < es_e.es[2] < es_e.hi[2]
+@test_throws ArgumentError effect_size(es_x, es_y; type = :eta2)
+@test_throws ArgumentError effect_size(es_x; paired = true)
+@test_throws ArgumentError effect_size(es_x, es_y[1:3]; paired = true)
+@test_throws ArgumentError effect_size(es_x, es_y; cl = 1.0)
+@test_throws ArgumentError effect_size(es_x, es_y; mu = 1)
+@test_throws ArgumentError effect_size(es_r.sex_x_b; type = :g)
+@test_throws ArgumentError effect_size(es_r)
+
 @info "Test: mass_perm(; method = :max)"
 mp_x = randn(Xoshiro(21), 8, 2, 25)
 mp_x[:, 1, 5:9] .+= 1.5

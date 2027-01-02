@@ -660,6 +660,7 @@ Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-
     - `:p`: point-wise p-values, as -log₁₀(p)
     - `:p_adj`: corrected p-values, as -log₁₀(p) (for `correction = :cluster` the p-values of the clusters; points outside clusters are empty)
     - `:tfce`: TFCE scores (`correction = :tfce`; color scale as for `:stat`)
+    - `:d`, `:g`, `:eta2`: effect size: Cohen's d, Hedges' g (t statistics), partial η² (see `effect_size()`)
     - `:r`, `:slope`: partial correlation coefficient and slope of a covariate (effects of covariates; diverging color scale)
 - `sig::Symbol=:outline`: significant points: `:outline` (outline of the significant regions), `:dim` (non-significant points dimmed), `:both` or `:none`
 - `order::Symbol=:region`: order of the channels: `:region` (standard 10-20/10-10 labels grouped into frontal, central, temporal, parietal and occipital regions, from left to right within a region; other channels follow in their order) or `:none` (the order of `st.labels`)
@@ -697,7 +698,7 @@ function plot_study_stats(
     # validate
     all(k -> haskey(st, k), (:kind, :test, :stat, :p, :p_adj, :mask, :labels, :levels)) ||
         throw(ArgumentError("st must be a result of study_stats()."))
-    _check_var(value, [:stat, :p, :p_adj, :tfce, :r, :slope], "value")
+    _check_var(value, [:stat, :p, :p_adj, :tfce, :r, :slope, :d, :g, :eta2], "value")
     value !== :tfce || st.correction === :tfce ||
         throw(
             ArgumentError("value = :tfce requires a result with correction = :tfce."),
@@ -721,7 +722,8 @@ function plot_study_stats(
         value === :stat ? st.stat :
         value === :tfce ? st.tfce :
         value === :p ? st.p :
-        value === :p_adj ? st.p_adj : st[value]
+        value === :p_adj ? st.p_adj :
+        haskey(_ES_NAMES, value) ? _es_points(st, value) : st[value]
     M = st.mask
     if tf
         isnothing(ch) &&
@@ -758,7 +760,7 @@ function plot_study_stats(
     fin = Base.filter(isfinite, img)
     vmax = isempty(fin) ? 1.0 : maximum(abs, fin)
     vmax > 0 || (vmax = 1.0)
-    if value in (:stat, :tfce, :r, :slope) && is_t
+    if value in (:stat, :tfce, :r, :slope, :d, :g) && is_t
         crange = (-vmax, vmax)
         cm = something(cmap, :bluesreds)
     else
@@ -771,7 +773,7 @@ function plot_study_stats(
         value === :stat ? stat_name :
         value === :tfce ? "TFCE" :
         value === :p ? "-log₁₀(p)" :
-        value === :p_adj ? "-log₁₀(p adj.)" : string(value)
+        value === :p_adj ? "-log₁₀(p adj.)" : get(_ES_NAMES, value, string(value))
     lv = _study_stats_label(st)
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,

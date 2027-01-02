@@ -42,7 +42,7 @@ Named tuple, for each effect (the main effects are named as the factors and cova
 
 # See also
 
-`mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `mass_perm()`, `study_stats()`
+`mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `effect_size()`, `mass_perm()`, `study_stats()`
 
 # Examples
 
@@ -298,6 +298,10 @@ function _mf_df(m::NamedTuple)::Tuple{Vector{Float64}, Vector{Float64}}
     return ifelse.(d .> 0, Float64(m.db * m.dw), NaN),
     ifelse.(d .> 0, Float64.(d .* m.dw), NaN)
 end
+
+# Cohen's d of the effects of factors with 1 degree of freedom is the t statistic × this value
+_mf_scale(m::NamedTuple)::Vector{Float64} =
+    [m.D[i].df > 0 ? abs(m.D[i].a) : NaN for i in m.pid]
 
 # sphericity correction ε of every point, from the residual covariance (pooled over the groups) of
 # the within-subject part of the effect

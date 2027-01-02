@@ -1162,6 +1162,63 @@ for kw in (
 end
 @test_throws ArgumentError study_stats(cv_fd, :avg; covariates = :age, cv_kw...)
 
+@info "Test: effect_size() of study_stats() and study_avg_stats()"
+# d of every test: as from the data
+es_kw = (; correction = :none)
+es_M = dropdims(mean(fd_Y; dims = (2, 3, 4)); dims = (2, 3, 4))
+es_y(a, b) = cv_Y[:, a, b, :, :]
+es_s = study_stats(cv_fd, :avg; factor = :condition, levels = ["fa", "ha"], es_kw...)
+es_e = effect_size(es_s)
+@test es_e.type === :g && es_e.es ≈ effect_size(es_y(1, 1), es_y(1, 2); paired = true).es
+@test es_e.lo ≈ effect_size(es_y(1, 1), es_y(1, 2); paired = true).lo
+@test all(==(7), es_s.df2) && all(==(1), es_s.df1)
+es_s = study_stats(cv_fd, :avg; factor = :group, condition = "fa", es_kw...)
+@test effect_size(es_s; type = :d).es ≈
+      effect_size(es_y(1, 1)[1:4, :, :], es_y(1, 1)[5:8, :, :]; type = :d).es
+# permutation test: the same
+@test effect_size(
+    study_stats(cv_fd, :avg; factor = :group, condition = "fa", nperm = 10,
+        correction = :max),
+).es ≈ effect_size(es_s).es
+# mixed design: group, visit, interaction (d of the differences)
+es_v(v) = fd_Y[:, v, 1, 1, :, :]
+for (e, x, y, p) in (
+    (:group, (es_v(1) .+ es_v(2))[1:4, :, :], (es_v(1) .+ es_v(2))[5:8, :, :], false),
+    (:interaction, (es_v(1) .- es_v(2))[1:4, :, :], (es_v(1) .- es_v(2))[5:8, :, :], false),
+)
+    local s = study_stats(cv_fd, :avg; factor = [:group, :session], effect = e,
+        condition = "fa", es_kw...)
+    @test s.test === :ttest_mixed &&
+          effect_size(s; type = :d).es ≈
+          effect_size(x, y; type = :d).es
+end
+# factorial design, the main effect of a within-subject factor: d of the differences
+es_s = study_stats(cv_fd, :avg; factor = [:stimulus, :attention], effect = :attention,
+    cond_design = fd_cd, es_kw...)
+@test effect_size(es_s).es ≈
+      effect_size(es_y(1, 1) .+ es_y(1, 2), es_y(2, 1) .+ es_y(2, 2); paired = true).es
+# F-tests, covariates
+es_s = study_stats(cv_fd, :avg; factor = :condition, es_kw...)
+es_e = effect_size(es_s)
+@test es_e.type === :eta2 && es_e.es ≈ es_s.stat .* 3 ./ (es_s.stat .* 3 .+ 21) &&
+      isempty(es_s.d_scale)
+@test effect_size(cv_r).es == cv_r.r && effect_size(cv_r).type === :r
+@test effect_size(cv_r; type = :eta2).es ≈ cv_r.r .^ 2
+@test_throws ArgumentError effect_size(cv_r; type = :g)
+# contrasts; measures of the averaged responses
+@test effect_size(cv_c.stats[1]).type === :g
+es_a = study_avg_stats(cv_fd; measure = :mean, ch = "Cz", factor = :condition,
+    levels = ["fa", "ha"])
+es_v2 = [es_a.values.value[es_a.values.level .== l] for l in ("fa", "ha")]
+@test effect_size(es_a).es ≈ effect_size(es_v2...; paired = true).es[]
+@test effect_size(study_avg_stats(cv_fd; measure = :mean, ch = "Cz")).type === :eta2
+# plots, matrix of the connections
+for v in (:d, :g, :eta2)
+    @test plot_study_stats(cv_c.stats[1]; value = v, gui = false) isa GLMakie.Figure
+end
+@test_throws ArgumentError plot_study_stats(es_s; value = :g, gui = false)
+@test fc_matrix(cv_f; value = :eta2) ≈ fc_matrix(cv_f; value = :r) .^ 2 nans = true
+
 @info "Test: save_study() / load_study()"
 sf = joinpath(root, "study.hdf")
 save_study(st; file_name = sf)
