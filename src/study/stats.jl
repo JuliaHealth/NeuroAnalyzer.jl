@@ -25,7 +25,7 @@ Follow-up comparisons of a mixed design use the single factors: `factor = :sessi
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
 - `group::Union{Nothing, String}=nothing`: subjects of one group (within-subject factors, not mixed designs); `nothing`: all subjects
 - `session::Union{Nothing, String}=nothing`: recordings of one session (e.g. a study visit; not with the factor `:session`); `nothing`: all sessions (the recordings of a subject are averaged)
-- `correction::Symbol=:cluster`: correction for multiple comparisons: `:cluster` (cluster-based permutation test), `:max` (max-statistic permutation test: tmax, Fmax), `:tfce` (threshold-free cluster enhancement, permutation test; for these three see `mass_perm()`), `:fdr`, `:by`, `:holm`, `:bonferroni` (see `p_adjust()`) or `:none`
+- `correction::Symbol=:cluster`: correction for multiple comparisons: `:cluster` (cluster-based permutation test), `:max` (max-statistic permutation test: tmax, Fmax), `:tfce` (threshold-free cluster enhancement, permutation test; for these three see `mass_perm()`), `:fdr`, `:by`, `:bky`, `:holm`, `:bonferroni` (see `p_adjust()`) or `:none`
 - `alpha::Real=0.05`: significance level
 - `db::Bool=true`: for `:psd` and `:tf`, test the power of each subject in dB
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (first level > second level; interaction of a mixed design: the difference first − second level of the within-subject factor is larger in the first group), `:left`
@@ -105,7 +105,7 @@ function study_stats(
     # validate
     _check_var(
         correction,
-        [:cluster, :max, :tfce, :fdr, :by, :holm, :bonferroni, :none],
+        [:cluster, :max, :tfce, :fdr, :by, :bky, :holm, :bonferroni, :none],
         "correction",
     )
     _check_var(tail, [:both, :right, :left], "tail")

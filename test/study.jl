@@ -611,6 +611,8 @@ mt = mass_ttest(gp, gc)
 @test all(isnan, r.stat[2, :])
 r = study_stats(st, :avg; condition = "a", correction = :fdr)
 @test isequal(r.p_adj, p_adjust(mt.p)) && r.mask == (.!isnan.(r.p_adj) .& (r.p_adj .< 0.05))
+r = study_stats(st, :avg; condition = "a", correction = :bky)
+@test isequal(r.p_adj, p_adjust(mt.p; method = :bky)) && r.correction === :bky
 r = study_stats(st, :avg; condition = "a", levels = ["c", "p"], correction = :none)
 @test isequal(r.stat, -mt.t)
 # within subjects: conditions (paired)

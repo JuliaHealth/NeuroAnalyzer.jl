@@ -1026,6 +1026,11 @@ i15 = argmin(abs.(r.t .- 1.5))
 r2 = erds(ed; ch = ["Fp1", "Fp2"], flim = (8, 12), bl = (-4, -1), tlim = (-4, 4),
     nboot = 200, rng = NA.Random.Xoshiro(2))
 @test r2.pv == r.pv
+r1, r2 = [
+    erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), nboot = 50,
+        rng = NA.Random.Xoshiro(2), correction = c) for c in (:none, :bky)
+]
+@test r2.pv ≈ p_adjust(r1.pv; method = :bky)
 r = erds(ed; ch = "Fp1", flim = (8, 12), bl = (-4, -1), method = :hilbert, itv = true,
     smooth = 0, nboot = 50, correction = :none)
 @test -100 < r.erds[1, ti_ed(1.5)] < -85

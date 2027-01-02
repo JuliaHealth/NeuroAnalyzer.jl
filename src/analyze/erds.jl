@@ -138,7 +138,7 @@ end
 function _erds_check_boot(nboot::Int64, alpha::Real, correction::Symbol)::Nothing
     nboot >= 0 || throw(ArgumentError("nboot must be ≥ 0."))
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
-    _check_var(correction, [:none, :bonferroni, :holm, :fdr, :by], "correction")
+    _check_var(correction, [:none, :bonferroni, :holm, :fdr, :by, :bky], "correction")
     nboot > 0 && nboot < 1 / alpha &&
         _warn(
             "nboot = $nboot is too small for p < $alpha: use nboot ≥ $(ceil(Int64, 2 / alpha)).",
@@ -176,7 +176,7 @@ For averaged objects, epoch 1 (the average) is not used.
 - `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time points to return and test in seconds (e.g. the baseline and the interval of interest, without the edges of the epoch); the power is calculated over the whole epoch; `nothing`: all time points
 - `nboot::Int64=0`: number of bootstrap resamples of the trials; `0`: no test; the smallest p-value is `2 / (nboot + 1)`, so with a correction for many points use many resamples (e.g. ≥ 1000)
 - `alpha::Real=0.05`: significance level (`mask`)
-- `correction::Symbol=:fdr`: correction of the p-values of each channel for multiple comparisons (over its time points): `:none`, `:bonferroni`, `:holm`, `:fdr` (Benjamini-Hochberg), `:by` (Benjamini-Yekutieli)
+- `correction::Symbol=:fdr`: correction of the p-values of each channel for multiple comparisons (over its time points): `:none`, `:bonferroni`, `:holm`, `:fdr` (Benjamini-Hochberg), `:by` (Benjamini-Yekutieli), `:bky` (two-stage Benjamini-Krieger-Yekutieli)
 - `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap (e.g. `Random.Xoshiro(1)` for reproducible results)
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 
@@ -348,7 +348,7 @@ For averaged objects, epoch 1 (the average) is not used.
 - `tlim::Union{Nothing, Tuple{Real, Real}}=nothing`: time points to return and test in seconds (e.g. the baseline and the interval of interest, without the edges of the epoch); the power is calculated over the whole epoch; `nothing`: all time points
 - `nboot::Int64=0`: number of bootstrap resamples of the trials; `0`: no test; the smallest p-value is `2 / (nboot + 1)`, so with a correction for many points use many resamples (e.g. ≥ 1000)
 - `alpha::Real=0.05`: significance level (`mask`)
-- `correction::Symbol=:fdr`: correction of the p-values of each channel for multiple comparisons (over its time-frequency points): `:none`, `:bonferroni`, `:holm`, `:fdr` (Benjamini-Hochberg), `:by` (Benjamini-Yekutieli)
+- `correction::Symbol=:fdr`: correction of the p-values of each channel for multiple comparisons (over its time-frequency points): `:none`, `:bonferroni`, `:holm`, `:fdr` (Benjamini-Hochberg), `:by` (Benjamini-Yekutieli), `:bky` (two-stage Benjamini-Krieger-Yekutieli)
 - `rng::AbstractRNG=Random.default_rng()`: random number generator of the bootstrap
 - `exclude_bad_channels::Bool=NeuroAnalyzer.exclude_bad_channels`: if `true`, channels marked as bad are not used (default: the `exclude_bad_channels` preference, see `set_prefs()`)
 - `kwargs...`: other arguments of `spectrogram()`, e.g. `wlen`, `woverlap` (`:stft`, `:mt`), `gw` (`:gh`), `wt` (`:cwt`)

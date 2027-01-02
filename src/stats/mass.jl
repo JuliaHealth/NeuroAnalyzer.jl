@@ -17,10 +17,15 @@ Adjust p-values for multiple comparisons. `NaN` values are ignored (and kept).
     - `:holm`: Holm step-down (family-wise error rate, more powerful than Bonferroni)
     - `:fdr`: Benjamini-Hochberg (false discovery rate, independent or positively dependent tests)
     - `:by`: Benjamini-Yekutieli (false discovery rate, any dependence)
+    - `:bky`: two-stage Benjamini-Krieger-Yekutieli (false discovery rate, independent tests): the number of true null hypotheses is estimated in the first stage, so it is more powerful than `:fdr` if many tests are significant
 
 # Returns
 
-- `Array{Float64}`: adjusted p-values (same shape as `p`), at most 1
+- `Array{Float64}`: adjusted p-values (same shape as `p`), at most 1: the smallest level at which the test is significant
+
+# Notes
+
+With `:bky`, if most of the tests are significant, the adjusted p-value may be smaller than the p-value, i.e. a test with p > 0.05 may be significant at the false discovery rate of 0.05. If few tests are significant, `:bky` is slightly more conservative than `:fdr`.
 
 # See also
 
@@ -32,9 +37,15 @@ Adjust p-values for multiple comparisons. `NaN` values are ignored (and kept).
 r = mass_ttest(x, y)
 p_fdr = p_adjust(r.p; method = :fdr)
 ```
+
+# References
+
+1. Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: a practical and powerful approach to multiple testing. Journal of the Royal Statistical Society: Series B, 57(1), 289-300.
+2. Benjamini, Y., & Yekutieli, D. (2001). The control of the false discovery rate in multiple testing under dependency. The Annals of Statistics, 29(4), 1165-1188.
+3. Benjamini, Y., Krieger, A. M., & Yekutieli, D. (2006). Adaptive linear step-up procedures that control the false discovery rate. Biometrika, 93(3), 491-507.
 """
 function p_adjust(p::AbstractArray{<:Real}; method::Symbol = :fdr)::Array{Float64}
-    _check_var(method, [:bonferroni, :holm, :fdr, :by], "method")
+    _check_var(method, [:bonferroni, :holm, :fdr, :by, :bky], "method")
     out = fill(NaN, size(p))
     idx = findall(!isnan, p)
     m = length(idx)
@@ -50,6 +61,24 @@ function p_adjust(p::AbstractArray{<:Real}; method::Symbol = :fdr)::Array{Float6
         for k = 1:m
             running = max(running, (m - k + 1) * v[o[k]])
             adj[o[k]] = min(1.0, running)
+        end
+    elseif method === :bky
+        # two stages at the level q' = q / (1 + q): r tests are rejected by
+        # Benjamini-Hochberg at q', then Benjamini-Hochberg at q' * m / (m - r)
+        o = sortperm(v)
+        # a: Benjamini-Hochberg adjusted p-values, ascending
+        a = v[o] .* m ./ (1:m)
+        for k = (m - 1):-1:1
+            a[k] = min(a[k], a[k + 1])
+        end
+        # with r rejections in the first stage (q' ≥ a[r]), test k is rejected if
+        # a[k] ≤ q' * m / (m - r); g[r]: the largest a[k] rejected at q' = a[r]
+        g = [r == m ? Inf : a[r] * m / (m - r) for r = 1:m]
+        for k = 1:m
+            # the smallest q' at which test k is rejected
+            r = searchsortedfirst(g, a[k])
+            q = min(a[r], a[k] * (m - r + 1) / m)
+            adj[o[k]] = q < 0.5 ? q / (1 - q) : 1.0
         end
     else
         # Benjamini-Hochberg; Benjamini-Yekutieli: multiplied by the harmonic sum

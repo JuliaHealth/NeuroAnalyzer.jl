@@ -492,6 +492,40 @@ p = [0.01, 0.02, 0.03, 0.04, 0.05]
 @test p_adjust(p; method = :bonferroni) ≈ [0.05, 0.1, 0.15, 0.2, 0.25]
 @test p_adjust(p; method = :by) ≈ fill(0.05 * sum(1 ./ (1:5)), 5)
 @test isnan(p_adjust([0.1, NaN])[2])
+# two-stage Benjamini-Krieger-Yekutieli: p-values of Benjamini & Hochberg 1995,
+# at 0.05: 4 tests rejected by Benjamini-Hochberg, 8 by the two-stage procedure
+p_bh = [0.0001, 0.0004, 0.0019, 0.0095, 0.0201, 0.0278, 0.0298, 0.0344, 0.0459,
+    0.3240, 0.4262, 0.5719, 0.6528, 0.7590, 1.0]
+@test count(<(0.05), p_adjust(p_bh)) == 4
+@test findall(<(0.05), p_adjust(p_bh; method = :bky)) == 1:8
+# adjusted p-values vs the two stages of the procedure at many levels
+function bky_reject(p, q)
+    m = length(p)
+    s = sort(p)
+    nrej(l) = something(findlast(k -> s[k] <= k / m * l, 1:m), 0)
+    q1 = q / (1 + q)
+    r1 = nrej(q1)
+    r1 == 0 && return falses(m)
+    r1 == m && return trues(m)
+    r2 = nrej(q1 * m / (m - r1))
+    return p .<= s[r2]
+end
+let rng = Xoshiro(1)
+    for m in (1, 2, 7, 40), ef in (0, 2, 8), dg in (2, 12)
+        # dg = 2: ties, zeros
+        pv = round.(rand(rng, m) .^ (1 + ef); digits = dg)
+        pa = p_adjust(pv; method = :bky)
+        @test all(0 .<= pa .<= 1)
+        @test all(q -> (pa .<= q) == bky_reject(pv, q), 0.00137:0.00731:0.99)
+    end
+end
+# shape and NaN are kept
+pv = [0.001 NaN 0.03; 0.5 0.002 0.04]
+pa = p_adjust(pv; method = :bky)
+@test size(pa) == (2, 3) && isnan(pa[1, 2])
+@test pa[.!isnan.(pv)] ≈ p_adjust(pv[.!isnan.(pv)]; method = :bky)
+@test p_adjust(zeros(3); method = :bky) == zeros(3)
+@test p_adjust(ones(3); method = :bky) == ones(3)
 # mass_perm: effect in channel 2, time 20:30
 n, nch, nt = 15, 4, 50
 d = randn(rng, n, nch, nt);
