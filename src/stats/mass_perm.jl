@@ -39,15 +39,18 @@ Tests:
     - effects with between-subject factors or a covariate: subjects (with all their levels of the within-subject factors) are shuffled; with several between-subject factors or covariates, the residuals of the model without the tested effect (Freedman & Lane 1983), so that the other effects do not change the test
     - effects of within-subject factors only: the differences between the levels of each subject (averaged over the other within-subject factors; for interactions, without the effects of lower order) are multiplied by a random sign, the same for all levels; this does not assume sphericity, but that the distribution of the differences is symmetric: with few subjects, very skewed data and unequal variances of the levels the test is too liberal
   Effects with 1 degree of freedom (only factors with 2 levels) are tested with the signed t statistic, as for `:anova_mixed` (main effect: the first level > the second; levels of the between-subject factors in the order of their first subject; covariates: positive for a positive slope, interactions with a covariate: if the slope is larger in the first level).
+- `:lmm` with one array observations × points, `subject` and the `factors` and/or `covariates` of each observation: linear mixed model with a random intercept of the subjects (see `mass_lmm()`): subjects with missing observations (e.g. visits) are used, factors and covariates may change within the subjects; one `effect`: a main effect, an interaction, a covariate or `:intercept` (the mean is not 0). The residuals of the model without the tested effect are multiplied by a random sign, the same for all observations of a subject (Freedman & Lane 1983): their correlations are not changed, so the test does not assume that all observations of a subject are equally correlated. The test is approximate (with fewer than about 10 subjects and unequal variances, check borderline results). Effects with 1 degree of freedom are tested with the signed t statistic, as for `:anova_factorial`
 
 # Arguments
 
 - `xs::AbstractArray{<:Real}...`: data: observations × points
 - `method::Symbol=:cluster`: method: `:cluster`, `:max` or `:tfce` (see above)
-- `test::Symbol=:auto`: test (see above); `:auto`: `:ttest` for one or two arrays, `:anova` for more, `:anova_factorial` with `between`, `within` or `covariates`
-- `effect::Union{Symbol, Vector{Symbol}}=:interaction`: effect of `:anova_mixed`: `:between`, `:within` or `:interaction`; of `:anova_factorial`: a factor (main effect), a covariate, a vector of factors (their interaction, e.g. `[:group, :stimulus]`; also with one covariate: `[:group, :age]`) or `:interaction` (of all factors; without factors: the covariate)
+- `test::Symbol=:auto`: test (see above); `:auto`: `:ttest` for one or two arrays, `:anova` for more, `:lmm` with `subject`, `:anova_factorial` with `between`, `within` or `covariates`
+- `effect::Union{Symbol, Vector{Symbol}}=:interaction`: effect of `:anova_mixed`: `:between`, `:within` or `:interaction`; of `:anova_factorial`: a factor (main effect), a covariate, a vector of factors (their interaction, e.g. `[:group, :stimulus]`; also with one covariate: `[:group, :age]`) or `:interaction` (of all factors; without factors: the covariate); of `:lmm`: as of `:anova_factorial`, or `:intercept`
 - `between::NamedTuple=(;)`, `within::NamedTuple=(;)`: factors of `:anova_factorial`: the level of each subject and the numbers of levels, e.g. `between = (group = ["p", "p", "c", "c"],)`, `within = (stimulus = 2, attention = 3)`; see `mass_anova()`
-- `covariates::NamedTuple=(;)`: covariates of `:anova_factorial`: the value of each subject, e.g. `(age = [23, 41, 35, 28],)`; the effects of the factors are adjusted for them
+- `covariates::NamedTuple=(;)`: covariates of `:anova_factorial`: the value of each subject, e.g. `(age = [23, 41, 35, 28],)`; of `:lmm`: the value of each observation; the effects of the factors are adjusted for them
+- `subject::Union{Nothing, AbstractVector}=nothing`: subject of each observation (`:lmm`)
+- `factors::NamedTuple=(;)`: factors of `:lmm`: the level of each observation, e.g. `(group = ["p", "p", "c", "c"], visit = [1, 2, 1, 2])`
 - `paired::Bool=false`: paired t-test (`:ttest` with two arrays)
 - `equal_var::Bool=true`: if `false`, Welch's t-test (`:ttest` with two independent arrays)
 - `mu::Real=0`: mean under the null hypothesis (one-sample t-test)
@@ -82,7 +85,7 @@ The more points are tested, the higher is the critical value of `:max`: limit th
 
 The number of different permutations `M` is limited by the number of observations; the smallest possible p-value is `1 / M`, so with few subjects no result can be significant. `M` is:
 
-- sign flips of `n` subjects (one-sample and paired tests, within-subject effects of `:anova_factorial`): `2^(n - 1)`, e.g. 128 for 8 pairs (flipping all signs gives the same two-tailed or F-test); with `tail = :right` or `:left`: `2^n`
+- sign flips of `n` subjects (one-sample and paired tests, within-subject effects of `:anova_factorial`, all effects of `:lmm`): `2^(n - 1)`, e.g. 128 for 8 pairs (flipping all signs gives the same two-tailed or F-test); with `tail = :right` or `:left`: `2^n`
 - shuffled groups: the number of different assignments of the subjects to the groups, e.g. 70 for 4 and 4, 924 for 6 and 6 subjects; `:anova_factorial`: to the combinations of the levels of the between-subject factors and of the values of the covariates (`n!` if they are all different, or with missing values)
 - shuffled levels (`:anova_rm`, `effect = :within` of `:anova_mixed`), `k` levels: `(k!)^(n - 1)`
 
@@ -90,7 +93,7 @@ With groups of equal size, interchanging the groups gives the same two-tailed re
 
 # See also
 
-`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `mass_ttest()`, `p_adjust()`, `study_stats()`, `channel_adjacency()`, `pair_adjacency()`
+`mass_anova()`, `mass_anova_rm()`, `mass_anova_mixed()`, `mass_lmm()`, `mass_ttest()`, `p_adjust()`, `study_stats()`, `channel_adjacency()`, `pair_adjacency()`
 
 # Examples
 
@@ -115,6 +118,10 @@ age = [21, 34, 28, 45, 52, 39, 24, 61, 33, 47, 29, 55]
 r = mass_perm(x; method = :max, covariates = (age = age,))
 a = mass_perm(x; method = :max, between = (group = repeat(["p", "c"]; inner = 6),),
     covariates = (age = age,), effect = :group)
+# linear mixed model: recordings of 6 subjects at 1-3 visits
+subject = [1, 1, 1, 2, 2, 3, 3, 3, 4, 5, 5, 6, 6, 6]
+visit = [1, 2, 3, 1, 3, 1, 2, 3, 2, 1, 2, 1, 2, 3]
+v = mass_perm(randn(14, 19, 50); method = :max, subject = subject, factors = (visit = visit,))
 ```
 
 # References
@@ -136,6 +143,8 @@ function mass_perm(
     between::NamedTuple = (;),
     within::NamedTuple = (;),
     covariates::NamedTuple = (;),
+    subject::Union{Nothing, AbstractVector} = nothing,
+    factors::NamedTuple = (;),
     paired::Bool = false,
     equal_var::Bool = true,
     mu::Real = 0,
@@ -156,11 +165,30 @@ function mass_perm(
     tfce_e > 0 || throw(ArgumentError("tfce_e must be > 0."))
     tfce_h > 0 || throw(ArgumentError("tfce_h must be > 0."))
     _check_var(
-        test, [:auto, :ttest, :anova, :anova_rm, :anova_mixed, :anova_factorial], "test",
+        test, [:auto, :ttest, :anova, :anova_rm, :anova_mixed, :anova_factorial, :lmm],
+        "test",
     )
-    factors = !(isempty(between) && isempty(within) && isempty(covariates))
-    test === :auto && factors && (test = :anova_factorial)
-    if test === :anova_factorial
+    test === :auto && !isnothing(subject) && (test = :lmm)
+    test === :lmm || isnothing(subject) && isempty(factors) ||
+        throw(
+            ArgumentError(
+                "subject and factors are used together, with test = :lmm (factorial ANOVA: between, within).",
+            ),
+        )
+    designed = !(isempty(between) && isempty(within) && isempty(covariates))
+    test === :auto && designed && (test = :anova_factorial)
+    if test === :lmm
+        length(xs) == 1 && !isnothing(subject) || throw(
+            ArgumentError(
+                "Linear mixed model requires one array (observations × points) and subject.",
+            ),
+        )
+        isempty(between) && isempty(within) && !paired || throw(
+            ArgumentError(
+                "between, within and paired are not used with test = :lmm (see factors).",
+            ),
+        )
+    elseif test === :anova_factorial
         length(xs) == 1 || throw(
             ArgumentError(
                 "Factorial ANOVA requires one array (subjects × levels of each within-subject factor × points).",
@@ -168,7 +196,7 @@ function mass_perm(
         )
         paired && throw(ArgumentError("paired is not used with a factorial ANOVA."))
     else
-        factors && throw(
+        designed && throw(
             ArgumentError(
                 "between, within and covariates are used with test = :anova_factorial.",
             ),
@@ -234,8 +262,13 @@ function mass_perm(
                 "Not enough observations$(isempty(covariates) ? "" : " (or a covariate is constant in a group)").",
             ),
         )
+    elseif test === :lmm
+        des, sub = _ml_design(xs[1], subject, factors, covariates)
+        lm = _ml_model(xs[1], des, sub, _ml_effect(des, effect))
+        mix_d1, mix_d2 = lm.h, lm.dc
+        mix_d2 > 0 || throw(ArgumentError("Not enough observations or subjects."))
     end
-    factorial = test in (:anova_mixed, :anova_factorial)
+    factorial = test in (:anova_mixed, :anova_factorial, :lmm)
     ftest = test !== :ttest && !(factorial && mix_d1 == 1)
     ftest && tail !== :both &&
         throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
@@ -331,6 +364,9 @@ function mass_perm(
         allf =
             fm.rows ? () -> _mp_all_orders(_mf_rows(des, fm), nperm) :
             () -> _mp_all_signs(size(fm.Z, 1), same, nperm)
+    elseif test === :lmm
+        permf = () -> rand(rng, (-1.0, 1.0), lm.nsub)
+        allf = () -> _mp_all_signs(lm.nsub, same, nperm)
     else
         X = reshape(collect(Float64, xs[1]), size(xs[1], 1), size(xs[1], 2), :)
         n, k = size(X, 1), size(X, 2)
@@ -351,6 +387,9 @@ function mass_perm(
     if factorial
         if test === :anova_mixed
             st, df1, df2 = _mt_fmix(G, effect, !ftest)
+        elseif test === :lmm
+            lt = _ml_test(lm)
+            st, df1, df2 = ftest ? lt.f : lt.t, lt.df1, lt.df2
         else
             st = zeros(length(fm.pid))
             _mf_stat(fm, !ftest; res = false)(st, nothing)
@@ -437,6 +476,8 @@ function mass_perm(
     elseif test === :anova_factorial
         # also with missing values
         _mf_stat(fm, !ftest; res = true)
+    elseif test === :lmm
+        _ml_perm(lm, !ftest)
     else
         any(isnan, X) ? nothing : _cp_perm_within(X, [n], false)
     end

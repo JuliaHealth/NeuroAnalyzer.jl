@@ -27,7 +27,15 @@ Covariates: numeric columns of the design table (e.g. age, symptom severity), se
 - with factors: ANCOVA: the factors are tested as above, adjusted for the covariates (at their mean), e.g. `factor = :group, covariates = :age`
 - `effect` may also be a covariate (e.g. `:age`: its slope, the same in all groups) or a vector of factors and one covariate: `[:group, :age]`: the slopes differ between the groups (ANCOVA assumes that they do not), `[:condition, :severity]`: the difference between the conditions is related to the severity
 
-Each subject has one value: a covariate that differs between the recordings of a subject is averaged (to test the relation of the changes, add the change of the covariate to the design table). Subjects without a value are left out.
+Each subject has one value: a covariate that differs between the recordings of a subject is averaged (to use the value of each recording: `model = :lmm`, see below; to test the relation of the changes, add the change of the covariate to the design table). Subjects without a value are left out.
+
+Linear mixed model (`model = :lmm`, see `mass_lmm()`): for studies with several recordings of each subject (e.g. visits), if some of them are missing, or if the covariates or factors change between them. Every recording is one observation, recordings are not averaged:
+
+- subjects with missing visits are used (the tests above use only subjects with data of all levels)
+- covariates have one value for each recording, e.g. the symptom severity at each visit: `covariates = :severity`; only recordings without a value are left out
+- design columns may change between the recordings of a subject, e.g. the treatment of a crossover study
+- the factors and effects are given as above, e.g. `factor = [:group, :session]`, `effect = :interaction`. The conditions of one recording are averaged, or, if the tested effect includes a factor of the conditions, their difference is tested: this factor must have 2 levels (see `levels`)
+- at least some subjects must have 2 recordings
 
 # Arguments
 
@@ -35,6 +43,7 @@ Each subject has one value: a covariate that differs between the recordings of a
 - `kind::Symbol`: measure (`:avg`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure, e.g. `:wpli`)
 - `factor::Union{Nothing, Symbol, Vector{Symbol}}=nothing`: factor, or the factors of a mixed or factorial design (see above): design columns, `:session`, `:condition` or the columns of `cond_design`; `nothing`: `:group`, with `covariates`: no factor
 - `covariates::Union{Nothing, Symbol, Vector{Symbol}}=nothing`: covariate(s) (see above): numeric columns of the design table
+- `model::Symbol=:anova`: `:anova` (t-tests, ANOVA, ANCOVA, regression: one observation per subject and level) or `:lmm` (linear mixed model: one observation per recording, see above)
 - `effect::Union{Nothing, Symbol, Vector{Symbol}}=nothing`: effect of a mixed or factorial design: one of its factors (main effect), a vector of factors (their interaction) or `:interaction` (of all factors, default); also a covariate or its interaction with factors (see above)
 - `levels::Union{Nothing, Vector{String}, Vector{Vector{String}}}=nothing`: levels to compare (e.g. two of three groups, conditions or sessions), in this order; `nothing`: all levels; mixed or factorial design: a vector for each factor, its levels (in the order of `factor`; an empty vector: all levels)
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
@@ -69,8 +78,8 @@ Named tuple:
 - `covariates::Vector{Symbol}`
 - `r::Array{Float64}`, `slope::Array{Float64}`: effects of covariates with 1 degree of freedom: partial correlation coefficient (one covariate without factors: Pearson correlation) and regression slope (units of the data per unit of the covariate; interactions: difference of the slopes) at every point, otherwise empty
 - `measure::Symbol`: the measure (`kind`, or the name of an `:fc` or `:cor` measure)
-- `test::Symbol`: `:ttest`, `:ttest_welch`, `:ttest_paired`, `:anova`, `:anova_rm`, `:anova_mixed` or `:ttest_mixed` (an effect of a mixed design with 1 degree of freedom), `:anova_factorial` or `:ttest_factorial`; with covariates: `:regression` (no factors; t statistic), `:ttest_ancova` or `:anova_ancova`
-- `n::Vector{Int64}`: number of subjects of each level (between-subject factors; mixed design: of each group; factorial design: of each combination of the levels of the between-subject factors, the first factor changes fastest) or of subjects with data of all levels (within-subject factors; the others are left out)
+- `test::Symbol`: `:ttest`, `:ttest_welch`, `:ttest_paired`, `:anova`, `:anova_rm`, `:anova_mixed` or `:ttest_mixed` (an effect of a mixed design with 1 degree of freedom), `:anova_factorial` or `:ttest_factorial`; with covariates: `:regression` (no factors; t statistic), `:ttest_ancova` or `:anova_ancova`; `model = :lmm`: `:ttest_lmm` or `:anova_lmm`
+- `n::Vector{Int64}`: number of subjects of each level (between-subject factors; mixed design: of each group; factorial design: of each combination of the levels of the between-subject factors, the first factor changes fastest) or of subjects with data of all levels (within-subject factors; the others are left out); `model = :lmm`: number of recordings in each combination of the levels of the factors, except those of the conditions
 - `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time) for `:tf`, `:itpc` and `:erds`
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
 - `df1::Array{Float64}`, `df2::Array{Float64}`: degrees of freedom at every point (without the sphericity correction)
@@ -88,10 +97,11 @@ Named tuple:
 - `correction::Symbol`, `db::Bool`
 - `sphericity::Symbol`: the used sphericity correction (`:none` for `:cluster`, `:max` and `:tfce`), `eps::Array{Float64}`: its ε at every point (1: no correction)
 - for `:fc` and `:cor`: `fun::Symbol`, `channels::Vector{String}`, `pairs::Matrix{Int64}`, `layout::Symbol` (see `study_measure!()`); `labels` are the labels of the pairs, `stat` etc. have the shape (pair, 1), (pair, frequency) or (pair, frequency, time point); see `fc_matrix()`
+- for `model = :lmm`: `n_subjects::Int64`: number of subjects, `est::Array{Float64}`, `se::Array{Float64}`: estimated effect (difference of the means, or slope) and its standard error at every point (effects with 1 degree of freedom, otherwise empty), `icc::Array{Float64}`: intraclass correlation (see `mass_lmm()`)
 
 # See also
 
-`study_contrasts()`, `effect_size()`, `study_averages()`, `study_avg()`, `study_values()`, `study_measure!()`, `cluster_summary()`, `mass_perm()`
+`study_contrasts()`, `effect_size()`, `study_averages()`, `study_avg()`, `study_values()`, `study_measure!()`, `cluster_summary()`, `mass_perm()`, `mass_lmm()`
 
 # Examples
 
@@ -133,6 +143,11 @@ plot_study_stats(st; value = :r)
 st = study_stats(study, :avg; factor = :group, covariates = :age, condition = "target")
 st = study_stats(study, :avg; factor = :group, covariates = :age, condition = "target",
     effect = [:group, :age])
+# linear mixed model: groups × visits, also subjects with missing visits
+st = study_stats(study, :avg; factor = [:group, :session], condition = "target",
+    model = :lmm)
+# symptom severity at each visit
+st = study_stats(study, :avg; covariates = :severity, condition = "target", model = :lmm)
 ```
 
 # References
@@ -144,6 +159,7 @@ function study_stats(
     kind::Symbol;
     factor::Union{Nothing, Symbol, Vector{Symbol}} = nothing,
     covariates::Union{Nothing, Symbol, Vector{Symbol}} = nothing,
+    model::Symbol = :anova,
     effect::Union{Nothing, Symbol, Vector{Symbol}} = nothing,
     levels::Union{Nothing, Vector{String}, Vector{Vector{String}}} = nothing,
     condition::Union{Nothing, String} = nothing,
@@ -177,6 +193,7 @@ function study_stats(
     )
     _check_var(tail, [:both, :right, :left], "tail")
     _check_var(sphericity, [:gg, :hf, :none], "sphericity")
+    _check_var(model, [:anova, :lmm], "model")
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
     welch_err = ArgumentError(
         "equal_var = false (Welch's t-test) requires one between-subject factor with 2 levels, without covariates; more groups: study_contrasts().",
@@ -228,6 +245,16 @@ function study_stats(
         throw(
             ArgumentError("One factor must be a symbol, e.g. factor = $(repr(fs[1]))."),
         )
+    if model === :lmm
+        equal_var || throw(welch_err)
+        factor isa Symbol && levels isa Vector{String} && (levels = [levels])
+        return _study_stats_lmm(
+            m, X, d, fs, cf, cond_design;
+            covs, measure, lims, effect, levels, condition, group, correction, alpha, db,
+            tail, at,
+            perm = (; nperm, cluster_alpha, tfce_e, tfce_h, ch_adj, rng),
+        )
+    end
     if !isempty(covs) || (factor isa Vector{Symbol} && !(length(fs) == 2 && nw == 1))
         equal_var || throw(welch_err)
         # one factor: a vector of its levels
@@ -825,14 +852,7 @@ function _study_stats_factorial(
             "group is not used with a factorial design or covariates (see levels and at).",
         ),
     )
-    isnothing(levels) ||
-        levels isa Vector{Vector{String}} && length(levels) == length(fs) ||
-        throw(
-            ArgumentError(
-                "levels of a factorial design: a vector of $(length(fs)) vectors (levels of $(join(fs, ", ")); empty: all levels).",
-            ),
-        )
-    lv = isnothing(levels) ? [String[] for _ in fs] : copy(levels)
+    lv = _study_levels(levels, fs)
     lvf = f -> lv[findfirst(==(f), fs)]
     wf = Base.filter(f -> f in (:condition, :session) || f in cf, fs)
     bf = Base.filter(!in(wf), fs)
@@ -842,36 +862,7 @@ function _study_stats_factorial(
     end
 
     # cells of the conditions: recordings × cells × points
-    cw = Symbol[]
-    if !isnothing(cond_design)
-        isnothing(condition) ||
-            throw(ArgumentError("condition is not used with cond_design (see at)."))
-        :condition in fs &&
-            throw(ArgumentError("factor :condition is not used with cond_design."))
-        cw = cf
-        X, cl =
-            _study_cond_average(m, X, cond_design, cf, Vector{String}[lvf(f) for f in cf])
-        for (f, l) in zip(cf, cl)
-            lv[findfirst(==(f), fs)] = l
-        end
-    elseif :condition in fs
-        isnothing(condition) || throw(
-            ArgumentError("condition is not used with factor :condition (see levels)."),
-        )
-        cw = [:condition]
-        l = isempty(lvf(:condition)) ? m.conditions : lvf(:condition)
-        lv[findfirst(==(:condition), fs)] = l
-        X = X[:, _study_conditions(m, l), ntuple(_ -> Colon(), length(rest))...]
-    else
-        isnothing(condition) && length(m.conditions) > 1 &&
-            throw(
-                ArgumentError(
-                    "condition must be given (conditions: $(join(repr.(m.conditions), ", "))).",
-                ),
-            )
-        ci = isnothing(condition) ? [1] : _study_conditions(m, condition)
-        X = X[:, ci, ntuple(_ -> Colon(), length(rest))...]
-    end
+    X, cw = _study_cond_cells!(lv, m, X, cond_design, cf, fs, condition)
 
     # subjects × (sessions) × cells of the conditions × points
     subj = unique(d.subject)
@@ -921,14 +912,7 @@ function _study_stats_factorial(
         lv[findfirst(==(f), fs)] = l
         B[:, i] = something.(indexin(sl, l), 0)
     end
-    for (f, l) in zip(fs, lv)
-        allunique(l) || throw(ArgumentError("The levels of $f must be different."))
-        length(l) >= 2 || throw(
-            ArgumentError(
-                "At least 2 levels of $f are needed (levels: $(join(repr.(l), ", "))).",
-            ),
-        )
-    end
+    _study_check_levels(fs, lv)
     # subjects of the used levels, with data of all cells
     keep = [all(>(0), @view B[k, :]) for k in axes(B, 1)]
     # covariates of every subject (NaN: no value)
@@ -1045,6 +1029,219 @@ function _study_stats_factorial(
     return res
 end
 
+# levels of each factor of a factorial design (empty: all levels)
+function _study_levels(levels, fs::Vector{Symbol})::Vector{Vector{String}}
+    isnothing(levels) && return [String[] for _ in fs]
+    levels isa Vector{Vector{String}} && length(levels) == length(fs) ||
+        throw(
+            ArgumentError(
+                "levels of a factorial design: a vector of $(length(fs)) vectors (levels of $(join(fs, ", ")); empty: all levels).",
+            ),
+        )
+    return copy(levels)
+end
+
+function _study_check_levels(fs::Vector{Symbol}, lv::Vector{Vector{String}})::Nothing
+    for (f, l) in zip(fs, lv)
+        allunique(l) || throw(ArgumentError("The levels of $f must be different."))
+        length(l) >= 2 || throw(
+            ArgumentError(
+                "At least 2 levels of $f are needed (levels: $(join(repr.(l), ", "))).",
+            ),
+        )
+    end
+    return nothing
+end
+
+# cells of the tested factors of the conditions: recordings × cells × points, and these factors;
+# their levels are written to `lv` (levels of the factors `fs`)
+function _study_cond_cells!(
+    lv::Vector{Vector{String}}, m, X::AbstractArray,
+    cond_design::Union{Nothing, DataFrame},
+    cf::Vector{Symbol}, fs::Vector{Symbol}, condition::Union{Nothing, String},
+)
+    lvf = f -> lv[findfirst(==(f), fs)]
+    rest = ntuple(_ -> Colon(), ndims(X) - 2)
+    if !isnothing(cond_design)
+        isnothing(condition) ||
+            throw(ArgumentError("condition is not used with cond_design (see at)."))
+        :condition in fs &&
+            throw(ArgumentError("factor :condition is not used with cond_design."))
+        X, cl =
+            _study_cond_average(m, X, cond_design, cf, Vector{String}[lvf(f) for f in cf])
+        for (f, l) in zip(cf, cl)
+            lv[findfirst(==(f), fs)] = l
+        end
+        return X, cf
+    elseif :condition in fs
+        isnothing(condition) || throw(
+            ArgumentError("condition is not used with factor :condition (see levels)."),
+        )
+        l = isempty(lvf(:condition)) ? m.conditions : lvf(:condition)
+        lv[findfirst(==(:condition), fs)] = l
+        return X[:, _study_conditions(m, l), rest...], [:condition]
+    end
+    isnothing(condition) && length(m.conditions) > 1 &&
+        throw(
+            ArgumentError(
+                "condition must be given (conditions: $(join(repr.(m.conditions), ", "))).",
+            ),
+        )
+    ci = isnothing(condition) ? [1] : _study_conditions(m, condition)
+    return X[:, ci, rest...], Symbol[]
+end
+
+# study_stats() with a linear mixed model (arguments as of _study_stats_factorial()): each recording
+# is one observation: the mean of its conditions, or their difference if they are in the effect
+function _study_stats_lmm(
+    m, X::AbstractArray, d::DataFrame, fs::Vector{Symbol}, cf::Vector{Symbol},
+    cond_design::Union{Nothing, DataFrame};
+    covs::Vector{Symbol}, measure::Symbol, lims::NamedTuple, effect, levels, condition,
+    group,
+    correction::Symbol,
+    alpha::Real,
+    db::Bool, tail::Symbol, at::NamedTuple, perm::NamedTuple,
+)::NamedTuple
+    kind = m.kind
+    rest = size(X)[3:end]
+    none = zeros(ntuple(_ -> 0, length(rest)))
+    lv = _study_levels(levels, fs)
+    X, cw = _study_cond_cells!(lv, m, X, cond_design, cf, fs, condition)
+    rf = Base.filter(!in(cw), fs)
+    eff = _mf_effect((bn = fs, wn = Symbol[], cn = covs), something(effect, :interaction))
+
+    # level of each factor of every recording (0: not used)
+    keep = trues(DataFrames.nrow(d))
+    if !isnothing(group)
+        :group in fs && throw(ArgumentError("group is a factor (see levels)."))
+        keep .&= d.group .== group
+        any(keep) || throw(ArgumentError("No recordings of group $(repr(group))."))
+    end
+    B = zeros(Int64, DataFrames.nrow(d), length(rf))
+    for (i, f) in enumerate(rf)
+        f === :subject && throw(ArgumentError("factor must not be :subject."))
+        f in propertynames(d) || throw(ArgumentError("Design table has no column $f."))
+        col = string.(d[!, f])
+        k = findfirst(==(f), fs)
+        isempty(lv[k]) && (lv[k] = unique(col[keep]))
+        for v in lv[k]
+            v in col || throw(ArgumentError("Level $(repr(v)) not found in $f."))
+        end
+        B[:, i] = something.(indexin(col, lv[k]), 0)
+    end
+    _study_check_levels(fs, lv)
+    ec = Base.filter(in(cw), eff)
+    nl = f -> length(lv[findfirst(==(f), fs)])
+    for f in ec
+        nl(f) == 2 || throw(
+            ArgumentError(
+                "model = :lmm: the tested factor of the conditions ($f) must have 2 levels (see levels).",
+            ),
+        )
+    end
+    t1 = all(f -> f in covs || nl(f) == 2, eff)
+    !t1 && tail !== :both &&
+        throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
+
+    # mean or difference of the conditions of every recording
+    w = vec(_mf_kron([f in ec ? _mf_first2(2) : fill(1 / nl(f), nl(f), 1) for f in cw]))
+    Y = reshape(
+        sum(reshape(w, 1, :) .* reshape(X, size(X, 1), length(w), :); dims = 2),
+        size(X, 1), :,
+    )
+    keep .&= [all(>(0), @view B[k, :]) for k in axes(B, 1)]
+    # covariates of every recording
+    C = _study_covariates(d, covs)
+    okc = [all(isfinite, @view C[k, :]) for k in axes(C, 1)]
+    nd = count(keep .& .!okc)
+    nd > 0 && _info("$nd recording(s) without a value of $(join(covs, ", ")) left out.")
+    keep .&= okc
+    ok = [!all(isnan, @view Y[k, :]) for k in axes(Y, 1)]
+    nd = count(keep .& .!ok)
+    nd > 0 && _info("$nd recording(s) without data left out.")
+    sel = findall(keep .& ok)
+    # the levels in the order of `levels`: the first recording has the first levels
+    sel = sel[sortperm([B[k, :] for k in sel])]
+    subject = string.(d.subject[sel])
+    isempty(sel) && throw(ArgumentError("No recordings."))
+    allunique(subject) && throw(
+        ArgumentError(
+            "model = :lmm requires several recordings of the subjects; one recording of each subject: model = :anova.",
+        ),
+    )
+    Y = reshape(Y[sel, :], length(sel), rest...)
+    B, C = B[sel, :], C[sel, :]
+    n =
+        isempty(rf) ? [length(sel)] :
+        [
+            count(k -> B[k, :] == collect(c), axes(B, 1))
+            for c in vec(collect(Iterators.product(Base.OneTo.(nl.(rf))...)))
+        ]
+    all(>=(1), n) || throw(
+        ArgumentError(
+            "No recordings in some combinations of the levels of $(join(rf, ", ")) (recordings: $(join(n, ", "))).",
+        ),
+    )
+
+    # test
+    factors = NamedTuple{Tuple(rf)}(Tuple(B[:, i] for i in eachindex(rf)))
+    covariates = NamedTuple{Tuple(covs)}(Tuple(C[:, i] for i in eachindex(covs)))
+    er = Base.filter(!in(ec), eff)
+    des, sub = _ml_design(Y, subject, factors, covariates)
+    lm = _ml_model(Y, des, sub, er)
+    lm.dc > 0 || throw(
+        ArgumentError(
+            "Not enough recordings ($(length(sel))) or subjects ($(lm.nsub)) for the model.",
+        ),
+    )
+    lt = _ml_test(lm)
+    r = if correction in (:cluster, :max, :tfce)
+        mass_perm(
+            Y; test = :lmm, subject, factors, covariates,
+            effect = isempty(er) ? :intercept : er, tail, method = correction, alpha,
+            perm..., ch_adj = correction === :max ? nothing : perm.ch_adj,
+        )
+    else
+        p = t1 ? _mt_tp(lt.t, lt.df2, tail) : _mt_fp(lt.f, lt.df1, lt.df2)
+        p_adj = correction === :none ? copy(p) : p_adjust(p; method = correction)
+        (
+            stat = reshape(t1 ? lt.t : lt.f, rest), p = reshape(p, rest),
+            p_adj = reshape(p_adj, rest),
+            mask = BitArray(reshape(.!isnan.(p_adj) .& (p_adj .< alpha), rest)),
+            clusters = DataFrame(:id => Int64[], :sign => Int64[], :mass => Float64[],
+                :size => Int64[], :p => Float64[]),
+            cluster_id = zeros(Int64, rest), null = Float64[], threshold = NaN,
+            tfce = none, exact = false,
+        )
+    end
+
+    est, se = t1 ? (reshape(lt.est, rest), reshape(lt.se, rest)) : (none, none)
+    cov = any(in(covs), eff)
+    slv = [string.(l) for l in lv]
+    res = (
+        kind = kind, measure = measure, factor = length(fs) == 1 ? fs[1] : fs,
+        effect = length(eff) == 1 ? eff[1] :
+                 length(eff) == length(fs) && !cov ? :interaction : eff,
+        at = at, covariates = covs, r = none, slope = cov ? est : none,
+        levels = length(fs) == 1 ? slv[1] : slv, test = t1 ? :ttest_lmm : :anova_lmm,
+        n = n, stat = r.stat, p = r.p, df1 = reshape(lt.df1, rest),
+        df2 = reshape(lt.df2, rest), d_scale = none,
+        p_adj = r.p_adj, mask = r.mask,
+        clusters = r.clusters, cluster_id = r.cluster_id, null = r.null,
+        threshold = r.threshold, tfce = r.tfce, exact = r.exact, labels = m.labels,
+        t = m.t, f = m.f,
+        correction = correction, sphericity = :none, eps = ones(rest), db = db, lims...,
+        n_subjects = lm.nsub, est = est, se = se, icc = reshape(lt.icc, rest),
+    )
+    kind in _STUDY_PAIR_KINDS && (
+        res = merge(
+            res,
+            (fun = m.fun, channels = m.channels, pairs = m.pairs, layout = m.layout),
+        )
+    )
+    return res
+end
+
 # degrees of freedom at every point of the effect `e` of a design (see mass_anova()) and the factor
 # of its t statistic that gives Cohen's d (more than 1 degree of freedom: empty)
 function _study_dof(
@@ -1062,17 +1259,32 @@ end
 function _study_covariates(d::DataFrame, subj::AbstractVector, covs::Vector{Symbol})
     C = zeros(length(subj), length(covs))
     for (i, c) in enumerate(covs)
-        c in (:subject, :session, :group, :file, :include) &&
-            throw(ArgumentError("covariates: $c is not a covariate."))
-        c in propertynames(d) || throw(ArgumentError("Design table has no column $c."))
-        eltype(d[!, c]) <: Union{Missing, Real} ||
-            throw(ArgumentError("Covariate $c must be numeric."))
+        _study_check_covariate(d, c)
         v = [_study_subject_value(d[d.subject .== s, c]) for s in subj]
         C[:, i] = [ismissing(x) || !isfinite(x) ? NaN : Float64(x) for x in v]
         any(s -> !allequal(d[d.subject .== s, c]), subj) &&
             _info("$c differs between the recordings of a subject: averaged.")
     end
     return C
+end
+
+# values of the covariates of the recordings `d`: recordings × covariates, `NaN`: a missing value
+function _study_covariates(d::DataFrame, covs::Vector{Symbol})
+    C = zeros(DataFrames.nrow(d), length(covs))
+    for (i, c) in enumerate(covs)
+        _study_check_covariate(d, c)
+        C[:, i] = [ismissing(x) || !isfinite(x) ? NaN : Float64(x) for x in d[!, c]]
+    end
+    return C
+end
+
+function _study_check_covariate(d::DataFrame, c::Symbol)::Nothing
+    c in (:subject, :session, :group, :file, :include) &&
+        throw(ArgumentError("covariates: $c is not a covariate."))
+    c in propertynames(d) || throw(ArgumentError("Design table has no column $c."))
+    eltype(d[!, c]) <: Union{Missing, Real} ||
+        throw(ArgumentError("Covariate $c must be numeric."))
+    return nothing
 end
 
 """
@@ -1094,13 +1306,13 @@ The contrasts use only the data of the two compared levels (paired or independen
 - `alpha::Real=0.05`: significance level
 - `cond_design::Union{Nothing, DataFrame}=nothing`: factors of the conditions, as in `study_stats()`
 - `at::NamedTuple=(;)`: one level of each of the other factors, as in `study_stats()`
-- `kwargs...`: other arguments of `study_stats()`, e.g. `condition`, `session`, `covariates` (the contrasts are adjusted for them), `equal_var` (Welch's t-tests of groups), `ch`, `tlim`, `windows`, `tail`, `nperm`, `ch_adj`, `rng`
+- `kwargs...`: other arguments of `study_stats()`, e.g. `condition`, `session`, `covariates` (the contrasts are adjusted for them), `equal_var` (Welch's t-tests of groups), `model` (`:lmm`: also subjects with missing visits, e.g. the visits within each group), `ch`, `tlim`, `windows`, `tail`, `nperm`, `ch_adj`, `rng`
 
 # Returns
 
 Named tuple:
 
-- `contrasts::DataFrame`: one row per contrast: `id`, one column for each factor of `by` (its level), `level1`, `level2`, `test`, `n1`, `n2` (numbers of subjects), `p` (the smallest corrected p-value), `n_points` (number of significant points), `peak` (statistic of the largest magnitude; positive: `level1` > `level2`), `peak_channel` (for `:fc` and `:cor`: the pair)
+- `contrasts::DataFrame`: one row per contrast: `id`, one column for each factor of `by` (its level), `level1`, `level2`, `test`, `n1`, `n2` (numbers of subjects; `model = :lmm`: of recordings), `p` (the smallest corrected p-value), `n_points` (number of significant points), `peak` (statistic of the largest magnitude; positive: `level1` > `level2`), `peak_channel` (for `:fc` and `:cor`: the pair)
 - `stats::Vector{NamedTuple}`: results of `study_stats()` for each contrast, e.g. for `plot_study_stats()` and `cluster_summary()`; `p_adj`, `mask`, the p-values of the clusters and (`:max`, `:tfce`) `threshold` are corrected for the number of contrasts
 
 # See also

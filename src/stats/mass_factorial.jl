@@ -106,14 +106,16 @@ end
 # design of a factorial ANOVA: names and numbers of levels of the between- (`bn`, `bk`) and
 # within-subject factors (`wn`, `wk`), group (cell of the between-subject factors, the first
 # factor changes fastest) of each subject (`g`), number of groups (`ng`), names of the covariates
-# (`cn`), their standardized values (`C`: subjects × covariates) and standard deviations (`cs`)
+# (`cn`), their standardized values (`C`: subjects × covariates) and standard deviations (`cs`);
+# `unit`: rows of the data ("observations": linear mixed model, also without factors)
 function _mf_design(
     x::AbstractArray, between::NamedTuple, within::NamedTuple,
-    covariates::NamedTuple = (;),
+    covariates::NamedTuple = (;);
+    unit::String = "subjects",
 )::NamedTuple
     bn, wn = collect(Symbol, keys(between)), collect(Symbol, keys(within))
     cn = collect(Symbol, keys(covariates))
-    isempty(bn) && isempty(wn) && isempty(cn) &&
+    unit == "subjects" && isempty(bn) && isempty(wn) && isempty(cn) &&
         throw(
             ArgumentError(
                 "Factors or covariates must be given: between (e.g. (group = [\"p\", \"c\", ...],)), within (e.g. (condition = 2,)) and/or covariates (e.g. (age = [23, 41, ...],)).",
@@ -129,7 +131,7 @@ function _mf_design(
     bk = Int64[]
     for (f, v) in pairs(between)
         v isa AbstractVector && length(v) == n || throw(
-            ArgumentError("Factor $f must be a vector of the levels of $n subjects."),
+            ArgumentError("Factor $f must be a vector of the levels of $n $unit."),
         )
         lv = unique(v)
         length(lv) >= 2 || throw(ArgumentError("Factor $f must have at least 2 levels."))
@@ -139,7 +141,7 @@ function _mf_design(
     ng = prod(bk; init = 1)
     length(unique(g)) == ng || throw(
         ArgumentError(
-            "There must be subjects in all combinations of the levels of $(join(bn, ", ")).",
+            "There must be $unit in all combinations of the levels of $(join(bn, ", ")).",
         ),
     )
     all(k -> k isa Integer && k >= 2, values(within)) || throw(
@@ -155,7 +157,7 @@ function _mf_design(
     C, cs = zeros(n, length(cn)), ones(length(cn))
     for (i, (f, v)) in enumerate(pairs(covariates))
         v isa AbstractVector{<:Real} && length(v) == n && all(isfinite, v) || throw(
-            ArgumentError("Covariate $f must be a vector of the values of $n subjects."),
+            ArgumentError("Covariate $f must be a vector of the values of $n $unit."),
         )
         cs[i] = n > 1 ? std(Float64.(v)) : 0.0
         cs[i] > 1e-10 * maximum(abs, v; init = 0.0) ||
@@ -214,8 +216,7 @@ function _mf_model(x::AbstractArray{<:Real}, des::NamedTuple, e::Vector{Symbol})
     n = size(x, 1)
     X = reshape(collect(Float64, x), n, prod(des.wk; init = 1), :)
     np = size(X, 3)
-    inb, inw = in.(des.bn, Ref(e)), in.(des.wn, Ref(e))
-    cv = findfirst(in(e), des.cn)
+    inw = in.(des.wn, Ref(e))
     # within-subject part
     Q = _mf_kron([
         i ? _mt_contrasts(k) * _mt_contrasts(k)' : fill(1 / k, k, 1)
@@ -223,13 +224,10 @@ function _mf_model(x::AbstractArray{<:Real}, des::NamedTuple, e::Vector{Symbol})
     ])
     Y = reshape(permutedims(X, (1, 3, 2)), n * np, :) * Q
     Z = permutedims(reshape(Y, n, np, :), (1, 3, 2))
-    # between-subject part: hypothesis, contrast of the groups with 1 degree of freedom (the first
-    # level − the second level, mean over the other factors)
-    L = _mf_kron([i ? _mt_contrasts(k) : ones(k, 1) for (i, k) in zip(inb, des.bk)])
-    first2(k) = reshape([1.0; -1.0; zeros(k - 2)], :, 1)
-    l = _mf_kron([i ? first2(k) : fill(1 / k, k, 1) for (i, k) in zip(inb, des.bk)])
+    # between-subject part
+    L, l, cv, sep = _mf_hypothesis(des, e)
     wk = des.wk[inw]
-    basis = ok -> _mf_basis(des, ok, L, vec(l), cv, any(inb))
+    basis = ok -> _mf_basis(des, ok, L, l, cv, sep)
     full = basis(trues(n))
     D = [full]
     found = Dict{BitVector, Int64}(trues(n) => 1)
@@ -245,8 +243,45 @@ function _mf_model(x::AbstractArray{<:Real}, des::NamedTuple, e::Vector{Symbol})
     end
     return (;
         Z, pid, D, df = full.df, db = size(L, 2), dw = prod(wk .- 1; init = 1),
-        c = vec(_mf_kron([first2(k) for k in wk])), rows = any(inb) || !isnothing(cv),
+        c = vec(_mf_kron([_mf_first2(k) for k in wk])), rows = sep || !isnothing(cv),
     )
+end
+
+# between-subject part of the effect `e`: hypothesis (`L`: contrasts of the groups), contrast of the
+# groups with 1 degree of freedom (`l`: the first level − the second level, mean over the other
+# factors), number of the covariate (`cv`), `sep`: the effect has between-subject factors
+function _mf_hypothesis(des::NamedTuple, e::Vector{Symbol})
+    inb = in.(des.bn, Ref(e))
+    L = _mf_kron([i ? _mt_contrasts(k) : ones(k, 1) for (i, k) in zip(inb, des.bk)])
+    l = _mf_kron([i ? _mf_first2(k) : fill(1 / k, k, 1) for (i, k) in zip(inb, des.bk)])
+    return L, vec(l), findfirst(in(e), des.cn), any(inb)
+end
+
+_mf_first2(k::Int64)::Matrix{Float64} = reshape([1.0; -1.0; zeros(k - 2)], :, 1)
+
+# model matrix of the subjects `ok`: groups and covariates (see _mf_basis()), contrasts of its
+# parameters: `K`: the tested effect, `k`: the contrast `l`
+function _mf_matrix(
+    des::NamedTuple, ok::BitVector, L::Matrix{Float64}, l::Vector{Float64},
+    cv::Union{Nothing, Int64}, sep::Bool,
+)
+    h, nc, ng = size(L, 2), length(des.cn), des.ng
+    G = Float64.(des.g[ok] .== (1:ng)')
+    C = des.C[ok, :]
+    C .-= mean(C; dims = 1)
+    if isnothing(cv)
+        X = [G C]
+        K, k = [L; zeros(nc, h)], [l; zeros(nc)]
+    elseif !sep
+        X = [G C]
+        k = Float64.((1:(ng + nc)) .== ng + cv)
+        K = reshape(k, :, 1)
+    else
+        X = [G G .* C[:, cv] C[:, 1:end .!= cv]]
+        K, k = [zeros(ng, h); L; zeros(nc - 1, h)], [zeros(ng); l; zeros(nc - 1)]
+    end
+    isnothing(cv) || (k = k ./ des.cs[cv])
+    return X, K, k
 end
 
 # linear model of the subjects `ok`: means of the groups and slopes of the covariates (`sep`: the
@@ -267,21 +302,7 @@ function _mf_basis(
     U = zeros(length(ok), p)
     none = (; ok, U, h, a = 0.0, df = 0)
     n > p || return none
-    G = Float64.(des.g[ok] .== (1:ng)')
-    C = des.C[ok, :]
-    C .-= mean(C; dims = 1)
-    if isnothing(cv)
-        X = [G C]
-        K, k = [L; zeros(nc, h)], [l; zeros(nc)]
-    elseif !sep
-        X = [G C]
-        k = Float64.((1:p) .== ng + cv)
-        K = reshape(k, :, 1)
-    else
-        X = [G G .* C[:, cv] C[:, 1:end .!= cv]]
-        K, k = [zeros(ng, h); L; zeros(nc - 1, h)], [zeros(ng); l; zeros(nc - 1)]
-    end
-    isnothing(cv) || (k = k ./ des.cs[cv])
+    X, K, k = _mf_matrix(des, ok, L, l, cv, sep)
     rank(X; rtol = 1e-8) == p || return none
     # the part of the model space that belongs to the effect and its complement
     XX = Symmetric(X' * X)

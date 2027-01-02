@@ -837,7 +837,10 @@ we_d = effect_size(we_x, we_y; equal_var = false)
 @test_throws ArgumentError effect_size(we_x, we_x; paired = true, equal_var = false)
 # z with the same p-value as t
 for d in (3.0, 7.5, 40.0), t in (-4.0, -1.0, 0.0, 2.5)
-    z = quantile(NA.Distributions.Normal(), NA.Distributions.cdf(NA.Distributions.TDist(d), t))
+    z = quantile(
+        NA.Distributions.Normal(),
+        NA.Distributions.cdf(NA.Distributions.TDist(d), t),
+    )
     @test isapprox(NA._mt_tz(t, d), z; atol = 0.05)
 end
 # permutation statistic: the same as the t-test of the permuted data, also with missing values
@@ -963,6 +966,133 @@ end
       mass_perm(ex_x; method = :tfce, rng = Xoshiro(2)).p_adj
 # too few observations: no significant result
 @test !any(mass_perm(ex_x[1:4, :] .+ 100; method = :max).mask)
+
+@info "Test: mass_lmm()"
+# reference values: R lmerTest (REML, Satterthwaite); subjects with missing visits
+lm_s = [1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 8, 8, 8]
+lm_v = [1, 2, 3, 1, 3, 1, 2, 3, 1, 2, 1, 2, 3, 1, 2, 3, 2, 3, 1, 2, 3]
+lm_g = [s <= 4 ? "p" : "c" for s in lm_s]
+lm_y =
+    [3.1, 4.2, 5.9, 1.8, 3.9, 4.4, 4.1, 6.3, 2.2, 3.6, 2.9, 2.4, 3.3, 4.8, 5.1, 4.5, 1.2,
+        2.6, 3.5, 3.1, 4.4]
+lm_x = [20, 18, 11, 27, 19, 15, 16, 9, 24, 21, 22, 23, 20, 14, 12, 15, 28, 25, 19, 20, 16]
+lm_f = (group = lm_g, visit = lm_v)
+r = mass_lmm(reshape(lm_y, :, 1); subject = lm_s, factors = lm_f)
+@test keys(r) == (:intercept, :group, :visit, :group_x_visit)
+@test r.group.icc[1] ≈ 0.8218804834 atol = 1e-6
+@test [r.group.f[1], r.group.df2[1], r.group.p[1]] ≈
+      [0.5716847334, 5.927928385, 0.4785490765] rtol = 1e-6
+@test [r.group.est[1], r.group.se[1]] ≈ [0.5950537698, 0.7870057647] rtol = 1e-6
+@test [r.visit.f[1], r.visit.df2[1], r.visit.p[1]] ≈
+      [14.6672298, 9.115471023, 0.001415417551] rtol = 1e-6
+@test [r.group_x_visit.f[1], r.group_x_visit.df2[1], r.group_x_visit.p[1]] ≈
+      [6.508268425, 9.115471023, 0.01754568055] rtol = 1e-6
+@test r.visit.df1 == [2] && !haskey(r.visit, :est)
+# a covariate that changes within the subjects; no variance between the subjects
+r = mass_lmm(reshape(lm_y, :, 1); subject = lm_s, factors = (group = lm_g,),
+    covariates = (sev = lm_x,))
+@test keys(r) == (:intercept, :group, :sev, :group_x_sev)
+@test r.sev.icc == [0] && r.sev.df2 == [18]
+@test [r.sev.est[1], r.sev.se[1]] ≈ [-0.2449487813, 0.01112581038] rtol = 1e-6
+@test [r.group.f[1], r.group.p[1]] ≈ [1.992506847, 0.1751317613] rtol = 1e-6
+@test [r.intercept.est[1], r.intercept.se[1]] ≈ [3.684698744, 0.05514601748] rtol = 1e-6
+# complete data with a variance between the subjects: as the ANOVA without the sphericity correction
+lm_c = randn(Xoshiro(1), 12, 3, 30) .+ 3 .* randn(Xoshiro(2), 12, 1, 30)
+lm_cs, lm_cv = repeat(1:12; outer = 3), repeat(1:3; inner = 12)
+lm_cg = repeat(["p", "c"]; inner = 6)
+lm_ca = mass_anova(lm_c; between = (g = lm_cg,), within = (v = 3,), sphericity = :none)
+r = mass_lmm(reshape(lm_c, 36, 30); subject = lm_cs,
+    factors = (g = repeat(lm_cg; outer = 3), v = lm_cv))
+lm_ok = vec(r.g.icc) .> 0
+@test count(lm_ok) >= 25
+for e in (:g, :v, :g_x_v)
+    @test r[e].f[lm_ok] ≈ lm_ca[e].f[lm_ok] rtol = 1e-6
+    @test r[e].df2[lm_ok] ≈ lm_ca[e].df2[lm_ok] rtol = 1e-4
+    @test r[e].p[lm_ok] ≈ lm_ca[e].p[lm_ok] rtol = 1e-3
+end
+# missing values of some points: as without these observations; shape of the points
+lm_n = reshape(lm_c, 36, 5, 6)
+lm_n = copy(lm_n)
+lm_n[[3, 20], 2, 4] .= NaN
+lm_i = setdiff(1:36, [3, 20])
+lm_nf = (v = lm_cv,)
+r = mass_lmm(lm_n; subject = lm_cs, factors = lm_nf)
+lm_q = mass_lmm(lm_n[lm_i, 2:2, 4]; subject = lm_cs[lm_i], factors = (v = lm_cv[lm_i],))
+@test size(r.v.p) == (5, 6) && r.v.f[2, 4] ≈ lm_q.v.f[1] && r.v.p[2, 4] ≈ lm_q.v.p[1]
+@test r.v.f[1, 1] ≈ mass_lmm(lm_n[:, 1:1, 1]; subject = lm_cs, factors = lm_nf).v.f[1]
+# points without data or variance: NaN
+lm_n[:, 1, 1] .= NaN
+lm_n[:, 1, 2] .= 2
+r = mass_lmm(lm_n; subject = lm_cs, factors = lm_nf)
+@test isnan(r.v.p[1, 1]) && isnan(r.v.p[1, 2]) && count(isnan, r.v.p) == 2
+# the scale of the data and of the covariate does not change the tests
+r = mass_lmm(reshape(lm_y, :, 1); subject = lm_s, covariates = (c = lm_x,))
+lm_q = mass_lmm(reshape(lm_y .* 1e-6 .+ 1e-5, :, 1); subject = lm_s,
+    covariates = (c = 10 .* lm_x,))
+@test r.c.p ≈ lm_q.c.p rtol = 1e-4
+@test lm_q.c.est ≈ r.c.est .* 1e-7 rtol = 1e-4
+# errors
+for kw in (
+    (; subject = lm_s[1:20]), (; subject = 1:21), (; subject = lm_s, factors = (g = 1:3,)),
+    (; subject = lm_s, factors = (intercept = lm_g,)),
+    (; subject = lm_s, factors = (g = fill("p", 21),)),
+    (; subject = lm_s, covariates = (c = ones(21),)),
+    (; subject = lm_s, factors = (g = lm_g, h = lm_g)),
+)
+    @test_throws ArgumentError mass_lmm(reshape(lm_y, :, 1); kw...)
+end
+@test_throws ArgumentError effect_size(r.c)
+
+@info "Test: mass_perm(; test = :lmm)"
+# all sign flips of the residuals of the subjects, calculated one by one
+lm_z = randn(Xoshiro(3), 21, 3)
+lm_z[5, 2] = NaN
+lm_flip(E, b) = E .* [isodd(b >> (s - 1)) ? -1.0 : 1.0 for s in lm_s]
+r = mass_perm(lm_z; method = :max, subject = lm_s, factors = lm_f, effect = :intercept)
+lm_q = mass_lmm(lm_z; subject = lm_s, factors = lm_f).intercept
+@test r.exact && length(r.null) == 127
+@test r.stat ≈ sign.(lm_q.est) .* sqrt.(lm_q.f) && r.p ≈ lm_q.p
+# without other effects the residuals are the data
+r = mass_perm(lm_z; method = :max, subject = lm_s, effect = :intercept)
+lm_m(b) = maximum(mass_lmm(lm_flip(lm_z, b); subject = lm_s).intercept.f)
+@test r.p_adj ≈ ex_pv(r.stat .^ 2, lm_m.(0:127))
+# visits: the residuals of the model with the intercept (generalized least squares)
+lm_z1 = lm_z[:, 1:1]
+lm_r = lm_z1 .- mass_lmm(lm_z1; subject = lm_s).intercept.est
+r = mass_perm(lm_z1; method = :max, subject = lm_s, factors = (visit = lm_v,))
+lm_w(b) = mass_lmm(lm_flip(lm_r, b); subject = lm_s, factors = (visit = lm_v,)).visit.f[1]
+@test r.stat ≈ mass_lmm(lm_z1; subject = lm_s, factors = (visit = lm_v,)).visit.f
+@test sort(r.null) ≈ sort(lm_w.(1:127)) rtol = 1e-6
+@test r.p_adj ≈ ex_pv(r.stat, [r.stat[1]; lm_w.(1:127)])
+# a strong effect; tail, clusters, random permutations
+lm_b = randn(Xoshiro(4), 36, 4, 20)
+lm_b[1:12, 2, 8:12] .+= 3
+lm_kw = (; subject = lm_cs, factors = (v = [v == 1 ? "a" : "b" for v in lm_cv],))
+for m in (:cluster, :max, :tfce)
+    local q = mass_perm(lm_b; method = m, nperm = 200, rng = Xoshiro(1), lm_kw...)
+    @test !q.exact && count(q.mask[2, 8:12]) >= 4 && !any(q.mask[[1, 3, 4], :])
+    @test !any(
+        mass_perm(
+            lm_b; method = m, nperm = 200, rng = Xoshiro(1), tail = :left, lm_kw...,
+        ).mask[
+            2,
+            8:12,
+        ],
+    )
+end
+r = mass_perm(lm_b; nperm = 50, subject = lm_cs, factors = (v = lm_cv,), effect = :v)
+@test r.threshold ≈ quantile(NA.Distributions.FDist(2, 22), 0.95)
+# errors
+for kw in (
+    (; factors = (v = lm_cv,)), (; test = :lmm), (; test = :ttest, subject = lm_cs),
+    (; subject = lm_cs, between = (v = lm_cv,)), (; subject = lm_cs, paired = true),
+    (; subject = lm_cs, factors = (v = lm_cv,), effect = :g),
+    (; subject = lm_cs, factors = (v = lm_cv,), tail = :right),
+    (; subject = lm_cs, equal_var = false),
+)
+    @test_throws ArgumentError mass_perm(lm_b; kw...)
+end
+@test_throws ArgumentError mass_perm(lm_b, lm_b; subject = lm_cs)
 
 @info "Test: mass_perm(; method = :tfce)"
 # scores of small examples: integral of √(extent) · h² between the heights of the points

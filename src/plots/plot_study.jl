@@ -2260,7 +2260,7 @@ end
 _study_stats_t(st::NamedTuple)::Bool =
     st.test in (
         :ttest, :ttest_welch, :ttest_paired, :ttest_mixed, :ttest_factorial, :ttest_ancova,
-        :regression,
+        :ttest_lmm, :regression,
     )
 
 # compared levels or tested effect of a result of study_stats()

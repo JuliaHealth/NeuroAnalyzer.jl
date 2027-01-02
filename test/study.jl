@@ -1164,6 +1164,98 @@ for kw in (
 end
 @test_throws ArgumentError study_stats(cv_fd, :avg; covariates = :age, cv_kw...)
 
+@info "Test: study_stats(; model = :lmm)"
+# the design of the factorial tests, the second visit of subject 2 is missing
+lm_fd = deepcopy(fd)
+lm_fd.design.score = [s + 2.5 * v for s in [3, 1, 4, 1, 5, 9, 2, 6] for v = 1:2]
+lm_fd.design.drug = [isodd(s + v) ? "a" : "b" for s = 1:8 for v = 1:2]
+lm_fd.design.include[4] = false
+lm_i = setdiff(1:16, 4)
+lm_d = lm_fd.design[lm_i, :]
+lm_X = fd_m.data[lm_i, :, :, :]
+lm_kw = (; model = :lmm, correction = :none)
+lm_ref(Y; f...) = mass_lmm(Y; subject = lm_d.subject, f...)
+# groups × visits
+r = study_stats(lm_fd, :avg; factor = [:group, :session], condition = "fa", lm_kw...)
+lm_q = lm_ref(lm_X[:, 1, :, :]; factors = (g = lm_d.group, s = lm_d.session))
+@test r.test === :ttest_lmm && r.effect === :interaction &&
+      r.levels == [["p", "c"], ["1", "2"]]
+@test r.n == [4, 4, 3, 4] && r.n_subjects == 8
+@test r.stat .^ 2 ≈ lm_q.g_x_s.f && r.p ≈ lm_q.g_x_s.p && r.df2 ≈ lm_q.g_x_s.df2
+@test r.est ≈ lm_q.g_x_s.est && r.se ≈ lm_q.g_x_s.se && r.icc ≈ lm_q.g_x_s.icc
+@test isempty(r.slope) && isempty(r.r) && isempty(r.d_scale)
+@test NA._study_stats_label(r) == "group × session" && NA._study_stats_t(r)
+# visits in the other order
+r = study_stats(lm_fd, :avg; factor = :session, condition = "fa", lm_kw...)
+@test r.levels == ["1", "2"] && r.n == [8, 7] && r.factor === :session
+@test r.est ≈ lm_ref(lm_X[:, 1, :, :]; factors = (s = lm_d.session,)).s.est
+@test study_stats(lm_fd, :avg; factor = :session, condition = "fa", levels = ["2", "1"],
+    lm_kw...).est ≈ -r.est
+@test study_stats(lm_fd, :avg; factor = :session, condition = "fa", group = "p",
+    lm_kw...).n == [4, 3]
+# a factor and a covariate that change between the recordings
+r = study_stats(
+    lm_fd,
+    :avg;
+    factor = :drug,
+    covariates = :score,
+    condition = "fa",
+    lm_kw...,
+)
+lm_q = lm_ref(lm_X[:, 1, :, :]; factors = (d = lm_d.drug,), covariates = (c = lm_d.score,))
+@test r.p ≈ lm_q.d.p && abs.(r.est) ≈ abs.(lm_q.d.est)
+@test NA._study_stats_label(r) == "$(r.levels[1]) vs $(r.levels[2]) (adjusted for score)"
+r = study_stats(lm_fd, :avg; covariates = :score, condition = "fa", lm_kw...)
+lm_q = lm_ref(lm_X[:, 1, :, :]; covariates = (c = lm_d.score,))
+@test r.slope ≈ lm_q.c.est && r.p ≈ lm_q.c.p && r.n == [15] && r.effect === :score
+# conditions: their mean, or the difference if the effect includes them
+r = study_stats(lm_fd, :avg; factor = [:stimulus, :attention, :group], effect = :group,
+    cond_design = fd_cd, lm_kw...)
+lm_q = lm_ref(dropdims(mean(lm_X; dims = 2); dims = 2); factors = (g = lm_d.group,))
+@test r.est ≈ lm_q.g.est && r.p ≈ lm_q.g.p
+r = study_stats(lm_fd, :avg; factor = [:stimulus, :group], effect = :stimulus,
+    cond_design = fd_cd, lm_kw...)
+lm_Y = (lm_X[:, 1, :, :] .+ lm_X[:, 2, :, :] .- lm_X[:, 3, :, :] .- lm_X[:, 4, :, :]) ./ 2
+lm_q = lm_ref(lm_Y; factors = (g = lm_d.group,))
+@test r.est ≈ lm_q.intercept.est && r.p ≈ lm_q.intercept.p
+r = study_stats(lm_fd, :avg; factor = :condition, levels = ["fa", "ha"],
+    covariates = :score, effect = [:condition, :score], lm_kw...)
+lm_q = lm_ref(lm_X[:, 1, :, :] .- lm_X[:, 3, :, :]; covariates = (c = lm_d.score,))
+@test r.slope ≈ lm_q.c.est && r.effect == [:condition, :score]
+# permutation tests, summaries, plots, contrasts
+for c in (:cluster, :max, :tfce, :fdr)
+    local q = study_stats(lm_fd, :avg; factor = :condition, levels = ["fa", "ha"],
+        model = :lmm, correction = c, nperm = 200, rng = Xoshiro(1))
+    @test q.test === :ttest_lmm && count(q.mask[mxs_cz, 100:200]) > 50
+    @test q.exact == (c !== :fdr) && length(q.null) == (c === :fdr ? 0 : 127)
+    @test "Cz" in cluster_summary(q).channels
+    @test plot_study_stats(q; gui = false) isa GLMakie.Figure
+end
+@test plot_study_stats(r; value = :slope, gui = false) isa GLMakie.Figure
+@test_throws ArgumentError plot_study_stats(r; value = :g, gui = false)
+@test_throws ArgumentError effect_size(r)
+lm_c = study_contrasts(lm_fd, :avg; factor = :session, by = :group, condition = "fa",
+    model = :lmm, correction = :fdr)
+@test lm_c.contrasts.test == [:ttest_lmm, :ttest_lmm] && lm_c.contrasts.n2 == [3, 4]
+# recordings without a value are left out
+lm_m = deepcopy(lm_fd)
+lm_m.design.score = [i == 7 ? missing : x for (i, x) in enumerate(lm_fd.design.score)]
+@test study_stats(lm_m, :avg; covariates = :score, condition = "fa", lm_kw...).n == [14]
+# errors
+for kw in (
+    (; factor = :condition), (; factor = :group), (; factor = :group, equal_var = false),
+    (; factor = :xyz, condition = "fa"), (; factor = :subject, condition = "fa"),
+    (; factor = :group, session = "1", condition = "fa"),
+    (; factor = :group, group = "p", condition = "fa"),
+    (; factor = :session, levels = ["1", "3"], condition = "fa"),
+    (; factor = :session, levels = ["1"], condition = "fa"),
+    (; factor = [:group, :session], effect = :age, condition = "fa"),
+    (; covariates = :sex, condition = "fa"),
+)
+    @test_throws ArgumentError study_stats(lm_fd, :avg; lm_kw..., kw...)
+end
+@test_throws ArgumentError study_stats(lm_fd, :avg; model = :xyz, condition = "fa")
+
 @info "Test: effect_size() of study_stats() and study_avg_stats()"
 # d of every test: as from the data
 es_kw = (; correction = :none)

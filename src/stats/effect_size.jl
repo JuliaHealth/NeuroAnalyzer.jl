@@ -117,6 +117,8 @@ Named tuple:
 
 The confidence intervals of d and g are calculated from the noncentral t distribution, of partial η² from the noncentral F distribution (Steiger 2004), of r with Fisher's Z transformation. They are intervals of single points, not corrected for the number of points. The lower limit of partial η² is 0 if the effect is not significant at (1 − `cl`) / 2; the interval that corresponds to the F-test at α = 0.05 is that with `cl = 0.9`. For within-subject effects with more than 2 levels they assume sphericity.
 
+Linear mixed models (`mass_lmm()`, `study_stats(...; model = :lmm)`) have no generally accepted standardized effect size: use their estimates in the units of the data (`est`, `se`).
+
 Partial η² overestimates the effect in small samples: without any effect its mean is df1 / (df1 + df2).
 
 The effect size at a significant point, or the mean in a significant cluster, is overestimated, because the points were selected by the test (circular analysis, Kriegeskorte et al. 2009). For an estimate without this bias, use channels and time windows chosen before the analysis (`ch`, `windows` of `study_stats()`).
@@ -173,6 +175,11 @@ _es_result(type::Symbol, cl::Float64, sz::Tuple, es, lo, hi) =
 # available); `sz`: shape of the points
 function _es_stat(r::NamedTuple)::NamedTuple
     none = Float64[]
+    haskey(r, :icc) && throw(
+        ArgumentError(
+            "Standardized effect sizes of linear mixed models are not available: see est and se (the effect in the units of the data).",
+        ),
+    )
     if haskey(r, :stat) && haskey(r, :d_scale)
         # study_stats()
         s = vec(r.stat)
