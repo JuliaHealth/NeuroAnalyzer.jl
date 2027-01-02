@@ -660,6 +660,7 @@ Plot the result of `study_stats()` as an image: the statistic (t or F) or the p-
     - `:p`: point-wise p-values, as -log₁₀(p)
     - `:p_adj`: corrected p-values, as -log₁₀(p) (for `correction = :cluster` the p-values of the clusters; points outside clusters are empty)
     - `:tfce`: TFCE scores (`correction = :tfce`; color scale as for `:stat`)
+    - `:r`, `:slope`: partial correlation coefficient and slope of a covariate (effects of covariates; diverging color scale)
 - `sig::Symbol=:outline`: significant points: `:outline` (outline of the significant regions), `:dim` (non-significant points dimmed), `:both` or `:none`
 - `order::Symbol=:region`: order of the channels: `:region` (standard 10-20/10-10 labels grouped into frontal, central, temporal, parietal and occipital regions, from left to right within a region; other channels follow in their order) or `:none` (the order of `st.labels`)
 - `ch::Union{Nothing, String}=nothing`: channel of a `:tf`, `:itpc` or `:erds` result (frequency × time image)
@@ -696,10 +697,16 @@ function plot_study_stats(
     # validate
     all(k -> haskey(st, k), (:kind, :test, :stat, :p, :p_adj, :mask, :labels, :levels)) ||
         throw(ArgumentError("st must be a result of study_stats()."))
-    _check_var(value, [:stat, :p, :p_adj, :tfce], "value")
+    _check_var(value, [:stat, :p, :p_adj, :tfce, :r, :slope], "value")
     value !== :tfce || st.correction === :tfce ||
         throw(
             ArgumentError("value = :tfce requires a result with correction = :tfce."),
+        )
+    value in (:r, :slope) && isempty(get(st, value, Float64[])) &&
+        throw(
+            ArgumentError(
+                "value = :$value requires a result for the effect of a covariate (without factors with more than 2 levels).",
+            ),
         )
     _check_var(sig, [:outline, :dim, :both, :none], "sig")
     _check_var(order, [:region, :none], "order")
@@ -712,7 +719,9 @@ function plot_study_stats(
 
     V =
         value === :stat ? st.stat :
-        value === :tfce ? st.tfce : value === :p ? st.p : st.p_adj
+        value === :tfce ? st.tfce :
+        value === :p ? st.p :
+        value === :p_adj ? st.p_adj : st[value]
     M = st.mask
     if tf
         isnothing(ch) &&
@@ -742,14 +751,14 @@ function plot_study_stats(
         msk = permutedims(M[ord, :])
         ylab = st.labels[ord]
     end
-    value in (:stat, :tfce) || (img = map(p -> isnan(p) ? NaN : -log10(max(p, eps())), img))
+    value in (:p, :p_adj) && (img = map(p -> isnan(p) ? NaN : -log10(max(p, eps())), img))
 
     # color scale
     is_t = _study_stats_t(st)
     fin = Base.filter(isfinite, img)
     vmax = isempty(fin) ? 1.0 : maximum(abs, fin)
     vmax > 0 || (vmax = 1.0)
-    if value in (:stat, :tfce) && is_t
+    if value in (:stat, :tfce, :r, :slope) && is_t
         crange = (-vmax, vmax)
         cm = something(cmap, :bluesreds)
     else
@@ -760,7 +769,9 @@ function plot_study_stats(
     stat_name = is_t ? "t" : "F"
     vname =
         value === :stat ? stat_name :
-        value === :tfce ? "TFCE" : value === :p ? "-log₁₀(p)" : "-log₁₀(p adj.)"
+        value === :tfce ? "TFCE" :
+        value === :p ? "-log₁₀(p)" :
+        value === :p_adj ? "-log₁₀(p adj.)" : string(value)
     lv = _study_stats_label(st)
     xl, yl, tt = _set_defaults(
         xlabel, ylabel, title,
@@ -2242,7 +2253,9 @@ end
 
 # the statistic of a result of study_stats() is t (otherwise F)
 _study_stats_t(st::NamedTuple)::Bool =
-    st.test in (:ttest, :ttest_paired, :ttest_mixed, :ttest_factorial)
+    st.test in (
+        :ttest, :ttest_paired, :ttest_mixed, :ttest_factorial, :ttest_ancova, :regression,
+    )
 
 # compared levels or tested effect of a result of study_stats()
 function _study_stats_label(st::NamedTuple)::String
@@ -2250,6 +2263,12 @@ function _study_stats_label(st::NamedTuple)::String
     # levels of the other factors
     at = get(st, :at, (;))
     sf = isempty(at) ? "" : " (" * join(["$f: $v" for (f, v) in pairs(at)], ", ") * ")"
+    # covariates: in the effect or adjusted for
+    covs = get(st, :covariates, Symbol[])
+    eff = st.effect isa Vector{Symbol} ? st.effect : [st.effect]
+    adj = Base.filter(!in(eff), covs)
+    isempty(adj) || (sf = " (adjusted for $(join(adj, ", ")))" * sf)
+    any(in(covs), eff) && return join(eff, " × ") * sf
     st.factor isa Symbol && return lvs(st.levels) * sf
     st.effect === :interaction && return join(st.factor, " × ") * sf
     st.effect isa Vector{Symbol} && return join(st.effect, " × ") * sf

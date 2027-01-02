@@ -31,18 +31,19 @@ Tests:
     - `:within`: levels are shuffled within each subject
     - `:interaction`: subjects (with all their levels) are shuffled between the groups; under the null hypothesis (the differences between the levels are the same in all groups) the subjects are exchangeable between the groups
   Effects with 1 degree of freedom (2 groups, 2 levels, or the interaction of 2 groups × 2 levels) are tested with the signed t statistic (`t² = F`; positive: the first group > the second, the first level > the second, or the difference first − second level is larger in the first group), so that `tail` and clusters of both signs can be used. The main effects are tested in the presence of the other effects: with a significant interaction, interpret them with care.
-- `:anova_factorial` with one array subjects × levels of each within-subject factor × points and the factors `between` and/or `within`: factorial ANOVA (see `mass_anova(x; between, within)`), one `effect`: a main effect or an interaction:
-    - effects with between-subject factors: subjects (with all their levels of the within-subject factors) are shuffled; with several between-subject factors, the residuals of the model without the tested effect (Freedman & Lane 1983), so that the other effects do not change the test
-    - effects of within-subject factors only: the differences between the levels of each subject (averaged over the other within-subject factors; for interactions, without the effects of lower order) are multiplied by a random sign, the same for all levels; this does not assume sphericity
-  Effects with 1 degree of freedom (only factors with 2 levels) are tested with the signed t statistic, as for `:anova_mixed` (main effect: the first level > the second; levels of the between-subject factors in the order of their first subject).
+- `:anova_factorial` with one array subjects × levels of each within-subject factor × points and the factors `between` and/or `within` and/or `covariates`: factorial ANOVA, ANCOVA or regression (see `mass_anova(x; between, within, covariates)`), one `effect`: a main effect, an interaction or a covariate:
+    - effects with between-subject factors or a covariate: subjects (with all their levels of the within-subject factors) are shuffled; with several between-subject factors or covariates, the residuals of the model without the tested effect (Freedman & Lane 1983), so that the other effects do not change the test
+    - effects of within-subject factors only: the differences between the levels of each subject (averaged over the other within-subject factors; for interactions, without the effects of lower order) are multiplied by a random sign, the same for all levels; this does not assume sphericity, but that the distribution of the differences is symmetric: with few subjects, very skewed data and unequal variances of the levels the test is too liberal
+  Effects with 1 degree of freedom (only factors with 2 levels) are tested with the signed t statistic, as for `:anova_mixed` (main effect: the first level > the second; levels of the between-subject factors in the order of their first subject; covariates: positive for a positive slope, interactions with a covariate: if the slope is larger in the first level).
 
 # Arguments
 
 - `xs::AbstractArray{<:Real}...`: data: observations × points
 - `method::Symbol=:cluster`: method: `:cluster`, `:max` or `:tfce` (see above)
-- `test::Symbol=:auto`: test (see above); `:auto`: `:ttest` for one or two arrays, `:anova` for more, `:anova_factorial` with `between` or `within`
-- `effect::Union{Symbol, Vector{Symbol}}=:interaction`: effect of `:anova_mixed`: `:between`, `:within` or `:interaction`; of `:anova_factorial`: a factor (main effect), a vector of factors (their interaction, e.g. `[:group, :stimulus]`) or `:interaction` (of all factors)
+- `test::Symbol=:auto`: test (see above); `:auto`: `:ttest` for one or two arrays, `:anova` for more, `:anova_factorial` with `between`, `within` or `covariates`
+- `effect::Union{Symbol, Vector{Symbol}}=:interaction`: effect of `:anova_mixed`: `:between`, `:within` or `:interaction`; of `:anova_factorial`: a factor (main effect), a covariate, a vector of factors (their interaction, e.g. `[:group, :stimulus]`; also with one covariate: `[:group, :age]`) or `:interaction` (of all factors; without factors: the covariate)
 - `between::NamedTuple=(;)`, `within::NamedTuple=(;)`: factors of `:anova_factorial`: the level of each subject and the numbers of levels, e.g. `between = (group = ["p", "p", "c", "c"],)`, `within = (stimulus = 2, attention = 3)`; see `mass_anova()`
+- `covariates::NamedTuple=(;)`: covariates of `:anova_factorial`: the value of each subject, e.g. `(age = [23, 41, 35, 28],)`; the effects of the factors are adjusted for them
 - `paired::Bool=false`: paired t-test (`:ttest` with two arrays)
 - `mu::Real=0`: mean under the null hypothesis (one-sample t-test)
 - `tail::Symbol=:both`: alternative hypothesis of t-tests: `:both`, `:right` (positive t values), `:left` (negative t values); F-tests are right-tailed
@@ -95,6 +96,11 @@ t = mass_perm(x, y; method = :tfce, paired = true)
 z = randn(12, 2, 3, 19, 50)
 f = mass_perm(z; method = :max, within = (stimulus = 2, attention = 3),
     effect = [:stimulus, :attention])
+# correlation with age; groups adjusted for age (ANCOVA)
+age = [21, 34, 28, 45, 52, 39, 24, 61, 33, 47, 29, 55]
+r = mass_perm(x; method = :max, covariates = (age = age,))
+a = mass_perm(x; method = :max, between = (group = repeat(["p", "c"]; inner = 6),),
+    covariates = (age = age,), effect = :group)
 ```
 
 # References
@@ -114,6 +120,7 @@ function mass_perm(
     effect::Union{Symbol, Vector{Symbol}} = :interaction,
     between::NamedTuple = (;),
     within::NamedTuple = (;),
+    covariates::NamedTuple = (;),
     paired::Bool = false,
     mu::Real = 0,
     tail::Symbol = :both,
@@ -135,7 +142,8 @@ function mass_perm(
     _check_var(
         test, [:auto, :ttest, :anova, :anova_rm, :anova_mixed, :anova_factorial], "test",
     )
-    test === :auto && !(isempty(between) && isempty(within)) && (test = :anova_factorial)
+    factors = !(isempty(between) && isempty(within) && isempty(covariates))
+    test === :auto && factors && (test = :anova_factorial)
     if test === :anova_factorial
         length(xs) == 1 || throw(
             ArgumentError(
@@ -144,8 +152,10 @@ function mass_perm(
         )
         paired && throw(ArgumentError("paired is not used with a factorial ANOVA."))
     else
-        isempty(between) && isempty(within) || throw(
-            ArgumentError("between and within are used with test = :anova_factorial."),
+        factors && throw(
+            ArgumentError(
+                "between, within and covariates are used with test = :anova_factorial.",
+            ),
         )
         effect isa Symbol ||
             throw(ArgumentError("effect must be :between, :within or :interaction."))
@@ -188,10 +198,14 @@ function mass_perm(
         )
         mix_d2 > 0 || throw(ArgumentError("Not enough observations."))
     elseif test === :anova_factorial
-        des = _mf_design(xs[1], between, within)
+        des = _mf_design(xs[1], between, within, covariates)
         fm = _mf_model(xs[1], des, _mf_effect(des, effect))
-        mix_d1, mix_d2 = fm.db * fm.dw, fm.dw * (size(xs[1], 1) - des.ng)
-        mix_d2 > 0 || throw(ArgumentError("Not enough observations."))
+        mix_d1, mix_d2 = fm.db * fm.dw, fm.dw * fm.df
+        mix_d2 > 0 || throw(
+            ArgumentError(
+                "Not enough observations$(isempty(covariates) ? "" : " (or a covariate is constant in a group)").",
+            ),
+        )
     end
     factorial = test in (:anova_mixed, :anova_factorial)
     ftest = test !== :ttest && !(factorial && mix_d1 == 1)

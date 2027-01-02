@@ -734,6 +734,7 @@ mf_x = [
     0.84 1.12 1 -0.02 0.38 -0.25
 ]
 mf_x = reshape(mf_x, 16, 2, 3)
+mf_x0 = mf_x
 mf_g = [fill(1, 4); fill(2, 3); fill(3, 5); fill(4, 4)]
 mf_b = (group = ["p", "c", "p", "c"][mf_g], sex = ["f", "f", "m", "m"][mf_g])
 mf_w = (a = 2, b = 3)
@@ -849,6 +850,103 @@ end
 @test_throws ArgumentError mass_perm(mf_x; within = mf_w, test = :anova_rm)
 @test_throws ArgumentError mass_perm(mf_x; within = mf_w, paired = true)
 @test_throws ArgumentError mass_perm(mf_x, mf_x; within = mf_w)
+
+@info "Test: mass_anova(), mass_perm(): covariates (regression, ANCOVA)"
+# the data of the factorial design above, 2 covariates; reference: R car::Anova(type = 3) (sum
+# contrasts, centered covariates), the slopes differing between the groups: group * sex * age + iq
+mc_age = [23, 41, 35, 28, 52, 47, 31, 60, 38, 26, 44, 57, 33, 49, 29, 36]
+mc_iq = [101, 95, 110, 99, 104, 120, 92, 108, 97, 115, 103, 88, 106, 111, 94, 100]
+mc_c = (age = mc_age, iq = mc_iq)
+mc_r = mass_anova(mf_x0; between = mf_b, within = mf_w, covariates = mc_c)
+@test length(mc_r) == 15 + 2 * 16 &&
+      collect(keys(mc_r))[16:20] == [:age, :group_x_age, :sex_x_age, :a_x_age, :b_x_age]
+for (e, d1, d2, f, p) in (
+    (:group, 1, 10, 2.106609604958133, 0.17730200513215),
+    (:group_x_sex, 1, 10, 0.000463084167638, 0.98325467112461),
+    (:age, 1, 10, 0.550904248816407, 0.47502111846151),
+    (:iq, 1, 10, 5.540096638782392, 0.04038214516654),
+    (:a, 1, 10, 2.805248090751519, 0.12489555636212),
+    (:a_x_age, 1, 10, 0.022533228467369, 0.88366179682574),
+    (:group_x_sex_x_a, 1, 10, 3.460556032247328, 0.09247597976803),
+    (:b, 2, 20, 2.204024895472459, 0.15663219753),
+    (:sex_x_b, 2, 20, 5.668147358784107, 0.02406026274),
+    (:b_x_iq, 2, 20, 1.048450499079462, 0.34970139884),
+    (:a_x_b_x_age, 2, 20, 0.028796912373925, 0.92513457995),
+    # separate slopes
+    (:group_x_age, 1, 7, 0.00220826239889, 0.9638320582544),
+    (:group_x_sex_x_age, 1, 7, 0.79562408901876, 0.4020245790004),
+    (:group_x_a_x_age, 1, 7, 2.59474957982509, 0.1512536147790),
+    (:sex_x_b_x_age, 2, 14, 1.64026848878576, 0.23979907938),
+    (:group_x_a_x_b_x_age, 2, 14, 3.32320649506080, 0.10696960812),
+)
+    @test mc_r[e].f[] ≈ f rtol = 1e-8
+    @test mc_r[e].p[] ≈ p rtol = 1e-8
+    @test mc_r[e].df2[] ≈ d2 * mc_r[e].eps[] && mc_r[e].df1[] ≈ d1 * mc_r[e].eps[]
+end
+@test mc_r.b.eps[] ≈ 0.6895287248 rtol = 1e-8
+@test mass_anova(mf_x0; between = mf_b, within = mf_w, covariates = mc_c,
+    sphericity = :hf).a_x_b.p[] ≈ 0.70304219273 rtol = 1e-8
+# regression: R lm(y ~ age + iq), cor.test()
+mc_y = mf_x0[:, 1, 1]
+mc_r = mass_anova(mc_y; covariates = mc_c)
+@test keys(mc_r) == (:age, :iq) && mc_r.age.slope[] ≈ -0.00543251584268 &&
+      mc_r.iq.slope[] ≈ 0.00160629944661 && mc_r.age.p[] ≈ 0.819181920958
+@test mc_r.age.r[] ≈ -0.2332735044051 / sqrt(0.2332735044051^2 + 13)
+mc_r = mass_anova(mc_y; covariates = (age = mc_age,))
+@test mc_r.age.r[] ≈ -0.0635885608264 && mc_r.age.p[] ≈ cor_test(mc_age, mc_y).p
+# missing values: as without these subjects; interaction with 2 levels: slope of the difference
+mc_x = randn(Xoshiro(1), 16, 2, 3, 20)
+mc_x[2:3, 1, 2, :] .= NaN
+mc_k = [1; 4:16]
+mc_r = mass_anova(mc_x; within = (v = 2,), covariates = (age = mc_age,))
+mc_s =
+    mass_anova(mc_x[mc_k, :, 2:2, :]; within = (v = 2,), covariates = (age = mc_age[mc_k],))
+@test all(mc_r[e][q][2:2, :] ≈ mc_s[e][q] for e in keys(mc_s) for q in keys(mc_s[e]))
+mc_d = mc_x[mc_k, 1, 2, :] .- mc_x[mc_k, 2, 2, :]
+@test mc_r.v_x_age.r[2, :] ≈ vec(cor(mc_age[mc_k], mc_d))
+@test mc_r.v_x_age.slope[2, :] ≈ vec(cov(mc_age[mc_k], mc_d)) ./ var(mc_age[mc_k])
+# errors: length, missing value, constant, not separable from the groups, names
+for c in (
+    (age = mc_age[1:3],), (age = [NaN; mc_age[2:end]],), (age = fill(3, 16),),
+    (age = mf_b.group .== "p",), (group = mc_age,), (age = mc_age, a2 = 2 .* mc_age),
+    (age = string.(mc_age),),
+)
+    @test_throws ArgumentError mass_anova(mf_x0; between = mf_b, within = mf_w,
+        covariates = c)
+end
+# permutation tests: signed t, all effects
+mc_x = randn(Xoshiro(3), 16, 2, 3, 3, 20)
+mc_x[1, 1, 2, 3, 5] = NaN
+mc_r = mass_anova(mc_x; between = mf_b, within = mf_w, covariates = mc_c)
+for e in ([:group], [:a], [:age], [:b, :iq], [:group, :age], [:a, :age], [:sex, :b])
+    local r = mass_perm(mc_x; between = mf_b, within = mf_w, covariates = mc_c, effect = e,
+        nperm = 10)
+    local f = mc_r[Symbol(join(e, "_x_"))]
+    @test (:b in e ? r.stat : r.stat .^ 2) ≈ f.f
+    haskey(f, :slope) && @test sign.(r.stat) == sign.(f.slope) == sign.(f.r)
+end
+# without other covariates: permutations of the covariate
+mc_x = randn(Xoshiro(5), 16, 3, 20)
+mc_p = mass_perm(mc_x; method = :max, covariates = (age = mc_age,), nperm = 20,
+    rng = Xoshiro(1))
+mc_rg = Xoshiro(1)
+@test mc_p.null ≈ map(1:20) do _
+    r = cor(mc_age[sortperm(randperm(mc_rg, 16))], reshape(mc_x, 16, :))
+    maximum(abs, r .* sqrt.(14 ./ (1 .- r .^ 2)))
+end
+# an effect of the age in channel 2, time points 5:12; not of the iq
+mc_x[:, 2, 5:12] .+= 0.15 .* mc_age
+for me in (:cluster, :max, :tfce)
+    local kw = (; method = me, covariates = mc_c, nperm = 200)
+    local r = mass_perm(mc_x; effect = :age, tail = :right, rng = Xoshiro(1), kw...)
+    @test all(r.mask[2, 6:11]) && !any(r.mask[[1, 3], :]) && all(r.stat[2, 6:11] .> 0)
+    @test !any(mass_perm(mc_x; effect = :iq, rng = Xoshiro(1), kw...).mask)
+end
+@test_throws ArgumentError mass_perm(mc_x; covariates = mc_c)
+@test_throws ArgumentError mass_perm(mc_x; covariates = mc_c, effect = [:age, :iq])
+@test_throws ArgumentError mass_perm(mc_x; covariates = mc_c, effect = :age, test = :ttest)
+@test_throws ArgumentError mass_perm(mc_x[1:3, :, :]; effect = :age,
+    covariates = (age = mc_age[1:3], iq = mc_iq[1:3]))
 
 @info "Test: mass_perm(; method = :max)"
 mp_x = randn(Xoshiro(21), 8, 2, 25)

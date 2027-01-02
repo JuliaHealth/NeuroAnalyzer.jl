@@ -1071,6 +1071,97 @@ end
 @test_throws ArgumentError study_stats(fd, :plv; tlim = (0, 1), wn_kw...)
 @test_throws ArgumentError study_values(fd, :psd; stats = wn_c)
 
+@info "Test: study_stats() with covariates"
+# the design of the factorial tests, a covariate of each subject
+cv_fd = deepcopy(fd)
+cv_age = [23.0, 41, 35, 28, 52, 47, 31, 60]
+cv_fd.design.age = [cv_age[s] for s = 1:8 for v = 1:2]
+cv_fd.design.score = [s + 2.5 * v for s in [3, 1, 4, 1, 5, 9, 2, 6] for v = 1:2]
+cv_Y = dropdims(mean(fd_Y; dims = 2); dims = 2)
+cv_kw = (; correction = :none)
+# regression: the Pearson correlation; the visits of each subject are averaged
+cv_r = study_stats(cv_fd, :avg; covariates = :age, condition = "fa", cv_kw...)
+cv_y = cv_Y[:, 1, 1, :, :]
+@test cv_r.test === :regression && cv_r.effect === :age && cv_r.factor == Symbol[] &&
+      cv_r.covariates == [:age] && cv_r.n == [8] && isempty(cv_r.levels)
+@test vec(cv_r.r) ≈ vec(cor(cv_age, reshape(cv_y, 8, :)))
+@test cv_r.p[3, 7] ≈ cor_test(cv_age, cv_y[:, 3, 7]).p
+@test vec(cv_r.slope) ≈ vec(cov(cv_age, reshape(cv_y, 8, :))) ./ var(cv_age)
+@test NA._study_stats_label(cv_r) == "age"
+# one group, one visit; partial correlation (the score of this visit)
+cv_s = study_stats(cv_fd, :avg; covariates = [:age, :score], effect = :score,
+    condition = "fa", session = "2", at = (group = "p",), cv_kw...)
+cv_m = mass_anova(fd_Y[1:4, 2, 1, 1, :, :];
+    covariates = (age = cv_age[1:4], score = [8.0, 6, 9, 6]))
+@test cv_s.r ≈ cv_m.score.r && cv_s.p ≈ cv_m.score.p
+@test NA._study_stats_label(cv_s) == "score (adjusted for age) (group: p)"
+# ANCOVA and the slopes of the groups
+cv_g = (group = fd_grp[1:2:end],)
+cv_m = mass_anova(cv_y; between = cv_g, covariates = (age = cv_age,))
+cv_a = study_stats(cv_fd, :avg; factor = :group, covariates = :age, condition = "fa",
+    cv_kw...)
+@test cv_a.test === :ttest_ancova && cv_a.effect === :group && cv_a.factor === :group &&
+      cv_a.levels == ["p", "c"] && cv_a.n == [4, 4] && isempty(cv_a.r)
+@test cv_a.stat .^ 2 ≈ cv_m.group.f && cv_a.p ≈ cv_m.group.p
+@test NA._study_stats_label(cv_a) == "p vs c (adjusted for age)"
+@test study_stats(cv_fd, :avg; factor = :group, covariates = :age, condition = "fa",
+    levels = ["c", "p"], cv_kw...).stat ≈ -cv_a.stat
+cv_a = study_stats(cv_fd, :avg; factor = :group, covariates = :age, condition = "fa",
+    effect = [:group, :age], cv_kw...)
+@test cv_a.stat .^ 2 ≈ cv_m.group_x_age.f && cv_a.slope ≈ cv_m.group_x_age.slope
+@test NA._study_stats_label(cv_a) == "group × age"
+# the difference between the conditions is related to the age
+cv_d = study_stats(cv_fd, :avg; factor = :condition, levels = ["fa", "ha"],
+    covariates = :age, effect = [:condition, :age], cv_kw...)
+@test vec(cv_d.r) ≈
+      vec(cor(cv_age, reshape(cv_Y[:, 1, 1, :, :] .- cv_Y[:, 1, 2, :, :], 8, :)))
+# factors with more levels: F; design with several factors
+cv_d = study_stats(cv_fd, :avg; factor = :condition, covariates = :age,
+    effect = [:condition, :age], cv_kw...)
+@test cv_d.test === :anova_ancova && isempty(cv_d.slope)
+cv_d = study_stats(cv_fd, :avg; factor = [:group, :stimulus, :attention],
+    covariates = :age, cond_design = fd_cd, effect = [:stimulus, :attention], cv_kw...)
+cv_m = mass_anova(cv_Y; between = cv_g, within = (attention = 2, stimulus = 2),
+    covariates = (age = cv_age,))
+@test cv_d.stat .^ 2 ≈ cv_m.attention_x_stimulus.f && cv_d.effect == [:stimulus, :attention]
+# permutation tests, contrasts adjusted for the covariate, windows
+cv_d = study_stats(cv_fd, :avg; factor = :group, covariates = :age, condition = "fa",
+    windows = 0.25, nperm = 50, rng = Xoshiro(1))
+@test cv_d.test === :ttest_ancova && length(cv_d.null) == 50 && size(cv_d.stat, 2) == 8
+cv_c = study_contrasts(cv_fd, :avg; factor = :group, by = :session, condition = "fa",
+    covariates = :age, correction = :fdr)
+@test all(==(:ttest_ancova), cv_c.contrasts.test) && cv_c.contrasts.n1 == [4, 4]
+# subjects without a value are left out
+cv_m = deepcopy(cv_fd)
+cv_m.design.age = [s == 2 ? missing : cv_age[s] for s = 1:8 for v = 1:2]
+cv_s = study_stats(cv_m, :avg; covariates = :age, condition = "fa", cv_kw...)
+@test cv_s.n == [7] &&
+      vec(cv_s.r) ≈ vec(cor(cv_age[[1; 3:8]], reshape(cv_y[[1; 3:8], :, :], 7, :)))
+# plots
+@test plot_study_stats(cv_r; value = :r, gui = false) isa GLMakie.Figure
+@test plot_study_stats(cv_r; value = :slope, gui = false) isa GLMakie.Figure
+@test plot_study_stats(cv_a; gui = false) isa GLMakie.Figure
+@test plot(cv_fd, :covariate, :avg; covariate = :age, condition = "fa",
+    stats = merge(cv_r, (mask = cv_r.p .<= minimum(cv_r.p),)), gui = false) isa
+      GLMakie.Figure
+@test_throws ArgumentError plot_study_stats(cv_d; value = :r, gui = false)
+@test_throws ArgumentError plot_study_stats(fd_r; value = :slope, gui = false)
+# functional connectivity: matrix of the correlations
+study_measure!(cv_fd, :fc; fun = :plv, ch = "all")
+cv_f = study_stats(cv_fd, :plv; covariates = :age, condition = "fa", cv_kw...)
+@test size(fc_matrix(cv_f; value = :r)) == (4, 4)
+# errors
+for kw in (
+    (; covariates = :xyz), (; covariates = :sex), (; covariates = :subject),
+    (; covariates = [:age, :score]), (; covariates = [:age, :age]),
+    (; covariates = :age, factor = :age), (; covariates = :age, effect = :group),
+    (; covariates = :age, group = "p"), (; factor = Symbol[]),
+    (; covariates = [:age, :score], effect = [:age, :score]),
+)
+    @test_throws ArgumentError study_stats(cv_fd, :avg; condition = "fa", cv_kw..., kw...)
+end
+@test_throws ArgumentError study_stats(cv_fd, :avg; covariates = :age, cv_kw...)
+
 @info "Test: save_study() / load_study()"
 sf = joinpath(root, "study.hdf")
 save_study(st; file_name = sf)

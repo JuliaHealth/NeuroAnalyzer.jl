@@ -21,12 +21,21 @@ The more points are tested, the lower is the power of the corrected tests. Limit
 
 Follow-up comparisons: `at` tests an effect at one level of other factors (simple effects), e.g. `factor = :session, at = (group = "p",)` (the visits within one group); all pairwise comparisons in one call: `study_contrasts()`.
 
+Covariates: numeric columns of the design table (e.g. age, symptom severity), see `mass_anova(x; between, within, covariates)`:
+
+- without `factor`: regression: the relation of the data and the covariate, e.g. `covariates = :age` (one covariate: the test of the Pearson correlation); several covariates: `effect` is the tested one, adjusted for the others (partial correlation)
+- with factors: ANCOVA: the factors are tested as above, adjusted for the covariates (at their mean), e.g. `factor = :group, covariates = :age`
+- `effect` may also be a covariate (e.g. `:age`: its slope, the same in all groups) or a vector of factors and one covariate: `[:group, :age]`: the slopes differ between the groups (ANCOVA assumes that they do not), `[:condition, :severity]`: the difference between the conditions is related to the severity
+
+Each subject has one value: a covariate that differs between the recordings of a subject is averaged (to test the relation of the changes, add the change of the covariate to the design table). Subjects without a value are left out.
+
 # Arguments
 
 - `study::NeuroAnalyzer.STUDY`
 - `kind::Symbol`: measure (`:avg`, `:psd`, `:tf`, `:itpc`, `:erds` or the name of an `:fc` or `:cor` measure, e.g. `:wpli`)
-- `factor::Union{Symbol, Vector{Symbol}}=:group`: factor, or the factors of a mixed or factorial design (see above): design columns, `:session`, `:condition` or the columns of `cond_design`
-- `effect::Union{Nothing, Symbol, Vector{Symbol}}=nothing`: effect of a mixed or factorial design: one of its factors (main effect), a vector of factors (their interaction) or `:interaction` (of all factors, default)
+- `factor::Union{Nothing, Symbol, Vector{Symbol}}=nothing`: factor, or the factors of a mixed or factorial design (see above): design columns, `:session`, `:condition` or the columns of `cond_design`; `nothing`: `:group`, with `covariates`: no factor
+- `covariates::Union{Nothing, Symbol, Vector{Symbol}}=nothing`: covariate(s) (see above): numeric columns of the design table
+- `effect::Union{Nothing, Symbol, Vector{Symbol}}=nothing`: effect of a mixed or factorial design: one of its factors (main effect), a vector of factors (their interaction) or `:interaction` (of all factors, default); also a covariate or its interaction with factors (see above)
 - `levels::Union{Nothing, Vector{String}, Vector{Vector{String}}}=nothing`: levels to compare (e.g. two of three groups, conditions or sessions), in this order; `nothing`: all levels; mixed or factorial design: a vector for each factor, its levels (in the order of `factor`; an empty vector: all levels)
 - `condition::Union{Nothing, String}=nothing`: condition (between-subject factors and `:session`); may be omitted if the measure has one condition
 - `cond_design::Union{Nothing, DataFrame}=nothing`: factors of the conditions: the column `condition` (names of the conditions; the other conditions are not used) and one column for each factor, e.g. `DataFrame(condition = ["fa", "fu", "ha", "hu"], stimulus = ["face", "face", "house", "house"], attention = ["att", "unatt", "att", "unatt"])`; not used with `condition`. If none of its factors is tested, the conditions are averaged
@@ -56,8 +65,10 @@ Named tuple:
 - `kind::Symbol`, `factor::Union{Symbol, Vector{Symbol}}`, `levels::Union{Vector{String}, Vector{Vector{String}}}`: compared levels (mixed and factorial designs: the levels of each factor)
 - `effect::Union{Symbol, Vector{Symbol}}`: the tested effect (one factor: the factor; factorial design: interactions of some of the factors as a vector)
 - `at::NamedTuple`: levels of the other factors (see above)
+- `covariates::Vector{Symbol}`
+- `r::Array{Float64}`, `slope::Array{Float64}`: effects of covariates with 1 degree of freedom: partial correlation coefficient (one covariate without factors: Pearson correlation) and regression slope (units of the data per unit of the covariate; interactions: difference of the slopes) at every point, otherwise empty
 - `measure::Symbol`: the measure (`kind`, or the name of an `:fc` or `:cor` measure)
-- `test::Symbol`: `:ttest`, `:ttest_paired`, `:anova`, `:anova_rm`, `:anova_mixed` or `:ttest_mixed` (an effect of a mixed design with 1 degree of freedom), `:anova_factorial` or `:ttest_factorial`
+- `test::Symbol`: `:ttest`, `:ttest_paired`, `:anova`, `:anova_rm`, `:anova_mixed` or `:ttest_mixed` (an effect of a mixed design with 1 degree of freedom), `:anova_factorial` or `:ttest_factorial`; with covariates: `:regression` (no factors; t statistic), `:ttest_ancova` or `:anova_ancova`
 - `n::Vector{Int64}`: number of subjects of each level (between-subject factors; mixed design: of each group; factorial design: of each combination of the levels of the between-subject factors, the first factor changes fastest) or of subjects with data of all levels (within-subject factors; the others are left out)
 - `stat::Array{Float64}`: t or F statistic at every point, shape (channel, time or frequency) or (channel, frequency, time) for `:tf`, `:itpc` and `:erds`
 - `p::Array{Float64}`: point-wise p-values (uncorrected)
@@ -109,6 +120,13 @@ st = study_stats(study, :avg; factor = [:group, :stimulus, :attention], cond_des
 # simple effect: the stimuli without attention
 st = study_stats(study, :avg; factor = :stimulus, cond_design = cd,
     at = (attention = "unatt",))
+# correlation with age in one group; map of the correlation coefficients
+st = study_stats(study, :avg; covariates = :age, condition = "target", at = (group = "p",))
+plot_study_stats(st; value = :r)
+# groups adjusted for age, equality of the slopes
+st = study_stats(study, :avg; factor = :group, covariates = :age, condition = "target")
+st = study_stats(study, :avg; factor = :group, covariates = :age, condition = "target",
+    effect = [:group, :age])
 ```
 
 # References
@@ -118,7 +136,8 @@ st = study_stats(study, :avg; factor = :stimulus, cond_design = cd,
 function study_stats(
     study::NA.STUDY,
     kind::Symbol;
-    factor::Union{Symbol, Vector{Symbol}} = :group,
+    factor::Union{Nothing, Symbol, Vector{Symbol}} = nothing,
+    covariates::Union{Nothing, Symbol, Vector{Symbol}} = nothing,
     effect::Union{Nothing, Symbol, Vector{Symbol}} = nothing,
     levels::Union{Nothing, Vector{String}, Vector{Vector{String}}} = nothing,
     condition::Union{Nothing, String} = nothing,
@@ -152,6 +171,9 @@ function study_stats(
     _check_var(tail, [:both, :right, :left], "tail")
     _check_var(sphericity, [:gg, :hf, :none], "sphericity")
     0 < alpha < 1 || throw(ArgumentError("alpha must be in (0, 1)."))
+    covs =
+        isnothing(covariates) ? Symbol[] : covariates isa Symbol ? [covariates] : covariates
+    factor = something(factor, isempty(covs) ? :group : Symbol[])
     measure = _study_kind(kind)
     m = _study_measure(study, measure)
     kind = m.kind
@@ -165,8 +187,9 @@ function study_stats(
     end
     # factors of the conditions and levels of the factors that are not tested
     fs = factor isa Symbol ? [factor] : factor
-    isempty(fs) && throw(ArgumentError("factor must not be empty."))
-    allunique(fs) || throw(ArgumentError("The factors must be different."))
+    isempty(fs) && isempty(covs) && throw(ArgumentError("factor must not be empty."))
+    allunique([fs; covs]) ||
+        throw(ArgumentError("The factors and covariates must be different."))
     cond_design = _study_cond_design(m, d, cond_design)
     d, idx, cond_design, condition = _study_at(d, idx, cond_design, condition, at, fs)
     X = collect(selectdim(m.data, 1, idx))
@@ -191,13 +214,17 @@ function study_stats(
         Base.filter(f -> f !== :condition && f in propertynames(cond_design), fs)
     isw = f -> f in (:condition, :session) || f in cf
     nw = count(isw, fs)
-    if factor isa Vector{Symbol} && !(length(fs) == 2 && nw == 1)
-        length(fs) == 1 && throw(
+    factor isa Vector{Symbol} && length(fs) == 1 &&
+        throw(
             ArgumentError("One factor must be a symbol, e.g. factor = $(repr(fs[1]))."),
         )
+    if !isempty(covs) || (factor isa Vector{Symbol} && !(length(fs) == 2 && nw == 1))
+        # one factor: a vector of its levels
+        factor isa Symbol && levels isa Vector{String} && (levels = [levels])
         return _study_stats_factorial(
             m, X, d, fs, cf, cond_design;
-            measure, lims, effect, levels, condition, group, correction, alpha, db, tail,
+            covs, measure, lims, effect, levels, condition, group, correction, alpha, db,
+            tail,
             sphericity, at,
             perm = (; nperm, cluster_alpha, tfce_e, tfce_h, ch_adj, rng),
         )
@@ -508,6 +535,9 @@ function study_stats(
         effect = !mixed ? tested :
                  eff === :interaction ? eff : tested[findfirst(==(eff), factor)],
         at = at,
+        covariates = covs,
+        r = zeros(ntuple(_ -> 0, ndims(stat))),
+        slope = zeros(ntuple(_ -> 0, ndims(stat))),
         levels = mixed ?
                  (
             factor[1] === bf ? [string.(blv), string.(lv)] :
@@ -736,11 +766,13 @@ function _study_cond_average(
 end
 
 # study_stats() of a factorial design (`X`: recordings × conditions × points of the recordings
-# `d`; `cf`: tested factors of `cond_design`; `perm`: arguments of mass_perm())
+# `d`; `cf`: tested factors of `cond_design`; `covs`: covariates; `perm`: arguments of mass_perm())
 function _study_stats_factorial(
     m, X::AbstractArray, d::DataFrame, fs::Vector{Symbol}, cf::Vector{Symbol},
     cond_design::Union{Nothing, DataFrame};
-    measure::Symbol, lims::NamedTuple, effect, levels, condition, group, correction::Symbol,
+    covs::Vector{Symbol}, measure::Symbol, lims::NamedTuple, effect, levels, condition,
+    group,
+    correction::Symbol,
     alpha::Real,
     db::Bool, tail::Symbol,
     sphericity::Symbol, at::NamedTuple, perm::NamedTuple,
@@ -748,7 +780,9 @@ function _study_stats_factorial(
     kind = m.kind
     rest = size(X)[3:end]
     isnothing(group) || throw(
-        ArgumentError("group is not used with a factorial design (see levels and at)."),
+        ArgumentError(
+            "group is not used with a factorial design or covariates (see levels and at).",
+        ),
     )
     isnothing(levels) ||
         levels isa Vector{Vector{String}} && length(levels) == length(fs) ||
@@ -774,7 +808,8 @@ function _study_stats_factorial(
         :condition in fs &&
             throw(ArgumentError("factor :condition is not used with cond_design."))
         cw = cf
-        X, cl = _study_cond_average(m, X, cond_design, cf, [lvf(f) for f in cf])
+        X, cl =
+            _study_cond_average(m, X, cond_design, cf, Vector{String}[lvf(f) for f in cf])
         for (f, l) in zip(cf, cl)
             lv[findfirst(==(f), fs)] = l
         end
@@ -855,6 +890,12 @@ function _study_stats_factorial(
     end
     # subjects of the used levels, with data of all cells
     keep = [all(>(0), @view B[k, :]) for k in axes(B, 1)]
+    # covariates of every subject (NaN: no value)
+    C = _study_covariates(d, subj, covs)
+    okc = [all(isfinite, @view C[k, :]) for k in axes(C, 1)]
+    nd = count(keep .& .!okc)
+    nd > 0 && _info("$nd subject(s) without a value of $(join(covs, ", ")) left out.")
+    keep .&= okc
     nc = prod([length(lvf(f)) for f in wf]; init = 1)
     V = reshape(Y, length(subj), nc, :)
     ok = [all(c -> !all(isnan, @view V[k, c, :]), 1:nc) for k in axes(V, 1)]
@@ -867,6 +908,7 @@ function _study_stats_factorial(
     sel = sel[sortperm([B[k, :] for k in sel])]
     Y = Y[sel, ntuple(_ -> Colon(), ndims(Y) - 1)...]
     B = B[sel, :]
+    C = C[sel, :]
     bk = [length(lvf(f)) for f in bf]
     n =
         isempty(bf) ? [length(sel)] :
@@ -887,20 +929,26 @@ function _study_stats_factorial(
     # test
     between = NamedTuple{Tuple(bf)}(Tuple(B[:, i] for i in eachindex(bf)))
     within = NamedTuple{Tuple(wf)}(Tuple(length(lvf(f)) for f in wf))
-    des = _mf_design(Y, between, within)
+    covariates = NamedTuple{Tuple(covs)}(Tuple(C[:, i] for i in eachindex(covs)))
+    des = _mf_design(Y, between, within, covariates)
     eff = _mf_effect(des, something(effect, :interaction))
-    t1 = all(f -> length(lvf(f)) == 2, eff)
+    t1 = all(f -> f in covs || length(lvf(f)) == 2, eff)
     !t1 && tail !== :both &&
         throw(ArgumentError("F-tests are right-tailed: tail must be :both."))
     permuted = correction in (:cluster, :max, :tfce)
+    fm = _mf_model(Y, des, eff)
+    fm.df > 0 || throw(
+        ArgumentError(
+            "Not enough subjects ($(length(sel)))$(isempty(covs) ? "" : " for the covariates, or a covariate is constant in a group").",
+        ),
+    )
     r = if permuted
         mass_perm(
-            Y; test = :anova_factorial, between, within, effect = eff, tail,
+            Y; test = :anova_factorial, between, within, covariates, effect = eff, tail,
             method = correction, alpha, perm...,
             ch_adj = correction === :max ? nothing : perm.ch_adj,
         )
     else
-        fm = _mf_model(Y, des, eff)
         s = zeros(length(fm.pid))
         _mf_stat(fm, t1; res = false)(s, nothing)
         df1, df2 = _mf_df(fm)
@@ -917,14 +965,22 @@ function _study_stats_factorial(
         )
     end
 
+    # slope and correlation of the covariate
+    slope, pr =
+        t1 && any(in(covs), eff) ? reshape.(_mf_slope(fm), Ref(rest)) :
+        (zeros(ntuple(_ -> 0, length(rest))), zeros(ntuple(_ -> 0, length(rest))))
+
     eff =
         length(eff) == 1 ? eff[1] :
-        length(eff) == length(fs) ? :interaction :
-        Base.filter(in(eff), fs)
+        length(eff) == length(fs) && !any(in(covs), eff) ? :interaction :
+        Base.filter(in(eff), [fs; covs])
+    slv = [string.(l) for l in lv]
     res = (
-        kind = kind, measure = measure, factor = fs, effect = eff, at = at,
-        levels = [string.(l) for l in lv],
-        test = t1 ? :ttest_factorial : :anova_factorial,
+        kind = kind, measure = measure, factor = length(fs) == 1 ? fs[1] : fs,
+        effect = eff, at = at, covariates = covs, r = pr, slope = slope,
+        levels = length(fs) == 1 ? slv[1] : slv,
+        test = isempty(covs) ? (t1 ? :ttest_factorial : :anova_factorial) :
+               isempty(fs) ? :regression : t1 ? :ttest_ancova : :anova_ancova,
         n = n, stat = r.stat, p = r.p, p_adj = r.p_adj, mask = r.mask,
         clusters = r.clusters, cluster_id = r.cluster_id, null = r.null,
         threshold = r.threshold, tfce = r.tfce, labels = m.labels, t = m.t, f = m.f,
@@ -938,6 +994,24 @@ function _study_stats_factorial(
         )
     )
     return res
+end
+
+# values of the covariates of the subjects `subj`: subjects × covariates; the mean of the recordings
+# `d` of the subject, `NaN`: a missing value
+function _study_covariates(d::DataFrame, subj::AbstractVector, covs::Vector{Symbol})
+    C = zeros(length(subj), length(covs))
+    for (i, c) in enumerate(covs)
+        c in (:subject, :session, :group, :file, :include) &&
+            throw(ArgumentError("covariates: $c is not a covariate."))
+        c in propertynames(d) || throw(ArgumentError("Design table has no column $c."))
+        eltype(d[!, c]) <: Union{Missing, Real} ||
+            throw(ArgumentError("Covariate $c must be numeric."))
+        v = [_study_subject_value(d[d.subject .== s, c]) for s in subj]
+        C[:, i] = [ismissing(x) || !isfinite(x) ? NaN : Float64(x) for x in v]
+        any(s -> !allequal(d[d.subject .== s, c]), subj) &&
+            _info("$c differs between the recordings of a subject: averaged.")
+    end
+    return C
 end
 
 """
@@ -959,7 +1033,7 @@ The contrasts use only the data of the two compared levels (paired or independen
 - `alpha::Real=0.05`: significance level
 - `cond_design::Union{Nothing, DataFrame}=nothing`: factors of the conditions, as in `study_stats()`
 - `at::NamedTuple=(;)`: one level of each of the other factors, as in `study_stats()`
-- `kwargs...`: other arguments of `study_stats()`, e.g. `condition`, `session`, `ch`, `tlim`, `windows`, `tail`, `nperm`, `ch_adj`, `rng`
+- `kwargs...`: other arguments of `study_stats()`, e.g. `condition`, `session`, `covariates` (the contrasts are adjusted for them), `ch`, `tlim`, `windows`, `tail`, `nperm`, `ch_adj`, `rng`
 
 # Returns
 
