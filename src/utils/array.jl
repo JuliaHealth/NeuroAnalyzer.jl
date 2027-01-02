@@ -86,7 +86,7 @@ Named tuple:
 
 # See also
 
-`permute()`
+`mass_perm()`
 """
 function perm_cmp(
     a1::Array{<:Real, 3},

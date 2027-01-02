@@ -194,7 +194,7 @@ import ImageFiltering: reflect
 # (in the REPL, edit() also opens source files)
 import InteractiveUtils: edit
 import LinearAlgebra: normalize, reflect!
-import StatsBase: entropy, sem, standardize, trim, trim!, zscore
+import StatsBase: entropy, standardize, trim, trim!
 import Wavelets: denoise, downsample, upsample
 
 # ------------------------------------------------------------------------------
@@ -570,8 +570,6 @@ include("process/wbp.jl")
 # stats
 include("stats/bootstrap.jl")
 include("stats/ci.jl")
-include("stats/correlation.jl")
-include("stats/crit.jl")
 include("stats/descriptive.jl")
 include("stats/effect_size.jl")
 include("stats/linreg.jl")
@@ -580,13 +578,9 @@ include("stats/mass.jl")
 include("stats/mass_factorial.jl")
 include("stats/mass_perm.jl")
 include("stats/misc.jl")
-include("stats/outliers.jl")
-include("stats/p.jl")
 include("stats/pca.jl")
 include("stats/random_forest.jl")
-include("stats/se.jl")
 include("stats/summary.jl")
-include("stats/zscore.jl")
 
 # analyze
 include("analyze/acor.jl")

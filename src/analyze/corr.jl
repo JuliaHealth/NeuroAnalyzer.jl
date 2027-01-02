@@ -24,7 +24,7 @@ Compute the Pearson correlation between paired channels across two NEURO objects
 
 # See also
 
-`plot(connectivity)`, `corm()`, `covm()`, `cosim()`, `cor_test()`
+`plot(connectivity)`, `corm()`, `covm()`, `cosim()`
 
 # Examples
 
@@ -103,7 +103,7 @@ Compute the Pearson correlation between all channel pairs within a NEURO object.
 
 # See also
 
-`plot(connectivity)`, `corm()`, `covm()`, `cosim()`, `cor_test()`
+`plot(connectivity)`, `corm()`, `covm()`, `cosim()`
 """
 function corr(
     obj::NA.NEURO;

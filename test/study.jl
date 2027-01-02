@@ -1085,7 +1085,9 @@ cv_y = cv_Y[:, 1, 1, :, :]
 @test cv_r.test === :regression && cv_r.effect === :age && cv_r.factor == Symbol[] &&
       cv_r.covariates == [:age] && cv_r.n == [8] && isempty(cv_r.levels)
 @test vec(cv_r.r) ≈ vec(cor(cv_age, reshape(cv_y, 8, :)))
-@test cv_r.p[3, 7] ≈ cor_test(cv_age, cv_y[:, 3, 7]).p
+@test cv_r.p[3, 7] ≈ NA.HypothesisTests.pvalue(
+    NA.HypothesisTests.CorrelationTest(cv_age, cv_y[:, 3, 7]),
+)
 @test vec(cv_r.slope) ≈ vec(cov(cv_age, reshape(cv_y, 8, :))) ./ var(cv_age)
 @test NA._study_stats_label(cv_r) == "age"
 # one group, one visit; partial correlation (the score of this visit)

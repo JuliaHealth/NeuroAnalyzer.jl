@@ -14,10 +14,6 @@ m2 = [7 6 5; 4 3 2]
 a1 = ones(2, 3, 2)
 a2 = zeros(2, 3, 2)
 
-@info "Test: zscore()"
-@test zscore([1, 2, 3]) == [-1.0, 0.0, 1.0]
-@test zscore(1, 2.0, 3) == -0.3333333333333333
-
 @info "Test: infcrit()"
 x = 1:10
 y = 1:10
@@ -29,44 +25,13 @@ R2, R2adj, aic, bic = infcrit(m)
 @test aic == GLM.aicc(m) == -644.2952199530463
 @test bic == GLM.bic(m) == -647.3874646740642
 
-@info "Test: outlier_detect()"
-@test grubbs([1, 2, 3, 4, 5, 6, 100]) == true
-@test outlier_detect(ones(10)) == zeros(10)
-@test outlier_detect(ones(10); method = :z) == zeros(10)
-@test outlier_detect([zeros(20); 100.0]; method = :z) == [zeros(Bool, 20); true]
-
-@info "Test: cor_test()"
-_, _, _, _, df, _ = cor_test(ones(5), zeros(5))
-@test df == 3
-
-@info "Test: moe()"
-@test moe(100) == 0.1
-@test moe(rand(100)) == 0.1
-
 @info "Test: rng()"
 @test rng(1:5) == 4
-
-@info "Test: mrng()"
-@test mrng(1:5) == 3.0
-
-@info "Test: sem()"
-@test sem(1:5) ≈ 0.7071067811865476
-
-@info "Test: semd()"
-@test NA.semd(1:5) == 0.886004796826744
-
-@info "Test: sem_diff()"
-@test sem_diff(1:5, 2:6) == 1.0
-# unequal lengths: pooled SD × √(1/n1 + 1/n2)
-@test sem_diff(1:5, 1:3) ≈ sqrt((4 * 2.5 + 2 * 1.0) / 6 * (1 / 5 + 1 / 3))
 
 @info "Test: linreg()"
 _, _, c, _, _, _, _ = NA.linreg(ones(100), zeros(100))
 @test c[1] == 0.0
 @test isnan(c[2])
-
-@info "Test: norminv()"
-@test norminv(0.5) == 0.0
 
 @info "Test: summary_stats()"
 st = summary_stats([1, 2.5, 3, NaN, 4, missing, 5.1])
@@ -90,37 +55,9 @@ df = summary_stats(x, [x; NaN; 7], rand(12); g = ["g1", "g2", "g3"], d = 2)
 @info "Test: cimd()"
 @test cimd(collect(1:100)) == (40.0, 61.0)
 
-@info "Test: cir()"
-@test cir(r = 0.5, n = 50) == (0.2574878607682835, 0.6832563020988138)
-@test cir(r = -0.5, n = 50) == (-0.6832563020988138, -0.2574878607682835)
-@test cir([1, 2, 3, 4], [1, 2, 3.1, 4]) == (0.9660280689153002, 0.9999863933445201)
-
-@info "Test: p2z()"
-@test p2z(0.05, twotailed = false) == 1.6448536269514717
-@test p2z(0.05, twotailed = true) == 1.9599639845400576
-
 @info "Test: distance()"
 @test NA.distance((0, 0), (1, 1)) == 1.4142135623730951
 @test NA.distance((0, 0, 0), (1, 2, 2)) == 3.0
-
-@info "Test: count_thresh()"
-m = [1 4 7; 2 5 8; 3 6 9]
-@test count_thresh(m, t = 4, t_type = :eq) == (x_t = [0 1 0; 0 0 0; 0 0 0], n = 1)
-@test count_thresh(m, t = 4, t_type = :g) == (x_t = [0 0 1; 0 1 1; 0 1 1], n = 5)
-@test count_thresh(m, t = 4, t_type = :geq) == (x_t = [0 1 1; 0 1 1; 0 1 1], n = 6)
-@test count_thresh(m, t = 4, t_type = :l) == (x_t = [1 0 0; 1 0 0; 1 0 0], n = 3)
-@test count_thresh(m, t = 4, t_type = :leq) == (x_t = [1 1 0; 1 0 0; 1 0 0], n = 4)
-
-@info "Test: crit_z()"
-@test crit_z(0.05, twotailed = false) == 1.6448536269514717
-@test crit_z(0.05, twotailed = true) == 1.9599639845400576
-
-@info "Test: crit_t()"
-@test crit_t(20, 0.05, twotailed = false) == 1.7247182429207868
-@test crit_t(20, 0.05, twotailed = true) == 2.0859634472658644
-
-@info "Test: z2p()"
-@test z2p(1.0) == 0.15865525393145702
 
 @info "Test: bootstrap_ci()"
 x = rand(10, 100)
@@ -136,88 +73,11 @@ s = bootstrap_stat(x; f = "abs(maximum(obj))")
 s = bootstrap_stat(x; n1 = 100, f = v -> abs(maximum(v)))
 @test length(s) == 100 && all(s .> 0)
 
-@info "Test: cip()"
-@test cip(0.5, 10) == (0.19010248384771866, 0.8098975161522813)
-
 @info "Test: cl2z()"
 @test cl2z(0.95) == 1.9599639845400576
 
-@info "Test: permute()"
-s = NA.permute(rand(5), 10)
-@test size(s) == (10, 5)
-s = NA.permute(rand(4, 8), 10)
-@test size(s) == (10, 4, 8)
-s = NA.permute(rand(2, 4, 8), 10)
-@test size(s) == (10, 2, 4, 8)
-
-@info "Test: r2f()"
-@test rfz(0.201) == 0.20377443815685448
-
-@info "Test: r1r2_zscore()"
-@test r1r2_zscore(r1 = 0.3, r2 = 0.6, n1 = 50, n2 = 50) == -1.8597036746544668
-
-@info "Test: varp()"
-@test varp(0.5, 10) == 0.025
-
-@info "Test: varc()"
-@test varc([0, 1, 2, 3], [2, 8, 27, 45]) == 0.589129780186691
-
-@info "Test: stdp()"
-@test stdp(0.5, 10) == 0.15811388300841897
-
-@info "Test: stdc()"
-@test stdc([0, 1, 2, 3], [2, 8, 27, 45]) == 0.7675479009069669
-
-@info "Test: sep()"
-@test sep(0.5, 10) == 0.15811388300841897
-
-@info "Test: sep_diff()"
-@test sep_diff(0.5, 0.6, 10, 15) == 0.2024845673131659
-
-@info "Test: sen()"
-@test sen(25) == 5
-
-@info "Test: sen_diff()"
-@test sen_diff(10, 15) == 5
-
 @info "Test: rmna()"
 @test NA.rmna([1, NaN, 2.0, missing]) == [1.0, 2.0]
-
-@info "Test: cim()"
-@test cim([1, 2, 3, 4], d = :t) == (0.4457397432394794, 4.554260256760521)
-@test cim([1, 2, 3, 4], d = :z) == (1.2348486881183376, 3.765151311881662)
-# one-sided: lower / upper confidence bound with the one-tailed critical value
-e1 = crit_t(3, 0.05; twotailed = false) * sem([1, 2, 3, 4])
-@test cim([1, 2, 3, 4]; twotailed = false) == (2.5 - e1, Inf)
-@test cim([1, 2, 3, 4]; twotailed = false, tail = :upper) == (-Inf, 2.5 + e1)
-@test_throws ArgumentError cim([1, 2, 3, 4]; twotailed = false, tail = :both)
-
-@info "Test: t2p()"
-@test t2p(2, df = 2, twotailed = true) == 0.18350341907227394
-
-@info "Test: chi2p()"
-@test chi2p(2, df = 2) == 0.36787944117144233
-
-@info "Test: f2p()"
-@test f2p(2, df1 = 4, df2 = 3) == 0.2978022709324748
-
-@info "Test: crit_chi()"
-@test crit_chi(10) == 3.94029913611906
-
-@info "Test: cis()"
-@test cis([1, 2, 3, 4]) == (0.7313348599303633, 4.813533834942627)
-# Base.cis() for numbers is unchanged
-@test cis(0.0) == 1.0 + 0.0im
-
-@info "Test: civ()"
-@test civ([1, 2, 3, 4]) == (0.5348506773493641, 23.17010798013747)
-@test cis([1, 2, 3, 4]) == sqrt.(civ([1, 2, 3, 4]))
-
-@info "Test: p2o()"
-@test p2o(0.5) == 1.0
-
-@info "Test: o2p()"
-@test o2p(1.0) == 0.5
 
 @info "Test: pcacomp()"
 m = rand(4, 5)
@@ -237,29 +97,13 @@ p = pcacomp(df, names(df))
 @test npca(m, type = :var, value = 0.9) <= size(m, 2)
 @test npca(m, type = :eig, value = 1) <= size(m, 2)
 
-@info "Test: arf()"
-df = DataFrame(:sex=>["F", "M", "F", "M", "F"], :group=>[1, 2, 1, 2, 2])
-@test arf(df, :sex) == [3.0 2.0 5.0; 0.6 0.4 1.0; 60.0 40.0 100.0]
-@test arf(df, :group) == [2.0 3.0 5.0; 0.4 0.6 1.0; 40.0 60.0 100.0]
-
 ##
 ## values: SciPy 1.17 references (scipy.stats) and formulas
 ##
 
-@info "Test: cor_test() values"
+@info "Test: linreg() values"
 x = [1.0, 2, 3, 4, 5, 6, 7, 8]
 y = [2.0, 1, 4, 3, 7, 8, 6, 9]
-# scipy.stats.pearsonr: r, p, 95% CI (Fisher z); t = r √(df / (1 - r²))
-ct = cor_test(x, y)
-@test ct.r ≈ 0.8964214570007951
-@test ct.p ≈ 0.002566766096253243 rtol = 1e-6
-@test collect(ct.rc) ≈ [0.520608645286509, 0.9812527738012913] rtol = 1e-6
-@test ct.ts[1] ≈ 4.95433694306862
-@test ct.df == 6
-@test_throws ArgumentError cor_test(x, y[1:7])
-@test_throws ArgumentError cor_test(x[1:3], y[1:3])
-
-@info "Test: linreg() values"
 # scipy.stats.linregress
 lr = NA.linreg(x, y)
 @test lr.c ≈ [0.17857142857142883, 1.0714285714285714]
@@ -269,29 +113,6 @@ lr = NA.linreg(x, y)
 @test lr.lf ≈ lr.c[1] .+ lr.c[2] .* x
 @test_throws ArgumentError NA.linreg(x, y[1:7])
 
-@info "Test: rfz() / r1r2_zscore() values"
-@test rfz(0.5) ≈ atanh(0.5)
-@test isfinite(rfz(1.0)) && rfz(1.0) > 10
-@test r1r2_zscore(r1 = 0.5, r2 = 0.5, n1 = 20, n2 = 30) == 0.0
-@test_throws ArgumentError rfz(1.5)
-@test_throws ArgumentError r1r2_zscore(r1 = 0.3, r2 = 0.6, n1 = 3, n2 = 50)
-
-@info "Test: ses() / sek() / semd() values"
-# SE of skewness and kurtosis, n = 10: 0.687, 1.334 (standard tables)
-@test ses(10) ≈ 0.6870429186215167
-@test sek(10) ≈ 1.334248769989982
-@test ses(collect(1:10)) == ses(10)
-@test sek(collect(1:10)) == sek(10)
-# SEK = 2 SES √((n² - 1) / ((n - 3)(n + 5)))
-@test sek(25) ≈ 2 * ses(25) * sqrt((25^2 - 1) / (22 * 30))
-@test_throws ArgumentError ses(2)
-@test_throws ArgumentError sek(3)
-@test_throws ArgumentError ses([1.0, 2.0])
-@test NA.semd(x) ≈ 1.253 * std(x) / sqrt(8)
-@test sep(0.2, 100) ≈ 0.04
-@test sen_diff(9, 16) == 5.0
-@test_throws ArgumentError sep(1.2, 10)
-
 @info "Test: cmp_stat()"
 d = collect(1.0:10.0)
 @test cmp_stat(d, 7.5) == 0.3
@@ -299,22 +120,6 @@ d = collect(1.0:10.0)
 @test cmp_stat(d, 0.0) == 1.0
 @test_throws ArgumentError cmp_stat(d, 1.0; type = :x)
 @test_throws ArgumentError cmp_stat(Float64[], 1.0)
-
-@info "Test: outlier_detect() / grubbs() values"
-x = [1.0, 2, 3, 4, 5, 6, 30]
-# G = (max - mean) / SD = 2.2355 > critical 2.0200 (two-sided, α = 0.05, n = 7)
-@test grubbs(x)
-@test grubbs(x; t = 1)
-@test !grubbs(x; t = -1)
-@test !grubbs([1.0, 2, 3, 4, 5, 6, 7])
-@test_throws ArgumentError grubbs(x[1:6])
-@test_throws ArgumentError grubbs(x; t = 2)
-@test outlier_detect(x; method = :iqr) == [false, false, false, false, false, false, true]
-@test outlier_detect(x; method = :g) == [false, false, false, false, false, false, true]
-@test outlier_detect(vcat(-30.0, x[1:6]); method = :g) ==
-      [true, false, false, false, false, false, false]
-@test_throws ArgumentError outlier_detect(x[1:5]; method = :g)
-@test_throws ArgumentError outlier_detect(x; method = :x)
 
 @info "Test: pcacomp() / npca() values"
 m = [
@@ -387,23 +192,6 @@ s_rng = randn(NA.Random.Xoshiro(5), 4, 20)
 bm = NA._bootstrap_means(repeat([1.0, 2.0], 1, 4), 5, 3)
 @test bm ≈ repeat([1.0 2.0], 5)
 
-@info "Test: permute() values"
-# cyclic shifts: every row is a rotation of the input
-s = collect(1.0:5.0)
-pm = NA.permute(s, 20)
-@test all(any(circshift(s, k) == pm[i, :] for k = 1:4) for i = 1:20)
-pm = NA.permute([1.0 2 3; 4 5 6], 5)
-@test all(sort(pm[i, 2, :]) == [4.0, 5, 6] for i = 1:5)
-for dims_rng in ((20,), (3, 20), (3, 20, 4))
-    local x_rng = reshape(collect(1.0:prod(dims_rng)), dims_rng)
-    @test NA.permute(x_rng, 10; rng = NA.Random.Xoshiro(1)) ==
-          NA.permute(x_rng, 10; rng = NA.Random.Xoshiro(1))
-    @test NA.permute(x_rng, 10; rng = NA.Random.Xoshiro(1)) !=
-          NA.permute(x_rng, 10; rng = NA.Random.Xoshiro(2))
-end
-@test_throws ArgumentError NA.permute([1.0], 5)
-@test_throws ArgumentError NA.permute(s, 0)
-
 @info "Test: cimd() values"
 # order statistics: ranks n/2 ∓ 1.96 √n / 2 (n = 100 → 40, 61)
 x = collect(1.0:100.0)
@@ -447,15 +235,7 @@ end
 @test_throws ArgumentError make_table(header = ["A" "B"], data = Any[1 2 3])
 
 @info "Test: misc values"
-@test zscore(5, 3, 2) == 1.0
-@test moe(400) == 0.05
 @test rng([3.0, -1.0, 7.0]) == 8.0
-@test mrng([3.0, -1.0, 7.0]) == 3.0
-@test p2o(0.75) == 3.0
-@test o2p(3.0) == 0.75
-@test norminv(0.975) ≈ 1.959963984540054
-@test z2p(1.959963984540054; twotailed = true) ≈ 0.05
-@test p2z(z2p(1.3)) ≈ 1.3 || p2z(z2p(1.3); twotailed = false) ≈ 1.3
 @test distance((1, 2, 3), (1, 2, 3)) == 0.0
 
 @info "Test: p_adjust() / mass_ttest() / mass_anova() / mass_anova_rm() / mass_perm()"
@@ -893,7 +673,8 @@ mc_r = mass_anova(mc_y; covariates = mc_c)
       mc_r.iq.slope[] ≈ 0.00160629944661 && mc_r.age.p[] ≈ 0.819181920958
 @test mc_r.age.r[] ≈ -0.2332735044051 / sqrt(0.2332735044051^2 + 13)
 mc_r = mass_anova(mc_y; covariates = (age = mc_age,))
-@test mc_r.age.r[] ≈ -0.0635885608264 && mc_r.age.p[] ≈ cor_test(mc_age, mc_y).p
+@test mc_r.age.r[] ≈ -0.0635885608264 &&
+      mc_r.age.p[] ≈ pvalue(CorrelationTest(float.(mc_age), mc_y))
 # missing values: as without these subjects; interaction with 2 levels: slope of the difference
 mc_x = randn(Xoshiro(1), 16, 2, 3, 20)
 mc_x[2:3, 1, 2, :] .= NaN
@@ -997,8 +778,8 @@ es_r = mass_anova(mf_x0; between = mf_b, within = mf_w, covariates = mc_c)
 )
 es_e = effect_size(mass_anova(mc_y; covariates = (age = mc_age,)).age)
 @test es_e.type === :r && es_e.es[] ≈ cor(mc_age, mc_y)
-@test (es_e.lo[], es_e.hi[]) == cir(mc_age, mc_y) ||
-      collect((es_e.lo[], es_e.hi[])) ≈ collect(cir(mc_age, mc_y))
+@test [es_e.lo[], es_e.hi[]] ≈
+      tanh.(atanh(cor(mc_age, mc_y)) .+ [-1, 1] .* NA.cl2z(0.95) ./ sqrt(13))
 @test effect_size(es_r.age; type = :eta2).es[] ≈ es_r.age.r[]^2
 # coverage of the 95% confidence intervals: d = 0.8 (12 + 10 observations), η² = 0.2 (3 groups)
 es_a, es_b = randn(Xoshiro(3), 12, 4000) .+ 0.8, randn(Xoshiro(4), 10, 4000)

@@ -35,15 +35,11 @@ const NA = NeuroAnalyzer
 
 @info "Running NeuroAnalyzer Aqua code analysis.."
 
-# methods that deliberately extend functions of Base / StatsBase for Base types:
-# - `cis(x::AbstractVector)` (confidence interval of SD)
+# methods that deliberately extend functions of Base for Base types:
 # - `summary(x1, x2, xs...)` (multi-group summary)
-# - `zscore(x::Real, m, sd)` (z-score of a single value)
 Aqua.test_all(
     NA;
-    piracies = (treat_as_own = [Base.cis,
-        Base.summary,
-        NA.zscore],),
+    piracies = (treat_as_own = [Base.summary],),
 )
 
 @info "Running NeuroAnalyzer JET code analysis.."
