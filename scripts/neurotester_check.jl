@@ -400,7 +400,7 @@ function system_linux!(d::Dict{String, Any})::Nothing
             push!(drivers, basename(realpath(link)))
     end
     d["gpu_driver"] = unique(drivers)
-    m = match(r"Kernel Module\D*([\d.]+)", contents("/proc/driver/nvidia/version"))
+    m = match(r"Kernel Module.*?\s(\d+(?:\.\d+)+)", contents("/proc/driver/nvidia/version"))
     isnothing(m) || (d["nvidia_driver"] = String(m[1]))
     d["cpu_governor"] = contents("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
     d["power_profile"] = output(`powerprofilesctl get`)
@@ -708,6 +708,15 @@ function timing(dir::String, name::String, block::String, rate::Float64)
             i = findfirst(>=(k * step), last)
             return !isnothing(i) && dropped[idx[i]] > 0
         end
+        # after a delayed frame the pictures cannot be shown faster than one per refresh: if more flips
+        # are logged, their times are too early, at least by this time (ms)
+        n = 12
+        x = [
+            (t[i] + n / rate - t[i + n]) * 1000 for
+            i in idx if
+            dropped[i] > 0 && i + n <= idx[end] && all(==(0), dropped[(i + 1):(i + n)])
+        ]
+        isempty(x) || (r["ahead"] = rounded(median(x)))
     end
     return r
 end
@@ -911,6 +920,13 @@ function problems(d::Dict{String, Any})::Vector{String}
         p,
         "the picture is shown about $(round(x; digits = 1)) ms after the logged flip: the response times are too long, do not use this mode for experiments",
     )
+    # XWayland with the times of the driver (NVIDIA): in older reports this was not calculated
+    early = get(get(d, "late", Dict()), "ahead", d["mode"] == "xwayland" ? frame / 2 : 0.0)
+    isnan(x) && get(d, "sync", "") == "swap" && early > frame / 4 &&
+        push!(
+            p,
+            "the flips are logged too early, probably by one frame or more: the response times are too long, do not use this mode for experiments",
+        )
     if haskey(d, "sound")
         s = d["sound"]
         haskey(s, "error") && push!(p, "sound: $(s["error"])")
@@ -1050,6 +1066,7 @@ function compare(io::IO, reports::Vector{Dict{String, Any}})::Nothing
         "Steady: SD of the interval (ms)" => ("steady", "interval_sd"),
         "Steady: longest interval (ms)" => ("steady", "interval_max"),
         "Late: detected, of $N_LATE" => ("late", "detected"),
+        "Late: flips logged too early, at least (ms)" => ("late", "ahead"),
         "Gamma: dropped frames" => ("gamma", "dropped"),
         "Gamma: SD of the interval (ms)" => ("gamma", "interval_sd"),
         "Picture shown after the logged flip (ms)" => ("shown_after",),
