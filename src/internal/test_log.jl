@@ -208,7 +208,7 @@ end
 function _test_log_info(w::TESTWINDOW; interrupted::Bool)::Nothing
     info = Dict{String, Any}(
         string(k) => v for (k, v) in w.header if
-                           !(v isa Union{Ptr, Base.Process})
+                           !(v isa Union{Ptr, Base.Process, _TestPresent})
     )
     info["refresh_rate"] = w.refresh_rate
     info["sync"] = string(w.sync)

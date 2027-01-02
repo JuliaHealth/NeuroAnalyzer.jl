@@ -231,24 +231,176 @@ function _test_oml(w::TESTWINDOW; wait::Bool)::Tuple{Float64, Int64}
     return (t, sbc[])
 end
 
-# request a flip and read the keyboard until it is completed; returns its time
+# read the keyboard until the requested flip is completed; false: the test was aborted
 # While the window is not visible (minimized, covered, on another desktop) flips are not completed:
 # the test is paused, but can be aborted. Blocking functions must not be called then.
-function _test_flip_oml!(w::TESTWINDOW)::Float64
-    _, n = _test_oml(w; wait = false)
-    GLMakie.GLFW.SwapBuffers(GLMakie.to_native(w.screen))
+function _test_wait_flip!(completed::Function, w::TESTWINDOW)::Bool
     start = _test_time(w)
     paused = false
     while !w.aborted
         _test_input!(w)
-        _, k = _test_oml(w; wait = false)
-        k > n && return _test_oml(w; wait = true)[1]
+        completed() && return true
         if !paused && _test_time(w) - start > 0.5
             paused = true
             _warn("The test window is not visible: the test is paused.")
         end
         Libc.systemsleep(paused ? 0.01 : 0.0003)
     end
+    return false
+end
+
+# request a flip and wait until it is completed; returns its time
+function _test_flip_oml!(w::TESTWINDOW)::Float64
+    _, n = _test_oml(w; wait = false)
+    GLMakie.GLFW.SwapBuffers(GLMakie.to_native(w.screen))
+    _test_wait_flip!(() -> _test_oml(w; wait = false)[2] > n, w) || return _test_time(w)
+    return _test_oml(w; wait = true)[1]
+end
+
+# Flip times reported by the X server to any program that asks for them (Present extension), for
+# graphics drivers without GLX_OML_sync_control (NVIDIA). The driver must send its pictures with this
+# extension: this is checked when the window is opened.
+mutable struct _TestPresent
+    connection::Ptr{Cvoid} # own connection to the X server; C_NULL: closed
+    window::UInt32         # X window
+    requested::Int64       # requested flips
+    n::Int64               # completed flips
+    ust::UInt64            # time of the last one, μs, the clock of time_ns() on Linux
+end
+
+# ask for the times of the flips; nothing: not available
+function _test_present(win::GLMakie.GLFW.Window)::Union{Nothing, _TestPresent}
+    Sys.islinux() && Xorg_libxcb_jll.is_available() || return nothing
+    G = GLMakie.GLFW
+    G.GetPlatform() == G.PLATFORM_X11 || return nothing
+    id = ccall(
+        (:glfwGetX11Window, GLMakie.GLFW.libglfw),
+        Culong,
+        (GLMakie.GLFW.Window,),
+        win,
+    )
+    xcb = Xorg_libxcb_jll.libxcb_handle
+    present = Xorg_libxcb_jll.libxcb_present_handle
+    c = ccall(
+        Libc.Libdl.dlsym(xcb, :xcb_connect),
+        Ptr{Cvoid},
+        (Ptr{Cvoid}, Ptr{Cvoid}),
+        C_NULL,
+        C_NULL,
+    )
+    p = _TestPresent(c, UInt32(id), 0, 0, 0)
+    finalizer(_test_present_close!, p)
+    # does the server have the extension?
+    extension = ccall(
+        Libc.Libdl.dlsym(xcb, :xcb_get_extension_data),
+        Ptr{UInt8},
+        (Ptr{Cvoid}, Ptr{Cvoid}),
+        c, Libc.Libdl.dlsym(present, :xcb_present_id),
+    )
+    # byte 8 of the answer: present
+    if _test_present_error(p) || extension == C_NULL || unsafe_load(extension, 9) == 0
+        _test_present_close!(p)
+        return nothing
+    end
+    event = ccall(Libc.Libdl.dlsym(xcb, :xcb_generate_id), UInt32, (Ptr{Cvoid},), c)
+    ccall(
+        Libc.Libdl.dlsym(present, :xcb_present_select_input),
+        Cuint,
+        (Ptr{Cvoid}, UInt32, UInt32, UInt32),
+        c, event, p.window, 2, # XCB_PRESENT_EVENT_MASK_COMPLETE_NOTIFY
+    )
+    ccall(Libc.Libdl.dlsym(xcb, :xcb_flush), Cint, (Ptr{Cvoid},), c)
+    return p
+end
+
+_test_present_error(p::_TestPresent)::Bool =
+    ccall(
+        Libc.Libdl.dlsym(Xorg_libxcb_jll.libxcb_handle, :xcb_connection_has_error),
+        Cint,
+        (Ptr{Cvoid},),
+        p.connection,
+    ) != 0
+
+function _test_present_close!(p::_TestPresent)::Nothing
+    p.connection == C_NULL && return nothing
+    xcb = Xorg_libxcb_jll.libxcb_handle
+    ccall(Libc.Libdl.dlsym(xcb, :xcb_disconnect), Cvoid, (Ptr{Cvoid},), p.connection)
+    p.connection = C_NULL
+    return nothing
+end
+
+# read the messages of the X server, without waiting; returns the number of completed flips
+function _test_present_read!(p::_TestPresent)::Int64
+    poll = Libc.Libdl.dlsym(Xorg_libxcb_jll.libxcb_handle, :xcb_poll_for_event)
+    while true
+        e = ccall(poll, Ptr{UInt8}, (Ptr{Cvoid},), p.connection)
+        e == C_NULL && return p.n
+        # xcb_present_complete_notify_event_t: type of the event (35: of an extension), type within
+        # the extension (1: completed), kind (0: picture) and time
+        if unsafe_load(e, 1) & 0x7f == 35 &&
+           unsafe_load(Ptr{UInt16}(e + 8)) == 1 && unsafe_load(e, 11) == 0
+            p.n += 1
+            p.ust = unsafe_load(Ptr{UInt64}(e + 24))
+        end
+        Libc.free(e)
+    end
+end
+
+# time of the last completed flip, in s
+_test_present_time(w::TESTWINDOW)::Float64 =
+    (Int64((w.header[:present]::_TestPresent).ust) * 1000 - Int64(w.t0)) / 1e9
+
+# does the X server report the flips of this window? they must be completed one after another
+function _test_present_works(w::TESTWINDOW; n::Int64 = 5)::Bool
+    p = w.header[:present]::_TestPresent
+    # the number of requested flips must agree with that of completed ones, or all flips would be logged
+    # one frame too early: pictures shown by GLMakie when the window was opened are completed only now
+    resync! = function ()
+        Libc.systemsleep(0.1)
+        p.requested = _test_present_read!(p)
+        return nothing
+    end
+    resync!()
+    for _ = 1:n
+        GLMakie.render_frame(w.screen)
+        p.requested += 1
+        GLMakie.GLFW.SwapBuffers(GLMakie.to_native(w.screen))
+        # the first flips may wait until the window is shown
+        start = _test_time(w)
+        while _test_present_read!(p) < p.requested
+            _test_time(w) - start > 0.5 && return false
+            GLMakie.GLFW.PollEvents()
+            Libc.systemsleep(0.0003)
+        end
+        # the times must be on the clock of time_ns()
+        abs(_test_time(w) - _test_present_time(w)) < 1 || return false
+    end
+    resync!()
+    return true
+end
+
+# request a flip and wait until it is completed; returns its time
+function _test_flip_present!(w::TESTWINDOW)::Float64
+    p = w.header[:present]::_TestPresent
+    # all flips are counted: a message that comes late is not taken for that of the next flip
+    p.requested = max(p.requested, _test_present_read!(p)) + 1
+    GLMakie.GLFW.SwapBuffers(GLMakie.to_native(w.screen))
+    _test_wait_flip!(() -> _test_present_read!(p) >= p.requested, w) || return _test_time(w)
+    return _test_present_time(w)
+end
+
+# Flip without the times of the display system. The driver may return before the picture is shown; the
+# next one cannot be drawn until then, so a single pixel of it is drawn and waited for.
+function _test_flip_swap!(w::TESTWINDOW)::Float64
+    GLMakie.GLFW.SwapBuffers(GLMakie.to_native(w.screen))
+    if Sys.islinux()
+        GLMakie.glBindFramebuffer(GLMakie.GL_FRAMEBUFFER, 0)
+        GLMakie.glEnable(GLMakie.GL_SCISSOR_TEST)
+        GLMakie.glScissor(0, 0, 1, 1)
+        GLMakie.glClear(GLMakie.GL_COLOR_BUFFER_BIT)
+        GLMakie.glDisable(GLMakie.GL_SCISSOR_TEST)
+    end
+    GLMakie.glFinish()
     return _test_time(w)
 end
 
@@ -598,12 +750,9 @@ function _test_flip!(w::TESTWINDOW; poll::Bool = true)::Float64
         GLMakie.glFinish()
         t = _test_flip_timer!(w)
     else
-        t = NaN
-        if w.sync === :oml
-            t = _test_flip_oml!(w)
-        else
-            GLMakie.GLFW.SwapBuffers(GLMakie.to_native(w.screen))
-        end
+        t =
+            w.sync === :oml ? _test_flip_oml!(w) :
+            w.sync === :present ? _test_flip_present!(w) : _test_flip_swap!(w)
         if isnan(t)
             # the time when the driver has finished the frame
             GLMakie.glFinish()
@@ -816,8 +965,31 @@ function _test_measure!(w::TESTWINDOW, nominal::Float64; n::Int64 = 120)::Nothin
             )
             w.refresh_rate = rate
         end
+        if w.sync !== :timer
+            t = _test_ahead!(w)
+            w.header[:flips_ahead_ms] = round(1000 * t; digits = 3)
+            # :oml with XWayland: not yet checked on a real monitor, only saved
+            w.sync !== :oml && t > 0.25 / w.refresh_rate &&
+                _warn(
+                    "The flips are logged before the picture is shown (by at least $(round(Int64, 1000 * t)) ms): response times will be too long, do not measure them in this display mode.",
+                )
+        end
     end
     return nothing
+end
+
+# How much too early are the flips logged, at least (s)? After a delayed frame the pictures cannot be
+# shown faster than one per refresh: if the flips are logged faster, the driver returns from them
+# before the pictures are shown.
+function _test_ahead!(w::TESTWINDOW; n::Int64 = 12, repeats::Int64 = 3)::Float64
+    return median(map(1:repeats) do _
+        Libc.systemsleep(2.4 / w.refresh_rate)
+        from = _test_flip!(w; poll = false)
+        for _ = 1:n
+            _test_flip!(w; poll = false)
+        end
+        return from + n / w.refresh_rate - w.flips[end]
+    end)
 end
 
 # Repeat the screen for several frames before the first trial, without logging them. After a pause

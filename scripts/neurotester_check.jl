@@ -921,8 +921,10 @@ function problems(d::Dict{String, Any})::Vector{String}
         "the picture is shown about $(round(x; digits = 1)) ms after the logged flip: the response times are too long, do not use this mode for experiments",
     )
     # XWayland with the times of the driver (NVIDIA): in older reports this was not calculated
-    early = get(get(d, "late", Dict()), "ahead", d["mode"] == "xwayland" ? frame / 2 : 0.0)
-    isnan(x) && get(d, "sync", "") == "swap" && early > frame / 4 &&
+    early = get(get(d, "late", Dict()), "ahead", NaN)
+    isnan(early) && d["mode"] == "xwayland" && get(d, "sync", "") == "swap" &&
+        (early = frame / 2)
+    isnan(x) && early > frame / 4 &&
         push!(
             p,
             "the flips are logged too early, probably by one frame or more: the response times are too long, do not use this mode for experiments",
@@ -1210,7 +1212,7 @@ function website(io::IO, reports::Vector{Dict{String, Any}})::Nothing
         """
 
         - **Display mode**: on Linux with Wayland NeuroTester runs through XWayland by default
-        - **Flip times**: source of the times: `oml`: display system, `swap`: graphics driver (less exact), `timer`: the display is not synchronized; the refresh rate is then that of the video mode, and the dropped frames and errors of the duration are not known
+        - **Flip times**: source of the times: `oml`, `present`: display system, `swap`: graphics driver (less exact), `timer`: the display is not synchronized; the refresh rate is then that of the video mode, and the dropped frames and errors of the duration are not known
         - **Dropped frames**, **largest error of the duration**: in a series of short stimuli (100 to 250 ms)""",
     )
     return nothing

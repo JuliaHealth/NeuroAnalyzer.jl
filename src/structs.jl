@@ -886,7 +886,7 @@ mutable struct TESTWINDOW
     screen::Union{Nothing, GLMakie.Screen} # window (nothing: closed)
     scene::GLMakie.Scene            # stimuli are drawn here; pixels, origin at the center
     refresh_rate::Float64           # measured refresh rate in Hz
-    sync::Symbol                    # source of the flip times: :oml, :swap or :timer
+    sync::Symbol                    # source of the flip times: :oml, :present, :swap or :timer
     t0::UInt64                      # opening of the window (time_ns())
     flips::Vector{Float64}          # time of each flip
     dropped::Vector{Int64}          # refreshes missed before each flip

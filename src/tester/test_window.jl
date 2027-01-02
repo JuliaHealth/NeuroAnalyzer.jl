@@ -43,7 +43,7 @@ By default the window is full screen (the monitor is taken over by the window, a
 
 # Notes
 
-- `w.sync` is the source of the flip times. `:oml`: reported by the display system (Linux with X11 or XWayland and a graphics driver with `GLX_OML_sync_control`); `:swap`: the time when the driver returned from the flip; on Linux with an NVIDIA card or native Wayland it is too early, probably by one frame, so the response times are too long; `:timer`: the display is not synchronized, frames are timed by the clock (do not use for an experiment). The rate of the flips measured when the window was opened (Hz) and the shortest, median and longest interval between them (ms) are saved as `flip_rate` and `flip_intervals_ms` in `<name>_info.toml`; `:timer` is used if the rate is more than 1.5 times that of the monitor.
+- `w.sync` is the source of the flip times. `:oml`: reported by the display system (Linux with X11 or XWayland and a graphics driver with `GLX_OML_sync_control`); `:present`: reported by the X server (Present extension) for other drivers that use it; `:swap`: the time when the driver returned from the flip, which may be before the picture is shown; `:timer`: the display is not synchronized, frames are timed by the clock (do not use for an experiment). The rate of the flips measured when the window was opened (Hz) and the shortest, median and longest interval between them (ms) are saved as `flip_rate` and `flip_intervals_ms` in `<name>_info.toml`; `:timer` is used if the rate is more than 1.5 times that of the monitor. `flips_ahead_ms` in the same file: how much too early the flips are logged, at least (ms), measured with frames delayed on purpose when the window is opened; if it is more than a quarter of a frame, there is a warning (`:present` and `:swap`): the response times are then too long.
 - The times are those of the flip, not of the light: the delay of the monitor (scan-out from the top to the bottom of the screen, processing, response of the pixels) is constant for a given monitor and must be measured with a photodiode.
 - While the window is minimized, the test is paused; the pause is logged as dropped frames. With X11, a window covered by another one is not detected.
 - The log is saved during the test: when `w.block` or `w.trial` changes and at least every second, the finished rows are added to the files, so that a crash of Julia or a power failure loses only the current trial (up to about 1 s of the data). The files are written in the background: the presentation does not wait for the disk. When the window is closed, they are replaced by complete ones. `interrupted = true` in `<name>_info.toml`: the program ended without closing the window; the stimulus that was on the screen and the sounds that were still played (and those after them) are then missing.
@@ -259,6 +259,16 @@ function test_window(;
                 header[:oml_get] = G.GetProcAddress("glXGetSyncValuesOML")
                 C_NULL in (header[:oml_wait], header[:oml_get]) || (w.sync = :oml)
             end
+            p = w.sync === :swap ? _test_present(win) : nothing
+            if !isnothing(p)
+                header[:present] = p
+                if _test_present_works(w)
+                    w.sync = :present
+                else
+                    _test_present_close!(p)
+                    delete!(header, :present)
+                end
+            end
         end
         header[:size_px] = collect(Base.size(scene))
 
@@ -380,6 +390,7 @@ function test_close!(w::NA.TESTWINDOW)::Nothing
         screen = w.screen
         w.screen = nothing
         _test_unblock_power!(w)
+        haskey(w.header, :present) && _test_present_close!(pop!(w.header, :present))
         try
             _test_sound_close!(w)
             _test_mark!(w)

@@ -457,6 +457,15 @@ test_window(; visible = false, file_name = joinpath(tl_dir, "rate.csv")) do w
     @test w.sync === :timer
     return w.sync = :none
 end
+# flip times reported by the X server: a hidden window has no flips; closing twice is not an error
+test_window(; visible = false) do w
+    p = NA._test_present(NA.GLMakie.to_native(w.screen))
+    isnothing(p) && return nothing # not X11
+    @test NA._test_present_read!(p) == 0 && p.requested == 0
+    NA._test_present_close!(p)
+    NA._test_present_close!(p)
+    @test p.connection == C_NULL
+end
 tl_rate = NA.TOML.parsefile(joinpath(tl_dir, "rate_info.toml"))
 @test tl_rate["flip_rate"] > 0 && length(tl_rate["flip_intervals_ms"]) == 3
 

@@ -127,6 +127,8 @@ using XDF
 
 # task-local preferences (see setup/prefs.jl)
 using Base: ScopedValues
+# times of the flips reported by the X server (NeuroTester)
+using Xorg_libxcb_jll: Xorg_libxcb_jll
 # vector graphics (`plot_save()`); loading it changes the active backend of Makie, which is
 # restored in __init__()
 using CairoMakie: CairoMakie
