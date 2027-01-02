@@ -1510,6 +1510,9 @@ function plot_study_clusters(
                 "Clusters of :fc and :cor measures: see cluster_summary() and plot_matrix(fc_matrix(st; value = :mask)).",
             ),
         )
+    get(st, :correction, :cluster) === :cluster || throw(
+        ArgumentError("st must be a result of study_stats() with correction = :cluster."),
+    )
     cs = cluster_summary(st)
     haskey(st, :null) && !isempty(st.null) ||
         throw(ArgumentError("st has no null distribution (run study_stats() again)."))

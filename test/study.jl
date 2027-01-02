@@ -1442,9 +1442,9 @@ cst = cluster_summary(rct)
 @test plot_study_clusters(rct) isa GLMakie.Figure
 rcn = study_stats(st, :avg; factor = :condition, correction = :none)
 @test isempty(rcn.null) && isnan(rcn.threshold)
-@test_throws ArgumentError cluster_summary(rcn)
 @test_throws ArgumentError plot_study_clusters(rcn)
 @test_throws ArgumentError cluster_summary((a = 1,))
+@test_throws ArgumentError cluster_summary(rc; ch_adj = trues(4, 4))
 @test_throws ArgumentError plot_study_clusters(rc; n = 0)
 
 @info "Test: study_stats(; correction = :max)"
@@ -1456,7 +1456,6 @@ rn = study_stats(st, :avg; factor = :condition, correction = :none)
 @test rm.mask == (abs.(rm.stat) .> rm.threshold)
 @test DataFrames.nrow(rm.clusters) == 0 && rm.sphericity === :none
 @test plot_study_stats(rm; value = :p_adj) isa GLMakie.Figure
-@test_throws ArgumentError cluster_summary(rm)
 # between subjects, functional connectivity is tested in the same way
 rm = study_stats(st, :avg; condition = "a", levels = ["p", "c"], correction = :max,
     tail = :right, nperm = 50, rng = Random.Xoshiro(1))
@@ -1470,7 +1469,38 @@ rt_ = study_stats(st, :avg; factor = :condition, correction = :tfce, nperm = 100
 @test isempty(rn.tfce) && isempty(rm.tfce)
 @test plot_study_stats(rt_; value = :tfce) isa GLMakie.Figure
 @test_throws ArgumentError plot_study_stats(rn; value = :tfce)
-@test_throws ArgumentError cluster_summary(rt_)
+@test DataFrames.nrow(cluster_summary(rt_)) >= Int64(any(rt_.mask))
+# regions of significant points of the other corrections: Cz 12-20 (+), Fp2 5-6 (-) and 15-18 (+),
+# the points of O1 are not in p_adj
+rg = merge(
+    rn,
+    (stat = zeros(4, 30), mask = falses(4, 30), p_adj = ones(4, 30),
+        labels = ["Fp1", "Fp2",
+            "Cz", "O1"], t = collect(1.0:30) ./ 100),
+)
+rg.stat[3, 12:20] .= 3
+rg.stat[3, 14] = 5
+rg.stat[2, 5:6] .= -4
+rg.stat[2, 15:18] .= 2.5
+rg.stat[4, 2] = NaN
+rg.mask .= abs.(rg.stat) .> 2
+rg.p_adj[rg.mask] .= 0.04
+rg.p_adj[3, 14] = 0.001
+rs = cluster_summary(rg)
+@test rs.id == 1:3 && rs.channels == ["Cz", "Fp2", "Fp2"] && rs.sign == [1, 1, -1]
+@test rs.size == [9, 4, 2] && rs.p == [0.001, 0.04, 0.04] && all(rs.significant)
+@test rs.t_start == [0.12, 0.15, 0.05] && rs.t_end == [0.2, 0.18, 0.06]
+@test rs.peak[1] == 5 && rs.peak_t[1] == 0.14 && rs.mass[1] ≈ 29
+# adjacent channels: one region, separate regions for the other sign
+rs = cluster_summary(rg; ch_adj = trues(4, 4))
+@test rs.channels == ["Fp2, Cz", "Fp2"] && rs.size == [13, 2] && rs.n_channels == [2, 1]
+@test_throws ArgumentError cluster_summary(rg; ch_adj = trues(3, 3))
+rg.mask .= false
+@test DataFrames.nrow(cluster_summary(rg)) == 0
+@test propertynames(cluster_summary(rg)) == propertynames(cs)
+# frequency × time; connections are tested with the functional connectivity
+rs = cluster_summary(study_stats(st, :tf; factor = :condition, correction = :none))
+@test :f_start in propertynames(rs) && :peak_t in propertynames(rs)
 
 @info "Test: plot_study_stats()"
 lbl = ["O1", "Fp1-avg", "Cz", "T3", "Fz", "F4", "F7", "P3", "EOG", "Pz", "F3"]
@@ -1747,6 +1777,7 @@ rfc = study_stats(sfc, :plv; factor = :condition, correction = :tfce, nperm = 20
 @test size(rfc.tfce) == size(rfc.stat) == (6, 1)
 # statistics: one test per pair; cluster test with pair adjacency (network-based statistic)
 rfc = study_stats(sfc, :plv; factor = :condition, correction = :fdr)
+@test DataFrames.nrow(cluster_summary(rfc)) <= count(rfc.mask)
 @test rfc.kind === :fc && rfc.measure === :plv && size(rfc.stat) == (6, 1)
 @test rfc.pairs == mfc.pairs && rfc.labels == mfc.labels
 rfc = study_stats(sfc, :plv; factor = :condition, nperm = 50, rng = Random.Xoshiro(1))

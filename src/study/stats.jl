@@ -1183,40 +1183,65 @@ function study_contrasts(
 end
 
 """
-    cluster_summary(st)
+    cluster_summary(st; <keyword arguments>)
 
-Table of the clusters of a cluster-based permutation test of a study measure (`study_stats()` with `correction = :cluster`): their mass, size, p-value, extent in time and/or frequency, channels and peak.
+Table of the effects found by a test of a study measure (`study_stats()`): their p-value, extent in time and/or frequency, channels and peak:
+
+- cluster-based permutation test (`correction = :cluster`): the clusters, also those that are not significant
+- other corrections (`:max`, `:tfce`, `:fdr`, ...): the regions of adjacent significant points (with the same sign of the t statistic)
 
 # Arguments
 
-- `st::NamedTuple`: result of `study_stats()` with `correction = :cluster`
+- `st::NamedTuple`: result of `study_stats()` (also one of `study_contrasts().stats`)
+- `ch_adj::Union{Nothing, AbstractMatrix{Bool}}=nothing`: regions: channel adjacency (channels × channels of `st`, see `channel_adjacency()`): significant points of adjacent channels belong to one region; `nothing`: one row per channel and time range (for `:fc` and `:cor`: pairs sharing a channel are adjacent); `trues(n, n)` (`n` channels): one row per time range, all its channels together. Not used with `correction = :cluster` (the adjacency of the test)
 
 # Returns
 
-- `DataFrame`: one row per cluster (in the order of `st.clusters`, sorted by p-value):
-    - `id`, `sign` (+1, -1), `mass`, `size` (number of points), `p`: as in `st.clusters`
-    - `significant`: the cluster is significant (its points are in `st.mask`)
+- `DataFrame`: one row per cluster (in the order of `st.clusters`) or region, sorted by p-value:
+    - `id`, `sign` (+1, -1), `mass` (sum of the statistic), `size` (number of points)
+    - `p`: p-value of the cluster; regions: the smallest corrected p-value of their points (`st.p_adj`)
+    - `significant`: the cluster is significant (its points are in `st.mask`); regions: always `true`
     - `t_start`, `t_end`: extent in seconds (`:avg`, `:tf`, `:itpc`, `:erds`, `:fc`, `:cor` with time points; time windows: their limits)
     - `f_start`, `f_end`: extent in Hz (`:psd`, `:tf`, `:itpc`, `:erds`, `:fc` with frequencies; frequency bands: their limits)
     - `n_channels`, `channels`: channels of the cluster (labels joined by ", "); for `:fc` and `:cor`: the channel pairs (connections)
     - `peak`: statistic of largest magnitude in the cluster, `peak_channel` (for `:fc` and `:cor`: the pair) and `peak_t` (with time points) and/or `peak_f` (with frequencies): its point
 
+# Notes
+
+The extent of a cluster, and of the regions of `:tfce`, is a description, not a test of where or when the effect starts (see `mass_perm()`). With `:max`, `:holm` and `:bonferroni` each point is significant by itself; with `:fdr`, `:by` and `:bky` a part of the points (at most about `alpha`) is expected to be false, so single isolated points should not be interpreted.
+
 # See also
 
-`study_stats()`, `plot_study_clusters()`
+`study_stats()`, `plot_study_clusters()`, `plot_study_stats()`, `effect_size()`
+
+# Examples
+
+```julia
+st = study_stats(study, :avg; factor = :condition, correction = :max)
+# time ranges of each channel
+cluster_summary(st)
+# regions of neighbouring channels
+cluster_summary(st; ch_adj = channel_adjacency(obj; ch = "eeg"))
+```
 """
-function cluster_summary(st::NamedTuple)::DataFrame
+function cluster_summary(
+    st::NamedTuple; ch_adj::Union{Nothing, AbstractMatrix{Bool}} = nothing,
+)::DataFrame
     all(
         k -> haskey(st, k),
         (:kind, :clusters, :cluster_id, :stat, :mask, :labels, :correction),
     ) ||
         throw(ArgumentError("st must be a result of study_stats()."))
-    st.correction === :cluster ||
-        throw(
+    if st.correction === :cluster
+        isnothing(ch_adj) || throw(
             ArgumentError(
-                "st must be a result of study_stats() with correction = :cluster.",
+                "ch_adj is not used with correction = :cluster (see study_stats()).",
             ),
         )
+        clusters, cluster_id = st.clusters, st.cluster_id
+    else
+        clusters, cluster_id = _study_regions(st, ch_adj)
+    end
     has_t, has_f = _study_has_t(st), _study_has_f(st)
     # limits of the time windows and frequency bands
     tw = isempty(get(st, :windows, [])) ? [(x, x) for x in st.t] : st.windows
@@ -1233,8 +1258,8 @@ function cluster_summary(st::NamedTuple)::DataFrame
     df.peak_channel = String[]
     has_t && (df.peak_t = Float64[])
     has_f && (df.peak_f = Float64[])
-    for c in eachrow(st.clusters)
-        pts = findall(==(c.id), st.cluster_id)
+    for c in eachrow(clusters)
+        pts = findall(==(c.id), cluster_id)
         isempty(pts) && continue
         chs = sort(unique(p[1] for p in pts))
         pk = pts[argmax([abs(st.stat[p]) for p in pts])]
@@ -1258,4 +1283,35 @@ function cluster_summary(st::NamedTuple)::DataFrame
         push!(df, r)
     end
     return df
+end
+
+# regions of adjacent significant points (with the same sign) of a result of study_stats(), as
+# clusters: table (sorted by the smallest p-value) and number of the region of each point
+function _study_regions(st::NamedTuple, ch_adj::Union{Nothing, AbstractMatrix{Bool}})
+    sz = size(st.stat)
+    if isnothing(ch_adj) && st.kind in _STUDY_PAIR_KINDS && st.layout !== :chan
+        ch_adj = pair_adjacency(st.pairs)
+    end
+    isnothing(ch_adj) || size(ch_adj) == (sz[1], sz[1]) ||
+        throw(
+            ArgumentError(
+                "ch_adj must be a $(sz[1]) × $(sz[1]) matrix (channels × channels).",
+            ),
+        )
+    nbr =
+        isnothing(ch_adj) ? nothing :
+        [Base.filter(!=(c), findall(@view ch_adj[c, :])) for c in axes(ch_adj, 1)]
+    r = _cp_clusters(
+        vec(ifelse.(st.mask, st.stat, 0.0)), sz, 0.0, !_study_stats_t(st), :both, nbr,
+    )
+    k = length(r.mass)
+    p = fill(Inf, k)
+    for (i, v) in zip(r.id, st.p_adj)
+        i > 0 && (p[i] = min(p[i], v))
+    end
+    ord = sortperm(collect(zip(p, -abs.(r.mass))))
+    num = invperm(ord)
+    df = DataFrame(:id => collect(1:k), :sign => r.sign[ord], :mass => r.mass[ord],
+        :size => _cp_sizes(r.id, k)[ord], :p => p[ord])
+    return df, reshape([i > 0 ? num[i] : 0 for i in r.id], sz)
 end
