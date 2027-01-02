@@ -638,7 +638,7 @@ e6 = deepcopy(eeg)
 load_locs!(e6; file_name = joinpath(testfiles_path, "locs", "locs.elc"))
 @test locs_coord(e6) == (system = "", unit = "mm", guessed = false)
 
-@info "Test: locs_normalize() on empty locs"
-@test_throws "cannot be empty" locs_normalize(NA._initialize_locs())
+@info "Test: edit(locs, :normalize) on empty locs"
+@test_throws "cannot be empty" edit(NA._initialize_locs(), :normalize)
 
 true
