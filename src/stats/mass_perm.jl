@@ -7,7 +7,7 @@ export channel_adjacency
 Permutation test of data with observations (subjects, epochs) along the first dimension, e.g. subjects × channels × time points, corrected for multiple comparisons. It controls the family-wise error rate over all points without assuming independent tests or a normal distribution:
 
 1. A test statistic (t or F, see `mass_ttest()`, `mass_anova()`, `mass_anova_rm()`) is calculated at every point.
-2. The data are permuted `nperm` times (sign flips for one-sample and paired tests, shuffled group labels for independent samples, shuffled conditions within subjects for repeated measures; mixed designs: see below). The largest value over all points of each permutation forms the null distribution.
+2. The data are permuted `nperm` times (sign flips for one-sample and paired tests, shuffled group labels for independent samples, sign flips of the differences between the conditions of each subject for repeated measures; mixed designs: see below). The largest value over all points of each permutation forms the null distribution.
 3. The corrected p-value is the proportion of permutations with a value at least as large as the observed one (the observed data are counted as one of the permutations).
 
 If the data have at most `nperm + 1` different permutations (small studies), all of them are used instead of random ones (exact test): the p-values do not depend on the random number generator.
@@ -18,7 +18,7 @@ Methods:
 - `:max`: max-statistic test (tmax, Fmax; Blair & Karniski 1993, Groppe et al. 2011): the points are tested: the largest statistic of each permutation. Each significant point is a result by itself (strong control of the family-wise error rate), so the test shows where and when the effect occurs; more powerful for strong effects at few points, less for weak extended effects
 - `:tfce`: threshold-free cluster enhancement (Smith & Nichols 2009): the statistic of every point is replaced by its TFCE score, which is large for points that are strong or belong to an extended effect: `∫ e(h)^E · h^H dh` over all thresholds `h` from 0 to the statistic of the point (`e(h)`: number of points of the cluster of the point at the threshold `h`), and the points are tested as with `:max`. No cluster-forming threshold has to be chosen, and the test is powerful for both kinds of effects. The integral is calculated exactly (not in steps of `h`); F statistics are replaced by their square roots (the scale of t)
 
-The F statistics, the cluster-forming threshold and the point-wise p-values (`p`) of within-subject effects are not corrected for violations of sphericity (see `mass_anova_rm()`); the corrected p-values (`p_adj`) do not need it if the permutations do not assume sphericity: `:anova_factorial`, effects with 2 levels and effects with between-subject factors. Shuffling more than 2 levels within subjects (`:anova_rm`, `effect = :within` of `:anova_mixed`) assumes that the levels are exchangeable, which includes sphericity: otherwise the test is too liberal; use `:anova_factorial` with one factor, e.g. `within = (visit = 3,)`.
+The F statistics, the cluster-forming threshold and the point-wise p-values (`p`) of within-subject effects are not corrected for violations of sphericity (see `mass_anova_rm()`); the corrected p-values (`p_adj`) do not need it, as the permutations do not assume sphericity: the differences between all levels of a subject are multiplied by the same random sign, which does not change their variances and correlations (shuffling the levels within the subjects would assume sphericity). This assumes that the distribution of the differences is symmetric: with few subjects, very skewed data and unequal variances of the levels the test is too liberal.
 
 Shuffling the group labels assumes that the groups have the same distribution under the null hypothesis, also the same variance. If the variances differ, Student's t-test is too liberal if the smaller group has the larger variance, and too conservative if it has the smaller one. `equal_var = false` uses Welch's t statistic, which is divided by the standard error of groups with different variances: the permutation test is then approximately correct, and exact for groups with the same distribution (Chung & Romano 2013). The degrees of freedom of Welch's t differ between the points and the permutations, so the values compared by the test (the largest statistic, the cluster mass, the TFCE score) are calculated from the t values converted to z values with the same p-value. With equal variances the power is the same for groups of equal size and lower for small groups of different sizes.
 
@@ -32,12 +32,12 @@ Tests:
 - `:anova_rm` with one array subjects × conditions × points: repeated-measures ANOVA
 - `:anova_mixed` with two or more arrays (groups) subjects × levels × points: mixed ANOVA (between-subject groups × within-subject levels, e.g. visits; see `mass_anova_mixed()`), one `effect`:
     - `:between`: subjects are shuffled between the groups
-    - `:within`: levels are shuffled within each subject
+    - `:within`: the differences between the levels of each subject (without the differences between the groups) are multiplied by a random sign, the same for all levels
     - `:interaction`: subjects (with all their levels) are shuffled between the groups; under the null hypothesis (the differences between the levels are the same in all groups) the subjects are exchangeable between the groups
   Effects with 1 degree of freedom (2 groups, 2 levels, or the interaction of 2 groups × 2 levels) are tested with the signed t statistic (`t² = F`; positive: the first group > the second, the first level > the second, or the difference first − second level is larger in the first group), so that `tail` and clusters of both signs can be used. The main effects are tested in the presence of the other effects: with a significant interaction, interpret them with care.
 - `:anova_factorial` with one array subjects × levels of each within-subject factor × points and the factors `between` and/or `within` and/or `covariates`: factorial ANOVA, ANCOVA or regression (see `mass_anova(x; between, within, covariates)`), one `effect`: a main effect, an interaction or a covariate:
     - effects with between-subject factors or a covariate: subjects (with all their levels of the within-subject factors) are shuffled; with several between-subject factors or covariates, the residuals of the model without the tested effect (Freedman & Lane 1983), so that the other effects do not change the test
-    - effects of within-subject factors only: the differences between the levels of each subject (averaged over the other within-subject factors; for interactions, without the effects of lower order) are multiplied by a random sign, the same for all levels; this does not assume sphericity, but that the distribution of the differences is symmetric: with few subjects, very skewed data and unequal variances of the levels the test is too liberal
+    - effects of within-subject factors only: the differences between the levels of each subject (averaged over the other within-subject factors; for interactions, without the effects of lower order) are multiplied by a random sign, the same for all levels (the same test as `:anova_rm` and `effect = :within` of `:anova_mixed`, if there are no other factors)
   Effects with 1 degree of freedom (only factors with 2 levels) are tested with the signed t statistic, as for `:anova_mixed` (main effect: the first level > the second; levels of the between-subject factors in the order of their first subject; covariates: positive for a positive slope, interactions with a covariate: if the slope is larger in the first level).
 - `:lmm` with one array observations × points, `subject` and the `factors` and/or `covariates` of each observation: linear mixed model with a random intercept of the subjects (see `mass_lmm()`): subjects with missing observations (e.g. visits) are used, factors and covariates may change within the subjects; one `effect`: a main effect, an interaction, a covariate or `:intercept` (the mean is not 0). The residuals of the model without the tested effect are multiplied by a random sign, the same for all observations of a subject (Freedman & Lane 1983): their correlations are not changed, so the test does not assume that all observations of a subject are equally correlated. The test is approximate (with fewer than about 10 subjects and unequal variances, check borderline results). Effects with 1 degree of freedom are tested with the signed t statistic, as for `:anova_factorial`
 
@@ -85,9 +85,8 @@ The more points are tested, the higher is the critical value of `:max`: limit th
 
 The number of different permutations `M` is limited by the number of observations; the smallest possible p-value is `1 / M`, so with few subjects no result can be significant. `M` is:
 
-- sign flips of `n` subjects (one-sample and paired tests, within-subject effects of `:anova_factorial`, all effects of `:lmm`): `2^(n - 1)`, e.g. 128 for 8 pairs (flipping all signs gives the same two-tailed or F-test); with `tail = :right` or `:left`: `2^n`
+- sign flips of `n` subjects (one-sample and paired tests, `:anova_rm`, within-subject effects of `:anova_mixed` and `:anova_factorial`, all effects of `:lmm`): `2^(n - 1)`, e.g. 128 for 8 subjects, 16 for 5 (flipping all signs gives the same two-tailed or F-test); with `tail = :right` or `:left`: `2^n`
 - shuffled groups: the number of different assignments of the subjects to the groups, e.g. 70 for 4 and 4, 924 for 6 and 6 subjects; `:anova_factorial`: to the combinations of the levels of the between-subject factors and of the values of the covariates (`n!` if they are all different, or with missing values)
-- shuffled levels (`:anova_rm`, `effect = :within` of `:anova_mixed`), `k` levels: `(k!)^(n - 1)`
 
 With groups of equal size, interchanging the groups gives the same two-tailed result: its smallest p-value is `2 / M`.
 
@@ -335,30 +334,24 @@ function mass_perm(
         G = _mt_mix_groups(xs)
         ns = cumsum([0; [size(Y, 1) for Y in G]])
         GG = cat(G...; dims = 1)
-        nk = size(GG, 2)
         signed = !ftest
-        statf =
-            perm -> begin
-                isnothing(perm) && return _mt_fmix(G, effect, signed)[1:2]
-                if effect === :within
-                    Y = similar(GG)
-                    for s in axes(GG, 1)
-                        Y[s, :, :] = GG[s, perm[s], :]
-                    end
-                    H = [Y[(ns[i] + 1):ns[i + 1], :, :] for i in eachindex(G)]
-                else
-                    H = [GG[perm[(ns[i] + 1):ns[i + 1]], :, :] for i in eachindex(G)]
-                end
-                # signed t: degrees of freedom (2nd value) as for the t-tests
-                r = _mt_fmix(H, effect, signed)
-                return signed ? (r[1], r[3]) : r[1:2]
-            end
-        permf =
-            effect === :within ? () -> [randperm(rng, nk) for _ in axes(GG, 1)] :
-            () -> randperm(rng, size(GG, 1))
-        allf =
-            effect === :within ? () -> _mp_all_within(size(GG, 1), nk, same, nperm) :
-            () -> _mp_all_orders(_mp_labels(ns), nperm)
+        if effect === :within
+            # sign flips as of a factorial design
+            des = _mf_design(GG, (group = _mp_labels(ns),), (level = size(GG, 2),))
+            fm = _mf_model(GG, des, [:level])
+            permf = () -> _mf_randperm(rng, fm)
+            allf = () -> _mp_all_signs(size(GG, 1), same, nperm)
+        else
+            # (the observed data: see below)
+            statf =
+                perm -> _mt_fmix(
+                    [GG[perm[(ns[i] + 1):ns[i + 1]], :, :] for i in eachindex(G)],
+                    effect,
+                    signed,
+                )
+            permf = () -> randperm(rng, size(GG, 1))
+            allf = () -> _mp_all_orders(_mp_labels(ns), nperm)
+        end
     elseif test === :anova_factorial
         permf = () -> _mf_randperm(rng, fm)
         allf =
@@ -369,17 +362,11 @@ function mass_perm(
         allf = () -> _mp_all_signs(lm.nsub, same, nperm)
     else
         X = reshape(collect(Float64, xs[1]), size(xs[1], 1), size(xs[1], 2), :)
-        n, k = size(X, 1), size(X, 2)
-        statf = perm -> begin
-            isnothing(perm) && return _mt_frm(X)[1:2]
-            Y = similar(X)
-            for s = 1:n
-                Y[s, :, :] = X[s, perm[s], :]
-            end
-            _mt_frm(Y)[1:2]
-        end
-        permf = () -> [randperm(rng, k) for _ = 1:n]
-        allf = () -> _mp_all_within(n, k, true, nperm)
+        fm = _mf_model(X, _mf_design(X, (;), (level = size(X, 2),)), [:level])
+        # (only the observed data, the permutations: as of a factorial design)
+        statf = _ -> _mt_frm(X)
+        permf = () -> _mf_randperm(rng, fm)
+        allf = () -> _mp_all_signs(size(X, 1), true, nperm)
     end
 
     # observed statistic and cluster-forming threshold (degrees of freedom of the
@@ -462,10 +449,12 @@ function mass_perm(
     elseif test === :anova
         any(isnan, GG) ? nothing :
         _cp_perm_groups(reshape(GG, size(GG, 1), 1, :), diff(ns), false)
+    elseif test === :anova_rm || test === :anova_mixed && effect === :within
+        # also with missing values
+        _mf_stat(fm, !ftest; res = true)
     elseif test === :anova_mixed
         any(isnan, GG) ? nothing :
         effect === :between ? _cp_perm_groups(mean(GG; dims = 2), diff(ns), signed) :
-        effect === :within ? _cp_perm_within(GG, diff(ns), signed) :
         _cp_perm_groups(
             GG .- mean(GG; dims = 2),
             diff(ns),
@@ -476,10 +465,8 @@ function mass_perm(
     elseif test === :anova_factorial
         # also with missing values
         _mf_stat(fm, !ftest; res = true)
-    elseif test === :lmm
-        _ml_perm(lm, !ftest)
     else
-        any(isnan, X) ? nothing : _cp_perm_within(X, [n], false)
+        _ml_perm(lm, !ftest)
     end
     Threads.@threads for r in _sample_blocks(np, 1; min_len = 1)
         local s = similar(st)
@@ -614,20 +601,6 @@ function _mp_all_orders(g::Vector{Int64}, nmax::Int64)
     end
 end
 
-# orders of `k` levels within each of `n` subjects; `same`: the order of the last subject is not
-# changed, as the same order in all subjects gives the same result
-function _mp_all_within(n::Int64, k::Int64, same::Bool, nmax::Int64)
-    m = n - same
-    factorial(big(k))^m - 1 <= nmax || return nothing
-    P = [collect(1:k)]
-    v = collect(1:k)
-    while _mp_next!(v)
-        push!(P, copy(v))
-    end
-    f = length(P)
-    return [[P[i + 1] for i in digits(b; base = f, pad = n)] for b = 1:(f ^ m - 1)]
-end
-
 # the next order of the values of `v` (lexicographic, equal values are not interchanged); `false`:
 # `v` was the last one
 function _mp_next!(v::Vector{Int64})::Bool
@@ -759,51 +732,6 @@ function _cp_perm_welch(X::Matrix{Float64}, n1::Int64)
             u1, u2 = e1 / (k1 - 1) / k1, e2 / (k2 - 1) / k2
             df = (u1 + u2)^2 / (u1^2 / (k1 - 1) + u2^2 / (k2 - 1))
             s[j] = _mt_tz(a * (1 / k1 + 1 / k2) / sqrt(u1 + u2), df)
-        end
-        return nothing
-    end
-end
-
-# effect of conditions, permuted within each subject: `X`: subjects × conditions × points, `ng`:
-# number of subjects in each group (one group: repeated-measures ANOVA)
-function _cp_perm_within(X::Array{Float64, 3}, ng::Vector{Int64}, signed::Bool)
-    N, nk, np = size(X)
-    a = length(ng)
-    d1, d2 = _mt_mix_df(:within, a, nk, N)
-    Z = X .- mean(X; dims = 2)
-    ss = vec(sum(abs2, Z; dims = (1, 2)))
-    g = reduce(vcat, [fill(i, n) for (i, n) in enumerate(ng)])
-    w = a^2 / sum(1 ./ ng)
-    return (s::Vector{Float64}, perm::Vector{Vector{Int64}}) -> begin
-        S = zeros(a, nk)
-        src = [perm[i][c] for i = 1:N, c = 1:nk]
-        @inbounds for j = 1:np
-            fill!(S, 0.0)
-            for c = 1:nk, i = 1:N
-                S[g[i], c] += Z[i, src[i, c], j]
-            end
-            sse = ss[j]
-            ss1 = 0.0
-            u1 = u2 = 0.0
-            for c = 1:nk
-                u = 0.0
-                for i = 1:a
-                    m = S[i, c] / ng[i]
-                    sse -= ng[i] * m^2
-                    u += m
-                end
-                u /= a
-                ss1 += u^2
-                c == 1 && (u1 = u)
-                c == 2 && (u2 = u)
-            end
-            ss1 *= w
-            if sse > 1e-14 * ss[j]
-                f = (ss1 / d1) / (sse / d2)
-                s[j] = signed ? copysign(sqrt(f), u1 - u2) : f
-            else
-                s[j] = NaN
-            end
         end
         return nothing
     end

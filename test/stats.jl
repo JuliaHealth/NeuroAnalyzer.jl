@@ -771,14 +771,12 @@ for (tail, f) in ((:both, x -> abs.(x)), (:right, identity), (:left, x -> -x))
     @test DataFrames.nrow(r.clusters) == 0 && all(iszero, r.cluster_id)
     @test all(r.p_adj .>= r.p .- 0.02)
 end
-# Fmax: all 6^4 permutations of 3 conditions in 4 subjects
-mp_q = randn(Xoshiro(22), 4, 3, 12)
+# Fmax: all sign flips of the differences between 3 conditions in 7 subjects
+mp_q = randn(Xoshiro(22), 7, 3, 12)
 mp_q[:, 1, 3:4] .+= 2
-mp_p = [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]
 mp_F(x) = mass_anova_rm(x; sphericity = :none).f
-mp_n = map(Iterators.product(mp_p, mp_p, mp_p, mp_p)) do ps
-    return maximum(mp_F(cat([mp_q[s:s, ps[s], :] for s = 1:4]...; dims = 1)))
-end
+mp_e = mp_q .- mean(mp_q; dims = 2)
+mp_n = [maximum(mp_F(mp_e .* [isodd(b >> i) ? -1 : 1 for i = 0:6])) for b = 0:127]
 r = mass_perm(mp_q; method = :max, test = :anova_rm)
 @test r.exact && r.p_adj ≈ [mean(mp_n .>= f - 1e-10) for f in mp_F(mp_q)]
 # the other tests: an effect in channel 2, time points 10:15
@@ -910,8 +908,6 @@ ex_p = NA._mp_all_orders([2, 1, 1, 2], 100)
       length(NA._mp_all_signs(5, false, 100)) == 31
 @test all(s -> s[5] == 1, NA._mp_all_signs(5, true, 100))
 @test isnothing(NA._mp_all_signs(200, true, 1000))
-@test length(NA._mp_all_within(3, 3, true, 100)) == 35
-@test allunique(NA._mp_all_within(3, 3, true, 100))
 # the same p-values as with all permutations calculated one by one
 ex_all(n) = n == 1 ? [[1]] : [insert!(copy(p), i, n) for p in ex_all(n - 1) for i = 1:n]
 ex_pv(o, null) = [count(>=(v - 1e-9), null) / length(null) for v in o]
@@ -946,20 +942,44 @@ ex_n = copy(ex_x)
 ex_n[2, 3] = NaN
 @test length(mass_perm(ex_n; between = (g = [1, 1, 1, 1, 2, 2],)).null) == 719
 # repeated measures, mixed design
-ex_y = randn(ex_rng, 3, 3, 4)
-ex_w(c) = maximum(
-    mass_anova_rm(cat([ex_y[i:i, c[i], :] for i = 1:3]...; dims = 1); sphericity = :none).f,
-)
+ex_y = randn(ex_rng, 5, 3, 4)
+ex_e = ex_y .- mean(ex_y; dims = 2)
+ex_sg = [[isodd(b >> i) ? -1.0 : 1.0 for i = 0:4] for b = 0:31]
+ex_w(s) = maximum(mass_anova_rm(ex_e .* s; sphericity = :none).f)
 r = mass_perm(ex_y; method = :max, test = :anova_rm)
-@test r.exact && length(r.null) == 35
-@test r.p_adj ≈
-      ex_pv(r.stat, vec(ex_w.(Iterators.product(ex_all(3), ex_all(3), ex_all(3)))))
-ex_z = randn(ex_rng, 4, 2, 4)
-for (e, n) in ((:between, 34), (:interaction, 34), (:within, 63))
-    @test length(
-        mass_perm(ex_y[:, 1:2, :], ex_z; test = :anova_mixed, effect = e).null,
-    ) == n
+@test r.exact && length(r.null) == 15 && r.p_adj ≈ ex_pv(r.stat, ex_w.(ex_sg))
+# the same test as a factorial design, also with missing values
+@test mass_perm(ex_y; method = :max, within = (v = 3,)).p_adj ≈ r.p_adj
+ex_n = copy(ex_y)
+ex_n[2, 3, 1] = NaN
+r = mass_perm(ex_n; method = :max, test = :anova_rm)
+@test r.p_adj ≈ mass_perm(ex_n; method = :max, within = (v = 3,)).p_adj
+@test r.stat[1] ≈ mass_anova_rm(ex_y[[1; 3:5], :, 1:1]).f[1]
+ex_z = randn(ex_rng, 4, 3, 4)
+for (e, n) in ((:between, 125), (:interaction, 125), (:within, 255))
+    @test length(mass_perm(ex_y, ex_z; test = :anova_mixed, effect = e).null) == n
 end
+@test length(
+    mass_perm(ex_y[:, 1:2, :], ex_z[:, 1:2, :]; test = :anova_mixed, effect = :within,
+        tail = :right).null,
+) == 511
+ex_g = [fill(1, 5); fill(2, 4)]
+r = mass_perm(ex_y, ex_z; method = :max, test = :anova_mixed, effect = :within)
+@test r.stat ≈ mass_anova_mixed(ex_y, ex_z).within.f
+@test r.p_adj ≈ mass_perm(vcat(ex_y, ex_z); method = :max, between = (g = ex_g,),
+    within = (v = 3,), effect = :v).p_adj
+# no sphericity (the third level has a larger variance): 5% of the points are significant (all
+# points are independent tests)
+ex_h = randn(Xoshiro(5), 12, 3, 1500) .* [1 1 5]
+ex_fm = NA._mf_model(ex_h, NA._mf_design(ex_h, (;), (v = 3,)), [:v])
+ex_st! = NA._mf_stat(ex_fm, false; res = true)
+ex_o, ex_c = vec(mass_anova_rm(ex_h).f), ones(1500)
+ex_fv = zeros(1500)
+for s in NA._mp_all_signs(12, true, 5000)[1:10:end]
+    ex_st!(ex_fv, s)
+    ex_c .+= ex_fv .>= ex_o .- 1e-9
+end
+@test 0.03 < mean(ex_c ./ 205 .<= 0.05) < 0.07
 # more permutations than nperm: random ones
 @test !mass_perm(ex_x; nperm = 30).exact && length(mass_perm(ex_x; nperm = 30).null) == 30
 @test mass_perm(ex_x; method = :tfce, rng = Xoshiro(1)).p_adj ==
