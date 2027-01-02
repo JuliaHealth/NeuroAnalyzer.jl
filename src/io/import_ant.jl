@@ -321,7 +321,7 @@ function _ant_decode(
     raw = [@view(buf[chunks["raw3/data"]]); zeros(UInt8, 5)]
     stops = [offs[2:end]; length(raw) - 5]
     data = zeros(ch_n, n, 1)
-    ok = trues(length(offs))
+    ok = fill(true, length(offs))
     Threads.@threads for e in eachindex(offs)
         from = (e - 1) * len
         k = min(len, n - from)

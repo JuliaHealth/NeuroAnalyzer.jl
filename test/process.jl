@@ -3300,4 +3300,7 @@ end
 # epochs shorter than the filter
 @test_throws ArgumentError bpsplit(epoch(eeg; ep_len = 1); ch = "Fp1")
 
+@info "Test: _ica_decompose() on Float32 input"
+@test size(NA._ica_decompose(rand(NA.Random.Xoshiro(1), Float32, 3, 200); n = 2, iter = 10).ic) == (2, 200)
+
 true

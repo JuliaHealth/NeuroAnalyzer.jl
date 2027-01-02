@@ -157,7 +157,7 @@ Averaged objects (data type `"avg"`): epoch 1 is the average; if it is not kept,
 # Arguments
 
 - `obj::NeuroAnalyzer.NEURO`: input NEURO object; modified in-place
-- `ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}}`: epoch numbers to keep
+- `ep::Union{Int64, AbstractVector{<:Integer}, Symbol}`: epoch numbers to keep, or `:all`
 
 # Returns
 
@@ -175,8 +175,9 @@ keep_epoch!(e; ep = get_epochs(e; condition = "s71"))
 ```
 """
 function keep_epoch!(
-    obj::NA.NEURO; ep::Union{Int64, Vector{Int64}, AbstractUnitRange{Int64}},
+    obj::NA.NEURO; ep::Union{Int64, AbstractVector{<:Integer}, Symbol},
 )::Nothing
+    ep = _ep(obj, ep)
     # validate
     nepochs(obj) > 1 || throw(ArgumentError("OBJ contains only one epoch."))
     _check_epochs(obj, ep)

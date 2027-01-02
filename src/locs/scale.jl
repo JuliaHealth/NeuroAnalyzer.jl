@@ -35,6 +35,7 @@ function _locs_normalize(
     cart::Bool = true,
     spherical::Bool = true,
 )::DataFrame
+    DataFrames.nrow(locs) > 0 || throw(ArgumentError("Locations DataFrame cannot be empty."))
     locs_new = deepcopy(locs)
 
     if polar
